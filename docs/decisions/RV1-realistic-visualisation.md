@@ -1,6 +1,6 @@
 # RV1 — Realistic visualisation and large scenes: the gap to Blender (2026-11-27)
 
-**Status:** RV-M1 and RV-M2 built (2026-11-28, §5a as built); RV-M3 to RV-M8 planned (owner decision of §6, 2026-11-27). Written at the owner's request ("why does Blender succeed with big, very realistic 3D models and digital
+**Status:** RV-M1 to RV-M8 built (2026-11-28, as built in §5a, §5c, §5e, §5f, §5h; VIS-HUMAN checks pending); originally RV-M3 to RV-M8 planned (owner decision of §6, 2026-11-27). Written at the owner's request ("why does Blender succeed with big, very realistic 3D models and digital
 twins, what are we missing; evaluate the gap, verify it against what we have, write the specs and the validation layers").
 
 ## 1. The short answer
@@ -487,6 +487,46 @@ range is given), rotation: 'random_z' | 'align_normal' | 'none', maxSlopeDeg?, l
 format has one scale per array). Area-weighted triangle sampling in world space from a seeded generator (`lib/seededRandom.ts`, xoshiro128**),
 Poisson-disk rejection on a hash grid when `minDistance` is set; same inputs give bit-identical arrays. Limits: `MAX_ARRAY_INSTANCES`;
 `SCATTER_NO_SURFACE`, `SCATTER_COMPONENT_UNKNOWN`, `SCATTER_LIMIT`, `SCATTER_UNDERFILLED` (warning: fewer points than asked after rejection).
+
+### 5h. As built: RV-M7 and RV-M8 (2026-11-28)
+
+- Twin data (`commands/twin/`, toolset review; `model/twin.ts`, `geometry/{timeSeries,twinValues,liveColours}.ts`, `lib/{seriesCodec,dataTime}.ts`): the
+  13 commands of §5g. `bind_data_source` / `refresh_data_source` take `text` (inline, at most 1 MiB) or `fileKey` (raw bytes in the mesh asset store,
+  at most 32 MiB; the CLI `file=` fills it) and record only the stored series key (`batch`) in the feature step, so a replay never re-parses and the
+  saved file holds keys and per-tag statistics only; `snapshot_live_data` records the frozen key the same way. Extra codes beyond §5g:
+  `TWIN_SOURCE_UNKNOWN`, `TWIN_SOURCE_KIND`, `TWIN_BINDING_UNKNOWN`, `TWIN_ENTITY_UNKNOWN`, `TWIN_NO_MATCH`, `TWIN_NO_LIVE_DATA`, `TWIN_NO_DATA`,
+  `TWIN_MAP_INVALID`, `TWIN_MAP_UNKNOWN`, `TWIN_NO_BINDINGS`, `TWIN_ID_INVALID`, `TWIN_ID_EXISTS`, `TWIN_PARAMS_INVALID`, `TWIN_ASSET_UNAVAILABLE`,
+  `TWIN_NO_COLOUR_MAP`. Load bounds: 10,000 batches per source, 100,000 entities per binding. In live mode (no read time) "stale" is judged against
+  the newest sample of the tags read (no wall clock in a command). `render_view`, `render_realistic` and `render_animation` (every source, new
+  `dataTime`) paint the active map; with a map but no series store they draw normal colours and warn `TWIN_STORE_UNAVAILABLE`; a painted
+  over-budget `render_view` still routes like an unpainted one. The replay film maps its last frame to `to`.
+- Host: `server/src/series/` (store `LLULL_SERIES_CACHE`, MQTT 3.1.1 subscriber over `node:net` with QoS 0 / 1, wildcards, keepalive, reconnect,
+  1 MiB packet cap, local hosts only, ring buffer 24 h / 1,000,000 samples; reconciled with the live document after every applied command). The
+  one-shot CLI installs the store only (no broker). `live(id)` keeps the buffer while a broker reconnects.
+- CRS (`lib/crs/`, `commands/document/{siteCrs,convertCoordinates}.ts`, toolset core): `set_site_crs`, `clear_site_crs`, `list_crs`,
+  `convert_coordinates`. `set_site_crs` needs a site context (codes `CRS_NO_SITE`, `CRS_NOT_PROJECTED` for 4326 / 4258, `CRS_NOT_SET`,
+  `CRS_POINT_INVALID` beyond §5g); `set_site_context` keeps an existing `crs` (it is not re-projected when latitude / longitude change).
+  Geographic points are `[longitude, latitude, height]`. `gridRotationDeg` default = north angle − meridian convergence (checked numerically at
+  Vienna, UTM 33N). Validation: GN 7-2 worked examples; pinned pyproj 3.7.1 / PROJ 9.5.1 fixture (`tests/fixtures/crs/`): same-datum projections
+  below 0.001 mm, through the EPSG Helmert operations 1314 / 4833 / 15929 / 1676 at most 1.3 mm against pyproj with the same operation; round
+  trips at most 5e-9 m. The stated datum accuracies (1 to 2 m) are reported by `list_crs` / `convert_coordinates`.
+- Keyframes (`commands/keyframes/`, `geometry/keyframePose.ts`, toolset assembly: no `motion` toolset exists): extra code `KEY_LIMIT` (1,000 keys
+  per track, 2,000 tracks). Group `position` / `rotation` are offsets applied after the members' own tracks (rotation about the members' centroid).
+  Tracks of a deleted entity are kept, ignored by evaluation and flagged `dangling` (`render_animation` warns `MOV_KEYFRAMES_DANGLING`);
+  `create_component` does not retarget tracks of the entities it moves (they go dangling). A keyframes render counts any changing track
+  (colour, scale, light, lens) as motion; a still source with an untracked `cameraId` refuses `MOV_NO_MOTION`.
+- Scatter (`commands/scatter/`, `lib/seededRandom.ts`): `rotation` default `random_z`; buckets at the middle of each scale slice, empty buckets give
+  no array; Poisson rejection capped at 3,000,000 candidate draws (then `SCATTER_UNDERFILLED`); `maxSlopeDeg` 0..90; extra code
+  `SCATTER_PARAMS_INVALID`.
+- UI: Data sidebar tab (`src/ui/panels/twin/`: sources, bindings, colour map + legend, live / replay with a scrubber whose head is UI state, one
+  `replay_time_range` when a scrub ends), live colours as the top tint layer (`src/ui/viewport/3d/twin/LiveColourSync.tsx`, `sample_live_values`
+  over the backend at 1 Hz or on scrub, only while connected), keyframe player and timeline strip (Key / Delete key), scatter through the generic
+  palette form (surfaces pre-filled from the selection, component suggestions).
+- VIS-HUMAN (desktop app, not run here): bind a CSV and a local MQTT broker (e.g. mosquitto on localhost), bind tags to equipment, colour by value,
+  watch live updates and scrub a replay; key a moving part and a camera, play in the viewport and `render_animation source=keyframes
+  camera.cameraId=…`; scatter a component on a terrain.
+- Left (RV-M78-FU): live viewport animation of light / camera lens keys (renders already do), composition of clips and keyframes on one entity,
+  panel upload of files above 1 MiB through `fileKey`, track retargeting in `create_component`, re-projection of `crs` on a site change.
 
 Order: M1 → M2 → M3 give the first realistic image; M4 and M6 follow; M5, M7, M8 are independent.
 
