@@ -53,11 +53,13 @@ export interface SurfacePoints {
 
 /** Accepted candidates tried per requested point before sampling gives up (Poisson-disk rejection only). */
 export const ATTEMPTS_PER_POINT = 30;
+/** Total candidate draws of one Poisson-disk run, whatever `want` is (a 4M request with a large minDistance cannot spin). */
+export const MAX_TOTAL_ATTEMPTS = 3_000_000;
 
 const cellKey = (ix: number, iy: number, iz: number): number => Math.imul(ix, 73856093) ^ Math.imul(iy, 19349663) ^ Math.imul(iz, 83492791);
 
 /**
- * Up to `want` points on `surface`; with `minDistance` no two are closer than it (candidates are rejected, at most `ATTEMPTS_PER_POINT * want` tried).
+ * Up to `want` points on `surface`; with `minDistance` no two are closer than it (candidates are rejected, at most `min(ATTEMPTS_PER_POINT * want, MAX_TOTAL_ATTEMPTS)` tried).
  * @invariant points come in draw order; without `minDistance` exactly `want` points; deterministic in (surface, want, minDistance, seed)
  */
 export function samplePoints(surface: SamplingSurface, want: number, seed: number, minDistance: number | undefined): SurfacePoints {
@@ -67,7 +69,7 @@ export function samplePoints(surface: SamplingSurface, want: number, seed: numbe
   const extras = new Float64Array(want * 2);
   const grid = new Map<number, number[]>();
   const minSq = minDistance === undefined ? 0 : minDistance * minDistance;
-  const maxAttempts = minDistance === undefined ? want : want * ATTEMPTS_PER_POINT;
+  const maxAttempts = minDistance === undefined ? want : Math.min(want * ATTEMPTS_PER_POINT, MAX_TOTAL_ATTEMPTS);
   const last = surface.cumulative.length - 1;
   let count = 0;
   let attempts = 0;

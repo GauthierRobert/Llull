@@ -59,7 +59,8 @@ export function replaySource(
   }
   if (!(fromMs < toMs)) return refusal('TWIN_TIME_INVALID', `from (${fromMs}) must be before to (${toMs})`);
   const reader = createSeriesReader(twin, port);
-  const dataAt = (frame: number): number => fromMs + (toMs - fromMs) * Math.min(1, frameTime(frame, input.fps, 1) / input.duration);
+  const lastT = input.frames > 1 ? frameTime(input.frames - 1, input.fps, 1) : input.duration;
+  const dataAt = (frame: number): number => fromMs + (toMs - fromMs) * Math.min(1, frameTime(frame, input.fps, 1) / lastT);
   const timeline = Array.from(
     { length: input.frames },
     (_, k): AnimationTimelineEntry => ({ frame: k, tS: frameTime(k, input.fps, 1), readouts: {} }),

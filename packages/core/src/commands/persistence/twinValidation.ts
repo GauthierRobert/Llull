@@ -1,6 +1,6 @@
 /** Load-time validation of the optional `twin` slice (RV1 RV-M7): ids, source facts, bindings, colour maps, the replay head. */
 
-import { BROKER_HOSTS, COLOUR_PRESETS, TWIN_MAX_TAGS } from '../../model/twin';
+import { BROKER_HOSTS, COLOUR_PRESETS, TWIN_MAX_BATCHES, TWIN_MAX_BINDING_ENTITIES, TWIN_MAX_TAGS } from '../../model/twin';
 import { isRecord } from '../../lib/isRecord';
 import { isHexColor } from '../../lib/isHexColor';
 import { isReservedKey } from '../../lib/reservedKey';
@@ -54,6 +54,7 @@ function sourceProblem(id: string, entry: unknown): string | null {
   }
   const batches = entry['batches'];
   if (!isStrings(batches) || !batches.every((key) => SHA256.test(key))) return `${at}.batches must be a list of 64 lowercase hex keys`;
+  if (batches.length > TWIN_MAX_BATCHES) return `${at}.batches lists ${batches.length} keys (limit ${TWIN_MAX_BATCHES})`;
   const tags = entry['tags'];
   if (!Array.isArray(tags) || tags.length > TWIN_MAX_TAGS) return `${at}.tags must be a list of at most ${TWIN_MAX_TAGS} entries`;
   for (const [i, stats] of tags.entries()) {
@@ -71,6 +72,8 @@ function bindingProblem(id: string, entry: unknown, sources: Record<string, unkn
   if (typeof sourceId !== 'string' || !Object.hasOwn(sources, sourceId)) return `${at}.sourceId must name an entry of twin.sources`;
   if (typeof entry['tag'] !== 'string' || entry['tag'] === '') return `${at}.tag must be a tag name`;
   if (!isStrings(entry['entityIds'])) return `${at}.entityIds must be a list of entity ids`;
+  if (entry['entityIds'].length > TWIN_MAX_BINDING_ENTITIES)
+    return `${at}.entityIds lists ${entry['entityIds'].length} ids (limit ${TWIN_MAX_BINDING_ENTITIES})`;
   for (const key of ['scale', 'offset'] as const)
     if (entry[key] !== undefined && !finite(entry[key])) return `${at}.${key} must be a finite number`;
   return null;

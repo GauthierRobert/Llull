@@ -176,6 +176,18 @@ describe('render_animation camera.cameraId', () => {
     expect(clips.data.timeline[5]?.camera?.eye).toEqual(documentAtKeyframes(animated, 0.5).entities[camera]?.position);
   });
 
+  it('refuses a still source with a camera entity that has no keyframe track, like a fixed camera', () => {
+    const w = world();
+    const still = { source: { kind: 'still', duration: 1 }, camera: { cameraId: w.camera } };
+    const fixed = run(w.doc, { source: { kind: 'still', duration: 1 } });
+    const refused = run(w.doc, still);
+    expect(refused.code).toBe('MOV_NO_MOTION');
+    expect(refused.code).toBe(fixed.code);
+    expect(refused.summary).toContain('camera.walkthroughId or camera.orbit');
+    const keyed = apply(w.doc, 'add_keyframe', { targetId: w.camera, property: 'position', t: 0, value: [40, -40, 20] });
+    expect(run(keyed, still).code).toBeUndefined();
+  });
+
   it('refuses every combination and every bad id with a stable code', () => {
     const w = world();
     const source = { kind: 'keyframes' };

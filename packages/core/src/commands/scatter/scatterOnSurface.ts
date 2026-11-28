@@ -3,7 +3,7 @@
  * @affects doc.instanceArrays (one array per non-empty scale bucket, affected: [], the arrays are not entities); a feature step (params are the small spec)
  * @invariant deterministic: same document, params and seed give bit-identical transforms (replay); world-space sampling of the surfaces' triangles, area-weighted;
  *   with minDistance no two points are closer (3D distance); a bucket's array has one uniform scale (the middle of its slice of scaleRange)
- * @invariant at most MAX_ARRAY_INSTANCES points over all buckets, refused before any table is allocated; Poisson-disk rejection tries at most 30 candidates per requested point
+ * @invariant at most MAX_ARRAY_INSTANCES points over all buckets, refused before any table is allocated; Poisson-disk rejection tries at most min(30 candidates per requested point, 3,000,000 in total)
  * @invariant display-mesh: samples the viewport tessellation triangles of the surfaces (entityToTriangles), so points lie on the display mesh, within its chord error of the exact surface
  * @failure unknown / non-solid / empty surface, or no triangle within maxSlopeDeg -> SCATTER_NO_SURFACE; unknown or empty component -> SCATTER_COMPONENT_UNKNOWN; too many points -> SCATTER_LIMIT; bad count / density / seed / scale / layer -> SCATTER_PARAMS_INVALID; unchanged document
  * @failure fewer points than asked after rejection -> succeeds with warning SCATTER_UNDERFILLED
@@ -32,8 +32,8 @@ export const scatterOnSurface = defineCommand({
     'Dress a surface with copies of a Component (trees, rocks, furniture) placed at seeded random points on the surfaces of 3D entities, as packed instance arrays ' +
     '(like add_instance_array: members are not entities, ids "<arrayId>#<index>"). Points are area-weighted over the triangles of the surfaces in world space; the same ' +
     'inputs and seed always give the same arrays. Give `count` OR `density` (points per square document unit; count = round(density x area)). `minDistance` keeps ' +
-    'points at least that far apart (Poisson-disk rejection; fewer points than asked then warns SCATTER_UNDERFILLED). `maxSlopeDeg` skips triangles whose normal is ' +
-    'more than that angle from +Z (0..90: flat ground only up to steep slopes). `scaleRange` [min, max] gives each member a uniform scale; because an array stores one ' +
+    'points at least that far apart (Poisson-disk rejection; fewer points than asked then warns SCATTER_UNDERFILLED; the work is capped at 3,000,000 candidate draws in total). `maxSlopeDeg` skips triangles whose normal is ' +
+    'more than that angle from +Z (0..90: flat ground only up to vertical walls). `scaleRange` [min, max] gives each member a uniform scale; because an array stores one ' +
     'scale, members fall into `scaleBuckets` (default 4) equal slices and one array is created per non-empty bucket, scaled to its slice middle. `rotation`: ' +
     '"random_z" (default, turn about Z), "align_normal" (the Component\'s +Z on the surface normal, random turn about it) or "none". At most 4,000,000 points. ' +
     'Returns data.arrayIds, counts, scales, requested, placed, areaSquareUnits and warnings. Errors: SCATTER_NO_SURFACE, SCATTER_COMPONENT_UNKNOWN, SCATTER_LIMIT, SCATTER_PARAMS_INVALID.',
@@ -74,9 +74,11 @@ export const scatterOnSurface = defineCommand({
     maxSlopeDeg: z
       .number()
       .min(0)
-      .max(180)
+      .max(90)
       .optional()
-      .describe('Skip triangles whose normal is more than this angle from +Z. Default: no limit.'),
+      .describe(
+        'Skip triangles whose normal is more than this angle from +Z, 0..90 degrees (0: only exactly flat up-facing ground; 90: every triangle that does not face downward). Default: no limit (downward faces included).',
+      ),
     layerId: z.string().optional().describe('Layer of the arrays. Default: the default layer.'),
   }),
   run: (doc, params): CommandResult => {

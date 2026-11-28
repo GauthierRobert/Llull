@@ -1,6 +1,7 @@
 /** render_animation parameters. */
 
 import { vec3, z } from '../schema';
+import { dataTimeParam } from '../twin/paintLive';
 
 const sourceSchema = z.discriminatedUnion('kind', [
   z.object({
@@ -93,6 +94,7 @@ export const renderAnimationParams = z.object({
   source: sourceSchema.describe(
     'What moves: a simulation, a joint / parameter sweep, the animation clips, the keyframe tracks, a still, or a digital-twin data replay (replay).',
   ),
+  dataTime: dataTimeParam,
   fps: z.number().int().min(1).max(60).optional().describe('Video frames per second, 1..60. Default 30.'),
   width: z.number().optional().describe('Frame width in pixels, clamped to [64, 1920]. Default 1280.'),
   height: z.number().optional().describe('Frame height in pixels, clamped to [64, 1080]. Default 720.'),

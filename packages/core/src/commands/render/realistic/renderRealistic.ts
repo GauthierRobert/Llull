@@ -16,7 +16,7 @@ import { defineCommand, vec3, z } from '../../schema';
 import { codedRejection } from '../../noop';
 import type { CadDocument } from '../../../model/types';
 import type { CommandResult, ExecutionContext } from '../../types';
-import { dataTimeParam, paintLive } from '../../twin/paintLive';
+import { dataTimeParam, paintLive, withLiveWarnings } from '../../twin/paintLive';
 import type { PathTraceJob, PathTraceScene } from '../../../model/pathTrace';
 import { toMetres } from '../../../model/units';
 import { MaterialBank } from './sceneMaterials';
@@ -264,6 +264,6 @@ export const renderRealistic = defineCommand({
     if ('code' in painted)
       return codedRejection(input, NAME, painted.code, painted.message, 'pass dataTime as 2026-11-28T10:00:00Z or epoch milliseconds');
     const result = renderScene(painted.document, p, ctx);
-    return painted.document === input ? result : { ...result, document: input };
+    return withLiveWarnings(painted.document === input ? result : { ...result, document: input }, painted.warnings);
   },
 });

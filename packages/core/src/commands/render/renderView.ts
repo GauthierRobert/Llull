@@ -32,7 +32,7 @@ import { cutKeep, overlayOptionsParams, resolveOverlayOptions } from './overlayO
 import { clamp } from '../../lib/clamp';
 import { withExplodedPositions } from '../../geometry/explodedOffsets';
 import { routeOverBudget } from './renderViewRouting';
-import { dataTimeParam, paintLive } from '../twin/paintLive';
+import { dataTimeParam, paintLive, withLiveWarnings } from '../twin/paintLive';
 import { codedRejection } from '../noop';
 
 /** `doc` without its 2D entities (read-only view for rendering; the input is untouched). */
@@ -402,6 +402,7 @@ export const renderView = defineCommand({
         reference,
         (r) => String(r.data === undefined ? '' : (r.data as { svg?: string }).svg).length,
       ) ?? reference();
-    return scene === doc ? routeOverBudget(doc, params, ctx, rendered, renderOnce) : rendered;
+    const routed = routeOverBudget(scene, params, ctx, rendered, renderOnce);
+    return withLiveWarnings(scene === doc ? routed : { ...routed, document: doc }, painted.warnings);
   },
 });
