@@ -23,7 +23,7 @@ import { overlayFont } from './animation/overlayText';
 import { animationRejection } from './animation/refusals';
 import { buildSheet, cellSize, sheetFrames } from './animation/sheet';
 import { clipSource } from './animation/clipSource';
-import { keyframeRunSeconds, keyframeSource } from './animation/keyframeSource';
+import { keyframeRunSeconds, keyframeSource, keyframesChange } from './animation/keyframeSource';
 import { simulationSource } from './animation/simulationSource';
 import { stillSource } from './animation/stillSource';
 import { sweepSource } from './animation/sweepSource';
@@ -324,7 +324,8 @@ export function runRenderAnimation(doc: CadDocument, params: Params, ctx: Execut
   if ('refused' in motion) return fail(motion.refused.code, motion.refused.message, motion.refused.ids, [], motion.refused.warnings);
 
   const analysis = analyseMotion(motion, source.kind === 'still' ? 1 : frames);
-  if (analysis.bounds === null || (source.kind !== 'still' && analysis.moving.length === 0))
+  const motionless = source.kind === 'keyframes' ? !keyframesChange(doc, fps, frames) : analysis.moving.length === 0;
+  if (analysis.bounds === null || (source.kind !== 'still' && motionless))
     return fail(
       'MOV_NO_MOTION',
       `${analysis.bounds === null ? 'there is nothing to draw' : `nothing moves during the ${source.kind} run (every entity keeps its pose in all ${frames} frames)`}`,

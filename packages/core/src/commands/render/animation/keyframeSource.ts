@@ -3,7 +3,7 @@
 import type { CadDocument } from '../../../model/types';
 import type { Vec3 } from '../../../model/vectors';
 import { keyframeDuration } from '../../../model/keyframes';
-import { documentAtKeyframes, keyframeAppliesTo, keyframeTracksOf } from '../../../geometry/keyframePose';
+import { documentAtKeyframes, keyframeAppliesTo, keyframeTracksOf, keyframeValueAt } from '../../../geometry/keyframePose';
 import { frameTime } from './timeline';
 import {
   own,
@@ -72,4 +72,14 @@ export function keyframeSource(doc: CadDocument, input: KeyframeSourceInput, ids
     return { id, path: at, at };
   });
   return { documentAt, timeline, traces, warnings };
+}
+
+/** True when some non-dangling track has a different value at one of the `frames` frame times than at the first (any property: colour, scale, light, lens count). */
+export function keyframesChange(doc: CadDocument, fps: number, frames: number): boolean {
+  return keyframeTracksOf(doc).some((track) => {
+    if (!isLive(doc, track.targetId, track.property)) return false;
+    const first = JSON.stringify(keyframeValueAt(track, 0));
+    for (let k = 1; k < frames; k += 1) if (JSON.stringify(keyframeValueAt(track, frameTime(k, fps, 1))) !== first) return true;
+    return false;
+  });
 }

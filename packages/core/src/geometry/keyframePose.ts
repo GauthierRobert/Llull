@@ -88,22 +88,8 @@ export function keyframeAppliesTo(property: KeyframeProperty, entity: Entity): b
 /** The value `property` has on `entity` now, or undefined when it has none (a pinhole camera has no fStop). */
 export function currentKeyframeValue(entity: Entity, property: KeyframeProperty): KeyframeValue | undefined {
   if (!keyframeAppliesTo(property, entity)) return undefined;
-  switch (property) {
-    case 'scale':
-      return entity.kind === 'instance' ? (entity.scale ?? [1, 1, 1]) : undefined;
-    case 'intensity':
-      return entity.kind === 'light' ? entity.intensity : undefined;
-    case 'lightColor':
-      return entity.kind === 'light' ? entity.lightColor : undefined;
-    case 'coneAngle':
-      return entity.kind === 'light' ? entity.coneAngle : undefined;
-    case 'focalLength':
-    case 'focusDistance':
-    case 'fStop':
-      return entity.kind === 'camera' ? entity[property] : undefined;
-    default:
-      return entity[property];
-  }
+  if (property === 'scale') return (entity as { scale?: Vec3 }).scale ?? [1, 1, 1];
+  return (entity as unknown as Partial<Record<KeyframeProperty, KeyframeValue>>)[property];
 }
 
 function withValue(entity: Entity, property: KeyframeProperty, value: KeyframeValue): Entity {

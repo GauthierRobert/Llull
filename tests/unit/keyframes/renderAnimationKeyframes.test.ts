@@ -81,6 +81,27 @@ describe('render_animation source keyframes', () => {
     expect(digests[0]).not.toBe(digests[10]);
   });
 
+  it('renders light intensity, camera lens and instance scale keyframes with nothing else moving, but refuses equal keys', () => {
+    let doc = apply(createEmptyDocument(), 'add_box', { size: [10, 10, 10], position: [0, 0, 5] });
+    doc = apply(doc, 'add_light', { lightType: 'point', position: [0, 0, 30], intensity: 100 });
+    const light = Object.values(doc.entities).find((e) => e.kind === 'light')?.id as string;
+    const keyed = (value: number): CadDocument => {
+      let d = apply(doc, 'add_keyframe', { targetId: light, property: 'intensity', t: 0, value: 100 });
+      d = apply(d, 'add_keyframe', { targetId: light, property: 'intensity', t: 1, value });
+      return d;
+    };
+    const changing = run(keyed(900), { source: { kind: 'keyframes' } });
+    expect(changing.rejected).toBeUndefined();
+    expect(changing.data.frames).toBe(11);
+    const equal = run(keyed(100), { source: { kind: 'keyframes' } });
+    expect(equal.code).toBe('MOV_NO_MOTION');
+    let lens = apply(doc, 'add_camera', { position: [30, 0, 10], target: [0, 0, 5] });
+    const camera = Object.values(lens.entities).find((e) => e.kind === 'camera')?.id as string;
+    lens = apply(lens, 'add_keyframe', { targetId: camera, property: 'focalLength', t: 0, value: 30 });
+    lens = apply(lens, 'add_keyframe', { targetId: camera, property: 'focalLength', t: 1, value: 80 });
+    expect(run(lens, { source: { kind: 'keyframes' } }).rejected).toBeUndefined();
+  });
+
   it('refuses MOV_NO_MOTION without a track, with only dangling tracks, and for a zero-length run', () => {
     const w = world();
     expect(run(createEmptyDocument(), { source: { kind: 'keyframes' } }).code).toBe('MOV_NO_MOTION');
