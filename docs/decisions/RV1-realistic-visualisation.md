@@ -427,6 +427,67 @@ round trip of instances, hierarchy and appearance, and a pinned sample corpus (s
 - Keyframes on placement, camera and light properties: `add_keyframe`, `render_animation source=keyframes`.
 - `scatter_on_surface` for dressing a site (deterministic from a seed).
 
+### 5g. RV-M7 / RV-M8 wire contract (2026-11-28, fixed before the build)
+
+**RV-M7 time-series port** (core, injected like `ctx.imageAssets`; `geometry/timeSeries.ts`): `ctx.timeSeries: TimeSeriesPort | null` with
+`write(samples: SeriesSamples): string` (idempotent content-addressed cache write, key = sha256 of the encoded bytes, so a replay recomputes the
+same key and the command stays pure), `read(key): SeriesSamples | null`, `live(sourceId): SeriesSamples | null` (the host's ring buffer of a
+broker source; null when not connected). `SeriesSamples = { tags: [{ tag, t: Float64Array (epoch ms, ascending, finite), v: Float64Array (finite) }] }`.
+Encoding `lib/seriesCodec.ts`: `"LLTS"`, u32 version 1, u32 tagCount, per tag (ascending by tag) `u32 nameLength, name utf8, u32 n, f64 t[n],
+f64 v[n]`, little endian. Host store `<LLULL_SERIES_CACHE, default ~/.llull/cache/series>/<key>.llts`. Without the port every command that
+needs samples refuses `TWIN_STORE_UNAVAILABLE`.
+
+**RV-M7 model** (`model/twin.ts`, `CadDocument.twin?`): `{ sources: Record<id, DataSource>, bindings: Record<id, TagBinding>, colourMaps:
+Record<id, LiveColourMap>, activeColourMapId?, playback? }`.
+- `DataSource { id, name, kind: 'file' | 'broker', format: 'csv' | 'jsonl', columns: { time, tag?, value? } (long format; without `tag` a
+  wide CSV: every other numeric column is a tag), path? (provenance only), broker?: { host: 'localhost' | '127.0.0.1' | '::1', port, topics[],
+  payload: 'number' | 'json' }, batches: string[] (series store keys; file sources and frozen broker snapshots), tags: [{ tag, count, fromMs,
+  toMs, min, max }] }`. Times are ISO-8601 with an explicit offset or epoch milliseconds (`TWIN_TIME_INVALID` otherwise; never the host clock).
+- `TagBinding { id, sourceId, tag, entityIds[], scale?, offset? }` (value = raw * scale + offset).
+- `LiveColourMap { id, name, bindingIds? (all when absent), stops: [{ value, colour }] (ascending, 2..16) | preset: 'viridis' | 'thermal' |
+  'diverging' with min / max, interpolation: 'sample_hold' | 'linear', staleAfterS?, staleColour, noDataColour }`.
+- `playback? { fromMs, toMs, atMs, speed }`: replay mode; absent = live mode (latest sample).
+- Commands (`commands/twin/`, toolset review): `bind_data_source` (text, or the CLI `file=` reads it; up to 32 MiB / 5,000,000 samples,
+  `TWIN_LIMIT`; parse errors `TWIN_PARSE` with line), `refresh_data_source`, `remove_data_source` (`TWIN_IN_USE` when bound unless
+  `force`), `set_tag_binding` (explicit `entityIds`, or `byProperty` (default `tag`) matches entity property bags through `ctx.properties`;
+  `TWIN_TAG_UNKNOWN`), `remove_tag_binding`, `colour_by_live_value` (adds + activates a map), `clear_live_colours`, `replay_time_range`,
+  `clear_replay`, `snapshot_live_data` (freezes a broker source's live buffer into a batch), read-only `list_data_sources`, `query_data`
+  (samples + stats, at most `maxPoints` by min / max bucketing), `sample_live_values` (per bound entity: value, sample time, stale flag, colour,
+  at `at` or the playback head or the latest sample). Broker host not local = `TWIN_BROKER_NOT_LOCAL` (AF-41: no cloud).
+- Render: `render_view` / `render_realistic` / `render_animation` paint the active map (`geometry/liveColours.ts` `documentWithLiveColours`,
+  colour override on the bound entities, appearance cleared for them) at `dataTime` (new optional param) or the playback head;
+  `render_animation source: { kind: 'replay', from?, to?, duration }` maps video time linearly to data time.
+- Host: series store, the broker bridge (MQTT 3.1.1 subscriber, QoS 0 / 1, local hosts only, ring buffer 24 h or 1,000,000 samples per source),
+  port install, CLI `file=` → `text`. Viewport: polls `sample_live_values` (1 Hz live, every frame while scrubbing), a Data panel (sources,
+  bindings, colour map legend, replay scrubber).
+
+**RV-M7 coordinate reference systems** (`lib/crs/`, pure TS: the command layer needs them synchronously; decision in §5h): bundled offline
+subset of EPSG — 4326, 4258, 3857, UTM WGS 84 (32601-32660, 32701-32760), ETRS89 UTM (25828-25838), 2154, 3812, 31370, 27700, 28992, 2056,
+3035, 2193, 3006 — with the methods transverse Mercator (Krüger 6th order), Lambert conic conformal 1SP / 2SP (incl. Belgium variant), oblique
+stereographic, Swiss oblique Mercator, Lambert azimuthal equal area, Popular Visualisation Pseudo-Mercator, and a 7-parameter Helmert datum
+shift (each CRS states its accuracy; WGS 84 and ETRS89 are treated as equal, about 1 m). `SiteContext.crs? { epsg, originGrid [E, N],
+originHeight, gridRotationDeg, scaleMode: 'grid' | 'ground' }`. Commands: `set_site_crs` (origin from `origin`, else projected from the site
+latitude / longitude; `gridRotationDeg` defaults from the north angle and the meridian convergence; `CRS_UNKNOWN`, `CRS_OUT_OF_AREA`),
+`clear_site_crs`, read-only `list_crs`, `convert_coordinates` (`model` | `geographic` | `epsg:<n>` both ways). V: EPSG Guidance Note 7-2 worked
+examples and a pinned pyproj fixture, within 1 mm for projections and the stated accuracy for datum shifts; round trips within 1e-6 m.
+
+**RV-M8 keyframes** (`model/keyframes.ts`, `CadDocument.keyframes?: Record<trackId, KeyframeTrack>`): `KeyframeTrack { id, targetId
+(entity, group, light or camera entity), property, keys: [{ t (s, >= 0, strictly ascending), value: number | Vec3 | '#rrggbb', interpolation:
+'linear' | 'step' | 'ease' }] }`, one track per (target, property). Properties: `position`, `rotation` (Euler XYZ radians, component-wise, so
+720 degree spins work), `scale` (instances), `color`; lights `intensity`, `lightColor`, `coneAngle`; cameras `focalLength`, `focusDistance`,
+`fStop`. Commands (`commands/keyframes/`, toolset motion): `add_keyframe` (value defaults to the target's current value; same time replaces),
+`remove_keyframe`, `clear_keyframes`, read-only `list_keyframes`. Pose `geometry/keyframePose.ts` `documentAtKeyframes(doc, t)` (pure, used by
+the viewport player and the renderer); before the first key the first value holds, after the last the last. `render_animation source: {
+kind: 'keyframes', duration? (default last key time) }`, and `camera.cameraId` (a camera entity, its animated pose and lens each frame) for
+every source. Codes `KEY_TARGET_UNKNOWN`, `KEY_PROPERTY_INVALID`, `KEY_VALUE_INVALID`, `MOV_NO_MOTION` (no track).
+
+**RV-M8 scatter** (`commands/scatter/scatterOnSurface.ts`, toolset assembly): `scatter_on_surface { surfaceIds (meshed 3D entities),
+componentId, count | density (per square document unit), seed, minDistance?, scaleRange? [min, max], scaleBuckets? (1..8, default 4 when a
+range is given), rotation: 'random_z' | 'align_normal' | 'none', maxSlopeDeg?, layerId? }` → one instance array per scale bucket (the packed
+format has one scale per array). Area-weighted triangle sampling in world space from a seeded generator (`lib/seededRandom.ts`, xoshiro128**),
+Poisson-disk rejection on a hash grid when `minDistance` is set; same inputs give bit-identical arrays. Limits: `MAX_ARRAY_INSTANCES`;
+`SCATTER_NO_SURFACE`, `SCATTER_COMPONENT_UNKNOWN`, `SCATTER_LIMIT`, `SCATTER_UNDERFILLED` (warning: fewer points than asked after rejection).
+
 Order: M1 → M2 → M3 give the first realistic image; M4 and M6 follow; M5, M7, M8 are independent.
 
 ## 6. Owner decision (2026-11-27)
