@@ -24,6 +24,8 @@ import { projectCommands } from './project/catalog';
 import { assemblyCommands } from './assembly/catalog';
 import { linkCommands } from './link/catalog';
 import { motionCommands } from './motion/catalog';
+import { keyframeCommands } from './keyframes/catalog';
+import { scatterCommands } from './scatter/catalog';
 import { exchangeCommands } from './exchange/catalog';
 import { persistenceCommands } from './persistence/catalog';
 import { drawingsCommands } from './drawings/catalog';
@@ -57,6 +59,8 @@ registerCommands('core', [
   ...assemblyCommands,
   ...linkCommands,
   ...motionCommands,
+  ...keyframeCommands,
+  ...scatterCommands,
   ...exchangeCommands,
   ...persistenceCommands,
   ...drawingsCommands,

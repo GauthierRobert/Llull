@@ -23,6 +23,7 @@ const SLICE_PROBES: Record<Exclude<OptionalKey, KeptKey>, unknown> = {
   instanceArrays: { a: {} },
   links: { a: {} },
   linkOrder: ['a'],
+  keyframes: { a: {} },
   blobs: { a: {} },
   fonts: { a: {} },
   exchange: {},

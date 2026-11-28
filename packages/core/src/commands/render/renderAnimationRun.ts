@@ -11,6 +11,7 @@ import type { MediaEncoder } from '../../model/media';
 import type { CommandResult, ExecutionContext } from '../types';
 import type { z } from '../schema';
 import { report } from '../noop';
+import { documentAtKeyframes } from '../../geometry/keyframePose';
 import { hexRgb } from './frames';
 import { nativeRun, REFERENCE_RENDERER_VERSION, type NativeRun } from './rendererProvenance';
 import { surfaceShadingOf } from './surfaceShading';
@@ -22,6 +23,7 @@ import { overlayFont } from './animation/overlayText';
 import { animationRejection } from './animation/refusals';
 import { buildSheet, cellSize, sheetFrames } from './animation/sheet';
 import { clipSource } from './animation/clipSource';
+import { keyframeRunSeconds, keyframeSource, keyframesChange } from './animation/keyframeSource';
 import { simulationSource } from './animation/simulationSource';
 import { stillSource } from './animation/stillSource';
 import { sweepSource } from './animation/sweepSource';
@@ -50,6 +52,12 @@ type Fail = (
 type Color = [number, number, number];
 type Media = NonNullable<ExecutionContext['media']>;
 type Raster = NonNullable<ExecutionContext['raster']>;
+
+type Source = Params['source'];
+
+/** Source seconds of the run: `duration`, or for `keyframes` without one the last key time. */
+const sourceSeconds = (doc: CadDocument, source: Source): number =>
+  source.kind === 'keyframes' ? keyframeRunSeconds(doc, source.duration) : source.duration;
 
 const isResult = (value: object): value is CommandResult => 'document' in value;
 
@@ -108,16 +116,16 @@ interface Budget {
   readonly native: Raster | undefined;
 }
 
-function checkBudget(params: Params, out: Output, ctx: ExecutionContext | undefined, fail: Fail): Budget | CommandResult {
+function checkBudget(doc: CadDocument, params: Params, out: Output, ctx: ExecutionContext | undefined, fail: Fail): Budget | CommandResult {
   const { source } = params;
   const { format, fps, width, height } = out;
   const playbackRate = source.kind === 'simulation' ? (source.playbackRate ?? 1) : 1;
-  const frames = frameCountOf(source.duration, fps, playbackRate);
+  const frames = frameCountOf(sourceSeconds(doc, source), fps, playbackRate);
   const maxFrames = params.maxFrames ?? MAX_FRAMES;
   if (frames > maxFrames)
     return fail(
       'MOV_FRAME_BUDGET',
-      `${frames} frames (${source.duration} s at ${fps} fps, playbackRate ${playbackRate}) exceed maxFrames ${maxFrames}`,
+      `${frames} frames (${sourceSeconds(doc, source)} s at ${fps} fps, playbackRate ${playbackRate}) exceed maxFrames ${maxFrames}`,
       [],
       ['maxFrames'],
     );
@@ -168,6 +176,8 @@ function makeSource(
       );
     case 'clips':
       return clipSource(doc, { fps, frames }, ids);
+    case 'keyframes':
+      return keyframeSource(doc, { fps, frames }, ids);
     case 'still':
       return stillSource(doc, { fps, frames }, ids);
   }
@@ -260,7 +270,7 @@ function deliver(d: Delivery): CommandResult {
     frames,
     fps,
     videoDurationS: frames / fps,
-    sourceDurationS: source.duration,
+    sourceDurationS: sourceSeconds(doc, source),
     playbackRate,
     width,
     height,
@@ -283,7 +293,7 @@ function deliver(d: Delivery): CommandResult {
     warnings,
   };
   const summary =
-    `render_animation: ${frames} frame(s) at ${fps} fps (${+(frames / fps).toFixed(4)} s of video, ${source.kind} ${source.duration} s${playbackRate === 1 ? '' : ` at playbackRate ${playbackRate}`}), ${width}×${height}, ` +
+    `render_animation: ${frames} frame(s) at ${fps} fps (${+(frames / fps).toFixed(4)} s of video, ${source.kind} ${sourceSeconds(doc, source)} s${playbackRate === 1 ? '' : ` at playbackRate ${playbackRate}`}), ${width}×${height}, ` +
     `${plan.mode} camera, format ${format}; ${moving.length} moving entit${moving.length === 1 ? 'y' : 'ies'}` +
     `${warnings.length === 0 ? '' : `; warnings: ${warnings.map((w) => w.code).join(', ')}`}. Save the files with --save <dir>/ (or --save out.${format === 'frames' ? 'png' : format}).`;
   if (native === null)
@@ -305,7 +315,7 @@ export function runRenderAnimation(doc: CadDocument, params: Params, ctx: Execut
   const { fps, width, height } = out;
   const request = checkRequest(doc, params, fail);
   if (isResult(request)) return request;
-  const budget = checkBudget(params, out, ctx, fail);
+  const budget = checkBudget(doc, params, out, ctx, fail);
   if (isResult(budget)) return budget;
   const { frames } = budget;
 
@@ -314,7 +324,8 @@ export function runRenderAnimation(doc: CadDocument, params: Params, ctx: Execut
   if ('refused' in motion) return fail(motion.refused.code, motion.refused.message, motion.refused.ids, [], motion.refused.warnings);
 
   const analysis = analyseMotion(motion, source.kind === 'still' ? 1 : frames);
-  if (analysis.bounds === null || (source.kind !== 'still' && analysis.moving.length === 0))
+  const motionless = source.kind === 'keyframes' ? !keyframesChange(doc, fps, frames) : analysis.moving.length === 0;
+  if (analysis.bounds === null || (source.kind !== 'still' && motionless))
     return fail(
       'MOV_NO_MOTION',
       `${analysis.bounds === null ? 'there is nothing to draw' : `nothing moves during the ${source.kind} run (every entity keeps its pose in all ${frames} frames)`}`,
@@ -322,7 +333,9 @@ export function runRenderAnimation(doc: CadDocument, params: Params, ctx: Execut
       [],
       motion.warnings,
     );
-  const plan = buildCameraPlan(request.resolved, analysis.bounds, width, height, fps, frames);
+  const cameraDocumentAt = (frame: number): CadDocument =>
+    source.kind === 'keyframes' ? motion.documentAt(frame) : documentAtKeyframes(motion.documentAt(frame), frame / fps);
+  const plan = buildCameraPlan(request.resolved, analysis.bounds, width, height, fps, frames, cameraDocumentAt);
   const timeline = plan.moves ? motion.timeline.map((entry, k) => ({ ...entry, camera: plan.cameraAt(k) })) : motion.timeline;
   const colorOverrides =
     params.overlays?.highlight === 'moving' ? Object.fromEntries(analysis.moving.map((id) => [id, hexOf(request.accent)])) : undefined;

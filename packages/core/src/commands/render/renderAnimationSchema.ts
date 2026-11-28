@@ -50,6 +50,19 @@ const sourceSchema = z.discriminatedUnion('kind', [
   }),
   z.object({
     kind: z
+      .literal('keyframes')
+      .describe('Source: the document keyframe tracks (add_keyframe), evaluated at t = k / fps as the viewport player does.'),
+    duration: z
+      .number()
+      .positive()
+      .max(600)
+      .optional()
+      .describe(
+        'Video seconds to render (frames = floor(duration · fps) + 1). Default: the last key time over all tracks (list_keyframes durationS).',
+      ),
+  }),
+  z.object({
+    kind: z
       .literal('still')
       .describe(
         'Source: nothing moves, only the camera does. Needs camera.walkthroughId or camera.orbit (else MOV_NO_MOTION); no trace or readouts.',
@@ -59,7 +72,7 @@ const sourceSchema = z.discriminatedUnion('kind', [
 ]);
 
 export const renderAnimationParams = z.object({
-  source: sourceSchema.describe('What moves: a simulation, a joint / parameter sweep or the animation clips.'),
+  source: sourceSchema.describe('What moves: a simulation, a joint / parameter sweep, the animation clips or the keyframe tracks.'),
   fps: z.number().int().min(1).max(60).optional().describe('Video frames per second, 1..60. Default 30.'),
   width: z.number().optional().describe('Frame width in pixels, clamped to [64, 1920]. Default 1280.'),
   height: z.number().optional().describe('Frame height in pixels, clamped to [64, 1080]. Default 720.'),
@@ -89,6 +102,12 @@ export const renderAnimationParams = z.object({
         .optional()
         .describe(
           'With walkthroughId: "linear" (default) or "smooth" (eye on a Catmull-Rom spline through the keys), as render_walkthrough.',
+        ),
+      cameraId: z
+        .string()
+        .optional()
+        .describe(
+          'A camera entity (add_camera): every frame uses its position, aim and focal length as animated at that frame (its keyframe tracks, or what the source moves), in every source kind. Not with view / direction / viewpointId / walkthroughId / orbit.',
         ),
       orbit: z
         .object({
