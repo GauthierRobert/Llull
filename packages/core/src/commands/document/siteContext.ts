@@ -25,7 +25,7 @@ export const setSiteContext = defineCommand({
     'Set where and when the model stands: latitude, longitude, a date-time with UTC offset and the plan rotation of true north. ' +
     'Renders (render_view raster, native raster) and the desktop viewport then light the scene with the computed sun (NOAA solar position, ~0.05 degree) ' +
     'instead of the default light; a sun below the horizon leaves sky light only. Replaces any previous site context. ' +
-    'Undo-able; `clear_site_context` removes it; `sun_position` reads the resulting azimuth / elevation.',
+    'A coordinate reference system set by `set_site_crs` is kept (change it with `set_site_crs`). Undo-able; `clear_site_context` removes it; `sun_position` reads the resulting azimuth / elevation.',
   params: z.object({
     latitudeDeg: z.number().min(-90).max(90).describe('Latitude in degrees, north positive, in [-90, 90].'),
     longitudeDeg: z.number().min(-180).max(180).describe('Longitude in degrees, east positive, in [-180, 180].'),
@@ -47,6 +47,7 @@ export const setSiteContext = defineCommand({
       dateTime: params.dateTime,
       northAngleDeg: params.northAngleDeg ?? 0,
       ...(params.groundElevation === undefined ? {} : { groundElevation: params.groundElevation }),
+      ...(doc.siteContext?.crs === undefined ? {} : { crs: doc.siteContext.crs }),
     };
     const problem = siteContextProblem(site);
     if (problem !== null) return noop(doc, `set_site_context rejected: ${problem}.`);
