@@ -137,6 +137,14 @@ export const SIDEBAR_TAB_SPECS: readonly SidebarTabSpec[] = [
     section: 'domain',
     description: 'Point clouds: colour, budget, crops, snap',
   },
+  {
+    tab: 'data',
+    label: 'Data',
+    shortLabel: 'Data',
+    icon: 'plug',
+    section: 'domain',
+    description: 'Live and recorded data: sources, tag bindings, colours, replay',
+  },
   { tab: 'review', label: 'Review', shortLabel: 'Review', icon: 'review', section: 'domain', description: 'Prototype check findings' },
 ];
 
@@ -161,6 +169,7 @@ export const SIDEBAR_TAB_COUNTS: Readonly<Record<SidebarTab, (doc: CadDocument) 
   flow: (doc) => Object.keys(doc.cfd?.cases ?? {}).length,
   pipestress: (doc) => Object.keys(doc.plant?.stress?.models ?? {}).length,
   scan: (doc) => doc.scan?.cloudOrder.length ?? 0,
+  data: (doc) => Object.keys(doc.twin?.sources ?? {}).length,
   review: () => 0,
 };
 
@@ -170,6 +179,7 @@ export function isSidebarTabAvailable(tab: SidebarTab, reviewLoaded: boolean): b
   if (tab === 'aero') return getCommand('compute_aero_drag') !== undefined;
   if (tab === 'flow') return getCommand('create_cfd_case') !== undefined;
   if (tab === 'pipestress') return getCommand('analyze_pipe_stress') !== undefined;
+  if (tab === 'data') return getCommand('bind_data_source') !== undefined;
   if (tab === 'fasteners') return getCommand('select_fastener') !== undefined;
   return tab !== 'review' || reviewLoaded || getCommand('check_prototype') !== undefined || getCommand('check_assembly') !== undefined;
 }

@@ -39,6 +39,8 @@ interface ViewportStoreState {
   animationPlaying: boolean;
   /** `trigger:'click'` animations toggled ON (a click on a target flips them). */
   activeClickAnimationIds: ReadonlySet<string>;
+  /** Keyframe playhead in seconds (RV-M8); the KeyframePlayer mirrors it while playing and the timeline strip scrubs it. */
+  keyframeTime: number;
   /** Bumped by resetAnimations(): AnimationPlayer zeroes its phases on the next frame. */
   animationResetNonce: number;
   /** Highlighted MechanismsPanel item, drawn by the 3D overlay. */
@@ -56,7 +58,8 @@ interface ViewportStoreState {
   setQualityOverride(quality: QualityOverride): void;
   toggleAnimationPlaying(): void;
   setAnimationPlaying(playing: boolean): void;
-  /** Stop playback, clear click animations, bump the reset nonce. */
+  setKeyframeTime(seconds: number): void;
+  /** Stop playback, clear click animations, rewind the keyframe playhead, bump the reset nonce. */
   resetAnimations(): void;
   toggleClickAnimation(animId: string): void;
   setMechanismSelection(selection: MechanismSelection | null): void;
@@ -71,6 +74,7 @@ export const useViewportStore = create<ViewportStoreState>()((set) => ({
   qualityOverride: 'auto',
   animationPlaying: false,
   activeClickAnimationIds: new Set<string>(),
+  keyframeTime: 0,
   animationResetNonce: 0,
   mechanismSelection: null,
   setDisplayMode: (displayMode) => set({ displayMode }),
@@ -85,10 +89,12 @@ export const useViewportStore = create<ViewportStoreState>()((set) => ({
   setQualityOverride: (qualityOverride) => set({ qualityOverride }),
   toggleAnimationPlaying: () => set((state) => ({ animationPlaying: !state.animationPlaying })),
   setAnimationPlaying: (animationPlaying) => set({ animationPlaying }),
+  setKeyframeTime: (keyframeTime) => set({ keyframeTime }),
   resetAnimations: () =>
     set((state) => ({
       animationPlaying: false,
       activeClickAnimationIds: new Set<string>(),
+      keyframeTime: 0,
       animationResetNonce: state.animationResetNonce + 1,
     })),
   toggleClickAnimation: (animId) => set((state) => ({ activeClickAnimationIds: toggledInSet(state.activeClickAnimationIds, animId) })),
