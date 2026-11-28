@@ -132,6 +132,31 @@ describe('scatter_on_surface', () => {
     expect(closest(placed)).toBeGreaterThanOrEqual(20);
   });
 
+  it('bounds the rejection work of a pathological request: returns fast, under-filled with the warning', () => {
+    const s = site();
+    const started = Date.now();
+    const result = ok(s.doc, 'scatter_on_surface', {
+      surfaceIds: [s.ground],
+      componentId: 'tree',
+      count: MAX_ARRAY_INSTANCES,
+      seed: 3,
+      minDistance: 40,
+      ...FLAT,
+    });
+    expect(Date.now() - started).toBeLessThan(8000);
+    const data = result.data as { placed: number; requested: number; warnings: { code: string }[] };
+    expect(data.requested).toBe(MAX_ARRAY_INSTANCES);
+    expect(data.placed).toBeLessThan(50);
+    expect(data.warnings.map((w) => w.code)).toEqual(['SCATTER_UNDERFILLED']);
+  });
+
+  it('accepts maxSlopeDeg only within 0..90 (the described range)', () => {
+    const s = site();
+    const base = { surfaceIds: [s.ground], componentId: 'tree', count: 5, seed: 1 };
+    expectRefusal(s.doc, 'scatter_on_surface', { ...base, maxSlopeDeg: 120 }, 'CMD_INVALID_PARAMS', 'maxSlopeDeg');
+    expect(ok(s.doc, 'scatter_on_surface', { ...base, maxSlopeDeg: 90 }).data).toBeDefined();
+  });
+
   it('splits members into scale buckets, one array each, scaled to the slice middle', () => {
     const s = site();
     const result = ok(s.doc, 'scatter_on_surface', {

@@ -94,6 +94,8 @@ describe('twin slice persistence', () => {
     ['playback numbers', 'playback.atMs', 'x', 'finite fromMs'],
     ['playback range', 'playback.atMs', 99, 'inside the range'],
     ['playback speed', 'playback.speed', 0, 'speed must be positive'],
+    ['oversized batches', 'sources.src.batches', Array<string>(10_001).fill('a'.repeat(64)), 'limit 10000'],
+    ['oversized binding entities', 'bindings.b_temp_a.entityIds', Array.from({ length: 100_001 }, (_, i) => `e${i}`), 'limit 100000'],
   ])('refuses a malformed slice: %s', (_name, path, value, expected) => {
     expect(problem(path, value)).toContain(expected);
   });

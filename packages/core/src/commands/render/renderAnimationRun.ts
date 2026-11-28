@@ -26,6 +26,9 @@ import { clipSource } from './animation/clipSource';
 import { keyframeRunSeconds, keyframeSource, keyframesChange } from './animation/keyframeSource';
 import { simulationSource } from './animation/simulationSource';
 import { replaySource } from './animation/replaySource';
+import { withLivePaint } from './animation/livePaint';
+import { parseDataTime } from '../../lib/dataTime';
+import { keyframeTracksOf } from '../../geometry/keyframePose';
 import { stillSource } from './animation/stillSource';
 import { sweepSource } from './animation/sweepSource';
 import { frameCountOf } from './animation/timeline';
@@ -100,6 +103,24 @@ function checkRequest(doc: CadDocument, params: Params, fail: Fail): Request | C
       'a still source with a fixed camera shows the same picture in every frame: give camera.walkthroughId or camera.orbit',
       [],
       ['camera'],
+    );
+  if (
+    params.source.kind === 'still' &&
+    resolved.mode === 'entity' &&
+    !keyframeTracksOf(doc).some((track) => track.targetId === resolved.cameraId)
+  )
+    return fail(
+      'MOV_NO_MOTION',
+      `a still source with camera '${resolved.cameraId}' shows the same picture in every frame (it has no keyframe track): give camera.walkthroughId or camera.orbit, or add_keyframe on the camera`,
+      [resolved.cameraId],
+      ['camera'],
+    );
+  if (params.dataTime !== undefined && parseDataTime(params.dataTime) === null)
+    return fail(
+      'TWIN_TIME_INVALID',
+      `dataTime '${String(params.dataTime)}' is neither ISO-8601 with an explicit offset nor epoch milliseconds`,
+      [],
+      ['dataTime'],
     );
   const background = hexRgb(params.background ?? DEFAULT_BACKGROUND);
   if (background === null)
@@ -324,8 +345,12 @@ export function runRenderAnimation(doc: CadDocument, params: Params, ctx: Execut
 
   const still = source.kind === 'still' || source.kind === 'replay';
   const ids: OverlayIds = { trace: params.overlays?.trace ?? [], readouts: params.overlays?.readouts ?? [] };
-  const motion = makeSource(doc, params, ids, ctx, budget, fps);
-  if ('refused' in motion) return fail(motion.refused.code, motion.refused.message, motion.refused.ids, [], motion.refused.warnings);
+  const made = makeSource(doc, params, ids, ctx, budget, fps);
+  if ('refused' in made) return fail(made.refused.code, made.refused.message, made.refused.ids, [], made.refused.warnings);
+  const motion =
+    source.kind === 'replay'
+      ? made
+      : withLivePaint(made, doc, ctx?.timeSeries ?? null, params.dataTime === undefined ? null : parseDataTime(params.dataTime));
 
   const analysis = analyseMotion(motion, still ? 1 : frames);
   const motionless = source.kind === 'keyframes' ? !keyframesChange(doc, fps, frames) : analysis.moving.length === 0;

@@ -7,6 +7,8 @@ export type BrokerHost = (typeof BROKER_HOSTS)[number];
 export const TWIN_MAX_TEXT_BYTES = 32 * 1024 * 1024;
 export const TWIN_MAX_SAMPLES = 5_000_000;
 export const TWIN_MAX_TAGS = 10_000;
+export const TWIN_MAX_BATCHES = 10_000;
+export const TWIN_MAX_BINDING_ENTITIES = 100_000;
 
 export interface TagStats {
   readonly tag: string;
