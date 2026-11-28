@@ -72,6 +72,7 @@ export const DOM_ISOLATED_SUITES: readonly string[] = [
   'tests/component/ReportIssueDialog.test.tsx',
   'tests/component/ReviewDisposition.test.tsx',
   'tests/component/ModelReview.test.tsx',
+  'tests/component/TwinLiveColours.test.tsx',
   'tests/component/SolidMeshShell.test.tsx',
   'tests/component/MaterialClassShell.test.tsx',
   'tests/component/SweepMesh.test.tsx',

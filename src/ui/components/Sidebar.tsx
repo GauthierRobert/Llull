@@ -26,6 +26,7 @@ import { AeroPanel } from '@ui/panels/aero/AeroPanel';
 import { FlowPanel } from '@ui/panels/flow/FlowPanel';
 import { PipeStressPanel } from '@ui/panels/pipeStress/PipeStressPanel';
 import { ScanPanel } from '@ui/panels/scan/ScanPanel';
+import { DataPanel } from '@ui/panels/twin/DataPanel';
 import { ReviewPanel } from '@ui/panels/review/ReviewPanel';
 import { useReviewStore } from '@ui/panels/review/reviewStore';
 import { type SidebarTabSpec, SIDEBAR_TAB_COUNTS, SIDEBAR_TAB_SPECS, isSidebarTabAvailable, partitionSidebarTabs } from './sidebarTabs';
@@ -50,6 +51,7 @@ const TAB_PANELS: Readonly<Record<SidebarTab, React.ComponentType<{ className?: 
   flow: FlowPanel,
   pipestress: PipeStressPanel,
   scan: ScanPanel,
+  data: DataPanel,
   review: ReviewPanel,
 };
 

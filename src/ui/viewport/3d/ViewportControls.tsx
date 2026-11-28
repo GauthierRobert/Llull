@@ -164,12 +164,14 @@ function SectionPopover(): React.ReactElement | null {
 }
 
 function AnimationTransportControls(): React.ReactElement | null {
-  const animations = useStore((s) => s.document.animations);
+  const hasAnimations = useStore(
+    (s) => Object.keys(s.document.animations).length > 0 || Object.keys(s.document.keyframes ?? {}).length > 0,
+  );
   const animationPlaying = useViewportStore((s) => s.animationPlaying);
   const toggleAnimationPlaying = useViewportStore((s) => s.toggleAnimationPlaying);
   const resetAnimations = useViewportStore((s) => s.resetAnimations);
 
-  if (Object.keys(animations).length === 0) return null;
+  if (!hasAnimations) return null;
 
   return (
     <>
