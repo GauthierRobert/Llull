@@ -439,13 +439,14 @@ needs samples refuses `TWIN_STORE_UNAVAILABLE`.
 
 **RV-M7 model** (`model/twin.ts`, `CadDocument.twin?`): `{ sources: Record<id, DataSource>, bindings: Record<id, TagBinding>, colourMaps:
 Record<id, LiveColourMap>, activeColourMapId?, playback? }`.
+
 - `DataSource { id, name, kind: 'file' | 'broker', format: 'csv' | 'jsonl', columns: { time, tag?, value? } (long format; without `tag` a
-  wide CSV: every other numeric column is a tag), path? (provenance only), broker?: { host: 'localhost' | '127.0.0.1' | '::1', port, topics[],
-  payload: 'number' | 'json' }, batches: string[] (series store keys; file sources and frozen broker snapshots), tags: [{ tag, count, fromMs,
-  toMs, min, max }] }`. Times are ISO-8601 with an explicit offset or epoch milliseconds (`TWIN_TIME_INVALID` otherwise; never the host clock).
-- `TagBinding { id, sourceId, tag, entityIds[], scale?, offset? }` (value = raw * scale + offset).
+wide CSV: every other numeric column is a tag), path? (provenance only), broker?: { host: 'localhost' | '127.0.0.1' | '::1', port, topics[],
+payload: 'number' | 'json' }, batches: string[] (series store keys; file sources and frozen broker snapshots), tags: [{ tag, count, fromMs,
+toMs, min, max }] }`. Times are ISO-8601 with an explicit offset or epoch milliseconds (`TWIN_TIME_INVALID` otherwise; never the host clock).
+- `TagBinding { id, sourceId, tag, entityIds[], scale?, offset? }` (value = raw \* scale + offset).
 - `LiveColourMap { id, name, bindingIds? (all when absent), stops: [{ value, colour }] (ascending, 2..16) | preset: 'viridis' | 'thermal' |
-  'diverging' with min / max, interpolation: 'sample_hold' | 'linear', staleAfterS?, staleColour, noDataColour }`.
+'diverging' with min / max, interpolation: 'sample_hold' | 'linear', staleAfterS?, staleColour, noDataColour }`.
 - `playback? { fromMs, toMs, atMs, speed }`: replay mode; absent = live mode (latest sample).
 - Commands (`commands/twin/`, toolset review): `bind_data_source` (text, or the CLI `file=` reads it; up to 32 MiB / 5,000,000 samples,
   `TWIN_LIMIT`; parse errors `TWIN_PARSE` with line), `refresh_data_source`, `remove_data_source` (`TWIN_IN_USE` when bound unless
@@ -484,7 +485,7 @@ every source. Codes `KEY_TARGET_UNKNOWN`, `KEY_PROPERTY_INVALID`, `KEY_VALUE_INV
 **RV-M8 scatter** (`commands/scatter/scatterOnSurface.ts`, toolset assembly): `scatter_on_surface { surfaceIds (meshed 3D entities),
 componentId, count | density (per square document unit), seed, minDistance?, scaleRange? [min, max], scaleBuckets? (1..8, default 4 when a
 range is given), rotation: 'random_z' | 'align_normal' | 'none', maxSlopeDeg?, layerId? }` → one instance array per scale bucket (the packed
-format has one scale per array). Area-weighted triangle sampling in world space from a seeded generator (`lib/seededRandom.ts`, xoshiro128**),
+format has one scale per array). Area-weighted triangle sampling in world space from a seeded generator (`lib/seededRandom.ts`, xoshiro128\*\*),
 Poisson-disk rejection on a hash grid when `minDistance` is set; same inputs give bit-identical arrays. Limits: `MAX_ARRAY_INSTANCES`;
 `SCATTER_NO_SURFACE`, `SCATTER_COMPONENT_UNKNOWN`, `SCATTER_LIMIT`, `SCATTER_UNDERFILLED` (warning: fewer points than asked after rejection).
 
@@ -524,7 +525,7 @@ Poisson-disk rejection on a hash grid when `minDistance` is set; same inputs giv
   palette form (surfaces pre-filled from the selection, component suggestions).
 - VIS-HUMAN (desktop app, not run here): bind a CSV and a local MQTT broker (e.g. mosquitto on localhost), bind tags to equipment, colour by value,
   watch live updates and scrub a replay; key a moving part and a camera, play in the viewport and `render_animation source=keyframes
-  camera.cameraId=…`; scatter a component on a terrain.
+camera.cameraId=…`; scatter a component on a terrain.
 - Left (RV-M78-FU): live viewport animation of light / camera lens keys (renders already do), composition of clips and keyframes on one entity,
   panel upload of files above 1 MiB through `fileKey`, track retargeting in `create_component`, re-projection of `crs` on a site change.
 
