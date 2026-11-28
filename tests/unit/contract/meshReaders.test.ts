@@ -63,6 +63,7 @@ const AUDIT: Readonly<Record<string, Answer>> = {
   },
   'core/src/commands/edit/decals.ts': { commands: ['add_decal'] },
   'core/src/commands/render/realistic/sceneGeometry.ts': { commands: ['render_realistic'] },
+  'core/src/commands/scatter/scatterOnSurface.ts': { commands: ['scatter_on_surface'] },
   'core/src/commands/deform/sourceMesh.ts': { commands: DEFORM },
   'core/src/commands/deform/target.ts': { commands: DEFORM },
   'core/src/commands/exchange/export3mf.ts': { assets: 'collectExportParts with ctx.meshAssets' },

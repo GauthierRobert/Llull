@@ -19,6 +19,7 @@ import { prototypeProblems } from './prototypeValidation';
 import { reviewProblems } from './reviewValidation';
 import { appearanceProblems } from './appearanceValidation';
 import { displayProblems } from './displayValidation';
+import { keyframeProblems } from './keyframeValidation';
 import { linkProblems } from './linkValidation';
 import { instanceArrayProblems } from './instanceArrayValidation';
 import { siteContextProblem } from '../../model/siteContext';
@@ -304,6 +305,7 @@ export function validateDocumentValues(v: Record<string, unknown>): string[] {
   appendAll(errors, appearanceProblems(v));
   appendAll(errors, instanceArrayProblems(v['instanceArrays'], v));
   appendAll(errors, linkProblems(v));
+  appendAll(errors, keyframeProblems(v));
   appendAll(errors, kernelSliceProblems(v));
   if (v['siteContext'] !== undefined) {
     const problem = siteContextProblem(v['siteContext']);
