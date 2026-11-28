@@ -139,6 +139,16 @@ describe('llull CLI — exchange tools', () => {
     expect(withFileContent('import_code', { mode: 'append' })).toEqual({ mode: 'append' });
   });
 
+  it('treats path= of link_document / refresh_link as the file to import only when fileKey and text are both absent', () => {
+    const fileKey = 'a'.repeat(64);
+    for (const tool of ['link_document', 'refresh_link']) {
+      expect(withFileContent(tool, { path: '/nope/plant.llull', text: '{}' })).toEqual({ path: '/nope/plant.llull', text: '{}' });
+      expect(withFileContent(tool, { path: '/nope/plant.llull', fileKey })).toEqual({ path: '/nope/plant.llull', fileKey });
+      expect(() => withFileContent(tool, { path: '/nope/plant.llull' })).toThrow(/ENOENT/);
+    }
+    expect(() => withFileContent('import_font', { path: '/nope/f.ttf' })).toThrow(/ENOENT/);
+  });
+
   it('builds the default exchange options from the environment', () => {
     expect(exchangeOptionsWithDwg({ LLULL_PYTHON: 'off' }).port).toBeNull();
   });

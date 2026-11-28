@@ -4,6 +4,9 @@
 
 import { memo, useCallback, useMemo } from 'react';
 import type { CadDocument, Entity, EntityId, InstanceEntity, SolidKind, Vec3 } from '@core/model/types';
+import type { DocumentLink } from '@core/model/documentLink';
+import { hiddenLinkInstances, linksByInstance, tiledLinkInstances, visibleMembers, withLinkAppearance } from './links/linkView';
+import { LinkTileSets } from './links/LinkTileSets';
 import { useStore, useViewportStore } from '@ui/store';
 import { useSelectionSet } from '@ui/store/selectionHooks';
 import { animatedEntityIds, dynamicEntityIds, findClickAnimationsForEntity } from './animationClickHelpers';
@@ -40,17 +43,27 @@ import { type GhostRenderer, LiveFxLayer } from '../liveFx/LiveFxLayer';
 import { useImplicitPreviewStore } from '@ui/store/implicitPreviewStore';
 import { PreviewLayer, type RenderPreviewEntity } from './preview/PreviewLayer';
 
-/** Expands an instance; every sub-mesh click selects the INSTANCE id so it moves as a unit. */
+/** Nested link components (`<main>.<source>`) are followed this deep at most (a guard, never reached by a valid link). */
+const MAX_LINK_NESTING = 8;
+
+/**
+ * Expands an instance; every sub-mesh click selects the INSTANCE id so it moves as a unit. A linked document applies its overrides: hidden
+ * members of the main component are skipped, an appearance override replaces every member's appearance, nested source components are drawn.
+ */
 function InstanceEntityRenderer({
   instance,
   components,
   selected,
   onSelect,
+  link,
+  depth = 0,
 }: {
   instance: InstanceEntity;
   components: CadDocument['components'];
   selected: boolean;
   onSelect: (id: EntityId, additive: boolean) => void;
+  link?: DocumentLink | undefined;
+  depth?: number;
 }): React.ReactElement | null {
   const component = components[instance.componentId];
 
@@ -61,15 +74,32 @@ function InstanceEntityRenderer({
     [instance.id, onSelect],
   );
 
-  const expandedEntities = useMemo(() => (component ? expandInstance(instance, component) : []), [component, instance]);
+  const expandedEntities = useMemo(
+    () => (component ? expandInstance(instance, visibleMembers(component, link)).map((entity) => withLinkAppearance(entity, link)) : []),
+    [component, instance, link],
+  );
 
   if (!component || expandedEntities.length === 0) return null;
 
   return (
     <group name={`instance-${instance.id}`}>
-      {expandedEntities.map((entity) => (
-        <EntityRenderer key={entity.id} entity={entity} selected={selected} onSelect={handleSubSelect} />
-      ))}
+      {expandedEntities.map((entity) =>
+        entity.kind === 'instance' ? (
+          link !== undefined && depth < MAX_LINK_NESTING ? (
+            <InstanceEntityRenderer
+              key={entity.id}
+              instance={entity}
+              components={components}
+              selected={selected}
+              onSelect={handleSubSelect}
+              link={link}
+              depth={depth + 1}
+            />
+          ) : null
+        ) : (
+          <EntityRenderer key={entity.id} entity={entity} selected={selected} onSelect={handleSubSelect} />
+        ),
+      )}
     </group>
   );
 }
@@ -81,12 +111,14 @@ const EntityRenderer = memo(function EntityRenderer({
   onSelect,
   pbrMaterial,
   components,
+  link,
 }: {
   entity: Entity;
   selected: boolean;
   onSelect: (id: EntityId, additive: boolean) => void;
   pbrMaterial?: PbrMaterial | undefined;
   components?: CadDocument['components'] | undefined;
+  link?: DocumentLink | undefined;
 }): React.ReactElement | null {
   if (entity.kind in SOLID_MESHES) {
     const Mesh = SOLID_MESHES[entity.kind as SolidKind] as SolidMeshBranch<Entity>;
@@ -112,7 +144,7 @@ const EntityRenderer = memo(function EntityRenderer({
       return <CameraObject entity={entity} selected={selected} onSelect={onSelect} />;
     case 'instance':
       if (!components) return null;
-      return <InstanceEntityRenderer instance={entity} components={components} selected={selected} onSelect={onSelect} />;
+      return <InstanceEntityRenderer instance={entity} components={components} selected={selected} onSelect={onSelect} link={link} />;
     default:
       // 2D kinds draw on their own work plane through the 2D view's renderers (L7).
       return <Shape2DRenderer entity={entity} selected={selected} />;
@@ -189,12 +221,35 @@ export function Entities(): React.ReactElement {
   const { explodedViews, activeExplodedView } = document;
   const explodeOffsets = useMemo(() => activeExplodeOffsets(explodedViews, activeExplodedView), [explodedViews, activeExplodedView]);
 
+  // Linked documents: a hidden link draws nothing; a tiled link is drawn by LinkTileSets instead of its members.
+  const linkByInstance = useMemo(() => linksByInstance(document.links), [document.links]);
+  const hiddenLinks = useMemo(() => hiddenLinkInstances(linkByInstance), [linkByInstance]);
+  const tiledInstances = useMemo(() => tiledLinkInstances(linkByInstance), [linkByInstance]);
+  const tiledLinks = useMemo(
+    () =>
+      order.flatMap((id) => {
+        const instance = entities[id];
+        const link = linkByInstance.get(id);
+        return instance?.kind === 'instance' &&
+          link !== undefined &&
+          tiledInstances.has(id) &&
+          isEntityVisible(instance, layers, hiddenLayerIds, hiddenEntityIds)
+          ? [{ instance, link }]
+          : [];
+      }),
+    [order, entities, linkByInstance, tiledInstances, layers, hiddenLayerIds, hiddenEntityIds],
+  );
+
   const visibleEntities = useMemo(() => {
     return order
       .map((id) => entities[id])
       .filter(
         (entity): entity is Entity =>
-          entity !== undefined && isEntityVisible(entity, layers, hiddenLayerIds, hiddenEntityIds) && !(entity.id in gpuDrawn),
+          entity !== undefined &&
+          isEntityVisible(entity, layers, hiddenLayerIds, hiddenEntityIds) &&
+          !(entity.id in gpuDrawn) &&
+          !hiddenLinks.has(entity.id) &&
+          !tiledInstances.has(entity.id),
       )
       .map((entity) => {
         const shift = explodeOffsets.get(entity.id);
@@ -202,7 +257,7 @@ export function Entities(): React.ReactElement {
           ? entity
           : { ...entity, position: [entity.position[0] + shift[0], entity.position[1] + shift[1], entity.position[2] + shift[2]] as Vec3 };
       });
-  }, [order, entities, layers, hiddenLayerIds, hiddenEntityIds, explodeOffsets, gpuDrawn]);
+  }, [order, entities, layers, hiddenLayerIds, hiddenEntityIds, explodeOffsets, gpuDrawn, hiddenLinks, tiledInstances]);
 
   const hasFinish = useCallback(
     (entity: Entity): boolean =>
@@ -328,11 +383,14 @@ export function Entities(): React.ReactElement {
               selected={selectionSet.has(entity.id)}
               onSelect={handleSelect}
               components={entity.kind === 'instance' ? document.components : undefined}
+              link={linkByInstance.get(entity.id)}
               pbrMaterial={pbrById.get(entity.id)}
             />
           </LiveTransitionGroup>
         </group>
       ))}
+
+      <LinkTileSets links={tiledLinks} selectionSet={selectionSet} onSelect={handleSelect} />
 
       <LiveFxLayer renderGhost={renderGhost3D} />
       <PreviewLayer renderEntity={renderPreviewEntity} />

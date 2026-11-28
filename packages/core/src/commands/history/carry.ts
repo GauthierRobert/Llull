@@ -73,7 +73,11 @@ export function orphanState(
     else unattributable++;
   }
   const components =
-    unattributable > 0 ? {} : Object.fromEntries(Object.entries(base.components).filter(([key]) => !componentClaims.has(key)));
+    unattributable > 0
+      ? {}
+      : Object.fromEntries(
+          Object.entries(base.components).filter(([key, component]) => component.linkId === undefined && !componentClaims.has(key)),
+        );
   const constraints = orphanRecords(base.constraints, base.constraintOrder, affected);
   const joints = orphanRecords(base.joints, base.jointOrder, affected);
   const driveRelations = orphanRecords(base.driveRelations, base.driveRelationOrder, affected);

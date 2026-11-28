@@ -1,0 +1,130 @@
+{
+  "format": "llull-document",
+  "version": 3,
+  "document": {
+    "entities": {
+      "#1": {
+        "id": "#1",
+        "kind": "instance",
+        "componentId": "#2",
+        "position": [5,0,0],
+        "rotation": [0,0,0],
+        "scale": [1,1,1],
+        "layerId": "#3",
+        "color": "#c8553d",
+        "name": "Plant"
+      },
+      "#4": {
+        "id": "#4",
+        "kind": "instance",
+        "componentId": "#2",
+        "position": [0,6,0],
+        "rotation": [0,0,0],
+        "scale": [1,1,1],
+        "layerId": "#3",
+        "color": "#c8553d"
+      }
+    },
+    "order": [
+      "#1",
+      "#4"
+    ],
+    "layers": {
+      "#3": {
+        "id": "#3",
+        "name": "Layer 0",
+        "visible": true,
+        "locked": false
+      }
+    },
+    "layerOrder": [
+      "#3"
+    ],
+    "selection": [],
+    "camera": {
+      "target": [
+        0,
+        0,
+        0
+      ],
+      "azimuth": 2.35619449,
+      "polar": 1.04719755,
+      "distance": 12
+    },
+    "groups": {},
+    "units": "m",
+    "sweepFaceLayout": "joined",
+    "displayPrecision": 3,
+    "parameters": {},
+    "animations": {},
+    "featureHistory": [
+      {
+        "id": "#5",
+        "name": "set_units",
+        "params": {"units":"m"},
+        "suppressed": false,
+        "affected": []
+      },
+      {
+        "id": "#6",
+        "name": "link_document",
+        "params": {"name":"Plant","text":"{\"format\":\"llull-document\",\"version\":3,\"document\":{\"entities\":{\"#7\":{\"id\":\"#7\",\"kind\":\"box\",\"size\":[1,1,1],\"position\":[0,0,0],\"rotation\":[0,0,0],\"layerId\":\"#3\",\"color\":\"#6b8f9c\"},\"#8\":{\"id\":\"#8\",\"kind\":\"box\",\"size\":[1,1,1],\"position\":[2,0,0],\"rotation\":[0,0,0],\"layerId\":\"#3\",\"color\":\"#6b8f9c\"},\"#9\":{\"id\":\"#9\",\"kind\":\"polyline\",\"points\":[[0,0],[1,0],[1,1]],\"closed\":false,\"position\":[0,0,0],\"rotation\":[0,0,0],\"layerId\":\"#3\",\"color\":\"#4a90d9\"}},\"order\":[\"#7\",\"#8\",\"#9\"],\"layers\":{\"#3\":{\"id\":\"#3\",\"name\":\"Layer 0\",\"visible\":true,\"locked\":false}},\"layerOrder\":[\"#3\"],\"selection\":[],\"camera\":{\"target\":[0,0,0],\"azimuth\":2.356194490192345,\"polar\":1.0471975511965976,\"distance\":12},\"groups\":{},\"units\":\"m\",\"sweepFaceLayout\":\"joined\",\"displayPrecision\":3,\"parameters\":{},\"animations\":{},\"featureHistory\":[{\"id\":\"#5\",\"name\":\"add_box\",\"params\":{\"size\":[1,1,1],\"position\":[0,0,0]},\"suppressed\":false,\"affected\":[\"#7\"]},{\"id\":\"#6\",\"name\":\"add_box\",\"params\":{\"size\":[1,1,1],\"position\":[2,0,0]},\"suppressed\":false,\"affected\":[\"#8\"]},{\"id\":\"#10\",\"name\":\"draw_polyline\",\"params\":{\"points\":[[0,0],[1,0],[1,1]]},\"suppressed\":false,\"affected\":[\"#9\"]}],\"configurations\":{},\"materials\":{},\"recipes\":{},\"components\":{},\"constraints\":{},\"constraintOrder\":[],\"joints\":{},\"jointOrder\":[],\"driveRelations\":{},\"driveRelationOrder\":[],\"uid\":\"0372d120d091e3325fb2b9254b8a1e46\",\"nextStepNumber\":4}}","position":[1,0,0]},
+        "suppressed": false,
+        "affected": ["#1"]
+      },
+      {
+        "id": "#10",
+        "name": "move_entities",
+        "params": {"ids":["#1"],"delta":[4,0,0]},
+        "suppressed": false,
+        "affected": ["#1"]
+      },
+      {
+        "id": "#11",
+        "name": "insert_instance",
+        "params": {"componentId":"#2","position":[0,6,0]},
+        "suppressed": false,
+        "affected": ["#4"]
+      },
+      {
+        "id": "#12",
+        "name": "set_link_override",
+        "params": {"linkId":"#13","appearance":"painted","color":"#336699"},
+        "suppressed": false,
+        "affected": ["#1"]
+      },
+      {
+        "id": "#14",
+        "name": "refresh_link",
+        "params": {"linkId":"#13","text":"{\"format\":\"llull-document\",\"version\":3,\"document\":{\"entities\":{\"#7\":{\"id\":\"#7\",\"kind\":\"box\",\"size\":[1,1,1],\"position\":[0,0,0],\"rotation\":[0,0,0],\"layerId\":\"#3\",\"color\":\"#6b8f9c\"},\"#8\":{\"id\":\"#8\",\"kind\":\"box\",\"size\":[1,1,1],\"position\":[2,0,0],\"rotation\":[0,0,0],\"layerId\":\"#3\",\"color\":\"#6b8f9c\"},\"#15\":{\"id\":\"#15\",\"kind\":\"box\",\"size\":[1,1,1],\"position\":[4,0,0],\"rotation\":[0,0,0],\"layerId\":\"#3\",\"color\":\"#6b8f9c\"},\"#16\":{\"id\":\"#16\",\"kind\":\"polyline\",\"points\":[[0,0],[1,0],[1,1]],\"closed\":false,\"position\":[0,0,0],\"rotation\":[0,0,0],\"layerId\":\"#3\",\"color\":\"#4a90d9\"}},\"order\":[\"#7\",\"#8\",\"#15\",\"#16\"],\"layers\":{\"#3\":{\"id\":\"#3\",\"name\":\"Layer 0\",\"visible\":true,\"locked\":false}},\"layerOrder\":[\"#3\"],\"selection\":[],\"camera\":{\"target\":[0,0,0],\"azimuth\":2.356194490192345,\"polar\":1.0471975511965976,\"distance\":12},\"groups\":{},\"units\":\"m\",\"sweepFaceLayout\":\"joined\",\"displayPrecision\":3,\"parameters\":{},\"animations\":{},\"featureHistory\":[{\"id\":\"#5\",\"name\":\"add_box\",\"params\":{\"size\":[1,1,1],\"position\":[0,0,0]},\"suppressed\":false,\"affected\":[\"#7\"]},{\"id\":\"#6\",\"name\":\"add_box\",\"params\":{\"size\":[1,1,1],\"position\":[2,0,0]},\"suppressed\":false,\"affected\":[\"#8\"]},{\"id\":\"#10\",\"name\":\"add_box\",\"params\":{\"size\":[1,1,1],\"position\":[4,0,0]},\"suppressed\":false,\"affected\":[\"#15\"]},{\"id\":\"#11\",\"name\":\"draw_polyline\",\"params\":{\"points\":[[0,0],[1,0],[1,1]]},\"suppressed\":false,\"affected\":[\"#16\"]}],\"configurations\":{},\"materials\":{},\"recipes\":{},\"components\":{},\"constraints\":{},\"constraintOrder\":[],\"joints\":{},\"jointOrder\":[],\"driveRelations\":{},\"driveRelationOrder\":[],\"uid\":\"0372d120d091e3325fb2b9254b8a1e46\",\"nextStepNumber\":5}}"},
+        "suppressed": false,
+        "affected": ["#1"]
+      },
+      {
+        "id": "#17",
+        "name": "embed_link",
+        "params": {"linkId":"#13"},
+        "suppressed": false,
+        "affected": ["#1"]
+      }
+    ],
+    "configurations": {},
+    "materials": {},
+    "recipes": {},
+    "components": {
+      "#2": {
+        "id": "#2",
+        "name": "Plant",
+        "entities": {"#7":{"id":"#7","kind":"box","size":[1,1,1],"position":[0,0,0],"rotation":[0,0,0],"layerId":"#3","color":"#6b8f9c"},"#8":{"id":"#8","kind":"box","size":[1,1,1],"position":[2,0,0],"rotation":[0,0,0],"layerId":"#3","color":"#6b8f9c"},"#15":{"id":"#15","kind":"box","size":[1,1,1],"position":[4,0,0],"rotation":[0,0,0],"layerId":"#3","color":"#6b8f9c"}},
+        "order": ["#7","#8","#15"]
+      }
+    },
+    "constraints": {},
+    "constraintOrder": [],
+    "joints": {},
+    "jointOrder": [],
+    "driveRelations": {},
+    "driveRelationOrder": [],
+    "nextStepNumber": 8
+  }
+}

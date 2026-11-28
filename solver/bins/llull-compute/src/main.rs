@@ -17,7 +17,7 @@ use std::path::Path;
 use std::process::ExitCode;
 
 const USAGE: &str =
-    "usage: llull-compute post <fatigue|map|random> <job-folder> | llull-compute raster <job-folder> | llull-compute raster-serve | llull-compute pathtrace <job-folder> | llull-compute topopt <job-folder> | llull-compute homogenize <job-folder> | llull-compute stats <job-folder> | llull-compute panel <job-folder> | llull-compute route <job-folder> | llull-compute explicit <job-folder> | llull-compute cloud <import|op> <job-folder> | llull-compute geomq <job-folder> | llull-compute bvh <job-folder> | llull-compute media <job-folder> | llull-compute meshops <job-folder> | llull-compute flow <job-folder> | llull-compute flow-query <job-folder> | llull-compute field <job-folder>";
+    "usage: llull-compute post <fatigue|map|random> <job-folder> | llull-compute raster <job-folder> | llull-compute raster-serve | llull-compute pathtrace <job-folder> | llull-compute topopt <job-folder> | llull-compute homogenize <job-folder> | llull-compute stats <job-folder> | llull-compute panel <job-folder> | llull-compute route <job-folder> | llull-compute explicit <job-folder> | llull-compute cloud <import|op> <job-folder> | llull-compute geomq <job-folder> | llull-compute bvh <job-folder> | llull-compute media <job-folder> | llull-compute meshops <job-folder> | llull-compute flow <job-folder> | llull-compute flow-query <job-folder> | llull-compute field <job-folder> | llull-compute meshcodec <job-folder> | llull-compute meshtiles <job-folder>";
 
 fn run_job(job: &str, rest: &[String], out: &mut impl Write) -> Result<Vec<Output>, (String, String)> {
     match (job, rest) {
@@ -52,12 +52,14 @@ fn run_job(job: &str, rest: &[String], out: &mut impl Write) -> Result<Vec<Outpu
         ("meshops", [folder, ..]) => llull_meshops::run(Path::new(folder), out).map_err(|error| (error.code.to_string(), error.message)),
         ("field", [folder, ..]) => llull_field::run(Path::new(folder), out).map_err(|error| (error.code.to_string(), error.message)),
         ("flow", [folder, ..]) => llull_flow_lbm::job::run(Path::new(folder), out).map_err(|error| (error.code.to_string(), error.message)),
+        ("meshcodec", [folder, ..]) => llull_meshcodec::run(Path::new(folder)).map_err(|error| (error.code.to_string(), error.message)),
+        ("meshtiles", [folder, ..]) => llull_meshtile::run(Path::new(folder), out).map_err(|error| (error.code.to_string(), error.message)),
         ("flow-query", [folder, ..]) => {
             llull_flow_core::query::run(Path::new(folder), out).map_err(|error| (error.code.to_string(), error.message))
         }
         (
             "post" | "raster" | "pathtrace" | "topopt" | "homogenize" | "route" | "stats" | "panel" | "explicit" | "cloud" | "geomq"
-            | "bvh" | "media" | "meshops" | "flow" | "flow-query" | "field",
+            | "bvh" | "media" | "meshops" | "flow" | "flow-query" | "field" | "meshcodec" | "meshtiles",
             _,
         ) => Err(("NATIVE_USAGE".to_string(), USAGE.to_string())),
         _ => Err(("NATIVE_JOB_UNKNOWN".to_string(), format!("unknown job '{job}'"))),

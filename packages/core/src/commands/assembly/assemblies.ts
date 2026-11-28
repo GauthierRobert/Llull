@@ -37,9 +37,10 @@ export function instanceEntity(id: string, componentId: string, position: Vec3, 
  * A), or null when the component graph is acyclic. Missing components are ignored. @pure
  */
 export function findComponentCycle(components: Readonly<Record<string, Component>>, startId: string): string[] | null {
+  const clear = new Set<string>();
   const visit = (id: string, path: string[]): string[] | null => {
     const component = Object.hasOwn(components, id) ? components[id] : undefined;
-    if (!component) return null;
+    if (!component || clear.has(id)) return null;
     for (const child of Object.values(component.entities)) {
       if (child.kind !== 'instance') continue;
       if (child.componentId === startId) return [...path, id, startId];
@@ -47,6 +48,7 @@ export function findComponentCycle(components: Readonly<Record<string, Component
       const found = visit(child.componentId, [...path, id]);
       if (found) return found;
     }
+    clear.add(id);
     return null;
   };
   return visit(startId, []);

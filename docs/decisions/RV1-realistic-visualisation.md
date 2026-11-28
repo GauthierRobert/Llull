@@ -167,8 +167,9 @@ orthoHeight (document units), apertureRadius (document units, 0 = pinhole), focu
   (r00 r01 r02 tx r10 … tz; scale included). Instances are traced without expanding the mesh (two-level BVH).
 - `materials[i]`: `{ baseColor [r,g,b], baseColorTexture, metalness, metalnessTexture, roughness, roughnessTexture, normalTexture,
 normalScale, emission [r,g,b] (radiance, strength multiplied in), emissionTexture, transmission, transmissionTexture, ior, coat,
-coatTexture, coatRoughness }`; each `*Texture` is a `textures` index or null (texture value × factor, glTF style; metalness and
-  roughness read their own map's first channel).
+coatTexture, coatRoughness, metalnessChannel, roughnessChannel, transmissionChannel, coatChannel }`; each `*Texture` is a `textures`
+  index or null (texture value × factor, glTF style); each `*Channel` (0 r, 1 g, 2 b, 3 a; absent = 0) is the channel that scalar map
+  reads (glTF packs roughness in g, metalness in b of one image).
 - `textures[i]`: `{ file: "tex-<i>.<png|jpg|hdr>", format: "png" | "jpeg" | "hdr", colorSpace: "srgb" | "linear" }`; sampled bilinear,
   repeat wrap, image row 0 at v = 1.
 - `lights[]`: `{ type: "sun", direction (unit, toward the sun), irradiance [rgb] W/m², angularRadius }` ·
@@ -321,6 +322,99 @@ RV-M4 (`src/ui/viewport/3d/instanceArray/`, effects chain):
 
 - `export_usd` / `import_usd`: hierarchy, instances as scene-graph instances, UsdPreviewSurface materials with textures.
 - glTF import: full metal-roughness materials with textures, hierarchy kept, Draco and meshopt decoded.
+
+### 5d. RV-M5 / RV-M6 wire contract (2026-11-28, fixed before the build)
+
+**Ports** (core, injected like `ctx.pathTrace`; hosts install them when `llull-compute` exists):
+
+- `ctx.meshCodec` (`geometry/meshCodec.ts`): `decode({ meshopt[], draco[] })`, one call per imported file. Native job
+  `llull-compute meshcodec <folder>`: `job.json` `{ version: 1, meshopt: [{ file, count, byteStride, mode, filter }], draco: [{ file,
+attributes: { SEMANTIC: uniqueId } }] }` + one input file per request; outputs `meshopt-<i>.bin` (exactly `count * byteStride` bytes,
+  filter applied, the layout the buffer view declares) and `draco-<i>.bin` (`u32 indexCount, u32 attributeCount`, the u32 indices, then per
+  attribute in ascending semantic order `u32 nameLength, name utf8, u32 components, u32 vertexCount, f32 values`). Crate
+  `solver/crates/llull-meshcodec` (Draco: `draco-core`; meshopt: pure Rust decoder; both bounded: 2,000,000 triangles and 64 MiB per request,
+  `MESH_CODEC_LIMIT`; a bad stream is `MESH_CODEC_CORRUPT`, never a panic).
+- `ctx.meshTiles` (`geometry/meshTiles.ts`): `build({ positions, indices, colors, maxTrianglesPerTile })` -> `MeshTileSetRef`. Native job
+  `llull-compute meshtiles <folder>`: inputs `job.json` `{ version: 1, maxTrianglesPerTile, store }`, `positions.f32`, `indices.u32`,
+  `colors.u32`; writes the tile set into the tile store `<LLULL_TILE_CACHE, default ~/.llull/cache/tiles>/<key>/`: `manifest.json`
+  `{ version: 1, key, triangles, bounds, rootError, tiles: [{ id, level, parent, children, bounds, geometricError, triangles, file }] }` and one
+  `<id>.bin` per tile (`"LLMT"`, u32 version 1, u32 vertexCount, u32 triangleCount, f32 positions, u32 indices, u8 sRGB rgb per vertex).
+  Octree split until a leaf holds at most `maxTrianglesPerTile` (default 65,536) triangles (leaves are the input triangles, clipped by
+  centroid, never re-meshed); each inner tile is its children merged and decimated to the budget (`llull-meshops` decimation),
+  `geometricError` = its measured one-sided Hausdorff distance to the input. Key = sha256 of the canonical input + options, so a rebuild is a
+  cache hit. Crate `solver/crates/llull-meshtile`. Served by the backend at `GET /assets/mesh-tiles/<key>/manifest.json` and
+  `GET /assets/mesh-tiles/<key>/<id>.bin`.
+
+**RV-M5 model** (`model/documentLink.ts`): `CadDocument.links?: Record<id, DocumentLink>` + `linkOrder`; `DocumentLink { id, name,
+source: { path, key (sha256 of the file), units, entities, triangles }, componentId, instanceId, overrides: { visible, appearance?,
+hiddenEntityIds? }, tiles?: MeshTileSetRef }`; `Component.linkId`. Placement is the instance entity's own transform (one source of
+truth). Commands (`commands/link/`): `link_document` (fileKey of the mesh asset store file, or text; the CLI `file=` fills it), `refresh_link`,
+`set_link_override`, `unlink_document`, `embed_link` (the snapshot becomes an ordinary editable component), `list_links`. A core derivation
+guard refuses any other command that edits a linked component, its members or a link record (`LINK_READ_ONLY`). A link of more than
+`LINK_TILE_THRESHOLD` (200,000) triangles is tiled through `ctx.meshTiles` (without the port it links untiled with warning
+`LINK_UNTILED`); the viewport then streams the tiles of that instance by screen-space error instead of drawing the members.
+
+**RV-M6**: `import_gltf` keeps materials (metal-roughness factors and textures, emissive + `KHR_materials_emissive_strength`,
+`KHR_materials_transmission`, `KHR_materials_ior`, `KHR_materials_clearcoat`, `KHR_texture_transform` offset / scale) as document
+appearances, embedded images as textures (`ctx.imageAssets`; without it the factors stay and `GLTF_TEXTURES_SKIPPED` warns), `TEXCOORD_0`
+and `NORMAL` into `MeshData.uvs` / `normals`, normalized and quantized accessors (`KHR_mesh_quantization`), Draco and meshopt through
+`ctx.meshCodec` (without it `GLTF_DECODER_MISSING`), and the node hierarchy (`hierarchy: 'keep'` default: one entity group per named parent
+node; `'flatten'` = the old behaviour). `export_usd` (`format: usda | usdz`): one `Xform` per entity, components as `instanceable` prototypes
+referenced by their instances (instance arrays as `PointInstancer`), `UsdPreviewSurface` materials with `UsdUVTexture` textures (usdz
+packs them), `metersPerUnit` and `upAxis = "Z"`, lights (`UsdLux`) and cameras. `import_usd` reads usda and usdz (with a usda root layer)
+back into the same model; a binary crate file is refused with `USD_BINARY_UNSUPPORTED` (remediation: `usdcat in.usdc -o out.usda`).
+V5: `usdchecker` (pip `usd-core`) on exports and the Khronos glTF validator where installed (gate tests skip with a note otherwise),
+round trip of instances, hierarchy and appearance, and a pinned sample corpus (sha256) with Draco and meshopt files.
+
+### 5e. As built: RV-M6 exchange (2026-11-28)
+
+- `import_gltf` (`commands/exchange/gltf*.ts`, shared `importBuild.ts`, `exchangeTextures.ts`): materials become `BaseEntity.appearance` (identical materials share one
+  object; no document `Material` is created, mass is untouched). glTF packs roughness in G and metalness in B of ONE `metallicRoughnessTexture`, so both channels point
+  at the same linear texture with `ScalarChannel.channel` `'g'` / `'b'` (new optional field, default `r`; transmission and clearcoat read R). `KHR_texture_transform`
+  (offset, rotation, scale) is baked into the stored UVs (an appearance has one texture space); v is flipped on import (llull: image row 0 at v = 1). Images use the
+  `import_texture` limits (`appearance/textureBytes.ts`); a skipped one warns `GLTF_TEXTURES_SKIPPED` in `data.warnings` and the summary. Quantized (BYTE / SHORT,
+  normalized or not) and sparse accessors; `EXT_` / `KHR_meshopt_compression` (the `COLOR` filter views are not decoded: vertex colours are not imported) and
+  `KHR_draco_mesh_compression` through ONE `ctx.meshCodec.decode` call (`GLTF_DECODER_MISSING` without the port; the codec's code otherwise). `hierarchy: keep` = an
+  `EntityGroup` per named node with at least 2 entities below it; groups do not nest in the model (`memberIds` are entities), so a parent group holds its descendants'
+  entities too (nesting = member overlap). `KHR_lights_punctual` lights and perspective cameras become light / camera entities.
+- `export_usd` / `import_usd` (`commands/exchange/exportUsd.ts`, `importUsd.ts`, `usd/`): `/Root` (defaultPrim) holds one Xform per entity (`translate`, `rotateZYX` =
+  llull's Euler XYZ, `scale`), group Xforms, `/Root/Prototypes` (invisible) with one Xform per component referenced by `instanceable` instance prims, PointInstancer for
+  instance arrays (`orientations` quath + `orientationsf`), `/Root/Materials` (UsdPreviewSurface; `llull:transmission` / `llull:emissionStrength` custom attributes
+  carry what the schema has no input for). usdz = store-only zip, 64-byte aligned (`lib/zip.ts` `alignment`). The importer parses a bounded usda subset
+  (`usd/usdaParser.ts`), composes internal references, reads xform ops, meshes (fan triangulation), UsdPreviewSurface, UsdLux, cameras; limits and codes `USD_*`.
+- V5: `tests/unit/usd/usdchecker.test.ts` runs `usdchecker` when present (`LLULL_USDCHECKER`, or `LLULL_USDCHECKER_PYTHON` with pip `usd-core` <= 25.11 and
+  `tests/helpers/usdchecker.py`; newer wheels dropped the compliance checker); the pinned glTF samples are `quality/corpus.json` entries with gate `gltf-import`
+  (`tests/unit/importGltfCorpus.test.ts`; Draco and meshopt run against the native `llull-compute meshcodec`).
+
+### 5f. As built: RV-M5 scene assembly (2026-11-28)
+
+- Model `model/documentLink.ts` (`DocumentLink`, `LINK_TILE_THRESHOLD` 200,000), `model/meshTileSet.ts`; commands `commands/link/`
+  (`link_document`, `refresh_link`, `set_link_override`, `unlink_document`, `embed_link`, `list_links`; toolset assembly). The snapshot keeps
+  the source's 3D entities and NURBS sheets (2D, curves, lights, cameras stay in the source), on the default layer without `materialId` /
+  `appearance`; components reached through instances are copied as `<main>.<sourceComp>` with the same `linkId` (a linked source is
+  flattened: no link chains); instance arrays of the source are skipped (counted in the summary). Geometry stays in source units; the
+  instance scale converts units. The appearance override is a full `Appearance` (library id + optional colour) kept on the link record.
+- Limits: `LINK_MAX_TRIANGLES` 20,000,000 and `LINK_MAX_LEAVES` 100,000 (provisional) refuse `LINK_LIMIT`; the triangle count is what the
+  asset store / display meshes hold, never the source's claimed `asset.triangles`. Other codes: `LINK_NOT_FOUND`, `LINK_SOURCE_INVALID`,
+  `LINK_SOURCE_UNAVAILABLE`, `LINK_PARAM_INVALID`, `LINK_IN_USE`; warnings `LINK_UNTILED`, `LINK_ASSET_LOD_ONLY`.
+- Guard `LINK_READ_ONLY` (`commands/derivationGuards.ts`, the core guard list ahead of plugin guards at both call sites): any other command
+  that edits a linked component, its members, a link record, adds a component claiming a `linkId`, or deletes / re-points the link instance
+  is refused; moving the instance is allowed. `build_project` is judged per link on the final document. History meta-commands and replay
+  are exempt.
+- Native: `solver/crates/llull-meshtile` (`llull-compute meshtiles`, octree + `llull-meshops` decimation with a vertex-clustering fallback,
+  sampled one-sided error, deterministic; 1M triangles in 4.3 s release) and `llull-meshcodec` (`draco-core` =2.3.3, `meshopt-pure` =1.3.0
+  without SIMD); host ports `server/src/native/meshTilePort.ts`, `meshCodecPort.ts`; route `GET /assets/mesh-tiles/<key>/<file>`; CLI
+  `file=` fills `fileKey` (mesh asset store) for `link_document` / `refresh_link` when neither `fileKey` nor `text` is given.
+- Viewport (`src/ui/viewport/3d/links/`, `panels/LinkedDocumentsSection.tsx`): overrides (visible, appearance, hidden members); tiled links
+  stream by screen-space error (refine above 2 px), frustum-culled, 6 concurrent fetches, 256 MiB LRU per tile set, parents kept until all
+  in-frustum children are loaded; appearance over tiles replaces vertex colours (tiles have no UVs). `ScalarChannel.channel` is honoured
+  by the viewport (shader swizzle) and the path tracer (`*Channel` fields, §5b).
+- VIS-HUMAN (real GPU, not run here): link a model above 200k triangles — streams coarse to fine with no holes, smooth orbit / zoom, a click
+  selects the instance, hide and appearance override work, vertex colours match the source; import a glTF with a packed metal-roughness
+  texture and an `r`-channel roughness map and check the shading in the viewport and in `render_realistic`.
+- Left (RV-M5-FU / RV-M6-FU): two-sided tile error (small parts can pop in), per-member hiding from the panel, exploded views / floating
+  origin on tiled links, a native file-key flow for "Link document…" (the panel reads the file as text), USD concave polygons, USD
+  PointInstancer import as an instance array, `draco-core` licence text in the third-party notice.
 
 ### RV-M7 — Digital-twin data (closes G22, G23)
 

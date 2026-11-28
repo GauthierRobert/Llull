@@ -8,7 +8,8 @@ import { kernelUnavailable } from './kernelRefusal';
 import { guardedContext, withKernelMeshGuard } from './kernelMeshGuard';
 import { commandError, rejection, unknownCommandError } from './noop';
 import { derivationViolation } from './derivation';
-import { applyReconcile, pluginGuards } from '../plugins/host';
+import { applyReconcile } from '../plugins/host';
+import { activeGuards } from './derivationGuards';
 import { stepIdSource } from '../lib/id';
 import { withoutConfirmations } from '../lib/withoutConfirmations';
 import type { GeometryKernel } from '../geometry/kernel';
@@ -124,7 +125,7 @@ function executeCommand(doc: CadDocument, commandName: string, params: unknown, 
   };
   // The recorded step is itself a change of the definition: guards see the final document (a release lock must not be bypassed by a
   // command whose own result equals its input).
-  const violation = derivationViolation(pluginGuards(), commandName, doc, recorded, { replaying: ctx?.replaying === true });
+  const violation = derivationViolation(activeGuards(), commandName, doc, recorded, { replaying: ctx?.replaying === true });
   if (violation !== null)
     return rejection(
       doc,

@@ -1,0 +1,155 @@
+// Streams and draws the tile set of one linked document (RV1 RV-M5). The instance entity's transform (position, Euler XYZ, scale: the units
+// conversion included) places the tiles, which are stored in the component frame. Per frame (never setState): frustum + screen-space-error
+// selection (tileSelect.ts), fetch of missing tiles (tileStreamer.ts), and the drawn tiles are the children of one imperative group, so a
+// hidden tile is neither drawn nor raycast. A click on any tile selects the INSTANCE.
+
+import { useEffect, useMemo, useRef } from 'react';
+import * as THREE from 'three';
+import { useFrame, useThree } from '@react-three/fiber';
+import type { DocumentLink } from '@core/model/documentLink';
+import type { EntityId, InstanceEntity } from '@core/model/types';
+import { selectOnClick } from '@ui/viewport/selectClick';
+import { ensureBvhSetup } from '../bvhSetup';
+import { createTileMaterial, setTileSelection } from './tileMaterial';
+import { backendTileSource } from './tileSource';
+import { frustumPlanes, matrixMaxScale, residentSet, selectTiles, worldSphereOf, type TileCamera } from './tileSelect';
+import { TileStreamer } from './tileStreamer';
+
+interface TileSetRendererProps {
+  instance: InstanceEntity;
+  link: DocumentLink;
+  selected: boolean;
+  onSelect: (id: EntityId, additive: boolean) => void;
+}
+
+function buildTileMesh(
+  id: number,
+  positions: Float32Array,
+  indices: Uint32Array,
+  colors: Float32Array,
+  material: THREE.Material,
+): THREE.Mesh {
+  ensureBvhSetup();
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  geometry.setIndex(new THREE.BufferAttribute(indices, 1));
+  geometry.computeVertexNormals();
+  geometry.computeBoundsTree();
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.name = `tile-${id}`;
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+function disposeTileMesh(mesh: THREE.Mesh): void {
+  mesh.geometry.disposeBoundsTree();
+  mesh.geometry.dispose();
+  mesh.removeFromParent();
+}
+
+function cameraInfo(camera: THREE.Camera, viewportHeight: number): TileCamera {
+  const position: [number, number, number] = [camera.position.x, camera.position.y, camera.position.z];
+  if (camera instanceof THREE.OrthographicCamera) {
+    return { position, pixelsPerRadian: 0, pixelsPerUnit: viewportHeight / ((camera.top - camera.bottom) / camera.zoom) };
+  }
+  const fov = camera instanceof THREE.PerspectiveCamera ? camera.fov : 50;
+  return { position, pixelsPerRadian: viewportHeight / (2 * Math.tan((fov * Math.PI) / 360)) };
+}
+
+export function TileSetRenderer({ instance, link, selected, onSelect }: TileSetRendererProps): React.ReactElement | null {
+  const tiles = link.tiles;
+  const tileKey = tiles?.key;
+  const appearance = link.overrides.appearance;
+  const invalidate = useThree((state) => state.invalidate);
+  const placement = useRef<THREE.Group>(null);
+  const root = useMemo(() => new THREE.Group(), []);
+  const streamer = useRef<TileStreamer<THREE.Mesh> | null>(null);
+  const material = useMemo(() => createTileMaterial(appearance), [appearance]);
+  const materialRef = useRef(material);
+  const dirty = useRef(true);
+  const lastView = useRef<number[]>([]);
+
+  useEffect(() => {
+    materialRef.current = material;
+    streamer.current?.eachValue((mesh) => {
+      mesh.material = material;
+    });
+    dirty.current = true;
+    invalidate();
+    return () => material.dispose();
+  }, [material, root, invalidate]);
+
+  useEffect(() => {
+    setTileSelection(material, appearance, selected);
+    invalidate();
+  }, [material, appearance, selected, invalidate]);
+
+  useEffect(() => {
+    if (tileKey === undefined) return undefined;
+    const created = new TileStreamer<THREE.Mesh>({
+      key: tileKey,
+      source: backendTileSource,
+      build: (id, tile) => buildTileMesh(id, tile.positions, tile.indices, tile.colors, materialRef.current),
+      dispose: disposeTileMesh,
+      onChange: () => {
+        dirty.current = true;
+        invalidate();
+      },
+    });
+    streamer.current = created;
+    created.start();
+    return () => {
+      created.dispose();
+      root.clear();
+      streamer.current = null;
+    };
+  }, [tileKey, root, invalidate]);
+
+  useFrame(({ camera, size }) => {
+    const active = streamer.current;
+    const group = placement.current;
+    if (active === null || active.manifest === null || group === null) return;
+    group.updateWorldMatrix(true, false);
+    const viewProjection = new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    const signature = [...viewProjection.elements, ...group.matrixWorld.elements, size.height];
+    if (!dirty.current && signature.every((value, index) => value === lastView.current[index])) return;
+    dirty.current = false;
+    lastView.current = signature;
+    const world = group.matrixWorld.elements;
+    const manifest = active.manifest;
+    const selection = selectTiles({
+      manifest,
+      isLoaded: active.isLoaded,
+      sphereOf: (tile) => worldSphereOf(tile.bounds, world),
+      planes: frustumPlanes(viewProjection.elements),
+      camera: cameraInfo(camera, size.height),
+      worldScale: matrixMaxScale(world),
+    });
+    active.update(selection, residentSet(manifest, selection.draw));
+    const drawn = new Set(selection.draw);
+    for (const child of [...root.children]) {
+      const id = Number(child.name.slice(5));
+      if (!drawn.has(id)) root.remove(child);
+    }
+    for (const id of drawn) {
+      const mesh = active.valueOf(id);
+      if (mesh !== undefined && mesh.parent !== root) root.add(mesh);
+    }
+  });
+
+  if (tiles === undefined) return null;
+  return (
+    <group
+      ref={placement}
+      name={`link-tiles-${link.id}`}
+      position={instance.position}
+      rotation={instance.rotation}
+      scale={instance.scale ?? [1, 1, 1]}
+      onClick={selectOnClick(instance.id, onSelect)}
+    >
+      <primitive object={root} />
+    </group>
+  );
+}

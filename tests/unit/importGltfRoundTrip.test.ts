@@ -283,8 +283,8 @@ describe('import_gltf: EXT_mesh_gpu_instancing details', () => {
     const list = run(instancedGltf([0, 0, 0, 1, 0, 0], null, null, { extras }));
     const runs = run(instancedGltf([0, 0, 0, 1, 0, 0], null, null, { extras: { llullIdRuns: [['a', 1, 2]], instanceCount: 2 } }));
     for (const result of [list, runs]) {
-      expect(result.affected).toHaveLength(2);
-      expect(result.affected.every((id) => id.startsWith('instance-'))).toBe(true);
+      expect(result.document.order).toHaveLength(2);
+      expect(result.document.order.every((id) => id.startsWith('instance-'))).toBe(true);
     }
   });
 

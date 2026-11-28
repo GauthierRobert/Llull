@@ -3,8 +3,8 @@
 mod common;
 
 use common::{
-    cube, emissive_square_over_plane, icosphere, lambert, material, mean, ortho_down, perspective, quad, rgb, square_irradiance,
-    SceneBuilder, IDENTITY,
+    cube, emissive_square_over_plane, icosphere, lambert, material, mean, ortho_down, packed_metalness_plane, perspective, quad, rgb,
+    square_irradiance, SceneBuilder, IDENTITY,
 };
 use llull_pathtrace::render_job;
 use serde_json::json;
@@ -183,4 +183,14 @@ fn hdr_and_sky_environments_light_a_plane_with_their_mean_radiance() {
     let b = mean(&render_job(&plane_scene(0.5, sky(2.0)).load("plane-sky2")).image);
     assert!(a[0] > 0.05 && a[0] < 1.0, "{a:?}");
     assert!((b[0] / a[0] - 2.0).abs() < 0.02, "{a:?} {b:?}");
+}
+
+#[test]
+fn a_scalar_map_reads_the_channel_the_job_names_and_an_older_job_reads_red() {
+    let render = |channel: Option<u32>, name: &str| mean(&render_job(&packed_metalness_plane(channel).load(name)).image)[0];
+    let (blue, red, absent) = (render(Some(2), "channel-b"), render(Some(0), "channel-r"), render(None, "channel-absent"));
+    // Diffuse white under a sun of irradiance 3 from straight above: 3 / pi plus a little specular.
+    assert!(red > 3.0 / PI * 0.95, "red channel (dielectric) {red}");
+    assert!(blue < 0.6 * red, "blue channel (metal) {blue} vs red {red}");
+    assert_eq!(red, absent, "a job without metalnessChannel reads channel 0");
 }

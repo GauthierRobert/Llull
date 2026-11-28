@@ -5,7 +5,7 @@
 //! - `nodes` (32 B per node): every BLAS, mesh after mesh, then the TLAS; child / leaf indices stay local to their tree.
 //! - `words` (4 B): 3 global vertex indices per triangle (BLAS leaf order, mesh after mesh), then the TLAS instance order.
 //! - `verts` (32 B per vertex): position + u, normal + v.
-//! - `objects` (16 B rows): instances (8 rows: to-world, to-local, BLAS bases, first emitter), materials (5), lights (6), texture
+//! - `objects` (16 B rows): instances (8 rows: to-world, to-local, BLAS bases, first emitter), materials (6), lights (6), texture
 //!   descriptors (1), emissive triangles (1: alias threshold, alias, area pdf, instance; `emitters`).
 //! - `ldr` (4 B per texel, RGBA8) and `hdr` (12 B per texel, then the environment CDFs and the sRGB decode table).
 
@@ -20,7 +20,7 @@ use std::sync::Arc;
 /// BVH traversal stack of the WGSL (`STACK`); a deeper tree falls back to the CPU.
 pub const STACK: usize = 64;
 const INSTANCE_ROWS: usize = 8;
-const MATERIAL_ROWS: usize = 5;
+const MATERIAL_ROWS: usize = 6;
 const LIGHT_ROWS: usize = 6;
 
 /// Offsets of the sections the kernel reads (units: nodes, words, rows or floats of their buffer).
@@ -209,6 +209,8 @@ fn push_materials(world: &World, out: &mut Packed) {
         out.objects.push([m.metalness, texture_index(m.metalness_texture), m.roughness, texture_index(m.roughness_texture)]);
         out.objects.push([m.transmission, texture_index(m.transmission_texture), m.coat, texture_index(m.coat_texture)]);
         out.objects.push([texture_index(m.normal_texture), m.normal_scale, m.ior, m.coat_roughness]);
+        let channels = [m.metalness_channel, m.roughness_channel, m.transmission_channel, m.coat_channel];
+        out.objects.push(channels.map(f32::from));
     }
 }
 

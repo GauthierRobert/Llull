@@ -1,0 +1,72 @@
+[
+  {
+    "name": "positions-v0",
+    "count": 576,
+    "byteStride": 12,
+    "mode": "ATTRIBUTES",
+    "filter": "NONE"
+  },
+  {
+    "name": "positions-v1",
+    "count": 576,
+    "byteStride": 12,
+    "mode": "ATTRIBUTES",
+    "filter": "NONE"
+  },
+  {
+    "name": "normals-oct8",
+    "count": 576,
+    "byteStride": 4,
+    "mode": "ATTRIBUTES",
+    "filter": "OCTAHEDRAL"
+  },
+  {
+    "name": "normals-oct16",
+    "count": 576,
+    "byteStride": 8,
+    "mode": "ATTRIBUTES",
+    "filter": "OCTAHEDRAL"
+  },
+  {
+    "name": "rotations-quat",
+    "count": 576,
+    "byteStride": 8,
+    "mode": "ATTRIBUTES",
+    "filter": "QUATERNION"
+  },
+  {
+    "name": "scalars-exp",
+    "count": 576,
+    "byteStride": 16,
+    "mode": "ATTRIBUTES",
+    "filter": "EXPONENTIAL"
+  },
+  {
+    "name": "triangles-u16",
+    "count": 3174,
+    "byteStride": 2,
+    "mode": "TRIANGLES",
+    "filter": "NONE"
+  },
+  {
+    "name": "triangles-u32",
+    "count": 3174,
+    "byteStride": 4,
+    "mode": "TRIANGLES",
+    "filter": "NONE"
+  },
+  {
+    "name": "sequence-u32",
+    "count": 3174,
+    "byteStride": 4,
+    "mode": "INDICES",
+    "filter": "NONE"
+  },
+  {
+    "name": "sequence-u16",
+    "count": 300,
+    "byteStride": 2,
+    "mode": "INDICES",
+    "filter": "NONE"
+  }
+]

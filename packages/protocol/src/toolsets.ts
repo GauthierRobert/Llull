@@ -107,7 +107,7 @@ export const TOOLSETS: Readonly<Record<ToolsetName, readonly string[]>> = {
     'squash_steps replay_history set_step_suppressed edit_step_params reorder_step delete_step insert_step create_configuration activate_configuration add_constraint delete_constraint update_constraint solve_constraints save_recipe instantiate_recipe',
   ),
   assembly: words(
-    'create_component insert_instance add_instance_array explode_instance bill_of_materials add_joint delete_joint set_joint_value add_drive_relation delete_drive_relation evaluate_motion motion_study create_contact_set delete_contact_set drive_joint_to create_exploded_view set_active_exploded_view delete_exploded_view animate stop_animation ' +
+    'create_component insert_instance link_document refresh_link set_link_override unlink_document embed_link list_links add_instance_array explode_instance bill_of_materials add_joint delete_joint set_joint_value add_drive_relation delete_drive_relation evaluate_motion motion_study create_contact_set delete_contact_set drive_joint_to create_exploded_view set_active_exploded_view delete_exploded_view animate stop_animation ' +
       'add_rigid_body add_body_joint add_transmission set_joint_physics add_load_schedule add_spring add_motor add_propeller add_rotor set_body_drag add_flight_controller define_flight_scenario add_battery add_flight_powertrain generate_aero_table estimate_endurance run_flight flight_report trim_flight linearize_flight add_cylinder_pressure set_engine_losses add_reference_data set_gravity add_motion_profile evaluate_motion_profile check_motor_data set_motor_drive size_drive check_motion_truth fit_drive_parameters delete_dynamics_item set_dynamics_solver inspect_dynamics list_dynamics_loads simulate_motion plot_simulation render_motion render_animation',
   ),
   get materials(): readonly string[] {
@@ -119,7 +119,7 @@ export const TOOLSETS: Readonly<Record<ToolsetName, readonly string[]>> = {
     return [...REVIEW_CORE_TOOLS, ...pluginToolNames('review')];
   },
   exchange: words(
-    'export_stl export_obj export_gltf export_3mf export_urdf mesh_to_solid export_step_ap242 export_iges import_iges verify_exchange_file export_code apply_code_trace import_mesh import_gltf import_dxf export_dxf export_svg import_step_exact export_step import_step import_dwg import_code',
+    'export_stl export_obj export_gltf export_usd import_usd export_3mf export_urdf mesh_to_solid export_step_ap242 export_iges import_iges verify_exchange_file export_code apply_code_trace import_mesh import_gltf import_dxf export_dxf export_svg import_step_exact export_step import_step import_dwg import_code',
   ),
   /** Core analytic checks plus the finite-element commands contributed by the installed cae plugin. */
   get analysis(): readonly string[] {

@@ -319,3 +319,28 @@ pub fn small_emitter_over_plane(samples: u32, seed: u32) -> SceneBuilder {
     b.add_instance(square, lamp, IDENTITY);
     b
 }
+
+/// A white, fully rough plane under an overhead sun (black environment, orthographic camera looking down at it) whose metalness
+/// factor 1 is modulated by a 1 x 1 linear texture packed like glTF (r 0, g 0, b 255: metal in b only). `channel`: the job's
+/// `metalnessChannel`, absent (an older job) when None. Read from b the plane is a dim metal; from r a bright diffuse white.
+pub fn packed_metalness_plane(channel: Option<u32>) -> SceneBuilder {
+    let mut b = SceneBuilder::new(8, 8, 64);
+    b.camera = ortho_down(1.0, 0.5);
+    b.environment = json!({ "type": "color", "color": [0.0, 0.0, 0.0], "intensity": 0.0 });
+    b.lights.push(
+        json!({ "type": "sun", "direction": [0.0, 0.0, 1.0], "irradiance": [3.0, 3.0, 3.0], "angularRadius": 0.0, "castShadows": true }),
+    );
+    let mut bytes = Vec::new();
+    image::RgbaImage::from_pixel(1, 1, image::Rgba([0, 0, 255, 255]))
+        .write_to(&mut std::io::Cursor::new(&mut bytes), image::ImageFormat::Png)
+        .unwrap();
+    let packed = b.add_texture("png", "png", "linear", bytes);
+    let mut m = material(json!({ "metalness": 1.0, "metalnessTexture": packed, "roughness": 1.0 }));
+    if let Some(channel) = channel {
+        m["metalnessChannel"] = json!(channel);
+    }
+    let m = b.add_material(m);
+    let plane = b.add_mesh(&quad(100.0, 0.0));
+    b.add_instance(plane, m, IDENTITY);
+    b
+}

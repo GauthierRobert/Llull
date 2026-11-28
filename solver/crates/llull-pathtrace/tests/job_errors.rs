@@ -141,6 +141,9 @@ fn out_of_range_settings_name_the_field() {
     b.materials[0]["roughness"] = json!(1.5);
     expect(&b.write("err-roughness"), "PATHTRACE_JOB_INVALID", "materials[0].roughness");
     let mut b = valid();
+    b.materials[0]["metalnessChannel"] = json!(4);
+    expect(&b.write("err-channel"), "PATHTRACE_JOB_INVALID", "materials[0].metalnessChannel");
+    let mut b = valid();
     b.lights.push(
         json!({ "type": "sun", "direction": [0.0, 0.0, 2.0], "irradiance": [1.0, 1.0, 1.0], "angularRadius": 0.0, "castShadows": true }),
     );

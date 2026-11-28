@@ -241,6 +241,16 @@ describe('MaterialBank', () => {
       { file: 'tex-0.png', format: 'png', colorSpace: 'linear' },
       { file: 'tex-1.jpg', format: 'jpeg', colorSpace: 'srgb' },
     ]);
+    expect(bank.materials[index]).toMatchObject({ metalnessChannel: 0, roughnessChannel: 0, transmissionChannel: 0, coatChannel: 0 });
+    const packed =
+      bank.materials[
+        bank.materialOf(base, {
+          metalness: { texture: 'a', channel: 'b' },
+          roughness: { value: 0.5, channel: 'g' },
+          coat: { texture: 'a', channel: 'a' },
+        })
+      ];
+    expect(packed).toMatchObject({ metalnessChannel: 2, roughnessTexture: null, roughnessChannel: 0, coatChannel: 3 });
     expect(bank.materialOf(base, undefined)).toBe(bank.materialOf(base, {}));
     expect(bank.materials[bank.materialOf(base, { emission: { texture: 'missing' } })]?.emission).toEqual([0, 0, 0]);
     expect(linearRgb('nope')).toEqual([0.214, 0.214, 0.214]);
