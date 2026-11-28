@@ -274,8 +274,8 @@ list 3d` points to it, owner), FPR-MJ (MuJoCo 3.16.0, outputs bit-identical to 3
 - `[TODO]` **RV-M3-FU** (RV1 §5c) real-GPU timing of the wgpu path (verified on lavapipe only), optional learned denoiser (OIDN 1.4.3 from PyPI's `oidn` wheel, Linux only; needs the owner's explicit go-ahead to bundle a prebuilt binary), denoiser memory under 1 GB at 4096², appearances on building-plugin solids (V6 known issue `appearance-coverage`), the ~5 % reciprocal-vs-Cycles diffuse difference (V3 textured-lights); owner decision on the backend blocking during a long render (worker execute). _Lane 1 + native_
 - `[TODO]` **RV-M4-FU** (RV1 §5c) select instance-array members (`set_selection` entity ids only; core), nested instances in array components, per-member hover / selection tint; real-GPU checklist of §5c under VIS-HUMAN. _Lane 2 + Lane 1_
 - `[TODO]` **RV-M56-FU** (RV1 §5f) two-sided tile error, per-member hiding in the panel, exploded view / floating origin on tiled links, native file-key "Link document…", USD concave polygons + PointInstancer → instance array, draco-core licence text; VIS-HUMAN checklist of §5f. _Lane 1 + 2 + native_
-- `[TODO]` **RV-M7** local data sources bound to tags, `colour_by_live_value`, time-series replay, EPSG reference systems (Lane 1).
-- `[TODO]` **RV-M8** keyframes on placement / camera / light, `scatter_on_surface` (Lane 1). Deps: RV-M2.
+- `[WIP]` **RV-M7** (RV1 §5g) local data sources bound to tags, `colour_by_live_value`, time-series replay, EPSG reference systems (lane1 `feat/rv-m7-twin`, lane2 `feat/rv-m7-crs`; then host + Data panel).
+- `[WIP]` **RV-M8** (RV1 §5g) keyframes on placement / camera / light, `scatter_on_surface` (lane3 `feat/rv-m8-motion`; then viewport player).
 - Validation layers V0 to V7 (RV1 section 7) ship with each milestone; V3 needs a pinned reference corpus rendered once by Cycles.
 
 ## Product backlog (no spec yet — write one before starting)
