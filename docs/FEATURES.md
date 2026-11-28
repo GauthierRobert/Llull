@@ -624,7 +624,7 @@
 | `apply_viewpoint` | Go to a saved viewpoint (vp-<n>): sets the document camera (orbit target, azimuth, polar, distance) so the view looks the way the viewpoint does, makes its col… |  |
 | `approve_colour_profile` | Approve a colour profile that awaits review (apply_service_colour_scheme flags every hazard / service profile reviewRequired): a HUMAN act. |  |
 | `assign_material_class` | Assign a display material class (list_material_classes) to entities, or pass classId null to clear it. |  |
-| `bind_data_source` | Add a digital-twin data source: a local data file whose text you pass in `text` (the CLI `file=<path>` reads it) or a LOCAL MQTT broker (no cloud). |  |
+| `bind_data_source` | Add a digital-twin data source: a local data file (the CLI `file=<path>` stores it, up to 32 MiB, and fills `fileKey`; `text` holds small inline data, up to 1 … |  |
 | `check_display` | Check the document colour profiles. | read-only |
 | `check_pipe_markers` | Check the stored ASME A13.1 pipe markers (add_pipe_markers) against the placement rule: per pipe, every valve, flanged joint and direction change has a marker … | read-only |
 | `check_review` | Check the model-review data: data { status "pass" \| "warn" \| "fail", issues[{ code, severity, ids, paths, message, remediation }], counts }. | read-only |
@@ -658,7 +658,7 @@
 | `list_viewpoints` | List the saved review viewpoints in creation order: data.viewpoints [{ id, guid, name, camera }]. | read-only |
 | `pipe_markers` | List where pipe-content markers go on the pipes of the model: building pipes (add_pipe_run) and routed 02 RTE runs. | read-only |
 | `query_data` | Read the samples of one tag of a data source, optionally between `from` and `to` (ISO-8601 with offset or epoch ms, inclusive). | read-only |
-| `refresh_data_source` | Re-read a FILE data source (bind_data_source kind "file") from new text, with the format and columns it was bound with (the CLI `file=<path>` reads the file). |  |
+| `refresh_data_source` | Re-read a FILE data source (bind_data_source kind "file") from new text, with the format and columns it was bound with (the CLI `file=<path>` fills `fileKey`). |  |
 | `remove_data_source` | Remove a data source from the document. |  |
 | `remove_tag_binding` | Remove a tag binding (set_tag_binding) and take it out of every colour map that lists it. |  |
 | `render_stats` | Count what the 3D viewport draws for one camera, with the same batching / LOD / culling plan the viewport uses (rule R-BATCH-v1, LOD thresholds lod:llull-v1). | read-only |

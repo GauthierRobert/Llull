@@ -57,6 +57,8 @@ const FILE_PARAMS: Readonly<Record<string, FileTarget>> = {
   import_usd: { key: 'dataBase64', encoding: 'base64' },
   link_document: { key: 'fileKey', encoding: 'meshFile', alias: 'path', alternatives: ['text'] },
   refresh_link: { key: 'fileKey', encoding: 'meshFile', alias: 'path', alternatives: ['text'] },
+  bind_data_source: { key: 'fileKey', encoding: 'meshFile', alternatives: ['text'] },
+  refresh_data_source: { key: 'fileKey', encoding: 'meshFile', alternatives: ['text'] },
   import_font: { key: 'base64', encoding: 'base64', alias: 'path' },
   verify_exchange_file: { key: 'stepBase64', encoding: 'base64' },
   import_dwg: { key: 'dwgBase64', encoding: 'base64' },

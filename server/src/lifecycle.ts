@@ -21,6 +21,7 @@ import { setImageAssetPort } from '@core/geometry/imageAssets';
 import { installGeometryQueryEngine } from './native/geometryQueryEngine';
 import { installSpatialIndex } from './native/spatialIndexPort';
 import { flushAutosave, stopAutosave, closeAllSubscribers } from './liveDocument';
+import { installSeriesBackend } from './series/install';
 import { killAllChildren } from './childProcesses';
 import { checkBindSafety } from './security';
 import type { CrashSource } from './crashReports';
@@ -88,6 +89,7 @@ export async function startServer(app: Express, port: number, host: string): Pro
   installSpatialIndex();
   setMeshAssetPort(defaultMeshAssetStore());
   setImageAssetPort(defaultImageAssetStore());
+  installSeriesBackend();
   installArtifactPort(defaultFeArtifactStore());
   installFieldEngine();
   await Promise.all([installGeometryKernel(), installPhysicsEngine()]);
