@@ -49,7 +49,8 @@ describe('file= of the twin commands', () => {
     expect(await runCli(['bind_data_source', 'id=s', `file=${file}`, '--doc', doc], io(out))).toBe(EXIT_OK);
     expect(out.join('')).toContain('a: 2 samples');
     const saved = readFileSync(doc, 'utf8');
-    expect(saved).toContain(key);
+    expect(saved).toContain('"batch"');
+    expect(saved).not.toContain(key);
     expect(saved).not.toContain('2026-11-28T10:01:00Z,3');
     expect(existsSync(path.join(ROOT, 'mesh', 'files', key))).toBe(true);
     expect(await runCli(['refresh_data_source', 'id=s', `file=${file}`, 'append=true', '--doc', doc], io([]))).toBe(EXIT_OK);
