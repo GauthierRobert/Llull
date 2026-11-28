@@ -32,6 +32,8 @@ import { cutKeep, overlayOptionsParams, resolveOverlayOptions } from './overlayO
 import { clamp } from '../../lib/clamp';
 import { withExplodedPositions } from '../../geometry/explodedOffsets';
 import { routeOverBudget } from './renderViewRouting';
+import { dataTimeParam, paintLive } from '../twin/paintLive';
+import { codedRejection } from '../noop';
 
 /** `doc` without its 2D entities (read-only view for rendering; the input is untouched). */
 function withoutEntities2D(doc: CadDocument): CadDocument {
@@ -231,6 +233,7 @@ const renderViewParams = z.object({
   ...overlayOptionsParams,
   ...viewParams,
   ...reviewParams,
+  dataTime: dataTimeParam,
 });
 
 type RenderViewParams = z.infer<typeof renderViewParams>;
@@ -378,15 +381,27 @@ export const renderView = defineCommand({
     'Does NOT modify the document; `affected` is always [].',
   params: renderViewParams,
   run: (doc, params, ctx): CommandResult => {
+    const painted = paintLive(doc, params.dataTime, ctx);
+    if ('code' in painted)
+      return codedRejection(
+        doc,
+        'render_view',
+        painted.code,
+        painted.message,
+        'pass dataTime as 2026-11-28T10:00:00Z or epoch milliseconds',
+      );
+    const scene = painted.document;
+    const drawn: typeof renderOnce =
+      scene === doc ? renderOnce : (_doc, p, c, budget) => ({ ...renderOnce(scene, p, c, budget), document: doc });
     // the host runs a command that waits for a viewport frame twice (pending, then with the frame): the reference render is a pure function of (document, params)
-    const reference = (): CommandResult => renderOnce(doc, params, ctx);
+    const reference = (): CommandResult => drawn(doc, params, ctx);
     const rendered =
       ctx?.resolveMemo?.once(
-        doc,
+        scene,
         `render_view:${JSON.stringify(params)}`,
         reference,
         (r) => String(r.data === undefined ? '' : (r.data as { svg?: string }).svg).length,
       ) ?? reference();
-    return routeOverBudget(doc, params, ctx, rendered, renderOnce);
+    return scene === doc ? routeOverBudget(doc, params, ctx, rendered, renderOnce) : rendered;
   },
 });

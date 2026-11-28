@@ -17,6 +17,10 @@ const REMEDIATION: Readonly<Record<string, string>> = {
   MOV_ENCODE_FAILED: 'retry with format "apng" or "frames" (or a smaller size); the summary names the encoder error',
   NATIVE_TOOL_MISSING:
     'this host has no video encoder / native raster: use format "apng" (or "frames") and renderer "reference", or run in the llull CLI / desktop app with llull-compute built',
+  TWIN_NO_COLOUR_MAP: 'bind_data_source, set_tag_binding and colour_by_live_value first',
+  TWIN_STORE_UNAVAILABLE: 'run through the llull CLI or the desktop app, which keep the series cache',
+  TWIN_TIME_INVALID: 'from / to: ISO-8601 with an explicit offset (2026-11-28T10:00:00Z) or epoch milliseconds, from before to',
+  TWIN_NO_DATA: 'give from and to, or bind tags that hold data',
   NATIVE_JOB_FAILED: 'retry with renderer "reference"; the job log is in the summary',
 };
 

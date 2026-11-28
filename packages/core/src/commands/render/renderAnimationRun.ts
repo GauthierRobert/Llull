@@ -23,6 +23,7 @@ import { animationRejection } from './animation/refusals';
 import { buildSheet, cellSize, sheetFrames } from './animation/sheet';
 import { clipSource } from './animation/clipSource';
 import { simulationSource } from './animation/simulationSource';
+import { replaySource } from './animation/replaySource';
 import { stillSource } from './animation/stillSource';
 import { sweepSource } from './animation/sweepSource';
 import { frameCountOf } from './animation/timeline';
@@ -170,6 +171,8 @@ function makeSource(
       return clipSource(doc, { fps, frames }, ids);
     case 'still':
       return stillSource(doc, { fps, frames }, ids);
+    case 'replay':
+      return replaySource(doc, { from: source.from, to: source.to, duration: source.duration, fps, frames }, ids, ctx?.timeSeries ?? null);
   }
 }
 
@@ -309,12 +312,13 @@ export function runRenderAnimation(doc: CadDocument, params: Params, ctx: Execut
   if (isResult(budget)) return budget;
   const { frames } = budget;
 
+  const still = source.kind === 'still' || source.kind === 'replay';
   const ids: OverlayIds = { trace: params.overlays?.trace ?? [], readouts: params.overlays?.readouts ?? [] };
   const motion = makeSource(doc, params, ids, ctx, budget, fps);
   if ('refused' in motion) return fail(motion.refused.code, motion.refused.message, motion.refused.ids, [], motion.refused.warnings);
 
-  const analysis = analyseMotion(motion, source.kind === 'still' ? 1 : frames);
-  if (analysis.bounds === null || (source.kind !== 'still' && analysis.moving.length === 0))
+  const analysis = analyseMotion(motion, still ? 1 : frames);
+  if (analysis.bounds === null || (!still && analysis.moving.length === 0))
     return fail(
       'MOV_NO_MOTION',
       `${analysis.bounds === null ? 'there is nothing to draw' : `nothing moves during the ${source.kind} run (every entity keeps its pose in all ${frames} frames)`}`,

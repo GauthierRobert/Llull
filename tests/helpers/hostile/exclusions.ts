@@ -11,6 +11,8 @@ export const EXCLUDED_COMMANDS: Readonly<Record<string, string>> = {
 };
 
 export const EXCLUDED_FUNCTIONS: Readonly<Record<string, string>> = {
+  'core/src/geometry/twinValues.ts:readAt':
+    'reads a value from series arrays that decodeSeries / the parsers already validated (finite, ascending), not external input; tested in tests/unit/twin',
   'core/src/lib/solarPosition.ts:parseIsoWithOffset':
     'one anchored regex over a short string (no backtracking, null on anything else); tested in tests/unit/siteContext.test.ts and on load in the siteContext refusals',
   'core/src/model/instanceArray.ts:parseInstanceMemberId':

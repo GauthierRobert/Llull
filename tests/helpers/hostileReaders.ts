@@ -10,6 +10,7 @@ import { CORE_READERS } from './hostile/coreReaders';
 import { FLIGHT_READERS } from './hostile/flightReaders';
 import { GLTF_READERS } from './hostile/gltfReaders';
 import { LINK_READERS } from './hostile/linkReaders';
+import { TWIN_READERS } from './hostile/twinReaders';
 import { USD_READERS } from './hostile/usdReaders';
 import { EXCHANGE_READERS } from './hostile/exchangeReaders';
 import { MESH_READERS } from './hostile/meshReaders';
@@ -30,6 +31,7 @@ export const HOSTILE_READERS: readonly HostileReader[] = [
   ...GLTF_READERS,
   ...USD_READERS,
   ...LINK_READERS,
+  ...TWIN_READERS,
   ...CAE_READERS,
   ...CREEP_READERS,
   ...AERO_READERS,
