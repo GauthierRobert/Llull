@@ -11,6 +11,7 @@ import { getGeometryQueryEngine } from '../geometry/geometryQueries';
 import { getSpatialIndex } from '../geometry/spatialIndex';
 import { type PairCache, createPairCache } from '../geometry/assemblyCheck/pairCache';
 import { getImageAssetPort } from '../geometry/imageAssets';
+import { getTimeSeriesPort } from '../geometry/timeSeries';
 import { getMeshCodecPort } from '../geometry/meshCodec';
 import { getMeshTilePort } from '../geometry/meshTiles';
 import { getMeshProcessingEngine } from '../geometry/mesh/engine';
@@ -60,6 +61,7 @@ export function defaultContext(): ExecutionContext {
     fieldEngine: getFieldEngine(),
     libraries: getMaterialLibraryProvider(),
     imageAssets: getImageAssetPort(),
+    timeSeries: getTimeSeriesPort(),
     meshCodec: getMeshCodecPort(),
     meshTiles: getMeshTilePort(),
     ...(getSignaturePort() !== null ? { humanSignature: getSignaturePort() } : {}),

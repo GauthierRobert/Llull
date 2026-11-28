@@ -707,6 +707,8 @@ export interface CadDocument extends AssemblyPresentationFields, SketchPlaneFiel
   linkOrder?: string[];
   /** Absent until the first `add_keyframe` (RV1 RV-M8): keyframe tracks by track id, one per (target, property). */
   keyframes?: Record<string, import('./keyframes').KeyframeTrack>;
+  /** Absent until the first `bind_data_source` (RV1 RV-M7): data sources, tag bindings, live colour maps, replay head. */
+  twin?: import('./twin').TwinModel;
   /** Absent until a kernel-provenance command or a v3 save stamps it (`set_modeling_tolerance`, `import_step_exact`). */
   kernelSettings?: DocumentKernelSettings;
   /** Content-addressed binary payloads keyed by sha256 (healed B-rep, original STEP); absent until the first exact import. */

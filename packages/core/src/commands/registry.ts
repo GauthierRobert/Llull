@@ -41,6 +41,7 @@ import { meshCommands } from './mesh/catalog';
 import { deformCommands } from './deform/catalog';
 import { wrapCommands } from './wrap/catalog';
 import { sceneCommands } from './scene/catalog';
+import { twinCommands } from './twin/catalog';
 
 registerCommands('core', [
   ...documentCommands,
@@ -76,6 +77,7 @@ registerCommands('core', [
   ...deformCommands,
   ...wrapCommands,
   ...sceneCommands,
+  ...twinCommands,
 ]);
 onPluginInstalled((plugin) => registerCommands(`plugin '${plugin.name}'`, plugin.commands));
 
