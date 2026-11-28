@@ -3,8 +3,12 @@ import { createEmptyDocument } from '@core/model/types';
 import { execute } from '@core/commands/registry';
 import { defaultContext } from '@core/commands/context';
 import { setTimeSeriesPort } from '@core/geometry/timeSeries';
+import { setMeshAssetPort } from '@core/geometry/mesh/assets';
+import type { ExecutionContext } from '@core/commands/types';
 import { memoryTimeSeries, withSeries } from '../../helpers/memoryTimeSeries';
 import { MINUTE, T0, WIDE_CSV, scenario } from '../../helpers/twinScenario';
+import type { SeriesSamples } from '@lib/seriesCodec';
+import { memoryMeshAssets } from '../../helpers/memoryMeshAssets';
 
 const LONG_CSV = ['ts,sensor,reading', '2026-11-28T10:01:00Z,p1,2', '2026-11-28T10:00:00Z,p1,1', '1795860000000,p2,9'].join('\n');
 const code = (result: { error?: { code: string } }): string | undefined => result.error?.code;
@@ -154,6 +158,67 @@ describe('bind_data_source', () => {
   });
 });
 
+describe('fileKey (raw file bytes in the mesh asset store)', () => {
+  const bytes = new TextEncoder().encode(WIDE_CSV);
+  const withFile = (): { ctx: ExecutionContext; key: string } => {
+    const assets = memoryMeshAssets();
+    return { ctx: { ...withSeries(memoryTimeSeries()), meshAssets: assets }, key: assets.putFile(bytes) };
+  };
+
+  it('binds and refreshes from the stored file; the step holds the batch key, neither the text nor the file key', () => {
+    const { ctx, key } = withFile();
+    const frozen = JSON.stringify({ id: 'f', fileKey: key });
+    const params = JSON.parse(frozen) as { id: string; fileKey: string };
+    const before = createEmptyDocument();
+    const snapshot = JSON.stringify(before);
+    const bound = execute(before, 'bind_data_source', params, ctx);
+    expect(JSON.stringify(before)).toBe(snapshot);
+    expect(bound.document.twin?.sources['f']?.tags.map((entry) => entry.tag)).toEqual(['temp_a', 'temp_b']);
+    expect(JSON.stringify(bound.document.featureHistory)).not.toContain(key);
+    expect(JSON.stringify(bound.document.featureHistory)).toContain(bound.document.twin?.sources['f']?.batches[0] as string);
+    expect(JSON.stringify(bound.document.featureHistory)).not.toContain('temp_a,temp_b');
+    const again = execute(createEmptyDocument(), 'bind_data_source', params, ctx);
+    expect(again.document.twin?.sources['f']?.batches).toEqual(bound.document.twin?.sources['f']?.batches);
+    const refreshed = execute(bound.document, 'refresh_data_source', { id: 'f', fileKey: key, append: true }, ctx);
+    expect(refreshed.document.twin?.sources['f']?.batches).toHaveLength(2);
+  });
+
+  it.each([
+    ['unknown key', { fileKey: 'a'.repeat(64) }, 'TWIN_ASSET_UNAVAILABLE'],
+    ['malformed key', { fileKey: 'xyz' }, 'TWIN_PARAMS_INVALID'],
+    ['text and key', { fileKey: 'a'.repeat(64), text: WIDE_CSV }, 'TWIN_PARAMS_INVALID'],
+    ['inline text over 1 MiB', { text: 'time,a\n' + '1,1\n'.repeat(300_000) }, 'TWIN_LIMIT'],
+  ])('refuses %s', (_name, params, expected) => {
+    const { ctx } = withFile();
+    for (const command of ['bind_data_source', 'refresh_data_source']) {
+      const doc = command === 'bind_data_source' ? createEmptyDocument() : scenario().doc;
+      const run = execute(doc, command, { id: 'src', ...params }, { ...ctx, timeSeries: scenario().port });
+      expect(code(run)).toBe(expected);
+      expect(run.document).toBe(doc);
+    }
+  });
+
+  it('refuses without an asset store, a file over 32 MiB, and uses the installed mesh port by default', () => {
+    const { key } = withFile();
+    const noAssets = { ...withSeries(memoryTimeSeries()), meshAssets: null };
+    expect(code(execute(createEmptyDocument(), 'bind_data_source', { fileKey: key }, noAssets))).toBe('TWIN_ASSET_UNAVAILABLE');
+    const assets = memoryMeshAssets();
+    const huge = assets.putFile(new Uint8Array(33 * 1024 * 1024));
+    expect(
+      code(
+        execute(createEmptyDocument(), 'bind_data_source', { fileKey: huge }, { ...withSeries(memoryTimeSeries()), meshAssets: assets }),
+      ),
+    ).toBe('TWIN_LIMIT');
+    setMeshAssetPort(assets);
+    try {
+      const run = execute(createEmptyDocument(), 'bind_data_source', { fileKey: assets.putFile(bytes) }, withSeries(memoryTimeSeries()));
+      expect(run.affected).toHaveLength(1);
+    } finally {
+      setMeshAssetPort(null);
+    }
+  });
+});
+
 describe('refresh_data_source', () => {
   it('replaces the data, or appends a batch', () => {
     const { doc, ctx } = scenario();
@@ -231,5 +296,53 @@ describe('remove_data_source and snapshot_live_data', () => {
     expect(code(execute(withBroker, 'snapshot_live_data', { id: 'mq' }, withSeries(null)))).toBe('TWIN_STORE_UNAVAILABLE');
     const again = execute(frozen.document, 'snapshot_live_data', { id: 'mq' }, ctx);
     expect(again.document.twin?.sources['mq']?.batches).toHaveLength(1);
+  });
+});
+
+describe('replay keeps the recorded samples, never the text or the live buffer', () => {
+  const asSamples = (t: number, v: number): SeriesSamples => ({ tags: [{ tag: 'x', t: Float64Array.of(t), v: Float64Array.of(v) }] });
+  const lastParams = (doc: { featureHistory: Array<{ params?: unknown }> }): Record<string, unknown> =>
+    doc.featureHistory.at(-1)?.params as Record<string, unknown>;
+
+  it('records the batch key instead of text / fileKey and replays to the same twin slice', () => {
+    const port = memoryTimeSeries();
+    const ctx = withSeries(port);
+    const bound = execute(createEmptyDocument(), 'bind_data_source', { id: 'f', text: WIDE_CSV }, ctx).document;
+    const refreshed = execute(
+      bound,
+      'refresh_data_source',
+      { id: 'f', text: 'time,temp_a\n2026-11-29T00:00:00Z,5', append: true },
+      ctx,
+    ).document;
+    for (const doc of [bound, refreshed]) {
+      expect(lastParams(doc)['text']).toBeUndefined();
+      expect(lastParams(doc)['fileKey']).toBeUndefined();
+      expect(String(lastParams(doc)['batch'])).toMatch(/^[0-9a-f]{64}$/);
+    }
+    const replayed = execute(refreshed, 'replay_history', {}, ctx);
+    expect(replayed.document.twin).toEqual(refreshed.twin);
+    expect(JSON.stringify(refreshed.featureHistory)).not.toContain('temp_a,temp_b');
+    expect(code(execute(createEmptyDocument(), 'bind_data_source', { id: 'f', batch: 'a'.repeat(64) }, ctx))).toBe(
+      'TWIN_ASSET_UNAVAILABLE',
+    );
+  });
+
+  it('snapshot_live_data records its key; a replay rebuilds from it while the live buffer changes', () => {
+    const port = memoryTimeSeries();
+    const ctx = withSeries(port);
+    port.buffers.set('mq', asSamples(1000, 1));
+    const bound = execute(
+      createEmptyDocument(),
+      'bind_data_source',
+      { id: 'mq', kind: 'broker', broker: { host: 'localhost', port: 1, topics: ['x'] } },
+      ctx,
+    );
+    const frozen = execute(bound.document, 'snapshot_live_data', { id: 'mq' }, ctx);
+    expect(lastParams(frozen.document)['key']).toMatch(/^[0-9a-f]{64}$/);
+    port.buffers.set('mq', asSamples(2000, 99));
+    const replayed = execute(frozen.document, 'replay_history', {}, ctx);
+    expect(replayed.document.twin?.sources['mq']).toEqual(frozen.document.twin?.sources['mq']);
+    expect(code(execute(bound.document, 'snapshot_live_data', { id: 'mq', key: 'b'.repeat(64) }, ctx))).toBe('TWIN_NO_LIVE_DATA');
+    expect(code(execute(bound.document, 'snapshot_live_data', { id: 'mq', key: 'zz' }, ctx))).toBe('TWIN_NO_LIVE_DATA');
   });
 });

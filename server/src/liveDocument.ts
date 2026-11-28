@@ -188,8 +188,26 @@ interface LiveCommand {
   readonly commandId?: string;
 }
 
+const _docObservers = new Set<(doc: CadDocument) => void>();
+
+/** Call `observer(doc)` after every replacement of the live document (command, undo / redo, open); returns the unsubscribe function. */
+export function observeLiveDoc(observer: (doc: CadDocument) => void): () => void {
+  _docObservers.add(observer);
+  return (): void => void _docObservers.delete(observer);
+}
+
 /** Replace the shared document; broadcast a `command` event (clients re-run + verify `stateHash`), or a `snapshot` without one. */
 export function setLiveDoc(next: CadDocument, command?: LiveCommand): void {
+  publishLiveDoc(next, command);
+  for (const observer of _docObservers)
+    try {
+      observer(next);
+    } catch (error) {
+      console.warn('[liveDocument] observer failed:', error);
+    }
+}
+
+function publishLiveDoc(next: CadDocument, command?: LiveCommand): void {
   _liveDoc = next;
   _seq += 1;
   if (AUTOSAVE_ENABLED) recoverySession.schedule(next);

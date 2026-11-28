@@ -4,7 +4,7 @@ import type { BrokerHost, DataSource } from '../../model/twin';
 import { BROKER_HOSTS } from '../../model/twin';
 import { nextId } from '../../lib/id';
 import { defineCommand, z } from '../schema';
-import { storeText } from './sourceBatch';
+import { batchExtras, recordedBatch, sourceText, storeText } from './sourceBatch';
 import { isResult, isTwinId, refuse, storeOf, tagLines, twinOf, withTwin } from './twinModel';
 
 const columnsSchema = z.object({
@@ -39,12 +39,12 @@ const normalHost = (host: string): string =>
 /**
  * @affects adds 1 data source to doc.twin (affected: [sourceId], id `src-<step>.<k>` unless `id` is given); file sources store one series batch
  * @invariant times are ISO-8601 with an explicit offset or epoch ms; the batch key is the sha256 of the encoded samples (replay recomputes it)
- * @failure TWIN_STORE_UNAVAILABLE | TWIN_PARSE | TWIN_LIMIT | TWIN_TIME_INVALID | TWIN_BROKER_NOT_LOCAL | TWIN_ID_INVALID | TWIN_ID_EXISTS | TWIN_PARAMS_INVALID -> no-op
+ * @failure TWIN_STORE_UNAVAILABLE | TWIN_ASSET_UNAVAILABLE | TWIN_PARSE | TWIN_LIMIT | TWIN_TIME_INVALID | TWIN_BROKER_NOT_LOCAL | TWIN_ID_INVALID | TWIN_ID_EXISTS | TWIN_PARAMS_INVALID -> no-op
  */
 export const bindDataSource = defineCommand({
   name: 'bind_data_source',
   description:
-    'Add a digital-twin data source: a local data file whose text you pass in `text` (the CLI `file=<path>` reads it) or a LOCAL MQTT broker (no cloud). ' +
+    'Add a digital-twin data source: a local data file (the CLI `file=<path>` stores it, up to 32 MiB, and fills `fileKey`; `text` holds small inline data, up to 1 MiB) or a LOCAL MQTT broker (no cloud). ' +
     'Formats: "csv" (RFC 4180, header row) or "jsonl" (one JSON object per line). Long format: give `columns.tag` and `columns.value` (one row per sample); ' +
     'wide format (omit both): every other numeric column / numeric key is a tag. Times (`columns.time`, default "time") are ISO-8601 WITH an explicit offset ' +
     '(2026-11-28T10:00:00Z, +01:00) or epoch milliseconds; local times without offset are refused (TWIN_TIME_INVALID/TWIN_PARSE). Limits: 32 MiB, 5,000,000 samples ' +
@@ -63,14 +63,29 @@ export const bindDataSource = defineCommand({
     kind: z
       .enum(['file', 'broker'])
       .optional()
-      .describe('"file" (default): `text` holds the samples. "broker": a local MQTT broker, `broker` is required.'),
+      .describe('"file" (default): `text` or `fileKey` holds the samples. "broker": a local MQTT broker, `broker` is required.'),
     format: z
       .enum(['csv', 'jsonl'])
       .optional()
       .describe('Text format of the file, or of broker payloads when payload is json. Default "csv" (file) / "jsonl" (broker).'),
-    text: z.string().optional().describe('The file contents (kind "file"; required). The CLI `file=<path>` fills it from a local file.'),
+    text: z
+      .string()
+      .optional()
+      .describe('Small inline data (kind "file"; at most 1 MiB, recorded in the document step). Give exactly one of text or fileKey.'),
+    fileKey: z
+      .string()
+      .optional()
+      .describe(
+        'sha256 (64 lowercase hex) of the file in the mesh asset store (kind "file"; up to 32 MiB; the CLI `file=<path>` stores the file and fills it, so the document keeps 64 hex characters). Give exactly one of text or fileKey.',
+      ),
     columns: columnsSchema.optional().describe('Which columns / keys hold time, tag and value. Default { time: "time" } = wide format.'),
     path: z.string().optional().describe('Where the text came from, kept as provenance only.'),
+    batch: z
+      .string()
+      .optional()
+      .describe(
+        'Set by llull itself in the recorded step (series-store key of the parsed samples, so a replay does not re-read the text). Do not give it.',
+      ),
     broker: brokerSchema.optional().describe('Required for kind "broker": the local broker subscription.'),
   }),
   run: (doc, params, ctx) => {
@@ -106,6 +121,7 @@ export const bindDataSource = defineCommand({
     const base = { id, name: params.name ?? id, kind, format, columns, ...(params.path === undefined ? {} : { path: params.path }) };
     let source: DataSource;
     let summary: string;
+    let recorded = {};
     if (kind === 'broker') {
       const broker = params.broker;
       if (broker === undefined)
@@ -134,18 +150,20 @@ export const bindDataSource = defineCommand({
       };
       summary = `Bound broker source ${id} (${host}:${broker.port}, ${broker.topics.length} topic(s)); no data yet: the host fills its live buffer, snapshot_live_data freezes it.`;
     } else {
-      if (params.text === undefined)
-        return refuse(
-          doc,
-          command,
-          'TWIN_PARAMS_INVALID',
-          'kind "file" needs `text` (the file contents)',
-          'pass text, or file=<path> on the CLI',
-        );
       const port = storeOf(doc, command, ctx);
       if (isResult(port)) return port;
-      const stored = storeText(doc, command, port, params.text, { format, columns });
+      let text = '';
+      if (params.batch === undefined) {
+        const given = sourceText(doc, command, params, ctx);
+        if (isResult(given)) return given;
+        text = given;
+      }
+      const stored =
+        params.batch === undefined
+          ? storeText(doc, command, port, text, { format, columns })
+          : recordedBatch(doc, command, port, params.batch);
       if (isResult(stored)) return stored;
+      recorded = batchExtras(stored.key);
       source = { ...base, batches: [stored.key], tags: stored.stats };
       const skipped = stored.skippedColumns.length === 0 ? '' : ` Skipped non-numeric column(s): ${stored.skippedColumns.join(', ')}.`;
       summary = `Bound file source ${id} (${format}): ${stored.stats.length} tag(s), ${stored.count} samples. ${tagLines(stored.stats)}.${skipped}`;
@@ -155,6 +173,7 @@ export const bindDataSource = defineCommand({
       summary,
       affected: [id],
       data: { id, tags: source.tags },
+      ...(kind === 'file' ? { recordExtras: recorded } : {}),
     };
   },
 });

@@ -54,7 +54,7 @@ async function renameWithRetryAsync(from: string, to: string, stillWanted: () =>
 }
 
 /** Write `text` to `filePath` and flush it to the disk. */
-function writeDurably(filePath: string, text: string, mode?: number): void {
+function writeDurably(filePath: string, text: string | Uint8Array, mode?: number): void {
   const descriptor = fs.openSync(filePath, 'w', mode);
   try {
     fs.writeFileSync(descriptor, text, 'utf8');
@@ -68,7 +68,7 @@ function writeDurably(filePath: string, text: string, mode?: number): void {
  * Write `text` to a sibling temp file, then rename it over `filePath` (atomic on POSIX and on NTFS). The temp
  * file is removed when the write fails; the error propagates.
  */
-export function writeFileAtomic(filePath: string, text: string, mode?: number): void {
+export function writeFileAtomic(filePath: string, text: string | Uint8Array, mode?: number): void {
   const temporary = `${filePath}.${process.pid}.tmp`;
   try {
     writeDurably(temporary, text, mode);
