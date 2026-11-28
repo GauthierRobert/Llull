@@ -12,6 +12,7 @@ import { useFocusItem } from '@ui/hooks/useFocusItem';
 import { useDropFocusOnSelectionChange } from '@ui/hooks/useDropFocusOnSelectionChange';
 import { entitiesFocus } from '@ui/panels/entityFocus';
 import { orderedValues } from '@ui/panels/orderedValues';
+import { LinkedDocumentsSection } from '@ui/panels/LinkedDocumentsSection';
 
 function ComponentRow({ component }: { component: Component }): React.ReactElement {
   const dispatch = useStore((s) => s.dispatch);
@@ -145,7 +146,8 @@ export function AssemblyPanel({ className }: { className?: string }): React.Reac
   const entities = useStore((s) => s.document.entities);
   const order = useStore((s) => s.document.order);
 
-  const componentList = Object.values(components);
+  // Components of a linked document belong to the "Linked documents" section (read-only snapshots).
+  const componentList = Object.values(components).filter((component) => component.linkId === undefined);
 
   const instanceList = orderedValues(order, entities).filter((entity): entity is InstanceEntity => entity.kind === 'instance');
 
@@ -171,6 +173,8 @@ export function AssemblyPanel({ className }: { className?: string }): React.Reac
           </ul>
         )}
       </PanelSection>
+
+      <LinkedDocumentsSection />
 
       <PanelSection title="Instances" count={instanceList.length} countLabel={`${instanceList.length} instances`}>
         {instanceList.length === 0 ? (

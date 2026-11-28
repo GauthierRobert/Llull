@@ -6,7 +6,7 @@ import { isReservedKey } from '../lib/reservedKey';
 import { formatIssues, issuePaths } from './schema';
 import { derivationViolation } from './derivation';
 import { layerLockViolation } from './layerLock';
-import { pluginGuards } from '../plugins/host';
+import { activeGuards } from './derivationGuards';
 import { commandError, rejection } from './noop';
 import { errorMessage } from '../lib/errorMessage';
 import { similarNames } from '../lib/similarNames';
@@ -200,7 +200,7 @@ function checkedRun(def: CommandDefinition<unknown>, doc: CadDocument, params: u
       commandError('CMD_THREW', 'An internal error; simplify the input or report the summary as a bug.'),
     );
   }
-  const violation = derivationViolation(pluginGuards(), def.name, doc, result.document, { replaying: ctx?.replaying === true });
+  const violation = derivationViolation(activeGuards(), def.name, doc, result.document, { replaying: ctx?.replaying === true });
   if (violation !== null)
     return rejection(
       doc,

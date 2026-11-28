@@ -20,7 +20,14 @@ const nested = (depth: number): string =>
 export const GLTF_READERS: readonly HostileReader[] = [
   {
     name: 'gltf: import_gltf (execute, glTF JSON with embedded buffer)',
-    covers: ['import_gltf', 'core/src/commands/exchange/gltfContainer.ts:readGltfFile'],
+    covers: [
+      'import_gltf',
+      'core/src/commands/exchange/gltfContainer.ts:readGltfFile',
+      'core/src/commands/exchange/gltfMaterials.ts:readMaterial',
+      'core/src/commands/exchange/gltfMaterials.ts:readMaterials',
+      'core/src/commands/exchange/gltfPrimitives.ts:readMeshPrimitives',
+      'core/src/commands/appearance/textureBytes.ts:checkTextureHeader',
+    ],
     input: 'bytes',
     build: (records) => new TextEncoder().encode(nodesFile(records)),
     nest: (depth) => new TextEncoder().encode(nested(depth)),

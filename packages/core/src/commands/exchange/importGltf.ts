@@ -1,32 +1,32 @@
 /** import_gltf — glTF 2.0 / GLB to mesh entities, or components + instances for EXT_mesh_gpu_instancing nodes (the reader of `export_gltf`). */
 
-import type { CadDocument, Component, Entity } from '../../model/types';
-import type { CommandResult } from '../types';
+import type { CommandResult, ExecutionContext } from '../types';
+import { currentContext } from '../context';
 import { defineCommand, z } from '../schema';
-import { nextId } from '../../lib/id';
 import { base64ToUint8Array } from '../../lib/base64';
 import { MAX_IMPORT_BYTES } from '../limits';
-import { changed, codedRejection } from '../noop';
-import { newEntity } from '../entity/newEntity';
-import { withEntities } from '../entity/entityOps';
-import { instanceEntity } from '../assembly/assemblies';
+import { codedRejection } from '../noop';
 import { readGltfFile } from './gltfContainer';
-import { GLTF_REMEDIATION, GltfError, type GltfCode } from './gltfJson';
-import { type PlannedBody, type PlannedComponent, planGltfScene } from './gltfImportScene';
+import { openGltf } from './gltfReader';
+import { storeTextures } from './gltfTextures';
+import { buildImport } from './importBuild';
+import { CODEC_REMEDIATION, GLTF_REMEDIATION, GltfError, type GltfCode } from './gltfJson';
+import { planGltfScene } from './gltfImportScene';
 
 /** Base64 characters of the largest accepted file. */
 const MAX_BASE64_CHARS = Math.ceil((MAX_IMPORT_BYTES * 4) / 3) + 4;
 
-const meshOf = (id: string, body: PlannedBody): Entity =>
-  newEntity('mesh', id, { mesh: { positions: body.positions, indices: body.indices } }, [0, 0, 0], body.color, { name: body.name });
-
 /**
- * @affects creates one mesh entity per plain mesh primitive and one instance entity per instanced TRS (appended to order in scene order); adds one
- *   component per instanced mesh (its primitives as component entities)
+ * @affects creates one mesh entity per plain mesh primitive (uvs / normals / appearance when the file has them) and one instance entity per instanced TRS (scene
+ *   order); one component per instanced mesh; one entity group per named node with >= 2 placements below it (hierarchy keep); light / camera entities for
+ *   KHR_lights_punctual lights and perspective cameras; textures in doc.appearance (stored through ctx.imageAssets)
  * @invariant coordinates are kept as in the file (glTF Y-up is not converted; `scale` multiplies lengths); a node hierarchy is composed into world transforms
  * @invariant ids are minted by nextId: file ids (extras.llullIds / llullIdRuns) are ignored
- * @failure bad params / malformed or truncated file / external uri / required extension other than EXT_mesh_gpu_instancing / index or accessor out of
- *   range / over a limit / no triangle mesh -> no-op, affected:[], error.code GLTF_* (never throws)
+ * @invariant identical glTF materials share one appearance; KHR_texture_transform is baked into the stored uvs; v is flipped (llull: image row 0 at v = 1)
+ * @invariant a file with no compressed geometry never touches ctx.meshCodec; a compressed one makes exactly ONE decode call
+ * @failure bad params / malformed or truncated file / external uri / unsupported required extension / index or accessor out of range / over a limit / no triangle mesh
+ *   / compressed file without a mesh codec (GLTF_DECODER_MISSING) or a codec failure (its code) -> no-op, affected:[], error.code GLTF_* (never throws)
+ * @failure an image that cannot be stored (no image store, external, over the texture limits) is skipped: factors stay, warning GLTF_TEXTURES_SKIPPED
  */
 export const importGltf = defineCommand({
   name: 'import_gltf',
@@ -35,15 +35,25 @@ export const importGltf = defineCommand({
     'scene becomes mesh entities in world space (node hierarchy transforms composed, one entity per triangle primitive, colour from the material baseColorFactor, ' +
     'named after the node). A node with the EXT_mesh_gpu_instancing extension becomes ONE component per glTF mesh (its primitives, in the mesh frame) plus one ' +
     'instance entity per TRANSLATION / ROTATION / SCALE entry (position, Euler XYZ rotation, per-axis scale); an instance that cannot be an instance ' +
-    '(mirrored or sheared by its parent transform) is baked as mesh entities, and a zero-scale one is skipped. Entity ids are minted fresh; the llullIds extras of ' +
-    'export_gltf are ignored, so ids differ from the exported document but names, colours and world geometry round-trip. Coordinates are NOT converted (glTF Y-up ' +
-    'stays Y-up, as export_gltf writes llull Z-up unchanged); pass scale: 1000 to read a file in metres into a millimetre document. Supported: FLOAT POSITION, ' +
-    'triangle lists (other primitive modes are counted as skipped), UNSIGNED_BYTE / SHORT / INT indices, strided buffer views. Refused: external buffer URIs ' +
-    '(GLTF_EXTERNAL_URI: nothing outside the file is ever read), required extensions other than EXT_mesh_gpu_instancing such as Draco (GLTF_EXTENSION_REQUIRED), sparse / ' +
-    'normalized accessors (GLTF_UNSUPPORTED), inconsistent accessors or out-of-range indices (GLTF_BAD_ACCESSOR), broken JSON / GLB structure (GLTF_MALFORMED), ' +
+    '(mirrored or sheared by its parent transform) is baked as mesh entities, and a zero-scale one is skipped. Materials become entity appearances (identical ' +
+    'materials share one): metallicFactor / roughnessFactor, baseColorTexture, metallicRoughnessTexture (roughness = its G channel, metalness = its B channel), normalTexture (+ scale), ' +
+    'emissiveFactor / emissiveTexture / KHR_materials_emissive_strength, KHR_materials_transmission, KHR_materials_ior, KHR_materials_clearcoat; KHR_texture_transform ' +
+    "(offset, rotation, scale) is baked into the mesh UVs (one transform per material: the first texture's). Embedded PNG / JPEG images (bufferView or data: URI) are stored " +
+    'as document textures under the import_texture limits (8192 px side, 1 GiB budget); without an image store, or for an image over the limits / external / TEXCOORD_1, the material factors ' +
+    'are kept and the result warns GLTF_TEXTURES_SKIPPED. TEXCOORD_0 and NORMAL become the mesh uvs and normals (normals through the inverse transpose, mirrored with the winding). ' +
+    'Quantized accessors (KHR_mesh_quantization: BYTE / SHORT, normalized or not) and sparse accessors are read; EXT_meshopt_compression / KHR_meshopt_compression and KHR_draco_mesh_compression are decoded by the ' +
+    'native mesh codec in one call (a compressed file on a host without it refuses GLTF_DECODER_MISSING; a corrupt stream refuses with the codec code, e.g. MESH_CODEC_CORRUPT). ' +
+    'hierarchy "keep" (default) makes one entity group (group_entities model) per NAMED glTF node with at least 2 entities below it, in the node\'s subtree order, so a parent group ' +
+    'also holds its children\'s entities (groups do not nest in llull: nesting is the member overlap); "flatten" imports no groups. KHR_lights_punctual lights (directional = sun, point, spot) and perspective ' +
+    'cameras of nodes become light / camera entities (candela and lux converted with 683 lm/W; orthographic cameras are warned GLTF_OBJECT_SKIPPED). Entity ids are minted fresh; the llullIds extras of ' +
+    'export_gltf are ignored. Coordinates are NOT converted (glTF Y-up stays Y-up, as export_gltf writes llull Z-up unchanged); pass scale: 1000 to read a file in metres into a millimetre document. ' +
+    'Supported: triangle lists (other primitive modes are counted as skipped), UNSIGNED_BYTE / SHORT / INT indices, strided buffer views. Refused: external buffer URIs ' +
+    '(GLTF_EXTERNAL_URI: nothing outside the file is ever read), required extensions outside the list above (GLTF_EXTENSION_REQUIRED), ' +
+    'inconsistent accessors or out-of-range indices (GLTF_BAD_ACCESSOR), broken JSON / GLB structure (GLTF_MALFORMED), ' +
     'more than 200000 node expansions, 1000000 instances, 10000 mesh bodies or 2000000 baked triangles (GLTF_LIMIT), and a scene without triangles (GLTF_NO_GEOMETRY). ' +
     'Give exactly one of dataBase64 (the file bytes, GLB or JSON; the CLI fills it from file=<path>) or text (glTF JSON). Returns the created ids in affected ' +
-    '(bodies and instances in scene order) and data { meshEntities, instances, components, triangles, skippedPrimitives, skippedInstances }.',
+    '(bodies and instances in scene order, then lights / cameras, then groups) and data { meshEntities, instances, components, triangles, skippedPrimitives, skippedInstances } plus, when non-empty, ' +
+    'groups, appearances, textures, lights, cameras and warnings [{ code, message }].',
   params: z.object({
     dataBase64: z
       .string()
@@ -63,67 +73,45 @@ export const importGltf = defineCommand({
       .finite()
       .optional()
       .describe('Multiplier applied to every length of the file (default 1). glTF is in metres: 1000 imports into a millimetre document.'),
+    hierarchy: z
+      .enum(['keep', 'flatten'])
+      .optional()
+      .describe(
+        'keep (default): one entity group per named glTF node that has at least 2 entities below it (nesting = member overlap). flatten: no groups, the entities only.',
+      ),
   }),
-  run: (doc, params): CommandResult => {
-    const refuse = (code: GltfCode, message: string, path = 'dataBase64'): CommandResult =>
-      codedRejection(doc, 'import_gltf', code, message, GLTF_REMEDIATION[code], [], [path]);
+  run: (doc, params, ctx): CommandResult => {
+    const refuse = (code: string, message: string, path = 'dataBase64'): CommandResult =>
+      codedRejection(
+        doc,
+        'import_gltf',
+        code,
+        message,
+        GLTF_REMEDIATION[code as GltfCode] ?? CODEC_REMEDIATION[code] ?? 'see the command description',
+        [],
+        [path],
+      );
     if ((params.text === undefined) === (params.dataBase64 === undefined))
       return refuse('CMD_INVALID_PARAMS', 'give exactly one of dataBase64 or text', 'dataBase64');
+    const context: ExecutionContext = ctx ?? currentContext();
     try {
       const bytes = params.dataBase64 === undefined ? null : base64ToUint8Array(params.dataBase64);
       if (params.dataBase64 !== undefined && bytes === null) return refuse('GLTF_MALFORMED', 'dataBase64 is not valid base64');
       const file = readGltfFile(bytes === null ? { text: params.text ?? '' } : { bytes });
-      const plan = planGltfScene(file, params.scale ?? 1);
+      const reader = openGltf(file, context.meshCodec);
+      const plan = planGltfScene(reader, { scale: params.scale ?? 1, hierarchy: params.hierarchy ?? 'keep' });
       if (plan.placements.length === 0)
         return refuse('GLTF_NO_GEOMETRY', `the scene holds no triangle mesh (${plan.skippedPrimitives} non-triangle primitive(s) skipped)`);
-      return build(doc, plan);
+      const wanted = new Set<string>();
+      for (const spec of plan.materials)
+        for (const channel of Object.values(spec.appearance))
+          if (typeof channel === 'object' && channel !== null && 'texture' in channel && typeof channel.texture === 'string')
+            wanted.add(channel.texture);
+      const stored = storeTextures(doc, wanted, reader.json, reader.buffers, context.imageAssets);
+      return buildImport(doc, plan, stored, 'glTF', 'GLTF_OBJECT_SKIPPED');
     } catch (error) {
       if (error instanceof GltfError) return refuse(error.code, error.message, error.path);
       return refuse('GLTF_MALFORMED', `the file could not be read (${error instanceof Error ? error.message : String(error)})`);
     }
   },
 });
-
-/** The document with the plan's components, bodies and instances created in scene order. */
-function build(doc: CadDocument, plan: ReturnType<typeof planGltfScene>): CommandResult {
-  const components: Record<string, Component> = { ...doc.components };
-  const ids = new Map<PlannedComponent, string>();
-  for (const planned of plan.components) {
-    const id = nextId('comp');
-    const entities = planned.bodies.map((body) => meshOf(nextId('mesh'), body));
-    ids.set(planned, id);
-    components[id] = {
-      id,
-      name: planned.name,
-      entities: Object.fromEntries(entities.map((e) => [e.id, e])),
-      order: entities.map((e) => e.id),
-    };
-  }
-  const created: Entity[] = plan.placements.map((placement) =>
-    placement.kind === 'body'
-      ? meshOf(nextId('mesh'), placement.body)
-      : instanceEntity(nextId('instance'), ids.get(placement.component) ?? '', placement.position, placement.rotation, placement.scale),
-  );
-  const bodyCount = plan.placements.filter((placement) => placement.kind === 'body').length;
-  const instanceCount = created.length - bodyCount;
-  const affected = created.map((entity) => entity.id);
-  const skipped = plan.skippedPrimitives + plan.skippedInstances;
-  const result = changed(
-    { ...withEntities(doc, created), components },
-    `Imported glTF: ${bodyCount} mesh entit${bodyCount === 1 ? 'y' : 'ies'}, ${instanceCount} instance${instanceCount === 1 ? '' : 's'} of ` +
-      `${plan.components.length} component${plan.components.length === 1 ? '' : 's'} (${plan.triangleCount} triangles)` +
-      `${skipped > 0 ? `; skipped ${plan.skippedPrimitives} non-triangle primitive(s) and ${plan.skippedInstances} zero-scale instance(s)` : ''}.`,
-    affected,
-  );
-  return {
-    ...result,
-    data: {
-      meshEntities: bodyCount,
-      instances: instanceCount,
-      components: plan.components.length,
-      triangles: plan.triangleCount,
-      skippedPrimitives: plan.skippedPrimitives,
-      skippedInstances: plan.skippedInstances,
-    },
-  };
-}

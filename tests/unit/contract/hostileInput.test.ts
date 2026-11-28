@@ -10,7 +10,9 @@ import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { sampled } from '../../action_matrix/stableHash';
+import { deserializeDocument, serializeDocument } from '@core/commands/persistence/serialization';
 import { listCommands } from '@core/commands/registry';
+import type { CadDocument } from '@core/model/types';
 import { hostileCases } from '../../helpers/hostile/cases';
 import { HOSTILE_READERS } from '../../helpers/hostileReaders';
 import { EXCLUDED_COMMANDS, EXCLUDED_FUNCTIONS } from '../../helpers/hostile/exclusions';
@@ -28,9 +30,18 @@ const CASE_BUDGET_MS = 4000;
 /** 4x the input is 4x the time when linear and 16x when quadratic; 8 leaves room for GC and cache effects. */
 const MAX_RATIO = 8;
 
+/** An accepted import result carries a document: it must survive save then load (the value validator of `load_document`). */
+function expectSavable(result: unknown): void {
+  const document = (result as { document?: unknown } | null)?.document;
+  if (typeof document !== 'object' || document === null || !('entities' in document)) return;
+  expect(() => deserializeDocument(serializeDocument(document as CadDocument))).not.toThrow();
+}
+
 describe.each(HOSTILE_READERS.map((reader) => [reader.name, reader] as const))('hostile input: %s', (_name, reader) => {
   it.skipIf(reader.costly === true && !deep(reader.name))('accepts its own valid sample (the harness reaches the happy path)', () => {
-    expect(reader.accepts(reader.read(reader.build(3)))).toBe(true);
+    const result = reader.read(reader.build(3));
+    expect(reader.accepts(result)).toBe(true);
+    expectSavable(result);
   });
 
   for (const entry of hostileCases(reader).filter((candidate) => !candidate.heavy || deep(reader.name))) {
@@ -39,7 +50,11 @@ describe.each(HOSTILE_READERS.map((reader) => [reader.name, reader] as const))('
       () => {
         const input = entry.input();
         const started = performance.now();
-        expect(() => reader.read(input)).not.toThrow();
+        let result: unknown;
+        expect(() => {
+          result = reader.read(input);
+        }).not.toThrow();
+        expectSavable(result);
         expect(performance.now() - started).toBeLessThan(timeBudgetMs(reader.budgetMs ?? CASE_BUDGET_MS));
       },
       (reader.budgetMs ?? CASE_BUDGET_MS) + CASE_TIMEOUT_MS,
@@ -59,7 +74,8 @@ describe.each(HOSTILE_READERS.map((reader) => [reader.name, reader] as const))('
 });
 
 const PACKAGES = path.resolve(__dirname, '../../../packages');
-const IMPORTER = /^(import_|load_|read_)/;
+/** Commands that parse an untrusted document or file: the import / load / read verbs and the link commands that read a .llull file. */
+const IMPORTER = /^(import_|load_|read_|link_document$|refresh_link$)/;
 const READER_FUNCTION = /^export (?:async )?function ((?:read|parse)[A-Z0-9]\w*)/gm;
 /** Binary header readers (`flowFieldHeader(head: Uint8Array, …)`): untrusted bytes too, whatever their verb. */
 const HEADER_FUNCTION = /^export (?:async )?function (\w+Header)\(\w+: Uint8Array/gm;

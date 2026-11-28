@@ -26,6 +26,8 @@ async function prepareKernel(): Promise<void> {
     { installPhysicsEngine },
     { installRasterPort },
     { installPathTracePort },
+    { installMeshCodecPort },
+    { installMeshTilePort },
     { installMediaPort },
     { installGeometryQueryEngine },
     { installSpatialIndex },
@@ -43,6 +45,8 @@ async function prepareKernel(): Promise<void> {
     import('../physicsEngine'),
     import('../native/rasterPort'),
     import('../native/pathTracePort'),
+    import('../native/meshCodecPort'),
+    import('../native/meshTilePort'),
     import('../native/mediaPort'),
     import('../native/geometryQueryEngine'),
     import('../native/spatialIndexPort'),
@@ -58,6 +62,8 @@ async function prepareKernel(): Promise<void> {
   ]);
   installRasterPort();
   installPathTracePort();
+  installMeshCodecPort();
+  installMeshTilePort();
   installMediaPort();
   installGeometryQueryEngine();
   installSpatialIndex();

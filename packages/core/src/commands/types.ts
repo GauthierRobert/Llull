@@ -321,6 +321,10 @@ export interface ExecutionContext {
   readonly meshAssets?: MeshAssetPort | null;
   /** Content-addressed image asset store of this machine (RV1 RV-M1 textures); null/absent = `import_texture fileKey` refuses with TEXTURE_ASSET_UNAVAILABLE. */
   readonly imageAssets?: import('../geometry/imageAssets').ImageAssetPort | null;
+  /** Native glTF geometry decoder (Draco, meshopt; RV1 RV-M6); null/absent = a compressed glTF refuses with GLTF_DECODER_MISSING. */
+  readonly meshCodec?: import('../geometry/meshCodec').MeshCodecPort | null;
+  /** Native mesh tile builder (streamed LOD of a large linked document, RV1 RV-M5); null/absent = links stay untiled. */
+  readonly meshTiles?: import('../geometry/meshTiles').MeshTilePort | null;
   /** Files of this host for exports too large to return as a string (`export_3mf` toFile); null/absent = such exports stay in memory and refuse above their ceiling. */
   readonly exportFiles?: ExportFilePort | null;
   /** The llull version of the host running the command (the server / CLI package version), stamped into export provenance; null/absent = not a llull host (exports write null). */

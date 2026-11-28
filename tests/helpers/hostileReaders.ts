@@ -9,12 +9,15 @@ import { CREEP_READERS } from './hostile/creepReaders';
 import { CORE_READERS } from './hostile/coreReaders';
 import { FLIGHT_READERS } from './hostile/flightReaders';
 import { GLTF_READERS } from './hostile/gltfReaders';
+import { LINK_READERS } from './hostile/linkReaders';
+import { USD_READERS } from './hostile/usdReaders';
 import { EXCHANGE_READERS } from './hostile/exchangeReaders';
 import { MESH_READERS } from './hostile/meshReaders';
 import { IMAGE_READERS } from './hostile/imageReaders';
 import { PLANT_DATA_READERS } from './hostile/plantDataReaders';
 import { CFD_FILE_READERS } from './hostile/cfdFileReaders';
 import { XML_READERS } from './hostile/xmlReaders';
+import { NATIVE_OUTPUT_READERS } from './hostile/nativeOutputReaders';
 
 export type { HostileReader } from './hostile/types';
 
@@ -25,6 +28,8 @@ export const HOSTILE_READERS: readonly HostileReader[] = [
   ...EXCHANGE_READERS,
   ...BCF_READERS,
   ...GLTF_READERS,
+  ...USD_READERS,
+  ...LINK_READERS,
   ...CAE_READERS,
   ...CREEP_READERS,
   ...AERO_READERS,
@@ -34,4 +39,5 @@ export const HOSTILE_READERS: readonly HostileReader[] = [
   ...CORE_READERS,
   ...FLIGHT_READERS,
   ...CFD_FILE_READERS,
+  ...NATIVE_OUTPUT_READERS,
 ];

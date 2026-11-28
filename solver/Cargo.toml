@@ -23,6 +23,8 @@ default-members = [
   "crates/llull-geomq",
   "crates/llull-field",
   "crates/llull-meshops",
+  "crates/llull-meshcodec",
+  "crates/llull-meshtile",
   "crates/llull-quadflow",
   "crates/llull-flow-core",
   "crates/llull-flow-lbm",
@@ -82,6 +84,23 @@ opt-level = 3
 
 # Quad remeshing (07 MSH M6): the vendored QuadriFlow (Eigen templates) is C++ compiled by the build script; unoptimised it is ~30x slower.
 [profile.dev.package.llull-quadflow]
+opt-level = 3
+
+# RV-M6 glTF decoding: the hostile-input tests decode thousands of truncated / garbled Draco and meshopt streams.
+[profile.dev.package.llull-meshcodec]
+opt-level = 3
+
+[profile.dev.package.draco-core]
+opt-level = 3
+
+[profile.dev.package.meshopt-pure]
+opt-level = 3
+
+# RV-M5 tiled mesh streaming: the tests build a ~1M-triangle tile tree (octree, quadric decimation per level, sampled Hausdorff).
+[profile.dev.package.llull-meshtile]
+opt-level = 3
+
+[profile.dev.package.llull-meshops]
 opt-level = 3
 
 [profile.dev.package.llull-bvh]

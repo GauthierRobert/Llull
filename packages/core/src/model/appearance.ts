@@ -33,6 +33,8 @@ export interface ScalarChannel {
   readonly value?: number;
   /** `TextureRecord.id`. */
   readonly texture?: string;
+  /** Which colour channel of the texture carries the value (default `r`). glTF packs roughness in `g` and metalness in `b` of one image. */
+  readonly channel?: 'r' | 'g' | 'b' | 'a';
 }
 
 /** One colour channel: a `#rrggbb` value, a texture, or both (texture tinted by `value`). */

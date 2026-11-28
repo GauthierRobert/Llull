@@ -6,8 +6,8 @@
 mod common;
 
 use common::{
-    emissive_square_over_plane, icosphere, lambert, material, mean, perspective, quad, rgb, small_emitter_over_plane, square_irradiance,
-    SceneBuilder, IDENTITY,
+    emissive_square_over_plane, icosphere, lambert, material, mean, packed_metalness_plane, perspective, quad, rgb,
+    small_emitter_over_plane, square_irradiance, SceneBuilder, IDENTITY,
 };
 use image::{ImageFormat, Rgb, Rgba, RgbaImage};
 use llull_pathtrace::engine::GpuAccess;
@@ -63,6 +63,19 @@ fn gpu_emissive_square_matches_the_rectangle_form_factor() {
         let m = mean(&image);
         assert!((m[0] - expected).abs() <= 0.01 * expected, "texture {texture:?}: mean {m:?} expected {expected}");
     }
+}
+
+#[test]
+fn gpu_scalar_maps_read_the_channel_the_job_names_like_the_cpu() {
+    let Some(adapter) = adapter("gpu texture channel") else { return };
+    for (channel, name) in [(Some(2), "gpu-channel-b"), (Some(0), "gpu-channel-r"), (None, "gpu-channel-absent")] {
+        let cpu = mean(&render_job(&packed_metalness_plane(channel).load(&format!("{name}-cpu"))).image)[0];
+        let gpu = mean(&on_gpu(&mut packed_metalness_plane(channel), name, &adapter).image)[0];
+        assert!((gpu - cpu).abs() <= 0.02 * cpu, "{name}: gpu {gpu} vs cpu {cpu}");
+    }
+    let blue = mean(&on_gpu(&mut packed_metalness_plane(Some(2)), "gpu-channel-b2", &adapter).image)[0];
+    let red = mean(&on_gpu(&mut packed_metalness_plane(Some(0)), "gpu-channel-r2", &adapter).image)[0];
+    assert!(blue < 0.6 * red, "gpu blue {blue} vs red {red}");
 }
 
 #[test]

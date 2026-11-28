@@ -39,6 +39,7 @@ const EXPORTS: ReadonlyArray<readonly [string, Record<string, unknown>]> = [
   ['export_stl', {}],
   ['export_obj', {}],
   ['export_gltf', {}],
+  ['export_usd', {}],
   ['export_code', { language: 'cadquery' }],
   ['export_step_ap242', {}],
 ];

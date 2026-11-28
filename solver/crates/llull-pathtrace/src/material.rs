@@ -1,5 +1,5 @@
 //! Materials of a job (RV1 §5b): each channel a factor times an optional texture (glTF style; metalness, roughness, transmission and
-//! coat read their map's first channel), resolved at a surface point into BSDF parameters, emission and the shading normal (normal
+//! coat read the channel the job names, default r: glTF packs roughness in g and metalness in b), resolved at a surface point into BSDF parameters, emission and the shading normal (normal
 //! map in the per-triangle tangent frame from the UVs).
 
 use crate::bsdf::Params;
@@ -14,17 +14,25 @@ pub struct Material {
     pub base_color_texture: Option<u32>,
     pub metalness: f32,
     pub metalness_texture: Option<u32>,
+    /// Channel of `metalness_texture` read (0 r, 1 g, 2 b, 3 a).
+    pub metalness_channel: u8,
     pub roughness: f32,
     pub roughness_texture: Option<u32>,
+    /// Channel of `roughness_texture` read (0 r, 1 g, 2 b, 3 a).
+    pub roughness_channel: u8,
     pub normal_texture: Option<u32>,
     pub normal_scale: f32,
     pub emission: Vec3,
     pub emission_texture: Option<u32>,
     pub transmission: f32,
     pub transmission_texture: Option<u32>,
+    /// Channel of `transmission_texture` read (0 r, 1 g, 2 b, 3 a).
+    pub transmission_channel: u8,
     pub ior: f32,
     pub coat: f32,
     pub coat_texture: Option<u32>,
+    /// Channel of `coat_texture` read (0 r, 1 g, 2 b, 3 a).
+    pub coat_channel: u8,
     pub coat_roughness: f32,
 }
 
@@ -48,7 +56,10 @@ impl Material {
 
     pub fn resolve(&self, textures: &[Arc<Texture>], s: &SurfacePoint) -> Resolved {
         let uv = s.uv;
-        let scalar = |factor: f32, index: Option<u32>| (factor * lookup(textures, index, uv).map_or(1.0, |v| v.x)).clamp(0.0, 1.0);
+        let scalar = |factor: f32, index: Option<u32>, channel: u8| {
+            let value = index.and_then(|i| textures.get(i as usize)).map_or(1.0, |t| t.sample_channel(uv[0], uv[1], channel));
+            (factor * value).clamp(0.0, 1.0)
+        };
         let base_color = lookup(textures, self.base_color_texture, uv).map_or(self.base_color, |v| v.times(self.base_color));
         let emission = self.emission_at(textures, uv);
         let mut ns = s.ns;
@@ -58,11 +69,11 @@ impl Material {
         Resolved {
             params: Params {
                 base_color,
-                metalness: scalar(self.metalness, self.metalness_texture),
-                roughness: scalar(self.roughness, self.roughness_texture),
-                transmission: scalar(self.transmission, self.transmission_texture),
+                metalness: scalar(self.metalness, self.metalness_texture, self.metalness_channel),
+                roughness: scalar(self.roughness, self.roughness_texture, self.roughness_channel),
+                transmission: scalar(self.transmission, self.transmission_texture, self.transmission_channel),
                 ior: self.ior,
-                coat: scalar(self.coat, self.coat_texture),
+                coat: scalar(self.coat, self.coat_texture, self.coat_channel),
                 coat_roughness: self.coat_roughness,
             },
             emission,

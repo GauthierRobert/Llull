@@ -21,11 +21,26 @@ function u32(view: DataView, offset: number, value: number): void {
   view.setUint32(offset, value, true);
 }
 
-/** The archive bytes for `entries` in the given order. */
-export function zipStore(entries: readonly ZipEntry[]): Uint8Array {
+/** Bytes of the local-header extra field that put the file data of the entry at `offset` (with `nameLength` name bytes) on an `alignment` boundary; 0 or >= 4 (an extra field is 4 bytes at least). */
+function alignPadding(offset: number, nameLength: number, alignment: number): number {
+  if (alignment <= 1) return 0;
+  const pad = (alignment - ((offset + 30 + nameLength) % alignment)) % alignment;
+  return pad === 0 || pad >= 4 ? pad : pad + alignment;
+}
+
+/**
+ * The archive bytes for `entries` in the given order. With `alignment` (64 for USDZ) every entry's file data starts at a multiple of it, the
+ * gap filled by a local-header extra field (id 0x1986, zero payload).
+ */
+export function zipStore(entries: readonly ZipEntry[], alignment = 0): Uint8Array {
   const encoder = new TextEncoder();
-  const prepared = entries.map((entry) => ({ ...entry, nameBytes: encoder.encode(entry.name), crc: crc32(entry.data) }));
-  const localSize = prepared.reduce((sum, e) => sum + 30 + e.nameBytes.length + e.data.length, 0);
+  const prepared = entries.map((entry) => ({ ...entry, nameBytes: encoder.encode(entry.name), crc: crc32(entry.data), extra: 0 }));
+  let cursor = 0;
+  for (const e of prepared) {
+    e.extra = alignPadding(cursor, e.nameBytes.length, alignment);
+    cursor += 30 + e.nameBytes.length + e.extra + e.data.length;
+  }
+  const localSize = cursor;
   const centralSize = prepared.reduce((sum, e) => sum + 46 + e.nameBytes.length, 0);
   const out = new Uint8Array(localSize + centralSize + 22);
   const view = new DataView(out.buffer);
@@ -43,10 +58,14 @@ export function zipStore(entries: readonly ZipEntry[]): Uint8Array {
     u32(view, at + 18, e.data.length);
     u32(view, at + 22, e.data.length);
     u16(view, at + 26, e.nameBytes.length);
-    u16(view, at + 28, 0);
+    u16(view, at + 28, e.extra);
     out.set(e.nameBytes, at + 30);
-    out.set(e.data, at + 30 + e.nameBytes.length);
-    at += 30 + e.nameBytes.length + e.data.length;
+    if (e.extra > 0) {
+      u16(view, at + 30 + e.nameBytes.length, 0x1986);
+      u16(view, at + 32 + e.nameBytes.length, e.extra - 4);
+    }
+    out.set(e.data, at + 30 + e.nameBytes.length + e.extra);
+    at += 30 + e.nameBytes.length + e.extra + e.data.length;
   }
   const centralStart = at;
   prepared.forEach((e, index) => {

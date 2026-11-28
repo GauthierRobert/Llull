@@ -54,6 +54,10 @@ const DEFORM = [
 const AUDIT: Readonly<Record<string, Answer>> = {
   'core/src/codegen/featureProgram.ts': { commands: ['export_code'] },
   'core/src/codegen/skinLowering.ts': { commands: ['export_code'] },
+  'core/src/commands/link/snapshot.ts': {
+    assets:
+      'tiles a large link from the stored full-resolution meshes through ctx.meshAssets; an unreadable asset falls back to its display level with a LINK_ASSET_LOD_ONLY warning',
+  },
   'core/src/commands/brep/faceTriangles.ts': {
     display: 'inspect_face_triangles labels the display triangles of the viewport tessellation, by design',
   },
@@ -65,9 +69,11 @@ const AUDIT: Readonly<Record<string, Answer>> = {
   'core/src/commands/exchange/exportFormats.ts': { assets: 'collectExportParts with ctx.meshAssets' },
   'core/src/commands/exchange/exportGltf.ts': { assets: 'collectExportParts + withFullResolution' },
   'core/src/commands/exchange/exportStl.ts': { assets: 'collectExportParts with ctx.meshAssets' },
+  'core/src/commands/exchange/exportUsd.ts': { assets: 'collectExportParts + withFullResolution' },
   'core/src/commands/exchange/exportUrdf.ts': { commands: ['export_urdf'] },
   'core/src/commands/exchange/gltfScene.ts': { assets: 'export_gltf builds its scene from withFullResolution' },
   'core/src/commands/exchange/meshToSolid.ts': { commands: ['mesh_to_solid'] },
+  'core/src/commands/exchange/usd/usdMeshOut.ts': { assets: 'export_usd builds its scene from withFullResolution' },
   'core/src/commands/mesh/meshCommon.ts': { assets: 'loadSolidMesh reads the asset before this branch' },
   'core/src/commands/render/polygons.ts': { display: 'render_view / render_motion / render_walkthrough draw the display mesh' },
   'core/src/commands/surface/surfaceShared.ts': { commands: ['analyze_draft', 'check_continuity', 'measure_deviation'] },

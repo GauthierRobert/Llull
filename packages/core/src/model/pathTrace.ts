@@ -27,14 +27,22 @@ interface PathTraceMeshRange {
   readonly indexCount: number;
 }
 
-/** One material; every `*Texture` is an index into `PathTraceJob.textures` or null. Colours are scene-linear. */
+/** Texture channel a scalar map reads: 0 = r, 1 = g, 2 = b, 3 = a (glTF packs roughness in g and metalness in b). */
+export type PathTraceChannel = 0 | 1 | 2 | 3;
+
+/**
+ * One material; every `*Texture` is an index into `PathTraceJob.textures` or null, every `*Channel` the channel that scalar map reads.
+ * Colours are scene-linear.
+ */
 export interface PathTraceMaterial {
   readonly baseColor: Rgb;
   readonly baseColorTexture: number | null;
   readonly metalness: number;
   readonly metalnessTexture: number | null;
+  readonly metalnessChannel: PathTraceChannel;
   readonly roughness: number;
   readonly roughnessTexture: number | null;
+  readonly roughnessChannel: PathTraceChannel;
   readonly normalTexture: number | null;
   readonly normalScale: number;
   /** Emitted radiance (strength multiplied in). */
@@ -42,9 +50,11 @@ export interface PathTraceMaterial {
   readonly emissionTexture: number | null;
   readonly transmission: number;
   readonly transmissionTexture: number | null;
+  readonly transmissionChannel: PathTraceChannel;
   readonly ior: number;
   readonly coat: number;
   readonly coatTexture: number | null;
+  readonly coatChannel: PathTraceChannel;
   readonly coatRoughness: number;
 }
 

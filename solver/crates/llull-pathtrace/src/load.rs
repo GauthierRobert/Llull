@@ -204,6 +204,10 @@ fn texture_ref(name: &str, index: Option<u32>, count: usize) -> Result<Option<u3
     }
 }
 
+fn channel_ref(name: &str, channel: u32) -> Result<u8, PathTraceError> {
+    u8::try_from(channel).ok().filter(|c| *c < 4).ok_or_else(|| invalid(format!("{name} = {channel} must be 0..3 (r, g, b, a)")))
+}
+
 fn materials(job: &JobFile, texture_count: usize) -> Result<Vec<Material>, PathTraceError> {
     let mut out = Vec::with_capacity(job.materials.len());
     for (i, m) in job.materials.iter().enumerate() {
@@ -221,17 +225,21 @@ fn materials(job: &JobFile, texture_count: usize) -> Result<Vec<Material>, PathT
             base_color_texture: tex("baseColorTexture", m.base_color_texture)?,
             metalness: range(&name("metalness"), m.metalness, 0.0, 1.0)?,
             metalness_texture: tex("metalnessTexture", m.metalness_texture)?,
+            metalness_channel: channel_ref(&name("metalnessChannel"), m.metalness_channel)?,
             roughness: range(&name("roughness"), m.roughness, 0.0, 1.0)?,
             roughness_texture: tex("roughnessTexture", m.roughness_texture)?,
+            roughness_channel: channel_ref(&name("roughnessChannel"), m.roughness_channel)?,
             normal_texture: tex("normalTexture", m.normal_texture)?,
             normal_scale: range(&name("normalScale"), m.normal_scale, -16.0, 16.0)?,
             emission: colour("emission", m.emission)?,
             emission_texture: tex("emissionTexture", m.emission_texture)?,
             transmission: range(&name("transmission"), m.transmission, 0.0, 1.0)?,
             transmission_texture: tex("transmissionTexture", m.transmission_texture)?,
+            transmission_channel: channel_ref(&name("transmissionChannel"), m.transmission_channel)?,
             ior: range(&name("ior"), m.ior, 1.0, 4.0)?,
             coat: range(&name("coat"), m.coat, 0.0, 1.0)?,
             coat_texture: tex("coatTexture", m.coat_texture)?,
+            coat_channel: channel_ref(&name("coatChannel"), m.coat_channel)?,
             coat_roughness: range(&name("coatRoughness"), m.coat_roughness, 0.0, 1.0)?,
         });
     }

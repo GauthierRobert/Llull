@@ -7,6 +7,8 @@ import { export3mf } from './export3mf';
 import { exportUrdf } from './exportUrdf';
 import { meshToSolid } from './meshToSolid';
 import { exportGltf } from './exportGltf';
+import { exportUsd } from './exportUsd';
+import { importUsd } from './importUsd';
 import { exportCode } from './exportCode';
 import { applyCodeTrace } from './codeTrace';
 import { importMesh } from './importMesh';
@@ -27,6 +29,7 @@ export const exchangeCommands = commandCatalog(
   exportStl,
   exportObj,
   exportGltf,
+  exportUsd,
   export3mf,
   exportUrdf,
   meshToSolid,
@@ -34,6 +37,7 @@ export const exchangeCommands = commandCatalog(
   applyCodeTrace,
   importMesh,
   importGltf,
+  importUsd,
   importDxf,
   exportDxf,
   exportSvg,

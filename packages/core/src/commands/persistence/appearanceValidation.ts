@@ -3,6 +3,7 @@
 import { TEXTURE_FORMATS, TEXTURE_MAX_DIMENSION, TEXTURE_MEMORY_BUDGET_BYTES, textureMemoryBytes } from '../../model/appearance';
 import { isFiniteNumber } from '../../lib/isFiniteNumber';
 import { isHexColor } from '../../lib/isHexColor';
+import { appendAll } from '../../lib/appendAll';
 import { isRecord } from '../../lib/isRecord';
 import { isReservedKey } from '../../lib/reservedKey';
 
@@ -18,6 +19,8 @@ function channelProblem(where: string, channel: unknown, color: boolean, max: nu
   if (value !== undefined && (color ? !isHexColor(value) : !inRange(value, 0, max)))
     return `${where}.value is not ${color ? 'a #rrggbb colour' : `a number in [0, ${max}]`}`;
   if (texture !== undefined && typeof texture !== 'string') return `${where}.texture must be a texture id`;
+  if (channel['channel'] !== undefined && !['r', 'g', 'b', 'a'].includes(channel['channel'] as string))
+    return `${where}.channel must be r, g, b or a`;
   return null;
 }
 
@@ -127,6 +130,18 @@ function sliceProblem(slice: Record<string, unknown>): string | null {
   return environment === undefined ? null : environmentProblem(environment, textures);
 }
 
+/** Texture references of `appearance` (an `Appearance` value at `where`) that name no texture of `textures`, or an hdr one used as a surface map. */
+export function appearanceTextureProblems(where: string, appearance: unknown, textures: Record<string, unknown>): string[] {
+  if (!isRecord(appearance)) return [];
+  const errors: string[] = [];
+  for (const id of textureIdsOf(appearance)) {
+    const texture = Object.hasOwn(textures, id) ? textures[id] : undefined;
+    if (!isRecord(texture)) errors.push(`${where} references unknown texture '${id}'`);
+    else if (texture['format'] === 'hdr') errors.push(`${where} uses hdr texture '${id}' as a surface map`);
+  }
+  return errors;
+}
+
 /** Problems of the `appearance` slice plus the texture references of every material and entity appearance in `doc` (a raw saved document). */
 export function appearanceProblems(doc: Record<string, unknown>): string[] {
   const slice = doc['appearance'];
@@ -138,12 +153,7 @@ export function appearanceProblems(doc: Record<string, unknown>): string[] {
   }
   const textures = isRecord(slice) && isRecord(slice['textures']) ? slice['textures'] : {};
   const check = (where: string, appearance: unknown): void => {
-    if (!isRecord(appearance)) return;
-    for (const id of textureIdsOf(appearance)) {
-      const texture = Object.hasOwn(textures, id) ? textures[id] : undefined;
-      if (!isRecord(texture)) errors.push(`${where} references unknown texture '${id}'`);
-      else if (texture['format'] === 'hdr') errors.push(`${where} uses hdr texture '${id}' as a surface map`);
-    }
+    appendAll(errors, appearanceTextureProblems(where, appearance, textures));
   };
   for (const [name, material] of Object.entries(isRecord(doc['materials']) ? doc['materials'] : {}))
     if (isRecord(material)) check(`material '${name}'.appearance`, material['appearance']);

@@ -574,6 +574,8 @@ export interface Component {
   order: EntityId[];
   /** Standard part this component is (08 MAT, set by the fasteners plugin); `bill_of_materials` groups by it. */
   readonly partRef?: PartRef;
+  /** Set on every component of an external document link (RV-M5): read-only snapshot of another file; see `DocumentLink`. */
+  readonly linkId?: string;
 }
 
 /**
@@ -700,6 +702,9 @@ export interface CadDocument extends AssemblyPresentationFields, SketchPlaneFiel
   appearance?: AppearanceModel;
   /** Absent until the first `add_instance_array`: packed placements of a Component, no Entity per instance (plant 09 VIS-M8j, VIS1). */
   instanceArrays?: Record<string, InstanceArray>;
+  /** Absent until the first `link_document` (RV1 RV-M5): external document references by id; `linkOrder` lists ids in creation order. */
+  links?: Record<string, import('./documentLink').DocumentLink>;
+  linkOrder?: string[];
   /** Absent until a kernel-provenance command or a v3 save stamps it (`set_modeling_tolerance`, `import_step_exact`). */
   kernelSettings?: DocumentKernelSettings;
   /** Content-addressed binary payloads keyed by sha256 (healed B-rep, original STEP); absent until the first exact import. */

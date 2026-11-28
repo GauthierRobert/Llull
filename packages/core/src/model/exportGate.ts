@@ -14,6 +14,7 @@ export type ExportTarget =
   | 'step'
   | 'iges'
   | 'gltf'
+  | 'usd'
   | 'stl'
   | 'obj'
   | '3mf'

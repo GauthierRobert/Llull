@@ -3,6 +3,7 @@
 // value, so the surface falls back to the material colour silently.
 
 import type { Appearance, TextureColorSpace, TextureRecord } from '@core/model/appearance';
+import { channelSwizzles, type ChannelSwizzles } from './channelSwizzle';
 
 export type MapChannel = 'baseColor' | 'metalness' | 'roughness' | 'normal' | 'emission' | 'transmission' | 'coat';
 
@@ -34,6 +35,8 @@ export interface SurfaceFallback {
 }
 
 export interface SurfacePlan {
+  /** Scalar maps whose channel is not the one three.js reads natively (applied by `AppearanceMaterial`). */
+  readonly swizzles: ChannelSwizzles;
   readonly color: string;
   readonly metalness: number;
   readonly roughness: number;
@@ -87,6 +90,7 @@ export function surfacePlan(appearance: Appearance, fallback: SurfaceFallback, l
   const mapped = (channel: MapChannel): boolean => loaded.has(channel);
   const emissionOn = appearance.emission !== undefined && (appearance.emission.value !== undefined || mapped('emission'));
   return {
+    swizzles: channelSwizzles(appearance),
     color: appearance.baseColor?.value ?? (mapped('baseColor') ? '#ffffff' : fallback.color),
     metalness: appearance.metalness?.value ?? (mapped('metalness') ? 1 : fallback.metalness),
     roughness: appearance.roughness?.value ?? (mapped('roughness') ? 1 : fallback.roughness),

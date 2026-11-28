@@ -1,0 +1,234 @@
+//! llull-meshtile: manifest invariants (children inside their parent, the leaves partition the input exactly, every tile within the budget,
+//! errors non-increasing with the level), determinism across thread counts, the job folder and the store (cache hit, atomic layout),
+//! refusals, a non-manifold soup, and a ~1M-triangle build.
+
+use llull_meshtile::input::{content_key, Input};
+use llull_meshtile::store::Manifest;
+use llull_meshtile::{build, run, tile, Built};
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+
+/// A wavy height-field grid of `side` x `side` vertices with a colour per row band.
+fn grid(side: u32) -> (Vec<f32>, Vec<u32>, Vec<u32>) {
+    let mut positions = Vec::new();
+    for y in 0..side {
+        for x in 0..side {
+            let (fx, fy) = (x as f32 * 0.1, y as f32 * 0.1);
+            positions.extend_from_slice(&[fx, fy, (fx * 1.3).sin() * (fy * 0.7).cos()]);
+        }
+    }
+    let mut indices = Vec::new();
+    let mut colors = Vec::new();
+    for y in 0..side - 1 {
+        for x in 0..side - 1 {
+            let a = y * side + x;
+            indices.extend_from_slice(&[a, a + 1, a + side, a + 1, a + side + 1, a + side]);
+            let color = if (y / 16) % 2 == 0 { 0xc05030 } else { 0x3070c0 };
+            colors.extend_from_slice(&[color, color]);
+        }
+    }
+    (positions, indices, colors)
+}
+
+fn bytes_of<T: Copy>(values: &[T], to: fn(T) -> [u8; 4]) -> Vec<u8> {
+    values.iter().flat_map(|v| to(*v)).collect()
+}
+
+fn input(positions: &[f32], indices: &[u32], colors: &[u32], budget: u32) -> Input {
+    let key = content_key(
+        &bytes_of(positions, f32::to_le_bytes),
+        &bytes_of(indices, u32::to_le_bytes),
+        &bytes_of(colors, u32::to_le_bytes),
+        budget,
+    );
+    Input {
+        positions: positions.iter().map(|v| f64::from(*v)).collect(),
+        indices: indices.to_vec(),
+        colors: colors.to_vec(),
+        max_triangles_per_tile: budget,
+        store: PathBuf::new(),
+        key,
+    }
+}
+
+type Triangle = [[u32; 3]; 3];
+
+/// A triangle as its corner positions (bit patterns), rotated so the smallest corner comes first (winding kept).
+fn canonical(corners: [[f32; 3]; 3]) -> Triangle {
+    let bits = corners.map(|c| c.map(f32::to_bits));
+    let first = (0..3).min_by_key(|k| bits[*k]).unwrap();
+    [bits[first], bits[(first + 1) % 3], bits[(first + 2) % 3]]
+}
+
+fn check_invariants(built: &Built, positions: &[f32], indices: &[u32], colors: &[u32], budget: u64) {
+    let manifest = &built.manifest;
+    let files: HashMap<&str, &Vec<u8>> = built.files.iter().map(|(name, bytes)| (name.as_str(), bytes)).collect();
+    assert_eq!(manifest.tiles[0].parent, None);
+    assert_eq!(manifest.triangles, (indices.len() / 3) as u64);
+    assert_eq!(manifest.root_error, manifest.tiles[0].geometric_error);
+    let mut leaves: Vec<(Triangle, [u8; 3])> = Vec::new();
+    for (id, tile) in manifest.tiles.iter().enumerate() {
+        assert_eq!(tile.id as usize, id);
+        assert_eq!(tile.file, format!("{id}.bin"));
+        assert!(tile.triangles <= budget, "tile {id} holds {} triangles", tile.triangles);
+        let (p, i, c) = tile::decode(files[tile.file.as_str()]).unwrap();
+        assert_eq!((i.len() / 3) as u64, tile.triangles);
+        for v in p.chunks_exact(3) {
+            assert!((0..3).all(|axis| tile.bounds.min[axis] <= f64::from(v[axis]) && f64::from(v[axis]) <= tile.bounds.max[axis]));
+        }
+        for &child in &tile.children {
+            let child = &manifest.tiles[child as usize];
+            assert_eq!((child.parent, child.level), (Some(tile.id), tile.level + 1));
+            assert!(tile.bounds.contains(&child.bounds), "child {} is outside tile {id}", child.id);
+            assert!(child.geometric_error <= tile.geometric_error, "the error grows from tile {id} to {}", child.id);
+        }
+        if tile.children.is_empty() {
+            assert_eq!(tile.geometric_error, 0.0);
+            for t in i.chunks_exact(3) {
+                let corner = |k: usize| [p[t[k] as usize * 3], p[t[k] as usize * 3 + 1], p[t[k] as usize * 3 + 2]];
+                leaves.push((canonical([corner(0), corner(1), corner(2)]), c[t[0] as usize]));
+            }
+        } else {
+            assert!(tile.geometric_error >= 0.0 && tile.geometric_error.is_finite());
+        }
+    }
+    let mut expected: Vec<(Triangle, [u8; 3])> = indices
+        .chunks_exact(3)
+        .zip(colors)
+        .map(|(t, color)| {
+            let corner = |k: usize| [positions[t[k] as usize * 3], positions[t[k] as usize * 3 + 1], positions[t[k] as usize * 3 + 2]];
+            (canonical([corner(0), corner(1), corner(2)]), [(color >> 16) as u8, (color >> 8) as u8, *color as u8])
+        })
+        .collect();
+    leaves.sort_unstable();
+    expected.sort_unstable();
+    assert!(leaves == expected, "the leaves do not partition the input triangles");
+}
+
+#[test]
+fn a_small_grid_tiles_with_every_manifest_invariant() {
+    let (positions, indices, colors) = grid(101);
+    let built = build(&input(&positions, &indices, &colors, 1024), &mut |_, _| {});
+    assert!(built.manifest.levels() >= 3, "{} levels", built.manifest.levels());
+    check_invariants(&built, &positions, &indices, &colors, 1024);
+    let diag = 14.2;
+    assert!(built.manifest.root_error > 0.0 && built.manifest.root_error < 0.05 * diag, "root error {}", built.manifest.root_error);
+}
+
+#[test]
+fn the_build_does_not_depend_on_the_thread_count() {
+    let (positions, indices, colors) = grid(64);
+    let job = input(&positions, &indices, &colors, 512);
+    let with = |threads: usize| {
+        let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().unwrap();
+        pool.install(|| build(&job, &mut |_, _| {}))
+    };
+    let (one, four) = (with(1), with(4));
+    assert_eq!(serde_json::to_string(&one.manifest).unwrap(), serde_json::to_string(&four.manifest).unwrap());
+    assert!(one.files == four.files);
+}
+
+#[test]
+fn a_non_manifold_soup_is_tiled_within_the_budget() {
+    let (positions, indices, colors) = grid(60);
+    // every triangle twice, the copy flipped: edges with four faces
+    let flipped: Vec<u32> = indices.chunks_exact(3).flat_map(|t| [t[0], t[2], t[1]]).collect();
+    let soup = [indices.clone(), flipped].concat();
+    let soup_colors = [colors.clone(), colors.clone()].concat();
+    let built = build(&input(&positions, &soup, &soup_colors, 600), &mut |_, _| {});
+    check_invariants(&built, &positions, &soup, &soup_colors, 600);
+}
+
+fn job_folder(tag: &str) -> PathBuf {
+    let folder = std::env::temp_dir().join(format!("llull-meshtile-test-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).unwrap();
+    folder
+}
+
+fn write_job(folder: &Path, positions: &[f32], indices: &[u32], colors: &[u32], budget: u32, store: &Path) {
+    std::fs::write(folder.join("positions.f32"), bytes_of(positions, f32::to_le_bytes)).unwrap();
+    std::fs::write(folder.join("indices.u32"), bytes_of(indices, u32::to_le_bytes)).unwrap();
+    std::fs::write(folder.join("colors.u32"), bytes_of(colors, u32::to_le_bytes)).unwrap();
+    let job = serde_json::json!({ "version": 1, "maxTrianglesPerTile": budget, "store": store.to_str().unwrap() });
+    std::fs::write(folder.join("job.json"), job.to_string()).unwrap();
+}
+
+#[test]
+fn the_job_writes_the_set_into_the_store_and_a_rebuild_is_a_cache_hit() {
+    let folder = job_folder("store");
+    let store = folder.join("store");
+    let (positions, indices, colors) = grid(40);
+    write_job(&folder, &positions, &indices, &colors, 256, &store);
+    let mut events = Vec::new();
+    let outputs = run(&folder, &mut events).unwrap();
+    assert_eq!(outputs[0].path, "result.json");
+    let result: serde_json::Value = serde_json::from_slice(&std::fs::read(folder.join("result.json")).unwrap()).unwrap();
+    let key = result["key"].as_str().unwrap().to_string();
+    assert_eq!(key.len(), 64);
+    assert_eq!((result["cached"].as_bool(), result["triangles"].as_u64()), (Some(false), Some(39 * 39 * 2)));
+    let set = store.join(&key);
+    let manifest: Manifest = serde_json::from_slice(&std::fs::read(set.join("manifest.json")).unwrap()).unwrap();
+    assert_eq!(result["tiles"].as_u64(), Some(manifest.tiles.len() as u64));
+    assert_eq!(result["levels"].as_u64(), Some(u64::from(manifest.levels())));
+    assert_eq!(result["rootError"].as_f64(), Some(manifest.root_error));
+    for tile in &manifest.tiles {
+        assert!(set.join(&tile.file).is_file());
+    }
+    let entries: Vec<String> = std::fs::read_dir(&store).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
+    assert_eq!(entries, std::slice::from_ref(&key), "no temporary folder is left behind");
+    assert!(String::from_utf8(events).unwrap().lines().any(|line| line.contains("\"level 0\"")));
+
+    let stamp = std::fs::metadata(set.join("manifest.json")).unwrap().modified().unwrap();
+    run(&folder, &mut Vec::new()).unwrap();
+    let again: serde_json::Value = serde_json::from_slice(&std::fs::read(folder.join("result.json")).unwrap()).unwrap();
+    assert_eq!((again["key"].as_str(), again["cached"].as_bool()), (Some(key.as_str()), Some(true)));
+    assert_eq!(std::fs::metadata(set.join("manifest.json")).unwrap().modified().unwrap(), stamp);
+
+    // other options are another key
+    write_job(&folder, &positions, &indices, &colors, 512, &store);
+    run(&folder, &mut Vec::new()).unwrap();
+    let other: serde_json::Value = serde_json::from_slice(&std::fs::read(folder.join("result.json")).unwrap()).unwrap();
+    assert_ne!(other["key"].as_str(), Some(key.as_str()));
+    std::fs::remove_dir_all(&folder).unwrap();
+}
+
+#[test]
+fn malformed_jobs_are_refused_with_a_named_code() {
+    let folder = job_folder("bad");
+    let store = folder.join("store");
+    let (positions, indices, colors) = grid(5);
+    let refuse = |positions: &[f32], indices: &[u32], colors: &[u32], budget: u32| {
+        write_job(&folder, positions, indices, colors, budget, &store);
+        run(&folder, &mut Vec::new()).unwrap_err()
+    };
+    assert_eq!(refuse(&positions, &indices, &colors, 8).code, "MESH_TILES_INPUT");
+    assert_eq!(refuse(&positions, &indices, &colors[1..], 256).code, "MESH_TILES_INPUT");
+    assert_eq!(refuse(&positions, &[0, 1, 999], &[0], 256).code, "MESH_TILES_INPUT");
+    assert_eq!(refuse(&positions, &[], &[], 256).code, "MESH_TILES_INPUT");
+    let mut nan = positions.clone();
+    nan[4] = f32::NAN;
+    assert!(refuse(&nan, &indices, &colors, 256).message.contains("not finite"));
+    std::fs::write(folder.join("job.json"), "{\"version\":2,\"maxTrianglesPerTile\":256,\"store\":\"x\"}").unwrap();
+    assert_eq!(run(&folder, &mut Vec::new()).unwrap_err().code, "MESH_TILES_INPUT");
+    assert!(!store.exists());
+    std::fs::remove_dir_all(&folder).unwrap();
+}
+
+/// ~1M triangles at the default budget (65,536): the scale RV-M5 links tile at. Prints the build time.
+#[test]
+fn a_million_triangles_tile_at_the_default_budget() {
+    let (positions, indices, colors) = grid(708);
+    let started = std::time::Instant::now();
+    let built = build(&input(&positions, &indices, &colors, 65_536), &mut |_, _| {});
+    let seconds = started.elapsed().as_secs_f64();
+    eprintln!(
+        "meshtiles: {} triangles -> {} tiles, {} levels, root error {:.5} in {seconds:.2} s",
+        indices.len() / 3,
+        built.manifest.tiles.len(),
+        built.manifest.levels(),
+        built.manifest.root_error
+    );
+    check_invariants(&built, &positions, &indices, &colors, 65_536);
+    assert!(built.manifest.tiles.len() > 16);
+}

@@ -78,17 +78,29 @@ pub struct MaterialJson {
     pub base_color_texture: Option<u32>,
     pub metalness: f64,
     pub metalness_texture: Option<u32>,
+    /// Channel the map reads (0..3); absent in older jobs = 0.
+    #[serde(default)]
+    pub metalness_channel: u32,
     pub roughness: f64,
     pub roughness_texture: Option<u32>,
+    /// Channel the map reads (0..3); absent in older jobs = 0.
+    #[serde(default)]
+    pub roughness_channel: u32,
     pub normal_texture: Option<u32>,
     pub normal_scale: f64,
     pub emission: V3,
     pub emission_texture: Option<u32>,
     pub transmission: f64,
     pub transmission_texture: Option<u32>,
+    /// Channel the map reads (0..3); absent in older jobs = 0.
+    #[serde(default)]
+    pub transmission_channel: u32,
     pub ior: f64,
     pub coat: f64,
     pub coat_texture: Option<u32>,
+    /// Channel the map reads (0..3); absent in older jobs = 0.
+    #[serde(default)]
+    pub coat_channel: u32,
     pub coat_roughness: f64,
 }
 

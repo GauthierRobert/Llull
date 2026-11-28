@@ -7,6 +7,7 @@ import { pngDataUrl } from '../helpers/imageFixtures';
 import { xy, xyz } from '../helpers/xy';
 import { referenceEnginePlan } from './referenceEnginePlan';
 import { swgPlan } from '../helpers/swgPack';
+import { sourceDocument, sourceText } from '../helpers/linkSource';
 import { rteJson } from '../unit/plant/piping/rteFixtures';
 
 export interface GoldenAction {
@@ -444,6 +445,20 @@ export const plans: Record<string, GoldenAction[]> = {
     { command: 'edit_camera', params: { id: '$cam', focalLength: 50 } },
     { command: 'array_linear', params: { id: '$panel', count: 2, offset: [0, 4, 0] } },
     { command: 'render_view', params: { camera: '$cam', width: 200, height: 150 } },
+  ],
+  usd_exchange_scene: [
+    { command: 'add_box', params: { size: [4, 2, 1] }, as: 'b' },
+    { command: 'add_cylinder', params: { radius: 1, height: 2, position: [6, 0, 0] }, as: 'c' },
+    { command: 'add_light', params: { lightType: 'spot', position: [3, -3, 4], target: [0, 0, 0.5], coneAngle: 0.6 }, as: 'spot' },
+    { command: 'add_camera', params: { position: [8, -8, 5], target: [0, 0, 0.5], name: 'Hero' }, as: 'cam' },
+    { command: 'export_usd', params: { format: 'usda' } },
+    { command: 'export_usd', params: { entityIds: ['$b'], format: 'usdz' } },
+    {
+      command: 'import_usd',
+      params: {
+        text: '#usda 1.0\ndef Mesh "tri"\n{\n int[] faceVertexCounts = [3]\n int[] faceVertexIndices = [0, 1, 2]\n point3f[] points = [(0, 0, 0), (1, 0, 0), (0, 1, 0)]\n}\ndef SphereLight "bulb"\n{\n float inputs:radius = 0.3\n}\n',
+      },
+    },
   ],
   building_shell_from_primitives: [
     { command: 'add_layer', params: { name: 'Walls' }, as: 'lw' },
@@ -1202,6 +1217,15 @@ export const plans: Record<string, GoldenAction[]> = {
   instance_array_grid: [
     ...CUBE_COMPONENT,
     { command: 'add_instance_array', params: { componentId: 'comp-cube', counts: [3, 2, 2], step: [2, 2, 3], rotation: [0, 0, 0.5] } },
+  ],
+  link_lifecycle: [
+    { command: 'set_units', params: { units: 'm' } },
+    { command: 'link_document', params: { name: 'Plant', text: sourceText(sourceDocument(2)), position: [1, 0, 0] }, as: 'plant' },
+    { command: 'move_entities', params: { ids: ['$plant'], delta: [4, 0, 0] } },
+    { command: 'insert_instance', params: { componentId: 'comp-2.2', position: [0, 6, 0] } },
+    { command: 'set_link_override', params: { linkId: 'link-2.1', appearance: 'painted', color: '#336699' } },
+    { command: 'refresh_link', params: { linkId: 'link-2.1', text: sourceText(sourceDocument(3)) } },
+    { command: 'embed_link', params: { linkId: 'link-2.1' } },
   ],
 };
 

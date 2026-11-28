@@ -1,22 +1,15 @@
 /** import_texture — register a PNG / JPEG / Radiance HDR image as a document texture (RV1 RV-M1). */
 
-import {
-  type AppearanceModel,
-  type TextureColorSpace,
-  type TextureRecord,
-  TEXTURE_MAX_DIMENSION,
-  TEXTURE_MEMORY_BUDGET_BYTES,
-  textureMemoryBytes,
-} from '../../model/appearance';
+import { type AppearanceModel, type TextureColorSpace, TEXTURE_MEMORY_BUDGET_BYTES, textureMemoryBytes } from '../../model/appearance';
 import { base64ToUint8Array } from '../../lib/base64';
 import { nextId } from '../../lib/id';
-import { readImageHeader } from '../../lib/imageHeader';
 import { sha256Hex } from '../../lib/sha256';
 import type { CommandResult } from '../types';
 import { defineCommand, z } from '../schema';
 import { changed } from '../noop';
 import { documentTextureBytes } from './textureUse';
 import { refuseAppearance } from './refusal';
+import { checkTextureBudget, checkTextureHeader, textureRecordOf } from './textureBytes';
 
 const COMMAND = 'import_texture';
 /** Inline (base64) images are recorded in the document step; larger files go through the asset store (`fileKey`). */
@@ -99,20 +92,15 @@ export const importTexture = defineCommand({
       bytes = decoded;
       key = sha256Hex(bytes);
     }
-    const header = readImageHeader(bytes);
-    if (header === null || header.width < 1 || header.height < 1)
+    const checked = checkTextureHeader(bytes);
+    if ('code' in checked)
       return reject(
-        'TEXTURE_FORMAT_UNSUPPORTED',
-        'the file is not a readable PNG, JPEG or Radiance HDR image',
-        params.fileKey !== undefined ? 'fileKey' : 'base64',
+        checked.code,
+        checked.message,
+        checked.code === 'TEXTURE_FORMAT_UNSUPPORTED' ? (params.fileKey !== undefined ? 'fileKey' : 'base64') : undefined,
+        checked.detail,
       );
-    if (header.width > TEXTURE_MAX_DIMENSION || header.height > TEXTURE_MAX_DIMENSION)
-      return reject(
-        'TEXTURE_TOO_LARGE',
-        `${header.width} x ${header.height} px exceeds the ${TEXTURE_MAX_DIMENSION} px side cap`,
-        undefined,
-        { width: header.width, height: header.height, maxDimension: TEXTURE_MAX_DIMENSION },
-      );
+    const { header } = checked;
     if (header.format === 'hdr' && params.colorSpace === 'srgb')
       return reject('TEXTURE_PARAM_INVALID', 'an hdr image is linear radiance; colorSpace srgb does not apply', 'colorSpace');
     const colorSpace: TextureColorSpace = header.format === 'hdr' ? 'linear' : (params.colorSpace ?? 'srgb');
@@ -121,13 +109,8 @@ export const importTexture = defineCommand({
       return reject('TEXTURE_NAME_EXISTS', `a texture named '${params.name}' already exists`, 'name');
     const used = documentTextureBytes(doc);
     const needed = textureMemoryBytes(header);
-    if (used + needed > TEXTURE_MEMORY_BUDGET_BYTES)
-      return reject(
-        'TEXTURE_BUDGET_EXCEEDED',
-        `${header.width} x ${header.height} ${header.format} needs ${needed} bytes decoded; ${used} of ${TEXTURE_MEMORY_BUDGET_BYTES} are already used`,
-        undefined,
-        { usedBytes: used, neededBytes: needed, budgetBytes: TEXTURE_MEMORY_BUDGET_BYTES },
-      );
+    const overBudget = checkTextureBudget(header, used);
+    if (overBudget !== null) return reject(overBudget.code, overBudget.message, undefined, overBudget.detail);
     if (params.base64 !== undefined && assets !== null) {
       try {
         assets.writeImage(bytes);
@@ -136,16 +119,7 @@ export const importTexture = defineCommand({
       }
     }
     const id = nextId('tex');
-    const record: TextureRecord = {
-      id,
-      name: params.name,
-      key,
-      format: header.format,
-      width: header.width,
-      height: header.height,
-      bytes: bytes.length,
-      colorSpace,
-    };
+    const record = textureRecordOf(id, params.name, key, header, bytes.length, colorSpace);
     const model: AppearanceModel = {
       ...doc.appearance,
       textures: { ...existing, [id]: record },
