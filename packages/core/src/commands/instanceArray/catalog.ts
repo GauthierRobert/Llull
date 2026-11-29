@@ -2,5 +2,6 @@
 
 import { commandCatalog } from '../schema';
 import { addInstanceArray } from './addInstanceArray';
+import { detachArrayInstances } from './detachArrayInstances';
 
-export const instanceArrayCommands = commandCatalog(addInstanceArray);
+export const instanceArrayCommands = commandCatalog(addInstanceArray, detachArrayInstances);

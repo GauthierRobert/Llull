@@ -148,18 +148,39 @@ describe('instance arrays in the viewport', () => {
     await unmount();
   });
 
-  it('delete, move and duplicate of a member-only selection dispatch nothing and leave the document unchanged', async () => {
+  it('duplicate of a member-only selection dispatches nothing; delete and move dispatch with the member refs', async () => {
     const base = arrayDocument([3, 1, 1]);
     const arrayId = Object.keys(base.instanceArrays ?? {})[0]!;
-    useStore.setState({ document: execute(base, 'set_selection', { ids: [instanceMemberId(arrayId, 1)] }).document });
+    const member = instanceMemberId(arrayId, 1);
+    useStore.setState({ liveStatus: 'disconnected' });
+    useStore.setState({ document: execute(base, 'set_selection', { ids: [member] }).document });
     const before = useStore.getState().document;
     const dispatch = vi.spyOn(useStore.getState(), 'dispatch');
-    deleteSelection();
-    moveSelection([5, 0, 0]);
     duplicateSelection();
     expect(dispatch).not.toHaveBeenCalled();
     expect(useStore.getState().document).toBe(before);
     dispatch.mockRestore();
+    moveSelection([5, 0, 0]);
+    expect(useStore.getState().document.instanceArrays?.[arrayId]?.count).toBe(2);
+    expect(Object.values(useStore.getState().document.entities).filter((entity) => entity.kind === 'instance')).toHaveLength(
+      Object.values(base.entities).filter((entity) => entity.kind === 'instance').length + 1,
+    );
+    useStore.setState({ document: execute(base, 'set_selection', { ids: [member, instanceMemberId(arrayId, 2)] }).document });
+    deleteSelection();
+    const after = useStore.getState().document;
+    expect(after.instanceArrays?.[arrayId]?.count).toBe(1);
+    expect(after.selection).toEqual([]);
+  });
+
+  it('a member of a locked layer is not edited', async () => {
+    const base = arrayDocument([2, 1, 1]);
+    const arrayId = Object.keys(base.instanceArrays ?? {})[0]!;
+    const layerId = base.instanceArrays?.[arrayId]?.layerId as string;
+    const locked = { ...base, layers: { ...base.layers, [layerId]: { ...base.layers[layerId]!, locked: true } } };
+    useStore.setState({ document: execute(locked, 'set_selection', { ids: [instanceMemberId(arrayId, 0)] }).document });
+    const before = useStore.getState().document;
+    deleteSelection();
+    expect(useStore.getState().document).toBe(before);
   });
 
   it('draws the nested instances of an array component as extra solids', async () => {
