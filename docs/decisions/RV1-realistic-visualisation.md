@@ -432,7 +432,7 @@ round trip of instances, hierarchy and appearance, and a pinned sample corpus (s
 - VIS-HUMAN (real GPU, not run here): link a model above 200k triangles — streams coarse to fine with no holes, smooth orbit / zoom, a click
   selects the instance, hide and appearance override work, vertex colours match the source; import a glTF with a packed metal-roughness
   texture and an `r`-channel roughness map and check the shading in the viewport and in `render_realistic`.
-- Left (RV-M5-FU / RV-M6-FU): exploded views / floating origin on tiled links, per-member hiding on tiled links. Built since: the panel's
+- Left (RV-M5-FU / RV-M6-FU): per-member hiding on tiled links needs a per-vertex member id channel in the tiles (solver wire change); until then the panel lists tiled members read-only with a hint. Built since: exploded views on tiled links (the instance's exploded offset moves the tile group); floating origin on tiled links (the tile group sits under the render-origin group, tile vertices are rebased to their bbox centre in float64, `links/tileTransform.ts`); the panel's
   "Link document…" / "Refresh" upload files above 1 MiB (up to 32 MiB) through `POST /assets/file` and send `fileKey` (smaller files and
   local mode keep `text`); per-member hiding from the panel (RV-M4-FU: a Members list per link with an eye each, `set_link_override
 hiddenEntityIds`; not for tiled links), two-sided tile error with a vanished-part bound (native bullet above), USD concave polygons,

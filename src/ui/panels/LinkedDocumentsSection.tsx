@@ -142,7 +142,7 @@ function LinkRow({ link, upload }: { link: DocumentLink; upload: LinkSourceUploa
           <Icon name="trash" size={13} />
         </button>
       </span>
-      {!tiled && <LinkMembers link={link} />}
+      <LinkMembers link={link} />
     </li>
   );
 }

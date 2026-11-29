@@ -190,14 +190,18 @@ describe('LinkedDocumentsSection in the assembly panel', () => {
     dispatch.mockRestore();
   });
 
-  it('lists no members for a tiled link', () => {
+  it('lists the members of a tiled link read-only with a hint (no hide buttons)', () => {
     const l = linked(1);
     const link = l.doc.links?.[l.linkId];
     if (link === undefined) throw new Error('no link');
     const tiles = { key: 'c'.repeat(64), tiles: 1, levels: 1, triangles: 12, bounds: { min: [0, 0, 0], max: [1, 1, 1] }, rootError: 0 };
     useStore.setState({ document: { ...l.doc, links: { [l.linkId]: { ...link, tiles: tiles as never } } } });
     render(<AssemblyPanel />);
-    expect(screen.queryByTestId(`link-members-${l.linkId}`)).toBeNull();
+    expect(screen.getByTestId(`link-members-${l.linkId}`)).toBeDefined();
+    expect(screen.getByTestId(`link-members-tiled-${l.linkId}`).textContent).toBe(
+      'Per-member hiding is not available on tiled links (1 members).',
+    );
+    expect(screen.queryAllByLabelText(/member .* of Plant$/u, { selector: 'button' })).toHaveLength(0);
   });
 
   it('links and refreshes through a chosen .llull file read as text', async () => {
