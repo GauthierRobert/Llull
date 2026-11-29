@@ -4,6 +4,7 @@ import { defineCommand, vec3, z } from '../schema';
 import { formatLength } from '../../model/units';
 import { boundsCenter, entityBoundsInDoc } from '../../geometry/bounds';
 import { dot3, sub3, len3, distance3 } from '../../lib/vec3';
+import { lineDirection } from '../../geometry/lineDirection';
 import { entityOfKind } from '../entity/entityOfKind';
 import { noop, report } from '../noop';
 import { angleFromCosine, toDegrees } from '../../lib/angle';
@@ -94,8 +95,8 @@ export const measureAngle = defineCommand({
       if (typeof e1 === 'string') return noop(doc, `measure_angle: ${e1}.`);
       const e2 = entityOfKind(doc, lineId2, ['line']);
       if (typeof e2 === 'string') return noop(doc, `measure_angle: ${e2}.`);
-      vA = [e1.end[0] - e1.start[0], e1.end[1] - e1.start[1], 0];
-      vB = [e2.end[0] - e2.start[0], e2.end[1] - e2.start[1], 0];
+      vA = lineDirection(e1);
+      vB = lineDirection(e2);
     } else return noop(doc, 'measure_angle: provide either points (3 world-space points) or lineId1 + lineId2.');
     const lenA = len3(vA);
     const lenB = len3(vB);

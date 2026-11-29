@@ -24,6 +24,7 @@ const SLICE_PROBES: Record<Exclude<OptionalKey, KeptKey>, unknown> = {
   links: { a: {} },
   linkOrder: ['a'],
   keyframes: { a: {} },
+  measurements: { a: {} },
   twin: { sources: {}, bindings: {}, colourMaps: {} },
   blobs: { a: {} },
   fonts: { a: {} },

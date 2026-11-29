@@ -20,6 +20,7 @@ import { reviewProblems } from './reviewValidation';
 import { appearanceProblems } from './appearanceValidation';
 import { displayProblems } from './displayValidation';
 import { keyframeProblems } from './keyframeValidation';
+import { measurementProblems } from './measurementValidation';
 import { linkProblems } from './linkValidation';
 import { twinProblems } from './twinValidation';
 import { instanceArrayProblems } from './instanceArrayValidation';
@@ -320,6 +321,7 @@ export function validateDocumentValues(v: Record<string, unknown>): string[] {
   appendAll(errors, instanceArrayProblems(v['instanceArrays'], v));
   appendAll(errors, linkProblems(v));
   appendAll(errors, keyframeProblems(v));
+  appendAll(errors, measurementProblems(v));
   appendAll(errors, twinProblems(v));
   appendAll(errors, kernelSliceProblems(v));
   if (v['siteContext'] !== undefined) {

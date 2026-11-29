@@ -1,13 +1,11 @@
 import { closedShapeArea } from '../../geometry/shapeArea';
-import { chainLength } from '../../geometry/curveSegments';
+import { shapePerimeter } from '../../geometry/shapePerimeter';
 import { sheetArea } from '../../geometry/sheetArea';
-import { distance, polygonArea, polygonPerimeter } from '../../lib/polygon';
+import { polygonArea } from '../../lib/polygon';
 import type { CommandResult } from '../types';
 import { defineCommand, z } from '../schema';
 import { formatLength } from '../../model/units';
 import { noop, report } from '../noop';
-import { elementAt } from '../../lib/elementAt';
-import { positiveSweep } from '../../lib/angle';
 
 /**
  * @affects nothing — read-only; document returned unchanged, affected:[]
@@ -84,40 +82,13 @@ export const measurePerimeter = defineCommand({
   run: (doc, { entityId }): CommandResult => {
     const e = doc.entities[entityId];
     if (!e) return noop(doc, `measure_perimeter: entity '${entityId}' not found.`);
-    let perimeter: number;
-    switch (e.kind) {
-      case 'line':
-        perimeter = distance(e.start, e.end);
-        break;
-      case 'polyline':
-        perimeter = e.closed
-          ? polygonPerimeter(e.points)
-          : e.points.reduce((sum, p, i, pts) => (i === 0 ? 0 : sum + distance(elementAt(pts, i - 1), p)), 0);
-        break;
-      case 'rectangle':
-        perimeter = 2 * (e.width + e.height);
-        break;
-      case 'circle':
-        perimeter = 2 * Math.PI * e.radius;
-        break;
-      case 'arc': {
-        // Arcs sweep CCW; a non-positive span wraps into (0, 2π] (start === end is a full circle, as rendered).
-        perimeter = e.radius * positiveSweep(e.endAngle - e.startAngle);
-        break;
-      }
-      case 'region':
-        perimeter = e.loops.reduce((sum, loop, i) => {
-          const chain = e.curves?.[i];
-          return sum + (chain === undefined ? polygonPerimeter(loop) : chainLength(chain));
-        }, 0);
-        break;
-      default:
-        return noop(
-          doc,
-          `measure_perimeter: entity '${entityId}' is kind '${e.kind}'; ` +
-            "supported kinds are 'line', 'polyline', 'rectangle', 'circle', 'arc', 'region'.",
-        );
-    }
+    const perimeter = shapePerimeter(e);
+    if (perimeter === null)
+      return noop(
+        doc,
+        `measure_perimeter: entity '${entityId}' is kind '${e.kind}'; ` +
+          "supported kinds are 'line', 'polyline', 'rectangle', 'circle', 'arc', 'region'.",
+      );
     return report(doc, `Perimeter of ${entityId} = ${formatLength(doc, perimeter)}.`, { perimeter, unit: doc.units });
   },
 });

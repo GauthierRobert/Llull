@@ -21,6 +21,7 @@ const DRAW_TOOL_HINTS: Readonly<Record<Exclude<DrawToolKind, 'none' | 'move'>, s
   ellipse: 'Ellipse: click the center, then a corner of its bounding box.',
   spline: 'Spline: click through-points · Enter or double-click to finish.',
   hatch: 'Hatch: click inside a closed shape; shapes inside it become holes.',
+  measure: 'Measure: click points to chain distances · Keep stores a measurement · Enter starts a new chain · Esc ends.',
 };
 
 const GIZMO_HINTS: Readonly<Record<GizmoMode, string>> = {
