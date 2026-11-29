@@ -9,7 +9,6 @@ import { useStore, useViewportStore } from '@ui/store';
 import { isEntityVisible } from '../entityVisibility';
 import { useStableList } from '../useStableByKey';
 import { BatchedLines2D } from './BatchedLines2D';
-import { isStyledLine } from './entities/useLineStyle';
 import { Shape2DRenderer } from './Shape2DRenderer';
 import { SceneObjectSymbol2D } from './entities/SceneObjectSymbol2D';
 import { SolidsTechnicalView2D } from './SolidsTechnicalView2D';
@@ -28,7 +27,6 @@ export function Entities2D(): React.ReactElement {
 
   const hiddenLayerIds = useViewportStore((s) => s.hiddenLayerIds);
   const hiddenEntityIds = useViewportStore((s) => s.hiddenEntityIds);
-  const showLineweight = useViewportStore((s) => s.showLineweight);
 
   const selectedIds = useMemo(() => new Set<EntityId>(selection), [selection]);
   const transitions = useTransitioningIds();
@@ -53,12 +51,11 @@ export function Entities2D(): React.ReactElement {
     for (const entity of visible) {
       if (!is2D(entity) && entity.kind !== 'nurbs_curve' && !isSceneObject(entity)) continue;
       const selected = selectedIds.has(entity.id);
-      if (entity.kind === 'line' && !selected && !transitions.has(entity.id) && !isStyledLine(entity, layers, showLineweight))
-        lines.push(entity);
+      if (entity.kind === 'line' && !selected && !transitions.has(entity.id)) lines.push(entity);
       else rest.push({ entity, selected });
     }
     return { batchedLines: lines, individual: rest };
-  }, [visible, selectedIds, transitions, layers, showLineweight]);
+  }, [visible, selectedIds, transitions]);
 
   return (
     <group name="entities-2d">

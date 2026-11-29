@@ -32,9 +32,9 @@ const DESCRIPTIONS: Readonly<Record<LinetypeName, string>> = {
 };
 
 /** Declares the LTYPE entry of `linetype` (Continuous is always in the table) and returns its DXF name. */
-export function dxfLinetype(writer: Dxf2000Writer, linetype: LinetypeName): string {
+export function dxfLinetype(writer: Dxf2000Writer, linetype: LinetypeName, mmPerUnit: number): string {
   if (linetype === 'continuous') return DXF_NAMES.continuous;
-  const elements = LINETYPE_PATTERNS[linetype].map((length, index) => (index % 2 === 0 ? length : -length));
+  const elements = LINETYPE_PATTERNS[linetype].map((length, index) => (index % 2 === 0 ? length : -length) / mmPerUnit);
   return writer.declareLinetype(DXF_NAMES[linetype], { description: DESCRIPTIONS[linetype], elements });
 }
 
@@ -46,10 +46,11 @@ export function entityDxfStyle(
   writer: Dxf2000Writer,
   entity: { readonly linetype: LinetypeName | null; readonly lineweight: Lineweight | null },
   layer: { readonly linetype: LinetypeName | null; readonly linetypeScale: number },
+  mmPerUnit: number,
 ): Pick<DxfStyle, 'linetype' | 'lineweight' | 'linetypeScale'> {
   const effective = entity.linetype ?? layer.linetype ?? 'continuous';
   return {
-    ...(entity.linetype === null ? {} : { linetype: dxfLinetype(writer, entity.linetype) }),
+    ...(entity.linetype === null ? {} : { linetype: dxfLinetype(writer, entity.linetype, mmPerUnit) }),
     ...(entity.lineweight === null ? {} : { lineweight: dxfLineweight(entity.lineweight) }),
     ...(effective !== 'continuous' && layer.linetypeScale !== 1 ? { linetypeScale: layer.linetypeScale } : {}),
   };
@@ -64,6 +65,13 @@ const FAMILIES: ReadonlyArray<readonly [string, LinetypeName]> = [
   ['PHANTOM', 'phantom'],
   ['DOT', 'dot'],
   ['CONTINUOUS', 'continuous'],
+  // ISO linetypes (acadiso.lin): ACAD_ISO02W100 dashed, 03 dash-space, 04 long-dash dot, 07 dotted, 08 / 09 long-dash short-dash.
+  ['ACAD_ISO02', 'dashed'],
+  ['ACAD_ISO03', 'dashed'],
+  ['ACAD_ISO04', 'center'],
+  ['ACAD_ISO05', 'center'],
+  ['ACAD_ISO07', 'dot'],
+  ['ACAD_ISO10', 'dashdot'],
 ];
 
 /** The linetype of a DXF name; undefined for ByLayer / ByBlock and names llull has no pattern for. */

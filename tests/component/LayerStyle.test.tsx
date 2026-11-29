@@ -3,7 +3,9 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { useStore, useViewportStore } from '@ui/store';
 import { createEmptyDocument, DEFAULT_LAYER_ID } from '@core/model/types';
 import { LayersPanel } from '@ui/panels/LayersPanel';
-import { isStyledLine, lineweightPx } from '@ui/viewport/2d/entities/useLineStyle';
+import { lineweightPx } from '@ui/viewport/2d/entities/useLineStyle';
+import type { LineEntity } from '@core/model/types';
+import { buildStyledBatch, groupByStyle } from '@ui/viewport/2d/batchStyled';
 import { localDispatch } from '../helpers/storeTestHelpers';
 
 function reset(): void {
@@ -63,12 +65,38 @@ describe('2D line style helpers', () => {
     expect(lineweightPx(100)).toBe(12);
   });
 
-  it('isStyledLine: dashed or heavy lines leave the batch; the lineweight toggle turns the weight off', () => {
-    const layers = { [DEFAULT_LAYER_ID]: { id: DEFAULT_LAYER_ID, name: 'L', visible: true, locked: false, lineweight: 1 as const } };
-    const source = { layerId: DEFAULT_LAYER_ID };
-    expect(isStyledLine(source, layers, true)).toBe(true);
-    expect(isStyledLine(source, layers, false)).toBe(false);
-    expect(isStyledLine({ ...source, linetype: 'dot' }, layers, false)).toBe(true);
-    expect(isStyledLine({ layerId: 'ghost' }, layers, true)).toBe(false);
+  const lineOn = (index: number, layerId: string): LineEntity => ({
+    id: `l${index}`,
+    kind: 'line',
+    start: [0, index],
+    end: [1000, index],
+    position: [0, 0, 0],
+    rotation: [0, 0, 0],
+    layerId,
+    color: '#ffffff',
+  });
+
+  it('a 10 000-line dashed layer is ONE style group (a handful of objects), plain and weighted layers their own', () => {
+    const layers = {
+      [DEFAULT_LAYER_ID]: { id: DEFAULT_LAYER_ID, name: 'L', visible: true, locked: false },
+      dash: { id: 'dash', name: 'D', visible: true, locked: false, linetype: 'dashed' as const },
+      heavy: { id: 'heavy', name: 'H', visible: true, locked: false, lineweight: 1 as const },
+    };
+    const lines = [...Array.from({ length: 10000 }, (_, i) => lineOn(i, 'dash')), lineOn(10001, DEFAULT_LAYER_ID), lineOn(10002, 'heavy')];
+    const groups = groupByStyle(lines, layers, 'mm', true);
+    expect(groups.map((g) => g.lines.length)).toEqual([10000, 1, 1]);
+    expect(groupByStyle(lines, layers, 'mm', false).map((g) => g.lines.length)).toEqual([10000, 2]);
+  });
+
+  it('dashes are cut under one drawing-wide budget; lines past it stay solid', () => {
+    const lines = Array.from({ length: 100 }, (_, i) => lineOn(i, DEFAULT_LAYER_ID));
+    const budget = { remaining: 300 };
+    const batch = buildStyledBatch(lines, [12.7, 6.35], budget);
+    // 100 lines x 53 dashes would be 5300; the first lines take the budget, the rest are one solid segment each.
+    const segments = batch.positions.length / 6;
+    expect(segments).toBeLessThan(500);
+    expect(segments).toBeGreaterThan(100);
+    expect(batch.colors).toHaveLength(batch.positions.length);
+    expect(budget.remaining).toBeLessThan(0);
   });
 });

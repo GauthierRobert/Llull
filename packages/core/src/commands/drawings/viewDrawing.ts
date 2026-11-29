@@ -50,7 +50,13 @@ export function deriveView(doc: CadDocument, sheet: DrawingSheet, view: DrawingV
   for (const drawing of drawings) {
     const entity = doc.entities[drawing.entityId];
     const css = entity === undefined ? null : sheetStyleCss(doc, view, entity);
-    if (css !== null) for (const primitive of drawing.primitives) if (primitive.type !== 'text') styles.set(primitive, css);
+    if (css === null) continue;
+    for (const primitive of drawing.primitives) {
+      // ISO hidden / centre / thin lines keep their pattern and width; the colour applies to all.
+      const own = primitive.style === 'visible' || primitive.style === 'cut' ? [css.colour, css.stroke] : [css.colour];
+      const text = own.filter((part): part is string => part !== null).join(';');
+      if (primitive.type !== 'text' && text !== '') styles.set(primitive, text);
+    }
   }
   const primitives = drawings.flatMap((drawing) => drawing.primitives);
   const thick = primitives.filter((primitive) => primitive.style === 'visible' || primitive.style === 'cut');
@@ -60,7 +66,12 @@ export function deriveView(doc: CadDocument, sheet: DrawingSheet, view: DrawingV
 function deriveDetail(doc: CadDocument, sheet: DrawingSheet, view: DrawingView): DerivedView | null {
   const parent = view.detail ? findView(sheet, view.detail.parentViewId) : undefined;
   if (!view.detail || !parent || parent.kind === 'detail') return null;
-  const derived = deriveView(doc, sheet, parent);
+  // The detail draws the parent's geometry under its OWN layer overrides (the parent's do not leak in).
+  const { layerOverrides: _parents, ...bare } = parent;
+  const derived = deriveView(doc, sheet, {
+    ...bare,
+    ...(view.layerOverrides === undefined ? {} : { layerOverrides: view.layerOverrides }),
+  });
   if (!derived) return null;
   const { center, radius } = view.detail;
   const window: Bounds = [center[0] - radius, center[1] - radius, center[0] + radius, center[1] + radius];

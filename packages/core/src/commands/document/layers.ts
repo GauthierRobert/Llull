@@ -67,7 +67,7 @@ export const updateLayer = defineCommand({
     'layers are not rendered), lock or unlock it (locked; every command that would add, change or delete an entity on a locked layer is refused with LAYER_LOCKED until ' +
     'the layer is unlocked), or tint it (color). Line style (what every entity on the layer without its own style draws with, see set_entity_style): ' +
     'linetype (continuous, dashed, hidden, center, phantom, dot, dashdot), lineweight (ISO width in mm: 0.13 0.18 0.25 0.35 0.5 0.7 1 1.4 2, or "default" for 0.25), ' +
-    'linetypeScale (pattern multiplier, 0.001..1000; pattern lengths are in document units) and plot (false = leave the layer off sheets and plots). ' +
+    'linetypeScale (pattern multiplier, 0.001..1000; ISO pattern lengths in millimetres, e.g. dashed 12.7 on 6.35 off, converted to the document unit) and plot (false = leave the layer off sheets and plots). ' +
     'Give at least one field; fields not given are kept. Entities are not affected. ' +
     'Graceful no-op if the layer id does not exist, no field is given, the name is empty, the color is not #rrggbb or a style value is out of range.',
   params: z.object({
@@ -84,7 +84,7 @@ export const updateLayer = defineCommand({
     linetypeScale: z
       .number()
       .describe(
-        `Multiplier of the linetype pattern, ${MIN_LINETYPE_SCALE}..${MAX_LINETYPE_SCALE} (1 = the pattern lengths in document units).`,
+        `Multiplier of the linetype pattern, ${MIN_LINETYPE_SCALE}..${MAX_LINETYPE_SCALE} (1 = the ISO millimetre pattern lengths).`,
       )
       .optional(),
     plot: z.boolean().describe('false keeps the layer off drawing sheets (it still shows in the model); true plots it.').optional(),
@@ -116,6 +116,7 @@ export const updateLayer = defineCommand({
       );
     const { lineweight: _previous, ...rest } = layer;
     const next: Layer = { ...(lineweight === 'default' ? rest : layer), ...patch };
+    if (JSON.stringify(next) === JSON.stringify(layer)) return noop(doc, `update_layer: layer ${id} already has these values; no-op.`);
     const changes = [...Object.entries(patch), ...(lineweight === 'default' ? [['lineweight', 'default']] : [])].map(
       ([field, value]) => `${field} = ${JSON.stringify(value)}`,
     );

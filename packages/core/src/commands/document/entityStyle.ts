@@ -48,6 +48,8 @@ export const setEntityStyle = defineCommand({
         ...(weight === undefined ? {} : { lineweight: weight }),
       } as Entity;
     });
+    if (restyled.every((entity, index) => JSON.stringify(entity) === JSON.stringify(doc.entities[targets[index] as string])))
+      return noop(doc, `set_entity_style: ${targets.join(', ')} already ${targets.length === 1 ? 'has' : 'have'} these values; no-op.`);
     const parts = [
       `set_entity_style: ${targets.length} ${targets.length === 1 ? 'entity' : 'entities'} (${targets.join(', ')})`,
       ...(linetype === undefined ? [] : [`linetype ${linetype}`]),

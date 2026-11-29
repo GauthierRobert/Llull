@@ -33,12 +33,12 @@ function writeSpline(writer: Dxf2000Writer, style: DxfStyle, shape: Spline, z: n
 }
 
 /** Writes one item; an entity colour equal to its layer's (case-insensitive hex) is left by layer. */
-export function writeDraftItem(writer: Dxf2000Writer, item: DraftItem): void {
+export function writeDraftItem(writer: Dxf2000Writer, item: DraftItem, mmPerUnit: number): void {
   const layer = writer.declareLayer(item.layerName, {
     color: item.layerColor,
     visible: item.visible,
     locked: item.locked,
-    ...(item.layerLinetype === null ? {} : { linetype: dxfLinetype(writer, item.layerLinetype) }),
+    ...(item.layerLinetype === null ? {} : { linetype: dxfLinetype(writer, item.layerLinetype, mmPerUnit) }),
     ...(item.layerLineweight === null ? {} : { lineweight: dxfLineweight(item.layerLineweight) }),
     ...(item.plot ? {} : { plot: false }),
   });
@@ -46,7 +46,7 @@ export function writeDraftItem(writer: Dxf2000Writer, item: DraftItem): void {
   const style: DxfStyle = {
     layer,
     color: byLayer ? null : item.color,
-    ...entityDxfStyle(writer, item, { linetype: item.layerLinetype, linetypeScale: item.layerLinetypeScale }),
+    ...entityDxfStyle(writer, item, { linetype: item.layerLinetype, linetypeScale: item.layerLinetypeScale }, mmPerUnit),
   };
   const { shape, z } = item;
   switch (shape.kind) {

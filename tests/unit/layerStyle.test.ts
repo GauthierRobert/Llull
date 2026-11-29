@@ -5,6 +5,8 @@ import { execute } from '@core/commands/registry';
 import { deserializeDocument, serializeDocument } from '@core/commands/persistence/serialization';
 import { LINETYPE_PATTERNS, globMatches, layerMatchesFilter, resolveLineStyle } from '@core/model/layerStyle';
 import { parseDxf } from '@lib/dxfRead';
+import { dashPositions } from '@core/geometry/dashPattern';
+import { linetypeFromDxf } from '@core/commands/exchange/dxfLineStyle';
 import { expectNoOp, expectPure } from '../helpers/expectNoOp';
 import { run } from '../helpers/runFixtures';
 
@@ -63,8 +65,8 @@ describe('set_entity_style', () => {
     expect('linetype' in (free.entities[line] as object)).toBe(false);
     const layered = run(free, 'update_layer', { id: layer, linetype: 'dashed', lineweight: 1, linetypeScale: 2 });
     const resolved = resolveLineStyle(layered.entities[line] as never, layered.layers[layer]);
-    expect(resolved).toMatchObject({ linetype: 'dashed', lineweightMm: 1, pattern: [1, 0.5] });
-    expect(resolveLineStyle({ linetype: 'dot' }, undefined)).toMatchObject({ linetype: 'dot', lineweightMm: null, pattern: [0, 0.25] });
+    expect(resolved).toMatchObject({ linetype: 'dashed', lineweightMm: 1, pattern: [25.4, 12.7] });
+    expect(resolveLineStyle({ linetype: 'dot' }, undefined)).toMatchObject({ linetype: 'dot', lineweightMm: null, pattern: [0, 6.35] });
     expect(resolveLineStyle({}, undefined).pattern).toEqual(LINETYPE_PATTERNS.continuous);
   });
 
@@ -176,7 +178,7 @@ describe('set_viewport_layer_override and sheets', () => {
     expect(view?.layerOverrides?.[layer]).toEqual({ color: '#ff0000', linetype: 'dashed', lineweight: 0.5 });
     expectPure(doc, () => execute(doc, 'set_viewport_layer_override', { sheetId, viewId, layerId: layer, visible: false }));
     const svg = svgOf(set.document, sheetId);
-    expect(svg).toContain('style="stroke:#ff0000;stroke-width:0.5;stroke-dasharray:0.5 0.25"');
+    expect(svg).toContain('style="stroke:#ff0000;stroke-width:0.5;stroke-dasharray:12.7 6.35"');
     const merged = run(set.document, 'set_viewport_layer_override', {
       sheetId,
       viewId,
@@ -196,7 +198,7 @@ describe('set_viewport_layer_override and sheets', () => {
   it('layer style and plot=false reach the sheet; deleting the layer prunes the override', () => {
     const { doc, sheetId, viewId, layer } = sheet();
     const dotted = run(doc, 'update_layer', { id: layer, linetype: 'dot', lineweight: 1 });
-    expect(svgOf(dotted, sheetId)).toContain('stroke-width:1;stroke-dasharray:0 0.25;stroke-linecap:round');
+    expect(svgOf(dotted, sheetId)).toContain('stroke-width:1;stroke-dasharray:0 6.35;stroke-linecap:round');
     const hidden = run(dotted, 'update_layer', { id: layer, plot: false });
     expect(execute(hidden, 'export_sheet_svg', { sheetId }).data).toMatchObject({ skipped: [{ id: viewId }] });
     const overridden = run(doc, 'set_viewport_layer_override', { sheetId, viewId, layerId: layer, lineweight: 0.7 });
@@ -343,5 +345,134 @@ describe('load validation', () => {
       'lineweight must be one of',
     );
     expect(deserializeDocument(serializeDocument(good))).toEqual(good);
+  });
+});
+
+describe('units and ISO patterns', () => {
+  it('a dashed 1000 mm line cuts into ISO dashes (12.7 on, 6.35 off), converted to document units', () => {
+    const mm = resolveLineStyle({ linetype: 'dashed' }, undefined, 1);
+    const cut = dashPositions([0, 0, 0, 1000, 0, 0], true, mm.pattern);
+    expect(cut.length / 6).toBe(53);
+    expect(cut[3]! - cut[0]!).toBeCloseTo(12.7, 9);
+    const metres = resolveLineStyle({ linetype: 'dashed' }, undefined, 1000);
+    expect(metres.pattern[0]).toBeCloseTo(0.0127, 12);
+    expect(dashPositions([0, 0, 0, 1, 0, 0], true, metres.pattern).length / 6).toBe(53);
+  });
+
+  it('DXF LTYPE elements (group 49) are in drawing units: mm document 12.7 / -6.35, metre document 0.0127 / -0.00635', () => {
+    const { doc, layer } = withLine();
+    const dashed = run(doc, 'update_layer', { id: layer, linetype: 'dashed' });
+    const mm = (execute(dashed, 'export_dxf', {}).data as { dxf: string }).dxf.split('\n');
+    const at = mm.indexOf('DASHED', mm.indexOf('LTYPE'));
+    const values = mm.flatMap((line, index) => (mm[index - 1] === '49' ? [Number(line)] : []));
+    expect(at).toBeGreaterThan(0);
+    expect(values.slice(0, 2)).toEqual([12.7, -6.35]);
+    const metres = run(dashed, 'set_units', { units: 'm' });
+    const lines = (execute(metres, 'export_dxf', {}).data as { dxf: string }).dxf.split('\n');
+    const small = lines.flatMap((line, index) => (lines[index - 1] === '49' ? [Number(line)] : []));
+    expect(small.slice(0, 2)).toEqual([0.0127, -0.00635]);
+  });
+
+  it.each([
+    ['ACAD_ISO02W100', 'dashed'],
+    ['ACAD_ISO04W100', 'center'],
+    ['ACAD_ISO07W100', 'dot'],
+    ['ACAD_ISO10W100', 'dashdot'],
+    ['hidden2', 'hidden'],
+    ['ByLayer', undefined],
+    ['SQUIGGLE', undefined],
+    [null, undefined],
+  ])('linetypeFromDxf(%s) is %s', (name, expected) => {
+    expect(linetypeFromDxf(name)).toBe(expected);
+  });
+
+  it('a closed 64-chord loop written as pairs keeps one dash phase', () => {
+    const ring: number[] = [];
+    const point = (i: number): number[] => [Math.cos((2 * Math.PI * i) / 64) * 100, Math.sin((2 * Math.PI * i) / 64) * 100, 0];
+    for (let i = 0; i < 64; i++) ring.push(...point(i), ...point(i + 1));
+    const strip = Array.from({ length: 65 }, (_, i) => point(i)).flat();
+    expect(dashPositions(ring, true, [20, 10])).toEqual(dashPositions(strip, false, [20, 10]));
+  });
+});
+
+describe('purity and no-change refusals (EN11 commands)', () => {
+  it('every EN11 command leaves its input untouched, prune path included', () => {
+    const { doc, line, layer } = withLine();
+    const filtered = run(doc, 'create_layer_filter', { name: 'G', kind: 'group', layerIds: [layer] });
+    const filterId = Object.keys(filtered.layerFilters ?? {})[0] as string;
+    const made = execute(run(filtered, 'add_box', { size: [10, 10, 10] }), 'create_sheet', {
+      name: 'P',
+      views: ['front'],
+      title: 'T',
+      date: '2026-01-01',
+    });
+    const [sheetId, viewId] = [made.affected[0] as string, made.affected[1] as string];
+    const full = run(made.document, 'set_viewport_layer_override', { sheetId, viewId, layerId: layer, lineweight: 0.5 });
+    expectPure(full, () => execute(full, 'update_layer', { id: layer, linetype: 'dot', lineweight: 'default', plot: false }));
+    expectPure(full, () => execute(full, 'set_entity_style', { entityIds: [line], linetype: 'dot', lineweight: 1 }));
+    expectPure(full, () => execute(full, 'create_layer_filter', { name: 'P2', kind: 'property', locked: true }));
+    expectPure(full, () => execute(full, 'delete_layer_filter', { id: filterId }));
+    expectPure(full, () => execute(full, 'set_viewport_layer_override', { sheetId, viewId, layerId: layer, clear: true }));
+    expectPure(full, () => execute(full, 'delete_layer', { id: layer }));
+    const pruned = run(full, 'delete_layer', { id: layer });
+    expect(pruned.layerFilters?.[filterId]).toMatchObject({ layerIds: [] });
+    expect(pruned.drawings?.sheets[sheetId]?.views[0]?.layerOverrides).toBeUndefined();
+  });
+
+  it('a command that would change nothing is a no-op', () => {
+    const { doc, line, layer } = withLine();
+    const styled = run(run(doc, 'update_layer', { id: layer, linetype: 'dot' }), 'set_entity_style', {
+      entityIds: [line],
+      linetype: 'dashed',
+    });
+    expectNoOp(execute(styled, 'update_layer', { id: layer, linetype: 'dot' }), styled, 'already has');
+    expectNoOp(execute(styled, 'update_layer', { id: layer, lineweight: 'default' }), styled, 'already has');
+    expectNoOp(execute(styled, 'set_entity_style', { entityIds: [line], linetype: 'dashed' }), styled, 'already');
+  });
+});
+
+describe('detail views and ISO line classes on sheets', () => {
+  it('an override on a detail view changes only that view; hidden lines keep their ISO pattern', () => {
+    let doc = run(createEmptyDocument(), 'add_layer', { name: 'Steel' });
+    const layer = doc.layerOrder[1] as string;
+    const box = execute(doc, 'add_box', { size: [100, 60, 40] });
+    doc = run(box.document, 'set_entity_layer', { entityId: box.affected[0], layerId: layer });
+    const sheet = execute(doc, 'create_sheet', { name: 'P', title: 'T', date: '2026-01-01' });
+    const sheetId = sheet.affected[0] as string;
+    const front = execute(sheet.document, 'create_drawing_view', { sheetId, direction: 'front' });
+    const detail = execute(front.document, 'add_detail_view', { sheetId, parentViewId: front.affected[0], center: [50, 20], radius: 30 });
+    const [parentId, detailId] = [front.affected[0] as string, detail.affected[0] as string];
+    const group = (svg: string, id: string): string => svg.split(`<g id="view-${id}"`)[1]?.split('</g>')[0] ?? '';
+    const svgOf = (d: CadDocument): string => (execute(d, 'export_sheet_svg', { sheetId }).data as { svg: string }).svg;
+    const base = svgOf(detail.document);
+    const red = run(detail.document, 'set_viewport_layer_override', { sheetId, viewId: detailId, layerId: layer, color: '#ff0000' });
+    const after = svgOf(red);
+    expect(group(after, detailId)).toContain('style="stroke:#ff0000"');
+    expect(group(after, parentId)).toBe(group(base, parentId));
+    const parentRed = run(detail.document, 'set_viewport_layer_override', { sheetId, viewId: parentId, layerId: layer, color: '#00ff00' });
+    expect(group(svgOf(parentRed), detailId)).toBe(group(base, detailId));
+    const hiddenInDetail = svgOf(
+      run(detail.document, 'set_viewport_layer_override', { sheetId, viewId: detailId, layerId: layer, visible: false }),
+    );
+    expect(group(hiddenInDetail, parentId)).toBe(group(base, parentId));
+  });
+
+  it('a dashed layer dashes the visible edges but not hidden-class or thin lines', () => {
+    const { doc, sheetId } = (() => {
+      let d = run(createEmptyDocument(), 'add_layer', { name: 'S' });
+      const l = d.layerOrder[1] as string;
+      const b = execute(d, 'add_box', { size: [100, 60, 40] });
+      d = run(b.document, 'set_entity_layer', { entityId: b.affected[0], layerId: l });
+      d = run(d, 'update_layer', { id: l, linetype: 'dashed', lineweight: 1, color: '#336699' });
+      const sh = execute(d, 'create_sheet', { name: 'P', views: ['right'], title: 'T', date: '2026-01-01' });
+      return { doc: sh.document, sheetId: sh.affected[0] as string };
+    })();
+    const svg = (execute(doc, 'export_sheet_svg', { sheetId }).data as { svg: string }).svg;
+    const styled = svg.match(/<[a-z]+ style="[^"]*"[^>]*class="(?:cut-line|hidden|thin|center)"/g) ?? [];
+    expect(styled.length).toBeGreaterThan(0);
+    for (const element of styled) {
+      if (/class="cut-line"/.test(element)) expect(element).toContain('stroke-dasharray');
+      else expect(element).not.toContain('stroke-dasharray');
+    }
   });
 });

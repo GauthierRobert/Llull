@@ -29,7 +29,7 @@ Status: built. Backlog item EN11 (Lane 1 + 2).
 | `CadDocument.layerFilters`             | `Record<id, LayerFilter>`: `property` (namePattern glob, color, visible, locked) or `group` (layerIds)      |
 | `DrawingView.layerOverrides`           | per layer id: `visible` (false only), `color`, `linetype`, `lineweight`                                      |
 
-Linetype patterns are `[dash, gap, …]` in **document units** at scale 1 (AutoCAD `acad.lin` proportions; dash 0 = dot), times the layer's
+Linetype patterns are `[dash, gap, …]` in **millimetres** at scale 1 (ISO `acadiso.lin`: dashed 12.7 / 6.35, hidden 6.35 / 3.175, center 31.75 / 6.35 / 6.35 / 6.35, phantom, dot 0 / 6.35, dashdot; dash 0 = dot), converted once with `MM_PER_UNIT[doc.units]` for the viewport and the DXF, times the layer's
 `linetypeScale`. `resolveLineStyle(entity, layer)` is the one ByLayer resolver (entity own > layer > continuous at the default weight).
 Layer colour is not changed by EN11: the existing `Layer.color` and `entity.color` stay as they were.
 
@@ -46,21 +46,21 @@ Layer colour is not changed by EN11: the existing `Layer.color` and `entity.colo
 `viewSolids` leaves out solids on layers that are hidden, `plot: false`, or hidden in that view. Colour / linetype / lineweight are applied per solid:
 `technicalView` returns one drawing per entity, and `export_sheet_svg` adds an inline `style` (`stroke`, `stroke-width` mm, `stroke-dasharray`, round caps for
 dots) to that entity's primitives. Precedence: view override > entity own > layer; a field set nowhere keeps the sheet's ISO class look (so existing sheets
-are byte-identical). On paper the pattern lengths are millimetres (a plotted linetype) times the layer scale, not document units.
+are byte-identical). On paper the pattern lengths are the ISO millimetres times the layer scale, with no unit conversion. Only the thick `visible` / `cut` primitives take the dash pattern and width (hidden, centre and thin ISO lines keep theirs); the colour applies to all. A detail view derives its parent's geometry under its OWN overrides (the parent's do not leak in).
 
 ## DXF
 
-- Export: LTYPE entries for every linetype used (`DASHED`, `HIDDEN`, `CENTER`, `PHANTOM`, `DOT`, `DASHDOT`; signed element lengths, document units), layer
+- Export: LTYPE entries for every linetype used (`DASHED`, `HIDDEN`, `CENTER`, `PHANTOM`, `DOT`, `DASHDOT`; signed element lengths in drawing units, so mm / 1000 for a metre document), layer
   table 6 / 370 (`-3` = default) and 290 (only when `plot` is false), entity group 6 / 370 only for own overrides, group 48 = the layer's scale on entities whose
   effective linetype is not continuous (DXF has no layer-level scale).
-- Import: layer and entity linetype names map by family (`DASHED2`, `HIDDENX2`, `CENTER2`… → ours; unknown names stay ByLayer), group 370 snaps to the nearest ISO
+- Import: layer and entity linetype names map by family (`DASHED2`, `HIDDENX2`, `CENTER2`… → ours; `ACAD_ISO02/03` dashed, `04/05` center, `07` dot, `10` dashdot; unknown names stay ByLayer), group 370 snaps to the nearest ISO
   weight, an entity repeating its layer's linetype / weight is ByLayer, the first group 48 on a layer created by the import becomes its `linetypeScale`.
 - Not carried: region entities rebuilt from loops (unhatched region outlines) and 3DFACE meshes lose entity-level style; the layer style survives.
 
 ## 2D viewport
 
 `ShapeLine` takes `styledBy` (the entity): the dash pattern is cut on the CPU (`geometry/dashPattern.ts`, phase carried along a polyline, dots as short
-dashes, solid beyond 50 000 dashes) and a lineweight above ~1.5 px becomes a fat line (`LineSegments2`). Width is `mm × 96/25.4` px, capped at 12 px,
+dashes, solid beyond 50 000 dashes) and a lineweight above ~1.5 px becomes a fat line (`LineSegments2`). Styled `line` entities stay batched: one buffer per resolved (pattern, width) group, one drawing-wide budget of 400 000 dashes (lines past it draw solid), so a 10 000-line dashed layer is a handful of objects. Width is `mm × 96/25.4` px, capped at 12 px,
 independent of zoom (like a drafting program's LWT display). Lines with a style leave the batched `line` draw call. A "Show lineweight" checkbox in the Layers
 panel (`useViewportStore.showLineweight`, render-only, default on) turns the widths off; dashes stay. Solid-view technical drawings, dimensions, text and hatch
 lines keep their fixed ISO look.

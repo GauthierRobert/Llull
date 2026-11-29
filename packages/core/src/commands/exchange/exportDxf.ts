@@ -1,6 +1,7 @@
 import type { CommandResult } from '../types';
 import { defineCommand, z, confirmExportControlled } from '../schema';
 import { exportRefusal, report } from '../noop';
+import { MM_PER_UNIT } from '../../model/units';
 import { Dxf2000Writer } from '../../lib/dxf2000';
 import { writeDraftItem } from './draftDxf';
 import { isRefusal, planDraftExport, skippedNote } from './draftExport';
@@ -39,7 +40,7 @@ export const exportDxf = defineCommand({
     const plan = planDraftExport(doc, 'export_dxf', ids);
     if (isRefusal(plan)) return plan;
     const writer = new Dxf2000Writer();
-    for (const item of plan.items) writeDraftItem(writer, item);
+    for (const item of plan.items) writeDraftItem(writer, item, MM_PER_UNIT[doc.units]);
     const dxf = `${writer.assemble(doc.units)}\n`;
     const layers = writer.layerNames;
     const count = plan.entityIds.length;

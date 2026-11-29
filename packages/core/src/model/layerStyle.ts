@@ -8,15 +8,15 @@
 export const LINETYPE_NAMES = ['continuous', 'dashed', 'hidden', 'center', 'phantom', 'dot', 'dashdot'] as const;
 export type LinetypeName = (typeof LINETYPE_NAMES)[number];
 
-/** [dash, gap, dash, gap, …] in document units at linetype scale 1; a dash of 0 is a dot. `continuous` has no pattern. (AutoCAD acad.lin proportions.) */
+/** [dash, gap, dash, gap, …] in MILLIMETRES at linetype scale 1 (ISO acadiso.lin); a dash of 0 is a dot. `continuous` has no pattern. */
 export const LINETYPE_PATTERNS: Readonly<Record<LinetypeName, ReadonlyArray<number>>> = {
   continuous: [],
-  dashed: [0.5, 0.25],
-  hidden: [0.25, 0.125],
-  center: [1.25, 0.25, 0.25, 0.25],
-  phantom: [1.25, 0.25, 0.25, 0.25, 0.25, 0.25],
-  dot: [0, 0.25],
-  dashdot: [0.5, 0.25, 0, 0.25],
+  dashed: [12.7, 6.35],
+  hidden: [6.35, 3.175],
+  center: [31.75, 6.35, 6.35, 6.35],
+  phantom: [31.75, 6.35, 6.35, 6.35, 6.35, 6.35],
+  dot: [0, 6.35],
+  dashdot: [12.7, 6.35, 0, 6.35],
 };
 
 /** ISO 128 / ISO 9175 line widths, millimetres. */
@@ -119,7 +119,7 @@ export interface ResolvedLineStyle {
   readonly linetype: LinetypeName;
   /** Null = the default weight (`DEFAULT_LINEWEIGHT_MM`). */
   readonly lineweightMm: number | null;
-  /** Dash pattern in document units (layer linetype scale applied); empty = continuous. */
+  /** Dash pattern in document units (layer linetype scale applied, millimetres converted); empty = continuous. */
   readonly pattern: ReadonlyArray<number>;
 }
 
@@ -127,13 +127,13 @@ interface StyledLayer extends LineStyleFields {
   readonly linetypeScale?: number | undefined;
 }
 
-/** ByLayer resolution: the entity's own linetype / lineweight, else its layer's, else continuous at the default weight. @pure */
-export function resolveLineStyle(entity: LineStyleFields, layer: StyledLayer | undefined): ResolvedLineStyle {
+/** ByLayer resolution (`mmPerUnit` = `MM_PER_UNIT[doc.units]`, patterns are millimetres): the entity's own linetype / lineweight, else its layer's, else continuous at the default weight. @pure */
+export function resolveLineStyle(entity: LineStyleFields, layer: StyledLayer | undefined, mmPerUnit = 1): ResolvedLineStyle {
   const linetype = entity.linetype ?? layer?.linetype ?? 'continuous';
   const scale = layer?.linetypeScale ?? 1;
   return {
     linetype,
     lineweightMm: entity.lineweight ?? layer?.lineweight ?? null,
-    pattern: LINETYPE_PATTERNS[linetype].map((length) => length * scale),
+    pattern: LINETYPE_PATTERNS[linetype].map((length) => (length * scale) / mmPerUnit),
   };
 }

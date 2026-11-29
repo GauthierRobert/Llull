@@ -27,6 +27,52 @@ interface ShapeLineProps {
   styledBy?: LineStyleSource;
 }
 
+/** Fat line (screen-width): the only body that needs the canvas size, so plain lines do not subscribe to it. */
+function FatLine({ flat, stroke, widthPx, anchor }: { flat: number[]; stroke: string; widthPx: number; anchor: Vec3 }): React.ReactElement {
+  const size = useThree((state) => state.size);
+  const object = useMemo(() => {
+    const geometry = new LineSegmentsGeometry();
+    if (flat.length >= 6) geometry.setPositions(flat);
+    return new LineSegments2(geometry, new LineMaterial({ color: new THREE.Color(stroke).getHex(), linewidth: widthPx }));
+  }, [flat, stroke, widthPx]);
+  useEffect(() => {
+    object.material.resolution.set(size.width, size.height);
+  }, [object, size]);
+  useEffect(
+    () => () => {
+      object.geometry.dispose();
+      object.material.dispose();
+    },
+    [object],
+  );
+  return <primitive object={object} position={anchor} />;
+}
+
+function PlainLine({
+  local,
+  asSegments,
+  stroke,
+  linewidth,
+  anchor,
+}: {
+  local: number[];
+  asSegments: boolean;
+  stroke: string;
+  linewidth: number;
+  anchor: Vec3;
+}): React.ReactElement {
+  const geometry = useMemo(() => positionsGeometry(local), [local]);
+  const material = useMemo(() => new THREE.LineBasicMaterial({ color: stroke, linewidth }), [stroke, linewidth]);
+  useEffect(() => () => geometry.dispose(), [geometry]);
+  useEffect(() => () => material.dispose(), [material]);
+  // Wrapper only: geometry and material are owned and disposed above.
+  const object = useMemo(
+    () => (asSegments ? new THREE.LineSegments(geometry, material) : new THREE.Line(geometry, material)),
+    [geometry, material, asSegments],
+  );
+  return <primitive object={object} position={anchor} />;
+}
+
 export function ShapeLine({
   positions,
   segments = false,
@@ -38,7 +84,6 @@ export function ShapeLine({
   styledBy,
 }: ShapeLineProps): React.ReactElement {
   const style = useLineStyle(styledBy);
-  const size = useThree((state) => state.size);
   // Float32-safe: vertices relative to an anchor, re-added by the (float64) object transform.
   const rebased = useMemo(() => rebaseToAnchor(positions), [positions]);
   const dashed = style.pattern.length > 0;
@@ -47,35 +92,20 @@ export function ShapeLine({
     [rebased, segments, style.pattern, dashed],
   );
   const asSegments = segments || dashed;
-  const fat = style.widthPx > 1;
   const stroke = selected ? SELECTION_COLOR : color;
-
-  // Wrapper only: geometry and material are owned and disposed here.
-  const object = useMemo(() => {
-    if (fat) {
-      const geometry = new LineSegmentsGeometry();
-      const flat = asSegments ? local : dashPositions(local, false, []);
-      if (flat.length >= 6) geometry.setPositions(flat);
-      return new LineSegments2(geometry, new LineMaterial({ color: new THREE.Color(stroke).getHex(), linewidth: style.widthPx }));
-    }
-    const material = new THREE.LineBasicMaterial({ color: stroke, linewidth });
-    const geometry = positionsGeometry(local);
-    return asSegments ? new THREE.LineSegments(geometry, material) : new THREE.Line(geometry, material);
-  }, [fat, local, asSegments, stroke, style.widthPx, linewidth]);
-  useEffect(() => {
-    if (object instanceof LineSegments2) object.material.resolution.set(size.width, size.height);
-  }, [object, size]);
-  useEffect(
-    () => () => {
-      object.geometry.dispose();
-      (object.material as THREE.Material).dispose();
-    },
-    [object],
+  // A fat line draws independent pairs: a strip becomes pairs (solid cut with no pattern).
+  const flat = useMemo(
+    () => (style.widthPx > 1 ? (asSegments ? local : dashPositions(local, false, [])) : local),
+    [style.widthPx, asSegments, local],
   );
 
   return (
     <group position={position} rotation={[0, 0, rotation?.[2] ?? 0]}>
-      <primitive object={object} position={rebased.anchor} />
+      {style.widthPx > 1 ? (
+        <FatLine flat={flat} stroke={stroke} widthPx={style.widthPx} anchor={rebased.anchor} />
+      ) : (
+        <PlainLine local={local} asSegments={asSegments} stroke={stroke} linewidth={linewidth} anchor={rebased.anchor} />
+      )}
     </group>
   );
 }
