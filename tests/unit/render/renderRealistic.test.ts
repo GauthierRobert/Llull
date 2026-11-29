@@ -175,6 +175,19 @@ describe('render_realistic scene', () => {
     expect(red.baseColorTexture).toBeNull();
   });
 
+  it('draws building-generated geometry with a matching appearance rule (an entity override still wins)', () => {
+    let doc = run(createEmptyDocument(), 'add_level', { name: 'L0', elevation: 0 });
+    doc = run(doc, 'add_steel_member', { profile: 'IPE200', start: [0, 0, 3000], end: [4000, 0, 3000] });
+    doc = run(doc, 'add_box', { size: [100, 100, 100], position: [0, 2000, 0], color: '#00ff00' });
+    doc = run(doc, 'set_entity_name', { id: doc.order.at(-1)!, tags: ['member'] });
+    doc = run(doc, 'apply_appearance', { appearance: 'rubber', entityIds: [doc.order.at(-1)!] });
+    doc = run(doc, 'set_appearance_rule', { id: 'steel', tag: 'member', appearance: 'painted', color: '#ff0000' });
+    const { scene } = render(doc, { ground: false });
+    const looks = Array.from({ length: scene.job.instanceCount }, (_, i) => scene.job.materials[row(scene, i)[1]!]!);
+    expect(looks.some((look) => look.baseColor[0] === 1 && look.baseColor[1] === 0 && look.coat > 0)).toBe(true);
+    expect(looks.some((look) => look.coat === 0 && look.roughness > 0.8)).toBe(true);
+  });
+
   it('uses light entities, else the default sun; maps the environment', () => {
     const doc = twoBoxes();
     const plain = render(doc).scene.job;

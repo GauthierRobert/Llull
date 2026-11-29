@@ -15,9 +15,19 @@ layout are assumptions of the author, and every result llull reports stays "revi
 | `plant-5-buildings-access.plan.json`    | Stage 5: substation and control room, workshop hall, ladders and roof landings, spiral stair, cable trays (113 steps)         |
 | `plant-6-site-civil.plan.json`          | Stage 6: site context and CRS, survey surface, plant platform earthworks, roads, storm drainage, gate house (41 steps)        |
 | `plant-7-review-deliverables.plan.json` | Stage 7: service colours, pipe markers, stress model, isometrics, cameras, viewpoints, review issues, deliverables (51 steps) |
+| `plant-4-finishes-site.plan.json`       | Alternative stage 4 on the stage 3 document: finishes (appearance rules), cladding, site dressing (188 steps; see below)      |
 | `MISSING_FEATURES.md`                   | What llull could not do while this plant was built, ranked, with the workaround used                                          |
 | `bracket-fea.plan.json`                 | A welded platform bracket with a static analysis set-up (mesh and solve are separate commands, see below)                     |
 | `bracket-topology.plan.json`            | A design space with a topology study for the same kind of bracket                                                             |
+
+The two stage-4 branches are not combined yet: `plant-4-finishes-site` (finishes and site dressing for `render_realistic`) and
+`plant-4-utilities` to `plant-7-review-deliverables` (utilities, buildings, civil, review) both start from the stage 3 document.
+Applied together they overlap (two cooling towers, two workshops and substations, the dressing road through the stage 5
+workshop), so run one branch or the other:
+
+```bash
+node server/bin/llull.cjs run docs/demo/sugar-factory/plant-4-finishes-site.plan.json --doc sugar.llull.json   # after stage 3, instead of stages 4 to 7
+```
 
 To evaluate llull on this model with real engineers, use the pilot kit: [`PILOT.md`](PILOT.md).
 
@@ -117,6 +127,14 @@ node server/bin/llull.cjs render_fea_results analysisId=an-15.1 field=von_mises 
   model of `LS-2011`, six isometrics defined, a sun and four cameras, two section boxes, seven viewpoints and a walkthrough, five
   open review issues (BCF), design pressures of the 63 classified items, deliverable register revision A issued for review,
   civil / structural unit rates for `estimate_cost`.
+- Finishes and site (alternative stage 4 `plant-4-finishes-site`, applied on the stage 3 document instead of stages 4 to 7), for `render_realistic` and the viewport: one appearance rule per kind of element (`set_appearance_rule`,
+  which reaches the plugin-generated members, equipment, pipes, gratings, railings and supports): painted blue-grey steel, galvanised
+  gratings, stairs and supports, yellow railings, aluminium cladding on the evaporators, pans, heater shells and steam / vapour lines,
+  stainless juice and syrup lines and centrifugals, white storage tanks, a concrete sugar silo; roof and wall cladding on the boiling
+  house (`add_panel`, a 2.5 m ventilation band left open at the base) with a ridge ventilator; grassland, the concrete plant pad and
+  cane yard, asphalt roads with lane markings, cane piles and cane trucks, a bagasse stockpile, a three-cell cooling tower, a bagged
+  sugar warehouse, the office / laboratory / control building, a workshop, a substation and road lighting. The site context is a
+  cane-growing latitude (Mauritius, mid-August afternoon).
 
 ## State of the checks (as built by the plan)
 

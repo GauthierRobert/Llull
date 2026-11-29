@@ -4,7 +4,7 @@ import { createEmptyDocument } from '@core/model/types';
 import { renderedViewCriteria } from './criteria/renderedViews';
 import { gradeContext } from './grade';
 import { readExrHeader } from './oracle/exr';
-import { decodePng } from './oracle/png';
+import { colourSpread, decodePng } from './oracle/png';
 import { frameDeliverable, renderIntent, viewDeliverable } from './render/intent';
 
 /**
@@ -89,6 +89,16 @@ describe('visualisation scenario criteria (synthetic renders)', () => {
     expect(decodePng(encodePng(2, 1, new Uint8Array([255, 0, 0, 255, 0, 0, 255, 255]))).luma[0]).toBeCloseTo(0.2126 * 255, 6);
     expect(readExrHeader(exrHeader(7, 5))).toMatchObject({ width: 7, height: 5, channels: { R: 1, G: 1, B: 1, A: 1 } });
     expect(() => decodePng(new Uint8Array(8))).toThrow(/signature/);
+  });
+
+  it('sees a yellow model on a grey ground of the same luminance (colour, not luminance, decides a blank picture)', () => {
+    const grey = [128, 128, 128, 255];
+    const yellow = [140, 128, 0, 255].map((v, i) => (i === 2 ? Math.round((128 - 0.2126 * 140 - 0.7152 * 128) / 0.0722) : v));
+    const rgba = new Uint8Array(Array.from({ length: 64 }, (_, i) => (i % 2 === 0 ? grey : yellow)).flat());
+    const image = decodePng(encodePng(8, 8, rgba));
+    expect(Math.max(...image.luma) - Math.min(...image.luma)).toBeLessThan(1);
+    expect(colourSpread(image)).toBeGreaterThan(4);
+    expect(colourSpread(decodePng(encodePng(8, 8, new Uint8Array(Array.from({ length: 64 }, () => grey).flat()))))).toBe(0);
     expect(() => readExrHeader(new Uint8Array(8))).toThrow(/magic/);
   });
 

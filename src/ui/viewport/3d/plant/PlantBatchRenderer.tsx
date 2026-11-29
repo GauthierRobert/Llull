@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { useThree } from '@react-three/fiber';
 import * as THREE from 'three';
+import type { AppearanceRule } from '@core/model/appearance';
 import type { DisplayModel } from '@core/model/display';
 import type { Entity, EntityId, Material, Vec3 } from '@core/model/types';
 import { type DisplayMode, useViewportStore } from '@ui/store';
@@ -29,11 +30,15 @@ interface PlantBatchRendererProps {
   materials: Readonly<Record<string, Material>>;
   /** Material classes: a bucket of an assigned class takes the class's metalness and roughness. */
   display: DisplayModel | undefined;
+  /** Appearance rules: a `rule:<id>` bucket takes the rule's colour, metalness and roughness. */
+  appearanceRules?: readonly AppearanceRule[] | undefined;
   selectionSet: ReadonlySet<EntityId>;
   onSelect: (id: EntityId, additive: boolean) => void;
   /** Test seam: the atlas capture (default: the GPU capture of the canvas renderer). */
   atlasCapture?: AtlasCapture;
 }
+
+const NO_RULES: readonly AppearanceRule[] = [];
 
 /** One shaded material per bucket (x-ray opacity is per bucket), created lazily and disposed together. */
 class PlantMaterials {
@@ -42,11 +47,12 @@ class PlantMaterials {
     private readonly displayMode: DisplayMode,
     private readonly materials: Readonly<Record<string, Material>>,
     private readonly classes: ReadonlyMap<string, PlantSurface>,
+    private readonly rules: readonly AppearanceRule[],
   ) {}
   get(bucket: DrawBucket): THREE.MeshStandardMaterial {
     let material = this.byBucket.get(bucket.key);
     if (material === undefined) {
-      const pbr = bucketSurface(bucket.materialClass, this.materials, this.classes);
+      const pbr = bucketSurface(bucket.materialClass, this.materials, this.classes, this.rules);
       // Pushed back like SolidMeshShell, so lines drawn on the surface stay visible.
       material = new THREE.MeshStandardMaterial({
         ...makeMaterialArgs(this.displayMode, pbr),
@@ -80,10 +86,12 @@ export function PlantBatchRenderer({
   entities,
   materials,
   display,
+  appearanceRules,
   selectionSet,
   onSelect,
   atlasCapture,
 }: PlantBatchRendererProps): React.ReactElement {
+  const rules = appearanceRules ?? NO_RULES;
   const displayMode = useViewportStore((s) => s.displayMode);
   const cache = useDisposable(() => new LodGeometryCache(), []);
   const gl = useThree((s) => s.gl);
@@ -114,7 +122,10 @@ export function PlantBatchRenderer({
   // Only the surfaces of the classes the plan uses: an unrelated display change (a profile, another class) keeps every bucket material.
   const usedClasses = useMemo(() => planClassSurfaces(plan.scene.materialClasses, display), [plan.scene.materialClasses, display]);
   const classes = useStableByKey(usedClasses, classSurfacesKey(usedClasses));
-  const plantMaterials = useDisposable(() => new PlantMaterials(displayMode, materials, classes), [displayMode, materials, classes]);
+  const plantMaterials = useDisposable(
+    () => new PlantMaterials(displayMode, materials, classes, rules),
+    [displayMode, materials, classes, rules],
+  );
 
   // Prototypes that left the scene free their geometries.
   const { scene } = plan;
@@ -136,7 +147,7 @@ export function PlantBatchRenderer({
           entities={entities}
           cache={cache}
           material={bucketMaterial(bucket, plantMaterials, impostorMaterials, atlases)}
-          materialColour={displayMode === 'shaded' ? bucketSurface(bucket.materialClass, materials, classes)?.color : undefined}
+          materialColour={displayMode === 'shaded' ? bucketSurface(bucket.materialClass, materials, classes, rules)?.color : undefined}
           displayMode={displayMode}
           selectionSet={selectionSet}
           onSelect={onSelect}

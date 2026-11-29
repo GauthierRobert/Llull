@@ -47,11 +47,14 @@ export class UsdMaterials {
   }
 
   /** The Material prim path an entity's surface binds to, or null when it has neither a document material nor an appearance. */
-  bind(entity: Pick<Entity, 'color' | 'materialId' | 'appearance'>, inheritedMaterialId?: string): string | null {
+  bind(
+    entity: Pick<Entity, 'color' | 'materialId' | 'appearance'> & Partial<Pick<Entity, 'tags' | 'name'>>,
+    inheritedMaterialId?: string,
+  ): string | null {
     const materialId = entity.materialId ?? inheritedMaterialId;
     const material =
       materialId === undefined || !Object.hasOwn(this.doc.materials, materialId) ? undefined : this.doc.materials[materialId];
-    const appearance = resolveAppearance(entity, material);
+    const appearance = resolveAppearance(entity, material, this.doc.appearance?.rules);
     if (material === undefined && appearance === undefined) return null;
     const surface: Surface = {
       color: material?.color ?? entity.color,

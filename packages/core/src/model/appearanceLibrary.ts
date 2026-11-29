@@ -102,3 +102,12 @@ export const APPEARANCE_LIBRARY: readonly LibraryAppearance[] = [
 export function libraryAppearance(id: string): LibraryAppearance | undefined {
   return APPEARANCE_LIBRARY.find((entry) => entry.id === id);
 }
+
+/** The library entry's appearance with its id, `color` (a `#rrggbb` already validated) replacing the base colour when given. */
+export function libraryCopy(entry: LibraryAppearance, color: string | undefined): Appearance {
+  return {
+    ...entry.appearance,
+    ...(color !== undefined ? { baseColor: { ...entry.appearance.baseColor, value: color } } : {}),
+    libraryId: entry.id,
+  };
+}

@@ -1,8 +1,10 @@
-// Surfaces of the plant buckets: a plan material class key is either `matclass:<id>` (an assigned display class: its metalness and roughness)
-// or a document material id (its PBR, colour too). Pure; the namespace makes a `materialId` equal to a class id a different bucket.
+// Surfaces of the plant buckets: a plan material class key is `matclass:<id>` (an assigned display class: its metalness and roughness),
+// `rule:<id>` (an appearance rule: its colour, metalness and roughness) or a document material id (its PBR, colour too). Pure; the namespace makes a `materialId` equal to a class id a different bucket.
 
 import { findMaterialClass, materialClassIdOfPlanKey } from '@core/geometry/materialClasses';
+import type { AppearanceRule } from '@core/model/appearance';
 import type { DisplayModel } from '@core/model/display';
+import { ruleIdOfPlanKey } from '@core/geometry/renderPlan';
 import type { Material } from '@core/model/types';
 
 export interface PlantSurface {
@@ -28,12 +30,28 @@ export function classSurfacesKey(surfaces: ReadonlyMap<string, PlantSurface>): s
   return [...surfaces].map(([key, surface]) => `${key}=${surface.metalness},${surface.roughness}`).join(';');
 }
 
-/** The surface of a bucket's material class key: its class's, else the document material of that id, else none. */
+/** Defaults of a rule appearance without a channel: the renderers' (metalness 0, roughness 0.5). */
+function ruleSurface(rule: AppearanceRule): PlantSurface {
+  const { baseColor, metalness, roughness } = rule.appearance;
+  return {
+    metalness: metalness?.value ?? 0,
+    roughness: roughness?.value ?? 0.5,
+    ...(baseColor?.value !== undefined ? { color: baseColor.value } : {}),
+  };
+}
+
+/** The surface of a bucket's material class key: its class's, its appearance rule's, else the document material of that id, else none. */
 export function bucketSurface(
   planKey: string,
   materials: Readonly<Record<string, Material>>,
   classes: ReadonlyMap<string, PlantSurface>,
+  rules: readonly AppearanceRule[] = [],
 ): PlantSurface | undefined {
   if (materialClassIdOfPlanKey(planKey) !== undefined) return classes.get(planKey);
+  const ruleId = ruleIdOfPlanKey(planKey);
+  if (ruleId !== undefined) {
+    const rule = rules.find((candidate) => candidate.id === ruleId);
+    return rule === undefined ? undefined : ruleSurface(rule);
+  }
   return Object.hasOwn(materials, planKey) ? materials[planKey] : undefined;
 }
