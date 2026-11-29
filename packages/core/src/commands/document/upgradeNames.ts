@@ -1,77 +1,86 @@
 /**
- * Name rewriting of `upgrade_document`: the persistent face / edge names stored in feature steps (the params the picking commands record:
- * `edgeNames`, `faceNames`, `faceName`, `side1Name`, `names`, and `name` of a fillet corner / blend joint) renumbered to the joined sweep layout.
- * @invariant only string leaves under those keys that read as a persistent name (no whitespace) are touched; ids, display names and notes never are
+ * Name rewriting of `upgrade_document`: the persistent face / edge names stored in feature steps, renumbered to the joined sweep layout.
+ * @invariant a step is rewritten only when the entity it picked on IS a fitted sweep (`f<k>` is the kernel's fallback name of ANY unnamed face, so a body that is not
+ *   a sweep keeps its names); a step on a body derived from a sweep (its topology renumbers with the sweep's) is listed, never rewritten
+ * @invariant names are read only at the paths of `upgradeNameTable` (per command); ids, display names and unrelated `names` are never touched
  */
 
-import type { CadDocument, FeatureStep, Recipe } from '../../model/types';
+import type { CadDocument, FeatureStep, SweepEntity } from '../../model/types';
 import { type FaceMapping, renameFaceNames } from '../../geometry/naming/sweepLayoutNames';
-import { appendAll } from '../../lib/appendAll';
-import { mapStringLeaves } from '../history/regenerate';
+import { mapStringsAt, nameSpecOf, stringsAt } from './upgradeNameTable';
 
-const NAME_KEYS: ReadonlySet<string> = new Set(['edgeNames', 'faceNames', 'faceName', 'side1Name', 'names', 'edgeName']);
-const NESTED_NAME_KEY = /(?:corners|joints)\[\d+\]\.name$/;
-const NAME_LIKE = /^[^\s]+$/;
-
-const keyOf = (path: string): string => path.slice(path.lastIndexOf('.') + 1).replace(/\[\d+\]/g, '');
-const isNamePath = (path: string): boolean => NAME_KEYS.has(keyOf(path)) || NESTED_NAME_KEY.test(path);
+/** What a step's names were picked on. */
+export type StepTarget =
+  | { readonly kind: 'sweep'; readonly entity: SweepEntity; readonly mapping: FaceMapping }
+  | { readonly kind: 'derived' }
+  | null;
 
 export interface RenameReport {
   readonly steps: readonly FeatureStep[];
-  /** `<step id> (<command>): <name>` per edge that no longer exists. */
+  /** `<step id> (<command>): <edge>`: edges between two old faces of one joined face. */
   readonly vanished: readonly string[];
-  /** Steps holding a face name while two fitted sweeps number their faces differently. */
-  readonly ambiguous: readonly string[];
+  /** `<step id> (<command>): <name>`: names picked on a body derived from a sweep. */
+  readonly derived: readonly string[];
   /** Number of names rewritten. */
   readonly renamed: number;
+  /** The sweeps (entity as of the step) whose names were rewritten, by entity id. */
+  readonly sweeps: ReadonlyMap<string, TargetSweep>;
 }
 
-/** Names of `steps` renumbered by `mapping`; `'ambiguous'` (two sweeps number differently) reports every step that holds a bare face token instead. */
-export function renameSteps(steps: readonly FeatureStep[], mapping: FaceMapping | 'ambiguous'): RenameReport {
+export interface TargetSweep {
+  readonly entity: SweepEntity;
+  readonly mapping: FaceMapping;
+}
+
+const FACE_TOKEN = /(?<![\w.:-])f\d+(?![\w.-])/;
+const NAME_LIKE = /^\S+$/;
+const isFaceName = (text: string): boolean => NAME_LIKE.test(text) && FACE_TOKEN.test(text);
+
+/** The persistent names of `step` that carry a bare `f<k>` token. */
+export function faceNamesOf(step: FeatureStep): string[] {
+  const spec = nameSpecOf(step.name);
+  return spec === undefined ? [] : stringsAt(step.params, spec.names).filter(isFaceName);
+}
+
+/** Ids of the entities `step` picked on (from its table entry). */
+export function pickedEntityIds(step: FeatureStep): string[] {
+  const spec = nameSpecOf(step.name);
+  return spec === undefined ? [] : stringsAt(step.params, spec.entity);
+}
+
+/** Names of `steps` renumbered; `targetOf` says what each step's names were picked on. */
+export function renameSteps(steps: readonly FeatureStep[], targetOf: (step: FeatureStep) => StepTarget): RenameReport {
   const vanished: string[] = [];
-  const ambiguous: string[] = [];
+  const derived: string[] = [];
+  const sweeps = new Map<string, TargetSweep>();
   let renamed = 0;
   const rewritten = steps.map((step) => {
+    const names = faceNamesOf(step);
+    const spec = nameSpecOf(step.name);
+    if (names.length === 0 || spec === undefined) return step;
     const label = `${step.id} (${step.name})`;
-    const params = mapStringLeaves(step.params, (text, path) => {
-      if (!isNamePath(path) || !NAME_LIKE.test(text)) return text;
-      if (mapping === 'ambiguous') {
-        if (/(?<![\w.:-])f\d+(?![\w.-])/.test(text)) ambiguous.push(`${label}: ${text}`);
-        return text;
-      }
-      const result = renameFaceNames(text, mapping);
+    const target = targetOf(step);
+    if (target === null) return step;
+    if (target.kind === 'derived') {
+      for (const name of names) derived.push(`${label}: ${name}`);
+      return step;
+    }
+    sweeps.set(target.entity.id, { entity: target.entity, mapping: target.mapping });
+    const params = mapStringsAt(step.params, spec.names, (text) => {
+      if (!isFaceName(text)) return text;
+      const result = renameFaceNames(text, target.mapping);
       for (const seam of result.vanished) vanished.push(`${label}: ${seam} (in ${text})`);
       if (result.text !== text) renamed += 1;
       return result.text;
     });
     return { ...step, params };
   });
-  return { steps: rewritten, vanished, ambiguous: [...new Set(ambiguous)], renamed };
+  return { steps: rewritten, vanished, derived, renamed, sweeps };
 }
 
-/** `doc.recipes` with the names of every recipe step renumbered (a recipe re-expands into steps that would otherwise carry the old names). */
-export function renameRecipes(
-  recipes: CadDocument['recipes'],
-  mapping: FaceMapping | 'ambiguous',
-): { readonly recipes: CadDocument['recipes']; readonly report: RenameReport } {
-  const all: FeatureStep[] = [];
-  const out: Record<string, Recipe> = {};
-  const vanished: string[] = [];
-  const ambiguous: string[] = [];
-  let renamed = 0;
-  for (const [key, recipe] of Object.entries(recipes)) {
-    const report = renameSteps(recipe.steps, mapping);
-    out[key] = { ...recipe, steps: [...report.steps] };
-    appendAll(all, report.steps);
-    appendAll(
-      vanished,
-      report.vanished.map((line) => `recipe ${key}, ${line}`),
-    );
-    appendAll(
-      ambiguous,
-      report.ambiguous.map((line) => `recipe ${key}, ${line}`),
-    );
-    renamed += report.renamed;
-  }
-  return { recipes: out, report: { steps: all, vanished, ambiguous, renamed } };
+/** `recipe <name>, <step id> (<command>): <name>` for every recipe step that holds a face name: a recipe's entity ids are its own, so they cannot be attributed to a sweep. */
+export function recipeNameHolders(recipes: CadDocument['recipes']): string[] {
+  return Object.entries(recipes).flatMap(([key, recipe]) =>
+    recipe.steps.flatMap((step) => faceNamesOf(step).map((name) => `recipe ${key}, ${step.id} (${step.name}): ${name}`)),
+  );
 }

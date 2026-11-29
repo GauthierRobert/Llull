@@ -10,6 +10,8 @@
 import type { SweepEntity } from '../../model/types';
 import { fitSweepFaces, fitToleranceOf } from '../sweepEval/fitted';
 import { needsFittedFaces } from '../sweepEval/realisation';
+import type { ShapeTopology } from '../kernel';
+import { hasNames } from './references';
 
 /** Old face index -> joined face index for the lateral faces; faces after them (caps) shift down by `lateral - joined`. */
 export interface FaceMapping {
@@ -35,19 +37,6 @@ export function sweepFaceMapping(sweep: SweepEntity): FaceMapping | null {
   return groupOf.length === oldFit.surfaces.length ? { lateralFaces: groupOf.length, joinedFaces: newFit.surfaces.length, groupOf } : null;
 }
 
-const isIdentityMapping = (mapping: FaceMapping): boolean => mapping.groupOf.every((joined, old) => joined === old);
-
-const sameMapping = (a: FaceMapping, b: FaceMapping): boolean =>
-  a.groupOf.length === b.groupOf.length && a.groupOf.every((g, i) => g === b.groupOf[i]);
-
-/** The one mapping every sweep agrees on (identity mappings ignored), `null` when none changes, `'ambiguous'` when two sweeps number differently. */
-export function commonMapping(mappings: readonly FaceMapping[]): FaceMapping | null | 'ambiguous' {
-  const changing = mappings.filter((mapping) => !isIdentityMapping(mapping));
-  const [first] = changing;
-  if (first === undefined) return null;
-  return changing.every((mapping) => sameMapping(mapping, first)) ? first : 'ambiguous';
-}
-
 function mapIndex(mapping: FaceMapping, index: number): number {
   return index < mapping.lateralFaces ? (mapping.groupOf[index] as number) : index - (mapping.lateralFaces - mapping.joinedFaces);
 }
@@ -66,4 +55,60 @@ export function renameFaceNames(text: string, mapping: FaceMapping): RenamedName
     if (mapIndex(mapping, Number(a.slice(1))) === mapIndex(mapping, Number(b.slice(1)))) vanished.push(seam);
   }
   return { text: text.replace(FACE_TOKEN, (_whole, digits: string) => `f${mapIndex(mapping, Number(digits))}`), vanished };
+}
+
+const AREA_TOLERANCE = 1e-3;
+const MID_TOLERANCE = 1e-4;
+const OLD_SEAM = /^e\((f\d+)\|(f\d+)\)$/;
+const faceIndexOf = (name: string | undefined): number | null => (name !== undefined && /^f\d+$/.test(name) ? Number(name.slice(1)) : null);
+const nearlyEqual = (a: number, b: number): boolean => Math.abs(a - b) <= AREA_TOLERANCE * Math.max(a, b, 1e-12);
+
+/**
+ * Geometric check that `mapping` names the same faces and edges on the joined layout as on the old one, from the two exact topologies of one sweep
+ * (kernel names `f<k>`): a joined face has the summed area of the old faces it holds, a cap keeps its area and normal sign, an old seam edge between two
+ * joined faces is the edge of the mapped pair at the same midpoint. A wrong mapping can still name another EXISTING face, so a rewritten name is checked, not trusted.
+ * @returns the mismatches (empty = the mapping holds), or null when a topology carries no persistent names (nothing can be checked)
+ */
+export function layoutMismatches(before: ShapeTopology, after: ShapeTopology, mapping: FaceMapping): string[] | null {
+  if (!hasNames(before, 'face') || !hasNames(before, 'edge') || !hasNames(after, 'face') || !hasNames(after, 'edge')) return null;
+  const problems: string[] = [];
+  const oldFace = new Map(before.faces.map((face) => [face.name, face]));
+  const newFace = new Map(after.faces.map((face) => [face.name, face]));
+  const heldArea = Array.from({ length: mapping.joinedFaces }, () => 0);
+  for (const [old, joined] of mapping.groupOf.entries())
+    heldArea[joined] = (heldArea[joined] ?? 0) + (oldFace.get(`f${old}`)?.area ?? Number.NaN);
+  heldArea.forEach((area, joined) => {
+    const found = newFace.get(`f${joined}`);
+    if (found === undefined || !nearlyEqual(found.area, area))
+      problems.push(`f${joined}: area ${found?.area ?? 'missing'} is not the ${area} the old faces held`);
+  });
+  for (const face of before.faces) {
+    const old = faceIndexOf(face.name);
+    if (old === null || old < mapping.lateralFaces) continue;
+    const found = newFace.get(`f${mapIndex(mapping, old)}`);
+    const flipped =
+      face.normal !== undefined &&
+      found?.normal !== undefined &&
+      face.normal[0] * found.normal[0] + face.normal[1] * found.normal[1] + face.normal[2] * found.normal[2] <= 0;
+    if (found === undefined || !nearlyEqual(found.area, face.area) || flipped)
+      problems.push(`${face.name}: cap not found with the same area and normal as f${mapIndex(mapping, old)}`);
+  }
+  for (const edge of before.edges) {
+    const seam = OLD_SEAM.exec(edge.name ?? '');
+    if (seam === null) continue;
+    const [first, second] = [
+      mapIndex(mapping, Number((seam[1] as string).slice(1))),
+      mapIndex(mapping, Number((seam[2] as string).slice(1))),
+    ];
+    if (first === second) continue;
+    const bases = [`e(f${first}|f${second})`, `e(f${second}|f${first})`];
+    const scale = 1 + Math.hypot(edge.mid[0], edge.mid[1], edge.mid[2]);
+    const there = after.edges.some(
+      (candidate) =>
+        bases.some((base) => candidate.name === base || candidate.name?.startsWith(`${base}#`) === true) &&
+        Math.hypot(candidate.mid[0] - edge.mid[0], candidate.mid[1] - edge.mid[1], candidate.mid[2] - edge.mid[2]) <= MID_TOLERANCE * scale,
+    );
+    if (!there) problems.push(`${edge.name}: no edge ${bases[0]} at the same midpoint`);
+  }
+  return problems;
 }
