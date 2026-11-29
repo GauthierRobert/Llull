@@ -7,6 +7,8 @@ import type { CadDocument, InstanceEntity, Vec3 } from '@core/model/types';
 import { buildingElementOf } from '@aec/index';
 import { rotatedEntityBounds } from '@core/geometry/rotatedBounds';
 import { useStore, useViewportStore } from '@ui/store';
+import { dispatchTyped } from '@ui/store/typedDispatch';
+import type { CommandName, CommandParams } from '@protocol/typedCommands';
 import { isEntityOnLockedLayer } from '@ui/viewport/entityVisibility';
 
 /**
@@ -38,10 +40,9 @@ export function deleteSelection(): void {
 }
 
 /** Dispatch one command of a multi-command action; `joinPrevious` folds it into the last local undo step. */
-function dispatchStep(name: string, params: unknown, joinPrevious: boolean): void {
-  const { dispatch } = useStore.getState();
-  if (joinPrevious) dispatch(name, params, { coalesce: true });
-  else dispatch(name, params);
+function dispatchStep<K extends CommandName>(name: K, params: CommandParams<K>, joinPrevious: boolean): void {
+  if (joinPrevious) dispatchTyped(name, params, { coalesce: true });
+  else dispatchTyped(name, params);
 }
 
 const DUPLICATE_GAP = 1.5; // document units
@@ -88,10 +89,9 @@ function duplicateOffset(ids: readonly string[]): Vec3 {
 
 /** Copies beside the originals in one undo step; a single copy becomes the selection. */
 export function duplicateSelection(): void {
-  const state = useStore.getState();
   const selection = editableSelection();
   if (selection.length === 0) return;
-  state.dispatch('duplicate_entities', { ids: selection, offset: duplicateOffset(selection) }, { selectAffected: selection.length === 1 });
+  dispatchTyped('duplicate_entities', { ids: selection, offset: duplicateOffset(selection) }, { selectAffected: selection.length === 1 });
 }
 
 /** One undo step per kind; building geometry moves through its element (plan move, skipped when delta has Z). */

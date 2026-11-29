@@ -4,6 +4,7 @@
 import React, { memo, useMemo, useState } from 'react';
 import { classNames } from '@ui/classNames';
 import { useStore, useViewportStore } from '@ui/store';
+import { asTypedDispatch } from '@ui/store/typedDispatch';
 import { useFocusItem } from '@ui/hooks/useFocusItem';
 import { useIsFocused } from '@ui/store/focusStore';
 import { entitiesFocus } from '@ui/panels/entityFocus';
@@ -32,7 +33,7 @@ function useLayerEntityCounts(): Record<string, number> {
 }
 
 const LayerRow = memo(function LayerRow({ layer, entityCount }: { layer: Layer; entityCount: number }): React.ReactElement {
-  const dispatch = useStore((s) => s.dispatch);
+  const dispatch = asTypedDispatch(useStore((s) => s.dispatch));
   const isLocallyHidden = useViewportStore((s) => s.hiddenLayerIds.has(layer.id));
   const toggleLayerVisibility = useViewportStore((s) => s.toggleLayerVisibility);
   const focusItem = useFocusItem();
