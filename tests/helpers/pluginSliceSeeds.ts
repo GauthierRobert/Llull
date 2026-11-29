@@ -24,6 +24,7 @@ import { fixturePcf } from '../unit/plant/fabrication/fabricationFixtures';
 import { caseParams } from '../unit/aero/cfd/fixtures';
 import { recordedGridStudy } from '../unit/aero/cfd/studyFixtures';
 import { docWith, sampleCatalogFile } from '../unit/aero/fasteners/fixtures';
+import type { SliceMutation } from './sliceMutations';
 import { bracket, RULE } from '../unit/aero/sheetmetal/helpers';
 import { mbbModel } from '../unit/cae/topology/support';
 import { blocks, must, pairParams } from '../unit/cae/contact/support';
@@ -71,6 +72,33 @@ export interface PluginSliceSeed {
   readonly query?: SeedCommand;
   /** A command of the plugin that changes the document (absent when the plugin has none). */
   readonly mutate?: SeedCommand;
+  /** Targeted mutations run on top of the sampled ones (a field relation the random draw rarely hits). */
+  readonly extraMutations?: readonly SliceMutation[];
+}
+
+/** A radialStair winder whose stored inputs are edited relative to its plates (a count that leaves no straight tread for the second flight). */
+function winderInputsMutation(
+  variant: string,
+  edit: (winder: Record<string, unknown>, plates: number) => Record<string, unknown>,
+): SliceMutation {
+  return {
+    kind: 'type-number',
+    path: 'building.elements.<winder>.winder',
+    label: `targeted:${variant} @ building.elements.<winder>.winder`,
+    apply: (raw) => {
+      const copy = structuredClone(raw);
+      const elements = ((copy['building'] as Record<string, unknown> | undefined)?.['elements'] ?? {}) as Record<
+        string,
+        Record<string, unknown>
+      >;
+      for (const element of Object.values(elements)) {
+        const winder = element['winder'] as Record<string, unknown> | undefined;
+        if (element['category'] === 'radialStair' && winder !== undefined)
+          element['winder'] = edit(winder, (element['plates'] as unknown[]).length);
+      }
+      return copy;
+    },
+  };
 }
 
 const constant = (params: Record<string, unknown>) => (): Record<string, unknown> => params;
@@ -485,6 +513,7 @@ export const SLICE_SEEDS: Readonly<Record<string, PluginSliceSeed>> = {
   },
   building: {
     roots: ['building'],
+    extraMutations: [winderInputsMutation('winders = plates.length', (winder, plates) => ({ ...winder, winders: plates }))],
     build: buildingWithEquipment,
     query: { name: 'describe_building', params: constant({}) },
     mutate: { name: 'add_level', params: constant({ name: 'Fuzz level', elevation: 90000, height: 3000 }) },

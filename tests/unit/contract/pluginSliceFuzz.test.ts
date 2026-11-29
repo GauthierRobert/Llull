@@ -122,7 +122,7 @@ describe('plugin document slices under hostile files', () => {
         const loaded = execute(createEmptyDocument(), 'load_document', { json: serializeDocument(document) });
         expect(loaded.summary, `the unmutated seed of '${plugin}' must load`).toMatch(/^Loaded document/);
 
-        const mutations = sampleMutations(raw, seed.roots, plugin, CASES_PER_PLUGIN);
+        const mutations = [...sampleMutations(raw, seed.roots, plugin, CASES_PER_PLUGIN), ...(seed.extraMutations ?? [])];
         expect(mutations.length, `no mutation could be drawn from the slice of '${plugin}'`).toBeGreaterThan(10);
         const findings = mutations.flatMap((mutation) => runMutation(plugin, seed, raw, mutation));
 

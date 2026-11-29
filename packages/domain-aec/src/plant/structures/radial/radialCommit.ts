@@ -88,22 +88,23 @@ export function commitRadial(doc: CadDocument, setup: RadialSetup, existing?: Ra
   const building = getBuilding(doc);
   let model: BuildingModel;
   let stairId: string;
+  const resolution = resolveLevel(doc, building, existing === undefined ? setup.levelId : existing.levelId);
+  if (!resolution.ok) return fail(resolution.reason, ['levelId']);
+  const twin = findTwin(
+    resolution.building,
+    'radialStair',
+    resolution.level.id,
+    (element) =>
+      element.id !== existing?.id &&
+      element.form === setup.form &&
+      element.angle === setup.angle &&
+      element.rise === setup.rise &&
+      samePoint(element.start, setup.start),
+  );
+  if (twin !== undefined)
+    return fail(`a ${setup.form} stair from this start, angle and rise already exists as ${twin.id} (${twin.mark})`, [], [twin.id]);
   if (existing === undefined) {
-    const resolution = resolveLevel(doc, building, setup.levelId);
-    if (!resolution.ok) return fail(resolution.reason, ['levelId']);
     const { level } = resolution;
-    const twin = findTwin(
-      resolution.building,
-      'radialStair',
-      level.id,
-      (element) =>
-        element.form === setup.form &&
-        element.angle === setup.angle &&
-        element.rise === setup.rise &&
-        samePoint(element.start, setup.start),
-    );
-    if (twin !== undefined)
-      return fail(`a ${setup.form} stair from this start, angle and rise already exists as ${twin.id} (${twin.mark})`, [], [twin.id]);
     const added = appendElements(
       resolution.building,
       [0],

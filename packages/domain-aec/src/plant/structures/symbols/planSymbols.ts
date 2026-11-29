@@ -195,7 +195,7 @@ function radialStairSymbol(stair: RadialStairElement, factor: number): PlanPrimi
   const walk = treads.map(centroid);
   const tip = walk[walk.length - 1] as Vec2;
   const before = walk[walk.length - 2];
-  primitives.push({ t: 'poly', layer: 'S-STAR', points: walk, closed: false });
+  if (walk.length >= 2) primitives.push({ t: 'poly', layer: 'S-STAR', points: walk, closed: false });
   if (before !== undefined) {
     const length = Math.hypot(tip[0] - before[0], tip[1] - before[1]);
     if (length > 1e-9) {

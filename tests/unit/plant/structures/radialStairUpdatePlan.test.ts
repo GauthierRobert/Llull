@@ -191,3 +191,32 @@ describe('export_access_plan: winder and spiral symbols', () => {
     expectRefusal(doc, 'export_access_plan', {}, 'STA_NOTHING_TO_DRAW');
   });
 });
+
+describe('follow-ups: twin on update, 2-riser spiral symbol, winder input relations', () => {
+  it('moving stair B onto stair A is refused like a duplicate add; keeping its own place is fine', () => {
+    let doc = withWinder();
+    doc = apply(doc, 'add_winder_stair', { ...WINDER, start: [9000, 0, 0] });
+    const refusal = expectRefusal(doc, 'update_radial_stair', { id: 'radialStair-2', start: [0, 0, 0] }, 'STA_INVALID_GEOMETRY');
+    expect(refusal.summary).toContain('radialStair-1');
+    ok(doc, 'update_radial_stair', { id: 'radialStair-2', going: 300 });
+  });
+
+  it('a 2-riser spiral has one tread: outline and label, no walk line', () => {
+    const doc = apply(scene(), 'add_spiral_stair', { ...SPIRAL, rise: 300, riserMax: 150 });
+    expect(stairOf(doc, 'radialStair-1').plates).toHaveLength(1);
+    const answer = data<{ primitives: number; files: Array<{ content: string }> }>(doc, 'export_access_plan', {});
+    expect(answer.primitives).toBe(2);
+    expect(answer.files[0]?.content).not.toContain('<polyline');
+  });
+
+  it('load validation: straightTreads + winders must leave a second-flight tread, walklineOffset within the width', () => {
+    const winder = structuredClone(stairOf(withWinder(), 'radialStair-1')) as unknown as Record<string, unknown>;
+    const inputs = winder['winder'] as Record<string, unknown>;
+    const errors = (patch: Record<string, unknown>): string[] => radialStairErrors('k', { ...winder, winder: { ...inputs, ...patch } });
+    expect(errors({ winders: 16 }).join()).toContain('winder must be');
+    expect(errors({ straightTreads: 13 })).toHaveLength(1);
+    expect(errors({ winders: 12 })).toEqual([]);
+    expect(errors({ walklineOffset: 5000 }).join()).toContain('winder must be');
+    expect(errors({ walklineOffset: 800 })).toEqual([]);
+  });
+});
