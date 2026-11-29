@@ -36,6 +36,10 @@ function siteCrsProblem(crs: unknown): string | null {
   if (!finite(c['gridRotationDeg']) || Math.abs(c['gridRotationDeg'] as number) > 360)
     return 'siteContext.crs.gridRotationDeg must be a finite number in [-360, 360]';
   if (!SCALE_MODES.includes(c['scaleMode'])) return "siteContext.crs.scaleMode must be 'grid' or 'ground'";
+  if (c['originSource'] !== undefined && c['originSource'] !== 'site' && c['originSource'] !== 'explicit')
+    return "siteContext.crs.originSource must be 'site' or 'explicit' when present";
+  if (c['gridRotationSource'] !== undefined && c['gridRotationSource'] !== 'default' && c['gridRotationSource'] !== 'explicit')
+    return "siteContext.crs.gridRotationSource must be 'default' or 'explicit' when present";
   return null;
 }
 

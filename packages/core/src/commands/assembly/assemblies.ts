@@ -13,6 +13,7 @@ import { referenceLossSuffix, referenceSuffix, withoutEntities } from '../entity
 import { relocateEntities } from '../entity/relocateEntity';
 import { entityOfKind } from '../entity/entityOfKind';
 import { changed, noop } from '../noop';
+import { carryKeyTracks, keyTrackReport } from './componentKeyTracks';
 import { currentContext } from '../context';
 import { isStoreFailure, meshRejection, storeMesh } from '../mesh/meshCommon';
 import { EXTRUSION_COLOR } from '../solids/shared';
@@ -58,6 +59,7 @@ export function findComponentCycle(components: Readonly<Record<string, Component
  * @affects [instanceId] — the single InstanceEntity that replaces the promoted entities
  * @invariant component stored in doc.components; source entity ids removed from doc.entities/order
  * @invariant instance at position [0,0,0] references the new component
+ * @invariant keyframe tracks of a single moved entity move onto the instance when the world motion stays identical (componentKeyTracks); the rest are reported KEY_TRACKS_DANGLING
  * @failure any entityId missing -> no-op, affected:[]
  * @failure entityIds empty -> no-op, affected:[]
  */
@@ -68,7 +70,9 @@ export const createComponent = defineCommand({
     'The source entities are removed from the document and replaced by a single InstanceEntity ' +
     'at position [0,0,0] referencing the new component. ' +
     'All ids in entityIds must exist in the document; any missing id causes a graceful no-op. ' +
-    'Returns the new instance id in affected.',
+    'Returns the new instance id in affected. Keyframe tracks: when exactly one entity is moved, its position track (and its rotation track when its pose is [0,0,0] / [0,0,0]) ' +
+    'are rewritten onto the instance with identical world motion; every other track of a moved entity (colour, scale, a rotation track of an offset pose, any track when several entities move) ' +
+    'stays dangling and is reported by a KEY_TRACKS_DANGLING warning in the summary and data { componentId, instanceId, keyTracks: { carried, dangling: [{ trackId, targetId, property, reason }] }, warnings }.',
   params: z.object({
     name: z.string().describe('Human-readable name for the component, e.g. "Wheel". Used as the component label.'),
     entityIds: z
@@ -119,11 +123,24 @@ export const createComponent = defineCommand({
     const instanceId = nextId('instance');
     const instance = instanceEntity(instanceId, compId, ORIGIN, ORIGIN);
     const { document: replaced, dissolvedGroups } = relocateEntities(doc, entityIds, instance);
-    return changed(
-      { ...replaced, components: { ...doc.components, [compId]: component } },
-      `Created component "${name}" (id: ${compId}) from ${entityIds.length} entit${entityIds.length === 1 ? 'y' : 'ies'} [${entityIds.join(', ')}]; placed instance ${instanceId}.${referenceLossSuffix(doc, replaced)}${dissolvedGroups.length > 0 ? ` Group(s) [${dissolvedGroups.join(', ')}] had all members inside the component and were dissolved.` : ''}`,
+    const tracks = carryKeyTracks(doc, entityIds, instanceId, dissolvedGroups);
+    const trackReport = tracks === null ? null : keyTrackReport(tracks);
+    const result = changed(
+      { ...replaced, components: { ...doc.components, [compId]: component }, ...(tracks === null ? {} : { keyframes: tracks.keyframes }) },
+      `Created component "${name}" (id: ${compId}) from ${entityIds.length} entit${entityIds.length === 1 ? 'y' : 'ies'} [${entityIds.join(', ')}]; placed instance ${instanceId}.${referenceLossSuffix(doc, replaced)}${dissolvedGroups.length > 0 ? ` Group(s) [${dissolvedGroups.join(', ')}] had all members inside the component and were dissolved.` : ''}${trackReport?.sentence ?? ''}`,
       [instanceId],
     );
+    return tracks === null || trackReport === null
+      ? result
+      : {
+          ...result,
+          data: {
+            componentId: compId,
+            instanceId,
+            keyTracks: { carried: tracks.carried, dangling: tracks.dangling },
+            warnings: trackReport.warnings,
+          },
+        };
   },
 });
 

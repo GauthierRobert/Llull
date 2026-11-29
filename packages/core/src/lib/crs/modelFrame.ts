@@ -16,6 +16,10 @@ export interface SiteCrs {
   readonly gridRotationDeg: number;
   /** `grid`: model lengths are grid lengths; `ground`: model lengths are ground lengths (grid = ground x point scale at the origin). */
   readonly scaleMode: 'grid' | 'ground';
+  /** How the origin was chosen: `site` = projected from the site latitude / longitude (follows a site change), `explicit` = given. Absent (older documents) = `explicit`. */
+  readonly originSource?: 'site' | 'explicit';
+  /** How the grid rotation was chosen: `default` = site north angle minus the meridian convergence (follows a site change), `explicit` = given. Absent = `explicit`. */
+  readonly gridRotationSource?: 'default' | 'explicit';
 }
 
 export interface ModelFrame {
