@@ -12,7 +12,7 @@ import { commandBindingFiles } from '../../../scripts/commandBindings';
 const BINDINGS_DIR = path.resolve(__dirname, '../../../packages/protocol/src/bindings');
 const lf = (text: string): string => text.replace(/\r\n/g, '\n');
 
-describe('commandBindings.generated.ts', () => {
+describe('packages/protocol/src/bindings', () => {
   const files = commandBindingFiles();
   const generated = Object.values(files).join('\n');
   if (process.env['LLULL_WRITE_BINDINGS'] === '1') {
@@ -26,7 +26,8 @@ describe('commandBindings.generated.ts', () => {
   });
 
   it('is up to date (regenerate with: npm run bindings)', () => {
-    expect(readdirSync(BINDINGS_DIR).sort()).toEqual(Object.keys(files).sort());
-    for (const [name, text] of Object.entries(files)) expect(lf(readFileSync(path.join(BINDINGS_DIR, name), 'utf8'))).toBe(lf(text));
+    expect(readdirSync(BINDINGS_DIR).sort(), 'bindings files are stale: run npm run bindings').toEqual(Object.keys(files).sort());
+    for (const [name, text] of Object.entries(files))
+      expect(lf(readFileSync(path.join(BINDINGS_DIR, name), 'utf8')), `${name} is stale: run npm run bindings`).toBe(lf(text));
   });
 });

@@ -13,12 +13,15 @@ export type CommandName = keyof CommandMap;
 /** The params accepted by command `K` (input side of its zod schema). */
 export type CommandParams<K extends CommandName> = CommandMap[K];
 
+/** `[params, ...rest]`, with `params` optional when the command needs none (no params, or all optional). */
+export type CommandCallArgs<K extends CommandName, Rest extends unknown[] = []> =
+  Record<string, never> extends CommandParams<K> ? [params?: CommandParams<K>, ...rest: Rest] : [params: CommandParams<K>, ...rest: Rest];
+
 /** `execute(doc, name, params, ctx?)` with `name` and `params` checked at compile time. Same runtime path, same validation. */
 export function executeTyped<K extends CommandName>(
   doc: CadDocument,
   name: K,
-  params: CommandParams<K>,
-  ctx?: ExecutionContext,
+  ...[params, ctx]: CommandCallArgs<K, [ctx?: ExecutionContext]>
 ): CommandResult {
-  return ctx === undefined ? execute(doc, name, params) : execute(doc, name, params, ctx);
+  return ctx === undefined ? execute(doc, name, params ?? {}) : execute(doc, name, params ?? {}, ctx);
 }

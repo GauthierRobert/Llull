@@ -17,7 +17,8 @@ Status: accepted. Goal: callers (UI dispatch, scripts, tests) call commands with
 
 - Each command's zod validator -> `z.toJSONSchema(io: 'input')` (not the lossy agent `paramsSchema`: tuples, unions, optional / defaulted fields
   stay exact) -> TS type (`scripts/commandBindings.ts`). Arrays and tuples are `readonly`, so the document's `Vec3` fits.
-- Output is split in files of 400 commands (the 500-line lint cap) joined by `commandMap.ts` (`interface CommandMap`). Prettier ignores the folder.
+- One file per toolset (stable key: adding a command touches one file; a group over 400 commands splits in name order, keeping every file under the 500-line lint cap), joined by `commandMap.ts` (`interface CommandMap`). Prettier ignores the folder. Merge conflicts there: re-run `npm run bindings`.
+- Optional keys are `k?: T | undefined` (zod's input type, valid under exactOptionalPropertyTypes); a command without params is `Record<string, never>` and its `params` argument is optional; `$defs` become named aliases.
 - `tests/unit/contract/commandBindings.test.ts` fails when the committed files are stale (like `featuresDoc`); regenerate with `npm run bindings`.
 
 Callers:

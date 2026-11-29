@@ -25,9 +25,28 @@ describe('executeTyped', () => {
     expect(result.summary).toMatch(/rejected: invalid params/);
   });
 
-  it('covers plugin commands', () => {
+  it('accepts an explicit undefined for an optional key (exactOptionalPropertyTypes)', () => {
+    const result = executeTyped(doc, 'add_layer', { name: 'Roofs', color: undefined });
+    expect(result.summary).not.toMatch(/rejected/);
+  });
+
+  it('checks core array params (3-vector delta)', () => {
     // @ts-expect-error `delta` must be a 3-vector
     executeTyped(doc, 'move_entities', { ids: [], delta: [1, 2] });
     expect(executeTyped(doc, 'move_entities', { ids: [], delta: [1, 2, 3] }).document).toBeDefined();
+  });
+
+  it('covers plugin commands (domain-aec, domain-cae)', () => {
+    // @ts-expect-error `direction` is 'localToGrid' | 'gridToLocal'
+    executeTyped(doc, 'transform_coordinates', { points: [[0, 0]], direction: 'sideways' });
+    // @ts-expect-error `check` is one of the closed-form case names
+    executeTyped(doc, 'hand_check', { check: 'not_a_case' });
+    expect(executeTyped(doc, 'transform_coordinates', { points: [[0, 0]], direction: 'localToGrid' }).summary).toMatch(/calibration/);
+  });
+
+  it('lets params be omitted when a command needs none', () => {
+    expect(executeTyped(doc, 'list_fonts').document).toBeDefined();
+    // @ts-expect-error params are required when a key is required
+    executeTyped(doc, 'add_layer');
   });
 });
