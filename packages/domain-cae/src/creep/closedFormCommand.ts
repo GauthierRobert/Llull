@@ -9,7 +9,8 @@ import { CHECKS, isCheckFailure, runCheck, type CheckFailure, type CreepCheck } 
 import { refuseCrp } from './codes';
 import { creepLawOf, isLawProblem, type CreepLaw } from './law';
 import { inputValue, isInputProblem } from './inputs';
-import { privateLabel, privateLibraryOf, unresolvedStubOf } from './privateLaw';
+import { privateLabel, privateLibraryOf } from '@core/model/privateLibrary';
+import { unresolvedStubOf } from './privateLaw';
 
 const NAME = 'creep_closed_form';
 

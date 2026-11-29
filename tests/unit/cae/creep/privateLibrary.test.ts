@@ -145,7 +145,8 @@ describe('check_creep on an unresolved private-library stub', () => {
 
 describe('privateLibraryOf / unresolvedPartMaterials', () => {
   it('null for an unknown material or one without a record; groups the parts of one unresolved material; skips parts without a material', async () => {
-    const { privateLibraryOf, unresolvedPartMaterials } = await import('@cae/creep/privateLaw');
+    const { privateLibraryOf } = await import('@core/model/privateLibrary');
+    const { unresolvedPartMaterials } = await import('@cae/creep/privateLaw');
     const { doc } = solvedWithRecord(ENTRY);
     const plain = creepCube().doc;
     expect(privateLibraryOf(plain, 'missing')).toBeNull();
