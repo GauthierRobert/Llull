@@ -12,7 +12,10 @@ import type { ExecutionContext } from '@core/commands/types';
 import { isRecord } from '@lib/isRecord';
 import type { HumanSignaturePort } from '@core/model/analysis';
 import type { CadDocument } from '@core/model/types';
-import { serverContext } from '../fea/context';
+import { defaultFeArtifactStore } from '../fea/artifactStore';
+import { hostVersion } from '../hostVersion';
+import { objectsOf } from './vault/location';
+import { defaultPointCloudPort } from '../scan/pointCloudPort';
 
 /** The gated commands the desktop signs through `/signing/sign` kind `act` (SIG-UI): the human gates that have no payload query of their own. */
 export const PROBED_ACTS: ReadonlySet<string> = new Set([
@@ -32,13 +35,12 @@ export type ProbedPayload = { readonly ok: true; readonly payloadSha256: string 
 
 /** What the probe's run may use: the injected defaults plus the read-only stores a check reads (never export files, viewport capture or any write port). */
 function probeContext(recorder: HumanSignaturePort, base: Partial<ExecutionContext>): ExecutionContext {
-  const full = serverContext(undefined, recorder);
   return {
     ...defaultContext(),
-    ...(full.feaArtifacts !== undefined ? { feaArtifacts: full.feaArtifacts } : {}),
-    ...(full.objects !== undefined ? { objects: full.objects } : {}),
-    ...(full.pointClouds !== undefined ? { pointClouds: full.pointClouds } : {}),
-    ...(full.hostVersion !== undefined ? { hostVersion: full.hostVersion } : {}),
+    feaArtifacts: defaultFeArtifactStore(),
+    objects: objectsOf(),
+    pointClouds: defaultPointCloudPort(),
+    hostVersion: hostVersion(),
     ...base,
     humanSignature: recorder,
   };

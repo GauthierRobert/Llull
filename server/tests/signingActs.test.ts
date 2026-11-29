@@ -19,6 +19,7 @@ import { pair, withEnvironment } from '../../tests/unit/corrosion/fixtures';
 import { emptyMm, withMaterial, withPanel } from '../../tests/unit/environment/fixtures';
 import { runPlan } from '../../tests/unit/electroOptical/fixtures';
 import { apply } from '../../tests/helpers/commandAssertions';
+import { runSteps } from '../../tests/unit/plant/pid/authoringFixtures';
 
 let home: TestHome;
 beforeEach(() => {
@@ -158,6 +159,24 @@ describe('/signing/sign kind act', () => {
       const probed = probeGatePayload(createEmptyDocument(), command, {}, 'nonce-act-1');
       expect(probed.ok, command).toBe(false);
     }
+  });
+
+  it('a host-stamped act (issue_pid_sheet): the backend stamps `at`, the signature clears only that `at`, a client `at` is refused', async () => {
+    const key = await trustedKey(home, 'u-1');
+    const doc = runSteps([{ command: 'create_pid_sheet', params: { number: 'PID-009', paper: 'A3' } }]).doc;
+    setLiveDoc(doc);
+    const params = { sheet: 'PID-009', status: 'issued_for_construction', revision: '0' };
+    const command = 'issue_pid_sheet';
+    expect((await sign(key.record.keyId, { command, params: { ...params, at: '2026-11-02T09:30:00Z' } })).status).toBe(400);
+    const signed = await sign(key.record.keyId, { command, params });
+    expect(signed.status).toBe(200);
+    expect(typeof signed.body.at).toBe('string');
+    const ctx = { ...defaultContext(), humanSignature: createSignaturePort(createTrustStore(home.trust)) };
+    const other = execute(doc, command, { ...params, at: '2026-11-02T09:30:00Z', confirmation: signed.body.signature }, ctx);
+    expect(other.error?.code).toBe('PID_HUMAN_GATE');
+    const cleared = execute(doc, command, { ...params, at: signed.body.at, confirmation: signed.body.signature }, ctx);
+    expect(cleared.error, cleared.summary).toBeUndefined();
+    expect(cleared.document).not.toBe(doc);
   });
 
   it('a wrong passphrase never signs an act', async () => {

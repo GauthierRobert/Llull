@@ -73,9 +73,11 @@ function actRequest(body: Record<string, unknown>, key: SigningKey): SigningRequ
   const { command, params, nonce } = body;
   if (typeof command !== 'string' || !isRecord(params) || typeof nonce !== 'string' || nonce.length < 8)
     return { error: 'A signed act needs command, params (an object) and a nonce of at least 8 characters.' };
-  // a host-stamped act (issue_pid_sheet) signs its `at`: stamped HERE and returned, so the dispatched params are the signed ones
-  const stamped =
-    getCommand(command)?.paramsSchema.properties['at'] !== undefined && params['at'] === undefined ? { at: new Date().toISOString() } : {};
+  // a host-stamped act (issue_pid_sheet) signs its `at`: always stamped HERE (a client-supplied one is refused) and returned, so the dispatched params are the signed ones
+  const hostStamped = getCommand(command)?.paramsSchema.properties['at'] !== undefined;
+  if (hostStamped && params['at'] !== undefined)
+    return { error: `${command}: the time of the act is stamped by the backend; send no \`at\`.` };
+  const stamped = hostStamped ? { at: new Date().toISOString() } : {};
   const probed = probeGatePayload(getLiveDoc(), command, { ...params, ...stamped }, nonce);
   if (!probed.ok) return { error: probed.error };
   return {
