@@ -7,7 +7,8 @@
 
 import { defineCommand, z } from '../schema';
 import { changed, noop } from '../noop';
-import { MAX_ARRAY_HOSTS } from '../../model/instanceArray';
+import { MAX_ARRAY_HOSTS, parseInstanceMemberId } from '../../model/instanceArray';
+import { memberAsInstance } from '../../geometry/instanceArrays';
 import { isRecord } from '../../lib/isRecord';
 import type { CadDocument } from '../../model/types';
 import type { CommandResult } from '../types';
@@ -15,8 +16,10 @@ import type { CommandResult } from '../types';
 /** True when `id` names an entity, an instance array, a member of one or a building element of `doc` right now. */
 function resolves(doc: CadDocument, id: string): boolean {
   if (Object.hasOwn(doc.entities, id) || Object.hasOwn(doc.instanceArrays ?? {}, id)) return true;
-  const arrayId = id.includes('#') ? id.slice(0, id.lastIndexOf('#')) : undefined;
-  if (arrayId !== undefined && Object.hasOwn(doc.instanceArrays ?? {}, arrayId)) return true;
+  const member = parseInstanceMemberId(id);
+  const array =
+    member === null || !Object.hasOwn(doc.instanceArrays ?? {}, member.arrayId) ? undefined : doc.instanceArrays?.[member.arrayId];
+  if (member !== null && array !== undefined && memberAsInstance(array, member.index) !== null) return true;
   const building: unknown = (doc as { building?: unknown }).building;
   const elements = isRecord(building) ? building['elements'] : undefined;
   return isRecord(elements) && Object.hasOwn(elements, id);

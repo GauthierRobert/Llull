@@ -81,8 +81,8 @@ function memberTargets(doc: CadDocument): Target[] {
       ((local.max[2] - local.min[2]) / 2) * Math.abs(sz),
     ];
     const omitted = omittedMembers(array);
-    const triangles = componentTriangles(doc, array.componentId, MAX_PROTOTYPE_TRIANGLES);
-    const prototype: Prototype | null = triangles === null ? null : { triangles, scale: [sx, sy, sz] };
+    const mesh = componentTriangles(doc, array.componentId, MAX_PROTOTYPE_TRIANGLES);
+    const prototype: Prototype | null = mesh === null ? null : { ...mesh, scale: [sx, sy, sz] };
     const hosts = array.connectedTo === undefined || array.connectedTo.length === 0 ? undefined : new Set(array.connectedTo);
     for (let index = 0; index < array.count; index++) {
       if (omitted.has(index)) continue;
@@ -108,9 +108,10 @@ function memberTargets(doc: CadDocument): Target[] {
   return targets;
 }
 
-/** `apart` when a member mesh misses the other body's box, `mesh` when a mesh test confirmed the hit, `box` when none could run (no mesh, budget spent). */
+/** `apart` when a member mesh misses the other body's box, `mesh` when every member side was confirmed by a mesh test, `box` otherwise (no mesh, budget spent). */
 function fidelityOf(a: Target, b: Target, tolerance: number, budget: Budget): 'apart' | 'box' | 'mesh' {
-  let confirmed = false;
+  const sides = (a.arrayId === null ? 0 : 1) + (b.arrayId === null ? 0 : 1);
+  let confirmed = 0;
   for (const [member, other] of [
     [a, b],
     [b, a],
@@ -118,9 +119,9 @@ function fidelityOf(a: Target, b: Target, tolerance: number, budget: Budget): 'a
     if (member.prototype === null || member.prototype === undefined || member.placement === undefined) continue;
     const hit = meshHitsBox(member.prototype, member.placement, other.box, tolerance, budget);
     if (hit === false) return 'apart';
-    if (hit === true) confirmed = true;
+    if (hit === true) confirmed += 1;
   }
-  return confirmed ? 'mesh' : 'box';
+  return confirmed === sides ? 'mesh' : 'box';
 }
 
 /** Hard clashes (deeper than `tolerance`) of array members (none on a level-limited run) against `solids`, the solid bodies of `bodies` and members of other arrays. @pure */

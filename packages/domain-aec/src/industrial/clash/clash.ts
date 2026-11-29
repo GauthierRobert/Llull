@@ -233,7 +233,7 @@ export function findClashes(
 
 /**
  * @affects none; data = { clashes: Clash[], connectedSkipped: number }
- * @invariant reads prototype triangles only when the document has instance arrays (readsMeshTrianglesWhen)
+ * @invariant reads prototype triangles only when a component of an instance array holds a stored mesh (readsMeshTrianglesWhen)
  * @invariant members of instance arrays (not the hosts in `connectedTo`) take part as hard-clash bodies (ids `<arrayId>#<index>`) against building solids, source solid bodies and members of other arrays; never within one array; skipped when `levelId` is given
  * @failure unknown level / negative tolerance -> no data
  */
@@ -243,7 +243,10 @@ export const checkClashes = defineCommand({
     readOnly: true,
     idempotent: true,
     readsMeshTriangles: true,
-    readsMeshTrianglesWhen: (doc) => Object.keys(doc.instanceArrays ?? {}).length > 0,
+    readsMeshTrianglesWhen: (doc) =>
+      Object.values(doc.instanceArrays ?? {}).some((array) =>
+        Object.values(doc.components[array.componentId]?.entities ?? {}).some((child) => child.kind === 'mesh'),
+      ),
   },
   description:
     'Read-only clash detection (like Navisworks / Plant 3D): hard clashes between pipes, cable trays, equipment, steel members, walls, ' +
