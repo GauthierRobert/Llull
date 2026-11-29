@@ -1311,6 +1311,8 @@ Decision record: `docs/decisions/VIS1-instance-array-storage.md` (it settles the
 
 Tests: `tests/unit/review/bcfIfcGuidSchemas.test.ts` (every IfcGuid against the GlobalIds of the IFC4 AND the IFC4X3_ADD2 export; pipe 1 vs 3 products, connections, routed parts, only grids unmapped), `tests/unit/review/bcfImportByGuid.test.ts` (round trip in both schemas with scrambled ids selects the same entities; foreign guid reported by name; unknown id + known guid; purity).
 
+**Per-category round trip (DAT-VIS-FU3 close-out, 2026-11-29).** `tests/unit/review/bcfImportRoundTripCategories.test.ts` exports each group alone (equipment with its nozzles, legacy pipe, moment connection, steel member, routed pipe parts) in IFC4 and IFC4X3_ADD2, replaces every AuthoringToolId, and asserts `import_bcf` selects exactly the mapped entities by IfcGuid with `unresolvedGuids` empty; a foreign document resolves nothing and names every GlobalId; an element dropped by `plant.scope` (steel member, scope `S1`) has a GlobalId present in the full IFC, absent in the scoped IFC, and still resolves on import (R5 confirmed: BCF GUIDs follow the full export, no scope parameter). No code change was needed.
+
 **Left.** The signing UI, the profile cache (O4: no measurement). A BCF viewer cannot select a single nozzle (port) or a single bolt of an anchor group: R6 coarser GlobalId of the owning product.
 
 ### 12.23 As built — DAT-VIS-FU3 review fixes, 2026-11-21
