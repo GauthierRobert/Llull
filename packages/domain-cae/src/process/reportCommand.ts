@@ -12,7 +12,9 @@ import { trustedRecord } from '../shared/trust';
 import { amCase, amSettings, isRefusal } from './access';
 import { checkAmItems } from './check';
 import { refusePrc } from './codes';
+import { DEFAULT_BANDS_DEG, overhangInputProblem } from './overhang';
 import { amLayerPlan } from './layers';
+import { amResultSets } from './results';
 import { curvatureProblem, curvatureRows, overhangRows, phaseRows, readingsOf, type CurvatureRequest } from './reportSections';
 import { REVIEW_REASON } from './springbackRows';
 
@@ -84,6 +86,18 @@ export const processReport = defineCommand({
     const problem = request === undefined ? null : curvatureProblem(analysis, request);
     if (problem !== null) return refusePrc(doc, COMMAND, 'PRC_REPORT_PARAMS_INVALID', problem, [analysis.id], ['curvature']);
 
+    const overhangProblem =
+      params.overhang === undefined ? null : overhangInputProblem(params.overhang.bandsDeg ?? DEFAULT_BANDS_DEG, params.overhang.threshold);
+    if (overhangProblem !== null)
+      return refusePrc(
+        doc,
+        COMMAND,
+        'PRC_REPORT_PARAMS_INVALID',
+        `overhang.${overhangProblem.path}: ${overhangProblem.message}`,
+        [analysis.id],
+        ['overhang'],
+      );
+
     const trust = trustedRecord(doc, analysis, ctx?.feaArtifacts);
     const mesh = trust.meshArtifact;
     const results = trust.resultsArtifact;
@@ -96,7 +110,7 @@ export const processReport = defineCommand({
 
     const solved = trust.state === 'solved' && mesh !== null && results !== null && trust.results !== null;
     const readings = solved ? readingsOf(analysis, mesh, results, lengthToAnalysis) : [];
-    const phases = solved ? phaseRows(readings, trust.results) : [];
+    const phases = solved ? phaseRows(amResultSets(analysis, mesh, results, lengthToAnalysis), readings, trust.results) : [];
     const worst = phases.reduce<{ value: number; at: readonly number[]; phase: string } | null>(
       (best, phase) =>
         phase.maxDisplacement !== null && (best === null || phase.maxDisplacement.value > best.value)

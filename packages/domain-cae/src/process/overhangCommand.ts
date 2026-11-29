@@ -7,12 +7,23 @@ import { is3D } from '@core/model/types';
 import type { Vec3 } from '@core/model/vectors';
 import { len3 } from '@lib/vec3';
 import { prcRemediation, refusePrc } from './codes';
-import { bandAreas, bandsValid, DEFAULT_BANDS_DEG, faceStatistics, type AngleSample, type OverhangFace } from './overhang';
+import {
+  bandAreas,
+  DEFAULT_BANDS_DEG,
+  faceStatistics,
+  overhangInputProblem,
+  separatePlate,
+  type AngleSample,
+  type OverhangFace,
+  type PlateLevel,
+} from './overhang';
 import { surfaceSource } from './overhangSource';
 
 const COMMAND = 'check_am_overhang';
 const MAX_LISTED_BELOW = 1000;
 const DEFAULT_MAX_FACES = 100;
+/** Named default of the plate-contact test, document units (float noise of a flat face). */
+const DEFAULT_PLATE_TOLERANCE = 1e-6;
 const REVIEW_REASON =
   'Computed by llull, not approved: a geometric downskin check against the rule you gave (no thermal or scan-strategy model). A qualified person must review the support plan.';
 const CONVENTION =
@@ -33,10 +44,10 @@ const faceRow = (face: OverhangFace): Record<string, unknown> => ({
 
 /**
  * @affects none; data = { method, fallback, buildDirection, angleConvention, totalArea, downskinArea, bands[{ fromDeg, toDeg, area }], faces[{ id, surface, area, downskinArea, facets, minDeg,
- *   maxDeg, meanDeg }] (largest downskin area first), threshold, belowThreshold { area, faceIds }, findings[], status, reviewRequired }
+ *   maxDeg, meanDeg }] (largest downskin area first), threshold, belowThreshold { area, faceCount, faceIds }, onPlate { area, faceIds }, findings[], status, reviewRequired }
  * @invariant kernel-optional: a kernel whose shape has only planar faces gives the exact faces (method exact, planar angles exact to 1e-6 deg), otherwise the tessellated facets grouped by
  *   normal (method mesh, `fallback` says why); the threshold comparison is made only with an explicit threshold and source, strictly below it (no default); areas in document units squared
- * @failure unknown id / not a 3D solid / zero or non-finite direction / invalid bands / threshold outside (0, 90] or without a source -> PRC_OVERHANG_INPUT_INVALID (refusal, unchanged doc);
+ * @failure unknown id / not a 3D solid / zero or non-finite direction / invalid bands / plate / threshold outside (0, 90] or without a source -> PRC_OVERHANG_INPUT_INVALID (refusal, unchanged doc);
  *   no threshold -> the result plus the warning PRC_OVERHANG_THRESHOLD_UNSET
  */
 export const checkAmOverhang = defineCommand({
@@ -48,8 +59,9 @@ export const checkAmOverhang = defineCommand({
     'faces are all planar the faces are the exact B-rep faces (ids face:<index> or the kernel name, method exact); otherwise the tessellated facets grouped by normal (ids normal:<n>, method mesh; ' +
     'curved faces give many rows, largest first, at most maxFaces listed); source mesh forces the facets. Areas are in document length units squared. threshold { downskinDeg in (0, 90], source } ' +
     'is the machine / material rule you were given (there is NO default: it differs per machine): faces with an angle strictly below it are reported with PRC_OVERHANG_BELOW_THRESHOLD ' +
-    '(status fail), with all their ids; without it the bands are still returned with the warning PRC_OVERHANG_THRESHOLD_UNSET. Faces lying on the build plate are included when they are the lowest ' +
-    'faces. Read-only; computed by llull, not approved. Next: change buildDirection or add supports, then run again; process_report aggregates this for an AM case.',
+    '(status fail), with up to 1000 ids (faceCount is the full count); without it the bands are still returned with the warning PRC_OVERHANG_THRESHOLD_UNSET. Without plate, flat faces on the bottom of the part count as 0 deg ceilings and fail any threshold: give plate { height } (the plate top measured along the normalised ' +
+    'buildDirection, i.e. dot(point, b), document units) and the horizontal downward faces resting there are reported separately as onPlate (never below the threshold). A face standing on ' +
+    'a support is not recognised: supports stay a decision of the caller. Read-only; computed by llull, not approved. Next: change buildDirection or add supports, then run again; process_report aggregates this for an AM case.',
   annotations: { readOnly: true, idempotent: true, kernelOptional: true, readsMeshTriangles: true },
   params: z.object({
     id: z.string().describe('Id of the 3D solid entity to check (instances are read from their world triangles).'),
@@ -72,6 +84,19 @@ export const checkAmOverhang = defineCommand({
       })
       .optional()
       .describe('The explicit support rule. Absent: bands only, PRC_OVERHANG_THRESHOLD_UNSET.'),
+    plate: z
+      .object({
+        height: z
+          .number()
+          .describe('Plate top along the normalised buildDirection, dot(point, b), document units (for a +Z build: the plate top z).'),
+        tolerance: z
+          .number()
+          .min(0)
+          .optional()
+          .describe('How close to that height a horizontal downward face must be to rest on the plate (default 1e-6 document units).'),
+      })
+      .optional()
+      .describe('The build plate: horizontal downward faces at this height are onPlate, not overhangs. Absent: nothing is excluded.'),
     source: z
       .enum(['auto', 'mesh'])
       .optional()
@@ -94,14 +119,19 @@ export const checkAmOverhang = defineCommand({
     if (!Number.isFinite(length) || !(length > 0)) return invalid('buildDirection must be a finite non-zero vector', 'buildDirection');
     const build: Vec3 = [params.buildDirection[0] / length, params.buildDirection[1] / length, params.buildDirection[2] / length];
     const edges = params.bandsDeg ?? DEFAULT_BANDS_DEG;
-    if (!bandsValid(edges)) return invalid('bandsDeg must be strictly increasing, start at 0 and end at 90', 'bandsDeg');
     const rule = params.threshold;
-    if (rule !== undefined && (!(rule.downskinDeg > 0) || rule.downskinDeg > 90 || rule.source.trim() === ''))
-      return invalid('threshold needs downskinDeg in (0, 90] and a non-blank source', 'threshold');
+    const problem = overhangInputProblem(edges, rule);
+    if (problem !== null) return invalid(problem.message, problem.path);
+    const plate: PlateLevel | undefined =
+      params.plate === undefined
+        ? undefined
+        : { height: params.plate.height, tolerance: params.plate.tolerance ?? DEFAULT_PLATE_TOLERANCE };
 
-    const surface = surfaceSource(doc, entity, build, ctx?.kernel, params.source === 'mesh');
-    const samples: AngleSample[] = surface.groups.flatMap((group) => group.samples);
-    const faces = surface.groups.flatMap((group) => {
+    const surface = surfaceSource(doc, entity, build, ctx?.kernel, params.source === 'mesh', plate !== undefined);
+    const groups = surface.groups.map((group) => ({ ...group, ...separatePlate(group.samples, plate) }));
+    const samples: AngleSample[] = groups.flatMap((group) => group.samples);
+    const onPlate = groups.filter((group) => group.onPlateArea > 0);
+    const faces = groups.flatMap((group) => {
       const stats = faceStatistics(group.id, group.surface, group.samples, rule?.downskinDeg);
       return stats === null ? [] : [{ stats, normal: group.normal }];
     });
@@ -151,6 +181,10 @@ export const checkAmOverhang = defineCommand({
       facesTotal: faces.length,
       facesListed: Math.min(faces.length, maxFaces),
       threshold: rule === undefined ? null : { downskinDeg: rule.downskinDeg, source: rule.source },
+      onPlate: {
+        area: round(onPlate.reduce((sum, group) => sum + group.onPlateArea, 0)),
+        faceIds: onPlate.slice(0, MAX_LISTED_BELOW).map((group) => group.id),
+      },
       belowThreshold: {
         area: round(belowArea),
         faceCount: below.length,

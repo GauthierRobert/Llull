@@ -5,6 +5,11 @@ import type { CommandResult, ExecutionContext } from '@core/commands/types';
 import type { AnalysisCase, FeMeshArtifact, FeResultsArtifact, ResultsSummary } from '@core/model/analysis';
 import type { AmBuildSettings } from '@core/model/am';
 import type { CadDocument } from '@core/model/types';
+import { is3D } from '@core/model/types';
+import type { Vec3 } from '@core/model/vectors';
+import { rotatedEntityBounds } from '@core/geometry/rotatedBounds';
+import { maxOf } from '@lib/arrayExtrema';
+import { dot3, len3 } from '@lib/vec3';
 import { isRecord } from '@lib/isRecord';
 import { evaluateProbes, type ProbeReading } from '../results/probes';
 import { fitCurvature } from './curvature';
@@ -16,6 +21,8 @@ export interface CurvatureRequest {
 }
 
 const AXIS = { x: 0, y: 1, z: 2 } as const;
+/** Probe quantities a curvature fit reads: one Cartesian displacement component (u_mag is not signed, u_radial is not along a fixed axis). */
+const DISPLACEMENTS: readonly string[] = ['u_x', 'u_y', 'u_z'];
 
 /** Problem with a curvature request against the case probes, or null: at least three distinct probes of one displacement component, distinct positions along the axis. */
 export function curvatureProblem(analysis: AnalysisCase, request: CurvatureRequest): string | null {
@@ -25,7 +32,7 @@ export function curvatureProblem(analysis: AnalysisCase, request: CurvatureReque
   if (unknown.length > 0) return `no probe ${unknown.map((id) => `'${id}'`).join(', ')} in the case`;
   const quantities = new Set(ids.map((id) => analysis.probes[id]?.quantity));
   const [quantity] = [...quantities];
-  if (quantities.size !== 1 || typeof quantity !== 'string' || !quantity.startsWith('u_'))
+  if (quantities.size !== 1 || quantity === undefined || !DISPLACEMENTS.includes(quantity))
     return 'curvature probes must all read the same displacement component (u_x, u_y or u_z)';
   const positions = new Set(ids.map((id) => analysis.probes[id]?.point[AXIS[request.axis]]));
   return positions.size < 3 ? `the probes need three distinct positions along ${request.axis}` : null;
@@ -46,12 +53,14 @@ export interface PhaseRow {
 }
 
 /** One row per stored phase (end of build, then each release step): extremes of the summary and the reading of every probe. */
-export function phaseRows(readings: readonly ProbeReading[], summary: ResultsSummary): PhaseRow[] {
-  const names = new Map<string, number>();
-  for (const reading of readings) for (const value of reading.values) if (value.loadCase !== null) names.set(value.loadCase, value.step);
+export function phaseRows(
+  sets: readonly { readonly name: string; readonly step: { readonly step: number } }[],
+  readings: readonly ProbeReading[],
+  summary: ResultsSummary,
+): PhaseRow[] {
   return summary.loadCases.map((load) => ({
     name: load.name,
-    step: names.get(load.name) ?? 0,
+    step: sets.find((set) => set.name === load.name)?.step.step ?? Number.NaN,
     maxDisplacement: { value: load.maxDisplacement.value, at: load.maxDisplacement.at },
     maxVonMises: { value: load.maxVonMises.value, at: load.maxVonMises.at, entityId: load.maxVonMises.entityId },
     probes: readings.map((reading) => ({
@@ -91,6 +100,19 @@ export interface OverhangOptions {
   readonly bandsDeg?: readonly number[] | undefined;
 }
 
+/**
+ * Top of the build plate along the unit build direction: the largest dot(corner, b) over the corners of the plate's oriented bounds (exact for a box plate, an upper bound for other shapes).
+ * @invariant null when the plate entity is missing or not a 3D solid
+ */
+function plateTop(doc: CadDocument, am: AmBuildSettings): number | null {
+  const plate = Object.hasOwn(doc.entities, am.plateEntityId) ? doc.entities[am.plateEntityId] : undefined;
+  if (plate === undefined || !is3D(plate)) return null;
+  const { min, max } = rotatedEntityBounds(plate);
+  const length = len3(am.buildDirection);
+  const corners = [min[0], max[0]].flatMap((x) => [min[1], max[1]].flatMap((y) => [min[2], max[2]].map((z): Vec3 => [x, y, z])));
+  return maxOf(corners.map((corner) => dot3(corner, am.buildDirection) / length));
+}
+
 /** `check_am_overhang` of every built part along the case build direction, composed through `execute` (a refusal is listed with its code, never thrown). */
 export function overhangRows(
   doc: CadDocument,
@@ -99,6 +121,7 @@ export function overhangRows(
   options: OverhangOptions,
   ctx: ExecutionContext | undefined,
 ): Record<string, unknown>[] {
+  const plate = plateTop(doc, am);
   return buildPartsOf(analysis, am).map((id) => {
     const result: CommandResult = execute(
       doc,
@@ -108,6 +131,7 @@ export function overhangRows(
         buildDirection: am.buildDirection,
         ...(options.threshold === undefined ? {} : { threshold: options.threshold }),
         ...(options.bandsDeg === undefined ? {} : { bandsDeg: options.bandsDeg }),
+        ...(plate === null ? {} : { plate: { height: plate } }),
       },
       ctx,
     );
@@ -121,6 +145,7 @@ export function overhangRows(
       totalArea: data['totalArea'],
       downskinArea: data['downskinArea'],
       bands: data['bands'],
+      onPlate: data['onPlate'],
       belowThreshold: data['belowThreshold'],
       findings: data['findings'],
     };

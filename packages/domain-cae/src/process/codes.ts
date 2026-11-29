@@ -46,7 +46,7 @@ const REMEDIATION: Readonly<Record<string, string>> = {
   PRC_OVERHANG_BELOW_THRESHOLD:
     'add supports under the listed faces, re-orient the part (buildDirection) or redesign them; faces resting on the build plate itself also count when they are the lowest faces',
   PRC_REPORT_PARAMS_INVALID:
-    'curvature.probeIds: at least three distinct probes of this case that read one displacement component, with distinct positions along curvature.axis',
+    'curvature.probeIds: at least three distinct probes of this case that read one displacement component, with distinct positions along curvature.axis, all u_x / u_y / u_z; overhang bandsDeg 0..90 increasing and threshold { downskinDeg in (0, 90], source }',
   PRC_RESULTS_MISSING: 'run fea_mesh then fea_solve on this case first',
 };
 

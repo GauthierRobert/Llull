@@ -50,6 +50,47 @@ export interface BandArea {
 export interface AngleSample {
   readonly area: number;
   readonly angleDeg: number | null;
+  /** Height of the facet / face centre along the unit build direction (document units), when known: the plate test needs it. */
+  readonly level?: number;
+}
+
+/** The build plate: its top height along the unit build direction and the tolerance of "lies on it" (document units). */
+export interface PlateLevel {
+  readonly height: number;
+  readonly tolerance: number;
+}
+
+/** A horizontal ceiling is within this many degrees of 0 (the planar accuracy of TR-PRC-30). */
+const HORIZONTAL_DEG = 1e-6;
+
+/**
+ * Moves the facets that lie flat on the plate out of the downskin samples: a horizontal downward facet whose level is within the tolerance of the plate top rests on the plate
+ * and needs no support. Returns the remaining samples (the plate facets become non-downward) and the plate area.
+ */
+export function separatePlate(
+  samples: readonly AngleSample[],
+  plate: PlateLevel | undefined,
+): { samples: readonly AngleSample[]; onPlateArea: number } {
+  if (plate === undefined) return { samples, onPlateArea: 0 };
+  let onPlateArea = 0;
+  const kept = samples.map((sample): AngleSample => {
+    const flat = sample.angleDeg !== null && sample.angleDeg < HORIZONTAL_DEG;
+    if (!flat || sample.level === undefined || Math.abs(sample.level - plate.height) > plate.tolerance) return sample;
+    onPlateArea += sample.area;
+    return { area: sample.area, angleDeg: null };
+  });
+  return { samples: kept, onPlateArea };
+}
+
+/** Problem text of the band edges and the threshold (shared by check_am_overhang and process_report), with the parameter path, or null. */
+export function overhangInputProblem(
+  edges: readonly number[],
+  rule: { readonly downskinDeg: number; readonly source: string } | undefined,
+): { readonly path: 'bandsDeg' | 'threshold'; readonly message: string } | null {
+  if (!bandsValid(edges)) return { path: 'bandsDeg', message: 'bandsDeg must be strictly increasing, start at 0 and end at 90' };
+  if (rule !== undefined && (!(rule.downskinDeg > 0) || rule.downskinDeg > 90 || rule.source.trim() === ''))
+    return { path: 'threshold', message: 'threshold needs downskinDeg in (0, 90] and a non-blank source' };
+  return null;
 }
 
 /** Statistics of the samples of one group; null when none is downward-facing. */
@@ -81,28 +122,38 @@ export function faceStatistics(
   return { id, surface, area, downskinArea: down, facets, minDeg: min, maxDeg: max, meanDeg: weighted / down, belowThresholdArea: below };
 }
 
+/** Consecutive (from, to) pairs of the band edges. */
+const edgePairs = (edges: readonly number[]): [number, number][] => {
+  const pairs: [number, number][] = [];
+  let previous: number | null = null;
+  for (const edge of edges) {
+    if (previous !== null) pairs.push([previous, edge]);
+    previous = edge;
+  }
+  return pairs;
+};
+
 /**
  * Area per band `[edges[k], edges[k+1])` (the last band also holds its upper edge) of the downward-facing samples.
  * @invariant edges strictly increasing from 0 to 90 (checked by the caller); an angle within ANGLE_EPS_DEG below an edge belongs to the band above it
  */
 export function bandAreas(samples: readonly AngleSample[], edges: readonly number[]): BandArea[] {
-  const areas = edges.slice(1).map((to, k): BandArea => ({ fromDeg: edges[k] ?? 0, toDeg: to, area: 0 }));
-  const sums = areas.map(() => 0);
+  const bands = edgePairs(edges).map(([fromDeg, toDeg]) => ({ fromDeg, toDeg, area: 0 }));
   for (const { area, angleDeg } of samples) {
     if (angleDeg === null) continue;
-    let k = areas.length - 1;
-    while (k > 0 && angleDeg < (edges[k] ?? 0) - ANGLE_EPS_DEG) k--;
-    sums[k] = (sums[k] ?? 0) + area;
+    const band = [...bands].reverse().find((candidate) => angleDeg >= candidate.fromDeg - ANGLE_EPS_DEG) ?? bands[0];
+    if (band !== undefined) band.area += area;
   }
-  return areas.map((band, k) => ({ ...band, area: sums[k] ?? 0 }));
+  return bands;
 }
 
 /** True when `edges` is a strictly increasing list of at least two angles starting at 0 and ending at 90 degrees. */
-export const bandsValid = (edges: readonly number[]): boolean =>
+const bandsValid = (edges: readonly number[]): boolean =>
   edges.length >= 2 &&
-  edges[0] === 0 &&
-  edges[edges.length - 1] === 90 &&
-  edges.every((edge, k) => Number.isFinite(edge) && (k === 0 || edge > (edges[k - 1] ?? 0)));
+  edges.every((edge) => Number.isFinite(edge)) &&
+  edges.at(0) === 0 &&
+  edges.at(-1) === 90 &&
+  edgePairs(edges).every(([from, to]) => to > from);
 
 /** Area-weighted samples of tessellated triangles: area = |cross|/2 and the angle of the facet normal; degenerate facets are dropped. */
 export function triangleSamples(triangles: Iterable<Triangle>, build: Vec3): { sample: AngleSample; normal: Vec3 }[] {
@@ -112,7 +163,8 @@ export function triangleSamples(triangles: Iterable<Triangle>, build: Vec3): { s
     const length = len3(n);
     if (!(length > 0)) continue;
     const normal: Vec3 = [n[0] / length, n[1] / length, n[2] / length];
-    out.push({ sample: { area: length / 2, angleDeg: downskinAngleDeg(normal, build) }, normal });
+    const centre: Vec3 = [(a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3, (a[2] + b[2] + c[2]) / 3];
+    out.push({ sample: { area: length / 2, angleDeg: downskinAngleDeg(normal, build), level: dot3(centre, build) }, normal });
   }
   return out;
 }

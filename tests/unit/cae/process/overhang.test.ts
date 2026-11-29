@@ -3,7 +3,9 @@ import { describe, expect, it } from 'vitest';
 import { defaultContext } from '@core/commands/context';
 import { execute } from '@core/commands/registry';
 import type { ShapeTopology } from '@core/geometry/kernel';
+import type { FaceQueryPort } from '@core/geometry/kernelPorts';
 import { createEmptyDocument, type CadDocument } from '@core/model/types';
+import { bandAreas, separatePlate, triangleSamples } from '@cae/process/overhang';
 import { fakeKernel } from '../../../helpers/fakeKernel';
 import { must } from './support';
 
@@ -33,6 +35,7 @@ interface Data {
   facesTotal: number;
   findings: { code: string; severity: string; ids: string[] }[];
   belowThreshold: { area: number; faceCount: number; faceIds: string[] };
+  onPlate: { area: number; faceIds: string[] };
   status: string;
   reviewRequired: boolean;
 }
@@ -267,5 +270,141 @@ describe('check_am_overhang: refusals', () => {
     expect(result.affected).toEqual([]);
     expect(result.document).toEqual(before);
     expect(doc).toEqual(before);
+  });
+});
+
+describe('check_am_overhang: build plate', () => {
+  const rule = { downskinDeg: 45, source: 'owner rule' };
+  const box = (position: [number, number, number]): { doc: CadDocument; id: string } => {
+    const made = must(createEmptyDocument(), 'add_box', { size: [10, 10, 10], position, anchor: 'min' });
+    return { doc: made.doc, id: made.affected[0] ?? '' };
+  };
+
+  it('a box standing on the plate passes a 45 deg rule: its bottom is onPlate, not an overhang', () => {
+    const { doc, id } = box([0, 0, 0]);
+    const { data } = query(doc, { id, buildDirection: [0, 0, 1], threshold: rule, plate: { height: 0 } });
+    expect(data.status).toBe('pass');
+    expect(data.onPlate.area).toBeCloseTo(100, 9);
+    expect(data.onPlate.faceIds).toHaveLength(1);
+    expect(data.belowThreshold.faceCount).toBe(0);
+    expect(data.downskinArea).toBe(0);
+    expect(data.totalArea).toBeCloseTo(600, 9);
+    expect(query(doc, { id, buildDirection: [0, 0, 1], threshold: rule }).data.status).toBe('fail');
+  });
+
+  it('the same box lifted 2 above the plate fails: its bottom is a real ceiling; a tolerance covers a small gap', () => {
+    const { doc, id } = box([0, 0, 2]);
+    const lifted = query(doc, { id, buildDirection: [0, 0, 1], threshold: rule, plate: { height: 0 } }).data;
+    expect(lifted.status).toBe('fail');
+    expect(lifted.onPlate.area).toBe(0);
+    expect(query(doc, { id, buildDirection: [0, 0, 1], threshold: rule, plate: { height: 0, tolerance: 2 } }).data.status).toBe('pass');
+  });
+
+  it('the plate level is measured along the normalised build direction', () => {
+    const { doc, id } = box([0, 0, 0]);
+    expect(query(doc, { id, buildDirection: [0, 0, 4], threshold: rule, plate: { height: 0 } }).data.status).toBe('pass');
+  });
+
+  it('exact path: the face centre from the kernel gives the level; without face positions the facets are used and say why', () => {
+    const { doc, id } = box([0, 0, 0]);
+    const topology: ShapeTopology = {
+      solids: 1,
+      faces: [{ index: 0, surface: 'plane', area: 100, normal: [0, 0, -1] }],
+      edges: [],
+      vertices: 0,
+      volume: 1,
+    };
+    const base = fakeKernel({ topology });
+    const withDetails = Object.assign(base, {
+      faceQuery: {
+        faceDetails: () => [{ index: 0, surface: 'plane', area: 100, centroid: [5, 5, 0], samples: [] }],
+      } as unknown as FaceQueryPort,
+    });
+    const exact = query(
+      doc,
+      { id, buildDirection: [0, 0, 1], threshold: rule, plate: { height: 0 } },
+      { ...defaultContext(), kernel: withDetails },
+    ).data;
+    expect(exact.method).toBe('exact');
+    expect(exact.onPlate.faceIds).toEqual(['face:0']);
+    expect(exact.status).toBe('pass');
+    const bare = query(
+      doc,
+      { id, buildDirection: [0, 0, 1], threshold: rule, plate: { height: 0 } },
+      { ...defaultContext(), kernel: fakeKernel({ topology }) },
+    ).data;
+    expect(bare.method).toBe('mesh');
+    expect(bare.fallback).toContain('face positions');
+    const silent = Object.assign(fakeKernel({ topology }), { faceQuery: { faceDetails: () => null } as unknown as FaceQueryPort });
+    expect(
+      query(doc, { id, buildDirection: [0, 0, 1], plate: { height: 0 } }, { ...defaultContext(), kernel: silent }).data.fallback,
+    ).toContain('face positions');
+    const unleveled = Object.assign(fakeKernel({ topology }), { faceQuery: { faceDetails: () => [] } as unknown as FaceQueryPort });
+    expect(
+      query(doc, { id, buildDirection: [0, 0, 1], plate: { height: 0 } }, { ...defaultContext(), kernel: unleveled }).data.onPlate.area,
+    ).toBe(0);
+  });
+
+  it('refuses a negative tolerance', () => {
+    const { doc, id } = box([0, 0, 0]);
+    expect(execute(doc, 'check_am_overhang', { id, buildDirection: [0, 0, 1], plate: { height: 0, tolerance: -1 } }).rejected).toBe(true);
+  });
+});
+
+describe('check_am_overhang: exact path edge cases and helpers', () => {
+  const topology = (faces: ShapeTopology['faces']): ShapeTopology => ({ solids: 1, faces, edges: [], vertices: 0, volume: 1 });
+  const unit = (): { doc: CadDocument; id: string } => {
+    const made = must(createEmptyDocument(), 'add_box', { size: [2, 2, 2] });
+    return { doc: made.doc, id: made.affected[0] ?? '' };
+  };
+
+  it('a kernel that cannot build the solid, or a plane face without a normal, falls back to the facets', () => {
+    const { doc, id } = unit();
+    const none = query(doc, { id, buildDirection: [0, 0, 1] }, { ...defaultContext(), kernel: fakeKernel({ solid: null }) }).data;
+    expect(none.method).toBe('mesh');
+    expect(none.fallback).toContain('no exact topology');
+    const noNormal = query(
+      doc,
+      { id, buildDirection: [0, 0, 1] },
+      { ...defaultContext(), kernel: fakeKernel({ topology: topology([{ index: 0, surface: 'plane', area: 4 }]) }) },
+    ).data;
+    expect(noNormal.fallback).toContain('not planar');
+  });
+
+  it('an instance has no exact shape: its world triangles are read even with a kernel', () => {
+    const { doc, id } = unit();
+    const component = must(doc, 'create_component', { name: 'part', entityIds: [id] });
+    const instanceId = component.affected[0] ?? '';
+    const ctx = { ...defaultContext(), kernel: fakeKernel({ topology: topology([]) }) };
+    const { data } = query(component.doc, { id: instanceId, buildDirection: [0, 0, 1] }, ctx);
+    expect(data.method).toBe('mesh');
+    expect(data.fallback).toContain('instance');
+    expect(data.downskinArea).toBeCloseTo(4, 9);
+  });
+
+  it('a zero-area triangle is dropped; plate separation without a plate is the identity', () => {
+    const a: [number, number, number] = [0, 0, 0];
+    const kept = triangleSamples(
+      [
+        [a, a, [1, 0, 0]],
+        [a, [0, 1, 0], [1, 0, 0]],
+      ],
+      [0, 0, 1],
+    );
+    expect(kept).toHaveLength(1);
+    expect(kept[0]?.sample.level).toBeCloseTo(0, 12);
+    const samples = [{ area: 1, angleDeg: 0, level: 0 }];
+    expect(separatePlate(samples, undefined)).toEqual({ samples, onPlateArea: 0 });
+    expect(separatePlate([{ area: 1, angleDeg: 0 }], { height: 0, tolerance: 1 }).onPlateArea).toBe(0);
+    expect(separatePlate([{ area: 1, angleDeg: 30, level: 0 }], { height: 0, tolerance: 1 }).onPlateArea).toBe(0);
+    expect(
+      bandAreas(
+        [
+          { area: 3, angleDeg: 10 },
+          { area: 1, angleDeg: null },
+        ],
+        [0, 45, 90],
+      ).map((band) => band.area),
+    ).toEqual([3, 0]);
   });
 });

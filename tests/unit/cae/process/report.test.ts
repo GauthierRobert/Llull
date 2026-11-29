@@ -4,6 +4,10 @@ import { defaultContext } from '@core/commands/context';
 import { execute } from '@core/commands/registry';
 import type { CadDocument } from '@core/model/types';
 import { fitCurvature } from '@cae/process/curvature';
+import { curvatureRows, phaseRows } from '@cae/process/reportSections';
+import { amResultSets } from '@cae/process/results';
+import { evaluateProbes } from '@cae/results/probes';
+import { caseOf } from '@cae/shared/access';
 import { amBar, amFrd, must, solveBar, STRAIN, type AmBar } from './support';
 
 const KAPPA_BUILD = 0.002;
@@ -41,7 +45,7 @@ interface Report {
   phases: { name: string; step: number; maxDisplacement: { value: number }; probes: { value: number | null }[] }[];
   maxDistortion: { value: number; phase: string } | null;
   curvature: { phase: string; curvature: number | null; residualRms?: number; points: number }[] | null;
-  overhang: { id: string; status: string; method?: string; downskinArea?: number; code?: string }[] | null;
+  overhang: { id: string; status: string; method?: string; downskinArea?: number; code?: string; onPlate?: { area: number } }[] | null;
   status: string;
   unverified: boolean;
   unverifiedReasons: string[];
@@ -138,16 +142,47 @@ describe('process_report: case without results', () => {
     const bar = amBar({ release: true });
     const unset = report(bar.doc, { analysisId: bar.analysisId, overhang: {} }).data;
     expect(unset.overhang?.map((row) => [row.id, row.status])).toEqual([[bar.deposit, 'warn']]);
-    expect(unset.overhang?.[0]?.downskinArea).toBeCloseTo(4, 9);
+    expect(unset.overhang?.[0]?.downskinArea).toBe(0);
     const ruled = report(bar.doc, {
       analysisId: bar.analysisId,
       overhang: { threshold: { downskinDeg: 45, source: 'owner rule' }, bandsDeg: [0, 45, 90] },
     }).data;
-    expect(ruled.overhang?.[0]?.status).toBe('fail');
-    expect(ruled.status).toBe('fail');
-    const refusedRule = report(bar.doc, { analysisId: bar.analysisId, overhang: { threshold: { downskinDeg: 45, source: ' ' } } }).data;
-    expect(refusedRule.overhang?.[0]).toMatchObject({ status: 'refused', code: 'PRC_OVERHANG_INPUT_INVALID' });
-    expect(refusedRule.status).toBe('fail');
+    expect(ruled.overhang?.[0]?.status).toBe('pass');
+    expect(ruled.overhang?.[0]?.onPlate).toMatchObject({ area: 4 });
+    expect(ruled.status).toBe('pass');
+  });
+
+  it('a part lifted off the plate has a real ceiling: the rule fails and the report fails', () => {
+    const bar = amBar({ release: true });
+    const lifted = must(bar.doc, 'move_entities', { ids: [bar.deposit], delta: [0, 0, 3] }).doc;
+    const data = report(lifted, { analysisId: bar.analysisId, overhang: { threshold: { downskinDeg: 45, source: 'owner rule' } } }).data;
+    expect(data.overhang?.[0]?.status).toBe('fail');
+    expect(data.status).toBe('fail');
+  });
+});
+
+describe('process_report: overhang without a plate or a part entity', () => {
+  const without = (doc: CadDocument, id: string): CadDocument => ({
+    ...doc,
+    entities: Object.fromEntries(Object.entries(doc.entities).filter(([key]) => key !== id)),
+    order: doc.order.filter((key) => key !== id),
+  });
+
+  it('a missing plate entity gives no plate level; a missing built part is a refused row, not a throw', () => {
+    const bar = amBar({ release: true });
+    const noPlate = report(without(bar.doc, bar.plate), { analysisId: bar.analysisId, overhang: {} }).data;
+    expect(noPlate.overhang?.[0]?.status).toBe('warn');
+    expect(noPlate.overhang?.[0]?.downskinArea).toBeCloseTo(4, 9);
+    const noPart = report(without(bar.doc, bar.deposit), { analysisId: bar.analysisId, overhang: {} }).data;
+    expect(noPart.overhang?.[0]).toMatchObject({ status: 'refused', code: 'PRC_OVERHANG_INPUT_INVALID' });
+    expect(noPart.status).toBe('fail');
+  });
+
+  it('a solved case without probes still lists its phases', () => {
+    const bar = amBar({ release: true });
+    const solved = solveBar(bar, frd);
+    const { data } = report(solved.doc, { analysisId: bar.analysisId }, solved.ctx);
+    expect(data.phases.map((phase) => phase.step)).toEqual([7, 8]);
   });
 });
 
@@ -164,6 +199,37 @@ describe('process_report: refusals', () => {
     refused(bare.doc, { analysisId: bare.analysisId }, 'PRC_BUILD_SETUP_MISSING');
   });
 
+  it('an invalid overhang rule or bands refuse the whole report up front', () => {
+    const bar = amBar();
+    refused(
+      bar.doc,
+      { analysisId: bar.analysisId, overhang: { threshold: { downskinDeg: 45, source: ' ' } } },
+      'PRC_REPORT_PARAMS_INVALID',
+    );
+    refused(
+      bar.doc,
+      { analysisId: bar.analysisId, overhang: { threshold: { downskinDeg: 95, source: 'x' } } },
+      'PRC_REPORT_PARAMS_INVALID',
+    );
+    refused(bar.doc, { analysisId: bar.analysisId, overhang: { bandsDeg: [0, 60] } }, 'PRC_REPORT_PARAMS_INVALID');
+  });
+
+  it('curvature probes must read u_x, u_y or u_z: a u_mag probe is refused', () => {
+    const { bar, probes, doc } = probedBar();
+    const mag = must(doc, 'add_result_probe', { analysisId: bar.analysisId, name: 'mag', point: [2, 1, 0], quantity: 'u_mag' });
+    const { analysisId } = bar;
+    const three = [...probes.slice(0, 1), ...probes.slice(1, 2)];
+    refused(mag.doc, { analysisId, curvature: { probeIds: [...three, mag.affected[0] ?? ''], axis: 'x' } }, 'PRC_REPORT_PARAMS_INVALID');
+    const all = must(doc, 'add_result_probe', { analysisId, name: 'm1', point: [0, 1, 0], quantity: 'u_mag' });
+    const second = must(all.doc, 'add_result_probe', { analysisId, name: 'm2', point: [1, 1, 0], quantity: 'u_mag' });
+    const third = must(second.doc, 'add_result_probe', { analysisId, name: 'm3', point: [2, 1, 0], quantity: 'u_mag' });
+    refused(
+      third.doc,
+      { analysisId, curvature: { probeIds: [all.affected[0] ?? '', second.affected[0] ?? '', third.affected[0] ?? ''], axis: 'x' } },
+      'PRC_REPORT_PARAMS_INVALID',
+    );
+  });
+
   it('bad curvature requests: fewer than 3 probes, unknown probe, mixed components, one position', () => {
     const { bar, probes, doc } = probedBar();
     const { analysisId } = bar;
@@ -176,6 +242,31 @@ describe('process_report: refusals', () => {
       'PRC_REPORT_PARAMS_INVALID',
     );
     refused(doc, { analysisId, curvature: { probeIds: probes, axis: 'y' } }, 'PRC_REPORT_PARAMS_INVALID');
+  });
+});
+
+const trustedSummary = (solved: ReturnType<typeof solveBar>): NonNullable<ReturnType<typeof caseOf>>['results'] & object => {
+  const results = caseOf(solved.doc, [...(solved.doc.analysis?.caseOrder ?? [])][0] ?? '')?.results;
+  if (results === undefined) throw new Error('no results');
+  return results;
+};
+
+describe('phaseRows and curvatureRows', () => {
+  it('a result value of a heat-style set (no load case name) is ignored; a probe without a value in a phase gives curvature null', () => {
+    const { bar, probes, doc } = probedBar();
+    const solved = solveBar(bar, frd, doc);
+    const analysis = caseOf(solved.doc, bar.analysisId);
+    if (analysis === undefined || solved.doc.analysis === undefined) throw new Error('no case');
+    const readings = evaluateProbes(analysis, solved.mesh, solved.results, 1).map((reading, index) => ({
+      ...reading,
+      values: index === 0 ? [{ loadCase: null, step: 1, time: 0, value: 1 }] : reading.values,
+    }));
+    const summary = trustedSummary(solved);
+    const phases = phaseRows(amResultSets(analysis, solved.mesh, solved.results, 1), readings, summary);
+    expect(phases.map((phase) => phase.step)).toEqual([7, 8]);
+    expect(phases[0]?.probes[0]?.value).toBeNull();
+    const rows = curvatureRows(analysis, readings, { probeIds: probes, axis: 'x' }, 1, phases);
+    expect(rows.map((row) => row['curvature'])).toEqual([null, null]);
   });
 });
 
