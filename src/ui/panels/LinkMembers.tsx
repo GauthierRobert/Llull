@@ -14,6 +14,8 @@ export function LinkMembers({ link }: { link: DocumentLink }): React.ReactElemen
   const component = useStore((s) => s.document.components[link.componentId]);
   if (component === undefined || component.order.length === 0) return null;
   const hidden = new Set(link.overrides.hiddenEntityIds ?? []);
+  // Tiles merge many source entities into shared vertex buffers (no member id channel on the wire): hiding one member cannot be drawn.
+  const tiled = link.tiles !== undefined;
   const shown = component.order.slice(0, LINK_MEMBER_LIST_LIMIT);
   const toggle = (id: string): void => {
     const next = hidden.has(id) ? [...hidden].filter((other) => other !== id) : [...hidden, id];
@@ -21,23 +23,30 @@ export function LinkMembers({ link }: { link: DocumentLink }): React.ReactElemen
   };
   return (
     <details className="link-row__members" data-testid={`link-members-${link.id}`}>
-      <summary>{`Members (${component.order.length}${hidden.size > 0 ? `, ${hidden.size} hidden` : ''})`}</summary>
+      <summary>{`Members (${component.order.length}${hidden.size > 0 && !tiled ? `, ${hidden.size} hidden` : ''})`}</summary>
+      {tiled && (
+        <p className="panel__hint" data-testid={`link-members-tiled-${link.id}`}>
+          {`Per-member hiding is not available on tiled links (${component.order.length} members).`}
+        </p>
+      )}
       <ul className="panel__list" aria-label={`Members of ${link.name}`}>
         {shown.map((id) => {
-          const off = hidden.has(id);
+          const off = !tiled && hidden.has(id);
           const label = component.entities[id]?.name ?? id;
           return (
             <li key={id} className={`panel__row${off ? ' link-row--hidden' : ''}`}>
               <span title={id}>{label}</span>
-              <button
-                type="button"
-                className="icon-btn"
-                aria-pressed={off}
-                aria-label={`${off ? 'Show' : 'Hide'} member ${label} of ${link.name}`}
-                onClick={() => toggle(id)}
-              >
-                <Icon name={off ? 'eyeOff' : 'eye'} size={13} />
-              </button>
+              {!tiled && (
+                <button
+                  type="button"
+                  className="icon-btn"
+                  aria-pressed={off}
+                  aria-label={`${off ? 'Show' : 'Hide'} member ${label} of ${link.name}`}
+                  onClick={() => toggle(id)}
+                >
+                  <Icon name={off ? 'eyeOff' : 'eye'} size={13} />
+                </button>
+              )}
             </li>
           );
         })}

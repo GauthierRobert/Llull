@@ -391,7 +391,7 @@ export function Entities(): React.ReactElement {
         </group>
       ))}
 
-      <LinkTileSets links={tiledLinks} selectionSet={selectionSet} onSelect={handleSelect} />
+      <LinkTileSets links={tiledLinks} selectionSet={selectionSet} explodeOffsets={explodeOffsets} onSelect={handleSelect} />
 
       <LiveFxLayer renderGhost={renderGhost3D} />
       <PreviewLayer renderEntity={renderPreviewEntity} />
