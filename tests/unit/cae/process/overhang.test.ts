@@ -292,12 +292,43 @@ describe('check_am_overhang: build plate', () => {
     expect(query(doc, { id, buildDirection: [0, 0, 1], threshold: rule }).data.status).toBe('fail');
   });
 
-  it('the same box lifted 2 above the plate fails: its bottom is a real ceiling; a tolerance covers a small gap', () => {
+  it('the same box lifted 2 above the plate fails even at the largest tolerance; lifted 0.5 it rests within tolerance 1', () => {
     const { doc, id } = box([0, 0, 2]);
     const lifted = query(doc, { id, buildDirection: [0, 0, 1], threshold: rule, plate: { height: 0 } }).data;
     expect(lifted.status).toBe('fail');
     expect(lifted.onPlate.area).toBe(0);
-    expect(query(doc, { id, buildDirection: [0, 0, 1], threshold: rule, plate: { height: 0, tolerance: 2 } }).data.status).toBe('pass');
+    expect(query(doc, { id, buildDirection: [0, 0, 1], threshold: rule, plate: { height: 0, tolerance: 1 } }).data.status).toBe('fail');
+    const near = box([0, 0, 0.5]);
+    expect(
+      query(near.doc, { id: near.id, buildDirection: [0, 0, 1], threshold: rule, plate: { height: 0, tolerance: 1 } }).data.status,
+    ).toBe('pass');
+  });
+
+  it('a bridge ceiling is never onPlate: the plate test needs the part bottom too, and a tolerance above the cap is refused', () => {
+    // Arch built along +Y: feet at y 0, a bridge ceiling at y 3 between x 2 and 8.
+    const arch = must(createEmptyDocument(), 'extrude_profile', {
+      profile: [
+        [0, 0],
+        [2, 0],
+        [2, 3],
+        [8, 3],
+        [8, 0],
+        [10, 0],
+        [10, 4],
+        [0, 4],
+      ],
+      depth: 2,
+    });
+    const id = arch.affected[0] ?? '';
+    const wrong = query(arch.doc, { id, buildDirection: [0, 1, 0], threshold: rule, plate: { height: 3, tolerance: 1 } }).data;
+    expect(wrong.status).toBe('fail');
+    expect(wrong.onPlate.area).toBe(0);
+    const right = query(arch.doc, { id, buildDirection: [0, 1, 0], threshold: rule, plate: { height: 0, tolerance: 1 } }).data;
+    expect(right.status).toBe('fail');
+    expect(right.onPlate.area).toBeCloseTo((2 + 2) * 2, 9);
+    expect(right.belowThreshold.area).toBeCloseTo(6 * 2, 9);
+    const refusedBig = execute(arch.doc, 'check_am_overhang', { id, buildDirection: [0, 1, 0], plate: { height: 3, tolerance: 100 } });
+    expect(refusedBig.rejected).toBe(true);
   });
 
   it('the plate level is measured along the normalised build direction', () => {
@@ -395,8 +426,8 @@ describe('check_am_overhang: exact path edge cases and helpers', () => {
     expect(kept[0]?.sample.level).toBeCloseTo(0, 12);
     const samples = [{ area: 1, angleDeg: 0, level: 0 }];
     expect(separatePlate(samples, undefined)).toEqual({ samples, onPlateArea: 0 });
-    expect(separatePlate([{ area: 1, angleDeg: 0 }], { height: 0, tolerance: 1 }).onPlateArea).toBe(0);
-    expect(separatePlate([{ area: 1, angleDeg: 30, level: 0 }], { height: 0, tolerance: 1 }).onPlateArea).toBe(0);
+    expect(separatePlate([{ area: 1, angleDeg: 0 }], { height: 0, tolerance: 1, lowest: 0 }).onPlateArea).toBe(0);
+    expect(separatePlate([{ area: 1, angleDeg: 30, level: 0 }], { height: 0, tolerance: 1, lowest: 0 }).onPlateArea).toBe(0);
     expect(
       bandAreas(
         [

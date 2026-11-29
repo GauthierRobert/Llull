@@ -58,14 +58,16 @@ export interface AngleSample {
 export interface PlateLevel {
   readonly height: number;
   readonly tolerance: number;
+  /** Lowest facet / face level of the whole part along b: only the part's bottom can rest on the plate. */
+  readonly lowest: number;
 }
 
 /** A horizontal ceiling is within this many degrees of 0 (the planar accuracy of TR-PRC-30). */
 const HORIZONTAL_DEG = 1e-6;
 
 /**
- * Moves the facets that lie flat on the plate out of the downskin samples: a horizontal downward facet whose level is within the tolerance of the plate top rests on the plate
- * and needs no support. Returns the remaining samples (the plate facets become non-downward) and the plate area.
+ * Moves the facets that lie flat on the plate out of the downskin samples: a horizontal downward facet whose level is within the tolerance of the plate top AND of the part's lowest level rests on the plate
+ * and needs no support (a bridge or cavity ceiling is never at the part's bottom). The plate is assumed to cover the footprint of the part. Returns the remaining samples (the plate facets become non-downward) and the plate area.
  */
 export function separatePlate(
   samples: readonly AngleSample[],
@@ -75,7 +77,8 @@ export function separatePlate(
   let onPlateArea = 0;
   const kept = samples.map((sample): AngleSample => {
     const flat = sample.angleDeg !== null && sample.angleDeg < HORIZONTAL_DEG;
-    if (!flat || sample.level === undefined || Math.abs(sample.level - plate.height) > plate.tolerance) return sample;
+    if (!flat || sample.level === undefined) return sample;
+    if (Math.abs(sample.level - plate.height) > plate.tolerance || sample.level > plate.lowest + plate.tolerance) return sample;
     onPlateArea += sample.area;
     return { area: sample.area, angleDeg: null };
   });

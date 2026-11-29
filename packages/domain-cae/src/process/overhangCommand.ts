@@ -5,6 +5,7 @@ import { report } from '@core/commands/noop';
 import type { CommandResult } from '@core/commands/types';
 import { is3D } from '@core/model/types';
 import type { Vec3 } from '@core/model/vectors';
+import { minOf } from '@lib/arrayExtrema';
 import { len3 } from '@lib/vec3';
 import { prcRemediation, refusePrc } from './codes';
 import {
@@ -24,6 +25,8 @@ const MAX_LISTED_BELOW = 1000;
 const DEFAULT_MAX_FACES = 100;
 /** Named default of the plate-contact test, document units (float noise of a flat face). */
 const DEFAULT_PLATE_TOLERANCE = 1e-6;
+/** Largest plate tolerance accepted, document units: a larger one would let ceilings above the part's bottom pass for plate contact. */
+const MAX_PLATE_TOLERANCE = 1;
 const REVIEW_REASON =
   'Computed by llull, not approved: a geometric downskin check against the rule you gave (no thermal or scan-strategy model). A qualified person must review the support plan.';
 const CONVENTION =
@@ -92,11 +95,16 @@ export const checkAmOverhang = defineCommand({
         tolerance: z
           .number()
           .min(0)
+          .max(MAX_PLATE_TOLERANCE)
           .optional()
-          .describe('How close to that height a horizontal downward face must be to rest on the plate (default 1e-6 document units).'),
+          .describe(
+            'How close to that height, and to the lowest level of the part, a horizontal downward face must be to rest on the plate (default 1e-6, at most 1 document unit).',
+          ),
       })
       .optional()
-      .describe('The build plate: horizontal downward faces at this height are onPlate, not overhangs. Absent: nothing is excluded.'),
+      .describe(
+        'The build plate: horizontal downward faces at this height are onPlate, not overhangs. Assumes the plate covers the part footprint. Absent: nothing is excluded.',
+      ),
     source: z
       .enum(['auto', 'mesh'])
       .optional()
@@ -122,12 +130,16 @@ export const checkAmOverhang = defineCommand({
     const rule = params.threshold;
     const problem = overhangInputProblem(edges, rule);
     if (problem !== null) return invalid(problem.message, problem.path);
+    const surface = surfaceSource(doc, entity, build, ctx?.kernel, params.source === 'mesh', params.plate !== undefined);
+    const levels = surface.groups.flatMap((group) => group.samples.flatMap((sample) => (sample.level === undefined ? [] : [sample.level])));
     const plate: PlateLevel | undefined =
       params.plate === undefined
         ? undefined
-        : { height: params.plate.height, tolerance: params.plate.tolerance ?? DEFAULT_PLATE_TOLERANCE };
-
-    const surface = surfaceSource(doc, entity, build, ctx?.kernel, params.source === 'mesh', plate !== undefined);
+        : {
+            height: params.plate.height,
+            tolerance: params.plate.tolerance ?? DEFAULT_PLATE_TOLERANCE,
+            lowest: levels.length > 0 ? minOf(levels) : Number.POSITIVE_INFINITY,
+          };
     const groups = surface.groups.map((group) => ({ ...group, ...separatePlate(group.samples, plate) }));
     const samples: AngleSample[] = groups.flatMap((group) => group.samples);
     const onPlate = groups.filter((group) => group.onPlateArea > 0);

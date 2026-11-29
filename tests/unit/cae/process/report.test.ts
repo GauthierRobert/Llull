@@ -178,6 +178,14 @@ describe('process_report: overhang without a plate or a part entity', () => {
     expect(noPart.status).toBe('fail');
   });
 
+  it('no plate level is passed when the part footprint leaves the plate: the bottom stays a ceiling', () => {
+    const bar = amBar({ release: true });
+    const wide = must(bar.doc, 'move_entities', { ids: [bar.deposit], delta: [10, 0, 0] }).doc;
+    const data = report(wide, { analysisId: bar.analysisId, overhang: { threshold: { downskinDeg: 45, source: 'owner rule' } } }).data;
+    expect(data.overhang?.[0]?.status).toBe('fail');
+    expect(data.overhang?.[0]?.onPlate).toMatchObject({ area: 0 });
+  });
+
   it('a solved case without probes still lists its phases', () => {
     const bar = amBar({ release: true });
     const solved = solveBar(bar, frd);

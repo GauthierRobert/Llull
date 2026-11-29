@@ -8,8 +8,8 @@ import type { CadDocument } from '@core/model/types';
 import { is3D } from '@core/model/types';
 import type { Vec3 } from '@core/model/vectors';
 import { rotatedEntityBounds } from '@core/geometry/rotatedBounds';
-import { maxOf } from '@lib/arrayExtrema';
-import { dot3, len3 } from '@lib/vec3';
+import { maxOf, minOf } from '@lib/arrayExtrema';
+import { cross3, dot3, normalize3 } from '@lib/vec3';
 import { isRecord } from '@lib/isRecord';
 import { evaluateProbes, type ProbeReading } from '../results/probes';
 import { fitCurvature } from './curvature';
@@ -19,6 +19,9 @@ export interface CurvatureRequest {
   readonly probeIds: readonly string[];
   readonly axis: 'x' | 'y' | 'z';
 }
+
+/** Footprint containment slack, document units (a part flush with the plate edge). */
+const FOOTPRINT_SLACK = 1e-9;
 
 const AXIS = { x: 0, y: 1, z: 2 } as const;
 /** Probe quantities a curvature fit reads: one Cartesian displacement component (u_mag is not signed, u_radial is not along a fixed axis). */
@@ -40,7 +43,7 @@ export function curvatureProblem(analysis: AnalysisCase, request: CurvatureReque
 
 export interface PhaseRow {
   readonly name: string;
-  readonly step: number;
+  readonly step: number | null;
   readonly maxDisplacement: { readonly value: number; readonly at: readonly number[] } | null;
   readonly maxVonMises: { readonly value: number; readonly at: readonly number[]; readonly entityId: string } | null;
   readonly probes: readonly {
@@ -60,7 +63,7 @@ export function phaseRows(
 ): PhaseRow[] {
   return summary.loadCases.map((load) => ({
     name: load.name,
-    step: sets.find((set) => set.name === load.name)?.step.step ?? Number.NaN,
+    step: sets.find((set) => set.name === load.name)?.step.step ?? null,
     maxDisplacement: { value: load.maxDisplacement.value, at: load.maxDisplacement.at },
     maxVonMises: { value: load.maxVonMises.value, at: load.maxVonMises.at, entityId: load.maxVonMises.entityId },
     probes: readings.map((reading) => ({
@@ -100,17 +103,42 @@ export interface OverhangOptions {
   readonly bandsDeg?: readonly number[] | undefined;
 }
 
+const cornersOf = (doc: CadDocument, id: string): Vec3[] | null => {
+  const entity = Object.hasOwn(doc.entities, id) ? doc.entities[id] : undefined;
+  if (entity === undefined || !is3D(entity)) return null;
+  const { min, max } = rotatedEntityBounds(entity);
+  return [min[0], max[0]].flatMap((x) => [min[1], max[1]].flatMap((y) => [min[2], max[2]].map((z): Vec3 => [x, y, z])));
+};
+
+/** Two unit vectors orthogonal to the unit `b` and to each other. */
+function planeBasis(b: Vec3): [Vec3, Vec3] {
+  const helper: Vec3 = Math.abs(b[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0];
+  const u = normalize3(cross3(b, helper));
+  return [u, cross3(b, u)];
+}
+
 /**
- * Top of the build plate along the unit build direction: the largest dot(corner, b) over the corners of the plate's oriented bounds (exact for a box plate, an upper bound for other shapes).
- * @invariant null when the plate entity is missing or not a 3D solid
+ * Top of the build plate along the build direction for `partId`, or null when it cannot be stated: the largest dot(corner, b) over the corners of the plate's oriented
+ * bounds (exact for a box plate, an upper bound otherwise), only when the part's bounds projected orthogonally to b lie inside the plate's (the plate must cover the footprint).
+ * @invariant null when the plate or the part is missing / not a 3D solid, or the footprint of the part leaves the plate
  */
-function plateTop(doc: CadDocument, am: AmBuildSettings): number | null {
-  const plate = Object.hasOwn(doc.entities, am.plateEntityId) ? doc.entities[am.plateEntityId] : undefined;
-  if (plate === undefined || !is3D(plate)) return null;
-  const { min, max } = rotatedEntityBounds(plate);
-  const length = len3(am.buildDirection);
-  const corners = [min[0], max[0]].flatMap((x) => [min[1], max[1]].flatMap((y) => [min[2], max[2]].map((z): Vec3 => [x, y, z])));
-  return maxOf(corners.map((corner) => dot3(corner, am.buildDirection) / length));
+function plateTop(doc: CadDocument, am: AmBuildSettings, partId: string): number | null {
+  const plate = cornersOf(doc, am.plateEntityId);
+  const part = cornersOf(doc, partId);
+  if (plate === null || part === null) return null;
+  const b = normalize3(am.buildDirection);
+  const [u, v] = planeBasis(b);
+  const span = (corners: readonly Vec3[], axis: Vec3): [number, number] => {
+    const values = corners.map((corner) => dot3(corner, axis));
+    return [minOf(values), maxOf(values)];
+  };
+  const slack = FOOTPRINT_SLACK;
+  const inside = [u, v].every((axis) => {
+    const [partMin, partMax] = span(part, axis);
+    const [plateMin, plateMax] = span(plate, axis);
+    return partMin >= plateMin - slack && partMax <= plateMax + slack;
+  });
+  return inside ? maxOf(plate.map((corner) => dot3(corner, b))) : null;
 }
 
 /** `check_am_overhang` of every built part along the case build direction, composed through `execute` (a refusal is listed with its code, never thrown). */
@@ -121,8 +149,8 @@ export function overhangRows(
   options: OverhangOptions,
   ctx: ExecutionContext | undefined,
 ): Record<string, unknown>[] {
-  const plate = plateTop(doc, am);
   return buildPartsOf(analysis, am).map((id) => {
+    const plate = plateTop(doc, am, id);
     const result: CommandResult = execute(
       doc,
       'check_am_overhang',
