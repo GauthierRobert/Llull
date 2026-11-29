@@ -22,6 +22,7 @@ import type { MediaPort } from '../model/media';
 import type { EntityPropertyReader } from '../model/entityProperties';
 import type { FontProvider } from '../geometry/fontPort';
 import type { PointCloudPort } from '../model/pointCloud';
+import type { FlowFilePort } from '../model/flowFiles';
 import type { MeshAssetPort } from '../geometry/mesh/assets';
 import type { IdSource } from '../lib/id';
 import type { ReplayCache } from './history/replayCache';
@@ -317,6 +318,8 @@ export interface ExecutionContext {
   readonly fonts?: FontProvider | null;
   /** Point-cloud assets of this machine (plant 10, TR-SCN-02); null/absent = scan queries refuse with SCN_ASSET_UNAVAILABLE. */
   readonly pointClouds?: PointCloudPort | null;
+  /** Stored flow result files (slice / streamlines, 12 CFD; `render_view` overlay `cfd`); null/absent = that overlay draws nothing and says so. */
+  readonly flowFiles?: FlowFilePort | null;
   /** Content-addressed mesh asset store of this machine (07 MSH FR-MSH-02); null/absent = big meshes refuse with MESH_ASSET_UNAVAILABLE. */
   readonly meshAssets?: MeshAssetPort | null;
   /** Content-addressed image asset store of this machine (RV1 RV-M1 textures); null/absent = `import_texture fileKey` refuses with TEXTURE_ASSET_UNAVAILABLE. */

@@ -535,6 +535,16 @@
       "file": "domain-aero/src/cfd/resultFiles.ts",
       "match": "const vec3At = (floats: Float32Array, at: number): Vec3 =>",
       "reason": "LLSL / LLST decoder: the index is in bounds by construction (the file length and counts are checked before any read), so `?? 0` only satisfies noUncheckedIndexedAccess; a non-finite value is refused, not defaulted"
+    },
+    {
+      "file": "domain-aero/src/cfd/flowLayers.ts",
+      "match": "const [from, to] = [file.offsets[line] ?? 0, file.offsets[line + 1] ?? 0];",
+      "reason": "render of stored streamline polylines: offsets are validated by parseStreamlinesFile, the 0 only satisfies noUncheckedIndexedAccess; drawing, not a check input"
+    },
+    {
+      "file": "domain-aero/src/cfd/overlay.ts",
+      "match": "const height = view.size?.height ?? 600;",
+      "reason": "render_view overlay cfd: legend placement when the host gives no image size (the render default height); drawing, not an engineering input"
     }
   ]
 }
