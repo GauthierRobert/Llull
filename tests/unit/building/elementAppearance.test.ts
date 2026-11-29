@@ -4,6 +4,7 @@ import { execute } from '@core/commands/registry';
 import { deserializeDocument, serializeDocument } from '@core/commands/persistence/serialization';
 import { buildingErrors } from '@aec/building/validate';
 import { xy } from '../../helpers/xy';
+import { TYPE } from '../plant/structures/accessFixtures';
 
 function wallDoc(): CadDocument {
   return execute(createEmptyDocument(), 'draw_walls', { points: xy(0, 0, 5000, 0), height: 3000 }).document;
@@ -128,5 +129,49 @@ describe('set_element_appearance', () => {
       (file.document.building.elements['wall-1'] as Record<string, unknown>)['appearance'] = bad;
       expect(buildingErrors(file.document.building).join(' ')).toContain('building element wall-1: appearance');
     }
+  });
+
+  it('load_document refuses a file whose element carries a bad appearance (the validator is wired into loading)', () => {
+    const painted = execute(wallDoc(), 'set_element_appearance', { elementIds: ['wall-1'], appearance: 'painted' }).document;
+    const file = JSON.parse(serializeDocument(painted)) as {
+      document: { building: { elements: Record<string, Record<string, unknown>> } };
+    };
+    (file.document.building.elements['wall-1'] as Record<string, unknown>)['appearance'] = { libraryId: 'unobtainium' };
+    const empty = createEmptyDocument();
+    const result = execute(empty, 'load_document', { json: JSON.stringify(file) });
+    expect(result.document).toBe(empty);
+    expect(result.summary).toContain('building element wall-1: appearance');
+  });
+
+  it('keeps part appearances through update_access_platform', () => {
+    let doc = execute(createEmptyDocument(), 'set_units', { units: 'mm' }).document;
+    doc = execute(doc, 'add_level', { name: 'Grade', elevation: 0, height: 4000 }).document;
+    doc = execute(doc, 'add_access_platform', {
+      bounds: [
+        [0, 0],
+        [6000, 3000],
+      ],
+      topOffset: 3000,
+      gratingType: TYPE,
+      bearingBarDirection: [1, 0],
+      levelId: 'level-1',
+    }).document;
+    const parts = Object.values(doc.building?.elements ?? {}).filter(
+      (element) => 'assemblyId' in element && element.assemblyId === 'assembly-1',
+    );
+    expect(parts.length).toBeGreaterThan(0);
+    const painted = execute(doc, 'set_element_appearance', { elementIds: parts.map((part) => part.id), appearance: 'galvanised' });
+    expect(painted.rejected).not.toBe(true);
+    const again = execute(painted.document, 'update_access_platform', { assemblyId: 'assembly-1' });
+    expect(again.rejected).not.toBe(true);
+    const regenerated = Object.values(again.document.building?.elements ?? {}).filter(
+      (element) => 'assemblyId' in element && element.assemblyId === 'assembly-1',
+    );
+    expect(regenerated.length).toBe(parts.length);
+    for (const part of regenerated) expect(part.appearance).toEqual({ libraryId: 'galvanised' });
+    const wearers = regenerated
+      .flatMap((part) => part.entityIds)
+      .filter((id) => again.document.entities[id]?.appearance?.libraryId === 'galvanised');
+    expect(wearers.length).toBeGreaterThan(0);
   });
 });
