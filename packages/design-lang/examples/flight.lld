@@ -1,0 +1,18 @@
+# Quad X multirotor: a free airframe with four static-coefficient rotors, a cascaded flight controller and a hover scenario (nothing is flown)
+design quad units=mm
+param arm = 180mm
+param mass = 1.115
+
+add_box frame size=[100, 100, 100] position=[0, 0, 0]
+add_rigid_body quad_rb entityIds=[frame] id=frame massKg=mass inertiaKgM2=[0.012, 0.012, 0.022, 0, 0, 0]
+set_gravity _ gravity=[0, 0, -9.80665]
+add_rotor r1 body=frame id=r1 hub=[arm, -arm, 0] axis=[0, 0, 1] spin=ccw rpm=0 diameter=0.254 thrustCoefficient=0.1158 powerCoefficient=0.0466 source="UIUC apcsf_10x4.7 static, 4029 rpm"
+add_rotor r2 body=frame id=r2 hub=[-arm, arm, 0] axis=[0, 0, 1] spin=ccw rpm=0 diameter=0.254 thrustCoefficient=0.1158 powerCoefficient=0.0466 source="UIUC apcsf_10x4.7 static, 4029 rpm"
+add_rotor r3 body=frame id=r3 hub=[arm, arm, 0] axis=[0, 0, 1] spin=cw rpm=0 diameter=0.254 thrustCoefficient=0.1158 powerCoefficient=0.0466 source="UIUC apcsf_10x4.7 static, 4029 rpm"
+add_rotor r4 body=frame id=r4 hub=[-arm, -arm, 0] axis=[0, 0, 1] spin=cw rpm=0 diameter=0.254 thrustCoefficient=0.1158 powerCoefficient=0.0466 source="UIUC apcsf_10x4.7 static, 4029 rpm"
+add_flight_controller fc body=frame id=fc maxRpm=7000
+define_flight_scenario hover body=frame controller=fc id=hover durationS=4
+
+check inspect_dynamics path=bodies.frame.massKg expect == mass
+check inspect_dynamics path=bodies.frame.fixed expect == false
+check inspect_dynamics path=mobility.dof expect >= 0

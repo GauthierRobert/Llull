@@ -24,6 +24,7 @@ import { FastenersPanel } from '@ui/panels/fasteners/FastenersPanel';
 import { AnalysisPanel } from '@ui/panels/analysis/AnalysisPanel';
 import { AeroPanel } from '@ui/panels/aero/AeroPanel';
 import { FlowPanel } from '@ui/panels/flow/FlowPanel';
+import { FlightPanel } from '@ui/panels/flight/FlightPanel';
 import { PipeStressPanel } from '@ui/panels/pipeStress/PipeStressPanel';
 import { ScanPanel } from '@ui/panels/scan/ScanPanel';
 import { DataPanel } from '@ui/panels/twin/DataPanel';
@@ -49,6 +50,7 @@ const TAB_PANELS: Readonly<Record<SidebarTab, React.ComponentType<{ className?: 
   analysis: AnalysisPanel,
   aero: AeroPanel,
   flow: FlowPanel,
+  flight: FlightPanel,
   pipestress: PipeStressPanel,
   scan: ScanPanel,
   data: DataPanel,

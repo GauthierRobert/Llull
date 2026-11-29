@@ -39,6 +39,7 @@ import { CaptureRig } from './capture/CaptureRig';
 import { MechanismOverlay } from './MechanismOverlay';
 import { DynamicsLoadsOverlay } from './DynamicsLoadsOverlay';
 import { AeroOverlay } from './aero/AeroOverlay';
+import { FlightOverlay } from './flight/FlightOverlay';
 import { StructuralOverlay } from './structural/StructuralOverlay';
 import { PointClouds } from './PointClouds';
 import { FindingsOverlay } from './findings/FindingsOverlay';
@@ -196,6 +197,7 @@ function SceneContents({ orbitEnabled, gizmoMode, onDraggingChanged }: SceneCont
         <MechanismOverlay />
         <DynamicsLoadsOverlay />
         <AeroOverlay />
+        <FlightOverlay />
         <StructuralOverlay />
         <FindingsOverlay />
         <PortGlyphOverlay />

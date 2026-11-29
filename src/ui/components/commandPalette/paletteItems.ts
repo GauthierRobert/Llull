@@ -25,6 +25,7 @@ const TOOLSET_GROUPS = {
   measure: 'Measure',
   parametric: 'Parametric',
   assembly: 'Assembly',
+  flight: 'Flight dynamics',
   materials: 'Materials',
   'material-lab': 'Material lab',
   analysis: 'Analysis',

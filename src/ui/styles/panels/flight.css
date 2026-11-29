@@ -1,0 +1,64 @@
+/* Flight panel: run actions, verdict row, replay scrubber, check list. */
+
+.flight__actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: 0 var(--space-3) var(--space-2);
+}
+
+.flight__verdict {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+}
+
+.flight__verdict-meta {
+  color: var(--fg-subtle);
+  font-size: var(--text-xs);
+}
+
+.flight__warnings {
+  margin: 0;
+  padding: var(--space-2) var(--space-3) var(--space-2) var(--space-5);
+  color: var(--warning);
+  font-size: var(--text-xs);
+}
+
+.flight__scrub {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.flight__scrub input {
+  flex: 1 1 auto;
+}
+
+.flight__checks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.flight__check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.flight__check-name {
+  flex: 1 1 auto;
+  text-transform: capitalize;
+}
+
+.flight__check-value {
+  color: var(--fg-subtle);
+  font-variant-numeric: tabular-nums;
+}

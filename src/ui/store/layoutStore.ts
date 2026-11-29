@@ -25,6 +25,7 @@ const SIDEBAR_TABS = [
   'analysis',
   'aero',
   'flow',
+  'flight',
   'pipestress',
   'scan',
   'data',

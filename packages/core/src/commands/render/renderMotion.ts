@@ -105,7 +105,18 @@ export const renderMotion = defineCommand({
     direction: vec3('Custom viewing direction [x, y, z] from the scene toward the camera (Z-up); overrides `view`.').optional(),
     width: z.number().optional().describe('Width of ONE frame in pixels, clamped to [64, 2000]. Default 420.'),
     height: z.number().optional().describe('Height of ONE frame in pixels, clamped to [64, 2000]. Default 320.'),
-    duration: z.number().positive().max(600).optional().describe('Simulated seconds. Default: the largest of `times`, else 5.'),
+    flightScenario: z
+      .string()
+      .optional()
+      .describe(
+        "Id of a flight scenario (define_flight_scenario): replay the run_flight of it (controller in the loop) instead of simulate_motion. The duration is the scenario's; `timestep` / `sampleRate` are as run_flight.",
+      ),
+    duration: z
+      .number()
+      .positive()
+      .max(600)
+      .optional()
+      .describe('Simulated seconds. Default: the largest of `times`, else 5. Ignored with `flightScenario` (its own duration).'),
     timestep: z.number().min(1e-5).max(0.01).optional().describe('Integration step in seconds; default as simulate_motion.'),
     sampleRate: z
       .number()
@@ -125,25 +136,27 @@ export const renderMotion = defineCommand({
     if (traced.length > TRACE_COLORS.length) return fail(`trace names ${traced.length} bodies; at most ${TRACE_COLORS.length}`);
     const resolved = resolveRenderOptions(doc, { direction: params.direction });
     if ('error' in resolved) return fail(resolved.error);
-    const duration = params.duration ?? (params.times !== undefined ? Math.max(1e-3, maxOf(params.times)) : 5);
-    const late = (params.times ?? []).filter((time) => time > duration + 1e-9);
-    if (late.length > 0) return fail(`times ${late.join(', ')} exceed the duration ${duration} s`);
-    const simulate = ctx?.registry('simulate_motion');
-    if (simulate === undefined) return fail('simulate_motion is not registered (the dynamics plugin is not installed)');
-    const run = simulate.run(
-      doc,
-      {
-        duration,
-        detail: 'poses',
-        ...(params.timestep !== undefined ? { timestep: params.timestep } : {}),
-        ...(params.sampleRate !== undefined ? { sampleRate: params.sampleRate } : {}),
-      },
-      ctx,
-    );
+    const flown = params.flightScenario !== undefined;
+    const requested = params.duration ?? (params.times !== undefined ? Math.max(1e-3, maxOf(params.times)) : 5);
+    const late = (params.times ?? []).filter((time) => time > requested + 1e-9);
+    if (late.length > 0 && !flown) return fail(`times ${late.join(', ')} exceed the duration ${requested} s`);
+    const commandName = flown ? 'run_flight' : 'simulate_motion';
+    const source = ctx?.registry(commandName);
+    if (source === undefined) return fail(`${commandName} is not registered (the dynamics plugin is not installed)`);
+    const timing = {
+      ...(params.timestep !== undefined ? { timestep: params.timestep } : {}),
+      ...(params.sampleRate !== undefined ? { sampleRate: params.sampleRate } : {}),
+    };
+    const run = flown
+      ? source.run(doc, { scenario: params.flightScenario, detail: 'poses', ...timing }, ctx)
+      : source.run(doc, { duration: requested, detail: 'poses', ...timing }, ctx);
     const sim = run.data as MotionSimulation | undefined;
-    if (sim === undefined) return fail(run.summary.replace(/^simulate_motion:\s*/, 'the simulation did not run — '));
+    if (sim === undefined) return fail(run.summary.replace(new RegExp(`^${commandName}:\\s*`), 'the simulation did not run — '));
     const poses = sim.poses;
     if (poses === undefined || poses.times.length === 0) return fail('the simulation recorded no poses');
+    const duration = flown ? (poses.times[poses.times.length - 1] ?? requested) : requested;
+    const beyond = (params.times ?? []).filter((time) => time > duration + 1e-9);
+    if (flown && beyond.length > 0) return fail(`times ${beyond.join(', ')} exceed the flight duration ${duration} s`);
 
     const wanted = params.times ?? evenTimes(params.frames ?? DEFAULT_FRAMES, duration);
     const framePoses = wanted.map((time) => posesAtTime(poses, time));
