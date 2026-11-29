@@ -23,13 +23,10 @@ export interface RenameReport {
   readonly derived: readonly string[];
   /** Number of names rewritten. */
   readonly renamed: number;
-  /** The sweeps (entity as of the step) whose names were rewritten, by entity id. */
-  readonly sweeps: ReadonlyMap<string, TargetSweep>;
-}
-
-export interface TargetSweep {
-  readonly entity: SweepEntity;
-  readonly mapping: FaceMapping;
+  /** Number of steps whose params changed. */
+  readonly rewrittenSteps: number;
+  /** The distinct sweep states (as of the step) whose names were rewritten. */
+  readonly sweeps: ReadonlyMap<SweepEntity, FaceMapping>;
 }
 
 const FACE_TOKEN = /(?<![\w.:-])f\d+(?![\w.-])/;
@@ -52,7 +49,8 @@ export function pickedEntityIds(step: FeatureStep): string[] {
 export function renameSteps(steps: readonly FeatureStep[], targetOf: (step: FeatureStep) => StepTarget): RenameReport {
   const vanished: string[] = [];
   const derived: string[] = [];
-  const sweeps = new Map<string, TargetSweep>();
+  const sweeps = new Map<SweepEntity, FaceMapping>();
+  let rewrittenSteps = 0;
   let renamed = 0;
   const rewritten = steps.map((step) => {
     const names = faceNamesOf(step);
@@ -65,7 +63,8 @@ export function renameSteps(steps: readonly FeatureStep[], targetOf: (step: Feat
       for (const name of names) derived.push(`${label}: ${name}`);
       return step;
     }
-    sweeps.set(target.entity.id, { entity: target.entity, mapping: target.mapping });
+    sweeps.set(target.entity, target.mapping);
+    const before = renamed;
     const params = mapStringsAt(step.params, spec.names, (text) => {
       if (!isFaceName(text)) return text;
       const result = renameFaceNames(text, target.mapping);
@@ -73,14 +72,39 @@ export function renameSteps(steps: readonly FeatureStep[], targetOf: (step: Feat
       if (result.text !== text) renamed += 1;
       return result.text;
     });
+    if (renamed !== before) rewrittenSteps += 1;
     return { ...step, params };
   });
-  return { steps: rewritten, vanished, derived, renamed, sweeps };
+  return { steps: rewritten, vanished, derived, renamed, rewrittenSteps, sweeps };
 }
 
-/** `recipe <name>, <step id> (<command>): <name>` for every recipe step that holds a face name: a recipe's entity ids are its own, so they cannot be attributed to a sweep. */
+/** `<label>: <command> <name>` for every action of a recorded plan (`build_project`, nested loops included) that is a table command holding a face name. */
+function planActionNames(node: unknown, label: string, depth = 0): string[] {
+  if (depth > 16 || typeof node !== 'object' || node === null) return [];
+  if (Array.isArray(node)) return node.flatMap((item) => planActionNames(item, label, depth + 1));
+  const record = node as Record<string, unknown>;
+  const own =
+    typeof record['command'] === 'string'
+      ? faceNamesOf({ id: label, name: record['command'], params: record['params'] }).map(
+          (name) => `${label}: ${record['command']} ${name}`,
+        )
+      : [];
+  return [...own, ...planActionNames(record['actions'], label, depth + 1), ...planActionNames(record['step'], label, depth + 1)];
+}
+
+/** Names held by the plan actions of `steps` (a `build_project` step, e.g. one `squash_steps` wrote). */
+export function planNameHolders(steps: readonly FeatureStep[]): string[] {
+  return steps.flatMap((step) => (step.name === 'build_project' ? planActionNames(step.params, `${step.id} (build_project)`) : []));
+}
+
+/** Steps of `steps` that are suppressed (a replay skips them, so their picks cannot be attributed) and hold a face name. */
+export const suppressedNameHolders = (steps: readonly FeatureStep[]): string[] =>
+  steps.filter((step) => step.suppressed === true).flatMap((step) => faceNamesOf(step).map((name) => `${step.id} (${step.name}): ${name}`));
+
+/** `recipe <name>, <step id> (<command>): <name>` for every recipe step that holds a face name (a plan action included): a recipe's entity ids are its own, so they cannot be attributed to a sweep. */
 export function recipeNameHolders(recipes: CadDocument['recipes']): string[] {
-  return Object.entries(recipes).flatMap(([key, recipe]) =>
-    recipe.steps.flatMap((step) => faceNamesOf(step).map((name) => `recipe ${key}, ${step.id} (${step.name}): ${name}`)),
-  );
+  return Object.entries(recipes).flatMap(([key, recipe]) => [
+    ...recipe.steps.flatMap((step) => faceNamesOf(step).map((name) => `recipe ${key}, ${step.id} (${step.name}): ${name}`)),
+    ...planNameHolders(recipe.steps).map((line) => `recipe ${key}, ${line}`),
+  ]);
 }

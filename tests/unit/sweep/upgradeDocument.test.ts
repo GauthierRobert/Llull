@@ -51,7 +51,7 @@ const facesOf = (doc: CadDocument): number[] =>
   });
 
 /** Exact-kernel stand-in: names the faces of a fitted sweep f<k> by layout (area = ring edges held, caps last), edges e(f<j>|f<j+1>) at the seam position. */
-function namedKernel(options: { capArea?: number } = {}): GeometryKernel {
+function namedKernel(options: { capArea?: number; capEdge?: boolean } = {}): GeometryKernel {
   const topologyOf = (recipe: ShapeRecipe): ShapeTopology | null => {
     if (recipe.op !== 'solid' || recipe.entity.kind !== 'sweep') return null;
     const fit = fitSweepFaces(recipe.entity, fitToleranceOf(recipe.entity));
@@ -78,6 +78,20 @@ function namedKernel(options: { capArea?: number } = {}): GeometryKernel {
         degenerate: false,
       };
     });
+    if (options.capEdge === true) {
+      const at: [number, number, number] = [0, 1, 0];
+      edges.push({
+        index: edges.length,
+        name: `e(f0|f${lateral})`,
+        curve: 'bspline',
+        length: 1,
+        start: at,
+        end: at,
+        mid: at,
+        seam: false,
+        degenerate: false,
+      });
+    }
     return { solids: 1, faces, edges, vertices: 0, volume: 1 };
   };
   const stub = {
@@ -154,6 +168,8 @@ describe('sweep layout name mapping', () => {
     const step = picked('r1', 'fillet_edge', { id: 'x', edgeNames: ['e(f3|f4)'] });
     expect(recipeNameHolders({ r: { name: 'r', steps: [step] } })).toEqual(['recipe r, r1 (fillet_edge): e(f3|f4)']);
     expect(recipeNameHolders({ r: { name: 'r', steps: [picked('r2', 'add_box', { size: [1, 1, 1] })] } })).toEqual([]);
+    const plan = picked('r3', 'build_project', { actions: [{ command: 'fillet_edge', params: { id: 'x', edgeNames: ['f2'] } }] });
+    expect(recipeNameHolders({ r: { name: 'r', steps: [plan] } })).toEqual(['recipe r, r3 (build_project): fillet_edge f2']);
   });
 });
 
@@ -192,6 +208,16 @@ describe('layoutMismatches (the geometric check)', () => {
       edges: after.edges.map((edge) => ({ ...edge, name: edge.name?.replace(/^e\(f(\d+)\|f(\d+)\)$/, 'e(f$2|f$1)') })),
     };
     expect(layoutMismatches(before, reversed as unknown as ShapeTopology, mapping)).toEqual([]);
+  });
+
+  it('catches a swap of two joined faces when a cap edge pins which is which', () => {
+    const capped = (entity: SweepEntity): ShapeTopology => topology(entity, namedKernel({ capEdge: true }));
+    const [oldTop, newTop] = [capped(sweep), capped({ ...sweep, faceLayout: 'joined' })];
+    expect(layoutMismatches(oldTop, newTop, mapping)).toEqual([]);
+    const swap = (name: string | undefined): string | undefined =>
+      name?.replace(/f([01])(?!\d)/g, (_m, digit: string) => `f${1 - Number(digit)}`);
+    const swapped = { ...newTop, edges: newTop.edges.map((edge) => ({ ...edge, name: swap(edge.name) })) } as unknown as ShapeTopology;
+    expect(layoutMismatches(oldTop, swapped, mapping)?.join()).toContain('no edge e(f0|f8)');
   });
 
   it('cannot check a topology without persistent names', () => {
@@ -358,6 +384,66 @@ describe('upgrade_document', () => {
     expect((result.document.featureHistory[2]?.params as { edgeNames: string[] }).edgeNames).toEqual(['e(f3|f5)']);
   });
 
+  /** A context whose probe commands consume the sweep into a derived mesh (what a fillet on it leaves behind). */
+  const consumeContext = (command: string): ExecutionContext => {
+    const probe = defineCommand({
+      name: command,
+      description: 'test probe',
+      params: z.object({}),
+      run: (doc): CommandResult => {
+        const sweep = sweepsOf(doc)[0] as SweepEntity;
+        const { [sweep.id]: _gone, ...rest } = doc.entities;
+        const mesh = { ...sweep, id: 'result', kind: 'mesh', mesh: { vertices: [], indices: [] }, brep: { op: 'solid', entity: sweep } };
+        return {
+          document: { ...doc, entities: { ...rest, result: mesh as never }, order: ['result'] },
+          summary: 'consumed',
+          affected: ['result'],
+        };
+      },
+    });
+    const context = withKernel(namedKernel());
+    return { ...context, registry: (requested) => (requested === command ? (probe as never) : context.registry(requested)) };
+  };
+
+  it('renumbers names picked on a sweep that a later step consumed (a fillet leaves a mesh behind)', () => {
+    const old = oldDocWith((id) => [cfd('step-8', id, ['e(f11|f12)']), picked('step-9', 'consume_a', {})]);
+    expect(sweepsOf(old)).toHaveLength(1);
+    const consumed = { ...old, entities: {}, order: [] };
+    const result = run1(consumed, consumeContext('consume_a'));
+    expect(result.error, result.summary).toBeUndefined();
+    expect(refsOf(result.document, 1)).toEqual(['e(f0|f1)']);
+    expect(result.document.sweepFaceLayout).toBe('joined');
+    expect(result.summary).toContain('1 stored name(s) renumbered across 1 step(s)');
+  });
+
+  it('refuses a suppressed step that holds names (a replay skips it)', () => {
+    const old = oldDocWith((id) => [{ ...cfd('step-9', id, ['f13']), suppressed: true }]);
+    const result = run1(old);
+    expect(result.error?.code).toBe('UPG_SUPPRESSED_NAMES');
+    expect(result.document).toBe(old);
+    expect(result.summary).toContain('step-9 (set_cfd_boundary): f13');
+  });
+
+  it('refuses names inside a recorded plan (build_project, e.g. a squash_steps result), and upgrades a plan without names', () => {
+    const plan = (params: Record<string, unknown>) => (id: string) => [
+      picked('step-9', 'build_project', {
+        actions: [{ command: 'loop', step: { command: 'set_cfd_boundary', params: { entityId: id, ...params } } }],
+      }),
+    ];
+    const refused = run1(oldDocWith(plan({ faceRefs: ['f13'] })));
+    expect(refused.error?.code).toBe('UPG_PLAN_NAMES');
+    expect(refused.summary).toContain('step-9 (build_project): set_cfd_boundary f13');
+    expect(run1(oldDocWith(plan({ kind: 'wall' }))).error).toBeUndefined();
+    const base = legacy(execute(createEmptyDocument(), 'sweep_profile', PARAMS).document);
+    const merged = {
+      ...base,
+      featureHistory: [
+        { id: 'step-1', name: 'build_project', params: { actions: [{ command: 'sweep_profile', params: PARAMS }] }, suppressed: false },
+      ],
+    };
+    expect(run1(merged as CadDocument).error).toBeUndefined();
+  });
+
   it('refuses a stored name in a recipe', () => {
     const old = oldDocWith(() => []);
     const withRecipe = {
@@ -414,7 +500,7 @@ describe('upgrade_document', () => {
     const plain = legacy(execute(createEmptyDocument(), 'add_box', { size: [1, 1, 1] }).document);
     const result = run1(plain);
     expect(result.document.sweepFaceLayout).toBe('joined');
-    expect(result.summary).toContain('no fitted sweep');
+    expect(result.summary).toContain('no sweep in the document');
     expect(result.document.featureHistory.map((s) => s.name)).toEqual(['add_box']);
   });
 

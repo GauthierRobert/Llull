@@ -22,7 +22,15 @@ import { defineCommand, z } from '../schema';
 import { commandError, noop } from '../noop';
 import type { CommandResult, ExecutionContext } from '../types';
 import { noteReplayFailure, replayFailuresNote, replayHistory, type ReplayFailure } from '../history/replay';
-import { pickedEntityIds, recipeNameHolders, renameSteps, type RenameReport, type StepTarget } from './upgradeNames';
+import {
+  pickedEntityIds,
+  planNameHolders,
+  recipeNameHolders,
+  renameSteps,
+  suppressedNameHolders,
+  type RenameReport,
+  type StepTarget,
+} from './upgradeNames';
 
 const refuse = (doc: CadDocument, code: string, message: string, remediation: string, ids: readonly string[] = []): CommandResult => ({
   ...noop(doc, `upgrade_document refused (${code}): ${message}; document unchanged.`),
@@ -38,16 +46,20 @@ interface Replay {
   readonly failures: ReplayFailure[];
   /** The document each step ran on. */
   readonly before: ReadonlyMap<string, CadDocument>;
+  /** The params each step ran with (ids remapped, `=expr` resolved). */
+  readonly params: ReadonlyMap<string, unknown>;
 }
 
 function replayed(base: CadDocument, history: FeatureStep[], ctx: ExecutionContext): Replay {
   const failures: ReplayFailure[] = [];
   const before = new Map<string, CadDocument>();
+  const params = new Map<string, unknown>();
   const doc = replayHistory(base, history, ctx.registry, undefined, (event) => {
     before.set(event.step.id, event.before);
+    params.set(event.step.id, event.params);
     noteReplayFailure(failures, event);
   });
-  return { doc, failures, before };
+  return { doc, failures, before, params };
 }
 
 /** True when a leaf of the recipe `value` is a sweep entity: the body is derived from a sweep. */
@@ -61,7 +73,11 @@ function holdsSweep(value: unknown, depth = 0): boolean {
 const derivesFromSweep = (entity: Entity): boolean => entity.kind === 'mesh' && entity.brep !== undefined && holdsSweep(entity.brep);
 
 /** What the names of `step` were picked on, as of the document the step ran on (an entity consumed by a later step is still there). */
-function targetOf(step: FeatureStep, before: CadDocument | undefined, mappings: ReadonlyMap<string, FaceMapping>): StepTarget {
+function targetOf(
+  step: FeatureStep,
+  before: CadDocument | undefined,
+  mappingOf: (sweep: SweepEntity) => FaceMapping | undefined,
+): StepTarget {
   const picked = pickedEntityIds(step).flatMap((id) => {
     const entity = before?.entities[id];
     return entity === undefined ? [] : [entity];
@@ -69,7 +85,7 @@ function targetOf(step: FeatureStep, before: CadDocument | undefined, mappings: 
   const sweeps = picked.filter((entity): entity is SweepEntity => entity.kind === 'sweep' && needsFittedFaces(entity));
   if (picked.length > 1 && (sweeps.length > 0 || picked.some(derivesFromSweep))) return { kind: 'derived' };
   const [sweep] = sweeps;
-  const mapping = sweep === undefined ? undefined : mappings.get(sweep.id);
+  const mapping = sweep === undefined ? undefined : mappingOf(sweep);
   if (sweep !== undefined && mapping !== undefined) return { kind: 'sweep', entity: sweep, mapping };
   return picked.some(derivesFromSweep) ? { kind: 'derived' } : null;
 }
@@ -109,7 +125,7 @@ function nameCheckProblem(doc: CadDocument, report: RenameReport, ctx: Execution
       'Retry with the native exact kernel (llull --kernel occt-native), or remove the stored names (edit_step_params) and upgrade.',
     );
   if (ctx.kernel === null) return needs('there is no geometry kernel to check the mapping against exact topology');
-  for (const { entity, mapping } of report.sweeps.values()) {
+  for (const [entity, mapping] of report.sweeps) {
     const before = topologyOf(ctx.kernel, entity);
     const after = topologyOf(ctx.kernel, { ...entity, faceLayout: 'joined' });
     const problems = before === null || after === null ? null : layoutMismatches(before, after, mapping);
@@ -133,17 +149,32 @@ const newFailures = (before: Replay, failures: readonly ReplayFailure[]): Replay
   return failures.filter((failure) => !known.has(failure.stepId));
 };
 
+/** Every fitted sweep state seen while the history ran (a sweep a fillet consumed is gone from the final document), one object per distinct content. */
+function sweepStates(documents: Iterable<CadDocument>): SweepEntity[] {
+  const byContent = new Map<string, SweepEntity>();
+  for (const document of documents)
+    for (const entity of Object.values(document.entities))
+      if (entity.kind === 'sweep' && needsFittedFaces(entity)) {
+        const key = JSON.stringify(entity);
+        if (!byContent.has(key)) byContent.set(key, entity);
+      }
+  return [...byContent.values()];
+}
+
+const markerOnly = (marked: CadDocument, why: string): CommandResult => ({
+  document: marked,
+  summary: `upgrade_document: set sweepFaceLayout 'joined' (${why}; later fitted sweeps join their ring-edge faces).`,
+  affected: [],
+});
+
 function upgrade(doc: CadDocument, ctx: ExecutionContext): CommandResult {
-  const sweeps = Object.values(doc.entities).filter((e): e is SweepEntity => e.kind === 'sweep' && needsFittedFaces(e));
   const marked: CadDocument = { ...doc, sweepFaceLayout: 'joined' };
-  if (sweeps.length === 0)
-    return {
-      document: marked,
-      summary:
-        "upgrade_document: set sweepFaceLayout 'joined' (no fitted sweep in the document; later fitted sweeps join their ring-edge faces).",
-      affected: [],
-    };
-  const holders = recipeNameHolders(doc.recipes);
+  // A sweep a fillet consumed is not in the final document: only a history that never names a sweep can skip the replay.
+  const mayHoldSweep =
+    Object.values(doc.entities).some((e) => e.kind === 'sweep') ||
+    JSON.stringify([doc.featureHistory, doc.recipes]).includes('sweep_profile');
+  if (!mayHoldSweep) return markerOnly(marked, 'no sweep in the document or its history');
+  const holders = [...recipeNameHolders(doc.recipes)];
   if (holders.length > 0)
     return refuse(
       doc,
@@ -153,7 +184,26 @@ function upgrade(doc: CadDocument, ctx: ExecutionContext): CommandResult {
     );
   const refusal = kernelRefusal(doc, doc.featureHistory, ctx);
   if (refusal !== null) return refuse(doc, 'UPG_KERNEL_REQUIRED', refusal, 'Retry once the geometry kernel is available.');
-  const mappings = new Map<string, FaceMapping>();
+  const old = replayed(doc, doc.featureHistory, ctx);
+  const sweeps = sweepStates([doc, ...old.before.values()]);
+  if (sweeps.length === 0) return markerOnly(marked, 'no fitted sweep in the document or its history');
+  const unattributable = [...suppressedNameHolders(doc.featureHistory)];
+  if (unattributable.length > 0)
+    return refuse(
+      doc,
+      'UPG_SUPPRESSED_NAMES',
+      `${unattributable.length} suppressed step(s) hold persistent face names, which a replay skips, so they cannot be attributed to a sweep: ${listed(unattributable)}`,
+      'Unsuppress the steps (set_step_suppressed) and upgrade again, or remove their names (edit_step_params).',
+    );
+  const plans = planNameHolders(doc.featureHistory);
+  if (plans.length > 0)
+    return refuse(
+      doc,
+      'UPG_PLAN_NAMES',
+      `${plans.length} plan action(s) (a build_project step, e.g. from squash_steps) hold persistent face names, which are not rewritten inside a plan: ${listed(plans)}`,
+      'Remove those names from the plan (edit_step_params) or undo the squash, then upgrade again.',
+    );
+  const mappings = new Map<SweepEntity, FaceMapping>();
   for (const sweep of sweeps) {
     const mapping = sweepFaceMapping(sweep);
     if (mapping === null)
@@ -164,10 +214,17 @@ function upgrade(doc: CadDocument, ctx: ExecutionContext): CommandResult {
         'Fix the sweep (check_sweep_loft says why it cannot be fitted), then upgrade again.',
         [sweep.id],
       );
-    mappings.set(sweep.id, mapping);
+    mappings.set(sweep, mapping);
   }
-  const old = replayed(doc, doc.featureHistory, ctx);
-  const report = renameSteps(doc.featureHistory, (step) => targetOf(step, old.before.get(step.id), mappings));
+  const canonical = new Map(sweeps.map((sweep) => [JSON.stringify(sweep), sweep]));
+  const mappingOf = (sweep: SweepEntity): FaceMapping | undefined => {
+    const known = canonical.get(JSON.stringify(sweep));
+    return known === undefined ? undefined : mappings.get(known);
+  };
+  const report = renameSteps(doc.featureHistory, (step) => {
+    const target = targetOf({ ...step, params: old.params.get(step.id) ?? step.params }, old.before.get(step.id), mappingOf);
+    return target?.kind === 'sweep' ? { ...target, entity: canonical.get(JSON.stringify(target.entity)) ?? target.entity } : target;
+  });
   const problem = renameProblem(doc, report) ?? nameCheckProblem(doc, report, ctx);
   if (problem !== null) return problem;
   const next = replayed(marked, [...report.steps], ctx);
@@ -200,7 +257,7 @@ function upgrade(doc: CadDocument, ctx: ExecutionContext): CommandResult {
     document: next.doc,
     summary:
       `upgrade_document: ${sweeps.length} fitted sweep(s) re-fitted on the joined layout; ${report.renamed} stored name(s) renumbered across ` +
-      `${report.steps.length} step(s) (names on bodies that are not sweeps untouched); no step recorded.`,
+      `${report.rewrittenSteps} step(s) (names on bodies that are not sweeps untouched); no step recorded.`,
     affected,
   };
 }
