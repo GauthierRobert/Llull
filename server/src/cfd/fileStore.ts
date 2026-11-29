@@ -6,7 +6,7 @@
  */
 
 import { createHash, randomUUID } from 'node:crypto';
-import { appendFileSync, createReadStream, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { createReadStream, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { copyFile, link, open, rename, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { sha256Hex } from '../sha256';
@@ -127,7 +127,12 @@ export function cfdFileStore(artifactDirectory: string): CfdFileStore {
     tag(hash, resultsHash, kind) {
       if (!HASH.test(hash) || !HASH.test(resultsHash)) return;
       if (this.owners(hash).some((owner) => owner.resultsHash === resultsHash && owner.kind === kind)) return;
-      appendFileSync(ownersOf(hash), `${resultsHash} ${kind}\n`);
+      // rewritten whole through a temp file and a rename (like `put`): a torn append can never glue two owners together
+      const lines = [...this.owners(hash), { resultsHash, kind }].map((owner) => `${owner.resultsHash} ${owner.kind}\n`).join('');
+      const partial = `${ownersOf(hash)}.${process.pid}.tmp`;
+      mkdirSync(directory, { recursive: true });
+      writeFileSync(partial, lines);
+      renameSync(partial, ownersOf(hash));
     },
     owners(hash) {
       if (!HASH.test(hash)) return [];

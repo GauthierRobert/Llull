@@ -27,6 +27,13 @@ describe('defaultFlowFilePort', () => {
     store.tag(hash, RESULT, 'slice');
     store.tag(hash, 'f'.repeat(64), 'streamlines');
     store.tag('not a hash', RESULT, 'slice');
+    // a torn earlier write (no trailing newline) cannot swallow the next owner: the list is rewritten whole
+    writeFileSync(path.join(store.directory, `${'b2'.repeat(32)}.owners`), `${RESULT} slice`);
+    store.tag('b2'.repeat(32), 'f'.repeat(64), 'streamlines');
+    expect(store.owners('b2'.repeat(32))).toEqual([
+      { resultsHash: RESULT, kind: 'slice' },
+      { resultsHash: 'f'.repeat(64), kind: 'streamlines' },
+    ]);
     const port = defaultFlowFilePort();
     const read = port.get(hash);
     expect(read.ok && Buffer.from(read.bytes).toString()).toBe('LLSL-bytes');

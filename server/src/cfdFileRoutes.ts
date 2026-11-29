@@ -13,7 +13,6 @@ import { guardRead } from './security';
 
 const HASH = /^[0-9a-f]{64}$/;
 /** Named cap: the largest result file served (a slice is at most 512 x 512 floats; streamlines at most 4096 seeds of 20000 steps). */
-export { MAX_CFD_FILE_BYTES };
 const MAGICS = ['LLSL', 'LLST'];
 
 export function buildCfdFileRouter(restLimiter: RequestHandler): Router {

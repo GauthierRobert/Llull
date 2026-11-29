@@ -12,8 +12,7 @@ const cacheDir = vi.hoisted(() => {
 });
 
 import { app } from '../src/index';
-import { cfdFileStore } from '../src/cfd/fileStore';
-import { MAX_CFD_FILE_BYTES } from '../src/cfdFileRoutes';
+import { cfdFileStore, MAX_CFD_FILE_BYTES } from '../src/cfd/fileStore';
 import { defaultFeArtifactStore } from '../src/fea/artifactStore';
 
 const TOKEN = 'secret-token';
