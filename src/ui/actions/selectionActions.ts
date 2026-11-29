@@ -15,7 +15,10 @@ import { isEntityOnLockedLayer } from '@ui/viewport/entityVisibility';
 function editableSelection(withMembers = false): string[] {
   const { document } = useStore.getState();
   const { selection, entities, layers } = document;
-  const ids = withMembers ? selection.filter((id) => isSelectableRef(document, id)) : selectedEntityIds(selection, entities);
+  const plain = selectedEntityIds(selection, entities);
+  const ids = withMembers
+    ? selection.filter((id) => plain.includes(id) || (parseInstanceMemberId(id) !== null && isSelectableRef(document, id)))
+    : plain;
   return ids.filter((id) => {
     const entity = entities[id];
     if (entity !== undefined) return !isEntityOnLockedLayer(entity, layers);
