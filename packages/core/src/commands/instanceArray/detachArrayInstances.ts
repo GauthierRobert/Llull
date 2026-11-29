@@ -8,9 +8,8 @@
 import { z, defineCommand } from '../schema';
 import { MAX_BATCH_IDS } from '../limits';
 import { changed, noop } from '../noop';
-import { decodedTransforms } from '../../geometry/instanceArrays';
+import { decodedTransforms, isLiveMember } from '../../geometry/instanceArrays';
 import { detachMembers } from './memberEdit';
-import { isLiveMember } from '../../geometry/instanceArrays';
 import { liveMemberCount } from '../../model/instanceArray';
 import type { CommandResult } from '../types';
 

@@ -46,10 +46,12 @@ export function visibleInstanceArrays(
   return Object.values(arrays ?? {}).filter((array) => layers[array.layerId]?.visible !== false && !hiddenLayerIds.has(array.layerId));
 }
 
-/** `tiers` with the removed (omitted) members culled, so no tier draws or picks them; returns `tiers`. */
+/** A copy of `tiers` with the removed (omitted) members culled, so no tier draws or picks them; `tiers` (the hysteresis buffer) is left as assigned. */
 export function cullOmitted(tiers: Uint8Array, omitted: ReadonlySet<number>): Uint8Array {
-  for (const index of omitted) if (index < tiers.length) tiers[index] = TIER_CULLED;
-  return tiers;
+  if (omitted.size === 0) return tiers;
+  const culled = tiers.slice();
+  for (const index of omitted) if (index < culled.length) culled[index] = TIER_CULLED;
+  return culled;
 }
 
 export interface TierOptions {

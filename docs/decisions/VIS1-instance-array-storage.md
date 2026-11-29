@@ -114,7 +114,7 @@ graph before a single triangle exists, and 234 B of JSON per bolt that differs f
    `memberAsInstance`, `isSelectableRef`, `planScene`, scene bounds, BOM (count = live members), clash targets, `export_gltf` / OBJ / STL / 3MF / STEP / IGES
    member selection, `export_code`, USD, realistic scene rows, review style and viewpoint visibility counts, the viewport tiers (`cullOmitted`) and the
    Properties panel; each has a test in `tests/unit/instanceArrayDetach.test.ts` (readers) or the component suite (viewport).
-   Delete drops the refs of a removed member (selection, viewpoint `selection` / `visibility.exceptions`, issue `entityIds`; a `clashKey` with that side is
+   Review refs are input state that replay carries unchanged: suppressing or deleting a detach / move step leaves the refs on the vanished `instance-<step>.<k>` (`check_review` reports them missing), and suppressing a delete does not restore the refs it dropped. Never a wrong member, but refs can be lost. Delete drops the refs of a removed member (selection, viewpoint `selection` / `visibility.exceptions`, issue `entityIds`; a `clashKey` with that side is
    dropped); detach / move replaces them by the id of the `instance-<step>.<k>` the member became (`clashKey` rebuilt and re-sorted), so selection after a
    move holds the new instance. `affected` of delete / detach also lists the array id. Only selection and review hold member refs today; plant
    `array_member` data (not built) must go through `memberEdit.ts`. New instances keep the member's world transform, scale, layer, colour and material
