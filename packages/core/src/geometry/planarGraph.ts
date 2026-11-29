@@ -65,11 +65,12 @@ function contactsOf(i: PlanarSegment, j: PlanarSegment, tolerance: number): Cont
 /** Distinct split points of one call at most (a dense grid or a star of lines has quadratically many). */
 export const MAX_SPLIT_POINTS = 50_000;
 
-/** Split points and the contacts that join them: point ids index `points`; `joins` pairs the two points of one real contact. */
+/** Split points and the contacts that join them: point ids index `points`; `parent` unites the two points of every real contact. */
 interface Arrangement {
   readonly points: Split[];
   readonly bySegment: number[][];
-  readonly joins: Array<readonly [number, number]>;
+  /** Union-find parent of every point: contact pairs are united as they are found (never stored). */
+  readonly parent: number[];
 }
 
 /**
@@ -80,6 +81,13 @@ interface Arrangement {
 function arrange(segments: readonly PlanarSegment[], tolerance: number): Arrangement | null {
   const lengths = segments.map((segment) => Math.hypot(segment.b[0] - segment.a[0], segment.b[1] - segment.a[1]));
   const points: Split[] = [];
+  const parent: number[] = [];
+  const find = (x: number): number => {
+    let root = x;
+    while (parent[root] !== root) root = parent[root] as number;
+    for (let at = x; parent[at] !== root; ) [parent[at], at] = [root, parent[at] as number];
+    return root;
+  };
   const bySegment = segments.map((): number[] => []);
   const keyed = segments.map((): Map<number, number> => new Map());
   const pointOf = (index: number, t: number): number => {
@@ -87,6 +95,7 @@ function arrange(segments: readonly PlanarSegment[], tolerance: number): Arrange
     const known = (keyed[index] as Map<number, number>).get(key);
     if (known !== undefined) return known;
     points.push({ segment: index, t });
+    parent.push(points.length - 1);
     (keyed[index] as Map<number, number>).set(key, points.length - 1);
     (bySegment[index] as number[]).push(points.length - 1);
     return points.length - 1;
@@ -95,7 +104,6 @@ function arrange(segments: readonly PlanarSegment[], tolerance: number): Arrange
     pointOf(index, 0);
     pointOf(index, 1);
   });
-  const joins: Array<readonly [number, number]> = [];
   const minX = segments.map((segment) => Math.min(segment.a[0], segment.b[0]));
   const maxX = segments.map((segment) => Math.max(segment.a[0], segment.b[0]));
   const sorted = segments.map((_, index) => index).sort((p, q) => (minX[p] as number) - (minX[q] as number));
@@ -106,30 +114,24 @@ function arrange(segments: readonly PlanarSegment[], tolerance: number): Arrange
       if ((minX[j] as number) > (maxX[i] as number) + tolerance) break;
       const [first, second] = [segments[i] as PlanarSegment, segments[j] as PlanarSegment];
       if (!boxOverlap(first, second, tolerance)) continue;
-      for (const [ti, tj] of contactsOf(first, second, tolerance)) joins.push([pointOf(i, ti), pointOf(j, tj)]);
+      for (const [ti, tj] of contactsOf(first, second, tolerance)) {
+        const [rp, rq] = [find(pointOf(i, ti)), find(pointOf(j, tj))];
+        if (rp !== rq) parent[Math.max(rp, rq)] = Math.min(rp, rq);
+      }
       if (points.length > MAX_SPLIT_POINTS) return null;
     }
   }
-  return { points, bySegment, joins };
+  return { points, bySegment, parent };
 }
 
 /** Vertex of every split point: points are the same vertex only when a contact joined them (no merging of unrelated nearby points). */
-function mergeContacts(
-  points: readonly Split[],
-  located: readonly Vec2[],
-  joins: Arrangement['joins'],
-): { ids: number[]; vertices: Vec2[] } {
-  const parent = points.map((_, index) => index);
+function mergeContacts(points: readonly Split[], located: readonly Vec2[], parent: number[]): { ids: number[]; vertices: Vec2[] } {
   const find = (x: number): number => {
     let root = x;
     while (parent[root] !== root) root = parent[root] as number;
     for (let at = x; parent[at] !== root; ) [parent[at], at] = [root, parent[at] as number];
     return root;
   };
-  for (const [p, q] of joins) {
-    const [rp, rq] = [find(p), find(q)];
-    if (rp !== rq) parent[Math.max(rp, rq)] = Math.min(rp, rq);
-  }
   const vertexOfRoot = new Map<number, number>();
   const vertices: Vec2[] = [];
   const ids = points.map((_, index) => {
@@ -152,9 +154,9 @@ function mergeContacts(
 export function buildPlanarGraph(segments: readonly PlanarSegment[], tolerance: number): PlanarGraph | null {
   const arrangement = arrange(segments, tolerance);
   if (arrangement === null) return null;
-  const { points, bySegment, joins } = arrangement;
+  const { points, bySegment, parent } = arrangement;
   const located = points.map(({ segment, t }) => pointAt(segments[segment] as PlanarSegment, t));
-  const { ids, vertices } = mergeContacts(points, located, joins);
+  const { ids, vertices } = mergeContacts(points, located, parent);
   const edges: PlanarEdge[] = [];
   const seen = new Set<string>();
   bySegment.forEach((list, segment) => {
