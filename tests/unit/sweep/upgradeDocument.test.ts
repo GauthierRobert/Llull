@@ -57,7 +57,7 @@ const facesOf = (doc: CadDocument): number[] =>
   });
 
 /** Exact-kernel stand-in: names the faces of a fitted sweep f<k> by layout (area = ring edges held, caps last), edges e(f<j>|f<j+1>) at the seam position. */
-function namedKernel(options: { capArea?: number; capEdge?: boolean; uncapped?: boolean; doubled?: boolean } = {}): GeometryKernel {
+function namedKernel(options: { capArea?: number; capEdge?: boolean; uncapped?: boolean; noSeams?: boolean } = {}): GeometryKernel {
   const topologyOf = (recipe: ShapeRecipe): ShapeTopology | null => {
     if (recipe.op !== 'solid' || recipe.entity.kind !== 'sweep') return null;
     const fit = fitSweepFaces(recipe.entity, fitToleranceOf(recipe.entity));
@@ -86,14 +86,8 @@ function namedKernel(options: { capArea?: number; capEdge?: boolean; uncapped?: 
         degenerate: false,
       };
     });
-    if (options.doubled === true)
-      return {
-        solids: 1,
-        faces,
-        edges: edges.flatMap((edge) => [1, 2].map((k) => ({ ...edge, name: `${edge.name}#${k}` }))),
-        vertices: 0,
-        volume: 1,
-      };
+    if (options.noSeams === true && recipe.entity.faceLayout !== 'joined')
+      return { solids: 1, faces, edges: edges.slice(0, 1).map((edge) => ({ ...edge, name: 'e(inner)' })), vertices: 0, volume: 1 };
     if (options.capEdge === true) {
       const at: [number, number, number] = [0, 1, 0];
       edges.push({
@@ -236,7 +230,7 @@ describe('layoutMismatches (the geometric check)', () => {
     expect(layoutMismatches(oldTop, swapped, mapping)?.join()).toContain('no edge e(f0|f8)');
   });
 
-  it('cannot pin the order of equal joined faces without a cap, but can with a cap or an unpaired seam', () => {
+  it('cannot pin the order of interchangeable joined faces without a cap, but can with a cap, unequal areas or linked runs', () => {
     const edge = (name: string, x: number): ShapeTopology['edges'][number] => ({
       index: 0,
       name,
@@ -266,12 +260,22 @@ describe('layoutMismatches (the geometric check)', () => {
     });
     const twice = joined(edge('e(f0|f1)#1', 2), edge('e(f1|f0)#2', 0));
     expect(layoutMismatches(old(), twice, ring)).toEqual([]);
-    expect(orderUnpinned(old(), twice, ring)).toBe(true);
-    expect(orderUnpinned(old([face('f4', 5)]), twice, ring)).toBe(false);
-    expect(orderUnpinned(old(), joined(edge('e(f0|f1)', 2), edge('e(f1|f0)#2', 0)), ring)).toBe(true);
-    expect(orderUnpinned(old(), joined(edge('e(f0|f1)', 2)), ring)).toBe(false);
+    expect(orderUnpinned(old(), ring)).toBe(true);
+    expect(orderUnpinned(old([face('f4', 5)]), ring)).toBe(false);
     const uneven = { ...old(), faces: [face('f0', 3), face('f1', 1), face('f2', 1), face('f3', 1)] };
-    expect(orderUnpinned(uneven, twice, ring)).toBe(false);
+    expect(orderUnpinned(uneven, ring)).toBe(false);
+    const open: ShapeTopology = { ...old(), edges: [edge('e(f1|f2)', 2), edge('e(f0|f1)', 1)] };
+    expect(orderUnpinned(open, ring)).toBe(true);
+    const two: FaceMapping = { lateralFaces: 8, joinedFaces: 4, groupOf: [0, 0, 1, 1, 2, 2, 3, 3] };
+    const eight = (edges: ShapeTopology['edges'][number][]): ShapeTopology => ({
+      ...old(),
+      faces: Array.from({ length: 8 }, (_, k) => face(`f${k}`, 1)),
+      edges,
+    });
+    const crossRun = [edge('e(f1|f2)', 1), edge('e(f3|f4)', 2), edge('e(f5|f6)', 3), edge('e(f7|f0)', 4)];
+    expect(orderUnpinned(eight(crossRun), two)).toBe(false);
+    expect(orderUnpinned(eight([edge('e(f1|f2)', 1), edge('e(f5|f6)', 3)]), two)).toBe(true);
+    expect(orderUnpinned(eight([edge('e(f1|f2)#2', 1), edge('e(f3|f4)#1', 2), edge('e(f5|f6)', 3), edge('e(f7|f0)', 4)]), two)).toBe(false);
   });
 
   it('cannot check a topology without persistent names', () => {
@@ -500,7 +504,7 @@ describe('upgrade_document', () => {
 
   it('refuses names on a sweep whose joined faces cannot be told apart (uncapped, interchangeable)', () => {
     const old = oldDocWith((id) => [cfd('step-9', id, ['f13'])]);
-    const result = run1(old, withKernel(namedKernel({ uncapped: true, doubled: true })));
+    const result = run1(old, withKernel(namedKernel({ uncapped: true, noSeams: true })));
     expect(result.error?.code).toBe('UPG_NAMES_UNVERIFIABLE');
     expect(result.document).toBe(old);
     expect(result.summary).toContain(`sweep '${sweepsOf(old)[0]?.id}'`);

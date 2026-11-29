@@ -59,7 +59,7 @@ export function renameFaceNames(text: string, mapping: FaceMapping): RenamedName
 
 const AREA_TOLERANCE = 1e-3;
 const MID_TOLERANCE = 1e-4;
-const OLD_SEAM = /^e\((f\d+)\|(f\d+)\)$/;
+const OLD_SEAM = /^e\((f\d+)\|(f\d+)\)(?:#\d+)?$/;
 const faceIndexOf = (name: string | undefined): number | null => (name !== undefined && /^f\d+$/.test(name) ? Number(name.slice(1)) : null);
 const nearlyEqual = (a: number, b: number): boolean => Math.abs(a - b) <= AREA_TOLERANCE * Math.max(a, b, 1e-12);
 
@@ -114,17 +114,17 @@ export function layoutMismatches(before: ShapeTopology, after: ShapeTopology, ma
 }
 
 /**
- * True when the two topologies cannot say WHICH joined face is which: no old cap face exists, every joined face holds the area of another, and no old seam
- * maps to an unordered face pair that appears once in the new topology (a closed one-run sweep: its halves are interchangeable in area and seam positions).
- * A stored `f<k>` could then silently map to the opposite half even though `layoutMismatches` passes, so the upgrade refuses names on such a sweep.
+ * True when the old topology cannot say WHICH joined face is which: no old cap face exists and some group of joined faces linked by old seams has at most two
+ * faces whose held areas are interchangeable (an isolated pair of equal areas, or seamless single faces of equal area). Swapping such faces keeps every
+ * area and seam position, so `layoutMismatches` passes and a stored `f<k>` could silently map to the opposite half; the upgrade refuses names on such a sweep.
  */
-export function orderUnpinned(before: ShapeTopology, after: ShapeTopology, mapping: FaceMapping): boolean {
+export function orderUnpinned(before: ShapeTopology, mapping: FaceMapping): boolean {
   if (before.faces.some((face) => (faceIndexOf(face.name) ?? -1) >= mapping.lateralFaces)) return false;
   const oldArea = new Map(before.faces.map((face) => [face.name, face.area]));
   const held = Array.from({ length: mapping.joinedFaces }, () => 0);
   for (const [old, joined] of mapping.groupOf.entries()) held[joined] = (held[joined] ?? 0) + (oldArea.get(`f${old}`) ?? Number.NaN);
-  if (!held.every((area, at) => held.some((other, to) => to !== at && nearlyEqual(area, other)))) return false;
-  const pairs = new Set<string>();
+  const parent = held.map((_, at) => at);
+  const root = (at: number): number => ((parent[at] as number) === at ? at : (parent[at] = root(parent[at] as number)));
   for (const edge of before.edges) {
     const seam = OLD_SEAM.exec(edge.name ?? '');
     if (seam === null) continue;
@@ -132,13 +132,15 @@ export function orderUnpinned(before: ShapeTopology, after: ShapeTopology, mappi
       mapIndex(mapping, Number((seam[1] as string).slice(1))),
       mapIndex(mapping, Number((seam[2] as string).slice(1))),
     ];
-    if (first !== second) pairs.add(`${Math.min(first, second)}|${Math.max(first, second)}`);
+    if (first !== second && first < held.length && second < held.length) parent[root(first)] = root(second);
   }
-  const seen = (pair: string): number => {
-    const [a, b] = pair.split('|');
-    return after.edges.filter((edge) =>
-      [`e(f${a}|f${b})`, `e(f${b}|f${a})`].some((base) => edge.name === base || edge.name?.startsWith(`${base}#`) === true),
-    ).length;
-  };
-  return [...pairs].every((pair) => seen(pair) !== 1);
+  const components = new Map<number, number[]>();
+  held.forEach((_, at) => components.set(root(at), [...(components.get(root(at)) ?? []), at]));
+  const small = [...components.values()].filter((faces) => faces.length <= 2);
+  const area = (at: number): number => held[at] as number;
+  return small.some((faces) =>
+    faces.length === 2
+      ? nearlyEqual(area(faces[0] as number), area(faces[1] as number))
+      : small.some((other) => other !== faces && other.length === 1 && nearlyEqual(area(faces[0] as number), area(other[0] as number))),
+  );
 }

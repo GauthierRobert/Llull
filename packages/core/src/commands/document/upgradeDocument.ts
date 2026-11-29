@@ -144,7 +144,7 @@ function nameCheckProblem(doc: CadDocument, report: RenameReport, ctx: Execution
         'The kernel numbers this sweep differently than assumed: remove the stored names (edit_step_params) and re-pick them after the upgrade.',
         [entity.id],
       );
-    if (before !== null && after !== null && orderUnpinned(before, after, mapping))
+    if (before !== null && after !== null && orderUnpinned(before, mapping))
       return refuse(
         doc,
         'UPG_NAMES_UNVERIFIABLE',
