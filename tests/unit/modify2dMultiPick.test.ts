@@ -67,4 +67,25 @@ describe('multi-pick modify commands', () => {
     const { doc } = build(pline([0, 0, 4, 0]));
     expectNoOp(execute(doc, 'offset_2d', { ids: ['a', 'b'], distance: 1 }), doc, 'all 2 targets refused');
   });
+
+  it('offset_2d distances: per-target signed distances; length mismatch is refused; a 0 entry refuses that target only', () => {
+    const { doc, ids } = build(pline([0, 0, 10, 0]), pline([10, 2, 0, 2]));
+    const ok = execute(doc, 'offset_2d', { ids, distances: [3, -3], distance: 1 });
+    const ys = ok.affected.map((id) => (ok.document.entities[id] as unknown as { start: number[] }).start[1]);
+    expect(ys).toEqual([3, 5]);
+    expectNoOp(execute(doc, 'offset_2d', { ids, distances: [3], distance: 1 }), doc, 'lengths must match');
+    const partial = execute(doc, 'offset_2d', { ids, distances: [0, 2], distance: 1 });
+    expect(partial.affected).toHaveLength(1);
+    expect(partial.summary).toContain('applied 1 of 2');
+  });
+
+  it('offset_2d offsets a closed polyline (miter joins at every corner) and refuses a one-point polyline', () => {
+    const { doc, ids } = build(pline([0, 0, 4, 0, 4, 4, 0, 4], { closed: true }));
+    const r = execute(doc, 'offset_2d', { id: ids[0], distance: 1 });
+    const pts = r.document.entities[r.affected[0]!] as unknown as { points: number[][]; closed: boolean };
+    expect(pts.closed).toBe(true);
+    expect(pts.points).toHaveLength(4);
+    const lone = { ...doc, entities: { ...doc.entities, [ids[0]!]: { ...doc.entities[ids[0]!]!, points: [[0, 0]] } } } as CadDocument;
+    expectNoOp(execute(lone, 'offset_2d', { id: ids[0], distance: 1 }), lone, 'fewer than 2 points');
+  });
 });

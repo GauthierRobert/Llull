@@ -116,4 +116,32 @@ describe('edit_vertices', () => {
     expect(r.affected).toEqual([]);
     expect(r.rejected).toBe(true);
   });
+
+  it.each<[string, boolean, object, string]>([
+    ['move onto the next vertex', false, { op: 'move', index: 0, to: [4, 0] }, 'coincide'],
+    ['insert on top of its predecessor', false, { op: 'insert', afterIndex: 1, point: [4, 0] }, 'coincide'],
+    ['insert on top of its successor', false, { op: 'insert', afterIndex: 0, point: [4, 0] }, 'coincide'],
+    ['move onto the closing partner', true, { op: 'move', index: 3, to: [0, 0] }, 'coincide'],
+    ['move onto the previous vertex (closed wrap)', true, { op: 'move', index: 0, to: [0, 4] }, 'coincide'],
+  ])('refuses %s (closed=%s)', (_label, closed, op, summary) => {
+    const { doc, ids } = square(closed);
+    expectNoOp(execute(doc, 'edit_vertices', { id: ids[0], ops: [op] }), doc, summary);
+  });
+
+  it('refuses a delete that brings equal vertices together (closed wrap) but allows moves to distinct spots', () => {
+    const { doc, ids } = build(pline([0, 0, 4, 0, 4, 4, 0, 0, 0, 4], { closed: true }));
+    expectNoOp(execute(doc, 'edit_vertices', { id: ids[0], ops: [{ op: 'delete', index: 4 }] }), doc, 'coincide');
+    const ok = execute(doc, 'edit_vertices', { id: ids[0], ops: [{ op: 'move', index: 3, to: [1, 1] }] });
+    expect(ok.affected).toEqual([ids[0]]);
+  });
+
+  it('refuses an insert beyond MAX_PROFILE_POINTS', () => {
+    const many = Array.from({ length: 10_000 }, (_, i): [number, number] => [i, i % 2]);
+    const { doc, ids } = build(['draw_polyline', { points: many }]);
+    expectNoOp(
+      execute(doc, 'edit_vertices', { id: ids[0], ops: [{ op: 'insert', afterIndex: 0, point: [0.5, 5] }] }),
+      doc,
+      'MAX_PROFILE_POINTS',
+    );
+  });
 });

@@ -37,14 +37,14 @@ export function applyToTargets(
   doc: CadDocument,
   command: string,
   targets: ReadonlyArray<string>,
-  applyOne: (current: CadDocument, id: string) => CommandResult,
+  applyOne: (current: CadDocument, id: string, index: number) => CommandResult,
 ): CommandResult {
   if (targets.length === 0) return noop(doc, `${command}: give id or ids — no target entity.`);
   let current = doc;
   const affected: string[] = [];
   const results: TargetOutcome[] = [];
-  for (const id of targets) {
-    const one = applyOne(current, id);
+  for (const [index, id] of targets.entries()) {
+    const one = applyOne(current, id, index);
     const applied = one.affected.length > 0;
     if (applied) {
       current = one.document;

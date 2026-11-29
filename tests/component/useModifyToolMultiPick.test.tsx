@@ -3,6 +3,8 @@ import { renderHook, act } from '@testing-library/react';
 import { useStore, useToolStore } from '@ui/store';
 import { useModifyTool } from '../../src/ui/viewport/2d/useModifyTool';
 import { resetStore } from '../helpers/componentEntities';
+import { createEmptyDocument } from '@core/model/types';
+import { execute } from '@core/commands/registry';
 
 const enter = (): void => void window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
 const escape = (): void => void window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
@@ -57,6 +59,35 @@ describe('useModifyTool multi-pick', () => {
     expect(result.current.activeTool).toBe('trim');
   });
 
+  it('offset: antiparallel lines picked on the same physical side get opposite signed distances', () => {
+    const a = execute(createEmptyDocument(), 'draw_polyline', {
+      points: [
+        [0, 0],
+        [10, 0],
+      ],
+    });
+    const b = execute(a.document, 'draw_polyline', {
+      points: [
+        [10, 2],
+        [0, 2],
+      ],
+    });
+    useStore.setState({ document: b.document });
+    const [idA, idB] = [a.affected[0]!, b.affected[0]!];
+    const { result } = renderHook(() => useModifyTool());
+    act(() => result.current.setActiveTool('offset'));
+    act(() => result.current.handleEntityPick(idA, [5, 5], undefined, true));
+    act(() => result.current.handleEntityPick(idB, [5, 5], undefined, true));
+    act(() => result.current.handleEntityPick(idB, [5, 6], undefined, true));
+    act(enter);
+    act(() => result.current.setPendingValue(3));
+    act(() => result.current.commitValue());
+    expect(dispatch).toHaveBeenCalledWith('offset_2d', { ids: [idA, idB], distances: [3, -3], distance: 3 });
+    const applied = execute(b.document, 'offset_2d', dispatch.mock.calls[0]![1]);
+    const ys = applied.affected.map((id) => (applied.document.entities[id] as unknown as { start: number[] }).start[1]);
+    expect(ys).toEqual([3, 5]);
+  });
+
   it('offset: Shift-click collects entities, Enter asks for the distance, commit sends ids with one signed distance', () => {
     const { result } = renderHook(() => useModifyTool());
     act(() => result.current.setActiveTool('offset'));
@@ -66,7 +97,7 @@ describe('useModifyTool multi-pick', () => {
     expect(result.current.phase).toBe('enter-value');
     act(() => result.current.setPendingValue(3));
     act(() => result.current.commitValue());
-    expect(dispatch).toHaveBeenCalledWith('offset_2d', { distance: 3, ids: ['a', 'b'] });
+    expect(dispatch).toHaveBeenCalledWith('offset_2d', { distance: 3, distances: [3, 3], ids: ['a', 'b'] });
   });
 
   it('offset: a single plain pick dispatches id', () => {

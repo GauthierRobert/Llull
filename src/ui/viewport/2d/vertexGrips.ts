@@ -1,5 +1,6 @@
 // Pure geometry of the 2D vertex grips of a selected polyline / spline: frame conversion, midpoints, and the edit_vertices ops a gesture maps to.
 
+import * as THREE from 'three';
 import type { CadDocument, PolylineEntity, SplineEntity, Vec2 } from '@core/model/types';
 
 type GripShape = PolylineEntity | SplineEntity;
@@ -7,12 +8,14 @@ type GripShape = PolylineEntity | SplineEntity;
 /** Pointer travel (px) below which a grip press is a click, not a drag. */
 const GRIP_DRAG_MIN_PX = 3;
 
-/** The sole selected entity when it is a polyline or spline, else null. */
+/** The sole selected entity when it is a polyline or spline lying in the XY plane (rotation about Z only), else null. */
 export function gripShape(document: CadDocument): GripShape | null {
   const [only, ...rest] = document.selection;
   if (only === undefined || rest.length > 0) return null;
   const entity = document.entities[only];
-  return entity?.kind === 'polyline' || entity?.kind === 'spline' ? entity : null;
+  if (entity?.kind !== 'polyline' && entity?.kind !== 'spline') return null;
+  const [tiltX = 0, tiltY = 0] = entity.rotation ?? [];
+  return tiltX === 0 && tiltY === 0 ? entity : null;
 }
 
 /** `point` (document frame) in the entity's local work-plane frame (position, then rotation about Z). */
@@ -40,10 +43,22 @@ interface SegmentMidpoint {
   readonly point: Vec2;
 }
 
-/** Midpoint of every segment (closed shapes include the closing one). */
-export function segmentMidpoints(points: ReadonlyArray<Vec2>, closed: boolean): SegmentMidpoint[] {
+/** Midpoint of every segment (closed shapes include the closing one); `curved` = the point on the Catmull-Rom curve the spline renders, not the chord. */
+export function segmentMidpoints(points: ReadonlyArray<Vec2>, closed: boolean, curved = false): SegmentMidpoint[] {
   const count = closed ? points.length : points.length - 1;
+  const curve =
+    curved && points.length >= 2
+      ? new THREE.CatmullRomCurve3(
+          points.map(([x, y]) => new THREE.Vector3(x, y, 0)),
+          closed,
+          'centripetal',
+        )
+      : null;
   return Array.from({ length: Math.max(count, 0) }, (_, afterIndex): SegmentMidpoint => {
+    if (curve !== null) {
+      const on = curve.getPoint((afterIndex + 0.5) / count);
+      return { afterIndex, point: [on.x, on.y] };
+    }
     const a = points[afterIndex] as Vec2;
     const b = points[(afterIndex + 1) % points.length] as Vec2;
     return { afterIndex, point: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] };
@@ -51,7 +66,7 @@ export function segmentMidpoints(points: ReadonlyArray<Vec2>, closed: boolean): 
 }
 
 /** `points` with vertex `index` replaced (the live drag preview). */
-export function withVertexAt(points: ReadonlyArray<Vec2>, index: number, point: Vec2): Vec2[] {
+function withVertexAt(points: ReadonlyArray<Vec2>, index: number, point: Vec2): Vec2[] {
   return points.map((p, i) => (i === index ? point : p));
 }
 
@@ -70,7 +85,14 @@ export function gripEditOps(shape: GripShape, drag: GripDrag, end: Vec2, zoom: n
   const travelled = Math.hypot(end[0] - drag.start[0], end[1] - drag.start[1]) * zoom >= GRIP_DRAG_MIN_PX;
   const target = toLocalPoint(shape, end);
   if (drag.kind === 'move') return travelled ? [{ op: 'move', index: drag.index, to: target }] : null;
-  const mid = segmentMidpoints(shape.points, shape.closed)[drag.afterIndex]?.point;
+  const mid = segmentMidpoints(shape.points, shape.closed, shape.kind === 'spline')[drag.afterIndex]?.point;
   const point = travelled ? target : mid;
   return point === undefined ? null : [{ op: 'insert', afterIndex: drag.afterIndex, point }];
+}
+
+/** Vertex list the drag shows: the moved vertex, or the inserted one, at the local point `at`. */
+export function dragPreviewPoints(shape: GripShape, drag: GripDrag, at: Vec2): Vec2[] {
+  return drag.kind === 'move'
+    ? withVertexAt(shape.points, drag.index, at)
+    : [...shape.points.slice(0, drag.afterIndex + 1), at, ...shape.points.slice(drag.afterIndex + 1)];
 }

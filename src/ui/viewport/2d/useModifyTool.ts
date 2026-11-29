@@ -21,7 +21,8 @@ interface ModifyProgress {
   /** Targets of offset / trim / extend in pick order (fillet / chamfer: the one polyline). */
   pickedEntityIds: ReadonlyArray<string>;
   pickedVertexIndex: number | null;
-  offsetPickPoint: Vec2 | null;
+  /** Offset only: the point clicked on each target (same order as `pickedEntityIds`); its side signs that target's distance. */
+  offsetPickPoints: ReadonlyArray<Vec2>;
   /** Offset distance, fillet radius or chamfer distance. */
   pendingValue: number;
 }
@@ -31,7 +32,7 @@ function freshProgress(tool: ModifyToolKind): ModifyProgress {
     phase: tool === 'none' ? 'idle' : 'pick-entity',
     pickedEntityIds: [],
     pickedVertexIndex: null,
-    offsetPickPoint: null,
+    offsetPickPoints: [],
     pendingValue: 1,
   };
 }
@@ -67,7 +68,7 @@ export function useModifyTool(): UseModifyToolResult {
   const activeTool = useToolStore((s) => s.modifyTool);
   const setModifyTool = useToolStore((s) => s.setModifyTool);
   const [progress, setProgress] = useState<ModifyProgress>(() => freshProgress('none'));
-  const { phase, pickedEntityIds, pickedVertexIndex, offsetPickPoint, pendingValue } = progress;
+  const { phase, pickedEntityIds, pickedVertexIndex, offsetPickPoints, pendingValue } = progress;
   const pickedEntityId = pickedEntityIds[0] ?? null;
 
   const setActiveTool = useCallback(
@@ -89,9 +90,10 @@ export function useModifyTool(): UseModifyToolResult {
   const commitValue = useCallback(() => {
     if (pickedEntityId === null) return;
     if (activeTool === 'offset') {
-      const entity = useStore.getState().document.entities[pickedEntityId];
-      const distance = signedOffsetDistance(entity, offsetPickPoint, pendingValue);
-      dispatch('offset_2d', targetsParams(pickedEntityIds, { distance }));
+      const { entities } = useStore.getState().document;
+      const distances = pickedEntityIds.map((id, i) => signedOffsetDistance(entities[id], offsetPickPoints[i] ?? null, pendingValue));
+      if (pickedEntityIds.length === 1) dispatch('offset_2d', { id: pickedEntityId, distance: distances[0] ?? pendingValue });
+      else dispatch('offset_2d', { ids: [...pickedEntityIds], distances, distance: pendingValue });
     } else if (pickedVertexIndex !== null && activeTool === 'fillet') {
       dispatch('fillet_2d', { id: pickedEntityId, vertexIndex: pickedVertexIndex, radius: pendingValue });
     } else if (pickedVertexIndex !== null && activeTool === 'chamfer') {
@@ -100,7 +102,7 @@ export function useModifyTool(): UseModifyToolResult {
       return;
     }
     setProgress(freshProgress(activeTool));
-  }, [activeTool, dispatch, offsetPickPoint, pendingValue, pickedEntityId, pickedEntityIds, pickedVertexIndex]);
+  }, [activeTool, dispatch, offsetPickPoints, pendingValue, pickedEntityId, pickedEntityIds, pickedVertexIndex]);
 
   /** Ends the target list: offset asks for the distance, trim / extend for the boundary. */
   const finishTargets = useCallback((): void => {
@@ -122,7 +124,9 @@ export function useModifyTool(): UseModifyToolResult {
           setProgress((previous) => ({
             ...previous,
             pickedEntityIds: addTarget(previous.pickedEntityIds, entityId),
-            offsetPickPoint: previous.offsetPickPoint ?? worldPoint,
+            offsetPickPoints: previous.pickedEntityIds.includes(entityId)
+              ? previous.offsetPickPoints
+              : [...previous.offsetPickPoints, worldPoint],
             phase: additive ? 'pick-entity' : 'enter-value',
           }));
           break;

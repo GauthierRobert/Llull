@@ -7,10 +7,9 @@ import type { Vec2 } from '@core/model/types';
 import { useStore } from '@ui/store';
 import { useCaptureKeydown } from '@ui/hooks/useCaptureKeydown';
 import { OVERLAY_ACCENT, SELECTION_COLOR } from '../viewportPalette';
-import { flattenPoints, closeLoop } from '../lineGeometry';
-import { ShapeLine } from './entities/ShapeLine';
-import { GroundPlane, toDocumentPoint } from './GroundPlane';
-import { type GripDrag, gripEditOps, gripShape, segmentMidpoints, toDocumentFrame, toLocalPoint, withVertexAt } from './vertexGrips';
+import { toDocumentPoint } from './GroundPlane';
+import { GripDragPreview } from './GripDragPreview';
+import { type GripDrag, gripEditOps, gripShape, segmentMidpoints, toDocumentFrame } from './vertexGrips';
 
 const GRIP_PX = 9;
 
@@ -48,12 +47,11 @@ export function VertexGrips2D({ zoom }: { zoom: number }): React.ReactElement | 
 function ShapeGrips({ shape, zoom }: { shape: NonNullable<ReturnType<typeof gripShape>>; zoom: number }): React.ReactElement {
   const dispatch = useStore((s) => s.dispatch);
   const controls = useThree((s) => s.controls) as ControlsLike | null;
-  const invalidate = useThree((s) => s.invalidate);
   const [drag, setDrag] = useState<GripDrag | null>(null);
   const size = GRIP_PX / (zoom > 0 ? zoom : 1);
   const dragging = drag !== null;
 
-  // The camera must not pan under a grip drag; Esc abandons the drag without editing.
+  // The camera must not pan under a grip drag; Esc, a release outside the canvas, a cancelled pointer or a lost window focus abandon it.
   useEffect(() => {
     if (controls === null || !dragging) return;
     controls.enabled = false;
@@ -61,15 +59,30 @@ function ShapeGrips({ shape, zoom }: { shape: NonNullable<ReturnType<typeof grip
       controls.enabled = true;
     };
   }, [controls, dragging]);
-  const cancelOnEscape = useCallback((e: KeyboardEvent): void => {
-    if (e.key !== 'Escape') return;
-    e.preventDefault();
-    e.stopPropagation();
-    setDrag(null);
-  }, []);
+  const abandon = useCallback((): void => setDrag(null), []);
+  useEffect(() => {
+    if (!dragging) return;
+    window.addEventListener('pointerup', abandon);
+    window.addEventListener('pointercancel', abandon);
+    window.addEventListener('blur', abandon);
+    return () => {
+      window.removeEventListener('pointerup', abandon);
+      window.removeEventListener('pointercancel', abandon);
+      window.removeEventListener('blur', abandon);
+    };
+  }, [dragging, abandon]);
+  const cancelOnEscape = useCallback(
+    (e: KeyboardEvent): void => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      e.stopPropagation();
+      abandon();
+    },
+    [abandon],
+  );
   useCaptureKeydown(dragging ? cancelOnEscape : null);
 
-  const midpoints = useMemo(() => segmentMidpoints(shape.points, shape.closed), [shape]);
+  const midpoints = useMemo(() => segmentMidpoints(shape.points, shape.closed, shape.kind === 'spline'), [shape]);
 
   const begin = (next: (start: Vec2) => GripDrag) => (e: { stopPropagation: () => void; point: { x: number; y: number } }) => {
     e.stopPropagation();
@@ -84,33 +97,28 @@ function ShapeGrips({ shape, zoom }: { shape: NonNullable<ReturnType<typeof grip
     if (ops !== null) void dispatch('edit_vertices', { id: shape.id, ops });
   };
 
-  const preview =
-    drag?.kind === 'move'
-      ? withVertexAt(shape.points, drag.index, toLocalPoint(shape, drag.point))
-      : drag?.kind === 'insert'
-        ? [...shape.points.slice(0, drag.afterIndex + 1), toLocalPoint(shape, drag.point), ...shape.points.slice(drag.afterIndex + 1)]
-        : null;
-
   return (
     <>
-      {shape.points.map((p, index) => (
-        <Grip
-          key={`v${index}`}
-          point={toDocumentFrame(shape, drag?.kind === 'move' && drag.index === index ? toLocalPoint(shape, drag.point) : p)}
-          size={size}
-          round={false}
-          color={SELECTION_COLOR}
-          handlers={{
-            ...swallowClick,
-            onPointerDown: begin((start) => ({ kind: 'move', index, start, point: start })),
-            onDoubleClick: (e) => {
-              e.stopPropagation();
-              setDrag(null);
-              void dispatch('edit_vertices', { id: shape.id, ops: [{ op: 'delete', index }] });
-            },
-          }}
-        />
-      ))}
+      {shape.points.map((p, index) =>
+        drag?.kind === 'move' && drag.index === index ? null : (
+          <Grip
+            key={`v${index}`}
+            point={toDocumentFrame(shape, p)}
+            size={size}
+            round={false}
+            color={SELECTION_COLOR}
+            handlers={{
+              ...swallowClick,
+              onPointerDown: begin((start) => ({ kind: 'move', index, start, point: start })),
+              onDoubleClick: (e) => {
+                e.stopPropagation();
+                setDrag(null);
+                void dispatch('edit_vertices', { id: shape.id, ops: [{ op: 'delete', index }] });
+              },
+            }}
+          />
+        ),
+      )}
       {drag === null &&
         midpoints.map(({ afterIndex, point }) => (
           <Grip
@@ -122,25 +130,7 @@ function ShapeGrips({ shape, zoom }: { shape: NonNullable<ReturnType<typeof grip
             handlers={{ ...swallowClick, onPointerDown: begin((start) => ({ kind: 'insert', afterIndex, start, point: start })) }}
           />
         ))}
-      {drag !== null && preview !== null && (
-        <>
-          <ShapeLine
-            positions={flattenPoints(shape.closed ? closeLoop(preview) : preview, 0.02)}
-            position={shape.position}
-            rotation={shape.rotation}
-            color={OVERLAY_ACCENT}
-            selected={false}
-          />
-          <GroundPlane
-            z={0.02}
-            onPointerMove={(e) => {
-              setDrag({ ...drag, point: toDocumentPoint(e.point) });
-              invalidate();
-            }}
-            onPointerUp={(e) => finish(toDocumentPoint(e.point))}
-          />
-        </>
-      )}
+      {drag !== null && <GripDragPreview shape={shape} drag={drag} size={size} onRelease={finish} />}
     </>
   );
 }

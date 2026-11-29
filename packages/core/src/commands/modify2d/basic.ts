@@ -63,14 +63,29 @@ export const offset2D = defineCommand({
     'No-op for unsupported kinds or if the resulting shape would be degenerate (e.g. negative circle radius).',
   params: z.object({
     ...targetParams('offset'),
+    distances: z
+      .array(z.number())
+      .max(500)
+      .optional()
+      .describe(
+        'Per-target signed distances, aligned with the merged target list (id first, then ids; duplicates dropped). Overrides distance for each ' +
+          'target (use it when sources have different orientations, so each side is chosen separately). Its length must equal the number of targets, ' +
+          'else the call is refused. A 0 entry refuses that target only.',
+      ),
     distance: z
       .number()
       .describe(
         'Offset distance in work-plane units. Positive = left of direction (line/polyline) or outward (circle/rectangle). Negative reverses the direction.',
       ),
   }),
-  run: (doc, { id, ids, distance }): CommandResult =>
-    applyToTargets(doc, 'offset_2d', pickTargets(id, ids), (current, target) => offsetOne(current, target, distance)),
+  run: (doc, { id, ids, distance, distances }): CommandResult => {
+    const targets = pickTargets(id, ids);
+    if (distances !== undefined && distances.length !== targets.length)
+      return noop(doc, `offset_2d: distances has ${distances.length} entries for ${targets.length} targets — lengths must match.`);
+    return applyToTargets(doc, 'offset_2d', targets, (current, target, index) =>
+      offsetOne(current, target, distances?.[index] ?? distance),
+    );
+  },
 });
 
 function offsetOne(doc: CadDocument, id: string, distance: number): CommandResult {
