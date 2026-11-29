@@ -96,19 +96,22 @@ describe('the desktop-signed acts', () => {
     expect(usePaletteStore.getState().signing).not.toBeNull();
   });
 
-  it('a host-stamped act (issue_pid_sheet) signs the same `at` it dispatches', async () => {
-    stubBackend();
-    render(<SignedActHost />);
-    act(() =>
-      usePaletteStore
-        .getState()
-        .requestSigning({ command: 'issue_pid_sheet', params: { sheet: 'PID-001', status: 'issued_for_construction', revision: 'A' } }),
+  it('a host-stamped act (issue_pid_sheet) is dispatched with the `at` the backend stamped and signed', async () => {
+    vi.stubGlobal('fetch', (url: string) =>
+      Promise.resolve(
+        String(url).endsWith('/signing/keys')
+          ? new Response(JSON.stringify({ keys: [{ keyId: 'k-1', userId: 'u-1', name: 'J. Example', trusted: true }] }))
+          : new Response(
+              JSON.stringify({ signature: { alg: 'Ed25519', keyId: 'k-1', signature: 'b'.repeat(128) }, at: '2026-11-29T10:00:00.000Z' }),
+            ),
+      ),
     );
+    render(<SignedActHost />);
+    const params = { sheet: 'PID-001', status: 'issued_for_construction', revision: 'A' };
+    act(() => usePaletteStore.getState().requestSigning({ command: 'issue_pid_sheet', params }));
     await signInDialog();
     await vi.waitFor(() => expect(dispatch).toHaveBeenCalled());
-    const signedAt = (signBodies[0]?.['params'] as Record<string, unknown>)['at'];
-    expect(typeof signedAt).toBe('string');
-    expect((dispatch.mock.calls[0] as [string, Record<string, unknown>])[1]['at']).toBe(signedAt);
+    expect(dispatch.mock.calls[0]?.[1]).toMatchObject({ ...params, at: '2026-11-29T10:00:00.000Z' });
   });
 });
 

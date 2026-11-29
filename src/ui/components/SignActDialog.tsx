@@ -21,7 +21,7 @@ export interface SignActRequest {
   /** A PMI review: the local backend computes the payload from the live document. */
   readonly pmiReview?: { readonly pmiIds: readonly string[]; readonly decision: 'accept' | 'reject'; readonly comment: string };
   /** Called with the confirmation object { alg, keyId, publicKey, signature, nonce } after a successful signature. */
-  readonly onSigned: (confirmation: Record<string, unknown>) => void;
+  readonly onSigned: (confirmation: Record<string, unknown>, stamped?: { readonly at?: string }) => void;
 }
 
 const freshNonce = (): string =>
@@ -42,7 +42,10 @@ export function SignActDialog({ request, onClose }: { request: SignActRequest; o
           : await signPayload(key.keyId, passphrase, request.act, request.payload?.(nonce) ?? '');
     if ('error' in signed) return signing.setMessage(signed.error);
     signing.setPassphrase('');
-    request.onSigned({ ...(signed.signature as Record<string, unknown>), nonce });
+    request.onSigned(
+      { ...(signed.signature as Record<string, unknown>), nonce },
+      'at' in signed && signed.at !== undefined ? { at: signed.at } : undefined,
+    );
     onClose();
   }
 

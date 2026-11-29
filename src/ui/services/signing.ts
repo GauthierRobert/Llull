@@ -25,16 +25,14 @@ export async function fetchSigningKeys(): Promise<SigningKey[]> {
   }
 }
 
+/** A signature (with the `at` the backend stamped into a host-stamped act) or the reason there is none. */
+export type SignResult = { readonly signature: unknown; readonly at?: string } | { readonly error: string };
+
 /**
  * A human-gate confirmation: the key signs the UTF-8 hex `payloadSha256` after the user typed the key passphrase.
  * @failure a wrong passphrase or an unreachable backend -> { error }
  */
-export function signPayload(
-  keyId: string,
-  passphrase: string,
-  act: string,
-  payloadSha256: string,
-): Promise<{ readonly signature: unknown } | { readonly error: string }> {
+export function signPayload(keyId: string, passphrase: string, act: string, payloadSha256: string): Promise<SignResult> {
   return postSign({ kind: 'payload', keyId, passphrase, act, payloadSha256 });
 }
 
@@ -61,7 +59,7 @@ export function signAct(
   passphrase: string,
   act: { readonly command: string; readonly params: Record<string, unknown> },
   nonce: string,
-): Promise<{ readonly signature: unknown } | { readonly error: string }> {
+): Promise<SignResult> {
   return postSign({ kind: 'act', keyId, passphrase, nonce, ...act });
 }
 
@@ -71,11 +69,11 @@ export function signPmiReview(
   passphrase: string,
   review: { readonly pmiIds: readonly string[]; readonly decision: 'accept' | 'reject'; readonly comment: string },
   nonce: string,
-): Promise<{ readonly signature: unknown } | { readonly error: string }> {
+): Promise<SignResult> {
   return postSign({ kind: 'pmi_review', keyId, passphrase, nonce, ...review });
 }
 
-async function postSign(request: Record<string, unknown>): Promise<{ readonly signature: unknown } | { readonly error: string }> {
+async function postSign(request: Record<string, unknown>): Promise<SignResult> {
   try {
     const response = await fetch(`${SERVER_BASE}/signing/sign`, {
       method: 'POST',
@@ -83,7 +81,8 @@ async function postSign(request: Record<string, unknown>): Promise<{ readonly si
       body: JSON.stringify(request),
     });
     const body: unknown = await response.json();
-    if (response.ok && isRecord(body) && body['signature'] !== undefined) return { signature: body['signature'] };
+    if (response.ok && isRecord(body) && body['signature'] !== undefined)
+      return { signature: body['signature'], ...(typeof body['at'] === 'string' ? { at: body['at'] } : {}) };
     return { error: isRecord(body) && typeof body['error'] === 'string' ? body['error'] : `signing failed (HTTP ${response.status})` };
   } catch (error) {
     return { error: `signing backend unreachable: ${errorMessage(error)}` };

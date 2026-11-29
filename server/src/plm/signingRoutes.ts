@@ -10,16 +10,15 @@
  *                        { kind: 'payload', keyId, passphrase, act, payloadSha256 }   the dispose_* acts of other gaps, whose payload the client computed from the
  *                        row it shows (the server cannot recompute analysis rows): `act` must be one of DISPOSE_ACTS, and every such signature is written to
  *                        the audit chain; the signed bytes are context-prefixed (`llull-gate-v1:`), so they cannot be replayed as a manifest
- *                        the scan acceptance acts (accept_registration, accept_asbuilt_extraction) also go through kind 'payload' but REQUIRE a `nonce`, which is
- *                        returned inside the signature object (the payload from scan_acceptance_payload binds it)
  *                        { kind: 'act', keyId, passphrase, command, params, nonce }   the desktop gates whose payload binds a fingerprint of the finding as it is now
  *                        (corrosion / bond / environment / acoustic / thermal / verification-exception / colour profile / P&ID issue / scan acceptance): the payload is the one
- *                        the REAL command asks the signature port to verify on the live document (gateProbe), so it is computed here, never by the client; audited like 'payload'
+ *                        the REAL command asks the signature port to verify on the live document (gateProbe), so it is computed here, never by the client; audited once signed
+ *                        (the scan acceptances accept_registration / accept_asbuilt_extraction sign ONLY through this kind: no client-chosen hash)
  * Wrong passphrases are counted per key and persisted (signingLock): after four, each further one doubles the lock (429), surviving restarts.
  */
 
 import { Router, type RequestHandler } from 'express';
-import { execute } from '@core/commands/registry';
+import { execute, getCommand } from '@core/commands/registry';
 import { pmiReviewPayload } from '@core/commands/pmi/review';
 import { isRecord } from '@lib/isRecord';
 import { getLiveDoc } from '../liveDocument';
@@ -40,9 +39,6 @@ const DISPOSE_ACTS: ReadonlySet<string> = new Set([
   'set_review_disposition',
 ]);
 
-/** The scan acceptance acts (kind 'payload' WITH a nonce): their payload (scan_acceptance_payload) binds the nonce, so the signer can sign an undone act again. */
-const NONCE_ACTS: ReadonlySet<string> = new Set(['accept_registration', 'accept_asbuilt_extraction']);
-
 /** Audit-chain entry of a signature request (the payload hash and who asked; the passphrase and the signature never). */
 function auditSigning(key: { readonly keyId: string; readonly userId: string }, act: string, payloadSha256: string): void {
   const log = auditLogOf();
@@ -59,6 +55,13 @@ function auditSigning(key: { readonly keyId: string; readonly userId: string }, 
     });
 }
 
+interface SigningRequest {
+  readonly text: string;
+  readonly reply: (signature: string) => unknown;
+  /** Written to the audit chain once the key has signed (never for a refused passphrase). */
+  readonly audit: () => void;
+}
+
 interface SigningKey {
   readonly keyId: string;
   readonly userId: string;
@@ -69,42 +72,34 @@ interface SigningKey {
 function actRequest(
   body: Record<string, unknown>,
   key: SigningKey,
-): { readonly text: string; readonly reply: (signature: string) => unknown } | { readonly error: string } {
+): SigningRequest | { readonly error: string } {
   const { command, params, nonce } = body;
   if (typeof command !== 'string' || !isRecord(params) || typeof nonce !== 'string' || nonce.length < 8)
     return { error: 'A signed act needs command, params (an object) and a nonce of at least 8 characters.' };
-  const probed = probeGatePayload(getLiveDoc(), command, params, nonce);
+  // a host-stamped act (issue_pid_sheet) signs its `at`: stamped HERE and returned, so the dispatched params are the signed ones
+  const stamped = getCommand(command)?.paramsSchema.properties['at'] !== undefined && params['at'] === undefined ? { at: new Date().toISOString() } : {};
+  const probed = probeGatePayload(getLiveDoc(), command, { ...params, ...stamped }, nonce);
   if (!probed.ok) return { error: probed.error };
-  auditSigning(key, command, probed.payloadSha256);
   return {
+    audit: () => auditSigning(key, command, probed.payloadSha256),
     text: `${GATE_CONTEXT}${probed.payloadSha256}`,
     reply: (signature) => ({
       signature: { alg: 'Ed25519', keyId: key.keyId, publicKey: key.publicKey, signature, nonce },
       payloadSha256: probed.payloadSha256,
+      ...stamped,
     }),
   };
 }
 
-/** A client-computed payload (kind 'payload'): only the listed acts, the scan acceptances only with a nonce (returned inside the signature); null = not a valid request. */
-function payloadRequest(
-  body: Record<string, unknown>,
-  key: SigningKey,
-): { readonly text: string; readonly reply: (signature: string) => unknown } | null {
-  const { act, nonce, payloadSha256 } = body;
-  const withNonce = typeof nonce === 'string' && nonce !== '';
-  if (
-    typeof act !== 'string' ||
-    !(DISPOSE_ACTS.has(act) || (NONCE_ACTS.has(act) && withNonce)) ||
-    typeof payloadSha256 !== 'string' ||
-    !/^[0-9a-f]{64}$/.test(payloadSha256)
-  )
+/** A client-computed payload (kind 'payload'): only the DISPOSE_ACTS; null = not a valid request. */
+function payloadRequest(body: Record<string, unknown>, key: SigningKey): SigningRequest | null {
+  const { act, payloadSha256 } = body;
+  if (typeof act !== 'string' || !DISPOSE_ACTS.has(act) || typeof payloadSha256 !== 'string' || !/^[0-9a-f]{64}$/.test(payloadSha256))
     return null;
-  auditSigning(key, act, payloadSha256);
   return {
+    audit: () => auditSigning(key, act, payloadSha256),
     text: `${GATE_CONTEXT}${payloadSha256}`,
-    reply: (signature) => ({
-      signature: { alg: 'Ed25519', keyId: key.keyId, publicKey: key.publicKey, signature, ...(withNonce ? { nonce } : {}) },
-    }),
+    reply: (signature) => ({ signature: { alg: 'Ed25519', keyId: key.keyId, publicKey: key.publicKey, signature } }),
   };
 }
 
@@ -130,6 +125,11 @@ export function buildSigningRouter(restLimiter: RequestHandler): Router {
     const kind = body['kind'];
     let text: string | null = null;
     let reply: (signature: string) => unknown = () => null;
+    let audit: () => void = () => undefined;
+    const now = Date.now();
+    const locked = lockedForMs(key.keyId, now);
+    if (locked > 0)
+      return void res.status(429).json({ error: `Too many failed attempts for this key; wait ${Math.ceil(locked / 1000)} s.` });
     if (kind === 'gate' && typeof body['command'] === 'string' && isRecord(body['params']) && typeof body['nonce'] === 'string') {
       const payload = execute(getLiveDoc(), 'plm_act_payload', { command: body['command'], params: body['params'], nonce: body['nonce'] });
       const hash = (payload.data as { payloadSha256?: string } | undefined)?.payloadSha256;
@@ -170,22 +170,19 @@ export function buildSigningRouter(restLimiter: RequestHandler): Router {
     } else if (kind === 'act') {
       const act = actRequest(body, key);
       if ('error' in act) return void res.status(400).json({ error: act.error });
-      ({ text, reply } = act);
+      ({ text, reply, audit } = act);
     } else if (kind === 'payload') {
       const payload = payloadRequest(body, key);
-      if (payload !== null) ({ text, reply } = payload);
+      if (payload !== null) ({ text, reply, audit } = payload);
     }
     if (text === null) return void res.status(400).json({ error: 'Unknown or malformed request kind.' });
-    const now = Date.now();
-    const locked = lockedForMs(key.keyId, now);
-    if (locked > 0)
-      return void res.status(429).json({ error: `Too many failed attempts for this key; wait ${Math.ceil(locked / 1000)} s.` });
     const signature = await store.sign(key.keyId, body['passphrase'], text);
     if (signature === null) {
       recordFailure(key.keyId, now);
       return void res.status(403).json({ error: 'The key could not sign: wrong passphrase, or the key is revoked.' });
     }
     clearFailures(key.keyId);
+    audit();
     res.status(200).json(reply(signature));
   });
   return router;
