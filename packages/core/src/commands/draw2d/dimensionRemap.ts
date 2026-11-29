@@ -165,3 +165,14 @@ export function explodeRepoint(lineIds: readonly string[], vertexCount: number):
     }
   };
 }
+
+/** Sentence for move / rotate summaries: dimensions among `ids` that still follow their references (moving them changes nothing visible); empty when none. */
+export function followsReferencesNote(doc: CadDocument, ids: readonly string[]): string {
+  const followers = ids.filter((id) => {
+    const entity = doc.entities[id];
+    return entity?.kind === 'dimension' && entity.entityIds.length > 0;
+  });
+  return followers.length === 0
+    ? ''
+    : ` Dimension(s) ${followers.join(', ')} follow their references; dissociate_dimension to move them freely.`;
+}

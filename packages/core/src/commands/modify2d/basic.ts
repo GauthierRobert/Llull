@@ -41,7 +41,7 @@ export const explodePolyline = defineCommand({
     return changed(
       repointed.document,
       `Exploded polyline ${id} into ${createdIds.length} line(s): [${createdIds.join(', ')}].${referenceSuffix(prunedReferences)}${followed}${stillBroken}`,
-      [...createdIds, ...repointed.remapped],
+      [...createdIds, ...repointed.remapped, ...repointed.broken],
     );
   },
 });

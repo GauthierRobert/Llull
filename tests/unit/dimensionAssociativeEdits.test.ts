@@ -362,3 +362,34 @@ describe('anchor frame and exploded / split edges', () => {
     expect(beyond.summary).not.toContain('was split');
   });
 });
+
+describe('summary notes', () => {
+  it('move / rotate name a dimension that follows its references; a free one is silent', () => {
+    const { doc, aligned } = build();
+    expect(execute(doc, 'move_entities', { ids: [aligned], delta: [1, 0, 0] }).summary).toContain(
+      `Dimension(s) ${aligned} follow their references`,
+    );
+    expect(execute(doc, 'rotate_entity', { id: aligned, delta: [0, 0, 1] }).summary).toContain('dissociate_dimension');
+    expect(execute(doc, 'rotate_entity', { id: aligned, delta: [0, 0, 1], pivot: [0, 0, 0] }).summary).toContain('follow their references');
+    const free = execute(doc, 'dissociate_dimension', { id: aligned }).document;
+    expect(execute(free, 'move_entities', { ids: [aligned], delta: [1, 0, 0] }).summary).not.toContain('follow their references');
+  });
+
+  it('explode_polyline lists the dimensions it broke in affected', () => {
+    const { doc, poly, aligned } = build();
+    const odd = {
+      ...doc,
+      entities: {
+        ...doc.entities,
+        [aligned]: {
+          ...dimensionOf(doc, aligned),
+          refs: [
+            { entityId: poly, feature: 'vertex', index: 99 },
+            { entityId: poly, feature: 'start' },
+          ],
+        } as unknown as Entity,
+      },
+    };
+    expect(execute(odd, 'explode_polyline', { id: poly }).affected).toContain(aligned);
+  });
+});

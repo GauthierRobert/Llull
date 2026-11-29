@@ -43,6 +43,6 @@ vertex | center | edge`) and `anchors` (the world geometry each ref resolved to 
 - Legacy dimensions (no `refs`) have no anchors: when a reference is deleted they behave as before (not drawn) but `check_dimensions` flags them.
 - `describe_scene` dimensions carry `associative` (`broken` / `free`) and the evaluated value; `check_model` reports `dangling_dimension_ref` /
   `broken_dimension_ref` (a warning when anchors exist); draft exports warn `DIMENSION_BROKEN_ANCHORED`.
-- Dimension bounds (fit / pick) use the resolved targets, then the anchors. Anchors live in the dimension's own frame (position / rotation).
+- Dimension bounds (fit / pick) use the resolved targets, then the anchors. Anchors are world-space; only a free dimension (`entityIds: []`) draws them through its position / rotation. Moving or rotating a live or broken dimension changes its position but nothing visible (it follows its references); `move_entities` / `rotate_entity` say so in the summary.
 - Any other command that renumbers polyline vertices must call `remapDimensionRefs`.
 - Ordinate dimensions, DXF `DIMENSION` / `DIMSTYLE` (X3b), and snapping a dimension to the nearest vertex in the UI tool are not part of EN5.

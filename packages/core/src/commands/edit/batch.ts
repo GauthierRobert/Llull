@@ -1,6 +1,6 @@
 /** Batch commands: delete_entities / move_entities / duplicate_entities act on many entities as one undo step. */
 
-import { brokenByDeleteNote } from '../draw2d/dimensionRemap';
+import { brokenByDeleteNote, followsReferencesNote } from '../draw2d/dimensionRemap';
 import type { CadDocument, Entity } from '../../model/types';
 import type { CommandResult } from '../types';
 import { defineCommand, looseVec3, vec3, z } from '../schema';
@@ -106,10 +106,11 @@ export const moveEntities = defineCommand({
     }
     const detachNote =
       detachedIds.length > 0 ? ` Array members became instances [${detachedIds.join(', ')}] (detach_array_instances).` : '';
-    return changed({ ...detached, entities }, `Moved ${label} by [${delta.join(', ')}].${detachNote}${skipped}`, [
-      ...existing,
-      ...detachedIds,
-    ]);
+    return changed(
+      { ...detached, entities },
+      `Moved ${label} by [${delta.join(', ')}].${detachNote}${followsReferencesNote(doc, existing)}${skipped}`,
+      [...existing, ...detachedIds],
+    );
   },
 });
 
