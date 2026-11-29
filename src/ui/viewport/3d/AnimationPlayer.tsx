@@ -46,8 +46,6 @@ export function AnimationPlayer(): null {
   useFrame(({ scene, invalidate }, delta) => {
     const viewport = useViewportStore.getState();
     const { animations, groups } = useStore.getState().document;
-    // keyframes pose the base, clips act over it (KeyframePlayer runs first)
-    const entities = entitiesWithKeyframeBase(useStore.getState().document.entities);
 
     if (viewport.animationResetNonce !== lastResetNonce.current) {
       phaseMap.current.clear();
@@ -61,6 +59,8 @@ export function AnimationPlayer(): null {
     if (cached.current.animations !== animations) cached.current = { animations, list: Object.values(animations), entities: null };
     const animList = cached.current.list;
     if (animList.length === 0) return;
+    // keyframes pose the base, clips act over it (KeyframePlayer runs first)
+    const entities = entitiesWithKeyframeBase(useStore.getState().document.entities);
 
     // Keep the demand Canvas alive.
     if (animationPlaying || activeClickAnimationIds.size > 0) invalidate();

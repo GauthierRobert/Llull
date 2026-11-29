@@ -2,6 +2,7 @@
 // the text path stays for small files. Stubs fetch, so this suite is isolated.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
+import { MAX_ASSET_FILE_BYTES } from '@protocol/restProtocol';
 import { DataPanel } from '@ui/panels/twin/DataPanel';
 import { resetStore } from '../helpers/componentEntities';
 import { spyDispatch } from '../helpers/storeTestHelpers';
@@ -52,13 +53,14 @@ describe('DataPanel: large files', () => {
     expect(dispatch).not.toHaveBeenCalled();
   });
 
-  it('refuses a file over 32 MiB without uploading it', async () => {
+  it('refuses a file over the server asset limit (MAX_ASSET_FILE_BYTES) without uploading it', async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
     const dispatch = spyDispatch();
     render(<DataPanel />);
-    choose('huge.csv', 32 * 1024 * 1024 + 1);
-    expect((await screen.findByRole('alert')).textContent).toContain('32 MiB');
+    expect(screen.getByText(/larger ones \(up to 32 MiB\)/)).toBeTruthy();
+    choose('huge.csv', MAX_ASSET_FILE_BYTES + 1);
+    expect((await screen.findByRole('alert')).textContent).toContain(`${MAX_ASSET_FILE_BYTES / (1024 * 1024)} MiB`);
     expect(fetchMock).not.toHaveBeenCalled();
     expect(dispatch).not.toHaveBeenCalled();
   });

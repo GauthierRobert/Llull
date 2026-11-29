@@ -4,6 +4,7 @@
 import React, { useState } from 'react';
 import type { DataSource, TagStats } from '@core/model/twin';
 import { BROKER_HOSTS } from '@core/model/twin';
+import { MAX_ASSET_FILE_BYTES } from '@protocol/restProtocol';
 import { fileStem } from '@ui/chosenFile';
 import { uploadAssetFile } from '@ui/services/serverFiles';
 import { FileField } from '@ui/panels/FileField';
@@ -15,9 +16,8 @@ import { useStore } from '@ui/store';
 
 const DATA_ACCEPT = '.csv,.jsonl,.ndjson,.json,.txt';
 
-/** Inline `text` of bind_data_source is limited to 1 MiB; bigger files (up to 32 MiB) are uploaded to the asset store and bound by `fileKey`. */
+/** Inline `text` of bind_data_source is limited to 1 MiB; bigger files (up to MAX_ASSET_FILE_BYTES, the server's asset limit) are uploaded to the asset store and bound by `fileKey`. */
 const LARGE_FILE_BYTES = 1024 * 1024;
-const MAX_FILE_BYTES = 32 * 1024 * 1024;
 
 const formatOf = (fileName: string): 'jsonl' | 'csv' => (/\.(jsonl|ndjson)$/i.test(fileName) ? 'jsonl' : 'csv');
 
@@ -124,8 +124,10 @@ export function SourcesSection(): React.ReactElement {
         .catch(() => setProblem(`Could not read ${file.name}.`));
       return;
     }
-    if (file.size > MAX_FILE_BYTES) {
-      setProblem(`${file.name} is larger than 32 MiB. Split it, or bind it with the CLI: llull bind_data_source file=<path> --app.`);
+    if (file.size > MAX_ASSET_FILE_BYTES) {
+      setProblem(
+        `${file.name} is larger than ${MAX_ASSET_FILE_BYTES / (1024 * 1024)} MiB. Split it, or bind it with the CLI: llull bind_data_source file=<path> --app.`,
+      );
       return;
     }
     setBusy(true);
@@ -153,7 +155,8 @@ export function SourcesSection(): React.ReactElement {
         </p>
       )}
       <p className="panel__section-hint">
-        Files up to 1 MiB are bound as text; larger ones (up to 32 MiB) are uploaded to the local store first.
+        Files up to 1 MiB are bound as text; larger ones (up to {MAX_ASSET_FILE_BYTES / (1024 * 1024)} MiB) are uploaded to the local store
+        first.
       </p>
       <BrokerForm />
       {list.length === 0 ? (
