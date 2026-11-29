@@ -12,7 +12,7 @@ import { applyEulerXYZ } from '../lib/eulerRotation';
 import { ORIGIN, add3 } from '../lib/vec3';
 
 type Source = Entity | null | undefined;
-type Resolvable = Pick<DimensionEntity, 'refs' | 'anchors' | 'position' | 'rotation'>;
+type Resolvable = Pick<DimensionEntity, 'refs' | 'anchors' | 'position' | 'rotation' | 'entityIds'>;
 
 const world = (entity: Entity, local: Vec2): Vec3 => planeToWorld(entity.position, entity.rotation, local);
 
@@ -108,11 +108,15 @@ export function resolveDimensionRef(source: Source, ref: DimensionRef): Entity |
   return featureOf(source, ref) ?? `a ${source.kind} has no ${describeRef(ref)} (check feature and index)`;
 }
 
-/** Stored anchors are in the dimension's own frame: moving or rotating a dimension that draws them moves the drawing. */
+/**
+ * Stored anchors are world-space. Only a free dimension (`entityIds: []`, nothing else to follow) draws them through its own position /
+ * rotation, so moving or rotating it moves the drawing; a live or broken dimension ignores its frame and keeps the old geometry.
+ */
 function anchorEntity(anchor: DimensionAnchor | undefined, index: number, frame: Resolvable): Entity | null {
   if (anchor === undefined) return null;
+  const free = frame.entityIds.length === 0;
   const place = (p: readonly [number, number, number]): Vec3 =>
-    add3(applyEulerXYZ([p[0], p[1], p[2]], ORIGIN, frame.rotation), frame.position);
+    free ? add3(applyEulerXYZ([p[0], p[1], p[2]], ORIGIN, frame.rotation), frame.position) : [p[0], p[1], p[2]];
   const base = { id: `anchor#${index}`, rotation: [0, 0, 0] as Vec3, layerId: '0', color: '#333333' };
   switch (anchor.shape) {
     case 'point':

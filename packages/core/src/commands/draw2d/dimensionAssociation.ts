@@ -23,7 +23,7 @@ const sourcesOf = (doc: CadDocument, dimension: DimensionEntity): Array<Entity |
   dimension.entityIds.map((id) => (Object.hasOwn(doc.entities, id) ? doc.entities[id] : undefined));
 
 /**
- * @affects sets `entityIds`, `refs` and `anchors` of one dimension; affected = [id]
+ * @affects sets `entityIds`, `refs` and `anchors` (world-space) of one dimension and resets its position / rotation to zero; affected = [id]
  * @invariant refs.length matches the dimension's kind; the anchors are the geometry the refs resolve to now
  * @failure id missing / not a dimension, a ref that does not resolve (missing entity, feature or index), wrong count or kind for the dimension, parallel angular lines -> no-op, affected:[]
  */
@@ -50,7 +50,14 @@ export const associateDimension = defineCommand({
       dimension.offset ?? DEFAULT_DIMENSION_OFFSET,
     );
     if (typeof drawing === 'string') return noop(doc, drawing);
-    const next: DimensionEntity = { ...dimension, entityIds: input.ids, refs: [...refs], anchors: snapshotAnchors(input.targets) ?? [] };
+    const next: DimensionEntity = {
+      ...dimension,
+      entityIds: input.ids,
+      refs: [...refs],
+      anchors: snapshotAnchors(input.targets) ?? [],
+      position: [0, 0, 0],
+      rotation: [0, 0, 0],
+    };
     return changed(
       replaceEntitiesById(doc, [next]),
       `associate_dimension: ${id} now follows ${refs.map(describeRef).join(' / ')} (value ${drawing.value.toFixed(doc.displayPrecision)}).`,
@@ -60,7 +67,7 @@ export const associateDimension = defineCommand({
 });
 
 /**
- * @affects clears `refs`, sets `entityIds: []` and `anchors` = the geometry the dimension resolves to now; affected = [id]
+ * @affects clears `refs`, sets `entityIds: []` and `anchors` = the world geometry the dimension draws now, resets position / rotation to zero; affected = [id]
  * @invariant the drawn dimension does not change; it no longer follows any entity and is never reported broken
  * @failure id missing / not a dimension, a reference with no live geometry and no anchor -> no-op, affected:[]
  */
@@ -79,7 +86,7 @@ export const dissociateDimension = defineCommand({
     if (anchors === null || anchors.length === 0)
       return noop(doc, `dissociate_dimension: dimension ${id} has no live geometry or stored points to keep.`);
     const { refs: _refs, ...rest } = dimension;
-    const next: DimensionEntity = { ...rest, entityIds: [], anchors };
+    const next: DimensionEntity = { ...rest, entityIds: [], anchors, position: [0, 0, 0], rotation: [0, 0, 0] };
     return changed(
       replaceEntitiesById(doc, [next]),
       `dissociate_dimension: ${id} is now a stand-alone dimension on ${anchors.length} fixed point set(s).`,

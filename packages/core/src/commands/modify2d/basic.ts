@@ -9,6 +9,7 @@ import { newEntity } from '../entity/newEntity';
 import { entityOfKind } from '../entity/entityOfKind';
 import { changed, noop } from '../noop';
 import { elementAt } from '../../lib/elementAt';
+import { brokenByDeleteNote, explodeRepoint, repointDimensionRefs } from '../draw2d/dimensionRemap';
 import { applyToTargets, pickTargets, targetParams } from './batch';
 
 /**
@@ -33,10 +34,14 @@ export const explodePolyline = defineCommand({
     const { position, color, rotation, layerId } = polyline;
     const lines = segments.map(([start, end]) => newEntity('line', nextId('line'), { start, end }, position, color, { rotation, layerId }));
     const createdIds = lines.map((line) => line.id);
+    const repointed = repointDimensionRefs(withEntities(baseDoc, lines), id, explodeRepoint(createdIds, polyline.points.length));
+    const stillBroken = brokenByDeleteNote(repointed.document, new Set([id]));
+    const followed =
+      repointed.remapped.length === 0 ? '' : ` Dimension(s) ${repointed.remapped.join(', ')} now follow the new line segments.`;
     return changed(
-      withEntities(baseDoc, lines),
-      `Exploded polyline ${id} into ${createdIds.length} line(s): [${createdIds.join(', ')}].${referenceSuffix(prunedReferences)}`,
-      createdIds,
+      repointed.document,
+      `Exploded polyline ${id} into ${createdIds.length} line(s): [${createdIds.join(', ')}].${referenceSuffix(prunedReferences)}${followed}${stillBroken}`,
+      [...createdIds, ...repointed.remapped],
     );
   },
 });

@@ -268,3 +268,97 @@ describe('dimension rule gaps', () => {
     expectNoOp(execute(bogus, 'associate_dimension', { id: aligned, refs }), bogus);
   });
 });
+
+describe('anchor frame and exploded / split edges', () => {
+  it('moving or rotating a live dimension never shifts its stored points (delete, associate, dissociate)', () => {
+    const { doc, poly, aligned } = build();
+    const reference = drawingOf(doc, aligned)!;
+    const moved = execute(execute(doc, 'move_entities', { ids: [aligned], delta: [7, 9, 0] }).document, 'rotate_entity', {
+      id: aligned,
+      delta: [0, 0, 1],
+    }).document;
+    const gone = execute(moved, 'delete_entities', { ids: [poly] }).document;
+    expect(drawingOf(gone, aligned)!.textAt).toEqual(reference.textAt);
+    const relinked = execute(moved, 'associate_dimension', {
+      id: aligned,
+      refs: [
+        { entityId: poly, feature: 'vertex', index: 0 },
+        { entityId: poly, feature: 'vertex', index: 3 },
+      ],
+    }).document;
+    expect(dimensionOf(relinked, aligned).position).toEqual([0, 0, 0]);
+    expect(drawingOf(execute(relinked, 'delete_entities', { ids: [poly] }).document, aligned)!.textAt).toEqual(reference.textAt);
+    const frozen = execute(moved, 'dissociate_dimension', { id: aligned }).document;
+    expect(drawingOf(frozen, aligned)!.textAt[0]).toBeCloseTo(reference.textAt[0]);
+    expect(drawingOf(frozen, aligned)!.textAt[1]).toBeCloseTo(reference.textAt[1]);
+  });
+
+  it('a free dimension moved then dissociated or re-associated is not transformed twice', () => {
+    const { doc, poly, aligned } = build();
+    const free = execute(doc, 'dissociate_dimension', { id: aligned }).document;
+    const moved = execute(free, 'move_entities', { ids: [aligned], delta: [10, 20, 0] }).document;
+    const shown = drawingOf(moved, aligned)!;
+    const again = execute(moved, 'dissociate_dimension', { id: aligned }).document;
+    expect(drawingOf(again, aligned)!.textAt).toEqual(shown.textAt);
+    expect(dimensionOf(again, aligned).position).toEqual([0, 0, 0]);
+    const relinked = execute(moved, 'associate_dimension', {
+      id: aligned,
+      refs: [
+        { entityId: poly, feature: 'vertex', index: 0 },
+        { entityId: poly, feature: 'vertex', index: 3 },
+      ],
+    }).document;
+    expect(drawingOf(execute(relinked, 'delete_entities', { ids: [poly] }).document, aligned)!.value).toBeCloseTo(30);
+  });
+
+  it('explode_polyline re-points vertex, edge, start / end refs to the new lines', () => {
+    const { doc, poly, aligned, angular } = build();
+    const exploded = execute(doc, 'explode_polyline', { id: poly });
+    expect(exploded.summary).toContain('now follow the new line segments');
+    expect(exploded.affected).toEqual(expect.arrayContaining([aligned, angular]));
+    expect(dimensionOf(exploded.document, aligned).refs?.map((r) => r.feature)).toEqual(['start', 'end']);
+    expect(dimensionOf(exploded.document, aligned).entityIds.every((id) => exploded.document.entities[id]?.kind === 'line')).toBe(true);
+    expect(valueOf(exploded.document, aligned)).toBeCloseTo(30);
+    expect(status(exploded.document, aligned)).toBe('live');
+    expect(valueOf(exploded.document, angular)).toBeCloseTo(90);
+    expect(status(exploded.document, angular)).toBe('live');
+  });
+
+  it('explode_polyline: closed, start / end features, and refs without a counterpart break and are named', () => {
+    const { doc, poly } = build(true);
+    const made = execute(doc, 'add_dimension', {
+      dimensionKind: 'aligned',
+      refs: [
+        { entityId: poly, feature: 'start' },
+        { entityId: poly, feature: 'end' },
+      ],
+    });
+    const orphan = {
+      ...made.document,
+      entities: {
+        ...made.document.entities,
+        ghost: {
+          ...dimensionOf(made.document, first(made)),
+          id: 'ghost',
+          refs: [
+            { entityId: poly, feature: 'vertex', index: 99 },
+            { entityId: poly, feature: 'start' },
+          ],
+        },
+      },
+      order: [...made.document.order, 'ghost'],
+    } as unknown as CadDocument;
+    const exploded = execute(orphan, 'explode_polyline', { id: poly });
+    expect(valueOf(exploded.document, first(made))).toBeCloseTo(30);
+    expect(exploded.summary).toContain('ghost lost a reference');
+    expectNoOp(execute(doc, 'explode_polyline', { id: 'nope' }), doc);
+  });
+
+  it('an insert that splits a referenced edge reports the dimension as resized', () => {
+    const { doc, poly, angular } = build();
+    const split = execute(doc, 'edit_vertices', { id: poly, ops: [{ op: 'insert', afterIndex: 0, point: [20, 0] }] });
+    expect(split.summary).toContain(`${angular} reference an edge that was split`);
+    const beyond = execute(doc, 'edit_vertices', { id: poly, ops: [{ op: 'insert', afterIndex: 2, point: [40, 40] }] });
+    expect(beyond.summary).not.toContain('was split');
+  });
+});
