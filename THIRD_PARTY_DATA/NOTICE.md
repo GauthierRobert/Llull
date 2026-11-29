@@ -21,3 +21,13 @@ bundled Python and native binaries ship with `python/` and `native/`.
   used in `packages/domain-aec/src/plant/catalog/` (`bundled.ts`, `data/`), each row tagged with its source id.
 - Licence: GNU Lesser General Public License version 3 (`LICENSE-dodo-LGPL-3.0.txt`, unmodified, from https://raw.githubusercontent.com/oddtopus/dodo/master/LICENSE).
 - Source and checksums: `docs/plant/01-piping-specs-catalog/validation/sources.md` (S11, S13).
+
+## draco-core (Draco geometry decoder in `llull-meshcodec`)
+
+- What: the Rust crate `draco-core` 2.3.3 (https://github.com/Filyus/draco-rust, "Pure Rust core encoder and decoder for Draco geometry
+  compression", an independent port of Google Draco, not an official Google release), linked into the bundled native binary `llull-compute`
+  (job `meshcodec`: glTF `KHR_draco_mesh_compression` decoding for `import_gltf`). Pinned `=2.3.3` in `solver/crates/llull-meshcodec/Cargo.toml`.
+- Licence: Apache License 2.0 (`LICENSE-draco-core-Apache-2.0.txt`, the terms of the crate repository LICENSE, without its how-to-apply appendix). The published
+  crate carries no LICENSE file and no copyright line of its own (its `Cargo.toml` and README declare `Apache-2.0`, "matching the upstream
+  Draco project"), so the generic Apache licence text above is the whole text there is; the upstream Draco copyright is held by The Draco Authors.
+- The crate is not modified. The generated Rust crate licence list in `build/native/licenses/` names it with its licence identifier.

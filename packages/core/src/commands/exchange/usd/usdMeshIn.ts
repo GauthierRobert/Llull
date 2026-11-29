@@ -1,7 +1,8 @@
-/** A UsdGeomMesh as an indexed triangle mesh in its own frame: polygons fan-triangulated (convex assumed), uvs / normals by interpolation, leftHanded winding flipped. */
+/** A UsdGeomMesh as an indexed triangle mesh in its own frame: polygons triangulated in their best-fit plane (convex fanned, concave ear-clipped), uvs / normals by interpolation, leftHanded winding flipped. */
 
 import type { RawMesh } from '../bakeBody';
 import { UsdError } from './usdaLexer';
+import { triangulateFace } from './usdFaceTriangles';
 import type { StagePrim } from './usdStage';
 import type { ValueReader } from './usdValues';
 
@@ -96,16 +97,42 @@ export function readMesh(prim: StagePrim, reader: ValueReader, budget: { remaini
     return at;
   };
   let corner = 0;
+  let degenerate = 0;
+  let fanned = 0;
   counts.forEach((n, f) => {
-    const face: number[] = [];
-    for (let i = 0; i < n; i++) face.push(emit(indices[corner + i] ?? 0, corner + i, f));
+    const start = corner;
     corner += n;
     if (n < 3) return;
-    if (left) face.reverse();
-    budget.remaining -= n - 2;
+    const coords: number[] = [];
+    for (let i = 0; i < n; i++) {
+      const p = indices[start + i] ?? 0;
+      coords.push(points[p * 3] ?? 0, points[p * 3 + 1] ?? 0, points[p * 3 + 2] ?? 0);
+    }
+    const split = triangulateFace(coords, n);
+    if (split.kind === 'degenerate') {
+      degenerate++;
+      return;
+    }
+    if (split.kind === 'fan') fanned++;
+    budget.remaining -= split.triangles.length;
     if (budget.remaining < 0) throw new UsdError('USD_LIMIT', 'the meshes hold more triangles than the import limit');
-    for (let i = 1; i + 1 < n; i++) out.push(face[0] ?? 0, face[i] ?? 0, face[i + 1] ?? 0);
+    const face: number[] = [];
+    for (let i = 0; i < n; i++) face.push(emit(indices[start + i] ?? 0, start + i, f));
+    for (const [a, b, c] of split.triangles) {
+      if (left) out.push(face[a] ?? 0, face[c] ?? 0, face[b] ?? 0);
+      else out.push(face[a] ?? 0, face[b] ?? 0, face[c] ?? 0);
+    }
   });
+  if (degenerate > 0)
+    reader.warn(
+      'USD_DEGENERATE_FACE',
+      `${prim.path}: ${degenerate} polygon face(s) with no area (collinear or repeated points) were skipped`,
+    );
+  if (fanned > 0)
+    reader.warn(
+      'USD_FACE_FAN_FALLBACK',
+      `${prim.path}: ${fanned} self-intersecting polygon face(s) could not be ear-clipped and were fan-triangulated`,
+    );
   if (out.length === 0) return null;
   if (expand) return { positions, indices: out, uvs: uvs === null ? null : outUvs, normals: normals === null ? null : outNormals };
   const vertexValues = (a: Attribute | null, size: number): number[] | null => {

@@ -13,11 +13,13 @@ import type {
   MaterialWarning,
   Placement,
   PlannedBody,
+  PlannedArray,
   PlannedComponent,
   PlannedGroup,
   PlannedObject,
   ScenePlan,
 } from '../importPlan';
+import type { Vec3 } from '../../../model/types';
 import { linearHex } from '../colorSpace';
 import { UsdError } from './usdaLexer';
 import { readMesh } from './usdMeshIn';
@@ -28,6 +30,8 @@ import { type ValueReader, firstTarget } from './usdValues';
 import { localMatrix } from './usdXformIn';
 
 const DEFAULT_COLOR = '#9aa5b1';
+/** Distinct (prototype, scale) arrays one PointInstancer may make; points of further scales stay instance entities. */
+const MAX_ARRAYS_PER_INSTANCER = 64;
 const SKIPPED_TYPES = new Set([
   'Material',
   'Shader',
@@ -72,6 +76,8 @@ export function planUsdScene(stage: Stage, reader: ValueReader, options: UsdPlan
   const placements: Placement[] = [];
   const components: PlannedComponent[] = [];
   const groups: PlannedGroup[] = [];
+  const arrays: PlannedArray[] = [];
+  let arrayMembers = 0;
   const objects: PlannedObject[] = [];
   const specs: MaterialSpec[] = [];
   const specIndex = new Map<string, number>();
@@ -179,6 +185,7 @@ export function planUsdScene(stage: Stage, reader: ValueReader, options: UsdPlan
       );
   };
 
+  /** One array per (prototype, scale) of a PointInstancer: a member is a packed `position, Euler XYZ` row. */
   const pointInstancer = (prim: StagePrim, world: Mat4, sink: Sink): void => {
     const positions = reader.tuples(prim, 'positions', 3);
     const prototypes = (prim.relationships.get('prototypes') ?? []).map((path) => componentOf(path));
@@ -191,8 +198,17 @@ export function planUsdScene(stage: Stage, reader: ValueReader, options: UsdPlan
     const quats = reader.tuples(prim, 'orientationsf', 4) ?? reader.tuples(prim, 'orientations', 4);
     const scales = reader.tuples(prim, 'scales', 3);
     const indices = reader.numbers(prim, 'protoIndices') ?? [];
+    const ids = reader.numbers(prim, 'ids');
+    const hidden = new Set(reader.numbers(prim, 'invisibleIds') ?? []);
+    const groups = new Map<string, { component: PlannedComponent; scale: Vec3; rows: number[] }>();
+    let hiddenCount = 0;
     for (let i = 0; i < count; i++) {
-      const component = prototypes[indices[i] ?? 0] ?? null;
+      if (hidden.size > 0 && hidden.has(ids?.[i] ?? i)) {
+        hiddenCount++;
+        continue;
+      }
+      const protoIndex = indices[i] ?? 0;
+      const component = prototypes[protoIndex] ?? null;
       if (component === null) continue;
       const q =
         quats === undefined ? [0, 0, 0, 1] : [quats[i * 4 + 1] ?? 0, quats[i * 4 + 2] ?? 0, quats[i * 4 + 3] ?? 0, quats[i * 4] ?? 1];
@@ -201,8 +217,42 @@ export function planUsdScene(stage: Stage, reader: ValueReader, options: UsdPlan
         scales?.[i * 3 + 1] ?? 1,
         scales?.[i * 3 + 2] ?? 1,
       ]);
-      placeComponent(component, checked(multiply(world, local), `${prim.path} point ${i}`), sink, prim.path);
+      const composed = checked(multiply(world, local), `${prim.path} point ${i}`);
+      const placed = decompose(composed);
+      if (!sink.instances || typeof placed === 'string') {
+        placeComponent(component, composed, sink, prim.path);
+        continue;
+      }
+      const round = (c: number): number => Number(c.toPrecision(9));
+      const scale: Vec3 = [round(placed.scale[0]), round(placed.scale[1]), round(placed.scale[2])];
+      const key = `${protoIndex}|${scale.join(',')}`;
+      let group = groups.get(key);
+      if (group === undefined) {
+        if (groups.size >= MAX_ARRAYS_PER_INSTANCER) {
+          placeComponent(component, composed, sink, prim.path);
+          continue;
+        }
+        group = { component, scale, rows: [] };
+        groups.set(key, group);
+      }
+      const [px, py, pz] = placed.position;
+      const [rx, ry, rz] = placed.rotation;
+      group.rows.push(px, py, pz, rx, ry, rz);
+      arrayMembers++;
+      if (placements.length + arrayMembers > MAX_GLTF_INSTANCES)
+        throw new UsdError('USD_LIMIT', `more than ${MAX_GLTF_INSTANCES} placed instances / bodies`);
     }
+    if (hiddenCount > 0)
+      reader.warn('USD_INVISIBLE_POINTS_SKIPPED', `${prim.path}: ${hiddenCount} point(s) listed in invisibleIds were not imported`);
+    const suffix = groups.size > 1;
+    let n = 0;
+    for (const group of groups.values())
+      arrays.push({
+        name: suffix ? `${prim.name}_${n++}` : prim.name,
+        component: group.component,
+        scale: group.scale,
+        table: Float64Array.from(group.rows),
+      });
   };
 
   function walk(prim: StagePrim, parent: Mat4, depth: number, inherited: string | null, sink: Sink): void {
@@ -245,5 +295,16 @@ export function planUsdScene(stage: Stage, reader: ValueReader, options: UsdPlan
   for (const prim of defaultPrim === null ? stage.roots() : [defaultPrim]) walk(prim, root, 1, null, sceneSink);
   const rootName = defaultPrim?.name;
   const kept = groups.filter((g) => !(g.name === rootName && g.from === 0 && g.to === placements.length) && g.name !== 'Prototypes');
-  return { placements, components, groups: kept, materials: specs, objects, warnings, triangleCount, skippedPrimitives, skippedInstances };
+  return {
+    placements,
+    components,
+    groups: kept,
+    arrays,
+    materials: specs,
+    objects,
+    warnings,
+    triangleCount,
+    skippedPrimitives,
+    skippedInstances,
+  };
 }

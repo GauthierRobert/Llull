@@ -381,7 +381,13 @@ round trip of instances, hierarchy and appearance, and a pinned sample corpus (s
   llull's Euler XYZ, `scale`), group Xforms, `/Root/Prototypes` (invisible) with one Xform per component referenced by `instanceable` instance prims, PointInstancer for
   instance arrays (`orientations` quath + `orientationsf`), `/Root/Materials` (UsdPreviewSurface; `llull:transmission` / `llull:emissionStrength` custom attributes
   carry what the schema has no input for). usdz = store-only zip, 64-byte aligned (`lib/zip.ts` `alignment`). The importer parses a bounded usda subset
-  (`usd/usdaParser.ts`), composes internal references, reads xform ops, meshes (fan triangulation), UsdPreviewSurface, UsdLux, cameras; limits and codes `USD_*`.
+  (`usd/usdaParser.ts`), composes internal references, reads xform ops, meshes, UsdPreviewSurface, UsdLux, cameras; limits and codes `USD_*`. Faces are triangulated in their Newell best-fit plane (`usd/usdFaceTriangles.ts`):
+  a strictly convex face is fanned, a concave one or one with collinear runs is ear-clipped by `lib/triangulate` (per-vertex / per-corner normals and `st` follow the new
+  triangles); a zero-area face is skipped (`USD_DEGENERATE_FACE`), a self-intersecting one fanned (`USD_FACE_FAN_FALLBACK`). A PointInstancer becomes instance arrays
+  (`ScenePlan.arrays`, `importBuild.ts`): one packed array per (prototype, scale) with every point's position and Euler rotation, named after the prim (`_0`, `_1` when
+  split), `invisibleIds` skipped (`USD_INVISIBLE_POINTS_SKIPPED`); a mirrored / sheared point is baked to meshes, a zero-scale one counted skipped, scale variants past 64
+  per instancer stay instance entities; export_usd -> import_usd keeps the array (count, transforms). `draco-core` 2.3.3 (Apache-2.0) is in `THIRD_PARTY_DATA/NOTICE.md`
+  with its licence text (`LICENSE-draco-core-Apache-2.0.txt`).
 - V5: `tests/unit/usd/usdchecker.test.ts` runs `usdchecker` when present (`LLULL_USDCHECKER`, or `LLULL_USDCHECKER_PYTHON` with pip `usd-core` <= 25.11 and
   `tests/helpers/usdchecker.py`; newer wheels dropped the compliance checker); the pinned glTF samples are `quality/corpus.json` entries with gate `gltf-import`
   (`tests/unit/importGltfCorpus.test.ts`; Draco and meshopt run against the native `llull-compute meshcodec`).
@@ -413,8 +419,8 @@ round trip of instances, hierarchy and appearance, and a pinned sample corpus (s
   selects the instance, hide and appearance override work, vertex colours match the source; import a glTF with a packed metal-roughness
   texture and an `r`-channel roughness map and check the shading in the viewport and in `render_realistic`.
 - Left (RV-M5-FU / RV-M6-FU): two-sided tile error (small parts can pop in), per-member hiding from the panel, exploded views / floating
-  origin on tiled links, a native file-key flow for "Link document…" (the panel reads the file as text), USD concave polygons, USD
-  PointInstancer import as an instance array, `draco-core` licence text in the third-party notice.
+  origin on tiled links, a native file-key flow for "Link document…" (the panel reads the file as text). Built since: USD concave
+  polygons, PointInstancer import as instance arrays, `draco-core` licence text (§5e).
 
 ### RV-M7 — Digital-twin data (closes G22, G23)
 
