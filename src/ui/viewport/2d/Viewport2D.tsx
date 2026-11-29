@@ -22,6 +22,7 @@ import { type ModifyToolPhase, useModifyTool } from './useModifyTool';
 import { ModifyPickInteraction } from './ModifyPickInteraction';
 import { SelectPickInteraction } from './SelectPickInteraction';
 import { BoxSelectInteraction } from './BoxSelectInteraction';
+import { VertexGrips2D } from './VertexGrips2D';
 import { ScaleBar } from './ScaleBar';
 import { AdaptiveGrid2D } from './AdaptiveGrid2D';
 import { MeasureBBoxRect2D } from './MeasureBBoxRect2D';
@@ -60,7 +61,7 @@ interface SceneContents2DProps {
   zoom: number;
   activeModifyTool: ModifyToolKind;
   modifyPhase: ModifyToolPhase;
-  onEntityPick: (entityId: string, worldPoint: Vec2, entityPoints?: ReadonlyArray<Vec2>) => void;
+  onEntityPick: (entityId: string, worldPoint: Vec2, entityPoints?: ReadonlyArray<Vec2>, additive?: boolean) => void;
 }
 
 function SceneContents2D({
@@ -119,6 +120,7 @@ function SceneContents2D({
         {!isDrawing && !isModifying && <SnapIndicator zoom={zoom} />}
         {!isDrawing && !isModifying && <SelectPickInteraction zoom={zoom} />}
         {!isDrawing && !isModifying && <BoxSelectInteraction zoom={zoom} />}
+        {!isDrawing && !isModifying && <VertexGrips2D zoom={zoom} />}
 
         <DrawInteraction
           activeTool={activeTool}
