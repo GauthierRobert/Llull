@@ -22,14 +22,18 @@ Each person works alone on one machine, then fills in the form at the end of thi
 ## Set-up (15 minutes, once per machine)
 
 1. Install and open the llull desktop app ([DEPLOYMENT.md](../../DEPLOYMENT.md)). It runs offline.
-2. Build the model into the open app (about three minutes):
+2. Build the model into the open app (about five minutes):
 
    ```bash
    llull run docs/demo/sugar-factory/plant-1-equipment-steel.plan.json --app
    llull run docs/demo/sugar-factory/plant-1b-conveyors.plan.json --app
    llull run docs/demo/sugar-factory/plant-2-piping-pid.plan.json --app
    llull run docs/demo/sugar-factory/plant-3-classification.plan.json --app
-   llull run docs/demo/sugar-factory/plant-4-finishes-site.plan.json --app
+   llull run docs/demo/sugar-factory/plant-4-utilities.plan.json --app
+   llull run docs/demo/sugar-factory/plant-5-buildings-access.plan.json --app
+   llull run docs/demo/sugar-factory/plant-6-site-civil.plan.json --app
+   llull run docs/demo/sugar-factory/plant-7-review-deliverables.plan.json --app
+   llull run docs/demo/sugar-factory/plant-8-finishes-site.plan.json --app
    ```
 
 3. Save it with File › Save. The native kernel is needed; `llull kernel_info --app` must report the exact kernel as active.
@@ -39,9 +43,9 @@ Expected state after the build, to confirm the machine is right before judging a
 | Check                             | Expected                                            |
 | --------------------------------- | --------------------------------------------------- |
 | `llull check_clashes --app`       | no clashes                                          |
-| `llull check_pipe_supports --app` | 75 of 75 pipes pass                                 |
+| `llull check_pipe_supports --app` | 100 of 100 pipes pass                               |
 | `llull check_steel_members --app` | all analysed members pass, maximum utilisation 0.95 |
-| `llull check_pid_3d --app`        | pass, 107 matched, nothing unmatched                |
+| `llull check_pid_3d --app`        | pass, 148 matched, nothing unmatched                |
 
 If any of these differs, stop and report it: the pilot would be judging a broken set-up.
 
