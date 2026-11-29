@@ -23,16 +23,17 @@ export interface RebasedTile {
 export function rebaseTilePositions(positions: Float32Array): RebasedTile {
   const count = Math.floor(positions.length / 3);
   if (count === 0) return { positions, center: [0, 0, 0] };
-  const min: [number, number, number] = [Infinity, Infinity, Infinity];
-  const max: [number, number, number] = [-Infinity, -Infinity, -Infinity];
+  const min = [Infinity, Infinity, Infinity];
+  const max = [-Infinity, -Infinity, -Infinity];
   for (let i = 0; i < count; i++) {
     for (let axis = 0; axis < 3; axis++) {
       const value = positions[i * 3 + axis] ?? 0;
-      if (value < min[axis]!) min[axis] = value;
-      if (value > max[axis]!) max[axis] = value;
+      min[axis] = Math.min(min[axis] ?? value, value);
+      max[axis] = Math.max(max[axis] ?? value, value);
     }
   }
-  const center: Vec3 = [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2];
+  const mid = (axis: number): number => ((min[axis] ?? 0) + (max[axis] ?? 0)) / 2;
+  const center: Vec3 = [mid(0), mid(1), mid(2)];
   const out = new Float32Array(positions.length);
   for (let i = 0; i < count; i++) {
     out[i * 3] = (positions[i * 3] ?? 0) - center[0];
