@@ -56,6 +56,13 @@ export interface FileAssetResponseBody {
   readonly bytes: number;
 }
 
+/** 507 body of `POST /assets/file` when the files folder of the asset store would outgrow its budget (LLULL_FILE_ASSET_BUDGET_BYTES). */
+export interface FileAssetBudgetErrorBody extends ErrorResponseBody {
+  readonly code: 'ASSET_BUDGET_EXCEEDED';
+  readonly usedBytes: number;
+  readonly budgetBytes: number;
+}
+
 /** Target document layer of `POST /import/dwg?target=…`. */
 export type DwgImportTarget = 'drawing' | 'survey';
 

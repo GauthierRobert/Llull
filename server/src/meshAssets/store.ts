@@ -45,6 +45,9 @@ const manifestShape = z.object({
 
 const sha256 = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
 
+/** Where the store at `dir` keeps the source file `key`. */
+export const fileAssetPath = (dir: string, key: string): string => path.join(dir, 'files', key);
+
 /** Canonical bytes of `mesh` (see the file header). */
 export function canonicalMeshBytes(mesh: MeshData): Buffer {
   const vertices = mesh.positions.length / 3;
@@ -130,7 +133,7 @@ export function createMeshAssetStore(dir: string = meshCacheDir()): MeshAssetSto
       if (source === undefined) return rest;
       const { fileName, sourceSha256, ...others } = source;
       // A manifest is a file anyone can edit: "verified" holds only while the pinned source file is in this store.
-      const pinned = sourceSha256 !== undefined && existsSync(path.join(dir, 'files', sourceSha256));
+      const pinned = sourceSha256 !== undefined && existsSync(fileAssetPath(dir, sourceSha256));
       return {
         ...rest,
         source: {
@@ -195,13 +198,13 @@ export function createMeshAssetStore(dir: string = meshCacheDir()): MeshAssetSto
     sha256,
     putFile(bytes) {
       const key = sha256(bytes);
-      writeOnce(path.join(dir, 'files', key), bytes);
+      writeOnce(fileAssetPath(dir, key), bytes);
       return key;
     },
     readFile(key) {
       if (!isMeshAssetKey(key)) return null;
       try {
-        return readFileSync(path.join(dir, 'files', key));
+        return readFileSync(fileAssetPath(dir, key));
       } catch {
         return null;
       }
