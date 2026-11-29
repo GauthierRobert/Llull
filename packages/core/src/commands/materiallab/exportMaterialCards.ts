@@ -36,8 +36,9 @@ export const exportMaterialCards = defineCommand({
     'a stress-like parameter that references a property model is evaluated at each requested temperature. Linear and Voce hardening are ' +
     "tabulated up to the model's equivalent-plastic-strain validity. A law the target cannot represent is refused with MATL_EXPORT_UNSUPPORTED " +
     '(never dropped silently); every model must carry validity ranges (MATL_VALIDITY_MISSING). data.header is the provenance comment line ' +
-    '(hash, unverified reasons) to put above the lines. A set whose material comes from a private material library is refused with CRP_LAW_PRIVATE ' +
-    '(its *CREEP coefficients must not leave the machine). Next: embed in the solver deck.',
+    '(hash, unverified reasons) to put above the lines. A set with a creep member whose material comes from a private material library (undeclared library pin, private library, ' +
+    'or licensed-no-redistribution record) is refused with CRP_LAW_PRIVATE: no card is written, its *CREEP coefficients must not leave the machine. ' +
+    'A set without the creep member is written. Next: embed in the solver deck.',
   params: z.object({
     confirmExportControlled,
     material: z.string().describe('Material id (create_material name).'),

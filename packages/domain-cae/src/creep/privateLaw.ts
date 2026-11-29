@@ -1,7 +1,7 @@
 /** Private-library creep laws (PHY-11 FR-CRP-20, VC-CRP-66; 08 TR-MAT-31/32): provenance and a redaction marker, never coefficients. */
 
 import type { LibraryRef, MaterialRecordInfo } from '@core/model/materialLibrary';
-import { libraryFrom, privateLabel, privateLibraryOf, type PrivateLibrary } from '@core/model/privateLibrary';
+import { libraryFrom, privateLibraryOf, type PrivateLibrary } from '@core/model/privateLibrary';
 import type { CadDocument, Material } from '@core/model/types';
 import { creepLawOf, isLawProblem } from './law';
 
@@ -66,7 +66,5 @@ export function privateCreepLawMaterials(doc: CadDocument, analysisId: string): 
   }
   return [...found];
 }
-
-export { privateLabel, privateLibraryOf, type PrivateLibrary };
 
 export const REDACTED_LAW = 'private: coefficients withheld (private material library, TR-MAT-31/32); the library pin is the provenance';

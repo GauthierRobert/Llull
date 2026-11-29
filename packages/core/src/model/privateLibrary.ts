@@ -1,4 +1,4 @@
-/** Private-library provenance (PHY-11 FR-CRP-20, VC-CRP-66; 08 TR-MAT-31/32): the one rule for "these values must not leave the record", shared by core exporters and domain plugins. */
+/** Private-library provenance (PHY-11 FR-CRP-20, VC-CRP-66; 08 TR-MAT-31/32): the one rule for "these values must not leave the record", shared by core exporters and domain plugins. Scope: creep laws only (FR-CRP-20); other property values of a private record are not covered here. */
 
 import type { LibraryRef, MaterialRecordInfo } from './materialLibrary';
 import type { CadDocument } from './types';

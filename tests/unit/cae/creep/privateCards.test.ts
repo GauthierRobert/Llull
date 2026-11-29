@@ -64,6 +64,35 @@ describe('export_material_cards private-library creep law (VC-CRP-66)', () => {
     expect(doc).toEqual(before);
   });
 
+  it('a private material with a set without the creep member is written, no *CREEP', () => {
+    const { doc } = creepCube({ creep: false, step: null });
+    const material = doc.materials['norton'];
+    if (material === undefined) throw new Error('fixture material missing');
+    const record = withRecord(ENTRY).materials['norton']?.record;
+    const priv: CadDocument = {
+      ...doc,
+      materials: { norton: { ...material, ...(record !== undefined ? { record } : {}) } },
+      materialLibraries: { [ENTRY.libraryId]: ENTRY },
+    };
+    const result = execute(priv, 'export_material_cards', { material: 'norton', target: 'calculix' });
+    expect(result.rejected).toBeUndefined();
+    expect((result.data as { lines: string[] }).lines.join('\n')).not.toContain('*CREEP');
+  });
+
+  it('an export-controlled private material without confirmation: the export-control code wins', () => {
+    const doc = withRecord(ENTRY);
+    const material = doc.materials['norton'];
+    const record = material?.record;
+    if (material === undefined || record === undefined) throw new Error('fixture material missing');
+    const controlled: CadDocument = {
+      ...doc,
+      materials: { norton: { ...material, record: { ...record, exportMarking: { regime: 'ITAR' } } } },
+    };
+    const result = execute(controlled, 'export_material_cards', { material: 'norton', target: 'calculix' });
+    expect(result.rejected).toBe(true);
+    expect(result.error?.code).toBe('MAT_EXPORT_CONTROLLED');
+  });
+
   it('the nastran target is refused too', () => {
     const result = execute(withRecord(ENTRY), 'export_material_cards', { material: 'norton', target: 'nastran' });
     expect(result.error?.code).toBe('CRP_LAW_PRIVATE');
