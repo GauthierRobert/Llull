@@ -21,6 +21,7 @@ import { exportIges, importIges } from './igesExchange';
 import { verifyExchangeFile } from './verifyExchangeFile';
 import { geometricValidationProperties } from './gvp';
 import { exportDxf } from './exportDxf';
+import { exportBatch } from './exportBatch';
 import { exportSvg } from './exportSvg';
 import { exportBcf } from './bcf/exportBcf';
 import { importBcf } from './bcf/importBcf';
@@ -43,6 +44,7 @@ export const exchangeCommands = commandCatalog(
   importSvg,
   exportDxf,
   exportSvg,
+  exportBatch,
   importStepExact,
   exportStepAp242,
   exportIges,

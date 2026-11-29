@@ -12,6 +12,7 @@ import type { Vec3 } from '../../model/types';
 import type { Triangle } from '../../geometry/triangles';
 import { toMm } from '../../model/units';
 import { arrayExportNote, expandInstanceArrays, isExpansion } from './arrayMembers';
+import { exportSelection, selectionRefused, useSelectionField } from './exportSelection';
 import { entityIdsField } from './exportFormats';
 import { budgetRefusal, chordToleranceField, exportTessellation, tessellationReport } from './chordTolerance';
 import { buildThreeMf, writeThreeMf, type ThreeMfBody } from './threeMf';
@@ -118,6 +119,7 @@ export const export3mf = defineCommand({
     '2D shapes and unknown ids are skipped. Does NOT modify the document.',
   params: z.object({
     entityIds: entityIdsField,
+    useSelection: useSelectionField,
     name: z.string().optional().describe('File name without extension (default "model"); reduced to letters, digits, "." "_" "-".'),
     implicit: z
       .enum(['mesh', 'levelset'])
@@ -157,9 +159,11 @@ export const export3mf = defineCommand({
   run: (doc, params, ctx): CommandResult => {
     const refused = exportRefusal(doc, 'export_3mf', '3mf', params.confirmExportControlled, ctx);
     if (refused !== null) return refused;
+    const chosen = exportSelection(doc, 'export_3mf', params.entityIds, params.useSelection, '3d', 'entityIds');
+    if (selectionRefused(chosen)) return chosen;
     const used = exportTessellation(ctx, params.chordTolerance);
     const { meshAssets } = ctx ?? currentContext();
-    const expansion = expandInstanceArrays(doc, params.entityIds, 'export_3mf', meshAssets);
+    const expansion = expandInstanceArrays(doc, chosen.ids, 'export_3mf', meshAssets);
     if (!isExpansion(expansion)) return expansion;
     const collected = collectExportParts(expansion.doc, expansion.entityIds, meshAssets, used);
     const overBudget = budgetRefusal(doc, 'export_3mf', used.chordTolerance, collected.overBudget);

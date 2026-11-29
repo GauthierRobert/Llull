@@ -24,6 +24,7 @@ import { kernelTimeoutOf } from './kernelTimeout';
 import { buildBodies } from './importBodies';
 import { stepImportReport } from './stepImportReport';
 import { EXACT_ARRAY_BUDGET, arrayExportNote, expandInstanceArrays, isExpansion, listedIds } from './arrayMembers';
+import { exportSelection, selectionRefused, useSelectionField } from './exportSelection';
 import { planExchange } from './stepPlan';
 import { ACCEPT_UNVERIFIED, acceptedReasons, gateResult, unverifiedGate } from './unverifiedGate';
 import { powInt } from '../../lib/powInt';
@@ -248,6 +249,7 @@ export const exportIges = defineCommand({
       .describe(
         'Ids of the solids or instances to export. Omit or pass [] for every 3D solid of the document. Instance-array ids (every member) and member references "<arrayId>#<i>" (one member) are accepted: each member is written as its own placed solid; over 10,000 members the export is refused with EXPORT_ARRAY_BUDGET (export a subset).',
       ),
+    useSelection: useSelectionField,
     mode: z
       .enum(['brep', 'faces'])
       .optional()
@@ -255,7 +257,7 @@ export const exportIges = defineCommand({
     acceptUnverified: confirmExportControlled.describe(ACCEPT_UNVERIFIED),
     confirmExportControlled,
   }),
-  run: (doc, { entityIds, mode, acceptUnverified, confirmExportControlled: confirmation }, ctx): CommandResult => {
+  run: (doc, { entityIds, useSelection, mode, acceptUnverified, confirmExportControlled: confirmation }, ctx): CommandResult => {
     const refused = exportRefusal(doc, 'export_iges', 'step', confirmation, ctx);
     if (refused !== null) return refused;
     const kernel = (ctx ?? currentContext()).kernel;
@@ -264,7 +266,9 @@ export const exportIges = defineCommand({
       rejection(doc, `export_iges: ${code} — ${why}; nothing was exported; no-op.`, commandError(code, remediation));
     if (kernel.writeExchange === undefined)
       return fail('XCH_WRITER_UNAVAILABLE', 'this kernel has no IGES writer', 'run on the desktop backend or with --kernel occt-native');
-    const expansion = expandInstanceArrays(doc, entityIds, 'export_iges', undefined, { budget: EXACT_ARRAY_BUDGET });
+    const chosen = exportSelection(doc, 'export_iges', entityIds, useSelection, '3d', 'entityIds');
+    if (selectionRefused(chosen)) return chosen;
+    const expansion = expandInstanceArrays(doc, chosen.ids, 'export_iges', undefined, { budget: EXACT_ARRAY_BUDGET });
     if (!isExpansion(expansion)) return expansion;
     const plan = planExchange(expansion.doc, kernel, expansion.entityIds, { structured: false, validation: true });
     if ('empty' in plan) return fail('XCH_NO_SOLIDS', 'nothing exportable', 'pass 3D solid ids (find_entities) or build solids first');
