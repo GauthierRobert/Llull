@@ -37,14 +37,6 @@ describe('DataPanel: sources', () => {
     );
   });
 
-  it('does not post a file over 1 MiB: it points at the CLI file= path instead', async () => {
-    const dispatch = spyDispatch();
-    render(<DataPanel />);
-    chooseFile(screen.getByLabelText('Bind a data file'), 'big.csv', 'time,a\n' + 'x'.repeat(1024 * 1024 + 1));
-    expect((await screen.findByRole('alert')).textContent).toContain('file=');
-    expect(dispatch).not.toHaveBeenCalled();
-  });
-
   it('binds a local broker with host, port and topics', () => {
     const dispatch = spyDispatch();
     render(<DataPanel />);

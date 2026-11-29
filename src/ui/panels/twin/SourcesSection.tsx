@@ -5,6 +5,7 @@ import React, { useState } from 'react';
 import type { DataSource, TagStats } from '@core/model/twin';
 import { BROKER_HOSTS } from '@core/model/twin';
 import { fileStem } from '@ui/chosenFile';
+import { uploadAssetFile } from '@ui/services/serverFiles';
 import { FileField } from '@ui/panels/FileField';
 import { LabeledInput } from '@ui/panels/LabeledInput';
 import { LabeledSelect } from '@ui/panels/LabeledSelect';
@@ -14,8 +15,11 @@ import { useStore } from '@ui/store';
 
 const DATA_ACCEPT = '.csv,.jsonl,.ndjson,.json,.txt';
 
-/** Inline `text` of bind_data_source is limited to 1 MiB; bigger files go through the CLI (`file=<path>`). */
-const LARGE_TEXT_CHARS = 1024 * 1024;
+/** Inline `text` of bind_data_source is limited to 1 MiB; bigger files (up to 32 MiB) are uploaded to the asset store and bound by `fileKey`. */
+const LARGE_FILE_BYTES = 1024 * 1024;
+const MAX_FILE_BYTES = 32 * 1024 * 1024;
+
+const formatOf = (fileName: string): 'jsonl' | 'csv' => (/\.(jsonl|ndjson)$/i.test(fileName) ? 'jsonl' : 'csv');
 
 const formatNumber = (value: number): string => (Number.isInteger(value) ? String(value) : value.toPrecision(4));
 
@@ -108,7 +112,29 @@ export function SourcesSection(): React.ReactElement {
   const sources = useStore((s) => s.document.twin?.sources);
   const order = Object.keys(sources ?? {});
   const list = sources === undefined ? [] : orderedValues(order, sources);
-  const [text, setText] = useState<{ readonly chars: number; readonly name: string } | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const bindFile = (file: File): void => {
+    setProblem(null);
+    const base = { kind: 'file', name: fileStem(file.name), format: formatOf(file.name), path: file.name } as const;
+    if (file.size <= LARGE_FILE_BYTES) {
+      file
+        .text()
+        .then((content) => dispatch('bind_data_source', { ...base, text: content }))
+        .catch(() => setProblem(`Could not read ${file.name}.`));
+      return;
+    }
+    if (file.size > MAX_FILE_BYTES) {
+      setProblem(`${file.name} is larger than 32 MiB. Split it, or bind it with the CLI: llull bind_data_source file=<path> --app.`);
+      return;
+    }
+    setBusy(true);
+    void uploadAssetFile(file).then((result) => {
+      setBusy(false);
+      if (result.ok) dispatch('bind_data_source', { ...base, fileKey: result.key });
+      else setProblem(result.message);
+    });
+  };
   return (
     <PanelSection title="Data sources" count={list.length} countLabel={`${list.length} data sources`} testId="twin-sources">
       <div className="twin-add">
@@ -117,26 +143,18 @@ export function SourcesSection(): React.ReactElement {
           accept={DATA_ACCEPT}
           ariaLabel="Bind a data file"
           title="CSV or JSON lines with a time column (ISO-8601 with offset, or epoch ms)"
-          onText={(content, fileName) => {
-            setText({ chars: content.length, name: fileName });
-            if (content.length > LARGE_TEXT_CHARS) return;
-            dispatch('bind_data_source', {
-              kind: 'file',
-              name: fileStem(fileName),
-              format: /\.(jsonl|ndjson)$/i.test(fileName) ? 'jsonl' : 'csv',
-              text: content,
-              path: fileName,
-            });
-          }}
+          onFile={bindFile}
         />
       </div>
-      {text !== null && text.chars > LARGE_TEXT_CHARS && (
+      {busy && <p className="panel__section-hint">Uploading to the local asset store…</p>}
+      {problem !== null && (
         <p className="panel__error" role="alert">
-          {text.name} is too large for the panel ({Math.round(text.chars / 1048576)} MB of text). Bind it with the CLI instead:
-          <code> llull bind_data_source file=&lt;path&gt; --app</code> (up to 32 MiB / 5,000,000 samples).
+          {problem}
         </p>
       )}
-      <p className="panel__section-hint">Big files: the CLI reads them from disk with file=&lt;path&gt;.</p>
+      <p className="panel__section-hint">
+        Files up to 1 MiB are bound as text; larger ones (up to 32 MiB) are uploaded to the local store first.
+      </p>
       <BrokerForm />
       {list.length === 0 ? (
         <PanelEmpty compact icon="plug" message="No data sources." hint="Bind a CSV / JSON lines file or a local MQTT broker." />

@@ -1,7 +1,7 @@
 /**
  * Evaluates `document.animations` per frame into three.js transforms (in-Canvas, renders null, ref-only work, R9).
  * 'auto' animations run while `animationPlaying`; 'click' ones while in `activeClickAnimationIds` (whatever the play
- * state). A reset nonce bump clears the phases (base pose). Base transforms are re-read from the document each frame;
+ * state). A reset nonce bump clears the phases (base pose). Base transforms are re-read each frame (the document pose, or the keyframe pose where tracks exist);
  * several animations on one object compose in document order. Pooled buffers: no per-frame allocation. Objects
  * missing from the scene are skipped that frame.
  */
@@ -22,6 +22,7 @@ import {
 import { applyAnimatedPose } from './animationMath';
 import { markSceneMoved } from './frameActivity';
 import { SceneObjectCache } from './sceneObjectCache';
+import { entitiesWithKeyframeBase } from './keyframes/keyframeBase';
 
 function createFrameBuffers(): {
   pose: AnimatedPose;
@@ -44,7 +45,9 @@ export function AnimationPlayer(): null {
 
   useFrame(({ scene, invalidate }, delta) => {
     const viewport = useViewportStore.getState();
-    const { animations, entities, groups } = useStore.getState().document;
+    const { animations, groups } = useStore.getState().document;
+    // keyframes pose the base, clips act over it (KeyframePlayer runs first)
+    const entities = entitiesWithKeyframeBase(useStore.getState().document.entities);
 
     if (viewport.animationResetNonce !== lastResetNonce.current) {
       phaseMap.current.clear();

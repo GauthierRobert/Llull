@@ -49,6 +49,7 @@ export const DOM_ISOLATED_SUITES: readonly string[] = [
   'tests/component/CivilCrsSheets.test.tsx',
   'tests/component/CivilDesignControls.test.tsx',
   'tests/component/CivilPanel.test.tsx',
+  'tests/component/DataPanelLargeFile.test.tsx',
   'tests/component/DrawInteractionTap.test.tsx',
   'tests/component/EmptyState.test.tsx',
   'tests/component/EntitiesMemo.test.tsx',

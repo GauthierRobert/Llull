@@ -3,6 +3,7 @@
 import { keyframeTracksOf } from '@core/geometry/keyframePose';
 import { keyframeDuration, type KeyframeTrack } from '@core/model/keyframes';
 import type { CadDocument } from '@core/model/types';
+import type { KeyedSceneValues } from '@ui/store/keyedSceneStore';
 
 /** Playhead after `delta` seconds, looping over `duration` (a document without a span stays where it is). */
 export function advanceKeyframeTime(t: number, delta: number, duration: number): number {
@@ -59,4 +60,32 @@ export function keyedColours(doc: Pick<CadDocument, 'keyframes'>, posed: CadDocu
     if (typeof colour === 'string') colours.set(track.targetId, colour);
   }
   return colours;
+}
+
+const SCENE_PROPERTIES = ['intensity', 'lightColor', 'coneAngle', 'focalLength', 'focusDistance', 'fStop'] as const;
+
+/** Keyed light and lens values of every scene object a track of those properties drives, read off the posed document. */
+export function keyedSceneValues(doc: Pick<CadDocument, 'keyframes'>, posed: CadDocument): ReadonlyMap<string, KeyedSceneValues> {
+  const values = new Map<string, KeyedSceneValues>();
+  for (const track of keyframeTracksOf(doc)) {
+    const property = SCENE_PROPERTIES.find((name) => name === track.property);
+    if (property === undefined) continue;
+    const posedEntity = posed.entities[track.targetId] as unknown as
+      | Partial<Record<(typeof SCENE_PROPERTIES)[number], unknown>>
+      | undefined;
+    const value = posedEntity?.[property];
+    if (typeof value !== 'number' && typeof value !== 'string') continue;
+    values.set(track.targetId, { ...values.get(track.targetId), [property]: value });
+  }
+  return values;
+}
+
+/** True when two keyed scene maps hold the same numbers and colours. */
+export function sameKeyedScene(a: ReadonlyMap<string, KeyedSceneValues>, b: ReadonlyMap<string, KeyedSceneValues>): boolean {
+  if (a.size !== b.size) return false;
+  for (const [id, left] of a) {
+    const right = b.get(id);
+    if (right === undefined || JSON.stringify(left) !== JSON.stringify(right)) return false;
+  }
+  return true;
 }

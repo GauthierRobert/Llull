@@ -147,8 +147,8 @@ function SceneContents({ orbitEnabled, gizmoMode, onDraggingChanged }: SceneCont
 
       <ClippingPlane />
 
-      <AnimationPlayer />
       <KeyframePlayer />
+      <AnimationPlayer />
       <DynamicsPlayer />
 
       <SceneLighting
