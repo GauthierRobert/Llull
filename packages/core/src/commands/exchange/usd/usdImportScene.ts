@@ -157,7 +157,7 @@ export function planUsdScene(stage: Stage, reader: ValueReader, options: UsdPlan
   };
 
   const placeComponent = (component: PlannedComponent, world: Mat4, sink: Sink, path: string): void => {
-    if (placements.length >= MAX_GLTF_INSTANCES)
+    if (placements.length + arrayMembers >= MAX_GLTF_INSTANCES)
       throw new UsdError('USD_LIMIT', `more than ${MAX_GLTF_INSTANCES} placed instances / bodies`);
     const placed = decompose(world);
     if (sink.instances && typeof placed !== 'string') {

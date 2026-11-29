@@ -175,6 +175,81 @@ describe('import_usd: concave and collinear faces', () => {
     expect(warningCodes(result)).toContain('USD_FACE_FAN_FALLBACK');
   });
 
+  it('fans a symmetric bow-tie (zero Newell normal) instead of calling it degenerate, and a pentagram is not convex', () => {
+    const bow = run(
+      faceMesh([
+        [0, 0, 0],
+        [2, 2, 0],
+        [2, 0, 0],
+        [0, 2, 0],
+      ]),
+    );
+    expect(meshes(bow)).toHaveLength(1);
+    expect(warningCodes(bow)).toContain('USD_FACE_FAN_FALLBACK');
+    expect(warningCodes(bow)).not.toContain('USD_DEGENERATE_FACE');
+    const star = [0, 2, 4, 1, 3].map((k) => [Math.cos((k * 2 * Math.PI) / 5), Math.sin((k * 2 * Math.PI) / 5), 0] as const);
+    const pentagram = run(faceMesh(star));
+    expect(meshes(pentagram)).toHaveLength(1);
+    expect(warningCodes(pentagram)).toContain('USD_FACE_FAN_FALLBACK');
+  });
+
+  it('treats a near-collinear face as degenerate and a thin one as a face', () => {
+    const line = run(
+      faceMesh([
+        [0, 0, 0],
+        [1, 1e-17, 0],
+        [2, 0, 0],
+        [3, 1e-17, 0],
+      ]),
+    );
+    expect(line.error?.code).toBe('USD_NO_GEOMETRY');
+    const thin = run(
+      faceMesh([
+        [0, 0, 0],
+        [4, 0, 0],
+        [4, 1e-3, 0],
+        [2, 5e-4, 0],
+        [0, 1e-3, 0],
+      ]),
+    );
+    expect(thin.data).toMatchObject({ triangles: 3 });
+  });
+
+  it('fans a concave face over 512 corners with USD_FACE_FAN_LARGE, not the self-intersection warning', () => {
+    const n = 513;
+    const ring = Array.from({ length: n }, (_, i) => {
+      const r = i % 2 === 0 ? 10 : 6;
+      return [r * Math.cos((2 * Math.PI * i) / n), r * Math.sin((2 * Math.PI * i) / n), 0] as const;
+    });
+    const result = run(faceMesh(ring));
+    expect(result.data).toMatchObject({ triangles: n - 2 });
+    expect(warningCodes(result)).toContain('USD_FACE_FAN_LARGE');
+    expect(warningCodes(result)).not.toContain('USD_FACE_FAN_FALLBACK');
+  });
+
+  it('infers faceVarying / uniform / vertex interpolation when the file does not declare it', () => {
+    const tri = (extra: string): string =>
+      faceMesh(
+        [
+          [0, 0, 0],
+          [1, 0, 0],
+          [0, 1, 0],
+        ],
+        extra,
+      );
+    const corner = meshes(
+      run(
+        tri(
+          ' normal3f[] normals = [(0,0,1), (0,0,1), (0,0,1)]\n texCoord2f[] primvars:st = [(0,0), (1,0), (0,1)] ( interpolation = "vertex" )\n',
+        ),
+      ),
+    )[0]!;
+    expect(corner.mesh.normals).toHaveLength(9);
+    expect(corner.mesh.uvs).toEqual([0, 0, 1, 0, 0, 1]);
+    const face = meshes(run(tri(' normal3f[] normals = [(0,0,1), (0,0,1)]\n')))[0]!;
+    expect(face.mesh.normals).toHaveLength(9);
+  });
+
   it('is pure and the description no longer says concave polygons are unsupported', () => {
     expectPure(doc0, () => run(faceMesh(L)));
     expect(getCommand('import_usd')!.description).not.toContain('concave polygons are not supported');
@@ -270,6 +345,21 @@ describe('import_usd: PointInstancer as an instance array', () => {
     const empty = run(`def Xform "E" {}\n${instancer(' point3f[] positions = [(0,0,0)]\n').replace('</P/A>', '</E>')}`);
     expect(empty.error?.code).toBe('USD_NO_GEOMETRY');
     expect(empty.document.instanceArrays).toBeUndefined();
+  });
+
+  it('counts instanceable placements and array members together against the instance limit', () => {
+    const ref = (name: string): string => `def Xform "${name}" ( instanceable = true prepend references = </P/A> ) {}\n`;
+    const rows = (count: number): string => Array.from({ length: count }, () => '(0,0,0)').join(',');
+    const instancerOf = (count: number): string =>
+      `def PointInstancer "pi" {\n rel prototypes = [</P/A>]\n point3f[] positions = [${rows(count)}]\n}\n`;
+    // placements first, then an instancer that pushes the total past the limit
+    const refsFirst = run(`${PROTOS}${ref('r1')}${ref('r2')}${instancerOf(999_999)}`);
+    expect(refsFirst.error?.code).toBe('USD_LIMIT');
+    expect(refsFirst.document).toBe(doc0);
+    // array members first, then placements
+    const arrayFirst = run(`${PROTOS}${instancerOf(999_999)}${ref('r1')}${ref('r2')}`);
+    expect(arrayFirst.error?.code).toBe('USD_LIMIT');
+    expect(arrayFirst.document).toBe(doc0);
   });
 
   it('refuses a point count over the instance limit with USD_LIMIT', () => {

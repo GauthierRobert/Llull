@@ -99,6 +99,7 @@ export function readMesh(prim: StagePrim, reader: ValueReader, budget: { remaini
   let corner = 0;
   let degenerate = 0;
   let fanned = 0;
+  let fannedLarge = 0;
   counts.forEach((n, f) => {
     const start = corner;
     corner += n;
@@ -114,6 +115,7 @@ export function readMesh(prim: StagePrim, reader: ValueReader, budget: { remaini
       return;
     }
     if (split.kind === 'fan') fanned++;
+    else if (split.kind === 'fan-large') fannedLarge++;
     budget.remaining -= split.triangles.length;
     if (budget.remaining < 0) throw new UsdError('USD_LIMIT', 'the meshes hold more triangles than the import limit');
     const face: number[] = [];
@@ -131,7 +133,12 @@ export function readMesh(prim: StagePrim, reader: ValueReader, budget: { remaini
   if (fanned > 0)
     reader.warn(
       'USD_FACE_FAN_FALLBACK',
-      `${prim.path}: ${fanned} self-intersecting polygon face(s) could not be ear-clipped and were fan-triangulated`,
+      `${prim.path}: ${fanned} polygon face(s) with no net area or self-intersecting could not be ear-clipped and were fan-triangulated`,
+    );
+  if (fannedLarge > 0)
+    reader.warn(
+      'USD_FACE_FAN_LARGE',
+      `${prim.path}: ${fannedLarge} concave polygon face(s) with more than 512 corners were fan-triangulated (not ear-clipped)`,
     );
   if (out.length === 0) return null;
   if (expand) return { positions, indices: out, uvs: uvs === null ? null : outUvs, normals: normals === null ? null : outNormals };
