@@ -135,8 +135,11 @@ function foldsBack(v: Vec2, u: Vec2, w: Vec2): boolean {
   return Math.abs(ax * by - ay * bx) <= SELF_TOLERANCE * Math.max(la, lb) && ax * bx + ay * by > 0;
 }
 
-/** True when the loop crosses or touches itself: crossing edges, a vertex on another edge, collinear overlap, a spike. */
-function selfContact(loop: Loop): boolean {
+/**
+ * First pair of edges `[i, j]` (edge k runs from point k to point k+1) where the loop crosses or touches itself: crossing edges, a vertex on
+ * another edge, collinear overlap, a spike (the pair is the two folding edges); null for a simple loop.
+ */
+export function selfContactEdges(loop: Loop): [number, number] | null {
   const n = loop.length;
   const edges = loop.map((_, i) => edgeOf(loop, i));
   const boxes = edges.map(edgeBox);
@@ -144,16 +147,16 @@ function selfContact(loop: Loop): boolean {
     for (let j = i + 1; j < n; j++) {
       const [e, f] = [edges[i] as [Vec2, Vec2], edges[j] as [Vec2, Vec2]];
       if (j === i + 1) {
-        if (foldsBack(e[1], e[0], f[1])) return true;
+        if (foldsBack(e[1], e[0], f[1])) return [i, j];
       } else if (i === 0 && j === n - 1) {
-        if (foldsBack(e[0], e[1], f[0])) return true;
+        if (foldsBack(e[0], e[1], f[0])) return [i, j];
       } else if (
         boxesTouch(boxes[i] as LoopBox, boxes[j] as LoopBox, SELF_TOLERANCE) &&
         segmentDistance(e[0], e[1], f[0], f[1]) <= SELF_TOLERANCE
       )
-        return true;
+        return [i, j];
     }
-  return false;
+  return null;
 }
 
 export type RegionLoopsIssueCode = 'REGION_DEGENERATE_LOOP' | 'REGION_SELF_INTERSECTING' | 'REGION_LOOPS_CROSS' | 'REGION_LOOPS_TOUCH';
@@ -169,7 +172,7 @@ export function regionLoopsIssue(
   for (let i = 0; i < loops.length; i++) {
     const loop = loops[i] as Loop;
     if (loop.length < 3) return { code: 'REGION_DEGENERATE_LOOP', index: i };
-    if (selfContact(loop)) return { code: 'REGION_SELF_INTERSECTING', index: i };
+    if (selfContactEdges(loop) !== null) return { code: 'REGION_SELF_INTERSECTING', index: i };
     if (polygonArea(loop) < MIN_LOOP_AREA) return { code: 'REGION_DEGENERATE_LOOP', index: i };
   }
   for (let i = 0; i < loops.length; i++)
