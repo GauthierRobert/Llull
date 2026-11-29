@@ -185,6 +185,12 @@ describe('planar arrangement', () => {
     expect(graph.edges).toHaveLength(4);
   });
 
+  it('refuses too many segments and a point on a segment directly', () => {
+    const many = Array.from({ length: 6001 }, (_, k) => ({ a: [k, 0] as [number, number], b: [k, 1] as [number, number], owner: k }));
+    expect(faceAtPoint(many, [0.5, 0.5], 1e-6)).toMatchObject({ ok: false, code: 'TOO_LARGE' });
+    expect(faceAtPoint([{ a: [0, 0], b: [4, 0], owner: 0 }], [2, 0], 1e-6)).toMatchObject({ ok: false, code: 'POINT_ON_BOUNDARY' });
+  });
+
   it('a lone open path bounds nothing; the face of a triangle is found with its owners', () => {
     expect(faceAtPoint([{ a: [0, 0], b: [4, 0], owner: 0 }], [1, 1], 1e-6)).toMatchObject({ ok: false, code: 'NOT_ENCLOSED' });
     const triangle = faceAtPoint(

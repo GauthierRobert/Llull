@@ -9,7 +9,7 @@ export const MAX_FACE_SEGMENTS = 6_000;
 /** Rounds of bridge / dangling-edge removal before giving up. */
 const MAX_ROUNDS = 64;
 
-export interface FaceAtPoint {
+interface FaceAtPoint {
   readonly outer: Vec2[];
   readonly holes: Vec2[][];
   /** Owners (`PlanarSegment.owner`) of the edges of every returned loop, ascending. */

@@ -3,8 +3,8 @@ import { type CadDocument, type Entity, type RegionEntity } from '@core/model/ty
 import { execute } from '@core/commands/registry';
 import { regionHatchLines } from '@core/geometry/region';
 import { plainHatch } from '@core/geometry/regionHatchPlain';
-import { familyHatch } from '@core/lib/hatchFamilies';
-import { STANDARD_HATCH_PATTERNS, baseSpacing } from '@core/lib/hatchPatterns';
+import { familyHatch } from '@lib/hatchFamilies';
+import { STANDARD_HATCH_PATTERNS, baseSpacing } from '@lib/hatchPatterns';
 import { deserializeDocument, serializeDocument } from '@core/commands/persistence/serialization';
 import { expectNoOp, expectPure } from '../helpers/expectNoOp';
 import { docWith } from '../helpers/fixtureDocument';
@@ -174,7 +174,7 @@ describe('standard ANSI patterns', () => {
 });
 
 describe('explode_region', () => {
-  const explode = (doc: CadDocument, id: string) => execute(doc, 'explode_region', { id });
+  const explode = (doc: CadDocument, id: string): ReturnType<typeof execute> => execute(doc, 'explode_region', { id });
 
   it('plate with a round hole: one closed polyline and one circle, region removed, hatch dropped', () => {
     const { doc, id } = hatched();

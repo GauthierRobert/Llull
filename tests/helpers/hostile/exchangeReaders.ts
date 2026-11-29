@@ -70,6 +70,32 @@ const dxfShapeExtras = [
     input: () =>
       groups(0, 'SECTION', 2, 'ENTITIES', 0, 'HATCH', 91, 4999) + groups(92, 3, 72, 0, 93, 2).repeat(4999) + groups(0, 'ENDSEC', 0, 'EOF'),
   },
+  {
+    name: 'HATCH spline edge with astronomical knot / control counts',
+    input: () => inEntities(0, 'HATCH', 91, 1, 92, 1, 93, 1, 72, 4, 94, 3, 73, 1, 74, 0, 95, 99999999999, 96, 99999999999),
+  },
+  {
+    name: 'HATCH spline edge with 99 990 control points and a huge fit-point count',
+    input: () =>
+      groups(0, 'SECTION', 2, 'ENTITIES', 0, 'HATCH', 91, 1, 92, 1, 93, 1, 72, 4, 94, 3, 73, 0, 74, 0, 95, 99994, 96, 99990) +
+      '40\n0\n'.repeat(99994) +
+      '10\n0\n20\n1\n'.repeat(99990) +
+      groups(97, 99999999, 0, 'ENDSEC', 0, 'EOF'),
+  },
+  {
+    name: 'HATCH with 4999 ellipse edges (zero, negative and NaN ratios, a zero major axis)',
+    input: () =>
+      groups(0, 'SECTION', 2, 'ENTITIES', 0, 'HATCH', 91, 4999) +
+      [
+        groups(92, 1, 93, 1, 72, 3, 10, 0, 20, 0, 11, 0, 21, 0, 40, 0.5, 50, 0, 51, 360, 73, 1),
+        groups(92, 1, 93, 1, 72, 3, 10, 0, 20, 0, 11, 2, 21, 0, 40, 'NaN', 50, 0, 51, 90, 73, 1),
+        groups(92, 1, 93, 1, 72, 3, 10, 0, 20, 0, 11, 2, 21, 0, 40, -1, 50, 0, 51, 90, 73, 0),
+      ]
+        .join('')
+        .repeat(1666) +
+      groups(92, 1, 93, 1, 72, 3, 10, 0, 20, 0, 11, 2, 21, 0, 40, 0.5, 50, 0, 51, 1e308, 73, 1) +
+      groups(0, 'ENDSEC', 0, 'EOF'),
+  },
   { name: 'SPLINE with absurd degree and knot counts', input: () => inEntities(0, 'SPLINE', 71, 99999999, 72, 99999999, 73, 3) },
   {
     name: 'SPLINE with 200k control points',

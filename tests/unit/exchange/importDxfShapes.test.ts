@@ -106,6 +106,73 @@ describe('import_dxf: HATCH', () => {
     expect(Math.max(...(disc.loops[0] as number[][]).map((p) => p[1] as number))).toBeCloseTo(5, 1);
   });
 
+  it('reads ellipse edges (a full ellipse, a half ellipse closed by a line, clockwise) and spline edges (quadratic, rational, with fit data)', () => {
+    // prettier-ignore
+    const ellipse = (start: number, end: number, ccw: number): Pair[] => [[72, 3], [10, 0], [20, 0], [11, 4], [21, 0], [40, 0.5], [50, start], [51, end], [73, ccw]];
+    // prettier-ignore
+    const full: Pair[] = [[92, 1], [93, 1], ...ellipse(0, 360, 1), [97, 0]];
+    const whole = importText(file(...hatchHead(1, 1), ...full, ...solidTail)).entities[0] as unknown as HatchedRegion;
+    const xs = (whole.loops[0] as number[][]).map((p) => p[0] as number);
+    const ys = (whole.loops[0] as number[][]).map((p) => p[1] as number);
+    expect(Math.max(...xs)).toBeCloseTo(4, 6);
+    expect(Math.max(...ys)).toBeCloseTo(2, 2);
+    // prettier-ignore
+    const half = (ccw: number): Pair[] => [[92, 1], [93, 2], ...ellipse(0, 180, ccw), [72, 1], [10, -4], [20, 0], [11, 4], [21, 0], [97, 0]];
+    const upper = importText(file(...hatchHead(1, 1), ...half(1), ...solidTail)).entities[0] as unknown as HatchedRegion;
+    expect(Math.min(...(upper.loops[0] as number[][]).map((p) => p[1] as number))).toBeGreaterThan(-1e-6);
+    const lower = importText(file(...hatchHead(1, 1), ...half(0), ...solidTail)).entities[0] as unknown as HatchedRegion;
+    expect(Math.min(...(lower.loops[0] as number[][]).map((p) => p[1] as number))).toBeLessThan(-1.9);
+    // prettier-ignore
+    const spline = (rational: number, fit: Pair[]): Pair[] => [
+      [92, 1], [93, 3],
+      [72, 1], [10, 0], [20, 0], [11, 10], [21, 0],
+      [72, 1], [10, 10], [20, 0], [11, 10], [21, 10],
+      [72, 4], [94, 2], [73, rational], [74, 0], [95, 6], [96, 3],
+      [40, 0], [40, 0], [40, 0], [40, 1], [40, 1], [40, 1],
+      [10, 10], [20, 10], ...(rational ? [[42, 1] as Pair] : []),
+      [10, -4], [20, 5], ...(rational ? [[42, 1] as Pair] : []),
+      [10, 0], [20, 0], ...(rational ? [[42, 1] as Pair] : []),
+      ...fit, [97, 0],
+    ];
+    for (const flavour of [
+      spline(0, [[97, 0]]),
+      spline(1, [
+        [97, 2],
+        [11, 1],
+        [21, 1],
+        [11, 2],
+        [21, 2],
+        [12, 0],
+        [22, 1],
+        [13, 0],
+        [23, 1],
+      ]),
+    ]) {
+      const bulge = importText(file(...hatchHead(1, 1), ...flavour, ...solidTail)).entities[0] as unknown as HatchedRegion;
+      expect(bulge.kind).toBe('region');
+      expect(Math.min(...(bulge.loops[0] as number[][]).map((p) => p[0] as number))).toBeCloseTo(-0.889, 1);
+    }
+    const malformed = spline(0, []).map((pair): Pair => (pair[0] === 95 ? [95, 1] : pair));
+    expect(
+      importText(file(...hatchHead(1, 1), ...malformed, ...solidTail, [0, 'POINT'], [8, 'P'], [10, 1], [20, 1], [30, 0])).summary,
+    ).toContain('skipped 1 HATCH');
+  });
+
+  it('an ANSI32 hatch keeps its name: the region carries the named pattern, first line angle as pattern rotation 0', () => {
+    // prettier-ignore
+    const pattern: Pair[] = [[75, 0], [76, 1], [52, 0], [41, 1], [77, 0], [78, 2], [53, 45], [43, 0], [44, 0], [45, -6.7351], [46, 6.7351], [79, 0], [53, 45], [43, 4.4910], [44, 0], [45, -6.7351], [46, 6.7351], [79, 0], [98, 0]];
+    const head = hatchHead(1).map((pair): Pair => (pair[0] === 2 ? [2, 'ansi32'] : pair));
+    const region = importText(file(...head, ...square(0, 40), ...pattern)).entities[0] as unknown as HatchedRegion;
+    expect(region.hatch.pattern).toBe('ANSI32');
+    expect(region.hatch.angle).toBeCloseTo(0, 9);
+    expect(region.hatch.spacing).toBeCloseTo(9.525, 3);
+    const turned = pattern.map((pair): Pair => (pair[0] === 52 ? [52, 30] : pair));
+    const rotated = importText(file(...head, ...square(0, 40), ...turned)).entities[0] as unknown as HatchedRegion;
+    expect(rotated.hatch.angle).toBeCloseTo(Math.PI / 6, 9);
+    const unknown = importText(file(...hatchHead(1), ...square(0, 40), ...pattern)).entities[0] as unknown as HatchedRegion;
+    expect(unknown.hatch.pattern).toBe('lines');
+  });
+
   it('loops that cross are kept as closed polylines; an unreadable boundary is skipped and named', () => {
     const crossing = importText(file(...hatchHead(2, 1), ...square(0, 10), ...square(5, 10), ...solidTail));
     expect(crossing.entities.map((e) => e.kind)).toEqual(['polyline', 'polyline']);

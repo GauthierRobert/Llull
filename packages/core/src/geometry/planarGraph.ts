@@ -2,6 +2,7 @@
 
 import type { Vec2 } from '../model/vectors';
 import { projectOntoSegment } from '../lib/polygon';
+import { appendAll } from '../lib/appendAll';
 
 /** One straight piece of linework; `owner` identifies the entity it came from. */
 export interface PlanarSegment {
@@ -10,7 +11,7 @@ export interface PlanarSegment {
   readonly owner: number;
 }
 
-export interface PlanarEdge {
+interface PlanarEdge {
   readonly u: number;
   readonly v: number;
   readonly owner: number;
@@ -67,8 +68,8 @@ function splitParameters(segments: readonly PlanarSegment[], tolerance: number):
       if ((minX[j] as number) > (maxX[i] as number) + tolerance) break;
       const [first, second] = [segments[i] as PlanarSegment, segments[j] as PlanarSegment];
       if (!boxOverlap(first, second, tolerance)) continue;
-      (parameters[i] as number[]).push(...touchParameters(first, second, tolerance));
-      (parameters[j] as number[]).push(...touchParameters(second, first, tolerance));
+      appendAll(parameters[i] as number[], touchParameters(first, second, tolerance));
+      appendAll(parameters[j] as number[], touchParameters(second, first, tolerance));
     }
   });
   return parameters.map((list) => list.sort((p, q) => p - q));

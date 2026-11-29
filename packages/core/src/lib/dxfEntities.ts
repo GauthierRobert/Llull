@@ -5,6 +5,7 @@ import { positiveSweep, toRadians } from './angle';
 import { arcPolyline } from './arc';
 import { type DxfRecord, codeNumber, codeValue, decodeDxfText, decodeTextControls, point } from './dxfRecord';
 import { llullXdata, readHatch, readSpline } from './dxfReadShapes';
+import type { StandardHatchName } from './hatchPatterns';
 
 /** What an exported polyline stands for: a rectangle, or one loop of the region with that ordinal. */
 type DxfPolylineMark = { readonly kind: 'rectangle' } | { readonly kind: 'region'; readonly ordinal: number };
@@ -40,6 +41,8 @@ export type DxfShape =
       readonly angle: number;
       readonly spacing: number;
       readonly cross: boolean;
+      /** Predefined pattern llull has line data for (its first line is `angle` / `spacing`), else null. */
+      readonly name: StandardHatchName | null;
     }
   | { readonly kind: 'face'; readonly corners: readonly Vec3[] };
 
