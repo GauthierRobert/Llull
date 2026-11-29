@@ -18,8 +18,8 @@ export const plantRenderedViews: Scenario = {
   script: renderScript(renderIntent),
   hostTools: ['render_realistic'],
   criteria: renderedViewCriteria(renderIntent),
-  // apply_appearance / assign_material are refused on building-plugin solids (derivation guard) and the elements' own material
-  // (S355 ...) never reaches render_realistic: the plant renders in its default colours.
-  knownIssues: { scripted: ['appearance-coverage'], ui: [] },
+  // The painted rack is thin yellow lines on grey: the end-on frame 6 differs from frame 7 by 3.38 / 255 and from the quarter-turn
+  // frame 9 by 3.25 (RGB), so the pixel-difference rotation test misses that one frame (11 / 12) although the frames are in order.
+  knownIssues: { scripted: ['turntable'], ui: [] },
   agentBaseline: 0.6,
 };

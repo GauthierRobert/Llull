@@ -1,6 +1,12 @@
 /** Load-time validation of appearance data (RV1 RV-M1): the `appearance` slice, material / entity appearances, mesh uvs / normals. */
 
-import { TEXTURE_FORMATS, TEXTURE_MAX_DIMENSION, TEXTURE_MEMORY_BUDGET_BYTES, textureMemoryBytes } from '../../model/appearance';
+import {
+  APPEARANCE_RULE_ID,
+  TEXTURE_FORMATS,
+  TEXTURE_MAX_DIMENSION,
+  TEXTURE_MEMORY_BUDGET_BYTES,
+  textureMemoryBytes,
+} from '../../model/appearance';
 import { isFiniteNumber } from '../../lib/isFiniteNumber';
 import { isHexColor } from '../../lib/isHexColor';
 import { appendAll } from '../../lib/appendAll';
@@ -109,8 +115,27 @@ function environmentProblem(environment: unknown, textures: Record<string, unkno
   }
 }
 
+function rulesProblem(rules: unknown): string | null {
+  if (!Array.isArray(rules)) return 'appearance.rules must be an array';
+  const ids = new Set<string>();
+  for (const [index, rule] of rules.entries()) {
+    const where = `appearance.rules[${index}]`;
+    if (!isRecord(rule) || typeof rule['id'] !== 'string') return `${where} must be { id, tag?, nameContains?, appearance }`;
+    if (!APPEARANCE_RULE_ID.test(rule['id'])) return `${where}.id '${rule['id']}' must be 1-64 of A-Z a-z 0-9 _ - .`;
+    if (ids.has(rule['id'])) return `${where}: duplicate rule id '${rule['id']}'`;
+    ids.add(rule['id']);
+    const { tag, nameContains } = rule;
+    const badSelector = (value: unknown): boolean => value !== undefined && (typeof value !== 'string' || value === '');
+    if (badSelector(tag) || badSelector(nameContains)) return `${where}.tag / nameContains must be non-empty strings`;
+    if (tag === undefined && nameContains === undefined) return `${where} needs a tag or a nameContains`;
+    const problem = appearanceShapeProblem(`${where}.appearance`, rule['appearance']);
+    if (problem !== null) return problem;
+  }
+  return null;
+}
+
 function sliceProblem(slice: Record<string, unknown>): string | null {
-  const { textures, textureOrder, environment } = slice;
+  const { textures, textureOrder, environment, rules } = slice;
   if (!isRecord(textures) || !Array.isArray(textureOrder)) return 'appearance must be { textures, textureOrder, environment? }';
   let bytes = 0;
   for (const [id, texture] of Object.entries(textures)) {
@@ -127,6 +152,8 @@ function sliceProblem(slice: Record<string, unknown>): string | null {
     !Object.keys(textures).every((id) => listed.has(id))
   )
     return 'appearance.textureOrder must list every texture id exactly once';
+  const rulesIssue = rules === undefined ? null : rulesProblem(rules);
+  if (rulesIssue !== null) return rulesIssue;
   return environment === undefined ? null : environmentProblem(environment, textures);
 }
 
@@ -142,7 +169,7 @@ export function appearanceTextureProblems(where: string, appearance: unknown, te
   return errors;
 }
 
-/** Problems of the `appearance` slice plus the texture references of every material and entity appearance in `doc` (a raw saved document). */
+/** Problems of the `appearance` slice (rules included) plus the texture references of every rule, material and entity appearance in `doc` (a raw saved document). */
 export function appearanceProblems(doc: Record<string, unknown>): string[] {
   const slice = doc['appearance'];
   const errors: string[] = [];
@@ -155,6 +182,9 @@ export function appearanceProblems(doc: Record<string, unknown>): string[] {
   const check = (where: string, appearance: unknown): void => {
     appendAll(errors, appearanceTextureProblems(where, appearance, textures));
   };
+  if (isRecord(slice) && Array.isArray(slice['rules']))
+    for (const [index, rule] of slice['rules'].entries())
+      if (isRecord(rule)) check(`appearance.rules[${index}].appearance`, rule['appearance']);
   for (const [name, material] of Object.entries(isRecord(doc['materials']) ? doc['materials'] : {}))
     if (isRecord(material)) check(`material '${name}'.appearance`, material['appearance']);
   for (const [id, entity] of Object.entries(isRecord(doc['entities']) ? doc['entities'] : {}))

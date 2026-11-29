@@ -104,3 +104,14 @@ export function surfacePlan(appearance: Appearance, fallback: SurfaceFallback, l
     uvScale: appearance.uvScale ?? DEFAULT_UV_SCALE,
   };
 }
+
+/**
+ * True when an appearance needs a solid's own material: an image map, emission or transmission. Colour, metalness and roughness alone a
+ * batch draws (a coat is approximated by the base lobe there).
+ */
+export function needsOwnSurface(appearance: Appearance | undefined): boolean {
+  if (appearance === undefined) return false;
+  const { baseColor, metalness, roughness, normal, emission, transmission, coat } = appearance;
+  const mapped = [baseColor, metalness, roughness, emission, transmission, coat].some((channel) => channel?.texture !== undefined);
+  return mapped || normal !== undefined || emission !== undefined || (transmission?.value ?? 0) > 0;
+}

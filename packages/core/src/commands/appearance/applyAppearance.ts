@@ -1,7 +1,6 @@
 /** apply_appearance — copy an offline library appearance onto a material or onto entities as a visual override (RV1 RV-M1). */
 
-import type { Appearance } from '../../model/appearance';
-import { APPEARANCE_LIBRARY, libraryAppearance } from '../../model/appearanceLibrary';
+import { APPEARANCE_LIBRARY, libraryAppearance, libraryCopy } from '../../model/appearanceLibrary';
 import { isCurve3D } from '../../model/curveKinds';
 import { isSceneObject } from '../../model/sceneKinds';
 import { type Entity, is2D } from '../../model/types';
@@ -65,11 +64,7 @@ export const applyAppearance = defineCommand({
       return refuseAppearance(doc, COMMAND, 'APPEARANCE_TARGET_INVALID', 'give exactly one of material or a non-empty entityIds', {
         path: 'material',
       });
-    const appearance: Appearance = {
-      ...entry.appearance,
-      ...(params.color !== undefined ? { baseColor: { ...entry.appearance.baseColor, value: params.color } } : {}),
-      libraryId: entry.id,
-    };
+    const appearance = libraryCopy(entry, params.color);
     if (params.material !== undefined) {
       const material = Object.hasOwn(doc.materials, params.material) ? doc.materials[params.material] : undefined;
       if (material === undefined)

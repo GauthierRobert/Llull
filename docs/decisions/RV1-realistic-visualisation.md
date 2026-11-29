@@ -270,8 +270,19 @@ Validation as built:
   - 8,000,001 parts refused in 7 ms (array members counted before any is placed);
   - 4 GiB of textures: `TEXTURE_BUDGET_EXCEEDED`.
 - **V6** (`tests/production`, scenario `plant-rendered-views`): six rendered views plus a 12-frame turntable (frames at 30° steps;
-  `render_realistic` has no animation), graded on the files: 5 of 6 criteria. Known issue: `appearance-coverage` — building-plugin
-  solids refuse `apply_appearance` / `assign_material` (derivation guard), so the appearance library does not reach the plant elements.
+  `render_realistic` has no animation), graded on the files: 5 of 6 criteria. `appearance-coverage` closed 2026-11-29 by appearance rules
+  (`set_appearance_rule` / `remove_appearance_rule`, `AppearanceModel.rules`: a tag and / or name selector and a library appearance, document
+  data, so they reach plugin-derived solids without editing them and survive regeneration and save / load).
+  - **Precedence (every renderer):** entity override > first matching rule > instance look (on component children) > material. A rule
+    never selects an instance entity: component children are matched by their own tags and names.
+  - **Readers:** render_realistic, the USD export, the viewport and the appearance panel.
+  - **Viewport batching:** a rule is a plant-batch bucket (`rule:<id>` material key: its colour, metalness, roughness; coat approximated),
+    so rule-styled solids stay batched; only a rule appearance with image maps, emission or transmission takes the per-entity path.
+    Sugar-factory stage 4: 5,872 plan instances, 2,499 → 2,521 prototype × material buckets with its 35 rules. Below plant scale a
+    rule-styled solid is drawn by its own mesh; a component whose child a rule selects is not instanced.
+  - **Not covered:** instance-array members in the viewport (the array renderer draws plain colours; render_realistic applies their
+    rules); tiled links (the link override styles them, while untiled linked members and render_realistic follow the host's rules).
+  - **Known issue since:** `turntable` (11 / 12, the end-on frame of the thin painted rack; PRODUCTION_GATE.md).
 - **V7** (human, real GPU): deferred to the VIS-HUMAN queue (decision 2026-11-28), like the earlier viewport milestones. RV-M3 and
   RV-M4 are done pending that sign-off; the checklist is below.
 

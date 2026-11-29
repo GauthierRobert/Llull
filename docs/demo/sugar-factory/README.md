@@ -5,14 +5,15 @@ layout are assumptions of the author, and every result llull reports stays "revi
 
 ## Files
 
-| File                                | What it builds                                                                                                         |
-| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `plant-1-equipment-steel.plan.json` | Stage 1: catalogue and specs, equipment, structures, platforms, machinery detail (764 plan steps)                      |
-| `plant-1b-conveyors.plan.json`      | Stage 1b, applied on the stage 1 document: the seven belt conveyors in detail (341 plan steps)                         |
-| `plant-2-piping-pid.plan.json`      | Stage 2, applied on the stage 1b document: routed piping, supports, stress model, P&IDs (470 plan steps)               |
-| `plant-3-classification.plan.json`  | Stage 3, applied on the stage 2 document: plant hierarchy, classes and tags of the 46 equipment items (IFC4X3 classes) |
-| `bracket-fea.plan.json`             | A welded platform bracket with a static analysis set-up (mesh and solve are separate commands, see below)              |
-| `bracket-topology.plan.json`        | A design space with a topology study for the same kind of bracket                                                      |
+| File                                | What it builds                                                                                                           |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `plant-1-equipment-steel.plan.json` | Stage 1: catalogue and specs, equipment, structures, platforms, machinery detail (764 plan steps)                        |
+| `plant-1b-conveyors.plan.json`      | Stage 1b, applied on the stage 1 document: the seven belt conveyors in detail (341 plan steps)                           |
+| `plant-2-piping-pid.plan.json`      | Stage 2, applied on the stage 1b document: routed piping, supports, stress model, P&IDs (470 plan steps)                 |
+| `plant-3-classification.plan.json`  | Stage 3, applied on the stage 2 document: plant hierarchy, classes and tags of the 46 equipment items (IFC4X3 classes)   |
+| `plant-4-finishes-site.plan.json`   | Stage 4, applied on the stage 3 document: finishes (appearance rules), boiling-house cladding, the site (188 plan steps) |
+| `bracket-fea.plan.json`             | A welded platform bracket with a static analysis set-up (mesh and solve are separate commands, see below)                |
+| `bracket-topology.plan.json`        | A design space with a topology study for the same kind of bracket                                                        |
 
 To evaluate llull on this model with real engineers, use the pilot kit: [`PILOT.md`](PILOT.md).
 
@@ -23,6 +24,7 @@ node server/bin/llull.cjs run docs/demo/sugar-factory/plant-1-equipment-steel.pl
 node server/bin/llull.cjs run docs/demo/sugar-factory/plant-1b-conveyors.plan.json --doc sugar.llull.json
 node server/bin/llull.cjs run docs/demo/sugar-factory/plant-2-piping-pid.plan.json --doc sugar.llull.json       # a plan holds at most 1000 steps, hence several files
 node server/bin/llull.cjs run docs/demo/sugar-factory/plant-3-classification.plan.json --doc sugar.llull.json  # classifies the equipment: IfcTank / IfcPump / IfcHeatExchanger in export_ifc schema=IFC4X3_ADD2
+node server/bin/llull.cjs run docs/demo/sugar-factory/plant-4-finishes-site.plan.json --doc sugar.llull.json   # finishes and site for render_realistic
 node server/bin/llull.cjs check_clashes --doc sugar.llull.json
 node server/bin/llull.cjs check_steel_members --doc sugar.llull.json
 node server/bin/llull.cjs check_pid --doc sugar.llull.json
@@ -71,6 +73,15 @@ node server/bin/llull.cjs render_fea_results analysisId=an-15.1 field=von_mises 
   feed tables, leveller and heavy-duty knives, shredder with its turbine drive; diffuser side stiffeners; juice clarifier with
   flash tank and two rotary vacuum mud filters; centrifugal drives, wet sugar belt, rotary sugar dryer (tyres, trunnion rollers,
   girth gear and pinion drive), bucket elevator and silo feed gallery.
+
+- Finishes and site (stage 4), for `render_realistic` and the viewport: one appearance rule per kind of element (`set_appearance_rule`,
+  which reaches the plugin-generated members, equipment, pipes, gratings, railings and supports): painted blue-grey steel, galvanised
+  gratings, stairs and supports, yellow railings, aluminium cladding on the evaporators, pans, heater shells and steam / vapour lines,
+  stainless juice and syrup lines and centrifugals, white storage tanks, a concrete sugar silo; roof and wall cladding on the boiling
+  house (`add_panel`, a 2.5 m ventilation band left open at the base) with a ridge ventilator; grassland, the concrete plant pad and
+  cane yard, asphalt roads with lane markings, cane piles and cane trucks, a bagasse stockpile, a three-cell cooling tower, a bagged
+  sugar warehouse, the office / laboratory / control building, a workshop, a substation and road lighting. The site context is a
+  cane-growing latitude (Mauritius, mid-August afternoon).
 
 ## State of the checks (as built by the plan)
 
