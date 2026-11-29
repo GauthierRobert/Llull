@@ -5,7 +5,7 @@ import { defaultContext } from '@core/commands/context';
 import type { ExecutionContext } from '@core/commands/types';
 import { createEmptyDocument, type CadDocument, type Entity } from '@core/model/types';
 import { sha256Hex } from '@lib/sha256';
-import { memoryImageAssets, pngBytes, toBase64 } from '../helpers/imageHeaderFixtures';
+import { hdrBytes, jpegBytes, memoryImageAssets, pngBytes, toBase64 } from '../helpers/imageHeaderFixtures';
 import { applied } from '../helpers/runFixtures';
 
 interface ObjData {
@@ -131,5 +131,38 @@ describe('export_obj appearance materials (EN12)', () => {
     expect(data.mtl).not.toContain('map_Kd');
     expect(data.text).not.toContain('\nvt ');
     expect(data.warnings[0]).toContain('not in the image asset store');
+  });
+
+  it('projects vt in the entity frame: moving the body does not move its texture', () => {
+    const ctx = ctxWith({});
+    const vts = (position: [number, number, number]): string[] => {
+      let doc = applied(createEmptyDocument(), 'add_box', { size: [10, 20, 30], position });
+      const texture = execute(doc, 'import_texture', { name: 'a', base64: toBase64(pngBytes(8, 8)), colorSpace: 'srgb' }, ctx);
+      doc = texture.document;
+      const id = doc.order[0] as string;
+      const appearance = { baseColor: { texture: texture.affected[0] as string } };
+      doc = { ...doc, entities: { ...doc.entities, [id]: { ...(doc.entities[id] as Entity), appearance } as Entity } };
+      return (execute(doc, 'export_obj', {}, ctx).data as ObjData).text.split('\n').filter((l) => l.startsWith('vt '));
+    };
+    expect(vts([500, -300, 70])).toEqual(vts([0, 0, 0]));
+  });
+
+  it('writes jpeg textures as .jpg, skips HDR and dangling texture ids, and falls back to grey for a malformed colour', () => {
+    const ctx = ctxWith({});
+    let doc = applied(createEmptyDocument(), 'add_box', { size: [1, 1, 1], rotation: [0.3, 0.2, 0.1] });
+    const jpg = execute(doc, 'import_texture', { name: 'j', base64: toBase64(jpegBytes(8, 8)), colorSpace: 'srgb' }, ctx);
+    const hdr = execute(jpg.document, 'import_texture', { name: 'h', base64: toBase64(hdrBytes(16, 8)) }, ctx);
+    doc = hdr.document;
+    const id = doc.order[0] as string;
+    const exportWith = (appearance: Entity['appearance'], color = '#ff0000'): ObjData & { textureFiles?: Array<{ fileName: string }> } => {
+      const entity = { ...(doc.entities[id] as Entity), appearance, color } as Entity;
+      return execute({ ...doc, entities: { ...doc.entities, [id]: entity } }, 'export_obj', {}, ctx).data as ObjData & {
+        textureFiles?: Array<{ fileName: string }>;
+      };
+    };
+    expect(exportWith({ baseColor: { texture: jpg.affected[0] as string } }).textureFiles?.[0]?.fileName).toMatch(/\.jpg$/);
+    expect(exportWith({ baseColor: { texture: hdr.affected[0] as string } }).textureFiles).toBeUndefined();
+    expect(exportWith({ baseColor: { texture: 'nope' } }).mtl).not.toContain('map_Kd');
+    expect(exportWith(undefined, 'not-a-colour').mtl).toContain('newmtl m_9aa5b1');
   });
 });

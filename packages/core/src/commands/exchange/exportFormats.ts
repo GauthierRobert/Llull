@@ -1,5 +1,6 @@
 /** export_obj: read-only export of the world-space triangles (document returned unchanged, affected: []). */
 
+import type { Vec3 } from '../../model/types';
 import type { CommandResult } from '../types';
 import { currentContext } from '../context';
 import { exportAssetRefusal } from '../mesh/meshCommon';
@@ -48,9 +49,11 @@ function buildObjText(parts: readonly ExportPart[], header: string, mtlName: str
       for (const vertex of tri) lines.push(`v ${frame(vertex)}`);
     }
     if (textured) {
+      const toLocal = materials.localFrame(part);
       for (const tri of tris) {
-        const normal = facetNormal(...tri);
-        for (const vertex of tri) lines.push(`vt ${boxUv(vertex, normal, surface.uvScale).join(' ')}`);
+        const local = tri.map(toLocal) as [Vec3, Vec3, Vec3];
+        const normal = facetNormal(...local);
+        for (const vertex of local) lines.push(`vt ${boxUv(vertex, normal, surface.uvScale).join(' ')}`);
       }
     }
     for (const tri of tris) lines.push(`vn ${frame(facetNormal(...tri))}`);

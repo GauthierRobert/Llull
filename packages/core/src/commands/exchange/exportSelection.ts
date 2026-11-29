@@ -14,7 +14,7 @@ export const useSelectionField = z
   .boolean()
   .optional()
   .describe(
-    "true: export only the entities currently selected in the document (the UI selection; llull --app uses the open document's selection) instead of everything. " +
+    "true: export only the entities in the selection held by the document this command runs on (a file's saved selection; under llull --app the live server document's selection, set with set_selection; NOT the viewport highlight, which the UI does not send) instead of everything. " +
       'Cannot be combined with an explicit id list (refused EXPORT_SELECTION_CONFLICT); an empty selection, or one with no entity this format can write, ' +
       'is refused (EXPORT_SELECTION_EMPTY) and never falls back to exporting everything. Default false.',
   );
@@ -62,7 +62,7 @@ export function exportSelection(
     command,
     'EXPORT_SELECTION_EMPTY',
     why,
-    'Select the entities to export (select_entities / the UI), or omit useSelection to export everything.',
+    'Select the entities to export with set_selection, or omit useSelection to export everything.',
     [...doc.selection],
     ['useSelection'],
   );

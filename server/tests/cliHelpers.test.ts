@@ -122,6 +122,8 @@ describe('export_obj --save with textures and export_batch --save (EN12)', () =>
       textureFiles: [
         { fileName: 'plant_abc.png', base64: png.toString('base64') },
         { fileName: '../evil.png', base64: png.toString('base64') },
+        { fileName: 'con.png', base64: png.toString('base64') },
+        { fileName: '.hidden.png', base64: png.toString('base64') },
       ],
     };
     const saved = saveDataFiles(data, path.join(dir, 'plant.obj'));

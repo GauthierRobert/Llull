@@ -29,7 +29,7 @@ Applies to `export_stl`, `export_obj`, `export_3mf`, `export_gltf`, `export_step
 of each is untouched (including `[]` = everything on the 3D exporters; that quirk is documented, not changed). `export_code`, `export_usd`, `export_urdf` have no subset
 parameter and are out of scope.
 
-`doc.selection` is UI state held by the host document: `llull --app` and the UI see the live selection; a CLI run on a file sees the selection saved in it.
+`doc.selection` is the selection held by the document the command runs on: a file's saved selection, or under `llull --app` the live server document's selection set with `set_selection`. It is NOT the viewport highlight: the UI never sends its selection to the server. The Export control therefore passes explicit `entityIds` from the UI store.
 
 ### `export_batch`
 
@@ -65,3 +65,11 @@ Allowed commands: the eight above (no recursion, no non-export).
 - UI: the Export control got a "Selection only" checkbox (STL, STEP AP242, IGES: it passes the store selection as `entityIds`; an empty selection reports
   "Nothing is selected" and exports nothing). 3MF (desktop-owned dialog), legacy STEP and the code exports have no subset parameter, the checkbox is disabled for them.
   No batch preset UI: there is no dialog to host it; agents use `llull export_batch --save outdir/`.
+
+### Review follow-up
+
+- `export_batch` always names an OBJ job's material library after the job file (a job `mtlName` is ignored), so `mtllib` points at the returned `.mtl`; a texture file name that another job's file already uses fails that job `EXPORT_BATCH_FILE_CLASH`.
+- Total payload cap `maxPayloadBytes` (characters of text + base64, default and maximum 512 MiB): the job that would pass it and every later job fail `EXPORT_BATCH_TOO_LARGE`.
+- Structural checks (count, names) run before the export-control gate so a single-use signature is not spent on an invalid batch; `jobs[i].signatureId` records the signature that cleared a job's gate. File names refuse Windows device names and a trailing dot (also in `--save` for texture names).
+- OBJ `vt` is projected in the entity frame (inverse of position + Euler rotation), as the viewport does, so a moved or rotated body keeps its texture.
+- The Export control sends only 3D selected ids.

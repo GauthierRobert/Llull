@@ -122,7 +122,22 @@ describe('ModelExport', () => {
       fireEvent.click(checkbox());
       run();
       expect(downloads).toEqual([]);
-      expect(screen.getByRole('status').textContent).toMatch(/Nothing is selected/);
+      expect(screen.getByRole('status').textContent).toMatch(/No 3D entity is selected/);
+    });
+
+    it('ignores selected 2D entities: only 3D ids count, and a 2D-only selection is the empty-selection message', () => {
+      const withLine = execute(useStore.getState().document, 'draw_polyline', {
+        points: [
+          [0, 0],
+          [5, 0],
+        ],
+      });
+      useStore.setState({ document: { ...withLine.document, selection: [withLine.affected[0] as string] } });
+      render(<ModelExport />);
+      fireEvent.click(checkbox());
+      run();
+      expect(downloads).toEqual([]);
+      expect(screen.getByRole('status').textContent).toMatch(/No 3D entity is selected/);
     });
 
     it('sends the selected ids to the exact export and is disabled for formats that cannot take a subset', async () => {

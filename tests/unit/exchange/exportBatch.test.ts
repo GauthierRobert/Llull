@@ -2,8 +2,14 @@
 import { describe, expect, it } from 'vitest';
 import { execute } from '@core/commands/registry';
 import { defaultContext } from '@core/commands/context';
-import type { CommandResult } from '@core/commands/types';
-import { createEmptyDocument, type CadDocument } from '@core/model/types';
+import type { CommandResult, ExecutionContext } from '@core/commands/types';
+import { createEmptyDocument, type CadDocument, type Entity } from '@core/model/types';
+import { exportDocumentHash, exportGate } from '@core/model/exportGate';
+import { humanGatePayload } from '@core/model/humanGate';
+import { withDocumentUid } from '@core/model/documentUid';
+import { sha256Hex } from '@lib/sha256';
+import { boxOf, step } from '../materials/support';
+import { memoryImageAssets, pngBytes, toBase64 } from '../../helpers/imageHeaderFixtures';
 import { expectPure } from '../../helpers/expectNoOp';
 
 interface BatchData {
@@ -158,5 +164,180 @@ describe('export_batch', () => {
     });
     expect(dataOf(result).jobs[1]?.status).toBe('failed');
     expect(doc).toBeDefined();
+  });
+});
+
+describe('export_batch review fixes', () => {
+  const texturedDoc = (position: [number, number, number] = [0, 0, 0]): { doc: CadDocument; ctx: ExecutionContext } => {
+    const ctx: ExecutionContext = { ...defaultContext(), imageAssets: memoryImageAssets({}, sha256Hex) };
+    let doc = execute(createEmptyDocument(), 'add_box', { size: [10, 10, 10], position }).document;
+    const texture = execute(doc, 'import_texture', { name: 't', base64: toBase64(pngBytes(8, 8)), colorSpace: 'srgb' }, ctx);
+    doc = texture.document;
+    const id = doc.order[0] as string;
+    const appearance = { baseColor: { texture: texture.affected[0] as string } };
+    return { doc: { ...doc, entities: { ...doc.entities, [id]: { ...(doc.entities[id] as Entity), appearance } as Entity } }, ctx };
+  };
+
+  it('a textured OBJ job returns the .obj, its .mtl and the texture, all listed in jobs[i].fileNames', () => {
+    const { doc, ctx } = texturedDoc();
+    const data = dataOf(execute(doc, 'export_batch', { jobs: [{ command: 'export_obj', fileName: 'p.obj' }] }, ctx));
+    expect(data.files.map((f) => f.fileName)).toEqual(['p.obj', 'p.mtl', expect.stringMatching(/^p_[0-9a-f]{12}\.png$/)]);
+    expect(data.jobs[0]?.fileNames).toEqual(data.files.map((f) => f.fileName));
+    expect(data.files[1]?.text).toContain(`map_Kd ${data.files[2]?.fileName}`);
+  });
+
+  it('ignores a job mtlName so mtllib points at the returned .mtl', () => {
+    const { doc } = model();
+    const data = dataOf(
+      execute(doc, 'export_batch', { jobs: [{ command: 'export_obj', params: { mtlName: 'other' }, fileName: 'q.obj' }] }),
+    );
+    expect(data.files[0]?.text).toContain('mtllib q.mtl');
+    expect(data.files.map((f) => f.fileName)).toEqual(['q.obj', 'q.mtl']);
+  });
+
+  it('fails a job whose texture file would overwrite another job file, by name', () => {
+    const { doc, ctx } = texturedDoc();
+    const first = dataOf(execute(doc, 'export_batch', { jobs: [{ command: 'export_obj', fileName: 'p.obj' }] }, ctx));
+    const textureName = first.files[2]?.fileName as string;
+    const data = dataOf(
+      execute(
+        doc,
+        'export_batch',
+        {
+          jobs: [
+            { command: 'export_stl', fileName: textureName },
+            { command: 'export_obj', fileName: 'p.obj' },
+          ],
+        },
+        ctx,
+      ),
+    );
+    expect(data.jobs.map((j) => j.status)).toEqual(['exported', 'failed']);
+    expect(data.jobs[1]?.code).toBe('EXPORT_BATCH_FILE_CLASH');
+    expect(data.files.map((f) => f.fileName)).toEqual([textureName]);
+  });
+
+  it('caps the total payload: the job past the cap and every later job fail EXPORT_BATCH_TOO_LARGE, earlier files stay', () => {
+    const { doc } = model();
+    const one = dataOf(execute(doc, 'export_batch', { jobs: [{ command: 'export_stl' }] })).files[0]?.text?.length as number;
+    const data = dataOf(
+      execute(doc, 'export_batch', {
+        maxPayloadBytes: one + 10,
+        jobs: [
+          { command: 'export_stl', fileName: 'a.stl' },
+          { command: 'export_stl', fileName: 'b.stl' },
+          { command: 'export_dxf', fileName: 'c.dxf' },
+        ],
+      }),
+    );
+    expect(data.jobs.map((j) => [j.status, j.code])).toEqual([
+      ['exported', undefined],
+      ['failed', 'EXPORT_BATCH_TOO_LARGE'],
+      ['failed', 'EXPORT_BATCH_TOO_LARGE'],
+    ]);
+    expect(data.files.map((f) => f.fileName)).toEqual(['a.stl']);
+    expect(execute(doc, 'export_batch', { maxPayloadBytes: 1, jobs: [{ command: 'export_stl' }] }).error?.code).toBe('EXPORT_BATCH_FAILED');
+  });
+
+  it.each(['con.stl', 'NUL', 'com1.txt', 'lpt9.x', 'a.', 'aux.obj'])(
+    'refuses the fileName %s (Windows device name or trailing dot)',
+    (fileName) => {
+      const { doc } = model();
+      expect(execute(doc, 'export_batch', { jobs: [{ command: 'export_stl', fileName }] }).error?.code).toBe('EXPORT_BATCH_INVALID');
+    },
+  );
+});
+
+describe('export_batch export-control gate with a signing port', () => {
+  const controlled = (): CadDocument => {
+    const record = { id: 'secret', designation: 'X', specs: [], licence: 'company-proprietary', exportMarking: { regime: 'ITAR' } };
+    return boxOf(step(createEmptyDocument(), 'define_material_record', record), 'secret').doc;
+  };
+  const payloadFor = (doc: CadDocument, command: string, nonce: string): string =>
+    humanGatePayload(
+      'export of ITAR-controlled content',
+      (exportGate(doc, 'data') as { ids: readonly string[] }).ids,
+      withDocumentUid({ command, documentHash: exportDocumentHash(doc) }, doc),
+      nonce,
+    );
+  const portFor = (doc: CadDocument, valid: Array<[string, string]>): { ctx: ExecutionContext; verified: string[] } => {
+    const allowed = new Map(valid.map(([command, nonce]) => [payloadFor(doc, command, nonce), `sig-${command}-${nonce}`]));
+    const spent = new Set<string>();
+    const verified: string[] = [];
+    const ctx: ExecutionContext = {
+      ...defaultContext(),
+      humanSignature: {
+        verify: (_signature, payload) => {
+          verified.push(payload);
+          const id = allowed.get(payload);
+          return id === undefined ? null : { signer: 'reviewer', signatureId: id };
+        },
+        spend: (_signature, payload) => (spent.has(payload) ? false : (spent.add(payload), true)),
+      },
+    };
+    return { ctx, verified };
+  };
+
+  it('batch signed and job signed: exported, the job records its signature id', () => {
+    const doc = controlled();
+    const { ctx } = portFor(doc, [
+      ['export_batch', 'b'],
+      ['export_stl', 'j'],
+    ]);
+    const result = execute(
+      doc,
+      'export_batch',
+      { confirmExportControlled: { nonce: 'b' }, jobs: [{ command: 'export_stl', params: { confirmExportControlled: { nonce: 'j' } } }] },
+      ctx,
+    );
+    expect(dataOf(result).jobs[0]).toMatchObject({ status: 'exported', signatureId: 'sig-export_stl-j' });
+  });
+
+  it('batch signed, job unsigned: the job fails and the batch is EXPORT_BATCH_FAILED', () => {
+    const doc = controlled();
+    const { ctx } = portFor(doc, [['export_batch', 'b']]);
+    const result = execute(doc, 'export_batch', { confirmExportControlled: { nonce: 'b' }, jobs: [{ command: 'export_stl' }] }, ctx);
+    expect(result.error?.code).toBe('EXPORT_BATCH_FAILED');
+    expect(result.summary).toContain('MAT_EXPORT_CONTROLLED');
+  });
+
+  it('batch unsigned, job signed: refused and no job runs', () => {
+    const doc = controlled();
+    const { ctx, verified } = portFor(doc, [['export_stl', 'j']]);
+    const result = execute(
+      doc,
+      'export_batch',
+      { jobs: [{ command: 'export_stl', params: { confirmExportControlled: { nonce: 'j' } } }] },
+      ctx,
+    );
+    expect(result.error?.code).toBe('MAT_EXPORT_CONTROLLED');
+    expect(verified).toEqual([]);
+  });
+
+  it('one signature reused for the batch and a job: the job is refused (the payload binds the command)', () => {
+    const doc = controlled();
+    const { ctx } = portFor(doc, [['export_batch', 'b']]);
+    const signature = { nonce: 'b' };
+    const result = execute(
+      doc,
+      'export_batch',
+      { confirmExportControlled: signature, jobs: [{ command: 'export_stl', params: { confirmExportControlled: signature } }] },
+      ctx,
+    );
+    expect(result.error?.code).toBe('EXPORT_BATCH_FAILED');
+    expect(result.summary).toContain('MAT_HUMAN_GATE');
+  });
+
+  it('an invalid batch spends no signature', () => {
+    const doc = controlled();
+    const { ctx, verified } = portFor(doc, [['export_batch', 'b']]);
+    const result = execute(
+      doc,
+      'export_batch',
+      { confirmExportControlled: { nonce: 'b' }, jobs: [{ command: 'export_stl', fileName: '../x' }] },
+      ctx,
+    );
+    expect(result.error?.code).toBe('EXPORT_BATCH_INVALID');
+    expect(verified).toEqual([]);
   });
 });

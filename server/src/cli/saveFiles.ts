@@ -8,6 +8,7 @@ import path from 'path';
 import { isRecord } from '@lib/isRecord';
 import { nonEmptyString } from '@lib/nonEmptyString';
 import { rasterizeSvg } from '../renderImage';
+import { isPlainFileName } from '@core/commands/exchange/plainFileName';
 import { isHostedExport } from '../exportFiles';
 import { moveHostedFile } from '../hostedFile';
 import { saveAnimationFiles } from './saveAnimation';
@@ -140,7 +141,7 @@ function saveObjMaterials(data: unknown, target: string): SavedFile[] {
   for (const texture of textures) {
     const name = nonEmptyString(texture['fileName']);
     const base64 = nonEmptyString(texture['base64']);
-    if (name === undefined || base64 === undefined || !/^[A-Za-z0-9_.-]+$/.test(name)) continue;
+    if (name === undefined || base64 === undefined || !isPlainFileName(name)) continue;
     const bytes = Buffer.from(base64, 'base64');
     fs.writeFileSync(path.join(folder, name), bytes);
     saved.push({ path: path.join(folder, name), bytes: bytes.length });
