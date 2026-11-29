@@ -221,7 +221,7 @@ function polylinePath(read: Reader): Vec2[] | null {
   return vertices.flatMap(({ at, bulge }, i) => [at, ...bulgePoints(at, (vertices[(i + 1) % count] as { at: Vec2 }).at, bulge)]);
 }
 
-/** Points of an elliptical-arc edge: centre, major-axis end (relative), minor / major ratio, start / end parameter (degrees), counter-clockwise flag. */
+/** Points of an elliptical-arc edge: centre, major-axis end (relative), minor / major ratio, start / end angle (degrees), counter-clockwise flag. */
 function ellipseEdge(read: Reader): Vec2[] | null {
   const [cx, cy, mx, my, ratio, start, end, ccw] = [
     read.next(10),
@@ -234,8 +234,11 @@ function ellipseEdge(read: Reader): Vec2[] | null {
     read.next(73),
   ];
   if (![cx, cy, mx, my, ratio, start, end].every(Number.isFinite) || !(ratio > 0) || (mx === 0 && my === 0)) return null;
-  const [from, to] = [toRadians(start), toRadians(end)];
-  const full = Math.abs(to - from) >= 2 * Math.PI - 1e-9;
+  const [angleFrom, angleTo] = [toRadians(start), toRadians(end)];
+  const full = Math.abs(angleTo - angleFrom) >= 2 * Math.PI - 1e-9;
+  // start / end are polar angles about the centre; the point at polar angle a has ellipse parameter atan2(sin a / ratio, cos a) (ezdxf angle_to_param)
+  const param = (angle: number): number => Math.atan2(Math.sin(angle) / ratio, Math.cos(angle));
+  const [from, to] = full ? [angleFrom, angleTo] : [param(angleFrom), param(angleTo)];
   const sweep = full ? 2 * Math.PI : ccw !== 0 ? positiveSweep(to - from) : -positiveSweep(from - to);
   const steps = Math.max(8, Math.ceil(Math.abs(sweep) / (Math.PI / 24)));
   return Array.from({ length: steps + 1 }, (_, i): Vec2 => {
@@ -318,7 +321,7 @@ function boundaryLoops(record: DxfRecord): Vec2[][] | null {
 
 /**
  * Boundary loops (OCS xy, as written) and fill of a HATCH. A user-defined pattern (76 = 0) is `52` angle at `41` spacing; a predefined one
- * takes its first pattern line (`53` + `52`, offset 45 / 46 scaled by `41`).
+ * takes its first pattern line: AutoCAD writes the lines already rotated by `52` and scaled by `41`, so `53` is the line angle and offset 45 / 46 the spacing as drawn.
  * @failure no readable boundary (spline / ellipse edges, malformed counts) -> null
  */
 export function readHatch(record: DxfRecord): HatchRead | null {
@@ -335,13 +338,13 @@ export function readHatch(record: DxfRecord): HatchRead | null {
   }
   const theta = lineAngles[0] as number;
   const offset = [codeNumber(pattern, 45, 0), codeNumber(pattern, 46, 0)] as const;
-  const spacing = Math.abs(-offset[0] * Math.sin(theta) + offset[1] * Math.cos(theta)) * scale;
+  const spacing = Math.abs(-offset[0] * Math.sin(theta) + offset[1] * Math.cos(theta));
   const perpendicular = lineAngles.length === 2 && Math.abs(Math.cos((lineAngles[1] as number) - theta)) < 1e-9;
   const name = (codeValue(record, 2) ?? '').trim().toUpperCase();
   return {
     loops,
     solid,
-    angle: theta + baseAngle,
+    angle: theta,
     spacing: spacing > 0 ? spacing : 1,
     cross: perpendicular,
     name: isStandardHatchName(name) ? name : null,

@@ -172,6 +172,46 @@ describe('hatch_at_point over loose lines', () => {
   });
 });
 
+describe('hatch_at_point cost bounds and linework filtering', () => {
+  it('a 300-line star through one point and a 3000 x 3000 grid refuse or finish within a second or two', () => {
+    const star = docWith(
+      ...Array.from({ length: 300 }, (_, k) => {
+        const a = (k * Math.PI) / 300;
+        return line(`s${k}`, [-10 * Math.cos(a), -10 * Math.sin(a)], [10 * Math.cos(a), 10 * Math.sin(a)]);
+      }),
+    );
+    const started = Date.now();
+    const result = execute(star, 'hatch_at_point', { point: [0.5, 0.01] });
+    expect(Date.now() - started).toBeLessThan(5000);
+    expect(result.affected.length === 1 || result.error !== undefined).toBe(true);
+    const grid = docWith(
+      ...Array.from({ length: 3000 }, (_, k) => line(`h${k}`, [0, k], [3000, k])),
+      ...Array.from({ length: 3000 }, (_, k) => line(`v${k}`, [k, 0], [k, 3000])),
+    );
+    const gridStart = Date.now();
+    expectRefused(grid, { point: [0.5, 0.5] }, 'REGION_TOO_LARGE');
+    expect(Date.now() - gridStart).toBeLessThan(10000);
+    const small = docWith(
+      ...Array.from({ length: 40 }, (_, k) => line(`h${k}`, [0, k], [40, k])),
+      ...Array.from({ length: 40 }, (_, k) => line(`v${k}`, [k, 0], [k, 40])),
+    );
+    expect(regionNetArea(hatch(small, { point: [0.5, 0.5] }).region)).toBeCloseTo(1, 9);
+  });
+
+  it('ignores point entities and zero-length lines; the segment cap also applies on a sketch plane', () => {
+    const doc = docWith(...squareLines('s', 0, 0, 10), { id: 'p', kind: 'point' }, line('z', [3, 3], [3, 3]));
+    expect(regionNetArea(hatch(doc, { point: [5, 5] }).region)).toBeCloseTo(100, 9);
+    const created = execute(docWith(), 'create_sketch_plane', { plane: 'xz', offset: 1 });
+    const planeId = (created.data as { id: string }).id;
+    const { position, rotation } = placementOf((created.document.sketchPlanes ?? {})[planeId]!.frame);
+    const many = {
+      ...docWith(...Array.from({ length: 6001 }, (_, k) => ({ ...line(`m${k}`, [k, 0], [k, 1]), position, rotation }))),
+      sketchPlanes: created.document.sketchPlanes ?? {},
+    };
+    expectRefused(many, { point: [0.5, 0.5], plane: planeId }, 'REGION_TOO_LARGE');
+  });
+});
+
 describe('planar arrangement', () => {
   it('splits crossings and merges ends within tolerance', () => {
     const graph = buildPlanarGraph(
@@ -181,8 +221,8 @@ describe('planar arrangement', () => {
       ],
       1e-6,
     );
-    expect(graph.vertices).toHaveLength(5);
-    expect(graph.edges).toHaveLength(4);
+    expect(graph?.vertices).toHaveLength(5);
+    expect(graph?.edges).toHaveLength(4);
   });
 
   it('refuses too many segments and a point on a segment directly', () => {

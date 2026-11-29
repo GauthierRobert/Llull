@@ -91,6 +91,8 @@ export const editHatch = defineCommand({
         issue ?? `scale must be > 0 (got ${String(scale)})`,
         'Give scale > 0, a finite angle (radians) and origin [x, y].',
       );
+    if (pattern === 'none' && region.hatch === undefined)
+      return refuse('REGION_NO_CHANGE', `region "${id}" has no hatch to remove`, 'Nothing to do; give a pattern to hatch it.');
     if (pattern === 'none') {
       if (scale !== undefined || angle !== undefined || origin !== undefined)
         return refuse(

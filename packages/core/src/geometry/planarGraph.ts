@@ -2,7 +2,6 @@
 
 import type { Vec2 } from '../model/vectors';
 import { projectOntoSegment } from '../lib/polygon';
-import { appendAll } from '../lib/appendAll';
 
 /** One straight piece of linework; `owner` identifies the entity it came from. */
 export interface PlanarSegment {
@@ -56,22 +55,43 @@ function touchParameters(i: PlanarSegment, j: PlanarSegment, tolerance: number):
   return found;
 }
 
-/** Split parameters (0, 1 and every contact) of each segment, sorted; segments are tested pairwise over a sweep on minimum x. */
-function splitParameters(segments: readonly PlanarSegment[], tolerance: number): number[][] {
+/** Distinct split points of one call at most (a dense grid or a star of lines has quadratically many). */
+export const MAX_SPLIT_POINTS = 50_000;
+
+/**
+ * Split parameters (0, 1 and every contact) of each segment, sorted, those closer than `tolerance` along the segment counted once;
+ * segments are tested pairwise over a sweep on minimum x.
+ * @failure more than MAX_SPLIT_POINTS distinct split points -> null
+ */
+function splitParameters(segments: readonly PlanarSegment[], tolerance: number): number[][] | null {
+  const lengths = segments.map((segment) => Math.hypot(segment.b[0] - segment.a[0], segment.b[1] - segment.a[1]));
   const parameters = segments.map((): number[] => [0, 1]);
+  const seen = segments.map((_, index): Set<number> => new Set([0, Math.round((lengths[index] as number) / tolerance)]));
+  let total = 2 * segments.length;
+  const add = (index: number, list: readonly number[]): void => {
+    for (const t of list) {
+      const key = Math.round((t * (lengths[index] as number)) / tolerance);
+      if ((seen[index] as Set<number>).has(key)) continue;
+      (seen[index] as Set<number>).add(key);
+      (parameters[index] as number[]).push(t);
+      total += 1;
+    }
+  };
   const minX = segments.map((segment) => Math.min(segment.a[0], segment.b[0]));
   const maxX = segments.map((segment) => Math.max(segment.a[0], segment.b[0]));
   const sorted = segments.map((_, index) => index).sort((p, q) => (minX[p] as number) - (minX[q] as number));
-  sorted.forEach((i, rank) => {
+  for (let rank = 0; rank < sorted.length; rank++) {
+    const i = sorted[rank] as number;
     for (let next = rank + 1; next < sorted.length; next++) {
       const j = sorted[next] as number;
       if ((minX[j] as number) > (maxX[i] as number) + tolerance) break;
       const [first, second] = [segments[i] as PlanarSegment, segments[j] as PlanarSegment];
       if (!boxOverlap(first, second, tolerance)) continue;
-      appendAll(parameters[i] as number[], touchParameters(first, second, tolerance));
-      appendAll(parameters[j] as number[], touchParameters(second, first, tolerance));
+      add(i, touchParameters(first, second, tolerance));
+      add(j, touchParameters(second, first, tolerance));
+      if (total > MAX_SPLIT_POINTS) return null;
     }
-  });
+  }
   return parameters.map((list) => list.sort((p, q) => p - q));
 }
 
@@ -88,14 +108,21 @@ function mergePoints(points: readonly Split[], located: readonly Vec2[], toleran
   const grid = new Map<string, number[]>();
   located.forEach(([x, y], index) => {
     const [cx, cy] = [Math.floor(x / cell), Math.floor(y / cell)];
-    for (let dx = -1; dx <= 1; dx++)
-      for (let dy = -1; dy <= 1; dy++)
-        for (const other of grid.get(`${cx + dx},${cy + dy}`) ?? []) {
-          const [ox, oy] = located[other] as Vec2;
-          if (Math.hypot(ox - x, oy - y) <= tolerance) parent[find(index)] = find(other);
+    // a point joins the first cluster root within tolerance (never chains two clusters); only roots are indexed
+    for (let dx = -1; dx <= 1 && parent[index] === index; dx++)
+      for (let dy = -1; dy <= 1 && parent[index] === index; dy++)
+        for (const root of grid.get(`${cx + dx},${cy + dy}`) ?? []) {
+          const [ox, oy] = located[root] as Vec2;
+          if (Math.hypot(ox - x, oy - y) <= tolerance) {
+            parent[index] = root;
+            break;
+          }
         }
+    if (parent[index] !== index) return;
     const key = `${cx},${cy}`;
-    grid.set(key, [...(grid.get(key) ?? []), index]);
+    const cellList = grid.get(key);
+    if (cellList === undefined) grid.set(key, [index]);
+    else cellList.push(index);
   });
   const vertexOfRoot = new Map<number, number>();
   const vertices: Vec2[] = [];
@@ -116,8 +143,9 @@ function mergePoints(points: readonly Split[], located: readonly Vec2[], toleran
  * The arrangement of `segments`: every segment cut at each crossing, T-contact, touching end and collinear overlap end; vertices closer than
  * `tolerance` merged; zero-length and duplicate edges dropped (a duplicate keeps the first owner).
  */
-export function buildPlanarGraph(segments: readonly PlanarSegment[], tolerance: number): PlanarGraph {
+export function buildPlanarGraph(segments: readonly PlanarSegment[], tolerance: number): PlanarGraph | null {
   const parameters = splitParameters(segments, tolerance);
+  if (parameters === null) return null;
   const splits: Split[] = [];
   const located: Vec2[] = [];
   parameters.forEach((list, segment) => {

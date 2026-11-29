@@ -63,6 +63,7 @@ describe('edit_hatch', () => {
     expect(regionIn(none.document, id).hatch).toBeUndefined();
     expect(none.summary).toContain('removed the hatch');
     expectRefused(none.document, 'edit_hatch', { id, scale: 2 }, 'REGION_NO_HATCH');
+    expectRefused(none.document, 'edit_hatch', { id, pattern: 'none' }, 'REGION_NO_CHANGE');
     const again = execute(none.document, 'edit_hatch', { id, pattern: 'ANSI32' });
     expect(regionIn(again.document, id).hatch).toMatchObject({ pattern: 'ANSI32', angle: 0 });
     expect(regionIn(again.document, id).hatch?.spacing).toBeGreaterThan(0);
@@ -305,5 +306,6 @@ describe('explode_region', () => {
     const { doc } = hatched();
     expectRefused(doc, 'explode_region', { id: 'zzz' }, 'REGION_ENTITY_NOT_FOUND');
     expectRefused(doc, 'explode_region', { id: 'plate' }, 'REGION_WRONG_KIND');
+    expect(execute(doc, 'explode_region', { id: 'plate' }).error?.remediation).toBe('Pass a region id.');
   });
 });

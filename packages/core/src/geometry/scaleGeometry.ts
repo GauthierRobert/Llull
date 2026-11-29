@@ -33,12 +33,12 @@ function scaledSection(section: SweepSection, f: number): SweepSection {
   return { shape: 'profile', profile: section.profile.map((p) => scale2(p, f)), ...scaledCurves(section, f) };
 }
 
-/** Scaled copy of `e` about its local origin plus the summary fragment describing the result. */
 /** The hatch with spacing and pattern origin scaled by `f`. */
 function scaledHatch(hatch: RegionHatch, f: number): RegionHatch {
   return { ...hatch, spacing: hatch.spacing * f, ...(hatch.origin === undefined ? {} : { origin: scale2(hatch.origin, f) }) };
 }
 
+/** Scaled copy of `e` about its local origin plus the summary fragment describing the result. */
 export function scaleGeometry(e: Entity, f: number): { scaled: Entity; dims: string } {
   const result = scaleKindGeometry(e, f);
   const faceColors = e.kind !== 'mesh' && 'faceColors' in e ? e.faceColors : undefined;

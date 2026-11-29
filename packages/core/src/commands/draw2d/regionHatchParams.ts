@@ -19,7 +19,7 @@ const DEFAULT_SPACING_DIVISOR = 40;
 export const PATTERN_DESCRIPTION =
   'Hatch pattern: lines (default, 45° = ANSI31), cross, solid, none (outline only), or a standard ANSI section pattern: ' +
   'ANSI31 (iron, 45° lines), ANSI32 (steel), ANSI33 (bronze), ANSI34 (plastic), ANSI35 (fire brick), ANSI37 (lead / zinc, crossed 45° / 135°; ' +
-  'the acad.pat line families, drawn at the repeat distance `spacing`).';
+  'the acad.pat line families, drawn at the repeat distance `spacing`; SVG / DXF export keeps only the first line family of ANSI32-35 and drops the origin).';
 
 export const patternField = z
   .enum(['none', ...REGION_HATCH_PATTERNS])

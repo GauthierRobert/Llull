@@ -2,7 +2,7 @@
 
 import type { Vec2 } from '../model/vectors';
 import { pointInPolygon, projectOntoSegment } from '../lib/polygon';
-import { type PlanarGraph, type PlanarSegment, buildPlanarGraph } from './planarGraph';
+import { MAX_SPLIT_POINTS, type PlanarGraph, type PlanarSegment, buildPlanarGraph } from './planarGraph';
 
 /** Segments one call considers at most (a circle is tessellated into dozens). */
 export const MAX_FACE_SEGMENTS = 6_000;
@@ -39,8 +39,14 @@ type Adjacency = Map<number, number[]>;
 function adjacencyOf(graph: PlanarGraph): Adjacency {
   const adjacency: Adjacency = new Map();
   for (const { u, v } of graph.edges) {
-    adjacency.set(u, [...(adjacency.get(u) ?? []), v]);
-    adjacency.set(v, [...(adjacency.get(v) ?? []), u]);
+    for (const [from, to] of [
+      [u, v],
+      [v, u],
+    ] as const) {
+      const list = adjacency.get(from);
+      if (list === undefined) adjacency.set(from, [to]);
+      else list.push(to);
+    }
   }
   return adjacency;
 }
@@ -194,6 +200,8 @@ export function faceAtPoint(segments: readonly PlanarSegment[], point: Vec2, tol
   if (distanceToSegments(point, segments) <= tolerance)
     return { ok: false, code: 'POINT_ON_BOUNDARY', message: 'the point lies on a line, so the side to hatch is ambiguous' };
   const graph = buildPlanarGraph(segments, tolerance);
+  if (graph === null)
+    return { ok: false, code: 'TOO_LARGE', message: `more than ${MAX_SPLIT_POINTS} line crossings (a dense grid or star of lines)` };
   const stripped = stripBridges(adjacencyOf(graph), graph.vertices);
   if (stripped === null) return { ok: false, code: 'TOO_COMPLEX', message: 'the linework is too tangled to resolve into faces' };
   const cycles = describeCycles(stripped.cycles, graph.vertices, componentsOf(stripped.around));

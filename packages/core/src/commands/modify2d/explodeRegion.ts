@@ -131,7 +131,7 @@ export const explodeRegion = defineCommand({
         'explode_region',
         'REGION_WRONG_KIND',
         `entity "${id}" is a ${region.kind}, not a region`,
-        'Use explode_polyline for a polyline.',
+        region.kind === 'polyline' ? 'Use explode_polyline for a polyline.' : 'Pass a region id.',
         [id],
       );
     const { pieces, approximated } = regionPieces(region);
