@@ -1,6 +1,6 @@
 # RV1 — Realistic visualisation and large scenes: the gap to Blender (2026-11-27)
 
-**Status:** RV-M1 to RV-M8 built (2026-11-28, as built in §5a, §5c, §5e, §5f, §5h; VIS-HUMAN checks pending); originally RV-M3 to RV-M8 planned (owner decision of §6, 2026-11-27). Written at the owner's request ("why does Blender succeed with big, very realistic 3D models and digital
+**Status:** RV-M1 to RV-M8 built (2026-11-28 / 29, as built in §5a, §5c, §5e, §5f, §5h; real-GPU VIS-HUMAN checks are the owner's); originally RV-M3 to RV-M8 planned (owner decision of §6, 2026-11-27). Written at the owner's request ("why does Blender succeed with big, very realistic 3D models and digital
 twins, what are we missing; evaluate the gap, verify it against what we have, write the specs and the validation layers").
 
 ## 1. The short answer
@@ -523,11 +523,23 @@ Poisson-disk rejection on a hash grid when `minDistance` is set; same inputs giv
   `replay_time_range` when a scrub ends), live colours as the top tint layer (`src/ui/viewport/3d/twin/LiveColourSync.tsx`, `sample_live_values`
   over the backend at 1 Hz or on scrub, only while connected), keyframe player and timeline strip (Key / Delete key), scatter through the generic
   palette form (surfaces pre-filled from the selection, component suggestions).
-- VIS-HUMAN (desktop app, not run here): bind a CSV and a local MQTT broker (e.g. mosquitto on localhost), bind tags to equipment, colour by value,
-  watch live updates and scrub a replay; key a moving part and a camera, play in the viewport and `render_animation source=keyframes
-camera.cameraId=…`; scatter a component on a terrain.
-- Left (RV-M78-FU): live viewport animation of light / camera lens keys (renders already do), composition of clips and keyframes on one entity,
-  panel upload of files above 1 MiB through `fileKey`, track retargeting in `create_component`, re-projection of `crs` on a site change.
+- Follow-ups closed (RV-M78-FU, 2026-11-29): the viewport player drives keyed light `intensity` / `lightColor` / `coneAngle` and camera
+  `focalLength` (published at 10 Hz while playing, exact on pause / seek; poses every frame); clips compose over keyframes
+  (`geometry/motionPose.ts` `documentAtMotion`, used by the viewport rule and by `render_animation` clips / keyframes sources); the Data panel
+  uploads files of 1 to 32 MiB through `POST /assets/file` (token, raw octet-stream, 413 above 32 MiB, async atomic write, total budget
+  `LLULL_FILE_ASSET_BUDGET_BYTES` default 2 GiB refused 507 `ASSET_BUDGET_EXCEEDED`) and binds by `fileKey`; `create_component` carries a single
+  moved entity's position tracks (and its rotation tracks when its pose is the identity) onto the new instance with the same world motion and
+  reports the rest as `KEY_TRACKS_DANGLING` (colour, scale, offset-pose rotation, several entities, dissolved groups, rotation tracks of a group
+  whose centroid shifts); `SiteCrs.originSource` / `gridRotationSource` let `set_site_context` re-project a site-derived origin and re-derive a
+  default rotation, and warn `CRS_SITE_DISAGREES` (distance in metres) when the site moves away from an explicit origin.
+- Desktop verification (2026-11-29, Electron under Xvfb with software WebGL, driven by `llull --app`; no crash report): a CSV bound to three tagged
+  boxes and a thermal colour map paint the right colours in `render_view` at `dataTime` and in the real viewport at the replay head
+  (`capture_viewport`); `render_animation source=keyframes` moves the keyed box and keeps the replay colours; 400 scattered cones draw as instances in
+  the viewport; a keyed entity moved into a component keeps its motion through the carried track; a 1.7 MB CSV uploads (401 without the token),
+  binds by `fileKey` and the live document stays 2.6 KB (the step records the batch key only); moving the site re-projects a site-derived EPSG:31370
+  origin. Viewport captures right after a change can time out under software GL (the GPU process stops working within about 25 s).
+- VIS-HUMAN (owner, real GPU; not possible in this environment): the same flows on a real GPU, plus a live local MQTT broker (e.g. mosquitto),
+  the visual playback of keyed lights and camera lenses, and the Data panel by hand.
 
 Order: M1 → M2 → M3 give the first realistic image; M4 and M6 follow; M5, M7, M8 are independent.
 
