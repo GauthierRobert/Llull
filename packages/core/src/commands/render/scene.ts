@@ -13,7 +13,9 @@ import { MAX_POLYGONS, applyBudget, type EntityPolygons } from './budget';
 import { cutEntityPolygons, unitPlanes } from './clip';
 import { splitForDepth } from './depthSplit';
 import { withSunPlan } from './sunShadows';
+import { parseInstanceMemberId } from '../../model/instanceArray';
 import { expandInstance } from '../../geometry/instanceExpansion';
+import { eachArrayMemberInstance, instanceArrayMemberCount } from '../../geometry/instanceArrayScene';
 import { orderedEntities } from '../entity/entityOps';
 
 /** Faces longer than this fraction of the scene radius are split before the painter's sort (see depthSplit.ts). */
@@ -45,7 +47,8 @@ function withColorOverride(e: Entity, color: string): Entity {
   return { ...rest, color } as Entity;
 }
 
-/** Z-up orthographic SVG render of every entity in `doc.order`. @pure */
+/** Z-up orthographic SVG render of every entity in `doc.order` and every member of every instance array (`<arrayId>#<index>`, after the entities).
+ * @invariant members past the polygon cap are not expanded: they are listed in `skippedEntityIds` (the budget refusal behaviour of entities) @pure */
 export function renderDocument(
   doc: CadDocument,
   view: ViewName,
@@ -55,7 +58,7 @@ export function renderDocument(
 ): RenderViewData {
   const snapshot = computeSceneSnapshot(doc);
   // Lights and cameras are not drawn, so they are not counted in the picture either.
-  const drawnEntityCount = snapshot.entities.filter((summary) => !isSceneObject(summary)).length;
+  const drawnEntityCount = snapshot.entities.filter((summary) => !isSceneObject(summary)).length + instanceArrayMemberCount(doc);
   const bounds = options.frame !== undefined ? options.frame : snapshot.bounds;
   const radius = bounds ? boundsRadius(bounds) : 5; // 5 frames an empty scene
   const center = options.target ?? (bounds ? boundsCenter(bounds) : ORIGIN);
@@ -72,8 +75,20 @@ export function renderDocument(
   const backgroundOption = options.background === undefined ? DEFAULT_BACKGROUND : options.background;
   const cutEntityIds: string[] = [];
   const items: EntityPolygons[] = [];
-  for (const e of orderedEntities(doc)) {
+  const polygonCap = options.mode !== 'vector' ? Math.max(budget, RASTER_BUDGET) : budget;
+  let filled = 0;
+  let lastMemberPolygons = 0;
+  const unexpandedMemberIds: string[] = [];
+  const roots = (function* (): Generator<Entity> {
+    yield* orderedEntities(doc);
+    yield* eachArrayMemberInstance(doc);
+  })();
+  for (const e of roots) {
     const id = e.id;
+    if (filled > polygonCap && parseInstanceMemberId(id) !== null) {
+      unexpandedMemberIds.push(id);
+      continue;
+    }
     const override = options.colorOverrides?.[id];
     let polygons: PreDepthPolygon[] = drawableEntities(doc, e).flatMap((drawable) => [
       ...tessellateEntity(override === undefined ? withMaterialColor(doc, drawable) : withColorOverride(drawable, override)),
@@ -85,6 +100,8 @@ export function renderDocument(
       if (result.cut) cutEntityIds.push(id);
     }
     const shading = options.shading?.get(id);
+    filled += polygons.length;
+    if (parseInstanceMemberId(id) !== null) lastMemberPolygons = polygons.length;
     items.push({ id, polygons: polygons.map((polygon) => ({ ...polygon, owner: id, ...(shading === undefined ? {} : { shading }) })) });
   }
   const raster = options.mode !== 'vector';
@@ -135,8 +152,10 @@ export function renderDocument(
     polygonCount: polygons.filter((p) => !p.stroke).length,
     polygonBudget: raster ? Math.max(budget, RASTER_BUDGET) : budget,
     simplifiedEntityIds: fitted.simplifiedEntityIds,
-    skippedEntityIds: fitted.skippedEntityIds,
-    ...(fitted.simplifiedEntityIds.length + fitted.skippedEntityIds.length > 0 ? { polygonTotal: fitted.totalPolygons } : {}),
+    skippedEntityIds: [...fitted.skippedEntityIds, ...unexpandedMemberIds],
+    ...(fitted.simplifiedEntityIds.length + fitted.skippedEntityIds.length + unexpandedMemberIds.length > 0
+      ? { polygonTotal: fitted.totalPolygons + unexpandedMemberIds.length * lastMemberPolygons }
+      : {}),
     cutEntityIds,
     ...(sun.report === undefined ? {} : { sunShadows: sun.report }),
     svg: perspective

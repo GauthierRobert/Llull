@@ -298,7 +298,7 @@
 | `add_spring` | Add a spring-damper force element (physics, for simulate_motion; NOT the add_coil solid geometry) between a point on one rigid body and a point on another body… |  |
 | `add_transmission` | Couple two physics joints (add_body_joint) through a transmission for simulate_motion; the coupling is a rigid constraint (both inertias interact) that LOSES P… |  |
 | `animate` | Attach a motion clip to an entity or group. |  |
-| `bill_of_materials` | Generate a bill of materials (BOM) from all InstanceEntity objects in the document. | read-only |
+| `bill_of_materials` | Generate a bill of materials (BOM) from all InstanceEntity objects in the document and every member of its instance arrays (add_instance_array: an array of N m… | read-only |
 | `check_motion_truth` | Can this motion simulation be trusted? | read-only |
 | `check_motor_data` | Check that the numbers of a motor datasheet agree with each other (catalogue sheets are redundant, and a unit slip or a mistyped constant shows up here before … | read-only |
 | `clear_keyframes` | Delete keyframe tracks: every track, or only those of `targetId` and / or `property` (both given: that one track). |  |
