@@ -13,6 +13,7 @@ const KERNEL_HELPERS: readonly string[] = [
   'rebuildDerivedMeshes', // commands/persistence/derivedMeshes: re-evaluates omitted kernel-result meshes (load_document is kernelOptional)
   'resolveMassProperties', // geometry/resolveMassProperties: exact mass through ctx.kernel
   'bodyMassProperties', // geometry/bodyMassProperties: rigid-body mass through a kernel
+  'surfaceSource', // domain-cae process/overhangSource: exact planar faces through a kernel, else facets (check_am_overhang is kernelOptional)
   'runFlight', // domain-dynamics flight/flightRun: the flight model's mass properties through a kernel
   'prepareVehicle', // domain-dynamics flight/flightRun: the same vehicle set-up (trim, linearisation) through a kernel
   'prepareVehicle', // domain-dynamics flight/flightRun: the same vehicle set-up (trim, linearisation) through a kernel
