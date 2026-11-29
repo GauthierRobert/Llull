@@ -6,14 +6,16 @@ type V3 = readonly [number, number, number];
 
 export interface CommandMap2d {
   add_detail_view: { sheetId: string; parentViewId: string; center: V2; radius: number; scale?: number | undefined; paperPosition?: V2 | undefined };
-  add_dimension: { dimensionKind: string; entityIds: readonly string[]; offset?: number | undefined; precision?: number | undefined; tolerance?: string | undefined; label?: string | undefined; style?: string | undefined; layer?: string | undefined };
+  add_dimension: { dimensionKind: string; entityIds?: readonly string[] | undefined; refs?: readonly ({ entityId: string; feature: "self" | "start" | "end" | "vertex" | "center" | "edge"; index?: number | undefined })[] | undefined; offset?: number | undefined; precision?: number | undefined; tolerance?: string | undefined; label?: string | undefined; style?: string | undefined; layer?: string | undefined };
   add_image_underlay: { dataUrl: string; position?: V3 | undefined; rotation?: V3 | undefined; width?: number | undefined; pixelSize?: number | undefined; opacity?: number | undefined; locked?: boolean | undefined; name?: string | undefined };
   add_section_view: { sheetId: string; direction: "front" | "back" | "left" | "right" | "top" | "bottom"; offset: number; parentViewId?: string | undefined; entityIds?: readonly string[] | undefined; paperPosition?: V2 | undefined; scale?: number | undefined };
   add_text: { content: string; position: readonly number[]; height: number; rotation?: readonly number[] | undefined; anchor?: string | undefined; color?: string | undefined; font?: string | undefined; variation?: { [key: string]: number } | undefined; verticalAnchor?: "baseline" | "cap_middle" | "cap_top" | undefined; letterSpacing?: number | undefined; kerning?: boolean | undefined; direction?: "horizontal" | "vertical" | undefined; lineSpacing?: number | undefined; onCurve?: { curveId: string; offset?: number | undefined; reverse?: boolean | undefined } | undefined; layer?: string | undefined };
   apply_dimension_style: { styleId: string | null; entityIds?: readonly string[] | undefined };
+  associate_dimension: { id: string; refs: readonly ({ entityId: string; feature: "self" | "start" | "end" | "vertex" | "center" | "edge"; index?: number | undefined })[] };
   break_sketch_link: { id: string };
   calibrate_underlay: { id: string; pixelA: V2; pixelB: V2; distance: number; origin?: { pixel: V2; world: V3 } | undefined; align?: "none" | "x" | "y" | undefined };
   chamfer_2d: { id: string; distance: number; vertexIndex: number };
+  check_dimensions: { ids?: readonly string[] | undefined };
   create_dimension_style: { name: string; textHeight?: number | undefined; arrowSize?: number | undefined; arrowStyle?: "open" | "closed" | "tick" | "dot" | "none" | undefined; extensionGap?: number | undefined; extensionBeyond?: number | undefined; precision?: number | undefined; angularPrecision?: number | undefined; decimalSeparator?: "." | "," | undefined; prefix?: string | undefined; suffix?: string | undefined; color?: string | undefined; makeActive?: boolean | undefined };
   create_drawing_view: { sheetId: string; direction: "front" | "back" | "left" | "right" | "top" | "bottom" | "iso"; label?: string | undefined; entityIds?: readonly string[] | undefined; paperPosition?: V2 | undefined; scale?: number | undefined };
   create_sheet: { name?: string | undefined; paper?: "A4" | "A3" | "A2" | "A1" | "A0" | undefined; scale?: number | undefined; title?: string | undefined; drawnBy?: string | undefined; partNumber?: string | undefined; revision?: string | undefined; date?: string | undefined; projectionAngle?: "first" | "third" | undefined; views?: readonly ("front" | "back" | "left" | "right" | "top" | "bottom" | "iso")[] | undefined; entityIds?: readonly string[] | undefined };
@@ -21,6 +23,7 @@ export interface CommandMap2d {
   delete_dimension_style: { styleId: string; replaceWith?: string | undefined };
   delete_drawing_view: { sheetId: string; viewId: string };
   delete_sheet: { sheetId: string };
+  dissociate_dimension: { id: string };
   draw_arc: { center: readonly number[]; radius: number; startAngle?: number | undefined; endAngle?: number | undefined; position?: readonly number[] | undefined; color?: string | undefined };
   draw_belt_around: { pulleys: readonly Record<string, unknown>[]; arcSamples?: number | undefined; position?: readonly number[] | undefined; color?: string | undefined; rotation?: readonly number[] | undefined; name?: string | undefined };
   draw_ellipse: { center: readonly number[]; radiusX: number; radiusY: number; position?: readonly number[] | undefined; color?: string | undefined };
