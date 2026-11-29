@@ -1,24 +1,23 @@
 // Selection actions shared by toolbar, shortcuts and properties panel: gather params → dispatch.
 
 import { parseInstanceMemberId, selectedEntityIds } from '@core/model/instanceArray';
-import { isSelectableRef } from '@core/geometry/instanceArrays';
-import type { Vec3 } from '@core/model/types';
+import { isSelectableRef, memberAsInstance } from '@core/geometry/instanceArrays';
+import { instanceBoundsFromDoc } from '@core/geometry/bounds';
+import type { CadDocument, InstanceEntity, Vec3 } from '@core/model/types';
 import { buildingElementOf } from '@aec/index';
 import { rotatedEntityBounds } from '@core/geometry/rotatedBounds';
 import { useStore, useViewportStore } from '@ui/store';
 import { isEntityOnLockedLayer } from '@ui/viewport/entityVisibility';
 
 /**
- * Selected ids whose layer is not locked (a locked layer can still hold a stale selection). `withMembers`: instance-array member refs
- * `<arrayId>#<i>` stay (delete_entities / move_entities accept them; the other commands do not), judged by their array's layer.
+ * Selected ids whose layer is not locked (a locked layer can still hold a stale selection). Instance-array member refs
+ * `<arrayId>#<i>` stay (delete / move / duplicate accept them), judged by their array's layer.
  */
-function editableSelection(withMembers = false): string[] {
+function editableSelection(): string[] {
   const { document } = useStore.getState();
   const { selection, entities, layers } = document;
   const plain = selectedEntityIds(selection, entities);
-  const ids = withMembers
-    ? selection.filter((id) => plain.includes(id) || (parseInstanceMemberId(id) !== null && isSelectableRef(document, id)))
-    : plain;
+  const ids = selection.filter((id) => plain.includes(id) || (parseInstanceMemberId(id) !== null && isSelectableRef(document, id)));
   return ids.filter((id) => {
     const entity = entities[id];
     if (entity !== undefined) return !isEntityOnLockedLayer(entity, layers);
@@ -50,7 +49,7 @@ const DUPLICATE_GAP = 1.5; // document units
 /** Selection split into building elements (owning generated geometry) and plain entities; null when empty. */
 function partitionSelection(): { elementIds: string[]; entityIds: string[] } | null {
   const { document } = useStore.getState();
-  const editable = editableSelection(true);
+  const editable = editableSelection();
   if (editable.length === 0) return null;
   const elementIds = new Set<string>();
   const entityIds: string[] = [];
@@ -62,6 +61,13 @@ function partitionSelection(): { elementIds: string[]; entityIds: string[] } | n
   return { elementIds: [...elementIds], entityIds };
 }
 
+/** The `instance` a member ref `<arrayId>#<i>` stands for (not stored), undefined for anything else. */
+function memberEntity(document: CadDocument, id: string): InstanceEntity | undefined {
+  const member = parseInstanceMemberId(id);
+  const array = member === null ? undefined : document.instanceArrays?.[member.arrayId];
+  return member === null || array === undefined ? undefined : (memberAsInstance(array, member.index) ?? undefined);
+}
+
 /** X offset that places copies of the selection clear of the originals. */
 function duplicateOffset(ids: readonly string[]): Vec3 {
   const { document } = useStore.getState();
@@ -69,8 +75,10 @@ function duplicateOffset(ids: readonly string[]): Vec3 {
   let maxX = Number.NEGATIVE_INFINITY;
   for (const id of ids) {
     const entity = document.entities[id];
-    if (entity === undefined) continue;
-    const bounds = rotatedEntityBounds(entity);
+    const member = entity === undefined ? memberEntity(document, id) : undefined;
+    const bounds =
+      entity !== undefined ? rotatedEntityBounds(entity) : member !== undefined ? instanceBoundsFromDoc(member, document) : null;
+    if (bounds === null) continue;
     minX = Math.min(minX, bounds.min[0]);
     maxX = Math.max(maxX, bounds.max[0]);
   }
