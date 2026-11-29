@@ -9,6 +9,7 @@ import { SurfaceIndex } from '@core/geometry/mesh/surfaceIndex';
 import { createManifoldMeshEngine } from '@kernel-manifold/manifoldMeshEngine';
 import { expectNoOp, expectPure } from '../../helpers/expectNoOp';
 import { cuboid, docWithMeshes, icosphere } from '../../helpers/meshFixtures';
+import { HEAVY_TEST_TIMEOUT_MS } from '../../helpers/heavyTest';
 
 beforeAll(async () => {
   setMeshProcessingEngine(await createManifoldMeshEngine());
@@ -19,60 +20,68 @@ type Data = Record<string, unknown>;
 const dataOf = (result: { data?: unknown }): Data => result.data as Data;
 
 describe('hollow_mesh drainHoles', () => {
-  it('opens the cavity of a hollowed sphere through a drain at the bottom: one shell, the hole volume removed from the wall', () => {
-    const { doc, ids } = docWithMeshes(icosphere(10, 4));
-    const id = ids[0] as string;
-    const sealed = execute(doc, 'hollow_mesh', { id, wallThickness: 1, tolerance: 0.5, maxCells: 60_000 });
-    expect(sealed.error).toBeUndefined();
-    expect(dataOf(sealed)['drainHoles']).toBeUndefined();
-    const drained = execute(doc, 'hollow_mesh', {
-      id,
-      wallThickness: 1,
-      tolerance: 0.5,
-      maxCells: 60_000,
-      drainHoles: [{ near: [0, 0, -10], diameter: 3 }],
-    });
-    expect(drained.error).toBeUndefined();
-    const data = dataOf(drained);
-    expect(data['cavityOpen']).toBe(true);
-    const holes = data['drainHoles'] as Array<{ at: number[]; normal: number[]; distance: number; diameter: number }>;
-    expect(holes).toHaveLength(1);
-    expect(holes[0]?.diameter).toBe(3);
-    expect(holes[0]?.normal[2]).toBeLessThan(-0.9);
-    expect(holes[0]?.distance).toBeLessThan(0.5);
-    const removed = (dataOf(sealed)['volume'] as number) - (data['volume'] as number);
-    expect(removed).toBeGreaterThan(4);
-    expect(removed).toBeLessThan(12);
-    const shells = dataOf(execute(drained.document, 'analyze_mesh', { id, selfIntersections: false }))['shellCount'];
-    expect(shells).toBe(1);
-    expect(dataOf(execute(sealed.document, 'analyze_mesh', { id, selfIntersections: false }))['shellCount']).toBe(2);
-  });
+  it(
+    'opens the cavity of a hollowed sphere through a drain at the bottom: one shell, the hole volume removed from the wall',
+    () => {
+      const { doc, ids } = docWithMeshes(icosphere(10, 4));
+      const id = ids[0] as string;
+      const sealed = execute(doc, 'hollow_mesh', { id, wallThickness: 1, tolerance: 0.5, maxCells: 60_000 });
+      expect(sealed.error).toBeUndefined();
+      expect(dataOf(sealed)['drainHoles']).toBeUndefined();
+      const drained = execute(doc, 'hollow_mesh', {
+        id,
+        wallThickness: 1,
+        tolerance: 0.5,
+        maxCells: 60_000,
+        drainHoles: [{ near: [0, 0, -10], diameter: 3 }],
+      });
+      expect(drained.error).toBeUndefined();
+      const data = dataOf(drained);
+      expect(data['cavityOpen']).toBe(true);
+      const holes = data['drainHoles'] as Array<{ at: number[]; normal: number[]; distance: number; diameter: number }>;
+      expect(holes).toHaveLength(1);
+      expect(holes[0]?.diameter).toBe(3);
+      expect(holes[0]?.normal[2]).toBeLessThan(-0.9);
+      expect(holes[0]?.distance).toBeLessThan(0.5);
+      const removed = (dataOf(sealed)['volume'] as number) - (data['volume'] as number);
+      expect(removed).toBeGreaterThan(4);
+      expect(removed).toBeLessThan(12);
+      const shells = dataOf(execute(drained.document, 'analyze_mesh', { id, selfIntersections: false }))['shellCount'];
+      expect(shells).toBe(1);
+      expect(dataOf(execute(sealed.document, 'analyze_mesh', { id, selfIntersections: false }))['shellCount']).toBe(2);
+    },
+    HEAVY_TEST_TIMEOUT_MS,
+  );
 
-  it('two holes remove about twice as much; a hole away from the surface still sits on the nearest surface point', () => {
-    const { doc, ids } = docWithMeshes(icosphere(10, 4));
-    const id = ids[0] as string;
-    const one = execute(doc, 'hollow_mesh', {
-      id,
-      wallThickness: 1,
-      tolerance: 0.5,
-      maxCells: 60_000,
-      drainHoles: [{ near: [0, 0, -10], diameter: 2 }],
-    });
-    const two = execute(doc, 'hollow_mesh', {
-      id,
-      wallThickness: 1,
-      tolerance: 0.5,
-      maxCells: 60_000,
-      drainHoles: [
-        { near: [0, 0, -10], diameter: 2 },
-        { near: [0, 0, 14], diameter: 2 },
-      ],
-    });
-    const second = (dataOf(two)['drainHoles'] as Array<{ at: number[]; distance: number }>)[1];
-    expect(second?.at[2]).toBeGreaterThan(9.5);
-    expect(second?.distance).toBeGreaterThan(3.5);
-    expect(dataOf(two)['volume'] as number).toBeLessThan(dataOf(one)['volume'] as number);
-  });
+  it(
+    'two holes remove about twice as much; a hole away from the surface still sits on the nearest surface point',
+    () => {
+      const { doc, ids } = docWithMeshes(icosphere(10, 4));
+      const id = ids[0] as string;
+      const one = execute(doc, 'hollow_mesh', {
+        id,
+        wallThickness: 1,
+        tolerance: 0.5,
+        maxCells: 60_000,
+        drainHoles: [{ near: [0, 0, -10], diameter: 2 }],
+      });
+      const two = execute(doc, 'hollow_mesh', {
+        id,
+        wallThickness: 1,
+        tolerance: 0.5,
+        maxCells: 60_000,
+        drainHoles: [
+          { near: [0, 0, -10], diameter: 2 },
+          { near: [0, 0, 14], diameter: 2 },
+        ],
+      });
+      const second = (dataOf(two)['drainHoles'] as Array<{ at: number[]; distance: number }>)[1];
+      expect(second?.at[2]).toBeGreaterThan(9.5);
+      expect(second?.distance).toBeGreaterThan(3.5);
+      expect(dataOf(two)['volume'] as number).toBeLessThan(dataOf(one)['volume'] as number);
+    },
+    HEAVY_TEST_TIMEOUT_MS,
+  );
 
   it('is pure and still refuses an open mesh', () => {
     const { doc, ids } = docWithMeshes(icosphere(10, 2));

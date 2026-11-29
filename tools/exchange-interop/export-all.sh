@@ -9,8 +9,8 @@ doc=${1:?usage: export-all.sh <doc.llull.json> <out-dir>}
 out=${2:?usage: export-all.sh <doc.llull.json> <out-dir>}
 llull="node $(cd "$(dirname "$0")/../.." && pwd)/server/bin/llull.cjs"
 mkdir -p "$out"
-# Whole-model exact writes of a plant take minutes: give the kernel time instead of the 30 s modelling deadline.
-export LLULL_OCC_TIMEOUT_MS=${LLULL_OCC_TIMEOUT_MS:-2400000}
+# Whole-model exact writes of a plant take minutes: they run under the exchange deadline (default 20 min); allow 40 here.
+export LLULL_OCC_EXCHANGE_TIMEOUT_MS=${LLULL_OCC_EXCHANGE_TIMEOUT_MS:-2400000}
 export LLULL_PYTHON_TIMEOUT_MS=${LLULL_PYTHON_TIMEOUT_MS:-2400000}
 failed=0
 run() {

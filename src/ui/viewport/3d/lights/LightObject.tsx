@@ -11,6 +11,7 @@ import { boundsCenter, boundsDiagonalRadius } from '@core/geometry/bounds';
 import { MM_PER_UNIT } from '@core/model/units';
 import type { LightEntity, Vec3 } from '@core/model/types';
 import { useStore } from '@ui/store';
+import { useKeyedSceneStore } from '@ui/store/keyedSceneStore';
 import { useSceneBounds } from '../SceneLighting';
 import { markShadowsDirty } from '../renderRigState';
 import { useRenderQuality } from '../useRenderQuality';
@@ -135,7 +136,7 @@ function LightRig({ entity, three, castShadow, mapSize, shadowRadius }: LightRig
 }
 
 export function LightObject({
-  entity,
+  entity: authored,
   selected,
   onSelect,
 }: {
@@ -143,6 +144,16 @@ export function LightObject({
   selected: boolean;
   onSelect: (id: string, additive: boolean) => void;
 }): React.ReactElement {
+  const keyed = useKeyedSceneStore((s) => s.values.get(authored.id));
+  const entity = useMemo<LightEntity>(() => {
+    if (keyed === undefined) return authored;
+    return {
+      ...authored,
+      ...(keyed.intensity !== undefined && { intensity: keyed.intensity }),
+      ...(keyed.lightColor !== undefined && { lightColor: keyed.lightColor }),
+      ...(keyed.coneAngle !== undefined && { coneAngle: keyed.coneAngle }),
+    };
+  }, [authored, keyed]);
   const units = useStore((s) => s.document.units);
   const quality = useRenderQuality();
   const lights = useAuthoredLights();

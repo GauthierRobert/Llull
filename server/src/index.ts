@@ -4,6 +4,7 @@
  *   /live /command /undo /redo   `liveRoutes.ts`      /export/step   `exportRoutes.ts`
  *   POST /import/dwg       `importRoutes.ts` (DWG -> DXF converter, then import_dxf)
  *   GET /assets/image/:key  `imageAssetRoutes.ts` (texture bytes of the image asset store)
+ *   POST /assets/file       `fileAssetRoutes.ts` (raw file -> mesh asset store, returns the `fileKey`)
  *   GET /assets/mesh-tiles/:key/:file  `meshTileRoutes.ts` (manifest + tiles of a streamed linked document)
  *   POST /exchange         `exchangeRoutes.ts` (STEP / DWG / CadQuery exchange tools for the CLI)
  *
@@ -26,6 +27,7 @@ import { getAutosaveStatus } from './liveDocument';
 import { buildLiveRouter } from './liveRoutes';
 import { buildCfdFileRouter } from './cfdFileRoutes';
 import { buildImageAssetRouter } from './imageAssetRoutes';
+import { buildFileAssetRouter } from './fileAssetRoutes';
 import { buildMeshTileRouter } from './meshTileRoutes';
 import { buildViewportRouter } from './viewport/captureRoutes';
 import { buildRecoveryRouter } from './recoveryRoutes';
@@ -104,6 +106,7 @@ const exchange = exchangeOptionsWithDwg();
 app.use(buildLiveRouter(restLimiter));
 app.use(buildCfdFileRouter(restLimiter));
 app.use(buildImageAssetRouter(restLimiter));
+app.use(buildFileAssetRouter(restLimiter));
 app.use(buildMeshTileRouter(restLimiter));
 app.use(buildViewportRouter(restLimiter));
 app.use(buildRecoveryRouter(restLimiter));

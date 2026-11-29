@@ -72,9 +72,12 @@ target=drawing` (needs a DWG converter). `llull list exchange` shows them all.
    viewers / game engines → `export_gltf` (`.glb`); printing → `export_3mf` (STL only when asked); piping → `export_pcf` (isometrics),
    `export_pipe_step`; P&ID → `export_dexpi version=1.3|2.0`.
    **Before handing files over, open them in other tools' readers**: `tools/exchange-interop/export-all.sh` +
-   `check.py` (verify-llull §6). A whole plant's exact write takes minutes: set `LLULL_OCC_TIMEOUT_MS=2400000`
-   (the default 30 s deadline is for single modelling calls). A red self-check (`XCH_SELFCHECK_RED`) means the file is wrong: never
+   `check.py` (verify-llull §6). A whole plant's exact write takes minutes: exchange calls get their own
+   20 min deadline (`LLULL_OCC_EXCHANGE_TIMEOUT_MS`; a killed call reports `KRN_TIMEOUT`). A red self-check (`XCH_SELFCHECK_RED`) means the file is wrong: never
    deliver it, and never work around it by exporting a subset. Find the entity, fix it, then export again.
+   **Digital twin**: `llull bind_data_source id=plant file=readings.csv --app` (up to 32 MiB; the file is stored, the document keeps its key),
+   `refresh_data_source id=plant file=more.csv append=true`; a LOCAL MQTT broker: `bind_data_source kind=broker broker={"host":"localhost","port":1883,"topics":["plant/#"]}`
+   (needs `--app`: the backend holds the live buffer). Then `set_tag_binding`, `colour_by_live_value`, `sample_live_values`.
 7. **Small fixes**: one `llull <command> key=value …` per edit. Undo: `--app` → the app's full
    history; `--doc` → one level (the `.bak` copy).
 8. **Saving** with `--app` is the user's File › Save; tell them, or work on a `--doc` copy.

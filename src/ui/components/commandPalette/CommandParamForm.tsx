@@ -113,17 +113,41 @@ function FieldControl({ field, id, value, describedBy, invalid, autoFocus, onCha
       />
     );
   }
+  return <TextControl field={field} common={common} value={value} onChange={onChange} />;
+}
+
+/** Single-line field; a `componentId` offers the document's components (scatter_on_surface, insert_instance …) as suggestions. */
+function TextControl({
+  field,
+  common,
+  value,
+  onChange,
+}: Pick<FieldControlProps, 'field' | 'value' | 'onChange'> & { common: React.InputHTMLAttributes<HTMLInputElement> }): React.ReactElement {
+  const components = useStore(useShallow((s) => (field.name === 'componentId' ? Object.values(s.document.components) : [])));
+  const listId = `${common.id ?? field.name}-components`;
   return (
-    <input
-      {...common}
-      type="text"
-      inputMode={field.kind === 'number' ? 'decimal' : undefined}
-      spellCheck={false}
-      autoComplete="off"
-      value={value}
-      placeholder={field.required ? PLACEHOLDERS[field.kind] : 'Default'}
-      onChange={(e) => onChange(e.target.value)}
-    />
+    <>
+      <input
+        {...common}
+        list={components.length > 0 ? listId : undefined}
+        type="text"
+        inputMode={field.kind === 'number' ? 'decimal' : undefined}
+        spellCheck={false}
+        autoComplete="off"
+        value={value}
+        placeholder={field.required ? PLACEHOLDERS[field.kind] : 'Default'}
+        onChange={(e) => onChange(e.target.value)}
+      />
+      {components.length > 0 && (
+        <datalist id={listId}>
+          {components.map((component) => (
+            <option key={component.id} value={component.id}>
+              {component.name}
+            </option>
+          ))}
+        </datalist>
+      )}
+    </>
   );
 }
 

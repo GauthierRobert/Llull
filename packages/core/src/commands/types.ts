@@ -321,6 +321,8 @@ export interface ExecutionContext {
   readonly meshAssets?: MeshAssetPort | null;
   /** Content-addressed image asset store of this machine (RV1 RV-M1 textures); null/absent = `import_texture fileKey` refuses with TEXTURE_ASSET_UNAVAILABLE. */
   readonly imageAssets?: import('../geometry/imageAssets').ImageAssetPort | null;
+  /** Time-series store of this machine (digital-twin data, RV1 RV-M7); null/absent = data commands refuse with TWIN_STORE_UNAVAILABLE. */
+  readonly timeSeries?: import('../geometry/timeSeries').TimeSeriesPort | null;
   /** Native glTF geometry decoder (Draco, meshopt; RV1 RV-M6); null/absent = a compressed glTF refuses with GLTF_DECODER_MISSING. */
   readonly meshCodec?: import('../geometry/meshCodec').MeshCodecPort | null;
   /** Native mesh tile builder (streamed LOD of a large linked document, RV1 RV-M5); null/absent = links stay untiled. */

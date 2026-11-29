@@ -20,6 +20,7 @@
 @import './panels/layers.css';
 @import './panels/objects.css';
 @import './panels/assembly.css';
+@import './panels/twin.css';
 @import './panels/parameters.css';
 @import './panels/history.css';
 @import './panels/configurations.css';

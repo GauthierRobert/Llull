@@ -125,7 +125,7 @@ export function fieldsFromSchema(schema: ParamsSchema): FormField[] {
 
 const SINGLE_ID_FIELD = /^(id|entityId|targetId|sourceId|movingId|baseId|referenceId)$/;
 const NUMBERED_ID_FIELD = /^(?:entity|line)Id([12])$/;
-const MULTI_ID_FIELD = /^(ids|entityIds|targetIds|elementIds)$/;
+const MULTI_ID_FIELD = /^(ids|entityIds|targetIds|elementIds|surfaceIds)$/;
 
 /** The selected id a single-id field defaults to, if any. */
 function selectedIdFor(name: string, selection: readonly EntityId[]): EntityId | undefined {

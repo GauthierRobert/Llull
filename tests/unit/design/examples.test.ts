@@ -12,8 +12,8 @@ import type { CheckResult } from '@design/checks';
 
 const dir = join(import.meta.dirname, '..', '..', '..', 'packages', 'design-lang', 'examples');
 const examples = readdirSync(dir).filter((name) => name.endsWith('.lld'));
-/** implicit.lld takes ~12 s alone and > 30 s while the full suite loads every core. */
-const EXAMPLE_TIMEOUT_MS = 90_000;
+/** implicit.lld takes ~12 s alone, > 30 s while the full suite loads every core, and > 90 s under v8 coverage in `check:coverage`. */
+const EXAMPLE_TIMEOUT_MS = 180_000;
 
 beforeAll(async () => {
   setGeometryKernel(await createManifoldKernel());

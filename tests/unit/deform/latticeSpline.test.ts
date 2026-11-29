@@ -1,3 +1,4 @@
+import { HEAVY_TEST_TIMEOUT_MS } from '../../helpers/heavyTest';
 /** 01 DEF §17.4: `deform_lattice` on a B-spline lattice (local control) and an oriented box, on the mesh path, against closed forms and the shared pack. The native exact warp: server/tests/nativeKernelLattice.test.ts. */
 
 import { afterEach, describe, expect, it } from 'vitest';
@@ -226,36 +227,40 @@ describe.each(KERNELS)('deform_lattice with splineDegrees and orientation, kerne
   const bar = (): { doc: CadDocument; id: string } => addBox([10, 10, 100]);
   const BOX = { min: [-5, -5, 0], max: [5, 5, 100] };
 
-  it('a B-spline lattice moves only the part of the body under the control point; the Bernstein one moves all of it', async () => {
-    await installKernel(kind);
-    const { doc, id } = bar();
-    const params = {
-      id,
-      degrees: [2, 2, 6],
-      box: BOX,
-      frame: WORLD_Z,
-      moves: [{ index: [1, 1, 3], delta: [2, 0, 0] }],
-      output: { tolerance: 0.01 },
-    };
-    const local = execute(doc, 'deform_lattice', { ...params, splineDegrees: [2, 2, 2] });
-    expect(local.error, local.summary).toBeUndefined();
-    const next = local.affected[0] as string;
-    const positions = meshEntity(local.document, next).mesh.positions;
-    let outside = 0;
-    for (let i = 0; i < positions.length; i += 3) {
-      const z = positions[i + 2] as number;
-      if (z < 19 || z > 81) {
-        outside++;
-        expect(Math.abs(positions[i] as number)).toBeLessThanOrEqual(5 + 1e-9);
-        expect(Math.abs(positions[i + 1] as number)).toBeLessThanOrEqual(5 + 1e-9);
+  it(
+    'a B-spline lattice moves only the part of the body under the control point; the Bernstein one moves all of it',
+    { timeout: HEAVY_TEST_TIMEOUT_MS },
+    async () => {
+      await installKernel(kind);
+      const { doc, id } = bar();
+      const params = {
+        id,
+        degrees: [2, 2, 6],
+        box: BOX,
+        frame: WORLD_Z,
+        moves: [{ index: [1, 1, 3], delta: [2, 0, 0] }],
+        output: { tolerance: 0.01 },
+      };
+      const local = execute(doc, 'deform_lattice', { ...params, splineDegrees: [2, 2, 2] });
+      expect(local.error, local.summary).toBeUndefined();
+      const next = local.affected[0] as string;
+      const positions = meshEntity(local.document, next).mesh.positions;
+      let outside = 0;
+      for (let i = 0; i < positions.length; i += 3) {
+        const z = positions[i + 2] as number;
+        if (z < 19 || z > 81) {
+          outside++;
+          expect(Math.abs(positions[i] as number)).toBeLessThanOrEqual(5 + 1e-9);
+          expect(Math.abs(positions[i + 1] as number)).toBeLessThanOrEqual(5 + 1e-9);
+        }
       }
-    }
-    expect(outside).toBeGreaterThan(8);
-    expect(meshEntity(local.document, next).brep).toMatchObject({ law: { kind: 'lattice', splineDegrees: [2, 2, 2] } });
-    const analysis = dataOf<AnalysisData>(execute(local.document, 'analyze_deformation', { id: next }));
-    expect(analysis.jacobian.bound.min).toBeLessThanOrEqual(analysis.jacobian.min + 1e-9);
-    expectPure(doc, () => execute(doc, 'deform_lattice', { ...params, splineDegrees: [2, 2, 2] }));
-  });
+      expect(outside).toBeGreaterThan(8);
+      expect(meshEntity(local.document, next).brep).toMatchObject({ law: { kind: 'lattice', splineDegrees: [2, 2, 2] } });
+      const analysis = dataOf<AnalysisData>(execute(local.document, 'analyze_deformation', { id: next }));
+      expect(analysis.jacobian.bound.min).toBeLessThanOrEqual(analysis.jacobian.min + 1e-9);
+      expectPure(doc, () => execute(doc, 'deform_lattice', { ...params, splineDegrees: [2, 2, 2] }));
+    },
+  );
 
   it('an oriented lattice moved by an affine map is that map: scaling world x by 1.2 scales the volume', async () => {
     await installKernel(kind);

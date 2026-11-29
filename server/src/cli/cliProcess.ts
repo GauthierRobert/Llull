@@ -36,6 +36,7 @@ async function prepareKernel(): Promise<void> {
     { defaultMeshAssetStore },
     { defaultImageAssetStore },
     { setImageAssetPort },
+    { installSeriesStore },
     { installFontProvider },
     { installArtifactPort },
     { defaultFeArtifactStore },
@@ -55,6 +56,7 @@ async function prepareKernel(): Promise<void> {
     import('../meshAssets/store'),
     import('../imageAssets/store'),
     import('@core/geometry/imageAssets'),
+    import('../series/install'),
     import('../fontProvider'),
     import('@implicit/index'),
     import('../fea/artifactStore'),
@@ -70,6 +72,7 @@ async function prepareKernel(): Promise<void> {
   installFieldEngine();
   setMeshAssetPort(defaultMeshAssetStore());
   setImageAssetPort(defaultImageAssetStore());
+  installSeriesStore();
   installArtifactPort(defaultFeArtifactStore());
   installFontProvider();
   installPipingLibraryProvider();

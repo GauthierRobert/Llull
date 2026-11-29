@@ -2,6 +2,7 @@
  * @affects document-level `siteContext` only (set / clear); `sun_position` reads it; affected:[]
  * @invariant latitude in [-90, 90], longitude in [-180, 180], dateTime ISO-8601 WITH an explicit UTC offset (never the host clock), north angle finite
  * @invariant the sun is a pure function of the stored site (NOAA solar position equations, @lib/solarPosition)
+ * @invariant an existing site CRS follows a change of latitude / longitude / north angle (siteCrsFollow): site-sourced origin and default rotation re-projected, explicit origin kept with a warning
  * @failure invalid or offset-less dateTime / out-of-range angles -> no-op, affected:[]; sun_position with no site and no lat/lon -> no-op
  */
 
@@ -11,6 +12,7 @@ import type { CadDocument } from '../../model/types';
 import type { CommandResult } from '../types';
 import { defineCommand, z } from '../schema';
 import { noop, report } from '../noop';
+import { followSiteChange } from './siteCrsFollow';
 
 const dateTimeField = z
   .string()
@@ -24,7 +26,7 @@ export const setSiteContext = defineCommand({
   description:
     'Set where and when the model stands: latitude, longitude, a date-time with UTC offset and the plan rotation of true north. ' +
     'Renders (render_view raster, native raster) and the desktop viewport then light the scene with the computed sun (NOAA solar position, ~0.05 degree) ' +
-    'instead of the default light; a sun below the horizon leaves sky light only. Replaces any previous site context. ' +
+    'instead of the default light; a sun below the horizon leaves sky light only. Replaces any previous site context; a site CRS (set_site_crs) is kept and follows the move: an origin that came from the site and a default grid rotation are re-projected, an explicit origin is kept with a CRS_SITE_DISAGREES warning (distance in metres) in the summary and data.warnings. ' +
     'Undo-able; `clear_site_context` removes it; `sun_position` reads the resulting azimuth / elevation.',
   params: z.object({
     latitudeDeg: z.number().min(-90).max(90).describe('Latitude in degrees, north positive, in [-90, 90].'),
@@ -47,15 +49,19 @@ export const setSiteContext = defineCommand({
       dateTime: params.dateTime,
       northAngleDeg: params.northAngleDeg ?? 0,
       ...(params.groundElevation === undefined ? {} : { groundElevation: params.groundElevation }),
+      ...(doc.siteContext?.crs === undefined ? {} : { crs: doc.siteContext.crs }),
     };
     const problem = siteContextProblem(site);
     if (problem !== null) return noop(doc, `set_site_context rejected: ${problem}.`);
     const sun = sunAt(site);
     if (sun === null) return noop(doc, 'set_site_context rejected: dateTime could not be read.');
+    const follow = doc.siteContext === undefined ? null : followSiteChange(doc.siteContext, site);
+    const next: SiteContext = follow === null ? site : { ...site, crs: follow.crs };
     return report(
-      { ...doc, siteContext: site },
+      { ...doc, siteContext: next },
       `Site context set: lat ${site.latitudeDeg}, lon ${site.longitudeDeg}, ${site.dateTime}, north angle ${site.northAngleDeg} deg. ` +
-        `Sun azimuth ${sun.azimuthDeg.toFixed(2)} deg, elevation ${sun.elevationDeg.toFixed(2)} deg${sun.up ? '' : ' (below the horizon: sky light only)'}.`,
+        `Sun azimuth ${sun.azimuthDeg.toFixed(2)} deg, elevation ${sun.elevationDeg.toFixed(2)} deg${sun.up ? '' : ' (below the horizon: sky light only)'}.${follow?.note ?? ''}`,
+      follow?.crs === undefined ? undefined : { crs: follow.crs, warnings: follow.warning === undefined ? [] : [follow.warning] },
     );
   },
 });

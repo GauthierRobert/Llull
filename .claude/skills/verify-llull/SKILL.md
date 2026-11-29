@@ -73,7 +73,7 @@ llull's own self-checks re-read a file with the kernel that wrote it, so they pa
 independent readers (`tools/exchange-interop/README.md`: OCP for STEP/IGES, IfcOpenShell, Khronos glTF-Validator, lib3mf, pyDEXPI, ezdxf):
 
 ```bash
-tools/exchange-interop/export-all.sh model.llull.json out/        # every format; LLULL_OCC_TIMEOUT_MS is raised for whole-model writes
+tools/exchange-interop/export-all.sh model.llull.json out/        # every format, under the 20 min exchange deadline
 GLTF_VALIDATOR_DIR=… <interop python> tools/exchange-interop/check.py out/ --up-height <z extent in m>
 ```
 

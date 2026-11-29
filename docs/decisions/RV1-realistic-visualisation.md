@@ -1,6 +1,6 @@
 # RV1 — Realistic visualisation and large scenes: the gap to Blender (2026-11-27)
 
-**Status:** RV-M1 and RV-M2 built (2026-11-28, §5a as built); RV-M3 to RV-M8 planned (owner decision of §6, 2026-11-27). Written at the owner's request ("why does Blender succeed with big, very realistic 3D models and digital
+**Status:** RV-M1 to RV-M8 built (2026-11-28 / 29, as built in §5a, §5c, §5e, §5f, §5h; real-GPU VIS-HUMAN checks are the owner's); originally RV-M3 to RV-M8 planned (owner decision of §6, 2026-11-27). Written at the owner's request ("why does Blender succeed with big, very realistic 3D models and digital
 twins, what are we missing; evaluate the gap, verify it against what we have, write the specs and the validation layers").
 
 ## 1. The short answer
@@ -426,6 +426,124 @@ round trip of instances, hierarchy and appearance, and a pinned sample corpus (s
 
 - Keyframes on placement, camera and light properties: `add_keyframe`, `render_animation source=keyframes`.
 - `scatter_on_surface` for dressing a site (deterministic from a seed).
+
+### 5g. RV-M7 / RV-M8 wire contract (2026-11-28, fixed before the build)
+
+**RV-M7 time-series port** (core, injected like `ctx.imageAssets`; `geometry/timeSeries.ts`): `ctx.timeSeries: TimeSeriesPort | null` with
+`write(samples: SeriesSamples): string` (idempotent content-addressed cache write, key = sha256 of the encoded bytes, so a replay recomputes the
+same key and the command stays pure), `read(key): SeriesSamples | null`, `live(sourceId): SeriesSamples | null` (the host's ring buffer of a
+broker source; null when not connected). `SeriesSamples = { tags: [{ tag, t: Float64Array (epoch ms, ascending, finite), v: Float64Array (finite) }] }`.
+Encoding `lib/seriesCodec.ts`: `"LLTS"`, u32 version 1, u32 tagCount, per tag (ascending by tag) `u32 nameLength, name utf8, u32 n, f64 t[n],
+f64 v[n]`, little endian. Host store `<LLULL_SERIES_CACHE, default ~/.llull/cache/series>/<key>.llts`. Without the port every command that
+needs samples refuses `TWIN_STORE_UNAVAILABLE`.
+
+**RV-M7 model** (`model/twin.ts`, `CadDocument.twin?`): `{ sources: Record<id, DataSource>, bindings: Record<id, TagBinding>, colourMaps:
+Record<id, LiveColourMap>, activeColourMapId?, playback? }`.
+
+- `DataSource { id, name, kind: 'file' | 'broker', format: 'csv' | 'jsonl', columns: { time, tag?, value? } (long format; without `tag` a
+wide CSV: every other numeric column is a tag), path? (provenance only), broker?: { host: 'localhost' | '127.0.0.1' | '::1', port, topics[],
+payload: 'number' | 'json' }, batches: string[] (series store keys; file sources and frozen broker snapshots), tags: [{ tag, count, fromMs,
+toMs, min, max }] }`. Times are ISO-8601 with an explicit offset or epoch milliseconds (`TWIN_TIME_INVALID` otherwise; never the host clock).
+- `TagBinding { id, sourceId, tag, entityIds[], scale?, offset? }` (value = raw \* scale + offset).
+- `LiveColourMap { id, name, bindingIds? (all when absent), stops: [{ value, colour }] (ascending, 2..16) | preset: 'viridis' | 'thermal' |
+'diverging' with min / max, interpolation: 'sample_hold' | 'linear', staleAfterS?, staleColour, noDataColour }`.
+- `playback? { fromMs, toMs, atMs, speed }`: replay mode; absent = live mode (latest sample).
+- Commands (`commands/twin/`, toolset review): `bind_data_source` (text, or the CLI `file=` reads it; up to 32 MiB / 5,000,000 samples,
+  `TWIN_LIMIT`; parse errors `TWIN_PARSE` with line), `refresh_data_source`, `remove_data_source` (`TWIN_IN_USE` when bound unless
+  `force`), `set_tag_binding` (explicit `entityIds`, or `byProperty` (default `tag`) matches entity property bags through `ctx.properties`;
+  `TWIN_TAG_UNKNOWN`), `remove_tag_binding`, `colour_by_live_value` (adds + activates a map), `clear_live_colours`, `replay_time_range`,
+  `clear_replay`, `snapshot_live_data` (freezes a broker source's live buffer into a batch), read-only `list_data_sources`, `query_data`
+  (samples + stats, at most `maxPoints` by min / max bucketing), `sample_live_values` (per bound entity: value, sample time, stale flag, colour,
+  at `at` or the playback head or the latest sample). Broker host not local = `TWIN_BROKER_NOT_LOCAL` (AF-41: no cloud).
+- Render: `render_view` / `render_realistic` / `render_animation` paint the active map (`geometry/liveColours.ts` `documentWithLiveColours`,
+  colour override on the bound entities, appearance cleared for them) at `dataTime` (new optional param) or the playback head;
+  `render_animation source: { kind: 'replay', from?, to?, duration }` maps video time linearly to data time.
+- Host: series store, the broker bridge (MQTT 3.1.1 subscriber, QoS 0 / 1, local hosts only, ring buffer 24 h or 1,000,000 samples per source),
+  port install, CLI `file=` → `text`. Viewport: polls `sample_live_values` (1 Hz live, every frame while scrubbing), a Data panel (sources,
+  bindings, colour map legend, replay scrubber).
+
+**RV-M7 coordinate reference systems** (`lib/crs/`, pure TS: the command layer needs them synchronously; decision in §5h): bundled offline
+subset of EPSG — 4326, 4258, 3857, UTM WGS 84 (32601-32660, 32701-32760), ETRS89 UTM (25828-25838), 2154, 3812, 31370, 27700, 28992, 2056,
+3035, 2193, 3006 — with the methods transverse Mercator (Krüger 6th order), Lambert conic conformal 1SP / 2SP (incl. Belgium variant), oblique
+stereographic, Swiss oblique Mercator, Lambert azimuthal equal area, Popular Visualisation Pseudo-Mercator, and a 7-parameter Helmert datum
+shift (each CRS states its accuracy; WGS 84 and ETRS89 are treated as equal, about 1 m). `SiteContext.crs? { epsg, originGrid [E, N],
+originHeight, gridRotationDeg, scaleMode: 'grid' | 'ground' }`. Commands: `set_site_crs` (origin from `origin`, else projected from the site
+latitude / longitude; `gridRotationDeg` defaults from the north angle and the meridian convergence; `CRS_UNKNOWN`, `CRS_OUT_OF_AREA`),
+`clear_site_crs`, read-only `list_crs`, `convert_coordinates` (`model` | `geographic` | `epsg:<n>` both ways). V: EPSG Guidance Note 7-2 worked
+examples and a pinned pyproj fixture, within 1 mm for projections and the stated accuracy for datum shifts; round trips within 1e-6 m.
+
+**RV-M8 keyframes** (`model/keyframes.ts`, `CadDocument.keyframes?: Record<trackId, KeyframeTrack>`): `KeyframeTrack { id, targetId
+(entity, group, light or camera entity), property, keys: [{ t (s, >= 0, strictly ascending), value: number | Vec3 | '#rrggbb', interpolation:
+'linear' | 'step' | 'ease' }] }`, one track per (target, property). Properties: `position`, `rotation` (Euler XYZ radians, component-wise, so
+720 degree spins work), `scale` (instances), `color`; lights `intensity`, `lightColor`, `coneAngle`; cameras `focalLength`, `focusDistance`,
+`fStop`. Commands (`commands/keyframes/`, toolset motion): `add_keyframe` (value defaults to the target's current value; same time replaces),
+`remove_keyframe`, `clear_keyframes`, read-only `list_keyframes`. Pose `geometry/keyframePose.ts` `documentAtKeyframes(doc, t)` (pure, used by
+the viewport player and the renderer); before the first key the first value holds, after the last the last. `render_animation source: {
+kind: 'keyframes', duration? (default last key time) }`, and `camera.cameraId` (a camera entity, its animated pose and lens each frame) for
+every source. Codes `KEY_TARGET_UNKNOWN`, `KEY_PROPERTY_INVALID`, `KEY_VALUE_INVALID`, `MOV_NO_MOTION` (no track).
+
+**RV-M8 scatter** (`commands/scatter/scatterOnSurface.ts`, toolset assembly): `scatter_on_surface { surfaceIds (meshed 3D entities),
+componentId, count | density (per square document unit), seed, minDistance?, scaleRange? [min, max], scaleBuckets? (1..8, default 4 when a
+range is given), rotation: 'random_z' | 'align_normal' | 'none', maxSlopeDeg?, layerId? }` → one instance array per scale bucket (the packed
+format has one scale per array). Area-weighted triangle sampling in world space from a seeded generator (`lib/seededRandom.ts`, xoshiro128\*\*),
+Poisson-disk rejection on a hash grid when `minDistance` is set; same inputs give bit-identical arrays. Limits: `MAX_ARRAY_INSTANCES`;
+`SCATTER_NO_SURFACE`, `SCATTER_COMPONENT_UNKNOWN`, `SCATTER_LIMIT`, `SCATTER_UNDERFILLED` (warning: fewer points than asked after rejection).
+
+### 5h. As built: RV-M7 and RV-M8 (2026-11-28)
+
+- Twin data (`commands/twin/`, toolset review; `model/twin.ts`, `geometry/{timeSeries,twinValues,liveColours}.ts`, `lib/{seriesCodec,dataTime}.ts`): the
+  13 commands of §5g. `bind_data_source` / `refresh_data_source` take `text` (inline, at most 1 MiB) or `fileKey` (raw bytes in the mesh asset store,
+  at most 32 MiB; the CLI `file=` fills it) and record only the stored series key (`batch`) in the feature step, so a replay never re-parses and the
+  saved file holds keys and per-tag statistics only; `snapshot_live_data` records the frozen key the same way. Extra codes beyond §5g:
+  `TWIN_SOURCE_UNKNOWN`, `TWIN_SOURCE_KIND`, `TWIN_BINDING_UNKNOWN`, `TWIN_ENTITY_UNKNOWN`, `TWIN_NO_MATCH`, `TWIN_NO_LIVE_DATA`, `TWIN_NO_DATA`,
+  `TWIN_MAP_INVALID`, `TWIN_MAP_UNKNOWN`, `TWIN_NO_BINDINGS`, `TWIN_ID_INVALID`, `TWIN_ID_EXISTS`, `TWIN_PARAMS_INVALID`, `TWIN_ASSET_UNAVAILABLE`,
+  `TWIN_NO_COLOUR_MAP`. Load bounds: 10,000 batches per source, 100,000 entities per binding. In live mode (no read time) "stale" is judged against
+  the newest sample of the tags read (no wall clock in a command). `render_view`, `render_realistic` and `render_animation` (every source, new
+  `dataTime`) paint the active map; with a map but no series store they draw normal colours and warn `TWIN_STORE_UNAVAILABLE`; a painted
+  over-budget `render_view` still routes like an unpainted one. The replay film maps its last frame to `to`.
+- Host: `server/src/series/` (store `LLULL_SERIES_CACHE`, MQTT 3.1.1 subscriber over `node:net` with QoS 0 / 1, wildcards, keepalive, reconnect,
+  1 MiB packet cap, local hosts only, ring buffer 24 h / 1,000,000 samples; reconciled with the live document after every applied command). The
+  one-shot CLI installs the store only (no broker). `live(id)` keeps the buffer while a broker reconnects.
+- CRS (`lib/crs/`, `commands/document/{siteCrs,convertCoordinates}.ts`, toolset core): `set_site_crs`, `clear_site_crs`, `list_crs`,
+  `convert_coordinates`. `set_site_crs` needs a site context (codes `CRS_NO_SITE`, `CRS_NOT_PROJECTED` for 4326 / 4258, `CRS_NOT_SET`,
+  `CRS_POINT_INVALID` beyond §5g); `set_site_context` keeps an existing `crs` (it is not re-projected when latitude / longitude change).
+  Geographic points are `[longitude, latitude, height]`. `gridRotationDeg` default = north angle − meridian convergence (checked numerically at
+  Vienna, UTM 33N). Validation: GN 7-2 worked examples; pinned pyproj 3.7.1 / PROJ 9.5.1 fixture (`tests/fixtures/crs/`): same-datum projections
+  below 0.001 mm, through the EPSG Helmert operations 1314 / 4833 / 15929 / 1676 at most 1.3 mm against pyproj with the same operation; round
+  trips at most 5e-9 m. The stated datum accuracies (1 to 2 m) are reported by `list_crs` / `convert_coordinates`.
+- Keyframes (`commands/keyframes/`, `geometry/keyframePose.ts`, toolset assembly: no `motion` toolset exists): extra code `KEY_LIMIT` (1,000 keys
+  per track, 2,000 tracks). Group `position` / `rotation` are offsets applied after the members' own tracks (rotation about the members' centroid).
+  Tracks of a deleted entity are kept, ignored by evaluation and flagged `dangling` (`render_animation` warns `MOV_KEYFRAMES_DANGLING`);
+  `create_component` does not retarget tracks of the entities it moves (they go dangling). A keyframes render counts any changing track
+  (colour, scale, light, lens) as motion; a still source with an untracked `cameraId` refuses `MOV_NO_MOTION`.
+- Scatter (`commands/scatter/`, `lib/seededRandom.ts`): `rotation` default `random_z`; buckets at the middle of each scale slice, empty buckets give
+  no array; Poisson rejection capped at 3,000,000 candidate draws (then `SCATTER_UNDERFILLED`); `maxSlopeDeg` 0..90; extra code
+  `SCATTER_PARAMS_INVALID`.
+- UI: Data sidebar tab (`src/ui/panels/twin/`: sources, bindings, colour map + legend, live / replay with a scrubber whose head is UI state, one
+  `replay_time_range` when a scrub ends), live colours as the top tint layer (`src/ui/viewport/3d/twin/LiveColourSync.tsx`, `sample_live_values`
+  over the backend at 1 Hz or on scrub, only while connected), keyframe player and timeline strip (Key / Delete key), scatter through the generic
+  palette form (surfaces pre-filled from the selection, component suggestions).
+- Follow-ups closed (RV-M78-FU, 2026-11-29): the viewport player drives keyed light `intensity` / `lightColor` / `coneAngle` and camera
+  `focalLength` (published at 10 Hz while playing, exact on pause / seek; poses every frame); clips compose over keyframes
+  (`geometry/motionPose.ts` `documentAtMotion`, used by the viewport rule and by `render_animation` clips / keyframes sources); the Data panel
+  uploads files of 1 to 32 MiB through `POST /assets/file` (token, raw octet-stream, 413 above 32 MiB, async atomic write, total budget
+  `LLULL_FILE_ASSET_BUDGET_BYTES` default 2 GiB refused 507 `ASSET_BUDGET_EXCEEDED`) and binds by `fileKey`; `create_component` carries a single
+  moved entity's position tracks (and its rotation tracks when its pose is the identity) onto the new instance with the same world motion and
+  reports the rest as `KEY_TRACKS_DANGLING` (colour, scale, offset-pose rotation, several entities, dissolved groups, rotation tracks of a group
+  whose centroid shifts); `SiteCrs.originSource` / `gridRotationSource` let `set_site_context` re-project a site-derived origin and re-derive a
+  default rotation, and warn `CRS_SITE_DISAGREES` (distance in metres) when the site moves away from an explicit origin.
+- Desktop verification (2026-11-29, Electron under Xvfb with software WebGL, driven by `llull --app`; no crash report): a CSV bound to three tagged
+  boxes and a thermal colour map paint the right colours in `render_view` at `dataTime` and in the real viewport at the replay head
+  (`capture_viewport`); `render_animation source=keyframes` moves the keyed box and keeps the replay colours; 400 scattered cones draw as instances in
+  the viewport; a keyed entity moved into a component keeps its motion through the carried track; a 1.7 MB CSV uploads (401 without the token),
+  binds by `fileKey` and the live document stays 2.6 KB (the step records the batch key only); moving the site re-projects a site-derived EPSG:31370
+  origin. Viewport captures right after a change can time out under software GL (the GPU process stops working within about 25 s).
+- Live broker (2026-11-29, same headless app): an independent broker (amqtt 0.12.2 from PyPI on 127.0.0.1:18830, not llull's test fake),
+  `bind_data_source kind=broker topics=["plant/+"] payload=number`, values published with `amqtt_pub` at QoS 0 and 1 reach `sample_live_values` and
+  recolour the bound boxes in the real viewport within the 1 Hz poll; `snapshot_live_data` freezes the 4 samples into a batch that `query_data`
+  reads back.
+- VIS-HUMAN (owner, real GPU; not possible in this environment): the same flows on a real GPU, the visual playback of keyed lights and camera
+  lenses, and the Data panel by hand.
 
 Order: M1 → M2 → M3 give the first realistic image; M4 and M6 follow; M5, M7, M8 are independent.
 

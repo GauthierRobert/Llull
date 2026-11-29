@@ -6,9 +6,8 @@
  */
 
 import { DEFAULT_LAYER_ID } from '../../model/types';
-import { INSTANCE_STRIDE, MAX_ARRAY_INSTANCES, type InstanceArray } from '../../model/instanceArray';
-import { float64ToBase64 } from '../../lib/float64Base64';
-import { nextId } from '../../lib/id';
+import { INSTANCE_STRIDE, MAX_ARRAY_INSTANCES } from '../../model/instanceArray';
+import { packedInstanceArray } from './packedArray';
 import { boundsOfPlacedCorners, instanceLocalCorners } from '../../geometry/bounds';
 import { defineCommand, vec3, z } from '../schema';
 import { EXTRUSION_COLOR } from '../solids/shared';
@@ -66,19 +65,16 @@ export const addInstanceArray = defineCommand({
     // an overflowing step (1e308 x 4000) would store Infinity: the file would be refused on load
     if (!table.every(Number.isFinite))
       return reject('a member position is not finite (origin + index x step overflows); reduce the step or the counts');
-    const id = nextId('arr');
-    const array: InstanceArray = {
-      id,
+    const array = packedInstanceArray({
       name: params.name ?? `${params.componentId}_array`,
       componentId: params.componentId,
       layerId,
       color,
-      ...(params.materialId !== undefined ? { materialId: params.materialId } : {}),
-      ...(params.scale !== undefined ? { scale: params.scale } : {}),
-      count,
-      encoding: 'f64le-base64',
-      transforms: float64ToBase64(table),
-    };
+      materialId: params.materialId,
+      scale: params.scale,
+      table,
+    });
+    const { id } = array;
     const next = { ...doc, instanceArrays: { ...doc.instanceArrays, [id]: array } };
     // every member is the first one translated (one shared rotation and scale): the union box is one box plus the grid extent
     const base = boundsOfPlacedCorners(instanceLocalCorners(doc, params.componentId), params.scale ?? [1, 1, 1], [rx, ry, rz], [0, 0, 0]);

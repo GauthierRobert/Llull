@@ -4,7 +4,7 @@
  * into the camera of every frame once the bounds of the motion are known.
  */
 
-import type { CadDocument } from '../../../model/types';
+import type { CadDocument, CameraEntity } from '../../../model/types';
 import type { Vec3 } from '../../../model/vectors';
 import type { ViewpointCamera } from '../../../model/review';
 import { boundsCenter, type Bounds } from '../../../geometry/bounds';
@@ -12,6 +12,7 @@ import { add3, cross3, dot3, len3, normalize3, scale3, sub3 } from '../../../lib
 import { reviewOf } from '../../review/reviewModel';
 import type { ViewName } from '../camera';
 import { walkthroughCameraAt, type CameraPath } from '../walkthroughCamera';
+import { cameraEntityOf, viewpointCameraOf } from './entityCamera';
 import { framedCamera, orbitFramedCamera } from './framing';
 import { own, refusal, type AnimationWarning, type SourceRefusal } from './types';
 
@@ -20,6 +21,7 @@ export interface CameraRequest {
   readonly direction?: Vec3 | undefined;
   readonly viewpointId?: string | undefined;
   readonly walkthroughId?: string | undefined;
+  readonly cameraId?: string | undefined;
   readonly path?: CameraPath | undefined;
   readonly orbit?: { readonly turns: number; readonly axis?: Vec3 | undefined; readonly loop?: boolean | undefined } | undefined;
 }
@@ -31,6 +33,7 @@ interface FramedBase {
 
 export type ResolvedCamera =
   | ({ readonly mode: 'fixed' } & FramedBase)
+  | { readonly mode: 'entity'; readonly cameraId: string; readonly base: CameraEntity }
   | { readonly mode: 'viewpoint'; readonly camera: ViewpointCamera }
   | {
       readonly mode: 'walkthrough';
@@ -63,7 +66,8 @@ const finiteNonZero = (v: Vec3): boolean => v.every(Number.isFinite) && len3(v) 
 
 /** The request checked against the document, or the refusal (MOV_CAMERA_INVALID for illegal combinations, MOV_UNKNOWN_ID for missing ids). */
 export function resolveCamera(doc: CadDocument, request: CameraRequest): ResolvedCamera | SourceRefusal {
-  const { view, direction, viewpointId, walkthroughId, orbit, path } = request;
+  const { view, direction, viewpointId, walkthroughId, orbit, path, cameraId } = request;
+  if (cameraId !== undefined) return resolveEntityCamera(doc, request);
   const chosen = [view !== undefined || direction !== undefined, viewpointId !== undefined, walkthroughId !== undefined].filter(
     Boolean,
   ).length;
@@ -89,6 +93,14 @@ export function resolveCamera(doc: CadDocument, request: CameraRequest): Resolve
   }
   if (orbit !== undefined) return { mode: 'orbit', base, turns: orbit.turns, axis: normalize3(axis), loop: orbit.loop === true };
   return 'camera' in base ? { mode: 'viewpoint', camera: base.camera } : { mode: 'fixed', ...base };
+}
+
+function resolveEntityCamera(doc: CadDocument, request: CameraRequest): ResolvedCamera | SourceRefusal {
+  const { view, direction, viewpointId, walkthroughId, orbit, path, cameraId } = request;
+  if ([view, direction, viewpointId, walkthroughId, orbit, path].some((given) => given !== undefined))
+    return invalid('camera.cameraId cannot be combined with view / direction / viewpointId / walkthroughId / orbit / path');
+  const entity = cameraEntityOf(doc, cameraId ?? '');
+  return 'refused' in entity ? entity : { mode: 'entity', cameraId: entity.id, base: entity };
 }
 
 function resolveWalkthrough(doc: CadDocument, id: string, path: CameraPath): ResolvedCamera | SourceRefusal {
@@ -129,7 +141,7 @@ const seconds4 = (s: number): number => +s.toFixed(4);
 
 /**
  * The camera of every frame of a `frames`-frame run at `fps`, given the bounds of the whole motion.
- * @invariant fixed / viewpoint: one value for all frames; walkthrough: the camera of `render_walkthrough` at t = frame / fps; orbit: frame k is turned by
+ * @invariant fixed / viewpoint: one value for all frames; entity: the camera entity's pose and lens in `documentAt(frame)`; walkthrough: the camera of `render_walkthrough` at t = frame / fps; orbit: frame k is turned by
  *   2π · turns · k / (frames − 1) (k / frames with loop: the last frame is one step short of frame 0) about the axis through the centre of `bounds` (frame 0 is the base camera, a single frame is not turned)
  */
 export function buildCameraPlan(
@@ -139,8 +151,20 @@ export function buildCameraPlan(
   height: number,
   fps: number,
   frames: number,
+  documentAt?: (frame: number) => CadDocument,
 ): CameraPlan {
   switch (resolved.mode) {
+    case 'entity': {
+      let last: { readonly frame: number; readonly camera: ViewpointCamera } | undefined;
+      const cameraAt = (frame: number): ViewpointCamera => {
+        if (last?.frame === frame) return last.camera;
+        const entity = documentAt === undefined ? undefined : documentAt(frame).entities[resolved.cameraId];
+        const camera = entity?.kind === 'camera' ? viewpointCameraOf(entity) : viewpointCameraOf(resolved.base);
+        last = { frame, camera };
+        return camera;
+      };
+      return { mode: 'entity', moves: true, cameraAt, warnings: [] };
+    }
     case 'fixed': {
       const camera = framedCamera(resolved.view, resolved.direction, bounds, width, height);
       return { mode: 'fixed', moves: false, cameraAt: () => camera, warnings: [] };
