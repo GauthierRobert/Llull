@@ -69,7 +69,7 @@ function drawCageNet(request: CageNetRequest): { svg: string; overlays: RenderVi
   const isolated = request.isolate === undefined ? undefined : typeof request.isolate === 'string' ? [request.isolate] : request.isolate;
   const keep = cutKeep(request.cut);
   const drawn = appendCageNetOverlays(request.svg, request.doc, request.base, orderedEntities(request.scene), kinds, isolated, {
-    ports: { pointClouds: ctx?.pointClouds ?? null },
+    ports: { pointClouds: ctx?.pointClouds ?? null, flowFiles: ctx?.flowFiles ?? null },
     options: request.options,
     ...(keep === undefined ? {} : { cutKeep: keep }),
     ...(request.dim ? { dim: true } : {}),

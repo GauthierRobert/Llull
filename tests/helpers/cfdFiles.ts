@@ -25,3 +25,19 @@ export function streamlinesBytes(): Uint8Array {
     ...f32(1, 2, 3, 4, 5),
   ]);
 }
+
+/** `lines` polylines of `each` points along x (1 m apart); `speed(k)` is the speed of point k. */
+export function lineFileBytes(lines: number, each: number, speed: (k: number) => number = (k) => 1 + (k % 5)): Uint8Array {
+  const points = lines * each;
+  const bytes = new Uint8Array(16 + 4 * (lines + 1) + 16 * points);
+  const view = new DataView(bytes.buffer);
+  bytes.set(ascii('LLST', 4));
+  [1, lines, points].forEach((word, k) => view.setUint32(4 + 4 * k, word, true));
+  for (let k = 0; k <= lines; k++) view.setUint32(16 + 4 * k, k * each, true);
+  const positionsAt = 16 + 4 * (lines + 1);
+  for (let k = 0; k < points; k++) {
+    [k % each, Math.floor(k / each), 0].forEach((value, axis) => view.setFloat32(positionsAt + 12 * k + 4 * axis, value, true));
+    view.setFloat32(positionsAt + 12 * points + 4 * k, speed(k), true);
+  }
+  return bytes;
+}

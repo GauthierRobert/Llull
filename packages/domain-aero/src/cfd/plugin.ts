@@ -3,6 +3,7 @@
 import type { CadPlugin } from '@core/plugins/plugin';
 import { cfdCommands } from './catalog';
 import { cfdDocument } from './document';
+import { cfdOverlay } from './overlay';
 import { cfdRetiredCommands } from './retired';
 
 export const cfdPlugin: CadPlugin = {
@@ -10,5 +11,6 @@ export const cfdPlugin: CadPlugin = {
   toolset: 'flow',
   commands: cfdCommands,
   document: cfdDocument,
+  renderOverlays: [cfdOverlay],
   retiredCommands: cfdRetiredCommands,
 };

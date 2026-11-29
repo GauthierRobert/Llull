@@ -3,6 +3,7 @@
 import type { CadDocument, Entity, Vec3 } from './types';
 import type { z } from 'zod';
 import type { PointCloudPort } from './pointCloud';
+import type { FlowFilePort } from './flowFiles';
 
 /** World point to SVG pixels of an orthographic render (y down). */
 type OverlayProjector = (p: Vec3) => [number, number];
@@ -33,7 +34,7 @@ export interface OverlayView {
   /** Image size in pixels (marks outside it are not drawn). */
   readonly size?: { readonly width: number; readonly height: number };
   /** Host ports from the execution context, narrow (a missing or null port = nothing to read: draw nothing and say so in `detail.note`). */
-  readonly ports?: { readonly pointClouds?: PointCloudPort | null };
+  readonly ports?: { readonly pointClouds?: PointCloudPort | null; readonly flowFiles?: FlowFilePort | null };
   /** This kind's `overlayOptions` entry, already validated against `RenderOverlay.paramsSchema`; undefined when none was given. */
   readonly options?: unknown;
   /** World-point predicate of the cutaway / section box: false = the point is cut away. Absent = no cut. */

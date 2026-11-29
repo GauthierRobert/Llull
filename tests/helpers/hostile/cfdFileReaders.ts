@@ -81,6 +81,7 @@ export const CFD_FILE_READERS: readonly HostileReader[] = [
       { name: 'line count near 2^32', input: () => withWord(lineFile(3, 4), 8, 0xffffffff) },
       { name: 'point count near 2^32', input: () => withWord(lineFile(3, 4), 12, 0xfffffff0) },
       { name: 'point count disagreeing with the offsets', input: () => lineFile(3, 4, 0, 5) },
+      { name: 'one NaN speed among the points', input: () => withFloat(lineFile(3, 4), 16 + 4 * 4 + 12 * 12 + 4 * 2, NaN) },
       { name: 'one NaN position among the points', input: () => withFloat(lineFile(3, 4), 16 + 4 * 4 + 4 * 5, NaN) },
     ],
   },

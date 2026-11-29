@@ -17,6 +17,7 @@ import { cfdResultPort } from '../cfd/resultPort';
 import { currentScope } from '../native/deferredRun';
 import { exportFilePort } from '../exportFiles';
 import { hostVersion } from '../hostVersion';
+import { defaultFlowFilePort } from '../cfd/flowFilePort';
 import { createViewportCapturePort } from '../viewport/capturePort';
 
 export function serverContext(
@@ -32,6 +33,7 @@ export function serverContext(
     objects: objectsOf(),
     ...(onStep !== undefined ? { onStep } : {}),
     pointClouds: defaultPointCloudPort(),
+    flowFiles: defaultFlowFilePort(),
     meshAssets: defaultMeshAssetStore(),
     imageAssets: defaultImageAssetStore(),
     exportFiles: exportFilePort(),
