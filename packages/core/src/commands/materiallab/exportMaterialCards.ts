@@ -5,6 +5,7 @@ import { defaultCardName, isMaterialCardsRefusal, writeMaterialCards } from '../
 import type { CommandResult } from '../types';
 import { confirmExportControlled, defineCommand, z } from '../schema';
 import { exportRefusal, report } from '../noop';
+import { privateLabel, privateLibraryOf } from '../../model/privateLibrary';
 import { matlRefusal } from '../document/materialModelRefusal';
 import { isRefusal, selectSlots } from './setSelection';
 
@@ -24,7 +25,7 @@ const CARD_NAME = /^[A-Za-z0-9_]{1,80}$/;
  * @affects nothing — read-only; data { lines[], header, target, name, unverified, unverifiedReasons, reviewRequired, warnings[], defaults[] }
  * @invariant one text for the UI, CLI and deck writers; numbers are the shortest round-trip decimal (integers with a trailing `.` in CalculiX)
  * @failure law the target cannot represent -> MATL_EXPORT_UNSUPPORTED (law and target named); model without validity -> MATL_VALIDITY_MISSING;
- *   broken set -> MATL_COMBINATION_INVALID; property-model refusals pass through
+ *   broken set -> MATL_COMBINATION_INVALID; a set with a creep member whose material is private-library (privateLibraryOf) -> CRP_LAW_PRIVATE, no card written (FR-CRP-20); property-model refusals pass through
  */
 export const exportMaterialCards = defineCommand({
   name: command,
@@ -35,7 +36,8 @@ export const exportMaterialCards = defineCommand({
     'a stress-like parameter that references a property model is evaluated at each requested temperature. Linear and Voce hardening are ' +
     "tabulated up to the model's equivalent-plastic-strain validity. A law the target cannot represent is refused with MATL_EXPORT_UNSUPPORTED " +
     '(never dropped silently); every model must carry validity ranges (MATL_VALIDITY_MISSING). data.header is the provenance comment line ' +
-    '(hash, unverified reasons) to put above the lines. Next: embed in the solver deck.',
+    '(hash, unverified reasons) to put above the lines. A set whose material comes from a private material library is refused with CRP_LAW_PRIVATE ' +
+    '(its *CREEP coefficients must not leave the machine). Next: embed in the solver deck.',
   params: z.object({
     confirmExportControlled,
     material: z.string().describe('Material id (create_material name).'),
@@ -65,6 +67,15 @@ export const exportMaterialCards = defineCommand({
     if (material === undefined) return refuse('MAT_RECORD_NOT_FOUND', `no material '${params.material}'`, [params.material], 'material');
     const selection = selectSlots(material, params.material, params.set, undefined);
     if (isRefusal(selection)) return refuse(selection.code, selection.message, selection.ids, selection.path, selection.remediation);
+    const privateLibrary = selection.slots.creep === undefined ? null : privateLibraryOf(doc, params.material);
+    if (privateLibrary !== null)
+      return refuse(
+        'CRP_LAW_PRIVATE',
+        `the creep law of '${params.material}' comes from private ${privateLabel(privateLibrary)}: a *CREEP card would carry its coefficients, so none is written`,
+        [params.material],
+        'set.creep',
+        'use a set without the creep member, or solve on this machine with fea_solve',
+      );
     const temperaturesK: number[] = [];
     for (const [i, temperature] of (params.temperatures ?? []).entries()) {
       const kelvin = convertValue(temperature.value, temperature.unit, 'K');
