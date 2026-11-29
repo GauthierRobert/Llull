@@ -2,6 +2,7 @@ import type { CommandResult } from '../types';
 import { defineCommand, z, confirmExportControlled } from '../schema';
 import { exportRefusal, report } from '../noop';
 import { MM_PER_UNIT } from '../../model/units';
+import { exportSelection, selectionRefused, useSelectionField } from './exportSelection';
 import { renderDraftSvg } from './draftSvg';
 import { isRefusal, planDraftExport, skippedNote } from './draftExport';
 
@@ -35,13 +36,20 @@ export const exportSvg = defineCommand({
       .describe(
         '2D entity ids to export (line, polyline, arc, circle, rectangle, ellipse, spline, point, text, dimension, region). Default: every 2D entity.',
       ),
+    useSelection: useSelectionField,
     marginMm: z.number().min(0).optional().describe('Blank border around the drawing, in mm. Default 5.'),
     lineWeightMm: z.number().positive().optional().describe('Stroke width of every line, in mm. Default 0.25.'),
   }),
-  run: (doc, { confirmExportControlled, ids, marginMm = DEFAULT_MARGIN_MM, lineWeightMm = DEFAULT_LINE_WEIGHT_MM }, ctx): CommandResult => {
+  run: (
+    doc,
+    { confirmExportControlled, ids, useSelection, marginMm = DEFAULT_MARGIN_MM, lineWeightMm = DEFAULT_LINE_WEIGHT_MM },
+    ctx,
+  ): CommandResult => {
     const refused = exportRefusal(doc, 'export_svg', 'data', confirmExportControlled, ctx);
     if (refused !== null) return refused;
-    const plan = planDraftExport(doc, 'export_svg', ids);
+    const chosen = exportSelection(doc, 'export_svg', ids, useSelection, '2d', 'ids');
+    if (selectionRefused(chosen)) return chosen;
+    const plan = planDraftExport(doc, 'export_svg', chosen.ids);
     if (isRefusal(plan)) return plan;
     const drawing = renderDraftSvg(plan.items, { unitMm: MM_PER_UNIT[doc.units], marginMm, lineWeightMm });
     const layers = [...new Set(plan.items.map((item) => item.layerName))];

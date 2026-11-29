@@ -126,16 +126,26 @@ export function saveDataFiles(data: unknown, target: string, exportDir?: string)
   return [...saveMainFiles(data, target, exportDir), ...saveObjMaterials(data, target)];
 }
 
-/** The MTL library of an `export_obj` result beside `x.obj`, named as the OBJ's `mtllib` line says (the one place a sibling file is written). */
+/** The MTL library and texture images of an `export_obj` result beside `x.obj`, named as the OBJ's `mtllib` / `map_Kd` lines say (the one place sibling files are written). */
 function saveObjMaterials(data: unknown, target: string): SavedFile[] {
   const mtl = isRecord(data) ? nonEmptyString(data['mtl']) : undefined;
   const text = isRecord(data) ? nonEmptyString(data['text']) : undefined;
   if (mtl === undefined || text === undefined || path.extname(target).toLowerCase() !== '.obj') return [];
   const library = /^mtllib ([A-Za-z0-9_.-]+)\s*$/m.exec(text)?.[1];
   if (library === undefined) return [];
-  const destination = path.join(path.dirname(target), library);
-  fs.writeFileSync(destination, mtl);
-  return [{ path: destination, bytes: Buffer.byteLength(mtl) }];
+  const folder = path.dirname(target);
+  fs.writeFileSync(path.join(folder, library), mtl);
+  const saved: SavedFile[] = [{ path: path.join(folder, library), bytes: Buffer.byteLength(mtl) }];
+  const textures = isRecord(data) && Array.isArray(data['textureFiles']) ? data['textureFiles'].filter(isRecord) : [];
+  for (const texture of textures) {
+    const name = nonEmptyString(texture['fileName']);
+    const base64 = nonEmptyString(texture['base64']);
+    if (name === undefined || base64 === undefined || !/^[A-Za-z0-9_.-]+$/.test(name)) continue;
+    const bytes = Buffer.from(base64, 'base64');
+    fs.writeFileSync(path.join(folder, name), bytes);
+    saved.push({ path: path.join(folder, name), bytes: bytes.length });
+  }
+  return saved;
 }
 
 function saveMainFiles(data: unknown, target: string, exportDir?: string): SavedFile[] {
@@ -195,7 +205,14 @@ export function withoutPayloads(data: unknown): unknown {
     Object.entries(data).map(([key, value]) =>
       payloadKeys.has(key) && typeof value === 'string'
         ? [key, `<${value.length} chars, saved>`]
-        : [key, key === 'modules' && Array.isArray(value) ? value.map(withoutPayloads) : key === 'files' ? withoutPayloads(value) : value],
+        : [
+            key,
+            key === 'modules' && Array.isArray(value)
+              ? value.map(withoutPayloads)
+              : key === 'files' || key === 'textureFiles'
+                ? withoutPayloads(value)
+                : value,
+          ],
     ),
   );
 }
@@ -216,7 +233,7 @@ export function elideLargePayloads(data: unknown): unknown {
     Object.entries(data).map(([key, value]) =>
       payloadKeys.has(key) && typeof value === 'string' && value.length > MAX_INLINE_PAYLOAD_CHARS
         ? [key, `<${value.length} chars; not shown, rerun with --save <path> to write the full file>`]
-        : [key, key === 'files' ? elideLargePayloads(value) : value],
+        : [key, key === 'files' || key === 'textureFiles' ? elideLargePayloads(value) : value],
     ),
   );
 }

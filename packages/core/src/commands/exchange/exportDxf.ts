@@ -3,6 +3,7 @@ import { defineCommand, z, confirmExportControlled } from '../schema';
 import { exportRefusal, report } from '../noop';
 import { MM_PER_UNIT } from '../../model/units';
 import { Dxf2000Writer } from '../../lib/dxf2000';
+import { exportSelection, selectionRefused, useSelectionField } from './exportSelection';
 import { writeDraftItem } from './draftDxf';
 import { isRefusal, planDraftExport, skippedNote } from './draftExport';
 
@@ -33,11 +34,14 @@ export const exportDxf = defineCommand({
       .describe(
         '2D entity ids to export (line, polyline, arc, circle, rectangle, ellipse, spline, point, text, dimension, region). Default: every 2D entity.',
       ),
+    useSelection: useSelectionField,
   }),
-  run: (doc, { confirmExportControlled, ids }, ctx): CommandResult => {
+  run: (doc, { confirmExportControlled, ids, useSelection }, ctx): CommandResult => {
     const refused = exportRefusal(doc, 'export_dxf', 'data', confirmExportControlled, ctx);
     if (refused !== null) return refused;
-    const plan = planDraftExport(doc, 'export_dxf', ids);
+    const chosen = exportSelection(doc, 'export_dxf', ids, useSelection, '2d', 'ids');
+    if (selectionRefused(chosen)) return chosen;
+    const plan = planDraftExport(doc, 'export_dxf', chosen.ids);
     if (isRefusal(plan)) return plan;
     const writer = new Dxf2000Writer();
     for (const item of plan.items) writeDraftItem(writer, item, MM_PER_UNIT[doc.units]);

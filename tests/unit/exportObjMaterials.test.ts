@@ -1,7 +1,11 @@
 /** export_obj: MTL colours + Y-up frame (Blender / Maya / three.js convention), upAxis "z" keeps the document frame. */
 import { describe, it, expect } from 'vitest';
 import { execute } from '@core/commands/registry';
-import { createEmptyDocument, type CadDocument } from '@core/model/types';
+import { defaultContext } from '@core/commands/context';
+import type { ExecutionContext } from '@core/commands/types';
+import { createEmptyDocument, type CadDocument, type Entity } from '@core/model/types';
+import { sha256Hex } from '@lib/sha256';
+import { memoryImageAssets, pngBytes, toBase64 } from '../helpers/imageHeaderFixtures';
 import { applied } from '../helpers/runFixtures';
 
 interface ObjData {
@@ -66,5 +70,66 @@ describe('export_obj up axis', () => {
   it('rejects an mtlName that could inject records', () => {
     const result = execute(twoColors(), 'export_obj', { mtlName: 'a b\nv 1 1 1' });
     expect(result.rejected ?? result.error).toBeDefined();
+  });
+});
+
+describe('export_obj appearance materials (EN12)', () => {
+  const ctxWith = (files: Record<string, Uint8Array>): ExecutionContext => ({
+    ...defaultContext(),
+    imageAssets: memoryImageAssets(files, sha256Hex),
+  });
+  const textured = (ctx: ExecutionContext): { doc: CadDocument; id: string } => {
+    let doc = applied(createEmptyDocument(), 'add_box', { size: [10, 20, 30], color: '#ff0000' });
+    const texture = execute(doc, 'import_texture', { name: 'albedo', base64: toBase64(pngBytes(8, 8)), colorSpace: 'srgb' }, ctx);
+    doc = texture.document;
+    const id = doc.order[0] as string;
+    const entity = doc.entities[id] as Entity;
+    const appearance = { baseColor: { texture: texture.affected[0] as string } };
+    return { doc: { ...doc, entities: { ...doc.entities, [id]: { ...entity, appearance } as Entity } }, id };
+  };
+
+  it('uses the appearance base colour, then the material colour, then the entity colour for Kd', () => {
+    let doc = applied(createEmptyDocument(), 'add_box', { size: [1, 1, 1], color: '#ff0000' });
+    const id = doc.order[0] as string;
+    const entity = doc.entities[id] as Entity;
+    const tinted = {
+      ...doc,
+      entities: { ...doc.entities, [id]: { ...entity, appearance: { baseColor: { value: '#112233' } } } as Entity },
+    };
+    const { mtl, text } = execute(tinted, 'export_obj', {}).data as ObjData;
+    expect(text).toContain('usemtl m_112233');
+    expect(mtl).toContain('newmtl m_112233\nKa 0 0 0\nKd 0.0667 0.1333 0.2');
+    doc = execute(doc, 'create_material', { name: 'steel', density: 7850, densityUnit: 'kg/m^3', color: '#00ff00' }).document;
+    doc = execute(doc, 'assign_material', { entityIds: [id], materialName: 'steel' }).document;
+    expect((execute(doc, 'export_obj', {}).data as ObjData).mtl).toContain('newmtl m_00ff00\nKa 0 0 0\nKd 0 1 0');
+  });
+
+  it('writes a base-colour texture as map_Kd + box-projected vt records and returns its file', () => {
+    const files: Record<string, Uint8Array> = {};
+    const ctx = ctxWith(files);
+    const { doc } = textured(ctx);
+    const result = execute(doc, 'export_obj', { mtlName: 'part' }, ctx);
+    const data = result.data as ObjData & { textureFiles: Array<{ fileName: string; base64: string }> };
+    expect(data.textureFiles).toHaveLength(1);
+    const file = data.textureFiles[0] as { fileName: string; base64: string };
+    expect(file.fileName).toMatch(/^part_[0-9a-f]{12}\.png$/);
+    expect(file.base64).toBe(toBase64(pngBytes(8, 8)));
+    expect(data.mtl).toContain(`map_Kd ${file.fileName}`);
+    expect(data.mtl).toMatch(/newmtl m_ff0000_[0-9a-f]{8}/);
+    const lines = data.text.split('\n');
+    expect(lines.filter((l) => l.startsWith('vt '))).toHaveLength(36);
+    expect(lines.find((l) => l.startsWith('f '))).toMatch(/^f 1\/1\/1 2\/2\/1 3\/3\/1$/);
+    expect(result.summary).toContain('1 texture file(s)');
+  });
+
+  it('keeps the colour and warns when the texture bytes are not on this host', () => {
+    const ctx = ctxWith({});
+    const { doc } = textured(ctx);
+    const result = execute(doc, 'export_obj', {}, { ...ctx, imageAssets: memoryImageAssets({}, sha256Hex) });
+    const data = result.data as ObjData & { textureFiles?: unknown; warnings: string[] };
+    expect(data.textureFiles).toBeUndefined();
+    expect(data.mtl).not.toContain('map_Kd');
+    expect(data.text).not.toContain('\nvt ');
+    expect(data.warnings[0]).toContain('not in the image asset store');
   });
 });

@@ -8,7 +8,8 @@ import { booleanFlag, missingValueFlag, paramsSource, parseArgv, stringFlag } fr
 import { describeCommand, listCatalog, searchCatalog, shortDescription, suggestNames, toolsetCounts } from '../src/cli/catalog';
 import { filesOfData, saveDataFiles, withoutPayloads, withSaveDefaults } from '../src/cli/saveFiles';
 import { imageDataUrl, resolveFileRefs, withModuleFiles } from '../src/cli/fileParams';
-import { listCommands } from '@core/commands/registry';
+import { execute, listCommands } from '@core/commands/registry';
+import { createEmptyDocument } from '@core/model/types';
 import { exchangeToolDefinitions } from '../src/cli/exchange';
 import { paramsLines } from '../src/cli/describeSchema';
 import { runCli, type CliIo } from '../src/cli/main';
@@ -106,6 +107,47 @@ describe('export_obj --save', () => {
     expect(readFileSync(path.join(dir, 'plant.mtl'), 'utf8')).toContain('newmtl m_ff0000');
     expect(readFileSync(path.join(dir, 'plant.obj'), 'utf8')).toContain('mtllib plant.mtl');
     expect(JSON.stringify(withoutPayloads(data))).not.toContain('newmtl');
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+});
+
+describe('export_obj --save with textures and export_batch --save (EN12)', () => {
+  it('writes the texture images named by textureFiles beside the .obj and never prints their bytes', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'obj-tex-'));
+    const png = Buffer.from([137, 80, 78, 71]);
+    const data = {
+      format: 'obj',
+      text: 'mtllib plant.mtl\no a',
+      mtl: 'newmtl m\nmap_Kd plant_abc.png',
+      textureFiles: [
+        { fileName: 'plant_abc.png', base64: png.toString('base64') },
+        { fileName: '../evil.png', base64: png.toString('base64') },
+      ],
+    };
+    const saved = saveDataFiles(data, path.join(dir, 'plant.obj'));
+    expect(saved.map((f) => path.basename(f.path)).sort()).toEqual(['plant.mtl', 'plant.obj', 'plant_abc.png']);
+    expect(readFileSync(path.join(dir, 'plant_abc.png'))).toEqual(png);
+    expect(JSON.stringify(withoutPayloads(data))).not.toContain(png.toString('base64'));
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('saves every file of an export_batch result into the target directory', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'batch-save-'));
+    const doc = execute(createEmptyDocument(), 'add_box', { size: [1, 1, 1] }).document;
+    const result = execute(doc, 'export_batch', {
+      jobs: [
+        { command: 'export_stl', fileName: 'a.stl' },
+        { command: 'export_stl', params: { format: 'binary' }, fileName: 'b.stl' },
+        { command: 'export_obj', fileName: 'c.obj' },
+      ],
+    });
+    const out = path.join(dir, 'out');
+    const saved = saveDataFiles(result.data, out);
+    expect(saved.map((f) => path.basename(f.path)).sort()).toEqual(['a.stl', 'b.stl', 'c.mtl', 'c.obj']);
+    expect(readFileSync(path.join(out, 'a.stl'), 'utf8')).toContain('solid');
+    expect(readFileSync(path.join(out, 'b.stl')).length).toBe(84 + 12 * 50);
+    expect(readFileSync(path.join(out, 'c.obj'), 'utf8')).toContain('mtllib c.mtl');
+    expect(JSON.stringify(withoutPayloads(result.data))).not.toContain('facet normal');
     fs.rmSync(dir, { recursive: true, force: true });
   });
 });
