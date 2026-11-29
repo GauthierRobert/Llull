@@ -1,4 +1,4 @@
-import type { Entity, Vec2 } from '../../model/types';
+import type { CadDocument, Entity, Vec2 } from '../../model/types';
 import type { CommandResult } from '../types';
 import { defineCommand, z } from '../schema';
 import { nextId } from '../../lib/id';
@@ -9,6 +9,7 @@ import { newEntity } from '../entity/newEntity';
 import { entityOfKind } from '../entity/entityOfKind';
 import { changed, noop } from '../noop';
 import { elementAt } from '../../lib/elementAt';
+import { applyToTargets, pickTargets, targetParams } from './batch';
 
 /**
  * @affects removes 1 polyline, creates N line entities (N = number of segments)
@@ -41,9 +42,9 @@ export const explodePolyline = defineCommand({
 });
 
 /**
- * @affects creates 1 new entity (parallel copy of the source)
- * @invariant source entity must be kind:'line'|'polyline'|'circle'|'rectangle'
- * @failure missing id / unsupported kind / zero distance -> no-op, affected:[]
+ * @affects creates 1..N new entities (parallel copy of each source)
+ * @invariant every source entity must be kind:'line'|'polyline'|'circle'|'rectangle'; multi-pick = partial success
+ * @failure no source / missing id / unsupported kind / zero distance -> that source refused (all refused -> no-op, affected:[])
  *
  * Offset convention:
  *   Line/polyline: positive distance → offset to the LEFT of the direction of travel
@@ -58,67 +59,70 @@ export const offset2D = defineCommand({
     'Supported kinds: line (offset perpendicular to direction, positive=left of start→end), ' +
     'polyline (each segment offset then joined at miter intersections), circle (concentric: positive=larger, negative=smaller), ' +
     'rectangle (all sides expand/shrink: positive=outward, negative=inward). ' +
-    'The original entity is unchanged; a new entity is added. ' +
+    'The original entity is unchanged; a new entity is added. Pass one source in id or several in ids (multi-pick: the same signed distance is applied to each, one new entity per source, refused sources skipped and named in the summary and data.results). ' +
     'No-op for unsupported kinds or if the resulting shape would be degenerate (e.g. negative circle radius).',
   params: z.object({
-    id: z.string().describe('Id of the source entity to offset.'),
+    ...targetParams('offset'),
     distance: z
       .number()
       .describe(
         'Offset distance in work-plane units. Positive = left of direction (line/polyline) or outward (circle/rectangle). Negative reverses the direction.',
       ),
   }),
-  run: (doc, { id, distance }): CommandResult => {
-    const entity = entityOfKind(doc, id);
-    if (typeof entity === 'string') return noop(doc, `offset_2d: ${entity}.`);
-    if (distance === 0) return noop(doc, `offset_2d: distance is 0 — no-op.`);
-    const newId = nextId('offset');
-    const base = { position: entity.position, rotation: entity.rotation, layerId: entity.layerId, color: entity.color };
-    let offsetEntity: Entity;
-    let summary: string;
-    switch (entity.kind) {
-      case 'line': {
-        const [start, end] = offsetSegment(entity.start, entity.end, distance);
-        offsetEntity = { ...base, id: newId, kind: 'line', start, end };
-        summary = `Offset line ${id} by ${distance} → new line ${newId}.`;
-        break;
-      }
-      case 'polyline': {
-        const pts = entity.points;
-        if (pts.length < 2) return noop(doc, `offset_2d: polyline ${id} has fewer than 2 points — no-op.`);
-        const edgeCount = entity.closed ? pts.length : pts.length - 1;
-        const segs = Array.from({ length: edgeCount }, (_, i) =>
-          offsetSegment(elementAt(pts, i), elementAt(pts, (i + 1) % pts.length), distance),
-        );
-        const joins = (entity.closed ? segs : segs.slice(1)).map((seg, i) => {
-          const prev = elementAt(segs, entity.closed ? (i - 1 + segs.length) % segs.length : i);
-          return miterJoin(prev[0], prev[1], seg[0], seg[1]);
-        });
-        const points: Vec2[] = entity.closed ? joins : [elementAt(segs, 0)[0], ...joins, elementAt(segs, segs.length - 1)[1]];
-        offsetEntity = { ...base, id: newId, kind: 'polyline', points, closed: entity.closed };
-        summary = `Offset polyline ${id} by ${distance} → new polyline ${newId} (${points.length} points).`;
-        break;
-      }
-      case 'circle': {
-        const radius = entity.radius + distance;
-        if (radius <= 0) return noop(doc, `offset_2d: resulting circle radius ${radius} <= 0 — no-op.`);
-        offsetEntity = { ...base, id: newId, kind: 'circle', center: entity.center, radius };
-        summary = `Offset circle ${id} by ${distance} → new circle ${newId} radius ${radius}.`;
-        break;
-      }
-      case 'rectangle': {
-        const width = entity.width + 2 * distance;
-        const height = entity.height + 2 * distance;
-        if (width <= 0 || height <= 0) return noop(doc, `offset_2d: resulting rectangle ${width}×${height} is degenerate — no-op.`);
-        // The origin shifts by -distance on X and Y so the rectangle grows/shrinks on every side.
-        const [x, y, z] = entity.position;
-        offsetEntity = { ...base, id: newId, kind: 'rectangle', width, height, position: [x - distance, y - distance, z] };
-        summary = `Offset rectangle ${id} by ${distance} → new rectangle ${newId} ${width}×${height}.`;
-        break;
-      }
-      default:
-        return noop(doc, `offset_2d: entity ${id} has unsupported kind '${entity.kind}'. Supported: line, polyline, circle, rectangle.`);
-    }
-    return commitEntity(doc, offsetEntity, summary);
-  },
+  run: (doc, { id, ids, distance }): CommandResult =>
+    applyToTargets(doc, 'offset_2d', pickTargets(id, ids), (current, target) => offsetOne(current, target, distance)),
 });
+
+function offsetOne(doc: CadDocument, id: string, distance: number): CommandResult {
+  const entity = entityOfKind(doc, id);
+  if (typeof entity === 'string') return noop(doc, `offset_2d: ${entity}.`);
+  if (distance === 0) return noop(doc, `offset_2d: distance is 0 — no-op.`);
+  const newId = nextId('offset');
+  const base = { position: entity.position, rotation: entity.rotation, layerId: entity.layerId, color: entity.color };
+  let offsetEntity: Entity;
+  let summary: string;
+  switch (entity.kind) {
+    case 'line': {
+      const [start, end] = offsetSegment(entity.start, entity.end, distance);
+      offsetEntity = { ...base, id: newId, kind: 'line', start, end };
+      summary = `Offset line ${id} by ${distance} → new line ${newId}.`;
+      break;
+    }
+    case 'polyline': {
+      const pts = entity.points;
+      if (pts.length < 2) return noop(doc, `offset_2d: polyline ${id} has fewer than 2 points — no-op.`);
+      const edgeCount = entity.closed ? pts.length : pts.length - 1;
+      const segs = Array.from({ length: edgeCount }, (_, i) =>
+        offsetSegment(elementAt(pts, i), elementAt(pts, (i + 1) % pts.length), distance),
+      );
+      const joins = (entity.closed ? segs : segs.slice(1)).map((seg, i) => {
+        const prev = elementAt(segs, entity.closed ? (i - 1 + segs.length) % segs.length : i);
+        return miterJoin(prev[0], prev[1], seg[0], seg[1]);
+      });
+      const points: Vec2[] = entity.closed ? joins : [elementAt(segs, 0)[0], ...joins, elementAt(segs, segs.length - 1)[1]];
+      offsetEntity = { ...base, id: newId, kind: 'polyline', points, closed: entity.closed };
+      summary = `Offset polyline ${id} by ${distance} → new polyline ${newId} (${points.length} points).`;
+      break;
+    }
+    case 'circle': {
+      const radius = entity.radius + distance;
+      if (radius <= 0) return noop(doc, `offset_2d: resulting circle radius ${radius} <= 0 — no-op.`);
+      offsetEntity = { ...base, id: newId, kind: 'circle', center: entity.center, radius };
+      summary = `Offset circle ${id} by ${distance} → new circle ${newId} radius ${radius}.`;
+      break;
+    }
+    case 'rectangle': {
+      const width = entity.width + 2 * distance;
+      const height = entity.height + 2 * distance;
+      if (width <= 0 || height <= 0) return noop(doc, `offset_2d: resulting rectangle ${width}×${height} is degenerate — no-op.`);
+      // The origin shifts by -distance on X and Y so the rectangle grows/shrinks on every side.
+      const [x, y, z] = entity.position;
+      offsetEntity = { ...base, id: newId, kind: 'rectangle', width, height, position: [x - distance, y - distance, z] };
+      summary = `Offset rectangle ${id} by ${distance} → new rectangle ${newId} ${width}×${height}.`;
+      break;
+    }
+    default:
+      return noop(doc, `offset_2d: entity ${id} has unsupported kind '${entity.kind}'. Supported: line, polyline, circle, rectangle.`);
+  }
+  return commitEntity(doc, offsetEntity, summary);
+}

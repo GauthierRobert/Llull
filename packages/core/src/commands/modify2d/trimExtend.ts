@@ -6,6 +6,7 @@ import { lineIntersectionParams } from '../../lib/polygon';
 import { entityOfKind } from '../entity/entityOfKind';
 import { changed, noop } from '../noop';
 import { replaceEntity } from '../entity/entityOps';
+import { applyToTargets, pickTargets, targetParams } from './batch';
 
 /** `line` with its endpoint nearer to `point` moved onto `point` (a tie moves the start). */
 function withNearerEndpointAt(line: LineEntity, point: Vec2): LineEntity {
@@ -34,40 +35,39 @@ function moveEndpointToBoundary(doc: CadDocument, command: 'trim' | 'extend', id
 }
 
 /**
- * @affects updates 1 line entity (the endpoint closer to the intersection moves to the intersection)
- * @invariant both entities must be kind:'line'
- * @failure missing id / wrong kind / no intersection -> no-op, affected:[]
+ * @affects updates 1..N line entities (for each target, the endpoint closer to the intersection moves to the intersection)
+ * @invariant boundary and every target must be kind:'line'; targets are applied in order in one step (multi-pick: partial success)
+ * @failure no target / missing id / wrong kind / no intersection -> that target refused (all refused -> no-op, affected:[])
  */
 export const trim = defineCommand({
   name: 'trim',
   description:
     'Shorten a line entity so it ends exactly at its intersection with a boundary line. ' +
-    'Both id and boundaryId must be line entities. ' +
-    'The endpoint of id that is closer to the intersection is moved to the intersection point ' +
+    'Boundary and targets must be line entities; pass one target in id or several in ids (multi-pick, applied in order in one step, refused ones skipped and named in the summary and data.results). ' +
+    'The endpoint of each target that is closer to the intersection is moved to the intersection point ' +
     '(the shorter side is trimmed; the longer side is preserved). ' +
     'No-op if either entity is not a line, they do not intersect within segment bounds, or if the entities are the same.',
-  params: z.object({
-    id: z.string().describe('Id of the line entity to trim.'),
-    boundaryId: z.string().describe('Id of the line entity that acts as the trim boundary.'),
-  }),
-  run: (doc, { id, boundaryId }): CommandResult => moveEndpointToBoundary(doc, 'trim', id, boundaryId),
+  params: z.object({ ...targetParams('trim'), boundaryId: z.string().describe('Id of the line entity that acts as the trim boundary.') }),
+  run: (doc, { id, ids, boundaryId }): CommandResult =>
+    applyToTargets(doc, 'trim', pickTargets(id, ids), (current, target) => moveEndpointToBoundary(current, 'trim', target, boundaryId)),
 });
 
 /**
- * @affects updates 1 line entity (the endpoint closer to the boundary is extended)
- * @invariant both entities must be kind:'line'
- * @failure missing id / wrong kind / parallel lines -> no-op, affected:[]
+ * @affects updates 1..N line entities (for each target, the endpoint closer to the boundary is extended)
+ * @invariant boundary and every target must be kind:'line'; targets are applied in order in one step (multi-pick: partial success)
+ * @failure no target / missing id / wrong kind / parallel lines -> that target refused (all refused -> no-op, affected:[])
  */
 export const extend = defineCommand({
   name: 'extend',
   description:
     'Lengthen a line entity so one of its endpoints meets the infinite extension of a boundary line. ' +
-    'Both id and boundaryId must be line entities. ' +
-    'The endpoint of id that is closer to the intersection with the boundary (extended if necessary) ' +
+    'Boundary and targets must be line entities; pass one target in id or several in ids (multi-pick, applied in order in one step, refused ones skipped and named in the summary and data.results). ' +
+    'The endpoint of each target that is closer to the intersection with the boundary (extended if necessary) ' +
     'is moved to that intersection point. No-op if lines are parallel, entities are missing or not lines, or id === boundaryId.',
   params: z.object({
-    id: z.string().describe('Id of the line entity to extend.'),
+    ...targetParams('extend'),
     boundaryId: z.string().describe('Id of the line entity that acts as the extend boundary.'),
   }),
-  run: (doc, { id, boundaryId }): CommandResult => moveEndpointToBoundary(doc, 'extend', id, boundaryId),
+  run: (doc, { id, ids, boundaryId }): CommandResult =>
+    applyToTargets(doc, 'extend', pickTargets(id, ids), (current, target) => moveEndpointToBoundary(current, 'extend', target, boundaryId)),
 });
