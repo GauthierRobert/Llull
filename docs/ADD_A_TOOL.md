@@ -31,6 +31,8 @@ reserved keys, duplicate ids, dangling references) through `load_document` and f
 summary, or does not re-save to the same text. It also fails by name for a plugin with a `document` extension and no seed: add one row to
 `tests/helpers/pluginSliceSeeds.ts` (a valid document built through real commands, the slice paths, a query and a mutating command).
 
+After adding a command or changing a command's params, run `npm run bindings` (regenerates the typed `CommandMap` in `packages/protocol/src/bindings/`, one file per toolset; `tests/unit/contract/commandBindings.test.ts` fails when stale). On a merge conflict in that folder, re-run it instead of resolving by hand.
+
 Where the details live:
 
 - Step-by-step procedure: `.claude/skills/add-command/SKILL.md`
