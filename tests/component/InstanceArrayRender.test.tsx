@@ -148,7 +148,7 @@ describe('instance arrays in the viewport', () => {
     await unmount();
   });
 
-  it('duplicate of a member-only selection dispatches nothing; delete and move dispatch with the member refs', async () => {
+  it('duplicate of a member selection copies it into an instance (array unchanged); delete and move dispatch with the member refs', async () => {
     const base = arrayDocument([3, 1, 1]);
     const arrayId = Object.keys(base.instanceArrays ?? {})[0]!;
     const member = instanceMemberId(arrayId, 1);
@@ -157,9 +157,12 @@ describe('instance arrays in the viewport', () => {
     const before = useStore.getState().document;
     const dispatch = vi.spyOn(useStore.getState(), 'dispatch');
     duplicateSelection();
-    expect(dispatch).not.toHaveBeenCalled();
-    expect(useStore.getState().document).toBe(before);
+    expect(dispatch).toHaveBeenCalledWith('duplicate_entities', { ids: [member], offset: [3.5, 0, 0] }, { selectAffected: true });
     dispatch.mockRestore();
+    const copied = useStore.getState().document;
+    expect(copied.instanceArrays).toBe(before.instanceArrays);
+    expect(copied.entities[copied.selection[0] as string]).toMatchObject({ kind: 'instance', position: [13.5, 0, 0] });
+    useStore.setState({ document: before });
     moveSelection([5, 0, 0]);
     const moved = useStore.getState().document;
     expect(moved.instanceArrays?.[arrayId]?.omitted).toEqual([1]);

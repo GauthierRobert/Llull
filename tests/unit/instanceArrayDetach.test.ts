@@ -314,11 +314,6 @@ describe('delete_entities / move_entities with member refs', () => {
     const again = ok(result.document, 'move_entities', { ids: result.document.selection, delta: [1, 0, 0] });
     expect(again.document.entities[moved.id]?.position[0]).toBe(21);
   });
-
-  it('duplicate_entities still treats member refs as missing', () => {
-    const { doc, arrayId } = arrayDoc();
-    expectNoOp(execute(doc, 'duplicate_entities', { ids: [ref(arrayId, 0)] }), doc, 'no listed entity exists');
-  });
 });
 
 describe('feature history over member refs (L8)', () => {

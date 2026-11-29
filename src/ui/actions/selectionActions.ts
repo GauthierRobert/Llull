@@ -1,8 +1,9 @@
 // Selection actions shared by toolbar, shortcuts and properties panel: gather params → dispatch.
 
 import { parseInstanceMemberId, selectedEntityIds } from '@core/model/instanceArray';
-import { isSelectableRef } from '@core/geometry/instanceArrays';
-import type { Vec3 } from '@core/model/types';
+import { isSelectableRef, memberAsInstance } from '@core/geometry/instanceArrays';
+import { instanceBoundsFromDoc } from '@core/geometry/bounds';
+import type { CadDocument, Entity, InstanceEntity, Vec3 } from '@core/model/types';
 import { buildingElementOf } from '@aec/index';
 import { rotatedEntityBounds } from '@core/geometry/rotatedBounds';
 import { useStore, useViewportStore } from '@ui/store';
@@ -62,6 +63,13 @@ function partitionSelection(): { elementIds: string[]; entityIds: string[] } | n
   return { elementIds: [...elementIds], entityIds };
 }
 
+/** The `instance` a member ref `<arrayId>#<i>` stands for (not stored), undefined for anything else. */
+function memberEntity(document: CadDocument, id: string): InstanceEntity | undefined {
+  const member = parseInstanceMemberId(id);
+  const array = member === null ? undefined : document.instanceArrays?.[member.arrayId];
+  return member === null || array === undefined ? undefined : (memberAsInstance(array, member.index) ?? undefined);
+}
+
 /** X offset that places copies of the selection clear of the originals. */
 function duplicateOffset(ids: readonly string[]): Vec3 {
   const { document } = useStore.getState();
@@ -69,8 +77,9 @@ function duplicateOffset(ids: readonly string[]): Vec3 {
   let maxX = Number.NEGATIVE_INFINITY;
   for (const id of ids) {
     const entity = document.entities[id];
-    if (entity === undefined) continue;
-    const bounds = rotatedEntityBounds(entity);
+    const member = entity === undefined ? memberEntity(document, id) : undefined;
+    if (entity === undefined && member === undefined) continue;
+    const bounds = member !== undefined ? instanceBoundsFromDoc(member, document) : rotatedEntityBounds(entity as Entity);
     minX = Math.min(minX, bounds.min[0]);
     maxX = Math.max(maxX, bounds.max[0]);
   }
@@ -81,7 +90,7 @@ function duplicateOffset(ids: readonly string[]): Vec3 {
 /** Copies beside the originals in one undo step; a single copy becomes the selection. */
 export function duplicateSelection(): void {
   const state = useStore.getState();
-  const selection = editableSelection();
+  const selection = editableSelection(true);
   if (selection.length === 0) return;
   state.dispatch('duplicate_entities', { ids: selection, offset: duplicateOffset(selection) }, { selectAffected: selection.length === 1 });
 }
