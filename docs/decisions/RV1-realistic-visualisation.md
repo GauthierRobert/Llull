@@ -402,8 +402,9 @@ round trip of instances, hierarchy and appearance, and a pinned sample corpus (s
   is refused; moving the instance is allowed. `build_project` is judged per link on the final document. History meta-commands and replay
   are exempt.
 - Native: `solver/crates/llull-meshtile` (`llull-compute meshtiles`, octree + `llull-meshops` decimation with a vertex-clustering fallback,
-  sampled one-sided error, deterministic; 1M triangles in 4.3 s release) and `llull-meshcodec` (`draco-core` =2.3.3, `meshopt-pure` =1.3.0
-  without SIMD); host ports `server/src/native/meshTilePort.ts`, `meshCodecPort.ts`; route `GET /assets/mesh-tiles/<key>/<file>`; CLI
+  sampled two-sided error, raised for a part that vanished from a tile to `max(size, centre distance + size / 2)` (RV-M56-FU),
+  deterministic; 1M triangles in ~4.5 s release, +5 % over the one-sided error) and `llull-meshcodec` (`draco-core` =2.3.3,
+  `meshopt-pure` =1.3.0 without SIMD); host ports `server/src/native/meshTilePort.ts`, `meshCodecPort.ts`; route `GET /assets/mesh-tiles/<key>/<file>`; CLI
   `file=` fills `fileKey` (mesh asset store) for `link_document` / `refresh_link` when neither `fileKey` nor `text` is given.
 - Viewport (`src/ui/viewport/3d/links/`, `panels/LinkedDocumentsSection.tsx`): overrides (visible, appearance, hidden members); tiled links
   stream by screen-space error (refine above 2 px), frustum-culled, 6 concurrent fetches, 256 MiB LRU per tile set, parents kept until all
@@ -412,7 +413,7 @@ round trip of instances, hierarchy and appearance, and a pinned sample corpus (s
 - VIS-HUMAN (real GPU, not run here): link a model above 200k triangles — streams coarse to fine with no holes, smooth orbit / zoom, a click
   selects the instance, hide and appearance override work, vertex colours match the source; import a glTF with a packed metal-roughness
   texture and an `r`-channel roughness map and check the shading in the viewport and in `render_realistic`.
-- Left (RV-M5-FU / RV-M6-FU): two-sided tile error (small parts can pop in), per-member hiding from the panel, exploded views / floating
+- Left (RV-M5-FU / RV-M6-FU): per-member hiding from the panel, exploded views / floating
   origin on tiled links, a native file-key flow for "Link document…" (the panel reads the file as text), USD concave polygons, USD
   PointInstancer import as an instance array, `draco-core` licence text in the third-party notice.
 

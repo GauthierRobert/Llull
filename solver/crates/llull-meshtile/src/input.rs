@@ -12,7 +12,7 @@ pub const MAX_TILE_TRIANGLES: u32 = 4_194_304;
 /// Most input triangles one job tiles (memory guard: ~200 bytes per triangle while building).
 pub const MAX_INPUT_TRIANGLES: usize = 100_000_000;
 /// Bumped whenever the tile output of the same input changes, so an old store entry is never mistaken for a new build.
-pub const ALGORITHM: &str = "llull-meshtile/1 octree-centroid quadric-or-cluster hausdorff-sampled";
+pub const ALGORITHM: &str = "llull-meshtile/1 octree-centroid quadric-or-cluster hausdorff-two-sided-vanished-bound";
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
