@@ -2,6 +2,7 @@
  * How a site CRS follows a change of the site (`set_site_context`): a site-sourced origin and a default grid rotation are re-derived, an explicit origin is kept.
  * @invariant explicit origin / explicit rotation (and documents without the source fields) are never rewritten
  * @invariant a re-projected origin must stay inside the CRS area of use, else the CRS is kept and the disagreement is reported
+ * @invariant CRS_SITE_DISAGREES only when latitude / longitude changed: a north-angle-only change re-derives a default rotation, never warns
  */
 
 import { findCrs, inAreaOfUse } from '../../lib/crs/epsgTable';
@@ -32,9 +33,9 @@ export function followSiteChange(before: SiteContext, after: SiteContext): SiteC
   const crs = before.crs;
   if (crs === undefined) return null;
   const definition = findCrs(crs.epsg);
-  const moved =
-    before.latitudeDeg !== after.latitudeDeg || before.longitudeDeg !== after.longitudeDeg || before.northAngleDeg !== after.northAngleDeg;
-  if (!moved || definition === undefined || definition.kind === 'geographic') return { crs, note: '' };
+  const located = before.latitudeDeg !== after.latitudeDeg || before.longitudeDeg !== after.longitudeDeg;
+  if ((!located && before.northAngleDeg === after.northAngleDeg) || definition === undefined || definition.kind === 'geographic')
+    return { crs, note: '' };
   const projected = wgs84ToCrs(definition, [after.longitudeDeg, after.latitudeDeg, crs.originHeight]);
   const [longitude, latitude] = crsToWgs84(definition, projected);
   const usable = Number.isFinite(projected[0]) && Number.isFinite(projected[1]) && inAreaOfUse(definition, longitude, latitude);
@@ -56,6 +57,11 @@ export function followSiteChange(before: SiteContext, after: SiteContext): SiteC
     ? wrapDegrees(defaultGridRotation(definition, crs.originGrid, after.northAngleDeg))
     : crs.gridRotationDeg;
   const next: SiteCrs = { ...crs, gridRotationDeg };
+  if (!located)
+    return {
+      crs: next,
+      note: rotationFollows ? ` CRS grid rotation re-derived from the new north angle: ${gridRotationDeg.toFixed(6)} deg.` : '',
+    };
   const distanceM = usable ? Math.hypot(projected[0] - crs.originGrid[0], projected[1] - crs.originGrid[1]) : null;
   if (distanceM !== null && distanceM < 1e-3) return { crs: next, note: '' };
   const message =

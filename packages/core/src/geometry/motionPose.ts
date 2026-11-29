@@ -1,7 +1,7 @@
 /**
  * Keyframes and clips on one document (RV1 RV-M78-FU): the keyframes give every entity its base pose and properties at `t`, the
  * `auto` clips of `document.animations` then act on that posed entity (a spin turns the keyed pose about its keyed position), as a clip
- * acts on a static entity. Pure; the one composition rule behind the viewport player and a future render_animation.
+ * acts on a static entity. Pure; the one composition rule behind the viewport players and the `clips` / `keyframes` sources of render_animation.
  */
 
 import type { CadDocument } from '../model/types';

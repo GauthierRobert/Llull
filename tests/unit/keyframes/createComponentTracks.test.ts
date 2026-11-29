@@ -144,6 +144,32 @@ describe('create_component carries keyframe tracks', () => {
     expect(data?.keyTracks.dangling[0]?.reason).toContain('group was dissolved');
   });
 
+  it('reports the rotation track of a surviving group whose centroid shifts, and leaves it on the group', () => {
+    const grouped = (aPosition: Vec): { doc: CadDocument; a: string; groupId: string } => {
+      const { doc, id: a } = keyedBox({ position: aPosition }, {});
+      const second = execute(doc, 'add_box', { size: [1, 1, 1] });
+      const withGroup = apply(second.document, 'group_entities', { ids: [a, second.affected[0]!] });
+      const groupId = Object.keys(withGroup.groups)[0]!;
+      const keyed = apply(withGroup, 'add_keyframe', { targetId: groupId, property: 'rotation', t: 0, value: [0, 0, 0] });
+      return { doc: apply(keyed, 'add_keyframe', { targetId: groupId, property: 'rotation', t: 1, value: [0, 0, 1] }), a, groupId };
+    };
+    const shifted = grouped([10, 0, 0]);
+    const groupTrack = Object.values(shifted.doc.keyframes!).find((track) => track.targetId === shifted.groupId)!;
+    const result = execute(shifted.doc, 'create_component', { name: 'A', entityIds: [shifted.a] });
+    expect(result.document.groups[shifted.groupId]).toBeDefined();
+    expect(result.document.keyframes?.[groupTrack.id]).toEqual(groupTrack);
+    const data = (result as { data?: { warnings: { code: string; trackIds: string[] }[]; keyTracks: { dangling: { reason: string }[] } } })
+      .data;
+    expect(data?.warnings).toMatchObject([{ code: 'KEY_TRACKS_DANGLING', trackIds: [groupTrack.id] }]);
+    expect(data?.keyTracks.dangling[0]?.reason).toContain('group centroid shifts');
+    expect(result.summary).toContain(`KEY_TRACKS_DANGLING: track(s) [${groupTrack.id}]`);
+
+    const still = grouped([0, 0, 0]);
+    const unshifted = execute(still.doc, 'create_component', { name: 'B', entityIds: [still.a] });
+    expect((unshifted as { data?: unknown }).data).toBeUndefined();
+    expect(unshifted.summary).not.toContain('KEY_TRACKS_DANGLING');
+  });
+
   it('leaves documents without tracks of the moved entities as before (no data)', () => {
     const box = execute(createEmptyDocument(), 'add_box', { size: [1, 1, 1] });
     const result = execute(box.document, 'create_component', { name: 'Plain', entityIds: [box.affected[0]!] });

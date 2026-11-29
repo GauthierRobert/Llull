@@ -98,6 +98,22 @@ describe('set_site_context with a site CRS', () => {
     expect(result.summary).toContain('outside the area of use');
   });
 
+  it('a north-angle-only change re-derives the default rotation of an explicit origin without CRS_SITE_DISAGREES', () => {
+    const doc = withCrs({ origin: { easting: 600000, northing: 5340000 } });
+    const result = execute(doc, 'set_site_context', { ...SITE, northAngleDeg: 10 });
+    const crs = result.document.siteContext?.crs;
+    expect(crs?.originGrid).toEqual([600000, 5340000]);
+    expect(crs?.gridRotationDeg).toBeCloseTo(10 - gridFactors(utm33, ...(lonLat(600000, 5340000) as [number, number])).convergenceDeg, 6);
+    expect((result as Warned).data?.warnings ?? []).toEqual([]);
+    expect(result.summary).not.toContain('CRS_SITE_DISAGREES');
+    expect(result.summary).toContain('CRS grid rotation re-derived');
+
+    const explicitRotation = withCrs({ origin: { easting: 600000, northing: 5340000 }, gridRotationDeg: 3 });
+    const kept = execute(explicitRotation, 'set_site_context', { ...SITE, northAngleDeg: 10 });
+    expect(kept.document.siteContext?.crs).toEqual(explicitRotation.siteContext?.crs);
+    expect(kept.summary).not.toContain('CRS');
+  });
+
   it('a date-time-only change keeps the CRS silently', () => {
     const doc = withCrs();
     const result = execute(doc, 'set_site_context', { ...SITE, dateTime: '2026-12-21T10:00:00+01:00' });

@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { execute } from '@core/commands/registry';
 import { documentAtKeyframes } from '@core/geometry/keyframePose';
+import { documentAtMotion } from '@core/geometry/motionPose';
 import { cameraVerticalFov } from '@core/model/sceneKinds';
 import { createEmptyDocument, type CadDocument } from '@core/model/types';
 import { aimDirection } from '@lib/lookAt';
@@ -129,6 +130,21 @@ describe('render_animation source keyframes', () => {
     expect(run(w.doc, { source: { kind: 'keyframes' }, overlays: { readouts: ['x'] } }).code).toBe('MOV_UNKNOWN_ID');
     expect(run(w.doc, { source: { kind: 'keyframes' }, overlays: { trace: ['ghost'] } }).code).toBe('MOV_UNKNOWN_ID');
     expect(run(w.doc, { source: { kind: 'keyframes', duration: 100 }, fps: 30 }).code).toBe('MOV_FRAME_BUDGET');
+  });
+});
+
+describe('render_animation clips + keyframes compose', () => {
+  it('the clips and keyframes sources both render the keyframe pose with the auto clips acting over it (as the viewport)', () => {
+    const w = world();
+    const doc = apply(w.doc, 'animate', { targetId: w.box, mode: 'spin', speed: 2, channel: 'position', axis: [0, 0, 1] });
+    for (const source of [{ kind: 'clips', duration: 1 }, { kind: 'keyframes' }]) {
+      const { data } = run(doc, { source, overlays: { trace: [w.box] } });
+      const at = (data as unknown as { traces: Record<string, { at: number[][] }> }).traces[w.box]?.at ?? [];
+      expect(at).toHaveLength(11);
+      for (let k = 0; k < 11; k += 1) expect(at[k]).toEqual(documentAtMotion(doc, k / 10).entities[w.box]?.position);
+      expect(at[10]?.[0]).toBeCloseTo(20, 9);
+      expect(at[10]?.[2]).toBeCloseTo(7, 9);
+    }
   });
 });
 

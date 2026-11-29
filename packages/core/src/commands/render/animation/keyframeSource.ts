@@ -1,9 +1,10 @@
-/** The `keyframes` source of render_animation (RV1 RV-M8): the document's keyframe tracks evaluated at t_k = k / fps by `geometry/keyframePose`, as the viewport player does. */
+/** The `keyframes` source of render_animation (RV1 RV-M8): the document's keyframe tracks evaluated at t_k = k / fps by `geometry/keyframePose`, auto clips acting over that pose (`geometry/motionPose`) as in the viewport. */
 
 import type { CadDocument } from '../../../model/types';
 import type { Vec3 } from '../../../model/vectors';
 import { keyframeDuration } from '../../../model/keyframes';
-import { documentAtKeyframes, keyframeAppliesTo, keyframeTracksOf, keyframeValueAt } from '../../../geometry/keyframePose';
+import { documentAtMotion } from '../../../geometry/motionPose';
+import { keyframeAppliesTo, keyframeTracksOf, keyframeValueAt } from '../../../geometry/keyframePose';
 import { frameTime } from './timeline';
 import {
   own,
@@ -62,13 +63,13 @@ export function keyframeSource(doc: CadDocument, input: KeyframeSourceInput, ids
   const documentAt = (frame: number): CadDocument => {
     const known = frames.get(frame);
     if (known !== undefined) return known;
-    const made = documentAtKeyframes(doc, times[frame] ?? 0);
+    const made = documentAtMotion(doc, times[frame] ?? 0);
     frames.clear();
     frames.set(frame, made);
     return made;
   };
   const traces = ids.trace.map((id): TraceTrack => {
-    const at = times.map((t): Vec3 => documentAtKeyframes(doc, t).entities[id]?.position ?? [0, 0, 0]);
+    const at = times.map((t): Vec3 => documentAtMotion(doc, t).entities[id]?.position ?? [0, 0, 0]);
     return { id, path: at, at };
   });
   return { documentAt, timeline, traces, warnings };

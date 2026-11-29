@@ -363,7 +363,9 @@ export function runRenderAnimation(doc: CadDocument, params: Params, ctx: Execut
       motion.warnings,
     );
   const cameraDocumentAt = (frame: number): CadDocument =>
-    source.kind === 'keyframes' ? motion.documentAt(frame) : documentAtKeyframes(motion.documentAt(frame), frame / fps);
+    source.kind === 'keyframes' || source.kind === 'clips'
+      ? motion.documentAt(frame)
+      : documentAtKeyframes(motion.documentAt(frame), frame / fps);
   const plan = buildCameraPlan(request.resolved, analysis.bounds, width, height, fps, frames, cameraDocumentAt);
   const timeline = plan.moves ? motion.timeline.map((entry, k) => ({ ...entry, camera: plan.cameraAt(k) })) : motion.timeline;
   const colorOverrides =

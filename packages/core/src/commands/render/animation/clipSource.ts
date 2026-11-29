@@ -1,8 +1,9 @@
-/** The `clips` source of render_animation (FR-MOV-04): the document's `animate` clips evaluated at t_k by the function the viewport player uses (`geometry/animationPose`). */
+/** The `clips` source of render_animation (FR-MOV-04): the document's `animate` clips evaluated at t_k over the keyframe pose, as the viewport players compose them (`geometry/motionPose`). */
 
 import type { CadDocument } from '../../../model/types';
 import type { Vec3 } from '../../../model/vectors';
-import { animationPoseAt, animationScalar, documentAtAnimation } from '../../../geometry/animationPose';
+import { animationScalar } from '../../../geometry/animationPose';
+import { documentAtMotion } from '../../../geometry/motionPose';
 import { RAD_TO_DEG } from './readouts';
 import { frameTime } from './timeline';
 import {
@@ -63,8 +64,8 @@ export function clipSource(doc: CadDocument, input: ClipSourceInput, ids: Overla
     }),
   );
   const traces = ids.trace.map((id): TraceTrack => {
-    const at = times.map((t): Vec3 => animationPoseAt(doc, t)[id]?.position ?? doc.entities[id]?.position ?? [0, 0, 0]);
+    const at = times.map((t): Vec3 => documentAtMotion(doc, t).entities[id]?.position ?? [0, 0, 0]);
     return { id, path: at, at };
   });
-  return { documentAt: (frame) => documentAtAnimation(doc, times[frame] ?? 0), timeline, traces, warnings };
+  return { documentAt: (frame) => documentAtMotion(doc, times[frame] ?? 0), timeline, traces, warnings };
 }
