@@ -11,6 +11,7 @@ import type { ExternalBody } from '@aec/industrial/clash/clashSources';
 import { findClashes } from '@aec/industrial/clash/clash';
 import type { OrientedBox } from '@aec/industrial/clash/clashBoxes';
 import { meshHitsBox, type Placement, type Prototype } from '@aec/industrial/clash/clashNarrow';
+import { applyEulerXYZ } from '@lib/eulerRotation';
 import { apply, ok } from '../helpers/commandAssertions';
 import { expectPure } from '../helpers/expectNoOp';
 
@@ -178,7 +179,43 @@ describe('check_clashes narrow phase for members', () => {
     expect(meshHitsBox(tri([0, 0, 0, 3, 0, 0, 6, 0, 0]), identity, box, 0, { remaining: 10 })).toBe(true);
   });
 
-  it('fuzz: a random triangle with a sample point strictly inside the box is never reported apart', () => {
+  /** Area of the triangle `v` clipped to the box `[-1, 1]^3` (Sutherland-Hodgman against the 6 planes). */
+  const clippedArea = (v: number[]): number => {
+    let polygon: number[][] = [v.slice(0, 3), v.slice(3, 6), v.slice(6, 9)];
+    for (let axis = 0; axis < 3; axis++)
+      for (const sign of [1, -1]) {
+        const out: number[][] = [];
+        const dist = (p: number[]): number => 1 - sign * (p[axis] as number);
+        polygon.forEach((p, i) => {
+          const q = polygon[(i + 1) % polygon.length] as number[];
+          const [dp, dq] = [dist(p), dist(q)];
+          if (dp >= 0) out.push(p);
+          if (dp >= 0 !== dq >= 0) {
+            const t = dp / (dp - dq);
+            out.push(p.map((c, k) => c + t * ((q[k] as number) - c)));
+          }
+        });
+        polygon = out;
+        if (polygon.length < 3) return 0;
+      }
+    let area = 0;
+    const o = polygon[0] as number[];
+    for (let i = 1; i + 1 < polygon.length; i++) {
+      const [p, q] = [polygon[i] as number[], polygon[i + 1] as number[]];
+      const [ux, uy, uz, wx, wy, wz] = [
+        (p[0] as number) - (o[0] as number),
+        (p[1] as number) - (o[1] as number),
+        (p[2] as number) - (o[2] as number),
+        (q[0] as number) - (o[0] as number),
+        (q[1] as number) - (o[1] as number),
+        (q[2] as number) - (o[2] as number),
+      ];
+      area += Math.hypot(uy * wz - uz * wy, uz * wx - ux * wz, ux * wy - uy * wx) / 2;
+    }
+    return area;
+  };
+
+  it('fuzz against an exact clip: a triangle whose clipped area exceeds 1e-6 is never reported apart (random, and grazing a face, edge or corner)', () => {
     let seed = 20260101;
     const next = (): number => {
       seed = (seed * 1664525 + 1013904223) % 4294967296;
@@ -186,23 +223,57 @@ describe('check_clashes narrow phase for members', () => {
     };
     const box = boxAt([0, 0, 0], 1);
     let referenceHits = 0;
-    for (let n = 0; n < 3000; n++) {
-      const v = Array.from({ length: 9 }, () => next() * 6 - 3);
-      let inside = false;
-      for (let i = 0; i <= 24 && !inside; i++)
-        for (let j = 0; i + j <= 24 && !inside; j++) {
-          const [a, b] = [i / 24, j / 24];
-          inside = [0, 1, 2].every(
-            (k) => Math.abs(a * (v[k] as number) + b * (v[3 + k] as number) + (1 - a - b) * (v[6 + k] as number)) < 0.98,
-          );
-        }
-      const tri: Prototype = { triangles: Float64Array.from(v), solidEnds: [1], scale: [1, 1, 1] };
-      if (inside) {
+    for (let n = 0; n < 6000; n++) {
+      let v = Array.from({ length: 9 }, () => next() * 6 - 3);
+      if (n % 2 === 1) {
+        // near a face (one axis), edge (two) or corner (three): every vertex is pulled to a plane that dips 1e-6..1e-2 into the box
+        const depth = 10 ** (-6 + next() * 4);
+        const axes = [0, 1, 2].filter((k) => k === n % 3 || next() < (n % 6 < 3 ? 0 : 0.5));
+        v = v.map((c, i) =>
+          axes.includes(i % 3) ? (Math.sign(c) || 1) * (1 + 3 * next() * 0.001 - depth) + (i < 3 ? 0 : (next() - 0.5) * 0.5) : c,
+        );
+      }
+      const area = clippedArea(v);
+      if (area > 1e-6) {
         referenceHits += 1;
-        expect(meshHitsBox(tri, identity, box, 0, { remaining: 10 }), `triangle ${v.join(',')}`).toBe(true);
+        const tri: Prototype = { triangles: Float64Array.from(v), solidEnds: [1], scale: [1, 1, 1] };
+        expect(meshHitsBox(tri, identity, box, 0, { remaining: 10 }), `triangle ${v.join(',')} area ${area}`).toBe(true);
       }
     }
-    expect(referenceHits).toBeGreaterThan(200);
+    expect(referenceHits).toBeGreaterThan(500);
+  });
+
+  it('a large triangle in a plane just outside the box corner is separated by the plane axis alone', () => {
+    const tri: Prototype = {
+      triangles: Float64Array.from([4, -0.4, -0.4, -0.4, 4, -0.4, -0.4, -0.4, 4, 4, -0.4, -0.4, -0.4, 4, -0.4, -0.4, -0.4, 4]),
+      solidEnds: [2],
+      scale: [1, 1, 1],
+    };
+    expect(meshHitsBox(tri, identity, boxAt([0, 0, 0], 1), 0, { remaining: 10 })).toBe(false);
+    expect(meshHitsBox(tri, identity, boxAt([0, 0, 0], 1.2), 0, { remaining: 10 })).toBe(true);
+  });
+
+  it('a small box at the centre of a big cube at a random rotation is always found (ray never grazes a shared edge into a double count)', () => {
+    const mesh = componentTriangles(library(), 'big', 100) as NonNullable<ReturnType<typeof componentTriangles>>;
+    const prototype: Prototype = { ...mesh, scale: [1, 1, 1] };
+    let seed = 99;
+    const next = (): number => {
+      seed = (seed * 1664525 + 1013904223) % 4294967296;
+      return seed / 4294967296;
+    };
+    let misses = 0;
+    for (let n = 0; n < 200; n++) {
+      const rotation: [number, number, number] = [next() * 6.28, next() * 6.28, next() * 6.28];
+      const o: [number, number, number] = [0, 0, 0];
+      const axes: [[number, number, number], [number, number, number], [number, number, number]] = [
+        applyEulerXYZ([1, 0, 0], o, rotation),
+        applyEulerXYZ([0, 1, 0], o, rotation),
+        applyEulerXYZ([0, 0, 1], o, rotation),
+      ];
+      if (meshHitsBox(prototype, { origin: o, axes }, { center: o, axes, half: [10, 10, 10] }, 0, { remaining: 1000 }) !== true)
+        misses += 1;
+    }
+    expect(misses).toBe(0);
   });
 
   it('a rotated, non-uniformly scaled array with an offset child: one member hit and one near miss against a wall', () => {

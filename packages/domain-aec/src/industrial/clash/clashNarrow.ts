@@ -86,7 +86,8 @@ function rayCrosses(v: Float64Array): boolean {
   if (area === 0) return false;
   // counter-clockwise order: a, b, c, or a, c, b when the area is negative
   const [y1, z1, y2, z2] = area > 0 ? [by, bz, cy, cz] : [cy, cz, by, bz];
-  const edge = (py: number, pz: number, qy: number, qz: number): number => (qy - py) * (0 - pz) - (qz - pz) * (0 - py);
+  // exactly antisymmetric (edge(p, q) = -edge(q, p) bit for bit): a shared edge is owned by exactly one of its two triangles
+  const edge = (py: number, pz: number, qy: number, qz: number): number => py * qz - pz * qy;
   const side = (py: number, pz: number, qy: number, qz: number): boolean => {
     const value = edge(py, pz, qy, qz);
     return value > 0 || (value === 0 && ownsEdge(py, pz, qy, qz));

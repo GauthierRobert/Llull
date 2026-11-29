@@ -233,6 +233,7 @@ export function findClashes(
 
 /**
  * @affects none; data = { clashes: Clash[], connectedSkipped: number }
+ * @invariant cost: when a component of an instance array holds a stored mesh, `readsMeshTriangles` makes the host load the asset-backed meshes of the whole document once (the default scope), not only that component's
  * @invariant reads prototype triangles only when a component of an instance array holds a stored mesh (readsMeshTrianglesWhen)
  * @invariant members of instance arrays (not the hosts in `connectedTo`) take part as hard-clash bodies (ids `<arrayId>#<index>`) against building solids, source solid bodies and members of other arrays; never within one array; skipped when `levelId` is given
  * @failure unknown level / negative tolerance -> no data

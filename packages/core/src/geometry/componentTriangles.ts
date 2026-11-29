@@ -1,7 +1,7 @@
 /**
  * Component-space triangles of an instance-array prototype (VIS1 clash narrow phase): the tessellation of the component's 3D solids, one range per solid.
  * @invariant null when the component is missing, has no triangulable solid, nests an instance or holds a sheet, or exceeds `maxTriangles`; the caller then keeps box fidelity.
- *   A stored mesh larger than the cap is refused before it is tessellated
+ *   A stored mesh larger than the cap is refused before it is tessellated; a parametric solid is tessellated first and then counted (its triangle count is bounded by its segment parameters, so the work is small)
  */
 
 import type { CadDocument } from '../model/types';
