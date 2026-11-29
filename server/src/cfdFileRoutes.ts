@@ -8,12 +8,12 @@
 import { readFile, stat } from 'node:fs/promises';
 import { Router, type RequestHandler } from 'express';
 import { defaultFeArtifactStore } from './fea/artifactStore';
-import { cfdFileStore, hashFile, readHead } from './cfd/fileStore';
+import { cfdFileStore, hashFile, MAX_CFD_FILE_BYTES, readHead } from './cfd/fileStore';
 import { guardRead } from './security';
 
 const HASH = /^[0-9a-f]{64}$/;
 /** Named cap: the largest result file served (a slice is at most 512 x 512 floats; streamlines at most 4096 seeds of 20000 steps). */
-export const MAX_CFD_FILE_BYTES = 64 * 1024 * 1024;
+export { MAX_CFD_FILE_BYTES };
 const MAGICS = ['LLSL', 'LLST'];
 
 export function buildCfdFileRouter(restLimiter: RequestHandler): Router {

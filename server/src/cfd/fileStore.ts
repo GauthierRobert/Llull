@@ -6,10 +6,13 @@
  */
 
 import { createHash, randomUUID } from 'node:crypto';
-import { createReadStream, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { appendFileSync, createReadStream, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { copyFile, link, open, rename, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { sha256Hex } from '../sha256';
+
+/** Largest small file (slice / streamlines) a reader loads whole: the backend serves and the overlay draws files of at most this many bytes. */
+export const MAX_CFD_FILE_BYTES = 64 * 1024 * 1024;
 
 const HASH = /^[0-9a-f]{64}$/;
 
@@ -26,6 +29,10 @@ export interface CfdFileStore {
    * first: nothing is copied for a file the caller rejects). Idempotent; concurrent stores of the same content both succeed.
    */
   putFile(source: string, known: StoredFile): Promise<StoredFile>;
+  /** Records that the query `kind` of result `resultsHash` stored `hash` (append-only `<hash>.owners`, idempotent). */
+  tag(hash: string, resultsHash: string, kind: 'slice' | 'streamlines'): void;
+  /** The (resultsHash, kind) pairs recorded by `tag`. */
+  owners(hash: string): ReadonlyArray<{ readonly resultsHash: string; readonly kind: 'slice' | 'streamlines' }>;
   /** The verified bytes of a small stored file, or null when absent or damaged. */
   get(hash: string): Buffer | null;
   /** Path of a stored file, or null when absent (its content is checked by whoever reads it). */
@@ -74,6 +81,7 @@ export async function linkOrCopy(source: string, target: string): Promise<void> 
 export function cfdFileStore(artifactDirectory: string): CfdFileStore {
   const directory = path.join(artifactDirectory, 'cfd-files');
   const fileOf = (hash: string): string => path.join(directory, `${hash}.bin`);
+  const ownersOf = (hash: string): string => path.join(directory, `${hash}.owners`);
   return {
     directory,
     put(bytes) {
@@ -114,6 +122,24 @@ export function cfdFileStore(artifactDirectory: string): CfdFileStore {
         return sha256Hex(bytes) === hash ? bytes : null;
       } catch {
         return null;
+      }
+    },
+    tag(hash, resultsHash, kind) {
+      if (!HASH.test(hash) || !HASH.test(resultsHash)) return;
+      if (this.owners(hash).some((owner) => owner.resultsHash === resultsHash && owner.kind === kind)) return;
+      appendFileSync(ownersOf(hash), `${resultsHash} ${kind}\n`);
+    },
+    owners(hash) {
+      if (!HASH.test(hash)) return [];
+      try {
+        return readFileSync(ownersOf(hash), 'utf8')
+          .split('\n')
+          .flatMap((line) => {
+            const [resultsHash = '', kind] = line.split(' ');
+            return HASH.test(resultsHash) && (kind === 'slice' || kind === 'streamlines') ? [{ resultsHash, kind }] : [];
+          });
+      } catch {
+        return [];
       }
     },
     pathOf(hash) {

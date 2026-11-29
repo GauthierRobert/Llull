@@ -100,6 +100,7 @@ export async function runCfdQuery(
   const answered = parseFlowQueryAnswer(op, text, new Uint8Array(file));
   if (typeof answered === 'string') return fail(tool, 'CFD_SOLVER_FAILED', answered, [caseId]);
   const stored = output === null ? null : { sha256: files.put(file), bytes: file.length };
+  if (stored !== null && (op === 'slice' || op === 'streamlines')) files.tag(stored.sha256, input.resultsHash, op);
   const report = flowQueryReport(input, answered, stored);
   const warnings = run.warnings.map((entry) => `${entry.code}: ${entry.message}`).join('; ');
   return {
