@@ -12,7 +12,7 @@ import type { JsonObject } from '../helpers/gltfFixtures';
 
 const doc0 = createEmptyDocument();
 const run = (file: Uint8Array, extra: Record<string, unknown> = {}, ctx?: ExecutionContext): CommandResult =>
-  execute(doc0, 'import_gltf', { dataBase64: uint8ArrayToBase64(file), ...extra }, ctx);
+  execute(doc0, 'import_gltf', { dataBase64: uint8ArrayToBase64(file), scale: 1, upAxis: 'z', ...extra }, ctx);
 const meshes = (result: CommandResult): MeshSolidEntity[] =>
   result.document.order.map((id) => result.document.entities[id] as MeshSolidEntity);
 const floatBytes = (values: readonly number[]): Uint8Array => {
@@ -277,5 +277,27 @@ describe('import_gltf: hierarchy, lights, cameras', () => {
       'GLTF_OBJECT_SKIPPED',
       'GLTF_OBJECT_SKIPPED',
     ]);
+  });
+
+  it('places lights and cameras through the document frame by default (glTF +Y up metres -> llull Z-up millimetres)', () => {
+    const bin = new GltfBin();
+    const parts = {
+      scenes: [{ nodes: [0, 1, 2] }],
+      nodes: [
+        { name: 'sun', translation: [0, 5, 0], extensions: { KHR_lights_punctual: { light: 0 } } },
+        { name: 'cam', translation: [1, 2, 3], camera: 0 },
+        { name: 'body', mesh: 0 },
+      ],
+      meshes: [{ primitives: [tri(bin)] }],
+      cameras: [{ type: 'perspective', perspective: { yfov: 0.5, znear: 0.1, aspectRatio: 2 } }],
+      extensions: { KHR_lights_punctual: { lights: [{ type: 'directional', intensity: 683 }] } },
+    };
+    const framed = execute(doc0, 'import_gltf', { dataBase64: uint8ArrayToBase64(bin.glb(parts)) });
+    const entities = framed.document.order.map((id) => framed.document.entities[id]!);
+    const sun = entities.find((e): e is LightEntity => e.kind === 'light');
+    const cam = entities.find((e): e is CameraEntity => e.kind === 'camera');
+    // (x, y, z) m -> (x, -z, y) mm: 5 m up in glTF is 5000 mm up (+Z) in llull
+    expect(sun?.position.map((v) => +v.toFixed(6))).toEqual([0, 0, 5000]);
+    expect(cam?.position.map((v) => +v.toFixed(6))).toEqual([1000, -3000, 2000]);
   });
 });

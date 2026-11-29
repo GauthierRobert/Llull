@@ -4,6 +4,7 @@ import type { CommandResult, ExecutionContext } from '../types';
 import { currentContext } from '../context';
 import { defineCommand, z } from '../schema';
 import { base64ToUint8Array } from '../../lib/base64';
+import { toMetres } from '../../model/units';
 import { MAX_IMPORT_BYTES } from '../limits';
 import { codedRejection } from '../noop';
 import { readGltfFile } from './gltfContainer';
@@ -20,7 +21,8 @@ const MAX_BASE64_CHARS = Math.ceil((MAX_IMPORT_BYTES * 4) / 3) + 4;
  * @affects creates one mesh entity per plain mesh primitive (uvs / normals / appearance when the file has them) and one instance entity per instanced TRS (scene
  *   order); one component per instanced mesh; one entity group per named node with >= 2 placements below it (hierarchy keep); light / camera entities for
  *   KHR_lights_punctual lights and perspective cameras; textures in doc.appearance (stored through ctx.imageAssets)
- * @invariant coordinates are kept as in the file (glTF Y-up is not converted; `scale` multiplies lengths); a node hierarchy is composed into world transforms
+ * @invariant glTF is +Y up / metres: by default the file is rotated into the model's Z-up frame ((x, y, z) -> (x, -z, y), the inverse of export_gltf) and
+ *   metres are converted to document units (`scale` overrides that factor; upAxis "z" skips the rotation); a node hierarchy is composed into world transforms
  * @invariant ids are minted by nextId: file ids (extras.llullIds / llullIdRuns) are ignored
  * @invariant identical glTF materials share one appearance; KHR_texture_transform is baked into the stored uvs; v is flipped (llull: image row 0 at v = 1)
  * @invariant a file with no compressed geometry never touches ctx.meshCodec; a compressed one makes exactly ONE decode call
@@ -46,7 +48,9 @@ export const importGltf = defineCommand({
     'hierarchy "keep" (default) makes one entity group (group_entities model) per NAMED glTF node with at least 2 entities below it, in the node\'s subtree order, so a parent group ' +
     'also holds its children\'s entities (groups do not nest in llull: nesting is the member overlap); "flatten" imports no groups. KHR_lights_punctual lights (directional = sun, point, spot) and perspective ' +
     'cameras of nodes become light / camera entities (candela and lux converted with 683 lm/W; orthographic cameras are warned GLTF_OBJECT_SKIPPED). Entity ids are minted fresh; the llullIds extras of ' +
-    'export_gltf are ignored. Coordinates are NOT converted (glTF Y-up stays Y-up, as export_gltf writes llull Z-up unchanged); pass scale: 1000 to read a file in metres into a millimetre document. ' +
+    'export_gltf are ignored. The file is converted into the document frame: glTF is +Y up and metres, so it is rotated to llull Z-up ((x, y, z) -> (x, -z, y)) and scaled ' +
+    'from metres to document units (x1000 in a millimetre document); export_gltf writes the exact inverse, so export -> import round-trips and a Blender / three.js file ' +
+    'lands upright at real size. Override with scale (metres per file unit -> multiplier) and upAxis "z" for a file already in Z-up. ' +
     'Supported: triangle lists (other primitive modes are counted as skipped), UNSIGNED_BYTE / SHORT / INT indices, strided buffer views. Refused: external buffer URIs ' +
     '(GLTF_EXTERNAL_URI: nothing outside the file is ever read), required extensions outside the list above (GLTF_EXTENSION_REQUIRED), ' +
     'inconsistent accessors or out-of-range indices (GLTF_BAD_ACCESSOR), broken JSON / GLB structure (GLTF_MALFORMED), ' +
@@ -72,7 +76,15 @@ export const importGltf = defineCommand({
       .positive()
       .finite()
       .optional()
-      .describe('Multiplier applied to every length of the file (default 1). glTF is in metres: 1000 imports into a millimetre document.'),
+      .describe(
+        'Multiplier applied to every length of the file. Default: metres to document units (1000 for mm, 1 for m, 39.37 for in); glTF is in metres. Give 1 to keep file numbers.',
+      ),
+    upAxis: z
+      .enum(['y', 'z'])
+      .optional()
+      .describe(
+        'Up axis of the file. "y" (default, the glTF spec) rotates the file into the llull Z-up frame; "z" keeps coordinates as they are.',
+      ),
     hierarchy: z
       .enum(['keep', 'flatten'])
       .optional()
@@ -99,7 +111,11 @@ export const importGltf = defineCommand({
       if (params.dataBase64 !== undefined && bytes === null) return refuse('GLTF_MALFORMED', 'dataBase64 is not valid base64');
       const file = readGltfFile(bytes === null ? { text: params.text ?? '' } : { bytes });
       const reader = openGltf(file, context.meshCodec);
-      const plan = planGltfScene(reader, { scale: params.scale ?? 1, hierarchy: params.hierarchy ?? 'keep' });
+      const plan = planGltfScene(reader, {
+        scale: params.scale ?? 1 / toMetres(doc, 1),
+        hierarchy: params.hierarchy ?? 'keep',
+        yUp: params.upAxis !== 'z',
+      });
       if (plan.placements.length === 0)
         return refuse('GLTF_NO_GEOMETRY', `the scene holds no triangle mesh (${plan.skippedPrimitives} non-triangle primitive(s) skipped)`);
       const wanted = new Set<string>();

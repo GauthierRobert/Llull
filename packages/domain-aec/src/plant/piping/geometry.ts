@@ -10,6 +10,7 @@ import type { PartPort, PipeLine, RoutedPart } from '@aec/plant/types';
 import { circlePolygon } from '@lib/arc';
 import { eulerFromAxes } from '@lib/eulerRotation';
 import { add3, cross3, dot3, len3, scale3, sub3 } from '@lib/vec3';
+import { outwardProfile } from '../../shared/revolutionWinding';
 import { unitVector } from './legs';
 
 export const PIPE_LAYER_ID = 'layer-P-PIPE';
@@ -61,7 +62,7 @@ export function entityOf(
     color: COLORS[layerId],
     name: `${label} ${part.id} ${line.lineNumber}`,
     tags: [`piping:${line.id}`, `piping-run:${part.runId}`, `piping-part:${part.kind}`],
-    profile,
+    profile: outwardProfile(profile),
     axis: [0, 0, 1],
     angle,
     segments,

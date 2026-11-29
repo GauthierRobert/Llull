@@ -39,21 +39,6 @@ using namespace import;
 
 namespace {
 
-std::string name_of(const TDF_Label &label) {
-  Handle(TDataStd_Name) name;
-  if (label.IsNull() || !label.FindAttribute(TDataStd_Name::GetID(), name)) return "";
-  return utf8_of(name->Get());
-}
-
-std::string hex_of(const Quantity_Color &color) {
-  double red = 0, green = 0, blue = 0;
-  color.Values(red, green, blue, Quantity_TOC_sRGB);
-  char text[8];
-  std::snprintf(text, sizeof(text), "#%02x%02x%02x", static_cast<int>(red * 255 + 0.5), static_cast<int>(green * 255 + 0.5),
-                static_cast<int>(blue * 255 + 0.5));
-  return text;
-}
-
 class TreeReader {
  public:
   TreeReader(const Handle(TDocStd_Document) & document, const Options &options)
@@ -169,8 +154,8 @@ class TreeReader {
 
   std::string colour_of(const TDF_Label &label, const TopoDS_Shape &shape) const {
     Quantity_Color color;
-    if (colors_->GetColor(label, XCAFDoc_ColorSurf, color) || colors_->GetColor(label, XCAFDoc_ColorGen, color)) return hex_of(color);
-    if (!shape.IsNull() && colors_->GetColor(shape, XCAFDoc_ColorSurf, color)) return hex_of(color);
+    if (colors_->GetColor(label, XCAFDoc_ColorSurf, color) || colors_->GetColor(label, XCAFDoc_ColorGen, color)) return xde_hex_of(color);
+    if (!shape.IsNull() && colors_->GetColor(shape, XCAFDoc_ColorSurf, color)) return xde_hex_of(color);
     return "";
   }
 
@@ -219,7 +204,7 @@ class TreeReader {
     known_[key] = index;
     products_.emplace_back();
     labels_.push_back(label);
-    products_[index].name = name_of(label);
+    products_[index].name = xde_label_name(label);
     products_[index].assembly = XCAFDoc_ShapeTool::IsAssembly(label);
     products_[index].color = colour_of(label, XCAFDoc_ShapeTool::GetShape(label));
     Handle(TColStd_HSequenceOfExtendedString) layer_names;
@@ -243,7 +228,7 @@ class TreeReader {
         TDF_Label referred;
         if (!XCAFDoc_ShapeTool::GetReferredShape(component, referred)) continue;
         const int child = visit(referred);
-        std::string name = name_of(component);
+        std::string name = xde_label_name(component);
         if (name.empty()) name = products_[child].name;
         occurrences_.push_back({index, child, name, XCAFDoc_ShapeTool::GetLocation(component).Transformation()});
       }
@@ -278,7 +263,7 @@ class TreeReader {
       TDF_Label sub;
       std::string name, color;
       if (shapes_->FindSubShape(label, solids(i), sub)) {
-        name = name_of(sub);
+        name = xde_label_name(sub);
         color = colour_of(sub, solids(i));
       }
       if (name.empty() && solids.Extent() == 1) name = products_[index].name;

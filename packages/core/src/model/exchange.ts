@@ -17,6 +17,8 @@ export interface EmbeddedGvp {
 export type GvpBand = 'green' | 'yellow' | 'red' | 'not-checkable';
 
 export interface GvpComparison {
+  /** Product the values belong to (set by the export self-check, where several products share a file). */
+  readonly product?: string;
   readonly property: 'volume' | 'area' | 'centroid';
   readonly sender: number | Vec3;
   readonly receiver: number | Vec3;

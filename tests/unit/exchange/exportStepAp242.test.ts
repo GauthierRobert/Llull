@@ -337,6 +337,41 @@ describe('export_step_ap242: unverified imported bodies (TR-XCH-26)', () => {
   });
 });
 
+describe('export_step_ap242: diagnostics', () => {
+  it('names the products whose self-check comparison is red, with property and both values', () => {
+    const result = run(
+      boxes(),
+      'export_step_ap242',
+      {},
+      {
+        writeStep: (request) =>
+          fakeStepText(
+            request.products.map((product) => ({
+              name: product.name,
+              volume: 1,
+              area: product.validation!.area,
+              centroid: product.validation!.centroid,
+            })),
+          ),
+      },
+    ).result;
+    expect(result.error?.code).toBe('XCH_SELFCHECK_RED');
+    expect(result.summary).toMatch(/red comparison\(s\): Plate volume: model 6000 vs file 1/);
+  });
+
+  it('reports a write stopped at the kernel deadline as KRN_TIMEOUT, not as an unavailable writer', () => {
+    const fake = fakeXdeKernel({ writeStep: () => null });
+    const kernel: GeometryKernel = {
+      ...fake.kernel,
+      lastRefusal: () => 'KRN_TIMEOUT: writeExchange ran past its 1200000 ms deadline; raise LLULL_OCC_EXCHANGE_TIMEOUT_MS',
+    };
+    const result = execute(boxes(), 'export_step_ap242', {}, ctxOf(kernel));
+    expect(result.error?.code).toBe('KRN_TIMEOUT');
+    expect(result.summary).toContain('LLULL_OCC_EXCHANGE_TIMEOUT_MS');
+    expect(result.affected).toEqual([]);
+  });
+});
+
 describe('export_step_ap242 through the XDE writer (TR-XCH-19)', () => {
   it('keeps the legacy data shape in AP214 without validation properties', () => {
     const { doc } = assemblyDoc();

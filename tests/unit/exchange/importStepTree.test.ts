@@ -471,6 +471,17 @@ describe('verify_exchange_file', () => {
     expect(dataOfVerify(unknownUnit).reviewRequired.value).toBe(false);
   });
 
+  it('counts IGES colours (314) and name properties (406 form 15) as read, other properties as untranslated', () => {
+    const iges = fakeIgesText([186, 514, 314, 314, { type: 406, form: 15 }, { type: 406, form: 15 }, { type: 406, form: 1 }], {
+      unitFlag: 2,
+    });
+    const result = verify({ text: iges });
+    expect(result.data).toMatchObject({ format: 'iges', untranslated: { '406 property': 1 } });
+    const ownExport = verify({ text: fakeIgesText([186, 514, 314, { type: 406, form: 15 }], { unitFlag: 2 }) });
+    expect(codesOf(ownExport)).not.toContain('XCH_IGES_UNTRANSLATED');
+    expect(dataOfVerify(ownExport).reviewRequired.value).toBe(false);
+  });
+
   it('refuses unreadable input with a code and leaves the document alone', () => {
     const doc = createEmptyDocument();
     const refuse = (params: Record<string, unknown>, code: string): void => {

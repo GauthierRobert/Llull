@@ -195,7 +195,7 @@ describe('import_gltf: materials', () => {
         attributes: { NORMAL: bin.floats([0, 0, 1, 0, 0, 1, 1, 1, 0], 'VEC3'), TEXCOORD_0: bin.floats([0, 0, 1, 0, 0, 1], 'VEC2') },
       }),
     });
-    const imported = execute(doc0, 'import_gltf', { dataBase64: file });
+    const imported = execute(doc0, 'import_gltf', { dataBase64: file, scale: 1, upAxis: 'z' });
     expect(imported.summary).toContain('Imported');
     const entity = mesh(imported);
     expect(entity.mesh.uvs).toEqual([0, 1, 1, 1, 0, 0]);
@@ -206,7 +206,7 @@ describe('import_gltf: materials', () => {
       json: { nodes: [{ name: 'tri', mesh: 0, scale: [-1, 1, 1] }] },
       setup: (bin) => ({ attributes: { NORMAL: bin.floats([1, 0, 0, 1, 0, 0, 1, 0, 0], 'VEC3') } }),
     });
-    const flipped = mesh(execute(doc0, 'import_gltf', { dataBase64: mirrored }));
+    const flipped = mesh(execute(doc0, 'import_gltf', { dataBase64: mirrored, scale: 1, upAxis: 'z' }));
     expect(flipped.mesh.normals!.slice(0, 3)).toEqual([-1, 0, 0]);
     expect(flipped.mesh.indices).toEqual([0, 2, 1]);
   });

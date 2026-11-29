@@ -96,6 +96,8 @@ mod mesh_tests;
 #[cfg(test)]
 mod naming_tests;
 #[cfg(test)]
+mod sewn_solid_tests;
+#[cfg(test)]
 mod test_bridge;
 #[cfg(test)]
 mod wrap_tests;

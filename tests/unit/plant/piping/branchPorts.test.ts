@@ -188,7 +188,7 @@ describe('display entities of incomplete M2 parts', () => {
   it('draws a valve stem to the catalogue stem height when the row has one', () => {
     const tall = partEntities({ ...valve, dims: { ...valve.dims, stemHeight: 500 } }, lineOf(v.doc));
     const stem = tall.find((entity) => entity.id.endsWith('/stem'));
-    expect(stem?.kind === 'revolution' && stem.profile[2]?.[1]).toBe(500);
+    expect(stem?.kind === 'revolution' && stem.profile.reduce((top, [, axial]) => Math.max(top, axial), 0)).toBe(500);
   });
 
   it('draws a reducer as a frustum from the big to the small end; nothing without its two outside diameters', () => {

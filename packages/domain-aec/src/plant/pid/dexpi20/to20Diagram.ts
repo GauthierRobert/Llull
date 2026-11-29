@@ -1,7 +1,32 @@
 /** The `Core/Diagram` written next to the DEXPI 2.0 plant model: item shapes, node positions, pipe and signal routes, flow arrows, border (plant 04 PID §6.3). */
 
 import { el, type XNode } from '../export/xmlWrite';
-import { attrOf, childrenOf, components, dataPoint, dataString, dataTyped, object, references } from './to20Nodes';
+import { attrOf, childrenOf, components, dataPoint, dataReference, dataString, dataTyped, object, references } from './to20Nodes';
+
+const colour = (r: string, g: string, b: string): XNode =>
+  el(
+    'AggregatedDataValue',
+    [['type', 'Core/Diagram.Color']],
+    [dataTyped('B', 'Integer', b), dataTyped('G', 'Integer', g), dataTyped('R', 'Integer', r)],
+  );
+
+/** The mandatory `Stroke` of a line primitive: thin solid black (pipe class and signal styles are not part of the file). */
+const stroke = (): XNode =>
+  el(
+    'Data',
+    [['property', 'Stroke']],
+    [
+      el(
+        'AggregatedDataValue',
+        [['type', 'Core/Diagram.Stroke']],
+        [
+          el('Data', [['property', 'Color']], [colour('0', '0', '0')]),
+          dataReference('DashStyle', 'Core/Diagram.DashStyle.Solid'),
+          dataTyped('Width', 'Double', '0.25'),
+        ],
+      ),
+    ],
+  );
 
 export interface Placement {
   readonly x: string;
@@ -91,6 +116,7 @@ export function connectorLine(
         ]),
     ...(fromNode && source !== undefined ? references('Source', [source.position]) : []),
     ...(toNode && target !== undefined ? references('Target', [target.position]) : []),
+    stroke(),
   ]);
 }
 
@@ -108,23 +134,40 @@ export function border(width: string, height: string): XNode {
   return object(
     'Core/Diagram.Border',
     undefined,
-    components('Elements', [object('Core/Diagram.PolyLine', undefined, [el('Data', [['property', 'Points']], points)])]),
+    components('Elements', [object('Core/Diagram.PolyLine', undefined, [el('Data', [['property', 'Points']], points), stroke()])]),
   );
 }
 
 /** The diagram object (named after the drawing) and the one-shape catalogue the shape usages refer to. */
-export function diagramComponents(groups: readonly XNode[], name: string | undefined, shape: string): XNode[] {
+export function diagramComponents(
+  groups: readonly XNode[],
+  name: string | undefined,
+  shape: string,
+  represents: string,
+  extent: { readonly width: string; readonly height: string },
+): XNode[] {
   return [
     ...components('Diagram', [
       object('Core/Diagram.Diagram', undefined, [
         ...(name === undefined ? [] : [dataString('Name', name)]),
+        el('Data', [['property', 'BackgroundColor']], [colour('255', '255', '255')]),
+        dataTyped('MinX', 'Double', '0'),
+        dataTyped('MinY', 'Double', '0'),
+        dataTyped('MaxX', 'Double', extent.width),
+        dataTyped('MaxY', 'Double', extent.height),
+        ...references('Represents', [represents]),
         ...components('Groups', groups),
       ]),
     ]),
     ...components('ShapeCatalogues', [
       object('Core/Diagram.ShapeCatalogue', undefined, [
         dataString('Name', 'llull'),
-        ...components('Shapes', [object('Core/Diagram.Shape', shape, [dataString('Name', 'LLULL_PLACEHOLDER_SHAPE')])]),
+        ...components('Shapes', [
+          object('Core/Diagram.Shape', shape, [
+            dataString('Name', 'LLULL_PLACEHOLDER_SHAPE'),
+            dataString('SymbolRegistrationNumber', 'LLULL_PLACEHOLDER_SHAPE'),
+          ]),
+        ]),
       ]),
     ]),
   ];

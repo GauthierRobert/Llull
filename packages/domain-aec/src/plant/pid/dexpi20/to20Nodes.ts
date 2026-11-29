@@ -33,7 +33,7 @@ export const references = (property: string, ids: readonly (string | undefined)[
 };
 
 export const dataString = (property: string, value: string): XNode => el('Data', [['property', property]], [el('String', [], [], value)]);
-export const dataTyped = (property: string, type: 'Double' | 'Boolean', value: string): XNode =>
+export const dataTyped = (property: string, type: 'Double' | 'Boolean' | 'Integer', value: string): XNode =>
   el('Data', [['property', property]], [el(type, [], [], value)]);
 export const dataReference = (property: string, data: string): XNode =>
   el('Data', [['property', property]], [el('DataReference', [['data', data]])]);
@@ -77,17 +77,37 @@ function dataOf(attribute: XNode, set: string): XNode | undefined {
   return dataString(attributeProperty(name, 'text'), value);
 }
 
+/**
+ * Where a 2.0 class has no property for a Proteus attribute: a piping component keeps its tag as `PipingComponentName`, and its (or a nozzle's) nominal
+ * diameter, which only a segment holds in 2.0, and an instrument's tag, which is its category and number, stay under their own `Llull_` name.
+ */
+export type AttributeHome = 'component' | 'nozzle' | 'instrument';
+
+function homed(data: XNode, name: string, home: AttributeHome | undefined): XNode[] {
+  const own = (property: string): XNode => ({
+    ...data,
+    attrs: data.attrs.map(([key, value]) => (key === 'property' ? [key, property] : [key, value])),
+  });
+  const kept = own(`Llull_${encodeName(name)}`);
+  if (home === 'component' && name === 'TagNameAssignmentClass') return [own('PipingComponentName'), kept];
+  if (home === 'instrument' && name === 'TagNameAssignmentClass') return [kept];
+  if (home !== undefined && home !== 'instrument' && name.startsWith('NominalDiameter')) return [kept];
+  return [data];
+}
+
 /** The `Data` of the `GenericAttributes` of a Proteus element (properties as the 2.0 file names them; a name clash keeps the first). */
-export function dataNodes(node: XNode): XNode[] {
+export function dataNodes(node: XNode, home?: AttributeHome): XNode[] {
   const seen = new Set<string>();
   const out: XNode[] = [];
   for (const set of childrenOf(node, 'GenericAttributes'))
     for (const attribute of childrenOf(set, 'GenericAttribute')) {
-      const data = dataOf(attribute, attrOf(set, 'Set') ?? 'DexpiAttributes');
-      const property = data === undefined ? undefined : attrOf(data, 'property');
-      if (data === undefined || property === undefined || seen.has(property)) continue;
-      seen.add(property);
-      out.push(data);
+      const raw = dataOf(attribute, attrOf(set, 'Set') ?? 'DexpiAttributes');
+      for (const data of raw === undefined ? [] : homed(raw, attrOf(attribute, 'Name') ?? '', home)) {
+        const property = attrOf(data, 'property');
+        if (property === undefined || seen.has(property)) continue;
+        seen.add(property);
+        out.push(data);
+      }
     }
   return out;
 }

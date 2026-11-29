@@ -149,17 +149,15 @@ export const OCP_SUBDIVISION_PY = String.raw`
 def _bspline_face(poles):
     from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeFace
     from OCP.Geom import Geom_BSplineSurface
-    from OCP.TColgp import TColgp_Array2OfPnt
-    from OCP.TColStd import TColStd_Array1OfInteger, TColStd_Array1OfReal
     from OCP.gp import gp_Pnt
 
-    grid = TColgp_Array2OfPnt(1, 4, 1, 4)
+    grid = _occ_array("Array2OfPnt")(1, 4, 1, 4)
     for index, (x, y, z) in enumerate(poles):
         grid.SetValue(index // 4 + 1, index % 4 + 1, gp_Pnt(x, y, z))
-    knots = TColStd_Array1OfReal(1, 2)
+    knots = _occ_array("Array1OfReal")(1, 2)
     knots.SetValue(1, 0.0)
     knots.SetValue(2, 1.0)
-    mults = TColStd_Array1OfInteger(1, 2)
+    mults = _occ_array("Array1OfInteger")(1, 2)
     mults.SetValue(1, 4)
     mults.SetValue(2, 4)
     surface = Geom_BSplineSurface(grid, knots, knots, mults, mults, 3, 3)

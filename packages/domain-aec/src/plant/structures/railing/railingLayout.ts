@@ -88,6 +88,13 @@ const isOpen = (openings: ReadonlyArray<RailingOpening>, from: number, to: numbe
   return openings.findIndex((opening) => middle > opening.from && middle < opening.to);
 };
 
+/** Posts closer in plan than `minimum` (a riser step of a stair path: two vertices over one another) are one station: the first is kept. */
+function apartInPlan(points: ReadonlyArray<Vec3>, minimum: number): Vec3[] {
+  const kept: Vec3[] = [];
+  for (const point of points) if (!kept.some((other) => Math.hypot(other[0] - point[0], other[1] - point[1]) < minimum)) kept.push(point);
+  return kept;
+}
+
 export function layoutRailing(
   railing: Pick<RailingElement, 'path' | 'height' | 'kneeRails' | 'toePlate' | 'openings' | 'postSpacingMax'>,
   railDepth: number,
@@ -116,7 +123,7 @@ export function layoutRailing(
   }
   return {
     length,
-    posts: closed ? points.slice(0, -1) : points,
+    posts: apartInPlan(closed ? points.slice(0, -1) : points, railDepth),
     postLength: railing.height - railDepth / 2,
     rails,
     gates,

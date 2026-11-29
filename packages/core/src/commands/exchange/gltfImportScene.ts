@@ -21,8 +21,11 @@ const DEFAULT_COLOR = '#9aa5b1';
 
 /** Plan options: `hierarchy` 'keep' records a group per named node with geometry below it; `objects` also imports lights and cameras. */
 export interface PlanOptions {
+  /** Multiplier of every length (metres to document units). */
   readonly scale: number;
   readonly hierarchy: 'keep' | 'flatten';
+  /** Rotate the glTF +Y-up frame into the model's Z-up frame (default true); false keeps the file's axes. */
+  readonly yUp?: boolean;
 }
 
 /** Local matrix of a node: `matrix`, else T · R · S from its optional translation / rotation / scale. */
@@ -74,10 +77,28 @@ function checkedMatrix(m: Mat4, where: string): Mat4 {
   return m;
 }
 
-/** Plans the import of an opened glTF file: `scale` multiplies every length (glTF is in metres). */
+/** The frame change into the document: `scale` multiplies lengths; `yUp` maps glTF (x, y, z) -> llull (x, -z, y), its inverse being (x, z, -y) / scale. */
+function frameMatrices(scale: number, yUp: boolean): { into: Mat4; back: Mat4 } {
+  if (!yUp)
+    return scale === 1
+      ? { into: IDENTITY, back: IDENTITY }
+      : {
+          into: fromTrs([0, 0, 0], [0, 0, 0, 1], [scale, scale, scale]),
+          back: fromTrs([0, 0, 0], [0, 0, 0, 1], [1 / scale, 1 / scale, 1 / scale]),
+        };
+  const k = 1 / scale;
+  return { into: [scale, 0, 0, 0, 0, 0, scale, 0, 0, -scale, 0, 0, 0, 0, 0, 1], back: [k, 0, 0, 0, 0, 0, -k, 0, 0, k, 0, 0, 0, 0, 0, 1] };
+}
+
+/**
+ * Plans the import of an opened glTF file: `scale` multiplies every length (metres to document units); `yUp` rotates the glTF Y-up frame into the
+ * model's Z-up frame. Instanced prototypes are baked in the document frame and their instances placed by `into · M · back`; lights and cameras are
+ * placed through the same frame.
+ */
 export function planGltfScene(reader: GltfReader, options: PlanOptions): ScenePlan {
   const { json, accessors } = reader;
   const { scale, hierarchy } = options;
+  const { into, back } = frameMatrices(scale, options.yUp ?? true);
   const nodes = listAt(json, 'nodes', 'glTF');
   const meshes = listAt(json, 'meshes', 'glTF');
   const { specs, specOf, warnings: materialWarnings } = readMaterials(json);
@@ -128,7 +149,7 @@ export function planGltfScene(reader: GltfReader, options: PlanOptions): ScenePl
       bodies++;
       if (bodies > MAX_IMPORT_BODIES) throw new GltfError('GLTF_LIMIT', `more than MAX_IMPORT_BODIES (${MAX_IMPORT_BODIES}) mesh bodies`);
       countTriangles(primitive.indices.length / 3);
-      placements.push({ kind: 'body', body: bake(primitives.length > 1 ? `${name}/${k}` : name, primitive, m) });
+      placements.push({ kind: 'body', body: bake(primitives.length > 1 ? `${name}/${k}` : name, primitive, multiply(into, m)) });
     }
   };
 
@@ -139,10 +160,7 @@ export function planGltfScene(reader: GltfReader, options: PlanOptions): ScenePl
     let component: PlannedComponent | null = null;
     if (primitives.length > 0) {
       for (const primitive of primitives) countTriangles(primitive.indices.length / 3);
-      component = {
-        name,
-        bodies: primitives.map((primitive, k) => bake(primitives.length > 1 ? `${name}/${k}` : name, primitive, IDENTITY)),
-      };
+      component = { name, bodies: primitives.map((primitive, k) => bake(primitives.length > 1 ? `${name}/${k}` : name, primitive, into)) };
       components.push(component);
     }
     componentCache.set(meshIndex, component);
@@ -170,7 +188,7 @@ export function planGltfScene(reader: GltfReader, options: PlanOptions): ScenePl
       if (placements.length >= MAX_GLTF_INSTANCES)
         throw new GltfError('GLTF_LIMIT', `more than ${MAX_GLTF_INSTANCES} placed instances / bodies`);
       const product = checkedMatrix(multiply(world, instances.matrix(i)), `${where} instance ${i}`);
-      const placed = decompose(product);
+      const placed = decompose(multiply(multiply(into, product), back));
       if (placed === 'degenerate') skippedInstances++;
       else if (typeof placed === 'string') placeBodies(name, meshIndex, product);
       else if ([...placed.position, ...placed.rotation, ...placed.scale].every(Number.isFinite))
@@ -189,7 +207,7 @@ export function planGltfScene(reader: GltfReader, options: PlanOptions): ScenePl
     const world = checkedMatrix(multiply(parent, localMatrix(node, where)), where);
     const from = placements.length;
     if (node['mesh'] !== undefined) placeMeshNode(node, where, world);
-    const object = objectOfNode(json, node, world, where, warnings);
+    const object = objectOfNode(json, node, multiply(into, world), where, warnings);
     if (object !== null) objects.push(object);
     for (const child of listAt(node, 'children', where)) visit(indexOf(child, nodes.length, `${where}.children[]`), world, depth + 1);
     const name = node['name'];
@@ -208,7 +226,6 @@ export function planGltfScene(reader: GltfReader, options: PlanOptions): ScenePl
     return nodes.flatMap((_, i) => (children.has(i) ? [] : [i]));
   };
 
-  const root = scale === 1 ? IDENTITY : fromTrs([0, 0, 0], [0, 0, 0, 1], [scale, scale, scale]);
-  for (const nodeIndex of sceneRoots()) visit(nodeIndex, root, 0);
+  for (const nodeIndex of sceneRoots()) visit(nodeIndex, IDENTITY, 0);
   return { placements, components, groups, materials: specs, objects, warnings, triangleCount, skippedPrimitives, skippedInstances };
 }

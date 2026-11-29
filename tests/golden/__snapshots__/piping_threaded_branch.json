@@ -12,7 +12,7 @@
         "color": "#2f9c8f",
         "name": "Pipe #1 50-A-5002-THD800",
         "tags": ["piping:#3","piping-run:#4","piping-part:pipe"],
-        "profile": [[0,0],[30.15,0],[30.15,2000],[0,2000]],
+        "profile": [[0,2000],[30.15,2000],[30.15,0],[0,0]],
         "axis": [0,0,1],
         "angle": 6.28318531,
         "segments": 24
@@ -26,7 +26,7 @@
         "color": "#d9a441",
         "name": "Olet #5 50-A-5002-THD800",
         "tags": ["piping:#3","piping-run:#4","piping-part:olet"],
-        "profile": [[0,0],[27.555,0],[27.555,19.85],[0,19.85]],
+        "profile": [[0,19.85],[27.555,19.85],[27.555,0],[0,0]],
         "axis": [0,0,1],
         "angle": 6.28318531,
         "segments": 24
@@ -40,7 +40,7 @@
         "color": "#2f9c8f",
         "name": "Pipe #7 50-A-5002-THD800",
         "tags": ["piping:#3","piping-run:#8","piping-part:pipe"],
-        "profile": [[0,0],[16.7,0],[16.7,967.3],[0,967.3]],
+        "profile": [[0,967.3],[16.7,967.3],[16.7,0],[0,0]],
         "axis": [0,0,1],
         "angle": 6.28318531,
         "segments": 24

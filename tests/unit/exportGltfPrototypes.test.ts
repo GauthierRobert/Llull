@@ -50,7 +50,7 @@ const groupOf = (doc: CadDocument) => (entityId: string) => {
 function referenceScene(doc: CadDocument): { json: Record<string, unknown>; bin: Uint8Array } {
   const ids = doc.order;
   const parts = collectSceneParts(doc, ids);
-  return buildGltfScene(parts, collectDecalParts(doc, ids), groupOf(doc), { buckets: [] as InstanceBucket[] });
+  return buildGltfScene(parts, collectDecalParts(doc, ids), groupOf(doc), { buckets: [] as InstanceBucket[] }, 0.001);
 }
 
 function exportedGpu(doc: CadDocument): { json: Record<string, unknown>; bin: Uint8Array; data: Record<string, unknown> } {

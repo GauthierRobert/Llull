@@ -133,16 +133,21 @@ export function fakeStepText(
 }
 
 /** An 80-column IGES text: `entityTypes` become Directory Entries; the Global section carries the unit flag and resolution. */
-export function fakeIgesText(entityTypes: readonly number[], options: { unitFlag?: number; resolution?: number } = {}): string {
+export function fakeIgesText(
+  entityTypes: ReadonlyArray<number | { readonly type: number; readonly form: number }>,
+  options: { unitFlag?: number; resolution?: number } = {},
+): string {
   const pad = (body: string, section: string, line: number): string => `${body.padEnd(72)}${section}${String(line).padStart(7)}`;
   const global = `1H,,1H;,5Hfake1,8Hfake.igs,6Hllull ,7Hfake 1 ,32,38,6,308,15,5Hfake1,1.,${options.unitFlag ?? 2},2HMM,1,0.01,13H20261020.1200,${options.resolution ?? 0.0001},100.,6Hauthor,,11,0,;`;
   const lines = [pad('fake start', 'S', 1)];
   for (let at = 0; at * 72 < global.length; at++) lines.push(pad(global.slice(at * 72, at * 72 + 72), 'G', at + 1));
   let line = 1;
-  for (const type of entityTypes) {
+  for (const entity of entityTypes) {
+    const { type, form } = typeof entity === 'number' ? { type: entity, form: 0 } : entity;
+    // second directory line: entity type (columns 1-8), form number (columns 33-40)
     lines.push(
       `${String(type).padStart(8)}${' '.repeat(64)}D${String(line).padStart(7)}`,
-      `${String(type).padStart(8)}${' '.repeat(64)}D${String(line + 1).padStart(7)}`,
+      `${String(type).padStart(8)}${' '.repeat(24)}${String(form).padStart(8)}${' '.repeat(32)}D${String(line + 1).padStart(7)}`,
     );
     line += 2;
   }

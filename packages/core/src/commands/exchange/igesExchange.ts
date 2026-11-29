@@ -6,6 +6,7 @@
 
 import type { CadDocument } from '../../model/types';
 import type { CommandResult } from '../types';
+import type { GeometryKernel } from '../../geometry/kernel';
 import { confirmExportControlled, defineCommand, z } from '../schema';
 import { currentContext } from '../context';
 import { kernelUnavailable } from '../kernelRefusal';
@@ -19,6 +20,7 @@ import { modelingToleranceOf, withKernelStamp } from '../../model/kernelSettings
 import type { ImportProvenance } from '../../model/exchange';
 import { kernelStampOf } from '../persistence/kernelStamp';
 import { MAX_IMPORT_BODIES } from '../limits';
+import { kernelTimeoutOf } from './kernelTimeout';
 import { buildBodies } from './importBodies';
 import { stepImportReport } from './stepImportReport';
 import { planExchange } from './stepPlan';
@@ -36,6 +38,18 @@ const ERRORS = {
   ],
   tessellated_only: ['KRN_STEP_UNREADABLE', 'the file holds no B-rep geometry'],
 } as const;
+
+/** The refusal of an IGES write that returned nothing: a call stopped at its deadline (KRN_TIMEOUT), else the missing translator. */
+function failedWrite(kernel: GeometryKernel, fail: (code: string, why: string, remediation: string) => CommandResult): CommandResult {
+  const timedOut = kernelTimeoutOf(kernel.lastRefusal?.() ?? null);
+  return timedOut === null
+    ? fail(
+        'XCH_WRITER_UNAVAILABLE',
+        'the kernel could not write IGES',
+        'this build may lack the IGES translator; rebuild OCCT with build-occt.mjs',
+      )
+    : fail('KRN_TIMEOUT', timedOut, 'raise LLULL_OCC_EXCHANGE_TIMEOUT_MS (milliseconds; default 20 min) or export a smaller selection');
+}
 
 /**
  * @affects adds document blobs (healed B-rep per solid) and one `mesh` entity per solid (brep = blob leaf); sets exchange.provenance
@@ -97,6 +111,8 @@ export const importIges = defineCommand({
       fileResolutionMm: resolutionMm,
     };
     const read = kernel.importExchange('iges', text, options);
+    const timedOut = read === null ? kernelTimeoutOf(kernel.lastRefusal?.() ?? null) : null;
+    if (timedOut !== null) return refuse('KRN_TIMEOUT', 'raise LLULL_OCC_EXCHANGE_TIMEOUT_MS (milliseconds; default 20 min)', timedOut);
     if (read === null) return refuse(...ERRORS.unreadable, 'the kernel could not read the file');
     if ('error' in read) {
       const [code, remediation] = ERRORS[read.error];
@@ -258,12 +274,7 @@ export const exportIges = defineCommand({
       igesMode: mode ?? 'brep',
       header: { fileName: 'llull.igs', originatingSystem: 'llull', timestamp: '' },
     });
-    if (text === null || text === '')
-      return fail(
-        'XCH_WRITER_UNAVAILABLE',
-        'the kernel could not write IGES',
-        'this build may lack the IGES translator; rebuild OCCT with build-occt.mjs',
-      );
+    if (text === null || text === '') return failedWrite(kernel, fail);
     const summary = summarizeIges(text);
     let selfCheck: {
       band: 'green' | 'red';

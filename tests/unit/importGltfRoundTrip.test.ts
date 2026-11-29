@@ -197,7 +197,8 @@ describe('import_gltf: EXT_mesh_gpu_instancing details', () => {
   }
   const instancedGltf = (t: number[], r: number[] | null, s: number[] | null, node: JsonObject = {}): JsonObject =>
     instancedParts(t, r, s, node).json;
-  const run = (json: JsonObject): CommandResult => execute(createEmptyDocument(), 'import_gltf', { text: JSON.stringify(json) });
+  const run = (json: JsonObject): CommandResult =>
+    execute(createEmptyDocument(), 'import_gltf', { text: JSON.stringify(json), scale: 1, upAxis: 'z' });
   const half = Math.SQRT1_2;
 
   it('turns TRANSLATION / ROTATION / SCALE into instance position / Euler rotation / scale of one component', () => {

@@ -91,6 +91,9 @@ describe('quaternionFromEulerXYZ', () => {
   });
 });
 
+/** A glTF-frame point (Y-up, metres) back in the document frame (Z-up, millimetres). */
+const fromGltfFrame = ([x, y, z]: number[]): Vec3 => [(x as number) * 1000, -(z as number) * 1000, (y as number) * 1000];
+
 describe('export_gltf instancing', () => {
   it('omitted and "expand" give identical output without the extension', () => {
     const doc = instanceDoc();
@@ -148,11 +151,11 @@ describe('export_gltf instancing', () => {
           (positions[p + 1] as number) * (s[i * 3 + 1] as number),
           (positions[p + 2] as number) * (s[i * 3 + 2] as number),
         ];
-        const placed = rotate(r.slice(i * 4, i * 4 + 4), scaled).map((c, k) => c + (t[i * 3 + k] as number));
+        const placed = fromGltfFrame(rotate(r.slice(i * 4, i * 4 + 4), scaled).map((c, k) => c + (t[i * 3 + k] as number)));
         expect(world.has(key(placed)), `instance ${i} vertex ${p / 3}`).toBe(true);
       }
     });
-    expect(s.slice(9, 12)).toEqual([2, 0.5, 3]);
+    expect(s.slice(9, 12)).toEqual([2, 3, 0.5]);
   });
 
   it('reports the same triangle count as expand mode, counted per instance', () => {
@@ -272,7 +275,7 @@ describe('export_gltf instancing', () => {
             (positions[p + 1] as number) * (s[i * 3 + 1] as number),
             (positions[p + 2] as number) * (s[i * 3 + 2] as number),
           ];
-          const placed = rotate(r.slice(i * 4, i * 4 + 4), scaled).map((c, k) => c + (t[i * 3 + k] as number));
+          const placed = fromGltfFrame(rotate(r.slice(i * 4, i * 4 + 4), scaled).map((c, k) => c + (t[i * 3 + k] as number)));
           const nearest = Math.min(...cloud.map((v) => Math.hypot(v[0] - placed[0]!, v[1] - placed[1]!, v[2] - placed[2]!)));
           expect(nearest).toBeLessThan(tolerance);
         }
@@ -291,7 +294,9 @@ describe('export_gltf instancing', () => {
     expect(gpu.gltf.nodes[0]?.extras?.llullIds).toEqual(doc.order.slice(0, 3));
     expect(gpu.gltf.nodes[1]?.extensions).toBeUndefined();
     const attributes = gpu.gltf.nodes[0]?.extensions?.EXT_mesh_gpu_instancing.attributes ?? {};
-    expect(floats(gpu, attributes['TRANSLATION'] as number)).toEqual([0, 0, 0, 5, 5, 0, 10, 10, 0]);
+    const expectedTranslation = [0, 0, 0, 0.005, 0, -0.005, 0.01, 0, -0.01];
+    const translation = floats(gpu, attributes['TRANSLATION'] as number);
+    expectedTranslation.forEach((v, i) => expect(translation[i]).toBeCloseTo(v, 7));
     expect(Object.keys(attributes)).toEqual(['TRANSLATION', 'ROTATION']);
   });
 

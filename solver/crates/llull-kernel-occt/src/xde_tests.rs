@@ -163,6 +163,55 @@ fn iges_availability_matches_the_build() {
 }
 
 #[test]
+fn iges_keeps_every_solid_name_and_colour_in_both_modes() {
+    let _guard = serial();
+    if !iges_available() {
+        return;
+    }
+    let (small, large) = (block(10.0), make_box([30.0, 0.0, 0.0], [50.0, 20.0, 20.0]).unwrap().unwrap());
+    let far = make_box([0.0, 40.0, 0.0], [10.0, 50.0, 10.0]).unwrap().unwrap();
+    // two bodies with the same name (the repro: two boxes named "Feed"), one colour from the product, one from the solid
+    let mut second = product("Feed", &large, "", None);
+    second.solids[0].color = "#00ff00".to_string();
+    let products =
+        vec![product("Feed", &small, "#ff0000", None), second, product("Long name over eight characters", &far, "#0000ff", None)];
+    for (unit, scale) in [("mm", 1.0), ("in", 25.4)] {
+        let text = export_iges(&products, true, unit).unwrap().unwrap();
+        // directory entry labels (8 characters) and name properties 406 form 15 carry the names, 314 entities the colours
+        assert!(text.contains("Feed"), "{unit}: no name in the file");
+        let back = import_iges(&text, options(), 0.0).unwrap();
+        let solids = back["solids"].as_array().unwrap();
+        let seen: Vec<(String, String)> = solids
+            .iter()
+            .map(|solid| (solid["name"].as_str().unwrap_or("").to_string(), solid["color"].as_str().unwrap_or("").to_string()))
+            .collect();
+        assert_eq!(
+            seen,
+            vec![
+                ("Feed".to_string(), "#ff0000".to_string()),
+                ("Feed".to_string(), "#00ff00".to_string()),
+                ("Long name over eight characters".to_string(), "#0000ff".to_string()),
+            ],
+            "{unit}"
+        );
+        let volume = mass_properties(&read_brep(solids[1]["brep"].as_str().unwrap()).unwrap().unwrap()).unwrap().volume;
+        assert!((volume - 20_000.0 * scale * scale * scale).abs() < 1e-6 * volume, "{unit}: volume {volume}");
+    }
+    // faces mode: the solids sewn back from each named face group (402) take its name and the colour its faces carry
+    let faces = export_iges(&products, false, "mm").unwrap().unwrap();
+    let back = import_iges(&faces, options(), 0.0).unwrap();
+    let names: Vec<(&str, &str)> = back["solids"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|solid| (solid["name"].as_str().unwrap_or(""), solid["color"].as_str().unwrap_or("")))
+        .collect();
+    assert_eq!(names, vec![("Feed", "#ff0000"), ("Feed", "#00ff00"), ("Long name over eight characters", "#0000ff")], "{back}");
+    // nothing at all to write is still `None`
+    assert_eq!(export_iges(&[], true, "mm").unwrap(), None);
+}
+
+#[test]
 fn names_round_trip_as_ascii_part_21_whatever_their_characters() {
     let _guard = serial();
     let shape = block(10.0);

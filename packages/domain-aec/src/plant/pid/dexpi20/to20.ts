@@ -30,6 +30,10 @@ interface Writer {
   readonly groups: XNode[];
   /** Raw id of an instrument -> the information flows it holds. */
   readonly flows: Map<string, XNode[]>;
+  /** Raw ids of the instrumentation functions (valid ends of a signal line). */
+  readonly functions: Set<string>;
+  /** Raw ids of the piping network segments. */
+  readonly segments: Set<string>;
   shape: string;
   classUris: number;
   /** `Connection` elements the Proteus reading of the file will have (segments and flows with a known end). */
@@ -45,6 +49,15 @@ export interface To20 {
 }
 
 const id = (raw: string | undefined): string | undefined => (raw === undefined || raw === '' ? undefined : encodeName(raw));
+
+const FUNCTION_ELEMENTS: ReadonlySet<string> = new Set([
+  'ProcessInstrumentationFunction',
+  'ProcessSignalGeneratingFunction',
+  'ActuatingFunction',
+  'ProcessControlFunction',
+  'ProcessSafetyFunction',
+  'ActuatingElectricalFunction',
+]);
 
 function claim(w: Writer, prefix: string): string {
   let n = w.counters.get(prefix) ?? 0;
@@ -62,6 +75,8 @@ function scan(root: XNode, w: Writer): void {
   for (let node = stack.pop(); node !== undefined; node = stack.pop()) {
     const raw = attrOf(node, 'ID');
     if (raw !== undefined) w.used.add(encodeName(raw));
+    if (raw !== undefined && FUNCTION_ELEMENTS.has(node.name)) w.functions.add(raw);
+    if (raw !== undefined && node.name === 'PipingNetworkSegment') w.segments.add(raw);
     if (attrOf(node, 'ComponentClassURI') !== undefined) w.classUris++;
     for (let index = node.children.length - 1; index >= 0; index--) stack.push(node.children[index] as XNode);
   }
@@ -115,7 +130,13 @@ function place(w: Writer, node: XNode): void {
   if (group !== undefined) w.groups.push(group);
 }
 
-const typed = (prefix: string, node: XNode, fallback: string): string => typeOf(prefix, className(node, fallback));
+/** Proteus class names the 2.0 model spells differently: a custom equipment is a plain `ProcessEquipment`, a signal between functions a `SignalLineFunction`. */
+const CLASS_20: Readonly<Record<string, string>> = { CustomEquipment: 'ProcessEquipment', InformationFlow: 'SignalLineFunction' };
+
+const typed = (prefix: string, node: XNode, fallback: string): string => {
+  const name = className(node, fallback);
+  return typeOf(prefix, Object.hasOwn(CLASS_20, name) ? (CLASS_20[name] as string) : name);
+};
 
 const SUB_PROPERTY: Readonly<Record<string, string>> = {
   Chamber: 'Chambers',
@@ -128,7 +149,7 @@ function nozzleObject(w: Writer, node: XNode): XNode {
   place(w, node);
   const access = attrOf(node, 'ComponentName') === 'MANHOLE';
   const type = access ? 'Plant/ProcessEquipment.AccessNozzle' : typed('Plant/ProcessEquipment', node, 'Nozzle');
-  return object(type, id(attrOf(node, 'ID')), [...dataNodes(node), ...nodeObjects(node)]);
+  return object(type, id(attrOf(node, 'ID')), [...dataNodes(node, 'nozzle'), ...nodeObjects(node)]);
 }
 
 function equipmentObject(w: Writer, node: XNode): XNode {
@@ -151,7 +172,10 @@ function equipmentObject(w: Writer, node: XNode): XNode {
 
 function componentObject(w: Writer, node: XNode): XNode {
   place(w, node);
-  return object(typed('Plant/Piping', node, 'PipingComponent'), id(attrOf(node, 'ID')), [...dataNodes(node), ...nodeObjects(node)]);
+  return object(typed('Plant/Piping', node, 'PipingComponent'), id(attrOf(node, 'ID')), [
+    ...dataNodes(node, 'component'),
+    ...nodeObjects(node),
+  ]);
 }
 
 const squared = (node: PositionedNode, point: readonly [string, string]): number =>
@@ -198,6 +222,16 @@ const endReferences = (side: 'Source' | 'Target', end: End): XNode[] => [
   ...references(`${side}Node`, [id(end.node)]),
 ];
 
+/** A pipe ends on a component, nozzle or connector; a branch onto another segment is held by the segment's own `Source` / `Target` only. */
+const pipeEnd = (w: Writer, side: 'Source' | 'Target', end: End): XNode[] =>
+  end.item !== undefined && w.segments.has(end.item) ? [] : endReferences(side, end);
+
+/** A segment ends on a component, nozzle or connector; a branch onto another segment has no 2.0 property: it is kept as `Llull_<Side>Item`. */
+const segmentEnd = (w: Writer, side: 'Source' | 'Target', end: End): XNode[] =>
+  end.item !== undefined && w.segments.has(end.item)
+    ? [...references(`Llull_${side}Item`, [id(end.item)]), ...references(`Llull_${side}Node`, [id(end.node)])]
+    : endReferences(side, end);
+
 function segmentObject(w: Writer, node: XNode): XNode {
   const raw = attrOf(node, 'ID');
   const segmentId = id(raw) ?? claim(w, 'PipingNetworkSegment');
@@ -222,7 +256,7 @@ function segmentObject(w: Writer, node: XNode): XNode {
         : { item: beforeId, node: start.item === beforeId && start.node !== undefined ? start.node : nodeNear(w, beforeId, route[0]) };
     const target: End = afterId === undefined ? finish : { item: afterId, node: nodeNear(w, afterId, route[route.length - 1]) };
     const pipeId = claim(w, 'Pipe');
-    pipes.push(object('Plant/Piping.Pipe', pipeId, [...endReferences('Source', source), ...endReferences('Target', target)]));
+    pipes.push(object('Plant/Piping.Pipe', pipeId, [...pipeEnd(w, 'Source', source), ...pipeEnd(w, 'Target', target)]));
     const from = source.node === undefined ? undefined : w.positioned.get(source.node);
     const to = target.node === undefined ? undefined : w.positioned.get(target.node);
     pipeGroups.push(connectorGroup(pipeId, connectorLine(route, from, to)));
@@ -239,8 +273,8 @@ function segmentObject(w: Writer, node: XNode): XNode {
       'Items',
       items.map((item) => componentObject(w, item)),
     ),
-    ...endReferences('Source', start),
-    ...endReferences('Target', finish),
+    ...segmentEnd(w, 'Source', start),
+    ...segmentEnd(w, 'Target', finish),
   ]);
 }
 
@@ -273,10 +307,10 @@ function flowObject(w: Writer, node: XNode): XNode {
   return object(typed('Plant/Instrumentation', node, 'SignalConveyingFunction'), flowId, [
     ...dataNodes(node),
     ...(byAssociation ? [dataString(ASSOCIATION_PROPERTY, 'true')] : []),
-    ...references('Source', [id(source)]),
-    ...references('SourceNode', [id(from.node)]),
-    ...references('Target', [id(target)]),
-    ...references('TargetNode', [id(to.node)]),
+    ...references(w.functions.has(source ?? '') ? 'Source' : 'Llull_Source', [id(source)]),
+    ...references('Llull_SourceNode', [id(from.node)]),
+    ...references(w.functions.has(target ?? '') ? 'Target' : 'Llull_Target', [id(target)]),
+    ...references('Llull_TargetNode', [id(to.node)]),
   ]);
 }
 
@@ -310,7 +344,7 @@ function instrumentObject(w: Writer, node: XNode): XNode {
     ]),
   );
   return object(typed('Plant/Instrumentation', node, 'ProcessInstrumentationFunction'), id(raw), [
-    ...dataNodes(node),
+    ...dataNodes(node, 'instrument'),
     ...components('ProcessSignalGeneratingFunctions', generating),
     ...components('ActuatingFunctions', actuating),
     ...components(
@@ -386,6 +420,8 @@ export function toDexpi20(source: XNode): To20 {
     positioned: new Map(),
     groups: [],
     flows: new Map(),
+    functions: new Set(),
+    segments: new Set(),
     shape: '',
     classUris: 0,
     connections: 0,
@@ -460,7 +496,10 @@ export function toDexpi20(source: XNode): To20 {
       ]),
       object('Core/EngineeringModel', undefined, [
         ...components('ConceptualModel', [plant]),
-        ...diagramComponents(groups, drawing === undefined ? undefined : attrOf(drawing, 'Name'), writer.shape),
+        ...diagramComponents(groups, drawing === undefined ? undefined : attrOf(drawing, 'Name'), writer.shape, plantId, {
+          width: width ?? '0',
+          height: height ?? '0',
+        }),
       ]),
     ],
   );

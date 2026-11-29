@@ -199,11 +199,17 @@ def op_run(request):
             import cadquery as cq
 
             model = cq.Compound.makeCompound([cq.Shape.cast(_topods(m)) for m in model])
-        with tempfile.TemporaryDirectory(prefix="llull-step-") as workdir:
-            path = os.path.join(workdir, "model.step")
-            _export_step(model, language, path)
-            with open(path, "rb") as handle:
-                response["stepBase64"] = base64.b64encode(handle.read()).decode("ascii")
+        step_path = request.get("stepPath")
+        if step_path:
+            # the host reads the file: a whole-plant STEP never travels base64-encoded inside the JSON response
+            _export_step(model, language, step_path)
+            response["stepFile"] = step_path
+        else:
+            with tempfile.TemporaryDirectory(prefix="llull-step-") as workdir:
+                path = os.path.join(workdir, "model.step")
+                _export_step(model, language, path)
+                with open(path, "rb") as handle:
+                    response["stepBase64"] = base64.b64encode(handle.read()).decode("ascii")
     return response
 
 

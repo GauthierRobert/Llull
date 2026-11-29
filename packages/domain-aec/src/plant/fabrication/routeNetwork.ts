@@ -1,7 +1,8 @@
 /**
  * `PipingNetwork` of a routed line (plant 05 ISO §3, §5.2; the 02 RTE writer of §13.10 evolved into the 05 reader port): the derived parts of the runs of
- * a pipe line, in run order then route order, as PCF components. A SKEY is set only where the isometric key is confirmed (05 `skey_catalogue.json`:
- * ELBW, ELSW, TEBW, FLWN, REBW); a component whose key is not confirmed has none and is listed in `missingSkey` (llull never invents a key).
+ * a pipe line, in run order then route order, as PCF components. A SKEY is set from the part kind and end condition (05 `skey_catalogue.json`:
+ * ELBW, ELSW, TEBW, FLWN, REBW; a valve is `V` + its pattern letter + the end, an instrument `IR` + the end); a component of a kind or end the table
+ * does not cover has none and is listed in `missingSkey` (llull never invents a key).
  * A stub-in has no PCF component (the branch pipe is welded to the header) and is listed in `skipped`.
  */
 
@@ -43,9 +44,26 @@ const portPoint = (port: PartPort): NetworkPoint => ({ xyz: port.position, boreM
 
 const bore = (dn: number): string => String(Math.round(dn * 100) / 100);
 
-/** The ISOGEN symbol key when it is one of the confirmed ones, else undefined. */
+/** ISOGEN valve family letter by catalogue pattern (VT gate, VG globe, VC check, VB ball, VY butterfly, VP plug) and the end condition of the PCF. */
+const VALVE_FAMILY: Readonly<Record<string, string>> = {
+  valveGate: 'T',
+  valveGlobe: 'G',
+  valveCheck: 'C',
+  valveBall: 'B',
+  valveButterfly: 'Y',
+  valvePlug: 'P',
+};
+const SKEY_END: Readonly<Partial<Record<PartPort['endType'], string>>> = { FL: 'FL', WAF: 'FL', LUG: 'FL', BW: 'BW', SW: 'SW', SC: 'SC' };
+
+/** The ISOGEN symbol key of a part, or undefined when its kind or end condition has none in the table. */
 function skeyOf(part: RoutedPart): string | undefined {
   const end = part.ports[0]?.endType;
+  const endKey = end === undefined ? undefined : SKEY_END[end];
+  if (part.kind === 'valve') {
+    const family = Object.hasOwn(VALVE_FAMILY, part.typeKey) ? VALVE_FAMILY[part.typeKey] : undefined;
+    return family === undefined || endKey === undefined ? undefined : `V${family}${endKey}`;
+  }
+  if (part.kind === 'inline' && part.typeKey === 'instrument') return endKey === undefined ? undefined : `IR${endKey}`;
   if (part.kind === 'elbow' && part.typeKey.startsWith('elbow')) return end === 'BW' ? 'ELBW' : end === 'SW' ? 'ELSW' : undefined;
   if (part.kind === 'tee' && end === 'BW') return 'TEBW';
   if (part.kind === 'flange' && part.typeKey === 'flangeWeldNeck') return 'FLWN';

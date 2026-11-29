@@ -107,8 +107,33 @@ export interface SelfCheck extends GvpCheck {
 }
 
 /**
+ * Self-check only: several unused body groups carry this product's name (repeated part names, e.g. eight "Anchor bolt M30" per base plate) — the
+ * one nearest to what llull computed: volume first, then (identical parts) the centre point. Each group is used once, so every same-named product
+ * is still compared with a group of its own.
+ */
+function closestSameNamedBody(
+  groups: readonly FileGvpGroup[],
+  want: ExpectedGvp,
+  used: ReadonlySet<FileGvpGroup>,
+): FileGvpGroup | undefined {
+  const volumeGap = (group: FileGvpGroup): number => Math.abs((group.volume ?? 0) - (want.volume ?? 0));
+  const centreGap = (group: FileGvpGroup): number =>
+    group.centroid === undefined || want.centroid === undefined
+      ? 0
+      : Math.hypot(group.centroid[0] - want.centroid[0], group.centroid[1] - want.centroid[1], group.centroid[2] - want.centroid[2]);
+  const sameVolume = SAME_KERNEL_POLICY.yellowRel * Math.max(Math.abs(want.volume ?? 0), 1e-12);
+  const nearer = (group: FileGvpGroup, best: FileGvpGroup): boolean => {
+    const [a, b] = [volumeGap(group), volumeGap(best)];
+    return Math.abs(a - b) <= sameVolume ? centreGap(group) < centreGap(best) : a < b;
+  };
+  return groups
+    .filter((group) => group.product === want.name && !used.has(group) && group.definition === 'SHAPE_ASPECT' && group.volume !== undefined)
+    .reduce<FileGvpGroup | undefined>((best, group) => (best === undefined || nearer(group, best) ? group : best), undefined);
+}
+
+/**
  * Same-kernel self-check (TR-XCH-06): every expected product must have a group of the same name in the file whose values agree within the
- * same-kernel policy; among same-named groups the closest volume is taken. A missing group is `missing` and turns the band red.
+ * same-kernel policy; among same-named groups the nearest one (volume, then centre point) is taken. A missing group is `missing` and turns the band red.
  */
 export function selfCheckGvp(
   expected: readonly ExpectedGvp[],
@@ -119,13 +144,16 @@ export function selfCheckGvp(
   const comparisons: GvpComparison[] = [];
   const missing: string[] = [];
   for (const want of expected) {
-    const best = groupOfProduct(groups, [want.name], used);
+    const best = groupOfProduct(groups, [want.name], used) ?? closestSameNamedBody(groups, want, used);
     if (best === undefined) {
       missing.push(want.name);
       continue;
     }
     used.add(best);
-    appendAll(comparisons, compareGvp(best, want, diagonalOf(want.name), 1, SAME_KERNEL_POLICY).comparisons);
+    appendAll(
+      comparisons,
+      compareGvp(best, want, diagonalOf(want.name), 1, SAME_KERNEL_POLICY).comparisons.map((entry) => ({ ...entry, product: want.name })),
+    );
   }
   const band = missing.length > 0 ? 'red' : worstBand(comparisons.map((entry) => entry.band));
   return { band, comparisons, policy: SAME_KERNEL_POLICY, missing, products: expected.length };

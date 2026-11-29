@@ -19,6 +19,8 @@ export type TestHook = '__abort' | '__hang' | '__exitIdle';
 export interface KernelRequest {
   readonly op: KernelOperation | TestHook;
   readonly args: readonly unknown[];
+  /** Deadline of this request in ms (the sidecar answers `KRN_TIMEOUT` after it); absent = the worker's default. */
+  readonly deadlineMs?: number;
 }
 
 export interface KernelReply {

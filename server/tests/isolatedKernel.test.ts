@@ -110,6 +110,14 @@ describe.skipIf(requireTool('native:llull-kernel', nativeKernelBinary !== null))
     expect(meshOf(kernel, box(2))).not.toBeNull();
   }, 180_000);
 
+  it('reports a call killed for time as KRN_TIMEOUT naming the env var (lastRefusal)', () => {
+    const kernel = make(1_500);
+    expect(meshOf(kernel, box(2))).not.toBeNull();
+    kernel.forceFailure('__hang');
+    expect(kernel.lastRefusal?.()).toMatch(/^KRN_TIMEOUT: .*LLULL_OCC_TIMEOUT_MS/);
+    expect(meshOf(kernel, box(2))).not.toBeNull();
+  }, 180_000);
+
   it('keeps the worker for a graceful refusal such as an oversized fillet', () => {
     const kernel = make();
     expect(meshOf(kernel, box(10))).not.toBeNull();

@@ -176,6 +176,30 @@ let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{
     expect(without.trace).toEqual({ lang: 'build123d' });
   });
 
+  it('reads a STEP larger than the JSON output cap from the file the bridge wrote, and cleans the temp dir', async () => {
+    const bridge = `
+let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{
+  const r=JSON.parse(s);
+  require('fs').writeFileSync(r.stepPath,Buffer.alloc(100*1024*1024,65));
+  process.stdout.write(JSON.stringify({ok:true,trace:{},traced:true,log:'',stepFile:r.stepPath,dir:require('path').dirname(r.stepPath)}));
+});`;
+    const port = await portWith(bridge, null);
+    const run = await port.runProgram({ language: 'cadquery', source: 'x', step: true });
+    expect(run.stepBase64?.length).toBe(Math.ceil((100 * 1024 * 1024) / 3) * 4);
+    expect(Buffer.from((run.stepBase64 ?? '').slice(0, 8), 'base64').toString()).toBe('AAAAAA');
+  }, 60_000);
+
+  it('refuses a STEP too large for one base64 string with a message naming the size and the alternative', async () => {
+    const bridge = `
+let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{
+  const r=JSON.parse(s);
+  require('fs').writeFileSync(r.stepPath,'');require('fs').truncateSync(r.stepPath,330*1024*1024);
+  process.stdout.write(JSON.stringify({ok:true,trace:{},traced:true,log:'',stepFile:r.stepPath}));
+});`;
+    const port = await portWith(bridge, null);
+    await expect(port.runProgram({ language: 'cadquery', source: 'x', step: true })).rejects.toThrow(/330 MB.*export_step_ap242/);
+  });
+
   it('turns a bridge ok:false into an Error with an install hint for missing modules', async () => {
     const port = await portWith(fakeBridge, null);
     await expect(port.runProgram({ language: 'cadquery', source: 'raise', step: false })).rejects.toThrow(

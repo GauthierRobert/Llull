@@ -94,6 +94,22 @@ describe('fileParams', () => {
   });
 });
 
+describe('export_obj --save', () => {
+  it('names the material library after the target and writes it beside the .obj', () => {
+    expect(withSaveDefaults('export_obj', {}, 'out/My Plant.obj')).toEqual({ mtlName: 'My_Plant' });
+    expect(withSaveDefaults('export_obj', { mtlName: 'lib' }, 'a.obj')).toEqual({ mtlName: 'lib' });
+    expect(withSaveDefaults('export_obj', {}, 'a.txt')).toEqual({});
+    const dir = mkdtempSync(path.join(tmpdir(), 'obj-save-'));
+    const data = { format: 'obj', text: '# c\nmtllib plant.mtl\no a\nusemtl m_ff0000', mtl: 'newmtl m_ff0000\nKd 1 0 0' };
+    const saved = saveDataFiles(data, path.join(dir, 'plant.obj'));
+    expect(saved.map((f) => path.basename(f.path)).sort()).toEqual(['plant.mtl', 'plant.obj']);
+    expect(readFileSync(path.join(dir, 'plant.mtl'), 'utf8')).toContain('newmtl m_ff0000');
+    expect(readFileSync(path.join(dir, 'plant.obj'), 'utf8')).toContain('mtllib plant.mtl');
+    expect(JSON.stringify(withoutPayloads(data))).not.toContain('newmtl');
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+});
+
 describe('saveDataFiles with module files', () => {
   it('writes data.modules next to the design file, and withoutPayloads elides their text', () => {
     const dir = mkdtempSync(path.join(tmpdir(), 'lld-save-'));

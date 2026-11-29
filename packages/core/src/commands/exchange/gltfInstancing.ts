@@ -34,6 +34,10 @@ export function quaternionFromEulerXYZ([rx, ry, rz]: Vec3): Quat {
   return mulQuat(mulQuat([sx, 0, 0, cx], [0, sy, 0, cy]), [0, 0, sz, cz]);
 }
 
+/** Rotation of the frame change llull Z-up -> glTF Y-up, (x, y, z) -> (x, z, -y): -90 degrees about X. */
+const Z_UP_TO_Y_UP: Quat = [-Math.SQRT1_2, 0, 0, Math.SQRT1_2];
+const Z_UP_TO_Y_UP_INVERSE: Quat = [Math.SQRT1_2, 0, 0, Math.SQRT1_2];
+
 /** Packed accessor data of one bucket: TRANSLATION always, ROTATION / SCALE only when some instance is not the identity there. */
 export interface PackedInstances {
   readonly count: number;
@@ -64,12 +68,30 @@ export class InstanceTransforms {
     this.scaled ||= sx !== 1 || sy !== 1 || sz !== 1;
   }
 
-  packed(): PackedInstances {
+  /**
+   * Accessor data in the glTF frame (Y-up, metres): translations map (x, y, z) -> (x, z, -y) * `metresPerUnit`, rotations are conjugated by that
+   * axis change, per-axis scales swap y and z (the model's y axis is the glTF z axis).
+   */
+  packed(metresPerUnit = 1): PackedInstances {
+    const translation: number[] = [];
+    for (let i = 0; i < this.translation.length; i += 3)
+      translation.push(
+        (this.translation[i] ?? 0) * metresPerUnit,
+        (this.translation[i + 2] ?? 0) * metresPerUnit,
+        -(this.translation[i + 1] ?? 0) * metresPerUnit,
+      );
+    const rotation: number[] = [];
+    for (let i = 0; i < this.rotation.length; i += 4) {
+      const q: Quat = [this.rotation[i] ?? 0, this.rotation[i + 1] ?? 0, this.rotation[i + 2] ?? 0, this.rotation[i + 3] ?? 1];
+      appendAll(rotation, mulQuat(mulQuat(Z_UP_TO_Y_UP, q), Z_UP_TO_Y_UP_INVERSE));
+    }
+    const scale: number[] = [];
+    for (let i = 0; i < this.scale.length; i += 3) scale.push(this.scale[i] ?? 1, this.scale[i + 2] ?? 1, this.scale[i + 1] ?? 1);
     return {
       count: this.count,
-      TRANSLATION: Float32Array.from(this.translation),
-      ...(this.rotated ? { ROTATION: Float32Array.from(this.rotation) } : {}),
-      ...(this.scaled ? { SCALE: Float32Array.from(this.scale) } : {}),
+      TRANSLATION: Float32Array.from(translation),
+      ...(this.rotated ? { ROTATION: Float32Array.from(rotation) } : {}),
+      ...(this.scaled ? { SCALE: Float32Array.from(scale) } : {}),
     };
   }
 }

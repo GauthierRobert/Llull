@@ -9,7 +9,7 @@ below catch most of it mechanically, so run them first. `cad-reviewer` checks th
 - New / changed plugin document slice → `npx vitest run tests/unit/contract/pluginSliceFuzz.test.ts` (and add the plugin's seed
   if it is new: the suite fails naming a plugin without one).
 - New / changed reader of external text or bytes (any import, parser, regex built from user text) → `npx vitest run
-  tests/unit/contract/hostileInput.test.ts` (register the reader in `tests/helpers/hostileReaders.ts`: the suite fails naming an
+tests/unit/contract/hostileInput.test.ts` (register the reader in `tests/helpers/hostileReaders.ts`: the suite fails naming an
   unregistered `import_*` / `load_*` / `read_*` command).
 - New command or entity / slice relation → the lifecycle properties of the action matrix (`npx vitest run tests/action_matrix`)
   and a corpus design that exercises it.
@@ -56,6 +56,15 @@ below catch most of it mechanically, so run them first. `cad-reviewer` checks th
 
 - Human gates are bound to the exact object they approve and re-verified when read; verification is a pure query.
 - Export gates apply on every export path, not only the one you added.
+- An exporter, importer or entity-kind geometry change is checked with independent readers (`tools/exchange-interop`, verify-llull §6),
+  on the changed part and on the plant demo:
+  - the file follows the target format's own conventions (glTF +Y up in metres, OBJ with MTL);
+  - every solid is valid and outward;
+  - one entity never holds touching or overlapping lumps;
+  - names and colours survive;
+  - repeated names work;
+  - a whole-model export finishes within the exchange deadline.
+- A self-check never depends on a property real models do not have: unique names, a single body, a small model.
 
 ## 7. Tests and spec
 

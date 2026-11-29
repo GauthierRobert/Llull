@@ -6,9 +6,11 @@ import type { BuildingLevel, RailingElement } from '@aec/building/types';
 import { meshEntity } from '../../../building/evaluate/entities';
 import { atLevel } from '../../../industrial/evaluate';
 import { sweepMesh } from '../../../shared/mesh';
+import { sweepPolyline } from '../../../shared/tubeMesh';
 import { findProfile, profileOutline } from '../../../steel/profiles';
 import { layoutRailing, type RailRun } from '../railing/railingLayout';
 import { toePlateProfile } from '../railing/railingMeasure';
+import { railChains } from '../railing/railingRuns';
 import { mergeMeshes } from './meshParts';
 
 const RAILING_COLOR = '#d4a72c';
@@ -25,6 +27,11 @@ export function evaluateRailing(doc: CadDocument, railing: RailingElement, level
     const { outer, holes } = profileOutline(profile);
     return sweepMesh(outer, holes, world(run.from), world(run.to), 0, factor);
   };
+  const chains = (profile: typeof post, runs: ReadonlyArray<RailRun>): MeshData[] =>
+    railChains(runs).flatMap((chain) => {
+      const { outer, holes } = profileOutline(profile);
+      return sweepPolyline(outer, holes, chain.points.map(world), factor, chain.closed);
+    });
   const stub = (part: string, label: string): { part: string; label: string } => ({ part, label: `${label} ${railing.mark}` });
   const entities: Entity[] = [];
   const add = (part: string, label: string, mesh: MeshData | null, color: string): void => {
@@ -41,13 +48,13 @@ export function evaluateRailing(doc: CadDocument, railing: RailingElement, level
     add(
       index === 0 ? 'top-rail' : `knee-rail-${index}`,
       index === 0 ? 'Top rail' : 'Knee rail',
-      mergeMeshes(runs.map((run) => sweep(rail, run))),
+      mergeMeshes(chains(rail, runs)),
       RAILING_COLOR,
     );
   });
   if (railing.toePlate > 0) {
     const profile = toePlateProfile(toMm(doc, railing.toePlate));
-    add('toe-plate', 'Toe plate', mergeMeshes(layout.toePlates.map((run) => sweep(profile, run))), RAILING_COLOR);
+    add('toe-plate', 'Toe plate', mergeMeshes(chains(profile, layout.toePlates)), RAILING_COLOR);
   }
   add('gates', 'Gate', mergeMeshes(layout.gates.map((run) => sweep(rail, run))), GATE_COLOR);
   return entities;

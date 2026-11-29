@@ -232,7 +232,7 @@ export function writeSystems(context: Context, run: PlantIfcRun): number {
 
 /**
  * Units IFC4X3_ADD2 adds to the unit assignment (§5.8): mass kg, pressure Pa, thermodynamic temperature K, time s, and the derived volumetric and mass
- * flow rates (m3/s, kg/s). Returns the unit references to append to the four building units.
+ * flow rates (m3/s, kg/s; IfcDerivedUnit has the IFC4X3 Name attribute, written $). Returns the unit references to append to the four building units.
  */
 export function plantUnits(context: Context, cubicMetre: string): string[] {
   const { writer } = context;
@@ -242,8 +242,8 @@ export function plantUnits(context: Context, cubicMetre: string): string[] {
   const second = writer.add('IFCSIUNIT(*,.TIMEUNIT.,$,.SECOND.)');
   const perSecond = writer.add('IFCDERIVEDUNITELEMENT(' + second + ',-1)');
   const volumeFlow = writer.add(
-    `IFCDERIVEDUNIT((${writer.add(`IFCDERIVEDUNITELEMENT(${cubicMetre},1)`)},${perSecond}),.VOLUMETRICFLOWRATEUNIT.,$)`,
+    `IFCDERIVEDUNIT((${writer.add(`IFCDERIVEDUNITELEMENT(${cubicMetre},1)`)},${perSecond}),.VOLUMETRICFLOWRATEUNIT.,$,$)`,
   );
-  const massFlow = writer.add(`IFCDERIVEDUNIT((${writer.add(`IFCDERIVEDUNITELEMENT(${mass},1)`)},${perSecond}),.MASSFLOWRATEUNIT.,$)`);
+  const massFlow = writer.add(`IFCDERIVEDUNIT((${writer.add(`IFCDERIVEDUNITELEMENT(${mass},1)`)},${perSecond}),.MASSFLOWRATEUNIT.,$,$)`);
   return [mass, pressure, temperature, second, volumeFlow, massFlow];
 }

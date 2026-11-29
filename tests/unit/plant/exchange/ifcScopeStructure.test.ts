@@ -307,6 +307,8 @@ describe('unscoped export is unchanged by the scope work', () => {
   });
 });
 
-const BASE_SC_DAT_02 = 'b8b959665e9c8e24475fc38a2afe8d41c5a33084a40fb83e7e1cf13a1d98855d';
-const BASE_CROWDED = 'ced69f5f0f8db63ebe0aa26490679c889f5bf2acb3671594904851feb9134374';
-const BASE_CROWDED_IFC4 = 'faebe9f7997938580ae5fa515bcec65db19ddbc2ede0e7472fc56841f9b93ba3';
+// Re-recorded when derived revolutions took the outward profile winding and wall-section heads Bézier meridians (the IFC profiles of equipment
+// changed), and the IFC4X3 IfcDerivedUnit got its 4th attribute (Name; the IFC4 hash is unaffected by that).
+const BASE_SC_DAT_02 = '90b66c86e8cfb1ac948c78aa1bef1c4e960b4421f4c0919b6474bc99f961937f';
+const BASE_CROWDED = '036849aa0fa2852c0abb2e4f6471ddafe73863a2bacbb441443a668012bcf9f8';
+const BASE_CROWDED_IFC4 = '3b816c004d47c876a1468daafeb7f95e46f940112ff4875a76bede71f10d5ccd';

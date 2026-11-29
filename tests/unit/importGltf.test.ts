@@ -10,7 +10,7 @@ import { dataUri, glb, triangleBytes, triangleGltf, type JsonObject } from '../h
 
 const doc0 = createEmptyDocument();
 const importText = (json: JsonObject, extra: Record<string, unknown> = {}, doc: CadDocument = doc0): CommandResult =>
-  execute(doc, 'import_gltf', { text: JSON.stringify(json), ...extra });
+  execute(doc, 'import_gltf', { text: JSON.stringify(json), scale: 1, upAxis: 'z', ...extra });
 const worldTriangles = (doc: CadDocument): Triangle[] => doc.order.flatMap((id) => entityToTriangles(doc.entities[id]!, doc));
 const refused = (json: JsonObject, code: string, extra: Record<string, unknown> = {}): void => {
   const result = importText(json, extra);

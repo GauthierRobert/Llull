@@ -78,3 +78,49 @@ describe('SC-PID-02 sheet: author -> export -> import', () => {
     expect(byTag(again, 'HV-102').attributes['nominalDiameter']).toBeUndefined();
   });
 });
+
+describe('a stored top-level sub-equipment (documents authored before PID_CLASS_SUBEQUIPMENT)', () => {
+  const legacy = (): CadDocument => {
+    const doc = apply(apply(createEmptyDocument(), 'create_pid_sheet', { number: 'PID-001' }), 'add_pid_equipment', {
+      sheet: 'PID-001',
+      class: 'Vessel',
+      tag: 'CR-451',
+      at: [100, 100],
+    });
+    const pid = doc.plant?.pid;
+    if (pid === undefined) throw new Error('no pid');
+    const items = Object.fromEntries(
+      Object.entries(pid.items).map(([id, item]) => [id, item.kind === 'equipment' ? { ...item, dexpiClass: 'Chamber' } : item]),
+    );
+    return { ...doc, plant: { ...doc.plant, pid: { ...pid, items } } } as CadDocument;
+  };
+
+  it('is written as CustomEquipment with its class kept as an attribute (1.3) and as ProcessEquipment (2.0), never as Chamber', () => {
+    const v13 = data<{ text: string }>(legacy(), 'export_dexpi', { version: '1.3' }).text;
+    expect(v13).toContain('ComponentClass="CustomEquipment"');
+    expect(v13).not.toContain('ComponentClass="Chamber"');
+    expect(v13).toContain('Name="sourceClass"');
+    expect(v13).toContain('Value="Chamber"');
+    const v20 = data<{ text: string }>(legacy(), 'export_dexpi', { version: '2.0' }).text;
+    expect(v20).toContain('Plant/ProcessEquipment.ProcessEquipment');
+    expect(v20).not.toContain('ProcessEquipment.Chamber');
+    expect(v20).not.toContain('ProcessEquipment.CustomEquipment');
+  });
+});
+
+describe('DEXPI 2.0 export carries what pyDEXPI requires of a diagram', () => {
+  const text = data<{ text: string }>(authored, 'export_dexpi', { version: '2.0' }).text;
+
+  it('gives every line primitive a Stroke, the diagram its extent, background and Represents, and every shape a symbol registration number', () => {
+    const lines = text.match(/type="Core\/Diagram\.(ConnectorLine|PolyLine)"/g)?.length ?? 0;
+    expect(lines).toBeGreaterThan(0);
+    expect(text.match(/type="Core\/Diagram\.Stroke"/g)?.length).toBe(lines);
+    for (const property of ['BackgroundColor', 'MinX', 'MinY', 'MaxX', 'MaxY', 'SymbolRegistrationNumber'])
+      expect(text, property).toContain(`property="${property}"`);
+    expect(text).toMatch(/<References objects="#PlantModel\d+" property="Represents"\/>/);
+  });
+
+  it('writes no signal between functions as InformationFlow (a process connection between ports in 2.0)', () => {
+    expect(text).not.toContain('Plant/Instrumentation.InformationFlow');
+  });
+});

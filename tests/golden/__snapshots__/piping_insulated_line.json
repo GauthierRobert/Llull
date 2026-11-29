@@ -23,7 +23,7 @@
         "color": "#2f9c8f",
         "name": "Pipe #4 HO-4001-80",
         "tags": ["piping:#6","piping-run:#7","piping-part:pipe"],
-        "profile": [[0,0],[44.45,0],[44.45,6000],[0,6000]],
+        "profile": [[0,6000],[44.45,6000],[44.45,0],[0,0]],
         "axis": [0,0,1],
         "angle": 6.28318531,
         "segments": 24

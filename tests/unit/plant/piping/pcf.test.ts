@@ -128,9 +128,9 @@ describe('export_pcf: a pump-to-vessel line with a valve and a tee', () => {
     );
     expect(file.bolts.length).toBeGreaterThanOrEqual(2);
     expect(file.bolts[0]?.studs).toBeGreaterThan(0);
-    // the valve has no confirmed SKEY: it is listed, never invented
-    expect(file.missingSkey.some((id) => id.includes('/valve-'))).toBe(true);
-    expect(file.content).not.toMatch(/SKEY V/);
+    // a flanged gate valve gets the ISOGEN key of its pattern and end (VT + FL), so it is not listed as missing
+    expect(file.content).toMatch(/VALVE\n(?: {4}[^\n]+\n)+? {4}SKEY VTFL/);
+    expect(file.missingSkey.some((id) => id.includes('/valve-'))).toBe(false);
     await expect(file.content).toMatchFileSnapshot('../../../golden/__snapshots__/piping_pcf_pump_to_vessel.pcf');
   });
 

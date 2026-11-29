@@ -1,6 +1,6 @@
 /** Class library of the authoring commands (M3: the DEXPI classes llull maps; the symbol library of M5 draws them) and the default sheet size of a symbol. */
 
-import { KNOWN_EQUIPMENT_CLASSES, KNOWN_PIPING_CLASSES } from '../dexpi/proteusClasses';
+import { KNOWN_EQUIPMENT_CLASSES, KNOWN_PIPING_CLASSES, SUB_EQUIPMENT_CLASSES, TOP_LEVEL_EQUIPMENT_HINT } from '../dexpi/proteusClasses';
 import { fail, type Fail } from './refs';
 
 /** Half extents [x, y] of an equipment symbol, mm; nozzle ports sit on this box. */
@@ -55,7 +55,14 @@ export function checkClass(known: ReadonlySet<string>, kind: string, name: strin
   return fail('PID_CLASS_UNKNOWN', `unknown ${kind} class "${name}"; close names: ${closeNames(known, name).join(', ')}`, [path]);
 }
 
-export const equipmentClass = (name: string, path: string): string | Fail => checkClass(KNOWN_EQUIPMENT_CLASSES, 'equipment', name, path);
+export const equipmentClass = (name: string, path: string): string | Fail =>
+  SUB_EQUIPMENT_CLASSES.has(name)
+    ? fail(
+        'PID_CLASS_SUBEQUIPMENT',
+        `"${name}" is a DEXPI sub-equipment class (it exists only inside another equipment), not a tagged equipment; use one of ${TOP_LEVEL_EQUIPMENT_HINT}`,
+        [path],
+      )
+    : checkClass(KNOWN_EQUIPMENT_CLASSES, 'equipment', name, path);
 export const pipingClassName = (name: string, path: string): string | Fail =>
   checkClass(KNOWN_PIPING_CLASSES, 'piping component', name, path);
 export const isValveClass = (name: string): boolean => name.includes('Valve');

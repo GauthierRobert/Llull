@@ -3195,7 +3195,7 @@
         "nozzles": [{ "subTag": "N1", "side": "left", "dn": 100 }]
       }
     },
-    { "command": "add_pid_equipment", "params": { "sheet": "$s4", "class": "Chamber", "tag": "CR-451", "at": [130, 330], "nozzles": [] } },
+    { "command": "add_pid_equipment", "params": { "sheet": "$s4", "class": "Vessel", "tag": "CR-451", "at": [130, 330], "nozzles": [] } },
     {
       "command": "add_pid_line",
       "params": {
@@ -3299,7 +3299,7 @@
       "command": "add_pid_equipment",
       "params": {
         "sheet": "$s5",
-        "class": "Chamber",
+        "class": "FilteringCentrifuge",
         "tag": "CF-501",
         "at": [70, 300],
         "nozzles": [{ "subTag": "M1", "side": "bottom", "dn": 100 }]
@@ -3309,7 +3309,7 @@
       "command": "add_pid_equipment",
       "params": {
         "sheet": "$s5",
-        "class": "Chamber",
+        "class": "FilteringCentrifuge",
         "tag": "CF-502",
         "at": [130, 300],
         "nozzles": [{ "subTag": "M1", "side": "bottom", "dn": 100 }]
@@ -3319,7 +3319,7 @@
       "command": "add_pid_equipment",
       "params": {
         "sheet": "$s5",
-        "class": "Chamber",
+        "class": "FilteringCentrifuge",
         "tag": "CF-503",
         "at": [190, 300],
         "nozzles": [{ "subTag": "M1", "side": "bottom", "dn": 100 }]
@@ -3329,7 +3329,7 @@
       "command": "add_pid_equipment",
       "params": {
         "sheet": "$s5",
-        "class": "Chamber",
+        "class": "FilteringCentrifuge",
         "tag": "CF-504",
         "at": [250, 300],
         "nozzles": [{ "subTag": "M1", "side": "bottom", "dn": 100 }]
@@ -3339,7 +3339,7 @@
       "command": "add_pid_equipment",
       "params": {
         "sheet": "$s5",
-        "class": "Chamber",
+        "class": "FilteringCentrifuge",
         "tag": "CF-505",
         "at": [310, 300],
         "nozzles": [{ "subTag": "M1", "side": "bottom", "dn": 100 }]
@@ -3349,7 +3349,7 @@
       "command": "add_pid_equipment",
       "params": {
         "sheet": "$s5",
-        "class": "Chamber",
+        "class": "FilteringCentrifuge",
         "tag": "CF-506",
         "at": [370, 300],
         "nozzles": [{ "subTag": "M1", "side": "bottom", "dn": 100 }]
@@ -3378,7 +3378,7 @@
         "nozzles": [{ "subTag": "N1", "side": "left", "dn": 100 }]
       }
     },
-    { "command": "add_pid_equipment", "params": { "sheet": "$s5", "class": "Chamber", "tag": "S-701", "at": [520, 120], "nozzles": [] } },
+    { "command": "add_pid_equipment", "params": { "sheet": "$s5", "class": "Silo", "tag": "S-701", "at": [520, 120], "nozzles": [] } },
     {
       "command": "add_pid_line",
       "params": {
@@ -3489,7 +3489,7 @@
       "command": "add_pid_equipment",
       "params": {
         "sheet": "$s0",
-        "class": "Chamber",
+        "class": "Vessel",
         "tag": "DF-101",
         "at": [590, 640],
         "symbolSize": [1130, 40],
@@ -4197,7 +4197,7 @@
       "command": "add_pid_equipment",
       "params": {
         "sheet": "$s8",
-        "class": "Chamber",
+        "class": "Boiler",
         "tag": "B-801",
         "at": [430, 230],
         "symbolSize": [90, 150],
@@ -4208,7 +4208,7 @@
       "command": "add_pid_equipment",
       "params": {
         "sheet": "$s8",
-        "class": "Chamber",
+        "class": "SteamTurbine",
         "tag": "TG-801",
         "at": [230, 150],
         "symbolSize": [120, 44],

@@ -12,6 +12,9 @@ import { buildingErrors } from '@aec/building/validate';
 import { railingDefaults } from '@aec/plant/structures/railing/railingDefaults';
 import { guardedSegments, layoutRailing, postStations, railLevels } from '@aec/plant/structures/railing/railingLayout';
 import { hostPaths } from '@aec/plant/structures/railing/railingPath';
+import { joinStraightRuns } from '@aec/plant/structures/railing/railingRuns';
+import type { MeshData } from '@core/model/meshData';
+import { edgeStats, signedVolume } from '../shared/meshChecks';
 import { apply, data, expectRefusal, ok } from '../../../helpers/commandAssertions';
 import { expectNoOp, expectPure } from '../../../helpers/expectNoOp';
 import { BOTH, deckDoc, gratedFrame, rect } from './accessFixtures';
@@ -21,6 +24,26 @@ const line = (length: number, z = 0): Vec3[] => [
   [length, 0, z],
 ];
 const base = { openings: [], kneeRails: 1, toePlate: 100, height: 1100, postSpacingMax: 1500 };
+
+describe('railing posts on a stair-like path', () => {
+  it('places one post per plan station: a riser step (two vertices over one another) gets one post and no two posts overlap', () => {
+    const path: Vec3[] = [
+      [0, 0, 0],
+      [1000, 0, 600],
+      [2000, 0, 1200],
+      [2000, 0, 1400],
+      [3000, 0, 1400],
+      [4000, 0, 2000],
+      [5000, 0, 2600],
+    ];
+    const layout = layoutRailing({ ...base, path }, 48.3);
+    const plan = layout.posts.map((post) => `${post[0].toFixed(3)},${post[1].toFixed(3)}`);
+    expect(new Set(plan).size).toBe(plan.length);
+    for (const [index, post] of layout.posts.entries())
+      for (const other of layout.posts.slice(index + 1)) expect(Math.hypot(post[0] - other[0], post[1] - other[1])).toBeGreaterThan(48.3);
+    expect(layout.posts.filter((post) => post[0] === 2000)).toHaveLength(1);
+  });
+});
 
 describe('railing layout', () => {
   it('spaces posts equally at <= the maximum with a post at both ends (VC-STA-05)', () => {
@@ -232,6 +255,90 @@ describe('add_railing on a path', () => {
     const first = apply(doc, 'add_railing', { path: line(4000), levelId: upper });
     expectRefusal(first, 'add_railing', { path: [...line(4000)].reverse(), levelId: upper }, 'STA_INVALID_GEOMETRY');
     expectPure(doc, () => execute(doc, 'add_railing', { path: line(4000), levelId: upper }));
+  });
+});
+
+/** Edge-use counts of a mesh with its vertices welded by position: a closed 2-manifold body uses every edge exactly twice. */
+function edgeUses(mesh: MeshData): Set<number> {
+  const key = (i: number): string =>
+    mesh.positions
+      .slice(3 * i, 3 * i + 3)
+      .map((v) => v.toFixed(4))
+      .join(',');
+  const edges = new Map<string, number>();
+  for (let t = 0; t < mesh.indices.length; t += 3) {
+    const tri = [0, 1, 2].map((k) => key(mesh.indices[t + k]!));
+    for (let k = 0; k < 3; k++) {
+      const pair = [tri[k]!, tri[(k + 1) % 3]!].sort().join('|');
+      edges.set(pair, (edges.get(pair) ?? 0) + 1);
+    }
+  }
+  return new Set(edges.values());
+}
+
+describe('railing rail meshes', () => {
+  it('joins bay runs that continue straight and keeps corners, gaps and reversals apart', () => {
+    const runs: Array<{ from: Vec3; to: Vec3 }> = [
+      { from: [0, 0, 0], to: [1500, 0, 0] },
+      { from: [1500, 0, 0], to: [3000, 0, 0] },
+      { from: [3000, 0, 0], to: [3000, 1000, 0] },
+      { from: [3000, 1200, 0], to: [3000, 2000, 0] },
+      { from: [3000, 2000, 0], to: [3000, 1500, 0] },
+    ];
+    expect(joinStraightRuns(runs)).toEqual([
+      { from: [0, 0, 0], to: [3000, 0, 0] },
+      { from: [3000, 0, 0], to: [3000, 1000, 0] },
+      { from: [3000, 1200, 0], to: [3000, 2000, 0] },
+      { from: [3000, 2000, 0], to: [3000, 1500, 0] },
+    ]);
+    expect(joinStraightRuns([])).toEqual([]);
+  });
+
+  it('meshes the rails and toe plate of a straight 4-bay railing as closed bodies (no coincident bay end caps)', () => {
+    const { doc, upper } = deckDoc();
+    const result = ok(doc, 'add_railing', { path: line(6000), levelId: upper });
+    for (const part of ['top-rail', 'knee-rail-1', 'toe-plate']) {
+      const entity = result.document.entities[`railing-1:${part}`];
+      expect(entity?.kind).toBe('mesh');
+      expect([...edgeUses((entity as { mesh: MeshData }).mesh)], part).toEqual([2]);
+    }
+  });
+});
+
+describe('railing corners and rings', () => {
+  const bodies = (result: { document: { entities: Record<string, unknown> } }, parts: string[]): void => {
+    for (const part of parts) {
+      const entity = result.document.entities[`railing-1:${part}`] as { mesh: MeshData } | undefined;
+      expect(entity, part).toBeDefined();
+      const stats = edgeStats((entity as { mesh: MeshData }).mesh);
+      expect([...stats.uses], part).toEqual([2]);
+      expect(stats.orientedPairs, part).toBe(true);
+      expect(stats.bodies, part).toBe(1);
+      expect(signedVolume((entity as { mesh: MeshData }).mesh), part).toBeGreaterThan(0);
+    }
+  };
+
+  it('meshes the rails and toe plate of an L-shaped path as mitred bodies without overlapping corner lumps', () => {
+    const { doc, upper } = deckDoc();
+    const path: Vec3[] = [
+      [0, 0, 0],
+      [3000, 0, 0],
+      [3000, 2000, 0],
+    ];
+    const result = ok(doc, 'add_railing', { path, levelId: upper });
+    bodies(result, ['top-rail', 'knee-rail-1', 'toe-plate']);
+    const plate = result.document.entities['railing-1:toe-plate'] as { mesh: MeshData };
+    expect(signedVolume(plate.mesh)).toBeCloseTo(100 * 5 * 5000, -2);
+  });
+
+  it('meshes a closed ring railing (24 short segments) as one tube per rail level', () => {
+    const { doc, upper } = deckDoc();
+    const path: Vec3[] = Array.from(
+      { length: 25 },
+      (_, i): Vec3 => [1500 + 900 * Math.cos(((i % 24) / 24) * 2 * Math.PI), 1000 + 900 * Math.sin(((i % 24) / 24) * 2 * Math.PI), 0],
+    );
+    const result = ok(doc, 'add_railing', { path, levelId: upper });
+    bodies(result, ['top-rail', 'knee-rail-1', 'toe-plate']);
   });
 });
 

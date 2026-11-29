@@ -5,6 +5,7 @@ import type { Vec2 } from '@core/model/vectors';
 import type { CurveSegment } from '@core/model/curve';
 import type { BuildingLevel, EquipmentElement } from '@aec/building/types';
 import { base, orientedBox } from '../../../building/evaluate/entities';
+import { outwardProfile } from '../../../shared/revolutionWinding';
 import { toWorld } from '../geometry/ports';
 
 export const BODY_COLOR = '#c27c2c';
@@ -40,7 +41,7 @@ export function revolutionPart(
   return {
     ...base(element, { part: part.name, label: part.label }, position, rotation, BODY_COLOR),
     kind: 'revolution',
-    profile: section.profile,
+    profile: outwardProfile(section.profile),
     axis,
     angle,
     segments: REVOLUTION_SEGMENTS,

@@ -22,7 +22,7 @@ import { localTriangles, solidTriangles } from '../../geometry/solidTriangles';
 import { toRadians } from '../../lib/angle';
 import { faceColorMesh, faceColorsOf, faceColorTriangles } from '../../geometry/faceColors';
 import { InstanceTransforms } from './gltfInstancing';
-import { indexedMesh, placementMatrix, positionKey, sharedGeometryGroups } from './gltfMeshData';
+import { gltfPlacementMatrix, indexedMesh, positionKey, sharedGeometryGroups } from './gltfMeshData';
 import { exactShapeKeyOf } from './gltfPrototypes';
 import { instanceIdExtras } from './gltfIds';
 import { pow } from '../../lib/pow';
@@ -356,18 +356,36 @@ function materialOf(builder: GltfBuilder, appearance: PartAppearance): Record<st
   };
 }
 
+/** Positions of llull Z-up document units -> glTF Y-up metres, (x, y, z) -> (x, z, -y) * metresPerUnit. */
+function toGltfPositions(data: Float32Array, metresPerUnit: number): Float32Array {
+  const out = new Float32Array(data.length);
+  for (let i = 0; i < data.length; i += 3) {
+    out[i] = (data[i] ?? 0) * metresPerUnit;
+    out[i + 1] = (data[i + 2] ?? 0) * metresPerUnit;
+    out[i + 2] = -(data[i + 1] ?? 0) * metresPerUnit;
+  }
+  return out;
+}
+
+/** Normals of llull Z-up -> glTF Y-up: (x, y, z) -> (x, z, -y), no unit scale. */
+function toGltfNormals(data: Float32Array): Float32Array {
+  return toGltfPositions(data, 1);
+}
+
 /** The group an entity belongs to (its glTF parent node), when any. */
 export type GroupOf = (entityId: string) => { readonly id: string; readonly name: string } | undefined;
 
 /**
  * glTF JSON (without buffer uri) and its BIN payload for `parts`; an entity in a group (`groupOf`)
- * hangs under a node named after the group.
+ * hangs under a node named after the group. The file is glTF-conformant: +Y up and metres (`metresPerUnit` = metres in one document unit);
+ * positions, normals, node matrices and instance TRS are all converted from the document's Z-up frame.
  */
 export function buildGltfScene(
   parts: readonly ScenePart[],
   decals: readonly DecalPart[] = [],
   groupOf: GroupOf = () => undefined,
   gpu?: { readonly buckets: readonly InstanceBucket[] },
+  metresPerUnit = 1,
 ): { json: Record<string, unknown>; bin: Uint8Array; nodeCount: number; materialCount: number; instanceCount: number } {
   const builder = new GltfBuilder();
   const groupNodes = new Map<string, number>();
@@ -390,8 +408,8 @@ export function buildGltfScene(
     const { finish } = part.appearance;
     const data = indexedMesh(tris, creasedNormals(tris), finish === undefined ? undefined : boxUvs(part.localTris, finish.scale));
     const attributes: Record<string, number> = {
-      POSITION: builder.vertexData(data.positions, 3, true),
-      NORMAL: builder.vertexData(data.normals, 3),
+      POSITION: builder.vertexData(toGltfPositions(data.positions, metresPerUnit), 3, true),
+      NORMAL: builder.vertexData(toGltfNormals(data.normals), 3),
     };
     if (data.uvs !== undefined) attributes['TEXCOORD_0'] = builder.vertexData(data.uvs, 2);
     return builder.addMesh(part.name, attributes, material, builder.indexData(data.indices));
@@ -418,7 +436,7 @@ export function buildGltfScene(
         part.name,
         partMesh(part, part.localTris, material),
         { ...instanceIdExtras(ids), kind: part.kind, instanceCount: ids.length },
-        transforms.packed(),
+        transforms.packed(metresPerUnit),
         parentOf(part.entityId),
       );
       return;
@@ -429,7 +447,13 @@ export function buildGltfScene(
     }
     const mesh = sharedMeshes.get(group) ?? partMesh(part, part.localTris, material);
     sharedMeshes.set(group, mesh);
-    builder.meshNode(part.name, mesh, extras, parentOf(part.entityId), placementMatrix(part.placement.position, part.placement.rotation));
+    builder.meshNode(
+      part.name,
+      mesh,
+      extras,
+      parentOf(part.entityId),
+      gltfPlacementMatrix(part.placement.position, part.placement.rotation, metresPerUnit),
+    );
   });
   for (const { part, entityIds, transforms } of gpu?.buckets ?? []) {
     const material = builder.material(JSON.stringify(part.appearance), () => materialOf(builder, part.appearance));
@@ -438,7 +462,7 @@ export function buildGltfScene(
       part.name,
       partMesh(part, part.tris, material),
       { ...instanceIdExtras(entityIds), kind: part.kind, instanceCount: entityIds.length },
-      transforms.packed(),
+      transforms.packed(metresPerUnit),
       parentOf(part.entityId),
     );
   }
@@ -464,8 +488,8 @@ export function buildGltfScene(
     builder.mesh(
       decal.name,
       {
-        POSITION: builder.vertexData(new Float32Array(decal.positions), 3, true),
-        NORMAL: builder.vertexData(creasedNormals(tris), 3),
+        POSITION: builder.vertexData(toGltfPositions(new Float32Array(decal.positions), metresPerUnit), 3, true),
+        NORMAL: builder.vertexData(toGltfNormals(creasedNormals(tris)), 3),
         TEXCOORD_0: builder.vertexData(new Float32Array(decal.uvs), 2),
       },
       material,

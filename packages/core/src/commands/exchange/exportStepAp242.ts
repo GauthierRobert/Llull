@@ -11,6 +11,7 @@ import type { CommandResult, ExecutionContext } from '../types';
 import { confirmExportControlled, defineCommand, z } from '../schema';
 import { currentContext } from '../context';
 import { kernelUnavailable } from '../kernelRefusal';
+import { kernelTimeoutOf } from './kernelTimeout';
 import { canonicalizeStep21 } from '../../lib/step21/canonical';
 import { summarizeStep21 } from '../../lib/step21/summary';
 import { commandError, exportRefusal, noop, rejection, report } from '../noop';
@@ -89,9 +90,35 @@ const fail = (code: string, message: string, remediation: string, ids?: readonly
   ...(ids === undefined ? {} : { ids }),
 });
 
+const MAX_RED_LISTED = 8;
+
+const fmt = (value: number | readonly number[]): string =>
+  typeof value === 'number' ? String(Number(value.toPrecision(6))) : `(${value.map((c) => Number(c.toPrecision(6))).join(', ')})`;
+
+/** ` (…)` naming the products whose self-check comparison is red (property, sender vs receiver values; first MAX_RED_LISTED) and those missing from the file. */
+function redDetail(selfCheck: ReturnType<typeof selfCheckGvp>): string {
+  const red = selfCheck.comparisons.filter((entry) => entry.band === 'red');
+  const listed = red
+    .slice(0, MAX_RED_LISTED)
+    .map((entry) => `${entry.product ?? '?'} ${entry.property}: model ${fmt(entry.receiver)} vs file ${fmt(entry.sender)}`);
+  const parts = [
+    ...(red.length > 0
+      ? [
+          `${red.length} red comparison(s): ${listed.join('; ')}${red.length > MAX_RED_LISTED ? `; +${red.length - MAX_RED_LISTED} more` : ''}`,
+        ]
+      : []),
+    ...(selfCheck.missing.length > 0
+      ? [
+          `no validation property for ${selfCheck.missing.slice(0, MAX_RED_LISTED).join(', ')}${selfCheck.missing.length > MAX_RED_LISTED ? ` (+${selfCheck.missing.length - MAX_RED_LISTED} more)` : ''}`,
+        ]
+      : []),
+  ];
+  return parts.length === 0 ? '' : ` (${parts.join('; ')})`;
+}
+
 /**
  * Plans, writes and self-checks one STEP file. Pure; never throws.
- * @failure no writer / nothing exportable / kernel cannot build or write / self-check red -> `{ ok: false, code, … }`
+ * @failure no writer / nothing exportable / kernel cannot build or write (stopped at its deadline -> KRN_TIMEOUT) / self-check red (message names the red products) -> `{ ok: false, code, … }`
  */
 export function buildStepExport(
   doc: CadDocument,
@@ -143,6 +170,13 @@ export function buildStepExport(
     header: { fileName: options.fileName, originatingSystem, timestamp: options.timestamp },
   };
   const written = kernel.writeExchange(request);
+  const timedOut = written === null || written === '' ? kernelTimeoutOf(kernel.lastRefusal?.() ?? null) : null;
+  if (timedOut !== null)
+    return fail(
+      'KRN_TIMEOUT',
+      timedOut,
+      'raise LLULL_OCC_EXCHANGE_TIMEOUT_MS (milliseconds; default 20 min) or export a smaller selection',
+    );
   if (written === null || written === '')
     return fail(
       'XCH_WRITER_UNAVAILABLE',
@@ -164,7 +198,7 @@ export function buildStepExport(
     if (selfCheck.band === 'red')
       return fail(
         'XCH_SELFCHECK_RED',
-        `the written file disagrees with the model${selfCheck.missing.length > 0 ? ` (no validation property for ${selfCheck.missing.join(', ')})` : ''}`,
+        `the written file disagrees with the model${redDetail(selfCheck)}`,
         'report a defect; do not deliver the file',
       );
   }

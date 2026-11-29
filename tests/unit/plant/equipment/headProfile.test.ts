@@ -7,7 +7,7 @@ import type { Vec2 } from '@core/model/types';
 import { resolveHead } from '@aec/plant/equipment/geometry/heads';
 import type { HeadShape } from '@aec/plant/equipment/geometry/heads';
 import { headSurfaceHeight } from '@aec/plant/equipment/geometry/vesselFrame';
-import { headProfileCurves, ringSection } from '@aec/plant/equipment/geometry/vesselProfile';
+import { headBand, headProfileCurves, ringSection } from '@aec/plant/equipment/geometry/vesselProfile';
 import type { HeadSpec } from '@aec/plant/equipment/model';
 
 const R = 750;
@@ -134,5 +134,17 @@ describe('ellipsoidal heads use the exact ellipse segment (decision Q3)', () => 
     } as unknown as RevolutionEntity;
     const volume = closedFormVolume(entity)?.volume ?? 0;
     expect(Math.abs(volume / ((Math.PI * (2 * R) ** 3) / 24) - 1)).toBeLessThan(1e-9);
+  });
+});
+
+describe('revolved wall sections use Bézier meridians for ellipsoidal heads (STEP round trip)', () => {
+  const shape = shapeOf({ type: 'ellipsoidal', ratio: 2 });
+
+  it('headBand has no ellipse segment, is a closed chain and reaches the outer apex', () => {
+    const band = headBand(shape, R, 10, 0, 1);
+    expect(band.curves.some((segment) => segment.type === 'ellipse')).toBe(false);
+    expect(chainIssue(band.curves, true)).toBeNull();
+    const apexes = band.profile.map((point) => point[1]);
+    expect(Math.max(...apexes)).toBeCloseTo(shape.depth + 10, 4);
   });
 });

@@ -88,7 +88,7 @@ export function createKernelRouter(deps: KernelRouterDeps): KernelRouter {
 
   const route = async (request: KernelRequest): Promise<KernelReply> => {
     if (request.op === 'info') return describe();
-    const remaining = remainingOf(deps.deadlineMs);
+    const remaining = remainingOf(request.deadlineMs ?? deps.deadlineMs);
     if (request.op === 'loadBlob') return loadBlob(request, remaining);
     if (!nativeOps.has(request.op)) return { result: null, error: `NATIVE_UNSUPPORTED: op ${request.op}` };
     const prepared = await prepareFeatures(request.op, request.args, sourceMesher(remaining));

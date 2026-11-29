@@ -158,19 +158,28 @@ export function extrusionRings(e: { position: Vec3; profile: ReadonlyArray<reado
   };
 }
 
-/** One quad per lat/lon cell of a sphere, as [v00, v01, v11, v10] (lat-major, lon-minor). */
-export function sphereQuads(position: Vec3, radius: number): Array<[Vec3, Vec3, Vec3, Vec3]> {
+/**
+ * Faces of a sphere per lat/lon cell: a quad [v00, v01, v11, v10] (lat-major, lon-minor), and at each pole a triangle fan (the pole is one
+ * vertex, so no zero-area quad and no repeated vertex).
+ */
+export function sphereQuads(position: Vec3, radius: number): Vec3[][] {
   const [px, py, pz] = position;
-  const quads: Array<[Vec3, Vec3, Vec3, Vec3]> = [];
+  const faces: Vec3[][] = [];
   const at = (lat: number, lon: number): Vec3 => {
+    if (lat === 0) return [px, py, pz - radius];
+    if (lat === SEG_SPHERE_LAT) return [px, py, pz + radius];
     const a = (Math.PI * lat) / SEG_SPHERE_LAT - Math.PI / 2;
-    const b = (2 * Math.PI * lon) / SEG_SPHERE_LON;
+    const b = (2 * Math.PI * (lon % SEG_SPHERE_LON)) / SEG_SPHERE_LON;
     return [px + radius * Math.cos(a) * Math.cos(b), py + radius * Math.cos(a) * Math.sin(b), pz + radius * Math.sin(a)];
   };
   for (let lat = 0; lat < SEG_SPHERE_LAT; lat++) {
-    for (let lon = 0; lon < SEG_SPHERE_LON; lon++) quads.push([at(lat, lon), at(lat, lon + 1), at(lat + 1, lon + 1), at(lat + 1, lon)]);
+    for (let lon = 0; lon < SEG_SPHERE_LON; lon++) {
+      if (lat === 0) faces.push([at(0, lon), at(1, lon + 1), at(1, lon)]);
+      else if (lat === SEG_SPHERE_LAT - 1) faces.push([at(lat, lon), at(lat, lon + 1), at(lat + 1, lon)]);
+      else faces.push([at(lat, lon), at(lat, lon + 1), at(lat + 1, lon + 1), at(lat + 1, lon)]);
+    }
   }
-  return quads;
+  return faces;
 }
 
 /** One quad per ring/tube cell of a torus (ring in XY, tube in Z), as [v00, v10, v11, v01]. */

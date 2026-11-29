@@ -20,7 +20,7 @@ export interface OutputFile {
 
 const BASE64_KEYS = ['stlBase64', 'stepBase64', 'base64', 'image'] as const;
 // `csv` last: the table of a report (pid_report, schedules) is the file only when the result carries no other payload
-const TEXT_KEYS = ['text', 'step', 'iges', 'stl', 'ifc', 'dxf', 'svg', 'content', 'csv'] as const;
+const TEXT_KEYS = ['text', 'step', 'iges', 'stl', 'ifc', 'dxf', 'svg', 'content', 'mtl', 'csv'] as const;
 
 /** The single file a data record carries (base64 or text payload), or null. */
 function fileOfRecord(record: Record<string, unknown>): OutputFile | null {
@@ -60,10 +60,15 @@ function pngOfSvg(svg: string, data: unknown): OutputFile | null {
 }
 
 /**
+ * `export_obj --save x.obj` names its material library `x` (saved beside it as x.mtl).
  * `export_gltf --save x.glb` must run with binary=true (its text payload is JSON glTF otherwise); `.gltf` with binary=false.
  * Explicit `binary` params win; any other command or target is returned as is.
  */
 export function withSaveDefaults(name: string, params: unknown, save: string | undefined): unknown {
+  if (name === 'export_obj' && save !== undefined && path.extname(save).toLowerCase() === '.obj') {
+    const base = path.basename(save, path.extname(save)).replace(/[^A-Za-z0-9_.-]/g, '_');
+    return isRecord(params) && 'mtlName' in params ? params : { ...(isRecord(params) ? params : {}), mtlName: base };
+  }
   if (name !== 'export_gltf' || save === undefined || (isRecord(params) && 'binary' in params)) return params;
   const extension = path.extname(save).toLowerCase();
   if (extension !== '.glb' && extension !== '.gltf') return params;
@@ -118,6 +123,22 @@ function saveHostedFile(hosted: { path: string; bytes: number; name: string | nu
  * @failure no payload in data / several files but target is an existing file -> Error
  */
 export function saveDataFiles(data: unknown, target: string, exportDir?: string): SavedFile[] {
+  return [...saveMainFiles(data, target, exportDir), ...saveObjMaterials(data, target)];
+}
+
+/** The MTL library of an `export_obj` result beside `x.obj`, named as the OBJ's `mtllib` line says (the one place a sibling file is written). */
+function saveObjMaterials(data: unknown, target: string): SavedFile[] {
+  const mtl = isRecord(data) ? nonEmptyString(data['mtl']) : undefined;
+  const text = isRecord(data) ? nonEmptyString(data['text']) : undefined;
+  if (mtl === undefined || text === undefined || path.extname(target).toLowerCase() !== '.obj') return [];
+  const library = /^mtllib ([A-Za-z0-9_.-]+)\s*$/m.exec(text)?.[1];
+  if (library === undefined) return [];
+  const destination = path.join(path.dirname(target), library);
+  fs.writeFileSync(destination, mtl);
+  return [{ path: destination, bytes: Buffer.byteLength(mtl) }];
+}
+
+function saveMainFiles(data: unknown, target: string, exportDir?: string): SavedFile[] {
   const render = saveRenderFiles(data, target, exportDir);
   if (render !== null) return render;
   const hosted = hostedFileOf(data, exportDir);

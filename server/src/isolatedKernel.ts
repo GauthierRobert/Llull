@@ -28,6 +28,7 @@ export interface IsolatedKernelOptions {
   readonly entry: string; // worker entry (nativeKernelWorker.ts/.js)
   readonly execArgv?: readonly string[];
   readonly callTimeoutMs?: number; // default 60 000: the deadline the sidecar enforces (KRN_TIMEOUT, it stays alive)
+  readonly exchangeTimeoutMs?: number; // default 1 200 000 (20 min): deadline of exchange reads / writes (whole-plant STEP / IGES), which outlast modelling calls
   readonly killGraceMs?: number; // default 5 000: the worker is killed only this long after the deadline (last resort, TR-ASC-04)
   readonly startTimeoutMs?: number; // sidecar start, default 60 000
   readonly testHooks?: boolean; // enables `__abort` / `__hang`
@@ -41,6 +42,13 @@ export interface IsolatedKernel extends GeometryKernel {
   start(): boolean;
   dispose(): void;
 }
+
+/** Operations that translate a whole document or file (STEP / IGES read and write): they get `exchangeTimeoutMs`, not the modelling deadline. */
+const EXCHANGE_OPERATIONS: ReadonlySet<string> = new Set(['writeExchange', 'importExchange', 'exportStepAssembly', 'importShapes']);
+
+/** Tell the user what to raise: the text the commands show when a call was stopped for time. */
+const timeoutRefusal = (op: string, ms: number, exchange: boolean): string =>
+  `KRN_TIMEOUT: ${op} ran past its ${ms} ms deadline and was stopped; raise ${exchange ? 'LLULL_OCC_EXCHANGE_TIMEOUT_MS' : 'LLULL_OCC_TIMEOUT_MS'} (milliseconds) or split the request.`;
 
 /**
  * Worker bootstrap: hooks death into the shared status word before loading the entry, so even a failed load wakes the server.
@@ -130,7 +138,9 @@ export function createIsolatedKernel(options: IsolatedKernelOptions): IsolatedKe
   const { entry } = options;
   const execArgv = options.execArgv !== undefined ? [...options.execArgv] : entry.endsWith('.ts') ? ['--require', 'tsx/cjs'] : undefined;
   const callTimeoutMs = options.callTimeoutMs ?? 60_000;
-  const killAfterMs = callTimeoutMs + (options.killGraceMs ?? 5_000);
+  const exchangeTimeoutMs = Math.max(options.exchangeTimeoutMs ?? 1_200_000, callTimeoutMs);
+  const killGraceMs = options.killGraceMs ?? 5_000;
+  const deadlineOf = (op: string): number => (EXCHANGE_OPERATIONS.has(op) ? exchangeTimeoutMs : callTimeoutMs);
   const startTimeoutMs = options.startTimeoutMs ?? 60_000;
   let live: LiveWorker | null = null;
   let crashes = 0;
@@ -211,7 +221,9 @@ export function createIsolatedKernel(options: IsolatedKernelOptions): IsolatedKe
   /** One synchronous request/reply with `target`; null (worker recycled) when it died or timed out. */
   const transact = (target: LiveWorker, op: KernelOperation | TestHook, args: readonly unknown[]): KernelReply | null => {
     const { port, status } = target;
-    port.postMessage({ op, args });
+    const deadlineMs = deadlineOf(op);
+    const killAfterMs = deadlineMs + killGraceMs;
+    port.postMessage({ op, args, deadlineMs });
     const outcome = Atomics.wait(status, 0, 0, killAfterMs);
     const state = Atomics.load(status, 0);
     if (outcome !== 'timed-out' && state === STATUS_REPLY) {
@@ -221,10 +233,11 @@ export function createIsolatedKernel(options: IsolatedKernelOptions): IsolatedKe
       return reply ?? null;
     }
     crashes++;
+    if (state !== STATUS_DIED) lastError = timeoutRefusal(op, deadlineMs, EXCHANGE_OPERATIONS.has(op));
     console.warn(
       state === STATUS_DIED
         ? `[occt] worker aborted during ${op}; restarting it and returning null`
-        : `[occt] ${op} exceeded ${killAfterMs} ms (deadline ${callTimeoutMs} ms + grace); killing the worker and returning null`,
+        : `[occt] ${op} exceeded ${killAfterMs} ms (deadline ${deadlineMs} ms + grace); killing the worker and returning null`,
     );
     recycle();
     return null;
@@ -252,11 +265,18 @@ export function createIsolatedKernel(options: IsolatedKernelOptions): IsolatedKe
     return transact(target, op, args);
   };
 
-  /** The error text of the latest evaluate that answered null (`lastRefusal`). */
-  let lastEvaluateError: string | null = null;
+  /** The error text of the latest evaluate or exchange call that answered null, or why its worker was killed (`lastRefusal`). */
+  let lastError: string | null = null;
+  const track = (op: KernelOperation | TestHook, reply: KernelReply | null): void => {
+    if (op === 'evaluate' || EXCHANGE_OPERATIONS.has(op)) {
+      if (reply !== null && reply.result !== null && reply.result !== undefined) lastError = null;
+      else lastError = reply?.error ?? lastError;
+    }
+  };
   const call = (op: KernelOperation | TestHook, args: readonly unknown[]): unknown => {
+    lastError = null;
     const reply = exchange(op, args);
-    if (op === 'evaluate') lastEvaluateError = reply?.result === null || reply === null ? (reply?.error ?? null) : null;
+    track(op, reply);
     return reply?.result ?? null;
   };
 
@@ -282,7 +302,9 @@ export function createIsolatedKernel(options: IsolatedKernelOptions): IsolatedKe
       };
       return occurrences.map((occurrence) => ({ ...occurrence, part: mapPart(occurrence.part) }));
     };
+    lastError = null;
     const reply = exchange('exportStepAssembly', [withShapes(keyOnlyHandle)]);
+    track('exportStepAssembly', reply);
     if (reply?.error?.startsWith(SHAPE_NOT_CACHED) !== true) return (reply?.result ?? null) as string | null;
     return call('exportStepAssembly', [withShapes((shape) => shape)]) as string | null;
   };
@@ -296,7 +318,9 @@ export function createIsolatedKernel(options: IsolatedKernelOptions): IsolatedKe
         solids: product.solids.map((solid) => ({ ...solid, shape: map(solid.shape) })),
       })),
     });
+    lastError = null;
     const reply = exchange('writeExchange', [withShapes(keyOnlyHandle)]);
+    track('writeExchange', reply);
     if (reply?.error?.startsWith(SHAPE_NOT_CACHED) !== true) return (reply?.result ?? null) as string | null;
     return call('writeExchange', [withShapes((shape) => shape)]) as string | null;
   };
@@ -323,7 +347,7 @@ export function createIsolatedKernel(options: IsolatedKernelOptions): IsolatedKe
     // a law the sidecar cannot build is answered here, without the round trip and its warning
     evaluate: (recipe) => {
       if (unsupportedOp({ supports: () => true, supportsDeform }, recipe) === 'deform') {
-        lastEvaluateError = 'this kernel build cannot evaluate the deformation law or region';
+        lastError = 'this kernel build cannot evaluate the deformation law or region';
         return null;
       }
       return call('evaluate', [recipe]) === null ? null : handleOf(recipe);
@@ -347,7 +371,7 @@ export function createIsolatedKernel(options: IsolatedKernelOptions): IsolatedKe
     booleanReport: (recipe) =>
       recipe.op === 'boolean' && recipe.many !== undefined ? (call('booleanReport', [recipe]) as BooleanReport | null) : null,
     deformReport: (recipe) => (recipe.op === 'deform' ? (call('deformReport', [recipe]) as DeformReport | null) : null),
-    lastRefusal: () => lastEvaluateError,
+    lastRefusal: () => lastError,
     importShapes: (format, text, options) => call('importShapes', [format, text, options]) as ImportShapesResult | null,
     meshToBrep: (request) => call('meshToBrep', [request]) as MeshToBrepResult | null,
     info,

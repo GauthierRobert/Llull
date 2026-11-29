@@ -57,6 +57,14 @@ export function occtCallTimeoutMs(env: NodeJS.ProcessEnv = process.env): number 
   return positiveInteger(env['LLULL_OCC_TIMEOUT_MS'], DEFAULT_OCC_CALL_TIMEOUT_MS);
 }
 
+/** Exchange reads / writes of a whole plant outlast modelling calls: 20 minutes unless `LLULL_OCC_EXCHANGE_TIMEOUT_MS` says otherwise. */
+const DEFAULT_OCC_EXCHANGE_TIMEOUT_MS = 1_200_000;
+
+/** `LLULL_OCC_EXCHANGE_TIMEOUT_MS`: positive milliseconds a STEP / IGES read or write may run (never below the modelling deadline). */
+export function occtExchangeTimeoutMs(env: NodeJS.ProcessEnv = process.env): number {
+  return Math.max(positiveInteger(env['LLULL_OCC_EXCHANGE_TIMEOUT_MS'], DEFAULT_OCC_EXCHANGE_TIMEOUT_MS), occtCallTimeoutMs(env));
+}
+
 /** `kernel` whose `info()` also tells how the server runs it (`kernel_info`, TR-KRN-04); every other member is the kernel's own. */
 function described(
   kernel: GeometryKernel,
@@ -99,7 +107,7 @@ export async function installGeometryKernel(options: KernelInstallOptions = {}):
   const requested: ActiveKernel = exactRequested ? 'occt' : 'manifold';
   kernelStatus = { active: null, requested };
   if (exactRequested) {
-    const native = startNative({ callTimeoutMs: occtCallTimeoutMs(env) }, env);
+    const native = startNative({ callTimeoutMs: occtCallTimeoutMs(env), exchangeTimeoutMs: occtExchangeTimeoutMs(env) }, env);
     if ('kernel' in native) {
       setGeometryKernel(described(native.kernel, { isolation: 'process', active: 'occt-native', exactRequested }));
       activeKernel = 'occt';
