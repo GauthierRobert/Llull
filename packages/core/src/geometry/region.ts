@@ -4,6 +4,8 @@ import type { RegionEntity, Vec2 } from '../model/types';
 import type { RegionHatch } from '../model/regionHatch';
 import { pointInPolygon, polygonArea, projectOntoSegment, segmentsIntersect } from '../lib/polygon';
 import { cappedHatch } from '../lib/hatch';
+import { familyHatch } from '../lib/hatchFamilies';
+import { STANDARD_HATCH_PATTERNS, baseSpacing, isStandardHatchName } from '../lib/hatchPatterns';
 import { chainMoments } from './chainMoments';
 import { maxOf, minOf } from '../lib/arrayExtrema';
 
@@ -183,13 +185,34 @@ export function regionLoopsIssue(
 
 type Segment = [[number, number], [number, number]];
 
+const shiftedBy = (loops: RegionEntity['loops'], [dx, dy]: Vec2): Vec2[][] =>
+  loops.map((loop) => loop.map(([x, y]): Vec2 => [x + dx, y + dy]));
+
+/** Plain parallel lines at `angle` (and, for `cross`, at `angle + 90°`) with the pattern origin at `origin`. */
+function plainHatchLines(loops: RegionEntity['loops'], hatch: RegionHatch, origin: Vec2): Segment[] {
+  const moved = origin[0] === 0 && origin[1] === 0 ? loops : shiftedBy(loops, [-origin[0], -origin[1]]);
+  const lines = cappedHatch(moved, hatch.angle, hatch.spacing, true);
+  const all = hatch.pattern === 'lines' ? lines : [...lines, ...cappedHatch(moved, hatch.angle + Math.PI / 2, hatch.spacing, true)];
+  return moved === loops
+    ? all
+    : all.map(
+        ([a, b]): Segment => [
+          [a[0] + origin[0], a[1] + origin[1]],
+          [b[0] + origin[0], b[1] + origin[1]],
+        ],
+      );
+}
+
 /**
- * Pattern lines of a hatched region in its local plane (even-odd clipped): `lines` at `angle`, `cross` at `angle` and `angle + 90°`;
- * none for `solid` (filled by the renderer) or an unhatched region.
+ * Pattern lines of a hatched region in its local plane (even-odd clipped): `lines` at `angle`, `cross` at `angle` and `angle + 90°`, a named
+ * pattern as its line families rotated by `angle`; all with the pattern origin at `hatch.origin`. None for `solid` (filled by the renderer)
+ * or an unhatched region.
  */
 export function regionHatchLines(region: { readonly loops: RegionEntity['loops']; readonly hatch?: RegionHatch | undefined }): Segment[] {
   const { hatch, loops } = region;
   if (hatch === undefined || hatch.pattern === 'solid') return [];
-  const lines = cappedHatch(loops, hatch.angle, hatch.spacing, true);
-  return hatch.pattern === 'lines' ? lines : [...lines, ...cappedHatch(loops, hatch.angle + Math.PI / 2, hatch.spacing, true)];
+  const origin = hatch.origin ?? ([0, 0] as Vec2);
+  if (!isStandardHatchName(hatch.pattern)) return plainHatchLines(loops, hatch, origin);
+  const scale = hatch.spacing / baseSpacing(hatch.pattern);
+  return familyHatch(loops, STANDARD_HATCH_PATTERNS[hatch.pattern], scale, hatch.angle, origin);
 }

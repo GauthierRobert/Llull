@@ -98,7 +98,16 @@ function scaleKindGeometry(e: Entity, f: number): { scaled: Entity; dims: string
     case 'spline':
       return { scaled: { ...e, points: e.points.map((p) => scale2(p, f)) }, dims: `scaled ${e.points.length} points` };
     case 'region': {
-      const hatch = e.hatch === undefined ? {} : { hatch: { ...e.hatch, spacing: e.hatch.spacing * f } };
+      const hatch =
+        e.hatch === undefined
+          ? {}
+          : {
+              hatch: {
+                ...e.hatch,
+                spacing: e.hatch.spacing * f,
+                ...(e.hatch.origin === undefined ? {} : { origin: scale2(e.hatch.origin, f) }),
+              },
+            };
       return {
         scaled: { ...e, loops: e.loops.map((loop) => loop.map((p) => scale2(p, f))), ...scaledLoopCurves(e, f), ...hatch },
         dims: `scaled ${e.loops.length} loop(s)`,

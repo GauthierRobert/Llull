@@ -4,6 +4,8 @@ import { commandCatalog } from '../schema';
 import { drawPolyline, drawArc, drawRectangle, drawPoint } from './basic';
 import { drawEllipse, drawSpline, drawInvolute } from './curves';
 import { hatchRegion } from './hatchRegion';
+import { editHatch } from './editHatch';
+import { hatchAtPoint } from './hatchAtPoint';
 import { addText, addDimension } from './annotate';
 import {
   applyDimensionStyle,
@@ -26,6 +28,8 @@ export const draw2dCommands = commandCatalog(
   drawEllipse,
   drawSpline,
   hatchRegion,
+  editHatch,
+  hatchAtPoint,
   addText,
   addDimension,
   createDimensionStyle,
