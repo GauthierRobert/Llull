@@ -79,8 +79,9 @@ export default defineConfig(({ command }) => ({
     setupFiles: './tests/setup.ts',
     globalSetup: ['./tests/requireToolTeardown.ts'],
     // Domain suites run whole engineering solves (portal-frame design, golden plans) that take
-    // several seconds, more under coverage instrumentation.
-    testTimeout: 30_000,
+    // several seconds; v8 coverage instrumentation runs them 2-4x slower under a full-machine run, so the coverage run
+    // triples the timeout (8-14 s tests timed out at 30 s one after another in check:coverage while passing alone).
+    testTimeout: process.argv.includes('--coverage') ? 90_000 : 30_000,
     // read by tests/helpers/timeBudget.ts: wall-clock budgets allow for the instrumentation of a coverage run
     env: { LLULL_COVERAGE: process.argv.includes('--coverage') ? '1' : '0' },
     maxWorkers: testWorkers(),
