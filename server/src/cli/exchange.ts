@@ -42,6 +42,8 @@ interface FileTarget {
   readonly key: string;
   readonly encoding: 'base64' | 'utf8' | 'meshFile' | 'imageFile';
   readonly alias?: string;
+  /** Other content parameters of the tool: when one of them is given, the alias is only provenance and nothing is read. */
+  readonly alternatives?: readonly string[];
 }
 
 /** `file=` target per tool: the parameter it fills and how the file is read. */
@@ -52,6 +54,9 @@ const FILE_PARAMS: Readonly<Record<string, FileTarget>> = {
   import_mesh_file: { key: 'fileKey', encoding: 'meshFile' },
   import_texture: { key: 'fileKey', encoding: 'imageFile' },
   import_gltf: { key: 'dataBase64', encoding: 'base64' },
+  import_usd: { key: 'dataBase64', encoding: 'base64' },
+  link_document: { key: 'fileKey', encoding: 'meshFile', alias: 'path', alternatives: ['text'] },
+  refresh_link: { key: 'fileKey', encoding: 'meshFile', alias: 'path', alternatives: ['text'] },
   import_font: { key: 'base64', encoding: 'base64', alias: 'path' },
   verify_exchange_file: { key: 'stepBase64', encoding: 'base64' },
   import_dwg: { key: 'dwgBase64', encoding: 'base64' },
@@ -93,7 +98,14 @@ export function withFileContent(name: string, params: unknown): unknown {
     const { file, ...rest } = params;
     return { ...rest, [target.key]: readTarget(file, target) };
   }
-  if (target !== undefined && alias !== undefined && typeof params[alias] === 'string' && params[target.key] === undefined)
+  const given = (name: string): boolean => params[name] !== undefined;
+  if (
+    target !== undefined &&
+    alias !== undefined &&
+    typeof params[alias] === 'string' &&
+    !given(target.key) &&
+    !(target.alternatives ?? []).some(given)
+  )
     return { ...params, [target.key]: readTarget(params[alias], target) };
   return params;
 }

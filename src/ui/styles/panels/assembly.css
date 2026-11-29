@@ -37,3 +37,76 @@
   color: var(--accent-text);
   opacity: 0.8;
 }
+
+/* Linked documents (RV-M5) */
+
+.link-add {
+  display: flex;
+  padding: var(--space-1) 0 var(--space-2);
+}
+
+.link-row {
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  min-height: 56px;
+}
+
+.link-row--hidden .link-row__info {
+  opacity: 0.55;
+}
+
+.link-row__info {
+  display: flex;
+  flex: 1 1 140px;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  line-height: 1.3;
+  text-align: left;
+  cursor: pointer;
+}
+
+.link-row__name {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.link-row__name > span:not(.link-row__badge) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.link-row__badge {
+  flex: none;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-size: var(--text-xs);
+}
+
+.link-row__path,
+.link-row__meta {
+  overflow: hidden;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--fg-subtle);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.link-row__actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+}

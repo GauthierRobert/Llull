@@ -22,6 +22,7 @@ import { parametricCommands } from './parametric/catalog';
 import { historyCommands } from './history/catalog';
 import { projectCommands } from './project/catalog';
 import { assemblyCommands } from './assembly/catalog';
+import { linkCommands } from './link/catalog';
 import { motionCommands } from './motion/catalog';
 import { exchangeCommands } from './exchange/catalog';
 import { persistenceCommands } from './persistence/catalog';
@@ -54,6 +55,7 @@ registerCommands('core', [
   ...historyCommands,
   ...projectCommands,
   ...assemblyCommands,
+  ...linkCommands,
   ...motionCommands,
   ...exchangeCommands,
   ...persistenceCommands,

@@ -57,9 +57,9 @@ pub mod self_intersect;
 mod shrinkwrap;
 mod shrinkwrap_job;
 pub mod smooth;
-mod surface;
+pub mod surface;
 mod topology;
-mod weld;
+pub mod weld;
 
 use geom::Sphere;
 use llull_protocol::{sha256_hex, Output};

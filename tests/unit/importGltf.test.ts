@@ -91,7 +91,7 @@ describe('import_gltf: plain meshes', () => {
       ],
     });
     const result = importText(json);
-    const entities = result.affected.map((id) => result.document.entities[id]!);
+    const entities = result.document.order.map((id) => result.document.entities[id]!);
     expect(entities.map((e) => [e.name, e.color])).toEqual([
       ['tri/0', '#ff0080'],
       ['tri/1', '#9aa5b1'],
@@ -171,8 +171,8 @@ describe('import_gltf: refusals (named codes, document unchanged)', () => {
       refused(triangleGltf({ buffers: [{ byteLength: 44, uri }] }), 'GLTF_EXTERNAL_URI');
   });
 
-  it('refuses a required extension it cannot read (Draco), but accepts EXT_mesh_gpu_instancing as required', () => {
-    refused(triangleGltf({ extensionsRequired: ['KHR_draco_mesh_compression'] }), 'GLTF_EXTENSION_REQUIRED');
+  it('refuses a required extension it cannot read, but accepts EXT_mesh_gpu_instancing as required', () => {
+    refused(triangleGltf({ extensionsRequired: ['KHR_materials_pbrSpecularGlossiness'] }), 'GLTF_EXTENSION_REQUIRED');
     expect(importText(triangleGltf({ extensionsRequired: ['EXT_mesh_gpu_instancing'] })).affected).toHaveLength(1);
   });
 
@@ -189,14 +189,13 @@ describe('import_gltf: refusals (named codes, document unchanged)', () => {
     refused(triangleGltf({ buffers: [{ byteLength: 4096, uri: dataUri(triangleBytes()) }] }), 'GLTF_BAD_ACCESSOR');
   });
 
-  it('refuses a non-finite position, indices that are not whole triangles and sparse / normalized / quantized accessors', () => {
+  it('refuses a non-finite position, indices that are not whole triangles and malformed sparse and unsupported component types', () => {
     const nan = triangleBytes();
     new DataView(nan.buffer).setFloat32(8, NaN, true);
     refused(triangleGltf({ buffers: [{ byteLength: 44, uri: dataUri(nan) }] }), 'GLTF_BAD_ACCESSOR');
     refused(accessorsWith(1, { bufferView: 1, componentType: 5123, count: 2, type: 'SCALAR' }), 'GLTF_BAD_ACCESSOR');
-    refused(accessorsWith(0, { bufferView: 0, componentType: 5126, count: 3, type: 'VEC3', sparse: {} }), 'GLTF_UNSUPPORTED');
-    refused(accessorsWith(0, { bufferView: 0, componentType: 5126, count: 3, type: 'VEC3', normalized: true }), 'GLTF_UNSUPPORTED');
-    refused(accessorsWith(0, { bufferView: 0, componentType: 5123, count: 3, type: 'VEC3' }), 'GLTF_UNSUPPORTED');
+    refused(accessorsWith(0, { bufferView: 0, componentType: 5126, count: 3, type: 'VEC3', sparse: {} }), 'GLTF_BAD_ACCESSOR');
+    refused(accessorsWith(0, { bufferView: 0, componentType: 5124, count: 3, type: 'VEC3' }), 'GLTF_UNSUPPORTED');
     refused(accessorsWith(0, { componentType: 5126, count: 3, type: 'VEC3' }), 'GLTF_BAD_ACCESSOR');
     refused(accessorsWith(0, { bufferView: 0, componentType: 5126, count: 3, type: 'VEC4' }), 'GLTF_BAD_ACCESSOR');
   });

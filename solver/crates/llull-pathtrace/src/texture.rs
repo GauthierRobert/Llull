@@ -15,6 +15,14 @@ pub enum Pixels {
     Hdr(Vec<Vec3>),
 }
 
+/// Texel columns (xa, xb), rows (ya, yb) and bilinear weights of one sample.
+struct Footprint {
+    x: (u32, u32),
+    y: (u32, u32),
+    fx: f32,
+    fy: f32,
+}
+
 #[derive(Debug, Clone)]
 pub struct Texture {
     pub width: u32,
@@ -85,23 +93,55 @@ impl Texture {
         }
     }
 
-    /// Bilinear sample at (u, v), repeat wrap in u; in v repeat (materials) or clamp (`clamp_v`, the environment's poles).
-    pub fn sample(&self, u: f32, v: f32, clamp_v: bool) -> Vec3 {
+    /// Linear value of channel `channel` (0 r, 1 g, 2 b, 3 a) of texel (x, y); alpha is never sRGB-decoded and is 1 in an HDR image.
+    pub fn texel_channel(&self, x: u32, y: u32, channel: u8) -> f32 {
+        match (channel, &self.pixels) {
+            (3, Pixels::Ldr(values)) => f32::from(values[(y * self.width + x) as usize][3]) * (1.0 / 255.0),
+            (3, Pixels::Hdr(_)) => 1.0,
+            (1, _) => self.texel(x, y).y,
+            (2, _) => self.texel(x, y).z,
+            _ => self.texel(x, y).x,
+        }
+    }
+
+    /// The four texels around (u, v) and the bilinear weights; None for a non-finite uv.
+    fn footprint(&self, u: f32, v: f32, clamp_v: bool) -> Option<Footprint> {
         if !u.is_finite() || !v.is_finite() {
-            return Vec3::ZERO;
+            return None;
         }
         let (w, h) = (self.width as i64, self.height as i64);
         let x = u * self.width as f32 - 0.5;
         let y = (1.0 - v) * self.height as f32 - 0.5;
         let (x0, y0) = (x.floor(), y.floor());
-        let (fx, fy) = (x - x0, y - y0);
         let wrap_x = |i: i64| i.rem_euclid(w) as u32;
         let wrap_y = |i: i64| if clamp_v { i.clamp(0, h - 1) as u32 } else { i.rem_euclid(h) as u32 };
-        let (xa, xb) = (wrap_x(x0 as i64), wrap_x(x0 as i64 + 1));
-        let (ya, yb) = (wrap_y(y0 as i64), wrap_y(y0 as i64 + 1));
+        Some(Footprint {
+            x: (wrap_x(x0 as i64), wrap_x(x0 as i64 + 1)),
+            y: (wrap_y(y0 as i64), wrap_y(y0 as i64 + 1)),
+            fx: x - x0,
+            fy: y - y0,
+        })
+    }
+
+    /// Bilinear sample at (u, v), repeat wrap in u; in v repeat (materials) or clamp (`clamp_v`, the environment's poles).
+    pub fn sample(&self, u: f32, v: f32, clamp_v: bool) -> Vec3 {
+        let Some(Footprint { x: (xa, xb), y: (ya, yb), fx, fy }) = self.footprint(u, v, clamp_v) else {
+            return Vec3::ZERO;
+        };
         let top = self.texel(xa, ya).lerp(self.texel(xb, ya), fx);
         let bottom = self.texel(xa, yb).lerp(self.texel(xb, yb), fx);
         top.lerp(bottom, fy)
+    }
+
+    /// Bilinear sample of one channel (`texel_channel`) at (u, v), repeat wrap (a scalar material map); 0 for a non-finite uv.
+    pub fn sample_channel(&self, u: f32, v: f32, channel: u8) -> f32 {
+        let Some(Footprint { x: (xa, xb), y: (ya, yb), fx, fy }) = self.footprint(u, v, false) else {
+            return 0.0;
+        };
+        let lerp = |a: f32, b: f32, t: f32| a + (b - a) * t;
+        let top = lerp(self.texel_channel(xa, ya, channel), self.texel_channel(xb, ya, channel), fx);
+        let bottom = lerp(self.texel_channel(xa, yb, channel), self.texel_channel(xb, yb, channel), fx);
+        lerp(top, bottom, fy)
     }
 }
 
@@ -127,6 +167,21 @@ mod tests {
         assert_eq!(wrapped, v3(1.0, 0.0, 0.0));
         let midpoint = t.sample(0.5, 0.75, false);
         assert!((midpoint - v3(0.5, 0.5, 0.0)).length() < 1e-6);
+    }
+
+    #[test]
+    fn a_channel_sample_reads_the_requested_channel_only() {
+        let t = Texture { width: 1, height: 1, pixels: Pixels::Ldr(vec![[51, 102, 204, 255]]), srgb: false };
+        for (c, expected) in [0.2, 0.4, 0.8, 1.0].into_iter().enumerate() {
+            assert!((t.sample_channel(0.3, 0.7, c as u8) - expected).abs() < 1e-6, "channel {c}");
+        }
+        let checker = checker();
+        assert_eq!(checker.sample_channel(0.75, 0.75, 1), 1.0);
+        assert_eq!(checker.sample_channel(0.25, 0.25, 2), 1.0);
+        assert!((checker.sample_channel(0.5, 0.75, 1) - 0.5).abs() < 1e-6);
+        assert_eq!(checker.sample_channel(f32::NAN, 0.0, 0), 0.0);
+        let hdr = Texture { width: 1, height: 1, pixels: Pixels::Hdr(vec![v3(2.0, 3.0, 4.0)]), srgb: false };
+        assert_eq!([hdr.sample_channel(0.5, 0.5, 2), hdr.sample_channel(0.5, 0.5, 3)], [4.0, 1.0]);
     }
 
     #[test]

@@ -5,72 +5,27 @@
  */
 
 import { MAX_GLTF_DEPTH, MAX_GLTF_INSTANCES, MAX_GLTF_NODES, MAX_IMPORT_BODIES, MAX_IMPORT_TRIANGLES } from '../limits';
-import type { Vec3 } from '../../model/types';
-import { GltfAccessors } from './gltfAccessors';
-import { GltfBuffers, SUPPORTED_EXTENSION, type GltfFile } from './gltfContainer';
+import type { GltfAccessors } from './gltfAccessors';
+import { SUPPORTED_EXTENSION } from './gltfContainer';
 import { GltfError, type Json, indexOf, isRecord, listAt, numbersOf, recordAt } from './gltfJson';
-import { IDENTITY, type Mat4, decompose, determinant3, fromTrs, multiply, transformPoint } from './gltfMath';
-import { pow } from '../../lib/pow';
-import { appendAll } from '../../lib/appendAll';
+import { IDENTITY, type Mat4, decompose, fromTrs, multiply } from './gltfMath';
+import { bakeBody } from './bakeBody';
+import { readMaterials } from './gltfMaterials';
+import type { MaterialWarning, Placement, PlannedBody, PlannedComponent, PlannedGroup, PlannedObject, ScenePlan } from './importPlan';
+import { type Primitive, readMeshPrimitives } from './gltfPrimitives';
+import type { GltfReader } from './gltfReader';
+import { objectOfNode } from './gltfSceneObjects';
 
 /** Colour of a primitive without a material colour. */
 const DEFAULT_COLOR = '#9aa5b1';
 
-/** One triangle mesh to create: indexed, in the frame of its owner (world for a body, the prototype frame for a component child). */
-export interface PlannedBody {
-  readonly name: string;
-  readonly color: string;
-  readonly positions: number[];
-  readonly indices: number[];
-}
-
-/** A prototype shared by every instance of one glTF mesh. */
-export interface PlannedComponent {
-  readonly name: string;
-  readonly bodies: readonly PlannedBody[];
-}
-
-/** What the file places, in scene order. */
-export type Placement =
-  | { readonly kind: 'body'; readonly body: PlannedBody }
-  | {
-      readonly kind: 'instance';
-      readonly component: PlannedComponent;
-      readonly position: Vec3;
-      readonly rotation: Vec3;
-      readonly scale: Vec3;
-    };
-
-export interface ScenePlan {
-  readonly placements: readonly Placement[];
-  readonly components: readonly PlannedComponent[];
-  readonly triangleCount: number;
-  /** Primitives that are not triangle lists (points, lines, strips, fans) and instances that cannot be placed (zero scale). */
-  readonly skippedPrimitives: number;
-  readonly skippedInstances: number;
-}
-
-/** A primitive read from the file, in the mesh's own frame. */
-interface Primitive {
-  readonly color: string;
-  readonly positions: Float64Array;
-  readonly indices: Uint32Array;
-}
-
-const linearToSrgb = (c: number): number => (c <= 0.0031308 ? 12.92 * c : 1.055 * pow(c, 1 / 2.4) - 0.055);
-const hex2 = (c: number): string =>
-  Math.round(Math.max(0, Math.min(1, linearToSrgb(Math.max(0, c)))) * 255)
-    .toString(16)
-    .padStart(2, '0');
-
-/** `#rrggbb` of a material's linear baseColorFactor (glTF default: white), else the default colour. */
-function materialColor(materials: readonly unknown[], index: unknown): string {
-  if (index === undefined) return DEFAULT_COLOR;
-  const material = materials[indexOf(index, materials.length, 'primitive.material')];
-  if (!isRecord(material)) return DEFAULT_COLOR;
-  const factor = recordAt(material, 'pbrMetallicRoughness', 'material')?.['baseColorFactor'];
-  const [r, g, b] = factor === undefined ? [1, 1, 1] : numbersOf(factor, 4, 'baseColorFactor');
-  return `#${hex2(r ?? 1)}${hex2(g ?? 1)}${hex2(b ?? 1)}`;
+/** Plan options: `hierarchy` 'keep' records a group per named node with geometry below it; `objects` also imports lights and cameras. */
+export interface PlanOptions {
+  /** Multiplier of every length (metres to document units). */
+  readonly scale: number;
+  readonly hierarchy: 'keep' | 'flatten';
+  /** Rotate the glTF +Y-up frame into the model's Z-up frame (default true); false keeps the file's axes. */
+  readonly yUp?: boolean;
 }
 
 /** Local matrix of a node: `matrix`, else T · R · S from its optional translation / rotation / scale. */
@@ -136,55 +91,34 @@ function frameMatrices(scale: number, yUp: boolean): { into: Mat4; back: Mat4 } 
 }
 
 /**
- * Plans the import of `file`: `scale` multiplies every length (metres to document units); `yUp` rotates the glTF Y-up frame into the model's Z-up
- * frame. Instanced prototypes are baked in the document frame and their instances placed by `into · M · back`.
+ * Plans the import of an opened glTF file: `scale` multiplies every length (metres to document units); `yUp` rotates the glTF Y-up frame into the
+ * model's Z-up frame. Instanced prototypes are baked in the document frame and their instances placed by `into · M · back`; lights and cameras are
+ * placed through the same frame.
  */
-export function planGltfScene(file: GltfFile, scale: number, yUp = true): ScenePlan {
-  const { json } = file;
-  const accessors = new GltfAccessors(json, new GltfBuffers(json, file.bin));
+export function planGltfScene(reader: GltfReader, options: PlanOptions): ScenePlan {
+  const { json, accessors } = reader;
+  const { scale, hierarchy } = options;
+  const { into, back } = frameMatrices(scale, options.yUp ?? true);
   const nodes = listAt(json, 'nodes', 'glTF');
   const meshes = listAt(json, 'meshes', 'glTF');
-  const materials = listAt(json, 'materials', 'glTF');
+  const { specs, specOf, warnings: materialWarnings } = readMaterials(json);
+  const warnings: MaterialWarning[] = [...materialWarnings];
   const primitiveCache = new Map<number, { primitives: Primitive[]; skipped: number }>();
   const componentCache = new Map<number, PlannedComponent | null>();
   const placements: Placement[] = [];
   const components: PlannedComponent[] = [];
+  const groups: PlannedGroup[] = [];
+  const objects: PlannedObject[] = [];
   let triangleCount = 0;
   let skippedPrimitives = 0;
   let skippedInstances = 0;
   let visited = 0;
   let bodies = 0;
-  const { into, back } = frameMatrices(scale, yUp);
 
   const readMesh = (meshIndex: number): { primitives: Primitive[]; skipped: number } => {
     const known = primitiveCache.get(meshIndex);
     if (known !== undefined) return known;
-    const mesh = meshes[meshIndex];
-    if (!isRecord(mesh)) throw new GltfError('GLTF_MALFORMED', `meshes[${meshIndex}] must be an object`);
-    const primitives: Primitive[] = [];
-    let skipped = 0;
-    for (const [p, primitive] of listAt(mesh, 'primitives', `meshes[${meshIndex}]`).entries()) {
-      const where = `meshes[${meshIndex}].primitives[${p}]`;
-      if (!isRecord(primitive)) throw new GltfError('GLTF_MALFORMED', `${where} must be an object`);
-      if (primitive['mode'] !== undefined && primitive['mode'] !== 4) {
-        skipped++;
-        continue;
-      }
-      const attributes = recordAt(primitive, 'attributes', where) ?? {};
-      if (attributes['POSITION'] === undefined) throw new GltfError('GLTF_MALFORMED', `${where} has no POSITION attribute`);
-      const positions = accessors.floats(indexOf(attributes['POSITION'], accessors.length, `${where} POSITION`), 'VEC3');
-      const vertexCount = positions.length / 3;
-      const indices =
-        primitive['indices'] === undefined
-          ? Uint32Array.from({ length: vertexCount }, (_, i) => i)
-          : accessors.indices(indexOf(primitive['indices'], accessors.length, `${where}.indices`));
-      if (indices.length % 3 !== 0)
-        throw new GltfError('GLTF_BAD_ACCESSOR', `${where} has ${indices.length} indices (not a multiple of 3)`);
-      for (const index of indices)
-        if (index >= vertexCount) throw new GltfError('GLTF_BAD_ACCESSOR', `${where} index ${index} is outside 0..${vertexCount - 1}`);
-      if (indices.length > 0) primitives.push({ color: materialColor(materials, primitive['material']), positions, indices });
-    }
-    const read = { primitives, skipped };
+    const read = readMeshPrimitives(reader, meshIndex, specs, specOf);
     primitiveCache.set(meshIndex, read);
     return read;
   };
@@ -195,25 +129,18 @@ export function planGltfScene(file: GltfFile, scale: number, yUp = true): SceneP
       throw new GltfError('GLTF_LIMIT', `more than MAX_IMPORT_TRIANGLES (${MAX_IMPORT_TRIANGLES}) triangles`);
   };
 
-  /** A primitive baked through `m` (winding flipped when `m` mirrors). */
-  const bake = (name: string, primitive: Primitive, m: Mat4): PlannedBody => {
-    const positions: number[] = [];
-    for (let i = 0; i < primitive.positions.length; i += 3)
-      appendAll(
-        positions,
-        transformPoint(m, primitive.positions[i] ?? 0, primitive.positions[i + 1] ?? 0, primitive.positions[i + 2] ?? 0),
-      );
-    if (!positions.every(Number.isFinite))
-      throw new GltfError('GLTF_LIMIT', `${name}: the transform overflows the coordinates of the mesh`);
-    const indices = Array.from(primitive.indices);
-    if (determinant3(m) < 0)
-      for (let i = 0; i < indices.length; i += 3) {
-        const [b, c] = [indices[i + 1] ?? 0, indices[i + 2] ?? 0];
-        indices[i + 1] = c;
-        indices[i + 2] = b;
-      }
-    return { name, color: primitive.color, positions, indices };
-  };
+  /** A primitive baked through `m` (winding flipped and normals mirrored when `m` mirrors). */
+  const bake = (name: string, primitive: Primitive, m: Mat4): PlannedBody =>
+    bakeBody(
+      name,
+      primitive,
+      primitive.material === null ? DEFAULT_COLOR : (specs[primitive.material]?.color ?? DEFAULT_COLOR),
+      primitive.material,
+      m,
+      (what) => {
+        throw new GltfError('GLTF_LIMIT', `${what}: the transform overflows the coordinates of the mesh`);
+      },
+    );
 
   const placeBodies = (name: string, meshIndex: number, m: Mat4): void => {
     const { primitives, skipped } = readMesh(meshIndex);
@@ -240,6 +167,36 @@ export function planGltfScene(file: GltfFile, scale: number, yUp = true): SceneP
     return component;
   };
 
+  const placeMeshNode = (node: Json, where: string, world: Mat4): void => {
+    const meshIndex = indexOf(node['mesh'], meshes.length, `${where}.mesh`);
+    const mesh = meshes[meshIndex];
+    if (!isRecord(mesh)) throw new GltfError('GLTF_MALFORMED', `meshes[${meshIndex}] must be an object`);
+    const meshName = mesh['name'];
+    const name =
+      typeof node['name'] === 'string' && node['name'] !== ''
+        ? node['name']
+        : typeof meshName === 'string' && meshName !== ''
+          ? meshName
+          : `mesh ${meshIndex}`;
+    const instances = instanceMatrices(node, accessors, where);
+    if (instances === null) {
+      placeBodies(name, meshIndex, world);
+      return;
+    }
+    const component = componentOf(name, meshIndex);
+    for (let i = 0; component !== null && i < instances.count; i++) {
+      if (placements.length >= MAX_GLTF_INSTANCES)
+        throw new GltfError('GLTF_LIMIT', `more than ${MAX_GLTF_INSTANCES} placed instances / bodies`);
+      const product = checkedMatrix(multiply(world, instances.matrix(i)), `${where} instance ${i}`);
+      const placed = decompose(multiply(multiply(into, product), back));
+      if (placed === 'degenerate') skippedInstances++;
+      else if (typeof placed === 'string') placeBodies(name, meshIndex, product);
+      else if ([...placed.position, ...placed.rotation, ...placed.scale].every(Number.isFinite))
+        placements.push({ kind: 'instance', component, ...placed });
+      else throw new GltfError('GLTF_LIMIT', `${where} instance ${i}: the transform overflows`);
+    }
+  };
+
   const visit = (nodeIndex: number, parent: Mat4, depth: number): void => {
     visited++;
     if (visited > MAX_GLTF_NODES) throw new GltfError('GLTF_LIMIT', `the scene expands to more than ${MAX_GLTF_NODES} nodes`);
@@ -248,35 +205,14 @@ export function planGltfScene(file: GltfFile, scale: number, yUp = true): SceneP
     const node = nodes[nodeIndex];
     if (!isRecord(node)) throw new GltfError('GLTF_MALFORMED', `${where} must be an object`);
     const world = checkedMatrix(multiply(parent, localMatrix(node, where)), where);
-    if (node['mesh'] !== undefined) {
-      const meshIndex = indexOf(node['mesh'], meshes.length, `${where}.mesh`);
-      const mesh = meshes[meshIndex];
-      if (!isRecord(mesh)) throw new GltfError('GLTF_MALFORMED', `meshes[${meshIndex}] must be an object`);
-      const meshName = mesh['name'];
-      const name =
-        typeof node['name'] === 'string' && node['name'] !== ''
-          ? node['name']
-          : typeof meshName === 'string' && meshName !== ''
-            ? meshName
-            : `mesh ${meshIndex}`;
-      const instances = instanceMatrices(node, accessors, where);
-      if (instances === null) placeBodies(name, meshIndex, world);
-      else {
-        const component = componentOf(name, meshIndex);
-        for (let i = 0; component !== null && i < instances.count; i++) {
-          if (placements.length >= MAX_GLTF_INSTANCES)
-            throw new GltfError('GLTF_LIMIT', `more than ${MAX_GLTF_INSTANCES} placed instances / bodies`);
-          const product = checkedMatrix(multiply(world, instances.matrix(i)), `${where} instance ${i}`);
-          const placed = decompose(multiply(multiply(into, product), back));
-          if (placed === 'degenerate') skippedInstances++;
-          else if (typeof placed === 'string') placeBodies(name, meshIndex, product);
-          else if ([...placed.position, ...placed.rotation, ...placed.scale].every(Number.isFinite))
-            placements.push({ kind: 'instance', component, ...placed });
-          else throw new GltfError('GLTF_LIMIT', `${where} instance ${i}: the transform overflows`);
-        }
-      }
-    }
+    const from = placements.length;
+    if (node['mesh'] !== undefined) placeMeshNode(node, where, world);
+    const object = objectOfNode(json, node, multiply(into, world), where, warnings);
+    if (object !== null) objects.push(object);
     for (const child of listAt(node, 'children', where)) visit(indexOf(child, nodes.length, `${where}.children[]`), world, depth + 1);
+    const name = node['name'];
+    if (hierarchy === 'keep' && typeof name === 'string' && name !== '' && placements.length - from >= 2)
+      groups.push({ name, from, to: placements.length });
   };
 
   const sceneRoots = (): number[] => {
@@ -291,5 +227,5 @@ export function planGltfScene(file: GltfFile, scale: number, yUp = true): SceneP
   };
 
   for (const nodeIndex of sceneRoots()) visit(nodeIndex, IDENTITY, 0);
-  return { placements, components, triangleCount, skippedPrimitives, skippedInstances };
+  return { placements, components, groups, materials: specs, objects, warnings, triangleCount, skippedPrimitives, skippedInstances };
 }

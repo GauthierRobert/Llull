@@ -12,8 +12,23 @@ export interface GltfFile {
 const GLB_MAGIC = 0x46546c67;
 const CHUNK_JSON = 0x4e4f534a;
 const CHUNK_BIN = 0x004e4942;
-/** The one extension the reader understands (a file may require it). */
+/** The instancing extension (nodes). */
 export const SUPPORTED_EXTENSION = 'EXT_mesh_gpu_instancing';
+
+/** Extensions a file may list in `extensionsRequired`: instancing, quantization, compression (decoded by `ctx.meshCodec`), material / texture extensions. */
+const READABLE_EXTENSIONS: ReadonlySet<string> = new Set([
+  SUPPORTED_EXTENSION,
+  'KHR_mesh_quantization',
+  'KHR_texture_transform',
+  'EXT_meshopt_compression',
+  'KHR_meshopt_compression',
+  'KHR_draco_mesh_compression',
+  'KHR_materials_emissive_strength',
+  'KHR_materials_transmission',
+  'KHR_materials_ior',
+  'KHR_materials_clearcoat',
+  'KHR_lights_punctual',
+]);
 
 function parseJson(source: Uint8Array | string): Json {
   let value: unknown;
@@ -50,13 +65,13 @@ function parseGlb(bytes: Uint8Array): GltfFile {
   return { json, bin };
 }
 
-/** Rejects a file that is not glTF 2.0 or that requires an extension other than EXT_mesh_gpu_instancing. */
+/** Rejects a file that is not glTF 2.0 or that requires an extension outside READABLE_EXTENSIONS. */
 function checkAsset(json: Json): void {
   const version = isRecord(json['asset']) ? json['asset']['version'] : undefined;
   if (typeof version !== 'string' || !/^2(\.|$)/.test(version))
     throw new GltfError('GLTF_MALFORMED', `asset.version must be "2.0", got ${JSON.stringify(version)}`);
   for (const required of listAt(json, 'extensionsRequired', 'glTF'))
-    if (required !== SUPPORTED_EXTENSION)
+    if (typeof required !== 'string' || !READABLE_EXTENSIONS.has(required))
       throw new GltfError('GLTF_EXTENSION_REQUIRED', `the file requires the extension ${JSON.stringify(required)}, which is not supported`);
 }
 

@@ -4,8 +4,8 @@
  * @pure
  */
 
-import type { Appearance, TextureRecord } from '../../../model/appearance';
-import type { PathTraceMaterial, PathTraceTextureRef, Rgb } from '../../../model/pathTrace';
+import type { Appearance, ScalarChannel, TextureRecord } from '../../../model/appearance';
+import type { PathTraceChannel, PathTraceMaterial, PathTraceTextureRef, Rgb } from '../../../model/pathTrace';
 import { parseHexRgb } from '../../../lib/isHexColor';
 import { pow } from '../../../lib/pow';
 
@@ -24,6 +24,12 @@ export function linearRgb(hex: string): Rgb {
   if (rgb === null) return [0.214, 0.214, 0.214];
   return [srgbToLinear(rgb[0] / 255), srgbToLinear(rgb[1] / 255), srgbToLinear(rgb[2] / 255)];
 }
+
+const CHANNEL_INDEX: Readonly<Record<NonNullable<ScalarChannel['channel']>, PathTraceChannel>> = { r: 0, g: 1, b: 2, a: 3 };
+
+/** The texture channel a scalar appearance channel reads (default r; 0 without a texture). */
+const channelOf = (channel: ScalarChannel | undefined, texture: number | null): PathTraceChannel =>
+  texture === null ? 0 : CHANNEL_INDEX[channel?.channel ?? 'r'];
 
 const scaled = ([r, g, b]: Rgb, k: number): Rgb => [r * k, g * k, b * k];
 
@@ -85,17 +91,21 @@ export class MaterialBank {
       baseColorTexture,
       metalness: a.metalness?.value ?? (metalnessTexture !== null ? 1 : base.metalness),
       metalnessTexture,
+      metalnessChannel: channelOf(a.metalness, metalnessTexture),
       roughness: a.roughness?.value ?? (roughnessTexture !== null ? 1 : base.roughness),
       roughnessTexture,
+      roughnessChannel: channelOf(a.roughness, roughnessTexture),
       normalTexture: this.texture(a.normal?.texture, 'linear'),
       normalScale: a.normal?.normalScale ?? 1,
       emission: emits ? scaled(linearRgb(a.emission?.value ?? '#ffffff'), a.emissionStrength ?? 1) : [0, 0, 0],
       emissionTexture: emits ? emissionTexture : null,
       transmission: a.transmission?.value ?? (transmissionTexture !== null ? 1 : 0),
       transmissionTexture,
+      transmissionChannel: channelOf(a.transmission, transmissionTexture),
       ior: a.ior ?? 1.5,
       coat: a.coat?.value ?? (coatTexture !== null ? 1 : 0),
       coatTexture,
+      coatChannel: channelOf(a.coat, coatTexture),
       coatRoughness: a.coatRoughness ?? 0.1,
     };
   }

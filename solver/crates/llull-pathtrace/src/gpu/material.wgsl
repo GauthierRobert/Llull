@@ -20,24 +20,34 @@ fn wrap(i: i32, n: i32) -> u32 {
   return u32(((i % n) + n) % n);
 }
 
-// Bilinear sample at (u, v): repeat wrap in u; in v repeat (materials) or clamp (`clamp_v`, the environment's poles).
-fn tex_sample(index: u32, u: f32, v: f32, clamp_v: bool) -> vec3f {
-  if (!finite(u) || !finite(v)) {
-    return vec3f(0.0);
+// Linear value of channel c (0 r, 1 g, 2 b, 3 a) of texel (x, y) (texture.rs `texel_channel`): alpha is never sRGB-decoded, 1 in HDR.
+fn texel_channel(desc: vec4u, x: u32, y: u32, c: u32) -> f32 {
+  if (c == 3u) {
+    if ((desc.w & 1u) != 0u) {
+      return 1.0;
+    }
+    return f32(ldr[desc.x + y * desc.y + x] >> 24u) * (1.0 / 255.0);
   }
+  let t = texel(desc, x, y);
+  return select(select(t.x, t.y, c == 1u), t.z, c == 2u);
+}
+
+// The four texels around (u, v) and the bilinear weights (texture.rs `footprint`); `ok` false for a non-finite uv.
+struct Footprint { desc: vec4u, xa: u32, xb: u32, ya: u32, yb: u32, fx: f32, fy: f32, ok: bool };
+
+fn footprint(index: u32, u: f32, v: f32, clamp_v: bool) -> Footprint {
   let desc = bitcast<vec4u>(objects[P.texture_base + index]);
+  if (!finite(u) || !finite(v)) {
+    return Footprint(desc, 0u, 0u, 0u, 0u, 0.0, 0.0, false);
+  }
   let w = i32(desc.y);
   let h = i32(desc.z);
   let x = u * f32(desc.y) - 0.5;
   let y = (1.0 - v) * f32(desc.z) - 0.5;
   let x0 = floor(x);
   let y0 = floor(y);
-  let fx = x - x0;
-  let fy = y - y0;
   let xi = i32(x0);
   let yi = i32(y0);
-  let xa = wrap(xi, w);
-  let xb = wrap(xi + 1, w);
   var ya: u32;
   var yb: u32;
   if (clamp_v) {
@@ -47,9 +57,33 @@ fn tex_sample(index: u32, u: f32, v: f32, clamp_v: bool) -> vec3f {
     ya = wrap(yi, h);
     yb = wrap(yi + 1, h);
   }
-  let top = lerp3(texel(desc, xa, ya), texel(desc, xb, ya), fx);
-  let bottom = lerp3(texel(desc, xa, yb), texel(desc, xb, yb), fx);
-  return lerp3(top, bottom, fy);
+  return Footprint(desc, wrap(xi, w), wrap(xi + 1, w), ya, yb, x - x0, y - y0, true);
+}
+
+// Bilinear sample at (u, v): repeat wrap in u; in v repeat (materials) or clamp (`clamp_v`, the environment's poles).
+fn tex_sample(index: u32, u: f32, v: f32, clamp_v: bool) -> vec3f {
+  let f = footprint(index, u, v, clamp_v);
+  if (!f.ok) {
+    return vec3f(0.0);
+  }
+  let top = lerp3(texel(f.desc, f.xa, f.ya), texel(f.desc, f.xb, f.ya), f.fx);
+  let bottom = lerp3(texel(f.desc, f.xa, f.yb), texel(f.desc, f.xb, f.yb), f.fx);
+  return lerp3(top, bottom, f.fy);
+}
+
+fn lerp1(a: f32, b: f32, t: f32) -> f32 {
+  return a + (b - a) * t;
+}
+
+// Bilinear sample of channel c at (u, v), repeat wrap (texture.rs `sample_channel`); 0 for a non-finite uv.
+fn tex_channel(index: u32, u: f32, v: f32, c: u32) -> f32 {
+  let f = footprint(index, u, v, false);
+  if (!f.ok) {
+    return 0.0;
+  }
+  let top = lerp1(texel_channel(f.desc, f.xa, f.ya, c), texel_channel(f.desc, f.xb, f.ya, c), f.fx);
+  let bottom = lerp1(texel_channel(f.desc, f.xa, f.yb, c), texel_channel(f.desc, f.xb, f.yb, c), f.fx);
+  return lerp1(top, bottom, f.fy);
 }
 
 struct Resolved { params: Shading, emission: vec3f, ns: vec3f };
@@ -62,9 +96,12 @@ fn lookup(index: f32, uv: vec2f) -> vec4f {
   return vec4f(tex_sample(u32(index), uv.x, uv.y, false), 1.0);
 }
 
-fn scalar(factor: f32, index: f32, uv: vec2f) -> f32 {
-  let t = lookup(index, uv);
-  return clamp(factor * select(1.0, t.x, t.w > 0.0), 0.0, 1.0);
+// factor x channel `channel` of the optional map `index` (material.rs `resolve`).
+fn scalar(factor: f32, index: f32, channel: f32, uv: vec2f) -> f32 {
+  if (index < 0.0) {
+    return clamp(factor, 0.0, 1.0);
+  }
+  return clamp(factor * tex_channel(u32(index), uv.x, uv.y, u32(channel)), 0.0, 1.0);
 }
 
 // Tangent-space normal map texel to a world shading normal; xy scaled by `scale` (material.rs `perturb`).
@@ -94,20 +131,21 @@ fn perturb(s: Surface, texel: vec3f, scale: f32) -> vec3f {
 
 // Emitted radiance of material m at uv (material.rs `emission_at`).
 fn emission_at(m: u32, uv: vec2f) -> vec3f {
-  let r1 = objects[P.material_base + 5u * m + 1u];
+  let r1 = objects[P.material_base + 6u * m + 1u];
   let et = lookup(r1.w, uv);
   return select(r1.xyz, et.xyz * r1.xyz, et.w > 0.0);
 }
 
-// Material rows (5 vec4): (baseColor, tex) (emission, tex) (metalness, tex, roughness, tex) (transmission, tex, coat, tex)
-// (normal tex, normalScale, ior, coatRoughness).
+// Material rows (6 vec4): (baseColor, tex) (emission, tex) (metalness, tex, roughness, tex) (transmission, tex, coat, tex)
+// (normal tex, normalScale, ior, coatRoughness) (metalness, roughness, transmission, coat texture channel: 0 r .. 3 a).
 fn resolve(m: u32, s: Surface) -> Resolved {
-  let b = P.material_base + 5u * m;
+  let b = P.material_base + 6u * m;
   let r0 = objects[b];
   let r1 = objects[b + 1u];
   let r2 = objects[b + 2u];
   let r3 = objects[b + 3u];
   let r4 = objects[b + 4u];
+  let r5 = objects[b + 5u];
   let uv = s.uv;
   let bt = lookup(r0.w, uv);
   let base = select(r0.xyz, bt.xyz * r0.xyz, bt.w > 0.0);
@@ -118,7 +156,9 @@ fn resolve(m: u32, s: Surface) -> Resolved {
   if (nt.w > 0.0) {
     ns = perturb(s, nt.xyz, r4.y);
   }
-  let params = Shading(base, scalar(r2.x, r2.y, uv), scalar(r2.z, r2.w, uv), scalar(r3.x, r3.y, uv), r4.z, scalar(r3.z, r3.w, uv), r4.w);
+  let metalness = scalar(r2.x, r2.y, r5.x, uv);
+  let roughness = scalar(r2.z, r2.w, r5.y, uv);
+  let params = Shading(base, metalness, roughness, scalar(r3.x, r3.y, r5.z, uv), r4.z, scalar(r3.z, r3.w, r5.w, uv), r4.w);
   return Resolved(params, emission, ns);
 }
 

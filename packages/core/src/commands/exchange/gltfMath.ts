@@ -93,3 +93,15 @@ export function decompose(m: Mat4): Decomposed | 'degenerate' | 'mirrored' | 'sh
   const [x, z] = Math.abs(m13) < 0.9999999 ? [Math.atan2(-u2[1], u2[2]), Math.atan2(-u1[0], u0[0])] : [Math.atan2(u1[2], u1[1]), 0];
   return { position: [m[12] ?? 0, m[13] ?? 0, m[14] ?? 0], rotation: [x, y, z], scale: [scale[0] ?? 1, scale[1] ?? 1, scale[2] ?? 1] };
 }
+
+/** A unit normal through the inverse transpose of the upper-left 3x3 of `m` (the cofactor matrix over the determinant sign: a mirror flips it with the winding), renormalized; a zero result stays zero. */
+export function transformNormal(m: Mat4, x: number, y: number, z: number): Vec3 {
+  const [a = 0, b = 0, c = 0, d = 0, e = 0, f = 0, g = 0, h = 0, i = 0] = [m[0], m[1], m[2], m[4], m[5], m[6], m[8], m[9], m[10]];
+  // columns (a b c), (d e f), (g h i); cofactor of the row-major M = [[a d g], [b e h], [c f i]]
+  const sign = determinant3(m) < 0 ? -1 : 1;
+  const nx = (e * i - f * h) * x + (f * g - d * i) * y + (d * h - e * g) * z;
+  const ny = (c * h - b * i) * x + (a * i - c * g) * y + (b * g - a * h) * z;
+  const nz = (b * f - c * e) * x + (c * d - a * f) * y + (a * e - b * d) * z;
+  const length = Math.hypot(nx, ny, nz);
+  return length > 0 ? [(sign * nx) / length + 0, (sign * ny) / length + 0, (sign * nz) / length + 0] : [0, 0, 0];
+}

@@ -1,0 +1,18 @@
+[package]
+name = "llull-meshtile"
+description = "Tiled level-of-detail mesh store of llull-compute meshtiles (RV1 RV-M5): octree split, per-level quadric decimation, measured geometric error"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+llull-protocol = { path = "../llull-protocol" }
+llull-meshops = { path = "../llull-meshops" }
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+rayon.workspace = true
+
+[lints]
+workspace = true
