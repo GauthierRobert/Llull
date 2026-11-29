@@ -4,6 +4,7 @@ import { defineCommand, z } from '@core/commands/schema';
 import { report } from '@core/commands/noop';
 import type { CommandResult } from '@core/commands/types';
 import { is3D } from '@core/model/types';
+import { toMetres } from '@core/model/units';
 import type { Vec3 } from '@core/model/vectors';
 import { minOf } from '@lib/arrayExtrema';
 import { len3 } from '@lib/vec3';
@@ -25,8 +26,8 @@ const MAX_LISTED_BELOW = 1000;
 const DEFAULT_MAX_FACES = 100;
 /** Named default of the plate-contact test, document units (float noise of a flat face). */
 const DEFAULT_PLATE_TOLERANCE = 1e-6;
-/** Largest plate tolerance accepted, document units: a larger one would let ceilings above the part's bottom pass for plate contact. */
-const MAX_PLATE_TOLERANCE = 1;
+/** Largest plate tolerance accepted: 0.1 mm, a physical size independent of the document unit (a larger one would let recess ceilings pass for plate contact). */
+const MAX_PLATE_TOLERANCE_M = 1e-4;
 const REVIEW_REASON =
   'Computed by llull, not approved: a geometric downskin check against the rule you gave (no thermal or scan-strategy model). A qualified person must review the support plan.';
 const CONVENTION =
@@ -95,10 +96,9 @@ export const checkAmOverhang = defineCommand({
         tolerance: z
           .number()
           .min(0)
-          .max(MAX_PLATE_TOLERANCE)
           .optional()
           .describe(
-            'How close to that height, and to the lowest level of the part, a horizontal downward face must be to rest on the plate (default 1e-6, at most 1 document unit).',
+            'How close to that height, and to the lowest level of the part, a horizontal downward face must be to rest on the plate (default 1e-6, at most 0.1 mm expressed in document units).',
           ),
       })
       .optional()
@@ -132,6 +132,11 @@ export const checkAmOverhang = defineCommand({
     if (problem !== null) return invalid(problem.message, problem.path);
     const surface = surfaceSource(doc, entity, build, ctx?.kernel, params.source === 'mesh', params.plate !== undefined);
     const levels = surface.groups.flatMap((group) => group.samples.flatMap((sample) => (sample.level === undefined ? [] : [sample.level])));
+    const plateProblem =
+      params.plate?.tolerance !== undefined && toMetres(doc, params.plate.tolerance) > MAX_PLATE_TOLERANCE_M
+        ? `plate.tolerance ${params.plate.tolerance} is above 0.1 mm in document units`
+        : null;
+    if (plateProblem !== null) return invalid(plateProblem, 'plate.tolerance');
     const plate: PlateLevel | undefined =
       params.plate === undefined
         ? undefined

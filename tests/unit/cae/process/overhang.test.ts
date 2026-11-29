@@ -292,15 +292,15 @@ describe('check_am_overhang: build plate', () => {
     expect(query(doc, { id, buildDirection: [0, 0, 1], threshold: rule }).data.status).toBe('fail');
   });
 
-  it('the same box lifted 2 above the plate fails even at the largest tolerance; lifted 0.5 it rests within tolerance 1', () => {
+  it('the same box lifted 2 above the plate fails even at the largest tolerance; lifted 0.05 it rests within tolerance 0.1', () => {
     const { doc, id } = box([0, 0, 2]);
     const lifted = query(doc, { id, buildDirection: [0, 0, 1], threshold: rule, plate: { height: 0 } }).data;
     expect(lifted.status).toBe('fail');
     expect(lifted.onPlate.area).toBe(0);
-    expect(query(doc, { id, buildDirection: [0, 0, 1], threshold: rule, plate: { height: 0, tolerance: 1 } }).data.status).toBe('fail');
-    const near = box([0, 0, 0.5]);
+    expect(query(doc, { id, buildDirection: [0, 0, 1], threshold: rule, plate: { height: 0, tolerance: 0.1 } }).data.status).toBe('fail');
+    const near = box([0, 0, 0.05]);
     expect(
-      query(near.doc, { id: near.id, buildDirection: [0, 0, 1], threshold: rule, plate: { height: 0, tolerance: 1 } }).data.status,
+      query(near.doc, { id: near.id, buildDirection: [0, 0, 1], threshold: rule, plate: { height: 0, tolerance: 0.1 } }).data.status,
     ).toBe('pass');
   });
 
@@ -320,10 +320,10 @@ describe('check_am_overhang: build plate', () => {
       depth: 2,
     });
     const id = arch.affected[0] ?? '';
-    const wrong = query(arch.doc, { id, buildDirection: [0, 1, 0], threshold: rule, plate: { height: 3, tolerance: 1 } }).data;
+    const wrong = query(arch.doc, { id, buildDirection: [0, 1, 0], threshold: rule, plate: { height: 3, tolerance: 0.1 } }).data;
     expect(wrong.status).toBe('fail');
     expect(wrong.onPlate.area).toBe(0);
-    const right = query(arch.doc, { id, buildDirection: [0, 1, 0], threshold: rule, plate: { height: 0, tolerance: 1 } }).data;
+    const right = query(arch.doc, { id, buildDirection: [0, 1, 0], threshold: rule, plate: { height: 0, tolerance: 0.1 } }).data;
     expect(right.status).toBe('fail');
     expect(right.onPlate.area).toBeCloseTo((2 + 2) * 2, 9);
     expect(right.belowThreshold.area).toBeCloseTo(6 * 2, 9);
@@ -374,6 +374,41 @@ describe('check_am_overhang: build plate', () => {
     expect(
       query(doc, { id, buildDirection: [0, 0, 1], plate: { height: 0 } }, { ...defaultContext(), kernel: unleveled }).data.onPlate.area,
     ).toBe(0);
+  });
+
+  it('the tolerance cap is 0.1 mm in any document unit: 0.5 in a metre document is refused, 0.5 mm in a mm document too', () => {
+    const metres = must(box([0, 0, 0]).doc, 'set_units', { units: 'm' }).doc;
+    const id = Object.keys(metres.entities)[0] ?? '';
+    const result = execute(metres, 'check_am_overhang', { id, buildDirection: [0, 0, 1], plate: { height: 0, tolerance: 0.5 } });
+    expect(result.rejected).toBe(true);
+    expect(result.error?.code).toBe('PRC_OVERHANG_INPUT_INVALID');
+    expect(result.error?.paths).toEqual(['plate.tolerance']);
+    expect(query(metres, { id, buildDirection: [0, 0, 1], plate: { height: 0, tolerance: 1e-4 } }).data.onPlate.area).toBeCloseTo(100, 9);
+    const mm = box([0, 0, 0]);
+    expect(
+      execute(mm.doc, 'check_am_overhang', { id: mm.id, buildDirection: [0, 0, 1], plate: { height: 0, tolerance: 0.5 } }).rejected,
+    ).toBe(true);
+  });
+
+  it('a 0.5 mm deep recess in the bottom stays an overhang at tolerance 0.1 mm; the feet rest on the plate', () => {
+    const recessed = must(createEmptyDocument(), 'extrude_profile', {
+      profile: [
+        [0, 0],
+        [3, 0],
+        [3, 0.5],
+        [7, 0.5],
+        [7, 0],
+        [10, 0],
+        [10, 10],
+        [0, 10],
+      ],
+      depth: 5,
+    });
+    const id = recessed.affected[0] ?? '';
+    const { data } = query(recessed.doc, { id, buildDirection: [0, 1, 0], threshold: rule, plate: { height: 0, tolerance: 0.1 } });
+    expect(data.status).toBe('fail');
+    expect(data.onPlate.area).toBeCloseTo((3 + 3) * 5, 9);
+    expect(data.belowThreshold.area).toBeCloseTo(4 * 5, 9);
   });
 
   it('refuses a negative tolerance', () => {

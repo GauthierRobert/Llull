@@ -119,7 +119,7 @@ function planeBasis(b: Vec3): [Vec3, Vec3] {
 
 /**
  * Top of the build plate along the build direction for `partId`, or null when it cannot be stated: the largest dot(corner, b) over the corners of the plate's oriented
- * bounds (exact for a box plate, an upper bound otherwise), only when the part's bounds projected orthogonally to b lie inside the plate's (the plate must cover the footprint).
+ * bounds (exact for a box plate, an upper bound otherwise); the plate footprint is approximated by its axis-aligned bounds, only when the part's bounds projected orthogonally to b lie inside the plate's (the plate must cover the footprint).
  * @invariant null when the plate or the part is missing / not a 3D solid, or the footprint of the part leaves the plate
  */
 function plateTop(doc: CadDocument, am: AmBuildSettings, partId: string): number | null {
