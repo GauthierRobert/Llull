@@ -309,10 +309,10 @@ Relayed: 07 `FTR_BEND_RADIUS_BELOW_MIN`, `FTR_BEND_RADIUS_NO_TABLE_ROW`; PHY-05 
 - [R6] ISO/ASTM 52911-1 — catalogue search https://www.iso.org/search.html?q=52911-1 (not fetched)
 - Repo: `.dependency-cruiser.cjs`, physics PHY-01/02/03/05/06 specs, aerospace 05/07/08 specs.
 
-## 13. As built (M4 core, 2026-11)
+## 13. As built (M1 sheet springback, M4 core, 2026-11)
 
-Built: the additive-build lane of M4 (`am_build_setup`, `set_inherent_strain`, `add_release_step`, the deck, the per-phase results, the oracle and the real-ccx
-test). Not built (open): M1 `springback_calc` / `springback_compensation` / `check_process`, M2 `check_am_overhang`, M3 FE springback, M4 `process_report` and
+Built: M1 (`springback_calc`, `springback_compensation`, `check_process`, §13.3) and the additive-build lane of M4 (`am_build_setup`, `set_inherent_strain`, `add_release_step`, the deck, the per-phase results, the oracle and the real-ccx
+test). Not built (open): M2 `check_am_overhang`, M3 FE springback, M4 `process_report` and
 `am_calibrate_inherent_strain`, V2 machining distortion.
 
 | Item | As built |
@@ -351,3 +351,29 @@ the interface curvature after the build is 0.980 of the oracle, after the plate 
 
 `tests/helpers/layeredBeam.ts` ports §5.3 of the generator (Euler-Bernoulli, layer by layer, substrate release); `tests/unit/cae/process/oracle.test.ts` reproduces
 `layered_eigenstrain.csv` to 1e-9 per layer, the total and the release, the Timoshenko bimetal form for one layer, and the all-at-once case (ratio 2.07).
+
+### 13.3 M1: sheet springback (2026-11)
+
+Plugin `cae` (toolset `analysis`: a plugin has one toolset, the shared proposal of §2 for a `manufacturing` toolset is not built), `packages/domain-cae/src/process/`:
+`springback.ts` (pure numerics, `pow` rule: no `**` but literal squares), `springbackRows.ts` (rows), `bendMaterial.ts` (inputs), `sheetBends.ts` (07 read), one file per command.
+
+| Item | As built |
+| ---- | -------- |
+| `springback_calc` | `{ inputs: { thickness_mm, insideRadius_mm, angle_deg, E, yield, nu?, stressState } }`, or `material: { recordId, yieldProperty, at? }` instead of E and yield (both together is refused). `data` = the `SpringbackRow` fields (`u`, `regime`, `formedRadius`, `formedAngleDeg`, `springbackDeg`, `closedFormRatio` = 4u^3 - 3u + 1, `elasticLimitRadius`) + `inputs` (E, Y in MPa, nu, each with `source`), `method`, `warnings`, `unverified`, `reviewRequired`, `provenance`. An elastic bend: formed values `null`, warning `PRC_BEND_ELASTIC` |
+| `springback_compensation` | `{ id?, targets?, material: { thickness_mm?, E?, yield?, recordId?, yieldProperty?, at? }, nu?, stressState }`; `id` bends come ONLY from `execute('flat_pattern')` (formed radius = bend inside radius, formed angle = bend angle, rows keyed by bend id, thickness from the 07 rule when `thickness_mm` is absent; a different value is `PRC_GEOMETRY_INVALID`); `id` and `targets` may be combined. Rows: `toolRadius`, `toolAngleDeg`, `overbendDeg`, forward check `formedRadius` / `formedAngleDeg`. A target the bisection cannot reach (`R_f(R_i)` not converging onto it) has null tool values, `regime: elastic` and `PRC_BEND_ELASTIC` |
+| `check_process` | `{ id, material, nu?, stressState, springbackThreshold?: { deg, source } }`; per bend the forward springback at the bend inside radius; findings `PRC_BEND_ELASTIC`, `PRC_SPRINGBACK_LARGE` (only with an explicit threshold), `PRC_THRESHOLD_UNSET`, `PRC_MATERIAL_UNVERIFIED`, and `FTR_BEND_RADIUS_BELOW_MIN` / `FTR_BEND_RADIUS_NO_TABLE_ROW` relayed (`relayed: true`) from `execute('check_sheet_metal')`; `status` pass / warn / fail |
+| Material | explicit `{ value, unit, source }` converted to MPa with `convertValue` (blank source, value <= 0: `PRC_MATERIAL_INPUT_MISSING`; unconvertible unit: `PRC_UNIT_INVALID`), or an 08 record read through `evaluate_property` (E and the named yield property in MPa, nu when present; `unverified` and its reasons echoed). No default for E, yield, nu or the threshold |
+| Codes added to §7.1 | `PRC_UNIT_INVALID` (error: a stress unit that does not parse or is not a stress) |
+| Not stored | the three commands are read-only queries: no record is added to the document, so there is no stored data to validate on load |
+| Not tested | `PRC_SHEET_METAL_UNAVAILABLE` (the plugin cannot be uninstalled in the shared test graph); the branch is one `CMD_UNKNOWN` check |
+
+Validation (`tests/unit/cae/process/springback.test.ts`, fixtures read from `validation/`, tolerance 1e-9 relative unless stated):
+
+| VC | Result |
+| -- | ------ |
+| VC-PRC-10.a / b | `plans/prc_springback_calc.query.json`: R_f 4.98697250834 mm, theta_f 87.0921711264 deg, R_i/R_f 0.9625078125 (closed form and moment-curvature agree to 1e-12 for u in 0.01..0.49; `springback_ratio.csv` all 51 rows) |
+| VC-PRC-10.c / d | plane strain nu 0.33: R_f 4.99260081439 mm; R_i = 192 mm: `regime: elastic`, `PRC_BEND_ELASTIC`, 191.9 mm plastic |
+| VC-PRC-20.a / b | `plans/prc_springback_compensation.query.json`: tool R_i 4.62653839002 mm, 92.8768883175 deg; all five rows of `springback_compensation.csv`; the 07 bracket (T 1.6, R 4.8, 90 deg) reproduces the same tool values through `flat_pattern` |
+| VC-PRC-50 | 07 bracket with a radius-table row of 6 mm: `FTR_BEND_RADIUS_BELOW_MIN` relayed, status fail |
+| VC-PRC-51 | no yield / blank source / zero value / wrong unit / missing record property: `PRC_MATERIAL_INPUT_MISSING` / `PRC_UNIT_INVALID`; a `typical`-basis record: `unverified: true` |
+| VC-PRC-53 | every result `reviewRequired: true`, summary "Not approved: review required" |

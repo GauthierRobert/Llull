@@ -27,6 +27,13 @@ const REMEDIATION: Readonly<Record<string, string>> = {
   PRC_LARGE_DEFLECTION:
     'reduce the inherent strain / part size or accept a drift: the layer activation is validated for displacements below 1 % of the part size',
   PRC_PART_NOT_BUILT: 'the case has no part besides the plate and the supports: add the part that is built layer by layer',
+  PRC_MATERIAL_INPUT_MISSING:
+    'give E and the yield each as { value, unit, source } (a positive stress with a non-blank source) or a material record { recordId, yieldProperty } whose property models hold E and that yield strength',
+  PRC_POISSON_MISSING: 'give nu as { value, source } with value in (-1, 0.5), or a record with a nu model, for stressState plane_strain',
+  PRC_UNIT_INVALID: "use a stress unit such as 'MPa', 'GPa', 'Pa' or 'psi' for E and the yield",
+  PRC_GEOMETRY_INVALID: 'thickness_mm and insideRadius_mm must be positive and angle_deg in (0, 180] (millimetres and degrees)',
+  PRC_NO_BENDS: 'give the id of a sheet-metal part with at least one bend (add_sheet_metal_base, add_flange), or explicit targets',
+  PRC_SHEET_METAL_UNAVAILABLE: 'install the sheet-metal plugin (it provides flat_pattern), or give explicit targets',
   PRC_RESULTS_MISSING: 'run fea_mesh then fea_solve on this case first',
 };
 
