@@ -29,6 +29,24 @@ export function decodedTransforms(array: InstanceArray): Float64Array | null {
   return table;
 }
 
+const omittedSets = new WeakMap<InstanceArray, ReadonlySet<number>>();
+const NONE: ReadonlySet<number> = new Set<number>();
+
+/** The omitted (removed) member indices of `array` as a set, memoized per record object. */
+export function omittedMembers(array: InstanceArray): ReadonlySet<number> {
+  if (array.omitted === undefined || array.omitted.length === 0) return NONE;
+  let set = omittedSets.get(array);
+  if (set === undefined) {
+    set = new Set(array.omitted);
+    omittedSets.set(array, set);
+  }
+  return set;
+}
+
+/** True when `index` is a present member of `array`: an integer below `count` that is not omitted. */
+export const isLiveMember = (array: InstanceArray, index: number): boolean =>
+  Number.isInteger(index) && index >= 0 && index < array.count && !omittedMembers(array).has(index);
+
 /** Placement of member `index` of a decoded table. */
 export function memberPlacement(table: Float64Array, index: number): { readonly position: Vec3; readonly rotation: Vec3 } {
   const at = index * INSTANCE_STRIDE;
@@ -38,8 +56,17 @@ export function memberPlacement(table: Float64Array, index: number): { readonly 
   };
 }
 
-/** Member `index` as the `InstanceEntity` it stands for (not stored: tests, picking details, detaching). Null when out of range. */
+/** Member `index` as the `InstanceEntity` it stands for (not stored: tests, picking details, detaching). Null when out of range or omitted. */
 export function memberAsInstance(array: InstanceArray, index: number): InstanceEntity | null {
+  return isLiveMember(array, index) ? rowAsInstance(array, index) : null;
+}
+
+/** Row 0 as an instance of the array's component, omitted or not: what the readers key the prototype (geometry, triangles, mass) on. */
+export function arrayPrototypeInstance(array: InstanceArray): InstanceEntity | null {
+  return rowAsInstance(array, 0);
+}
+
+function rowAsInstance(array: InstanceArray, index: number): InstanceEntity | null {
   const table = decodedTransforms(array);
   if (table === null || !Number.isInteger(index) || index < 0 || index >= array.count) return null;
   const { position, rotation } = memberPlacement(table, index);
@@ -57,7 +84,7 @@ export function memberAsInstance(array: InstanceArray, index: number): InstanceE
 }
 
 /**
- * Calls `visit(index, bounds)` with the world AABB of every member, in table order, in one pass (the corner set of the component is computed once).
+ * Calls `visit(index, bounds)` with the world AABB of every present (not omitted) member, in table order, in one pass (the corner set of the component is computed once).
  * Allocation: the two result vectors per member only. Trigonometry is memoized across runs of members that share a rotation (a grid shares one).
  * @invariant bit-identical to `instanceBoundsFromDoc` of the member (same operations in the same order as `instanceToWorld` / `applyEulerXYZ`)
  */
@@ -73,7 +100,9 @@ export function eachMemberBounds(
   let ry = NaN;
   let rz = NaN;
   let [cx, snx, cy, sny, cz, snz] = [1, 0, 1, 0, 1, 0];
+  const omitted = omittedMembers(array);
   for (let index = 0; index < array.count; index++) {
+    if (omitted.has(index)) continue;
     const at = index * INSTANCE_STRIDE;
     const [px, py, pz, ax, ay, az] = [
       table[at] ?? 0,
@@ -126,5 +155,6 @@ export function isSelectableRef(
   if (Object.hasOwn(doc.entities, id)) return true;
   const member = parseInstanceMemberId(id);
   if (member === null || doc.instanceArrays === undefined || !Object.hasOwn(doc.instanceArrays, member.arrayId)) return false;
-  return member.index < (doc.instanceArrays[member.arrayId]?.count ?? 0);
+  const array = doc.instanceArrays[member.arrayId];
+  return array !== undefined && isLiveMember(array, member.index);
 }

@@ -1,0 +1,143 @@
+{
+  "format": "llull-document",
+  "version": 3,
+  "document": {
+    "entities": {
+      "#1": {
+        "id": "#1",
+        "kind": "instance",
+        "componentId": "#2",
+        "position": [0,0,0],
+        "rotation": [0,0,0],
+        "layerId": "#3",
+        "color": "#c8553d"
+      },
+      "#4": {
+        "id": "#4",
+        "kind": "instance",
+        "componentId": "#2",
+        "position": [3,0,0],
+        "rotation": [0,0,0],
+        "layerId": "#3",
+        "color": "#c8553d"
+      },
+      "#5": {
+        "id": "#5",
+        "kind": "instance",
+        "componentId": "#2",
+        "position": [9,2,0],
+        "rotation": [0,0,0],
+        "layerId": "#3",
+        "color": "#c8553d"
+      }
+    },
+    "order": [
+      "#1",
+      "#4",
+      "#5"
+    ],
+    "layers": {
+      "#3": {
+        "id": "#3",
+        "name": "Layer 0",
+        "visible": true,
+        "locked": false
+      }
+    },
+    "layerOrder": [
+      "#3"
+    ],
+    "selection": [],
+    "camera": {
+      "target": [
+        0,
+        0,
+        0
+      ],
+      "azimuth": 2.35619449,
+      "polar": 1.04719755,
+      "distance": 12
+    },
+    "groups": {},
+    "units": "mm",
+    "sweepFaceLayout": "joined",
+    "displayPrecision": 3,
+    "parameters": {},
+    "animations": {},
+    "featureHistory": [
+      {
+        "id": "#6",
+        "name": "add_box",
+        "params": {"size":[1,1,1]},
+        "suppressed": false,
+        "affected": ["#7"]
+      },
+      {
+        "id": "#8",
+        "name": "create_component",
+        "params": {"name":"Cube","entityIds":["#7"],"componentId":"#2"},
+        "suppressed": false,
+        "affected": ["#1"]
+      },
+      {
+        "id": "#9",
+        "name": "add_instance_array",
+        "params": {"componentId":"#2","counts":[5,1,1],"step":[3,0,0]},
+        "suppressed": false,
+        "affected": []
+      },
+      {
+        "id": "#10",
+        "name": "detach_array_instances",
+        "params": {"arrayId":"#11","members":[1]},
+        "suppressed": false,
+        "affected": ["#4","#11"]
+      },
+      {
+        "id": "#12",
+        "name": "move_entities",
+        "params": {"ids":["#11#3"],"delta":[0,2,0]},
+        "suppressed": false,
+        "affected": ["#5"]
+      },
+      {
+        "id": "#13",
+        "name": "delete_entities",
+        "params": {"ids":["#11#0","#11#4"]},
+        "suppressed": false,
+        "affected": ["#11"]
+      }
+    ],
+    "configurations": {},
+    "materials": {},
+    "recipes": {},
+    "components": {
+      "#2": {
+        "id": "#2",
+        "name": "Cube",
+        "entities": {"#7":{"id":"#7","kind":"box","size":[1,1,1],"position":[0,0,0],"rotation":[0,0,0],"layerId":"#3","color":"#6b8f9c"}},
+        "order": ["#7"]
+      }
+    },
+    "constraints": {},
+    "constraintOrder": [],
+    "joints": {},
+    "jointOrder": [],
+    "driveRelations": {},
+    "driveRelationOrder": [],
+    "nextStepNumber": 7,
+    "instanceArrays": {
+      "#11": {
+        "id": "#11",
+        "name": "comp-cube_array",
+        "componentId": "#2",
+        "layerId": "#3",
+        "color": "#c8553d",
+        "count": 5,
+        "encoding": "f64le-base64",
+        "transforms": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIkAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAKEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "omitted": [0,1,3,4]
+      }
+    }
+  }
+}

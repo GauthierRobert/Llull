@@ -161,15 +161,32 @@ describe('instance arrays in the viewport', () => {
     expect(useStore.getState().document).toBe(before);
     dispatch.mockRestore();
     moveSelection([5, 0, 0]);
-    expect(useStore.getState().document.instanceArrays?.[arrayId]?.count).toBe(2);
-    expect(Object.values(useStore.getState().document.entities).filter((entity) => entity.kind === 'instance')).toHaveLength(
-      Object.values(base.entities).filter((entity) => entity.kind === 'instance').length + 1,
-    );
+    const moved = useStore.getState().document;
+    expect(moved.instanceArrays?.[arrayId]?.omitted).toEqual([1]);
+    const [newId] = moved.selection;
+    expect(moved.entities[newId as string]).toMatchObject({ kind: 'instance', position: [15, 0, 0] });
+    // a held arrow key keeps nudging: the selection now names the detached instance
+    moveSelection([5, 0, 0], { joinPrevious: true });
+    expect(useStore.getState().document.entities[newId as string]?.position).toEqual([20, 0, 0]);
     useStore.setState({ document: execute(base, 'set_selection', { ids: [member, instanceMemberId(arrayId, 2)] }).document });
     deleteSelection();
     const after = useStore.getState().document;
-    expect(after.instanceArrays?.[arrayId]?.count).toBe(1);
+    expect(after.instanceArrays?.[arrayId]).toMatchObject({ count: 3, omitted: [1, 2] });
     expect(after.selection).toEqual([]);
+  });
+
+  it('draws only the present members of an array with omitted rows', async () => {
+    const base = arrayDocument([4, 1, 1]);
+    const arrayId = Object.keys(base.instanceArrays ?? {})[0]!;
+    const document = execute(base, 'delete_entities', { ids: [instanceMemberId(arrayId, 0), instanceMemberId(arrayId, 2)] }).document;
+    useStore.setState({ document });
+    const { scene, unmount } = await mount(<Entities />);
+    const meshes = drawn(scene);
+    expect(meshes.reduce((sum, mesh) => sum + mesh.count, 0)).toBe(2);
+    const matrix = new THREE.Matrix4();
+    meshes[0]?.getMatrixAt(0, matrix);
+    expect(new THREE.Vector3().setFromMatrixPosition(matrix).x).toBe(10);
+    await unmount();
   });
 
   it('a member of a locked layer is not edited', async () => {

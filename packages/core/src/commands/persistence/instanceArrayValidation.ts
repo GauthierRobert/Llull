@@ -32,6 +32,16 @@ function problemOf(id: string, entry: unknown, doc: Record<string, unknown>): st
     return `${at}: count must be an integer in [1, ${MAX_ARRAY_INSTANCES}]`;
   if (!INSTANCE_ARRAY_ENCODINGS.some((encoding) => encoding === entry['encoding']))
     return `${at}: encoding must be one of ${INSTANCE_ARRAY_ENCODINGS.join(', ')}`;
+  const omitted = entry['omitted'];
+  if (omitted !== undefined) {
+    const sorted =
+      Array.isArray(omitted) &&
+      omitted.length < count &&
+      omitted.every(
+        (n, i) => typeof n === 'number' && Number.isInteger(n) && n >= 0 && n < count && (i === 0 || n > (omitted[i - 1] as number)),
+      );
+    if (!sorted) return `${at}: omitted must be ascending unique integers in [0, ${count}) and fewer than count`;
+  }
   if (decodedTransforms(entry as unknown as InstanceArray) === null)
     return `${at}: transforms must be base64 of ${count} x 6 finite little-endian float64 (position x y z, rotation rx ry rz)`;
   return null;

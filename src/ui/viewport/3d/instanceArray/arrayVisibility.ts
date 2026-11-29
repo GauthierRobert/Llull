@@ -46,6 +46,12 @@ export function visibleInstanceArrays(
   return Object.values(arrays ?? {}).filter((array) => layers[array.layerId]?.visible !== false && !hiddenLayerIds.has(array.layerId));
 }
 
+/** `tiers` with the removed (omitted) members culled, so no tier draws or picks them; returns `tiers`. */
+export function cullOmitted(tiers: Uint8Array, omitted: ReadonlySet<number>): Uint8Array {
+  for (const index of omitted) if (index < tiers.length) tiers[index] = TIER_CULLED;
+  return tiers;
+}
+
 export interface TierOptions {
   /** Tier-1 geometry exists for the component. */
   readonly hasCoarse: boolean;

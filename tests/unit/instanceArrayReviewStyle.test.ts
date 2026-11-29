@@ -1,6 +1,8 @@
 /** VIS1-5b: review style of instance-array members (profile and hidden rules, BCF snapshots, render_animation) against the same parts as explicit instances. */
 import { describe, expect, it } from 'vitest';
 import { execute } from '@core/commands/registry';
+import { type SceneLimits, collectSceneGeometry } from '@core/commands/render/realistic/sceneGeometry';
+import { MaterialBank } from '@core/commands/render/realistic/sceneMaterials';
 import { unzip } from '@lib/zipRead';
 import { createEmptyDocument, type CadDocument } from '@core/model/types';
 import { applyReviewStyle, resolveReviewStyle } from '@core/commands/render/reviewStyle';
@@ -252,5 +254,46 @@ describe('render_animation with instance arrays', () => {
     expect(fromArray).toEqual(frames(spin(explicit())));
     expect(fromArray[0]).not.toBe(frames(spin(withBlock()))[0]);
     expect(fromArray[0]).toBe(frames(spin(arrayDoc()))[0]);
+  });
+});
+
+describe('omitted members (VIS1-3) are absent from every review-style path, like the explicit twin without them', () => {
+  const omitted = (): CadDocument => apply(arrayDoc(), 'delete_entities', { ids: [memberAt(arrayDoc(), 2)] });
+  const twin = (): CadDocument => {
+    let doc = withBlock();
+    for (const x of [0, 1000, 3000]) doc = apply(doc, 'insert_instance', { componentId: 'block', position: [x, 0, 0] });
+    return doc;
+  };
+  const colour = [{ id: 'inst', when: { property: 'kind', equals: 'instance' }, colour: '#336699', legend: 'Instances' }];
+  const byId = [{ id: 'one', when: { property: 'id', equals: 'x' }, colour: '#996633', legend: 'One' }];
+
+  it('colour rules (whole-array and per-member paths) count and colour only the present members', () => {
+    const [a, e] = [withProfile(omitted(), colour), withProfile(twin(), colour)];
+    expect(drawn(a).svg).toBe(drawn(e).svg);
+    expect(drawn(a).legend[0]?.count).toBe(4);
+    expect(counts(drawn(a).summary)).toContain('profile p: 4 coloured');
+    const perMember = withProfile(omitted(), [...colour, ...byId]);
+    expect(drawn(perMember).legend[0]?.count).toBe(4);
+    expect(counts(drawn(perMember).summary)).toContain('4 coloured');
+  });
+
+  it('a hidden rule and a viewpoint with defaultVisible false count the present members only', () => {
+    const hide = [{ id: 'h', when: { property: 'kind', equals: 'instance' }, colour: '#000000', hidden: true, legend: 'Hidden' }];
+    expect(drawn(withProfile(omitted(), hide)).summary).toContain('4 hidden');
+    const a = omitted();
+    const camera = { projection: 'orthographic', eye: [1500, -6000, 0], direction: [0, 1, 0], up: [0, 0, 1], viewHeight: 20000 };
+    const saved = apply(a, 'save_viewpoint', { name: 'v', camera, visibility: { defaultVisible: false, exceptions: [memberAt(a, 0)] } });
+    const [viewpointId] = Object.keys(saved.review?.viewpoints ?? {}) as [string];
+    expect(ok(saved, 'render_view', { ...view, viewpointId }).summary).toContain('3 hidden');
+  });
+
+  it('the path-traced scene places the present members only and counts them for the budget', () => {
+    const limits: SceneLimits = { maxInstances: 8, maxTriangles: 1_000_000 };
+    const placed = (doc: CadDocument): number => collectSceneGeometry(doc, new MaterialBank({}), limits).instanceCount;
+    expect(placed(omitted())).toBe(placed(twin()));
+    expect(placed(omitted())).toBe(placed(arrayDoc()) - 1);
+    const tight: SceneLimits = { ...limits, maxInstances: 4 };
+    expect(collectSceneGeometry(omitted(), new MaterialBank({}), tight).overBudget).toBe(false);
+    expect(collectSceneGeometry(arrayDoc(), new MaterialBank({}), tight).overBudget).toBe(true);
   });
 });

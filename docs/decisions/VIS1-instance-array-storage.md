@@ -105,16 +105,24 @@ graph before a single triangle exists, and 234 B of JSON per bolt that differs f
 2. Viewport: draw array members from the packed table (`InstancedMesh` matrices straight from the decoded columns), picking by member id, array selection.
 3. Per-instance columns (class index, colour index) and `detach_array_instances`; plugin-derived arrays omitted on save.
    Built (VIS1-3): `detach_array_instances { arrayId, members?: number[] | 'all' }` (`commands/instanceArray/detachArrayInstances.ts`) and `delete_entities` /
-   `move_entities` on `<arrayId>#<i>` refs, all through `commands/instanceArray/memberEdit.ts`. Chosen representation: the table is RE-PACKED without the
-   removed rows (not a `detached` / omitted list as decision item 5 first sketched): every reader iterates `0..count` over the decoded table (planScene,
-   `eachMember*`, exports, clash, BOM, render, USD, viewport tiers, load validation) and so needs no change, where an omission set would have meant
-   a skip in each of them. Price: member ids are stable only until a removal; the same command remaps `doc.selection` and the review references
-   (viewpoint selection / exceptions, issue entityIds) and drops those of removed rows. Anything else that stored a member ref (plant `array_member`
-   data, not built yet) must remap through `memberEdit.ts` when built. New instances: `instance-<step>.<k>`, ascending member order, same world
-   transform / scale / layer / colour / material (a test pins the AABB equal to `eachMemberBounds`); at most `MAX_BATCH_IDS` per call; an emptied array
-   is removed and `instanceArrays` with it. Not built: per-instance class / colour columns. No plugin derives instance arrays today (the `arr-` ids come
-   only from `add_instance_array` and `scatter_on_surface`, both stored, core commands), so there is nothing to omit on save; add the mechanism
-   (a plugin-declared derived array id set, like `derivedEntityIds`) with the first plugin that writes one.
+   `move_entities` on `<arrayId>#<i>` refs, all through `commands/instanceArray/memberEdit.ts`. Representation: TOMBSTONES. `InstanceArray.omitted` is an
+   ascending list of removed member indices (load validates integers in [0, count), unique, fewer than count; a selection ref to an omitted member is
+   refused like any stale ref); the table bytes, `count` and every other member's index never change, so `<arrayId>#<i>` in recorded step params and in review refs
+   stays valid across replay, suppress / delete / reorder / edit of an earlier step (suppressing a delete brings the row back). A first design re-packed
+   the table (ids shifted) and was rejected for exactly that (L8). An array with no live member is removed. Every reader skips omitted rows, mostly through
+   `omittedMembers` / `isLiveMember` / `liveMemberCount` / `arrayPrototypeInstance` (row 0 as the prototype probe, omitted or not): `eachMemberBounds`,
+   `memberAsInstance`, `isSelectableRef`, `planScene`, scene bounds, BOM (count = live members), clash targets, `export_gltf` / OBJ / STL / 3MF / STEP / IGES
+   member selection, `export_code`, USD, realistic scene rows, review style and viewpoint visibility counts, the viewport tiers (`cullOmitted`) and the
+   Properties panel; each has a test in `tests/unit/instanceArrayDetach.test.ts` (readers) or the component suite (viewport).
+   Delete drops the refs of a removed member (selection, viewpoint `selection` / `visibility.exceptions`, issue `entityIds`; a `clashKey` with that side is
+   dropped); detach / move replaces them by the id of the `instance-<step>.<k>` the member became (`clashKey` rebuilt and re-sorted), so selection after a
+   move holds the new instance. `affected` of delete / detach also lists the array id. Only selection and review hold member refs today; plant
+   `array_member` data (not built) must go through `memberEdit.ts`. New instances keep the member's world transform, scale, layer, colour and material
+   (a test pins the AABB equal to `eachMemberBounds`); at most `MAX_BATCH_IDS` per call. Known gap: `create_clash_issues` skips a clash that has a member
+   side ("part without geometry"), so such an issue exists only when one was recorded another way; re-runs of one keep their key. Not built: per-instance
+   class / colour columns. No plugin derives instance arrays today (the `arr-` ids come only from `add_instance_array` and `scatter_on_surface`, both stored
+   core commands), so there is nothing to omit on save; add the mechanism (a plugin-declared derived array id set, like `derivedEntityIds`) with the first
+   plugin that writes one.
 4. Streaming tiles (octree <= 50 000), prototype LOD by projected size, Hi-Z occlusion with one-frame latency, impostors, terrain / sky / sun.
 5. `export_gltf` / `check_clashes` / BOM over arrays (glTF `EXT_mesh_gpu_instancing` maps one array to one node directly), then the other surfaces of the notice list, the host `export_step`, copy / paste and the measure / section tools; each removes its name from `omittedNotice.ts`.
    Built (lane rv-arr-export): `export_gltf` (instancing "gpu": one `EXT_mesh_gpu_instancing` node per array child straight from the packed table, `commands/exchange/gltfArrays.ts`; "expand" and a mirroring scale: one node per member), `export_obj` / `export_stl` / `export_3mf` (one body per member), `export_step_ap242` / `export_iges` (structured STEP: one shared product + one placed occurrence per member; flat STEP / IGES: one solid per member) and `export_code` (per-member placements in all four emitters). The mesh exporters expand members on a scratch document (`commands/exchange/arrayMembers.ts`, `entityIds` may name an array id or `<arrayId>#<i>`) and refuse over 2000000 triangles or 1000000 members with `EXPORT_ARRAY_BUDGET` before building any member; STEP / IGES refuse over 10000 members; `export_code` leaves arrays out over 2000 members with a note and `data.omittedArrayMembers` (the CLI `export_step` then routes to `export_step_ap242` or refuses `EXPORT_ARRAY_BUDGET`). Like entities, members of a hidden layer are exported (exports do not filter by layer visibility). Not built: a loop form in the code emitters, copy / paste and the measure / section tools over arrays. With every listed surface built, the `omittedNotice.ts` choke point is removed.

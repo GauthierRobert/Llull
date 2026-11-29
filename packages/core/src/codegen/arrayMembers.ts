@@ -5,6 +5,7 @@
  */
 
 import { decodedTransforms, memberAsInstance } from '../geometry/instanceArrays';
+import { liveMemberCount } from '../model/instanceArray';
 import type { CadDocument, Entity } from '../model/types';
 
 /** Most members of all arrays one generated script places (each is a few lines per solid of the component). */
@@ -12,13 +13,16 @@ const MAX_CODE_ARRAY_MEMBERS = 2_000;
 
 /** Array members `withArrayMembers` leaves out for being over the limit: every member when the total is over it (a script cannot hold them), else 0. */
 export function omittedArrayMembers(doc: CadDocument): number {
-  const total = Object.values(doc.instanceArrays ?? {}).reduce((sum, array) => sum + array.count, 0);
+  const total = Object.values(doc.instanceArrays ?? {}).reduce((sum, array) => sum + liveMemberCount(array), 0);
   return total > MAX_CODE_ARRAY_MEMBERS ? total : 0;
 }
 
 /** Members of arrays whose transform table cannot be decoded: no export can place them, and they never reroute a STEP to the kernel. */
 export function undecodableArrayMembers(doc: CadDocument): number {
-  return Object.values(doc.instanceArrays ?? {}).reduce((sum, array) => sum + (decodedTransforms(array) === null ? array.count : 0), 0);
+  return Object.values(doc.instanceArrays ?? {}).reduce(
+    (sum, array) => sum + (decodedTransforms(array) === null ? liveMemberCount(array) : 0),
+    0,
+  );
 }
 
 /** `doc` with the members of its instance arrays added as instances (appended to `order`), their ids, and a note when arrays were left out. */
@@ -29,7 +33,7 @@ export function withArrayMembers(doc: CadDocument): {
   note: string | null;
 } {
   const arrays = Object.values(doc.instanceArrays ?? {});
-  const total = arrays.reduce((sum, array) => sum + array.count, 0);
+  const total = arrays.reduce((sum, array) => sum + liveMemberCount(array), 0);
   if (arrays.length === 0) return { doc, ids: [], entities: {}, note: null };
   if (total > MAX_CODE_ARRAY_MEMBERS)
     return {
@@ -45,7 +49,7 @@ export function withArrayMembers(doc: CadDocument): {
       if (member !== null) entities[member.id] = member;
     }
   const ids = Object.keys(entities);
-  const skipped = arrays.reduce((sum, array) => sum + array.count, 0) - ids.length;
+  const skipped = total - ids.length;
   return {
     doc: { ...doc, entities: { ...doc.entities, ...entities }, order: [...doc.order, ...ids] },
     ids,

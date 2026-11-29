@@ -12,8 +12,8 @@ import { orderedEntities } from '../entity/entityOps';
 import { dot3 } from '../../lib/vec3';
 import type { ExecutionContext } from '../types';
 import { recolouredEntity, resolveEntityColour } from '../../geometry/materialClasses';
-import { decodedTransforms, isSelectableRef } from '../../geometry/instanceArrays';
-import { instanceMemberId, parseInstanceMemberId } from '../../model/instanceArray';
+import { decodedTransforms, isSelectableRef, omittedMembers } from '../../geometry/instanceArrays';
+import { instanceMemberId, liveMemberCount, parseInstanceMemberId } from '../../model/instanceArray';
 import { instanceArrayMemberCount } from '../../geometry/instanceArrayScene';
 import { evaluateProfile } from '../display/displayModel';
 import { hexRgb } from './frames';
@@ -278,17 +278,20 @@ function tallyMembers(
   for (const array of Object.values(scene.instanceArrays ?? {})) {
     if (decodedTransforms(array) === null) continue;
     const listed = inArray.get(array.id) ?? 0;
-    const byViewpoint = !hasVisibility ? 0 : defaultVisible ? listed : array.count - listed;
+    const live = liveMemberCount(array);
+    const byViewpoint = !hasVisibility ? 0 : defaultVisible ? listed : live - listed;
     if (members === null || !members.perMember) {
       const rule = members === null ? null : members.ruleOf(array, 0);
-      if (rule?.appearance.hidden === true) hiddenCount += array.count;
+      if (rule?.appearance.hidden === true) hiddenCount += live;
       else {
         hiddenCount += byViewpoint;
-        count(rule, array.count - byViewpoint);
+        count(rule, live - byViewpoint);
       }
       continue;
     }
+    const omitted = omittedMembers(array);
     for (let index = 0; index < array.count; index++) {
+      if (omitted.has(index)) continue;
       if (hasVisibility && exceptions.has(instanceMemberId(array.id, index)) === defaultVisible) hiddenCount += 1;
       else {
         const rule = members.ruleOf(array, index);

@@ -9,7 +9,7 @@ import { idPrefixOf, nextId } from '../../lib/id';
 import { ORIGIN } from '../../lib/vec3';
 import { translated } from '../solids/shared';
 import { changed, noop } from '../noop';
-import { splitMemberRefs, withDetachedInstances, withoutMembers, type MemberRemoval } from '../instanceArray/memberEdit';
+import { deleteMembers, detachMembers, splitMemberRefs, type MemberRemoval } from '../instanceArray/memberEdit';
 
 type BatchIds =
   | { readonly ok: true; readonly existing: string[]; readonly members: MemberRemoval; readonly label: string; readonly skipped: string }
@@ -49,8 +49,8 @@ function resolveBatchIds(doc: CadDocument, command: string, ids: readonly string
 
 /**
  * @affects removes every existing listed entity from entities/order/selection; prunes them from
- *          all group memberIds; dissolves any group left with fewer than 2 members; a listed `<arrayId>#<i>` member leaves its array
- * @invariant all remaining group memberIds exist in entities; missing/duplicate ids are skipped; members after a deleted one renumber (memberEdit.ts)
+ *          all group memberIds; dissolves any group left with fewer than 2 members; a listed `<arrayId>#<i>` member is tombstoned in its array (`omitted`), affected also lists the array ids
+ * @invariant all remaining group memberIds exist in entities; missing/duplicate ids are skipped; other members keep their indices (memberEdit.ts)
  * @failure empty ids, > MAX_BATCH_IDS ids, or none exist -> no-op, affected:[]
  */
 export const deleteEntities = defineCommand({
@@ -58,7 +58,7 @@ export const deleteEntities = defineCommand({
   annotations: { destructive: true },
   description:
     'Permanently remove several entities in one step (one undo). An id "<arrayId>#<index>" removes that member from its instance array (the ' +
-    'array keeps the others, which renumber; an emptied array is removed). Entities are also removed from groups, and groups left with fewer than ' +
+    'array keeps the others at the same indices; an emptied array is removed; affected then also lists the array id). Entities are also removed from groups, and groups left with fewer than ' +
     '2 members are dissolved. Ids that do not exist are skipped and listed in the summary; if none exist nothing changes.',
   params: z.object({
     ids: z
@@ -69,9 +69,13 @@ export const deleteEntities = defineCommand({
     const batch = resolveBatchIds(doc, 'delete_entities', ids, 'ids must be a non-empty array of strings.', true);
     if (!batch.ok) return batch.result;
     const { existing, members, label, skipped } = batch;
-    const { document, dissolvedGroups, prunedReferences } = withoutEntities(withoutMembers(doc, members).document, new Set(existing));
+    const trimmed = deleteMembers(doc, members);
+    const { document, dissolvedGroups, prunedReferences } = withoutEntities(trimmed.document, new Set(existing));
     const dissolveSuffix = dissolvedGroups.length > 0 ? ` Dissolved group(s): [${dissolvedGroups.join(', ')}] (fell below 2 members).` : '';
-    return changed(document, `Deleted ${label}.${dissolveSuffix}${referenceSuffix(prunedReferences)}${skipped}`, existing);
+    return changed(document, `Deleted ${label}.${dissolveSuffix}${referenceSuffix(prunedReferences)}${skipped}`, [
+      ...existing,
+      ...trimmed.arrayIds,
+    ]);
   },
 });
 
@@ -96,8 +100,7 @@ export const moveEntities = defineCommand({
     const batch = resolveBatchIds(doc, 'move_entities', ids, 'ids must be a non-empty array.', true);
     if (!batch.ok) return batch.result;
     const { existing, members, label, skipped } = batch;
-    const { document: without, removed } = withoutMembers(doc, members);
-    const { document: detached, ids: detachedIds } = withDetachedInstances(without, removed);
+    const { document: detached, ids: detachedIds } = detachMembers(doc, members);
     const entities = { ...detached.entities };
     for (const id of [...existing, ...detachedIds]) {
       const target = entities[id];

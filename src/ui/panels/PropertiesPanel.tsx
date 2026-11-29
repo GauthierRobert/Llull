@@ -1,7 +1,7 @@
 // Right-docked inspector: name, position and (3D only) rotation commit set_entity_name / move_entities / rotate_entity
 // with the delta from the stored value; geometry edits the creating step (edit_step_params); colour commits set_entity_color.
 
-import { parseInstanceMemberId } from '@core/model/instanceArray';
+import { liveMemberCount, parseInstanceMemberId } from '@core/model/instanceArray';
 import { toDegrees, toRadians } from '@lib/angle';
 import React, { useMemo } from 'react';
 import { classNames } from '@ui/classNames';
@@ -220,7 +220,7 @@ function PropertiesBody(): React.ReactElement {
         hint={
           array === undefined
             ? 'The array no longer exists.'
-            : `Member ${member.index} of ${array.name} (${array.count} members). Members have no properties of their own.`
+            : `Member ${member.index} of ${array.name} (${liveMemberCount(array)} members). Members have no properties of their own.`
         }
       />
     );

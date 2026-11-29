@@ -8,7 +8,7 @@
 
 import type { CadDocument, Vec3 } from '@core/model/types';
 import { instanceLocalCorners, boundsOfPoints } from '@core/geometry/bounds';
-import { decodedTransforms } from '@core/geometry/instanceArrays';
+import { decodedTransforms, omittedMembers } from '@core/geometry/instanceArrays';
 import type { SpatialIndexPort } from '@core/geometry/spatialIndex';
 import { INSTANCE_STRIDE, instanceMemberId } from '@core/model/instanceArray';
 import { applyEulerXYZ } from '@lib/eulerRotation';
@@ -52,7 +52,9 @@ function memberTargets(doc: CadDocument): Target[] {
       ((local.max[1] - local.min[1]) / 2) * Math.abs(sy),
       ((local.max[2] - local.min[2]) / 2) * Math.abs(sz),
     ];
+    const omitted = omittedMembers(array);
     for (let index = 0; index < array.count; index++) {
+      if (omitted.has(index)) continue;
       const at = index * INSTANCE_STRIDE;
       const rotation: Vec3 = [table[at + 3] as number, table[at + 4] as number, table[at + 5] as number];
       const [cx, cy, cz] = applyEulerXYZ([center[0] * sx, center[1] * sy, center[2] * sz], ORIGIN_3, rotation);
