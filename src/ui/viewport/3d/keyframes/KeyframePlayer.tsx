@@ -2,20 +2,23 @@
  * Evaluates `document.keyframes` at the keyframe playhead into object poses (in-Canvas, renders null, ref-only work, R9). Under Play
  * (`animationPlaying`) the playhead runs and loops over the span of the keys; otherwise it sits where the timeline strip left it
  * (`keyframeTime`). Entities, group members, lights and cameras take the pose of core `documentAtKeyframes`; keyed colours go to the
- * keyframe tint layer. The document is never written: it keeps the base pose. The playhead is mirrored into the store at 10 Hz
- * (not per frame) for the strip. Lens / intensity keys are applied by the renderers (render_animation), not in the viewport.
+ * keyframe tint layer, keyed light / lens values to the keyed scene store (LightObject, CameraObject), and the posed entities to
+ * `keyframeBase` so the clip player composes its motion over them. The document is never written: it keeps the base pose. The playhead is mirrored into the store at 10 Hz
+ * (not per frame) for the strip.
  */
 
 import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { useStore, useViewportStore } from '@ui/store';
 import { useTintStore } from '@ui/store/tintStore';
+import { useKeyedSceneStore } from '@ui/store/keyedSceneStore';
 import { documentAtKeyframes } from '@core/geometry/keyframePose';
 import { composeAnimatedPoseInto, createAnimatedPose } from '@core/geometry/animationPose';
 import { applyAnimatedPose } from '../animationMath';
 import { markSceneMoved } from '../frameActivity';
 import { SceneObjectCache } from '../sceneObjectCache';
-import { advanceKeyframeTime, keyedColours, keyedSubdocument, keyframeSpan } from './keyframePlayback';
+import { advanceKeyframeTime, keyedColours, keyedSceneValues, keyedSubdocument, keyframeSpan, sameKeyedScene } from './keyframePlayback';
+import { setKeyframeBase } from './keyframeBase';
 
 const PUBLISH_EVERY_S = 0.1;
 const NO_CONTRIBUTIONS: never[] = [];
@@ -57,6 +60,8 @@ export function KeyframePlayer(): null {
         own.tintSignature = '';
         useTintStore.getState().setKeyframeTints(new Map());
       }
+      setKeyframeBase(null);
+      if (useKeyedSceneStore.getState().values.size > 0) useKeyedSceneStore.getState().setKeyedScene(new Map());
       return;
     }
 
@@ -97,7 +102,11 @@ export function KeyframePlayer(): null {
       applyAnimatedPose(object, pose);
       own.touched.add(id);
     }
+    setKeyframeBase(posed.entities);
     markSceneMoved();
+
+    const scene3 = keyedSceneValues(document, posed);
+    if (!sameKeyedScene(scene3, useKeyedSceneStore.getState().values)) useKeyedSceneStore.getState().setKeyedScene(scene3);
 
     const colours = keyedColours(document, posed);
     const signature = [...colours].map(([id, colour]) => `${id}:${colour}`).join('|');

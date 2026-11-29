@@ -2,7 +2,7 @@
 // Never throws: every failure becomes a user-facing message.
 
 import type { DocumentUnit } from '@core/model/types';
-import type { DwgImportResponseBody, DwgImportTarget, ErrorResponseBody } from '@protocol/restProtocol';
+import type { DwgImportResponseBody, DwgImportTarget, ErrorResponseBody, FileAssetResponseBody } from '@protocol/restProtocol';
 import { fileStem } from '@ui/chosenFile';
 import { SERVER_BASE, serverAuthHeaders } from '@ui/serverConfig';
 import { postCommand, ServerCommandError } from '@ui/store/serverCommands';
@@ -67,5 +67,23 @@ export async function uploadDwg(file: File, target: DwgImportTarget, unit: Docum
     return reply.summary ?? 'DWG imported.';
   } catch {
     return `DWG import needs the llull server at ${SERVER_BASE} (offline), with a DWG converter installed.`;
+  }
+}
+
+export type AssetUploadResult = { readonly ok: true; readonly key: string } | { readonly ok: false; readonly message: string };
+
+/** Puts `file` into the backend's asset store (POST /assets/file, up to 32 MiB); `key` is the `fileKey` of a command. */
+export async function uploadAssetFile(file: File): Promise<AssetUploadResult> {
+  try {
+    const response = await fetch(`${SERVER_BASE}/assets/file`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/octet-stream', ...serverAuthHeaders() },
+      body: file,
+    });
+    if (!response.ok) return { ok: false, message: await errorOf(response, `Uploading ${file.name} failed`) };
+    const reply = (await response.json().catch(() => ({}))) as Partial<FileAssetResponseBody>;
+    return typeof reply.key === 'string' ? { ok: true, key: reply.key } : { ok: false, message: `Uploading ${file.name} failed.` };
+  } catch {
+    return { ok: false, message: `Uploading ${file.name} needs the llull desktop app or server at ${SERVER_BASE}.` };
   }
 }
