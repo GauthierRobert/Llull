@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { defaultContext } from '@core/commands/context';
 import { execute } from '@core/commands/registry';
+import { decodedTransforms } from '@core/geometry/instanceArrays';
 import type { CommandResult, ExecutionContext } from '@core/commands/types';
 import { type CadDocument, type CameraEntity, type LightEntity, type MeshSolidEntity, createEmptyDocument } from '@core/model/types';
 import { zipStore } from '@lib/zip';
@@ -157,13 +158,15 @@ describe('import_usd: composition and transforms', () => {
         `def PointInstancer "pi"\n{\n rel prototypes = [</P/A>, </P/B>, </P/Missing>]\n point3f[] positions = [(0, 0, 0), (5, 0, 0), (9, 0, 0)]\n` +
         ` int[] protoIndices = [0, 1, 2]\n quath[] orientations = [(1, 0, 0, 0), (0.7071068, 0, 0, 0.7071068), (1, 0, 0, 0)]\n float3[] scales = [(1, 1, 1), (2, 2, 2), (1, 1, 1)]\n}\n`,
     );
-    expect(result.data).toMatchObject({ instances: 2, components: 2 });
-    const instances = entities(result).filter((e) => e.kind === 'instance');
-    expect(instances.map((e) => e.position)).toEqual([
-      [0, 0, 0],
-      [5, 0, 0],
+    expect(result.data).toMatchObject({ instances: 0, components: 2, arrayInstances: 2 });
+    expect(entities(result).filter((e) => e.kind === 'instance')).toHaveLength(0);
+    const arrays = Object.values(result.document.instanceArrays ?? {});
+    expect(arrays.map((a) => [a.name, a.count])).toEqual([
+      ['pi_0', 1],
+      ['pi_1', 1],
     ]);
-    expect((instances[1] as { scale: readonly number[] }).scale.map((s) => Math.round(s * 1e6) / 1e6)).toEqual([2, 2, 2]);
+    expect(arrays[1]!.scale).toEqual([2, 2, 2]);
+    expect(Array.from(decodedTransforms(arrays[1]!)!.slice(0, 3))).toEqual([5, 0, 0]);
     expect(importText(`def PointInstancer "pi" { point3f[] positions = [(0,0,0)] }\n`).error?.code).toBe('USD_NO_GEOMETRY');
   });
 
@@ -177,7 +180,7 @@ describe('import_usd: composition and transforms', () => {
 });
 
 describe('import_usd: meshes', () => {
-  it('fan-triangulates polygons, flips leftHanded winding and reads faceVarying normals / uvs per corner', () => {
+  it('triangulates polygons, flips leftHanded winding and reads faceVarying normals / uvs per corner', () => {
     const result = importText(
       `def Mesh "quad"\n{\n int[] faceVertexCounts = [4, 2]\n int[] faceVertexIndices = [0, 1, 2, 3, 0, 1]\n point3f[] points = [(0,0,0), (1,0,0), (1,1,0), (0,1,0)]\n` +
         ` normal3f[] normals = [(0,0,1), (0,0,1), (0,0,1), (0,0,1), (1,0,0), (1,0,0)] ( interpolation = "faceVarying" )\n` +
@@ -186,10 +189,10 @@ describe('import_usd: meshes', () => {
     );
     const [quad, left] = meshes(result);
     expect(quad!.mesh.indices).toEqual([0, 1, 2, 0, 2, 3]);
-    expect(quad!.mesh.positions).toHaveLength(18);
-    expect(quad!.mesh.uvs).toHaveLength(12);
-    expect(quad!.mesh.normals).toHaveLength(18);
-    expect(left!.mesh.indices).toEqual([2, 1, 0]);
+    expect(quad!.mesh.positions).toHaveLength(12);
+    expect(quad!.mesh.uvs).toHaveLength(8);
+    expect(quad!.mesh.normals).toHaveLength(12);
+    expect(left!.mesh.indices).toEqual([0, 2, 1]);
   });
 
   it('reads per-face (uniform) and constant normals and skips meshes without faces', () => {
@@ -217,7 +220,7 @@ describe('import_usd: meshes', () => {
     const n = 2_000_002;
     const counts = `[${'3, '.repeat(n - 1)}3]`;
     const result = importText(
-      `def Mesh "big" {\n int[] faceVertexCounts = ${counts}\n int[] faceVertexIndices = [${'0, '.repeat(n * 3 - 1)}0]\n point3f[] points = [(0,0,0)]\n}\n`,
+      `def Mesh "big" {\n int[] faceVertexCounts = ${counts}\n int[] faceVertexIndices = [${'0, 1, 2, '.repeat(n - 1)}0, 1, 2]\n point3f[] points = [(0,0,0), (1,0,0), (0,1,0)]\n}\n`,
     );
     expect(result.error?.code).toBe('USD_LIMIT');
   });
@@ -423,7 +426,7 @@ describe('import_usd: material and stage edges', () => {
     const result = importText(
       `def Xform "P" { ${mesh('a')} }\ndef PointInstancer "pi" { rel prototypes = [</P>]\n point3f[] positions = [(0,0,0), (1,0,0)]\n int[] protoIndices = [0, 5] }\n`,
     );
-    expect(result.data).toMatchObject({ instances: 1 });
+    expect(result.data).toMatchObject({ instances: 0, arrayInstances: 1 });
   });
 
   it('plain meshes inside prototypes stay out of the scene; instances inside prototypes expand', () => {

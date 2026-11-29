@@ -2,6 +2,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { execute } from '@core/commands/registry';
+import { decodedTransforms } from '@core/geometry/instanceArrays';
 import { entityToTriangles } from '@core/geometry/entityTriangles';
 import { unzip } from '@lib/zipRead';
 import type { CameraEntity, CadDocument, LightEntity, MeshSolidEntity } from '@core/model/types';
@@ -107,11 +108,12 @@ describe('import_usd: round trip of export_usd', () => {
   it.each(['usda', 'usdz'] as const)('keeps entities, triangles, instances (count, one component), groups and names (%s)', (format) => {
     const { imported, doc } = roundTrip(format);
     const entities = entitiesOf(doc);
-    expect(entities.filter((e) => e.kind === 'instance')).toHaveLength(8);
+    expect(entities.filter((e) => e.kind === 'instance')).toHaveLength(2);
     expect(Object.keys(doc.components)).toHaveLength(1);
     const componentIds = new Set(entities.filter((e) => e.kind === 'instance').map((e) => (e as { componentId: string }).componentId));
     expect(componentIds.size).toBe(1);
-    expect(imported.data).toMatchObject({ instances: 8, components: 1, meshEntities: 3 });
+    expect(imported.data).toMatchObject({ instances: 2, components: 1, meshEntities: 3, arrayInstances: 6 });
+    expect(imported.affected.some((id) => id.startsWith('arr-'))).toBe(false);
     expect(entities.filter((e) => e.kind === 'mesh').map((e) => e.name)).toEqual(['Plate', 'Pin', 'Tetra']);
     const group = Object.values(doc.groups);
     expect(group.map((g) => [g.name, g.memberIds.length])).toEqual([['Pair', 2]]);
@@ -134,6 +136,20 @@ describe('import_usd: round trip of export_usd', () => {
         triangle.forEach((corner, c) => corner.forEach((x, axis) => expect(x).toBeCloseTo(triangles[t]![c]![axis]!, 6))),
       );
     }
+  });
+
+  it('keeps the instance array: one array over the one component, same count and member transforms', () => {
+    const { doc } = roundTrip('usda');
+    const source = Object.values(fixture.doc.instanceArrays!)[0]!;
+    const arrays = Object.values(doc.instanceArrays ?? {});
+    expect(arrays).toHaveLength(1);
+    const [array] = arrays as [(typeof arrays)[number]];
+    expect(array.count).toBe(source.count);
+    expect(array.componentId in doc.components).toBe(true);
+    expect(array.scale ?? [1, 1, 1]).toEqual(source.scale ?? [1, 1, 1]);
+    const [was, now] = [decodedTransforms(source)!, decodedTransforms(array)!];
+    expect(now).toHaveLength(was.length);
+    was.forEach((value, i) => expect(now[i]).toBeCloseTo(value, 5));
   });
 
   it('keeps uvs, normals and world geometry of a mesh', () => {

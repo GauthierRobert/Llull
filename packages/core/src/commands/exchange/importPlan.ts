@@ -50,6 +50,16 @@ export type Placement =
       readonly scale: Vec3;
     };
 
+/** One prototype placed many times from a packed transform table (a USD PointInstancer): becomes a document instance array, not entities. */
+export interface PlannedArray {
+  readonly name: string;
+  readonly component: PlannedComponent;
+  /** Per-axis scale shared by every member. */
+  readonly scale: Vec3;
+  /** `count x INSTANCE_STRIDE` finite float64: position xyz, Euler XYZ rotation per member. */
+  readonly table: Float64Array;
+}
+
 /** A named node with geometry below it: the placements `[from, to)` it holds (children's ranges nest inside). */
 export interface PlannedGroup {
   readonly name: string;
@@ -78,6 +88,8 @@ export interface ScenePlan {
   readonly placements: readonly Placement[];
   readonly components: readonly PlannedComponent[];
   readonly groups: readonly PlannedGroup[];
+  /** Instance arrays (not placements: no entity, no group membership). Absent = none. */
+  readonly arrays?: readonly PlannedArray[];
   readonly materials: readonly MaterialSpec[];
   readonly objects: readonly PlannedObject[];
   readonly warnings: readonly MaterialWarning[];
