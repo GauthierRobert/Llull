@@ -208,7 +208,7 @@ function exportStepExact(
   name?: string,
   confirmation?: unknown,
   context?: ExecutionContext,
-): StepFile | { error: string } {
+): StepFile | { error: string; kernelSummary?: string } {
   const simple = { schema: 'ap214', includeValidationProperties: false };
   const exact = execute(
     getDoc(),
@@ -217,7 +217,7 @@ function exportStepExact(
     context,
   );
   const data = exact.data as { step?: string; solidCount?: number } | undefined;
-  if (data?.step === undefined) return { error: `${NO_STEP_BACKEND} Kernel export: ${exact.summary}` };
+  if (data?.step === undefined) return { error: `${NO_STEP_BACKEND} Kernel export: ${exact.summary}`, kernelSummary: exact.summary };
   const fileName = `${safeFileName(name, 'model')}.step`;
   const bytes = data.step.length;
   return {
@@ -279,12 +279,14 @@ export async function exportStepFile(
     | { text: string; fileName: string; solidCount: number; source: string; omittedArrayMembers?: number }
     | undefined;
   if (codeData === undefined) return { error: `export_step: ${code.summary}` };
-  if (codeData.solidCount === 0) return { error: 'export_step: the model has no 3D solids to export.' };
   // the code leaves out the members of arrays over its limit: a STEP from it would silently miss them, so the exact kernel writes every member (or refuses with EXPORT_ARRAY_BUDGET)
   const omitted = codeData.omittedArrayMembers ?? 0;
   if (omitted > 0) {
     const exact = exportStepExact(getDoc, options.name, options.confirmExportControlled, options.context);
-    if ('error' in exact) return { error: `${exact.error} (the ${language} code leaves out ${omitted} instance-array member(s))` };
+    if ('error' in exact)
+      return {
+        error: `export_step: ${exact.kernelSummary ?? exact.error} (the ${language} code leaves out ${omitted} instance-array member(s))`,
+      };
     return withSavedExact(
       exact,
       port,
@@ -292,6 +294,7 @@ export async function exportStepFile(
       `The ${language} code leaves out ${omitted} instance-array member(s) (over its limit), so the exact OCC kernel wrote this STEP with every member`,
     );
   }
+  if (codeData.solidCount === 0) return { error: 'export_step: the model has no 3D solids to export.' };
   // CadQuery's STEP writer double-encodes non-ASCII names: the script carries ASCII placeholders, the STEP gets the real names back.
   const ascii = withAsciiStepNames(codeData.text);
   let run: Awaited<ReturnType<CadExchangePort['runProgram']>>;

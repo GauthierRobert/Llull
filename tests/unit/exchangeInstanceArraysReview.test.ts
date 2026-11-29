@@ -55,7 +55,10 @@ describe('export_code reports the array members it leaves out', () => {
     expect(codeData(big).omittedArrayMembers).toBe(2500);
     const id = arrayId(small);
     const broken: CadDocument = { ...small, instanceArrays: { [id]: { ...(small.instanceArrays ?? {})[id]!, transforms: 'AAAA' } } };
-    expect(codeData(broken).omittedArrayMembers).toBe(3);
+    expect(codeData(broken).omittedArrayMembers).toBe(0);
+    expect(
+      (execute(broken, 'export_code', { language: 'cadquery' }).data as { undecodableArrayMembers: number }).undecodableArrayMembers,
+    ).toBe(3);
     expect(codeData(one()).omittedArrayMembers).toBe(0);
   });
 
@@ -128,7 +131,18 @@ describe('export_step with an array export_code cannot hold', () => {
     };
     const file = await exportStepFile(() => doc, port, {});
     expect('error' in file && file.error).toContain('EXPORT_ARRAY_BUDGET');
+    expect('error' in file && file.error).not.toContain('LLULL_PYTHON is off');
+    expect('error' in file && file.error).toContain('code leaves out 10100');
     expect(written).toEqual([]);
+  });
+
+  it('a document whose only solids are over-limit array members is not "no 3D solids"', async () => {
+    setGeometryKernel(fakeKernel({ step: 'ISO-10303-21;\nEND-ISO-10303-21;\n' }));
+    const withArray = arrayOf(one(), { counts: [50, 50, 1], step: [30, 30, 30] });
+    const { [withArray.order[0] as string]: _source, ...entities } = withArray.entities;
+    const doc: CadDocument = { ...withArray, entities, order: [] };
+    const file = await exportStepFile(() => doc, bridge([]), {});
+    expect('error' in file, 'error' in file ? file.error : '').toBe(false);
   });
 
   it('a small array still goes through the code path', async () => {

@@ -7,7 +7,7 @@ import type { CommandResult } from '../types';
 import { confirmExportControlled, defineCommand, z } from '../schema';
 import { currentContext } from '../context';
 import { getCommand } from '../commandTable';
-import { omittedArrayMembers } from '../../codegen/arrayMembers';
+import { omittedArrayMembers, undecodableArrayMembers } from '../../codegen/arrayMembers';
 import { buildFeatureProgram } from '../../codegen/featureProgram';
 import { emitPython } from '../../codegen/python';
 import { emitOpenScad } from '../../codegen/openscad';
@@ -24,7 +24,7 @@ const FILE_EXTENSIONS: Readonly<Record<CodeLanguage, string>> = { cadquery: 'py'
  * @invariant data.text regenerates the document's 3D solids; data.source tells whether it came from the feature history ('history',
  *   parametric) or the current geometry ('snapshot')
  * @invariant instance arrays: every member is lowered as an instance (one placed solid per component child, all four emitters); over 2000 members none is written and a note says so
- * @invariant data.omittedArrayMembers counts the array members NOT in the code (over-limit arrays, undecodable tables); 0 = every member is in data.text
+ * @invariant data.omittedArrayMembers counts the array members left out for being over the 2,000-member limit; data.undecodableArrayMembers those of arrays with an undecodable transform table; both 0 = every member is in data.text
  * @failure unknown language -> no-op with summary, affected:[]
  * @invariant kernel-optional: exact recipes are lowered with the kernel (buildFeatureProgram) when present, as meshes otherwise
  */
@@ -37,7 +37,7 @@ export const exportCode = defineCommand({
     'order — kernel results are rebuilt from their exact construction, not triangles — so the code ' +
     'states exact dimensions and build order. CadQuery/build123d output can be edited and re-imported ' +
     'with import_code. Instance arrays (add_instance_array) are written as per-member placements (one placed solid per component child) up to 2,000 members in total; ' +
-    'over that none of them is written, the summary says so and data.omittedArrayMembers is the number left out (use export_step_ap242 for up to 10,000 members). ' +
+    'over that none of them is written, the summary says so and data.omittedArrayMembers is the number left out, data.undecodableArrayMembers the members of broken arrays (use export_step_ap242 for up to 10,000 members). ' +
     'Read-only: returns data.text (plus fileName, language, source, counts, notes, omittedArrayMembers).',
   params: z.object({
     language: z
@@ -71,6 +71,7 @@ export const exportCode = defineCommand({
         solidCount: program.outputs.length,
         notes: program.notes,
         omittedArrayMembers: omittedArrayMembers(doc),
+        undecodableArrayMembers: undecodableArrayMembers(doc),
         text,
       },
     );

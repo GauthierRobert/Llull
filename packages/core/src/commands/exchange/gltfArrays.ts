@@ -7,6 +7,7 @@
 
 import { instanceMemberId, type InstanceArray } from '../../model/instanceArray';
 import type { CadDocument } from '../../model/types';
+import { faceColorsOf } from '../../geometry/faceColors';
 import { decodedTransforms, memberAsInstance, memberPlacement } from '../../geometry/instanceArrays';
 import type { MemberSelection } from './arrayMembers';
 import { InstanceTransforms } from './gltfInstancing';
@@ -62,8 +63,14 @@ export function arrayBuckets(doc: CadDocument, covered: ReadonlyMap<InstanceArra
   return buckets;
 }
 
-/** Instances one member of `array` writes as buckets: one per child solid of its component (a lower bound: a child with several appearances writes more). */
+/** Instances one member of `array` writes as buckets: one per child solid of its component, a face-coloured child one per colour group (distinct colours plus the uncoloured rest). */
 export function bucketLoad(doc: CadDocument, array: InstanceArray): number {
   const component = doc.components[array.componentId];
-  return component === undefined ? 0 : component.order.filter((id) => component.entities[id] !== undefined).length;
+  if (component === undefined) return 0;
+  return component.order.reduce((sum, id) => {
+    const child = component.entities[id];
+    if (child === undefined) return sum;
+    const colors = faceColorsOf(child);
+    return sum + (colors === undefined ? 1 : new Set(colors.map((entry) => entry.color)).size + 1);
+  }, 0);
 }

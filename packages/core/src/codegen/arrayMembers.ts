@@ -10,13 +10,15 @@ import type { CadDocument, Entity } from '../model/types';
 /** Most members of all arrays one generated script places (each is a few lines per solid of the component). */
 const MAX_CODE_ARRAY_MEMBERS = 2_000;
 
-/** Array members `withArrayMembers` leaves out of the code: every member when the total is over the limit, else those of undecodable tables. */
+/** Array members `withArrayMembers` leaves out for being over the limit: every member when the total is over it (a script cannot hold them), else 0. */
 export function omittedArrayMembers(doc: CadDocument): number {
-  const arrays = Object.values(doc.instanceArrays ?? {});
-  const total = arrays.reduce((sum, array) => sum + array.count, 0);
-  return total > MAX_CODE_ARRAY_MEMBERS
-    ? total
-    : arrays.reduce((sum, array) => sum + (decodedTransforms(array) === null ? array.count : 0), 0);
+  const total = Object.values(doc.instanceArrays ?? {}).reduce((sum, array) => sum + array.count, 0);
+  return total > MAX_CODE_ARRAY_MEMBERS ? total : 0;
+}
+
+/** Members of arrays whose transform table cannot be decoded: no export can place them, and they never reroute a STEP to the kernel. */
+export function undecodableArrayMembers(doc: CadDocument): number {
+  return Object.values(doc.instanceArrays ?? {}).reduce((sum, array) => sum + (decodedTransforms(array) === null ? array.count : 0), 0);
 }
 
 /** `doc` with the members of its instance arrays added as instances (appended to `order`), their ids, and a note when arrays were left out. */
