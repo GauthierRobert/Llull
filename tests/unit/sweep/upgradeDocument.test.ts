@@ -14,7 +14,13 @@ import type { CommandResult, ExecutionContext } from '@core/commands/types';
 import { createEmptyDocument, type CadDocument, type FeatureStep, type ShapeRecipe, type SweepEntity } from '@core/model/types';
 import { deserializeDocument, serializeDocument } from '@core/commands/persistence/serialization';
 import { fitSweepFaces, fitToleranceOf } from '@core/geometry/sweepEval/fitted';
-import { layoutMismatches, renameFaceNames, sweepFaceMapping, type FaceMapping } from '@core/geometry/naming/sweepLayoutNames';
+import {
+  layoutMismatches,
+  orderUnpinned,
+  renameFaceNames,
+  sweepFaceMapping,
+  type FaceMapping,
+} from '@core/geometry/naming/sweepLayoutNames';
 import { renameSteps, recipeNameHolders } from '@core/commands/document/upgradeNames';
 import { nameSpecOf } from '@core/commands/document/upgradeNameTable';
 import { expectPure } from '../../helpers/expectNoOp';
@@ -51,7 +57,7 @@ const facesOf = (doc: CadDocument): number[] =>
   });
 
 /** Exact-kernel stand-in: names the faces of a fitted sweep f<k> by layout (area = ring edges held, caps last), edges e(f<j>|f<j+1>) at the seam position. */
-function namedKernel(options: { capArea?: number; capEdge?: boolean } = {}): GeometryKernel {
+function namedKernel(options: { capArea?: number; capEdge?: boolean; uncapped?: boolean; doubled?: boolean } = {}): GeometryKernel {
   const topologyOf = (recipe: ShapeRecipe): ShapeTopology | null => {
     if (recipe.op !== 'solid' || recipe.entity.kind !== 'sweep') return null;
     const fit = fitSweepFaces(recipe.entity, fitToleranceOf(recipe.entity));
@@ -60,8 +66,10 @@ function namedKernel(options: { capArea?: number; capEdge?: boolean } = {}): Geo
     const lateral = held.length;
     const faces: ShapeTopology['faces'][number][] = held.map((area, k) => ({ index: k, name: `f${k}`, surface: 'bspline', area }));
     const capArea = options.capArea ?? 100;
-    faces.push({ index: lateral, name: `f${lateral}`, surface: 'plane', area: capArea, normal: [0, 0, -1] });
-    faces.push({ index: lateral + 1, name: `f${lateral + 1}`, surface: 'plane', area: capArea, normal: [0, 0, 1] });
+    if (options.uncapped !== true) {
+      faces.push({ index: lateral, name: `f${lateral}`, surface: 'plane', area: capArea, normal: [0, 0, -1] });
+      faces.push({ index: lateral + 1, name: `f${lateral + 1}`, surface: 'plane', area: capArea, normal: [0, 0, 1] });
+    }
     let boundary = 0;
     const edges = held.slice(0, -1).map((span, k): ShapeTopology['edges'][number] => {
       boundary += span;
@@ -78,6 +86,14 @@ function namedKernel(options: { capArea?: number; capEdge?: boolean } = {}): Geo
         degenerate: false,
       };
     });
+    if (options.doubled === true)
+      return {
+        solids: 1,
+        faces,
+        edges: edges.flatMap((edge) => [1, 2].map((k) => ({ ...edge, name: `${edge.name}#${k}` }))),
+        vertices: 0,
+        volume: 1,
+      };
     if (options.capEdge === true) {
       const at: [number, number, number] = [0, 1, 0];
       edges.push({
@@ -218,6 +234,44 @@ describe('layoutMismatches (the geometric check)', () => {
       name?.replace(/f([01])(?!\d)/g, (_m, digit: string) => `f${1 - Number(digit)}`);
     const swapped = { ...newTop, edges: newTop.edges.map((edge) => ({ ...edge, name: swap(edge.name) })) } as unknown as ShapeTopology;
     expect(layoutMismatches(oldTop, swapped, mapping)?.join()).toContain('no edge e(f0|f8)');
+  });
+
+  it('cannot pin the order of equal joined faces without a cap, but can with a cap or an unpaired seam', () => {
+    const edge = (name: string, x: number): ShapeTopology['edges'][number] => ({
+      index: 0,
+      name,
+      curve: 'bspline',
+      length: 1,
+      start: [x, 0, 0],
+      end: [x, 0, 0],
+      mid: [x, 0, 0],
+      seam: false,
+      degenerate: false,
+    });
+    const face = (name: string, area: number): ShapeTopology['faces'][number] => ({ index: 0, name, surface: 'bspline', area });
+    const ring: FaceMapping = { lateralFaces: 4, joinedFaces: 2, groupOf: [0, 0, 1, 1] };
+    const old = (extra: ShapeTopology['faces'][number][] = []): ShapeTopology => ({
+      solids: 1,
+      faces: [face('f0', 1), face('f1', 1), face('f2', 1), face('f3', 1), ...extra],
+      edges: [edge('e(f1|f2)', 2), edge('e(f3|f0)', 0), edge('e(f0|f1)', 1)],
+      vertices: 0,
+      volume: 1,
+    });
+    const joined = (...edges: ShapeTopology['edges'][number][]): ShapeTopology => ({
+      solids: 1,
+      faces: [face('f0', 2), face('f1', 2)],
+      edges,
+      vertices: 0,
+      volume: 1,
+    });
+    const twice = joined(edge('e(f0|f1)#1', 2), edge('e(f1|f0)#2', 0));
+    expect(layoutMismatches(old(), twice, ring)).toEqual([]);
+    expect(orderUnpinned(old(), twice, ring)).toBe(true);
+    expect(orderUnpinned(old([face('f4', 5)]), twice, ring)).toBe(false);
+    expect(orderUnpinned(old(), joined(edge('e(f0|f1)', 2), edge('e(f1|f0)#2', 0)), ring)).toBe(true);
+    expect(orderUnpinned(old(), joined(edge('e(f0|f1)', 2)), ring)).toBe(false);
+    const uneven = { ...old(), faces: [face('f0', 3), face('f1', 1), face('f2', 1), face('f3', 1)] };
+    expect(orderUnpinned(uneven, twice, ring)).toBe(false);
   });
 
   it('cannot check a topology without persistent names', () => {
@@ -444,6 +498,74 @@ describe('upgrade_document', () => {
     expect(run1(merged as CadDocument).error).toBeUndefined();
   });
 
+  it('refuses names on a sweep whose joined faces cannot be told apart (uncapped, interchangeable)', () => {
+    const old = oldDocWith((id) => [cfd('step-9', id, ['f13'])]);
+    const result = run1(old, withKernel(namedKernel({ uncapped: true, doubled: true })));
+    expect(result.error?.code).toBe('UPG_NAMES_UNVERIFIABLE');
+    expect(result.document).toBe(old);
+    expect(result.summary).toContain(`sweep '${sweepsOf(old)[0]?.id}'`);
+    expect(run1(old, withKernel(namedKernel({ uncapped: true }))).error?.code).not.toBe('UPG_NAMES_UNVERIFIABLE');
+  });
+
+  it('follows a coil (made by add_coil, not sweep_profile) that a later step consumed', () => {
+    const coil = legacy(execute(createEmptyDocument(), 'add_coil', { radius: 20, pitch: 10, turns: 3, sectionRadius: 2 }).document);
+    expect(sweepsOf(coil)).toHaveLength(1);
+    const id = sweepsOf(coil)[0]?.id as string;
+    const history = [...coil.featureHistory, cfd('step-8', id, ['f3']), picked('step-9', 'consume_coil', {})];
+    const result = run1({ ...coil, featureHistory: history, entities: {}, order: [] }, consumeContext('consume_coil'));
+    expect(result.error, result.summary).toBeUndefined();
+    expect(result.summary).toContain('fitted sweep(s) re-fitted');
+    expect(result.document.sweepFaceLayout).toBe('joined');
+  });
+
+  it('renumbers names on the very step that consumes the sweep (a fillet)', () => {
+    const base = oldDocWith(() => []);
+    const id = sweepsOf(base)[0]?.id as string;
+    const probe = defineCommand({
+      name: 'fillet_edge',
+      description: 'test probe',
+      params: z.object({ id: z.string().describe('entity'), edgeNames: z.array(z.string()).describe('names') }),
+      run: (doc): CommandResult => {
+        const sweep = sweepsOf(doc)[0] as SweepEntity;
+        const { [sweep.id]: _gone, ...rest } = doc.entities;
+        const mesh = { ...sweep, id: 'result', kind: 'mesh', mesh: { vertices: [], indices: [] }, brep: { op: 'solid', entity: sweep } };
+        return {
+          document: { ...doc, entities: { ...rest, result: mesh as never }, order: ['result'] },
+          summary: 'filleted',
+          affected: ['result'],
+        };
+      },
+    });
+    const context = withKernel(namedKernel());
+    const ctx: ExecutionContext = { ...context, registry: (name) => (name === 'fillet_edge' ? (probe as never) : context.registry(name)) };
+    const doc = {
+      ...base,
+      featureHistory: [...base.featureHistory, picked('step-9', 'fillet_edge', { id, edgeNames: ['e(f11|f12)'] })],
+      entities: {},
+      order: [],
+    };
+    const result = run1(doc, ctx);
+    expect(result.error, result.summary).toBeUndefined();
+    expect((result.document.featureHistory[1]?.params as { edgeNames: string[] }).edgeNames).toEqual(['e(f0|f1)']);
+  });
+
+  it('skips a suppressed step whose pick is not on a sweep', () => {
+    const old = execute(
+      oldDocWith(() => []),
+      'add_box',
+      { size: [1, 1, 1] },
+    ).document;
+    const box = old.order[old.order.length - 1] as string;
+    const withSuppressed = {
+      ...old,
+      featureHistory: [
+        ...old.featureHistory,
+        { ...picked('step-9', 'fillet_edge', { id: box, edgeNames: ['e(f3|f5)'] }), suppressed: true },
+      ],
+    };
+    expect(run1(withSuppressed).error).toBeUndefined();
+  });
+
   it('refuses a stored name in a recipe', () => {
     const old = oldDocWith(() => []);
     const withRecipe = {
@@ -500,7 +622,7 @@ describe('upgrade_document', () => {
     const plain = legacy(execute(createEmptyDocument(), 'add_box', { size: [1, 1, 1] }).document);
     const result = run1(plain);
     expect(result.document.sweepFaceLayout).toBe('joined');
-    expect(result.summary).toContain('no sweep in the document');
+    expect(result.summary).toContain('no stored face name and no sweep');
     expect(result.document.featureHistory.map((s) => s.name)).toEqual(['add_box']);
   });
 

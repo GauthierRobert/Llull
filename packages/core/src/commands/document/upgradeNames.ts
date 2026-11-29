@@ -97,10 +97,6 @@ export function planNameHolders(steps: readonly FeatureStep[]): string[] {
   return steps.flatMap((step) => (step.name === 'build_project' ? planActionNames(step.params, `${step.id} (build_project)`) : []));
 }
 
-/** Steps of `steps` that are suppressed (a replay skips them, so their picks cannot be attributed) and hold a face name. */
-export const suppressedNameHolders = (steps: readonly FeatureStep[]): string[] =>
-  steps.filter((step) => step.suppressed === true).flatMap((step) => faceNamesOf(step).map((name) => `${step.id} (${step.name}): ${name}`));
-
 /** `recipe <name>, <step id> (<command>): <name>` for every recipe step that holds a face name (a plan action included): a recipe's entity ids are its own, so they cannot be attributed to a sweep. */
 export function recipeNameHolders(recipes: CadDocument['recipes']): string[] {
   return Object.entries(recipes).flatMap(([key, recipe]) => [

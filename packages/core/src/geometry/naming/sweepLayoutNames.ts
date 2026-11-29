@@ -112,3 +112,33 @@ export function layoutMismatches(before: ShapeTopology, after: ShapeTopology, ma
   }
   return problems;
 }
+
+/**
+ * True when the two topologies cannot say WHICH joined face is which: no old cap face exists, every joined face holds the area of another, and no old seam
+ * maps to an unordered face pair that appears once in the new topology (a closed one-run sweep: its halves are interchangeable in area and seam positions).
+ * A stored `f<k>` could then silently map to the opposite half even though `layoutMismatches` passes, so the upgrade refuses names on such a sweep.
+ */
+export function orderUnpinned(before: ShapeTopology, after: ShapeTopology, mapping: FaceMapping): boolean {
+  if (before.faces.some((face) => (faceIndexOf(face.name) ?? -1) >= mapping.lateralFaces)) return false;
+  const oldArea = new Map(before.faces.map((face) => [face.name, face.area]));
+  const held = Array.from({ length: mapping.joinedFaces }, () => 0);
+  for (const [old, joined] of mapping.groupOf.entries()) held[joined] = (held[joined] ?? 0) + (oldArea.get(`f${old}`) ?? Number.NaN);
+  if (!held.every((area, at) => held.some((other, to) => to !== at && nearlyEqual(area, other)))) return false;
+  const pairs = new Set<string>();
+  for (const edge of before.edges) {
+    const seam = OLD_SEAM.exec(edge.name ?? '');
+    if (seam === null) continue;
+    const [first, second] = [
+      mapIndex(mapping, Number((seam[1] as string).slice(1))),
+      mapIndex(mapping, Number((seam[2] as string).slice(1))),
+    ];
+    if (first !== second) pairs.add(`${Math.min(first, second)}|${Math.max(first, second)}`);
+  }
+  const seen = (pair: string): number => {
+    const [a, b] = pair.split('|');
+    return after.edges.filter((edge) =>
+      [`e(f${a}|f${b})`, `e(f${b}|f${a})`].some((base) => edge.name === base || edge.name?.startsWith(`${base}#`) === true),
+    ).length;
+  };
+  return [...pairs].every((pair) => seen(pair) !== 1);
+}

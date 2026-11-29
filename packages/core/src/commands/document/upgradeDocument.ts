@@ -13,9 +13,10 @@
 
 import type { CadDocument, Entity, FeatureStep, SweepEntity } from '../../model/types';
 import type { GeometryKernel, ShapeTopology } from '../../geometry/kernel';
-import { layoutMismatches, sweepFaceMapping, type FaceMapping } from '../../geometry/naming/sweepLayoutNames';
+import { layoutMismatches, orderUnpinned, sweepFaceMapping, type FaceMapping } from '../../geometry/naming/sweepLayoutNames';
 import { operandRecipe } from '../../geometry/operandRecipe';
 import { needsFittedFaces } from '../../geometry/sweepEval/realisation';
+import { appendAll } from '../../lib/appendAll';
 import { currentContext } from '../context';
 import { kernelRefusal } from '../kernelRefusal';
 import { defineCommand, z } from '../schema';
@@ -27,7 +28,7 @@ import {
   planNameHolders,
   recipeNameHolders,
   renameSteps,
-  suppressedNameHolders,
+  faceNamesOf,
   type RenameReport,
   type StepTarget,
 } from './upgradeNames';
@@ -48,18 +49,22 @@ interface Replay {
   readonly before: ReadonlyMap<string, CadDocument>;
   /** The params each step ran with (ids remapped, `=expr` resolved). */
   readonly params: ReadonlyMap<string, unknown>;
+  /** The document each step left behind. */
+  readonly after: ReadonlyMap<string, CadDocument>;
 }
 
 function replayed(base: CadDocument, history: FeatureStep[], ctx: ExecutionContext): Replay {
   const failures: ReplayFailure[] = [];
   const before = new Map<string, CadDocument>();
   const params = new Map<string, unknown>();
+  const after = new Map<string, CadDocument>();
   const doc = replayHistory(base, history, ctx.registry, undefined, (event) => {
     before.set(event.step.id, event.before);
     params.set(event.step.id, event.params);
+    after.set(event.step.id, event.after);
     noteReplayFailure(failures, event);
   });
-  return { doc, failures, before, params };
+  return { doc, failures, before, params, after };
 }
 
 /** True when a leaf of the recipe `value` is a sweep entity: the body is derived from a sweep. */
@@ -139,6 +144,14 @@ function nameCheckProblem(doc: CadDocument, report: RenameReport, ctx: Execution
         'The kernel numbers this sweep differently than assumed: remove the stored names (edit_step_params) and re-pick them after the upgrade.',
         [entity.id],
       );
+    if (before !== null && after !== null && orderUnpinned(before, after, mapping))
+      return refuse(
+        doc,
+        'UPG_NAMES_UNVERIFIABLE',
+        `sweep '${entity.id}' has no cap and interchangeable joined faces, so the kernel's topology cannot say which joined face an old face went to; ${report.renamed} stored name(s) on it could silently map to the opposite half`,
+        'Remove the stored names on this sweep (edit_step_params) and re-pick them after the upgrade.',
+        [entity.id],
+      );
   }
   return null;
 }
@@ -152,13 +165,35 @@ const newFailures = (before: Replay, failures: readonly ReplayFailure[]): Replay
 /** Every fitted sweep state seen while the history ran (a sweep a fillet consumed is gone from the final document), one object per distinct content. */
 function sweepStates(documents: Iterable<CadDocument>): SweepEntity[] {
   const byContent = new Map<string, SweepEntity>();
+  const seen = new Set<Entity>();
   for (const document of documents)
     for (const entity of Object.values(document.entities))
-      if (entity.kind === 'sweep' && needsFittedFaces(entity)) {
+      if (entity.kind === 'sweep' && !seen.has(entity) && needsFittedFaces(entity)) {
+        seen.add(entity);
         const key = JSON.stringify(entity);
         if (!byContent.has(key)) byContent.set(key, entity);
       }
   return [...byContent.values()];
+}
+
+/** Suppressed steps that hold face names picked on a sweep (or a body derived from one), attributed through the state at their position in the old replay. */
+function suppressedSweepNames(doc: CadDocument, old: Replay, mappingOf: (sweep: SweepEntity) => FaceMapping | undefined): string[] {
+  const lines: string[] = [];
+  doc.featureHistory.forEach((step, at) => {
+    const names = step.suppressed === true ? faceNamesOf(step) : [];
+    if (names.length === 0) return;
+    const earlier = doc.featureHistory
+      .slice(0, at)
+      .reverse()
+      .find((candidate) => old.after.has(candidate.id));
+    const state = earlier === undefined ? undefined : old.after.get(earlier.id);
+    if (targetOf(step, state, mappingOf) !== null)
+      appendAll(
+        lines,
+        names.map((name) => `${step.id} (${step.name}): ${name}`),
+      );
+  });
+  return lines;
 }
 
 const markerOnly = (marked: CadDocument, why: string): CommandResult => ({
@@ -169,11 +204,11 @@ const markerOnly = (marked: CadDocument, why: string): CommandResult => ({
 
 function upgrade(doc: CadDocument, ctx: ExecutionContext): CommandResult {
   const marked: CadDocument = { ...doc, sweepFaceLayout: 'joined' };
-  // A sweep a fillet consumed is not in the final document: only a history that never names a sweep can skip the replay.
-  const mayHoldSweep =
-    Object.values(doc.entities).some((e) => e.kind === 'sweep') ||
-    JSON.stringify([doc.featureHistory, doc.recipes]).includes('sweep_profile');
-  if (!mayHoldSweep) return markerOnly(marked, 'no sweep in the document or its history');
+  // A sweep a fillet or coil consumed is not in the final document, and any command may make one: without a stored face name anywhere there is nothing to
+  // attribute, so only then (and with no sweep left) can the replay be skipped.
+  const stored = [...doc.featureHistory.flatMap(faceNamesOf), ...planNameHolders(doc.featureHistory), ...recipeNameHolders(doc.recipes)];
+  if (stored.length === 0 && !Object.values(doc.entities).some((e) => e.kind === 'sweep'))
+    return markerOnly(marked, 'no stored face name and no sweep');
   const holders = [...recipeNameHolders(doc.recipes)];
   if (holders.length > 0)
     return refuse(
@@ -187,14 +222,6 @@ function upgrade(doc: CadDocument, ctx: ExecutionContext): CommandResult {
   const old = replayed(doc, doc.featureHistory, ctx);
   const sweeps = sweepStates([doc, ...old.before.values()]);
   if (sweeps.length === 0) return markerOnly(marked, 'no fitted sweep in the document or its history');
-  const unattributable = [...suppressedNameHolders(doc.featureHistory)];
-  if (unattributable.length > 0)
-    return refuse(
-      doc,
-      'UPG_SUPPRESSED_NAMES',
-      `${unattributable.length} suppressed step(s) hold persistent face names, which a replay skips, so they cannot be attributed to a sweep: ${listed(unattributable)}`,
-      'Unsuppress the steps (set_step_suppressed) and upgrade again, or remove their names (edit_step_params).',
-    );
   const plans = planNameHolders(doc.featureHistory);
   if (plans.length > 0)
     return refuse(
@@ -217,13 +244,19 @@ function upgrade(doc: CadDocument, ctx: ExecutionContext): CommandResult {
     mappings.set(sweep, mapping);
   }
   const canonical = new Map(sweeps.map((sweep) => [JSON.stringify(sweep), sweep]));
-  const mappingOf = (sweep: SweepEntity): FaceMapping | undefined => {
-    const known = canonical.get(JSON.stringify(sweep));
-    return known === undefined ? undefined : mappings.get(known);
-  };
+  const canonicalOf = (sweep: SweepEntity): SweepEntity => (mappings.has(sweep) ? sweep : (canonical.get(JSON.stringify(sweep)) ?? sweep));
+  const mappingOf = (sweep: SweepEntity): FaceMapping | undefined => mappings.get(canonicalOf(sweep));
+  const unattributable = suppressedSweepNames(doc, old, mappingOf);
+  if (unattributable.length > 0)
+    return refuse(
+      doc,
+      'UPG_SUPPRESSED_NAMES',
+      `${unattributable.length} suppressed step(s) hold persistent face names picked on a sweep (or a body derived from one), which a replay skips, so they cannot be renumbered: ${listed(unattributable)}`,
+      'Unsuppress the steps (set_step_suppressed) and upgrade again, or remove their names (edit_step_params).',
+    );
   const report = renameSteps(doc.featureHistory, (step) => {
     const target = targetOf({ ...step, params: old.params.get(step.id) ?? step.params }, old.before.get(step.id), mappingOf);
-    return target?.kind === 'sweep' ? { ...target, entity: canonical.get(JSON.stringify(target.entity)) ?? target.entity } : target;
+    return target?.kind === 'sweep' ? { ...target, entity: canonicalOf(target.entity) } : target;
   });
   const problem = renameProblem(doc, report) ?? nameCheckProblem(doc, report, ctx);
   if (problem !== null) return problem;
