@@ -57,7 +57,7 @@ export const hatchAtPoint = defineCommand({
     'lines only cross or touch each other (lines are split at every crossing / T-contact; dangling lines are ignored). Separate closed loops ' +
     'inside it become holes (islands). Creates one region (kind "region") with the chosen `pattern` (lines, cross, solid, none, ANSI31..ANSI35, ' +
     'ANSI37), `angle` (radians), `spacing` (document units) and `origin`, exactly as hatch_region; source lines stay. `plane` = sketch plane id ' +
-    '(default the world XY plane at z=0). `tolerance` (document units, default a millionth of the drawing extent) joins line ends and closes gaps ' +
+    '(default the world XY plane at z=0). `tolerance` (document units, default a millionth of the drawing extent) joins a line end to any line or end within that distance, closing gaps ' +
     'up to that size. Curves are tessellated: the region boundary is a polygon (use hatch_region with ids for an exact circle / arc boundary). ' +
     'Refusals carry a code: REGION_POINT_NOT_ENCLOSED, REGION_POINT_ON_BOUNDARY, REGION_TOO_LARGE (over 6000 line pieces), REGION_TOO_COMPLEX, ' +
     'REGION_BAD_PARAM, REGION_ENTITY_NOT_FOUND, REGION_SELF_INTERSECTING, REGION_LOOPS_TOUCH, REGION_LOOPS_CROSS.',
@@ -70,7 +70,7 @@ export const hatchAtPoint = defineCommand({
     tolerance: z
       .number()
       .describe(
-        'Closing tolerance in document units, > 0: line ends and lines closer than this join. Default a millionth of the linework extent.',
+        'Closing tolerance in document units, > 0: a line end within this distance of another line (or end) joins it, and a crossing joins the cut points; unrelated points that are merely near each other are not merged. Default a millionth of the linework extent.',
       )
       .optional(),
     pattern: patternField,

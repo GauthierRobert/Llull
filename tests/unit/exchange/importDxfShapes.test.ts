@@ -184,6 +184,20 @@ describe('import_dxf: HATCH', () => {
     expect(unknown.hatch.spacing).toBeCloseTo(19.05, 3);
   });
 
+  it('the base point 43 / 44 of a named pattern becomes the hatch origin (scaled with the units); zero stays absent', () => {
+    // prettier-ignore
+    const pattern = (x: number, y: number): Pair[] => [[75, 0], [76, 1], [52, 0], [41, 1], [77, 0], [78, 1], [53, 45], [43, x], [44, y], [45, -6.7351], [46, 6.7351], [79, 0], [98, 0]];
+    const head = hatchHead(1).map((pair): Pair => (pair[0] === 2 ? [2, 'ANSI32'] : pair));
+    const shifted = importText(file(...head, ...square(0, 40), ...pattern(2, 3))).entities[0] as unknown as HatchedRegion & {
+      hatch: { origin?: number[] };
+    };
+    expect(shifted.hatch.origin).toEqual([2, 3]);
+    const plain = importText(file(...head, ...square(0, 40), ...pattern(0, 0))).entities[0] as unknown as HatchedRegion & {
+      hatch: { origin?: number[] };
+    };
+    expect(plain.hatch.origin).toBeUndefined();
+  });
+
   it('an elliptical-arc edge from 30 to 120 degrees starts and ends at those polar angles (parameter conversion)', () => {
     // prettier-ignore
     const edges: Pair[] = [[92, 1], [93, 2], [72, 3], [10, 0], [20, 0], [11, 4], [21, 0], [40, 0.5], [50, 30], [51, 120], [73, 1]];

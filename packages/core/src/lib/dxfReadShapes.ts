@@ -155,6 +155,8 @@ export interface HatchRead {
   readonly cross: boolean;
   /** Name of a predefined pattern llull has line data for (ANSI31..ANSI35, ANSI37), else null; `angle` / `spacing` still describe its first line. */
   readonly name: StandardHatchName | null;
+  /** Base point (43 / 44) of the first pattern line, as written; [0, 0] for user-defined patterns. */
+  readonly origin: Vec2;
 }
 
 /** Points of an arc from `start` to `end` (radians) about (cx, cy), counter-clockwise or clockwise, first and last included. */
@@ -334,7 +336,15 @@ export function readHatch(record: DxfRecord): HatchRead | null {
   const lineAngles = pattern.codes.filter(([code]) => code === 53).map(([, value]) => toRadians(Number(value)));
   const solid = codeNumber(record, 70, 0) === 1;
   if (codeNumber(pattern, 76, 1) === 0 || lineAngles.length === 0) {
-    return { loops, solid, angle: baseAngle, spacing: scale > 0 ? scale : 1, cross: codeNumber(pattern, 77, 0) === 1, name: null };
+    return {
+      loops,
+      solid,
+      angle: baseAngle,
+      spacing: scale > 0 ? scale : 1,
+      cross: codeNumber(pattern, 77, 0) === 1,
+      name: null,
+      origin: [0, 0],
+    };
   }
   const theta = lineAngles[0] as number;
   const offset = [codeNumber(pattern, 45, 0), codeNumber(pattern, 46, 0)] as const;
@@ -348,5 +358,6 @@ export function readHatch(record: DxfRecord): HatchRead | null {
     spacing: spacing > 0 ? spacing : 1,
     cross: perpendicular,
     name: isStandardHatchName(name) ? name : null,
+    origin: [codeNumber(pattern, 43, 0), codeNumber(pattern, 44, 0)],
   };
 }

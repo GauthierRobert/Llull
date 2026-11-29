@@ -231,6 +231,69 @@ describe('planar arrangement', () => {
     expect(faceAtPoint([{ a: [0, 0], b: [4, 0], owner: 0 }], [2, 0], 1e-6)).toMatchObject({ ok: false, code: 'POINT_ON_BOUNDARY' });
   });
 
+  it('the faces do not depend on segment order when crossings lie within the tolerance of each other', () => {
+    const square: Array<[[number, number], [number, number]]> = [
+      [
+        [0, 0],
+        [10, 0],
+      ],
+      [
+        [10, 0],
+        [10, 10],
+      ],
+      [
+        [10, 10],
+        [0, 10],
+      ],
+      [
+        [0, 10],
+        [0, 0],
+      ],
+    ];
+    const inner: Array<[[number, number], [number, number]]> = [
+      [
+        [5, 0],
+        [5, 10],
+      ],
+      [
+        [0, 5],
+        [10, 5],
+      ],
+      [
+        [0.25, 0],
+        [10, 9.75],
+      ],
+    ];
+    const area = (loop: ReadonlyArray<readonly [number, number]>): number =>
+      Math.abs(
+        loop.reduce(
+          (sum, [x, y], i) =>
+            sum +
+            x * (loop[(i + 1) % loop.length] as readonly [number, number])[1] -
+            (loop[(i + 1) % loop.length] as readonly [number, number])[0] * y,
+          0,
+        ) / 2,
+      );
+    const faces = [0, 1, 2].map((turn) => {
+      const rotated = [...inner.slice(turn), ...inner.slice(0, turn)];
+      const segments = [...square, ...rotated].map(([a, b], owner) => ({ a, b, owner }));
+      return (
+        [
+          [8, 9.5],
+          [9, 6.5],
+        ] as Array<[number, number]>
+      ).map((point) => {
+        const found = faceAtPoint(segments, point, 0.3);
+        return found.ok ? Math.round(area(found.face.outer) * 1000) / 1000 : found.code;
+      });
+    });
+    expect(faces[1]).toEqual(faces[0]);
+    expect(faces[2]).toEqual(faces[0]);
+    expect(faces[0]?.[0]).not.toBe(faces[0]?.[1]);
+    const fine = [...square, ...inner].map(([a, b], owner) => ({ a, b, owner }));
+    expect(faceAtPoint(fine, [8, 9.5], 0.1)).toMatchObject({ ok: true });
+  });
+
   it('a lone open path bounds nothing; the face of a triangle is found with its owners', () => {
     expect(faceAtPoint([{ a: [0, 0], b: [4, 0], owner: 0 }], [1, 1], 1e-6)).toMatchObject({ ok: false, code: 'NOT_ENCLOSED' });
     const triangle = faceAtPoint(

@@ -43,6 +43,8 @@ export type DxfShape =
       readonly cross: boolean;
       /** Predefined pattern llull has line data for (its first line is `angle` / `spacing`), else null. */
       readonly name: StandardHatchName | null;
+      /** Base point of the first pattern line (OCS xy). */
+      readonly origin: readonly [number, number];
     }
   | { readonly kind: 'face'; readonly corners: readonly Vec3[] };
 
