@@ -3,7 +3,7 @@
  * @invariant user units → physical size (width / height + viewBox, px = 1/96 in) → document units, y flipped (SVG y-down → y-up) about the viewBox bottom; transforms composed down groups
  * @invariant exact where llull has the kind: lines, arcs, circles, ellipses, rectangles; a closed outline with curves is a `region` keeping its curves, usable by extrude_profile: lines, circular arcs, cubic Béziers and elliptic arcs (exact quarter-ellipse segments for each whole quarter turn, one cubic Bézier for a partial remainder, approximate to ~3e-4); region holes follow the nonzero fill rule (opposite winding) unless fill-rule=evenodd; whole-import work past a budget leaves outlines as unvalidated closed polylines
  * @invariant an open curved run is a spline through 8 samples per piece (approximate: llull has no Bézier entity); text, images, gradients, clip paths and unresolved <use> are skipped and named
- * @failure not SVG / XML error / over a limit (size, depth, elements, path commands, shapes) -> SVG_IMPORT_* refusal, document unchanged
+ * @failure not SVG / XML error / over a limit (size, depth, elements, path commands, curve sample points, shapes) -> SVG_IMPORT_* refusal (SVG_IMPORT_TOO_COMPLEX included), document unchanged
  * @failure nothing drawable -> no-op, affected:[]
  */
 

@@ -3,6 +3,8 @@
 export interface Paint {
   readonly stroke: string | undefined;
   readonly fill: string | undefined;
+  /** Inherited `fill-rule` (`nonzero` when absent). */
+  readonly fillRule: string | undefined;
   readonly color: string | null;
 }
 
@@ -30,5 +32,6 @@ export function paintOf(parent: Paint, read: (name: string) => string | undefine
   };
   const stroke = own('stroke', parent.stroke);
   const fill = own('fill', parent.fill);
-  return { stroke, fill, color: parseColor(stroke) ?? parseColor(fill) };
+  const fillRule = own('fill-rule', parent.fillRule);
+  return { stroke, fill, fillRule, color: parseColor(stroke) ?? parseColor(fill) };
 }

@@ -84,7 +84,8 @@ function readArguments(cursor: Cursor, letter: string): Args | null {
     if (value === null) return null;
     values.push(typeof value === 'boolean' ? (value ? 1 : 0) : value);
   }
-  return [...values, 0, 0, 0, 0, 0, 0, 0].slice(0, 7) as unknown as Args;
+  const at = (k: number): number => values[k] ?? 0;
+  return [at(0), at(1), at(2), at(3), at(4), at(5), at(6)];
 }
 
 const reflect = (about: Vec2, point: Vec2): Vec2 => [2 * about[0] - point[0], 2 * about[1] - point[1]];

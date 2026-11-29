@@ -115,7 +115,9 @@ const polylineOf = (points: Vec2[], look: Appearance, label: string): Emitted =>
 function closedChain(chain: Chain, look: Appearance, env: Env): Emitted[] {
   if (lineOnly(chain))
     return chain.curves.length >= 3 ? [polylineOf(startPoints(chain.curves), look, 'closed polyline')] : openChain(chain, look);
-  return regionOf([chain], look, env) ?? [polylineOf(sampleProfile(chain.curves), look, 'closed polyline (curves flattened)')];
+  const region = regionOf([chain], look, env);
+  if (region === 'budget') return [polylineOf(sampleProfile(chain.curves), look, 'closed polyline (not validated: work budget)')];
+  return region ?? [polylineOf(sampleProfile(chain.curves), look, 'closed polyline (curves flattened)')];
 }
 
 /** Per-import context of the emitters. */
@@ -138,11 +140,11 @@ function holesAreOpposite(loops: readonly Vec2[][]): boolean {
   });
 }
 
-/** A region of the closed chains (largest loop first, exact curves kept), or null when they are not a valid even-odd region. */
-function regionOf(chains: readonly Chain[], look: Appearance, env: Env): Emitted[] | null {
+/** A region of the closed chains (largest loop first, exact curves kept), null when they are not a valid region, 'budget' when the size / work budget stopped the validity check. */
+function regionOf(chains: readonly Chain[], look: Appearance, env: Env): Emitted[] | 'budget' | null {
   const loops = chains.map((chain) => (lineOnly(chain) ? startPoints(chain.curves) : sampleProfile(chain.curves)));
   const points = loops.reduce((sum, loop) => sum + loop.length, 0);
-  if (points > MAX_REGION_POINTS || env.budget.pairs + points * points > REGION_PAIR_BUDGET) return null;
+  if (points > MAX_REGION_POINTS || env.budget.pairs + points * points > REGION_PAIR_BUDGET) return 'budget';
   env.budget.pairs += points * points;
   const order = loops.map((_, i) => i).sort((a, b) => polygonArea(loops[b] as Vec2[]) - polygonArea(loops[a] as Vec2[]));
   const sorted = order.map((i) => loops[i] as Vec2[]);
@@ -162,7 +164,8 @@ function chainsEntities(chains: readonly Chain[], look: Appearance, env: Env): E
   const closed = chains.filter((chain) => chain.closed);
   const open = chains.filter((chain) => !chain.closed);
   const curved = closed.some((chain) => !lineOnly(chain));
-  const grouped = closed.length >= 2 || curved ? regionOf(closed, look, env) : null;
+  const region = closed.length >= 2 || curved ? regionOf(closed, look, env) : null;
+  const grouped = region === 'budget' ? null : region;
   return [...open.flatMap((chain) => openChain(chain, look)), ...(grouped ?? closed.flatMap((chain) => closedChain(chain, look, env)))];
 }
 

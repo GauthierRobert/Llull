@@ -218,6 +218,8 @@ describe('import_svg path commands', () => {
   it('same-direction nesting is filled under nonzero (separate outlines) and a hole under evenodd', () => {
     const same = run(sheet('<path d="M0 0H100V100H0Z M20 20H80V80H20Z"/>'));
     expect(same.entities.map((e) => e.kind)).toEqual(['polyline', 'polyline']);
+    const inherited = only(sheet('<g style="fill-rule:evenodd"><path d="M0 0H100V100H0Z M20 20H80V80H20Z"/></g>'));
+    expect(inherited.kind).toBe('region');
     const evenOdd = only(sheet('<path fill-rule="evenodd" d="M0 0H100V100H0Z M20 20H80V80H20Z"/>'));
     expect(evenOdd.kind).toBe('region');
   });
@@ -486,6 +488,13 @@ describe('import_svg refusals and hostile text', () => {
     const many = Array.from({ length: 130_000 }, (_, k) => `M ${k} 0 C 1 1 2 2 3 0 Z`).join(' ');
     const refusedResult = execute(doc, 'import_svg', { text: sheet(`<path d="${many}"/>`) });
     expect(refusedResult.error?.code).toBe('SVG_IMPORT_TOO_COMPLEX');
+  });
+
+  it('an outline too big to validate stays a closed polyline labelled as not validated', () => {
+    const bumps = Array.from({ length: 300 }, (_, k) => `C ${k * 2 + 1} 3 ${k * 2 + 1.5} 3 ${k * 2 + 2} 0`).join(' ');
+    const r = run(sheet(`<path d="M 0 0 ${bumps} V -50 H 0 Z"/>`, 'width="1000mm" height="1000mm" viewBox="0 0 1000 1000"'));
+    expect(r.entities.map((e) => e.kind)).toEqual(['polyline']);
+    expect(r.summary).toMatch(/1 closed polyline \(not validated: work budget\)/);
   });
 
   it('notes nested viewports and unreadable shapes', () => {

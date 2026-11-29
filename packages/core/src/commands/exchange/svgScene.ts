@@ -294,7 +294,7 @@ function ellipseShape(el: XmlElement, m: Matrix, isCircle: boolean): Primitive |
   return chainsOf([half], m);
 }
 
-function pathShape(el: XmlElement, m: Matrix, state: State): Primitive | null {
+function pathShape(el: XmlElement, m: Matrix, state: State, evenOdd: boolean): Primitive | null {
   const parsed = parsePathData(attr(el, 'd') ?? '', state.commandBudget);
   state.commandBudget -= parsed.commands;
   if (state.commandBudget < 0) {
@@ -305,13 +305,13 @@ function pathShape(el: XmlElement, m: Matrix, state: State): Primitive | null {
     return null;
   }
   if (parsed.error !== null) note(state, 'path with malformed data (valid part kept)');
-  return chainsOf(parsed.subpaths, m, property(el, 'fill-rule')?.trim() === 'evenodd');
+  return chainsOf(parsed.subpaths, m, evenOdd);
 }
 
-function shapeOf(el: XmlElement, m: Matrix, state: State): Primitive | null | undefined {
+function shapeOf(el: XmlElement, m: Matrix, state: State, evenOdd: boolean): Primitive | null | undefined {
   switch (el.local) {
     case 'path':
-      return pathShape(el, m, state);
+      return pathShape(el, m, state, evenOdd);
     case 'line':
       return lineShape(el, m);
     case 'polyline':
@@ -380,7 +380,7 @@ function walk(el: XmlElement, parent: Scope, state: State): void {
     return;
   }
   if (attr(el, 'clip-path') !== undefined) note(state, 'clip-path (shape imported unclipped)');
-  const shape = shapeOf(el, scope.matrix, state);
+  const shape = shapeOf(el, scope.matrix, state, scope.paint.fillRule === 'evenodd');
   if (shape === undefined) return note(state, `<${el.local}>`);
   add(state, scope, el, shape);
 }
@@ -435,6 +435,10 @@ export function readSvgScene(text: string, options: SceneOptions): SceneResult {
     visits: 0,
     failure: null,
   };
-  walk(parsed.root, { matrix, layer: null, paint: { stroke: undefined, fill: undefined, color: null }, useDepth: 0, depth: 0 }, state);
+  walk(
+    parsed.root,
+    { matrix, layer: null, paint: { stroke: undefined, fill: undefined, fillRule: undefined, color: null }, useDepth: 0, depth: 0 },
+    state,
+  );
   return state.failure === null ? { ok: true, items: state.items, skipped: state.skipped, scale } : { ok: false, ...state.failure };
 }

@@ -5,19 +5,19 @@ Status: built. Backlog item X4 (2D drafting). The mirror of `export_svg` (X3); S
 
 ## Mapping
 
-| SVG                                                                  | llull                                                                                                    |
-| -------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| `<line>`, 2-point open path                                          | `line`                                                                                                   |
-| `<polyline>`, open straight path                                     | `polyline` (open)                                                                                        |
-| `<polygon>`, closed straight path                                    | `polyline` (closed)                                                                                      |
-| `<rect>` (axis-aligned after transform)                              | `rectangle`; rotated: closed `polyline`; with `rx` / `ry`: `region` with exact arcs                      |
-| `<circle>` (similarity transform)                                    | `circle`; non-uniform scale: `ellipse` (axis-aligned) else `region`                                      |
-| `<ellipse>`                                                          | `ellipse` when axis-aligned after the transform, else a `region` of exact Béziers                        |
-| path `A` (circular, similarity transform)                            | `arc` entity (open) or an `arc` curve segment (closed)                                                   |
-| path `A` (elliptical), `C` / `S`, `Q` / `T` (raised to cubic, exact) | cubic `bezier` curve segments                                                                            |
-| closed subpath with curves                                           | one-loop `region` carrying its exact `curves` (extrude_profile `id=<region>` keeps arcs / Béziers exact) |
-| several closed subpaths of one path                                  | one `region` (even-odd holes) when they nest validly, else separate closed outlines                      |
-| open run of Béziers                                                  | `spline` through 8 samples per piece (approximate: llull has no Bézier entity)                           |
+| SVG                                       | llull                                                                                                                                                                              |
+| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `<line>`, 2-point open path               | `line`                                                                                                                                                                             |
+| `<polyline>`, open straight path          | `polyline` (open)                                                                                                                                                                  |
+| `<polygon>`, closed straight path         | `polyline` (closed)                                                                                                                                                                |
+| `<rect>` (axis-aligned after transform)   | `rectangle`; rotated: closed `polyline`; with `rx` / `ry`: `region` with exact arcs                                                                                                |
+| `<circle>` (similarity transform)         | `circle`; non-uniform scale: `ellipse` (axis-aligned) else `region`                                                                                                                |
+| `<ellipse>`                               | `ellipse` when axis-aligned after the transform, else a `region` of exact ellipse quarters                                                                                         |
+| path `A` (circular, similarity transform) | `arc` entity (open) or an `arc` curve segment (closed)                                                                                                                             |
+| path `A` (elliptical / non-similarity)    | exact `ellipse` quarters + one cubic remainder; `C` / `S`, `Q` / `T` (raised to cubic, exact): cubic `bezier`                                                                      |
+| closed subpath with curves                | one-loop `region` carrying its exact `curves` (extrude_profile `id=<region>` keeps arcs / Béziers exact)                                                                           |
+| several closed subpaths of one path       | one `region` when they nest validly and, under `nonzero` (default, inherited `fill-rule`), wind opposite to their container; `evenodd` accepts any nesting; else separate outlines |
+| open run of Béziers                       | `spline` through 8 samples per piece (approximate: llull has no Bézier entity)                                                                                                     |
 
 An affine transform of an ellipse quarter or a Bézier is exact, so rotation, skew and non-uniform scale keep the curve exact. Circular arcs stay `arc` only under a similarity transform (uniform scale, rotation,
 mirror).
@@ -42,6 +42,6 @@ unresolvable / too deep `<use>`; `clip-path` is noted (the shape is imported unc
 `pattern` / `marker` / gradients / `clipPath` / `mask` contents are not drawn. Colour: stroke, else fill (`#rgb`, `#rrggbb`, `rgb()`);
 inherited down groups. `layersFromGroups` puts each top-level `<g id>` (or `inkscape:label`) on a layer of that name.
 
-## Not built
+## CLI
 
-`server/src/cli/exchange.ts` has no `file=` mapping for `import_svg` (nor for `import_dxf`): the CLI passes the SVG as `text`.
+`llull import_svg file=<path>` reads the SVG text from disk (`server/src/cli/exchange.ts` FILE_PARAMS row, as `import_pcf`).
