@@ -14,6 +14,7 @@ import type { CadDocument } from '../../model/types';
 import type { CommandResult } from '../types';
 import { defineCommand, z } from '../schema';
 import { codedRejection, noop, report } from '../noop';
+import { wrapDegrees } from './siteCrsFollow';
 
 const REMEDIATION: Readonly<Record<string, string>> = {
   CRS_UNKNOWN: 'Call list_crs to see the bundled EPSG codes (query by name or code).',
@@ -36,11 +37,6 @@ const refuse = (
   return detail === undefined || base.error === undefined ? base : { ...base, error: { ...base.error, detail } };
 };
 
-const wrapDegrees = (value: number): number => {
-  const wrapped = ((((value + 180) % 360) + 360) % 360) - 180;
-  return wrapped === -180 ? 180 : wrapped;
-};
-
 export const setSiteCrs = defineCommand({
   name: 'set_site_crs',
   annotations: { idempotent: true },
@@ -48,6 +44,7 @@ export const setSiteCrs = defineCommand({
     'Georeference the model: tie the model origin (X = Y = Z = 0) to a map coordinate reference system from the bundled offline EPSG subset (list_crs: web Mercator 3857, ' +
     'UTM WGS 84 32601-32660 / 32701-32760, ETRS89 UTM 25828-25838, Lambert-93 2154, Belgian Lambert 3812 / 31370, British National Grid 27700, RD New 28992, Swiss LV95 2056, LAEA Europe 3035, NZTM 2193, SWEREF99 TM 3006). ' +
     'Requires a site context (set_site_context): the origin defaults to the site latitude / longitude projected into the CRS, or give `origin` in the CRS (metres; degrees for a geographic CRS). ' +
+    'The choice is stored (originSource "site" | "explicit", gridRotationSource "default" | "explicit"): a later set_site_context that moves the site re-projects a site-sourced origin and a default rotation, and warns when an explicit origin no longer matches the site. ' +
     '`gridRotationDeg` (counter-clockwise from the model +Y axis to GRID north) defaults to the site north angle minus the meridian convergence at the origin, so the model axes line up with true north when northAngleDeg is 0 only up to the convergence. ' +
     '`scaleMode` "grid" (default) keeps model lengths equal to grid lengths; "ground" makes model lengths ground lengths (grid = ground x point scale factor at the origin). ' +
     'Refused with CRS_UNKNOWN, CRS_NOT_PROJECTED (a geographic CRS has no metric grid), CRS_OUT_OF_AREA (origin outside the CRS area of use) or CRS_NO_SITE. Replaces a previous site CRS. `convert_coordinates` then converts "model" points. ' +
@@ -110,11 +107,19 @@ export const setSiteCrs = defineCommand({
     const originGrid = [point[0], point[1]] as const;
     const factors = gridFactors(crs, longitude, latitude);
     const gridRotationDeg = params.gridRotationDeg ?? wrapDegrees(defaultGridRotation(crs, originGrid, site.northAngleDeg));
-    const siteCrs: SiteCrs = { epsg: crs.code, originGrid, originHeight: height, gridRotationDeg, scaleMode: params.scaleMode ?? 'grid' };
+    const siteCrs: SiteCrs = {
+      epsg: crs.code,
+      originGrid,
+      originHeight: height,
+      gridRotationDeg,
+      scaleMode: params.scaleMode ?? 'grid',
+      originSource: params.origin === undefined ? 'site' : 'explicit',
+      gridRotationSource: params.gridRotationDeg === undefined ? 'default' : 'explicit',
+    };
     return report(
       { ...doc, siteContext: { ...site, crs: siteCrs } },
       `Site CRS set: EPSG:${crs.code} ${crs.name}; model origin at ${originGrid[0].toFixed(3)}, ${originGrid[1].toFixed(3)} (height ${height} m); ` +
-        `grid rotation ${gridRotationDeg.toFixed(6)} deg (meridian convergence ${factors.convergenceDeg.toFixed(6)} deg, point scale ${factors.scaleFactor.toFixed(8)}), scale mode ${siteCrs.scaleMode}. ` +
+        `grid rotation ${gridRotationDeg.toFixed(6)} deg (${siteCrs.gridRotationSource}; meridian convergence ${factors.convergenceDeg.toFixed(6)} deg, point scale ${factors.scaleFactor.toFixed(8)}), scale mode ${siteCrs.scaleMode}. ` +
         `Datum shift to WGS 84: ${shiftNote(crs)}.`,
     );
   },

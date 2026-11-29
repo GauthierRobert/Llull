@@ -74,6 +74,8 @@ describe('set_site_crs', () => {
       originHeight: 171.5,
       gridRotationDeg: 0,
       scaleMode: 'ground',
+      originSource: 'explicit',
+      gridRotationSource: 'explicit',
     });
     const [grid] = convert(doc, 'model', 'epsg:32633', [[1000, 2000, 10]]).data.points;
     // UTM at the central meridian has a point scale factor of 0.9996, so 1000 m of ground is 999.6 m of grid
@@ -94,7 +96,7 @@ describe('set_site_crs', () => {
 
   it('keeps the site CRS when set_site_context runs again, and clear_site_crs removes it', () => {
     const georeferenced = execute(withSite(), 'set_site_crs', { epsg: 32633 }).document;
-    const moved = execute(georeferenced, 'set_site_context', { ...SITE, northAngleDeg: 10 }).document;
+    const moved = execute(georeferenced, 'set_site_context', { ...SITE, dateTime: '2026-12-21T10:00:00+01:00' }).document;
     expect(moved.siteContext?.crs).toEqual(georeferenced.siteContext?.crs);
     const cleared = execute(georeferenced, 'clear_site_crs', {});
     expect(cleared.document.siteContext?.crs).toBeUndefined();
