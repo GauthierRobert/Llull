@@ -10,7 +10,7 @@ import type { Vec3 } from '@core/model/vectors';
 import { cross3, dot3, len3 } from '@lib/vec3';
 
 /** Angle tolerance (degrees) applied to band edges and the threshold, so a face at exactly 45 degrees is not split by rounding. */
-export const ANGLE_EPS_DEG = 1e-9;
+const ANGLE_EPS_DEG = 1e-9;
 
 const DEG = 180 / Math.PI;
 

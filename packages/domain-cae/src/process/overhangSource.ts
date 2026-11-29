@@ -9,7 +9,7 @@ import { normalize3 } from '@lib/vec3';
 import { downskinAngleDeg, triangleSamples, type AngleSample } from './overhang';
 
 /** A group of surface samples that is reported as one row: a B-rep face (exact) or the facets sharing one normal (mesh). */
-export interface SurfaceGroup {
+interface SurfaceGroup {
   readonly id: string;
   readonly surface: string;
   /** The face normal (exact planar face) or the shared facet normal; document axes, unit. */

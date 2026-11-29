@@ -1,5 +1,6 @@
 /** Least-squares curvature of a beam-like part from displacement probes along its axis (PHY-16 `process_report`): u(s) = c0 + c1 s + (kappa / 2) s^2. */
 
+import { maxOf } from '@lib/arrayExtrema';
 import { powInt } from '@lib/powInt';
 
 export interface CurvatureFit {
@@ -23,7 +24,7 @@ const hankelDet = (a: number, b: number, c: number, d: number, e: number): numbe
 export function fitCurvature(points: readonly { readonly s: number; readonly u: number }[]): CurvatureFit | null {
   if (points.length < 3 || points.some(({ s, u }) => !Number.isFinite(s) || !Number.isFinite(u))) return null;
   const mean = points.reduce((sum, p) => sum + p.s, 0) / points.length;
-  const span = Math.max(...points.map((p) => Math.abs(p.s - mean)));
+  const span = maxOf(points.map((p) => Math.abs(p.s - mean)));
   if (!(span > 0) || new Set(points.map((p) => p.s)).size < 3) return null;
   const scaled = points.map((p) => ({ t: (p.s - mean) / span, u: p.u }));
   const power = (n: number): number => scaled.reduce((sum, { t }) => sum + powInt(t, n), 0);

@@ -12,6 +12,7 @@ import { surfaceSource } from './overhangSource';
 
 const COMMAND = 'check_am_overhang';
 const MAX_LISTED_BELOW = 1000;
+const DEFAULT_MAX_FACES = 100;
 const REVIEW_REASON =
   'Computed by llull, not approved: a geometric downskin check against the rule you gave (no thermal or scan-strategy model). A qualified person must review the support plan.';
 const CONVENTION =
@@ -109,7 +110,7 @@ export const checkAmOverhang = defineCommand({
     const totalArea = samples.reduce((sum, sample) => sum + sample.area, 0);
     const below = faces.filter(({ stats }) => stats.belowThresholdArea > 0);
     const belowArea = below.reduce((sum, { stats }) => sum + stats.belowThresholdArea, 0);
-    const { maxFaces } = params;
+    const maxFaces = params.maxFaces ?? DEFAULT_MAX_FACES;
     const findings =
       rule === undefined
         ? [
