@@ -1,3 +1,4 @@
+import { HEAVY_TEST_TIMEOUT_MS } from '../../helpers/heavyTest';
 import { describe, expect, it } from 'vitest';
 import { estimateWarp, warpMesh } from '@core/geometry/deform/meshWarp';
 import { predictedVolume } from '@core/geometry/deform/predictedVolume';
@@ -176,13 +177,18 @@ describe('warpMesh work bound (01 DEF 17.7)', () => {
     return { code: result.code, message: result.message, ms };
   };
 
-  it('an honest map that needs more work than the bound is refused BEFORE the pass that would cross it, with the remedy, in seconds', () => {
-    const node = deformNode({ kind: 'twist', angleRad: 3 * Math.PI }, { region: region(0, 100, 'linear') });
-    const result = refused(node, 1e-4);
-    expect(result.code).toBe('DEF_BUDGET_EXCEEDED');
-    expect(result.message).toContain("output mode 'exact'");
-    expect(result.ms).toBeLessThan(60_000);
-  }, 120_000);
+  it(
+    'an honest map that needs more work than the bound is refused BEFORE the pass that would cross it, with the remedy, in seconds',
+    { timeout: HEAVY_TEST_TIMEOUT_MS },
+    () => {
+      const node = deformNode({ kind: 'twist', angleRad: 3 * Math.PI }, { region: region(0, 100, 'linear') });
+      const result = refused(node, 1e-4);
+      expect(result.code).toBe('DEF_BUDGET_EXCEEDED');
+      expect(result.message).toContain("output mode 'exact'");
+      expect(result.ms).toBeLessThan(60_000);
+    },
+    120_000,
+  );
 
   it('a fold (a bend radius inside the body) is refused, not refined to the floor', () => {
     const node = deformNode({ kind: 'bend', radius: 3, symmetric: false }, { region: region(0, 100) });
@@ -191,15 +197,20 @@ describe('warpMesh work bound (01 DEF 17.7)', () => {
     expect(result.ms).toBeLessThan(60_000);
   }, 120_000);
 
-  it('a refusal is remembered for the same node and mesh (the host asks again to name it) and not for another mesh', () => {
-    const node = deformNode({ kind: 'twist', angleRad: 3 * Math.PI }, { region: region(0, 100, 'linear') });
-    const first = warpMesh(boxMesh(10, 10, 100), node, { tolerance: 1e-4 });
-    const started = Date.now();
-    const again = warpMesh(boxMesh(10, 10, 100), node, { tolerance: 1e-4 });
-    expect(again).toBe(first);
-    expect(Date.now() - started).toBeLessThan(50);
-    expect(warpMesh(boxMesh(10, 10, 100), node, { tolerance: 1e-4, maxTriangles: 7 })).not.toBe(first);
-  }, 120_000);
+  it(
+    'a refusal is remembered for the same node and mesh (the host asks again to name it) and not for another mesh',
+    { timeout: HEAVY_TEST_TIMEOUT_MS },
+    () => {
+      const node = deformNode({ kind: 'twist', angleRad: 3 * Math.PI }, { region: region(0, 100, 'linear') });
+      const first = warpMesh(boxMesh(10, 10, 100), node, { tolerance: 1e-4 });
+      const started = Date.now();
+      const again = warpMesh(boxMesh(10, 10, 100), node, { tolerance: 1e-4 });
+      expect(again).toBe(first);
+      expect(Date.now() - started).toBeLessThan(50);
+      expect(warpMesh(boxMesh(10, 10, 100), node, { tolerance: 1e-4, maxTriangles: 7 })).not.toBe(first);
+    },
+    120_000,
+  );
 });
 
 describe('warpMesh attributes (rest positions carried by the weld remap, never by coordinates)', () => {

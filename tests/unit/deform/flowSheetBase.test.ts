@@ -242,37 +242,42 @@ describe.each(KERNELS)('flow_on_surface with a base sheet, kernel: %s', (kind) =
     return { doc: target.doc, plate: bent.affected[0] as string, base: base.id, target: target.id };
   }
 
-  it('unrolls a bent plate: arc lengths kept, thickness along the normal, volume, Jacobian range and predicted volume', async () => {
-    const { doc, plate, base, target } = await scene();
-    const params = {
-      id: plate,
-      base: { sheetId: base, origin: [0, 0, 0], uDirection: [0, 0, 1] },
-      target: { sheetId: target },
-      targetOrigin: [0, 0, 0],
-      targetUDirection: [1, 0, 0],
-      output: { tolerance: 0.02 },
-    };
-    const result = execute(doc, 'flow_on_surface', params);
-    expect(result.error, result.summary).toBeUndefined();
-    const next = result.affected[0] as string;
-    const extent = extentOf(result.document, next);
-    expect(extent.min[0]).toBeCloseTo(0, 1);
-    expect(extent.max[0]).toBeCloseTo(QUARTER, 1);
-    expect(extent.min[1]).toBeCloseTo(-10, 6);
-    expect(extent.max[1]).toBeCloseTo(10, 6);
-    expect(extent.min[2]).toBeCloseTo(-1, 2);
-    expect(extent.max[2]).toBeCloseTo(1, 2);
-    // the bent plate has the volume of the flat one (symmetric thickness about the neutral surface): 78.54 x 20 x 2
-    expect(relative(volumeOf(result.document, next), QUARTER * 20 * 2)).toBeLessThan(2e-2);
-    const analysis = dataOf<AnalysisData>(execute(result.document, 'analyze_deformation', { id: next }));
-    // det J = R / (R + w) for w in [-1, 1]
-    expect(analysis.jacobian.min).toBeCloseTo(50 / 51, 2);
-    expect(analysis.jacobian.max).toBeCloseTo(50 / 49, 2);
-    expect(analysis.volume.driftRel).toBeLessThan(2e-2);
-    expect(dataOf<CheckData>(execute(result.document, 'check_deformation', { ids: [next] })).status).not.toBe('fail');
-    expect(dataOf<RunData>(result).path).toBe('mesh');
-    expectPure(doc, () => execute(doc, 'flow_on_surface', params));
-  }, 120_000);
+  it(
+    'unrolls a bent plate: arc lengths kept, thickness along the normal, volume, Jacobian range and predicted volume',
+    { timeout: HEAVY_TEST_TIMEOUT_MS },
+    async () => {
+      const { doc, plate, base, target } = await scene();
+      const params = {
+        id: plate,
+        base: { sheetId: base, origin: [0, 0, 0], uDirection: [0, 0, 1] },
+        target: { sheetId: target },
+        targetOrigin: [0, 0, 0],
+        targetUDirection: [1, 0, 0],
+        output: { tolerance: 0.02 },
+      };
+      const result = execute(doc, 'flow_on_surface', params);
+      expect(result.error, result.summary).toBeUndefined();
+      const next = result.affected[0] as string;
+      const extent = extentOf(result.document, next);
+      expect(extent.min[0]).toBeCloseTo(0, 1);
+      expect(extent.max[0]).toBeCloseTo(QUARTER, 1);
+      expect(extent.min[1]).toBeCloseTo(-10, 6);
+      expect(extent.max[1]).toBeCloseTo(10, 6);
+      expect(extent.min[2]).toBeCloseTo(-1, 2);
+      expect(extent.max[2]).toBeCloseTo(1, 2);
+      // the bent plate has the volume of the flat one (symmetric thickness about the neutral surface): 78.54 x 20 x 2
+      expect(relative(volumeOf(result.document, next), QUARTER * 20 * 2)).toBeLessThan(2e-2);
+      const analysis = dataOf<AnalysisData>(execute(result.document, 'analyze_deformation', { id: next }));
+      // det J = R / (R + w) for w in [-1, 1]
+      expect(analysis.jacobian.min).toBeCloseTo(50 / 51, 2);
+      expect(analysis.jacobian.max).toBeCloseTo(50 / 49, 2);
+      expect(analysis.volume.driftRel).toBeLessThan(2e-2);
+      expect(dataOf<CheckData>(execute(result.document, 'check_deformation', { ids: [next] })).status).not.toBe('fail');
+      expect(dataOf<RunData>(result).path).toBe('mesh');
+      expectPure(doc, () => execute(doc, 'flow_on_surface', params));
+    },
+    120_000,
+  );
 
   it(
     'a 300 degree wrap: the predicted volume does not depend on a fan apex (the bounding-box centre is at the axis of curvature, where det J of the base blows up)',

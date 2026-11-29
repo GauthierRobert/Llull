@@ -1,3 +1,4 @@
+import { HEAVY_TEST_TIMEOUT_MS } from '../../helpers/heavyTest';
 /** 01 DEF M4: `deform_jacobian_map`, the det J of a deformation per triangle of the deformed body (the colour map of the viewport). */
 
 import { afterEach, describe, expect, it } from 'vitest';
@@ -86,15 +87,19 @@ describe('deform_jacobian_map', () => {
     expect(data.max).toBeCloseTo(405 / 400, 3);
   });
 
-  it('flags the folded triangles of a recipe whose bend radius is smaller than the body: det J <= 0 there', async () => {
-    const bent = await deformed('bend_body', { radius: 400, angleDeg: 14 });
-    const folding = withNode(bent.doc, bent.id, (node) => ({ ...node, law: { ...(node['law'] as object), radius: 3 } }));
-    const data = mapOf(folding, bent.id);
-    expect(data.min as number).toBeLessThanOrEqual(0);
-    expect(data.folded).toBe(data.determinant.filter((det) => !(det > data.floor)).length);
-    expect(data.folded).toBeGreaterThan(0);
-    expect(execute(folding, 'deform_jacobian_map', { id: bent.id }).summary).not.toContain(' 0 folded');
-  });
+  it(
+    'flags the folded triangles of a recipe whose bend radius is smaller than the body: det J <= 0 there',
+    { timeout: HEAVY_TEST_TIMEOUT_MS },
+    async () => {
+      const bent = await deformed('bend_body', { radius: 400, angleDeg: 14 });
+      const folding = withNode(bent.doc, bent.id, (node) => ({ ...node, law: { ...(node['law'] as object), radius: 3 } }));
+      const data = mapOf(folding, bent.id);
+      expect(data.min as number).toBeLessThanOrEqual(0);
+      expect(data.folded).toBe(data.determinant.filter((det) => !(det > data.floor)).length);
+      expect(data.folded).toBeGreaterThan(0);
+      expect(execute(folding, 'deform_jacobian_map', { id: bent.id }).summary).not.toContain(' 0 folded');
+    },
+  );
 
   it('a flow onto a straight target keeps every triangle at det J 1; a lattice answers with its own law and a determinant per triangle', async () => {
     await installKernel('none');

@@ -168,27 +168,31 @@ describe('a full-turn bend closes into a ring (exact kernel only)', () => {
 });
 
 describe('analyze_deformation compareTo (analytic reference shapes)', () => {
-  it('measures a bent cylinder against the torus it should be, and refuses an incomplete reference', async () => {
-    await installKernel('manifold');
-    const { doc, id } = addCylinder(5, 50 * Math.PI);
-    const bent = execute(doc, 'bend_body', {
-      id,
-      radius: 50,
-      angleDeg: 180,
-      frame: { origin: [0, 0, 0], axis: [0, 0, 1], reference: [0, 1, 0] },
-      output: { tolerance: 0.002 },
-    });
-    const next = bent.affected[0] as string;
-    const torus = { kind: 'torus', majorRadius: 50, minorRadius: 5, center: [0, 50, 0], axis: [1, 0, 0] };
-    const result = execute(bent.document, 'analyze_deformation', { id: next, compareTo: torus });
-    const deviation = (result.data as { compareTo: { maxDeviation: number; samples: number } }).compareTo;
-    expect(deviation.maxDeviation).toBeLessThan(0.1);
-    expect(deviation.samples).toBeGreaterThan(100);
-    expect(result.summary).toContain('Deviation from the torus');
-    const wrong = execute(bent.document, 'analyze_deformation', { id: next, compareTo: { kind: 'torus', majorRadius: 50 } });
-    expectNoOp(wrong, bent.document, 'compareTo.minorRadius');
-    expect(wrong.error?.code).toBe('DEF_COMPARE_INVALID');
-  });
+  it(
+    'measures a bent cylinder against the torus it should be, and refuses an incomplete reference',
+    { timeout: HEAVY_TEST_TIMEOUT_MS },
+    async () => {
+      await installKernel('manifold');
+      const { doc, id } = addCylinder(5, 50 * Math.PI);
+      const bent = execute(doc, 'bend_body', {
+        id,
+        radius: 50,
+        angleDeg: 180,
+        frame: { origin: [0, 0, 0], axis: [0, 0, 1], reference: [0, 1, 0] },
+        output: { tolerance: 0.002 },
+      });
+      const next = bent.affected[0] as string;
+      const torus = { kind: 'torus', majorRadius: 50, minorRadius: 5, center: [0, 50, 0], axis: [1, 0, 0] };
+      const result = execute(bent.document, 'analyze_deformation', { id: next, compareTo: torus });
+      const deviation = (result.data as { compareTo: { maxDeviation: number; samples: number } }).compareTo;
+      expect(deviation.maxDeviation).toBeLessThan(0.1);
+      expect(deviation.samples).toBeGreaterThan(100);
+      expect(result.summary).toContain('Deviation from the torus');
+      const wrong = execute(bent.document, 'analyze_deformation', { id: next, compareTo: { kind: 'torus', majorRadius: 50 } });
+      expectNoOp(wrong, bent.document, 'compareTo.minorRadius');
+      expect(wrong.error?.code).toBe('DEF_COMPARE_INVALID');
+    },
+  );
 });
 
 describe('reference shape distances', () => {
