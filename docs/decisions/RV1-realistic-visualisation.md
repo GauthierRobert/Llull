@@ -538,8 +538,12 @@ Poisson-disk rejection on a hash grid when `minDistance` is set; same inputs giv
   the viewport; a keyed entity moved into a component keeps its motion through the carried track; a 1.7 MB CSV uploads (401 without the token),
   binds by `fileKey` and the live document stays 2.6 KB (the step records the batch key only); moving the site re-projects a site-derived EPSG:31370
   origin. Viewport captures right after a change can time out under software GL (the GPU process stops working within about 25 s).
-- VIS-HUMAN (owner, real GPU; not possible in this environment): the same flows on a real GPU, plus a live local MQTT broker (e.g. mosquitto),
-  the visual playback of keyed lights and camera lenses, and the Data panel by hand.
+- Live broker (2026-11-29, same headless app): an independent broker (amqtt 0.12.2 from PyPI on 127.0.0.1:18830, not llull's test fake),
+  `bind_data_source kind=broker topics=["plant/+"] payload=number`, values published with `amqtt_pub` at QoS 0 and 1 reach `sample_live_values` and
+  recolour the bound boxes in the real viewport within the 1 Hz poll; `snapshot_live_data` freezes the 4 samples into a batch that `query_data`
+  reads back.
+- VIS-HUMAN (owner, real GPU; not possible in this environment): the same flows on a real GPU, the visual playback of keyed lights and camera
+  lenses, and the Data panel by hand.
 
 Order: M1 → M2 → M3 give the first realistic image; M4 and M6 follow; M5, M7, M8 are independent.
 
