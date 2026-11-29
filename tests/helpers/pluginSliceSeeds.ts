@@ -1148,7 +1148,7 @@ export const DYNAMICS_SEED: PluginSliceSeed = {
   mutate: { name: 'set_motor_drive', params: constant({ motor: 'm', mode: 'voltage', volts: 5 }) },
 };
 
-/** The site context (`doc.siteContext`, plant 09 VIS FR-VIS-18): a core slice with no plugin row; pluginSliceFuzz.test.ts runs it like DYNAMICS_SEED. */
+/** The site context (`doc.siteContext`, plant 09 VIS FR-VIS-18) with a site CRS (EPSG:32633, origin from the site): a core slice with no plugin row; pluginSliceFuzz.test.ts runs it like DYNAMICS_SEED. */
 export const SITE_CONTEXT_SEED: PluginSliceSeed = {
   roots: ['siteContext'],
   build: () => {
@@ -1160,7 +1160,10 @@ export const SITE_CONTEXT_SEED: PluginSliceSeed = {
       groundElevation: 170,
     });
     if (result.document.siteContext === undefined) throw new Error(`SITE_CONTEXT_SEED: ${result.summary}`);
-    return result.document;
+    // a site CRS with a site-sourced origin and a default rotation: the fuzz reaches originSource / gridRotationSource and the follow path
+    const crs = execute(result.document, 'set_site_crs', { epsg: 32633 });
+    if (crs.document.siteContext?.crs === undefined) throw new Error(`SITE_CONTEXT_SEED: ${crs.summary}`);
+    return crs.document;
   },
   query: { name: 'sun_position', params: constant({}) },
   mutate: { name: 'set_site_context', params: constant({ latitudeDeg: 10, longitudeDeg: 20, dateTime: '2026-01-01T12:00:00Z' }) },

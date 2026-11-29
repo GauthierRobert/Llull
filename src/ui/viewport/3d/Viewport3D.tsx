@@ -23,6 +23,8 @@ import { MeasureBBoxWireframe } from './MeasureBBoxWireframe';
 import { ClippingPlane } from './ClippingPlane';
 import { ViewportControls } from './ViewportControls';
 import { AnimationPlayer } from './AnimationPlayer';
+import { KeyframePlayer } from './keyframes/KeyframePlayer';
+import { KeyframeTimeline } from './keyframes/KeyframeTimeline';
 import { DynamicsPlayer } from './DynamicsPlayer';
 import { useEdgeLines, useRenderQuality } from './useRenderQuality';
 import { HighQualityEffects } from './effects/HighQualityEffects';
@@ -145,6 +147,7 @@ function SceneContents({ orbitEnabled, gizmoMode, onDraggingChanged }: SceneCont
 
       <ClippingPlane />
 
+      <KeyframePlayer />
       <AnimationPlayer />
       <DynamicsPlayer />
 
@@ -266,6 +269,7 @@ export function Viewport3D(): React.ReactElement {
       <SpaceMouseControl />
       <FocusBanner onZoom={zoomToHighlight} />
       <AnalysisLegend />
+      <KeyframeTimeline />
       <CfdLegend />
       <ViewOptionsToggle />
       {viewOptionsOpen && (

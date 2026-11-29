@@ -10,6 +10,7 @@ import { buildDeformOverlay } from '@core/geometry/deform/overlay';
 import { referenceWire } from '@core/geometry/deform/referenceWire';
 import { expectNoOp, expectPure } from '../../helpers/expectNoOp';
 import { WORLD_Z, addBox, addCylinder, dataOf, installKernel } from './harness';
+import { HEAVY_TEST_TIMEOUT_MS } from '../../helpers/heavyTest';
 
 afterEach(() => setGeometryKernel(null));
 
@@ -114,50 +115,54 @@ describe('deform_overlay of a deformed body', () => {
     expect(corner[2]).toBeCloseTo(-1, 9);
   });
 
-  it('a flow with a curved base: the stations of the target curve and of the base curve, starting on the curves; a flow without a base has none to draw', async () => {
-    await installKernel('none');
-    const rod = addCylinder(5, (50 * Math.PI) / 2);
-    const bent = execute(rod.doc, 'bend_body', { id: rod.id, radius: 50, angleDeg: 90, frame: WORLD_Z, output: { tolerance: 0.01 } });
-    expect(bent.error, bent.summary).toBeUndefined();
-    const base = curve(bent.document, 'create_conic', { start: [0, 0, 0], apex: [0, 0, 50], end: [50, 0, 50], rho: Math.SQRT2 - 1 });
-    const target = curve(base.doc, 'create_nurbs_curve', {
-      degree: 1,
-      poles: [
-        [200, 0, 0],
-        [200, 0, 100],
-      ],
-    });
-    const flowed = execute(target.doc, 'flow_along_curve', {
-      id: bent.affected[0],
-      targetId: target.id,
-      baseCurve: base.id,
-      frame: WORLD_Z,
-      output: { tolerance: 0.01 },
-    });
-    expect(flowed.error, flowed.summary).toBeUndefined();
-    const { flow, region } = dataOf<Overlay>(execute(flowed.document, 'deform_overlay', { id: flowed.affected[0] }));
-    expect(region).toBeNull();
-    expect(flow?.target.length).toBeGreaterThan(10);
-    expect(flow?.base?.length).toBeGreaterThan(10);
-    expect(distance((flow?.target as Vec3[])[0] as Vec3, [200, 0, 0])).toBeLessThan(1e-6);
-    expect(distance((flow?.base as Vec3[])[0] as Vec3, [0, 0, 0])).toBeLessThan(1e-6);
-    const other = addCylinder(5, 78.5);
-    const line = curve(other.doc, 'create_nurbs_curve', {
-      degree: 1,
-      poles: [
-        [200, 0, 0],
-        [200, 0, 100],
-      ],
-    });
-    const straight = execute(line.doc, 'flow_along_curve', {
-      id: other.id,
-      targetId: line.id,
-      frame: WORLD_Z,
-      output: { tolerance: 0.01 },
-    });
-    expect(straight.error, straight.summary).toBeUndefined();
-    expect(dataOf<Overlay>(execute(straight.document, 'deform_overlay', { id: straight.affected[0] })).flow?.base).toBeNull();
-  });
+  it(
+    'a flow with a curved base: the stations of the target curve and of the base curve, starting on the curves; a flow without a base has none to draw',
+    async () => {
+      await installKernel('none');
+      const rod = addCylinder(5, (50 * Math.PI) / 2);
+      const bent = execute(rod.doc, 'bend_body', { id: rod.id, radius: 50, angleDeg: 90, frame: WORLD_Z, output: { tolerance: 0.01 } });
+      expect(bent.error, bent.summary).toBeUndefined();
+      const base = curve(bent.document, 'create_conic', { start: [0, 0, 0], apex: [0, 0, 50], end: [50, 0, 50], rho: Math.SQRT2 - 1 });
+      const target = curve(base.doc, 'create_nurbs_curve', {
+        degree: 1,
+        poles: [
+          [200, 0, 0],
+          [200, 0, 100],
+        ],
+      });
+      const flowed = execute(target.doc, 'flow_along_curve', {
+        id: bent.affected[0],
+        targetId: target.id,
+        baseCurve: base.id,
+        frame: WORLD_Z,
+        output: { tolerance: 0.01 },
+      });
+      expect(flowed.error, flowed.summary).toBeUndefined();
+      const { flow, region } = dataOf<Overlay>(execute(flowed.document, 'deform_overlay', { id: flowed.affected[0] }));
+      expect(region).toBeNull();
+      expect(flow?.target.length).toBeGreaterThan(10);
+      expect(flow?.base?.length).toBeGreaterThan(10);
+      expect(distance((flow?.target as Vec3[])[0] as Vec3, [200, 0, 0])).toBeLessThan(1e-6);
+      expect(distance((flow?.base as Vec3[])[0] as Vec3, [0, 0, 0])).toBeLessThan(1e-6);
+      const other = addCylinder(5, 78.5);
+      const line = curve(other.doc, 'create_nurbs_curve', {
+        degree: 1,
+        poles: [
+          [200, 0, 0],
+          [200, 0, 100],
+        ],
+      });
+      const straight = execute(line.doc, 'flow_along_curve', {
+        id: other.id,
+        targetId: line.id,
+        frame: WORLD_Z,
+        output: { tolerance: 0.01 },
+      });
+      expect(straight.error, straight.summary).toBeUndefined();
+      expect(dataOf<Overlay>(execute(straight.document, 'deform_overlay', { id: straight.affected[0] })).flow?.base).toBeNull();
+    },
+    HEAVY_TEST_TIMEOUT_MS,
+  );
 
   it('a flow onto a surface: the nodes of the target sheet and of the base sheet in world coordinates (pure overlay of the tabulated law)', () => {
     const frame = resolveFrame({ origin: [10, 0, 0], axis: [0, 0, 1], reference: [1, 0, 0] });

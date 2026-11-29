@@ -24,6 +24,8 @@ import { projectCommands } from './project/catalog';
 import { assemblyCommands } from './assembly/catalog';
 import { linkCommands } from './link/catalog';
 import { motionCommands } from './motion/catalog';
+import { keyframeCommands } from './keyframes/catalog';
+import { scatterCommands } from './scatter/catalog';
 import { exchangeCommands } from './exchange/catalog';
 import { persistenceCommands } from './persistence/catalog';
 import { drawingsCommands } from './drawings/catalog';
@@ -39,6 +41,7 @@ import { meshCommands } from './mesh/catalog';
 import { deformCommands } from './deform/catalog';
 import { wrapCommands } from './wrap/catalog';
 import { sceneCommands } from './scene/catalog';
+import { twinCommands } from './twin/catalog';
 
 registerCommands('core', [
   ...documentCommands,
@@ -57,6 +60,8 @@ registerCommands('core', [
   ...assemblyCommands,
   ...linkCommands,
   ...motionCommands,
+  ...keyframeCommands,
+  ...scatterCommands,
   ...exchangeCommands,
   ...persistenceCommands,
   ...drawingsCommands,
@@ -72,6 +77,7 @@ registerCommands('core', [
   ...deformCommands,
   ...wrapCommands,
   ...sceneCommands,
+  ...twinCommands,
 ]);
 onPluginInstalled((plugin) => registerCommands(`plugin '${plugin.name}'`, plugin.commands));
 

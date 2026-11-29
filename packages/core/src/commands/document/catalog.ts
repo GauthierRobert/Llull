@@ -17,6 +17,8 @@ import { kernelInfo } from './kernelInfo';
 import { setModelingTolerance } from './modelingTolerance';
 import { setMeshStorage } from './meshStorage';
 import { setSiteContext, clearSiteContext, sunPosition } from './siteContext';
+import { setSiteCrs, clearSiteCrs, listCrs } from './siteCrs';
+import { convertCoordinates } from './convertCoordinates';
 import { setSelection } from './setSelection';
 
 export const documentCommands = commandCatalog(
@@ -47,4 +49,8 @@ export const documentCommands = commandCatalog(
   setSiteContext,
   clearSiteContext,
   sunPosition,
+  setSiteCrs,
+  clearSiteCrs,
+  listCrs,
+  convertCoordinates,
 );

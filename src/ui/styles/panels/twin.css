@@ -1,0 +1,207 @@
+/* Data panel (RV-M7 digital twin) */
+
+.twin-add {
+  display: flex;
+  padding: var(--space-1) 0 var(--space-2);
+}
+
+.twin-form {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-1) 0 var(--space-2);
+}
+
+.twin-form__buttons,
+.twin-mode {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.twin-mode .btn[aria-pressed='true'] {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent-text);
+}
+
+.twin-source {
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.twin-source__info {
+  display: flex;
+  flex: 1 1 140px;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.twin-source__name {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.twin-source__badge {
+  flex: none;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-size: var(--text-xs);
+}
+
+.twin-source__meta {
+  overflow: hidden;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--fg-subtle);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.twin-source__tags {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.twin-source__actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.twin-legend {
+  display: grid;
+  gap: 4px;
+  margin: var(--space-2) 0 0;
+}
+
+.twin-legend__bar {
+  height: 10px;
+  border-radius: 5px;
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+
+.twin-legend__scale,
+.twin-legend__keys {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--fg-muted);
+}
+
+.twin-legend__keys {
+  justify-content: flex-start;
+  color: var(--fg-subtle);
+}
+
+.twin-legend__name {
+  font-family: var(--font-sans);
+  color: var(--fg-subtle);
+}
+
+.twin-legend__chip {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+
+.twin-scrub {
+  display: grid;
+  gap: var(--space-1);
+  padding-top: var(--space-2);
+}
+
+.twin-scrub__row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.twin-scrub__range {
+  flex: 1 1 auto;
+  min-width: 0;
+  accent-color: var(--accent);
+}
+
+.twin-scrub__time {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--fg-muted);
+}
+
+/* Keyframe timeline strip (RV-M8) */
+
+.kf-timeline {
+  position: absolute;
+  right: var(--chrome-gap);
+  bottom: var(--chrome-gap);
+  left: var(--chrome-gap);
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 6px var(--space-3);
+  border-radius: var(--radius-float);
+  background: var(--surface-float);
+  box-shadow: var(--dock-shadow);
+  backdrop-filter: blur(12px);
+  font-size: var(--text-xs);
+  color: var(--fg-muted);
+}
+
+.kf-timeline__track {
+  position: relative;
+  flex: 1 1 auto;
+  height: 28px;
+  min-width: 0;
+}
+
+.kf-timeline__range {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  margin: 0;
+  accent-color: var(--accent);
+  background: transparent;
+}
+
+.kf-timeline__key {
+  position: absolute;
+  top: 2px;
+  width: 9px;
+  height: 9px;
+  padding: 0;
+  border: 1px solid var(--accent-border);
+  border-radius: 2px;
+  background: var(--agent);
+  transform: translateX(-50%) rotate(45deg);
+  cursor: pointer;
+}
+
+.kf-timeline__key[aria-pressed='true'] {
+  background: var(--accent-text);
+}
+
+.kf-timeline__time {
+  min-width: 5.5ch;
+  font-family: var(--font-mono);
+  text-align: right;
+}

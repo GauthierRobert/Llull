@@ -1,6 +1,7 @@
 /** render_animation parameters. */
 
 import { vec3, z } from '../schema';
+import { dataTimeParam } from '../twin/paintLive';
 
 const sourceSchema = z.discriminatedUnion('kind', [
   z.object({
@@ -50,16 +51,50 @@ const sourceSchema = z.discriminatedUnion('kind', [
   }),
   z.object({
     kind: z
+      .literal('keyframes')
+      .describe('Source: the document keyframe tracks (add_keyframe), evaluated at t = k / fps as the viewport player does.'),
+    duration: z
+      .number()
+      .positive()
+      .max(600)
+      .optional()
+      .describe(
+        'Video seconds to render (frames = floor(duration · fps) + 1). Default: the last key time over all tracks (list_keyframes durationS).',
+      ),
+  }),
+  z.object({
+    kind: z
       .literal('still')
       .describe(
         'Source: nothing moves, only the camera does. Needs camera.walkthroughId or camera.orbit (else MOV_NO_MOTION); no trace or readouts.',
       ),
     duration: z.number().positive().max(600).describe('Video seconds to render (playbackRate is 1); frames = floor(duration · fps) + 1.'),
   }),
+  z.object({
+    kind: z
+      .literal('replay')
+      .describe(
+        'Source: digital-twin data replayed over the video: the live colour map (colour_by_live_value) is painted at a data time that advances linearly from `from` to `to` over `duration`. Needs an active colour map and the time-series store (TWIN_NO_COLOUR_MAP, TWIN_STORE_UNAVAILABLE).',
+      ),
+    from: z
+      .union([z.string(), z.number()])
+      .optional()
+      .describe(
+        'Data time at the first frame: ISO-8601 with an explicit offset or epoch ms. Default: the replay range start, else the start of the bound data.',
+      ),
+    to: z
+      .union([z.string(), z.number()])
+      .optional()
+      .describe('Data time at the last frame, after from. Default: the replay range end, else the end of the bound data.'),
+    duration: z.number().positive().max(600).describe('Video seconds to render (playbackRate is 1); frames = floor(duration · fps) + 1.'),
+  }),
 ]);
 
 export const renderAnimationParams = z.object({
-  source: sourceSchema.describe('What moves: a simulation, a joint / parameter sweep or the animation clips.'),
+  source: sourceSchema.describe(
+    'What moves: a simulation, a joint / parameter sweep, the animation clips, the keyframe tracks, a still, or a digital-twin data replay (replay).',
+  ),
+  dataTime: dataTimeParam,
   fps: z.number().int().min(1).max(60).optional().describe('Video frames per second, 1..60. Default 30.'),
   width: z.number().optional().describe('Frame width in pixels, clamped to [64, 1920]. Default 1280.'),
   height: z.number().optional().describe('Frame height in pixels, clamped to [64, 1080]. Default 720.'),
@@ -89,6 +124,12 @@ export const renderAnimationParams = z.object({
         .optional()
         .describe(
           'With walkthroughId: "linear" (default) or "smooth" (eye on a Catmull-Rom spline through the keys), as render_walkthrough.',
+        ),
+      cameraId: z
+        .string()
+        .optional()
+        .describe(
+          'A camera entity (add_camera): every frame uses its position, aim and focal length as animated at that frame (its keyframe tracks, or what the source moves), in every source kind. Not with view / direction / viewpointId / walkthroughId / orbit.',
         ),
       orbit: z
         .object({

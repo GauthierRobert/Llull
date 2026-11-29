@@ -9,6 +9,7 @@ import { setPhysicsEngine } from '@core/dynamics/physicsEngine';
 import { setMaterialLibraryProvider } from '@core/commands/libraryPort';
 import { setFontProvider } from '@core/commands/fontPort';
 import { setMediaPort } from '@core/commands/mediaPort';
+import { setTimeSeriesPort } from '@core/geometry/timeSeries';
 import { setPipingLibraryProvider } from '@aec/plant/catalog/libraryPort';
 
 installDefaultPlugins();
@@ -22,4 +23,5 @@ setFieldEngine(null);
 setMaterialLibraryProvider(null);
 setFontProvider(null);
 setMediaPort(null);
+setTimeSeriesPort(null);
 setPipingLibraryProvider(null);

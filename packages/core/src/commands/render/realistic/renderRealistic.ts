@@ -5,7 +5,8 @@
  * @invariant the scene is every visible 3D entity and instance-array member (instances traced without expansion), the appearance of each
  *   (entity override over material), the light entities (else the default 3 W/m² sun), the environment and one camera (RV1 §5b)
  * @invariant data.deterministic is the native report: true only for the CPU path that was not stopped by maxSeconds (PERF1 rule 4)
- * @failure no ctx.pathTrace -> NATIVE_TOOL_MISSING; nothing visible -> RENDER_SCENE_EMPTY; over the instance / triangle limit ->
+ * @invariant with an active live colour map the bound entities are drawn in its colours at dataTime; the returned document is the input
+ * @failure bad dataTime -> TWIN_TIME_INVALID; no ctx.pathTrace -> NATIVE_TOOL_MISSING; nothing visible -> RENDER_SCENE_EMPTY; over the instance / triangle limit ->
  *   RENDER_SCENE_TOO_LARGE; camera problems -> SCENE_CAMERA_NOT_FOUND / SCENE_NOT_A_CAMERA / SCENE_CAMERA_INVALID / VIS_VIEWPOINT_NOT_FOUND /
  *   VIS_CAMERA_INVALID / RENDER_CAMERA_INVALID; no light at all -> RENDER_NO_LIGHT; an HDR environment record missing or a texture whose
  *   bytes this host lacks -> TEXTURE_ASSET_UNAVAILABLE; the native job's own code (e.g. PATHTRACE_JOB_INVALID) is passed on. All no-op.
@@ -14,6 +15,8 @@
 import { defineCommand, vec3, z } from '../../schema';
 import { codedRejection } from '../../noop';
 import type { CadDocument } from '../../../model/types';
+import type { CommandResult, ExecutionContext } from '../../types';
+import { dataTimeParam, paintLive, withLiveWarnings } from '../../twin/paintLive';
 import type { PathTraceJob, PathTraceScene } from '../../../model/pathTrace';
 import { toMetres } from '../../../model/units';
 import { MaterialBank } from './sceneMaterials';
@@ -28,6 +31,7 @@ export const MAX_RENDER_INSTANCES = 8_000_000;
 export const MAX_RENDER_TRIANGLES = 50_000_000;
 
 const params = z.object({
+  dataTime: dataTimeParam,
   camera: z
     .string()
     .optional()
@@ -139,6 +143,107 @@ function jobOf(
 
 const anyPositive = (values: readonly number[]): boolean => values.some((v) => v > 0);
 
+function renderScene(doc: CadDocument, p: Params, ctx: ExecutionContext | undefined): CommandResult {
+  const port = ctx?.pathTrace ?? null;
+  if (port === null)
+    return codedRejection(
+      doc,
+      NAME,
+      'NATIVE_TOOL_MISSING',
+      'no native path tracer on this host (llull-compute with the pathtrace job)',
+      'run through the llull CLI or the desktop app with llull-compute installed (LLULL_COMPUTE / LLULL_NATIVE_DIR), or use render_view',
+    );
+  const width = p.width ?? 1280;
+  const height = p.height ?? 720;
+  const bank = new MaterialBank(doc.appearance?.textures ?? {});
+  const ground = (p.ground ?? true) ? { elevation: doc.siteContext?.groundElevation ?? null } : undefined;
+  const geometry = collectSceneGeometry(doc, bank, { maxInstances: MAX_RENDER_INSTANCES, maxTriangles: MAX_RENDER_TRIANGLES }, ground);
+  if (geometry.bounds === null)
+    return codedRejection(doc, NAME, 'RENDER_SCENE_EMPTY', 'nothing visible to render', 'add a solid, or make its layer visible');
+  if (geometry.overBudget)
+    return codedRejection(
+      doc,
+      NAME,
+      'RENDER_SCENE_TOO_LARGE',
+      `the scene has more than ${MAX_RENDER_INSTANCES} placed parts or ${MAX_RENDER_TRIANGLES} unique triangles (${geometry.triangles})`,
+      'hide layers you do not need, or decimate the heaviest meshes (decimate_mesh)',
+    );
+  const view = realisticCamera(doc, p, width, height, geometry.bounds);
+  if ('code' in view)
+    return codedRejection(doc, NAME, view.code, view.message, 'pass an existing camera (list_entities kind camera) or a named view');
+  const lighting = sceneLighting(doc);
+  const environment = sceneEnvironment(doc, bank);
+  if ('missing' in environment)
+    return codedRejection(
+      doc,
+      NAME,
+      'TEXTURE_ASSET_UNAVAILABLE',
+      `the HDR environment texture '${environment.missing}' is not an hdr texture of this document`,
+      'set_environment source "hdr" with an import_texture .hdr id, or another source',
+    );
+  const env = environment.environment;
+  const lit =
+    lighting.lights.some((light) => anyPositive('irradiance' in light ? light.irradiance : light.power)) ||
+    (env.type === 'color' ? env.intensity > 0 && anyPositive(env.color) : env.type === 'default' || env.intensity > 0) ||
+    bank.materials.some((material) => anyPositive(material.emission));
+  if (!lit)
+    return codedRejection(
+      doc,
+      NAME,
+      'RENDER_NO_LIGHT',
+      'no light reaches the scene (zero lights, black environment, no emission)',
+      'add_light, or set_environment with intensity > 0',
+    );
+  const textureBytes: Uint8Array[] = [];
+  for (const record of bank.textureRecords) {
+    const bytes = ctx?.imageAssets?.readImage(record.key) ?? null;
+    if (bytes === null)
+      return codedRejection(
+        doc,
+        NAME,
+        'TEXTURE_ASSET_UNAVAILABLE',
+        `texture '${record.id}' (${record.name}) is not in this host's image asset store`,
+        'import_texture the file again on this machine, or remove_texture it',
+        [record.id],
+      );
+    textureBytes.push(bytes);
+  }
+  const scene: PathTraceScene = {
+    job: {
+      ...jobOf(doc, p, width, height),
+      camera: view.camera,
+      meshes: geometry.meshes,
+      materials: bank.materials,
+      instanceCount: geometry.instanceCount,
+      textures: bank.textures,
+      lights: lighting.lights,
+      environment: env,
+    },
+    positions: geometry.positions,
+    normals: geometry.normals,
+    uvs: geometry.uvs,
+    indices: geometry.indices,
+    instances: geometry.instances,
+    textureBytes,
+  };
+  const outcome = port.render(scene);
+  if (!outcome.ok)
+    return codedRejection(
+      doc,
+      NAME,
+      outcome.code,
+      outcome.message,
+      'check the llull-compute installation, or lower width / height / samples',
+    );
+  return realisticResult(
+    doc,
+    scene,
+    outcome.image,
+    { cameraId: p.camera, lighting: lighting.note, environment: environment.note },
+    ctx?.exportFiles ?? null,
+  );
+}
+
 export const renderRealistic = defineCommand({
   name: NAME,
   annotations: { readOnly: true, writesArtifact: true, readsMeshTriangles: 'document' },
@@ -154,104 +259,11 @@ export const renderRealistic = defineCommand({
     'triangles, instances, illustration: true }. `llull … render_realistic --save out.png` (or out.exr, or a folder) writes the files. ' +
     'render_view stays the deterministic technical raster. Does NOT modify the document.',
   params,
-  run(doc, p, ctx) {
-    const port = ctx?.pathTrace ?? null;
-    if (port === null)
-      return codedRejection(
-        doc,
-        NAME,
-        'NATIVE_TOOL_MISSING',
-        'no native path tracer on this host (llull-compute with the pathtrace job)',
-        'run through the llull CLI or the desktop app with llull-compute installed (LLULL_COMPUTE / LLULL_NATIVE_DIR), or use render_view',
-      );
-    const width = p.width ?? 1280;
-    const height = p.height ?? 720;
-    const bank = new MaterialBank(doc.appearance?.textures ?? {});
-    const ground = (p.ground ?? true) ? { elevation: doc.siteContext?.groundElevation ?? null } : undefined;
-    const geometry = collectSceneGeometry(doc, bank, { maxInstances: MAX_RENDER_INSTANCES, maxTriangles: MAX_RENDER_TRIANGLES }, ground);
-    if (geometry.bounds === null)
-      return codedRejection(doc, NAME, 'RENDER_SCENE_EMPTY', 'nothing visible to render', 'add a solid, or make its layer visible');
-    if (geometry.overBudget)
-      return codedRejection(
-        doc,
-        NAME,
-        'RENDER_SCENE_TOO_LARGE',
-        `the scene has more than ${MAX_RENDER_INSTANCES} placed parts or ${MAX_RENDER_TRIANGLES} unique triangles (${geometry.triangles})`,
-        'hide layers you do not need, or decimate the heaviest meshes (decimate_mesh)',
-      );
-    const view = realisticCamera(doc, p, width, height, geometry.bounds);
-    if ('code' in view)
-      return codedRejection(doc, NAME, view.code, view.message, 'pass an existing camera (list_entities kind camera) or a named view');
-    const lighting = sceneLighting(doc);
-    const environment = sceneEnvironment(doc, bank);
-    if ('missing' in environment)
-      return codedRejection(
-        doc,
-        NAME,
-        'TEXTURE_ASSET_UNAVAILABLE',
-        `the HDR environment texture '${environment.missing}' is not an hdr texture of this document`,
-        'set_environment source "hdr" with an import_texture .hdr id, or another source',
-      );
-    const env = environment.environment;
-    const lit =
-      lighting.lights.some((light) => anyPositive('irradiance' in light ? light.irradiance : light.power)) ||
-      (env.type === 'color' ? env.intensity > 0 && anyPositive(env.color) : env.type === 'default' || env.intensity > 0) ||
-      bank.materials.some((material) => anyPositive(material.emission));
-    if (!lit)
-      return codedRejection(
-        doc,
-        NAME,
-        'RENDER_NO_LIGHT',
-        'no light reaches the scene (zero lights, black environment, no emission)',
-        'add_light, or set_environment with intensity > 0',
-      );
-    const textureBytes: Uint8Array[] = [];
-    for (const record of bank.textureRecords) {
-      const bytes = ctx?.imageAssets?.readImage(record.key) ?? null;
-      if (bytes === null)
-        return codedRejection(
-          doc,
-          NAME,
-          'TEXTURE_ASSET_UNAVAILABLE',
-          `texture '${record.id}' (${record.name}) is not in this host's image asset store`,
-          'import_texture the file again on this machine, or remove_texture it',
-          [record.id],
-        );
-      textureBytes.push(bytes);
-    }
-    const scene: PathTraceScene = {
-      job: {
-        ...jobOf(doc, p, width, height),
-        camera: view.camera,
-        meshes: geometry.meshes,
-        materials: bank.materials,
-        instanceCount: geometry.instanceCount,
-        textures: bank.textures,
-        lights: lighting.lights,
-        environment: env,
-      },
-      positions: geometry.positions,
-      normals: geometry.normals,
-      uvs: geometry.uvs,
-      indices: geometry.indices,
-      instances: geometry.instances,
-      textureBytes,
-    };
-    const outcome = port.render(scene);
-    if (!outcome.ok)
-      return codedRejection(
-        doc,
-        NAME,
-        outcome.code,
-        outcome.message,
-        'check the llull-compute installation, or lower width / height / samples',
-      );
-    return realisticResult(
-      doc,
-      scene,
-      outcome.image,
-      { cameraId: p.camera, lighting: lighting.note, environment: environment.note },
-      ctx?.exportFiles ?? null,
-    );
+  run(input, p, ctx) {
+    const painted = paintLive(input, p.dataTime, ctx);
+    if ('code' in painted)
+      return codedRejection(input, NAME, painted.code, painted.message, 'pass dataTime as 2026-11-28T10:00:00Z or epoch milliseconds');
+    const result = renderScene(painted.document, p, ctx);
+    return withLiveWarnings(painted.document === input ? result : { ...result, document: input }, painted.warnings);
   },
 });

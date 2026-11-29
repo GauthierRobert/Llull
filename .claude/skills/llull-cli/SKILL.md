@@ -67,6 +67,9 @@ Always one call per plan (`llull run plan.json`), not a loop of single calls.
 target=drawing` (needs a DWG converter). `llull list exchange` shows them all.
    **Export**: `llull export_stl format=binary --save out/part.stl`,
    `llull export_code language=cadquery --save out/`, sheets / `export_nc_files --save out/nc/`.
+   **Digital twin**: `llull bind_data_source id=plant file=readings.csv --app` (up to 32 MiB; the file is stored, the document keeps its key),
+   `refresh_data_source id=plant file=more.csv append=true`; a LOCAL MQTT broker: `bind_data_source kind=broker broker={"host":"localhost","port":1883,"topics":["plant/#"]}`
+   (needs `--app`: the backend holds the live buffer). Then `set_tag_binding`, `colour_by_live_value`, `sample_live_values`.
 7. **Small fixes**: one `llull <command> key=value …` per edit. Undo: `--app` → the app's full
    history; `--doc` → one level (the `.bak` copy).
 8. **Saving** with `--app` is the user's File › Save; tell them, or work on a `--doc` copy.

@@ -47,6 +47,22 @@ export interface ErrorResponseBody {
   readonly error: string;
 }
 
+/** Largest file `POST /assets/file` takes (the cap of every `fileKey` source). */
+export const MAX_ASSET_FILE_BYTES = 32 * 1024 * 1024;
+
+/** Body of a successful `POST /assets/file`: the sha256 key to pass as `fileKey`, and the stored size. */
+export interface FileAssetResponseBody {
+  readonly key: string;
+  readonly bytes: number;
+}
+
+/** 507 body of `POST /assets/file` when the files folder of the asset store would outgrow its budget (LLULL_FILE_ASSET_BUDGET_BYTES). */
+export interface FileAssetBudgetErrorBody extends ErrorResponseBody {
+  readonly code: 'ASSET_BUDGET_EXCEEDED';
+  readonly usedBytes: number;
+  readonly budgetBytes: number;
+}
+
 /** Target document layer of `POST /import/dwg?target=…`. */
 export type DwgImportTarget = 'drawing' | 'survey';
 
