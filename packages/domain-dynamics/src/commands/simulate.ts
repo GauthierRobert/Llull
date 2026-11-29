@@ -73,7 +73,7 @@ export const simulateMotion = defineCommand({
       .enum(['summary', 'series', 'poses', 'drives'])
       .optional()
       .describe(
-        '"summary" (default), "series", "poses", or "drives" (everything of "series" + per-sample series of every datasheet motor + the energy ledger).',
+        '"summary" (default), "series", "poses" (series + body poses; with datasheet motors also data.drives[id].series, .limits and, with energy, the per-sample ledger data.ledger.entries[].cumulativeJ), or "drives" (everything of "series" + per-sample series of every datasheet motor + the energy ledger).',
       ),
     reactions: z
       .enum(['off', 'peaks', 'series'])

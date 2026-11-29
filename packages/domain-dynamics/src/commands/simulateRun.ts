@@ -289,7 +289,14 @@ function reportRun(plan: Plan, attempt: Success, halvings: number): CommandResul
   const hasDrives = Object.keys(dynamics.drives ?? {}).length > 0;
   const driven =
     hasDrives && built.drives.length > 0
-      ? driveReport(built.drives, built.model.actuators?.ledgerLayout ?? [], trace, base.energy, timestep, params.detail === 'drives')
+      ? driveReport(
+          built.drives,
+          built.model.actuators?.ledgerLayout ?? [],
+          trace,
+          base.energy,
+          timestep,
+          params.detail === 'drives' || params.detail === 'poses',
+        )
       : null;
   const residual = trace.loopResidual ?? 0;
   const tier = residualTier(residual, settings.loopResidualPassM, settings.loopResidualFailM);

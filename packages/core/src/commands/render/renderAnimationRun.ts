@@ -32,6 +32,8 @@ import { keyframeTracksOf } from '../../geometry/keyframePose';
 import { stillSource } from './animation/stillSource';
 import { sweepSource } from './animation/sweepSource';
 import { frameCountOf } from './animation/timeline';
+import { plotStripOf, type PlotStrip } from './animation/plotStrip';
+import { badgeOf, truthOf, type TruthOutcome } from './animation/truthBadge';
 import type { AnimationWarning, MotionFrames, OverlayIds, SourceRefusal } from './animation/types';
 import type { renderAnimationParams } from './renderAnimationSchema';
 
@@ -72,7 +74,23 @@ interface Output {
   readonly askedWidth: number;
   readonly askedHeight: number;
   readonly width: number;
+  /** Frame (scene) height; the canvas is `height + plotPx` tall. */
   readonly height: number;
+  /** Plot strip height, px (0: no strip). */
+  readonly plotPx: number;
+  readonly plotAskedPx: number;
+}
+
+const DEFAULT_PLOT_PX = 160;
+const MIN_PLOT_PX = 40;
+const MAX_PLOT_FRACTION = 0.4;
+
+/** The strip height: asked (default 160), even, within [40, 40 % of the frame height]. */
+function plotHeightOf(params: Params, height: number): { plotPx: number; plotAskedPx: number } {
+  if (params.overlays?.plot === undefined) return { plotPx: 0, plotAskedPx: 0 };
+  const asked = Math.round(params.overlays.plot.heightPx ?? DEFAULT_PLOT_PX);
+  const largest = Math.floor((height * MAX_PLOT_FRACTION) / 2) * 2;
+  return { plotPx: clamp(Math.round(asked / 2) * 2, Math.min(MIN_PLOT_PX, largest), largest), plotAskedPx: asked };
 }
 
 function outputOf(params: Params): Output {
@@ -85,7 +103,7 @@ function outputOf(params: Params): Output {
   // 4:2:0 needs even sides: an odd mp4 size is rounded down by one
   const width = format === 'mp4' ? askedWidth - (askedWidth % 2) : askedWidth;
   const height = format === 'mp4' ? askedHeight - (askedHeight % 2) : askedHeight;
-  return { format, askedFps, fps, askedWidth, askedHeight, width, height };
+  return { format, askedFps, fps, askedWidth, askedHeight, width, height, ...plotHeightOf(params, height) };
 }
 
 interface Request {
@@ -115,6 +133,13 @@ function checkRequest(doc: CadDocument, params: Params, fail: Fail): Request | C
       [resolved.cameraId],
       ['camera'],
     );
+  if ((params.overlays?.plot !== undefined || params.overlays?.truth === true) && params.source.kind !== 'simulation')
+    return fail(
+      'MOV_RENDER_INVALID',
+      `overlays.plot and overlays.truth read the simulate_motion drive series and check_motion_truth: they need source kind "simulation" (this is "${params.source.kind}")`,
+      [],
+      [params.overlays?.plot !== undefined ? 'overlays.plot' : 'overlays.truth'],
+    );
   if (params.dataTime !== undefined && parseDataTime(params.dataTime) === null)
     return fail(
       'TWIN_TIME_INVALID',
@@ -140,7 +165,8 @@ interface Budget {
 
 function checkBudget(doc: CadDocument, params: Params, out: Output, ctx: ExecutionContext | undefined, fail: Fail): Budget | CommandResult {
   const { source } = params;
-  const { format, fps, width, height } = out;
+  const { format, fps, width } = out;
+  const height = out.height + out.plotPx;
   const playbackRate = source.kind === 'simulation' ? (source.playbackRate ?? 1) : 1;
   const frames = frameCountOf(sourceSeconds(doc, source), fps, playbackRate);
   const maxFrames = params.maxFrames ?? MAX_FRAMES;
@@ -247,7 +273,8 @@ interface EncodeInput {
 
 function encodeFiles(input: EncodeInput): Encoded | CommandResult {
   const { params, out, frames, media, pngs, native, warnings, fail } = input;
-  const { format, width, height, fps } = out;
+  const { format, width, fps } = out;
+  const height = out.height + out.plotPx;
   const videoFormat = format === 'gif' || format === 'mp4' ? format : null;
   const files: { fileName: string; base64: string }[] = [];
   let fileSha256: string | undefined;
@@ -283,12 +310,15 @@ interface Delivery {
   readonly sheetData: { frames: number[]; columns: number; width: number; height: number } | undefined;
   readonly pngs: readonly Uint8Array[];
   readonly native: NativeRun | null;
+  /** `data.truth` and `data.plot` of the run. */
+  readonly extras: Readonly<Record<string, unknown>>;
 }
 
 function deliver(d: Delivery): CommandResult {
-  const { doc, params, out, budget, motion, plan, timeline, moving, warnings, encoded, sheetData, pngs, native } = d;
+  const { doc, params, out, budget, motion, plan, timeline, moving, warnings, encoded, sheetData, pngs, native, extras } = d;
   const { frames, playbackRate } = budget;
-  const { fps, width, height, format } = out;
+  const { fps, width, format } = out;
+  const height = out.height + out.plotPx;
   const { source } = params;
   const base = {
     frames,
@@ -312,6 +342,7 @@ function deliver(d: Delivery): CommandResult {
           ),
         }),
     ...(sheetData === undefined ? {} : { sheet: sheetData }),
+    ...extras,
     ...(encoded.encoder === undefined ? {} : { encoder: encoded.encoder }),
     ...(motion.sampleIntervalS === undefined ? {} : { sampleIntervalS: motion.sampleIntervalS }),
     warnings,
@@ -331,6 +362,67 @@ function deliver(d: Delivery): CommandResult {
   return report(doc, `${summary} (native pictures, no digests)`, { ...base, ...native.result() });
 }
 
+/** True when any overlay or the sheet writes text (a missing bundled font is then a warning). */
+const needsText = (params: Params, ids: OverlayIds, out: Output): boolean =>
+  params.overlays?.time === true ||
+  ids.readouts.length > 0 ||
+  ids.trace.length > 0 ||
+  params.sheet !== undefined ||
+  out.plotPx > 0 ||
+  params.overlays?.truth === true;
+
+interface PanelInput {
+  readonly out: Output;
+  readonly motion: MotionFrames;
+  readonly font: ParsedFont | null;
+  readonly height: number;
+  readonly ctx: ExecutionContext | undefined;
+}
+
+interface Panels {
+  readonly truth: TruthOutcome | null;
+  readonly strip: PlotStrip | null;
+  readonly warnings: AnimationWarning[];
+  /** `data.truth` and `data.plot`. */
+  readonly extras: (timeline: MotionFrames['timeline']) => Record<string, unknown>;
+}
+
+/** The truth badge (one check_motion_truth run) and the plot strip of the request, with the warning for a clamped strip height and their `data` blocks. */
+function drivePanelsOf(doc: CadDocument, params: Params, input: PanelInput): Panels {
+  const { out, motion, font, height, ctx } = input;
+  const { source } = params;
+  const warnings: AnimationWarning[] = [];
+  if (out.plotPx > 0 && out.plotPx !== out.plotAskedPx)
+    warnings.push({
+      code: 'MOV_PLOT_HEIGHT_CLAMPED',
+      message: `plot heightPx ${out.plotAskedPx} was set to ${out.plotPx}: even, between ${MIN_PLOT_PX} and ${MAX_PLOT_FRACTION * 100} % of the frame height ${height}`,
+    });
+  const truth =
+    params.overlays?.truth === true && source.kind === 'simulation' ? truthOf(doc, source.duration, source.timestep, ctx) : null;
+  const durationS = sourceSeconds(doc, source);
+  const strip =
+    out.plotPx > 0 && motion.plot !== undefined
+      ? plotStripOf({ width: out.width, heightPx: out.plotPx, font, series: motion.plot, durationS })
+      : null;
+  const extras = (timeline: MotionFrames['timeline']): Record<string, unknown> => ({
+    ...(truth === null ? {} : { truth }),
+    ...(strip === null
+      ? {}
+      : {
+          plot: {
+            heightPx: out.plotPx,
+            frameHeightPx: height,
+            leftPx: strip.left,
+            rightPx: strip.right,
+            durationS,
+            cursorXPx: timeline.map((entry) => strip.cursorX(entry.tS)),
+            quantities: strip.bands,
+          },
+        }),
+  });
+  return { truth, strip, warnings, extras };
+}
+
 export function runRenderAnimation(doc: CadDocument, params: Params, ctx: ExecutionContext | undefined): CommandResult {
   const fail: Fail = (code, message, ids = [], paths = [], warnings = []) =>
     animationRejection(doc, 'render_animation', code, message, ids, paths, warnings.length === 0 ? undefined : { warnings });
@@ -344,7 +436,11 @@ export function runRenderAnimation(doc: CadDocument, params: Params, ctx: Execut
   const { frames } = budget;
 
   const still = source.kind === 'still' || source.kind === 'replay';
-  const ids: OverlayIds = { trace: params.overlays?.trace ?? [], readouts: params.overlays?.readouts ?? [] };
+  const ids: OverlayIds = {
+    trace: params.overlays?.trace ?? [],
+    readouts: params.overlays?.readouts ?? [],
+    plot: params.overlays?.plot?.quantities ?? [],
+  };
   const made = makeSource(doc, params, ids, ctx, budget, fps);
   if ('refused' in made) return fail(made.refused.code, made.refused.message, made.refused.ids, [], made.refused.warnings);
   const motion =
@@ -371,8 +467,10 @@ export function runRenderAnimation(doc: CadDocument, params: Params, ctx: Execut
   const colorOverrides =
     params.overlays?.highlight === 'moving' ? Object.fromEntries(analysis.moving.map((id) => [id, hexOf(request.accent)])) : undefined;
   const font: ParsedFont | null = overlayFont(ctx);
-  const wantsText = params.overlays?.time === true || ids.readouts.length > 0 || ids.trace.length > 0 || params.sheet !== undefined;
-  const warnings = warningsOf(motion, plan, out, wantsText && font === null);
+  const wantsText = needsText(params, ids, out);
+  const panels = drivePanelsOf(doc, params, { out, motion, font, height, ctx });
+  const { truth, strip } = panels;
+  const warnings = [...warningsOf(motion, plan, out, wantsText && font === null), ...panels.warnings];
   const native = budget.native === undefined ? null : nativeRun(budget.native, 'gpu');
   const picked = params.sheet === undefined ? [] : sheetFrames(frames, params.sheet.every);
   const drawn = renderAllFrames({
@@ -389,6 +487,8 @@ export function runRenderAnimation(doc: CadDocument, params: Params, ctx: Execut
     colorOverrides,
     font,
     time: params.overlays?.time === true,
+    badge: truth === null ? undefined : badgeOf(truth),
+    plot: strip === null ? undefined : { strip, heightPx: out.plotPx },
     sheetFrames: new Set(picked),
   });
   if (native !== null) {
@@ -403,7 +503,7 @@ export function runRenderAnimation(doc: CadDocument, params: Params, ctx: Execut
   });
   let sheetData: Delivery['sheetData'];
   if (params.sheet !== undefined) {
-    const sheet = buildSheet(drawn.cells, cellSize(width, height), font);
+    const sheet = buildSheet(drawn.cells, cellSize(width, height + out.plotPx), font);
     encoded.files.push({ fileName: 'sheet.png', base64: uint8ArrayToBase64(sheet.png) });
     sheetData = { frames: picked, columns: sheet.columns, width: sheet.width, height: sheet.height };
   }
@@ -421,5 +521,6 @@ export function runRenderAnimation(doc: CadDocument, params: Params, ctx: Execut
     sheetData,
     pngs: drawn.pngs,
     native,
+    extras: panels.extras(timeline),
   });
 }

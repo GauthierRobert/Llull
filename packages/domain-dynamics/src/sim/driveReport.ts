@@ -5,6 +5,8 @@ import type { Motor } from '@core/model/dynamics';
 import type { DriveRuntime } from './actuators/block';
 import { electricalTimeConstant, isQuasiStatic } from './actuators/dcMotor';
 import { checkDatasheet } from './actuators/motorData';
+import { isDatasheetMotor, motorCapacity, peakJointTorque, thermalOf } from './actuators/machine';
+import { windingTemperatureSeries } from './actuators/thermal';
 import { machineWarnings, stepperRunData, type StepperRunData } from './actuators/machineWarnings';
 import { driveSeries, trackingOf, type DriveSeries, type Tracking } from './actuators/series';
 import type { EnergyData } from './energyReport';
@@ -45,8 +47,21 @@ export interface DriveRunData {
   /** True when the datasheet passed check_motor_data and carries no acceptInconsistent. */
   readonly verified: boolean;
   readonly sourceGrade: string;
-  readonly series?: DriveSeries;
+  readonly series?: DriveSeries & { readonly windingC?: number[] };
+  /** Datasheet limits the plot strip draws (with series): torque at the continuous / peak current on the joint, winding temperature limit. */
+  readonly limits?: DriveLimits;
 }
+
+interface DriveLimits {
+  readonly continuousTorqueNm?: number;
+  readonly peakTorqueNm?: number;
+  readonly windingMaxC?: number;
+  /** Ambient temperature the winding series starts from, C. */
+  readonly ambientC?: number;
+}
+
+/** Ambient of the recorded winding temperature series (simulate_motion has no ambient parameter). */
+const AMBIENT_C = 25;
 
 export interface DriveReport {
   readonly drives: Record<string, DriveRunData>;
@@ -64,6 +79,26 @@ export function unboundedEffort(motor: Motor, peakUsed: number | null): string |
   if (peakUsed !== null && peakUsed > 0 && bound > 10 * peakUsed)
     return `DRV_EFFORT_UNBOUNDED: ${label} '${motor.id}' bound ${bound} ${unit} is more than 10x the peak effort used (${peakUsed.toPrecision(3)} ${unit})`;
   return null;
+}
+
+/** `series` with the winding temperature (thermal network at 25 C ambient, motors with thermal data) and the datasheet limits of the motor. */
+function seriesBlock(run: DriveRuntime, series: DriveSeries): { series: DriveSeries & { windingC?: number[] }; limits: DriveLimits } {
+  const motor = run.motor;
+  if (!isDatasheetMotor(motor)) return { series, limits: {} };
+  const network = thermalOf(motor);
+  const capacity = motorCapacity(motor);
+  const continuous = capacity.continuousCurrentA?.value;
+  return {
+    series:
+      network === null
+        ? series
+        : { ...series, windingC: windingTemperatureSeries(network, series.times, series.currentA, AMBIENT_C).windingC },
+    limits: {
+      peakTorqueNm: peakJointTorque(motor),
+      ...(continuous === undefined ? {} : { continuousTorqueNm: peakJointTorque(motor, continuous) }),
+      ...(network === null ? {} : { windingMaxC: network.maxWindingC, ambientC: AMBIENT_C }),
+    },
+  };
 }
 
 export function driveReport(
@@ -106,7 +141,7 @@ export function driveReport(
       ...(stepper === null ? {} : { stepper }),
       verified: !unverified,
       sourceGrade: run.motor.source.grade,
-      ...(withSeries ? { series } : {}),
+      ...(withSeries ? seriesBlock(run, series) : {}),
     };
     if (unverified)
       warnings.push(
@@ -125,5 +160,5 @@ export function driveReport(
         );
     }
   }
-  return { drives, ledger: ledgerOf(layout, trace, energy), warnings };
+  return { drives, ledger: ledgerOf(layout, trace, energy, withSeries), warnings };
 }

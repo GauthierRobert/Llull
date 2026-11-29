@@ -40,6 +40,12 @@ const circle = (centre: Vec2, radius: number): Vec2[] =>
     ],
   );
 
+/** The truth badge (TR-MOV-19): the PHY-23 verdict of the run as a corner label. */
+export interface TruthBadge {
+  readonly text: string;
+  readonly color: Rgb;
+}
+
 export interface OverlayRequest {
   readonly width: number;
   readonly height: number;
@@ -51,6 +57,7 @@ export interface OverlayRequest {
   readonly font: ParsedFont | null;
   readonly traces: readonly TraceTrack[];
   readonly time: boolean;
+  readonly badge?: TruthBadge | undefined;
 }
 
 /** The overlay of frame `frame` (its timeline entry gives the time and the readouts). */
@@ -112,6 +119,7 @@ export function frameOverlayOf(request: OverlayRequest): FrameOverlay {
           'right',
           request.traces.map((_, i) => traceColor(i)),
         );
+      if (request.badge !== undefined) block([request.badge.text], width - margin, height - margin, 'right', [request.badge.color]);
       const lines = Object.entries(entry.readouts).map(([id, readout]) => readoutLabel(id, readout));
       if (lines.length > 0) block(lines, margin, height - margin - (lines.length - 1) * pitch, 'left', []);
     }
