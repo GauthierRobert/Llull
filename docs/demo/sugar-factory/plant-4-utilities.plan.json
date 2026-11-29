@@ -3117,6 +3117,7 @@
       }
     },
     { "command": "check_pid", "params": {} },
-    { "command": "check_pid_3d", "params": {} }
+    { "command": "check_pid_3d", "params": {} },
+    { "command": "delete_building_element", "params": { "elementIds": ["pipeSupport-172", "pipeSupport-173", "pipe-6"] } }
   ]
 }

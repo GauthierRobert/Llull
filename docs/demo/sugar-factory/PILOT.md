@@ -34,6 +34,7 @@ Each person works alone on one machine, then fills in the form at the end of thi
    llull run docs/demo/sugar-factory/plant-6-site-civil.plan.json --app
    llull run docs/demo/sugar-factory/plant-7-review-deliverables.plan.json --app
    llull run docs/demo/sugar-factory/plant-8-finishes-site.plan.json --app
+   llull run docs/demo/sugar-factory/plant-9-integrity.plan.json --app
    ```
 
 3. Save it with File › Save. The native kernel is needed; `llull kernel_info --app` must report the exact kernel as active.
@@ -45,7 +46,7 @@ Expected state after the build, to confirm the machine is right before judging a
 | `llull check_clashes --app`       | no clashes                                          |
 | `llull check_pipe_supports --app` | 100 of 100 pipes pass                               |
 | `llull check_steel_members --app` | all analysed members pass, maximum utilisation 0.95 |
-| `llull check_pid_3d --app`        | pass, 148 matched, nothing unmatched                |
+| `llull check_pid_3d --app`        | pass, 149 matched, nothing unmatched                |
 
 If any of these differs, stop and report it: the pilot would be judging a broken set-up.
 
