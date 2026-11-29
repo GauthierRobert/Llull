@@ -71,8 +71,11 @@ describe('set_selection with instance-array members', () => {
   });
 
   it('selectedEntityIds drops member references only; selectedMemberCount counts them', () => {
-    expect(selectedEntityIds(['box-1.1', 'arr#3', 'elem-1', 'a#01'])).toEqual(['box-1.1', 'elem-1', 'a#01']);
-    expect(selectedMemberCount(['box-1.1', 'arr#3', 'x#0'])).toBe(2);
+    expect(selectedEntityIds(['box-1.1', 'arr#3', 'elem-1', 'a#01'], {})).toEqual(['box-1.1', 'elem-1', 'a#01']);
+    expect(selectedMemberCount(['box-1.1', 'arr#3', 'x#0'], {})).toBe(2);
+    // a real entity whose id looks like a member reference stays an entity
+    expect(selectedEntityIds(['x#0', 'arr#3'], { 'x#0': {} })).toEqual(['x#0']);
+    expect(selectedMemberCount(['x#0', 'arr#3'], { 'x#0': {} })).toBe(1);
   });
 
   it('malformed and out-of-range references never enter the selection and never throw', () => {

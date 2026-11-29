@@ -12,7 +12,8 @@ export function TopologyCreate({ analysisId }: { analysisId: string }): React.Re
   const ids = useId();
   const dispatch = useStore((s) => s.dispatch);
   const rawSelection = useStore((s) => s.document.selection);
-  const selection = useMemo(() => selectedEntityIds(rawSelection), [rawSelection]);
+  const entities = useStore((s) => s.document.entities);
+  const selection = useMemo(() => selectedEntityIds(rawSelection, entities), [rawSelection, entities]);
   const [name, setName] = useState('');
   const [voxel, setVoxel] = useState('');
   const [volumeFraction, setVolumeFraction] = useState('0.5');

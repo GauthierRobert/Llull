@@ -66,7 +66,8 @@ const MaterialRow = memo(function MaterialRow({
   };
 
   const handleAssign = (): void => {
-    const entityIds = selectedEntityIds(useStore.getState().document.selection);
+    const { selection, entities } = useStore.getState().document;
+    const entityIds = selectedEntityIds(selection, entities);
     if (entityIds.length === 0) return;
     dispatch('assign_material', { materialName: material.name, entityIds });
   };

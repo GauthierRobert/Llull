@@ -126,7 +126,7 @@ export function StatusBar(): React.ReactElement {
   const selection = useStore((s) => s.document.selection);
   const entities = useStore((s) => s.document.entities);
   const selectionCount = selection.filter((id) => id in entities).length;
-  const memberCount = selectedMemberCount(selection);
+  const memberCount = selectedMemberCount(selection, entities);
   const lastSummary = useStore((s) => s.lastSummary);
 
   const unitLabel = `${units} (${displayPrecision}dp)`;

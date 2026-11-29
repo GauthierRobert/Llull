@@ -10,7 +10,7 @@ import { isEntityOnLockedLayer } from '@ui/viewport/entityVisibility';
 /** Selected ids whose layer is not locked (a locked layer can still hold a stale selection). */
 function editableSelection(): string[] {
   const { selection, entities, layers } = useStore.getState().document;
-  return selectedEntityIds(selection).filter((id) => {
+  return selectedEntityIds(selection, entities).filter((id) => {
     const entity = entities[id];
     return entity === undefined || !isEntityOnLockedLayer(entity, layers);
   });

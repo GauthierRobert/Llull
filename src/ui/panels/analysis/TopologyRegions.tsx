@@ -58,7 +58,8 @@ function BoxForm({ onAdd }: { onAdd: (min: [number, number, number], max: [numbe
 export function TopologyRegions({ study }: { study: TopologyStudy }): React.ReactElement {
   const dispatch = useStore((s) => s.dispatch);
   const rawSelection = useStore((s) => s.document.selection);
-  const selection = useMemo(() => selectedEntityIds(rawSelection), [rawSelection]);
+  const entities = useStore((s) => s.document.entities);
+  const selection = useMemo(() => selectedEntityIds(rawSelection, entities), [rawSelection, entities]);
   const replace = (list: RegionList, regions: TopologyRegion[]): void =>
     dispatch('set_topology_regions', { studyId: study.id, [list]: regions });
 

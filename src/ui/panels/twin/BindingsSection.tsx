@@ -18,6 +18,7 @@ export function BindingsSection(): React.ReactElement {
   const sources = useStore((s) => s.document.twin?.sources);
   const bindings = useStore((s) => s.document.twin?.bindings);
   const selection = useStore((s) => s.document.selection);
+  const entities = useStore((s) => s.document.entities);
   const tagOptions = Object.values(sources ?? {}).flatMap((source) =>
     source.tags.map((tag) => [`${source.id}\u0000${tag.tag}`, `${source.name} / ${tag.tag}`] as const),
   );
@@ -43,7 +44,7 @@ export function BindingsSection(): React.ReactElement {
             dispatch('set_tag_binding', {
               sourceId,
               tag,
-              entityIds: selectedEntityIds(selection),
+              entityIds: selectedEntityIds(selection, entities),
               ...(scaleValue === undefined ? {} : { scale: scaleValue }),
               ...(offsetValue === undefined ? {} : { offset: offsetValue }),
             });
