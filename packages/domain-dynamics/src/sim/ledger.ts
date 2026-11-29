@@ -13,6 +13,8 @@ interface LedgerEntryData {
   readonly kind: LedgerKind | 'friction_damping' | 'friction' | 'stop' | 'propeller' | 'kinetic' | 'potential' | 'external_work';
   /** J at the end of the run (signed: regeneration and a falling potential are negative). */
   readonly joules: number;
+  /** J accumulated up to each recorded sample (same grid as the poses); with a series request, on the entries the engine records per step (motors, transmissions, friction, stops). */
+  readonly cumulativeJ?: number[];
 }
 
 export interface LedgerData {
@@ -33,16 +35,29 @@ const last = (values: readonly number[] | undefined): number => values?.[values.
  * The ledger of a run with energy recording and actuators or engine-measured heat (transmissions, friction models, end stops), or null.
  * The heat entries are part of `energy.dissipatedJ`: they are listed apart from the 'joints' line (damping and constant friction).
  */
-export function ledgerOf(layout: ActuatorBlock['ledgerLayout'], trace: SimulationTrace, energy: EnergyData | undefined): LedgerData | null {
+export function ledgerOf(
+  layout: ActuatorBlock['ledgerLayout'],
+  trace: SimulationTrace,
+  energy: EnergyData | undefined,
+  withSeries = false,
+): LedgerData | null {
   const recorded = trace.ledger ?? [];
   if ((trace.ledger === undefined && trace.heat === undefined) || energy === undefined) return null;
   const { inputWorkJ, propellerWorkJ } = energy;
   if (inputWorkJ === undefined || propellerWorkJ === undefined) return null;
-  const entries: LedgerEntryData[] = layout.map((entry, k) => ({ element: entry.element, kind: entry.kind, joules: last(recorded[k]) }));
+  const cumulative = (series: readonly number[] | undefined): { cumulativeJ?: number[] } =>
+    withSeries && series !== undefined ? { cumulativeJ: [...series] } : {};
+  const entries: LedgerEntryData[] = layout.map((entry, k) => ({
+    element: entry.element,
+    kind: entry.kind,
+    joules: last(recorded[k]),
+    ...cumulative(recorded[k]),
+  }));
   const heatEntries: LedgerEntryData[] = (trace.heat?.layout ?? []).map((entry, k) => ({
     element: entry.element,
     kind: entry.kind,
     joules: last(trace.heat?.joules[k]),
+    ...cumulative(trace.heat?.joules[k]),
   }));
   const heatTotal = last(heatSeries(trace));
   const sum = (kind: LedgerKind): number =>

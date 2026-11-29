@@ -44,6 +44,8 @@ export interface SimulateParams {
   readonly reactions?: ReactionMode | undefined;
   readonly energy?: boolean | undefined;
   readonly crankAxis?: string | undefined;
+  readonly driveSeries?: boolean | undefined;
+  readonly ambientC?: number | undefined;
 }
 
 type Success = {
@@ -289,7 +291,15 @@ function reportRun(plan: Plan, attempt: Success, halvings: number): CommandResul
   const hasDrives = Object.keys(dynamics.drives ?? {}).length > 0;
   const driven =
     hasDrives && built.drives.length > 0
-      ? driveReport(built.drives, built.model.actuators?.ledgerLayout ?? [], trace, base.energy, timestep, params.detail === 'drives')
+      ? driveReport(
+          built.drives,
+          built.model.actuators?.ledgerLayout ?? [],
+          trace,
+          base.energy,
+          timestep,
+          params.detail === 'drives' || (params.detail === 'poses' && params.driveSeries === true),
+          params.ambientC,
+        )
       : null;
   const residual = trace.loopResidual ?? 0;
   const tier = residualTier(residual, settings.loopResidualPassM, settings.loopResidualFailM);

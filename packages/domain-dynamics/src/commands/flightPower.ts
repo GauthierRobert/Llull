@@ -8,7 +8,7 @@ import type { DcMotorDatasheet } from '@core/model/drives';
 import { idOrNext } from '@lib/explicitId';
 import { checkMotorData } from '../sim/actuators/motorData';
 import { escMapProblem, ocvProblem } from '../flight/powerDocument';
-import { DEFAULT_MOTOR_AMBIENT_C } from '../flight/powerBlock';
+import { DEFAULT_MOTOR_AMBIENT_C } from '../sim/actuators/thermal';
 import { flightOf, idTakenInDynamicsOrFlight } from '../flight/model';
 import type { FlightBattery, FlightPowertrain } from '../flight/powerModel';
 import { dynamicsOf } from './bodies';

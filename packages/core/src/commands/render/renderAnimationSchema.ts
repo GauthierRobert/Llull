@@ -15,6 +15,14 @@ const sourceSchema = z.discriminatedUnion('kind', [
       .describe(
         "Integration step in seconds (as simulate_motion). Default: simulate_motion's own rule. Every step is recorded while the run fits 6001 samples.",
       ),
+    ambientC: z
+      .number()
+      .min(-60)
+      .max(150)
+      .optional()
+      .describe(
+        'Ambient temperature the windingTemperature readout / plot starts from, C (as simulate_motion and plot_simulation). Default 25.',
+      ),
     playbackRate: z
       .number()
       .positive()
@@ -170,7 +178,33 @@ export const renderAnimationParams = z.object({
         .max(8)
         .optional()
         .describe(
-          'Up to 8 quantities shown as "name = value unit" bottom left and listed in data.timeline[k].readouts: simulation: joint ids (deg or document units) and rigid body ids (their centre of mass as id.x, id.y, id.z); sweep: joint ids and parameter names; clips: clip ids (animate).',
+          'Up to 8 quantities shown as "name = value unit" bottom left and listed in data.timeline[k].readouts: simulation: joint ids (deg or document units), rigid body ids (their centre of mass as id.x, id.y, id.z), drive quantities "<motorId>.<quantity>" with quantity current (A), voltage (V), torque (N·m on the driven joint), shaftTorque (N·m), speed (rpm at the shaft), power (W electrical), mechanicalPower (W) or windingTemperature (C, thermal network from the source ambientC, default 25 C; motors with thermal data) for a datasheet motor with a drive, and cumulative energy "ledger.<kind>" (J: copper, electrical_input, transmission_loss, … or "ledger.<element>/<kind>"; sums the elements of that kind). Unknown ids are MOV_UNKNOWN_ID; sweep: joint ids and parameter names; clips: clip ids (animate).',
+        ),
+      plot: z
+        .object({
+          quantities: z
+            .array(z.string())
+            .min(1)
+            .max(3)
+            .describe(
+              'Up to 3 quantities (same ids as readouts, plus "<body>.x|y|z"): each gets its own band with its own value axis; a torque band draws the motor\'s continuous and peak torque limit lines, a windingTemperature band the maximum winding temperature.',
+            ),
+          heightPx: z
+            .number()
+            .optional()
+            .describe(
+              'Strip height in pixels, default 160, even, clamped to between min(40 px, 40 % of the frame height) and 40 % of the frame height, so a frame under 100 px tall gets a strip under 40 px. The canvas grows by this height (data.height includes it).',
+            ),
+        })
+        .optional()
+        .describe(
+          'Synced plot strip under every frame (simulation source only): the whole run of each quantity on a shared time axis 0..source duration with a cursor at the frame time. Details in data.plot.',
+        ),
+      truth: z
+        .boolean()
+        .optional()
+        .describe(
+          'Draw the truth badge bottom right (simulation source only): the verdict of one check_motion_truth (level quick) run on this document, "trusted", "plausible", "NOT TRUSTED" or "not run" when the check could not run; the full result is in data.truth. Costs two more simulations. Default false.',
         ),
       highlight: z
         .enum(['moving', 'none'])

@@ -73,7 +73,7 @@ export const simulateMotion = defineCommand({
       .enum(['summary', 'series', 'poses', 'drives'])
       .optional()
       .describe(
-        '"summary" (default), "series", "poses", or "drives" (everything of "series" + per-sample series of every datasheet motor + the energy ledger).',
+        '"summary" (default), "series", "poses" (series + body poses; with `driveSeries` true and datasheet motors also data.drives[id].series, .limits and, with energy, the per-sample ledger data.ledger.entries[].cumulativeJ), or "drives" (everything of "series" + per-sample series of every datasheet motor + the energy ledger).',
       ),
     reactions: z
       .enum(['off', 'peaks', 'series'])
@@ -85,6 +85,18 @@ export const simulateMotion = defineCommand({
       .describe(
         'Add the energy balance: data.energy (kinetic, potential = gravity + joint springs relative to the start pose, total, energy dissipated by joint damping / friction, largest departure of the total from its initial value as a fraction of the peak energy) and, with detail "series", data.series.energy per sample. Also inputWorkJ (work of motors, speed governors and cylinder gas pressure), propellerWorkJ (absorbed by propellers) and balanceErrorJ = initial total + input - dissipated - propellers - final total (zero when every energy flow is counted). Default false, except true when a joint or an add_spring has a spring. A lossless mechanism keeps its total constant (conservation check); damping makes it decay by data.energy.dissipatedJ.',
       ),
+    driveSeries: z
+      .boolean()
+      .optional()
+      .describe(
+        'With detail "poses": also return data.drives[id].series (per-sample motor series and winding temperature), .limits and, with `energy`, the per-sample ledger (entries[].cumulativeJ). Default false (detail "drives" always includes them).',
+      ),
+    ambientC: z
+      .number()
+      .min(-60)
+      .max(150)
+      .optional()
+      .describe('Ambient temperature the recorded winding temperature series starts from, C (as plot_simulation). Default 25.'),
     crankAxis: z
       .string()
       .optional()
