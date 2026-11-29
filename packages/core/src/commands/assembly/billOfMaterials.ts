@@ -6,7 +6,8 @@ import type { Quantity } from '../../model/quantity';
 import type { CommandResult, ExecutionContext } from '../types';
 import { defineCommand, z } from '../schema';
 import { report } from '../noop';
-import { decodedTransforms, memberAsInstance } from '../../geometry/instanceArrays';
+import { arrayPrototypeInstance, decodedTransforms } from '../../geometry/instanceArrays';
+import { liveMemberCount } from '../../model/instanceArray';
 import { type MaterialRow, instanceMass, materialRows, unassignedSolidCount } from './bomMaterials';
 
 /** One row in the bill of materials output. */
@@ -176,8 +177,8 @@ export const billOfMaterials = defineCommand({
     };
     for (const entity of Object.values(doc.entities)) if (entity.kind === 'instance') addEntry(entity, 1);
     for (const array of Object.values(doc.instanceArrays ?? {})) {
-      const first = decodedTransforms(array) === null ? null : memberAsInstance(array, 0);
-      if (first !== null) addEntry(first, array.count);
+      const first = decodedTransforms(array) === null ? null : arrayPrototypeInstance(array);
+      if (first !== null && liveMemberCount(array) > 0) addEntry(first, liveMemberCount(array));
     }
     const quantityOf = (entries: readonly WeightedInstance[]): number => entries.reduce((sum, { weight }) => sum + weight, 0);
     const rows: BomRow[] = [...byComponent].map(([componentId, instances]) => {

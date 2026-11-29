@@ -214,7 +214,7 @@ export const explodeInstance = defineCommand({
         'explode_instance',
         'INSTANCE_ARRAY_MEMBER',
         `"${id}" is a member of an instance array, not a stored instance`,
-        'a member has no entity to replace; explode an instance entity, or place the part with insert_instance',
+        'a member has no entity to replace: detach_array_instances { arrayId, members: [index] } turns it into an instance, then explode_instance on the new id (affected[0])',
         [id],
         ['id'],
       );

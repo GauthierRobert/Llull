@@ -8,7 +8,7 @@
 import { instanceMemberId, type InstanceArray } from '../../model/instanceArray';
 import type { CadDocument } from '../../model/types';
 import { faceColorsOf } from '../../geometry/faceColors';
-import { decodedTransforms, memberAsInstance, memberPlacement } from '../../geometry/instanceArrays';
+import { arrayPrototypeInstance, decodedTransforms, memberPlacement } from '../../geometry/instanceArrays';
 import type { MemberSelection } from './arrayMembers';
 import { InstanceTransforms } from './gltfInstancing';
 import { appearanceOf, partsOfSolid, type InstanceBucket } from './gltfScene';
@@ -26,7 +26,7 @@ export function withPrototypeProbes(
   const entities = { ...doc.entities };
   const ids: string[] = [];
   for (const array of covered.keys()) {
-    const first = memberAsInstance(array, 0);
+    const first = arrayPrototypeInstance(array);
     if (first === null) continue;
     entities[first.id] = first;
     ids.push(first.id);

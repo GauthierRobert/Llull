@@ -224,7 +224,9 @@ function isMemberRef(arrays: Record<string, unknown>, id: string): boolean {
   const member = parseInstanceMemberId(id);
   if (member === null || !Object.hasOwn(arrays, member.arrayId)) return false;
   const array = arrays[member.arrayId];
-  return isRecord(array) && typeof array['count'] === 'number' && member.index < array['count'];
+  if (!isRecord(array) || typeof array['count'] !== 'number' || member.index >= array['count']) return false;
+  const omitted = array['omitted'];
+  return !(Array.isArray(omitted) && omitted.includes(member.index));
 }
 
 export function validateDocumentValues(v: Record<string, unknown>): string[] {

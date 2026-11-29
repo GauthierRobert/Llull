@@ -4,6 +4,7 @@
  * @invariant an array whose table does not decode contributes nothing (no throw); order = array record order, then table order
  */
 
+import { liveMemberCount } from '../model/instanceArray';
 import type { CadDocument, InstanceEntity } from '../model/types';
 import type { Bounds } from './bounds';
 import { boundsOfPlacedCorners, instanceLocalCorners, mergeBounds } from './bounds';
@@ -39,7 +40,7 @@ export function instanceArraysBounds(doc: CadDocument, memberView?: (member: Ins
 /** Members of the decodable arrays of `doc`. */
 export function instanceArrayMemberCount(doc: CadDocument): number {
   let total = 0;
-  for (const array of Object.values(doc.instanceArrays ?? {})) if (decodedTransforms(array) !== null) total += array.count;
+  for (const array of Object.values(doc.instanceArrays ?? {})) if (decodedTransforms(array) !== null) total += liveMemberCount(array);
   return total;
 }
 

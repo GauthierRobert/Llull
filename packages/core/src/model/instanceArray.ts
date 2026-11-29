@@ -15,7 +15,8 @@ export const INSTANCE_ARRAY_ENCODINGS = ['f64le-base64'] as const;
 
 /**
  * @invariant `transforms` decodes to exactly `count x INSTANCE_STRIDE` finite float64 (little endian); `componentId` is in `doc.components`;
- *   `layerId` is in `doc.layers`; the record is never mutated (an edit replaces it)
+ *   `layerId` is in `doc.layers`; the record is never mutated (an edit replaces it); `omitted` is sorted, unique, integers in [0, count) and
+ *   fewer than `count` (removed members are tombstones: the table bytes and every other member index stay, so `<arrayId>#<i>` refs hold across replay)
  */
 export interface InstanceArray {
   readonly id: string;
@@ -27,9 +28,14 @@ export interface InstanceArray {
   /** Per-axis scale of every member (as `InstanceEntity.scale`). Default [1, 1, 1]. */
   readonly scale?: Vec3;
   readonly count: number;
+  /** Indices of removed members (delete / detach), ascending. Absent = none. Readers skip these rows; `liveMemberCount` = count - omitted. */
+  readonly omitted?: readonly number[];
   readonly encoding: (typeof INSTANCE_ARRAY_ENCODINGS)[number];
   readonly transforms: string;
 }
+
+/** Members of `array` still present (`count` minus the omitted rows). */
+export const liveMemberCount = (array: Pick<InstanceArray, 'count' | 'omitted'>): number => array.count - (array.omitted?.length ?? 0);
 
 /** Id of member `index` of array `arrayId` (what `planScene`, `render_stats` and picks show): `<arrayId>#<index>`. */
 export const instanceMemberId = (arrayId: string, index: number): string => `${arrayId}#${index}`;

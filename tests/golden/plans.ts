@@ -1218,6 +1218,14 @@ export const plans: Record<string, GoldenAction[]> = {
     ...CUBE_COMPONENT,
     { command: 'add_instance_array', params: { componentId: 'comp-cube', counts: [3, 2, 2], step: [2, 2, 3], rotation: [0, 0, 0.5] } },
   ],
+  // VIS1-3: members of an instance array detached, moved and deleted by `<arrayId>#<i>` refs (tombstones: indices never shift; arr-3.1 = step 3 of this plan)
+  instance_array_member_edit: [
+    ...CUBE_COMPONENT,
+    { command: 'add_instance_array', params: { componentId: 'comp-cube', counts: [5, 1, 1], step: [3, 0, 0] } },
+    { command: 'detach_array_instances', params: { arrayId: 'arr-3.1', members: [1] } },
+    { command: 'move_entities', params: { ids: ['arr-3.1#3'], delta: [0, 2, 0] } },
+    { command: 'delete_entities', params: { ids: ['arr-3.1#0', 'arr-3.1#4'] } },
+  ],
   // RV-M8: keyframes on a part, a light and a camera, and a seeded scatter over a ground slab (one array per scale bucket)
   motion_keyframes_scatter: [
     { command: 'add_box', params: { size: [60, 60, 2], position: [0, 0, 0] }, as: 'ground' },

@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { instanceLocalCorners } from '@core/geometry/bounds';
 import { solidTriangles } from '@core/geometry/solidTriangles';
-import { decodedTransforms } from '@core/geometry/instanceArrays';
+import { decodedTransforms, omittedMembers } from '@core/geometry/instanceArrays';
 import { componentSolids } from '@core/geometry/componentSolids';
 import type { InstanceArray } from '@core/model/instanceArray';
 import type { CadDocument, Entity } from '@core/model/types';
@@ -21,7 +21,7 @@ import { motionCamera, planCameraOf } from '../plant/plantPlanCamera';
 import type { PlanCamera } from '@core/geometry/renderPlanCamera';
 import { ArrayTierMesh } from './ArrayTierMesh';
 import { selectedMemberIndices } from './arrayTint';
-import { assignMemberTiers, groupTiers, memberShape } from './arrayVisibility';
+import { assignMemberTiers, cullOmitted, groupTiers, memberShape } from './arrayVisibility';
 
 interface ChildGeometry {
   readonly full: THREE.BufferGeometry;
@@ -85,8 +85,8 @@ function ArrayDraw({ array, document, camera, onPickMember }: ArrayDrawProps): R
         ? new Uint8Array(array.count)
         : assignMemberTiers(table, array.count, shape, camera, { hasCoarse: geometries.hasCoarse, held: held.current });
     held.current = tiers;
-    return groupTiers(tiers);
-  }, [table, shape, camera, array.count, geometries]);
+    return groupTiers(cullOmitted(tiers, omittedMembers(array)));
+  }, [table, shape, camera, array, geometries]);
   const dropped = grouped?.dropped ?? 0;
   useEffect(() => {
     if (dropped > 0) console.warn(`[viewport] instance array ${array.id}: ${dropped} visible members over the drawn cap are not drawn`);

@@ -17,8 +17,8 @@ import { sheetTriangles } from '../../../geometry/nurbsSurface';
 import { faceColorMesh, faceColorsOf, faceColorTriangles } from '../../../geometry/faceColors';
 import { boxUv } from '../../../geometry/finishMaps';
 import { facetNormal } from '../../../geometry/tessellation';
-import { decodedTransforms } from '../../../geometry/instanceArrays';
-import { INSTANCE_STRIDE } from '../../../model/instanceArray';
+import { decodedTransforms, omittedMembers } from '../../../geometry/instanceArrays';
+import { INSTANCE_STRIDE, liveMemberCount } from '../../../model/instanceArray';
 import { PATH_TRACE_INSTANCE_STRIDE } from '../../../model/pathTrace';
 import type { Triangle } from '../../../geometry/triangles';
 import { creasedNormals, DEFAULT_METALNESS, DEFAULT_ROUGHNESS } from '../../exchange/gltfScene';
@@ -286,7 +286,7 @@ class GeometryBuilder {
         const child = component?.entities[id];
         return child !== undefined && child.kind !== 'instance' && (is3D(child) || isSheet(child));
       }).length;
-      rows += array.count * solids;
+      rows += liveMemberCount(array) * solids;
     }
     return rows > this.limits.maxInstances;
   }
@@ -303,7 +303,9 @@ class GeometryBuilder {
       const table = decodedTransforms(array);
       if (component === undefined || table === null) continue;
       const look = { materialId: array.materialId, color: array.color };
+      const omitted = omittedMembers(array);
       for (let index = 0; index < array.count && !this.overBudget; index += 1) {
+        if (omitted.has(index)) continue;
         const at = index * INSTANCE_STRIDE;
         const position: Vec3 = [table[at] as number, table[at + 1] as number, table[at + 2] as number];
         const rotation: Vec3 = [table[at + 3] as number, table[at + 4] as number, table[at + 5] as number];

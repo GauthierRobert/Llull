@@ -1,18 +1,27 @@
 // Selection actions shared by toolbar, shortcuts and properties panel: gather params → dispatch.
 
-import { selectedEntityIds } from '@core/model/instanceArray';
+import { parseInstanceMemberId, selectedEntityIds } from '@core/model/instanceArray';
+import { isSelectableRef } from '@core/geometry/instanceArrays';
 import type { Vec3 } from '@core/model/types';
 import { buildingElementOf } from '@aec/index';
 import { rotatedEntityBounds } from '@core/geometry/rotatedBounds';
 import { useStore, useViewportStore } from '@ui/store';
 import { isEntityOnLockedLayer } from '@ui/viewport/entityVisibility';
 
-/** Selected ids whose layer is not locked (a locked layer can still hold a stale selection). */
-function editableSelection(): string[] {
-  const { selection, entities, layers } = useStore.getState().document;
-  return selectedEntityIds(selection, entities).filter((id) => {
+/**
+ * Selected ids whose layer is not locked (a locked layer can still hold a stale selection). `withMembers`: instance-array member refs
+ * `<arrayId>#<i>` stay (delete_entities / move_entities accept them; the other commands do not), judged by their array's layer.
+ */
+function editableSelection(withMembers = false): string[] {
+  const { document } = useStore.getState();
+  const { selection, entities, layers } = document;
+  const ids = withMembers ? selection.filter((id) => isSelectableRef(document, id)) : selectedEntityIds(selection, entities);
+  return ids.filter((id) => {
     const entity = entities[id];
-    return entity === undefined || !isEntityOnLockedLayer(entity, layers);
+    if (entity !== undefined) return !isEntityOnLockedLayer(entity, layers);
+    const member = parseInstanceMemberId(id);
+    const layerId = member === null ? undefined : document.instanceArrays?.[member.arrayId]?.layerId;
+    return layerId === undefined || layers[layerId]?.locked !== true;
   });
 }
 
@@ -38,7 +47,7 @@ const DUPLICATE_GAP = 1.5; // document units
 /** Selection split into building elements (owning generated geometry) and plain entities; null when empty. */
 function partitionSelection(): { elementIds: string[]; entityIds: string[] } | null {
   const { document } = useStore.getState();
-  const editable = editableSelection();
+  const editable = editableSelection(true);
   if (editable.length === 0) return null;
   const elementIds = new Set<string>();
   const entityIds: string[] = [];

@@ -13,9 +13,9 @@ import { MAX_GLTF_INSTANCES, MAX_IMPORT_BODIES, MAX_IMPORT_TRIANGLES } from '../
 import { entityToTriangles, withFullResolution } from '../../geometry/entityTriangles';
 import type { MeshAssetPort } from '../../geometry/mesh/assets';
 import type { InstanceArray } from '../../model/instanceArray';
-import { instanceMemberId, parseInstanceMemberId } from '../../model/instanceArray';
+import { instanceMemberId, liveMemberCount, parseInstanceMemberId } from '../../model/instanceArray';
 import type { CadDocument, Entity } from '../../model/types';
-import { decodedTransforms, memberAsInstance } from '../../geometry/instanceArrays';
+import { arrayPrototypeInstance, decodedTransforms, isLiveMember, memberAsInstance, omittedMembers } from '../../geometry/instanceArrays';
 
 /** Most triangles one export of expanded instance-array members may write (the import ceiling: a file this command writes can be read back). */
 export const MAX_ARRAY_EXPORT_TRIANGLES = MAX_IMPORT_TRIANGLES;
@@ -44,13 +44,13 @@ function resolveRequests(doc: CadDocument, requested: readonly string[]): Reques
     if (Object.hasOwn(arrays, id)) return { array: arrays[id] as InstanceArray, index: null };
     const member = parseInstanceMemberId(id);
     const array = member !== null && Object.hasOwn(arrays, member.arrayId) ? arrays[member.arrayId] : undefined;
-    return member !== null && array !== undefined && member.index < array.count ? { array, index: member.index } : { pass: id };
+    return member !== null && array !== undefined && isLiveMember(array, member.index) ? { array, index: member.index } : { pass: id };
   });
 }
 
 /** Triangles of one member of `array` (full-resolution assets), the prototype every member repeats. */
 function prototypeTriangles(doc: CadDocument, array: InstanceArray, assets: MeshAssetPort | null | undefined): number {
-  const first = memberAsInstance(array, 0);
+  const first = arrayPrototypeInstance(array);
   if (first === null) return 0;
   const scratch = withFullResolution({ ...doc, entities: { ...doc.entities, [first.id]: first } }, [first.id], assets);
   return entityToTriangles(first, scratch).length;
@@ -102,8 +102,9 @@ export interface MemberSelection {
   indices(): Iterable<number>;
 }
 
-function* allIndices(count: number): Generator<number> {
-  for (let i = 0; i < count; i++) yield i;
+function* allIndices(array: InstanceArray): Generator<number> {
+  const omitted = omittedMembers(array);
+  for (let i = 0; i < array.count; i++) if (!omitted.has(i)) yield i;
 }
 
 /** The members an export of `requested` covers: the selection per decodable array, the arrays left out for an undecodable table, and the resolved requests. */
@@ -131,7 +132,10 @@ export function coveredMembers(
   }
   const wanted = new Map<InstanceArray, MemberSelection>();
   for (const [array, { all, indices }] of picked)
-    wanted.set(array, all ? { size: array.count, indices: () => allIndices(array.count) } : { size: indices.size, indices: () => indices });
+    wanted.set(
+      array,
+      all ? { size: liveMemberCount(array), indices: () => allIndices(array) } : { size: indices.size, indices: () => indices },
+    );
   return { wanted, skipped, requests };
 }
 
@@ -197,7 +201,7 @@ export function expandInstanceArrays(
         if ('pass' in request) return [request.pass];
         if (!wanted.has(request.array)) return [];
         return request.index === null
-          ? Array.from({ length: request.array.count }, (_, i) => instanceMemberId(request.array.id, i))
+          ? [...allIndices(request.array)].map((i) => instanceMemberId(request.array.id, i))
           : [instanceMemberId(request.array.id, request.index)];
       })
     : undefined;

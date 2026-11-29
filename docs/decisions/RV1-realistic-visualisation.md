@@ -303,6 +303,11 @@ RV-M4 (`src/ui/viewport/3d/instanceArray/`, effects chain):
     reference when the array exists and index < count, drops and names the rest; load keeps a valid one in `selection` and refuses a stale
     one like any dangling id. Tools that resolve ids through `doc.entities` skip references (they are not entities). A click selects the
     member (shift / ctrl toggles), the viewport tints selected (warm) and hovered (light) members through the tier mesh's `instanceColor`.
+  - As built (VIS1-3, 2026-11-29): `delete_entities` and `move_entities` accept member references (delete tombstones the member in
+    `InstanceArray.omitted`; move detaches it into an `instance` entity, moves that, and the selection now holds the new instance id); the UI
+    Delete / arrow move dispatch them with the refs (members of a locked layer are skipped). `detach_array_instances` promotes members explicitly.
+    Other member indices never shift (tombstones, not re-packing), so refs in step params and review stay valid across replay; `rotate`,
+    `duplicate_entities` and the other entity tools still ignore members. Design and the reader list: VIS1 Next steps 3.
   - Nested instances in an array component: the viewport bakes them into solids of the component frame (`componentSolids`, depth 8, the
     nested instance's material filling solids without one); `render_realistic` and USD export already recursed; bounds and `planScene`
     count one member per array slot as before.
