@@ -57,4 +57,5 @@ export interface CommandMapCore {
   sun_position: { dateTime?: string | undefined; latitudeDeg?: number | undefined; longitudeDeg?: number | undefined; northAngleDeg?: number | undefined };
   ungroup_entities: { groupId: string };
   update_layer: { id: string; name?: string | undefined; visible?: boolean | undefined; locked?: boolean | undefined; color?: string | undefined; linetype?: "continuous" | "dashed" | "hidden" | "center" | "phantom" | "dot" | "dashdot" | undefined; lineweight?: "default" | number | undefined; linetypeScale?: number | undefined; plot?: boolean | undefined };
+  upgrade_document: { to?: "joined-sweep-faces" | undefined };
 }
