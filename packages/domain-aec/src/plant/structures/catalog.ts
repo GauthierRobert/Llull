@@ -14,6 +14,7 @@ import { addLadder } from './ladder/addLadder';
 import { updateLadder } from './ladder/updateLadder';
 import { addSpiralStair } from './radial/addSpiralStair';
 import { addWinderStair } from './radial/addWinderStair';
+import { updateRadialStair } from './radial/updateRadialStair';
 import { addSteelStair } from './stair/addSteelStair';
 import { updateSteelStair } from './stair/updateSteelStair';
 import { addRailing } from './railing/addRailing';
@@ -40,6 +41,7 @@ export const structuresCommands = commandCatalog(
   updateSteelStair,
   addWinderStair,
   addSpiralStair,
+  updateRadialStair,
   addAccessPlatform,
   addCircularAccessPlatform,
   updateAccessPlatform,

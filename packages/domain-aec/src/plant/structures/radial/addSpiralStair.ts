@@ -1,13 +1,10 @@
 import { defineCommand, vec3, z } from '@core/commands/schema';
 import type { CommandResult } from '@core/commands/types';
-import { fromMm, toMm } from '@core/model/units';
 import { levelIdParam } from '../../../building/levelParams';
-import { round } from '../../../shared/numeric';
-import { findProfile } from '../../../steel/profiles';
 import { refuse } from '../codes';
-import { stringerAndTread, type Fail } from '../stair/steelStairPhases';
-import { spiralGeometry } from './radialLayout';
-import { commitRadial, riseFor } from './radialCommit';
+import type { Fail } from '../stair/steelStairPhases';
+import { commitRadial } from './radialCommit';
+import { resolveSpiral } from './radialResolve';
 
 /**
  * @affects creates 1 radialStair element (form spiral): a centre column and sector treads as entities on layer S-STAR
@@ -52,61 +49,8 @@ export const addSpiralStair = defineCommand({
   }),
   run: (doc, params): CommandResult => {
     const fail: Fail = (code, message, paths = [], ids = []) => refuse(doc, 'add_spiral_stair', code, message, ids, paths);
-    const invalid = (message: string, paths: string[] = []): CommandResult => fail('STA_INVALID_GEOMETRY', message, paths);
-    const profile = findProfile(params.columnProfile);
-    if (profile === undefined) return invalid(`unknown column profile '${params.columnProfile}' (list_steel_profiles)`, ['columnProfile']);
-    if (profile.family !== 'CHS')
-      return invalid(`column profile ${profile.name} is a ${profile.family}: a spiral stair needs a CHS column`, ['columnProfile']);
-    const defaulted: string[] = [];
-    const parts = stringerAndTread({ tread: params.tread }, fail, defaulted);
-    if (!parts.ok) return parts.result;
-    const innerRadius = fromMm(doc, profile.h / 2);
-    if (!(params.outerRadius > innerRadius))
-      return invalid(`outerRadius ${params.outerRadius} must exceed the column radius ${round(innerRadius, 4)} (${profile.name})`, [
-        'outerRadius',
-      ]);
-    const rise = riseFor(doc, params.rise, params.riserMax, 2, invalid);
-    if (!rise.ok) return rise.result;
-    const { riserCount, riserHeight } = rise;
-    const angle = params.angle === undefined ? 0 : params.angle;
-    const sign = params.turn === 'left' ? 1 : -1;
-    const geometry = spiralGeometry({
-      start: params.start,
-      angle,
-      sign,
-      innerRadius,
-      outerRadius: params.outerRadius,
-      treadAngle: params.treadAngle,
-      riserCount,
-      riserHeight,
-    });
-    const treadDeg = (params.treadAngle * 180) / Math.PI;
-    const totalDeg = treadDeg * (riserCount - 1);
-    return commitRadial(doc, {
-      form: 'spiral',
-      name: 'add_spiral_stair',
-      start: params.start,
-      angle,
-      rise: params.rise,
-      riserCount,
-      riserHeight,
-      width: params.outerRadius - innerRadius,
-      turn: params.turn,
-      profile: profile.name,
-      tread: parts.value.tread,
-      levelId: params.levelId,
-      geometry,
-      sector: { innerRadius, outerRadius: params.outerRadius, treadAngle: params.treadAngle },
-      defaulted,
-      extra: {
-        columnRadiusMm: round(profile.h / 2, 3),
-        walkingWidthMm: round(toMm(doc, params.outerRadius - innerRadius), 3),
-        treadAngleDeg: round(treadDeg, 4),
-        totalTurnDeg: round(totalDeg, 4),
-        risePerTurnMm: round(toMm(doc, riserHeight) * (360 / treadDeg), 3),
-        outerArcMm: round(toMm(doc, params.outerRadius) * params.treadAngle, 3),
-      },
-      extraSummary: `column ${profile.name}, ${round(treadDeg, 2)} deg per tread, ${round(totalDeg, 1)} deg in total, turn ${params.turn}`,
-    });
+    const resolved = resolveSpiral(doc, params, fail);
+    if (!resolved.ok) return resolved.result;
+    return commitRadial(doc, { ...resolved.value, name: 'add_spiral_stair', levelId: params.levelId });
   },
 });
