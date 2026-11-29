@@ -16,7 +16,9 @@ export const entityIdsField = z
   .optional()
   .describe(
     'Array of entity ids to include in the export. Omit (or pass []) to export ALL ' +
-      '3D solid entities in the document. 2D and unknown ids are silently skipped.',
+      '3D solid entities in the document. 2D and unknown ids are silently skipped. Instance-array ids (every member) and member references ' +
+      '"<arrayId>#<i>" (one member) are accepted; each member is written as its own body, and an export over 1,000,000 members (or the triangle ceiling) ' +
+      'is refused with EXPORT_ARRAY_BUDGET before anything is built.',
   );
 
 /** Single-token OBJ object name: whitespace and control characters would split or inject records. */

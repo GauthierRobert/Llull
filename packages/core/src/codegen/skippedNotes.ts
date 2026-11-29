@@ -5,7 +5,6 @@ import { settleBudgetProblem } from '../geometry/subd/settle';
 import { isCurve3D, isSheet } from '../model/curveKinds';
 import { isSceneObject } from '../model/sceneKinds';
 
-/** Curves and surface sheets have no solid to rebuild: say so instead of dropping them silently. */
 /** One note per subdivision solid whose semi-sharp settling was clamped to the quad budget (its leftover sharpness is exported as infinite). */
 export function settleClampNotes(doc: CadDocument): string[] {
   return doc.order.flatMap((id) => {
@@ -28,6 +27,7 @@ export function skippedSceneNote(doc: CadDocument): string[] {
     : [`not exported to code (lights and cameras are scene objects with no geometry): ${skipped.join(', ')}.`];
 }
 
+/** Curves and surface sheets have no solid to rebuild: say so instead of dropping them silently. */
 export function skippedSurfaceNote(doc: CadDocument): string[] {
   const skipped = doc.order.filter((id) => {
     const entity = doc.entities[id];

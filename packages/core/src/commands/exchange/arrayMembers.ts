@@ -3,6 +3,7 @@
  * so every exporter reads them like any placed instance (full-resolution assets, exact re-tessellation, per-body naming). Nothing is stored.
  * @invariant the member of `<arrayId>#<i>` is the same placed body as `memberAsInstance` / the viewport draws; an array whose table is undecodable is skipped, counted
  * @invariant display-mesh: the prototype triangles are only counted for the budget (full-resolution assets, withFullResolution); the exporters write the geometry
+ * @invariant members are counted from the request (no index list is built before the budget); a gpu bucket counts once per component child
  * @invariant a selection whose expansion exceeds MAX_ARRAY_EXPORT_TRIANGLES or MAX_GLTF_INSTANCES is refused BEFORE any member is built (the prototype is tessellated once)
  */
 
@@ -28,6 +29,8 @@ export interface ArrayExpansion {
   readonly memberCount: number;
   /** Arrays left out because their transform table cannot be decoded. */
   readonly skippedArrays: number;
+  /** The covered members of the arrays `exclude` took out of the expansion (the caller draws them itself). */
+  readonly excluded: ReadonlyMap<InstanceArray, MemberSelection>;
 }
 
 /** One requested id: left to the exporter, or an instance-array reference (a whole array, or one member of it). */
@@ -93,17 +96,27 @@ export function arrayBudgetRefusal(
   );
 }
 
-/** The members an export of `requested` covers: indices wanted per decodable array, the arrays left out for an undecodable table, and the resolved requests. */
+/** The members of one array an export covers: how many (known without listing them) and their indices in order. */
+export interface MemberSelection {
+  readonly size: number;
+  indices(): Iterable<number>;
+}
+
+function* allIndices(count: number): Generator<number> {
+  for (let i = 0; i < count; i++) yield i;
+}
+
+/** The members an export of `requested` covers: the selection per decodable array, the arrays left out for an undecodable table, and the resolved requests. */
 export function coveredMembers(
   doc: CadDocument,
   requested: readonly string[] | undefined,
-): { wanted: Map<InstanceArray, Set<number>>; skipped: Set<InstanceArray>; requests: Request[] } {
+): { wanted: Map<InstanceArray, MemberSelection>; skipped: Set<InstanceArray>; requests: Request[] } {
   const requests: Request[] =
     requested !== undefined && requested.length > 0
       ? resolveRequests(doc, requested)
       : Object.values(doc.instanceArrays ?? {}).map((array) => ({ array, index: null }));
-  /** Member indices wanted per usable array (a Set keeps insertion order and drops repeats). */
-  const wanted = new Map<InstanceArray, Set<number>>();
+  /** Per usable array: the whole array, or the distinct member indices asked for (no index list is built for a whole array). */
+  const picked = new Map<InstanceArray, { all: boolean; indices: Set<number> }>();
   const skipped = new Set<InstanceArray>();
   for (const request of requests) {
     if (!('array' in request)) continue;
@@ -111,16 +124,20 @@ export function coveredMembers(
       skipped.add(request.array);
       continue;
     }
-    const set = wanted.get(request.array) ?? new Set<number>();
-    wanted.set(request.array, set);
-    if (request.index !== null) set.add(request.index);
-    else for (let i = 0; i < request.array.count; i++) set.add(i);
+    const entry = picked.get(request.array) ?? { all: false, indices: new Set<number>() };
+    picked.set(request.array, entry);
+    if (request.index === null) entry.all = true;
+    else entry.indices.add(request.index);
   }
+  const wanted = new Map<InstanceArray, MemberSelection>();
+  for (const [array, { all, indices }] of picked)
+    wanted.set(array, all ? { size: array.count, indices: () => allIndices(array.count) } : { size: indices.size, indices: () => indices });
   return { wanted, skipped, requests };
 }
 
 /**
- * The arrays an export covers, expanded into member entities on a scratch document (see the file header). `exclude` leaves arrays out (the caller draws them itself).
+ * The arrays an export covers, expanded into member entities on a scratch document (see the file header). `exclude` leaves arrays out (the caller draws them
+ * itself; they come back in `excluded`) and each of their members counts `excludedWeight` times against the member budget (instances written).
  * Returns a refusal when the expansion is over budget; the document is returned as is when there is nothing to expand.
  */
 export function expandInstanceArrays(
@@ -128,7 +145,11 @@ export function expandInstanceArrays(
   requested: readonly string[] | undefined,
   command: string,
   assets: MeshAssetPort | null | undefined,
-  { exclude = () => false, budget = MESH_BUDGET }: { exclude?: (array: InstanceArray) => boolean; budget?: ArrayBudget } = {},
+  {
+    exclude = () => false,
+    excludedWeight = () => 1,
+    budget = MESH_BUDGET,
+  }: { exclude?: (array: InstanceArray) => boolean; excludedWeight?: (array: InstanceArray) => number; budget?: ArrayBudget } = {},
 ): ArrayExpansion | CommandResult {
   const explicit = requested !== undefined && requested.length > 0;
   const none: ArrayExpansion = {
@@ -137,28 +158,35 @@ export function expandInstanceArrays(
     arrayCount: 0,
     memberCount: 0,
     skippedArrays: 0,
+    excluded: new Map(),
   };
   if (doc.instanceArrays === undefined || Object.keys(doc.instanceArrays).length === 0) return none;
   const { wanted, skipped, requests } = coveredMembers(doc, requested);
-  for (const array of [...wanted.keys()]) if (exclude(array)) wanted.delete(array);
-  const members = [...wanted.values()].reduce((sum, set) => sum + set.size, 0);
+  const excluded = new Map<InstanceArray, MemberSelection>();
+  for (const [array, selection] of [...wanted]) {
+    if (!exclude(array)) continue;
+    wanted.delete(array);
+    excluded.set(array, selection);
+  }
+  const expandedMembers = [...wanted.values()].reduce((sum, selection) => sum + selection.size, 0);
+  const members = [...excluded].reduce((sum, [array, selection]) => sum + selection.size * excludedWeight(array), expandedMembers);
   const triangles =
     budget.triangles === Infinity
       ? 0
-      : [...wanted].reduce((sum, [array, set]) => sum + set.size * prototypeTriangles(doc, array, assets), 0);
+      : [...wanted].reduce((sum, [array, selection]) => sum + selection.size * prototypeTriangles(doc, array, assets), 0);
   const refusal = arrayBudgetRefusal(
     doc,
     command,
     members,
     triangles,
-    [...wanted.keys()].map((array) => array.id),
+    [...wanted.keys(), ...excluded.keys()].map((array) => array.id),
     budget,
   );
   if (refusal !== null) return refusal;
   const entities: Record<string, Entity> = { ...doc.entities };
   const added: string[] = [];
-  for (const [array, indices] of wanted)
-    for (const index of indices) {
+  for (const [array, selection] of wanted)
+    for (const index of selection.indices()) {
       const member = memberAsInstance(array, index);
       if (member === null) continue;
       entities[member.id] = member;
@@ -182,6 +210,7 @@ export function expandInstanceArrays(
     arrayCount: wanted.size,
     memberCount: added.length,
     skippedArrays: skipped.size,
+    excluded,
   };
 }
 

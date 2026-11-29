@@ -21,7 +21,7 @@ import { UNIT_SCALE, expandInstance } from '../../geometry/instanceExpansion';
 import { localTriangles, solidTriangles } from '../../geometry/solidTriangles';
 import { toRadians } from '../../lib/angle';
 import { faceColorMesh, faceColorsOf, faceColorTriangles } from '../../geometry/faceColors';
-import { InstanceTransforms } from './gltfInstancing';
+import { InstanceTransforms, type PackedInstances } from './gltfInstancing';
 import { gltfPlacementMatrix, indexedMesh, positionKey, sharedGeometryGroups } from './gltfMeshData';
 import { exactShapeKeyOf } from './gltfPrototypes';
 import { instanceIdExtras } from './gltfIds';
@@ -455,14 +455,20 @@ export function buildGltfScene(
       gltfPlacementMatrix(part.placement.position, part.placement.rotation, metresPerUnit),
     );
   });
+  const packedOf = new Map<InstanceTransforms, PackedInstances>();
+  const extrasOf = new Map<readonly string[], ReturnType<typeof instanceIdExtras>>();
   for (const { part, entityIds, transforms } of gpu?.buckets ?? []) {
+    const packed = packedOf.get(transforms) ?? transforms.packed(metresPerUnit);
+    packedOf.set(transforms, packed);
+    const idExtras = extrasOf.get(entityIds) ?? instanceIdExtras(entityIds);
+    extrasOf.set(entityIds, idExtras);
     const material = builder.material(JSON.stringify(part.appearance), () => materialOf(builder, part.appearance));
     instanceCount += entityIds.length;
     builder.instancedNode(
       part.name,
       partMesh(part, part.tris, material),
-      { ...instanceIdExtras(entityIds), kind: part.kind, instanceCount: entityIds.length },
-      transforms.packed(metresPerUnit),
+      { ...idExtras, kind: part.kind, instanceCount: entityIds.length },
+      packed,
       parentOf(part.entityId),
     );
   }

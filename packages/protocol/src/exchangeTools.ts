@@ -241,8 +241,20 @@ function lastLine(message: string): string {
   );
 }
 
+/** The kernel's STEP saved like the normal path (a saved file is not also "returned as data.stepBase64"), with `cause` appended to the summary. */
+async function withSavedExact(exact: StepFile, port: CadExchangePort, save: boolean | undefined, cause: string): Promise<StepFile> {
+  const savedTo =
+    save !== false && port.writeExchangeFile !== undefined ? await port.writeExchangeFile(exact.fileName, exact.stepBase64) : undefined;
+  const summary =
+    savedTo === undefined
+      ? `${exact.summary} ${cause}.`
+      : `${exact.summary.replace('; returned as data.stepBase64.', '.')} ${cause}; saved to ${savedTo}.`;
+  return { ...exact, summary, ...(savedTo !== undefined ? { savedTo } : {}) };
+}
+
 /**
  * The model's STEP: export_code → Python port → exact B-rep (export_step tool + GET /export/step).
+ * @invariant export_code leaving instance-array members out (data.omittedArrayMembers > 0) -> the exact kernel writes the STEP (every member, up to 10,000; over that EXPORT_ARRAY_BUDGET error)
  * @failure no solids / bad language / bridge error → { error } (port errors propagate as throws)
  */
 export async function exportStepFile(
@@ -263,9 +275,23 @@ export async function exportStepFile(
     },
     options.context,
   );
-  const codeData = code.data as { text: string; fileName: string; solidCount: number; source: string } | undefined;
+  const codeData = code.data as
+    | { text: string; fileName: string; solidCount: number; source: string; omittedArrayMembers?: number }
+    | undefined;
   if (codeData === undefined) return { error: `export_step: ${code.summary}` };
   if (codeData.solidCount === 0) return { error: 'export_step: the model has no 3D solids to export.' };
+  // the code leaves out the members of arrays over its limit: a STEP from it would silently miss them, so the exact kernel writes every member (or refuses with EXPORT_ARRAY_BUDGET)
+  const omitted = codeData.omittedArrayMembers ?? 0;
+  if (omitted > 0) {
+    const exact = exportStepExact(getDoc, options.name, options.confirmExportControlled, options.context);
+    if ('error' in exact) return { error: `${exact.error} (the ${language} code leaves out ${omitted} instance-array member(s))` };
+    return withSavedExact(
+      exact,
+      port,
+      options.save,
+      `The ${language} code leaves out ${omitted} instance-array member(s) (over its limit), so the exact OCC kernel wrote this STEP with every member`,
+    );
+  }
   // CadQuery's STEP writer double-encodes non-ASCII names: the script carries ASCII placeholders, the STEP gets the real names back.
   const ascii = withAsciiStepNames(codeData.text);
   let run: Awaited<ReturnType<CadExchangePort['runProgram']>>;
@@ -277,17 +303,12 @@ export async function exportStepFile(
     if (!/(^|\s)ValueError: SWG_CODEGEN_UNSUPPORTED: /.test(failure)) throw error;
     const exact = exportStepExact(getDoc, options.name, options.confirmExportControlled, options.context);
     if ('error' in exact) return { error: `${exact.error} (the ${language} code failed first: ${failure})` };
-    const savedTo =
-      options.save !== false && port.writeExchangeFile !== undefined
-        ? await port.writeExchangeFile(exact.fileName, exact.stepBase64)
-        : undefined;
-    const cause = `The ${language} code could not build a sweep or loft (SWG_CODEGEN_UNSUPPORTED), so the exact OCC kernel wrote this STEP`;
-    // like the normal path: a saved file is not also "returned as data.stepBase64"
-    const summary =
-      savedTo === undefined
-        ? `${exact.summary} ${cause}.`
-        : `${exact.summary.replace('; returned as data.stepBase64.', '.')} ${cause}; saved to ${savedTo}.`;
-    return { ...exact, summary, ...(savedTo !== undefined ? { savedTo } : {}) };
+    return withSavedExact(
+      exact,
+      port,
+      options.save,
+      `The ${language} code could not build a sweep or loft (SWG_CODEGEN_UNSUPPORTED), so the exact OCC kernel wrote this STEP`,
+    );
   }
   if (run.stepBase64 === undefined) return { error: 'export_step: the Python bridge returned no STEP data.' };
   const stepBase64 =

@@ -286,7 +286,9 @@ export const exportStepAp242 = defineCommand({
     entityIds: z
       .array(z.string())
       .optional()
-      .describe('Ids of the solids, instances or sheets to export. Omit or pass [] for every 3D solid of the document.'),
+      .describe(
+        'Ids of the solids, instances or sheets to export. Omit or pass [] for every 3D solid of the document. Instance-array ids (every member) and member references "<arrayId>#<i>" (one member) are accepted: each member is one placed occurrence (structured) or one solid (flat); over 10,000 members the export is refused with EXPORT_ARRAY_BUDGET (export a subset).',
+      ),
     schema: z
       .enum(['ap242', 'ap214', 'ap203'])
       .optional()

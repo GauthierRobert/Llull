@@ -245,7 +245,9 @@ export const exportIges = defineCommand({
     entityIds: z
       .array(z.string())
       .optional()
-      .describe('Ids of the solids or instances to export. Omit or pass [] for every 3D solid of the document.'),
+      .describe(
+        'Ids of the solids or instances to export. Omit or pass [] for every 3D solid of the document. Instance-array ids (every member) and member references "<arrayId>#<i>" (one member) are accepted: each member is written as its own placed solid; over 10,000 members the export is refused with EXPORT_ARRAY_BUDGET (export a subset).',
+      ),
     mode: z
       .enum(['brep', 'faces'])
       .optional()

@@ -14,9 +14,9 @@ import { appendAll } from '../../lib/appendAll';
 import { collectExportParts, exportSummary, withFullResolution } from '../../geometry/entityTriangles';
 import type { CadDocument } from '../../model/types';
 import { toMetres } from '../../model/units';
-import { arrayBudgetRefusal, arrayExportNote, coveredMembers, expandInstanceArrays, isExpansion } from './arrayMembers';
+import { arrayExportNote, expandInstanceArrays, isExpansion } from './arrayMembers';
 import { entityIdsField } from './exportFormats';
-import { arrayBuckets, bucketable, withPrototypeProbes } from './gltfArrays';
+import { arrayBuckets, bucketLoad, bucketable, withPrototypeProbes } from './gltfArrays';
 import { type GroupOf, type InstanceBucket, type ScenePart, buildGltfScene, collectDecalParts, collectSceneParts } from './gltfScene';
 
 /** Align a byte length to a 4-byte boundary (glTF chunk requirement). */
@@ -97,6 +97,8 @@ function withInlineBuffer(scene: GltfScene): Record<string, unknown> {
  * @invariant conformant frame: +Y up, metres. Every position, normal, node matrix and EXT_mesh_gpu_instancing TRS is converted from the document's Z-up
  *   units: (x, y, z) -> (x, z, -y) * metres-per-document-unit (import_gltf inverts it)
  * @invariant glTF JSON is valid 2.0 (asset.version="2.0"); GLB header magic=0x46546C67
+ * @invariant instance arrays: entityIds may name arrays or `<arrayId>#<i>` members; expand = one node per member part, gpu = one instanced node per array child (shared TRS accessors, llullIdRuns ["<arrayId>#",0,n]); a mirroring or zero-scale array expands
+ * @failure instance arrays over MAX_GLTF_INSTANCES (members x component children for gpu, plus expanded members) or the triangle ceiling -> EXPORT_ARRAY_BUDGET, nothing built
  * @failure 2D-only or unknown entities silently skipped; empty → triangleCount:0, nodeCount:0
  * @failure never throws for user error
  * @failure the document uses ITAR / EAR material records -> MAT_EXPORT_CONTROLLED, nothing exported (MAT_HUMAN_GATE for an agent confirmation)
@@ -130,6 +132,9 @@ export const exportGltf = defineCommand({
     'prototype with the EXT_mesh_gpu_instancing extension (TRANSLATION / ROTATION / SCALE accessors, listed in extensionsUsed): identical ' +
     'placed parts and component instances become ONE node, so a plant of 10^5 - 10^6 copies stays small. Use "gpu" for large repeated ' +
     'scenes when the consumer supports the extension (three.js, Babylon, Blender 4+); "expand" for the widest compatibility. ' +
+    'Instance arrays (add_instance_array) are exported too: entityIds may list array ids (every member) or member references "<arrayId>#<i>"; in "expand" every member is its own node(s), ' +
+    'in "gpu" an array is ONE instanced node per child solid of its component (member TRS table shared by those nodes), whose extras carry llullIdRuns ["<arrayId>#", 0, n-1] (member ids "<arrayId>#<i>"). ' +
+    'A selection over 1,000,000 instances (gpu counts members x component children, plus expanded members) or the triangle ceiling is refused with EXPORT_ARRAY_BUDGET before anything is built. ' +
     'In gpu mode node extras carry the instance entity ids in instance order (llullIds: a list; or llullIdRuns when ids are numbered consecutively: each entry is an id string or [prefix, first, last] = prefix+n for n=first..last) and instanceCount; data adds instancedNodeCount and ' +
     'instanceCount. Does NOT modify the document.',
   params: z.object({
@@ -159,21 +164,19 @@ export const exportGltf = defineCommand({
     if (refused !== null) return refused;
     const { meshAssets } = ctx ?? currentContext();
     const gpu = instancing === 'gpu';
-    const expansion = expandInstanceArrays(doc, entityIds, 'export_gltf', meshAssets, gpu ? { exclude: bucketable } : {});
+    const expansion = expandInstanceArrays(
+      doc,
+      entityIds,
+      'export_gltf',
+      meshAssets,
+      gpu ? { exclude: bucketable, excludedWeight: (array) => bucketLoad(doc, array) } : {},
+    );
     if (!isExpansion(expansion)) return expansion;
     const collected = collectExportParts(expansion.doc, expansion.entityIds, meshAssets);
     const unreadable = exportAssetRefusal(doc, 'export_gltf', collected.unreadable);
     if (unreadable !== null) return unreadable;
-    const covered = new Map(gpu ? [...coveredMembers(doc, entityIds).wanted].filter(([array]) => bucketable(array)) : []);
-    const coveredMemberCount = [...covered.values()].reduce((sum, indices) => sum + indices.size, 0);
-    const overBudget = arrayBudgetRefusal(
-      doc,
-      'export_gltf',
-      coveredMemberCount,
-      0,
-      [...covered.keys()].map((array) => array.id),
-    );
-    if (overBudget !== null) return overBudget;
+    const covered = expansion.excluded;
+    const coveredMemberCount = [...covered.values()].reduce((sum, selection) => sum + selection.size, 0);
     const probes = withPrototypeProbes(expansion.doc, covered);
     const probed = collectExportParts(probes.doc, probes.ids, meshAssets);
     const unreadableArrays = exportAssetRefusal(doc, 'export_gltf', probed.unreadable);
