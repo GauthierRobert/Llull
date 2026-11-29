@@ -235,7 +235,8 @@ function buildingWithEquipment(): CadDocument {
     },
   });
   doc = run(doc, 'add_storage_tank', { ...tankParams, location: [60000, 30000] });
-  return run(doc, 'add_pump', { ...pumpParams, location: [30000, 20000] });
+  doc = run(doc, 'add_pump', { ...pumpParams, location: [30000, 20000] });
+  return run(doc, 'set_element_appearance', { categories: ['member', 'equipment'], appearance: 'painted', color: '#c9a227' });
 }
 
 /** Pump-to-vessel plus a capped run and a blind-flanged line with a flanged joint and an instrument, plus a run that continues from the open end of another (a `runEnd` ref: a capped end must never be one). */

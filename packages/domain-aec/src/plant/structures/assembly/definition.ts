@@ -14,9 +14,9 @@ function canonical(value: unknown): string {
   return JSON.stringify(value) ?? 'null';
 }
 
-/** The definition of an element as text: everything but the entities generated from it (and the generation number when `ignoreGeneration`). */
+/** The definition of an element as text: everything but the entities generated from it, its visual `appearance` (presentation, not definition) (and the generation number when `ignoreGeneration`). */
 export const definitionOf = (element: BuildingElement | undefined, ignoreGeneration: boolean): string =>
-  canonical({ ...element, entityIds: [], ...(ignoreGeneration ? { generation: 0 } : {}) });
+  canonical({ ...element, entityIds: [], appearance: undefined, ...(ignoreGeneration ? { generation: 0 } : {}) });
 
 /** True when both buildings hold the same assembly and parts (the generation number is ignored). */
 export function sameAssembly(before: BuildingModel, after: BuildingModel, assemblyId: string): boolean {

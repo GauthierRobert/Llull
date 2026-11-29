@@ -3,9 +3,8 @@ import { frameDeliverable, renderParams, viewDeliverable, type RenderIntent } fr
 
 /**
  * The calls a visualisation engineer makes on the issued pipe-rack model: the appearance library as materials, site sun and sky, six
- * views and the turntable frames. Giving the plant elements their appearance is part of the job, but llull refuses both routes on
- * building-plugin geometry today (apply_appearance / assign_material on derived entities: derivation guard), so the script cannot make
- * that call; the `appearance-coverage` criterion records the gap.
+ * views and the turntable frames. The plant elements get their appearance through `set_element_appearance` (building geometry is derived,
+ * so apply_appearance / assign_material are refused on it; the appearance lives on the element and survives regeneration and reload).
  */
 export function renderScript(intent: RenderIntent): ToolCall[] {
   const calls: ToolCall[] = [];
@@ -16,6 +15,11 @@ export function renderScript(intent: RenderIntent): ToolCall[] {
       args: { appearance: entry.appearance, material: entry.material, ...(entry.color !== undefined ? { color: entry.color } : {}) },
     });
   }
+  for (const entry of intent.library)
+    calls.push({
+      tool: 'set_element_appearance',
+      args: { categories: entry.categories, appearance: entry.appearance, ...(entry.color !== undefined ? { color: entry.color } : {}) },
+    });
   calls.push({ tool: 'set_site_context', args: { ...intent.site } });
   calls.push({ tool: 'set_environment', args: { source: 'sky', turbidity: 3, intensity: 1 } });
   for (const view of intent.views) calls.push({ tool: 'render_realistic', args: renderParams(intent, viewDeliverable(view)) });

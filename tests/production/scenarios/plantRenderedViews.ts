@@ -18,8 +18,6 @@ export const plantRenderedViews: Scenario = {
   script: renderScript(renderIntent),
   hostTools: ['render_realistic'],
   criteria: renderedViewCriteria(renderIntent),
-  // apply_appearance / assign_material are refused on building-plugin solids (derivation guard) and the elements' own material
-  // (S355 ...) never reaches render_realistic: the plant renders in its default colours.
-  knownIssues: { scripted: ['appearance-coverage'], ui: [] },
+  knownIssues: { scripted: [], ui: [] },
   agentBaseline: 0.6,
 };
