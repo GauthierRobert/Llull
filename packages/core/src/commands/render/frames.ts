@@ -14,7 +14,7 @@ import type { ViewpointCamera } from '../../model/review';
 import { computeSceneSnapshot } from '../inspect/scene';
 import { rasterScenePixels } from './raster';
 import type { RasterScene } from '../../model/raster';
-import type { PixelStage, SurfaceShading } from './types';
+import type { PixelStage, RenderOptions, SurfaceShading } from './types';
 import type { RenderLight } from './camera';
 import { renderDocument } from './scene';
 import { viewpointView } from './viewSetup';
@@ -38,10 +38,12 @@ export function sceneCenter(doc: CadDocument): Vec3 {
 
 /** Optional parts of one frame: material class shading, a hook that adds primitives to the raster scene before the pixel stage, and flat entity colours. */
 export interface FrameExtras {
-  readonly shading?: ReadonlyMap<string, SurfaceShading>;
+  readonly shading?: ReadonlyMap<string, SurfaceShading> | undefined;
   /** Receives the screen-space scene the pixel stage is about to draw and returns the scene to draw (overlays appended). */
   readonly augment?: (scene: RasterScene) => RasterScene;
   readonly colorOverrides?: Readonly<Record<string, string>>;
+  /** Hides or recolours the members of instance arrays like the styled scene does its entities (review style of a viewpoint); absent = members as stored. */
+  readonly memberView?: RenderOptions['memberView'];
   /** Static extent the site ground plane is fitted to in every frame (animation: the motion bounds); absent = each frame's own faces. */
   readonly groundBounds?: { readonly min: Vec3; readonly max: Vec3 };
 }
@@ -77,6 +79,7 @@ export function renderCameraRgba(
     ...(site === null ? {} : { light: lit as RenderLight }),
     ...(extras.shading === undefined ? {} : { shading: extras.shading }),
     ...(extras.colorOverrides === undefined ? {} : { colorOverrides: extras.colorOverrides }),
+    ...(extras.memberView === undefined ? {} : { memberView: extras.memberView }),
   });
   const source: Uint8Array = drawn ?? new Uint8Array(width * height * 4);
   const out = new Uint8Array(width * height * 4);
@@ -101,8 +104,8 @@ export function renderCameraPng(
   background: readonly [number, number, number],
   center: Vec3,
   pixels: PixelStage = rasterScenePixels,
-  shading?: ReadonlyMap<string, SurfaceShading>,
+  extras: FrameExtras = {},
 ): Uint8Array {
-  const rgba = renderCameraRgba(doc, camera, width, height, background, center, pixels, shading === undefined ? {} : { shading });
+  const rgba = renderCameraRgba(doc, camera, width, height, background, center, pixels, extras);
   return encodePng(width, height, rgba, true);
 }

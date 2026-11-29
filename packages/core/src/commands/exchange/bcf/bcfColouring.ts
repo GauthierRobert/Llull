@@ -9,6 +9,7 @@ import type { CadDocument } from '../../../model/types';
 import type { ExecutionContext } from '../../types';
 import { FRAME_BACKGROUND, hexRgb } from '../../render/frames';
 import { applyReviewStyle, resolveReviewStyle } from '../../render/reviewStyle';
+import type { RenderOptions } from '../../render/types';
 import type { ViewpointColouring } from './bcfXml';
 
 /** Above this many painted components in one viewpoint the profile is written as a legend label instead of per-component colouring ([R7]). */
@@ -23,6 +24,8 @@ export interface ViewpointStyle {
   readonly large: boolean;
   /** Legend of the rules that painted something (`legend (#rrggbb)`), written as topic labels when `large`. */
   readonly legend: readonly string[];
+  /** Hides / recolours the instance-array members of the snapshot like `scene` does its entities; absent = members as stored. */
+  readonly memberView?: RenderOptions['memberView'];
 }
 
 export type ViewpointStyleResult = ViewpointStyle | { readonly code: string; readonly message: string; readonly paths: readonly string[] };
@@ -65,6 +68,7 @@ export function styleViewpoint(
     colouring: large ? [] : [...groups].map(([colour, ids]) => ({ colour, ids })),
     coloured,
     large,
+    ...(styled.memberView === undefined ? {} : { memberView: styled.memberView }),
     legend: styled.legend.filter((entry) => entry.count > 0).map((entry) => `${entry.legend} (${entry.colour})`),
   };
 }

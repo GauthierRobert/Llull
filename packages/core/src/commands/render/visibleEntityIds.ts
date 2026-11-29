@@ -22,7 +22,7 @@ export const visibleEntityIds = defineCommand({
     'List the entities a view shows, without rendering: first viewpoint visibility (BCF default + exceptions) and the hidden rules of the colour profile, then the section box ' +
     '(an entity wholly outside it is dropped), then, when `viewpointId` is given, the view frustum of that camera at width x height. ' +
     'Colour profile and section box come from the parameters, else the viewpoint, else the active ones (same rules as render_view). ' +
-    'Without `viewpointId` there is no view frustum (only visibility, hidden rules and the section box apply; data.frustum is false). Exploded views apply like render_view. Returns data { visibleEntityIds (first `limit`, document order), visibleEntityCount, hiddenEntityIds, entityCount, colourProfileId?, sectionBoxId?, frustum: boolean }. Does NOT modify the document.',
+    'Without `viewpointId` there is no view frustum (only visibility, hidden rules and the section box apply; data.frustum is false). Exploded views apply like render_view. Returns data { visibleEntityIds (first `limit`, document order), visibleEntityCount, hiddenEntityIds, entityCount, colourProfileId?, sectionBoxId?, frustum: boolean }. Members of instance arrays are listed by id (`<arrayId>#<i>`) unless a viewpoint exception hides them; members removed by hidden rules are counted in the summary total, not listed. Does NOT modify the document.',
   params: z.object({
     viewpointId: z
       .string()

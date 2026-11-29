@@ -39,7 +39,7 @@ export interface FrameLoopOutput {
   readonly cells: SheetCell[];
 }
 
-/** Draws every frame. @invariant with a fixed camera the colours and the overlay layout are the same in every frame; the overlay is projected through the camera of its own frame */
+/** Draws every frame. @invariant with a fixed camera the colours and the overlay layout are the same in every frame; instance-array members are drawn as stored in every frame (an array has no pose of its own, only entities move) and, like the entities, take no review style; the overlay is projected through the camera of its own frame */
 export function renderAllFrames(input: FrameLoopInput): FrameLoopOutput {
   const { width, height, motion } = input;
   const centre = boundsCenter(input.bounds);
