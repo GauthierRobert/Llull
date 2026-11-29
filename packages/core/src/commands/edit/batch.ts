@@ -16,23 +16,20 @@ type BatchIds =
   | { readonly ok: false; readonly result: CommandResult };
 
 /**
- * Validate and split the `ids` of a batch command (`delete_entities`, `move_entities`).
+ * Validate and split the `ids` of a batch command (`delete_entities`, `move_entities`, `duplicate_entities`); `<arrayId>#<i>` refs of instance arrays are resolved into `members`.
  * @param emptyDetail summary text (after `<command>: `) used when `ids` is empty
  * @failure empty, > MAX_BATCH_IDS, or no listed entity exists -> `{ ok: false, result }` no-op
- * @param acceptMembers true: `<arrayId>#<i>` references of instance arrays are resolved into `members` (delete / move); false: they count as missing
  * @invariant `existing` is de-duplicated, in first-seen order; `label` = "<n> entit(y|ies) [ids]" (+ " and <m> array member(s) [refs]"), `skipped` = missing-ids suffix
  */
-function resolveBatchIds(doc: CadDocument, command: string, ids: readonly string[], emptyDetail: string, acceptMembers = false): BatchIds {
+function resolveBatchIds(doc: CadDocument, command: string, ids: readonly string[], emptyDetail: string): BatchIds {
   const fail = (summary: string): BatchIds => ({ ok: false, result: noop(doc, `${command}: ${summary}`) });
   if (ids.length === 0) return fail(emptyDetail);
   if (ids.length > MAX_BATCH_IDS) return fail(`${ids.length} ids exceeds MAX_BATCH_IDS (${MAX_BATCH_IDS}).`);
   const split = splitMemberRefs(doc, ids);
-  const members: MemberRemoval = acceptMembers ? split.members : new Map();
+  const { members } = split;
   const refs = [...members].flatMap(([arrayId, indices]) => indices.map((index) => `${arrayId}#${index}`));
   const existing = split.entityIds;
-  const missing = acceptMembers
-    ? split.unknown
-    : [...split.unknown, ...[...split.members].flatMap(([arrayId, indices]) => indices.map((index) => `${arrayId}#${index}`))];
+  const missing = split.unknown;
   if (existing.length === 0 && refs.length === 0) return fail(`no listed entity exists (missing: [${missing.join(', ')}]).`);
   const parts = [
     ...(existing.length > 0 ? [`${existing.length} entit${existing.length === 1 ? 'y' : 'ies'} [${existing.join(', ')}]`] : []),
@@ -66,7 +63,7 @@ export const deleteEntities = defineCommand({
       .describe(`Entity ids or instance-array member refs to delete (non-empty, at most ${MAX_BATCH_IDS}). Missing ids are skipped.`),
   }),
   run: (doc, { ids }): CommandResult => {
-    const batch = resolveBatchIds(doc, 'delete_entities', ids, 'ids must be a non-empty array of strings.', true);
+    const batch = resolveBatchIds(doc, 'delete_entities', ids, 'ids must be a non-empty array of strings.');
     if (!batch.ok) return batch.result;
     const { existing, members, label, skipped } = batch;
     const trimmed = deleteMembers(doc, members);
@@ -97,14 +94,13 @@ export const moveEntities = defineCommand({
     delta: vec3('Translation [dx, dy, dz] in document units applied to every entity.'),
   }),
   run: (doc, { ids, delta }): CommandResult => {
-    const batch = resolveBatchIds(doc, 'move_entities', ids, 'ids must be a non-empty array.', true);
+    const batch = resolveBatchIds(doc, 'move_entities', ids, 'ids must be a non-empty array.');
     if (!batch.ok) return batch.result;
     const { existing, members, label, skipped } = batch;
     const { document: detached, ids: detachedIds } = detachMembers(doc, members);
     const entities = { ...detached.entities };
     for (const id of [...existing, ...detachedIds]) {
-      const target = entities[id];
-      if (target) entities[id] = translated(target, delta);
+      entities[id] = translated(entities[id] as Entity, delta);
     }
     const detachNote =
       detachedIds.length > 0 ? ` Array members became instances [${detachedIds.join(', ')}] (detach_array_instances).` : '';
@@ -125,8 +121,8 @@ export const duplicateEntities = defineCommand({
   description:
     'Clone several entities in one step (one undo), placing each copy at original.position + offset. ' +
     'Group membership is not copied. An id "<arrayId>#<index>" copies that instance-array member into an ordinary instance of the array\'s ' +
-    "component at the member's transform + offset (the array is unchanged). Ids that do not exist (or omitted / out-of-range members) are skipped and " +
-    'listed in the summary; if none exist nothing changes. Returns the new ids in affected: entity copies in input order, then member copies.',
+    "component at the member's world position / rotation + offset, with its scale, layer, colour and material (the array is unchanged). Ids that do not exist (or omitted / out-of-range members) are skipped and " +
+    'listed in the summary; if none exist nothing changes. Returns the new ids in affected: entity copies in input order, then member copies by array, ascending index.',
   params: z.object({
     ids: z
       .array(z.string())
@@ -134,7 +130,7 @@ export const duplicateEntities = defineCommand({
     offset: looseVec3('Optional [dx, dy, dz] offset applied to every copy. Defaults to [0, 0, 0] (exact overlap).').optional(),
   }),
   run: (doc, { ids, offset = ORIGIN }): CommandResult => {
-    const batch = resolveBatchIds(doc, 'duplicate_entities', ids, 'ids must be a non-empty array.', true);
+    const batch = resolveBatchIds(doc, 'duplicate_entities', ids, 'ids must be a non-empty array.');
     if (!batch.ok) return batch.result;
     const { existing, members, label, skipped } = batch;
     const copies = existing.map((id): Entity => {

@@ -71,4 +71,18 @@ describe('duplicate_entities on array members', () => {
     expect(replayed.order).toEqual(doc.order);
     for (const id of doc.order) expect(replayed.entities[id]).toEqual(doc.entities[id]);
   });
+
+  it('lists the entity copy first, then the member copies by ascending index', () => {
+    const { doc, arrayId } = arrayDoc();
+    const box = Object.keys(doc.entities)[0] as string;
+    const result = ok(doc, 'duplicate_entities', { ids: [box, ref(arrayId, 2), ref(arrayId, 0)] });
+    const [copy, first, second] = result.affected.map((id) => result.document.entities[id]);
+    const array = doc.instanceArrays?.[arrayId] as InstanceArray;
+    expect(copy?.position).toEqual(doc.entities[box]?.position);
+    expect(first?.position).toEqual(memberAsInstance(array, 0)?.position);
+    expect(second?.position).toEqual(memberAsInstance(array, 2)?.position);
+    expect(result.affected[0]).toMatch(/\.1$/);
+    expect(result.affected[1]).toMatch(/\.2$/);
+    expect(result.affected[2]).toMatch(/\.3$/);
+  });
 });

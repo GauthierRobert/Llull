@@ -3,23 +3,21 @@
 import { parseInstanceMemberId, selectedEntityIds } from '@core/model/instanceArray';
 import { isSelectableRef, memberAsInstance } from '@core/geometry/instanceArrays';
 import { instanceBoundsFromDoc } from '@core/geometry/bounds';
-import type { CadDocument, Entity, InstanceEntity, Vec3 } from '@core/model/types';
+import type { CadDocument, InstanceEntity, Vec3 } from '@core/model/types';
 import { buildingElementOf } from '@aec/index';
 import { rotatedEntityBounds } from '@core/geometry/rotatedBounds';
 import { useStore, useViewportStore } from '@ui/store';
 import { isEntityOnLockedLayer } from '@ui/viewport/entityVisibility';
 
 /**
- * Selected ids whose layer is not locked (a locked layer can still hold a stale selection). `withMembers`: instance-array member refs
- * `<arrayId>#<i>` stay (delete_entities / move_entities accept them; the other commands do not), judged by their array's layer.
+ * Selected ids whose layer is not locked (a locked layer can still hold a stale selection). Instance-array member refs
+ * `<arrayId>#<i>` stay (delete / move / duplicate accept them), judged by their array's layer.
  */
-function editableSelection(withMembers = false): string[] {
+function editableSelection(): string[] {
   const { document } = useStore.getState();
   const { selection, entities, layers } = document;
   const plain = selectedEntityIds(selection, entities);
-  const ids = withMembers
-    ? selection.filter((id) => plain.includes(id) || (parseInstanceMemberId(id) !== null && isSelectableRef(document, id)))
-    : plain;
+  const ids = selection.filter((id) => plain.includes(id) || (parseInstanceMemberId(id) !== null && isSelectableRef(document, id)));
   return ids.filter((id) => {
     const entity = entities[id];
     if (entity !== undefined) return !isEntityOnLockedLayer(entity, layers);
@@ -51,7 +49,7 @@ const DUPLICATE_GAP = 1.5; // document units
 /** Selection split into building elements (owning generated geometry) and plain entities; null when empty. */
 function partitionSelection(): { elementIds: string[]; entityIds: string[] } | null {
   const { document } = useStore.getState();
-  const editable = editableSelection(true);
+  const editable = editableSelection();
   if (editable.length === 0) return null;
   const elementIds = new Set<string>();
   const entityIds: string[] = [];
@@ -78,8 +76,9 @@ function duplicateOffset(ids: readonly string[]): Vec3 {
   for (const id of ids) {
     const entity = document.entities[id];
     const member = entity === undefined ? memberEntity(document, id) : undefined;
-    if (entity === undefined && member === undefined) continue;
-    const bounds = member !== undefined ? instanceBoundsFromDoc(member, document) : rotatedEntityBounds(entity as Entity);
+    const bounds =
+      entity !== undefined ? rotatedEntityBounds(entity) : member !== undefined ? instanceBoundsFromDoc(member, document) : null;
+    if (bounds === null) continue;
     minX = Math.min(minX, bounds.min[0]);
     maxX = Math.max(maxX, bounds.max[0]);
   }
@@ -90,7 +89,7 @@ function duplicateOffset(ids: readonly string[]): Vec3 {
 /** Copies beside the originals in one undo step; a single copy becomes the selection. */
 export function duplicateSelection(): void {
   const state = useStore.getState();
-  const selection = editableSelection(true);
+  const selection = editableSelection();
   if (selection.length === 0) return;
   state.dispatch('duplicate_entities', { ids: selection, offset: duplicateOffset(selection) }, { selectAffected: selection.length === 1 });
 }

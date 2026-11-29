@@ -143,31 +143,6 @@ export function deleteMembers(doc: CadDocument, removal: MemberRemoval): { reado
 }
 
 /**
- * Promotes the `removal` members to ordinary instances (`instance-<step>.<k>`, ascending array then member order, appended to `order`) with the member's
- * world transform, scale, layer, colour and material, and tombstones the rows; refs to a member now name its instance.
- */
-export function detachMembers(
-  doc: CadDocument,
-  removal: MemberRemoval,
-): { readonly document: CadDocument; readonly ids: string[]; readonly arrayIds: string[] } {
-  const instances: InstanceEntity[] = [];
-  const successors = new Map<string, string | null>();
-  for (const [arrayId, indices] of removal) {
-    const array = doc.instanceArrays?.[arrayId];
-    if (array === undefined) continue;
-    for (const index of indices) {
-      const member = memberAsInstance(array, index);
-      if (member === null) continue;
-      const instance = { ...member, id: nextId('instance') };
-      instances.push(instance);
-      successors.set(member.id, instance.id);
-    }
-  }
-  const document = withEntities(withoutMembers(doc, removal, successors), instances);
-  return { document, ids: instances.map((instance) => instance.id), arrayIds: [...removal.keys()] };
-}
-
-/**
  * Ordinary instances copying the `removal` members (`instance-<step>.<k>`, ascending array then member order) at the member's world transform;
  * the document is unchanged (no tombstone, arrays untouched). The caller places them with `withEntities`.
  */
@@ -182,4 +157,23 @@ export function copyMembers(doc: CadDocument, removal: MemberRemoval): InstanceE
     }
   }
   return copies;
+}
+
+/**
+ * Promotes the `removal` members to ordinary instances (`instance-<step>.<k>`, ascending array then member order, appended to `order`) with the member's
+ * world transform, scale, layer, colour and material, and tombstones the rows; refs to a member now name its instance.
+ */
+export function detachMembers(
+  doc: CadDocument,
+  removal: MemberRemoval,
+): { readonly document: CadDocument; readonly ids: string[]; readonly arrayIds: string[] } {
+  const instances = copyMembers(doc, removal);
+  const successors = new Map<string, string | null>();
+  let k = 0;
+  for (const [arrayId, indices] of removal) {
+    if (doc.instanceArrays?.[arrayId] === undefined) continue;
+    for (const index of indices) successors.set(instanceMemberId(arrayId, index), instances[k++]?.id ?? null);
+  }
+  const document = withEntities(withoutMembers(doc, removal, successors), instances);
+  return { document, ids: instances.map((instance) => instance.id), arrayIds: [...removal.keys()] };
 }
