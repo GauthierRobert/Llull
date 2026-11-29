@@ -7,7 +7,7 @@
 
 | Toolset | Commands |
 | ------- | -------- |
-| [core](#core) | 53 |
+| [core](#core) | 54 |
 | [2d](#2d) | 48 |
 | [3d](#3d) | 96 |
 | [measure](#measure) | 13 |
@@ -97,6 +97,7 @@
 | `sun_position` | Sun azimuth and elevation (NOAA solar position equations; about 0.05 degree for years 1900-2100) for the stored site context at its date-time or at a given `da… | read-only |
 | `ungroup_entities` | Dissolve a group, removing it from the document. |  |
 | `update_layer` | Change one or more properties of a layer: rename it (name), show or hide it (visible; hidden layers are not rendered), lock or unlock it (locked; every command… |  |
+| `upgrade_document` | Upgrade an OLD document (made before the joined sweep face layout) to the current layout: fitted sweeps (laws, stations, frame modes, rails) then join the 24 r… |  |
 
 ## 2d
 

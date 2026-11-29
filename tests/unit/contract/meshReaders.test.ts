@@ -197,6 +197,7 @@ const NOT_READERS: Readonly<Record<string, string>> = {
   flat_pattern: 'works on a derived sheet-metal part',
   materialize_flat_pattern: 'works on a derived sheet-metal part',
   set_gravity: 'no mass is read',
+  upgrade_document: 'replays the recorded history like replay_history and reads the entity recipes only; no triangle of its own',
   delete_dynamics_item: 'no mass is read',
 };
 
