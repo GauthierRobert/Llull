@@ -13,7 +13,7 @@ interface ModifyPickInteractionProps {
   phase: ModifyToolPhase;
   /** Px per world unit; scales the pick radius. */
   zoom: number;
-  onEntityPick: (entityId: string, worldPoint: Vec2, entityPoints?: ReadonlyArray<Vec2>) => void;
+  onEntityPick: (entityId: string, worldPoint: Vec2, entityPoints?: ReadonlyArray<Vec2>, additive?: boolean) => void;
 }
 
 export function ModifyPickInteraction({ activeTool, phase, zoom, onEntityPick }: ModifyPickInteractionProps): React.ReactElement | null {
@@ -38,7 +38,7 @@ export function ModifyPickInteraction({ activeTool, phase, zoom, onEntityPick }:
         if (bestId === null) return;
 
         const bestEntity = document.entities[bestId];
-        onEntityPick(bestId, worldPick, bestEntity?.kind === 'polyline' ? bestEntity.points : undefined);
+        onEntityPick(bestId, worldPick, bestEntity?.kind === 'polyline' ? bestEntity.points : undefined, e.shiftKey);
       }}
     />
   );

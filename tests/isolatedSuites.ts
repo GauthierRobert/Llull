@@ -58,6 +58,7 @@ export const DOM_ISOLATED_SUITES: readonly string[] = [
   'tests/component/ExchangePanel.test.tsx',
   'tests/component/FlowPanel.test.tsx',
   'tests/component/HostQueryAbort.test.tsx',
+  'tests/component/VertexGrips2D.test.tsx',
   'tests/component/ImplicitGpuHidesMesh.test.tsx',
   'tests/component/ImplicitGpuPreview.test.tsx',
   'tests/component/KeyframePlayerPublish.test.tsx',
