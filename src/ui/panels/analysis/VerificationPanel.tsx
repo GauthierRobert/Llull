@@ -1,11 +1,12 @@
 // Solution verification of one analysis case: check_verification (mesh, time-step and element-order convergence studies), per study its levels, the
 // observed order, the GCI or least-squares uncertainty, the staleness and the reviewer's accepted exceptions with the port-verified signer.
-// Read-only apart from deleting a study (delete_convergence_study): the exception gate is a signed human act with no signing route in this panel yet.
+// Apart from deleting a study (delete_convergence_study) the only action is accepting an exception: a signed human act (palette form, then SignActDialog).
 
 import React, { useId, useMemo, useState } from 'react';
 import type { AnalysisCase } from '@core/model/analysis';
+import { ACCEPTABLE_CODES } from '@cae/index';
 import { PanelSection, StatusChip, StatusLine, type StatusTone } from '@ui/panels/PanelParts';
-import { useStore } from '@ui/store';
+import { usePaletteStore, useStore } from '@ui/store';
 import { useDocumentWithoutSelection } from '@ui/store/useDocumentWithoutSelection';
 import { formatSignificant } from './quantityFormat';
 import {
@@ -108,7 +109,11 @@ function ReportLines({ report, unit }: { report: ReportView; unit: string }): Re
 
 function StudyCard({ analysisCase, study }: { analysisCase: AnalysisCase; study: StudyView }): React.ReactElement {
   const dispatch = useStore((s) => s.dispatch);
+  const openCommand = usePaletteStore((s) => s.openCommand);
   const { sizeLabel, rows } = levelRows(analysisCase, study.id);
+  const acceptable = study.codes.filter(
+    (code) => (ACCEPTABLE_CODES as readonly string[]).includes(code) && study.report?.exception?.code !== code,
+  );
   return (
     <div className="analysis__study" data-testid={`verification-study-${study.id}`} data-refinement={study.refinement}>
       <p className="analysis__line">
@@ -149,6 +154,19 @@ function StudyCard({ analysisCase, study }: { analysisCase: AnalysisCase; study:
           Human review required (computed by llull, not approved): {study.reviewReasons.join('; ')}.
         </p>
       )}
+      {study.state === 'current' &&
+        acceptable.map((code) => (
+          <button
+            key={code}
+            type="button"
+            className="btn btn--ghost"
+            data-testid={`verification-accept-${study.id}-${code}`}
+            title="A signed human act with a key of this machine: the form asks for the justification, then the signing dialog."
+            onClick={() => openCommand('accept_verification_exception', { analysisId: analysisCase.id, studyId: study.id, code })}
+          >
+            Accept {code}…
+          </button>
+        ))}
       {study.state !== 'current' && (
         <button
           type="button"
@@ -178,7 +196,7 @@ export function VerificationPanel({ analysisCase }: { analysisCase: AnalysisCase
   return (
     <PanelSection
       title="Solution verification"
-      hint="Mesh, time-step and element-order convergence studies of this case (read-only; run them with run_convergence_study)."
+      hint="Mesh, time-step and element-order convergence studies of this case (run them with run_convergence_study)."
     >
       <label className="field" htmlFor={`${ids}-target`}>
         <span className="field__label">GCI target (%)</span>
@@ -222,8 +240,8 @@ export function VerificationPanel({ analysisCase }: { analysisCase: AnalysisCase
             </ul>
           )}
           <p className="analysis__hint" data-testid="verification-gate-note">
-            Accepting a non-converged finding is a signed human act (accept_verification_exception). It cannot be signed from this panel
-            yet: the reviewer signing route for it does not exist. An agent can never accept one.
+            Accepting a non-converged finding is a signed human act (accept_verification_exception): the reviewer states the justification
+            and signs with a key of this machine. An agent can never accept one.
           </p>
         </>
       )}

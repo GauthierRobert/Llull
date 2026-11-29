@@ -12,6 +12,9 @@
  *                        the audit chain; the signed bytes are context-prefixed (`llull-gate-v1:`), so they cannot be replayed as a manifest
  *                        the scan acceptance acts (accept_registration, accept_asbuilt_extraction) also go through kind 'payload' but REQUIRE a `nonce`, which is
  *                        returned inside the signature object (the payload from scan_acceptance_payload binds it)
+ *                        { kind: 'act', keyId, passphrase, command, params, nonce }   the desktop gates whose payload binds a fingerprint of the finding as it is now
+ *                        (corrosion / bond / environment / acoustic / thermal / verification-exception / colour profile / P&ID issue / scan acceptance): the payload is the one
+ *                        the REAL command asks the signature port to verify on the live document (gateProbe), so it is computed here, never by the client; audited like 'payload'
  * Wrong passphrases are counted per key and persisted (signingLock): after four, each further one doubles the lock (429), surviving restarts.
  */
 
@@ -25,6 +28,7 @@ import { appendSafely, paramsHash } from './auditChain';
 import { auditLogOf } from './hostRun';
 import { createKeyStore } from './keyStore';
 import { clearFailures, lockedForMs, recordFailure } from './signingLock';
+import { probeGatePayload } from './gateProbe';
 import { GATE_CONTEXT } from './signaturePort';
 import { createTrustStore } from './trustStore';
 
@@ -38,6 +42,71 @@ const DISPOSE_ACTS: ReadonlySet<string> = new Set([
 
 /** The scan acceptance acts (kind 'payload' WITH a nonce): their payload (scan_acceptance_payload) binds the nonce, so the signer can sign an undone act again. */
 const NONCE_ACTS: ReadonlySet<string> = new Set(['accept_registration', 'accept_asbuilt_extraction']);
+
+/** Audit-chain entry of a signature request (the payload hash and who asked; the passphrase and the signature never). */
+function auditSigning(key: { readonly keyId: string; readonly userId: string }, act: string, payloadSha256: string): void {
+  const log = auditLogOf();
+  if (log !== null)
+    appendSafely(log, {
+      ts: new Date().toISOString(),
+      source: 'signing',
+      command: `sign:${act}`,
+      paramsSha256: paramsHash({ keyId: key.keyId, payloadSha256 }),
+      summary: `key ${key.keyId} of ${key.userId} asked to sign ${act} payload ${payloadSha256}`,
+      changed: false,
+      rejected: false,
+      affectedCount: 0,
+    });
+}
+
+interface SigningKey {
+  readonly keyId: string;
+  readonly userId: string;
+  readonly publicKey: string;
+}
+
+/** A desktop act (kind 'act'): the payload is what the real command verifies on the live document (gateProbe); a malformed request or a refusal of the command is an error. */
+function actRequest(
+  body: Record<string, unknown>,
+  key: SigningKey,
+): { readonly text: string; readonly reply: (signature: string) => unknown } | { readonly error: string } {
+  const { command, params, nonce } = body;
+  if (typeof command !== 'string' || !isRecord(params) || typeof nonce !== 'string' || nonce.length < 8)
+    return { error: 'A signed act needs command, params (an object) and a nonce of at least 8 characters.' };
+  const probed = probeGatePayload(getLiveDoc(), command, params, nonce);
+  if (!probed.ok) return { error: probed.error };
+  auditSigning(key, command, probed.payloadSha256);
+  return {
+    text: `${GATE_CONTEXT}${probed.payloadSha256}`,
+    reply: (signature) => ({
+      signature: { alg: 'Ed25519', keyId: key.keyId, publicKey: key.publicKey, signature, nonce },
+      payloadSha256: probed.payloadSha256,
+    }),
+  };
+}
+
+/** A client-computed payload (kind 'payload'): only the listed acts, the scan acceptances only with a nonce (returned inside the signature); null = not a valid request. */
+function payloadRequest(
+  body: Record<string, unknown>,
+  key: SigningKey,
+): { readonly text: string; readonly reply: (signature: string) => unknown } | null {
+  const { act, nonce, payloadSha256 } = body;
+  const withNonce = typeof nonce === 'string' && nonce !== '';
+  if (
+    typeof act !== 'string' ||
+    !(DISPOSE_ACTS.has(act) || (NONCE_ACTS.has(act) && withNonce)) ||
+    typeof payloadSha256 !== 'string' ||
+    !/^[0-9a-f]{64}$/.test(payloadSha256)
+  )
+    return null;
+  auditSigning(key, act, payloadSha256);
+  return {
+    text: `${GATE_CONTEXT}${payloadSha256}`,
+    reply: (signature) => ({
+      signature: { alg: 'Ed25519', keyId: key.keyId, publicKey: key.publicKey, signature, ...(withNonce ? { nonce } : {}) },
+    }),
+  };
+}
 
 export function buildSigningRouter(restLimiter: RequestHandler): Router {
   const router = Router();
@@ -98,28 +167,13 @@ export function buildSigningRouter(restLimiter: RequestHandler): Router {
         signature: { alg: 'Ed25519', keyId: key.keyId, publicKey: key.publicKey, signature, nonce: body['nonce'] },
         payloadSha256: hash,
       });
-    } else if (
-      kind === 'payload' &&
-      typeof body['act'] === 'string' &&
-      (DISPOSE_ACTS.has(body['act']) || (NONCE_ACTS.has(body['act']) && typeof body['nonce'] === 'string' && body['nonce'] !== '')) &&
-      typeof body['payloadSha256'] === 'string' &&
-      /^[0-9a-f]{64}$/.test(body['payloadSha256'])
-    ) {
-      text = `${GATE_CONTEXT}${body['payloadSha256']}`;
-      const log = auditLogOf();
-      if (log !== null)
-        appendSafely(log, {
-          ts: new Date().toISOString(),
-          source: 'signing',
-          command: `sign:${body['act']}`,
-          paramsSha256: paramsHash({ keyId: key.keyId, payloadSha256: body['payloadSha256'] }),
-          summary: `key ${key.keyId} of ${key.userId} asked to sign ${body['act']} payload ${body['payloadSha256']}`,
-          changed: false,
-          rejected: false,
-          affectedCount: 0,
-        });
-      const nonce = typeof body['nonce'] === 'string' && body['nonce'] !== '' ? { nonce: body['nonce'] } : {};
-      reply = (signature) => ({ signature: { alg: 'Ed25519', keyId: key.keyId, publicKey: key.publicKey, signature, ...nonce } });
+    } else if (kind === 'act') {
+      const act = actRequest(body, key);
+      if ('error' in act) return void res.status(400).json({ error: act.error });
+      ({ text, reply } = act);
+    } else if (kind === 'payload') {
+      const payload = payloadRequest(body, key);
+      if (payload !== null) ({ text, reply } = payload);
     }
     if (text === null) return void res.status(400).json({ error: 'Unknown or malformed request kind.' });
     const now = Date.now();

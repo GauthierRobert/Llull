@@ -6,7 +6,7 @@ import type { AnalysisCase } from '@core/model/analysis';
 import { ConfirmDialog } from '@ui/components/ConfirmDialog';
 import { PanelSection } from '@ui/panels/PanelParts';
 import { DispositionDialog } from './DispositionDialog';
-import { useStore } from '@ui/store';
+import { usePaletteStore, useStore } from '@ui/store';
 
 /** The band typed in the field: undefined = empty (clears the band), null = not a finite number >= 0. */
 function parseBand(text: string): number | undefined | null {
@@ -18,6 +18,7 @@ function parseBand(text: string): number | undefined | null {
 export function AnalysisActions({ analysisCase }: { analysisCase: AnalysisCase }): React.ReactElement {
   const ids = useId();
   const dispatch = useStore((s) => s.dispatch);
+  const openCommand = usePaletteStore((s) => s.openCommand);
   const [band, setBand] = useState(analysisCase.marginalBand === undefined ? '' : String(analysisCase.marginalBand));
   const [confirming, setConfirming] = useState(false);
   const [dispositioning, setDispositioning] = useState(false);
@@ -62,6 +63,17 @@ export function AnalysisActions({ analysisCase }: { analysisCase: AnalysisCase }
         >
           Disposition…
         </button>
+        {analysisCase.thermal !== undefined && (
+          <button
+            type="button"
+            className="btn btn--ghost"
+            data-testid="analysis-thermal-disposition"
+            title="Record your signed decision on a FAIL or MARGINAL row of check_temperature_limits: the form asks for the row, decision and justification, then the signing dialog."
+            onClick={() => openCommand('dispose_thermal_limit', { analysisId: analysisCase.id })}
+          >
+            Thermal limit…
+          </button>
+        )}
         <p className="analysis__hint">
           Dispositioning a FAIL / MARGINAL row is a signed human decision with a key of this machine; it never turns a FAIL into a PASS.
         </p>

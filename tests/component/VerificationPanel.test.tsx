@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen, within, cleanup, fireEvent } from '@testing-library/react';
-import { useStore } from '@ui/store';
+import { usePaletteStore, useStore } from '@ui/store';
 import { execute } from '@core/commands/registry';
 import type { ExecutionContext } from '@core/commands/types';
 import type { AnalysisCase, HumanSignaturePort } from '@core/model/analysis';
@@ -125,6 +125,19 @@ describe('VerificationPanel (PHY-00 VNV-M4)', () => {
     expect(screen.queryByTestId('verification-item-VNV_GCI_TARGET_UNSET')).not.toBeNull();
   });
 
+  it('a finding a reviewer may accept offers the signed act: the button opens the palette form on accept_verification_exception, preset with the study and code', () => {
+    const bar = studyBar({ cells: [8, 4, 2, 1], value: (_h, level) => 100 + [0, 0.05, 0.15, 0.55][level]! });
+    const { doc, studyId } = recordedStudy(bar);
+    open(bar, doc);
+    fireEvent.click(screen.getByTestId(`verification-accept-${studyId}-VNV_LSQ_POOR_FIT`));
+    expect(usePaletteStore.getState()).toMatchObject({
+      open: true,
+      pendingCommand: 'accept_verification_exception',
+      pendingParams: { analysisId: bar.analysisId, studyId, code: 'VNV_LSQ_POOR_FIT' },
+    });
+    expect(dispatched).toEqual([]);
+  });
+
   it('an exception accepted by a reviewer shows the port-verified signer and its justification', () => {
     const bar = studyBar({ cells: [8, 4, 2, 1], value: (_h, level) => 100 + [0, 0.05, 0.15, 0.55][level]! });
     const { doc, studyId } = recordedStudy(bar);
@@ -158,7 +171,8 @@ describe('VerificationPanel (PHY-00 VNV-M4)', () => {
       'Accepted by Dr. Reviewer (signature sig-1): reserve of 40 % on the margin',
     );
     expect(screen.getByTestId(`verification-exception-${studyId}`).textContent).toMatch(/VNV_LSQ_POOR_FIT by Dr. Reviewer/);
-    expect(screen.getByTestId('verification-gate-note').textContent).toMatch(/cannot be signed from this panel yet/);
+    expect(screen.getByTestId('verification-gate-note').textContent).toMatch(/signs with a key of this machine/);
+    expect(screen.queryByTestId(`verification-accept-${studyId}-VNV_LSQ_POOR_FIT`)).toBeNull();
     expect(dispatched).toEqual([]);
   });
 

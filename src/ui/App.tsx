@@ -19,6 +19,7 @@ import { ShortcutsDialog } from '@ui/components/ShortcutsDialog';
 import { ReportIssueDialog } from '@ui/components/ReportIssueDialog';
 import { ExportAnimationDialog } from '@ui/components/ExportAnimationDialog';
 import { CommandPalette } from '@ui/components/commandPalette/CommandPalette';
+import { SignedActHost } from '@ui/components/SignedActHost';
 import { PaletteResultToast } from '@ui/components/commandPalette/PaletteResultToast';
 import { useLiveDocument } from '@ui/hooks/useLiveDocument';
 import { useViewportCapture } from '@ui/hooks/useViewportCapture';
@@ -88,6 +89,7 @@ export function App(): React.ReactElement {
       <ReportIssueDialog />
       <ExportAnimationDialog />
       <CommandPalette />
+      <SignedActHost />
       <RecoveryDialog />
     </div>
   );

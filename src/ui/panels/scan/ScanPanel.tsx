@@ -9,6 +9,7 @@ import { useStore } from '@ui/store';
 import { POINT_BUDGETS, useScanViewStore, type CloudStream, type ColourChoice } from '@ui/store/scanViewStore';
 import { COLOUR_MODES, COLOUR_MODE_LABELS, type ColourMode } from '@ui/viewport/3d/scan/colourModes';
 import type { CloudReference } from '@ui/viewport/3d/scan/cloudTypes';
+import { ScanAcceptance } from './ScanAcceptance';
 import { LabeledSelect } from '@ui/panels/LabeledSelect';
 import { type Kpi, KpiStrip, PanelEmpty, PanelHeader, PanelSection, StatusChip, type StatusTone } from '@ui/panels/PanelParts';
 
@@ -116,6 +117,7 @@ export function ScanPanel({ className }: { className?: string }): React.ReactEle
               })}
             </ul>
           </PanelSection>
+          <ScanAcceptance />
           <PanelSection title="View" hint="Presentation only: the document is not changed.">
             <div className="scan__controls">
               <LabeledSelect

@@ -38,6 +38,33 @@ export function signPayload(
   return postSign({ kind: 'payload', keyId, passphrase, act, payloadSha256 });
 }
 
+/**
+ * The desktop gates whose payload binds a fingerprint of the finding as it is now (SIG-UI): the backend runs the real command on the live document to get
+ * the payload (`/signing/sign` kind act), so the client sends the act's own params and never a hash. Mirrors `PROBED_ACTS` of the server.
+ */
+export const SERVER_SIGNED_ACTS: ReadonlySet<string> = new Set([
+  'accept_registration',
+  'accept_asbuilt_extraction',
+  'dispose_thermal_limit',
+  'accept_corrosion_item',
+  'dispose_bond_check',
+  'approve_environment_deviation',
+  'dispose_acoustic_export',
+  'accept_verification_exception',
+  'approve_colour_profile',
+  'issue_pid_sheet',
+]);
+
+/** Signature over the act `command` with exactly `params` (no confirmation): the payload is computed by the backend from the live document. */
+export function signAct(
+  keyId: string,
+  passphrase: string,
+  act: { readonly command: string; readonly params: Record<string, unknown> },
+  nonce: string,
+): Promise<{ readonly signature: unknown } | { readonly error: string }> {
+  return postSign({ kind: 'act', keyId, passphrase, nonce, ...act });
+}
+
 /** PMI review signature: the server computes the payload (with a hash of the reviewed items) from the live document. */
 export function signPmiReview(
   keyId: string,

@@ -6,7 +6,7 @@
 import React from 'react';
 import { ModalDialog } from '@ui/components/ModalDialog';
 import { NoSigningKeyHint, SigningFields, useSigningFields } from '@ui/components/SigningFields';
-import { signPayload, signPmiReview } from '@ui/services/signing';
+import { signAct, signPayload, signPmiReview } from '@ui/services/signing';
 
 export interface SignActRequest {
   /** What the user is about to sign, in plain words. */
@@ -16,6 +16,8 @@ export interface SignActRequest {
   readonly act: string;
   /** The SHA-256 to sign for a fresh nonce (the act payload the command will verify); absent when the server computes it (`pmiReview`). */
   readonly payload?: (nonce: string) => string;
+  /** A gated command whose payload the backend computes by running it on the live document (SERVER_SIGNED_ACTS): the command and its params without `confirmation`. */
+  readonly serverAct?: { readonly command: string; readonly params: Record<string, unknown> };
   /** A PMI review: the local backend computes the payload from the live document. */
   readonly pmiReview?: { readonly pmiIds: readonly string[]; readonly decision: 'accept' | 'reject'; readonly comment: string };
   /** Called with the confirmation object { alg, keyId, publicKey, signature, nonce } after a successful signature. */
@@ -33,9 +35,11 @@ export function SignActDialog({ request, onClose }: { request: SignActRequest; o
     if (key === undefined) return;
     const nonce = freshNonce();
     const signed =
-      request.pmiReview !== undefined
-        ? await signPmiReview(key.keyId, passphrase, request.pmiReview, nonce)
-        : await signPayload(key.keyId, passphrase, request.act, request.payload?.(nonce) ?? '');
+      request.serverAct !== undefined
+        ? await signAct(key.keyId, passphrase, request.serverAct, nonce)
+        : request.pmiReview !== undefined
+          ? await signPmiReview(key.keyId, passphrase, request.pmiReview, nonce)
+          : await signPayload(key.keyId, passphrase, request.act, request.payload?.(nonce) ?? '');
     if ('error' in signed) return signing.setMessage(signed.error);
     signing.setPassphrase('');
     request.onSigned({ ...(signed.signature as Record<string, unknown>), nonce });
