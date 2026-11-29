@@ -279,6 +279,7 @@ list 3d` points to it, owner), FPR-MJ (MuJoCo 3.16.0, outputs bit-identical to 3
 - `[TODO]` **RV-M4-FU** (rest after 2026-11-29: members selectable / tinted / hidden, nested instances drawn) delete / transform tools acting on members (they ignore member refs), hover above the 100k pick cap, real-GPU checklist of §5c under VIS-HUMAN. _Lane 2 + Lane 1_
 - `[TODO]` **RV-M56-FU** (rest after 2026-11-29: tiled links now explode, rebase tile vertices per tile, show members read-only) per-member hiding on tiled links (needs a per-vertex member id channel in `llull-meshtile` tiles); VIS-HUMAN checklist of §5f. _Lane 1 native + 2_
 - `[WIP]` **VIS1-3** (docs/decisions/VIS1-instance-array-storage.md next step 3) `detach_array_instances` (members → instance entities) and delete / move of selected members (`<arrayId>#<i>`, RV-M4-FU rest): per-member omission / override columns in the packed table or detach-first; plugin-derived arrays omitted on save. _Lane 2_
+- `[TODO]` **VIS1-CLI** `create_clash_issues` skips clashes with an instance-array member side ("part without geometry", `clashFraming.ts`), so member clashes from `check_clashes` never open an issue; plus `duplicate_entities` on member refs, a narrow phase (prototype mesh at the member transform) and a host / `connectedTo` exemption for bolt arrays (VIS1 Next steps 5). _Lane 1_
 - Validation layers V0 to V7 (RV1 section 7) ship with each milestone; V3 needs a pinned reference corpus rendered once by Cycles.
 
 ## Product backlog (no spec yet — write one before starting)
