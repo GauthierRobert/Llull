@@ -15,6 +15,7 @@ import { collectExportParts, exportSummary, withFullResolution } from '../../geo
 import type { CadDocument } from '../../model/types';
 import { toMetres } from '../../model/units';
 import { arrayExportNote, expandInstanceArrays, isExpansion } from './arrayMembers';
+import { exportSelection, selectionRefused, useSelectionField } from './exportSelection';
 import { entityIdsField } from './exportFormats';
 import { arrayBuckets, bucketLoad, bucketable, withPrototypeProbes } from './gltfArrays';
 import { type GroupOf, type InstanceBucket, type ScenePart, buildGltfScene, collectDecalParts, collectSceneParts } from './gltfScene';
@@ -139,6 +140,7 @@ export const exportGltf = defineCommand({
     'instanceCount. Does NOT modify the document.',
   params: z.object({
     entityIds: entityIdsField,
+    useSelection: useSelectionField,
     confirmExportControlled,
     binary: z
       .boolean()
@@ -159,14 +161,16 @@ export const exportGltf = defineCommand({
       ),
   }),
   run: (doc, params, ctx): CommandResult => {
-    const { entityIds, binary = false, instancing = 'expand' } = params;
+    const { binary = false, instancing = 'expand' } = params;
     const refused = exportRefusal(doc, 'export_gltf', 'gltf', params.confirmExportControlled, ctx);
     if (refused !== null) return refused;
+    const chosen = exportSelection(doc, 'export_gltf', params.entityIds, params.useSelection, '3d', 'entityIds');
+    if (selectionRefused(chosen)) return chosen;
     const { meshAssets } = ctx ?? currentContext();
     const gpu = instancing === 'gpu';
     const expansion = expandInstanceArrays(
       doc,
-      entityIds,
+      chosen.ids,
       'export_gltf',
       meshAssets,
       gpu ? { exclude: bucketable, excludedWeight: (array) => bucketLoad(doc, array) } : {},

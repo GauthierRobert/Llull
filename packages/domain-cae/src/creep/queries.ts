@@ -21,7 +21,8 @@ import { holdSets, selectIndices, MAX_HISTORY_POINTS } from './history';
 import { isPartIssue, partLaw } from './readiness';
 import type { CreepLaw } from './law';
 import { pow } from '@lib/pow';
-import { privateLabel, privateLibraryOf, REDACTED_LAW, unresolvedPartMaterials, type PrivateLibrary } from './privateLaw';
+import { privateLabel, privateLibraryOf, type PrivateLibrary } from '@core/model/privateLibrary';
+import { REDACTED_LAW, unresolvedPartMaterials } from './privateLaw';
 
 const sig = (value: number): string => significantNumber(value, 5);
 

@@ -4,6 +4,7 @@
 import type { Entity, EntityId, Material } from '@core/model/types';
 import { significantNumber } from '@lib/compactNumber';
 import type { PbrMaterial } from './useMaterialProps';
+import { hasPrimitiveFaceColors } from './entities/faceColoredPrimitive';
 
 type BatchableKind = 'box' | 'cylinder' | 'sphere';
 
@@ -24,8 +25,10 @@ export interface Surface {
   readonly roughness: number;
 }
 
-/** e.g. `"box|10|20|30|#c8553d|layer-default"` (+ `|mat:<id>`); null when not batchable. */
+/** e.g. `"box|10|20|30|#c8553d|layer-default"` (+ `|mat:<id>`); null when not batchable (other kinds, per-face coloured primitives). */
 export function entityRenderKey(entity: Entity): string | null {
+  // Colours are not part of the key: a primitive with per-face colours is drawn on its own (FaceColoredPrimitive).
+  if (hasPrimitiveFaceColors(entity)) return null;
   const { color, layerId } = entity;
   const matSuffix = entity.materialId ? `|mat:${entity.materialId}` : '';
   const n = (v: number): string => significantNumber(v, 6);

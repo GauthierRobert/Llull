@@ -98,4 +98,61 @@ describe('ModelExport', () => {
     expect(downloads).toEqual([]);
     vi.unstubAllGlobals();
   });
+  describe('Selection only (EN12)', () => {
+    const twoBoxes = (selection: string[]): void => {
+      const doc = execute(useStore.getState().document, 'add_box', { size: [5, 5, 5], position: [40, 0, 0] }).document;
+      useStore.setState({ document: { ...doc, selection } });
+    };
+    const checkbox = (): HTMLInputElement => screen.getByLabelText('Selection only');
+    const run = (): boolean => fireEvent.click(screen.getByRole('button', { name: /export the model/i }));
+
+    it('exports only the selected entities to STL', () => {
+      const all = execute(useStore.getState().document, 'add_box', { size: [5, 5, 5], position: [40, 0, 0] }).document;
+      twoBoxes([all.order[1] as string]);
+      render(<ModelExport />);
+      fireEvent.click(checkbox());
+      run();
+      expect(downloads).toEqual(['model.stl']);
+      expect(screen.getByRole('status').textContent).toMatch(/12 triangles/);
+    });
+
+    it('refuses an empty selection instead of exporting everything', () => {
+      twoBoxes([]);
+      render(<ModelExport />);
+      fireEvent.click(checkbox());
+      run();
+      expect(downloads).toEqual([]);
+      expect(screen.getByRole('status').textContent).toMatch(/No 3D entity is selected/);
+    });
+
+    it('ignores selected 2D entities: only 3D ids count, and a 2D-only selection is the empty-selection message', () => {
+      const withLine = execute(useStore.getState().document, 'draw_polyline', {
+        points: [
+          [0, 0],
+          [5, 0],
+        ],
+      });
+      useStore.setState({ document: { ...withLine.document, selection: [withLine.affected[0] as string] } });
+      render(<ModelExport />);
+      fireEvent.click(checkbox());
+      run();
+      expect(downloads).toEqual([]);
+      expect(screen.getByRole('status').textContent).toMatch(/No 3D entity is selected/);
+    });
+
+    it('sends the selected ids to the exact export and is disabled for formats that cannot take a subset', async () => {
+      const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ summary: 'refused', isError: true }), { status: 200 }));
+      vi.stubGlobal('fetch', fetchMock);
+      twoBoxes(['box-2.1']);
+      render(<ModelExport />);
+      fireEvent.click(checkbox());
+      fireEvent.change(screen.getByLabelText('Export format'), { target: { value: 'iges' } });
+      run();
+      await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
+      expect(String(fetchMock.mock.calls[0]?.[1]?.body)).toContain('"entityIds":["box-2.1"]');
+      fireEvent.change(screen.getByLabelText('Export format'), { target: { value: 'openscad' } });
+      expect(checkbox().disabled).toBe(true);
+      vi.unstubAllGlobals();
+    });
+  });
 });

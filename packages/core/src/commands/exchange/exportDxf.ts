@@ -3,6 +3,7 @@ import { defineCommand, z, confirmExportControlled } from '../schema';
 import { exportRefusal, report } from '../noop';
 import { MM_PER_UNIT } from '../../model/units';
 import { Dxf2000Writer } from '../../lib/dxf2000';
+import { exportSelection, selectionRefused, useSelectionField } from './exportSelection';
 import { writeDraftItem } from './draftDxf';
 import { isRefusal, planDraftExport, skippedNote } from './draftExport';
 
@@ -40,12 +41,15 @@ export const exportDxf = defineCommand({
       .describe(
         "How dimensions are written: 'entities' (default) = a DIMENSION entity per dimension with its anonymous block and DIMSTYLE; 'exploded' = its extension / dimension lines and arrowheads as LINEs plus the value as a centred TEXT (opens identically in any viewer, not associative; import_dxf brings it back as lines + text).",
       ),
+    useSelection: useSelectionField,
   }),
-  run: (doc, { confirmExportControlled, ids, dimensionsAs }, ctx): CommandResult => {
+  run: (doc, { confirmExportControlled, ids, useSelection, dimensionsAs }, ctx): CommandResult => {
     const refused = exportRefusal(doc, 'export_dxf', 'data', confirmExportControlled, ctx);
     if (refused !== null) return refused;
+    const chosen = exportSelection(doc, 'export_dxf', ids, useSelection, '2d', 'ids');
+    if (selectionRefused(chosen)) return chosen;
     const asEntities = dimensionsAs !== 'exploded';
-    const plan = planDraftExport(doc, 'export_dxf', ids, asEntities ? 'entities' : 'exploded');
+    const plan = planDraftExport(doc, 'export_dxf', chosen.ids, asEntities ? 'entities' : 'exploded');
     if (isRefusal(plan)) return plan;
     const writer = new Dxf2000Writer();
     for (const item of plan.items) writeDraftItem(writer, item, MM_PER_UNIT[doc.units]);

@@ -10,6 +10,7 @@ import { uint8ArrayToBase64 } from '../../lib/base64';
 import { collectExportParts, exportSummary, type ExportPart } from '../../geometry/entityTriangles';
 import type { Triangle } from '../../geometry/triangles';
 import { facetNormal } from '../../geometry/tessellation';
+import { exportSelection, selectionRefused, useSelectionField } from './exportSelection';
 import { arrayExportNote, expandInstanceArrays, isExpansion } from './arrayMembers';
 import { budgetRefusal, chordToleranceField, exportTessellation, tessellationReport } from './chordTolerance';
 
@@ -132,6 +133,7 @@ export const exportStl = defineCommand({
           'set_entity_name, else the entity id) instead of one merged solid; `name` is then ignored. ' +
           'Default false. Binary STL has no per-solid names.',
       ),
+    useSelection: useSelectionField,
     chordTolerance: chordToleranceField,
     name: z
       .string()
@@ -145,10 +147,12 @@ export const exportStl = defineCommand({
   run: (doc, params, ctx): CommandResult => {
     const refused = exportRefusal(doc, 'export_stl', 'stl', params.confirmExportControlled, ctx);
     if (refused !== null) return refused;
+    const chosen = exportSelection(doc, 'export_stl', params.entityIds, params.useSelection, '3d', 'entityIds');
+    if (selectionRefused(chosen)) return chosen;
     const fmt: 'ascii' | 'binary' = params.format === 'binary' ? 'binary' : 'ascii';
     const used = exportTessellation(ctx, params.chordTolerance);
     const { meshAssets } = ctx ?? currentContext();
-    const expansion = expandInstanceArrays(doc, params.entityIds, 'export_stl', meshAssets);
+    const expansion = expandInstanceArrays(doc, chosen.ids, 'export_stl', meshAssets);
     if (!isExpansion(expansion)) return expansion;
     const collected = collectExportParts(expansion.doc, expansion.entityIds, meshAssets, used);
     const overBudget = budgetRefusal(doc, 'export_stl', used.chordTolerance, collected.overBudget);

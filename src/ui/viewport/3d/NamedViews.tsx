@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from '@ui/store';
+import { asTypedDispatch } from '@ui/store/typedDispatch';
 import { Icon } from '@ui/components/Icon';
 import { enterEscapeKeys } from '../enterEscapeKeys';
 import { getCameraSnapshot } from './cameraBridge';
@@ -9,7 +10,7 @@ import { viewpointCameraParams } from './viewpointParams';
 
 export function NamedViewsOverlay(): React.ReactElement {
   const review = useStore((s) => s.document.review);
-  const dispatch = useStore((s) => s.dispatch);
+  const dispatch = asTypedDispatch(useStore((s) => s.dispatch));
   const viewpoints = useMemo(
     () => (review?.viewpointOrder ?? []).flatMap((id) => (review?.viewpoints[id] === undefined ? [] : [review.viewpoints[id]])),
     [review],

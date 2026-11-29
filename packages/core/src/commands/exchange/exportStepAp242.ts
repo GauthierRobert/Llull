@@ -19,6 +19,7 @@ import { ACCEPT_UNVERIFIED, acceptedReasons, unverifiedGate } from './unverified
 import { kernelStampOf } from '../persistence/kernelStamp';
 import { type ExpectedGvp, groupFileGvp, selfCheckGvp } from './fileGvp';
 import { EXACT_ARRAY_BUDGET, expandInstanceArrays, isExpansion, listedIds, arrayExportNote } from './arrayMembers';
+import { exportSelection, selectionRefused, useSelectionField } from './exportSelection';
 import { type ExchangePlan, planExchange } from './stepPlan';
 import { type PmiWriteReport, attachPmi } from './pmiExport';
 import { MM_PER_UNIT } from '../../model/units';
@@ -289,6 +290,7 @@ export const exportStepAp242 = defineCommand({
       .describe(
         'Ids of the solids, instances or sheets to export. Omit or pass [] for every 3D solid of the document. Instance-array ids (every member) and member references "<arrayId>#<i>" (one member) are accepted: each member is one placed occurrence (structured) or one solid (flat); over 10,000 members the export is refused with EXPORT_ARRAY_BUDGET (export a subset).',
       ),
+    useSelection: useSelectionField,
     schema: z
       .enum(['ap242', 'ap214', 'ap203'])
       .optional()
@@ -329,7 +331,9 @@ export const exportStepAp242 = defineCommand({
     const kernel = (ctx ?? currentContext()).kernel;
     if (!kernel) return noop(doc, kernelUnavailable('export_step_ap242'));
     const schema = params.schema ?? 'ap242';
-    const expansion = expandInstanceArrays(doc, params.entityIds, 'export_step_ap242', undefined, { budget: EXACT_ARRAY_BUDGET });
+    const chosen = exportSelection(doc, 'export_step_ap242', params.entityIds, params.useSelection, '3d', 'entityIds');
+    if (selectionRefused(chosen)) return chosen;
+    const expansion = expandInstanceArrays(doc, chosen.ids, 'export_step_ap242', undefined, { budget: EXACT_ARRAY_BUDGET });
     if (!isExpansion(expansion)) return expansion;
     if (
       kernel.writeExchange === undefined &&
