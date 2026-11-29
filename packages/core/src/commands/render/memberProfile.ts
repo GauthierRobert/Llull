@@ -1,27 +1,17 @@
 /**
  * Colour-profile rules of render_view and BCF snapshots for the members of instance arrays: a member is read as the instance entity it stands for, with the
- * properties it inherits from its array (id, kind, layer, component, material, material class).
- * @invariant the same rule picks a member as the equivalent explicit instance (core properties only: plugin property providers are not asked about members)
+ * properties it inherits from its array (id, kind, layer, component, material).
+ * @invariant the same rule picks a member as the equivalent explicit instance (rules on name, tag, material class or plugin properties never match a member: providers are not asked about members)
  */
 
 import { compileProfile, referencedProperties } from '../../geometry/colourRules';
-import { assignedMaterialClassIn } from '../../geometry/materialClasses';
 import type { ColourProfile, ColourRule, PropertyValue } from '../../model/display';
 import { instanceMemberId } from '../../model/instanceArray';
 import type { InstanceArray } from '../../model/instanceArray';
 import type { CadDocument } from '../../model/types';
 
 /** The property keys a member answers (the others never match a member). */
-const MEMBER_KEYS: ReadonlySet<string> = new Set([
-  'id',
-  'kind',
-  'is2D',
-  'layerId',
-  'layerName',
-  'materialId',
-  'componentId',
-  'materialClass',
-]);
+const MEMBER_KEYS: ReadonlySet<string> = new Set(['id', 'kind', 'is2D', 'layerId', 'layerName', 'materialId', 'componentId']);
 
 export interface MemberProfile {
   /** The first rule that selects member `index` of `array`, or null. */
@@ -50,17 +40,22 @@ export function memberProfile(doc: CadDocument, profile: ColourProfile): MemberP
     const layer = doc.layers[array.layerId];
     if (layer !== undefined) bag['layerName'] = layer.name;
     if (array.materialId !== undefined) bag['materialId'] = array.materialId;
-    const displayClass = assignedMaterialClassIn(doc.display, array.id);
-    if (displayClass !== undefined) bag['materialClass'] = displayClass.id;
     bases.set(array.id, bag);
     return bag;
   };
   const rules = new Map<string, ColourRule | null>();
+  const byMember = new Map<string, ColourRule | null>();
   return {
     perMember,
     covered: [...keys].every((key) => MEMBER_KEYS.has(key)),
     ruleOf: (array, index) => {
-      if (perMember) return compiled.select({ ...baseOf(array), id: instanceMemberId(array.id, index) });
+      if (perMember) {
+        const id = instanceMemberId(array.id, index);
+        if (byMember.has(id)) return byMember.get(id) ?? null;
+        const rule = compiled.select({ ...baseOf(array), id });
+        byMember.set(id, rule);
+        return rule;
+      }
       const known = rules.get(array.id);
       if (known !== undefined) return known;
       const rule = compiled.select(baseOf(array));

@@ -99,6 +99,27 @@ describe('colour-profile rules reach instance-array members', () => {
     expect(drawn(withProfile(orphan, layered)).legend[0]?.count).toBe(0);
   });
 
+  it('defaultVisible false with one exception, a kind rule and an id rule equal the explicit twin', () => {
+    const camera = { projection: 'orthographic', eye: [1500, -6000, 0], direction: [0, 1, 0], up: [0, 0, 1], viewHeight: 20000 };
+    const setup = (doc: CadDocument, shown: string, ruled: string): { svg: string; summary: string; legend: Array<{ count: number }> } => {
+      const profiled = withProfile(doc, [
+        { id: 'one', when: { property: 'id', equals: ruled }, colour: '#aa0000', legend: 'One' },
+        { id: 'inst', when: { property: 'kind', equals: 'instance' }, colour: '#00aa00', legend: 'Inst' },
+      ]);
+      const saved = execute(profiled, 'save_viewpoint', { name: 'v', camera, visibility: { defaultVisible: false, exceptions: [shown] } });
+      const result = ok(saved.document, 'render_view', { ...view, viewpointId: saved.affected[0] });
+      const data = result.data as { svg: string; legend: Array<{ count: number }> };
+      return { svg: shape(data.svg), summary: result.summary, legend: data.legend };
+    };
+    const [a, e] = [arrayDoc(), explicit()];
+    const fromArray = setup(a, memberAt(a, 1), memberAt(a, 1));
+    const fromInstances = setup(e, instanceAt(e, 1000), instanceAt(e, 1000));
+    expect(fromArray.svg).toBe(fromInstances.svg);
+    expect(fromArray.legend).toEqual(fromInstances.legend);
+    expect(fromArray.legend[0]?.count).toBe(1);
+    expect(fromArray.legend[1]?.count).toBe(0);
+  });
+
   it('a hidden rule removes the members (counted in the summary) and the picture equals the explicit twin', () => {
     const hide = [{ id: 'h', when: { property: 'kind', equals: 'instance' }, colour: '#000000', hidden: true, legend: 'Hidden' }];
     const [a, e] = [withProfile(arrayDoc(), hide), withProfile(explicit(), hide)];
@@ -192,6 +213,15 @@ describe('export_bcf snapshots draw members through the viewpoint style', () => 
     const a = reviewed(arrayDoc(), { defaultVisible: true, exceptions: [memberAt(arrayDoc(), 1)] }, false);
     const plain = execute(a, 'export_bcf', { snapshotWidth: 96, snapshotHeight: 64, colours: false });
     expect(plain.rejected, plain.summary).toBeUndefined();
+    const pngOf = (result: typeof plain): string => {
+      const entries = unzip(Buffer.from((result.data as { base64: string }).base64, 'base64'));
+      return Buffer.from((Array.isArray(entries) ? entries : []).find((entry) => entry.name.endsWith('.png'))?.data ?? []).toString(
+        'base64',
+      );
+    };
+    const opts = { snapshotWidth: 96, snapshotHeight: 64 };
+    expect(pngOf(plain)).not.toBe(snapshot(a));
+    expect(pngOf(plain)).toBe(pngOf(execute(reviewed(arrayDoc(), undefined, false), 'export_bcf', opts)));
   });
 });
 

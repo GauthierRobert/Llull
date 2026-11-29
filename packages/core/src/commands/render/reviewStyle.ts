@@ -231,7 +231,7 @@ function styleMembers(scene: CadDocument, style: ReviewStyle, backgroundRgb: rea
       profileOfMembers.ruleOf(array, at.index)?.appearance.hidden === true
     );
   };
-  const tally = tallyMembers(scene, exceptions, defaultVisible, visibility !== null, profileOfMembers);
+  const tally = tallyMembers(scene, exceptions, memberExceptions, defaultVisible, visibility !== null, profileOfMembers);
   const hidesByRule = profile?.rules.some((rule) => rule.appearance.hidden === true) === true;
   return {
     ...tally,
@@ -260,15 +260,15 @@ function styleMembers(scene: CadDocument, style: ReviewStyle, backgroundRgb: rea
 function tallyMembers(
   scene: CadDocument,
   exceptions: ReadonlySet<string>,
+  memberExceptions: readonly string[],
   defaultVisible: boolean,
   hasVisibility: boolean,
   members: MemberProfile | null,
 ): Pick<MemberStyle, 'hiddenCount' | 'ruleCounts'> {
   const inArray = new Map<string, number>();
-  for (const id of exceptions) {
+  for (const id of memberExceptions) {
     const at = parseInstanceMemberId(id);
-    if (at !== null && !Object.hasOwn(scene.entities, id) && isSelectableRef(scene, id))
-      inArray.set(at.arrayId, (inArray.get(at.arrayId) ?? 0) + 1);
+    if (at !== null) inArray.set(at.arrayId, (inArray.get(at.arrayId) ?? 0) + 1);
   }
   const ruleCounts = new Map<string, number>();
   let hiddenCount = 0;
@@ -352,7 +352,7 @@ export function applyReviewStyle(
   if (hiddenTotal > 0) parts.push(`${hiddenTotal} hidden`);
   if (profile !== null && !memberStyle.covered && instanceArrayMemberCount(scene) > 0)
     parts.push(
-      'profile rules on properties other than id, kind, layer, component, material and material class do not match instance-array members',
+      'profile rules on properties other than id, kind, layer, component and material (name, tag, material class, plugin properties) do not match instance-array members',
     );
   if (highlight !== null) parts.push(`${highlight.size} highlighted`);
   return {
