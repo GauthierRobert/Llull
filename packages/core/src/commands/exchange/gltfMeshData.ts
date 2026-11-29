@@ -97,6 +97,20 @@ export function placementMatrix(position: Vec3, rotation: Vec3): number[] | null
   return [...axis([1, 0, 0]), ...axis([0, 1, 0]), ...axis([0, 0, 1]), position[0], position[1], position[2], 1];
 }
 
+/**
+ * The placement matrix in the glTF frame (Y-up, metres) of a mesh whose vertices were converted by `toGltfFrame`: P · M · P^-1 with
+ * P = (x, y, z) -> (x, z, -y) * `metresPerUnit` (the unit scale cancels in the rotation block and scales the translation).
+ */
+export function gltfPlacementMatrix(position: Vec3, rotation: Vec3, metresPerUnit: number): number[] | null {
+  const m = placementMatrix(position, rotation);
+  if (m === null) return null;
+  const column = (c: number): Vec3 => [m[c * 4] ?? 0, m[c * 4 + 1] ?? 0, m[c * 4 + 2] ?? 0];
+  const axis = ([x, y, z]: Vec3, sign: number): number[] => [sign * x, sign * z, -sign * y, 0];
+  const [x, y, z] = [column(0), column(1), column(2)];
+  const [tx, ty, tz] = position;
+  return [...axis(x, 1), ...axis(z, 1), ...axis(y, -1), tx * metresPerUnit, tz * metresPerUnit, -ty * metresPerUnit, 1];
+}
+
 /** A scene part as the mesh-sharing pass sees it: local-frame triangles, an appearance key, and whether it has a placement. */
 interface ShareCandidate {
   readonly localTris: readonly Triangle[];

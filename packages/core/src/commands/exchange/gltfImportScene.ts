@@ -122,8 +122,24 @@ function checkedMatrix(m: Mat4, where: string): Mat4 {
   return m;
 }
 
-/** Plans the import of `file`: `scale` multiplies every length (glTF is in metres). */
-export function planGltfScene(file: GltfFile, scale: number): ScenePlan {
+/** The frame change into the document: `scale` multiplies lengths; `yUp` maps glTF (x, y, z) -> llull (x, -z, y), its inverse being (x, z, -y) / scale. */
+function frameMatrices(scale: number, yUp: boolean): { into: Mat4; back: Mat4 } {
+  if (!yUp)
+    return scale === 1
+      ? { into: IDENTITY, back: IDENTITY }
+      : {
+          into: fromTrs([0, 0, 0], [0, 0, 0, 1], [scale, scale, scale]),
+          back: fromTrs([0, 0, 0], [0, 0, 0, 1], [1 / scale, 1 / scale, 1 / scale]),
+        };
+  const k = 1 / scale;
+  return { into: [scale, 0, 0, 0, 0, 0, scale, 0, 0, -scale, 0, 0, 0, 0, 0, 1], back: [k, 0, 0, 0, 0, 0, -k, 0, 0, k, 0, 0, 0, 0, 0, 1] };
+}
+
+/**
+ * Plans the import of `file`: `scale` multiplies every length (metres to document units); `yUp` rotates the glTF Y-up frame into the model's Z-up
+ * frame. Instanced prototypes are baked in the document frame and their instances placed by `into · M · back`.
+ */
+export function planGltfScene(file: GltfFile, scale: number, yUp = true): ScenePlan {
   const { json } = file;
   const accessors = new GltfAccessors(json, new GltfBuffers(json, file.bin));
   const nodes = listAt(json, 'nodes', 'glTF');
@@ -138,6 +154,7 @@ export function planGltfScene(file: GltfFile, scale: number): ScenePlan {
   let skippedInstances = 0;
   let visited = 0;
   let bodies = 0;
+  const { into, back } = frameMatrices(scale, yUp);
 
   const readMesh = (meshIndex: number): { primitives: Primitive[]; skipped: number } => {
     const known = primitiveCache.get(meshIndex);
@@ -205,7 +222,7 @@ export function planGltfScene(file: GltfFile, scale: number): ScenePlan {
       bodies++;
       if (bodies > MAX_IMPORT_BODIES) throw new GltfError('GLTF_LIMIT', `more than MAX_IMPORT_BODIES (${MAX_IMPORT_BODIES}) mesh bodies`);
       countTriangles(primitive.indices.length / 3);
-      placements.push({ kind: 'body', body: bake(primitives.length > 1 ? `${name}/${k}` : name, primitive, m) });
+      placements.push({ kind: 'body', body: bake(primitives.length > 1 ? `${name}/${k}` : name, primitive, multiply(into, m)) });
     }
   };
 
@@ -216,10 +233,7 @@ export function planGltfScene(file: GltfFile, scale: number): ScenePlan {
     let component: PlannedComponent | null = null;
     if (primitives.length > 0) {
       for (const primitive of primitives) countTriangles(primitive.indices.length / 3);
-      component = {
-        name,
-        bodies: primitives.map((primitive, k) => bake(primitives.length > 1 ? `${name}/${k}` : name, primitive, IDENTITY)),
-      };
+      component = { name, bodies: primitives.map((primitive, k) => bake(primitives.length > 1 ? `${name}/${k}` : name, primitive, into)) };
       components.push(component);
     }
     componentCache.set(meshIndex, component);
@@ -253,7 +267,7 @@ export function planGltfScene(file: GltfFile, scale: number): ScenePlan {
           if (placements.length >= MAX_GLTF_INSTANCES)
             throw new GltfError('GLTF_LIMIT', `more than ${MAX_GLTF_INSTANCES} placed instances / bodies`);
           const product = checkedMatrix(multiply(world, instances.matrix(i)), `${where} instance ${i}`);
-          const placed = decompose(product);
+          const placed = decompose(multiply(multiply(into, product), back));
           if (placed === 'degenerate') skippedInstances++;
           else if (typeof placed === 'string') placeBodies(name, meshIndex, product);
           else if ([...placed.position, ...placed.rotation, ...placed.scale].every(Number.isFinite))
@@ -276,7 +290,6 @@ export function planGltfScene(file: GltfFile, scale: number): ScenePlan {
     return nodes.flatMap((_, i) => (children.has(i) ? [] : [i]));
   };
 
-  const root = scale === 1 ? IDENTITY : fromTrs([0, 0, 0], [0, 0, 0, 1], [scale, scale, scale]);
-  for (const nodeIndex of sceneRoots()) visit(nodeIndex, root, 0);
+  for (const nodeIndex of sceneRoots()) visit(nodeIndex, IDENTITY, 0);
   return { placements, components, triangleCount, skippedPrimitives, skippedInstances };
 }

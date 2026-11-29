@@ -190,6 +190,19 @@ describe('export_iges', () => {
     expect(run(model, 'export_iges', {}, { igesImport: null }).result.error?.code).toBe('XCH_SELFCHECK_RED');
   });
 
+  it('reports a write or read stopped at the kernel deadline as KRN_TIMEOUT', () => {
+    const model = doc();
+    const timedOut = (fake: FakeXdeKernel): GeometryKernel => ({
+      ...fake.kernel,
+      lastRefusal: () => 'KRN_TIMEOUT: stopped at its deadline',
+    });
+    const write = execute(model, 'export_iges', {}, ctxOf(timedOut(fakeXdeKernel({ writeIges: () => null }))));
+    expect(write.error?.code).toBe('KRN_TIMEOUT');
+    expect(write.summary).not.toContain('IGES translator');
+    const read = execute(createEmptyDocument(), 'import_iges', { text: IGES }, ctxOf(timedOut(fakeXdeKernel({ igesImport: null }))));
+    expect(read.error?.code).toBe('KRN_TIMEOUT');
+  });
+
   it('refuses without a kernel, without a writer, with nothing to write and when the kernel cannot write', () => {
     const model = doc();
     expect(execute(model, 'export_iges', {}, ctxOf(null)).rejected).toBe(true);

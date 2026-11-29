@@ -162,6 +162,10 @@ function component(ctx: Ctx, object: XmlElement): XmlElement {
   );
 }
 
+/** The first object a reference property names, else the one an `Llull_` property keeps (an end the 2.0 model has no property for). */
+const first = (holder: XmlElement, property: string): string | undefined =>
+  referenceIds(holder, property)[0] ?? referenceIds(holder, `Llull_${property}`)[0];
+
 /** `FromID` / `FromNode` (or `ToID` / `ToNode`) from the item and node references of `holder` (`SourceItem`, `SourceNode`). */
 function connectionEnd(
   ctx: Ctx,
@@ -169,8 +173,8 @@ function connectionEnd(
   side: 'Source' | 'Target',
   itemProperty: string = `${side}Item`,
 ): Array<readonly [string, string | undefined]> {
-  const item = holder === undefined ? undefined : referenceIds(holder, itemProperty)[0];
-  const node = holder === undefined ? undefined : referenceIds(holder, `${side}Node`)[0];
+  const item = holder === undefined ? undefined : first(holder, itemProperty);
+  const node = holder === undefined ? undefined : first(holder, `${side}Node`);
   const found = node === undefined ? undefined : ctx.nodeIndex.get(node);
   const prefix = side === 'Source' ? 'From' : 'To';
   return [
@@ -212,10 +216,10 @@ function segment(ctx: Ctx, object: XmlElement): XmlElement {
   const id = idOf(object);
   for (const arrow of id === undefined ? [] : (ctx.facts.arrows.get(id) ?? []))
     body.push(syn('PipeFlowArrow', [['ComponentClass', 'PipeFlowArrow']], positionOf(arrow, object), object));
-  const first = pipes[0];
-  const last = pipes[pipes.length - 1];
-  const from = referenceIds(object, 'SourceItem').length > 0 ? object : first;
-  const to = referenceIds(object, 'TargetItem').length > 0 ? object : last;
+  const firstPipe = pipes[0];
+  const lastPipe = pipes[pipes.length - 1];
+  const from = first(object, 'SourceItem') !== undefined ? object : firstPipe;
+  const to = first(object, 'TargetItem') !== undefined ? object : lastPipe;
   const ends = [...connectionEnd(ctx, from, 'Source'), ...connectionEnd(ctx, to, 'Target')];
   if (ends.some(([, value]) => value !== undefined)) body.push(syn('Connection', ends, [], object));
   return syn('PipingNetworkSegment', identity(object), [...genericAttributes(object), ...body], object);
@@ -231,8 +235,8 @@ function pipingSystem(ctx: Ctx, object: XmlElement): XmlElement {
 }
 
 function informationFlow(ctx: Ctx, object: XmlElement): XmlElement {
-  const source = referenceIds(object, 'Source')[0];
-  const target = referenceIds(object, 'Target')[0];
+  const source = first(object, 'Source');
+  const target = first(object, 'Target');
   const id = idOf(object);
   const ends = [...connectionEnd(ctx, object, 'Source', 'Source'), ...connectionEnd(ctx, object, 'Target', 'Target')];
   return syn(

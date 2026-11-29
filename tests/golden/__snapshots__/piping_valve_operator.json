@@ -23,7 +23,7 @@
         "color": "#2f9c8f",
         "name": "Pipe #4 100-P-5006-CS150OP",
         "tags": ["piping:#6","piping-run:#7","piping-part:pipe"],
-        "profile": [[0,0],[57.15,0],[57.15,2775],[0,2775]],
+        "profile": [[0,2775],[57.15,2775],[57.15,0],[0,0]],
         "axis": [0,0,1],
         "angle": 6.28318531,
         "segments": 24
@@ -37,7 +37,7 @@
         "color": "#8f98a3",
         "name": "Flange #8 100-P-5006-CS150OP",
         "tags": ["piping:#6","piping-run:#7","piping-part:flange"],
-        "profile": [[45.72,0],[114.3,0],[114.3,22.4],[71.4375,22.4],[57.15,76],[45.72,76]],
+        "profile": [[45.72,76],[57.15,76],[71.4375,22.4],[114.3,22.4],[114.3,0],[45.72,0]],
         "axis": [0,0,1],
         "angle": 6.28318531,
         "segments": 24
@@ -51,7 +51,7 @@
         "color": "#8f98a3",
         "name": "Gasket #10 100-P-5006-CS150OP",
         "tags": ["piping:#6","piping-run:#7","piping-part:gasket"],
-        "profile": [[53.2,0],[87.4,0],[87.4,3],[53.2,3]],
+        "profile": [[53.2,3],[87.4,3],[87.4,0],[53.2,0]],
         "axis": [0,0,1],
         "angle": 6.28318531,
         "segments": 24
@@ -65,7 +65,7 @@
         "color": "#c0504d",
         "name": "Valve #11 100-P-5006-CS150OP",
         "tags": ["piping:#6","piping-run:#7","piping-part:valve"],
-        "profile": [[0,0],[97.155,0],[97.155,292],[0,292]],
+        "profile": [[0,292],[97.155,292],[97.155,0],[0,0]],
         "axis": [0,0,1],
         "angle": 6.28318531,
         "segments": 24
@@ -79,7 +79,7 @@
         "color": "#c0504d",
         "name": "Valve stem #11 100-P-5006-CS150OP",
         "tags": ["piping:#6","piping-run:#7","piping-part:valve"],
-        "profile": [[0,0],[9.144,0],[9.144,900],[0,900]],
+        "profile": [[0,900],[9.144,900],[9.144,0],[0,0]],
         "axis": [0,0,1],
         "angle": 6.28318531,
         "segments": 24
@@ -93,7 +93,7 @@
         "color": "#c0504d",
         "name": "Actuator #11 100-P-5006-CS150OP",
         "tags": ["piping:#6","piping-run:#7","piping-part:valve"],
-        "profile": [[0,0],[125,0],[125,500],[0,500]],
+        "profile": [[0,500],[125,500],[125,0],[0,0]],
         "axis": [0,0,1],
         "angle": 6.28318531,
         "segments": 24
@@ -107,7 +107,7 @@
         "color": "#c0504d",
         "name": "Handwheel #11 100-P-5006-CS150OP",
         "tags": ["piping:#6","piping-run:#7","piping-part:valve"],
-        "profile": [[0,0],[100,0],[100,20],[0,20]],
+        "profile": [[0,20],[100,20],[100,0],[0,0]],
         "axis": [0,0,1],
         "angle": 6.28318531,
         "segments": 24
@@ -121,7 +121,7 @@
         "color": "#8f98a3",
         "name": "Gasket #16 100-P-5006-CS150OP",
         "tags": ["piping:#6","piping-run:#7","piping-part:gasket"],
-        "profile": [[53.2,0],[87.4,0],[87.4,3],[53.2,3]],
+        "profile": [[53.2,3],[87.4,3],[87.4,0],[53.2,0]],
         "axis": [0,0,1],
         "angle": 6.28318531,
         "segments": 24
@@ -135,7 +135,7 @@
         "color": "#8f98a3",
         "name": "Flange #17 100-P-5006-CS150OP",
         "tags": ["piping:#6","piping-run:#7","piping-part:flange"],
-        "profile": [[45.72,0],[114.3,0],[114.3,22.4],[71.4375,22.4],[57.15,76],[45.72,76]],
+        "profile": [[45.72,76],[57.15,76],[71.4375,22.4],[114.3,22.4],[114.3,0],[45.72,0]],
         "axis": [0,0,1],
         "angle": 6.28318531,
         "segments": 24
@@ -149,7 +149,7 @@
         "color": "#2f9c8f",
         "name": "Pipe #18 100-P-5006-CS150OP",
         "tags": ["piping:#6","piping-run:#7","piping-part:pipe"],
-        "profile": [[0,0],[57.15,0],[57.15,2775],[0,2775]],
+        "profile": [[0,2775],[57.15,2775],[57.15,0],[0,0]],
         "axis": [0,0,1],
         "angle": 6.28318531,
         "segments": 24

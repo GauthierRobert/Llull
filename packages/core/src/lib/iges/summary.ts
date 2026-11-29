@@ -153,6 +153,9 @@ export function summarizeIges(text: string): IgesSummary {
   const census: Record<string, number> = {};
   let directoryLines = 0;
   let entities = 0;
+  let pendingType = 0;
+  // 406 form 15 (name) and 314 (colour) are read by the XDE reader: names and colours, not untranslated data
+  let nameProperties = 0;
   for (const line of lines) {
     if (line.length < 73) continue;
     const section = line[72];
@@ -162,10 +165,13 @@ export function summarizeIges(text: string): IgesSummary {
       directoryLines++;
       if (directoryLines % 2 === 1) {
         const type = Number(line.slice(0, 8));
+        pendingType = type;
         if (Number.isInteger(type) && type > 0) {
           census[String(type)] = (census[String(type)] ?? 0) + 1;
           entities++;
         }
+      } else if (pendingType === 406 && Number(line.slice(32, 40)) === 15) {
+        nameProperties++;
       }
     }
   }
@@ -175,8 +181,9 @@ export function summarizeIges(text: string): IgesSummary {
   const untranslated: Record<string, number> = {};
   let geometric = 0;
   for (const [key, count] of Object.entries(census)) {
+    const unread = key === '314' ? 0 : key === '406' ? count - nameProperties : count;
     if (GEOMETRIC(Number(key))) geometric += count;
-    else untranslated[NAMES[Number(key)] === undefined ? key : `${key} ${NAMES[Number(key)]}`] = count;
+    else if (unread > 0) untranslated[NAMES[Number(key)] === undefined ? key : `${key} ${NAMES[Number(key)]}`] = unread;
   }
   return {
     valid: terminated && entities > 0 && fields.length >= 12,

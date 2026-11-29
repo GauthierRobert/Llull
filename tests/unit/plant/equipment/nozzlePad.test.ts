@@ -76,10 +76,10 @@ describe('nozzle pad: add_nozzle / update_nozzle', () => {
     expect(element?.plant?.nozzles[0]?.pad).toEqual(PAD);
     const entity = padded.entities[`${element?.id}:nozzle-N200`] as RevolutionEntity;
     const radii = entity.profile.map((point) => point[0]);
-    expect(Math.max(...radii.slice(0, 4))).toBe(200);
+    expect(Math.max(...radii)).toBe(200);
     // the shell is 12 mm thick and the axis starts at mid-wall: the ring stands on the OUTSIDE wall (6 mm up the axis), 10 mm thick, never buried
     const ring = entity.profile.filter((point) => point[0] === 200);
-    expect(ring.map((point) => point[1])).toEqual([6, 16]);
+    expect(ring.map((point) => point[1]).sort((a, b) => a - b)).toEqual([6, 16]);
     const plainElement = Object.values((plain.building as BuildingModel).elements).find((item) => item.category === 'equipment');
     expect((plain.entities[`${plainElement?.id}:nozzle-N200`] as RevolutionEntity).profile).toHaveLength(6);
     expect(entity.profile).toHaveLength(10);

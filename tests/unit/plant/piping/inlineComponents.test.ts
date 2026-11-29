@@ -279,9 +279,9 @@ describe('insert_inline_component: reducers change the run size', () => {
     expect(t.pipePieces.map((piece) => piece.dn)).toEqual([150, 100]);
     expect(t.counts).toMatchObject({ reducerConcentric: 1, buttWelds: 4 });
     const reducer = doc.entities[`${runId}/reducer-1`] as RevolutionEntity;
-    expect(reducer.profile[1]?.[0]).toBeCloseTo(84.15, 9);
-    expect(reducer.profile[2]?.[0]).toBeCloseTo(57.15, 9);
-    expect(reducer.profile[2]?.[1]).toBeCloseTo(140, 9);
+    expect(Math.max(...reducer.profile.map(([radial]) => radial))).toBeCloseTo(84.15, 9);
+    expect(Math.min(...reducer.profile.map(([radial]) => radial).filter((radial) => radial > 0))).toBeCloseTo(57.15, 9);
+    expect(Math.max(...reducer.profile.map(([, axial]) => axial))).toBeCloseTo(140, 9);
   });
 
   it('inserting a reducer into an open run makes the run end DN100: the next run continues from <runId>:end on a DN100 line', () => {

@@ -105,7 +105,7 @@ describe('reconcile after a spec, catalogue, line or tie-in edit', () => {
     const piece = `${s.runId}/pipe-1`;
     const entity = edited.document.entities[piece] as RevolutionEntity;
     // 1500 - (3 + 76) - 150: the cut grew by the 2 mm the elbow lost.
-    expect(entity.profile[2]?.[1]).toBeCloseTo(1271, 9);
+    expect(Math.max(...entity.profile.map(([, axial]) => axial))).toBeCloseTo(1271, 9);
     expect(piping(edited.document).entityIds[s.runId]).toEqual(piping(s.doc).entityIds[s.runId]);
     expect(edited.summary).toContain('piping: re-derived 1 run(s).');
     const takeoff = data<Takeoff>(edited.document, 'piping_takeoff', {});

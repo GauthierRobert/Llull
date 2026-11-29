@@ -1,0 +1,305 @@
+{
+  "actions": [
+    { "command": "load_plant_class_library", "params": { "library": "llull-default-process" } },
+    {
+      "command": "define_plant_hierarchy",
+      "params": {
+        "nodes": [
+          { "code": "S1", "kind": "site", "name": "Sugar factory site" },
+          { "code": "P1", "kind": "plant", "name": "Cane sugar factory", "parent": "S1" },
+          { "code": "A1", "kind": "area", "name": "Extraction and storage", "parent": "P1", "properties": { "areaNumber": "1" } },
+          {
+            "code": "A2",
+            "kind": "area",
+            "name": "Juice heating and diffuser circuits",
+            "parent": "P1",
+            "properties": { "areaNumber": "2" }
+          },
+          { "code": "A3", "kind": "area", "name": "Evaporation", "parent": "P1", "properties": { "areaNumber": "3" } },
+          { "code": "A4", "kind": "area", "name": "Pan boiling and crystallisation", "parent": "P1", "properties": { "areaNumber": "4" } },
+          { "code": "A5", "kind": "area", "name": "Centrifugal station", "parent": "P1", "properties": { "areaNumber": "5" } },
+          { "code": "A6", "kind": "area", "name": "Molasses", "parent": "P1", "properties": { "areaNumber": "6" } },
+          { "code": "A7", "kind": "area", "name": "Sugar storage", "parent": "P1", "properties": { "areaNumber": "7" } },
+          { "code": "A8", "kind": "area", "name": "Steam and power", "parent": "P1", "properties": { "areaNumber": "8" } }
+        ]
+      }
+    },
+    { "command": "define_plant_class", "params": { "name": "Evaporator", "parent": "PressureVessel", "classCode": "E" } },
+    { "command": "define_plant_class", "params": { "name": "VacuumPan", "parent": "PressureVessel", "classCode": "VP" } },
+    { "command": "define_plant_class", "params": { "name": "BarometricCondenser", "parent": "PressureVessel", "classCode": "C" } },
+    { "command": "define_plant_class", "params": { "name": "JuiceHeater", "parent": "HeatExchanger", "classCode": "H" } },
+    { "command": "define_plant_class", "params": { "name": "StorageTank", "parent": "Tank", "classCode": "T" } },
+    { "command": "define_plant_class", "params": { "name": "ProcessPump", "parent": "CentrifugalPump", "classCode": "P" } },
+    {
+      "command": "define_plant_class",
+      "params": {
+        "name": "DutyStandbyPump",
+        "parent": "CentrifugalPump",
+        "classCode": "P",
+        "tagFormat": "{classCode}-{area}{seq:2}{suffix}"
+      }
+    },
+    {
+      "command": "define_plant_class",
+      "params": {
+        "name": "Crystalliser",
+        "parent": "Equipment",
+        "classCode": "CR",
+        "ifc": { "entity": "IfcTank", "predefinedType": "VESSEL" }
+      }
+    },
+    {
+      "command": "define_plant_class",
+      "params": {
+        "name": "SugarSilo",
+        "parent": "Equipment",
+        "classCode": "S",
+        "ifc": { "entity": "IfcTank", "predefinedType": "STORAGE" }
+      }
+    },
+    {
+      "command": "define_plant_class",
+      "params": {
+        "name": "Diffuser",
+        "parent": "Equipment",
+        "classCode": "DF",
+        "ifc": { "entity": "IfcBuildingElementProxy", "predefinedType": "USERDEFINED", "objectType": "DIFFUSER" }
+      }
+    },
+    {
+      "command": "define_plant_class",
+      "params": {
+        "name": "BatchCentrifuge",
+        "parent": "Equipment",
+        "classCode": "CF",
+        "ifc": { "entity": "IfcBuildingElementProxy", "predefinedType": "USERDEFINED", "objectType": "CENTRIFUGE" }
+      }
+    },
+    {
+      "command": "define_plant_class",
+      "params": {
+        "name": "BagasseBoiler",
+        "parent": "Equipment",
+        "classCode": "B",
+        "ifc": { "entity": "IfcBuildingElementProxy", "predefinedType": "USERDEFINED", "objectType": "BOILER" }
+      }
+    },
+    {
+      "command": "define_plant_class",
+      "params": {
+        "name": "TurboAlternator",
+        "parent": "Equipment",
+        "classCode": "TG",
+        "ifc": { "entity": "IfcBuildingElementProxy", "predefinedType": "USERDEFINED", "objectType": "TURBOALTERNATOR" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": { "target": "equipment-1", "className": "Diffuser", "hierarchy": "A1", "tag": "DF-101", "tagFields": { "seq": 1 } }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": { "target": "equipment-2", "className": "ProcessPump", "hierarchy": "A2", "tag": "P-201", "tagFields": { "seq": 1 } }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": { "target": "equipment-3", "className": "ProcessPump", "hierarchy": "A2", "tag": "P-202", "tagFields": { "seq": 2 } }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": { "target": "equipment-4", "className": "ProcessPump", "hierarchy": "A2", "tag": "P-203", "tagFields": { "seq": 3 } }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": { "target": "equipment-5", "className": "ProcessPump", "hierarchy": "A2", "tag": "P-204", "tagFields": { "seq": 4 } }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": { "target": "equipment-6", "className": "ProcessPump", "hierarchy": "A2", "tag": "P-205", "tagFields": { "seq": 5 } }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": { "target": "equipment-7", "className": "ProcessPump", "hierarchy": "A2", "tag": "P-206", "tagFields": { "seq": 6 } }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": { "target": "equipment-8", "className": "ProcessPump", "hierarchy": "A2", "tag": "P-207", "tagFields": { "seq": 7 } }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": { "target": "equipment-9", "className": "ProcessPump", "hierarchy": "A2", "tag": "P-208", "tagFields": { "seq": 8 } }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": { "target": "equipment-10", "className": "ProcessPump", "hierarchy": "A2", "tag": "P-209", "tagFields": { "seq": 9 } }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": { "target": "equipment-11", "className": "ProcessPump", "hierarchy": "A2", "tag": "P-210", "tagFields": { "seq": 10 } }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": { "target": "equipment-12", "className": "ProcessPump", "hierarchy": "A2", "tag": "P-211", "tagFields": { "seq": 11 } }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": { "target": "equipment-13", "className": "ProcessPump", "hierarchy": "A2", "tag": "P-212", "tagFields": { "seq": 12 } }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": { "target": "equipment-14", "className": "ProcessPump", "hierarchy": "A2", "tag": "P-213", "tagFields": { "seq": 13 } }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": { "target": "equipment-15", "className": "ProcessPump", "hierarchy": "A2", "tag": "P-214", "tagFields": { "seq": 14 } }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": { "target": "equipment-16", "className": "Evaporator", "hierarchy": "A3", "tag": "E-301", "tagFields": { "seq": 1 } }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": { "target": "equipment-17", "className": "Evaporator", "hierarchy": "A3", "tag": "E-302", "tagFields": { "seq": 2 } }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": { "target": "equipment-18", "className": "Evaporator", "hierarchy": "A3", "tag": "E-303", "tagFields": { "seq": 3 } }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": { "target": "equipment-19", "className": "Evaporator", "hierarchy": "A3", "tag": "E-304", "tagFields": { "seq": 4 } }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": { "target": "equipment-20", "className": "Evaporator", "hierarchy": "A3", "tag": "E-305", "tagFields": { "seq": 5 } }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": { "target": "equipment-21", "className": "StorageTank", "hierarchy": "A1", "tag": "T-101", "tagFields": { "seq": 1 } }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": { "target": "equipment-22", "className": "StorageTank", "hierarchy": "A1", "tag": "T-102", "tagFields": { "seq": 2 } }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": { "target": "equipment-23", "className": "StorageTank", "hierarchy": "A6", "tag": "T-601", "tagFields": { "seq": 1 } }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": "equipment-24",
+        "className": "DutyStandbyPump",
+        "hierarchy": "A1",
+        "tag": "P-101A",
+        "tagFields": { "seq": 1, "suffix": "A" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": "equipment-25",
+        "className": "DutyStandbyPump",
+        "hierarchy": "A1",
+        "tag": "P-101B",
+        "tagFields": { "seq": 1, "suffix": "B" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": "equipment-26",
+        "className": "DutyStandbyPump",
+        "hierarchy": "A1",
+        "tag": "P-102A",
+        "tagFields": { "seq": 2, "suffix": "A" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": { "target": "equipment-27", "className": "JuiceHeater", "hierarchy": "A2", "tag": "H-201", "tagFields": { "seq": 1 } }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": { "target": "equipment-28", "className": "JuiceHeater", "hierarchy": "A2", "tag": "H-202", "tagFields": { "seq": 2 } }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": { "target": "equipment-29", "className": "JuiceHeater", "hierarchy": "A2", "tag": "H-203", "tagFields": { "seq": 3 } }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": "equipment-30",
+        "className": "BarometricCondenser",
+        "hierarchy": "A3",
+        "tag": "C-301",
+        "tagFields": { "seq": 1 }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": { "target": "equipment-31", "className": "VacuumPan", "hierarchy": "A4", "tag": "VP-401", "tagFields": { "seq": 1 } }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": { "target": "equipment-32", "className": "VacuumPan", "hierarchy": "A4", "tag": "VP-402", "tagFields": { "seq": 2 } }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": { "target": "equipment-33", "className": "VacuumPan", "hierarchy": "A4", "tag": "VP-403", "tagFields": { "seq": 3 } }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": { "target": "equipment-34", "className": "VacuumPan", "hierarchy": "A4", "tag": "VP-404", "tagFields": { "seq": 4 } }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": { "target": "equipment-35", "className": "BatchCentrifuge", "hierarchy": "A5", "tag": "CF-501", "tagFields": { "seq": 1 } }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": { "target": "equipment-36", "className": "BatchCentrifuge", "hierarchy": "A5", "tag": "CF-502", "tagFields": { "seq": 2 } }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": { "target": "equipment-37", "className": "BatchCentrifuge", "hierarchy": "A5", "tag": "CF-503", "tagFields": { "seq": 3 } }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": { "target": "equipment-38", "className": "BatchCentrifuge", "hierarchy": "A5", "tag": "CF-504", "tagFields": { "seq": 4 } }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": { "target": "equipment-39", "className": "BatchCentrifuge", "hierarchy": "A5", "tag": "CF-505", "tagFields": { "seq": 5 } }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": { "target": "equipment-40", "className": "BatchCentrifuge", "hierarchy": "A5", "tag": "CF-506", "tagFields": { "seq": 6 } }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": { "target": "equipment-41", "className": "Crystalliser", "hierarchy": "A4", "tag": "CR-451", "tagFields": { "seq": 51 } }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": { "target": "equipment-42", "className": "ProcessPump", "hierarchy": "A4", "tag": "P-401", "tagFields": { "seq": 1 } }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": { "target": "equipment-43", "className": "ProcessPump", "hierarchy": "A6", "tag": "P-601", "tagFields": { "seq": 1 } }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": { "target": "equipment-44", "className": "SugarSilo", "hierarchy": "A7", "tag": "S-701", "tagFields": { "seq": 1 } }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": { "target": "equipment-45", "className": "BagasseBoiler", "hierarchy": "A8", "tag": "B-801", "tagFields": { "seq": 1 } }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": { "target": "equipment-46", "className": "TurboAlternator", "hierarchy": "A8", "tag": "TG-801", "tagFields": { "seq": 1 } }
+    }
+  ]
+}

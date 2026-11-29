@@ -340,6 +340,45 @@ describe.skipIf(requireTool('python', hasCadQuery))('STEP names and colours (cad
   }, 120_000);
 });
 
+/** Two disjoint unit-leg tetrahedra (volume 1000 / 6 each) in ONE mesh entity, like a merged railing or post set. */
+function twoBodyMesh(): CadDocument {
+  const tet = (dx: number): number[] => [dx, 0, 0, dx + 10, 0, 0, dx, 10, 0, dx, 0, 10];
+  const faces = (b: number): number[] => [b, b + 2, b + 1, b, b + 1, b + 3, b + 1, b + 2, b + 3, b, b + 3, b + 2];
+  const result = execute(createEmptyDocument(), 'import_mesh', {
+    bodies: [{ positions: [...tet(0), ...tet(50)], indices: [...faces(0), ...faces(4)], name: 'Two bodies' }],
+  });
+  expect(result.affected).toHaveLength(1);
+  return result.document;
+}
+
+function describeDisjointMesh(language: PythonBackend, enabled: boolean): void {
+  describe.skipIf(requireTool('python', enabled))(`mesh entity of disjoint bodies (${language})`, () => {
+    it('exports one STEP solid per body instead of failing to make a solid from a compound', async () => {
+      const run = await port.runProgram({ language, source: exportedCode(twoBodyMesh(), language), step: true });
+      expect(typeof run.stepBase64).toBe('string');
+      const bodies = (await port.importStep(run.stepBase64 as string)).bodies as StepBody[];
+      const box = stepBox(bodies.flatMap((body) => body.positions));
+      expect(box.min[0]).toBeCloseTo(0, 3);
+      expect(box.max[0]).toBeCloseTo(60, 3);
+    }, 120_000);
+
+    it('exports two solids that share a name (repeated parts) and keeps both', async () => {
+      let doc = createEmptyDocument();
+      for (const x of [0, 40]) {
+        const added = execute(doc, 'add_box', { size: [10, 10, 10], position: [x, 0, 5] });
+        doc = execute(added.document, 'set_entity_name', { id: added.affected[0]!, name: 'Feed table' }).document;
+      }
+      const run = await port.runProgram({ language, source: exportedCode(doc, language), step: true });
+      const bodies = (await port.importStep(run.stepBase64 as string)).bodies as StepBody[];
+      expect(bodies).toHaveLength(2);
+      expect(bodies.map((body) => body.name).sort()).toEqual(['Feed table', 'Feed table (2)']);
+    }, 120_000);
+  });
+}
+
+describeDisjointMesh('cadquery', hasCadQuery);
+describeDisjointMesh('build123d', hasBuild123d);
+
 describe.skipIf(requireTool('python', hasCadQuery))('probe op', () => {
   it('reports python and cadquery versions', () => {
     expect(cadqueryProbe.cadquery).toMatch(/\d/);

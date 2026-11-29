@@ -47,7 +47,7 @@ function read(gltf: Gltf, bin: Buffer, accessorIndex: number, components: number
   return Array.from(new Array_(copy)).slice(0, accessor.count * components);
 }
 
-/** World AABB of a node: its mesh POSITION placed by the node matrix (identity when absent). */
+/** World AABB of a node (in document millimetres): its mesh POSITION placed by the node matrix (identity when absent). */
 function nodeBounds(gltf: Gltf, bin: Buffer, node: Gltf['nodes'][number]): number[] {
   const positions = read(gltf, bin, gltf.meshes[node.mesh]!.primitives[0]!.attributes['POSITION']!, 3);
   const m = node.matrix ?? [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
@@ -61,7 +61,8 @@ function nodeBounds(gltf: Gltf, bin: Buffer, node: Gltf['nodes'][number]): numbe
       max[axis] = Math.max(max[axis]!, value);
     }
   }
-  return [...min, ...max];
+  // glTF frame (Y-up, metres) back to the document frame (Z-up, millimetres): (x, y, z) -> (x, -z, y) * 1000
+  return [min[0]!, -max[2]!, min[1]!, max[0]!, -min[2]!, max[1]!].map((v) => v * 1000);
 }
 
 function entityBounds(doc: CadDocument, id: string): number[] {
@@ -93,7 +94,7 @@ describe('LIM-1 glTF scale: shared meshes for pattern copies, indexed buffers', 
     const { gltf, bin } = exportGltf(doc);
     expect(gltf.meshes).toHaveLength(2);
     expect(gltf.nodes.every((node) => node.matrix === undefined)).toBe(true);
-    expect(nodeBounds(gltf, bin, gltf.nodes[1]!)).toEqual([4.5, -1, -1.5, 5.5, 1, 1.5]);
+    nodeBounds(gltf, bin, gltf.nodes[1]!).forEach((value, k) => expect(value).toBeCloseTo([4.5, -1, -1.5, 5.5, 1, 1.5][k]!, 3));
   });
   it('a smooth solid is indexed: fewer vertices than triangles, three indices per triangle', () => {
     const { gltf, triangleCount } = exportGltf(build([{ command: 'add_sphere', params: { radius: 3 } }]));

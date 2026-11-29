@@ -72,20 +72,6 @@ UnitInfo unit_of(const std::string &name) {
 
 std::string text_of(rust::Str value) { return std::string(value.data(), value.size()); }
 
-bool parse_color(const std::string &hex, Quantity_Color &color) {
-  if (hex.size() != 7 || hex[0] != '#') return false;
-  int channel[3];
-  for (int i = 0; i < 3; ++i) {
-    try {
-      channel[i] = std::stoi(hex.substr(1 + 2 * i, 2), nullptr, 16);
-    } catch (const std::exception &) {
-      return false;
-    }
-  }
-  color = Quantity_Color(channel[0] / 255.0, channel[1] / 255.0, channel[2] / 255.0, Quantity_TOC_sRGB);
-  return true;
-}
-
 // llull placement M = T . Rx . Ry . Rz (same as exchange.cxx `placement`).
 gp_Trsf placement_of(rust::Slice<const double> rotation, rust::Slice<const double> position) {
   if (rotation.size() != 3 || position.size() != 3) throw std::invalid_argument("use: need 3 rotation and 3 position components");
@@ -163,7 +149,7 @@ class Builder {
 
   void colour(const TDF_Label &label, const std::string &hex) {
     Quantity_Color color;
-    if (parse_color(hex, color)) colors_->SetColor(label, color, XCAFDoc_ColorSurf);
+    if (xde_color_of_hex(hex, color)) colors_->SetColor(label, color, XCAFDoc_ColorSurf);
   }
 
   TDF_Label label_of(int index) {

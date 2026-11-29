@@ -25,28 +25,28 @@ verify and refine.
 - 2D drafting: `draw-2d` skill · Parametrics & history: `parametric` skill
 - Read-only inspection/sizing: `measure` skill · Drive the live app: `verify-llull`
 - **Running the plan locally (Claude Code): the `llull-cli` skill** — `llull run plan.json
-  --validate --app` (open desktop window) or `--doc file`, then without `--validate`; `--save`
+--validate --app` (open desktop window) or `--doc file`, then without `--validate`; `--save`
   for renders/exports. The CLI is the only agent path (no MCP server, LC1).
 
 ## The command vocabulary (what you compose)
 
-| Phase               | Commands                                                                                                                             |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| Setup               | `set_units`, `set_parameter`, `add_layer`, `create_material`                                                                         |
-| 2D sketch           | `draw_polyline` (2 points = line) `draw_arc` (no angles = circle) `draw_rectangle` `draw_ellipse` `draw_spline` `draw_point`                      |
-| 2D edit             | `offset_2d` `trim` `extend` `fillet_2d` `chamfer_2d` `explode_polyline`                                                              |
-| 2D→3D               | `extrude_profile` (profile / id / ids) `revolve_profile`                                                                                 |
-| Primitives          | `add_box` `add_cylinder` `add_sphere` `add_cone` `add_torus` `add_wedge` `add_pyramid`                                               |
-| Combine             | `boolean` (op `union` / `subtract` / `intersect`)                                                           |
-| Modify 3D           | `fillet_edge` `chamfer_edge`                                                                                                         |
-| Place/replicate     | `move_entities` `rotate_entity` `scale_entity` `mirror_entity` `array_linear` `array_polar` `duplicate_entities`                         |
-| Organize            | `group_entities` `ungroup_entities` `set_entity_name` `set_entity_layer` `assign_material`                                           |
-| Reuse               | `instantiate_recipe`, `create_configuration` |
-| Annotate            | `add_text` `add_dimension`                                                                                                           |
-| Inspect (read-only) | `describe_scene` `find_entities` `check_model`                                                                                       |
-| Measure (read-only) | `measure_distance` `measure_angle` `measure_area` `measure_perimeter` `measure_bounding_box` `mass_properties` (volume, +mass with density)      |
-| Output              | `render_view` `export_stl` `save_recipe`                                                                                             |
-| Orchestrate         | **`build_project`** (the plan transaction) · `replay_history` + history edits                                                        |
+| Phase               | Commands                                                                                                                                    |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Setup               | `set_units`, `set_parameter`, `add_layer`, `create_material`                                                                                |
+| 2D sketch           | `draw_polyline` (2 points = line) `draw_arc` (no angles = circle) `draw_rectangle` `draw_ellipse` `draw_spline` `draw_point`                |
+| 2D edit             | `offset_2d` `trim` `extend` `fillet_2d` `chamfer_2d` `explode_polyline`                                                                     |
+| 2D→3D               | `extrude_profile` (profile / id / ids) `revolve_profile`                                                                                    |
+| Primitives          | `add_box` `add_cylinder` `add_sphere` `add_cone` `add_torus` `add_wedge` `add_pyramid`                                                      |
+| Combine             | `boolean` (op `union` / `subtract` / `intersect`)                                                                                           |
+| Modify 3D           | `fillet_edge` `chamfer_edge`                                                                                                                |
+| Place/replicate     | `move_entities` `rotate_entity` `scale_entity` `mirror_entity` `array_linear` `array_polar` `duplicate_entities`                            |
+| Organize            | `group_entities` `ungroup_entities` `set_entity_name` `set_entity_layer` `assign_material`                                                  |
+| Reuse               | `instantiate_recipe`, `create_configuration`                                                                                                |
+| Annotate            | `add_text` `add_dimension`                                                                                                                  |
+| Inspect (read-only) | `describe_scene` `find_entities` `check_model`                                                                                              |
+| Measure (read-only) | `measure_distance` `measure_angle` `measure_area` `measure_perimeter` `measure_bounding_box` `mass_properties` (volume, +mass with density) |
+| Output              | `render_view` `export_stl` `save_recipe`                                                                                                    |
+| Orchestrate         | **`build_project`** (the plan transaction) · `replay_history` + history edits                                                               |
 
 ## Procedure
 
@@ -99,7 +99,7 @@ its first affected id later as `$base` (or `$base[N]` for the Nth). Typical shap
     { "command": "set_parameter", "params": { "name": "bore", "value": 20 } },
     { "command": "add_cylinder", "params": { "radius": 40, "height": 30 }, "as": "body" },
     { "command": "add_cylinder", "params": { "radius": 10, "height": 40 }, "as": "hole" },
-    { "command": "boolean", "params": { "op": "subtract",  "a": "$body", "b": "$hole" }, "as": "part" },
+    { "command": "boolean", "params": { "op": "subtract", "a": "$body", "b": "$hole" }, "as": "part" },
     { "command": "fillet_edge", "params": { "id": "$part", "radius": 2 } },
   ],
 }
@@ -122,11 +122,7 @@ pow hypot mod min max`.
         {
           "command": "add_cylinder",
           "as": "piston{i}", // binds $piston0, $piston1, ... ({expr} interpolation)
-          "params": {
-            "radius": 4,
-            "height": 30,
-            "position": ["=r*cos(2*pi*i/n)", "=r*sin(2*pi*i/n)", 80],
-          },
+          "params": { "radius": 4, "height": 30, "position": ["=r*cos(2*pi*i/n)", "=r*sin(2*pi*i/n)", 80] },
         },
       ],
     },
@@ -181,7 +177,19 @@ and design variants with `create_configuration` / `activate_configuration`.
 - `render_view` to show the result (and to visually confirm). For live, interactive
   confirmation drive the app with the `verify-llull` skill.
 - `add_dimension` / `add_text` for a documented drawing.
-- `export_stl` when the user wants a file.
+- `export_stl` when the user wants a file. For any file another tool will open (STEP, IFC, glTF, 3MF, PCF, DEXPI…), pick the format
+  for the receiver (`llull-cli` §6), then open the exports in independent readers before you call them delivered
+  (`tools/exchange-interop`, verify-llull §6). Report the check's result, not just "exported".
+- Name every part (`set_entity_name`): names become STEP / IFC / glTF / OBJ object names. Repeated names (eight "Anchor bolt M30")
+  are fine.
+- Plants and process models must carry the data other tools need, or the export is formally valid but useless:
+  - **IFC classes:** `define_plant_hierarchy` + `assign_plant_object` on every equipment item. An unclassified item becomes a generic
+    `IfcBuildingElementProxy`.
+  - **P&ID classes:** `add_pid_equipment` takes a real equipment class from the P&ID library (`llull describe add_pid_equipment`).
+    Never use a sub-equipment class (`Chamber`, `Impeller`, `TubeBundle`, …) for a tagged item: DEXPI readers reject it.
+  - **Piping:** valves and fittings come from a spec with an isometric `SKEY`, so PCF / ISOGEN can draw them.
+  - **Shared corner points:** geometry that meets itself (railings round a platform, hollow vessels) must stay one valid closed
+    body. Run `check_model` and the interop check.
 
 ## Scaling up: complex / multi-part systems
 

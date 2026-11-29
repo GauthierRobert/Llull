@@ -16,14 +16,32 @@ export function revolutionAxisIndex(axis: Vec3): 0 | 1 | 2 {
 type RevolutionProfile = ReadonlyArray<readonly [number, number]>;
 type RevolutionArgs = [profile: RevolutionProfile, axis: Vec3, angle: number, segments: number, origin?: Vec3];
 
+/** Profile points closer to the axis than this lie on it (their ring collapses to one point). */
+const ON_AXIS = 1e-9;
+
+/** Twice the signed area of the (radial, axial) profile: negative = clockwise, the winding whose side faces point outward. */
+function profileArea2(profile: RevolutionProfile): number {
+  let sum = 0;
+  profile.forEach(([r, a], i) => {
+    const [r2, a2] = elementAt(profile, (i + 1) % profile.length);
+    sum += r * a2 - r2 * a;
+  });
+  return sum;
+}
+
 /**
  * @invariant profile.length < 3 -> []
+ * @invariant the profile is read clockwise in (radial, axial): a counter-clockwise profile is reversed first, so either winding gives outward faces
+ * @invariant a profile point with radial <= 1e-9 is on the axis: its ring is ONE vertex (radial snapped to 0); a profile edge with one end on the axis
+ *   gives a triangle fan, an edge with both ends on the axis gives no face. No polygon repeats a vertex or has zero area
  * @invariant side faces: one quad [A_i, A_j, B_j, B_i] per profile edge per segment, then (partial sweep only, angle < 2*PI - 1e-6) start
  *   cap (reversed ring 0) and end cap (last ring)
  * @param origin added to every vertex (entity position); [0,0,0] for the local frame
  */
-export function revolutionPolygons(...[profile, axis, angle, segments, origin = [0, 0, 0]]: RevolutionArgs): Vec3[][] {
-  if (profile.length < 3) return [];
+export function revolutionPolygons(...[rawProfile, axis, angle, segments, origin = [0, 0, 0]]: RevolutionArgs): Vec3[][] {
+  if (rawProfile.length < 3) return [];
+  const oriented = profileArea2(rawProfile) > 0 ? [...rawProfile].reverse() : rawProfile;
+  const profile = oriented.map(([r, a]): readonly [number, number] => [Math.abs(r) <= ON_AXIS ? 0 : r, a]);
   const [px, py, pz] = origin;
   const axial = revolutionAxisIndex(axis);
   const toWorld = (r: number, a: number, theta: number): Vec3 => {
@@ -47,7 +65,12 @@ export function revolutionPolygons(...[profile, axis, angle, segments, origin = 
     const ringB = elementAt(rings, (s + 1) % ringCount);
     for (let i = 0; i < n; i++) {
       const j = (i + 1) % n;
-      polygons.push([elementAt(ringA, i), elementAt(ringA, j), elementAt(ringB, j), elementAt(ringB, i)]);
+      const iOnAxis = elementAt(profile, i)[0] === 0;
+      const jOnAxis = elementAt(profile, j)[0] === 0;
+      if (iOnAxis && jOnAxis) continue;
+      if (iOnAxis) polygons.push([elementAt(ringA, i), elementAt(ringA, j), elementAt(ringB, j)]);
+      else if (jOnAxis) polygons.push([elementAt(ringA, i), elementAt(ringA, j), elementAt(ringB, i)]);
+      else polygons.push([elementAt(ringA, i), elementAt(ringA, j), elementAt(ringB, j), elementAt(ringB, i)]);
     }
   }
   if (!isFull) {

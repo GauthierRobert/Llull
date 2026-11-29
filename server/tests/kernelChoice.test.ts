@@ -3,13 +3,22 @@ import { getGeometryKernel, setGeometryKernel } from '@core/geometry/kernel';
 import { defaultContext } from '@core/commands/context';
 import { execute } from '@core/commands/registry';
 import { createEmptyDocument } from '@core/model/types';
-import { getActiveKernelName, installGeometryKernel, occtCallTimeoutMs } from '../src/geometryKernel';
+import { getActiveKernelName, installGeometryKernel, occtCallTimeoutMs, occtExchangeTimeoutMs } from '../src/geometryKernel';
 import { nativeKernelBinary } from './kernelTestSupport';
 import { requireTool } from '../../tests/requireTool';
 
 afterEach(() => {
   delete process.env['LLULL_KERNEL'];
   setGeometryKernel(null);
+});
+
+describe('LLULL_OCC_EXCHANGE_TIMEOUT_MS', () => {
+  it('defaults to 20 minutes, accepts milliseconds and never undercuts the modelling deadline', () => {
+    expect(occtExchangeTimeoutMs({})).toBe(1_200_000);
+    expect(occtExchangeTimeoutMs({ LLULL_OCC_EXCHANGE_TIMEOUT_MS: '90000' })).toBe(90_000);
+    expect(occtExchangeTimeoutMs({ LLULL_OCC_EXCHANGE_TIMEOUT_MS: '1000', LLULL_OCC_TIMEOUT_MS: '5000' })).toBe(5000);
+    expect(occtExchangeTimeoutMs({ LLULL_OCC_EXCHANGE_TIMEOUT_MS: 'abc' })).toBe(1_200_000);
+  });
 });
 
 describe('LLULL_OCC_TIMEOUT_MS', () => {

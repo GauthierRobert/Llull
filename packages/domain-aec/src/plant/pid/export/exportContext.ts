@@ -2,6 +2,7 @@
 
 import type { Vec2 } from '@core/model/vectors';
 import { dexpiIssue, type DexpiIssue } from '../dexpi/codes';
+import { SUB_EQUIPMENT_CLASSES } from '../dexpi/proteusClasses';
 import type { PidEndpoint, PidItem, PidModel } from '../model';
 import type { Chains } from './exportChains';
 import { el, num, type XNode } from './xmlWrite';
@@ -81,7 +82,15 @@ export function warn(ctx: ExportContext, code: string, message: string, ids: rea
 
 /** The class written for an item: `Custom` items go back under the class the source file gave. */
 export const classWritten = (item: PidItem): string =>
-  item.dexpiClass === 'Custom' ? (item.passthrough?.['dexpi:ComponentClass'] ?? 'Custom') : item.dexpiClass;
+  item.dexpiClass === 'Custom'
+    ? (item.passthrough?.['dexpi:ComponentClass'] ?? 'Custom')
+    : isTopLevelSubEquipment(item)
+      ? 'CustomEquipment'
+      : item.dexpiClass;
+
+/** A stored equipment of a sub-equipment class (Chamber ...) with no parent: not valid as a tagged item, so it is written as `CustomEquipment`. */
+export const isTopLevelSubEquipment = (item: PidItem): boolean =>
+  item.kind === 'equipment' && item.parentId === undefined && SUB_EQUIPMENT_CLASSES.has(item.dexpiClass);
 
 export const association = (type: string, itemId: string): XNode =>
   el('Association', [

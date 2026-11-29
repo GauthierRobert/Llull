@@ -5,12 +5,13 @@ layout are assumptions of the author, and every result llull reports stays "revi
 
 ## Files
 
-| File                                | What it builds                                                                                            |
-| ----------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `plant-1-equipment-steel.plan.json` | Stage 1: catalogue and specs, equipment, structures, platforms, machinery detail (828 plan steps)         |
-| `plant-2-piping-pid.plan.json`      | Stage 2, applied on the stage 1 document: routed piping, supports, stress model, P&IDs (470 plan steps)   |
-| `bracket-fea.plan.json`             | A welded platform bracket with a static analysis set-up (mesh and solve are separate commands, see below) |
-| `bracket-topology.plan.json`        | A design space with a topology study for the same kind of bracket                                         |
+| File                                | What it builds                                                                                                         |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `plant-1-equipment-steel.plan.json` | Stage 1: catalogue and specs, equipment, structures, platforms, machinery detail (828 plan steps)                      |
+| `plant-2-piping-pid.plan.json`      | Stage 2, applied on the stage 1 document: routed piping, supports, stress model, P&IDs (470 plan steps)                |
+| `plant-3-classification.plan.json`  | Stage 3, applied on the stage 2 document: plant hierarchy, classes and tags of the 46 equipment items (IFC4X3 classes) |
+| `bracket-fea.plan.json`             | A welded platform bracket with a static analysis set-up (mesh and solve are separate commands, see below)              |
+| `bracket-topology.plan.json`        | A design space with a topology study for the same kind of bracket                                                      |
 
 To evaluate llull on this model with real engineers, use the pilot kit: [`PILOT.md`](PILOT.md).
 
@@ -18,7 +19,8 @@ To evaluate llull on this model with real engineers, use the pilot kit: [`PILOT.
 
 ```bash
 node server/bin/llull.cjs run docs/demo/sugar-factory/plant-1-equipment-steel.plan.json --doc sugar.llull.json   # or --app with the desktop app open
-node server/bin/llull.cjs run docs/demo/sugar-factory/plant-2-piping-pid.plan.json --doc sugar.llull.json       # a plan holds at most 1000 steps, hence two files
+node server/bin/llull.cjs run docs/demo/sugar-factory/plant-2-piping-pid.plan.json --doc sugar.llull.json       # a plan holds at most 1000 steps, hence several files
+node server/bin/llull.cjs run docs/demo/sugar-factory/plant-3-classification.plan.json --doc sugar.llull.json  # classifies the equipment: IfcTank / IfcPump / IfcHeatExchanger in export_ifc schema=IFC4X3_ADD2
 node server/bin/llull.cjs check_clashes --doc sugar.llull.json
 node server/bin/llull.cjs check_steel_members --doc sugar.llull.json
 node server/bin/llull.cjs check_pid --doc sugar.llull.json

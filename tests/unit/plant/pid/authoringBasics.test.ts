@@ -275,10 +275,29 @@ describe('replay of the authored document', () => {
   });
 });
 
+describe('add_pid_equipment sub-equipment classes', () => {
+  it.each(['Chamber', 'Impeller', 'Displacer', 'TubeBundle', 'ColumnPackingsArrangement'])(
+    'refuses %s as a tagged equipment and names top-level classes',
+    (cls) => {
+      const doc = sheetDoc();
+      const result = execute(doc, 'add_pid_equipment', { sheet: 'PID-001', class: cls, tag: 'X-1', at: [100, 100] });
+      expect(result.error?.code).toBe('PID_CLASS_SUBEQUIPMENT');
+      expect(result.summary).toContain('Vessel');
+      expect(result.document).toBe(doc);
+      expect(result.affected).toEqual([]);
+    },
+  );
+
+  it.each(['Vessel', 'Silo', 'FilteringCentrifuge', 'Boiler', 'SteamTurbine'])('accepts the top-level class %s', (cls) => {
+    const result = ok(sheetDoc(), 'add_pid_equipment', { sheet: 'PID-001', class: cls, tag: 'X-1', at: [100, 100] });
+    expect(byTag(result.document, 'X-1')).toMatchObject({ kind: 'equipment', dexpiClass: cls });
+  });
+});
+
 describe('add_pid_equipment symbolSize', () => {
   const sized = (symbolSize: number[]): Record<string, unknown> => ({
     sheet: 'PID-001',
-    class: 'Chamber',
+    class: 'Vessel',
     tag: 'DF-101',
     at: [600, 400],
     symbolSize,

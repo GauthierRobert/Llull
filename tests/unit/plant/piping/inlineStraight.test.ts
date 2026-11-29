@@ -234,7 +234,7 @@ describe('coupling and union are drawn (CAT-FU2)', () => {
     }
     const coupling = entitiesOf(doc, (parts[0] as { id: string }).id)[0];
     expect(coupling?.profile?.map((point) => point[0])).toEqual([0, 25, 25, 0]);
-    expect(coupling?.profile?.[2]?.[1]).toBeCloseTo(40, 6);
+    expect(Math.max(...(coupling?.profile ?? []).map(([, axial]) => axial ?? 0))).toBeCloseTo(40, 6);
     const takeoff = ok(doc, 'piping_takeoff', {}).data as { counts: Record<string, number> };
     expect(takeoff.counts).toMatchObject({ coupling: 1 });
     const ifc = (ok(doc, 'export_ifc', {}).data as { ifc: string }).ifc;
@@ -268,7 +268,7 @@ describe('coupling and union are drawn (CAT-FU2)', () => {
     }>;
     expect(drawn).toHaveLength(1);
     expect(drawn[0]?.profile.map((point) => point[0])).toEqual([0, 30, 30, 0]);
-    expect(drawn[0]?.profile[2]?.[1]).toBeCloseTo(70, 6);
+    expect(Math.max(...(drawn[0]?.profile ?? []).map(([, axial]) => axial ?? 0))).toBeCloseTo(70, 6);
     expect((ok(result.document, 'piping_takeoff', {}).data as { counts: Record<string, number> }).counts).toMatchObject({ union: 1 });
     const ifc = (ok(result.document, 'export_ifc', {}).data as { ifc: string }).ifc;
     expect(ifc.match(/=IFCPIPEFITTING\(.*\.CONNECTOR\.\);/g)?.length).toBe(1);

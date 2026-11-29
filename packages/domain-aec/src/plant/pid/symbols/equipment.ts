@@ -181,6 +181,70 @@ function drawingOf(cls: string, hx: number, hy: number): Drawing {
       return { outline: [box], detail: [line(zigzag(hx * 0.8, hy * 0.6, 4))] };
     case 'Chamber':
       return { outline: [box], detail: [] };
+    case 'Vessel':
+      return { outline: [capsule(hx, hy, hx)], detail: [] };
+    case 'Separator':
+      return {
+        outline: [capsule(hx, hy, hx)],
+        detail: [
+          line([
+            [-hx, 0],
+            [hx, 0],
+          ]),
+        ],
+      };
+    case 'Centrifuge':
+    case 'FilteringCentrifuge':
+    case 'SedimentalCentrifuge':
+      return {
+        outline: [round],
+        detail: [
+          circle([0, 0], r * 0.55),
+          line([
+            [0, -r],
+            [0, -r * 1.3],
+          ]),
+        ],
+      };
+    case 'Boiler':
+    case 'SteamGenerator':
+      return { outline: [box], detail: [line(zigzag(hx * 0.8, hy * 0.6, 4)), circle([0, -hy * 0.7], r * 0.15)] };
+    case 'Turbine':
+    case 'SteamTurbine':
+    case 'GasTurbine':
+      return {
+        outline: [
+          poly([
+            [-hx, -hy * 0.4],
+            [hx, -hy],
+            [hx, hy],
+            [-hx, hy * 0.4],
+          ]),
+        ],
+        detail: [],
+      };
+    case 'Silo':
+      return {
+        outline: [
+          poly([
+            [-hx, hy],
+            [hx, hy],
+            [hx, -hy * 0.3],
+            [hx * 0.2, -hy],
+            [-hx * 0.2, -hy],
+            [-hx, -hy * 0.3],
+          ]),
+        ],
+        detail: [],
+      };
+    case 'Dryer':
+    case 'ConvectionDryer':
+      return { outline: [box], detail: [line(zigzag(hx * 0.8, hy * 0.4, 3)), line(zigzag(hx * 0.8, -hy * 0.4, 3))] };
+    case 'Crusher':
+    case 'Mill':
+      return { outline: [round], detail: [circle([0, 0], r * 0.3)] };
+    case 'Conveyor':
+      return { outline: [capsule(hx, hy * 0.4, hy * 0.4)], detail: [] };
     default:
       return { outline: [box], detail: [] };
   }

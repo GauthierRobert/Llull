@@ -46,8 +46,8 @@ describe('part display entities (SC-RTE-01)', () => {
     const entity = entities.get(piece.id) as RevolutionEntity;
     near(entity.position, [0, 0, 1079]);
     near(world(entity, [0, 0, 1269]), [0, 0, 2348]);
-    expect(entity.profile[1]?.[0]).toBeCloseTo(57.15, 9);
-    expect(entity.profile[2]?.[1]).toBeCloseTo(1269, 9);
+    expect(Math.max(...entity.profile.map(([radial]) => radial))).toBeCloseTo(57.15, 9);
+    expect(Math.max(...entity.profile.map(([, axial]) => axial))).toBeCloseTo(1269, 9);
   });
 
   it('sweeps the elbow section from the first port to the second, tangent to both legs (arc radius 152)', () => {
@@ -87,7 +87,7 @@ describe('part display entities (SC-RTE-01)', () => {
     expect(outer).toBeCloseTo(114.3, 9);
     const gasket = entities.get(all.find((part) => part.id.endsWith('/gasket-1'))?.id as string) as RevolutionEntity;
     near(gasket.position, [0, 0, 1000]);
-    expect(gasket.profile[2]?.[1]).toBeCloseTo(3, 9);
+    expect(Math.max(...gasket.profile.map(([, axial]) => axial))).toBeCloseTo(3, 9);
   });
 
   it('places the vessel-side flange stack on the nozzle face, pointing into the pipe (-X)', () => {
@@ -116,8 +116,8 @@ describe('part display entities (SC-RTE-01)', () => {
     const bare = partEntity({ ...flange, dims: { pipeOutsideDiameter: 114.3 } }, line) as RevolutionEntity;
     expect(Math.max(...bare.profile.map(([r]) => r))).toBeCloseTo(114.3, 9);
     const ring = partEntity({ ...pick('gasket'), dims: { thickness: 3, pipeOutsideDiameter: 114.3 } }, line) as RevolutionEntity;
-    expect(ring.profile[0]?.[0]).toBeCloseTo(57.15, 9);
-    expect(ring.profile[1]?.[0]).toBeCloseTo(91.44, 9);
+    expect(Math.min(...ring.profile.map(([radial]) => radial))).toBeCloseTo(57.15, 9);
+    expect(Math.max(...ring.profile.map(([radial]) => radial))).toBeCloseTo(91.44, 9);
   });
 
   it('returns null for parts without geometry', () => {

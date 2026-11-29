@@ -86,28 +86,25 @@ def _fail(label, why):
 
 
 def _reals(values):
-    from OCP.TColStd import TColStd_Array1OfReal
 
-    array = TColStd_Array1OfReal(1, len(values))
+    array = _occ_array("Array1OfReal")(1, len(values))
     for index, value in enumerate(values):
         array.SetValue(index + 1, float(value))
     return array
 
 
 def _ints(values):
-    from OCP.TColStd import TColStd_Array1OfInteger
 
-    array = TColStd_Array1OfInteger(1, len(values))
+    array = _occ_array("Array1OfInteger")(1, len(values))
     for index, value in enumerate(values):
         array.SetValue(index + 1, int(value))
     return array
 
 
 def _points(points):
-    from OCP.TColgp import TColgp_Array1OfPnt
     from OCP.gp import gp_Pnt
 
-    array = TColgp_Array1OfPnt(1, len(points))
+    array = _occ_array("Array1OfPnt")(1, len(points))
     for index, (x, y, z) in enumerate(points):
         array.SetValue(index + 1, gp_Pnt(float(x), float(y), float(z)))
     return array
@@ -168,19 +165,17 @@ def _wire_of(edges):
 def _skin_face(face):
     from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeFace
     from OCP.Geom import Geom_BSplineSurface
-    from OCP.TColStd import TColStd_Array2OfReal
-    from OCP.TColgp import TColgp_Array2OfPnt
     from OCP.gp import gp_Pnt
 
     degree_u, degree_v, poles, weights, knots_u, mults_u, knots_v, mults_v = face
     rows, columns = len(poles), len(poles[0])
-    grid = TColgp_Array2OfPnt(1, rows, 1, columns)
+    grid = _occ_array("Array2OfPnt")(1, rows, 1, columns)
     for i, row in enumerate(poles):
         for j, (x, y, z) in enumerate(row):
             grid.SetValue(i + 1, j + 1, gp_Pnt(x, y, z))
     knots = (_reals(knots_u), _reals(knots_v), _ints(mults_u), _ints(mults_v), int(degree_u), int(degree_v))
     if weights:
-        grid_weights = TColStd_Array2OfReal(1, rows, 1, columns)
+        grid_weights = _occ_array("Array2OfReal")(1, rows, 1, columns)
         for i, row in enumerate(weights):
             for j, weight in enumerate(row):
                 grid_weights.SetValue(i + 1, j + 1, float(weight))

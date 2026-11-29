@@ -5,6 +5,7 @@ import type { BuildingLevel, EquipmentElement } from '@aec/building/types';
 import { eulerFromAxes } from '@lib/eulerRotation';
 import { cross3, normalize3OrZero } from '@lib/vec3';
 import { base } from '../../../building/evaluate/entities';
+import { outwardProfile } from '../../../shared/revolutionWinding';
 import { outsideWallOf } from '../geometry/nozzleMass';
 import { placeNozzle, directionToWorld, toWorld } from '../geometry/ports';
 import type { NozzleRecord } from '../plantData';
@@ -63,7 +64,7 @@ export function evaluateNozzles(element: EquipmentElement, level: BuildingLevel)
         NOZZLE_COLOR,
       ),
       kind: 'revolution',
-      profile: section,
+      profile: outwardProfile(section),
       axis: [0, 0, 1],
       angle: 2 * Math.PI,
       segments: NOZZLE_SEGMENTS,

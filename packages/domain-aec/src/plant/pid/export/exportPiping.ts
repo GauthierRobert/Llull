@@ -3,7 +3,16 @@
 import type { PidEquipment, PidInline, PidItem, PidLine, PidNozzle, PidOffPage } from '../model';
 import { attributeNodes, equipmentTag } from './exportAttributes';
 import type { Chain } from './exportChains';
-import { centerLine, connectionPoints, endpointRef, identity, position, type ExportContext, warn } from './exportContext';
+import {
+  centerLine,
+  connectionPoints,
+  endpointRef,
+  identity,
+  isTopLevelSubEquipment,
+  position,
+  type ExportContext,
+  warn,
+} from './exportContext';
 import { el, type XNode } from './xmlWrite';
 import { appendAll } from '@lib/appendAll';
 
@@ -23,7 +32,10 @@ export function equipmentNode(ctx: ExportContext, equipment: PidEquipment, child
   );
   return el('Equipment', identity(ctx, equipment), [
     position(equipment.at, equipment.rotationDeg),
-    ...attributeNodes(equipment, { tag: equipmentTag }),
+    ...attributeNodes(equipment, {
+      tag: equipmentTag,
+      ...(isTopLevelSubEquipment(equipment) ? { pass: { 'llull:sourceClass': equipment.dexpiClass } } : {}),
+    }),
     ...nested.flatMap((node) => (node === undefined ? [] : [node])),
   ]);
 }

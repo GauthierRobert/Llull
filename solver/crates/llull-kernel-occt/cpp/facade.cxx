@@ -2,6 +2,7 @@
 // builders, same placement order, same post-boolean unify.
 #include "llull-kernel-occt/cpp/facade.hxx"
 
+#include <algorithm>
 #include <chrono>
 
 #include <cmath>
@@ -19,7 +20,6 @@
 #include <BRepBuilderAPI_GTransform.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakePolygon.hxx>
-#include <BRepBuilderAPI_MakeSolid.hxx>
 #include <BRepBuilderAPI_Sewing.hxx>
 #include <BRepBuilderAPI_Transform.hxx>
 #include <BRepCheck_Analyzer.hxx>
@@ -33,6 +33,7 @@
 #include <BRepPrimAPI_MakeRevol.hxx>
 #include <BRepPrimAPI_MakeSphere.hxx>
 #include <BRepPrimAPI_MakeTorus.hxx>
+#include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
 #include <Bnd_Box.hxx>
 #include <GProp_GProps.hxx>
@@ -50,6 +51,7 @@
 #include <TopTools_IndexedMapOfShape.hxx>
 #include <TopTools_ListOfShape.hxx>
 #include <TopoDS.hxx>
+#include <TopoDS_Compound.hxx>
 #include <gp_Ax1.hxx>
 #include <gp_GTrsf.hxx>
 #include <gp_Mat.hxx>
@@ -58,6 +60,7 @@
 #include "llull-kernel-occt/cpp/naming.hxx"
 #include "llull-kernel-occt/cpp/progress.hxx"
 #include "llull-kernel-occt/cpp/query_support.hxx"
+#include "llull-kernel-occt/cpp/sewn_solids.hxx"
 #include "llull-kernel-occt/cpp/surface_bounds.hxx"
 #include "llull-kernel-occt/src/lib.rs.h"
 
@@ -253,32 +256,37 @@ std::unique_ptr<Shape> make_revolution(rust::Slice<const double> polygon, rust::
 std::unique_ptr<Shape> make_sewn_solid(rust::Slice<const double> positions, rust::Slice<const uint32_t> indices) {
   if (positions.size() % 3 != 0 || indices.size() % 3 != 0 || indices.empty()) return nullptr;
   const size_t vertex_count = positions.size() / 3;
-  BRepBuilderAPI_Sewing sewing(1e-6, Standard_True, Standard_True, Standard_True, Standard_False);
+  for (const uint32_t vertex : indices)
+    if (vertex >= vertex_count) return nullptr;
+  constexpr double kSewing = 1e-6;
+  // every connected component of the mesh is sewn on its own: separate bodies never share a shell
+  const std::vector<int> component = triangle_components(positions, indices, kSewing);
+  const int components = component.empty() ? 0 : *std::max_element(component.begin(), component.end()) + 1;
+  std::vector<std::unique_ptr<BRepBuilderAPI_Sewing>> sewings;
+  for (int c = 0; c < components; ++c)
+    sewings.push_back(std::make_unique<BRepBuilderAPI_Sewing>(kSewing, Standard_True, Standard_True, Standard_True, Standard_False));
   for (size_t t = 0; t < indices.size(); t += 3) {
     double corners[9];
-    for (int k = 0; k < 3; ++k) {
-      const size_t vertex = indices[t + k];
-      if (vertex >= vertex_count) return nullptr;
-      for (int axis = 0; axis < 3; ++axis) corners[k * 3 + axis] = positions[vertex * 3 + axis];
-    }
+    for (int k = 0; k < 3; ++k)
+      for (int axis = 0; axis < 3; ++axis) corners[k * 3 + axis] = positions[indices[t + k] * 3 + axis];
     const gp_Vec u(corners[3] - corners[0], corners[4] - corners[1], corners[5] - corners[2]);
     const gp_Vec v(corners[6] - corners[0], corners[7] - corners[1], corners[8] - corners[2]);
     if (u.Crossed(v).SquareMagnitude() < 1e-24) continue;
     const TopoDS_Shape face = polygon_face(rust::Slice<const double>(corners, 9));
-    if (!face.IsNull()) sewing.Add(face);
+    if (!face.IsNull()) sewings[static_cast<size_t>(component[t / 3])]->Add(face);
   }
-  sewing.Perform();
-  const TopoDS_Shape sewn = sewing.SewedShape();
-  if (sewn.IsNull()) return nullptr;
-  BRepBuilderAPI_MakeSolid solid;
-  int shells = 0;
-  for (TopExp_Explorer shell(sewn, TopAbs_SHELL); shell.More(); shell.Next()) {
-    solid.Add(TopoDS::Shell(shell.Current()));
-    ++shells;
+  TopoDS_Compound shells;
+  BRep_Builder builder;
+  builder.MakeCompound(shells);
+  for (const auto &sewing : sewings) {
+    sewing->Perform();
+    const TopoDS_Shape sewn = sewing->SewedShape();
+    if (sewn.IsNull()) continue;
+    for (TopExp_Explorer shell(sewn, TopAbs_SHELL); shell.More(); shell.Next()) builder.Add(shells, shell.Current());
   }
-  if (shells == 0) return nullptr;
-  solid.Build();
-  return solid.IsDone() ? wrap(solid.Shape()) : nullptr;
+  // each outer shell its own solid, voids inside the solid that holds them, every shell oriented by its volume sign
+  const TopoDS_Shape solids = solids_of_shells(shells);
+  return solids.IsNull() ? nullptr : wrap(solids);
 }
 
 std::unique_ptr<Shape> placed(const Shape &shape, rust::Slice<const double> rotation, rust::Slice<const double> position,

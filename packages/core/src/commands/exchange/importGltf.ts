@@ -3,6 +3,7 @@
 import type { CadDocument, Component, Entity } from '../../model/types';
 import type { CommandResult } from '../types';
 import { defineCommand, z } from '../schema';
+import { toMetres } from '../../model/units';
 import { nextId } from '../../lib/id';
 import { base64ToUint8Array } from '../../lib/base64';
 import { MAX_IMPORT_BYTES } from '../limits';
@@ -23,7 +24,8 @@ const meshOf = (id: string, body: PlannedBody): Entity =>
 /**
  * @affects creates one mesh entity per plain mesh primitive and one instance entity per instanced TRS (appended to order in scene order); adds one
  *   component per instanced mesh (its primitives as component entities)
- * @invariant coordinates are kept as in the file (glTF Y-up is not converted; `scale` multiplies lengths); a node hierarchy is composed into world transforms
+ * @invariant glTF is +Y up / metres: by default the file is rotated into the model's Z-up frame ((x, y, z) -> (x, -z, y), the inverse of export_gltf) and
+ *   metres are converted to document units (`scale` overrides that factor; upAxis "z" skips the rotation); a node hierarchy is composed into world transforms
  * @invariant ids are minted by nextId: file ids (extras.llullIds / llullIdRuns) are ignored
  * @failure bad params / malformed or truncated file / external uri / required extension other than EXT_mesh_gpu_instancing / index or accessor out of
  *   range / over a limit / no triangle mesh -> no-op, affected:[], error.code GLTF_* (never throws)
@@ -36,8 +38,10 @@ export const importGltf = defineCommand({
     'named after the node). A node with the EXT_mesh_gpu_instancing extension becomes ONE component per glTF mesh (its primitives, in the mesh frame) plus one ' +
     'instance entity per TRANSLATION / ROTATION / SCALE entry (position, Euler XYZ rotation, per-axis scale); an instance that cannot be an instance ' +
     '(mirrored or sheared by its parent transform) is baked as mesh entities, and a zero-scale one is skipped. Entity ids are minted fresh; the llullIds extras of ' +
-    'export_gltf are ignored, so ids differ from the exported document but names, colours and world geometry round-trip. Coordinates are NOT converted (glTF Y-up ' +
-    'stays Y-up, as export_gltf writes llull Z-up unchanged); pass scale: 1000 to read a file in metres into a millimetre document. Supported: FLOAT POSITION, ' +
+    'export_gltf are ignored, so ids differ from the exported document but names, colours and world geometry round-trip. The file is converted into the ' +
+    'document frame: glTF is +Y up and metres, so it is rotated to llull Z-up ((x, y, z) -> (x, -z, y)) and scaled from metres to document units (x1000 in a ' +
+    'millimetre document); export_gltf writes the exact inverse, so export -> import round-trips and a Blender / three.js file lands upright at real size. ' +
+    'Override with scale (metres per file unit -> multiplier) and upAxis "z" for a file already in Z-up. Supported: FLOAT POSITION, ' +
     'triangle lists (other primitive modes are counted as skipped), UNSIGNED_BYTE / SHORT / INT indices, strided buffer views. Refused: external buffer URIs ' +
     '(GLTF_EXTERNAL_URI: nothing outside the file is ever read), required extensions other than EXT_mesh_gpu_instancing such as Draco (GLTF_EXTENSION_REQUIRED), sparse / ' +
     'normalized accessors (GLTF_UNSUPPORTED), inconsistent accessors or out-of-range indices (GLTF_BAD_ACCESSOR), broken JSON / GLB structure (GLTF_MALFORMED), ' +
@@ -62,7 +66,15 @@ export const importGltf = defineCommand({
       .positive()
       .finite()
       .optional()
-      .describe('Multiplier applied to every length of the file (default 1). glTF is in metres: 1000 imports into a millimetre document.'),
+      .describe(
+        'Multiplier applied to every length of the file. Default: metres to document units (1000 for mm, 1 for m, 39.37 for in); glTF is in metres. Give 1 to keep file numbers.',
+      ),
+    upAxis: z
+      .enum(['y', 'z'])
+      .optional()
+      .describe(
+        'Up axis of the file. "y" (default, the glTF spec) rotates the file into the llull Z-up frame; "z" keeps coordinates as they are.',
+      ),
   }),
   run: (doc, params): CommandResult => {
     const refuse = (code: GltfCode, message: string, path = 'dataBase64'): CommandResult =>
@@ -73,7 +85,7 @@ export const importGltf = defineCommand({
       const bytes = params.dataBase64 === undefined ? null : base64ToUint8Array(params.dataBase64);
       if (params.dataBase64 !== undefined && bytes === null) return refuse('GLTF_MALFORMED', 'dataBase64 is not valid base64');
       const file = readGltfFile(bytes === null ? { text: params.text ?? '' } : { bytes });
-      const plan = planGltfScene(file, params.scale ?? 1);
+      const plan = planGltfScene(file, params.scale ?? 1 / toMetres(doc, 1), params.upAxis !== 'z');
       if (plan.placements.length === 0)
         return refuse('GLTF_NO_GEOMETRY', `the scene holds no triangle mesh (${plan.skippedPrimitives} non-triangle primitive(s) skipped)`);
       return build(doc, plan);

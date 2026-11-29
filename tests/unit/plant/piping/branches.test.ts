@@ -137,11 +137,11 @@ describe('add_branch: tees and olets from the branch table (SC-RTE-03)', () => {
     expect(ids).toEqual(expect.arrayContaining([`${s.headerId}/tee-1`, `${s.headerId}/tee-1/branch`, `${s.headerId}/olet-1`]));
     const stub = both.entities[`${s.headerId}/tee-1/branch`] as RevolutionEntity;
     expect(stub.position).toEqual([4000, 0, 3000]);
-    expect(stub.profile[2]?.[1]).toBeCloseTo(130, 9);
-    expect(stub.profile[1]?.[0]).toBeCloseTo(57.15, 9);
+    expect(Math.max(...stub.profile.map(([, axial]) => axial))).toBeCloseTo(130, 9);
+    expect(Math.max(...stub.profile.map(([radial]) => radial))).toBeCloseTo(57.15, 9);
     const olet = both.entities[`${s.headerId}/olet-1`] as RevolutionEntity;
     expect(olet.layerId).toBe('layer-P-FITT');
-    expect(olet.profile[2]?.[1]).toBeCloseTo(144 - 84.15, 9);
+    expect(Math.max(...olet.profile.map(([, axial]) => axial))).toBeCloseTo(144 - 84.15, 9);
   });
 
   it('is pure and deterministic: the input is untouched, a second run gives an identical document', () => {

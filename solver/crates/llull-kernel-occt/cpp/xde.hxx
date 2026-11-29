@@ -4,12 +4,15 @@
 #pragma once
 
 #include <cstdio>
+#include <cstdlib>
 #include <map>
 #include <memory>
 #include <string>
 #include <vector>
 
 #include <TCollection_ExtendedString.hxx>
+#include <Quantity_Color.hxx>
+#include <TDataStd_Name.hxx>
 #include <StepData_StepModel.hxx>
 #include <TDF_Label.hxx>
 #include <TDocStd_Document.hxx>
@@ -51,6 +54,38 @@ inline std::string utf8_of(const TCollection_ExtendedString &text) {
     }
   }
   return out;
+}
+
+// "#rrggbb" (sRGB) as an OCC colour; false for any other text.
+inline bool xde_color_of_hex(const std::string &hex, Quantity_Color &color) {
+  if (hex.size() != 7 || hex[0] != '#') return false;
+  int channel[3];
+  for (int i = 0; i < 3; ++i) {
+    const std::string pair = hex.substr(1 + 2 * i, 2);
+    char *end = nullptr;
+    const long value = std::strtol(pair.c_str(), &end, 16);
+    if (end != pair.c_str() + 2) return false;
+    channel[i] = static_cast<int>(value);
+  }
+  color = Quantity_Color(channel[0] / 255.0, channel[1] / 255.0, channel[2] / 255.0, Quantity_TOC_sRGB);
+  return true;
+}
+
+// An OCC colour as "#rrggbb" (sRGB).
+inline std::string xde_hex_of(const Quantity_Color &color) {
+  double red = 0, green = 0, blue = 0;
+  color.Values(red, green, blue, Quantity_TOC_sRGB);
+  char text[8];
+  std::snprintf(text, sizeof(text), "#%02x%02x%02x", static_cast<int>(red * 255 + 0.5), static_cast<int>(green * 255 + 0.5),
+                static_cast<int>(blue * 255 + 0.5));
+  return text;
+}
+
+// The TDataStd_Name of `label` as UTF-8, "" when it has none.
+inline std::string xde_label_name(const TDF_Label &label) {
+  Handle(TDataStd_Name) name;
+  if (label.IsNull() || !label.FindAttribute(TDataStd_Name::GetID(), name)) return "";
+  return utf8_of(name->Get());
 }
 
 // ISO 10303-21 is ASCII: every non-ASCII UTF-8 character of `text` becomes \X2\hhhh\X0\ (BMP) or \X4\hhhhhhhh\X0\ (beyond it), runs grouped.

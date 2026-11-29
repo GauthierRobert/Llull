@@ -21,7 +21,39 @@ export const KNOWN_EQUIPMENT_CLASSES: ReadonlySet<string> = new Set([
   'Impeller',
   'Displacer',
   'TubeBundle',
+  'Vessel',
+  'Separator',
+  'Centrifuge',
+  'FilteringCentrifuge',
+  'SedimentalCentrifuge',
+  'Boiler',
+  'SteamGenerator',
+  'Turbine',
+  'SteamTurbine',
+  'GasTurbine',
+  'Silo',
+  'Dryer',
+  'ConvectionDryer',
+  'Crusher',
+  'Mill',
+  'Conveyor',
 ]);
+
+/**
+ * DEXPI classes that exist only INSIDE an equipment (`Equipment/Equipment` in Proteus 1.3, a composition in 2.0). A tagged top-level equipment of
+ * one of these classes is not valid DEXPI: authoring refuses them (PID_CLASS_SUBEQUIPMENT) and the exporter writes a stored one as `CustomEquipment`.
+ */
+export const SUB_EQUIPMENT_CLASSES: ReadonlySet<string> = new Set([
+  'Chamber',
+  'Impeller',
+  'Displacer',
+  'TubeBundle',
+  'ColumnPackingsArrangement',
+]);
+
+/** Top-level equipment classes a sub-equipment class is usually mistaken for, offered by the refusal. */
+export const TOP_LEVEL_EQUIPMENT_HINT =
+  'Vessel, PressureVessel, Tank, Silo, Centrifuge, FilteringCentrifuge, Boiler, SteamTurbine, Separator';
 
 export const KNOWN_PIPING_CLASSES: ReadonlySet<string> = new Set([
   'BallValve',

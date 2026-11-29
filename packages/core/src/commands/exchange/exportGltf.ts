@@ -12,6 +12,7 @@ import { confirmExportControlled, defineCommand, z } from '../schema';
 import { uint8ArrayToBase64 } from '../../lib/base64';
 import { collectExportParts, exportSummary, withFullResolution } from '../../geometry/entityTriangles';
 import type { CadDocument } from '../../model/types';
+import { toMetres } from '../../model/units';
 import { entityIdsField } from './exportFormats';
 import { type GroupOf, type InstanceBucket, type ScenePart, buildGltfScene, collectDecalParts, collectSceneParts } from './gltfScene';
 
@@ -90,6 +91,8 @@ function withInlineBuffer(scene: GltfScene): Record<string, unknown> {
  * @invariant one node per exported entity (node.name = entity name or id); identical local geometry + appearance share one indexed mesh
  *   (node matrix = entity placement), a unique part keeps a world-space mesh; one material per
  *   distinct entity color; an entity in a group hangs under a node named after the group
+ * @invariant conformant frame: +Y up, metres. Every position, normal, node matrix and EXT_mesh_gpu_instancing TRS is converted from the document's Z-up
+ *   units: (x, y, z) -> (x, z, -y) * metres-per-document-unit (import_gltf inverts it)
  * @invariant glTF JSON is valid 2.0 (asset.version="2.0"); GLB header magic=0x46546C67
  * @failure 2D-only or unknown entities silently skipped; empty → triangleCount:0, nodeCount:0
  * @failure never throws for user error
@@ -102,6 +105,8 @@ export const exportGltf = defineCommand({
     'Export the document (or a subset of entities) to glTF 2.0 format. ' +
     'Produces a triangle tessellation in world space for every exportable 3D solid entity. ' +
     '2D shape entities are silently skipped. Revolution entities are tessellated; instance entities are expanded unless instancing is "gpu". ' +
+    'Output follows the glTF 2.0 spec: +Y up and METRES — the document is converted from llull Z-up / document units ((x, y, z) -> (x, z, -y), times metres per document unit), ' +
+    'so Blender / three.js show it upright and at real size; import_gltf is the exact inverse. ' +
     'Returns the UNCHANGED document, affected:[], and a data object with: ' +
     '  format ("gltf" or "glb"), triangleCount, nodeCount, materialCount, ' +
     '  text (glTF 2.0 JSON string — when binary=false, default),   base64 (GLB binary blob base64-encoded — when binary=true). ' +
@@ -157,7 +162,7 @@ export const exportGltf = defineCommand({
     const groupOf = groupIndex(sceneDoc);
     const sink = instancing === 'gpu' ? { buckets: [] as InstanceBucket[], groupOf } : undefined;
     const sceneParts = collectSceneParts(sceneDoc, ids, sink);
-    const scene = buildGltfScene(sceneParts, collectDecalParts(sceneDoc, ids), groupOf, sink);
+    const scene = buildGltfScene(sceneParts, collectDecalParts(sceneDoc, ids), groupOf, sink, toMetres(doc, 1));
     const tris = { length: sink === undefined ? collected.parts.flatMap((part) => part.tris).length : gpuTriangleCount(sceneParts, sink) };
     const counts = {
       triangleCount: tris.length,

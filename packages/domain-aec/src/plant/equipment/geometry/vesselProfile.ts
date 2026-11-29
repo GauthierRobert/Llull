@@ -99,6 +99,17 @@ export function headProfileCurves(shape: HeadShape, radius: number, offset: numb
   }
 }
 
+/**
+ * Head meridian of a revolved wall section: the exact ellipse quarter of `headProfileCurves` becomes the same 12-piece Bézier chain as the outer
+ * offset. A surface of revolution on an ellipse whose apex touches the axis does not survive a STEP write / read (the cavity shell reads back
+ * invalid for other CAD tools); the Bézier chain does, at an error far below 1e-5 R.
+ */
+function sectionHeadCurves(shape: HeadShape, radius: number, offset: number): Curves {
+  return shape.kind === 'ellipsoidal' && offset < TOLERANCE
+    ? ellipseOffsetBeziers(radius, shape.depth, 0)
+    : headProfileCurves(shape, radius, offset);
+}
+
 const mapCurve = (segment: CurveSegment<Vec2>, f: (point: Vec2) => Vec2): CurveSegment<Vec2> =>
   ({ type: segment.type, points: segment.points.map(f) }) as unknown as CurveSegment<Vec2>;
 
@@ -133,8 +144,8 @@ export function vesselBand(geometry: VesselGeometry, firstTangent: number): Prof
   const atSecond = ([r, h]: Vec2): Vec2 => [r, secondTangent + h];
   const outerFirst = headProfileCurves(geometry.first, radius, th);
   const outerSecond = headProfileCurves(geometry.second, radius, th);
-  const innerFirst = headProfileCurves(geometry.first, radius, 0);
-  const innerSecond = headProfileCurves(geometry.second, radius, 0);
+  const innerFirst = sectionHeadCurves(geometry.first, radius, 0);
+  const innerSecond = sectionHeadCurves(geometry.second, radius, 0);
   const rimFirst = startOf(outerFirst)[0];
   const rimSecond = startOf(outerSecond)[0];
   const outerShell = radius + ts;
@@ -177,7 +188,7 @@ export function ringSection(innerRadius: number, outerRadius: number, from: numb
  */
 export function headBand(shape: HeadShape, radius: number, thickness: number, tangent: number, sign: 1 | -1): ProfileBand {
   const outer = headProfileCurves(shape, radius, thickness);
-  const inner = headProfileCurves(shape, radius, 0);
+  const inner = sectionHeadCurves(shape, radius, 0);
   const at = ([r, h]: Vec2): Vec2 => [r, tangent + sign * h];
   const curves: Curves = [
     ...line([radius, tangent], at([startOf(outer)[0], 0])),

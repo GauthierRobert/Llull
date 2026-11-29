@@ -7,6 +7,7 @@ import { exportRefusal, report } from '../noop';
 import { confirmExportControlled, defineCommand, z } from '../schema';
 import { collectExportParts, exportSummary, type ExportPart } from '../../geometry/entityTriangles';
 import { facetNormal } from '../../geometry/tessellation';
+import { parseHexRgb } from '../../lib/isHexColor';
 import { budgetRefusal, chordToleranceField, exportTessellation, tessellationReport } from './chordTolerance';
 
 export const entityIdsField = z
@@ -22,19 +23,45 @@ function objObjectName(part: ExportPart): string {
   return (part.name ?? part.id).replace(/[\s\p{Cc}\u2028\u2029]+/gu, '_') || part.id;
 }
 
-/** Wavefront OBJ text: one `o <entity name or id>` object per entity, per-facet normals, `f v//vn`. */
-function buildObjText(parts: readonly ExportPart[], header: string): string {
-  const lines: string[] = [header];
+/** OBJ axis convention: "y" rotates llull Z-up into the Y-up frame OBJ consumers assume, (x, y, z) -> (x, z, -y); "z" keeps the document frame. */
+type ObjUpAxis = 'y' | 'z';
+
+const FALLBACK_COLOR = '#9aa5b1';
+
+/** Lowercase `#rrggbb` of an entity colour (grey when malformed). */
+function materialColor(color: string): string {
+  const rgb = parseHexRgb(color);
+  return rgb === null ? FALLBACK_COLOR : `#${rgb.map((c) => c.toString(16).padStart(2, '0')).join('')}`;
+}
+
+/** MTL record name of a colour: `m_c8553d`. */
+const materialName = (color: string): string => `m_${materialColor(color).slice(1)}`;
+
+/** Wavefront MTL text: one diffuse material per distinct entity colour (`Kd` = the colour, plain `illum 2`). */
+function buildMtlText(parts: readonly ExportPart[]): string {
+  const colors = [...new Set(parts.filter((part) => part.tris.length > 0).map((part) => materialColor(part.color)))];
+  const lines = ['# llull MTL export'];
+  for (const color of colors) {
+    const [r, g, b] = (parseHexRgb(color) ?? [154, 165, 177]).map((c) => Number((c / 255).toFixed(4)));
+    lines.push(`newmtl m_${color.slice(1)}`, `Ka 0 0 0`, `Kd ${r} ${g} ${b}`, `Ks 0.04 0.04 0.04`, `Ns 30`, `d 1`, `illum 2`, '');
+  }
+  return lines.join('\n');
+}
+
+/** Wavefront OBJ text: `mtllib`, then one `o <entity name or id>` object per entity with its `usemtl`, per-facet normals, `f v//vn`. */
+function buildObjText(parts: readonly ExportPart[], header: string, mtlName: string, upAxis: ObjUpAxis): string {
+  const lines: string[] = [header, `# up axis: ${upAxis.toUpperCase()}`, `mtllib ${mtlName}.mtl`];
+  const frame = (v: readonly number[]): string => (upAxis === 'y' ? `${v[0]} ${v[2]} ${-(v[1] ?? 0)}` : v.join(' '));
   let vertexBase = 0;
   let normalBase = 0;
   for (const part of parts) {
     const { tris } = part;
     if (tris.length === 0) continue;
-    lines.push(`o ${objObjectName(part)}`);
+    lines.push(`o ${objObjectName(part)}`, `usemtl ${materialName(part.color)}`);
     for (const tri of tris) {
-      for (const vertex of tri) lines.push(`v ${vertex.join(' ')}`);
+      for (const vertex of tri) lines.push(`v ${frame(vertex)}`);
     }
-    for (const tri of tris) lines.push(`vn ${facetNormal(...tri).join(' ')}`);
+    for (const tri of tris) lines.push(`vn ${frame(facetNormal(...tri))}`);
     for (let i = 0; i < tris.length; i++) {
       const vi = vertexBase + i * 3 + 1;
       const ni = normalBase + i + 1;
@@ -49,7 +76,9 @@ function buildObjText(parts: readonly ExportPart[], header: string): string {
 /**
  * @affects nothing — read-only; document returned unchanged, affected:[]
  * @invariant data.format === 'obj'; data.triangleCount >= 0
- * @invariant data.text is valid Wavefront OBJ with v/vn/f records
+ * @invariant data.text is valid Wavefront OBJ with v/vn/f records, `mtllib <mtlName>.mtl` and one `usemtl` per object; data.mtl is the matching MTL
+ *   (one material per distinct entity colour, Kd = the colour)
+ * @invariant upAxis "y" (default): vertices and normals are rotated (x, y, z) -> (x, z, -y) so Y-up consumers show the model upright; "z" keeps the document frame; lengths stay in document units
  * @invariant kernel-optional: with an exact kernel honouring tessellation options, a body that keeps its exact recipe is re-tessellated at `chordTolerance` (default 0.1 document units, 0.5 rad), else its stored display mesh is exported; the summary says which path
  * @failure 2D-only or unknown entities silently skipped; empty → triangleCount:0
  * @failure never throws for user error
@@ -62,14 +91,29 @@ export const exportObj = defineCommand({
     'Produces a triangle tessellation in world space for every exportable 3D solid entity. ' +
     '2D shape entities are silently skipped. Revolution and instance entities are fully expanded. ' +
     'Returns the UNCHANGED document, affected:[], and a data object with: ' +
-    '  format ("obj"), triangleCount, text (the full OBJ string with v/vn/f records). ' +
-    'Each entity is one OBJ object (`o <entity name or id>`). ' +
+    '  format ("obj"), triangleCount, text (the full OBJ string with v/vn/f records), mtl (the MTL material library text: one material per distinct ' +
+    'entity colour, referenced by `mtllib <mtlName>.mtl` + `usemtl` in the OBJ; the CLI --save x.obj also writes the sibling x.mtl and points mtllib at it), upAxis. ' +
+    'Each entity is one OBJ object (`o <entity name or id>`) with its colour material. ' +
+    'OBJ consumers (Blender, Maya, 3ds Max, three.js) assume Y-up, so the default upAxis "y" rotates llull Z-up into Y-up; pass upAxis "z" to keep the raw document frame. ' +
     'entityIds: omit to export all 3D entities; provide an array to export a subset. ' +
     'units: optional units label embedded in the OBJ comment (defaults to doc units). Does NOT modify the document.',
   params: z.object({
     entityIds: entityIdsField,
     confirmExportControlled,
     chordTolerance: chordToleranceField,
+    upAxis: z
+      .enum(['y', 'z'])
+      .optional()
+      .describe(
+        'Up axis of the OBJ. "y" (default): rotate the document\'s Z-up frame to Y-up, (x, y, z) -> (x, z, -y), as Blender / Maya / three.js expect. "z": keep the document frame.',
+      ),
+    mtlName: z
+      .string()
+      .regex(/^[A-Za-z0-9_.-]+$/)
+      .optional()
+      .describe(
+        'Base name of the MTL file the OBJ references (`mtllib <mtlName>.mtl`). Default "materials". The CLI --save x.obj overrides it with x.',
+      ),
     units: z
       .string()
       .optional()
@@ -79,7 +123,7 @@ export const exportObj = defineCommand({
       ),
   }),
   run: (doc, params, ctx): CommandResult => {
-    const { entityIds, units } = params;
+    const { entityIds, units, upAxis = 'y', mtlName = 'materials' } = params;
     const refused = exportRefusal(doc, 'export_obj', 'obj', params.confirmExportControlled, ctx);
     if (refused !== null) return refused;
     // One comment line only: a newline in the label would inject arbitrary OBJ records.
@@ -92,8 +136,9 @@ export const exportObj = defineCommand({
     if (unreadable !== null) return unreadable;
     const tris = collected.parts.flatMap((part) => part.tris);
     const triangleCount = tris.length;
-    const text = buildObjText(collected.parts, `# llull OBJ export — units: ${unitLabel}`);
+    const text = buildObjText(collected.parts, `# llull OBJ export — units: ${unitLabel}`, mtlName, upAxis);
+    const mtl = buildMtlText(collected.parts);
     const summary = exportSummary('export_obj', 'obj', { ...collected, tris, tessellation: tessellationReport(used, collected) });
-    return report(doc, summary, { format: 'obj', text, triangleCount });
+    return report(doc, summary, { format: 'obj', text, mtl, triangleCount, upAxis });
   },
 });

@@ -379,7 +379,6 @@ def _fillet(shape, edges, near, radius):
 
 def _fillet_laws(shape, edges, near, laws):
     from OCP.BRepFilletAPI import BRepFilletAPI_MakeFillet
-    from OCP.TColgp import TColgp_Array1OfPnt2d
     from OCP.gp import gp_Pnt2d
 
     topods = _shape_of(shape).wrapped
@@ -387,7 +386,7 @@ def _fillet_laws(shape, edges, near, laws):
     for edge, law in zip(_select_edges(topods, edges, near), laws):
         size, size_end, _points, _linear, nodes = law
         if nodes:
-            array = TColgp_Array1OfPnt2d(1, len(nodes))
+            array = _occ_array("Array1OfPnt2d")(1, len(nodes))
             for position, (t, radius) in enumerate(nodes):
                 array.SetValue(position + 1, gp_Pnt2d(float(t), float(radius)))
             builder.Add(array, edge)
@@ -433,6 +432,20 @@ def _make_mesh(positions):
     return _make_polyhedron(points, [(i, i + 1, i + 2) for i in range(0, len(points), 3)])
 
 
+def _unique_names(solids):
+    # STEP assemblies need unique child names; llull names need not be unique (repeated parts): "Name", "Name (2)", ...
+    used, names = set(), []
+    for index, solid in enumerate(solids):
+        base = solid.name or "solid_%d" % (index + 1)
+        name, copy = base, 1
+        while name in used:
+            copy += 1
+            name = "%s (%d)" % (base, copy)
+        used.add(name)
+        names.append(name)
+    return names
+
+
 def _boolean(kind, a, b):
     result = {"union": a.fuse, "cut": a.cut, "intersect": a.intersect}[kind](b)
     return result.clean()
@@ -466,7 +479,9 @@ def _revolve(face, direction, angle):
 
 
 def _solid_from_faces(faces):
-    return cq.Solid.makeSolid(cq.Shell.makeShell(faces))
+    # A mesh of several disjoint bodies sews into several shells: one solid each.
+    solids = [cq.Solid.makeSolid(shell) for shell in cq.Shell.makeShell(faces).Shells()]
+    return solids[0] if len(solids) == 1 else cq.Compound.makeCompound(solids)
 
 
 def _make_box(w, h, d):
@@ -506,8 +521,7 @@ def _triangles(shape, tolerance=0.01):
 
 def _assemble(solids):
     assembly = cq.Assembly(name="llull")
-    for index, solid in enumerate(solids):
-        name = solid.name or "solid_%d" % (index + 1)
+    for name, solid in zip(_unique_names(solids), solids):
         assembly.add(_shape_of(solid.shape), name=name, color=cq.Color(solid.color))
     return assembly
 
@@ -543,7 +557,15 @@ def _revolve(face, direction, angle):
 
 
 def _solid_from_faces(faces):
-    return bd.Solid(bd.Shell(faces))
+    # A mesh of several disjoint bodies sews into several shells: one solid each.
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_Sewing
+
+    sewing = BRepBuilderAPI_Sewing()
+    for face in faces:
+        sewing.Add(face.wrapped)
+    sewing.Perform()
+    solids = [bd.Solid(shell) for shell in bd.Compound(sewing.SewedShape()).shells()]
+    return solids[0] if len(solids) == 1 else bd.Compound(solids)
 
 
 def _make_box(w, h, d):
@@ -581,9 +603,9 @@ def _triangles(shape, tolerance=0.01):
 
 def _assemble(solids):
     children = []
-    for index, solid in enumerate(solids):
+    for name, solid in zip(_unique_names(solids), solids):
         shape = solid.shape
-        shape.label = solid.name or "solid_%d" % (index + 1)
+        shape.label = name
         shape.color = bd.Color(solid.color)
         children.append(shape)
     return bd.Compound(label="llull", children=children)
@@ -593,11 +615,32 @@ def export_step(model, path):
     bd.export_step(model, path)
 `;
 
+/** OCC array classes across OCP versions: OCP <= 7.9 has TColStd_ / TColgp_ classes, OCP 8 (OCCT 8, build123d >= 0.13) OCP.collections. */
+const OCC_ARRAYS_PY = String.raw`
+_OCC_ARRAYS = {
+    "Array1OfReal": ("TColStd", "Array1_double"),
+    "Array1OfInteger": ("TColStd", "Array1_int"),
+    "Array2OfReal": ("TColStd", "Array2_double"),
+    "Array1OfPnt": ("TColgp", "Array1_gp_Pnt"),
+    "Array2OfPnt": ("TColgp", "Array2_gp_Pnt"),
+    "Array1OfPnt2d": ("TColgp", "Array1_gp_Pnt2d"),
+}
+
+
+def _occ_array(name):
+    import importlib
+
+    package, modern = _OCC_ARRAYS[name]
+    legacy = getattr(importlib.import_module("OCP." + package), package + "_" + name, None)
+    return legacy if legacy is not None else getattr(importlib.import_module("OCP.collections"), modern)
+`;
+
 /** Full runtime block for a backend: geometry builders first, then the traced helpers. */
 export function pythonRuntime(backend: PythonBackend): string {
   const builders = backend === 'cadquery' ? CADQUERY_BACKEND : BUILD123D_BACKEND;
   return [
     'import math',
+    OCC_ARRAYS_PY,
     builders,
     SHARED_GEOMETRY,
     OCP_CHAMFER_PY,
