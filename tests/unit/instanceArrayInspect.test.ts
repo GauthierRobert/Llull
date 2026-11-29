@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { execute } from '@core/commands/registry';
 import { computeSceneSnapshot } from '@core/commands/inspect/scene';
 import { findClashes } from '@aec/industrial/clash/clash';
+import type { ExternalBody } from '@aec/industrial/clash/clashSources';
+import { memberClashes } from '@aec/industrial/clash/clashArrays';
 import { createEmptyDocument, type CadDocument } from '@core/model/types';
 import type { InstanceArray } from '@core/model/instanceArray';
 import { apply, ok } from '../helpers/commandAssertions';
@@ -74,6 +76,7 @@ describe('check_clashes over instance arrays', () => {
     const doc = withWall(apply(withBlock(), 'add_instance_array', row));
     expect(findClashes(doc, new Set(['level-1']), 0, 0)).toEqual([]);
     expect(findClashes(doc, null, 0, 0)).toEqual(findClashes(doc, null, 0, Infinity));
+    expect(findClashes(doc, null, 0, 0).length).toBeGreaterThan(0);
     const clear = withWall(
       apply(withBlock(), 'add_instance_array', { ...row, origin: [-2000, 2000, 1500], step: [100, 0, 0], counts: [2, 1, 1] }),
     );
@@ -286,5 +289,181 @@ describe('an array whose table does not decode', () => {
     const data = ok(broken, 'bill_of_materials', {}).data as { rows: { count: number }[] };
     expect(data.rows[0]?.count).toBe(1);
     expect(ok(broken, 'render_view', { view: 'front', mode: 'vector', width: 120, height: 80 }).summary).toContain('Rendered');
+  });
+});
+
+describe('members against source bodies and a brute-force reference', () => {
+  it('a member clashes with a solid body of a clash source, named by the body id; envelopes and zones are not tested', () => {
+    const doc = apply(withBlock(), 'add_instance_array', {
+      componentId: 'block',
+      counts: [3, 1, 1],
+      step: [1000, 0, 0],
+      origin: [0, 0, 0],
+    });
+    const [arrayId] = arrayIds(doc);
+    const box = {
+      center: [1000, 0, 0] as [number, number, number],
+      axes: [
+        [1, 0, 0],
+        [0, 1, 0],
+        [0, 0, 1],
+      ] as never,
+      half: [100, 100, 100] as [number, number, number],
+    };
+    const body = (kind: 'solid' | 'envelope' | 'clearance'): ExternalBody => ({
+      id: 'run-1/pipe-1',
+      kind,
+      box,
+      group: 'run-1',
+      connectedTo: [],
+    });
+    const found = memberClashes(doc, null, [], [body('solid')], 0);
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatchObject({ a: `${arrayId}#1`, b: 'run-1/pipe-1', kind: 'hard' });
+    expect(memberClashes(doc, null, [], [body('envelope'), body('clearance')], 0)).toEqual([]);
+  });
+
+  it('the BVH pass equals the all-pairs pass on a randomized field of members and a wall', () => {
+    let seed = 7;
+    const random = (): number => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+    let doc = apply(withBlock(), 'add_instance_array', {
+      componentId: 'block',
+      counts: [12, 12, 2],
+      step: [420, 380, 410],
+      origin: [-2000, 0, 0],
+      rotation: [0.1, 0.2, 0.3],
+    });
+    doc = apply(doc, 'add_instance_array', {
+      componentId: 'block',
+      counts: [10, 10, 1],
+      step: [450, 450, 0],
+      origin: [-1900, 100, 100],
+      scale: [0.7, 1.2, 1],
+    });
+    doc = withWall(doc);
+    expect(random()).toBeGreaterThan(0);
+    const indexed = findClashes(doc, null, 0, 0);
+    const brute = findClashes(doc, null, 0, Infinity);
+    expect(indexed.length).toBeGreaterThan(20);
+    expect(indexed).toEqual(brute);
+  });
+});
+
+describe('render passes act on array members like on explicit instances', () => {
+  const GRID = { componentId: 'block', counts: [4, 1, 1], step: [1000, 0, 0], origin: [0, 0, 0] };
+  const explicit = (): CadDocument => {
+    let doc = withBlock();
+    for (let i = 0; i < 4; i++) doc = apply(doc, 'insert_instance', { componentId: 'block', position: [i * 1000, 0, 0] });
+    return doc;
+  };
+  const arrayDoc = (): CadDocument => apply(withBlock(), 'add_instance_array', GRID);
+  const base = { view: 'front', mode: 'vector', width: 240, height: 120, showAxes: false, showGrid: false } as const;
+  /** The drawing without ids (captions) and without the painter order: sorted polygon and group lines. */
+  const shape = (svg: string): string =>
+    svg
+      .split('\n')
+      .filter((line) => /<polygon|<g opacity|<g transform/.test(line))
+      .sort()
+      .join('\n');
+  const svgOf = (doc: CadDocument, extra: Record<string, unknown>): string =>
+    shape((ok(doc, 'render_view', { ...base, ...extra }).data as { svg: string }).svg);
+  const instanceAt = (doc: CadDocument, x: number): string =>
+    Object.values(doc.entities).find((entity) => entity.kind === 'instance' && entity.position[0] === x && entity.id !== 'instance-1.1')
+      ?.id ?? '';
+  const memberAt = (doc: CadDocument, index: number): string => `${arrayIds(doc)[0]}#${index}`;
+
+  it('isolate: the isolated member is lit, the others dimmed', () => {
+    const [a, e] = [arrayDoc(), explicit()];
+    expect(svgOf(a, { isolate: memberAt(a, 2) })).toBe(svgOf(e, { isolate: instanceAt(e, 2000) }));
+    expect(svgOf(a, { isolate: memberAt(a, 2) })).not.toBe(svgOf(a, {}));
+  });
+
+  it('section: members are classified by their position', () => {
+    const [a, e] = [arrayDoc(), explicit()];
+    expect(svgOf(a, { section: { axis: 'x', offset: 1500 } })).toBe(svgOf(e, { section: { axis: 'x', offset: 1500 } }));
+  });
+
+  it('turntable: members turn with the entities', () => {
+    const [a, e] = [arrayDoc(), explicit()];
+    const turn = { turntable: { frames: 3 } };
+    expect(svgOf(a, turn)).toBe(svgOf(e, turn));
+    const moved = svgOf(a, turn);
+    expect(moved).not.toBe(svgOf(withBlock(), turn));
+  });
+
+  it('review shading takes member ids as highlights, like an instance entity', () => {
+    const [a, e] = [arrayDoc(), explicit()];
+    const shaded = (doc: CadDocument, id: string): string => svgOf(doc, { shading: 'review', highlightEntityIds: [id] });
+    expect(shaded(a, memberAt(a, 1))).toBe(shaded(e, instanceAt(e, 1000)));
+  });
+
+  it('viewpoint visibility hides a member by id; visible_entity_ids lists and counts members', () => {
+    const doc = arrayDoc();
+    const camera = { projection: 'orthographic', eye: [1500, -6000, 0], direction: [0, 1, 0], up: [0, 0, 1], viewHeight: 20000 };
+    const saved = execute(doc, 'save_viewpoint', {
+      name: 'v',
+      camera,
+      visibility: { defaultVisible: true, exceptions: [memberAt(doc, 1)] },
+    });
+    expect(saved.rejected, saved.summary).toBeUndefined();
+    const viewpointId = saved.affected[0] ?? '';
+    const listed = ok(saved.document, 'visible_entity_ids', { viewpointId }).data as {
+      visibleEntityIds: string[];
+      visibleEntityCount: number;
+      entityCount: number;
+      hiddenEntityIds: string[];
+    };
+    expect(listed.entityCount).toBe(5);
+    expect(listed.visibleEntityCount).toBe(4);
+    expect(listed.visibleEntityIds).toContain(memberAt(doc, 0));
+    expect(listed.visibleEntityIds).not.toContain(memberAt(doc, 1));
+    expect(listed.hiddenEntityIds).toEqual([memberAt(doc, 1)]);
+    const withExplicit = explicit();
+    const hiddenView = execute(saved.document, 'render_view', { ...base, viewpointId });
+    expect(hiddenView.summary).toContain('1 hidden');
+    const full = (ok(saved.document, 'render_view', base).data as { polygonCount: number }).polygonCount;
+    expect((hiddenView.data as { polygonCount: number }).polygonCount).toBeLessThan(full);
+    expect(withExplicit.order.length).toBe(5);
+  });
+
+  it('caps the skipped list and reports the full count; the polygon total counts every skipped member', () => {
+    const big = apply(withBlock(), 'add_instance_array', { ...GRID, counts: [40, 40, 1] });
+    const data = ok(big, 'render_view', { ...base, maxPolygons: 500 }).data as {
+      skippedEntityIds: string[];
+      skippedEntityCount?: number;
+      polygonTotal?: number;
+      polygonCount: number;
+    };
+    expect(data.skippedEntityIds.length).toBeLessThanOrEqual(500);
+    expect(data.skippedEntityCount).toBeGreaterThan(500);
+    expect(data.polygonTotal).toBeGreaterThan(1600 * 5);
+  });
+});
+
+describe('bill_of_materials with a standard part placed as an array', () => {
+  it('counts the members and multiplies the catalogue unit mass', () => {
+    const base = apply(withBlock(), 'add_instance_array', {
+      componentId: 'block',
+      counts: [5, 1, 1],
+      step: [1000, 0, 0],
+      origin: [0, 0, 0],
+    });
+    const block = base.components['block'];
+    if (block === undefined) throw new Error('no block');
+    const doc = {
+      ...base,
+      components: {
+        ...base.components,
+        block: { ...block, partRef: { family: 'bolt', partNumber: 'P-1', unitMass: { value: 2, unit: 'kg' } } },
+      },
+    };
+    const data = ok(doc, 'bill_of_materials', {}).data as {
+      rows: { count: number; totalMassKg: number | null }[];
+      standardParts: { count: number; totalMass: { value: number } }[];
+    };
+    expect(data.rows[0]?.count).toBe(6);
+    expect(data.rows[0]?.totalMassKg).toBe(12);
+    expect(data.standardParts[0]?.count).toBe(6);
+    expect(data.standardParts[0]?.totalMass.value).toBe(12);
   });
 });

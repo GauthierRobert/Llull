@@ -3,7 +3,7 @@
  * input document is never mutated.
  */
 
-import type { CadDocument, Vec3 } from '../../model/types';
+import type { CadDocument, Entity, InstanceEntity, Vec3 } from '../../model/types';
 import { escapeXml } from '../../lib/escapeXml';
 import { type ViewName, makeProjector } from './camera';
 import { renderDocument } from './scene';
@@ -14,39 +14,55 @@ import { boundsCenter, boundsExtent } from '../../geometry/bounds';
 import { ORIGIN, dot3 } from '../../lib/vec3';
 import { rotateEulerAboutWorldZ } from '../../lib/eulerRotation';
 
-/** Render only the entities of `doc` whose id satisfies `keep` (document order preserved). */
+type MemberView = NonNullable<RenderOptions['memberView']>;
+
+/** `first` then `second` (a null from either hides the member). */
+function chained(first: MemberView | undefined, second: MemberView): MemberView {
+  return first === undefined
+    ? second
+    : (member) => {
+        const seen = first(member);
+        return seen === null ? null : second(seen);
+      };
+}
+
+/** Render only the entities of `doc` (and the members of its instance arrays) whose id and position satisfy `keep` (document order preserved). */
 function renderSubset(
   doc: CadDocument,
-  keep: (id: string) => boolean,
+  keep: (id: string, position: Vec3) => boolean,
   view: ViewName,
   width: number,
   height: number,
   options: RenderOptions,
 ): RenderViewData {
-  const order = doc.order.filter((id) => keep(id) && doc.entities[id] !== undefined);
+  const order = doc.order.filter((id) => doc.entities[id] !== undefined && keep(id, (doc.entities[id] as Entity).position));
   const entities: CadDocument['entities'] = {};
   for (const id of order) entities[id] = doc.entities[id] as CadDocument['entities'][string];
   return renderDocument({ ...doc, entities, order }, view, width, height, {
     ...options,
+    memberView: chained(options.memberView, (member) => (keep(member.id, member.position) ? member : null)),
     frame: computeSceneSnapshot(doc).bounds,
     background: null,
   });
 }
 
-/** Copy of `doc` with every entity rotated by `angleRad` about the vertical axis through (cx, cy). */
-function rotateAroundZ(doc: CadDocument, cx: number, cy: number, angleRad: number): CadDocument {
+/** `entity` rotated by `angleRad` about the vertical axis through (cx, cy). */
+function turned<T extends Entity>(entity: T, cx: number, cy: number, angleRad: number): T {
   const cos = Math.cos(angleRad);
   const sin = Math.sin(angleRad);
+  const dx = entity.position[0] - cx;
+  const dy = entity.position[1] - cy;
+  return {
+    ...entity,
+    position: [cx + cos * dx - sin * dy, cy + sin * dx + cos * dy, entity.position[2]],
+    rotation: rotateEulerAboutWorldZ(entity.rotation, angleRad),
+  };
+}
+
+/** Copy of `doc` with every entity rotated by `angleRad` about the vertical axis through (cx, cy) (the members of instance arrays turn through `memberView`). */
+function rotateAroundZ(doc: CadDocument, cx: number, cy: number, angleRad: number): CadDocument {
   const entities: CadDocument['entities'] = {};
-  for (const [id, entity] of Object.entries(doc.entities)) {
-    const dx = entity.position[0] - cx;
-    const dy = entity.position[1] - cy;
-    entities[id] = {
-      ...entity,
-      position: [cx + cos * dx - sin * dy, cy + sin * dx + cos * dy, entity.position[2]],
-      rotation: rotateEulerAboutWorldZ(entity.rotation, angleRad),
-    };
-  }
+  for (const [id, entity] of Object.entries(doc.entities)) entities[id] = turned(entity, cx, cy, angleRad);
   return { ...doc, entities };
 }
 
@@ -93,6 +109,7 @@ export function buildTurntableSvg(
     const frame = renderDocument(rotateAroundZ(doc, cx, cy, angle), view, width, height, {
       ...options,
       background: null,
+      memberView: chained(options.memberView, (member: InstanceEntity) => turned(member, cx, cy, angle)),
       ...(options.cut ? { cut: rotateCut(options.cut, cx, cy, angle) } : {}),
     });
     layers.push(`  <g transform="translate(${i * width}, 0)">${extractSvgInner(frame.svg)}</g>`);
@@ -140,9 +157,9 @@ export function buildSectionSvg(
   options: RenderOptions = {},
 ): string {
   const axisIndex = 'xyz'.indexOf(axis);
-  const onKeptSide = (id: string): boolean => (doc.entities[id]?.position[axisIndex] ?? 0) >= offset;
+  const onKeptSide = (_id: string, position: Vec3): boolean => (position[axisIndex] ?? 0) >= offset;
   const kept = renderSubset(doc, onKeptSide, view, width, height, options);
-  const cut = renderSubset(doc, (id) => !onKeptSide(id), view, width, height, options);
+  const cut = renderSubset(doc, (id, position) => !onKeptSide(id, position), view, width, height, options);
   return svgDocument(
     width,
     height,

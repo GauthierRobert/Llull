@@ -6,18 +6,32 @@
 
 import type { CadDocument, InstanceEntity } from '../model/types';
 import type { Bounds } from './bounds';
-import { mergeBounds } from './bounds';
+import { boundsOfPlacedCorners, instanceLocalCorners, mergeBounds } from './bounds';
 import { decodedTransforms, eachMemberBounds, memberAsInstance } from './instanceArrays';
 
-/** The union of the world boxes of every member of every array of `doc`, or null when there is no decodable member. */
-export function instanceArraysBounds(doc: CadDocument): Bounds | null {
+/**
+ * The union of the world boxes of every member of every array of `doc` (after `memberView`: a hidden member does not count, a moved one counts where it
+ * is), or null when there is no such member.
+ * @invariant without `memberView` the fast table pass; with it one box per member from the corner set of its component (same boxes as `instanceBoundsFromDoc`)
+ */
+export function instanceArraysBounds(doc: CadDocument, memberView?: (member: InstanceEntity) => InstanceEntity | null): Bounds | null {
   let union: Bounds | null = null;
+  const add = (bounds: Bounds): void => {
+    union = union === null ? bounds : mergeBounds(union, bounds);
+  };
   for (const array of Object.values(doc.instanceArrays ?? {})) {
     const table = decodedTransforms(array);
     if (table === null) continue;
-    eachMemberBounds(doc, array, table, (_index, bounds) => {
-      union = union === null ? bounds : mergeBounds(union, bounds);
-    });
+    if (memberView === undefined) {
+      eachMemberBounds(doc, array, table, (_index, bounds) => add(bounds));
+      continue;
+    }
+    const corners = instanceLocalCorners(doc, array.componentId);
+    for (let index = 0; index < array.count; index++) {
+      const member = memberAsInstance(array, index);
+      const seen = member === null ? null : memberView(member);
+      if (seen !== null) add(boundsOfPlacedCorners(corners, seen.scale ?? [1, 1, 1], seen.rotation, seen.position));
+    }
   }
   return union;
 }
@@ -29,13 +43,13 @@ export function instanceArrayMemberCount(doc: CadDocument): number {
   return total;
 }
 
-/** Every member of every decodable array, one `InstanceEntity` at a time (id `<arrayId>#<index>`). */
-export function* eachArrayMemberInstance(doc: CadDocument): Generator<InstanceEntity> {
+/** Every member of every decodable array, one `InstanceEntity` at a time (id `<arrayId>#<index>`), with the id of its array. */
+export function* eachArrayMemberInstance(doc: CadDocument): Generator<{ readonly arrayId: string; readonly member: InstanceEntity }> {
   for (const array of Object.values(doc.instanceArrays ?? {})) {
     if (decodedTransforms(array) === null) continue;
     for (let index = 0; index < array.count; index++) {
       const member = memberAsInstance(array, index);
-      if (member !== null) yield member;
+      if (member !== null) yield { arrayId: array.id, member };
     }
   }
 }

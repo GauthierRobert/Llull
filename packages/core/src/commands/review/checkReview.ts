@@ -8,6 +8,7 @@ import { STATUS_ACT, issueBefore, statusDetails } from './reviewActs';
 import type { CommandResult } from '../types';
 import { defineCommand, z } from '../schema';
 import { report } from '../noop';
+import { isSelectableRef } from '../../geometry/instanceArrays';
 import { reviewOf } from './reviewModel';
 
 type Severity = 'error' | 'warn' | 'info';
@@ -69,7 +70,7 @@ export const checkReview = defineCommand({
     const port = ctx?.humanSignature ?? null;
     const review = reviewOf(doc);
     const issues = review.issueOrder.map((id) => review.issues[id]).filter((issue) => issue !== undefined);
-    const missing = (ids: readonly string[]): string[] => ids.filter((id) => doc.entities[id] === undefined);
+    const missing = (ids: readonly string[]): string[] => ids.filter((id) => !isSelectableRef(doc, id));
     const documentUid = documentIdentity(doc);
     const verdicts = (issue: ReviewIssue): Verdict[] => humanEntries(issue).map((index) => entryVerdict(port, issue, index, documentUid));
     const withVerdict = (verdict: Verdict): string[] =>

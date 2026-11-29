@@ -13,7 +13,7 @@ import type { SpatialIndexPort } from '@core/geometry/spatialIndex';
 import { INSTANCE_STRIDE, instanceMemberId } from '@core/model/instanceArray';
 import { applyEulerXYZ } from '@lib/eulerRotation';
 import { type OrientedBox, boxOverlap } from './clashBoxes';
-import { solidIndex } from './clashBroadPhase';
+import { CLASH_BVH_THRESHOLD, solidIndex } from './clashBroadPhase';
 import type { ExternalBody } from './clashSources';
 
 export interface MemberClash {
@@ -82,6 +82,7 @@ export function memberClashes(
   bodies: readonly ExternalBody[],
   tolerance: number,
   spatialIndex?: SpatialIndexPort | null,
+  bvhThreshold: number = CLASH_BVH_THRESHOLD,
 ): MemberClash[] {
   const members = levelIds === null ? memberTargets(doc) : [];
   if (members.length === 0) return [];
@@ -90,10 +91,13 @@ export function memberClashes(
     ...bodies.filter((body) => body.kind === 'solid').map((body) => ({ id: body.id, arrayId: null, box: body.box })),
   ];
   const all = [...others, ...members];
-  const index = solidIndex(
-    all.map((target) => target.box),
-    spatialIndex,
-  );
+  const index =
+    all.length < bvhThreshold
+      ? null
+      : solidIndex(
+          all.map((target) => target.box),
+          spatialIndex,
+        );
   const clashes: MemberClash[] = [];
   for (let m = 0; m < members.length; m++) {
     const member = members[m] as Target;

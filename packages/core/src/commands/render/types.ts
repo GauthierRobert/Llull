@@ -1,4 +1,4 @@
-import type { Vec3 } from '../../model/types';
+import type { InstanceEntity, Vec3 } from '../../model/types';
 import type { Bounds } from '../../geometry/bounds';
 import type { Camera, RenderLight, ViewName } from './camera';
 import type { OverlayKind, OverlayStats } from '../../model/renderOverlay';
@@ -26,8 +26,13 @@ export interface RenderViewData {
   polygonBudget: number;
   /** Entities drawn with fewer polygons than they have (decimated to fit the budget). */
   simplifiedEntityIds: string[];
+  /** Full count behind `simplifiedEntityIds` (only when the list was cut at `MAX_LISTED_IDS`). */
+  simplifiedEntityCount?: number;
   /** Entities not drawn at all because the budget was smaller than the number of entities. */
+  /** Entities (and array members `<arrayId>#<i>`) not drawn over the budget; at most `MAX_LISTED_IDS` are listed, `skippedEntityCount` is the full count. */
   skippedEntityIds: string[];
+  /** Full count behind `skippedEntityIds` (only when the list was cut). */
+  skippedEntityCount?: number;
   /** Filled polygons before the budget; present only when the budget reduced the picture (`drawnShare` = polygonCount / polygonTotal). */
   polygonTotal?: number;
   /** Reference renderer only (`renderer: 'reference'`, the default): digest of `svg` and the renderer version. Absent on a routed picture. */
@@ -107,6 +112,8 @@ export interface RenderOptions {
   shading?: ReadonlyMap<string, SurfaceShading>;
   /** Entity id -> `#rrggbb`: the entity (and the parts of an instance) is drawn flat in that colour instead of its own / its material's (render_animation highlight). */
   colorOverrides?: Readonly<Record<string, string>>;
+  /** Maps each instance-array member before it is drawn (hidden: null; dimmed, recoloured or moved: the new member). Absent = every member as stored. */
+  memberView?: (member: InstanceEntity) => InstanceEntity | null;
 }
 
 /** Surface response of a material class, both in [0, 1]. */
