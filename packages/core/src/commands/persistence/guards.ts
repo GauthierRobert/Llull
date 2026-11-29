@@ -1,3 +1,4 @@
+import { dimensionRefProblem } from './dimensionRefValidation';
 import { appearanceShapeProblem, meshAttributeProblem } from './appearanceValidation';
 import { storedMaterialModelsProblem } from '../document/materialModelStored';
 import { getMeshAssetPort } from '../../geometry/mesh/assets';
@@ -443,7 +444,8 @@ function dimensionProblem(v: Record<string, unknown>): string | null {
   )
     return `precision must be an integer 0..${MAX_DISPLAY_PRECISION}`;
   if (v['tolerance'] !== undefined && typeof v['tolerance'] !== 'string') return 'tolerance must be a string';
-  return v['label'] === undefined || typeof v['label'] === 'string' ? null : 'label must be a string';
+  if (v['label'] !== undefined && typeof v['label'] !== 'string') return 'label must be a string';
+  return dimensionRefProblem(v);
 }
 
 /** Kind-specific structural checks (message tail after `entity <id> (<kind>): `); exhaustive over `EntityKind`. */

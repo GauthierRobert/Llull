@@ -15,6 +15,7 @@ import {
   setActiveDimensionStyle,
   updateDimensionStyle,
 } from './dimensionStyles';
+import { associateDimension, checkDimensions, dissociateDimension } from './dimensionAssociation';
 import { drawBeltAround } from './belt';
 import { addImageUnderlay, calibrateUnderlayCommand, setUnderlay, imageToWorld } from './underlay';
 import { createSketchPlane, placeOnSketchPlane } from './sketchPlanes';
@@ -38,6 +39,9 @@ export const draw2dCommands = commandCatalog(
   applyDimensionStyle,
   setActiveDimensionStyle,
   listDimensionStyles,
+  associateDimension,
+  dissociateDimension,
+  checkDimensions,
   drawInvolute,
   drawBeltAround,
   addImageUnderlay,

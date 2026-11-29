@@ -11,6 +11,7 @@ import type { ExactLeafRecipe } from './sheetSolid';
 import type { Decal } from './decal';
 import type { TextLayout } from './fonts';
 import type { CurveOnFace, EmbossParams } from './wrap';
+import type { DimensionAssociationFields } from './dimensionRef';
 import type { AssemblyPresentationFields, Joint } from './joints';
 
 export type { Joint, JointKind, JointMateRef } from './joints';
@@ -45,8 +46,7 @@ import { type CameraFields, type LightFields, type SceneKind, isSceneObject } fr
 import type { AppearanceModel } from './appearance';
 
 /** Re-exported: every model consumer reads its vectors from here. */
-export type { Vec2, Vec3 };
-export type { Decal };
+export type { Vec2, Vec3, Decal };
 
 export type EntityId = string;
 
@@ -394,7 +394,7 @@ export interface TextEntity extends BaseEntity, TextLayout {
  * Associative dimension; `entityIds` required count by `dimensionKind`: linear/aligned 2 (line or point), radial/diameter 1
  * (circle/arc/ellipse), angular 3 (vertex point + 2 lines, or 3 points) or 2 (two lines; the vertex is their intersection). Dangling refs are flagged by check_model.
  */
-export interface DimensionEntity extends BaseEntity {
+export interface DimensionEntity extends BaseEntity, DimensionAssociationFields {
   readonly kind: 'dimension';
   dimensionKind: 'linear' | 'aligned' | 'radial' | 'diameter' | 'angular';
   entityIds: readonly string[];
@@ -402,7 +402,7 @@ export interface DimensionEntity extends BaseEntity {
   offset?: number;
   /** Overrides CadDocument.displayPrecision. */
   precision?: number;
-  /** Replaces the computed value text. */
+  /** Replaces the computed value text; `<>` inside it stands for the measured value (e.g. '<> TYP', '2x <>'). */
   label?: string;
   /** Drawn after the computed value, e.g. '±0.1', '+0.05/-0.02' or 'H7'. Ignored when `label` is set. */
   tolerance?: string;

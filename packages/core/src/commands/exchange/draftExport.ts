@@ -12,6 +12,7 @@ import {
   dimensionStyleOf,
   dimensionText,
 } from '../../geometry/dimensionAnnotation';
+import { resolveDimensionTargets } from '../../geometry/dimensionRefs';
 import { catmullRomBeziers } from '../../geometry/curveSegments';
 import { plainHatch } from '../../geometry/regionHatchPlain';
 import { entityPlanPoint } from '../../geometry/entityFrame';
@@ -212,7 +213,10 @@ function shapesOf(
       return [{ kind: 'region', loops: entity.loops.map((loop) => loop.map(world)), hatch, ordinal }];
     }
     case 'dimension': {
-      const refs = entity.entityIds.map((refId) => doc.entities[refId]);
+      const refs = resolveDimensionTargets(
+        entity.entityIds.map((refId) => doc.entities[refId]),
+        entity,
+      );
       const style = dimensionStyleOf(doc, entity);
       const drawing = dimensionDrawing(
         entity.dimensionKind,
