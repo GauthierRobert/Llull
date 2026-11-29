@@ -1,6 +1,6 @@
 //! llull-meshtile: manifest invariants (children inside their parent, the leaves partition the input exactly, every tile within the budget,
-//! errors non-increasing with the level), determinism across thread counts, the job folder and the store (cache hit, atomic layout),
-//! refusals, a non-manifold soup, and a ~1M-triangle build.
+//! errors non-increasing with the level), determinism across thread counts and runs, a small part dropped by clustering counted in the
+//! error, the job folder and the store (cache hit, atomic layout), refusals, a non-manifold soup, and a ~1M-triangle build.
 
 use llull_meshtile::input::{content_key, Input};
 use llull_meshtile::store::Manifest;
@@ -137,6 +137,59 @@ fn a_non_manifold_soup_is_tiled_within_the_budget() {
     let soup_colors = [colors.clone(), colors.clone()].concat();
     let built = build(&input(&positions, &soup, &soup_colors, 600), &mut |_, _| {});
     check_invariants(&built, &positions, &soup, &soup_colors, 600);
+}
+
+/// A flat `side` x `side` plate of unit cells at z = 0 (two triangles per cell) plus a tiny flat square of `extent` lying 0.001 above its
+/// middle whose two triangles are given twice (a non-manifold soup, so every merge holding it is clustered, and clustering drops it).
+fn plate_with_a_tiny_part(side: u32, extent: f32) -> (Vec<f32>, Vec<u32>, Vec<u32>) {
+    let mut positions = Vec::new();
+    for y in 0..=side {
+        for x in 0..=side {
+            positions.extend_from_slice(&[x as f32, y as f32, 0.0]);
+        }
+    }
+    let row = side + 1;
+    let mut indices = Vec::new();
+    for y in 0..side {
+        for x in 0..side {
+            let a = y * row + x;
+            indices.extend_from_slice(&[a, a + 1, a + row, a + 1, a + row + 1, a + row]);
+        }
+    }
+    let base = (positions.len() / 3) as u32;
+    let (cx, cy) = (side as f32 * 0.5 + 0.25, side as f32 * 0.5 + 0.25);
+    for (dx, dy) in [(0.0, 0.0), (extent, 0.0), (0.0, extent), (extent, extent)] {
+        positions.extend_from_slice(&[cx + dx, cy + dy, 0.001]);
+    }
+    for _ in 0..2 {
+        indices.extend_from_slice(&[base, base + 1, base + 2, base + 1, base + 3, base + 2]);
+    }
+    let colors = vec![0x808080; indices.len() / 3];
+    (positions, indices, colors)
+}
+
+/// The error of every inner tile holding the tiny part is at least the part's size, though no tile surface is far from the input (the
+/// part vanished: a one-sided tile-to-input distance misses it).
+#[test]
+fn a_part_dropped_by_clustering_raises_the_error_to_its_size() {
+    let extent = 0.3;
+    let (positions, indices, colors) = plate_with_a_tiny_part(16, extent);
+    let built = build(&input(&positions, &indices, &colors, 64), &mut |_, _| {});
+    check_invariants(&built, &positions, &indices, &colors, 64);
+    let root = &built.manifest.tiles[0];
+    let (p, _, _) = tile::decode(&built.files[0].1).unwrap();
+    assert!(p.chunks_exact(3).all(|v| v[2].abs() < 0.002), "the root keeps only the plate");
+    assert!(root.geometric_error >= f64::from(extent), "root error {} is below the tiny part's size {extent}", root.geometric_error);
+}
+
+/// The same input twice gives the same manifest and the same tile bytes.
+#[test]
+fn the_build_is_deterministic() {
+    let (positions, indices, colors) = plate_with_a_tiny_part(16, 0.3);
+    let first = build(&input(&positions, &indices, &colors, 64), &mut |_, _| {});
+    let second = build(&input(&positions, &indices, &colors, 64), &mut |_, _| {});
+    assert_eq!(first.manifest, second.manifest);
+    assert!(first.files == second.files);
 }
 
 fn job_folder(tag: &str) -> PathBuf {

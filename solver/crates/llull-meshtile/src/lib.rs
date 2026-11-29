@@ -4,8 +4,9 @@
 //! at bit-identical positions, then an octree over the triangle centroids splits it until a leaf holds at most `maxTrianglesPerTile`
 //! triangles (`octree`: the leaves are the input triangles, assigned whole by centroid, never re-meshed). Bottom up, each inner tile is its
 //! children merged and reduced to the budget (`simplify`: `llull-meshops` quadric decimation, vertex clustering where the merge is not
-//! manifold), its colours taken from the nearest input triangle and its `geometricError` measured as the sampled one-sided Hausdorff
-//! distance to the input (`measure`), raised to its children's largest so the error never grows with the level. Out: the set in the tile
+//! manifold), its colours taken from the nearest input triangle and its `geometricError` measured two-sided against the input
+//! triangles under it (`measure`: sampled symmetric Hausdorff distance, at least the size of any input part that vanished from the
+//! tile), raised to its children's largest so the error never grows with the level. Out: the set in the tile
 //! store, `<store>/<key>/manifest.json` + `<id>.bin` (`store`, `tile`), and `result.json` in the job folder: `{ key, tiles, levels,
 //! triangles, bounds, rootError, cached }` (the host's `MeshTileSetRef`). Key = sha256 of the canonical input + options, so a rebuild of
 //! the same input is a cache hit that reads the manifest and writes nothing. Deterministic: every parallel step (tiles of one level,
@@ -102,6 +103,24 @@ fn leaf_mesh(positions: &[f64], indices: &[u32], colors: &[u32], triangles: &[u3
     mesh
 }
 
+/// The input triangles under every node: `order` lists them so that each node's subtree is the contiguous run `spans[node]`.
+fn subtree_spans(nodes: &[octree::Node]) -> (Vec<u32>, Vec<std::ops::Range<usize>>) {
+    fn visit(nodes: &[octree::Node], id: usize, order: &mut Vec<u32>, spans: &mut [std::ops::Range<usize>]) {
+        let start = order.len();
+        order.extend_from_slice(&nodes[id].triangles);
+        for &child in &nodes[id].children {
+            visit(nodes, child, order, spans);
+        }
+        spans[id] = start..order.len();
+    }
+    let mut order = Vec::new();
+    let mut spans = vec![0..0; nodes.len()];
+    if !nodes.is_empty() {
+        visit(nodes, 0, &mut order, &mut spans);
+    }
+    (order, spans)
+}
+
 /// Builds the tile set of `input` (no files written). `on_level` is told each level as it is reduced (deepest first).
 pub fn build(input: &input::Input, on_level: &mut dyn FnMut(u32, u32)) -> Built {
     let budget = input.max_triangles_per_tile as usize;
@@ -109,6 +128,7 @@ pub fn build(input: &input::Input, on_level: &mut dyn FnMut(u32, u32)) -> Built 
     let (positions, indices, colors) = (&welded.positions, &welded.triangles, &input.colors);
     let nodes = octree::build(&centroids(positions, indices), budget);
     let reference = measure::Reference::new(positions, indices, colors);
+    let (order, spans) = subtree_spans(&nodes);
     let deepest = nodes.iter().map(|node| node.level).max().unwrap_or(0);
     let mut meshes: Vec<Option<TileMesh>> = vec![None; nodes.len()];
     let mut errors = vec![0.0f64; nodes.len()];
@@ -126,9 +146,10 @@ pub fn build(input: &input::Input, on_level: &mut dyn FnMut(u32, u32)) -> Built 
                 let children: Vec<&TileMesh> = node.children.iter().filter_map(|child| meshes[*child].as_ref()).collect();
                 let merged = simplify::without_degenerate(&simplify::merge(&children));
                 let (mut mesh, _) = simplify::simplify(&merged, budget);
-                mesh.colors = reference.transfer_colors(&mesh);
+                let measured = reference.measure(&mesh, &order[spans[id].clone()]);
+                mesh.colors = measured.colors;
                 let below = node.children.iter().map(|child| errors[*child]).fold(0.0, f64::max);
-                let error = reference.geometric_error(&mesh).max(below);
+                let error = measured.error.max(below);
                 (id, mesh, error)
             })
             .collect();
