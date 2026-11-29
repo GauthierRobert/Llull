@@ -23,6 +23,7 @@ import { MAX_IMPORT_BODIES } from '../limits';
 import { kernelTimeoutOf } from './kernelTimeout';
 import { buildBodies } from './importBodies';
 import { stepImportReport } from './stepImportReport';
+import { EXACT_ARRAY_BUDGET, arrayExportNote, expandInstanceArrays, isExpansion, listedIds } from './arrayMembers';
 import { planExchange } from './stepPlan';
 import { ACCEPT_UNVERIFIED, acceptedReasons, gateResult, unverifiedGate } from './unverifiedGate';
 import { powInt } from '../../lib/powInt';
@@ -227,6 +228,8 @@ export const importIges = defineCommand({
 /**
  * @affects nothing — read-only
  * @invariant data.iges is IGES text; data.selfCheck re-reads it and compares total volume and area (provisional tolerance 1e-6 relative)
+ * @invariant instance arrays: each member (or the arrays / `<arrayId>#<i>` members named in entityIds) is written as its own placed solid
+ * @failure over 10000 array members -> EXPORT_ARRAY_BUDGET (coded rejection, nothing written)
  * @failure no solids, no kernel, no IGES writer, a solid the kernel cannot build, self-check red -> no-op, no data
  */
 export const exportIges = defineCommand({
@@ -242,7 +245,9 @@ export const exportIges = defineCommand({
     entityIds: z
       .array(z.string())
       .optional()
-      .describe('Ids of the solids or instances to export. Omit or pass [] for every 3D solid of the document.'),
+      .describe(
+        'Ids of the solids or instances to export. Omit or pass [] for every 3D solid of the document. Instance-array ids (every member) and member references "<arrayId>#<i>" (one member) are accepted: each member is written as its own placed solid; over 10,000 members the export is refused with EXPORT_ARRAY_BUDGET (export a subset).',
+      ),
     mode: z
       .enum(['brep', 'faces'])
       .optional()
@@ -259,11 +264,13 @@ export const exportIges = defineCommand({
       rejection(doc, `export_iges: ${code} — ${why}; nothing was exported; no-op.`, commandError(code, remediation));
     if (kernel.writeExchange === undefined)
       return fail('XCH_WRITER_UNAVAILABLE', 'this kernel has no IGES writer', 'run on the desktop backend or with --kernel occt-native');
-    const plan = planExchange(doc, kernel, entityIds, { structured: false, validation: true });
+    const expansion = expandInstanceArrays(doc, entityIds, 'export_iges', undefined, { budget: EXACT_ARRAY_BUDGET });
+    if (!isExpansion(expansion)) return expansion;
+    const plan = planExchange(expansion.doc, kernel, expansion.entityIds, { structured: false, validation: true });
     if ('empty' in plan) return fail('XCH_NO_SOLIDS', 'nothing exportable', 'pass 3D solid ids (find_entities) or build solids first');
     if ('failed' in plan)
       return fail('XCH_NO_SOLIDS', `the kernel could not build ${plan.failed}`, 'check the entity with inspect_topology');
-    const blocked = unverifiedGate(doc, plan, acceptUnverified, ctx, 'export_iges');
+    const blocked = unverifiedGate(expansion.doc, plan, acceptUnverified, ctx, 'export_iges');
     if (blocked !== null) return gateResult(doc, blocked, 'export_iges');
     const written = plan.products.filter((product) => product.validation !== undefined);
     const text = kernel.writeExchange({
@@ -321,11 +328,11 @@ export const exportIges = defineCommand({
           'report a defect; do not deliver the file',
         );
     }
-    const accepted = acceptedReasons(doc, plan);
+    const accepted = acceptedReasons(expansion.doc, plan);
     return report(
       doc,
-      `export_iges: ${plan.solidCount} exact solid(s) from ${plan.entityIds.join(', ')} → IGES 5.3 ${mode ?? 'brep'}, unit ${doc.units}, ${summary.entities} entities, ${text.length} bytes; ` +
-        `self-check ${selfCheck.band}${plan.skipped.length > 0 ? `; skipped ${plan.skipped.join(', ')}` : ''}.${accepted.length > 0 ? ` Review required: ${accepted.join(', ')}.` : ''}`,
+      `export_iges: ${plan.solidCount} exact solid(s) from ${listedIds(plan.entityIds)} → IGES 5.3 ${mode ?? 'brep'}, unit ${doc.units}, ${summary.entities} entities, ${text.length} bytes; ` +
+        `self-check ${selfCheck.band}${plan.skipped.length > 0 ? `; skipped ${plan.skipped.join(', ')}` : ''}.${arrayExportNote(expansion)}${accepted.length > 0 ? ` Review required: ${accepted.join(', ')}.` : ''}`,
       {
         format: 'iges',
         iges: text,

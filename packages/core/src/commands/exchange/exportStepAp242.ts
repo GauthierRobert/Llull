@@ -18,6 +18,7 @@ import { commandError, exportRefusal, noop, rejection, report } from '../noop';
 import { ACCEPT_UNVERIFIED, acceptedReasons, unverifiedGate } from './unverifiedGate';
 import { kernelStampOf } from '../persistence/kernelStamp';
 import { type ExpectedGvp, groupFileGvp, selfCheckGvp } from './fileGvp';
+import { EXACT_ARRAY_BUDGET, expandInstanceArrays, isExpansion, listedIds, arrayExportNote } from './arrayMembers';
 import { type ExchangePlan, planExchange } from './stepPlan';
 import { type PmiWriteReport, attachPmi } from './pmiExport';
 import { MM_PER_UNIT } from '../../model/units';
@@ -262,6 +263,8 @@ const refusal = (doc: CadDocument, outcome: Extract<StepExportOutcome, { ok: fal
  * @invariant data.step is ISO 10303-21 text whose FILE_SCHEMA is the requested schema; one PRODUCT per component / free solid, one
  *   NEXT_ASSEMBLY_USAGE_OCCURRENCE per instance (structured), a geometric validation property set (volume, surface area, centre point) per
  *   product and per root assembly when includeValidationProperties; data.selfCheck re-reads data.step and compares them with the model
+ * @invariant instance arrays: each member (or the arrays / `<arrayId>#<i>` members named in entityIds) is an instance entry: structured = one shared product + one placed occurrence per member, flat = one solid per member; the summary lists at most 20 ids (data.entityIds has all)
+ * @failure over 10000 array members -> EXPORT_ARRAY_BUDGET (coded rejection, nothing written)
  * @failure no solids, no kernel, kernel without writeExchange, a solid the kernel cannot build, self-check red, unverified imported bodies
  *   without a human acceptUnverified -> no-op, no data, error.code XCH_*
  */
@@ -283,7 +286,9 @@ export const exportStepAp242 = defineCommand({
     entityIds: z
       .array(z.string())
       .optional()
-      .describe('Ids of the solids, instances or sheets to export. Omit or pass [] for every 3D solid of the document.'),
+      .describe(
+        'Ids of the solids, instances or sheets to export. Omit or pass [] for every 3D solid of the document. Instance-array ids (every member) and member references "<arrayId>#<i>" (one member) are accepted: each member is one placed occurrence (structured) or one solid (flat); over 10,000 members the export is refused with EXPORT_ARRAY_BUDGET (export a subset).',
+      ),
     schema: z
       .enum(['ap242', 'ap214', 'ap203'])
       .optional()
@@ -324,6 +329,8 @@ export const exportStepAp242 = defineCommand({
     const kernel = (ctx ?? currentContext()).kernel;
     if (!kernel) return noop(doc, kernelUnavailable('export_step_ap242'));
     const schema = params.schema ?? 'ap242';
+    const expansion = expandInstanceArrays(doc, params.entityIds, 'export_step_ap242', undefined, { budget: EXACT_ARRAY_BUDGET });
+    if (!isExpansion(expansion)) return expansion;
     if (
       kernel.writeExchange === undefined &&
       kernel.exportStep !== undefined &&
@@ -332,9 +339,9 @@ export const exportStepAp242 = defineCommand({
     ) {
       return schema === 'ap203'
         ? noop(doc, 'export_step_ap242: this kernel has no XDE writer and cannot write AP203; use schema ap214 or ap242.')
-        : exportLegacyStep(doc, kernel, params.entityIds, schema, params.acceptUnverified, ctx);
+        : exportLegacyStep(expansion.doc, kernel, expansion.entityIds, schema, params.acceptUnverified, ctx);
     }
-    const outcome = buildStepExport(doc, kernel, params.entityIds, {
+    const outcome = buildStepExport(expansion.doc, kernel, expansion.entityIds, {
       schema,
       validation: params.includeValidationProperties !== false,
       structured: params.assembly !== 'flat',
@@ -352,10 +359,10 @@ export const exportStepAp242 = defineCommand({
         : `self-check ${data.selfCheck.band} (${data.selfCheck.comparisons.length} comparisons)`;
     return report(
       doc,
-      `export_step_ap242: ${data.solidCount} exact solid(s)${data.sheetCount > 0 ? ` and ${data.sheetCount} sheet(s)` : ''} from ${data.entityIds.join(', ')} → STEP ${SCHEMA_NAMES[data.schema]}` +
+      `export_step_ap242: ${data.solidCount} exact solid(s)${data.sheetCount > 0 ? ` and ${data.sheetCount} sheet(s)` : ''} from ${listedIds(data.entityIds)} → STEP ${SCHEMA_NAMES[data.schema]}` +
         `${data.assembly === undefined ? '' : `, ${data.assembly.products} product(s), ${data.assembly.occurrences} occurrence(s)`}, unit ${data.unit}, ${data.step.length} bytes; ${checked}` +
         `${data.pmi === undefined ? '' : `; PMI ${data.pmi.written.length}/${data.pmi.requested} item(s) written${data.pmi.skipped.length > 0 ? `, ${data.pmi.skipped.length} skipped (${data.pmi.skipped.map((entry) => `${entry.id}: ${entry.reason}`).join('; ')})` : ''}`}` +
-        `${data.faceted.length > 0 ? `; ${data.faceted.length} ply solid(s) written from triangles (exact slab refused): ${data.faceted.join(', ')}` : ''}${data.skipped.length > 0 ? `; skipped ${data.skipped.join(', ')}` : ''}.${reviewRequired.value ? ` Review required: ${reviewRequired.reasons.join(', ')}.` : ''}`,
+        `${data.faceted.length > 0 ? `; ${data.faceted.length} ply solid(s) written from triangles (exact slab refused): ${data.faceted.join(', ')}` : ''}${data.skipped.length > 0 ? `; skipped ${data.skipped.join(', ')}` : ''}.${arrayExportNote(expansion)}${reviewRequired.value ? ` Review required: ${reviewRequired.reasons.join(', ')}.` : ''}`,
       { ...data, reviewRequired },
     );
   },

@@ -9,8 +9,6 @@ import { planSceneOf } from '@core/geometry/planSceneCache';
 import { base64ToFloat64, float64ToBase64 } from '@lib/float64Base64';
 import { instanceMemberId, parseInstanceMemberId, MAX_ARRAY_INSTANCES, type InstanceArray } from '@core/model/instanceArray';
 import { createEmptyDocument, type CadDocument } from '@core/model/types';
-import { ARRAY_UNAWARE_COMMANDS, withOmittedArraysNotice } from '@core/commands/instanceArray/omittedNotice';
-import { getCommand } from '@core/commands/registry';
 import { apply, ok } from '../helpers/commandAssertions';
 import { expectNoOp, expectPure } from '../helpers/expectNoOp';
 
@@ -268,35 +266,23 @@ describe('float64 base64 codec', () => {
   });
 });
 
-describe('surfaces that do not read instance arrays say so', () => {
+describe('surfaces read instance arrays (VIS1-5): no "not included" notice', () => {
   const withArray = (): CadDocument => apply(withBolt(), 'add_instance_array', GRID);
-  const SURFACES: readonly (readonly [string, Record<string, unknown>])[] = [
+  const FORMERLY_UNAWARE: readonly (readonly [string, Record<string, unknown>])[] = [
     ['export_gltf', {}],
     ['export_obj', {}],
     ['export_stl', {}],
     ['export_3mf', {}],
     ['export_code', { language: 'cadquery' }],
+    ['check_clashes', {}],
+    ['bill_of_materials', {}],
+    ['fit_view', {}],
+    ['render_view', { view: 'top', mode: 'vector', width: 100, height: 100 }],
   ];
 
-  it.each(SURFACES)('%s names the 12 omitted members', (name, params) => {
+  it.each(FORMERLY_UNAWARE)('%s no longer adds the "not included" notice', (name, params) => {
     const result = execute(withArray(), name, params);
-    expect(result.rejected, result.summary).toBeUndefined();
-    expect(result.summary).toContain('1 instance array (12 members) not included');
-  });
-
-  it.each(SURFACES)('%s adds nothing without arrays', (name, params) => {
-    expect(execute(withBolt(), name, params).summary).not.toContain('instance array');
-  });
-
-  it('every listed command is annotated by the wrapper, a refusal and a document without arrays are not', () => {
-    const doc = withArray();
-    const done = { document: doc, summary: 'done.', affected: [] };
-    for (const name of ARRAY_UNAWARE_COMMANDS)
-      expect(withOmittedArraysNotice(doc, name, done).summary).toContain('(12 members) not included');
-    expect(withOmittedArraysNotice(doc, 'export_gltf', { ...done, rejected: true }).summary).toBe('done.');
-    expect(withOmittedArraysNotice(doc, 'render_stats', done).summary).toBe('done.');
-    expect(withOmittedArraysNotice(withBolt(), 'export_gltf', done).summary).toBe('done.');
-    expect([...ARRAY_UNAWARE_COMMANDS].every((name) => getCommand(name) !== undefined)).toBe(true);
+    expect(result.summary).not.toContain('not included');
   });
 
   it('render_stats, which reads arrays, is not annotated', () => {

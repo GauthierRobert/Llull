@@ -6,15 +6,16 @@
 // @invariant display-mesh: a mesh-leaf fallback of the generated program reads the stored triangles of its source entity (chord error at most max(0.1, 1e-3 x bounding-box diagonal) document units); the exact recipe is what the program normally writes
 import { type CadDocument, type Entity, type FeatureStep, type Vec3, is2D, is3D } from '../model/types';
 import { subdivide } from '../geometry/subdivision';
-import { settleBudgetProblem, settleLevels } from '../geometry/subd/settle';
+import { settleLevels } from '../geometry/subd/settle';
 import { isCurve3D, isSheet } from '../model/curveKinds';
-import { isSceneObject } from '../model/sceneKinds';
 import type { CommandDefinition } from '../commands/types';
 import { replayHistory, type ReplayStepEvent } from '../commands/history/replay';
 import { buildParamEnv } from '../commands/history/regenerate';
 import { evaluateExpression, extractReferences } from '../commands/parametric/expression';
 import { entityTrianglePositions } from '../geometry/entityTriangles';
 import { expandInstance } from '../geometry/instanceExpansion';
+import { withArrayMembers } from './arrayMembers';
+import { settleClampNotes, skippedSceneNote, skippedSurfaceNote } from './skippedNotes';
 import { Namer, translateExpression } from './identifiers';
 import type { GeometryKernel } from '../geometry/kernel';
 import { recipeOf } from '../geometry/shapeRecipe';
@@ -478,37 +479,6 @@ function historyMismatch(doc: CadDocument, replayed: CadDocument): string | null
   return differing === undefined ? null : `featureHistory regenerates solid '${differing.id}' with different geometry`;
 }
 
-/** Curves and surface sheets have no solid to rebuild: say so instead of dropping them silently. */
-/** One note per subdivision solid whose semi-sharp settling was clamped to the quad budget (its leftover sharpness is exported as infinite). */
-function settleClampNotes(doc: CadDocument): string[] {
-  return doc.order.flatMap((id) => {
-    const entity = doc.entities[id];
-    const problem = entity?.kind === 'subdivision' ? settleBudgetProblem(entity) : null;
-    return problem === null
-      ? []
-      : [`subdivision '${id}': DIR_SHARPNESS_BUDGET, ${problem}; exported with the leftover sharpness read as infinite.`];
-  });
-}
-
-/** Lights and cameras are scene objects with no solid form: listed, never lowered. */
-function skippedSceneNote(doc: CadDocument): string[] {
-  const skipped = doc.order.filter((id) => {
-    const entity = doc.entities[id];
-    return entity !== undefined && isSceneObject(entity);
-  });
-  return skipped.length === 0
-    ? []
-    : [`not exported to code (lights and cameras are scene objects with no geometry): ${skipped.join(', ')}.`];
-}
-
-function skippedSurfaceNote(doc: CadDocument): string[] {
-  const skipped = doc.order.filter((id) => {
-    const entity = doc.entities[id];
-    return entity !== undefined && (isCurve3D(entity) || isSheet(entity));
-  });
-  return skipped.length === 0 ? [] : [`not exported to code (curves and surface sheets have no solid form): ${skipped.join(', ')}.`];
-}
-
 /** The note of a program that exports a straight radius law: OCP has no exact one, so the fillet call carries graded nodes (`lawNodes`). */
 const STRAIGHT_LAW_NOTE =
   'straight radius law exported as a graded-node spline (OCP has no exact straight law), within 1e-8 relative of the exact volume (adaptive reading, measured 3e-10); the native kernel and its STEP carry the exact law.';
@@ -536,8 +506,10 @@ function buildProgram(
   const { parameters, identifiers } = lowerParameters(doc, namer);
   const ctx: LowerContext = { identifiers, env: buildParamEnv(doc.parameters), kernel, chamferLegs };
   const notes: string[] = [...skippedSurfaceNote(doc), ...skippedSceneNote(doc), ...settleClampNotes(doc)];
+  const members = withArrayMembers(doc);
+  if (members.note !== null) notes.push(members.note);
   const activeSteps: FeatureStep[] = doc.featureHistory.filter((s) => s.suppressed !== true);
-  if (activeSteps.length === 0) return lowerSnapshot(doc, parameters, ctx, namer, notes);
+  if (activeSteps.length === 0) return lowerSnapshot(members.doc, parameters, ctx, namer, notes);
   const features: Feature[] = [];
   const variables = new Map<string, string>();
   const stepNumbers = new Map(doc.featureHistory.map((s, i) => [s.id, i + 1]));
@@ -550,9 +522,20 @@ function buildProgram(
     notes.push(`${mismatch}; exported the current geometry without its feature history.`);
     const freshNamer = new Namer();
     for (const parameter of parameters) freshNamer.take(parameter.identifier);
-    return lowerSnapshot(doc, parameters, ctx, freshNamer, notes);
+    return lowerSnapshot(members.doc, parameters, ctx, freshNamer, notes);
   }
-  return { units: doc.units, source: 'history', parameters, features, outputs: outputsFor(replayed, variables), notes };
+  // array members are not history steps: they are placed after the replayed features, as instances inserted last
+  const placed: Entity[] = members.ids.flatMap((id) => (members.entities[id] === undefined ? [] : [members.entities[id] as Entity]));
+  for (const member of placed) {
+    const base = (variable: string): FeatureBase => ({ step: null, command: 'add_instance_array', variable });
+    appendAll(features, entityFeatures(member, members.doc, undefined, ctx, namer, base, variables).features);
+  }
+  const withMembers: CadDocument = {
+    ...replayed,
+    entities: { ...replayed.entities, ...members.entities },
+    order: [...replayed.order, ...members.ids],
+  };
+  return { units: doc.units, source: 'history', parameters, features, outputs: outputsFor(withMembers, variables), notes };
 }
 
 /**

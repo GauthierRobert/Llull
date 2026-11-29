@@ -66,6 +66,10 @@ const AUDIT: Readonly<Record<string, Answer>> = {
   'core/src/commands/scatter/scatterOnSurface.ts': { commands: ['scatter_on_surface'] },
   'core/src/commands/deform/sourceMesh.ts': { commands: DEFORM },
   'core/src/commands/deform/target.ts': { commands: DEFORM },
+  'core/src/commands/exchange/arrayMembers.ts': {
+    assets: 'counts the prototype at full resolution (withFullResolution) for the budget only',
+  },
+  'core/src/commands/exchange/gltfArrays.ts': { assets: 'export_gltf passes the document through withFullResolution first' },
   'core/src/commands/exchange/export3mf.ts': { assets: 'collectExportParts with ctx.meshAssets' },
   'core/src/commands/exchange/exportFormats.ts': { assets: 'collectExportParts with ctx.meshAssets' },
   'core/src/commands/exchange/exportGltf.ts': { assets: 'collectExportParts + withFullResolution' },

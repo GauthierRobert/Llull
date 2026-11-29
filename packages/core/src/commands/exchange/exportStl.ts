@@ -10,6 +10,7 @@ import { uint8ArrayToBase64 } from '../../lib/base64';
 import { collectExportParts, exportSummary, type ExportPart } from '../../geometry/entityTriangles';
 import type { Triangle } from '../../geometry/triangles';
 import { facetNormal } from '../../geometry/tessellation';
+import { arrayExportNote, expandInstanceArrays, isExpansion } from './arrayMembers';
 import { budgetRefusal, chordToleranceField, exportTessellation, tessellationReport } from './chordTolerance';
 
 const formatVec3 = (v: Vec3): string => v.join(' ');
@@ -82,6 +83,8 @@ export interface ExportStlData {
  *            ASCII STL wraps content in 'solid <name>'…'endsolid <name>';
  *            binary STL is 84 + triangleCount*50 bytes, base64-encoded in stlBase64
  * @invariant kernel-optional: with an exact kernel honouring tessellation options, a body that keeps its exact recipe is re-tessellated at `chordTolerance` (default 0.1 document units, 0.5 rad), else its stored display mesh is exported (the display mesh scales its deflection with the size of the part, so it is not accuracy-bounded in absolute units); the summary says which path
+ * @invariant instance arrays: every member of every array (or the arrays / `<arrayId>#<i>` members named in entityIds) is written as its own placed body; the summary counts them
+ * @failure instance-array members over 2000000 triangles or 1000000 members -> EXPORT_ARRAY_BUDGET, nothing written
  * @failure 2D-only entities or unknown ids are silently skipped;
  *          empty selection or all-2D document → valid empty solid, triangleCount:0;
  *          never throws for user error
@@ -97,6 +100,7 @@ export const exportStl = defineCommand({
     'silently skipped — STL is a solid/mesh format. Returns the UNCHANGED document, affected:[], and a data object with: ' +
     '  format ("ascii"|"binary"), triangleCount (number of exported triangles),   stl (ASCII STL string — when format="ascii"), ' +
     '  stlBase64 (base64-encoded binary STL bytes — when format="binary"). ' +
+    'Instance arrays (add_instance_array) are expanded: every member is written as a placed copy of its component, and entityIds may name an array id or a member reference "<arrayId>#<i>"; an expansion over 2000000 triangles or 1000000 members is refused (EXPORT_ARRAY_BUDGET). ' +
     'Supported entity kinds: box, cylinder, sphere, cone, torus, wedge, pyramid, extrusion, mesh. ' +
     'entityIds: omit to export all 3D entities; provide an array to export a subset. ' +
     'format: "ascii" (default, human-readable) or "binary" (more compact, required by some importers). ' +
@@ -143,7 +147,10 @@ export const exportStl = defineCommand({
     if (refused !== null) return refused;
     const fmt: 'ascii' | 'binary' = params.format === 'binary' ? 'binary' : 'ascii';
     const used = exportTessellation(ctx, params.chordTolerance);
-    const collected = collectExportParts(doc, params.entityIds, (ctx ?? currentContext()).meshAssets, used);
+    const { meshAssets } = ctx ?? currentContext();
+    const expansion = expandInstanceArrays(doc, params.entityIds, 'export_stl', meshAssets);
+    if (!isExpansion(expansion)) return expansion;
+    const collected = collectExportParts(expansion.doc, expansion.entityIds, meshAssets, used);
     const overBudget = budgetRefusal(doc, 'export_stl', used.chordTolerance, collected.overBudget);
     if (overBudget !== null) return overBudget;
     const unreadable = exportAssetRefusal(doc, 'export_stl', collected.unreadable);
@@ -153,7 +160,9 @@ export const exportStl = defineCommand({
     const nonEmpty = collected.parts.filter((part) => part.tris.length > 0);
     // A lone named entity names its solid; several entities need `name` or `perEntity`.
     const solidName = cleanSolidName(params.name ?? (nonEmpty.length === 1 ? nonEmpty[0]?.name : undefined));
-    const summary = exportSummary('export_stl', fmt, { ...collected, tris, tessellation: tessellationReport(used, collected) });
+    const summary =
+      exportSummary('export_stl', fmt, { ...collected, tris, tessellation: tessellationReport(used, collected) }) +
+      arrayExportNote(expansion);
     const data: ExportStlData =
       fmt === 'ascii'
         ? {
