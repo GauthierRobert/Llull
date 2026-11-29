@@ -355,7 +355,6 @@ describe.each(KERNELS)('flow_along_curve review round 1, kernel: %s', (kind) => 
 
   it.skipIf(kind !== 'none')(
     'a base turning 270 degrees: the predicted volume counts each section once',
-    { timeout: HEAVY_TEST_TIMEOUT_MS },
     { timeout: 180_000 },
     async () => {
       await installKernel(kind);
