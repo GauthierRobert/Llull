@@ -69,15 +69,13 @@ interface SigningKey {
 }
 
 /** A desktop act (kind 'act'): the payload is what the real command verifies on the live document (gateProbe); a malformed request or a refusal of the command is an error. */
-function actRequest(
-  body: Record<string, unknown>,
-  key: SigningKey,
-): SigningRequest | { readonly error: string } {
+function actRequest(body: Record<string, unknown>, key: SigningKey): SigningRequest | { readonly error: string } {
   const { command, params, nonce } = body;
   if (typeof command !== 'string' || !isRecord(params) || typeof nonce !== 'string' || nonce.length < 8)
     return { error: 'A signed act needs command, params (an object) and a nonce of at least 8 characters.' };
   // a host-stamped act (issue_pid_sheet) signs its `at`: stamped HERE and returned, so the dispatched params are the signed ones
-  const stamped = getCommand(command)?.paramsSchema.properties['at'] !== undefined && params['at'] === undefined ? { at: new Date().toISOString() } : {};
+  const stamped =
+    getCommand(command)?.paramsSchema.properties['at'] !== undefined && params['at'] === undefined ? { at: new Date().toISOString() } : {};
   const probed = probeGatePayload(getLiveDoc(), command, { ...params, ...stamped }, nonce);
   if (!probed.ok) return { error: probed.error };
   return {
