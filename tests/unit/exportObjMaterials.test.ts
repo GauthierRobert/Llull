@@ -133,18 +133,26 @@ describe('export_obj appearance materials (EN12)', () => {
     expect(data.warnings[0]).toContain('not in the image asset store');
   });
 
-  it('projects vt in the entity frame: moving the body does not move its texture', () => {
+  it('projects vt in the entity frame: moving or rotating the body does not move its texture', () => {
     const ctx = ctxWith({});
-    const vts = (position: [number, number, number]): string[] => {
-      let doc = applied(createEmptyDocument(), 'add_box', { size: [10, 20, 30], position });
+    const vts = (position: [number, number, number], rotation: [number, number, number] = [0, 0, 0]): number[][] => {
+      let doc = applied(createEmptyDocument(), 'add_box', { size: [10, 20, 30], position, rotation });
       const texture = execute(doc, 'import_texture', { name: 'a', base64: toBase64(pngBytes(8, 8)), colorSpace: 'srgb' }, ctx);
       doc = texture.document;
       const id = doc.order[0] as string;
       const appearance = { baseColor: { texture: texture.affected[0] as string } };
       doc = { ...doc, entities: { ...doc.entities, [id]: { ...(doc.entities[id] as Entity), appearance } as Entity } };
-      return (execute(doc, 'export_obj', {}, ctx).data as ObjData).text.split('\n').filter((l) => l.startsWith('vt '));
+      const text = (execute(doc, 'export_obj', {}, ctx).data as ObjData).text;
+      return text
+        .split('\n')
+        .filter((l) => l.startsWith('vt '))
+        .map((l) => l.split(' ').slice(1).map(Number));
     };
-    expect(vts([500, -300, 70])).toEqual(vts([0, 0, 0]));
+    const origin = vts([0, 0, 0]);
+    expect(vts([500, -300, 70])).toEqual(origin);
+    const rotated = vts([500, -300, 70], [0.3, 0.2, 0.1]);
+    expect(rotated).toHaveLength(origin.length);
+    rotated.forEach((uv, i) => uv.forEach((value, k) => expect(value).toBeCloseTo((origin[i] as number[])[k] as number, 6)));
   });
 
   it('writes jpeg textures as .jpg, skips HDR and dangling texture ids, and falls back to grey for a malformed colour', () => {

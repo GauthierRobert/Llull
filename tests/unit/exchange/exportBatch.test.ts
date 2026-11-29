@@ -293,6 +293,32 @@ describe('export_batch export-control gate with a signing port', () => {
     expect(dataOf(result).jobs[0]).toMatchObject({ status: 'exported', signatureId: 'sig-export_stl-j' });
   });
 
+  it('one signature on two jobs: the second fails and carries no signatureId (recorded only once spent)', () => {
+    const doc = controlled();
+    const { ctx } = portFor(doc, [
+      ['export_batch', 'b'],
+      ['export_stl', 'j'],
+    ]);
+    const signature = { nonce: 'j' };
+    const result = execute(
+      doc,
+      'export_batch',
+      {
+        confirmExportControlled: { nonce: 'b' },
+        jobs: [
+          { command: 'export_stl', fileName: 'a.stl', params: { confirmExportControlled: signature } },
+          { command: 'export_stl', fileName: 'b.stl', params: { confirmExportControlled: signature } },
+        ],
+      },
+      ctx,
+    );
+    const jobs = dataOf(result).jobs;
+    expect(jobs[0]).toMatchObject({ status: 'exported', signatureId: 'sig-export_stl-j' });
+    expect(jobs[1]?.status).toBe('failed');
+    expect(jobs[1]?.code).toBe('MAT_HUMAN_GATE');
+    expect(jobs[1]).not.toHaveProperty('signatureId');
+  });
+
   it('batch signed, job unsigned: the job fails and the batch is EXPORT_BATCH_FAILED', () => {
     const doc = controlled();
     const { ctx } = portFor(doc, [['export_batch', 'b']]);

@@ -70,18 +70,30 @@ function nameOf(command: BatchCommand, given: string | undefined, index: number)
   return given ?? `${command.replace(/^export_/, '')}-${index + 1}${BATCH_COMMANDS[command]}`;
 }
 
-/** A signing port that remembers the id of the last signature it verified (the job's gate record); null stays null. */
+/** A signing port that remembers the id of the last signature that cleared a gate (verified AND spent, or verified on a port without a ledger); null stays null. */
 function recordSignatures(port: HumanSignaturePort | null): { port: HumanSignaturePort | null; last: () => string | undefined } {
   let last: string | undefined;
+  let pending: string | undefined;
   if (port === null) return { port, last: () => undefined };
+  const { spend } = port;
   return {
     port: {
       ...port,
       verify: (signature, payload) => {
         const verified = port.verify(signature, payload);
-        if (verified !== null) last = verified.signatureId;
+        pending = verified?.signatureId;
+        if (spend === undefined && pending !== undefined) last = pending;
         return verified;
       },
+      ...(spend === undefined
+        ? {}
+        : {
+            spend: (signature: unknown, payload: string): boolean => {
+              const spent = spend.call(port, signature, payload);
+              if (spent) last = pending;
+              return spent;
+            },
+          }),
     },
     last: () => last,
   };
@@ -199,7 +211,8 @@ export const exportBatch = defineCommand({
       const recorder = recordSignatures(ctx?.humanSignature ?? null);
       const jobCtx: ExecutionContext | undefined = ctx === undefined ? undefined : { ...ctx, humanSignature: recorder.port };
       const result = jobCtx === undefined ? execute(doc, job.command, params) : execute(doc, job.command, params, jobCtx);
-      const signed = recorder.last() === undefined ? {} : { signatureId: recorder.last() as string };
+      const signatureId = recorder.last();
+      const signed = signatureId === undefined ? {} : { signatureId };
       const out = result.rejected === true ? null : jobFiles(job.command, result.data, fileName);
       if (out === null) {
         const code = result.rejected === true ? (result.error?.code ?? 'REJECTED') : 'EXPORT_BATCH_NO_PAYLOAD';
@@ -207,7 +220,7 @@ export const exportBatch = defineCommand({
           result.rejected === true
             ? result.summary
             : `${job.command} returned no file payload (a host file written with toFile cannot be bundled)`;
-        fail(summary, code, signed);
+        fail(summary, code);
         continue;
       }
       const clash = out
@@ -217,7 +230,6 @@ export const exportBatch = defineCommand({
         fail(
           `${job.command} would write "${clash.fileName}", which another job's file already uses (nothing of this job is returned)`,
           'EXPORT_BATCH_FILE_CLASH',
-          signed,
         );
         continue;
       }
@@ -227,7 +239,6 @@ export const exportBatch = defineCommand({
         fail(
           `its ${size} characters would take the batch past the ${maxPayloadBytes} character limit (EXPORT_BATCH_TOO_LARGE); split the batch`,
           'EXPORT_BATCH_TOO_LARGE',
-          signed,
         );
         continue;
       }
