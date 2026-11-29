@@ -13,6 +13,7 @@ import {
   dimensionText,
 } from '../../geometry/dimensionAnnotation';
 import { catmullRomBeziers } from '../../geometry/curveSegments';
+import { plainHatch } from '../../geometry/regionHatchPlain';
 import { entityPlanPoint } from '../../geometry/entityFrame';
 import type { CommandResult } from '../types';
 import { tableRejection } from '../noop';
@@ -192,7 +193,7 @@ function shapesOf(
         },
       ];
     case 'region': {
-      const hatch = entity.hatch === undefined ? null : { ...entity.hatch, angle: entity.hatch.angle + turn };
+      const hatch = entity.hatch === undefined ? null : plainHatch({ ...entity.hatch, angle: entity.hatch.angle + turn });
       return [{ kind: 'region', loops: entity.loops.map((loop) => loop.map(world)), hatch, ordinal }];
     }
     case 'dimension': {

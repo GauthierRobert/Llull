@@ -98,8 +98,8 @@ export const importDxf = defineCommand({
   description:
     'Import an ASCII DXF drawing (AutoCAD, Civil 3D, BricsCAD, QCAD, survey software exports) as ' +
     'editable 2D entities on their DXF layers: LINE, LWPOLYLINE (bulges as arcs), POLYLINE, ARC, ' +
-    'CIRCLE, ELLIPSE (a full one; an elliptical arc becomes a polyline), SPLINE (its fit points, else the NURBS sampled), HATCH (a region with ' +
-    'its pattern), POINT, TEXT, MTEXT, block INSERTs (exploded) and 3DFACE (one mesh per layer). Reads back what export_dxf writes: ' +
+    'CIRCLE, ELLIPSE (a full one; an elliptical arc becomes a polyline), SPLINE (its fit points, else the NURBS sampled), HATCH (a region: polyline and line / arc / ellipse / spline edge paths, holes as ' +
+    'inner loops; solid, line, crossed or named ANSI31..ANSI35 / ANSI37 patterns with their scale and angle), POINT, TEXT, MTEXT, block INSERTs (exploded) and 3DFACE (one mesh per layer). Reads back what export_dxf writes: ' +
     'rectangles, splines and unhatched regions are restored from its LLULL extended data, true colours and layer visibility / lock are kept. ' +
     'Elevations are kept as the entity plane height. Units come from $INSUNITS unless `sourceUnit` is given. ' +
     'Binary DXF and DWG are not supported (save as ASCII DXF). For terrain from survey DXFs use import_survey_dxf.',

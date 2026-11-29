@@ -2,6 +2,7 @@
 
 import { type BaseEntity, type Entity, type Vec2, type Vec3 } from '../../model/types';
 import type { RegionHatch } from '../../model/regionHatch';
+import { type HatchFamily, STANDARD_HATCH_PATTERNS } from '../../lib/hatchPatterns';
 import { nextId } from '../../lib/id';
 import { newEntity } from '../entity/newEntity';
 import type { DxfPrimitive } from '../../lib/dxfRead';
@@ -58,6 +59,12 @@ export function regionGeometry(loops: readonly (readonly Vec2[])[]): ReadonlyArr
 }
 
 function hatchOf(primitive: Extract<DxfPrimitive, { kind: 'hatch' }>, loops: ReadonlyArray<ReadonlyArray<Vec2>>): RegionHatch {
+  if (!primitive.solid && primitive.name !== null) {
+    const firstAngle = ((STANDARD_HATCH_PATTERNS[primitive.name][0] as HatchFamily).angle * Math.PI) / 180;
+    const [ox, oy] = primitive.origin;
+    const origin = ox === 0 && oy === 0 ? {} : { origin: [ox, oy] as Vec2 };
+    return { pattern: primitive.name, angle: primitive.angle - firstAngle, spacing: primitive.spacing, ...origin };
+  }
   if (!primitive.solid) return { pattern: primitive.cross ? 'cross' : 'lines', angle: primitive.angle, spacing: primitive.spacing };
   const xs = loops.flat().map((point) => point[0]);
   const ys = loops.flat().map((point) => point[1]);
@@ -164,7 +171,12 @@ export function scalePrimitive(primitive: DxfPrimitive, factor: number): DxfPrim
     case 'ellipse':
       return { ...primitive, center: s(primitive.center), major: s(primitive.major) };
     case 'hatch':
-      return { ...primitive, loops: primitive.loops.map((loop) => loop.map(s)), spacing: primitive.spacing * factor };
+      return {
+        ...primitive,
+        loops: primitive.loops.map((loop) => loop.map(s)),
+        spacing: primitive.spacing * factor,
+        origin: [primitive.origin[0] * factor, primitive.origin[1] * factor],
+      };
     case 'face':
       return { ...primitive, corners: primitive.corners.map(s) };
   }

@@ -22,7 +22,7 @@ export const exportSvg = defineCommand({
     'viewBox fitted to the drawing plus a margin, y flipped so the drawing is not mirrored). One <g data-layer="name"> per layer whose stroke is ' +
     'the layer colour (black without one; an entity with another colour overrides it). Exact curves: arcs and circles are A path commands, ' +
     'ellipses two half-ellipse A commands, splines cubic Béziers (the exact Catmull-Rom curve), text is <text> (font-size = cap height / 0.72), ' +
-    'a hatched region is an even-odd path filled with a <pattern> of parallel (or crossed) lines at its angle and spacing, or solid; dimensions ' +
+    'a hatched region is an even-odd path filled with a <pattern> of parallel (or crossed) lines at its angle and spacing, or solid (a named ANSI32 / 33 / 34 / 35 pattern is drawn as its first line family only: dashes, other families and the pattern origin are dropped); dimensions ' +
     'are their extension / dimension lines plus the value text. Entities on a tilted plane and image underlays are skipped with a named warning ' +
     'when `ids` is omitted, and refused when named in `ids`. Returns `data`: { filename, svg (the file text; --save writes it, a .png target ' +
     'rasterizes it), widthMm, heightMm, viewBox [minX, minY, width, height] in mm, unit "mm", elementCount, layers, exported (entity ids), ' +

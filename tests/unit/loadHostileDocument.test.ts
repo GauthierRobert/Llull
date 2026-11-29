@@ -219,6 +219,22 @@ describe('load_document: per-kind entity checks', () => {
     ],
     ['region unknown pattern', { kind: 'region', loops: [SQUARE], hatch: { pattern: 'dots', angle: 0, spacing: 1 } }, 'hatch.pattern'],
     ['region hatch spacing 0', { kind: 'region', loops: [SQUARE], hatch: { pattern: 'lines', angle: 0, spacing: 0 } }, 'hatch.spacing'],
+    [
+      'region hatch origin not a point',
+      { kind: 'region', loops: [SQUARE], hatch: { pattern: 'ANSI32', angle: 0, spacing: 1, origin: [1] } },
+      'hatch.origin',
+    ],
+    [
+      'region hatch origin not finite',
+      { kind: 'region', loops: [SQUARE], hatch: { pattern: 'lines', angle: 0, spacing: 1, origin: [1, 'x'] } },
+      'hatch.origin',
+    ],
+    [
+      'region hatch origin a string',
+      { kind: 'region', loops: [SQUARE], hatch: { pattern: 'lines', angle: 0, spacing: 1, origin: 'ab' } },
+      'hatch.origin',
+    ],
+    ['region unknown ANSI name', { kind: 'region', loops: [SQUARE], hatch: { pattern: 'ANSI36', angle: 0, spacing: 1 } }, 'hatch.pattern'],
     ['region hatch not an object', { kind: 'region', loops: [SQUARE], hatch: 'lines' }, 'hatch.pattern'],
     ['text numeric content', { kind: 'text', content: 5, height: 1 }, 'content'],
     ['text empty content', { kind: 'text', content: '', height: 1 }, 'content'],
@@ -243,10 +259,13 @@ describe('load_document: per-kind entity checks', () => {
       withEntity('pt', { kind: 'point' })(raw);
       withEntity('big', { kind: 'region', loops: [Array.from({ length: 1500 }, (_, k) => [Math.cos(k / 238), Math.sin(k / 238)])] })(raw);
       withEntity('rg', { kind: 'region', loops: [BIG, SMALL], hatch: { pattern: 'cross', angle: 0.5, spacing: 2 } })(raw);
+      withEntity('ansi', { kind: 'region', loops: [BIG, SMALL], hatch: { pattern: 'ANSI33', angle: 0, spacing: 2, origin: [0.5, 1] } })(
+        raw,
+      );
       withEntity('ms', { kind: 'mesh', mesh: { positions: [0, 0, 0, 1, 0, 0, 0, 1, 0], indices: [0, 1, 2] } })(raw);
       withEntity('dm', { kind: 'dimension', dimensionKind: 'radial', entityIds: ['rev'] })(raw);
     });
-    expect(Object.keys(deserializeDocument(json).entities)).toEqual(expect.arrayContaining(['rev', 'rg']));
+    expect(Object.keys(deserializeDocument(json).entities)).toEqual(expect.arrayContaining(['rev', 'rg', 'ansi']));
   });
 });
 
