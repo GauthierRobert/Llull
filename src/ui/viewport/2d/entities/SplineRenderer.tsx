@@ -7,13 +7,8 @@ import { ShapeLine } from './ShapeLine';
 
 const SPLINE_SEGMENTS_PER_POINT = 16;
 
-export function SplineRenderer({
-  entity: { points, closed, position, rotation, color },
-  selected,
-}: {
-  entity: SplineEntity;
-  selected: boolean;
-}): React.ReactElement | null {
+export function SplineRenderer({ entity, selected }: { entity: SplineEntity; selected: boolean }): React.ReactElement | null {
+  const { points, closed, position, rotation, color } = entity;
   // `points` is a new reference only when the spline actually changes (pure commands, L3).
   const positions = useMemo(() => {
     if (points.length < 2) return null;
@@ -26,5 +21,5 @@ export function SplineRenderer({
   }, [points, closed]);
 
   if (!positions) return null;
-  return <ShapeLine positions={positions} position={position} rotation={rotation} color={color} selected={selected} />;
+  return <ShapeLine positions={positions} position={position} rotation={rotation} color={color} selected={selected} styledBy={entity} />;
 }

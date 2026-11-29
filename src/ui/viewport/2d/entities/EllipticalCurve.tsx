@@ -4,6 +4,7 @@ import { useMemo } from 'react';
 import * as THREE from 'three';
 import type { Vec2, Vec3 } from '@core/model/types';
 import { ShapeLine } from './ShapeLine';
+import type { LineStyleSource } from './useLineStyle';
 
 const CURVE_SEGMENTS = 64;
 
@@ -17,6 +18,7 @@ interface EllipticalCurveProps {
   rotation: Vec3;
   color: string;
   selected: boolean;
+  styledBy: LineStyleSource;
 }
 
 export function EllipticalCurve({
@@ -29,6 +31,7 @@ export function EllipticalCurve({
   rotation,
   color,
   selected,
+  styledBy,
 }: EllipticalCurveProps): React.ReactElement {
   const [centerX, centerY] = center;
   const positions = useMemo(() => {
@@ -36,5 +39,5 @@ export function EllipticalCurve({
     return curve.getPoints(CURVE_SEGMENTS).flatMap(({ x, y }) => [x, y, 0]);
   }, [centerX, centerY, radiusX, radiusY, startAngle, endAngle]);
 
-  return <ShapeLine positions={positions} position={position} rotation={rotation} color={color} selected={selected} />;
+  return <ShapeLine positions={positions} position={position} rotation={rotation} color={color} selected={selected} styledBy={styledBy} />;
 }

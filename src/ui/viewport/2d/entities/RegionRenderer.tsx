@@ -43,7 +43,7 @@ export function RegionRenderer({ entity, selected }: { entity: RegionEntity; sel
   return (
     <>
       {fill !== null && <RegionFill positions={fill} position={position} rotation={rotation} color={tint} />}
-      <ShapeLine positions={outline} segments position={position} rotation={rotation} color={color} selected={selected} />
+      <ShapeLine positions={outline} segments position={position} rotation={rotation} color={color} selected={selected} styledBy={entity} />
       {lines.length > 0 && (
         <ShapeLine positions={lines} segments position={position} rotation={rotation} color={color} selected={selected} />
       )}

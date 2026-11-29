@@ -14,7 +14,7 @@ export function PolylineRenderer({ entity, selected }: { entity: PolylineEntity;
   if (!positions) return null;
   return (
     <>
-      <ShapeLine positions={positions} position={position} rotation={rotation} color={color} selected={selected} />
+      <ShapeLine positions={positions} position={position} rotation={rotation} color={color} selected={selected} styledBy={entity} />
       {selected && isInvoluteId(entity.id) && <InvoluteOverlay entity={entity} />}
     </>
   );
