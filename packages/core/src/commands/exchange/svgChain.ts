@@ -52,7 +52,13 @@ const onEllipse = (arc: CenterArc, angle: number): Vec2 => {
   return [arc.center[0] + cos * x - sin * y, arc.center[1] + sin * x + cos * y];
 };
 
-/** One elliptical arc as a circular `arc` (similarity transform of a circle) or as cubic Béziers of at most a quarter turn each. */
+const derivative = (arc: CenterArc, angle: number): Vec2 => {
+  const [cos, sin] = [Math.cos(arc.phi), Math.sin(arc.phi)];
+  const [x, y] = [-arc.rx * Math.sin(angle), arc.ry * Math.cos(angle)];
+  return [cos * x - sin * y, sin * x + cos * y];
+};
+
+/** One arc as a circular `arc` (similarity transform of a circle), else exact `ellipse` quarters for every whole quarter turn plus one cubic Bézier for a partial remainder. */
 function arcSegments(from: Vec2, seg: Extract<PathSegment, { type: 'arc' }>, m: Matrix): CurveSegment<Vec2>[] {
   const arc = seg.rx === 0 || seg.ry === 0 ? null : centerArc(from, seg);
   const end = apply(m, seg.to);
@@ -63,25 +69,28 @@ function arcSegments(from: Vec2, seg: Extract<PathSegment, { type: 'arc' }>, m: 
     if (arcGeometry(start, through, end) !== null) return [{ type: 'arc', points: [start, through, end] }];
     return [{ type: 'line', points: [start, end] }];
   }
-  const pieces = Math.max(1, Math.ceil(Math.abs(arc.delta) / (Math.PI / 2) - 1e-9));
-  const step = arc.delta / pieces;
-  const handle = (4 / 3) * Math.tan(step / 4);
-  const [cos, sin] = [Math.cos(arc.phi), Math.sin(arc.phi)];
-  const derivative = (angle: number): Vec2 => {
-    const [x, y] = [-arc.rx * Math.sin(angle), arc.ry * Math.cos(angle)];
-    return [cos * x - sin * y, sin * x + cos * y];
-  };
+  const quarter = Math.PI / 2;
+  const sign = arc.delta < 0 ? -1 : 1;
+  const whole = Math.floor(Math.abs(arc.delta) / quarter + 1e-9);
+  const rest = arc.delta - sign * whole * quarter;
+  const partial = Math.abs(rest) > 1e-9;
   const out: CurveSegment<Vec2>[] = [];
+  const centre = apply(m, arc.center);
   let previous = start;
-  for (let k = 0; k < pieces; k++) {
-    const [a, b] = [arc.theta + step * k, arc.theta + step * (k + 1)];
+  for (let k = 0; k < whole; k++) {
+    const a = arc.theta + sign * quarter * k;
+    const to = k === whole - 1 && !partial ? end : apply(m, onEllipse(arc, a + sign * quarter));
+    out.push({ type: 'ellipse', points: [previous, centre, to] });
+    previous = to;
+  }
+  if (partial) {
+    const [a, b] = [arc.theta + sign * whole * quarter, arc.theta + arc.delta];
     const [p0, p3] = [onEllipse(arc, a), onEllipse(arc, b)];
-    const [d0, d3] = [derivative(a), derivative(b)];
-    const to = k === pieces - 1 ? end : apply(m, p3);
+    const [d0, d3] = [derivative(arc, a), derivative(arc, b)];
+    const handle = (4 / 3) * Math.tan(rest / 4);
     const c1 = apply(m, [p0[0] + handle * d0[0], p0[1] + handle * d0[1]]);
     const c2 = apply(m, [p3[0] - handle * d3[0], p3[1] - handle * d3[1]]);
-    out.push({ type: 'bezier', points: [previous, c1, c2, to] });
-    previous = to;
+    out.push({ type: 'bezier', points: [previous, c1, c2, end] });
   }
   return out;
 }

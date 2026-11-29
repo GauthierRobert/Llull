@@ -74,15 +74,17 @@ class Cursor {
   }
 }
 
-/** Reads the arguments of one command; null when any is missing / malformed. */
-function readArguments(cursor: Cursor, letter: string): number[] | null {
+type Args = readonly [number, number, number, number, number, number, number];
+
+/** Reads the arguments of one command (padded with zeros to the longest arity, arc = 7); null when any is missing / malformed. */
+function readArguments(cursor: Cursor, letter: string): Args | null {
   const values: number[] = [];
   for (let k = 0; k < (ARITY[letter.toLowerCase()] ?? 0); k++) {
     const value = letter.toLowerCase() === 'a' && (k === 3 || k === 4) ? cursor.flag() : cursor.number();
     if (value === null) return null;
     values.push(typeof value === 'boolean' ? (value ? 1 : 0) : value);
   }
-  return values;
+  return [...values, 0, 0, 0, 0, 0, 0, 0].slice(0, 7) as unknown as Args;
 }
 
 const reflect = (about: Vec2, point: Vec2): Vec2 => [2 * about[0] - point[0], 2 * about[1] - point[1]];
@@ -102,10 +104,10 @@ interface PenState {
 }
 
 /** The segment of one command with its arguments (M handled by the caller); also advances the pen. */
-function segmentOf(pen: PenState, letter: string, n: readonly number[]): PathSegment | null {
+function segmentOf(pen: PenState, letter: string, n: Args): PathSegment | null {
   const relative = letter === letter.toLowerCase();
   const [ox, oy] = relative ? pen.current : [0, 0];
-  const at = (x = 0, y = 0): Vec2 => [ox + x, oy + y];
+  const at = (x: number, y: number): Vec2 => [ox + x, oy + y];
   const { current } = pen;
   let segment: PathSegment | null = null;
   let cubicControl: Vec2 | null = null;
@@ -115,10 +117,10 @@ function segmentOf(pen: PenState, letter: string, n: readonly number[]): PathSeg
       segment = { type: 'line', to: at(n[0], n[1]) };
       break;
     case 'h':
-      segment = { type: 'line', to: [relative ? current[0] + (n[0] ?? 0) : (n[0] ?? 0), current[1]] };
+      segment = { type: 'line', to: [relative ? current[0] + n[0] : n[0], current[1]] };
       break;
     case 'v':
-      segment = { type: 'line', to: [current[0], relative ? current[1] + (n[0] ?? 0) : (n[0] ?? 0)] };
+      segment = { type: 'line', to: [current[0], relative ? current[1] + n[0] : n[0]] };
       break;
     case 'c':
       segment = { type: 'cubic', c1: at(n[0], n[1]), c2: at(n[2], n[3]), to: at(n[4], n[5]) };
@@ -142,15 +144,7 @@ function segmentOf(pen: PenState, letter: string, n: readonly number[]): PathSeg
       segment = quadToCubic(current, quadControl, at(n[0], n[1]));
       break;
     case 'a':
-      segment = {
-        type: 'arc',
-        rx: n[0] ?? 0,
-        ry: n[1] ?? 0,
-        rotation: n[2] ?? 0,
-        large: n[3] === 1,
-        sweep: n[4] === 1,
-        to: at(n[5], n[6]),
-      };
+      segment = { type: 'arc', rx: n[0], ry: n[1], rotation: n[2], large: n[3] === 1, sweep: n[4] === 1, to: at(n[5], n[6]) };
       break;
   }
   pen.cubicControl = cubicControl;
@@ -205,8 +199,7 @@ export function parsePathData(data: string, maxCommands: number): ParsedPath {
     }
     if (letter.toLowerCase() === 'm') {
       flush(false);
-      const to: Vec2 =
-        letter === 'm' ? [pen.current[0] + (values[0] ?? 0), pen.current[1] + (values[1] ?? 0)] : [values[0] ?? 0, values[1] ?? 0];
+      const to: Vec2 = letter === 'm' ? [pen.current[0] + values[0], pen.current[1] + values[1]] : [values[0], values[1]];
       pen.current = to;
       pen.start = to;
       pen.cubicControl = null;

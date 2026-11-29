@@ -118,7 +118,7 @@ export function lengthMm(text: string | undefined): number | null {
   return factor === undefined || !Number.isFinite(value) ? null : value * factor;
 }
 
-/** A plain user-unit number attribute (`x`, `r`, `cx` …; a unit suffix is ignored, as the usual px / unitless case); 0 when absent, null when malformed. */
+/** A plain user-unit number attribute (`x`, `r`, `cx` …; only a `px` suffix is accepted; other units are malformed); 0 when absent, null when malformed. */
 export function userNumber(text: string | undefined): number | null {
   if (text === undefined) return 0;
   const match = /^\s*([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)\s*(?:px)?\s*$/.exec(text);

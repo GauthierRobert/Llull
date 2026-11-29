@@ -27,6 +27,8 @@ export const SVG_LIMITS = {
   maxEntities: 20_000,
   maxUseDepth: 4,
   maxVisits: 500_000,
+  /** Curve samples of all outlines together (a Bézier counts 16, an arc / ellipse piece 32): bounds the sampling work. */
+  maxSamplePoints: 2_000_000,
 } as const;
 
 export interface SceneItem {
@@ -43,6 +45,7 @@ export type SceneFailureCode =
   | 'SVG_IMPORT_TOO_MANY_ELEMENTS'
   | 'SVG_IMPORT_TOO_MANY_PATH_COMMANDS'
   | 'SVG_IMPORT_TOO_MANY_ENTITIES'
+  | 'SVG_IMPORT_TOO_COMPLEX'
   | 'SVG_IMPORT_DTD_FORBIDDEN'
   | 'SVG_IMPORT_MALFORMED_XML'
   | 'SVG_IMPORT_NOT_SVG';
@@ -89,7 +92,11 @@ function viewportMatrix(root: XmlElement, options: SceneOptions): { matrix: Matr
   const box = parseNumberList(attr(root, 'viewBox') ?? '');
   const vb =
     box !== null && box.length === 4 && (box[2] as number) > 0 && (box[3] as number) > 0 ? (box as [number, number, number, number]) : null;
-  const [widthMm, heightMm] = [lengthMm(attr(root, 'width')), lengthMm(attr(root, 'height'))];
+  const positive = (text: string | undefined): number | null => {
+    const value = lengthMm(text);
+    return value !== null && value > 0 ? value : null;
+  };
+  const [widthMm, heightMm] = [positive(attr(root, 'width')), positive(attr(root, 'height'))];
   let [sx, sy] = [PX_MM, PX_MM];
   let scale = '1 user unit = 1 px (96 dpi)';
   if (options.sourceUnit !== undefined) {
@@ -98,9 +105,11 @@ function viewportMatrix(root: XmlElement, options: SceneOptions): { matrix: Matr
   } else if (vb !== null && (widthMm !== null || heightMm !== null)) {
     const fromWidth = widthMm === null ? null : widthMm / vb[2];
     const fromHeight = heightMm === null ? null : heightMm / vb[3];
-    const stretch = (attr(root, 'preserveAspectRatio') ?? '').trim().startsWith('none');
-    const uniform = Math.min(fromWidth ?? Infinity, fromHeight ?? Infinity);
-    [sx, sy] = stretch ? [fromWidth ?? uniform, fromHeight ?? uniform] : [uniform, uniform];
+    const aspect = (attr(root, 'preserveAspectRatio') ?? '').trim();
+    const uniform = aspect.includes('slice')
+      ? Math.max(fromWidth ?? 0, fromHeight ?? 0)
+      : Math.min(fromWidth ?? Infinity, fromHeight ?? Infinity);
+    [sx, sy] = aspect.startsWith('none') ? [fromWidth ?? uniform, fromHeight ?? uniform] : [uniform, uniform];
     scale = `viewBox ${vb.join(' ')} fitted to ${widthMm?.toFixed(3) ?? 'auto'} x ${heightMm?.toFixed(3) ?? 'auto'} mm`;
   }
   const top = vb !== null ? vb[1] + vb[3] : heightMm !== null ? heightMm / PX_MM : 0;
@@ -115,6 +124,7 @@ interface State {
   readonly byId: Map<string, XmlElement>;
   readonly layersFromGroups: boolean;
   commandBudget: number;
+  samplePoints: number;
   visits: number;
   failure: { code: SceneFailureCode; message: string } | null;
 }
@@ -147,8 +157,38 @@ const NOT_DRAWN = new Set([
 ]);
 const UNSUPPORTED = new Set(['text', 'image', 'foreignObject', 'switch']);
 
+const SAMPLE_COST = { line: 1, bezier: 16, arc: 32, ellipse: 16 } as const;
+
+function primitiveFinite(primitive: Primitive): boolean {
+  switch (primitive.kind) {
+    case 'line':
+      return finite(...primitive.start, ...primitive.end);
+    case 'rectangle':
+      return finite(...primitive.corner, primitive.width, primitive.height);
+    case 'circle':
+      return finite(...primitive.center, primitive.radius);
+    case 'ellipse':
+      return finite(...primitive.center, primitive.radiusX, primitive.radiusY);
+    case 'polyline':
+      return primitive.points.every((point) => finite(...point));
+    case 'chains':
+      return primitive.chains.every((chain) => chain.curves.every((piece) => piece.points.every((point) => finite(...point))));
+  }
+}
+
 function add(state: State, scope: Scope, el: XmlElement, primitive: Primitive | null): void {
-  if (primitive === null) return;
+  if (primitive === null) return note(state, 'shape with unreadable geometry');
+  if (!primitiveFinite(primitive)) return note(state, 'shape with non-finite geometry');
+  if (primitive.kind === 'chains') {
+    state.samplePoints += primitive.chains.reduce(
+      (sum, chain) => sum + chain.curves.reduce((n, piece) => n + SAMPLE_COST[piece.type], 0),
+      0,
+    );
+    if (state.samplePoints > SVG_LIMITS.maxSamplePoints) {
+      state.failure = { code: 'SVG_IMPORT_TOO_COMPLEX', message: `the curves need more than ${SVG_LIMITS.maxSamplePoints} sample points` };
+      return;
+    }
+  }
   if (state.items.length >= SVG_LIMITS.maxEntities) {
     state.failure = { code: 'SVG_IMPORT_TOO_MANY_ENTITIES', message: `more than ${SVG_LIMITS.maxEntities} shapes` };
     return;
@@ -205,9 +245,9 @@ const roundedRect = (x: number, y: number, w: number, h: number, rx: number, ry:
   ],
 });
 
-function chainsOf(subpaths: readonly Subpath[], m: Matrix): Primitive | null {
+function chainsOf(subpaths: readonly Subpath[], m: Matrix, evenOdd = false): Primitive | null {
   const chains = subpaths.map((sub) => subpathChain(sub, m)).filter((chain): chain is Chain => chain !== null);
-  return chains.length > 0 ? { kind: 'chains', chains } : null;
+  return chains.length > 0 ? { kind: 'chains', chains, evenOdd } : null;
 }
 
 function rectShape(el: XmlElement, m: Matrix): Primitive | null {
@@ -265,7 +305,7 @@ function pathShape(el: XmlElement, m: Matrix, state: State): Primitive | null {
     return null;
   }
   if (parsed.error !== null) note(state, 'path with malformed data (valid part kept)');
-  return chainsOf(parsed.subpaths, m);
+  return chainsOf(parsed.subpaths, m, property(el, 'fill-rule')?.trim() === 'evenodd');
 }
 
 function shapeOf(el: XmlElement, m: Matrix, state: State): Primitive | null | undefined {
@@ -329,6 +369,7 @@ function walk(el: XmlElement, parent: Scope, state: State): void {
     paint: paintOf(parent.paint, (name) => property(el, name)),
     depth: parent.depth + 1,
   };
+  if (el.local === 'svg' && parent.depth > 0) note(state, 'nested <svg> viewport (ignored)');
   if (el.local === 'g' || el.local === 'a' || el.local === 'svg') {
     for (const child of el.children) if (child.type === 'element') walk(child, childScope(el, child, scope, state), state);
     return;
@@ -390,6 +431,7 @@ export function readSvgScene(text: string, options: SceneOptions): SceneResult {
     byId: indexIds(parsed.root),
     layersFromGroups: options.layersFromGroups,
     commandBudget: SVG_LIMITS.maxPathCommands,
+    samplePoints: 0,
     visits: 0,
     failure: null,
   };

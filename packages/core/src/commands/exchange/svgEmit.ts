@@ -3,15 +3,15 @@
 import type { CurveSegment } from '../../model/curve';
 import type { Entity, Vec2 } from '../../model/types';
 import { arcGeometry, sampleProfile, segmentPoint } from '../../geometry/curveSegments';
-import { regionLoopsIssue } from '../../geometry/region';
-import { polygonArea } from '../../lib/polygon';
+import { loopDepths, regionLoopsIssue } from '../../geometry/region';
+import { pointInPolygon, polygonArea, signedArea } from '../../lib/polygon';
 import { nextId } from '../../lib/id';
 import { newEntity } from '../entity/newEntity';
 import type { Chain } from './svgChain';
 
 /** Points of the largest region built from one `<path>` (a bigger set stays separate polylines: the validity check is quadratic). */
 const MAX_REGION_POINTS = 4000;
-/** Catmull-Rom spline samples per Bézier piece of an open curve. */
+/** Catmull-Rom spline samples per curved piece of an open curve. */
 const SPLINE_STEPS = 8;
 
 export type Primitive =
@@ -20,7 +20,13 @@ export type Primitive =
   | { readonly kind: 'circle'; readonly center: Vec2; readonly radius: number }
   | { readonly kind: 'ellipse'; readonly center: Vec2; readonly radiusX: number; readonly radiusY: number }
   | { readonly kind: 'polyline'; readonly points: Vec2[]; readonly closed: boolean }
-  | { readonly kind: 'chains'; readonly chains: Chain[] };
+  | { readonly kind: 'chains'; readonly chains: Chain[]; readonly evenOdd: boolean };
+
+/** Whole-import work budget: Σ n² of the region validity checks (quadratic each); past it outlines stay unvalidated closed polylines. */
+export interface RegionBudget {
+  pairs: number;
+}
+export const REGION_PAIR_BUDGET = 200_000_000;
 
 export interface Appearance {
   readonly layerId: string;
@@ -72,7 +78,7 @@ function openChain(chain: Chain, look: Appearance): Emitted[] {
   };
   const flushBeziers = (): void => {
     if (beziers.length >= 2)
-      out.push({ entity: make('spline', { points: [...beziers], closed: false }, look), label: 'spline (Bézier, sampled)' });
+      out.push({ entity: make('spline', { points: [...beziers], closed: false }, look), label: 'spline (curve, sampled)' });
     beziers.length = 0;
   };
   for (const piece of chain.curves) {
@@ -83,7 +89,7 @@ function openChain(chain: Chain, look: Appearance): Emitted[] {
       continue;
     }
     flushLines();
-    if (piece.type === 'bezier') {
+    if (piece.type === 'bezier' || piece.type === 'ellipse') {
       if (beziers.length === 0) beziers.push(piece.points[0]);
       for (let k = 1; k <= SPLINE_STEPS; k++) {
         const [x, y] = segmentPoint(piece, k / SPLINE_STEPS);
@@ -106,16 +112,38 @@ const polylineOf = (points: Vec2[], look: Appearance, label: string): Emitted =>
 });
 
 /** One closed outline on its own: a closed polyline (straight pieces) or a one-loop region with exact curves. */
-function closedChain(chain: Chain, look: Appearance): Emitted[] {
+function closedChain(chain: Chain, look: Appearance, env: Env): Emitted[] {
   if (lineOnly(chain))
     return chain.curves.length >= 3 ? [polylineOf(startPoints(chain.curves), look, 'closed polyline')] : openChain(chain, look);
-  return regionOf([chain], look) ?? [polylineOf(sampleProfile(chain.curves), look, 'closed polyline (curves flattened)')];
+  return regionOf([chain], look, env) ?? [polylineOf(sampleProfile(chain.curves), look, 'closed polyline (curves flattened)')];
+}
+
+/** Per-import context of the emitters. */
+interface Env {
+  readonly budget: RegionBudget;
+  /** `fill-rule="evenodd"`: any nesting is a valid region; the default `nonzero` needs each nested loop to wind against its container. */
+  readonly evenOdd: boolean;
+}
+
+/** Nonzero fill: a loop inside another is a hole only when it winds the other way (even depth = same way as the outermost). */
+function holesAreOpposite(loops: readonly Vec2[][]): boolean {
+  const depths = loopDepths(loops);
+  return loops.every((loop, i) => {
+    const depth = depths[i] as number;
+    if (depth === 0) return true;
+    const probe = loop[0] as Vec2;
+    return loops.every(
+      (other, j) => j === i || depths[j] !== depth - 1 || !pointInPolygon(probe, other) || signedArea(other) * signedArea(loop) < 0,
+    );
+  });
 }
 
 /** A region of the closed chains (largest loop first, exact curves kept), or null when they are not a valid even-odd region. */
-function regionOf(chains: readonly Chain[], look: Appearance): Emitted[] | null {
+function regionOf(chains: readonly Chain[], look: Appearance, env: Env): Emitted[] | null {
   const loops = chains.map((chain) => (lineOnly(chain) ? startPoints(chain.curves) : sampleProfile(chain.curves)));
-  if (loops.reduce((sum, loop) => sum + loop.length, 0) > MAX_REGION_POINTS) return null;
+  const points = loops.reduce((sum, loop) => sum + loop.length, 0);
+  if (points > MAX_REGION_POINTS || env.budget.pairs + points * points > REGION_PAIR_BUDGET) return null;
+  env.budget.pairs += points * points;
   const order = loops.map((_, i) => i).sort((a, b) => polygonArea(loops[b] as Vec2[]) - polygonArea(loops[a] as Vec2[]));
   const sorted = order.map((i) => loops[i] as Vec2[]);
   if (
@@ -125,20 +153,21 @@ function regionOf(chains: readonly Chain[], look: Appearance): Emitted[] | null 
     ) !== null
   )
     return null;
+  if (!env.evenOdd && !holesAreOpposite(sorted)) return null;
   const curves = order.map((i) => (chains[i] as Chain).curves);
   return [{ entity: make('region', { loops: sorted, curves }, look), label: 'region' }];
 }
 
-function chainsEntities(chains: readonly Chain[], look: Appearance): Emitted[] {
+function chainsEntities(chains: readonly Chain[], look: Appearance, env: Env): Emitted[] {
   const closed = chains.filter((chain) => chain.closed);
   const open = chains.filter((chain) => !chain.closed);
   const curved = closed.some((chain) => !lineOnly(chain));
-  const grouped = closed.length >= 2 || curved ? regionOf(closed, look) : null;
-  return [...open.flatMap((chain) => openChain(chain, look)), ...(grouped ?? closed.flatMap((chain) => closedChain(chain, look)))];
+  const grouped = closed.length >= 2 || curved ? regionOf(closed, look, env) : null;
+  return [...open.flatMap((chain) => openChain(chain, look)), ...(grouped ?? closed.flatMap((chain) => closedChain(chain, look, env)))];
 }
 
 /** Entities of one imported shape (none for an empty / degenerate one). */
-export function primitiveEntities(primitive: Primitive, look: Appearance): Emitted[] {
+export function primitiveEntities(primitive: Primitive, look: Appearance, budget: RegionBudget): Emitted[] {
   switch (primitive.kind) {
     case 'line':
       return [{ entity: make('line', { start: primitive.start, end: primitive.end }, look), label: 'line' }];
@@ -170,6 +199,6 @@ export function primitiveEntities(primitive: Primitive, look: Appearance): Emitt
         },
       ];
     case 'chains':
-      return chainsEntities(primitive.chains, look);
+      return chainsEntities(primitive.chains, look, { budget, evenOdd: primitive.evenOdd });
   }
 }

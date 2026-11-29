@@ -49,7 +49,30 @@ const svgBuild = (records: number): string =>
   );
 const svgNest = (depth: number): string =>
   `<svg ${SVG_NS}>` + '<g transform="scale(1.01)">'.repeat(depth) + '<line x2="1"/>' + '</g>'.repeat(depth) + '</svg>';
+const svgOverflow = `<svg ${SVG_NS}><g transform="scale(1e300)"><rect width="1e10" height="1"/><circle r="1e10"/><ellipse rx="1e10" ry="1"/><path d="M0 0 C 1e10 0 1e10 1e10 0 1e10 Z"/></g></svg>`;
+const svgArcBomb = (): string =>
+  `<svg ${SVG_NS}><path d="` +
+  Array.from(
+    { length: 2000 },
+    (_, k) => `M ${k % 100} ${Math.floor(k / 100)}` + ' A 50 30 0 1 1 100 0 A 50 30 0 1 1 0 0'.repeat(31) + ' Z',
+  ).join(' ') +
+  '"/></svg>';
+
+/** Runs import_svg and fails (throws) when any created entity carries a non-finite number. */
+function importSvgFinite(text: string): unknown {
+  const result = execute(createEmptyDocument(), 'import_svg', { text });
+  const stack: unknown[] = result.affected.map((id) => result.document.entities[id]);
+  while (stack.length > 0) {
+    const value = stack.pop();
+    if (typeof value === 'number' && !Number.isFinite(value)) throw new Error('import_svg created a non-finite number');
+    if (typeof value === 'object' && value !== null) stack.push(...Object.values(value));
+  }
+  return result;
+}
+
 const svgExtras = [
+  { name: 'svg: overflowing transforms (finite entities only)', input: () => svgOverflow },
+  { name: 'svg: 2000 subpaths of 62 elliptic arcs (bounded work)', input: svgArcBomb },
   { name: 'svg: huge path of unterminated numbers', input: () => `<svg ${SVG_NS}><path d="M` + '1e'.repeat(200_000) + '"/></svg>' },
   { name: 'svg: arc flags without separators', input: () => `<svg ${SVG_NS}><path d="M0 0` + 'a1 1 0 1150 0'.repeat(50_000) + '"/></svg>' },
   { name: 'svg: many NaN / hex numbers', input: () => `<svg ${SVG_NS}><polyline points="` + 'NaN,0x1 '.repeat(100_000) + '"/></svg>' },
@@ -93,7 +116,7 @@ export const XML_READERS: readonly HostileReader[] = [
     build: svgBuild,
     nest: svgNest,
     extra: [...xmlExtras, ...svgExtras],
-    read: (input) => execute(createEmptyDocument(), 'import_svg', { text: asText(input) }),
+    read: (input) => importSvgFinite(asText(input)),
     accepts: (result) => (result as { affected: string[] }).affected.length > 0,
   },
   {

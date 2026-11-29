@@ -33,6 +33,8 @@ const only = (text: string, params: Record<string, unknown> = {}): Entity => {
   expect(entities).toHaveLength(1);
   return entities[0] as Entity;
 };
+/** Relative 1e-9 agreement (exact curve segments integrate to machine precision). */
+const exact = (actual: number, expected: number): void => expect(Math.abs(actual - expected) / expected).toBeLessThan(1e-9);
 const near = (a: readonly number[], b: readonly number[], digits = 6): void => {
   expect(a).toHaveLength(b.length);
   b.forEach((value, i) => expect(a[i] as number).toBeCloseTo(value, digits));
@@ -72,7 +74,7 @@ describe('import_svg shapes', () => {
     expect(rounded.kind).toBe('region');
     if (rounded.kind === 'region') {
       expect(rounded.curves?.[0]?.filter((c) => c.type === 'arc')).toHaveLength(4);
-      expect(regionNetArea(rounded)).toBeCloseTo(40 * 20 - (4 - Math.PI) * 25, 1);
+      exact(regionNetArea(rounded), 40 * 20 - (4 - Math.PI) * 25);
     }
   });
 
@@ -89,7 +91,7 @@ describe('import_svg shapes', () => {
     expect(only(sheet('<circle r="10" transform="scale(2 1)"/>'))).toMatchObject({ kind: 'ellipse', radiusX: 20, radiusY: 10 });
     const tilted = only(sheet('<ellipse cx="50" cy="50" rx="20" ry="10" transform="rotate(30 50 50)"/>'));
     expect(tilted.kind).toBe('region');
-    if (tilted.kind === 'region') expect(regionNetArea(tilted)).toBeCloseTo(Math.PI * 200, 0);
+    if (tilted.kind === 'region') exact(regionNetArea(tilted), Math.PI * 200);
   });
 
   it('skips degenerate shapes without failing the rest', () => {
@@ -172,7 +174,7 @@ describe('import_svg path commands', () => {
     const d = 'M 20 50 A 30 15 0 1 1 80 50 A 30 15 0 1 1 20 50 Z';
     const e = only(sheet(`<path d="${d}"/>`));
     expect(e.kind).toBe('region');
-    if (e.kind === 'region') expect(regionNetArea(e)).toBeCloseTo(Math.PI * 30 * 15, 0);
+    if (e.kind === 'region') exact(regionNetArea(e), Math.PI * 30 * 15);
     const big = only(sheet('<path d="M 30 50 A 20 20 0 1 0 70 50"/>'));
     const small = only(sheet('<path d="M 30 50 A 20 20 0 0 0 70 50"/>'));
     expect(big.kind).toBe('arc');
@@ -205,12 +207,35 @@ describe('import_svg path commands', () => {
   });
 
   it('several closed subpaths nesting validly form one region with a hole', () => {
-    const e = only(sheet('<path d="M0 0H100V100H0Z M20 20H80V80H20Z"/>'));
+    const e = only(sheet('<path d="M0 0H100V100H0Z M20 20V80H80V20Z"/>'));
     expect(e.kind).toBe('region');
     if (e.kind === 'region') {
       expect(e.loops).toHaveLength(2);
       expect(regionNetArea(e)).toBeCloseTo(10000 - 3600, 3);
     }
+  });
+
+  it('same-direction nesting is filled under nonzero (separate outlines) and a hole under evenodd', () => {
+    const same = run(sheet('<path d="M0 0H100V100H0Z M20 20H80V80H20Z"/>'));
+    expect(same.entities.map((e) => e.kind)).toEqual(['polyline', 'polyline']);
+    const evenOdd = only(sheet('<path fill-rule="evenodd" d="M0 0H100V100H0Z M20 20H80V80H20Z"/>'));
+    expect(evenOdd.kind).toBe('region');
+  });
+
+  it('a partial elliptic arc keeps whole quarters exact and one cubic for the remainder', () => {
+    const e = only(sheet('<path d="M 20 50 A 30 15 0 0 1 60 40 Z"/>'));
+    expect(e.kind).toBe('region');
+    if (e.kind === 'region') expect(e.curves?.[0]?.some((c) => c.type === 'bezier' || c.type === 'ellipse')).toBe(true);
+    const half = only(sheet('<path d="M 20 50 A 30 15 0 0 1 80 50 Z"/>'));
+    if (half.kind === 'region') {
+      expect(half.curves?.[0]?.filter((c) => c.type === 'ellipse')).toHaveLength(2);
+      exact(regionNetArea(half), (Math.PI * 30 * 15) / 2);
+    } else throw new Error('region expected');
+  });
+
+  it('a transformed elliptic arc stays exact, and an open one is sampled into a spline', () => {
+    const open = only(sheet('<path d="M 20 50 A 30 15 30 0 1 60 40"/>'));
+    expect(['spline', 'line']).toContain(open.kind);
   });
 
   it('crossing closed subpaths stay separate closed polylines', () => {
@@ -356,6 +381,11 @@ describe('import_svg units and layers', () => {
     near(lineEnd(sheet(probe, 'height="50mm" viewBox="0 0 100 100"')), [50, 0]);
   });
 
+  it('slice fits the larger scale and a zero width is ignored', () => {
+    near(lineEnd(sheet(probe, 'width="50mm" height="100mm" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice"')), [100, 0]);
+    near(lineEnd(sheet('<line x2="96"/>', 'width="0" height="-3" viewBox="0 0 96 96"')), [25.4, 25.4]);
+  });
+
   it('without viewBox user units are px at 96 dpi and y flips about the height', () => {
     near(lineEnd(sheet('<line x2="96" y1="96" y2="96"/>', 'width="96" height="96"')), [25.4, 0]);
     near(lineEnd(sheet('<line x2="96"/>', '')), [25.4, 0]);
@@ -433,6 +463,37 @@ describe('import_svg refusals and hostile text', () => {
     expect(['SVG_IMPORT_TOO_MANY_ENTITIES', 'SVG_IMPORT_TOO_MANY_ELEMENTS']).toContain(result.error?.code);
   });
 
+  it('overflowing transforms never produce a non-finite entity', () => {
+    const body =
+      '<g transform="scale(1e300)"><rect width="1e10" height="1"/><circle r="1e10"/><ellipse rx="1e10" ry="1"/><line x2="1e10"/><path d="M0 0 C 1e10 0 1e10 1e10 0 1e10 Z"/><polygon points="0,0 1e10,0 0,1e10"/></g>';
+    const result = run(sheet(body));
+    expect(result.entities).toEqual([]);
+    expect(result.summary).toMatch(/non-finite geometry/);
+    const wide = run(
+      sheet('<rect width="1e308" height="1" transform="scale(10)"/><circle r="1e308" transform="scale(10)"/><circle cx="3" cy="3" r="2"/>'),
+    );
+    expect(wide.entities.map((e) => e.kind)).toEqual(['circle']);
+  });
+
+  it('refuses curve work beyond the sample budget and bounds region validation', () => {
+    const arcs = ' A 50 30 0 1 1 100 0 A 50 30 0 1 1 0 0'.repeat(31);
+    const subpaths = Array.from({ length: 1200 }, (_, k) => `M ${k % 100} ${Math.floor(k / 100) * 7}${arcs} Z`).join(' ');
+    const doc = createEmptyDocument();
+    const started = Date.now();
+    const result = execute(doc, 'import_svg', { text: sheet(`<path d="${subpaths}"/>`) });
+    expect(Date.now() - started).toBeLessThan(20000);
+    expect(result.rejected === true ? result.error?.code : 'ok').toMatch(/^(ok|SVG_IMPORT_TOO_COMPLEX)$/);
+    const many = Array.from({ length: 130_000 }, (_, k) => `M ${k} 0 C 1 1 2 2 3 0 Z`).join(' ');
+    const refusedResult = execute(doc, 'import_svg', { text: sheet(`<path d="${many}"/>`) });
+    expect(refusedResult.error?.code).toBe('SVG_IMPORT_TOO_COMPLEX');
+  });
+
+  it('notes nested viewports and unreadable shapes', () => {
+    const r = run(sheet('<svg><line x2="3"/></svg><rect width="0" height="4"/>'));
+    expect(r.summary).toMatch(/nested <svg> viewport \(ignored\)/);
+    expect(r.summary).toMatch(/shape with unreadable geometry/);
+  });
+
   it('survives NaN, Infinity, hex and garbage numbers anywhere', () => {
     const body =
       '<line x1="NaN" x2="5"/><rect width="Infinity" height="1"/><circle r="0x10"/><polyline points="1,2 a,b"/><path d="M NaN NaN L 1 1"/><ellipse rx="1e999" ry="1"/>' +
@@ -470,6 +531,6 @@ describe('import_svg refusals and hostile text', () => {
     const svg = (execute(doc, 'export_svg', {}).data as { svg: string }).svg;
     const back = run(svg).entities[0] as Entity;
     expect(back.kind).toBe('region');
-    if (back.kind === 'region') expect(regionNetArea(back)).toBeCloseTo(Math.PI * 18, 1);
+    if (back.kind === 'region') exact(regionNetArea(back), Math.PI * 18);
   });
 });

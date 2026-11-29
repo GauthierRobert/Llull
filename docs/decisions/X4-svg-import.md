@@ -1,7 +1,7 @@
 # X4 — `import_svg`: SVG paths and shapes to 2D entities
 
 Status: built. Backlog item X4 (2D drafting). The mirror of `export_svg` (X3); STL / OBJ stay `import_mesh_file`. Core command `import_svg`
-(`packages/core/src/commands/exchange/importSvg.ts`, readers `svg*.ts`), toolset `building` next to `import_dxf`.
+(`packages/core/src/commands/exchange/importSvg.ts`, readers `svg*.ts`), toolset `exchange`, next to `import_dxf`.
 
 ## Mapping
 
@@ -19,8 +19,7 @@ Status: built. Backlog item X4 (2D drafting). The mirror of `export_svg` (X3); S
 | several closed subpaths of one path                                  | one `region` (even-odd holes) when they nest validly, else separate closed outlines                      |
 | open run of Béziers                                                  | `spline` through 8 samples per piece (approximate: llull has no Bézier entity)                           |
 
-Elliptical arcs are split into pieces of at most a quarter turn (control handle 4/3·tan(δ/4)); an affine transform of a Bézier is exact, so
-rotation, skew and non-uniform scale keep the curve exact. Circular arcs stay `arc` only under a similarity transform (uniform scale, rotation,
+An affine transform of an ellipse quarter or a Bézier is exact, so rotation, skew and non-uniform scale keep the curve exact. Circular arcs stay `arc` only under a similarity transform (uniform scale, rotation,
 mirror).
 
 ## Scale and axes
@@ -35,11 +34,11 @@ SVG y-down becomes y-up about the viewBox bottom (the height without a viewBox),
 Text goes through `@lib/xmlRead` (no DOCTYPE, no entities, no recursion). Limits and their codes (document unchanged on refusal):
 size 20 M characters (`SVG_IMPORT_TOO_LARGE`), nesting 64 (`SVG_IMPORT_TOO_DEEP`), 200 000 elements or 500 000 visits incl. expanded `<use>`
 (`SVG_IMPORT_TOO_MANY_ELEMENTS`), 2 M path commands in total (`SVG_IMPORT_TOO_MANY_PATH_COMMANDS`), 20 000 shapes
-(`SVG_IMPORT_TOO_MANY_ENTITIES`); also `SVG_IMPORT_DTD_FORBIDDEN`, `SVG_IMPORT_MALFORMED_XML`, `SVG_IMPORT_NOT_SVG`. Malformed path data keeps
+(`SVG_IMPORT_TOO_MANY_ENTITIES`, checked while building), 2 M curve sample points over all outlines (`SVG_IMPORT_TOO_COMPLEX`); also `SVG_IMPORT_DTD_FORBIDDEN`, `SVG_IMPORT_MALFORMED_XML`, `SVG_IMPORT_NOT_SVG`. Region validity checks are quadratic per outline: each is capped at 4000 points and all together at a Σn² budget of 2·10⁸; past it, outlines stay unvalidated closed polylines (no refusal). Malformed path data keeps
 the valid part (the SVG error rule) and is counted in the summary.
 
 Skipped and named in the summary: `text`, `image`, `foreignObject`, `switch`, unknown elements, elements with a malformed `transform`,
-unresolvable / too deep `<use>`; `clip-path` is noted (the shape is imported unclipped); `display:none` subtrees and `defs` / `symbol` /
+unresolvable / too deep `<use>`; `clip-path` is noted (the shape is imported unclipped); nested `<svg>` viewports are ignored (noted), shapes with unreadable or non-finite geometry are noted; `display:none` subtrees and `defs` / `symbol` /
 `pattern` / `marker` / gradients / `clipPath` / `mask` contents are not drawn. Colour: stroke, else fill (`#rgb`, `#rrggbb`, `rgb()`);
 inherited down groups. `layersFromGroups` puts each top-level `<g id>` (or `inkscape:label`) on a layer of that name.
 
