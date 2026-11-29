@@ -5,7 +5,7 @@ import { deserializeDocument, serializeDocument } from '@core/commands/persisten
 import type { CadDocument } from '@core/model/types';
 import { execute } from '@core/commands/registry';
 import { expectSignedReplayFollowsHistory } from '../../helpers/signedReplay';
-import { signedPlantDoc, signingContext } from '../../helpers/signedPlantDoc';
+import { AT, signedPlantDoc, signingContext } from '../../helpers/signedPlantDoc';
 
 describe('approve_pipe_spec follows the history', () => {
   it('suppress / delete / unsuppress / squash: the approval is stamped, kept while live and dropped with its step', () => {
@@ -80,5 +80,15 @@ describe('issue_isometric follows the history', () => {
       doc.featureHistory.find((s) => s.name === 'issue_isometric')?.id,
     ]);
     expect(Object.keys(deleted.document.plant?.fabrication?.issues ?? {})).toEqual([]);
+  });
+
+  it('a replayed step whose line exists but cannot be read is the real refusal, not "re-applies nothing"', () => {
+    const doc = signedPlantDoc();
+    const piping = { lines: { 'L-101': { id: 'L-101' } }, runs: {}, runOrder: [] };
+    const unreadable = { ...doc, plant: { ...doc.plant, piping } } as unknown as CadDocument;
+    const params = { lineId: 'L-101', revision: 'A', purpose: 'for_construction', at: AT, confirmation: { verified: true } };
+    const result = execute(unreadable, 'issue_isometric', params, { ...signingContext, replaying: true });
+    expect(result.error?.code).toBe('ISO_NO_PIPING');
+    expect((result.data as { notReapplied?: unknown } | undefined)?.notReapplied).toBeUndefined();
   });
 });

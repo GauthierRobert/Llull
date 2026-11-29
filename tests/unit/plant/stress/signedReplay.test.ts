@@ -58,4 +58,18 @@ describe('approve_pipe_stress follows the history (carry)', () => {
     const replayed = execute(stripped as unknown as CadDocument, 'replay_history', {}, ctx).document;
     expect(replayed.plant?.stress?.models[id]?.approval).toEqual(legacy);
   });
+
+  it('a legacy approval survives deleting its approve step (the documented limit: nothing ties it to a step)', () => {
+    const { doc, id } = approved();
+    const model = doc.plant?.stress?.models[id];
+    const { stepKey: _stamp, ...legacy } = model?.approval ?? ({} as never);
+    const stripped = {
+      ...doc,
+      plant: { ...doc.plant, stress: { ...doc.plant?.stress, models: { [id]: { ...model, approval: legacy } } } },
+    } as unknown as CadDocument;
+    const step = stripped.featureHistory.find((candidate) => candidate.name === 'approve_pipe_stress');
+    const deleted = execute(stripped, 'delete_step', { stepId: step?.id ?? '' }, ctx);
+    expect(deleted.error, deleted.summary).toBeUndefined();
+    expect(deleted.document.plant?.stress?.models[id]?.approval).toEqual(legacy);
+  });
 });

@@ -52,6 +52,12 @@ export function expectSignedReplayFollowsHistory(
   expect(record(restored.document)).toBeUndefined();
   // a step that mints a step-scoped id of its own (e.g. issue_isometric) cannot be merged: squash refuses a merge that renumbers it
   if (options.squash !== false) expectSquashKeepsRecord(signed, stepId, record, ctx);
+  else {
+    const refused = execute(signed, 'squash_steps', { fromStepId: stepId, toStepId: stepId }, ctx);
+    expect(refused.document.featureHistory).toEqual(signed.featureHistory);
+    expect(refused.summary).not.toContain('merged into');
+    expect(record(refused.document)).toEqual(record(signed));
+  }
   return { suppressed: suppressed.document, deleted: deleted.document, restored: restored.document };
 }
 

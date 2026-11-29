@@ -57,3 +57,8 @@ so they have no such seed.
   the pre-SIG-REPLAY behaviour.
 - **Squash** keeps the merged keys live only through `mergedStepKeys`; a file whose merged step lost that list behaves as if the later steps of
   the range were deleted (their records drop on the next regeneration).
+- **Self-asserted ledgers** (SIG-REPLAY-b): the stress approval, `plant.spec.approvals` and `plant.fabrication.issueLedger` store no signature, so a crafted ledger entry plus a recorded `{ verified: true }` step re-applies on replay (the scan and reliability ledgers re-check their signatures through the port). Re-binding them to a signature is a separate task.
+
+## Open questions
+
+- Unsuppressing `approve_pipe_stress` reports no pending re-sign (the approval is re-attached by the carry after the steps). It fails closed (the model stays unapproved); a follow-up could list the dropped model ids in the history command's summary.

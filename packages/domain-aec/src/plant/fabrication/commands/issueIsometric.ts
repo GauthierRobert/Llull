@@ -70,8 +70,12 @@ export const issueIsometric = defineCommand({
   }),
   run: (doc, params, ctx): CommandResult => {
     const analysis = analyseLine(doc, 'issue_isometric', params.lineId);
-    if (replayedWithoutIssue(doc, ctx, params, isAnalysis(analysis) ? analysis.lineId : undefined))
-      return notReapplied(doc, 'issue_isometric', params.lineId);
+    // an unreadable line (any other refusal) stays the real refusal; only a line that no longer exists re-applies nothing
+    const lineGone = !isAnalysis(analysis) && analysis.error?.code === 'ISO_LINE_NOT_FOUND';
+    if (isAnalysis(analysis) || lineGone) {
+      if (replayedWithoutIssue(doc, ctx, params, isAnalysis(analysis) ? analysis.lineId : undefined))
+        return notReapplied(doc, 'issue_isometric', params.lineId);
+    }
     if (!isAnalysis(analysis)) return analysis;
     const fabrication = getFabrication(doc);
     const paper = fabrication.isometrics?.[analysis.lineId]?.paper ?? 'A3';
