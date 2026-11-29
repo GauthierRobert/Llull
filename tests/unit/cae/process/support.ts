@@ -147,22 +147,28 @@ export interface FrdSet {
   /** Uniform szz stress (MPa) and a displacement uz of every node. */
   readonly szz: number;
   readonly uz: number;
+  /** Displacement uz of a node at (x, y, z) instead of the uniform `uz` (a beam bending along x). */
+  readonly uzAt?: (x: number, y: number, z: number) => number;
 }
 
 /** frd text of `sets`: per set a DISP and a STRESS block at every node of `mesh` (uniform fields, CalculiX 12-column layout). */
 export function amFrd(mesh: FeMeshArtifact, sets: readonly FrdSet[]): string {
   const ids = mesh.nodes.map((node) => node[0]);
-  const block = (name: string, components: readonly string[], row: () => number[]): string[] => [
+  const coordinates = new Map(mesh.nodes.map((node) => [node[0], node] as const));
+  const block = (name: string, components: readonly string[], row: (node: number) => number[]): string[] => [
     ` -4  ${name.padEnd(8, ' ')}${String(components.length).padStart(5, ' ')}    1`,
     ...components.map((component, index) => ` -5  ${component.padEnd(8, ' ')}    1    1    ${index + 1}    0`),
-    ...ids.map((node) => ` -1${String(node).padStart(10, ' ')}${row().map(cell).join('')}`),
+    ...ids.map((node) => ` -1${String(node).padStart(10, ' ')}${row(node).map(cell).join('')}`),
     ' -3',
   ];
   return sets
     .flatMap((set, index) => [
       `    1PSTEP                         ${index + 1}           1           ${set.step}`,
       `  100CL  ${String(101 + index).padStart(3, ' ')}${set.time.toPrecision(10).padStart(12, ' ')}${String(ids.length).padStart(12, ' ')}                     0    ${set.step}           1`,
-      ...block('DISP', ['D1', 'D2', 'D3'], () => [0, 0, set.uz]),
+      ...block('DISP', ['D1', 'D2', 'D3'], (node) => {
+        const at = coordinates.get(node);
+        return [0, 0, set.uzAt === undefined || at === undefined ? set.uz : set.uzAt(at[1], at[2], at[3])];
+      }),
       ...block('STRESS', ['SXX', 'SYY', 'SZZ', 'SXY', 'SYZ', 'SZX'], () => [0, 0, set.szz, 0, 0, 0]),
     ])
     .join('\n');

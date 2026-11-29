@@ -3,6 +3,8 @@
 import { commandCatalog } from '@core/commands/schema';
 import { checkProcess } from './checkProcessCommand';
 import { springbackCompensation } from './compensationCommand';
+import { checkAmOverhang } from './overhangCommand';
+import { processReport } from './reportCommand';
 import { addReleaseStep } from './releaseCommand';
 import { amBuildSetup } from './setup';
 import { springbackCalc } from './springbackCommand';
@@ -15,4 +17,6 @@ export const processCommands = commandCatalog(
   springbackCalc,
   springbackCompensation,
   checkProcess,
+  checkAmOverhang,
+  processReport,
 );
