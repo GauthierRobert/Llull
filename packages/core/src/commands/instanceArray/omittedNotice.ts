@@ -8,13 +8,6 @@ import type { CadDocument } from '../../model/types';
 import type { CommandResult } from '../types';
 
 export const ARRAY_UNAWARE_COMMANDS: ReadonlySet<string> = new Set([
-  'export_gltf',
-  'export_obj',
-  'export_stl',
-  'export_3mf',
-  'export_step_ap242',
-  'export_iges',
-  'export_code',
   'check_clashes',
   'bill_of_materials',
   'fit_view',

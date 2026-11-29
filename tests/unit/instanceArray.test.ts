@@ -271,11 +271,6 @@ describe('float64 base64 codec', () => {
 describe('surfaces that do not read instance arrays say so', () => {
   const withArray = (): CadDocument => apply(withBolt(), 'add_instance_array', GRID);
   const SURFACES: readonly (readonly [string, Record<string, unknown>])[] = [
-    ['export_gltf', {}],
-    ['export_obj', {}],
-    ['export_stl', {}],
-    ['export_3mf', {}],
-    ['export_code', { language: 'cadquery' }],
     ['check_clashes', {}],
     ['bill_of_materials', {}],
     ['fit_view', {}],
@@ -298,9 +293,9 @@ describe('surfaces that do not read instance arrays say so', () => {
     const done = { document: doc, summary: 'done.', affected: [] };
     for (const name of ARRAY_UNAWARE_COMMANDS)
       expect(withOmittedArraysNotice(doc, name, done).summary).toContain('(12 members) not included');
-    expect(withOmittedArraysNotice(doc, 'export_gltf', { ...done, rejected: true }).summary).toBe('done.');
+    expect(withOmittedArraysNotice(doc, 'check_clashes', { ...done, rejected: true }).summary).toBe('done.');
     expect(withOmittedArraysNotice(doc, 'render_stats', done).summary).toBe('done.');
-    expect(withOmittedArraysNotice(withBolt(), 'export_gltf', done).summary).toBe('done.');
+    expect(withOmittedArraysNotice(withBolt(), 'check_clashes', done).summary).toBe('done.');
     expect([...ARRAY_UNAWARE_COMMANDS].every((name) => getCommand(name) !== undefined)).toBe(true);
   });
 

@@ -22,6 +22,7 @@ const FILE_EXTENSIONS: Readonly<Record<CodeLanguage, string>> = { cadquery: 'py'
  * @affects nothing — read-only; document returned unchanged, affected:[]
  * @invariant data.text regenerates the document's 3D solids; data.source tells whether it came from the feature history ('history',
  *   parametric) or the current geometry ('snapshot')
+ * @invariant instance arrays: every member is lowered as an instance (one placed solid per component child, all four emitters); over 2000 members none is written and a note says so
  * @failure unknown language -> no-op with summary, affected:[]
  * @invariant kernel-optional: exact recipes are lowered with the kernel (buildFeatureProgram) when present, as meshes otherwise
  */

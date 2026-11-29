@@ -61,7 +61,7 @@ export interface ScenePart {
   readonly placement?: { readonly position: Vec3; readonly rotation: Vec3 };
 }
 
-function appearanceOf(doc: CadDocument, entity: Entity, inherited?: string): PartAppearance {
+export function appearanceOf(doc: CadDocument, entity: Entity, inherited?: string): PartAppearance {
   const material = doc.materials[entity.materialId ?? inherited ?? ''];
   if (material !== undefined) {
     const { name, color, metalness, roughness, finish } = material;
@@ -84,7 +84,7 @@ function faceColorGroups(solid: Entity): Map<string | undefined, number[]> | nul
 }
 
 /** The parts of one 3D solid: itself, or one per face colour of a mesh solid; its triangles are in the frame the solid is placed in. */
-function partsOfSolid(name: string, entityId: string, solid: Entity, appearance: PartAppearance): ScenePart[] {
+export function partsOfSolid(name: string, entityId: string, solid: Entity, appearance: PartAppearance): ScenePart[] {
   const tris = solidTriangles(solid);
   if (tris.length === 0) return [];
   const localTris = localTriangles(solid);

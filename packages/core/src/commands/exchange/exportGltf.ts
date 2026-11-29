@@ -10,10 +10,13 @@ import { exportAssetRefusal } from '../mesh/meshCommon';
 import { exportRefusal, report } from '../noop';
 import { confirmExportControlled, defineCommand, z } from '../schema';
 import { uint8ArrayToBase64 } from '../../lib/base64';
+import { appendAll } from '../../lib/appendAll';
 import { collectExportParts, exportSummary, withFullResolution } from '../../geometry/entityTriangles';
 import type { CadDocument } from '../../model/types';
 import { toMetres } from '../../model/units';
+import { arrayBudgetRefusal, arrayExportNote, coveredMembers, expandInstanceArrays, isExpansion } from './arrayMembers';
 import { entityIdsField } from './exportFormats';
+import { arrayBuckets, bucketable, withPrototypeProbes } from './gltfArrays';
 import { type GroupOf, type InstanceBucket, type ScenePart, buildGltfScene, collectDecalParts, collectSceneParts } from './gltfScene';
 
 /** Align a byte length to a 4-byte boundary (glTF chunk requirement). */
@@ -154,14 +157,33 @@ export const exportGltf = defineCommand({
     const { entityIds, binary = false, instancing = 'expand' } = params;
     const refused = exportRefusal(doc, 'export_gltf', 'gltf', params.confirmExportControlled, ctx);
     if (refused !== null) return refused;
-    const collected = collectExportParts(doc, entityIds, (ctx ?? currentContext()).meshAssets);
+    const { meshAssets } = ctx ?? currentContext();
+    const gpu = instancing === 'gpu';
+    const expansion = expandInstanceArrays(doc, entityIds, 'export_gltf', meshAssets, gpu ? { exclude: bucketable } : {});
+    if (!isExpansion(expansion)) return expansion;
+    const collected = collectExportParts(expansion.doc, expansion.entityIds, meshAssets);
     const unreadable = exportAssetRefusal(doc, 'export_gltf', collected.unreadable);
     if (unreadable !== null) return unreadable;
+    const covered = new Map(gpu ? [...coveredMembers(doc, entityIds).wanted].filter(([array]) => bucketable(array)) : []);
+    const coveredMemberCount = [...covered.values()].reduce((sum, indices) => sum + indices.size, 0);
+    const overBudget = arrayBudgetRefusal(
+      doc,
+      'export_gltf',
+      coveredMemberCount,
+      0,
+      [...covered.keys()].map((array) => array.id),
+    );
+    if (overBudget !== null) return overBudget;
+    const probes = withPrototypeProbes(expansion.doc, covered);
+    const probed = collectExportParts(probes.doc, probes.ids, meshAssets);
+    const unreadableArrays = exportAssetRefusal(doc, 'export_gltf', probed.unreadable);
+    if (unreadableArrays !== null) return unreadableArrays;
     const ids = collected.parts.map((part) => part.id);
-    const sceneDoc = withFullResolution(doc, ids, (ctx ?? currentContext()).meshAssets);
+    const sceneDoc = withFullResolution(probes.doc, [...ids, ...probes.ids], meshAssets);
     const groupOf = groupIndex(sceneDoc);
-    const sink = instancing === 'gpu' ? { buckets: [] as InstanceBucket[], groupOf } : undefined;
+    const sink = gpu ? { buckets: [] as InstanceBucket[], groupOf } : undefined;
     const sceneParts = collectSceneParts(sceneDoc, ids, sink);
+    if (sink !== undefined) appendAll(sink.buckets, arrayBuckets(sceneDoc, covered));
     const scene = buildGltfScene(sceneParts, collectDecalParts(sceneDoc, ids), groupOf, sink, toMetres(doc, 1));
     const tris = { length: sink === undefined ? collected.parts.flatMap((part) => part.tris).length : gpuTriangleCount(sceneParts, sink) };
     const counts = {
@@ -172,7 +194,12 @@ export const exportGltf = defineCommand({
     };
     const summary =
       exportSummary('export_gltf', binary ? 'glb' : 'gltf', { ...collected, tris }) +
-      ` ${scene.nodeCount} node(s), ${scene.materialCount} material(s).`;
+      ` ${scene.nodeCount} node(s), ${scene.materialCount} material(s).` +
+      arrayExportNote({
+        ...expansion,
+        arrayCount: expansion.arrayCount + covered.size,
+        memberCount: expansion.memberCount + coveredMemberCount,
+      });
     if (binary) {
       const base64 = uint8ArrayToBase64(buildGlb(scene.json, scene.bin));
       return report(doc, summary, { format: 'glb', ...counts, base64 });
