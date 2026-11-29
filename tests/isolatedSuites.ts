@@ -17,6 +17,7 @@ export const ISOLATED_SUITES: readonly string[] = [
   'tests/unit/serverConfig.test.ts',
   'tests/unit/serverFiles.test.ts',
   'tests/unit/cae/ports.test.ts',
+  'tests/unit/cae/process/sheetBends.test.ts',
   'tests/unit/implicit/meshFacts.test.ts',
   'tests/unit/mesh/fitSubdivisionBudget.test.ts',
   'tests/unit/plant/piping/convertReplaceGuard.test.ts',
