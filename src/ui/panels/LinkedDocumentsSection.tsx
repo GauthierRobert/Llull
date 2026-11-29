@@ -1,10 +1,12 @@
 // Linked documents (RV1 RV-M5): every external `.llull` placed in this document as a read-only snapshot. Presentation + param-gathering:
 // every action is one command through `dispatch` (link_document, refresh_link, embed_link, unlink_document, set_link_override).
 
-import React from 'react';
+import React, { useState } from 'react';
 import type { DocumentLink } from '@core/model/documentLink';
+import { MAX_ASSET_FILE_BYTES } from '@protocol/restProtocol';
 import { Icon } from '@ui/components/Icon';
 import { fileStem } from '@ui/chosenFile';
+import { uploadAssetFile } from '@ui/services/serverFiles';
 import { FileField } from '@ui/panels/FileField';
 import { PanelEmpty, PanelSection } from '@ui/panels/PanelParts';
 import { orderedValues } from '@ui/panels/orderedValues';
@@ -14,6 +16,54 @@ import { useSelectionSet } from '@ui/store/selectionHooks';
 
 const LLULL_ACCEPT = '.llull,.json';
 
+/** Files up to 1 MiB are linked as inline `text`; bigger ones (up to MAX_ASSET_FILE_BYTES) are uploaded to the asset store and linked by `fileKey`. */
+const LARGE_FILE_BYTES = 1024 * 1024;
+
+interface LinkSourceUpload {
+  readonly busy: boolean;
+  readonly problem: string | null;
+  /** Sends `file` as `text` (small) or uploads it and sends `fileKey` (large); `send` is one dispatch of the command. */
+  readonly submit: (file: File, send: (source: { text: string } | { fileKey: string }) => void) => void;
+}
+
+function useLinkSourceUpload(): LinkSourceUpload {
+  const [problem, setProblem] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const submit: LinkSourceUpload['submit'] = (file, send) => {
+    setProblem(null);
+    if (file.size <= LARGE_FILE_BYTES) {
+      file
+        .text()
+        .then((text) => send({ text }))
+        .catch(() => setProblem(`Could not read ${file.name}.`));
+      return;
+    }
+    if (file.size > MAX_ASSET_FILE_BYTES) {
+      setProblem(
+        `${file.name} is larger than ${MAX_ASSET_FILE_BYTES / (1024 * 1024)} MiB. Link it with the CLI: llull link_document file=<path> --app.`,
+      );
+      return;
+    }
+    setBusy(true);
+    void uploadAssetFile(file).then((result) => {
+      setBusy(false);
+      if (result.ok) send({ fileKey: result.key });
+      else setProblem(result.message);
+    });
+  };
+  return { busy, problem, submit };
+}
+
+function UploadStatus({ upload }: { upload: LinkSourceUpload }): React.ReactElement | null {
+  if (upload.busy) return <p className="panel__section-hint">Uploading to the local asset store…</p>;
+  if (upload.problem === null) return null;
+  return (
+    <p className="panel__error" role="alert">
+      {upload.problem}
+    </p>
+  );
+}
+
 /** "12,400" / "1.2 M" triangles. */
 function formatTriangles(count: number): string {
   if (count >= 1_000_000) return `${(count / 1_000_000).toFixed(1)} M tris`;
@@ -21,7 +71,7 @@ function formatTriangles(count: number): string {
   return `${count} tris`;
 }
 
-function LinkRow({ link }: { link: DocumentLink }): React.ReactElement {
+function LinkRow({ link, upload }: { link: DocumentLink; upload: LinkSourceUpload }): React.ReactElement {
   const dispatch = useStore((s) => s.dispatch);
   const select = useStore((s) => s.select);
   const selected = useSelectionSet().has(link.instanceId);
@@ -71,7 +121,7 @@ function LinkRow({ link }: { link: DocumentLink }): React.ReactElement {
           accept={LLULL_ACCEPT}
           ariaLabel={`Refresh ${link.name} from a file`}
           title="Re-read the document from a file (placement and overrides are kept)"
-          onText={(text, fileName) => dispatch('refresh_link', { linkId: link.id, text, path: fileName })}
+          onFile={(file) => upload.submit(file, (source) => dispatch('refresh_link', { linkId: link.id, ...source, path: file.name }))}
         />
         <button
           type="button"
@@ -101,6 +151,7 @@ export function LinkedDocumentsSection(): React.ReactElement {
   const dispatch = useStore((s) => s.dispatch);
   const links = useStore((s) => s.document.links);
   const linkOrder = useStore((s) => s.document.linkOrder);
+  const upload = useLinkSourceUpload();
   const list = links === undefined ? [] : orderedValues(linkOrder ?? Object.keys(links), links);
   return (
     <PanelSection title="Linked documents" count={list.length} countLabel={`${list.length} linked documents`}>
@@ -110,15 +161,18 @@ export function LinkedDocumentsSection(): React.ReactElement {
           accept={LLULL_ACCEPT}
           ariaLabel="Link a .llull document"
           title="Place another .llull file here as a read-only linked component"
-          onText={(text, fileName) => dispatch('link_document', { name: fileStem(fileName), text, path: fileName })}
+          onFile={(file) =>
+            upload.submit(file, (source) => dispatch('link_document', { name: fileStem(file.name), ...source, path: file.name }))
+          }
         />
       </div>
+      <UploadStatus upload={upload} />
       {list.length === 0 ? (
         <PanelEmpty compact icon="assembly" message="No linked documents." />
       ) : (
         <ul className="panel__list" aria-label="Linked document list">
           {list.map((link) => (
-            <LinkRow key={link.id} link={link} />
+            <LinkRow key={link.id} link={link} upload={upload} />
           ))}
         </ul>
       )}
