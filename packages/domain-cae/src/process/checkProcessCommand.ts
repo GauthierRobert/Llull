@@ -46,7 +46,15 @@ const finding = (
 function relayedFindings(doc: Parameters<typeof execute>[0], ctx: Parameters<typeof execute>[3], id: string): Finding[] {
   const result = execute(doc, 'check_sheet_metal', { id }, ctx);
   const data: unknown = result.data;
-  if (result.rejected === true || !isRecord(data) || !Array.isArray(data['findings'])) return [];
+  if (result.rejected === true || !isRecord(data) || !Array.isArray(data['findings']))
+    return [
+      finding(
+        'PRC_RELAY_FAILED',
+        'warn',
+        [id],
+        `check_sheet_metal could not be evaluated (${result.error?.code ?? 'no findings in its answer'}): the 07 radius rules were not checked`,
+      ),
+    ];
   const relayed: Finding[] = [];
   for (const raw of data['findings'] as unknown[]) {
     if (!isRecord(raw) || typeof raw['code'] !== 'string' || !RELAYED.includes(raw['code'])) continue;
@@ -72,15 +80,15 @@ function relayedFindings(doc: Parameters<typeof execute>[0], ctx: Parameters<typ
  *   bend at its inside radius), thickness, inputs, method, unverified, reviewRequired, provenance }
  * @invariant bends are read only through execute('flat_pattern'); 07 radius findings are relayed through execute('check_sheet_metal') unchanged; no springback
  *   threshold is ever defaulted (PRC_THRESHOLD_UNSET warning); unverified material values always raise PRC_MATERIAL_UNVERIFIED; the part is never modified
- * @failure unknown / non-sheet part / no bends -> PRC_NO_BENDS; 07 plugin missing -> PRC_SHEET_METAL_UNAVAILABLE; material errors ->
- *   PRC_MATERIAL_INPUT_MISSING / PRC_UNIT_INVALID / PRC_POISSON_MISSING; bad thickness -> PRC_GEOMETRY_INVALID (refusals, unchanged doc; findings are never refusals)
+ * @failure unknown / non-sheet part / no bends / malformed flat_pattern answer -> PRC_NO_BENDS; 07 plugin missing -> PRC_SHEET_METAL_UNAVAILABLE; material errors ->
+ *   PRC_MATERIAL_INPUT_MISSING / PRC_UNIT_INVALID / PRC_POISSON_MISSING; bad thickness or one disagreeing with the 07 rule -> PRC_GEOMETRY_INVALID (refusals, unchanged doc; findings are never refusals)
  */
 export const checkProcess = defineCommand({
   name: 'check_process',
   description:
     'Process check of a sheet-metal part: for every bend (read through flat_pattern) it predicts the springback with the model of springback_calc at the bend inside radius and ' +
     'reports findings: PRC_BEND_ELASTIC (warn: R_i >= E T/(2Y), the bend does not yield and springs fully back), PRC_SPRINGBACK_LARGE (warn: springback above the springbackThreshold you give), ' +
-    'PRC_THRESHOLD_UNSET (warn: no threshold given, there is no default), PRC_MATERIAL_UNVERIFIED (warn: a record value is unverified), and the 07 radius findings FTR_BEND_RADIUS_BELOW_MIN / ' +
+    'PRC_THRESHOLD_UNSET (warn: no threshold given, there is no default), PRC_MATERIAL_UNVERIFIED (warn: a record value is unverified), PRC_BEND_OUTSIDE_MODEL (warn: a hem or sharp bend gets no row), PRC_RELAY_FAILED (warn: check_sheet_metal could not run), and the 07 radius findings FTR_BEND_RADIUS_BELOW_MIN / ' +
     'FTR_BEND_RADIUS_NO_TABLE_ROW relayed from check_sheet_metal. Read-only; problems are findings, the call succeeds. material = E and yield with unit and source (or recordId + yieldProperty), ' +
     'thickness_mm optional (defaults to the 07 rule thickness). Returns data { status pass | warn | fail, findings[], rows[] }. Computed by llull, not approved: review required. ' +
     'Next: springback_compensation for tool values, check_sheet_metal for the other design rules.',
@@ -104,7 +112,17 @@ export const checkProcess = defineCommand({
     const command = 'check_process';
     const sheet = sheetBendsOf(doc, ctx, command, params.id);
     if (isBendsRefusal(sheet)) return sheet;
-    const thickness = params.material.thickness_mm ?? sheet.thickness;
+    const given = params.material.thickness_mm;
+    const thickness = given ?? sheet.thickness;
+    if (sheet.thickness !== null && given !== undefined && Math.abs(given - sheet.thickness) > 1e-9 * sheet.thickness)
+      return refusePrc(
+        doc,
+        command,
+        'PRC_GEOMETRY_INVALID',
+        `thickness_mm ${given} disagrees with the sheet rule thickness ${sheet.thickness} mm`,
+        [params.id],
+        ['material.thickness_mm'],
+      );
     const thicknessProblem = thickness === null ? null : geometryProblem({ thickness, insideRadius: 1, angleDeg: 1 });
     if (thickness === null || thicknessProblem !== null)
       return refusePrc(
@@ -132,7 +150,14 @@ export const checkProcess = defineCommand({
     const rows = sheet.bends.map((bend) =>
       springbackRow({ thickness, insideRadius: bend.insideRadius, angleDeg: bend.angleDeg }, material, bend.id),
     );
-    const findings: Finding[] = [];
+    const findings: Finding[] = sheet.outside.map((bend) =>
+      finding(
+        'PRC_BEND_OUTSIDE_MODEL',
+        'warn',
+        [params.id, bend.id],
+        `${bend.reason === 'hem' ? 'hem' : 'sharp bend'}: pure-bending springback not applicable, no row computed`,
+      ),
+    );
     for (const row of rows) {
       const ids = [params.id, row.bendId ?? ''];
       if (row.regime === 'elastic')

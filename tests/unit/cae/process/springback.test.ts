@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { execute } from '@core/commands/registry';
 import { createEmptyDocument, type CadDocument } from '@core/model/types';
-import { effectiveProperties, formedRadius, gardinerRatio, toolRadiusFor } from '@cae/process/springback';
+import { effectiveProperties, formedRadius, gardinerRatio, illConditioned, toolRadiusFor } from '@cae/process/springback';
 import { apply, data, expectRefusal } from '../../../helpers/commandAssertions';
 import { bracket } from '../../aero/sheetmetal/helpers';
 import { strengthModel } from '../marginsFixtures';
@@ -42,7 +42,7 @@ interface Compensation {
     formedRadius: number | null;
     formedAngleDeg: number | null;
   }[];
-  warnings: { code: string }[];
+  warnings: { code: string; ids: string[] }[];
   partId?: string;
   reviewRequired: boolean;
 }
@@ -108,8 +108,14 @@ describe('springback numerics (TR-PRC-01)', () => {
     expect(effectiveProperties(72000, 300, null, 'plane_strain')).toEqual({ E: 72000, Y: 300 });
   });
 
-  it('toolRadiusFor refuses a target the bracket cannot converge on', () => {
-    expect(toolRadiusFor(1e-12, 1.6, 72000, 300)).toBeNull();
+  it('toolRadiusFor names why a target has no tool radius, and solves the others', () => {
+    expect(toolRadiusFor(1e-12, 1.6, 72000, 300)).toBe('below_bracket');
+    expect(toolRadiusFor(4.8, 1.6, 72000, 300)).toBeCloseTo(4.62653839002, 9);
+  });
+
+  it('illConditioned flags R_f Y/(E T) >= 1/2', () => {
+    expect(illConditioned(4.8, 1.6, 72000, 300)).toBe(false);
+    expect(illConditioned(192, 1.6, 72000, 300)).toBe(true);
   });
 });
 
@@ -319,8 +325,24 @@ describe('springback_compensation (VC-PRC-20)', () => {
       ...compQuery,
       targets: [{ formedRadius_mm: 1e-9, formedAngle_deg: 90 }],
     });
-    expect(result.rows[0]).toMatchObject({ regime: 'elastic', toolRadius: null, toolAngleDeg: null, overbendDeg: null });
-    expect(result.warnings.map((w) => w.code)).toEqual(['PRC_BEND_ELASTIC']);
+    expect(result.rows[0]).toMatchObject({
+      regime: 'unreachable',
+      reason: 'below_bracket',
+      toolRadius: null,
+      toolAngleDeg: null,
+      overbendDeg: null,
+    });
+    expect(result.warnings.map((w) => w.code)).toEqual(['PRC_TARGET_UNREACHABLE']);
+  });
+
+  it('warns PRC_COMPENSATION_ILL_CONDITIONED for a target near the elastic limit', () => {
+    const result = data<Compensation>(createEmptyDocument(), 'springback_compensation', {
+      ...compQuery,
+      targets: [{ formedRadius_mm: 400, formedAngle_deg: 90 }],
+    });
+    expect(result.rows[0]).toMatchObject({ regime: 'plastic', illConditioned: true });
+    expect(result.warnings.map((w) => w.code)).toEqual(['PRC_COMPENSATION_ILL_CONDITIONED']);
+    close(result.rows[0]?.formedRadius as number, 400);
   });
 
   it('works plane strain and from a material record', () => {
@@ -453,5 +475,56 @@ describe('check_process (VC-PRC-50, 51, 53)', () => {
     expectRefusal(built.doc, 'check_process', { ...base, material: { thickness_mm: 1.6 } }, 'PRC_MATERIAL_INPUT_MISSING');
     expectRefusal(built.doc, 'check_process', { ...base, material: { ...material, recordId: 'x' } }, 'PRC_MATERIAL_INPUT_MISSING');
     expectRefusal(built.doc, 'check_process', { ...base, stressState: 'plane_strain' }, 'PRC_POISSON_MISSING');
+  });
+});
+
+describe('hems and sharp bends are outside the pure-bending model', () => {
+  const material = compQuery['material'] as Record<string, unknown>;
+  const withHem = (hemType: 'closed' | 'open'): { doc: CadDocument; part: string } => {
+    const built = bracket();
+    const doc = apply(built.doc, 'add_hem', {
+      id: built.part,
+      edge: { near: [0, 25, 0] },
+      hemType,
+      length: 10,
+      ...(hemType === 'open' ? { gap: 3.2 } : {}),
+    });
+    return { doc, part: built.part };
+  };
+
+  it.each(['closed', 'open'] as const)(
+    'springback_compensation keeps the real bend and reports the %s hem as PRC_BEND_OUTSIDE_MODEL',
+    (hemType) => {
+      const { doc, part } = withHem(hemType);
+      const result = data<Compensation & { warnings: { code: string; ids: string[] }[] }>(doc, 'springback_compensation', {
+        id: part,
+        material,
+        stressState: 'uniaxial',
+      });
+      expect(result.rows).toHaveLength(1);
+      close(result.rows[0]?.toolRadius as number, 4.62653839002);
+      const outside = result.warnings.filter((w) => w.code === 'PRC_BEND_OUTSIDE_MODEL');
+      expect(outside).toHaveLength(1);
+      expect(outside[0]?.ids).not.toContain(result.rows[0]?.bendId);
+    },
+  );
+
+  it('check_process computes no numeric row for the hem and reports it', () => {
+    const { doc, part } = withHem('closed');
+    const check = data<Check>(doc, 'check_process', { id: part, material, stressState: 'uniaxial' });
+    expect(check.rows).toHaveLength(1);
+    const outside = check.findings.filter((f) => f.code === 'PRC_BEND_OUTSIDE_MODEL');
+    expect(outside).toHaveLength(1);
+    expect(check.rows.map((row) => (row as { bendId?: string }).bendId)).not.toContain(outside[0]?.ids[1]);
+  });
+
+  it('check_process refuses a thickness that disagrees with the 07 rule', () => {
+    const { doc, part } = bracket();
+    expectRefusal(
+      doc,
+      'check_process',
+      { id: part, material: { ...material, thickness_mm: 2 }, stressState: 'uniaxial' },
+      'PRC_GEOMETRY_INVALID',
+    );
   });
 });

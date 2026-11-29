@@ -6,10 +6,12 @@ import {
   elasticLimitRadius,
   formedAngle,
   formedRadius,
+  illConditioned,
   gardinerRatio,
   loadingParameter,
   toolAngle,
   toolRadiusFor,
+  type ToolRadiusFailure,
 } from './springback';
 
 export const METHOD = 'elastic_perfectly_plastic_pure_bending' as const;
@@ -63,7 +65,11 @@ export interface CompensationRow {
   readonly toolRadius: number | null;
   readonly toolAngleDeg: number | null;
   readonly overbendDeg: number | null;
-  readonly regime: 'plastic' | 'elastic';
+  readonly regime: 'plastic' | 'unreachable';
+  /** Why a target has no tool values (regime unreachable). */
+  readonly reason?: ToolRadiusFailure;
+  /** R_f Y/(E T) >= 1/2: the tool radius is near the elastic limit and tiny property changes swing the formed radius (PRC_COMPENSATION_ILL_CONDITIONED). */
+  readonly illConditioned: boolean;
   readonly u: number | null;
   readonly formedRadius: number | null;
   readonly formedAngleDeg: number | null;
@@ -121,13 +127,15 @@ export function compensationRow(
     targetRadius: target.formedRadius,
     targetAngleDeg: target.formedAngleDeg,
   };
-  if (Ri === null)
+  if (typeof Ri === 'string')
     return {
       ...base,
       toolRadius: null,
       toolAngleDeg: null,
       overbendDeg: null,
-      regime: 'elastic',
+      regime: 'unreachable',
+      reason: Ri,
+      illConditioned: false,
       u: null,
       formedRadius: null,
       formedAngleDeg: null,
@@ -140,6 +148,7 @@ export function compensationRow(
     toolAngleDeg: round12(thetaI),
     overbendDeg: round12(thetaI - target.formedAngleDeg),
     regime: 'plastic',
+    illConditioned: illConditioned(Rf, thickness, E, Y),
     u: round12(loadingParameter(Ri, thickness, E, Y)),
     formedRadius: round12(Rf),
     formedAngleDeg: round12(formedAngle(thetaI, Ri, Rf, thickness)),

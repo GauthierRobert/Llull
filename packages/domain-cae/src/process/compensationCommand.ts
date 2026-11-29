@@ -26,7 +26,7 @@ interface Target {
  * @affects none; data = { rows[] CompensationRow { bendId?, thickness, targetRadius, targetAngleDeg, toolRadius, toolAngleDeg, overbendDeg, regime, u,
  *   formedRadius, formedAngleDeg (forward check of the tool values) }, partId?, inputs, method, warnings[], unverified, reviewRequired, provenance }
  * @invariant bends are read only through execute('flat_pattern'); rows are keyed by the 07 bend id; the forward springback of toolRadius / toolAngleDeg
- *   reproduces the target to 1e-9; a target that cannot be reached has null tool values, regime elastic and PRC_BEND_ELASTIC; the part is never modified
+ *   reproduces the target to 1e-9; hems and zero-radius bends are left out of the rows with a PRC_BEND_OUTSIDE_MODEL warning; a target below the search floor or that does not converge has null tool values, regime unreachable, a reason and PRC_TARGET_UNREACHABLE; R_f Y/(E T) >= 1/2 rows carry PRC_COMPENSATION_ILL_CONDITIONED; the part is never modified
  * @failure neither id nor targets -> PRC_NO_BENDS; part without bends / not a sheet part -> PRC_NO_BENDS; 07 plugin missing -> PRC_SHEET_METAL_UNAVAILABLE;
  *   material errors -> PRC_MATERIAL_INPUT_MISSING / PRC_UNIT_INVALID / PRC_POISSON_MISSING; bad thickness, target radius or angle (or a thickness that
  *   disagrees with the 07 rule) -> PRC_GEOMETRY_INVALID (refusals, unchanged doc)
@@ -38,8 +38,8 @@ export const springbackCompensation = defineCommand({
     'bending (the model of springback_calc; no hardening or thinning). Give a sheet-metal part id (every bend of its flat_pattern is a target: its inside radius and angle, keyed ' +
     'by bend id) and / or explicit targets [{ formedRadius_mm, formedAngle_deg }]. material carries E and yield each with unit and source (or recordId + yieldProperty of a material ' +
     'record) and thickness_mm (required for targets; for a part it defaults to the 07 rule thickness). Lengths mm, angles degrees. Returns data.rows[] { bendId?, toolRadius, toolAngleDeg, ' +
-    'overbendDeg = toolAngleDeg - target angle, regime, formedRadius / formedAngleDeg (forward check) }, inputs with sources, warnings, unverified, reviewRequired. A target the tool cannot reach has ' +
-    'null tool values and PRC_BEND_ELASTIC. The result is computed by llull, not approved: review it before it drives tooling. Next: check_process, or the FE route for hardening materials.',
+    'overbendDeg = toolAngleDeg - target angle, regime, illConditioned, formedRadius / formedAngleDeg (forward check) }, inputs with sources, warnings, unverified, reviewRequired. Hems and sharp bends are left out (PRC_BEND_OUTSIDE_MODEL warning); a target with no tool radius has ' +
+    'null tool values and PRC_TARGET_UNREACHABLE; a tool radius near the elastic limit gets PRC_COMPENSATION_ILL_CONDITIONED. The result is computed by llull, not approved: review it before it drives tooling. Next: check_process, or the FE route for hardening materials.',
   annotations: { readOnly: true, idempotent: true },
   params: z.object({
     id: z
@@ -94,6 +94,15 @@ export const springbackCompensation = defineCommand({
       ...(sheet?.bends ?? []).map((bend) => ({ bendId: bend.id, formedRadius: bend.insideRadius, formedAngleDeg: bend.angleDeg })),
       ...explicit.map((target) => ({ formedRadius: target.formedRadius_mm, formedAngleDeg: target.formedAngle_deg })),
     ];
+    if (targets.length === 0)
+      return refusePrc(
+        doc,
+        command,
+        'PRC_NO_BENDS',
+        `every bend of '${params.id}' is a hem or a sharp bend (PRC_BEND_OUTSIDE_MODEL): nothing to compensate`,
+        params.id === undefined ? [] : [params.id],
+        ['id'],
+      );
     for (const [index, target] of targets.entries()) {
       const problem = geometryProblem({ thickness, insideRadius: target.formedRadius, angleDeg: target.formedAngleDeg });
       if (problem !== null)
@@ -111,14 +120,30 @@ export const springbackCompensation = defineCommand({
     const material = resolveMaterial(doc, ctx, spec, params.stressState);
     if (isMaterialFailure(material)) return refusePrc(doc, command, material.code, material.message, [], [material.path]);
     const rows = targets.map((target) => compensationRow(target, thickness, material, target.bendId));
-    const warnings = rows
-      .filter((row) => row.regime === 'elastic')
-      .map((row) => ({
-        code: 'PRC_BEND_ELASTIC',
+    const warnings = [
+      ...(sheet?.outside ?? []).map((bend) => ({
+        code: 'PRC_BEND_OUTSIDE_MODEL',
         severity: 'warn',
-        ids: row.bendId === undefined ? [] : [row.bendId],
-        message: `target R_f ${row.targetRadius} mm cannot be reached: no tool radius below the elastic limit gives it`,
-      }));
+        ids: [bend.id],
+        message: `${bend.reason === 'hem' ? 'hem' : 'sharp bend'}: pure-bending springback not applicable, bend left out`,
+      })),
+      ...rows
+        .filter((row) => row.regime === 'unreachable')
+        .map((row) => ({
+          code: 'PRC_TARGET_UNREACHABLE',
+          severity: 'warn',
+          ids: row.bendId === undefined ? [] : [row.bendId],
+          message: `target R_f ${row.targetRadius} mm has no tool radius (${row.reason})`,
+        })),
+      ...rows
+        .filter((row) => row.illConditioned)
+        .map((row) => ({
+          code: 'PRC_COMPENSATION_ILL_CONDITIONED',
+          severity: 'warn',
+          ids: row.bendId === undefined ? [] : [row.bendId],
+          message: `target R_f ${row.targetRadius} mm is near the elastic limit (R_f Y/(E T) >= 0.5): the tool radius is very sensitive to Y and E`,
+        })),
+    ];
     const data = {
       rows,
       ...(sheet === null ? {} : { partId: sheet.partId }),
@@ -140,7 +165,7 @@ export const springbackCompensation = defineCommand({
         : ` First: tool R_i ${first.toolRadius} mm, tool angle ${first.toolAngleDeg} deg (overbend ${first.overbendDeg} deg).`;
     return report(
       doc,
-      `springback_compensation: ${rows.length} bend(s), T ${thickness} mm, ${material.stressState}, ${warnings.length} unreachable.${lead}${material.unverified ? ' Unverified inputs.' : ''} Not approved: review required.`,
+      `springback_compensation: ${rows.length} bend(s), T ${thickness} mm, ${material.stressState}, ${warnings.length} warning(s).${lead}${material.unverified ? ' Unverified inputs.' : ''} Not approved: review required.`,
       data,
     );
   },

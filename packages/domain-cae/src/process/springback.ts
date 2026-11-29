@@ -47,14 +47,23 @@ export const toolAngle = (thetaF: number, Ri: number, Rf: number, T: number): nu
 
 const BISECTION_ITERATIONS = 300;
 const RADIUS_MATCH = 1e-9;
+const BRACKET_RELATIVE_WIDTH = 1e-15;
+
+/** True when a formed radius sits where tiny changes of Y or E swing it: R_f Y/(E T) >= 1/2 (R_i close to the elastic limit E T/(2Y)). */
+export const illConditioned = (Rf: number, T: number, E: number, Y: number): boolean => (Rf * Y) / (E * T) >= 0.5;
+
+/** Why no tool radius reproduces a target: its R_f lies below the search bracket (R_f(1e-6 T) >= target), or the bisection did not converge onto it. */
+export type ToolRadiusFailure = 'below_bracket' | 'not_converged';
 
 /**
  * Tool radius R_i whose formed radius is `targetRf`: bisection on the monotone map R_i -> R_f over (1e-6 T, targetRf), 300 iterations (TR-PRC-10).
- * @invariant null when the bracket does not converge onto the target (R_f(R_i) is only finite below the elastic limit)
+ * R_f rises from 0 to infinity over u in (0, 1/2), so every target above the bracket floor is reachable.
+ * @invariant success needs the final bracket (hi - lo) <= 1e-15 hi and |R_f(R_i) - target| <= 1e-9 target
  */
-export function toolRadiusFor(targetRf: number, T: number, E: number, Y: number): number | null {
+export function toolRadiusFor(targetRf: number, T: number, E: number, Y: number): number | ToolRadiusFailure {
   let lo = 1e-6 * T;
   let hi = targetRf;
+  if (!(formedRadius(lo, T, E, Y) < targetRf)) return 'below_bracket';
   for (let i = 0; i < BISECTION_ITERATIONS; i += 1) {
     const mid = 0.5 * (lo + hi);
     if (formedRadius(mid, T, E, Y) < targetRf) lo = mid;
@@ -62,5 +71,7 @@ export function toolRadiusFor(targetRf: number, T: number, E: number, Y: number)
   }
   const Ri = 0.5 * (lo + hi);
   const achieved = formedRadius(Ri, T, E, Y);
-  return Number.isFinite(achieved) && Math.abs(achieved - targetRf) <= RADIUS_MATCH * targetRf ? Ri : null;
+  const converged =
+    hi - lo <= BRACKET_RELATIVE_WIDTH * hi && Number.isFinite(achieved) && Math.abs(achieved - targetRf) <= RADIUS_MATCH * targetRf;
+  return converged ? Ri : 'not_converged';
 }
