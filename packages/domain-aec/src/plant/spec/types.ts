@@ -3,6 +3,7 @@
  * engineer allows; the branch table maps header x branch sizes to a fitting kind. Plugin-side types (plant README D2). Lengths are millimetres.
  */
 
+import type { StepStamped } from '@lib/replaySurvivors';
 import type {
   BendRadius,
   ComponentType,
@@ -148,7 +149,7 @@ export interface PipeSpec {
 
 /** `doc.plant.spec`: every revision of every spec, oldest first. */
 /** A human approval kept beside the revisions so replaying the history re-applies it to the same content without a signature (the ledger is the proof). */
-export interface SpecApprovalRecord extends SpecApproval {
+export interface SpecApprovalRecord extends SpecApproval, StepStamped {
   readonly specId: string;
   readonly revision: number;
   /** sha256 of the canonical spec text approved. */

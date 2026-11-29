@@ -1,11 +1,13 @@
 /** `approve_pipe_spec` (plant 01 PSC M3): the human gate that turns a draft spec revision into an approved one. */
 
 import { defineCommand, z } from '@core/commands/schema';
-import { report } from '@core/commands/noop';
-import type { CommandResult } from '@core/commands/types';
+import { notReapplied, report } from '@core/commands/noop';
+import type { CommandResult, ExecutionContext } from '@core/commands/types';
+import type { CadDocument } from '@core/model/types';
 import { humanGate } from '@core/model/humanGate';
 import { withDocumentUid } from '@core/model/documentUid';
 import { isRecord } from '@lib/isRecord';
+import { stepStamp } from '@lib/replaySurvivors';
 import { sha256Hex } from '@lib/sha256';
 import { elementsOf, getBuilding } from '../../../building/model';
 import { isoUtc } from '../../../shared/isoUtc';
@@ -13,11 +15,28 @@ import { refuse } from '../../catalog/codes';
 import { checkSpec } from '../checks/run';
 import { canonicalSpecText } from '../file';
 import { findSpec, getSpecModel, specRevisions, withSpecModel } from '../store';
-import type { SpecApproval } from '../types';
+import type { PipeSpec, SpecApproval } from '../types';
 
 /** The recorded form of a confirmation (`withoutConfirmations`): exactly { verified: true }. */
 const isRecorded = (confirmation: unknown): boolean =>
   isRecord(confirmation) && Object.keys(confirmation).length === 1 && confirmation['verified'] === true;
+
+/**
+ * True for a REPLAYED recorded step whose spec revision has no ledger entry at all: the replay seed dropped it (its step was suppressed or deleted) or
+ * the spec is gone, so nothing is re-applied (SIG-REPLAY). An entry for other content is still the gate's refusal.
+ */
+function replayedWithoutApproval(
+  doc: CadDocument,
+  ctx: ExecutionContext | undefined,
+  confirmation: unknown,
+  specId: string,
+  spec: PipeSpec | undefined,
+): boolean {
+  if (ctx?.replaying !== true || !isRecorded(confirmation)) return false;
+  return (
+    spec === undefined || !(getSpecModel(doc).approvals ?? []).some((entry) => entry.specId === specId && entry.revision === spec.revision)
+  );
+}
 
 const approvalOf = (outcome: { signer: string; signatureId: string; at: string }): SpecApproval => ({
   signer: outcome.signer,
@@ -56,6 +75,7 @@ export const approvePipeSpec = defineCommand({
   }),
   run: (doc, { specId, revision, confirmation, at }, ctx): CommandResult => {
     const spec = findSpec(doc, specId, revision);
+    if (replayedWithoutApproval(doc, ctx, confirmation, specId, spec)) return notReapplied(doc, 'approve_pipe_spec', specId);
     if (spec === undefined)
       return refuse(
         doc,
@@ -138,7 +158,12 @@ export const approvePipeSpec = defineCommand({
           ? model.approvals === undefined
             ? {}
             : { approvals: model.approvals }
-          : { approvals: [...(model.approvals ?? []), { ...approvalOf(outcome), specId, revision: spec.revision, contentSha256 }] }),
+          : {
+              approvals: [
+                ...(model.approvals ?? []),
+                { ...approvalOf(outcome), specId, revision: spec.revision, contentSha256, ...stepStamp(ctx) },
+              ],
+            }),
       }),
       summary: `approve_pipe_spec: spec ${specId} r${spec.revision} approved by ${outcome.signer} (signature ${outcome.signatureId})${superseded.length === 0 ? '' : `; superseded r${superseded.join(', r')}`}${stalePipes.length === 0 ? '' : `; ${stalePipes.length} pipe(s) on older revisions are stale (PSC_SPEC_REVISION_STALE): assign_pipe_spec`}.`,
       affected: [],

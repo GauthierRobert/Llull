@@ -2,7 +2,7 @@
 
 import type { FitDispositions, FitLedgerEntry } from '@core/model/fitDisposition';
 import { defineCommand, z } from '@core/commands/schema';
-import { changed } from '@core/commands/noop';
+import { changed, notReapplied } from '@core/commands/noop';
 import type { CommandResult } from '@core/commands/types';
 import { canonicalJson } from '@lib/canonicalJson';
 import { jcsJson } from '@lib/jcs';
@@ -11,7 +11,6 @@ import { execute } from '@core/commands/registry';
 import { DOCUMENT_UNIDENTIFIED_TEXT, documentIdentity, withDocumentUid } from '@core/model/documentUid';
 import { isRecordedConfirmation } from '@lib/withoutConfirmations';
 import { stepStamp } from '@lib/replaySurvivors';
-import { notReapplied } from '../shared/signedGate';
 import { analysisOf } from '../shared/access';
 import { refuseFe } from '../shared/feCodes';
 import { refuseTmc } from './refusal';

@@ -4,6 +4,7 @@
  * @invariant a variable's `name` is its key and an expression symbol; failure is g < 0
  */
 
+import type { StepStamped } from '@lib/replaySurvivors';
 export type Distribution =
   | { readonly kind: 'normal'; readonly mean: number; readonly sd: number }
   | { readonly kind: 'lognormal'; readonly mean: number; readonly sd: number }
@@ -112,7 +113,7 @@ export interface Acceptance {
 }
 
 /** Acceptance a human really signed, kept across replay (the recorded step carries no signature). */
-export interface AcceptanceLedgerEntry extends Acceptance {
+export interface AcceptanceLedgerEntry extends Acceptance, StepStamped {
   readonly limitState: string;
 }
 

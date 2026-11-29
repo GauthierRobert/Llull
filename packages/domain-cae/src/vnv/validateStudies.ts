@@ -1,6 +1,6 @@
 /** Value validation of the convergence studies of a raw analysis case (load path): ids, order, levels, hashes, named values, exception. */
 
-import { stepKeyProblems } from '../shared/schemas';
+import { stepKeyProblems } from '@lib/replaySurvivors';
 import { isRecord } from '@lib/isRecord';
 import { ACCEPTABLE_CODES } from './studyException';
 import { kindProblem, levelBounds, REFINEMENTS } from './studyKinds';

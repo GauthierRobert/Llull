@@ -3,6 +3,7 @@
 import { z } from '@core/commands/schema';
 import { sliceSchemaErrors } from '@core/plugins/sliceSchema';
 import { isRecord } from '@lib/isRecord';
+import { STEP_KEY_MAX } from '@lib/replaySurvivors';
 import { PAPER_SIZES } from '@core/model/sheet';
 import { isoUtc } from '../../shared/isoUtc';
 import { PCF_COMPONENT_TYPES } from './model';
@@ -98,7 +99,7 @@ const snapshot = z.object({
   dimensions: z.record(z.string(), z.object({ overallMm: z.number(), to: z.string() })),
   bom: z.record(z.string(), z.object({ quantity: z.number(), unit: z.enum(['m', 'ea']) })),
 });
-const approval = issued.omit({ id: true });
+const approval = issued.omit({ id: true }).extend({ stepKey: z.string().min(1).max(STEP_KEY_MAX).optional() });
 
 const fabrication = z.object({
   version: z.literal(1),

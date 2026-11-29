@@ -1,7 +1,7 @@
 /** delete_convergence_study and accept_verification_exception (the human gate of PHY-00). */
 
 import { defineCommand, z } from '@core/commands/schema';
-import { changed } from '@core/commands/noop';
+import { changed, notReapplied } from '@core/commands/noop';
 import type { CommandResult } from '@core/commands/types';
 import { DOCUMENT_UNIDENTIFIED_TEXT, documentIdentity } from '@core/model/documentUid';
 import { humanGate, humanGatePayload } from '@core/model/humanGate';
@@ -15,7 +15,6 @@ import { analyseStudy, staleReasons, withLedgerEntry, withStudy, withoutStudy } 
 import { verifyStudy } from './studyVerify';
 import { refuseVnv } from './studyCodes';
 import { ACCEPTABLE_CODES, EXCEPTION_ACT, exceptionDetails, levelHashes, nonceOf } from './studyException';
-import { notReapplied } from '../shared/signedGate';
 
 const studyIdSchema = z
   .string()

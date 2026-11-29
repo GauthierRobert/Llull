@@ -39,11 +39,11 @@ describe('two plugins seed the same top-level key (plant) on replay', () => {
 });
 
 describe('a recorded { verified: true } is honoured by replay only', () => {
-  it('issue_isometric: sign, delete the step, a direct call with { verified: true } is ISO_HUMAN_GATE (the ledger still holds the entry)', () => {
+  it('issue_isometric: sign, delete the step (its ledger entry goes with it), a direct call with { verified: true } is ISO_HUMAN_GATE', () => {
     const doc = signedPlantDoc();
     const deleted = execute(doc, 'delete_step', { stepId: stepId(doc, 'issue_isometric') }, signingContext).document;
     expect(issueCount(deleted)).toBe(0);
-    expect(deleted.plant?.fabrication?.issueLedger).toHaveLength(1);
+    expect(deleted.plant?.fabrication?.issueLedger ?? []).toHaveLength(0);
     for (const ctx of [signingContext, undefined]) {
       const direct = execute(deleted, 'issue_isometric', { ...issueParams, confirmation: { verified: true } }, ctx);
       expect(direct.error?.code).toBe('ISO_HUMAN_GATE');
@@ -96,7 +96,7 @@ describe('a recipe is not a history replay: instantiate_recipe never honours a r
   it('issue_isometric: save_recipe, delete the issue step, instantiate_recipe does not re-issue (no signature)', () => {
     const deleted = recipeThenDelete('issue_isometric');
     expect(issueCount(deleted)).toBe(0);
-    expect(deleted.plant?.fabrication?.issueLedger).toHaveLength(1);
+    expect(deleted.plant?.fabrication?.issueLedger ?? []).toHaveLength(0);
     const instantiated = execute(deleted, 'instantiate_recipe', { name: 'signed' }, signingContext).document;
     expect(issueCount(instantiated)).toBe(0);
   });

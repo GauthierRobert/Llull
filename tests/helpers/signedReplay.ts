@@ -23,8 +23,9 @@ export interface SignedReplayOutcome {
 export function expectSignedReplayFollowsHistory(
   signed: CadDocument,
   command: string,
-  record: (doc: CadDocument) => { readonly stepKey?: string } | undefined,
+  record: (doc: CadDocument) => { readonly stepKey?: string | undefined } | undefined,
   ctx: ExecutionContext,
+  options: { readonly squash?: boolean; readonly carried?: boolean } = {},
 ): SignedReplayOutcome {
   const step = signed.featureHistory.filter((candidate) => candidate.name === command).at(-1);
   expect(step, `no ${command} step`).toBeDefined();
@@ -42,11 +43,15 @@ export function expectSignedReplayFollowsHistory(
   const restored = execute(suppressed.document, 'set_step_suppressed', { stepId, suppressed: false }, ctx);
   expect(restored.error, restored.summary).toBeUndefined();
   expect(restored.summary).not.toMatch(/FAILED/);
-  expect(restored.summary).toContain('stay pending until a human signs again');
-  expect(restored.summary).not.toContain('no longer change the document');
-  expect((restored.data as { notReapplied?: unknown } | undefined)?.notReapplied).toEqual([stepId]);
+  // a carried approval (plugin carry, re-attached after the steps) leaves its replayed step an inert marker: nothing is reported as pending
+  if (options.carried !== true) {
+    expect(restored.summary).toContain('stay pending until a human signs again');
+    expect(restored.summary).not.toContain('no longer change the document');
+    expect((restored.data as { notReapplied?: unknown } | undefined)?.notReapplied).toEqual([stepId]);
+  }
   expect(record(restored.document)).toBeUndefined();
-  expectSquashKeepsRecord(signed, stepId, record, ctx);
+  // a step that mints a step-scoped id of its own (e.g. issue_isometric) cannot be merged: squash refuses a merge that renumbers it
+  if (options.squash !== false) expectSquashKeepsRecord(signed, stepId, record, ctx);
   return { suppressed: suppressed.document, deleted: deleted.document, restored: restored.document };
 }
 
@@ -57,7 +62,7 @@ export function expectSignedReplayFollowsHistory(
 function expectSquashKeepsRecord(
   signed: CadDocument,
   stepId: string,
-  record: (doc: CadDocument) => { readonly stepKey?: string } | undefined,
+  record: (doc: CadDocument) => { readonly stepKey?: string | undefined } | undefined,
   ctx: ExecutionContext,
 ): void {
   const index = signed.featureHistory.findIndex((candidate) => candidate.id === stepId);

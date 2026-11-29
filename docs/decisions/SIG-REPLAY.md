@@ -24,11 +24,29 @@ record whatever the history said, so:
   fingerprint, uid) or whose signature no longer verifies is still the gate's refusal.
 - On load `stepKey` must be text of 1 to 64 characters (every signed slice and ledger).
 
-Covered: `dispose_acoustic_export`, `accept_corrosion_item`, `dispose_bond_check`, `approve_environment_deviation`, `dispose_margin`,
-`dispose_thermal_limit`, `dispose_fit_result`, `accept_verification_exception`. The contract test `tests/unit/contract/signedReplaySeeds.test.ts`
-classifies every signed step gate and keeps the open ones as a ratchet (plant spec approvals, fabrication issue ledger, scan acceptance ledger,
-probabilistic acceptance ledger; pipe-stress approval is carried, not seeded). PLM and review/VIS signed acts are metaHistory: they are never steps,
+Covered (SIG-REPLAY and SIG-REPLAY-b): `dispose_acoustic_export`, `accept_corrosion_item`, `dispose_bond_check`, `approve_environment_deviation`,
+`dispose_margin`, `dispose_thermal_limit`, `dispose_fit_result`, `accept_verification_exception` (cae, SIG-REPLAY) and, as built in SIG-REPLAY-b
+(2026-11-29), `approve_pipe_spec` (`plant.spec.approvals`), `issue_isometric` (`plant.fabrication.issueLedger`), `accept_registration` /
+`accept_asbuilt_extraction` (`scan.acceptanceLedger`), `accept_reliability_result` (`probabilistic.acceptanceLedger`), all with the same stamp, seed
+filter and `notReapplied`. The contract test `tests/unit/contract/signedReplaySeeds.test.ts` classifies every signed step gate; no known gap is left
+(it only lists followed gates and gates that keep no seeded record). PLM and review/VIS signed acts are metaHistory: they are never steps,
 so they have no such seed.
+
+### SIG-REPLAY-b as built
+
+- `notReapplied` moved from the cae `shared/signedGate.ts` to core `commands/noop.ts` (plugin-visible API) so the aec gates use it; `stepKeyProblems` /
+  `STEP_KEY_MAX` moved to `@lib/replaySurvivors` (every ledger validator shares them).
+- A replayed recorded step re-applies nothing (`notReapplied`) when the ledger holds no entry for its subject (spec + revision; line + revision +
+  purpose; act + target; limit state + result + study point + justification) or the subject itself is gone (an edited history removed it). An entry
+  for other content is still the gate's refusal.
+- `issue_isometric`: the stamp lives on the ledger entry only; the stored issue (`issues[...]`) carries none. `squash_steps` cannot merge it (it
+  mints a step-scoped `iso-issue` id, so a merge that renumbers it is refused: nothing to do with signing); the suite skips the squash scenario.
+- **`approve_pipe_stress` (plugin carry)**: the approval is stamped (`approval.stepKey`) and `DocumentExtension.carry` now receives `liveStepKeys` as an
+  optional third argument (`replayHistory` passes the same set as to `replaySeed`, via `carriedThroughSteps`, so the replay function does not grow). The
+  carry re-attaches a stamped approval only while its step is live, still only for unchanged recorded results; a legacy approval without a stamp is
+  carried as before. Unlike the seeded gates the replayed step is an inert marker (the approval is re-attached after the steps), so unsuppressing the
+  step reports nothing as pending (the model is simply unapproved), and `squash_steps` refuses a range holding it (its no-op report aborts the merged
+  plan; unchanged by this task).
 
 ## Limits
 

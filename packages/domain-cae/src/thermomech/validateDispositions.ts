@@ -2,7 +2,7 @@
 
 import { isRecord } from '@lib/isRecord';
 import { appendAll } from '@lib/appendAll';
-import { stepKeyProblems } from '../shared/schemas';
+import { stepKeyProblems } from '@lib/replaySurvivors';
 
 const DECISIONS = ['accepted', 'rejected', 'redesign'];
 const text = (value: unknown): value is string => typeof value === 'string' && value !== '';

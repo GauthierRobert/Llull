@@ -13,6 +13,7 @@ import { createEmptyDocument, type CadDocument } from '@core/model/types';
 import { isRecord } from '@lib/isRecord';
 import { extractionPayload } from '@aec/scan/extractionCommands';
 import { registrationPayload } from '@aec/scan/registrationCommands';
+import { expectSignedReplayFollowsHistory } from '../../helpers/signedReplay';
 import { expectBoundToDocument } from '../../helpers/documentBinding';
 import { expectPure } from '../../helpers/expectNoOp';
 import { fixturePort, KEY_A, KEY_B, opOk } from './fixturePort';
@@ -301,5 +302,29 @@ describe.each([
     expect(load((scan) => (ledger(scan)[0]!['documentUid'] = 3))).toMatch(/documentUid must be text/);
     expect(load((scan) => (ledger(scan)[0]!['signature'] = 'raw'))).toMatch(/signature must be a signature object with a nonce/);
     expect(load((scan) => delete (ledger(scan)[0]!['signature'] as Record<string, unknown>)['nonce'])).toMatch(/with a nonce/);
+  });
+
+  it('SIG-REPLAY: the ledger entry is stamped with its step and follows suppress / delete / unsuppress / squash', () => {
+    const outcome = expectSignedReplayFollowsHistory(signed, command, (next) => next.scan?.acceptanceLedger?.[0], withPort(port()));
+    for (const next of [outcome.suppressed, outcome.deleted, outcome.restored]) expect(status(next)).not.toBe('accepted');
+  });
+
+  it('SIG-REPLAY: a malformed stepKey is refused on load, a legit one loads', () => {
+    const load = (stepKey: unknown): string => {
+      const file = JSON.parse(serializeDocument(signed)) as { document: { scan: { acceptanceLedger: Record<string, unknown>[] } } };
+      file.document.scan.acceptanceLedger[0]!['stepKey'] = stepKey;
+      return execute(createEmptyDocument(), 'load_document', { json: JSON.stringify(file) }).summary;
+    };
+    expect(load('7')).toMatch(/^Loaded document/);
+    expect(load('')).toMatch(/stepKey must be text/);
+    expect(load(7)).toMatch(/stepKey must be text/);
+  });
+
+  it('SIG-REPLAY: a replayed accept whose subject was removed re-applies nothing instead of failing', () => {
+    const subject = signed.featureHistory.find((step) => step.name !== command && step.affected?.includes(id));
+    expect(subject, 'no step created the subject').toBeDefined();
+    const deleted = execute(signed, 'delete_step', { stepId: subject?.id ?? '' }, withPort(port()));
+    expect(deleted.summary).not.toMatch(/FAILED/);
+    expect(status(deleted.document)).toBeUndefined();
   });
 });

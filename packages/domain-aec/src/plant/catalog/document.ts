@@ -2,6 +2,7 @@
 
 import type { DocumentExtension } from '@core/plugins/plugin';
 import { isRecord } from '@lib/isRecord';
+import { survivesReplay } from '@lib/replaySurvivors';
 import { pipeSpecErrors } from '../spec/document';
 import { squash } from './ptRating';
 import { BUNDLED_CATALOG_ID, BUNDLED_RATING_TABLE_ID } from './bundled';
@@ -111,8 +112,9 @@ export const pipingCatalogDocument: DocumentExtension = {
   derivedEntityIds: () => new Set<string>(),
   restore: (raw) => raw,
   // Replay starts from an empty slice: the approval ledger is kept so a recorded approve_pipe_spec step re-applies its (already verified) approval.
-  replaySeed: (base) => {
-    const approvals = base.plant?.spec?.approvals;
+  // SIG-REPLAY: an approval is seeded only while the step that recorded it is live.
+  replaySeed: (base, liveStepKeys) => {
+    const approvals = base.plant?.spec?.approvals?.filter((entry) => survivesReplay(entry, liveStepKeys));
     return approvals === undefined || approvals.length === 0 ? {} : { plant: { spec: { specs: {}, specOrder: [], approvals } } };
   },
 };

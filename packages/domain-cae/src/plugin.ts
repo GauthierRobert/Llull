@@ -42,7 +42,7 @@ const analysisDocument: DocumentExtension = {
       ...(fitLedger !== undefined && fitLedger.length > 0 ? { fitLedger } : {}),
       ...(dispositionLedger !== undefined && dispositionLedger.length > 0 ? { dispositionLedger } : {}),
     };
-    const ledger = base.probabilistic?.acceptanceLedger;
+    const ledger = live(base.probabilistic?.acceptanceLedger);
     return {
       ...(Object.keys(kept).length === 0 ? {} : { analysis: { cases: {}, caseOrder: [], ...kept } }),
       ...(ledger === undefined || ledger.length === 0

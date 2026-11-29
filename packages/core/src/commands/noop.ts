@@ -27,6 +27,20 @@ export const rejection = (doc: CadDocument, summary: string, error: CommandError
   error,
 });
 
+/**
+ * The result of a REPLAYED signed step (recorded `{ verified: true }`) whose subject has no kept signed record: the replay seed dropped it (its step was
+ * suppressed or deleted, then regenerated) or a later step removed the subject. Nothing is re-applied and nothing fails: the decision stays pending
+ * until a human signs again (SIG-REPLAY).
+ * @invariant returns `doc` unchanged (an inert step) with `data.notReapplied: true`, which the history commands report as pending
+ */
+export const notReapplied = (doc: CadDocument, command: string, subject: string): CommandResult => ({
+  ...noop(
+    doc,
+    `${command}: '${subject}' not re-applied: no signed record of it is kept in this document (its step was suppressed or deleted, or the subject removed); the decision stays pending until a human signs again.`,
+  ),
+  data: { notReapplied: true },
+});
+
 /** Coded rejection: summary "<command>: <code> — <message>; no-op." with its `CommandError` (stable code, ids, paths, one-line fix). */
 export const codedRejection = (
   doc: CadDocument,

@@ -3,6 +3,7 @@
 import type { CadDocument } from '@core/model/types';
 import type { LimitState, RandomVariable, ReliabilityModel, Response } from '@cae/reliability/types';
 import { isRecord } from '@lib/isRecord';
+import { stepKeyProblems } from '@lib/replaySurvivors';
 import { isReservedKey } from '@lib/reservedKey';
 import { distributionIssue } from './distributions';
 import { cholesky } from '@lib/denseLinalg';
@@ -86,7 +87,7 @@ function acceptanceErrors(slice: Record<string, unknown>): string[] {
     isString(entry['signatureId']) &&
     isString(entry['documentUid']) &&
     entry['signature'] !== undefined &&
-    (!limitState || isString(entry['limitState']));
+    (!limitState || (isString(entry['limitState']) && stepKeyProblems(entry['stepKey'], 'entry').length === 0));
   const { acceptances, acceptanceLedger } = slice;
   const errors: string[] = [];
   if (acceptances !== undefined) {

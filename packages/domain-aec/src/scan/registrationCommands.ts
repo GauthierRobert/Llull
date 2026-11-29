@@ -8,7 +8,7 @@ import { canonicalJson } from '@lib/canonicalJson';
 import { nextId } from '@lib/id';
 import { withDocumentUid } from '@core/model/documentUid';
 import { sha256Hex } from '@lib/sha256';
-import { gateAcceptance, refused } from './acceptanceGate';
+import { gateAcceptance, missingSubject, refused } from './acceptanceGate';
 import { refuseScan } from './codes';
 import { isRigid, multiply } from './mat4';
 import { findCloud, scanOf, withScan } from './model';
@@ -184,7 +184,13 @@ export const acceptRegistration = defineCommand({
     const scan = scanOf(doc);
     const record = Object.hasOwn(scan.registrations, registrationId) ? scan.registrations[registrationId] : undefined;
     if (record === undefined)
-      return refuseScan(doc, command, 'SCN_REG_NOT_FOUND', `no registration '${registrationId}'`, [registrationId], ['registrationId']);
+      return missingSubject(doc, ctx, confirmation, {
+        command,
+        code: 'SCN_REG_NOT_FOUND',
+        targetId: registrationId,
+        param: 'registrationId',
+        message: `no registration '${registrationId}'`,
+      });
     const signer = gateAcceptance(doc, ctx, confirmation, {
       command,
       targetId: registrationId,
