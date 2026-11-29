@@ -1,5 +1,6 @@
 // Bottom bar: live / connecting / offline, last summary, entity + selection counts, units.
 
+import { selectedMemberCount } from '@core/model/instanceArray';
 import React from 'react';
 import { useStore } from '@ui/store';
 import { useKernelStatusStore } from '@ui/store/kernelStatus';
@@ -122,12 +123,24 @@ export function StatusBar(): React.ReactElement {
   const displayPrecision = useStore((s) => s.document.displayPrecision);
   const entityCount = useStore((s) => s.document.order.length);
   // Building commands also put element ids in the selection; count only real entities.
-  const selectionCount = useStore((s) => s.document.selection.filter((id) => id in s.document.entities).length);
+  const selection = useStore((s) => s.document.selection);
+  const entities = useStore((s) => s.document.entities);
+  const selectionCount = selection.filter((id) => id in entities).length;
+  const memberCount = selectedMemberCount(selection);
   const lastSummary = useStore((s) => s.lastSummary);
 
   const unitLabel = `${units} (${displayPrecision}dp)`;
   const entityLabel = `${entityCount}`;
-  const selectionLabel = selectionCount === 0 ? 'None' : selectionCount === 1 ? '1 entity' : `${selectionCount} entities`;
+  const entityText = selectionCount === 1 ? '1 entity' : `${selectionCount} entities`;
+  const memberText = memberCount === 1 ? '1 member' : `${memberCount} members`;
+  const selectionLabel =
+    selectionCount === 0 && memberCount === 0
+      ? 'None'
+      : memberCount === 0
+        ? entityText
+        : selectionCount === 0
+          ? memberText
+          : `${entityText}, ${memberText}`;
 
   return (
     <footer className="status-bar-bottom" aria-label="Document status">

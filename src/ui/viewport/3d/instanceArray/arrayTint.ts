@@ -16,12 +16,6 @@ export function selectedMemberIndices(selection: readonly string[], arrayId: str
   return picked;
 }
 
-/** True when any member of the tier is tinted (otherwise no instanceColor buffer is needed). */
-export function anyTinted(members: Uint32Array, selected: ReadonlySet<number>, hovered: number | null): boolean {
-  if (selected.size === 0 && hovered === null) return false;
-  return members.some((index) => selected.has(index) || index === hovered);
-}
-
 /** Writes the tint of every slot of `members` into `out` (3 floats per slot, white when untinted; selected wins over hover); returns `out`. */
 export function writeMemberTints(
   out: Float32Array,

@@ -10,7 +10,7 @@ import { expandInstance } from './instanceExpansion';
 
 const MAX_COMPONENT_NESTING = 8;
 
-function solidsOf(entities: readonly Entity[], doc: CadDocument, depth: number): Entity[] {
+function solidsOf(entities: readonly Entity[], doc: Pick<CadDocument, 'components'>, depth: number): Entity[] {
   const solids: Entity[] = [];
   for (const child of entities) {
     if (child.kind !== 'instance') {
@@ -28,7 +28,7 @@ function solidsOf(entities: readonly Entity[], doc: CadDocument, depth: number):
 }
 
 /** Solids of component `componentId` in its frame, nested instances baked in (empty when the component is missing). */
-export function componentSolids(doc: CadDocument, componentId: string): Entity[] {
+export function componentSolids(doc: Pick<CadDocument, 'components'>, componentId: string): Entity[] {
   const component = Object.hasOwn(doc.components, componentId) ? doc.components[componentId] : undefined;
   if (component === undefined) return [];
   const children = component.order.map((id) => component.entities[id]).filter((child): child is Entity => child !== undefined);

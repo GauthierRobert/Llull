@@ -7,7 +7,7 @@ import { componentSolids } from '@core/geometry/componentSolids';
 import { instanceLocalCorners } from '@core/geometry/bounds';
 import { isSelectableRef } from '@core/geometry/instanceArrays';
 import { planScene } from '@core/geometry/renderPlan';
-import { instanceMemberId } from '@core/model/instanceArray';
+import { instanceMemberId, selectedEntityIds, selectedMemberCount } from '@core/model/instanceArray';
 import { createEmptyDocument, type CadDocument } from '@core/model/types';
 import { apply } from '../helpers/commandAssertions';
 import { expectPure } from '../helpers/expectNoOp';
@@ -52,11 +52,36 @@ describe('set_selection with instance-array members', () => {
     expect(isSelectableRef(createEmptyDocument(), 'a#0')).toBe(false);
   });
 
-  it('selection-based tools skip member references: measure_bounding_box over a member-only selection uses no entity', () => {
+  it('measure_bounding_box useSelection measures the entities of a mixed selection and ignores the members', () => {
     const { doc, arrayId } = arrayDoc();
-    const selected = execute(doc, 'set_selection', { ids: [instanceMemberId(arrayId, 0), doc.order[0] as string] }).document;
+    const box = doc.order[0] as string;
+    const selected = execute(doc, 'set_selection', { ids: [instanceMemberId(arrayId, 2), box] }).document;
+    const mixed = execute(selected, 'measure_bounding_box', { useSelection: true });
+    const whole = execute(doc, 'measure_bounding_box', { entityId: box });
+    expect(mixed.data).toEqual(whole.data);
+    expect(mixed.data).toMatchObject({ size: [2, 2, 2] });
+  });
+
+  it('measure_bounding_box useSelection over members only says so instead of "document is empty"', () => {
+    const { doc, arrayId } = arrayDoc();
+    const selected = execute(doc, 'set_selection', { ids: [instanceMemberId(arrayId, 0), instanceMemberId(arrayId, 1)] }).document;
     const result = execute(selected, 'measure_bounding_box', { useSelection: true });
-    expect(result.summary).toContain('Bounding box');
+    expect(result.summary).toContain('selection has no entities (2 instance-array members are not measured)');
+    expect(result.document).toBe(selected);
+  });
+
+  it('selectedEntityIds drops member references only; selectedMemberCount counts them', () => {
+    expect(selectedEntityIds(['box-1.1', 'arr#3', 'elem-1', 'a#01'])).toEqual(['box-1.1', 'elem-1', 'a#01']);
+    expect(selectedMemberCount(['box-1.1', 'arr#3', 'x#0'])).toBe(2);
+  });
+
+  it('malformed and out-of-range references never enter the selection and never throw', () => {
+    const { doc, arrayId } = arrayDoc();
+    for (const id of [`${arrayId}#01`, `${arrayId}#-1`, `${arrayId}#1e1`, `${arrayId}#99999999999`, `#0`, `${arrayId}#3`]) {
+      const result = execute(doc, 'set_selection', { ids: [id] });
+      expect(result.document.selection, id).toEqual([]);
+      expect(result.summary, id).toContain(id);
+    }
   });
 
   it('a document with a member in the selection saves and loads; a stale member reference is refused on load', () => {
@@ -101,6 +126,61 @@ describe('nested instances inside an array component', () => {
     const plan = planScene(doc);
     expect(plan.instances.filter((i) => i.id.startsWith(`${arrayId}#`))).toHaveLength(2);
     expect(componentSolids(doc, 'nope')).toEqual([]);
+  });
+
+  it('a 2D child is skipped, and a nested instance material fills only the solids without one', () => {
+    const { doc } = nestedDoc();
+    const pair = doc.components['pair'];
+    if (pair === undefined) throw new Error('no pair');
+    const nestedId = pair.order.find((id) => pair.entities[id]?.kind === 'instance') as string;
+    const nested = pair.entities[nestedId];
+    if (nested === undefined) throw new Error('no instance');
+    const withLine = apply(doc, 'draw_polyline', {
+      points: [
+        [0, 0],
+        [1, 1],
+      ],
+    });
+    const lineId = withLine.order[withLine.order.length - 1] as string;
+    const line = withLine.entities[lineId];
+    if (line === undefined) throw new Error('no line');
+    const leaf = doc.components['leaf'];
+    const painted: CadDocument = {
+      ...doc,
+      components: {
+        ...doc.components,
+        leaf:
+          leaf === undefined
+            ? (undefined as never)
+            : {
+                ...leaf,
+                entities: {
+                  ...leaf.entities,
+                  ...Object.fromEntries(leaf.order.map((id) => [id, { ...leaf.entities[id]!, materialId: 'own' }])),
+                },
+              },
+        pair: {
+          ...pair,
+          entities: { ...pair.entities, [nestedId]: { ...nested, materialId: 'steel' }, [lineId]: line },
+          order: [...pair.order, lineId],
+        },
+      },
+    };
+    const solids = componentSolids(painted, 'pair');
+    expect(solids).toHaveLength(2);
+    expect(solids.find((s) => s.id.startsWith('expanded::'))?.materialId).toBe('own');
+    const unpainted: CadDocument = {
+      ...painted,
+      components: {
+        ...painted.components,
+        leaf: {
+          ...leaf!,
+          entities: Object.fromEntries(leaf!.order.map((id) => [id, { ...leaf!.entities[id]!, materialId: undefined as never }])),
+        },
+      },
+    };
+    const plain = componentSolids(unpainted, 'pair').find((s) => s.id.startsWith('expanded::'));
+    expect(plain?.materialId).toBe('steel');
   });
 
   it('a component that contains itself terminates', () => {

@@ -6,6 +6,7 @@ import { execute } from '@core/commands/registry';
 import { decodedTransforms } from '@core/geometry/instanceArrays';
 import { instanceMemberId } from '@core/model/instanceArray';
 import { createEmptyDocument, type CadDocument } from '@core/model/types';
+import { deleteSelection, duplicateSelection, moveSelection } from '@ui/actions/selectionActions';
 import { useStore, useViewportStore } from '@ui/store';
 import { HOVER_TINT, SELECTED_TINT } from '@ui/viewport/3d/instanceArray/arrayTint';
 import { ensureBvhSetup } from '@ui/viewport/3d/bvhSetup';
@@ -133,7 +134,7 @@ describe('instance arrays in the viewport', () => {
     useStore.setState({ document: base });
     const { scene, unmount } = await mount(<Entities />);
     const mesh = drawn(scene).find((candidate) => candidate.userData['arrayId'] === arrayId)!;
-    expect(mesh.instanceColor).toBeNull();
+    expect(tintOf(mesh, 0)).toEqual([1, 1, 1]);
     await act(async () => useStore.getState().select([instanceMemberId(arrayId, 1)]));
     expect(tintOf(mesh, 1)).toEqual([SELECTED_TINT[0], SELECTED_TINT[1], SELECTED_TINT[2]].map(Math.fround));
     expect(tintOf(mesh, 0)).toEqual([1, 1, 1]);
@@ -145,6 +146,20 @@ describe('instance arrays in the viewport', () => {
     await act(async () => useStore.getState().clearSelection());
     expect(tintOf(mesh, 1)).toEqual([1, 1, 1]);
     await unmount();
+  });
+
+  it('delete, move and duplicate of a member-only selection dispatch nothing and leave the document unchanged', async () => {
+    const base = arrayDocument([3, 1, 1]);
+    const arrayId = Object.keys(base.instanceArrays ?? {})[0]!;
+    useStore.setState({ document: execute(base, 'set_selection', { ids: [instanceMemberId(arrayId, 1)] }).document });
+    const before = useStore.getState().document;
+    const dispatch = vi.spyOn(useStore.getState(), 'dispatch');
+    deleteSelection();
+    moveSelection([5, 0, 0]);
+    duplicateSelection();
+    expect(dispatch).not.toHaveBeenCalled();
+    expect(useStore.getState().document).toBe(before);
+    dispatch.mockRestore();
   });
 
   it('draws the nested instances of an array component as extra solids', async () => {

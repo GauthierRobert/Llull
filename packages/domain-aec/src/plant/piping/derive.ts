@@ -6,6 +6,7 @@
  */
 
 import type { CadDocument, Entity } from '@core/model/types';
+import { isSelectableRef } from '@core/geometry/instanceArrays';
 import type { PipeRun, PipingModel } from '@aec/plant/types';
 import type { DerivationGuard } from '@core/commands/derivation';
 import type { DocumentExtension } from '@core/plugins/plugin';
@@ -88,7 +89,7 @@ export function withRunEntities(doc: CadDocument, runId: string): CadDocument {
     order,
     layers,
     layerOrder,
-    selection: doc.selection.filter((id) => entities[id] !== undefined),
+    selection: doc.selection.filter((id) => isSelectableRef({ entities, instanceArrays: doc.instanceArrays }, id)),
     plant: { ...doc.plant, piping: { ...piping, runs, entityIds } },
   };
 }

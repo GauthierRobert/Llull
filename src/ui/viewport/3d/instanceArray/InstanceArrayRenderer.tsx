@@ -58,11 +58,7 @@ function ArrayDraw({ array, document, camera, onPickMember }: ArrayDrawProps): R
   const table = useMemo(() => decodedTransforms(array), [array]);
   const { components } = document;
   // Nested instances of the prototype are baked into plain solids (`componentSolids`); 2D shapes are not drawn by arrays.
-  const solids = useMemo<readonly Entity[]>(
-    () => componentSolids(document, array.componentId),
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- the component bag is the only slice the expansion reads
-    [components, array.componentId],
-  );
+  const solids = useMemo<readonly Entity[]>(() => componentSolids({ components }, array.componentId), [components, array.componentId]);
   const { selection } = document;
   const selected = useMemo(() => selectedMemberIndices(selection, array.id), [selection, array.id]);
   const [hovered, setHovered] = useState<number | null>(null);

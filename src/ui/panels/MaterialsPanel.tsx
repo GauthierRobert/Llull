@@ -1,6 +1,7 @@
 // `document.materials` (swatch, name, density): create_material, assign_material to the selection.
 
 import React, { memo, useCallback, useMemo, useState } from 'react';
+import { selectedEntityIds } from '@core/model/instanceArray';
 import { classNames } from '@ui/classNames';
 import { useStore } from '@ui/store';
 import { useStableList } from '@ui/viewport/useStableByKey';
@@ -65,7 +66,7 @@ const MaterialRow = memo(function MaterialRow({
   };
 
   const handleAssign = (): void => {
-    const entityIds = useStore.getState().document.selection;
+    const entityIds = selectedEntityIds(useStore.getState().document.selection);
     if (entityIds.length === 0) return;
     dispatch('assign_material', { materialName: material.name, entityIds });
   };

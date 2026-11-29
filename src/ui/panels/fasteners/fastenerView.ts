@@ -1,6 +1,7 @@
 // Pure readers for the fastener panels: select_fastener preview, bill_of_materials sections, and the insert params the dialog sends.
 
 import { isRecord } from '@lib/isRecord';
+import { selectedEntityIds } from '@core/model/instanceArray';
 
 interface SelectionReason {
   readonly code: string;
@@ -127,7 +128,7 @@ export function selectionParams(
   };
   if (draft.useSelection) {
     if (selection.length === 0 || numbers.axisPoint?.length !== 3) return null;
-    return { ...common, stackIds: [...selection], axisPoint: numbers.axisPoint };
+    return { ...common, stackIds: selectedEntityIds(selection), axisPoint: numbers.axisPoint };
   }
   if (numbers.stack === undefined || numbers.stack <= 0) return null;
   return {

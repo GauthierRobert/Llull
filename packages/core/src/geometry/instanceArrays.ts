@@ -119,7 +119,10 @@ export function eachMemberBounds(
  * True when `id` can sit in `CadDocument.selection`: an entity id, or a member reference `<arrayId>#<index>` of an array of `doc` whose index is below
  * its `count`. Entity ids never take the member form (load refuses them), so the two do not collide.
  */
-export function isSelectableRef(doc: Pick<CadDocument, 'entities' | 'instanceArrays'>, id: string): boolean {
+export function isSelectableRef(
+  doc: { readonly entities: CadDocument['entities']; readonly instanceArrays?: CadDocument['instanceArrays'] | undefined },
+  id: string,
+): boolean {
   if (Object.hasOwn(doc.entities, id)) return true;
   const member = parseInstanceMemberId(id);
   if (member === null || doc.instanceArrays === undefined || !Object.hasOwn(doc.instanceArrays, member.arrayId)) return false;

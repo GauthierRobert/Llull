@@ -1,6 +1,7 @@
 // Right-docked inspector: name, position and (3D only) rotation commit set_entity_name / move_entities / rotate_entity
 // with the delta from the stored value; geometry edits the creating step (edit_step_params); colour commits set_entity_color.
 
+import { parseInstanceMemberId } from '@core/model/instanceArray';
 import { toDegrees, toRadians } from '@lib/angle';
 import React, { useMemo } from 'react';
 import { classNames } from '@ui/classNames';
@@ -174,6 +175,7 @@ function PropertiesBody(): React.ReactElement {
   const building = useStore((s) => s.document.building);
   const document = building === undefined ? { entities } : { entities, building };
   const entity = useSoleSelectedEntity();
+  const instanceArrays = useStore((s) => s.document.instanceArrays);
   const elementIds = new Set<string>();
   for (const id of selection) {
     const elementId = buildingElementOf(document, id);
@@ -206,6 +208,21 @@ function PropertiesBody(): React.ReactElement {
         />
         <SelectionActions />
       </>
+    );
+  }
+  const member = selection.length === 1 ? parseInstanceMemberId(selection[0] ?? '') : null;
+  if (member !== null && entity === undefined) {
+    const array = instanceArrays?.[member.arrayId];
+    return (
+      <PanelEmpty
+        icon="info"
+        message={`Instance-array member ${member.index} selected`}
+        hint={
+          array === undefined
+            ? 'The array no longer exists.'
+            : `Member ${member.index} of ${array.name} (${array.count} members). Members have no properties of their own.`
+        }
+      />
     );
   }
   return entity === undefined ? <PanelEmpty icon="info" message="Entity not found." /> : <EntityDetail entity={entity} />;

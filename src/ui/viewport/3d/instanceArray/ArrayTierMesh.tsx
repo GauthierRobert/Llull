@@ -11,7 +11,7 @@ import { useBatchCapacity } from '../InstancedRenderer';
 import { isClippedAway } from '../review/activeClipPlanes';
 import { writeMemberMatrices } from './arrayMatrices';
 import { memberRaycast } from './arrayPick';
-import { anyTinted, writeMemberTints } from './arrayTint';
+import { writeMemberTints } from './arrayTint';
 
 export interface ArrayTierMeshProps {
   arrayId: string;
@@ -57,12 +57,10 @@ export function ArrayTierMesh({
     mesh.instanceMatrix.needsUpdate = true;
   }, [table, members, scale, geometry, material, capacity]);
 
-  // Tint: an instanceColor buffer exists only while a member of this tier is selected / hovered; it is reset to white when the tint goes away.
+  // Tint: the white instanceColor buffer exists from creation (the shader variant never switches); selected / hovered slots are written over it.
   useEffect(() => {
     const mesh = meshRef.current;
     if (!mesh) return;
-    const tinted = anyTinted(members, selected, hovered);
-    if (!tinted && mesh.instanceColor === null) return;
     mesh.instanceColor ??= new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3).fill(1), 3);
     writeMemberTints(mesh.instanceColor.array as Float32Array, members, selected, hovered);
     mesh.instanceColor.needsUpdate = true;
