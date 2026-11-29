@@ -4,6 +4,7 @@
 import type { Entity, EntityId } from '@core/model/types';
 import { LEVEL_CULLED, type PlanScene, type RenderPlan } from '@core/geometry/renderPlan';
 import type { PlanCamera } from '@core/geometry/renderPlanCamera';
+import { hasPrimitiveFaceColors } from '../entities/faceColoredPrimitive';
 import { splitImpostors } from './impostorMath';
 
 /** Visible 3D entities from which the plan renderer takes over from the per-entity path (below it the existing renderer is cheaper and exact). */
@@ -22,9 +23,9 @@ const PLANT_KINDS: ReadonlySet<Entity['kind']> = new Set([
   'mesh',
 ]);
 
-/** True when the plant renderer can draw `entity` (a mesh with per-face colours, or any other kind, stays on the per-entity path). */
+/** True when the plant renderer can draw `entity` (a solid with per-face colours, or any other kind, stays on the per-entity path). */
 export function isPlantBatchable(entity: Entity): boolean {
-  if (!PLANT_KINDS.has(entity.kind)) return false;
+  if (!PLANT_KINDS.has(entity.kind) || hasPrimitiveFaceColors(entity)) return false;
   return (
     entity.kind !== 'mesh' || ((entity.faceColors === undefined || entity.faceColors.length === 0) && entity.vertexColors === undefined)
   );

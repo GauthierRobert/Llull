@@ -77,8 +77,9 @@ Gate run (`scaleGate.mjs`, liner + 160 pattern parts): 300 channels, plan 2.0 s 
   on, so the top of a revolved cylinder does not reach its bottom. `render_view` draws the kind's own quads / rings coloured by their nearest triangle (no diagonal seams);
   glTF / GLB export and instance expansion (parametric non-uniform scale: picks scaled; baked: every coloured triangle re-picked on the baked mesh) carry them.
   Stored colours are validated on load (at most 4096, only on kinds with faces, `sig` only on parametric solids with a unit-bounded normal, a centre inside the box and a sign of 1 or -1). A revolution with few segments (facets beyond 30 degrees) has one
-  patch per facet strip. The desktop viewport (`src/ui/viewport`) still draws a primitive in one colour: it must use `faceColorMesh` /
-  `faceColorTriangles` like `meshSolidGeometry.ts` and keep coloured primitives out of the shared prototype (UI lane).
+  patch per facet strip. The desktop viewport draws them (FC-VIEW): a coloured primitive is excluded from the shared prototype paths
+  (`grouping.ts` `entityRenderKey`, `plantBatchPlan.ts` `isPlantBatchable`: `hasPrimitiveFaceColors`) and drawn on its own from `faceColorMesh` +
+  `faceColorTriangles` as vertex colours (`entities/FaceColoredPrimitive.tsx`, re-tessellated when a dimension or a colour changes); uncoloured primitives keep the batch.
 - DONE: fewer, longer fitted faces (`geometry/sweepEval/mergeFaces.ts`). The 24 cubic ring edges of a run chunk, each already fitted across the
   stations, are joined along u into `FACE_GROUPS = 2` B-spline faces (double knot at a C1 junction, triple at a corner; equal to the edge faces,
   pinned by `tests/unit/sweep/mergeFaces.test.ts`). One face per run is NOT used: a face closed on itself is not sewn to its own seam by the

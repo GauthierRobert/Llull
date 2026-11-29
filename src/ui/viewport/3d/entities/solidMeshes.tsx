@@ -15,6 +15,7 @@ import {
   buildTriangleSoupGeometry,
   buildVertexColoredGeometry,
 } from './meshSolidGeometry';
+import { withFaceColors } from './FaceColoredPrimitive';
 import { pointsKey, useStableByKey, useStableFields } from '../../useStableByKey';
 import { geometryFields } from './geometryFields';
 import {
@@ -152,17 +153,22 @@ function SubdivisionMesh({ entity, ...shell }: Props<'subdivision'>): React.Reac
   return <TriangleSoupMesh entity={entity} triangles={triangles} surface={surface(0.45, 0.1, 0.9)} {...shell} />;
 }
 
+const SPHERE_SURFACE = surface(0.35, 0.12, 1.0);
+const TORUS_SURFACE = surface(0.4, 0.1, 0.9);
+const WEDGE_SURFACE = surface(0.5, 0.08, 0.8);
+
+// Primitives with per-face colours draw their own coloured tessellation (`withFaceColors`); the others keep the plain branch.
 export const SOLID_MESHES: { [K in SolidKind]: SolidMeshBranch<Extract<Entity, { kind: K }>> } = {
-  box: BoxMesh,
-  cylinder: CylinderMesh,
-  sphere: SphereMesh,
-  extrusion: ExtrusionMesh,
+  box: withFaceColors(BoxMesh),
+  cylinder: withFaceColors(CylinderMesh),
+  sphere: withFaceColors(SphereMesh, SPHERE_SURFACE),
+  extrusion: withFaceColors(ExtrusionMesh),
   mesh: MeshSolidMesh,
-  cone: ConeMesh,
-  torus: TorusMesh,
-  wedge: WedgeMesh,
-  pyramid: PyramidMesh,
-  revolution: RevolutionMesh,
+  cone: withFaceColors(ConeMesh),
+  torus: withFaceColors(TorusMesh, TORUS_SURFACE),
+  wedge: withFaceColors(WedgeMesh, WEDGE_SURFACE),
+  pyramid: withFaceColors(PyramidMesh),
+  revolution: withFaceColors(RevolutionMesh),
   sweep: SweepMesh,
   loft: LoftMesh,
   subdivision: SubdivisionMesh,
