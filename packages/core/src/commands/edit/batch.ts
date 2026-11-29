@@ -1,5 +1,6 @@
 /** Batch commands: delete_entities / move_entities / duplicate_entities act on many entities as one undo step. */
 
+import { brokenByDeleteNote, followsReferencesNote } from '../draw2d/dimensionRemap';
 import type { CadDocument, Entity } from '../../model/types';
 import type { CommandResult } from '../types';
 import { defineCommand, looseVec3, vec3, z } from '../schema';
@@ -68,8 +69,9 @@ export const deleteEntities = defineCommand({
     const { existing, members, label, skipped } = batch;
     const trimmed = deleteMembers(doc, members);
     const { document, dissolvedGroups, prunedReferences } = withoutEntities(trimmed.document, new Set(existing));
+    const brokenNote = brokenByDeleteNote(trimmed.document, new Set(existing));
     const dissolveSuffix = dissolvedGroups.length > 0 ? ` Dissolved group(s): [${dissolvedGroups.join(', ')}] (fell below 2 members).` : '';
-    return changed(document, `Deleted ${label}.${dissolveSuffix}${referenceSuffix(prunedReferences)}${skipped}`, [
+    return changed(document, `Deleted ${label}.${dissolveSuffix}${referenceSuffix(prunedReferences)}${brokenNote}${skipped}`, [
       ...existing,
       ...trimmed.arrayIds,
     ]);
@@ -104,10 +106,11 @@ export const moveEntities = defineCommand({
     }
     const detachNote =
       detachedIds.length > 0 ? ` Array members became instances [${detachedIds.join(', ')}] (detach_array_instances).` : '';
-    return changed({ ...detached, entities }, `Moved ${label} by [${delta.join(', ')}].${detachNote}${skipped}`, [
-      ...existing,
-      ...detachedIds,
-    ]);
+    return changed(
+      { ...detached, entities },
+      `Moved ${label} by [${delta.join(', ')}].${detachNote}${followsReferencesNote(doc, existing)}${skipped}`,
+      [...existing, ...detachedIds],
+    );
   },
 });
 

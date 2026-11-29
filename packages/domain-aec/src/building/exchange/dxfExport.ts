@@ -14,6 +14,7 @@ import {
   dimensionStyleOf,
   dimensionText,
 } from '@core/geometry/dimensionAnnotation';
+import { resolveDimensionTargets } from '@core/geometry/dimensionRefs';
 import { entityPlanPoint } from '@core/geometry/entityFrame';
 import { technicalView } from '@core/geometry/technicalView';
 import { TOP_VIEW } from '@core/geometry/viewProjection';
@@ -22,7 +23,10 @@ import { CENTER_LAYERS, DxfWriter, HIDDEN_LAYERS, writePrimitive, writeRegion } 
 
 /** Strokes + label of a dimension (R12 DXF has no associative DIMENSION without anonymous blocks); false when its references are gone. */
 function writeDimension(writer: DxfWriter, doc: CadDocument, entity: DimensionEntity, layer: string): boolean {
-  const refs = entity.entityIds.map((refId) => doc.entities[refId]);
+  const refs = resolveDimensionTargets(
+    entity.entityIds.map((refId) => doc.entities[refId]),
+    entity,
+  );
   const style = dimensionStyleOf(doc, entity);
   const offset = entity.offset ?? DEFAULT_DIMENSION_OFFSET;
   const drawing = dimensionDrawing(entity.dimensionKind, refs, offset, style.arrowSize ?? DEFAULT_ARROW_SIZE, style);

@@ -51,7 +51,7 @@ export const exportSvg = defineCommand({
       `SVG drawing.svg: ${count} 2D entit${count === 1 ? 'y' : 'ies'} as ${drawing.elementCount} element(s) on ${layers.length} layer(s) (${layers.join(', ')}), ` +
         `${drawing.widthMm.toFixed(3)} x ${drawing.heightMm.toFixed(3)} mm.` +
         (plan.dimensions > 0 ? ` ${plan.dimensions} dimension(s) drawn as lines + text.` : '') +
-        skippedNote(plan.skipped),
+        skippedNote(plan),
       {
         filename: 'drawing.svg',
         svg: drawing.svg,

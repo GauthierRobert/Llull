@@ -5,6 +5,7 @@ import { entityOfKind } from '../entity/entityOfKind';
 import { replaceEntity } from '../entity/entityOps';
 import { changed, noop } from '../noop';
 import { MAX_PROFILE_POINTS } from '../limits';
+import { type IndexRemap, deleteRemap, insertRemap, remapDimensionRefs, remapNote } from '../draw2d/dimensionRemap';
 
 const vertexIndex = (description: string): z.ZodNumber => z.number().int().min(0).describe(description);
 
@@ -102,18 +103,22 @@ export const editVertices = defineCommand({
     const entity = entityOfKind(doc, id, ['polyline', 'spline']);
     if (typeof entity === 'string') return noop(doc, `edit_vertices: ${entity}.`);
     let points: Vec2[] = [...entity.points];
+    const remaps: IndexRemap[] = [];
     for (const [i, op] of ops.entries()) {
       const next = applyOp(points, entity.closed, op);
       if (typeof next === 'string') return noop(doc, `edit_vertices: op ${i} (${op.op}) refused — ${next}; nothing changed.`);
+      if (op.op === 'insert') remaps.push(insertRemap(op.afterIndex));
+      if (op.op === 'delete') remaps.push(deleteRemap(op.index, points.length, entity.closed));
       points = next;
     }
     const edited: PointSeries = { ...entity, points };
     const counts = { move: 0, insert: 0, delete: 0 };
     for (const op of ops) counts[op.op] += 1;
+    const remap = remapDimensionRefs(replaceEntity(doc, edited), id, remaps);
     const result = changed(
-      replaceEntity(doc, edited),
-      `Edited ${entity.kind} ${id}: ${counts.move} moved, ${counts.insert} inserted, ${counts.delete} deleted — ${entity.points.length} → ${points.length} vertices${entity.closed ? ' (closed)' : ''}.`,
-      [id],
+      remap.document,
+      `Edited ${entity.kind} ${id}: ${counts.move} moved, ${counts.insert} inserted, ${counts.delete} deleted — ${entity.points.length} → ${points.length} vertices${entity.closed ? ' (closed)' : ''}.${remapNote(remap)}`,
+      [id, ...remap.remapped, ...remap.broken],
     );
     return { ...result, data: { id, kind: entity.kind, closed: entity.closed, vertexCount: points.length, ...counts } };
   },

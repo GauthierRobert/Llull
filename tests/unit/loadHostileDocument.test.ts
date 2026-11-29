@@ -241,6 +241,80 @@ describe('load_document: per-kind entity checks', () => {
     ['text bad anchor', { kind: 'text', content: 'a', height: 1, anchor: 'top' }, 'anchor'],
     ['dimension bad kind', { kind: 'dimension', dimensionKind: 'x', entityIds: [] }, 'dimensionKind'],
     ['dimension bad entityIds', { kind: 'dimension', dimensionKind: 'linear', entityIds: [1] }, 'entityIds'],
+    ['dimension refs not an array', { kind: 'dimension', dimensionKind: 'radial', entityIds: ['a'], refs: 'x' }, 'refs'],
+    ['dimension refs wrong length', { kind: 'dimension', dimensionKind: 'radial', entityIds: ['a'], refs: [] }, 'refs'],
+    ['dimension ref not an object', { kind: 'dimension', dimensionKind: 'radial', entityIds: ['a'], refs: [3] }, 'refs[0]'],
+    [
+      'dimension ref id mismatch',
+      { kind: 'dimension', dimensionKind: 'radial', entityIds: ['a'], refs: [{ entityId: 'b', feature: 'edge' }] },
+      'entityIds[0]',
+    ],
+    [
+      'dimension ref bad feature',
+      { kind: 'dimension', dimensionKind: 'radial', entityIds: ['a'], refs: [{ entityId: 'a', feature: 'x' }] },
+      'feature',
+    ],
+    [
+      'dimension ref fractional index',
+      { kind: 'dimension', dimensionKind: 'radial', entityIds: ['a'], refs: [{ entityId: 'a', feature: 'vertex', index: 1.5 }] },
+      'index',
+    ],
+    [
+      'dimension ref huge index',
+      { kind: 'dimension', dimensionKind: 'radial', entityIds: ['a'], refs: [{ entityId: 'a', feature: 'vertex', index: 1e12 }] },
+      'index',
+    ],
+    ['dimension anchors not an array', { kind: 'dimension', dimensionKind: 'radial', entityIds: ['a'], anchors: {} }, 'anchors'],
+    ['dimension too many anchors', { kind: 'dimension', dimensionKind: 'radial', entityIds: ['a'], anchors: [1, 2, 3, 4] }, 'anchors'],
+    [
+      'dimension anchor bad shape',
+      { kind: 'dimension', dimensionKind: 'radial', entityIds: ['a'], anchors: [{ shape: 'blob' }] },
+      'anchors[0].shape',
+    ],
+    [
+      'dimension anchor missing point',
+      { kind: 'dimension', dimensionKind: 'radial', entityIds: ['a'], anchors: [{ shape: 'point', at: [1, 2] }] },
+      'anchors[0]',
+    ],
+    [
+      'dimension anchor null coordinate',
+      { kind: 'dimension', dimensionKind: 'radial', entityIds: ['a'], anchors: [{ shape: 'segment', from: [0, 0, 0], to: [null, 0, 0] }] },
+      'anchors[0]',
+    ],
+    [
+      'dimension anchor zero radius',
+      { kind: 'dimension', dimensionKind: 'radial', entityIds: ['a'], anchors: [{ shape: 'circle', center: [0, 0, 0], radius: 0 }] },
+      'anchors[0]',
+    ],
+    [
+      'dimension anchors fewer than its references',
+      { kind: 'dimension', dimensionKind: 'aligned', entityIds: ['a', 'b'], anchors: [{ shape: 'point', at: [0, 0, 0] }] },
+      'one shape per reference',
+    ],
+    [
+      'dimension free with a wrong anchor count',
+      { kind: 'dimension', dimensionKind: 'angular', entityIds: [], anchors: [{ shape: 'point', at: [0, 0, 0] }] },
+      'one shape per reference',
+    ],
+    [
+      'dimension circle anchor on a linear dimension',
+      {
+        kind: 'dimension',
+        dimensionKind: 'linear',
+        entityIds: ['a', 'b'],
+        anchors: [
+          { shape: 'circle', center: [0, 0, 0], radius: 1 },
+          { shape: 'point', at: [0, 0, 0] },
+        ],
+      },
+      'point or segment',
+    ],
+    [
+      'dimension point anchor on a radial dimension',
+      { kind: 'dimension', dimensionKind: 'radial', entityIds: ['a'], anchors: [{ shape: 'point', at: [0, 0, 0] }] },
+      'circle',
+    ],
+    ['dimension empty anchors and ids', { kind: 'dimension', dimensionKind: 'radial', entityIds: [], anchors: [] }, 'anchors'],
     ['mesh bad positions', { kind: 'mesh', mesh: { positions: ['a'], indices: [] } }, 'mesh'],
     ['mesh index out of range', { kind: 'mesh', mesh: { positions: [0, 0, 0, 1, 0, 0, 0, 1, 0], indices: [0, 1, 9] } }, 'mesh'],
     ['mesh missing', { kind: 'mesh' }, 'mesh'],
@@ -264,8 +338,25 @@ describe('load_document: per-kind entity checks', () => {
       );
       withEntity('ms', { kind: 'mesh', mesh: { positions: [0, 0, 0, 1, 0, 0, 0, 1, 0], indices: [0, 1, 2] } })(raw);
       withEntity('dm', { kind: 'dimension', dimensionKind: 'radial', entityIds: ['rev'] })(raw);
+      withEntity('da', {
+        kind: 'dimension',
+        dimensionKind: 'radial',
+        entityIds: ['rev'],
+        refs: [{ entityId: 'rev', feature: 'edge' }],
+        anchors: [{ shape: 'circle', center: [0, 0, 0], radius: 2 }],
+      })(raw);
+      withEntity('dl', { kind: 'dimension', dimensionKind: 'radial', entityIds: [] })(raw);
+      withEntity('df', {
+        kind: 'dimension',
+        dimensionKind: 'aligned',
+        entityIds: [],
+        anchors: [
+          { shape: 'point', at: [0, 0, 0] },
+          { shape: 'segment', from: [0, 0, 0], to: [1, 1, 0] },
+        ],
+      })(raw);
     });
-    expect(Object.keys(deserializeDocument(json).entities)).toEqual(expect.arrayContaining(['rev', 'rg', 'ansi']));
+    expect(Object.keys(deserializeDocument(json).entities)).toEqual(expect.arrayContaining(['rev', 'rg', 'ansi', 'da', 'df', 'dl']));
   });
 });
 

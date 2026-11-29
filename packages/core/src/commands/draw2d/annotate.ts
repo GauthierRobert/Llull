@@ -3,7 +3,7 @@
  * normal +Z; architecture L7), `rotation` orients it.
  */
 
-import { type DimensionEntity, type Entity, type TextEntity, type Vec3 } from '../../model/types';
+import { type DimensionEntity, type TextEntity, type Vec3 } from '../../model/types';
 import type { CommandResult } from '../types';
 import { defineCommand, z, looseVec3 as vec3, layerIdField } from '../schema';
 import { nextId } from '../../lib/id';
@@ -16,7 +16,9 @@ import { MAX_TEXT_CHARACTERS } from '../../lib/font/layout';
 import { isFontFailure, loadFont, resolveFont } from '../wrap/fontStore';
 import { wrapRejection } from '../wrap/codes';
 import { variationField } from '../wrap/variationField';
-import { DEFAULT_DIMENSION_OFFSET, dimensionDrawing, formatDimensionValue } from '../../geometry/dimensionAnnotation';
+import { DEFAULT_DIMENSION_OFFSET, formatDimensionValue } from '../../geometry/dimensionAnnotation';
+import { describeRef, snapshotAnchors } from '../../geometry/dimensionRefs';
+import { DIMENSION_RULES, checkDimensionTargets, dimensionRefSchema, resolveDimensionInput } from './dimensionRules';
 
 type TextAnchor = NonNullable<TextEntity['anchor']>;
 
@@ -246,15 +248,6 @@ export const addText = defineCommand({
   },
 });
 
-/** Referenced entity kinds and allowed entityIds counts per dimensionKind. */
-const DIMENSION_RULES: Record<string, { ids: readonly number[]; kinds: ReadonlySet<string> }> = {
-  linear: { ids: [2], kinds: new Set(['line', 'point']) },
-  aligned: { ids: [2], kinds: new Set(['line', 'point']) },
-  radial: { ids: [1], kinds: new Set(['circle', 'arc', 'ellipse']) },
-  diameter: { ids: [1], kinds: new Set(['circle', 'arc', 'ellipse']) },
-  angular: { ids: [2, 3], kinds: new Set(['line', 'point']) },
-};
-
 const MEASURED: Record<string, string> = {
   linear: 'linear dimension',
   aligned: 'aligned dimension',
@@ -288,7 +281,8 @@ export const addDimension = defineCommand({
     'and for radial/diameter a value in (0, 2π) is the leader angle in radians (default 5 rad). ' +
     'Optional `precision` overrides the document display precision (decimal places) for this dimension. ' +
     "Optional `tolerance` is drawn after the computed value, e.g. '±0.1', '+0.05/-0.02' or 'H7'. " +
-    "Optional `label` replaces the computed value (and tolerance) with a custom string (e.g. 'REF' or '≈ 42 mm'). " +
+    "Optional `label` replaces the computed value (and tolerance) with a custom string (e.g. 'REF' or '≈ 42 mm'); a `<>` inside it stands for the measured value ('<> TYP', '2x <>'). " +
+    'Optional `refs` [{ entityId, feature, index? }] (instead of entityIds) makes the dimension associative to polyline / rectangle vertices and edges, line / arc endpoints and circle centres: it follows them on every edit and is reported broken if one is deleted (see check_dimensions, associate_dimension). ' +
     'Optional `layer` is the target layer id.',
   params: z.object({
     dimensionKind: z
@@ -299,8 +293,16 @@ export const addDimension = defineCommand({
     entityIds: z
       .array(z.string())
       .describe(
-        'Ids of the referenced document entities. Count must match the dimensionKind: linear/aligned=2, radial/diameter=1, angular=2 (lines) or 3 (vertex + 2). All ids must exist in the document.',
-      ),
+        'Ids of the referenced document entities. Count must match the dimensionKind: linear/aligned=2, radial/diameter=1, angular=2 (lines) or 3 (vertex + 2). All ids must exist in the document. Omit when `refs` is given.',
+      )
+      .optional(),
+    refs: z
+      .array(dimensionRefSchema)
+      .describe(
+        'Associative references to PARTS of entities instead of whole ones (same count and order as entityIds): [{ entityId, feature: self|start|end|vertex|center|edge, index? }], e.g. a polyline vertex or a rectangle corner. ' +
+          'The dimension then follows the geometry when the entity moves, scales or its vertices are edited; when a reference is deleted or no longer fits, the dimension keeps its last points and is reported broken (check_dimensions). Pass instead of entityIds.',
+      )
+      .optional(),
     offset: z
       .number()
       .describe('Perpendicular distance (model units) from the measured geometry to the dimension line. Default: 5.')
@@ -320,7 +322,9 @@ export const addDimension = defineCommand({
       .optional(),
     label: z
       .string()
-      .describe("Custom text to display instead of the computed value, e.g. 'REF' or '≈ 42 mm'. Omit to show the computed measurement.")
+      .describe(
+        "Custom text to display instead of the computed value, e.g. 'REF' or '≈ 42 mm'; `<>` inside it is replaced by the measured value ('<> TYP'). Omit to show the computed measurement.",
+      )
       .optional(),
     style: z
       .string()
@@ -330,38 +334,20 @@ export const addDimension = defineCommand({
       .optional(),
     layer: layerIdField(),
   }),
-  run: (doc, { dimensionKind, entityIds, offset, precision, tolerance, label, style, layer }): CommandResult => {
-    const rule = DIMENSION_RULES[dimensionKind];
-    if (!rule)
+  run: (doc, { dimensionKind, entityIds, refs, offset, precision, tolerance, label, style, layer }): CommandResult => {
+    if (!Object.hasOwn(DIMENSION_RULES, dimensionKind))
       return noop(
         doc,
         `add_dimension: unknown dimensionKind '${dimensionKind}'. Must be one of: ${Object.keys(DIMENSION_RULES).join(', ')}.`,
       );
     if (precision !== undefined && (precision < 0 || precision > MAX_DISPLAY_PRECISION))
       return noop(doc, `add_dimension: precision must be an integer in [0, ${MAX_DISPLAY_PRECISION}] (got ${precision}).`);
-    if (entityIds.length === 0) return noop(doc, `add_dimension: entityIds must be a non-empty array of entity ids.`);
-    if (!rule.ids.includes(entityIds.length))
-      return noop(
-        doc,
-        `add_dimension: dimensionKind '${dimensionKind}' requires exactly ${rule.ids.join(' or ')} entityId(s), got ${entityIds.length}.`,
-      );
-    const missing = entityIds.find((refId) => !(refId in doc.entities));
-    if (missing !== undefined) return noop(doc, `add_dimension: referenced entity '${missing}' does not exist in the document.`);
-    const refs = entityIds.map((refId) => doc.entities[refId] as Entity);
-    for (const ref of refs) {
-      if (rule.kinds.has(ref.kind)) continue;
-      return noop(
-        doc,
-        dimensionKind === 'radial' || dimensionKind === 'diameter'
-          ? `add_dimension: ${dimensionKind} dimension requires a circle, arc, or ellipse entity; got '${ref.kind}' (id: '${ref.id}').`
-          : `add_dimension: ${dimensionKind === 'angular' ? 'angular' : 'linear/aligned'} dimension requires line or point entities; entity '${ref.id}' has kind '${ref.kind}'.`,
-      );
-    }
+    const input = resolveDimensionInput(doc, 'add_dimension', dimensionKind, entityIds, refs);
+    if (typeof input === 'string') return noop(doc, input);
+    const { ids, targets } = input;
     const kind = dimensionKind as DimensionEntity['dimensionKind'];
-    if (kind === 'angular' && entityIds.length === 2 && refs.some((ref) => ref.kind !== 'line'))
-      return noop(doc, 'add_dimension: an angular dimension from 2 ids needs two line entities (use 3 ids for points).');
-    const drawing = dimensionDrawing(kind, refs, offset ?? DEFAULT_DIMENSION_OFFSET);
-    if (!drawing) return noop(doc, 'add_dimension: the two lines are parallel (or degenerate), so there is no angle to dimension.');
+    const drawing = checkDimensionTargets('add_dimension', kind, targets, offset ?? DEFAULT_DIMENSION_OFFSET);
+    if (typeof drawing === 'string') return noop(doc, drawing);
     if (style !== undefined && !Object.hasOwn(doc.dimensionStyles ?? {}, style))
       return noop(doc, `add_dimension: no dimension style '${style}' (create_dimension_style, list_dimension_styles).`);
     const styleId = style ?? doc.activeDimensionStyleId;
@@ -371,7 +357,7 @@ export const addDimension = defineCommand({
       id,
       kind: 'dimension',
       dimensionKind: kind,
-      entityIds: [...entityIds],
+      entityIds: ids,
       position: [0, 0, 0],
       rotation: [0, 0, 0],
       layerId: existingLayerOrDefault(doc, layer),
@@ -381,14 +367,15 @@ export const addDimension = defineCommand({
       ...(toleranceText ? { tolerance: toleranceText } : {}),
       ...(label !== undefined ? { label } : {}),
       ...(styleId !== undefined ? { styleId } : {}),
+      ...(input.refs === undefined ? {} : { refs: input.refs, anchors: snapshotAnchors(targets) ?? [] }),
     };
     const measured = formatDimensionValue(kind, drawing.value, precision ?? doc.displayPrecision);
     const unit = kind === 'angular' ? '' : ` ${doc.units}`;
     return commitEntity(
       doc,
       entity,
-      `add_dimension: created ${MEASURED[dimensionKind]} ${measured}${unit} (entity ${id}) referencing [${entityIds.join(', ')}]` +
-        `${offset !== undefined ? `, offset ${offset}` : ''}${toleranceText ? `, tolerance ${toleranceText}` : ''}${label !== undefined ? `, label '${label}'` : ''}${styleId !== undefined ? `, style ${styleId}` : ''}.`,
+      `add_dimension: created ${MEASURED[dimensionKind]} ${measured}${unit} (entity ${id}) referencing [${ids.join(', ')}]` +
+        `${offset !== undefined ? `, offset ${offset}` : ''}${toleranceText ? `, tolerance ${toleranceText}` : ''}${label !== undefined ? `, label '${label}'` : ''}${styleId !== undefined ? `, style ${styleId}` : ''}${input.refs === undefined ? '' : `, associative to ${input.refs.map(describeRef).join(' / ')}`}.`,
     );
   },
 });

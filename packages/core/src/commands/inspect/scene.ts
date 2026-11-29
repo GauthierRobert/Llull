@@ -20,10 +20,13 @@ import {
 import { entityBoundsInDoc, mergeBounds } from '../../geometry/bounds';
 import { instanceArraysBounds } from '../../geometry/instanceArrayScene';
 import { isSceneObject } from '../../model/sceneKinds';
+import { dimensionHealth, resolveDimensionTargets } from '../../geometry/dimensionRefs';
 import { DEFAULT_DIMENSION_OFFSET, dimensionDrawing, dimensionStyleOf, dimensionText } from '../../geometry/dimensionAnnotation';
 
 function summarizeDimension(doc: CadDocument, e: DimensionEntity): DimensionSummary {
-  const refs = e.entityIds.map((id) => (Object.hasOwn(doc.entities, id) ? doc.entities[id] : undefined));
+  const sources = e.entityIds.map((id) => (Object.hasOwn(doc.entities, id) ? doc.entities[id] : undefined));
+  const refs = resolveDimensionTargets(sources, e);
+  const { associative } = dimensionHealth(e, sources);
   const drawing = dimensionDrawing(e.dimensionKind, refs, e.offset ?? DEFAULT_DIMENSION_OFFSET);
   return {
     id: e.id,
@@ -33,6 +36,7 @@ function summarizeDimension(doc: CadDocument, e: DimensionEntity): DimensionSumm
     unit: e.dimensionKind === 'angular' ? 'deg' : doc.units,
     text: drawing ? dimensionText(e, drawing.value, doc.displayPrecision, dimensionStyleOf(doc, e)) : null,
     ...(e.styleId === undefined ? {} : { styleId: e.styleId }),
+    ...(associative === 'live' ? {} : { associative }),
   };
 }
 

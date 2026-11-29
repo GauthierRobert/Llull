@@ -250,9 +250,12 @@ export function formatDimensionValue(
   return `${kind === 'diameter' ? 'Ø' : ''}${format.prefix ?? ''}${number}${unit}${format.suffix ?? ''}`;
 }
 
+/** Placeholder of the measured value inside a dimension `label` (AutoCAD's `<>`). */
+const VALUE_PLACEHOLDER = '<>';
+
 /**
- * Text of a dimension: `label` verbatim when set, else the formatted value followed by its `tolerance`. Precision: the dimension's own, then
- * the style's, then `displayPrecision`.
+ * Text of a dimension: `label` when set (each `<>` in it stands for the formatted value, without tolerance), else the formatted value
+ * followed by its `tolerance`. Precision: the dimension's own, then the style's, then `displayPrecision`.
  */
 export function dimensionText(
   dimension: Pick<DimensionEntity, 'dimensionKind' | 'label' | 'precision' | 'tolerance'>,
@@ -260,8 +263,8 @@ export function dimensionText(
   displayPrecision: number,
   style: DimensionStyleSettings = {},
 ): string {
-  if (dimension.label) return dimension.label;
   const text = formatDimensionValue(dimension.dimensionKind, value, dimension.precision ?? style.precision ?? displayPrecision, style);
+  if (dimension.label) return dimension.label.split(VALUE_PLACEHOLDER).join(text);
   return dimension.tolerance ? `${text} ${dimension.tolerance}` : text;
 }
 
