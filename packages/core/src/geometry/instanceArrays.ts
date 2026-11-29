@@ -4,7 +4,7 @@
  */
 
 import type { InstanceArray } from '../model/instanceArray';
-import { INSTANCE_STRIDE, MAX_ARRAY_INSTANCES, instanceMemberId } from '../model/instanceArray';
+import { INSTANCE_STRIDE, MAX_ARRAY_INSTANCES, instanceMemberId, parseInstanceMemberId } from '../model/instanceArray';
 import type { CadDocument, InstanceEntity, Vec3 } from '../model/types';
 import { base64ToFloat64 } from '../lib/float64Base64';
 import type { Bounds } from './bounds';
@@ -113,4 +113,15 @@ export function eachMemberBounds(
     }
     visit(index, { min: [minX, minY, minZ], max: [maxX, maxY, maxZ] });
   }
+}
+
+/**
+ * True when `id` can sit in `CadDocument.selection`: an entity id, or a member reference `<arrayId>#<index>` of an array of `doc` whose index is below
+ * its `count`. Entity ids never take the member form (load refuses them), so the two do not collide.
+ */
+export function isSelectableRef(doc: Pick<CadDocument, 'entities' | 'instanceArrays'>, id: string): boolean {
+  if (Object.hasOwn(doc.entities, id)) return true;
+  const member = parseInstanceMemberId(id);
+  if (member === null || doc.instanceArrays === undefined || !Object.hasOwn(doc.instanceArrays, member.arrayId)) return false;
+  return member.index < (doc.instanceArrays[member.arrayId]?.count ?? 0);
 }

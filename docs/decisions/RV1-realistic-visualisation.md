@@ -292,9 +292,17 @@ RV-M4 (`src/ui/viewport/3d/instanceArray/`, effects chain):
 - **Instance arrays:** members are drawn as InstancedMeshes per (child solid x LOD tier), straight from the packed table, with
   typed-array frustum / pixel culling and the `componentLod` thresholds.
   - Cap: at most 1,500,000 members drawn per array; the surplus is warned on the console.
-  - Picking: reports `instanceMemberId(arrayId, index)`. A member cannot be selected yet (`set_selection` accepts entity ids
-    only).
-  - Not done: nested instances in an array component, and per-member hover or selection tint.
+  - Picking: reports `instanceMemberId(arrayId, index)`.
+  - As built (RV-M4-FU, 2026-11-29): a member is selected by its reference string `<arrayId>#<index>` in the same `CadDocument.selection`
+    (`string[]`, so every reader keeps working; an entity id can never take that form, load refuses it). `set_selection` accepts a
+    reference when the array exists and index < count, drops and names the rest; load keeps a valid one in `selection` and refuses a stale
+    one like any dangling id. Tools that resolve ids through `doc.entities` skip references (they are not entities). A click selects the
+    member (shift / ctrl toggles), the viewport tints selected (warm) and hovered (light) members through the tier mesh's `instanceColor`.
+  - Nested instances in an array component: the viewport bakes them into solids of the component frame (`componentSolids`, depth 8, the
+    nested instance's material filling solids without one); `render_realistic` and USD export already recursed; bounds and `planScene`
+    count one member per array slot as before.
+  - Left: member references in `measure_bounding_box useSelection`, delete and transform tools are ignored, not applied; hover under
+    the pick cap (100,000 drawn members) only; real-GPU check of the tint.
 - **Real-GPU human gate (VIS-HUMAN, G24):** not run; no GPU or Electron in the build container. Record GPU, driver, resolution and
   quality tier. Checks:
   1. Plant-scale document (≥ 1,500 solids, site sun), quality High.
@@ -412,7 +420,7 @@ round trip of instances, hierarchy and appearance, and a pinned sample corpus (s
 - VIS-HUMAN (real GPU, not run here): link a model above 200k triangles — streams coarse to fine with no holes, smooth orbit / zoom, a click
   selects the instance, hide and appearance override work, vertex colours match the source; import a glTF with a packed metal-roughness
   texture and an `r`-channel roughness map and check the shading in the viewport and in `render_realistic`.
-- Left (RV-M5-FU / RV-M6-FU): two-sided tile error (small parts can pop in), per-member hiding from the panel, exploded views / floating
+- Left (RV-M5-FU / RV-M6-FU): two-sided tile error (small parts can pop in), per-member hiding from the panel (built RV-M4-FU: a Members list per link with an eye each, set_link_override hiddenEntityIds; not for tiled links), exploded views / floating
   origin on tiled links, a native file-key flow for "Link document…" (the panel reads the file as text), USD concave polygons, USD
   PointInstancer import as an instance array, `draco-core` licence text in the third-party notice.
 

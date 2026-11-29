@@ -5,6 +5,7 @@
  */
 
 import { execute } from '@core/commands/registry';
+import { isSelectableRef } from '@core/geometry/instanceArrays';
 import { fillHostParams } from '@protocol/hostParams';
 import { historySummary, recordChange, stepHistory } from '@protocol/history';
 import { withMonotonicStepCounter } from '@core/model/stepCounter';
@@ -64,7 +65,10 @@ export function stepLocalHistory(set: StoreSet, get: StoreGet, direction: 'undo'
   }
   const { target, history } = step;
   set({
-    document: { ...withMonotonicStepCounter(target, state.document), selection: target.selection.filter((id) => id in target.entities) },
+    document: {
+      ...withMonotonicStepCounter(target, state.document),
+      selection: target.selection.filter((id) => isSelectableRef(target, id)),
+    },
     localUndoStack: [...history.undo],
     localRedoStack: [...history.redo],
     canUndo: history.undo.length > 0,
