@@ -286,7 +286,34 @@ describe('load_document: per-kind entity checks', () => {
       { kind: 'dimension', dimensionKind: 'radial', entityIds: ['a'], anchors: [{ shape: 'circle', center: [0, 0, 0], radius: 0 }] },
       'anchors[0]',
     ],
-    ['dimension without references or anchors', { kind: 'dimension', dimensionKind: 'radial', entityIds: [] }, 'anchors'],
+    [
+      'dimension anchors fewer than its references',
+      { kind: 'dimension', dimensionKind: 'aligned', entityIds: ['a', 'b'], anchors: [{ shape: 'point', at: [0, 0, 0] }] },
+      'one shape per reference',
+    ],
+    [
+      'dimension free with a wrong anchor count',
+      { kind: 'dimension', dimensionKind: 'angular', entityIds: [], anchors: [{ shape: 'point', at: [0, 0, 0] }] },
+      'one shape per reference',
+    ],
+    [
+      'dimension circle anchor on a linear dimension',
+      {
+        kind: 'dimension',
+        dimensionKind: 'linear',
+        entityIds: ['a', 'b'],
+        anchors: [
+          { shape: 'circle', center: [0, 0, 0], radius: 1 },
+          { shape: 'point', at: [0, 0, 0] },
+        ],
+      },
+      'point or segment',
+    ],
+    [
+      'dimension point anchor on a radial dimension',
+      { kind: 'dimension', dimensionKind: 'radial', entityIds: ['a'], anchors: [{ shape: 'point', at: [0, 0, 0] }] },
+      'circle',
+    ],
     ['dimension empty anchors and ids', { kind: 'dimension', dimensionKind: 'radial', entityIds: [], anchors: [] }, 'anchors'],
     ['mesh bad positions', { kind: 'mesh', mesh: { positions: ['a'], indices: [] } }, 'mesh'],
     ['mesh index out of range', { kind: 'mesh', mesh: { positions: [0, 0, 0, 1, 0, 0, 0, 1, 0], indices: [0, 1, 9] } }, 'mesh'],
@@ -318,6 +345,7 @@ describe('load_document: per-kind entity checks', () => {
         refs: [{ entityId: 'rev', feature: 'edge' }],
         anchors: [{ shape: 'circle', center: [0, 0, 0], radius: 2 }],
       })(raw);
+      withEntity('dl', { kind: 'dimension', dimensionKind: 'radial', entityIds: [] })(raw);
       withEntity('df', {
         kind: 'dimension',
         dimensionKind: 'aligned',
@@ -328,7 +356,7 @@ describe('load_document: per-kind entity checks', () => {
         ],
       })(raw);
     });
-    expect(Object.keys(deserializeDocument(json).entities)).toEqual(expect.arrayContaining(['rev', 'rg', 'ansi', 'da', 'df']));
+    expect(Object.keys(deserializeDocument(json).entities)).toEqual(expect.arrayContaining(['rev', 'rg', 'ansi', 'da', 'df', 'dl']));
   });
 });
 

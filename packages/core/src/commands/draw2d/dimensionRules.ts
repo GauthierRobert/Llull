@@ -1,18 +1,18 @@
 /** What each dimension kind may reference, and the shared resolution / validation of a dimension's references (add / associate). */
 
 import type { DimensionEntity, Entity } from '../../model/types';
-import { DIMENSION_FEATURES, MAX_DIMENSION_REF_INDEX, type DimensionRef } from '../../model/dimensionRef';
+import { DIMENSION_FEATURES, DIMENSION_REFERENCE_COUNTS, MAX_DIMENSION_REF_INDEX, type DimensionRef } from '../../model/dimensionRef';
 import { z } from '../schema';
 import { type DimensionDrawing, DEFAULT_DIMENSION_OFFSET, dimensionDrawing } from '../../geometry/dimensionAnnotation';
 import { resolveDimensionRef } from '../../geometry/dimensionRefs';
 
 /** Referenced entity kinds and allowed entityIds counts per dimensionKind. */
 export const DIMENSION_RULES: Record<string, { ids: readonly number[]; kinds: ReadonlySet<string> }> = {
-  linear: { ids: [2], kinds: new Set(['line', 'point']) },
-  aligned: { ids: [2], kinds: new Set(['line', 'point']) },
-  radial: { ids: [1], kinds: new Set(['circle', 'arc', 'ellipse']) },
-  diameter: { ids: [1], kinds: new Set(['circle', 'arc', 'ellipse']) },
-  angular: { ids: [2, 3], kinds: new Set(['line', 'point']) },
+  linear: { ids: DIMENSION_REFERENCE_COUNTS.linear, kinds: new Set(['line', 'point']) },
+  aligned: { ids: DIMENSION_REFERENCE_COUNTS.aligned, kinds: new Set(['line', 'point']) },
+  radial: { ids: DIMENSION_REFERENCE_COUNTS.radial, kinds: new Set(['circle', 'arc', 'ellipse']) },
+  diameter: { ids: DIMENSION_REFERENCE_COUNTS.diameter, kinds: new Set(['circle', 'arc', 'ellipse']) },
+  angular: { ids: DIMENSION_REFERENCE_COUNTS.angular, kinds: new Set(['line', 'point']) },
 };
 
 export const dimensionRefSchema = z.object({

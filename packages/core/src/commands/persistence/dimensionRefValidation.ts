@@ -2,7 +2,7 @@
 
 import { isRecord } from '../../lib/isRecord';
 import { isFiniteNumber } from '../../lib/isFiniteNumber';
-import { DIMENSION_ANCHOR_SHAPES, DIMENSION_FEATURES, MAX_DIMENSION_REF_INDEX } from '../../model/dimensionRef';
+import { DIMENSION_ANCHOR_SHAPES, DIMENSION_REFERENCE_COUNTS, DIMENSION_FEATURES, MAX_DIMENSION_REF_INDEX } from '../../model/dimensionRef';
 
 const FEATURES: ReadonlySet<unknown> = new Set(DIMENSION_FEATURES);
 const SHAPES: ReadonlySet<unknown> = new Set(DIMENSION_ANCHOR_SHAPES);
@@ -19,8 +19,10 @@ function refProblem(ref: unknown, entityId: unknown, index: number): string | nu
     : `refs[${index}].index must be an integer 0..${MAX_DIMENSION_REF_INDEX}`;
 }
 
-function anchorProblem(anchor: unknown, index: number): string | null {
+function anchorProblem(anchor: unknown, index: number, radial: boolean): string | null {
   if (!isRecord(anchor) || !SHAPES.has(anchor['shape'])) return `anchors[${index}].shape must be ${DIMENSION_ANCHOR_SHAPES.join(' | ')}`;
+  if ((anchor['shape'] === 'circle') !== radial)
+    return `anchors[${index}].shape must be ${radial ? 'circle' : 'point or segment'} for a ${radial ? 'radial / diameter' : 'linear / aligned / angular'} dimension`;
   const ok =
     anchor['shape'] === 'point'
       ? isPoint3(anchor['at'])
@@ -30,9 +32,10 @@ function anchorProblem(anchor: unknown, index: number): string | null {
   return ok ? null : `anchors[${index}] has missing or non-finite coordinates (or a radius <= 0)`;
 }
 
-/** First problem of `refs` / `anchors` on a raw dimension record (entityIds already known to be a string array), else null. */
+/** First problem of `refs` / `anchors` on a raw dimension record (dimensionKind and entityIds already validated), else null. */
 export function dimensionRefProblem(v: Record<string, unknown>): string | null {
   const ids = v['entityIds'] as readonly unknown[];
+  const counts: readonly number[] = DIMENSION_REFERENCE_COUNTS[v['dimensionKind'] as keyof typeof DIMENSION_REFERENCE_COUNTS];
   const { refs, anchors } = v;
   if (refs !== undefined) {
     if (!Array.isArray(refs) || refs.length !== ids.length) return 'refs must be an array with one entry per entityIds element';
@@ -41,11 +44,13 @@ export function dimensionRefProblem(v: Record<string, unknown>): string | null {
       if (problem !== null) return problem;
     }
   }
-  if (anchors === undefined) return ids.length === 0 ? 'a dimension with no entityIds needs anchors' : null;
-  if (!Array.isArray(anchors) || anchors.length > 3 || (ids.length === 0 && anchors.length === 0))
-    return 'anchors must be an array of 1 to 3 shapes (up to 3 when entityIds is not empty)';
+  if (anchors === undefined) return null;
+  const allowed: readonly number[] = ids.length > 0 ? [ids.length] : counts;
+  if (!Array.isArray(anchors) || !allowed.includes(anchors.length))
+    return `anchors must be an array with one shape per reference (${allowed.join(' or ')})`;
+  const radial = v['dimensionKind'] === 'radial' || v['dimensionKind'] === 'diameter';
   for (const [index, anchor] of anchors.entries()) {
-    const problem = anchorProblem(anchor, index);
+    const problem = anchorProblem(anchor, index, radial);
     if (problem !== null) return problem;
   }
   return null;

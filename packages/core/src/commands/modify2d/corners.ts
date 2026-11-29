@@ -9,6 +9,7 @@ import { newEntity } from '../entity/newEntity';
 import { changed, noop, report } from '../noop';
 import { elementAt } from '../../lib/elementAt';
 import { angleFromCosine } from '../../lib/angle';
+import { cornerRemap, remapDimensionRefs, remapNote } from '../draw2d/dimensionRemap';
 
 interface Corner {
   poly: PolylineEntity;
@@ -29,13 +30,14 @@ function commitCorner<K extends 'arc' | 'line'>(
   vertexIndex: number,
   [first, second]: readonly [Vec2, Vec2],
   piece: { kind: K; id: string; geometry: Omit<Extract<Entity, { kind: K }>, keyof BaseEntity> },
-): { document: CadDocument; pointCount: number } {
+): { document: CadDocument; pointCount: number; dimensions: string[]; note: string } {
   const points = poly.points.flatMap((p, i): Vec2[] => (i === vertexIndex ? [first, second] : [p]));
   const extra = newEntity(piece.kind, piece.id, piece.geometry, poly.position, poly.color, {
     rotation: poly.rotation,
     layerId: poly.layerId,
   });
-  return { document: withEntity(replaceEntity(doc, { ...poly, points }), extra), pointCount: points.length };
+  const remap = remapDimensionRefs(withEntity(replaceEntity(doc, { ...poly, points }), extra), poly.id, [cornerRemap(vertexIndex)]);
+  return { document: remap.document, pointCount: points.length, dimensions: [...remap.remapped, ...remap.broken], note: remapNote(remap) };
 }
 
 /**
@@ -120,15 +122,16 @@ export const fillet2D = defineCommand({
     const arcStart = leftTurn ? endAngle : startAngle;
     const arcEnd = leftTurn ? startAngle : endAngle;
     const arcId = nextId('arc');
-    const { document, pointCount } = commitCorner(doc, poly, vertexIndex, [tangentPrev, tangentNext], {
+    const { document, pointCount, dimensions, note } = commitCorner(doc, poly, vertexIndex, [tangentPrev, tangentNext], {
       kind: 'arc',
       id: arcId,
       geometry: { center: arcCenter, radius, startAngle: arcStart, endAngle: arcEnd },
     });
     return changed(
       document,
-      `Filleted polyline ${id} at vertex ${vertexIndex} with radius ${radius} → ` + `updated polyline (${pointCount} pts) + arc ${arcId}.`,
-      [id, arcId],
+      `Filleted polyline ${id} at vertex ${vertexIndex} with radius ${radius} → ` +
+        `updated polyline (${pointCount} pts) + arc ${arcId}.${note}`,
+      [id, arcId, ...dimensions],
     );
   },
 });
@@ -176,7 +179,7 @@ export const chamfer2D = defineCommand({
     const bevelPrev = add2(vertex, scale2(dirPrev, distance));
     const bevelNext = add2(vertex, scale2(dirNext, distance));
     const bevelId = nextId('line');
-    const { document, pointCount } = commitCorner(doc, poly, vertexIndex, [bevelPrev, bevelNext], {
+    const { document, pointCount, dimensions, note } = commitCorner(doc, poly, vertexIndex, [bevelPrev, bevelNext], {
       kind: 'line',
       id: bevelId,
       geometry: { start: bevelPrev, end: bevelNext },
@@ -184,8 +187,8 @@ export const chamfer2D = defineCommand({
     return changed(
       document,
       `Chamfered polyline ${id} at vertex ${vertexIndex} with distance ${distance} → ` +
-        `updated polyline (${pointCount} pts) + bevel line ${bevelId}.`,
-      [id, bevelId],
+        `updated polyline (${pointCount} pts) + bevel line ${bevelId}.${note}`,
+      [id, bevelId, ...dimensions],
     );
   },
 });

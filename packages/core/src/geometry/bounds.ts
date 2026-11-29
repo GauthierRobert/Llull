@@ -1,4 +1,5 @@
 import type { CadDocument, DimensionEntity, Entity, InstanceEntity, TextEntity, Vec3 } from '../model/types';
+import { resolveDimensionTargets } from './dimensionRefs';
 import { instanceToWorld } from './instanceTransform';
 import { pointsExtent, tupleExtent } from '../lib/extent';
 import { ORIGIN, add3, vec3At } from '../lib/vec3';
@@ -342,14 +343,14 @@ export function entityBoundsInDoc(doc: CadDocument, e: Entity, depth = 0): Bound
 }
 
 /**
- * A dimension has no geometry of its own: its extent is the referenced geometry grown by the witness-line `offset` (default 5) in X and Y.
+ * A dimension has no geometry of its own: its extent is the referenced geometry (the parts its refs resolve to, else its stored anchors) grown by the witness-line `offset` (default 5) in X and Y.
  * With no resolvable reference it falls back to `entityBounds` (a small box around its own position).
  */
 function dimensionBoundsFromDoc(dimension: DimensionEntity, doc: CadDocument): Bounds {
-  const referenced = dimension.entityIds.flatMap((id): Bounds[] => {
-    const target = Object.hasOwn(doc.entities, id) ? doc.entities[id] : undefined;
-    return target && target.kind !== 'dimension' ? [entityBoundsInDoc(doc, target)] : [];
-  });
+  const sources = dimension.entityIds.map((id) => (Object.hasOwn(doc.entities, id) ? doc.entities[id] : undefined));
+  const referenced = resolveDimensionTargets(sources, dimension).flatMap((target): Bounds[] =>
+    target && target.kind !== 'dimension' ? [entityBoundsInDoc(doc, target)] : [],
+  );
   const [first, ...rest] = referenced;
   if (!first) return entityBounds(dimension);
   const { min, max } = rest.reduce(mergeBounds, first);

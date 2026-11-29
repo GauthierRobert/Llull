@@ -12,7 +12,7 @@ import {
   dimensionStyleOf,
   dimensionText,
 } from '../../geometry/dimensionAnnotation';
-import { resolveDimensionTargets } from '../../geometry/dimensionRefs';
+import { dimensionHealth, resolveDimensionTargets } from '../../geometry/dimensionRefs';
 import { catmullRomBeziers } from '../../geometry/curveSegments';
 import { plainHatch } from '../../geometry/regionHatchPlain';
 import { entityPlanPoint } from '../../geometry/entityFrame';
@@ -96,6 +96,8 @@ export interface DraftPlan {
   /** Exported entity ids and how many of them were dimensions (written as geometry + text). */
   readonly entityIds: string[];
   readonly dimensions: number;
+  /** Exported dimensions whose references are broken: drawn from their stored anchors (DIMENSION_BROKEN_ANCHORED). */
+  readonly brokenAnchored: string[];
 }
 
 type SkipReason = 'TILTED_PLANE' | 'IMAGE_UNDERLAY' | 'DIMENSION_DANGLING' | 'BAD_GEOMETRY';
@@ -271,6 +273,7 @@ export function planDraftExport(doc: CadDocument, command: string, ids: readonly
   const entityIds: string[] = [];
   const names = new LayerNames();
   let dimensions = 0;
+  const brokenAnchored: string[] = [];
   let ordinal = 0;
   for (const id of doc.order) {
     const entity = doc.entities[id];
@@ -282,7 +285,11 @@ export function planDraftExport(doc: CadDocument, command: string, ids: readonly
       continue;
     }
     if (entity.kind === 'region') ordinal += 1;
-    if (entity.kind === 'dimension') dimensions += 1;
+    if (entity.kind === 'dimension') {
+      dimensions += 1;
+      const sources = entity.entityIds.map((refId) => doc.entities[refId]);
+      if (dimensionHealth(entity, sources).associative === 'broken') brokenAnchored.push(id);
+    }
     entityIds.push(id);
     const common = { ...layerOf(doc, entity, names), color: entity.color, z: elevationOf(doc, entity) };
     for (const shape of shapes) items.push({ id, ...common, shape });
@@ -294,15 +301,21 @@ export function planDraftExport(doc: CadDocument, command: string, ids: readonly
         : 'the document has no 2D entities';
     return reject(doc, command, 'EXPORT2D_NO_ENTITIES', why);
   }
-  return { items, skipped, entityIds, dimensions };
+  return { items, skipped, entityIds, dimensions, brokenAnchored };
 }
 
 /** True when `planDraftExport` returned a refusal rather than a plan. */
 export const isRefusal = (plan: DraftPlan | CommandResult): plan is CommandResult => 'document' in plan;
 
-/** ` Skipped N 2D entit(y|ies): id (REASON), …` for a summary, empty when nothing was skipped. */
-export function skippedNote(skipped: readonly DraftSkip[]): string {
-  return skipped.length === 0
-    ? ''
-    : ` Skipped ${skipped.length} 2D entit${skipped.length === 1 ? 'y' : 'ies'}: ${skipped.map((s) => `${s.id} (${s.reason})`).join(', ')}.`;
+/** ` Skipped N 2D entit(y|ies): id (REASON), …` and the DIMENSION_BROKEN_ANCHORED warning for a summary; empty when there is neither. */
+export function skippedNote({ skipped, brokenAnchored }: Pick<DraftPlan, 'skipped' | 'brokenAnchored'>): string {
+  const skippedPart =
+    skipped.length === 0
+      ? ''
+      : ` Skipped ${skipped.length} 2D entit${skipped.length === 1 ? 'y' : 'ies'}: ${skipped.map((s) => `${s.id} (${s.reason})`).join(', ')}.`;
+  const brokenPart =
+    brokenAnchored.length === 0
+      ? ''
+      : ` Warning DIMENSION_BROKEN_ANCHORED: ${brokenAnchored.join(', ')} lost a reference and were drawn from their last stored points (check_dimensions).`;
+  return skippedPart + brokenPart;
 }

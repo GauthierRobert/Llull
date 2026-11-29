@@ -48,7 +48,7 @@ export const exportDxf = defineCommand({
       doc,
       `DXF R2000 drawing.dxf: ${count} 2D entit${count === 1 ? 'y' : 'ies'} as ${writer.entityCount} DXF entities on ${layers.length} layer(s) (${layers.join(', ')}), units ${doc.units}.` +
         (plan.dimensions > 0 ? ` ${plan.dimensions} dimension(s) written as lines + text (not associative).` : '') +
-        skippedNote(plan.skipped),
+        skippedNote(plan),
       {
         filename: 'drawing.dxf',
         dxf,

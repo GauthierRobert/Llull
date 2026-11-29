@@ -1,5 +1,6 @@
 /** Batch commands: delete_entities / move_entities / duplicate_entities act on many entities as one undo step. */
 
+import { brokenByDeleteNote } from '../draw2d/dimensionRemap';
 import type { CadDocument, Entity } from '../../model/types';
 import type { CommandResult } from '../types';
 import { defineCommand, looseVec3, vec3, z } from '../schema';
@@ -68,8 +69,9 @@ export const deleteEntities = defineCommand({
     const { existing, members, label, skipped } = batch;
     const trimmed = deleteMembers(doc, members);
     const { document, dissolvedGroups, prunedReferences } = withoutEntities(trimmed.document, new Set(existing));
+    const brokenNote = brokenByDeleteNote(trimmed.document, new Set(existing));
     const dissolveSuffix = dissolvedGroups.length > 0 ? ` Dissolved group(s): [${dissolvedGroups.join(', ')}] (fell below 2 members).` : '';
-    return changed(document, `Deleted ${label}.${dissolveSuffix}${referenceSuffix(prunedReferences)}${skipped}`, [
+    return changed(document, `Deleted ${label}.${dissolveSuffix}${referenceSuffix(prunedReferences)}${brokenNote}${skipped}`, [
       ...existing,
       ...trimmed.arrayIds,
     ]);

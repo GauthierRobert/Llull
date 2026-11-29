@@ -8,9 +8,11 @@ import type { DimensionEntity, Entity, Vec2, Vec3 } from '../model/types';
 import type { DimensionAnchor, DimensionRef } from '../model/dimensionRef';
 import { DEFAULT_DIMENSION_OFFSET, dimensionDrawing } from './dimensionAnnotation';
 import { planeToWorld } from './workPlane';
+import { applyEulerXYZ } from '../lib/eulerRotation';
+import { ORIGIN, add3 } from '../lib/vec3';
 
 type Source = Entity | null | undefined;
-type Resolvable = Pick<DimensionEntity, 'refs' | 'anchors'>;
+type Resolvable = Pick<DimensionEntity, 'refs' | 'anchors' | 'position' | 'rotation'>;
 
 const world = (entity: Entity, local: Vec2): Vec3 => planeToWorld(entity.position, entity.rotation, local);
 
@@ -106,28 +108,23 @@ export function resolveDimensionRef(source: Source, ref: DimensionRef): Entity |
   return featureOf(source, ref) ?? `a ${source.kind} has no ${describeRef(ref)} (check feature and index)`;
 }
 
-function anchorEntity(anchor: DimensionAnchor | undefined, index: number): Entity | null {
+/** Stored anchors are in the dimension's own frame: moving or rotating a dimension that draws them moves the drawing. */
+function anchorEntity(anchor: DimensionAnchor | undefined, index: number, frame: Resolvable): Entity | null {
   if (anchor === undefined) return null;
+  const place = (p: readonly [number, number, number]): Vec3 =>
+    add3(applyEulerXYZ([p[0], p[1], p[2]], ORIGIN, frame.rotation), frame.position);
   const base = { id: `anchor#${index}`, rotation: [0, 0, 0] as Vec3, layerId: '0', color: '#333333' };
   switch (anchor.shape) {
     case 'point':
-      return { ...base, kind: 'point', position: [anchor.at[0], anchor.at[1], anchor.at[2]] };
-    case 'segment':
-      return {
-        ...base,
-        kind: 'line',
-        position: [0, 0, anchor.from[2]],
-        start: [anchor.from[0], anchor.from[1]],
-        end: [anchor.to[0], anchor.to[1]],
-      };
-    case 'circle':
-      return {
-        ...base,
-        kind: 'circle',
-        position: [0, 0, anchor.center[2]],
-        center: [anchor.center[0], anchor.center[1]],
-        radius: anchor.radius,
-      };
+      return { ...base, kind: 'point', position: place(anchor.at) };
+    case 'segment': {
+      const [from, to] = [place(anchor.from), place(anchor.to)];
+      return { ...base, kind: 'line', position: [0, 0, from[2]], start: [from[0], from[1]], end: [to[0], to[1]] };
+    }
+    case 'circle': {
+      const center = place(anchor.center);
+      return { ...base, kind: 'circle', position: [0, 0, center[2]], center: [center[0], center[1]], radius: anchor.radius };
+    }
   }
 }
 
@@ -148,7 +145,7 @@ function liveTargets(sources: readonly Source[], dimension: Resolvable): Array<E
 export function resolveDimensionTargets(sources: readonly Source[], dimension: Resolvable): Array<Entity | null> {
   const live = liveTargets(sources, dimension);
   const count = Math.max(live.length, dimension.anchors?.length ?? 0);
-  return Array.from({ length: count }, (_, index) => live[index] ?? anchorEntity(dimension.anchors?.[index], index));
+  return Array.from({ length: count }, (_, index) => live[index] ?? anchorEntity(dimension.anchors?.[index], index, dimension));
 }
 
 /** world geometry of a target as a storable anchor (point, line, circle / arc / ellipse); null for any other kind. */

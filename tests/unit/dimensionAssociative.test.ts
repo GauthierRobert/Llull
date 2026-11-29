@@ -90,7 +90,7 @@ describe('associative dimensions (EN5)', () => {
     expect(dimensionOf(moved.document, id)).toEqual(dimensionOf(made.document, id));
     const scaled = execute(made.document, 'scale_entity', { id: poly, factor: 2 });
     expect(valueOf(scaled.document, id)).toBeCloseTo(100);
-    const turned = execute(made.document, 'rotate_entity', { id: poly, rotation: [0, 0, Math.PI / 2] });
+    const turned = execute(made.document, 'rotate_entity', { id: poly, delta: [0, 0, Math.PI / 2] });
     expect(valueOf(turned.document, id)).toBeCloseTo(50);
     const vertexEdited = edit(made.document, poly, { points: [...xy(0, 0, 40, 0, 40, 60)] } satisfies Partial<PolylineEntity>);
     expect(valueOf(vertexEdited, id)).toBeCloseTo(Math.hypot(40, 60));

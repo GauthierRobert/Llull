@@ -34,4 +34,13 @@ export interface DimensionAssociationFields {
   anchors?: readonly DimensionAnchor[];
 }
 
+/** How many references each dimension kind measures (`entityIds` / `refs` length). */
+export const DIMENSION_REFERENCE_COUNTS = {
+  linear: [2],
+  aligned: [2],
+  radial: [1],
+  diameter: [1],
+  angular: [2, 3],
+} as const satisfies Record<string, readonly number[]>;
+
 export const DIMENSION_ANCHOR_SHAPES = ['point', 'segment', 'circle'] as const;

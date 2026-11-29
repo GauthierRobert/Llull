@@ -46,6 +46,8 @@ export interface DimensionSummary {
   text: string | null;
   /** Dimension style id (`dimensionStyles`), when the dimension names one. */
   styleId?: string;
+  /** Absent when every reference resolves; 'broken' = a reference is gone (the last stored points are drawn), 'free' = dissociated. */
+  associative?: 'broken' | 'free';
 }
 
 /** A text annotation. */
