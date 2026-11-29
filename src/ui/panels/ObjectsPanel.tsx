@@ -9,6 +9,7 @@ import { type Entity, type EntityGroup, type EntityKind, type Layer, is2D } from
 import { type IconName, Icon } from '@ui/components/Icon';
 import { IconButton, PanelEmpty, PanelHeader, PanelSection } from '@ui/panels/PanelParts';
 import { CommitInput } from '@ui/panels/propertyFields';
+import { MeasurementsSection } from '@ui/panels/MeasurementsSection';
 import { useFocusStore } from '@ui/store/focusStore';
 import { useDropFocusOnSelectionChange } from '@ui/hooks/useDropFocusOnSelectionChange';
 import { entitiesFocus } from '@ui/panels/entityFocus';
@@ -409,6 +410,7 @@ export function ObjectsPanel({ className }: { className?: string }): React.React
           </PanelSection>
         </>
       )}
+      <MeasurementsSection />
     </aside>
   );
 }

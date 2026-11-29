@@ -448,6 +448,53 @@
   user-select: none;
 }
 
+/* ---- Continuous measure chain (2D, bottom-left glass card) ------------------- */
+
+.measure-chain {
+  position: absolute;
+  bottom: calc(var(--chrome-gap) + 56px);
+  left: var(--vp-inset-left, var(--space-3));
+  z-index: 20;
+  min-width: 208px;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius);
+  font-size: var(--text-sm);
+  user-select: none;
+}
+
+.measure-chain__title {
+  margin-bottom: var(--space-1);
+  color: var(--fg-muted);
+}
+
+.measure-chain__actions {
+  display: flex;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.measurement-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.measurement-row__name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.measurement-row__kind {
+  color: var(--fg-muted);
+}
+
+.measurement-row[data-status='dangling'] .measurement-row__value,
+.measurement-row[data-status='invalid'] .measurement-row__value {
+  color: var(--danger, #d4534b);
+}
+
 /* ---- Measurement HUD (bottom-left glass card) -------------------------------- */
 
 .mhud {

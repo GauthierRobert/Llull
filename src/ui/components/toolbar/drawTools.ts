@@ -19,5 +19,6 @@ export const DRAW_TOOLS: readonly DrawToolSpec[] = [
   { tool: 'spline', label: 'Spline', icon: 'drawSpline', tip: 'click through-points, Enter to finish' },
   { tool: 'hatch', label: 'Hatch', icon: 'drawHatch', tip: 'click inside a closed shape to hatch it' },
   { tool: 'point', label: 'Point', icon: 'drawPoint', tip: 'click to place a point' },
+  { tool: 'measure', label: 'Measure', icon: 'ruler', tip: 'click points to chain distances; Keep stores one; Esc ends' },
   { tool: 'wall', label: 'Wall', icon: 'wall', tip: 'click wall centerline points, Enter to finish' },
 ];

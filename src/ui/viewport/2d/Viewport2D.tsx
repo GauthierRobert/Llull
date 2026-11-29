@@ -17,6 +17,7 @@ import { PidSheetHud } from './PidSheetHud';
 import { SnapIndicator } from './SnapIndicator';
 import { DrawInteraction } from './DrawInteraction';
 import { useDrawTool } from './useDrawTool';
+import { MeasureChainHud } from './MeasureChainHud';
 import { ModifyTools } from './ModifyTools';
 import { type ModifyToolPhase, useModifyTool } from './useModifyTool';
 import { ModifyPickInteraction } from './ModifyPickInteraction';
@@ -181,6 +182,7 @@ export function Viewport2D(): React.ReactElement {
       <PidSheetHud />
       <AnalysisLegend />
       <ScaleBar zoom={cameraZoom} />
+      {activeTool === 'measure' && <MeasureChainHud points={collectedPoints} />}
 
       {/* On demand: the modify palette shows once there is something to modify. */}
       <div className="vp-tool-dock" hidden={!hasSelection && activeModifyTool === 'none'}>
