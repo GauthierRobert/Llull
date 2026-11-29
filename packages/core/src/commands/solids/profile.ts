@@ -23,7 +23,7 @@ import {
   solidStyleFields,
   explicitIdTaken,
 } from './shared';
-import { profileCheckNote, rejectSelfIntersectingProfile } from './profileCheck';
+import { rejectSelfIntersectingProfile } from './profileCheck';
 import { sketchLoop } from './sketchCurves';
 import { exactCurves, extrusionResult } from './extrusionResult';
 import { thinExtrude, thinSchema } from './thinExtrude';
@@ -38,7 +38,7 @@ import { extrudeRegion } from './regionExtrusion';
  *   rotation / axis / plane they inherit the source rotation (the extrusion runs along the sketch's work-plane normal)
  * @failure no/ambiguous source, profile < 3 points or non-finite, open/unsupported sketch, pieces that do not close, depth <= 0,
  *   zero-length axis -> no-op, affected:[]
- * @failure inline profile / sketch loop crossing or touching itself (bow-tie, figure-eight, vertex on another edge) -> PROFILE_SELF_INTERSECTING (paths = the two edges); loops above PROFILE_CHECK_MAX_POINTS (2000) skip the check and the summary says so
+ * @failure inline profile / sketch loop crossing or touching itself (bow-tie, figure-eight, vertex on another edge) -> PROFILE_SELF_INTERSECTING (paths = the two edges); repeated points are ignored
  * @failure malformed rotation -> entity still created with rotation [0,0,0]
  * @invariant kernel-optional: a thin (offset band) profile and a region with holes / islands need the kernel; a plain profile, a region without holes and text extrude without one
  */
@@ -60,7 +60,7 @@ export const extrudeProfile = defineCommand({
     '(the profile plane normal; local +Z maps to it). axis wins when both are given; the derived Euler angles are stored. ' +
     'A text entity created with a font (add_text font=...) is accepted as `id`: its glyph outlines, holes included, are extruded into one mesh solid ' +
     '(any kernel; the text is kept). ' +
-    'A closed profile must be a simple loop: a bow-tie, figure-eight or vertex touching another edge is refused with PROFILE_SELF_INTERSECTING (loops above 2000 points are not checked); region holes must not cross the outer loop or each other. ' +
+    'A closed profile must be a simple loop: a bow-tie, figure-eight or vertex touching another edge is refused with PROFILE_SELF_INTERSECTING; region holes must not cross the outer loop or each other. ' +
     'thin {thickness, side centre|inside|outside} extrudes only a wall instead of a solid prism: an open polyline (id, or inline profile with ' +
     'openPath true) becomes an offset band, a closed profile a ring (needs a geometry kernel; result is a mesh with an exact B-rep).',
   params: z.object({
@@ -123,7 +123,7 @@ export const extrudeProfile = defineCommand({
         rotation,
         axis,
         color,
-        describe: () => `Extruded a ${profile.length}-point profile by ${depth}${profileCheckNote(profile)}`,
+        describe: () => `Extruded a ${profile.length}-point profile by ${depth}`,
       });
     }
     const label = id ?? (ids ?? []).join(', ');
@@ -140,7 +140,7 @@ export const extrudeProfile = defineCommand({
     }
     const loop = sketchLoop(doc, sourceIds);
     if (typeof loop === 'string') return noop(doc, `extrude_profile: ${loop}; no-op.`);
-    const badLoop = rejectSketchLoop(doc, loop.profile);
+    const badLoop = rejectSketchLoop(doc, loop.profile, sourceIds);
     if (badLoop) return badLoop;
     const source = sourceIds.length === 1 ? `${doc.entities[label]?.kind} "${label}"` : `[${label}]`;
     return extrusionResult(doc, {
@@ -152,7 +152,7 @@ export const extrudeProfile = defineCommand({
       color,
       curves: loop.curves,
       describe: (extId) =>
-        `extrude_profile: created extrusion "${extId}" from ${source} (${loop.profile.length}-point profile${curveNote(loop.curves)}, depth=${depth})${profileCheckNote(loop.profile)}`,
+        `extrude_profile: created extrusion "${extId}" from ${source} (${loop.profile.length}-point profile${curveNote(loop.curves)}, depth=${depth})`,
     });
   },
 });
@@ -170,9 +170,14 @@ function rejectInlineProfile(doc: CadDocument, profile: ReadonlyArray<readonly [
 }
 
 /** Zero-area, then self-intersection refusal of a drawn sketch loop, or null. */
-function rejectSketchLoop(doc: CadDocument, profile: ReadonlyArray<readonly [number, number]>): CommandResult | null {
+function rejectSketchLoop(
+  doc: CadDocument,
+  profile: ReadonlyArray<readonly [number, number]>,
+  ids: readonly string[],
+): CommandResult | null {
   return (
-    rejectZeroAreaProfile(doc, 'extrude_profile', profile) ?? rejectSelfIntersectingProfile(doc, 'extrude_profile', profile, 'sketch loop')
+    rejectZeroAreaProfile(doc, 'extrude_profile', profile) ??
+    rejectSelfIntersectingProfile(doc, 'extrude_profile', profile, 'sketch loop', ids)
   );
 }
 
@@ -217,7 +222,7 @@ function resolveAxis(raw: unknown): Vec3 | null {
  * @failure explicit id already in doc.entities -> no-op, affected:[]
  * @failure unknown layerId -> default layer
  * @failure angle <= 0 or non-finite -> no-op, affected:[]
- * @failure profile crossing or touching itself -> PROFILE_SELF_INTERSECTING; loops above PROFILE_CHECK_MAX_POINTS skip the check (noted in the summary)
+ * @failure profile crossing or touching itself -> PROFILE_SELF_INTERSECTING
  * @failure invalid axis (not 'x'/'y'/'z' and not a valid Vec3) -> no-op, affected:[]
  * @failure segments < 3 -> clamped to 3, no no-op
  */
@@ -347,7 +352,7 @@ export const revolveProfile = defineCommand({
     return commitSolid(
       doc,
       entity,
-      `revolve_profile: created revolution "${id}" — ${profile.length}-point profile${curveNote(curves)}, axis=${axisLabel}, angle=${compactNumber(angle)} rad, segments=${segments}${profileCheckNote(profile)}`,
+      `revolve_profile: created revolution "${id}" — ${profile.length}-point profile${curveNote(curves)}, axis=${axisLabel}, angle=${compactNumber(angle)} rad, segments=${segments}`,
     );
   },
 });

@@ -90,7 +90,13 @@ function sectionTangle(
         : { profile: specPolygon(doc, (sections as readonly InlineSection[])[i] as InlineSection) };
     const profile = typeof polygon === 'string' ? polygon : polygon.profile;
     if (typeof profile === 'string') continue;
-    const found = rejectSelfIntersectingProfile(doc, 'loft_sections', profile, `sections[${i}]`);
+    const found = rejectSelfIntersectingProfile(
+      doc,
+      'loft_sections',
+      profile,
+      `sections[${i}]`,
+      sectionIds === undefined ? [] : [sectionIds[i] as string],
+    );
     if (found) return found;
   }
   return null;
@@ -101,7 +107,7 @@ function sectionTangle(
  * @invariant >= 2 sections with distinct centres; rings share point count, winding and start
  * @invariant ruled with every section a polygon of the SAME vertex count -> the vertices are kept (polygon: true), paired by index after seam alignment
  * @invariant ruled polygon sections of DIFFERENT vertex counts -> resampled as before (replay of old histories), summary warns LOFT_VERTEX_COUNT
- * @failure a polygon section (sketch or inline points) crossing or touching itself -> PROFILE_SELF_INTERSECTING (sections above PROFILE_CHECK_MAX_POINTS are not checked)
+ * @failure a polygon section (sketch or inline points) crossing or touching itself -> PROFILE_SELF_INTERSECTING
  * @failure fewer than 2 / ambiguous / invalid sections, coincident centres, duplicate id -> no-op
  */
 export const loftSections = defineCommand({
@@ -149,18 +155,20 @@ export const loftSections = defineCommand({
     const { sectionIds, sections, ruled = false, layerId, color = DEFAULT_SOLID_COLOR, id: explicitId } = params;
     const fail = failer(doc, 'loft_sections');
     if (explicitIdTaken(doc, explicitId)) return fail(`entity id "${explicitId}" already exists`);
-    const tangled = sectionTangle(doc, sectionIds, sections);
-    if (tangled) return tangled;
     if (needsAdvancedLoft(doc, params, sectionIds)) {
       if ((sectionIds === undefined) === (sections === undefined)) return fail('give exactly one of sectionIds or sections');
       const count = (sectionIds ?? sections ?? []).length;
       if (count < 2 || count > MAX_LOFT_SECTIONS) return fail(`a loft needs 2..${MAX_LOFT_SECTIONS} sections (got ${count})`);
       const curves = sectionCurvesOf(doc, sectionIds, sections);
       if (typeof curves === 'string') return fail(curves);
+      const advancedTangle = sectionTangle(doc, sectionIds, sections);
+      if (advancedTangle) return advancedTangle;
       return advancedLoft(doc, params, curves, { layerId, color, id: explicitId });
     }
     if (sectionIds !== undefined && sections === undefined && allNurbsCurves(doc, sectionIds))
       return exactLoft(doc, sectionIds, ruled, { layerId, color, id: explicitId }, MAX_LOFT_SECTIONS);
+    const tangled = sectionTangle(doc, sectionIds, sections);
+    if (tangled) return tangled;
     const candidates = ruled ? polygonSectionsOf(doc, sectionIds, sections, MAX_LOFT_SECTIONS) : null;
     const mismatch = candidates === null ? null : vertexCountMismatch(candidates);
     const polygons = mismatch === null ? candidates : null;

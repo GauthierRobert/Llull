@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { createEmptyDocument, type CadDocument, type RegionEntity } from '@core/model/types';
 import { execute } from '@core/commands/registry';
-import { PROFILE_CHECK_MAX_POINTS } from '@core/commands/solids/profileCheck';
+import { MAX_PROFILE_POINTS } from '@core/commands/limits';
 import { expectNoOp, expectPure } from '../helpers/expectNoOp';
 import { docWith } from '../helpers/fixtureDocument';
 import { xy } from '../helpers/xy';
@@ -45,14 +45,28 @@ describe('PROFILE_SELF_INTERSECTING: extrude_profile / revolve_profile inline pr
   it('is pure', () => {
     expectPure(empty, () => execute(empty, 'extrude_profile', { profile: bowTie, depth: 3 }));
   });
-  it('above the point cap the check is skipped and the summary says so', () => {
-    const big = ngon(PROFILE_CHECK_MAX_POINTS + 1);
-    const result = execute(empty, 'extrude_profile', { profile: big, depth: 3 });
-    expect(result.affected).toHaveLength(1);
-    expect(result.summary).toContain('self-intersection check skipped');
-    expect(execute(empty, 'revolve_profile', { profile: big.map(([x, y]) => [x + 200, y]) }).summary).toContain('check skipped');
-    const atCap = execute(empty, 'extrude_profile', { profile: ngon(PROFILE_CHECK_MAX_POINTS), depth: 3 });
-    expect(atCap.summary).not.toContain('skipped');
+  it('repeated points are ignored: a closing copy or consecutive duplicates still extrude and revolve, and are not refused by thin', () => {
+    const closed = [...square, square[0] as [number, number]];
+    const doubled = [square[0], square[1], square[1], square[2], square[3]] as Array<[number, number]>;
+    const thin = { thickness: 1, side: 'centre' as const };
+    for (const profile of [closed, doubled]) {
+      expect(execute(empty, 'extrude_profile', { profile, depth: 3 }).affected).toHaveLength(1);
+      expect(execute(empty, 'revolve_profile', { profile: profile.map(([x, y]) => [x + 20, y]) }).affected).toHaveLength(1);
+      expect(execute(empty, 'extrude_profile', { profile, depth: 3, thin }).summary).not.toContain('PROFILE_SELF_INTERSECTING');
+    }
+  });
+  it('a duplicate point does not shift the reported point indices; a closing-edge spike is refused', () => {
+    const result = execute(empty, 'extrude_profile', { profile: [...xy(0, 0, 10, 0, 10, 0, 10, 10, 5, 0)], depth: 3 });
+    expect(result.error?.code).toBe('PROFILE_SELF_INTERSECTING');
+    expect(result.error?.paths).toEqual(['profile[0]', 'profile[4]']);
+  });
+  it('a 10000-point outline is checked: valid passes quickly, a pinched one is refused', () => {
+    const big = ngon(MAX_PROFILE_POINTS);
+    const started = performance.now();
+    expect(execute(empty, 'extrude_profile', { profile: big, depth: 3 }).affected).toHaveLength(1);
+    expect(performance.now() - started).toBeLessThan(1500);
+    const pinched = big.map((point, k): [number, number] => (k === 5000 ? [100, 0] : point));
+    expectNoOp(execute(empty, 'extrude_profile', { profile: pinched, depth: 3 }), empty, 'PROFILE_SELF_INTERSECTING');
   });
 });
 
@@ -62,6 +76,7 @@ describe('PROFILE_SELF_INTERSECTING: drawn sketches and thin walls', () => {
     const id = drawn.affected[0] as string;
     const extruded = execute(drawn.document, 'extrude_profile', { id, depth: 2 });
     expectNoOp(extruded, drawn.document, 'PROFILE_SELF_INTERSECTING');
+    expect(extruded.error?.ids).toEqual([id]);
     expectNoOp(execute(drawn.document, 'revolve_profile', { profileIds: [id] }), drawn.document, 'PROFILE_SELF_INTERSECTING');
   });
   it('a valid closed polyline sketch still extrudes', () => {
@@ -133,10 +148,10 @@ describe('PROFILE_*: region loops (outer + holes)', () => {
     const result = execute(tangled.doc, 'extrude_profile', { id: tangled.id, depth: 5 });
     expectNoOp(result, tangled.doc, 'PROFILE_SELF_INTERSECTING');
   });
-  it('valid holes still reach the kernel check, a region above the cap is not checked', () => {
+  it('valid holes still reach the kernel check, a 10000-point region loop is checked', () => {
     const { doc, id } = regionDoc();
     expectNoOp(execute(doc, 'extrude_profile', { id, depth: 5 }), doc, 'REGION_NEEDS_KERNEL');
-    const big = withLoops([ngon(PROFILE_CHECK_MAX_POINTS + 1)]);
+    const big = withLoops([ngon(MAX_PROFILE_POINTS)]);
     expect(execute(big.doc, 'extrude_profile', { id: big.id, depth: 5 }).affected).toHaveLength(1);
   });
 });

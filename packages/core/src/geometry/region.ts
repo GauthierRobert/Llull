@@ -50,8 +50,8 @@ export function regionNetArea(region: Pick<RegionEntity, 'loops' | 'curves'>): n
   }, 0);
 }
 
-/** Gap below which two boundary pieces count as touching: absolute, for straight loops. */
-const SELF_TOLERANCE = 1e-6;
+/** Gap below which two boundary pieces count as touching: absolute (document units, not relative to the loop size), for straight loops. */
+export const SELF_TOLERANCE = 1e-6;
 /** Tessellation sagitta bound of a curved loop (32 samples a turn), as a fraction of its bounding-box diagonal. */
 const CURVE_TOLERANCE_RATIO = 0.002;
 
@@ -136,26 +136,31 @@ function foldsBack(v: Vec2, u: Vec2, w: Vec2): boolean {
 }
 
 /**
- * First pair of edges `[i, j]` (edge k runs from point k to point k+1) where the loop crosses or touches itself: crossing edges, a vertex on
- * another edge, collinear overlap, a spike (the pair is the two folding edges); null for a simple loop.
+ * First pair of edges `[i, j]` (i < j; edge k runs from point k to point k+1) where the loop crosses or touches itself: crossing edges, a vertex
+ * on another edge, collinear overlap, a spike (the pair is the two folding edges); null for a simple loop. Sweep over edge boxes sorted by
+ * minX (about O(n log n) for an ordinary outline), deterministic: the pair found first in (minX, index) order.
  */
 export function selfContactEdges(loop: Loop): [number, number] | null {
   const n = loop.length;
   const edges = loop.map((_, i) => edgeOf(loop, i));
   const boxes = edges.map(edgeBox);
-  for (let i = 0; i < n; i++)
-    for (let j = i + 1; j < n; j++) {
+  const order = boxes.map((_, i) => i).sort((a, b) => (boxes[a] as LoopBox).minX - (boxes[b] as LoopBox).minX || a - b);
+  for (let p = 0; p < n; p++) {
+    const a = order[p] as number;
+    const boxA = boxes[a] as LoopBox;
+    for (let q = p + 1; q < n; q++) {
+      const b = order[q] as number;
+      const boxB = boxes[b] as LoopBox;
+      if (boxB.minX > boxA.maxX + SELF_TOLERANCE) break;
+      const [i, j] = a < b ? [a, b] : [b, a];
       const [e, f] = [edges[i] as [Vec2, Vec2], edges[j] as [Vec2, Vec2]];
       if (j === i + 1) {
         if (foldsBack(e[1], e[0], f[1])) return [i, j];
       } else if (i === 0 && j === n - 1) {
         if (foldsBack(e[0], e[1], f[0])) return [i, j];
-      } else if (
-        boxesTouch(boxes[i] as LoopBox, boxes[j] as LoopBox, SELF_TOLERANCE) &&
-        segmentDistance(e[0], e[1], f[0], f[1]) <= SELF_TOLERANCE
-      )
-        return [i, j];
+      } else if (boxesTouch(boxA, boxB, SELF_TOLERANCE) && segmentDistance(e[0], e[1], f[0], f[1]) <= SELF_TOLERANCE) return [i, j];
     }
+  }
   return null;
 }
 

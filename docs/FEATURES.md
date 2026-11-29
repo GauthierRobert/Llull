@@ -230,7 +230,7 @@
 | `stretch_body` | Stretch a 3D solid or mesh along an axis: inside the region the length is multiplied by factor (unitless, > 0; 1.5 lengthens by half, 0.5 halves); the part pas… |  |
 | `surface_from_curves` | Create a freeform shell part from boundary curves — hoods, fairings, fenders, panels, saddle tops, aero covers. |  |
 | `surface_from_points` | Create a NURBS surface sheet that passes exactly through a grid of points (global bicubic interpolation by default). |  |
-| `sweep_profile` | Sweep a closed cross-section along a 3D path into a solid: pipes, tubes, hoses, handrails, ducts, A profile section must be a simple loop (self-crossing / self… |  |
+| `sweep_profile` | Sweep a closed cross-section along a 3D path into a solid: pipes, tubes, hoses, handrails, ducts, cable runs, coils. |  |
 | `sweep_surface` | Sweep an open or closed section CURVE along a path into a NURBS surface sheet (no caps): helicoids, ribbons, fins, hull skins, bands standing on a surface. |  |
 | `taper_body` | Taper a 3D solid or mesh along an axis: each cross-section is scaled about the axis by 1 + (scaleEnd - 1) times a ramp that goes from 0 at region.start to 1 at… |  |
 | `text_outline` | Outline of a text entity that has a font (add_text with font=...): the closed glyph loops that extrude_profile and emboss_on_face use. | read-only |

@@ -111,7 +111,15 @@ export function thinExtrude(doc: CadDocument, request: ThinRequest, ctx: Executi
     return fail(`depth must be a finite number > 0 (got ${String(request.depth)})`);
   const source = thinSource(doc, request);
   if (typeof source === 'string') return fail(source);
-  const tangled = source.closed ? rejectSelfIntersectingProfile(doc, 'extrude_profile', source.points, 'thin profile') : null;
+  const tangled = source.closed
+    ? rejectSelfIntersectingProfile(
+        doc,
+        'extrude_profile',
+        source.points,
+        request.profile === undefined ? 'thin profile' : 'profile',
+        request.profile === undefined ? (request.ids ?? (request.id === undefined ? [] : [request.id])) : [],
+      )
+    : null;
   if (tangled) return tangled;
   const { thickness, side } = request.thin;
   const rotation = request.rotation ?? (request.axis === undefined ? source.rotation : undefined);
