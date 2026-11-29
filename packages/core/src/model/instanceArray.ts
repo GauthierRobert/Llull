@@ -8,6 +8,9 @@ import type { Vec3 } from './vectors';
 /** Floats per instance in the packed table: position x y z, then Euler XYZ rotation rx ry rz (as `BaseEntity.rotation`). */
 export const INSTANCE_STRIDE = 6;
 
+/** Most host ids one array may name in `connectedTo`. */
+export const MAX_ARRAY_HOSTS = 64;
+
 /** Per array. 4 x 10^6 instances = 192 MB decoded, 256 MB base64: far below V8's string limit. */
 export const MAX_ARRAY_INSTANCES = 4_000_000;
 
@@ -30,6 +33,8 @@ export interface InstanceArray {
   readonly count: number;
   /** Indices of removed members (delete / detach), ascending. Absent = none. Readers skip these rows; `liveMemberCount` = count - omitted. */
   readonly omitted?: readonly number[];
+  /** Ids this array is fastened to (building element, plant part, entity, other array or `<arrayId>#<i>`): `check_clashes` reports no hard clash between its members and these. Absent = none. */
+  readonly connectedTo?: readonly string[];
   readonly encoding: (typeof INSTANCE_ARRAY_ENCODINGS)[number];
   readonly transforms: string;
 }

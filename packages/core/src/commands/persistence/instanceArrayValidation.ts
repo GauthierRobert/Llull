@@ -2,7 +2,7 @@
 
 import { isRecord } from '../../lib/isRecord';
 import { isReservedKey } from '../../lib/reservedKey';
-import { INSTANCE_ARRAY_ENCODINGS, MAX_ARRAY_INSTANCES, type InstanceArray } from '../../model/instanceArray';
+import { INSTANCE_ARRAY_ENCODINGS, MAX_ARRAY_HOSTS, MAX_ARRAY_INSTANCES, type InstanceArray } from '../../model/instanceArray';
 import { decodedTransforms } from '../../geometry/instanceArrays';
 
 const ID = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/;
@@ -42,6 +42,17 @@ function problemOf(id: string, entry: unknown, doc: Record<string, unknown>): st
       );
     if (!sorted) return `${at}: omitted must be ascending unique integers in [0, ${count}) and fewer than count`;
   }
+  const hosts = entry['connectedTo'];
+  if (
+    hosts !== undefined &&
+    !(
+      Array.isArray(hosts) &&
+      hosts.length > 0 &&
+      hosts.length <= MAX_ARRAY_HOSTS &&
+      hosts.every((host, i) => typeof host === 'string' && host.length > 0 && host.length <= 256 && hosts.indexOf(host) === i)
+    )
+  )
+    return `${at}: connectedTo must be 1 to ${MAX_ARRAY_HOSTS} distinct non-empty strings`;
   if (decodedTransforms(entry as unknown as InstanceArray) === null)
     return `${at}: transforms must be base64 of ${count} x 6 finite little-endian float64 (position x y z, rotation rx ry rz)`;
   return null;
