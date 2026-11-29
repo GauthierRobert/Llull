@@ -237,7 +237,9 @@ function elevationOf(doc: CadDocument, entity: Entity): number {
   if (ref !== undefined) return ref.position[2];
   const anchor = entity.anchors?.[0];
   if (anchor === undefined) return 0;
-  return (anchor.shape === 'point' ? anchor.at : anchor.shape === 'segment' ? anchor.from : anchor.center)[2] + entity.position[2];
+  const z = (anchor.shape === 'point' ? anchor.at : anchor.shape === 'segment' ? anchor.from : anchor.center)[2];
+  // anchors are world-space; only a free dimension draws them through its own position
+  return entity.entityIds.length === 0 ? z + entity.position[2] : z;
 }
 
 /**

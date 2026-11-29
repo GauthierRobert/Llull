@@ -144,7 +144,7 @@ export const importDxf = defineCommand({
     const sourceMm = sourceUnit !== undefined ? MM_PER_UNIT[sourceUnit] : (headerMm ?? MM_PER_UNIT[doc.units]);
     const factor = sourceMm / MM_PER_UNIT[doc.units];
     const wanted = layerFilter?.map((name) => name.toLowerCase());
-    const { primitives, dimensions, skipped, explodedDimensions } = flattenDxf(drawing);
+    const { primitives, dimensions, skipped, explodedDimensions } = flattenDxf(drawing, undefined, undefined, true);
     const styles = new DimensionStyleMapper(doc, drawing.dimStyles, factor);
     const selected = [...primitives, ...dimensions].filter(
       (primitive) => wanted === undefined || wanted.includes(primitive.layer.toLowerCase()),

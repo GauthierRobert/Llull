@@ -107,7 +107,7 @@ describe('DIMENSION group codes per type', () => {
     const arc = pointOf(dim, 16);
     expect(Math.hypot(arc[0], arc[1])).toBeCloseTo(5, 9);
     expect(arc[0]).toBeCloseTo(arc[1], 9);
-    expect(num(dim, 42)).toBeCloseTo(90, 9);
+    expect(num(dim, 42)).toBeCloseTo(Math.PI / 2, 9);
   });
 
   it('angular from three points: type 5, vertex in group 15, arms in 13 / 14, arc point in 10', () => {
@@ -118,7 +118,7 @@ describe('DIMENSION group codes per type', () => {
     expect(pointOf(dim, 15)).toEqual([0, 0, 0]);
     expect(pointOf(dim, 13)).toEqual([10, 4, 0]);
     expect(pointOf(dim, 14)).toEqual([3, 10, 0]);
-    const expected = (Math.atan2(10, 3) - Math.atan2(4, 10)) * (180 / Math.PI);
+    const expected = Math.atan2(10, 3) - Math.atan2(4, 10);
     expect(num(dim, 42)).toBeCloseTo(expected, 9);
   });
 

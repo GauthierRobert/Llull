@@ -381,4 +381,19 @@ describe('foreign files', () => {
     expect(Object.keys(result.document.dimensionStyles ?? {})).toHaveLength(MAX_IMPORTED_DIMENSION_STYLES);
     expect(dimensionsOf(result.document).filter((dimension) => dimension.styleId === undefined)).toHaveLength(20);
   });
+
+  it('keeps the block geometry when the arc point of an angular dimension lies outside the minor sector between its arms', () => {
+    const blocks = block('*D1', blockLine) + block('*D2', blockLine);
+    const lines = groups(0, 'DIMENSION', 8, 'D', 2, '*D1', 10, 0, 20, 8, 70, 2, 13, 0, 23, 0, 14, 8, 24, 0, 15, 0, 25, 0, 16, -3, 26, -3);
+    const points = groups(0, 'DIMENSION', 8, 'D', 2, '*D2', 10, -3, 20, -3, 70, 5, 13, 8, 23, 0, 14, 0, 24, 8, 15, 0, 25, 0);
+    const result = importInto(createEmptyDocument(), file(lines + points, '', blocks));
+    expect(dimensionsOf(result.document)).toHaveLength(0);
+    expect(result.summary).toContain('2 DIMENSION(s) llull cannot represent');
+  });
+
+  it('import_survey_dxf does not sample the block of an unreadable dimension (ordinate)', () => {
+    const blocks = block('*D1', groups(0, 'POINT', 8, '0', 10, 1, 20, 2, 30, 5) + blockLine);
+    const result = execute(createEmptyDocument(), 'import_survey_dxf', { text: file(dimensionHead('*D1', 6 + 32), '', blocks) });
+    expect(result.affected).toEqual([]);
+  });
 });

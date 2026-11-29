@@ -5,7 +5,7 @@ import type { DimensionAnchor } from '../../model/dimensionRef';
 import type { DimensionStyle, DimensionStyleSettings } from '../../model/dimensionStyle';
 import { MAX_DIMENSION_AFFIX_LENGTH } from '../../model/dimensionStyle';
 import type { DxfDimensionShape } from '../../lib/dxfDimensionRead';
-import type { DxfDimStyle } from '../../lib/dxfDimensionRead';
+import { type DxfDimStyle, lineIntersection as intersection } from '../../lib/dxfDimensionRead';
 import { nextId } from '../../lib/id';
 import { DEFAULT_DIMENSION_OFFSET } from '../../geometry/dimensionAnnotation';
 import { MAX_DISPLAY_PRECISION } from '../limits';
@@ -18,16 +18,6 @@ const sub = (a: Vec3, b: Vec3): [number, number] => [a[0] - b[0], a[1] - b[1]];
 const distance = (a: Vec3, b: Vec3): number => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const point = (at: Vec3): DimensionAnchor => ({ shape: 'point', at });
 const segment = (from: Vec3, to: Vec3): DimensionAnchor => ({ shape: 'segment', from, to });
-
-/** Intersection of the infinite lines (a, b) and (c, d), or null when parallel. */
-function intersection(a: Vec3, b: Vec3, c: Vec3, d: Vec3): Vec3 | null {
-  const [r, s] = [sub(b, a), sub(d, c)];
-  const cross = r[0] * s[1] - r[1] * s[0];
-  if (Math.abs(cross) <= EPSILON * Math.hypot(r[0], r[1]) * Math.hypot(s[0], s[1])) return null;
-  const q = sub(c, a);
-  const t = (q[0] * s[1] - q[1] * s[0]) / cross;
-  return [a[0] + t * r[0], a[1] + t * r[1], a[2]];
-}
 
 /** Anchors and offset of the dimension in llull terms (`offset` = distance of the dimension line / arc radius / leader angle). */
 function geometryOf(shape: DxfDimensionShape): { anchors: DimensionAnchor[]; offset: number } | null {

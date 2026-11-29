@@ -23,7 +23,7 @@ export interface DxfDimensionSpec {
   readonly type: DxfDimensionType;
   /** DIMSTYLE name (declared with `declareDimStyle`). */
   readonly styleName: string;
-  /** Group 42: the measured value (length, or degrees for an angular dimension). */
+  /** Group 42: the measured value (a length, or radians for an angular dimension, as AutoCAD and ezdxf store it). */
   readonly measurement: number;
   /** Group 11: the middle of the text. */
   readonly textAt: Vec2;

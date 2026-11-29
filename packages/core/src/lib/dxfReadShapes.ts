@@ -159,6 +159,9 @@ export interface HatchRead {
   readonly origin: Vec2;
 }
 
+/** A clockwise edge (73 = 0) stores 360 minus its real start / end angle (AutoCAD convention, as ezdxf reads it). */
+const edgeAngle = (degrees: number, ccw: number): number => (ccw !== 0 ? degrees : 360 - degrees);
+
 /** Points of an arc from `start` to `end` (radians) about (cx, cy), counter-clockwise or clockwise, first and last included. */
 function arcEdge(cx: number, cy: number, radius: number, start: number, end: number, ccw: boolean): Vec2[] {
   const sweep = ccw ? positiveSweep(end - start) : -positiveSweep(start - end);
@@ -190,14 +193,14 @@ function bulgePoints(a: Vec2, b: Vec2, bulge: number): Vec2[] {
 }
 
 /** Forward-only reader over a record's codes. */
-function cursor(record: DxfRecord): { next(code: number): number; peek(): number } {
+function cursor(record: DxfRecord): { next(code: number): number; peek(ahead?: number): number } {
   let at = 0;
   return {
     next(code) {
       while (at < record.codes.length && (record.codes[at] as readonly [number, string])[0] !== code) at += 1;
       return at < record.codes.length ? Number((record.codes[at++] as readonly [number, string])[1]) : Number.NaN;
     },
-    peek: () => record.codes[at]?.[0] ?? -1,
+    peek: (ahead = 0) => record.codes[at + ahead]?.[0] ?? -1,
   };
 }
 
@@ -236,7 +239,7 @@ function ellipseEdge(read: Reader): Vec2[] | null {
     read.next(73),
   ];
   if (![cx, cy, mx, my, ratio, start, end].every(Number.isFinite) || !(ratio > 0) || (mx === 0 && my === 0)) return null;
-  const [angleFrom, angleTo] = [toRadians(start), toRadians(end)];
+  const [angleFrom, angleTo] = [toRadians(edgeAngle(start, ccw)), toRadians(edgeAngle(end, ccw))];
   const full = Math.abs(angleTo - angleFrom) >= 2 * Math.PI - 1e-9;
   // start / end are polar angles about the centre; the point at polar angle a has ellipse parameter atan2(sin a / ratio, cos a) (ezdxf angle_to_param)
   const param = (angle: number): number => Math.atan2(Math.sin(angle) / ratio, Math.cos(angle));
@@ -260,7 +263,8 @@ function splineEdge(read: Reader): Vec2[] | null {
     controls.push([read.next(10), read.next(20), 0]);
     if (rational !== 0 && read.peek() === 42) weights.push(read.next(42));
   }
-  if (read.peek() === 97) {
+  // group 97 is the fit-data count only when fit points (11) follow; otherwise it is the loop's own source-object count
+  if (read.peek() === 97 && read.peek(1) === 11) {
     const fit = read.next(97);
     for (let i = 0; i < fit && i < MAX_HATCH_ITEMS; i++) {
       read.next(11);
@@ -286,7 +290,7 @@ function edgePath(read: Reader): Vec2[] | null {
       loop.push([x1, y1], [x2, y2]);
     } else if (type === 2) {
       const [cx, cy, radius, start, end, ccw] = [read.next(10), read.next(20), read.next(40), read.next(50), read.next(51), read.next(73)];
-      appendAll(loop, arcEdge(cx, cy, radius, toRadians(start), toRadians(end), ccw !== 0));
+      appendAll(loop, arcEdge(cx, cy, radius, toRadians(edgeAngle(start, ccw)), toRadians(edgeAngle(end, ccw)), ccw !== 0));
     } else if (type === 3) {
       const points = ellipseEdge(read);
       if (points === null) return null;

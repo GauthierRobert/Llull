@@ -261,10 +261,16 @@ function shapeOf(record: DxfRecord, world: (local: Vec3) => Vec3, transform: Tra
 }
 
 /**
- * World-space primitives of every entity (block inserts expanded up to `maxDepth`); entities past `maxPrimitives` are counted in `skipped`
+ * World-space primitives of every entity (block inserts expanded up to `maxDepth`; a DIMENSION that is not read as a dimension is expanded to its
+ * block geometry only with `explodeDimensions`, else skipped as `DIMENSION`); entities past `maxPrimitives` are counted in `skipped`
  * as "over limit".
  */
-export function flattenDxf(drawing: DxfDrawing, maxDepth = 8, maxPrimitives = MAX_DXF_PRIMITIVES): FlattenResult {
+export function flattenDxf(
+  drawing: DxfDrawing,
+  maxDepth = 8,
+  maxPrimitives = MAX_DXF_PRIMITIVES,
+  explodeDimensions = false,
+): FlattenResult {
   const primitives: DxfPrimitive[] = [];
   const dimensions: DxfDimensionPrimitive[] = [];
   const skipped = new Map<string, number>();
@@ -303,7 +309,7 @@ export function flattenDxf(drawing: DxfDrawing, maxDepth = 8, maxPrimitives = MA
         const dimension = readDimension(record, world, transform.rotation, transform.scale !== null);
         const block = drawing.blocks.get(codeValue(record, 2) ?? '');
         if (dimension !== null) dimensions.push({ ...common, ...dimension });
-        else if (block === undefined || depth >= maxDepth) skip('DIMENSION');
+        else if (!explodeDimensions || block === undefined || depth >= maxDepth) skip('DIMENSION');
         else {
           explodedDimensions += 1;
           visit(block.entities, transform, depth + 1, common);

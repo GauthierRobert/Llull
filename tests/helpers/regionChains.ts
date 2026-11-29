@@ -83,3 +83,36 @@ export function regionOf(
     ...extra,
   } as unknown as Entity;
 }
+
+/** 10 x 10 plate, counter-clockwise: a convex corner arc (r 3) at (0, 0) and a concave quarter (clockwise, centre (10, 10), r 3) at the far corner: area 91. */
+export function concavePlate(): Chain {
+  const h = 3 * Math.SQRT1_2;
+  return [
+    line([3, 0], [10, 0]),
+    line([10, 0], [10, 7]),
+    arc([10, 7], [10 - h, 10 - h], [7, 10]),
+    line([7, 10], [0, 10]),
+    line([0, 10], [0, 3]),
+    arc([0, 3], [3 - h, 3 - h], [3, 0]),
+  ];
+}
+
+/** As `concavePlate` with the concave corner an elliptic quarter (semi-axes 4 and 3, clockwise): area 100 - 3 pi - 9 (1 - pi / 4). */
+export function concaveEllipsePlate(): Chain {
+  const h = 3 * Math.SQRT1_2;
+  return [
+    line([3, 0], [10, 0]),
+    line([10, 0], [10, 6]),
+    {
+      type: 'ellipse',
+      points: [
+        [10, 6],
+        [10, 10],
+        [7, 10],
+      ],
+    },
+    line([7, 10], [0, 10]),
+    line([0, 10], [0, 3]),
+    arc([0, 3], [3 - h, 3 - h], [3, 0]),
+  ];
+}

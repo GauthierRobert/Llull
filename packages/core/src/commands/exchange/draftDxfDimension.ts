@@ -40,7 +40,8 @@ const arrowCount = (definition: DimensionDefinition): number => {
 /** DXF type, definition points and measurement of the dimension (angular: two lines, or three points). */
 function dimensionSpec(shape: DimensionShape, styleName: string): DxfDimensionSpec {
   const { definition } = shape;
-  const base = { styleName, measurement: shape.value, textAt: shape.textAt };
+  const measurement = definition.type === 'angular' ? (shape.value * Math.PI) / 180 : shape.value;
+  const base = { styleName, measurement, textAt: shape.textAt };
   const text = shape.override === null ? null : dxfText(encodeTextLiterals(shape.override));
   const make = (type: DxfDimensionType, points: DxfDimensionSpec['points'], angle?: number): DxfDimensionSpec => ({
     ...base,

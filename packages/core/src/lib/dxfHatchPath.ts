@@ -9,13 +9,16 @@ import type { Vec2 } from '../model/vectors';
 
 type Group = readonly [code: number, value: string | number];
 
+/** Group 50 / 51 of an arc or ellipse edge: degrees; a clockwise edge stores 360 minus the real angle (AutoCAD convention, as ezdxf reads it). */
+const edgeDegrees = (radians: number, ccw: boolean): number => (ccw ? toDegrees(radians) : 360 - toDegrees(radians));
+
 /** Loop flags (group 92): outermost loops are external; every loop is derived from the region's own geometry. */
 const EXTERNAL = 1;
 const POLYLINE = 2;
 const DERIVED = 4;
 
 /**
- * One boundary edge. Angles in radians: for an arc the angles about the centre; for an ellipse the polar angles of the end points about the
+ * One boundary edge. Angles in radians: for an arc the angles about the centre (real angles here; `edgeDegrees` complements them for a clockwise edge); for an ellipse the polar angles of the end points about the
  * centre (what `import_dxf` and AutoCAD read as the edge's start / end angle). `ccw` false runs clockwise from `start` to `end`.
  */
 export type DxfHatchEdge =
@@ -61,8 +64,8 @@ function edgeGroups(edge: DxfHatchEdge): Group[] {
         [72, 2],
         ...pair(10, edge.center),
         [40, edge.radius],
-        [50, toDegrees(edge.start)],
-        [51, toDegrees(edge.end)],
+        [50, edgeDegrees(edge.start, edge.ccw)],
+        [51, edgeDegrees(edge.end, edge.ccw)],
         [73, edge.ccw ? 1 : 0],
       ];
     case 'ellipse':
@@ -71,8 +74,8 @@ function edgeGroups(edge: DxfHatchEdge): Group[] {
         ...pair(10, edge.center),
         ...pair(11, edge.major),
         [40, edge.ratio],
-        [50, toDegrees(edge.start)],
-        [51, toDegrees(edge.end)],
+        [50, edgeDegrees(edge.start, edge.ccw)],
+        [51, edgeDegrees(edge.end, edge.ccw)],
         [73, edge.ccw ? 1 : 0],
       ];
     case 'spline':
@@ -85,7 +88,6 @@ function edgeGroups(edge: DxfHatchEdge): Group[] {
         [96, edge.controls.length],
         ...edge.knots.map((knot): Group => [40, knot]),
         ...edge.controls.flatMap((control) => pair(10, control)),
-        [97, 0],
       ];
   }
 }

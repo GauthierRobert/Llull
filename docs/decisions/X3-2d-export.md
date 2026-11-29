@@ -115,7 +115,7 @@ The dimension is evaluated first (`resolveDimensionTargets`, so references follo
 | angular, 3 points | 5 (165)                                                | AcDb3PointAngularDimension                 | 10 point on the arc, 13 / 14 arm points, 15 vertex                                                |
 
 Common to all: AcDbEntity (layer, colour, lineweight as every entity), AcDbDimension: 2 block name `*D<n>` (n in export order), 11 text middle point
-(the evaluated label anchor), 71 = 5 (middle centre), 3 style name, 42 measurement, 1 text override only where AutoCAD's own formatting would not
+(the evaluated label anchor), 71 = 5 (middle centre), 3 style name, 42 measurement (radians for angular types, as AutoCAD and ezdxf store it), 1 text override only where AutoCAD's own formatting would not
 reproduce the text: a `label` (kept with its `<>`), a `tolerance` (`<> tol`), a radius (AutoCAD would prefix R; the text is explicit), a dimension
 `precision` different from the style's. No `1` otherwise: AutoCAD formats the measurement with the DIMSTYLE.
 
@@ -136,7 +136,7 @@ summary like the others; `DIMENSION_DANGLING` / `DIMENSION_BROKEN_ANCHORED` beha
 
 Validation: `tests/unit/exchange/exportDimensions.test.ts` (group codes per type, blocks, BLOCK_RECORD, DIMSTYLE, handles, text overrides, evaluated
 points, `dimensionsAs`) and `tests/unit/exchange/exportEzdxf.test.ts`, which has ezdxf (python3, or `EZDXF_PATH`) open the file, audit it with no error,
-and read back every dimension type, block reference, style and populated block (skipped when ezdxf is not installed). By hand with ezdxf 1.4.5,
+and read back every dimension type, block reference, style and populated block (skipped, and counted in `skipped by tool: python`, when ezdxf is not installed; point `EZDXF_PATH` at a directory holding it, or install it into the python3 on PATH). By hand with ezdxf 1.4.5,
 `DIMENSION.render()` regenerated every kind from the definition points + DIMSTYLE without error. Not opened in AutoCAD itself.
 
 ### DIMENSION import (`import_dxf`)
@@ -147,10 +147,10 @@ Reads types 0 (rotated horizontal / vertical), 1, 2, 3, 4, 5 at their definition
 draws the same dimension (test compares value, text, every stroke and the label anchor). The style is mapped by name: a document style of that name
 (case-insensitive) is reused, else one is created from the file's DIMSTYLE (text height, arrow size, extension offset / overshoot, DIMSCALE applied, decimals,
 angular decimals, separator, DIMPOST split at `<>`, arrow shape from `LLULL` data or DIMTSZ / DIMASZ), lengths converted to document units; no DIMSTYLE
-record and no document style = no style. Dimensions are created after the drawing's other entities.
+record and no document style = no style. Dimensions are created after the drawing's other entities. `import_survey_dxf` does not sample the blocks of unreadable dimensions (`flattenDxf(…, explodeDimensions)` is only set by `import_dxf`).
 
 What llull cannot represent keeps its block geometry instead of being dropped: ordinate (type 6), a rotated dimension whose direction is not the dominant axis
-of its points (llull measures x or y by dominance), oblique (group 52 is ignored), coincident points, zero radius, parallel angular lines, a mirrored /
+of its points (llull measures x or y by dominance), oblique (group 52 is ignored), coincident points, zero radius, parallel angular lines, an angular arc point outside the minor sector between its arms, a mirrored /
 non-uniformly scaled insert. The anonymous block is imported as lines / text and the summary says `N DIMENSION(s) llull cannot represent … imported as the
 geometry of their block`; with no block the dimension is skipped and named (`skipped N DIMENSION`). The tolerance, user text position, text style and
 oblique angle of a foreign dimension are not kept.
@@ -162,7 +162,7 @@ loops as polyline paths. Edge types: 1 line; 2 circular arc (centre, radius, sta
 points becomes centre + radius); 3 elliptic arc (a conjugate-quarter `[start, centre, end]` becomes principal axes by
 `phi = atan2(2 u.v, |u|^2 - |v|^2) / 2`, ratio b / a, polar start / end angles about the centre in the ellipse frame, 73 from the orientation); 4 spline (each Bézier
 as a degree-3 clamped B-spline, 8 knots, 4 controls, non-rational). Each loop is written in the traversal direction with fewer clockwise arcs (the chain or its
-reverse), so clockwise flags (73 = 0, angles as written, run clockwise from start to end) only appear where both directions need one. Loop flags (92): outermost loops
+reverse), so clockwise edges (73 = 0) only appear where both directions need one. A clockwise arc or ellipse edge stores the complement of its real angles (50 = 360 - real start, 51 = 360 - real end), the AutoCAD convention ezdxf reads (ArcEdge / EllipseEdge `load_tags`); `readHatch` complements them back (before this fix, AutoCAD-written clockwise edges imported wrong). Spline edges carry no fit-data count (AC1015); the reader takes a group 97 as fit data only when fit points (11) follow. Loop flags (92): outermost loops
 external + derived (5, +2 for a polyline path = 7), holes derived (4, polyline 6). A degenerate chain (collinear arc points, coincident ellipse axes) or `curves` that
 do not match `loops` falls back to the polygon. Pattern data (`_USER` lines, crossed, SOLID, named ANSI as first family) is unchanged. An unhatched region is still one
 closed LWPOLYLINE per loop (its tessellation) with `LLULL region`; the import restores `loops` only (the S3b reader samples edges, `curves` are not rebuilt).

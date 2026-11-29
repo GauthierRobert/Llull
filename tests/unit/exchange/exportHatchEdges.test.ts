@@ -3,7 +3,17 @@ import { describe, expect, it } from 'vitest';
 import { type CadDocument, type RegionEntity, createEmptyDocument } from '@core/model/types';
 import { execute } from '@core/commands/registry';
 import { polygonArea } from '@lib/polygon';
-import { type Chain, bezierCircle, ellipseChain, regionOf, roundedPlate, squareChain, wavySlab } from '../../helpers/regionChains';
+import {
+  type Chain,
+  concaveEllipsePlate,
+  concavePlate,
+  bezierCircle,
+  ellipseChain,
+  regionOf,
+  roundedPlate,
+  squareChain,
+  wavySlab,
+} from '../../helpers/regionChains';
 import { type Pair, type RawRecord, entitiesOf, first, num } from '../../helpers/dxfRecords';
 
 const SOLID = { pattern: 'solid', angle: 0.5, spacing: 1 };
@@ -209,6 +219,23 @@ describe('loop flags and fallbacks', () => {
   });
 });
 
+describe('clockwise edges store complemented angles (AutoCAD convention)', () => {
+  it('writes the concave quarter (real 270 -> 180, clockwise) as 50 = 90, 51 = 180, 73 = 0, and the clockwise ellipse quarter likewise', () => {
+    const [plate] = paths(hatchOf(docOf(regionOf('r', [concavePlate()], SOLID))));
+    const concave = (plate?.edges ?? []).find((edge) => code(edge, 73) === 0) as Pair[];
+    expect([code(concave, 50), code(concave, 51)].map((degrees) => Math.round(degrees * 1e6) / 1e6)).toEqual([90, 180]);
+    const [ellipse] = paths(hatchOf(docOf(regionOf('e', [concaveEllipsePlate()], SOLID))));
+    const quarter = (ellipse?.edges ?? []).find((edge) => Number((edge[0] as Pair)[1]) === 3) as Pair[];
+    expect(code(quarter, 73)).toBe(0);
+    expect([code(quarter, 50), code(quarter, 51)].map((degrees) => Math.round(degrees * 1e6) / 1e6)).toEqual([360, 90]);
+  });
+
+  it('writes no fit-data count inside a spline edge (AC1015)', () => {
+    const [path] = paths(hatchOf(docOf(regionOf('r', [bezierCircle([0, 0], 5)], SOLID))));
+    expect((path?.edges[0] ?? []).some(([c]) => c === 97)).toBe(false);
+  });
+});
+
 describe('round trip through import_dxf (S3b reads the edge paths)', () => {
   const importLoops = (doc: CadDocument): ReadonlyArray<ReadonlyArray<readonly [number, number]>> => {
     const back = execute(createEmptyDocument(), 'import_dxf', { text: exportDxf(doc) }).document;
@@ -276,5 +303,28 @@ describe('round trip through import_dxf (S3b reads the edge paths)', () => {
     const [outer, hole] = loops.map((loop) => Math.abs(polygonArea(loop as never)));
     expect(outer).toBeGreaterThan(hole as number);
     expect(hole).toBeCloseTo(Math.PI * 4, 0);
+  });
+
+  it('concave plates (clockwise arc and ellipse quarter) keep their exact areas', () => {
+    const [arcPlate] = importLoops(docOf(regionOf('r', [concavePlate()], SOLID)));
+    expect(Math.abs(polygonArea(arcPlate as never))).toBeCloseTo(91, 1);
+    const [ellipsePlate] = importLoops(docOf(regionOf('r', [concaveEllipsePlate()], SOLID)));
+    expect(Math.abs(polygonArea(ellipsePlate as never))).toBeCloseTo(100 - 3 * Math.PI - 9 * (1 - Math.PI / 4), 1);
+  });
+
+  it('reads a hand-written AutoCAD clockwise edge (50 = 90, 51 = 180, 73 = 0, centre (10, 10), r 3) as the arc from 270 to 180 degrees', () => {
+    const g = (...flat: Array<string | number>): string => flat.join('\n') + '\n';
+    const text =
+      g(0, 'SECTION', 2, 'ENTITIES', 0, 'HATCH', 8, '0', 10, 0, 20, 0, 30, 0, 2, 'SOLID', 70, 1, 71, 0, 91, 1, 92, 1, 93, 5) +
+      g(72, 1, 10, 0, 20, 0, 11, 10, 21, 0, 72, 1, 10, 10, 20, 0, 11, 10, 21, 7) +
+      g(72, 2, 10, 10, 20, 10, 40, 3, 50, 90, 51, 180, 73, 0) +
+      g(72, 1, 10, 7, 20, 10, 11, 0, 21, 10, 72, 1, 10, 0, 20, 10, 11, 0, 21, 0) +
+      g(97, 0, 75, 0, 76, 1, 98, 0, 0, 'ENDSEC', 0, 'EOF');
+    const back = execute(createEmptyDocument(), 'import_dxf', { text }).document;
+    const region = Object.values(back.entities).find((entity): entity is RegionEntity => entity.kind === 'region') as RegionEntity;
+    expect(Math.abs(polygonArea(region.loops[0] as never))).toBeCloseTo(100 - (9 * Math.PI) / 4, 1);
+    expect(
+      region.loops[0]?.some(([x, y]) => Math.abs(Math.hypot((x as number) - 10, (y as number) - 10) - 3) < 1e-9 && (x as number) < 9.9),
+    ).toBe(true);
   });
 });

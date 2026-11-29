@@ -10,8 +10,17 @@ import { describe, expect, it } from 'vitest';
 import { type CadDocument, type RegionEntity, createEmptyDocument } from '@core/model/types';
 import { execute } from '@core/commands/registry';
 import { polygonArea } from '@lib/polygon';
+import { requireTool } from '../../requireTool';
 import { referenceDoc, withDimension } from '../../helpers/dimensionDraft';
-import { bezierCircle, ellipseChain, regionOf, roundedPlate, wavySlab } from '../../helpers/regionChains';
+import {
+  bezierCircle,
+  concaveEllipsePlate,
+  concavePlate,
+  ellipseChain,
+  regionOf,
+  roundedPlate,
+  wavySlab,
+} from '../../helpers/regionChains';
 
 const SCRIPT = `
 import sys, os, json
@@ -78,7 +87,7 @@ function readBack(doc: CadDocument): Report {
   }
 }
 
-describe.skipIf(!available)('export_dxf read back by ezdxf', () => {
+describe.skipIf(requireTool('python:ezdxf', available))('export_dxf read back by ezdxf', () => {
   it('opens and audits clean; every DIMENSION has its type, block reference, style and a populated anonymous block', () => {
     let doc = referenceDoc();
     const styled = execute(doc, 'create_dimension_style', { name: 'ISO 3.5', textHeight: 3.5, arrowStyle: 'tick', precision: 2 });
@@ -119,6 +128,8 @@ describe.skipIf(!available)('export_dxf read back by ezdxf', () => {
 
   it('reads every HATCH edge path with the areas of the exact curves (arcs, clockwise arcs, oblique ellipse quarters, Béziers)', () => {
     const cases = [
+      { chain: concavePlate(), area: 91, tolerance: 1e-3 },
+      { chain: concaveEllipsePlate(), area: 100 - 3 * Math.PI - 9 * (1 - Math.PI / 4), tolerance: 1e-3 },
       { chain: roundedPlate(), area: 200 - (4 - Math.PI) * 4, tolerance: 1e-3 },
       { chain: ellipseChain([10, 10], [6, 0], [0, 3]), area: Math.PI * 18, tolerance: 1e-3 },
       { chain: ellipseChain([3, -2], [4, 1], [-1, 2]), area: Math.PI * 9, tolerance: 1e-3 },

@@ -60,11 +60,30 @@ function build(
   };
 }
 
-/** True when the lines (a→b) and (c→d) are not parallel and not degenerate. */
-function crossing(a: Vec3, b: Vec3, c: Vec3, d: Vec3): boolean {
+/** Intersection of the infinite lines (a, b) and (c, d) (z of `a`), or null when parallel or degenerate. */
+export function lineIntersection(a: Vec3, b: Vec3, c: Vec3, d: Vec3): Vec3 | null {
   const [rx, ry, sx, sy] = [b[0] - a[0], b[1] - a[1], d[0] - c[0], d[1] - c[1]];
   const [lr, ls] = [Math.hypot(rx, ry), Math.hypot(sx, sy)];
-  return lr > EPSILON && ls > EPSILON && Math.abs(rx * sy - ry * sx) > ANGLE_TOLERANCE * lr * ls;
+  const cross = rx * sy - ry * sx;
+  if (!(lr > EPSILON && ls > EPSILON) || Math.abs(cross) <= ANGLE_TOLERANCE * lr * ls) return null;
+  const t = ((c[0] - a[0]) * sy - (c[1] - a[1]) * sx) / cross;
+  return [a[0] + t * rx, a[1] + t * ry, a[2]];
+}
+
+const farther = (vertex: Vec3, a: Vec3, b: Vec3): Vec3 => (dist(vertex, a) >= dist(vertex, b) ? a : b);
+
+/** True when the direction vertex -> `at` lies inside the minor angle between the arms (llull measures that angle only). */
+function inMinorSector(vertex: Vec3, first: Vec3, second: Vec3, at: Vec3): boolean {
+  const [ax, ay, bx, by, tx, ty] = [
+    first[0] - vertex[0],
+    first[1] - vertex[1],
+    second[0] - vertex[0],
+    second[1] - vertex[1],
+    at[0] - vertex[0],
+    at[1] - vertex[1],
+  ];
+  const side = ax * by - ay * bx;
+  return side * (ax * ty - ay * tx) >= 0 && side * (tx * by - ty * bx) >= 0;
 }
 
 function linearOrAligned(record: DxfRecord, world: (p: Vec3) => Vec3, rotation: number, aligned: boolean): DimensionRead {
@@ -100,7 +119,9 @@ export function readDimension(record: DxfRecord, world: (local: Vec3) => Vec3, r
         Vec3,
         Vec3,
       ];
-      return crossing(a, b, c, d) ? build(record, 'angular', [a, b, c, d], arc) : null;
+      const vertex = lineIntersection(a, b, c, d);
+      if (vertex === null || !inMinorSector(vertex, farther(vertex, a, b), farther(vertex, c, d), arc)) return null;
+      return build(record, 'angular', [a, b, c, d], arc);
     }
     case 3:
     case 4: {
@@ -115,7 +136,10 @@ export function readDimension(record: DxfRecord, world: (local: Vec3) => Vec3, r
         Vec3,
         Vec3,
       ];
-      return dist(vertex, first) > EPSILON && dist(vertex, second) > EPSILON && dist(vertex, arc) > EPSILON
+      return dist(vertex, first) > EPSILON &&
+        dist(vertex, second) > EPSILON &&
+        dist(vertex, arc) > EPSILON &&
+        inMinorSector(vertex, first, second, arc)
         ? build(record, 'angular', [vertex, first, second], arc)
         : null;
     }
