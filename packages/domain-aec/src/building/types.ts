@@ -6,7 +6,6 @@
  */
 
 import type { Vec2, Vec3 } from '@core/model/vectors';
-import type { Appearance } from '@core/model/appearance';
 import type { SpecBinding } from '@aec/plant/catalog/types';
 import type { PlantEquipmentData } from '@aec/plant/equipment/plantData';
 
@@ -57,6 +56,13 @@ export interface ProjectInfo {
   date: string;
 }
 
+/** Stored appearance of an element: an offline library entry, optionally tinted; resolved to a full `Appearance` when the solids are derived. */
+export interface ElementAppearance {
+  readonly libraryId: string;
+  /** `#rrggbb` replacing the base colour of the library entry. */
+  readonly color?: string;
+}
+
 interface ElementBase {
   readonly id: string;
   readonly category: BimCategory;
@@ -64,8 +70,8 @@ interface ElementBase {
   mark: string;
   /** Ids of the evaluated entities generated for this element. */
   entityIds: string[];
-  /** Visual override (`set_element_appearance`) copied onto every surface entity the element generates; never changes quantities or analysis. */
-  appearance?: Appearance;
+  /** Visual override (`set_element_appearance`) resolved from the library onto every surface entity the element generates; never changes quantities or analysis. */
+  appearance?: ElementAppearance;
 }
 
 interface LevelElementBase extends ElementBase {

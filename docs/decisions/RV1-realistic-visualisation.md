@@ -272,10 +272,11 @@ Validation as built:
 - **V6** (`tests/production`, scenario `plant-rendered-views`): six rendered views plus a 12-frame turntable (frames at 30° steps;
   `render_realistic` has no animation), graded on the files: 6 of 6 criteria. `appearance-coverage` closed
   (2026-11-29) by `set_element_appearance` (building plugin): `apply_appearance` / `assign_material` stay refused on derived solids (L8); the
-  appearance is stored on the element record (source of truth, `elementIds` and / or `categories`), copied onto every surface solid the element
-  generates on each evaluation, so it survives regeneration, save / load and replay (no new ids). Assembly parts (platform / rack) lose it when the
-  assembly is regenerated (apply afterwards); the assembly guard ignores `appearance` as a non-definition field. Mapping an element's material
-  (S355) to a library entry by default was not done: an explicit appearance is the one path.
+  appearance is stored on the element record as `{ libraryId, color? }` (source of truth, `elementIds` and / or `categories`; validated on load: known
+  library id, `#rrggbb`), resolved from the offline library and copied onto every surface solid the element generates on each evaluation, so it survives
+  regeneration, save / load and replay (no new ids). Assembly parts (platform / rack) keep it when the assembly is regenerated (carried by part id); the
+  assembly guard ignores `appearance` as a non-definition field. Mapping an element's material (S355) to a library entry by default was not done:
+  an explicit appearance is the one path.
 - **V7** (human, real GPU): deferred to the VIS-HUMAN queue (decision 2026-11-28), like the earlier viewport milestones. RV-M3 and
   RV-M4 are done pending that sign-off; the checklist is below.
 

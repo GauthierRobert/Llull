@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createEmptyDocument, type CadDocument } from '@core/model/types';
 import { execute } from '@core/commands/registry';
 import { deserializeDocument, serializeDocument } from '@core/commands/persistence/serialization';
+import { buildingErrors } from '@aec/building/validate';
 import { xy } from '../../helpers/xy';
 
 function wallDoc(): CadDocument {
@@ -74,18 +75,58 @@ describe('set_element_appearance', () => {
     expect(members.length).toBeGreaterThan(0);
     for (const member of members)
       for (const id of member.entityIds) expect(result.document.entities[id]?.appearance?.libraryId).toBe('painted');
+    const again = execute(result.document, 'update_pipe_rack', { assemblyId: 'assembly-1', tierBeamProfile: 'IPE240' });
+    expect(again.rejected).not.toBe(true);
+    const regenerated = Object.values(again.document.building?.elements ?? {}).filter((element) => element.category === 'member');
+    expect(regenerated.length).toBe(members.length);
+    for (const member of regenerated) {
+      expect(member.appearance).toEqual({ libraryId: 'painted', color: '#c9a227' });
+      for (const id of member.entityIds) expect(again.document.entities[id]?.appearance?.libraryId).toBe('painted');
+    }
   });
 
   it.each([
-    [{ elementIds: ['nope'], appearance: 'steel' }, 'unknown: nope'],
-    [{ elementIds: [], appearance: 'steel' }, 'existing building elements'],
-    [{ elementIds: ['wall-1'], appearance: 'unobtainium' }, "no library appearance 'unobtainium'"],
-    [{ elementIds: ['wall-1'], appearance: 'steel', color: 'red' }, 'hex colour'],
+    [{ elementIds: ['nope'], appearance: 'steel' }, 'BLD_UNKNOWN_ELEMENT'],
+    [{ elementIds: [], appearance: 'steel' }, 'BLD_UNKNOWN_ELEMENT'],
+    [{ elementIds: ['wall-1'], appearance: 'unobtainium' }, 'APPEARANCE_NOT_FOUND'],
+    [{ elementIds: ['wall-1'], appearance: 'steel', color: 'red' }, 'APPEARANCE_PARAM_INVALID'],
   ])('is a no-op for bad input %#', (params, text) => {
     const doc = wallDoc();
     const result = execute(doc, 'set_element_appearance', params);
     expect(result.document).toBe(doc);
     expect(result.affected).toEqual([]);
     expect(result.summary).toContain(text);
+    expect(result.error?.code).toBe(text);
+  });
+
+  it('categories: [grid] gives grid lines no appearance (they are 2D) but stores it', () => {
+    const doc = execute(wallDoc(), 'add_grid_line', { start: [0, 0], end: [5000, 0] }).document;
+    const result = execute(doc, 'set_element_appearance', { categories: ['grid'], appearance: 'steel' });
+    const grid = Object.values(result.document.building?.elements ?? {}).find((element) => element.category === 'grid');
+    expect(grid?.appearance).toEqual({ libraryId: 'steel' });
+    for (const id of grid?.entityIds ?? []) expect(result.document.entities[id]?.appearance).toBeUndefined();
+    expect(result.summary).toContain('0 generated solid(s)');
+  });
+
+  it('rejects hostile stored appearances on load', () => {
+    const painted = execute(wallDoc(), 'set_element_appearance', {
+      elementIds: ['wall-1'],
+      appearance: 'painted',
+      color: '#c9a227',
+    }).document;
+    for (const bad of [
+      'x',
+      { libraryId: 'unobtainium' },
+      { libraryId: 'steel', color: 'red' },
+      { libraryId: 'steel', baseColor: { texture: 't' } },
+      { baseColor: { value: 42 } },
+      null,
+    ]) {
+      const file = JSON.parse(serializeDocument(painted)) as {
+        document: { building: { elements: Record<string, Record<string, unknown>> } };
+      };
+      (file.document.building.elements['wall-1'] as Record<string, unknown>)['appearance'] = bad;
+      expect(buildingErrors(file.document.building).join(' ')).toContain('building element wall-1: appearance');
+    }
   });
 });
