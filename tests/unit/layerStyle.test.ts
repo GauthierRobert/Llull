@@ -376,6 +376,10 @@ describe('units and ISO patterns', () => {
   it.each([
     ['ACAD_ISO02W100', 'dashed'],
     ['ACAD_ISO04W100', 'center'],
+    ['ACAD_ISO05W100', 'phantom'],
+    ['ACAD_ISO08W100', 'center'],
+    ['ACAD_ISO09W100', 'phantom'],
+    ['ACAD_ISO06W100', undefined],
     ['ACAD_ISO07W100', 'dot'],
     ['ACAD_ISO10W100', 'dashdot'],
     ['hidden2', 'hidden'],

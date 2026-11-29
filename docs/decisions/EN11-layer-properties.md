@@ -53,7 +53,7 @@ are byte-identical). On paper the pattern lengths are the ISO millimetres times 
 - Export: LTYPE entries for every linetype used (`DASHED`, `HIDDEN`, `CENTER`, `PHANTOM`, `DOT`, `DASHDOT`; signed element lengths in drawing units, so mm / 1000 for a metre document), layer
   table 6 / 370 (`-3` = default) and 290 (only when `plot` is false), entity group 6 / 370 only for own overrides, group 48 = the layer's scale on entities whose
   effective linetype is not continuous (DXF has no layer-level scale).
-- Import: layer and entity linetype names map by family (`DASHED2`, `HIDDENX2`, `CENTER2`… → ours; `ACAD_ISO02/03` dashed, `04/05` center, `07` dot, `10` dashdot; unknown names stay ByLayer), group 370 snaps to the nearest ISO
+- Import: layer and entity linetype names map by family (`DASHED2`, `HIDDENX2`, `CENTER2`… → ours; `ACAD_ISO02/03` dashed, `04/08` center, `05/09` phantom, `07` dot, `10` dashdot; unknown names stay ByLayer), group 370 snaps to the nearest ISO
   weight, an entity repeating its layer's linetype / weight is ByLayer, the first group 48 on a layer created by the import becomes its `linetypeScale`.
 - Not carried: region entities rebuilt from loops (unhatched region outlines) and 3DFACE meshes lose entity-level style; the layer style survives.
 
@@ -61,9 +61,9 @@ are byte-identical). On paper the pattern lengths are the ISO millimetres times 
 
 `ShapeLine` takes `styledBy` (the entity): the dash pattern is cut on the CPU (`geometry/dashPattern.ts`, phase carried along a polyline, dots as short
 dashes, solid beyond 50 000 dashes) and a lineweight above ~1.5 px becomes a fat line (`LineSegments2`). Styled `line` entities stay batched: one buffer per resolved (pattern, width) group, one drawing-wide budget of 400 000 dashes (lines past it draw solid), so a 10 000-line dashed layer is a handful of objects. Width is `mm × 96/25.4` px, capped at 12 px,
-independent of zoom (like a drafting program's LWT display). Lines with a style leave the batched `line` draw call. A "Show lineweight" checkbox in the Layers
+independent of zoom (like a drafting program's LWT display). A "Show lineweight" checkbox in the Layers
 panel (`useViewportStore.showLineweight`, render-only, default on) turns the widths off; dashes stay. Solid-view technical drawings, dimensions, text and hatch
-lines keep their fixed ISO look.
+lines keep their fixed ISO look. Non-`line` kinds drawn through `ShapeLine` (polyline, rectangle, circle, arc, ellipse, spline, region outline) are capped per entity at 50 000 dashes (solid beyond) with no drawing-wide budget.
 
 ## Layers panel
 

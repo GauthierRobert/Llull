@@ -65,12 +65,15 @@ const FAMILIES: ReadonlyArray<readonly [string, LinetypeName]> = [
   ['PHANTOM', 'phantom'],
   ['DOT', 'dot'],
   ['CONTINUOUS', 'continuous'],
-  // ISO linetypes (acadiso.lin): ACAD_ISO02W100 dashed, 03 dash-space, 04 long-dash dot, 07 dotted, 08 / 09 long-dash short-dash.
+  // ISO linetypes (acadiso.lin): 02 dashed, 03 dash space, 04 long dash dot, 05 long dash double dot, 07 dotted, 08 long dash short dash,
+  // 09 long dash double short dash, 10 dash dot. 06 and 11-15 have no llull pattern (ByLayer).
   ['ACAD_ISO02', 'dashed'],
   ['ACAD_ISO03', 'dashed'],
   ['ACAD_ISO04', 'center'],
-  ['ACAD_ISO05', 'center'],
+  ['ACAD_ISO05', 'phantom'],
   ['ACAD_ISO07', 'dot'],
+  ['ACAD_ISO08', 'center'],
+  ['ACAD_ISO09', 'phantom'],
   ['ACAD_ISO10', 'dashdot'],
 ];
 

@@ -11,7 +11,7 @@ import type { LineEntity } from '@core/model/types';
 import { useStore, useViewportStore } from '@ui/store';
 import { positionsGeometry } from '../lineGeometry';
 import { buildLineBatch } from './batchLines';
-import { DASH_BUDGET, type LineGroup, buildStyledBatch, groupByStyle } from './batchStyled';
+import { DASH_BUDGET, type LineGroup, type StyledBatch, buildStyledBatch, groupByStyle } from './batchStyled';
 
 function PlainLines({ lines }: { lines: ReadonlyArray<LineEntity> }): React.ReactElement | null {
   const batch = useMemo(() => {
@@ -28,56 +28,51 @@ function PlainLines({ lines }: { lines: ReadonlyArray<LineEntity> }): React.Reac
   return <lineSegments geometry={batch.geometry} material={material} position={batch.anchor} />;
 }
 
-/** One style group: dashes cut (or solid), drawn as fat lines when the weight is above 1 px, else as plain GL segments. */
-function StyledLines({ group, budget }: { group: LineGroup; budget: { remaining: number } }): React.ReactElement {
+/** One finished style group (dashes already cut): fat lines when the weight is above 1 px, else plain GL segments. */
+function StyledLines({ group, batch }: { group: LineGroup; batch: StyledBatch }): React.ReactElement {
   const size = useThree((state) => state.size);
-  const built = useMemo(() => {
-    const batch = buildStyledBatch(group.lines, group.pattern, budget);
+  const object = useMemo(() => {
     if (group.widthPx > 1) {
       const geometry = new LineSegmentsGeometry();
       if (batch.positions.length >= 6) {
         geometry.setPositions(batch.positions);
         geometry.setColors(batch.colors);
       }
-      return {
-        anchor: batch.anchor,
-        object: new LineSegments2(geometry, new LineMaterial({ vertexColors: true, linewidth: group.widthPx })),
-      };
+      return new LineSegments2(geometry, new LineMaterial({ vertexColors: true, linewidth: group.widthPx }));
     }
     const geometry = positionsGeometry(batch.positions);
     geometry.setAttribute('color', new THREE.BufferAttribute(Float32Array.from(batch.colors), 3));
-    return { anchor: batch.anchor, object: new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({ vertexColors: true })) };
-  }, [group, budget]);
+    return new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({ vertexColors: true }));
+  }, [group.widthPx, batch]);
   useEffect(() => {
-    if (built.object instanceof LineSegments2) built.object.material.resolution.set(size.width, size.height);
-  }, [built, size]);
+    if (object instanceof LineSegments2) object.material.resolution.set(size.width, size.height);
+  }, [object, size]);
   useEffect(
     () => () => {
-      built.object.geometry.dispose();
-      (built.object.material as THREE.Material).dispose();
+      object.geometry.dispose();
+      (object.material as THREE.Material).dispose();
     },
-    [built],
+    [object],
   );
-  return <primitive object={built.object} position={built.anchor} />;
+  return <primitive object={object} position={batch.anchor} />;
 }
 
 export function BatchedLines2D({ lines }: { lines: ReadonlyArray<LineEntity> }): React.ReactElement | null {
   const layers = useStore((s) => s.document.layers);
   const units = useStore((s) => s.document.units);
   const showLineweight = useViewportStore((s) => s.showLineweight);
-  // One dash budget per grouping of the drawing: its groups consume it in order.
-  const { groups, budget } = useMemo(
-    () => ({ groups: groupByStyle(lines, layers, units, showLineweight), budget: { remaining: DASH_BUDGET } }),
-    [lines, layers, units, showLineweight],
-  );
+  // One pure pass: every group's dashes are cut here under one local budget (no render-time mutation in the children).
+  const built = useMemo(() => {
+    const budget = { remaining: DASH_BUDGET };
+    return groupByStyle(lines, layers, units, showLineweight).map((group) => ({
+      group,
+      batch: group.pattern.length === 0 && group.widthPx === 1 ? null : buildStyledBatch(group.lines, group.pattern, budget),
+    }));
+  }, [lines, layers, units, showLineweight]);
   return (
     <>
-      {groups.map((group) =>
-        group.pattern.length === 0 && group.widthPx === 1 ? (
-          <PlainLines key={group.key} lines={group.lines} />
-        ) : (
-          <StyledLines key={group.key} group={group} budget={budget} />
-        ),
+      {built.map(({ group, batch }) =>
+        batch === null ? <PlainLines key={group.key} lines={group.lines} /> : <StyledLines key={group.key} group={group} batch={batch} />,
       )}
     </>
   );
