@@ -370,8 +370,8 @@ describe('export_dxf -> import_dxf round trip (golden drawing, every kind)', () 
     expect(parseDxf(data.dxf)?.entities.length).toBe(data.entityCount);
   });
 
-  it('GAPS (listed, asserted): dimension -> lines + text, multi-line text round-trips (see exportDraftReview), forbidden layer characters', () => {
-    // 1. a dimension comes back as plain lines + a text on its layer (not associative)
+  it('GAPS (listed, asserted): exploded dimension -> lines + text, multi-line text round-trips (see exportDraftReview), forbidden layer characters', () => {
+    // 1. `dimensionsAs: 'exploded'`: a dimension comes back as plain lines + a text on its layer (not associative); the default is a DIMENSION entity (exportDimensions.test.ts)
     const base = withEntities(line('l1'), { ...line('l2'), start: [0, 5], end: [10, 5] } as unknown as Entity);
     const dimension = {
       id: 'dim',
@@ -385,7 +385,7 @@ describe('export_dxf -> import_dxf round trip (golden drawing, every kind)', () 
       color: '#000000',
     } as unknown as Entity;
     const dimmed = { ...base, entities: { ...base.entities, dim: dimension }, order: [...base.order, 'dim'] };
-    const exported = exportDxf(dimmed);
+    const exported = exportDxf(dimmed, { dimensionsAs: 'exploded' });
     expect(exported.data.dimensions).toBe(1);
     expect(exported.summary).toContain('1 dimension(s) written as lines + text (not associative)');
     const back = execute(createEmptyDocument(), 'import_dxf', { text: exported.data.dxf }).document;
@@ -393,6 +393,8 @@ describe('export_dxf -> import_dxf round trip (golden drawing, every kind)', () 
     expect(kinds).not.toContain('dimension');
     expect(kinds).toContain('text');
     expect(kinds.filter((kind) => kind === 'line').length).toBeGreaterThan(2);
+    const asEntity = execute(createEmptyDocument(), 'import_dxf', { text: exportDxf(dimmed).data.dxf }).document;
+    expect(Object.values(asEntity.entities).map((e) => e.kind)).toContain('dimension');
     // 2. multi-line text is an MTEXT; the importer restores its lines
     const multi = withEntities({
       id: 't',

@@ -1,5 +1,5 @@
 /**
- * @affects creates the drawing's entities (lines, polylines, rectangles, arcs, circles, ellipses, splines, points, texts, hatch regions; 3D faces
+ * @affects creates the drawing's entities (lines, polylines, rectangles, arcs, circles, ellipses, splines, points, texts, hatch regions, dimensions; 3D faces
  *   as one mesh per layer) and any missing layers (name, colour, hidden / locked state)
  * @failure not an ASCII DXF / nothing importable -> no-op, affected:[]
  */
@@ -12,6 +12,7 @@ import { nextId } from '../../lib/id';
 import { newEntity } from '../entity/newEntity';
 import { entityStyleFromDxf, layerStyleFromDxf, scaleFromDxf } from './dxfLineStyle';
 import { flattenDxf, parseDxf, type DxfLayerStyle } from '../../lib/dxfRead';
+import { DimensionStyleMapper } from './dxfDimensionImport';
 import { isFinitePrimitive, makeRegion, regionGeometry, scalePrimitive, toEntities } from './dxfToEntities';
 import { aciToHex, insUnitsMillimetres } from '../../lib/dxfUnits';
 import { MAX_IMPORT_TRIANGLES } from '../limits';
@@ -102,12 +103,18 @@ const importNotes = (
   flattened: number,
   nonFinite: number,
   truncated: number,
+  exploded: number,
+  dimensionStyles: number,
 ): string[] =>
   [
     created.length > 0 ? `new layers: ${created.join(', ')}` : '',
     skipped.size > 0 ? `skipped ${[...skipped].map(([type, count]) => `${count} ${type}`).join(', ')}` : '',
     flattened > 0 ? `${flattened} 3D line(s)/polyline(s) flattened to their first elevation` : '',
     nonFinite > 0 ? `${nonFinite} entities with non-finite coordinates (after unit scaling) not imported` : '',
+    exploded > 0
+      ? `${exploded} DIMENSION(s) llull cannot represent (ordinate, oblique, rotated) imported as the geometry of their block`
+      : '',
+    dimensionStyles > 0 ? `${dimensionStyles} dimension style(s) created from DIMSTYLE` : '',
     truncated > 0 ? `${truncated} entities beyond the ${MAX_DXF_ENTITIES} limit not imported` : '',
   ].filter((note) => note !== '');
 
@@ -117,7 +124,7 @@ export const importDxf = defineCommand({
     'Import an ASCII DXF drawing (AutoCAD, Civil 3D, BricsCAD, QCAD, survey software exports) as ' +
     'editable 2D entities on their DXF layers: LINE, LWPOLYLINE (bulges as arcs), POLYLINE, ARC, ' +
     'CIRCLE, ELLIPSE (a full one; an elliptical arc becomes a polyline), SPLINE (its fit points, else the NURBS sampled), HATCH (a region: polyline and line / arc / ellipse / spline edge paths, holes as ' +
-    'inner loops; solid, line, crossed or named ANSI31..ANSI35 / ANSI37 patterns with their scale and angle), POINT, TEXT, MTEXT, block INSERTs (exploded) and 3DFACE (one mesh per layer). Reads back what export_dxf writes: ' +
+    'inner loops; solid, line, crossed or named ANSI31..ANSI35 / ANSI37 patterns with their scale and angle), POINT, TEXT, MTEXT, DIMENSION (rotated horizontal / vertical, aligned, angular, diameter, radius: a free dimension at its definition points with its text override and its DIMSTYLE mapped by name; ordinate / oblique ones become the lines and text of their block), block INSERTs (exploded) and 3DFACE (one mesh per layer). Reads back what export_dxf writes: ' +
     'rectangles, splines and unhatched regions are restored from its LLULL extended data, true colours and layer visibility / lock are kept. ' +
     'Elevations are kept as the entity plane height. Units come from $INSUNITS unless `sourceUnit` is given. ' +
     'Binary DXF and DWG are not supported (save as ASCII DXF). For terrain from survey DXFs use import_survey_dxf.',
@@ -137,8 +144,11 @@ export const importDxf = defineCommand({
     const sourceMm = sourceUnit !== undefined ? MM_PER_UNIT[sourceUnit] : (headerMm ?? MM_PER_UNIT[doc.units]);
     const factor = sourceMm / MM_PER_UNIT[doc.units];
     const wanted = layerFilter?.map((name) => name.toLowerCase());
-    const { primitives, skipped } = flattenDxf(drawing);
-    const selected = primitives.filter((primitive) => wanted === undefined || wanted.includes(primitive.layer.toLowerCase()));
+    const { primitives, dimensions, skipped, explodedDimensions } = flattenDxf(drawing);
+    const styles = new DimensionStyleMapper(doc, drawing.dimStyles, factor);
+    const selected = [...primitives, ...dimensions].filter(
+      (primitive) => wanted === undefined || wanted.includes(primitive.layer.toLowerCase()),
+    );
     const resolver = layerResolver(doc);
     const entities = { ...doc.entities };
     const order = [...doc.order];
@@ -190,8 +200,10 @@ export const importDxf = defineCommand({
       if (converted.flattened) flattened += 1;
       resolver.noteScale(layerId, primitive.linetypeScale);
       const own = entityStyleFromDxf(primitive, resolver.layers[layerId]);
+      const styleId = primitive.kind === 'dimension' ? styles.idFor(primitive.styleName) : undefined;
       converted.entities.forEach((made, index) => {
-        const entity = Object.keys(own).length === 0 ? made : ({ ...made, ...own } as Entity);
+        const styled = styleId === undefined ? made : ({ ...made, styleId } as Entity);
+        const entity = Object.keys(own).length === 0 ? styled : ({ ...styled, ...own } as Entity);
         entities[entity.id] = entity;
         order.push(entity.id);
         affected.push(entity.id);
@@ -214,9 +226,16 @@ export const importDxf = defineCommand({
           (skipped.size > 0 ? ` (skipped ${[...skipped.keys()].join(', ')}).` : '.'),
       );
     const unitLabel = sourceUnit ?? (headerMm !== null ? `$INSUNITS ${drawing.insUnits}` : `${doc.units} (assumed)`);
-    const notes = importNotes(resolver.created, skipped, flattened, nonFinite, truncated);
+    const notes = importNotes(resolver.created, skipped, flattened, nonFinite, truncated, explodedDimensions, styles.createdCount);
     return {
-      document: { ...doc, entities, order, layers: resolver.layers, layerOrder: resolver.layerOrder },
+      document: {
+        ...doc,
+        entities,
+        order,
+        layers: resolver.layers,
+        layerOrder: resolver.layerOrder,
+        ...(styles.createdCount > 0 ? { dimensionStyles: styles.all } : {}),
+      },
       summary:
         `Imported DXF (${unitLabel}): ${[...counts].map(([kind, count]) => `${count} ${kind}`).join(', ')}.` +
         (notes.length > 0 ? ` ${notes.join('; ')}.` : ''),

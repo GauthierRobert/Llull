@@ -212,6 +212,102 @@ const dxfShapeExtras = [
     input: () => inEntities(0, 'ELLIPSE', 11, 1, 40, 0, 0, 'ELLIPSE', 11, 1, 40, -3, 0, 'ELLIPSE', 11, 'NaN', 40, 'NaN'),
   },
 ];
+/** One DIMENSION of each kind per record (linear, aligned, radius, diameter, 2-line and 3-point angular) and a DIMSTYLE: the readers of dxfDimensionRead. */
+// prettier-ignore
+const dxfDimensions = (records: number): string =>
+  repeated(
+    groups(0, 'SECTION', 2, 'TABLES', 0, 'TABLE', 2, 'DIMSTYLE', 0, 'DIMSTYLE', 2, 'Standard', 40, 2, 140, 2.5, 41, 2.5, 142, 0, 271, 2, 179, 1, 278, 44, 3, 'R<> mm', 0, 'ENDTAB', 0, 'ENDSEC', 0, 'SECTION', 2, 'ENTITIES'),
+    (k) => {
+      const head = (type: number): Array<string | number> => [0, 'DIMENSION', 8, 'D', 2, `*D${k}`, 3, 'Standard', 70, type + 32, 10, k + 4, 20, k + 2, 11, k, 21, k, 1, k % 3 === 0 ? '<> TYP' : ''];
+      const by = k % 6;
+      if (by === 0) return groups(...head(0), 13, k, 23, 0, 14, k + 9, 24, 1, 50, 0);
+      if (by === 1) return groups(...head(1), 13, k, 23, 0, 14, k + 9, 24, 5);
+      if (by === 2) return groups(...head(4), 15, k + 3, 25, 5);
+      if (by === 3) return groups(...head(3), 15, k + 3, 25, 5);
+      if (by === 4) return groups(...head(2), 13, 0, 23, 0, 14, k + 5, 24, 0, 15, 0, 25, 0, 16, 2, 26, 2);
+      return groups(...head(5), 13, k + 5, 23, 0, 14, 0, 24, k + 5, 15, 0, 25, 0);
+    },
+    groups(0, 'ENDSEC', 0, 'EOF'),
+    records,
+  );
+/** DIMENSION entities that are malformed in the ways a hostile file would be: missing / non-numeric codes, a block that names itself, a huge text. */
+const dxfDimensionExtras = [
+  { name: 'DIMENSION with every code missing', input: () => inEntities(...Array.from({ length: 2000 }, () => [0, 'DIMENSION']).flat()) },
+  {
+    name: 'DIMENSION with NaN / infinite / non-numeric coordinates',
+    input: () =>
+      inEntities(
+        0,
+        'DIMENSION',
+        70,
+        0,
+        13,
+        'NaN',
+        14,
+        'Infinity',
+        10,
+        'abc',
+        50,
+        'NaN',
+        0,
+        'DIMENSION',
+        70,
+        4,
+        10,
+        '1e999',
+        15,
+        '-1e999',
+        0,
+        'DIMENSION',
+        70,
+        'x',
+        3,
+      ),
+  },
+  {
+    name: 'DIMENSION with a megabyte of text',
+    input: () => inEntities(0, 'DIMENSION', 70, 32, 13, 0, 14, 5, 10, 0, 20, 3, 50, 0, 1, 'x'.repeat(1_000_000)),
+  },
+  {
+    name: 'dimension blocks that contain dimensions naming themselves',
+    input: () =>
+      groups(0, 'SECTION', 2, 'BLOCKS') +
+      groups(0, 'BLOCK', 2, '*D1', 70, 1, 10, 0, 20, 0, 30, 0) +
+      Array.from({ length: 50 }, () => groups(0, 'DIMENSION', 2, '*D1', 70, 6)).join('') +
+      groups(0, 'ENDBLK', 0, 'ENDSEC') +
+      groups(0, 'SECTION', 2, 'ENTITIES') +
+      groups(0, 'DIMENSION', 2, '*D1', 70, 6) +
+      groups(0, 'ENDSEC', 0, 'EOF'),
+  },
+  {
+    name: 'DIMSTYLE records with hostile numbers',
+    input: () =>
+      groups(
+        0,
+        'SECTION',
+        2,
+        'TABLES',
+        0,
+        'DIMSTYLE',
+        2,
+        'A',
+        40,
+        'NaN',
+        140,
+        -5,
+        41,
+        '1e999',
+        271,
+        99999999999,
+        278,
+        'x',
+        3,
+        '<>'.repeat(100000),
+        0,
+        'ENDSEC',
+      ) + inEntities(0, 'POINT'),
+  },
+];
 const dxfExtras = [
   { name: 'odd number of lines (code without value)', input: () => dxfBuild(50) + '0' },
   { name: 'codes that are not integers', input: () => 'abc\nvalue\n'.repeat(200_000) },
@@ -340,6 +436,15 @@ export const EXCHANGE_READERS: readonly HostileReader[] = [
     input: 'text',
     build: dxfShapes,
     extra: [...dxfExtras, ...dxfShapeExtras],
+    read: (input) => execute(createEmptyDocument(), 'import_dxf', { text: asText(input) }),
+    accepts: created,
+  },
+  {
+    name: 'dxf: import_dxf (DIMENSION, DIMSTYLE)',
+    covers: ['core/src/lib/dxfDimensionRead.ts:readDimension', 'core/src/lib/dxfDimensionRead.ts:readDimStyle'],
+    input: 'text',
+    build: dxfDimensions,
+    extra: [...dxfExtras, ...dxfDimensionExtras],
     read: (input) => execute(createEmptyDocument(), 'import_dxf', { text: asText(input) }),
     accepts: created,
   },
