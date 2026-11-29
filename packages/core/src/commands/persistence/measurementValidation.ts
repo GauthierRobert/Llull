@@ -4,6 +4,7 @@ import { isRecord } from '../../lib/isRecord';
 import { isReservedKey } from '../../lib/reservedKey';
 import { MAX_LABEL_LENGTH, MAX_MEASUREMENTS, MEASUREMENT_ARITY, MEASUREMENT_KINDS, type MeasurementKind } from '../../model/measurements';
 
+const ENTRY_KEYS: readonly string[] = ['id', 'kind', 'refs', 'label'];
 const ID = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/;
 
 const isKind = (value: unknown): value is MeasurementKind => MEASUREMENT_KINDS.some((kind) => kind === value);
@@ -23,6 +24,8 @@ function measurementProblem(id: string, entry: unknown): string | null {
   const at = `measurements['${id}']`;
   if (isReservedKey(id) || !ID.test(id)) return `${at}: the id must match ${ID.source} and not be a reserved JavaScript property name`;
   if (!isRecord(entry) || entry['id'] !== id) return `${at} must be an object whose id is '${id}'`;
+  const stray = Object.keys(entry).find((key) => !ENTRY_KEYS.includes(key));
+  if (stray !== undefined) return `${at}.${stray} is not a measurement field (allowed: ${ENTRY_KEYS.join(', ')})`;
   const kind = entry['kind'];
   if (!isKind(kind)) return `${at}.kind must be one of ${MEASUREMENT_KINDS.join(', ')}`;
   const label = entry['label'];

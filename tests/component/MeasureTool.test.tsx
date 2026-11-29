@@ -34,7 +34,7 @@ describe('continuous measure tool (2D)', () => {
   });
 
   it('reads segments, running total and the vertex angle through the shared evaluator', () => {
-    const readout = chainReadout(createEmptyDocument(), [
+    const readout = chainReadout('mm', [
       [0, 0],
       [3, 4],
       [3, 4],
@@ -44,13 +44,7 @@ describe('continuous measure tool (2D)', () => {
     expect(readout.total).toBe(9);
     expect(readout.angle).toBeCloseTo((Math.acos(-0.8) * 180) / Math.PI, 9);
     expect(readout.keepDistance?.refs).toEqual([{ point: [3, 4, 0] }, { point: [3, 8, 0] }]);
-    expect(chainReadout(createEmptyDocument(), [[1, 1]])).toMatchObject({
-      segments: [],
-      total: 0,
-      angle: null,
-      keepDistance: null,
-      keepAngle: null,
-    });
+    expect(chainReadout('mm', [[1, 1]])).toMatchObject({ segments: [], total: 0, angle: null, keepDistance: null, keepAngle: null });
   });
 
   it('shows the live values and Keep dispatches add_measurement for the last segment and the angle', () => {

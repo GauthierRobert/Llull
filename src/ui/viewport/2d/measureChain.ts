@@ -1,7 +1,7 @@
 // Readout of a continuous-measure chain (2D picks): segment lengths, running total and the angle at the last vertex, read through the same
 // evaluator the stored measurements use. Presentation only: Keep dispatches add_measurement, nothing is built here.
 
-import type { CadDocument, Vec2, Vec3 } from '@core/model/types';
+import { createEmptyDocument, type CadDocument, type DocumentUnit, type Vec2, type Vec3 } from '@core/model/types';
 import { evaluateMeasurement } from '@core/geometry/measurementReading';
 import type { MeasurementRef } from '@core/model/measurements';
 
@@ -22,7 +22,9 @@ const at = (p: Vec2): Vec3 => [p[0], p[1], 0];
 const distinctPicks = (points: ReadonlyArray<Vec2>): Vec2[] =>
   points.filter((p, i) => i === 0 || p[0] !== points[i - 1]?.[0] || p[1] !== points[i - 1]?.[1]);
 
-export function chainReadout(doc: CadDocument, points: ReadonlyArray<Vec2>): ChainReadout {
+/** Point-only measurements read no entity, so an empty document in `units` is all the evaluator needs. */
+export function chainReadout(units: DocumentUnit, points: ReadonlyArray<Vec2>): ChainReadout {
+  const doc: CadDocument = { ...createEmptyDocument(), units };
   const picks = distinctPicks(points);
   const segments = picks.flatMap((to, i) => {
     const from = picks[i - 1];

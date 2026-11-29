@@ -1256,6 +1256,14 @@ export const plans: Record<string, GoldenAction[]> = {
       },
     },
   ],
+  measurements_lifecycle: [
+    { command: 'add_box', params: { size: [2, 2, 2], position: [0, 0, 0] }, as: 'a' },
+    { command: 'add_box', params: { size: [2, 2, 2], position: [10, 0, 0] }, as: 'b' },
+    { command: 'add_measurement', params: { kind: 'distance', refs: [{ entityId: '$a' }, { entityId: '$b' }], label: 'span' } },
+    { command: 'move_entities', params: { ids: ['$b'], delta: [5, 0, 0] } },
+    { command: 'delete_entities', params: { ids: ['$b'] } },
+    { command: 'add_measurement', params: { kind: 'point', refs: [{ point: [1, 2, 3] }] } },
+  ],
   link_lifecycle: [
     { command: 'set_units', params: { units: 'm' } },
     { command: 'link_document', params: { name: 'Plant', text: sourceText(sourceDocument(2)), position: [1, 0, 0] }, as: 'plant' },

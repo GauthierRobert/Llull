@@ -14,7 +14,8 @@ export const deleteMeasurement = defineCommand({
   description:
     'Delete stored measurements by id (list_measurements shows them). All-or-nothing: an unknown id (MSR_UNKNOWN) deletes nothing. Returns data.deleted (ids).',
   params: z.object({ ids: z.array(z.string()).min(1).max(1000).describe('Ids of the measurements to delete.') }),
-  run: (doc, { ids }): CommandResult => {
+  run: (doc, params): CommandResult => {
+    const ids = [...new Set(params.ids)];
     const stored = doc.measurements ?? {};
     const unknown = ids.filter((id) => !Object.hasOwn(stored, id));
     if (unknown.length > 0)

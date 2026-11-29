@@ -4,6 +4,7 @@ import type { CadDocument, Entity, Vec3 } from '../model/types';
 import type { Measurement, MeasurementKind, MeasurementRef } from '../model/measurements';
 import { boundsCenter, entityBoundsInDoc } from './bounds';
 import { closedShapeArea } from './shapeArea';
+import { lineDirection } from './lineDirection';
 import { shapePerimeter } from './shapePerimeter';
 import { sheetArea } from './sheetArea';
 import { angleFromCosine, toDegrees } from '../lib/angle';
@@ -79,7 +80,7 @@ function lineAngle(doc: CadDocument, refs: readonly MeasurementRef[]): Partial<M
     if (!('entity' in resolved)) return resolved;
     if (resolved.entity.kind !== 'line')
       return { status: 'invalid', problem: `'${resolved.entity.id}' is a ${resolved.entity.kind}, not a line` };
-    vectors.push([resolved.entity.end[0] - resolved.entity.start[0], resolved.entity.end[1] - resolved.entity.start[1], 0]);
+    vectors.push(lineDirection(resolved.entity));
   }
   return angleBetween(vectors[0], vectors[1]);
 }

@@ -131,6 +131,14 @@ describe('associativity, dangling refs and units', () => {
     expect(rows(moved)[0]!.value).toBeCloseTo(15, 9);
   });
 
+  it('follows a rotated line (angle changes by 45 degrees with rotate_entity)', () => {
+    const s = scene();
+    const { doc } = addOf(s.doc, { kind: 'angle', refs: [{ entityId: s.line1 }, { entityId: s.line2 }] });
+    expect(rows(doc)[0]!.value).toBeCloseTo(90, 9);
+    const turned = apply(doc, 'rotate_entity', { id: s.line2, delta: [0, 0, -Math.PI / 4] });
+    expect(rows(turned)[0]!.value).toBeCloseTo(45, 9);
+  });
+
   it('follows a resized shape (area)', () => {
     const s = scene();
     const { doc } = addOf(s.doc, { kind: 'area', refs: [{ entityId: s.circle }] });
@@ -170,7 +178,41 @@ describe('associativity, dangling refs and units', () => {
   });
 });
 
+describe('history replay and lifecycle', () => {
+  it('replay after suppressing the creator keeps the measurement as dangling; a live add on a missing entity is still refused', () => {
+    const s = scene();
+    const { doc, id } = addOf(s.doc, { kind: 'distance', refs: [{ entityId: s.a }, { entityId: s.b }] });
+    const creator = doc.featureHistory[1]!.id;
+    const suppressed = apply(doc, 'set_step_suppressed', { stepId: creator, suppressed: true });
+    const replayed = apply(suppressed, 'replay_history', {});
+    expect(replayed.measurements?.[id]).toBeDefined();
+    expect(rows(replayed)[0]).toMatchObject({ id, status: 'dangling' });
+    expectRefusal(suppressed, 'add_measurement', { kind: 'distance', refs: [{ entityId: s.a }, { entityId: s.b }] }, 'MSR_REF_UNKNOWN');
+  });
+
+  it('refuses instance-array member refs (not entities of the document)', () => {
+    const s = scene();
+    expectRefusal(s.doc, 'add_measurement', { kind: 'point', refs: [{ entityId: `${s.a}#0` }] }, 'MSR_REF_UNKNOWN');
+  });
+});
+
 describe('delete_measurement and list_measurements', () => {
+  it('dedupes ids, lists unknown ids as MSR_UNKNOWN and caps the summary rows', () => {
+    const s = scene();
+    let doc = s.doc;
+    const ids: string[] = [];
+    for (let k = 0; k < 22; k += 1) {
+      const added = addOf(doc, { kind: 'radius', refs: [{ entityId: s.circle }] });
+      doc = added.doc;
+      ids.push(added.id);
+    }
+    expectRefusal(doc, 'list_measurements', { ids: ['ghost'] }, 'MSR_UNKNOWN', 'ids');
+    expect(execute(doc, 'list_measurements', {}).summary).toContain('… 2 more');
+    const result = execute(doc, 'delete_measurement', { ids: [ids[0]!, ids[0]!] });
+    expect((result.data as { deleted: string[] }).deleted).toEqual([ids[0]]);
+    expect(Object.keys(result.document.measurements ?? {})).toHaveLength(21);
+  });
+
   it('deletes by id, drops the slice when empty, and refuses unknown ids atomically', () => {
     const s = scene();
     const one = addOf(s.doc, { kind: 'radius', refs: [{ entityId: s.circle }] });
@@ -215,6 +257,22 @@ describe('measurement_report', () => {
     expect(lines[1]).toBe(`"gap, ""A"" | B",${ids[0]},distance,5.000,mm,${doc.order[0]}; (0.000 0.000 5.000),ok`);
     expect(lines[2]!.startsWith(`"'=HYPERLINK(""x"")",${ids[1]},area,20.000,mm²,`)).toBe(true);
     expect(lines[3]).toBe(`${ids[2]},${ids[2]},point,(1.000 2.000 3.000),mm,(1.000 2.000 3.000),ok`);
+  });
+
+  it('quotes multi-line labels in csv and keeps markdown on one row per measurement', () => {
+    const s = scene();
+    const { doc } = addOf(s.doc, { kind: 'radius', refs: [{ entityId: s.circle }], label: 'a\nb\r\nc' });
+    expect(report(doc, {}).text).toContain('"a\nb\r\nc",');
+    const lines = report(doc, { format: 'markdown' }).text.trimEnd().split('\n');
+    expect(lines).toHaveLength(3);
+    expect(lines[2]).toContain('a b c');
+  });
+
+  it('does not prefix formula-like cells outside csv', () => {
+    const s = scene();
+    const { doc } = addOf(s.doc, { kind: 'radius', refs: [{ entityId: s.circle }], label: '=SUM(A1)' });
+    expect(report(doc, { format: 'markdown' }).text).toContain('| =SUM(A1) |');
+    expect(report(doc, { format: 'json' }).text).toContain('"name": "=SUM(A1)"');
   });
 
   it('writes markdown with escaped pipes', () => {
@@ -277,6 +335,7 @@ describe('persistence', () => {
         envelope((m) => (m['refs'] = [{ entityId: 'x' }, { point: [0, 0, 1] }])).replace('[0,0,1]', '[0,0,1e999]'),
       ],
       ['must match', envelope((m, all) => Object.defineProperty(all, '__proto__', { value: { ...m, id: '__proto__' }, enumerable: true }))],
+      ['is not a measurement field', envelope((m) => (m['value'] = 3))],
       ['label must be a string', envelope((m) => (m['label'] = 5))],
       ['must match', envelope((m, all) => (all['constructor'] = { ...m, id: 'constructor' }))],
       [

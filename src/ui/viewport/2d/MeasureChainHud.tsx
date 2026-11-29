@@ -12,9 +12,10 @@ interface MeasureChainHudProps {
 
 export function MeasureChainHud({ points }: MeasureChainHudProps): React.ReactElement {
   const dispatch = useStore((s) => s.dispatch);
-  const document = useStore((s) => s.document);
-  const readout = chainReadout(document, points);
-  const digits = (n: number): string => n.toFixed(document.displayPrecision);
+  const units = useStore((s) => s.document.units);
+  const displayPrecision = useStore((s) => s.document.displayPrecision);
+  const readout = chainReadout(units, points);
+  const digits = (n: number): string => n.toFixed(displayPrecision);
   const last = readout.segments.at(-1);
   return (
     <div className="measure-chain" role="status" aria-label="Continuous measure">
@@ -24,10 +25,10 @@ export function MeasureChainHud({ points }: MeasureChainHudProps): React.ReactEl
       ) : (
         <>
           <div className="measure-chain__row">
-            Segment {readout.segments.length}: <strong>{digits(last)}</strong> {document.units}
+            Segment {readout.segments.length}: <strong>{digits(last)}</strong> {units}
           </div>
           <div className="measure-chain__row">
-            Total: <strong>{digits(readout.total)}</strong> {document.units}
+            Total: <strong>{digits(readout.total)}</strong> {units}
           </div>
           {readout.angle !== null && (
             <div className="measure-chain__row">

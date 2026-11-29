@@ -57,6 +57,27 @@ const data = (d: CadDocument, name: string, p: object): Record<string, number> =
   return r.data as Record<string, number>;
 };
 
+describe('measure_angle between lines honours entity rotation', () => {
+  it('rotating one line by -pi/4 about z changes the angle by 45 degrees', () => {
+    let doc = execute(createEmptyDocument(), 'draw_polyline', {
+      points: [
+        [0, 0],
+        [4, 0],
+      ],
+    }).document;
+    doc = execute(doc, 'draw_polyline', {
+      points: [
+        [0, 0],
+        [0, 4],
+      ],
+    }).document;
+    const [a, b] = doc.order as [string, string];
+    expect(execute(doc, 'measure_angle', { lineId1: a, lineId2: b }).data).toMatchObject({ degrees: 90 });
+    const turned = execute(doc, 'rotate_entity', { id: b, delta: [0, 0, -Math.PI / 4] }).document;
+    expect((execute(turned, 'measure_angle', { lineId1: a, lineId2: b }).data as { degrees: number }).degrees).toBeCloseTo(45, 9);
+  });
+});
+
 describe('measure commands (read-only)', () => {
   it.each<[string, () => object, Record<string, unknown>, string?]>([
     ['measure_distance', () => ({ point1: [0, 0, 0], point2: [3, 4, 0] }), { distance: 5, unit: 'mm' }, '5'],

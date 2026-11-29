@@ -53,3 +53,12 @@ unit relabels them like every other measurement.
   of 3D entities (distance between solids, radius of a sphere / cylinder) work through the commands and the panel; only the pick-to-measure
   gesture is 2D.
 - The live value of the segment under the cursor (before the click) is not shown; the HUD updates on every pick.
+
+## Review follow-up
+
+- Line angles (stored and `measure_angle`) turn each line's direction by the entity's Euler rotation (`geometry/lineDirection.ts`), so `rotate_entity` changes them.
+- Replay: during history replay (`ctx.replaying`) `add_measurement` stores a measurement whose entity is missing (creator suppressed) as `dangling`, matching the
+  `delete_entities` case; a live add on a missing entity is still refused (MSR_REF_UNKNOWN). Golden plan `measurements_lifecycle`.
+- Instance-array member refs (`arr#3`) are not accepted as `entityId` (stated in the description); use `detach_array_instances` or a point.
+- Load validation refuses unknown measurement fields; `list_measurements` refuses unknown ids (MSR_UNKNOWN) and its summary lists at most 20 rows; `delete_measurement`
+  dedupes ids; formula-prefixing applies to csv only; the chain HUD subscribes to units and displayPrecision only.

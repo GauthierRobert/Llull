@@ -37,8 +37,12 @@ export function formatReport(format: ReportFormat, rows: readonly MeasurementRow
       null,
       2,
     );
-  const table = rows.map((row) => cells(row, precision).map(safeCell));
-  if (format === 'csv') return [COLUMNS as readonly string[], ...table].map((line) => line.map(csvCell).join(',')).join('\r\n') + '\r\n';
+  const table = rows.map((row) => cells(row, precision));
+  if (format === 'csv')
+    return (
+      [COLUMNS as readonly string[], ...table.map((line) => line.map(safeCell))].map((line) => line.map(csvCell).join(',')).join('\r\n') +
+      '\r\n'
+    );
   const header = `| ${COLUMNS.join(' | ')} |\n| ${COLUMNS.map(() => '---').join(' | ')} |`;
   return [header, ...table.map((line) => `| ${line.map(markdownCell).join(' | ')} |`)].join('\n') + '\n';
 }
