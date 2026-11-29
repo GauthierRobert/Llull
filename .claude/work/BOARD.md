@@ -291,7 +291,7 @@ list 3d` points to it, owner), FPR-MJ (MuJoCo 3.16.0, outputs bit-identical to 3
 - `[TODO]` **EN5** Associative dimensions + dimension styles. _Lane 1+3_
 - `[TODO]` **EN6** Polyline/spline vertex editing, multi-pick offset/trim/extend. _Lane 1+3_
 - `[TODO]` **EN7** Continuous measure mode + measurement report. _Lane 1+2/3_
-- `[TODO]` **EN11** Layer colour/linetype/lineweight, filters, per-view overrides. _Lane 1+2_
+- `[WIP]` **EN11** (lane 1 `lane/en11-layers`) Layer colour/linetype/lineweight, filters, per-view overrides. _Lane 1+2_
 - `[TODO]` **EN12** Export selection only, batch export, glTF/OBJ materials, DXF layers. _deps: X3_
 - `[TODO]` **KI7** Typed command bindings generated from the registry (low priority). _Lane 1/4_
 - `[TODO]` **P5** WebGPU renderer opt-in (only on a measured GPU bottleneck). _Lane 2_
