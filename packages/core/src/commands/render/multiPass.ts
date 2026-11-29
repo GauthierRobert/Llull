@@ -41,7 +41,7 @@ function renderSubset(
   return renderDocument({ ...doc, entities, order }, view, width, height, {
     ...options,
     memberView: chained(options.memberView, (member) => (keep(member.id, member.position) ? member : null)),
-    frame: computeSceneSnapshot(doc).bounds,
+    frame: computeSceneSnapshot(doc, options.memberView).bounds,
     background: null,
   });
 }
@@ -100,7 +100,7 @@ export function buildTurntableSvg(
   height: number,
   options: RenderOptions = {},
 ): { svg: string; width: number } {
-  const bounds = computeSceneSnapshot(doc).bounds;
+  const bounds = computeSceneSnapshot(doc, options.memberView).bounds;
   const [cx, cy] = bounds ? boundsCenter(bounds) : ORIGIN;
   const layers: string[] = [];
   const angleLabels: string[] = [];

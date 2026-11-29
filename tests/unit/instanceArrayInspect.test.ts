@@ -289,6 +289,18 @@ describe('an array whose table does not decode', () => {
     const data = ok(broken, 'bill_of_materials', {}).data as { rows: { count: number }[] };
     expect(data.rows[0]?.count).toBe(1);
     expect(ok(broken, 'render_view', { view: 'front', mode: 'vector', width: 120, height: 80 }).summary).toContain('Rendered');
+    const camera = { projection: 'orthographic', eye: [0, -6000, 0], direction: [0, 1, 0], up: [0, 0, 1], viewHeight: 10000 };
+    const saved = execute(broken, 'save_viewpoint', {
+      name: 'v',
+      camera,
+      visibility: { defaultVisible: true, exceptions: [`${arrayId}#0`] },
+    });
+    expect(saved.rejected, saved.summary).toBeUndefined();
+    const viewpointId = saved.affected[0] ?? '';
+    const view = execute(saved.document, 'render_view', { viewpointId, mode: 'vector', width: 120, height: 80 });
+    expect(view.rejected, view.summary).toBeUndefined();
+    expect(view.summary).toContain('Rendered');
+    expect(ok(saved.document, 'visible_entity_ids', { viewpointId }).summary).toContain('entities visible');
   });
 });
 
@@ -424,6 +436,43 @@ describe('render passes act on array members like on explicit instances', () => 
     const full = (ok(saved.document, 'render_view', base).data as { polygonCount: number }).polygonCount;
     expect((hiddenView.data as { polygonCount: number }).polygonCount).toBeLessThan(full);
     expect(withExplicit.order.length).toBe(5);
+  });
+
+  it('a member hidden by the viewpoint is handled by isolate and turntable like a hidden instance (not drawn, not in the turn axis)', () => {
+    const camera = { projection: 'orthographic', eye: [1500, -6000, 0], direction: [0, 1, 0], up: [0, 0, 1], viewHeight: 20000 };
+    const a = arrayDoc();
+    const hiddenLast = execute(a, 'save_viewpoint', {
+      name: 'v',
+      camera,
+      visibility: { defaultVisible: true, exceptions: [memberAt(a, 3)] },
+    });
+    const e = explicit();
+    const explicitView = execute(e, 'save_viewpoint', {
+      name: 'v',
+      camera,
+      visibility: { defaultVisible: true, exceptions: [instanceAt(e, 3000)] },
+    });
+    const viewpointId = hiddenLast.affected[0] ?? '';
+    const [isolateA, isolateE] = [
+      svgOf(hiddenLast.document, { viewpointId, isolate: memberAt(a, 0) }),
+      svgOf(explicitView.document, { viewpointId: explicitView.affected[0], isolate: instanceAt(e, 0) }),
+    ];
+    expect(isolateA).toBe(isolateE);
+    const turn = { turntable: { frames: 2 } };
+    expect(svgOf(hiddenLast.document, { viewpointId, ...turn })).toBe(
+      svgOf(explicitView.document, { viewpointId: explicitView.affected[0], ...turn }),
+    );
+  });
+
+  it('says that colour profiles do not reach array members', () => {
+    let doc = apply(arrayDoc(), 'define_colour_profile', {
+      id: 'by-kind',
+      name: 'By kind',
+      rules: [{ id: 'boxes', when: { property: 'kind', equals: 'instance' }, colour: '#336699', legend: 'Instances' }],
+    });
+    doc = apply(doc, 'set_active_colour_profile', { profileId: 'by-kind' });
+    expect(ok(doc, 'render_view', base).summary).toContain('profile colours and hidden rules are not applied to instance-array members');
+    expect(ok(arrayDoc(), 'render_view', base).summary).not.toContain('not applied to instance-array members');
   });
 
   it('caps the skipped list and reports the full count; the polygon total counts every skipped member', () => {
