@@ -15,12 +15,6 @@ export const ARRAY_UNAWARE_COMMANDS: ReadonlySet<string> = new Set([
   'export_step_ap242',
   'export_iges',
   'export_code',
-  'check_clashes',
-  'bill_of_materials',
-  'fit_view',
-  'render_view',
-  'render_walkthrough',
-  'explode_instance',
 ]);
 
 /** The notice for `doc` ('' when it has no array): array and member counts. */

@@ -4,7 +4,7 @@
  * @invariant the scene given is never modified; styling returns a copy whose recoloured entities carry no material override
  */
 
-import { type CadDocument, type Entity, type Vec3 } from '../../model/types';
+import { type CadDocument, type Entity, type InstanceEntity, type Vec3 } from '../../model/types';
 import type { ColourProfile } from '../../model/display';
 import type { SectionBox, ViewpointVisibility } from '../../model/review';
 import { z } from '../schema';
@@ -12,6 +12,8 @@ import { orderedEntities } from '../entity/entityOps';
 import { dot3 } from '../../lib/vec3';
 import type { ExecutionContext } from '../types';
 import { recolouredEntity, resolveEntityColour } from '../../geometry/materialClasses';
+import { isSelectableRef } from '../../geometry/instanceArrays';
+import { instanceArrayMemberCount } from '../../geometry/instanceArrayScene';
 import { evaluateProfile } from '../display/displayModel';
 import { hexRgb } from './frames';
 import type { CutSpec } from './types';
@@ -84,11 +86,11 @@ function resolveHighlight(doc: CadDocument, request: ReviewRequest, selection: r
   }
   const unknown: string[] = [];
   for (const id of request.highlightEntityIds ?? []) {
-    if (Object.hasOwn(doc.entities, id)) highlight.add(id);
+    if (isSelectableRef(doc, id)) highlight.add(id);
     else unknown.push(id);
   }
   if (unknown.length > 0) notes.push(`Ignored ${unknown.length} unknown highlight id(s): ${unknown.slice(0, 5).join(', ')}.`);
-  for (const id of [...highlight]) if (!Object.hasOwn(doc.entities, id)) highlight.delete(id);
+  for (const id of [...highlight]) if (!isSelectableRef(doc, id)) highlight.delete(id);
   return highlight;
 }
 
@@ -169,6 +171,12 @@ export interface StyledScene {
   readonly legend: LegendEntry[];
   /** Ids removed by viewpoint visibility or `hidden` profile rules. */
   readonly hiddenIds: string[];
+  /** Entities plus array members hidden by viewpoint visibility / profile (`hiddenIds` lists the entities and the explicitly named members). */
+  readonly hiddenTotal: number;
+  /** Hides (null) or dims a member of an instance array like `scene` does its entities; absent when members are drawn as stored. */
+  readonly memberView?: (member: InstanceEntity) => InstanceEntity | null;
+  /** Whether a member id passes viewpoint visibility; absent = every member. */
+  readonly memberShown?: (id: string) => boolean;
   readonly summary: string;
 }
 
@@ -184,6 +192,41 @@ function dimmed(colour: string, background: readonly number[]): string {
         .padStart(2, '0'),
     )
     .join('')}`;
+}
+
+/**
+ * Viewpoint visibility and review dimming for the members of instance arrays, by member id.
+ * @invariant a member is shown when `exceptions.has(id) !== defaultVisible` (as an entity); a member outside the highlight set is dimmed;
+ *   colour profiles are not applied to members; the explicit exception ids that hide members are listed, the rest only counted
+ */
+function styleMembers(
+  scene: CadDocument,
+  style: ReviewStyle,
+  backgroundRgb: readonly number[],
+): {
+  view: ((member: InstanceEntity) => InstanceEntity | null) | undefined;
+  shown: ((id: string) => boolean) | undefined;
+  hiddenCount: number;
+  hiddenListed: string[];
+} {
+  const { visibility, highlight } = style;
+  const total = instanceArrayMemberCount(scene);
+  if (total === 0 || (visibility === null && highlight === null))
+    return { view: undefined, shown: undefined, hiddenCount: 0, hiddenListed: [] };
+  const exceptions = new Set(visibility?.exceptions ?? []);
+  const memberExceptions = [...exceptions].filter((id) => !Object.hasOwn(scene.entities, id) && isSelectableRef(scene, id));
+  const defaultVisible = visibility?.defaultVisible ?? true;
+  return {
+    shown: visibility === null ? undefined : (id) => exceptions.has(id) !== defaultVisible,
+    view: (member) => {
+      if (visibility !== null && exceptions.has(member.id) === defaultVisible) return null;
+      if (highlight === null || highlight.has(member.id)) return member;
+      const { materialId: _material, ...rest } = member;
+      return { ...rest, color: dimmed(member.color, backgroundRgb) };
+    },
+    hiddenCount: visibility === null ? 0 : defaultVisible ? memberExceptions.length : total - memberExceptions.length,
+    hiddenListed: defaultVisible ? memberExceptions : [],
+  };
 }
 
 /**
@@ -222,7 +265,10 @@ export function applyReviewStyle(
     entities[id] = entity;
     order.push(id);
   }
-  const hiddenIds = all.filter((id) => hidden.has(id));
+  const memberStyle = styleMembers(scene, style, backgroundRgb);
+  const hiddenEntityIds = all.filter((id) => hidden.has(id));
+  const hiddenIds = [...hiddenEntityIds, ...memberStyle.hiddenListed];
+  const hiddenTotal = hiddenEntityIds.length + memberStyle.hiddenCount;
   const legend = (profile?.rules ?? []).map((rule) => ({
     ruleId: rule.id,
     legend: rule.legend,
@@ -231,7 +277,17 @@ export function applyReviewStyle(
   }));
   const parts: string[] = [];
   if (profile !== null) parts.push(`profile ${profile.id}: ${[...counts.values()].reduce((a, b) => a + b, 0)} coloured`);
-  if (hiddenIds.length > 0) parts.push(`${hiddenIds.length} hidden`);
+  if (hiddenTotal > 0) parts.push(`${hiddenTotal} hidden`);
+  if (profile !== null && instanceArrayMemberCount(scene) > 0)
+    parts.push('profile colours and hidden rules are not applied to instance-array members');
   if (highlight !== null) parts.push(`${highlight.size} highlighted`);
-  return { scene: { ...scene, entities, order }, legend, hiddenIds, summary: parts.length === 0 ? '' : `Display: ${parts.join(', ')}.` };
+  return {
+    scene: { ...scene, entities, order },
+    legend,
+    hiddenIds,
+    hiddenTotal,
+    ...(memberStyle.view === undefined ? {} : { memberView: memberStyle.view }),
+    ...(memberStyle.shown === undefined ? {} : { memberShown: memberStyle.shown }),
+    summary: parts.length === 0 ? '' : `Display: ${parts.join(', ')}.`,
+  };
 }

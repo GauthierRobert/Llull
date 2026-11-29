@@ -6,7 +6,9 @@
 
 import type { CadDocument } from '../../model/types';
 import type { SectionBox } from '../../model/review';
-import { entityBoundsInDoc } from '../../geometry/bounds';
+import { type Bounds, entityBoundsInDoc } from '../../geometry/bounds';
+import { decodedTransforms, eachMemberBounds } from '../../geometry/instanceArrays';
+import { instanceMemberId } from '../../model/instanceArray';
 import { classifyAgainstSection } from '../../geometry/sectionBox';
 import { boxInsideAllPlanes } from '../../geometry/renderPlan';
 import { frustumPlanes, type FrustumPlane } from '../../geometry/renderPlanCamera';
@@ -48,16 +50,37 @@ export function renderFrustum(camera: Camera, orthoHalf: number, width: number, 
 }
 
 /**
- * Ids of the entities in `doc` (document order) kept by the section box and the frustum.
- * @failure no box and no frustum -> every entity
+ * Ids of the entities in `doc` (document order) kept by the section box and the frustum, then the members of its instance arrays (`<arrayId>#<i>`, table
+ * order) that `memberShown` keeps and that pass the same two tests.
+ * @invariant `count` is complete; `ids` holds at most `limit` of them (entities first), so a 10^5-member array never builds a 10^5-id list
+ * @failure no box and no frustum -> every entity and every shown member
  */
-export function entityIdsInView(doc: CadDocument, box: SectionBox | null, frustum: readonly FrustumPlane[] | null): string[] {
-  return orderedEntities(doc)
-    .filter((entity) => {
-      if (box === null && frustum === null) return true;
-      const bounds = entityBoundsInDoc(doc, entity);
-      if (box !== null && classifyAgainstSection(box, bounds) === 'outside') return false;
-      return frustum === null || boxInsideAllPlanes(bounds, frustum);
-    })
-    .map((entity) => entity.id);
+export function entityIdsInView(
+  doc: CadDocument,
+  box: SectionBox | null,
+  frustum: readonly FrustumPlane[] | null,
+  memberShown: ((id: string) => boolean) | undefined = undefined,
+  limit: number = Infinity,
+): { ids: string[]; count: number } {
+  const ids: string[] = [];
+  let count = 0;
+  const keep = (id: string, bounds: () => Bounds): void => {
+    if (box !== null || frustum !== null) {
+      const found = bounds();
+      if (box !== null && classifyAgainstSection(box, found) === 'outside') return;
+      if (frustum !== null && !boxInsideAllPlanes(found, frustum)) return;
+    }
+    count += 1;
+    if (ids.length < limit) ids.push(id);
+  };
+  for (const entity of orderedEntities(doc)) keep(entity.id, () => entityBoundsInDoc(doc, entity));
+  for (const array of Object.values(doc.instanceArrays ?? {})) {
+    const table = decodedTransforms(array);
+    if (table === null) continue;
+    eachMemberBounds(doc, array, table, (index, bounds) => {
+      const id = instanceMemberId(array.id, index);
+      if (memberShown === undefined || memberShown(id)) keep(id, () => bounds);
+    });
+  }
+  return { ids, count };
 }

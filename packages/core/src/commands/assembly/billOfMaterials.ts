@@ -6,6 +6,7 @@ import type { Quantity } from '../../model/quantity';
 import type { CommandResult, ExecutionContext } from '../types';
 import { defineCommand, z } from '../schema';
 import { report } from '../noop';
+import { decodedTransforms, memberAsInstance } from '../../geometry/instanceArrays';
 import { type MaterialRow, instanceMass, materialRows, unassignedSolidCount } from './bomMaterials';
 
 /** One row in the bill of materials output. */
@@ -70,18 +71,25 @@ function catalogueKg(unitMass: Quantity | undefined): number | null {
   return unitMass.unit === 'g' ? unitMass.value / 1000 : null;
 }
 
+/** `weight` identical instances: a stored instance (1) or the members of one array (they share component, scale and material, so one mass stands for all). */
+interface WeightedInstance {
+  readonly instance: InstanceEntity;
+  readonly weight: number;
+}
+
 function rowMass(
   doc: CadDocument,
   partRef: PartRef | undefined,
-  instances: readonly InstanceEntity[],
+  entries: readonly WeightedInstance[],
   ctx: ExecutionContext | undefined,
 ): RowMass {
-  const masses = instances.map((instance) => instanceMass(doc, instance, ctx));
+  const masses = entries.map(({ instance }) => instanceMass(doc, instance, ctx));
   const failed = masses.find((m) => m.massKg === null);
+  const quantity = entries.reduce((sum, { weight }) => sum + weight, 0);
   if (failed === undefined) {
-    const total = masses.reduce((sum, m) => sum + (m.massKg ?? 0), 0);
+    const total = masses.reduce((sum, m, i) => sum + (m.massKg ?? 0) * (entries[i]?.weight ?? 0), 0);
     return {
-      unitMassKg: total / instances.length,
+      unitMassKg: total / quantity,
       totalMassKg: total,
       massSources: [...new Set(masses.flatMap((m) => m.sources))],
       massUnverified: masses.some((m) => m.unverified),
@@ -91,7 +99,7 @@ function rowMass(
   if (catalogue !== null)
     return {
       unitMassKg: catalogue,
-      totalMassKg: catalogue * instances.length,
+      totalMassKg: catalogue * quantity,
       massSources: [`catalogue unitMass of part '${partRef?.partNumber ?? ''}'`],
       massUnverified: true,
     };
@@ -128,7 +136,7 @@ function standardPartRows(doc: CadDocument, rows: readonly BomRow[]): StandardPa
 
 /**
  * @affects nothing — read-only query, affected:[]
- * @invariant document is returned unchanged; rows are grouped by componentId
+ * @invariant document is returned unchanged; rows are grouped by componentId; every member of an instance array counts as an instance of its component (quantity += array count; one mass per array, members share scale and material)
  * @failure orphan instances (componentId not in doc.components) produce a warning row with componentName:'(missing)' and orphan:true; no
  *   throw
  */
@@ -136,7 +144,7 @@ export const billOfMaterials = defineCommand({
   name: 'bill_of_materials',
   annotations: { readsMeshTriangles: 'document', readOnly: true, metaHistory: true },
   description:
-    'Generate a bill of materials (BOM) from all InstanceEntity objects in the document. ' +
+    'Generate a bill of materials (BOM) from all InstanceEntity objects in the document and every member of its instance arrays (add_instance_array: an array of N members counts N instances of its component). ' +
     'Groups instances by componentId; reports count per component and a breakdown of child entity kinds (perEntityKindCounts). ' +
     'Instances whose componentId is absent from doc.components are reported as orphan rows ' +
     '(componentName: "(missing)", orphan: true) — no error is thrown. Returns the unchanged document, affected:[], and data: ' +
@@ -162,17 +170,23 @@ export const billOfMaterials = defineCommand({
       .optional(),
   }),
   run: (doc, { includeStandardParts, includeMaterials = false }, ctx): CommandResult => {
-    const byComponent = new Map<string, InstanceEntity[]>();
-    for (const entity of Object.values(doc.entities)) {
-      if (entity.kind === 'instance') byComponent.set(entity.componentId, [...(byComponent.get(entity.componentId) ?? []), entity]);
+    const byComponent = new Map<string, WeightedInstance[]>();
+    const addEntry = (instance: InstanceEntity, weight: number): void => {
+      byComponent.set(instance.componentId, [...(byComponent.get(instance.componentId) ?? []), { instance, weight }]);
+    };
+    for (const entity of Object.values(doc.entities)) if (entity.kind === 'instance') addEntry(entity, 1);
+    for (const array of Object.values(doc.instanceArrays ?? {})) {
+      const first = decodedTransforms(array) === null ? null : memberAsInstance(array, 0);
+      if (first !== null) addEntry(first, array.count);
     }
+    const quantityOf = (entries: readonly WeightedInstance[]): number => entries.reduce((sum, { weight }) => sum + weight, 0);
     const rows: BomRow[] = [...byComponent].map(([componentId, instances]) => {
       const component = doc.components[componentId];
       if (!component)
         return {
           componentId,
           componentName: '(missing)',
-          count: instances.length,
+          count: quantityOf(instances),
           perEntityKindCounts: {},
           orphan: true,
           unitMassKg: null,
@@ -187,13 +201,13 @@ export const billOfMaterials = defineCommand({
       return {
         componentId,
         componentName: component.name,
-        count: instances.length,
+        count: quantityOf(instances),
         perEntityKindCounts,
         ...rowMass(doc, component.partRef, instances, ctx),
       };
     });
     rows.sort((ra, rb) => ra.componentName.localeCompare(rb.componentName));
-    const totalInstances = [...byComponent.values()].reduce((sum, list) => sum + list.length, 0);
+    const totalInstances = [...byComponent.values()].reduce((sum, list) => sum + quantityOf(list), 0);
     const distinctComponents = rows.filter((r) => !r.orphan).length;
     const standardParts = standardPartRows(doc, rows);
     const massRows = rows.filter((r) => r.totalMassKg !== null);

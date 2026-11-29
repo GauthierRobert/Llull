@@ -1,9 +1,9 @@
 /**
  * Scene inspection: `computeSceneSnapshot` (pure) backs the read-only `describe_scene` command and the `build_project` report. Bounds are
- * world-space AABBs; rotated entities use their rotated OBB corners and carry `oriented: true`.
+ * world-space AABBs (the members of instance arrays widen `bounds`, they are not listed in `entities`); rotated entities use their rotated OBB corners and carry `oriented: true`.
  */
 
-import type { CadDocument, DimensionEntity } from '../../model/types';
+import type { CadDocument, DimensionEntity, InstanceEntity } from '../../model/types';
 import type { CommandResult } from '../types';
 import { report } from '../noop';
 import { defineCommand, z } from '../schema';
@@ -18,6 +18,7 @@ import {
   type SceneSnapshot,
 } from './sceneTypes';
 import { entityBoundsInDoc, mergeBounds } from '../../geometry/bounds';
+import { instanceArraysBounds } from '../../geometry/instanceArrayScene';
 import { isSceneObject } from '../../model/sceneKinds';
 import { DEFAULT_DIMENSION_OFFSET, dimensionDrawing, dimensionStyleOf, dimensionText } from '../../geometry/dimensionAnnotation';
 
@@ -36,7 +37,7 @@ function summarizeDimension(doc: CadDocument, e: DimensionEntity): DimensionSumm
 }
 
 /** Structured snapshot of the document. @pure */
-export function computeSceneSnapshot(doc: CadDocument): SceneSnapshot {
+export function computeSceneSnapshot(doc: CadDocument, memberView?: (member: InstanceEntity) => InstanceEntity | null): SceneSnapshot {
   const entities: EntitySummary[] = [];
   const dimensions: DimensionSummary[] = [];
   const texts: TextSummary[] = [];
@@ -54,6 +55,8 @@ export function computeSceneSnapshot(doc: CadDocument): SceneSnapshot {
     if (e.kind === 'text') texts.push({ id: e.id, content: e.content, position: e.position, height: e.height });
     layerCounts[e.layerId] = (layerCounts[e.layerId] ?? 0) + 1;
   }
+  const arrayBounds = instanceArraysBounds(doc, memberView);
+  if (arrayBounds !== null) sceneBounds = sceneBounds ? mergeBounds(sceneBounds, arrayBounds) : arrayBounds;
   const layers: LayerSummary[] = doc.layerOrder
     .map((lid) => doc.layers[lid])
     .filter((l): l is NonNullable<typeof l> => l !== undefined)

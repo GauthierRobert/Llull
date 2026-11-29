@@ -15,6 +15,7 @@ import { briefList } from '../../shared/briefList';
 import { type OrientedBox, boxOverlap, elementBoxes } from './clashBoxes';
 import { CLASH_BVH_THRESHOLD, solidIndex } from './clashBroadPhase';
 import type { SpatialIndexPort } from '@core/geometry/spatialIndex';
+import { memberClashes } from './clashArrays';
 import { externalClashes } from './clashPlant';
 import { externalBodies } from './clashSources';
 import { STAIR_HEADROOM_MM, slabPenetrations, stairPenetrations } from './clashSlabs';
@@ -182,7 +183,12 @@ export function findClashes(
       if (depth > tolerance) record({ a: low.elementId, b: high.elementId, kind: 'hard', depth });
     }
   }
-  for (const clash of externalClashes(externalBodies(doc), solids, tolerance)) record(clash);
+  const bodies = externalBodies(doc);
+  for (const clash of [
+    ...externalClashes(bodies, solids, tolerance),
+    ...memberClashes(doc, levelIds, solids, bodies, tolerance, spatialIndex, bvhThreshold),
+  ])
+    record(clash);
   const inScope = (levelId: string): boolean => levelIds === null || levelIds.has(levelId);
   const penetrations = [
     ...slabPenetrations(building, inScope, tolerance).filter((hit) => !hostedById(building, hit.slabId, hit.elementId)),
@@ -224,6 +230,7 @@ export function findClashes(
 
 /**
  * @affects none; data = { clashes: Clash[] }
+ * @invariant members of instance arrays take part as hard-clash bodies (ids `<arrayId>#<index>`) against building solids, source solid bodies and members of other arrays; never within one array; skipped when `levelId` is given
  * @failure unknown level / negative tolerance -> no data
  */
 export const checkClashes = defineCommand({
@@ -240,7 +247,7 @@ export const checkClashes = defineCommand({
     'envelope of every valve whose catalogue row describes one (handwheel disc, gear box, actuator along the stem direction; id "<valve part>/wheel", "/gear", "/actuator"): a hit is a ' +
     'hard clash with the part id, e.g. "run-4/pipe-2"; the insulation of an insulated line (create_pipeline insulation, OD + 2 x thickness) is ' +
     'checked too and a hit that the bare pipe clears is kind "insulation"; a run is not checked against the runs attached to it or the equipment ' +
-    'its nozzles sit on. A heat exchanger with a removable bundle (add_heat_exchanger, TEMA P S T U W rear) keeps its bundle-pull zone clear (from the front tubesheet face outward along the tube axis, tube length + 1 m, as wide and high as the shell; a vertical exchanger, front head at the bottom, has it above the end of the shell: the bundle is lifted out of the top): anything else entering it is kind "clearance", named by the exchanger. Plant access elements (ladders, steel stairs, grating panels, railings) take part with their parts, named by element id; railing gates are not bodies and an element never clashes with what it stands on. Returns element ids, kind ("hard", "insulation" or "clearance") and penetration depth (document units; summary in mm).',
+    'its nozzles sit on. A heat exchanger with a removable bundle (add_heat_exchanger, TEMA P S T U W rear) keeps its bundle-pull zone clear (from the front tubesheet face outward along the tube axis, tube length + 1 m, as wide and high as the shell; a vertical exchanger, front head at the bottom, has it above the end of the shell: the bundle is lifted out of the top): anything else entering it is kind "clearance", named by the exchanger. Plant access elements (ladders, steel stairs, grating panels, railings) take part with their parts, named by element id; railing gates are not bodies and an element never clashes with what it stands on. Members of instance arrays (add_instance_array) take part as bodies (the extent of their component at each member transform) against the building solids, pipe parts and the members of OTHER arrays, named "<arrayId>#<index>"; a member is the box of its component extent, so a hit can be a box overlap only (no mesh narrow phase: a part that sits in the empty corner of the box still counts), and members are not tested against insulation envelopes or clearance zones; members of one array never clash with each other, and a run limited by levelId leaves arrays out (they have no level). Returns element ids, kind ("hard", "insulation" or "clearance") and penetration depth (document units; summary in mm).',
   params: z.object({
     levelId: z.string().optional().describe('Only this level. Default: the whole building.'),
     tolerance: z.number().optional().describe('Ignore penetrations up to this depth, in document units (>= 0). Default 5 mm.'),

@@ -276,11 +276,6 @@ describe('surfaces that do not read instance arrays say so', () => {
     ['export_stl', {}],
     ['export_3mf', {}],
     ['export_code', { language: 'cadquery' }],
-    ['check_clashes', {}],
-    ['bill_of_materials', {}],
-    ['fit_view', {}],
-    ['render_view', { view: 'top', mode: 'vector', width: 100, height: 100 }],
-    ['explode_instance', { id: 'nothing' }],
   ];
 
   it.each(SURFACES)('%s names the 12 omitted members', (name, params) => {

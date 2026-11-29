@@ -7,6 +7,7 @@ import { frustumPlanes, planCameraProblem, viewpointPlanCamera } from '../../geo
 import { cross3, len3 } from '../../lib/vec3';
 import { reviewRejection } from '../review/reviewModel';
 import { applyReviewStyle, resolveReviewStyle } from './reviewStyle';
+import { instanceArrayMemberCount } from '../../geometry/instanceArrayScene';
 import { entityIdsInView } from './viewVisibility';
 
 /**
@@ -73,21 +74,22 @@ export const visibleEntityIds = defineCommand({
         );
       planes = frustumPlanes(camera);
     }
-    const visible = entityIdsInView(styled.scene, style.box, planes);
-    const listed = visible.slice(0, params.limit ?? 1000);
+    const visible = entityIdsInView(styled.scene, style.box, planes, styled.memberShown, params.limit ?? 1000);
+    const listed = visible.ids;
+    const total = doc.order.length + instanceArrayMemberCount(doc);
     const data = {
       visibleEntityIds: listed,
-      visibleEntityCount: visible.length,
+      visibleEntityCount: visible.count,
       hiddenEntityIds: styled.hiddenIds.slice(0, 1000),
-      entityCount: doc.order.length,
+      entityCount: total,
       frustum: planes !== null,
       ...(style.profile === null ? {} : { colourProfileId: style.profile.id }),
       ...(style.box === null ? {} : { sectionBoxId: style.box.id }),
     };
-    const more = visible.length > listed.length ? ` (first ${listed.length} listed)` : '';
+    const more = visible.count > listed.length ? ` (first ${listed.length} listed)` : '';
     return report(
       doc,
-      `${visible.length} of ${doc.order.length} entities visible${more}; ${styled.hiddenIds.length} hidden by visibility / profile${style.box === null ? '' : `, section box ${style.box.id}`}${planes === null ? '' : ', view frustum applied'}.`,
+      `${visible.count} of ${total} entities visible${more}; ${styled.hiddenTotal} hidden by visibility / profile${style.box === null ? '' : `, section box ${style.box.id}`}${planes === null ? '' : ', view frustum applied'}.`,
       data,
     );
   },
