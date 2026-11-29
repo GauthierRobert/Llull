@@ -31,3 +31,9 @@ export const MEASUREMENT_ARITY: Readonly<Record<MeasurementKind, { readonly min:
   radius: { min: 1, max: 1 },
   point: { min: 1, max: 1 },
 };
+
+/** The `CadDocument` slice EN7 adds (inherited through `DocumentSettingsFields`). */
+export interface MeasurementFields {
+  /** Absent until the first `add_measurement` (EN7): stored measurements by id, values re-read from the referenced geometry. */
+  measurements?: Record<string, Measurement>;
+}

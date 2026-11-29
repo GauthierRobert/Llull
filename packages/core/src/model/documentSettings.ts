@@ -1,7 +1,8 @@
-/** The settings slices `CadDocument` inherits: dimension styles and the site context. */
+/** The settings slices `CadDocument` inherits: dimension styles, layer styles, measurements and the site context. */
 
 import type { DimensionStyleFields } from './dimensionStyle';
 import type { LayerStyleFields } from './layerStyle';
+import type { MeasurementFields } from './measurements';
 import type { SiteContextFields } from './siteContext';
 
 /**
@@ -13,7 +14,8 @@ export interface SweepLayoutFields {
   sweepFaceLayout?: 'joined';
 }
 
-export interface DocumentSettingsFields extends DimensionStyleFields, LayerStyleFields, SiteContextFields, SweepLayoutFields {}
+export interface DocumentSettingsFields
+  extends DimensionStyleFields, LayerStyleFields, MeasurementFields, SiteContextFields, SweepLayoutFields {}
 
 /** `fresh` (a new empty document) with the sweep face layout of `base`: a document that has none keeps having none. */
 export function withSweepLayoutOf<T extends SweepLayoutFields>(fresh: T, base: SweepLayoutFields): T {
