@@ -37,20 +37,30 @@ export function GripDragPreview({
     [lineGeometry, lineMaterial],
   );
 
+  // One attribute per gesture (the vertex count is fixed while dragging), rewritten in place on every move.
+  const positions = useMemo(() => {
+    const count = dragPreviewPoints(shape, drag, drag.start).length + (shape.closed ? 1 : 0);
+    const attribute = new THREE.BufferAttribute(new Float32Array(count * 3), 3);
+    attribute.setUsage(THREE.DynamicDrawUsage);
+    lineGeometry.setAttribute('position', attribute);
+    return attribute;
+  }, [shape, drag, lineGeometry]);
+
   // Vertices relative to the drag start keep float32 exact at large coordinates; the line object carries the anchor.
   const place = useCallback(
     (at: Vec2): void => {
       const preview = dragPreviewPoints(shape, drag, toLocalPoint(shape, at));
       const ring = shape.closed ? closeLoop(preview) : preview;
-      const flat = ring.flatMap((p) => {
+      ring.forEach((p, i) => {
         const world = toDocumentFrame(shape, p);
-        return [world[0] - drag.start[0], world[1] - drag.start[1], 0.02];
+        positions.setXYZ(i, world[0] - drag.start[0], world[1] - drag.start[1], 0.02);
       });
-      lineGeometry.setAttribute('position', new THREE.BufferAttribute(Float32Array.from(flat), 3));
+      positions.needsUpdate = true;
+      lineGeometry.computeBoundingSphere();
       gripRef.current?.position.set(at[0], at[1], 0.015);
       invalidate();
     },
-    [shape, drag, lineGeometry, invalidate],
+    [shape, drag, lineGeometry, positions, invalidate],
   );
   useEffect(() => place(drag.start), [place, drag.start]);
 

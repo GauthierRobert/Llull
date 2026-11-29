@@ -74,6 +74,8 @@ describe('multi-pick modify commands', () => {
     const ys = ok.affected.map((id) => (ok.document.entities[id] as unknown as { start: number[] }).start[1]);
     expect(ys).toEqual([3, 5]);
     expectNoOp(execute(doc, 'offset_2d', { ids, distances: [3], distance: 1 }), doc, 'lengths must match');
+    expectNoOp(execute(doc, 'offset_2d', { ids }), doc, 'give distance');
+    expect(execute(doc, 'offset_2d', { ids, distances: [1, 1] }).affected).toHaveLength(2);
     const partial = execute(doc, 'offset_2d', { ids, distances: [0, 2], distance: 1 });
     expect(partial.affected).toHaveLength(1);
     expect(partial.summary).toContain('applied 1 of 2');

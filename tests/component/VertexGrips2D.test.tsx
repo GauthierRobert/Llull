@@ -5,11 +5,17 @@ import { execute } from '@core/commands/registry';
 import { createEmptyDocument } from '@core/model/types';
 
 const controls = vi.hoisted(() => ({ enabled: true }));
+const preview = vi.hoisted(() => ({ onRelease: null as null | ((end: [number, number]) => void) }));
 vi.mock('@react-three/fiber', () => ({
   useThree: (select: (state: unknown) => unknown) => select({ controls, invalidate: () => undefined }),
 }));
 vi.mock('@ui/viewport/2d/GroundPlane', () => ({ GroundPlane: () => null, toDocumentPoint: () => [0, 0] }));
-vi.mock('@ui/viewport/2d/GripDragPreview', () => ({ GripDragPreview: () => null }));
+vi.mock('@ui/viewport/2d/GripDragPreview', () => ({
+  GripDragPreview: (props: { onRelease: (end: [number, number]) => void }) => {
+    preview.onRelease = props.onRelease;
+    return null;
+  },
+}));
 
 import { VertexGrips2D } from '@ui/viewport/2d/VertexGrips2D';
 
@@ -73,5 +79,16 @@ describe('VertexGrips2D', () => {
     useStore.setState({ document: { ...doc, entities: { ...doc.entities, [id]: { ...doc.entities[id]!, rotation: [0.3, 0, 0] } } } });
     const { container } = render(<VertexGrips2D zoom={50} />);
     expect(container.querySelectorAll('mesh')).toHaveLength(0);
+  });
+
+  it('a release on the drag plane dispatches the move once; the window pointerup that follows does nothing more', () => {
+    const { container } = render(<VertexGrips2D zoom={50} />);
+    const id = useStore.getState().document.selection[0];
+    fireEvent.pointerDown(container.querySelectorAll('mesh')[1]!);
+    act(() => preview.onRelease?.([2, 2]));
+    act(() => void window.dispatchEvent(new Event('pointerup')));
+    expect(dispatch).toHaveBeenCalledTimes(1);
+    expect(dispatch).toHaveBeenCalledWith('edit_vertices', { id, ops: [{ op: 'move', index: 1, to: [2, 2] }] });
+    expect(controls.enabled).toBe(true);
   });
 });

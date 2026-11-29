@@ -74,16 +74,18 @@ export const offset2D = defineCommand({
       ),
     distance: z
       .number()
+      .optional()
       .describe(
-        'Offset distance in work-plane units. Positive = left of direction (line/polyline) or outward (circle/rectangle). Negative reverses the direction.',
+        'Offset distance in work-plane units, applied to every target; optional only when distances is given (required otherwise). Positive = left of direction (line/polyline) or outward (circle/rectangle). Negative reverses the direction.',
       ),
   }),
   run: (doc, { id, ids, distance, distances }): CommandResult => {
     const targets = pickTargets(id, ids);
     if (distances !== undefined && distances.length !== targets.length)
       return noop(doc, `offset_2d: distances has ${distances.length} entries for ${targets.length} targets — lengths must match.`);
+    if (distances === undefined && distance === undefined) return noop(doc, 'offset_2d: give distance (or distances, one per target).');
     return applyToTargets(doc, 'offset_2d', targets, (current, target, index) =>
-      offsetOne(current, target, distances?.[index] ?? distance),
+      offsetOne(current, target, distances?.[index] ?? distance ?? 0),
     );
   },
 });
