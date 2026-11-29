@@ -118,12 +118,16 @@ fn a_small_grid_tiles_with_every_manifest_invariant() {
 #[test]
 fn the_build_does_not_depend_on_the_thread_count() {
     let (positions, indices, colors) = grid(64);
-    let job = input(&positions, &indices, &colors, 512);
-    let with = |threads: usize| {
-        let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().unwrap();
-        pool.install(|| build(&job, &mut |_, _| {}))
-    };
-    let (one, four) = (with(1), with(4));
+    assert_same_on_one_and_four_threads(&input(&positions, &indices, &colors, 512));
+}
+
+fn built_with(job: &Input, threads: usize) -> Built {
+    let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().unwrap();
+    pool.install(|| build(job, &mut |_, _| {}))
+}
+
+fn assert_same_on_one_and_four_threads(job: &Input) {
+    let (one, four) = (built_with(job, 1), built_with(job, 4));
     assert_eq!(serde_json::to_string(&one.manifest).unwrap(), serde_json::to_string(&four.manifest).unwrap());
     assert!(one.files == four.files);
 }
@@ -182,14 +186,60 @@ fn a_part_dropped_by_clustering_raises_the_error_to_its_size() {
     assert!(root.geometric_error >= f64::from(extent), "root error {} is below the tiny part's size {extent}", root.geometric_error);
 }
 
-/// The same input twice gives the same manifest and the same tile bytes.
+/// The same input twice, and on one or four threads, gives the same manifest and the same tile bytes.
 #[test]
 fn the_build_is_deterministic() {
     let (positions, indices, colors) = plate_with_a_tiny_part(16, 0.3);
-    let first = build(&input(&positions, &indices, &colors, 64), &mut |_, _| {});
-    let second = build(&input(&positions, &indices, &colors, 64), &mut |_, _| {});
+    let job = input(&positions, &indices, &colors, 64);
+    let (first, second) = (build(&job, &mut |_, _| {}), build(&job, &mut |_, _| {}));
     assert_eq!(first.manifest, second.manifest);
     assert!(first.files == second.files);
+    assert_same_on_one_and_four_threads(&job);
+}
+
+/// A flat `side` x `side` plate at z = 0 plus a tiny closed tetrahedron (edge 0.05) floating `height` above its middle, its faces given
+/// twice (non-manifold: every merge holding it is clustered, which collapses it).
+fn plate_with_a_far_part(side: u32, height: f32) -> (Vec<f32>, Vec<u32>, Vec<u32>) {
+    let (mut positions, mut indices, _) = plate_with_a_tiny_part(side, 0.0);
+    indices.truncate((side * side * 6) as usize);
+    positions.truncate(((side + 1) * (side + 1) * 3) as usize);
+    let base = (positions.len() / 3) as u32;
+    let (cx, cy) = (side as f32 * 0.5 + 0.3, side as f32 * 0.5 + 0.3);
+    for (dx, dy, dz) in [(0.0, 0.0, 0.0), (0.05, 0.0, 0.0), (0.0, 0.05, 0.0), (0.0, 0.0, 0.05)] {
+        positions.extend_from_slice(&[cx + dx, cy + dy, height + dz]);
+    }
+    for _ in 0..2 {
+        indices.extend_from_slice(&[
+            base,
+            base + 2,
+            base + 1,
+            base,
+            base + 1,
+            base + 3,
+            base + 1,
+            base + 2,
+            base + 3,
+            base,
+            base + 3,
+            base + 2,
+        ]);
+    }
+    let colors = vec![0x808080; indices.len() / 3];
+    (positions, indices, colors)
+}
+
+/// A part lost far from the kept surface (5 above a plate of 32,768 triangles, more than the input-to-tile samples cover one by one):
+/// the root error is at least its distance. (`measure` tests the case where no strided sample lands on the part.)
+#[test]
+fn a_part_dropped_far_from_the_kept_surface_raises_the_error_to_its_distance() {
+    let height = 5.0;
+    let (positions, indices, colors) = plate_with_a_far_part(128, height);
+    let built = build(&input(&positions, &indices, &colors, 4096), &mut |_, _| {});
+    check_invariants(&built, &positions, &indices, &colors, 4096);
+    let (p, _, _) = tile::decode(&built.files[0].1).unwrap();
+    assert!(p.chunks_exact(3).all(|v| v[2].abs() < 0.002), "the root keeps only the plate");
+    let root = &built.manifest.tiles[0];
+    assert!(root.geometric_error >= f64::from(height), "root error {} is below the part's distance {height}", root.geometric_error);
 }
 
 fn job_folder(tag: &str) -> PathBuf {
