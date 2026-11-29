@@ -3,8 +3,8 @@
 import type { CadDocument, Vec3 } from '@core/model/types';
 import type { CommandResult } from '@core/commands/types';
 import { toMm } from '@core/model/units';
-import type { RadialStairElement, RadialStairForm, SteelStairTread } from '@aec/building/types';
-import { appendElements, getBuilding, resolveLevel } from '../../../building/model';
+import type { BuildingModel, RadialStairElement, RadialStairForm, RadialStairInputs, SteelStairTread } from '@aec/building/types';
+import { appendElements, getBuilding, resolveLevel, withElement } from '../../../building/model';
 import { commitBuilding } from '../../../building/evaluate/evaluateElements';
 import { findTwin, samePoint } from '../../../shared/duplicates';
 import { round } from '../../../shared/numeric';
@@ -38,9 +38,8 @@ export function riseFor(doc: CadDocument, rise: number, riserMax: number, minimu
   return { ok: true, riseMm, riserCount, riserHeight: rise / riserCount };
 }
 
-export interface RadialSetup {
+export interface RadialResolved {
   readonly form: RadialStairForm;
-  readonly name: 'add_winder_stair' | 'add_spiral_stair';
   readonly start: Vec3;
   readonly angle: number;
   readonly rise: number;
@@ -50,61 +49,77 @@ export interface RadialSetup {
   readonly turn: 'left' | 'right';
   readonly profile: string;
   readonly tread: SteelStairTread;
-  readonly levelId: string | undefined;
   readonly geometry: RadialGeometry;
   readonly sector?: { innerRadius: number; outerRadius: number; treadAngle: number };
+  /** Winder only: the inputs update_radial_stair needs to re-resolve the stair. */
+  readonly winder?: RadialStairInputs;
   readonly defaulted: string[];
   /** Form-specific result data and summary text. */
   readonly extra: Record<string, unknown>;
   readonly extraSummary: string;
 }
 
+export interface RadialSetup extends RadialResolved {
+  readonly name: 'add_winder_stair' | 'add_spiral_stair' | 'update_radial_stair';
+  readonly levelId: string | undefined;
+}
+
+const fieldsOf = (setup: RadialResolved): Omit<RadialStairElement, 'id' | 'category' | 'mark' | 'entityIds' | 'levelId'> => ({
+  form: setup.form,
+  start: setup.start,
+  angle: setup.angle,
+  rise: setup.rise,
+  width: setup.width,
+  riserCount: setup.riserCount,
+  riserHeight: setup.riserHeight,
+  turn: setup.turn,
+  profile: setup.profile,
+  tread: setup.tread,
+  plates: setup.geometry.plates,
+  runs: setup.geometry.runs,
+  ...(setup.sector === undefined ? {} : { sector: setup.sector }),
+  ...(setup.winder === undefined ? {} : { winder: setup.winder }),
+});
+
 /** Appends the element to the building and returns the result with the common data. */
-export function commitRadial(doc: CadDocument, setup: RadialSetup): CommandResult {
+export function commitRadial(doc: CadDocument, setup: RadialSetup, existing?: RadialStairElement): CommandResult {
   const fail = (message: string, paths: string[] = [], ids: string[] = []): CommandResult =>
     refuse(doc, setup.name, 'STA_INVALID_GEOMETRY', message, ids, paths);
   const building = getBuilding(doc);
-  const resolution = resolveLevel(doc, building, setup.levelId);
-  if (!resolution.ok) return fail(resolution.reason, ['levelId']);
-  const { level } = resolution;
-  const twin = findTwin(
-    resolution.building,
-    'radialStair',
-    level.id,
-    (element) =>
-      element.form === setup.form && element.angle === setup.angle && element.rise === setup.rise && samePoint(element.start, setup.start),
-  );
-  if (twin !== undefined)
-    return fail(`a ${setup.form} stair from this start, angle and rise already exists as ${twin.id} (${twin.mark})`, [], [twin.id]);
-  const added = appendElements(
-    resolution.building,
-    [0],
-    'radialStair',
-    (_, id, mark): RadialStairElement => ({
-      id,
-      category: 'radialStair',
-      mark,
-      entityIds: [],
-      levelId: level.id,
-      form: setup.form,
-      start: setup.start,
-      angle: setup.angle,
-      rise: setup.rise,
-      width: setup.width,
-      riserCount: setup.riserCount,
-      riserHeight: setup.riserHeight,
-      turn: setup.turn,
-      profile: setup.profile,
-      tread: setup.tread,
-      plates: setup.geometry.plates,
-      runs: setup.geometry.runs,
-      ...(setup.sector === undefined ? {} : { sector: setup.sector }),
-    }),
-  );
-  const stairId = added.ids[0] as string;
-  const result = commitBuilding(doc, added.building, [stairId], (document) => {
+  let model: BuildingModel;
+  let stairId: string;
+  if (existing === undefined) {
+    const resolution = resolveLevel(doc, building, setup.levelId);
+    if (!resolution.ok) return fail(resolution.reason, ['levelId']);
+    const { level } = resolution;
+    const twin = findTwin(
+      resolution.building,
+      'radialStair',
+      level.id,
+      (element) =>
+        element.form === setup.form &&
+        element.angle === setup.angle &&
+        element.rise === setup.rise &&
+        samePoint(element.start, setup.start),
+    );
+    if (twin !== undefined)
+      return fail(`a ${setup.form} stair from this start, angle and rise already exists as ${twin.id} (${twin.mark})`, [], [twin.id]);
+    const added = appendElements(
+      resolution.building,
+      [0],
+      'radialStair',
+      (_, id, mark): RadialStairElement => ({ id, category: 'radialStair', mark, entityIds: [], levelId: level.id, ...fieldsOf(setup) }),
+    );
+    model = added.building;
+    stairId = added.ids[0] as string;
+  } else {
+    const { id, category, mark, entityIds, levelId } = existing;
+    model = withElement(building, { id, category, mark, entityIds, levelId, ...fieldsOf(setup) });
+    stairId = existing.id;
+  }
+  const result = commitBuilding(doc, model, [stairId], (document) => {
     const mark = document.building?.elements[stairId]?.mark;
-    return `Added ${setup.form} stair ${mark} (${stairId}): ${round(toMm(doc, setup.rise), 1)} mm rise, ${setup.riserCount} risers of ${round(toMm(doc, setup.riserHeight), 3)} mm, ${setup.geometry.plates.length} treads, ${setup.extraSummary}. ${setup.defaulted.length > 0 ? `Defaults: ${setup.defaulted.join('; ')}. ` : ''}${RULES_NOTE}`;
+    return `${existing === undefined ? 'Added' : 'Updated'} ${setup.form} stair ${mark} (${stairId}): ${round(toMm(doc, setup.rise), 1)} mm rise, ${setup.riserCount} risers of ${round(toMm(doc, setup.riserHeight), 3)} mm, ${setup.geometry.plates.length} treads, ${setup.extraSummary}. ${setup.defaulted.length > 0 ? `Defaults: ${setup.defaulted.join('; ')}. ` : ''}${RULES_NOTE}`;
   });
   const element = result.document.building?.elements[stairId];
   if (element?.category !== 'radialStair') return result;

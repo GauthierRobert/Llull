@@ -9,6 +9,22 @@ import { findGratingType } from '../grating/gratingTypes';
 
 const isPoint = (value: unknown): boolean => Array.isArray(value) && value.length === 2 && value.every(isFiniteNumber);
 
+/** The optional stored winder inputs: absent, or sane numbers on a form that is not a spiral. */
+function winderInputsValid(form: unknown, winder: unknown): boolean {
+  if (winder === undefined) return true;
+  return (
+    form !== 'spiral' &&
+    isRecord(winder) &&
+    isFiniteNumber(winder['going']) &&
+    winder['going'] > 0 &&
+    Number.isInteger(winder['straightTreads']) &&
+    (winder['straightTreads'] as number) >= 1 &&
+    Number.isInteger(winder['winders']) &&
+    (winder['winders'] as number) >= 2 &&
+    (winder['walklineOffset'] === undefined || (isFiniteNumber(winder['walklineOffset']) && winder['walklineOffset'] > 0))
+  );
+}
+
 export function radialStairErrors(key: string, element: Record<string, unknown>): string[] {
   const errors: string[] = [];
   const bad = (message: string): number => errors.push(`building element ${key}: ${message}`);
@@ -49,6 +65,8 @@ export function radialStairErrors(key: string, element: Record<string, unknown>)
       (sector['outerRadius'] as number) > (sector['innerRadius'] as number);
     if (!sectorValid) bad('sector must be { innerRadius < outerRadius, treadAngle } (positive numbers) of a spiral');
   }
+  if (!winderInputsValid(element['form'], element['winder']))
+    bad('winder must be { going > 0, straightTreads >= 1, winders >= 2, walklineOffset > 0 } of a winder stair');
   const runs = element['runs'];
   if (!(Array.isArray(runs) && runs.every((run) => isRecord(run) && isVec3(run['from']) && isVec3(run['to']))))
     bad('runs must be { from, to } [x, y, z] pairs');

@@ -1,14 +1,11 @@
 import { defineCommand, vec3, z } from '@core/commands/schema';
 import type { CommandResult } from '@core/commands/types';
-import { fromMm, toMm } from '@core/model/units';
 import { levelIdParam } from '../../../building/levelParams';
-import { round } from '../../../shared/numeric';
 import { refuse } from '../codes';
 import { RULESET_NAMES } from '../rules/ruleTable';
-import { defaultWidthMm, stringerAndTread, type Fail } from '../stair/steelStairPhases';
-import { stairSizes } from '../stair/steelStairMeasure';
-import { secondFlightTreads, winderGeometry } from './radialLayout';
-import { commitRadial, riseFor } from './radialCommit';
+import type { Fail } from '../stair/steelStairPhases';
+import { commitRadial } from './radialCommit';
+import { resolveWinder } from './radialResolve';
 
 /**
  * @affects creates 1 radialStair element (form winder): treads and stringer runs as entities on layer S-STAR
@@ -64,68 +61,8 @@ export const addWinderStair = defineCommand({
   }),
   run: (doc, params): CommandResult => {
     const fail: Fail = (code, message, paths = [], ids = []) => refuse(doc, 'add_winder_stair', code, message, ids, paths);
-    const invalid = (message: string, paths: string[] = []): CommandResult => fail('STA_INVALID_GEOMETRY', message, paths);
-    const defaulted: string[] = [];
-    const parts = stringerAndTread(params, fail, defaulted);
-    if (!parts.ok) return parts.result;
-    const { stringerProfile, tread } = parts.value;
-    const rise = riseFor(doc, params.rise, params.riserMax, 2, invalid);
-    if (!rise.ok) return rise.result;
-    const { riserCount, riserHeight } = rise;
-    const second = secondFlightTreads(riserCount, params.straightTreads, params.winders);
-    if (second < 1)
-      return invalid(
-        `${riserCount} risers leave ${second} straight tread(s) for the second flight after ${params.straightTreads} + ${params.winders} winders: lower riserMax, straightTreads or winders`,
-        ['straightTreads', 'winders'],
-      );
-    let width = params.width;
-    if (width === undefined) {
-      const basis = defaultWidthMm(params.rulesets ?? RULESET_NAMES);
-      width = fromMm(doc, basis.value);
-      defaulted.push(`width ${basis.value} mm (${basis.basis})`);
-    }
-    if (params.walklineOffset !== undefined && params.walklineOffset > width)
-      return invalid(`walklineOffset ${params.walklineOffset} is wider than the stair (${width})`, ['walklineOffset']);
-    const sizes = stairSizes(doc, { stringerProfile });
-    const angle = params.angle === undefined ? 0 : params.angle;
-    const geometry = winderGeometry({
-      start: params.start,
-      angle,
-      sign: params.turn === 'left' ? 1 : -1,
-      width,
-      going: params.going,
-      riserCount,
-      riserHeight,
-      straightTreads: params.straightTreads,
-      winders: params.winders,
-      stringerWeb: sizes.stringerWeb,
-      stringerDepth: sizes.stringerDepth,
-    });
-    const sweepDeg = 90 / params.winders;
-    const winders = Array.from({ length: params.winders }, (_, index) => ({
-      index: index + 1,
-      angleDeg: round(sweepDeg, 4),
-      ...(params.walklineOffset === undefined
-        ? {}
-        : { goingAtWalklineMm: round(toMm(doc, params.walklineOffset) * ((sweepDeg * Math.PI) / 180), 3) }),
-    }));
-    return commitRadial(doc, {
-      form: 'winder',
-      name: 'add_winder_stair',
-      start: params.start,
-      angle,
-      rise: params.rise,
-      riserCount,
-      riserHeight,
-      width,
-      turn: params.turn,
-      profile: stringerProfile,
-      tread,
-      levelId: params.levelId,
-      geometry,
-      defaulted,
-      extra: { winders, straightTreads: params.straightTreads, secondFlightTreads: second },
-      extraSummary: `${params.straightTreads} straight + ${params.winders} winder (${round(sweepDeg, 2)} deg each, turn ${params.turn}) + ${second} straight treads`,
-    });
+    const resolved = resolveWinder(doc, params, fail);
+    if (!resolved.ok) return resolved.result;
+    return commitRadial(doc, { ...resolved.value, name: 'add_winder_stair', levelId: params.levelId });
   },
 });
