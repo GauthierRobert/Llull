@@ -38,8 +38,6 @@ const REMEDIATION: Readonly<Record<string, string>> = {
     'hems and sharp (zero-radius) bends are not pure bends: size them with the FE route or a shop value; the other bends of the part are still computed',
   PRC_TARGET_UNREACHABLE:
     'the target formed radius is below the search floor (1e-6 T) or the bisection did not converge: check the target radius and thickness units',
-  PRC_COMPENSATION_ILL_CONDITIONED:
-    'the tool radius is close to the elastic limit E T/(2Y): a tiny change of yield or E swings the formed radius, so treat the tool value as indicative and verify by trial',
   PRC_RELAY_FAILED: 'run check_sheet_metal on the part to see why the 07 radius rules could not be evaluated (for example a missing rule)',
   PRC_RESULTS_MISSING: 'run fea_mesh then fea_solve on this case first',
 };

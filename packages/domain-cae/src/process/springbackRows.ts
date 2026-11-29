@@ -6,9 +6,9 @@ import {
   elasticLimitRadius,
   formedAngle,
   formedRadius,
-  illConditioned,
   gardinerRatio,
   loadingParameter,
+  sensitivity,
   toolAngle,
   toolRadiusFor,
   type ToolRadiusFailure,
@@ -26,6 +26,7 @@ export const PROVENANCE = {
     closedForm: 'R_i/R_f = 4u^3 - 3u + 1, u = R_i Y/(E T), u < 1/2',
     angle: 'theta_f (R_f + T/2) = theta_i (R_i + T/2)',
     planeStrain: "E' = E/(1 - nu^2), Y' = 2Y/sqrt(3)",
+    sensitivity: 'kappa = |d ln R_f / d ln Y| = 3u(2u+1)/((u+1)(1-2u)) at fixed R_i (from R_f = R_i/((1-2u)^2 (1+u)))',
     compensation: 'bisection of R_i -> R_f(R_i) on (1e-6 T, R_f target), 300 iterations; theta_i = theta_f (R_f + T/2)/(R_i + T/2)',
   },
   sources: [
@@ -68,8 +69,8 @@ export interface CompensationRow {
   readonly regime: 'plastic' | 'unreachable';
   /** Why a target has no tool values (regime unreachable). */
   readonly reason?: ToolRadiusFailure;
-  /** R_f Y/(E T) >= 1/2: the tool radius is near the elastic limit and tiny property changes swing the formed radius (PRC_COMPENSATION_ILL_CONDITIONED). */
-  readonly illConditioned: boolean;
+  /** kappa = |d ln R_f / d ln Y| at the solved tool u (a 1 % error of Y changes the formed radius by kappa %); null when unreachable. */
+  readonly sensitivity: number | null;
   readonly u: number | null;
   readonly formedRadius: number | null;
   readonly formedAngleDeg: number | null;
@@ -135,7 +136,7 @@ export function compensationRow(
       overbendDeg: null,
       regime: 'unreachable',
       reason: Ri,
-      illConditioned: false,
+      sensitivity: null,
       u: null,
       formedRadius: null,
       formedAngleDeg: null,
@@ -148,7 +149,7 @@ export function compensationRow(
     toolAngleDeg: round12(thetaI),
     overbendDeg: round12(thetaI - target.formedAngleDeg),
     regime: 'plastic',
-    illConditioned: illConditioned(Rf, thickness, E, Y),
+    sensitivity: round12(sensitivity(loadingParameter(Ri, thickness, E, Y))),
     u: round12(loadingParameter(Ri, thickness, E, Y)),
     formedRadius: round12(Rf),
     formedAngleDeg: round12(formedAngle(thetaI, Ri, Rf, thickness)),

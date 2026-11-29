@@ -49,8 +49,11 @@ const BISECTION_ITERATIONS = 300;
 const RADIUS_MATCH = 1e-9;
 const BRACKET_RELATIVE_WIDTH = 1e-15;
 
-/** True when a formed radius sits where tiny changes of Y or E swing it: R_f Y/(E T) >= 1/2 (R_i close to the elastic limit E T/(2Y)). */
-export const illConditioned = (Rf: number, T: number, E: number, Y: number): boolean => (Rf * Y) / (E * T) >= 0.5;
+/**
+ * Sensitivity of the formed radius to the yield at fixed R_i: kappa = |d ln R_f / d ln Y| = 3u(2u + 1) / ((u + 1)(1 - 2u)), from R_f = R_i / ((1 - 2u)^2 (1 + u)), u = R_i Y/(E T).
+ * A 1 % error of Y changes R_f by kappa %; the caller judges (there is no threshold).
+ */
+export const sensitivity = (u: number): number => (3 * u * (2 * u + 1)) / ((u + 1) * (1 - 2 * u));
 
 /** Why no tool radius reproduces a target: its R_f lies below the search bracket (R_f(1e-6 T) >= target), or the bisection did not converge onto it. */
 export type ToolRadiusFailure = 'below_bracket' | 'not_converged';

@@ -75,7 +75,8 @@ export function sheetBendsOf(doc: CadDocument, ctx: ExecutionContext | undefined
     const angle = isRecord(raw) ? asNumber(raw['angleDeg']) : null;
     const radius = isRecord(raw) ? asNumber(raw['insideRadius']) : null;
     if (!isRecord(raw) || typeof raw['id'] !== 'string' || angle === null || radius === null) return malformed(`bend ${index} malformed`);
-    const radiusMm = toMm(radius, unit) as number;
+    const radiusMm = toMm(radius, unit);
+    if (radiusMm === null) return malformed(`bend ${index} radius is not a length`);
     if (typeof raw['hem'] === 'string') outside.push({ id: raw['id'], reason: 'hem' });
     else if (radiusMm <= 0) outside.push({ id: raw['id'], reason: 'sharp' });
     else bends.push({ id: raw['id'], angleDeg: angle, insideRadius: radiusMm });

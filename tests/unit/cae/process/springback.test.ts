@@ -4,9 +4,10 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { execute } from '@core/commands/registry';
 import { createEmptyDocument, type CadDocument } from '@core/model/types';
-import { effectiveProperties, formedRadius, gardinerRatio, illConditioned, toolRadiusFor } from '@cae/process/springback';
+import { effectiveProperties, formedRadius, gardinerRatio, loadingParameter, sensitivity, toolRadiusFor } from '@cae/process/springback';
 import { apply, data, expectRefusal } from '../../../helpers/commandAssertions';
 import { bracket } from '../../aero/sheetmetal/helpers';
+import { plate } from '../../aero/sheetmetal/plates';
 import { strengthModel } from '../marginsFixtures';
 
 const VALIDATION = resolve(__dirname, '../../../../docs/physics/16-process-physics/validation');
@@ -39,6 +40,8 @@ interface Compensation {
     toolAngleDeg: number | null;
     overbendDeg: number | null;
     regime: string;
+    u?: number;
+    sensitivity?: number | null;
     formedRadius: number | null;
     formedAngleDeg: number | null;
   }[];
@@ -113,9 +116,13 @@ describe('springback numerics (TR-PRC-01)', () => {
     expect(toolRadiusFor(4.8, 1.6, 72000, 300)).toBeCloseTo(4.62653839002, 9);
   });
 
-  it('illConditioned flags R_f Y/(E T) >= 1/2', () => {
-    expect(illConditioned(4.8, 1.6, 72000, 300)).toBe(false);
-    expect(illConditioned(192, 1.6, 72000, 300)).toBe(true);
+  it('sensitivity equals the finite-difference |d ln R_f / d ln Y| at fixed R_i', () => {
+    const Ri = 40;
+    const u = loadingParameter(Ri, 1.6, 72000, 300);
+    const h = 1e-6;
+    const numeric =
+      Math.log(formedRadius(Ri, 1.6, 72000, 300 * (1 + h)) / formedRadius(Ri, 1.6, 72000, 300 * (1 - h))) / Math.log((1 + h) / (1 - h));
+    expect(Math.abs(numeric)).toBeCloseTo(sensitivity(u), 5);
   });
 });
 
@@ -320,7 +327,7 @@ describe('springback_compensation (VC-PRC-20)', () => {
     close(combined.rows[1]?.toolRadius as number, 3.1219579303);
   });
 
-  it('reports a target the tool cannot reach as PRC_BEND_ELASTIC with null tool values', () => {
+  it('reports a target below the search floor as PRC_TARGET_UNREACHABLE (below_bracket) with null tool values', () => {
     const result = data<Compensation>(createEmptyDocument(), 'springback_compensation', {
       ...compQuery,
       targets: [{ formedRadius_mm: 1e-9, formedAngle_deg: 90 }],
@@ -335,14 +342,43 @@ describe('springback_compensation (VC-PRC-20)', () => {
     expect(result.warnings.map((w) => w.code)).toEqual(['PRC_TARGET_UNREACHABLE']);
   });
 
-  it('warns PRC_COMPENSATION_ILL_CONDITIONED for a target near the elastic limit', () => {
+  it('returns the sensitivity kappa of every plastic row, without a warning (192 mm target: kappa 1.243)', () => {
     const result = data<Compensation>(createEmptyDocument(), 'springback_compensation', {
       ...compQuery,
-      targets: [{ formedRadius_mm: 400, formedAngle_deg: 90 }],
+      targets: [
+        { formedRadius_mm: 192, formedAngle_deg: 90 },
+        { formedRadius_mm: 4.8, formedAngle_deg: 90 },
+      ],
     });
-    expect(result.rows[0]).toMatchObject({ regime: 'plastic', illConditioned: true });
-    expect(result.warnings.map((w) => w.code)).toEqual(['PRC_COMPENSATION_ILL_CONDITIONED']);
-    close(result.rows[0]?.formedRadius as number, 400);
+    const [far, near] = result.rows;
+    expect(far?.toolRadius).toBeCloseTo(79.5, 0);
+    close(far?.formedRadius as number, 192);
+    const u = far?.u as number;
+    close(far?.sensitivity as number, (3 * u * (2 * u + 1)) / ((u + 1) * (1 - 2 * u)));
+    expect(far?.sensitivity as number).toBeCloseTo(1.243, 3);
+    expect(near?.sensitivity as number).toBeLessThan(far?.sensitivity as number);
+    expect(result.warnings).toEqual([]);
+  });
+
+  it('a target of 1e13 mm does not converge: PRC_TARGET_UNREACHABLE with reason not_converged', () => {
+    const result = data<Compensation & { rows: { reason?: string; sensitivity: number | null }[] }>(
+      createEmptyDocument(),
+      'springback_compensation',
+      { ...compQuery, targets: [{ formedRadius_mm: 1e13, formedAngle_deg: 90 }] },
+    );
+    expect(result.rows[0]).toMatchObject({ regime: 'unreachable', reason: 'not_converged', toolRadius: null, sensitivity: null });
+    expect(result.warnings.map((w) => w.code)).toEqual(['PRC_TARGET_UNREACHABLE']);
+  });
+
+  it('a part whose only bend is a closed hem, with id and no targets, is PRC_NO_BENDS', () => {
+    const { doc, part } = plate(40, 30);
+    const hemmed = apply(doc, 'add_hem', { id: part, edge: { near: [40, 15, 0] }, hemType: 'closed', length: 10 });
+    expectRefusal(
+      hemmed,
+      'springback_compensation',
+      { id: part, material: compQuery['material'], stressState: 'uniaxial' },
+      'PRC_NO_BENDS',
+    );
   });
 
   it('works plane strain and from a material record', () => {
