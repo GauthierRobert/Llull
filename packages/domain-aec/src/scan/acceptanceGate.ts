@@ -4,6 +4,8 @@ import type { AcceptanceLedgerEntry, ScanModel } from '@aec/scan/types';
 import type { CommandResult, ExecutionContext } from '@core/commands/types';
 import { DOCUMENT_UNIDENTIFIED_TEXT, documentIdentity } from '@core/model/documentUid';
 import type { CadDocument } from '@core/model/types';
+import { notReapplied } from '@core/commands/noop';
+import { stepStamp } from '@lib/replaySurvivors';
 import { isRecordedConfirmation } from '@lib/withoutConfirmations';
 import { refuseScan } from './codes';
 import { scanOf } from './model';
@@ -47,16 +49,19 @@ export function gateAcceptance(
   const uid = documentIdentity(doc);
   const port = ctx?.humanSignature ?? null;
   const gate = (message: string): CommandResult => refuseScan(doc, command, 'SCN_HUMAN_GATE', message, [targetId]);
-  const kept =
-    ctx?.replaying === true && isRecordedConfirmation(confirmation)
-      ? (scanOf(doc).acceptanceLedger ?? []).find(
-          (entry) =>
-            entry.act === command &&
-            entry.targetId === targetId &&
-            entry.documentUid === uid &&
-            entry.payload === payloadFor(uid, nonceOf(entry.signature)),
-        )
-      : undefined;
+  const replayed = ctx?.replaying === true && isRecordedConfirmation(confirmation);
+  // SIG-REPLAY: the seed dropped the record (its step was suppressed / deleted): nothing is re-applied, a human signs again
+  if (replayed && !(scanOf(doc).acceptanceLedger ?? []).some((entry) => entry.act === command && entry.targetId === targetId))
+    return notReapplied(doc, command, targetId);
+  const kept = replayed
+    ? (scanOf(doc).acceptanceLedger ?? []).find(
+        (entry) =>
+          entry.act === command &&
+          entry.targetId === targetId &&
+          entry.documentUid === uid &&
+          entry.payload === payloadFor(uid, nonceOf(entry.signature)),
+      )
+    : undefined;
   if (kept === undefined && port === null) return gate('no signing port: only a human reviewer can accept');
   if (kept === undefined && nonceOf(confirmation) === '')
     return gate('the confirmation needs a nonce chosen by the signer (part of the signed payload)');
@@ -83,6 +88,7 @@ export function gateAcceptance(
     signatureId: signed.signatureId,
     signature: kept === undefined ? confirmation : kept.signature,
     documentUid: uid,
+    ...stepStamp(ctx),
   };
   return {
     signer: signed.signer,
@@ -121,4 +127,19 @@ export function acceptanceStanding(
   if (port === null) return 'unverifiable';
   const signed = port.verify(entry.signature, payloadFor(uid, nonceOf(entry.signature)));
   return signed !== null && signed.signer === entry.signer && signed.signatureId === entry.signatureId ? 'verified' : 'unbacked';
+}
+
+/**
+ * The refusal of an acceptance whose subject record does not exist; a REPLAYED recorded step (its subject was removed by an edited history) re-applies
+ * nothing instead (SIG-REPLAY).
+ */
+export function missingSubject(
+  doc: CadDocument,
+  ctx: ExecutionContext | undefined,
+  confirmation: unknown,
+  refusal: { readonly command: string; readonly code: string; readonly targetId: string; readonly param: string; readonly message: string },
+): CommandResult {
+  return ctx?.replaying === true && isRecordedConfirmation(confirmation)
+    ? notReapplied(doc, refusal.command, refusal.targetId)
+    : refuseScan(doc, refusal.command, refusal.code, refusal.message, [refusal.targetId], [refusal.param]);
 }

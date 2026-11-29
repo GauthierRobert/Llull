@@ -1,7 +1,7 @@
 /** dispose_margin: the human gate on a FAIL / MARGINAL margin row (05 §4, §5.8; FR-FEA-33, AF-34, TR-FEA-91). */
 
 import { defineCommand, z } from '@core/commands/schema';
-import { changed } from '@core/commands/noop';
+import { changed, notReapplied } from '@core/commands/noop';
 import type { CommandResult } from '@core/commands/types';
 import { caseOf, withCase } from '../shared/access';
 import { analysisIdSchema } from '../shared/schemas';
@@ -9,7 +9,6 @@ import { analysisInputHash } from '../hash/inputHash';
 import { DOCUMENT_UNIDENTIFIED_TEXT, documentIdentity } from '@core/model/documentUid';
 import { isRecordedConfirmation } from '@lib/withoutConfirmations';
 import { keptDisposition, replayedWithoutEntry, verifiedSigner, withDispositionLedgered } from '../shared/dispositionLedger';
-import { notReapplied } from '../shared/signedGate';
 import { marginDispositionPayload } from './disposition';
 import { marginQueryShape, marginTable } from './computeMargins';
 import { refuseMarginsAs } from './refusal';

@@ -16,7 +16,7 @@ import { withDocumentUid } from '@core/model/documentUid';
 import { sha256Hex } from '@lib/sha256';
 import { getBuilding, resolveLevel } from '../building/model';
 import { levelIdParam } from '../building/levelParams';
-import { gateAcceptance, refused } from './acceptanceGate';
+import { gateAcceptance, missingSubject, refused } from './acceptanceGate';
 import { refuseScan } from './codes';
 import { extractionHash, unverifiedReasons, type PendingExtraction } from './extraction';
 import { MEMBER_ROLES } from '../industrial/common/memberSupport';
@@ -221,7 +221,13 @@ export const acceptAsbuiltExtraction = defineCommand({
     const scan = scanOf(doc);
     const record = Object.hasOwn(scan.extractions, extractionId) ? scan.extractions[extractionId] : undefined;
     if (record === undefined)
-      return refuseScan(doc, command, 'SCN_EXTRACTION_NOT_FOUND', `no extraction '${extractionId}'`, [extractionId], ['extractionId']);
+      return missingSubject(doc, ctx, confirmation, {
+        command,
+        code: 'SCN_EXTRACTION_NOT_FOUND',
+        targetId: extractionId,
+        param: 'extractionId',
+        message: `no extraction '${extractionId}'`,
+      });
     const signer = gateAcceptance(doc, ctx, confirmation, {
       command,
       targetId: extractionId,

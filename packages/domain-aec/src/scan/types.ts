@@ -2,6 +2,7 @@
 
 import type { Vec3 } from '@core/model/vectors';
 import type { Mat4 } from '@core/model/pointCloud';
+import type { StepStamped } from '@lib/replaySurvivors';
 
 type ColorBy = 'rgb' | 'intensity' | 'elevation' | 'classification' | 'single';
 
@@ -101,7 +102,7 @@ export interface CropBox {
 }
 
 /** A human acceptance kept in `ScanModel.acceptanceLedger` across replay (the recorded step carries no signature): what was signed and the proof to re-verify it. */
-export interface AcceptanceLedgerEntry {
+export interface AcceptanceLedgerEntry extends StepStamped {
   readonly act: 'accept_asbuilt_extraction' | 'accept_registration';
   /** Extraction id or registration id (step-scoped, so a replay re-mints the same). */
   readonly targetId: string;

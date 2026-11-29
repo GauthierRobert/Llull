@@ -168,6 +168,7 @@ describe('approve_pipe_stress (VC-PST-18): a human act', () => {
       at: AT,
       inputHash: results?.inputHash,
       resultHash: results?.resultHash,
+      stepKey: expect.any(String),
     });
     expect(result.affected).toEqual([id]);
     expect(port.spend).toHaveBeenCalledTimes(1);

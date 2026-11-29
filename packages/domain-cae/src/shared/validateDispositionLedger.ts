@@ -1,7 +1,7 @@
 /** Value validation of the raw `analysis.dispositionLedger` (load path): the margin / thermal-limit dispositions replays re-apply. */
 
 import { isRecord } from '@lib/isRecord';
-import { stepKeyProblems } from './schemas';
+import { stepKeyProblems } from '@lib/replaySurvivors';
 import { appendAll } from '@lib/appendAll';
 
 const ACTS = ['dispose_margin', 'dispose_thermal_limit'];

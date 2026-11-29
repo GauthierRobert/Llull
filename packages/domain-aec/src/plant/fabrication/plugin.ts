@@ -6,6 +6,7 @@
 import type { CadPlugin } from '@core/plugins/plugin';
 import type { DocumentExtension } from '@core/plugins/plugin';
 import { isRecord } from '@lib/isRecord';
+import { survivesReplay } from '@lib/replaySurvivors';
 import { fabricationCatalog } from './catalog';
 import { fabricationErrors } from './validate';
 
@@ -17,8 +18,9 @@ const fabricationDocument: DocumentExtension = {
   derivedEntityIds: () => new Set(),
   restore: (raw) => raw,
   // Replay starts from an empty slice: the issue ledger is kept so a recorded issue_isometric step re-applies its (already verified) human issue.
-  replaySeed: (base) => {
-    const issueLedger = base.plant?.fabrication?.issueLedger;
+  // SIG-REPLAY: an entry is seeded only while the step that recorded it is live.
+  replaySeed: (base, liveStepKeys) => {
+    const issueLedger = base.plant?.fabrication?.issueLedger?.filter((entry) => survivesReplay(entry, liveStepKeys));
     return issueLedger === undefined || issueLedger.length === 0
       ? {}
       : { plant: { fabrication: { version: 1, pcfLines: {}, issueLedger } } };

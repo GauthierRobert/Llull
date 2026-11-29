@@ -1,13 +1,14 @@
 /** accept_reliability_result (PHY-18 TR-PRB-12): a qualified reviewer's signed acceptance of the reliability RESULT of one limit state (human gate, AF-34). */
 
 import { defineCommand, z } from '@core/commands/schema';
-import { changed } from '@core/commands/noop';
+import { changed, notReapplied } from '@core/commands/noop';
 import type { CommandResult, ExecutionContext } from '@core/commands/types';
 import type { HumanSignaturePort } from '@core/model/analysis';
 import { DOCUMENT_UNIDENTIFIED_TEXT, boundVerdict, documentIdentity } from '@core/model/documentUid';
 import type { CadDocument } from '@core/model/types';
 import { canonicalJson } from '@lib/canonicalJson';
 import { sha256Hex } from '@lib/sha256';
+import { stepStamp } from '@lib/replaySurvivors';
 import { isRecordedConfirmation } from '@lib/withoutConfirmations';
 import { isStudyFailure } from './context';
 import { refuseReliability } from './codes';
@@ -105,6 +106,24 @@ function keptAcceptance(
   );
 }
 
+/**
+ * True for a REPLAYED recorded step when the ledger holds no entry at all for its limit state, result, study point and justification, or whose limit state is gone: the replay seed
+ * dropped it (its step was suppressed or deleted) or the limit state is gone, so nothing is re-applied (SIG-REPLAY).
+ */
+function replayedWithoutAcceptance(doc: CadDocument, wanted: Omit<Wanted, 'study'>): boolean {
+  return (
+    limitStateOf(doc, wanted.limitState) === undefined ||
+    !(reliabilityOf(doc).acceptanceLedger ?? []).some(
+      (entry) =>
+        entry.limitState === wanted.limitState &&
+        entry.resultHash === wanted.resultHash &&
+        entry.seed === wanted.seed &&
+        entry.samples === wanted.samples &&
+        entry.justification === wanted.justification,
+    )
+  );
+}
+
 /** The signer of this act: a replayed ledger entry re-verified (or kept as recorded without a port), else the fresh confirmation verified; null when neither verifies. */
 function verifiedSigner(
   port: HumanSignaturePort | null,
@@ -179,6 +198,8 @@ export const acceptReliabilityResult = defineCommand({
       refuseReliability(doc, 'accept_reliability_result', code, message, [limitState], paths);
     const port = ctx?.humanSignature ?? null;
     const replayed = ctx?.replaying === true && isRecordedConfirmation(confirmation);
+    if (replayed && replayedWithoutAcceptance(doc, { limitState, resultHash, seed, samples, justification }))
+      return notReapplied(doc, 'accept_reliability_result', limitState);
     if (!replayed && (port === null || confirmation === undefined))
       return fail('PRB_HUMAN_GATE', 'acceptance needs a human-held signature: hand over to the qualified reviewer, do not retry');
     if (limitStateOf(doc, limitState) === undefined)
@@ -224,7 +245,9 @@ export const acceptReliabilityResult = defineCommand({
     const next = withReliability(doc, {
       ...model,
       acceptances: { ...model.acceptances, [limitState]: acceptance },
-      ...(kept === undefined ? { acceptanceLedger: [...(model.acceptanceLedger ?? []), { ...acceptance, limitState }] } : {}),
+      ...(kept === undefined
+        ? { acceptanceLedger: [...(model.acceptanceLedger ?? []), { ...acceptance, limitState, ...stepStamp(ctx) }] }
+        : {}),
     });
     return changed(
       next,

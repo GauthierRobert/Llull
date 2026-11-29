@@ -1,13 +1,13 @@
 /** dispose_acoustic_export (PHY-20 TR-VAC-30, AF-34): the qualified reviewer's signed disposition of the acoustic load package of one exposure. */
 
 import { defineCommand, z } from '@core/commands/schema';
-import { changed } from '@core/commands/noop';
+import { changed, notReapplied } from '@core/commands/noop';
 import type { CommandResult } from '@core/commands/types';
 import { documentIdentity } from '@core/model/documentUid';
 import { humanGate, humanGatePayload } from '@core/model/humanGate';
 import { is3D } from '@core/model/types';
 import { isRecordedConfirmation } from '@lib/withoutConfirmations';
-import { nonceOf, notReapplied } from '../shared/signedGate';
+import { nonceOf } from '../shared/signedGate';
 import { stepStamp } from '@lib/replaySurvivors';
 import { refuseVac } from './codes';
 import { MAX_JUSTIFICATION, exposureOf, reviewOf, spectrumOf, withReview } from './model';

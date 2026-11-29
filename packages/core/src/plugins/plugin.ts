@@ -66,10 +66,11 @@ export interface DocumentExtension {
   /**
    * Slices `replayHistory` must neither lose nor regenerate (document input state the plugin's metaHistory commands own): called AFTER the
    * steps with the pre-replay document and the replayed document, returns the replayed document plus those slices (so a plugin guard never sees the
-   * regenerated steps as edits of its slice).
+   * regenerated steps as edits of its slice). `liveStepKeys` = the keys of the replayed history's live steps (as for `replaySeed`): a carried signed
+   * record stamped with the key of a step that is not live is dropped (SIG-REPLAY).
    * @invariant pure; returns `next` unchanged when the plugin has no data in `prev`
    */
-  carry?(prev: CadDocument, next: CadDocument): CadDocument;
+  carry?(prev: CadDocument, next: CadDocument, liveStepKeys?: ReadonlySet<string>): CadDocument;
   /**
    * Re-derives what the domain derived from slices a command just changed (e.g. plant pipe runs after a nozzle edit), so derived entities always
    * equal what a load would re-derive (architecture L8). Applied (`applyReconcile`) to every mutating command result: by `execute` (top level and nested) and by history replay, after the command and before the guards.

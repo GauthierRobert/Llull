@@ -3,6 +3,7 @@
 import type { DocumentExtension } from '@core/plugins/plugin';
 import type { CadDocument } from '@core/model/types';
 import { isRecord } from '@lib/isRecord';
+import { survivesReplay } from '@lib/replaySurvivors';
 import { currentInputHash } from '../analysis';
 import { stressSliceSchema } from './schema';
 import { getStress, withStress } from './store';
@@ -85,8 +86,8 @@ export const pipeStressDocument: DocumentExtension = {
   restore: (raw) => raw,
   // An approval is a human act the replayed steps cannot redo (the signature is never recorded): after a replay it is re-attached to a model whose
   // recorded results are bit-identical (same result hash) and still describe the replayed design (the current input hash equals the recorded one), and to nothing else.
-  // It re-attaches even when the approve step is gone from the history: the approval is held by the previous document, not by the step.
-  carry: (prev: CadDocument, next: CadDocument): CadDocument => {
+  // SIG-REPLAY: an approval stamped with its step re-attaches only while that step is live (not suppressed, not deleted); a legacy one without a stamp still re-attaches.
+  carry: (prev: CadDocument, next: CadDocument, liveStepKeys?: ReadonlySet<string>): CadDocument => {
     const before = getStress(prev).models;
     const after = getStress(next);
     let slice = after;
@@ -94,6 +95,7 @@ export const pipeStressDocument: DocumentExtension = {
       const model = after.models[id];
       const old = Object.hasOwn(before, id) ? before[id] : undefined;
       if (model === undefined || model.approval !== undefined || old?.approval === undefined || model.recorded === undefined) continue;
+      if (!survivesReplay(old.approval, liveStepKeys)) continue;
       if (
         old.approval.resultHash === model.recorded.resultHash &&
         old.approval.inputHash === model.recorded.inputHash &&

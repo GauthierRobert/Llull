@@ -1,7 +1,7 @@
 /** approve_environment_deviation (PHY-14 FR-ENV-13, TR-ENV-10, AF-34): the human gate on one finding of check_space_environment. */
 
 import { defineCommand, z } from '@core/commands/schema';
-import { changed } from '@core/commands/noop';
+import { changed, notReapplied } from '@core/commands/noop';
 import { execute } from '@core/commands/registry';
 import type { CommandResult } from '@core/commands/types';
 import { humanGate, humanGatePayload } from '@core/model/humanGate';
@@ -9,7 +9,7 @@ import { documentIdentity } from '@core/model/documentUid';
 import { isRecordedConfirmation } from '@lib/withoutConfirmations';
 import { refuseEnv } from './codes';
 import { DEVIATION_ACT, acceptanceDetails } from './gate';
-import { nonceOf, notReapplied } from '../shared/signedGate';
+import { nonceOf } from '../shared/signedGate';
 import { stepStamp } from '@lib/replaySurvivors';
 import type { ReviewedItem } from './deviations';
 import { spaceEnvironmentOf } from './model';

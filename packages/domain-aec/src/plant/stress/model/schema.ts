@@ -6,6 +6,7 @@
 import { z } from '@core/commands/schema';
 import { nozzleRuleShape } from '../code/nozzleRule';
 import { RULE_SET_IDS } from '../code/ruleSets';
+import { STEP_KEY_MAX } from '@lib/replaySurvivors';
 
 const finite = z.number().refine(Number.isFinite, 'must be finite');
 const positive = finite.refine((value) => value > 0, 'must be positive');
@@ -243,6 +244,7 @@ const approvalSchema = z.object({
   at: z.string().min(1),
   inputHash: z.string(),
   resultHash: z.string(),
+  stepKey: z.string().min(1).max(STEP_KEY_MAX).optional(),
 });
 
 export const stressModelSchema = z.object({
