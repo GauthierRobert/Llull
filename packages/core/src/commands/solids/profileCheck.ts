@@ -11,15 +11,18 @@ import { codedRejection } from '../noop';
 const REMEDIATION =
   'Redraw the outline as one simple closed loop (no bow-tie / figure-eight, no vertex on another edge); split it into several profiles, or use a region with holes for inner loops.';
 
-/** Points without consecutive repeats (within SELF_TOLERANCE) and without a last point equal to the first, with their original indices. */
-function cleaned(profile: ReadonlyArray<readonly [number, number]>): { points: Vec2[]; index: number[] } {
+/** Points without consecutive repeats (within SELF_TOLERANCE) and without a last point equal to the first, with their original indices (the last of each run of repeats, where the real edge starts). */
+export function cleaned(profile: ReadonlyArray<readonly [number, number]>): { points: Vec2[]; index: number[] } {
   const points: Vec2[] = [];
   const index: number[] = [];
   const near = (a: readonly [number, number], b: readonly [number, number]): boolean =>
     Math.abs(a[0] - b[0]) <= SELF_TOLERANCE && Math.abs(a[1] - b[1]) <= SELF_TOLERANCE;
   profile.forEach((point, i) => {
     const previous = points[points.length - 1];
-    if (previous !== undefined && near(previous, point)) return;
+    if (previous !== undefined && near(previous, point)) {
+      index[index.length - 1] = i;
+      return;
+    }
     points.push([point[0], point[1]]);
     index.push(i);
   });
@@ -49,7 +52,10 @@ export function rejectSelfIntersectingProfile(
   const edges = selfContactEdges(points);
   if (edges === null) return null;
   const [i, j] = [index[edges[0]] as number, index[edges[1]] as number];
-  const where = ids.length > 0 ? `${path} (tessellated edges ${i} and ${j})` : `${path} between edges ${i} and ${j} (points ${i} and ${j})`;
+  const where =
+    ids.length > 0
+      ? `${path} (tessellated edges ${i} and ${j})`
+      : `${path} between edges ${i} (from point ${i}) and ${j} (from point ${j})`;
   return codedRejection(
     doc,
     command,

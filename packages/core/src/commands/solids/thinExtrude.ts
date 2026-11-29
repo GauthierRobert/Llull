@@ -15,7 +15,7 @@ import { compactNumber } from '../../lib/compactNumber';
 import { THIN_SIDES, thinRegion } from '../../geometry/thinProfile';
 import { MAX_PROFILE_POINTS } from '../limits';
 import { extrusionResult } from './extrusionResult';
-import { rejectSelfIntersectingProfile } from './profileCheck';
+import { cleaned, rejectSelfIntersectingProfile } from './profileCheck';
 import { resolveRotation } from './shared';
 import { sketchLoop } from './sketchCurves';
 
@@ -123,7 +123,7 @@ export function thinExtrude(doc: CadDocument, request: ThinRequest, ctx: Executi
   if (tangled) return tangled;
   const { thickness, side } = request.thin;
   const rotation = request.rotation ?? (request.axis === undefined ? source.rotation : undefined);
-  const region = thinRegion(source.points, source.closed, thickness, side);
+  const region = thinRegion(source.closed ? cleaned(source.points).points : source.points, source.closed, thickness, side);
   if (typeof region === 'string') return fail(region);
   const note = `${side} wall ${compactNumber(thickness)} of ${source.label}, depth=${request.depth}, wall area ${compactNumber(region.area)}`;
   if (region.kind === 'band')
