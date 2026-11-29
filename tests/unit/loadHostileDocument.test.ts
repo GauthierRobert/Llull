@@ -406,3 +406,30 @@ describe('load_document: document uid (VIS-ID)', () => {
     expect(deserializeDocument(tampered((raw) => void delete raw['uid'])).uid).toBeUndefined();
   });
 });
+
+describe('load_document: layer line styles, filters and view overrides (EN11)', () => {
+  const layer = (raw: Raw): Raw => (raw['layers'] as Record<string, Raw>)['layer-default'] as Raw;
+  it.each<[string, (raw: Raw) => void, string]>([
+    ['layer linetype', (raw) => (layer(raw)['linetype'] = 'zigzag'), 'linetype must be'],
+    ['layer lineweight', (raw) => (layer(raw)['lineweight'] = 0.4), 'lineweight must be one of'],
+    ['layer lineweight string', (raw) => (layer(raw)['lineweight'] = '0.5'), 'lineweight must be one of'],
+    ['layer linetypeScale', (raw) => (layer(raw)['linetypeScale'] = Infinity), 'linetypeScale must be'],
+    ['layer plot', (raw) => (layer(raw)['plot'] = 1), 'plot must be a boolean'],
+    ['entity linetype', (raw) => (entityOf(raw)['linetype'] = {}), 'linetype must be'],
+    ['entity lineweight', (raw) => (entityOf(raw)['lineweight'] = -1), 'lineweight must be one of'],
+    ['filters array', (raw) => (raw['layerFilters'] = []), 'layerFilters must be an object'],
+    ['filter id mismatch', (raw) => (raw['layerFilters'] = { a: { id: 'b', name: 'n', kind: 'group', layerIds: [] } }), 'matching its key'],
+    [
+      'filter group of unknown layer',
+      (raw) => (raw['layerFilters'] = { a: { id: 'a', name: 'n', kind: 'group', layerIds: ['x'] } }),
+      "layerId 'x'",
+    ],
+    [
+      'filter __proto__ key',
+      (raw) => (raw['layerFilters'] = JSON.parse('{"__proto__":{"id":"__proto__","name":"n","kind":"group","layerIds":[]}}')),
+      'reserved JavaScript',
+    ],
+  ])('refuses %s', (_label, edit, fragment) => {
+    expectRejected(tampered(edit), fragment);
+  });
+});

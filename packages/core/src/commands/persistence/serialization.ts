@@ -107,6 +107,8 @@ function withSafeStepCounter(raw: Record<string, unknown>): Record<string, unkno
     for (const id of Object.keys(isRecord(table) ? table : {})) noteStepNumber(STEP_SCOPED_ID.exec(id)?.[1], `pmi id '${id}'`);
   const styles = raw['dimensionStyles'];
   for (const id of Object.keys(isRecord(styles) ? styles : {})) noteStepNumber(STEP_SCOPED_ID.exec(id)?.[1], `dimension style id '${id}'`);
+  const filters = raw['layerFilters'];
+  for (const id of Object.keys(isRecord(filters) ? filters : {})) noteStepNumber(STEP_SCOPED_ID.exec(id)?.[1], `layer filter id '${id}'`);
   const stored = raw['nextStepNumber'];
   if (stored !== undefined && (typeof stored !== 'number' || !Number.isSafeInteger(stored) || stored < 1))
     throw new Error(`load_document: nextStepNumber must be a safe integer >= 1, got ${String(stored)}.`);

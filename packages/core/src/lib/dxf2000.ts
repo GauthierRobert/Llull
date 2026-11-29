@@ -10,7 +10,7 @@ import { type INSUNITS, dxfText } from './dxfWriter';
 import { LLULL_APP } from './dxfReadShapes';
 import { encodeTextLiterals } from './dxfRecord';
 import type { Vec2 } from '../model/vectors';
-import { type DxfLayerDef, type Group, assembleFile, flatten, hexColor } from './dxf2000File';
+import { type DxfLayerDef, type DxfLinetypeDef, type Group, assembleFile, flatten, hexColor } from './dxf2000File';
 import { appendAll } from './appendAll';
 import { maxOf } from './arrayExtrema';
 
@@ -27,6 +27,12 @@ function dxfLayerName2000(name: string): string {
 export interface DxfStyle {
   readonly layer: string;
   readonly color: string | null;
+  /** Entity's own DXF linetype name (declared with `declareLinetype`); absent = ByLayer. */
+  readonly linetype?: string;
+  /** Group 370 (hundredths of a mm); absent = ByLayer. */
+  readonly lineweight?: number;
+  /** Group 48 linetype scale; absent = 1. */
+  readonly linetypeScale?: number;
 }
 
 /** Extended data of the `LLULL` application: a kind tag, integers and points (read back by `import_dxf`). */
@@ -48,6 +54,7 @@ const ENTITY_HANDLE_BASE = 0x10000;
 export class Dxf2000Writer {
   private readonly lines: string[] = [];
   private readonly layerDefs = new Map<string, DxfLayerDef>();
+  private readonly linetypeDefs = new Map<string, DxfLinetypeDef>();
   private readonly sourceLayers = new Map<string, string>();
   private readonly taken = new Set<string>();
   private handleCounter = ENTITY_HANDLE_BASE;
@@ -77,6 +84,12 @@ export class Dxf2000Writer {
     return name;
   }
 
+  /** Adds the LTYPE entry `name` (first declaration wins) and returns the name for `DxfLayerDef.linetype` / `DxfStyle.linetype`. */
+  declareLinetype(name: string, def: DxfLinetypeDef): string {
+    if (!this.linetypeDefs.has(name)) this.linetypeDefs.set(name, def);
+    return name;
+  }
+
   private extend(x: number, y: number): void {
     this.box = [Math.min(this.box[0], x), Math.min(this.box[1], y), Math.max(this.box[2], x), Math.max(this.box[3], y)];
   }
@@ -99,6 +112,11 @@ export class Dxf2000Writer {
             [62, hexToAci(style.color)],
             [420, hexColor(style.color)],
           ];
+    const own: Group[] = [...(style.linetype === undefined ? [] : ([[6, style.linetype]] as Group[]))];
+    const weighted: Group[] = [
+      ...(style.linetypeScale === undefined ? [] : ([[48, style.linetypeScale]] as Group[])),
+      ...(style.lineweight === undefined ? [] : ([[370, style.lineweight]] as Group[])),
+    ];
     const extended: Group[] =
       xdata === undefined
         ? []
@@ -114,7 +132,18 @@ export class Dxf2000Writer {
           ];
     appendAll(
       this.lines,
-      flatten([[0, type], [5, handle], [330, '1F'], [100, 'AcDbEntity'], [8, style.layer], ...colour, ...body, ...extended]),
+      flatten([
+        [0, type],
+        [5, handle],
+        [330, '1F'],
+        [100, 'AcDbEntity'],
+        [8, style.layer],
+        ...own,
+        ...colour,
+        ...weighted,
+        ...body,
+        ...extended,
+      ]),
     );
     this.entityCount += 1;
   }
@@ -341,6 +370,7 @@ export class Dxf2000Writer {
       bounds: this.bounds(),
       handleSeed: this.handleCounter + 1,
       layers: this.layerDefs,
+      linetypes: this.linetypeDefs,
       entityLines: this.lines,
     });
   }

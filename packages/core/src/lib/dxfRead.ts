@@ -41,6 +41,12 @@ export interface DxfLayerStyle {
   readonly trueColor: string | null;
   readonly hidden: boolean;
   readonly locked: boolean;
+  /** Group 6 (DXF linetype name), or null. */
+  readonly linetype: string | null;
+  /** Group 370, hundredths of a mm (negative = default / ByLayer). */
+  readonly lineweight: number;
+  /** false when the plotting flag (290) is 0. */
+  readonly plot: boolean;
 }
 
 interface Common {
@@ -49,6 +55,12 @@ interface Common {
   readonly color: number;
   /** True colour (hex, code 420), or null. */
   readonly trueColor: string | null;
+  /** Group 6 (DXF linetype name), or null. */
+  readonly linetype: string | null;
+  /** Group 370, hundredths of a mm (negative = ByLayer / ByBlock / default). */
+  readonly lineweight: number;
+  /** Group 48 linetype scale (1 when absent). */
+  readonly linetypeScale: number;
 }
 
 export type DxfPrimitive = Common & DxfShape;
@@ -139,6 +151,9 @@ export function parseDxf(text: string): DxfDrawing | null {
       trueColor: trueColorOf(record),
       hidden: colour < 0 || (codeNumber(record, 70, 0) & 1) === 1,
       locked: (codeNumber(record, 70, 0) & 4) === 4,
+      linetype: codeValue(record, 6) ?? null,
+      lineweight: codeNumber(record, 370, -3),
+      plot: codeNumber(record, 290, 1) !== 0,
     });
   }
   const blocks = new Map<string, DxfBlock>();
@@ -250,7 +265,14 @@ export function flattenDxf(drawing: DxfDrawing, maxDepth = 8, maxPrimitives = MA
       const layer = inherited && rawLayer === '0' ? inherited.layer : rawLayer;
       const rawColor = codeNumber(record, 62, 256);
       const color = inherited && rawColor === 0 ? inherited.color : rawColor;
-      const common: Common = { layer, color, trueColor: trueColorOf(record) ?? inherited?.trueColor ?? null };
+      const common: Common = {
+        layer,
+        color,
+        trueColor: trueColorOf(record) ?? inherited?.trueColor ?? null,
+        linetype: codeValue(record, 6) ?? null,
+        lineweight: codeNumber(record, 370, -1),
+        linetypeScale: codeNumber(record, 48, 1),
+      };
       if (record.type === 'INSERT') {
         const block = drawing.blocks.get(codeValue(record, 2) ?? '');
         if (!block || depth >= maxDepth) skip('INSERT');

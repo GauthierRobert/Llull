@@ -4,6 +4,7 @@ import { commandCatalog } from '../schema';
 import { createSheet } from './createSheet';
 import { createDrawingView, addSectionView, addDetailView } from './viewCommands';
 import { updateDrawingView, deleteDrawingView, updateSheet, deleteSheet } from './editCommands';
+import { setViewportLayerOverride } from './viewLayerOverride';
 import { exportSheetSvg } from './exportSheetSvg';
 
 export const drawingsCommands = commandCatalog(
@@ -15,5 +16,6 @@ export const drawingsCommands = commandCatalog(
   deleteDrawingView,
   updateSheet,
   deleteSheet,
+  setViewportLayerOverride,
   exportSheetSvg,
 );

@@ -50,6 +50,7 @@ const SLICE_PROBES: Record<Exclude<OptionalKey, KeptKey>, unknown> = {
   sketchLinks: { a: {} },
   dimensionStyles: { a: {} },
   activeDimensionStyleId: 'a',
+  layerFilters: { a: {} },
 };
 
 const withProbe = (key: string): CadDocument => ({ ...createEmptyDocument(), [key]: SLICE_PROBES[key as keyof typeof SLICE_PROBES] });

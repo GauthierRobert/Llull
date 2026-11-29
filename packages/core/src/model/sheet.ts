@@ -4,6 +4,7 @@
  */
 
 import type { Vec2 } from './vectors';
+import type { ViewLayerOverride } from './layerStyle';
 
 export const PAPER_SIZES = ['A4', 'A3', 'A2', 'A1', 'A0'] as const;
 export type PaperSize = (typeof PAPER_SIZES)[number];
@@ -58,6 +59,8 @@ export interface DrawingView {
   readonly detail?: { readonly parentViewId: string; readonly center: Vec2; readonly radius: number };
   /** PMI items drawn on this view (explicit; overrides the sheet's automatic selection). */
   readonly pmiIds?: string[];
+  /** Per-layer visibility / colour / linetype / lineweight for this view only, keyed by layer id (`set_viewport_layer_override`). */
+  readonly layerOverrides?: Record<string, ViewLayerOverride>;
 }
 
 export interface DrawingSheet {

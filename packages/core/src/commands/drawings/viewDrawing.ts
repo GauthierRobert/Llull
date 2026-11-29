@@ -7,6 +7,7 @@ import { technicalView } from '../../geometry/technicalView';
 import { cutDepthOf, directionFrame, viewerOf } from '../../geometry/viewDirections';
 import { cross3, dot3 } from '../../lib/vec3';
 import { findView } from './sheetOps';
+import { sheetStyleCss } from './viewStyle';
 
 export type Bounds = readonly [number, number, number, number];
 
@@ -17,14 +18,22 @@ export interface DerivedView {
   readonly bounds: Bounds;
   /** Bounds of the thick (visible / cut) edges only: what dimensions measure. */
   readonly outline: Bounds;
+  /** Inline SVG style of the primitives whose layer / entity / view override sets a colour, linetype or lineweight. */
+  readonly styles: ReadonlyMap<DrawingPrimitive, string>;
 }
 
-/** Entities a view shows: its `entityIds` that still exist as 3D solids, else every 3D solid on a visible layer. */
+/** Entities a view shows: its `entityIds` that still exist as 3D solids, else every 3D solid; not on a hidden or non-plotting layer, nor on one this view hides. */
 export function viewSolids(doc: CadDocument, view: DrawingView): Entity[] {
   const candidates = view.entityIds ?? doc.order;
   return candidates.flatMap((id): Entity[] => {
     const entity = Object.hasOwn(doc.entities, id) ? doc.entities[id] : undefined;
-    return entity && is3D(entity) && doc.layers[entity.layerId]?.visible !== false ? [entity] : [];
+    if (!entity || !is3D(entity)) return [];
+    const layer = doc.layers[entity.layerId];
+    const hidden =
+      view.layerOverrides !== undefined &&
+      Object.hasOwn(view.layerOverrides, entity.layerId) &&
+      view.layerOverrides[entity.layerId]?.visible === false;
+    return layer?.visible !== false && layer?.plot !== false && !hidden ? [entity] : [];
   });
 }
 
@@ -35,11 +44,17 @@ export function deriveView(doc: CadDocument, sheet: DrawingSheet, view: DrawingV
   if (view.kind === 'detail') return deriveDetail(doc, sheet, view);
   if (view.direction === undefined) return null;
   const cutDepth = view.kind === 'section' && view.section ? cutDepthOf(view.direction, view.section.offset) : undefined;
-  const primitives = technicalView(doc, viewSolids(doc, view), { frame: directionFrame(view.direction), cutDepth }).flatMap(
-    (drawing) => drawing.primitives,
-  );
+  const solids = viewSolids(doc, view);
+  const drawings = technicalView(doc, solids, { frame: directionFrame(view.direction), cutDepth });
+  const styles = new Map<DrawingPrimitive, string>();
+  for (const drawing of drawings) {
+    const entity = doc.entities[drawing.entityId];
+    const css = entity === undefined ? null : sheetStyleCss(doc, view, entity);
+    if (css !== null) for (const primitive of drawing.primitives) if (primitive.type !== 'text') styles.set(primitive, css);
+  }
+  const primitives = drawings.flatMap((drawing) => drawing.primitives);
   const thick = primitives.filter((primitive) => primitive.style === 'visible' || primitive.style === 'cut');
-  return { primitives, bounds: drawingBounds(primitives), outline: drawingBounds(thick.length > 0 ? thick : primitives) };
+  return { primitives, bounds: drawingBounds(primitives), outline: drawingBounds(thick.length > 0 ? thick : primitives), styles };
 }
 
 function deriveDetail(doc: CadDocument, sheet: DrawingSheet, view: DrawingView): DerivedView | null {
@@ -50,7 +65,7 @@ function deriveDetail(doc: CadDocument, sheet: DrawingSheet, view: DrawingView):
   const { center, radius } = view.detail;
   const window: Bounds = [center[0] - radius, center[1] - radius, center[0] + radius, center[1] + radius];
   const primitives = derived.primitives.filter((primitive) => intersects(drawingBounds([primitive]), window));
-  return { primitives, bounds: window, outline: window };
+  return { primitives, bounds: window, outline: window, styles: derived.styles };
 }
 
 /** A section's cutting plane as seen on its parent view. */

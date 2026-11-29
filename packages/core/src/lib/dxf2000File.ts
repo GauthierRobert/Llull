@@ -13,6 +13,18 @@ export interface DxfLayerDef {
   readonly color: string | null;
   readonly visible: boolean;
   readonly locked: boolean;
+  /** DXF linetype name declared with `declareLinetype`; absent = Continuous. */
+  readonly linetype?: string;
+  /** Group 370 value (hundredths of a mm); absent = -3 (default weight). */
+  readonly lineweight?: number;
+  /** false writes plotting flag 290 = 0. */
+  readonly plot?: boolean;
+}
+
+/** One LTYPE table entry: `elements` are signed lengths (dash > 0, gap < 0, dot 0). */
+export interface DxfLinetypeDef {
+  readonly description: string;
+  readonly elements: ReadonlyArray<number>;
 }
 
 /** A number as DXF text: shortest round-trip digits, never an exponent (`1e-7` is `0.0000001`), never `-0`. */
@@ -32,6 +44,7 @@ export interface FileInput {
   readonly bounds: readonly [number, number, number, number];
   readonly handleSeed: number;
   readonly layers: ReadonlyMap<string, DxfLayerDef>;
+  readonly linetypes: ReadonlyMap<string, DxfLinetypeDef>;
   readonly entityLines: readonly string[];
 }
 
@@ -156,7 +169,27 @@ export function assembleFile(input: FileInput): string {
         [73, 0],
         [40, 0],
       ]);
-  addTable('LTYPE', [lineType('ByBlock', ''), lineType('ByLayer', ''), lineType('Continuous', 'Solid line')]);
+  const patternType =
+    (name: string, def: DxfLinetypeDef) =>
+    (owner: string): Group[] =>
+      record('LTYPE', owner, 'AcDbLinetypeTableRecord', [
+        [2, name],
+        [70, 0],
+        [3, def.description],
+        [72, 65],
+        [73, def.elements.length],
+        [40, def.elements.reduce((total, length) => total + Math.abs(length), 0)],
+        ...def.elements.flatMap((length): Group[] => [
+          [49, length],
+          [74, 0],
+        ]),
+      ]);
+  addTable('LTYPE', [
+    lineType('ByBlock', ''),
+    lineType('ByLayer', ''),
+    lineType('Continuous', 'Solid line'),
+    ...[...input.linetypes].map(([name, def]) => patternType(name, def)),
+  ]);
   const layerEntry =
     (name: string, def: DxfLayerDef) =>
     (owner: string): Group[] =>
@@ -165,7 +198,9 @@ export function assembleFile(input: FileInput): string {
         [70, def.locked ? 4 : 0],
         [62, def.color === null ? (def.visible ? 7 : -7) : def.visible ? hexToAci(def.color) : -hexToAci(def.color)],
         ...(def.color === null ? [] : ([[420, hexColor(def.color)]] as Group[])),
-        [6, 'Continuous'],
+        [6, def.linetype ?? 'Continuous'],
+        ...(def.plot === false ? ([[290, 0]] as Group[]) : []),
+        [370, def.lineweight ?? -3],
       ]);
   const zero: DxfLayerDef = { color: null, visible: true, locked: false };
   addTable('LAYER', [
