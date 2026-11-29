@@ -14,6 +14,9 @@ import { DeleteButton, IconButton, PanelHeader } from '@ui/panels/PanelParts';
 import { CommitInput } from '@ui/panels/propertyFields';
 import { useDispatchThen } from '@ui/hooks/useDispatchThen';
 import { orderedValues } from '@ui/panels/orderedValues';
+import { layerMatchesFilter } from '@core/model/layerStyle';
+import { LayerStyleControls } from '@ui/panels/LayerStyleControls';
+import { LayerFilterBar, NO_FILTER } from '@ui/panels/LayerFilterBar';
 
 function useLayerEntityCounts(): Record<string, number> {
   const entities = useStore((s) => s.document.entities);
@@ -119,6 +122,8 @@ const LayerRow = memo(function LayerRow({ layer, entityCount }: { layer: Layer; 
         </button>
       )}
 
+      <LayerStyleControls layer={layer} />
+
       <span className="panel__row-actions">
         <IconButton
           icon="parameters"
@@ -191,14 +196,21 @@ function AddLayerForm(): React.ReactElement {
 export function LayersPanel({ className }: { className?: string }): React.ReactElement {
   const layers = useStore((s) => s.document.layers);
   const layerOrder = useStore((s) => s.document.layerOrder);
+  const layerFilters = useStore((s) => s.document.layerFilters);
   const entityCounts = useLayerEntityCounts();
+  const [filterId, setFilterId] = useState(NO_FILTER);
+  const filters = layerFilters ?? {};
+  const active = Object.hasOwn(filters, filterId) ? filters[filterId] : undefined;
+  const shown = orderedValues(layerOrder, layers).filter((layer) => active === undefined || layerMatchesFilter(layer, active));
 
   return (
     <aside className={classNames('panel layers-panel', className)} aria-label="Layers">
       <PanelHeader title="Layers" count={layerOrder.length} countLabel={`${layerOrder.length} layers`} />
 
+      <LayerFilterBar filters={filters} selectedId={filterId} onSelect={setFilterId} />
+
       <ul className="panel__list" aria-label="Layer list" role="list">
-        {orderedValues(layerOrder, layers).map((layer) => (
+        {shown.map((layer) => (
           <LayerRow key={layer.id} layer={layer} entityCount={entityCounts[layer.id] ?? 0} />
         ))}
       </ul>

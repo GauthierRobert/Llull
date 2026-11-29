@@ -10,6 +10,7 @@ import { managedSheet } from './plmProjection';
 import { DrawingPainter, n, paperDimension, svgLine, svgText } from '../../geometry/drawingSvg';
 import { escapeXml } from '../../lib/escapeXml';
 import { scaleText } from './sheetOps';
+import { withInlineStyle } from './viewStyle';
 import { type PmiSkipReason, type SheetPmiReport, paintViewPmi, pmiReport, sheetShowsPmi } from './pmiPainter';
 import { maxOf, minOf } from '../../lib/arrayExtrema';
 import { appendAll } from '../../lib/appendAll';
@@ -171,7 +172,14 @@ export function renderSheet(doc: CadDocument, sheet: DrawingSheet, options: { re
       placed.center[1] - (point[1] - my) * placed.perUnit,
     ];
     const painter = new DrawingPainter(map, placed.perUnit);
-    entry.derived.primitives.forEach((primitive) => painter.paint(primitive));
+    for (const primitive of entry.derived.primitives) {
+      const first = painter.parts.length;
+      painter.paint(primitive);
+      const css = entry.derived.styles.get(primitive);
+      if (css !== undefined)
+        for (let part = first; part < painter.parts.length; part++)
+          painter.parts[part] = withInlineStyle(painter.parts[part] as string, css);
+    }
     const own = view.scale !== undefined || view.kind === 'detail';
     const caption = own ? `${view.label} (${scaleText(placed.denominator)})` : view.label;
     const [x, y] = placed.center;

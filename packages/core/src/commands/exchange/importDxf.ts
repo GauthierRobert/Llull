@@ -10,6 +10,7 @@ import { defineCommand, z } from '../schema';
 import { noop } from '../noop';
 import { nextId } from '../../lib/id';
 import { newEntity } from '../entity/newEntity';
+import { entityStyleFromDxf, layerStyleFromDxf, scaleFromDxf } from './dxfLineStyle';
 import { flattenDxf, parseDxf, type DxfLayerStyle } from '../../lib/dxfRead';
 import { isFinitePrimitive, makeRegion, regionGeometry, scalePrimitive, toEntities } from './dxfToEntities';
 import { aciToHex, insUnitsMillimetres } from '../../lib/dxfUnits';
@@ -25,12 +26,15 @@ interface LayerResolver {
   readonly layerOrder: string[];
   readonly created: string[];
   idFor(name: string, aci: number, style: DxfLayerStyle | undefined): string;
+  /** Linetype scale (group 48) seen on an entity of a layer this import created: the layer takes the first one. */
+  noteScale(layerId: string, scale: number): void;
 }
 
 function layerResolver(doc: CadDocument): LayerResolver {
   const layers = { ...doc.layers };
   const layerOrder = [...doc.layerOrder];
   const created: string[] = [];
+  const fresh = new Set<string>();
   const byName = new Map(Object.values(layers).map((layer) => [layer.name.toLowerCase(), layer.id]));
   return {
     layers,
@@ -41,11 +45,25 @@ function layerResolver(doc: CadDocument): LayerResolver {
       const existing = byName.get(name.toLowerCase());
       if (existing !== undefined) return existing;
       const id = nextId('layer');
-      layers[id] = { id, name, visible: style?.hidden !== true, locked: style?.locked === true, color: style?.trueColor ?? aciToHex(aci) };
+      layers[id] = {
+        id,
+        name,
+        visible: style?.hidden !== true,
+        locked: style?.locked === true,
+        color: style?.trueColor ?? aciToHex(aci),
+        ...layerStyleFromDxf(style),
+      };
       layerOrder.push(id);
       byName.set(name.toLowerCase(), id);
       created.push(name);
+      fresh.add(id);
       return id;
+    },
+    noteScale(layerId, scale) {
+      const layer = layers[layerId];
+      const value = scaleFromDxf(scale);
+      if (layer !== undefined && value !== undefined && fresh.has(layerId) && layer.linetypeScale === undefined)
+        layers[layerId] = { ...layer, linetypeScale: value };
     },
   };
 }
@@ -170,7 +188,10 @@ export const importDxf = defineCommand({
       }
       const converted = toEntities(primitive, layerId, color);
       if (converted.flattened) flattened += 1;
-      converted.entities.forEach((entity, index) => {
+      resolver.noteScale(layerId, primitive.linetypeScale);
+      const own = entityStyleFromDxf(primitive, resolver.layers[layerId]);
+      converted.entities.forEach((made, index) => {
+        const entity = Object.keys(own).length === 0 ? made : ({ ...made, ...own } as Entity);
         entities[entity.id] = entity;
         order.push(entity.id);
         affected.push(entity.id);

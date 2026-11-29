@@ -3,6 +3,7 @@
 import type { Dxf2000Writer, DxfStyle } from '../../lib/dxf2000';
 import { loopDepths } from '../../geometry/region';
 import type { DraftItem, DraftShape } from './draftExport';
+import { dxfLinetype, dxfLineweight, entityDxfStyle } from './dxfLineStyle';
 
 type Spline = Extract<DraftShape, { kind: 'spline' }>;
 
@@ -32,10 +33,21 @@ function writeSpline(writer: Dxf2000Writer, style: DxfStyle, shape: Spline, z: n
 }
 
 /** Writes one item; an entity colour equal to its layer's (case-insensitive hex) is left by layer. */
-export function writeDraftItem(writer: Dxf2000Writer, item: DraftItem): void {
-  const layer = writer.declareLayer(item.layerName, { color: item.layerColor, visible: item.visible, locked: item.locked });
+export function writeDraftItem(writer: Dxf2000Writer, item: DraftItem, mmPerUnit: number): void {
+  const layer = writer.declareLayer(item.layerName, {
+    color: item.layerColor,
+    visible: item.visible,
+    locked: item.locked,
+    ...(item.layerLinetype === null ? {} : { linetype: dxfLinetype(writer, item.layerLinetype, mmPerUnit) }),
+    ...(item.layerLineweight === null ? {} : { lineweight: dxfLineweight(item.layerLineweight) }),
+    ...(item.plot ? {} : { plot: false }),
+  });
   const byLayer = item.layerColor !== null && item.layerColor.toLowerCase() === item.color.toLowerCase();
-  const style: DxfStyle = { layer, color: byLayer ? null : item.color };
+  const style: DxfStyle = {
+    layer,
+    color: byLayer ? null : item.color,
+    ...entityDxfStyle(writer, item, { linetype: item.layerLinetype, linetypeScale: item.layerLinetypeScale }, mmPerUnit),
+  };
   const { shape, z } = item;
   switch (shape.kind) {
     case 'line':

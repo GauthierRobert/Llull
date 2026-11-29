@@ -15,6 +15,7 @@ import {
 import { catmullRomBeziers } from '../../geometry/curveSegments';
 import { plainHatch } from '../../geometry/regionHatchPlain';
 import { entityPlanPoint } from '../../geometry/entityFrame';
+import type { LinetypeName, Lineweight } from '../../model/layerStyle';
 import type { CommandResult } from '../types';
 import { tableRejection } from '../noop';
 
@@ -66,6 +67,14 @@ export interface DraftItem {
   readonly layerColor: string | null;
   readonly visible: boolean;
   readonly locked: boolean;
+  /** Layer line style (null = continuous / default weight) and whether the layer plots. */
+  readonly layerLinetype: LinetypeName | null;
+  readonly layerLineweight: Lineweight | null;
+  readonly layerLinetypeScale: number;
+  readonly plot: boolean;
+  /** The entity's own linetype / lineweight (null = ByLayer). */
+  readonly linetype: LinetypeName | null;
+  readonly lineweight: Lineweight | null;
   /** The entity's own colour (`#rrggbb`). */
   readonly color: string;
   /** Elevation of the entity's plane. */
@@ -135,6 +144,12 @@ const layerOf = (doc: CadDocument, entity: Entity, names: LayerNames): Omit<Draf
     layerColor: layer?.color ?? null,
     visible: layer?.visible ?? true,
     locked: layer?.locked ?? false,
+    layerLinetype: layer?.linetype ?? null,
+    layerLineweight: layer?.lineweight ?? null,
+    layerLinetypeScale: layer?.linetypeScale ?? 1,
+    plot: layer?.plot !== false,
+    linetype: entity.linetype ?? null,
+    lineweight: entity.lineweight ?? null,
   };
 };
 

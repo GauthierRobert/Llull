@@ -30,6 +30,7 @@ import { materialLibraryProblems } from './materialRecordValidation';
 import { mechanismProblems } from './mechanismValidation';
 import { sketchPlaneProblems } from './sketchPlaneValidation';
 import { dimensionStyleProblems } from './dimensionStyleValidation';
+import { layerStyleProblems } from './layerStyleValidation';
 import { appendAll } from '../../lib/appendAll';
 
 const VALID_CONSTRAINT_KINDS: ReadonlySet<string> = new Set(CONSTRAINT_KINDS);
@@ -143,6 +144,7 @@ const PROTOTYPE_KEYED_RECORDS = [
   'sketchPlanes',
   'sketchLinks',
   'dimensionStyles',
+  'layerFilters',
 ] as const;
 
 /** Commands that rewrite or replay `featureHistory`; recorded as a step they would re-enter replay. Other legacy meta/read-only steps replay inertly. */
@@ -329,5 +331,6 @@ export function validateDocumentValues(v: Record<string, unknown>): string[] {
   appendAll(errors, mechanismProblems(v));
   appendAll(errors, sketchPlaneProblems(v));
   appendAll(errors, dimensionStyleProblems(v));
+  appendAll(errors, layerStyleProblems(v));
   return errors;
 }

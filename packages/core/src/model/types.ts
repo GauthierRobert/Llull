@@ -102,6 +102,10 @@ export interface BaseEntity extends EntityTags {
   layerId: string;
   /** Hex color, e.g. "#c8553d". */
   color: string;
+  /** Own linetype; absent = ByLayer (`set_entity_style`). */
+  linetype?: import('./layerStyle').LinetypeName;
+  /** Own line width, mm; absent = ByLayer (`set_entity_style`). */
+  lineweight?: import('./layerStyle').Lineweight;
   /** Set by `set_entity_name`. */
   name?: string;
   /** Set by `set_entity_name`; filtered by `find_entities`. */
@@ -499,6 +503,14 @@ export interface Layer {
   locked: boolean;
   /** Hex tint for the UI, e.g. "#ff0000". */
   color?: string;
+  /** Linetype of the layer's entities that do not override it (absent = continuous); `update_layer`. */
+  linetype?: import('./layerStyle').LinetypeName;
+  /** Line width, mm, of the layer's entities that do not override it (absent = default 0.25). */
+  lineweight?: import('./layerStyle').Lineweight;
+  /** Multiplier of the linetype pattern (absent = 1). */
+  linetypeScale?: number;
+  /** false = the layer is not plotted / exported to sheets and DXF-plot (absent = true); the model still shows it. */
+  plot?: boolean;
 }
 
 export interface CameraState {
