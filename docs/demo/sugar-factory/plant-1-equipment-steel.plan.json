@@ -1687,26 +1687,6 @@
     },
     { "command": "set_entity_name", "params": { "id": "$ld", "name": "Lifting drum (bagasse discharge)" } },
     {
-      "command": "add_box",
-      "params": {
-        "size": [28754.30402565849, 3000, 60],
-        "position": [-48250.0, 5750, 5400.0],
-        "rotation": [0, -0.2964534217824541, 0],
-        "color": "#26302b"
-      },
-      "as": "CV_100"
-    },
-    { "command": "set_entity_name", "params": { "id": "$CV_100", "name": "CV-100 cane carrier - belt" } },
-    {
-      "command": "add_box",
-      "params": {
-        "size": [28754.30402565849, 3200, 40],
-        "position": [-48250.0, 5750, 4980.0],
-        "rotation": [0, -0.2964534217824541, 0],
-        "color": "#26302b"
-      }
-    },
-    {
       "command": "add_steel_member",
       "params": {
         "profile": "UPN200",
@@ -1714,15 +1694,6 @@
         "start": [-62000, 4070.0, 980],
         "end": [-34500, 4070.0, 9380],
         "note": "CV-100 stringer"
-      }
-    },
-    {
-      "command": "add_box",
-      "params": {
-        "size": [28754.30402565849, 30, 500],
-        "position": [-48250.0, 4190.0, 5630.0],
-        "rotation": [0, -0.2964534217824541, 0],
-        "color": "#2f6f4f"
       }
     },
     {
@@ -1734,43 +1705,6 @@
         "end": [-34500, 7430.0, 9380],
         "note": "CV-100 stringer"
       }
-    },
-    {
-      "command": "add_box",
-      "params": {
-        "size": [28754.30402565849, 30, 500],
-        "position": [-48250.0, 7310.0, 5630.0],
-        "rotation": [0, -0.2964534217824541, 0],
-        "color": "#2f6f4f"
-      }
-    },
-    {
-      "repeat": { "count": 19, "as": "i" },
-      "actions": [
-        {
-          "command": "add_cylinder",
-          "params": {
-            "radius": 85,
-            "height": 3100,
-            "position": ["=-62000+(i+0.5)*1447.3684210526317", 5750, "=1200+(i+0.5)*442.10526315789474-120"],
-            "axis": [0, 1, 0],
-            "color": "#8a9aa8"
-          }
-        }
-      ]
-    },
-    {
-      "command": "add_cylinder",
-      "params": { "radius": 320, "height": 3200, "position": [-62000, 5750, 910], "axis": [0, 1, 0], "color": "#3d4a57" }
-    },
-    {
-      "command": "add_cylinder",
-      "params": { "radius": 400, "height": 3200, "position": [-34500, 5750, 9230], "axis": [0, 1, 0], "color": "#3d4a57" }
-    },
-    { "command": "add_box", "params": { "size": [1100, 900, 900], "position": [-34800, 8150.0, 9200], "color": "#1f5fa8" } },
-    {
-      "command": "add_cylinder",
-      "params": { "radius": 300, "height": 1100, "position": [-34800, 9150.0, 9200], "axis": [0, 1, 0], "color": "#1f5fa8" }
     },
     {
       "command": "add_steel_member",
@@ -1953,26 +1887,6 @@
       }
     },
     {
-      "command": "add_box",
-      "params": {
-        "size": [26779.843166082956, 3200, 60],
-        "position": [-13000.0, 5750, 7300.0],
-        "rotation": [0, -0.3666376408401143, 0],
-        "color": "#26302b"
-      },
-      "as": "CV_101"
-    },
-    { "command": "set_entity_name", "params": { "id": "$CV_101", "name": "CV-101 shredded cane feed conveyor - belt" } },
-    {
-      "command": "add_box",
-      "params": {
-        "size": [26779.843166082956, 3400, 40],
-        "position": [-13000.0, 5750, 6880.0],
-        "rotation": [0, -0.3666376408401143, 0],
-        "color": "#26302b"
-      }
-    },
-    {
       "command": "add_steel_member",
       "params": {
         "profile": "UPN200",
@@ -1980,15 +1894,6 @@
         "start": [-25500, 3970.0, 2280],
         "end": [-500, 3970.0, 11880],
         "note": "CV-101 stringer"
-      }
-    },
-    {
-      "command": "add_box",
-      "params": {
-        "size": [26779.843166082956, 30, 500],
-        "position": [-13000.0, 4090.0, 7530.0],
-        "rotation": [0, -0.3666376408401143, 0],
-        "color": "#2f6f4f"
       }
     },
     {
@@ -2000,43 +1905,6 @@
         "end": [-500, 7530.0, 11880],
         "note": "CV-101 stringer"
       }
-    },
-    {
-      "command": "add_box",
-      "params": {
-        "size": [26779.843166082956, 30, 500],
-        "position": [-13000.0, 7410.0, 7530.0],
-        "rotation": [0, -0.3666376408401143, 0],
-        "color": "#2f6f4f"
-      }
-    },
-    {
-      "repeat": { "count": 17, "as": "i" },
-      "actions": [
-        {
-          "command": "add_cylinder",
-          "params": {
-            "radius": 85,
-            "height": 3300,
-            "position": ["=-25500+(i+0.5)*1470.5882352941176", 5750, "=2500+(i+0.5)*564.7058823529412-120"],
-            "axis": [0, 1, 0],
-            "color": "#8a9aa8"
-          }
-        }
-      ]
-    },
-    {
-      "command": "add_cylinder",
-      "params": { "radius": 320, "height": 3400, "position": [-25500, 5750, 2210], "axis": [0, 1, 0], "color": "#3d4a57" }
-    },
-    {
-      "command": "add_cylinder",
-      "params": { "radius": 400, "height": 3400, "position": [-500, 5750, 11730], "axis": [0, 1, 0], "color": "#3d4a57" }
-    },
-    { "command": "add_box", "params": { "size": [1100, 900, 900], "position": [-800, 8250.0, 11700], "color": "#1f5fa8" } },
-    {
-      "command": "add_cylinder",
-      "params": { "radius": 300, "height": 1100, "position": [-800, 9250.0, 11700], "axis": [0, 1, 0], "color": "#1f5fa8" }
     },
     {
       "command": "add_steel_member",
@@ -2189,26 +2057,6 @@
       }
     },
     {
-      "command": "add_box",
-      "params": {
-        "size": [13944.174410842686, 2600, 60],
-        "position": [69400.0, 5750, 7400.0],
-        "rotation": [0, 0.1439254493882163, 0],
-        "color": "#26302b"
-      },
-      "as": "CV_102"
-    },
-    { "command": "set_entity_name", "params": { "id": "$CV_102", "name": "CV-102 bagasse conveyor to mill 1 - belt" } },
-    {
-      "command": "add_box",
-      "params": {
-        "size": [13944.174410842686, 2800, 40],
-        "position": [69400.0, 5750, 6980.0],
-        "rotation": [0, 0.1439254493882163, 0],
-        "color": "#26302b"
-      }
-    },
-    {
       "command": "add_steel_member",
       "params": {
         "profile": "UPN200",
@@ -2216,15 +2064,6 @@
         "start": [62500, 4270.0, 8180],
         "end": [76300, 4270.0, 6180],
         "note": "CV-102 stringer"
-      }
-    },
-    {
-      "command": "add_box",
-      "params": {
-        "size": [13944.174410842686, 30, 500],
-        "position": [69400.0, 4390.0, 7630.0],
-        "rotation": [0, 0.1439254493882163, 0],
-        "color": "#2f6f4f"
       }
     },
     {
@@ -2236,43 +2075,6 @@
         "end": [76300, 7230.0, 6180],
         "note": "CV-102 stringer"
       }
-    },
-    {
-      "command": "add_box",
-      "params": {
-        "size": [13944.174410842686, 30, 500],
-        "position": [69400.0, 7110.0, 7630.0],
-        "rotation": [0, 0.1439254493882163, 0],
-        "color": "#2f6f4f"
-      }
-    },
-    {
-      "repeat": { "count": 9, "as": "i" },
-      "actions": [
-        {
-          "command": "add_cylinder",
-          "params": {
-            "radius": 85,
-            "height": 2700,
-            "position": ["=62500+(i+0.5)*1533.3333333333333", 5750, "=8400+(i+0.5)*-222.22222222222223-120"],
-            "axis": [0, 1, 0],
-            "color": "#8a9aa8"
-          }
-        }
-      ]
-    },
-    {
-      "command": "add_cylinder",
-      "params": { "radius": 320, "height": 2800, "position": [62500, 5750, 8110], "axis": [0, 1, 0], "color": "#3d4a57" }
-    },
-    {
-      "command": "add_cylinder",
-      "params": { "radius": 400, "height": 2800, "position": [76300, 5750, 6030], "axis": [0, 1, 0], "color": "#3d4a57" }
-    },
-    { "command": "add_box", "params": { "size": [1100, 900, 900], "position": [76000, 7950.0, 6000], "color": "#1f5fa8" } },
-    {
-      "command": "add_cylinder",
-      "params": { "radius": 300, "height": 1100, "position": [76000, 8950.0, 6000], "axis": [0, 1, 0], "color": "#1f5fa8" }
     },
     {
       "command": "add_steel_member",
@@ -2471,26 +2273,6 @@
       "params": { "size": [3400, 6200, 900], "position": [80000, 13150, 0], "anchor": "base-center", "color": "#9aa0a6" }
     },
     {
-      "command": "add_box",
-      "params": {
-        "size": [4964.876634922563, 2600, 60],
-        "position": [84850.0, 5750, 5000.0],
-        "rotation": [0, -0.5991753229863068, 0],
-        "color": "#26302b"
-      },
-      "as": "CV_103"
-    },
-    { "command": "set_entity_name", "params": { "id": "$CV_103", "name": "CV-103 intermediate carrier - belt" } },
-    {
-      "command": "add_box",
-      "params": {
-        "size": [4964.876634922563, 2800, 40],
-        "position": [84850.0, 5750, 4580.0],
-        "rotation": [0, -0.5991753229863068, 0],
-        "color": "#26302b"
-      }
-    },
-    {
       "command": "add_steel_member",
       "params": {
         "profile": "UPN200",
@@ -2498,15 +2280,6 @@
         "start": [82800, 4270.0, 3380],
         "end": [86900, 4270.0, 6180],
         "note": "CV-103 stringer"
-      }
-    },
-    {
-      "command": "add_box",
-      "params": {
-        "size": [4964.876634922563, 30, 500],
-        "position": [84850.0, 4390.0, 5230.0],
-        "rotation": [0, -0.5991753229863068, 0],
-        "color": "#2f6f4f"
       }
     },
     {
@@ -2518,43 +2291,6 @@
         "end": [86900, 7230.0, 6180],
         "note": "CV-103 stringer"
       }
-    },
-    {
-      "command": "add_box",
-      "params": {
-        "size": [4964.876634922563, 30, 500],
-        "position": [84850.0, 7110.0, 5230.0],
-        "rotation": [0, -0.5991753229863068, 0],
-        "color": "#2f6f4f"
-      }
-    },
-    {
-      "repeat": { "count": 3, "as": "i" },
-      "actions": [
-        {
-          "command": "add_cylinder",
-          "params": {
-            "radius": 85,
-            "height": 2700,
-            "position": ["=82800+(i+0.5)*1366.6666666666667", 5750, "=3600+(i+0.5)*933.3333333333334-120"],
-            "axis": [0, 1, 0],
-            "color": "#8a9aa8"
-          }
-        }
-      ]
-    },
-    {
-      "command": "add_cylinder",
-      "params": { "radius": 320, "height": 2800, "position": [82800, 5750, 3310], "axis": [0, 1, 0], "color": "#3d4a57" }
-    },
-    {
-      "command": "add_cylinder",
-      "params": { "radius": 400, "height": 2800, "position": [86900, 5750, 6030], "axis": [0, 1, 0], "color": "#3d4a57" }
-    },
-    { "command": "add_box", "params": { "size": [1100, 900, 900], "position": [86600, 7950.0, 6000], "color": "#1f5fa8" } },
-    {
-      "command": "add_cylinder",
-      "params": { "radius": 300, "height": 1100, "position": [86600, 8950.0, 6000], "axis": [0, 1, 0], "color": "#1f5fa8" }
     },
     {
       "command": "add_box",
@@ -2663,26 +2399,6 @@
       "params": { "size": [3400, 6200, 900], "position": [90000, 13150, 0], "anchor": "base-center", "color": "#9aa0a6" }
     },
     {
-      "command": "add_box",
-      "params": {
-        "size": [10101.980003939821, 2400, 60],
-        "position": [96900.0, 5750, 6550.0],
-        "rotation": [0, -0.6237017162268915, 0],
-        "color": "#26302b"
-      },
-      "as": "CV_104"
-    },
-    { "command": "set_entity_name", "params": { "id": "$CV_104", "name": "CV-104 final bagasse conveyor to the boiler - belt" } },
-    {
-      "command": "add_box",
-      "params": {
-        "size": [10101.980003939821, 2600, 40],
-        "position": [96900.0, 5750, 6130.0],
-        "rotation": [0, -0.6237017162268915, 0],
-        "color": "#26302b"
-      }
-    },
-    {
       "command": "add_steel_member",
       "params": {
         "profile": "UPN200",
@@ -2690,15 +2406,6 @@
         "start": [92800, 4370.0, 3380],
         "end": [101000, 4370.0, 9280],
         "note": "CV-104 stringer"
-      }
-    },
-    {
-      "command": "add_box",
-      "params": {
-        "size": [10101.980003939821, 30, 500],
-        "position": [96900.0, 4490.0, 6780.0],
-        "rotation": [0, -0.6237017162268915, 0],
-        "color": "#2f6f4f"
       }
     },
     {
@@ -2710,43 +2417,6 @@
         "end": [101000, 7130.0, 9280],
         "note": "CV-104 stringer"
       }
-    },
-    {
-      "command": "add_box",
-      "params": {
-        "size": [10101.980003939821, 30, 500],
-        "position": [96900.0, 7010.0, 6780.0],
-        "rotation": [0, -0.6237017162268915, 0],
-        "color": "#2f6f4f"
-      }
-    },
-    {
-      "repeat": { "count": 6, "as": "i" },
-      "actions": [
-        {
-          "command": "add_cylinder",
-          "params": {
-            "radius": 85,
-            "height": 2500,
-            "position": ["=92800+(i+0.5)*1366.6666666666667", 5750, "=3600+(i+0.5)*983.3333333333334-120"],
-            "axis": [0, 1, 0],
-            "color": "#8a9aa8"
-          }
-        }
-      ]
-    },
-    {
-      "command": "add_cylinder",
-      "params": { "radius": 320, "height": 2600, "position": [92800, 5750, 3310], "axis": [0, 1, 0], "color": "#3d4a57" }
-    },
-    {
-      "command": "add_cylinder",
-      "params": { "radius": 400, "height": 2600, "position": [101000, 5750, 9130], "axis": [0, 1, 0], "color": "#3d4a57" }
-    },
-    { "command": "add_box", "params": { "size": [1100, 900, 900], "position": [100700, 7850.0, 9100], "color": "#1f5fa8" } },
-    {
-      "command": "add_cylinder",
-      "params": { "radius": 300, "height": 1100, "position": [100700, 8850.0, 9100], "axis": [0, 1, 0], "color": "#1f5fa8" }
     },
     {
       "command": "add_steel_member",
@@ -7367,33 +7037,6 @@
     },
     {
       "command": "add_box",
-      "params": { "size": [1800, 6600, 60], "position": [102000, 2900, 8600], "color": "#26302b", "anchor": "center" },
-      "as": "m7"
-    },
-    { "command": "set_entity_name", "params": { "id": "$m7", "name": "CV-105 bagasse cross conveyor - belt" } },
-    {
-      "command": "add_box",
-      "params": { "size": [1800, 6600, 40], "position": [102000, 2900, 8200], "color": "#26302b", "anchor": "center" }
-    },
-    {
-      "command": "add_box",
-      "params": { "size": [30, 6600, 450], "position": [101040, 2900, 8830], "color": "#2f6f4f", "anchor": "center" }
-    },
-    {
-      "command": "add_box",
-      "params": { "size": [30, 6600, 450], "position": [102960, 2900, 8830], "color": "#2f6f4f", "anchor": "center" }
-    },
-    {
-      "repeat": { "count": 5, "as": "i" },
-      "actions": [
-        {
-          "command": "add_cylinder",
-          "params": { "radius": 85, "height": 1900, "position": [102000, "=600+i*1300", 8480], "axis": [1, 0, 0], "color": "#8a9aa8" }
-        }
-      ]
-    },
-    {
-      "command": "add_box",
       "params": { "size": [200, 200, 8200], "position": [100950, 1500, 0], "color": "#5a6b7a", "anchor": "base-center" }
     },
     {
@@ -7898,33 +7541,6 @@
       ]
     },
     {
-      "command": "add_box",
-      "params": { "size": [27200, 1000, 50], "position": [97400, 59000, 1100], "color": "#26302b", "anchor": "center" },
-      "as": "m27"
-    },
-    { "command": "set_entity_name", "params": { "id": "$m27", "name": "CV-701 wet sugar belt" } },
-    {
-      "command": "add_box",
-      "params": { "size": [27200, 1000, 40], "position": [97400, 59000, 750], "color": "#26302b", "anchor": "center" }
-    },
-    {
-      "command": "add_box",
-      "params": { "size": [27200, 30, 300], "position": [97400, 58440, 1250], "color": "#2f6f4f", "anchor": "center" }
-    },
-    {
-      "command": "add_box",
-      "params": { "size": [27200, 30, 300], "position": [97400, 59560, 1250], "color": "#2f6f4f", "anchor": "center" }
-    },
-    {
-      "repeat": { "count": 18, "as": "i" },
-      "actions": [
-        {
-          "command": "add_cylinder",
-          "params": { "radius": 70, "height": 1100, "position": ["=84500+i*1500", 59000, 1010], "axis": [0, 1, 0], "color": "#8a9aa8" }
-        }
-      ]
-    },
-    {
       "repeat": { "count": 9, "as": "i" },
       "actions": [
         {
@@ -7932,21 +7548,6 @@
           "params": { "size": [150, 1300, 700], "position": ["=85500+i*3000", 59000, 0], "anchor": "base-center", "color": "#5a6b7a" }
         }
       ]
-    },
-    {
-      "command": "add_cylinder",
-      "params": {
-        "radius": 300,
-        "height": 1200,
-        "position": [111000, 59000, 820],
-        "color": "#3d4a57",
-        "anchor": "center",
-        "axis": [0, 1, 0]
-      }
-    },
-    {
-      "command": "add_box",
-      "params": { "size": [800, 700, 700], "position": [110800, 60100, 820], "color": "#1f5fa8", "anchor": "center" }
     },
     {
       "command": "add_box",

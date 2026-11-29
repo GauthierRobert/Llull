@@ -26,6 +26,7 @@ Each person works alone on one machine, then fills in the form at the end of thi
 
    ```bash
    llull run docs/demo/sugar-factory/plant-1-equipment-steel.plan.json --app
+   llull run docs/demo/sugar-factory/plant-1b-conveyors.plan.json --app
    llull run docs/demo/sugar-factory/plant-2-piping-pid.plan.json --app
    ```
 

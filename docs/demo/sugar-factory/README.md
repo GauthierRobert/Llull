@@ -7,8 +7,9 @@ layout are assumptions of the author, and every result llull reports stays "revi
 
 | File                                | What it builds                                                                                                         |
 | ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `plant-1-equipment-steel.plan.json` | Stage 1: catalogue and specs, equipment, structures, platforms, machinery detail (828 plan steps)                      |
-| `plant-2-piping-pid.plan.json`      | Stage 2, applied on the stage 1 document: routed piping, supports, stress model, P&IDs (470 plan steps)                |
+| `plant-1-equipment-steel.plan.json` | Stage 1: catalogue and specs, equipment, structures, platforms, machinery detail (764 plan steps)                      |
+| `plant-1b-conveyors.plan.json`      | Stage 1b, applied on the stage 1 document: the seven belt conveyors in detail (341 plan steps)                         |
+| `plant-2-piping-pid.plan.json`      | Stage 2, applied on the stage 1b document: routed piping, supports, stress model, P&IDs (470 plan steps)               |
 | `plant-3-classification.plan.json`  | Stage 3, applied on the stage 2 document: plant hierarchy, classes and tags of the 46 equipment items (IFC4X3 classes) |
 | `bracket-fea.plan.json`             | A welded platform bracket with a static analysis set-up (mesh and solve are separate commands, see below)              |
 | `bracket-topology.plan.json`        | A design space with a topology study for the same kind of bracket                                                      |
@@ -19,6 +20,7 @@ To evaluate llull on this model with real engineers, use the pilot kit: [`PILOT.
 
 ```bash
 node server/bin/llull.cjs run docs/demo/sugar-factory/plant-1-equipment-steel.plan.json --doc sugar.llull.json   # or --app with the desktop app open
+node server/bin/llull.cjs run docs/demo/sugar-factory/plant-1b-conveyors.plan.json --doc sugar.llull.json
 node server/bin/llull.cjs run docs/demo/sugar-factory/plant-2-piping-pid.plan.json --doc sugar.llull.json       # a plan holds at most 1000 steps, hence several files
 node server/bin/llull.cjs run docs/demo/sugar-factory/plant-3-classification.plan.json --doc sugar.llull.json  # classifies the equipment: IfcTank / IfcPump / IfcHeatExchanger in export_ifc schema=IFC4X3_ADD2
 node server/bin/llull.cjs check_clashes --doc sugar.llull.json
@@ -39,8 +41,13 @@ node server/bin/llull.cjs render_fea_results analysisId=an-15.1 field=von_mises 
 ## What is in the plant
 
 - Cane diffuser `DF-101` (62 m x 11.5 m, 1,500 t operating weight assumed) on a braced steel support with five column lines,
-  14 stage hoppers, operating platform and stair, lifting drum; two dewatering mills (housings, rolls, drives, chutes) and belt
-  conveyors with stringers, trestles, idlers and head drives, a cane shredder.
+  14 stage hoppers, operating platform and stair, lifting drum; two dewatering mills (housings, rolls, drives, chutes) and a
+  cane shredder.
+- Seven belt conveyors (CV-100 to CV-105, CV-701) on stringers and trestle bents: belt troughed at 35 degrees on three-roll
+  carrying idlers, flattened over transition lengths at the pulleys, impact idlers and skirt boards with rubber seals in the
+  loading zone, return strand on return idlers; tail pulley with screw take-ups, bearings and nip guards; rubber-lagged head
+  pulley with snub pulley and primary / secondary belt cleaners; shaft-mounted drive (gearbox, coupling, motor) on a drive
+  platform; head hood and discharge chute; walkway with grating, brackets and guard-rail on the elevated runs.
 - 14 stage recirculation loops routed on the spec: suction from the hopper nozzle with a gate valve, pump, discharge riser with a
   gate and a check valve up to the distribution pipe over the bed; posts, shoes, riser anchors and guides.
 - Five-effect evaporation station: parametric vessels with nozzles, ring platforms, vapour ducts, three juice heaters, barometric
