@@ -5,17 +5,19 @@
  */
 
 import { type CadDocument, type Entity, type InstanceEntity, type Vec3 } from '../../model/types';
-import type { ColourProfile } from '../../model/display';
+import type { ColourProfile, ColourRule } from '../../model/display';
 import type { SectionBox, ViewpointVisibility } from '../../model/review';
 import { z } from '../schema';
 import { orderedEntities } from '../entity/entityOps';
 import { dot3 } from '../../lib/vec3';
 import type { ExecutionContext } from '../types';
 import { recolouredEntity, resolveEntityColour } from '../../geometry/materialClasses';
-import { isSelectableRef } from '../../geometry/instanceArrays';
+import { decodedTransforms, isSelectableRef } from '../../geometry/instanceArrays';
+import { instanceMemberId, parseInstanceMemberId } from '../../model/instanceArray';
 import { instanceArrayMemberCount } from '../../geometry/instanceArrayScene';
 import { evaluateProfile } from '../display/displayModel';
 import { hexRgb } from './frames';
+import { memberProfile, type MemberProfile } from './memberProfile';
 import type { CutSpec } from './types';
 
 export const reviewParams = {
@@ -194,39 +196,108 @@ function dimmed(colour: string, background: readonly number[]): string {
     .join('')}`;
 }
 
-/**
- * Viewpoint visibility and review dimming for the members of instance arrays, by member id.
- * @invariant a member is shown when `exceptions.has(id) !== defaultVisible` (as an entity); a member outside the highlight set is dimmed;
- *   colour profiles are not applied to members; the explicit exception ids that hide members are listed, the rest only counted
- */
-function styleMembers(
-  scene: CadDocument,
-  style: ReviewStyle,
-  backgroundRgb: readonly number[],
-): {
+interface MemberStyle {
   view: ((member: InstanceEntity) => InstanceEntity | null) | undefined;
   shown: ((id: string) => boolean) | undefined;
   hiddenCount: number;
   hiddenListed: string[];
-} {
-  const { visibility, highlight } = style;
-  const total = instanceArrayMemberCount(scene);
-  if (total === 0 || (visibility === null && highlight === null))
-    return { view: undefined, shown: undefined, hiddenCount: 0, hiddenListed: [] };
+  /** Members each rule coloured (not hidden), by rule id. */
+  ruleCounts: Map<string, number>;
+  /** False when a rule of the profile tests a property members do not have. */
+  covered: boolean;
+}
+
+/**
+ * Viewpoint visibility, profile rules and review dimming for the members of instance arrays, by member id.
+ * @invariant a member is shown when `exceptions.has(id) !== defaultVisible` (as an entity), then a hidden rule removes it, a matching rule / the profile default
+ *   colours it and a member outside the highlight set is dimmed (the order of an entity); only the explicit exception ids that hide members are listed, the rest only counted
+ */
+function styleMembers(scene: CadDocument, style: ReviewStyle, backgroundRgb: readonly number[]): MemberStyle {
+  const { visibility, highlight, profile } = style;
+  const none: MemberStyle = { view: undefined, shown: undefined, hiddenCount: 0, hiddenListed: [], ruleCounts: new Map(), covered: true };
+  if (instanceArrayMemberCount(scene) === 0 || (visibility === null && highlight === null && profile === null)) return none;
   const exceptions = new Set(visibility?.exceptions ?? []);
-  const memberExceptions = [...exceptions].filter((id) => !Object.hasOwn(scene.entities, id) && isSelectableRef(scene, id));
   const defaultVisible = visibility?.defaultVisible ?? true;
-  return {
-    shown: visibility === null ? undefined : (id) => exceptions.has(id) !== defaultVisible,
-    view: (member) => {
-      if (visibility !== null && exceptions.has(member.id) === defaultVisible) return null;
-      if (highlight === null || highlight.has(member.id)) return member;
-      const { materialId: _material, ...rest } = member;
-      return { ...rest, color: dimmed(member.color, backgroundRgb) };
-    },
-    hiddenCount: visibility === null ? 0 : defaultVisible ? memberExceptions.length : total - memberExceptions.length,
-    hiddenListed: defaultVisible ? memberExceptions : [],
+  const memberExceptions = [...exceptions].filter((id) => !Object.hasOwn(scene.entities, id) && isSelectableRef(scene, id));
+  const profileOfMembers = profile === null ? null : memberProfile(scene, profile);
+  const visibilityHides = (id: string): boolean => visibility !== null && exceptions.has(id) === defaultVisible;
+  const ruleHides = (id: string): boolean => {
+    const at = parseInstanceMemberId(id);
+    const array = at === null ? undefined : (scene.instanceArrays ?? {})[at.arrayId];
+    return (
+      profileOfMembers !== null &&
+      at !== null &&
+      array !== undefined &&
+      profileOfMembers.ruleOf(array, at.index)?.appearance.hidden === true
+    );
   };
+  const tally = tallyMembers(scene, exceptions, defaultVisible, visibility !== null, profileOfMembers);
+  const hidesByRule = profile?.rules.some((rule) => rule.appearance.hidden === true) === true;
+  return {
+    ...tally,
+    shown: visibility === null && !hidesByRule ? undefined : (id) => !visibilityHides(id) && !ruleHides(id),
+    view: (member) => {
+      if (visibilityHides(member.id)) return null;
+      const at = parseInstanceMemberId(member.id);
+      const array = at === null ? undefined : (scene.instanceArrays ?? {})[at.arrayId];
+      const rule = profileOfMembers === null || at === null || array === undefined ? null : profileOfMembers.ruleOf(array, at.index);
+      if (rule?.appearance.hidden === true) return null;
+      const colour =
+        profile === null
+          ? null
+          : resolveEntityColour(scene.display, member, rule === null ? null : rule.appearance.colour, profile.defaultColour);
+      const coloured = colour === null ? member : (recolouredEntity(member, colour) as InstanceEntity);
+      if (highlight === null || highlight.has(member.id)) return coloured;
+      const { materialId: _material, ...rest } = coloured;
+      return { ...rest, color: dimmed(coloured.color, backgroundRgb) };
+    },
+    hiddenListed: defaultVisible ? memberExceptions : [],
+    covered: profileOfMembers?.covered ?? true,
+  };
+}
+
+/** Per array: how many members the viewpoint and the hidden rules remove, and how many each rule colours (one pass per array, member by member only for an `id` rule). */
+function tallyMembers(
+  scene: CadDocument,
+  exceptions: ReadonlySet<string>,
+  defaultVisible: boolean,
+  hasVisibility: boolean,
+  members: MemberProfile | null,
+): Pick<MemberStyle, 'hiddenCount' | 'ruleCounts'> {
+  const inArray = new Map<string, number>();
+  for (const id of exceptions) {
+    const at = parseInstanceMemberId(id);
+    if (at !== null && !Object.hasOwn(scene.entities, id) && isSelectableRef(scene, id))
+      inArray.set(at.arrayId, (inArray.get(at.arrayId) ?? 0) + 1);
+  }
+  const ruleCounts = new Map<string, number>();
+  let hiddenCount = 0;
+  const count = (rule: ColourRule | null, by: number): void => {
+    if (rule !== null && rule.appearance.hidden !== true) ruleCounts.set(rule.id, (ruleCounts.get(rule.id) ?? 0) + by);
+  };
+  for (const array of Object.values(scene.instanceArrays ?? {})) {
+    if (decodedTransforms(array) === null) continue;
+    const listed = inArray.get(array.id) ?? 0;
+    const byViewpoint = !hasVisibility ? 0 : defaultVisible ? listed : array.count - listed;
+    if (members === null || !members.perMember) {
+      const rule = members === null ? null : members.ruleOf(array, 0);
+      if (rule?.appearance.hidden === true) hiddenCount += array.count;
+      else {
+        hiddenCount += byViewpoint;
+        count(rule, array.count - byViewpoint);
+      }
+      continue;
+    }
+    for (let index = 0; index < array.count; index++) {
+      if (hasVisibility && exceptions.has(instanceMemberId(array.id, index)) === defaultVisible) hiddenCount += 1;
+      else {
+        const rule = members.ruleOf(array, index);
+        if (rule?.appearance.hidden === true) hiddenCount += 1;
+        else count(rule, 1);
+      }
+    }
+  }
+  return { hiddenCount, ruleCounts };
 }
 
 /**
@@ -266,6 +337,7 @@ export function applyReviewStyle(
     order.push(id);
   }
   const memberStyle = styleMembers(scene, style, backgroundRgb);
+  for (const [ruleId, members] of memberStyle.ruleCounts) counts.set(ruleId, (counts.get(ruleId) ?? 0) + members);
   const hiddenEntityIds = all.filter((id) => hidden.has(id));
   const hiddenIds = [...hiddenEntityIds, ...memberStyle.hiddenListed];
   const hiddenTotal = hiddenEntityIds.length + memberStyle.hiddenCount;
@@ -278,8 +350,10 @@ export function applyReviewStyle(
   const parts: string[] = [];
   if (profile !== null) parts.push(`profile ${profile.id}: ${[...counts.values()].reduce((a, b) => a + b, 0)} coloured`);
   if (hiddenTotal > 0) parts.push(`${hiddenTotal} hidden`);
-  if (profile !== null && instanceArrayMemberCount(scene) > 0)
-    parts.push('profile colours and hidden rules are not applied to instance-array members');
+  if (profile !== null && !memberStyle.covered && instanceArrayMemberCount(scene) > 0)
+    parts.push(
+      'profile rules on properties other than id, kind, layer, component, material and material class do not match instance-array members',
+    );
   if (highlight !== null) parts.push(`${highlight.size} highlighted`);
   return {
     scene: { ...scene, entities, order },

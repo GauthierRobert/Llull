@@ -464,15 +464,14 @@ describe('render passes act on array members like on explicit instances', () => 
     );
   });
 
-  it('says that colour profiles do not reach array members', () => {
+  it('colour profiles reach array members: no "not applied" note (rules on plugin-only properties are noted in instanceArrayReviewStyle.test.ts)', () => {
     let doc = apply(arrayDoc(), 'define_colour_profile', {
       id: 'by-kind',
       name: 'By kind',
       rules: [{ id: 'boxes', when: { property: 'kind', equals: 'instance' }, colour: '#336699', legend: 'Instances' }],
     });
     doc = apply(doc, 'set_active_colour_profile', { profileId: 'by-kind' });
-    expect(ok(doc, 'render_view', base).summary).toContain('profile colours and hidden rules are not applied to instance-array members');
-    expect(ok(arrayDoc(), 'render_view', base).summary).not.toContain('not applied to instance-array members');
+    expect(ok(doc, 'render_view', base).summary).not.toContain('instance-array members');
   });
 
   it('caps the skipped list and reports the full count; the polygon total counts every skipped member', () => {
