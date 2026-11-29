@@ -68,7 +68,14 @@ const render = (overlays: object, extra: object = {}, document: CadDocument = do
   execute(document, 'render_animation', { ...base, ...extra, overlays });
 
 beforeAll(() => {
-  run = execute(doc, 'simulate_motion', { duration: DURATION, timestep: 1e-4, sampleRate: 1e4, detail: 'poses', energy: true }).data as Run;
+  run = execute(doc, 'simulate_motion', {
+    duration: DURATION,
+    timestep: 1e-4,
+    sampleRate: 1e4,
+    detail: 'poses',
+    driveSeries: true,
+    energy: true,
+  }).data as Run;
   video = render({
     readouts: [
       'm_re40.current',
@@ -161,24 +168,81 @@ describe('drive readouts (VC-MOV-26, TR-MOV-18)', () => {
     expect(result.summary).toContain('windingTemperature');
   });
 
-  it('simulate_motion runs once (readouts, plot and ledger share the run) plus the truth check', () => {
+  it('simulate_motion runs once for the source and check_motion_truth once for the badge', () => {
     const baseContext = defaultContext();
-    let simulations = 0;
+    const calls: Record<string, number> = {};
     const counting: ExecutionContext = {
       ...baseContext,
       registry: (name) => {
         const found = baseContext.registry(name);
-        if (name !== 'simulate_motion' || found === undefined) return found;
-        return { ...found, run: (d, p, c) => ((simulations += 1), found.run(d, p, c)) };
+        if (found === undefined) return found;
+        return { ...found, run: (d, p, c) => ((calls[name] = (calls[name] ?? 0) + 1), found.run(d, p, c)) };
       },
     };
     execute(
       doc,
       'render_animation',
-      { ...base, overlays: { readouts: ['m_re40.current', 'ledger.copper'], plot: { quantities: ['m_re40.torque'] } } },
+      { ...base, overlays: { readouts: ['m_re40.current', 'ledger.copper'], plot: { quantities: ['m_re40.torque'] }, truth: true } },
       counting,
     );
-    expect(simulations).toBe(1);
+    expect(calls['simulate_motion']).toBe(1);
+    expect(calls['check_motion_truth']).toBe(1);
+  });
+
+  it('asks simulate_motion for drive series only when a drive or ledger id needs them, and passes ambientC', () => {
+    const baseContext = defaultContext();
+    const seen: Record<string, unknown>[] = [];
+    const spying: ExecutionContext = {
+      ...baseContext,
+      registry: (name) => {
+        const found = baseContext.registry(name);
+        if (name !== 'simulate_motion' || found === undefined) return found;
+        return { ...found, run: (d, p, c) => (seen.push(p as Record<string, unknown>), found.run(d, p, c)) };
+      },
+    };
+    const short = { kind: 'simulation', duration: 0.1, timestep: 1e-4, ambientC: 40 };
+    execute(doc, 'render_animation', { ...base, source: short, overlays: { readouts: ['j_load'] } }, spying);
+    execute(doc, 'render_animation', { ...base, source: short, overlays: { readouts: ['m_re40.windingTemperature'] } }, spying);
+    expect(seen[0]).not.toHaveProperty('driveSeries');
+    expect(seen[1]).toMatchObject({ driveSeries: true, ambientC: 40 });
+    const plain = execute(doc, 'simulate_motion', { duration: 0.1, timestep: 1e-4, detail: 'poses' }).data as Run;
+    expect(plain.drives['m_re40']?.series).toBeUndefined();
+    const warm = execute(doc, 'simulate_motion', { duration: 0.1, timestep: 1e-4, detail: 'poses', driveSeries: true, ambientC: 40 })
+      .data as Run;
+    expect(warm.drives['m_re40']?.series['windingC']?.[0]).toBe(40);
+    expect(warm.drives['m_re40']?.limits['ambientC']).toBe(40);
+  });
+
+  it('is MOV_SOURCE_FAILED, document unchanged, without simulate_motion or with a run that recorded no poses', () => {
+    const baseContext = defaultContext();
+    const overlays = { readouts: ['j_load'] };
+    const none: ExecutionContext = {
+      ...baseContext,
+      registry: (name) => (name === 'simulate_motion' ? undefined : baseContext.registry(name)),
+    };
+    const missing = execute(doc, 'render_animation', { ...base, overlays }, none);
+    expect(missing.document).toBe(doc);
+    expect(missing.summary).toContain('MOV_SOURCE_FAILED');
+    const empty: ExecutionContext = {
+      ...baseContext,
+      registry: (name) => {
+        const found = baseContext.registry(name);
+        return name === 'simulate_motion' && found !== undefined
+          ? {
+              ...found,
+              run: (d) => ({
+                document: d,
+                summary: 'stub',
+                affected: [],
+                data: { poses: { times: [], bodies: {} }, series: { times: [], jointPosition: {} } },
+              }),
+            }
+          : found;
+      },
+    };
+    const stubbed = execute(doc, 'render_animation', { ...base, overlays }, empty);
+    expect(stubbed.document).toBe(doc);
+    expect(stubbed.summary).toContain('MOV_SOURCE_FAILED');
   });
 });
 

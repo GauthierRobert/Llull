@@ -48,6 +48,7 @@ interface QuantitySeries {
 export interface SimulationSourceInput {
   readonly duration: number;
   readonly timestep?: number | undefined;
+  readonly ambientC?: number | undefined;
   readonly playbackRate: number;
   readonly fps: number;
   readonly frames: number;
@@ -97,6 +98,8 @@ export function simulationSource(
       duration: input.duration,
       detail: 'poses',
       sampleRate,
+      ...(unionIds.some((id) => driveRefOf(id, motors) !== null) ? { driveSeries: true } : {}),
+      ...(input.ambientC === undefined ? {} : { ambientC: input.ambientC }),
       ...(unionIds.some((id) => id.startsWith('ledger.')) ? { energy: true } : {}),
       ...(input.timestep === undefined ? {} : { timestep: input.timestep }),
     },

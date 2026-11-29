@@ -44,6 +44,8 @@ export interface SimulateParams {
   readonly reactions?: ReactionMode | undefined;
   readonly energy?: boolean | undefined;
   readonly crankAxis?: string | undefined;
+  readonly driveSeries?: boolean | undefined;
+  readonly ambientC?: number | undefined;
 }
 
 type Success = {
@@ -295,7 +297,8 @@ function reportRun(plan: Plan, attempt: Success, halvings: number): CommandResul
           trace,
           base.energy,
           timestep,
-          params.detail === 'drives' || params.detail === 'poses',
+          params.detail === 'drives' || (params.detail === 'poses' && params.driveSeries === true),
+          params.ambientC,
         )
       : null;
   const residual = trace.loopResidual ?? 0;

@@ -1,5 +1,6 @@
 /** size_drive: can this motor do this duty cycle? RMS, peak and thermal demand against the datasheet, the limiting factor, and a gear-ratio sweep. */
 
+import { DEFAULT_MOTOR_AMBIENT_C } from '../sim/actuators/thermal';
 import type { CadDocument } from '@core/model/types';
 import type { CommandResult, ExecutionContext } from '@core/commands/types';
 import { defineCommand, z } from '@core/commands/schema';
@@ -19,7 +20,6 @@ const NAME = 'size_drive';
 const MAX_SWEEP = 12;
 /** Named defaults of the documented parameters: the headroom a factor must keep, the ambient of the thermal network, the step when no drive gives one (s). */
 const DEFAULT_MARGIN = 0.2;
-const DEFAULT_AMBIENT_C = 25;
 const DEFAULT_STEP = 1e-3;
 
 /** One row of the ratio sweep: the sizing of the duty cycle at a reduction (motor turns per output turn). */
@@ -258,7 +258,7 @@ export const sizeDrive = defineCommand({
         'Check set_motor_drive and that the motor joint moves.',
       );
     const margin = params.margin === undefined ? DEFAULT_MARGIN : params.margin;
-    const ambientC = params.ambientC === undefined ? DEFAULT_AMBIENT_C : params.ambientC;
+    const ambientC = params.ambientC === undefined ? DEFAULT_MOTOR_AMBIENT_C : params.ambientC;
     const sized = sizingOf(motor, driveRun, ambientC, margin);
     if (sized === null)
       return reject('DRV_SOURCE_FAILED', 'the run recorded fewer than two samples of the drive', 'Raise `duration` or `sampleRate`.');

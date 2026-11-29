@@ -48,10 +48,27 @@ describe('plotStripOf', () => {
       durationS: 5000,
     });
     const curve = strip.at(10).strokes.find((stroke) => stroke.halfWidth === 1.1);
-    expect(curve?.points.length).toBeLessThanOrEqual(4 * (strip.right - strip.left));
+    expect(curve?.points.length).toBeLessThanOrEqual(4 * (strip.right - strip.left + 1));
+    const ys = curve?.points.map((p) => p[1]) ?? [];
+    expect(Math.max(...ys) - Math.min(...ys)).toBeGreaterThan(0);
     const pixels = plotStripPixels(strip.at(10), 100, 60, [0, 0, 0], rasterScenePixels);
     expect(pixels).toHaveLength(100 * 60 * 4);
     expect(pixels.filter((_, i) => i % 4 === 3).every((alpha) => alpha === 255)).toBe(true);
+  });
+
+  it('keeps a one-sample spike inside a pixel column', () => {
+    const times = Array.from({ length: 2000 }, (_, k) => k);
+    const values = times.map((k) => (k === 777 ? 100 : 0));
+    const strip = plotStripOf({
+      width: 100,
+      heightPx: 60,
+      font: null,
+      series: [{ id: 's', unit: 'u', times, values, limits: [] }],
+      durationS: 2000,
+    });
+    const curve = strip.at(0).strokes.find((stroke) => stroke.halfWidth === 1.1);
+    const ys = curve?.points.map((p) => p[1]) ?? [];
+    expect(Math.min(...ys)).toBeLessThan(Math.max(...ys) - 5);
   });
 
   it('gives a flat series a band, and an empty set of series an empty strip', () => {

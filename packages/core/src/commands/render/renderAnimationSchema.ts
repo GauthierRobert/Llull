@@ -15,6 +15,14 @@ const sourceSchema = z.discriminatedUnion('kind', [
       .describe(
         "Integration step in seconds (as simulate_motion). Default: simulate_motion's own rule. Every step is recorded while the run fits 6001 samples.",
       ),
+    ambientC: z
+      .number()
+      .min(-60)
+      .max(150)
+      .optional()
+      .describe(
+        'Ambient temperature the windingTemperature readout / plot starts from, C (as simulate_motion and plot_simulation). Default 25.',
+      ),
     playbackRate: z
       .number()
       .positive()
@@ -170,7 +178,7 @@ export const renderAnimationParams = z.object({
         .max(8)
         .optional()
         .describe(
-          'Up to 8 quantities shown as "name = value unit" bottom left and listed in data.timeline[k].readouts: simulation: joint ids (deg or document units), rigid body ids (their centre of mass as id.x, id.y, id.z), drive quantities "<motorId>.<quantity>" with quantity current (A), voltage (V), torque (N·m on the driven joint), shaftTorque (N·m), speed (rpm at the shaft), power (W electrical), mechanicalPower (W) or windingTemperature (C, thermal network from 25 C ambient; motors with thermal data) for a datasheet motor with a drive, and cumulative energy "ledger.<kind>" (J: copper, electrical_input, transmission_loss, … or "ledger.<element>/<kind>"; sums the elements of that kind). Unknown ids are MOV_UNKNOWN_ID; sweep: joint ids and parameter names; clips: clip ids (animate).',
+          'Up to 8 quantities shown as "name = value unit" bottom left and listed in data.timeline[k].readouts: simulation: joint ids (deg or document units), rigid body ids (their centre of mass as id.x, id.y, id.z), drive quantities "<motorId>.<quantity>" with quantity current (A), voltage (V), torque (N·m on the driven joint), shaftTorque (N·m), speed (rpm at the shaft), power (W electrical), mechanicalPower (W) or windingTemperature (C, thermal network from the source ambientC, default 25 C; motors with thermal data) for a datasheet motor with a drive, and cumulative energy "ledger.<kind>" (J: copper, electrical_input, transmission_loss, … or "ledger.<element>/<kind>"; sums the elements of that kind). Unknown ids are MOV_UNKNOWN_ID; sweep: joint ids and parameter names; clips: clip ids (animate).',
         ),
       plot: z
         .object({
@@ -185,7 +193,7 @@ export const renderAnimationParams = z.object({
             .number()
             .optional()
             .describe(
-              'Strip height in pixels, default 160, even, clamped to [40, 40 % of the frame height]. The canvas grows by this height (data.height includes it).',
+              'Strip height in pixels, default 160, even, clamped to between min(40 px, 40 % of the frame height) and 40 % of the frame height, so a frame under 100 px tall gets a strip under 40 px. The canvas grows by this height (data.height includes it).',
             ),
         })
         .optional()

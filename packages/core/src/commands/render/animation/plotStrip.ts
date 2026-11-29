@@ -27,8 +27,6 @@ const CURVES: readonly Rgb[] = [
 ];
 /** Margin around the bands and the label column to the left of the time axis, px. */
 const MARGIN = 6;
-/** At most this many polyline points per pixel column (min / max kept by the stride rule below). */
-const POINTS_PER_PIXEL = 4;
 
 export interface PlotBand {
   readonly id: string;
@@ -64,11 +62,28 @@ const rectangle = (left: number, top: number, right: number, bottom: number): Ve
   [left, bottom],
 ];
 
-/** At most `limit` points of `points`, evenly strided, first and last kept. */
-function thinned<T>(points: readonly T[], limit: number): T[] {
-  if (points.length <= limit) return [...points];
-  const stride = (points.length - 1) / (limit - 1);
-  return Array.from({ length: limit }, (_, i) => points[Math.round(i * stride)] as T);
+/**
+ * Per pixel column (x rounded to a whole pixel) the first, lowest, highest and last point, in time order: at most 4 points per column and no spike
+ * lost. Deterministic (ties keep the earlier point).
+ */
+function decimated(points: readonly Vec2[]): Vec2[] {
+  const out: Vec2[] = [];
+  let i = 0;
+  while (i < points.length) {
+    const column = Math.round(points[i]?.[0] ?? 0);
+    let end = i;
+    while (end + 1 < points.length && Math.round(points[end + 1]?.[0] ?? 0) === column) end += 1;
+    const run = points.slice(i, end + 1);
+    const lowest = run.reduce((best, p) => (p[1] < best[1] ? p : best));
+    const highest = run.reduce((best, p) => (p[1] > best[1] ? p : best));
+    const kept = new Set<Vec2>([run[0] as Vec2, lowest, highest, run[run.length - 1] as Vec2]);
+    appendAll(
+      out,
+      run.filter((p) => kept.has(p)),
+    );
+    i = end + 1;
+  }
+  return out;
 }
 
 const bandOf = (series: PlotSeries): PlotBand => {
@@ -129,12 +144,7 @@ export function plotStripOf(input: PlotStripInput): PlotStrip {
     }
     const points = entry.times.map((t, k): Vec2 => [cursorX(t), yOf(entry.values[k] ?? 0)]);
     const color = CURVES[i % CURVES.length] ?? INK;
-    strokes.push({
-      color,
-      z: OVERLAY_Z.ring,
-      halfWidth: 1.1,
-      points: thinned(points, Math.max(2, Math.round((right - left) * POINTS_PER_PIXEL))),
-    });
+    strokes.push({ color, z: OVERLAY_Z.ring, halfWidth: 1.1, points: decimated(points) });
     const limits = band.limits.map((limit) => `${limit.label} ${significantNumber(limit.value, 4)}`).join(', ');
     const head = `${band.id} (${band.unit})  ${significantNumber(band.min, 4)} .. ${significantNumber(band.max, 4)}`;
     text(limits === '' ? head : `${head}  limits: ${limits}`, left, y0 + cap, 'left', head);

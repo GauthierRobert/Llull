@@ -215,7 +215,12 @@ function makeSource(
   const { playbackRate, frames } = budget;
   switch (source.kind) {
     case 'simulation':
-      return simulationSource(doc, { duration: source.duration, timestep: source.timestep, playbackRate, fps, frames }, ids, ctx);
+      return simulationSource(
+        doc,
+        { duration: source.duration, timestep: source.timestep, ambientC: source.ambientC, playbackRate, fps, frames },
+        ids,
+        ctx,
+      );
     case 'sweep':
       return sweepSource(
         doc,
@@ -395,7 +400,7 @@ function drivePanelsOf(doc: CadDocument, params: Params, input: PanelInput): Pan
   if (out.plotPx > 0 && out.plotPx !== out.plotAskedPx)
     warnings.push({
       code: 'MOV_PLOT_HEIGHT_CLAMPED',
-      message: `plot heightPx ${out.plotAskedPx} was set to ${out.plotPx}: even, between ${MIN_PLOT_PX} and ${MAX_PLOT_FRACTION * 100} % of the frame height ${height}`,
+      message: `plot heightPx ${out.plotAskedPx} was set to ${out.plotPx}: even, between min(${MIN_PLOT_PX} px, ${MAX_PLOT_FRACTION * 100} % of the frame height) and ${MAX_PLOT_FRACTION * 100} % of the frame height ${height}`,
     });
   const truth =
     params.overlays?.truth === true && source.kind === 'simulation' ? truthOf(doc, source.duration, source.timestep, ctx) : null;
