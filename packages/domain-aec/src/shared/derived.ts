@@ -4,6 +4,7 @@
  */
 
 import type { CadDocument, Entity, Layer } from '@core/model/types';
+import { isSelectableRef } from '@core/geometry/instanceArrays';
 import type { DocumentExtension } from '@core/plugins/plugin';
 import { isRecord } from '@lib/isRecord';
 
@@ -57,7 +58,7 @@ export function regenerateOwned<T extends { readonly id: string; readonly entity
     owners[owner.id] = { ...owner, entityIds: generated.map((entity) => entity.id) };
   }
   const { layers, layerOrder } = ensureLayerIds(doc.layers, doc.layerOrder, usedLayers, colors);
-  const selection = doc.selection.filter((id) => entities[id] !== undefined);
+  const selection = doc.selection.filter((id) => isSelectableRef({ entities, instanceArrays: doc.instanceArrays }, id));
   return { parts: { entities, order, layers, layerOrder, selection }, owners };
 }
 
@@ -70,7 +71,7 @@ export function mergeRestored(
   const present = savedOrder.filter((id) => id in regenerated.entities);
   const placed = new Set(present);
   const order = [...present, ...regenerated.order.filter((id) => !placed.has(id))];
-  const selection = Array.isArray(raw['selection']) ? (raw['selection'] as string[]).filter((id) => id in regenerated.entities) : [];
+  const selection = Array.isArray(raw['selection']) ? (raw['selection'] as string[]).filter((id) => isSelectableRef(regenerated, id)) : [];
   const savedKeys = isRecord(raw['entities']) ? Object.keys(raw['entities']).filter((id) => id in regenerated.entities) : [];
   const entities = Object.fromEntries(
     [...new Set([...savedKeys, ...Object.keys(regenerated.entities)])].map((id) => [id, regenerated.entities[id]]),

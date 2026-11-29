@@ -110,3 +110,8 @@
   align-items: center;
   gap: var(--space-1);
 }
+
+.link-row__members {
+  flex: 1 1 100%;
+  font-size: var(--font-size-sm, 12px);
+}

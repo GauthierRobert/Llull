@@ -211,10 +211,11 @@ export function Entities(): React.ReactElement {
     [document.instanceArrays, layers, hiddenLayerIds],
   );
   const handleMemberPick = useCallback(
-    (_memberId: string, additive: boolean): void => {
-      if (!additive) select([]);
+    (memberId: string, additive: boolean): void => {
+      if (additive) toggleSelection(memberId);
+      else select([memberId]);
     },
-    [select],
+    [select, toggleSelection],
   );
 
   // Active exploded view: drawn positions are shifted here (render transform only; the document placements are untouched).

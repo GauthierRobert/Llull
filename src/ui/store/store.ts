@@ -12,6 +12,7 @@ import type { CadStoreState, DispatchOptions, LiveStatus } from './storeTypes';
 import { type LiveCommandEvent, type LiveSnapshotEvent, applyLiveCommand, documentHash } from '@protocol/liveSync';
 import { reuseUnchanged } from './reuseUnchanged';
 import { execute } from '@core/commands/registry';
+import { isSelectableRef } from '@core/geometry/instanceArrays';
 import { withFailureTracking } from '@ui/report/failureStore';
 import { preserveOfflineEdits } from './offlineEdits';
 import { refreshBackendKernelStatus } from '@ui/services/backendKernel';
@@ -19,7 +20,7 @@ import { refreshBackendKernelStatus } from '@ui/services/backendKernel';
 /** Selection survives a document replacement, minus ids that no longer exist. */
 const withLocalSelection = (doc: CadDocument, selection: readonly EntityId[]): CadDocument => ({
   ...doc,
-  selection: selection.filter((id) => id in doc.entities),
+  selection: selection.filter((id) => isSelectableRef(doc, id)),
 });
 
 /** The backend's history flags carried by a live event (both optional on the wire: absent leaves the store's flags as they are). */

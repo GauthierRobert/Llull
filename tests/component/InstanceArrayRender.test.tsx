@@ -6,7 +6,9 @@ import { execute } from '@core/commands/registry';
 import { decodedTransforms } from '@core/geometry/instanceArrays';
 import { instanceMemberId } from '@core/model/instanceArray';
 import { createEmptyDocument, type CadDocument } from '@core/model/types';
+import { deleteSelection, duplicateSelection, moveSelection } from '@ui/actions/selectionActions';
 import { useStore, useViewportStore } from '@ui/store';
+import { HOVER_TINT, SELECTED_TINT } from '@ui/viewport/3d/instanceArray/arrayTint';
 import { ensureBvhSetup } from '@ui/viewport/3d/bvhSetup';
 import { Entities } from '@ui/viewport/3d/Entities';
 import { resetViewportStores } from '../helpers/componentEntities';
@@ -92,23 +94,93 @@ describe('instance arrays in the viewport', () => {
     await filtered.unmount();
   });
 
-  it('a click on a member stops propagation and clears the selection (members are not selectable entities)', async () => {
+  function clickOf(mesh: THREE.InstancedMesh | undefined): (e: unknown) => void {
+    return (mesh as unknown as { __r3f: { props: { onClick: (e: unknown) => void } } }).__r3f.props.onClick;
+  }
+  const hit = (instanceId: number, extra: Record<string, unknown> = {}): Record<string, unknown> => ({
+    instanceId,
+    point: new THREE.Vector3(),
+    stopPropagation: vi.fn(),
+    nativeEvent: {},
+    ...extra,
+  });
+  const tintOf = (mesh: THREE.InstancedMesh, slot: number): number[] => {
+    const color = new THREE.Color();
+    mesh.getColorAt(slot, color);
+    return [color.r, color.g, color.b];
+  };
+
+  it('a click on a member selects it (shift toggles it in); entities keep working beside it', async () => {
     const base = arrayDocument([4, 1, 1]);
     const arrayId = Object.keys(base.instanceArrays ?? {})[0]!;
-    const withBox = execute(base, 'add_box', { size: [1, 1, 1], position: [50, 50, 0] });
-    const document = execute(withBox.document, 'set_selection', { ids: withBox.affected }).document;
-    useStore.setState({ document });
-    expect(useStore.getState().document.selection).toHaveLength(1);
+    useStore.setState({ document: base });
     const { scene, unmount } = await mount(<Entities />);
     const mesh = drawn(scene).find((candidate) => candidate.userData['arrayId'] === arrayId);
     expect(mesh).toBeDefined();
-    const onClick = (mesh as unknown as { __r3f: { props: { onClick: (e: unknown) => void } } }).__r3f.props.onClick;
-    const stopPropagation = vi.fn();
-    onClick({ instanceId: 2, point: new THREE.Vector3(), stopPropagation, nativeEvent: {} });
-    expect(stopPropagation).toHaveBeenCalled();
-    expect(useStore.getState().document.selection).toEqual([]);
-    expect(mesh?.userData['arrayId']).toBe(arrayId);
-    expect(instanceMemberId(arrayId, 2)).toBe(`${arrayId}#2`);
+    const event = hit(2);
+    clickOf(mesh)(event);
+    expect(event['stopPropagation']).toHaveBeenCalled();
+    expect(useStore.getState().document.selection).toEqual([instanceMemberId(arrayId, 2)]);
+    clickOf(mesh)(hit(0, { nativeEvent: { shiftKey: true } }));
+    expect(useStore.getState().document.selection).toEqual([instanceMemberId(arrayId, 2), instanceMemberId(arrayId, 0)]);
+    clickOf(mesh)(hit(2, { nativeEvent: { ctrlKey: true } }));
+    expect(useStore.getState().document.selection).toEqual([instanceMemberId(arrayId, 0)]);
+    await unmount();
+  });
+
+  it('tints the selected member and the hovered one; nothing is tinted without a selection', async () => {
+    const base = arrayDocument([4, 1, 1]);
+    const arrayId = Object.keys(base.instanceArrays ?? {})[0]!;
+    useStore.setState({ document: base });
+    const { scene, unmount } = await mount(<Entities />);
+    const mesh = drawn(scene).find((candidate) => candidate.userData['arrayId'] === arrayId)!;
+    expect(tintOf(mesh, 0)).toEqual([1, 1, 1]);
+    await act(async () => useStore.getState().select([instanceMemberId(arrayId, 1)]));
+    expect(tintOf(mesh, 1)).toEqual([SELECTED_TINT[0], SELECTED_TINT[1], SELECTED_TINT[2]].map(Math.fround));
+    expect(tintOf(mesh, 0)).toEqual([1, 1, 1]);
+    const onMove = (mesh as unknown as { __r3f: { props: { onPointerMove: (e: unknown) => void; onPointerOut: () => void } } }).__r3f.props;
+    await act(async () => onMove.onPointerMove(hit(3)));
+    expect(tintOf(mesh, 3)).toEqual([HOVER_TINT[0], HOVER_TINT[1], HOVER_TINT[2]].map(Math.fround));
+    await act(async () => onMove.onPointerOut());
+    expect(tintOf(mesh, 3)).toEqual([1, 1, 1]);
+    await act(async () => useStore.getState().clearSelection());
+    expect(tintOf(mesh, 1)).toEqual([1, 1, 1]);
+    await unmount();
+  });
+
+  it('delete, move and duplicate of a member-only selection dispatch nothing and leave the document unchanged', async () => {
+    const base = arrayDocument([3, 1, 1]);
+    const arrayId = Object.keys(base.instanceArrays ?? {})[0]!;
+    useStore.setState({ document: execute(base, 'set_selection', { ids: [instanceMemberId(arrayId, 1)] }).document });
+    const before = useStore.getState().document;
+    const dispatch = vi.spyOn(useStore.getState(), 'dispatch');
+    deleteSelection();
+    moveSelection([5, 0, 0]);
+    duplicateSelection();
+    expect(dispatch).not.toHaveBeenCalled();
+    expect(useStore.getState().document).toBe(before);
+    dispatch.mockRestore();
+  });
+
+  it('draws the nested instances of an array component as extra solids', async () => {
+    let doc = createEmptyDocument();
+    doc = execute(doc, 'add_box', { size: [2, 2, 2] }).document;
+    doc = execute(doc, 'create_component', { name: 'Leaf', entityIds: doc.order, componentId: 'leaf' }).document;
+    doc = execute(doc, 'insert_instance', { componentId: 'leaf', position: [5, 0, 0] }).document;
+    doc = execute(doc, 'create_component', { name: 'Holder', entityIds: doc.order, componentId: 'holder' }).document;
+    doc = execute(doc, 'add_instance_array', { componentId: 'holder', counts: [3, 1, 1], step: [20, 0, 0] }).document;
+    useStore.setState({ document: doc });
+    const { scene, unmount } = await mount(<Entities />);
+    const meshes = drawn(scene);
+    expect(meshes).toHaveLength(2);
+    expect(meshes.every((mesh) => mesh.count === 3)).toBe(true);
+    const matrix = new THREE.Matrix4();
+    meshes[0]?.getMatrixAt(1, matrix);
+    expect(new THREE.Vector3().setFromMatrixPosition(matrix).x).toBe(20);
+    const reach = meshes.map(
+      (mesh) => new THREE.Box3().setFromBufferAttribute(mesh.geometry.getAttribute('position') as THREE.BufferAttribute).max.x,
+    );
+    expect(Math.max(...reach)).toBeGreaterThan(5);
     await unmount();
   });
 });

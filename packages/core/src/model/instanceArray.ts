@@ -42,3 +42,11 @@ export function parseInstanceMemberId(id: string): { readonly arrayId: string; r
   if (!/^(0|[1-9]\d{0,8})$/.test(digits)) return null;
   return { arrayId: id.slice(0, at), index: Number(digits) };
 }
+
+/** The ids of `selection` that are not instance-array member references; an id that is a real entity stays whatever its shape (what entity-level tools may act on). */
+export const selectedEntityIds = (selection: readonly string[], entities: object): string[] =>
+  selection.filter((id) => parseInstanceMemberId(id) === null || Object.hasOwn(entities, id));
+
+/** How many ids of `selection` are instance-array member references (not entities). */
+export const selectedMemberCount = (selection: readonly string[], entities: object): number =>
+  selection.length - selectedEntityIds(selection, entities).length;

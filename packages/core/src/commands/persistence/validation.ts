@@ -219,6 +219,14 @@ function identityProblems(v: Record<string, unknown>): string[] {
   return problems;
 }
 
+/** `id` is `<arrayId>#<index>` of an array of the raw `instanceArrays` record with index < count (a selectable member reference). */
+function isMemberRef(arrays: Record<string, unknown>, id: string): boolean {
+  const member = parseInstanceMemberId(id);
+  if (member === null || !Object.hasOwn(arrays, member.arrayId)) return false;
+  const array = arrays[member.arrayId];
+  return isRecord(array) && typeof array['count'] === 'number' && member.index < array['count'];
+}
+
 export function validateDocumentValues(v: Record<string, unknown>): string[] {
   const errors: string[] = [];
   for (const problem of identityProblems(v)) errors.push(problem);
@@ -257,7 +265,8 @@ export function validateDocumentValues(v: Record<string, unknown>): string[] {
   if (new Set(orderIds).size !== orderIds.length) errors.push('order contains duplicate entity ids');
   // Selection must reference existing entities (policy: reject, same as order — no silent repair)
   for (const selectedId of v['selection'] as string[]) {
-    if (!Object.hasOwn(entities, selectedId)) errors.push(`selection: '${selectedId}' does not reference a known entity`);
+    if (!Object.hasOwn(entities, selectedId) && !isMemberRef(arrays, selectedId))
+      errors.push(`selection: '${selectedId}' does not reference a known entity`);
   }
   for (const key of PROTOTYPE_KEYED_RECORDS) {
     const record = v[key];

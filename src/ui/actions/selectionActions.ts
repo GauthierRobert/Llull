@@ -1,5 +1,6 @@
 // Selection actions shared by toolbar, shortcuts and properties panel: gather params → dispatch.
 
+import { selectedEntityIds } from '@core/model/instanceArray';
 import type { Vec3 } from '@core/model/types';
 import { buildingElementOf } from '@aec/index';
 import { rotatedEntityBounds } from '@core/geometry/rotatedBounds';
@@ -9,7 +10,7 @@ import { isEntityOnLockedLayer } from '@ui/viewport/entityVisibility';
 /** Selected ids whose layer is not locked (a locked layer can still hold a stale selection). */
 function editableSelection(): string[] {
   const { selection, entities, layers } = useStore.getState().document;
-  return selection.filter((id) => {
+  return selectedEntityIds(selection, entities).filter((id) => {
     const entity = entities[id];
     return entity === undefined || !isEntityOnLockedLayer(entity, layers);
   });

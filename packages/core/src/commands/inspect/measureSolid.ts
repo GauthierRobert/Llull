@@ -1,3 +1,4 @@
+import { parseInstanceMemberId } from '../../model/instanceArray';
 import type { CadDocument, Entity, Vec3 } from '../../model/types';
 import type { CommandResult, ExecutionContext } from '../types';
 import { defineCommand, vec3, z } from '../schema';
@@ -82,6 +83,9 @@ export const measureBoundingBox = defineCommand({
       }
     }
     const found: Bounds | null = bounds;
+    const members = !entityId && useSelection ? doc.selection.filter((id) => parseInstanceMemberId(id) !== null).length : 0;
+    if (!found && members > 0 && doc.selection.length === members)
+      return noop(doc, `measure_bounding_box: selection has no entities (${members} instance-array members are not measured).`);
     if (!found) return noop(doc, 'measure_bounding_box: document is empty — no bounds to compute.');
     return boundsReport(doc, found, source);
   },

@@ -9,6 +9,7 @@ import { FileField } from '@ui/panels/FileField';
 import { PanelEmpty, PanelSection } from '@ui/panels/PanelParts';
 import { orderedValues } from '@ui/panels/orderedValues';
 import { useStore } from '@ui/store';
+import { LinkMembers } from '@ui/panels/LinkMembers';
 import { useSelectionSet } from '@ui/store/selectionHooks';
 
 const LLULL_ACCEPT = '.llull,.json';
@@ -91,6 +92,7 @@ function LinkRow({ link }: { link: DocumentLink }): React.ReactElement {
           <Icon name="trash" size={13} />
         </button>
       </span>
+      {!tiled && <LinkMembers link={link} />}
     </li>
   );
 }

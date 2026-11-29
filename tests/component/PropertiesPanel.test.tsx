@@ -2,6 +2,7 @@ import { resetStore } from '../helpers/componentEntities';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { render, screen, within, fireEvent } from '@testing-library/react';
 import { useStore } from '@ui/store';
+import { execute } from '@core/commands/registry';
 import { createEmptyDocument } from '@core/model/types';
 import { PropertiesPanel } from '@ui/panels/PropertiesPanel';
 import { localDispatch } from '../helpers/storeTestHelpers';
@@ -183,5 +184,22 @@ describe('PropertiesPanel — editing', () => {
     render(<PropertiesPanel />);
     expect(screen.queryByLabelText('Rotation Z')).toBeNull();
     expect(screen.getByLabelText('Position X')).toBeDefined();
+  });
+});
+
+describe('PropertiesPanel with an instance-array member selected', () => {
+  beforeEach(() => resetStore());
+
+  it('names the member and its array instead of "Entity not found"', () => {
+    let doc = createEmptyDocument();
+    doc = execute(doc, 'add_box', { size: [1, 1, 1] }).document;
+    doc = execute(doc, 'create_component', { name: 'Bolt', entityIds: doc.order, componentId: 'bolt' }).document;
+    doc = execute(doc, 'add_instance_array', { componentId: 'bolt', counts: [3, 1, 1], step: [5, 0, 0], name: 'Bolts' }).document;
+    const arrayId = Object.keys(doc.instanceArrays ?? {})[0] as string;
+    useStore.setState({ document: execute(doc, 'set_selection', { ids: [`${arrayId}#2`] }).document });
+    render(<PropertiesPanel />);
+    expect(screen.queryByText('Entity not found.')).toBeNull();
+    expect(screen.getByText('Instance-array member 2 selected')).toBeDefined();
+    expect(screen.getByText(/Member 2 of Bolts \(3 members\)/)).toBeDefined();
   });
 });

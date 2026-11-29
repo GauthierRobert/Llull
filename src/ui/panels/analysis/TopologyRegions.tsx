@@ -1,6 +1,7 @@
 // Keep-in (stays solid) and keep-out (stays empty) regions of one study. Every edit replaces the list through set_topology_regions.
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
+import { selectedEntityIds } from '@core/model/instanceArray';
 import type { TopologyRegion, TopologyStudy } from '@core/model/topology';
 import { useStore } from '@ui/store';
 import { PanelSection } from '@ui/panels/PanelParts';
@@ -56,7 +57,9 @@ function BoxForm({ onAdd }: { onAdd: (min: [number, number, number], max: [numbe
 
 export function TopologyRegions({ study }: { study: TopologyStudy }): React.ReactElement {
   const dispatch = useStore((s) => s.dispatch);
-  const selection = useStore((s) => s.document.selection);
+  const rawSelection = useStore((s) => s.document.selection);
+  const entities = useStore((s) => s.document.entities);
+  const selection = useMemo(() => selectedEntityIds(rawSelection, entities), [rawSelection, entities]);
   const replace = (list: RegionList, regions: TopologyRegion[]): void =>
     dispatch('set_topology_regions', { studyId: study.id, [list]: regions });
 

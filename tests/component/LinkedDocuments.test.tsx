@@ -163,6 +163,43 @@ describe('LinkedDocumentsSection in the assembly panel', () => {
     expect(useStore.getState().document.selection).toEqual([Object.values(hidden.links ?? {})[0]?.instanceId]);
   });
 
+  it('lists the members of a link and hides / shows one through set_link_override', () => {
+    const l = linked(3);
+    useStore.setState({ document: l.doc });
+    const dispatch = vi.spyOn(useStore.getState(), 'dispatch').mockResolvedValue();
+    render(<AssemblyPanel />);
+    const first = l.memberIds[0] as string;
+    expect(screen.getByText('Members (3)')).toBeDefined();
+    fireEvent.click(screen.getAllByLabelText(/^Hide member .* of Plant$/u, { selector: 'button' })[0] as HTMLElement);
+    expect(dispatch).toHaveBeenCalledWith('set_link_override', { linkId: l.linkId, hiddenEntityIds: [first] });
+    dispatch.mockRestore();
+  });
+
+  it('shows a hidden member as hidden and offers to show it again (the others stay hidden)', () => {
+    const l = linked(3);
+    const [a, b] = l.memberIds as [string, string];
+    const doc = execute(l.doc, 'set_link_override', { linkId: l.linkId, hiddenEntityIds: [a, b] }).document;
+    useStore.setState({ document: doc });
+    const dispatch = vi.spyOn(useStore.getState(), 'dispatch').mockResolvedValue();
+    render(<AssemblyPanel />);
+    expect(screen.getByText('Members (3, 2 hidden)')).toBeDefined();
+    const shows = screen.getAllByLabelText(/^Show member .* of Plant$/u, { selector: 'button' });
+    expect(shows).toHaveLength(2);
+    fireEvent.click(shows[0] as HTMLElement);
+    expect(dispatch).toHaveBeenCalledWith('set_link_override', { linkId: l.linkId, hiddenEntityIds: [b] });
+    dispatch.mockRestore();
+  });
+
+  it('lists no members for a tiled link', () => {
+    const l = linked(1);
+    const link = l.doc.links?.[l.linkId];
+    if (link === undefined) throw new Error('no link');
+    const tiles = { key: 'c'.repeat(64), tiles: 1, levels: 1, triangles: 12, bounds: { min: [0, 0, 0], max: [1, 1, 1] }, rootError: 0 };
+    useStore.setState({ document: { ...l.doc, links: { [l.linkId]: { ...link, tiles: tiles as never } } } });
+    render(<AssemblyPanel />);
+    expect(screen.queryByTestId(`link-members-${l.linkId}`)).toBeNull();
+  });
+
   it('links and refreshes through a chosen .llull file read as text', async () => {
     const dispatch = vi.spyOn(useStore.getState(), 'dispatch').mockResolvedValue();
     const text = sourceText(sourceDocument(1, 'mm'));

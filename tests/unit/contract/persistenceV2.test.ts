@@ -27,6 +27,17 @@ describe('llull-document v2', () => {
     expect(loaded.order).toEqual(doc.order);
     expect(loaded.building).toEqual(doc.building);
   });
+  it('keeps an instance-array member in the selection through a building slice (re-derivation and load)', () => {
+    let doc = hall();
+    doc = execute(doc, 'create_component', { name: 'Bolt', entityIds: [doc.order[0] as string], componentId: 'bolt' }).document;
+    doc = execute(doc, 'add_instance_array', { componentId: 'bolt', counts: [3, 1, 1], step: [10, 0, 0] }).document;
+    const arrayId = Object.keys(doc.instanceArrays ?? {})[0] as string;
+    const member = `${arrayId}#2`;
+    doc = execute(doc, 'set_selection', { ids: [member, doc.order[doc.order.length - 1] as string] }).document;
+    const loaded = deserializeDocument(serializeDocument(doc));
+    expect(loaded.selection).toEqual(doc.selection);
+    expect(loaded.selection).toContain(member);
+  });
   it('keeps the step counter so new steps never reuse ids', () => {
     const doc = hall();
     const loaded = deserializeDocument(serializeDocument(doc));

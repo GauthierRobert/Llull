@@ -1,7 +1,8 @@
 // New topology study: gathers the design domain (the selected solids), voxel, volume fraction and dimension / plane, then dispatches
 // create_topology_study. The command validates and fills the named defaults.
 
-import React, { useId, useState } from 'react';
+import React, { useId, useMemo, useState } from 'react';
+import { selectedEntityIds } from '@core/model/instanceArray';
 import { useStore } from '@ui/store';
 import { PanelSection } from '@ui/panels/PanelParts';
 
@@ -10,7 +11,9 @@ const PLANES = ['XY', 'XZ', 'YZ'] as const;
 export function TopologyCreate({ analysisId }: { analysisId: string }): React.ReactElement {
   const ids = useId();
   const dispatch = useStore((s) => s.dispatch);
-  const selection = useStore((s) => s.document.selection);
+  const rawSelection = useStore((s) => s.document.selection);
+  const entities = useStore((s) => s.document.entities);
+  const selection = useMemo(() => selectedEntityIds(rawSelection, entities), [rawSelection, entities]);
   const [name, setName] = useState('');
   const [voxel, setVoxel] = useState('');
   const [volumeFraction, setVolumeFraction] = useState('0.5');
@@ -32,7 +35,7 @@ export function TopologyCreate({ analysisId }: { analysisId: string }): React.Re
     dispatch('create_topology_study', {
       analysisId,
       name: name.trim() === '' ? 'Topology study' : name.trim(),
-      designDomain: [...selection],
+      designDomain: selection,
       dimension,
       ...(dimension === 2 ? { plane } : {}),
       voxel: voxelValue,

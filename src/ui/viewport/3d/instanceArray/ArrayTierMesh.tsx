@@ -3,7 +3,7 @@
 
 import { useEffect, useMemo, useRef } from 'react';
 import type { ThreeEvent } from '@react-three/fiber';
-import type * as THREE from 'three';
+import * as THREE from 'three';
 import { instanceMemberId } from '@core/model/instanceArray';
 import type { Vec3 } from '@core/model/types';
 import { isAdditiveSelect } from '../../selectClick';
@@ -11,6 +11,7 @@ import { useBatchCapacity } from '../InstancedRenderer';
 import { isClippedAway } from '../review/activeClipPlanes';
 import { writeMemberMatrices } from './arrayMatrices';
 import { memberRaycast } from './arrayPick';
+import { writeMemberTints } from './arrayTint';
 
 export interface ArrayTierMeshProps {
   arrayId: string;
@@ -22,6 +23,11 @@ export interface ArrayTierMeshProps {
   scale: Vec3 | undefined;
   radius: number;
   onPickMember: (memberId: string, additive: boolean) => void;
+  /** Member indices of this array that are selected (tinted). */
+  selected: ReadonlySet<number>;
+  /** The member under the pointer (tinted), or null. */
+  hovered: number | null;
+  onHoverMember: (index: number | null) => void;
 }
 
 export function ArrayTierMesh({
@@ -34,6 +40,9 @@ export function ArrayTierMesh({
   scale,
   radius,
   onPickMember,
+  selected,
+  hovered,
+  onHoverMember,
 }: ArrayTierMeshProps): React.ReactElement | null {
   const meshRef = useRef<THREE.InstancedMesh>(null);
   const count = members.length;
@@ -48,6 +57,15 @@ export function ArrayTierMesh({
     mesh.instanceMatrix.needsUpdate = true;
   }, [table, members, scale, geometry, material, capacity]);
 
+  // Tint: the white instanceColor buffer exists from creation (the shader variant never switches); selected / hovered slots are written over it.
+  useEffect(() => {
+    const mesh = meshRef.current;
+    if (!mesh) return;
+    mesh.instanceColor ??= new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3).fill(1), 3);
+    writeMemberTints(mesh.instanceColor.array as Float32Array, members, selected, hovered);
+    mesh.instanceColor.needsUpdate = true;
+  }, [members, selected, hovered, geometry, material, capacity]);
+
   const raycast = useMemo(() => memberRaycast(table, members, radius), [table, members, radius]);
   if (count === 0) return null;
 
@@ -59,6 +77,13 @@ export function ArrayTierMesh({
     onPickMember(instanceMemberId(arrayId, index), isAdditiveSelect(event.nativeEvent));
   }
 
+  function handleMove(event: ThreeEvent<PointerEvent>): void {
+    const index = event.instanceId === undefined ? undefined : members[event.instanceId];
+    if (index === undefined || isClippedAway(event.point)) return;
+    event.stopPropagation();
+    if (index !== hovered) onHoverMember(index);
+  }
+
   return (
     <instancedMesh
       ref={meshRef}
@@ -66,6 +91,8 @@ export function ArrayTierMesh({
       count={count}
       userData={{ arrayId, lodTier: tier }}
       onClick={handleClick}
+      onPointerMove={handleMove}
+      onPointerOut={() => onHoverMember(null)}
       raycast={raycast}
       frustumCulled={false}
       castShadow={tier === 0}

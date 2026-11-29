@@ -1,7 +1,8 @@
 // Insert-fastener dialog (08 §7): gathers family / size / stack, previews the choice live through the read-only `select_fastener` query
 // (part number, grip, washers, refusals with remediation, defaulted rules) and only dispatches `insert_fastener_stack` on Confirm.
 
-import React, { useEffect, useId, useRef, useState } from 'react';
+import { selectedEntityIds } from '@core/model/instanceArray';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ModalDialog } from '@ui/components/ModalDialog';
 import { LabeledInput } from '@ui/panels/LabeledInput';
 import { LabeledSelect } from '@ui/panels/LabeledSelect';
@@ -61,7 +62,9 @@ export function InsertFastenerDialog({ onClose }: { onClose: () => void }): Reac
   const titleId = useId();
   const firstRef = useRef<HTMLButtonElement | null>(null);
   const catalogs = useStore((s) => s.document.fasteners?.catalogs);
-  const selection = useStore((s) => s.document.selection);
+  const rawSelection = useStore((s) => s.document.selection);
+  const entities = useStore((s) => s.document.entities);
+  const selection = useMemo(() => selectedEntityIds(rawSelection, entities), [rawSelection, entities]);
   const dispatch = useStore((s) => s.dispatch);
   const preview = useReadOnlyQuery('select_fastener', parseSelection);
   const families = Object.values(catalogs ?? {});

@@ -10,7 +10,10 @@ export function HintBar(): React.ReactElement | null {
   const drawTool = useToolStore((s) => s.drawTool);
   const modifyTool = useToolStore((s) => s.modifyTool);
   const gizmoMode = useToolStore((s) => s.gizmoMode);
-  const selectionCount = useStore((s) => s.document.selection.length);
+  const selection = useStore((s) => s.document.selection);
+  const entities = useStore((s) => s.document.entities);
+  // the same count as the status bar: real entities only (building element ids and array members are not entities)
+  const selectionCount = selection.filter((id) => id in entities).length;
   const entityCount = useStore((s) => s.document.order.length);
   // On demand: guidance only while a draw or modify tool is in hand.
   if (drawTool === 'none' && modifyTool === 'none') return null;
