@@ -1,0 +1,48 @@
+# X4 — `import_svg`: SVG paths and shapes to 2D entities
+
+Status: built. Backlog item X4 (2D drafting). The mirror of `export_svg` (X3); STL / OBJ stay `import_mesh_file`. Core command `import_svg`
+(`packages/core/src/commands/exchange/importSvg.ts`, readers `svg*.ts`), toolset `building` next to `import_dxf`.
+
+## Mapping
+
+| SVG                                                                  | llull                                                                                                    |
+| -------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `<line>`, 2-point open path                                          | `line`                                                                                                   |
+| `<polyline>`, open straight path                                     | `polyline` (open)                                                                                        |
+| `<polygon>`, closed straight path                                    | `polyline` (closed)                                                                                      |
+| `<rect>` (axis-aligned after transform)                              | `rectangle`; rotated: closed `polyline`; with `rx` / `ry`: `region` with exact arcs                      |
+| `<circle>` (similarity transform)                                    | `circle`; non-uniform scale: `ellipse` (axis-aligned) else `region`                                      |
+| `<ellipse>`                                                          | `ellipse` when axis-aligned after the transform, else a `region` of exact Béziers                        |
+| path `A` (circular, similarity transform)                            | `arc` entity (open) or an `arc` curve segment (closed)                                                   |
+| path `A` (elliptical), `C` / `S`, `Q` / `T` (raised to cubic, exact) | cubic `bezier` curve segments                                                                            |
+| closed subpath with curves                                           | one-loop `region` carrying its exact `curves` (extrude_profile `id=<region>` keeps arcs / Béziers exact) |
+| several closed subpaths of one path                                  | one `region` (even-odd holes) when they nest validly, else separate closed outlines                      |
+| open run of Béziers                                                  | `spline` through 8 samples per piece (approximate: llull has no Bézier entity)                           |
+
+Elliptical arcs are split into pieces of at most a quarter turn (control handle 4/3·tan(δ/4)); an affine transform of a Bézier is exact, so
+rotation, skew and non-uniform scale keep the curve exact. Circular arcs stay `arc` only under a similarity transform (uniform scale, rotation,
+mirror).
+
+## Scale and axes
+
+User units → millimetres from `width` / `height` + `viewBox` (px = 1/96 in, mm, cm, in, pt, pc; `meet` fit unless `preserveAspectRatio="none"`; the
+viewBox alignment offset is not applied), else px at 96 dpi; `sourceUnit` overrides it (one user unit = that unit). Then to document units.
+SVG y-down becomes y-up about the viewBox bottom (the height without a viewBox), so a drawing stays in the positive quadrant and
+`export_svg` output round-trips onto its own coordinates.
+
+## Safety and limits
+
+Text goes through `@lib/xmlRead` (no DOCTYPE, no entities, no recursion). Limits and their codes (document unchanged on refusal):
+size 20 M characters (`SVG_IMPORT_TOO_LARGE`), nesting 64 (`SVG_IMPORT_TOO_DEEP`), 200 000 elements or 500 000 visits incl. expanded `<use>`
+(`SVG_IMPORT_TOO_MANY_ELEMENTS`), 2 M path commands in total (`SVG_IMPORT_TOO_MANY_PATH_COMMANDS`), 20 000 shapes
+(`SVG_IMPORT_TOO_MANY_ENTITIES`); also `SVG_IMPORT_DTD_FORBIDDEN`, `SVG_IMPORT_MALFORMED_XML`, `SVG_IMPORT_NOT_SVG`. Malformed path data keeps
+the valid part (the SVG error rule) and is counted in the summary.
+
+Skipped and named in the summary: `text`, `image`, `foreignObject`, `switch`, unknown elements, elements with a malformed `transform`,
+unresolvable / too deep `<use>`; `clip-path` is noted (the shape is imported unclipped); `display:none` subtrees and `defs` / `symbol` /
+`pattern` / `marker` / gradients / `clipPath` / `mask` contents are not drawn. Colour: stroke, else fill (`#rgb`, `#rrggbb`, `rgb()`);
+inherited down groups. `layersFromGroups` puts each top-level `<g id>` (or `inkscape:label`) on a layer of that name.
+
+## Not built
+
+`server/src/cli/exchange.ts` has no `file=` mapping for `import_svg` (nor for `import_dxf`): the CLI passes the SVG as `text`.

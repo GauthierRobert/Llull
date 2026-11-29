@@ -14,6 +14,7 @@ import { applyCodeTrace } from './codeTrace';
 import { importMesh } from './importMesh';
 import { importGltf } from './importGltf';
 import { importDxf } from './importDxf';
+import { importSvg } from './importSvg';
 import { importStepExact } from './importStepExact';
 import { exportStepAp242 } from './exportStepAp242';
 import { exportIges, importIges } from './igesExchange';
@@ -39,6 +40,7 @@ export const exchangeCommands = commandCatalog(
   importGltf,
   importUsd,
   importDxf,
+  importSvg,
   exportDxf,
   exportSvg,
   importStepExact,
