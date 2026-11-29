@@ -6,6 +6,7 @@
  */
 
 import type { Vec2, Vec3 } from '@core/model/vectors';
+import type { Appearance } from '@core/model/appearance';
 import type { SpecBinding } from '@aec/plant/catalog/types';
 import type { PlantEquipmentData } from '@aec/plant/equipment/plantData';
 
@@ -63,6 +64,8 @@ interface ElementBase {
   mark: string;
   /** Ids of the evaluated entities generated for this element. */
   entityIds: string[];
+  /** Visual override (`set_element_appearance`) copied onto every surface entity the element generates; never changes quantities or analysis. */
+  appearance?: Appearance;
 }
 
 interface LevelElementBase extends ElementBase {
