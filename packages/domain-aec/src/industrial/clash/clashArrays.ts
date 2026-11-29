@@ -8,6 +8,7 @@
 
 import type { CadDocument, Vec3 } from '@core/model/types';
 import { instanceLocalCorners, boundsOfPoints } from '@core/geometry/bounds';
+import { componentTriangles } from '@core/geometry/componentTriangles';
 import { decodedTransforms, omittedMembers } from '@core/geometry/instanceArrays';
 import type { SpatialIndexPort } from '@core/geometry/spatialIndex';
 import { INSTANCE_STRIDE, instanceMemberId } from '@core/model/instanceArray';
@@ -15,12 +16,21 @@ import { applyEulerXYZ } from '@lib/eulerRotation';
 import { type OrientedBox, boxOverlap } from './clashBoxes';
 import { CLASH_BVH_THRESHOLD, solidIndex } from './clashBroadPhase';
 import type { ExternalBody } from './clashSources';
+import { type Budget, MAX_PROTOTYPE_TRIANGLES, NARROW_TRIANGLE_BUDGET, type Placement, type Prototype, meshHitsBox } from './clashNarrow';
 
 export interface MemberClash {
   readonly a: string;
   readonly b: string;
   readonly kind: 'hard';
   readonly depth: number;
+  /** `mesh`: the prototype triangles at the member transform touch the other body; `box`: only the extent boxes overlap (no mesh, or the triangle budget was spent). */
+  readonly fidelity: 'box' | 'mesh';
+}
+
+/** Counters a caller may pass to learn what the host exemption skipped. */
+export interface MemberClashStats {
+  /** Member x host box overlaps deeper than the tolerance that `connectedTo` suppressed. */
+  connectedSkipped: number;
 }
 
 interface Target {
@@ -28,6 +38,24 @@ interface Target {
   /** Array id of a member (never clashes with its own array), null for a solid or body. */
   readonly arrayId: string | null;
   readonly box: OrientedBox;
+  /** Plant group of an external body (its run), for the host exemption. */
+  readonly group?: string;
+  /** Members: the hosts the array is fastened to, the prototype mesh (null: box only) and the member placement. */
+  readonly hosts?: ReadonlySet<string>;
+  readonly prototype?: Prototype | null;
+  readonly placement?: Placement;
+}
+
+/** True when `a` is an array member fastened to `b` (its id, array, run group or run prefix is listed in `connectedTo`). */
+function fastenedTo(a: Target, b: Target): boolean {
+  const hosts = a.hosts;
+  if (hosts === undefined) return false;
+  return (
+    hosts.has(b.id) ||
+    (b.arrayId !== null && hosts.has(b.arrayId)) ||
+    (b.group !== undefined && hosts.has(b.group)) ||
+    hosts.has(b.id.split('/')[0] as string)
+  );
 }
 
 const AXES: readonly [Vec3, Vec3, Vec3] = [
@@ -53,27 +81,47 @@ function memberTargets(doc: CadDocument): Target[] {
       ((local.max[2] - local.min[2]) / 2) * Math.abs(sz),
     ];
     const omitted = omittedMembers(array);
+    const mesh = componentTriangles(doc, array.componentId, MAX_PROTOTYPE_TRIANGLES);
+    const prototype: Prototype | null = mesh === null ? null : { ...mesh, scale: [sx, sy, sz] };
+    const hosts = array.connectedTo === undefined || array.connectedTo.length === 0 ? undefined : new Set(array.connectedTo);
     for (let index = 0; index < array.count; index++) {
       if (omitted.has(index)) continue;
       const at = index * INSTANCE_STRIDE;
       const rotation: Vec3 = [table[at + 3] as number, table[at + 4] as number, table[at + 5] as number];
       const [cx, cy, cz] = applyEulerXYZ([center[0] * sx, center[1] * sy, center[2] * sz], ORIGIN_3, rotation);
+      const origin: Vec3 = [table[at] as number, table[at + 1] as number, table[at + 2] as number];
+      const axes: readonly [Vec3, Vec3, Vec3] = [
+        applyEulerXYZ(AXES[0], ORIGIN_3, rotation),
+        applyEulerXYZ(AXES[1], ORIGIN_3, rotation),
+        applyEulerXYZ(AXES[2], ORIGIN_3, rotation),
+      ];
       targets.push({
         id: instanceMemberId(array.id, index),
         arrayId: array.id,
-        box: {
-          center: [cx + (table[at] as number), cy + (table[at + 1] as number), cz + (table[at + 2] as number)],
-          axes: [
-            applyEulerXYZ(AXES[0], ORIGIN_3, rotation),
-            applyEulerXYZ(AXES[1], ORIGIN_3, rotation),
-            applyEulerXYZ(AXES[2], ORIGIN_3, rotation),
-          ],
-          half,
-        },
+        ...(hosts === undefined ? {} : { hosts }),
+        prototype,
+        placement: { origin, axes },
+        box: { center: [cx + origin[0], cy + origin[1], cz + origin[2]], axes, half },
       });
     }
   }
   return targets;
+}
+
+/** `apart` when a member mesh misses the other body's box, `mesh` when every member side was confirmed by a mesh test, `box` otherwise (no mesh, budget spent). */
+function fidelityOf(a: Target, b: Target, tolerance: number, budget: Budget): 'apart' | 'box' | 'mesh' {
+  const sides = (a.arrayId === null ? 0 : 1) + (b.arrayId === null ? 0 : 1);
+  let confirmed = 0;
+  for (const [member, other] of [
+    [a, b],
+    [b, a],
+  ] as const) {
+    if (member.prototype === null || member.prototype === undefined || member.placement === undefined) continue;
+    const hit = meshHitsBox(member.prototype, member.placement, other.box, tolerance, budget);
+    if (hit === false) return 'apart';
+    if (hit === true) confirmed += 1;
+  }
+  return confirmed === sides ? 'mesh' : 'box';
 }
 
 /** Hard clashes (deeper than `tolerance`) of array members (none on a level-limited run) against `solids`, the solid bodies of `bodies` and members of other arrays. @pure */
@@ -85,12 +133,13 @@ export function memberClashes(
   tolerance: number,
   spatialIndex?: SpatialIndexPort | null,
   bvhThreshold: number = CLASH_BVH_THRESHOLD,
+  stats?: MemberClashStats,
 ): MemberClash[] {
   const members = levelIds === null ? memberTargets(doc) : [];
   if (members.length === 0) return [];
   const others: Target[] = [
     ...solids.map((solid) => ({ id: solid.elementId, arrayId: null, box: solid.box })),
-    ...bodies.filter((body) => body.kind === 'solid').map((body) => ({ id: body.id, arrayId: null, box: body.box })),
+    ...bodies.filter((body) => body.kind === 'solid').map((body) => ({ id: body.id, arrayId: null, group: body.group, box: body.box })),
   ];
   const all = [...others, ...members];
   const index =
@@ -101,6 +150,7 @@ export function memberClashes(
           spatialIndex,
         );
   const clashes: MemberClash[] = [];
+  const budget: Budget = { remaining: NARROW_TRIANGLE_BUDGET };
   for (let m = 0; m < members.length; m++) {
     const member = members[m] as Target;
     const slot = others.length + m;
@@ -110,13 +160,20 @@ export function memberClashes(
       const other = all[k] as Target;
       if (other.arrayId === member.arrayId) continue;
       const depth = boxOverlap(member.box, other.box);
-      if (depth > tolerance)
-        clashes.push({
-          a: member.id < other.id ? member.id : other.id,
-          b: member.id < other.id ? other.id : member.id,
-          kind: 'hard',
-          depth,
-        });
+      if (depth <= tolerance) continue;
+      if (fastenedTo(member, other) || fastenedTo(other, member)) {
+        if (stats !== undefined) stats.connectedSkipped += 1;
+        continue;
+      }
+      const fidelity = fidelityOf(member, other, tolerance, budget);
+      if (fidelity === 'apart') continue;
+      clashes.push({
+        a: member.id < other.id ? member.id : other.id,
+        b: member.id < other.id ? other.id : member.id,
+        kind: 'hard',
+        depth,
+        fidelity,
+      });
     }
   }
   return clashes;

@@ -15,7 +15,7 @@ import { briefList } from '../../shared/briefList';
 import { type OrientedBox, boxOverlap, elementBoxes } from './clashBoxes';
 import { CLASH_BVH_THRESHOLD, solidIndex } from './clashBroadPhase';
 import type { SpatialIndexPort } from '@core/geometry/spatialIndex';
-import { memberClashes } from './clashArrays';
+import { type MemberClashStats, memberClashes } from './clashArrays';
 import { externalClashes } from './clashPlant';
 import { externalBodies } from './clashSources';
 import { STAIR_HEADROOM_MM, slabPenetrations, stairPenetrations } from './clashSlabs';
@@ -49,6 +49,8 @@ export interface Clash {
   readonly kind: 'hard' | 'clearance' | 'insulation';
   /** Penetration depth in document units. */
   readonly depth: number;
+  /** Members of instance arrays only: `mesh` = the prototype triangles at the member transform touch the other body, `box` = the extent boxes overlap and no mesh test ran. Absent: both bodies are boxes. */
+  readonly fidelity?: 'box' | 'mesh';
 }
 
 /** World-space centreline of a pipe or cable tray (empty when its level is missing). */
@@ -149,6 +151,7 @@ export function findClashes(
   tolerance: number,
   bvhThreshold: number = CLASH_BVH_THRESHOLD,
   spatialIndex?: SpatialIndexPort | null,
+  stats?: MemberClashStats,
 ): Clash[] {
   const building = getBuilding(doc);
   const solids: Solid[] = [];
@@ -186,7 +189,7 @@ export function findClashes(
   const bodies = externalBodies(doc);
   for (const clash of [
     ...externalClashes(bodies, solids, tolerance),
-    ...memberClashes(doc, levelIds, solids, bodies, tolerance, spatialIndex, bvhThreshold),
+    ...memberClashes(doc, levelIds, solids, bodies, tolerance, spatialIndex, bvhThreshold, stats),
   ])
     record(clash);
   const inScope = (levelId: string): boolean => levelIds === null || levelIds.has(levelId);
@@ -229,13 +232,23 @@ export function findClashes(
 }
 
 /**
- * @affects none; data = { clashes: Clash[] }
- * @invariant members of instance arrays take part as hard-clash bodies (ids `<arrayId>#<index>`) against building solids, source solid bodies and members of other arrays; never within one array; skipped when `levelId` is given
+ * @affects none; data = { clashes: Clash[], connectedSkipped: number }
+ * @invariant cost: when a component of an instance array holds a stored mesh, `readsMeshTriangles` makes the host load the asset-backed meshes of the whole document once (the default scope), not only that component's
+ * @invariant reads prototype triangles only when a component of an instance array holds a stored mesh (readsMeshTrianglesWhen)
+ * @invariant members of instance arrays (not the hosts in `connectedTo`) take part as hard-clash bodies (ids `<arrayId>#<index>`) against building solids, source solid bodies and members of other arrays; never within one array; skipped when `levelId` is given
  * @failure unknown level / negative tolerance -> no data
  */
 export const checkClashes = defineCommand({
   name: 'check_clashes',
-  annotations: { readOnly: true, idempotent: true },
+  annotations: {
+    readOnly: true,
+    idempotent: true,
+    readsMeshTriangles: true,
+    readsMeshTrianglesWhen: (doc) =>
+      Object.values(doc.instanceArrays ?? {}).some((array) =>
+        Object.values(doc.components[array.componentId]?.entities ?? {}).some((child) => child.kind === 'mesh'),
+      ),
+  },
   description:
     'Read-only clash detection (like Navisworks / Plant 3D): hard clashes between pipes, cable trays, equipment, steel members, walls, ' +
     'concrete columns, beams and stairs (a beam or column through a stair flight, a beam crossing a wall it does not frame into), equipment passing through a floor / grating that has no opening around it (add_slab_opening), ' +
@@ -247,7 +260,7 @@ export const checkClashes = defineCommand({
     'envelope of every valve whose catalogue row describes one (handwheel disc, gear box, actuator along the stem direction; id "<valve part>/wheel", "/gear", "/actuator"): a hit is a ' +
     'hard clash with the part id, e.g. "run-4/pipe-2"; the insulation of an insulated line (create_pipeline insulation, OD + 2 x thickness) is ' +
     'checked too and a hit that the bare pipe clears is kind "insulation"; a run is not checked against the runs attached to it or the equipment ' +
-    'its nozzles sit on. A heat exchanger with a removable bundle (add_heat_exchanger, TEMA P S T U W rear) keeps its bundle-pull zone clear (from the front tubesheet face outward along the tube axis, tube length + 1 m, as wide and high as the shell; a vertical exchanger, front head at the bottom, has it above the end of the shell: the bundle is lifted out of the top): anything else entering it is kind "clearance", named by the exchanger. Plant access elements (ladders, steel stairs, grating panels, railings) take part with their parts, named by element id; railing gates are not bodies and an element never clashes with what it stands on. Members of instance arrays (add_instance_array) take part as bodies (the extent of their component at each member transform) against the building solids, pipe parts and the members of OTHER arrays, named "<arrayId>#<index>"; a member is the box of its component extent, so a hit can be a box overlap only (no mesh narrow phase: a part that sits in the empty corner of the box still counts), and members are not tested against insulation envelopes or clearance zones; members of one array never clash with each other, and a run limited by levelId leaves arrays out (they have no level). Returns element ids, kind ("hard", "insulation" or "clearance") and penetration depth (document units; summary in mm).',
+    'its nozzles sit on. A heat exchanger with a removable bundle (add_heat_exchanger, TEMA P S T U W rear) keeps its bundle-pull zone clear (from the front tubesheet face outward along the tube axis, tube length + 1 m, as wide and high as the shell; a vertical exchanger, front head at the bottom, has it above the end of the shell: the bundle is lifted out of the top): anything else entering it is kind "clearance", named by the exchanger. Plant access elements (ladders, steel stairs, grating panels, railings) take part with their parts, named by element id; railing gates are not bodies and an element never clashes with what it stands on. Members of instance arrays (add_instance_array) take part as bodies (the extent of their component at each member transform) against the building solids, pipe parts and the members of OTHER arrays, named "<arrayId>#<index>"; a member is the box of its component extent, so a hit is confirmed against the prototype triangles at the member transform (narrow phase: a part that sits in the empty corner of the extent box does not count) and each member clash carries fidelity "mesh" (confirmed by triangles; against another member the triangles of each side are tested against the other side extent box) or "box" (the component has no mesh, more than 2000 triangles or a nested instance, or the triangle budget ran out: the box overlap stands and the summary counts these); depth is the extent-box penetration, an upper bound for a mesh clash. An array fastened to parts (set_instance_array_host: bolts through the plates they hold) reports no hard clash against those hosts; data.connectedSkipped and the summary count the skipped overlaps. Members are not tested against insulation envelopes or clearance zones; members of one array never clash with each other, and a run limited by levelId leaves arrays out (they have no level). Returns element ids, kind ("hard", "insulation" or "clearance") and penetration depth (document units; summary in mm).',
   params: z.object({
     levelId: z.string().optional().describe('Only this level. Default: the whole building.'),
     tolerance: z.number().optional().describe('Ignore penetrations up to this depth, in document units (>= 0). Default 5 mm.'),
@@ -258,18 +271,35 @@ export const checkClashes = defineCommand({
     if (unknownLevel) return unknownLevel;
     const resolvedTolerance = tolerance ?? fromMm(doc, 5);
     if (!(resolvedTolerance >= 0)) return noop(doc, 'check_clashes failed: tolerance must be >= 0.');
-    const clashes = findClashes(doc, levelId !== undefined ? new Set([levelId]) : null, resolvedTolerance, undefined, ctx?.spatialIndex);
+    const stats: MemberClashStats = { connectedSkipped: 0 };
+    const clashes = findClashes(
+      doc,
+      levelId !== undefined ? new Set([levelId]) : null,
+      resolvedTolerance,
+      undefined,
+      ctx?.spatialIndex,
+      stats,
+    );
     const describe = (clash: Clash): string => {
       const [a, b] = [building.elements[clash.a], building.elements[clash.b]];
       return `${clash.kind} ${a?.mark ?? clash.a} × ${b?.mark ?? clash.b} (${formatDepthMm(toMm(doc, clash.depth))} mm)`;
     };
     const count = (kind: Clash['kind']): number => clashes.filter((clash) => clash.kind === kind).length;
+    const skipped =
+      stats.connectedSkipped === 0 ? '' : ` ${stats.connectedSkipped} member x host overlap(s) skipped (set_instance_array_host).`;
+    const boxOnly = clashes.filter((clash) => clash.fidelity === 'box').length;
+    const fidelityNote =
+      boxOnly === 0
+        ? ''
+        : ` ${boxOnly} member clash(es) are box overlaps only (fidelity "box": prototype has no mesh or the triangle budget ran out).`;
     return report(
       doc,
-      clashes.length === 0
+      (clashes.length === 0
         ? 'No clashes found.'
-        : `${count('hard')} hard clash(es), ${count('insulation') === 0 ? '' : `${count('insulation')} insulation clash(es), `}${count('clearance')} clearance violation(s): ${briefList(clashes, describe, 10, '; ')}.`,
-      { clashes },
+        : `${count('hard')} hard clash(es), ${count('insulation') === 0 ? '' : `${count('insulation')} insulation clash(es), `}${count('clearance')} clearance violation(s): ${briefList(clashes, describe, 10, '; ')}.`) +
+        skipped +
+        fidelityNote,
+      { clashes, connectedSkipped: stats.connectedSkipped },
     );
   },
 });

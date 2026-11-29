@@ -66,6 +66,7 @@ const AUDIT: Readonly<Record<string, Answer>> = {
   'core/src/commands/scatter/scatterOnSurface.ts': { commands: ['scatter_on_surface'] },
   'core/src/commands/deform/sourceMesh.ts': { commands: DEFORM },
   'core/src/commands/deform/target.ts': { commands: DEFORM },
+  'core/src/geometry/componentTriangles.ts': { commands: ['check_clashes'] },
   'core/src/commands/exchange/arrayMembers.ts': {
     assets: 'counts the prototype at full resolution (withFullResolution) for the budget only',
   },

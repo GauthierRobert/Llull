@@ -1,11 +1,13 @@
 /** Clash framing (plant 09 VIS §5.8, TR-VIS-40): the box a viewpoint frames for a clash and the iso camera that fits it; the clash records read from a source command. */
 
 import { entityBoundsInDoc, mergeBounds, type Bounds } from '../../geometry/bounds';
+import { memberAsInstance } from '../../geometry/instanceArrays';
+import { parseInstanceMemberId } from '../../model/instanceArray';
 import { fitFraming } from '../../geometry/viewFraming';
 import { VIEWPORT_FOV_DEGREES } from '../../model/viewport';
 import { toMm } from '../../model/units';
 import type { ViewpointCamera } from '../../model/review';
-import type { CadDocument, Vec3 } from '../../model/types';
+import type { CadDocument, InstanceEntity, Vec3 } from '../../model/types';
 import { isRecord } from '../../lib/isRecord';
 
 export interface ClashRecord {
@@ -45,9 +47,17 @@ export function clashCamera(box: Bounds, margin: number): ViewpointCamera {
   return { projection: 'perspective', eye, direction: [-ISO[0], -ISO[1], -ISO[2]], up: [0, 0, 1], fovDeg: VIEWPORT_FOV_DEGREES };
 }
 
-/** The entity ids behind a clash id: the entity itself, or the entities of the building element of that id. */
+/** The live instance-array member `<arrayId>#<i>` that `id` names as an instance (not stored), or null. */
+function memberOf(doc: CadDocument, id: string): InstanceEntity | null {
+  const ref = parseInstanceMemberId(id);
+  const array = ref === null || !Object.hasOwn(doc.instanceArrays ?? {}, ref.arrayId) ? undefined : doc.instanceArrays?.[ref.arrayId];
+  return ref === null || array === undefined ? null : memberAsInstance(array, ref.index);
+}
+
+/** The entity ids behind a clash id: the entity itself, a live instance-array member ref (kept as `<arrayId>#<i>`), or the entities of the building element of that id. */
 export function clashEntityIds(doc: CadDocument, id: string): string[] {
   if (Object.hasOwn(doc.entities, id)) return [id];
+  if (memberOf(doc, id) !== null) return [id];
   const building: unknown = (doc as { building?: unknown }).building;
   const elements = isRecord(building) ? building['elements'] : undefined;
   const element = isRecord(elements) && Object.hasOwn(elements, id) ? elements[id] : undefined;
@@ -55,11 +65,11 @@ export function clashEntityIds(doc: CadDocument, id: string): string[] {
   return Array.isArray(ids) ? ids.filter((entry): entry is string => typeof entry === 'string' && Object.hasOwn(doc.entities, entry)) : [];
 }
 
-/** The union box of entities, or null when none has bounds. */
+/** The union box of entities and instance-array member refs (their world bounds at the member transform), or null when none has bounds. */
 export function unionBounds(doc: CadDocument, entityIds: readonly string[]): Bounds | null {
   const boxes = entityIds.flatMap((id) => {
-    const entity = doc.entities[id];
-    return entity === undefined ? [] : [entityBoundsInDoc(doc, entity)];
+    const entity = Object.hasOwn(doc.entities, id) ? doc.entities[id] : memberOf(doc, id);
+    return entity === undefined || entity === null ? [] : [entityBoundsInDoc(doc, entity)];
   });
   const [first, ...rest] = boxes;
   return first === undefined ? null : rest.reduce(mergeBounds, first);

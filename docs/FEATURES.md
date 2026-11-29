@@ -12,7 +12,7 @@
 | [3d](#3d) | 96 |
 | [measure](#measure) | 9 |
 | [parametric](#parametric) | 15 |
-| [assembly](#assembly) | 71 |
+| [assembly](#assembly) | 72 |
 | [materials](#materials) | 46 |
 | [material-lab](#material-lab) | 3 |
 | [analysis](#analysis) | 206 |
@@ -341,6 +341,7 @@
 | `set_dynamics_solver` | Tune how simulate_motion integrates a loop-closed mechanism (slider-crank, four-bar, engine). |  |
 | `set_engine_losses` | Mechanical losses of an engine (friction, FR-FPR-71): a torque on the crank opposite to its rotation, smoothed near zero speed, whose cycle average is FMEP·V_d… |  |
 | `set_gravity` | Set the gravity vector of the physics simulation in m/s², world axes. |  |
+| `set_instance_array_host` | Declare the parts an instance array (add_instance_array) is fastened to, e.g. |  |
 | `set_joint_physics` | Give a physics joint (add_body_joint) a friction model, end stops and an armature for simulate_motion; given parts REPLACE the stored ones, null clears a part,… |  |
 | `set_joint_value` | Set the current value of a kinematic joint. |  |
 | `set_link_override` | Change how a linked document is shown without touching its read-only snapshot: visible (hide / show the whole link), appearance (a library appearance id drawn … |  |
