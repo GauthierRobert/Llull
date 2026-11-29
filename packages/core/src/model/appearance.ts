@@ -86,12 +86,58 @@ export type SceneEnvironment =
     }
   | { readonly source: 'color'; readonly color: string; readonly intensity: number };
 
+/**
+ * A document-level appearance rule (`set_appearance_rule`): every entity it matches draws with `appearance` unless the entity carries its own
+ * override. Rules are definition data, so they reach plugin-derived entities (building members, equipment, pipes) without editing them and
+ * survive re-derivation and save / load.
+ * @invariant at least one of tag / nameContains; matching ANDs the given criteria; the first matching rule in `AppearanceModel.rules` wins;
+ *   an instance entity is never matched (its component children are), so every renderer agrees on component looks
+ */
+export interface AppearanceRule {
+  readonly id: string;
+  /** Exact entity tag, e.g. "member", "equipment", "pipe", "element:member-12". */
+  readonly tag?: string;
+  /** Case-insensitive substring of the entity name. */
+  readonly nameContains?: string;
+  readonly appearance: Appearance;
+}
+
+/** Ids of appearance rules: 1-64 letters, digits, `_`, `-` or `.` (set_appearance_rule and the load check). */
+export const APPEARANCE_RULE_ID = /^[A-Za-z0-9_.-]{1,64}$/;
+
 /** `CadDocument.appearance`; absent until the first appearance / environment command. */
 export interface AppearanceModel {
   readonly textures: Readonly<Record<string, TextureRecord>>;
   readonly textureOrder: readonly string[];
   /** Absent = the default lighting (site sun + the renderers' built-in ambient), the behaviour before RV-M2. */
   readonly environment?: SceneEnvironment;
+  /** Ordered appearance rules; absent or empty = none. */
+  readonly rules?: readonly AppearanceRule[];
+}
+
+/** What a rule can test on an entity. */
+export interface RuleSubject {
+  readonly tags?: readonly string[] | undefined;
+  readonly name?: string | undefined;
+  readonly kind?: string | undefined;
+}
+
+/** True when `rule` selects `entity`. A component instance is never selected: its children are, by their own tags and names. */
+export function ruleMatches(rule: Pick<AppearanceRule, 'tag' | 'nameContains'>, entity: RuleSubject): boolean {
+  if (entity.kind === 'instance' || (rule.tag === undefined && rule.nameContains === undefined)) return false;
+  if (rule.tag !== undefined && entity.tags?.includes(rule.tag) !== true) return false;
+  if (rule.nameContains === undefined) return true;
+  return entity.name?.toLowerCase().includes(rule.nameContains.toLowerCase()) === true;
+}
+
+/** The first rule that selects `entity`, or undefined. */
+export function firstMatchingRule(rules: readonly AppearanceRule[] | undefined, entity: RuleSubject): AppearanceRule | undefined {
+  return rules?.find((rule) => ruleMatches(rule, entity));
+}
+
+/** Appearance of the first rule that selects `entity`, or undefined. */
+export function ruleAppearance(rules: readonly AppearanceRule[] | undefined, entity: RuleSubject): Appearance | undefined {
+  return firstMatchingRule(rules, entity)?.appearance;
 }
 
 /** Largest texture side in pixels (RV1 §5 "texture size cap"). */
@@ -105,12 +151,16 @@ export function textureMemoryBytes(texture: Pick<TextureRecord, 'width' | 'heigh
   return texture.width * texture.height * (texture.format === 'hdr' ? 16 : 4);
 }
 
-/** Entity override over the material appearance, channel by channel (what every renderer draws); undefined when neither has one. */
+/**
+ * Entity override (else the first matching document rule) over the material appearance, channel by channel (what every renderer draws);
+ * undefined when none has one.
+ */
 export function resolveAppearance(
-  entity: { readonly appearance?: Appearance | undefined },
+  entity: { readonly appearance?: Appearance | undefined } & RuleSubject,
   material: { readonly appearance?: Appearance | undefined } | undefined,
+  rules?: readonly AppearanceRule[],
 ): Appearance | undefined {
-  const own = entity.appearance;
+  const own = entity.appearance ?? ruleAppearance(rules, entity);
   const inherited = material?.appearance;
   if (own === undefined) return inherited;
   return inherited === undefined ? own : { ...inherited, ...own };

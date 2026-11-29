@@ -10,6 +10,8 @@ export interface DecodedImage {
   readonly height: number;
   /** Luminance per pixel, 0..255 (Rec.709 weights on the stored sRGB values). */
   readonly luma: Float64Array;
+  /** Stored sRGB values, 3 per pixel (r, g, b; a grey image repeats its value), 0..255. */
+  readonly rgb: Float64Array;
 }
 
 const SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
@@ -69,30 +71,37 @@ export function decodePng(bytes: Uint8Array): DecodedImage {
     throw new Error(`PNG: unsupported depth ${header.depth} / colour type ${header.colorType} / interlace ${header.interlace}`);
   const pixels = unfilter(inflateSync(Buffer.concat(idat)), header.width, header.height, channels);
   const luma = new Float64Array(header.width * header.height);
+  const rgb = new Float64Array(luma.length * 3);
   for (let index = 0; index < luma.length; index++) {
     const base = index * channels;
-    luma[index] =
-      channels === 1
-        ? (pixels[base] ?? 0)
-        : 0.2126 * (pixels[base] ?? 0) + 0.7152 * (pixels[base + 1] ?? 0) + 0.0722 * (pixels[base + 2] ?? 0);
+    const r = pixels[base] ?? 0;
+    const g = channels === 1 ? r : (pixels[base + 1] ?? 0);
+    const b = channels === 1 ? r : (pixels[base + 2] ?? 0);
+    rgb.set([r, g, b], index * 3);
+    luma[index] = channels === 1 ? r : 0.2126 * r + 0.7152 * g + 0.0722 * b;
   }
-  return { width: header.width, height: header.height, luma };
+  return { width: header.width, height: header.height, luma, rgb };
 }
 
-/** Standard deviation of the luminance (0 = a blank picture). */
-export function lumaSpread(image: DecodedImage): number {
-  let sum = 0;
-  for (const value of image.luma) sum += value;
-  const mean = sum / image.luma.length;
-  let squares = 0;
-  for (const value of image.luma) squares += (value - mean) ** 2;
-  return Math.sqrt(squares / image.luma.length);
+/** Widest per-channel standard deviation of the stored colours (0 = a blank picture; a yellow model on a grey ground of equal luminance still counts). */
+export function colourSpread(image: DecodedImage): number {
+  let widest = 0;
+  const pixels = image.rgb.length / 3;
+  for (let channel = 0; channel < 3; channel++) {
+    let sum = 0;
+    for (let index = channel; index < image.rgb.length; index += 3) sum += image.rgb[index] ?? 0;
+    const mean = sum / pixels;
+    let squares = 0;
+    for (let index = channel; index < image.rgb.length; index += 3) squares += ((image.rgb[index] ?? 0) - mean) ** 2;
+    widest = Math.max(widest, Math.sqrt(squares / pixels));
+  }
+  return widest;
 }
 
-/** Mean absolute luminance difference of two same-size pictures (0..255). */
+/** Mean absolute colour difference of two same-size pictures, averaged over r, g and b (0..255). */
 export function meanAbsoluteDifference(a: DecodedImage, b: DecodedImage): number {
   if (a.width !== b.width || a.height !== b.height) return Infinity;
   let sum = 0;
-  for (let index = 0; index < a.luma.length; index++) sum += Math.abs((a.luma[index] ?? 0) - (b.luma[index] ?? 0));
-  return sum / a.luma.length;
+  for (let index = 0; index < a.rgb.length; index++) sum += Math.abs((a.rgb[index] ?? 0) - (b.rgb[index] ?? 0));
+  return sum / a.rgb.length;
 }

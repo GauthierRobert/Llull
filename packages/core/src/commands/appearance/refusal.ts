@@ -21,6 +21,9 @@ const REMEDIATION: Readonly<Record<string, string>> = {
   APPEARANCE_PARAM_INVALID: 'follow the parameter description in `llull describe set_material_appearance`',
   APPEARANCE_MATERIAL_NOT_FOUND: 'create_material first, or read the names with describe_scene',
   APPEARANCE_NOT_FOUND: 'read the library ids with list_appearances',
+  APPEARANCE_RULE_INVALID:
+    'give a rule id of 1-64 of A-Z a-z 0-9 _ - . and a tag, a nameContains or both (find_entities shows tags and names)',
+  APPEARANCE_RULE_NOT_FOUND: 'read the rule ids with list_appearances',
   APPEARANCE_TARGET_INVALID: 'give exactly one of material or entityIds; light, camera, 2D and curve entities carry no surface',
   ENVIRONMENT_PARAM_INVALID: 'follow the parameter description in `llull describe set_environment`',
 };

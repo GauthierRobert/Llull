@@ -1,7 +1,8 @@
+import { resolveAppearance } from '@core/model/appearance';
 import type { CadDocument } from '@core/model/types';
 import type { CheckOutcome, Criterion, GradeContext } from '../contract';
 import { readExrHeader } from '../oracle/exr';
-import { decodePng, lumaSpread, meanAbsoluteDifference, type DecodedImage } from '../oracle/png';
+import { colourSpread, decodePng, meanAbsoluteDifference, type DecodedImage } from '../oracle/png';
 import { frameDeliverable, viewDeliverable, type RenderIntent } from '../render/intent';
 
 /**
@@ -64,9 +65,9 @@ function coverage(doc: CadDocument, intent: RenderIntent): { covered: number; to
     const entry = wanted.get(category as never);
     if (entry === undefined) continue;
     total++;
-    const viaMaterial = entity.materialId === entry.material;
-    const viaOverride = entity.appearance?.libraryId === entry.appearance;
-    if (viaMaterial || viaOverride) covered++;
+    const material = entity.materialId === undefined ? undefined : doc.materials[entity.materialId];
+    const drawn = resolveAppearance(entity, material, doc.appearance?.rules);
+    if (drawn?.libraryId === entry.appearance && (entry.color === undefined || drawn.baseColor?.value === entry.color)) covered++;
     else if (missing.length < 3) missing.push(`${id} (${category})`);
   }
   return { covered, total, missing };
@@ -111,7 +112,7 @@ export function renderedViewCriteria(intent: RenderIntent): Criterion[] {
         for (const id of views) {
           const image = picture(ctx, id, intent);
           if (typeof image === 'string') problems.push(image);
-          else if (lumaSpread(image) < 4) problems.push(`${id}: blank picture`);
+          else if (colourSpread(image) < 4) problems.push(`${id}: blank picture`);
           const exr = fileOf(renderData(ctx, id), 'render.exr');
           if (exr === null) problems.push(`${id}: no render.exr`);
           else {

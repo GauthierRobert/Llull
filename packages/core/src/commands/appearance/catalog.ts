@@ -5,7 +5,9 @@ import { applyAppearance } from './applyAppearance';
 import { clearEntityAppearance } from './clearEntityAppearance';
 import { importTexture } from './importTexture';
 import { listAppearances } from './listAppearances';
+import { removeAppearanceRule } from './removeAppearanceRule';
 import { removeTexture } from './removeTexture';
+import { setAppearanceRule } from './setAppearanceRule';
 import { setEnvironment } from './setEnvironment';
 import { setMaterialAppearance } from './setMaterialAppearance';
 
@@ -17,4 +19,6 @@ export const appearanceCommands = commandCatalog(
   setEnvironment,
   clearEntityAppearance,
   removeTexture,
+  setAppearanceRule,
+  removeAppearanceRule,
 );
