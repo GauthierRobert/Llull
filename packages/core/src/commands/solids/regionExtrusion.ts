@@ -15,6 +15,7 @@ import { evaluateRecipe, kernelResultEntity } from '../kernelShape';
 import { codedRejection, noop } from '../noop';
 import { exactCurves, extrusionResult } from './extrusionResult';
 import { resolveRotation } from './shared';
+import { rejectBadRegionLoops } from './profileCheck';
 import { unionOf } from './textExtrusion';
 
 export interface RegionExtrusionRequest {
@@ -27,11 +28,14 @@ export interface RegionExtrusionRequest {
 }
 
 /**
- * @failure depth <= 0 -> no-op; holes / islands without a kernel -> REGION_NEEDS_KERNEL; kernel refuses the prisms -> REGION_KERNEL_BUILD_FAILED
+ * @failure depth <= 0 -> no-op; a loop that crosses / touches itself or another loop -> PROFILE_SELF_INTERSECTING / PROFILE_LOOPS_CROSS; holes / islands without a kernel -> REGION_NEEDS_KERNEL; kernel refuses the prisms -> REGION_KERNEL_BUILD_FAILED
  */
 export function extrudeRegion(doc: CadDocument, ctx: ExecutionContext | undefined, request: RegionExtrusionRequest): CommandResult {
   const { region, depth } = request;
   if (!(depth > 0)) return noop(doc, `extrude_profile: depth must be a finite number > 0 (got ${String(depth)}); no-op.`);
+  const curved = region.loops.map((_, i) => (region.curves?.[i] ?? []).some((segment) => segment.type !== 'line'));
+  const badLoops = rejectBadRegionLoops(doc, 'extrude_profile', region.loops, curved, region.id);
+  if (badLoops) return badLoops;
   const faces = regionFaces(region.loops);
   const chainOf = (loop: ReadonlyArray<Vec2>): CurveSegment<Vec2>[] => [...(region.curves?.[region.loops.indexOf(loop)] ?? [])];
   const position = request.position ?? region.position;

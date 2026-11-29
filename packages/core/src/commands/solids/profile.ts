@@ -23,6 +23,7 @@ import {
   solidStyleFields,
   explicitIdTaken,
 } from './shared';
+import { rejectSelfIntersectingProfile } from './profileCheck';
 import { sketchLoop } from './sketchCurves';
 import { exactCurves, extrusionResult } from './extrusionResult';
 import { thinExtrude, thinSchema } from './thinExtrude';
@@ -37,6 +38,7 @@ import { extrudeRegion } from './regionExtrusion';
  *   rotation / axis / plane they inherit the source rotation (the extrusion runs along the sketch's work-plane normal)
  * @failure no/ambiguous source, profile < 3 points or non-finite, open/unsupported sketch, pieces that do not close, depth <= 0,
  *   zero-length axis -> no-op, affected:[]
+ * @failure inline profile / sketch loop crossing or touching itself (bow-tie, figure-eight, vertex on another edge) -> PROFILE_SELF_INTERSECTING (paths = the two edges); repeated points are ignored
  * @failure malformed rotation -> entity still created with rotation [0,0,0]
  * @invariant kernel-optional: a thin (offset band) profile and a region with holes / islands need the kernel; a plain profile, a region without holes and text extrude without one
  */
@@ -58,6 +60,7 @@ export const extrudeProfile = defineCommand({
     '(the profile plane normal; local +Z maps to it). axis wins when both are given; the derived Euler angles are stored. ' +
     'A text entity created with a font (add_text font=...) is accepted as `id`: its glyph outlines, holes included, are extruded into one mesh solid ' +
     '(any kernel; the text is kept). ' +
+    'A closed profile must be a simple loop: a bow-tie, figure-eight or vertex touching another edge is refused with PROFILE_SELF_INTERSECTING; region holes must not cross the outer loop or each other. ' +
     'thin {thickness, side centre|inside|outside} extrudes only a wall instead of a solid prism: an open polyline (id, or inline profile with ' +
     'openPath true) becomes an offset band, a closed profile a ring (needs a geometry kernel; result is a mesh with an exact B-rep).',
   params: z.object({
@@ -137,8 +140,8 @@ export const extrudeProfile = defineCommand({
     }
     const loop = sketchLoop(doc, sourceIds);
     if (typeof loop === 'string') return noop(doc, `extrude_profile: ${loop}; no-op.`);
-    const flatProfile = rejectZeroAreaProfile(doc, 'extrude_profile', loop.profile);
-    if (flatProfile) return flatProfile;
+    const badLoop = rejectSketchLoop(doc, loop.profile, sourceIds);
+    if (badLoop) return badLoop;
     const source = sourceIds.length === 1 ? `${doc.entities[label]?.kind} "${label}"` : `[${label}]`;
     return extrusionResult(doc, {
       profile: loop.profile,
@@ -163,7 +166,19 @@ function rejectInlineProfile(doc: CadDocument, profile: ReadonlyArray<readonly [
   const flatProfile = rejectZeroAreaProfile(doc, 'extrude_profile', profile);
   if (flatProfile) return flatProfile;
   if (depth <= 0) return noop(doc, `extrude_profile: depth must be a finite number > 0 (got ${String(depth)}); no-op.`);
-  return null;
+  return rejectSelfIntersectingProfile(doc, 'extrude_profile', profile);
+}
+
+/** Zero-area, then self-intersection refusal of a drawn sketch loop, or null. */
+function rejectSketchLoop(
+  doc: CadDocument,
+  profile: ReadonlyArray<readonly [number, number]>,
+  ids: readonly string[],
+): CommandResult | null {
+  return (
+    rejectZeroAreaProfile(doc, 'extrude_profile', profile) ??
+    rejectSelfIntersectingProfile(doc, 'extrude_profile', profile, 'sketch loop', ids)
+  );
 }
 
 /** Legacy single-shape messages: missing, open, too short or a non-closable kind. */
@@ -207,6 +222,7 @@ function resolveAxis(raw: unknown): Vec3 | null {
  * @failure explicit id already in doc.entities -> no-op, affected:[]
  * @failure unknown layerId -> default layer
  * @failure angle <= 0 or non-finite -> no-op, affected:[]
+ * @failure profile crossing or touching itself -> PROFILE_SELF_INTERSECTING
  * @failure invalid axis (not 'x'/'y'/'z' and not a valid Vec3) -> no-op, affected:[]
  * @failure segments < 3 -> clamped to 3, no no-op
  */
@@ -222,6 +238,7 @@ export const revolveProfile = defineCommand({
     'Default axis is "z" (+Z up, the natural axis for a Z-up document). ' +
     'angle is the sweep in radians (default 2π for a full revolution; must be > 0). ' +
     'segments is the number of radial subdivisions (default 32, minimum 3). ' +
+    'The profile must be a simple loop (a self-crossing or self-touching outline is refused with PROFILE_SELF_INTERSECTING). ' +
     'Stores a parametric revolution entity; tessellated as triangles in render_view and export_stl.',
   params: z.object({
     profile: untypedArray(
@@ -307,6 +324,8 @@ export const revolveProfile = defineCommand({
     if (badProfile) return badProfile;
     const flatProfile = rejectZeroAreaProfile(doc, 'revolve_profile', profile);
     if (flatProfile) return flatProfile;
+    const tangled = rejectSelfIntersectingProfile(doc, 'revolve_profile', profile);
+    if (tangled) return tangled;
     if (explicitIdTaken(doc, explicitId))
       return noop(doc, `revolve_profile: entity id "${explicitId}" already exists; choose another id or omit it; no-op.`);
     const TWO_PI = 2 * Math.PI;

@@ -15,6 +15,7 @@ import { type SectionSpec, sectionLoop, sectionSpecFields, specRing } from './se
 import { alignRing } from '../../geometry/sectionRing';
 import type { NurbsCurveData } from '../../lib/nurbs/types';
 import { designedFields, lawField, refuseSweep, sweepDesign } from './sweepLaws';
+import { rejectSelfIntersectingProfile } from './profileCheck';
 import { orientationField, sectionFrameField } from './sweepOrientation';
 import { localSurface, pathHelix, resolvePath } from './sweepPath';
 import { localRails, midlineSpine, railCurves, railDesign, railFields, type RailParams } from './sweepRails';
@@ -162,6 +163,25 @@ interface SweepInputs {
   readonly rails: NurbsCurveData[] | null;
 }
 
+/** PROFILE_SELF_INTERSECTING refusal for a profile section (or any station ring) that crosses or touches itself, else null. */
+function sectionTangle(
+  doc: CadDocument,
+  section: SweepSection,
+  stations: SweepStation[] | undefined,
+  sectionId: string | undefined,
+): CommandResult | null {
+  if (stations !== undefined) {
+    for (let i = 0; i < stations.length; i++) {
+      const found = rejectSelfIntersectingProfile(doc, 'sweep_profile', (stations[i] as SweepStation).ring, `stations[${i}]`);
+      if (found) return found;
+    }
+    return null;
+  }
+  return section.shape === 'profile'
+    ? rejectSelfIntersectingProfile(doc, 'sweep_profile', section.profile, 'section', sectionId === undefined ? [] : [sectionId])
+    : null;
+}
+
 /** Section, stations, bend radius and rails of a sweep, or the refusal (bad section / rails, rails combined with laws or a mitre). */
 function resolveInputs(doc: CadDocument, params: SweepRunParams): SweepInputs | CommandResult {
   const fail = failer(doc, 'sweep_profile');
@@ -174,6 +194,8 @@ function resolveInputs(doc: CadDocument, params: SweepRunParams): SweepInputs | 
         : resolveStations(doc, rawStations);
   if (typeof resolved === 'string') return fail(resolved);
   const { section, halfSize } = resolved;
+  const tangled = sectionTangle(doc, section, 'stations' in resolved ? (resolved.stations as SweepStation[]) : undefined, sectionId);
+  if (tangled) return tangled;
   const stations: SweepStation[] | undefined = 'stations' in resolved ? (resolved.stations as SweepStation[]) : undefined;
   const bendRadius = params.bendRadius ?? DEFAULT_BEND_FACTOR * halfSize;
   if (!(bendRadius > 0)) return fail(`bendRadius must be > 0 (got ${bendRadius})`);
@@ -366,6 +388,7 @@ function runSweepProfile(
 /**
  * @affects creates 1 sweep entity positioned at the path start
  * @invariant path is open, connected and tangent-continuous (G1); bends are wider than the (scaled) section; no law / orientation / blend param -> the entity of before
+ * @failure profile section (or a station ring) crossing or touching itself -> PROFILE_SELF_INTERSECTING
  * @failure bad / ambiguous section or path -> SWG_PATH_INVALID; sharp corner -> SWG_PATH_NOT_G1; bend tighter than the section -> SWG_SELF_INTERSECTION_LOCAL;
  *   bad law -> SWG_LAW_INVALID / SWG_LAW_NONPOSITIVE / SWG_LAW_EXCLUSIVE; closed path with a non-periodic twist -> SWG_CLOSED_TWIST_NOT_PERIODIC;
  *   frame mode cannot follow the path -> SWG_FRAME_DEGENERATE; duplicate explicit id -> no-op, affected:[]
@@ -375,6 +398,7 @@ export const sweepProfile = defineCommand({
   description:
     'Sweep a closed cross-section along a 3D path into a solid: pipes, tubes, hoses, handrails, ducts, ' +
     'cable runs, coils. Right-handed world frame, +Z up. ' +
+    'A profile section must be a simple loop (self-crossing / self-touching is refused with PROFILE_SELF_INTERSECTING). ' +
     'Path: either `path`, world [x, y, z] points — joined by straight runs whose corners are rounded with ' +
     'circular bends of bendRadius (pipe elbows), or with smooth: true a smooth spline through the points — ' +
     'or `pathId`, a 2D sketch curve (line, arc, polyline, spline, circle, ellipse, rectangle) placed by its work plane. ' +
