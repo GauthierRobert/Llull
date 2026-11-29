@@ -65,7 +65,7 @@ export interface PackageReview {
 }
 
 const PENDING_REMEDIATION =
-  'a qualified reviewer must confirm the spectrum, the field type and the faces and sign dispose_acoustic_export with the signing port (desktop signing for this act is not built yet; an agent cannot)';
+  'a qualified reviewer must confirm the spectrum, the field type and the faces and sign dispose_acoustic_export with the signing port (desktop app: command palette, then the signing dialog; an agent cannot)';
 
 /** The review of the package of `exposure` (current fingerprint `fingerprint`) and its item: none for a confirmed acceptance. */
 export function packageReview(

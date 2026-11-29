@@ -20,6 +20,12 @@ export interface PaletteResult {
   failed: boolean;
 }
 
+/** A gated command the user filled in the palette form: signed in the app (SignActDialog) before it is dispatched. */
+export interface SigningRequest {
+  readonly command: string;
+  readonly params: Record<string, unknown>;
+}
+
 interface PaletteStoreState {
   open: boolean;
   /** Command whose param form opens first; cleared on close. */
@@ -29,9 +35,12 @@ interface PaletteStoreState {
   /** Most recent first, ≤ RECENT_LIMIT. */
   recentIds: readonly string[];
   result: PaletteResult | null;
+  /** The human act awaiting its signature; shown by `SignedActHost`. */
+  signing: SigningRequest | null;
   setOpen(open: boolean): void;
   /** Opens the palette straight on `name`'s param form. */
   openCommand(name: string, presetParams?: Readonly<Record<string, unknown>>): void;
+  requestSigning(request: SigningRequest | null): void;
   showResult(result: Omit<PaletteResult, 'id'>): void;
   dismissResult(): void;
   recordRecent(id: string): void;
@@ -43,6 +52,7 @@ export const usePaletteStore = create<PaletteStoreState>()((set, get) => ({
   pendingParams: null,
   recentIds: readRecent(),
   result: null,
+  signing: null,
 
   setOpen(open: boolean): void {
     set(open ? { open } : { open, pendingCommand: null, pendingParams: null });
@@ -50,6 +60,10 @@ export const usePaletteStore = create<PaletteStoreState>()((set, get) => ({
 
   openCommand(name: string, presetParams?: Readonly<Record<string, unknown>>): void {
     set({ open: true, pendingCommand: name, pendingParams: presetParams ?? null });
+  },
+
+  requestSigning(request: SigningRequest | null): void {
+    set({ signing: request });
   },
 
   showResult(result: Omit<PaletteResult, 'id'>): void {

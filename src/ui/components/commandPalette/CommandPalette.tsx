@@ -5,6 +5,7 @@ import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { getCommand } from '@core/commands/registry';
 import type { CommandDefinition } from '@core/commands/types';
 import { usePaletteStore, useStore } from '@ui/store';
+import { SERVER_SIGNED_ACTS } from '@ui/services/signing';
 import { Icon } from '@ui/components/Icon';
 import { ModalDialog } from '@ui/components/ModalDialog';
 import { type PaletteItem, allPaletteItems, searchPaletteItems } from './paletteItems';
@@ -12,6 +13,11 @@ import { CommandParamForm } from './CommandParamForm';
 import { suggestedPaletteIds } from './paletteSuggestions';
 
 function runCommand(command: CommandDefinition<unknown>, params: Record<string, unknown>): void {
+  // a human gate: the user signs the exact act first (SignedActHost), the command only ever receives the signature
+  if (SERVER_SIGNED_ACTS.has(command.name) && params['confirmation'] === undefined) {
+    usePaletteStore.getState().requestSigning({ command: command.name, params });
+    return;
+  }
   const readOnly = command.annotations?.readOnly === true;
   useStore
     .getState()
