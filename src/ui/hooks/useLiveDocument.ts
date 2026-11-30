@@ -15,6 +15,7 @@ import { hasApiToken, liveStreamUrl, liveTicketStreamUrl } from '@ui/serverConfi
 import { fetchLiveSnapshot } from '@ui/store/serverCommands';
 import { isOwnCommandId, markLiveOrigin } from '@ui/store/liveOrigin';
 import { pow } from '@lib/pow';
+import { isRecord } from '@lib/isRecord';
 
 const RETRY_BASE_MS = 1000;
 const RETRY_MAX_MS = 30000;
@@ -32,7 +33,11 @@ function isProgressEvent(value: unknown): value is LiveProgressEvent {
     typeof e['op'] === 'string' &&
     typeof e['message'] === 'string' &&
     (e['fraction'] === null || typeof e['fraction'] === 'number') &&
-    (e['etaMs'] === null || typeof e['etaMs'] === 'number')
+    (e['etaMs'] === null || typeof e['etaMs'] === 'number') &&
+    (e['subject'] === undefined || typeof e['subject'] === 'string') &&
+    (e['step'] === undefined || Number.isFinite(e['step'])) &&
+    (e['total'] === undefined || Number.isFinite(e['total'])) &&
+    (e['values'] === undefined || (isRecord(e['values']) && Object.values(e['values']).every((value) => Number.isFinite(value))))
   );
 }
 

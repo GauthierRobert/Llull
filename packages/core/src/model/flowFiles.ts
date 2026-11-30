@@ -3,7 +3,7 @@
 /** The query that stored a file: the result bundle it was sampled from, and which transport. */
 export interface FlowFileOwner {
   readonly resultsHash: string;
-  readonly kind: 'slice' | 'streamlines';
+  readonly kind: 'slice' | 'streamlines' | 'surface';
 }
 
 type FlowFileRead =

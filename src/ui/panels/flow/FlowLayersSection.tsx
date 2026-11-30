@@ -19,6 +19,12 @@ const FIELD_TEXT: Readonly<Record<SliceField, string>> = {
   uz: 'Velocity z (m/s)',
 };
 const SEED_COUNTS = ['6', '8', '12', '16'] as const;
+const SURFACE_FIELDS = ['cp', 'p', 'speed'] as const;
+const SURFACE_TEXT: Readonly<Record<(typeof SURFACE_FIELDS)[number], string>> = {
+  cp: 'Pressure coefficient (Cp)',
+  p: 'Pressure (Pa)',
+  speed: 'Surface speed (m/s, when the solve wrote it)',
+};
 
 interface FlowLayersSectionProps {
   cfdCase: FlowCase;
@@ -32,6 +38,10 @@ export function FlowLayersSection({ cfdCase, blocked }: FlowLayersSectionProps):
   const showStreamlines = useFlowViewStore((s) => s.showStreamlines);
   const sliceFeed = useFlowViewStore((s) => s.slice);
   const streamFeed = useFlowViewStore((s) => s.streamlines);
+  const showSurface = useFlowViewStore((s) => s.showSurface);
+  const surfaceFeed = useFlowViewStore((s) => s.surface);
+  const chosenField = useFlowViewStore((s) => s.surfaceField);
+  const surfaceField = SURFACE_FIELDS.find((name) => name === chosenField) ?? 'cp';
   const [axis, setAxis] = useState<SliceAxis>('y');
   const [field, setField] = useState<SliceField>('speed');
   const [position, setPosition] = useState('');
@@ -114,6 +124,37 @@ export function FlowLayersSection({ cfdCase, blocked }: FlowLayersSectionProps):
       </button>
       {streamFeed.status === 'ready' && <StatusLine text={streamFeed.value.summary} testId="flow-streamlines-summary" />}
       {streamFeed.status === 'refused' && <StatusLine text={streamFeed.reason} testId="flow-streamlines-refused" />}
+
+      <label className="loads-check">
+        <input
+          type="checkbox"
+          checked={showSurface}
+          onChange={(e) => useFlowViewStore.getState().setShowSurface(e.target.checked)}
+          data-testid="flow-show-surface"
+        />
+        Colour the body
+      </label>
+      <label className="field">
+        <span className="field__label">Surface field</span>
+        <OptionSelect
+          value={surfaceField}
+          options={SURFACE_FIELDS}
+          label="Surface field"
+          optionLabel={(f) => SURFACE_TEXT[f]}
+          testId="flow-surface-field"
+          onChange={(f) => useFlowViewStore.getState().setSurfaceField(f)}
+        />
+      </label>
+      <button
+        type="button"
+        className="btn btn--sm"
+        data-testid="flow-surface-run"
+        disabled={reason !== null || surfaceFeed.status === 'loading'}
+        onClick={layers.showSurface}
+      >
+        {surfaceFeed.status === 'loading' ? 'Loading…' : 'Load surface'}
+      </button>
+      {surfaceFeed.status === 'refused' && <StatusLine text={surfaceFeed.reason} testId="flow-surface-refused" />}
       {reason !== null && (
         <p className="analysis__hint" data-testid="flow-layers-reason">
           {reason}

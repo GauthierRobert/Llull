@@ -18,6 +18,12 @@
   height: 6px;
 }
 
+.flow__trace {
+  display: block;
+  margin: var(--space-1) 0;
+  color: var(--accent, currentColor);
+}
+
 .flow__state {
   display: flex;
   align-items: center;

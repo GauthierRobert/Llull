@@ -94,6 +94,8 @@ const NATIVE = `Native solvers and file tools (run where the document lives: --d
   cfd_slice caseId=ID origin='[x,y,z]' normal='[0,1,0]'   [field=speed|p|cp|ux|uy|uz spacingM=… extentM=…] plane patch -> LLSL file
   cfd_streamlines caseId=ID rake='{"kind":"line","start":[…],"end":[…],"count":32}'   [direction=both device=auto|gpu|cpu stepM maxLengthM
                               maxSteps] RK4 streamlines (GPU f32 or CPU f64 deterministic) -> LLST file; queries refuse stale / untrusted results
+  cfd_surface caseId=ID       the stored flow surface (Cp / speed per triangle) of the recorded result -> LLSG file (data.file.sha256), read-only;
+                              colour the body: render_view overlay=cfd overlayOptions='{"cfd":{"caseId":"ID","surfaceFile":"<sha256>","surfaceField":"cp"}}'
   cfd_render caseId=ID slice='{"origin":[…],"normal":[…],"field":"speed"}' streamlines='{"rake":{…}}' [render_view params: view width height …]
                               render_view with the recorded flow drawn over it (slice colour patch and / or speed-coloured streamlines, legend),
                               projected with the render camera, not depth-tested; --save view.png; refused without a current result

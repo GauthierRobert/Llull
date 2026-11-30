@@ -14,7 +14,7 @@ const MAX_SLICE_CELLS_PER_SIDE = 96;
 const MAX_SEGMENTS = 60_000;
 export const UNIT_OF: Readonly<Record<string, string>> = { speed: 'm/s', p: 'Pa', cp: '', ux: 'm/s', uy: 'm/s', uz: 'm/s' };
 
-interface Range {
+export interface Range {
   readonly min: number;
   readonly max: number;
 }
@@ -25,7 +25,7 @@ export interface Clip {
   readonly screen?: (p: readonly [number, number]) => boolean;
 }
 
-const fraction = (value: number, range: Range): number =>
+export const fraction = (value: number, range: Range): number =>
   range.max > range.min ? Math.min(1, Math.max(0, (value - range.min) / (range.max - range.min))) : 0.5;
 
 function rangeOf(values: Iterable<number>): Range | null {
@@ -38,9 +38,9 @@ function rangeOf(values: Iterable<number>): Range | null {
   return min <= max ? { min, max } : null;
 }
 
-const number3 = (n: number): string => String(Math.round(n * 100) / 100);
+export const number3 = (n: number): string => String(Math.round(n * 100) / 100);
 /** Element `k` of a decoded file array (the decoder checked its length against the header). */
-const at = (array: Float32Array | Uint32Array, k: number): number => array[k] as number;
+export const at = (array: Float32Array | Uint32Array, k: number): number => array[k] as number;
 
 /** The slice as coloured quads (one per drawn sample, thinned to MAX_SLICE_CELLS_PER_SIDE a side); polygons drawn, and the value range. Cells whose centre is clipped are not drawn. */
 export function sliceLayer(

@@ -7,6 +7,7 @@
 import { Router, type RequestHandler } from 'express';
 import { errorMessage } from '@lib/errorMessage';
 import { isRecord } from '@lib/isRecord';
+import { createExchangeProgress } from './exchangeProgress';
 import { runLiveExchangeTool } from './liveExchange';
 import { PYTHON_BUSY_MESSAGE, type ExchangeOptions } from './pythonExchange';
 import { guardMutation } from './security';
@@ -26,8 +27,10 @@ export function buildExchangeRouter(restLimiter: RequestHandler, exchange: Excha
     res.on('close', () => {
       if (!res.writableFinished) cancel.abort();
     });
-    runLiveExchangeTool(name, isRecord(body) ? body['params'] : undefined, exchange, source, cancel.signal)
+    const progress = createExchangeProgress(name);
+    runLiveExchangeTool(name, isRecord(body) ? body['params'] : undefined, exchange, source, cancel.signal, progress.onJobEvent)
       .then((outcome) => {
+        progress.settle();
         if (outcome === null) {
           res.status(404).json({ error: `"${name}" is not an exchange tool; use POST /command.` });
           return;
@@ -35,6 +38,7 @@ export function buildExchangeRouter(restLimiter: RequestHandler, exchange: Excha
         res.status(outcome.isError && outcome.summary.includes(PYTHON_BUSY_MESSAGE) ? 503 : 200).json(outcome);
       })
       .catch((error: unknown) => {
+        progress.settle();
         res.status(500).json({ error: errorMessage(error) });
       });
   });

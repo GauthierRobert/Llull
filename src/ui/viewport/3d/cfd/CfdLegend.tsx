@@ -6,6 +6,7 @@ import '@ui/styles/panels/analysisOverlay.css';
 import '@ui/styles/panels/flow.css';
 import { resultColor } from '@lib/isoBands';
 import { useFlowViewStore } from '@ui/store/flowViewStore';
+import { surfaceFieldOf } from './surfacePaint';
 import { formatQuantities } from '@ui/panels/analysis/quantityFormat';
 
 const FIELD_TITLES: Readonly<Record<string, { title: string; unit: string }>> = {
@@ -40,14 +41,26 @@ export function CfdLegend(): React.ReactElement | null {
   const caseId = useFlowViewStore((s) => s.caseId);
   const showSlice = useFlowViewStore((s) => s.showSlice);
   const showStreamlines = useFlowViewStore((s) => s.showStreamlines);
+  const showSurface = useFlowViewStore((s) => s.showSurface);
+  const surface = useFlowViewStore((s) => s.surface);
+  const surfaceField = useFlowViewStore((s) => s.surfaceField);
   const slice = useFlowViewStore((s) => s.slice);
   const streamlines = useFlowViewStore((s) => s.streamlines);
   const sliceReady = caseId !== null && showSlice && slice.status === 'ready' ? slice.value : null;
   const linesReady = caseId !== null && showStreamlines && streamlines.status === 'ready' ? streamlines.value : null;
-  if (sliceReady === null && linesReady === null) return null;
+  const surfaceReady = caseId !== null && showSurface && surface.status === 'ready' ? surface.value : null;
+  const painted = surfaceReady === null ? null : surfaceFieldOf(surfaceReady.file, surfaceField);
+  if (sliceReady === null && linesReady === null && painted === null) return null;
   const field = sliceReady === null ? undefined : (FIELD_TITLES[sliceReady.file.field] ?? { title: sliceReady.file.field, unit: '' });
   return (
     <aside className="analysis-legend" data-testid="cfd-legend" aria-label="Flow colour legend">
+      {painted !== null && (
+        <Ramp
+          title={`Body: ${(FIELD_TITLES[painted.name] ?? { title: painted.name }).title}`}
+          unit={(FIELD_TITLES[painted.name] ?? { unit: '' }).unit}
+          range={painted.range}
+        />
+      )}
       {sliceReady !== null && field !== undefined && (
         <Ramp title={`Slice: ${field.title}`} unit={field.unit} range={sliceReady.file.range} />
       )}

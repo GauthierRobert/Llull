@@ -29,6 +29,7 @@ import { canonicalJson } from '@lib/canonicalJson';
 import { errorMessage } from '@lib/errorMessage';
 import { sha256Hex } from '../sha256';
 import { cfdFileStore, hashFile, readHead, type StoredFile } from './fileStore';
+import { storeSurfaceFile, type StoredSurface } from './flowSurfaceStore';
 import { createSharedRuns, type RunInfo } from '../native/sharedRun';
 import { stat } from 'node:fs/promises';
 import path from 'node:path';
@@ -87,6 +88,32 @@ const progressLine = (event: Readonly<Record<string, unknown>>): string =>
   (typeof event['change'] === 'number' ? `, change ${event['change'].toExponential(2)}` : '') +
   ')';
 
+/** One drag sample of a running solve: the line `--progress` prints and the structured readouts `/live` carries. */
+interface FlowSample {
+  readonly line: string;
+  readonly step: number;
+  readonly total: number;
+  readonly phase: string;
+  readonly values: Readonly<Record<string, number>>;
+}
+
+const finiteNumber = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) ? value : null);
+
+function flowSample(event: Readonly<Record<string, unknown>>): FlowSample {
+  const values: Record<string, number> = {};
+  for (const key of ['cd', 'dragN', 'change'] as const) {
+    const value = finiteNumber(event[key]);
+    if (value !== null) values[key] = value;
+  }
+  return {
+    line: progressLine(event),
+    step: finiteNumber(event['step']) ?? 0,
+    total: finiteNumber(event['total']) ?? 0,
+    phase: typeof event['phase'] === 'string' ? event['phase'] : '',
+    values,
+  };
+}
+
 export interface Solved {
   readonly artifact: CfdResultArtifact;
   readonly elapsedMs: number;
@@ -126,12 +153,12 @@ async function solveNatively(
   seconds: number,
   deps: NativeDeps,
   signal: AbortSignal,
-  sink: (line: string) => void,
+  sink: (sample: FlowSample) => void,
 ): Promise<Solved | FeaToolResult> {
   const outcome = await withJobFolder(
     { 'case.json': JSON.stringify(job.caseJson), 'surface.stl': Buffer.from(job.stl) },
     async (folder) => {
-      const run = await deps.runner.run(['flow'], folder, seconds * 1000, (event) => sink(progressLine(event)), signal);
+      const run = await deps.runner.run(['flow'], folder, seconds * 1000, (event) => sink(flowSample(event)), signal);
       if (!run.ok) return { run, outputs: null };
       const slices = run.outputs.filter((entry) => /^slice-\d+\.bin$/.test(entry.path)).map((entry) => entry.path);
       const [result, surface, ...sliceBytes] = await Promise.all([
@@ -193,7 +220,7 @@ interface RunningSolve {
   readonly waiters: number;
 }
 
-const solves = createSharedRuns<Solved | FeaToolResult, string, SolveMeta>();
+const solves = createSharedRuns<Solved | FeaToolResult, FlowSample, SolveMeta>();
 
 const runningSolve = (run: RunInfo<SolveMeta>): RunningSolve => ({
   caseId: run.meta.caseId,
@@ -256,6 +283,8 @@ export function runCfdStop(caseId: string): FeaToolResult {
 export interface StoredSolve {
   readonly solved: Solved;
   readonly resultsHash: string;
+  /** The `LLSG` surface (Cp / speed per triangle) stored for the result; `file` null with the reason in `note`. */
+  readonly surface: StoredSurface;
 }
 
 /**
@@ -296,13 +325,28 @@ export async function runSolveJob(
   options: CfdSolveOptions,
   deps: NativeDeps,
   onProgress: ((line: string) => void) | undefined = deps.onProgress,
+  stage = 'solve',
 ): Promise<StoredSolve | FeaToolResult> {
   const seconds = Math.min(FEA_SOLVE_TIMEOUT_S.max, Math.max(FEA_SOLVE_TIMEOUT_S.min, options.timeoutS ?? DEFAULT_CFD_TIMEOUT_S));
   const joined = await solves.join(
     runKey(job, deps.store.directory),
     { caseId },
     (signal, progress) => solveNatively(job, caseId, seconds, deps, signal, progress),
-    { signal: options.signal, onProgress },
+    {
+      signal: options.signal,
+      onProgress: (sample) => {
+        onProgress?.(sample.line);
+        deps.onJobEvent?.({
+          op: TOOL,
+          subject: caseId,
+          stage,
+          message: `${stage}, ${sample.phase === '' ? 'sample' : sample.phase} ${sample.step}/${sample.total}`,
+          step: sample.step,
+          total: sample.total,
+          values: sample.values,
+        });
+      },
+    },
   );
   if (joined.kind === 'failed')
     return failure('CFD_SOLVER_FAILED', `the solve of '${caseId}' failed in the host: ${joined.error}; nothing was recorded`, [caseId]);
@@ -317,7 +361,8 @@ export async function runSolveJob(
   const solved = joined.value;
   if (!('artifact' in solved)) return solved;
   try {
-    return { solved, resultsHash: deps.store.put(solved.artifact) };
+    const resultsHash = deps.store.put(solved.artifact);
+    return { solved, resultsHash, surface: storeSurfaceFile(job, solved.artifact, resultsHash, deps.store.directory) };
   } catch (error) {
     return failure('CFD_SOLVER_FAILED', `the result bundle could not be stored: ${errorMessage(error)}; nothing was recorded`, [caseId]);
   }
@@ -403,6 +448,7 @@ export async function runCfdSolve(caseId: string, options: CfdSolveOptions, host
       defaults: job.defaults,
       notes: job.notes,
       ...(warnings.length > 0 ? { warnings } : {}),
+      ...(stored.surface.file === null ? { surfaceNote: stored.surface.note } : { surfaceFile: stored.surface.file }),
       record: recorded.data,
     },
   };

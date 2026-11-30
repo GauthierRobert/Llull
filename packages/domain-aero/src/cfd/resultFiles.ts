@@ -1,5 +1,5 @@
-// The ONE decoder of the two binary result files the flow transports store (`llull-compute flow-query`): `LLSL` (a slice patch) and `LLST`
-// (streamline polylines). Pure: bytes in, typed arrays out; nothing is computed about the flow. Read by the viewport overlay (`src/ui`) and the
+// The ONE decoder of the binary result files the flow transports store: `LLSL` (a slice patch) and `LLST` (streamline polylines) from
+// `llull-compute flow-query`, and `LLSG` (the flow surface: triangles in world metres + per-triangle fields, built by `surfaceFile.ts`). Pure: bytes in, typed arrays out; nothing is computed about the flow. Read by the viewport overlay (`src/ui`) and the
 // headless `cfd_render` (`server/`); the bytes are untrusted (the backend serves them), so every header word is checked before it sizes anything.
 
 import type { Vec3 } from '@core/model/types';
@@ -28,6 +28,22 @@ export interface StreamlinesFile {
   readonly range: { readonly min: number; readonly max: number } | null;
 }
 
+/** The flow surface with its per-triangle fields: triangle `t` is positions `9 t .. 9 t + 8` (three vertices, world metres); NaN = no value. */
+export interface SurfaceFile {
+  readonly triangles: number;
+  readonly positions: Float32Array;
+  readonly fields: readonly {
+    readonly name: string;
+    readonly values: Float32Array;
+    readonly range: { readonly min: number; readonly max: number } | null;
+  }[];
+}
+
+export const SURFACE_HEADER_BYTES = 16;
+export const SURFACE_NAME_BYTES = 16;
+/** Named guards: the backend serves files of at most 64 MiB, so a surface holds at most 1 M triangles and 8 fields (the file length is checked against the header). */
+export const MAX_SURFACE_TRIANGLES = 1_000_000;
+export const MAX_SURFACE_FIELDS = 8;
 const SLICE_HEADER_BYTES = 72;
 const STREAMLINES_HEADER_BYTES = 16;
 /** Named guards: the solver caps a patch at 512 samples a side and a rake at 4096 seeds; the backend serves files of at most 64 MiB (16 bytes a point). */
@@ -107,4 +123,26 @@ export function parseStreamlinesFile(bytes: Uint8Array): StreamlinesFile | strin
   if (!positions.every(Number.isFinite)) return 'The streamline file holds a non-finite position.';
   const speeds = words(bytes, positionsAt + 12 * pointCount, pointCount, Float32Array);
   return { lineCount, pointCount, offsets, positions, speeds, range: rangeOf(speeds) };
+}
+
+/** The surface of an `LLSG` file, or what is wrong with it. */
+export function parseSurfaceFile(bytes: Uint8Array): SurfaceFile | string {
+  if (bytes.length < SURFACE_HEADER_BYTES || !magic(bytes, 'LLSG')) return 'The file is not an LLSG flow surface.';
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const [triangles, fieldCount] = [view.getUint32(8, true), view.getUint32(12, true)];
+  if (view.getUint32(4, true) !== 1) return 'Unsupported flow surface version.';
+  if (triangles < 1 || triangles > MAX_SURFACE_TRIANGLES || fieldCount > MAX_SURFACE_FIELDS)
+    return `The flow surface declares ${triangles} triangles and ${fieldCount} fields: out of range.`;
+  const fieldBytes = SURFACE_NAME_BYTES + 4 * triangles;
+  if (bytes.length !== SURFACE_HEADER_BYTES + 36 * triangles + fieldCount * fieldBytes)
+    return 'The flow surface file has the wrong length.';
+  const positions = words(bytes, SURFACE_HEADER_BYTES, 9 * triangles, Float32Array);
+  if (!positions.every(Number.isFinite)) return 'The flow surface holds a non-finite position.';
+  const fields = Array.from({ length: fieldCount }, (_, k) => {
+    const at = SURFACE_HEADER_BYTES + 36 * triangles + k * fieldBytes;
+    const values = words(bytes, at + SURFACE_NAME_BYTES, triangles, Float32Array);
+    const name = new TextDecoder().decode(bytes.subarray(at, at + SURFACE_NAME_BYTES)).replace(/\0+$/, '');
+    return { name, values, range: rangeOf(values) };
+  });
+  return { triangles, positions, fields };
 }

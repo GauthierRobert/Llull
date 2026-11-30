@@ -37,6 +37,7 @@ Low speed only here (Mach < 0.3, native lattice-Boltzmann \`llull-compute flow\`
    cfd_slice / cfd_streamlines, then \`render_view overlay=cfd overlayOptions='{"cfd":{"caseId":"c1","sliceFile":"<sha256>","streamlinesFile":"<sha256>"}}' --save flow.png\`. Orthographic views only;
    the overlay is drawn over the surface (not occluded) with a legend (field, unit, range). A file from another result is CFD_RESULT_STALE, an absent one CFD_RESULT_MISSING: the overlay draws nothing and
    detail.note names the code; run the query again.
+   The body itself: \`cfd_surface caseId=c1\` (data.file.sha256, fields cp / p) then add \`"surfaceFile":"<sha256>","surfaceField":"cp"\` to the overlay options: front-facing triangles coloured by the field, legend included.
 5. Report only what the run proved: converged true / false, grid study GCI, never "the exact value". Results are reviewRequired.
 
 ## 25. Flight: multirotor and aero vehicles with a controller in the loop (toolset flight, 13 FLT)

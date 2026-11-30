@@ -85,7 +85,7 @@ async function runLevels(
     if (options.signal?.aborted === true) return cancelled(caseId, 'cancelled by its caller');
     const progress = (line: string): void =>
       deps.onProgress?.(`${TOOL} gridStudy ${index + 1}/${LEVELS} (${level.cells} cells/length): ${line}`);
-    const result = await runSolveJob(level.job, caseId, options, deps, progress);
+    const result = await runSolveJob(level.job, caseId, options, deps, progress, `grid ${index + 1}/${LEVELS}`);
     if (!('solved' in result))
       return { ...result, summary: `${TOOL} gridStudy level ${index + 1}/${LEVELS} (${level.cells} cells/length): ${result.summary}` };
     stored.unshift(result);

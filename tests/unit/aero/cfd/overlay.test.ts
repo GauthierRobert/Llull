@@ -89,7 +89,7 @@ describe('render_view overlay cfd', () => {
     const changed = execute(doc, 'update_cfd_case', { caseId: 'c1', quality: 'draft' }, solvedCtx);
     expect(changed.affected).toEqual(['c1']);
     expect(note(render(changed.document, { caseId: 'c1', sliceFile: SLICE }).data)).toContain('CFD_RESULT_STALE');
-    expect(note(render(doc, { caseId: 'c1' }).data)).toContain('sliceFile and / or streamlinesFile');
+    expect(note(render(doc, { caseId: 'c1' }).data)).toContain('sliceFile, streamlinesFile and / or surfaceFile');
     expect(note(render(doc, { caseId: 'c1', sliceFile: SLICE }, null).data)).toContain('no flow-file port');
     const bad = execute(doc, 'render_view', { overlay: 'cfd' }, { ...solvedCtx, flowFiles: files });
     expect(String((bad.data as Overlays).overlays?.['cfd']?.detail?.['note'])).toContain('overlayOptions.cfd');

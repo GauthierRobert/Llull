@@ -13,7 +13,7 @@ import { guardRead } from './security';
 
 const HASH = /^[0-9a-f]{64}$/;
 /** Named cap: the largest result file served (a slice is at most 512 x 512 floats; streamlines at most 4096 seeds of 20000 steps). */
-const MAGICS = ['LLSL', 'LLST'];
+const MAGICS = ['LLSL', 'LLST', 'LLSG'];
 
 export function buildCfdFileRouter(restLimiter: RequestHandler): Router {
   const router = Router();
@@ -27,7 +27,7 @@ export function buildCfdFileRouter(restLimiter: RequestHandler): Router {
       if (file === null || size === null) return void res.status(404).json({ error: 'No such result file.' });
       if (size > MAX_CFD_FILE_BYTES) return void res.status(413).json({ error: `The file is larger than ${MAX_CFD_FILE_BYTES} bytes.` });
       if (!MAGICS.includes((await readHead(file, 4)).toString('latin1')))
-        return void res.status(415).json({ error: 'Only slice and streamline files are served.' });
+        return void res.status(415).json({ error: 'Only slice, streamline and surface files are served.' });
       const bytes = await readFile(file);
       if ((await hashFile(file)).sha256 !== hash || bytes.length !== size)
         return void res.status(404).json({ error: 'No such result file.' });

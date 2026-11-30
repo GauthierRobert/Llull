@@ -6,7 +6,7 @@
  */
 
 import { createHash, randomUUID } from 'node:crypto';
-import { createReadStream, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { copyFile, link, open, rename, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { sha256Hex } from '../sha256';
@@ -15,6 +15,10 @@ import { sha256Hex } from '../sha256';
 export const MAX_CFD_FILE_BYTES = 64 * 1024 * 1024;
 
 const HASH = /^[0-9a-f]{64}$/;
+
+/** Which transport stored a file: a query (slice, streamlines) or the solve (its `LLSG` surface). */
+type CfdFileKind = 'slice' | 'streamlines' | 'surface';
+const FILE_KINDS: readonly string[] = ['slice', 'streamlines', 'surface'];
 
 export interface StoredFile {
   readonly sha256: string;
@@ -30,9 +34,11 @@ export interface CfdFileStore {
    */
   putFile(source: string, known: StoredFile): Promise<StoredFile>;
   /** Records that the query `kind` of result `resultsHash` stored `hash` (append-only `<hash>.owners`, idempotent). */
-  tag(hash: string, resultsHash: string, kind: 'slice' | 'streamlines'): void;
+  tag(hash: string, resultsHash: string, kind: CfdFileKind): void;
   /** The (resultsHash, kind) pairs recorded by `tag`. */
-  owners(hash: string): ReadonlyArray<{ readonly resultsHash: string; readonly kind: 'slice' | 'streamlines' }>;
+  owners(hash: string): ReadonlyArray<{ readonly resultsHash: string; readonly kind: CfdFileKind }>;
+  /** A file of `kind` stored for result `resultsHash`, or null (scans the owner lists). */
+  ownedBy(resultsHash: string, kind: CfdFileKind): string | null;
   /** The verified bytes of a small stored file, or null when absent or damaged. */
   get(hash: string): Buffer | null;
   /** Path of a stored file, or null when absent (its content is checked by whoever reads it). */
@@ -141,10 +147,24 @@ export function cfdFileStore(artifactDirectory: string): CfdFileStore {
           .split('\n')
           .flatMap((line) => {
             const [resultsHash = '', kind] = line.split(' ');
-            return HASH.test(resultsHash) && (kind === 'slice' || kind === 'streamlines') ? [{ resultsHash, kind }] : [];
+            return HASH.test(resultsHash) && kind !== undefined && FILE_KINDS.includes(kind)
+              ? [{ resultsHash, kind: kind as CfdFileKind }]
+              : [];
           });
       } catch {
         return [];
+      }
+    },
+    ownedBy(resultsHash, kind) {
+      if (!HASH.test(resultsHash)) return null;
+      try {
+        const names = readdirSync(directory).filter((name) => name.endsWith('.owners'));
+        const found = names
+          .map((name) => name.slice(0, -'.owners'.length))
+          .filter((hash) => this.owners(hash).some((o) => o.resultsHash === resultsHash && o.kind === kind));
+        return found[found.length - 1] ?? null;
+      } catch {
+        return null;
       }
     },
     pathOf(hash) {

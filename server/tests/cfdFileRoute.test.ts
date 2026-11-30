@@ -100,6 +100,14 @@ describe('GET /cfd/file/:sha256', () => {
     expect(res.headers['content-type']).not.toContain('application/octet-stream');
   });
 
+  it('serves a flow surface (LLSG) like a slice', async () => {
+    const bytes = Buffer.from([...Buffer.from('LLSG'), 1, 0, 0, 0]);
+    const res = await request(app)
+      .get(`/cfd/file/${store().put(bytes)}`)
+      .set(...auth);
+    expect(res.status).toBe(200);
+  });
+
   it('refuses a file over the size cap before reading it', async () => {
     const hash = 'c'.repeat(64);
     mkdirSync(store().directory, { recursive: true });

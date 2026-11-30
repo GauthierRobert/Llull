@@ -6,7 +6,8 @@ import { createEmptyDocument, type CadDocument } from '@core/model/types';
 import { FlowPanel } from '@ui/panels/flow/FlowPanel';
 import { CfdLegend } from '@ui/viewport/3d/cfd/CfdLegend';
 import { recordedGridStudy } from '../unit/aero/cfd/studyFixtures';
-import { sliceBytes, streamlinesBytes } from '../helpers/cfdFiles';
+import { sliceBytes, streamlinesBytes, surfaceBytes } from '../helpers/cfdFiles';
+import { useJobProgressStore } from '@ui/store/jobProgressStore';
 import { localDispatch } from '../helpers/storeTestHelpers';
 
 const mocks = vi.hoisted(() => ({ report: null as Record<string, unknown> | null, post: vi.fn(), fetch: vi.fn() }));
@@ -70,6 +71,7 @@ beforeEach(() => {
   mocks.fetch.mockReset();
   vi.stubGlobal('fetch', mocks.fetch);
   useFlowViewStore.setState(useFlowViewStore.getInitialState(), true);
+  useJobProgressStore.getState().clear();
   dispatch = vi.fn();
   recorded = recordedGridStudy().doc;
   RESULT_HASH = resultHashOf(recorded);
@@ -435,7 +437,157 @@ describe('FlowPanel state per case and stale layers', () => {
   });
 });
 
+describe('FlowPanel solve progress', () => {
+  const sample = (
+    step: number,
+    extra: Record<string, unknown> = {},
+  ): Parameters<ReturnType<typeof useJobProgressStore.getState>['apply']>[0] => ({
+    epoch: 'e',
+    jobId: 'exchange-1',
+    command: 'cfd_solve',
+    state: 'running',
+    op: 'cfd_solve',
+    stage: 'solve',
+    message: `solve, transient ${step}/200`,
+    fraction: step / 200,
+    elapsedMs: 4000,
+    etaMs: 6000,
+    heartbeat: false,
+    subject: 'c1',
+    step,
+    total: 200,
+    values: { cd: 1 + step / 100 },
+    ...extra,
+  });
+
+  function startSolve(): void {
+    load();
+    useStore.setState({ liveStatus: 'connected' });
+    mocks.post.mockImplementation((name: string) =>
+      name === 'cfd_solve'
+        ? new Promise(() => undefined)
+        : Promise.resolve({ summary: 'cfd_stop c1: stopped 1 run', affected: [], isError: false }),
+    );
+    render(<FlowPanel />);
+    fireEvent.click(screen.getByTestId('flow-solve'));
+  }
+
+  it('shows the sample count, the latest Cd, the Cd trace and an upper-bound ETA from the live events of the case, and Stop still works', async () => {
+    startSolve();
+    expect(screen.getByLabelText('Flow solve in progress')).toBeTruthy();
+    act(() => {
+      [40, 80, 120].forEach((step) => useJobProgressStore.getState().apply(sample(step)));
+    });
+    expect(screen.getByTestId('flow-solve-count').textContent).toContain('sample step 120 of at most 200');
+    expect(screen.getByTestId('flow-solve-count').textContent).toContain('at most 6 s left');
+    expect(screen.getByTestId('flow-solve-cd').textContent).toBe('Cd 2.200');
+    expect((screen.getByLabelText('Flow solve samples') as HTMLProgressElement).value).toBe(0.6);
+    expect(screen.getByTestId('flow-solve-trace').getAttribute('aria-label')).toContain('3 samples');
+    expect(screen.getByTestId('flow-solve-trace').querySelector('polyline')?.getAttribute('points')?.split(' ')).toHaveLength(3);
+    fireEvent.click(screen.getByTestId('flow-stop'));
+    expect(mocks.post).toHaveBeenCalledWith('cfd_stop', { caseId: 'c1' });
+    await waitFor(() => expect(screen.getByTestId('flow-stop-note').textContent).toContain('stopped 1 run'));
+  });
+
+  it('ignores the events of another case or command and a repeated heartbeat, and falls back to the indeterminate bar', () => {
+    startSolve();
+    act(() => {
+      useJobProgressStore.getState().apply(sample(40, { subject: 'other', jobId: 'exchange-2' }));
+      useJobProgressStore.getState().apply(sample(40, { command: 'quad_remesh', jobId: 'exchange-3' }));
+    });
+    expect(screen.queryByTestId('flow-solve-samples')).toBeNull();
+    act(() => {
+      useJobProgressStore.getState().apply(sample(40));
+      useJobProgressStore.getState().apply(sample(40, { heartbeat: true }));
+    });
+    expect(useJobProgressStore.getState().jobs.find((job) => job.key === 'exchange-1')?.trace).toEqual([1.4]);
+    act(() => useJobProgressStore.getState().apply({ epoch: 'e', jobId: 'exchange-1', command: 'cfd_solve', state: 'ended' }));
+    expect(screen.queryByTestId('flow-solve-samples')).toBeNull();
+  });
+
+  it('shows no time left or trace before it can, a flat trace as a flat line, and a minutes ETA', () => {
+    startSolve();
+    act(() => useJobProgressStore.getState().apply(sample(40, { etaMs: null, values: undefined, total: 0, fraction: null })));
+    expect(screen.getByTestId('flow-solve-count').textContent).not.toContain('left');
+    expect(screen.queryByTestId('flow-solve-cd')).toBeNull();
+    expect(screen.queryByTestId('flow-solve-trace')).toBeNull();
+    act(() => {
+      useJobProgressStore.getState().apply(sample(80, { etaMs: 300_000, values: { cd: 1 } }));
+      useJobProgressStore.getState().apply(sample(120, { etaMs: 300_000, values: { cd: 1 } }));
+    });
+    expect(screen.getByTestId('flow-solve-count').textContent).toContain('at most 5 min left');
+    expect(screen.getByTestId('flow-solve-trace').querySelector('polyline')?.getAttribute('points')).toBe('0.0,22.0 220.0,22.0');
+  });
+
+  it('keeps the trace to the latest samples', () => {
+    for (let step = 1; step <= 250; step += 1) useJobProgressStore.getState().apply(sample(step));
+    expect(useJobProgressStore.getState().jobs[0]?.trace).toHaveLength(240);
+    expect(useJobProgressStore.getState().jobs[0]?.trace[239]).toBe(3.5);
+    useJobProgressStore.getState().clear();
+  });
+});
+
 describe('FlowPanel overlay layers', () => {
+  it('loads the flow surface through cfd_surface, decodes it for the overlay and offers the body field', async () => {
+    load();
+    mocks.report = REPORT;
+    useStore.setState({ liveStatus: 'connected' });
+    mocks.post.mockResolvedValue({
+      summary: 'cfd_surface c1: 1 surface triangles',
+      affected: [],
+      isError: false,
+      data: { file: { sha256: 'c'.repeat(64), bytes: 1 }, resultsHash: RESULT_HASH },
+    });
+    const bytes = surfaceBytes(
+      [[0, 0, 0, 1, 0, 0, 0, 1, 0]],
+      [
+        { name: 'cp', values: [0.5] },
+        { name: 'p', values: [3] },
+      ],
+    );
+    mocks.fetch.mockResolvedValue({ ok: true, status: 200, arrayBuffer: () => Promise.resolve(bytes.buffer.slice(0)) });
+    render(<FlowPanel />);
+    await waitFor(() => expect((screen.getByTestId('flow-surface-run') as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByTestId('flow-surface-run'));
+    expect(mocks.post).toHaveBeenCalledWith('cfd_surface', { caseId: 'c1' });
+    await waitFor(() => expect(useFlowViewStore.getState().surface.status).toBe('ready'));
+    render(<CfdLegend />);
+    expect(screen.getAllByTestId('cfd-legend').some((legend) => legend.textContent?.includes('Body: Pressure coefficient'))).toBe(true);
+    fireEvent.change(screen.getByTestId('flow-surface-field'), { target: { value: 'p' } });
+    expect(useFlowViewStore.getState().surfaceField).toBe('p');
+    fireEvent.click(screen.getByTestId('flow-show-surface'));
+    expect(useFlowViewStore.getState().showSurface).toBe(false);
+  });
+
+  it('says why the surface is refused and is offline-safe', async () => {
+    load();
+    mocks.report = REPORT;
+    useStore.setState({ liveStatus: 'connected' });
+    mocks.post.mockResolvedValue({
+      summary: 'cfd_surface: CFD_RESULT_MISSING no surface file',
+      affected: [],
+      isError: true,
+      data: { code: 'CFD_RESULT_MISSING' },
+    });
+    render(<FlowPanel />);
+    await waitFor(() => expect((screen.getByTestId('flow-surface-run') as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByTestId('flow-surface-run'));
+    await waitFor(() => expect(screen.getByTestId('flow-surface-refused').textContent).toContain('CFD_RESULT_MISSING'));
+  });
+
+  it('drops a surface of another result', async () => {
+    load();
+    mocks.report = REPORT;
+    useFlowViewStore.setState({
+      surface: {
+        status: 'ready',
+        value: { caseId: 'c1', resultsHash: 'old', file: { triangles: 0, positions: new Float32Array(), fields: [] } },
+      },
+    });
+    render(<FlowPanel />);
+    await waitFor(() => expect(useFlowViewStore.getState().surface.status).toBe('idle'));
+  });
+
   const SHA = 'b'.repeat(64);
   const serve = (bytes: Uint8Array): void => {
     mocks.fetch.mockResolvedValue({ ok: true, status: 200, arrayBuffer: () => Promise.resolve(bytes.buffer.slice(0)) });
