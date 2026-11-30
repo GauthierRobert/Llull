@@ -489,14 +489,24 @@ Delivered as two Rust crates in `solver/` (workspace default-members, so `npm ru
   the fixed row shifts of the TypeScript `voxel.ts`; each solid cell attributed to the body whose triangle the ray entered through), fixed-order
   per-body reductions and extrema (`llull_gpu::reduce` chunking: bit-identical for any thread count), trilinear sampling (probes, surface values
   taken ½…3 h along each triangle's outward normal). `crates/llull-flow-lbm`: D3Q19 lattice, units, domain flags, the per-cell kernel generic over
-  the precision (`real.rs`: f64 or f32), the CPU twin (`cpu.rs`, AoS buffers, one fused pull-stream-collide pass per step over cell chunks), the
+  the precision (`real.rs`: f64 or f32), the CPU twin (`cpu.rs`, one in-place AA population array, one fused stream-collide pass per step over cell chunks), the
   wgpu kernels (`gpu.rs` + `lbm.wgsl`, feature `gpu`, SoA buffers), the steady-state run (`solver.rs`) and the job (`job.rs`, `outputs.rs`).
   `llull-compute --features gpu` includes the kernels (the desktop bundle does); without the feature a GPU request runs the CPU twin with the warning.
 - **Numerics (§5.3).** BGK collision with the Smagorinsky closure `τ_eff = ½(τ + √(τ² + 18√2 C_s² |Π_neq| / ρ))` (C_s 0.1, named default; LES off
-  for the exact-solution tests), Guo forcing (uniform body force; the periodic channel of VC-CFD-20), **two population copies** (pull scheme, one
-  dispatch per step) instead of the AA pattern of §5.3 / §8 — simpler kernels, twice the population memory: **204 B / cell** in the GPU's f32
-  layout, **395 B / cell** in the f64 CPU twin (`result.json` `memory` reports both; the host estimate uses them, VC-CFD-50); the AA pattern
-  is left for M5 when memory is measured. Boundaries by the neighbour's flag: half-way bounce-back (`SOLID`, `MOVING_WALL` adds the wall velocity
+  for the exact-solution tests), Guo forcing (uniform body force; the periodic channel of VC-CFD-20), **one population copy on the CPU twin** (AA pattern, below) and two on the GPU (pull scheme, one
+  dispatch per step, simpler kernels): **204 B / cell** in the GPU's f32 layout, **247 B / cell** in the f64 CPU twin (`result.json` `memory`
+  reports both; the host estimate uses them, VC-CFD-50). **CPU AA pattern (CFD-M3+, `cpu.rs`):** one array `A` (19 populations per cell),
+  two alternating phases. *Gather* (steps 1, 3, …) reads `A[s][q̄] = f*_q(s)` of each fluid source `s = x − c_q` and pushes the new `f*_q(x)` into
+  `A[x + c_q][q]`; *local* (steps 2, 4, …) reads `A[x][q]`, collides and writes `A[x][q̄]`. Each slot is read and written by one cell per step, so
+  the result is independent of the thread count; the shared array is `Real::Slot` (relaxed atomics, no `unsafe`). Boundary rules need the cell's own
+  previous populations (bounce-back, moving wall, outlet) or a neighbour's (slip reflection), which the shared array no longer holds: **boundary
+  cells** (a fluid cell with a non-fluid link: a thin layer) keep their `f*` in a small side array (2 × 19 × size_of(T) bytes per boundary cell,
+  rebuilt each step in cell order) and run the rule of the double-buffered kernel (`kernel::step_cell_with`) with the same operands. The GPU kernels
+  are unchanged (WGSL still double-buffers; GPU / CPU parity test `tests/equivalence.rs` compiles, needs an adapter). **Measured (`tests/aa.rs`):** CPU
+  bytes / cell 395 → 247 (f64), 199 → 127 (f32); population memory 304 → 152 B / cell (f64); 96 × 48 × 48 box with a 4-cell body, 40 steps in release,
+  parallel: 152.7 → 147.0 ms / step (the double-buffered `step_cell` reference kept in the test); fields and forces equal the reference bit for bit after
+  every step (odd and even counts) for bounce-back, moving wall (with and without a body), inlet / outlet, slip faces / edges / corners and Smagorinsky, in f64
+  and f32, and for 1, 3 and 8 threads. Boundaries by the neighbour's flag: half-way bounce-back (`SOLID`, `MOVING_WALL` adds the wall velocity
   term), equilibrium inlet at the cell's own density, zero-gradient outlet at the reference pressure (`f_eq(1, u) + f_neq`), specular reflection on
   `SLIP_X/Y/Z` (free-slip side walls and the symmetry plane). Domain faces: `far_field` becomes an inlet where `direction · n < 0`, an outlet where
   `> 0`, a slip wall where tangential (so α, β rotate the free stream without a special inlet); `ground` is a no-slip wall without a body (no

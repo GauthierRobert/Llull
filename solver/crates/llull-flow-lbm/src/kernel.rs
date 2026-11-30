@@ -107,26 +107,63 @@ pub fn equilibrium_set<T: Real>(rho: T, u: [T; 3]) -> [T; Q] {
     f
 }
 
+/// Where a fluid cell finds the post-collision populations of its neighbours: a plain array of both buffers ([`Slices`]) or the
+/// in-place AA array of the CPU solver (`cpu.rs`).
+pub trait Gather<T: Real> {
+    /// Population `q` arriving at fluid `cell` from its fluid source cell `source` (`x − c_q`).
+    fn link(&self, cell: usize, source: usize, q: usize) -> T;
+    /// Population `direction` of fluid cell `from`, the cell a slip-wall reflection traces back to.
+    fn slip(&self, from: usize, direction: usize) -> T;
+}
+
+/// The post-collision populations of every cell in one array (AoS: `cell * Q + q`).
+pub struct Slices<'a, T>(pub &'a [T]);
+
+impl<T: Real> Gather<T> for Slices<'_, T> {
+    fn link(&self, _cell: usize, source: usize, q: usize) -> T {
+        self.0[source * Q + q]
+    }
+    fn slip(&self, from: usize, direction: usize) -> T {
+        self.0[from * Q + direction]
+    }
+}
+
 /// Pulls the populations of fluid cell `cell` from `f_in` (AoS: `cell * Q + q`) and collides them.
 /// @invariant `domain.is_fluid(cell)`; every non-periodic neighbour exists (the face layers are set)
 pub fn step_cell<T: Real>(domain: &Domain, f_in: &[T], cell: usize, params: &Params<T>) -> CellOut<T> {
+    let own: &[T; Q] = f_in[cell * Q..cell * Q + Q].try_into().expect("Q populations per cell");
+    step_cell_with(domain, cell, params, own[0], Some(own), &Slices(f_in))
+}
+
+/// The step of fluid cell `cell` with its neighbours behind `gather`; `own` are the cell's own previous post-collision populations
+/// and `rest` the first of them.
+/// @invariant `own` is `Some` for every cell with a non-fluid link (a wall, face, inlet / outlet or slip neighbour); only the rest
+/// population is read otherwise
+pub fn step_cell_with<T: Real>(
+    domain: &Domain,
+    cell: usize,
+    params: &Params<T>,
+    rest: T,
+    own: Option<&[T; Q]>,
+    gather: &impl Gather<T>,
+) -> CellOut<T> {
     let cs2 = cs2::<T>();
     let two = T::of(2.0);
     let half = T::of(0.5);
-    let own: &[T; Q] = f_in[cell * Q..cell * Q + Q].try_into().expect("Q populations per cell");
-    let (rho_x, u_x) = moments(own);
+    let (rho_x, u_x) = own.map_or((T::ZERO, [T::ZERO; 3]), moments);
+    let own_at = |q: usize| own.expect("a cell with a boundary link carries its populations")[q];
     let (i, j, k) = domain.grid.coords(cell);
     let mut pulled = [T::ZERO; Q];
     let mut force = [T::ZERO; 3];
-    pulled[0] = own[0];
+    pulled[0] = rest;
     for q in 1..Q {
         let source = domain.source(i, j, k, q);
         let flag = source.map_or(SOLID, |s| domain.flags[s]);
         let cq = c::<T>(q);
         let value = match flag {
-            FLUID => f_in[source.unwrap_or(cell) * Q + q],
+            FLUID => gather.link(cell, source.unwrap_or(cell), q),
             SOLID | MOVING_WALL => {
-                let bounced = own[OPP[q]];
+                let bounced = own_at(OPP[q]);
                 let moving = if flag == MOVING_WALL { two * w::<T>(q) * rho_x * dot(cq, params.u_wall) / cs2 } else { T::ZERO };
                 let value = bounced + moving;
                 if source.is_some_and(|s| domain.body[s] != NO_BODY) {
@@ -138,7 +175,7 @@ pub fn step_cell<T: Real>(domain: &Domain, f_in: &[T], cell: usize, params: &Par
                 value
             }
             INLET => equilibrium(rho_x, params.u_in, q),
-            OUTLET => equilibrium(T::of(1.0), u_x, q) + own[q] - equilibrium(rho_x, u_x, q),
+            OUTLET => equilibrium(T::of(1.0), u_x, q) + own_at(q) - equilibrium(rho_x, u_x, q),
             _ => {
                 // Half-way specular reflection: the particle arriving along c_q left the fluid cell found by walking back from the
                 // source through every slip face it crosses (an edge where two faces meet reflects twice), with the reflected velocity;
@@ -162,8 +199,8 @@ pub fn step_cell<T: Real>(domain: &Domain, f_in: &[T], cell: usize, params: &Par
                     }
                 }
                 match from {
-                    Some(c) => f_in[c * Q + direction],
-                    None => own[REFLECT[usize::from(flag - SLIP_X)][q]],
+                    Some(c) => gather.slip(c, direction),
+                    None => own_at(REFLECT[usize::from(flag - SLIP_X)][q]),
                 }
             }
         };

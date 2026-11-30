@@ -4,6 +4,7 @@
 
 use std::fmt::Debug;
 use std::ops::{Add, AddAssign, Div, Mul, Neg, Sub, SubAssign};
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 
 /// f32 or f64.
 pub trait Real:
@@ -25,6 +26,12 @@ pub trait Real:
     const ZERO: Self;
     /// Name of the precision in provenance.
     const NAME: &'static str;
+    /// A shared slot holding one value: the in-place population array is written by many threads at provably disjoint
+    /// slots (the AA pattern, `cpu.rs`); relaxed atomics keep that in safe Rust and compile to plain loads / stores.
+    type Slot: Send + Sync;
+    fn slot(value: Self) -> Self::Slot;
+    fn load(slot: &Self::Slot) -> Self;
+    fn store(slot: &Self::Slot, value: Self);
     fn of(value: f64) -> Self;
     fn to_f64(self) -> f64;
     fn to_f32(self) -> f32;
@@ -35,6 +42,16 @@ pub trait Real:
 impl Real for f64 {
     const ZERO: f64 = 0.0;
     const NAME: &'static str = "f64";
+    type Slot = AtomicU64;
+    fn slot(value: f64) -> AtomicU64 {
+        AtomicU64::new(value.to_bits())
+    }
+    fn load(slot: &AtomicU64) -> f64 {
+        f64::from_bits(slot.load(Ordering::Relaxed))
+    }
+    fn store(slot: &AtomicU64, value: f64) {
+        slot.store(value.to_bits(), Ordering::Relaxed);
+    }
     fn of(value: f64) -> f64 {
         value
     }
@@ -55,6 +72,16 @@ impl Real for f64 {
 impl Real for f32 {
     const ZERO: f32 = 0.0;
     const NAME: &'static str = "f32";
+    type Slot = AtomicU32;
+    fn slot(value: f32) -> AtomicU32 {
+        AtomicU32::new(value.to_bits())
+    }
+    fn load(slot: &AtomicU32) -> f32 {
+        f32::from_bits(slot.load(Ordering::Relaxed))
+    }
+    fn store(slot: &AtomicU32, value: f32) {
+        slot.store(value.to_bits(), Ordering::Relaxed);
+    }
     fn of(value: f64) -> f32 {
         value as f32
     }
