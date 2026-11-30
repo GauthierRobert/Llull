@@ -422,8 +422,18 @@ Code: `packages/design-lang/src/{valueExpr,valueEval,valueSchema,functions}.ts`;
 - **Existing behaviour changed.** `{…}` values are no longer verbatim JSON: they are checked against the schema (an object with a field the
   schema does not list is refused) and may use `.lld` values. `parseValue` returns `{ kind: 'expr' }` for them (`parse.test.ts`,
   `schemaValue.test.ts`, `edgeCases.test.ts` updated); list items carry `key[k]` in their schema key.
-- **Not built.** The `each` form of R4 (a comprehension covers it); `check` of an alias index (`of=part[2]`); modules, namespacing and
-  hashes (M4c).
+- **M4b leftovers, built (2026-11-30).** `each` (R4): `[x, each xs, y]` and `[for k in r: each f(k)]` splice the items of a list, range or
+  alias group into the enclosing list (OpenSCAD semantics); the parser allows it only as a list item or comprehension body (`Expr` `each`;
+  `parseValue` routes any list with an `each` item to the expression evaluator), `each` is a reserved word, a non-list operand is
+  `DESIGN_EXPR_TYPE`, the spliced size is checked against `MAX_LIST_ITEMS` before copying and charged to the value and run budgets;
+  evaluation is pure and deterministic, so ids stay step-scoped and replay re-mints them. `check <metric> of=alias[i]` (`[-1]`, `[expr]`,
+  a range of one id) selects through `selectIds` over the alias geometry ids (`run.ts` `checkIds`); outside the ids is
+  `DESIGN_INDEX_RANGE` with the line and the id count (the language reports lines, never columns). Tests:
+  `tests/unit/design/eachAndIndexedCheck.test.ts`, golden `tests/golden/lld/eachIndexed.{lld,test.ts}`. Budgets (PERF1 `design.eval.*`,
+  `server/tests/perf/design.gate.ts`): a 100,000-item list through `each` + `sum` inside `apply_design` 24 ms (spec: <= 1 s; gate 100 ms),
+  a design over the 10,000,000-step run budget is refused in 746 ms (gate 1,000 ms), both on a factor-1.41 machine. The "<= 5 % of apply
+  time" overhead row is not gated (it needs the 2,450-part turbofan apply, section 8).
+- **Not built.** Modules' cross-file functions and `check` inside modules stay as in 13.7.
 
 ### 13.4 As built (M2 core) (2026-11-21)
 

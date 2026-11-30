@@ -6,7 +6,7 @@
  *   range   = sum [ (".." | "..<") sum ]       (inclusive | end-exclusive, a list of integers)
  *   sum/product/unary ( + - * / - ! ), postfix ( "[" expr | range "]"  |  "." NAME ), call NAME "(" args ")"
  *   primary = NUMBER [UNIT] | STRING | true | false | null | NAME | "(" expr ")" | "[" list "]" | "{" NAME-or-STRING ":" expr, … "}"
- *   list    = expr, … | "for" NAME "in" or [ "if" expr ] ":" expr
+ *   list    = item, … | "for" NAME "in" or [ "if" expr ] ":" item        item = [ "each" ] expr   ("each" splices the items of a list / alias group)
  * @invariant length / angle unit suffixes convert at parse time (document unit / the param's angle unit); numbers never use `**`
  * @failure malformed text -> DESIGN_SYNTAX naming the position; nesting deeper than MAX_EXPR_NESTING -> DESIGN_SYNTAX
  */
@@ -25,6 +25,8 @@ export type Expr =
   | { readonly t: 'call'; readonly name: string; readonly args: readonly Expr[] }
   | { readonly t: 'list'; readonly items: readonly Expr[] }
   | { readonly t: 'obj'; readonly entries: readonly { readonly key: string; readonly value: Expr }[] }
+  /** `each expr` as a list item or comprehension body: the items of `operand` are spliced into the enclosing list. */
+  | { readonly t: 'each'; readonly operand: Expr }
   | { readonly t: 'comp'; readonly variable: string; readonly source: Expr; readonly filter: Expr | null; readonly body: Expr }
   | { readonly t: 'if'; readonly cond: Expr; readonly then: Expr; readonly otherwise: Expr }
   | { readonly t: 'let'; readonly name: string; readonly value: Expr; readonly body: Expr }
@@ -35,7 +37,7 @@ export type Expr =
   | { readonly t: 'member'; readonly base: Expr; readonly name: string };
 
 /** Words that cannot be names. */
-const KEYWORDS: readonly string[] = ['for', 'in', 'if', 'then', 'else', 'let', 'true', 'false', 'null'];
+export const KEYWORDS: readonly string[] = ['for', 'in', 'if', 'then', 'else', 'let', 'each', 'true', 'false', 'null'];
 
 /** Parentheses / brackets / `if` / `let` nested deeper than this are refused instead of overflowing the call stack. */
 const MAX_EXPR_NESTING = 100;
@@ -291,7 +293,7 @@ class Parser {
       const source = this.or();
       const filter = this.eat('if') ? this.or() : null;
       this.expect(':');
-      const body = this.expr();
+      const body = this.item();
       this.expect(']');
       return { t: 'comp', variable, source, filter, body };
     }
@@ -299,10 +301,15 @@ class Parser {
     if (!this.is(']'))
       do {
         if (this.is(']')) break;
-        items.push(this.expr());
+        items.push(this.item());
       } while (this.eat(','));
     this.expect(']');
     return { t: 'list', items };
+  }
+
+  /** A list item or comprehension body: `each expr` splices, anything else is one element. */
+  private item(): Expr {
+    return this.eat('each') ? { t: 'each', operand: this.expr() } : this.expr();
   }
 
   private objectBody(): Expr {
@@ -352,6 +359,9 @@ export function calledNames(expr: Expr, into: Set<string> = new Set()): Set<stri
       break;
     case 'obj':
       expr.entries.forEach((e) => calledNames(e.value, into));
+      break;
+    case 'each':
+      calledNames(expr.operand, into);
       break;
     case 'comp':
       [expr.source, expr.filter, expr.body].forEach((e) => e !== null && calledNames(e, into));

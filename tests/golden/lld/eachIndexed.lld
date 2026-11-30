@@ -1,0 +1,17 @@
+# ASC M4b: `each` splices lists; `check of=alias[i]` measures one part of a group.
+design eachIndexed
+param pitch = 20
+param count = 4
+
+add_box seed size=[10, 10, 10] position=[0, 0, 5]
+array_linear row id=seed count=count offset=[pitch, 0, 0]
+duplicate_entities all ids=[seed, each row]
+
+# parts 0, 1 and the last are lifted; part 2 stays: each splices the slice into one id list
+move_entities lifted ids=[each all[0..<2], all[-1]] delta=[0, 0, 100]
+
+check min of=all[0] expect == [-5, -5, 100]
+check min of=all[2] expect == [35, -5, 0]
+check max of=all[-1] expect == [65, 5, 110]
+check volume of=all[count-1] expect == 1000
+check size of=lifted[0] expect == [10, 10, 10]
