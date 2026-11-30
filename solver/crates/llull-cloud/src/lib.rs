@@ -14,6 +14,7 @@ pub mod compare_op;
 pub mod distance;
 pub mod error;
 pub mod fit;
+pub mod global;
 #[cfg(feature = "gpu")]
 pub mod gpu;
 pub mod job;

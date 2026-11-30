@@ -127,6 +127,89 @@ describe('compute_registration', () => {
   });
 });
 
+describe('compute_registration method global (FR-SCN-24)', () => {
+  const globalAnswer =
+    (extra: Record<string, unknown> = {}) =>
+    (op: CloudOp): CloudOpResult =>
+      op.kind === 'register_global'
+        ? opOk({
+            transform: shift(0.5),
+            rms: 0.01,
+            overlap: 0.8,
+            inlierRatio: 0.6,
+            voxel: 0.1,
+            fixedSpacing: 0.1,
+            converged: true,
+            ambiguous: false,
+            ...extra,
+          })
+        : opOk({ transform: shift(0.5), rms: 0.0002, overlap: 0.8, iterations: 12, converged: true, fixedSpacing: 0.001 });
+
+  it('runs the native op in metres and returns a coarse, unverified record', () => {
+    const { ctx, ops } = scripted(globalAnswer());
+    const { doc, fixed, moving } = twoClouds(ctx);
+    const result = execute(
+      doc,
+      'compute_registration',
+      { fixed, moving, method: 'global', voxelSize: 0.1, seed: 3, ransacIterations: 500 },
+      ctx,
+    );
+    expect(result.rejected, result.summary).toBeUndefined();
+    expect(ops.map((op) => op.kind)).toEqual(['register_global']);
+    expect(ops[0]?.params).toMatchObject({ seed: 3, iterations: 500, voxelSize: 0.1 });
+    const data = result.data as { record: { status: string; method: string; transform: number[] }; warnings: unknown };
+    expect(data.record.method).toBe('global');
+    expect(data.record.status).toBe('unverified');
+    expect(JSON.stringify(data.warnings)).toContain('coarse global alignment');
+    expect(data.record.transform[3]).toBeCloseTo(2.5, 12);
+    expect(result.document).toBe(doc);
+  });
+
+  it('global+icp starts ICP from the global transform, and the record can be applied', () => {
+    const { ctx, ops } = scripted(globalAnswer());
+    const { doc, fixed, moving } = twoClouds(ctx);
+    const result = execute(doc, 'compute_registration', { fixed, moving, method: 'global+icp' }, ctx);
+    expect(ops.map((op) => op.kind)).toEqual(['register_global', 'icp']);
+    expect(ops[1]?.params['initial']).toEqual(shift(0.5));
+    const data = result.data as { record: { status: string; method: string }; global: unknown };
+    expect(data.record.status).toBe('computed');
+    expect(data.global).toBeDefined();
+    const applied = execute(doc, 'apply_registration', { record: data.record }, ctx);
+    expect(applied.rejected, applied.summary).toBeUndefined();
+  });
+
+  it('rejects out-of-range global params and a too-few-points refusal keeps its code', () => {
+    const { ctx } = scripted(globalAnswer());
+    const { doc, fixed, moving } = twoClouds(ctx);
+    for (const bad of [{ ransacIterations: 1000001 }, { voxelSize: 0 }, { voxelSize: -1 }, { seed: -1 }, { seed: 4294967296 }])
+      expect(execute(doc, 'compute_registration', { fixed, moving, method: 'global', ...bad }, ctx).rejected).toBe(true);
+    const few = scripted(() => ({ ok: false, code: 'SCN_REG_GLOBAL_TOO_FEW_POINTS', message: '3 fixed' }));
+    const f = twoClouds(few.ctx);
+    expect(execute(f.doc, 'compute_registration', { fixed: f.fixed, moving: f.moving, method: 'global' }, few.ctx).error?.code).toBe(
+      'SCN_REG_GLOBAL_TOO_FEW_POINTS',
+    );
+  });
+
+  it('refuses an ambiguous pair, a featureless pair and low overlap by name, document unchanged', () => {
+    const ambiguous = scripted(globalAnswer({ ambiguous: true, alternatives: 3 }));
+    const a = twoClouds(ambiguous.ctx);
+    const refused = execute(a.doc, 'compute_registration', { fixed: a.fixed, moving: a.moving, method: 'global+icp' }, ambiguous.ctx);
+    expect(refused.error?.code).toBe('SCN_REG_GLOBAL_AMBIGUOUS');
+    expect(refused.document).toBe(a.doc);
+    expect(ambiguous.ops.map((op) => op.kind)).toEqual(['register_global']);
+    const none = scripted(() => ({ ok: false, code: 'SCN_REG_GLOBAL_NO_MATCH', message: 'only 1 distinctive feature matches' }));
+    const n = twoClouds(none.ctx);
+    expect(execute(n.doc, 'compute_registration', { fixed: n.fixed, moving: n.moving, method: 'global' }, none.ctx).error?.code).toBe(
+      'SCN_REG_GLOBAL_NO_MATCH',
+    );
+    const low = scripted(globalAnswer({ overlap: 0.05 }));
+    const l = twoClouds(low.ctx);
+    expect(execute(l.doc, 'compute_registration', { fixed: l.fixed, moving: l.moving, method: 'global' }, low.ctx).error?.code).toBe(
+      'SCN_REG_NOT_CONVERGED',
+    );
+  });
+});
+
 describe('apply / supplied / accept', () => {
   const recordFor = (fixed: string, moving: string, transform = rotZ90): Record<string, unknown> => ({
     fixed,

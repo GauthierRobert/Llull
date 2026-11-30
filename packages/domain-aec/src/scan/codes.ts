@@ -31,6 +31,12 @@ export const SCAN_REMEDIATION: Readonly<Record<string, string>> = {
   SCN_REG_DEGENERATE: 'Use targets that span a plane (not collinear, not coincident).',
   SCN_REG_TARGET_NOT_FOUND: 'Move the seed onto the target (a sphere within 2 radii of the seed).',
   SCN_REG_NOT_CONVERGED: 'Give an initial transform (from targets) or a region with a larger overlap.',
+  SCN_REG_GLOBAL_NO_MATCH:
+    'The clouds share no distinctive geometry (featureless, too little overlap) or the sampling missed it: retry with more ransacIterations or another seed, crop both clouds to the shared area, register with targets, or give ICP an initial transform.',
+  SCN_REG_GLOBAL_TOO_FEW_POINTS:
+    'Global registration needs at least 100 points in both clouds (in the region): enlarge the region or attach denser scans.',
+  SCN_REG_GLOBAL_AMBIGUOUS:
+    'Two different alignments explain the clouds equally (a symmetric scene or repeated structure; heavy noise can also look like this): register with targets or give ICP an initial transform; never accept the coarse result.',
   SCN_REG_NOT_RIGID: 'Pass the record from compute_registration unchanged.',
   SCN_REG_NOT_FOUND: 'List registrations with check_point_clouds or describe_point_cloud.',
   SCN_REG_SAME_CLOUD: 'Register two different clouds.',
