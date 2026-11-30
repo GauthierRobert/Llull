@@ -25,6 +25,10 @@ const REMEDIATION: Readonly<Record<string, string>> = {
   VNV_NO_CONVERGENCE_STUDY: 'run run_convergence_study for the governing quantity',
   VNV_INPUT_UNVERIFIED: 'fix the material provenance (basis / source of the property models), then re-run the study',
   VNV_GCI_TARGET_UNSET: 'ask the owner or the company rule for a GCI target and pass gciTarget',
+  VNV_BENCHMARK_REGRESSION:
+    'the solver in use no longer reproduces a reference case: do not trust its results; run `llull run_benchmarks` to reproduce and report it',
+  VNV_BENCHMARK_MISSING: 'run `llull run_benchmarks --save <file>` (npm run quality:physics) on this machine',
+  VNV_BENCHMARK_STALE: 're-run `llull run_benchmarks --save <file>`: the report was made with another solver version',
   VNV_HUMAN_GATE: 'hand the study to the qualified reviewer, who accepts the exception with a signature in the desktop app; do not retry',
   VNV_EXCEPTION_NOT_APPLICABLE: 'only a non-asymptotic, non-monotone or above-target study needs an exception; refine it instead',
   VNV_PARAM_INVALID: 'correct the value to the range given in the parameter description',

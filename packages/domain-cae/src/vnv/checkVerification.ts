@@ -10,6 +10,7 @@ import { refuseFe } from '../shared/feCodes';
 import { analysisIdSchema } from '../shared/schemas';
 import { isQuantityProblem, studyQuantityShape, toStudyQuantity } from './studyQuantity';
 import { refuseVnv, vnvRemediation } from './studyCodes';
+import { benchmarkItems } from './benchmarkItems';
 import { studiesOf } from './studyState';
 import { studyEntry, type VerificationItem } from './verificationItems';
 
@@ -23,7 +24,7 @@ const raises = (found: VerificationItem): boolean => found.accepted === undefine
  * @affects nothing — read-only; data { analysisId, status, items[], studies[], reviewRequired, unverified, gciTarget? }
  * @invariant every number comes from a study RE-DERIVED from the artifact store now; a stale / unverifiable / untrusted study reports a code and no
  *   numbers; status fail when any error / fail item stands, warn when only warnings stand, else pass; no GCI target is assumed (unset -> warning);
- *   an accepted exception lowers nothing but the status, VNV_INPUT_UNVERIFIED is never accepted away
+ *   an accepted exception lowers nothing but the status, benchmark items appear only when the host injects a report port (ctx.benchmarks; kernel-optional style), VNV_INPUT_UNVERIFIED is never accepted away
  * @failure unknown analysis -> FEA_ANALYSIS_NOT_FOUND; a quantity whose fields do not fit its kind -> VNV_PARAM_INVALID (refusals, unchanged doc)
  */
 export const checkVerification = defineCommand({
@@ -38,7 +39,7 @@ export const checkVerification = defineCommand({
     'a dt study follows the transient time step, a p study (orders 2 and 1) gives only an order-difference indicator (report.orderPair), never an order or extrapolation. Codes: VNV_NO_CONVERGENCE_STUDY ' +
     '(no study for a governing quantity), VNV_STUDY_STALE (the analysis changed after the study: re-run it), VNV_GCI_ABOVE_TARGET, VNV_GCI_TARGET_UNSET ' +
     '(no target given: ask the owner, there is no default), VNV_OSCILLATORY / VNV_DIVERGENT / VNV_ORDER_MISMATCH / VNV_NOT_ASYMPTOTIC / ' +
-    'VNV_RATIO_TOO_SMALL / VNV_LSQ_POOR_FIT / VNV_P_TWO_LEVEL / VNV_P_DIFFERENCE_ABOVE_TARGET, VNV_INPUT_UNVERIFIED (unverified material data), VNV_ARTIFACT_NOT_FOUND / VNV_SUMMARY_MISMATCH. A study that feeds a margin or ' +
+    'VNV_RATIO_TOO_SMALL / VNV_LSQ_POOR_FIT / VNV_P_TWO_LEVEL / VNV_P_DIFFERENCE_ABOVE_TARGET, VNV_INPUT_UNVERIFIED (unverified material data), VNV_BENCHMARK_REGRESSION (fail: an A-grade benchmark of the solver in use fails; needs the host report of `llull run_benchmarks`), VNV_BENCHMARK_MISSING / VNV_BENCHMARK_STALE (warning: no report, or one made with another solver version), VNV_ARTIFACT_NOT_FOUND / VNV_SUMMARY_MISMATCH. A study that feeds a margin or ' +
     'rests on unverified data is reviewRequired. A finding a qualified reviewer accepted (accept_verification_exception) is listed as accepted. ' +
     'Read-only; next: run_convergence_study to add or refresh a study.',
   params: z.object({
@@ -79,6 +80,7 @@ export const checkVerification = defineCommand({
         : studies.every((study) => study.refinement === 'p')
           ? [null]
           : [];
+    for (const found of benchmarkItems(ctx?.benchmarks ?? null, analysisId)) items.push(found);
     for (const quantity of missing)
       items.push({
         code: 'VNV_NO_CONVERGENCE_STUDY',

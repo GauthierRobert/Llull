@@ -18,6 +18,8 @@ import {
   type Verdict,
 } from '@cae/index';
 import { createEmptyDocument, type CadDocument } from '@core/model/types';
+import type { SolverIdentity } from '@core/model/benchmarkReport';
+import { calculixIdentity } from '../fea/solverIdentity';
 import { paramsSource } from './argv';
 
 interface BenchmarkRow {
@@ -40,6 +42,8 @@ export interface BenchmarkReport {
   readonly counts: Readonly<Record<Verdict, number>>;
   readonly gate: 'pass' | 'fail';
   readonly toolchain: Readonly<Record<string, string>>;
+  /** The solver in use when the run was made (CalculiX), null when it could not be identified: `check_verification` compares it (FR-VNV-09). */
+  readonly solver: SolverIdentity | null;
 }
 
 export interface BenchmarkOptions {
@@ -232,7 +236,7 @@ export function runBenchmarks(options: BenchmarkOptions): BenchmarkReport {
   const counts: Record<Verdict, number> = { pass: 0, fail: 0, warn: 0, skip: 0, error: 0 };
   for (const row of rows) counts[row.verdict] += 1;
   const gate = rows.some((row) => row.grade === 'A' && (row.verdict === 'fail' || row.verdict === 'error')) ? 'fail' : 'pass';
-  return { rows, counts, gate, toolchain: { node: process.version } };
+  return { rows, counts, gate, toolchain: { node: process.version }, solver: calculixIdentity() };
 }
 
 function benchmarkMarkdown(report: BenchmarkReport): string {
