@@ -1,0 +1,96 @@
+import { describe, expect, it } from 'vitest';
+import { execute } from '@core/commands/registry';
+import { code, data, relative } from './support';
+import { feK } from './feKFixtures';
+
+const tip = { x: 0, y: 0 };
+
+describe('compute_k_from_fe', () => {
+  it('recovers K_I of a centre crack in an infinite plate from the stored displacement field, purely', () => {
+    const fixture = feK();
+    const before = JSON.stringify(fixture.doc);
+    const result = execute(fixture.doc, 'compute_k_from_fe', { analysisId: fixture.analysisId, tip }, fixture.ctx);
+    expect(result.rejected).not.toBe(true);
+    expect(result.affected).toEqual([]);
+    expect(result.document).toEqual(fixture.doc);
+    expect(JSON.stringify(fixture.doc)).toBe(before);
+    const out = data(result);
+    expect(relative(out['KIMPaSqrtM'] as number, fixture.exactK)).toBeLessThan(0.005);
+    expect(Math.abs(out['KIIMPaSqrtM'] as number) / fixture.exactK).toBeLessThan(0.005);
+    expect(out['ringSpreadPct'] as number).toBeLessThan(1);
+    expect((out['rings'] as unknown[]).length).toBe(4);
+    const J = ((out['KIMPaSqrtM'] as number) ** 2 / 210000) * 1e6;
+    expect(relative(out['J_NPerM'] as number, J)).toBeLessThan(1e-9);
+    expect(result.summary).toContain('compute_k_from_fe: K_I =');
+  });
+
+  it('gives the same K and J in MPa sqrt(m) and N/m in every analysis unit system', () => {
+    const reference = data(execute(feK().doc, 'compute_k_from_fe', { analysisId: feK().analysisId, tip }, feK().ctx));
+    for (const unitSystem of ['N-m-kg-s', 'lbf-in-slinch-s'] as const) {
+      const fixture = feK({ unitSystem });
+      const out = data(execute(fixture.doc, 'compute_k_from_fe', { analysisId: fixture.analysisId, tip }, fixture.ctx));
+      expect(relative(out['KIMPaSqrtM'] as number, reference['KIMPaSqrtM'] as number), unitSystem).toBeLessThan(1e-6);
+      expect(relative(out['J_NPerM'] as number, reference['J_NPerM'] as number), unitSystem).toBeLessThan(1e-6);
+      expect(out['material']).toEqual({ E: 210000, nu: 0.3, unit: 'MPa' });
+    }
+  });
+
+  it('is plane stress, flags review, and warns when the analysis has loads', () => {
+    const plain = feK();
+    const out = data(execute(plain.doc, 'compute_k_from_fe', { analysisId: plain.analysisId, tip, loadCase: 'LC1', rings: 3 }, plain.ctx));
+    expect(out).toMatchObject({ state: 'plane_stress', reviewRequired: true, unverified: false, items: [] });
+    const loaded = feK({ withLoad: true });
+    const warned = data(execute(loaded.doc, 'compute_k_from_fe', { analysisId: loaded.analysisId, tip }, loaded.ctx));
+    expect(warned['unverified']).toBe(true);
+    expect((warned['items'] as { code: string }[])[0]?.code).toBe('FRC_LOAD_IN_DOMAIN_UNCHECKED');
+  });
+
+  it('refuses a ring that reaches the mesh boundary, a domain across materials and a non-planar mesh', () => {
+    const run = (fixture: ReturnType<typeof feK>, params: Record<string, unknown> = {}): string | undefined =>
+      code(execute(fixture.doc, 'compute_k_from_fe', { analysisId: fixture.analysisId, tip, ...params }, fixture.ctx));
+    expect(run(feK(), { rings: 12 })).toBe('FRC_RING_OUTSIDE_MESH');
+    expect(run(feK({ twoBlocks: true }))).toBe('FRC_MULTI_MATERIAL_DOMAIN');
+    expect(run(feK({ tiltZ: 0.01 }))).toBe('FRC_MESH_UNSUPPORTED');
+  });
+
+  it('refuses with named codes', () => {
+    const fixture = feK();
+    const run = (params: Record<string, unknown>, ctx = fixture.ctx): string | undefined =>
+      code(execute(fixture.doc, 'compute_k_from_fe', { analysisId: fixture.analysisId, tip, ...params }, ctx));
+    expect(code(execute(fixture.doc, 'compute_k_from_fe', { analysisId: 'nope', tip }, fixture.ctx))).toBe('FRC_ANALYSIS_NOT_FOUND');
+    expect(run({}, { ...fixture.ctx, feaArtifacts: null })).toBe('FRC_RESULTS_MISSING');
+    expect(run({ loadCase: 'nope' })).toBe('FRC_PARAMS_INVALID');
+    expect(run({ tip: { x: 0.0123, y: 0.0071 } })).toBe('FRC_TIP_NOT_FOUND');
+    expect(run({ maxSpreadPct: 1e-9 })).toBe('FRC_CONTOUR_SPREAD');
+    const invalid = execute(fixture.doc, 'compute_k_from_fe', { analysisId: fixture.analysisId, tip, rings: 2 }, fixture.ctx);
+    expect(invalid.summary).toContain('invalid params');
+    expect(invalid.document).toBe(fixture.doc);
+  });
+
+  it('refuses a mesh without the crack seam and results without a displacement field', () => {
+    const joined = feK({ grid: { noSeam: true } });
+    expect(code(execute(joined.doc, 'compute_k_from_fe', { analysisId: joined.analysisId, tip }, joined.ctx))).toBe('FRC_NO_CRACK_SEAM');
+    const empty = feK({ withDisplacement: false });
+    expect(code(execute(empty.doc, 'compute_k_from_fe', { analysisId: empty.analysisId, tip }, empty.ctx))).toBe('FRC_RESULTS_MISSING');
+  });
+
+  it('refuses stale results, a part without material and a mesh without 2D elements', () => {
+    const fixture = feK();
+    const changed = execute(fixture.doc, 'add_fea_load', {
+      analysisId: fixture.analysisId,
+      name: 'extra',
+      kind: 'force',
+      loadCase: 'LC9',
+      category: 'limit',
+      vector: [1, 0, 0],
+      target: { entityId: Object.keys(fixture.doc.entities)[0] ?? '', facesNear: [[2, 0.5, 0.5]] },
+    });
+    expect(code(execute(changed.document, 'compute_k_from_fe', { analysisId: fixture.analysisId, tip }, fixture.ctx))).toBe(
+      'FRC_RESULTS_STALE',
+    );
+    const bare = feK({ blockEntity: 'ghost' });
+    expect(code(execute(bare.doc, 'compute_k_from_fe', { analysisId: bare.analysisId, tip }, bare.ctx))).toBe('FRC_PARAMS_INVALID');
+    const solid = feK({ blockType: 'C3D4' });
+    expect(code(execute(solid.doc, 'compute_k_from_fe', { analysisId: solid.analysisId, tip }, solid.ctx))).toBe('FRC_MESH_UNSUPPORTED');
+  });
+});

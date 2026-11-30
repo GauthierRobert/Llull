@@ -193,6 +193,17 @@ re-computed from nodal displacements in `@phys`, not from averaged FRD stresses)
 rings 2…n; > 5 % → `FRC_CONTOUR_SPREAD`. The crack seam (duplicate nodes on the crack faces) is made at mesh time in
 `llull-mesh` by fragmenting the face with the crack line (OCCT) and duplicating its nodes (Netgen has no crack plugin, OQ-FRC-06); ring refinement uses the 05 `refinements` mechanism (size ≈ a/50 at the tip).
 
+As built (ENG-5 core): `compute_k_from_fe` (`fracture/computeKFromFe.ts`) runs the 2D domain form of the interaction integral
+(`interactionIntegral.ts`, Williams auxiliary fields in `williams.ts`, CPS3/4/6/8 shape functions in `planeElements.ts`) in TypeScript:
+a few thousand Gauss points per ring, far inside the 0.5 s budget, so no sidecar. q is 1 within k d0 of the tip and falls linearly to 0
+at (k + 2) d0 (d0 = largest node distance of the tip elements); K is the mean of rings 2..n and the spread is taken on the dominant mode.
+It reads the stored DISP field of a verified solved analysis and refuses with `FRC_ANALYSIS_NOT_FOUND`, `FRC_RESULTS_STALE`,
+`FRC_RESULTS_MISSING`, `FRC_MESH_UNSUPPORTED`, `FRC_TIP_NOT_FOUND`, `FRC_NO_CRACK_SEAM`, `FRC_CONTOUR_SPREAD`. Verified on exact
+fields: pure Williams K_I / K_II and the Westergaard centre crack (K_I = sigma sqrt(pi a)) to <= 0.2 % on every ring, rotated mixed mode
+(inclined crack, K_I = sigma sqrt(pi a) cos^2 b, K_II = sigma sqrt(pi a) sin b cos b) to <= 1 %. Not built yet: the `fe_seam` crack
+geometry and the seam in `llull-mesh` (the mesh must already carry the seamed crack), the 3D front (K_III, per-node values), the
+`crackId` / `method: j_integral` parameters and the CalculiX NAFEMS R0020 run (AC-3), retardation, surface cracks.
+
 ### 5.5 Integration (TR-FRC-30/31)
 
 - Constant amplitude: closed form for Paris, β = 1: N = (a0^(1−m/2) − af^(1−m/2)) / (C (m/2 − 1)(Δσ√π)^m) (m ≠ 2;
