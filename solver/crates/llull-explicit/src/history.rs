@@ -13,13 +13,16 @@
 //! - part meshed as shells: the same four, over the shells' translational mass and rotary inertia (kinetic: ½ m v² + ½ I ω², integer-step
 //!   ω = mean of the two half-step values; I is the solver's stabilised rotary inertia `m · max(t²/12, A/8)` per corner, the one the energy
 //!   history uses, not the physical `m t²/12`), stress work of its shells (hourglass excluded), plus the fibre / resultant extremes over its
-//!   shells at the sampled state: `von_mises_max` (largest over the thickness points and the skins, extrapolated linearly from the two outer points),
+//!   shells at the sampled state: `von_mises_max` (largest over the thickness points and the skins, an ELASTIC linear extrapolation from the two outer points: not capped at
+//!   the flow stress, so it overstates a yielded skin),
 //!   `plastic_strain_max` (largest at the thickness points), `membrane_resultant_max`
 //!   (largest principal in-plane force per unit width `Σ w σ`), `bending_moment_max` (largest principal moment per unit width `−Σ w z σ`).
 //! - contact `ct`: the final sample (end time) holds the force of the last step taken; no further force is evaluated at the end time.
 //!   Quantities: `normal_force` (sum of the penalty normal forces of the contact at the step, ≥ 0), `normal_impulse` (cumulative
-//!   `∫ F dt` of that force over the kick intervals; at an integer step the kick of that step counts half, matching `v^n`), `energy` (cumulative
-//!   work absorbed by the contact springs and friction, the contact column of the energy history split per contact).
+//!   `∫ Σ|F_n| dt` of that force over the kick intervals: at least the momentum transferred normal to the interface, equal to it for a flat
+//!   interface (measured 1e-5 on flat faces, 7e-4 on a 2x2 bar); at an integer step the kick of that step counts half, matching `v^n`), `energy` (cumulative
+//!   work absorbed by the contact springs and friction, the contact column of the energy history split per contact; net penalty work, so it
+//!   can be negative when the springs have returned more than they took).
 //! - rigid wall: `normal_impulse` (cumulative momentum the model gave the wall, ≥ 0), `normal_force` (the impulse gained since the previous
 //!   sample / the sample spacing; 0 at t = 0, whose impulse already holds the first step's), `energy` (cumulative stonewall energy of this wall).
 

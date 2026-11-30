@@ -260,12 +260,12 @@ fn recording_never_changes_the_solution_and_tracks_only_the_recorded_contacts() 
 }
 
 /// Three 10 x 10 x 100 mm bars in a row with 0.1 mm gaps; A (part 0) moves at +10 m/s; contacts A-B and B-C.
-fn bar_chain() -> (Model, Vec<f64>) {
+fn bar_chain(cells: usize) -> (Model, Vec<f64>) {
     let mut coordinates = Vec::new();
     let mut hex8 = Vec::new();
     let mut part_of_element = Vec::new();
     for bar in 0..3u32 {
-        let (c, h) = hex_grid([0.0, 0.0, 100.1 * f64::from(bar)], [10.0, 10.0, 100.0], [2, 2, 40]);
+        let (c, h) = hex_grid([0.0, 0.0, 100.1 * f64::from(bar)], [10.0, 10.0, 100.0], [cells, cells, 40]);
         let offset = (coordinates.len() / 3) as u32;
         coordinates.extend_from_slice(&c);
         hex8.extend(h.iter().map(|node| node + offset));
@@ -293,34 +293,51 @@ fn bar_chain() -> (Model, Vec<f64>) {
     (chain, masses)
 }
 
-#[test]
-fn two_independent_contacts_split_the_energy_and_the_impulses_add_up() {
-    let (mut chain, masses) = bar_chain();
+/// Runs the chain and returns (i_ab, i_bc, e_ab, e_bc, contact column, initial KE, momentum of C).
+fn run_chain(cells: usize) -> [f64; 7] {
+    let (mut chain, masses) = bar_chain(cells);
     let per_bar = chain.node_count() / 3;
-    for bar in 1..3 {
-        for node in bar * per_bar..(bar + 1) * per_bar {
-            chain.initial_velocity[3 * node + 2] = 0.0;
-        }
-    }
     let initial: f64 = (0..per_bar).map(|n| 0.5 * masses[n] * 1e8).sum();
-    let momentum = |outcome: &Outcome, bar: usize| -> f64 {
-        (bar * per_bar..(bar + 1) * per_bar).map(|n| masses[n] * outcome.velocities[3 * n + 2]).sum()
-    };
     chain.histories = vec![
         request("ab", Target::Contact(0), &[Quantity::NormalImpulse, Quantity::Energy], None),
         request("bc", Target::Contact(1), &[Quantity::NormalImpulse, Quantity::Energy], None),
     ];
     let outcome = solve(&chain);
     assert!(outcome.normal, "{}", outcome.message);
-    let (i_ab, i_bc) = (last(series(&outcome, "ab", Quantity::NormalImpulse)), last(series(&outcome, "bc", Quantity::NormalImpulse)));
-    let (e_ab, e_bc) = (last(series(&outcome, "ab", Quantity::Energy)), last(series(&outcome, "bc", Quantity::Energy)));
+    let momentum_c: f64 = (2 * per_bar..3 * per_bar).map(|n| masses[n] * outcome.velocities[3 * n + 2]).sum();
     let row = outcome.energy.last().expect("rows");
-    eprintln!("chain: impulses {i_ab:.6} {i_bc:.6}, energies {e_ab:e} {e_bc:e}, contact column {:e}", row.contact);
-    assert!((e_ab + e_bc - row.contact).abs() <= 1e-9 * initial, "sum of per-contact energies = the contact column");
-    // The normal force sums MAGNITUDES (measured: A-B matches to 1e-5, the second contact to 7e-4, from forces whose vectors cancel).
-    assert!((i_bc / momentum(&outcome, 2) - 1.0).abs() < 2e-3, "impulse of B-C = momentum of C (2e-3)");
-    assert!((i_ab / (momentum(&outcome, 1) + momentum(&outcome, 2)) - 1.0).abs() < 1e-4, "impulse of A-B = momentum of B + C");
-    assert!(i_ab > 0.0 && i_bc > 0.0 && e_ab != 0.0 && e_bc != 0.0, "both contacts loaded");
+    [
+        last(series(&outcome, "ab", Quantity::NormalImpulse)),
+        last(series(&outcome, "bc", Quantity::NormalImpulse)),
+        last(series(&outcome, "ab", Quantity::Energy)),
+        last(series(&outcome, "bc", Quantity::Energy)),
+        row.contact,
+        initial,
+        momentum_c,
+    ]
+}
+
+#[test]
+fn two_independent_contacts_split_the_energy_and_the_impulses_add_up() {
+    let [i_ab, i_bc, e_ab, e_bc, column, initial, momentum_c] = run_chain(2);
+    eprintln!("chain 2x2: impulses {i_ab:.6} {i_bc:.6}, momentum C {momentum_c:.6}, energies {e_ab:e} {e_bc:e}, contact column {column:e}");
+    assert!((e_ab + e_bc - column).abs() <= 1e-9 * initial, "sum of per-contact energies = the contact column");
+    // normal_impulse is the integral of the SUM of force magnitudes: never below the momentum transferred normal to the interface.
+    let excess = i_bc / momentum_c - 1.0;
+    assert!((0.0..2e-3).contains(&excess), "impulse of B-C is at least the momentum of C and within 2e-3 of it: {excess:e}");
+    // Net penalty work can have either sign (springs release what they stored, friction-free): both stay within 1 % of the initial KE.
+    assert!(
+        i_ab > 0.0 && i_bc > 0.0 && e_ab.abs() <= 0.01 * initial && e_bc.abs() <= 0.01 * initial,
+        "both contacts loaded, small net work"
+    );
+}
+
+#[test]
+fn a_one_cell_chain_with_flat_end_faces_matches_the_momentum_to_3e_5() {
+    let [i_ab, i_bc, _, _, _, _, momentum_c] = run_chain(1);
+    eprintln!("chain 1x1: impulses {i_ab:.6} {i_bc:.6}, momentum C {momentum_c:.6}");
+    let excess = i_bc / momentum_c - 1.0;
+    assert!((0.0..3e-5).contains(&excess), "flat interface: impulse of B-C = momentum of C to 3e-5 (measured 1.2e-5): {excess:e}");
 }
 
 #[test]

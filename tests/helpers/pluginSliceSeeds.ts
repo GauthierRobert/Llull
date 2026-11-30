@@ -76,7 +76,6 @@ export interface PluginSliceSeed {
   readonly extraMutations?: readonly SliceMutation[];
 }
 
-/** A radialStair winder whose stored inputs are edited relative to its plates (a count that leaves no straight tread for the second flight). */
 /** The explicit bar case plus a thin plate meshed as shells, a bar -> plate contact, a shell-part history (fibre extremes) and a contact history. */
 function shellContactHistories(doc: CadDocument, bar: ReturnType<typeof barModel>): CadDocument {
   const common = { analysisId: bar.analysisId };
@@ -102,6 +101,7 @@ function shellContactHistories(doc: CadDocument, bar: ReturnType<typeof barModel
   }).doc;
 }
 
+/** A radialStair winder whose stored inputs are edited relative to its plates (a count that leaves no straight tread for the second flight). */
 function winderInputsMutation(
   variant: string,
   edit: (winder: Record<string, unknown>, plates: number) => Record<string, unknown>,
