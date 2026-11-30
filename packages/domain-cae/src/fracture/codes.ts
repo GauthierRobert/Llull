@@ -17,6 +17,13 @@ const REMEDIATION: Readonly<Record<string, string>> = {
     'set_damage_tolerance_factors scatterThreshold / scatterInterval = {value >= 1, source} (ask the owner; no default)',
   FRC_DETECTABLE_SIZE_UNSET: 'give growth.aDetectable (the NDE detectable size, with its source) in create_crack_growth_case',
   FRC_FACTOR_INVALID: 'factors need value >= 1 and a non-empty source; marginalBand >= 0',
+  FRC_ANALYSIS_NOT_FOUND: 'create the analysis with create_analysis, mesh and solve it (fea_mesh, fea_solve)',
+  FRC_RESULTS_STALE: 'the analysis inputs changed after the solve: re-run fea_mesh and fea_solve',
+  FRC_RESULTS_MISSING: 'solve the analysis on this machine (fea_solve) so the verified results and a DISP field exist',
+  FRC_MESH_UNSUPPORTED: 'the interaction integral needs a 2D mesh (CPS3, CPS4, CPS6, CPS8) with valid, non-inverted elements',
+  FRC_TIP_NOT_FOUND: 'the crack tip must coincide with a mesh node: give its exact coordinates in document units',
+  FRC_NO_CRACK_SEAM: 'mesh the crack with duplicated nodes on its two faces (no element across the crack line behind the tip)',
+  FRC_CONTOUR_SPREAD: 'refine the mesh at the crack tip (smaller elements, quadratic elements) or raise maxSpreadPct knowingly',
   FRC_PARAMS_INVALID: 'follow the command description',
   FRC_NO_STRESS: 'the history has no tensile cycle (max stress > 0 needed)',
 };

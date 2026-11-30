@@ -1,0 +1,259 @@
+/**
+ * Interaction integral (equivalent domain integral, TR-FRC-20) of a 2D linear-elastic FE solution: K_I, K_II and J per ring around a crack tip.
+ * Pure numerics on nodal positions and displacements; strains and stresses are recomputed at the Gauss points from the nodal displacements.
+ */
+
+import { maxOf, minOf } from '@lib/arrayExtrema';
+import { CORNER_COUNT, gaussPointsOf, shapeOf, type PlaneElementType } from './planeElements';
+import { auxField, effectiveModulus, hooke, type Material2D } from './williams';
+
+export interface PlaneElement {
+  readonly type: PlaneElementType;
+  /** Node ids, corner nodes first. */
+  readonly nodes: readonly number[];
+}
+
+export interface PlaneModel {
+  readonly coords: ReadonlyMap<number, readonly [number, number]>;
+  readonly displacement: ReadonlyMap<number, readonly [number, number]>;
+  readonly elements: readonly PlaneElement[];
+}
+
+export interface TipSetup {
+  readonly tip: readonly [number, number];
+  /** Direction of the crack ahead of the tip (x1 axis of the crack frame), radians from +x. */
+  readonly angle: number;
+  readonly material: Material2D;
+}
+
+export interface RingResult {
+  readonly ring: number;
+  readonly innerRadius: number;
+  readonly outerRadius: number;
+  readonly KI: number;
+  readonly KII: number;
+  /** (K_I^2 + K_II^2) / E'. */
+  readonly J: number;
+  readonly elements: number;
+}
+
+export interface IntegralFailure {
+  readonly code: 'FRC_TIP_NOT_FOUND' | 'FRC_NO_CRACK_SEAM' | 'FRC_MESH_UNSUPPORTED' | 'FRC_RESULTS_MISSING';
+  readonly message: string;
+}
+
+export const isIntegralFailure = (value: readonly RingResult[] | IntegralFailure): value is IntegralFailure => 'code' in value;
+
+type Point = readonly [number, number];
+const NODE_TOLERANCE = 1e-9;
+
+interface Frame {
+  readonly c: number;
+  readonly s: number;
+  readonly tip: Point;
+}
+
+/** Crack-frame coordinates of a global point. */
+const toLocal = (frame: Frame, [x, y]: Point): Point => {
+  const [dx, dy] = [x - frame.tip[0], y - frame.tip[1]];
+  return [frame.c * dx + frame.s * dy, -frame.s * dx + frame.c * dy];
+};
+
+const cornersOf = (element: PlaneElement): readonly number[] => element.nodes.slice(0, CORNER_COUNT[element.type]);
+
+/** True when the straight crack line behind the tip passes through the interior of the (convex) element: the seam is missing. */
+function crackCrossesInterior(local: readonly Point[], scale: number): boolean {
+  const eps = NODE_TOLERANCE * scale;
+  const above = local.some(([, y]) => y > eps);
+  const below = local.some(([, y]) => y < -eps);
+  if (!above || !below) return false;
+  const crossings: number[] = [];
+  local.forEach(([x1, y1], index) => {
+    const [x2, y2] = local[(index + 1) % local.length] ?? [x1, y1];
+    if (Math.abs(y1) <= eps) crossings.push(x1);
+    else if ((y1 > eps && y2 < -eps) || (y1 < -eps && y2 > eps)) crossings.push(x1 + ((x2 - x1) * y1) / (y1 - y2));
+  });
+  return crossings.length > 0 && minOf(crossings) < -eps;
+}
+
+/** Records on which side of the crack line (+1 / -1) each element touching a node of that line, behind the tip, lies; true when a node has both. */
+function joinedAcrossCrack(model: PlaneModel, frame: Frame, elements: readonly PlaneElement[], scale: number): boolean {
+  const eps = NODE_TOLERANCE * scale;
+  const sides = new Map<number, Set<number>>();
+  for (const element of elements) {
+    const corners = cornersOf(element).map((id) => toLocal(frame, model.coords.get(id) ?? frame.tip));
+    const mean = corners.reduce((sum, [, y]) => sum + y, 0) / corners.length;
+    for (const id of element.nodes) {
+      const [x, y] = toLocal(frame, model.coords.get(id) ?? frame.tip);
+      if (x < -eps && Math.abs(y) <= eps) sides.set(id, (sides.get(id) ?? new Set<number>()).add(Math.sign(mean)));
+    }
+  }
+  return [...sides.values()].some((found) => found.size > 1);
+}
+
+interface TipContext {
+  readonly frame: Frame;
+  /** Largest distance of a node of a tip element from the tip: the smallest plateau radius. */
+  readonly size: number;
+}
+
+function tipContext(model: PlaneModel, setup: TipSetup): TipContext | IntegralFailure {
+  const frame: Frame = { c: Math.cos(setup.angle), s: Math.sin(setup.angle), tip: setup.tip };
+  const atTip = new Set<number>();
+  let scale = 0;
+  for (const [id, point] of model.coords) {
+    scale = Math.max(scale, Math.hypot(point[0] - setup.tip[0], point[1] - setup.tip[1]));
+    if (Math.hypot(point[0] - setup.tip[0], point[1] - setup.tip[1]) <= 1e-7 * Math.max(1, Math.abs(setup.tip[0]), Math.abs(setup.tip[1])))
+      atTip.add(id);
+  }
+  if (atTip.size === 0)
+    return {
+      code: 'FRC_TIP_NOT_FOUND',
+      message: `no mesh node at the crack tip (${setup.tip[0]}, ${setup.tip[1]}): the tip must be a node`,
+    };
+  const radii: number[] = [];
+  for (const element of model.elements) {
+    if (!element.nodes.some((id) => atTip.has(id))) continue;
+    for (const id of element.nodes) {
+      const point = model.coords.get(id);
+      if (point !== undefined) radii.push(Math.hypot(point[0] - setup.tip[0], point[1] - setup.tip[1]));
+    }
+  }
+  return radii.length === 0
+    ? { code: 'FRC_TIP_NOT_FOUND', message: 'the tip node belongs to no 2D element' }
+    : { frame, size: maxOf(radii) };
+}
+
+interface ElementGeometry {
+  readonly points: readonly Point[];
+  readonly u: readonly Point[];
+}
+
+function elementGeometry(model: PlaneModel, element: PlaneElement): ElementGeometry | IntegralFailure {
+  const points: Point[] = [];
+  const u: Point[] = [];
+  for (const id of element.nodes) {
+    const point = model.coords.get(id);
+    const displacement = model.displacement.get(id);
+    if (point === undefined) return { code: 'FRC_MESH_UNSUPPORTED', message: `element node ${id} is not in the mesh` };
+    if (displacement === undefined || !Number.isFinite(displacement[0]) || !Number.isFinite(displacement[1]))
+      return { code: 'FRC_RESULTS_MISSING', message: `node ${id} has no finite displacement` };
+    points.push(point);
+    u.push(displacement);
+  }
+  return { points, u };
+}
+
+/** Weighted-by-quadrature contribution of one element to I^(1,I) and I^(1,II) for the nodal q values `q`. */
+function elementIntegral(
+  geometry: ElementGeometry,
+  element: PlaneElement,
+  q: readonly number[],
+  frame: Frame,
+  material: Material2D,
+): readonly [number, number] | IntegralFailure {
+  const sums: [number, number] = [0, 0];
+  for (const gauss of gaussPointsOf(element.type)) {
+    const shape = shapeOf(element.type, gauss.xi, gauss.eta);
+    let [x, y, j11, j12, j21, j22] = [0, 0, 0, 0, 0, 0];
+    geometry.points.forEach(([px, py], i) => {
+      const [n = 0, dxi = 0, deta = 0] = [shape.n[i], shape.dxi[i], shape.deta[i]];
+      x += n * px;
+      y += n * py;
+      j11 += dxi * px;
+      j12 += dxi * py;
+      j21 += deta * px;
+      j22 += deta * py;
+    });
+    const det = j11 * j22 - j12 * j21;
+    if (!(det > 0)) return { code: 'FRC_MESH_UNSUPPORTED', message: 'an element of the ring domain is inverted or degenerate' };
+    // global gradients of nodal quantities: [d/dx, d/dy] = J^-1 [d/dxi, d/deta]
+    const grad = (values: readonly number[]): Point => {
+      let [a, b] = [0, 0];
+      values.forEach((v, i) => {
+        a += (shape.dxi[i] ?? 0) * v;
+        b += (shape.deta[i] ?? 0) * v;
+      });
+      return [(j22 * a - j12 * b) / det, (-j21 * a + j11 * b) / det];
+    };
+    const [dux, duy] = [grad(geometry.u.map((v) => v[0])), grad(geometry.u.map((v) => v[1]))];
+    const gradQ = grad(q);
+    // rotate to the crack frame: G' = R G R^T with R = [[c, s], [-s, c]]
+    const { c, s } = frame;
+    const [g11, g12, g21, g22] = [dux[0], dux[1], duy[0], duy[1]];
+    const l11 = c * (c * g11 + s * g12) + s * (c * g21 + s * g22);
+    const l12 = c * (-s * g11 + c * g12) + s * (-s * g21 + c * g22);
+    const l21 = -s * (c * g11 + s * g12) + c * (c * g21 + s * g22);
+    const l22 = -s * (-s * g11 + c * g12) + c * (-s * g21 + c * g22);
+    const dq1 = c * gradQ[0] + s * gradQ[1];
+    const dq2 = -s * gradQ[0] + c * gradQ[1];
+    const [s11, s22, s12] = hooke(material, l11, l22, 0.5 * (l12 + l21));
+    const local = toLocal(frame, [x, y]);
+    const weight = gauss.weight * det;
+    (['I', 'II'] as const).forEach((mode, index) => {
+      const aux = auxField(mode, local[0], local[1], material);
+      const energy = s11 * aux.strain[0] + s22 * aux.strain[1] + 2 * s12 * aux.strain[2];
+      const term1 = s11 * aux.du1 + s12 * aux.du2 + aux.stress[0] * l11 + aux.stress[2] * l21 - energy;
+      const term2 = s12 * aux.du1 + s22 * aux.du2 + aux.stress[2] * l11 + aux.stress[1] * l21;
+      sums[index] = (sums[index] ?? 0) + weight * (term1 * dq1 + term2 * dq2);
+    });
+  }
+  return sums;
+}
+
+/**
+ * Interaction integral over `rings` nested domains: ring k has q = 1 within radius k d0 of the tip (d0 = largest tip-element node distance),
+ * falling linearly to 0 at (k + 2) d0.
+ * @invariant K_I = E' / 2 I^(1,I), K_II = E' / 2 I^(1,II); J = (K_I^2 + K_II^2) / E'; units: stress x sqrt(length) of the inputs
+ * @failure tip not a node -> FRC_TIP_NOT_FOUND; a ring element crossed by the crack line behind the tip, or ring nodes on that line shared by elements of both sides -> FRC_NO_CRACK_SEAM;
+ *   missing node / inverted element / missing displacement -> FRC_MESH_UNSUPPORTED / FRC_RESULTS_MISSING
+ */
+export function interactionIntegral(model: PlaneModel, setup: TipSetup, rings: number): readonly RingResult[] | IntegralFailure {
+  const context = tipContext(model, setup);
+  if ('code' in context) return context;
+  const { frame, size } = context;
+  const modulus = effectiveModulus(setup.material);
+  const results: RingResult[] = [];
+  for (let ring = 1; ring <= rings; ring += 1) {
+    const [inner, outer] = [ring * size, (ring + 2) * size];
+    const nodalQ = (id: number): number => {
+      const point = model.coords.get(id);
+      if (point === undefined) return 0;
+      const r = Math.hypot(point[0] - setup.tip[0], point[1] - setup.tip[1]);
+      return r <= inner * (1 + NODE_TOLERANCE) ? 1 : Math.max(0, (outer - r) / (outer - inner));
+    };
+    const totals: [number, number] = [0, 0];
+    const domain: PlaneElement[] = [];
+    let count = 0;
+    for (const element of model.elements) {
+      const q = element.nodes.map(nodalQ);
+      if (q.every((value) => value === 0)) continue;
+      const geometry = elementGeometry(model, element);
+      if ('code' in geometry) return geometry;
+      if (
+        crackCrossesInterior(
+          cornersOf(element).map((id) => toLocal(frame, model.coords.get(id) ?? setup.tip)),
+          size,
+        )
+      )
+        return {
+          code: 'FRC_NO_CRACK_SEAM',
+          message: 'the crack line behind the tip crosses an element of the ring domain: duplicate the crack-face nodes (seam)',
+        };
+      domain.push(element);
+      const part = elementIntegral(geometry, element, q, frame, setup.material);
+      if ('code' in part) return part;
+      totals[0] += part[0];
+      totals[1] += part[1];
+      count += 1;
+    }
+    if (joinedAcrossCrack(model, frame, domain, size))
+      return {
+        code: 'FRC_NO_CRACK_SEAM',
+        message: 'elements on both sides of the crack line share its nodes behind the tip: duplicate the crack-face nodes (seam)',
+      };
+    const [KI, KII] = [(modulus / 2) * totals[0], (modulus / 2) * totals[1]];
+    results.push({ ring, innerRadius: inner, outerRadius: outer, KI, KII, J: (KI * KI + KII * KII) / modulus, elements: count });
+  }
+  return results;
+}
