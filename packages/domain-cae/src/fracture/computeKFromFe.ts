@@ -66,9 +66,13 @@ function planeModelOf(
   return { model: { coords, displacement, elements }, entityId };
 }
 
-const spreadOf = (values: readonly number[]): number => {
+/** Smallest divisor of the spread, as a fraction of the ring's K scale E' max|grad u| sqrt(outer radius): a K of ~0 is not a spread. */
+const SPREAD_FLOOR = 1e-3;
+
+const spreadOf = (values: readonly number[], scale: number): number => {
   const mean = values.reduce((sum, value) => sum + value, 0) / values.length;
-  return mean === 0 ? 0 : (maxOf(values) - minOf(values)) / Math.abs(mean);
+  const divisor = Math.max(Math.abs(mean), SPREAD_FLOOR * scale);
+  return divisor === 0 ? 0 : (maxOf(values) - minOf(values)) / divisor;
 };
 
 /** Ring-to-ring spread (fraction) of the dominant mode over rings 2..n (ring 1 is the nearest to the singularity and not used). */
@@ -77,7 +81,14 @@ function ringSpread(rings: readonly RingResult[]): { spread: number; KI: number;
   const mean = (pick: (ring: RingResult) => number): number => used.reduce((sum, ring) => sum + pick(ring), 0) / used.length;
   const [KI, KII] = [mean((ring) => ring.KI), mean((ring) => ring.KII)];
   const dominant = Math.abs(KI) >= Math.abs(KII) ? used.map((ring) => ring.KI) : used.map((ring) => ring.KII);
-  return { spread: spreadOf(dominant), KI, KII };
+  return {
+    spread: spreadOf(
+      dominant,
+      mean((ring) => ring.scale),
+    ),
+    KI,
+    KII,
+  };
 }
 
 const NO_MATERIAL = 'entity:';
@@ -119,7 +130,7 @@ function materialOf(doc: CadDocument, group: string, analysisCase: AnalysisCase)
  *   J = (K_I^2 + K_II^2) / E'; stresses recomputed from the nodal displacements; the crack faces must be traction-free and seamed; K_III = 0 (2D)
  * @failure unknown analysis -> FRC_ANALYSIS_NOT_FOUND; stale results -> FRC_RESULTS_STALE; no verified results / DISP field -> FRC_RESULTS_MISSING;
  *   unknown load case / bad params -> FRC_PARAMS_INVALID; no 2D (CPS) block -> FRC_MESH_UNSUPPORTED; tip not a node -> FRC_TIP_NOT_FOUND;
- *   crack not seamed -> FRC_NO_CRACK_SEAM; a ring reaching the free mesh boundary -> FRC_RING_OUTSIDE_MESH; ring domain across materials -> FRC_MULTI_MATERIAL_DOMAIN; analysis type other than static / thermo_static / small-strain elastic nonlinear_static -> FRC_ANALYSIS_TYPE_UNSUPPORTED; a load / support / contact / imposed displacement or temperature on nodes inside rings 2..n, -> FRC_LOAD_IN_DOMAIN; an orthotropic or temperature-dependent CTE, a CTE without a stated basis or a temperature field that cannot be evaluated at the mesh nodes -> FRC_THERMAL_IN_DOMAIN; ring across parts of different plane-stress thickness -> FRC_THICKNESS_VARIES; free edge on the crack line ahead of the tip (symmetric half-model) without a symmetry support on every node, a non-axis-aligned crack line there, or mixedMode on it -> FRC_SYMMETRY_UNSUPPORTED; ring spread above maxSpreadPct -> FRC_CONTOUR_SPREAD (all refusals leave the document unchanged)
+ *   crack not seamed -> FRC_NO_CRACK_SEAM; a ring reaching the free mesh boundary -> FRC_RING_OUTSIDE_MESH; ring domain across materials -> FRC_MULTI_MATERIAL_DOMAIN; analysis type other than static / thermo_static / small-strain elastic nonlinear_static -> FRC_ANALYSIS_TYPE_UNSUPPORTED; a load / support / contact / imposed displacement or temperature on nodes inside rings 2..n, -> FRC_LOAD_IN_DOMAIN; an orthotropic or temperature-dependent CTE, a CTE without a stated basis or a temperature field that cannot be evaluated at the mesh nodes -> FRC_THERMAL_IN_DOMAIN; ring across parts of different plane-stress thickness -> FRC_THICKNESS_VARIES; free edge on the crack line ahead of the tip (symmetric half-model) without a symmetry support on every node, a non-axis-aligned crack line there -> FRC_SYMMETRY_UNSUPPORTED; ring spread above maxSpreadPct -> FRC_CONTOUR_SPREAD (all refusals leave the document unchanged)
  */
 export const computeKFromFe = defineCommand({
   name: 'compute_k_from_fe',
@@ -129,7 +140,7 @@ export const computeKFromFe = defineCommand({
     'The analysis mesh must contain 2D elements (CPS3/4/6/8) whose crack is SEAMED (duplicate nodes on the two crack faces, no element crossing the crack line) with a NODE at the crack tip, ' +
     'traction-free crack faces, one thickness and no load or support inside the integration rings (loads and supports are checked through the mesh node sets and flagged refused FRC_LOAD_IN_DOMAIN naming the rings; body forces / loads without a node set stay unchecked, flagged unverified). ' +
     'A thermo_static analysis whose temperature field strains a material with an isotropic, temperature-independent CTE (uniform, expression, table or thermal-result field, evaluated at the mesh nodes; secant CTE about the reference) is supported: the integral uses the mechanical strain (total - alpha (T - T_ref)) and adds the thermal domain term; an orthotropic or temperature-dependent CTE, or a field that cannot be evaluated, is refused FRC_THERMAL_IN_DOMAIN. ' +
-    'A symmetric half-model is supported for MODE I only: when the free edge on the crack line ahead of the tip carries a symmetry support (kind symmetry, or a displacement support fixing only the normal dof) on every node, K_I is twice the half-domain integral and K_II = 0 by symmetry (data.halfModel true); any other support on that edge, a crack line not aligned with x or y, or mixedMode true is refused FRC_SYMMETRY_UNSUPPORTED. ' +
+    'A symmetric half-model is supported for MODE I only: when the free edge on the crack line ahead of the tip carries a symmetry support (kind symmetry, or a displacement support fixing only the normal dof) on every node, K_I is twice the half-domain integral and K_II = 0 by symmetry (data.halfModel true); any other support on that edge, a crack line not aligned with x or y, is refused FRC_SYMMETRY_UNSUPPORTED (an info item FRC_HALF_MODEL_MODE_I records it; mesh the full plate for mixed mode). ' +
     'Only static, thermo_static and small-strain elastic nonlinear_static analyses; E and nu come from the material of the 2D part. ' +
     'Give analysisId, the crack `tip` {x, y} in document units, and `crackAngleDeg` (direction the crack would grow (away from its faces), degrees from +x; ' +
     'the crack faces lie BEHIND the tip). The state is plane stress (CPS elements). E and nu are taken at the analysis property temperature. `rings` (default 4, >= 3) are nested domains; K is the mean of rings 2..n and ' +
@@ -146,12 +157,6 @@ export const computeKFromFe = defineCommand({
       .describe('Direction of the crack ahead of the tip, degrees from +x (default 0: the crack faces lie along -x).'),
     loadCase: z.string().optional().describe('Load case name (default: the first load case of the analysis).'),
     rings: z.number().int().min(MIN_RINGS).max(12).optional().describe('Number of nested integration domains (3..12, default 4).'),
-    mixedMode: z
-      .boolean()
-      .optional()
-      .describe(
-        'Set true when the crack is loaded in mixed mode and K_II is wanted: refused (FRC_SYMMETRY_UNSUPPORTED) on a symmetric half-model, which gives mode I only. Default false.',
-      ),
     maxSpreadPct: z.number().positive().optional().describe('Largest accepted ring-to-ring spread of the dominant K, percent (default 5).'),
   }),
   run: (doc, params, ctx): CommandResult => {
@@ -197,7 +202,7 @@ export const computeKFromFe = defineCommand({
       rings,
     );
     if (isIntegralFailure(found)) return fail(found.code, found.message, found.code === 'FRC_TIP_NOT_FOUND' ? ['tip'] : []);
-    const checks = domainChecks(analysis, mesh, plane.model, { tip, angle }, found, names[index] ?? '', params.mixedMode === true, thermal);
+    const checks = domainChecks(analysis, mesh, plane.model, { tip, angle }, found, names[index] ?? '', thermal);
     const [firstRefusal] = checks.refusals;
     if (firstRefusal !== undefined) return fail(firstRefusal.code, checks.refusals.map((refusal) => refusal.message).join('; '));
     const { spread, KI, KII } = ringSpread(found);
@@ -239,7 +244,7 @@ export const computeKFromFe = defineCommand({
             ? null
             : { alphaPerK: thermal.alphaPerK, referenceK: thermal.referenceK, minK: thermal.minK, maxK: thermal.maxK },
         items,
-        unverified: items.length > 0,
+        unverified: items.some((entry) => entry.severity !== 'info'),
         reviewRequired: true,
       },
     );

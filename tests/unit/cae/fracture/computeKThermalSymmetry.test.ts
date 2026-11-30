@@ -10,9 +10,6 @@ import type { FeMeshArtifact } from '@core/model/analysis';
 
 const tip = { x: 0, y: 0 };
 
-/** K = 0 exactly: the ring spread (relative to the mean K) is meaningless, so it is not enforced. */
-const NO_SPREAD = { maxSpreadPct: 1e30 };
-
 function compute(options: FeKOptions, params: Record<string, unknown> = {}): ReturnType<typeof execute> {
   const fixture = feK(options);
   return execute(fixture.doc, 'compute_k_from_fe', { analysisId: fixture.analysisId, tip, ...params }, fixture.ctx);
@@ -22,7 +19,7 @@ const KI = (result: ReturnType<typeof execute>): number => data(result)['KIMPaSq
 
 describe('compute_k_from_fe with thermal strain (Shih, Moran, Nakamura 1986 domain term)', () => {
   it('a uniformly heated stress-free cracked plate has K = 0 (free expansion)', () => {
-    const result = compute({ thermal: 'uniform', freeExpansion: true, mechanical: false }, NO_SPREAD);
+    const result = compute({ thermal: 'uniform', freeExpansion: true, mechanical: false });
     expect(code(result)).toBeUndefined();
     expect(Math.abs(KI(result)) / K_REF).toBeLessThan(1e-6);
     expect(data(result)['thermal']).toMatchObject({ alphaPerK: 12e-6, minK: 393.15, maxK: 393.15 });
@@ -30,7 +27,7 @@ describe('compute_k_from_fe with thermal strain (Shih, Moran, Nakamura 1986 doma
   });
 
   it('a linear temperature gradient with free (compatible) expansion is stress-free: K = 0, and K_II = 0', () => {
-    const result = compute({ thermal: 'expression', freeExpansion: true, mechanical: false }, NO_SPREAD);
+    const result = compute({ thermal: 'expression', freeExpansion: true, mechanical: false });
     expect(code(result)).toBeUndefined();
     expect(Math.abs(KI(result)) / K_REF).toBeLessThan(5e-4);
     expect(Math.abs(data(result)['KIIMPaSqrtM'] as number) / K_REF).toBeLessThan(5e-4);
@@ -67,13 +64,13 @@ describe('compute_k_from_fe with thermal strain (Shih, Moran, Nakamura 1986 doma
   );
 
   it('a thermal field whose strain is NOT in the displacement (the plate is restrained) gives a different K than the mechanical one', () => {
-    const restrained = compute({ thermal: 'expression' }, NO_SPREAD);
+    const restrained = compute({ thermal: 'expression' }, { maxSpreadPct: 1e30 });
     expect(code(restrained)).toBeUndefined();
     expect(relative(KI(restrained), K_REF)).toBeGreaterThan(1e-3);
   });
 
   it('flags an unverified CTE model as an item, and refuses a CTE outside its validity range', () => {
-    const flagged = compute({ thermal: 'uniform', freeExpansion: true, mechanical: false, cteUnverified: true }, NO_SPREAD);
+    const flagged = compute({ thermal: 'uniform', freeExpansion: true, mechanical: false, cteUnverified: true });
     expect(code(flagged)).toBeUndefined();
     expect(data(flagged)).toMatchObject({ unverified: true });
     expect((data(flagged)['items'] as { code: string }[]).map((entry) => entry.code)).toEqual(['FRC_THERMAL_CTE_UNVERIFIED']);
@@ -123,7 +120,7 @@ describe('compute_k_from_fe on a symmetric half-model (mode I)', () => {
       expect(code(result)).toBeUndefined();
       expect(relative(KI(result), KI(compute({})))).toBeLessThan(1e-9);
       expect(relative(KI(result), K_REF)).toBeLessThan(0.005);
-      expect(data(result)).toMatchObject({ halfModel: true, KIIMPaSqrtM: 0, items: [] });
+      expect(data(result)).toMatchObject({ halfModel: true, KIIMPaSqrtM: 0, unverified: false });
       expect(result.summary).toContain('symmetric half-model');
     },
   );
@@ -154,11 +151,12 @@ describe('compute_k_from_fe on a symmetric half-model (mode I)', () => {
     expect(compute({ ...half, edgeSupport: 'none' }).summary).toContain('no support acts there');
   });
 
-  it('refuses mixedMode on a half-model, and accepts it on a full model', () => {
-    const mixed = compute({ ...half, edgeSupport: 'symmetry' }, { mixedMode: true });
-    expect(code(mixed)).toBe('FRC_SYMMETRY_UNSUPPORTED');
-    expect(mixed.summary).toContain('mixedMode');
-    expect(code(compute({}, { mixedMode: true }))).toBeUndefined();
+  it('records the half-model as an info item (K_II = 0 by symmetry), not as unverified', () => {
+    const out = data(compute({ ...half, edgeSupport: 'symmetry' }));
+    expect((out['items'] as { code: string; severity: string }[]).map((entry) => [entry.code, entry.severity])).toEqual([
+      ['FRC_HALF_MODEL_MODE_I', 'info'],
+    ]);
+    expect(compute({}, { mixedMode: true }).summary).toContain('rejected');
   });
 
   it('half-model with a free-expansion thermal field: K_I equals the mechanical K_I', () => {
@@ -170,22 +168,33 @@ describe('compute_k_from_fe on a symmetric half-model (mode I)', () => {
     const fixture = feK({ ...half, edgeSupport: 'symmetry' });
     const analysis = fixture.doc.analysis?.cases[fixture.analysisId];
     const mesh = { nodeSets: {} } as unknown as FeMeshArtifact;
-    const ring = { ring: 1, innerRadius: 1, outerRadius: 3, KI: 0, KII: 0, J: 0, elements: 1, half: true, symmetryNodes: [1] };
+    const ring = { ring: 1, innerRadius: 1, outerRadius: 3, KI: 0, KII: 0, J: 0, elements: 1, half: true, symmetryNodes: [1], scale: 1 };
     if (analysis === undefined) throw new Error('fixture');
     const model = { coords: new Map([[1, [1, 0] as const]]), displacement: new Map(), elements: [] };
-    const refused = symmetryRefusal(analysis, mesh, model, { tip: [0, 0], angle: Math.PI / 6 }, [ring], false);
+    const refused = symmetryRefusal(analysis, mesh, model, { tip: [0, 0], angle: Math.PI / 6 }, [ring]);
     expect(refused).toMatchObject({ code: 'FRC_SYMMETRY_UNSUPPORTED' });
     expect(refused?.message).toContain('not axis-aligned');
-    expect(
-      symmetryRefusal(analysis, mesh, model, { tip: [0, 0], angle: 0 }, [{ ...ring, half: false, symmetryNodes: [] }], false),
-    ).toBeNull();
+    expect(symmetryRefusal(analysis, mesh, model, { tip: [0, 0], angle: 0 }, [{ ...ring, half: false, symmetryNodes: [] }])).toBeNull();
+  });
+});
+
+describe('thermal strain state and spread floor', () => {
+  it('refuses a thermal strain in plane strain', () => {
+    const material = { E: 1, nu: 0.3, state: 'plane_strain' as const };
+    const model = seamedGrid({ type: 'CPS4', cells: 4, half: 1, displacement: () => [0, 0] });
+    const result = interactionIntegral({ ...model, thermalStrain: new Map() }, { tip: [0, 0], angle: 0, material }, 3);
+    expect(isIntegralFailure(result) && result.code).toBe('FRC_THERMAL_IN_DOMAIN');
+  });
+
+  it('still refuses a real ring spread at the default 5 %, K ~ 0 or not', () => {
+    expect(code(compute({}, { maxSpreadPct: 1e-9 }))).toBe('FRC_CONTOUR_SPREAD');
   });
 });
 
 describe('symmetry supports', () => {
   const fixture = feK({ grid: { upperOnly: true }, edgeSupport: 'symmetry' });
   const analysis = fixture.doc.analysis?.cases[fixture.analysisId];
-  const ring = { ring: 1, innerRadius: 1, outerRadius: 3, KI: 0, KII: 0, J: 0, elements: 1, half: true, symmetryNodes: [1, 2] };
+  const ring = { ring: 1, innerRadius: 1, outerRadius: 3, KI: 0, KII: 0, J: 0, elements: 1, half: true, symmetryNodes: [1, 2], scale: 1 };
   const model = {
     coords: new Map([
       [1, [1, 0] as const],
@@ -205,7 +214,7 @@ describe('symmetry supports', () => {
   const mesh = { nodeSets: { C_c1: [1, 2, 99] } } as unknown as FeMeshArtifact;
 
   it('a symmetry support with a node off the crack line is not a symmetry condition on it; one on the line is', () => {
-    expect(symmetryRefusal(constraint('symmetry'), mesh, model, line, [ring], false)?.message).toContain('node(s) 1, 2');
+    expect(symmetryRefusal(constraint('symmetry'), mesh, model, line, [ring])?.message).toContain('node(s) 1, 2');
     const onLine = {
       ...model,
       coords: new Map([
@@ -213,19 +222,19 @@ describe('symmetry supports', () => {
         [2, [2, 0] as const],
       ]),
     };
-    expect(symmetryRefusal(constraint('symmetry'), mesh, onLine, line, [ring], false)).toBeNull();
+    expect(symmetryRefusal(constraint('symmetry'), mesh, onLine, line, [ring])).toBeNull();
     const unknown = { ...onLine, coords: new Map([[1, [1, 0] as const]]) };
     // nodes of other parts (not in the 2D model) are ignored
-    expect(symmetryRefusal(constraint('symmetry'), mesh, unknown, line, [ring], false)).toBeNull();
+    expect(symmetryRefusal(constraint('symmetry'), mesh, unknown, line, [ring])).toBeNull();
   });
 
   it('a displacement support is a symmetry condition only when it fixes the normal dof alone to 0', () => {
     const refused = (dofs: Record<string, number>): boolean =>
-      symmetryRefusal(constraint('displacement', dofs), mesh, model, line, [ring], false) !== null;
+      symmetryRefusal(constraint('displacement', dofs), mesh, model, line, [ring]) !== null;
     expect(refused({ uy: 0 })).toBe(false);
     expect(refused({ uy: 0, ux: 0 })).toBe(true);
     expect(refused({ uy: 0.1 })).toBe(true);
     expect(refused({ ux: 0 })).toBe(true);
-    expect(symmetryRefusal(constraint('displacement'), mesh, model, line, [ring], false)).not.toBeNull();
+    expect(symmetryRefusal(constraint('displacement'), mesh, model, line, [ring])).not.toBeNull();
   });
 });

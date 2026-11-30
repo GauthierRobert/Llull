@@ -112,7 +112,7 @@ function targetChecks(
  * What acts in the rings used for K (2..n).
  * @invariant targets of the chosen load case, supports, contact pairs, displacement steps and thermal BCs are mapped through the mesh node sets (L_, C_, CP_, S_, B_, V_, K_); a ring is affected when q > 0 at one of its nodes;
  *   on a symmetric half-model the symmetry supports on the crack line ahead of the tip are the boundary condition of the integral and are not in-domain loads
- * @failure a half-model whose edge ahead of the tip is not a symmetry condition, or mixedMode on a half-model -> FRC_SYMMETRY_UNSUPPORTED
+ * @failure a half-model whose edge ahead of the tip is not a symmetry condition, or a crack line not axis-aligned -> FRC_SYMMETRY_UNSUPPORTED
  */
 export function domainChecks(
   analysis: AnalysisCase,
@@ -121,12 +121,25 @@ export function domainChecks(
   line: CrackLine,
   rings: readonly RingResult[],
   caseName: string,
-  mixedMode: boolean,
   thermal: ThermalStrain | null,
 ): DomainChecks {
   const targets = targetChecks(analysis, mesh, model, line.tip, rings, caseName, line);
-  const half = symmetryRefusal(analysis, mesh, model, line, rings, mixedMode);
-  return { refusals: [...(half === null ? [] : [half]), ...targets.refusals], items: [...targets.items, ...(thermal?.items ?? [])] };
+  const half = symmetryRefusal(analysis, mesh, model, line, rings);
+  const halfItems = rings.some((ring) => ring.half)
+    ? [
+        item(
+          'FRC_HALF_MODEL_MODE_I',
+          'info',
+          'symmetric half-model: K_I is twice the half-domain integral and K_II = 0 by symmetry',
+          'mesh the full plate for mixed mode',
+          [analysis.id],
+        ),
+      ]
+    : [];
+  return {
+    refusals: [...(half === null ? [] : [half]), ...targets.refusals],
+    items: [...targets.items, ...halfItems, ...(thermal?.items ?? [])],
+  };
 }
 
 /** Refusal (FRC_ANALYSIS_TYPE_UNSUPPORTED) when the case is not a linear static solution: only static, thermo_static and nonlinear_static (small strain, no plasticity) qualify. */

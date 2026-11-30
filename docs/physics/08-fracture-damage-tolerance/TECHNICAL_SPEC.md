@@ -222,7 +222,7 @@ Symmetric half-models (ENG-5c, mode I only): when a ring reaches a free edge on 
 must carry a symmetry support (kind `symmetry` with its nodes on the crack line, or a `displacement` support fixing only the normal dof
 to 0; crack line aligned with x or y). On that line sigma_12 = 0, u_2 = 0 and the mode-I auxiliary field has the same, so the integrand
 flux vanishes there and the half-domain integral is half the full one: K_I = 2 x (E'/2) I_half, K_II = 0 by symmetry (J = K_I^2 / E').
-`mixedMode: true`, another support on the edge, or no support refuse with `FRC_SYMMETRY_UNSUPPORTED`. Fixture: half of the Westergaard
+Another support on the edge, no support or a non-aligned crack line refuse with `FRC_SYMMETRY_UNSUPPORTED`; the result carries the info item `FRC_HALF_MODEL_MODE_I` (mesh the full plate for mixed mode). The ring spread divisor has a floor of 1e-3 E' max|grad u| sqrt(outer radius), so K ~ 0 fixtures are not refused. Thermal strain is plane stress only. Fixture: half of the Westergaard
 mesh (upper half, roller or symmetry edge, also rotated 90 degrees) gives the full-model K_I to 1e-9.
 
 ### 5.5 Integration (TR-FRC-30/31)

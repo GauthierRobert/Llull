@@ -63,7 +63,7 @@ export function symmetryConstraints(
 /**
  * Refusal of a half-model whose free edge on the crack line ahead of the tip is not covered by a symmetry condition, or null (full model, or valid half-model).
  * @invariant valid: kind symmetry (nodes all on the crack line) or a displacement support fixing only the normal dof (ux / uy = 0) of an axis-aligned crack line
- * @failure mixedMode on a half-model, non-axis-aligned crack line, or a node of the edge outside every symmetry support -> FRC_SYMMETRY_UNSUPPORTED
+ * @failure non-axis-aligned crack line, or a node of the edge outside every symmetry support -> FRC_SYMMETRY_UNSUPPORTED
  */
 export function symmetryRefusal(
   analysis: AnalysisCase,
@@ -71,15 +71,10 @@ export function symmetryRefusal(
   model: PlaneModel,
   line: CrackLine,
   rings: readonly RingResult[],
-  mixedMode: boolean,
 ): Refusal | null {
   const edge = [...new Set(rings.flatMap((ring) => ring.symmetryNodes))];
   if (edge.length === 0) return null;
   const refuse = (message: string): Refusal => ({ code: 'FRC_SYMMETRY_UNSUPPORTED', message });
-  if (mixedMode)
-    return refuse(
-      'mixedMode was requested on a symmetric half-model: a half-model gives mode I only (K_II = 0 by symmetry); mesh the full plate',
-    );
   if (normalAxis(line.angle) === null)
     return refuse('the crack line is not axis-aligned, so no symmetry support can be stated on its free edge; mesh the full plate');
   const { keys } = symmetryConstraints(analysis, mesh, model, line, rings);

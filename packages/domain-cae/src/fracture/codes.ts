@@ -36,7 +36,7 @@ const REMEDIATION: Readonly<Record<string, string>> = {
     'use an isotropic, temperature-independent CTE with a temperature field the analysis can evaluate at the mesh nodes (uniform, expression, table, thermal result), or a uniform field at the reference temperature',
   FRC_THICKNESS_VARIES: 'reduce rings so the integration domain lies in parts of one thickness (the integral assumes a constant thickness)',
   FRC_SYMMETRY_UNSUPPORTED:
-    'a half-model needs a symmetry support (kind symmetry, or a displacement support fixing only the normal dof) on every node of the free edge ahead of the tip, an axis-aligned crack line and mode I only (no mixedMode); otherwise mesh the full plate with both crack faces',
+    'a half-model needs a symmetry support (kind symmetry, or a displacement support fixing only the normal dof) on every node of the free edge ahead of the tip, an axis-aligned crack line (mode I only: K_II = 0); otherwise mesh the full plate with both crack faces',
   FRC_CONTOUR_SPREAD: 'refine the mesh at the crack tip (smaller elements, quadratic elements) or raise maxSpreadPct knowingly',
   FRC_PARAMS_INVALID: 'follow the command description',
   FRC_NO_STRESS: 'the history has no tensile cycle (max stress > 0 needed)',

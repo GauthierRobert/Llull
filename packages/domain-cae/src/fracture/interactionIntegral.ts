@@ -47,6 +47,8 @@ export interface RingResult {
   readonly half: boolean;
   /** Corner nodes ahead of the tip (not the tip) on the free edges on the crack line reached by q > 0. */
   readonly symmetryNodes: readonly number[];
+  /** K scale of the ring: E' max|grad u| sqrt(outer radius) (floor of the spread divisor). */
+  readonly scale: number;
 }
 
 export interface IntegralFailure {
@@ -57,7 +59,8 @@ export interface IntegralFailure {
     | 'FRC_RESULTS_MISSING'
     | 'FRC_RING_OUTSIDE_MESH'
     | 'FRC_MULTI_MATERIAL_DOMAIN'
-    | 'FRC_THICKNESS_VARIES';
+    | 'FRC_THICKNESS_VARIES'
+    | 'FRC_THERMAL_IN_DOMAIN';
   readonly message: string;
 }
 
@@ -226,6 +229,7 @@ function elementIntegral(
   frame: Frame,
   material: Material2D,
   thermal: readonly number[] | undefined,
+  peak: { gradient: number },
 ): readonly [number, number] | IntegralFailure {
   const sums: [number, number] = [0, 0];
   for (const gauss of gaussPointsOf(element.type)) {
@@ -263,6 +267,7 @@ function elementIntegral(
     const l22 = -s * (-s * g11 + c * g12) + c * (-s * g21 + c * g22);
     const dq1 = c * gradQ[0] + s * gradQ[1];
     const dq2 = -s * gradQ[0] + c * gradQ[1];
+    peak.gradient = Math.max(peak.gradient, Math.abs(l11), Math.abs(l12), Math.abs(l21), Math.abs(l22));
     const heat = thermal === undefined ? 0 : interpolate(shape.n, thermal);
     const [s11, s22, s12] = hooke(material, l11 - heat, l22 - heat, 0.5 * (l12 + l21));
     const local = toLocal(frame, [x, y]);
@@ -294,12 +299,18 @@ export function tipGroupOf(model: PlaneModel, tip: Point): { readonly group: str
 /**
  * Interaction integral over `rings` nested domains: ring k has q = 1 within radius k d0 of the tip (d0 = largest tip-element node distance),
  * falling linearly to 0 at (k + 2) d0.
+ * @invariant thermal strain (model.thermalStrain) is valid for plane stress only (in-plane eps_th = alpha dT): any other state is refused
  * @invariant K_I = E' / 2 I^(1,I), K_II = E' / 2 I^(1,II); J = (K_I^2 + K_II^2) / E'; units: stress x sqrt(length) of the inputs
  *   thermal strain (model.thermalStrain): mechanical strain = total - eps_th in Hooke plus the domain term sigma^aux_kk eps_th,1 q; a ring reaching a free edge on the crack line ahead of the tip is a symmetric half-model: K_I = 2 x half, K_II = 0 (the caller checks the edge is a symmetry condition)
  * @failure tip not a node -> FRC_TIP_NOT_FOUND; a ring element crossed by the crack line behind the tip, or ring nodes on that line shared by elements of both sides -> FRC_NO_CRACK_SEAM;
  *   missing node / inverted element / missing displacement -> FRC_MESH_UNSUPPORTED / FRC_RESULTS_MISSING
  */
 export function interactionIntegral(model: PlaneModel, setup: TipSetup, rings: number): readonly RingResult[] | IntegralFailure {
+  if (model.thermalStrain !== undefined && setup.material.state !== 'plane_stress')
+    return {
+      code: 'FRC_THERMAL_IN_DOMAIN',
+      message: 'a thermal strain is supported for plane stress only: the plane-strain thermal strain differs',
+    };
   const context = tipContext(model, setup);
   if ('code' in context) return context;
   const { frame, size } = context;
@@ -315,6 +326,7 @@ export function interactionIntegral(model: PlaneModel, setup: TipSetup, rings: n
       return r <= inner * (1 + NODE_TOLERANCE) ? 1 : Math.max(0, (outer - r) / (outer - inner));
     };
     const totals: [number, number] = [0, 0];
+    const peak = { gradient: 0 };
     const domain: PlaneElement[] = [];
     let count = 0;
     for (const element of model.elements) {
@@ -334,7 +346,7 @@ export function interactionIntegral(model: PlaneModel, setup: TipSetup, rings: n
         };
       domain.push(element);
       const thermal = model.thermalStrain === undefined ? undefined : element.nodes.map((id) => model.thermalStrain?.get(id) ?? 0);
-      const part = elementIntegral(geometry, element, q, frame, setup.material, thermal);
+      const part = elementIntegral(geometry, element, q, frame, setup.material, thermal, peak);
       if ('code' in part) return part;
       totals[0] += part[0];
       totals[1] += part[1];
@@ -368,6 +380,7 @@ export function interactionIntegral(model: PlaneModel, setup: TipSetup, rings: n
       group: context.group,
       half,
       symmetryNodes: reached.symmetryNodes,
+      scale: modulus * peak.gradient * Math.sqrt(outer),
     });
   }
   return results;
