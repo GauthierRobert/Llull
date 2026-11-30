@@ -9,10 +9,16 @@
  * void1 = void0 + dV - Q dt - V p0 / beta; the pressure stays 0 until the void is refilled, the surplus then compresses the oil. Mass: Q dt = dV + V (p1 - p0) / beta - (void1 - void0).
  * A void still open is extra volume to fill: the closed-form step above runs with the rate dV/dt + void0/dt, so the step that refills it (p1 >= 0) is solved implicitly at its own
  * midpoint (p0 + p1) / 2, not at p0 / 2; only a step that ends at tank pressure with the void still open uses the orifice flow at p0 / 2.
- * Energy books: the compression entry is the state function V (p1² - p0²) / (2 beta), never a residual. What is left of the supply after the loss, the piston work and
- * the compression (zero without a void; mid · (void growth) at onset, minus mid · (void refilled) at refill: the oil moving into / out of a void at tank pressure) is
- * a cavity loss, booked with the orifice loss so the ledger still closes.
+ * Onset step (the pressure reaches tank at tau <= dt, then a void grows): the pressure falls linearly p0 -> 0 over tau = min(dt, V p0 / (beta (dV/dt + void0/dt - Q))) and is 0 after, so the
+ * energy-consistent mean pressure of the step is pbar = p0 tau / (2 dt); the piston force, the work and Q (c sqrt(ps - pbar), fixed point in 4 passes) use it, and the
+ * books close exactly there (no energy is created by the void).
+ * Energy books: the compression entry is the compression work of the chamber law V p dp / beta at the midpoint volume, V (p1² - p0²) / (2 beta) (it does not telescope when V changes).
+ * What is left of the supply after the loss, the piston work and the compression is the cavity loss, booked with the orifice loss so the ledger closes: zero without a void and at
+ * onset, and mid · void0 >= 0 at the step that refills a void (the collapse of the void against the rising pressure).
  */
+
+/** Fixed-point passes of the onset mean pressure (it depends on the flow, which depends on it): the map contracts by ~1e-3 per pass. */
+const ONSET_PASSES = 4;
 
 /** A void below this fraction of the chamber volume is rounding, not cavitation: it does not count as a cavitated step (HYD_CAVITATION). */
 export const HYD_CAVITATION_FLOOR = 1e-9;
@@ -65,18 +71,23 @@ export function stepChamber(input: ChamberStepInput): ChamberStep {
   const cavitating = solvedEnd < 0;
   if (!cavitating)
     return finish(input, { pressurePa: solvedEnd, midPressurePa: solvedMid, flowM3s: flowCoefficient * u, cavitated: false, voidM3: 0 });
-  // orifice-limited flow at the midpoint pressure of a chamber falling to tank
-  const mid = p0 / 2;
-  const drop = supplyPa - mid;
-  const flowM3s = flowCoefficient * Math.sign(drop) * Math.sqrt(Math.abs(drop));
+  const rate = volumeRateM3s + voidM3 / dt;
+  let mid = p0 / 2;
+  let flowM3s = 0;
+  for (let pass = 0; pass < ONSET_PASSES; pass++) {
+    const drop = supplyPa - mid;
+    flowM3s = flowCoefficient * Math.sign(drop) * Math.sqrt(Math.abs(drop));
+    const fill = rate - flowM3s;
+    const tau = fill > 0 ? Math.min(dt, (volumeM3 * p0) / (bulkModulusPa * fill)) : dt;
+    mid = (p0 * tau) / (2 * dt);
+  }
   const open = voidM3 + volumeRateM3s * dt - flowM3s * dt - (volumeM3 * p0) / bulkModulusPa;
-  const pressurePa = open > 0 ? 0 : (-open * bulkModulusPa) / volumeM3;
-  return finish(input, { pressurePa, midPressurePa: (p0 + pressurePa) / 2, flowM3s, cavitated: true, voidM3: Math.max(0, open) });
+  return finish(input, { pressurePa: 0, midPressurePa: mid, flowM3s, cavitated: true, voidM3: Math.max(0, open) });
 }
 
 type Solved = Pick<ChamberStep, 'pressurePa' | 'midPressurePa' | 'flowM3s' | 'cavitated' | 'voidM3'>;
 
-/** The step with its energy books: supply, orifice (+ cavity) loss, piston work and the compression as a state function. */
+/** The step with its energy books: supply, orifice (+ cavity) loss, piston work and the compression work. */
 function finish(input: ChamberStepInput, solved: Solved): ChamberStep {
   const { pressurePa: p0, supplyPa, volumeRateM3s, volumeM3, bulkModulusPa, dt } = input;
   const supplyJ = supplyPa * solved.flowM3s * dt;

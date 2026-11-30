@@ -351,7 +351,8 @@ describe('directions, signs and the named warnings', () => {
     const doc = rig({ orificeAreaMm2: 0.05, initialPressurePa: 0, strokeMm: 1000 }, { loadN: -4000 });
     const run = simulate(doc, mujoco, { duration: 0.1, timestep: 1e-4, sampleRate: 1000 });
     expect(run.hydraulics['hc']?.cavitatedSteps).toBeGreaterThan(100);
-    expect(run.ledger?.closureRelative ?? 1).toBeLessThan(1e-2);
+    // measured 4.1e-10 (VC-DRV-28 gate 1e-3): the cavity loss rides with the orifice loss and the onset books close exactly
+    expect(run.ledger?.closureRelative ?? 1).toBeLessThan(1e-9);
   });
 
   it('a held load that never pulls the chamber to tank does not warn HYD_CAVITATION', () => {

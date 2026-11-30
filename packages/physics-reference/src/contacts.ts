@@ -55,7 +55,7 @@ export interface ContactSolution {
 const unit = (n: number, index: number, scale: number): number[] => Array.from({ length: n }, (_, k) => (k === index ? scale : 0));
 
 /**
- * Accelerations under the stops and friction at (q, qd): `free` is the generalised force without them (applied − bias), `baseTarget` the
+ * Accelerations under the stops and friction at (q, qd): `levels` is the friction level of each axis of `env.frictions`, `free` is the generalised force without them (applied − bias), `baseTarget` the
  * acceleration targets of the bilateral rows, `factorOf` the constraint operators for the extra rows.
  */
 export function solveContacts(
@@ -66,6 +66,7 @@ export function solveContacts(
   free: readonly number[],
   baseTarget: readonly number[],
   factorOf: (extra: readonly (readonly number[])[]) => RowSolver,
+  levels: ArrayLike<number>,
 ): ContactSolution {
   const depth = env.stops.map((stop) => stop.side * (at(q, stop.coordinate) - stop.bound) + STOP_MARGIN);
   const rate = env.stops.map((stop) => stop.side * at(qd, stop.coordinate));
@@ -95,7 +96,7 @@ export function solveContacts(
         frictionRow.set(i, extraRows.length);
         extraRows.push(unit(n, axis.coordinate, 1));
         target.push(0);
-      } else load[axis.coordinate] = at(load, axis.coordinate) - axis.level * state;
+      } else load[axis.coordinate] = at(load, axis.coordinate) - at(levels, i) * state;
     });
     const { qdd, lambda, dropped, free: unconstrained } = factorOf(extraRows).solve(load, target);
     const scale = maxOf([...qdd, ...unconstrained, ...target].map(Math.abs));
@@ -116,7 +117,7 @@ export function solveContacts(
       if (dropped.includes(baseTarget.length + row) && Math.abs(drift) > tolerance) {
         friction[i] = Math.sign(drift);
         changed = true;
-      } else if (Math.abs(hold) > axis.level) {
+      } else if (Math.abs(hold) > at(levels, i)) {
         friction[i] = Math.sign(hold);
         changed = true;
       }

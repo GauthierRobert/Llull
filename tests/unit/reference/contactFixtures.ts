@@ -108,3 +108,19 @@ export function stopExit(stiffness: number, damping: number, inertia: number, v:
     speed: -v * decay * (Math.cos(wd * wrapped) - (sigma / wd) * Math.sin(wd * wrapped)),
   };
 }
+
+/** A block on an incline (tan θ = `slope`) whose friction level is the joint physics `level(speed, saturated)` times the normal load m g cos θ. */
+export function levelledSlider(slope: number, level: (speed: number, saturated: boolean) => number, mass = 2): SimulationModel {
+  const incline = Math.atan(slope);
+  const normal = mass * 9.81 * Math.cos(incline);
+  return {
+    ...slider({ mass, incline, friction: 0 }),
+    jointPhysics: {
+      frictionJoints: ['slide'],
+      restLatch: [true],
+      needsLoad: false,
+      frictionLevel: (state, observed) => Float64Array.of(normal * level(state.jointVelocity['slide'] ?? 0, observed.saturated[0] === 1)),
+      limits: [],
+    },
+  };
+}

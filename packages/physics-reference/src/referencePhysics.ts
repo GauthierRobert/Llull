@@ -146,10 +146,12 @@ function runReference(model: SimulationModel, options: SimulationOptions): Simul
   let potentialStart: number | null = null;
   let maxResidual = 0;
 
+  const frictionLevels = new Float64Array(env.frictions.map((axis) => axis.base));
   const controlsAt = (t0: number): ((t: number) => Controls) => {
     const setpoints = servos.map((s) => s.setpoint);
     const gains = servos.map((s) => ({ stiffness: s.stiffness, damping: s.damping }));
     return (t) => ({
+      frictionLevels,
       jointForce: held.jointForce,
       bodyForce: held.bodyForce,
       bodyMoment: held.bodyMoment,
@@ -224,7 +226,7 @@ function runReference(model: SimulationModel, options: SimulationOptions): Simul
     }
   };
 
-  /** The friction level of every state-dependent axis for the step starting at t0: base + the joint-physics level at the start-of-step state. */
+  /** The friction level of every axis for the step starting at t0: constant friction + the joint-physics level at the start-of-step state (the mode read with the levels of the step before, as MuJoCo's written level). */
   const setFrictionLevels = (t0: number): void => {
     const physics = model.jointPhysics;
     if (physics === undefined || !levelled) return;
@@ -232,15 +234,14 @@ function runReference(model: SimulationModel, options: SimulationOptions): Simul
     const mode = accelerations(env, t0, q, qd, controlsAt(t0)(t0)).contact?.mode.friction ?? [];
     const saturated = new Uint8Array(physics.frictionJoints.length);
     env.frictions.forEach((axis, i) => {
-      if (axis.dynamicIndex >= 0) saturated[axis.dynamicIndex] = at(mode, i) === 0 ? 0 : 1;
+      if (axis.dynamicIndex >= 0) saturated[axis.dynamicIndex] = at(frictionLevels, i) > 0 && at(mode, i) !== 0 ? 1 : 0;
     });
     const observed = { radialLoad: new Float64Array(saturated.length), bendingMoment: new Float64Array(saturated.length), saturated };
     const levels = physics.frictionLevel(state, observed);
-    for (const axis of env.frictions) {
-      if (axis.dynamicIndex < 0) continue;
-      const extra = levels[axis.dynamicIndex] ?? 0;
-      axis.level = axis.base + (Number.isFinite(extra) ? Math.max(0, extra) : 0);
-    }
+    env.frictions.forEach((axis, i) => {
+      const extra = axis.dynamicIndex < 0 ? 0 : (levels[axis.dynamicIndex] ?? 0);
+      frictionLevels[i] = axis.base + (Number.isFinite(extra) ? Math.max(0, extra) : 0);
+    });
   };
 
   record(0, reactions.read(0, q, qd, controlsAt(0)(0)));
@@ -250,10 +251,10 @@ function runReference(model: SimulationModel, options: SimulationOptions): Simul
     const count = Math.min(chunkSteps, steps - step);
     const t0 = step * dt;
     const span = count * dt;
-    setFrictionLevels(t0);
     advanceActuators(t0, previousVelocity);
     previousVelocity = qd.slice();
     schedule(env, q, servos);
+    setFrictionLevels(t0);
     const controls = controlsAt(t0);
     const y = [...q, ...qd];
     trial = integrate(

@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import type { SimulationModel, SimulationTrace } from '@core/dynamics/physicsEngine';
 import { createReferencePhysics } from '@physics-reference/referencePhysics';
-import { gearedPair, slider, stopExit, stopPhysics, stoppedPendulum } from './contactFixtures';
+import { gearedPair, levelledSlider, slider, stopExit, stopPhysics, stoppedPendulum } from './contactFixtures';
 import { body, joint, model, pendulum } from './modelFixtures';
 
 const engine = createReferencePhysics();
@@ -168,6 +168,16 @@ describe('state-dependent friction levels (joint physics frictionLevel)', () => 
     expect(last(trace.jointVelocity['slide'])).toBe(0);
     const early = trace.jointVelocity['slide']?.[1] ?? Number.NaN;
     expect(early).toBeCloseTo((speed + a / b) * Math.exp((-b * 0.25) / mass) - a / b, 2);
+  });
+
+  it('stiction: a load between the kinetic and the static level stays at rest, one above the static level breaks away', () => {
+    const stiction = (speed: number, saturated: boolean): number => (Math.abs(speed) < 1e-4 && !saturated ? 0.5 : 0.4);
+    const held = run(levelledSlider(0.45, stiction), 1, 1e-3, 0.25);
+    expect(last(held.jointPosition['slide'])).toBe(0);
+    expect(last(held.jointVelocity['slide'])).toBe(0);
+    const broken = run(levelledSlider(0.55, stiction), 1, 1e-3, 0.25);
+    const incline = Math.atan(0.55);
+    expect(last(broken.jointPosition['slide'])).toBeCloseTo(0.5 * 9.81 * (Math.sin(incline) - 0.4 * Math.cos(incline)), 1);
   });
 
   it('a level that is negative or not finite counts as zero, and a level of an unknown joint is refused', () => {
