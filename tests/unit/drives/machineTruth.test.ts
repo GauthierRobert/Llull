@@ -13,6 +13,7 @@ import { createMujocoPhysics } from '@physics-mujoco/mujocoPhysics';
 import { AUX } from '@dynamics/sim/actuators/controller';
 import { machineWarnings } from '@dynamics/sim/actuators/machineWarnings';
 import { buildSimulationModel } from '@dynamics/sim/simulationModel';
+import { getCommand } from '@core/commands/commandTable';
 import { RUN_WARNING_EXEMPT, RUN_WARNING_POLICY } from '@dynamics/sim/truth/warningItems';
 import { INDUCTION_SHEET, PMSM_SHEET, STEPPER_SHEET, constantProfile, machineBench } from './machineFixtures';
 
@@ -151,6 +152,13 @@ describe('every coded warning the sources emit has a truth rule', () => {
     expect(found.size).toBeGreaterThan(8);
     for (const reason of Object.values(RUN_WARNING_EXEMPT)) expect(reason.length).toBeGreaterThan(10);
     for (const policy of Object.values(RUN_WARNING_POLICY)) expect(policy.reason.length).toBeGreaterThan(10);
+  });
+
+  it('every tool a warning policy names in its fix exists in the registry', () => {
+    const named = new Set<string>();
+    for (const policy of Object.values(RUN_WARNING_POLICY)) for (const match of policy.fix.matchAll(/\b[a-z]+(?:_[a-z0-9]+)+\b/g)) named.add(match[0]);
+    expect(named.size).toBeGreaterThan(1);
+    expect([...named].filter((name) => getCommand(name) === undefined)).toEqual([]);
   });
 
   it('the verdict-relevant statuses: the stepper loss fails, the model-form warnings warn, the stated defaults are info', () => {
