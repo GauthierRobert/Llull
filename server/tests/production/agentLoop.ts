@@ -8,7 +8,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { buildAllTools } from '@protocol/discovery';
 import { toolsetOf } from '@protocol/toolsets';
-import { CONVENTIONS_GUIDE } from '@protocol/conventions';
+import { CONVENTIONS_GUIDE } from '@protocol/guide';
 import type { ToolDefinition } from '@protocol/tools';
 import { buildImageBlock } from '../../src/renderImage';
 import { callTool } from './cliHarness';
