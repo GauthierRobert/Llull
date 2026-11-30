@@ -44,6 +44,8 @@ export interface FeKOptions {
   readonly thermal?: 'uniform' | 'reference' | 'expression' | 'unset';
   /** thermal only: the steel has no CTE model. */
   readonly noCte?: boolean;
+  /** thermal only: three directional (orthotropic) CTE models instead of one isotropic. */
+  readonly directionalCte?: boolean;
   /** Analysis type (default static); nonlinear_static states nlgeom false (or true with `nlgeom`). */
   readonly analysisType?: 'modal' | 'nonlinear_static';
   readonly nlgeom?: boolean;
@@ -177,10 +179,18 @@ const sourced = { variables: [], validity: [], basis: 'typical', source: SOURCE 
 function withMaterialLaws(doc: CadDocument, options: FeKOptions): CadDocument {
   let next = doc;
   if (options.thermal !== undefined && options.noCte !== true)
-    next = execute(next, 'define_property_model', {
-      material: 'steel',
-      model: { id: 'cte', property: 'cte', unit: '1/K', form: { kind: 'constant', value: 12e-6 }, ...sourced },
-    }).document;
+    for (const direction of options.directionalCte === true ? (['1', '2', '3'] as const) : [undefined])
+      next = execute(next, 'define_property_model', {
+        material: 'steel',
+        model: {
+          id: direction === undefined ? 'cte' : `cte${direction}`,
+          property: 'cte',
+          unit: '1/K',
+          form: { kind: 'constant', value: 12e-6 },
+          ...(direction === undefined ? {} : { direction }),
+          ...sourced,
+        },
+      }).document;
   if (options.plastic === true) {
     const validity = [{ variable: 'T', unit: 'K', data: [293, 293] }];
     const add = (id: string, model: Record<string, unknown>, extra: unknown[] = []): void => {

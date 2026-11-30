@@ -80,6 +80,7 @@ describe('compute_k_from_fe', () => {
     expect(code(run({ thermal: 'unset' }))).toBe('FRC_THERMAL_IN_DOMAIN');
     expect(data(run({ thermal: 'reference' }))).toMatchObject({ items: [], unverified: false });
     expect(data(run({ thermal: 'uniform', noCte: true }))).toMatchObject({ items: [], unverified: false });
+    expect(code(run({ thermal: 'uniform', directionalCte: true }))).toBe('FRC_THERMAL_IN_DOMAIN');
   });
 
   it('refuses analysis types other than linear static, naming the type', () => {

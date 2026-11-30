@@ -3,7 +3,6 @@
 import { minOf } from '@lib/arrayExtrema';
 import type { AnalysisCase, FeMeshArtifact } from '@core/model/analysis';
 import { setMembers } from '@core/model/materialLaws/combination';
-import { isRefused, resolvePropertyModel } from '@core/model/propertyModelEval';
 import type { CadDocument } from '@core/model/types';
 import { keyedTargets } from '../hash/targets';
 import { item, type Item } from '../fatigue/items';
@@ -115,10 +114,9 @@ function targetChecks(
   return { refusals, items };
 }
 
-const hasCte = (doc: CadDocument, group: string): boolean => {
-  const record = { name: group, propertyModels: doc.materials[group]?.propertyModels ?? [] };
-  return ['cte', 'thermalStrain'].some((property) => !isRefused(resolvePropertyModel(record, { property })));
-};
+/** Presence, not resolution: an orthotropic material (directional cte models) or one with several unpreferred candidates still expands. */
+const hasCte = (doc: CadDocument, group: string): boolean =>
+  (doc.materials[group]?.propertyModels ?? []).some((model) => model.property === 'cte' || model.property === 'thermalStrain');
 
 /** A temperature field that differs from the reference strains a material that expands; the integral has no thermal term. */
 function thermalRefusals(doc: CadDocument, analysis: AnalysisCase, model: PlaneModel): Refusal[] {
