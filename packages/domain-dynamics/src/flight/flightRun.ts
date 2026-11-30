@@ -26,6 +26,7 @@ import { shortestArc } from './frames';
 import { assessMixer, effectiveness, type MixerRotor } from './mixer';
 import { flightOf, type FlightModel } from './model';
 import { aeroDesignHash } from './aeroTable';
+import { inertiaWithoutWings } from './pivotMass';
 import { compilePower, powertrainDefaulted, type PowerRuntime } from './powerBlock';
 import { staticCoefficients, type RotorRuntime } from './rotorLaw';
 import { isCalm, windSource } from './wind';
@@ -226,6 +227,20 @@ export function prepareVehicle(
       [vehicle.id, ...carried.map((body) => body.id)],
     );
   const massKg = vehicle.mass;
+  const hinges = (compiled?.aero ?? []).flatMap((entry) => (entry.hinge === null ? [] : [entry.hinge]));
+  const wingKg = hinges.reduce((sum, h) => sum + h.massKg, 0);
+  if (wingKg >= massKg)
+    return refusal(
+      'FLT_MODEL_INVALID',
+      `the pivoting wing masses (${wingKg} kg) are not smaller than the vehicle body '${vehicle.id}' (${massKg} kg)`,
+      [vehicle.id],
+    );
+  if (hinges.length > 0 && inertiaWithoutWings(inertia3(vehicle.inertia), hinges) === null)
+    return refusal(
+      'FLT_MODEL_INVALID',
+      `the inertia of body '${vehicle.id}' minus its pivoting wings (their own inertia and parallel-axis terms) is not positive definite: the wing mass, centre or inertia of set_pivot_wing_mass does not fit inside the body's inertia`,
+      [vehicle.id],
+    );
   const inertia = inertia3(vehicle.inertia);
   const gravity = built.model.gravity;
   const start = vehicle.centerOfMass;
@@ -314,6 +329,7 @@ export function runFlight(
     power,
     thrustAxis,
     up: gravityLength > 0 ? scale3(gravity, -1 / gravityLength) : [0, 0, 1],
+    gravityMps2: gravityLength,
     start,
     timestep,
     stepsPerTick: tick,

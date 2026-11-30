@@ -6,6 +6,7 @@
  */
 
 import type { Vec3 } from '@core/model/vectors';
+import type { PivotBody } from './pivotMass';
 
 /** Body axis the vehicle travels along (the air comes from the opposite side). */
 export type ForwardAxis = '+x' | '-x' | '+y' | '-y';
@@ -67,6 +68,8 @@ export interface AeroSurface {
     /** Angle at t = 0 unless a set-point at 0 names one, deg. */
     readonly neutralDeg: number;
   } | null;
+  /** Mass of the pivoting wing (set_pivot_wing_mass, FLT-D50): absent = the wing's mass does not follow the pivot and no hinge load is computed. */
+  readonly pivotBody?: PivotBody;
   /** Hash of the generation inputs and of the body design the table was made on (see aeroDesignHash). */
   readonly inputsHash: string;
   readonly designHash: string;

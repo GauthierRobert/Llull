@@ -202,6 +202,11 @@ function trimmed(
     residual: result.residual,
     defaulted,
     warnings: [
+      ...(vehicle.aero.some((entry) => entry.hinge !== null)
+        ? [
+            `FLT_TRIM_PIVOT_MASS_IGNORED: a surface has a pivoting wing mass (set_pivot_wing_mass): the trim and the linearisation keep the vehicle's pivot-0 mass properties and omit the displaced-weight torque of the wing, so the moment balance is that of the pivot-0 vehicle`,
+          ]
+        : []),
       ...(calm ? [] : [`scenario '${scenario.id}' has wind: ignored, the trim is in still air`]),
       ...powertrains.flatMap((powertrain) =>
         powertrain.motors
@@ -298,6 +303,7 @@ function trimData(trim: Trimmed): Record<string, unknown> {
     defaulted: trim.defaulted,
     unverified: trim.defaulted.length > 0,
     warnings: trim.warnings,
+    ...(trim.vehicle.aero.some((entry) => entry.hinge !== null) ? { pivotMassIgnored: true } : {}),
   };
 }
 

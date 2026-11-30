@@ -19,6 +19,7 @@ import { addRotor, setBodyDrag } from './flight';
 import { estimateEnduranceCommand } from './flightEndurance';
 import { addFlightController, defineFlightScenario } from './flightControl';
 import { generateAeroTable } from './flightAero';
+import { setPivotWingMass } from './flightPivotMass';
 import { addBattery, addFlightPowertrain } from './flightPower';
 import { flightReportCommand, runFlightCommand } from './flightRun';
 import { linearizeFlightCommand, trimFlightCommand } from './flightTrim';
@@ -59,6 +60,7 @@ export const dynamicsCommands = commandCatalog(
   addBattery,
   addFlightPowertrain,
   generateAeroTable,
+  setPivotWingMass,
   estimateEnduranceCommand,
   runFlightCommand,
   flightReportCommand,
