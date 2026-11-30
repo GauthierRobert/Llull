@@ -5,6 +5,8 @@
  */
 
 import path from 'node:path';
+import { defaultFeArtifactStore, createFeArtifactStore } from '../fea/artifactStore';
+import { type BundleResult, type OpenBundleResult, openResultsBundle, writeResultsBundle } from '../fea/resultsBundle';
 import { packDocument, unpackDocument } from '../scan/scanPack';
 import { scanCacheDir } from '../scan/scanStore';
 import { type ParsedArgv, booleanFlag, cliTarget, stringFlag } from './argv';
@@ -24,6 +26,50 @@ function maxBytesOf(args: ParsedArgv): number | undefined | null {
   if (raw === undefined) return undefined;
   const value = Number(raw);
   return Number.isInteger(value) && value > 0 ? value : null;
+}
+
+const isBundle = (file: string, args: ParsedArgv): boolean => /\.llullz$/i.test(file) || booleanFlag(args, 'with-results');
+
+function printBundle(result: BundleResult | OpenBundleResult, say: (value: unknown, text: string) => void, io: PackCliIo): number {
+  if (!result.ok) {
+    io.stderr(`${result.code}: ${result.message}`);
+    return FAILED;
+  }
+  if ('restored' in result) {
+    say(
+      result,
+      `open: ${result.documentOut}; restored ${result.restored.length} result artifact(s)` +
+        `${result.alreadyPresent.length > 0 ? `, ${result.alreadyPresent.length} already in the cache` : ''}` +
+        `${result.missing.length > 0 ? `; ${result.missing.length} referenced artifact(s) were not bundled (re-run fea_mesh / fea_solve)` : ''}.`,
+    );
+  } else {
+    say(
+      result,
+      `pack: ${result.out} (${result.bytes} bytes): the document and ${result.artifacts.length} result artifact(s)` +
+        `${result.missing.length > 0 ? `; WARNING ${result.missing.length} referenced artifact(s) are not in this machine's cache and were not bundled: ${result.missing.join(', ')}` : ''}.`,
+    );
+  }
+  return OK;
+}
+
+/** `.llullz` (or --with-results): the document with its FE / CFD result artifacts (docs/aerospace/05-fea-cae-handoff §6 "Save with results"). */
+function runBundleCli(args: ParsedArgv, file: string, io: PackCliIo, say: (value: unknown, text: string) => void): number {
+  const verb = args.positionals[0];
+  const maxBytes = maxBytesOf(args);
+  const maxEntriesRaw = stringFlag(args, 'max-entries');
+  const maxEntries = maxEntriesRaw === undefined ? undefined : Number(maxEntriesRaw);
+  if (maxBytes === null || (maxEntries !== undefined && !(Number.isInteger(maxEntries) && maxEntries > 0))) {
+    io.stderr('--max-bytes / --max-entries need a positive integer.');
+    return USAGE;
+  }
+  const feaStore = stringFlag(args, 'fea-store');
+  const store = feaStore !== undefined ? createFeArtifactStore(path.resolve(feaStore)) : defaultFeArtifactStore();
+  const caps = { ...(maxBytes !== undefined ? { maxBytes } : {}), ...(maxEntries !== undefined ? { maxEntries } : {}) };
+  if (verb === 'pack')
+    return printBundle(writeResultsBundle({ document: cliTarget(args, io.env).doc, out: file, store, ...caps }), say, io);
+  const documentOut =
+    stringFlag(args, 'to') ?? path.join(path.dirname(path.resolve(file)), `${path.basename(file, path.extname(file))}.llull`);
+  return printBundle(openResultsBundle({ archive: file, documentOut, store, overwrite: booleanFlag(args, 'force'), ...caps }), say, io);
 }
 
 /** Exit code: 0 done, 1 refused (`SCN_PACK_*`), 2 bad usage. */
@@ -50,6 +96,7 @@ export function runPackCli(args: ParsedArgv, io: PackCliIo): number {
     io.stderr(`${verb} works on files: save the document in the app and pass --doc FILE (no --app / --server).`);
     return USAGE;
   }
+  if (isBundle(file, args)) return runBundleCli(args, file, io, say);
   if (verb === 'pack') {
     const result = packDocument({
       document: cliTarget(args, io.env).doc,
