@@ -65,7 +65,17 @@
       "proves": [
         "FR-CFD-04"
       ],
-      "test": "server/tests/cfd/domainSensitivity.test.ts"
+      "test": "server/tests/domainSensitivity.test.ts",
+      "measured": {
+        "date": "2026-11-30",
+        "machine": "4-core Linux VM, llull-compute (compute profile) CPU f64, 8 cells per diameter, Re 100, margins 5 / 15 / 5 L scaled by 1.5",
+        "cd1x": 1.34181,
+        "cd1p5x": 1.32658,
+        "cdChange": "1.135 %",
+        "steps": [12412, 19890],
+        "wallS": [3155, 12640],
+        "status": "FAIL: above the 1 % gate; domain defaults need to grow (proposal in validation/README.md)"
+      }
     },
     {
       "id": "VC-CFD-14",
