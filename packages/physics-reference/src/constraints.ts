@@ -120,3 +120,44 @@ export function loopJacobian(tree: Tree, loops: readonly Loop[], q: ArrayLike<nu
   }
   return g;
 }
+
+/** Wrench (force, moment about the centre of mass; world axes) the constraints exert on every body, and the force each loop exerts on its body B. */
+interface ConstraintWrenches {
+  readonly force: V3[];
+  readonly moment: V3[];
+  readonly onB: V3[];
+}
+
+/**
+ * Forces the multipliers `lambda` of the loop rows put on the bodies: wrench on a body = −λᵀ ∂c/∂(body velocity). A pin row (c = p_A − p_B) pushes
+ * +λ on B and −λ on A at the pin; an axis-alignment row turns B by +λ · (u × e) and A by the opposite.
+ */
+export function loopWrenches(tree: Tree, loops: readonly Loop[], kin: Kin, lambda: readonly number[]): ConstraintWrenches {
+  const result: ConstraintWrenches = { force: tree.bodies.map(() => ZERO3), moment: tree.bodies.map(() => ZERO3), onB: [] };
+  const push = (index: number, force: V3, moment: V3): void => {
+    if (index < 0) return;
+    result.force[index] = add3(elementAt(result.force, index), force);
+    result.moment[index] = add3(elementAt(result.moment, index), moment);
+  };
+  let row = 0;
+  for (const loop of loops) {
+    const pa = pinned(tree, kin, loop.a, loop.anchor);
+    const pb = pinned(tree, kin, loop.b, loop.anchor);
+    const force: V3 = [at(lambda, row), at(lambda, row + 1), at(lambda, row + 2)];
+    let turn: V3 = ZERO3;
+    if (loop.kind === 'revolute') {
+      const u = matVec(pa.body.rotation, loop.axis);
+      loop.perpendicular.forEach((direction, k) => {
+        const normal = cross3(u, matVec(pb.body.rotation, direction));
+        turn = add3(turn, scaled(normal, at(lambda, row + 3 + k)));
+      });
+    }
+    push(loop.b, force, add3(cross3(pb.arm, force), turn));
+    push(loop.a, scaled(force, -1), add3(cross3(pa.arm, scaled(force, -1)), scaled(turn, -1)));
+    result.onB.push(force);
+    row += loopRows(loop);
+  }
+  return result;
+}
+
+const scaled = (v: V3, s: number): V3 => [v[0] * s, v[1] * s, v[2] * s];

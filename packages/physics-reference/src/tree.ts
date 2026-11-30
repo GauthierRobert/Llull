@@ -37,6 +37,8 @@ interface Coordinate {
   readonly stiffness: number;
   readonly springReference: number;
   readonly armature: number;
+  /** Dry (Coulomb) friction level, N·m or N; 0 = none. */
+  readonly friction: number;
   readonly initialVelocity: number;
 }
 
@@ -64,10 +66,14 @@ function unitAxis(axis: V3, jointId: string): V3 {
   return [axis[0] / length, axis[1] / length, axis[2] / length];
 }
 
-/** @throws ReferenceRefusal for free bodies, transmissions and joint physics (dry friction, stops), which this engine does not model. */
+/** @throws ReferenceRefusal for free bodies, lossy or backlashed transmissions and state-dependent friction levels, which this engine does not model. */
 export function compileTree(model: SimulationModel): Tree {
-  if (model.transmissions.length > 0) throw new ReferenceRefusal('transmissions (gears, screws, backlash) are not modelled');
-  if (model.jointPhysics !== undefined) throw new ReferenceRefusal('joint physics (friction models, end stops) is not modelled');
+  if (model.transmissions.some((coupling) => coupling.efficiency !== undefined || coupling.backlash !== undefined))
+    throw new ReferenceRefusal('transmission losses (efficiency) and backlash are not modelled (only rigid ratio couplings)');
+  if ((model.jointPhysics?.frictionJoints.length ?? 0) > 0)
+    throw new ReferenceRefusal(
+      'state-dependent friction levels (friction models of joint physics) are not modelled; constant dry friction is',
+    );
   const indexOf = new Map<string, number>();
   const bodies: TreeBody[] = [];
   const coordinates: Coordinate[] = [];
@@ -76,7 +82,8 @@ export function compileTree(model: SimulationModel): Tree {
     if (parent === -2) throw new ReferenceRefusal(`body '${body.id}' hangs from '${body.parentId}', which does not come before it`);
     const joint = body.joint;
     if (joint === null && !body.fixed) throw new ReferenceRefusal(`body '${body.id}' is a free 6-DOF body (not modelled)`);
-    if (joint !== null && joint.friction > 0) throw new ReferenceRefusal(`joint '${joint.id}' has dry friction (not modelled)`);
+    if (joint !== null && !(joint.friction >= 0 && Number.isFinite(joint.friction)))
+      throw new ReferenceRefusal(`joint '${joint.id}' has a negative or non-finite dry friction level`);
     const parentBody = bodies[parent];
     const coordinate = joint === null ? -1 : coordinates.length;
     if (joint !== null) {
@@ -88,6 +95,7 @@ export function compileTree(model: SimulationModel): Tree {
         stiffness: joint.stiffness ?? 0,
         springReference: joint.springReference ?? 0,
         armature: joint.armature ?? 0,
+        friction: joint.friction,
         initialVelocity: joint.initialVelocity,
       });
     }
