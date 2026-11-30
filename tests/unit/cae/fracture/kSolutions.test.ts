@@ -65,7 +65,7 @@ describe('K solutions', () => {
     expect(validityOf(edge(0.7, 1, 'tada')).inRange).toBe(true);
     expect(sizeLimit(center(0.01, 0.2))).toBeCloseTo(0.08, 12);
     expect(sizeLimit(edge(0.01, 0.2, 'polynomial'))).toBeCloseTo(0.12, 12);
-    expect(sizeLimit({ kind: 'surface_semi_elliptical', a: 0.005, c: 0.01, t: 0.01, b: 0.05 })).toBeCloseTo(0.008, 12);
+    expect(sizeLimit({ kind: 'surface_semi_elliptical', a: 0.005, c: 0.01, t: 0.01, b: 0.05 })).toBeCloseTo(0.01, 12);
     expect(validityOf({ kind: 'surface_semi_elliptical', a: 0.005, c: 0.01, t: 0.01, b: 0.05 }).inRange).toBe(true);
   });
 

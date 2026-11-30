@@ -35,7 +35,7 @@ const unverifiedItem = (setup: GrowthSetup): Item[] =>
 
 /**
  * @affects nothing; read-only, data { lifeCycles, lifeBlocks, stopReason, aFinalM, aCriticalM, aNetYieldM, curve[{N, aM, KmaxMPaSqrtM}], items, unverified, reviewRequired: true }
- * @invariant constant amplitude with Y = 1 reproduces N = (a0^(1-m/2) - af^(1-m/2)) / (C (m/2 - 1) (ds sqrt(pi))^m); stops at the first of target, K = Kc, net-section yield, K-solution limit, 1e8 cycles
+ * @invariant without retardation and for through cracks the result is the unchanged block integral; with Wheeler, da/dN = Cp (da/dN)_CA, Cp = (r_p,i / (a_ol + r_p,ol - a))^m inside the overload zone; surface cracks use 2-DOF (a, c) midpoint steps; constant amplitude with Y = 1 reproduces N = (a0^(1-m/2) - af^(1-m/2)) / (C (m/2 - 1) (ds sqrt(pi))^m); stops at the first of target, K = Kc, net-section yield, K-solution limit, 1e8 cycles
  * @failure unknown case -> FRC_CASE_NOT_FOUND; unresolved crack / models / histories -> their FRC_* code; aInitial beyond the K-solution limit -> FRC_K_SOLUTION_OUT_OF_RANGE;
  *   K >= Kc at aInitial -> life 0 with item FRC_INITIAL_CRITICAL (unchanged doc)
  */
@@ -44,8 +44,8 @@ export const computeCrackGrowth = defineCommand({
   annotations: { readOnly: true },
   description:
     'Integrate crack growth of a case from aInitial to the first stop: aTarget, fracture (Kmax = Kc at the residual stress), net-section yield (needs Fty on the record) or the K-solution limit, ' +
-    'with the growth law of the case (blocks of stress cycles, no retardation, adaptive Simpson in ln a). Returns data { lifeCycles, lifeBlocks, stopReason fracture | net_section_yield | target | ' +
-    'geometry_limit | runout | arrest | initial_critical, aFinalM, aCriticalM, aNetYieldM, curve[{ N cycles, aM, KmaxMPaSqrtM }] (samples points), items[], unverified, reviewRequired }. ' +
+    'with the growth law of the case (blocks of stress cycles, adaptive Simpson in ln a; with a case retardation Wheeler cycle by cycle in the stored load order; a surface crack grows in depth a and half length c, same law at the deepest and surface points). Returns data { lifeCycles, lifeBlocks, stopReason fracture | net_section_yield | target | ' +
+    'geometry_limit | runout | arrest | initial_critical, aFinalM, aCriticalM, aNetYieldM, curve[{ N cycles, aM, KmaxMPaSqrtM, cM (surface cracks) }] (samples points), cInitialM / cFinalM (surface cracks, else null), retardation, items[], unverified, reviewRequired }. ' +
     'Results are not approved: a qualified engineer must review. Example: centre crack, C 1e-11, m 3, 0-100 MPa, 1 -> 10 mm gives 776 634 cycles.',
   params: z.object({
     caseId: caseIdSchema,
@@ -104,6 +104,9 @@ export const computeCrackGrowth = defineCommand({
         stopReason: life.stopReason,
         aInitialM: setup.a0,
         aFinalM: life.aFinalM,
+        cInitialM: setup.c0,
+        cFinalM: life.cFinalM ?? null,
+        retardation: setup.wheeler === null ? 'none' : { kind: 'wheeler', ...setup.wheeler },
         aCriticalM: critical.fracture,
         aNetYieldM: critical.netYield,
         KcMPaSqrtM: setup.kc,
@@ -208,7 +211,7 @@ export const computeResidualStrength = defineCommand({
 /**
  * @affects nothing; read-only, data { thresholdCycles?, intervalCycles, intervalBlocks, aCriticalM, factors { scatterInterval, scatterThreshold? }, items, reviewRequired: true }
  * @invariant interval = N(aDetectable -> a_crit) / scatterInterval; threshold = N(aInitial -> a_crit) / scatterThreshold (only when that factor is set); no factor is defaulted
- * @failure unknown case -> FRC_CASE_NOT_FOUND; no scatterInterval -> FRC_SCATTER_FACTOR_UNSET; no aDetectable -> FRC_DETECTABLE_SIZE_UNSET (unchanged doc)
+ * @failure unknown case -> FRC_CASE_NOT_FOUND; surface crack -> FRC_SURFACE_INTERVAL_UNSUPPORTED; no scatterInterval -> FRC_SCATTER_FACTOR_UNSET; no aDetectable -> FRC_DETECTABLE_SIZE_UNSET (unchanged doc)
  */
 export const computeInspectionInterval = defineCommand({
   name: 'compute_inspection_interval',
@@ -223,6 +226,15 @@ export const computeInspectionInterval = defineCommand({
     if (isResult(resolved)) return resolved;
     const { setup, case: growthCase } = resolved;
     const { scatterInterval, scatterThreshold } = growthCase.factors;
+    if (setup.c0 !== null)
+      return refuseFracture(
+        doc,
+        'compute_inspection_interval',
+        'FRC_SURFACE_INTERVAL_UNSUPPORTED',
+        'a surface crack has two sizes (a, c): aDetectable alone does not define the start',
+        [params.caseId],
+        ['growth.aDetectable'],
+      );
     if (scatterInterval === undefined)
       return refuseFracture(
         doc,

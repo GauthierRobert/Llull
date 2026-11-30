@@ -40,7 +40,9 @@ describe('cracks', () => {
     ['a >= W/2', { kind: 'center_through', a: mm(100), W: mm(200), t: mm(2) }],
     ['a >= b', { kind: 'edge_through', a: mm(60), b: mm(50), t: mm(2), form: 'tada' }],
     ['a >= t', { kind: 'surface_semi_elliptical', a: mm(12), c: mm(20), t: mm(10), b: mm(50) }],
-    ['a/c > 1', { kind: 'surface_semi_elliptical', a: mm(6), c: mm(4), t: mm(10), b: mm(50) }],
+    ['a/c > 2', { kind: 'surface_semi_elliptical', a: mm(6), c: mm(2), t: mm(10), b: mm(50) }],
+    ['a/c < 0.2', { kind: 'surface_semi_elliptical', a: mm(1), c: mm(8), t: mm(10), b: mm(50) }],
+    ['c/b >= 0.5', { kind: 'surface_semi_elliptical', a: mm(2), c: mm(30), t: mm(10), b: mm(50) }],
     ['a length in MPa', { kind: 'center_through', a: { value: 1, unit: 'MPa' }, W: mm(200), t: mm(2) }],
   ])('rejects %s with FRC_CRACK_INVALID', (_label, geometry) => {
     const doc = materialDoc();
@@ -172,22 +174,6 @@ describe('crack-growth cases', () => {
         }),
       ),
     ).toBe('FRC_NO_STRESS');
-  });
-
-  it('a surface crack cannot be integrated (unconfirmed solution)', () => {
-    const base = build();
-    const surface = execute(base.doc, 'define_crack', {
-      name: 's',
-      geometry: { kind: 'surface_semi_elliptical', a: mm(2), c: mm(4), t: mm(10), b: mm(50) },
-    });
-    const result = execute(surface.document, 'create_crack_growth_case', {
-      name: 'g',
-      crackId: surface.affected[0],
-      material: { recordId: 'dt_test', growthModelId: 'paris1', toughnessModelId: 'kc1' },
-      histories: [{ historyId: base.historyId, scale: 1 }],
-      growth: { aInitial: mm(2) },
-    });
-    expect(code(result)).toBe('FRC_K_SOLUTION_UNCONFIRMED');
   });
 });
 
