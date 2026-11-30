@@ -284,7 +284,10 @@ Measured (4-core container, release):
 
 - 256² at 64 spp, 10,242 triangles: 5.7 s.
 - 8192² at 1 spp: 414 MB peak, 38 s.
-- 4096² with the denoiser: 1.16 GB peak.
+- 4096² with the denoiser: 1.16 GB peak before RV-M3-FU (whole-image Guide / colour / variance / ping-pong buffers, computed 1.17 GB);
+  0.63 GB after (measured VmHWM 627 MB, computed 621 MB, `tests/denoise_memory.rs`; `denoise::peak_bytes` < 1 GiB is unit-tested). The filter now
+  runs in 1024² blocks widened by a 62 px halo (2 · (1+2+4+8+16), the filter's dependency radius), the filtered beauty replacing the input at
+  the end: output bit-identical to the whole-image run (tested on 5 sizes x 5 block sizes incl. non-multiples and edges), thread-count independent.
 
 Host caveat (owner decision): the port is synchronous (§5b). In the desktop backend a long render blocks the backend event loop, and
 with it live sync and `--app` commands, for up to `maxSeconds` plus five minutes. Prefer the CLI on a document file for long renders.

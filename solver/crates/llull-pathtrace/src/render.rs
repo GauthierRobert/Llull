@@ -18,7 +18,7 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 pub const TILE: u32 = 16;
-/// Largest image the denoiser runs on (its buffers: ~36 B/px).
+/// Largest image the denoiser runs on (its peak: ~37 B/px of image, see `denoise::peak_bytes`).
 pub const DENOISE_MAX_PIXELS: u64 = 4096 * 4096;
 const BATCH: u32 = 16;
 const MAX_HALF: f32 = 65504.0;

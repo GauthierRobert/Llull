@@ -9,7 +9,9 @@
 
 use crate::math::{v3, Vec3};
 use crate::render::{to_half, Guides, Image};
+use half::f16;
 use rayon::prelude::*;
+use std::mem::size_of;
 
 const KERNEL: [f32; 5] = [1.0 / 16.0, 1.0 / 4.0, 3.0 / 8.0, 1.0 / 4.0, 1.0 / 16.0];
 const ITERATIONS: u32 = 5;
@@ -25,17 +27,11 @@ struct Guide {
     depth: f32,
 }
 
-fn load_guides(g: &Guides) -> Vec<Guide> {
-    g.albedo
-        .iter()
-        .zip(g.normal.iter())
-        .zip(g.depth.iter())
-        .map(|((a, n), d)| {
-            let normal = v3(n[0].to_f32(), n[1].to_f32(), n[2].to_f32());
-            let normal = if normal.length() > 0.25 { normal.normalized() } else { Vec3::ZERO };
-            Guide { albedo: v3(a[0].to_f32(), a[1].to_f32(), a[2].to_f32()), normal, depth: *d }
-        })
-        .collect()
+fn load_guide(g: &Guides, index: usize) -> Guide {
+    let (a, n) = (g.albedo[index], g.normal[index]);
+    let normal = v3(n[0].to_f32(), n[1].to_f32(), n[2].to_f32());
+    let normal = if normal.length() > 0.25 { normal.normalized() } else { Vec3::ZERO };
+    Guide { albedo: v3(a[0].to_f32(), a[1].to_f32(), a[2].to_f32()), normal, depth: g.depth[index] }
 }
 
 fn demodulator(albedo: Vec3) -> Vec3 {
@@ -124,45 +120,78 @@ fn pass(width: usize, height: usize, guides: &[Guide], colour: &[Vec3], variance
     (out_colour, out_variance)
 }
 
-/// Filters the image's beauty in place (needs its guides).
-pub fn denoise(image: &mut Image) {
-    let Some(g) = image.guides.take() else { return };
+/// Side of the square blocks the image is filtered in (working set ≈ 64 B per pixel of block + halo, not of image).
+const BLOCK: usize = 1024;
+/// Dependency radius of the whole filter: a pass at `step` reads colour and variance within `2 · step` px, so the 5 passes read within
+/// 2 · (1 + 2 + 4 + 8 + 16) px. A block widened by this halo (clipped to the image, whose true edges behave as before) yields its inner
+/// pixels bit-identical to a whole-image run.
+const HALO: usize = 2 * ((1 << ITERATIONS) - 1);
+
+/// Bytes the denoiser holds at its peak for a `width` x `height` image: the image (beauty in, filtered beauty out, guides) plus one
+/// widened block's working set. Whole-image buffers were 1.16 GB at 4096²; blocks bring it under 0.65 GB.
+pub fn peak_bytes(width: usize, height: usize) -> u64 {
+    let pixels = (width * height) as u64;
+    let image = pixels * (6 + 6 + 6 + 6 + 4 + 4);
+    let side = |n: usize| (n.min(BLOCK) + 2 * HALO).min(n) as u64;
+    let block = side(width) * side(height);
+    let per_block_pixel = (size_of::<Guide>() + size_of::<Vec3>() * 2 + size_of::<f32>() * 3) as u64;
+    image + block * per_block_pixel
+}
+
+/// Filters one block of `image` (widened by the halo) and writes its inner pixels to `out`.
+fn filter_block(image: &Image, g: &Guides, out: &mut [[f16; 3]], block: usize, x0: usize, y0: usize) {
     let (width, height) = (image.width as usize, image.height as usize);
-    let guides = load_guides(&g);
-    let mut colour: Vec<Vec3> = image
-        .beauty
-        .iter()
-        .zip(guides.iter())
-        .map(|(b, guide)| {
-            let d = demodulator(guide.albedo);
-            v3(b[0].to_f32() / d.x, b[1].to_f32() / d.y, b[2].to_f32() / d.z)
-        })
-        .collect();
-    let mut variance: Vec<f32> = g
-        .variance
-        .iter()
-        .zip(guides.iter())
-        .map(|(v, guide)| {
-            let l = demodulator(guide.albedo).luminance();
-            v / (l * l)
-        })
-        .collect();
-    drop(g);
+    let (x1, y1) = ((x0 + block).min(width), (y0 + block).min(height));
+    let (rx0, ry0, rx1, ry1) = (x0.saturating_sub(HALO), y0.saturating_sub(HALO), (x1 + HALO).min(width), (y1 + HALO).min(height));
+    let rw = rx1 - rx0;
+    let capacity = rw * (ry1 - ry0);
+    let (mut guides, mut colour, mut variance) = (Vec::with_capacity(capacity), Vec::with_capacity(capacity), Vec::with_capacity(capacity));
+    for y in ry0..ry1 {
+        for x in rx0..rx1 {
+            let index = y * width + x;
+            let guide = load_guide(g, index);
+            let (b, d) = (image.beauty[index], demodulator(guide.albedo));
+            colour.push(v3(b[0].to_f32() / d.x, b[1].to_f32() / d.y, b[2].to_f32() / d.z));
+            let l = d.luminance();
+            variance.push(g.variance[index] / (l * l));
+            guides.push(guide);
+        }
+    }
     for iteration in 0..ITERATIONS {
-        let (c, v) = pass(width, height, &guides, &colour, &variance, 1 << iteration);
+        let (c, v) = pass(rw, ry1 - ry0, &guides, &colour, &variance, 1 << iteration);
         colour = c;
         variance = v;
     }
-    for ((b, c), guide) in image.beauty.iter_mut().zip(colour.iter()).zip(guides.iter()) {
-        let lit = c.times(demodulator(guide.albedo));
-        *b = [to_half(lit.x), to_half(lit.y), to_half(lit.z)];
+    for y in y0..y1 {
+        for x in x0..x1 {
+            let local = (y - ry0) * rw + (x - rx0);
+            let lit = colour[local].times(demodulator(guides[local].albedo));
+            out[y * width + x] = [to_half(lit.x), to_half(lit.y), to_half(lit.z)];
+        }
     }
+}
+
+/// Filters the image's beauty in place (needs its guides), block by block; the filtered beauty replaces the input at the end.
+pub fn denoise(image: &mut Image) {
+    denoise_blocks(image, BLOCK);
+}
+
+/// [`denoise`] with an explicit block side (a block covering the whole image is the unblocked filter).
+pub fn denoise_blocks(image: &mut Image, block: usize) {
+    let Some(g) = image.guides.take() else { return };
+    let (width, height) = (image.width as usize, image.height as usize);
+    let mut out = vec![[f16::ZERO; 3]; image.beauty.len()];
+    for y0 in (0..height).step_by(block) {
+        for x0 in (0..width).step_by(block) {
+            filter_block(image, &g, &mut out, block, x0, y0);
+        }
+    }
+    image.beauty = out;
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use half::f16;
 
     fn image(width: u32, height: u32, value: impl Fn(u32, u32) -> f32) -> Image {
         let n = (width * height) as usize;
@@ -192,5 +221,42 @@ mod tests {
         let mut flat = image(16, 16, |_, _| 0.25);
         denoise(&mut flat);
         assert!(flat.beauty.iter().all(|p| (p[1].to_f32() - 0.25).abs() < 1e-3));
+    }
+
+    fn rough_image(width: u32, height: u32) -> Image {
+        let n = (width * height) as usize;
+        let hash = |i: u32| (i.wrapping_mul(2_654_435_761) >> 8) as f32 / 16_777_216.0;
+        let mut img = image(width, height, |x, y| 0.2 + 2.0 * hash(x * 31 + y * 977));
+        let g = img.guides.as_mut().unwrap();
+        for i in 0..n {
+            let (x, y) = (i as u32 % width, i as u32 / width);
+            let band = (x / 9 + y / 7) % 3;
+            g.albedo[i] = [to_half(0.3 + 0.3 * band as f32); 3];
+            g.normal[i] = if band == 2 { [f16::ZERO; 3] } else { [to_half(0.6 * band as f32), f16::ZERO, to_half(0.8)] };
+            g.depth[i] = if band == 2 { f32::INFINITY } else { 1.0 + 0.3 * (x / 5) as f32 };
+            g.variance[i] = 0.001 + 0.05 * hash(i as u32);
+        }
+        img
+    }
+
+    #[test]
+    fn blocks_are_bit_identical_to_the_whole_image_filter() {
+        for (w, h) in [(1, 1), (7, 130), (131, 5), (200, 177), (257, 259)] {
+            let mut whole = rough_image(w, h);
+            denoise_blocks(&mut whole, 1 << 20);
+            for block in [16, 37, 64, 130, 256] {
+                let mut blocked = rough_image(w, h);
+                denoise_blocks(&mut blocked, block);
+                let same = whole.beauty.iter().zip(&blocked.beauty).all(|(a, b)| a.map(f16::to_bits) == b.map(f16::to_bits));
+                assert!(same, "{w}x{h} block {block}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_peak_at_4096_squared_is_under_one_gibibyte() {
+        let peak = peak_bytes(4096, 4096);
+        assert!(peak < 1 << 30, "{peak}");
+        assert!(peak_bytes(512, 512) < peak_bytes(4096, 4096));
     }
 }
