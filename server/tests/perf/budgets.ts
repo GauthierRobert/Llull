@@ -120,7 +120,7 @@ export const BUDGETS = {
   ),
   'design.eval.list100k': budget(
     'instant',
-    250,
+    100,
     null,
     'apply_design: a 100,000-item list (comprehension + each, summed) feeding one add_box',
   ),
