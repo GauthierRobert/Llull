@@ -107,9 +107,9 @@ function toSegment(flat: FlatSegment): ProfileSegment | string {
 
 const profileFields = {
   quantity: z
-    .enum(['position', 'velocity', 'torque', 'force', 'voltage', 'frequency'])
+    .enum(['position', 'velocity', 'torque', 'force', 'voltage', 'frequency', 'opening'])
     .describe(
-      'What the values are: position (rad, deg, rev, m, mm), velocity (rad/s, rpm, deg/s, m/s, mm/s), torque (N*m), force (N), voltage (V), frequency (Hz).',
+      'What the values are: position (rad, deg, rev, m, mm), velocity (rad/s, rpm, deg/s, m/s, mm/s), torque (N*m), force (N), voltage (V), frequency (Hz), opening (hydraulic valve spool opening, 0..1: units fraction or %).',
     ),
   unit: z.string().describe('Unit of every value of the profile, one of those listed for `quantity` (e.g. "deg", "rpm", "N*m", "V").'),
   start: z.number().optional().describe('Value at t = 0. Default 0 (the first value of a leading table).'),

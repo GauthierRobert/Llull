@@ -1,7 +1,7 @@
 /**
  * Energy ledger of a run with datasheet motors (PHY-23 TR-DRV-19): where every joule went, per element, and how well the books close.
- * input = electrical energy in (net of regeneration) + mechanical work of the non-motor loads; sinks = copper, gearhead, friction / damping,
- * propellers; stored = Δ kinetic + Δ potential + magnetic. closure = input - sinks - stored.
+ * input = electrical energy in (net of regeneration) + hydraulic supply energy + mechanical work of the non-motor loads; sinks = copper, gearhead, orifice
+ * throttling, friction / damping, propellers; stored = Δ kinetic + Δ potential + magnetic + oil compression. closure = input - sinks - stored.
  */
 
 import type { ActuatorBlock, LedgerKind, SimulationTrace } from '@core/dynamics/physicsEngine';
@@ -63,9 +63,10 @@ export function ledgerOf(
   const sum = (kind: LedgerKind): number =>
     entries.filter((entry) => entry.kind === kind).reduce((total, entry) => total + entry.joules, 0);
   const externalWork = inputWorkJ - last(trace.actuatorWork);
-  const dissipated = sum('copper') + sum('iron') + sum('rotor') + sum('transmission_loss') + energy.dissipatedJ + propellerWorkJ;
-  const stored = energy.finalTotalJ - energy.initialTotalJ + sum('magnetic');
-  const input = sum('electrical_input') + externalWork;
+  const dissipated =
+    sum('copper') + sum('iron') + sum('rotor') + sum('transmission_loss') + sum('orifice_loss') + energy.dissipatedJ + propellerWorkJ;
+  const stored = energy.finalTotalJ - energy.initialTotalJ + sum('magnetic') + sum('fluid_compression');
+  const input = sum('electrical_input') + sum('hydraulic_input') + externalWork;
   const error = input - dissipated - stored;
   const largest = Math.max(Math.abs(input), dissipated, Math.abs(stored), 0);
   const relative = largest > 0 ? Math.abs(error) / largest : 0;

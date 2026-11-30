@@ -137,11 +137,11 @@ describe('every coded warning the sources emit has a truth rule', () => {
       return statSync(path).isDirectory() ? files(path) : name.endsWith('.ts') ? [path] : [];
     });
 
-  it('each DRV_ / FPR_ code that starts a warning text in sim/ or simulate.ts is in RUN_WARNING_POLICY or RUN_WARNING_EXEMPT (with its reason)', () => {
+  it('each DRV_ / FPR_ / HYD_ code that starts a warning text in sim/ or simulate.ts is in RUN_WARNING_POLICY or RUN_WARNING_EXEMPT (with its reason)', () => {
     const root = 'packages/domain-dynamics/src';
     const found = new Set<string>();
     for (const file of [...files(join(root, 'sim')), join(root, 'commands/simulate.ts')])
-      for (const match of readFileSync(file, 'utf8').matchAll(/[`'"]((?:DRV|FPR)_[A-Z0-9_]+): /g)) found.add(match[1] ?? '');
+      for (const match of readFileSync(file, 'utf8').matchAll(/[`'"]((?:DRV|FPR|HYD)_[A-Z0-9_]+): /g)) found.add(match[1] ?? '');
     // codes of a refusal or a finding of another command (they never appear in the warnings of a run) are named here with why
     const notWarnings: Record<string, string> = { DRV_MARGIN_LOW: 'size_drive finding', DRV_SPEED_OVER: 'size_drive finding' };
     const unmapped = [...found].filter(

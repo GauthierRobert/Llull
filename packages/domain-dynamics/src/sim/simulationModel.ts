@@ -19,7 +19,9 @@ import type {
   SimulationServo,
   SimulationSpring,
 } from '@core/dynamics/physicsEngine';
-import { buildActuators, type ActuatorRefusal, type DriveRuntime } from './actuators/block';
+import type { ActuatorRefusal, DriveRuntime } from './actuators/block';
+import { buildAllActuators } from './actuators/combined';
+import type { HydraulicRefusal, HydraulicRuntime } from './hydraulic/block';
 import { buildJointPhysics, effectiveFriction, latchBlockers, type JointPhysicsRefusal } from './jointPhysics';
 import { withLoadSchedules } from './loadSchedules';
 import { reflectedInertia } from './reflectedInertia';
@@ -88,6 +90,9 @@ function danglingReference(dynamics: DynamicsModel, movable: ReadonlySet<string>
   for (const schedule of Object.values(dynamics.loadSchedules ?? {}))
     if ('joint' in schedule.target && !movable.has(schedule.target.joint))
       return `load schedule '${schedule.id}' acts on joint '${schedule.target.joint}', ${why(schedule.target.joint)}`;
+  for (const cylinder of Object.values(dynamics.hydraulicCylinders ?? {}))
+    if (!movable.has(cylinder.joint))
+      return `hydraulic cylinder '${cylinder.id}' acts on joint '${cylinder.joint}', ${why(cylinder.joint)}`;
   return null;
 }
 
@@ -118,6 +123,8 @@ export interface BuiltSimulation {
   readonly model: SimulationModel;
   /** Driven datasheet motors of the run (empty when none). */
   readonly drives: readonly DriveRuntime[];
+  /** Hydraulic cylinders of the run (empty when none). */
+  readonly hydraulics: readonly HydraulicRuntime[];
   readonly cylinders: readonly CylinderRuntime[];
   readonly mass: Record<string, BodyMassProperties>;
   readonly topology: Topology;
@@ -131,7 +138,13 @@ export interface BuiltSimulation {
 export interface BuildRefusal {
   readonly error: string;
   /** FPR_* code when the refusal has one. */
-  readonly code?: TopologyRefusal['code'] | CurveCode | ActuatorRefusal['code'] | CouplingRefusal['code'] | JointPhysicsRefusal['code'];
+  readonly code?:
+    | TopologyRefusal['code']
+    | CurveCode
+    | ActuatorRefusal['code']
+    | HydraulicRefusal['code']
+    | CouplingRefusal['code']
+    | JointPhysicsRefusal['code'];
   readonly ids?: readonly string[];
 }
 
@@ -299,14 +312,8 @@ export function buildSimulationModel(doc: CadDocument, timestep: number, kernel?
   });
   if (jointPhysics !== null && 'error' in jointPhysics)
     return { error: `${jointPhysics.code} — ${jointPhysics.error}`, code: jointPhysics.code };
-  const actuators = buildActuators(dynamics, {
-    timestep,
-    inertiaOf: (jointId) => {
-      const joint = simulated.get(jointId);
-      return joint === undefined ? undefined : inertiaAboutJoint(bodies, joint) + armatureOf(joint);
-    },
-  });
-  if (actuators !== null && 'code' in actuators) return { error: `${actuators.code} — ${actuators.error}`, code: actuators.code };
+  const actuators = buildAllActuators(dynamics, { timestep, inertiaOf: ownInertia, signOf });
+  if ('error' in actuators) return actuators;
   const solver = {
     integrator: settings.integrator,
     loopTimeConstant: settings.loopTimeConstantSteps * timestep,
@@ -314,7 +321,8 @@ export function buildSimulationModel(doc: CadDocument, timestep: number, kernel?
   };
   return {
     cylinders,
-    drives: actuators?.drives ?? [],
+    drives: actuators.drives,
+    hydraulics: actuators.hydraulics,
     model: {
       gravity: dynamics.gravity,
       bodies,
@@ -324,7 +332,7 @@ export function buildSimulationModel(doc: CadDocument, timestep: number, kernel?
       servos,
       ...(springs.length > 0 ? { springs } : {}),
       ...(jointPhysics === null ? {} : { jointPhysics: jointPhysics.block }),
-      ...(actuators === null ? {} : { actuators: actuators.block }),
+      ...(actuators.block === null ? {} : { actuators: actuators.block }),
       loads,
       ...(flight === null ? {} : { bodyStates: flight.bodies }),
     },

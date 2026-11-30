@@ -1,0 +1,170 @@
+/** What a run says about its hydraulic cylinders (PHY-23 DRV-V1): peaks, finals, the chamber energy books, the warnings and, on request, the per-sample series. */
+
+import type { ActuatorBlock, SimulationTrace } from '@core/dynamics/physicsEngine';
+import { appendAll } from '@lib/appendAll';
+import { maxOf } from '@lib/arrayExtrema';
+import { HYD_AUX, type HydraulicRuntime } from './block';
+
+interface HydraulicSeries {
+  readonly times: number[];
+  /** Gauge pressure of the driven chamber, Pa. */
+  readonly pressurePa: number[];
+  /** Flow into the driven chamber, m³/s (negative = back to the supply). */
+  readonly flowM3s: number[];
+  /** Force of the oil on the piston along the extension direction, N (negative = retracting). */
+  readonly forceN: number[];
+  /** Rod speed along the extension direction, m/s. */
+  readonly speedMS: number[];
+  readonly extensionM: number[];
+  readonly opening: number[];
+  readonly chamberVolumeM3: number[];
+  /** Void volume left by cavitation, m³. */
+  readonly voidM3: number[];
+  /** Power drawn from the supply, W (negative = returned to it). */
+  readonly supplyPowerW: number[];
+  readonly orificeLossPowerW: number[];
+  /** Force times rod speed, W. */
+  readonly outputPowerW: number[];
+}
+
+export interface HydraulicRunData {
+  readonly joint: string;
+  readonly direction: 'extend' | 'retract';
+  readonly supplyPressurePa: number;
+  readonly valve: string;
+  /** Chamber natural frequency at the dead volume on the carried mass, Hz. */
+  readonly chamberNaturalFrequencyHz: number;
+  readonly peak: {
+    readonly pressurePa: number;
+    readonly flowM3s: number;
+    readonly forceN: number;
+    readonly speedMS: number;
+    readonly supplyPowerW: number;
+  };
+  readonly final: {
+    readonly pressurePa: number;
+    readonly flowM3s: number;
+    readonly forceN: number;
+    readonly speedMS: number;
+    readonly extensionM: number;
+  };
+  /** J over the run: supply energy, orifice (throttling) loss, energy stored by compressing the oil, and what is left for the piston (supply - loss - compression). */
+  readonly energy: {
+    readonly supplyJ: number;
+    readonly orificeLossJ: number;
+    readonly compressionJ: number;
+    readonly pistonWorkJ: number;
+  } | null;
+  readonly cavitatedSteps: number;
+  /** Largest void volume left by cavitation over the samples, m³. */
+  readonly peakVoidM3: number;
+  /** m beyond the stroke ends the rod travelled (0 inside the stroke). */
+  readonly strokeOvertravelM: number;
+  readonly series?: HydraulicSeries;
+}
+
+export interface HydraulicReport {
+  readonly cylinders: Record<string, HydraulicRunData>;
+  readonly warnings: string[];
+}
+
+const last = (values: readonly number[]): number => values[values.length - 1] ?? 0;
+const peak = (values: readonly number[]): number => values.reduce((largest, value) => Math.max(largest, Math.abs(value)), 0);
+
+function seriesOf(run: HydraulicRuntime, trace: SimulationTrace): HydraulicSeries {
+  const slot = (offset: number): number[] => trace.aux?.[run.base + offset] ?? [];
+  const [force, speed] = [slot(HYD_AUX.force), slot(HYD_AUX.speed)];
+  return {
+    times: trace.times,
+    pressurePa: slot(HYD_AUX.pressure),
+    flowM3s: slot(HYD_AUX.flow),
+    forceN: force,
+    speedMS: speed,
+    extensionM: slot(HYD_AUX.extension),
+    opening: slot(HYD_AUX.opening),
+    chamberVolumeM3: slot(HYD_AUX.volume),
+    voidM3: slot(HYD_AUX.void),
+    supplyPowerW: slot(HYD_AUX.supplyPower),
+    orificeLossPowerW: slot(HYD_AUX.lossPower),
+    outputPowerW: force.map((value, i) => value * (speed[i] ?? 0)),
+  };
+}
+
+function energyOf(run: HydraulicRuntime, layout: ActuatorBlock['ledgerLayout'], trace: SimulationTrace): HydraulicRunData['energy'] {
+  const total = (kind: 'hydraulic_input' | 'orifice_loss' | 'fluid_compression'): number | null => {
+    const index = layout.findIndex((entry) => entry.element === run.cylinder.id && entry.kind === kind);
+    const recorded = index < 0 ? undefined : trace.ledger?.[index];
+    return recorded === undefined ? null : last(recorded);
+  };
+  const [supplyJ, orificeLossJ, compressionJ] = [total('hydraulic_input'), total('orifice_loss'), total('fluid_compression')];
+  return supplyJ === null || orificeLossJ === null || compressionJ === null
+    ? null
+    : { supplyJ, orificeLossJ, compressionJ, pistonWorkJ: supplyJ - orificeLossJ - compressionJ };
+}
+
+function warningsOf(run: HydraulicRuntime, data: HydraulicRunData): string[] {
+  const id = run.cylinder.id;
+  const warnings: string[] = [];
+  if (data.cavitatedSteps > 0)
+    warnings.push(
+      `HYD_CAVITATION: the chamber of '${id}' fell to tank pressure in ${data.cavitatedSteps} step(s): the load pulls the piston faster than the valve feeds it (the oil column cannot pull); the pressure was held at 0 gauge while a void of up to ${(data.peakVoidM3 * 1e6).toPrecision(3)} cm³ refilled through the valve. Slow the load, open the valve, or add a counterbalance / make-up path: the motion while the void is open is not physical`,
+    );
+  if (data.strokeOvertravelM > 1e-9)
+    warnings.push(
+      `HYD_STROKE_EXCEEDED: the rod of '${id}' travelled ${(data.strokeOvertravelM * 1000).toPrecision(4)} mm beyond its ${run.cylinder.strokeMm} mm stroke: add end stops via set_joint_physics at the stroke ends; the chamber volume was held at the end value, so the energy ledger is not valid after the overtravel`,
+    );
+  if (data.peak.pressurePa > 1.01 * run.cylinder.supplyPressurePa)
+    warnings.push(
+      `HYD_OVERPRESSURE: the chamber of '${id}' reached ${(data.peak.pressurePa / 1e6).toPrecision(4)} MPa, above the supply ${(run.cylinder.supplyPressurePa / 1e6).toPrecision(4)} MPa: an overrunning load drives oil back through the valve (no relief valve is modelled)`,
+    );
+  if (run.cylinder.source === undefined || run.cylinder.source.grade === 'C')
+    warnings.push(
+      `HYD_PARAM_UNSOURCED: the oil and orifice numbers of '${id}' carry ${run.cylinder.source === undefined ? 'no source' : 'a grade C source'}: results are plausible, not verified`,
+    );
+  return warnings;
+}
+
+export function hydraulicReport(
+  runs: readonly HydraulicRuntime[],
+  layout: ActuatorBlock['ledgerLayout'],
+  trace: SimulationTrace,
+  withSeries: boolean,
+): HydraulicReport {
+  const cylinders: Record<string, HydraulicRunData> = {};
+  const warnings: string[] = [];
+  for (const run of runs) {
+    const series = seriesOf(run, trace);
+    const slot = (offset: number): number[] => trace.aux?.[run.base + offset] ?? [];
+    const cavitated = last(trace.aux?.[run.base + HYD_AUX.cavitated] ?? []);
+    const overtravel = maxOf([0, ...series.extensionM.map((x) => Math.max(0, x - run.strokeM, -x))]);
+    const data: HydraulicRunData = {
+      joint: run.cylinder.joint,
+      direction: run.cylinder.direction,
+      supplyPressurePa: run.cylinder.supplyPressurePa,
+      valve: 'profile' in run.cylinder.valve ? `profile ${run.cylinder.valve.profile}` : `opening ${run.cylinder.valve.opening}`,
+      chamberNaturalFrequencyHz: run.omega / (2 * Math.PI),
+      peak: {
+        pressurePa: last(slot(HYD_AUX.maxPressure)),
+        flowM3s: peak(series.flowM3s),
+        forceN: peak(series.forceN),
+        speedMS: peak(series.speedMS),
+        supplyPowerW: peak(series.supplyPowerW),
+      },
+      final: {
+        pressurePa: last(series.pressurePa),
+        flowM3s: last(series.flowM3s),
+        forceN: last(series.forceN),
+        speedMS: last(series.speedMS),
+        extensionM: last(series.extensionM),
+      },
+      energy: energyOf(run, layout, trace),
+      cavitatedSteps: cavitated,
+      peakVoidM3: maxOf([0, ...slot(HYD_AUX.void)]),
+      strokeOvertravelM: overtravel,
+      ...(withSeries ? { series } : {}),
+    };
+    cylinders[run.cylinder.id] = data;
+    appendAll(warnings, warningsOf(run, data));
+  }
+  return { cylinders, warnings };
+}

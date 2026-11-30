@@ -163,6 +163,7 @@ const DYNAMICS_ID_TABLES = [
   'profiles',
   'loadSchedules',
   'referenceSeries',
+  'hydraulicCylinders',
 ] as const;
 
 /** Ids of the raw document's dynamics records. */

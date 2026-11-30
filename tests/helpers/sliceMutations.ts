@@ -394,6 +394,7 @@ export function driveMutations(raw: Record<string, unknown>): SliceMutation[] {
     ...mechanismMutations(edit),
     ...referenceMutations(edit),
     ...machineMutations(edit),
+    ...hydraulicMutations(edit),
   ];
 }
 
@@ -615,5 +616,56 @@ function mechanismMutations(edit: Edit): SliceMutation[] {
     edit('load profile number', set(load, 'profile', 3)),
     edit('load profile ghost', set(load, 'profile', 'ghost')),
     edit('load without profile or constant', (dynamics) => void delete load(dynamics)['profile']),
+  ];
+}
+
+/** Targeted hostile edits of the hydraulic cylinder of `dynamics` (PHY-23 DRV-V1). */
+function hydraulicMutations(edit: Edit): SliceMutation[] {
+  const cylinder = (dynamics: Record<string, unknown>): Record<string, unknown> => {
+    const records = dynamics['hydraulicCylinders'];
+    const found = isObject(records) ? records['hc'] : undefined;
+    if (!isObject(found)) throw new Error('hydraulicMutations: the seed has no hydraulicCylinders.hc');
+    return found;
+  };
+  const set =
+    (key: string, value: unknown) =>
+    (dynamics: Record<string, unknown>): void =>
+      void (cylinder(dynamics)[key] = value);
+  const profile = (dynamics: Record<string, unknown>): Record<string, unknown> => {
+    const records = dynamics['profiles'];
+    const found = isObject(records) ? records['vo'] : undefined;
+    if (!isObject(found)) throw new Error('hydraulicMutations: the seed has no profiles.vo');
+    return found;
+  };
+  return [
+    edit('hydraulic bore zero', set('boreMm', 0)),
+    edit('hydraulic bore string', set('boreMm', '50')),
+    edit('hydraulic rod not smaller than the bore', set('rodDiameterMm', 1e6)),
+    edit('hydraulic stroke negative', set('strokeMm', -1)),
+    edit('hydraulic extension beyond the stroke', set('initialExtensionMm', 1e9)),
+    edit('hydraulic extension null', set('initialExtensionMm', null)),
+    edit('hydraulic extendsAlong foo', set('extendsAlong', 'foo')),
+    edit('hydraulic extendsAlong __proto__', set('extendsAlong', '__proto__')),
+    edit('hydraulic direction number', set('direction', 3)),
+    edit('hydraulic supply negative', set('supplyPressurePa', -1)),
+    edit('hydraulic orifice zero', set('orificeAreaMm2', 0)),
+    edit('hydraulic cd 2', set('dischargeCoefficient', 2)),
+    edit('hydraulic density string', set('oilDensityKgM3', 'oil')),
+    edit('hydraulic bulk modulus null', set('bulkModulusPa', null)),
+    edit('hydraulic dead volume zero', set('deadVolumeCm3', 0)),
+    edit('hydraulic initial pressure negative', set('initialPressurePa', -5)),
+    edit('hydraulic joint number', set('joint', 7)),
+    edit('hydraulic joint on a hinge', set('joint', 'j')),
+    edit('hydraulic joint ghost', set('joint', 'ghost')),
+    edit('hydraulic valve string', set('valve', 'open')),
+    edit('hydraulic valve empty', set('valve', {})),
+    edit('hydraulic valve both', set('valve', { profile: 'vo', opening: 0.5 })),
+    edit('hydraulic valve opening 2', set('valve', { opening: 2 })),
+    edit('hydraulic valve profile ghost', set('valve', { profile: 'ghost' })),
+    edit('hydraulic valve profile not an opening', set('valve', { profile: 'tq' })),
+    edit('hydraulic source grade Z', set('source', { name: 's', grade: 'Z' })),
+    edit('hydraulic id mismatch', set('id', 'other')),
+    edit('hydraulic opening profile quantity foo', (dynamics) => void (profile(dynamics)['quantity'] = 'foo')),
+    edit('hydraulic opening profile unit rpm', (dynamics) => void (profile(dynamics)['unit'] = 'rpm')),
   ];
 }

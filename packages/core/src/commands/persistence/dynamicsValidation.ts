@@ -7,6 +7,7 @@ import { isReservedKey } from '../../lib/reservedKey';
 import { inductionMotorProblem, pmsmMotorProblem, stepperMotorProblem } from './machinesValidation';
 import { dcMotorProblem, driveProblem, driveReferenceProblems, profileProblem } from './drivesValidation';
 import { lossesProblem, propellerExtrasProblem } from './engineValidation';
+import { hydraulicCylinderProblem, hydraulicReferenceProblems } from './hydraulicsValidation';
 import { referenceSeriesBudgetProblems, referenceSeriesProblem, referenceSeriesReferenceProblems } from './referenceSeriesValidation';
 import { jointPhysicsProblem, loadScheduleProblem, transmissionProblem, transmissionReferenceProblems } from './transmissionsValidation';
 import { appendAll } from '../../lib/appendAll';
@@ -196,6 +197,7 @@ export function dynamicsProblems(value: unknown): string[] {
     ...(value['jointPhysics'] === undefined ? [] : [['jointPhysics', jointPhysicsProblem] as const]),
     ...(value['loadSchedules'] === undefined ? [] : [['loadSchedules', loadScheduleProblem] as const]),
     ...(value['referenceSeries'] === undefined ? [] : [['referenceSeries', referenceSeriesProblem] as const]),
+    ...(value['hydraulicCylinders'] === undefined ? [] : [['hydraulicCylinders', hydraulicCylinderProblem] as const]),
   ];
   for (const [table, check] of tables) {
     const records = value[table];
@@ -217,6 +219,7 @@ export function dynamicsProblems(value: unknown): string[] {
     ...transmissionReferenceProblems(value),
     ...referenceSeriesReferenceProblems(value),
     ...referenceSeriesBudgetProblems(value),
+    ...hydraulicReferenceProblems(value),
   ]);
   return errors;
 }

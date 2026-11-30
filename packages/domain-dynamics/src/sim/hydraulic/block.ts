@@ -1,0 +1,218 @@
+/**
+ * The `ActuatorBlock` of a document's hydraulic cylinders (PHY-23 DRV-V1): every cylinder is one chamber pressure in `aux` (plus the outputs of its last step),
+ * advanced once per physics step with the implicit-midpoint chamber law (`chamber.ts`) at the same midpoint state the engine gives every actuator, and a ledger
+ * of the supply energy, the orifice loss and the compression energy.
+ */
+
+import type { ActuatorBlock } from '@core/dynamics/physicsEngine';
+import { compileProfile, isProfileRefusal, profileUnitScale, type CompiledProfile } from '@core/geometry/motionProfile';
+import type { HydraulicCylinder } from '@core/model/hydraulics';
+import type { DynamicsModel } from '@core/model/dynamics';
+import { elementAt } from '@lib/elementAt';
+import { stepChamber } from './chamber';
+
+export const HYD_AUX = {
+  pressure: 0,
+  flow: 1,
+  force: 2,
+  supplyPower: 3,
+  lossPower: 4,
+  volume: 5,
+  opening: 6,
+  extension: 7,
+  cavitated: 8,
+  speed: 9,
+  void: 10,
+  maxPressure: 11,
+} as const;
+const HYD_AUX_SIZE = 12;
+/** Ledger entries per cylinder: supply energy in, orifice loss, compression (stored). */
+const LEDGER_PER_CYLINDER = 3;
+
+/** Largest ω_n·Δt the chamber-on-mass oscillator is integrated at: measured on a ζ = 0.005 chamber over 23 periods the velocity differs from a 20 µs reference by 0.6 % of its peak at 0.036, 10 % at 0.14 (second order); stable beyond 1. */
+const MAX_CHAMBER_OMEGA_DT = 0.1;
+
+export interface HydraulicRefusal {
+  readonly code: 'HYD_JOINT_INVALID' | 'HYD_PROFILE_INVALID' | 'DRV_STEP_TOO_COARSE';
+  readonly error: string;
+}
+
+export interface HydraulicContext {
+  readonly timestep: number;
+  /** kg (prismatic joint) about the joint: bodies it carries + armature, or undefined when the joint cannot move. */
+  readonly inertiaOf: (joint: string) => number | undefined;
+  /** -1 when the engine's coordinate of the joint runs against the stored axis (loop-flipped tree joint), else 1. */
+  readonly signOf: (joint: string) => number;
+  /** Where this block's slots start in the merged `aux`. */
+  readonly auxOffset: number;
+}
+
+/** A cylinder ready to run: SI numbers, resolved valve, where its state lives. */
+export interface HydraulicRuntime {
+  readonly cylinder: HydraulicCylinder;
+  /** Index of the cylinder's first slot in the merged `aux`. */
+  readonly base: number;
+  /** m² the supply pressure acts on: the cap area (extend) or the annulus, bore minus rod (retract). */
+  readonly drivenAreaM2: number;
+  readonly capAreaM2: number;
+  readonly strokeM: number;
+  readonly deadVolumeM3: number;
+  /** Rod extension per unit of the engine's joint coordinate: +1 / -1. */
+  readonly extensionSign: number;
+  readonly valve:
+    | { readonly kind: 'constant'; readonly opening: number }
+    | { readonly kind: 'profile'; readonly profile: CompiledProfile; readonly scale: number };
+  /** ω_n of the chamber at its smallest volume on the joint inertia, rad/s. */
+  readonly omega: number;
+}
+
+export interface HydraulicBuild {
+  readonly block: ActuatorBlock;
+  readonly runs: readonly HydraulicRuntime[];
+}
+
+const refusal = (code: HydraulicRefusal['code'], error: string): HydraulicRefusal => ({ code, error });
+const isHydraulicRefusal = (value: unknown): value is HydraulicRefusal =>
+  typeof value === 'object' && value !== null && 'code' in value && 'error' in value;
+
+const circleArea = (diameterM: number): number => (Math.PI * diameterM * diameterM) / 4;
+
+function resolveValve(dynamics: DynamicsModel, cylinder: HydraulicCylinder): HydraulicRuntime['valve'] | HydraulicRefusal {
+  if ('opening' in cylinder.valve) return { kind: 'constant', opening: cylinder.valve.opening };
+  const stored = dynamics.profiles?.[cylinder.valve.profile];
+  if (stored === undefined)
+    return refusal('HYD_PROFILE_INVALID', `valve of '${cylinder.id}': profile '${cylinder.valve.profile}' not found`);
+  if (stored.quantity !== 'opening')
+    return refusal('HYD_PROFILE_INVALID', `valve of '${cylinder.id}' needs an opening profile, '${stored.id}' is ${stored.quantity}`);
+  const compiled = compileProfile(stored);
+  if (isProfileRefusal(compiled)) return refusal('HYD_PROFILE_INVALID', `profile '${stored.id}': ${compiled.code} — ${compiled.error}`);
+  const scale = profileUnitScale('opening', stored.unit);
+  if (scale === null) return refusal('HYD_PROFILE_INVALID', `profile '${stored.id}': unit '${stored.unit}' is not an opening unit`);
+  return { kind: 'profile', profile: compiled, scale };
+}
+
+function runtimeOf(
+  dynamics: DynamicsModel,
+  cylinder: HydraulicCylinder,
+  context: HydraulicContext,
+  index: number,
+): HydraulicRuntime | HydraulicRefusal {
+  const joint = dynamics.joints[cylinder.joint];
+  if (joint === undefined || joint.kind !== 'prismatic')
+    return refusal(
+      'HYD_JOINT_INVALID',
+      `hydraulic cylinder '${cylinder.id}': joint '${cylinder.joint}' is not a prismatic joint of the model`,
+    );
+  const mass = context.inertiaOf(cylinder.joint);
+  if (mass === undefined || !(mass > 0))
+    return refusal('HYD_JOINT_INVALID', `hydraulic cylinder '${cylinder.id}': joint '${cylinder.joint}' cannot move or carries no mass`);
+  const valve = resolveValve(dynamics, cylinder);
+  if (isHydraulicRefusal(valve)) return valve;
+  const capAreaM2 = circleArea(cylinder.boreMm / 1000);
+  const drivenAreaM2 = cylinder.direction === 'extend' ? capAreaM2 : capAreaM2 - circleArea(cylinder.rodDiameterMm / 1000);
+  const deadVolumeM3 = cylinder.deadVolumeCm3 * 1e-6;
+  const omega = Math.sqrt((cylinder.bulkModulusPa * drivenAreaM2 * drivenAreaM2) / (deadVolumeM3 * mass));
+  if (omega * context.timestep > MAX_CHAMBER_OMEGA_DT)
+    return refusal(
+      'DRV_STEP_TOO_COARSE',
+      `hydraulic cylinder '${cylinder.id}' has a chamber natural frequency of ${(omega / (2 * Math.PI)).toPrecision(4)} Hz at its dead volume on ${mass.toPrecision(4)} kg: ` +
+        `the timestep ${context.timestep} s must satisfy ω·Δt <= ${MAX_CHAMBER_OMEGA_DT} (at most ${(MAX_CHAMBER_OMEGA_DT / omega).toPrecision(3)} s); lower the timestep or raise deadVolumeCm3`,
+    );
+  return {
+    cylinder,
+    base: context.auxOffset + index * HYD_AUX_SIZE,
+    drivenAreaM2,
+    capAreaM2,
+    strokeM: cylinder.strokeMm / 1000,
+    deadVolumeM3,
+    extensionSign: (cylinder.extendsAlong === 'positive' ? 1 : -1) * context.signOf(cylinder.joint),
+    valve,
+    omega,
+  };
+}
+
+const clamp = (value: number, low: number, high: number): number => Math.min(high, Math.max(low, value));
+
+/** Spool opening 0..1 at time t. */
+function openingAt(run: HydraulicRuntime, time: number): number {
+  const raw = run.valve.kind === 'constant' ? run.valve.opening : run.valve.profile.evaluate(time).value * run.valve.scale;
+  return clamp(raw, 0, 1);
+}
+
+/** The block of the document's hydraulic cylinders at step `context.timestep`, null when it has none, or the reason it cannot run. */
+export function buildHydraulics(dynamics: DynamicsModel, context: HydraulicContext): HydraulicBuild | null | HydraulicRefusal {
+  const cylinders = Object.values(dynamics.hydraulicCylinders ?? {});
+  if (cylinders.length === 0) return null;
+  const runs: HydraulicRuntime[] = [];
+  for (const cylinder of cylinders) {
+    const run = runtimeOf(dynamics, cylinder, context, runs.length);
+    if (isHydraulicRefusal(run)) return run;
+    runs.push(run);
+  }
+  const joints = [...new Set(runs.map((run) => run.cylinder.joint))];
+  const aux0 = new Float64Array(runs.length * HYD_AUX_SIZE);
+  runs.forEach((run, i) => {
+    aux0[i * HYD_AUX_SIZE + HYD_AUX.pressure] = run.cylinder.initialPressurePa === undefined ? 0 : run.cylinder.initialPressurePa;
+    aux0[i * HYD_AUX_SIZE + HYD_AUX.extension] = run.cylinder.initialExtensionMm / 1000;
+  });
+  const block: ActuatorBlock = {
+    size: runs.length * HYD_AUX_SIZE,
+    aux0,
+    joints,
+    ledgerLayout: runs.flatMap((run) => [
+      { element: run.cylinder.id, kind: 'hydraulic_input' as const },
+      { element: run.cylinder.id, kind: 'orifice_loss' as const },
+      { element: run.cylinder.id, kind: 'fluid_compression' as const },
+    ]),
+    advance: (state, previous, dt) => {
+      const aux = previous.slice();
+      const jointForces = new Float64Array(joints.length);
+      const ledger = new Float64Array(runs.length * LEDGER_PER_CYLINDER);
+      runs.forEach((run, i) => {
+        const at = i * HYD_AUX_SIZE;
+        const { cylinder } = run;
+        const position = state.jointPosition[cylinder.joint] ?? Number.NaN;
+        const velocity = state.jointVelocity[cylinder.joint] ?? Number.NaN;
+        const extension = cylinder.initialExtensionMm / 1000 + run.extensionSign * position;
+        const rate = run.extensionSign * velocity;
+        const inStroke = extension >= 0 && extension <= run.strokeM;
+        const held = clamp(extension, 0, run.strokeM);
+        const extend = cylinder.direction === 'extend';
+        const volume = run.deadVolumeM3 + (extend ? run.capAreaM2 * held : run.drivenAreaM2 * (run.strokeM - held));
+        const volumeRate = inStroke ? (extend ? 1 : -1) * run.drivenAreaM2 * rate : 0;
+        const opening = openingAt(run, state.time);
+        const step = stepChamber({
+          pressurePa: elementAt(aux, at + HYD_AUX.pressure),
+          supplyPa: cylinder.supplyPressurePa,
+          flowCoefficient:
+            opening * cylinder.dischargeCoefficient * cylinder.orificeAreaMm2 * 1e-6 * Math.sqrt(2 / cylinder.oilDensityKgM3),
+          bulkModulusPa: cylinder.bulkModulusPa,
+          volumeM3: volume,
+          volumeRateM3s: volumeRate,
+          voidM3: elementAt(aux, at + HYD_AUX.void),
+          dt,
+        });
+        const force = (extend ? 1 : -1) * run.drivenAreaM2 * step.midPressurePa;
+        const slot = joints.indexOf(cylinder.joint);
+        jointForces[slot] = elementAt(jointForces, slot) + run.extensionSign * force;
+        aux[at + HYD_AUX.pressure] = step.pressurePa;
+        aux[at + HYD_AUX.flow] = step.flowM3s;
+        aux[at + HYD_AUX.force] = force;
+        aux[at + HYD_AUX.supplyPower] = step.supplyJ / dt;
+        aux[at + HYD_AUX.lossPower] = step.orificeLossJ / dt;
+        aux[at + HYD_AUX.volume] = volume;
+        aux[at + HYD_AUX.opening] = opening;
+        aux[at + HYD_AUX.extension] = extension;
+        aux[at + HYD_AUX.cavitated] = elementAt(aux, at + HYD_AUX.cavitated) + (step.cavitated ? 1 : 0);
+        aux[at + HYD_AUX.speed] = rate;
+        aux[at + HYD_AUX.void] = step.voidM3;
+        aux[at + HYD_AUX.maxPressure] = Math.max(elementAt(aux, at + HYD_AUX.maxPressure), step.pressurePa);
+        ledger[i * LEDGER_PER_CYLINDER] = step.supplyJ;
+        ledger[i * LEDGER_PER_CYLINDER + 1] = step.orificeLossJ;
+        ledger[i * LEDGER_PER_CYLINDER + 2] = step.compressionJ;
+      });
+      return { aux, jointForces, bodyForces: [], ledger };
+    },
+  };
+  return { block, runs };
+}
