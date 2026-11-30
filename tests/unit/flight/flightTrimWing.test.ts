@@ -34,7 +34,7 @@ interface Linear {
     attitude: { pitchDeg: number };
     angleOfAttackDeg: number;
     controls: { id: string; value: number }[];
-    aero: { alphaDeg: number; liftN: number; dragN: number }[];
+    aero: { alphaDeg: number; liftN: number; dragN: number; postStall: boolean }[];
   };
 }
 
@@ -56,6 +56,7 @@ describe('glider trim and modes (FLT-M5)', () => {
     expect(surface?.liftN).toBeCloseTo(MASS * G * Math.cos((flightPath * Math.PI) / 180), 3);
     expect(surface?.dragN).toBeCloseTo(-MASS * G * Math.sin((flightPath * Math.PI) / 180), 3);
     expect(Math.abs(linear.trim.controls[0]?.value ?? 99)).toBeLessThan(8);
+    expect(surface?.postStall).toBe(false);
   });
 
   it('reports the angle of attack with z up (= surface alpha = pitch - flight path); the path speed derivative is -2 D / (m V) within 1 %', () => {

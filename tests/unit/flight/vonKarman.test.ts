@@ -1,7 +1,7 @@
 /** von Kármán turbulence (13 FLT M4b): variance, spectrum against the analytic MIL-HDBK-1797 form, determinism, selection by `model`. */
 import { describe, expect, it } from 'vitest';
 import { TURBULENCE_STEP_S, drydenSeries, turbulenceSeries, type TurbulenceSpec } from '@dynamics/flight/turbulence';
-import { vonKarmanPsd } from '@dynamics/flight/vonKarman';
+import { vonKarmanPsd, vonKarmanSeries } from '@dynamics/flight/vonKarman';
 import { windSource } from '@dynamics/flight/wind';
 
 const spec: TurbulenceSpec = { model: 'von_karman', sigmaMps: [2, 1.5, 1], lengthScaleM: [40, 30, 20], airspeedMps: 40, seed: 12345 };
@@ -58,6 +58,12 @@ function welch(x: readonly number[], dt: number, size: number): { omega: number[
   return { omega, psd };
 }
 
+const PINNED: number[][] = [
+  [-1.30824, 0.519563, -0.794929],
+  [-1.56755, 0.641682, -0.814625],
+  [-1.78968, 0.311522, -0.895752],
+  [-1.73701, -0.200717, -0.527352],
+];
 const seeds = Array.from({ length: 12 }, (_, k) => k + 1);
 const ensemble = seeds.map((seed) => turbulenceSeries({ ...spec, seed }, 120_001));
 const column = (run: number, axis: 0 | 1 | 2): number[] =>
@@ -125,5 +131,67 @@ describe('von Kármán turbulence (FLT-M4b)', () => {
       series[100]?.[1] as number,
       12,
     );
+  });
+
+  // tau = 120 s: the few low harmonics carry most of the variance (single-realisation variance 0.35 to 3.8 sigma²), hence the wider tolerances
+  it('keeps the in-band PSD unscaled for long time constants (band variance of the full period vs the analytic integral, tau = 20 s and 120 s)', () => {
+    const period = 131_072;
+    const dw = (2 * Math.PI) / (period * TURBULENCE_STEP_S);
+    const simpson = (axis: 0 | 1 | 2, length: number, lo: number, hi: number): number => {
+      const n = 200;
+      const h = (hi - lo) / n;
+      let sum = 0;
+      for (let i = 0; i <= n; i++) sum += (i === 0 || i === n ? 1 : i % 2 === 1 ? 4 : 2) * vonKarmanPsd(1, length, 10, axis, lo + i * h);
+      return (sum * h) / 3;
+    };
+    /** Integral over [lo, hi] on geometric panels (the spectrum bends within a decade of its corner). */
+    const integral = (axis: 0 | 1 | 2, length: number, lo: number, hi: number): number => {
+      const start = Math.max(lo, 1e-4);
+      let sum = lo < start ? simpson(axis, length, lo, start) : 0;
+      const panels = 400;
+      const ratio = Math.exp(Math.log(hi / start) / panels);
+      for (let p = 0; p < panels; p++)
+        sum += simpson(axis, length, start * Math.exp(p * Math.log(ratio)), start * Math.exp((p + 1) * Math.log(ratio)));
+      return sum;
+    };
+    for (const length of [200, 1200]) {
+      const bands: [number, number][] = [
+        [0, 5.5 * dw],
+        [5.5 * dw, 52.5 * dw],
+        [52.5 * dw, 600],
+      ];
+      const energy = bands.map(() => [0, 0, 0]);
+      const seedsUsed = 24;
+      for (let seed = 1; seed <= seedsUsed; seed++) {
+        const series = vonKarmanSeries([1, 1, 1], [length, length, length], 10, seed, TURBULENCE_STEP_S, period);
+        for (const axis of [0, 1, 2] as const) {
+          const re = Float64Array.from(series, (row) => row[axis]);
+          const im = new Float64Array(period);
+          fft(re, im);
+          for (let k = 1; k < period / 2; k++) {
+            const band = bands.findIndex(([lo, hi]) => k * dw > lo && k * dw <= hi);
+            if (band >= 0)
+              (energy[band] as number[])[axis] =
+                ((energy[band] as number[])[axis] as number) +
+                (2 * ((re[k] as number) ** 2 + (im[k] as number) ** 2)) / period ** 2 / seedsUsed;
+          }
+        }
+      }
+      for (const axis of [0, 1, 2] as const) {
+        const total = integral(axis, length, 0, 628);
+        bands.forEach(([lo, hi], b) => {
+          const expected = integral(axis, length, lo, Math.min(hi, 628)) / total;
+          const measured = (energy[b] as number[])[axis] as number;
+          expect(Math.abs(measured / expected - 1), `L ${length} axis ${axis} band ${b}: ${measured} vs ${expected}`).toBeLessThan(
+            length === 200 ? (b === 0 ? 0.15 : 0.08) : b === 0 ? 0.4 : 0.1,
+          );
+        });
+      }
+    }
+  });
+
+  it('pins exact samples of the seed-12345 series (any change of the algorithm or the noise shows here)', () => {
+    const series = turbulenceSeries(spec, 4);
+    series.forEach((row, k) => row.forEach((v, axis) => expect(Number(v.toPrecision(6))).toBe(PINNED[k]?.[axis])));
   });
 });

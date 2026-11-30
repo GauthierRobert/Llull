@@ -89,7 +89,7 @@ describe('flowFrame', () => {
 
 describe('lookupAero', () => {
   it('is exact on nodes, bilinear between them and flags both axes outside', () => {
-    expect(lookupAero(table, 0, 0)).toEqual({ cl: 0, cd: 0.01, cm: 0, outside: false });
+    expect(lookupAero(table, 0, 0)).toEqual({ cl: 0, cd: 0.01, cm: 0, outside: false, postStall: false });
     expect(lookupAero(table, 2, 5).cl).toBeCloseTo((0 + 0.4) / 2 / 2 + (0.8 + 1.2) / 2 / 2, 12);
     expect(lookupAero(table, 4, 10)).toMatchObject({ cl: 1.2, outside: false });
     expect(lookupAero(table, 9, 0)).toMatchObject({ cl: 0.4, outside: true });

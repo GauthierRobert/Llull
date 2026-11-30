@@ -14,11 +14,11 @@ const table: AeroTable = {
   alphaDeg: [-8, -4, 0, 4, 8],
   pivotDeg: [0, 10],
   cl: [
-    [-0.8, -0.6],
+    [-0.8, -0.78],
     [-0.4, -0.2],
     [0, 0.2],
     [0.4, 0.6],
-    [0.8, 1.0],
+    [0.8, 0.78],
   ],
   cd: [
     [0.05, 0.05],
@@ -104,6 +104,7 @@ describe('viterna', () => {
 describe('lookupWithPostStall', () => {
   it('is the plain table inside it and without a post-stall block (held at the edge, flagged outside)', () => {
     expect(lookupWithPostStall(surface(stall), 2, 5)).toEqual(lookupAero(table, 2, 5));
+    expect(lookupWithPostStall(surface(stall), 2, 5).postStall).toBe(false);
     expect(lookupWithPostStall(surface(undefined), 20, 0)).toEqual(lookupAero(table, 20, 0));
     expect(lookupWithPostStall(surface(undefined), 20, 0).outside).toBe(true);
   });
@@ -163,13 +164,22 @@ describe('lookupWithPostStall', () => {
     const past = at(12);
     expect(edge.cl).toBeCloseTo(lookupAero(table, 8, 0).cl, 6);
     expect(past.outside).toBe(false);
+    expect(past.postStall).toBe(true);
+    expect(edge.postStall).toBe(false);
     expect(past.cd).toBeGreaterThan(edge.cd);
     expect(at(80).cd).toBeGreaterThan(1);
   });
 });
 
 describe('postStallOf', () => {
-  const dropped = { validAlphaDeg: [-4, 4] as const, droppedAlphaDeg: [-10, -8, 8, 10] };
+  const single: AeroTable = {
+    alphaDeg: [-4, 0, 4],
+    pivotDeg: [0],
+    cl: [[-0.29], [0], [0.29]],
+    cd: [[0.02], [0.01], [0.02]],
+    cm: [[0], [0], [0]],
+  };
+  const dropped = { validAlphaDeg: [-4, 4] as const, droppedAlphaDeg: [-10, -8, 8, 10], table: single };
   it('builds the block: the stall angles are the table edges that were exceeded, CDmax from the aspect ratio unless given', () => {
     expect(postStallOf(undefined, 0.3, dropped, 10)).toEqual({
       model: 'viterna-corrigan',
@@ -188,8 +198,41 @@ describe('postStallOf', () => {
     expect(postStallOf(undefined, null, dropped, 10)).toContain('needs profileDrag.clMax');
     expect(postStallOf(undefined, 0.3, { ...dropped, droppedAlphaDeg: [] }, 10)).toContain('never stalls');
     // a stall edge at 0 or beyond 90 is no stall side
-    expect(postStallOf(undefined, 0.3, { validAlphaDeg: [0, 4], droppedAlphaDeg: [-2] }, 10)).toContain('never stalls');
+    expect(postStallOf(undefined, 0.3, { ...dropped, validAlphaDeg: [0, 4], droppedAlphaDeg: [-2] }, 10)).toContain('never stalls');
     expect(postStallOf(undefined, 0.3, dropped, 60)).toContain('cdMax is required');
+  });
+  it('refuses a multi-pivot table whose pivot columns are not all at the stall at the edge (one stall angle cannot serve them)', () => {
+    const multi: AeroTable = {
+      ...single,
+      pivotDeg: [-10, 10],
+      cl: [
+        [-0.29, -0.1],
+        [0, 0],
+        [0.29, 0.1],
+      ],
+      cd: [
+        [1, 1],
+        [1, 1],
+        [1, 1],
+      ],
+      cm: [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+      ],
+    };
+    const result = postStallOf(undefined, 0.3, { ...dropped, table: multi }, 10);
+    expect(result).toContain('pivot column 10°');
+    expect(result).toContain('one stall angle cannot serve all pivot angles');
+    const aligned: AeroTable = {
+      ...multi,
+      cl: [
+        [-0.29, -0.29],
+        [0, 0],
+        [0.29, 0.285],
+      ],
+    };
+    expect(postStallOf(undefined, 0.3, { ...dropped, table: aligned }, 10)).toMatchObject({ stallAlphaDeg: [-4, 4] });
   });
 });
 
@@ -214,6 +257,8 @@ describe('generate_aero_table postStall', () => {
     expect(w.postStall).toMatchObject({ model: 'viterna-corrigan', cdMaxSource: 'viterna-aspect-ratio', stallAlphaDeg: [-4, 4] });
     const aspect = w.refSpanM ** 2 / w.refAreaM2;
     expect(w.postStall?.cdMax).toBeCloseTo(1.11 + 0.018 * aspect, 12);
+    expect(w.defaulted).toContain('profileDrag.postStall.cdMax');
+    expect((result.data as { postStall: unknown }).postStall).toEqual(w.postStall);
     expect(result.summary).toContain('post-stall Viterna-Corrigan CDmax');
     const edge = lookupAero(w.table, 4, 0);
     const past = lookupWithPostStall(w, 4.000001, 0);
@@ -221,6 +266,9 @@ describe('generate_aero_table postStall', () => {
     expect(past.cd).toBeCloseTo(edge.cd, 4);
     expect(lookupWithPostStall(w, 89.9999, 0).cd).toBeCloseTo(w.postStall?.cdMax ?? 0, 3);
     expect(flightDocument.validate(JSON.parse(JSON.stringify(result.document)) as Record<string, unknown>)).toEqual([]);
+    expect(generate({ cd0: 0.01, clMax: 0.3, postStall: { cdMax: 1.4 } }).document.flight?.aeroSurfaces?.['w']?.defaulted).not.toContain(
+      'profileDrag.postStall.cdMax',
+    );
     expect(generate({ cd0: 0.01, clMax: 0.3, postStall: { cdMax: 1.4 } }).summary).toContain('CDmax 1.400 (given)');
     expect(generate({ cd0: 0.01, clMax: 0.3 }).document.flight?.aeroSurfaces?.['w']).not.toHaveProperty('postStall');
   });
@@ -230,6 +278,22 @@ describe('generate_aero_table postStall', () => {
     expectNoOp(generate({ cd0: 0.01, postStall: {} }, doc), doc, 'needs profileDrag.clMax');
     expectNoOp(generate({ cd0: 0.01, clMax: 5, postStall: {} }, doc), doc, 'never stalls');
     expectNoOp(generate({ cd0: 0.01, clMax: 0.3, postStall: { cdMax: 0 } }, doc), doc, 'rejected');
+  });
+
+  it('refuses postStall on a pivoting wing whose pivot columns do not stall together', () => {
+    const doc = vehicle();
+    const result = execute(doc, 'generate_aero_table', {
+      body: 'frame',
+      surfaces: [{ ...wing, pivots: true }],
+      momentCentre: [0, 0, 0],
+      forward: '-x',
+      id: 'w',
+      pivotsDeg: [-10, 10],
+      pivotPoint: [-250, 0, 0],
+      servo: { rateDegS: 20 },
+      profileDrag: { cd0: 0.01, clMax: 1.3, postStall: {} },
+    });
+    expectNoOp(result, doc, 'one stall angle cannot serve all pivot angles');
   });
 
   it('load validation rejects a post-stall block that disagrees with its table or has no clMax', () => {
@@ -243,6 +307,7 @@ describe('generate_aero_table postStall', () => {
       s['postStall'] as { stallAlphaDeg: (number | null)[] };
     expect(edit((s) => (block(s).stallAlphaDeg = [-3, 4]))).toContain('stallAlphaDeg[0]: must be the first angle');
     expect(edit((s) => (block(s).stallAlphaDeg = [-4, 3]))).toContain('stallAlphaDeg[1]: must be the last angle');
+    expect(edit((s) => (block(s).stallAlphaDeg = [null, null]))).toContain('at least one side must have stalled');
     expect(edit((s) => ((s['profileDrag'] as { clMax: null }).clMax = null))).toContain('postStall: needs profileDrag.clMax');
     expect(edit((s) => ((s['postStall'] as { cdMax: number }).cdMax = -1))).toContain('cdMax');
   });

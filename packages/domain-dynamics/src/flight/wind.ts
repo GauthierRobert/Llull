@@ -28,7 +28,7 @@ export const isCalm = (wind: FlightWind): boolean =>
 export type WindSource = (time: number) => Vec3;
 
 /**
- * The wind of a run lasting `durationS`: steady + gusts + the seeded Dryden turbulence realised once for the whole run (linear between its
+ * The wind of a run lasting `durationS`: steady + gusts + the seeded Dryden or von Kármán turbulence realised once for the whole run (linear between its
  * samples every TURBULENCE_STEP_S, held after the last). Deterministic: the same wind gives the same series.
  */
 export function windSource(wind: FlightWind, durationS: number): WindSource {

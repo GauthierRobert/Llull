@@ -52,7 +52,8 @@ const surfaceSchema = z.object({
  * @invariant CL and Cm are the vortex-lattice values (inviscid, incompressible, linear in alpha); CD = cd0 + CDi; only alphas with |CL| <= clMax at every pivot angle stay
  * @invariant composes analyze_vortex_lattice through ctx.registry: one call (one factorisation) per pivot angle; no other plugin is imported
  * @invariant designHash = hash of the generation inputs and of the body record and its entities: a later change stales the table (run_flight warns FLT_AERO_TABLE_STALE)
- * @failure unknown / fixed body, taken id, bad angles or sections, no pivoting surface for a pivot sweep, servo limits outside the sweep, stall bound leaving fewer than 2 angles,
+ * @failure unknown / fixed body, taken id, bad angles or sections, no pivoting surface for a pivot sweep, servo limits outside the sweep, stall bound leaving fewer than 2 angles, postStall without clMax / without a stalled side /
+ *          with AR > 50 and no cdMax / on a multi-pivot table whose pivot columns are not all at the stall at the edge (|CL| < 0.95 clMax),
  *          vortex-lattice refusal (reported with its code), aerodynamics plugin missing -> no-op
  */
 export const generateAeroTable = defineCommand({
@@ -216,7 +217,10 @@ export const generateAeroTable = defineCommand({
       inputsHash,
       designHash: aeroDesignHash(doc, params.body, inputsHash),
       solver: { engine: String((first.data['solver'] as { engine?: string } | undefined)?.engine ?? 'ts'), panels, calls: pivots.length },
-      defaulted: source === null ? ['profileDrag'] : [],
+      defaulted: [
+        ...(source === null ? ['profileDrag'] : []),
+        ...(stallModel?.cdMaxSource === 'viterna-aspect-ratio' ? ['profileDrag.postStall.cdMax'] : []),
+      ],
     };
     const flight = flightOf(doc);
     const table = assembled.table;
@@ -243,6 +247,7 @@ export const generateAeroTable = defineCommand({
       validAlphaDeg: assembled.validAlphaDeg,
       droppedAlphaDeg: assembled.droppedAlphaDeg,
       profileDrag: surface.profileDrag,
+      postStall: surface.postStall ?? null,
       provenance: surface.provenance,
       unverified: surface.unverified,
       designHash: surface.designHash,

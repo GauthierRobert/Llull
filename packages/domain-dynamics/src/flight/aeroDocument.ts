@@ -110,6 +110,7 @@ function postStallErrors(at: string, entry: z.infer<typeof aeroSurfaceSchema>): 
   const first = table.alphaDeg[0] ?? 0;
   const last = table.alphaDeg[table.alphaDeg.length - 1] ?? 0;
   const errors: string[] = [];
+  if (low === null && high === null) errors.push(`${at}.postStall.stallAlphaDeg: at least one side must have stalled`);
   if (entry.profileDrag.clMax === null) errors.push(`${at}.postStall: needs profileDrag.clMax (the stall bound)`);
   if (low !== null && !(low === first && low < 0 && low > -90))
     errors.push(`${at}.postStall.stallAlphaDeg[0]: must be the first angle of attack, in (-90, 0)`);

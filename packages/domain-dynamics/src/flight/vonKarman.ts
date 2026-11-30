@@ -5,9 +5,10 @@
  *   Φu(ω) = σ² (2τ/π) / (1 + (1.339 τω)²)^(5/6)
  *   Φv,w(ω) = σ² (τ/π) (1 + (8/3)(1.339 τω)²) / (1 + (1.339 τω)²)^(11/6)          τ = L/V, one-sided: ∫₀^∞ Φ dω = σ²
  *
+ * Length convention: MIL-F-8785C (Lu = Lv = Lw = L, the 1.339 factor in all three); the MIL-HDBK-1797 form with 2Lv is the same spectrum with Lv halved.
  * Frozen field (Taylor Ω = ω / V), one-sided spectrum. Each component is a sum of the harmonics ω_k = 2πk/(N dt), k = 1 … N/2 − 1, of a
- * FIXED period N·dt = 2^17 samples (655 s): amplitude A_k with A_k² = Φ(ω_k) Δω (cell average over [0, 1.5Δω] for k = 1), rescaled so that Σ A_k² = σ²
- * exactly (the variance outside the band, ω < Δω/2 and above the Nyquist frequency, is folded into the band); Gaussian coefficients from the seeded
+ * FIXED period N·dt = 2^17 samples (655 s): amplitude A_k with A_k² = ∫Φ over the cell of harmonic k ([0, 1.5Δω] for k = 1, so the variance below Δω lands in harmonic 1), rescaled so that
+ * Σ A_k² = σ² exactly (only the < 1 % above the Nyquist frequency is folded in); Gaussian coefficients from the seeded
  * noise; one real FFT sum. Because N is fixed, sample i does not depend on the run length.
  */
 
@@ -69,23 +70,26 @@ function fft(re: Float64Array, im: Float64Array): void {
   }
 }
 
-/** Mean of `f` over [lo, hi] by composite Simpson with 32 intervals. */
-function cellMean(f: (omega: number) => number, lo: number, hi: number): number {
-  const n = 32;
+/** Integral of `f` over [lo, hi] by composite Simpson with `n` (even) intervals. */
+function cellIntegral(f: (omega: number) => number, lo: number, hi: number, n: number): number {
   const h = (hi - lo) / n;
   let sum = f(lo) + f(hi);
   for (let i = 1; i < n; i++) sum += f(lo + i * h) * (i % 2 === 1 ? 4 : 2);
-  return sum / (3 * n);
+  return (sum * h) / 3;
 }
 
-/** Harmonic amplitudes A_k (k = 1 … PERIOD/2 − 1) of one component, Σ A_k² = σ². */
+/**
+ * Harmonic amplitudes A_k (k = 1 … PERIOD/2 − 1) of one component: A_k² = ∫Φ over the cell of harmonic k ([0, 1.5Δω] for k = 1, so the variance below
+ * Δω lands in harmonic 1; [(k − ½)Δω, (k + ½)Δω] above), rescaled by σ² / ΣA² (only the variance above the Nyquist frequency, < 1 %, is folded in).
+ */
 function amplitudes(psd: (omega: number) => number, sigma: number, dt: number): Float64Array {
   const bins = PERIOD / 2;
   const step = (2 * Math.PI) / (PERIOD * dt);
   const power = new Float64Array(bins);
   let total = 0;
   for (let k = 1; k < bins; k++) {
-    power[k] = (k === 1 ? cellMean(psd, 0, 1.5 * step) : psd(k * step)) * step;
+    const lo = k === 1 ? 0 : (k - 0.5) * step;
+    power[k] = cellIntegral(psd, lo, (k + 0.5) * step, k <= 4 ? 16 : 2);
     total += power[k] as number;
   }
   const scale = total > 0 ? (sigma * sigma) / total : 0;

@@ -332,7 +332,7 @@ export const defineFlightScenario = defineCommand({
               .optional()
               .describe('Airspeed the frozen-field spectrum is evaluated at, m/s (Ω = ω / V). Default 10 (listed in defaulted).'),
             lengthScaleM: vec3(
-              'Scale lengths Lu, Lv, Lw of the chosen spectrum, m. Default [200, 200, 200] (listed in defaulted).',
+              'Scale lengths Lu, Lv, Lw of the chosen spectrum, m (MIL-F-8785C convention Lv = Lw = Lu for von Kármán; the MIL-HDBK-1797 form with 2Lv is the same spectrum with Lv halved). Default [200, 200, 200] (listed in defaulted).',
             ).optional(),
             seed: z
               .number()

@@ -8,16 +8,20 @@
  *
  * CL and CD equal the table at αs by construction; at 90° CL = 0 and CD = CDmax (flat plate normal to the flow). CDmax = 1.11 + 0.018 AR (Viterna's
  * aspect-ratio fit, AR <= 50) unless given. The negative side mirrors the positive one (α → −α, CL → −CL). Cm is held at its stall-point value (the
- * table has no post-stall moment data). Hysteresis is not modelled (static curve).
+ * table has no post-stall moment data). Hysteresis is not modelled (static curve). The stall point is the last table angle with |CL| within clMax
+ * (the lattice sweep is discrete, so the true crossing lies between it and the next angle: the model starts at most one sweep step early, never late).
  */
 
-import type { AeroSurface, PostStall } from './aeroModel';
+import type { AeroSurface, AeroTable, PostStall } from './aeroModel';
 import { lookupAero, type AeroCoefficients } from './aeroTable';
 
 const RAD = Math.PI / 180;
 
 /** Largest aspect ratio of Viterna's CDmax fit. */
 const VITERNA_MAX_ASPECT_RATIO = 50;
+
+/** Share of clMax the |CL| of every pivot column must reach at the stall edge of a multi-pivot table. */
+const STALL_SHARE = 0.95;
 
 /** CDmax = 1.11 + 0.018 AR of the flat plate at aspect ratio `aspectRatio` (null above VITERNA_MAX_ASPECT_RATIO or for AR <= 0). */
 export function viternaCdMax(aspectRatio: number): number | null {
@@ -52,7 +56,7 @@ export function lookupWithPostStall(surface: AeroSurface, alphaDeg: number, pivo
   const edge = side === 1 ? (high as number) : (low as number);
   const at = lookupAero(table, edge, pivotDeg);
   const { cl, cd } = viterna(side * alphaDeg, { alphaDeg: side * edge, cl: side * at.cl, cd: at.cd }, postStall.cdMax);
-  return { cl: side * cl, cd, cm: at.cm, outside: at.outside };
+  return { cl: side * cl, cd, cm: at.cm, outside: at.outside, postStall: true };
 }
 
 /**
@@ -62,7 +66,7 @@ export function lookupWithPostStall(surface: AeroSurface, alphaDeg: number, pivo
 export function postStallOf(
   cdMax: number | undefined,
   clMax: number | null,
-  assembled: { readonly validAlphaDeg: readonly [number, number]; readonly droppedAlphaDeg: readonly number[] },
+  assembled: { readonly validAlphaDeg: readonly [number, number]; readonly droppedAlphaDeg: readonly number[]; readonly table: AeroTable },
   aspectRatio: number,
 ): PostStall | string {
   if (clMax === null) return 'profileDrag.postStall needs profileDrag.clMax: the stall angle is where |CL| reaches it';
@@ -71,6 +75,17 @@ export function postStallOf(
   const high = assembled.droppedAlphaDeg.some((deg) => deg > last) && last > 0 && last < 90 ? last : null;
   if (low === null && high === null)
     return `profileDrag.postStall: the sweep never stalls (no angle of attack beyond the table with |CL| > clMax ${clMax} on a side of zero): widen alphasDeg or lower clMax`;
+  // one stall angle serves every pivot column, so each column must be at its stall at that angle (else its flat-plate curve starts from a point off the stall)
+  const { table } = assembled;
+  if (table.pivotDeg.length > 1)
+    for (const [side, row] of [
+      [low, table.cl[0]],
+      [high, table.cl[table.cl.length - 1]],
+    ] as const) {
+      const short = side === null ? undefined : (row ?? []).findIndex((cl) => Math.abs(cl) < STALL_SHARE * clMax);
+      if (short !== undefined && short >= 0)
+        return `profileDrag.postStall: at the stall edge ${side}° the pivot column ${table.pivotDeg[short]}° has |CL| ${Math.abs((row ?? [])[short] ?? 0).toPrecision(3)} < ${STALL_SHARE} clMax ${clMax}: one stall angle cannot serve all pivot angles (use a single pivot angle, or a finer alphasDeg sweep so every pivot column stalls at the same angle)`;
+    }
   const fit = viternaCdMax(aspectRatio);
   if (cdMax === undefined && fit === null)
     return `profileDrag.postStall.cdMax is required: aspect ratio ${aspectRatio.toPrecision(4)} is outside Viterna's fit (0, ${VITERNA_MAX_ASPECT_RATIO}]`;

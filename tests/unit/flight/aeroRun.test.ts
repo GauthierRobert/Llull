@@ -37,6 +37,7 @@ function winged(massKg: number, extra: Record<string, unknown> = {}): CadDocumen
     surfaces: [wing],
     momentCentre: [0, 0, 0],
     id: 'w',
+    ...(extra['profileDrag'] === undefined ? {} : { profileDrag: extra['profileDrag'] }),
     ...(extra['sweep'] === true ? { pivotsDeg: [-10, 10], pivotPoint: [250, 0, 0], servo: { rateDegS: 10 } } : {}),
   }).doc;
 }
@@ -118,6 +119,22 @@ describe('aero surface in run_flight (FLT-M4)', () => {
     // no gust: no lift at zero alpha
     const calm = fly(doc, { durationS: 1, initialVelocity: [20, 0, 0] });
     expect(calm.aero['w']?.peakLiftN).toBeLessThan(1e-6);
+  });
+
+  it('reports the flight beyond the stall (FLT_AERO_POST_STALL, share of steps) only when the angle of attack passes the stall angle', () => {
+    const doc = winged(1e5, { profileDrag: { cd0: 0.01, clMax: 0.3, postStall: {} } });
+    const at = (deg: number): FlightMetrics => {
+      const vz = -20 * Math.tan((deg * Math.PI) / 180);
+      return fly(doc, { durationS: 0.0005, initialVelocity: [20, 0, vz] }, { timestep: 0.0005 });
+    };
+    const stalled = at(12);
+    expect(stalled.aero['w']?.postStallFraction).toBe(1);
+    expect(stalled.aero['w']?.outsideFraction).toBe(0);
+    expect(stalled.warnings.join(' ')).toContain("FLT_AERO_POST_STALL: surface 'w' flew beyond its stall for 100 % of the steps");
+    expect(stalled.warnings.join(' ')).not.toContain('FLT_AERO_OUTSIDE_TABLE');
+    const attached = at(2);
+    expect(attached.aero['w']?.postStallFraction).toBe(0);
+    expect(attached.warnings.join(' ')).not.toContain('FLT_AERO_POST_STALL');
   });
 
   it('a body moving backwards gets no aero force and the run warns the table is outside', () => {

@@ -32,13 +32,25 @@ export interface AeroOutput {
   readonly dragN: number;
   /** α or the pivot angle outside the table (coefficients held at its edge). */
   readonly outside: boolean;
+  /** The angle of attack is beyond a stall angle (post-stall continuation in use). */
+  readonly postStall: boolean;
   /** World force at the moment centre, N. */
   readonly force: Vec3;
   /** World moment about the body's centre of mass: r × F plus the pitching moment, N·m. */
   readonly moment: Vec3;
 }
 
-const NONE: AeroOutput = { alphaDeg: 0, cl: 0, cd: 0, liftN: 0, dragN: 0, outside: false, force: [0, 0, 0], moment: [0, 0, 0] };
+const NONE: AeroOutput = {
+  alphaDeg: 0,
+  cl: 0,
+  cd: 0,
+  liftN: 0,
+  dragN: 0,
+  outside: false,
+  postStall: false,
+  force: [0, 0, 0],
+  moment: [0, 0, 0],
+};
 
 /**
  * Wrench of the surface at the body state `body` (velocity relative to the air) with the pivot at `pivotDeg`: the air velocity at the moment centre
@@ -57,11 +69,11 @@ export function aeroOutput(runtime: AeroRuntime, body: BodyKinematics, pivotDeg:
   if (ux <= 0) return { ...NONE, alphaDeg: Math.atan2(uz, ux) * DEG, outside: true };
   const alpha = Math.atan2(uz, ux);
   const alphaDeg = alpha * DEG;
-  const { cl, cd, cm, outside } = lookupWithPostStall(surface, alphaDeg, pivotDeg);
+  const { cl, cd, cm, outside, postStall } = lookupWithPostStall(surface, alphaDeg, pivotDeg);
   const qs = 0.5 * surface.airDensity * speedSquared * surface.refAreaM2;
   const fx = qs * (cd * Math.cos(alpha) - cl * Math.sin(alpha));
   const fz = qs * (cd * Math.sin(alpha) + cl * Math.cos(alpha));
   const force = rotate(body.orientation, add3(scale3(frame.x, fx), scale3(frame.z, fz)));
   const pitch = rotate(body.orientation, scale3(frame.y, qs * surface.refChordM * cm));
-  return { alphaDeg, cl, cd, liftN: qs * cl, dragN: qs * cd, outside, force, moment: add3(cross3(arm, force), pitch) };
+  return { alphaDeg, cl, cd, liftN: qs * cl, dragN: qs * cd, outside, postStall, force, moment: add3(cross3(arm, force), pitch) };
 }
