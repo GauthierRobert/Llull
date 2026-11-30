@@ -2,7 +2,8 @@
 import { flightDocument } from '@dynamics/flight/document';
 import type { CadDocument } from '@core/model/types';
 import { quadDrone, step } from '../../unit/flight/flightFixture';
-import { asText, type HostileReader } from './types';
+import { parseServoPacket } from '@dynamics/flight/sitl/ardupilotWire';
+import { asBytes, asText, type HostileReader } from './types';
 
 type Raw = Record<string, unknown>;
 const isRecordLike = (value: unknown): value is Raw => typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -134,6 +135,37 @@ export const FLIGHT_READERS: readonly HostileReader[] = [
         name: 'motor ambient named after a prototype member',
         input: () => flightPower(3, (_, train) => void (train['motorAmbientC'] = '__proto__')),
       },
+    ],
+  },
+  {
+    name: 'dynamics: ArduPilot JSON SITL servo packet (UDP bytes from the autopilot, FLT-M6a)',
+    covers: ['domain-dynamics/src/flight/sitl/ardupilotWire.ts:parseServoPacket'],
+    input: 'bytes',
+    build: (records) => {
+      const channels = records > 16 ? 32 : 16;
+      const bytes = new Uint8Array(8 + 2 * channels);
+      const view = new DataView(bytes.buffer);
+      view.setUint16(0, channels === 32 ? 29569 : 18458, true);
+      view.setUint16(2, 400, true);
+      view.setUint32(4, records, true);
+      for (let k = 0; k < channels; k += 1) view.setUint16(8 + 2 * k, 1000 + k, true);
+      return bytes;
+    },
+    maxRecords: 64,
+    skipLinear: 'a servo packet has a fixed size (16 or 32 channels): anything else is refused up front',
+    read: (input) => parseServoPacket(asBytes(input)),
+    accepts: (result) => typeof result === 'object' && result !== null && !('error' in result),
+    extra: [
+      { name: 'unknown magic', input: () => new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) },
+      {
+        name: '16-channel magic with 32 channels of payload',
+        input: () => {
+          const b = new Uint8Array(72);
+          new DataView(b.buffer).setUint16(0, 18458, true);
+          return b;
+        },
+      },
+      { name: 'header cut short', input: () => new Uint8Array([0x1a, 0x48, 0x90]) },
     ],
   },
 ];
