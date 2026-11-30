@@ -17,9 +17,15 @@ beforeAll(async () => {
 });
 afterAll(() => setPhysicsEngine(null));
 
-/** The drive seed plus a speed-governed flywheel (a servo), without any flight record. */
+/**
+ * The drive seed plus a speed-governed flywheel (a servo), without any flight record and without the seed's hydraulic cylinder (its dead-volume
+ * chamber needs a timestep below 8e-6 s, DRV_STEP_TOO_COARSE; hydraulics are not part of the body-state pass under test).
+ */
 function driveModel(): CadDocument {
-  const { flight: _flight, ...seed } = DYNAMICS_SEED.build();
+  const { flight: _flight, ...built } = DYNAMICS_SEED.build();
+  if (built.dynamics === undefined) throw new Error('the dynamics seed has no dynamics model');
+  const { hydraulicCylinders: _hydraulics, ...dynamics } = built.dynamics;
+  const seed = { ...built, dynamics };
   const disc = step(seed, 'add_cylinder', { radius: 50, height: 10, axis: [0, 0, 1], position: [0, -300, 0] });
   const body = step(disc.doc, 'add_rigid_body', { entityIds: [disc.id], id: 'flywheel', massKg: 1 });
   const joint = step(body.doc, 'add_body_joint', { kind: 'revolute', child: 'flywheel', anchor: [0, -300, 0], axis: [0, 0, 1], id: 'jf' });
