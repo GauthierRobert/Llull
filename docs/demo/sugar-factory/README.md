@@ -22,6 +22,7 @@ layout are assumptions of the author, and every result llull reports stays "revi
 | `plant-12-cooling-tower-transformers.plan.json` | Stage 12: cooling tower `CT-901` and the transformer yard in detail (195 steps)                                                                |
 | `plant-13-visual-design.plan.json`              | Stage 13: presentation finish with the RV tools: textured materials, tree belts, emissive lights, sky, hero cameras, motion (169 steps)        |
 | `plant-14-cane-preparation.plan.json`           | Stage 14: cane knife sets with rotors and hoods, chain-slat feed tables, plated shredder chutes (166 steps)                                    |
+| `plant-15-machinery-detail.plan.json`           | Stage 15: shredder, dewatering mills, diffuser shafts and lifting drum, sulphur burner, filters, bagasse feeders, gate house (256 steps)       |
 | `MISSING_FEATURES.md`                           | What llull could not do while this plant was built, ranked, with the workaround used                                                           |
 | `bracket-fea.plan.json`                         | A welded platform bracket with a static analysis set-up (mesh and solve are separate commands, see below)                                      |
 | `bracket-topology.plan.json`                    | A design space with a topology study for the same kind of bracket                                                                              |
@@ -45,7 +46,8 @@ node server/bin/llull.cjs run docs/demo/sugar-factory/plant-10-boiler-detail.pla
 node server/bin/llull.cjs run docs/demo/sugar-factory/plant-11-turbine-house.plan.json --doc sugar.llull.json
 node server/bin/llull.cjs run docs/demo/sugar-factory/plant-12-cooling-tower-transformers.plan.json --doc sugar.llull.json
 node server/bin/llull.cjs run docs/demo/sugar-factory/plant-13-visual-design.plan.json --doc sugar.llull.json
-node server/bin/llull.cjs run docs/demo/sugar-factory/plant-14-cane-preparation.plan.json --doc sugar.llull.json  # all stages: about 3 min
+node server/bin/llull.cjs run docs/demo/sugar-factory/plant-14-cane-preparation.plan.json --doc sugar.llull.json
+node server/bin/llull.cjs run docs/demo/sugar-factory/plant-15-machinery-detail.plan.json --doc sugar.llull.json  # all stages: about 3 min
 node server/bin/llull.cjs check_clashes --doc sugar.llull.json
 node server/bin/llull.cjs check_steel_members --doc sugar.llull.json
 node server/bin/llull.cjs check_pid --doc sugar.llull.json
@@ -203,6 +205,22 @@ node server/bin/llull.cjs render_fea_results analysisId=an-15.1 field=von_mises 
   green feed tables become chain-slat tables `FT-101` / `FT-102`: steel deck, side skirts, six chain strands with drag bars, head and
   tail shafts with sprockets, a gearbox and motor on the head shaft, stringers, posts under both ends and a chain guard. The two green
   shredder blocks become plated feed and discharge chutes with stiffener frames and an inspection door.
+
+- Machinery detail (stage 15): the remaining stage 1 / 4 placeholder blocks are rebuilt.
+  - Shredder `SH-101`: the red drum becomes a ribbed lower casing and a half-shell hood with stiffener rings, end plates, opening
+    cylinders and an access door; rotor shaft on bearing pedestals, coupling guards, a finned gearbox and a 3 MW drive turbine with
+    its steam chest, steam inlet and exhaust, on the drive platform.
+  - Dewatering mills `ML-101` / `ML-102`: the red rolls become grooved roll shells (`revolve_profile`), with crown wheels
+    (`add_spur_gear`) on the drive side, grooved pressure-feeder rolls, plated Donnelly chutes with stiffener frames, juice trays
+    and trash plates.
+  - Diffuser `DF-101`: the solid head and tail drums become shafts with four sprockets and bearings; the red lifting drum becomes
+    a grey drum with twelve lifter bars, end rings, shaft, bearings, coupling guard and gear drive.
+  - Sulphur burner `SB-251`: horizontal combustion chamber on saddles, sulphur melter, combustion air blower and gas outlet.
+  - Rotary vacuum filters `RVF-161` / `RVF-162`: drum segment bars, end rings, vacuum valve heads with vacuum pipes, wash pipes
+    and cake chutes.
+  - `B-801` front: the green feed hopper and feeders become a tapered, ribbed hopper and four rotary feeders with gear motors; the
+    green `CV-104` head chute becomes a grey plated chute.
+  - Gate house roof, windows and door; office entrance canopy, doors and rooftop units.
 
 ## State of the checks (as built by the plan)
 
