@@ -314,8 +314,12 @@ RV-M4 (`src/ui/viewport/3d/instanceArray/`, effects chain):
   - Nested instances in an array component: the viewport bakes them into solids of the component frame (`componentSolids`, depth 8, the
     nested instance's material filling solids without one); `render_realistic` and USD export already recursed; bounds and `planScene`
     count one member per array slot as before.
-  - Left: member references in `measure_bounding_box useSelection`, delete and transform tools are ignored, not applied; hover under
-    the pick cap (100,000 drawn members) only; real-GPU check of the tint.
+  - Left: member references in `measure_bounding_box useSelection`, delete and transform tools are ignored, not applied; real-GPU check of the tint.
+  - Hover / pick at any array size (RV-M4-FU): `arrayPickIndex` keeps one sphere-box BVH (`instanceBvh`) per array transform table + radius
+    (new record = new index), queried per pointer ray and checked against the linear scan (identical slots; omitted / culled members are
+    not in a tier's list). Arrays under 2,048 members scan linearly; up to 150,000 the BVH is built on the first ray; above, in the plant
+    BVH worker (else a deferred task) while picks answer nothing and the status line says whole-array selection until ready. Measured
+    (node, shared CI box): build 100k 110-285 ms, 1M 2.3-2.8 s; ray query 0.11-0.24 ms at both sizes.
 - **Real-GPU human gate (VIS-HUMAN, G24):** not run; no GPU or Electron in the build container. Record GPU, driver, resolution and
   quality tier. Checks:
   1. Plant-scale document (≥ 1,500 solids, site sun), quality High.

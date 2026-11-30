@@ -132,19 +132,12 @@ describe('instance array viewport planning', () => {
     writeMemberMatrices(mesh.instanceMatrix.array as Float32Array, table(positions), members);
     mesh.updateMatrixWorld(true);
     const hits: THREE.Intersection[] = [];
-    memberRaycast(table(positions), members, 2).call(
+    memberRaycast(table(positions), 3, members, 2).call(
       mesh,
       new THREE.Raycaster(new THREE.Vector3(0, -50, 0), new THREE.Vector3(0, 1, 0)),
       hits,
     );
     expect(new Set(hits.map((hit) => hit.instanceId))).toEqual(new Set([0, 2]));
-  });
-
-  it('picks no member when too many are drawn for a ray to single one out', () => {
-    const raycast = memberRaycast(table([[0, 0, 0]]), new Uint32Array(100_001), 1);
-    const hits: THREE.Intersection[] = [];
-    raycast.call(new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial(), 1), new THREE.Raycaster(), hits);
-    expect(hits).toEqual([]);
   });
 
   it('draws only arrays on visible layers', () => {

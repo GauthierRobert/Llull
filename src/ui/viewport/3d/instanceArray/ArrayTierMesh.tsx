@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import type { ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
-import { instanceMemberId } from '@core/model/instanceArray';
+import { INSTANCE_STRIDE, instanceMemberId } from '@core/model/instanceArray';
 import type { Vec3 } from '@core/model/types';
 import { isAdditiveSelect } from '../../selectClick';
 import { useBatchCapacity } from '../InstancedRenderer';
@@ -66,7 +66,7 @@ export function ArrayTierMesh({
     mesh.instanceColor.needsUpdate = true;
   }, [members, selected, hovered, geometry, material, capacity]);
 
-  const raycast = useMemo(() => memberRaycast(table, members, radius), [table, members, radius]);
+  const raycast = useMemo(() => memberRaycast(table, table.length / INSTANCE_STRIDE, members, radius), [table, members, radius]);
   if (count === 0) return null;
 
   function handleClick(event: ThreeEvent<MouseEvent>): void {
