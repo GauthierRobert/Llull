@@ -66,6 +66,13 @@ describe('Newman-Raju surface crack (tension)', () => {
     const a = 0.004;
     const expectedDeep = (newmanRajuF(4 / 3, 0.4, 0.06, Math.PI / 2) / Math.sqrt(newmanRajuQ(4 / 3))) * 100 * Math.sqrt(Math.PI * a);
     expect(relative(result['KMPaSqrtM'] as number, expectedDeep)).toBeLessThan(1e-12);
+    const deep = data(
+      execute(createEmptyDocument(), 'stress_intensity', {
+        geometry: { ...geometry, a: mm(9), c: mm(10) },
+        stress: { value: 100, unit: 'MPa' },
+      }),
+    );
+    expect((deep['items'] as Array<{ code: string }>).map((entry) => entry.code)).toContain('FRC_K_SOLUTION_ACCURACY');
     const doc = createEmptyDocument();
     const bad = execute(doc, 'stress_intensity', { geometry, stress: { value: 100, unit: 'MPa' }, phiDeg: 200 });
     expect(code(bad)).toBe('FRC_PARAMS_INVALID');

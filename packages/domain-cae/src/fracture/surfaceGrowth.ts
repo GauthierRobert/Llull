@@ -33,10 +33,11 @@ function surfaceKmax(geometry: Surface, front: Front, sigmaPeak: number): number
 function violation(setup: GrowthSetup, geometry: Surface, front: Front): StopReason | null {
   if (setup.aTarget !== null && front.a >= setup.aTarget) return 'target';
   if (surfaceRangeProblem(front.a, front.c, geometry.t, geometry.b) !== null) return 'geometry_limit';
-  return surfaceKmax(geometry, front, setup.sigmaPeak) >= setup.kc ? 'fracture' : null;
+  return surfaceKmax(geometry, front, setup.residualStress ?? setup.sigmaPeak) >= setup.kc ? 'fracture' : null;
 }
 
 /**
+ * Life of a surface crack from (a0, c0); the fracture stop uses the residual stress (else the peak stress). No surface-point closure correction (Newman-Raju 0.9^m at phi = 0) is applied: the same law at both points.
  * Life of a surface crack from (a0, c0): explicit midpoint steps in blocks with da/a and dc/c <= maxDaOverA.
  * @invariant stops at the first of aTarget, K >= Kc at the deepest or surface point, a/t >= 1, a/c outside [0.2, 2] or c/b >= 0.5, 1e8 cycles; the stop point is located by bisection on the step
  * @failure vanishing rates at both points -> stopReason arrest (life Infinity)

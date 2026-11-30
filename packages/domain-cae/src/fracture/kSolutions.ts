@@ -129,7 +129,8 @@ export function validityOf(geometry: SolvedGeometry): Validity {
   return {
     inRange: surfaceRangeProblem(geometry.a, geometry.c, geometry.t, geometry.b) === null,
     limits: '0 < a/t < 1, 0.2 <= a/c <= 2, c/b < 0.5, 0 <= phi <= 180 deg (b = plate half-width)',
-    accuracy: 'Newman-Raju 1981: about 5 % of the 3D FE solutions of the paper; transcription unconfirmed (grade C), indicative only',
+    accuracy:
+      'Newman-Raju 1981: about 5 % of the 3D FE solutions for a/t <= 0.8 (not stated above 0.8: treat as less accurate); transcription unconfirmed (grade C), indicative only',
     source: 'Newman & Raju, NASA TM-83200 / Eng. Fract. Mech. 15 (1981), semi-elliptical surface crack, remote tension',
   };
 }

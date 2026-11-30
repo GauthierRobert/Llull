@@ -79,6 +79,16 @@ export const stressIntensity = defineCommand({
       items.push(
         item('FRC_K_SOLUTION_UNCONFIRMED', 'warning', 'Newman-Raju transcription is unconfirmed (grade C)', 'treat as indicative', ids),
       );
+    if (solved.kind === 'surface_semi_elliptical' && solved.a / solved.t > 0.8)
+      items.push(
+        item(
+          'FRC_K_SOLUTION_ACCURACY',
+          'warning',
+          'a/t > 0.8: the +-5 % accuracy of Newman-Raju is stated for a/t <= 0.8 only',
+          'treat as indicative',
+          ids,
+        ),
+      );
     return report(
       doc,
       `stress_intensity: K = ${K.toPrecision(8)} MPa sqrt(m) (beta ${beta.toPrecision(8)}, ${solved.kind}, a = ${(solved.a * 1000).toPrecision(5)} mm, ${stress.value} MPa). ${REVIEW_NOTE}`,

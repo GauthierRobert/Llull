@@ -28,10 +28,23 @@ function setupOf(doc: CadDocument, command: string, caseId: string): { case: Cra
 
 const isResult = (value: unknown): value is CommandResult => typeof value === 'object' && value !== null && 'summary' in value;
 
-const unverifiedItem = (setup: GrowthSetup): Item[] =>
-  setup.unverifiedReasons.length === 0
-    ? []
-    : [item('FRC_DATA_UNVERIFIED', 'warning', setup.unverifiedReasons.join('; '), 'use verified, sourced data')];
+const unverifiedItem = (setup: GrowthSetup): Item[] => {
+  const items: Item[] =
+    setup.unverifiedReasons.length === 0
+      ? []
+      : [item('FRC_DATA_UNVERIFIED', 'warning', setup.unverifiedReasons.join('; '), 'use verified, sourced data')];
+  if (setup.c0 !== null)
+    items.push(
+      item(
+        'FRC_K_SOLUTION_UNCONFIRMED',
+        'warning',
+        'Newman-Raju surface-crack K is unconfirmed (grade C, OQ-FRC-01)',
+        'treat as indicative',
+        [setup.crack.id],
+      ),
+    );
+  return items;
+};
 
 /**
  * @affects nothing; read-only, data { lifeCycles, lifeBlocks, stopReason, aFinalM, aCriticalM, aNetYieldM, curve[{N, aM, KmaxMPaSqrtM}], items, unverified, reviewRequired: true }
@@ -83,7 +96,17 @@ export const computeCrackGrowth = defineCommand({
           [params.caseId],
         ),
       );
-    if (setup.fty === null)
+    if (setup.c0 !== null)
+      items.push(
+        item(
+          'FRC_NET_SECTION_NOT_CHECKED',
+          'info',
+          'surface crack: no ligament / net-section yield check is built',
+          'check the remaining ligament separately',
+          [params.caseId],
+        ),
+      );
+    else if (setup.fty === null)
       items.push(
         item(
           'FRC_NET_SECTION_NOT_CHECKED',
@@ -107,12 +130,12 @@ export const computeCrackGrowth = defineCommand({
         cInitialM: setup.c0,
         cFinalM: life.cFinalM ?? null,
         retardation: setup.wheeler === null ? 'none' : { kind: 'wheeler', ...setup.wheeler },
-        aCriticalM: critical.fracture,
+        aCriticalM: setup.c0 === null ? critical.fracture : null,
         aNetYieldM: critical.netYield,
         KcMPaSqrtM: setup.kc,
         curve: life.curve,
         items,
-        unverified: setup.unverifiedReasons.length > 0,
+        unverified: setup.unverifiedReasons.length > 0 || setup.c0 !== null,
         unverifiedReasons: setup.unverifiedReasons,
         reviewRequired: true,
       },

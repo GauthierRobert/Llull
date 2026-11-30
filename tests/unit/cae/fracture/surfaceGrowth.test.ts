@@ -148,6 +148,28 @@ describe('surface-crack growth in a and c (Newman-Raju, Paris)', () => {
     ).toBe('FRC_RETARDATION_INVALID');
     expect(code(execute(noC.doc, 'compute_inspection_interval', { caseId: noC.caseId }))).toBe('FRC_SURFACE_INTERVAL_UNSUPPORTED');
     const check = data(execute(noC.doc, 'check_damage_tolerance', { caseId: noC.caseId }));
-    expect(check['status']).toBeDefined();
+    expect(check['status']).not.toBe('pass');
+    expect((check['items'] as Array<{ code: string }>).map((entry) => entry.code)).toContain('FRC_K_SOLUTION_UNCONFIRMED');
+  });
+
+  it('flags the unconfirmed K and the missing ligament check; the fracture stop follows residualStrengthStress; no aCriticalM at fixed c', () => {
+    const built = build({
+      geometry: SURFACE,
+      history: { data: { form: 'blocks', rows: [{ max: 400, min: 0, cycles: 1 }] } },
+      growth: { aInitial: mm(2), cInitial: mm(4) },
+    });
+    const peak = data(execute(built.doc, 'compute_crack_growth', { caseId: built.caseId }));
+    const codes = (peak['items'] as Array<{ code: string }>).map((entry) => entry.code);
+    expect(codes).toEqual(expect.arrayContaining(['FRC_K_SOLUTION_UNCONFIRMED', 'FRC_NET_SECTION_NOT_CHECKED']));
+    expect(peak).toMatchObject({ unverified: true, aCriticalM: null, stopReason: 'fracture' });
+    const low = build({
+      geometry: SURFACE,
+      history: { data: { form: 'blocks', rows: [{ max: 400, min: 0, cycles: 1 }] } },
+      growth: { aInitial: mm(2), cInitial: mm(4) },
+      extra: { residualStrengthStress: { value: 100, unit: 'MPa' } },
+    });
+    const relaxed = data(execute(low.doc, 'compute_crack_growth', { caseId: low.caseId }));
+    expect(relaxed['stopReason']).not.toBe('fracture');
+    expect(relaxed['lifeCycles'] as number).toBeGreaterThan(peak['lifeCycles'] as number);
   });
 });

@@ -88,7 +88,9 @@ export const createCrackGrowthCase = defineCommand({
         source: z.string().describe('Mandatory source of the exponent (test report, handbook, company rule).'),
         plasticZone: z
           .enum(['plane_stress', 'plane_strain'])
-          .describe('Plastic-zone size r_p = Kmax^2 / (alpha pi Fty^2): plane_stress alpha = 1, plane_strain alpha = 3.'),
+          .describe(
+            'Plastic-zone size r_p = Kmax^2 / (alpha pi Fty^2) = Irwin 2 r_y: plane_stress alpha = 1 (1/pi), plane_strain alpha = 3 (1/3pi). Texts quoting 1/(2 pi) give r_y (half of this): pair the exponent with the zone it was fitted with.',
+          ),
       })
       .optional()
       .describe('Load-sequence retardation (default: none). Not with rainflow_blocks or surface cracks.'),
