@@ -370,8 +370,8 @@ attributes: { SEMANTIC: uniqueId } }] }` + one input file per request; outputs `
   `MESH_CODEC_LIMIT`; a bad stream is `MESH_CODEC_CORRUPT`, never a panic).
 - `ctx.meshTiles` (`geometry/meshTiles.ts`): `build({ positions, indices, colors, maxTrianglesPerTile })` -> `MeshTileSetRef`. Native job
   `llull-compute meshtiles <folder>`: inputs `job.json` `{ version: 1, maxTrianglesPerTile, store }`, `positions.f32`, `indices.u32`,
-  `colors.u32`; writes the tile set into the tile store `<LLULL_TILE_CACHE, default ~/.llull/cache/tiles>/<key>/`: `manifest.json`
-  `{ version: 1, key, triangles, bounds, rootError, tiles: [{ id, level, parent, children, bounds, geometricError, triangles, file }] }` and one
+  `colors.u32`, optional `members.u32` (one u32 member id per input triangle; §5f); writes the tile set into the tile store `<LLULL_TILE_CACHE, default ~/.llull/cache/tiles>/<key>/`: `manifest.json`
+  `{ version: 1, key, triangles, bounds, rootError, members?: true, tiles: [{ id, level, parent, children, bounds, geometricError, triangles, file }] }` and one
   `<id>.bin` per tile (`"LLMT"`, u32 version 1, u32 vertexCount, u32 triangleCount, f32 positions, u32 indices, u8 sRGB rgb per vertex; version 2 adds a
   u32 member id per vertex after the colours, §5f).
   Octree split until a leaf holds at most `maxTrianglesPerTile` (default 65,536) triangles (leaves are the input triangles, clipped by
@@ -463,7 +463,7 @@ round trip of instances, hierarchy and appearance, and a pinned sample corpus (s
   colour (a coarse triangle that straddles two members shows as the nearer one; the tile at full resolution is exact), and a triangle no input
   triangle reached carries `0xffffffff` (never hidden). `manifest.json` / `result.json` get `members: true` (absent otherwise), the document's
   `MeshTileSetRef.memberChannel`. Viewport: `links/tileMembers.ts` (pure: hidden entity ids to member ids, triangle compaction) and
-  `tileMemberMesh.ts` (swaps a drawn tile's index for the compacted list and rebuilds its BVH, lazily, only when the hidden set changed), driven
+  `tileMemberMesh.ts` (writes the compacted index list in place into the tile's one full-capacity index attribute, `needsUpdate` + `drawRange`, so no GPU buffer is replaced per toggle, and rebuilds the BVH over the draw range; only drawn tiles whose applied hidden set differs are touched, at most 2 BVH rebuilds (~23 ms per 65k-triangle tile) per frame, the frame loop stays dirty until all have applied; a tile that has nothing to hide only updates its key. Chosen over a per-vertex flag + shader discard + raycast filter because it keeps the draw cost proportional to what is shown and reuses the BVH raycast; the extra full-index copy kept once a tile is hidden into is not counted in the LRU bytes), driven
   by the same document state as untiled links, `overrides.hiddenEntityIds` via `set_link_override`; the Members list shows its eyes for a tile
   set with the channel. A tile set built before the channel (no `memberChannel`) keeps the read-only hint until `refresh_link` rebuilds it.
   Not built: tint / isolate of a tiled member (the Members list has neither for untiled links either).

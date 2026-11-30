@@ -29,6 +29,9 @@ interface TileSetRendererProps {
   onSelect: (id: EntityId, additive: boolean) => void;
 }
 
+/** Tile BVH rebuilds one frame may pay when the hidden set changes (~23 ms per 65k-triangle tile). */
+const MAX_BVH_REBUILDS_PER_FRAME = 2;
+
 function buildTileMesh(
   id: number,
   positions: Float32Array,
@@ -112,7 +115,7 @@ export function TileSetRenderer({ instance, link, selected, explodeShift, onSele
       source: backendTileSource,
       build: (id, tile) => {
         const mesh = buildTileMesh(id, tile.positions, tile.indices, tile.colors, materialRef.current);
-        memberSources.current.set(mesh, { indices: tile.indices, members: tile.members, appliedKey: '' });
+        memberSources.current.set(mesh, { indices: tile.indices, members: tile.members, appliedKey: '', shown: tile.indices.length });
         return mesh;
       },
       dispose: disposeTileMesh,
@@ -156,12 +159,24 @@ export function TileSetRenderer({ instance, link, selected, explodeShift, onSele
       const id = Number(child.name.slice(5));
       if (!drawn.has(id)) root.remove(child);
     }
+    let rebuilds = MAX_BVH_REBUILDS_PER_FRAME;
+    let pending = false;
     for (const id of drawn) {
       const mesh = active.valueOf(id);
       if (mesh === undefined) continue;
       const source = memberSources.current.get(mesh);
-      if (source !== undefined) applyHiddenMembers(mesh, source, hiddenState.current.hidden, hiddenState.current.key);
+      const { hidden: hiddenSet, key } = hiddenState.current;
+      if (source !== undefined && source.appliedKey !== key) {
+        if (rebuilds > 0) {
+          if (applyHiddenMembers(mesh, source, hiddenSet, key)) rebuilds -= 1;
+        } else pending = true;
+      }
       if (mesh.parent !== root) root.add(mesh);
+    }
+    if (pending) {
+      // tiles still showing the previous hidden set: keep selecting, and ask for the next frame
+      dirty.current = true;
+      invalidate();
     }
   });
 

@@ -361,5 +361,37 @@ describe('native tile build and serving', () => {
     expect(again).toEqual(built);
     const refused = port.build({ ...input, colors: new Uint32Array(1) });
     expect(refused).toMatchObject({ ok: false, code: 'MESH_TILES_INPUT' });
+
+    // the member channel, end to end: job file -> native tiles -> the route
+    const members = new Uint32Array(indices.length / 3);
+    for (let y = 0; y < side - 1; y++)
+      for (let x = 0; x < side - 1; x++) members.fill((x >> 3) % 7, (y * (side - 1) + x) * 2, (y * (side - 1) + x) * 2 + 2);
+    const tagged = port.build({ ...input, members });
+    if (!tagged.ok) throw new Error(`${tagged.code}: ${tagged.message}`);
+    expect(tagged.tileSet.memberChannel).toBe(true);
+    expect(built.tileSet.memberChannel).toBeUndefined();
+    expect(tagged.tileSet.key).not.toBe(tileSet.key);
+    const taggedManifest = (
+      await request(app)
+        .get(`/assets/mesh-tiles/${tagged.tileSet.key}/manifest.json`)
+        .set(...auth)
+    ).body as { tiles: { file: string; children: number[] }[] };
+    const taggedLeaf = taggedManifest.tiles.find((tile) => tile.children.length === 0);
+    const taggedRes = await request(app)
+      .get(`/assets/mesh-tiles/${tagged.tileSet.key}/${taggedLeaf?.file ?? ''}`)
+      .set(...auth)
+      .buffer(true)
+      .parse(binary);
+    const tile = taggedRes.body as Buffer;
+    const [version, vertices, triangles] = [tile.readUInt32LE(4), tile.readUInt32LE(8), tile.readUInt32LE(12)];
+    expect(version).toBe(2);
+    expect(tile.length).toBe(16 + vertices * 12 + triangles * 12 + vertices * 7);
+    const memberAt = (vertex: number): number => tile.readUInt32LE(16 + vertices * 12 + triangles * 12 + vertices * 3 + vertex * 4);
+    for (let t = 0; t < triangles; t++) {
+      const corner = (k: number): number => tile.readUInt32LE(16 + vertices * 12 + (t * 3 + k) * 4);
+      expect(memberAt(corner(1))).toBe(memberAt(corner(0)));
+      expect(memberAt(corner(2))).toBe(memberAt(corner(0)));
+    }
+    for (let v = 0; v < vertices; v++) expect(memberAt(v)).toBeLessThan(7);
   });
 });

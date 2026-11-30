@@ -22,24 +22,29 @@ describe('hiddenMemberIds', () => {
 });
 
 describe('compactHiddenTriangles', () => {
-  // two triangles per member: vertices 0..2 member 0, 3..5 member 1, 6..8 member 2
+  // one triangle per member: vertices 0..2 member 0, 3..5 member 1, 6..8 member 2
   const indices = new Uint32Array([0, 1, 2, 3, 4, 5, 6, 7, 8]);
   const members = new Uint32Array([0, 0, 0, 1, 1, 1, 2, 2, 2]);
+  const run = (m: Uint32Array | undefined, hidden: number[]): number[] => {
+    const out = new Uint32Array(indices.length);
+    return [...out.subarray(0, compactHiddenTriangles(indices, m, new Set(hidden), out))];
+  };
 
   it('drops the triangles of hidden members and keeps the others in order', () => {
-    expect([...compactHiddenTriangles(indices, members, new Set([1]))]).toEqual([0, 1, 2, 6, 7, 8]);
-    expect([...compactHiddenTriangles(indices, members, new Set([0, 2]))]).toEqual([3, 4, 5]);
-    expect(compactHiddenTriangles(indices, members, new Set([0, 1, 2])).length).toBe(0);
+    expect(run(members, [1])).toEqual([0, 1, 2, 6, 7, 8]);
+    expect(run(members, [0, 2])).toEqual([3, 4, 5]);
+    expect(run(members, [0, 1, 2])).toEqual([]);
   });
 
-  it('returns the very same array when nothing is hidden, nothing matches or the tile has no member channel', () => {
-    expect(compactHiddenTriangles(indices, members, new Set())).toBe(indices);
-    expect(compactHiddenTriangles(indices, members, new Set([9]))).toBe(indices);
-    expect(compactHiddenTriangles(indices, undefined, new Set([1]))).toBe(indices);
+  it('keeps everything when nothing matches or the tile has no member channel', () => {
+    expect(run(members, [])).toEqual([...indices]);
+    expect(run(members, [9])).toEqual([...indices]);
+    expect(run(undefined, [1])).toEqual([...indices]);
   });
 
-  it('never hides a vertex without a member (the 0xffffffff sentinel of a triangle no input triangle reached)', () => {
+  it('never hides a vertex without a member (the 0xffffffff sentinel)', () => {
     const sentinel = new Uint32Array([0xffffffff, 0xffffffff, 0xffffffff]);
-    expect(compactHiddenTriangles(new Uint32Array([0, 1, 2]), sentinel, new Set([0]))).toHaveLength(3);
+    const out = new Uint32Array(3);
+    expect(compactHiddenTriangles(new Uint32Array([0, 1, 2]), sentinel, new Set([0]), out)).toBe(3);
   });
 });

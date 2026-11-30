@@ -24,28 +24,23 @@ export function hiddenKey(hidden: ReadonlySet<number>): string {
 }
 
 /**
- * `indices` without the triangles whose first vertex belongs to a hidden member (the encoder gives every vertex exactly one member, so
- * the three corners of a triangle agree). The same array when nothing is removed; a tile without a member channel is never hideable.
+ * Writes `indices` without the triangles whose first vertex belongs to a hidden member into `out` (the encoder gives every vertex exactly one
+ * member, so the three corners of a triangle agree) and returns how many index values it wrote. `out` may be the array `indices` was read
+ * from only when `indices` is a separate copy. A tile without a member channel is never hideable (everything is written).
  */
-export function compactHiddenTriangles(indices: Uint32Array, members: Uint32Array | undefined, hidden: ReadonlySet<number>): Uint32Array {
-  if (members === undefined || hidden.size === 0) return indices;
-  let kept = 0;
-  const keep = new Uint8Array(indices.length / 3);
-  for (let t = 0; t < keep.length; t += 1) {
-    if (!hidden.has(members[indices[t * 3] ?? 0] ?? -1)) {
-      keep[t] = 1;
-      kept += 1;
-    }
-  }
-  if (kept === keep.length) return indices;
-  const out = new Uint32Array(kept * 3);
+export function compactHiddenTriangles(
+  indices: Uint32Array,
+  members: Uint32Array | undefined,
+  hidden: ReadonlySet<number>,
+  out: Uint32Array,
+): number {
   let at = 0;
-  for (let t = 0; t < keep.length; t += 1) {
-    if (keep[t] === 1) {
-      out[at++] = indices[t * 3] ?? 0;
-      out[at++] = indices[t * 3 + 1] ?? 0;
-      out[at++] = indices[t * 3 + 2] ?? 0;
-    }
+  for (let t = 0; t < indices.length; t += 3) {
+    const first = indices[t] ?? 0;
+    if (members !== undefined && hidden.has(members[first] ?? -1)) continue;
+    out[at++] = first;
+    out[at++] = indices[t + 1] ?? 0;
+    out[at++] = indices[t + 2] ?? 0;
   }
-  return out;
+  return at;
 }

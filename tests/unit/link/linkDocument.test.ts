@@ -141,13 +141,54 @@ describe('link_document tiling', () => {
     expect(port.calls).toHaveLength(1);
     expect(port.calls[0]!.input.colors[0]).toBe(0x336699);
     expect(port.calls[0]!.input.indices.length).toBe((LINK_TILE_THRESHOLD + 1) * 3);
-    // the member channel: one id per triangle, the position of the source entity in the main component's order
-    const members = port.calls[0]!.input.members!;
-    const main = result.document.components[result.document.links![data.linkId]!.componentId]!;
-    expect(members).toHaveLength(LINK_TILE_THRESHOLD + 1);
-    expect(members.reduce((a, b) => Math.max(a, b), 0)).toBeLessThan(main.order.length);
-    expect(members[0]).toBe(0);
     expect(result.summary).toContain('tiled into 3 tiles');
+  });
+
+  /** The source entity name of every triangle, read back through the member channel and the link's main component order. */
+  const namesByTriangle = (members: Uint32Array, doc: CadDocument, linkId: string): string[] => {
+    const main = doc.components[doc.links![linkId]!.componentId]!;
+    const nameOf = (member: number): string => {
+      const entity = main.entities[main.order[member]!]!;
+      return entity.kind === 'mesh' && entity.asset?.triangles === LINK_TILE_THRESHOLD + 1 ? 'big' : 'lost';
+    };
+    return Array.from(members, nameOf);
+  };
+
+  it('feeds the member channel: each entity triangle range carries its position in the main component order', () => {
+    const port = fakeTilePort();
+    const ctx = linkContext({ meshTiles: port });
+    const result = execute(host(), 'link_document', { name: 'Big', ...big(ctx, 2) }, ctx);
+    const { linkId } = result.data as { linkId: string };
+    const members = port.calls[0]!.input.members!;
+    expect(members).toHaveLength(LINK_TILE_THRESHOLD + 3);
+    const names = namesByTriangle(members, result.document, linkId);
+    expect([names[0], names[LINK_TILE_THRESHOLD], names[LINK_TILE_THRESHOLD + 1], names[LINK_TILE_THRESHOLD + 2]]).toEqual([
+      'big',
+      'big',
+      'lost',
+      'lost',
+    ]);
+    expect(members[LINK_TILE_THRESHOLD]).toBe(members[0]);
+    expect(members[LINK_TILE_THRESHOLD + 1]).not.toBe(members[LINK_TILE_THRESHOLD + 2]);
+    expect(new Set(members).size).toBe(3);
+  });
+
+  it('refresh_link renumbers the members when the source order changes', () => {
+    const port = fakeTilePort();
+    const ctx = linkContext({ meshTiles: port });
+    const text = assetSourceText(ctx.assets, LINK_TILE_THRESHOLD + 1, 2);
+    const first = execute(host(), 'link_document', { name: 'Big', text }, ctx);
+    const { linkId } = first.data as { linkId: string };
+    const swapped = deserializeDocument(text);
+    const reordered = serializeDocument({ ...swapped, order: [...swapped.order].reverse() });
+    const refreshed = execute(first.document, 'refresh_link', { linkId, text: reordered }, ctx);
+    expect(refreshed.rejected).toBeUndefined();
+    expect(port.calls).toHaveLength(2);
+    const before = port.calls[0]!.input.members!;
+    const after = port.calls[1]!.input.members!;
+    expect(Array.from(after)).not.toEqual(Array.from(before));
+    const names = namesByTriangle(after, refreshed.document, linkId);
+    expect([names[0], names[names.length - 1]]).toEqual(['lost', 'big']);
   });
 
   it('links untiled with LINK_UNTILED when no port is installed', () => {

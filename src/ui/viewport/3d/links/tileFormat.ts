@@ -55,7 +55,7 @@ export function decodeTile(buffer: ArrayBuffer): DecodedTile {
   return { positions, indices, colors, members };
 }
 
-/** Bytes of a decoded tile (f32 positions + f32 colours + u32 indices + u32 members when present). */
+/** Bytes of a decoded tile (f32 positions + f32 colours + u32 indices + u32 members when present). Excludes the one extra index copy `tileMemberMesh` keeps once a member of the tile has been hidden. */
 export function tileGpuBytes(tile: DecodedTile): number {
   return tile.positions.byteLength + tile.colors.byteLength + tile.indices.byteLength + (tile.members?.byteLength ?? 0);
 }
