@@ -113,7 +113,7 @@ const NATIVE = `Native solvers and file tools (run where the document lives: --d
                               (influence + dense LU, faer; up to 20000 panels)  [timeoutS=600 verify=true]
   pack OUT.zip [--doc FILE] [--with-scans]   the document + the point-cloud assets it references as one zip (pack and go);
                               unpack ARCHIVE.zip [--to FILE] [--store DIR] [--force]  installs the assets on this machine (sha256 checked)
-  pack OUT.llullz [--doc FILE] [--fea-store DIR]   "Save with results": the document + the FE / CFD result artifacts it references (content-hash
+  pack OUT.llullz [--doc FILE] [--with-results] [--fea-store DIR] [--max-bytes N] [--max-entries N]   "Save with results": the document + the FE / CFD result artifacts it references (content-hash
                               verified, deterministic zip); unpack X.llullz [--to FILE] [--force] restores them into $LLULL_FEA_CACHE and writes the .llull
   scan import FILE [sourceUnit=mm columns=xyzi …]   point cloud (E57 / LAS / LAZ / PLY / XYZ / PTS / CSV) -> native llull-compute octree
                               asset in $LLULL_SCAN_CACHE (~/.llull/cache/pointcloud); prints assetKey; then attach_point_cloud

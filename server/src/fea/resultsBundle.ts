@@ -19,17 +19,19 @@ import { isRecord } from '@lib/isRecord';
 import { zipStore, type ZipEntry } from '@lib/zip';
 import { unzip } from '@lib/zipRead';
 import { packZipProblem } from '../scan/scanPackZip';
-import { renameWithRetry } from '../writeFileAtomic';
+import { renameWithRetry, writeFileKeepingBackup } from '../writeFileAtomic';
 import { sha256Hex } from '../sha256';
-import type { FeArtifactStore } from './artifactStore';
+import { type FeArtifactCache, type FeArtifactStore, isArtifact } from './artifactStore';
 
 const LLULLZ_VERSION = 1;
 const DOCUMENT_ENTRY = 'document.llull';
 const MANIFEST_ENTRY = 'llullz.json';
 const ARTIFACT_PATH = /^artifacts\/([0-9a-f]{64})\.json\.gz$/;
 const HASH = /^[0-9a-f]{64}$/;
-/** Document keys whose value is the content hash of a cache artifact (mesh, results, topology field, explicit result). */
-const ARTIFACT_KEYS: ReadonlySet<string> = new Set(['meshHash', 'resultsHash', 'fieldHash', 'artifactHash']);
+/**
+ * Document keys whose value is the content hash of a cache artifact (mesh, results, topology field, explicit result).
+ * The walk is by key name over the whole document (no typed paths): a lookalike key only adds a hash the cache lacks, listed in `missing`. */
+const ARTIFACT_KEYS: ReadonlySet<string> = new Set(['meshHash', 'resultsHash', 'fieldHash', 'artifactHash', 'sourceResultsHash']);
 
 /** Caps of one bundle. The zip is built and read in memory without ZIP64. */
 const DEFAULT_MAX_BYTES = 1 << 30;
@@ -38,6 +40,7 @@ const DEFAULT_MAX_ENTRIES = 4096;
 const MAX_EXPANSION_RATIO = 100;
 const RATIO_SLACK_BYTES = 1 << 20;
 const GZIP_LEVEL = 6;
+const GZIP_OS_UNIX = 3;
 
 type BundleFailureCode =
   | 'LLZ_DOCUMENT_UNREADABLE'
@@ -96,6 +99,13 @@ export function referencedArtifactHashes(documentJson: unknown): string[] {
   return [...found].sort();
 }
 
+/** gzip with the header OS byte fixed (Node writes the platform's), so the entry does not depend on the OS; the deflate stream is the zlib build's. */
+function gzipDeterministic(text: string): Buffer {
+  const gz = gzipSync(text, { level: GZIP_LEVEL });
+  gz[9] = GZIP_OS_UNIX;
+  return gz;
+}
+
 function parsedDocument(text: string): unknown {
   deserializeDocument(text, { kernel: getGeometryKernel() });
   return JSON.parse(text);
@@ -126,13 +136,25 @@ export function writeResultsBundle(options: BundleOptions): BundleResult {
   const artifacts: BundledArtifact[] = [];
   const missing: string[] = [];
   let total = documentBytes.length;
-  for (const hash of hashes) {
-    const artifact = options.store.getAny(hash);
+  const aliases: { key: string; hash: string }[] = [];
+  const bundled = new Set<string>();
+  for (const reference of hashes) {
+    const artifact = options.store.getAny(reference);
     if (artifact === null) {
-      missing.push(hash);
+      missing.push(reference);
       continue;
     }
-    const gz = gzipSync(canonicalJson(artifact), { level: GZIP_LEVEL });
+    const text = canonicalJson(artifact);
+    const hash = sha256Hex(text);
+    const aliased = hash !== reference && existsSync(path.join(options.store.directory, `${reference}.ref`));
+    if (hash !== reference && !aliased) {
+      missing.push(reference);
+      continue;
+    }
+    if (aliased) aliases.push({ key: reference, hash });
+    if (bundled.has(hash)) continue;
+    bundled.add(hash);
+    const gz = gzipDeterministic(text);
     total += gz.length;
     if (total > maxBytes) return fail('LLZ_TOO_LARGE', `the bundle would exceed ${maxBytes} bytes; raise --max-bytes`);
     entries.push({ name: `artifacts/${hash}.json.gz`, data: gz });
@@ -144,6 +166,7 @@ export function writeResultsBundle(options: BundleOptions): BundleResult {
     version: LLULLZ_VERSION,
     document: { name: DOCUMENT_ENTRY, bytes: documentBytes.length, sha256: documentSha256 },
     artifacts,
+    aliases,
     missing,
   });
   entries.unshift({ name: MANIFEST_ENTRY, data: Buffer.from(manifest) });
@@ -163,7 +186,7 @@ export interface OpenBundleOptions {
   readonly archive: string;
   /** Where the document file is written. */
   readonly documentOut: string;
-  readonly store: FeArtifactStore;
+  readonly store: FeArtifactCache;
   readonly maxBytes?: number;
   readonly maxEntries?: number;
   readonly overwrite?: boolean;
@@ -181,8 +204,31 @@ export type OpenBundleResult =
 
 interface Manifest {
   readonly documentSha256: string;
+  readonly documentBytes: number;
   readonly artifacts: readonly BundledArtifact[];
+  readonly aliases: readonly { readonly key: string; readonly hash: string }[];
   readonly missing: readonly string[];
+}
+
+const isHash = (value: unknown): value is string => typeof value === 'string' && HASH.test(value);
+
+function readArtifactEntries(list: readonly unknown[]): BundledArtifact[] | string {
+  const artifacts: BundledArtifact[] = [];
+  const seen = new Set<string>();
+  for (const item of list) {
+    if (
+      !isRecord(item) ||
+      !isHash(item['hash']) ||
+      !isHash(item['sha256']) ||
+      typeof item['bytes'] !== 'number' ||
+      typeof item['kind'] !== 'string'
+    )
+      return 'llullz.json holds a malformed artifact entry';
+    if (seen.has(item['hash'])) return `llullz.json lists the artifact ${item['hash']} twice`;
+    seen.add(item['hash']);
+    artifacts.push({ hash: item['hash'], kind: item['kind'], bytes: item['bytes'], sha256: item['sha256'] });
+  }
+  return artifacts;
 }
 
 function readManifest(data: Uint8Array): Manifest | string {
@@ -195,27 +241,23 @@ function readManifest(data: Uint8Array): Manifest | string {
   if (!isRecord(value) || value['format'] !== 'llullz' || value['version'] !== LLULLZ_VERSION)
     return `llullz.json is not llullz version ${LLULLZ_VERSION}`;
   const document = value['document'];
-  if (!isRecord(document) || typeof document['sha256'] !== 'string' || !HASH.test(document['sha256']))
-    return 'llullz.json has no document hash';
-  const list = value['artifacts'];
-  const missing = value['missing'];
-  if (!Array.isArray(list) || !Array.isArray(missing) || !missing.every((h) => typeof h === 'string' && HASH.test(h)))
+  if (!isRecord(document) || !isHash(document['sha256']) || !Number.isInteger(document['bytes']))
+    return 'llullz.json has no document hash / size';
+  const { artifacts: list, aliases, missing } = value;
+  if (!Array.isArray(list) || !Array.isArray(aliases) || !Array.isArray(missing) || !missing.every(isHash))
     return 'llullz.json has no artifact list';
-  const artifacts: BundledArtifact[] = [];
-  for (const item of list) {
-    if (
-      !isRecord(item) ||
-      typeof item['hash'] !== 'string' ||
-      !HASH.test(item['hash']) ||
-      typeof item['sha256'] !== 'string' ||
-      !HASH.test(item['sha256']) ||
-      typeof item['bytes'] !== 'number' ||
-      typeof item['kind'] !== 'string'
-    )
-      return 'llullz.json holds a malformed artifact entry';
-    artifacts.push({ hash: item['hash'], kind: item['kind'], bytes: item['bytes'], sha256: item['sha256'] });
+  const artifacts = readArtifactEntries(list);
+  if (typeof artifacts === 'string') return artifacts;
+  const names = new Set(artifacts.map((a) => a.hash));
+  const keys = new Set<string>();
+  const pairs: { key: string; hash: string }[] = [];
+  for (const alias of aliases) {
+    if (!isRecord(alias) || !isHash(alias['key']) || !isHash(alias['hash']) || !names.has(alias['hash']) || keys.has(alias['key']))
+      return 'llullz.json holds a malformed alias entry';
+    keys.add(alias['key']);
+    pairs.push({ key: alias['key'], hash: alias['hash'] });
   }
-  return { documentSha256: document['sha256'], artifacts, missing: missing as string[] };
+  return { documentSha256: document['sha256'], documentBytes: Number(document['bytes']), artifacts, aliases: pairs, missing };
 }
 
 /** The entry count the end-of-central-directory record declares, or null when there is none (the structural check names that). */
@@ -225,8 +267,8 @@ function declaredEntryCount(bytes: Uint8Array): number | null {
   return null;
 }
 
-/** The artifact of one gzip entry if its canonical text hashes to `hash`, else a reason. Output is capped at `limit` bytes. */
-function verifiedArtifact(gz: Uint8Array, hash: string, limit: number): { readonly text: string } | string {
+/** The artifact of one gzip entry if its canonical text hashes to `hash`, else a reason. Inflating stops at `limit` bytes. */
+function verifiedArtifact(gz: Uint8Array, hash: string, limit: number): { readonly text: string; readonly kind: string } | string {
   let text: Buffer;
   try {
     text = gunzipSync(gz, { maxOutputLength: Math.max(limit, 1) });
@@ -241,10 +283,11 @@ function verifiedArtifact(gz: Uint8Array, hash: string, limit: number): { readon
   } catch {
     return 'is not JSON';
   }
-  return sha256Hex(canonicalJson(parsed)) === hash ? { text: text.toString('utf8') } : 'does not hash to its name (tampered or damaged)';
+  if (sha256Hex(canonicalJson(parsed)) !== hash) return 'does not hash to its name (tampered or damaged)';
+  return isArtifact(parsed) ? { text: text.toString('utf8'), kind: parsed.kind } : 'is not a known artifact kind';
 }
 
-/** Reads the archive's entries after the structural, count and size caps. */
+/** Reads the archive's entries after the structural, count and size caps. Peak memory is the archive plus its entries (about twice the file) and then one inflated artifact. */
 function readEntries(options: OpenBundleOptions): ZipEntry[] | BundleFailure {
   const maxBytes = options.maxBytes ?? DEFAULT_MAX_BYTES;
   const maxEntries = options.maxEntries ?? DEFAULT_MAX_ENTRIES;
@@ -263,16 +306,14 @@ function readEntries(options: OpenBundleOptions): ZipEntry[] | BundleFailure {
   }
 }
 
-/**
- * Restores a bundle: verifies every entry, puts the artifacts into the cache, writes the document file byte for byte.
- * @failure not a zip / unexpected entry / bad manifest / entry the manifest lacks -> LLZ_INVALID; an entry or the document whose sha256 differs from the
- *   manifest, or an artifact whose canonical text does not hash to its name -> LLZ_CHECKSUM (the artifact is named); over the caps -> LLZ_TOO_LARGE /
- *   LLZ_TOO_MANY_ENTRIES / LLZ_EXPANSION; `documentOut` exists -> LLZ_EXISTS. The cache and the target are untouched on failure (all verified before the first write).
- */
-export function openResultsBundle(options: OpenBundleOptions): OpenBundleResult {
-  const entries = readEntries(options);
-  if (!Array.isArray(entries)) return entries;
-  const maxBytes = options.maxBytes ?? DEFAULT_MAX_BYTES;
+interface VerifiedBundle {
+  readonly manifest: Manifest;
+  readonly documentBytes: Uint8Array;
+  readonly verified: readonly { readonly hash: string; readonly text: string }[];
+}
+
+/** Every check of an opened archive, with no write: names, manifest, document, references, entry hashes, kinds and the expansion caps. */
+function verifyBundle(entries: readonly ZipEntry[], maxBytes: number): VerifiedBundle | BundleFailure {
   const byName = new Map(entries.map((entry) => [entry.name, entry.data]));
   const unexpected = entries.find((e) => e.name !== DOCUMENT_ENTRY && e.name !== MANIFEST_ENTRY && !ARTIFACT_PATH.test(e.name));
   if (unexpected !== undefined) return fail('LLZ_INVALID', `the archive holds the unexpected entry ${unexpected.name.slice(0, 80)}`);
@@ -282,18 +323,26 @@ export function openResultsBundle(options: OpenBundleOptions): OpenBundleResult 
     return fail('LLZ_INVALID', 'the archive has no llullz.json / document.llull');
   const manifest = readManifest(manifestBytes);
   if (typeof manifest === 'string') return fail('LLZ_INVALID', manifest);
-  if (sha256Hex(documentBytes) !== manifest.documentSha256) return fail('LLZ_CHECKSUM', 'document.llull does not match its sha256');
+  if (documentBytes.length !== manifest.documentBytes || sha256Hex(documentBytes) !== manifest.documentSha256)
+    return fail('LLZ_CHECKSUM', 'document.llull does not match its sha256');
+  let references: string[];
   try {
-    deserializeDocument(Buffer.from(documentBytes).toString('utf8'), { kernel: getGeometryKernel() });
+    const text = Buffer.from(documentBytes).toString('utf8');
+    deserializeDocument(text, { kernel: getGeometryKernel() });
+    references = referencedArtifactHashes(JSON.parse(text));
   } catch {
     return fail('LLZ_INVALID', 'document.llull is not a llull document');
   }
   const listed = new Set(manifest.artifacts.map((a) => `artifacts/${a.hash}.json.gz`));
   const stray = entries.find((e) => ARTIFACT_PATH.test(e.name) && !listed.has(e.name));
   if (stray !== undefined) return fail('LLZ_INVALID', `${stray.name} is not listed in llullz.json`);
-  if (existsSync(options.documentOut) && options.overwrite !== true)
-    return fail('LLZ_EXISTS', `${options.documentOut} exists; pass --force to replace it`);
-  const verified: { readonly hash: string; readonly text: string }[] = [];
+  const referenced = new Set(references);
+  const aliasTargets = new Set(manifest.aliases.map((a) => a.hash));
+  const unreferenced = manifest.artifacts.find((a) => !referenced.has(a.hash) && !aliasTargets.has(a.hash));
+  const strayAlias = manifest.aliases.find((a) => !referenced.has(a.key));
+  if (unreferenced !== undefined || strayAlias !== undefined)
+    return fail('LLZ_INVALID', `llullz.json names ${unreferenced?.hash ?? strayAlias?.key ?? ''}, which the document does not reference`);
+  const verified: { hash: string; text: string }[] = [];
   let expanded = 0;
   let archived = 0;
   for (const artifact of manifest.artifacts) {
@@ -302,29 +351,56 @@ export function openResultsBundle(options: OpenBundleOptions): OpenBundleResult 
     if (gz === undefined) return fail('LLZ_INVALID', `the archive lacks ${name}`);
     if (gz.length !== artifact.bytes || sha256Hex(gz) !== artifact.sha256)
       return fail('LLZ_CHECKSUM', `${name} does not match its sha256 (tampered or damaged)`);
-    const result = verifiedArtifact(gz, artifact.hash, maxBytes - expanded);
-    if (typeof result === 'string') return fail(result.startsWith('expands') ? 'LLZ_EXPANSION' : 'LLZ_CHECKSUM', `${name} ${result}`);
-    expanded += Buffer.byteLength(result.text);
     archived += gz.length;
-    if (expanded > Math.min(maxBytes, archived * MAX_EXPANSION_RATIO + RATIO_SLACK_BYTES))
-      return fail(
-        'LLZ_EXPANSION',
-        `${name}: the artifacts expand more than ${MAX_EXPANSION_RATIO}x (or past ${maxBytes} bytes): refused as a zip bomb`,
-      );
+    const limit = Math.min(maxBytes - expanded, archived * MAX_EXPANSION_RATIO + RATIO_SLACK_BYTES - expanded);
+    const bomb = `${name} expands more than ${MAX_EXPANSION_RATIO}x (or past ${maxBytes} bytes): refused as a zip bomb`;
+    if (limit <= 0) return fail('LLZ_EXPANSION', bomb);
+    const result = verifiedArtifact(gz, artifact.hash, limit);
+    if (typeof result === 'string') {
+      if (result.startsWith('expands')) return fail('LLZ_EXPANSION', bomb);
+      return fail(result.startsWith('is not a known') ? 'LLZ_INVALID' : 'LLZ_CHECKSUM', `${name} ${result}`);
+    }
+    if (result.kind !== artifact.kind) return fail('LLZ_INVALID', `${name} is a ${result.kind}, the manifest says ${artifact.kind}`);
+    expanded += Buffer.byteLength(result.text);
     verified.push({ hash: artifact.hash, text: result.text });
   }
+  return { manifest, documentBytes, verified };
+}
+
+/**
+ * Restores a bundle: verifies every entry, puts the artifacts into the cache, writes the document file (atomically; `--force` keeps a `.bak`).
+ * @failure not a zip / unexpected entry / bad manifest / entry the manifest lacks / artifact of an unknown kind, of another kind than the manifest says or
+ *   that the document does not reference -> LLZ_INVALID; an entry or the document whose sha256 differs from the manifest, or an artifact whose canonical text
+ *   does not hash to its name -> LLZ_CHECKSUM (the artifact is named); over the caps -> LLZ_TOO_LARGE / LLZ_TOO_MANY_ENTRIES / LLZ_EXPANSION (inflating stops at
+ *   the cap); `documentOut` exists -> LLZ_EXISTS. The cache and the target are untouched on failure of a check (all verified before the first write).
+ */
+export function openResultsBundle(options: OpenBundleOptions): OpenBundleResult {
+  const entries = readEntries(options);
+  if (!Array.isArray(entries)) return entries;
+  if (existsSync(options.documentOut) && options.overwrite !== true)
+    return fail('LLZ_EXISTS', `${options.documentOut} exists; pass --force to replace it`);
+  const checked = verifyBundle(entries, options.maxBytes ?? DEFAULT_MAX_BYTES);
+  if ('ok' in checked) return checked;
   const restored: string[] = [];
   const alreadyPresent: string[] = [];
-  for (const { hash, text } of verified) {
-    if (options.store.getAny(hash) !== null) {
-      alreadyPresent.push(hash);
-      continue;
+  try {
+    for (const { hash, text } of checked.verified) {
+      if (options.store.getAny(hash) !== null) {
+        alreadyPresent.push(hash);
+        continue;
+      }
+      const stored = options.store.put(JSON.parse(text) as Parameters<FeArtifactStore['put']>[0]);
+      if (stored !== hash) return fail('LLZ_CHECKSUM', `artifacts/${hash}.json.gz stored under ${stored}: refused`);
+      restored.push(hash);
     }
-    const stored = options.store.put(JSON.parse(text) as Parameters<FeArtifactStore['put']>[0]);
-    if (stored !== hash) return fail('LLZ_CHECKSUM', `artifacts/${hash}.json.gz stored under ${stored}: refused`);
-    restored.push(hash);
+    for (const { key, hash } of checked.manifest.aliases) if (options.store.getAny(key) === null) options.store.alias(key, hash);
+    mkdirSync(path.dirname(path.resolve(options.documentOut)), { recursive: true });
+    writeFileKeepingBackup(options.documentOut, Buffer.from(checked.documentBytes).toString('utf8'));
+  } catch (error) {
+    return fail(
+      'LLZ_INVALID',
+      `writing the cache or ${options.documentOut} failed: ${error instanceof Error ? error.message : 'unknown error'}`,
+    );
   }
-  mkdirSync(path.dirname(path.resolve(options.documentOut)), { recursive: true });
-  writeFileSync(options.documentOut, documentBytes);
-  return { ok: true, documentOut: options.documentOut, restored, alreadyPresent, missing: manifest.missing };
+  return { ok: true, documentOut: options.documentOut, restored, alreadyPresent, missing: checked.manifest.missing };
 }

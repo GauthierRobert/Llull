@@ -5,7 +5,7 @@
  */
 
 import path from 'node:path';
-import { defaultFeArtifactStore, createFeArtifactStore } from '../fea/artifactStore';
+import { createFeArtifactStore, feaCacheDir } from '../fea/artifactStore';
 import { type BundleResult, type OpenBundleResult, openResultsBundle, writeResultsBundle } from '../fea/resultsBundle';
 import { packDocument, unpackDocument } from '../scan/scanPack';
 import { scanCacheDir } from '../scan/scanStore';
@@ -52,9 +52,13 @@ function printBundle(result: BundleResult | OpenBundleResult, say: (value: unkno
   return OK;
 }
 
-/** `.llullz` (or --with-results): the document with its FE / CFD result artifacts (docs/aerospace/05-fea-cae-handoff §6 "Save with results"). */
+/** `.llullz` (or --with-results; exit 1 with `LLZ_*` on a refusal): the document with its FE / CFD result artifacts (docs/aerospace/05-fea-cae-handoff §6 "Save with results"). */
 function runBundleCli(args: ParsedArgv, file: string, io: PackCliIo, say: (value: unknown, text: string) => void): number {
   const verb = args.positionals[0];
+  if (booleanFlag(args, 'with-scans')) {
+    io.stderr('--with-scans packs the point-cloud zip; a .llullz / --with-results bundle carries result artifacts: run them separately.');
+    return USAGE;
+  }
   const maxBytes = maxBytesOf(args);
   const maxEntriesRaw = stringFlag(args, 'max-entries');
   const maxEntries = maxEntriesRaw === undefined ? undefined : Number(maxEntriesRaw);
@@ -63,7 +67,7 @@ function runBundleCli(args: ParsedArgv, file: string, io: PackCliIo, say: (value
     return USAGE;
   }
   const feaStore = stringFlag(args, 'fea-store');
-  const store = feaStore !== undefined ? createFeArtifactStore(path.resolve(feaStore)) : defaultFeArtifactStore();
+  const store = createFeArtifactStore(feaStore !== undefined ? path.resolve(feaStore) : feaCacheDir({ ...process.env, ...io.env }));
   const caps = { ...(maxBytes !== undefined ? { maxBytes } : {}), ...(maxEntries !== undefined ? { maxEntries } : {}) };
   if (verb === 'pack')
     return printBundle(writeResultsBundle({ document: cliTarget(args, io.env).doc, out: file, store, ...caps }), say, io);

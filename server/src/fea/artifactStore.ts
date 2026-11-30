@@ -105,7 +105,7 @@ class VerifiedArtifacts {
   }
 }
 
-function isArtifact(value: unknown): value is FeArtifact {
+export function isArtifact(value: unknown): value is FeArtifact {
   return (
     isRecord(value) &&
     (value['kind'] === 'fe_mesh' ||

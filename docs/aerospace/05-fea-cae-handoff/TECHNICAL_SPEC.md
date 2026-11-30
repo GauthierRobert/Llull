@@ -686,10 +686,10 @@ hashes), `document.llull` (the saved file byte for byte) and `artifacts/<hash>.j
 are the cache entries the document names under `meshHash`, `resultsHash`, `fieldHash`, `artifactHash` (incl. `fieldRefs[]`), re-hashed on the way in; one the cache lacks is
 reported in `missing` (the save still succeeds, the results read as missing there too). `llull unpack X.llullz [--to FILE] [--force] [--fea-store DIR]` verifies the
 whole archive before writing anything (structural zip check, closed entry set, manifest, entry sha256, canonical text hash == name), puts the artifacts into the cache
-(`$LLULL_FEA_CACHE`) and writes the `.llull` as saved. Refusals: `LLZ_CHECKSUM` (names the tampered artifact), `LLZ_INVALID`, `LLZ_TOO_LARGE` (default 1 GiB),
+(`$LLULL_FEA_CACHE`, unknown kinds and artifacts the document does not reference refused) and writes the `.llull` as saved (atomically, `--force` keeps a `.bak`). Refusals: `LLZ_CHECKSUM` (names the tampered artifact), `LLZ_INVALID`, `LLZ_TOO_LARGE` (default 1 GiB),
 `LLZ_TOO_MANY_ENTRIES` (default 4096), `LLZ_EXPANSION` (more than 100x or past the byte cap once inflated), `LLZ_EXISTS`, `LLZ_DOCUMENT_UNREADABLE`. A `.llullz` target
 (or `--with-results`) selects it; `.zip` stays the point-cloud pack. Not built: the desktop File menu entry (the desktop session binds one document path and lock; the
-CLI is the route), CFD artifacts held in `cfd/fileStore` (separate store), input-hash aliases (`<key>.ref`).
+CLI is the route), CFD artifacts held in `cfd/fileStore` (separate store). Input-hash aliases (`<key>.ref`) are bundled in the manifest (`aliases`). The archive is the same bytes per Node/zlib build (the gzip header OS byte is fixed, the deflate stream is the zlib build's); hashes are found by key name over the whole document, a lookalike key only lands in `missing`. Open holds the archive and its entries in memory (about twice the file, cap 1 GiB) plus one inflated artifact; inflating stops at the byte / 100x ratio cap.
 
 **Not built (05 backlog):** beams, `*DISTRIBUTING COUPLING` for CalculiX (shells, plane stress, midsurface, defeature,
 composite shells and the UI panels are built in FEA-REST part 3; BDF, OP2, VTU, `set_result_view`, `fea_import_results`, `fea_result_field` and the face map in part 2, below). Modal, buckling,
