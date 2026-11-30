@@ -9,10 +9,18 @@ import type { CadDocument } from '@core/model/types';
 import type { Vec3 } from '@core/model/vectors';
 import type { Inertia3 } from '@dynamics/flight/controller';
 import type { FlightMetrics } from '@dynamics/flight/flightMetrics';
-import { displacedWeightTorque, hingeReaction, pivotedMassProperties, turn, type HingeRuntime } from '@dynamics/flight/pivotMass';
+import {
+  displacedWeightTorque,
+  hingeReaction,
+  inertiaWithoutWings,
+  pivotedMassProperties,
+  turn,
+  type HingeRuntime,
+} from '@dynamics/flight/pivotMass';
 import { createMujocoPhysics } from '@physics-mujoco/mujocoPhysics';
 import { expectNoOp } from '../../helpers/expectNoOp';
-import { airframe, flightData, G, step } from './flightFixture';
+import { flightDocument } from '@dynamics/flight/document';
+import { airframe, flightData, G, glider, rotorParams, step } from './flightFixture';
 
 beforeAll(async () => setPhysicsEngine(await createMujocoPhysics()));
 afterAll(() => setPhysicsEngine(null));
@@ -99,11 +107,33 @@ describe('hingeReaction', () => {
   });
 });
 
-describe('displacedWeightTorque', () => {
-  it('is m (c(δ) - c(0)) × g about the modelled centre of mass (world axes, level)', () => {
-    // wing centre 1 m on +x: at 90° it is at (0, 0, -1): shift (-1, 0, -1), weight (0, 0, -2G): torque (0, -2G · 1... ) = m s × g = 2 (-1, 0, -1) × (0, 0, -G)
-    near(displacedWeightTorque(hinge, 90, [1, 0, 0, 0], [0, 0, -G]), [0, -2 * G, 0]);
-    near(displacedWeightTorque(hinge, 0, [1, 0, 0, 0], [0, 0, -G]), [0, 0, 0]);
+describe('displacedWeightTorque (specific force g - a)', () => {
+  it('is m (c(δ) - c(0)) × (g - a) about the modelled centre of mass: the weight when supported, zero in free fall', () => {
+    // wing centre 1 m on +x: at 90° it is at (0, 0, -1): shift (-1, 0, -1): 2 (-1, 0, -1) × (0, 0, -G)
+    near(displacedWeightTorque(hinge, 90, [1, 0, 0, 0], [0, 0, -G], [0, 0, 0]), [0, -2 * G, 0]);
+    near(displacedWeightTorque(hinge, 0, [1, 0, 0, 0], [0, 0, -G], [0, 0, 0]), [0, 0, 0]);
+    near(displacedWeightTorque(hinge, 90, [1, 0, 0, 0], [0, 0, -G], [0, 0, -G]), [0, 0, 0]);
+    near(displacedWeightTorque(hinge, 90, [1, 0, 0, 0], [0, 0, -G], [0, 0, 2]), [0, -2 * (G + 2), 0]);
+  });
+
+  it('a wing that leaves no positive-definite body inertia is detected', () => {
+    const big: Inertia3 = [
+      [5, 0, 0],
+      [0, 5, 0],
+      [0, 0, 5],
+    ];
+    expect(inertiaWithoutWings(big, [hinge])?.[1]).toEqual([0, 5 - 2.2, 0]);
+    expect(inertiaWithoutWings(vehicleInertia, [hinge])).toBeNull();
+    expect(
+      inertiaWithoutWings(
+        [
+          [-1, 0, 0],
+          [0, 1, 0],
+          [0, 0, 1],
+        ],
+        [],
+      ),
+    ).toBeNull();
   });
 });
 
@@ -219,20 +249,63 @@ describe('pivoting wing in run_flight', () => {
     expect(shift[0]).toBeCloseTo((100 * -0.5 * (Math.cos((10 * Math.PI) / 180) - 1)) / 1e5, 9);
   });
 
-  it('the weight of the displaced wing torques the vehicle: ω_y = m g s_x t / J (still air, 5° commanded at t = 0; 0.1 s keeps the fall speed, hence the aero moment, negligible: within 3 %)', () => {
+  it('free fall: the displaced wing mass weighs nothing, no torque (ω ≈ 0)', () => {
+    const doc = pivoting(1e3, [0, 0, -G], 2e3);
+    const metrics = fly(doc, { durationS: 0.1, setpoints: [{ t: 0, pivotDeg: { w: 5 } }] }, { detail: 'series', sampleRate: 1000 });
+    const series = (metrics as unknown as { series: { bodyRateDegS: number[][] } }).series;
+    expect(Math.abs((series.bodyRateDegS.at(-1) as number[])[1] as number)).toBeLessThan(2e-4);
+  });
+
+  it('supported (rotor thrust = weight, a ≈ 0): ω_y = m g s_x t / J within 3 % (5° commanded at t = 0)', () => {
     const inertia = 2e3;
-    const doc = pivoting(1e3, [0, 0, -G], inertia);
+    const massKg = 1e3;
+    // static thrust ct ρ n² D⁴ = M g with ct 0.1, D 1 m, ρ 1.225
+    const rpm = 60 * Math.sqrt((massKg * G) / (0.1 * 1.225));
+    const doc = step(
+      pivoting(massKg, [0, 0, -G], inertia),
+      'add_rotor',
+      rotorParams({ id: 'r', rpm, diameter: 1, thrustCoefficient: 0.1 }),
+    ).doc;
     const metrics = fly(
       doc,
       { durationS: 0.1, setpoints: [{ t: 0, pivotDeg: { w: 5 } }] },
       { detail: 'series', sampleRate: 1000, timestep: 0.0005 },
     );
-    const series = (metrics as unknown as { series: { times: number[]; bodyRateDegS: number[][] } }).series;
-    const last = series.bodyRateDegS.at(-1) as number[];
-    // pivot about -y: the wing centre 0.5 m behind the axis moves by +0.5 (1 - cos 5°) in x and by -0.5 sin 5° in z; torque about y = m g s_x
+    const series = (metrics as unknown as { series: { bodyRateDegS: number[][]; velocityMps: number[][] } }).series;
+    expect(Math.abs((series.velocityMps.at(-1) as number[])[2] as number)).toBeLessThan(1e-3);
     const sx = 0.5 * (1 - Math.cos((5 * Math.PI) / 180));
     const expected = ((100 * G * sx * 0.1) / inertia) * (180 / Math.PI);
+    const last = series.bodyRateDegS.at(-1) as number[];
     expect(Math.abs((last[1] as number) - expected) / Math.abs(expected)).toBeLessThan(0.03);
+  });
+
+  it('a servo start / stop is an impulse, not a load: peakAxialNm does not depend on dt, the impulse is reported apart', () => {
+    const doc = pivoting(1e5, [0, 0, 0], 1e6);
+    const run = (timestep: number): NonNullable<FlightMetrics['aero'][string]['hinge']> =>
+      fly(doc, { durationS: 1, setpoints: [{ t: 0 }, { t: 0.05, pivotDeg: { w: 5 } }], initialVelocity: [20, 0, 0] }, { timestep }).aero[
+        'w'
+      ]?.hinge as NonNullable<FlightMetrics['aero'][string]['hinge']>;
+    const coarse = run(0.001);
+    const fine = run(0.0005);
+    expect(Math.abs(coarse.peakAxialNm - fine.peakAxialNm) / fine.peakAxialNm).toBeLessThan(0.05);
+    expect(Math.abs(coarse.peakMomentNm - fine.peakMomentNm) / fine.peakMomentNm).toBeLessThan(0.05);
+    // 10 deg/s starting from rest: |Δδ̇| = 0.1745 rad/s times the axial inertia of the wing (I_axis = 1 + 100 · 0.25 = 26 kg·m² at pivot 0)
+    expect(fine.peakSlewImpulseNms).toBeGreaterThan(0.17 * 20);
+    expect(fine.peakSlewImpulseNms).toBeLessThan(0.18 * 30);
+    expect(fine.peakSlewImpulseTimeS).toBeGreaterThanOrEqual(0.05);
+  });
+
+  it('warns that the engine keeps the pivot-0 mass properties (FLT_PIVOT_INERTIA_NOT_COUPLED), only for a surface with a wing mass', () => {
+    const doc = pivoting(1e5, [0, 0, 0], 1e6);
+    expect(fly(doc, { durationS: 0.01 }).warnings.join(' ')).toContain("FLT_PIVOT_INERTIA_NOT_COUPLED: surface 'w'");
+  });
+
+  it('refuses a wing whose inertia terms leave the body inertia not positive definite', () => {
+    const doc = pivoting(1e5, [0, 0, 0], 100);
+    const defined = step(doc, 'define_flight_scenario', { body: 'frame', id: 's', durationS: 0.01 }).doc;
+    const result = execute(defined, 'run_flight', { scenario: 's' });
+    expect(result.data).toBeUndefined();
+    expect(result.summary).toContain('not positive definite');
   });
 
   it('is deterministic and leaves a surface without a wing mass untouched (no hinge in metrics or series)', () => {
@@ -255,5 +328,48 @@ describe('pivoting wing in run_flight', () => {
     const metrics = fly(without, { durationS: 0.05, initialVelocity: [20, 0, 0] }, { detail: 'series' });
     expect(metrics.aero['w']?.hinge).toBeUndefined();
     expect((metrics as unknown as { series: Record<string, unknown> }).series['hinge']).toBeUndefined();
+  });
+});
+
+describe('trim and load validation with a wing mass', () => {
+  it('trim_flight and linearize_flight flag the omitted displaced-weight torque (FLT_TRIM_PIVOT_MASS_IGNORED, pivotMassIgnored)', () => {
+    const base = glider('+x', 'wing');
+    const plain = execute(base, 'trim_flight', { scenario: 's', airspeedMps: 20, freeFlightPath: true }).data as {
+      pivotMassIgnored: boolean;
+      warnings: string[];
+    };
+    expect(plain.pivotMassIgnored).toBeUndefined();
+    const doc = step(base, 'set_pivot_wing_mass', {
+      surface: 'w',
+      massKg: 5,
+      centreOfMass: [-100, 0, 0],
+      axisPoint: [-150, 0, 0],
+      inertiaKgM2: [0.5, 0.1, 0.5],
+    }).doc;
+    const trimmed = execute(doc, 'trim_flight', { scenario: 's', airspeedMps: 20, freeFlightPath: true }).data as {
+      pivotMassIgnored: boolean;
+      warnings: string[];
+    };
+    expect(trimmed.pivotMassIgnored).toBe(true);
+    expect(trimmed.warnings.join(' ')).toContain('FLT_TRIM_PIVOT_MASS_IGNORED');
+    const linear = execute(doc, 'linearize_flight', { scenario: 's', airspeedMps: 20, freeFlightPath: true }).data as {
+      warnings: string[];
+    };
+    expect(linear.warnings.join(' ')).toContain('FLT_TRIM_PIVOT_MASS_IGNORED');
+  });
+
+  it('load validation rejects a negative mass, an extra key, a bad inertia and a wing mass on a surface without a servo', () => {
+    const raw = (): Record<string, unknown> => JSON.parse(JSON.stringify(pivoting(1e5, [0, 0, 0], 1e5))) as Record<string, unknown>;
+    const edit = (patch: (surface: Record<string, unknown>) => void): string => {
+      const copy = raw();
+      patch((copy['flight'] as { aeroSurfaces: Record<string, Record<string, unknown>> }).aeroSurfaces['w'] as Record<string, unknown>);
+      return flightDocument.validate(copy).join(' | ');
+    };
+    expect(flightDocument.validate(raw())).toEqual([]);
+    const body = (s: Record<string, unknown>): Record<string, unknown> => s['pivotBody'] as Record<string, unknown>;
+    expect(edit((s) => (body(s)['massKg'] = -1))).toContain('pivotBody');
+    expect(edit((s) => (body(s)['extra'] = 1))).toContain('pivotBody');
+    expect(edit((s) => (body(s)['inertiaKgM2'] = [1, -1, 1]))).toContain('pivotBody');
+    expect(edit((s) => (s['servo'] = null))).toContain('pivotBody: needs a pivot servo');
   });
 });

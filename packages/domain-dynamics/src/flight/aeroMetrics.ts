@@ -18,6 +18,9 @@ interface HingeMetrics {
   readonly peakMomentTimeS: number;
   readonly peakAxialNm: number;
   readonly peakAxialTimeS: number;
+  /** Largest angular impulse about the axis of a servo start / stop, (I_axis) |Δδ̇|, N·m·s: not in the peaks (the rate limiter is ideal). */
+  readonly peakSlewImpulseNms: number;
+  readonly peakSlewImpulseTimeS: number;
   /** The vehicle's mass, centre-of-mass shift and inertia with every pivoting wing at its final pivot angle. */
   readonly vehicleMassProperties: PivotedMassProperties;
 }
@@ -88,6 +91,8 @@ export function aeroMetrics(
               peakMomentTimeS: at(HINGE_AT + HINGE.peakMomentTime),
               peakAxialNm: at(HINGE_AT + HINGE.peakAxial),
               peakAxialTimeS: at(HINGE_AT + HINGE.peakAxialTime),
+              peakSlewImpulseNms: at(HINGE_AT + HINGE.peakSlewImpulse),
+              peakSlewImpulseTimeS: at(HINGE_AT + HINGE.peakSlewImpulseTime),
               vehicleMassProperties: total,
             },
           }),
@@ -101,6 +106,10 @@ export function aeroMetrics(
     if (postStall > 0)
       warnings.push(
         `FLT_AERO_POST_STALL: surface '${surface.id}' flew beyond its stall for ${((100 * postStall) / Math.max(1, physicsSteps)).toPrecision(3)} % of the steps (Viterna–Corrigan static curve, Cm held at the stall value)`,
+      );
+    if (hinge !== null)
+      warnings.push(
+        `FLT_PIVOT_INERTIA_NOT_COUPLED: surface '${surface.id}' has a pivoting wing mass: the engine and the controller keep the vehicle's pivot-0 mass properties and only the displaced-weight torque is fed back; the hinge loads include the inertial terms, the vehicle mass properties are reported, not integrated`,
       );
     if (stale)
       warnings.push(

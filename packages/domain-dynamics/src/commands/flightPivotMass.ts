@@ -23,7 +23,7 @@ export const setPivotWingMass = defineCommand({
     'weight of the displaced wing mass torques the vehicle about its modelled centre of mass, and every step the hinge reaction is computed from the wing alone (Newton-Euler: aero force and moment, gravity, linear and angular ' +
     'acceleration of the wing, gyroscopic and pivot-rate terms): aero[id].hinge has the last step, the peak force |F| N, moment |M| N·m and axial moment (what the pivot servo holds) with their times; detail "series" adds hinge[id].forceN / momentNm / axialMomentNm per sample (the load the vehicle exerts on the wing at the hinge, body axes). ' +
     "Quasi-static for the vehicle (FLT-D50): the flight controller and the physics engine keep the vehicle's pivot-0 inertia (only the gravity torque of the displaced mass is applied); the aero surface stays one lumped force at its moment centre; the whole surface is the pivoting wing. " +
-    'Replaces an earlier setting of the same surface. No limits are checked: hinge loads are reported, not judged.',
+    'The pivot servo is an ideal rate limiter: its start / stop impulse is not in the peaks, aero[id].hinge.peakSlewImpulseNms reports it (axial inertia x rate change). run_flight warns FLT_PIVOT_INERTIA_NOT_COUPLED, trim_flight / linearize_flight FLT_TRIM_PIVOT_MASS_IGNORED, and a wing whose inertia terms leave the body inertia not positive definite is refused. Replaces an earlier setting of the same surface. No limits are checked: hinge loads are reported, not judged.',
   params: z.object({
     surface: z.string().describe('Id of the aero surface (generate_aero_table id) with a pivot servo.'),
     massKg: z.number().positive().describe('Mass of the pivoting wing, kg. Must be smaller than the body mass (checked at run time).'),

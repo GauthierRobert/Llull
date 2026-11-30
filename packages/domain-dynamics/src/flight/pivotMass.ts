@@ -72,7 +72,7 @@ const offsetTerm = (mass: number, d: Vec3): Matrix => {
 function turnedInertia(axis: Vec3, deg: number, d: Vec3): Matrix {
   const columns: Vec3[] = [turn(axis, deg, [1, 0, 0]), turn(axis, deg, [0, 1, 0]), turn(axis, deg, [0, 0, 1])];
   return columns.reduce<Matrix>((sum, q, i) => {
-    const w = d[i] ?? 0;
+    const w = d[i] as number;
     return addM(sum, [scale3(q, w * q[0]), scale3(q, w * q[1]), scale3(q, w * q[2])]);
   }, ZERO);
 }
@@ -108,10 +108,33 @@ export function pivotedMassProperties(
   return { massKg, centreShiftM, inertia: addM(about, offsetTerm(massKg, centreShiftM), -1) };
 }
 
-/** Torque about the modelled centre of mass of the wing weights displaced from pivot 0 (world axes, N·m): Σ m R (c(δ) − c(0)) × g. */
-export function displacedWeightTorque(h: HingeRuntime, deg: number, orientation: Quaternion, gravity: Vec3): Vec3 {
+/**
+ * Torque about the modelled centre of mass of the wing mass displaced from pivot 0 (world axes, N·m): m R (c(δ) − c(0)) × (g − a), the
+ * specific force of the vehicle (a = acceleration of its centre of mass): zero in free fall, the weight when supported.
+ */
+export function displacedWeightTorque(h: HingeRuntime, deg: number, orientation: Quaternion, gravity: Vec3, acceleration: Vec3): Vec3 {
   const shift = rotate(orientation, sub3(wingCentre(h, deg), wingCentre(h, 0)));
-  return cross3(scale3(shift, h.massKg), gravity);
+  return cross3(scale3(shift, h.massKg), sub3(gravity, acceleration));
+}
+
+/** Inertia of the wing about the pivot axis at angle `deg` (its own inertia about the axis plus m times the squared distance of its centre from it), kg·m². */
+export function axialInertia(h: HingeRuntime, deg: number): number {
+  const own = h.inertia[0] * h.axis[0] ** 2 + h.inertia[1] * h.axis[1] ** 2 + h.inertia[2] * h.axis[2] ** 2;
+  const s = turn(h.axis, deg, h.centre);
+  const away = sub3(s, scale3(h.axis, dot3(h.axis, s)));
+  return own + h.massKg * dot3(away, away);
+}
+
+/** The vehicle inertia with every wing's pivot-0 contribution removed (about the modelled centre of mass) when it is positive definite, else null. */
+export function inertiaWithoutWings(inertia: Inertia3, hinges: readonly HingeRuntime[]): Inertia3 | null {
+  const rest = hinges.reduce<Matrix>(
+    (sum, h) => addM(sum, addM(turnedInertia(h.axis, 0, h.inertia), offsetTerm(h.massKg, wingCentre(h, 0))), -1),
+    inertia,
+  );
+  const [a, b, c] = rest;
+  const minor2 = a[0] * b[1] - a[1] * b[0];
+  const det = a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0]);
+  return a[0] > 0 && minor2 > 0 && det > 0 ? rest : null;
 }
 
 /** State of the vehicle body, the pivot and the aerodynamics one hinge reaction is computed from. World axes unless noted. */

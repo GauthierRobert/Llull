@@ -145,6 +145,8 @@ export function aeroErrors(slice: AeroSlice, dynamicsIds: ReadonlySet<string>, b
       errors.push(`${at}.validAlphaDeg: must equal the first and last angle of attack of the table`);
     appendAll(errors, postStallErrors(at, entry));
     const { servo } = entry;
+    if (entry.pivotBody !== undefined && servo === null)
+      errors.push(`${at}.pivotBody: needs a pivot servo (a surface that does not pivot has no pivoting wing mass)`);
     const pivotLow = table.pivotDeg[0] ?? 0;
     const pivotHigh = table.pivotDeg[table.pivotDeg.length - 1] ?? 0;
     if ((servo === null) !== (table.pivotDeg.length === 1))
