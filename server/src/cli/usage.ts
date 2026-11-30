@@ -29,6 +29,7 @@ Act (on --doc FILE, default $LLULL_DOC or model.llull.json; created on first cha
   new [--force]               write an empty document
   undo | redo                 local: swap with FILE.bak (one level); server: shared history
   keys | release | lotar | vault | audit   signed releases and the local vault (09 PLM)   llull help plm
+  sitl ardupilot [--scenario ID] [--port 9002]   physics side of ArduPilot's JSON SITL backend (flight model, UDP loopback)   llull help sitl
   fuzz | fuzz-one | run_benchmarks | compare_expected   robustness fuzz and validation benchmarks   llull help fuzz
 
 Agent skills
@@ -64,7 +65,7 @@ Flags
 Exit codes: 0 ok · 1 the command failed, a plan step failed, or a change command changed
 nothing · 2 bad usage or unreadable input
 
-More: llull help native | plm | fuzz   (vault is under plm)`;
+More: llull help native | plm | fuzz | sitl   (vault is under plm)`;
 
 const NATIVE = `Native solvers and file tools (run where the document lives: --doc, --app, --server)
   fea_mesh analysisId=ID      mesh an FE analysis (Netgen) and record it; needs llull-mesh
@@ -161,11 +162,18 @@ Robustness fuzz (local kernel; seeded designs on a 2.5 mm grid, checked after ev
                               one seed step by step; --minimise delta-debugs the steps to a minimal failing
                               build_project plan (printed, or written to FILE; replay with llull run FILE)`;
 
-const TOPICS: Readonly<Record<string, string>> = { native: NATIVE, plm: PLM, vault: PLM, fuzz: FUZZ };
+const SITL = `ArduPilot JSON SITL (13 FLT M6): the flight model of --doc as ArduPilot's physics backend, UDP loopback only
+  sitl ardupilot [--scenario ID] [--body ID] [--rotors r1,r2,..] [--max-rpm N] [--port 9002] [--ground-z M | --no-ground]
+                              [--quaternion] [--frames N] [--idle-s S] [--start-s S]
+                              rotors = servo outputs 1..N in the order given (default: rotor ids sorted); PWM 1000..2000 = 0..max rpm;
+                              prints the hover PWM per output. Frames: north = +Y rotated by the site north angle, Z up; body FLU <-> NED / FRD.
+                              Run ArduPilot with: sim_vehicle.py -v ArduCopter --model JSON  (docs/aerospace/13-flight-dynamics/SITL.md)`;
+
+const TOPICS: Readonly<Record<string, string>> = { native: NATIVE, plm: PLM, vault: PLM, fuzz: FUZZ, sitl: SITL };
 
 /** The help text of one topic, or null for an unknown name. */
 export function helpTopic(name: string): string | null {
   return TOPICS[name] ?? null;
 }
 
-export const HELP_TOPICS: readonly string[] = ['native', 'plm', 'fuzz'];
+export const HELP_TOPICS: readonly string[] = ['native', 'plm', 'fuzz', 'sitl'];
