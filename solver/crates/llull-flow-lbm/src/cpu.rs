@@ -1,29 +1,73 @@
-//! The CPU twin: two population buffers (AoS, `cell * Q + q`), one fused pull-stream-collide pass per step over chunks of
-//! cells in parallel. Each cell writes only its own slots, so the result is bit-identical for any thread count (RS1 §2 rule 3).
-//! `CpuSolver<f64>` is the recorded / reference path; `CpuSolver<f32>` mirrors the GPU kernels.
+//! The CPU twin: ONE population array in the in-place AA pattern (Bailey et al. 2009; two steps share a layout, so the
+//! distributions take half the memory of the pull scheme's two copies), one fused stream-collide pass per step over chunks of
+//! cells in parallel. Steps alternate between two phases over the same array `A` (`S` = post-collision populations `f*`, `P` =
+//! the pulled populations of a cell):
+//! - **gather** (steps 1, 3, …): reads `A[s][q̄] = f*_q(s)` of the fluid source `s = x − c_q` ("swapped" layout), collides, and
+//!   pushes `f*_q(x)` into `A[x + c_q][q]` of a fluid target: afterwards `A[y][q] = P_q(y)` ("pulled" layout);
+//! - **local** (steps 2, 4, …): reads `A[x][q] = P_q(x)`, collides, writes `A[x][q̄] = f*_q(x)`: back to the swapped layout.
+//!
+//! Every slot is read and written by one cell per step (so the result is bit-identical for any thread count, RS1 §2 rule 3),
+//! which relaxed atomics (`Real::Slot`) express without `unsafe`. Boundary links (wall, face, inlet / outlet, slip) read the
+//! cell's own previous populations, and a slip link its neighbour's: cells with such a link ("boundary cells", a thin layer) keep
+//! their `f*` in a small double-buffered side array instead, so every boundary rule is the one of the double-buffered
+//! reference ([`crate::kernel::step_cell`]) with the same operands: results equal it bit for bit. `CpuSolver<f64>` is the
+//! recorded / reference path; `CpuSolver<f32>` mirrors the GPU kernels.
 
-use crate::domain::Domain;
-use crate::kernel::{equilibrium_set, step_cell, Params};
-use crate::lattice::Q;
+use crate::domain::{Domain, FLUID};
+use crate::kernel::{equilibrium_set, step_cell_with, Gather, Params};
+use crate::lattice::{OPP, Q};
 use crate::real::Real;
 use rayon::prelude::*;
 
 /// Cells per parallel task.
 const CELLS_PER_TASK: usize = 512;
+/// `boundary_of` value of a cell without boundary links.
+const INTERIOR: u32 = u32::MAX;
 
-/// Bytes per cell of the CPU layout in precision `T`: two population copies, ρ, u, force, the averages, the flag and the body id
-/// (395 for f64, 199 for f32); reported in `result.json` so the host estimate is tied to the real buffers.
+/// Bytes per cell of the CPU layout in precision `T`: one population copy, ρ, u, force, the averages, the flag, the body id and the
+/// boundary index (247 for f64, 127 for f32); a boundary cell adds two more `Q`-population copies (`2 * Q * size_of::<T>()`, a
+/// surface layer of the grid). Reported in `result.json` so the host estimate is tied to the real buffers.
 pub const fn bytes_per_cell<T>() -> usize {
     let s = std::mem::size_of::<T>();
-    2 * Q * s + s * (1 + 3 + 3 + 1 + 3) + 1 + 2
+    Q * s + s * (1 + 3 + 3 + 1 + 3) + 1 + 2 + std::mem::size_of::<u32>()
 }
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Phase {
+    Gather,
+    Local,
+}
+
+/// The neighbour reads of one step.
+struct AaGather<'a, T: Real> {
+    array: &'a [T::Slot],
+    boundary: &'a [[T; Q]],
+    boundary_of: &'a [u32],
+    phase: Phase,
+}
+
+impl<T: Real> Gather<T> for AaGather<'_, T> {
+    fn link(&self, cell: usize, source: usize, q: usize) -> T {
+        match self.phase {
+            Phase::Gather => T::load(&self.array[source * Q + OPP[q]]),
+            Phase::Local => T::load(&self.array[cell * Q + q]),
+        }
+    }
+    fn slip(&self, from: usize, direction: usize) -> T {
+        self.boundary[self.boundary_of[from] as usize][direction]
+    }
+}
+
+/// What one parallel task returns: the first failed cell and the new populations of its boundary cells (in cell order).
+type TaskOut<T> = (Option<usize>, Vec<[T; Q]>);
 
 /// The lattice state on the CPU.
 pub struct CpuSolver<T: Real> {
     domain: Domain,
     params: Params<T>,
-    f: Vec<T>,
-    f_next: Vec<T>,
+    array: Vec<T::Slot>,
+    boundary_of: Vec<u32>,
+    boundary: Vec<[T; Q]>,
     rho: Vec<T>,
     vel: Vec<[T; 3]>,
     force: Vec<[T; 3]>,
@@ -37,20 +81,28 @@ impl<T: Real> CpuSolver<T> {
     /// Every cell starts at the equilibrium of `initial(cell) -> (ρ, u)`.
     pub fn new(domain: Domain, params: Params<T>, initial: impl Fn(usize) -> (T, [T; 3])) -> CpuSolver<T> {
         let cells = domain.grid.cells();
-        let mut f = vec![T::ZERO; cells * Q];
+        let mut array: Vec<T::Slot> = Vec::with_capacity(cells * Q);
         let mut rho = vec![T::ZERO; cells];
         let mut vel = vec![[T::ZERO; 3]; cells];
+        let mut boundary_of = vec![INTERIOR; cells];
+        let mut boundary = Vec::new();
         for cell in 0..cells {
             let (density, velocity) = initial(cell);
-            f[cell * Q..cell * Q + Q].copy_from_slice(&equilibrium_set(density, velocity));
+            let f = equilibrium_set(density, velocity);
+            array.extend((0..Q).map(|q| T::slot(f[OPP[q]])));
             if domain.is_fluid(cell) {
                 rho[cell] = density;
                 vel[cell] = velocity;
+                if has_boundary_link(&domain, cell) {
+                    boundary_of[cell] = u32::try_from(boundary.len()).expect("fewer than 2^32 boundary cells");
+                    boundary.push(f);
+                }
             }
         }
         CpuSolver {
-            f_next: f.clone(),
-            f,
+            array,
+            boundary_of,
+            boundary,
             rho,
             vel,
             force: vec![[T::ZERO; 3]; cells],
@@ -82,26 +134,31 @@ impl<T: Real> CpuSolver<T> {
     /// One lattice step.
     /// @failure a non-finite or non-positive density anywhere -> Err (the run is unstable: `CFD_SOLVER_FAILED`)
     pub fn step(&mut self) -> Result<(), String> {
-        let domain = &self.domain;
-        let params = &self.params;
-        let f_in = &self.f;
-        let bad: Vec<Option<usize>> = self
-            .f_next
-            .par_chunks_mut(CELLS_PER_TASK * Q)
-            .zip(self.rho.par_chunks_mut(CELLS_PER_TASK))
+        let phase = if self.steps.is_multiple_of(2) { Phase::Gather } else { Phase::Local };
+        let (domain, params) = (&self.domain, &self.params);
+        let gather = AaGather::<T> { array: &self.array, boundary: &self.boundary, boundary_of: &self.boundary_of, phase };
+        let results: Vec<TaskOut<T>> = self
+            .rho
+            .par_chunks_mut(CELLS_PER_TASK)
             .zip(self.vel.par_chunks_mut(CELLS_PER_TASK))
             .zip(self.force.par_chunks_mut(CELLS_PER_TASK))
             .enumerate()
-            .map(|(task, (((f_out, rho), vel), force))| {
+            .map(|(task, ((rho, vel), force))| {
                 let first = task * CELLS_PER_TASK;
-                let mut failed = None;
+                let (mut failed, mut boundary_out) = (None, Vec::new());
                 for local in 0..rho.len() {
                     let cell = first + local;
                     if !domain.is_fluid(cell) {
                         continue;
                     }
-                    let out = step_cell(domain, f_in, cell, params);
-                    f_out[local * Q..local * Q + Q].copy_from_slice(&out.f);
+                    let index = gather.boundary_of[cell];
+                    let own = (index != INTERIOR).then(|| &gather.boundary[index as usize]);
+                    let rest = own.map_or_else(|| T::load(&gather.array[cell * Q]), |own| own[0]);
+                    let out = step_cell_with(domain, cell, params, rest, own, &gather);
+                    write_populations(domain, &gather, cell, &out.f);
+                    if own.is_some() {
+                        boundary_out.push(out.f);
+                    }
                     rho[local] = out.rho;
                     vel[local] = out.u;
                     force[local] = out.force;
@@ -109,12 +166,17 @@ impl<T: Real> CpuSolver<T> {
                         failed = Some(cell);
                     }
                 }
-                failed
+                (failed, boundary_out)
             })
             .collect();
-        std::mem::swap(&mut self.f, &mut self.f_next);
         self.steps += 1;
-        match bad.into_iter().flatten().next() {
+        let (mut bad, mut boundary) = (None, Vec::with_capacity(self.boundary.len()));
+        for (failed, cells) in results {
+            bad = bad.or(failed);
+            boundary.extend(cells);
+        }
+        self.boundary = boundary;
+        match bad {
             Some(cell) => {
                 let (i, j, k) = self.domain.grid.coords(cell);
                 Err(format!("non-finite or non-positive density at cell ({i}, {j}, {k}) after {} steps", self.steps))
@@ -168,6 +230,28 @@ impl<T: Real> CpuSolver<T> {
         }
         let n = T::of(f64::from(self.samples));
         (self.avg_rho.iter().map(|v| *v / n).collect(), self.avg_vel.iter().map(|v| [v[0] / n, v[1] / n, v[2] / n]).collect(), self.samples)
+    }
+}
+
+/// True when a link of fluid `cell` comes from a non-fluid cell (or from outside a non-periodic grid): a wall, face, inlet, outlet or slip.
+fn has_boundary_link(domain: &Domain, cell: usize) -> bool {
+    let (i, j, k) = domain.grid.coords(cell);
+    (1..Q).any(|q| domain.source(i, j, k, q).is_none_or(|source| domain.flags[source] != FLUID))
+}
+
+/// Stores the post-collision populations of `cell` for the next step: swapped in place after a local step; pushed into the pulled
+/// slot of every fluid target after a gather step (a link to a non-fluid cell is a boundary rule of the side array, never stored).
+fn write_populations<T: Real>(domain: &Domain, gather: &AaGather<'_, T>, cell: usize, f: &[T; Q]) {
+    match gather.phase {
+        Phase::Local => (0..Q).for_each(|q| T::store(&gather.array[cell * Q + OPP[q]], f[q])),
+        Phase::Gather => {
+            let (i, j, k) = domain.grid.coords(cell);
+            for (q, value) in f.iter().enumerate() {
+                if let Some(target) = domain.source(i, j, k, OPP[q]).filter(|t| domain.is_fluid(*t)) {
+                    T::store(&gather.array[target * Q + q], *value);
+                }
+            }
+        }
     }
 }
 
