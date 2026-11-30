@@ -3,22 +3,31 @@
 import { defineCommand, z } from '@core/commands/schema';
 import { report } from '@core/commands/noop';
 import type { CommandResult } from '@core/commands/types';
-import type { FeMeshArtifact, FeResultsArtifact } from '@core/model/analysis';
+import type { AnalysisCase, FeMeshArtifact, FeResultsArtifact } from '@core/model/analysis';
 import type { CadDocument } from '@core/model/types';
 import { maxOf, minOf } from '@lib/arrayExtrema';
-import { elasticConstants, isElasticRefusal, ROOM_TEMPERATURE_K } from '../decks/elastic';
+import { elasticConstants, isElasticRefusal, propertyTemperatureK } from '../decks/elastic';
 import { loadCasesOf } from '../decks/context';
 import { stressPerMpa, toAnalysisLength, unitSystemFactors } from '../decks/units';
 import { stepOfLoadCase } from '../results/fields';
 import { caseOf } from '../shared/access';
 import { trustedRecord } from '../shared/trust';
 import { refuseFracture } from './codes';
-import { interactionIntegral, isIntegralFailure, type PlaneElement, type PlaneModel, type RingResult } from './interactionIntegral';
+import {
+  interactionIntegral,
+  isIntegralFailure,
+  tipGroupOf,
+  type PlaneElement,
+  type PlaneModel,
+  type RingResult,
+} from './interactionIntegral';
+import { item, REVIEW_NOTE, type Item } from '../fatigue/items';
 import { isPlaneElementType } from './planeElements';
-import type { Material2D } from './williams';
+import { effectiveModulus, type Material2D } from './williams';
 
 const MIN_RINGS = 3;
 const DEFAULT_RINGS = 4;
+const Z_TOLERANCE = 1e-9;
 const DEFAULT_ANGLE_DEG = 0;
 const DEFAULT_SPREAD_PCT = 5;
 
@@ -29,15 +38,24 @@ interface PlaneBlockModel {
 }
 
 /** 2D (CPS) elements of the mesh with the nodal displacements of the results step, or null when the mesh has no 2D block. */
-function planeModelOf(mesh: FeMeshArtifact, displacements: Readonly<Record<string, readonly number[]>>): PlaneBlockModel | null {
+function planeModelOf(
+  mesh: FeMeshArtifact,
+  displacements: Readonly<Record<string, readonly number[]>>,
+  groupOf: (entityId: string) => string,
+): PlaneBlockModel | { readonly code: string; readonly message: string } | null {
   const elements: PlaneElement[] = [];
   let entityId: string | undefined;
   for (const block of mesh.blocks) {
     if (!isPlaneElementType(block.type)) continue;
     entityId ??= block.entityId;
-    for (const row of block.elements) elements.push({ type: block.type, nodes: row.slice(1) });
+    const group = groupOf(block.entityId);
+    for (const row of block.elements) elements.push({ type: block.type, nodes: row.slice(1), group });
   }
   if (entityId === undefined) return null;
+  const used = new Set(elements.flatMap((element) => element.nodes));
+  const planes = mesh.nodes.filter(([id]) => used.has(id)).map(([, , , z]) => z);
+  if (planes.length > 0 && maxOf(planes) - minOf(planes) > Z_TOLERANCE * Math.max(1, Math.abs(maxOf(planes))))
+    return { code: 'FRC_MESH_UNSUPPORTED', message: 'the 2D elements are not in one plane z = const' };
   const coords = new Map(mesh.nodes.map(([id, x, y]) => [id, [x, y] as const]));
   const displacement = new Map<number, readonly [number, number]>();
   for (const [key, values] of Object.entries(displacements))
@@ -59,21 +77,38 @@ function ringSpread(rings: readonly RingResult[]): { spread: number; KI: number;
   return { spread: spreadOf(dominant), KI, KII };
 }
 
-function materialOf(doc: CadDocument, entityId: string, state: Material2D['state']): Material2D | string {
-  const materialId = Object.hasOwn(doc.entities, entityId) ? doc.entities[entityId]?.materialId : undefined;
-  const material = materialId !== undefined && Object.hasOwn(doc.materials, materialId) ? doc.materials[materialId] : undefined;
-  if (materialId === undefined || material === undefined) return `entity '${entityId}' has no material (assign_material)`;
-  const elastic = elasticConstants(material, materialId, ROOM_TEMPERATURE_K);
-  return isElasticRefusal(elastic) ? `${elastic.code}: ${elastic.message}` : { E: elastic.E, nu: elastic.nu, state };
+const NO_MATERIAL = 'entity:';
+
+/** Material group of a mesh block: its material id, or a marker naming the entity that has none. */
+const groupOfEntity =
+  (doc: CadDocument) =>
+  (entityId: string): string => {
+    const materialId = Object.hasOwn(doc.entities, entityId) ? doc.entities[entityId]?.materialId : undefined;
+    return materialId !== undefined && Object.hasOwn(doc.materials, materialId) ? materialId : `${NO_MATERIAL}${entityId}`;
+  };
+
+interface Elastic {
+  readonly MPa: { readonly E: number; readonly nu: number };
+  /** Material in the analysis stress unit (plane stress: CPS elements). */
+  readonly analysis: Material2D;
+}
+
+function materialOf(doc: CadDocument, group: string, analysisCase: AnalysisCase): Elastic | string {
+  const material = Object.hasOwn(doc.materials, group) ? doc.materials[group] : undefined;
+  if (material === undefined) return `entity '${group.slice(NO_MATERIAL.length)}' has no material (assign_material)`;
+  const elastic = elasticConstants(material, group, propertyTemperatureK(analysisCase));
+  if (isElasticRefusal(elastic)) return `${elastic.code}: ${elastic.message}`;
+  const perMpa = stressPerMpa(analysisCase.unitSystem);
+  return { MPa: { E: elastic.E, nu: elastic.nu }, analysis: { E: elastic.E * perMpa, nu: elastic.nu, state: 'plane_stress' } };
 }
 
 /**
- * @affects nothing; read-only, data { front: [{ s, KI, KII, KIII, J }], KIMPaSqrtM, KIIMPaSqrtM, J_NPerM, rings[], ringSpreadPct, state, material }
+ * @affects nothing; read-only, data { front: [{ s, KI, KII, KIII, J }], KIMPaSqrtM, KIIMPaSqrtM, J_NPerM, rings[], ringSpreadPct, state: 'plane_stress', material, items, unverified, reviewRequired: true }
  * @invariant 2D domain form over rings 1..n (q = 1 within k d0 of the tip, 0 at (k + 2) d0); K from rings 2..n by E' / 2 I with Williams auxiliary fields;
  *   J = (K_I^2 + K_II^2) / E'; stresses recomputed from the nodal displacements; the crack faces must be traction-free and seamed; K_III = 0 (2D)
  * @failure unknown analysis -> FRC_ANALYSIS_NOT_FOUND; stale results -> FRC_RESULTS_STALE; no verified results / DISP field -> FRC_RESULTS_MISSING;
  *   unknown load case / bad params -> FRC_PARAMS_INVALID; no 2D (CPS) block -> FRC_MESH_UNSUPPORTED; tip not a node -> FRC_TIP_NOT_FOUND;
- *   crack not seamed -> FRC_NO_CRACK_SEAM; ring spread above maxSpreadPct -> FRC_CONTOUR_SPREAD (all refusals leave the document unchanged)
+ *   crack not seamed -> FRC_NO_CRACK_SEAM; a ring reaching the free mesh boundary -> FRC_RING_OUTSIDE_MESH; ring domain across materials -> FRC_MULTI_MATERIAL_DOMAIN; ring spread above maxSpreadPct -> FRC_CONTOUR_SPREAD (all refusals leave the document unchanged)
  */
 export const computeKFromFe = defineCommand({
   name: 'compute_k_from_fe',
@@ -83,7 +118,7 @@ export const computeKFromFe = defineCommand({
     'The analysis mesh must contain 2D elements (CPS3/4/6/8) whose crack is SEAMED (duplicate nodes on the two crack faces, no element crossing the crack line) with a NODE at the crack tip, ' +
     'traction-free crack faces and no load inside the integration rings; E and nu come from the material of the 2D part. ' +
     'Give analysisId, the crack `tip` {x, y} in document units, and `crackAngleDeg` (direction the crack would grow (away from its faces), degrees from +x; ' +
-    'the crack faces lie BEHIND the tip). `state` plane_stress (default, CPS) or plane_strain. `rings` (default 4, >= 3) are nested domains; K is the mean of rings 2..n and ' +
+    'the crack faces lie BEHIND the tip). The state is plane stress (CPS elements). E and nu are taken at the analysis property temperature. `rings` (default 4, >= 3) are nested domains; K is the mean of rings 2..n and ' +
     'the command refuses (FRC_CONTOUR_SPREAD) when their spread exceeds maxSpreadPct (default 5). Returns data { front[{ s, KI, KII, KIII, J }], rings[], ringSpreadPct }. ' +
     'Seaming the crack into the mesh (fe_seam cracks) is not built yet: the mesh must already carry it.',
   params: z.object({
@@ -96,10 +131,6 @@ export const computeKFromFe = defineCommand({
       .optional()
       .describe('Direction of the crack ahead of the tip, degrees from +x (default 0: the crack faces lie along -x).'),
     loadCase: z.string().optional().describe('Load case name (default: the first load case of the analysis).'),
-    state: z
-      .enum(['plane_stress', 'plane_strain'])
-      .optional()
-      .describe('plane_stress (CPS elements, default) or plane_strain (thick plate idealization).'),
     rings: z.number().int().min(MIN_RINGS).max(12).optional().describe('Number of nested integration domains (3..12, default 4).'),
     maxSpreadPct: z.number().positive().optional().describe('Largest accepted ring-to-ring spread of the dominant K, percent (default 5).'),
   }),
@@ -122,13 +153,17 @@ export const computeKFromFe = defineCommand({
     if (index < 0) return fail('FRC_PARAMS_INVALID', `no load case '${params.loadCase}' (have ${names.join(', ')})`, ['loadCase']);
     const displacements = stepOfLoadCase(results, index, analysis)?.fields['DISP']?.values;
     if (displacements === undefined) return fail('FRC_RESULTS_MISSING', `the results have no DISP field for load case '${names[index]}'`);
-    const plane = planeModelOf(mesh, displacements);
+    const plane = planeModelOf(mesh, displacements, groupOfEntity(doc));
+    if (plane !== null && 'code' in plane) return fail(plane.code, plane.message);
     if (plane === null) return fail('FRC_MESH_UNSUPPORTED', 'the mesh has no 2D element block (CPS3, CPS4, CPS6, CPS8)');
     const [rings, maxSpreadPct] = [params.rings ?? DEFAULT_RINGS, params.maxSpreadPct ?? DEFAULT_SPREAD_PCT];
-    const material = materialOf(doc, plane.entityId, params.state ?? 'plane_stress');
-    if (typeof material === 'string') return fail('FRC_PARAMS_INVALID', material);
     const { unitSystem } = analysis;
     const tip = [toAnalysisLength(doc, unitSystem, params.tip.x), toAnalysisLength(doc, unitSystem, params.tip.y)] as const;
+    const atTip = tipGroupOf(plane.model, tip);
+    if ('code' in atTip) return fail(atTip.code, atTip.message, atTip.code === 'FRC_TIP_NOT_FOUND' ? ['tip'] : []);
+    const elastic = materialOf(doc, atTip.group ?? '', analysis);
+    if (typeof elastic === 'string') return fail('FRC_PARAMS_INVALID', elastic);
+    const material = elastic.analysis;
     const found = interactionIntegral(
       plane.model,
       { tip, angle: ((params.crackAngleDeg ?? DEFAULT_ANGLE_DEG) * Math.PI) / 180, material },
@@ -144,23 +179,42 @@ export const computeKFromFe = defineCommand({
       );
     const factors = unitSystemFactors(unitSystem);
     const toK = (value: number): number => (value / stressPerMpa(unitSystem)) * Math.sqrt(factors.metresPerLength);
-    const E = material.state === 'plane_strain' ? material.E / (1 - material.nu * material.nu) : material.E;
-    const J = (KI * KI + KII * KII) / E;
-    const J_NPerM = (J / stressPerMpa(unitSystem)) * 1e6 * factors.metresPerLength;
+    const toJ = (value: number): number => (value / stressPerMpa(unitSystem)) * 1e6 * factors.metresPerLength;
+    const J_NPerM = toJ((KI * KI + KII * KII) / effectiveModulus(material));
     const [KIOut, KIIOut] = [toK(KI), toK(KII)];
+    const items: Item[] = [];
+    if (Object.keys(analysis.loads).length > 0 || analysis.thermomech !== undefined)
+      items.push(
+        item(
+          'FRC_LOAD_IN_DOMAIN_UNCHECKED',
+          'warning',
+          'loads / temperature loads of the analysis are not checked against the ring support; a load or thermal strain inside the rings is not in the integral',
+          'keep loads, supports and thermal gradients outside the outer ring (reduce rings), or review the K',
+          [params.analysisId],
+        ),
+      );
     return report(
       doc,
-      `compute_k_from_fe: K_I = ${KIOut.toPrecision(6)}, K_II = ${KIIOut.toPrecision(6)} MPa sqrt(m), J = ${J_NPerM.toPrecision(6)} N/m (${material.state}, ${rings} rings, spread ${spreadPct.toPrecision(3)} %, load case ${names[index]}).`,
+      `compute_k_from_fe: K_I = ${KIOut.toPrecision(6)}, K_II = ${KIIOut.toPrecision(6)} MPa sqrt(m), J = ${J_NPerM.toPrecision(6)} N/m (plane stress, ${rings} rings, spread ${spreadPct.toPrecision(3)} %, load case ${names[index]}). ${REVIEW_NOTE}`,
       {
         front: [{ s: 0, KI: KIOut, KII: KIIOut, KIII: 0, J: J_NPerM }],
         KIMPaSqrtM: KIOut,
         KIIMPaSqrtM: KIIOut,
         J_NPerM,
-        rings: found.map((ring) => ({ ring: ring.ring, KI: toK(ring.KI), KII: toK(ring.KII), elements: ring.elements })),
+        rings: found.map((ring) => ({
+          ring: ring.ring,
+          KI: toK(ring.KI),
+          KII: toK(ring.KII),
+          J_NPerM: toJ(ring.J),
+          elements: ring.elements,
+        })),
         ringSpreadPct: spreadPct,
-        state: material.state,
-        material: { E: material.E, nu: material.nu, unit: 'MPa' },
+        state: 'plane_stress',
+        material: { E: elastic.MPa.E, nu: elastic.MPa.nu, unit: 'MPa' },
         method: 'interaction_integral',
+        items,
+        unverified: items.length > 0,
+        reviewRequired: true,
       },
     );
   },

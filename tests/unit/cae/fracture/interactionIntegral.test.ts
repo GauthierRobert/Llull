@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   interactionIntegral,
   isIntegralFailure,
+  tipGroupOf,
   type PlaneElement,
   type PlaneModel,
   type RingResult,
@@ -95,15 +96,16 @@ const tipElement = (model: PlaneModel): PlaneElement => {
 };
 
 describe('interaction integral refusals', () => {
-  const base = { type: 'CPS4' as const, cells: 6, half: 1, displacement: williamsDisplacement(1, 0, strain) };
+  const base = { type: 'CPS4' as const, cells: 10, half: 1, displacement: williamsDisplacement(1, 0, strain) };
+  const setup = { tip: [0, 0] as const, angle: 0, material: strain };
 
   it('refuses a tip that is not a node', () => {
-    const result = interactionIntegral(seamedGrid(base), { tip: [0.013, 0.007], angle: 0, material: strain }, 3);
+    const result = interactionIntegral(seamedGrid(base), { ...setup, tip: [0.013, 0.007] }, 3);
     expect(isIntegralFailure(result) && result.code).toBe('FRC_TIP_NOT_FOUND');
   });
 
   it('refuses a mesh without the crack seam', () => {
-    const result = interactionIntegral(seamedGrid({ ...base, noSeam: true }), { tip: [0, 0], angle: 0, material: strain }, 3);
+    const result = interactionIntegral(seamedGrid({ ...base, noSeam: true }), setup, 3);
     expect(isIntegralFailure(result) && result.code).toBe('FRC_NO_CRACK_SEAM');
   });
 
@@ -111,59 +113,110 @@ describe('interaction integral refusals', () => {
     const model = seamedGrid(base);
     const missing = new Map(model.displacement);
     missing.delete(tipElement(model).nodes[1] ?? 0);
-    const noDisplacement = interactionIntegral({ ...model, displacement: missing }, { tip: [0, 0], angle: 0, material: strain }, 3);
+    const noDisplacement = interactionIntegral({ ...model, displacement: missing }, setup, 3);
     expect(isIntegralFailure(noDisplacement) && noDisplacement.code).toBe('FRC_RESULTS_MISSING');
-    const orphan = interactionIntegral({ ...model, elements: [] }, { tip: [0, 0], angle: 0, material: strain }, 3);
+    const orphan = interactionIntegral({ ...model, elements: [] }, setup, 3);
     expect(isIntegralFailure(orphan) && orphan.code).toBe('FRC_TIP_NOT_FOUND');
   });
 
-  it('refuses an inverted element and an element with an unknown node', () => {
+  it('refuses a degenerate element and an element with an unknown node; a reversed element is still integrated', () => {
     const model = seamedGrid(base);
-    const flipped = model.elements.map((element) =>
-      element === tipElement(model) ? { ...element, nodes: [...element.nodes].reverse() } : element,
-    );
-    const inverted = interactionIntegral({ ...model, elements: flipped }, { tip: [0, 0], angle: 0, material: strain }, 3);
-    expect(isIntegralFailure(inverted) && inverted.code).toBe('FRC_MESH_UNSUPPORTED');
-    const unknown = interactionIntegral(
-      {
-        ...model,
-        elements: [...model.elements, { type: 'CPS3', nodes: [tipElement(model).nodes[0] ?? 0, tipElement(model).nodes[1] ?? 0, 99999] }],
-      },
-      { tip: [0, 0], angle: 0, material: strain },
-      3,
-    );
+    const [a, b] = [tipElement(model).nodes[0] ?? 0, tipElement(model).nodes[1] ?? 0];
+    const flat = interactionIntegral({ ...model, elements: [...model.elements, { type: 'CPS3', nodes: [a, b, b] }] }, setup, 3);
+    expect(isIntegralFailure(flat) && flat.code).toBe('FRC_MESH_UNSUPPORTED');
+    const unknown = interactionIntegral({ ...model, elements: [...model.elements, { type: 'CPS3', nodes: [a, b, 99999] }] }, setup, 3);
     expect(isIntegralFailure(unknown) && unknown.code).toBe('FRC_MESH_UNSUPPORTED');
+    const flipped = model.elements.map((element) => ({ ...element, nodes: [...element.nodes].reverse() }));
+    const reversed = ringsOf(interactionIntegral({ ...model, elements: flipped }, setup, 3));
+    expect(Math.abs((reversed[2]?.KI ?? 0) - 1)).toBeLessThan(0.01);
   });
 
+  it('refuses a ring that reaches the free boundary of the mesh, and accepts the rings that do not', () => {
+    const model = seamedGrid({ ...base, cells: 10, half: 0.5 });
+    const result = interactionIntegral(model, setup, 8);
+    expect(isIntegralFailure(result) && result.code).toBe('FRC_RING_OUTSIDE_MESH');
+    expect(ringsOf(interactionIntegral(model, setup, 4))).toHaveLength(4);
+  });
+
+  it('refuses a ring domain across materials and tip elements of different materials', () => {
+    const model = seamedGrid(base);
+    const grouped = (split: (x: number) => string): PlaneModel => ({
+      ...model,
+      elements: model.elements.map((element) => {
+        const x = element.nodes.reduce((sum, id) => sum + (model.coords.get(id)?.[0] ?? 0), 0) / element.nodes.length;
+        return { ...element, group: split(x) };
+      }),
+    });
+    const across = interactionIntegral(
+      grouped((x) => (x > 0.3 ? 'b' : 'a')),
+      setup,
+      3,
+    );
+    expect(isIntegralFailure(across) && across.code).toBe('FRC_MULTI_MATERIAL_DOMAIN');
+    const atTip = interactionIntegral(
+      grouped((x) => (x > 0.01 ? 'b' : 'a')),
+      setup,
+      3,
+    );
+    expect(isIntegralFailure(atTip) && atTip.code).toBe('FRC_MULTI_MATERIAL_DOMAIN');
+    expect(
+      tipGroupOf(
+        grouped(() => 'steel'),
+        [0, 0],
+      ),
+    ).toEqual({ group: 'steel' });
+    expect(
+      ringsOf(
+        interactionIntegral(
+          grouped(() => 'steel'),
+          setup,
+          3,
+        ),
+      )[0]?.group,
+    ).toBe('steel');
+  });
+
+  const cps8: readonly (readonly [number, number])[] = [
+    [-0.5, -0.5],
+    [0.5, -0.5],
+    [0.5, 0.5],
+    [-0.5, 0.5],
+    [0, -0.5],
+    [0.5, 0],
+    [0, 0.5],
+    [-0.5, 0],
+  ];
   it.each([
-    [
-      'an element straddling the crack line',
-      [
-        [-0.5, -0.5],
-        [0.5, -0.5],
-        [0.5, 0.5],
-        [-0.5, 0.5],
-      ],
-    ],
+    ['an element straddling the crack line', 'CPS4', cps8.slice(0, 4)],
+    ['a CPS8 element straddling the crack line', 'CPS8', cps8],
     [
       'a triangle with a vertex on the crack line',
+      'CPS3',
       [
         [-0.5, 0],
         [0.5, 0.5],
         [0.5, -0.5],
       ],
     ],
-  ] as const)('refuses %s', (_name, corners) => {
+    [
+      'a CPS6 whose curved edge dips across the crack line behind the tip',
+      'CPS6',
+      [
+        [-0.5, 0.1],
+        [0.5, 0.1],
+        [0, 0.6],
+        [0, -0.2],
+        [0.25, 0.35],
+        [-0.25, 0.35],
+      ],
+    ],
+  ] as const)('refuses %s', (_name, type, corners) => {
     const tipQuad: PlaneElement = { type: 'CPS4', nodes: [1, 2, 3, 4] };
-    const straddle: PlaneElement = { type: corners.length === 4 ? 'CPS4' : 'CPS3', nodes: corners.map((_, index) => 5 + index) };
+    const straddle: PlaneElement = { type, nodes: corners.map((_, index) => 5 + index) };
     const points = [[0, 0], [1, 0], [1, 1], [0, 1], ...corners] as const;
     const coords = new Map(points.map((point, index) => [index + 1, point] as const));
     const displacement = new Map(points.map((_, index) => [index + 1, [0, 0] as const] as const));
-    const result = interactionIntegral(
-      { coords, displacement, elements: [tipQuad, straddle] },
-      { tip: [0, 0], angle: 0, material: strain },
-      3,
-    );
+    const result = interactionIntegral({ coords, displacement, elements: [tipQuad, straddle] }, setup, 3);
     expect(isIntegralFailure(result) && result.code).toBe('FRC_NO_CRACK_SEAM');
   });
 });

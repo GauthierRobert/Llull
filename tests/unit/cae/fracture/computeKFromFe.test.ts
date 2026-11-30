@@ -24,16 +24,33 @@ describe('compute_k_from_fe', () => {
     expect(result.summary).toContain('compute_k_from_fe: K_I =');
   });
 
-  it('plane strain changes E prime but not K of the exact field beyond the displacement-field mismatch', () => {
-    const fixture = feK();
-    const result = execute(
-      fixture.doc,
-      'compute_k_from_fe',
-      { analysisId: fixture.analysisId, tip, state: 'plane_strain', loadCase: 'LC1', rings: 3 },
-      fixture.ctx,
-    );
-    expect(data(result)['state']).toBe('plane_strain');
-    expect(data(result)['KIMPaSqrtM']).toBeGreaterThan(0);
+  it('gives the same K and J in MPa sqrt(m) and N/m in every analysis unit system', () => {
+    const reference = data(execute(feK().doc, 'compute_k_from_fe', { analysisId: feK().analysisId, tip }, feK().ctx));
+    for (const unitSystem of ['N-m-kg-s', 'lbf-in-slinch-s'] as const) {
+      const fixture = feK({ unitSystem });
+      const out = data(execute(fixture.doc, 'compute_k_from_fe', { analysisId: fixture.analysisId, tip }, fixture.ctx));
+      expect(relative(out['KIMPaSqrtM'] as number, reference['KIMPaSqrtM'] as number), unitSystem).toBeLessThan(1e-6);
+      expect(relative(out['J_NPerM'] as number, reference['J_NPerM'] as number), unitSystem).toBeLessThan(1e-6);
+      expect(out['material']).toEqual({ E: 210000, nu: 0.3, unit: 'MPa' });
+    }
+  });
+
+  it('is plane stress, flags review, and warns when the analysis has loads', () => {
+    const plain = feK();
+    const out = data(execute(plain.doc, 'compute_k_from_fe', { analysisId: plain.analysisId, tip, loadCase: 'LC1', rings: 3 }, plain.ctx));
+    expect(out).toMatchObject({ state: 'plane_stress', reviewRequired: true, unverified: false, items: [] });
+    const loaded = feK({ withLoad: true });
+    const warned = data(execute(loaded.doc, 'compute_k_from_fe', { analysisId: loaded.analysisId, tip }, loaded.ctx));
+    expect(warned['unverified']).toBe(true);
+    expect((warned['items'] as { code: string }[])[0]?.code).toBe('FRC_LOAD_IN_DOMAIN_UNCHECKED');
+  });
+
+  it('refuses a ring that reaches the mesh boundary, a domain across materials and a non-planar mesh', () => {
+    const run = (fixture: ReturnType<typeof feK>, params: Record<string, unknown> = {}): string | undefined =>
+      code(execute(fixture.doc, 'compute_k_from_fe', { analysisId: fixture.analysisId, tip, ...params }, fixture.ctx));
+    expect(run(feK(), { rings: 12 })).toBe('FRC_RING_OUTSIDE_MESH');
+    expect(run(feK({ twoBlocks: true }))).toBe('FRC_MULTI_MATERIAL_DOMAIN');
+    expect(run(feK({ tiltZ: 0.01 }))).toBe('FRC_MESH_UNSUPPORTED');
   });
 
   it('refuses with named codes', () => {

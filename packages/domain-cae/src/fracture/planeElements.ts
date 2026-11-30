@@ -66,6 +66,14 @@ function quadShape(type: 'CPS4' | 'CPS8', xi: number, eta: number): Shape {
   return { n, dxi, deta };
 }
 
+/** Indices of the element nodes in boundary order (corner, mid-side, corner, ...). */
+export const OUTLINE_ORDER: Readonly<Record<PlaneElementType, readonly number[]>> = {
+  CPS3: [0, 1, 2],
+  CPS4: [0, 1, 2, 3],
+  CPS6: [0, 3, 1, 4, 2, 5],
+  CPS8: [0, 4, 1, 5, 2, 6, 3, 7],
+};
+
 export const shapeOf = (type: PlaneElementType, xi: number, eta: number): Shape =>
   type === 'CPS3' || type === 'CPS6' ? triangleShape(type, xi, eta) : quadShape(type, xi, eta);
 
