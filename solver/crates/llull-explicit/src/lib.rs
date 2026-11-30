@@ -19,6 +19,7 @@ pub mod hex8;
 pub mod history;
 pub mod history_element;
 pub mod job;
+mod job_output;
 pub mod material;
 pub mod model;
 pub mod projection;

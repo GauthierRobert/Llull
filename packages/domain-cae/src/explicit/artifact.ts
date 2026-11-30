@@ -8,6 +8,7 @@ import type {
   ExplicitEnergyRow,
   ExplicitExtreme,
   ExplicitResultsSummary,
+  ExplicitShellThickness,
   ExplicitWallHistory,
   FeExplicitArtifact,
 } from '@core/model/explicit';
@@ -43,6 +44,44 @@ function wallHistories(value: unknown): ExplicitWallHistory[] | null {
     walls.push({ name: wall['name'], t: wall['t'], force: wall['force'] });
   }
   return walls;
+}
+
+/**
+ * Per shell part t / t0 extremes from the final thickness of each shell (`shell4` order; shells follow hex8 and tet4 in `elementPart`).
+ * @failure not a list of positive finite numbers, one per shell -> null
+ */
+function shellThicknessOf(job: ExplicitJob, value: unknown): Record<string, ExplicitShellThickness> | null {
+  const initial = job.mesh.shellThickness;
+  if (!isNumberList(value) || value.length !== initial.length) return null;
+  const offset = job.mesh.hex8.length / 8 + job.mesh.tet4.length / 4;
+  const parts: Record<string, ExplicitShellThickness> = {};
+  for (let shell = 0; shell < value.length; shell++) {
+    const final = value[shell] ?? 0;
+    const start = initial[shell] ?? 0;
+    const owner = job.mesh.elementPart[offset + shell];
+    if (!(final > 0) || !Number.isFinite(final) || !(start > 0) || owner === undefined) return null;
+    const ratio = final / start;
+    const seen = Object.hasOwn(parts, owner) ? parts[owner] : undefined;
+    parts[owner] =
+      seen === undefined
+        ? { shells: 1, minRatio: ratio, maxRatio: ratio }
+        : { shells: seen.shells + 1, minRatio: Math.min(seen.minRatio, ratio), maxRatio: Math.max(seen.maxRatio, ratio) };
+  }
+  return parts;
+}
+
+/** The per-part thickness ratios of a stored artifact when every entry is finite and positive; a hostile or damaged field is left out. */
+function readableShellThickness(value: unknown): Record<string, ExplicitShellThickness> | undefined {
+  if (!isRecord(value)) return undefined;
+  const entries = Object.entries(value);
+  const sound = entries.every(
+    ([, entry]) =>
+      isRecord(entry) &&
+      [entry['shells'], entry['minRatio'], entry['maxRatio']].every(
+        (number) => typeof number === 'number' && Number.isFinite(number) && number > 0,
+      ),
+  );
+  return sound && entries.length > 0 ? (value as Record<string, ExplicitShellThickness>) : undefined;
 }
 
 /**
@@ -91,6 +130,8 @@ export function buildExplicitArtifact(
     for (let axis = 0; axis < 3; axis++) centroids.push(fields[FIELD_STRIDE * element + 4 + axis] ?? 0);
   const histories = parseHistorySeries(historiesText, job.timeHistories, job.units);
   if (typeof histories === 'string') return histories;
+  const shellThickness = value['shellThickness'] === undefined ? undefined : shellThicknessOf(job, value['shellThickness']);
+  if (shellThickness === null) return 'result.json shellThickness is not one positive thickness per shell';
   return {
     kind: 'fe_explicit',
     inputHash: job.inputHash,
@@ -111,6 +152,7 @@ export function buildExplicitArtifact(
     failed: column(2),
     temperature: column(3),
     centroids,
+    ...(shellThickness !== undefined ? { shellThickness } : {}),
     ...(histories.length > 0 ? { histories } : {}),
   };
 }
@@ -180,6 +222,7 @@ export function explicitSummary(
   );
   const reasons = unverifiedReasons(doc, analysisCase);
   const histories = historySummary(analysisCase.explicit, artifact, units);
+  const shellThickness = readableShellThickness(artifact.shellThickness);
   return {
     artifactHash,
     inputHash: artifact.inputHash,
@@ -210,6 +253,7 @@ export function explicitSummary(
     maxPlasticStrain: extreme(artifact.plasticStrain, artifact.centroids, '-'),
     maxTemperature: extreme(artifact.temperature, artifact.centroids, 'K'),
     failedElements: artifact.failed.filter((flag) => flag > 0).length,
+    ...(shellThickness !== undefined ? { shellThickness } : {}),
     ...(histories !== undefined ? { histories } : {}),
     walls,
     unverified: reasons.length > 0,

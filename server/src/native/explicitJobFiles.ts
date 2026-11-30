@@ -46,6 +46,9 @@ export function explicitJobFiles(job: ExplicitJob, device: ExplicitDevice): Reco
           shell4: 'shell4.u32',
           shellThickness: 'shell_thickness.f64',
           shellPoints: maxOf(Object.values(spec.shells ?? {}).map((shell) => shell.points)),
+          ...(spec.shellWarping !== undefined ? { shellWarping: spec.shellWarping } : {}),
+          ...(spec.shellThicknessChange !== undefined ? { shellThicknessChange: spec.shellThicknessChange } : {}),
+          ...(spec.shellRoundedEdges !== undefined ? { shellRoundedEdges: spec.shellRoundedEdges } : {}),
         }
       : {}),
     elementMaterial: 'elmat.u32',

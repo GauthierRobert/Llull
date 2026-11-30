@@ -104,6 +104,24 @@ export const setExplicitControls = defineCommand({
       })
       .optional()
       .describe('Bulk viscosity coefficients. Default linear 0.06, quadratic 1.5 (named).'),
+    shellWarping: z
+      .boolean()
+      .optional()
+      .describe(
+        'Belytschko-Wong-Chiang warping correction of the shell part meshes (warping projection, fibre coupling, edge shear). Default ON in the solver when omitted; false = flat Belytschko-Tsay shells. Runs on the GPU path.',
+      ),
+    shellThicknessChange: z
+      .boolean()
+      .optional()
+      .describe(
+        'Shell thickness follows the through-thickness strain (elastic -nu/(1-nu)(exx+eyy); plane-stress return at a yielding point; thickness capped at 2 x the initial). Default OFF (omitted = false). The final thickness ratio per shell part is reported by explicit_report. Only runs on the CPU path: a GPU request falls back to the CPU twin with the warning EXP_GPU_FALLBACK.',
+      ),
+    shellRoundedEdges: z
+      .boolean()
+      .optional()
+      .describe(
+        'Free shell edges contact as half cylinders of radius t/2 (no sharp-corner jump at the edge). Default OFF (omitted = false). Only matters with a contact on a shell part. Only runs on the CPU path: a GPU request falls back to the CPU twin with the warning EXP_GPU_FALLBACK.',
+      ),
     mesh: z
       .object({
         kind: z
@@ -146,16 +164,29 @@ export const setExplicitControls = defineCommand({
       hourglassCoefficient: hourglass,
       bulkViscosity: { linear, quadratic },
       mesh,
+      ...(params.shellWarping !== undefined ? { shellWarping: params.shellWarping } : {}),
+      ...(params.shellThicknessChange !== undefined ? { shellThicknessChange: params.shellThicknessChange } : {}),
+      ...(params.shellRoundedEdges !== undefined ? { shellRoundedEdges: params.shellRoundedEdges } : {}),
       ...keptSetup(spec),
     };
     const defaults = [timeStepScale, hourglass, linear, quadratic].filter((value) => value.defaulted).length;
     return changed(
       withSpec(doc, analysisCase, next),
-      `set_explicit_controls: ${params.analysisId} end ${endTimeS} s, history every ${historyIntervalS} s, time-step scale ${timeStepScale.value}${timeStepScale.defaulted ? ' (default)' : ''}, hourglass ${hourglass.value}${hourglass.defaulted ? ' (default)' : ''}, bulk viscosity ${linear.value} / ${quadratic.value}${linear.defaulted || quadratic.defaulted ? ' (default)' : ''}, mass scaling ${scaling.value.mode}, gravity ${gravity === undefined ? 'none' : `[${gravity.join(', ')}] ${units.length}/s^2`}, mesh ${mesh.kind === 'structured_hex' ? `structured_hex ${mesh.size} ${doc.units}` : 'fea_mesh'}; ${defaults} named default(s).`,
+      `set_explicit_controls: ${params.analysisId} end ${endTimeS} s, history every ${historyIntervalS} s, time-step scale ${timeStepScale.value}${timeStepScale.defaulted ? ' (default)' : ''}, hourglass ${hourglass.value}${hourglass.defaulted ? ' (default)' : ''}, bulk viscosity ${linear.value} / ${quadratic.value}${linear.defaulted || quadratic.defaulted ? ' (default)' : ''}, mass scaling ${scaling.value.mode}, gravity ${gravity === undefined ? 'none' : `[${gravity.join(', ')}] ${units.length}/s^2`}, mesh ${mesh.kind === 'structured_hex' ? `structured_hex ${mesh.size} ${doc.units}` : 'fea_mesh'}${shellFlagsNote(next)}; ${defaults} named default(s).`,
       [params.analysisId],
     );
   },
 });
+
+/** `, shell warping off, thickness change on, rounded edges on` for the options the call set; empty when none. */
+function shellFlagsNote(spec: ExplicitSpec): string {
+  const parts = [
+    spec.shellWarping === undefined ? '' : `warping ${spec.shellWarping ? 'on' : 'off'}`,
+    spec.shellThicknessChange === undefined ? '' : `thickness change ${spec.shellThicknessChange ? 'on' : 'off'}`,
+    spec.shellRoundedEdges === undefined ? '' : `rounded edges ${spec.shellRoundedEdges ? 'on' : 'off'}`,
+  ].filter((part) => part !== '');
+  return parts.length === 0 ? '' : `, shell ${parts.join(', ')}`;
+}
 
 interface Quantity {
   readonly value: number;
@@ -176,6 +207,9 @@ interface ControlParams {
       }
     | undefined;
   readonly mesh?: { readonly kind: 'structured_hex' | 'fea_mesh'; readonly size?: number | undefined } | undefined;
+  readonly shellWarping?: boolean | undefined;
+  readonly shellThicknessChange?: boolean | undefined;
+  readonly shellRoundedEdges?: boolean | undefined;
 }
 
 /** End time, history interval and optional minimum step in seconds, or the first refusal. */
@@ -244,6 +278,9 @@ function keptSetup(
   | 'hourglassCoefficient'
   | 'bulkViscosity'
   | 'mesh'
+  | 'shellWarping'
+  | 'shellThicknessChange'
+  | 'shellRoundedEdges'
 > {
   return {
     initialVelocities: spec?.initialVelocities ?? {},

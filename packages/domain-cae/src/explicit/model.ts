@@ -209,6 +209,10 @@ const shellsMalformed = (spec: Spec): boolean => {
   return shells !== undefined && (!isRecord(shells) || !Object.values(shells).every((entry) => isRecord(entry) && finite(entry['points'])));
 };
 
+const SHELL_FLAGS = ['shellWarping', 'shellThicknessChange', 'shellRoundedEdges'] as const;
+
+const shellFlagsMalformed = (spec: Spec): boolean => SHELL_FLAGS.some((key) => spec[key] !== undefined && typeof spec[key] !== 'boolean');
+
 const failureMalformed = (spec: Spec): boolean => {
   const failure = spec['failure'];
   return (
@@ -268,6 +272,7 @@ function specErrors(caseId: string, spec: unknown): string[] {
   if (wallsMalformed(spec)) errors.push(`${where}.rigidWalls / rigidWallOrder are malformed`);
   if (contactsMalformed(spec)) errors.push(`${where}.contacts / contactOrder are malformed`);
   if (shellsMalformed(spec)) errors.push(`${where}.shells is malformed`);
+  if (shellFlagsMalformed(spec)) errors.push(`${where}: ${SHELL_FLAGS.join(' / ')} must be booleans`);
   if (failureMalformed(spec)) errors.push(`${where}.failure is malformed`);
   if (motionsMalformed(spec)) errors.push(`${where}.imposedMotions / imposedMotionOrder are malformed`);
   if (spec['timeHistories'] !== undefined && !historiesValid(spec)) errors.push(`${where}.timeHistories / timeHistoryOrder are malformed`);
