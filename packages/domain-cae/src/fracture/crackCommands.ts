@@ -32,9 +32,11 @@ export const crackGeometrySchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z
       .literal('surface_semi_elliptical')
-      .describe('Semi-elliptical surface crack (Newman-Raju 1981; indicative K only, no growth integration).'),
+      .describe(
+        'Semi-elliptical surface crack in a plate under tension (Newman-Raju 1981; valid 0 < a/t < 1, 0.2 <= a/c <= 2, c/b < 0.5; indicative K, 2-DOF growth in a and c).',
+      ),
     a: length('a: depth'),
-    c: length('c: half surface length (a/c <= 1)'),
+    c: length('c: half surface length (0.2 <= a/c <= 2)'),
     t: length('t: thickness (a < t)'),
     b: length('b: plate HALF-width'),
   }),
@@ -46,14 +48,14 @@ const referenceStressSchema = z.object({
 
 /**
  * @affects doc.analysis.durability.cracks (adds 1 crack; affected: [crackId])
- * @invariant ids `cr-<step>.<k>`; every length > 0 in a length unit; a < W/2 (centre), a < b (edge), a < t and a <= c (surface)
+ * @invariant ids `cr-<step>.<k>`; every length > 0 in a length unit; a < W/2 (centre), a < b (edge), a < t, 0.2 <= a/c <= 2 and c/b < 0.5 (surface)
  * @failure bad geometry -> FRC_CRACK_INVALID (unchanged doc); fe_seam / corner / hole cracks are not built (rejected by the schema)
  */
 export const defineCrack = defineCommand({
   name: 'define_crack',
   description:
     'Define a crack for stress-intensity and crack-growth calculations: center_through (a = HALF-length, W = full width, t), edge_through (a, b, t, form tada | polynomial) ' +
-    'or surface_semi_elliptical (a, c, t, b; Newman-Raju, indicative only). Lengths are { value, unit }. The stress comes from load histories (referenceStress.source "history"). ' +
+    'or surface_semi_elliptical (a, c, t, b = plate HALF-width; Newman-Raju, indicative only, a/c in [0.2, 2], c/b < 0.5). Lengths are { value, unit }. The stress comes from load histories (referenceStress.source "history"). ' +
     'The size here is the crack size for stress_intensity; a growth case starts from its own growth.aInitial. Returns the crack id in affected[0]. Next: stress_intensity for K, or create_crack_growth_case.',
   params: z.object({
     name: z.string().min(1).describe('Display name of the crack.'),
