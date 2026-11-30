@@ -127,3 +127,99 @@ fn johnson_cook_failure_erodes_shells_like_the_solids() {
     assert!(!failed.is_empty(), "shells erode");
     assert!(failed.iter().all(|f| f[0] == 0.0 && f[1] >= 0.01 * (1.0 - 1e-9)), "eroded shells are stress free past ε_f");
 }
+
+/// Membrane stretch `rate` along x with lateral contraction `lateral` along y, one `dt` step of a unit shell of thickness `t`.
+fn membrane_step(material: &Material, t: f64, state: &ShellState, rate: f64, lateral: f64, dt: f64) -> llull_explicit::shell::ShellStep {
+    let x0 = [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 1.0, 0.0], [0.0, 1.0, 0.0]];
+    let v = x0.map(|p| [rate * p[0], lateral * p[1], 0.0]);
+    let x1: [[f64; 3]; 4] = std::array::from_fn(|k| [x0[k][0] + dt * v[k][0], x0[k][1] + dt * v[k][1], 0.0]);
+    step(material, t, state, &x0, &x1, &v, &[[0.0; 3]; 4], dt, None)
+}
+
+#[test]
+fn elastic_thickness_change_follows_the_plane_stress_poisson_effect() {
+    // [E2] §29.8.2 thickness change, plane stress: ε33 = −ν/(1−ν)(ε11 + ε22), exact in the rates; here a biaxial stretch of 1e-3 + 2e-3.
+    let nu = 0.3;
+    let material = steel(nu, None);
+    let (dt, steps) = (1e-6, 3000);
+    let mut state = ShellState::new(2, 293.15);
+    let mut ratio = 1.0;
+    for _ in 0..steps {
+        let result = membrane_step(&material, 0.1, &state, 1.0, 2.0, dt);
+        // The unit corner coordinates restart each step: the velocity field is the same linear one (small strains, first order in dt).
+        ratio *= result.thickness_ratio;
+        state = result.state;
+    }
+    let (e11, e22) = (dt * steps as f64, 2.0 * dt * steps as f64);
+    let expected = 1.0 - nu / (1.0 - nu) * (e11 + e22);
+    eprintln!("elastic thickness ratio {ratio:.6}, small-strain {expected:.6} (strains {e11}, {e22})");
+    assert!((ratio - expected).abs() < 2e-5, "t/t0 {ratio} vs {expected}");
+}
+
+#[test]
+fn plastic_uniaxial_stretch_thins_the_shell_by_exp_minus_half_the_plastic_strain() {
+    // Uniaxial stress (σyy = 0 by feedback on the lateral rate): incompressible plastic flow gives ε22 = ε33 = −ε_p/2, so t/t0 = exp(−ε_p/2)
+    // up to the elastic ν σ/E; the exact plane-stress law adds the elastic part.
+    let jc = JohnsonCook { a: 300.0, b: 500.0, n: 0.5, c: 0.0, reference_rate: 1.0, m: 1.0, melt_k: 1800.0, transition_k: 293.0 };
+    let material = steel(0.3, Some(jc));
+    let (dt, rate) = (1e-4, 1.0);
+    let mut state = ShellState::new(2, 293.0);
+    let mut ratio = 1.0;
+    for _ in 0..2000 {
+        // Lateral rate with σyy = 0 after the step: secant on the (monotone) response.
+        let sigma_yy = |lateral: f64| membrane_step(&material, 0.1, &state, rate, lateral, dt).state.points[0].stress[1];
+        let (mut a, mut b) = (-0.5 * rate, -0.4 * rate);
+        let (mut fa, mut fb) = (sigma_yy(a), sigma_yy(b));
+        for _ in 0..30 {
+            if fb == fa || fb.abs() < 1e-9 {
+                break;
+            }
+            let next = b - fb * (b - a) / (fb - fa);
+            (a, fa, b) = (b, fb, next);
+            fb = sigma_yy(b);
+        }
+        let result = membrane_step(&material, 0.1, &state, rate, b, dt);
+        ratio *= result.thickness_ratio;
+        state = result.state;
+    }
+    let point = state.points[0];
+    let eps_p = point.plastic_strain;
+    let nu_sigma = 0.3 * point.stress[0] / 200_000.0;
+    eprintln!(
+        "plastic thickness ratio {ratio:.6}: eps_p {eps_p:.4}, exp(-eps_p/2) {:.6}, with elastic part {:.6}",
+        (-eps_p / 2.0).exp(),
+        (-eps_p / 2.0 - nu_sigma).exp()
+    );
+    assert!(eps_p > 0.1, "yielded: {eps_p}");
+    assert!(point.stress[1].abs() < 1e-3 * point.stress[0], "uniaxial: σyy {}", point.stress[1]);
+    assert!((ratio / (-eps_p / 2.0).exp() - 1.0).abs() < 5e-3, "t/t0 {ratio} vs exp(-eps_p/2)");
+    assert!((ratio / (-eps_p / 2.0 - nu_sigma).exp() - 1.0).abs() < 2e-3, "with the elastic part: {ratio}");
+}
+
+/// One free shell stretched by the affine initial velocity field `v = (2e4 (x − 5), −0.3 · 2e4 (y − 5), 0)` (Johnson–Cook), run with and without
+/// thickness change. The field is a rigid-body-free affine mode: no hourglass motion, so the energy balance is exact.
+fn stretched(change: bool) -> (llull_explicit::solver::Outcome, Model) {
+    let jc = JohnsonCook { a: 300.0, b: 500.0, n: 0.5, c: 0.0, reference_rate: 1.0, m: 1.0, melt_k: 1800.0, transition_k: 293.0 };
+    let mut model = strip(10.0, 10.0, 1.0, 1, 1, steel(0.3, Some(jc)));
+    model.initial_velocity = model.coordinates.chunks_exact(3).flat_map(|x| [2e4 * (x[0] - 5.0), -6e3 * (x[1] - 5.0), 0.0]).collect();
+    model.controls.end_time = 2e-5;
+    model.controls.history_interval = 1e-7;
+    model.shell_thickness_change = change;
+    (run(&model, &mut |_| {}).expect("the run succeeds"), model)
+}
+
+#[test]
+fn thickness_change_is_off_by_default_and_keeps_the_energy_balance_when_on() {
+    let (off, model) = stretched(false);
+    assert_eq!(off.shell_thickness, model.shell_thickness, "default: thickness untouched");
+    let (on, _) = stretched(true);
+    let t_min = on.shell_thickness.iter().copied().fold(f64::INFINITY, f64::min);
+    eprintln!("stretched strip: thickness with change {t_min:.6} (initial 1)");
+    assert!(on.shell_thickness.iter().all(|&t| t < 0.99 && t > 0.9), "the stretched shells thin: {:?}", on.shell_thickness);
+    for outcome in [&off, &on] {
+        let (first, last) = (&outcome.energy[0], outcome.energy.last().expect("rows"));
+        let balance = (last.kinetic + last.internal + last.hourglass) / first.kinetic - 1.0;
+        eprintln!("stretched strip: energy error {balance:e}");
+        assert!(balance.abs() < 0.01, "energy balance {balance}");
+    }
+}

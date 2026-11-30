@@ -24,9 +24,11 @@
 //!   stiffness `k = f_si K A / max(shell diagonal)`; the contact surfaces are offset by half the shell thickness, a slave node carrying the
 //!   largest half thickness of the shells around it ("the maximum shell thickness of any shell connected to the node is taken as the
 //!   nodal thickness"). Against a shell segment the penetration is `|g| − (h_m + h_s)` pushed to the side the node is on; against a
-//!   solid face `g − h_s`. Rounded shell edges (§29.8.3) are not modelled: a node beyond a shell's edge (MAXPAR) does not contact it.
+//!   solid face `g − h_s`. Without rounded edges a node beyond a shell's edge (MAXPAR) does not contact it.
+//! - Rounded shell edges (§29.8.3, opt-in `shell_rounded_edges`): `contact_edge.rs` (a free edge contacts as a half cylinder of radius t/2).
 //! - Deterministic: passes, slave nodes and candidates run in ascending order; forces are added in that order.
 
+use crate::contact_edge::{free_edges, rounding, Rounding};
 use crate::model::{Contact, ContactKind, Model};
 use llull_bvh::{Aabb, Bvh};
 
@@ -45,6 +47,8 @@ struct Segment {
     depth: f64,
     /// Half the shell thickness (0 for a solid face): a two-sided, offset segment.
     half: f64,
+    /// Edges no other shell shares (shell segments only; see `contact_edge.rs`).
+    free: [bool; 4],
 }
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -72,6 +76,11 @@ pub struct Contacts {
     element_nodes: Vec<Vec<usize>>,
     passes: Vec<Pass>,
     definitions: Vec<Contact>,
+    /// Rounded shell edges (§29.8.3) and the index of the first shell segment (the shells follow the solid faces, in shell order).
+    rounded_edges: bool,
+    first_shell: usize,
+    /// Half the largest thickness of the shells at each node.
+    node_half: Vec<f64>,
     /// Sum of the normal penalty forces of each contact in the last `forces` call.
     pub normal_sum: Vec<f64>,
     /// Contacts whose force entries are kept (`track_forces`), in slot order.
@@ -198,6 +207,34 @@ fn area(nodes: &[usize], x: &[f64]) -> f64 {
     0.5 * norm(cross(sub(p[2], p[0]), sub(p[3], p[1])))
 }
 
+/// Signed gap of the node at `t` against `segment`: `(ξ, η, unit normal towards the node, gap l, penetration limit)`; None outside the segment.
+/// Shells are two-sided offset slabs (half thickness each side, §29.8.2), solid faces one-sided; with `rounded` a node beyond a free shell
+/// edge meets the half cylinder around it (§29.8.3, `contact_edge.rs`).
+fn gap(segment: &Segment, x: &[f64], t: [f64; 3], slave_half: f64, rounded: bool) -> Option<(f64, f64, [f64; 3], f64, f64)> {
+    let (xi, eta, r, n) = project(&segment.nodes, x, t)?;
+    if rounded && segment.half > 0.0 {
+        let corners: Vec<[f64; 3]> = segment.nodes.iter().map(|&node| point(x, node)).collect();
+        match rounding(&corners, segment.free, xi, eta, t) {
+            Rounding::Edge { xi, eta, direction, distance } => {
+                let reach = segment.half + slave_half;
+                return Some((xi, eta, direction, distance - reach, reach));
+            }
+            Rounding::Miss => return None,
+            Rounding::Flat => {}
+        }
+    }
+    if !inside(segment.nodes.len(), xi, eta) {
+        return None;
+    }
+    let g = dot(n, sub(t, r));
+    Some(if segment.half > 0.0 {
+        let reach = segment.half + slave_half;
+        (xi, eta, if g < 0.0 { n.map(|c| -c) } else { n }, g.abs() - reach, reach)
+    } else {
+        (xi, eta, n, g - slave_half, segment.depth + slave_half)
+    })
+}
+
 impl Contacts {
     /// The contact set of `model` (None without contacts). `volumes` are the element volumes at `x`.
     pub fn new(model: &Model, x: &[f64], volumes: &[f64]) -> Option<Contacts> {
@@ -235,11 +272,15 @@ impl Contacts {
                 let material = &model.materials[model.element_material[element] as usize];
                 let a = area(&nodes, x);
                 let v = volumes[element];
-                Segment { stiffness: material.bulk() * a * a / v, depth: 0.5 * v / a, half: 0.0, nodes, element, part }
+                Segment { stiffness: material.bulk() * a * a / v, depth: 0.5 * v / a, half: 0.0, free: [false; 4], nodes, element, part }
             })
             .collect();
         let mut node_half = vec![0.0_f64; x.len() / 3];
         let mut segments = segments;
+        let first_shell = segments.len();
+        let free: Vec<[bool; 4]> = free_edges(
+            &model.shell4.chunks_exact(4).map(|c| [c[0] as usize, c[1] as usize, c[2] as usize, c[3] as usize]).collect::<Vec<_>>(),
+        );
         for (s, &thickness) in model.shell_thickness.iter().enumerate() {
             let element = solids + s;
             let nodes = element_nodes[element].clone();
@@ -254,6 +295,7 @@ impl Contacts {
                 stiffness: material.bulk() * a / diagonal,
                 depth: 0.5 * thickness,
                 half: 0.5 * thickness,
+                free: free[s],
                 nodes,
                 element,
                 part,
@@ -287,10 +329,32 @@ impl Contacts {
             element_nodes,
             passes,
             definitions: model.contacts.clone(),
+            rounded_edges: model.shell_rounded_edges,
+            first_shell,
+            node_half,
             normal_sum: vec![0.0; model.contacts.len()],
             tracked: vec![],
             entries: vec![],
         })
+    }
+
+    /// The shells' current thicknesses (thickness change, §29.8.2): the contact surfaces move to the new half thicknesses.
+    pub fn set_shell_thickness(&mut self, thickness: &[f64]) {
+        for (segment, &t) in self.segments[self.first_shell..].iter_mut().zip(thickness) {
+            segment.half = 0.5 * t;
+            segment.depth = 0.5 * t;
+        }
+        self.node_half.iter_mut().for_each(|half| *half = 0.0);
+        for segment in &self.segments[self.first_shell..] {
+            for &node in &segment.nodes {
+                self.node_half[node] = self.node_half[node].max(segment.half);
+            }
+        }
+        for pass in &mut self.passes {
+            for (half, &node) in pass.slave_half.iter_mut().zip(&pass.slaves) {
+                *half = self.node_half[node];
+            }
+        }
     }
 
     /// Keeps the sparse force entries of the listed contacts only (for per-contact work in the time histories).
@@ -349,18 +413,7 @@ impl Contacts {
                     if segment.nodes.contains(&node) || (pass.self_contact && self.element_nodes[segment.element].contains(&node)) {
                         continue;
                     }
-                    let Some((xi, eta, r, n)) = project(&segment.nodes, x, t) else { continue };
-                    if !inside(segment.nodes.len(), xi, eta) {
-                        continue;
-                    }
-                    let g = dot(n, sub(t, r));
-                    let slave_half = pass.slave_half[position];
-                    let (l, n, depth) = if segment.half > 0.0 {
-                        let reach = segment.half + slave_half;
-                        (g.abs() - reach, if g < 0.0 { n.map(|c| -c) } else { n }, reach)
-                    } else {
-                        (g - slave_half, n, segment.depth + slave_half)
-                    };
+                    let Some((xi, eta, n, l, depth)) = gap(segment, x, t, pass.slave_half[position], self.rounded_edges) else { continue };
                     if !(l < -ROUND_OFF * depth && l > -depth) {
                         continue;
                     }

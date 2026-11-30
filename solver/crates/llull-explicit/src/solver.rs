@@ -76,6 +76,8 @@ pub struct Outcome {
     pub velocities: Vec<f64>,
     /// Requested time histories (history.rs), empty without a request.
     pub histories: Vec<Series>,
+    /// Final thickness per shell (changes with `shell_thickness_change`).
+    pub shell_thickness: Vec<f64>,
 }
 
 /// One element's constant data.
@@ -506,6 +508,11 @@ pub fn run(model: &Model, progress: &mut impl FnMut(Progress)) -> Result<Outcome
             internal += cycle.internal_work;
             hourglass += cycle.hourglass_work;
             element_dt = element_dt.min(cycle.dt);
+            if model.shell_thickness_change {
+                if let Some(contact_set) = contacts.as_mut() {
+                    contact_set.set_shell_thickness(&set.thickness);
+                }
+            }
         }
         time += dt;
         dt_prev = dt;
@@ -557,6 +564,7 @@ pub fn run(model: &Model, progress: &mut impl FnMut(Progress)) -> Result<Outcome
         coordinates: x,
         velocities: v_half,
         histories: recorder.map(Recorder::finish).unwrap_or_default(),
+        shell_thickness: shells.as_ref().map_or_else(Vec::new, |set| set.thickness.clone()),
     })
 }
 

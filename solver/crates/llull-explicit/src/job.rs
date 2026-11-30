@@ -32,7 +32,9 @@
 //! - Optional (RS-8): per material `heating` `{ "taylorQuinney": 0.9, "specificHeat": 4.6e8, "specificHeatTable": [[T K, c_p], …] }`
 //!   (adiabatic heating of the Johnson–Cook plastic work; the table, when given, is read at each point's temperature),
 //!   `initialTemperature` (K; default: each Johnson–Cook material at its transition temperature), `shellWarping` (Belytschko–Wong–Chiang
-//!   shell: warping projection, fiber coupling and edge shear, default true), `imposedMotions`
+//!   shell: warping projection, fiber coupling and edge shear, default true), `shellThicknessChange` (shell thickness follows the
+//!   through-thickness strain, [E2] §29.8.2, default false), `shellRoundedEdges` (free shell edges contact as half cylinders of radius t/2,
+//!   §29.8.3, default false; both run on the CPU path, a GPU request falls back), `imposedMotions`
 //!   `[{ "nodes": [..], "dof": 0..2, "kind": "velocity" | "displacement", "curve": [[t s, value], …] }]`.
 //! - Optional: `timeHistories` `[{ "name", "kind": "node" | "part" | "rigid_wall" | "contact", "nodes": [..] (node), "part": u32 (part, solid
 //!   or shell), "wall": index into walls (rigid_wall), "contact": index into contacts (contact), "quantities": [..], "interval": s }]` (history.rs: quantities per kind; `interval` default = historyInterval).
@@ -239,6 +241,8 @@ struct JobSpec {
     shell_thickness: Option<String>,
     shell_points: Option<usize>,
     shell_warping: Option<bool>,
+    shell_thickness_change: Option<bool>,
+    shell_rounded_edges: Option<bool>,
     initial_temperature: Option<f64>,
     fixed_rotation: Option<String>,
     #[serde(default)]
@@ -469,6 +473,8 @@ pub fn load(folder: &Path) -> Result<(Model, bool), JobError> {
         },
         shell_points: spec.shell_points.unwrap_or(2),
         shell_warping: spec.shell_warping.unwrap_or(true),
+        shell_thickness_change: spec.shell_thickness_change.unwrap_or(false),
+        shell_rounded_edges: spec.shell_rounded_edges.unwrap_or(false),
         initial_temperature: spec.initial_temperature,
         imposed,
         histories: spec.time_histories.into_iter().map(|request| request.into_request().map_err(input)).collect::<Result<Vec<_>, _>>()?,
@@ -660,6 +666,13 @@ fn solve(model: &Model, wants_gpu: bool, report: &mut impl FnMut(Progress)) -> R
     }
     if !model.histories.is_empty() {
         return Ok((run(model, report).map_err(failed)?, None, Some("time histories are recorded by the CPU path".to_string())));
+    }
+    if model.shell_thickness_change || model.shell_rounded_edges {
+        return Ok((
+            run(model, report).map_err(failed)?,
+            None,
+            Some("shell thickness change and rounded edges run on the CPU path".to_string()),
+        ));
     }
     #[cfg(feature = "gpu")]
     {

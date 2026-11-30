@@ -140,10 +140,15 @@ pub struct ShellStep {
     pub dt: f64,
     pub von_mises: f64,
     pub plastic_strain: f64,
+    /// `t^{n+1}/t^n` from the through-thickness strain increment (thickness change, [E2] §29.8.2): `exp(Δε̂zz)` with `Δε̂zz = dt ·` the
+    /// thickness-weighted mean of the plane-stress `d̂zz` over the points (`d̂zz = −ν/(1−ν)(d̂xx + d̂yy)` elastic, `−(d̂xx + d̂yy)` plastic).
+    /// 1 for an eroded shell. The caller applies it only with `shell_thickness_change`.
+    pub thickness_ratio: f64,
 }
 
 /// Plane-stress update of one point: Δε̂zz from the elastic estimate (Eq. 22.3.18), then secant iterations when it yields (Eqs. 22.3.20–22).
-fn plane_stress(material: &Material, state: &PointState, d: Sym, dt: f64) -> PointState {
+/// Returns the new state and the through-thickness strain rate `d̂zz` it used.
+fn plane_stress(material: &Material, state: &PointState, d: Sym, dt: f64) -> (PointState, f64) {
     let lambda = material.lambda();
     let mu = material.shear();
     let with = |dzz: f64| {
@@ -154,7 +159,7 @@ fn plane_stress(material: &Material, state: &PointState, d: Sym, dt: f64) -> Poi
     let elastic = -(state.stress[2] / dt + lambda * (d[0] + d[1])) / (lambda + 2.0 * mu);
     let first = with(elastic);
     if material.johnson_cook.is_none() || first.plastic_strain == state.plastic_strain {
-        return first;
+        return (first, elastic);
     }
     // Secant on the zz rate between the elastic estimate and the purely plastic one (−(d11 + d22)).
     let (mut a, mut b) = (elastic, -(d[0] + d[1]));
@@ -172,7 +177,7 @@ fn plane_stress(material: &Material, state: &PointState, d: Sym, dt: f64) -> Poi
             break;
         }
     }
-    with(b)
+    (with(b), b)
 }
 
 /// One step of a shell: corners `x0` → `x1`, translational velocities `v` and angular velocities `w` (global) at n+½.
@@ -199,6 +204,7 @@ pub fn step(
             dt: f64::INFINITY,
             von_mises: 0.0,
             plastic_strain: state.points.iter().map(|point| point.plastic_strain).fold(0.0, f64::max),
+            thickness_ratio: 1.0,
         };
     }
     let mid: [[f64; 3]; 4] = std::array::from_fn(|k| std::array::from_fn(|i| 0.5 * (x0[k][i] + x1[k][i])));
@@ -255,6 +261,7 @@ pub fn step(
     let (mut fr, mut mr) = ([0.0; 5], [0.0; 3]);
     let mut work = 0.0;
     let (mut vm, mut eps) = (0.0_f64, 0.0_f64);
+    let mut thickness_rate = 0.0;
     for (index, &(z, weight)) in points.iter().enumerate() {
         // Rates [xx, yy, zz, xy, yz, zx] (tensor shear = ½ engineering).
         let d: Sym = [
@@ -266,7 +273,8 @@ pub fn step(
             0.5 * shear_xz,
         ];
         let old = state.points[index];
-        let updated = plane_stress(material, &old, d, dt);
+        let (updated, dzz) = plane_stress(material, &old, d, dt);
+        thickness_rate += weight / thickness * dzz;
         let s = updated.stress;
         let mean: Sym = std::array::from_fn(|k| 0.5 * (old.stress[k] + s[k]));
         let power = mean[0] * d[0] + mean[1] * d[1] + mean[2] * d[2] + 2.0 * (mean[3] * d[3] + mean[4] * d[4] + mean[5] * d[5]);
@@ -349,6 +357,7 @@ pub fn step(
         dt: area / lengths / speed,
         von_mises: vm,
         plastic_strain: eps,
+        thickness_ratio: (thickness_rate * dt).exp(),
     }
 }
 

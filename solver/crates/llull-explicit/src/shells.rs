@@ -166,6 +166,9 @@ impl Shells {
             hourglass_work += result.hourglass_work;
             smallest = smallest.min(result.dt);
             self.states[s] = result.state;
+            if model.shell_thickness_change && result.thickness_ratio.is_finite() && result.thickness_ratio > 0.0 {
+                self.thickness[s] *= result.thickness_ratio;
+            }
         }
         ShellCycle { forces, internal_work, hourglass_work, dt: smallest }
     }
