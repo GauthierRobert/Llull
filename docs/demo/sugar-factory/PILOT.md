@@ -41,6 +41,7 @@ Each person works alone on one machine, then fills in the form at the end of thi
    llull run docs/demo/sugar-factory/plant-13-visual-design.plan.json --app
    llull run docs/demo/sugar-factory/plant-14-cane-preparation.plan.json --app
    llull run docs/demo/sugar-factory/plant-15-machinery-detail.plan.json --app
+   llull run docs/demo/sugar-factory/plant-16-dryer-elevator-casings.plan.json --app
    ```
 
 3. Save it with File › Save. The native kernel is needed; `llull kernel_info --app` must report the exact kernel as active.

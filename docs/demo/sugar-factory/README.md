@@ -23,6 +23,7 @@ layout are assumptions of the author, and every result llull reports stays "revi
 | `plant-13-visual-design.plan.json`              | Stage 13: presentation finish with the RV tools: textured materials, tree belts, emissive lights, sky, hero cameras, motion (169 steps)        |
 | `plant-14-cane-preparation.plan.json`           | Stage 14: cane knife sets with rotors and hoods, chain-slat feed tables, plated shredder chutes (166 steps)                                    |
 | `plant-15-machinery-detail.plan.json`           | Stage 15: shredder, dewatering mills, diffuser shafts and lifting drum, sulphur burner, filters, bagasse feeders, gate house (256 steps)       |
+| `plant-16-dryer-elevator-casings.plan.json`     | Stage 16: sugar dryer, bucket elevator and boiler casings in detail (118 steps)                                                                |
 | `MISSING_FEATURES.md`                           | What llull could not do while this plant was built, ranked, with the workaround used                                                           |
 | `bracket-fea.plan.json`                         | A welded platform bracket with a static analysis set-up (mesh and solve are separate commands, see below)                                      |
 | `bracket-topology.plan.json`                    | A design space with a topology study for the same kind of bracket                                                                              |
@@ -47,7 +48,8 @@ node server/bin/llull.cjs run docs/demo/sugar-factory/plant-11-turbine-house.pla
 node server/bin/llull.cjs run docs/demo/sugar-factory/plant-12-cooling-tower-transformers.plan.json --doc sugar.llull.json
 node server/bin/llull.cjs run docs/demo/sugar-factory/plant-13-visual-design.plan.json --doc sugar.llull.json
 node server/bin/llull.cjs run docs/demo/sugar-factory/plant-14-cane-preparation.plan.json --doc sugar.llull.json
-node server/bin/llull.cjs run docs/demo/sugar-factory/plant-15-machinery-detail.plan.json --doc sugar.llull.json  # all stages: about 3 min
+node server/bin/llull.cjs run docs/demo/sugar-factory/plant-15-machinery-detail.plan.json --doc sugar.llull.json
+node server/bin/llull.cjs run docs/demo/sugar-factory/plant-16-dryer-elevator-casings.plan.json --doc sugar.llull.json  # all stages: about 3 min
 node server/bin/llull.cjs check_clashes --doc sugar.llull.json
 node server/bin/llull.cjs check_steel_members --doc sugar.llull.json
 node server/bin/llull.cjs check_pid --doc sugar.llull.json
@@ -221,6 +223,16 @@ node server/bin/llull.cjs render_fea_results analysisId=an-15.1 field=von_mises 
   - `B-801` front: the green feed hopper and feeders become a tapered, ribbed hopper and four rotary feeders with gear motors; the
     green `CV-104` head chute becomes a grey plated chute.
   - Gate house roof, windows and door; office entrance canopy, doors and rooftop units.
+
+- Dryer, elevator and boiler casings (stage 16).
+  - Sugar dryer `DR-701`: drum end seals and bands, shell doors, hood stiffeners, the wet sugar feed chute, the exhaust air duct to
+    the dust cyclone, the cyclone on its legs with its dust return valve, the exhaust fan and stack; aluminium cladding finish.
+  - Bucket elevator `EL-701`: the single casing block becomes a boot with take-ups, separate up and down legs with flanged joints,
+    a head with a curved hood, a head drive on a railed platform, the discharge spout into the `CV-702` gallery and a caged ladder
+    with rest landings.
+  - Boiler `B-801` casings: vertical stiffeners on the furnace, boiler bank and air heater faces, buckstays, inspection doors,
+    an air heater ash hopper with its rotary valve, fabric expansion joints at the four duct connections, aluminium cladding on
+    the bank, air heater and flue ducts.
 
 ## State of the checks (as built by the plan)
 
