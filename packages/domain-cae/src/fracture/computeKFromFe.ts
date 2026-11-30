@@ -18,6 +18,9 @@ import { isPlaneElementType } from './planeElements';
 import type { Material2D } from './williams';
 
 const MIN_RINGS = 3;
+const DEFAULT_RINGS = 4;
+const DEFAULT_ANGLE_DEG = 0;
+const DEFAULT_SPREAD_PCT = 5;
 
 interface PlaneBlockModel {
   readonly model: PlaneModel;
@@ -90,15 +93,15 @@ export const computeKFromFe = defineCommand({
       .describe('Crack tip position in document length units (a mesh node); the model plane is z = const.'),
     crackAngleDeg: z
       .number()
-      .default(0)
+      .optional()
       .describe('Direction of the crack ahead of the tip, degrees from +x (default 0: the crack faces lie along -x).'),
     loadCase: z.string().optional().describe('Load case name (default: the first load case of the analysis).'),
     state: z
       .enum(['plane_stress', 'plane_strain'])
-      .default('plane_stress')
+      .optional()
       .describe('plane_stress (CPS elements, default) or plane_strain (thick plate idealization).'),
-    rings: z.number().int().min(MIN_RINGS).max(12).default(4).describe('Number of nested integration domains (3..12, default 4).'),
-    maxSpreadPct: z.number().positive().default(5).describe('Largest accepted ring-to-ring spread of the dominant K, percent (default 5).'),
+    rings: z.number().int().min(MIN_RINGS).max(12).optional().describe('Number of nested integration domains (3..12, default 4).'),
+    maxSpreadPct: z.number().positive().optional().describe('Largest accepted ring-to-ring spread of the dominant K, percent (default 5).'),
   }),
   run: (doc, params, ctx): CommandResult => {
     const fail = (code: string, message: string, paths: string[] = []): CommandResult =>
@@ -121,18 +124,23 @@ export const computeKFromFe = defineCommand({
     if (displacements === undefined) return fail('FRC_RESULTS_MISSING', `the results have no DISP field for load case '${names[index]}'`);
     const plane = planeModelOf(mesh, displacements);
     if (plane === null) return fail('FRC_MESH_UNSUPPORTED', 'the mesh has no 2D element block (CPS3, CPS4, CPS6, CPS8)');
-    const material = materialOf(doc, plane.entityId, params.state);
+    const [rings, maxSpreadPct] = [params.rings ?? DEFAULT_RINGS, params.maxSpreadPct ?? DEFAULT_SPREAD_PCT];
+    const material = materialOf(doc, plane.entityId, params.state ?? 'plane_stress');
     if (typeof material === 'string') return fail('FRC_PARAMS_INVALID', material);
     const { unitSystem } = analysis;
     const tip = [toAnalysisLength(doc, unitSystem, params.tip.x), toAnalysisLength(doc, unitSystem, params.tip.y)] as const;
-    const found = interactionIntegral(plane.model, { tip, angle: (params.crackAngleDeg * Math.PI) / 180, material }, params.rings);
+    const found = interactionIntegral(
+      plane.model,
+      { tip, angle: ((params.crackAngleDeg ?? DEFAULT_ANGLE_DEG) * Math.PI) / 180, material },
+      rings,
+    );
     if (isIntegralFailure(found)) return fail(found.code, found.message, found.code === 'FRC_TIP_NOT_FOUND' ? ['tip'] : []);
     const { spread, KI, KII } = ringSpread(found);
     const spreadPct = spread * 100;
-    if (spreadPct > params.maxSpreadPct)
+    if (spreadPct > maxSpreadPct)
       return fail(
         'FRC_CONTOUR_SPREAD',
-        `ring spread ${spreadPct.toPrecision(3)} % exceeds ${params.maxSpreadPct} % (rings 2..${params.rings}); refine the mesh at the tip`,
+        `ring spread ${spreadPct.toPrecision(3)} % exceeds ${maxSpreadPct} % (rings 2..${rings}); refine the mesh at the tip`,
       );
     const factors = unitSystemFactors(unitSystem);
     const toK = (value: number): number => (value / stressPerMpa(unitSystem)) * Math.sqrt(factors.metresPerLength);
@@ -142,7 +150,7 @@ export const computeKFromFe = defineCommand({
     const [KIOut, KIIOut] = [toK(KI), toK(KII)];
     return report(
       doc,
-      `compute_k_from_fe: K_I = ${KIOut.toPrecision(6)}, K_II = ${KIIOut.toPrecision(6)} MPa sqrt(m), J = ${J_NPerM.toPrecision(6)} N/m (${material.state}, ${params.rings} rings, spread ${spreadPct.toPrecision(3)} %, load case ${names[index]}).`,
+      `compute_k_from_fe: K_I = ${KIOut.toPrecision(6)}, K_II = ${KIIOut.toPrecision(6)} MPa sqrt(m), J = ${J_NPerM.toPrecision(6)} N/m (${material.state}, ${rings} rings, spread ${spreadPct.toPrecision(3)} %, load case ${names[index]}).`,
       {
         front: [{ s: 0, KI: KIOut, KII: KIIOut, KIII: 0, J: J_NPerM }],
         KIMPaSqrtM: KIOut,

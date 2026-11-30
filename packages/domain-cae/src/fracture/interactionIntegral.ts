@@ -157,7 +157,7 @@ function elementIntegral(
     const shape = shapeOf(element.type, gauss.xi, gauss.eta);
     let [x, y, j11, j12, j21, j22] = [0, 0, 0, 0, 0, 0];
     geometry.points.forEach(([px, py], i) => {
-      const [n = 0, dxi = 0, deta = 0] = [shape.n[i], shape.dxi[i], shape.deta[i]];
+      const [n, dxi, deta] = [shape.n[i] ?? Number.NaN, shape.dxi[i] ?? Number.NaN, shape.deta[i] ?? Number.NaN];
       x += n * px;
       y += n * py;
       j11 += dxi * px;
