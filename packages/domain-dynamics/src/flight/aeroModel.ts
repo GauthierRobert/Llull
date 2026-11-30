@@ -21,6 +21,20 @@ export interface AeroTable {
 }
 
 /**
+ * Post-stall continuation of a surface beyond the stalled table edges (Viterna–Corrigan flat plate, see postStall.ts).
+ * @invariant cdMax > 0; a non-null stall angle equals the table's last (positive, < 90) or first (negative, > -90) angle of attack
+ */
+export interface PostStall {
+  readonly model: 'viterna-corrigan';
+  /** Flat-plate drag coefficient at 90°. */
+  readonly cdMax: number;
+  /** Where cdMax came from: the caller, or Viterna's 1.11 + 0.018 AR fit on the surface's aspect ratio refSpanM² / refAreaM2. */
+  readonly cdMaxSource: 'given' | 'viterna-aspect-ratio';
+  /** Stall angles [negative, positive], deg; null = that side did not stall inside the sweep (held at the table edge as before). */
+  readonly stallAlphaDeg: readonly [number | null, number | null];
+}
+
+/**
  * A lifting surface (or a set of surfaces solved together) on a body, with its table and the servo that pivots it.
  * @invariant bodyId is a non-fixed rigid body; refAreaM2, refChordM, refSpanM, airDensity > 0; table axes strictly increasing, >= 2 angles of attack
  * @invariant the forces act at momentCentre (document units, modelled pose): F in the flow frame = q·S·[CD cos α − CL sin α, 0, CD sin α + CL cos α],
@@ -41,6 +55,8 @@ export interface AeroSurface {
   /** Angle-of-attack range the table is valid in (the stall bound when a clMax was given), deg. */
   readonly validAlphaDeg: readonly [number, number];
   readonly profileDrag: { readonly cd0: number; readonly clMax: number | null; readonly source: string | null };
+  /** Absent = no post-stall model (coefficients held at the table edge). */
+  readonly postStall?: PostStall;
   readonly provenance: 'vlm+polar';
   /** True unless the profile drag came from a stated source. */
   readonly unverified: boolean;

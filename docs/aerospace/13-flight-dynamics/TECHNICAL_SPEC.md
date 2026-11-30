@@ -498,13 +498,26 @@ VC-FLT-11, a minimum-endurance limit in `flight_report`, a viewport trace of SoC
 - **FLT-D35 (turbulence model)**: Dryden with a fixed airspeed (frozen field, the stated `airspeedMps`, default 10 m/s listed in `defaulted`) and
   world-axis components u = x, v = y, w = z; the spectra are the MIL-HDBK-1797 forms (Φu with L, Φv / Φw with the (1 + 3(Lω/V)²) numerator).
   The realisation is a pure function of the seed (Philox counter noise, 5 ms hold-first-order stages started after an 8τ warm-up), computed once
-  per run up to 600 s. The turbulence is not altitude or airspeed scheduled; a von Kármán form is not built (Dryden is what §5 names).
+  per run up to 600 s. The turbulence is not altitude or airspeed scheduled; the von Kármán form was added in FLT-M4b (FLT-D45).
 - **FLT-D36 (load validation fix)**: `referenceErrors` spread its own `errors` before the later checks pushed body problems into it, so a controller or
   scenario on a missing body passed load validation; the later checks now run first.
 
 **Not in M4 / remainder.** A hinged control surface (flap) and sideslip / rate derivatives (need VLM inputs), a mass-moving pivoting wing (multi-body vehicle),
-stall and post-stall models (a graded section polar), viewport replay of the surface, the `U3` forward-flight power comparison with pivoted wings (the
+a graded section polar, viewport replay of the surface, the `U3` forward-flight power comparison with pivoted wings (the
 pieces exist: run `sc-flt-04-wind-aero`-style scenarios at two pivot commands), the `flight` toolset view. Next: FLT-M5 (`export_flight_loads`, trim, linearisation).
+
+**FLT-M4b (post-stall, von Kármán).**
+
+- **FLT-D45 (von Kármán turbulence = spectral synthesis, `wind.turbulence.model: "von_karman"`)**: the continuous MIL-HDBK-1797 / MIL-F-8785C spectra
+  Φu = σ²(2τ/π)/(1+(1.339τω)²)^(5/6), Φv,w = σ²(τ/π)(1+(8/3)(1.339τω)²)/(1+(1.339τω)²)^(11/6), τ = L/V, one-sided, are realised exactly (`flight/vonKarman.ts`):
+  harmonics ω_k = 2πk/(N dt) of a fixed 2^17-sample (655 s) period with amplitudes² = Φ(ω_k)Δω (cell mean for k = 1), rescaled so Σ A² = σ² (the variance outside the
+  band is folded in), seeded Gaussian coefficients (Philox), one FFT per axis. The published rational filters were rejected: with the quoted coefficients they keep 79 % (u) / 71 % (v, w)
+  of the variance and sit 2 to 4 dB under the spectrum above ωτ = 10. Absent `model` = Dryden, unchanged (same series, same stored scenario). Sample i does not depend on the run length. Limits:
+  components slower than 0.0096 rad/s are absent; the lengths are the scale lengths of the chosen spectrum.
+- **FLT-D46 (post-stall = Viterna–Corrigan, opt-in `profileDrag.postStall`)**: with `clMax` the table stops at the stall (assembleTable); `postStall` continues it per stalled side from the table-edge
+  point (αs, CLs, CDs) with the Viterna–Corrigan flat-plate extrapolation (1982) to CL = 0, CD = CDmax at 90°, continuous at αs (`flight/postStall.ts`). CDmax is given or 1.11 + 0.018 AR (AR = span²/area
+  of the reference values, refused above 50: give it); needs `clMax` and a sweep that exceeds it; Cm is held at the stall value (no post-stall moment data); no hysteresis (static curve, none was specified).
+  Stored on the surface as `postStall { model, cdMax, cdMaxSource, stallAlphaDeg [neg, pos] }` (absent on older documents = held at the edge, flagged outside). Validation: `tests/unit/flight/{postStall,vonKarman}.test.ts`.
 
 ## 17. Implementation status — FLT-M5 (2026-11-09)
 

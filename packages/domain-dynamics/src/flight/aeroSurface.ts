@@ -4,7 +4,7 @@ import type { BodyKinematics } from '@core/dynamics/physicsEngine';
 import type { Vec3 } from '@core/model/vectors';
 import { add3, cross3, dot3, scale3, sub3 } from '@lib/vec3';
 import { flowFrame, type AeroSurface } from './aeroModel';
-import { lookupAero } from './aeroTable';
+import { lookupWithPostStall } from './postStall';
 import { rotate, rotateInverse } from './frames';
 
 const DEG = 180 / Math.PI;
@@ -57,7 +57,7 @@ export function aeroOutput(runtime: AeroRuntime, body: BodyKinematics, pivotDeg:
   if (ux <= 0) return { ...NONE, alphaDeg: Math.atan2(uz, ux) * DEG, outside: true };
   const alpha = Math.atan2(uz, ux);
   const alphaDeg = alpha * DEG;
-  const { cl, cd, cm, outside } = lookupAero(surface.table, alphaDeg, pivotDeg);
+  const { cl, cd, cm, outside } = lookupWithPostStall(surface, alphaDeg, pivotDeg);
   const qs = 0.5 * surface.airDensity * speedSquared * surface.refAreaM2;
   const fx = qs * (cd * Math.cos(alpha) - cl * Math.sin(alpha));
   const fz = qs * (cd * Math.sin(alpha) + cl * Math.cos(alpha));

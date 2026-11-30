@@ -4,7 +4,7 @@
  */
 
 import type { Vec3 } from '@core/model/vectors';
-import type { DrydenSpec } from './turbulence';
+import type { TurbulenceSpec } from './turbulence';
 
 /** Proportional / integral / derivative gains of one cascade level, per axis. */
 export interface PidGains {
@@ -75,13 +75,13 @@ interface FlightGust {
 }
 
 /**
- * World air velocity: steady + discrete gusts + optional seeded Dryden turbulence (see turbulence.ts).
- * @invariant turbulence sigma >= 0, lengthScaleM > 0, airspeedMps > 0, seed an integer 0 <= seed < 2^53
+ * World air velocity: steady + discrete gusts + optional seeded Dryden or von Kármán turbulence (see turbulence.ts).
+ * @invariant turbulence model absent = Dryden; sigma >= 0, lengthScaleM > 0, airspeedMps > 0, seed an integer 0 <= seed < 2^53
  */
 export interface FlightWind {
   readonly steady: Vec3;
   readonly gusts: readonly FlightGust[];
-  readonly turbulence?: DrydenSpec;
+  readonly turbulence?: TurbulenceSpec;
 }
 
 /**
