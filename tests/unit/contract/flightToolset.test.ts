@@ -13,6 +13,7 @@ const FLIGHT = [
   'flight_report',
   'trim_flight',
   'linearize_flight',
+  'sitl_bridge',
 ];
 
 describe('flight toolset (13 FLT M2b)', () => {

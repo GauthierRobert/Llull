@@ -1,9 +1,10 @@
 /**
  * `llull sitl ardupilot [--doc FILE] [--scenario ID] [--body ID] [--rotors a,b,c,d] [--max-rpm N] [--port 9002] [--ground-z M | --no-ground]
- * [--quaternion] [--frames N] [--idle-s S] [--start-s S]`: run the flight model of a document as the physics side of ArduPilot's JSON SITL
+ * [--ground-friction MU] [--rolling C] [--slope-deg D [--downhill-deg D]] [--wind-ned N,E,D] [--quaternion] [--frames N] [--idle-s S] [--start-s S]`: run the flight model of a document as the physics side of ArduPilot's JSON SITL
  * backend (13 FLT M6). Blocks until ArduPilot stops sending (or the frame / timeout limits).
  */
 import { compileSitlVehicle, createSitlSession, hoverPwm, type SitlVehicleOptions } from '@dynamics/index';
+import type { Vec3 } from '@core/model/vectors';
 import { readDocumentFile } from '../documentFile';
 import { startSitlBridge } from '../flight/sitlBridge';
 import { booleanFlag, stringFlag, type ParsedArgv } from './argv';
@@ -31,8 +32,18 @@ function numberFlag(args: ParsedArgv, name: string, range: Range = {}): number |
   return value;
 }
 
+function vectorFlag(args: ParsedArgv, name: string): Vec3 | undefined {
+  const text = stringFlag(args, name);
+  if (text === undefined) return undefined;
+  const parts = text.split(',').map((part) => (part.trim() === '' ? Number.NaN : Number(part)));
+  const [x, y, z] = parts;
+  if (parts.length !== 3 || x === undefined || y === undefined || z === undefined || !parts.every(Number.isFinite))
+    throw new SitlUsageError(`--${name} needs three comma-separated numbers (north,east,down m/s), got '${text}'.`);
+  return [x, y, z];
+}
+
 const USAGE =
-  'usage: llull sitl ardupilot --doc FILE [--scenario ID] [--body ID] [--rotors r1,r2,..] [--max-rpm N] [--port 9002] [--ground-z M | --no-ground] [--quaternion] [--frames N] [--idle-s S] [--start-s S]';
+  'usage: llull sitl ardupilot --doc FILE [--scenario ID] [--body ID] [--rotors r1,r2,..] [--max-rpm N] [--port 9002] [--ground-z M | --no-ground] [--ground-friction MU] [--rolling C] [--slope-deg D] [--downhill-deg D] [--wind-ned N,E,D] [--quaternion] [--frames N] [--idle-s S] [--start-s S]';
 
 /** Exit code: 0 ended, 1 refused (model or socket), 2 bad usage. */
 export async function sitlCli(args: ParsedArgv, docPath: string, io: SitlIo): Promise<number> {
@@ -48,7 +59,9 @@ export async function sitlCli(args: ParsedArgv, docPath: string, io: SitlIo): Pr
   const bodyId = stringFlag(args, 'body');
   const rotors = stringFlag(args, 'rotors');
   const maxRpm = numberFlag(args, 'max-rpm', { min: 1 });
+  const windNedMps = vectorFlag(args, 'wind-ned');
   const vehicleOptions: SitlVehicleOptions = {
+    ...(windNedMps === undefined ? {} : { windNedMps }),
     ...(scenarioId === undefined ? {} : { scenarioId }),
     ...(bodyId === undefined ? {} : { bodyId }),
     ...(rotors === undefined ? {} : { rotorIds: rotors.split(',').filter((id) => id !== '') }),
@@ -60,7 +73,14 @@ export async function sitlCli(args: ParsedArgv, docPath: string, io: SitlIo): Pr
     return 1;
   }
   const groundZ = numberFlag(args, 'ground-z');
+  const friction = numberFlag(args, 'ground-friction', { min: 0 });
+  const rolling = numberFlag(args, 'rolling', { min: 0 });
+  const slopeDeg = numberFlag(args, 'slope-deg', { min: 0, max: 89 });
+  const downhillDeg = numberFlag(args, 'downhill-deg');
   const session = createSitlSession(vehicle, {
+    ...(friction === undefined ? {} : { groundFriction: friction }),
+    ...(rolling === undefined ? {} : { rollingResistance: rolling }),
+    ...(slopeDeg === undefined ? {} : { groundSlope: { angleDeg: slopeDeg, downhillDeg: downhillDeg ?? 0 } }),
     attitude: booleanFlag(args, 'quaternion') ? 'quaternion' : 'euler',
     ...(booleanFlag(args, 'no-ground') ? { groundAltitudeM: null } : groundZ === undefined ? {} : { groundAltitudeM: groundZ }),
   });

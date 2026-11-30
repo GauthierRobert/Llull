@@ -13,6 +13,7 @@ import { quaternionFromBasis } from '../frames';
 
 export interface NedFrame {
   readonly worldToNed: (v: Vec3) => Vec3;
+  readonly nedToWorld: (v: Vec3) => Vec3;
   readonly quaternionToNed: (q: Quaternion) => Quaternion;
 }
 
@@ -37,6 +38,7 @@ export function nedFrame(northAngleDeg: number): NedFrame {
   const worldRotation = quaternionFromBasis([north[0], east[0], 0], [north[1], east[1], 0], [0, 0, -1]);
   return {
     worldToNed: (v) => [v[0] * north[0] + v[1] * north[1], v[0] * east[0] + v[1] * east[1], -v[2]],
+    nedToWorld: (v) => [v[0] * north[0] + v[1] * east[0], v[0] * north[1] + v[1] * east[1], -v[2]],
     quaternionToNed: (q) => multiply(multiply(worldRotation, q), [0, -1, 0, 0] as Quaternion),
   };
 }

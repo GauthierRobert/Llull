@@ -73,7 +73,7 @@ describe('sitlCli', () => {
   it('rejects bad numbers before opening a socket', async () => {
     const doc = docOf('quad.llull.json', quadDrone());
     for (const flag of ['--port=70000', '--port=1.5', '--frames=0', '--idle-s=-1', '--max-rpm=abc'])
-      await expect(sitlCli(parseArgv(['sitl', 'ardupilot', flag]), doc, io)).rejects.toBeInstanceOf(SitlUsageError);
+      await expect(sitlCli(parseArgv(['sitl', 'ardupilot', '--max-rpm=8000', flag]), doc, io)).rejects.toBeInstanceOf(SitlUsageError);
   });
 
   it('exits 1 with the reason for a document without rotors', async () => {
@@ -82,6 +82,47 @@ describe('sitlCli', () => {
       await sitlCli(parseArgv(['sitl', 'ardupilot']), docOf('bare.llull.json', airframe(1, [0.01, 0.01, 0.01], [0, 0, -9.80665])), io),
     ).toBe(1);
     expect(err.join('\n')).toContain('the document has no rotors');
+  });
+
+  it('rejects a malformed --wind-ned', async () => {
+    const doc = docOf('quad2.llull.json', quadDrone());
+    for (const flag of ['--wind-ned=1,2', '--wind-ned=a,b,c', '--wind-ned=1,,3', '--slope-deg=95', '--ground-friction=-1'])
+      await expect(sitlCli(parseArgv(['sitl', 'ardupilot', '--max-rpm=8000', flag]), doc, io)).rejects.toBeInstanceOf(SitlUsageError);
+  });
+
+  it('flies with wind, friction and a slope from the flags: the fake ArduPilot reads velocity_wind', async () => {
+    const probe = dgram.createSocket('udp4');
+    await new Promise<void>((resolve) => probe.bind(0, '127.0.0.1', resolve));
+    const port = probe.address().port;
+    probe.close();
+    out.length = 0;
+    const doc = docOf('wind.llull.json', quadDrone());
+    const run = sitlCli(
+      parseArgv([
+        'sitl',
+        'ardupilot',
+        `--port=${port}`,
+        '--max-rpm=8000',
+        '--frames=2',
+        '--start-s=10',
+        '--wind-ned=1,2,0',
+        '--ground-friction=0.5',
+        '--rolling=0',
+        '--slope-deg=10',
+        '--downhill-deg=90',
+      ]),
+      doc,
+      io,
+    );
+    while (!out.some((line) => line.includes('listening'))) await new Promise((r) => setTimeout(r, 10));
+    const client = dgram.createSocket('udp4');
+    await exchange(client, port, encodeServoPacket({ frameRate: 400, frameCount: 0, pwm: [1000, 1000, 1000, 1000] }));
+    const reply = JSON.parse(
+      await exchange(client, port, encodeServoPacket({ frameRate: 400, frameCount: 1, pwm: [1000, 1000, 1000, 1000] })),
+    ) as { velocity_wind: number[] };
+    client.close();
+    expect(reply.velocity_wind).toEqual([1, 2, 0]);
+    expect(await run).toBe(0);
   });
 
   it('serves one frame to a fake ArduPilot and prints the summary (exit 0)', async () => {

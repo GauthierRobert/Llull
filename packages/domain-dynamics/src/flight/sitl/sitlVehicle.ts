@@ -10,10 +10,12 @@ import { pseudoInverse, effectiveness } from '../mixer';
 import { meanAxis } from '../flightBlock';
 import { mixerRotors, prepareVehicle, thrustPerRpmSquared } from '../flightRun';
 import { flightOf, type BodyDrag } from '../model';
-import type { FlightScenario } from '../controlModel';
+import type { FlightScenario, FlightWind } from '../controlModel';
 import type { Inertia3 } from '../controller';
 import type { RotorRuntime } from '../rotorLaw';
 import { inverseInertia } from './rigidBody';
+import { nedFrame } from './sitlFrames';
+import { compileFeeds, type SitlPowerFeed } from './sitlPower';
 
 export interface SitlVehicleOptions {
   /** Flight scenario naming the body and its initial twist; absent = the body below, at rest. */
@@ -24,6 +26,8 @@ export interface SitlVehicleOptions {
   readonly rotorIds?: readonly string[];
   /** rev/min at PWM 2000; absent = the controller's maxRpm, else the rotor's own rpm. */
   readonly maxRpm?: number;
+  /** Steady air velocity (the way the wind blows), m/s NED; replaces the scenario's steady wind (its gusts and turbulence stay). */
+  readonly windNedMps?: Vec3;
 }
 
 export interface SitlVehicle {
@@ -43,6 +47,10 @@ export interface SitlVehicle {
   readonly drags: readonly BodyDrag[];
   /** Degrees counter-clockwise from +Y to true north (the document's site context, 0 without one). */
   readonly northAngleDeg: number;
+  /** Wind of the scenario (steady + gusts + seeded turbulence), world axes; calm without a scenario. */
+  readonly wind: FlightWind;
+  /** The powertrains of the document feeding these rotors (battery sag); empty = ideal supply. */
+  readonly power: readonly SitlPowerFeed[];
 }
 
 const REST: FlightScenario['wind'] = { steady: [0, 0, 0], gusts: [] };
@@ -101,7 +109,14 @@ export function compileSitlVehicle(
   });
   if (maxRpm.some((rpm) => !(rpm > 0)))
     return { error: 'no maximum rotor speed: pass maxRpm (the rotors have rpm 0 and no controller names them)' };
-  return {
+  const flight = flightOf(doc);
+  const feeds = compileFeeds(
+    Object.values(flight.powertrains ?? {}),
+    flight.batteries ?? {},
+    rotors.map((rotor) => rotor.rotor.id),
+  );
+  if ('error' in feeds) return feeds;
+  const vehicle: SitlVehicle = {
     bodyId,
     massKg: prepared.massKg,
     inertia: prepared.inertia,
@@ -113,8 +128,13 @@ export function compileSitlVehicle(
     rotors,
     maxRpm,
     northAngleDeg: doc.siteContext?.northAngleDeg ?? 0,
+    wind: scenario.wind,
+    power: feeds,
     drags: (prepared.compiled?.drags ?? []).filter((drag) => drag.bodyId === bodyId),
   };
+  return options.windNedMps === undefined
+    ? vehicle
+    : { ...vehicle, wind: { ...vehicle.wind, steady: nedFrame(vehicle.northAngleDeg).nedToWorld(options.windNedMps) } };
 }
 
 /** PWM per servo output (µs) at which the vehicle hovers: the rotor thrusts that carry the weight with no torque, through the rotor law at J = 0. */

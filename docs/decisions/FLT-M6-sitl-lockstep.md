@@ -19,7 +19,7 @@ and reuses the flight laws unchanged (`rotorOutput`, `bodyDragForce`, `prepareVe
 ## Consequences
 
 - The bridge physics and `run_flight` share the force laws but not the integrator; a vehicle differs only by integration error (RK4 at 1 kHz vs MuJoCo RK4).
-- Not modelled: battery sag, wind, tilt servos, ground friction.
+- Modelled since FLT-M6b: battery sag, wind, ground friction (see SITL.md). Not modelled: tilt servos (no tilting rotors in the vehicle model).
 
 ## Planned: incremental engine port
 

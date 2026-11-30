@@ -1,23 +1,44 @@
 /**
  * Lock-step ArduPilot JSON SITL session: one servo packet in, the body advanced by one ArduPilot frame (1 / frame rate, in physics substeps),
- * one JSON state out. Servo PWM -> rotor rpm (through a first-order motor lag) -> the flight rotor law (`rotorOutput`) and body drag ->
- * rigid-body state -> IMU, position, velocity, attitude in NED / FRD. Deterministic and socket-free.
+ * one JSON state out. Servo PWM -> rotor rpm (through a first-order motor lag, capped by the battery's sagging voltage) -> the flight rotor law
+ * (`rotorOutput`) and body drag in the air relative to the wind -> rigid-body state with ground contact (friction) -> IMU, position, velocity,
+ * attitude in NED / FRD. Deterministic (seeded turbulence) and socket-free.
  */
 
 import type { Vec3 } from '@core/model/vectors';
-import { add3, scale3 } from '@lib/vec3';
+import { add3, dot3, scale3 } from '@lib/vec3';
 import { rotateInverse } from '../frames';
 import { bodyDragForce, rotorOutput } from '../rotorLaw';
+import { airRelative, isCalm, windSource } from '../wind';
+import {
+  CONTACT_TOLERANCE_M,
+  DEFAULT_GROUND_FRICTION,
+  DEFAULT_ROLLING_RESISTANCE,
+  groundPlane,
+  heightAbove,
+  resolveContact,
+  type GroundSlope,
+} from './groundContact';
 import { type BodyState, kinematicsOf, stepBody, type Wrench } from './rigidBody';
 import { encodeJsonState, parseServoPacket, type JsonState, type ServoFrame } from './ardupilotWire';
 import { bodyToFrd, eulerFromNedQuaternion, nedFrame } from './sitlFrames';
+import { createSitlPower } from './sitlPower';
 import { rpmOfPwm, type SitlVehicle } from './sitlVehicle';
+
+/** s: the turbulence realised for a session (the longest the turbulence generator makes; the wind holds its last sample after). */
+const WIND_HORIZON_S = 600;
 
 export interface SitlSessionOptions {
   /** Attitude reported to ArduPilot: Euler angles (roll, pitch, yaw) or the quaternion. */
   readonly attitude?: 'euler' | 'quaternion';
   /** World z (m) of the centre of mass when the vehicle rests on the ground; null = no ground (free fall). Default: the start height. */
   readonly groundAltitudeM?: number | null;
+  /** Slope of the ground plane (through the start point); absent = flat. */
+  readonly groundSlope?: GroundSlope;
+  /** Coulomb friction coefficient of the ground. Default DEFAULT_GROUND_FRICTION. */
+  readonly groundFriction?: number;
+  /** Rolling-resistance coefficient (adds to the friction that resists sliding). Default DEFAULT_ROLLING_RESISTANCE. */
+  readonly rollingResistance?: number;
   /** s: first-order lag of the rotor speed behind the PWM command; 0 = instant. Default 0.02. */
   readonly motorTimeConstantS?: number;
   /** s: largest physics substep inside a frame. Default 0.001. */
@@ -39,47 +60,63 @@ const initialState = (vehicle: SitlVehicle): BodyState => ({
 export function createSitlSession(vehicle: SitlVehicle, options: SitlSessionOptions = {}): SitlSession {
   const attitudeKind = options.attitude ?? 'euler';
   const ground = options.groundAltitudeM === undefined ? vehicle.start[2] : options.groundAltitudeM;
+  const plane = ground === null ? null : groundPlane(vehicle.start, ground, options.groundSlope);
+  const resistance = (options.groundFriction ?? DEFAULT_GROUND_FRICTION) + (options.rollingResistance ?? DEFAULT_ROLLING_RESISTANCE);
   const tau = options.motorTimeConstantS ?? 0.02;
   const maxSubstep = options.maxSubstepS ?? 0.001;
   const ned = nedFrame(vehicle.northAngleDeg);
   const body = { massKg: vehicle.massKg, inertia: vehicle.inertia, gravity: vehicle.gravity };
+  const windy = !isCalm(vehicle.wind);
+  const wind = windSource(vehicle.wind, WIND_HORIZON_S);
+  const power = createSitlPower(vehicle.power);
   let state = initialState(vehicle);
   let rpm: number[] = [];
   let time = 0;
   let lastCount = -1;
   let lastReply = '';
   let specific: Vec3 = scale3(vehicle.gravity, -1);
+  let air: Vec3 = [0, 0, 0];
 
-  const wrenchAt = (at: BodyState): Wrench => {
-    const kinematics = kinematicsOf(at);
+  const torqueOf =
+    (at: BodyState) =>
+    (index: number, speed: number): number => {
+      const rotor = vehicle.rotors[index];
+      return rotor === undefined ? 0 : rotorOutput(rotor, airRelative(kinematicsOf(at), air), speed).torque;
+    };
+  const wrenchAt = (at: BodyState, speeds: readonly number[]): Wrench => {
+    const kinematics = airRelative(kinematicsOf(at), air);
     let force: Vec3 = [0, 0, 0];
     let moment: Vec3 = [0, 0, 0];
     vehicle.rotors.forEach((rotor, i) => {
-      const out = rotorOutput(rotor, kinematics, rpm[i] ?? 0);
+      const out = rotorOutput(rotor, kinematics, speeds[i] ?? 0);
       force = add3(force, out.force);
       moment = add3(moment, out.moment);
     });
     for (const drag of vehicle.drags) force = add3(force, bodyDragForce(drag, kinematics));
     return { force, moment };
   };
-  const lifting = (wrench: Wrench): boolean => wrench.force[2] / vehicle.massKg + vehicle.gravity[2] > 0;
 
-  function substep(h: number, grounded: boolean): boolean {
-    const start = wrenchAt(state);
-    if (grounded && !lifting(start)) {
-      state = { ...state, velocity: [0, 0, 0], bodyRate: [0, 0, 0] };
-      specific = scale3(vehicle.gravity, -1);
-      return true;
+  /** One physics step of `h` s with the rotors at `speeds`; the ground plane stops the body and rubs its tangential velocity. */
+  function substep(h: number, speeds: readonly number[]): void {
+    const start = wrenchAt(state, speeds);
+    const free = add3(scale3(start.force, 1 / vehicle.massKg), vehicle.gravity);
+    const touching = plane !== null && heightAbove(plane, state.position) <= CONTACT_TOLERANCE_M;
+    const held = touching && dot3(free, plane.normal) <= 0;
+    const trial = stepBody(held ? { ...state, bodyRate: [0, 0, 0] } : state, body, vehicle.inverseInertia, (at) => wrenchAt(at, speeds), h);
+    const next = held ? { ...trial, orientation: state.orientation, bodyRate: [0, 0, 0] as Vec3 } : trial;
+    if (plane === null || heightAbove(plane, next.position) > CONTACT_TOLERANCE_M) {
+      state = next;
+      specific = scale3(wrenchAt(state, speeds).force, 1 / vehicle.massKg);
+      return;
     }
-    state = stepBody(state, body, vehicle.inverseInertia, wrenchAt, h);
-    const wrench = wrenchAt(state);
-    specific = scale3(wrench.force, 1 / vehicle.massKg);
-    if (ground !== null && state.position[2] <= ground) {
-      state = { ...state, position: [state.position[0], state.position[1], ground], velocity: [0, 0, 0], bodyRate: [0, 0, 0] };
-      if (!lifting(wrench)) specific = scale3(vehicle.gravity, -1);
-      return !lifting(wrench);
-    }
-    return false;
+    const supportAccel = Math.max(0, -dot3(free, plane.normal));
+    const before = state;
+    state = resolveContact(plane, before, next, supportAccel, resistance, h);
+    // the accelerometer reads the acceleration minus gravity: -g when held, the sliding deceleration when rubbing
+    specific =
+      supportAccel > 0
+        ? add3(scale3(add3(state.velocity, scale3(before.velocity, -1)), 1 / h), scale3(vehicle.gravity, -1))
+        : scale3(wrenchAt(state, speeds).force, 1 / vehicle.massKg);
   }
 
   function advanceFrame(frame: ServoFrame): void {
@@ -89,10 +126,12 @@ export function createSitlSession(vehicle: SitlVehicle, options: SitlSessionOpti
     const substeps = Math.max(1, Math.ceil(dt / maxSubstep - 1e-9));
     const h = dt / substeps;
     const blend = tau > 0 ? 1 - Math.exp(-h / tau) : 1;
-    let grounded = ground !== null && state.position[2] <= ground;
     for (let k = 0; k < substeps; k++) {
+      air = windy ? wind(time + k * h) : air;
       rpm = rpm.map((value, i) => value + ((target[i] ?? 0) - value) * blend);
-      grounded = substep(h, grounded);
+      const speeds = power.limit(rpm, torqueOf(state));
+      substep(h, speeds);
+      power.step(speeds, torqueOf(state), time + (k + 1) * h, h);
     }
     time += dt;
   }
@@ -100,12 +139,15 @@ export function createSitlSession(vehicle: SitlVehicle, options: SitlSessionOpti
   function stateOf(): JsonState {
     const q = ned.quaternionToNed(state.orientation);
     const euler = eulerFromNedQuaternion(q);
+    const battery = power.reading();
     return {
       timestamp: time,
       gyro: bodyToFrd(state.bodyRate),
       accelBody: bodyToFrd(rotateInverse(state.orientation, specific)),
       position: ned.worldToNed(add3(state.position, scale3(vehicle.start, -1))),
       velocity: ned.worldToNed(state.velocity),
+      ...(battery === null ? {} : { battery }),
+      ...(windy ? { windNed: ned.worldToNed(air) } : {}),
       attitude:
         attitudeKind === 'euler' ? { kind: 'euler', value: [euler.roll, euler.pitch, euler.yaw] } : { kind: 'quaternion', value: q },
     };
@@ -120,6 +162,7 @@ export function createSitlSession(vehicle: SitlVehicle, options: SitlSessionOpti
         state = initialState(vehicle);
         rpm = [];
         time = 0;
+        power.reset();
         specific = scale3(vehicle.gravity, -1);
       }
       advanceFrame(frame);

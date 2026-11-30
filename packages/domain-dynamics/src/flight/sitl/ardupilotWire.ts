@@ -55,6 +55,10 @@ export interface JsonState {
   readonly position: Vec3;
   /** m/s, NED. */
   readonly velocity: Vec3;
+  /** Battery terminal voltage (V) and current (A), when the document has a powertrain. */
+  readonly battery?: { readonly voltageV: number; readonly currentA: number };
+  /** m/s NED: velocity of the air, when there is wind (the JSON backend's `velocity_wind`). */
+  readonly windNed?: Vec3;
   readonly attitude: { readonly kind: 'euler'; readonly value: Vec3 } | { readonly kind: 'quaternion'; readonly value: Quaternion };
 }
 
@@ -65,6 +69,8 @@ export function encodeJsonState(state: JsonState): string {
     imu: { gyro: state.gyro, accel_body: state.accelBody },
     position: state.position,
     velocity: state.velocity,
+    ...(state.battery === undefined ? {} : { battery: { voltage: state.battery.voltageV, current: state.battery.currentA } }),
+    ...(state.windNed === undefined ? {} : { velocity_wind: state.windNed }),
     ...(state.attitude.kind === 'euler' ? { attitude: state.attitude.value } : { quaternion: state.attitude.value }),
   };
   return `\n${JSON.stringify(body)}\n`;

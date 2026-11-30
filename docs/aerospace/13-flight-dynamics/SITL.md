@@ -31,8 +31,35 @@ runs a whole trace and cannot be stepped one frame at a time (decision `docs/dec
 Servo outputs 1..N drive the rotors in the order of `--rotors r1,r2,..` (default: rotor ids sorted). PWM 1000..2000 is 0..max rpm, linear in rpm
 (thrust goes with throttle squared; ArduPilot's `MOT_THST_EXPO` compensates). Max rpm: `--max-rpm`, else the vehicle's flight controller, else the rotor's `rpm`.
 Rotor speed follows the command through a first-order lag (20 ms). The hover PWM per output is printed at start (it is rounded to whole microseconds
-on the wire: 1 us is 0.1 % of the range). Not modelled yet: battery / powertrain sag, wind, rotor tilt servos, ground friction (the ground is a plane at the
-start height, `--ground-z` / `--no-ground`). PX4 is the second half of FLT-M6.
+on the wire: 1 us is 0.1 % of the range). Not modelled: rotor tilt servos (the vehicle model has no tilting rotors). PX4 is the second half of FLT-M6.
+
+## Battery sag (FLT-M6b)
+
+A document with `add_battery` + `add_flight_powertrain` for the flown rotors runs the flight block's own power chain (`flight/powerBlock.ts`, `sitl/sitlPower.ts`) each
+physics substep: shaft torque -> DC motor current and voltage -> ESC -> pack current (OCV(SoC) - R_int I, Peukert drain) -> terminal voltage. The rotor speed is
+capped at what the previous step's terminal voltage sustains (`packRpm`), so the thrust margin falls as the pack sags or empties; the low-voltage cut-off latches (motors
+stop) until ArduPilot restarts (frame counter goes back). The reply carries `"battery":{"voltage":V,"current":A}` (lowest terminal voltage, summed current; JSON
+backend readme, "Battery"). Without a powertrain the supply is ideal and no `battery` field is sent. A jump from idle to full throttle in one frame can collapse a pack that
+cannot deliver the power (cut-off): ArduPilot's arming ramps the motors, and the 20 ms lag spreads the first step.
+
+## Wind (FLT-M6b)
+
+The scenario's wind (`--scenario ID`: steady + 1-cosine gusts + seeded Dryden / von Karman turbulence, realised once for 600 s, held after) moves the air; rotor inflow and
+body drag read the velocity relative to it, exactly as `run_flight`. `--wind-ned N,E,D` replaces the steady part (m/s, the way the air moves, NED). Deterministic: the same seed gives the
+same replies. With any wind the reply carries `"velocity_wind":[N,E,D]` (JSON backend readme, "Wind Vector").
+
+## Ground friction (FLT-M6b)
+
+The ground is a plane through the start point (flat, or `--slope-deg D --downhill-deg A`: descending towards the world direction A degrees counter-clockwise from +X). The
+vehicle touches it at its centre of mass. Coulomb friction mu (`--ground-friction`, default 0.6) plus rolling resistance C_rr (`--rolling`, default 0.02) act on the support force:
+a vehicle at rest is held while the pull along the plane stays under (mu + C_rr) times the support (tan slope < mu + C_rr on a slope), above it slides with
+a = g (sin - (mu + C_rr) cos); a landing at speed loses mu times its impact speed off its slide. Rotation is stopped on contact. No tipping or wheel geometry.
+
+## The `sitl_bridge` command
+
+`sitl_bridge autopilot=ardupilot_json [port scenario body rotors maxRpm]` is a read-only registry command (the spec's host-transport rule: no socket, no side effect). It compiles the
+same vehicle the bridge flies and reports servo mapping, max rpm, hover PWM, battery feeds, wind, and the `llull sitl ardupilot` line to run. `px4` is refused with `FLT_SITL_TOOL_MISSING`.
+The spec called it mutating ("records session"); no flight-run record exists yet (`record_flight_run` is unbuilt), so nothing is recorded: revisit with the PX4 half.
 
 ## Owner check against real ArduPilot (VIS-HUMAN style, not run in CI)
 
