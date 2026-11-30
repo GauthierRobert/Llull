@@ -29,7 +29,6 @@ Act (on --doc FILE, default $LLULL_DOC or model.llull.json; created on first cha
   new [--force]               write an empty document
   undo | redo                 local: swap with FILE.bak (one level); server: shared history
   keys | release | lotar | vault | audit   signed releases and the local vault (09 PLM)   llull help plm
-  sitl ardupilot [--scenario ID] [--port 9002]   physics side of ArduPilot's JSON SITL backend (flight model, UDP loopback)   llull help sitl
   fuzz | fuzz-one | run_benchmarks | compare_expected   robustness fuzz and validation benchmarks   llull help fuzz
 
 Agent skills
