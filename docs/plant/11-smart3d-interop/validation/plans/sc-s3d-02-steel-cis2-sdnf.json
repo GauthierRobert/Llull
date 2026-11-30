@@ -1,0 +1,129 @@
+{
+  "id": "SC-S3D-02",
+  "status": "UNBUILT - specification scenario. Steps 0-7 are built; steps 8-16 need S3D-M1 / S3D-M4 (export_sdnf: M6).",
+  "validates": ["VC-S3D-06", "VC-S3D-07", "VC-S3D-08", "VC-S3D-09"],
+  "description": "A 6 m x 4 m frame: four HEA200 columns (4 m) and two IPE300 beams. The client section map lacks HEA200: the check fails with four S3D_STL_SECTION_UNMAPPED, export_cis2 is refused; after the row is merged, CIS/2 and SDNF are written and re-parsed.",
+  "units": "mm",
+  "onError": "continue",
+  "harness": { "inline": { "actions[9].params.content": "../data/mapping_section_sc_s3d_02.csv" } },
+  "unbuilt": ["set_s3d_profile", "import_s3d_mapping", "check_s3d_export", "export_cis2", "export_sdnf"],
+  "actions": [
+    { "command": "set_units", "params": { "units": "mm" } },
+    { "command": "add_level", "params": { "name": "Grade", "elevation": 0, "height": 6000 } },
+    {
+      "command": "add_steel_member",
+      "params": { "profile": "HEA200", "role": "column", "start": [0, 0, 0], "end": [0, 0, 4000] },
+      "as": "c1"
+    },
+    {
+      "command": "add_steel_member",
+      "params": { "profile": "HEA200", "role": "column", "start": [6000, 0, 0], "end": [6000, 0, 4000] },
+      "as": "c2"
+    },
+    {
+      "command": "add_steel_member",
+      "params": { "profile": "HEA200", "role": "column", "start": [0, 4000, 0], "end": [0, 4000, 4000] },
+      "as": "c3"
+    },
+    {
+      "command": "add_steel_member",
+      "params": { "profile": "HEA200", "role": "column", "start": [6000, 4000, 0], "end": [6000, 4000, 4000] },
+      "as": "c4"
+    },
+    {
+      "command": "add_steel_member",
+      "params": { "profile": "IPE300", "role": "beam", "start": [0, 0, 4000], "end": [6000, 0, 4000] },
+      "as": "b1"
+    },
+    {
+      "command": "add_steel_member",
+      "params": { "profile": "IPE300", "role": "beam", "start": [0, 4000, 4000], "end": [6000, 4000, 4000] },
+      "as": "b2"
+    },
+    {
+      "command": "set_s3d_profile",
+      "params": {
+        "profile": {
+          "units": { "length": "mm", "npdSystem": "in" },
+          "steel": { "routes": ["cis2", "sdnf"], "cardinalPoints": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] }
+        }
+      }
+    },
+    {
+      "command": "import_s3d_mapping",
+      "params": {
+        "table": "section",
+        "format": "csv",
+        "mode": "apply",
+        "sourceName": "mapping_section_sc_s3d_02.csv",
+        "content": "<data/mapping_section_sc_s3d_02.csv>"
+      },
+      "note": "the client map lists IPE300 but not HEA200"
+    },
+    {
+      "command": "import_s3d_mapping",
+      "params": {
+        "table": "material",
+        "format": "json",
+        "mode": "apply",
+        "rows": [{ "llullGrade": "S355", "s3dMaterial": "Steel - Carbon", "s3dGrade": "S355JR" }]
+      },
+      "note": "illustrative target names (authored)"
+    },
+    {
+      "command": "import_s3d_mapping",
+      "params": {
+        "table": "member_type",
+        "format": "json",
+        "mode": "apply",
+        "rows": [
+          { "llullRole": "column", "s3dTypeCategory": "Column", "s3dType": "Column" },
+          { "llullRole": "beam", "s3dTypeCategory": "Beam", "s3dType": "Beam" }
+        ]
+      }
+    },
+    { "command": "check_s3d_export", "params": { "routes": ["steel"] } },
+    { "command": "export_cis2", "params": { "timestamp": "2026-11-30T00:00:00" }, "note": "refused: S3D-STL-01 errors" },
+    {
+      "command": "import_s3d_mapping",
+      "params": {
+        "table": "section",
+        "format": "json",
+        "mode": "apply",
+        "merge": "merge",
+        "rows": [{ "llullSection": "HEA200", "s3dSection": "HEA200", "standard": "Euro" }]
+      }
+    },
+    { "command": "export_cis2", "params": { "timestamp": "2026-11-30T00:00:00" } },
+    { "command": "export_sdnf", "params": { "version": "3.0" } }
+  ],
+  "expected": [
+    { "step": 9, "path": "data.accepted", "value": 3, "source": "data/mapping_section_sc_s3d_02.csv (3 rows)" },
+    { "step": 12, "path": "data.status", "value": "fail", "source": "S3D-STL-01 is an error (grade L)" },
+    { "step": 12, "path": "data.findings[code=S3D_STL_SECTION_UNMAPPED].length", "value": 4, "source": "4 HEA200 columns" },
+    {
+      "step": 12,
+      "path": "data.findings[code=S3D_STL_SECTION_UNMAPPED].ids",
+      "value": [["$c1"], ["$c2"], ["$c3"], ["$c4"]],
+      "source": "natural order of member ids"
+    },
+    { "step": 12, "path": "data.findings[code=S3D_STL_ORIENTATION].length", "value": 0, "source": "llull frames are never parallel (5.5)" },
+    { "step": 13, "path": "error.code", "value": "S3D_EXPORT_BLOCKED", "source": "FR-S3D-07" },
+    { "step": 13, "path": "data.ruleIds", "value": ["S3D-STL-01"], "source": "only error rule" },
+    { "step": 15, "path": "data.schema", "value": "STRUCTURAL_FRAME_SCHEMA", "source": "S3D-STL-12" },
+    { "step": 15, "path": "data.memberCount", "value": 6, "source": "plan" },
+    { "step": 15, "path": "data.sections", "value": { "HEA200": 4, "IPE300": 2 }, "source": "plan + section map" },
+    { "step": 15, "path": "data.cardinalPoint", "value": 5, "source": "bounding-box centre axis (TECHNICAL_SPEC 5.5)" },
+    {
+      "step": 15,
+      "path": "data.selfCheck",
+      "value": { "ok": true, "members": 6, "unresolvedRefs": 0 },
+      "source": "L4 (S3D-GEN-13, S3D-STL-13)"
+    },
+    { "step": 15, "path": "data.forced", "value": false, "source": "no error left" },
+    { "step": 16, "path": "data.packets", "value": ["00", "10"], "source": "MVP packets" },
+    { "step": 16, "path": "data.memberCount", "value": 6, "source": "plan" },
+    { "step": 16, "path": "data.maxLineLength", "relation": "<= 132", "source": "S3D-STL-14 (grade B, not gating: VC-S3D-09)" },
+    { "step": 16, "path": "data.text", "contains": "millimeters", "source": "S3D-STL-17" }
+  ]
+}

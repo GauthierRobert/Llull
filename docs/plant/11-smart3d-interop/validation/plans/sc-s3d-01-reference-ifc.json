@@ -1,0 +1,155 @@
+{
+  "id": "SC-S3D-01",
+  "status": "UNBUILT - specification scenario. Steps 0-7 are built (02 RTE, 03 EQP); steps 8-11 need S3D-M1 / S3D-M2.",
+  "validates": ["VC-S3D-02", "VC-S3D-03", "VC-S3D-04"],
+  "description": "Reference model for Smart Interop Publisher: the SC-RTE-01 pump, vessel and routed line exported as IFC4 with the S3D profile and a UTM-size plant offset (E 512 000 m, N 5 600 000 m, El 100 m). Expected: IFC4 schema, one length unit, no IFC4X3-only entity, names and GlobalIds valid, the offset in the site placement, a coordinate warning, byte-identical repeat.",
+  "units": "mm",
+  "harness": {
+    "inline": {
+      "actions[0].params.catalog": "../../../02-spec-driven-routing/validation/data/catalog_stub_cs150.json",
+      "actions[1].params.spec": "../../../02-spec-driven-routing/validation/data/spec_cs150.json"
+    },
+    "note": "same fixtures and first eight steps as 02 RTE SC-RTE-01 (pump P-101 to vessel V-101, line 100-P-1001-CS150, 5 pipe pieces, 4 LR elbows, a WN flange + gasket + bolt set at each nozzle)"
+  },
+  "unbuilt": ["set_s3d_profile", "check_s3d_export"],
+  "unbuiltParams": ["export_ifc.profile"],
+  "actions": [
+    { "command": "import_piping_catalog", "params": { "catalog": "<data/catalog_stub_cs150.json>" } },
+    { "command": "import_pipe_spec", "params": { "spec": "<data/spec_cs150.json>" } },
+    {
+      "command": "add_equipment",
+      "params": { "name": "Centrifugal pump", "mark": "P-101", "location": [0, -300], "size": [1200, 600, 800], "weight": 650 },
+      "as": "pump"
+    },
+    {
+      "command": "add_nozzle",
+      "params": {
+        "equipment": "P-101",
+        "mark": "N2",
+        "dn": 100,
+        "rating": "CL150",
+        "facing": "RF",
+        "location": { "on": "free", "position": [0, 300, 1000], "direction": [0, 0, 1] },
+        "projection": 300
+      },
+      "as": "pumpOut"
+    },
+    {
+      "command": "add_vessel",
+      "params": {
+        "tag": "V-101",
+        "name": "Feed drum",
+        "orientation": "vertical",
+        "location": [7000, 3000],
+        "insideDiameter": 1600,
+        "tangentLength": 4000,
+        "heads": { "top": { "type": "ellipsoidal", "ratio": 2 }, "bottom": { "type": "ellipsoidal", "ratio": 2 } },
+        "shellThickness": 10,
+        "headThickness": 10,
+        "corrosionAllowance": 3,
+        "support": { "type": "skirt", "height": 1000, "thickness": 10 },
+        "design": {
+          "pressure": { "value": 1, "unit": "MPa" },
+          "temperatureC": 150,
+          "material": "SA-516 Gr 70",
+          "allowableStress": { "value": 137.9, "unit": "MPa", "source": "user input" },
+          "jointEfficiency": { "shell": 1, "heads": 1 },
+          "materialDensityKgM3": 7850
+        }
+      },
+      "as": "vessel"
+    },
+    {
+      "command": "add_nozzle",
+      "params": {
+        "equipment": "V-101",
+        "mark": "N1",
+        "dn": 100,
+        "rating": "CL150",
+        "facing": "RF",
+        "location": { "on": "shell", "elevation": 3000, "orientationDeg": 270 },
+        "projection": 1000
+      },
+      "as": "vesselIn"
+    },
+    {
+      "command": "create_pipeline",
+      "params": {
+        "service": "P",
+        "sequence": "1001",
+        "spec": "CS150",
+        "dn": 100,
+        "from": "P-101:N2",
+        "to": "V-101:N1",
+        "designTempC": 60,
+        "designPressureBarG": 10
+      },
+      "as": "line"
+    },
+    {
+      "command": "route_pipe",
+      "params": {
+        "lineId": "$line",
+        "from": { "portId": "P-101:N2" },
+        "to": { "portId": "V-101:N1" },
+        "legs": [
+          { "direction": "+Z", "length": 1500 },
+          { "direction": "+Y", "length": 3000 },
+          { "direction": "+X", "length": 3000 },
+          { "direction": "+Z", "length": 1500 }
+        ]
+      },
+      "as": "run"
+    },
+    {
+      "command": "set_s3d_profile",
+      "params": {
+        "profile": {
+          "target": { "product": "smart3d", "version": "14", "sipVersion": "17" },
+          "units": { "length": "mm", "npdSystem": "in" },
+          "origin": { "offsetM": [512000, 5600000, 100], "rotationDeg": 0, "mode": "site_placement" },
+          "ifc": { "schema": "IFC4" }
+        }
+      }
+    },
+    { "command": "check_s3d_export", "params": { "routes": ["reference"] } },
+    { "command": "export_ifc", "params": { "schema": "IFC4", "profile": "s3d", "timestamp": "2026-11-30T00:00:00" } },
+    {
+      "command": "export_ifc",
+      "params": { "schema": "IFC4", "profile": "s3d", "timestamp": "2026-11-30T00:00:00" },
+      "note": "same call again: determinism"
+    }
+  ],
+  "expected": [
+    { "step": 8, "path": "data.profile.ifc.schema", "value": "IFC4", "source": "profile default / given" },
+    {
+      "step": 9,
+      "path": "data.findings[code=S3D_COORD_LARGE].severity",
+      "value": "warning",
+      "source": "5 600 000 m > coordinateLimitM 1e5 m (S3D-GEN-03, grade C)"
+    },
+    { "step": 9, "path": "data.counts.error", "value": 0, "source": "plan" },
+    { "step": 9, "path": "data.status", "value": "warn", "source": "warnings only" },
+    { "step": 10, "path": "data.schema", "value": "IFC4", "source": "S3D-REF-01" },
+    { "step": 10, "path": "data.ifc", "contains": "FILE_SCHEMA(('IFC4'));", "source": "S3D-REF-01" },
+    { "step": 10, "path": "data.ifc", "containsCount": { "IFCSIUNIT(*,.LENGTHUNIT.,": 1 }, "source": "S3D-REF-03" },
+    { "step": 10, "path": "data.s3d.ifc4x3EntityCount", "value": 0, "source": "S3D-REF-02" },
+    {
+      "step": 10,
+      "path": "data.s3d.sitePlacementMm",
+      "value": [512000000, 5600000000, 100000],
+      "abs": 1e-6,
+      "source": "offsetM x 1000 (TECHNICAL_SPEC 5.3)"
+    },
+    {
+      "step": 10,
+      "path": "data.s3d.bboxPlantM.min",
+      "relation": "= [512000, 5600000, 100] + data.s3d.bboxModelM.min (rotation 0)",
+      "abs": 1e-6,
+      "source": "closed form 5.3"
+    },
+    { "step": 10, "path": "data.s3d.selfCheck.ok", "value": true, "source": "L4: GlobalIds unique, 22 characters, names non-empty" },
+    { "step": 10, "path": "data.s3d.findings[severity=error].length", "value": 0, "source": "plan" },
+    { "step": 11, "path": "data.ifc", "equalsStep": 10, "source": "FR-S3D-22 determinism" }
+  ]
+}

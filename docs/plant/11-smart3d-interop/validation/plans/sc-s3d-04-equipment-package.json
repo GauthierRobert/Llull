@@ -1,0 +1,240 @@
+{
+  "id": "SC-S3D-04",
+  "status": "UNBUILT - specification scenario. Steps 0-12 are built (02 RTE, 03 EQP, 08 DAT); steps 13-20 need S3D-M1 / S3D-M5.",
+  "validates": ["VC-S3D-13", "VC-S3D-15", "VC-S3D-17", "VC-S3D-18"],
+  "description": "S3D handover package of pump P-101 (suction N1 unconnected, discharge N2) and vessel V-101 (N1) in unit U10: equipment, nozzle and hierarchy sheets keyed on Tag, one STEP per tag at the local datum, reference IFC4, manifest and validation report; repeated export byte-identical.",
+  "units": "mm",
+  "harness": {
+    "inline": {
+      "actions[0].params.catalog": "../../../02-spec-driven-routing/validation/data/catalog_stub_cs150.json",
+      "actions[1].params.spec": "../../../02-spec-driven-routing/validation/data/spec_cs150.json",
+      "actions[14].params.rows": "../data/mapping_example.json#tables.equipment_class.rows",
+      "actions[15].params.rows": "../data/mapping_example.json#tables.codelist.rows"
+    },
+    "note": "same fixtures and first eight steps as 02 RTE SC-RTE-01 (pump P-101 to vessel V-101, line 100-P-1001-CS150, 5 pipe pieces, 4 LR elbows, a WN flange + gasket + bolt set at each nozzle); step 4 adds the suction nozzle P-101:N1"
+  },
+  "kernel": "required for the geometry files; without a kernel steps 19-20 return S3D_EQP_NO_KERNEL warnings and no geometry/*.stp (VC-S3D-13 no-kernel path)",
+  "unbuilt": ["set_s3d_profile", "import_s3d_mapping", "check_s3d_export", "export_s3d_package"],
+  "actions": [
+    { "command": "import_piping_catalog", "params": { "catalog": "<data/catalog_stub_cs150.json>" } },
+    { "command": "import_pipe_spec", "params": { "spec": "<data/spec_cs150.json>" } },
+    {
+      "command": "add_equipment",
+      "params": { "name": "Centrifugal pump", "mark": "P-101", "location": [0, -300], "size": [1200, 600, 800], "weight": 650 },
+      "as": "pump"
+    },
+    {
+      "command": "add_nozzle",
+      "params": {
+        "equipment": "P-101",
+        "mark": "N2",
+        "dn": 100,
+        "rating": "CL150",
+        "facing": "RF",
+        "location": { "on": "free", "position": [0, 300, 1000], "direction": [0, 0, 1] },
+        "projection": 300
+      },
+      "as": "pumpOut"
+    },
+    {
+      "command": "add_nozzle",
+      "params": {
+        "equipment": "P-101",
+        "mark": "N1",
+        "dn": 100,
+        "rating": "CL150",
+        "facing": "RF",
+        "location": { "on": "free", "position": [0, -300, 500], "direction": [0, -1, 0] },
+        "projection": 300
+      },
+      "as": "pumpIn",
+      "note": "suction nozzle, unconnected: flow direction not derivable (S3D-EQP-08 warning)"
+    },
+    {
+      "command": "add_vessel",
+      "params": {
+        "tag": "V-101",
+        "name": "Feed drum",
+        "orientation": "vertical",
+        "location": [7000, 3000],
+        "insideDiameter": 1600,
+        "tangentLength": 4000,
+        "heads": { "top": { "type": "ellipsoidal", "ratio": 2 }, "bottom": { "type": "ellipsoidal", "ratio": 2 } },
+        "shellThickness": 10,
+        "headThickness": 10,
+        "corrosionAllowance": 3,
+        "support": { "type": "skirt", "height": 1000, "thickness": 10 },
+        "design": {
+          "pressure": { "value": 1, "unit": "MPa" },
+          "temperatureC": 150,
+          "material": "SA-516 Gr 70",
+          "allowableStress": { "value": 137.9, "unit": "MPa", "source": "user input" },
+          "jointEfficiency": { "shell": 1, "heads": 1 },
+          "materialDensityKgM3": 7850
+        }
+      },
+      "as": "vessel"
+    },
+    {
+      "command": "add_nozzle",
+      "params": {
+        "equipment": "V-101",
+        "mark": "N1",
+        "dn": 100,
+        "rating": "CL150",
+        "facing": "RF",
+        "location": { "on": "shell", "elevation": 3000, "orientationDeg": 270 },
+        "projection": 1000
+      },
+      "as": "vesselIn"
+    },
+    {
+      "command": "create_pipeline",
+      "params": {
+        "service": "P",
+        "sequence": "1001",
+        "spec": "CS150",
+        "dn": 100,
+        "from": "P-101:N2",
+        "to": "V-101:N1",
+        "designTempC": 60,
+        "designPressureBarG": 10
+      },
+      "as": "line"
+    },
+    {
+      "command": "route_pipe",
+      "params": {
+        "lineId": "$line",
+        "from": { "portId": "P-101:N2" },
+        "to": { "portId": "V-101:N1" },
+        "legs": [
+          { "direction": "+Z", "length": 1500 },
+          { "direction": "+Y", "length": 3000 },
+          { "direction": "+X", "length": 3000 },
+          { "direction": "+Z", "length": 1500 }
+        ]
+      },
+      "as": "run"
+    },
+    {
+      "command": "define_plant_hierarchy",
+      "params": {
+        "nodes": [
+          { "code": "S1", "kind": "site", "name": "Site 1" },
+          { "code": "P1", "kind": "plant", "name": "Demo plant", "parent": "S1" },
+          { "code": "A1", "kind": "area", "name": "Area 1", "parent": "P1" },
+          { "code": "U10", "kind": "unit", "name": "Feed unit", "parent": "A1", "properties": { "areaNumber": "1" } }
+        ]
+      }
+    },
+    { "command": "load_plant_class_library", "params": { "library": "llull-default-process" } },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": "$pump",
+        "className": "CentrifugalPump",
+        "hierarchy": "U10",
+        "tagFields": { "seq": 1 },
+        "properties": { "Description": "Feed pump", "DesignPressure": 10 }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": "$vessel",
+        "className": "PressureVessel",
+        "hierarchy": "U10",
+        "tagFields": { "seq": 1 },
+        "properties": { "Description": "Feed drum", "DesignPressure": 10 }
+      }
+    },
+    {
+      "command": "set_s3d_profile",
+      "params": {
+        "profile": {
+          "units": { "length": "mm", "npdSystem": "in" },
+          "equipment": { "geometry": "step", "catalogMode": "reference", "sheetFormat": "csv" },
+          "pcf": { "units": { "bore": "INCH", "coords": "MM" } }
+        }
+      }
+    },
+    {
+      "command": "import_s3d_mapping",
+      "params": {
+        "table": "equipment_class",
+        "format": "json",
+        "mode": "apply",
+        "rows": "<data/mapping_example.json#tables.equipment_class.rows>"
+      }
+    },
+    {
+      "command": "import_s3d_mapping",
+      "params": { "table": "codelist", "format": "json", "mode": "apply", "rows": "<data/mapping_example.json#tables.codelist.rows>" }
+    },
+    {
+      "command": "import_s3d_mapping",
+      "params": {
+        "table": "hierarchy",
+        "format": "json",
+        "mode": "apply",
+        "rows": [{ "llullNode": "U10", "s3dSystemPath": "Demo plant\\Area 1\\U10" }]
+      }
+    },
+    {
+      "command": "import_s3d_mapping",
+      "params": { "table": "size", "format": "json", "mode": "apply", "rows": [{ "s3dSpec": "*", "npdSystem": "in", "npd": 4 }] },
+      "note": "nozzle NPD table: s3dSpec * = the equipment NPD equivalence list"
+    },
+    { "command": "check_s3d_export", "params": { "routes": ["equipment"] } },
+    { "command": "export_s3d_package", "params": { "routes": ["equipment", "reference"], "timestamp": "2026-11-30T00:00:00" } },
+    {
+      "command": "export_s3d_package",
+      "params": { "routes": ["equipment", "reference"], "timestamp": "2026-11-30T00:00:00" },
+      "note": "determinism"
+    }
+  ],
+  "expected": [
+    { "step": 11, "path": "tag", "value": "P-101", "source": "08 DAT tag format {classCode}-{area}{seq:2}" },
+    { "step": 12, "path": "tag", "value": "V-101", "source": "idem, PressureVessel class code V" },
+    { "step": 18, "path": "data.counts.error", "value": 0, "source": "classes, codelists, hierarchy and NPD mapped" },
+    {
+      "step": 18,
+      "path": "data.findings[code=S3D_EQP_FLOW_UNKNOWN].ids",
+      "value": [["P-101:N1"]],
+      "source": "unconnected suction nozzle (S3D-EQP-08)"
+    },
+    {
+      "step": 18,
+      "path": "data.findings[code=S3D_EQP_FIELD_DEFAULTED].length",
+      "value": 3,
+      "source": "EndPractice / ScheduleThickness / EndStandard defaults on 3 nozzles: one finding per nozzle"
+    },
+    { "step": 19, "path": "data.files[name=equipment/equipment.csv].rows", "value": 2, "source": "P-101, V-101" },
+    { "step": 19, "path": "data.files[name=equipment/nozzles.csv].rows", "value": 3, "source": "P-101:N1, P-101:N2, V-101:N1" },
+    { "step": 19, "path": "data.files[name=equipment/nozzles.csv].column.NPD", "value": ["4", "4", "4"], "source": "DN100 = NPS 4" },
+    {
+      "step": 19,
+      "path": "data.files[name=equipment/nozzles.csv].column.FlowDirection",
+      "value": ["Flow may enter or leave", "Flow leaves this port", "Flow enters"],
+      "source": "N1 unconnected, N2 is the line's from, V-101:N1 its to (5.8); values from mapping_example.json"
+    },
+    { "step": 19, "path": "data.files[name=equipment/hierarchy.csv].rows", "value": 1, "source": "U10" },
+    {
+      "step": 19,
+      "path": "data.files[route=equipment][name^=equipment/geometry/].name",
+      "value": ["equipment/geometry/P-101.stp", "equipment/geometry/V-101.stp"],
+      "source": "one file per tag (S3D-EQP-09)"
+    },
+    { "step": 19, "path": "data.manifest.units", "value": { "length": "mm", "npdSystem": "in", "angle": "deg" }, "source": "profile" },
+    {
+      "step": 19,
+      "path": "data.manifest.conventions.nozzleDirection",
+      "value": "outward unit vector at the flange face",
+      "source": "FR-S3D-16"
+    },
+    { "step": 19, "path": "data.manifest.forced", "value": false, "source": "no error" },
+    { "step": 19, "path": "data.manifest.files[*].sha256", "relation": "each = sha256 of the file content", "source": "S3D-DAT-06" },
+    { "step": 20, "path": "data.manifest", "equalsStep": 19, "source": "FR-S3D-22" }
+  ]
+}
