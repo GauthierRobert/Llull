@@ -60,11 +60,17 @@ describe('couplings, friction and stops against MuJoCo (VC-DRV-33)', () => {
     expect(worst(slid, slidMujoco)).toBeLessThan(1e-3);
   });
 
-  it('a Stribeck level (kinetic 0.3 + 0.2 exp(-(v / 0.05)²) of the normal load) agrees on a sliding block within 5e-3 m (measured 1.6e-3: the level is frozen over the step in both engines, with different start states)', () => {
+  it('a Stribeck level (kinetic 0.3 + 0.2 exp(-(v / 0.05)²) of the normal load) agrees on a sliding block, the gap is first order in the step (both engines freeze the level over a step)', () => {
     const stribeck = (speed: number): number => 0.3 + 0.2 * Math.exp(-((speed / 0.05) ** 2));
-    const [a, b] = both(levelledSlider(0.7, stribeck), coarse);
-    expect(a.jointPosition['slide']?.at(-1) ?? 0).toBeGreaterThan(0.5);
-    expect(worst(a, b)).toBeLessThan(5e-3);
+    const gapAt = (timestep: number): number => {
+      const [a, b] = both(levelledSlider(0.7, stribeck), { ...coarse, timestep });
+      expect(a.jointPosition['slide']?.at(-1) ?? 0).toBeGreaterThan(0.5);
+      return worst(a, b);
+    };
+    const [coarseGap, fineGap] = [gapAt(1e-3), gapAt(5e-4)];
+    expect(coarseGap).toBeLessThan(5e-3);
+    expect(fineGap / coarseGap).toBeGreaterThan(0.4);
+    expect(fineGap / coarseGap).toBeLessThan(0.6);
   });
 
   const last = (trace: SimulationTrace, id: string): number => trace.jointPosition[id]?.at(-1) ?? Number.NaN;
