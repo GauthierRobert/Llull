@@ -667,8 +667,8 @@ real binary (a 300-iteration MBB run stopped at a 3 s deadline and resumed equal
 
 ### 15.7 Not built / left
 
-PHY-18 shape optimisation (M4 line of §10; depends on PHY-18 M2), unstructured SIMP on the 05 tet mesh (§11.5; needs its own spec: the study,
-grid and artifact contracts are voxel based), VC-TOP-34 on a desktop GPU (the machine of this build was not measured: the cap stays
+PHY-18 shape optimisation (M4 line of §10; depends on PHY-18 M2), unstructured SIMP on the 05 tet mesh (§11.5; own spec written 2026-11-30: [`UNSTRUCTURED_SPEC.md`](UNSTRUCTURED_SPEC.md), TOP-U,
+milestones U1–U3), VC-TOP-34 on a desktop GPU (the machine of this build was not measured: the cap stays
 provisional), a `TOP_GREY_HIGH` remediation that suggests the projection is in place. `docs/FEATURES.md` and the tool-schema snapshot were
 regenerated for `set_topology_objective` and the new parameters.
 
@@ -707,12 +707,13 @@ satisfied; a displacement row resumes from a checkpoint bit for bit.
 `TOP_SOLVER_FAILED` "PCG produced a non-finite value at iteration 1" at iteration 4. Cause: MMA stripped material at the move limit (volume 0.5 → 0.3 → 0.1
 → 0.037, then 0.0017); that step broke the load path (compliance 1.2e5 → 9.3e9) and on the resulting ~1e9-contrast Galerkin hierarchy the coarse direct solve
 returned values up to 1.3e34 that the f32 V-cycle cast to inf. Two layers:
-1. *Solver fallback* (`llull-voxfe/src/pcg.rs`, `llull-topopt/src/solver.rs`): a multigrid PCG that ends `NonFinite`, `Breakdown` or `Diverged` (new: the residual
+
+1. _Solver fallback_ (`llull-voxfe/src/pcg.rs`, `llull-topopt/src/solver.rs`): a multigrid PCG that ends `NonFinite`, `Breakdown` or `Diverged` (new: the residual
    grew past 1e3 × its start; only preconditioners that opt in, i.e. multigrid) is solved again from the same start with the Jacobi preconditioner; the warning
    `TOP_SOLVER_FALLBACK` names the cause. Plain `NotConverged` is not retried (a slow but falling run would pay another 10000 iterations); a Jacobi failure stays
    `TOP_SOLVER_FAILED`. A saturating clamp of the f32 cast of the coarse correction was tried and dropped: it only turned the immediate NonFinite into 10000
    diverging V-cycles (0.99 s against 0.31 s for the scenario) before the same fallback.
-2. *Backtrack* (`simp.rs` `collapse_backtrack` + `Mma::rewind`): in a `min_volume` MMA run an analysed design is a collapse when its compliance violates the limit and
+2. _Backtrack_ (`simp.rs` `collapse_backtrack` + `Mma::rewind`): in a `min_volume` MMA run an analysed design is a collapse when its compliance violates the limit and
    jumped past 100 × the last accepted design's (10 × once it is also 100 × the limit), or is non-finite: a broken load path, not a gradual violation; scale free.
    The last step is taken back: the design returns to the one that step started from, the asymptote distances around it halve (the next step is about half as
    bold) and the iteration is re-analysed. `state.json` carries `backtracks` and `acceptedCompliance` (both optional, absent for other runs) beside the MMA state, so
@@ -723,22 +724,23 @@ returned values up to 1.3e34 that the f32 V-cycle cast to inf. Two layers:
 range, above the variables of a near-void design, so the next step went all the way to the bound again) and, once they did, the small moves fell under
 `changeTol`: the 3D cantilever 12 × 4 × 3, E0 210000, `min_volume` `maxCompliance` 1000 (6 backtracks) ended `converged` at volume 0.0066 with compliance 308, a
 feasible design 3x below the limit. Two changes in `Mma` (`mma.rs`):
+
 1. each `rewind` also halves the minimum asymptote distance (`0.01 · range · 0.5^rewinds`; the count is kept for the rest of the run), so repeated backtracks
    bisect onto the limit;
 2. `Mma::settling()` holds for `SETTLE_STEPS = 10` steps after a rewind and `simp.rs` does not report `converged` while it holds: the moves are small because the
    asymptotes were narrowed, not because the design converged. Restoring (doubling) the asymptote width after N steps was tried (N = 2, 3, 5, 10, 20): it re-opened
    the cliff (compliance 1e4 to 1e5 chaos, ended 1.2x to 4x over the limit), so the distances regrow only through the usual 1.2 per monotone step.
-`mma.f64` gains two values (`rewinds`, steps since the last one) only once a rewind happened (4 n + 2 values; plain runs keep 4 n and their bytes); `restore`
-accepts both. Measured: cantilever limit 1000 ends `converged` at volume 0.003277, compliance 998.96 (0.999 of the limit) in 25 iterations (before 0.0066 / 308);
-limit 10, formerly unsatisfied at 13.2226, ends feasible at 9.98 in 20 iterations; slack MBB 30 × 10 (1e5) still takes the Jacobi fallback and ends at compliance 99992 (volume 0.052, 71 iterations).
-Goldens bit-identical (no backtrack, so no rewind state): MBB 60 × 20 MMA 203.1556703851201 / 138 it, `min_volume` 30 × 10 373.2413141973718 / 45 it / volume
-0.3926080424755817. Resume is bit for bit across the backtracks and the settle window (`a_3d_run_resumes_bit_for_bit_across_backtracks_and_the_settle_window`).
-Result of the scenario: 70 iterations, converged, volume 0.0521, compliance 99999.8 (limit 1e5, satisfied), 0.47 s for two runs; before: `TOP_SOLVER_FAILED`; with the
-fallback alone the run finished at volume 0, compliance 1.2e11, `TOP_CONSTRAINT_UNSATISFIED`. 3D cantilever 12 × 4 × 3, E0 210000, `maxCompliance` 1000: 6
-backtracks, volume 0.0066, compliance 308, satisfied (the first design of this kind that an absolute `100 × limit` threshold missed: volume 0 at iteration 3);
-`maxCompliance` 10: 4 backtracks, ends `TOP_CONSTRAINT_UNSATISFIED` at 13.22 against 10 (pinned). MBB 60 × 20 MMA (203.1556703851201, 138 iterations) and
-`min_volume` 30 × 10 (373.2413141973718, 45 iterations, volume 0.3926080424755817) are bit-identical. Tests: `v1.rs` (`a_slack_compliance_row_…`,
-`a_3d_collapse_…` x2, `a_run_resumes_bit_for_bit_across_a_backtrack`), `solver::tests` (fallback only: NonFinite and Diverged cases equal the Jacobi solve), `mma::tests::rewind_…`.
+   `mma.f64` gains two values (`rewinds`, steps since the last one) only once a rewind happened (4 n + 2 values; plain runs keep 4 n and their bytes); `restore`
+   accepts both. Measured: cantilever limit 1000 ends `converged` at volume 0.003277, compliance 998.96 (0.999 of the limit) in 25 iterations (before 0.0066 / 308);
+   limit 10, formerly unsatisfied at 13.2226, ends feasible at 9.98 in 20 iterations; slack MBB 30 × 10 (1e5) still takes the Jacobi fallback and ends at compliance 99992 (volume 0.052, 71 iterations).
+   Goldens bit-identical (no backtrack, so no rewind state): MBB 60 × 20 MMA 203.1556703851201 / 138 it, `min_volume` 30 × 10 373.2413141973718 / 45 it / volume
+   0.3926080424755817. Resume is bit for bit across the backtracks and the settle window (`a_3d_run_resumes_bit_for_bit_across_backtracks_and_the_settle_window`).
+   Result of the scenario: 70 iterations, converged, volume 0.0521, compliance 99999.8 (limit 1e5, satisfied), 0.47 s for two runs; before: `TOP_SOLVER_FAILED`; with the
+   fallback alone the run finished at volume 0, compliance 1.2e11, `TOP_CONSTRAINT_UNSATISFIED`. 3D cantilever 12 × 4 × 3, E0 210000, `maxCompliance` 1000: 6
+   backtracks, volume 0.0066, compliance 308, satisfied (the first design of this kind that an absolute `100 × limit` threshold missed: volume 0 at iteration 3);
+   `maxCompliance` 10: 4 backtracks, ends `TOP_CONSTRAINT_UNSATISFIED` at 13.22 against 10 (pinned). MBB 60 × 20 MMA (203.1556703851201, 138 iterations) and
+   `min_volume` 30 × 10 (373.2413141973718, 45 iterations, volume 0.3926080424755817) are bit-identical. Tests: `v1.rs` (`a_slack_compliance_row_…`,
+   `a_3d_collapse_…` x2, `a_run_resumes_bit_for_bit_across_a_backtrack`), `solver::tests` (fallback only: NonFinite and Diverged cases equal the Jacobi solve), `mma::tests::rewind_…`.
 
 **Constraint tolerance and status.** One named `CONSTRAINT_TOLERANCE` = 1e-4 (relative) decides `satisfied` for every row (volume, compliance,
 displacement) in the solver and in the TS fallback (`defaults.ts`). A run that stops moving with a violated row keeps its status `converged` (the design stopped moving) and raises the warning
