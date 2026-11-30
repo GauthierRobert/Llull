@@ -5,15 +5,15 @@ Gap id **DYN** · status: M1–M3 + RS-7 built 2026-10-19 (§13 as built) · wri
 
 ## 1. Current state in llull
 
-| Area | What exists (today or after the aerospace packs) | Path / owner | Limit for dynamics |
-| ---- | ------------------------------------------------ | ------------ | ------------------ |
-| Dynamics in code today | Nothing. `grep -ril "damping\|psd\|spectral density\|frequency_response\|shock"` over `packages/*/src` and `server/src` returns no file | — | No damping, spectra, FRF, random, shock or transient anywhere |
-| Kinematic motion | `motion_study`, joints, drive relations: kinematic sweeps without time, mass or force | `packages/core/src/commands/motion/*` | Not dynamics; PHY-10 adds forces |
-| Animation | `animate` clips: declarative spin / oscillate, "No physics" (file header) | `packages/core/src/commands/motion/animation.ts` | Presentation only |
-| FE analysis (aerospace 05, specified) | `AnalysisType = 'static' \| 'modal' \| 'buckling'`, `AnalysisCase`, `ResultsSummary.frequenciesHz`, INP writer (`*FREQUENCY`), FRD/DAT readers (EIGENVALUE OUTPUT table), artifact store, trust model for `record_fea_results`, `compute_margins`, `check_analysis`, stale hashing | `../../aerospace/05-fea-cae-handoff/TECHNICAL_SPEC.md` §3–§5 (`packages/domain-cae`, `@cae`) | Modal only; no damping, sweep, base motion, histories |
-| Materials (08 MAT + PHY-01/02, specified) | `MaterialRecord` with `PropertyValue`s; PHY-01 `model/propertyModel.ts` (`PropertyModel`), `model/propertyCatalog.ts` (`PROPERTY_CATALOG`), `model/propertyModelEval.ts` (`resolvePropertyModel` / `evaluatePropertyModel` / `tabulatePropertyModel`); PHY-02 `model/materialModel.ts` (`MaterialModel`, `ConstitutiveSet`) | `packages/core/src/model/*` (proposed) | No damping property in the catalogue yet; PHY-09 adds one row and reads it through the PHY-01 API (TR-DYN-12) |
-| V&V harness (PHY-00, specified) | `run_benchmarks`, `check_convergence`, time-step refinement in V1 | `../00-vv-harness/` | PHY-09 cases plug into it |
-| Solver | Bundled CalculiX (05). The pinned manual documents `*STEADY STATE DYNAMICS`, `*MODAL DYNAMIC`, `*DYNAMIC`, `*MODAL DAMPING`, `*DAMPING`, `*BASE MOTION`, `*AMPLITUDE` [R1]. A search of the manual finds **no** PSD / random-response or response-spectrum procedure (the only "random" hits are `*ROBUST DESIGN` random fields) | `doc/CalculiX.tex` at commit fd58870 | Random response and SRS must be computed by llull |
+| Area                                      | What exists (today or after the aerospace packs)                                                                                                                                                                                                                                                                                 | Path / owner                                                                                 | Limit for dynamics                                                                                            |
+| ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| Dynamics in code today                    | Nothing. `grep -ril "damping\|psd\|spectral density\|frequency_response\|shock"` over `packages/*/src` and `server/src` returns no file                                                                                                                                                                                          | —                                                                                            | No damping, spectra, FRF, random, shock or transient anywhere                                                 |
+| Kinematic motion                          | `motion_study`, joints, drive relations: kinematic sweeps without time, mass or force                                                                                                                                                                                                                                            | `packages/core/src/commands/motion/*`                                                        | Not dynamics; PHY-10 adds forces                                                                              |
+| Animation                                 | `animate` clips: declarative spin / oscillate, "No physics" (file header)                                                                                                                                                                                                                                                        | `packages/core/src/commands/motion/animation.ts`                                             | Presentation only                                                                                             |
+| FE analysis (aerospace 05, specified)     | `AnalysisType = 'static' \| 'modal' \| 'buckling'`, `AnalysisCase`, `ResultsSummary.frequenciesHz`, INP writer (`*FREQUENCY`), FRD/DAT readers (EIGENVALUE OUTPUT table), artifact store, trust model for `record_fea_results`, `compute_margins`, `check_analysis`, stale hashing                                               | `../../aerospace/05-fea-cae-handoff/TECHNICAL_SPEC.md` §3–§5 (`packages/domain-cae`, `@cae`) | Modal only; no damping, sweep, base motion, histories                                                         |
+| Materials (08 MAT + PHY-01/02, specified) | `MaterialRecord` with `PropertyValue`s; PHY-01 `model/propertyModel.ts` (`PropertyModel`), `model/propertyCatalog.ts` (`PROPERTY_CATALOG`), `model/propertyModelEval.ts` (`resolvePropertyModel` / `evaluatePropertyModel` / `tabulatePropertyModel`); PHY-02 `model/materialModel.ts` (`MaterialModel`, `ConstitutiveSet`)      | `packages/core/src/model/*` (proposed)                                                       | No damping property in the catalogue yet; PHY-09 adds one row and reads it through the PHY-01 API (TR-DYN-12) |
+| V&V harness (PHY-00, specified)           | `run_benchmarks`, `check_convergence`, time-step refinement in V1                                                                                                                                                                                                                                                                | `../00-vv-harness/`                                                                          | PHY-09 cases plug into it                                                                                     |
+| Solver                                    | Bundled CalculiX (05). The pinned manual documents `*STEADY STATE DYNAMICS`, `*MODAL DYNAMIC`, `*DYNAMIC`, `*MODAL DAMPING`, `*DAMPING`, `*BASE MOTION`, `*AMPLITUDE` [R1]. A search of the manual finds **no** PSD / random-response or response-spectrum procedure (the only "random" hits are `*ROBUST DESIGN` random fields) | `doc/CalculiX.tex` at commit fd58870                                                         | Random response and SRS must be computed by llull                                                             |
 
 Facts read in the CalculiX manual [R1] that this design depends on:
 
@@ -43,7 +43,6 @@ Facts read in the CalculiX manual [R1] that this design depends on:
 ## 2. Target architecture
 
 > **Placement erratum (coordinator, 2026-10-15).** `.dependency-cruiser.cjs` rule `plugins-and-kernels-depend-on-core-only` forbids `packages/domain-physics` importing `@cae` (or any other package). Wherever this spec says `@phys` imports or extends `@cae`, read: the plugin registers its analysis type, deck fragments and result readers through the **core analysis extension port** proposed in [`../03-thermal-analysis/TECHNICAL_SPEC.md`](../03-thermal-analysis/TECHNICAL_SPEC.md) §2; fallback: the discipline lives inside the 05 FEA package. Decision pending in [`../README.md`](../README.md) §5.
-
 
 ```
 src/ui (FRF / ASD / SRS plots, damping badges)       server/ (05 transports fea_mesh / fea_solve learn the new types)
@@ -93,29 +92,29 @@ CPU, not GPU, because the field numbers are recorded and must be bit-reproducibl
 
 **Requirements (technical)**
 
-| Id | Pri | Requirement |
-| -- | --- | ----------- |
-| TR-DYN-01 | MUST | `@phys/dynamics` plugin `{ name: 'physics-dynamics', toolset: 'analysis', commands, document }` validates and restores `physics.dynamics` and `AnalysisCase.dynamics`. |
-| TR-DYN-02 | MUST | Adds the `AnalysisType` members `frequency_response`, `random_response`, `transient_dynamic` (owned by this pack, README §6.2); 05 `create_analysis` accepts them when the plugin is installed (05 keeps an extensible `AnalysisType` registry, open question 1). |
-| TR-DYN-03 | MUST | A dynamic case always carries a modal basis `{ modes?: number; fMaxHz?: number }`; the INP writer emits a `*FREQUENCY,STORAGE=YES` step before the dynamic step in the same deck (initial conditions are not supported in MVP, so the single-deck form is valid [R1]). |
-| TR-DYN-10 | MUST | Damping union (§3) with exactly one active model per case; `rayleigh_from_ratios` is resolved to α, β at command time (§5.2) and both the inputs and the result are stored. |
-| TR-DYN-11 | MUST | The applied ζ per kept mode is computed after the solve (Rayleigh: ζ_j = α/(2ω_j) + βω_j/2; structural: ζ_eq = η/2 at resonance) and stored in `DynamicSummary.dampingPerMode`. |
-| TR-DYN-12 | MUST | Structural damping reads the material property `structuralLossFactor` (η, dimensionless) through the PHY-01 consumer API: `resolvePropertyModel(record, { property: 'structuralLossFactor' })` then `evaluatePropertyModel(record, model, { T: caseTemperature })` (`model/propertyModelEval.ts`); the scalar goes to `*DAMPING,STRUCTURAL=η` (CalculiX takes one value per material). PHY-09 adds the row `{ name: 'structuralLossFactor', dimension: '1', canonicalUnit: '1', positive: false, ownerPack: 'PHY-09' }` to `model/propertyCatalog.ts` (value checked ≥ 0 by `set_dynamic_damping`); it defines no other material field. A refusal from the API (absent property, out of range) ⇒ `DYN_MATERIAL_NO_DAMPING` carrying the PHY-01 code; the evaluation's `unverified` propagates. |
-| TR-DYN-20 | MUST | `math/sdof.ts`: receptance, mobility, accelerance, transmissibility, relative-motion FRFs (§5.1); exact peak and half-power points. |
-| TR-DYN-22 | SHOULD | Half-power Q from any computed FRF magnitude (linear interpolation on the dense grid of §5.4). |
-| TR-DYN-30 | MUST | INP dynamic steps (§5.6) match the manual keyword syntax; byte-identical output for identical input (05 TR-FEA-40). |
-| TR-DYN-31 | MUST | `datParticipation.ts` parses PARTICIPATION FACTORS, EFFECTIVE MODAL MASS, TOTAL EFFECTIVE MASS and FRACTION OF TOTALS tables (fixed layout seen in `beamdy8.dat.ref`). |
-| TR-DYN-40 | MUST | `math/randomResponse.ts`: response ASD by modal superposition with exact per-mode FRFs, integrated on the adaptive grid (§5.4); output rms of each probe quantity, nodal max rms, zero-crossing rate ν₀⁺ = √(m₂/m₀) (spectral moments). The nodal field (every node × component) may run in `llull-compute post` (TR-DYN-44); the TS module stays the probe path, the small-mesh path and the reference. |
-| TR-DYN-41 | MUST | Base-excitation transfer functions use the participation factors of the frequency step and the probe mode-shape values from FRD; absolute acceleration and relative displacement both reported. |
-| TR-DYN-42 | MUST | Peak factor `{ value, source, defaulted, rationale }`; default 3 with rationale "Gaussian 3-sigma (P(\|x\| > 3σ) = 0.27 %)". |
-| TR-DYN-43 | MUST | `math/psd.ts`: exact log-log segment integration (§5.3); spectra validated (sorted, positive, ≥ 2 points). |
-| TR-DYN-44 | SHOULD | RS1 RS-7: `fea_solve` hands the random / SSD nodal contraction (modes × frequencies × nodes × components) to `llull-compute post random\|ssd <job-folder>` (crate `llull-post`, Rust CPU, rayon over nodes, fixed reduction order per node, RS1 §2 rule 3). Same grid, FRFs and Simpson rule as §5.4. Output: a nodal rms field artifact; `record_fea_results` recomputes the summary (nodal max and its location) from it. Missing binary → TS path within the budget of §8, else `DYN_POST_TOO_LARGE` naming the node count. |
-| TR-DYN-50 | MUST | `math/srs.ts`: Smallwood ramp-invariant recursive filter for absolute acceleration (and relative displacement, pseudo-velocity) (§5.5); maximax, positive, negative. |
-| TR-DYN-51 | MUST | SRS sampling guard: Δt ≤ 1/(10 f_max) or refuse; residual tail of 1.5 periods of the lowest frequency appended with zeros (or a stated shorter tail with a warning). |
-| TR-DYN-60 | MUST | `frdComplex.ts` reads SSD output: real/imaginary pairs or `PU`/`PHS` magnitude-phase blocks per frequency step (05 FRD reader extended). |
-| TR-DYN-61 | SHOULD (V1) | Transient output: probe histories (`*NODE PRINT` at probes, `*EL PRINT`), peak with time; history arrays only in the artifact. |
-| TR-DYN-70 | MUST | Staleness: 05 `analysisInputHash` additionally covers damping, sweep, base excitation, spectra and histories referenced by the case. |
-| TR-DYN-80 | MUST | Agent-first contract (AF-10/11/31–35): every dynamic result has unit-suffixed fields, `provenance`, `unverified`, `reviewRequired`; codes §7.1. |
+| Id        | Pri         | Requirement                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| --------- | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| TR-DYN-01 | MUST        | `@phys/dynamics` plugin `{ name: 'physics-dynamics', toolset: 'analysis', commands, document }` validates and restores `physics.dynamics` and `AnalysisCase.dynamics`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| TR-DYN-02 | MUST        | Adds the `AnalysisType` members `frequency_response`, `random_response`, `transient_dynamic` (owned by this pack, README §6.2); 05 `create_analysis` accepts them when the plugin is installed (05 keeps an extensible `AnalysisType` registry, open question 1).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| TR-DYN-03 | MUST        | A dynamic case always carries a modal basis `{ modes?: number; fMaxHz?: number }`; the INP writer emits a `*FREQUENCY,STORAGE=YES` step before the dynamic step in the same deck (initial conditions are not supported in MVP, so the single-deck form is valid [R1]).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| TR-DYN-10 | MUST        | Damping union (§3) with exactly one active model per case; `rayleigh_from_ratios` is resolved to α, β at command time (§5.2) and both the inputs and the result are stored.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| TR-DYN-11 | MUST        | The applied ζ per kept mode is computed after the solve (Rayleigh: ζ_j = α/(2ω_j) + βω_j/2; structural: ζ_eq = η/2 at resonance) and stored in `DynamicSummary.dampingPerMode`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| TR-DYN-12 | MUST        | Structural damping reads the material property `structuralLossFactor` (η, dimensionless) through the PHY-01 consumer API: `resolvePropertyModel(record, { property: 'structuralLossFactor' })` then `evaluatePropertyModel(record, model, { T: caseTemperature })` (`model/propertyModelEval.ts`); the scalar goes to `*DAMPING,STRUCTURAL=η` (CalculiX takes one value per material). PHY-09 adds the row `{ name: 'structuralLossFactor', dimension: '1', canonicalUnit: '1', positive: false, ownerPack: 'PHY-09' }` to `model/propertyCatalog.ts` (value checked ≥ 0 by `set_dynamic_damping`); it defines no other material field. A refusal from the API (absent property, out of range) ⇒ `DYN_MATERIAL_NO_DAMPING` carrying the PHY-01 code; the evaluation's `unverified` propagates. |
+| TR-DYN-20 | MUST        | `math/sdof.ts`: receptance, mobility, accelerance, transmissibility, relative-motion FRFs (§5.1); exact peak and half-power points.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| TR-DYN-22 | SHOULD      | Half-power Q from any computed FRF magnitude (linear interpolation on the dense grid of §5.4).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| TR-DYN-30 | MUST        | INP dynamic steps (§5.6) match the manual keyword syntax; byte-identical output for identical input (05 TR-FEA-40).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| TR-DYN-31 | MUST        | `datParticipation.ts` parses PARTICIPATION FACTORS, EFFECTIVE MODAL MASS, TOTAL EFFECTIVE MASS and FRACTION OF TOTALS tables (fixed layout seen in `beamdy8.dat.ref`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| TR-DYN-40 | MUST        | `math/randomResponse.ts`: response ASD by modal superposition with exact per-mode FRFs, integrated on the adaptive grid (§5.4); output rms of each probe quantity, nodal max rms, zero-crossing rate ν₀⁺ = √(m₂/m₀) (spectral moments). The nodal field (every node × component) may run in `llull-compute post` (TR-DYN-44); the TS module stays the probe path, the small-mesh path and the reference.                                                                                                                                                                                                                                                                                                                                                                                       |
+| TR-DYN-41 | MUST        | Base-excitation transfer functions use the participation factors of the frequency step and the probe mode-shape values from FRD; absolute acceleration and relative displacement both reported.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| TR-DYN-42 | MUST        | Peak factor `{ value, source, defaulted, rationale }`; default 3 with rationale "Gaussian 3-sigma (P(\|x\| > 3σ) = 0.27 %)".                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| TR-DYN-43 | MUST        | `math/psd.ts`: exact log-log segment integration (§5.3); spectra validated (sorted, positive, ≥ 2 points).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| TR-DYN-44 | SHOULD      | RS1 RS-7: `fea_solve` hands the random / SSD nodal contraction (modes × frequencies × nodes × components) to `llull-compute post random\|ssd <job-folder>` (crate `llull-post`, Rust CPU, rayon over nodes, fixed reduction order per node, RS1 §2 rule 3). Same grid, FRFs and Simpson rule as §5.4. Output: a nodal rms field artifact; `record_fea_results` recomputes the summary (nodal max and its location) from it. Missing binary → TS path within the budget of §8, else `DYN_POST_TOO_LARGE` naming the node count.                                                                                                                                                                                                                                                                 |
+| TR-DYN-50 | MUST        | `math/srs.ts`: Smallwood ramp-invariant recursive filter for absolute acceleration (and relative displacement, pseudo-velocity) (§5.5); maximax, positive, negative.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| TR-DYN-51 | MUST        | SRS sampling guard: Δt ≤ 1/(10 f_max) or refuse; residual tail of 1.5 periods of the lowest frequency appended with zeros (or a stated shorter tail with a warning).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| TR-DYN-60 | MUST        | `frdComplex.ts` reads SSD output: real/imaginary pairs or `PU`/`PHS` magnitude-phase blocks per frequency step (05 FRD reader extended).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| TR-DYN-61 | SHOULD (V1) | Transient output: probe histories (`*NODE PRINT` at probes, `*EL PRINT`), peak with time; history arrays only in the artifact.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| TR-DYN-70 | MUST        | Staleness: 05 `analysisInputHash` additionally covers damping, sweep, base excitation, spectra and histories referenced by the case.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| TR-DYN-80 | MUST        | Agent-first contract (AF-10/11/31–35): every dynamic result has unit-suffixed fields, `provenance`, `unverified`, `reviewRequired`; codes §7.1.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 
 ## 3. Data model
 
@@ -126,16 +125,33 @@ import type { Vec3 } from '@core/model/types';
 /** Added to @cae AnalysisType by this pack (README §6.2). */
 export type DynamicAnalysisType = 'frequency_response' | 'random_response' | 'transient_dynamic';
 
-export interface SourceNote { readonly citation: string; readonly grade?: 'A' | 'B' | 'C'; readonly url?: string }
+export interface SourceNote {
+  readonly citation: string;
+  readonly grade?: 'A' | 'B' | 'C';
+  readonly url?: string;
+}
 
 export type DampingModel =
   | { readonly model: 'modal'; readonly ratios: readonly { fromMode: number; toMode: number; zeta: number }[]; readonly source: SourceNote }
   | { readonly model: 'rayleigh'; readonly alpha: number /* 1/s */; readonly beta: number /* s */; readonly source: SourceNote }
-  | { readonly model: 'rayleigh_from_ratios'; readonly f1Hz: number; readonly f2Hz: number; readonly zeta1: number; readonly zeta2: number;
-      readonly alpha: number; readonly beta: number /* resolved at command time */; readonly source: SourceNote }
-  | { readonly model: 'structural_material'; readonly propertyName: 'structuralLossFactor' };  // PHY-01 catalogue row, read via resolvePropertyModel / evaluatePropertyModel
+  | {
+      readonly model: 'rayleigh_from_ratios';
+      readonly f1Hz: number;
+      readonly f2Hz: number;
+      readonly zeta1: number;
+      readonly zeta2: number;
+      readonly alpha: number;
+      readonly beta: number /* resolved at command time */;
+      readonly source: SourceNote;
+    }
+  | { readonly model: 'structural_material'; readonly propertyName: 'structuralLossFactor' }; // PHY-01 catalogue row, read via resolvePropertyModel / evaluatePropertyModel
 
-export interface FrequencySweep { readonly fMinHz: number; readonly fMaxHz: number; readonly pointsPerInterval: number; readonly bias: number }
+export interface FrequencySweep {
+  readonly fMinHz: number;
+  readonly fMaxHz: number;
+  readonly pointsPerInterval: number;
+  readonly bias: number;
+}
 
 export type BaseExcitation =
   | { readonly kind: 'acceleration'; readonly direction: 'x' | 'y' | 'z'; readonly amplitudeG?: number; readonly spectrum?: string }
@@ -145,9 +161,9 @@ export interface VibrationSpectrum {
   readonly name: string;
   readonly quantity: 'acceleration';
   readonly unit: 'g2/Hz' | '(m/s2)2/Hz';
-  readonly points: readonly (readonly [fHz: number, level: number])[];   // log-log interpolation between points
-  readonly source: SourceNote;                                            // library entries carry grade
-  readonly unverified: boolean;                                           // true unless grade A
+  readonly points: readonly (readonly [fHz: number, level: number])[]; // log-log interpolation between points
+  readonly source: SourceNote; // library entries carry grade
+  readonly unverified: boolean; // true unless grade A
 }
 
 export interface LoadHistory {
@@ -161,11 +177,17 @@ export interface LoadHistory {
 
 export interface TransientControls {
   readonly method: 'modal' | 'direct';
-  readonly durationS: number; readonly dtS: number;
-  readonly hhtAlpha?: number;     // direct only; [-1/3, 0]; absent = CalculiX default -0.05, reported as defaulted
+  readonly durationS: number;
+  readonly dtS: number;
+  readonly hhtAlpha?: number; // direct only; [-1/3, 0]; absent = CalculiX default -0.05, reported as defaulted
 }
 
-export interface PeakFactor { readonly value: number; readonly source: string; readonly defaulted: boolean; readonly rationale: string }
+export interface PeakFactor {
+  readonly value: number;
+  readonly source: string;
+  readonly defaulted: boolean;
+  readonly rationale: string;
+}
 
 /** Stored on the 05 AnalysisCase as `dynamics` (optional field added by the plugin's document hook). */
 export interface CaseDynamics {
@@ -175,32 +197,52 @@ export interface CaseDynamics {
   readonly base?: BaseExcitation;
   readonly loadHistories?: Readonly<Record<string /* 05 load id */, string /* history name */>>;
   readonly transient?: TransientControls;
-  readonly modalTruncationThreshold?: number;   // fraction of total effective mass, no default (AF-31)
+  readonly modalTruncationThreshold?: number; // fraction of total effective mass, no default (AF-31)
 }
 
 /** Document library slice, optional: CadDocument.physics?.dynamics (absent until first command). */
 export interface DynamicsLibrary {
-  readonly spectra: Readonly<Record<string, VibrationSpectrum>>; readonly spectrumOrder: readonly string[];
-  readonly histories: Readonly<Record<string, LoadHistory>>; readonly historyOrder: readonly string[];
+  readonly spectra: Readonly<Record<string, VibrationSpectrum>>;
+  readonly spectrumOrder: readonly string[];
+  readonly histories: Readonly<Record<string, LoadHistory>>;
+  readonly historyOrder: readonly string[];
 }
 
 /** Added to @cae ResultsSummary.dynamics; recomputed from the artifact by the pure summariser (05 TR-FEA-33). */
 export interface DynamicSummary {
   readonly type: DynamicAnalysisType;
-  readonly modesKept: number; readonly highestModeHz: number;
-  readonly massParticipation: Readonly<Record<'x' | 'y' | 'z', number>>;     // cumulative fraction
+  readonly modesKept: number;
+  readonly highestModeHz: number;
+  readonly massParticipation: Readonly<Record<'x' | 'y' | 'z', number>>; // cumulative fraction
   readonly dampingPerMode: readonly { mode: number; fHz: number; zeta: number }[];
   readonly probes: readonly ProbeDynamicResult[];
   readonly nodalMax?: { readonly quantity: string; readonly rms: number; readonly unit: string; readonly at: Vec3 };
-  readonly frequencyPointsHz?: readonly number[];      // CalculiX SSD points (cross-check)
-  readonly unverified: boolean; readonly unverifiedReasons: readonly string[];
-  readonly reviewRequired: true; readonly reviewReason: string;
+  readonly frequencyPointsHz?: readonly number[]; // CalculiX SSD points (cross-check)
+  readonly unverified: boolean;
+  readonly unverifiedReasons: readonly string[];
+  readonly reviewRequired: true;
+  readonly reviewReason: string;
 }
 export type ProbeDynamicResult =
-  | { kind: 'frf'; probe: string; quantity: string; unit: string; peaks: readonly { fHz: number; magnitude: number; phaseDeg: number; mode: number }[];
-      qHalfPower?: number }
-  | { kind: 'random'; probe: string; quantity: string; unit: string; rms: number; peak: number; peakFactor: PeakFactor;
-      zeroUpcrossingHz: number; spectrumGrms: number }
+  | {
+      kind: 'frf';
+      probe: string;
+      quantity: string;
+      unit: string;
+      peaks: readonly { fHz: number; magnitude: number; phaseDeg: number; mode: number }[];
+      qHalfPower?: number;
+    }
+  | {
+      kind: 'random';
+      probe: string;
+      quantity: string;
+      unit: string;
+      rms: number;
+      peak: number;
+      peakFactor: PeakFactor;
+      zeroUpcrossingHz: number;
+      spectrumGrms: number;
+    }
   | { kind: 'transient'; probe: string; quantity: string; unit: string; max: number; tMaxS: number; min: number; tMinS: number };
 ```
 
@@ -214,26 +256,26 @@ field. No migration (aerospace v3 envelope unchanged); persistence validation de
 
 Plugin `physics-dynamics`, toolset `analysis`. All are pure `defineCommand`s; ✱ marks 05 transports reused.
 
-| Name | Kind | Params sketch (units in descriptions) | Tags |
-| ---- | ---- | ------------------------------------- | ---- |
-| (05) `create_analysis` | mutating | `analysisType` gains the three dynamic members; `modes` or `fMaxHz` (Hz) | @failure `DYN_BASIS_MISSING` if neither |
-| `set_dynamic_damping` | mutating | `{ analysisId, model: 'modal'\|'rayleigh'\|'rayleigh_from_ratios'\|'structural_material', ratios?, alpha? (1/s), beta? (s), f1Hz?, f2Hz?, zeta1?, zeta2?, source: { citation, grade? } }` | @affects case.dynamics.damping · @invariant 0 ≤ ζ < 1, α ≥ 0, β ≥ 0, f1 < f2; `source.citation` non-empty except `structural_material` · @failure `DYN_DAMPING_INVALID` |
-| `set_frequency_sweep` | mutating | `{ analysisId, fMinHz, fMaxHz, pointsPerInterval?=20, bias?=3 }` | @invariant 0 < fMin < fMax, points ≥ 2, bias ≥ 1 (CalculiX limits [R1]) · @failure `DYN_SWEEP_INVALID` |
-| `set_base_excitation` | mutating | `{ analysisId, direction: 'x'\|'y'\|'z', kind: 'acceleration'\|'displacement', amplitudeG?, spectrum?, history? }` | @invariant acceleration only for frequency/random cases · @failure `DYN_BASE_ACCEL_TRANSIENT`, `DYN_SPECTRUM_UNKNOWN`, `DYN_BASE_NO_CONSTRAINT` (no homogeneous constraint on that DOF) |
-| `define_vibration_spectrum` | mutating | `{ name, points?: [fHz, level][], unit?='g2/Hz', library?: 'gevs_component_qual'\|'gevs_component_accept', source? }` | @affects physics.dynamics.spectra · @invariant exactly one of points / library; library entries copy source + grade · @failure `DYN_SPECTRUM_INVALID` (unsorted, ≤ 0, < 2 points), `DYN_NAME_TAKEN` |
-| `define_load_history` | mutating | `{ name, unit, timeS: number[], values: number[], source }` | @invariant equal lengths, strictly increasing time, finite · @failure `DYN_HISTORY_INVALID` |
-| `set_transient_controls` | mutating (V1) | `{ analysisId, method, durationS, dtS, hhtAlpha? }` | @invariant hhtAlpha ∈ [−1/3, 0]; dtS ≤ 1/(20 f_highestKept) warned otherwise · @failure `DYN_TRANSIENT_INVALID` |
-| `assign_load_history` | mutating (V1) | `{ analysisId, loadId, history }` | @affects case.dynamics.loadHistories · @failure unknown load / history |
-| (PHY-10) `export_joint_load_history` | mutating (V1), owned by PHY-10 | `{ study, jointId, component: 'Fx'\|…\|'Mz', name }` | @affects physics.dynamics.histories · @invariant the PHY-10 study is re-computed and its `studyHash` matches (PHY-10 TR-RBD-60); the history keeps `source.fromPhy10` and the `unverified` flag · @failure `RBD_STUDY_STALE` (PHY-10 code) |
-| `equivalent_static_load_case` | mutating | `{ analysisId, probe? \| nodalMax?: true, peakFactor?: number, targetAnalysisId, direction?, loadCase }` | @affects target static case loads (05 `FeaLoad` gravity kind, category `limit`) · @invariant source results not stale; provenance records case, spectrum, damping, peak factor (named, AF-31) · @failure `DYN_RESULTS_STALE`, `DYN_MILES_NOT_ANSWER`, `DYN_TARGET_NOT_STATIC` |
-| `analysis_report` | query | `{ analysisId, probes?: string[] }` → `data: DynamicSummary` + state (05 states) | read-only |
-| `export_response_psd` | ✱ transport-read (V1) | `{ analysisId, probe, quantity, path? }` → CSV (Hz, ASD, unit) | heavy output only via `--save` (AF-12); input to PHY-07 |
-| `check_dynamics` | query | `{ analysisId }` → `{ status, items[{ code, severity, ids, message, remediation }], reviewRequired: true }` | AF-20, codes §7.1 |
-| `sdof_response` | query | `{ fnHz, zeta? \| Q?, input: { kind: 'harmonic' } \| { kind: 'random', asdG2PerHz? \| spectrum? \| points? } \| { kind: 'shock', halfSine \| history } , bandHz? }` | pure; returns FRF peak, Miles and exact rms (answerOfRecord: 'exact'), relative displacement rms (mm), 3σ; @failure `DYN_DAMPING_UNSET` when neither zeta nor Q |
-| `psd_rms` | query | `{ spectrum? \| points?, unit?, bandHz? }` → `{ grms, segments[{ f1Hz, f2Hz, slopeDbPerOct, areaG2 }], grade, unverified }` | pure |
-| `shock_response_spectrum` | query | `{ input: { kind: 'half_sine', peakG, durationS } \| { kind: 'history', timeS[], accelG[] }, Q, frequenciesHz? \| octaveFraction?, fMinHz?, fMaxHz? }` → `{ fHz[], maximax[], positive[], negative[], method: 'smallwood_ramp_invariant', dtS }` | pure; @failure `DYN_SAMPLING_TOO_COARSE`, `DYN_HISTORY_INVALID` |
-| `damping_coefficients` | query | `{ fromRatios: { f1Hz, f2Hz, zeta } \| { alpha, beta, fHz[] } }` → `{ alpha, beta, zetaAt[] }` | pure |
-| ✱ `fea_mesh`, `fea_solve`, `fea_export` (05) | transport | unchanged params | `fea_solve` writes the dynamic deck, parses `.dat`/`.frd`, runs `@phys` post-processing, dispatches `record_fea_results` with `dynamics` |
+| Name                                         | Kind                           | Params sketch (units in descriptions)                                                                                                                                                                                                            | Tags                                                                                                                                                                                                                                                                          |
+| -------------------------------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| (05) `create_analysis`                       | mutating                       | `analysisType` gains the three dynamic members; `modes` or `fMaxHz` (Hz)                                                                                                                                                                         | @failure `DYN_BASIS_MISSING` if neither                                                                                                                                                                                                                                       |
+| `set_dynamic_damping`                        | mutating                       | `{ analysisId, model: 'modal'\|'rayleigh'\|'rayleigh_from_ratios'\|'structural_material', ratios?, alpha? (1/s), beta? (s), f1Hz?, f2Hz?, zeta1?, zeta2?, source: { citation, grade? } }`                                                        | @affects case.dynamics.damping · @invariant 0 ≤ ζ < 1, α ≥ 0, β ≥ 0, f1 < f2; `source.citation` non-empty except `structural_material` · @failure `DYN_DAMPING_INVALID`                                                                                                       |
+| `set_frequency_sweep`                        | mutating                       | `{ analysisId, fMinHz, fMaxHz, pointsPerInterval?=20, bias?=3 }`                                                                                                                                                                                 | @invariant 0 < fMin < fMax, points ≥ 2, bias ≥ 1 (CalculiX limits [R1]) · @failure `DYN_SWEEP_INVALID`                                                                                                                                                                        |
+| `set_base_excitation`                        | mutating                       | `{ analysisId, direction: 'x'\|'y'\|'z', kind: 'acceleration'\|'displacement', amplitudeG?, spectrum?, history? }`                                                                                                                               | @invariant acceleration only for frequency/random cases · @failure `DYN_BASE_ACCEL_TRANSIENT`, `DYN_SPECTRUM_UNKNOWN`, `DYN_BASE_NO_CONSTRAINT` (no homogeneous constraint on that DOF)                                                                                       |
+| `define_vibration_spectrum`                  | mutating                       | `{ name, points?: [fHz, level][], unit?='g2/Hz', library?: 'gevs_component_qual'\|'gevs_component_accept', source? }`                                                                                                                            | @affects physics.dynamics.spectra · @invariant exactly one of points / library; library entries copy source + grade · @failure `DYN_SPECTRUM_INVALID` (unsorted, ≤ 0, < 2 points), `DYN_NAME_TAKEN`                                                                           |
+| `define_load_history`                        | mutating                       | `{ name, unit, timeS: number[], values: number[], source }`                                                                                                                                                                                      | @invariant equal lengths, strictly increasing time, finite · @failure `DYN_HISTORY_INVALID`                                                                                                                                                                                   |
+| `set_transient_controls`                     | mutating (V1)                  | `{ analysisId, method, durationS, dtS, hhtAlpha? }`                                                                                                                                                                                              | @invariant hhtAlpha ∈ [−1/3, 0]; dtS ≤ 1/(20 f_highestKept) warned otherwise · @failure `DYN_TRANSIENT_INVALID`                                                                                                                                                               |
+| `assign_load_history`                        | mutating (V1)                  | `{ analysisId, loadId, history }`                                                                                                                                                                                                                | @affects case.dynamics.loadHistories · @failure unknown load / history                                                                                                                                                                                                        |
+| (PHY-10) `export_joint_load_history`         | mutating (V1), owned by PHY-10 | `{ study, jointId, component: 'Fx'\|…\|'Mz', name }`                                                                                                                                                                                             | @affects physics.dynamics.histories · @invariant the PHY-10 study is re-computed and its `studyHash` matches (PHY-10 TR-RBD-60); the history keeps `source.fromPhy10` and the `unverified` flag · @failure `RBD_STUDY_STALE` (PHY-10 code)                                    |
+| `equivalent_static_load_case`                | mutating                       | `{ analysisId, probe? \| nodalMax?: true, peakFactor?: number, targetAnalysisId, direction?, loadCase }`                                                                                                                                         | @affects target static case loads (05 `FeaLoad` gravity kind, category `limit`) · @invariant source results not stale; provenance records case, spectrum, damping, peak factor (named, AF-31) · @failure `DYN_RESULTS_STALE`, `DYN_MILES_NOT_ANSWER`, `DYN_TARGET_NOT_STATIC` |
+| `analysis_report`                            | query                          | `{ analysisId, probes?: string[] }` → `data: DynamicSummary` + state (05 states)                                                                                                                                                                 | read-only                                                                                                                                                                                                                                                                     |
+| `export_response_psd`                        | ✱ transport-read (V1)          | `{ analysisId, probe, quantity, path? }` → CSV (Hz, ASD, unit)                                                                                                                                                                                   | heavy output only via `--save` (AF-12); input to PHY-07                                                                                                                                                                                                                       |
+| `check_dynamics`                             | query                          | `{ analysisId }` → `{ status, items[{ code, severity, ids, message, remediation }], reviewRequired: true }`                                                                                                                                      | AF-20, codes §7.1                                                                                                                                                                                                                                                             |
+| `sdof_response`                              | query                          | `{ fnHz, zeta? \| Q?, input: { kind: 'harmonic' } \| { kind: 'random', asdG2PerHz? \| spectrum? \| points? } \| { kind: 'shock', halfSine \| history } , bandHz? }`                                                                              | pure; returns FRF peak, Miles and exact rms (answerOfRecord: 'exact'), relative displacement rms (mm), 3σ; @failure `DYN_DAMPING_UNSET` when neither zeta nor Q                                                                                                               |
+| `psd_rms`                                    | query                          | `{ spectrum? \| points?, unit?, bandHz? }` → `{ grms, segments[{ f1Hz, f2Hz, slopeDbPerOct, areaG2 }], grade, unverified }`                                                                                                                      | pure                                                                                                                                                                                                                                                                          |
+| `shock_response_spectrum`                    | query                          | `{ input: { kind: 'half_sine', peakG, durationS } \| { kind: 'history', timeS[], accelG[] }, Q, frequenciesHz? \| octaveFraction?, fMinHz?, fMaxHz? }` → `{ fHz[], maximax[], positive[], negative[], method: 'smallwood_ramp_invariant', dtS }` | pure; @failure `DYN_SAMPLING_TOO_COARSE`, `DYN_HISTORY_INVALID`                                                                                                                                                                                                               |
+| `damping_coefficients`                       | query                          | `{ fromRatios: { f1Hz, f2Hz, zeta } \| { alpha, beta, fHz[] } }` → `{ alpha, beta, zetaAt[] }`                                                                                                                                                   | pure                                                                                                                                                                                                                                                                          |
+| ✱ `fea_mesh`, `fea_solve`, `fea_export` (05) | transport                      | unchanged params                                                                                                                                                                                                                                 | `fea_solve` writes the dynamic deck, parses `.dat`/`.frd`, runs `@phys` post-processing, dispatches `record_fea_results` with `dynamics`                                                                                                                                      |
 
 Command descriptions follow AF-02 (what, when, units, refusals, next command). Example for `sdof_response`:
 "Single-degree-of-freedom quick check. Give the natural frequency fnHz (Hz) and damping as zeta (fraction of
@@ -348,25 +390,25 @@ record and the SSD output is the cross-check.
 
 ### 5.7 Numerical tolerances
 
-| Item | Value |
-| ---- | ----- |
-| SDOF closed forms vs implementation | 1e-12 relative |
-| PSD segment integration | exact closed form; 1e-12 relative |
-| Random-response grid convergence | 1e-4 relative change on halving |
-| SRS vs exact half-sine solution | 0.5 % gate (generator agreement 1.7e-6) |
-| Native FE vs analytic beam (VC-DYN-21) | 5 % (shear, rotary inertia, mesh) |
-| Re-run of pinned CalculiX decks | 1e-4 relative (05 convention) |
+| Item                                   | Value                                   |
+| -------------------------------------- | --------------------------------------- |
+| SDOF closed forms vs implementation    | 1e-12 relative                          |
+| PSD segment integration                | exact closed form; 1e-12 relative       |
+| Random-response grid convergence       | 1e-4 relative change on halving         |
+| SRS vs exact half-sine solution        | 0.5 % gate (generator agreement 1.7e-6) |
+| Native FE vs analytic beam (VC-DYN-21) | 5 % (shear, rotary inertia, mesh)       |
+| Re-run of pinned CalculiX decks        | 1e-4 relative (05 convention)           |
 
 ## 6. Interop & persistence
 
-| Format | Direction | Implementation |
-| ------ | --------- | -------------- |
-| CalculiX INP dynamic steps | out | `@phys/dynamics/decks/inpDynamics.ts` extending 05 `inpWriter` |
-| CalculiX DAT participation tables, FRD complex / PU blocks | in | `datParticipation.ts`, `frdComplex.ts` |
-| Nastran BDF SOL 111 / 112 (FREQ1, RLOAD1, TABLED1, TABDMP1, RANDPS) | out (V1) | extends 05 `bdfWriter`; cards checked with pyNastran as in 05 (layouts to verify, open question 5) |
-| Response ASD CSV (Hz, level, unit header) | out | `export_response_psd` → PHY-07 input |
-| Spectrum / history import | in | plain JSON / CSV through `define_vibration_spectrum` / `define_load_history` params (no file reading in commands) |
-| Document | persist | `physics.dynamics` slice + `AnalysisCase.dynamics`; artifacts in the 05 store |
+| Format                                                              | Direction | Implementation                                                                                                    |
+| ------------------------------------------------------------------- | --------- | ----------------------------------------------------------------------------------------------------------------- |
+| CalculiX INP dynamic steps                                          | out       | `@phys/dynamics/decks/inpDynamics.ts` extending 05 `inpWriter`                                                    |
+| CalculiX DAT participation tables, FRD complex / PU blocks          | in        | `datParticipation.ts`, `frdComplex.ts`                                                                            |
+| Nastran BDF SOL 111 / 112 (FREQ1, RLOAD1, TABLED1, TABDMP1, RANDPS) | out (V1)  | extends 05 `bdfWriter`; cards checked with pyNastran as in 05 (layouts to verify, open question 5)                |
+| Response ASD CSV (Hz, level, unit header)                           | out       | `export_response_psd` → PHY-07 input                                                                              |
+| Spectrum / history import                                           | in        | plain JSON / CSV through `define_vibration_spectrum` / `define_load_history` params (no file reading in commands) |
+| Document                                                            | persist   | `physics.dynamics` slice + `AnalysisCase.dynamics`; artifacts in the 05 store                                     |
 
 ## 7. CLI / MCP / UI surfaces
 
@@ -380,93 +422,93 @@ record and the SSD output is the cross-check.
 
 ### 7.1 Stable error and check codes (AF-11)
 
-| Code | Severity | When | Ids / path | Remediation |
-| ---- | -------- | ---- | ---------- | ----------- |
-| `DYN_BASIS_MISSING` | error | dynamic case without `modes` or `fMaxHz` | analysis id | set `modes` (e.g. enough to pass 1.5 × fMax) |
-| `DYN_DAMPING_UNSET` | error | solve or quick check without damping | analysis id / param `zeta` | `set_dynamic_damping` with a cited value, or pass `zeta`/`Q` |
-| `DYN_DAMPING_INVALID` | error | ζ ∉ [0, 1), α or β < 0, f1 ≥ f2, empty citation | param path | correct the value; cite its source |
-| `DYN_MATERIAL_NO_DAMPING` | error | `structural_material` but `resolvePropertyModel` refuses `structuralLossFactor` (absent, out of range) | material id, PHY-01 code | add a `structuralLossFactor` property model (PHY-01 / 08 commands) or use modal damping |
-| `DYN_POST_TOO_LARGE` | error | nodal random / SSD field above the TS budget and `llull-compute` absent (RS1) | node count | install the desktop bundle (`llull-compute`), or request probes only |
-| `DYN_SWEEP_INVALID` | error | fMin ≥ fMax, points < 2, bias < 1 | param path | correct the sweep |
-| `DYN_SWEEP_UNSET` | error | frequency/random case without sweep | analysis id | `set_frequency_sweep` |
-| `DYN_BASE_ACCEL_TRANSIENT` | error | acceleration base motion in a transient | analysis id | give a displacement history (CalculiX limit [R1]) |
-| `DYN_BASE_NO_CONSTRAINT` | error | base direction has no homogeneous constraint | analysis id, direction | add a fixed / displacement-zero constraint on the base faces |
-| `DYN_SPECTRUM_INVALID` | error | unsorted, non-positive, < 2 points, unknown unit | spectrum name, index | fix the breakpoint |
-| `DYN_SPECTRUM_UNKNOWN` | error | spectrum name not defined | name | `define_vibration_spectrum` |
-| `DYN_SPECTRUM_UNVERIFIED` | warning (not suppressible) | spectrum grade below A or user `unverified` | spectrum name | replace with the primary standard values |
-| `DYN_HISTORY_INVALID` | error | lengths differ, time not increasing, non-finite | history name, index | fix the table |
-| `DYN_SAMPLING_TOO_COARSE` | error | SRS Δt > 1/(10 f_max) | input | resample or lower fMaxHz |
-| `DYN_BAND_ABOVE_MODES` | warning | excitation top > 1.5 × highest kept mode | analysis id | increase `modes` |
-| `DYN_MODAL_TRUNCATION` | warning | cumulative effective mass < threshold | direction | increase `modes`; residual vectors (V2) |
-| `DYN_TRUNCATION_THRESHOLD_UNSET` | warning | no threshold given | analysis id | set `modalTruncationThreshold` (company rule) |
-| `DYN_PSD_GRID_NOT_CONVERGED` | error | adaptive grid fails 1e-4 | probe | report; increase points (internal bug signal) |
-| `DYN_RESULTS_STALE` | error | inputs changed since solve | analysis id, changed inputs | `fea_mesh` / `fea_solve` |
-| `DYN_MILES_NOT_ANSWER` | error | Miles result used as an equivalent load | param path | run a random_response case |
-| `DYN_TARGET_NOT_STATIC` | error | equivalent load target is not a static case | target id | create a static case |
-| `DYN_TRANSIENT_INVALID` | error | hhtAlpha ∉ [−1/3, 0], dt ≤ 0, duration ≤ dt | param path | correct |
-| `DYN_HISTORY_UNKNOWN` | error | `assign_load_history` names a history that does not exist (e.g. a PHY-10 export not yet made) | name | `define_load_history` or PHY-10 `export_joint_load_history` |
-| `DYN_REVIEW_PENDING` | warning | result used for a qualification decision without disposition | case id | qualified reviewer disposition (05 `dispose_margin`) |
-| `DYN_HUMAN_GATE` | error | agent tries to complete a qualification disposition | row id | hand over to the qualified reviewer |
+| Code                             | Severity                   | When                                                                                                   | Ids / path                  | Remediation                                                                             |
+| -------------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------ | --------------------------- | --------------------------------------------------------------------------------------- |
+| `DYN_BASIS_MISSING`              | error                      | dynamic case without `modes` or `fMaxHz`                                                               | analysis id                 | set `modes` (e.g. enough to pass 1.5 × fMax)                                            |
+| `DYN_DAMPING_UNSET`              | error                      | solve or quick check without damping                                                                   | analysis id / param `zeta`  | `set_dynamic_damping` with a cited value, or pass `zeta`/`Q`                            |
+| `DYN_DAMPING_INVALID`            | error                      | ζ ∉ [0, 1), α or β < 0, f1 ≥ f2, empty citation                                                        | param path                  | correct the value; cite its source                                                      |
+| `DYN_MATERIAL_NO_DAMPING`        | error                      | `structural_material` but `resolvePropertyModel` refuses `structuralLossFactor` (absent, out of range) | material id, PHY-01 code    | add a `structuralLossFactor` property model (PHY-01 / 08 commands) or use modal damping |
+| `DYN_POST_TOO_LARGE`             | error                      | nodal random / SSD field above the TS budget and `llull-compute` absent (RS1)                          | node count                  | install the desktop bundle (`llull-compute`), or request probes only                    |
+| `DYN_SWEEP_INVALID`              | error                      | fMin ≥ fMax, points < 2, bias < 1                                                                      | param path                  | correct the sweep                                                                       |
+| `DYN_SWEEP_UNSET`                | error                      | frequency/random case without sweep                                                                    | analysis id                 | `set_frequency_sweep`                                                                   |
+| `DYN_BASE_ACCEL_TRANSIENT`       | error                      | acceleration base motion in a transient                                                                | analysis id                 | give a displacement history (CalculiX limit [R1])                                       |
+| `DYN_BASE_NO_CONSTRAINT`         | error                      | base direction has no homogeneous constraint                                                           | analysis id, direction      | add a fixed / displacement-zero constraint on the base faces                            |
+| `DYN_SPECTRUM_INVALID`           | error                      | unsorted, non-positive, < 2 points, unknown unit                                                       | spectrum name, index        | fix the breakpoint                                                                      |
+| `DYN_SPECTRUM_UNKNOWN`           | error                      | spectrum name not defined                                                                              | name                        | `define_vibration_spectrum`                                                             |
+| `DYN_SPECTRUM_UNVERIFIED`        | warning (not suppressible) | spectrum grade below A or user `unverified`                                                            | spectrum name               | replace with the primary standard values                                                |
+| `DYN_HISTORY_INVALID`            | error                      | lengths differ, time not increasing, non-finite                                                        | history name, index         | fix the table                                                                           |
+| `DYN_SAMPLING_TOO_COARSE`        | error                      | SRS Δt > 1/(10 f_max)                                                                                  | input                       | resample or lower fMaxHz                                                                |
+| `DYN_BAND_ABOVE_MODES`           | warning                    | excitation top > 1.5 × highest kept mode                                                               | analysis id                 | increase `modes`                                                                        |
+| `DYN_MODAL_TRUNCATION`           | warning                    | cumulative effective mass < threshold                                                                  | direction                   | increase `modes`; residual vectors (V2)                                                 |
+| `DYN_TRUNCATION_THRESHOLD_UNSET` | warning                    | no threshold given                                                                                     | analysis id                 | set `modalTruncationThreshold` (company rule)                                           |
+| `DYN_PSD_GRID_NOT_CONVERGED`     | error                      | adaptive grid fails 1e-4                                                                               | probe                       | report; increase points (internal bug signal)                                           |
+| `DYN_RESULTS_STALE`              | error                      | inputs changed since solve                                                                             | analysis id, changed inputs | `fea_mesh` / `fea_solve`                                                                |
+| `DYN_MILES_NOT_ANSWER`           | error                      | Miles result used as an equivalent load                                                                | param path                  | run a random_response case                                                              |
+| `DYN_TARGET_NOT_STATIC`          | error                      | equivalent load target is not a static case                                                            | target id                   | create a static case                                                                    |
+| `DYN_TRANSIENT_INVALID`          | error                      | hhtAlpha ∉ [−1/3, 0], dt ≤ 0, duration ≤ dt                                                            | param path                  | correct                                                                                 |
+| `DYN_HISTORY_UNKNOWN`            | error                      | `assign_load_history` names a history that does not exist (e.g. a PHY-10 export not yet made)          | name                        | `define_load_history` or PHY-10 `export_joint_load_history`                             |
+| `DYN_REVIEW_PENDING`             | warning                    | result used for a qualification decision without disposition                                           | case id                     | qualified reviewer disposition (05 `dispose_margin`)                                    |
+| `DYN_HUMAN_GATE`                 | error                      | agent tries to complete a qualification disposition                                                    | row id                      | hand over to the qualified reviewer                                                     |
 
 ### 7.2 Agent-first compliance
 
-| AF | Where |
-| -- | ----- |
-| AF-01/02/03 | registry commands (§4), descriptions with units, `llull guide` section |
-| AF-04 | Hz, s, g (stated as 9.80665 m/s²), g²/Hz, mm, MPa in every schema description |
-| AF-05 | all set-up in one plan (`validation/plans/*.plan.json`) |
-| AF-10 | `DynamicSummary`, quick-check `data` with unit-suffixed fields |
-| AF-11 | §7.1 |
-| AF-12 | histories / ASD tables only via `--save` |
-| AF-13 | fixed grids, fixed iteration counts, deterministic deck |
-| AF-20 | `check_dynamics` |
-| AF-21 | peaks, rms, SRS as numbers; plots optional |
-| AF-23 | `validation/README.md` CLI harness |
-| AF-30 | spectrum library and the 1.5 × band rule held as data with sources |
-| AF-31 | no default damping; peak factor named; HHT α default named |
-| AF-32 | spectrum/damping/material `unverified` propagation |
-| AF-33 | `reviewRequired` on every dynamic result |
-| AF-34 | 05 disposition with human signature (`DYN_HUMAN_GATE`) |
-| AF-35 | provenance: formula, spectrum, damping, modes kept |
-| AF-36 | plain-language summary order |
-| AF-40/41 | 05 transports (progress, timeout, bundled ccx) |
-| AF-42 | `--dry-run` on mutating set-up commands |
+| AF          | Where                                                                         |
+| ----------- | ----------------------------------------------------------------------------- |
+| AF-01/02/03 | registry commands (§4), descriptions with units, `llull guide` section        |
+| AF-04       | Hz, s, g (stated as 9.80665 m/s²), g²/Hz, mm, MPa in every schema description |
+| AF-05       | all set-up in one plan (`validation/plans/*.plan.json`)                       |
+| AF-10       | `DynamicSummary`, quick-check `data` with unit-suffixed fields                |
+| AF-11       | §7.1                                                                          |
+| AF-12       | histories / ASD tables only via `--save`                                      |
+| AF-13       | fixed grids, fixed iteration counts, deterministic deck                       |
+| AF-20       | `check_dynamics`                                                              |
+| AF-21       | peaks, rms, SRS as numbers; plots optional                                    |
+| AF-23       | `validation/README.md` CLI harness                                            |
+| AF-30       | spectrum library and the 1.5 × band rule held as data with sources            |
+| AF-31       | no default damping; peak factor named; HHT α default named                    |
+| AF-32       | spectrum/damping/material `unverified` propagation                            |
+| AF-33       | `reviewRequired` on every dynamic result                                      |
+| AF-34       | 05 disposition with human signature (`DYN_HUMAN_GATE`)                        |
+| AF-35       | provenance: formula, spectrum, damping, modes kept                            |
+| AF-36       | plain-language summary order                                                  |
+| AF-40/41    | 05 transports (progress, timeout, bundled ccx)                                |
+| AF-42       | `--dry-run` on mutating set-up commands                                       |
 
 ## 8. Performance & robustness budgets
 
-| Budget | Target |
-| ------ | ------ |
-| Pure quick checks (`sdof_response`, `psd_rms`, `damping_coefficients`) | ≤ 20 ms |
-| `shock_response_spectrum`, 30 frequencies, 50 k samples | ≤ 300 ms |
-| Random post-processing, 30 modes, 50 probes, nodal max over 50 k nodes, 3 components | ≤ 10 s (TBD: measure); nodal part in `llull-compute post` when installed |
-| Native nodal contraction (`llull-post`), largest mesh in the same time | target ≥ 10× the TS node count (target, TBD — measure, VC-DYN-48) |
-| SSD solve 50 k nodes, 30 modes, 200 points | ≤ 60 s (TBD: measure, production gate) |
-| Memory | modal stress per node streamed from FRD; never more than one mode field resident per component |
+| Budget                                                                               | Target                                                                                         |
+| ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- |
+| Pure quick checks (`sdof_response`, `psd_rms`, `damping_coefficients`)               | ≤ 20 ms                                                                                        |
+| `shock_response_spectrum`, 30 frequencies, 50 k samples                              | ≤ 300 ms                                                                                       |
+| Random post-processing, 30 modes, 50 probes, nodal max over 50 k nodes, 3 components | ≤ 10 s (TBD: measure); nodal part in `llull-compute post` when installed                       |
+| Native nodal contraction (`llull-post`), largest mesh in the same time               | target ≥ 10× the TS node count (target, TBD — measure, VC-DYN-48)                              |
+| SSD solve 50 k nodes, 30 modes, 200 points                                           | ≤ 60 s (TBD: measure, production gate)                                                         |
+| Memory                                                                               | modal stress per node streamed from FRD; never more than one mode field resident per component |
 
 ## 9. Test strategy (VC mapping)
 
-| Layer | Tests | VC |
-| ----- | ----- | -- |
-| Unit `tests/unit/physics/dynamics/*` | every command happy / failure / `is pure`; sdof, psd, srs, damping math against `expected_results.json` | 01–05, 07–14, 17 |
-| Unit (fixtures by hash) | DAT participation parser and FRD complex reader on pinned beamdy8 / beamdy10bm outputs | 06, 22, 31 |
-| Contract | `toToolSchemas()` snapshot grows; AnalysisType extension; plugin validate/restore | 01 |
-| Golden | the three draft plans once commands exist; replay equality | 20, 21, 40 |
-| Integration (server, needs ccx) | re-run pinned decks (1e-4), native beamdy8 model (2 %), EB strip random (5 %), FV32 modal | 15, 20, 21, 30–32 |
-| Native (`npm run native:check`; `server/tests` with `llull-compute`) | `llull-post` random / SSD contraction vs `randomResponse.ts` on the VC-DYN-21 case and seeded synthetic modal bases | 48 |
-| Agent-first | codes, named defaults, unverified, review, human gate | 40–44 |
-| PHY-00 harness | `run_benchmarks` reads this pack's `expected_results.json` | all A-grade |
+| Layer                                                                | Tests                                                                                                               | VC                |
+| -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- | ----------------- |
+| Unit `tests/unit/physics/dynamics/*`                                 | every command happy / failure / `is pure`; sdof, psd, srs, damping math against `expected_results.json`             | 01–05, 07–14, 17  |
+| Unit (fixtures by hash)                                              | DAT participation parser and FRD complex reader on pinned beamdy8 / beamdy10bm outputs                              | 06, 22, 31        |
+| Contract                                                             | `toToolSchemas()` snapshot grows; AnalysisType extension; plugin validate/restore                                   | 01                |
+| Golden                                                               | the three draft plans once commands exist; replay equality                                                          | 20, 21, 40        |
+| Integration (server, needs ccx)                                      | re-run pinned decks (1e-4), native beamdy8 model (2 %), EB strip random (5 %), FV32 modal                           | 15, 20, 21, 30–32 |
+| Native (`npm run native:check`; `server/tests` with `llull-compute`) | `llull-post` random / SSD contraction vs `randomResponse.ts` on the VC-DYN-21 case and seeded synthetic modal bases | 48                |
+| Agent-first                                                          | codes, named defaults, unverified, review, human gate                                                               | 40–44             |
+| PHY-00 harness                                                       | `run_benchmarks` reads this pack's `expected_results.json`                                                          | all A-grade       |
 
 ## 10. Delivery plan
 
-| M | Content | Depends on | Effort |
-| - | ------- | ---------- | ------ |
-| M1 | Plugin skeleton, data model, damping / sweep / spectrum / history commands, quick checks (sdof, psd, srs, damping), check_dynamics static items, unit tests VC-01…14 | 05 M1 (AnalysisModel), PHY-00 harness skeleton | 2.5 w |
-| M2 | INP dynamic steps, DAT participation + FRD complex readers, `frequency_response` end-to-end, VC-06, 17, 20, 22 | 05 M3 (ccx, readers) | 2.5 w |
-| M3 | Random response post-processing (adaptive grid, base input, probes, nodal max), equivalent static load case into 05 margins, VC-21, 40–44 | M2 | 3 w |
-| M4 | MCP prompt, guide section, golden plans, quality:dyn, production-gate scenario | M3 | 1 w |
-| RS-7 | `llull-post` random / SSD nodal contraction, `fea_solve` hand-off, nodal rms artifact, VC-DYN-48 | M3, RS-0 (`solver/` workspace) | 1.5 w (share of RS1 RS-7) |
-| M5 (V1) | Transient modal + direct, histories, PHY-10 joint histories, SRS of probe history, stress ASD export to PHY-07, BDF SOL 111/112 | M4, PHY-10 M3, PHY-07 | 3 w |
-| V2 | Cross-spectra, response spectrum analysis, residual vectors, acoustic loads from PHY-20 | PHY-20 | — |
+| M       | Content                                                                                                                                                              | Depends on                                     | Effort                    |
+| ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- | ------------------------- |
+| M1      | Plugin skeleton, data model, damping / sweep / spectrum / history commands, quick checks (sdof, psd, srs, damping), check_dynamics static items, unit tests VC-01…14 | 05 M1 (AnalysisModel), PHY-00 harness skeleton | 2.5 w                     |
+| M2      | INP dynamic steps, DAT participation + FRD complex readers, `frequency_response` end-to-end, VC-06, 17, 20, 22                                                       | 05 M3 (ccx, readers)                           | 2.5 w                     |
+| M3      | Random response post-processing (adaptive grid, base input, probes, nodal max), equivalent static load case into 05 margins, VC-21, 40–44                            | M2                                             | 3 w                       |
+| M4      | MCP prompt, guide section, golden plans, quality:dyn, production-gate scenario                                                                                       | M3                                             | 1 w                       |
+| RS-7    | `llull-post` random / SSD nodal contraction, `fea_solve` hand-off, nodal rms artifact, VC-DYN-48                                                                     | M3, RS-0 (`solver/` workspace)                 | 1.5 w (share of RS1 RS-7) |
+| M5 (V1) | Transient modal + direct, histories, PHY-10 joint histories, SRS of probe history, stress ASD export to PHY-07, BDF SOL 111/112                                      | M4, PHY-10 M3, PHY-07                          | 3 w                       |
+| V2      | Cross-spectra, response spectrum analysis, residual vectors, acoustic loads from PHY-20                                                                              | PHY-20                                         | —                         |
 
 Total MVP ≈ 9 weeks of one engineer-equivalent agent lane (Lane 1 core/plugin + Lane 4 for transport changes).
 
@@ -520,22 +562,22 @@ Total MVP ≈ 9 weeks of one engineer-equivalent agent lane (Lane 1 core/plugin 
 `ResultsSummary.dynamics` (`DynamicSummary`) and `FeResultsArtifact.nodalRms`. `AnalysisType` gains `frequency_response` and `random_response`;
 `ProbeQuantity` gains `a_x/y/z` and `u_x/y/z_rel`; `propertyCatalog` gains `structuralLossFactor` (owner PHY-09).
 
-| Item | Where |
-| ---- | ----- |
-| SDOF FRFs, half-power, Miles, exact white-noise integrals (§5.1) | `dynamics/math/sdof.ts` |
-| PSD log-log segments, band clipping (§5.3) | `dynamics/math/psd.ts` |
-| Smallwood SRS, half-sine and sampled histories (§5.5) | `dynamics/math/srs.ts` |
-| Rayleigh from ratios, zeta per mode, damping terms of D_j (§5.2) | `dynamics/math/damping.ts` |
-| Gaussian exceedance, named 3-sigma peak factor (TR-DYN-42) | `dynamics/math/gaussian.ts` |
-| Adaptive grid + Simpson, modal quadratic forms, nodal rms reference (§5.4, TR-DYN-40) | `dynamics/math/randomResponse.ts` |
-| Set-up / library / quick-check / report commands | `dynamics/{setupCommands,libraryCommands,quickChecks,srsCommand,check,reportCommands}.ts` |
-| Deck: constraints in model data, `*AMPLITUDE A_BASE`, `*FREQUENCY, STORAGE=YES`, `*STEADY STATE DYNAMICS`, `*MODAL DAMPING`, `*BASE MOTION`, `*DAMPING,STRUCTURAL=eta` (§5.6) | `dynamics/deck.ts` (+ one `DisciplineTable.dynamics` row in `decks/deckBuilder.ts`) |
-| DAT tables: participation, effective modal mass, total effective mass, fraction of totals, modal coordinates per SSD frequency (TR-DYN-31) | `results/datReader.ts` (`DAT_TITLES`), `dynamics/results/modalData.ts` |
-| FRD complex output: DISP + DISPI / STRESS + STRESSI per SSD frequency (block names read in CalculiX `frd.c` at the pinned commit) | `dynamics/results/modalData.ts` (`steadyStatePoints`) |
-| Summary recomputed from the artifact by `record_fea_results` and every trusted read | `dynamics/summary.ts` (called from `results/summary.ts`) |
-| Nodal rms field: job builder, TS reference, artifact field | `dynamics/nodalField.ts` |
-| `llull-compute post random` (RS-7) | `solver/crates/llull-post/src/random.rs` |
-| fea_solve post-step: native when installed, TS within budget, else `DYN_POST_TOO_LARGE` before CalculiX | `server/src/native/randomField.ts`, `server/src/fea/feaSolve.ts` (`randomPost`) |
+| Item                                                                                                                                                                          | Where                                                                                     |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| SDOF FRFs, half-power, Miles, exact white-noise integrals (§5.1)                                                                                                              | `dynamics/math/sdof.ts`                                                                   |
+| PSD log-log segments, band clipping (§5.3)                                                                                                                                    | `dynamics/math/psd.ts`                                                                    |
+| Smallwood SRS, half-sine and sampled histories (§5.5)                                                                                                                         | `dynamics/math/srs.ts`                                                                    |
+| Rayleigh from ratios, zeta per mode, damping terms of D_j (§5.2)                                                                                                              | `dynamics/math/damping.ts`                                                                |
+| Gaussian exceedance, named 3-sigma peak factor (TR-DYN-42)                                                                                                                    | `dynamics/math/gaussian.ts`                                                               |
+| Adaptive grid + Simpson, modal quadratic forms, nodal rms reference (§5.4, TR-DYN-40)                                                                                         | `dynamics/math/randomResponse.ts`                                                         |
+| Set-up / library / quick-check / report commands                                                                                                                              | `dynamics/{setupCommands,libraryCommands,quickChecks,srsCommand,check,reportCommands}.ts` |
+| Deck: constraints in model data, `*AMPLITUDE A_BASE`, `*FREQUENCY, STORAGE=YES`, `*STEADY STATE DYNAMICS`, `*MODAL DAMPING`, `*BASE MOTION`, `*DAMPING,STRUCTURAL=eta` (§5.6) | `dynamics/deck.ts` (+ one `DisciplineTable.dynamics` row in `decks/deckBuilder.ts`)       |
+| DAT tables: participation, effective modal mass, total effective mass, fraction of totals, modal coordinates per SSD frequency (TR-DYN-31)                                    | `results/datReader.ts` (`DAT_TITLES`), `dynamics/results/modalData.ts`                    |
+| FRD complex output: DISP + DISPI / STRESS + STRESSI per SSD frequency (block names read in CalculiX `frd.c` at the pinned commit)                                             | `dynamics/results/modalData.ts` (`steadyStatePoints`)                                     |
+| Summary recomputed from the artifact by `record_fea_results` and every trusted read                                                                                           | `dynamics/summary.ts` (called from `results/summary.ts`)                                  |
+| Nodal rms field: job builder, TS reference, artifact field                                                                                                                    | `dynamics/nodalField.ts`                                                                  |
+| `llull-compute post random` (RS-7)                                                                                                                                            | `solver/crates/llull-post/src/random.rs`                                                  |
+| fea_solve post-step: native when installed, TS within budget, else `DYN_POST_TOO_LARGE` before CalculiX                                                                       | `server/src/native/randomField.ts`, `server/src/fea/feaSolve.ts` (`randomPost`)           |
 
 **Commands as built** (names that differ from §4 are marked): `set_dynamic_damping`, `set_frequency_sweep`, `set_base_excitation`
 (acceleration only; `kind` accepted for the plans), **`set_dynamic_basis`** (new: modes, fMaxHz, modalTruncationThreshold),
@@ -565,20 +607,20 @@ check (`DYN_PSD_GRID_NOT_CONVERGED` in `unverifiedReasons` above 1e-4).
 
 **Validation as built.**
 
-| VC | Status | Evidence |
-| -- | ------ | -------- |
-| 01–05, 07–11, 13, 14 | pass (stated tolerances) | `tests/unit/cae/dynamics/math.test.ts`, `quickChecks.test.ts` (plan `dyn_quick_checks` through the registry) |
-| 06 | pass (max deviation 3.9e-7 ≤ 2e-6) | `math.test.ts` |
-| 12 | not built (residual-flexibility share; the effective-mass bookkeeping is tested instead) | — |
-| 17 | pass (9 SSD headings for n = 5, m = 1) | `deck.test.ts` (synthetic CalculiX-layout DAT) |
-| 21 | pass at 1e-6 (not only 5 %) on exact Euler-Bernoulli modal data recorded through `record_fea_results`; the FE run needs ccx + the mesher (absent here) | `results.test.ts`, `server/tests/dynamicsRandomField.test.ts` |
-| 22 | reader pass on the quoted fractions (synthetic table body) | `deck.test.ts` |
-| 31 (partial) | pass: base-motion convention vs beamdy10bm modal coordinates (above) | `math.test.ts` |
-| 40, 41, 42 (5 of 7 codes; `DYN_BASE_ACCEL_TRANSIENT` waits for transients, M5), 43, 45 | pass | `setup.test.ts`, `deck.test.ts`, `report.test.ts`, `server/tests/dynamicsRandomField.test.ts` |
-| 44 | not built: 05 `dispose_margin` does not exist yet | — |
-| 47 | pass (`*DAMPING,STRUCTURAL=0.02`, refusal without the property, zeta_eq = eta / 2) | `deck.test.ts`, `math.test.ts` |
-| 48 | pass, bit-identical: crate fixtures (EB strip + seeded viscous / structural bases, any thread count) and end to end through fea_solve | `solver/crates/llull-post/tests/random_reference.rs`, `tests/unit/native/dynamicsReference.test.ts`, `server/tests/dynamicsRandomField.test.ts` |
-| 15, 20, 30, 32 | not run: CalculiX and the mesher are not installed on the build machine (integration gate) | — |
+| VC                                                                                     | Status                                                                                                                                                 | Evidence                                                                                                                                        |
+| -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| 01–05, 07–11, 13, 14                                                                   | pass (stated tolerances)                                                                                                                               | `tests/unit/cae/dynamics/math.test.ts`, `quickChecks.test.ts` (plan `dyn_quick_checks` through the registry)                                    |
+| 06                                                                                     | pass (max deviation 3.9e-7 ≤ 2e-6)                                                                                                                     | `math.test.ts`                                                                                                                                  |
+| 12                                                                                     | not built (residual-flexibility share; the effective-mass bookkeeping is tested instead)                                                               | —                                                                                                                                               |
+| 17                                                                                     | pass (9 SSD headings for n = 5, m = 1)                                                                                                                 | `deck.test.ts` (synthetic CalculiX-layout DAT)                                                                                                  |
+| 21                                                                                     | pass at 1e-6 (not only 5 %) on exact Euler-Bernoulli modal data recorded through `record_fea_results`; the FE run needs ccx + the mesher (absent here) | `results.test.ts`, `server/tests/dynamicsRandomField.test.ts`                                                                                   |
+| 22                                                                                     | reader pass on the quoted fractions (synthetic table body)                                                                                             | `deck.test.ts`                                                                                                                                  |
+| 31 (partial)                                                                           | pass: base-motion convention vs beamdy10bm modal coordinates (above)                                                                                   | `math.test.ts`                                                                                                                                  |
+| 40, 41, 42 (5 of 7 codes; `DYN_BASE_ACCEL_TRANSIENT` waits for transients, M5), 43, 45 | pass                                                                                                                                                   | `setup.test.ts`, `deck.test.ts`, `report.test.ts`, `server/tests/dynamicsRandomField.test.ts`                                                   |
+| 44                                                                                     | not built: 05 `dispose_margin` does not exist yet                                                                                                      | —                                                                                                                                               |
+| 47                                                                                     | pass (`*DAMPING,STRUCTURAL=0.02`, refusal without the property, zeta_eq = eta / 2)                                                                     | `deck.test.ts`, `math.test.ts`                                                                                                                  |
+| 48                                                                                     | pass, bit-identical: crate fixtures (EB strip + seeded viscous / structural bases, any thread count) and end to end through fea_solve                  | `solver/crates/llull-post/tests/random_reference.rs`, `tests/unit/native/dynamicsReference.test.ts`, `server/tests/dynamicsRandomField.test.ts` |
+| 15, 20, 30, 32                                                                         | not run: CalculiX and the mesher are not installed on the build machine (integration gate)                                                             | —                                                                                                                                               |
 
 **Measured (Windows laptop, `compute` profile, GNU toolchain, 2026-10-19):** 20 000 nodes x 60 modes x 12 components: TypeScript reference
 1.32 s, `llull-compute post random` 0.44 s including the 86 MB job folder I/O (bit-identical); 29 547 nodes x 6 modes: TS 0.15 s, native 0.31 s
@@ -589,4 +631,4 @@ binary. fea_solve uses the native job whenever it is installed (`LLULL_NATIVE_RA
 **Not built (M4 / M5 / V1):** transient_dynamic and `set_transient_controls` / `assign_load_history`, `export_response_psd`, Nastran SOL 111/112,
 `post ssd` (a frequency-response nodal envelope; CalculiX already writes the complex field), the stress-ASD export, PHY-10 joint histories,
 the human gate on dispositions (`DYN_HUMAN_GATE`, needs 05 `dispose_margin`). The spec's MCP prompt `random_vibration_quick_check` is the
-`llull guide` section 10 (MCP was removed, LC1).
+`llull guide` section 13 (MCP was removed, LC1). M4 built: `npm run quality:dyn` (9 judged cases, 22 skipped: CalculiX / TBD), `tests/golden/dynPlans.test.ts` (the three validation plans).

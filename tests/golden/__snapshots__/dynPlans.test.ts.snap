@@ -1,0 +1,1417 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`09 DYN validation plans, golden > dyn_beamdy8_ssd: the set-up builds, is pinned and replays identically > document 1`] = `
+{
+  "document": {
+    "analysis": {
+      "caseOrder": [
+        "#12",
+      ],
+      "cases": {
+        "#12": {
+          "constraintOrder": [
+            "#15",
+          ],
+          "constraints": {
+            "#15": {
+              "id": "#15",
+              "kind": "fixed",
+              "name": "root",
+              "target": {
+                "entityId": "#1",
+                "facesNear": [
+                  [
+                    0.5,
+                    0.75,
+                    0,
+                  ],
+                ],
+              },
+            },
+          },
+          "dispositions": {},
+          "dynamics": {
+            "basis": {},
+            "damping": {
+              "alpha": 5000,
+              "beta": 0,
+              "model": "rayleigh",
+              "source": {
+                "citation": "CalculiX test beamdy8 (S2): alpha = 5000, beta = 0",
+              },
+            },
+            "sweep": {
+              "bias": 3,
+              "fMaxHz": 14000,
+              "fMinHz": 12000,
+              "pointsPerInterval": 5,
+            },
+          },
+          "factors": {
+            "extra": [],
+            "ultimate": 1.5,
+            "yield": 1,
+          },
+          "id": "#12",
+          "loadOrder": [
+            "#19",
+          ],
+          "loads": {
+            "#19": {
+              "category": "limit",
+              "distribution": "total",
+              "id": "#19",
+              "kind": "force",
+              "loadCase": "H1",
+              "name": "tip_force",
+              "target": {
+                "entityId": "#1",
+                "pointsNear": [
+                  [
+                    0.5,
+                    0.75,
+                    8,
+                  ],
+                ],
+              },
+              "vector": [
+                100,
+                0,
+                0,
+              ],
+            },
+          },
+          "mesh": {
+            "elementFamily": "tet",
+            "globalSize": 0.25,
+            "mesher": "netgen",
+            "optimize": "default",
+            "order": 2,
+            "refinements": [],
+          },
+          "modes": 10,
+          "name": "beamdy8_ssd",
+          "parts": {
+            "#1": {
+              "kind": "solid",
+            },
+          },
+          "probes": {
+            "#21": {
+              "name": "tip",
+              "point": [
+                0.5,
+                0.75,
+                8,
+              ],
+              "quantity": "u_x",
+            },
+          },
+          "solver": "calculix",
+          "type": "frequency_response",
+          "unitSystem": "N-mm-t-s",
+        },
+      },
+    },
+    "animations": {},
+    "camera": {
+      "azimuth": 2.35619449,
+      "distance": 12,
+      "polar": 1.04719755,
+      "target": [
+        0,
+        0,
+        0,
+      ],
+    },
+    "components": {},
+    "configurations": {},
+    "constraintOrder": [],
+    "constraints": {},
+    "displayPrecision": 3,
+    "driveRelationOrder": [],
+    "driveRelations": {},
+    "entities": {
+      "#1": {
+        "color": "#6b8f9c",
+        "id": "#1",
+        "kind": "box",
+        "layerId": "#2",
+        "materialId": "steel_E210",
+        "position": [
+          0.5,
+          0.75,
+          4,
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+        ],
+        "size": [
+          1,
+          1.5,
+          8,
+        ],
+      },
+    },
+    "featureHistory": [
+      {
+        "affected": [],
+        "id": "#3",
+        "name": "set_units",
+        "params": {
+          "units": "mm",
+        },
+        "suppressed": false,
+      },
+      {
+        "affected": [
+          "#1",
+        ],
+        "id": "#4",
+        "name": "add_box",
+        "params": {
+          "anchor": "min",
+          "position": [
+            0,
+            0,
+            0,
+          ],
+          "size": [
+            1,
+            1.5,
+            8,
+          ],
+        },
+        "suppressed": false,
+      },
+      {
+        "affected": [],
+        "id": "#5",
+        "name": "define_material_record",
+        "params": {
+          "designation": "test material, E = 210000 MPa",
+          "exportMarking": {
+            "regime": "none",
+          },
+          "id": "steel_E210",
+          "licence": "company-proprietary",
+          "specs": [],
+        },
+        "suppressed": false,
+      },
+      {
+        "affected": [],
+        "id": "#6",
+        "name": "set_material_property",
+        "params": {
+          "basis": "company",
+          "material": "steel_E210",
+          "preferred": true,
+          "property": "E",
+          "source": {
+            "citation": "test input of this validation case (not a material claim)",
+          },
+          "unit": "MPa",
+          "value": 210000,
+        },
+        "suppressed": false,
+      },
+      {
+        "affected": [],
+        "id": "#7",
+        "name": "set_material_property",
+        "params": {
+          "basis": "company",
+          "material": "steel_E210",
+          "preferred": true,
+          "property": "nu",
+          "source": {
+            "citation": "test input of this validation case (not a material claim)",
+          },
+          "unit": "-",
+          "value": 0.3,
+        },
+        "suppressed": false,
+      },
+      {
+        "affected": [],
+        "id": "#8",
+        "name": "set_material_property",
+        "params": {
+          "basis": "company",
+          "material": "steel_E210",
+          "preferred": true,
+          "property": "density",
+          "source": {
+            "citation": "test input of this validation case (not a material claim)",
+          },
+          "unit": "g/cm^3",
+          "value": 7.8,
+        },
+        "suppressed": false,
+      },
+      {
+        "affected": [],
+        "id": "#9",
+        "name": "create_material",
+        "params": {
+          "color": "#9aa0a6",
+          "density": 0.0078,
+          "metalness": 1,
+          "name": "steel_E210",
+          "roughness": 0.4,
+        },
+        "suppressed": false,
+      },
+      {
+        "affected": [
+          "#1",
+        ],
+        "id": "#10",
+        "name": "assign_material",
+        "params": {
+          "entityIds": [
+            "#1",
+          ],
+          "materialName": "steel_E210",
+        },
+        "suppressed": false,
+      },
+      {
+        "affected": [
+          "#12",
+        ],
+        "id": "#11",
+        "name": "create_analysis",
+        "params": {
+          "analysisType": "frequency_response",
+          "modes": 10,
+          "name": "beamdy8_ssd",
+          "solver": "calculix",
+          "unitSystem": "N-mm-t-s",
+        },
+        "suppressed": false,
+      },
+      {
+        "affected": [
+          "#12",
+        ],
+        "id": "#13",
+        "name": "set_part_idealization",
+        "params": {
+          "analysisId": "#12",
+          "entityId": "#1",
+          "idealization": "solid",
+        },
+        "suppressed": false,
+      },
+      {
+        "affected": [
+          "#15",
+        ],
+        "id": "#14",
+        "name": "add_fea_constraint",
+        "params": {
+          "analysisId": "#12",
+          "kind": "fixed",
+          "name": "root",
+          "target": {
+            "entityId": "#1",
+            "facesNear": [
+              [
+                0.5,
+                0.75,
+                0,
+              ],
+            ],
+          },
+        },
+        "suppressed": false,
+      },
+      {
+        "affected": [
+          "#12",
+        ],
+        "id": "#16",
+        "name": "set_dynamic_damping",
+        "params": {
+          "alpha": 5000,
+          "analysisId": "#12",
+          "beta": 0,
+          "model": "rayleigh",
+          "source": {
+            "citation": "CalculiX test beamdy8 (S2): alpha = 5000, beta = 0",
+          },
+        },
+        "suppressed": false,
+      },
+      {
+        "affected": [
+          "#12",
+        ],
+        "id": "#17",
+        "name": "set_frequency_sweep",
+        "params": {
+          "analysisId": "#12",
+          "bias": 3,
+          "fMaxHz": 14000,
+          "fMinHz": 12000,
+          "pointsPerInterval": 5,
+        },
+        "suppressed": false,
+      },
+      {
+        "affected": [
+          "#19",
+        ],
+        "id": "#18",
+        "name": "add_fea_load",
+        "params": {
+          "analysisId": "#12",
+          "category": "limit",
+          "distribution": "total",
+          "kind": "force",
+          "loadCase": "H1",
+          "name": "tip_force",
+          "target": {
+            "entityId": "#1",
+            "pointsNear": [
+              [
+                0.5,
+                0.75,
+                8,
+              ],
+            ],
+          },
+          "vector": [
+            100,
+            0,
+            0,
+          ],
+        },
+        "suppressed": false,
+      },
+      {
+        "affected": [
+          "#21",
+        ],
+        "id": "#20",
+        "name": "add_result_probe",
+        "params": {
+          "analysisId": "#12",
+          "name": "tip",
+          "point": [
+            0.5,
+            0.75,
+            8,
+          ],
+          "quantity": "u_x",
+        },
+        "suppressed": false,
+      },
+      {
+        "affected": [
+          "#12",
+        ],
+        "id": "#22",
+        "name": "set_mesh_controls",
+        "params": {
+          "analysisId": "#12",
+          "elementFamily": "tet",
+          "globalSize": 0.25,
+          "order": 2,
+        },
+        "suppressed": false,
+      },
+    ],
+    "groups": {},
+    "jointOrder": [],
+    "joints": {},
+    "layerOrder": [
+      "#2",
+    ],
+    "layers": {
+      "#2": {
+        "id": "#2",
+        "locked": false,
+        "name": "Layer 0",
+        "visible": true,
+      },
+    },
+    "materials": {
+      "steel_E210": {
+        "color": "#9aa0a6",
+        "density": 0.0078,
+        "metalness": 1,
+        "name": "steel_E210",
+        "propertyModels": [
+          {
+            "basis": "company",
+            "coefficientsSha256": "081ecff02b0cad391996d4fb4e42544e7b4efc59afdee6e59b9c00b6a008011b",
+            "form": {
+              "kind": "constant",
+              "value": 210000,
+            },
+            "id": "E.company",
+            "preferred": true,
+            "property": "E",
+            "provenance": {
+              "citation": "test input of this validation case (not a material claim)",
+            },
+            "unit": "MPa",
+            "validity": [],
+            "variables": [],
+          },
+          {
+            "basis": "company",
+            "coefficientsSha256": "a7b3ff860487b5fa22983eb70b075c8a0a1d3d759bfa3c5e87006b5eca144d9e",
+            "form": {
+              "kind": "constant",
+              "value": 0.3,
+            },
+            "id": "nu.company",
+            "preferred": true,
+            "property": "nu",
+            "provenance": {
+              "citation": "test input of this validation case (not a material claim)",
+            },
+            "unit": "-",
+            "validity": [],
+            "variables": [],
+          },
+          {
+            "basis": "company",
+            "coefficientsSha256": "5798340a36042c87f7aa2d25da8201d12ca6196890bf32f2f2cb19182a5ece21",
+            "form": {
+              "kind": "constant",
+              "value": 7.8,
+            },
+            "id": "density.company",
+            "preferred": true,
+            "property": "density",
+            "provenance": {
+              "citation": "test input of this validation case (not a material claim)",
+            },
+            "unit": "g/cm^3",
+            "validity": [],
+            "variables": [],
+          },
+        ],
+        "record": {
+          "designation": "test material, E = 210000 MPa",
+          "exportMarking": {
+            "regime": "none",
+          },
+          "id": "steel_E210",
+          "licence": "company-proprietary",
+          "specs": [],
+        },
+        "roughness": 0.4,
+      },
+    },
+    "nextStepNumber": 17,
+    "order": [
+      "#1",
+    ],
+    "parameters": {},
+    "recipes": {},
+    "selection": [],
+    "sweepFaceLayout": "joined",
+    "units": "mm",
+  },
+  "format": "llull-document",
+  "version": 3,
+}
+`;
+
+exports[`09 DYN validation plans, golden > dyn_cantilever_random_gevs: the set-up builds, is pinned and replays identically > document 1`] = `
+{
+  "document": {
+    "analysis": {
+      "caseOrder": [
+        "#13",
+      ],
+      "cases": {
+        "#13": {
+          "constraintOrder": [
+            "#16",
+          ],
+          "constraints": {
+            "#16": {
+              "id": "#16",
+              "kind": "fixed",
+              "name": "root",
+              "target": {
+                "entityId": "#1",
+                "facesNear": [
+                  [
+                    0,
+                    10,
+                    1.5,
+                  ],
+                ],
+              },
+            },
+          },
+          "dispositions": {},
+          "dynamics": {
+            "base": {
+              "direction": "z",
+              "kind": "acceleration",
+              "spectrum": "gevs_q",
+            },
+            "basis": {},
+            "damping": {
+              "model": "modal",
+              "ratios": [
+                {
+                  "fromMode": 1,
+                  "toMode": 6,
+                  "zeta": 0.02,
+                },
+              ],
+              "source": {
+                "citation": "test input of VC-DYN-21 (2 % critical, all modes)",
+              },
+            },
+            "sweep": {
+              "bias": 3,
+              "fMaxHz": 2000,
+              "fMinHz": 20,
+              "pointsPerInterval": 20,
+            },
+          },
+          "factors": {
+            "extra": [],
+            "ultimate": 1.5,
+            "yield": 1,
+          },
+          "id": "#13",
+          "loadOrder": [],
+          "loads": {},
+          "mesh": {
+            "elementFamily": "tet",
+            "globalSize": 1,
+            "mesher": "netgen",
+            "optimize": "default",
+            "order": 2,
+            "refinements": [],
+          },
+          "modes": 6,
+          "name": "strip_random",
+          "parts": {
+            "#1": {
+              "kind": "solid",
+            },
+          },
+          "probes": {
+            "#21": {
+              "name": "tip",
+              "point": [
+                100,
+                10,
+                1.5,
+              ],
+              "quantity": "a_z",
+            },
+            "#23": {
+              "name": "tip_rel",
+              "point": [
+                100,
+                10,
+                1.5,
+              ],
+              "quantity": "u_z_rel",
+            },
+            "#25": {
+              "name": "root_top",
+              "point": [
+                5,
+                10,
+                3,
+              ],
+              "quantity": "s_xx",
+            },
+          },
+          "solver": "calculix",
+          "type": "random_response",
+          "unitSystem": "N-mm-t-s",
+        },
+      },
+      "vibration": {
+        "histories": {},
+        "historyOrder": [],
+        "spectra": {
+          "gevs_q": {
+            "library": "gevs_component_qual",
+            "name": "gevs_q",
+            "points": [
+              [
+                20,
+                0.026,
+              ],
+              [
+                50,
+                0.16,
+              ],
+              [
+                800,
+                0.16,
+              ],
+              [
+                2000,
+                0.026,
+              ],
+            ],
+            "quantity": "acceleration",
+            "source": {
+              "citation": "GSFC-STD-7000B Table 2.4-3 (components, 22.7 kg or less) as quoted by Vibration Research (https://vibrationresearch.com/?p=20548) and wobbl modal.py; table not read directly; qualification level, 14.1 g rms",
+              "grade": "B",
+              "url": "https://standards.nasa.gov/standard/GSFC/GSFC-STD-7000",
+            },
+            "unit": "g2/Hz",
+            "unverified": true,
+          },
+        },
+        "spectrumOrder": [
+          "gevs_q",
+        ],
+      },
+    },
+    "animations": {},
+    "camera": {
+      "azimuth": 2.35619449,
+      "distance": 12,
+      "polar": 1.04719755,
+      "target": [
+        0,
+        0,
+        0,
+      ],
+    },
+    "components": {},
+    "configurations": {},
+    "constraintOrder": [],
+    "constraints": {},
+    "displayPrecision": 3,
+    "driveRelationOrder": [],
+    "driveRelations": {},
+    "entities": {
+      "#1": {
+        "color": "#6b8f9c",
+        "id": "#1",
+        "kind": "box",
+        "layerId": "#2",
+        "materialId": "steel_E210",
+        "position": [
+          50,
+          10,
+          1.5,
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+        ],
+        "size": [
+          100,
+          20,
+          3,
+        ],
+      },
+    },
+    "featureHistory": [
+      {
+        "affected": [],
+        "id": "#3",
+        "name": "set_units",
+        "params": {
+          "units": "mm",
+        },
+        "suppressed": false,
+      },
+      {
+        "affected": [
+          "#1",
+        ],
+        "id": "#4",
+        "name": "add_box",
+        "params": {
+          "anchor": "min",
+          "position": [
+            0,
+            0,
+            0,
+          ],
+          "size": [
+            100,
+            20,
+            3,
+          ],
+        },
+        "suppressed": false,
+      },
+      {
+        "affected": [],
+        "id": "#5",
+        "name": "define_material_record",
+        "params": {
+          "designation": "test material, E = 210000 MPa",
+          "exportMarking": {
+            "regime": "none",
+          },
+          "id": "steel_E210",
+          "licence": "company-proprietary",
+          "specs": [],
+        },
+        "suppressed": false,
+      },
+      {
+        "affected": [],
+        "id": "#6",
+        "name": "set_material_property",
+        "params": {
+          "basis": "company",
+          "material": "steel_E210",
+          "preferred": true,
+          "property": "E",
+          "source": {
+            "citation": "test input of this validation case (not a material claim)",
+          },
+          "unit": "MPa",
+          "value": 210000,
+        },
+        "suppressed": false,
+      },
+      {
+        "affected": [],
+        "id": "#7",
+        "name": "set_material_property",
+        "params": {
+          "basis": "company",
+          "material": "steel_E210",
+          "preferred": true,
+          "property": "nu",
+          "source": {
+            "citation": "test input of this validation case (not a material claim)",
+          },
+          "unit": "-",
+          "value": 0.3,
+        },
+        "suppressed": false,
+      },
+      {
+        "affected": [],
+        "id": "#8",
+        "name": "set_material_property",
+        "params": {
+          "basis": "company",
+          "material": "steel_E210",
+          "preferred": true,
+          "property": "density",
+          "source": {
+            "citation": "test input of this validation case (not a material claim)",
+          },
+          "unit": "g/cm^3",
+          "value": 7.8,
+        },
+        "suppressed": false,
+      },
+      {
+        "affected": [],
+        "id": "#9",
+        "name": "create_material",
+        "params": {
+          "color": "#9aa0a6",
+          "density": 0.0078,
+          "metalness": 1,
+          "name": "steel_E210",
+          "roughness": 0.4,
+        },
+        "suppressed": false,
+      },
+      {
+        "affected": [
+          "#1",
+        ],
+        "id": "#10",
+        "name": "assign_material",
+        "params": {
+          "entityIds": [
+            "#1",
+          ],
+          "materialName": "steel_E210",
+        },
+        "suppressed": false,
+      },
+      {
+        "affected": [
+          "gevs_q",
+        ],
+        "id": "#11",
+        "name": "define_vibration_spectrum",
+        "params": {
+          "library": "gevs_component_qual",
+          "name": "gevs_q",
+        },
+        "suppressed": false,
+      },
+      {
+        "affected": [
+          "#13",
+        ],
+        "id": "#12",
+        "name": "create_analysis",
+        "params": {
+          "analysisType": "random_response",
+          "modes": 6,
+          "name": "strip_random",
+          "solver": "calculix",
+          "unitSystem": "N-mm-t-s",
+        },
+        "suppressed": false,
+      },
+      {
+        "affected": [
+          "#13",
+        ],
+        "id": "#14",
+        "name": "set_part_idealization",
+        "params": {
+          "analysisId": "#13",
+          "entityId": "#1",
+          "idealization": "solid",
+        },
+        "suppressed": false,
+      },
+      {
+        "affected": [
+          "#16",
+        ],
+        "id": "#15",
+        "name": "add_fea_constraint",
+        "params": {
+          "analysisId": "#13",
+          "kind": "fixed",
+          "name": "root",
+          "target": {
+            "entityId": "#1",
+            "facesNear": [
+              [
+                0,
+                10,
+                1.5,
+              ],
+            ],
+          },
+        },
+        "suppressed": false,
+      },
+      {
+        "affected": [
+          "#13",
+        ],
+        "id": "#17",
+        "name": "set_dynamic_damping",
+        "params": {
+          "analysisId": "#13",
+          "model": "modal",
+          "ratios": [
+            {
+              "fromMode": 1,
+              "toMode": 6,
+              "zeta": 0.02,
+            },
+          ],
+          "source": {
+            "citation": "test input of VC-DYN-21 (2 % critical, all modes)",
+          },
+        },
+        "suppressed": false,
+      },
+      {
+        "affected": [
+          "#13",
+        ],
+        "id": "#18",
+        "name": "set_base_excitation",
+        "params": {
+          "analysisId": "#13",
+          "direction": "z",
+          "kind": "acceleration",
+          "spectrum": "gevs_q",
+        },
+        "suppressed": false,
+      },
+      {
+        "affected": [
+          "#13",
+        ],
+        "id": "#19",
+        "name": "set_frequency_sweep",
+        "params": {
+          "analysisId": "#13",
+          "bias": 3,
+          "fMaxHz": 2000,
+          "fMinHz": 20,
+          "pointsPerInterval": 20,
+        },
+        "suppressed": false,
+      },
+      {
+        "affected": [
+          "#21",
+        ],
+        "id": "#20",
+        "name": "add_result_probe",
+        "params": {
+          "analysisId": "#13",
+          "name": "tip",
+          "point": [
+            100,
+            10,
+            1.5,
+          ],
+          "quantity": "a_z",
+        },
+        "suppressed": false,
+      },
+      {
+        "affected": [
+          "#23",
+        ],
+        "id": "#22",
+        "name": "add_result_probe",
+        "params": {
+          "analysisId": "#13",
+          "name": "tip_rel",
+          "point": [
+            100,
+            10,
+            1.5,
+          ],
+          "quantity": "u_z_rel",
+        },
+        "suppressed": false,
+      },
+      {
+        "affected": [
+          "#25",
+        ],
+        "id": "#24",
+        "name": "add_result_probe",
+        "params": {
+          "analysisId": "#13",
+          "name": "root_top",
+          "point": [
+            5,
+            10,
+            3,
+          ],
+          "quantity": "s_xx",
+        },
+        "suppressed": false,
+      },
+      {
+        "affected": [
+          "#13",
+        ],
+        "id": "#26",
+        "name": "set_mesh_controls",
+        "params": {
+          "analysisId": "#13",
+          "elementFamily": "tet",
+          "globalSize": 1,
+          "order": 2,
+        },
+        "suppressed": false,
+      },
+    ],
+    "groups": {},
+    "jointOrder": [],
+    "joints": {},
+    "layerOrder": [
+      "#2",
+    ],
+    "layers": {
+      "#2": {
+        "id": "#2",
+        "locked": false,
+        "name": "Layer 0",
+        "visible": true,
+      },
+    },
+    "materials": {
+      "steel_E210": {
+        "color": "#9aa0a6",
+        "density": 0.0078,
+        "metalness": 1,
+        "name": "steel_E210",
+        "propertyModels": [
+          {
+            "basis": "company",
+            "coefficientsSha256": "081ecff02b0cad391996d4fb4e42544e7b4efc59afdee6e59b9c00b6a008011b",
+            "form": {
+              "kind": "constant",
+              "value": 210000,
+            },
+            "id": "E.company",
+            "preferred": true,
+            "property": "E",
+            "provenance": {
+              "citation": "test input of this validation case (not a material claim)",
+            },
+            "unit": "MPa",
+            "validity": [],
+            "variables": [],
+          },
+          {
+            "basis": "company",
+            "coefficientsSha256": "a7b3ff860487b5fa22983eb70b075c8a0a1d3d759bfa3c5e87006b5eca144d9e",
+            "form": {
+              "kind": "constant",
+              "value": 0.3,
+            },
+            "id": "nu.company",
+            "preferred": true,
+            "property": "nu",
+            "provenance": {
+              "citation": "test input of this validation case (not a material claim)",
+            },
+            "unit": "-",
+            "validity": [],
+            "variables": [],
+          },
+          {
+            "basis": "company",
+            "coefficientsSha256": "5798340a36042c87f7aa2d25da8201d12ca6196890bf32f2f2cb19182a5ece21",
+            "form": {
+              "kind": "constant",
+              "value": 7.8,
+            },
+            "id": "density.company",
+            "preferred": true,
+            "property": "density",
+            "provenance": {
+              "citation": "test input of this validation case (not a material claim)",
+            },
+            "unit": "g/cm^3",
+            "validity": [],
+            "variables": [],
+          },
+        ],
+        "record": {
+          "designation": "test material, E = 210000 MPa",
+          "exportMarking": {
+            "regime": "none",
+          },
+          "id": "steel_E210",
+          "licence": "company-proprietary",
+          "specs": [],
+        },
+        "roughness": 0.4,
+      },
+    },
+    "nextStepNumber": 20,
+    "order": [
+      "#1",
+    ],
+    "parameters": {},
+    "recipes": {},
+    "selection": [],
+    "sweepFaceLayout": "joined",
+    "units": "mm",
+  },
+  "format": "llull-document",
+  "version": 3,
+}
+`;
+
+exports[`09 DYN validation plans, golden > dyn_quick_checks: every step succeeds, the answers are pinned and replay is identical > answers 1`] = `
+[
+  [
+    "define_vibration_spectrum",
+    undefined,
+  ],
+  [
+    "psd_rms",
+    {
+      "bandHz": [
+        20,
+        2000,
+      ],
+      "grade": "B",
+      "grms": 14.135613719133906,
+      "segments": [
+        {
+          "areaG2": 2.5074759972438763,
+          "f1Hz": 20,
+          "f2Hz": 50,
+          "slopeDbPerOct": 5.96966383978962,
+        },
+        {
+          "areaG2": 120,
+          "f1Hz": 50,
+          "f2Hz": 800,
+          "slopeDbPerOct": 0,
+        },
+        {
+          "areaG2": 77.3080992193228,
+          "f1Hz": 800,
+          "f2Hz": 2000,
+          "slopeDbPerOct": -5.96966383978962,
+        },
+      ],
+      "totalG2": 199.81557521656669,
+      "unverified": true,
+    },
+  ],
+  [
+    "sdof_response",
+    {
+      "Q": 10,
+      "answerOfRecord": "exact",
+      "asdAtFnG2PerHz": 0.16,
+      "bandHz": [
+        20,
+        2000,
+      ],
+      "exactGrms": 22.403615629222926,
+      "fnHz": 200,
+      "g": {
+        "unit": "m/s^2",
+        "value": 9.80665,
+      },
+      "method": "adaptive_grid_simpson",
+      "milesGrms": 22.419964865591716,
+      "peakFactor": {
+        "defaulted": true,
+        "rationale": "Gaussian 3-sigma (P(|x| > 3 sigma) = 0.27 %)",
+        "source": "llull named default",
+        "value": 3,
+      },
+      "peakG": 67.21084688766878,
+      "peakRelativeDisplacementMm": 0.41531692352552274,
+      "relativeDisplacementRmsMm": 0.1384389745085076,
+      "reviewRequired": true,
+      "spectrumGrms": 14.135613719133906,
+      "unverified": true,
+      "zeta": 0.05,
+    },
+  ],
+  [
+    "sdof_response",
+    {
+      "Q": 10,
+      "amplificationAtFn": 9.999999999999998,
+      "fnHz": 100,
+      "halfPower": {
+        "f1Hz": 94.61105000066372,
+        "f2Hz": 104.63627104294146,
+        "qEstimate": 9.974842407791925,
+      },
+      "peak": {
+        "amplification": 10.012523486435176,
+        "fHz": 99.74968671630002,
+      },
+      "phaseAtFnDeg": -90,
+      "transmissibilityAtFn": 10.049875621120888,
+      "zeta": 0.05,
+    },
+  ],
+  [
+    "shock_response_spectrum",
+    {
+      "fHz": [
+        10,
+        20,
+        31.5,
+        50,
+        80,
+        100,
+        160,
+        250,
+        400,
+        630,
+        1000,
+        2000,
+      ],
+      "maximax": [
+        0.4051756524954397,
+        0.7831120944103402,
+        1.1518068637890488,
+        1.5262856091346693,
+        1.6482743596505955,
+        1.5913953707316197,
+        1.3083695954349206,
+        1.0734415494095602,
+        1.0352872104695177,
+        1.0209421374879466,
+        1.0075642448429802,
+        1.0009341466471924,
+      ],
+      "method": "smallwood_ramp_invariant",
+      "negative": [
+        0.34620958857964407,
+        0.6691441468482865,
+        0.9841820847904742,
+        1.3043742361102024,
+        1.2435409926460217,
+        0.8733731202075725,
+        0.32850667259789096,
+        0.18382415432180482,
+        0.08796976784856807,
+        0.07382184228903453,
+        0.043530298153271745,
+        0.021092450864372034,
+      ],
+      "positive": [
+        0.4051756524954397,
+        0.7831120944103402,
+        1.1518068637890488,
+        1.5262856091346693,
+        1.6482743596505955,
+        1.5913953707316197,
+        1.3083695954349206,
+        1.0734415494095602,
+        1.0352872104695177,
+        1.0209421374879466,
+        1.0075642448429802,
+        1.0009341466471924,
+      ],
+      "sampling": "dt = min(T/2000, 1/(400 fn)) per frequency",
+      "tail": "1.5 periods of each frequency",
+    },
+  ],
+  [
+    "damping_coefficients",
+    {
+      "alpha": 2.284794657156213,
+      "beta": 0.000057874524760689216,
+      "zetaAt": [
+        {
+          "fHz": 10,
+          "zeta": 0.02,
+        },
+        {
+          "fHz": 31.622776601683793,
+          "zeta": 0.01149919149152138,
+        },
+        {
+          "fHz": 100,
+          "zeta": 0.020000000000000004,
+        },
+      ],
+    },
+  ],
+]
+`;
+
+exports[`09 DYN validation plans, golden > dyn_quick_checks: every step succeeds, the answers are pinned and replay is identical > document 1`] = `
+{
+  "document": {
+    "analysis": {
+      "caseOrder": [],
+      "cases": {},
+      "vibration": {
+        "histories": {},
+        "historyOrder": [],
+        "spectra": {
+          "gevs_q": {
+            "library": "gevs_component_qual",
+            "name": "gevs_q",
+            "points": [
+              [
+                20,
+                0.026,
+              ],
+              [
+                50,
+                0.16,
+              ],
+              [
+                800,
+                0.16,
+              ],
+              [
+                2000,
+                0.026,
+              ],
+            ],
+            "quantity": "acceleration",
+            "source": {
+              "citation": "GSFC-STD-7000B Table 2.4-3 (components, 22.7 kg or less) as quoted by Vibration Research (https://vibrationresearch.com/?p=20548) and wobbl modal.py; table not read directly; qualification level, 14.1 g rms",
+              "grade": "B",
+              "url": "https://standards.nasa.gov/standard/GSFC/GSFC-STD-7000",
+            },
+            "unit": "g2/Hz",
+            "unverified": true,
+          },
+        },
+        "spectrumOrder": [
+          "gevs_q",
+        ],
+      },
+    },
+    "animations": {},
+    "camera": {
+      "azimuth": 2.35619449,
+      "distance": 12,
+      "polar": 1.04719755,
+      "target": [
+        0,
+        0,
+        0,
+      ],
+    },
+    "components": {},
+    "configurations": {},
+    "constraintOrder": [],
+    "constraints": {},
+    "displayPrecision": 3,
+    "driveRelationOrder": [],
+    "driveRelations": {},
+    "entities": {},
+    "featureHistory": [
+      {
+        "affected": [
+          "gevs_q",
+        ],
+        "id": "#2",
+        "name": "define_vibration_spectrum",
+        "params": {
+          "library": "gevs_component_qual",
+          "name": "gevs_q",
+        },
+        "suppressed": false,
+      },
+    ],
+    "groups": {},
+    "jointOrder": [],
+    "joints": {},
+    "layerOrder": [
+      "#1",
+    ],
+    "layers": {
+      "#1": {
+        "id": "#1",
+        "locked": false,
+        "name": "Layer 0",
+        "visible": true,
+      },
+    },
+    "materials": {},
+    "nextStepNumber": 2,
+    "order": [],
+    "parameters": {},
+    "recipes": {},
+    "selection": [],
+    "sweepFaceLayout": "joined",
+    "units": "mm",
+  },
+  "format": "llull-document",
+  "version": 3,
+}
+`;
