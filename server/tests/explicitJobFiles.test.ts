@@ -38,3 +38,21 @@ describe('explicitJobFiles shell options', () => {
     for (const key of ['shellThicknessChange', 'shellRoundedEdges', 'shellWarping']) expect(unset).not.toHaveProperty(key);
   });
 });
+
+describe('explicitJobFiles on a case without shell parts', () => {
+  it('writes no shell options even when they were set', () => {
+    const doc = must(model.doc, 'set_explicit_controls', {
+      analysisId: model.analysisId,
+      endTime: { value: 1e-4, unit: 's' },
+      historyInterval: { value: 1e-6, unit: 's' },
+      mesh: { kind: 'structured_hex', size: 10 },
+      shellThicknessChange: true,
+      shellRoundedEdges: true,
+    }).document;
+    const built = buildExplicitJob(doc, model.analysisId, null);
+    if (!built.ok) throw new Error(built.message);
+    const json = JSON.parse(String(explicitJobFiles(built.job, 'cpu')['job.json'])) as Record<string, unknown>;
+    expect(json).not.toHaveProperty('shell4');
+    for (const key of ['shellThicknessChange', 'shellRoundedEdges', 'shellWarping']) expect(json).not.toHaveProperty(key);
+  });
+});

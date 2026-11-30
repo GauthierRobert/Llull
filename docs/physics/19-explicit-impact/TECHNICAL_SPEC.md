@@ -758,7 +758,7 @@ radial from the nearest edge point, joining the flat slab continuously at the se
 behaviour but no formulas: both models are llull's. Mass and rotary inertia stay at their initial values; t is capped at 2 t0. The flags
 (with `shellWarping`, default on) are `set_explicit_controls` options (`shellWarping`, `shellThicknessChange`, `shellRoundedEdges`; absent = solver
 default) passed into `job.json` by `explicitJobFiles`; with `shellThicknessChange` `result.json` has `shellThickness` (final thickness per shell), the
-artifact and summary `shellThickness` per shell part `{shells, minRatio, maxRatio}` (t / t0), shown by `analysis_report`. Free edges are
+artifact and summary `shellThickness` per shell part `{shells, minRatio, maxRatio}` (t / t0), shown by `analysis_report` view `explicit` as `result.shellThickness`. Free edges are
 fixed at start-up: they are not recomputed when a neighbour shell erodes.
 
 **Verification:**

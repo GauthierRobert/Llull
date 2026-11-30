@@ -46,6 +46,9 @@ function wallHistories(value: unknown): ExplicitWallHistory[] | null {
   return walls;
 }
 
+/** Largest t / t0 the solver allows (the thickness cap), with float slack. */
+const MAX_THICKNESS_RATIO = 2 + 1e-9;
+
 /**
  * Per shell part t / t0 extremes from the final thickness of each shell (`shell4` order; shells follow hex8 and tet4 in `elementPart`).
  * @failure not a list of positive finite numbers, one per shell -> null
@@ -61,6 +64,7 @@ function shellThicknessOf(job: ExplicitJob, value: unknown): Record<string, Expl
     const owner = job.mesh.elementPart[offset + shell];
     if (!(final > 0) || !Number.isFinite(final) || !(start > 0) || owner === undefined) return null;
     const ratio = final / start;
+    if (ratio > MAX_THICKNESS_RATIO) return null;
     const seen = Object.hasOwn(parts, owner) ? parts[owner] : undefined;
     parts[owner] =
       seen === undefined
@@ -70,17 +74,24 @@ function shellThicknessOf(job: ExplicitJob, value: unknown): Record<string, Expl
   return parts;
 }
 
-/** The per-part thickness ratios of a stored artifact when every entry is finite and positive; a hostile or damaged field is left out. */
-function readableShellThickness(value: unknown): Record<string, ExplicitShellThickness> | undefined {
+/** The per-part thickness ratios of a stored artifact when each entry is a shell part of the case with a sane count and ratios; else left out. */
+function readableShellThickness(value: unknown, shellParts: readonly string[]): Record<string, ExplicitShellThickness> | undefined {
   if (!isRecord(value)) return undefined;
   const entries = Object.entries(value);
-  const sound = entries.every(
-    ([, entry]) =>
-      isRecord(entry) &&
-      [entry['shells'], entry['minRatio'], entry['maxRatio']].every(
-        (number) => typeof number === 'number' && Number.isFinite(number) && number > 0,
-      ),
-  );
+  const sound = entries.every(([part, entry]) => {
+    if (!shellParts.includes(part) || !isRecord(entry)) return false;
+    const { shells, minRatio, maxRatio } = entry;
+    return (
+      typeof shells === 'number' &&
+      Number.isInteger(shells) &&
+      shells > 0 &&
+      typeof minRatio === 'number' &&
+      typeof maxRatio === 'number' &&
+      minRatio > 0 &&
+      minRatio <= maxRatio &&
+      maxRatio <= MAX_THICKNESS_RATIO
+    );
+  });
   return sound && entries.length > 0 ? (value as Record<string, ExplicitShellThickness>) : undefined;
 }
 
@@ -222,7 +233,7 @@ export function explicitSummary(
   );
   const reasons = unverifiedReasons(doc, analysisCase);
   const histories = historySummary(analysisCase.explicit, artifact, units);
-  const shellThickness = readableShellThickness(artifact.shellThickness);
+  const shellThickness = readableShellThickness(artifact.shellThickness, Object.keys(analysisCase.explicit?.shells ?? {}));
   return {
     artifactHash,
     inputHash: artifact.inputHash,

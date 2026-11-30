@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { execute } from '@core/commands/registry';
 import { buildExplicitArtifact, buildExplicitJob, explicitSummary, type ExplicitJob } from '@cae/index';
 import { explicitErrors } from '@cae/explicit/model';
-import { barModel, code, must } from './support';
+import { artifactStore, barModel, code, contextWith, data, must } from './support';
 
 const model = barModel({ size: 5 });
 const plate = must(model.doc, 'add_box', { size: [50, 50, 2], position: [-20, -20, -10], anchor: 'min' });
@@ -60,11 +60,18 @@ describe('set_explicit_controls shell options', () => {
     expect(spec).toMatchObject({ shellWarping: false, shellThicknessChange: true, shellRoundedEdges: true });
     expect(on.summary).toContain('shell warping off, thickness change on, rounded edges on');
     const off = must(on.document, 'set_explicit_controls', controls);
+    expect(off.summary).toContain('shell warping on (default), thickness change off (default), rounded edges off (default)');
     const kept = off.document.analysis?.cases[model.analysisId]?.explicit;
     expect(kept?.shellWarping).toBeUndefined();
     expect(kept?.shellThicknessChange).toBeUndefined();
     expect(kept?.shells).toBeDefined();
     expect(explicitErrors(JSON.parse(JSON.stringify(on.document)) as Record<string, unknown>)).toEqual([]);
+  });
+
+  it('notes that options on a case without shell parts wait for set_explicit_shell', () => {
+    const solidOnly = must(model.doc, 'set_explicit_controls', { ...controls, shellThicknessChange: true });
+    expect(solidOnly.summary).toContain('no shell parts yet: takes effect after set_explicit_shell');
+    expect(must(model.doc, 'set_explicit_controls', controls).summary).not.toContain('shell ');
   });
 
   it('refuses non-boolean options and a malformed stored option fails the load check', () => {
@@ -102,12 +109,44 @@ describe('final shell thickness read from result.json', () => {
     expect(without.shellThickness).toBeUndefined();
   });
 
+  it('analysis_report view explicit returns result.shellThickness for a recorded run', () => {
+    const final = Array.from({ length: shells }, () => 1.5);
+    const artifact = buildExplicitArtifact(job, resultText(final), fields, '0.1.0');
+    if (typeof artifact === 'string') throw new Error(artifact);
+    const store = artifactStore();
+    const ctx = contextWith(store.port);
+    const recorded = must(doc, 'record_explicit_results', { analysisId: model.analysisId, artifactHash: store.put(artifact) }, ctx);
+    const report = must(recorded.document, 'analysis_report', { view: 'explicit', analysisId: model.analysisId }, ctx);
+    const view = data<{ state: string; result: { shellThickness: Record<string, unknown> } }>(report);
+    expect(view.state).toBe('solved');
+    expect(view.result.shellThickness).toEqual({ [plateId]: { shells, minRatio: 0.75, maxRatio: 0.75 } });
+  });
+
   it('refuses a malformed shellThickness and drops a damaged one from a stored artifact', () => {
-    const bad: unknown[] = ['x', [1, 2], Array.from({ length: shells }, () => 0), Array.from({ length: shells }, () => Number.NaN), {}];
+    const bad: unknown[] = [
+      'x',
+      [1, 2],
+      Array.from({ length: shells }, () => 5),
+      Array.from({ length: shells }, () => 0),
+      Array.from({ length: shells }, () => Number.NaN),
+      {},
+    ];
     for (const value of bad) expect(buildExplicitArtifact(job, resultText(value), fields, '0.1.0')).toContain('shellThickness');
     const good = buildExplicitArtifact(job, resultText(Array.from({ length: shells }, () => 2)), fields, '0.1.0');
     if (typeof good === 'string' || analysisCase === undefined) throw new Error('no artifact');
-    for (const hostile of [{ [plateId]: { shells: 'a', minRatio: 1, maxRatio: 1 } }, { [plateId]: null }, {}, 'text', [1]]) {
+    const entry = (extra: Record<string, unknown>): unknown => ({ [plateId]: { shells: 2, minRatio: 1, maxRatio: 1, ...extra } });
+    const hostileValues = [
+      { [plateId]: { shells: 'a', minRatio: 1, maxRatio: 1 } },
+      { [plateId]: null },
+      {},
+      'text',
+      [1],
+      entry({ shells: 1.5 }),
+      entry({ minRatio: 1.2, maxRatio: 1.1 }),
+      entry({ maxRatio: 2.5 }),
+      { 'not-a-shell-part': { shells: 1, minRatio: 1, maxRatio: 1 } },
+    ];
+    for (const hostile of hostileValues) {
       const summary = explicitSummary(doc, analysisCase, { ...good, shellThickness: hostile as never }, 'h');
       if (typeof summary === 'string') throw new Error(summary);
       expect(summary.shellThickness).toBeUndefined();

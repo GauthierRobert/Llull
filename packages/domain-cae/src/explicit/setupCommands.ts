@@ -75,7 +75,7 @@ export const setExplicitControls = defineCommand({
     'hourglass and bulk viscosity coefficients and the mesh source. Times are {value, unit}; gravity {vector, unit} (e.g. [0, 0, -9806.65] mm/s^2). ' +
     'Unset coefficients take NAMED defaults (time-step scale 0.9, hourglass 0.1, bulk viscosity 0.06 / 1.5) reported in the summary. mesh: ' +
     'structured_hex {size} (document units, axis-aligned unrotated boxes only) or fea_mesh (the linear tet mesh of fea_mesh). Initial velocities ' +
-    'and rigid walls are kept. Next: set_initial_velocity, add_rigid_wall, then the explicit_run transport.',
+    'and rigid walls are kept. Each call replaces all controls: omitted shell options return to the solver defaults (warping on, thickness change off, rounded edges off). Next: set_initial_velocity, add_rigid_wall, then the explicit_run transport.',
   params: z.object({
     analysisId: analysisIdSchema,
     endTime: timeSchema.describe('Simulated end time, > 0.'),
@@ -114,7 +114,7 @@ export const setExplicitControls = defineCommand({
       .boolean()
       .optional()
       .describe(
-        'Shell thickness follows the through-thickness strain (elastic -nu/(1-nu)(exx+eyy); plane-stress return at a yielding point; thickness capped at 2 x the initial). Default OFF (omitted = false). The final thickness ratio per shell part is reported by explicit_report. Only runs on the CPU path: a GPU request falls back to the CPU twin with the warning EXP_GPU_FALLBACK.',
+        'Shell thickness follows the through-thickness strain (elastic -nu/(1-nu)(exx+eyy); plane-stress return at a yielding point; thickness capped at 2 x the initial). Default OFF (omitted = false). The final thickness ratio per shell part is reported by analysis_report with view "explicit" (result.shellThickness). Only runs on the CPU path: a GPU request falls back to the CPU twin with the warning EXP_GPU_FALLBACK.',
       ),
     shellRoundedEdges: z
       .boolean()
@@ -178,14 +178,23 @@ export const setExplicitControls = defineCommand({
   },
 });
 
-/** `, shell warping off, thickness change on, rounded edges on` for the options the call set; empty when none. */
+/** The shell options in effect (`(default)` when not set), or a note that they wait for a shell part; empty without shells and options. */
 function shellFlagsNote(spec: ExplicitSpec): string {
-  const parts = [
-    spec.shellWarping === undefined ? '' : `warping ${spec.shellWarping ? 'on' : 'off'}`,
-    spec.shellThicknessChange === undefined ? '' : `thickness change ${spec.shellThicknessChange ? 'on' : 'off'}`,
-    spec.shellRoundedEdges === undefined ? '' : `rounded edges ${spec.shellRoundedEdges ? 'on' : 'off'}`,
-  ].filter((part) => part !== '');
-  return parts.length === 0 ? '' : `, shell ${parts.join(', ')}`;
+  const hasShells = Object.keys(spec.shells ?? {}).length > 0;
+  const options = [
+    ['warping', spec.shellWarping, true],
+    ['thickness change', spec.shellThicknessChange, false],
+    ['rounded edges', spec.shellRoundedEdges, false],
+  ] as const;
+  if (!hasShells) {
+    return options.some(([, value]) => value !== undefined)
+      ? ', shell options set (no shell parts yet: takes effect after set_explicit_shell)'
+      : '';
+  }
+  const parts = options.map(
+    ([name, value, fallback]) => `${name} ${(value ?? fallback) ? 'on' : 'off'}${value === undefined ? ' (default)' : ''}`,
+  );
+  return `, shell ${parts.join(', ')}`;
 }
 
 interface Quantity {
