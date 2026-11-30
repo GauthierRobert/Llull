@@ -55,6 +55,7 @@ export {
   type StudyPlan,
   type StudyRefusal,
 } from './vnv/studyRun';
+export { ACCEPTABLE_CODES } from './vnv/studyException';
 
 // shell midsurface geometry and shell result mapping
 export { partMidsurfaceGeometry, type MidsurfaceGeometry } from './shell/meshGeometry';

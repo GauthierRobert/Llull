@@ -39,6 +39,14 @@ const REMEDIATION: Readonly<Record<string, string>> = {
   PRC_TARGET_UNREACHABLE:
     'the target formed radius is below the search floor (1e-6 T) or the bisection did not converge: check the target radius and thickness units',
   PRC_RELAY_FAILED: 'run check_sheet_metal on the part to see why the 07 radius rules could not be evaluated (for example a missing rule)',
+  PRC_OVERHANG_INPUT_INVALID:
+    'id of a 3D solid; buildDirection a non-zero finite vector; bandsDeg strictly increasing from 0 to 90; threshold { downskinDeg in (0, 90], source non-blank }',
+  PRC_OVERHANG_THRESHOLD_UNSET:
+    'give threshold { downskinDeg, source } from the machine / material rule (for example a vendor manual); llull has no default because the rule is machine specific',
+  PRC_OVERHANG_BELOW_THRESHOLD:
+    'add supports under the listed faces, re-orient the part (buildDirection) or redesign them; faces resting on the build plate itself also count when they are the lowest faces',
+  PRC_REPORT_PARAMS_INVALID:
+    'curvature.probeIds: at least three distinct probes of this case that read one displacement component, with distinct positions along curvature.axis, all u_x / u_y / u_z; overhang bandsDeg 0..90 increasing and threshold { downskinDeg in (0, 90], source }',
   PRC_RESULTS_MISSING: 'run fea_mesh then fea_solve on this case first',
 };
 

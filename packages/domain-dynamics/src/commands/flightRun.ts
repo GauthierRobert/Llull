@@ -5,6 +5,8 @@ import { defineCommand, z } from '@core/commands/schema';
 import { codedRejection, report } from '@core/commands/noop';
 import type { CadDocument } from '@core/model/types';
 import { gciTriplet } from '@lib/convergence';
+import { toMetres } from '@core/model/units';
+import { posesOfTrace } from '../sim/posesOfTrace';
 import { flightMetrics, flightSeries, type FlightMetrics } from '../flight/flightMetrics';
 import { MAX_FLIGHT_STEPS, runFlight, type FlightRefusal, type FlightRun } from '../flight/flightRun';
 import { flightOf } from '../flight/model';
@@ -90,7 +92,7 @@ function metricsSummary(metrics: FlightMetrics): string {
 }
 
 /**
- * @affects nothing — read-only; data = FlightMetrics (+ series with detail "series")
+ * @affects nothing — read-only; data = FlightMetrics (+ series with detail "series", + poses with "poses")
  * @invariant deterministic: the same document, scenario and timestep give bit-identical data; records nothing in the document
  * @invariant kernel-optional: body mass properties are exact with a kernel, mesh integration otherwise (as simulate_motion)
  * @failure no engine -> FLT_NO_ENGINE; unknown scenario, non-free body, mixer rank, timestep not dividing the controller period, more than
@@ -119,7 +121,12 @@ export const runFlightCommand = defineCommand({
     scenario: z.string().describe('Id of the flight scenario (define_flight_scenario).'),
     timestep: timestepSchema,
     sampleRate: sampleRateSchema,
-    detail: z.enum(['summary', 'series']).optional().describe('"summary" (default): numbers only; "series" adds the per-sample series.'),
+    detail: z
+      .enum(['summary', 'series', 'poses'])
+      .optional()
+      .describe(
+        '"summary" (default): numbers only; "series" adds the per-sample series; "poses" adds the series and data.poses (centre-of-mass position in document units and rotation of every body per sample, as simulate_motion detail "poses": what render_motion with `flightScenario` and the flight panel replay).',
+      ),
   }),
   run: (doc, params, ctx): CommandResult => {
     const flown = fly(doc, params.scenario, params.timestep ?? DEFAULT_TIMESTEP, params.sampleRate ?? DEFAULT_SAMPLE_RATE, ctx);
@@ -143,7 +150,12 @@ export const runFlightCommand = defineCommand({
         },
       );
     }
-    const data = params.detail === 'series' ? { ...metrics, series: flightSeries(run) } : metrics;
+    const withSeries = params.detail === 'series' || params.detail === 'poses';
+    const data = {
+      ...metrics,
+      ...(withSeries ? { series: flightSeries(run) } : {}),
+      ...(params.detail === 'poses' ? { poses: posesOfTrace(run.trace, toMetres(doc, 1)) } : {}),
+    };
     return report(doc, `run_flight: '${params.scenario}' — ${metricsSummary(metrics)}`, data);
   },
 });

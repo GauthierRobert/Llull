@@ -30,7 +30,7 @@ export const disposeAcousticExport = defineCommand({
   description:
     "Record a qualified reviewer's disposition (accepted | rejected) of the acoustic load package of ONE exposure (export_acoustic_load). HUMAN GATE. " +
     'Only a human-held signature over this exact exposure verifies (09 PLM signing port): an agent has none and always gets VAC_HUMAN_GATE with the document unchanged. Do not retry or work around it: ' +
-    'hand the package to the reviewer, who signs with the signing port (desktop signing for this act is not built yet). An accepted, re-verified disposition removes VAC_REVIEW_PENDING from the package; a rejected one adds VAC_REVIEW_REJECTED. ' +
+    'hand the package to the reviewer, who signs with the signing port (desktop app: command palette, then the signing dialog). An accepted, re-verified disposition removes VAC_REVIEW_PENDING from the package; a rejected one adds VAC_REVIEW_REJECTED. ' +
     'It never changes a number of the package; it ends when the exposure, its spectrum or the target solid changes (a different review.fingerprint in the package) and is void in a copy of the document.',
   params: z.object({
     exposure: z.string().describe('Name of the exposure whose package is disposed (define_acoustic_exposure).'),

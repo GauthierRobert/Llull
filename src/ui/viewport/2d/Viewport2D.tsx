@@ -33,6 +33,7 @@ import { RenderOriginSyncer } from '../RenderOriginSyncer';
 import { ScreenAnchorOverlay } from '../screenAnchor/ScreenAnchorOverlay';
 import { FocusOverlay } from '../FocusOverlay';
 import { AeroOverlay } from '../3d/aero/AeroOverlay';
+import { FlightOverlay } from '../3d/flight/FlightOverlay';
 import { AnalysisOverlay } from '../3d/analysis/AnalysisOverlay';
 import { AnalysisLegend } from '../3d/analysis/AnalysisLegend';
 import { StructuralOverlay } from '../3d/structural/StructuralOverlay';
@@ -135,6 +136,7 @@ function SceneContents2D({
 
         <MeasureBBoxRect2D />
         <AeroOverlay />
+        <FlightOverlay />
         <AnalysisOverlay />
         <StructuralOverlay hulls />
         <FindingsOverlay />

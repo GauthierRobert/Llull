@@ -4,7 +4,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useStore } from '@ui/store';
 import { useDocumentWithoutSelection } from '@ui/store/useDocumentWithoutSelection';
-import { runSimulation } from '@ui/services/simulationRun';
+import { runPhysicsCommand } from '@ui/services/physicsCommand';
 import { warmPhysicsEngine } from '@ui/services/physicsRun';
 import { execute } from '@core/commands/registry';
 import type { SimulationData } from '@dynamics/index';
@@ -130,7 +130,8 @@ export function PhysicsSection(): React.ReactElement {
     const seconds = parseNumber(duration) ?? 5;
     setBusy(true);
     setStatus(`Simulating ${format(seconds, 2)} s…`);
-    const run = await runSimulation(
+    const run = await runPhysicsCommand(
+      'simulate_motion',
       { duration: seconds, detail: 'poses', energy: true, sampleRate: Math.min(1000, PLAYBACK_SAMPLES / seconds) },
       setStatus,
     );

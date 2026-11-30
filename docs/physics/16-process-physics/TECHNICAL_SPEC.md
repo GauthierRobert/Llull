@@ -6,14 +6,14 @@ Gap id **PHY-16** · prefix **PRC** · status: specification · written 2026-10-
 
 ## 1. Current state in llull
 
-| Area | What exists | Path | Limit for this gap |
-| ---- | ----------- | ---- | ------------------ |
-| Materials (today) | `Material { name, density, color, metalness, roughness, finish? }` | `packages/core/src/model/types.ts` | No E or yield |
-| Aerospace 07 FTR (baseline) | Plugin `sheetmetal` (`@mfg`, toolset `manufacturing`): `SheetMetalRule`, `SheetMetalPart` (flats + bends), `flat_pattern` (`data.bends[] { id, angleDeg, insideRadius, direction, ba, bd, ossb, kFactor }`), `sheet_metal_calc`, `check_sheet_metal` (`FTR_BEND_RADIUS_BELOW_MIN`, `FTR_BEND_RADIUS_NO_TABLE_ROW`) | `docs/aerospace/07-sheet-metal-machined-features/TECHNICAL_SPEC.md` §3.3, §4.2, §7.2 | No springback (07 FUNCTIONAL_SPEC §4.2 out of scope) |
-| Aerospace 08 MAT (baseline) | `MaterialRecord` with E, ν, Fty, … with basis / provenance / `unverified` | `docs/aerospace/08-materials-standards-libraries/TECHNICAL_SPEC.md` §3.1 | — |
-| PHY-01 / PHY-02 (baseline) | `PropertyModel` (`model/propertyModel.ts`, `resolvePropertyModel` / `evaluatePropertyModel` / `tabulatePropertyModel`); `MaterialModel { model: MaterialLaw }` (`elastic_isotropic`, `j2_plasticity`, …) in `ConstitutiveSet`s; `add_material_model` | `docs/physics/01-property-models/`, `docs/physics/02-constitutive-models/` TECHNICAL_SPEC §3 | — |
-| Aerospace 05 / PHY-05 / PHY-06 (baseline) | Meshing, ccx, `nonlinear_static` with steps and probes, contact pairs, `*MODEL CHANGE` for contact pairs | respective TECHNICAL_SPECs | No element activation by layer, no inherent strain, no forming tools |
-| Kernel (today) | `GeometryKernel.topology` faces `{ index, surface, area }`; 01 KRN adds `faceQuery?.faceDetails` (centroid, normal) | `packages/core/src/geometry/kernel.ts`; aerospace 01 TECHNICAL_SPEC §5.9 | Face normals needed for overhang come from 01 KRN or tessellation |
+| Area                                      | What exists                                                                                                                                                                                                                                                                                                        | Path                                                                                         | Limit for this gap                                                   |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| Materials (today)                         | `Material { name, density, color, metalness, roughness, finish? }`                                                                                                                                                                                                                                                 | `packages/core/src/model/types.ts`                                                           | No E or yield                                                        |
+| Aerospace 07 FTR (baseline)               | Plugin `sheetmetal` (`@mfg`, toolset `manufacturing`): `SheetMetalRule`, `SheetMetalPart` (flats + bends), `flat_pattern` (`data.bends[] { id, angleDeg, insideRadius, direction, ba, bd, ossb, kFactor }`), `sheet_metal_calc`, `check_sheet_metal` (`FTR_BEND_RADIUS_BELOW_MIN`, `FTR_BEND_RADIUS_NO_TABLE_ROW`) | `docs/aerospace/07-sheet-metal-machined-features/TECHNICAL_SPEC.md` §3.3, §4.2, §7.2         | No springback (07 FUNCTIONAL_SPEC §4.2 out of scope)                 |
+| Aerospace 08 MAT (baseline)               | `MaterialRecord` with E, ν, Fty, … with basis / provenance / `unverified`                                                                                                                                                                                                                                          | `docs/aerospace/08-materials-standards-libraries/TECHNICAL_SPEC.md` §3.1                     | —                                                                    |
+| PHY-01 / PHY-02 (baseline)                | `PropertyModel` (`model/propertyModel.ts`, `resolvePropertyModel` / `evaluatePropertyModel` / `tabulatePropertyModel`); `MaterialModel { model: MaterialLaw }` (`elastic_isotropic`, `j2_plasticity`, …) in `ConstitutiveSet`s; `add_material_model`                                                               | `docs/physics/01-property-models/`, `docs/physics/02-constitutive-models/` TECHNICAL_SPEC §3 | —                                                                    |
+| Aerospace 05 / PHY-05 / PHY-06 (baseline) | Meshing, ccx, `nonlinear_static` with steps and probes, contact pairs, `*MODEL CHANGE` for contact pairs                                                                                                                                                                                                           | respective TECHNICAL_SPECs                                                                   | No element activation by layer, no inherent strain, no forming tools |
+| Kernel (today)                            | `GeometryKernel.topology` faces `{ index, surface, area }`; 01 KRN adds `faceQuery?.faceDetails` (centroid, normal)                                                                                                                                                                                                | `packages/core/src/geometry/kernel.ts`; aerospace 01 TECHNICAL_SPEC §5.9                     | Face normals needed for overhang come from 01 KRN or tessellation    |
 
 A grep of `packages/` for `springback`, `inherent strain` and `overhang` finds nothing.
 
@@ -24,7 +24,7 @@ A grep of `packages/` for `springback`, `inherent strain` and `overhang` finds n
   cannot be removed in the first step (dummy first step). `TYPE=CONTACT PAIR, ADD | REMOVE`. `MECHSTRAINTORESIDUAL` turns the
   mechanical strain of the last step into residual strain.
 - `*EXPANSION, TYPE=ISO | ORTHO | ANISO, ZERO=` — thermal strain α(T)(T − T_ref) − α(T0)(T0 − T_ref): used as the
-  inherent-strain carrier with α = ε* and a unit temperature increment (thermal analogy).
+  inherent-strain carrier with α = ε\* and a unit temperature increment (thermal analogy).
 - `*INITIAL CONDITIONS, TYPE=STRESS | PLASTIC STRAIN | TEMPERATURE` — initial residual stress for machining distortion.
 - `*ORIENTATION` for build-direction-aligned orthotropic expansion (keyword in the manual; exact use verified in VC-PRC-31).
 
@@ -52,73 +52,103 @@ Placement follows the shared proposal (core analysis extension port; fallback: d
 pattern (V2) also goes through 07 commands via `execute`, as a new feature step.
 
 **Laws respected:** L1 (queries + analysis set-up commands; solves through 05 transports), L2, L3, L4, L5, L8 (layer sets
-derived from mesh + build data on replay, not stored element lists), L9 (overhang reads face normals via `ctx.kernel`,
-`requiresKernel`), L10.
+derived from mesh + build data on replay, not stored element lists), L9 (overhang reads exact planar faces via `ctx.kernel` when present,
+kernel-optional), L10.
 
 ### 2.1 Technical requirements
 
-| Id | Pri | Requirement |
-| -- | --- | ----------- |
-| TR-PRC-01 | MUST | `springback.ts` implements §5.1 exactly (both the moment-curvature path and the closed form, asserted equal to 1e-12 in tests). |
-| TR-PRC-02 | MUST | Material inputs resolved from the 08 record (`E`, `nu`, yield = the property named by the caller, e.g. `Fty` or a PHY-01 `PropertyModel` evaluated at the forming temperature) or given explicitly as `{ value, unit, source }`; the resolved values and their provenance are echoed. |
-| TR-PRC-03 | MUST | `springback_compensation` reads bends only through `execute(doc, 'flat_pattern', { id })` and keys results by 07 bend id; a missing 07 plugin ⇒ `PRC_SHEET_METAL_UNAVAILABLE`. |
-| TR-PRC-10 | MUST | Compensation solves R_i by bisection on the monotone map R_i → R_f (300 iterations; success needs a final bracket (hi − lo) ≤ 1e-15·hi and |R_f(R_i) − target| ≤ 1e-9·target, else `PRC_TARGET_UNREACHABLE` with reason `not_converged`; a target at or below R_f(1e-6·T) is `below_bracket`), angle by arc-length conservation. |
+| Id        | Pri         | Requirement                                                                                                                                                                                                                                                                                                                                                                                   |
+| --------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| TR-PRC-01 | MUST        | `springback.ts` implements §5.1 exactly (both the moment-curvature path and the closed form, asserted equal to 1e-12 in tests).                                                                                                                                                                                                                                                               |
+| TR-PRC-02 | MUST        | Material inputs resolved from the 08 record (`E`, `nu`, yield = the property named by the caller, e.g. `Fty` or a PHY-01 `PropertyModel` evaluated at the forming temperature) or given explicitly as `{ value, unit, source }`; the resolved values and their provenance are echoed.                                                                                                         |
+| TR-PRC-03 | MUST        | `springback_compensation` reads bends only through `execute(doc, 'flat_pattern', { id })` and keys results by 07 bend id; a missing 07 plugin ⇒ `PRC_SHEET_METAL_UNAVAILABLE`.                                                                                                                                                                                                                |
+| TR-PRC-10 | MUST        | Compensation solves R_i by bisection on the monotone map R_i → R_f (300 iterations; success needs a final bracket (hi − lo) ≤ 1e-15·hi and                                                                                                                                                                                                                                                    | R_f(R_i) − target | ≤ 1e-9·target, else `PRC_TARGET_UNREACHABLE` with reason `not_converged`; a target at or below R_f(1e-6·T) is `below_bracket`), angle by arc-length conservation.                                                                                                                                                            |
 | TR-PRC-20 | SHOULD (V1) | Layer sets: elements are assigned to layer k when their centroid height h (along the build direction, from the plate top) satisfies (k − 1)·t_L ≤ h < k·t_L; empty layers are skipped and reported. Layer steps: `*MODEL CHANGE, TYPE=ELEMENT, ADD=STRAIN FREE` of layer k, then a temperature increment of 1 on layer k's nodes only… see §5.3 for the carrier choice and its open question. |
-| TR-PRC-21 | SHOULD (V1) | Before step 1, all layers are removed (`*MODEL CHANGE, REMOVE`) in a dummy step (manual restriction for expanded elements). |
-| TR-PRC-22 | SHOULD (V1) | Release steps remove the plate and / or support element sets; the plate's bottom constraint is replaced by a minimal statically determinate support on the part (3-2-1, named nodes) so the released part is not singular. |
-| TR-PRC-30 | MUST | `overhang.ts`: downskin angle per tessellated facet α = 90° − ∠(n, −b) for facets with n·b < 0 (b = build direction, unit), aggregated per B-rep face (area-weighted min, max, mean); bands configurable; facets with n·b ≥ 0 are not downskin. |
-| TR-PRC-40 | MUST | Agent contract (AF-10/11/31–36) on every query. |
+| TR-PRC-21 | SHOULD (V1) | Before step 1, all layers are removed (`*MODEL CHANGE, REMOVE`) in a dummy step (manual restriction for expanded elements).                                                                                                                                                                                                                                                                   |
+| TR-PRC-22 | SHOULD (V1) | Release steps remove the plate and / or support element sets; the plate's bottom constraint is replaced by a minimal statically determinate support on the part (3-2-1, named nodes) so the released part is not singular.                                                                                                                                                                    |
+| TR-PRC-30 | MUST        | `overhang.ts`: downskin angle per tessellated facet α = ∠(n, −b) = atan2(                                                                                                                                                                                                                                                                                                                     | n × b             | , −n·b), the angle of the surface to the build plate (0° = horizontal ceiling, 90° = vertical wall; the original "90° − ∠" contradicted VC-PRC-54), for facets with n·b < 0 (b = build direction, unit), aggregated per B-rep face (area-weighted min, max, mean); bands configurable; facets with n·b ≥ 0 are not downskin. |
+| TR-PRC-40 | MUST        | Agent contract (AF-10/11/31–36) on every query.                                                                                                                                                                                                                                                                                                                                               |
 
 ## 3. Data model
 
 ```ts
 // core model/analysis.ts additions owned by PHY-16
-export type AnalysisType = /* 05, PHY-03, PHY-05, … */ | 'forming_springback' | 'am_build_distortion' | 'machining_distortion';
+export type AnalysisType = /* 05, PHY-03, PHY-05, … */ 'forming_springback' | 'am_build_distortion' | 'machining_distortion';
 
-export interface FormingSettings {                       // 'forming_springback' (V1); uses PHY-05 NonlinearSettings for steps
+export interface FormingSettings {
+  // 'forming_springback' (V1); uses PHY-05 NonlinearSettings for steps
   mode: 'end_rotation' | 'tools';
   endRotation?: { readonly fixedTarget: FeaTarget; readonly rotatedTarget: FeaTarget; readonly angleDeg: number };
-  tools?: { readonly punchEntityId: EntityId; readonly dieEntityId: EntityId; readonly rigid: boolean;
-            readonly strokeTarget: FeaTarget; readonly stroke: number };       // contact via PHY-06 pairs
-  measure: { readonly points: readonly Vec3[] };          // ≥ 3 points on each leg to fit angle / radius after release
+  tools?: {
+    readonly punchEntityId: EntityId;
+    readonly dieEntityId: EntityId;
+    readonly rigid: boolean;
+    readonly strokeTarget: FeaTarget;
+    readonly stroke: number;
+  }; // contact via PHY-06 pairs
+  measure: { readonly points: readonly Vec3[] }; // ≥ 3 points on each leg to fit angle / radius after release
 }
 
-export interface AmBuildSettings {                       // 'am_build_distortion' (V1)
-  buildDirection: Vec3;                                    // unit vector in document axes
-  plateEntityId: EntityId; supportEntityIds: readonly EntityId[];
-  layerHeight: number;                                     // lumped layer, analysis length unit (no default)
-  inherentStrain: { readonly exx: number; readonly eyy: number; readonly ezz: number;   // build frame, z = build direction
-                    readonly source: string; readonly calibrated: boolean };           // AF-31/32
+export interface AmBuildSettings {
+  // 'am_build_distortion' (V1)
+  buildDirection: Vec3; // unit vector in document axes
+  plateEntityId: EntityId;
+  supportEntityIds: readonly EntityId[];
+  layerHeight: number; // lumped layer, analysis length unit (no default)
+  inherentStrain: {
+    readonly exx: number;
+    readonly eyy: number;
+    readonly ezz: number; // build frame, z = build direction
+    readonly source: string;
+    readonly calibrated: boolean;
+  }; // AF-31/32
   releaseSteps: readonly { readonly name: string; readonly remove: readonly ('plate' | 'supports')[] }[];
   probes: readonly { readonly name: string; readonly point: Vec3; readonly dof: 'ux' | 'uy' | 'uz' | 'magnitude' }[];
   results?: AmResultsSummary;
 }
 export interface AmResultsSummary {
-  readonly resultsHash: string; readonly inputHash: string;
-  readonly layers: number; readonly emptyLayers: readonly number[];
+  readonly resultsHash: string;
+  readonly inputHash: string;
+  readonly layers: number;
+  readonly emptyLayers: readonly number[];
   readonly perStep: readonly { step: string; probe: string; value: number }[];
   readonly maxDistortion: { value: number; at: Vec3; step: string };
-  readonly unverified: boolean; readonly unverifiedReasons: readonly string[];
+  readonly unverified: boolean;
+  readonly unverifiedReasons: readonly string[];
 }
 
-export interface MachiningDistortionSettings {           // V2
-  initialStress: { readonly kind: 'uniform'; readonly sigma: readonly [number, number, number, number, number, number] }
-               | { readonly kind: 'through_thickness'; readonly direction: Vec3;
-                   readonly table: readonly { depth: number; sigma: readonly [number, number, number, number, number, number] }[] };
-  stockEntityId: EntityId; finishedEntityId: EntityId;     // removed region = stock − finished (boolean, derived)
+export interface MachiningDistortionSettings {
+  // V2
+  initialStress:
+    | { readonly kind: 'uniform'; readonly sigma: readonly [number, number, number, number, number, number] }
+    | {
+        readonly kind: 'through_thickness';
+        readonly direction: Vec3;
+        readonly table: readonly { depth: number; sigma: readonly [number, number, number, number, number, number] }[];
+      };
+  stockEntityId: EntityId;
+  finishedEntityId: EntityId; // removed region = stock − finished (boolean, derived)
   stressSource: string;
 }
 
 // Query result (springback_calc / compensation rows)
 export interface SpringbackRow {
   readonly bendId?: string;
-  readonly thickness: number; readonly insideRadius: number; readonly angleDeg: number;
-  readonly u: number; readonly regime: 'plastic' | 'elastic';
-  readonly formedRadius: number | null; readonly formedAngleDeg: number | null; readonly springbackDeg: number | null;
-  readonly toolRadius?: number; readonly toolAngleDeg?: number; readonly overbendDeg?: number;
+  readonly thickness: number;
+  readonly insideRadius: number;
+  readonly angleDeg: number;
+  readonly u: number;
+  readonly regime: 'plastic' | 'elastic';
+  readonly formedRadius: number | null;
+  readonly formedAngleDeg: number | null;
+  readonly springbackDeg: number | null;
+  readonly toolRadius?: number;
+  readonly toolAngleDeg?: number;
+  readonly overbendDeg?: number;
   readonly inputs: { E: Named; Y: Named; nu?: Named; stressState: 'uniaxial' | 'plane_strain' };
   readonly method: 'elastic_perfectly_plastic_pure_bending';
-  readonly unverified: boolean; readonly unverifiedReasons: readonly string[];
+  readonly unverified: boolean;
+  readonly unverifiedReasons: readonly string[];
 }
 type Named = { readonly value: number; readonly unit: string; readonly source: string; readonly defaulted: boolean };
 ```
@@ -127,19 +157,19 @@ Document version: settings ride the 05 `analysis` slice (aerospace v3 envelope);
 
 ## 4. Commands
 
-| Name | Kind | Params sketch | Tags |
-| ---- | ---- | ------------- | ---- |
-| `springback_calc` | Q (as built: `analysis`) | `{ inputs: { thickness_mm, insideRadius_mm, angle_deg, E: {value, unit, source}, yield: {value, unit, source}, nu?, stressState: 'uniaxial' \| 'plane_strain' } \| { …, material: { recordId, yieldProperty } } }` | → `SpringbackRow`; @invariant pure; @failure missing E / Y / source → `PRC_MATERIAL_INPUT_MISSING`; plane strain without ν → `PRC_POISSON_MISSING`; T, R ≤ 0, angle ∉ (0, 180] → `PRC_GEOMETRY_INVALID` |
-| `springback_compensation` | Q (as built: `analysis`) | `{ id?: sheet part id, targets?: [{ formedRadius_mm, formedAngle_deg }], material, stressState, nu? }` | → rows keyed by bend id (via 07 `flat_pattern`) or by target; @failure no bends → `PRC_NO_BENDS`; hems and sharp bends left out with `PRC_BEND_OUTSIDE_MODEL`; R_f is monotone 0 → ∞ over u ∈ (0, ½), so every target above the search floor is reachable: below the floor or no convergence → `PRC_TARGET_UNREACHABLE` (reason), every plastic row returns `sensitivity` κ = |∂ln R_f/∂ln Y| = 3u(2u+1)/((u+1)(1−2u)) at the solved tool u (no warning, no threshold: the caller judges; κ ≈ 1.243 for a 192 mm target at T 1.6, E 72 GPa, Y 300 MPa, tool R_i 79.5 mm) |
-| `check_process` | Q (as built: `analysis`) | `{ id, material, nu?, stressState, springbackThreshold?: { deg, source } }` | → findings: `PRC_BEND_ELASTIC`, `PRC_SPRINGBACK_LARGE` (threshold explicit or warning `PRC_THRESHOLD_UNSET`), relayed `FTR_BEND_RADIUS_BELOW_MIN` / `FTR_BEND_RADIUS_NO_TABLE_ROW` (07 `check_sheet_metal` via `execute`), `PRC_MATERIAL_UNVERIFIED` |
-| `am_build_setup` | M (V1, `analysis`) | `{ analysisId, buildDirection, plateEntityId, supportEntityIds?, layerHeight, probes? }` | @affects case.am · @invariant case type `am_build_distortion`; buildDirection unit; layerHeight > 0 explicit · @failure → `PRC_BUILD_SETUP_INVALID` |
-| `set_inherent_strain` | M (V1) | `{ analysisId, exx, eyy, ezz, source, calibrated }` | @invariant source mandatory (AF-31) · @failure missing source → `PRC_INHERENT_STRAIN_SOURCE_MISSING` |
-| `add_release_step` | M (V1) | `{ analysisId, name, remove: ('plate' \| 'supports')[], support321: { points: [Vec3, Vec3, Vec3] } }` | @failure release without determinate support → `PRC_RELEASE_UNSUPPORTED` |
-| `process_report` | Q (V1) | `{ analysisId }` | → per-layer and per-release-step probe values, max distortion, curvature fit for beam-like parts, `unverified`, `reviewRequired` |
-| `am_calibrate_inherent_strain` | Q (V1) | `{ analysisId (coupon case), measured: { probe, value, unit, source }, fit: 'scalar' \| 'orthotropic_xy' , bounds }` | → fitted ε* (secant iteration over solves through the 05 transport; host-side loop) + residual; result can be stored with `set_inherent_strain` and on the 08 record as a PHY-01 property (agent's choice, explicit) |
-| `check_am_overhang` | Q (`analysis`, `requiresKernel`) | `{ id, buildDirection, bandsDeg?: number[] (named default [0, 15, 30, 45, 60, 90] as reporting bands only), threshold?: { downskinDeg, source } }` | → per face: min / max / mean downskin angle, area; area per band; faces below threshold · @failure no threshold → result plus `PRC_OVERHANG_THRESHOLD_UNSET` (warning) |
-| `set_initial_residual_stress` | M (V2) | `MachiningDistortionSettings` | @invariant stressSource mandatory |
-| (05) ✱ `fea_mesh` / `fea_solve` | transport | unchanged | layer sets built in the deck section, not in the mesh |
+| Name                            | Kind                            | Params sketch                                                                                                                                                                                                       | Tags                                                                                                                                                                                                                                                                                                                                                                          |
+| ------------------------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `springback_calc`               | Q (as built: `analysis`)        | `{ inputs: { thickness_mm, insideRadius_mm, angle_deg, E: {value, unit, source}, yield: {value, unit, source}, nu?, stressState: 'uniaxial' \| 'plane_strain' } \| { …, material: { recordId, yieldProperty } } }`  | → `SpringbackRow`; @invariant pure; @failure missing E / Y / source → `PRC_MATERIAL_INPUT_MISSING`; plane strain without ν → `PRC_POISSON_MISSING`; T, R ≤ 0, angle ∉ (0, 180] → `PRC_GEOMETRY_INVALID`                                                                                                                                                                       |
+| `springback_compensation`       | Q (as built: `analysis`)        | `{ id?: sheet part id, targets?: [{ formedRadius_mm, formedAngle_deg }], material, stressState, nu? }`                                                                                                              | → rows keyed by bend id (via 07 `flat_pattern`) or by target; @failure no bends → `PRC_NO_BENDS`; hems and sharp bends left out with `PRC_BEND_OUTSIDE_MODEL`; R_f is monotone 0 → ∞ over u ∈ (0, ½), so every target above the search floor is reachable: below the floor or no convergence → `PRC_TARGET_UNREACHABLE` (reason), every plastic row returns `sensitivity` κ = | ∂ln R_f/∂ln Y | = 3u(2u+1)/((u+1)(1−2u)) at the solved tool u (no warning, no threshold: the caller judges; κ ≈ 1.243 for a 192 mm target at T 1.6, E 72 GPa, Y 300 MPa, tool R_i 79.5 mm) |
+| `check_process`                 | Q (as built: `analysis`)        | `{ id, material, nu?, stressState, springbackThreshold?: { deg, source } }`                                                                                                                                         | → findings: `PRC_BEND_ELASTIC`, `PRC_SPRINGBACK_LARGE` (threshold explicit or warning `PRC_THRESHOLD_UNSET`), relayed `FTR_BEND_RADIUS_BELOW_MIN` / `FTR_BEND_RADIUS_NO_TABLE_ROW` (07 `check_sheet_metal` via `execute`), `PRC_MATERIAL_UNVERIFIED`                                                                                                                          |
+| `am_build_setup`                | M (V1, `analysis`)              | `{ analysisId, buildDirection, plateEntityId, supportEntityIds?, layerHeight, probes? }`                                                                                                                            | @affects case.am · @invariant case type `am_build_distortion`; buildDirection unit; layerHeight > 0 explicit · @failure → `PRC_BUILD_SETUP_INVALID`                                                                                                                                                                                                                           |
+| `set_inherent_strain`           | M (V1)                          | `{ analysisId, exx, eyy, ezz, source, calibrated }`                                                                                                                                                                 | @invariant source mandatory (AF-31) · @failure missing source → `PRC_INHERENT_STRAIN_SOURCE_MISSING`                                                                                                                                                                                                                                                                          |
+| `add_release_step`              | M (V1)                          | `{ analysisId, name, remove: ('plate' \| 'supports')[], support321: { points: [Vec3, Vec3, Vec3] } }`                                                                                                               | @failure release without determinate support → `PRC_RELEASE_UNSUPPORTED`                                                                                                                                                                                                                                                                                                      |
+| `process_report`                | Q (V1)                          | `{ analysisId }`                                                                                                                                                                                                    | → per-layer and per-release-step probe values, max distortion, curvature fit for beam-like parts, `unverified`, `reviewRequired`                                                                                                                                                                                                                                              |
+| `am_calibrate_inherent_strain`  | Q (V1)                          | `{ analysisId (coupon case), measured: { probe, value, unit, source }, fit: 'scalar' \| 'orthotropic_xy' , bounds }`                                                                                                | → fitted ε\* (secant iteration over solves through the 05 transport; host-side loop) + residual; result can be stored with `set_inherent_strain` and on the 08 record as a PHY-01 property (agent's choice, explicit)                                                                                                                                                         |
+| `check_am_overhang`             | Q (`analysis`, kernel-optional) | `{ id, buildDirection, bandsDeg?: number[] (named default [0, 15, 30, 45, 60, 90] as reporting bands only), threshold?: { downskinDeg, source }, plate?: { height, tolerance? }, source?: auto / mesh, maxFaces? }` | → per face: min / max / mean downskin angle, area; area per band; faces below threshold · plate: horizontal downward faces at the plate top and the part's lowest level are `onPlate`, not overhangs · @failure no threshold → result plus `PRC_OVERHANG_THRESHOLD_UNSET` (warning)                                                                                           |
+| `set_initial_residual_stress`   | M (V2)                          | `MachiningDistortionSettings`                                                                                                                                                                                       | @invariant stressSource mandatory                                                                                                                                                                                                                                                                                                                                             |
+| (05) ✱ `fea_mesh` / `fea_solve` | transport                       | unchanged                                                                                                                                                                                                           | layer sets built in the deck section, not in the mesh                                                                                                                                                                                                                                                                                                                         |
 
 Descriptions follow AF-02, e.g. `springback_calc`: "Predicts the formed radius and angle of a sheet bend after the tool is
 removed, for an elastic-perfectly plastic sheet in pure bending (no hardening, no thinning). Lengths in mm, angle bent
@@ -187,35 +217,34 @@ material:        *EXPANSION, TYPE=ORTHO (α1, α2, α3) = (εxx, εyy, εzz) wit
 Carrier caveat (open question §11 q2): with nodal temperatures, nodes shared between layer k − 1 and k receive T = 1 when
 layer k is added, so the top face of layer k − 1 already carries inherent strain before k exists; with T = 1 applied at
 activation of each layer this is the same final state for uniform ε*, but the per-layer history differs by one layer.
-Alternatives are element-wise initial strain (`*INITIAL CONDITIONS, TYPE=PLASTIC STRAIN` on the new layer, or
-`MECHSTRAINTORESIDUAL`). The deck test VC-PRC-31 decides; the generator models the ideal (element-wise) case.
+Alternatives are element-wise initial strain (`*INITIAL CONDITIONS, TYPE=PLASTIC STRAIN`on the new layer, or`MECHSTRAINTORESIDUAL`). The deck test VC-PRC-31 decides; the generator models the ideal (element-wise) case.
 
-Analytic check (beam theory, generator): substrate 4 mm, 10 layers × 0.2 mm, E 200 GPa, ε* = −0.002 (test inputs), ν = 0
+Analytic check (beam theory, generator): substrate 4 mm, 10 layers × 0.2 mm, E 200 GPa, ε\* = −0.002 (test inputs), ν = 0
 in the FE comparison. Curvature after layer 1 −1.29576e-4 /mm (equals the Timoshenko bimetal form), after 10 layers
 −9.20109e-4 /mm, all at once −4.44444e-4 /mm (ratio 2.07), substrate removal adds −1.11217e-3 /mm.
 
 ### 5.4 Overhang (MVP)
 
-Facet normals from `ctx.kernel.tessellate` (exact face normals from 01 KRN `faceDetails` when available); α = 90° −
-∠(n, −b) for facets with n·b < 0; per B-rep face, area-weighted statistics; areas per band; the threshold comparison is
+Facet normals from the tessellated entity (exact planar face normals from the kernel topology when available); α =
+∠(n, −b) (angle to the build plate, VC-PRC-54) for facets with n·b < 0; per B-rep face, area-weighted statistics; areas per band; the threshold comparison is
 done only with an explicit `threshold` (no default — machine / material rules differ; the DfAM standard is paywalled).
 
 ### 5.5 Tolerances
 
-| Item | Value |
-| ---- | ----- |
-| Analytic vs generator | 1e-9 relative |
+| Item                                                      | Value                  |
+| --------------------------------------------------------- | ---------------------- |
+| Analytic vs generator                                     | 1e-9 relative          |
 | FE springback vs closed form (pure bending, plane strain) | 5 % on R_f (VC-PRC-11) |
-| Layered beam FE vs beam theory (ν = 0) | 3 % (VC-PRC-30) |
-| Overhang angles | 1e-6° on planar faces |
+| Layered beam FE vs beam theory (ν = 0)                    | 3 % (VC-PRC-30)        |
+| Overhang angles                                           | 1e-6° on planar faces  |
 
 ## 6. Interop & persistence
 
-| Format | Direction | Implementation |
-| ------ | --------- | -------------- |
-| Compensation table | out | JSON / CSV via `--save`; 07 sheet table column extension (V1) |
-| CalculiX INP (forming, AM, machining sections) | out | extension deck sections (pure) |
-| AM build data (layer height, direction) | in | plan params; no external build-file import in scope (3MF / slice files: open question q5) |
+| Format                                         | Direction | Implementation                                                                            |
+| ---------------------------------------------- | --------- | ----------------------------------------------------------------------------------------- |
+| Compensation table                             | out       | JSON / CSV via `--save`; 07 sheet table column extension (V1)                             |
+| CalculiX INP (forming, AM, machining sections) | out       | extension deck sections (pure)                                                            |
+| AM build data (layer height, direction)        | in        | plan params; no external build-file import in scope (3MF / slice files: open question q5) |
 
 ## 7. CLI / MCP / UI surfaces
 
@@ -226,70 +255,72 @@ done only with an explicit `threshold` (no default — machine / material rules 
 
 ### 7.1 Stable codes (AF-11)
 
-| Code | Severity | When | Offending ids / path | Remediation |
-| ---- | -------- | ---- | -------------------- | ----------- |
-| `PRC_MATERIAL_INPUT_MISSING` | error | E or yield missing or without source | param path | give values with a source or an 08 record with E and the yield property |
-| `PRC_POISSON_MISSING` | error | plane strain without ν | `nu` | give ν |
-| `PRC_GEOMETRY_INVALID` | error | T or R ≤ 0, angle ∉ (0, 180] | param path | fix the geometry |
-| `PRC_BEND_ELASTIC` | warning | R_i ≥ E T/(2Y): bend does not yield | bend id | smaller radius or accept full springback |
-| `PRC_SPRINGBACK_LARGE` | warning | springback above the explicit threshold | bend id | consider FE route / coining |
-| `PRC_THRESHOLD_UNSET` | warning | no springback threshold given | — | give a company rule |
-| `PRC_MATERIAL_UNVERIFIED` | warning (not suppressible) | 08 values `unverified` | record id, property | use sourced values |
-| `PRC_NO_BENDS` | error | sheet part without bends / not a sheet part / only hems and sharp bends / malformed flat_pattern answer | id | — |
-| `PRC_UNIT_INVALID` | error | E or yield unit does not parse or is not a stress | param path | use MPa, GPa, Pa, psi |
-| `PRC_BEND_OUTSIDE_MODEL` | warning | hem or zero-radius bend: no pure-bending row | bend id | FE route or shop value |
-| `PRC_TARGET_UNREACHABLE` | warning | target below the search floor or bisection not converged (`reason`) | bend id | check target radius / units |
-| `PRC_RELAY_FAILED` | warning | `check_sheet_metal` rejected: 07 radius rules not checked | part id | run check_sheet_metal |
-| `PRC_SHEET_METAL_UNAVAILABLE` | error | 07 plugin not installed | — | install the sheet-metal plugin |
-| `PRC_BUILD_SETUP_INVALID` | error | build direction not unit, layer height ≤ 0, plate missing | param path | fix the set-up |
-| `PRC_LAYER_MESH_MISMATCH` | warning | empty layers (mesh coarser than layer height) | layer indices | refine in build direction or lump layers |
-| `PRC_INHERENT_STRAIN_SOURCE_MISSING` | error | `set_inherent_strain` without source | — | cite calibration or owner data |
-| `PRC_INHERENT_STRAIN_UNCALIBRATED` | warning | `calibrated: false` | analysis id | run `am_calibrate_inherent_strain` |
-| `PRC_RELEASE_UNSUPPORTED` | error | release step without determinate support | step | give 3-2-1 points |
-| `PRC_OVERHANG_THRESHOLD_UNSET` | warning | no threshold for `check_am_overhang` | — | give the machine / company rule with source |
-| `PRC_OVERHANG_BELOW_THRESHOLD` | fail | faces below the threshold without support | face ids, area | add supports or re-orient |
+| Code                                 | Severity                   | When                                                                                                            | Offending ids / path | Remediation                                                             |
+| ------------------------------------ | -------------------------- | --------------------------------------------------------------------------------------------------------------- | -------------------- | ----------------------------------------------------------------------- |
+| `PRC_MATERIAL_INPUT_MISSING`         | error                      | E or yield missing or without source                                                                            | param path           | give values with a source or an 08 record with E and the yield property |
+| `PRC_POISSON_MISSING`                | error                      | plane strain without ν                                                                                          | `nu`                 | give ν                                                                  |
+| `PRC_GEOMETRY_INVALID`               | error                      | T or R ≤ 0, angle ∉ (0, 180]                                                                                    | param path           | fix the geometry                                                        |
+| `PRC_BEND_ELASTIC`                   | warning                    | R_i ≥ E T/(2Y): bend does not yield                                                                             | bend id              | smaller radius or accept full springback                                |
+| `PRC_SPRINGBACK_LARGE`               | warning                    | springback above the explicit threshold                                                                         | bend id              | consider FE route / coining                                             |
+| `PRC_THRESHOLD_UNSET`                | warning                    | no springback threshold given                                                                                   | —                    | give a company rule                                                     |
+| `PRC_MATERIAL_UNVERIFIED`            | warning (not suppressible) | 08 values `unverified`                                                                                          | record id, property  | use sourced values                                                      |
+| `PRC_NO_BENDS`                       | error                      | sheet part without bends / not a sheet part / only hems and sharp bends / malformed flat_pattern answer         | id                   | —                                                                       |
+| `PRC_UNIT_INVALID`                   | error                      | E or yield unit does not parse or is not a stress                                                               | param path           | use MPa, GPa, Pa, psi                                                   |
+| `PRC_BEND_OUTSIDE_MODEL`             | warning                    | hem or zero-radius bend: no pure-bending row                                                                    | bend id              | FE route or shop value                                                  |
+| `PRC_TARGET_UNREACHABLE`             | warning                    | target below the search floor or bisection not converged (`reason`)                                             | bend id              | check target radius / units                                             |
+| `PRC_RELAY_FAILED`                   | warning                    | `check_sheet_metal` rejected: 07 radius rules not checked                                                       | part id              | run check_sheet_metal                                                   |
+| `PRC_SHEET_METAL_UNAVAILABLE`        | error                      | 07 plugin not installed                                                                                         | —                    | install the sheet-metal plugin                                          |
+| `PRC_BUILD_SETUP_INVALID`            | error                      | build direction not unit, layer height ≤ 0, plate missing                                                       | param path           | fix the set-up                                                          |
+| `PRC_LAYER_MESH_MISMATCH`            | warning                    | empty layers (mesh coarser than layer height)                                                                   | layer indices        | refine in build direction or lump layers                                |
+| `PRC_INHERENT_STRAIN_SOURCE_MISSING` | error                      | `set_inherent_strain` without source                                                                            | —                    | cite calibration or owner data                                          |
+| `PRC_INHERENT_STRAIN_UNCALIBRATED`   | warning                    | `calibrated: false`                                                                                             | analysis id          | run `am_calibrate_inherent_strain`                                      |
+| `PRC_RELEASE_UNSUPPORTED`            | error                      | release step without determinate support                                                                        | step                 | give 3-2-1 points                                                       |
+| `PRC_OVERHANG_THRESHOLD_UNSET`       | warning                    | no threshold for `check_am_overhang`                                                                            | —                    | give the machine / company rule with source                             |
+| `PRC_OVERHANG_BELOW_THRESHOLD`       | fail                       | faces below the threshold without support                                                                       | face ids, area       | add supports or re-orient                                               |
+| `PRC_OVERHANG_INPUT_INVALID`         | error                      | unknown / non-solid id, zero direction, bands not 0..90 increasing, threshold outside (0, 90] or without source | param path           | fix the input                                                           |
+| `PRC_REPORT_PARAMS_INVALID`          | error                      | `process_report` curvature request: < 3 probes, unknown probe, mixed components, < 3 positions                  | param path           | fix `curvature`                                                         |
 
 Relayed: 07 `FTR_BEND_RADIUS_BELOW_MIN`, `FTR_BEND_RADIUS_NO_TABLE_ROW`; PHY-05 `NLS_*`; PHY-06 `CNT_*`; 05 `FEA_*`.
 
 ### 7.2 Agent-first compliance
 
-| AF | Where |
-| -- | ----- |
-| AF-01…05 | registry commands with units; guide section; plans |
-| AF-10/12/13 | `SpringbackRow`, `process_report`, overhang data; deterministic |
-| AF-11 | §7.1 |
-| AF-20/21 | `check_process`, `check_am_overhang`; angles and areas as numbers, colour map optional |
-| AF-30/31 | 07 radius table relayed; no defaults for material, inherent strain, threshold |
-| AF-32/33/35/36 | `unverified`; `reviewRequired`; method + formula in `provenance`; summary |
-| AF-34 | release of compensation data via 09 PLM approval |
-| AF-40/41/42 | 05 transports; `--dry-run` |
+| AF             | Where                                                                                  |
+| -------------- | -------------------------------------------------------------------------------------- |
+| AF-01…05       | registry commands with units; guide section; plans                                     |
+| AF-10/12/13    | `SpringbackRow`, `process_report`, overhang data; deterministic                        |
+| AF-11          | §7.1                                                                                   |
+| AF-20/21       | `check_process`, `check_am_overhang`; angles and areas as numbers, colour map optional |
+| AF-30/31       | 07 radius table relayed; no defaults for material, inherent strain, threshold          |
+| AF-32/33/35/36 | `unverified`; `reviewRequired`; method + formula in `provenance`; summary              |
+| AF-34          | release of compensation data via 09 PLM approval                                       |
+| AF-40/41/42    | 05 transports; `--dry-run`                                                             |
 
 ## 8. Performance & robustness budgets
 
-| Budget | Target |
-| ------ | ------ |
-| `springback_compensation`, 50 bends | < 50 ms (pure) plus the 07 `flat_pattern` time |
-| `check_am_overhang`, 200k facets | < 500 ms |
+| Budget                                  | Target                                                  |
+| --------------------------------------- | ------------------------------------------------------- |
+| `springback_compensation`, 50 bends     | < 50 ms (pure) plus the 07 `flat_pattern` time          |
+| `check_am_overhang`, 200k facets        | < 500 ms                                                |
 | AM build, 200 lumped layers, 100k nodes | TBD — measure (one ccx step per layer; production gate) |
 
 ## 9. Test strategy
 
-| Layer | Tests | VC |
-| ----- | ----- | -- |
-| Unit | `springback.ts` (both paths), compensation, `layeredBeam.ts`, `overhang.ts` on hand-built facets; command happy / failure / pure; codes | 10, 20, 30 (analytic), 50–54 |
-| Integration (ccx) | pure-bending strip springback; layered beam with `*MODEL CHANGE`; carrier decision test | 11, 30, 31 |
-| Harness | PHY-00 `run_benchmarks` | A-grade |
-| Optional | AM-Bench AMB2018-01 reproduction after the data release is read | 40 |
+| Layer             | Tests                                                                                                                                   | VC                           |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
+| Unit              | `springback.ts` (both paths), compensation, `layeredBeam.ts`, `overhang.ts` on hand-built facets; command happy / failure / pure; codes | 10, 20, 30 (analytic), 50–54 |
+| Integration (ccx) | pure-bending strip springback; layered beam with `*MODEL CHANGE`; carrier decision test                                                 | 11, 30, 31                   |
+| Harness           | PHY-00 `run_benchmarks`                                                                                                                 | A-grade                      |
+| Optional          | AM-Bench AMB2018-01 reproduction after the data release is read                                                                         | 40                           |
 
 ## 10. Delivery plan
 
-| M | Content | Depends on | Effort |
-| - | ------- | ---------- | ------ |
-| M1 | `springback_calc`, `springback_compensation`, `check_process` (07 relay), codes, guide | 07 M3 (`flat_pattern`), 08 M2 | 1.5 w |
-| M2 | `check_am_overhang` | 01 KRN face details or tessellation | 1 w |
-| M3 (V1) | FE springback (end rotation, then tools) | PHY-05 M2, PHY-06 M2 | 2 w |
-| M4 (V1) | AM inherent strain build + release + `process_report` + calibration helper | PHY-05 M2, 05 transports | 3 w |
-| V2 | hardening springback, compensated flat pattern via 07, machining distortion | PHY-02 V1 | — |
+| M       | Content                                                                                | Depends on                          | Effort |
+| ------- | -------------------------------------------------------------------------------------- | ----------------------------------- | ------ |
+| M1      | `springback_calc`, `springback_compensation`, `check_process` (07 relay), codes, guide | 07 M3 (`flat_pattern`), 08 M2       | 1.5 w  |
+| M2      | `check_am_overhang`                                                                    | 01 KRN face details or tessellation | 1 w    |
+| M3 (V1) | FE springback (end rotation, then tools)                                               | PHY-05 M2, PHY-06 M2                | 2 w    |
+| M4 (V1) | AM inherent strain build + release + `process_report` + calibration helper             | PHY-05 M2, 05 transports            | 3 w    |
+| V2      | hardening springback, compensated flat pattern via 07, machining distortion            | PHY-02 V1                           | —      |
 
 ## 11. Open questions / decisions needed
 
@@ -316,20 +347,19 @@ Relayed: 07 `FTR_BEND_RADIUS_BELOW_MIN`, `FTR_BEND_RADIUS_NO_TABLE_ROW`; PHY-05 
 ## 13. As built (M1 sheet springback, M4 core, 2026-11)
 
 Built: M1 (`springback_calc`, `springback_compensation`, `check_process`, §13.3) and the additive-build lane of M4 (`am_build_setup`, `set_inherent_strain`, `add_release_step`, the deck, the per-phase results, the oracle and the real-ccx
-test). Not built (open): M2 `check_am_overhang`, M3 FE springback, M4 `process_report` and
-`am_calibrate_inherent_strain`, V2 machining distortion.
+test). Also built: M2 `check_am_overhang` and the M4 `process_report` (§13.4). Not built (open): M3 FE springback, `am_calibrate_inherent_strain`, V2 machining distortion.
 
-| Item | As built |
-| ---- | -------- |
-| Placement | plugin `cae` (toolset `analysis`), `packages/domain-cae/src/process/`; `AnalysisType` += `am_build_distortion` and `AnalysisCase.am?: AmBuildSettings` in core (`model/analysis.ts`, `model/am.ts`); no `@phys` package exists |
-| Commands | `am_build_setup` (direction, plate, supports, layer height; keeps strain and release steps), `set_inherent_strain` (exx, eyy, ezz in the build frame, `source` and `calibrated` mandatory), `add_release_step` (remove plate and / or supports once each, 3-2-1 points) |
-| Probes | not a parameter of `am_build_setup`: `add_result_probe` (u_x / u_y / u_z / u_mag) is reused; probe values are read per phase (`build`, then each release step name) |
-| Build frame | z = build direction, x = document X made orthogonal to z (document Y when the build is within 0.9 of X), y = z x x; written as `*ORIENTATION` (VC-PRC-31: the same bar built along X reproduces the curvatures) |
-| Layers | build parts = parts of the case besides plate and supports; elements binned by centroid height above the plate top, `(k-1) t <= h < k t`; empty layers are skipped and reported in the deck header; at most 500 non-empty layers |
-| Supports | plate and supports are present from the start and never strained (they are not built layer by layer: TR-PRC-21 for supports stays open) |
-| 3-2-1 | `support321`: P1 x y z, P2 the two axes orthogonal to the dominant axis of P1P2, P3 the axis of the largest component of (P1P2 / |P1P2|) x P1P3; always six independent rigid-body constraints (proved in the source, checked on 200 random triples); the deck snaps the points to the nearest nodes of the remaining parts and refuses shared nodes |
-| Codes | `PRC_CASE_TYPE`, `PRC_SOLVER_UNSUPPORTED`, `PRC_BUILD_SETUP_INVALID`, `PRC_BUILD_SETUP_MISSING`, `PRC_INHERENT_STRAIN_SOURCE_MISSING`, `PRC_INHERENT_STRAIN_INVALID`, `PRC_INHERENT_STRAIN_MISSING`, `PRC_INHERENT_STRAIN_UNCALIBRATED` (warning), `PRC_RELEASE_INVALID`, `PRC_RELEASE_UNSUPPORTED`, `PRC_LAYERS_TOO_MANY`, `PRC_LOADS_UNSUPPORTED`, `PRC_PART_NOT_BUILT`; with a mesh, `check_analysis` and the recorded results (`results.am.findings`) also report `PRC_LAYER_MESH_MISMATCH` (error: every empty geometric layer lies below the top one and its strain is lost; the deck header notes it too), `PRC_PROBE_ON_BUILT_NODE` (warning: the probe reads a node added with a later layer, 0.24 of the true curvature measured) and, with results, `PRC_LARGE_DEFLECTION` (warning: a phase moves more than 1 % of the largest mesh extent) |
-| Data | no inherent-strain table: the values and their `source` come from the caller, `calibrated: false` is a warning in `check_analysis` and in the command summary |
+| Item        | As built                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Placement   | plugin `cae` (toolset `analysis`), `packages/domain-cae/src/process/`; `AnalysisType` += `am_build_distortion` and `AnalysisCase.am?: AmBuildSettings` in core (`model/analysis.ts`, `model/am.ts`); no `@phys` package exists                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| Commands    | `am_build_setup` (direction, plate, supports, layer height; keeps strain and release steps), `set_inherent_strain` (exx, eyy, ezz in the build frame, `source` and `calibrated` mandatory), `add_release_step` (remove plate and / or supports once each, 3-2-1 points)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| Probes      | not a parameter of `am_build_setup`: `add_result_probe` (u_x / u_y / u_z / u_mag) is reused; probe values are read per phase (`build`, then each release step name)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| Build frame | z = build direction, x = document X made orthogonal to z (document Y when the build is within 0.9 of X), y = z x x; written as `*ORIENTATION` (VC-PRC-31: the same bar built along X reproduces the curvatures)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| Layers      | build parts = parts of the case besides plate and supports; elements binned by centroid height above the plate top, `(k-1) t <= h < k t`; empty layers are skipped and reported in the deck header; at most 500 non-empty layers                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| Supports    | plate and supports are present from the start and never strained (they are not built layer by layer: TR-PRC-21 for supports stays open)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| 3-2-1       | `support321`: P1 x y z, P2 the two axes orthogonal to the dominant axis of P1P2, P3 the axis of the largest component of (P1P2 /                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | P1P2 | ) x P1P3; always six independent rigid-body constraints (proved in the source, checked on 200 random triples); the deck snaps the points to the nearest nodes of the remaining parts and refuses shared nodes |
+| Codes       | `PRC_CASE_TYPE`, `PRC_SOLVER_UNSUPPORTED`, `PRC_BUILD_SETUP_INVALID`, `PRC_BUILD_SETUP_MISSING`, `PRC_INHERENT_STRAIN_SOURCE_MISSING`, `PRC_INHERENT_STRAIN_INVALID`, `PRC_INHERENT_STRAIN_MISSING`, `PRC_INHERENT_STRAIN_UNCALIBRATED` (warning), `PRC_RELEASE_INVALID`, `PRC_RELEASE_UNSUPPORTED`, `PRC_LAYERS_TOO_MANY`, `PRC_LOADS_UNSUPPORTED`, `PRC_PART_NOT_BUILT`; with a mesh, `check_analysis` and the recorded results (`results.am.findings`) also report `PRC_LAYER_MESH_MISMATCH` (error: every empty geometric layer lies below the top one and its strain is lost; the deck header notes it too), `PRC_PROBE_ON_BUILT_NODE` (warning: the probe reads a node added with a later layer, 0.24 of the true curvature measured) and, with results, `PRC_LARGE_DEFLECTION` (warning: a phase moves more than 1 % of the largest mesh extent) |
+| Data        | no inherent-strain table: the values and their `source` come from the caller, `calibrated: false` is a warning in `check_analysis` and in the command summary                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 
 ### 13.1 Carrier decision (VC-PRC-31), measured with CalculiX 2.21
 
@@ -361,23 +391,45 @@ the interface curvature after the build is 0.980 of the oracle, after the plate 
 Plugin `cae` (toolset `analysis`: a plugin has one toolset, the shared proposal of §2 for a `manufacturing` toolset is not built), `packages/domain-cae/src/process/`:
 `springback.ts` (pure numerics, `pow` rule: no `**` but literal squares), `springbackRows.ts` (rows), `bendMaterial.ts` (inputs), `sheetBends.ts` (07 read), one file per command.
 
-| Item | As built |
-| ---- | -------- |
-| `springback_calc` | `{ inputs: { thickness_mm, insideRadius_mm, angle_deg, E, yield, nu?, stressState } }`, or `material: { recordId, yieldProperty, at? }` instead of E and yield (both together is refused). `data` = the `SpringbackRow` fields (`u`, `regime`, `formedRadius`, `formedAngleDeg`, `springbackDeg`, `closedFormRatio` = 4u^3 - 3u + 1, `elasticLimitRadius`) + `inputs` (E, Y in MPa, nu, each with `source`), `method`, `warnings`, `unverified`, `reviewRequired`, `provenance`. An elastic bend: formed values `null`, warning `PRC_BEND_ELASTIC` |
-| `springback_compensation` | `{ id?, targets?, material: { thickness_mm?, E?, yield?, recordId?, yieldProperty?, at? }, nu?, stressState }`; `id` bends come ONLY from `execute('flat_pattern')` (formed radius = bend inside radius, formed angle = bend angle, rows keyed by bend id, thickness from the 07 rule when `thickness_mm` is absent; a different value is `PRC_GEOMETRY_INVALID`); `id` and `targets` may be combined. Rows: `toolRadius`, `toolAngleDeg`, `overbendDeg`, forward check `formedRadius` / `formedAngleDeg`. R_f(R_i) rises from 0 to infinity over u in (0, 1/2): every positive target above the bracket floor is reachable, so a target below the floor or one the bisection does not converge onto has null tool values, `regime: unreachable`, `reason` (`below_bracket` / `not_converged`) and `PRC_TARGET_UNREACHABLE` (never labelled elastic); every plastic row carries `sensitivity` κ = |d ln R_f / d ln Y| = 3u(2u+1)/((u+1)(1-2u)) at the solved tool u (a 1 % error of Y changes the formed radius by κ %; no warning, no threshold; the tool radius is NOT near E T/(2Y): a 192 mm target needs R_i 79.5 mm, κ 1.243). Hems (07 `hem` set) and zero-radius bends are not pure bends: they get no row and the warning `PRC_BEND_OUTSIDE_MODEL` with the bend id, the other bends are still computed; a part with only such bends is `PRC_NO_BENDS`. A malformed `flat_pattern` answer (no `lengthUnit`, a bend without id / angle / radius) is `PRC_NO_BENDS`, never skipped or defaulted |
-| `check_process` | `{ id, material, nu?, stressState, springbackThreshold?: { deg, source } }`; per bend the forward springback at the bend inside radius; findings `PRC_BEND_ELASTIC`, `PRC_SPRINGBACK_LARGE` (only with an explicit threshold), `PRC_THRESHOLD_UNSET`, `PRC_MATERIAL_UNVERIFIED`, and `FTR_BEND_RADIUS_BELOW_MIN` / `FTR_BEND_RADIUS_NO_TABLE_ROW` relayed (`relayed: true`) from `execute('check_sheet_metal')`; `status` pass / warn / fail |
-| Material | explicit `{ value, unit, source }` converted to MPa with `convertValue` (blank source, value <= 0: `PRC_MATERIAL_INPUT_MISSING`; unconvertible unit: `PRC_UNIT_INVALID`), or an 08 record read through `evaluate_property` (E and the named yield property in MPa, nu when present; `unverified` and its reasons echoed). No default for E, yield, nu or the threshold |
-| Codes added to §7.1 | `PRC_UNIT_INVALID` (error: a stress unit that does not parse or is not a stress), `PRC_BEND_OUTSIDE_MODEL`, `PRC_TARGET_UNREACHABLE`, `PRC_RELAY_FAILED` (warnings; the last when `check_sheet_metal` is rejected, quoting its code). `check_process` also refuses a `thickness_mm` that disagrees with the 07 rule, like compensation |
-| Not stored | the three commands are read-only queries: no record is added to the document, so there is no stored data to validate on load |
-| Isolated suite | `tests/unit/cae/process/sheetBends.test.ts` mocks the registry: `PRC_SHEET_METAL_UNAVAILABLE`, malformed answers, `PRC_RELAY_FAILED` |
+| Item                      | As built                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `springback_calc`         | `{ inputs: { thickness_mm, insideRadius_mm, angle_deg, E, yield, nu?, stressState } }`, or `material: { recordId, yieldProperty, at? }` instead of E and yield (both together is refused). `data` = the `SpringbackRow` fields (`u`, `regime`, `formedRadius`, `formedAngleDeg`, `springbackDeg`, `closedFormRatio` = 4u^3 - 3u + 1, `elasticLimitRadius`) + `inputs` (E, Y in MPa, nu, each with `source`), `method`, `warnings`, `unverified`, `reviewRequired`, `provenance`. An elastic bend: formed values `null`, warning `PRC_BEND_ELASTIC`                                                                                                                                                                                                                                                                                                                                                |
+| `springback_compensation` | `{ id?, targets?, material: { thickness_mm?, E?, yield?, recordId?, yieldProperty?, at? }, nu?, stressState }`; `id` bends come ONLY from `execute('flat_pattern')` (formed radius = bend inside radius, formed angle = bend angle, rows keyed by bend id, thickness from the 07 rule when `thickness_mm` is absent; a different value is `PRC_GEOMETRY_INVALID`); `id` and `targets` may be combined. Rows: `toolRadius`, `toolAngleDeg`, `overbendDeg`, forward check `formedRadius` / `formedAngleDeg`. R_f(R_i) rises from 0 to infinity over u in (0, 1/2): every positive target above the bracket floor is reachable, so a target below the floor or one the bisection does not converge onto has null tool values, `regime: unreachable`, `reason` (`below_bracket` / `not_converged`) and `PRC_TARGET_UNREACHABLE` (never labelled elastic); every plastic row carries `sensitivity` κ = | d ln R_f / d ln Y | = 3u(2u+1)/((u+1)(1-2u)) at the solved tool u (a 1 % error of Y changes the formed radius by κ %; no warning, no threshold; the tool radius is NOT near E T/(2Y): a 192 mm target needs R_i 79.5 mm, κ 1.243). Hems (07 `hem` set) and zero-radius bends are not pure bends: they get no row and the warning `PRC_BEND_OUTSIDE_MODEL` with the bend id, the other bends are still computed; a part with only such bends is `PRC_NO_BENDS`. A malformed `flat_pattern` answer (no `lengthUnit`, a bend without id / angle / radius) is `PRC_NO_BENDS`, never skipped or defaulted |
+| `check_process`           | `{ id, material, nu?, stressState, springbackThreshold?: { deg, source } }`; per bend the forward springback at the bend inside radius; findings `PRC_BEND_ELASTIC`, `PRC_SPRINGBACK_LARGE` (only with an explicit threshold), `PRC_THRESHOLD_UNSET`, `PRC_MATERIAL_UNVERIFIED`, and `FTR_BEND_RADIUS_BELOW_MIN` / `FTR_BEND_RADIUS_NO_TABLE_ROW` relayed (`relayed: true`) from `execute('check_sheet_metal')`; `status` pass / warn / fail                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| Material                  | explicit `{ value, unit, source }` converted to MPa with `convertValue` (blank source, value <= 0: `PRC_MATERIAL_INPUT_MISSING`; unconvertible unit: `PRC_UNIT_INVALID`), or an 08 record read through `evaluate_property` (E and the named yield property in MPa, nu when present; `unverified` and its reasons echoed). No default for E, yield, nu or the threshold                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| Codes added to §7.1       | `PRC_UNIT_INVALID` (error: a stress unit that does not parse or is not a stress), `PRC_BEND_OUTSIDE_MODEL`, `PRC_TARGET_UNREACHABLE`, `PRC_RELAY_FAILED` (warnings; the last when `check_sheet_metal` is rejected, quoting its code). `check_process` also refuses a `thickness_mm` that disagrees with the 07 rule, like compensation                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| Not stored                | the three commands are read-only queries: no record is added to the document, so there is no stored data to validate on load                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| Isolated suite            | `tests/unit/cae/process/sheetBends.test.ts` mocks the registry: `PRC_SHEET_METAL_UNAVAILABLE`, malformed answers, `PRC_RELAY_FAILED`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 
 Validation (`tests/unit/cae/process/springback.test.ts`, fixtures read from `validation/`, tolerance 1e-9 relative unless stated):
 
-| VC | Result |
-| -- | ------ |
-| VC-PRC-10.a / b | `plans/prc_springback_calc.query.json`: R_f 4.98697250834 mm, theta_f 87.0921711264 deg, R_i/R_f 0.9625078125 (closed form and moment-curvature agree to 1e-12 for u in 0.01..0.49; `springback_ratio.csv` all 51 rows) |
-| VC-PRC-10.c / d | plane strain nu 0.33: R_f 4.99260081439 mm; R_i = 192 mm: `regime: elastic`, `PRC_BEND_ELASTIC`, 191.9 mm plastic |
+| VC              | Result                                                                                                                                                                                                                                     |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| VC-PRC-10.a / b | `plans/prc_springback_calc.query.json`: R_f 4.98697250834 mm, theta_f 87.0921711264 deg, R_i/R_f 0.9625078125 (closed form and moment-curvature agree to 1e-12 for u in 0.01..0.49; `springback_ratio.csv` all 51 rows)                    |
+| VC-PRC-10.c / d | plane strain nu 0.33: R_f 4.99260081439 mm; R_i = 192 mm: `regime: elastic`, `PRC_BEND_ELASTIC`, 191.9 mm plastic                                                                                                                          |
 | VC-PRC-20.a / b | `plans/prc_springback_compensation.query.json`: tool R_i 4.62653839002 mm, 92.8768883175 deg; all five rows of `springback_compensation.csv`; the 07 bracket (T 1.6, R 4.8, 90 deg) reproduces the same tool values through `flat_pattern` |
-| VC-PRC-50 | 07 bracket with a radius-table row of 6 mm: `FTR_BEND_RADIUS_BELOW_MIN` relayed, status fail |
-| VC-PRC-51 | no yield / blank source / zero value / wrong unit / missing record property: `PRC_MATERIAL_INPUT_MISSING` / `PRC_UNIT_INVALID`; a `typical`-basis record: `unverified: true` |
-| VC-PRC-53 | every result `reviewRequired: true`, summary "Not approved: review required" |
+| VC-PRC-50       | 07 bracket with a radius-table row of 6 mm: `FTR_BEND_RADIUS_BELOW_MIN` relayed, status fail                                                                                                                                               |
+| VC-PRC-51       | no yield / blank source / zero value / wrong unit / missing record property: `PRC_MATERIAL_INPUT_MISSING` / `PRC_UNIT_INVALID`; a `typical`-basis record: `unverified: true`                                                               |
+| VC-PRC-53       | every result `reviewRequired: true`, summary "Not approved: review required"                                                                                                                                                               |
+
+### 13.4 M2 `check_am_overhang` and M4 `process_report` (2026-11)
+
+Plugin `cae` (toolset `analysis`), `packages/domain-cae/src/process/`: `overhang.ts` (pure angles, bands, per-group statistics), `overhangSource.ts` (exact or mesh surface), `overhangCommand.ts`, `curvature.ts` (quadratic least squares), `reportSections.ts`, `reportCommand.ts`.
+
+| Item              | As built                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Angle             | alpha = atan2(‖n × b‖, -n.b) in degrees for n.b < 0 (the angle to the build plate, 0 = ceiling, 90 = wall; atan2 keeps 1e-6 deg near the ceiling, acos does not). The TR-PRC-30 text "90 - angle(n, -b)" contradicted VC-PRC-54 (30 deg face -> 30) and FR-PRC-11 and is corrected                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| Kernel            | kernel-optional, not `requiresKernel`: with `ctx.kernel` and a solid whose topology is all planar the rows are the exact faces (`face:<index>` or the kernel name, `method: exact`); otherwise (no kernel, a curved face, an instance, `source: mesh`) the world triangles of the entity grouped by facet normal to 1e-6 (`normal:<n>`, `method: mesh`, `fallback` says why). The native kernel answers `tessellateFace` null, so curved exact faces are not read from the kernel                                                                                                                                                                                                                                                                                                             |
+| Params            | `{ id, buildDirection (any non-zero vector, normalised), bandsDeg? (0 first, 90 last, strictly increasing; default [0,15,30,45,60,90]), threshold? { downskinDeg in (0, 90], source }, source? auto / mesh, maxFaces? (default 100) }`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| Data              | `method`, `fallback`, `totalArea`, `downskinArea`, `bands[{ fromDeg, toDeg, area }]` (an edge angle belongs to the band above, 1e-9 deg slack), `faces[]` (min / max / mean angle, areas, normal, largest first), `facesTotal`, `belowThreshold { area, faceCount, faceIds }`, `findings`, `status` (pass / warn / fail), `reviewRequired`                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| Threshold         | explicit only: strictly below it is `PRC_OVERHANG_BELOW_THRESHOLD` (status fail, area and ids); without it `PRC_OVERHANG_THRESHOLD_UNSET` (warn) and the bands are still returned                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| Plate             | `plate { height, tolerance? }` (height = dot(point, b), tolerance at most 0.1 mm, checked in metres, default 1e-6 document units): a horizontal downward face is `onPlate` (area, ids; outside bands, `downskinArea` and the threshold) only when it is within tolerance of the plate top AND of the part's lowest level (a bridge or recess ceiling is never onPlate); without `plate` a flat bottom is a 0 deg ceiling. `process_report` passes, per built part, the top of the plate entity's oriented bounds along the build direction, only when the part's footprint (bounds projected orthogonally to b) lies inside the plate's; the plate footprint is approximated by its axis-aligned bounds. A face standing on a support is not recognised (support footprints are not modelled) |
+| `process_report`  | `{ analysisId, curvature? { probeIds >= 3 of one u_x / u_y / u_z, axis }, overhang? { threshold?, bandsDeg? } }` on an `am_build_distortion` case with a set-up: set-up echo, layer plan, `check_analysis` AM items, and (state solved, summary re-verified against the artifact, never recomputed otherwise) each stored phase (`build`, release steps) with maxima and probe values, `maxDistortion`, per-phase beam curvature kappa of u(s) = c0 + c1 s + kappa/2 s^2 with residual rms, and `check_am_overhang` of every built part along the case build direction composed through `execute`. Per-layer values are not stored (only the end of the build and the release steps are solved phases). `unverified` for a missing / uncalibrated strain                                      |
+| Not in the report | the sheet-bend commands (`springback_calc`, `check_process`) are per sheet part, not per AM case; they stay separate queries                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+
+| VC        | Result (`tests/unit/cae/process/overhang.test.ts`, `report.test.ts`)                                                                                                                                                                         |
+| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| VC-PRC-52 | no threshold: `PRC_OVERHANG_THRESHOLD_UNSET`, bands returned                                                                                                                                                                                 |
+| VC-PRC-54 | prism with faces at 45 / 30 / 0 deg to the plate (build +Y): angles 45 / 30 / 0 to 1e-6 deg, areas to 1e-9, on the mesh path and on the exact path (scripted kernel topology; the native-kernel run on a real OCC solid is not in this lane) |
+| analytic  | box tilted 30 deg: 30 / 60 deg faces of area 100; sphere lower hemisphere area 2 pi r^2 within 3 %, mean angle 1 rad; cone apex down: 45 deg, area pi r s within 1 %                                                                         |
+| curvature | parabola recovered to 1e-12 (curvature, slope, offset)                                                                                                                                                                                       |
