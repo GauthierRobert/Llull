@@ -32,7 +32,7 @@ describe('the library pinned in compare_bracket_materials_proposed.json is the b
     expect(wrong.summary).toMatch(/sha256|hash/i);
   });
 
-  it('runs with the seed registered: both candidates are excluded for missing values, nothing is ranked, the check passes on an empty selection', () => {
+  it('with the seed imported inline (same sha256): both candidates are excluded for missing E and Fty (Ti also density), nothing is ranked', () => {
     let doc = createEmptyDocument();
     for (const entry of plan) {
       const params = entry.command === 'import_material_library' ? { library: seed, sha256: entry.params['sha256'] } : entry.params;
@@ -41,10 +41,12 @@ describe('the library pinned in compare_bracket_materials_proposed.json is the b
       doc = result.document;
       if (entry.command === 'compare_materials') {
         const data = dataOf(result);
-        expect((data['ranking'] ?? data['results'] ?? []) as unknown[]).toEqual([]);
-        expect((data['excluded'] as { material: string; code: string }[]).map((row) => [row.material, row.code])).toEqual([
-          ['aa7075_t6', 'SEL_PROPERTY_MISSING'],
-          ['ti6al4v_annealed', 'SEL_PROPERTY_MISSING'],
+        expect(data['ranked']).toEqual([]);
+        expect(
+          (data['excluded'] as { material: string; code: string; missing: string[] }[]).map((row) => [row.material, row.code, row.missing]),
+        ).toEqual([
+          ['aa7075_t6', 'SEL_PROPERTY_MISSING', ['E', 'Fty']],
+          ['ti6al4v_annealed', 'SEL_PROPERTY_MISSING', ['E', 'density', 'Fty']],
         ]);
       }
     }

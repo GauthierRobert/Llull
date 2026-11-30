@@ -148,6 +148,12 @@ export function resolveCandidateProperty(
       analysed.error?.code ?? 'SEL_PROPERTY_MISSING',
     );
   const plyIds = (data as { provenance?: { inputs?: { plies?: readonly string[] } } } | undefined)?.provenance?.inputs?.plies ?? [];
+  if (layup.part !== undefined && plyIds.length === 0)
+    return refused(
+      'E',
+      `analyze_laminate named no plies for the stack of part '${layup.part}': the lamina cannot be verified`,
+      'SEL_PROPERTY_MISSING',
+    );
   const foreign = foreignPlyMaterials(doc, plyIds, laminaId);
   if (foreign.length > 0)
     return refused(

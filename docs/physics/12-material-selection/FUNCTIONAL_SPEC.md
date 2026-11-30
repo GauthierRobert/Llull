@@ -108,7 +108,7 @@ process selection, automatic material choice without a human decision on certifi
 ```bash
 llull search material index ; llull describe compare_materials substitute_material   # AF-01, AF-02
 llull material_index '{"materials":["aa7075_t6","ti6al4v_annealed"],"indices":["beam_stiffness","tie_strength"],"strengthProperty":"Fty"}' --doc part.llull.json --json
-# the shipped plan pins the bundled seed library and compares 2 candidates (aa7075_t6, ti6al4v_annealed); VC-SEL-13, 14, 16 need a plan with 4130 and CFRP
+# the shipped plan pins the bundled seed library and compares 2 candidates (aa7075_t6, ti6al4v_annealed); VC-SEL-13, 14, 16 need a plan with 4130 and CFRP; with the bundled seed it only demonstrates exclusions (E and Fty missing for both, density for Ti, nothing ranked) until the seed carries sourced E and Fty records (open item)
 llull run validation/plans/compare_bracket_materials_proposed.json --validate --doc part.llull.json
 llull run validation/plans/compare_bracket_materials_proposed.json --doc part.llull.json --json
 llull substitute_material '{"entityIds":["box-3.1"],"from":"aa7075_t6","to":"ti6al4v_annealed","designRule":"same_geometry","include":["mass","stiffness","margins"]}' --doc part.llull.json --json --save out/substitution.json

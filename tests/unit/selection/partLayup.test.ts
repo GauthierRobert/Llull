@@ -42,7 +42,7 @@ describe('layups read from a 06 composite part (FR-SEL-15)', () => {
     }
   });
 
-  it('names the plies of the stack in the provenance; at the pad edge Ex is stable over two runs and is not the base stack', () => {
+  it('names the plies of the stack in the provenance; at the pad edge Ex is stable over two runs and is neither the base stack nor the pad interior (ramp)', () => {
     const read = (): { e: number; provenance: string } => {
       const rows = dataOf(index({ T300_5208: { part, point: [200, 200, 0] } }))['results'] as Row[];
       const input = rows[0]?.inputs.find((entry) => entry.property === 'E');
@@ -53,6 +53,7 @@ describe('layups read from a 06 composite part (FR-SEL-15)', () => {
     expect(first.provenance).toMatch(/; plies ply-/);
     expect(first.e).toBeGreaterThan(0);
     expect(first.e).not.toBe(ex([50, 50, 0]));
+    expect(first.e).not.toBe(ex([300, 200, 0]));
   });
 
   it('refuses a stack of another lamina than the candidate lamina (SEL_LAYUP_MATERIAL_MISMATCH)', () => {
