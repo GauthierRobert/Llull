@@ -4,7 +4,7 @@
 import { useCallback, useState } from 'react';
 import type { CadDocument } from '@core/model/types';
 import { useDocumentWithoutSelection } from '@ui/store/useDocumentWithoutSelection';
-import { runFlightQuery } from '@ui/services/flightRun';
+import { runPhysicsCommand } from '@ui/services/physicsCommand';
 import { parseFlightReport, parseFlightRun, type FlightReportView, type FlightRunView } from './flightData';
 
 interface Outcome {
@@ -39,14 +39,17 @@ export function useFlightRun(): FlightRunState {
       const progress = (status: string): void => setOutcome((current) => ({ ...current, summary: status }));
       setOutcome({ ...IDLE, status: 'running', scenarioId, source });
       void (async () => {
-        const flown = await runFlightQuery('run_flight', { scenario: scenarioId, detail: 'poses' }, progress);
+        // both start now, on the same document (the worker job and the backend read it when asked): the verdict is of the run shown
+        const [flown, verdict] = await Promise.all([
+          runPhysicsCommand('run_flight', { scenario: scenarioId, detail: 'poses' }, progress),
+          runPhysicsCommand('flight_report', { scenario: scenarioId }),
+        ]);
         const run = parseFlightRun(flown.data);
-        const verdict = run === null ? null : await runFlightQuery('flight_report', { scenario: scenarioId }, progress);
         setOutcome({
           status: 'done',
           scenarioId,
           run,
-          report: verdict === null ? null : parseFlightReport(verdict.data),
+          report: run === null ? null : parseFlightReport(verdict.data),
           summary: flown.summary,
           source,
         });

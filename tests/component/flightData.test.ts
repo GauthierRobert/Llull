@@ -15,11 +15,19 @@ describe('flight panel data', () => {
     expect(run).toMatchObject({ scenarioId: 's', massKg: 2, saturationFraction: null, thrustToWeight: null, path: [], times: [] });
   });
 
-  it('keeps well-formed points only and drops malformed checks', () => {
+  it('keeps points index-aligned with the times: a malformed point holds the last valid one, a length mismatch drops the path', () => {
     const run = parseFlightRun({
       scenarioId: 's',
       vehicle: { bodyId: 'b' },
-      series: { positionM: [[1, 2, 3], [1, 2], 'x'] },
+      series: {
+        times: [0, 1, 2, 3],
+        positionM: [
+          [1, 2, 3],
+          [1, 2],
+          [null, 0, 0],
+          [4, 5, 6],
+        ],
+      },
       poses: {
         bodies: {
           b: {
@@ -31,8 +39,31 @@ describe('flight panel data', () => {
         },
       },
     });
-    expect(run?.positionM).toEqual([[1, 2, 3]]);
-    expect(run?.path).toEqual([[0, 0, 1]]);
+    expect(run?.positionM).toEqual([
+      [1, 2, 3],
+      [1, 2, 3],
+      [1, 2, 3],
+      [4, 5, 6],
+    ]);
+    expect(run?.path).toEqual([]);
+    const leading = parseFlightRun({
+      scenarioId: 's',
+      series: {
+        times: [0, 1],
+        positionM: [
+          [null, 0, 0],
+          [7, 8, 9],
+        ],
+      },
+    });
+    expect(leading?.positionM).toEqual([
+      [7, 8, 9],
+      [7, 8, 9],
+    ]);
+    expect(parseFlightRun({ scenarioId: 's', series: { times: [0], positionM: [['x']] } })?.positionM).toEqual([]);
+  });
+
+  it('drops malformed checks and tones the verdicts', () => {
     const report = parseFlightReport({ verdict: 'FAIL', checks: [{ name: 'a', status: 'FAIL', value: 1 }, { name: 3 }] });
     expect(report?.checks.map((check) => check.name)).toEqual(['a']);
     expect(verdictTone('FAIL')).toBe('bad');

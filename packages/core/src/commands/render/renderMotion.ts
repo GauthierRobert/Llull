@@ -59,7 +59,7 @@ function springEnds(doc: CadDocument, poses: Readonly<Record<string, BodyPoseAt>
  * @affects nothing — read-only; returns data { svg, width, height, view, duration, samples, frames[{ time, bodies{ id: { position, rotationDeg } }, springs?{ id: { a, b, length } } }], trace? }
  * @invariant frames are clipped to their cell (empty grid cells stay blank); the input document is never changed: frames render a copy whose rigid-body member entities are moved to the simulated pose
  * @invariant frames sit at the requested instants (interpolated between samples, shortest-arc per step): sampleRate must resolve less than pi of body rotation per sample step
- * @failure no physics engine, no rigid bodies, simulation refused or failed, times outside 0..duration, unknown trace body id, invalid camera -> no-op with the reason
+ * @failure no physics engine, no rigid bodies, simulation refused or failed, times outside 0..duration, unknown trace body id, invalid camera, with `flightScenario`: unknown or refused scenario (run_flight's reason, e.g. FLT_SCENARIO_UNKNOWN / FLT_DIVERGED), no run_flight registered, `times` past the flight duration -> no-op with the reason
  */
 export const renderMotion = defineCommand({
   name: 'render_motion',
@@ -75,7 +75,7 @@ export const renderMotion = defineCommand({
     '{ position (centre of mass, document units), rotationDeg (Euler XYZ degrees from the start pose) } } }] to read numbers. Frames show ' +
     'the requested instants exactly (poses are interpolated between recorded samples; data.frames[].time is the requested time). With the CLI, `llull render_motion … --save m.png` writes a PNG ' +
     'rasterized from data.svg (--save m.svg writes the SVG itself; if rasterizing fails the .svg is saved instead and the CLI reply shows data.svg as a short placeholder). Point springs (add_spring) are drawn as green zig-zag coils between their attachment points, which ride on their bodies ' +
-    '(data.frames[].springs gives the end points and length). Read-only; needs the physics engine like simulate_motion.',
+    '(data.frames[].springs gives the end points and length). `flightScenario` replays a flown scenario (define_flight_scenario, controller in the loop, as run_flight) instead of simulate_motion: the frames are the vehicle in flight over the scenario duration. Read-only; needs the physics engine like simulate_motion.',
   params: z.object({
     times: z
       .array(z.number().min(0))

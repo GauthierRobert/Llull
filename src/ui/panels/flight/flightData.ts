@@ -60,13 +60,24 @@ function vec3(value: unknown): Vec3 | null {
   return typeof x === 'number' && typeof y === 'number' && typeof z === 'number' ? [x, y, z] : null;
 }
 
+/**
+ * Points kept index-aligned with the samples: a malformed entry holds the last valid point (the first valid one before it), so a replay
+ * cursor never lands on another instant. No valid point at all gives an empty list.
+ */
 function vec3List(value: unknown): Vec3[] {
   if (!Array.isArray(value)) return [];
-  return value.flatMap((item): Vec3[] => {
-    const point = vec3(item);
-    return point === null ? [] : [point];
+  const parsed = value.map(vec3);
+  const first = parsed.find((point) => point !== null);
+  if (first === undefined || first === null) return [];
+  let held: Vec3 = first;
+  return parsed.map((point) => {
+    held = point ?? held;
+    return held;
   });
 }
+
+/** `list` when it has one point per sample time, else nothing to draw (a path out of step with the times would replay the wrong instants). */
+const alignedTo = (times: readonly number[], list: Vec3[]): Vec3[] => (list.length === times.length ? list : []);
 
 const numbers = (value: unknown): number[] =>
   Array.isArray(value) ? value.filter((item): item is number => typeof item === 'number') : [];
@@ -81,6 +92,7 @@ export function parseFlightRun(data: unknown): FlightRunView | null {
   const control = isRecord(data['control']) ? data['control'] : null;
   const series = record(data['series']);
   const poses = record(record(data['poses'])['bodies']);
+  const times = numbers(series['times']);
   return {
     scenarioId: data['scenarioId'],
     vehicleId,
@@ -97,11 +109,11 @@ export function parseFlightRun(data: unknown): FlightRunView | null {
     meanShaftPowerW: num(record(data['power'])['meanShaftPowerW']),
     unverified: data['unverified'] === true,
     warnings: strings(data['warnings']),
-    times: numbers(series['times']),
-    positionM: vec3List(series['positionM']),
-    setpointM: vec3List(series['setpointM']),
+    times,
+    positionM: alignedTo(times, vec3List(series['positionM'])),
+    setpointM: alignedTo(times, vec3List(series['setpointM'])),
     tiltDeg: numbers(series['tiltDeg']),
-    path: vec3List(record(poses[vehicleId])['position']),
+    path: alignedTo(times, vec3List(record(poses[vehicleId])['position'])),
   };
 }
 

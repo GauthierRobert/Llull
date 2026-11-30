@@ -1,16 +1,14 @@
-/** Body poses of a flown run (run_flight detail "poses"): the shape simulate_motion's `data.poses` has, so playback and render_motion read both. */
+/** Body poses of a recorded run (`data.poses` of simulate_motion detail "poses" and run_flight detail "poses"): centre of mass in document units + rotation from the start. */
 
+import type { SimulationTrace } from '@core/dynamics/physicsEngine';
 import type { Quaternion, Vec3 } from '@core/model/vectors';
-import type { FlightRun } from './flightRun';
 
-export interface FlightPoses {
+export interface TracePoses {
   readonly times: number[];
   readonly bodies: Record<string, { position: Vec3[]; orientation: Quaternion[] }>;
 }
 
-/** Centre-of-mass positions (document units, `metresPerUnit` metres each) and rotations from the start attitude of every recorded body. */
-export function flightPoses(run: FlightRun, metresPerUnit: number): FlightPoses {
-  const { trace } = run;
+export function posesOfTrace(trace: SimulationTrace, metresPerUnit: number): TracePoses {
   return {
     times: trace.times,
     bodies: Object.fromEntries(

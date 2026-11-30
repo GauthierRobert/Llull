@@ -3,6 +3,7 @@
  * and propeller torque / power / thrust, and self-checks (measured gear ratios) — plus optional series and body poses for playback.
  */
 
+import { posesOfTrace } from './posesOfTrace';
 import type { DynamicsModel } from '@core/model/dynamics';
 import { couplingsOf } from '@core/model/transmissions';
 import type { Vec3 } from '@core/model/vectors';
@@ -346,18 +347,7 @@ export function simulationData(
     ...(balance !== null ? { energy: balance.series } : {}),
   };
   if (run.detail === 'series') return { ...data, series };
-  const poses = {
-    times: trace.times,
-    bodies: Object.fromEntries(
-      Object.keys(trace.bodyPosition).map((id) => [
-        id,
-        {
-          position: seriesOf(trace.bodyPosition, id).map((p) => map3(p, (c) => c / run.metresPerUnit)),
-          orientation: seriesOf(trace.bodyOrientation, id),
-        },
-      ]),
-    ),
-  };
+  const poses = posesOfTrace(trace, run.metresPerUnit);
   return { ...data, series, poses };
 }
 

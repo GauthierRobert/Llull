@@ -6,7 +6,7 @@ import { codedRejection, report } from '@core/commands/noop';
 import type { CadDocument } from '@core/model/types';
 import { gciTriplet } from '@lib/convergence';
 import { toMetres } from '@core/model/units';
-import { flightPoses } from '../flight/flightPoses';
+import { posesOfTrace } from '../sim/posesOfTrace';
 import { flightMetrics, flightSeries, type FlightMetrics } from '../flight/flightMetrics';
 import { MAX_FLIGHT_STEPS, runFlight, type FlightRefusal, type FlightRun } from '../flight/flightRun';
 import { flightOf } from '../flight/model';
@@ -154,7 +154,7 @@ export const runFlightCommand = defineCommand({
     const data = {
       ...metrics,
       ...(withSeries ? { series: flightSeries(run) } : {}),
-      ...(params.detail === 'poses' ? { poses: flightPoses(run, toMetres(doc, 1)) } : {}),
+      ...(params.detail === 'poses' ? { poses: posesOfTrace(run.trace, toMetres(doc, 1)) } : {}),
     };
     return report(doc, `run_flight: '${params.scenario}' — ${metricsSummary(metrics)}`, data);
   },

@@ -15,4 +15,5 @@ define_flight_scenario hover body=frame controller=fc id=hover durationS=4
 
 check inspect_dynamics path=bodies.frame.massKg expect == mass
 check inspect_dynamics path=bodies.frame.fixed expect == false
-check inspect_dynamics path=mobility.dof expect >= 0
+check inspect_dynamics path=flight.scenarios.hover.durationS expect == 4
+check inspect_dynamics path=flight.controllers.fc.rotorIds.length expect == 4

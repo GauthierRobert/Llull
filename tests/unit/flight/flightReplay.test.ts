@@ -48,6 +48,18 @@ describe('flight replay', () => {
     expect(data.trace?.['frame']?.length).toBeGreaterThan(2);
   });
 
+  it('is deterministic (two poses runs are equal) and pure (render_motion leaves the document as it was)', () => {
+    const doc = flying();
+    const before = structuredClone(doc);
+    const first = execute(doc, 'run_flight', { scenario: 's', detail: 'poses', sampleRate: 20 }).data as { poses: Poses };
+    const second = execute(doc, 'run_flight', { scenario: 's', detail: 'poses', sampleRate: 20 }).data as { poses: Poses };
+    expect(second.poses).toEqual(first.poses);
+    const result = execute(doc, 'render_motion', { flightScenario: 's', frames: 2, width: 100, height: 80 });
+    expect(result.error).toBeUndefined();
+    expect(doc).toEqual(before);
+    expect(result.document).toEqual(before);
+  });
+
   it('refuses an unknown scenario with the run_flight reason and times past the flight', () => {
     const doc = flying();
     expectNoOp(execute(doc, 'render_motion', { flightScenario: 'ghost' }), doc, 'did not run');

@@ -9,8 +9,8 @@ import { localDispatch as localDispatchRaw } from '../helpers/storeTestHelpers';
 
 const flown = vi.hoisted(() => ({ calls: [] as { command: string; params: Record<string, unknown> }[], refuse: false }));
 
-vi.mock('@ui/services/flightRun', () => ({
-  runFlightQuery: (command: string, params: Record<string, unknown>): Promise<{ summary: string; data: unknown }> => {
+vi.mock('@ui/services/physicsCommand', () => ({
+  runPhysicsCommand: (command: string, params: Record<string, unknown>): Promise<{ summary: string; data: unknown }> => {
     flown.calls.push({ command, params });
     if (flown.refuse) return Promise.resolve({ summary: "run_flight rejected: FLT_SCENARIO_UNKNOWN 'hover'", data: undefined });
     if (command === 'flight_report')
