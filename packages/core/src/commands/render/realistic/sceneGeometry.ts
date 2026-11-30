@@ -9,7 +9,7 @@
 
 import type { CadDocument, Component, Entity, InstanceEntity, MeshData, Vec3 } from '../../../model/types';
 import { is3D } from '../../../model/types';
-import { resolveAppearance } from '../../../model/appearance';
+import { resolveAppearance, ruleAppearance } from '../../../model/appearance';
 import { isSheet } from '../../../model/curveKinds';
 import { DEFAULT_UV_SCALE, meshNormals, meshUvs } from '../../../geometry/meshUvs';
 import { localTriangles } from '../../../geometry/solidTriangles';
@@ -168,7 +168,7 @@ class GeometryBuilder {
     if (cached !== undefined) return cached;
     const base = this.baseOf(solid, inheritedMaterial, arrayColor);
     const material = base.materialId === undefined ? undefined : this.doc.materials[base.materialId];
-    const own = solid.appearance ?? inheritedLook;
+    const own = solid.appearance ?? ruleAppearance(this.doc.appearance?.rules, solid) ?? inheritedLook;
     const appearance = resolveAppearance(own === undefined ? {} : { appearance: own }, material);
     const uvScale = appearance?.uvScale ?? DEFAULT_UV_SCALE;
     const shapeKey = `${exactShapeKeyOf(solid)}|${uvScale}`;
@@ -253,7 +253,10 @@ class GeometryBuilder {
       const mesh = this.soupMesh(key, () => sheetTriangles(entity).map((t) => [t[0], t[1], t[2]] as Triangle), DEFAULT_UV_SCALE);
       const base = this.baseOf(entity, inheritedMaterial);
       const material = base.materialId === undefined ? undefined : this.doc.materials[base.materialId];
-      const look = resolveAppearance({ appearance: entity.appearance ?? inheritedLook }, material);
+      const look = resolveAppearance(
+        { appearance: entity.appearance ?? ruleAppearance(this.doc.appearance?.rules, entity) ?? inheritedLook },
+        material,
+      );
       if (mesh !== null) this.emit({ mesh, material: this.bank.materialOf(base, look) }, parent);
       return;
     }

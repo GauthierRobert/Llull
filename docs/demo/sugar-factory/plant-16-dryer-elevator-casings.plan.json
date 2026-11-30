@@ -1,0 +1,327 @@
+{
+  "actions": [
+    { "command": "delete_entities", "params": { "ids": ["box-697.1", "box-699.1"] } },
+    {
+      "command": "add_torus",
+      "params": { "ringRadius": 1360, "tubeRadius": 70, "position": [112150, 59000, 3600], "axis": [1, 0, 0], "color": "#3d4a57" }
+    },
+    {
+      "command": "add_torus",
+      "params": { "ringRadius": 1360, "tubeRadius": 70, "position": [119850, 59000, 3600], "axis": [1, 0, 0], "color": "#3d4a57" }
+    },
+    {
+      "command": "add_torus",
+      "params": { "ringRadius": 1310, "tubeRadius": 35, "position": [115000, 59000, 3600], "axis": [1, 0, 0], "color": "#9aa3ab" }
+    },
+    {
+      "command": "add_torus",
+      "params": { "ringRadius": 1310, "tubeRadius": 35, "position": [117000, 59000, 3600], "axis": [1, 0, 0], "color": "#9aa3ab" }
+    },
+    { "command": "add_box", "params": { "size": [600, 50, 600], "position": [112400.0, 57675.0, 3600.0], "color": "#3d4a57" } },
+    { "command": "add_box", "params": { "size": [600, 50, 600], "position": [119600.0, 57675.0, 3600.0], "color": "#3d4a57" } },
+    { "command": "add_box", "params": { "size": [1240, 60, 80], "position": [111500.0, 57480.0, 2400.0], "color": "#9aa3ab" } },
+    { "command": "add_box", "params": { "size": [1240, 60, 80], "position": [111500.0, 57480.0, 3600.0], "color": "#9aa3ab" } },
+    { "command": "add_box", "params": { "size": [1240, 60, 80], "position": [111500.0, 57480.0, 4800.0], "color": "#9aa3ab" } },
+    { "command": "add_box", "params": { "size": [1240, 60, 80], "position": [111500.0, 60520.0, 2400.0], "color": "#9aa3ab" } },
+    { "command": "add_box", "params": { "size": [1240, 60, 80], "position": [111500.0, 60520.0, 3600.0], "color": "#9aa3ab" } },
+    { "command": "add_box", "params": { "size": [1240, 60, 80], "position": [111500.0, 60520.0, 4800.0], "color": "#9aa3ab" } },
+    {
+      "command": "add_box",
+      "params": { "size": [700, 900, 1700], "position": [111100, 59000, 5600], "rotation": [0, 0.6, 0], "color": "#b8c2cc" },
+      "as": "fch"
+    },
+    { "command": "set_entity_name", "params": { "id": "$fch", "name": "DR-701 wet sugar feed chute" } },
+    {
+      "command": "add_box",
+      "params": { "size": [500, 500, 2200], "position": [120600.0, 59850.0, 6200.0], "color": "#b8c2cc" },
+      "as": "exd"
+    },
+    { "command": "set_entity_name", "params": { "id": "$exd", "name": "DR-701 exhaust air duct" } },
+    { "command": "add_box", "params": { "size": [500, 1200, 500], "position": [120600.0, 60200.0, 7050.0], "color": "#b8c2cc" } },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 320, "height": 800.0, "position": [120600.0, 61300.0, 8200.0], "color": "#b8c2cc" }
+    },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 650, "height": 1200.0, "position": [120600.0, 61300.0, 9000.0], "color": "#1f5fa8", "axis": [1.0, 0.0, 0.0] },
+      "as": "exf"
+    },
+    { "command": "set_entity_name", "params": { "id": "$exf", "name": "DR-701 exhaust fan" } },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 300, "height": 800.0, "position": [121600.0, 61300.0, 9000.0], "color": "#2c6e49", "axis": [1.0, 0.0, 0.0] }
+    },
+    { "command": "add_box", "params": { "size": [600, 600, 150], "position": [120600.0, 61300.0, 8675.0], "color": "#56708a" } },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 300, "height": 3850.0, "position": [120600.0, 61300.0, 11575.0], "color": "#b8c2cc" },
+      "as": "exs"
+    },
+    { "command": "set_entity_name", "params": { "id": "$exs", "name": "DR-701 exhaust stack" } },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 160, "height": 400.0, "position": [120600.0, 61300.0, 3200.0], "color": "#3d4a57", "axis": [0.0, 0.0, -1.0] }
+    },
+    { "command": "add_box", "params": { "size": [300, 300, 300], "position": [120600.0, 61300.0, 2850.0], "color": "#1f5fa8" } },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 120,
+        "height": 1063.0,
+        "position": [120600.0, 60900.0, 2350.0],
+        "color": "#b8c2cc",
+        "axis": [0.0, -0.752577, -0.658505]
+      }
+    },
+    { "command": "add_box", "params": { "size": [160, 160, 5600], "position": [119950.0, 60650.0, 2800.0], "color": "#56708a" } },
+    { "command": "add_box", "params": { "size": [160, 160, 5600], "position": [121250.0, 60650.0, 2800.0], "color": "#56708a" } },
+    { "command": "add_box", "params": { "size": [160, 160, 5600], "position": [119950.0, 61950.0, 2800.0], "color": "#56708a" } },
+    { "command": "add_box", "params": { "size": [160, 160, 5600], "position": [121250.0, 61950.0, 2800.0], "color": "#56708a" } },
+    { "command": "add_box", "params": { "size": [1400, 1400, 100], "position": [120600.0, 61300.0, 5650.0], "color": "#56708a" } },
+    { "command": "add_box", "params": { "size": [120, 3000, 80], "position": [120000.0, 59000.0, 5140.0], "color": "#9aa3ab" } },
+    { "command": "add_box", "params": { "size": [120, 3000, 80], "position": [121200.0, 59000.0, 5140.0], "color": "#9aa3ab" } },
+    {
+      "command": "add_box",
+      "params": { "size": [1400, 1300, 2200], "position": [121000.0, 56800.0, 1100.0], "color": "#b8c2cc" },
+      "as": "eb"
+    },
+    { "command": "set_entity_name", "params": { "id": "$eb", "name": "EL-701 elevator boot" } },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 60, "height": 400.0, "position": [120500.0, 57650.0, 1700.0], "color": "#3d4a57", "axis": [0.0, 1.0, 0.0] }
+    },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 60, "height": 400.0, "position": [121500.0, 57650.0, 1700.0], "color": "#3d4a57", "axis": [0.0, 1.0, 0.0] }
+    },
+    { "command": "add_box", "params": { "size": [1440, 1340, 100], "position": [121000.0, 56800.0, 2200.0], "color": "#9aa3ab" } },
+    {
+      "command": "add_box",
+      "params": { "size": [500, 700, 33600], "position": [120650.0, 56800.0, 19000.0], "color": "#b8c2cc" },
+      "as": "leg0"
+    },
+    { "command": "set_entity_name", "params": { "id": "$leg0", "name": "EL-701 elevator up leg" } },
+    {
+      "repeat": { "count": 13, "as": "i" },
+      "actions": [
+        { "command": "add_box", "params": { "size": [560, 760, 60], "position": [120650, 56800, "=4700+2500*i"], "color": "#9aa3ab" } }
+      ]
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [500, 700, 33600], "position": [121350.0, 56800.0, 19000.0], "color": "#b8c2cc" },
+      "as": "leg1"
+    },
+    { "command": "set_entity_name", "params": { "id": "$leg1", "name": "EL-701 elevator down leg" } },
+    {
+      "repeat": { "count": 13, "as": "i" },
+      "actions": [
+        { "command": "add_box", "params": { "size": [560, 760, 60], "position": [121350, 56800, "=4700+2500*i"], "color": "#9aa3ab" } }
+      ]
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [1500, 1200, 1600], "position": [121000.0, 56800.0, 36600.0], "color": "#b8c2cc" },
+      "as": "eh"
+    },
+    { "command": "set_entity_name", "params": { "id": "$eh", "name": "EL-701 elevator head" } },
+    {
+      "command": "revolve_profile",
+      "params": {
+        "profile": [
+          [0, -600],
+          [750, -600],
+          [750, 600],
+          [0, 600]
+        ],
+        "axis": "y",
+        "position": [121000, 56800, 37400],
+        "segments": 32,
+        "color": "#b8c2cc",
+        "angle": 3.141592653589793
+      }
+    },
+    { "command": "add_box", "params": { "size": [1540, 1240, 100], "position": [121000.0, 56800.0, 35800.0], "color": "#9aa3ab" } },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 120, "height": 700.0, "position": [121000.0, 55850.0, 37400.0], "color": "#3d4a57", "axis": [0.0, -1.0, 0.0] }
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [700, 700, 900], "position": [121000.0, 55150.0, 37400.0], "color": "#1f5fa8" },
+      "as": "ehd"
+    },
+    { "command": "set_entity_name", "params": { "id": "$ehd", "name": "EL-701 head drive gearbox" } },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 260, "height": 950.0, "position": [121825.0, 55150.0, 37400.0], "color": "#2c6e49", "axis": [1.0, 0.0, 0.0] }
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [3000, 2100, 60], "position": [121100.0, 55150.0, 35770.0], "color": "#a9b0b5" },
+      "as": "ehp"
+    },
+    { "command": "set_entity_name", "params": { "id": "$ehp", "name": "EL-701 head platform" } },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 24, "height": 1100.0, "position": [119600.0, 54100.0, 36350.0], "color": "#e1b12c" }
+    },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 24, "height": 1100.0, "position": [122600.0, 54100.0, 36350.0], "color": "#e1b12c" }
+    },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 24, "height": 1100.0, "position": [119600.0, 56100.0, 36350.0], "color": "#e1b12c" }
+    },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 24, "height": 1100.0, "position": [122600.0, 56100.0, 36350.0], "color": "#e1b12c" }
+    },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 24, "height": 3000.0, "position": [121100.0, 54100.0, 36900.0], "color": "#e1b12c", "axis": [1.0, 0.0, 0.0] }
+    },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 24, "height": 2000.0, "position": [119600.0, 55100.0, 36900.0], "color": "#e1b12c", "axis": [0.0, 1.0, 0.0] }
+    },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 24, "height": 2000.0, "position": [122600.0, 55100.0, 36900.0], "color": "#e1b12c", "axis": [0.0, 1.0, 0.0] }
+    },
+    { "command": "add_box", "params": { "size": [120, 1900, 840], "position": [119700.0, 55100.0, 35320.0], "color": "#56708a" } },
+    { "command": "add_box", "params": { "size": [120, 120, 840], "position": [119700.0, 54210.0, 35320.0], "color": "#56708a" } },
+    { "command": "add_box", "params": { "size": [120, 1900, 840], "position": [122500.0, 55100.0, 35320.0], "color": "#56708a" } },
+    { "command": "add_box", "params": { "size": [120, 120, 840], "position": [122500.0, 54210.0, 35320.0], "color": "#56708a" } },
+    {
+      "command": "add_box",
+      "params": { "size": [450, 3400, 400], "position": [121000, 58950, 36700], "rotation": [-0.24, 0, 0], "color": "#b8c2cc" },
+      "as": "esp"
+    },
+    { "command": "set_entity_name", "params": { "id": "$esp", "name": "EL-701 discharge spout" } },
+    { "command": "add_box", "params": { "size": [70, 10, 36900], "position": [122000.0, 56580.0, 18450.0], "color": "#a9b0b5" } },
+    { "command": "add_box", "params": { "size": [70, 10, 36900], "position": [122000.0, 57020.0, 18450.0], "color": "#a9b0b5" } },
+    {
+      "repeat": { "count": 22, "as": "i" },
+      "actions": [
+        {
+          "command": "add_torus",
+          "params": { "ringRadius": 380, "tubeRadius": 18, "position": [122330, 56800, "=2500+1500*i"], "color": "#a9b0b5" }
+        }
+      ]
+    },
+    { "command": "add_box", "params": { "size": [1000, 1200, 40], "position": [122400.0, 56800.0, 8980.0], "color": "#a9b0b5" } },
+    { "command": "add_box", "params": { "size": [1000, 1200, 40], "position": [122400.0, 56800.0, 17980.0], "color": "#a9b0b5" } },
+    { "command": "add_box", "params": { "size": [1000, 1200, 40], "position": [122400.0, 56800.0, 26980.0], "color": "#a9b0b5" } },
+    {
+      "repeat": { "count": 15, "as": "i" },
+      "actions": [
+        { "command": "add_box", "params": { "size": [100, 60, 13300], "position": ["=100300+600*i", -970, 15350], "color": "#9aa3ab" } }
+      ]
+    },
+    {
+      "repeat": { "count": 16, "as": "i" },
+      "actions": [
+        { "command": "add_box", "params": { "size": [60, 100, 20800], "position": [99970, "=-10500+600*i", 11500], "color": "#9aa3ab" } }
+      ]
+    },
+    {
+      "repeat": { "count": 15, "as": "i" },
+      "actions": [
+        { "command": "add_box", "params": { "size": [100, 60, 21800], "position": ["=100300+600*i", -11030, 11000], "color": "#9aa3ab" } }
+      ]
+    },
+    {
+      "repeat": { "count": 7, "as": "i" },
+      "actions": [
+        { "command": "add_box", "params": { "size": [120, 60, 13000], "position": ["=109400+600*i", -10530, 13500], "color": "#9aa3ab" } }
+      ]
+    },
+    { "command": "add_box", "params": { "size": [4200, 120, 240], "position": [111200.0, -10530.0, 9000.0], "color": "#56708a" } },
+    { "command": "add_box", "params": { "size": [4200, 120, 240], "position": [111200.0, -10530.0, 13500.0], "color": "#56708a" } },
+    { "command": "add_box", "params": { "size": [4200, 120, 240], "position": [111200.0, -10530.0, 17000.0], "color": "#56708a" } },
+    {
+      "repeat": { "count": 7, "as": "i" },
+      "actions": [
+        { "command": "add_box", "params": { "size": [120, 60, 13000], "position": ["=109400+600*i", -1470, 13500], "color": "#9aa3ab" } }
+      ]
+    },
+    { "command": "add_box", "params": { "size": [4200, 120, 240], "position": [111200.0, -1470.0, 9000.0], "color": "#56708a" } },
+    { "command": "add_box", "params": { "size": [4200, 120, 240], "position": [111200.0, -1470.0, 13500.0], "color": "#56708a" } },
+    { "command": "add_box", "params": { "size": [4200, 120, 240], "position": [111200.0, -1470.0, 17000.0], "color": "#56708a" } },
+    {
+      "repeat": { "count": 14, "as": "i" },
+      "actions": [
+        { "command": "add_box", "params": { "size": [60, 120, 8400], "position": [113330, "=-10200+650*i", 15800], "color": "#9aa3ab" } }
+      ]
+    },
+    { "command": "add_box", "params": { "size": [600, 50, 800], "position": [110300.0, -1445.0, 9500.0], "color": "#3d4a57" } },
+    { "command": "add_box", "params": { "size": [600, 50, 800], "position": [110300.0, -1445.0, 14000.0], "color": "#3d4a57" } },
+    { "command": "add_box", "params": { "size": [600, 50, 800], "position": [110300.0, -1445.0, 18500.0], "color": "#3d4a57" } },
+    { "command": "add_box", "params": { "size": [600, 50, 800], "position": [112300.0, -1445.0, 9500.0], "color": "#3d4a57" } },
+    { "command": "add_box", "params": { "size": [600, 50, 800], "position": [112300.0, -1445.0, 14000.0], "color": "#3d4a57" } },
+    { "command": "add_box", "params": { "size": [600, 50, 800], "position": [112300.0, -1445.0, 18500.0], "color": "#3d4a57" } },
+    {
+      "repeat": { "count": 6, "as": "i" },
+      "actions": [
+        { "command": "add_box", "params": { "size": [120, 60, 8000], "position": ["=113800+600*i", -10530, 7500], "color": "#9aa3ab" } }
+      ]
+    },
+    { "command": "add_box", "params": { "size": [120, 60, 8000], "position": [113800.0, -1470.0, 7500.0], "color": "#9aa3ab" } },
+    { "command": "add_box", "params": { "size": [120, 60, 8000], "position": [114000.0, -1470.0, 7500.0], "color": "#9aa3ab" } },
+    { "command": "add_box", "params": { "size": [120, 60, 8000], "position": [116500.0, -1470.0, 7500.0], "color": "#9aa3ab" } },
+    { "command": "add_box", "params": { "size": [120, 60, 8000], "position": [116800.0, -1470.0, 7500.0], "color": "#9aa3ab" } },
+    { "command": "add_box", "params": { "size": [3600, 120, 240], "position": [115300.0, -10530.0, 5500.0], "color": "#56708a" } },
+    { "command": "add_box", "params": { "size": [3600, 120, 240], "position": [115300.0, -1470.0, 5500.0], "color": "#56708a" } },
+    { "command": "add_box", "params": { "size": [3600, 120, 240], "position": [115300.0, -10530.0, 8500.0], "color": "#56708a" } },
+    { "command": "add_box", "params": { "size": [3600, 120, 240], "position": [115300.0, -1470.0, 8500.0], "color": "#56708a" } },
+    { "command": "add_box", "params": { "size": [600, 50, 800], "position": [114300.0, -10535.0, 9400.0], "color": "#3d4a57" } },
+    { "command": "add_box", "params": { "size": [600, 50, 800], "position": [116300.0, -10535.0, 9400.0], "color": "#3d4a57" } },
+    {
+      "command": "add_pyramid",
+      "params": {
+        "baseWidth": 3400,
+        "baseDepth": 7600,
+        "height": 1100,
+        "position": [115300, -6000, 3500],
+        "rotation": [3.141592653589793, 0, 0],
+        "color": "#b8c2cc"
+      },
+      "as": "ahh"
+    },
+    { "command": "set_entity_name", "params": { "id": "$ahh", "name": "B-801 air heater ash hopper" } },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 220, "height": 500.0, "position": [115300.0, -6000.0, 2150.0], "color": "#1f5fa8", "axis": [0.0, 0.0, -1.0] }
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [200, 6200, 2200], "position": [113400.0, -6000.0, 10500.0], "color": "#2b2f33" },
+      "as": "ej1"
+    },
+    { "command": "set_entity_name", "params": { "id": "$ej1", "name": "B-801 expansion joint, economiser to air heater" } },
+    { "command": "add_box", "params": { "size": [200, 3400, 3200], "position": [117250.0, -6000.0, 3500.0], "color": "#2b2f33" } },
+    { "command": "add_box", "params": { "size": [200, 2800, 2800], "position": [121150.0, -6000.0, 2600.0], "color": "#2b2f33" } },
+    { "command": "add_box", "params": { "size": [200, 7200, 2400], "position": [108800.0, -6000.0, 20600.0], "color": "#2b2f33" } },
+    {
+      "command": "apply_appearance",
+      "params": {
+        "appearance": "insulation_cladding",
+        "entityIds": ["box-545.1", "box-553.1", "box-554.1", "box-560.1", "box-561.1", "box-567.1", "box-571.1", "$ahh"]
+      }
+    },
+    {
+      "command": "apply_appearance",
+      "params": { "appearance": "insulation_cladding", "entityIds": ["cyl-674.1", "box-672.1", "box-689.1", "$exd", "$exs", "$fch"] }
+    },
+    {
+      "command": "apply_appearance",
+      "params": { "appearance": "galvanised", "entityIds": ["$eb", "$leg0", "$leg1", "$eh", "$esp", "$ehp"] }
+    },
+    { "command": "apply_appearance", "params": { "appearance": "painted", "entityIds": ["$exf", "$ehd"], "color": "#1f5fa8" } },
+    { "command": "apply_appearance", "params": { "appearance": "rubber", "entityIds": ["$ej1"], "color": "#2b2f33" } },
+    { "command": "check_clashes", "params": {} }
+  ]
+}

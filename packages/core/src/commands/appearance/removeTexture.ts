@@ -10,7 +10,7 @@ import { appearanceTextureIds, documentTextureBytes, textureOf } from './texture
 
 const COMMAND = 'remove_texture';
 
-/** What still references texture `id`: materials, entities (document and component) and the environment. */
+/** What still references texture `id`: materials, entities (document and component), appearance rules and the environment. */
 function textureUsers(doc: CadDocument, id: string): string[] {
   const users: string[] = [];
   const uses = (appearance: Parameters<typeof appearanceTextureIds>[0] | undefined): boolean =>
@@ -20,6 +20,7 @@ function textureUsers(doc: CadDocument, id: string): string[] {
   for (const [componentId, component] of Object.entries(doc.components))
     for (const [entityId, entity] of Object.entries(component.entities))
       if (uses(entity.appearance)) users.push(`component '${componentId}' entity '${entityId}'`);
+  for (const rule of doc.appearance?.rules ?? []) if (uses(rule.appearance)) users.push(`appearance rule '${rule.id}'`);
   const environment = doc.appearance?.environment;
   if (environment?.source === 'hdr' && environment.texture === id) users.push('the scene environment');
   return users;

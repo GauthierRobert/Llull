@@ -86,13 +86,15 @@ stay green.
 | pipe rack            | 28 / 28            | 28 / 28 | not run                         |
 | civil site           | 11 / 11            | 11 / 11 | not run                         |
 | physics benchmarks   | not run            | n/a     | not run                         |
-| plant rendered views | 6 / 6 (2026-11-29) | no flow | not run                         |
+| plant rendered views | 5 / 6 (2026-11-29) | no flow | not run                         |
 
 `plant-rendered-views` (RV1 V6, added 2026-11-28; `npm run production:scripted`, 28 calls on top of the pipe rack, 39 s): six views and
 twelve turntable frames issue as real pictures with full provenance (closest pair of views 2.8 / 255 apart, every frame in rotation
-order), and every plant element solid wears the library appearance of its category (`appearance-coverage`). Building geometry is derived,
-so `apply_appearance` / `assign_material` stay refused on it; the script gives the appearance to the elements with `set_element_appearance`
-(stored on the element, re-applied on regeneration and reload). It has no UI flow (the command is in the palette).
+order). `appearance-coverage` passed on 2026-11-29 (283 / 283 element solids) once `set_appearance_rule` reached plugin-generated
+geometry (one rule per element category). With the rack painted, the oracle compares colour, not luminance (a yellow member on a grey
+ground of equal luminance is not a blank picture). One known gap, `turntable` (11 / 12): the end-on frame 6 of the long, thin, painted
+rack is 3.38 / 255 from its neighbour and 3.25 from the quarter-turn frame, so the pixel-difference rotation test misses that frame
+although the frames are in order. It has no UI flow.
 
 Every acceptance criterion passes through the CLI backend calls and through the UI; `knownIssues` is empty
 for both drivers. The structure, equipment, lines, openings and stairs are modelled exactly; the

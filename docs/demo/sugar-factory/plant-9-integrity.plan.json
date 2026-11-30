@@ -1,0 +1,1660 @@
+{
+  "actions": [
+    {
+      "command": "delete_building_element",
+      "params": { "elementIds": ["ladder-2", "ladder-3", "ladder-4", "ladder-5", "ladder-6", "ladder-7", "ladder-8", "ladder-9"] }
+    },
+    {
+      "command": "update_access_platform",
+      "params": {
+        "assemblyId": "assembly-3",
+        "startAngleDeg": 290,
+        "sweepDeg": 320,
+        "railing": { "edges": ["outer"], "openings": [{ "from": 9826.9, "to": 10301.6, "gate": true }] }
+      }
+    },
+    {
+      "command": "add_railing",
+      "params": {
+        "path": [
+          [6916, 24484, 6500],
+          [7200, 23704, 6500]
+        ]
+      }
+    },
+    {
+      "command": "add_railing",
+      "params": {
+        "path": [
+          [5084, 24484, 6500],
+          [4800, 23704, 6500]
+        ]
+      }
+    },
+    {
+      "command": "add_ladder",
+      "params": { "base": [6000, 30914, 0], "facing": [0, -1], "attachTo": "assembly-3", "fallProtection": "cage", "exit": "through" }
+    },
+    {
+      "command": "update_access_platform",
+      "params": {
+        "assemblyId": "assembly-4",
+        "startAngleDeg": 20,
+        "sweepDeg": 320,
+        "railing": { "edges": ["outer"], "openings": [{ "from": 4167.7, "to": 4642.4, "gate": true }] }
+      }
+    },
+    {
+      "command": "add_railing",
+      "params": {
+        "path": [
+          [18516, 27916, 6500],
+          [19296, 28200, 6500]
+        ]
+      }
+    },
+    {
+      "command": "add_railing",
+      "params": {
+        "path": [
+          [18516, 26084, 6500],
+          [19296, 25800, 6500]
+        ]
+      }
+    },
+    {
+      "command": "add_ladder",
+      "params": { "base": [16000, 30914, 0], "facing": [0, -1], "attachTo": "assembly-4", "fallProtection": "cage", "exit": "through" }
+    },
+    {
+      "command": "update_access_platform",
+      "params": {
+        "assemblyId": "assembly-5",
+        "startAngleDeg": 20,
+        "sweepDeg": 320,
+        "railing": { "edges": ["outer"], "openings": [{ "from": 4167.7, "to": 4642.4, "gate": true }] }
+      }
+    },
+    {
+      "command": "add_railing",
+      "params": {
+        "path": [
+          [28516, 27916, 6500],
+          [29296, 28200, 6500]
+        ]
+      }
+    },
+    {
+      "command": "add_railing",
+      "params": {
+        "path": [
+          [28516, 26084, 6500],
+          [29296, 25800, 6500]
+        ]
+      }
+    },
+    {
+      "command": "add_ladder",
+      "params": { "base": [26000, 30914, 0], "facing": [0, -1], "attachTo": "assembly-5", "fallProtection": "cage", "exit": "through" }
+    },
+    {
+      "command": "update_access_platform",
+      "params": {
+        "assemblyId": "assembly-6",
+        "startAngleDeg": 20,
+        "sweepDeg": 320,
+        "railing": { "edges": ["outer"], "openings": [{ "from": 4167.7, "to": 4642.4, "gate": true }] }
+      }
+    },
+    {
+      "command": "add_railing",
+      "params": {
+        "path": [
+          [38516, 27916, 6500],
+          [39296, 28200, 6500]
+        ]
+      }
+    },
+    {
+      "command": "add_railing",
+      "params": {
+        "path": [
+          [38516, 26084, 6500],
+          [39296, 25800, 6500]
+        ]
+      }
+    },
+    {
+      "command": "add_ladder",
+      "params": { "base": [36000, 30914, 0], "facing": [0, -1], "attachTo": "assembly-6", "fallProtection": "cage", "exit": "through" }
+    },
+    {
+      "command": "update_access_platform",
+      "params": {
+        "assemblyId": "assembly-7",
+        "startAngleDeg": 20,
+        "sweepDeg": 320,
+        "railing": { "edges": ["outer"], "openings": [{ "from": 4167.7, "to": 4642.4, "gate": true }] }
+      }
+    },
+    {
+      "command": "add_railing",
+      "params": {
+        "path": [
+          [48516, 27916, 6500],
+          [49296, 28200, 6500]
+        ]
+      }
+    },
+    {
+      "command": "add_railing",
+      "params": {
+        "path": [
+          [48516, 26084, 6500],
+          [49296, 25800, 6500]
+        ]
+      }
+    },
+    {
+      "command": "add_ladder",
+      "params": { "base": [46000, 30914, 0], "facing": [0, -1], "attachTo": "assembly-7", "fallProtection": "cage", "exit": "through" }
+    },
+    {
+      "command": "update_access_platform",
+      "params": {
+        "assemblyId": "assembly-10",
+        "startAngleDeg": 168,
+        "sweepDeg": 24,
+        "railing": { "edges": ["outer"], "openings": [{ "from": 903.1, "to": 1377.8, "gate": true }] }
+      }
+    },
+    {
+      "command": "add_railing",
+      "params": {
+        "path": [
+          [-18602, 27978, 9000],
+          [-19218, 28109, 9000]
+        ]
+      }
+    },
+    {
+      "command": "add_railing",
+      "params": {
+        "path": [
+          [-18602, 26022, 9000],
+          [-19218, 25891, 9000]
+        ]
+      }
+    },
+    {
+      "command": "add_ladder",
+      "params": {
+        "base": [-19906, 27000, 0],
+        "facing": [1, 0],
+        "attachTo": "assembly-10",
+        "fallProtection": "ladder_safety_system",
+        "exit": "through"
+      }
+    },
+    {
+      "command": "update_access_platform",
+      "params": {
+        "assemblyId": "assembly-11",
+        "startAngleDeg": 78,
+        "sweepDeg": 24,
+        "railing": { "edges": ["outer"], "openings": [{ "from": 694, "to": 1168.7, "gate": true }] }
+      }
+    },
+    {
+      "command": "add_railing",
+      "params": {
+        "path": [
+          [64770, 30624, 9000],
+          [64901, 31240, 9000]
+        ]
+      }
+    },
+    {
+      "command": "add_railing",
+      "params": {
+        "path": [
+          [63230, 30624, 9000],
+          [63099, 31240, 9000]
+        ]
+      }
+    },
+    {
+      "command": "add_ladder",
+      "params": {
+        "base": [64000, 31906, 0],
+        "facing": [0, -1],
+        "attachTo": "assembly-11",
+        "fallProtection": "ladder_safety_system",
+        "exit": "through"
+      }
+    },
+    {
+      "command": "update_access_platform",
+      "params": {
+        "assemblyId": "assembly-12",
+        "startAngleDeg": 168,
+        "sweepDeg": 24,
+        "railing": { "edges": ["outer"], "openings": [{ "from": 589.5, "to": 1064.2, "gate": true }] }
+      }
+    },
+    {
+      "command": "add_railing",
+      "params": {
+        "path": [
+          [61865, -21334, 6000],
+          [61249, -21203, 6000]
+        ]
+      }
+    },
+    {
+      "command": "add_railing",
+      "params": {
+        "path": [
+          [61865, -22666, 6000],
+          [61249, -22797, 6000]
+        ]
+      }
+    },
+    {
+      "command": "add_ladder",
+      "params": { "base": [60594, -22000, 0], "facing": [1, 0], "attachTo": "assembly-12", "fallProtection": "cage", "exit": "through" }
+    },
+    {
+      "command": "add_railing",
+      "params": {
+        "path": [
+          [135588, 31967, 12000],
+          [136149, 31817, 12000]
+        ]
+      }
+    },
+    {
+      "command": "add_railing",
+      "params": {
+        "path": [
+          [135588, 36033, 12000],
+          [136149, 36183, 12000]
+        ]
+      }
+    },
+    {
+      "command": "update_access_platform",
+      "params": { "assemblyId": "assembly-13", "railing": { "edges": ["outer"], "openings": [{ "from": 1700, "to": 2780 }] } }
+    },
+    {
+      "command": "add_nozzle",
+      "params": {
+        "equipment": "E-301",
+        "mark": "N7",
+        "dn": 100,
+        "rating": "CL150",
+        "facing": "RF",
+        "location": { "on": "shell", "elevation": 400, "orientationDeg": 270 },
+        "projection": 2700,
+        "service": "exhaust condensate"
+      }
+    },
+    {
+      "command": "add_nozzle",
+      "params": {
+        "equipment": "T-811",
+        "mark": "N2",
+        "dn": 100,
+        "rating": "CL150",
+        "facing": "RF",
+        "location": { "on": "shell", "elevation": 5294, "orientationDeg": 0 },
+        "projection": 3500,
+        "service": "condensate return"
+      }
+    },
+    {
+      "command": "create_pipeline",
+      "params": {
+        "service": "CD",
+        "sequence": "8001",
+        "spec": "SUG150",
+        "dn": 100,
+        "from": "E-301",
+        "to": "T-811",
+        "designTempC": 130,
+        "designPressureBarG": 4,
+        "insulation": { "code": "H", "thickness": "fromSpec" }
+      },
+      "as": "cr"
+    },
+    {
+      "command": "route_pipe",
+      "params": {
+        "lineId": "$cr",
+        "from": { "portId": "E-301:N7" },
+        "to": { "portId": "T-811:N2" },
+        "legs": [
+          { "direction": "-X", "length": 1400 },
+          { "direction": "-Z", "length": 2900 },
+          { "direction": "-Y", "length": 37000 },
+          { "direction": "+X", "length": 63100 },
+          { "direction": "-Y", "length": 6500 },
+          { "direction": "+Z", "length": 4300 }
+        ],
+        "inline": [{ "type": "valveGate", "tag": "HV-8001", "at": { "leg": 0, "centreDistance": 700 } }]
+      },
+      "as": "rcr"
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "HEA100",
+        "role": "column",
+        "start": [1900, 25000, 0],
+        "end": [1900, 25000, 790],
+        "note": "pipe support post CD-8001"
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "HEA100",
+        "role": "column",
+        "start": [1900, 21000, 0],
+        "end": [1900, 21000, 790],
+        "note": "pipe support post CD-8001"
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "HEA100",
+        "role": "column",
+        "start": [1900, 18000, 0],
+        "end": [1900, 18000, 790],
+        "note": "pipe support post CD-8001"
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "HEA100",
+        "role": "column",
+        "start": [1900, 15000, 0],
+        "end": [1900, 15000, 790],
+        "note": "pipe support post CD-8001"
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "HEA100",
+        "role": "column",
+        "start": [1900, 11000, 0],
+        "end": [1900, 11000, 790],
+        "note": "pipe support post CD-8001"
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "HEA100",
+        "role": "column",
+        "start": [1900, 7000, 0],
+        "end": [1900, 7000, 790],
+        "note": "pipe support post CD-8001"
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "HEA100",
+        "role": "column",
+        "start": [1900, 3000, 0],
+        "end": [1900, 3000, 790],
+        "note": "pipe support post CD-8001"
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "HEA100",
+        "role": "column",
+        "start": [1900, -1000, 0],
+        "end": [1900, -1000, 790],
+        "note": "pipe support post CD-8001"
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "HEA100",
+        "role": "column",
+        "start": [1900, -5000, 0],
+        "end": [1900, -5000, 790],
+        "note": "pipe support post CD-8001"
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "HEA100",
+        "role": "column",
+        "start": [1900, -8500, 0],
+        "end": [1900, -8500, 790],
+        "note": "pipe support post CD-8001"
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "HEA100",
+        "role": "column",
+        "start": [3000, -10000, 0],
+        "end": [3000, -10000, 790],
+        "note": "pipe support post CD-8001"
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "HEA100",
+        "role": "column",
+        "start": [7000, -10000, 0],
+        "end": [7000, -10000, 790],
+        "note": "pipe support post CD-8001"
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "HEA100",
+        "role": "column",
+        "start": [11000, -10000, 0],
+        "end": [11000, -10000, 790],
+        "note": "pipe support post CD-8001"
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "HEA100",
+        "role": "column",
+        "start": [15000, -10000, 0],
+        "end": [15000, -10000, 790],
+        "note": "pipe support post CD-8001"
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "HEA100",
+        "role": "column",
+        "start": [19000, -10000, 0],
+        "end": [19000, -10000, 790],
+        "note": "pipe support post CD-8001"
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "HEA100",
+        "role": "column",
+        "start": [23000, -10000, 0],
+        "end": [23000, -10000, 790],
+        "note": "pipe support post CD-8001"
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "HEA100",
+        "role": "column",
+        "start": [27000, -10000, 0],
+        "end": [27000, -10000, 790],
+        "note": "pipe support post CD-8001"
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "HEA100",
+        "role": "column",
+        "start": [31000, -10000, 0],
+        "end": [31000, -10000, 790],
+        "note": "pipe support post CD-8001"
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "HEA100",
+        "role": "column",
+        "start": [35000, -10000, 0],
+        "end": [35000, -10000, 790],
+        "note": "pipe support post CD-8001"
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "HEA100",
+        "role": "column",
+        "start": [39000, -10000, 0],
+        "end": [39000, -10000, 790],
+        "note": "pipe support post CD-8001"
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "HEA100",
+        "role": "column",
+        "start": [43000, -10000, 0],
+        "end": [43000, -10000, 790],
+        "note": "pipe support post CD-8001"
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "HEA100",
+        "role": "column",
+        "start": [47000, -10000, 0],
+        "end": [47000, -10000, 790],
+        "note": "pipe support post CD-8001"
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "HEA100",
+        "role": "column",
+        "start": [51000, -10000, 0],
+        "end": [51000, -10000, 790],
+        "note": "pipe support post CD-8001"
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "HEA100",
+        "role": "column",
+        "start": [55000, -10000, 0],
+        "end": [55000, -10000, 790],
+        "note": "pipe support post CD-8001"
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "HEA100",
+        "role": "column",
+        "start": [59000, -10000, 0],
+        "end": [59000, -10000, 790],
+        "note": "pipe support post CD-8001"
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "HEA100",
+        "role": "column",
+        "start": [63000, -10000, 0],
+        "end": [63000, -10000, 790],
+        "note": "pipe support post CD-8001"
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "HEA100",
+        "role": "column",
+        "start": [65000, -11800, 0],
+        "end": [65000, -11800, 790],
+        "note": "pipe support post CD-8001"
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "HEA100",
+        "role": "column",
+        "start": [65000, -14600, 0],
+        "end": [65000, -14600, 790],
+        "note": "pipe support post CD-8001"
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "HEA100",
+        "role": "column",
+        "start": [1900, 27550, 0],
+        "end": [1900, 27550, 3000],
+        "note": "riser guide post CD-8001"
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "HEB160",
+        "role": "column",
+        "start": [65550, -16500, 0],
+        "end": [65550, -16500, 4000],
+        "note": "riser post CD-8001"
+      }
+    },
+    {
+      "command": "add_pipe_support",
+      "params": {
+        "runId": "$rcr",
+        "at": [
+          [1900, 25000, 1000],
+          [1900, 21000, 1000],
+          [1900, 18000, 1000],
+          [1900, 15000, 1000],
+          [1900, 11000, 1000],
+          [1900, 7000, 1000],
+          [1900, 3000, 1000],
+          [1900, -1000, 1000],
+          [1900, -5000, 1000],
+          [1900, -8500, 1000],
+          [3000, -10000, 1000],
+          [7000, -10000, 1000],
+          [11000, -10000, 1000],
+          [15000, -10000, 1000],
+          [19000, -10000, 1000],
+          [23000, -10000, 1000],
+          [27000, -10000, 1000],
+          [31000, -10000, 1000],
+          [35000, -10000, 1000],
+          [39000, -10000, 1000],
+          [43000, -10000, 1000],
+          [47000, -10000, 1000],
+          [51000, -10000, 1000],
+          [55000, -10000, 1000],
+          [59000, -10000, 1000],
+          [63000, -10000, 1000],
+          [65000, -11800, 1000],
+          [65000, -14600, 1000]
+        ],
+        "type": "shoe"
+      }
+    },
+    { "command": "add_pipe_support", "params": { "runId": "$rcr", "at": [[1900, 27000, 2450]], "type": "guide" } },
+    { "command": "add_pipe_support", "params": { "runId": "$rcr", "at": [[65000, -16500, 3150]], "type": "anchor" } },
+    { "command": "add_pid_nozzle", "params": { "equipment": "E-301", "subTag": "N7", "side": [-12, -32], "dn": 100 } },
+    {
+      "command": "add_pid_line",
+      "params": {
+        "sheet": "PID-301",
+        "from": { "tag": "E-301", "nozzle": "N7" },
+        "to": { "opc": "OPC-16", "targetSheet": "PID-811", "at": [240, 40] },
+        "dn": 100,
+        "pipingClass": "SUG150",
+        "fluidCode": "CD",
+        "lineNumber": "CD-8001-100",
+        "via": [[318, 40]]
+      },
+      "as": "pcr"
+    },
+    { "command": "add_pid_inline", "params": { "line": "$pcr", "at": [280, 40], "class": "GateValve", "tag": "HV-8001" } },
+    { "command": "add_pid_nozzle", "params": { "equipment": "T-811", "subTag": "N2", "side": [0, 25], "dn": 100 } },
+    {
+      "command": "add_pid_line",
+      "params": {
+        "sheet": "PID-811",
+        "from": { "opc": "OPC-16", "targetSheet": "PID-301", "at": [80, 310] },
+        "to": { "tag": "T-811", "nozzle": "N2" },
+        "dn": 100,
+        "pipingClass": "SUG150",
+        "fluidCode": "CD"
+      }
+    },
+    {
+      "command": "define_plant_class",
+      "params": { "name": "SugarProcessLine", "parent": "ProcessLine", "tagFormat": "{fluidCode}-{seq}-{nominalSize}" }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": { "provider": "pipeLine", "id": "line-1107.1" },
+        "className": "SugarProcessLine",
+        "hierarchy": "A3",
+        "tag": "JC-1001-300",
+        "tagFields": { "seq": "1001" },
+        "properties": { "from": "T-101", "to": "P-101A", "fluidCode": "JC", "nominalSize": 300, "spec": "SUG150" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": { "provider": "pipeLine", "id": "line-1109.1" },
+        "className": "SugarProcessLine",
+        "hierarchy": "A3",
+        "tag": "JC-1011-300",
+        "tagFields": { "seq": "1011" },
+        "properties": { "from": "JC-1001-300", "to": "P-101B", "fluidCode": "JC", "nominalSize": 300, "spec": "SUG150" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": { "provider": "pipeLine", "id": "line-1112.1" },
+        "className": "SugarProcessLine",
+        "hierarchy": "A3",
+        "tag": "JC-1002-250",
+        "tagFields": { "seq": "1002" },
+        "properties": { "from": "P-101A", "to": "E-301", "fluidCode": "JC", "nominalSize": 250, "spec": "SUG150" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": { "provider": "pipeLine", "id": "line-1114.1" },
+        "className": "SugarProcessLine",
+        "hierarchy": "A3",
+        "tag": "JC-1012-250",
+        "tagFields": { "seq": "1012" },
+        "properties": { "from": "P-101B", "to": "JC-1002-250", "fluidCode": "JC", "nominalSize": 250, "spec": "SUG150" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": { "provider": "pipeLine", "id": "line-1118.1" },
+        "className": "SugarProcessLine",
+        "hierarchy": "A3",
+        "tag": "JT-103-250",
+        "tagFields": { "seq": "103" },
+        "properties": { "from": "E-301", "to": "E-302", "fluidCode": "JT", "nominalSize": 250, "spec": "SUG150" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": { "provider": "pipeLine", "id": "line-1120.1" },
+        "className": "SugarProcessLine",
+        "hierarchy": "A3",
+        "tag": "JT-104-250",
+        "tagFields": { "seq": "104" },
+        "properties": { "from": "E-302", "to": "E-303", "fluidCode": "JT", "nominalSize": 250, "spec": "SUG150" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": { "provider": "pipeLine", "id": "line-1122.1" },
+        "className": "SugarProcessLine",
+        "hierarchy": "A3",
+        "tag": "JT-105-250",
+        "tagFields": { "seq": "105" },
+        "properties": { "from": "E-303", "to": "E-304", "fluidCode": "JT", "nominalSize": 250, "spec": "SUG150" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": { "provider": "pipeLine", "id": "line-1124.1" },
+        "className": "SugarProcessLine",
+        "hierarchy": "A3",
+        "tag": "JT-106-250",
+        "tagFields": { "seq": "106" },
+        "properties": { "from": "E-304", "to": "E-305", "fluidCode": "JT", "nominalSize": 250, "spec": "SUG150" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": { "provider": "pipeLine", "id": "line-1126.1" },
+        "className": "SugarProcessLine",
+        "hierarchy": "A3",
+        "tag": "SY-1007-150",
+        "tagFields": { "seq": "1007" },
+        "properties": { "from": "E-305", "to": "P-102A", "fluidCode": "SY", "nominalSize": 150, "spec": "SUG150" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": { "provider": "pipeLine", "id": "line-1128.1" },
+        "className": "SugarProcessLine",
+        "hierarchy": "A3",
+        "tag": "SY-1008-100",
+        "tagFields": { "seq": "1008" },
+        "properties": { "from": "P-102A", "to": "T-102", "fluidCode": "SY", "nominalSize": 100, "spec": "SUG150" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": { "provider": "pipeLine", "id": "line-1130.1" },
+        "className": "SugarProcessLine",
+        "hierarchy": "A2",
+        "tag": "JR-201-250",
+        "tagFields": { "seq": "201" },
+        "properties": { "from": "DF-101", "to": "P-201", "fluidCode": "JR", "nominalSize": 250, "spec": "SUG150" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": { "provider": "pipeLine", "id": "line-1133.1" },
+        "className": "SugarProcessLine",
+        "hierarchy": "A2",
+        "tag": "JR-301-200",
+        "tagFields": { "seq": "301" },
+        "properties": { "from": "P-201", "to": "DF-101", "fluidCode": "JR", "nominalSize": 200, "spec": "SUG150" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": { "provider": "pipeLine", "id": "line-1139.1" },
+        "className": "SugarProcessLine",
+        "hierarchy": "A2",
+        "tag": "JR-202-250",
+        "tagFields": { "seq": "202" },
+        "properties": { "from": "DF-101", "to": "P-202", "fluidCode": "JR", "nominalSize": 250, "spec": "SUG150" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": { "provider": "pipeLine", "id": "line-1142.1" },
+        "className": "SugarProcessLine",
+        "hierarchy": "A2",
+        "tag": "JR-302-200",
+        "tagFields": { "seq": "302" },
+        "properties": { "from": "P-202", "to": "DF-101", "fluidCode": "JR", "nominalSize": 200, "spec": "SUG150" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": { "provider": "pipeLine", "id": "line-1148.1" },
+        "className": "SugarProcessLine",
+        "hierarchy": "A2",
+        "tag": "JR-203-250",
+        "tagFields": { "seq": "203" },
+        "properties": { "from": "DF-101", "to": "P-203", "fluidCode": "JR", "nominalSize": 250, "spec": "SUG150" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": { "provider": "pipeLine", "id": "line-1151.1" },
+        "className": "SugarProcessLine",
+        "hierarchy": "A2",
+        "tag": "JR-303-200",
+        "tagFields": { "seq": "303" },
+        "properties": { "from": "P-203", "to": "DF-101", "fluidCode": "JR", "nominalSize": 200, "spec": "SUG150" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": { "provider": "pipeLine", "id": "line-1157.1" },
+        "className": "SugarProcessLine",
+        "hierarchy": "A2",
+        "tag": "JR-204-250",
+        "tagFields": { "seq": "204" },
+        "properties": { "from": "DF-101", "to": "P-204", "fluidCode": "JR", "nominalSize": 250, "spec": "SUG150" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": { "provider": "pipeLine", "id": "line-1160.1" },
+        "className": "SugarProcessLine",
+        "hierarchy": "A2",
+        "tag": "JR-304-200",
+        "tagFields": { "seq": "304" },
+        "properties": { "from": "P-204", "to": "DF-101", "fluidCode": "JR", "nominalSize": 200, "spec": "SUG150" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": { "provider": "pipeLine", "id": "line-1166.1" },
+        "className": "SugarProcessLine",
+        "hierarchy": "A2",
+        "tag": "JR-205-250",
+        "tagFields": { "seq": "205" },
+        "properties": { "from": "DF-101", "to": "P-205", "fluidCode": "JR", "nominalSize": 250, "spec": "SUG150" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": { "provider": "pipeLine", "id": "line-1169.1" },
+        "className": "SugarProcessLine",
+        "hierarchy": "A2",
+        "tag": "JR-305-200",
+        "tagFields": { "seq": "305" },
+        "properties": { "from": "P-205", "to": "DF-101", "fluidCode": "JR", "nominalSize": 200, "spec": "SUG150" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": { "provider": "pipeLine", "id": "line-1175.1" },
+        "className": "SugarProcessLine",
+        "hierarchy": "A2",
+        "tag": "JR-206-250",
+        "tagFields": { "seq": "206" },
+        "properties": { "from": "DF-101", "to": "P-206", "fluidCode": "JR", "nominalSize": 250, "spec": "SUG150" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": { "provider": "pipeLine", "id": "line-1178.1" },
+        "className": "SugarProcessLine",
+        "hierarchy": "A2",
+        "tag": "JR-306-200",
+        "tagFields": { "seq": "306" },
+        "properties": { "from": "P-206", "to": "DF-101", "fluidCode": "JR", "nominalSize": 200, "spec": "SUG150" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": { "provider": "pipeLine", "id": "line-1184.1" },
+        "className": "SugarProcessLine",
+        "hierarchy": "A2",
+        "tag": "JR-207-250",
+        "tagFields": { "seq": "207" },
+        "properties": { "from": "DF-101", "to": "P-207", "fluidCode": "JR", "nominalSize": 250, "spec": "SUG150" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": { "provider": "pipeLine", "id": "line-1187.1" },
+        "className": "SugarProcessLine",
+        "hierarchy": "A2",
+        "tag": "JR-307-200",
+        "tagFields": { "seq": "307" },
+        "properties": { "from": "P-207", "to": "DF-101", "fluidCode": "JR", "nominalSize": 200, "spec": "SUG150" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": { "provider": "pipeLine", "id": "line-1193.1" },
+        "className": "SugarProcessLine",
+        "hierarchy": "A2",
+        "tag": "JR-208-250",
+        "tagFields": { "seq": "208" },
+        "properties": { "from": "DF-101", "to": "P-208", "fluidCode": "JR", "nominalSize": 250, "spec": "SUG150" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": { "provider": "pipeLine", "id": "line-1196.1" },
+        "className": "SugarProcessLine",
+        "hierarchy": "A2",
+        "tag": "JR-308-200",
+        "tagFields": { "seq": "308" },
+        "properties": { "from": "P-208", "to": "DF-101", "fluidCode": "JR", "nominalSize": 200, "spec": "SUG150" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": { "provider": "pipeLine", "id": "line-1202.1" },
+        "className": "SugarProcessLine",
+        "hierarchy": "A2",
+        "tag": "JR-209-250",
+        "tagFields": { "seq": "209" },
+        "properties": { "from": "DF-101", "to": "P-209", "fluidCode": "JR", "nominalSize": 250, "spec": "SUG150" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": { "provider": "pipeLine", "id": "line-1205.1" },
+        "className": "SugarProcessLine",
+        "hierarchy": "A2",
+        "tag": "JR-309-200",
+        "tagFields": { "seq": "309" },
+        "properties": { "from": "P-209", "to": "DF-101", "fluidCode": "JR", "nominalSize": 200, "spec": "SUG150" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": { "provider": "pipeLine", "id": "line-1211.1" },
+        "className": "SugarProcessLine",
+        "hierarchy": "A2",
+        "tag": "JR-210-250",
+        "tagFields": { "seq": "210" },
+        "properties": { "from": "DF-101", "to": "P-210", "fluidCode": "JR", "nominalSize": 250, "spec": "SUG150" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": { "provider": "pipeLine", "id": "line-1214.1" },
+        "className": "SugarProcessLine",
+        "hierarchy": "A2",
+        "tag": "JR-310-200",
+        "tagFields": { "seq": "310" },
+        "properties": { "from": "P-210", "to": "DF-101", "fluidCode": "JR", "nominalSize": 200, "spec": "SUG150" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": { "provider": "pipeLine", "id": "line-1220.1" },
+        "className": "SugarProcessLine",
+        "hierarchy": "A2",
+        "tag": "JR-211-250",
+        "tagFields": { "seq": "211" },
+        "properties": { "from": "DF-101", "to": "P-211", "fluidCode": "JR", "nominalSize": 250, "spec": "SUG150" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": { "provider": "pipeLine", "id": "line-1223.1" },
+        "className": "SugarProcessLine",
+        "hierarchy": "A2",
+        "tag": "JR-311-200",
+        "tagFields": { "seq": "311" },
+        "properties": { "from": "P-211", "to": "DF-101", "fluidCode": "JR", "nominalSize": 200, "spec": "SUG150" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": { "provider": "pipeLine", "id": "line-1229.1" },
+        "className": "SugarProcessLine",
+        "hierarchy": "A2",
+        "tag": "JR-212-250",
+        "tagFields": { "seq": "212" },
+        "properties": { "from": "DF-101", "to": "P-212", "fluidCode": "JR", "nominalSize": 250, "spec": "SUG150" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": { "provider": "pipeLine", "id": "line-1232.1" },
+        "className": "SugarProcessLine",
+        "hierarchy": "A2",
+        "tag": "JR-312-200",
+        "tagFields": { "seq": "312" },
+        "properties": { "from": "P-212", "to": "DF-101", "fluidCode": "JR", "nominalSize": 200, "spec": "SUG150" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": { "provider": "pipeLine", "id": "line-1238.1" },
+        "className": "SugarProcessLine",
+        "hierarchy": "A2",
+        "tag": "JR-213-250",
+        "tagFields": { "seq": "213" },
+        "properties": { "from": "DF-101", "to": "P-213", "fluidCode": "JR", "nominalSize": 250, "spec": "SUG150" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": { "provider": "pipeLine", "id": "line-1241.1" },
+        "className": "SugarProcessLine",
+        "hierarchy": "A2",
+        "tag": "JR-313-200",
+        "tagFields": { "seq": "313" },
+        "properties": { "from": "P-213", "to": "DF-101", "fluidCode": "JR", "nominalSize": 200, "spec": "SUG150" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": { "provider": "pipeLine", "id": "line-1247.1" },
+        "className": "SugarProcessLine",
+        "hierarchy": "A2",
+        "tag": "JR-214-250",
+        "tagFields": { "seq": "214" },
+        "properties": { "from": "DF-101", "to": "P-214", "fluidCode": "JR", "nominalSize": 250, "spec": "SUG150" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": { "provider": "pipeLine", "id": "line-1250.1" },
+        "className": "SugarProcessLine",
+        "hierarchy": "A2",
+        "tag": "JR-314-200",
+        "tagFields": { "seq": "314" },
+        "properties": { "from": "P-214", "to": "DF-101", "fluidCode": "JR", "nominalSize": 200, "spec": "SUG150" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": { "provider": "pipeLine", "id": "line-1256.1" },
+        "className": "SugarProcessLine",
+        "hierarchy": "A8",
+        "tag": "LS-2001-300",
+        "tagFields": { "seq": "2001" },
+        "properties": { "from": "TG-801", "to": "E-301", "fluidCode": "LS", "nominalSize": 300, "spec": "SUG150" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": { "provider": "pipeLine", "id": "line-1259.1" },
+        "className": "SugarProcessLine",
+        "hierarchy": "A8",
+        "tag": "LS-2002-200",
+        "tagFields": { "seq": "2002" },
+        "properties": { "from": "LS-2001-300", "to": "E-301", "fluidCode": "LS", "nominalSize": 200, "spec": "SUG150" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": { "provider": "pipeLine", "id": "line-1261.1" },
+        "className": "SugarProcessLine",
+        "hierarchy": "A8",
+        "tag": "LS-2003-200",
+        "tagFields": { "seq": "2003" },
+        "properties": { "from": "LS-2001-300", "to": "H-201", "fluidCode": "LS", "nominalSize": 200, "spec": "SUG150" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": { "provider": "pipeLine", "id": "line-1264.1" },
+        "className": "SugarProcessLine",
+        "hierarchy": "A8",
+        "tag": "LS-2004-200",
+        "tagFields": { "seq": "2004" },
+        "properties": { "from": "LS-2001-300", "to": "H-202", "fluidCode": "LS", "nominalSize": 200, "spec": "SUG150" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": { "provider": "pipeLine", "id": "line-1293.1" },
+        "className": "SugarProcessLine",
+        "hierarchy": "A4",
+        "tag": "SY-4001-150",
+        "tagFields": { "seq": "4001" },
+        "properties": { "from": "T-102", "to": "P-401", "fluidCode": "SY", "nominalSize": 150, "spec": "SUG150" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": { "provider": "pipeLine", "id": "line-1295.1" },
+        "className": "SugarProcessLine",
+        "hierarchy": "A4",
+        "tag": "SY-4002-100",
+        "tagFields": { "seq": "4002" },
+        "properties": { "from": "P-401", "to": "VP-402", "fluidCode": "SY", "nominalSize": 100, "spec": "SUG150" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": { "provider": "pipeLine", "id": "line-1297.1" },
+        "className": "SugarProcessLine",
+        "hierarchy": "A4",
+        "tag": "SY-4003-100",
+        "tagFields": { "seq": "4003" },
+        "properties": { "from": "SY-4002-100", "to": "VP-401", "fluidCode": "SY", "nominalSize": 100, "spec": "SUG150" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": { "provider": "pipeLine", "id": "line-1300.1" },
+        "className": "SugarProcessLine",
+        "hierarchy": "A4",
+        "tag": "SY-4004-100",
+        "tagFields": { "seq": "4004" },
+        "properties": { "from": "SY-4002-100", "to": "VP-404", "fluidCode": "SY", "nominalSize": 100, "spec": "SUG150" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": { "provider": "pipeLine", "id": "line-1303.1" },
+        "className": "SugarProcessLine",
+        "hierarchy": "A4",
+        "tag": "SY-4005-100",
+        "tagFields": { "seq": "4005" },
+        "properties": { "from": "SY-4004-100", "to": "VP-403", "fluidCode": "SY", "nominalSize": 100, "spec": "SUG150" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": { "provider": "pipeLine", "id": "line-1312.1" },
+        "className": "SugarProcessLine",
+        "hierarchy": "A6",
+        "tag": "ML-5001-100",
+        "tagFields": { "seq": "5001" },
+        "properties": { "from": "CF-501", "to": "P-601", "fluidCode": "ML", "nominalSize": 100, "spec": "SUG150" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": { "provider": "pipeLine", "id": "line-1314.1" },
+        "className": "SugarProcessLine",
+        "hierarchy": "A6",
+        "tag": "ML-5002-100",
+        "tagFields": { "seq": "5002" },
+        "properties": { "from": "CF-502", "to": "ML-5001-100", "fluidCode": "ML", "nominalSize": 100, "spec": "SUG150" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": { "provider": "pipeLine", "id": "line-1316.1" },
+        "className": "SugarProcessLine",
+        "hierarchy": "A6",
+        "tag": "ML-5003-100",
+        "tagFields": { "seq": "5003" },
+        "properties": { "from": "CF-503", "to": "ML-5001-100", "fluidCode": "ML", "nominalSize": 100, "spec": "SUG150" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": { "provider": "pipeLine", "id": "line-1318.1" },
+        "className": "SugarProcessLine",
+        "hierarchy": "A6",
+        "tag": "ML-5004-100",
+        "tagFields": { "seq": "5004" },
+        "properties": { "from": "CF-504", "to": "ML-5001-100", "fluidCode": "ML", "nominalSize": 100, "spec": "SUG150" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": { "provider": "pipeLine", "id": "line-1320.1" },
+        "className": "SugarProcessLine",
+        "hierarchy": "A6",
+        "tag": "ML-5005-100",
+        "tagFields": { "seq": "5005" },
+        "properties": { "from": "CF-505", "to": "ML-5001-100", "fluidCode": "ML", "nominalSize": 100, "spec": "SUG150" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": { "provider": "pipeLine", "id": "line-1322.1" },
+        "className": "SugarProcessLine",
+        "hierarchy": "A6",
+        "tag": "ML-5006-100",
+        "tagFields": { "seq": "5006" },
+        "properties": { "from": "CF-506", "to": "ML-5001-100", "fluidCode": "ML", "nominalSize": 100, "spec": "SUG150" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": { "provider": "pipeLine", "id": "line-1324.1" },
+        "className": "SugarProcessLine",
+        "hierarchy": "A6",
+        "tag": "ML-5010-100",
+        "tagFields": { "seq": "5010" },
+        "properties": { "from": "P-601", "to": "T-601", "fluidCode": "ML", "nominalSize": 100, "spec": "SUG150" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": { "provider": "pipeLine", "id": "line-1331.1" },
+        "className": "SugarProcessLine",
+        "hierarchy": "A8",
+        "tag": "HS-8001-250",
+        "tagFields": { "seq": "8001" },
+        "properties": { "from": "B-801", "to": "TG-801", "fluidCode": "HS", "nominalSize": 250, "spec": "SUGHP" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": { "provider": "pipeLine", "id": "line-1657.1" },
+        "className": "SugarProcessLine",
+        "hierarchy": "A9",
+        "tag": "CWR-9001-300",
+        "tagFields": { "seq": "9001" },
+        "properties": { "from": "T-901", "to": "P-901A", "fluidCode": "CWR", "nominalSize": 300, "spec": "SUG150" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": { "provider": "pipeLine", "id": "line-1659.1" },
+        "className": "SugarProcessLine",
+        "hierarchy": "A9",
+        "tag": "CWR-9011-300",
+        "tagFields": { "seq": "9011" },
+        "properties": { "from": "CWR-9001-300", "to": "P-901B", "fluidCode": "CWR", "nominalSize": 300, "spec": "SUG150" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": { "provider": "pipeLine", "id": "line-1662.1" },
+        "className": "SugarProcessLine",
+        "hierarchy": "A9",
+        "tag": "CWR-9002-250",
+        "tagFields": { "seq": "9002" },
+        "properties": { "from": "P-901A", "to": "CT-901", "fluidCode": "CWR", "nominalSize": 250, "spec": "SUG150" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": { "provider": "pipeLine", "id": "line-1664.1" },
+        "className": "SugarProcessLine",
+        "hierarchy": "A9",
+        "tag": "CWR-9012-250",
+        "tagFields": { "seq": "9012" },
+        "properties": { "from": "P-901B", "to": "CWR-9002-250", "fluidCode": "CWR", "nominalSize": 250, "spec": "SUG150" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": { "provider": "pipeLine", "id": "line-1677.1" },
+        "className": "SugarProcessLine",
+        "hierarchy": "A9",
+        "tag": "CWS-9003-300",
+        "tagFields": { "seq": "9003" },
+        "properties": { "from": "CT-901", "to": "P-902A", "fluidCode": "CWS", "nominalSize": 300, "spec": "SUG150" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": { "provider": "pipeLine", "id": "line-1679.1" },
+        "className": "SugarProcessLine",
+        "hierarchy": "A9",
+        "tag": "CWS-9013-300",
+        "tagFields": { "seq": "9013" },
+        "properties": { "from": "CWS-9003-300", "to": "P-902B", "fluidCode": "CWS", "nominalSize": 300, "spec": "SUG150" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": { "provider": "pipeLine", "id": "line-1682.1" },
+        "className": "SugarProcessLine",
+        "hierarchy": "A9",
+        "tag": "CWS-9004-250",
+        "tagFields": { "seq": "9004" },
+        "properties": { "from": "P-902A", "to": "C-301", "fluidCode": "CWS", "nominalSize": 250, "spec": "SUG150" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": { "provider": "pipeLine", "id": "line-1684.1" },
+        "className": "SugarProcessLine",
+        "hierarchy": "A9",
+        "tag": "CWS-9014-250",
+        "tagFields": { "seq": "9014" },
+        "properties": { "from": "P-902B", "to": "CWS-9004-250", "fluidCode": "CWS", "nominalSize": 250, "spec": "SUG150" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": { "provider": "pipeLine", "id": "line-1742.1" },
+        "className": "SugarProcessLine",
+        "hierarchy": "A8",
+        "tag": "CD-8101-150",
+        "tagFields": { "seq": "8101" },
+        "properties": { "from": "T-811", "to": "P-811A", "fluidCode": "CD", "nominalSize": 150, "spec": "SUG150" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": { "provider": "pipeLine", "id": "line-1744.1" },
+        "className": "SugarProcessLine",
+        "hierarchy": "A8",
+        "tag": "CD-8111-150",
+        "tagFields": { "seq": "8111" },
+        "properties": { "from": "CD-8101-150", "to": "P-811B", "fluidCode": "CD", "nominalSize": 150, "spec": "SUG150" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": { "provider": "pipeLine", "id": "line-1747.1" },
+        "className": "SugarProcessLine",
+        "hierarchy": "A8",
+        "tag": "CD-8102-100",
+        "tagFields": { "seq": "8102" },
+        "properties": { "from": "P-811A", "to": "DA-811", "fluidCode": "CD", "nominalSize": 100, "spec": "SUG150" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": { "provider": "pipeLine", "id": "line-1749.1" },
+        "className": "SugarProcessLine",
+        "hierarchy": "A8",
+        "tag": "CD-8112-100",
+        "tagFields": { "seq": "8112" },
+        "properties": { "from": "P-811B", "to": "CD-8102-100", "fluidCode": "CD", "nominalSize": 100, "spec": "SUG150" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": { "provider": "pipeLine", "id": "line-1757.1" },
+        "className": "SugarProcessLine",
+        "hierarchy": "A8",
+        "tag": "BFW-8121-250",
+        "tagFields": { "seq": "8121" },
+        "properties": { "from": "DA-811", "to": "P-812A", "fluidCode": "BFW", "nominalSize": 250, "spec": "SUG150" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": { "provider": "pipeLine", "id": "line-1759.1" },
+        "className": "SugarProcessLine",
+        "hierarchy": "A8",
+        "tag": "BFW-8131-250",
+        "tagFields": { "seq": "8131" },
+        "properties": { "from": "BFW-8121-250", "to": "P-812B", "fluidCode": "BFW", "nominalSize": 250, "spec": "SUG150" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": { "provider": "pipeLine", "id": "line-1801.1" },
+        "className": "SugarProcessLine",
+        "hierarchy": "A8",
+        "tag": "LS-2011-200",
+        "tagFields": { "seq": "2011" },
+        "properties": { "from": "LS-2001-300", "to": "DA-811", "fluidCode": "LS", "nominalSize": 200, "spec": "SUG150" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": { "provider": "pipeLine", "id": "line-1827.1" },
+        "className": "SugarProcessLine",
+        "hierarchy": "A2",
+        "tag": "JH-2501-200",
+        "tagFields": { "seq": "2501" },
+        "properties": { "from": "H-203", "to": "T-252", "fluidCode": "JH", "nominalSize": 200, "spec": "SUG150" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": { "provider": "pipeLine", "id": "line-1829.1" },
+        "className": "SugarProcessLine",
+        "hierarchy": "A2",
+        "tag": "MOL-2511-50",
+        "tagFields": { "seq": "2511" },
+        "properties": { "from": "T-251", "to": "P-251", "fluidCode": "MOL", "nominalSize": 50, "spec": "SUG150" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": { "provider": "pipeLine", "id": "line-1831.1" },
+        "className": "SugarProcessLine",
+        "hierarchy": "A2",
+        "tag": "MOL-2512-50",
+        "tagFields": { "seq": "2512" },
+        "properties": { "from": "P-251", "to": "T-252", "fluidCode": "MOL", "nominalSize": 50, "spec": "SUG150" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": { "provider": "pipeLine", "id": "line-1836.1" },
+        "className": "SugarProcessLine",
+        "hierarchy": "A2",
+        "tag": "JL-2521-200",
+        "tagFields": { "seq": "2521" },
+        "properties": { "from": "T-252", "to": "P-252", "fluidCode": "JL", "nominalSize": 200, "spec": "SUG150" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": { "provider": "pipeLine", "id": "line-1838.1" },
+        "className": "SugarProcessLine",
+        "hierarchy": "A2",
+        "tag": "JL-2522-150",
+        "tagFields": { "seq": "2522" },
+        "properties": { "from": "P-252", "to": "SU-251", "fluidCode": "JL", "nominalSize": 150, "spec": "SUG150" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": { "provider": "pipeLine", "id": "line-1844.1" },
+        "className": "SugarProcessLine",
+        "hierarchy": "A2",
+        "tag": "JS-2531-200",
+        "tagFields": { "seq": "2531" },
+        "properties": { "from": "SU-251", "to": "BL-CL150", "fluidCode": "JS", "nominalSize": 200, "spec": "SUG150" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": "pipe-1",
+        "className": "SugarProcessLine",
+        "hierarchy": "A3",
+        "tag": "V-301-600",
+        "tagFields": { "seq": "301" },
+        "properties": { "from": "E-301", "to": "E-302", "fluidCode": "V", "nominalSize": 600, "spec": "PLAIN" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": "pipe-2",
+        "className": "SugarProcessLine",
+        "hierarchy": "A3",
+        "tag": "V-302-600",
+        "tagFields": { "seq": "302" },
+        "properties": { "from": "E-302", "to": "E-303", "fluidCode": "V", "nominalSize": 600, "spec": "PLAIN" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": "pipe-3",
+        "className": "SugarProcessLine",
+        "hierarchy": "A3",
+        "tag": "V-303-600",
+        "tagFields": { "seq": "303" },
+        "properties": { "from": "E-303", "to": "E-304", "fluidCode": "V", "nominalSize": 600, "spec": "PLAIN" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": "pipe-4",
+        "className": "SugarProcessLine",
+        "hierarchy": "A3",
+        "tag": "V-304-600",
+        "tagFields": { "seq": "304" },
+        "properties": { "from": "E-304", "to": "E-305", "fluidCode": "V", "nominalSize": 600, "spec": "PLAIN" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": "pipe-5",
+        "className": "SugarProcessLine",
+        "hierarchy": "A3",
+        "tag": "V-305-600",
+        "tagFields": { "seq": "305" },
+        "properties": { "from": "E-305", "to": "C-301", "fluidCode": "V", "nominalSize": 600, "spec": "PLAIN" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": "pipe-7",
+        "className": "SugarProcessLine",
+        "hierarchy": "A3",
+        "tag": "CW-306-600",
+        "tagFields": { "seq": "306" },
+        "properties": { "from": "C-301", "to": "T-901", "fluidCode": "CW", "nominalSize": 600, "spec": "PLAIN" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": "pipe-8",
+        "className": "SugarProcessLine",
+        "hierarchy": "A8",
+        "tag": "BFW-8122-100",
+        "tagFields": { "seq": "8122" },
+        "properties": { "from": "P-812A", "to": "B-801", "fluidCode": "BFW", "nominalSize": 100, "spec": "PLAIN" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": "pipe-9",
+        "className": "SugarProcessLine",
+        "hierarchy": "A8",
+        "tag": "BFW-8132-100",
+        "tagFields": { "seq": "8132" },
+        "properties": { "from": "P-812B", "to": "B-801", "fluidCode": "BFW", "nominalSize": 100, "spec": "PLAIN" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": { "provider": "pipeLine", "id": "$cr" },
+        "className": "SugarProcessLine",
+        "hierarchy": "A8",
+        "tag": "CD-8001-100",
+        "tagFields": { "seq": "8001" },
+        "properties": { "fluidCode": "CD", "nominalSize": 100, "spec": "SUG150" }
+      }
+    },
+    { "command": "number_welds", "params": { "lineIds": ["$cr"] } },
+    { "command": "check_pid", "params": {} },
+    { "command": "check_pid_3d", "params": {} },
+    { "command": "check_plant_data", "params": {} },
+    { "command": "check_access", "params": { "rulesets": ["iso_14122", "osha_1910"] } }
+  ]
+}

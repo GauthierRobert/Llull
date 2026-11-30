@@ -1,0 +1,3123 @@
+{
+  "actions": [
+    {
+      "command": "add_storage_tank",
+      "params": {
+        "tag": "T-901",
+        "name": "Barometric seal tank (hot well)",
+        "location": [54000, 45000],
+        "diameter": 6000,
+        "shellHeight": 4000,
+        "courses": [2000, 2000],
+        "roof": { "type": "cone", "slopeRatio": "1:12" },
+        "design": { "specificGravity": 1, "designLiquidLevel": 3500, "material": "A36M", "corrosionAllowance": 1.5 }
+      },
+      "as": "eq_T_901"
+    },
+    {
+      "command": "add_nozzle",
+      "params": {
+        "equipment": "T-901",
+        "mark": "N1",
+        "dn": 300,
+        "rating": "CL150",
+        "facing": "RF",
+        "location": { "on": "shell", "elevation": 694, "orientationDeg": 270 },
+        "projection": 3400,
+        "service": "hot water outlet"
+      }
+    },
+    {
+      "command": "add_nozzle",
+      "params": {
+        "equipment": "T-901",
+        "mark": "N2",
+        "dn": 600,
+        "rating": "CL150",
+        "facing": "RF",
+        "location": { "on": "free", "position": [0, 0, 4700], "direction": [0, 0, 1] },
+        "projection": 500,
+        "service": "barometric leg inlet"
+      }
+    },
+    {
+      "command": "add_nozzle",
+      "params": {
+        "equipment": "C-301",
+        "mark": "N3",
+        "dn": 250,
+        "rating": "CL150",
+        "facing": "RF",
+        "location": { "on": "shell", "elevation": 4500, "orientationDeg": 0 },
+        "projection": 2400,
+        "service": "injection water"
+      }
+    },
+    {
+      "command": "add_equipment",
+      "params": {
+        "name": "Cooling tower, 2 cells, induced draft (casing and basin)",
+        "mark": "CT-901",
+        "location": [54000, 61000],
+        "size": [20000, 10000, 9000],
+        "clearance": 0,
+        "weight": 0
+      },
+      "as": "eq_CT_901"
+    },
+    {
+      "command": "add_nozzle",
+      "params": {
+        "equipment": "CT-901",
+        "mark": "HW",
+        "dn": 250,
+        "rating": "CL150",
+        "facing": "RF",
+        "location": { "on": "free", "position": [-4800, -5300, 7000], "direction": [0, -1, 0] },
+        "projection": 300,
+        "service": "hot water distribution"
+      }
+    },
+    {
+      "command": "add_nozzle",
+      "params": {
+        "equipment": "CT-901",
+        "mark": "CW",
+        "dn": 300,
+        "rating": "CL150",
+        "facing": "RF",
+        "location": { "on": "free", "position": [5500, -5300, 700], "direction": [0, -1, 0] },
+        "projection": 300,
+        "service": "cold water basin outlet"
+      }
+    },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 3800, "height": 2600, "position": [49000, 61000, 10300], "color": "#8a96a3" },
+      "as": "sol1"
+    },
+    { "command": "set_entity_name", "params": { "id": "$sol1", "name": "CT-901 fan stack cell 1" } },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 300, "height": 1200, "position": [49000, 61000, 9600], "color": "#44566b" },
+      "as": "sol2"
+    },
+    { "command": "set_entity_name", "params": { "id": "$sol2", "name": "CT-901 fan gearbox cell 1" } },
+    { "command": "add_box", "params": { "size": [1400, 700, 700], "position": [51600, 61000, 9350], "color": "#2f6f9f" }, "as": "sol3" },
+    { "command": "set_entity_name", "params": { "id": "$sol3", "name": "CT-901 fan motor cell 1" } },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 3800, "height": 2600, "position": [59000, 61000, 10300], "color": "#8a96a3" },
+      "as": "sol4"
+    },
+    { "command": "set_entity_name", "params": { "id": "$sol4", "name": "CT-901 fan stack cell 2" } },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 300, "height": 1200, "position": [59000, 61000, 9600], "color": "#44566b" },
+      "as": "sol5"
+    },
+    { "command": "set_entity_name", "params": { "id": "$sol5", "name": "CT-901 fan gearbox cell 2" } },
+    { "command": "add_box", "params": { "size": [1400, 700, 700], "position": [61600, 61000, 9350], "color": "#2f6f9f" }, "as": "sol6" },
+    { "command": "set_entity_name", "params": { "id": "$sol6", "name": "CT-901 fan motor cell 2" } },
+    { "command": "add_box", "params": { "size": [20000, 200, 5200], "position": [54000, 66100, 3600], "color": "#b7c2cc" }, "as": "sol7" },
+    { "command": "set_entity_name", "params": { "id": "$sol7", "name": "CT-901 air inlet louvres north" } },
+    {
+      "command": "add_railing",
+      "params": {
+        "path": [
+          [44100, 56100, 9000],
+          [63900, 56100, 9000],
+          [63900, 65900, 9000],
+          [44100, 65900, 9000],
+          [44100, 56100, 9000]
+        ]
+      }
+    },
+    {
+      "command": "add_pump",
+      "params": {
+        "tag": "P-901A",
+        "name": "Hot water pump A (to cooling tower)",
+        "location": [46425, 45000],
+        "planRotationDeg": 180,
+        "angleConvention": "east_ccw",
+        "standard": "custom",
+        "rating": "CL150",
+        "api610Type": "OH1",
+        "envelope": { "a": 250, "f": 900, "h1": 550, "h2": 600, "suctionDn": 300, "dischargeDn": 250, "source": "vendor GA (demo)" },
+        "driver": { "length": 1500, "width": 800, "height": 900 },
+        "weightKg": 3200
+      },
+      "as": "eq_P_901A"
+    },
+    {
+      "command": "add_pump",
+      "params": {
+        "tag": "P-901B",
+        "name": "Hot water pump B (to cooling tower)",
+        "location": [46425, 48500],
+        "planRotationDeg": 180,
+        "angleConvention": "east_ccw",
+        "standard": "custom",
+        "rating": "CL150",
+        "api610Type": "OH1",
+        "envelope": { "a": 250, "f": 900, "h1": 550, "h2": 600, "suctionDn": 300, "dischargeDn": 250, "source": "vendor GA (demo)" },
+        "driver": { "length": 1500, "width": 800, "height": 900 },
+        "weightKg": 3200
+      },
+      "as": "eq_P_901B"
+    },
+    {
+      "command": "add_pump",
+      "params": {
+        "tag": "P-902A",
+        "name": "Injection water pump A (to barometric condenser)",
+        "location": [59500, 51000],
+        "planRotationDeg": -90,
+        "angleConvention": "east_ccw",
+        "standard": "custom",
+        "rating": "CL150",
+        "api610Type": "OH1",
+        "envelope": { "a": 250, "f": 900, "h1": 550, "h2": 600, "suctionDn": 300, "dischargeDn": 250, "source": "vendor GA (demo)" },
+        "driver": { "length": 1500, "width": 800, "height": 900 },
+        "weightKg": 3200
+      },
+      "as": "eq_P_902A"
+    },
+    {
+      "command": "add_pump",
+      "params": {
+        "tag": "P-902B",
+        "name": "Injection water pump B (to barometric condenser)",
+        "location": [62500, 51000],
+        "planRotationDeg": -90,
+        "angleConvention": "east_ccw",
+        "standard": "custom",
+        "rating": "CL150",
+        "api610Type": "OH1",
+        "envelope": { "a": 250, "f": 900, "h1": 550, "h2": 600, "suctionDn": 300, "dischargeDn": 250, "source": "vendor GA (demo)" },
+        "driver": { "length": 1500, "width": 800, "height": 900 },
+        "weightKg": 3200
+      },
+      "as": "eq_P_902B"
+    },
+    {
+      "command": "add_pipe_run",
+      "params": {
+        "points": [
+          [54000, 36000, 11800],
+          [54000, 36000, 7000],
+          [54000, 45000, 7000],
+          [54000, 45000, 4700]
+        ],
+        "diameter": 610,
+        "service": "barometric tail water",
+        "line": "CW-306-600",
+        "from": "C-301",
+        "to": "T-901"
+      }
+    },
+    {
+      "command": "create_pipeline",
+      "params": {
+        "service": "CWR",
+        "sequence": "9001",
+        "spec": "SUG150",
+        "dn": 300,
+        "from": "T-901",
+        "to": "P-901A/B",
+        "designTempC": 50,
+        "designPressureBarG": 4
+      },
+      "as": "h1"
+    },
+    {
+      "command": "route_pipe",
+      "params": {
+        "lineId": "$h1",
+        "from": { "portId": "T-901:N1" },
+        "to": { "portId": "P-901A:SUC" },
+        "inline": [{ "type": "valveGate", "tag": "HV-9001A", "at": { "leg": 0, "centreDistance": 2050 } }]
+      },
+      "as": "rh1"
+    },
+    {
+      "command": "create_pipeline",
+      "params": {
+        "service": "CWR",
+        "sequence": "9011",
+        "spec": "SUG150",
+        "dn": 300,
+        "from": "CWR-9001",
+        "to": "P-901B",
+        "designTempC": 50,
+        "designPressureBarG": 4
+      },
+      "as": "h1b"
+    },
+    {
+      "command": "add_branch",
+      "params": {
+        "runId": "$rh1",
+        "lineId": "$h1b",
+        "at": { "point": [49950, 45000, 700] },
+        "dn": 300,
+        "legs": [{ "direction": "+Y", "length": 3500 }],
+        "to": { "portId": "P-901B:SUC" }
+      },
+      "as": "rh1b"
+    },
+    {
+      "command": "insert_inline_component",
+      "params": { "runId": "$rh1b", "type": "valveGate", "tag": "HV-9001B", "at": { "leg": 1, "centreDistance": 1000 } }
+    },
+    {
+      "command": "create_pipeline",
+      "params": {
+        "service": "CWR",
+        "sequence": "9002",
+        "spec": "SUG150",
+        "dn": 250,
+        "from": "P-901A/B",
+        "to": "CT-901",
+        "designTempC": 50,
+        "designPressureBarG": 6
+      },
+      "as": "h2"
+    },
+    {
+      "command": "route_pipe",
+      "params": {
+        "lineId": "$h2",
+        "from": { "portId": "P-901A:DIS" },
+        "to": { "portId": "CT-901:HW" },
+        "legs": [
+          { "direction": "+Z", "length": 1500 },
+          { "direction": "+X", "length": 1650 },
+          { "direction": "+Z", "length": 4200 }
+        ],
+        "inline": [
+          { "type": "valveCheck", "tag": "CV-9002A", "at": { "leg": 2, "centreDistance": 1500 } },
+          { "type": "valveGate", "tag": "HV-9002A", "at": { "leg": 2, "centreDistance": 2600 } }
+        ]
+      },
+      "as": "rh2"
+    },
+    {
+      "command": "create_pipeline",
+      "params": {
+        "service": "CWR",
+        "sequence": "9012",
+        "spec": "SUG150",
+        "dn": 250,
+        "from": "P-901B",
+        "to": "CWR-9002",
+        "designTempC": 50,
+        "designPressureBarG": 6
+      },
+      "as": "h2b"
+    },
+    {
+      "command": "add_branch",
+      "params": {
+        "runId": "$rh2",
+        "lineId": "$h2b",
+        "at": { "point": [49200, 48500, 7000] },
+        "dn": 250,
+        "legs": [
+          { "direction": "-Z", "length": 4200 },
+          { "direction": "-X", "length": 1650 }
+        ],
+        "to": { "portId": "P-901B:DIS" }
+      },
+      "as": "rh2b"
+    },
+    {
+      "command": "insert_inline_component",
+      "params": { "runId": "$rh2b", "type": "valveGate", "tag": "HV-9002B", "at": { "leg": 0, "centreDistance": 1600 } }
+    },
+    {
+      "command": "insert_inline_component",
+      "params": { "runId": "$rh2b", "type": "valveCheck", "tag": "CV-9002B", "at": { "leg": 0, "centreDistance": 2700 } }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "HEB200",
+        "role": "column",
+        "start": [49200, 45600, 0],
+        "end": [49200, 45600, 6660],
+        "note": "pipe support post"
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "HEB200",
+        "role": "column",
+        "start": [49200, 49100, 0],
+        "end": [49200, 49100, 6660],
+        "note": "pipe support post"
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "HEB200",
+        "role": "column",
+        "start": [49200, 51500, 0],
+        "end": [49200, 51500, 6660],
+        "note": "pipe support post"
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "HEB200",
+        "role": "column",
+        "start": [49200, 54800, 0],
+        "end": [49200, 54800, 6660],
+        "note": "pipe support post"
+      }
+    },
+    {
+      "command": "add_pipe_support",
+      "params": {
+        "runId": "$rh2",
+        "at": [
+          [49200, 49100, 7000],
+          [49200, 51500, 7000],
+          [49200, 54800, 7000]
+        ],
+        "type": "shoe"
+      }
+    },
+    { "command": "add_pipe_support", "params": { "runId": "$rh2", "at": [[49200, 45000, 5000]], "type": "anchor" } },
+    { "command": "add_pipe_support", "params": { "runId": "$rh2b", "at": [[49200, 48500, 5000]], "type": "guide" } },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "HEB240",
+        "role": "column",
+        "start": [54000, 40500, 0],
+        "end": [54000, 40500, 6495],
+        "note": "pipe support post CW-306"
+      }
+    },
+    { "command": "add_pipe_support", "params": { "line": "CW-306-600", "at": [[54000, 40500, 7000]], "type": "shoe" } },
+    {
+      "command": "create_pipeline",
+      "params": {
+        "service": "CWS",
+        "sequence": "9003",
+        "spec": "SUG150",
+        "dn": 300,
+        "from": "CT-901",
+        "to": "P-902A/B",
+        "designTempC": 35,
+        "designPressureBarG": 4
+      },
+      "as": "c1"
+    },
+    {
+      "command": "route_pipe",
+      "params": {
+        "lineId": "$c1",
+        "from": { "portId": "CT-901:CW" },
+        "to": { "portId": "P-902A:SUC" },
+        "inline": [{ "type": "valveGate", "tag": "HV-9003A", "at": { "leg": 0, "centreDistance": 2100 } }]
+      },
+      "as": "rc1"
+    },
+    {
+      "command": "create_pipeline",
+      "params": {
+        "service": "CWS",
+        "sequence": "9013",
+        "spec": "SUG150",
+        "dn": 300,
+        "from": "CWS-9003",
+        "to": "P-902B",
+        "designTempC": 35,
+        "designPressureBarG": 4
+      },
+      "as": "c1b"
+    },
+    {
+      "command": "add_branch",
+      "params": {
+        "runId": "$rc1",
+        "lineId": "$c1b",
+        "at": { "point": [59500, 55050, 700] },
+        "dn": 300,
+        "legs": [{ "direction": "+X", "length": 3000 }],
+        "to": { "portId": "P-902B:SUC" }
+      },
+      "as": "rc1b"
+    },
+    {
+      "command": "insert_inline_component",
+      "params": { "runId": "$rc1b", "type": "valveGate", "tag": "HV-9003B", "at": { "leg": 1, "centreDistance": 1300 } }
+    },
+    {
+      "command": "create_pipeline",
+      "params": {
+        "service": "CWS",
+        "sequence": "9004",
+        "spec": "SUG150",
+        "dn": 250,
+        "from": "P-902A/B",
+        "to": "C-301",
+        "designTempC": 35,
+        "designPressureBarG": 6
+      },
+      "as": "c2"
+    },
+    {
+      "command": "route_pipe",
+      "params": {
+        "lineId": "$c2",
+        "from": { "portId": "P-902A:DIS" },
+        "to": { "portId": "C-301:N3" },
+        "legs": [
+          { "direction": "+Z", "length": 1500 },
+          { "direction": "-X", "length": 1500 },
+          { "direction": "+Z", "length": 6700 },
+          { "direction": "-Y", "length": 11325 },
+          { "direction": "+Z", "length": 8000 },
+          { "direction": "-X", "length": 4000 }
+        ],
+        "inline": [
+          { "type": "valveCheck", "tag": "CV-9004A", "at": { "leg": 2, "centreDistance": 1100 } },
+          { "type": "valveGate", "tag": "HV-9004A", "at": { "leg": 2, "centreDistance": 2200 } }
+        ]
+      },
+      "as": "rc2"
+    },
+    {
+      "command": "create_pipeline",
+      "params": {
+        "service": "CWS",
+        "sequence": "9014",
+        "spec": "SUG150",
+        "dn": 250,
+        "from": "P-902B",
+        "to": "CWS-9004",
+        "designTempC": 35,
+        "designPressureBarG": 6
+      },
+      "as": "c2b"
+    },
+    {
+      "command": "add_branch",
+      "params": {
+        "runId": "$rc2",
+        "lineId": "$c2b",
+        "at": { "point": [58000, 52125, 6000] },
+        "dn": 250,
+        "legs": [
+          { "direction": "+X", "length": 6000 },
+          { "direction": "-Z", "length": 3200 },
+          { "direction": "-X", "length": 1500 }
+        ],
+        "to": { "portId": "P-902B:DIS" }
+      },
+      "as": "rc2b"
+    },
+    {
+      "command": "insert_inline_component",
+      "params": { "runId": "$rc2b", "type": "valveGate", "tag": "HV-9004B", "at": { "leg": 1, "centreDistance": 1000 } }
+    },
+    {
+      "command": "insert_inline_component",
+      "params": { "runId": "$rc2b", "type": "valveCheck", "tag": "CV-9004B", "at": { "leg": 1, "centreDistance": 2200 } }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "HEB200",
+        "role": "column",
+        "start": [57400, 52125, 0],
+        "end": [57400, 52125, 9000],
+        "note": "riser guide post CWS-9004"
+      }
+    },
+    { "command": "add_pipe_support", "params": { "runId": "$rc2", "at": [[58000, 52125, 4500]], "type": "guide" } },
+    { "command": "add_pipe_support", "params": { "runId": "$rc2", "at": [[58000, 52125, 8000]], "type": "anchor" } },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "HEB200",
+        "role": "column",
+        "start": [61000, 52125, 0],
+        "end": [61000, 52125, 5663],
+        "note": "pipe support post"
+      }
+    },
+    { "command": "add_pipe_support", "params": { "runId": "$rc2b", "at": [[61000, 52125, 6000]], "type": "shoe" } },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "HEB200",
+        "role": "column",
+        "start": [64600, 52125, 0],
+        "end": [64600, 52125, 5600],
+        "note": "riser guide post CWS-9014"
+      }
+    },
+    { "command": "add_pipe_support", "params": { "runId": "$rc2b", "at": [[64000, 52125, 4400]], "type": "guide" } },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "HEB200",
+        "role": "column",
+        "start": [58000, 48500, 0],
+        "end": [58000, 48500, 9163],
+        "note": "pipe support post"
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "HEB200",
+        "role": "column",
+        "start": [58000, 44500, 0],
+        "end": [58000, 44500, 9163],
+        "note": "pipe support post"
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "HEB240",
+        "role": "column",
+        "start": [58600, 40800, 0],
+        "end": [58600, 40800, 18000],
+        "note": "riser guide post CWS-9004"
+      }
+    },
+    {
+      "command": "add_pipe_support",
+      "params": {
+        "runId": "$rc2",
+        "at": [
+          [58000, 48500, 9500],
+          [58000, 44500, 9500]
+        ],
+        "type": "shoe"
+      }
+    },
+    {
+      "command": "add_pipe_support",
+      "params": {
+        "runId": "$rc2",
+        "at": [
+          [58000, 40800, 12000],
+          [58000, 40800, 15500]
+        ],
+        "type": "guide"
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "HEB240",
+        "role": "column",
+        "start": [56000, 40800, 0],
+        "end": [56000, 40800, 17163],
+        "note": "pipe support post CWS-9004"
+      }
+    },
+    { "command": "add_pipe_support", "params": { "runId": "$rc2", "at": [[56000, 40800, 17500]], "type": "shoe" } },
+    {
+      "command": "add_level",
+      "params": { "name": "Deaerator deck", "elevation": 12000, "height": 4000, "makeActive": false },
+      "as": "dal"
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "HEB300",
+        "role": "column",
+        "start": [76000, -26500, 0],
+        "end": [76000, -26500, 11968],
+        "note": "deaerator structure"
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "HEB300",
+        "role": "column",
+        "start": [76000, -17500, 0],
+        "end": [76000, -17500, 11968],
+        "note": "deaerator structure"
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "HEB300",
+        "role": "column",
+        "start": [82000, -26500, 0],
+        "end": [82000, -26500, 11968],
+        "note": "deaerator structure"
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "HEB300",
+        "role": "column",
+        "start": [82000, -17500, 0],
+        "end": [82000, -17500, 11968],
+        "note": "deaerator structure"
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "HEB300",
+        "role": "column",
+        "start": [88000, -26500, 0],
+        "end": [88000, -26500, 11968],
+        "note": "deaerator structure"
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "HEB300",
+        "role": "column",
+        "start": [88000, -17500, 0],
+        "end": [88000, -17500, 11968],
+        "note": "deaerator structure"
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "IPE500",
+        "role": "beam",
+        "start": [76000, -26500, 11718],
+        "end": [82000, -26500, 11718],
+        "note": "deaerator structure"
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "IPE500",
+        "role": "beam",
+        "start": [82000, -26500, 11718],
+        "end": [88000, -26500, 11718],
+        "note": "deaerator structure"
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "IPE500",
+        "role": "beam",
+        "start": [76000, -17500, 11718],
+        "end": [82000, -17500, 11718],
+        "note": "deaerator structure"
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "IPE500",
+        "role": "beam",
+        "start": [82000, -17500, 11718],
+        "end": [88000, -17500, 11718],
+        "note": "deaerator structure"
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "IPE450",
+        "role": "beam",
+        "start": [76000, -26500, 11743],
+        "end": [76000, -17500, 11743],
+        "note": "deaerator structure"
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "IPE450",
+        "role": "beam",
+        "start": [79000, -26500, 11743],
+        "end": [79000, -17500, 11743],
+        "note": "deaerator structure"
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "IPE450",
+        "role": "beam",
+        "start": [82000, -26500, 11743],
+        "end": [82000, -17500, 11743],
+        "note": "deaerator structure"
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "IPE450",
+        "role": "beam",
+        "start": [85000, -26500, 11743],
+        "end": [85000, -17500, 11743],
+        "note": "deaerator structure"
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "IPE450",
+        "role": "beam",
+        "start": [88000, -26500, 11743],
+        "end": [88000, -17500, 11743],
+        "note": "deaerator structure"
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "CHS139.7x5",
+        "role": "brace",
+        "start": [76000, -26500, 0],
+        "end": [82000, -26500, 11718],
+        "note": "deaerator structure bracing"
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "CHS139.7x5",
+        "role": "brace",
+        "start": [82000, -26500, 0],
+        "end": [76000, -26500, 11718],
+        "note": "deaerator structure bracing"
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "CHS139.7x5",
+        "role": "brace",
+        "start": [76000, -17500, 0],
+        "end": [82000, -17500, 11718],
+        "note": "deaerator structure bracing"
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "CHS139.7x5",
+        "role": "brace",
+        "start": [82000, -17500, 0],
+        "end": [76000, -17500, 11718],
+        "note": "deaerator structure bracing"
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "CHS168.3x6.3",
+        "role": "brace",
+        "start": [76000, -26500, 0],
+        "end": [76000, -17500, 11743],
+        "note": "deaerator structure bracing"
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "CHS168.3x6.3",
+        "role": "brace",
+        "start": [76000, -17500, 0],
+        "end": [76000, -26500, 11743],
+        "note": "deaerator structure bracing"
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "CHS139.7x5",
+        "role": "brace",
+        "start": [88000, -26500, 6000],
+        "end": [88000, -22000, 11743],
+        "note": "deaerator structure bracing"
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "CHS139.7x5",
+        "role": "brace",
+        "start": [88000, -17500, 6000],
+        "end": [88000, -22000, 11743],
+        "note": "deaerator structure bracing"
+      }
+    },
+    {
+      "command": "add_grating",
+      "params": {
+        "gratingType": "19-W-4 1-1/4x3/16",
+        "bearingBarDirection": [1, 0],
+        "supportedBy": "beams",
+        "bounds": [
+          [76000, -26500],
+          [79000, -17500]
+        ],
+        "topOffset": 12000
+      },
+      "as": "gr1"
+    },
+    {
+      "command": "add_grating",
+      "params": {
+        "gratingType": "19-W-4 1-1/4x3/16",
+        "bearingBarDirection": [1, 0],
+        "supportedBy": "beams",
+        "bounds": [
+          [79000, -26500],
+          [82000, -22400]
+        ],
+        "topOffset": 12000
+      }
+    },
+    {
+      "command": "add_grating",
+      "params": {
+        "gratingType": "19-W-4 1-1/4x3/16",
+        "bearingBarDirection": [1, 0],
+        "supportedBy": "beams",
+        "bounds": [
+          [79000, -21600],
+          [82000, -17500]
+        ],
+        "topOffset": 12000
+      }
+    },
+    {
+      "command": "add_grating",
+      "params": {
+        "gratingType": "19-W-4 1-1/4x3/16",
+        "bearingBarDirection": [1, 0],
+        "supportedBy": "beams",
+        "bounds": [
+          [82000, -26500],
+          [88000, -17500]
+        ],
+        "topOffset": 12000
+      }
+    },
+    {
+      "command": "add_railing",
+      "params": {
+        "path": [
+          [76000, -17500, 12000],
+          [76000, -26500, 12000],
+          [88000, -26500, 12000],
+          [88000, -17500, 12000],
+          [77500, -17500, 12000]
+        ]
+      }
+    },
+    {
+      "command": "add_ladder",
+      "params": {
+        "base": [76750, -16900, 0],
+        "facing": [0, -1],
+        "attachTo": "$gr1",
+        "fallProtection": "ladder_safety_system",
+        "exit": "side_step"
+      }
+    },
+    {
+      "command": "add_vessel",
+      "params": {
+        "tag": "DA-811",
+        "name": "Deaerator with storage vessel",
+        "orientation": "horizontal",
+        "location": [82000, -22000],
+        "levelId": "$dal",
+        "insideDiameter": 2800,
+        "tangentLength": 9000,
+        "heads": { "left": { "type": "ellipsoidal", "ratio": 2 }, "right": { "type": "ellipsoidal", "ratio": 2 } },
+        "shellThickness": 16,
+        "corrosionAllowance": 1.5,
+        "support": { "type": "saddles", "stations": [1500, 7500], "width": 300, "axisElevation": 2000 },
+        "design": {
+          "pressure": { "value": 0.35, "unit": "MPa", "source": "demo design basis" },
+          "temperatureC": 150,
+          "material": "SA-516 Gr 70",
+          "allowableStress": { "value": 137.9, "unit": "MPa", "source": "ASME II-D Table 1A (user input)" },
+          "jointEfficiency": { "shell": 0.85, "heads": 0.85 },
+          "materialDensityKgM3": 7850
+        }
+      },
+      "as": "eq_DA_811"
+    },
+    {
+      "command": "add_nozzle",
+      "params": {
+        "equipment": "DA-811",
+        "mark": "N1",
+        "dn": 250,
+        "rating": "CL150",
+        "facing": "RF",
+        "location": { "on": "shell", "station": 3000, "orientationDeg": 180 },
+        "projection": 2200,
+        "service": "feed water outlet"
+      }
+    },
+    {
+      "command": "add_nozzle",
+      "params": {
+        "equipment": "DA-811",
+        "mark": "N2",
+        "dn": 100,
+        "rating": "CL150",
+        "facing": "RF",
+        "location": { "on": "head", "head": "left", "radialOffset": 0 },
+        "projection": 1300,
+        "service": "condensate inlet"
+      }
+    },
+    {
+      "command": "add_nozzle",
+      "params": {
+        "equipment": "DA-811",
+        "mark": "N3",
+        "dn": 200,
+        "rating": "CL150",
+        "facing": "RF",
+        "location": { "on": "shell", "station": 8000, "orientationDeg": 0 },
+        "projection": 2000,
+        "service": "LP steam inlet"
+      }
+    },
+    {
+      "command": "add_storage_tank",
+      "params": {
+        "tag": "T-811",
+        "name": "Condensate tank",
+        "location": [65000, -22000],
+        "diameter": 6000,
+        "shellHeight": 6000,
+        "courses": [2000, 2000, 2000],
+        "roof": { "type": "cone", "slopeRatio": "1:12" },
+        "design": { "specificGravity": 1, "designLiquidLevel": 5500, "material": "A36M", "corrosionAllowance": 1.5 }
+      },
+      "as": "eq_T_811"
+    },
+    {
+      "command": "add_nozzle",
+      "params": {
+        "equipment": "T-811",
+        "mark": "N1",
+        "dn": 150,
+        "rating": "CL150",
+        "facing": "RF",
+        "location": { "on": "shell", "elevation": 594, "orientationDeg": 90 },
+        "projection": 3400,
+        "service": "condensate outlet"
+      }
+    },
+    {
+      "command": "add_pump",
+      "params": {
+        "tag": "P-811A",
+        "name": "Condensate pump A",
+        "location": [72440, -22000],
+        "planRotationDeg": 0,
+        "angleConvention": "east_ccw",
+        "standard": "custom",
+        "rating": "CL150",
+        "api610Type": "OH1",
+        "envelope": { "a": 180, "f": 700, "h1": 450, "h2": 450, "suctionDn": 150, "dischargeDn": 100, "source": "vendor GA (demo)" },
+        "driver": { "length": 1100, "width": 600, "height": 650 },
+        "weightKg": 900
+      },
+      "as": "eq_P_811A"
+    },
+    {
+      "command": "add_pump",
+      "params": {
+        "tag": "P-811B",
+        "name": "Condensate pump B",
+        "location": [72440, -19500],
+        "planRotationDeg": 0,
+        "angleConvention": "east_ccw",
+        "standard": "custom",
+        "rating": "CL150",
+        "api610Type": "OH1",
+        "envelope": { "a": 180, "f": 700, "h1": 450, "h2": 450, "suctionDn": 150, "dischargeDn": 100, "source": "vendor GA (demo)" },
+        "driver": { "length": 1100, "width": 600, "height": 650 },
+        "weightKg": 900
+      },
+      "as": "eq_P_811B"
+    },
+    {
+      "command": "add_pump",
+      "params": {
+        "tag": "P-812A",
+        "name": "Boiler feed water pump A",
+        "location": [83175, -22000],
+        "planRotationDeg": 0,
+        "angleConvention": "east_ccw",
+        "standard": "custom",
+        "rating": "CL150",
+        "api610Type": "OH1",
+        "envelope": { "a": 250, "f": 900, "h1": 550, "h2": 600, "suctionDn": 250, "dischargeDn": 100, "source": "vendor GA (demo)" },
+        "driver": { "length": 1800, "width": 900, "height": 1000 },
+        "weightKg": 4800
+      },
+      "as": "eq_P_812A"
+    },
+    {
+      "command": "add_pump",
+      "params": {
+        "tag": "P-812B",
+        "name": "Boiler feed water pump B",
+        "location": [83175, -24000],
+        "planRotationDeg": 0,
+        "angleConvention": "east_ccw",
+        "standard": "custom",
+        "rating": "CL150",
+        "api610Type": "OH1",
+        "envelope": { "a": 250, "f": 900, "h1": 550, "h2": 600, "suctionDn": 250, "dischargeDn": 100, "source": "vendor GA (demo)" },
+        "driver": { "length": 1800, "width": 900, "height": 1000 },
+        "weightKg": 4800
+      },
+      "as": "eq_P_812B"
+    },
+    {
+      "command": "create_pipeline",
+      "params": {
+        "service": "CD",
+        "sequence": "8101",
+        "spec": "SUG150",
+        "dn": 150,
+        "from": "T-811",
+        "to": "P-811A/B",
+        "designTempC": 100,
+        "designPressureBarG": 4
+      },
+      "as": "d1"
+    },
+    {
+      "command": "route_pipe",
+      "params": {
+        "lineId": "$d1",
+        "from": { "portId": "T-811:N1" },
+        "to": { "portId": "P-811A:SUC" },
+        "inline": [{ "type": "valveGate", "tag": "HV-8101A", "at": { "leg": 0, "centreDistance": 2000 } }]
+      },
+      "as": "rd1"
+    },
+    {
+      "command": "create_pipeline",
+      "params": {
+        "service": "CD",
+        "sequence": "8111",
+        "spec": "SUG150",
+        "dn": 150,
+        "from": "CD-8101",
+        "to": "P-811B",
+        "designTempC": 100,
+        "designPressureBarG": 4
+      },
+      "as": "d1b"
+    },
+    {
+      "command": "add_branch",
+      "params": {
+        "runId": "$rd1",
+        "lineId": "$d1b",
+        "at": { "point": [68950, -22000, 600] },
+        "dn": 150,
+        "legs": [{ "direction": "+Y", "length": 2500 }],
+        "to": { "portId": "P-811B:SUC" }
+      },
+      "as": "rd1b"
+    },
+    {
+      "command": "insert_inline_component",
+      "params": { "runId": "$rd1b", "type": "valveGate", "tag": "HV-8101B", "at": { "leg": 1, "centreDistance": 1300 } }
+    },
+    {
+      "command": "create_pipeline",
+      "params": {
+        "service": "CD",
+        "sequence": "8102",
+        "spec": "SUG150",
+        "dn": 100,
+        "from": "P-811A/B",
+        "to": "DA-811",
+        "designTempC": 100,
+        "designPressureBarG": 8
+      },
+      "as": "d2"
+    },
+    {
+      "command": "route_pipe",
+      "params": {
+        "lineId": "$d2",
+        "from": { "portId": "P-811A:DIS" },
+        "to": { "portId": "DA-811:N2" },
+        "legs": [
+          { "direction": "+Z", "length": 2100 },
+          { "direction": "+X", "length": 3920 },
+          { "direction": "+Z", "length": 10850 }
+        ],
+        "inline": [
+          { "type": "valveCheck", "tag": "CV-8102A", "at": { "leg": 0, "centreDistance": 600 } },
+          { "type": "valveGate", "tag": "HV-8102A", "at": { "leg": 0, "centreDistance": 1350 } }
+        ]
+      },
+      "as": "rd2"
+    },
+    {
+      "command": "create_pipeline",
+      "params": {
+        "service": "CD",
+        "sequence": "8112",
+        "spec": "SUG150",
+        "dn": 100,
+        "from": "P-811B",
+        "to": "CD-8102",
+        "designTempC": 100,
+        "designPressureBarG": 8
+      },
+      "as": "d2b"
+    },
+    {
+      "command": "add_branch",
+      "params": {
+        "runId": "$rd2",
+        "lineId": "$d2b",
+        "at": { "point": [72200, -22000, 3150] },
+        "dn": 100,
+        "legs": [{ "direction": "+Y", "length": 2500 }, { "direction": "-X", "length": 620 }, { "direction": "-Z" }],
+        "to": { "portId": "P-811B:DIS" }
+      },
+      "as": "rd2b"
+    },
+    {
+      "command": "insert_inline_component",
+      "params": { "runId": "$rd2b", "type": "valveGate", "tag": "HV-8102B", "at": { "leg": 2, "centreDistance": 700 } }
+    },
+    {
+      "command": "insert_inline_component",
+      "params": { "runId": "$rd2b", "type": "valveCheck", "tag": "CV-8102B", "at": { "leg": 2, "centreDistance": 1400 } }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "HEB200",
+        "role": "column",
+        "start": [75500, -22550, 0],
+        "end": [75500, -22550, 14500],
+        "note": "riser guide post CD-8102"
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "HEA100",
+        "role": "column",
+        "start": [74800, -22000, 0],
+        "end": [74800, -22000, 2943],
+        "note": "pipe support post CD-8102"
+      }
+    },
+    { "command": "add_pipe_support", "params": { "runId": "$rd2", "at": [[74800, -22000, 3150]], "type": "shoe" } },
+    {
+      "command": "add_pipe_support",
+      "params": {
+        "runId": "$rd2",
+        "at": [
+          [75500, -22000, 5000],
+          [75500, -22000, 9000],
+          [75500, -22000, 13000]
+        ],
+        "type": "guide"
+      }
+    },
+    {
+      "command": "create_pipeline",
+      "params": {
+        "service": "BFW",
+        "sequence": "8121",
+        "spec": "SUG150",
+        "dn": 250,
+        "from": "DA-811",
+        "to": "P-812A/B",
+        "designTempC": 150,
+        "designPressureBarG": 4
+      },
+      "as": "f1"
+    },
+    {
+      "command": "route_pipe",
+      "params": {
+        "lineId": "$f1",
+        "from": { "portId": "DA-811:N1" },
+        "to": { "portId": "P-812A:SUC" },
+        "legs": [{ "direction": "-Z", "length": 11100 }],
+        "inline": [{ "type": "valveGate", "tag": "HV-8121A", "at": { "leg": 0, "centreDistance": 7000 } }]
+      },
+      "as": "rf1"
+    },
+    {
+      "command": "create_pipeline",
+      "params": {
+        "service": "BFW",
+        "sequence": "8131",
+        "spec": "SUG150",
+        "dn": 250,
+        "from": "BFW-8121",
+        "to": "P-812B",
+        "designTempC": 150,
+        "designPressureBarG": 4
+      },
+      "as": "f1b"
+    },
+    {
+      "command": "add_branch",
+      "params": {
+        "runId": "$rf1",
+        "lineId": "$f1b",
+        "at": { "point": [80500, -22000, 2600] },
+        "dn": 250,
+        "legs": [
+          { "direction": "-Y", "length": 2000 },
+          { "direction": "-Z", "length": 1900 }
+        ],
+        "to": { "portId": "P-812B:SUC" }
+      },
+      "as": "rf1b"
+    },
+    {
+      "command": "insert_inline_component",
+      "params": { "runId": "$rf1b", "type": "valveGate", "tag": "HV-8121B", "at": { "leg": 2, "centreDistance": 700 } }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "HEB200",
+        "role": "column",
+        "start": [79900, -22000, 0],
+        "end": [79900, -22000, 11500],
+        "note": "riser guide post BFW-8121"
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "HEA100",
+        "role": "column",
+        "start": [80500, -23200, 0],
+        "end": [80500, -23200, 2313],
+        "note": "pipe support post BFW-8131"
+      }
+    },
+    { "command": "add_pipe_support", "params": { "runId": "$rf1b", "at": [[80500, -23200, 2600]], "type": "shoe" } },
+    {
+      "command": "add_pipe_support",
+      "params": {
+        "runId": "$rf1",
+        "at": [
+          [80500, -22000, 3400],
+          [80500, -22000, 7000],
+          [80500, -22000, 10000]
+        ],
+        "type": "guide"
+      }
+    },
+    {
+      "command": "add_tie_in_point",
+      "params": { "tag": "B-801:FW1", "position": [101000, -11300, 14000], "direction": [0, -1, 0], "dn": 100, "endType": "BW" }
+    },
+    {
+      "command": "add_tie_in_point",
+      "params": { "tag": "B-801:FW2", "position": [102000, -11300, 14000], "direction": [0, -1, 0], "dn": 100, "endType": "BW" }
+    },
+    {
+      "command": "add_pipe_run",
+      "params": {
+        "points": [
+          [82050, -22000, 1300],
+          [82050, -22000, 3400],
+          [101000, -22000, 3400],
+          [101000, -14000, 3400],
+          [101000, -14000, 14000],
+          [101000, -11300, 14000]
+        ],
+        "diameter": 114.3,
+        "service": "boiler feed water",
+        "line": "BFW-8122-100",
+        "from": "P-812A",
+        "to": "B-801"
+      }
+    },
+    {
+      "command": "add_pipe_run",
+      "params": {
+        "points": [
+          [82050, -24000, 1300],
+          [82050, -24000, 3400],
+          [102000, -24000, 3400],
+          [102000, -13800, 3400],
+          [102000, -13800, 14000],
+          [102000, -11300, 14000]
+        ],
+        "diameter": 114.3,
+        "service": "boiler feed water",
+        "line": "BFW-8132-100",
+        "from": "P-812B",
+        "to": "B-801"
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "HEB160",
+        "role": "column",
+        "start": [86000, -25200, 0],
+        "end": [86000, -25200, 2993],
+        "note": "BFW pipe sleeper"
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "HEB160",
+        "role": "column",
+        "start": [86000, -20800, 0],
+        "end": [86000, -20800, 2993],
+        "note": "BFW pipe sleeper"
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "IPE200",
+        "role": "beam",
+        "start": [86000, -25200, 3093],
+        "end": [86000, -20800, 3093],
+        "note": "BFW pipe sleeper"
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "HEB160",
+        "role": "column",
+        "start": [90000, -25200, 0],
+        "end": [90000, -25200, 2993],
+        "note": "BFW pipe sleeper"
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "HEB160",
+        "role": "column",
+        "start": [90000, -20800, 0],
+        "end": [90000, -20800, 2993],
+        "note": "BFW pipe sleeper"
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "IPE200",
+        "role": "beam",
+        "start": [90000, -25200, 3093],
+        "end": [90000, -20800, 3093],
+        "note": "BFW pipe sleeper"
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "HEB160",
+        "role": "column",
+        "start": [94000, -25200, 0],
+        "end": [94000, -25200, 2993],
+        "note": "BFW pipe sleeper"
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "HEB160",
+        "role": "column",
+        "start": [94000, -20800, 0],
+        "end": [94000, -20800, 2993],
+        "note": "BFW pipe sleeper"
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "IPE200",
+        "role": "beam",
+        "start": [94000, -25200, 3093],
+        "end": [94000, -20800, 3093],
+        "note": "BFW pipe sleeper"
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "HEB160",
+        "role": "column",
+        "start": [98000, -25200, 0],
+        "end": [98000, -25200, 2993],
+        "note": "BFW pipe sleeper"
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "HEB160",
+        "role": "column",
+        "start": [98000, -20800, 0],
+        "end": [98000, -20800, 2993],
+        "note": "BFW pipe sleeper"
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "IPE200",
+        "role": "beam",
+        "start": [98000, -25200, 3093],
+        "end": [98000, -20800, 3093],
+        "note": "BFW pipe sleeper"
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "HEB160",
+        "role": "column",
+        "start": [100000, -25200, 0],
+        "end": [100000, -25200, 2993],
+        "note": "BFW pipe sleeper"
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "HEB160",
+        "role": "column",
+        "start": [100000, -20800, 0],
+        "end": [100000, -20800, 2993],
+        "note": "BFW pipe sleeper"
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "IPE200",
+        "role": "beam",
+        "start": [100000, -25200, 3093],
+        "end": [100000, -20800, 3093],
+        "note": "BFW pipe sleeper"
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "HEB160",
+        "role": "column",
+        "start": [100400, -23000, 0],
+        "end": [100400, -23000, 2993],
+        "note": "BFW pipe sleeper"
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "HEB160",
+        "role": "column",
+        "start": [102600, -23000, 0],
+        "end": [102600, -23000, 2993],
+        "note": "BFW pipe sleeper"
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "IPE200",
+        "role": "beam",
+        "start": [100400, -23000, 3093],
+        "end": [102600, -23000, 3093],
+        "note": "BFW pipe sleeper"
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "HEB160",
+        "role": "column",
+        "start": [100400, -19500, 0],
+        "end": [100400, -19500, 2993],
+        "note": "BFW pipe sleeper"
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "HEB160",
+        "role": "column",
+        "start": [102600, -19500, 0],
+        "end": [102600, -19500, 2993],
+        "note": "BFW pipe sleeper"
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "IPE200",
+        "role": "beam",
+        "start": [100400, -19500, 3093],
+        "end": [102600, -19500, 3093],
+        "note": "BFW pipe sleeper"
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "HEB160",
+        "role": "column",
+        "start": [100400, -16000, 0],
+        "end": [100400, -16000, 2993],
+        "note": "BFW pipe sleeper"
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "HEB160",
+        "role": "column",
+        "start": [102600, -16000, 0],
+        "end": [102600, -16000, 2993],
+        "note": "BFW pipe sleeper"
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "IPE200",
+        "role": "beam",
+        "start": [100400, -16000, 3093],
+        "end": [102600, -16000, 3093],
+        "note": "BFW pipe sleeper"
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "HEB200",
+        "role": "column",
+        "start": [101000, -13400, 0],
+        "end": [101000, -13400, 13743],
+        "note": "riser post BFW-8122"
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "HEB200",
+        "role": "column",
+        "start": [102000, -13200, 0],
+        "end": [102000, -13200, 13743],
+        "note": "riser post BFW-8132"
+      }
+    },
+    {
+      "command": "add_pipe_support",
+      "params": {
+        "line": "BFW-8122-100",
+        "at": [
+          [86000, -22000, 3400],
+          [90000, -22000, 3400],
+          [94000, -22000, 3400],
+          [98000, -22000, 3400],
+          [100000, -22000, 3400],
+          [101000, -19500, 3400],
+          [101000, -16000, 3400],
+          [101000, -13400, 14000]
+        ],
+        "type": "shoe"
+      }
+    },
+    {
+      "command": "add_pipe_support",
+      "params": {
+        "line": "BFW-8132-100",
+        "at": [
+          [86000, -24000, 3400],
+          [90000, -24000, 3400],
+          [94000, -24000, 3400],
+          [98000, -24000, 3400],
+          [100000, -24000, 3400],
+          [102000, -23000, 3400],
+          [102000, -19500, 3400],
+          [102000, -16000, 3400],
+          [102000, -13200, 14000]
+        ],
+        "type": "shoe"
+      }
+    },
+    {
+      "command": "add_pipe_support",
+      "params": {
+        "line": "BFW-8122-100",
+        "at": [
+          [101000, -14000, 5500],
+          [101000, -14000, 9500],
+          [101000, -14000, 13000]
+        ],
+        "type": "guide"
+      }
+    },
+    {
+      "command": "add_pipe_support",
+      "params": {
+        "line": "BFW-8132-100",
+        "at": [
+          [102000, -13800, 5500],
+          [102000, -13800, 9500],
+          [102000, -13800, 13000]
+        ],
+        "type": "guide"
+      }
+    },
+    {
+      "command": "add_tie_in_point",
+      "params": {
+        "tag": "TP-LS3",
+        "position": [85500, -15500, 17500],
+        "direction": [0, -1, 0],
+        "dn": 200,
+        "endType": "BW",
+        "kind": "battery_limit"
+      },
+      "as": "tp1"
+    },
+    {
+      "command": "create_pipeline",
+      "params": {
+        "service": "LS",
+        "sequence": "2011",
+        "spec": "SUG150",
+        "dn": 200,
+        "from": "LS-2001",
+        "to": "DA-811",
+        "designTempC": 150,
+        "designPressureBarG": 3.5,
+        "insulation": { "code": "H", "thickness": "fromSpec" }
+      },
+      "as": "s1"
+    },
+    {
+      "command": "route_pipe",
+      "params": {
+        "lineId": "$s1",
+        "from": { "portId": "$tp1" },
+        "to": { "portId": "DA-811:N3" },
+        "legs": [{ "direction": "-Y", "length": 6500 }],
+        "inline": [{ "type": "valveGlobe", "tag": "PV-8111", "at": { "leg": 0, "centreDistance": 2000 } }]
+      },
+      "as": "rs1"
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "HEB200",
+        "role": "column",
+        "start": [85500, -16500, 0],
+        "end": [85500, -16500, 17190],
+        "note": "pipe support post LS-2011"
+      }
+    },
+    { "command": "add_pipe_support", "params": { "runId": "$rs1", "at": [[85500, -16500, 17500]], "type": "shoe" } },
+    {
+      "command": "add_storage_tank",
+      "params": {
+        "tag": "T-251",
+        "name": "Milk-of-lime tank (agitated)",
+        "location": [-38000, 46000],
+        "diameter": 3500,
+        "shellHeight": 3500,
+        "courses": [1750, 1750],
+        "roof": { "type": "flat" },
+        "design": { "specificGravity": 1.12, "designLiquidLevel": 3000, "material": "A36M", "corrosionAllowance": 3 }
+      },
+      "as": "eq_T_251"
+    },
+    { "command": "add_box", "params": { "size": [900, 600, 700], "position": [-38000, 46000, 3900], "color": "#2f6f9f" }, "as": "sol8" },
+    { "command": "set_entity_name", "params": { "id": "$sol8", "name": "T-251 agitator drive" } },
+    {
+      "command": "add_storage_tank",
+      "params": {
+        "tag": "T-252",
+        "name": "Juice liming tank (agitated)",
+        "location": [-28000, 46000],
+        "diameter": 4000,
+        "shellHeight": 4000,
+        "courses": [2000, 2000],
+        "roof": { "type": "flat" },
+        "design": { "specificGravity": 1.06, "designLiquidLevel": 3500, "material": "A36M", "corrosionAllowance": 3 }
+      },
+      "as": "eq_T_252"
+    },
+    { "command": "add_box", "params": { "size": [1000, 700, 800], "position": [-28000, 46000, 4450], "color": "#2f6f9f" }, "as": "sol9" },
+    { "command": "set_entity_name", "params": { "id": "$sol9", "name": "T-252 agitator drive" } },
+    {
+      "command": "add_nozzle",
+      "params": {
+        "equipment": "T-251",
+        "mark": "N1",
+        "dn": 50,
+        "rating": "CL150",
+        "facing": "RF",
+        "location": { "on": "shell", "elevation": 494, "orientationDeg": 90 },
+        "projection": 2100,
+        "service": "milk of lime outlet"
+      }
+    },
+    {
+      "command": "add_nozzle",
+      "params": {
+        "equipment": "T-252",
+        "mark": "N1",
+        "dn": 200,
+        "rating": "CL150",
+        "facing": "RF",
+        "location": { "on": "shell", "elevation": 594, "orientationDeg": 90 },
+        "projection": 2400,
+        "service": "limed juice outlet"
+      }
+    },
+    {
+      "command": "add_nozzle",
+      "params": {
+        "equipment": "T-252",
+        "mark": "N2",
+        "dn": 50,
+        "rating": "CL150",
+        "facing": "RF",
+        "location": { "on": "shell", "elevation": 3594, "orientationDeg": 270 },
+        "projection": 2400,
+        "service": "milk of lime inlet"
+      }
+    },
+    {
+      "command": "add_nozzle",
+      "params": {
+        "equipment": "T-252",
+        "mark": "N3",
+        "dn": 200,
+        "rating": "CL150",
+        "facing": "RF",
+        "location": { "on": "shell", "elevation": 3394, "orientationDeg": 0 },
+        "projection": 2400,
+        "service": "heated juice inlet"
+      }
+    },
+    {
+      "command": "add_pump",
+      "params": {
+        "tag": "P-251",
+        "name": "Milk-of-lime dosing pump",
+        "location": [-34025, 46000],
+        "planRotationDeg": 0,
+        "angleConvention": "east_ccw",
+        "standard": "custom",
+        "rating": "CL150",
+        "api610Type": "OH1",
+        "envelope": { "a": 150, "f": 500, "h1": 350, "h2": 300, "suctionDn": 50, "dischargeDn": 50, "source": "vendor GA (demo)" },
+        "driver": { "length": 600, "width": 400, "height": 450 },
+        "weightKg": 250
+      },
+      "as": "eq_P_251"
+    },
+    {
+      "command": "add_pump",
+      "params": {
+        "tag": "P-252",
+        "name": "Limed juice pump",
+        "location": [-23190, 46000],
+        "planRotationDeg": 0,
+        "angleConvention": "east_ccw",
+        "standard": "custom",
+        "rating": "CL150",
+        "api610Type": "OH1",
+        "envelope": { "a": 220, "f": 800, "h1": 450, "h2": 500, "suctionDn": 200, "dischargeDn": 150, "source": "vendor GA (demo)" },
+        "driver": { "length": 1300, "width": 700, "height": 800 },
+        "weightKg": 1900
+      },
+      "as": "eq_P_252"
+    },
+    {
+      "command": "add_process_column",
+      "params": {
+        "tag": "SU-251",
+        "name": "Juice sulphitation tower",
+        "location": [-17000, 46000],
+        "insideDiameter": 1600,
+        "tangentLength": 8000,
+        "heads": { "top": { "type": "ellipsoidal", "ratio": 2 }, "bottom": { "type": "ellipsoidal", "ratio": 2 } },
+        "shellThickness": 10,
+        "corrosionAllowance": 3,
+        "support": { "type": "skirt", "height": 3000 },
+        "trays": { "count": 5, "spacing": 1200, "firstElevation": 1800, "type": "sieve" },
+        "design": {
+          "pressure": { "value": 0.1, "unit": "MPa", "source": "demo design basis" },
+          "temperatureC": 80,
+          "material": "SA-516 Gr 70",
+          "allowableStress": { "value": 137.9, "unit": "MPa", "source": "ASME II-D Table 1A (user input)" },
+          "jointEfficiency": { "shell": 0.85, "heads": 0.85 },
+          "materialDensityKgM3": 7850
+        }
+      },
+      "as": "eq_SU_251"
+    },
+    {
+      "command": "add_nozzle",
+      "params": {
+        "equipment": "SU-251",
+        "mark": "N1",
+        "dn": 150,
+        "rating": "CL150",
+        "facing": "RF",
+        "location": { "on": "shell", "elevation": 7500, "orientationDeg": 270 },
+        "projection": 1600,
+        "service": "juice inlet"
+      }
+    },
+    {
+      "command": "add_nozzle",
+      "params": {
+        "equipment": "SU-251",
+        "mark": "N2",
+        "dn": 200,
+        "rating": "CL150",
+        "facing": "RF",
+        "location": { "on": "shell", "elevation": 300, "orientationDeg": 90 },
+        "projection": 1600,
+        "service": "sulphited juice outlet"
+      }
+    },
+    {
+      "command": "add_nozzle",
+      "params": {
+        "equipment": "SU-251",
+        "mark": "N3",
+        "dn": 150,
+        "rating": "CL150",
+        "facing": "RF",
+        "location": { "on": "shell", "elevation": 900, "orientationDeg": 180 },
+        "projection": 1600,
+        "service": "SO2 gas inlet"
+      }
+    },
+    { "command": "add_box", "params": { "size": [2400, 1600, 1800], "position": [-17000, 40800, 900], "color": "#9a4b2f" }, "as": "sol10" },
+    { "command": "set_entity_name", "params": { "id": "$sol10", "name": "SB-251 sulphur burner" } },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 400, "height": 1400, "position": [-15900, 40800, 2500], "color": "#6b4a3a" },
+      "as": "sol11"
+    },
+    { "command": "set_entity_name", "params": { "id": "$sol11", "name": "SB-251 sublimer" } },
+    {
+      "command": "add_tie_in_point",
+      "params": {
+        "tag": "TP-251",
+        "position": [-28000, 50800, 3400],
+        "direction": [0, -1, 0],
+        "dn": 200,
+        "endType": "BW",
+        "kind": "battery_limit"
+      },
+      "as": "tp2"
+    },
+    {
+      "command": "add_tie_in_point",
+      "params": {
+        "tag": "TP-252",
+        "position": [-12500, 46000, 3300],
+        "direction": [-1, 0, 0],
+        "dn": 200,
+        "endType": "BW",
+        "kind": "battery_limit"
+      },
+      "as": "tp3"
+    },
+    {
+      "command": "create_pipeline",
+      "params": {
+        "service": "JH",
+        "sequence": "2501",
+        "spec": "SUG150",
+        "dn": 200,
+        "from": "H-203",
+        "to": "T-252",
+        "designTempC": 105,
+        "designPressureBarG": 6,
+        "insulation": { "code": "H", "thickness": "fromSpec" }
+      },
+      "as": "j0"
+    },
+    { "command": "route_pipe", "params": { "lineId": "$j0", "from": { "portId": "$tp2" }, "to": { "portId": "T-252:N3" } }, "as": "rj0" },
+    {
+      "command": "create_pipeline",
+      "params": {
+        "service": "MOL",
+        "sequence": "2511",
+        "spec": "SUG150",
+        "dn": 50,
+        "from": "T-251",
+        "to": "P-251",
+        "designTempC": 40,
+        "designPressureBarG": 4
+      },
+      "as": "k1"
+    },
+    {
+      "command": "route_pipe",
+      "params": {
+        "lineId": "$k1",
+        "from": { "portId": "T-251:N1" },
+        "to": { "portId": "P-251:SUC" },
+        "inline": [{ "type": "valveGate", "tag": "HV-2511", "at": { "leg": 0, "centreDistance": 500 } }]
+      },
+      "as": "rk1"
+    },
+    {
+      "command": "create_pipeline",
+      "params": {
+        "service": "MOL",
+        "sequence": "2512",
+        "spec": "SUG150",
+        "dn": 50,
+        "from": "P-251",
+        "to": "T-252",
+        "designTempC": 40,
+        "designPressureBarG": 6
+      },
+      "as": "k2"
+    },
+    {
+      "command": "route_pipe",
+      "params": {
+        "lineId": "$k2",
+        "from": { "portId": "P-251:DIS" },
+        "to": { "portId": "T-252:N2" },
+        "legs": [
+          { "direction": "+Z", "length": 600 },
+          { "direction": "+X", "length": 2050 },
+          { "direction": "+Z", "length": 2200 }
+        ],
+        "inline": [{ "type": "valveCheck", "tag": "CV-2512", "at": { "leg": 1, "centreDistance": 900 } }]
+      },
+      "as": "rk2"
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "HEA100",
+        "role": "column",
+        "start": [-32000, 46000, 0],
+        "end": [-32000, 46000, 3420],
+        "note": "pipe support post"
+      }
+    },
+    { "command": "add_pipe_support", "params": { "runId": "$rk2", "at": [[-32000, 46000, 3600]], "type": "shoe" } },
+    { "command": "add_pipe_support", "params": { "runId": "$rk2", "at": [[-32500, 46000, 2500]], "type": "guide" } },
+    {
+      "command": "create_pipeline",
+      "params": {
+        "service": "JL",
+        "sequence": "2521",
+        "spec": "SUG150",
+        "dn": 200,
+        "from": "T-252",
+        "to": "P-252",
+        "designTempC": 105,
+        "designPressureBarG": 4,
+        "insulation": { "code": "H", "thickness": "fromSpec" }
+      },
+      "as": "j1"
+    },
+    {
+      "command": "route_pipe",
+      "params": {
+        "lineId": "$j1",
+        "from": { "portId": "T-252:N1" },
+        "to": { "portId": "P-252:SUC" },
+        "inline": [{ "type": "valveGate", "tag": "HV-2521", "at": { "leg": 0, "centreDistance": 500 } }]
+      },
+      "as": "rj1"
+    },
+    {
+      "command": "create_pipeline",
+      "params": {
+        "service": "JL",
+        "sequence": "2522",
+        "spec": "SUG150",
+        "dn": 150,
+        "from": "P-252",
+        "to": "SU-251",
+        "designTempC": 105,
+        "designPressureBarG": 6,
+        "insulation": { "code": "H", "thickness": "fromSpec" }
+      },
+      "as": "j2"
+    },
+    {
+      "command": "route_pipe",
+      "params": {
+        "lineId": "$j2",
+        "from": { "portId": "P-252:DIS" },
+        "to": { "portId": "SU-251:N1" },
+        "legs": [
+          { "direction": "+Z", "length": 1500 },
+          { "direction": "+X", "length": 4180 },
+          { "direction": "+Z", "length": 7900 }
+        ],
+        "inline": [
+          { "type": "valveCheck", "tag": "CV-2522", "at": { "leg": 1, "centreDistance": 1200 } },
+          { "type": "valveGate", "tag": "HV-2522", "at": { "leg": 1, "centreDistance": 2200 } }
+        ]
+      },
+      "as": "rj2"
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "HEB200",
+        "role": "column",
+        "start": [-20000, 46600, 0],
+        "end": [-20000, 46600, 10900],
+        "note": "riser guide post JL-2522"
+      }
+    },
+    {
+      "command": "add_pipe_support",
+      "params": {
+        "runId": "$rj2",
+        "at": [
+          [-20000, 46000, 4500],
+          [-20000, 46000, 8500]
+        ],
+        "type": "guide"
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "HEA100",
+        "role": "column",
+        "start": [-21000, 46000, 0],
+        "end": [-21000, 46000, 2366],
+        "note": "pipe support post JL-2522"
+      }
+    },
+    { "command": "add_pipe_support", "params": { "runId": "$rj2", "at": [[-21000, 46000, 2600]], "type": "shoe" } },
+    {
+      "command": "create_pipeline",
+      "params": {
+        "service": "JS",
+        "sequence": "2531",
+        "spec": "SUG150",
+        "dn": 200,
+        "from": "SU-251",
+        "to": "CL-150",
+        "designTempC": 100,
+        "designPressureBarG": 4,
+        "insulation": { "code": "H", "thickness": "fromSpec" }
+      },
+      "as": "j3"
+    },
+    { "command": "route_pipe", "params": { "lineId": "$j3", "from": { "portId": "SU-251:N2" }, "to": { "portId": "$tp3" } }, "as": "rj3" },
+    {
+      "command": "add_pipe_run",
+      "params": {
+        "points": [
+          [-17000, 41600, 1800],
+          [-17000, 41600, 3900],
+          [-17000, 44400, 3900]
+        ],
+        "diameter": 168.3,
+        "service": "SO2 gas",
+        "line": "SO2-2541-150",
+        "from": "SB-251",
+        "to": "SU-251"
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "profile": "HEA100",
+        "role": "column",
+        "start": [-17000, 43000, 0],
+        "end": [-17000, 43000, 3616],
+        "note": "pipe support post SO2-2541"
+      }
+    },
+    { "command": "add_pipe_support", "params": { "line": "SO2-2541-150", "at": [[-17000, 43000, 3900]], "type": "shoe" } },
+    {
+      "command": "create_pid_sheet",
+      "params": {
+        "number": "PID-901",
+        "title": "Cooling water - seal tank, hot water pumps, cooling tower, injection water to the barometric condenser",
+        "paper": "A2",
+        "convention": "ISA-5.1"
+      },
+      "as": "q1"
+    },
+    {
+      "command": "add_pid_equipment",
+      "params": {
+        "sheet": "$q1",
+        "class": "Tank",
+        "tag": "T-901",
+        "at": [110, 200],
+        "nozzles": [
+          { "subTag": "N2", "side": [0, 25], "dn": 600 },
+          { "subTag": "N1", "side": [25, 0], "dn": 300 }
+        ],
+        "symbolSize": [50, 50]
+      }
+    },
+    {
+      "command": "add_pid_equipment",
+      "params": {
+        "sheet": "$q1",
+        "class": "CentrifugalPump",
+        "tag": "P-901A",
+        "at": [220, 150],
+        "nozzles": [
+          { "subTag": "SUC", "side": "left", "dn": 300 },
+          { "subTag": "DIS", "side": "top", "dn": 250 }
+        ]
+      }
+    },
+    {
+      "command": "add_pid_equipment",
+      "params": {
+        "sheet": "$q1",
+        "class": "CentrifugalPump",
+        "tag": "P-901B",
+        "at": [220, 250],
+        "nozzles": [
+          { "subTag": "SUC", "side": "left", "dn": 300 },
+          { "subTag": "DIS", "side": "top", "dn": 250 }
+        ]
+      }
+    },
+    {
+      "command": "add_pid_equipment",
+      "params": {
+        "sheet": "$q1",
+        "class": "Vessel",
+        "tag": "CT-901",
+        "at": [360, 340],
+        "nozzles": [
+          { "subTag": "HW", "side": [-60, 0], "dn": 250 },
+          { "subTag": "CW", "side": [60, 0], "dn": 300 }
+        ],
+        "symbolSize": [120, 50]
+      }
+    },
+    {
+      "command": "add_pid_equipment",
+      "params": {
+        "sheet": "$q1",
+        "class": "CentrifugalPump",
+        "tag": "P-902A",
+        "at": [480, 250],
+        "nozzles": [
+          { "subTag": "SUC", "side": "left", "dn": 300 },
+          { "subTag": "DIS", "side": "top", "dn": 250 }
+        ]
+      }
+    },
+    {
+      "command": "add_pid_equipment",
+      "params": {
+        "sheet": "$q1",
+        "class": "CentrifugalPump",
+        "tag": "P-902B",
+        "at": [480, 150],
+        "nozzles": [
+          { "subTag": "SUC", "side": "left", "dn": 300 },
+          { "subTag": "DIS", "side": "top", "dn": 250 }
+        ]
+      }
+    },
+    {
+      "command": "add_pid_line",
+      "params": {
+        "sheet": "$q1",
+        "from": { "opc": "OPC-9", "targetSheet": "PID-302", "at": [40, 380] },
+        "to": { "tag": "T-901", "nozzle": "N2" },
+        "dn": 600,
+        "pipingClass": "SUG150",
+        "fluidCode": "CW",
+        "via": [[110, 380]]
+      },
+      "as": "t0"
+    },
+    {
+      "command": "add_pid_line",
+      "params": {
+        "sheet": "$q1",
+        "from": { "tag": "T-901", "nozzle": "N1" },
+        "to": { "tag": "P-901A", "nozzle": "SUC" },
+        "dn": 300,
+        "pipingClass": "SUG150",
+        "fluidCode": "CWR",
+        "lineNumber": "CWR-9001-300",
+        "via": [
+          [160, 200],
+          [160, 150]
+        ]
+      },
+      "as": "t1"
+    },
+    {
+      "command": "add_pid_line",
+      "params": {
+        "sheet": "$q1",
+        "from": { "line": "$t1", "at": [160, 180] },
+        "to": { "tag": "P-901B", "nozzle": "SUC" },
+        "dn": 300,
+        "pipingClass": "SUG150",
+        "fluidCode": "CWR",
+        "lineNumber": "CWR-9011-300",
+        "via": [
+          [175, 180],
+          [175, 250]
+        ]
+      },
+      "as": "t1b"
+    },
+    { "command": "add_pid_inline", "params": { "line": "$t1", "at": [160, 165], "class": "GateValve", "tag": "HV-9001A" } },
+    { "command": "add_pid_inline", "params": { "line": "$t1b", "at": [175, 225], "class": "GateValve", "tag": "HV-9001B" } },
+    {
+      "command": "add_pid_line",
+      "params": {
+        "sheet": "$q1",
+        "from": { "tag": "P-901A", "nozzle": "DIS" },
+        "to": { "tag": "CT-901", "nozzle": "HW" },
+        "dn": 250,
+        "pipingClass": "SUG150",
+        "fluidCode": "CWR",
+        "lineNumber": "CWR-9002-250",
+        "via": [
+          [220, 180],
+          [270, 180],
+          [270, 340]
+        ]
+      },
+      "as": "t2"
+    },
+    {
+      "command": "add_pid_line",
+      "params": {
+        "sheet": "$q1",
+        "from": { "tag": "P-901B", "nozzle": "DIS" },
+        "to": { "line": "$t2", "at": [270, 290] },
+        "dn": 250,
+        "pipingClass": "SUG150",
+        "fluidCode": "CWR",
+        "lineNumber": "CWR-9012-250",
+        "via": [[220, 290]]
+      },
+      "as": "t2b"
+    },
+    { "command": "add_pid_inline", "params": { "line": "$t2", "at": [250, 180], "class": "SwingCheckValve", "tag": "CV-9002A" } },
+    { "command": "add_pid_inline", "params": { "line": "$t2", "at": [270, 210], "class": "GateValve", "tag": "HV-9002A" } },
+    { "command": "add_pid_inline", "params": { "line": "$t2b", "at": [245, 290], "class": "SwingCheckValve", "tag": "CV-9002B" } },
+    { "command": "add_pid_inline", "params": { "line": "$t2b", "at": [258, 290], "class": "GateValve", "tag": "HV-9002B" } },
+    {
+      "command": "add_pid_line",
+      "params": {
+        "sheet": "$q1",
+        "from": { "tag": "CT-901", "nozzle": "CW" },
+        "to": { "tag": "P-902A", "nozzle": "SUC" },
+        "dn": 300,
+        "pipingClass": "SUG150",
+        "fluidCode": "CWS",
+        "lineNumber": "CWS-9003-300",
+        "via": [
+          [440, 340],
+          [440, 250]
+        ]
+      },
+      "as": "t3"
+    },
+    {
+      "command": "add_pid_line",
+      "params": {
+        "sheet": "$q1",
+        "from": { "line": "$t3", "at": [440, 300] },
+        "to": { "tag": "P-902B", "nozzle": "SUC" },
+        "dn": 300,
+        "pipingClass": "SUG150",
+        "fluidCode": "CWS",
+        "lineNumber": "CWS-9013-300",
+        "via": [
+          [425, 300],
+          [425, 150]
+        ]
+      },
+      "as": "t3b"
+    },
+    { "command": "add_pid_inline", "params": { "line": "$t3", "at": [440, 275], "class": "GateValve", "tag": "HV-9003A" } },
+    { "command": "add_pid_inline", "params": { "line": "$t3b", "at": [425, 200], "class": "GateValve", "tag": "HV-9003B" } },
+    {
+      "command": "add_pid_line",
+      "params": {
+        "sheet": "$q1",
+        "from": { "tag": "P-902A", "nozzle": "DIS" },
+        "to": { "opc": "OPC-10", "targetSheet": "PID-302", "at": [560, 100] },
+        "dn": 250,
+        "pipingClass": "SUG150",
+        "fluidCode": "CWS",
+        "lineNumber": "CWS-9004-250",
+        "via": [
+          [480, 280],
+          [540, 280],
+          [540, 100]
+        ]
+      },
+      "as": "t4"
+    },
+    {
+      "command": "add_pid_line",
+      "params": {
+        "sheet": "$q1",
+        "from": { "tag": "P-902B", "nozzle": "DIS" },
+        "to": { "line": "$t4", "at": [540, 180] },
+        "dn": 250,
+        "pipingClass": "SUG150",
+        "fluidCode": "CWS",
+        "lineNumber": "CWS-9014-250",
+        "via": [[480, 180]]
+      },
+      "as": "t4b"
+    },
+    { "command": "add_pid_inline", "params": { "line": "$t4", "at": [515, 280], "class": "SwingCheckValve", "tag": "CV-9004A" } },
+    { "command": "add_pid_inline", "params": { "line": "$t4", "at": [540, 250], "class": "GateValve", "tag": "HV-9004A" } },
+    { "command": "add_pid_inline", "params": { "line": "$t4b", "at": [505, 180], "class": "SwingCheckValve", "tag": "CV-9004B" } },
+    { "command": "add_pid_inline", "params": { "line": "$t4b", "at": [522, 180], "class": "GateValve", "tag": "HV-9004B" } },
+    {
+      "command": "add_pid_instrument",
+      "params": { "sheet": "$q1", "tag": "LT-901", "at": [148, 240], "location": "field", "measures": { "line": "$t1", "at": [148, 200] } }
+    },
+    {
+      "command": "add_pid_instrument",
+      "params": { "sheet": "$q1", "tag": "TI-902", "at": [570, 150], "location": "field", "measures": { "line": "$t4", "at": [540, 150] } }
+    },
+    {
+      "command": "add_pid_instrument",
+      "params": { "sheet": "$q1", "tag": "TI-901", "at": [300, 220], "location": "field", "measures": { "line": "$t2", "at": [270, 220] } }
+    },
+    {
+      "command": "add_pid_off_page_connector",
+      "params": { "line": "CW-306-600", "end": "end", "pairKey": "OPC-9", "targetSheet": "PID-901" }
+    },
+    { "command": "add_pid_nozzle", "params": { "equipment": "C-301", "subTag": "N3", "side": "right", "dn": 250 } },
+    {
+      "command": "add_pid_line",
+      "params": {
+        "sheet": "PID-302",
+        "from": { "opc": "OPC-10", "targetSheet": "PID-901", "at": [560, 380] },
+        "to": { "tag": "C-301", "nozzle": "N3" },
+        "dn": 250,
+        "pipingClass": "SUG150",
+        "fluidCode": "CWS"
+      },
+      "as": "t5"
+    },
+    {
+      "command": "create_pid_sheet",
+      "params": {
+        "number": "PID-811",
+        "title": "Condensate tank, condensate pumps, deaerator, boiler feed water pumps",
+        "paper": "A2",
+        "convention": "ISA-5.1"
+      },
+      "as": "q2"
+    },
+    {
+      "command": "add_pid_equipment",
+      "params": {
+        "sheet": "$q2",
+        "class": "Tank",
+        "tag": "T-811",
+        "at": [80, 200],
+        "nozzles": [{ "subTag": "N1", "side": [25, 0], "dn": 150 }],
+        "symbolSize": [50, 50]
+      }
+    },
+    {
+      "command": "add_pid_equipment",
+      "params": {
+        "sheet": "$q2",
+        "class": "CentrifugalPump",
+        "tag": "P-811A",
+        "at": [170, 150],
+        "nozzles": [
+          { "subTag": "SUC", "side": "left", "dn": 150 },
+          { "subTag": "DIS", "side": "top", "dn": 100 }
+        ]
+      }
+    },
+    {
+      "command": "add_pid_equipment",
+      "params": {
+        "sheet": "$q2",
+        "class": "CentrifugalPump",
+        "tag": "P-811B",
+        "at": [170, 250],
+        "nozzles": [
+          { "subTag": "SUC", "side": "left", "dn": 150 },
+          { "subTag": "DIS", "side": "top", "dn": 100 }
+        ]
+      }
+    },
+    {
+      "command": "add_pid_equipment",
+      "params": {
+        "sheet": "$q2",
+        "class": "PressureVessel",
+        "tag": "DA-811",
+        "at": [330, 290],
+        "nozzles": [
+          { "subTag": "N2", "side": [-70, 0], "dn": 100 },
+          { "subTag": "N3", "side": [0, 25], "dn": 200 },
+          { "subTag": "N1", "side": [0, -25], "dn": 250 }
+        ],
+        "symbolSize": [140, 50]
+      }
+    },
+    {
+      "command": "add_pid_equipment",
+      "params": {
+        "sheet": "$q2",
+        "class": "CentrifugalPump",
+        "tag": "P-812A",
+        "at": [420, 150],
+        "nozzles": [
+          { "subTag": "SUC", "side": "left", "dn": 250 },
+          { "subTag": "DIS", "side": "top", "dn": 100 }
+        ]
+      }
+    },
+    {
+      "command": "add_pid_equipment",
+      "params": {
+        "sheet": "$q2",
+        "class": "CentrifugalPump",
+        "tag": "P-812B",
+        "at": [420, 250],
+        "nozzles": [
+          { "subTag": "SUC", "side": "left", "dn": 250 },
+          { "subTag": "DIS", "side": "top", "dn": 100 }
+        ]
+      }
+    },
+    {
+      "command": "add_pid_line",
+      "params": {
+        "sheet": "$q2",
+        "from": { "tag": "T-811", "nozzle": "N1" },
+        "to": { "tag": "P-811A", "nozzle": "SUC" },
+        "dn": 150,
+        "pipingClass": "SUG150",
+        "fluidCode": "CD",
+        "lineNumber": "CD-8101-150",
+        "via": [
+          [120, 200],
+          [120, 150]
+        ]
+      },
+      "as": "u1"
+    },
+    {
+      "command": "add_pid_line",
+      "params": {
+        "sheet": "$q2",
+        "from": { "line": "$u1", "at": [120, 180] },
+        "to": { "tag": "P-811B", "nozzle": "SUC" },
+        "dn": 150,
+        "pipingClass": "SUG150",
+        "fluidCode": "CD",
+        "lineNumber": "CD-8111-150",
+        "via": [
+          [130, 180],
+          [130, 250]
+        ]
+      },
+      "as": "u1b"
+    },
+    { "command": "add_pid_inline", "params": { "line": "$u1", "at": [120, 165], "class": "GateValve", "tag": "HV-8101A" } },
+    { "command": "add_pid_inline", "params": { "line": "$u1b", "at": [130, 225], "class": "GateValve", "tag": "HV-8101B" } },
+    {
+      "command": "add_pid_line",
+      "params": {
+        "sheet": "$q2",
+        "from": { "tag": "P-811A", "nozzle": "DIS" },
+        "to": { "tag": "DA-811", "nozzle": "N2" },
+        "dn": 100,
+        "pipingClass": "SUG150",
+        "fluidCode": "CD",
+        "lineNumber": "CD-8102-100",
+        "via": [
+          [170, 190],
+          [230, 190],
+          [230, 290]
+        ]
+      },
+      "as": "u2"
+    },
+    {
+      "command": "add_pid_line",
+      "params": {
+        "sheet": "$q2",
+        "from": { "tag": "P-811B", "nozzle": "DIS" },
+        "to": { "line": "$u2", "at": [230, 290] },
+        "dn": 100,
+        "pipingClass": "SUG150",
+        "fluidCode": "CD",
+        "lineNumber": "CD-8112-100",
+        "via": [[170, 290]]
+      },
+      "as": "u2b"
+    },
+    { "command": "add_pid_inline", "params": { "line": "$u2", "at": [200, 190], "class": "SwingCheckValve", "tag": "CV-8102A" } },
+    { "command": "add_pid_inline", "params": { "line": "$u2", "at": [230, 220], "class": "GateValve", "tag": "HV-8102A" } },
+    { "command": "add_pid_inline", "params": { "line": "$u2b", "at": [198, 290], "class": "SwingCheckValve", "tag": "CV-8102B" } },
+    { "command": "add_pid_inline", "params": { "line": "$u2b", "at": [214, 290], "class": "GateValve", "tag": "HV-8102B" } },
+    {
+      "command": "add_pid_line",
+      "params": {
+        "sheet": "$q2",
+        "from": { "opc": "OPC-11", "targetSheet": "PID-801", "at": [330, 400] },
+        "to": { "tag": "DA-811", "nozzle": "N3" },
+        "dn": 200,
+        "pipingClass": "SUG150",
+        "fluidCode": "LS",
+        "lineNumber": "LS-2011-200"
+      },
+      "as": "u3"
+    },
+    {
+      "command": "add_pid_inline",
+      "params": { "line": "$u3", "at": [330, 360], "class": "GlobeValve", "tag": "PV-8111", "operated": true }
+    },
+    {
+      "command": "add_pid_instrument",
+      "params": { "sheet": "$q2", "tag": "PT-811", "at": [390, 340], "location": "field", "measures": { "line": "$u3", "at": [330, 340] } }
+    },
+    {
+      "command": "add_pid_instrument",
+      "params": { "sheet": "$q2", "tag": "PIC-811", "at": [440, 340], "location": "central", "display": "shared" }
+    },
+    { "command": "add_pid_signal_line", "params": { "from": "PT-811", "to": "PIC-811", "kind": "electric" } },
+    {
+      "command": "add_pid_actuating_system",
+      "params": { "valve": "PV-8111", "actuator": "diaphragm", "failAction": "FO", "controller": "PIC-811" }
+    },
+    {
+      "command": "add_pid_line",
+      "params": {
+        "sheet": "$q2",
+        "from": { "tag": "DA-811", "nozzle": "N1" },
+        "to": { "tag": "P-812A", "nozzle": "SUC" },
+        "dn": 250,
+        "pipingClass": "SUG150",
+        "fluidCode": "BFW",
+        "lineNumber": "BFW-8121-250",
+        "via": [[330, 150]]
+      },
+      "as": "u4"
+    },
+    {
+      "command": "add_pid_line",
+      "params": {
+        "sheet": "$q2",
+        "from": { "line": "$u4", "at": [330, 250] },
+        "to": { "tag": "P-812B", "nozzle": "SUC" },
+        "dn": 250,
+        "pipingClass": "SUG150",
+        "fluidCode": "BFW",
+        "lineNumber": "BFW-8131-250"
+      },
+      "as": "u4b"
+    },
+    { "command": "add_pid_inline", "params": { "line": "$u4", "at": [360, 150], "class": "GateValve", "tag": "HV-8121A" } },
+    { "command": "add_pid_inline", "params": { "line": "$u4b", "at": [370, 250], "class": "GateValve", "tag": "HV-8121B" } },
+    {
+      "command": "add_pid_line",
+      "params": {
+        "sheet": "$q2",
+        "from": { "tag": "P-812A", "nozzle": "DIS" },
+        "to": { "opc": "OPC-12", "targetSheet": "PID-801", "at": [560, 190] },
+        "dn": 100,
+        "pipingClass": "SUG150",
+        "fluidCode": "BFW",
+        "lineNumber": "BFW-8122-100",
+        "via": [[420, 190]]
+      },
+      "as": "u5"
+    },
+    {
+      "command": "add_pid_line",
+      "params": {
+        "sheet": "$q2",
+        "from": { "tag": "P-812B", "nozzle": "DIS" },
+        "to": { "opc": "OPC-13", "targetSheet": "PID-801", "at": [560, 290] },
+        "dn": 100,
+        "pipingClass": "SUG150",
+        "fluidCode": "BFW",
+        "lineNumber": "BFW-8132-100",
+        "via": [[420, 290]]
+      },
+      "as": "u5b"
+    },
+    {
+      "command": "add_pid_instrument",
+      "params": { "sheet": "$q2", "tag": "LT-811", "at": [290, 235], "location": "field", "measures": { "line": "$u4", "at": [330, 235] } }
+    },
+    {
+      "command": "add_pid_instrument",
+      "params": { "sheet": "$q2", "tag": "LT-812", "at": [113, 240], "location": "field", "measures": { "line": "$u1", "at": [113, 200] } }
+    },
+    { "command": "add_pid_nozzle", "params": { "equipment": "B-801", "subTag": "FW1", "side": [45, -40], "dn": 100 } },
+    { "command": "add_pid_nozzle", "params": { "equipment": "B-801", "subTag": "FW2", "side": [45, -60], "dn": 100 } },
+    {
+      "command": "add_pid_line",
+      "params": {
+        "sheet": "PID-801",
+        "from": { "opc": "OPC-12", "targetSheet": "PID-811", "at": [560, 190] },
+        "to": { "tag": "B-801", "nozzle": "FW1" },
+        "dn": 100,
+        "pipingClass": "SUG150",
+        "fluidCode": "BFW"
+      },
+      "as": "u6"
+    },
+    {
+      "command": "add_pid_line",
+      "params": {
+        "sheet": "PID-801",
+        "from": { "line": "pid-1565.2", "at": [120, 330] },
+        "to": { "opc": "OPC-11", "targetSheet": "PID-811", "at": [120, 395] },
+        "dn": 200,
+        "pipingClass": "SUG150",
+        "fluidCode": "LS"
+      },
+      "as": "u8"
+    },
+    {
+      "command": "add_pid_line",
+      "params": {
+        "sheet": "PID-801",
+        "from": { "opc": "OPC-13", "targetSheet": "PID-811", "at": [560, 170] },
+        "to": { "tag": "B-801", "nozzle": "FW2" },
+        "dn": 100,
+        "pipingClass": "SUG150",
+        "fluidCode": "BFW"
+      },
+      "as": "u7"
+    },
+    {
+      "command": "create_pid_sheet",
+      "params": {
+        "number": "PID-251",
+        "title": "Juice liming and sulphitation - milk-of-lime dosing, liming tank, sulphitation tower",
+        "paper": "A2",
+        "convention": "ISA-5.1"
+      },
+      "as": "q3"
+    },
+    {
+      "command": "add_pid_equipment",
+      "params": {
+        "sheet": "$q3",
+        "class": "Tank",
+        "tag": "T-251",
+        "at": [80, 200],
+        "nozzles": [{ "subTag": "N1", "side": [25, 0], "dn": 50 }],
+        "symbolSize": [50, 50]
+      }
+    },
+    {
+      "command": "add_pid_equipment",
+      "params": {
+        "sheet": "$q3",
+        "class": "CentrifugalPump",
+        "tag": "P-251",
+        "at": [160, 200],
+        "nozzles": [
+          { "subTag": "SUC", "side": "left", "dn": 50 },
+          { "subTag": "DIS", "side": "top", "dn": 50 }
+        ]
+      }
+    },
+    {
+      "command": "add_pid_equipment",
+      "params": {
+        "sheet": "$q3",
+        "class": "Tank",
+        "tag": "T-252",
+        "at": [260, 200],
+        "nozzles": [
+          { "subTag": "N3", "side": [0, 25], "dn": 200 },
+          { "subTag": "N2", "side": [-25, 0], "dn": 50 },
+          { "subTag": "N1", "side": [25, 0], "dn": 200 }
+        ],
+        "symbolSize": [50, 50]
+      }
+    },
+    {
+      "command": "add_pid_equipment",
+      "params": {
+        "sheet": "$q3",
+        "class": "CentrifugalPump",
+        "tag": "P-252",
+        "at": [350, 200],
+        "nozzles": [
+          { "subTag": "SUC", "side": "left", "dn": 200 },
+          { "subTag": "DIS", "side": "top", "dn": 150 }
+        ]
+      }
+    },
+    {
+      "command": "add_pid_equipment",
+      "params": {
+        "sheet": "$q3",
+        "class": "ProcessColumn",
+        "tag": "SU-251",
+        "at": [470, 240],
+        "nozzles": [
+          { "subTag": "N1", "side": [-20, 50], "dn": 150 },
+          { "subTag": "N3", "side": [-20, -50], "dn": 150 },
+          { "subTag": "N2", "side": [20, -60], "dn": 200 }
+        ],
+        "symbolSize": [40, 160]
+      }
+    },
+    {
+      "command": "add_pid_line",
+      "params": {
+        "sheet": "$q3",
+        "from": { "tag": "T-251", "nozzle": "N1" },
+        "to": { "tag": "P-251", "nozzle": "SUC" },
+        "dn": 50,
+        "pipingClass": "SUG150",
+        "fluidCode": "MOL",
+        "lineNumber": "MOL-2511-50"
+      },
+      "as": "v1"
+    },
+    { "command": "add_pid_inline", "params": { "line": "$v1", "at": [125, 200], "class": "GateValve", "tag": "HV-2511" } },
+    {
+      "command": "add_pid_line",
+      "params": {
+        "sheet": "$q3",
+        "from": { "tag": "P-251", "nozzle": "DIS" },
+        "to": { "tag": "T-252", "nozzle": "N2" },
+        "dn": 50,
+        "pipingClass": "SUG150",
+        "fluidCode": "MOL",
+        "lineNumber": "MOL-2512-50",
+        "via": [
+          [160, 240],
+          [215, 240],
+          [215, 200]
+        ]
+      },
+      "as": "v2"
+    },
+    { "command": "add_pid_inline", "params": { "line": "$v2", "at": [195, 240], "class": "SwingCheckValve", "tag": "CV-2512" } },
+    {
+      "command": "add_pid_line",
+      "params": {
+        "sheet": "$q3",
+        "from": { "free": [260, 390] },
+        "to": { "tag": "T-252", "nozzle": "N3" },
+        "dn": 200,
+        "pipingClass": "SUG150",
+        "fluidCode": "JH",
+        "lineNumber": "JH-2501-200"
+      },
+      "as": "v0"
+    },
+    {
+      "command": "add_pid_line",
+      "params": {
+        "sheet": "$q3",
+        "from": { "tag": "T-252", "nozzle": "N1" },
+        "to": { "tag": "P-252", "nozzle": "SUC" },
+        "dn": 200,
+        "pipingClass": "SUG150",
+        "fluidCode": "JL",
+        "lineNumber": "JL-2521-200"
+      },
+      "as": "v3"
+    },
+    { "command": "add_pid_inline", "params": { "line": "$v3", "at": [310, 200], "class": "GateValve", "tag": "HV-2521" } },
+    {
+      "command": "add_pid_line",
+      "params": {
+        "sheet": "$q3",
+        "from": { "tag": "P-252", "nozzle": "DIS" },
+        "to": { "tag": "SU-251", "nozzle": "N1" },
+        "dn": 150,
+        "pipingClass": "SUG150",
+        "fluidCode": "JL",
+        "lineNumber": "JL-2522-150",
+        "via": [[350, 290]]
+      },
+      "as": "v4"
+    },
+    { "command": "add_pid_inline", "params": { "line": "$v4", "at": [350, 235], "class": "SwingCheckValve", "tag": "CV-2522" } },
+    { "command": "add_pid_inline", "params": { "line": "$v4", "at": [350, 260], "class": "GateValve", "tag": "HV-2522" } },
+    {
+      "command": "add_pid_line",
+      "params": {
+        "sheet": "$q3",
+        "from": { "tag": "SU-251", "nozzle": "N2" },
+        "to": { "free": [570, 160] },
+        "dn": 200,
+        "pipingClass": "SUG150",
+        "fluidCode": "JS",
+        "lineNumber": "JS-2531-200",
+        "via": [[570, 180]]
+      },
+      "as": "v5"
+    },
+    {
+      "command": "update_pid_item",
+      "params": { "item": "$v0[1]", "set": { "attributes": { "endOfLine": "heated mixed juice from the juice heaters (PID-301)" } } }
+    },
+    {
+      "command": "add_pid_line",
+      "params": {
+        "sheet": "$q3",
+        "from": { "free": [380, 120] },
+        "to": { "tag": "SU-251", "nozzle": "N3" },
+        "dn": 150,
+        "pipingClass": "SUG150",
+        "fluidCode": "SO2",
+        "lineNumber": "SO2-2541-150",
+        "via": [
+          [430, 120],
+          [430, 190]
+        ]
+      },
+      "as": "v6"
+    },
+    {
+      "command": "update_pid_item",
+      "params": { "item": "$v6[1]", "set": { "attributes": { "endOfLine": "sulphur burner SB-251 (package)" } } }
+    },
+    {
+      "command": "update_pid_item",
+      "params": { "item": "$v5[1]", "set": { "attributes": { "endOfLine": "to the clarifier CL-150 flash tank" } } }
+    },
+    {
+      "command": "add_pid_instrument",
+      "params": { "sheet": "$q3", "tag": "AT-251", "at": [400, 330], "location": "field", "measures": { "line": "$v4", "at": [400, 290] } }
+    },
+    {
+      "command": "add_pid_instrument",
+      "params": { "sheet": "$q3", "tag": "LT-252", "at": [300, 300], "location": "field", "measures": { "line": "$v3", "at": [300, 200] } }
+    },
+    {
+      "command": "define_plant_hierarchy",
+      "params": {
+        "nodes": [
+          { "code": "A9", "kind": "area", "name": "Utilities - cooling water", "parent": "P1", "properties": { "areaNumber": "9" } }
+        ]
+      }
+    },
+    {
+      "command": "define_plant_class",
+      "params": {
+        "name": "CoolingTower",
+        "parent": "Equipment",
+        "classCode": "CT",
+        "ifc": { "entity": "IfcBuildingElementProxy", "predefinedType": "USERDEFINED", "objectType": "COOLINGTOWER" }
+      }
+    },
+    { "command": "define_plant_class", "params": { "name": "Deaerator", "parent": "PressureVessel", "classCode": "DA" } },
+    { "command": "define_plant_class", "params": { "name": "SulphitationTower", "parent": "PressureVessel", "classCode": "SU" } },
+    {
+      "command": "assign_plant_object",
+      "params": { "target": "$eq_T_901", "className": "StorageTank", "hierarchy": "A9", "tag": "T-901", "tagFields": { "seq": 1 } }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": { "target": "$eq_CT_901", "className": "CoolingTower", "hierarchy": "A9", "tag": "CT-901", "tagFields": { "seq": 1 } }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": "$eq_P_901A",
+        "className": "DutyStandbyPump",
+        "hierarchy": "A9",
+        "tag": "P-901A",
+        "tagFields": { "seq": 1, "suffix": "A" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": "$eq_P_901B",
+        "className": "DutyStandbyPump",
+        "hierarchy": "A9",
+        "tag": "P-901B",
+        "tagFields": { "seq": 1, "suffix": "B" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": "$eq_P_902A",
+        "className": "DutyStandbyPump",
+        "hierarchy": "A9",
+        "tag": "P-902A",
+        "tagFields": { "seq": 2, "suffix": "A" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": "$eq_P_902B",
+        "className": "DutyStandbyPump",
+        "hierarchy": "A9",
+        "tag": "P-902B",
+        "tagFields": { "seq": 2, "suffix": "B" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": { "target": "$eq_T_811", "className": "StorageTank", "hierarchy": "A8", "tag": "T-811", "tagFields": { "seq": 11 } }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": { "target": "$eq_DA_811", "className": "Deaerator", "hierarchy": "A8", "tag": "DA-811", "tagFields": { "seq": 11 } }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": "$eq_P_811A",
+        "className": "DutyStandbyPump",
+        "hierarchy": "A8",
+        "tag": "P-811A",
+        "tagFields": { "seq": 11, "suffix": "A" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": "$eq_P_811B",
+        "className": "DutyStandbyPump",
+        "hierarchy": "A8",
+        "tag": "P-811B",
+        "tagFields": { "seq": 11, "suffix": "B" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": "$eq_P_812A",
+        "className": "DutyStandbyPump",
+        "hierarchy": "A8",
+        "tag": "P-812A",
+        "tagFields": { "seq": 12, "suffix": "A" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": {
+        "target": "$eq_P_812B",
+        "className": "DutyStandbyPump",
+        "hierarchy": "A8",
+        "tag": "P-812B",
+        "tagFields": { "seq": 12, "suffix": "B" }
+      }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": { "target": "$eq_T_251", "className": "StorageTank", "hierarchy": "A2", "tag": "T-251", "tagFields": { "seq": 51 } }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": { "target": "$eq_T_252", "className": "StorageTank", "hierarchy": "A2", "tag": "T-252", "tagFields": { "seq": 52 } }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": { "target": "$eq_P_251", "className": "ProcessPump", "hierarchy": "A2", "tag": "P-251", "tagFields": { "seq": 51 } }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": { "target": "$eq_P_252", "className": "ProcessPump", "hierarchy": "A2", "tag": "P-252", "tagFields": { "seq": 52 } }
+    },
+    {
+      "command": "assign_plant_object",
+      "params": { "target": "$eq_SU_251", "className": "SulphitationTower", "hierarchy": "A2", "tag": "SU-251", "tagFields": { "seq": 51 } }
+    },
+    {
+      "command": "number_welds",
+      "params": {
+        "lineIds": [
+          "$h1",
+          "$h1b",
+          "$h2",
+          "$h2b",
+          "$c1",
+          "$c1b",
+          "$c2",
+          "$c2b",
+          "$d1",
+          "$d1b",
+          "$d2",
+          "$d2b",
+          "$f1",
+          "$f1b",
+          "$s1",
+          "$j0",
+          "$k1",
+          "$k2",
+          "$j1",
+          "$j2",
+          "$j3"
+        ]
+      }
+    },
+    { "command": "check_pid", "params": {} },
+    { "command": "check_pid_3d", "params": {} },
+    { "command": "delete_building_element", "params": { "elementIds": ["pipeSupport-172", "pipeSupport-173", "pipe-6"] } }
+  ]
+}

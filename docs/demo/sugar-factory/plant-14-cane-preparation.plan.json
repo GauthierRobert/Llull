@@ -1,0 +1,684 @@
+{
+  "actions": [
+    {
+      "command": "delete_entities",
+      "params": {
+        "ids": [
+          "cyl-634.1",
+          "cyl-636.1",
+          "cyl-637.1",
+          "cyl-638.1",
+          "cyl-640.1",
+          "cyl-641.1",
+          "box-624.1",
+          "box-626.1",
+          "box-627.1",
+          "cyl-628.1",
+          "box-629.1",
+          "box-631.1",
+          "box-632.1",
+          "cyl-633.1",
+          "box-653.1",
+          "box-654.1"
+        ]
+      }
+    },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 150, "height": 3900.0, "position": [-52000.0, 5750.0, 5592.2], "color": "#3d4a57", "axis": [0.0, 1.0, 0.0] },
+      "as": "sh0"
+    },
+    { "command": "set_entity_name", "params": { "id": "$sh0", "name": "Cane leveller knives KN-101 rotor shaft" } },
+    {
+      "repeat": { "count": 12, "as": "i" },
+      "actions": [
+        {
+          "command": "add_cylinder",
+          "params": { "radius": 260, "height": 70, "axis": [0, 1, 0], "color": "#8a8d91", "position": [-52000, "=4100+i*300", 5592.2] }
+        },
+        {
+          "repeat": { "count": 4, "as": "j" },
+          "actions": [
+            {
+              "command": "add_box",
+              "params": {
+                "size": [90, 45, 560],
+                "color": "#b9bdc1",
+                "position": ["=-52000+540.0*sin(j*pi/2+i*pi/12)", "=4100+i*300", "=5592.2+540.0*cos(j*pi/2+i*pi/12)"],
+                "rotation": [0, "=j*pi/2+i*pi/12", 0]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "command": "revolve_profile",
+      "params": {
+        "profile": [
+          [1120, -1750],
+          [1180, -1750],
+          [1180, 1750],
+          [1120, 1750]
+        ],
+        "axis": "y",
+        "angle": 3.141592653589793,
+        "position": [-52000, 5750, 5592.2],
+        "segments": 32,
+        "color": "#6b7077"
+      },
+      "as": "hd0"
+    },
+    { "command": "set_entity_name", "params": { "id": "$hd0", "name": "Cane leveller knives KN-101 hood" } },
+    {
+      "command": "revolve_profile",
+      "params": {
+        "profile": [
+          [160, -20],
+          [1180, -20],
+          [1180, 20],
+          [160, 20]
+        ],
+        "axis": "y",
+        "angle": 3.141592653589793,
+        "position": [-52000, 3970, 5592.2],
+        "segments": 32,
+        "color": "#6b7077"
+      }
+    },
+    {
+      "command": "revolve_profile",
+      "params": {
+        "profile": [
+          [160, -20],
+          [1180, -20],
+          [1180, 20],
+          [160, 20]
+        ],
+        "axis": "y",
+        "angle": 3.141592653589793,
+        "position": [-52000, 7530, 5592.2],
+        "segments": 32,
+        "color": "#6b7077"
+      }
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [60, 3500, 1100.0], "position": [-53150, 5750, 5042.2], "rotation": [0, 0, 0], "color": "#6b7077" }
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [60, 3500, 1100.0], "position": [-50850, 5750, 5042.2], "rotation": [0, 0, 0], "color": "#6b7077" }
+    },
+    { "command": "add_box", "params": { "size": [600, 300, 1430.0], "position": [-52000.0, 3700.0, 4657.2], "color": "#56708a" } },
+    { "command": "add_box", "params": { "size": [520, 360, 440.0], "position": [-52000.0, 3700.0, 5592.2], "color": "#3d4a57" } },
+    { "command": "add_box", "params": { "size": [600, 300, 1430.0], "position": [-52000.0, 7800.0, 4657.2], "color": "#56708a" } },
+    { "command": "add_box", "params": { "size": [520, 360, 440.0], "position": [-52000.0, 7800.0, 5592.2], "color": "#3d4a57" } },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 120, "height": 600.0, "position": [-52000.0, 8000.0, 5592.2], "color": "#3d4a57", "axis": [0.0, 1.0, 0.0] }
+    },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 260, "height": 400.0, "position": [-52000.0, 8500.0, 5592.2], "color": "#e1b12c", "axis": [0.0, 1.0, 0.0] },
+      "as": "cp0"
+    },
+    { "command": "set_entity_name", "params": { "id": "$cp0", "name": "KN-101 coupling guard" } },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 520, "height": 1800.0, "position": [-52000.0, 9600.0, 5592.2], "color": "#1f5fa8", "axis": [0.0, 1.0, 0.0] },
+      "as": "mo0"
+    },
+    { "command": "set_entity_name", "params": { "id": "$mo0", "name": "KN-101 drive motor 1.2 MW" } },
+    { "command": "add_box", "params": { "size": [1400, 2000, 230.0], "position": [-52000.0, 9600.0, 4957.2], "color": "#56708a" } },
+    { "command": "add_box", "params": { "size": [300, 300, 4842.2], "position": [-52550.0, 9600.0, 2421.1], "color": "#56708a" } },
+    { "command": "add_box", "params": { "size": [300, 300, 4842.2], "position": [-51450.0, 9600.0, 2421.1], "color": "#56708a" } },
+    { "command": "add_box", "params": { "size": [900, 400, 600.0], "position": [-52000.0, 10700.0, 5592.2], "color": "#2b4f7a" } },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 150, "height": 3900.0, "position": [-44000.0, 5750.0, 8036.2], "color": "#3d4a57", "axis": [0.0, 1.0, 0.0] },
+      "as": "sh1"
+    },
+    { "command": "set_entity_name", "params": { "id": "$sh1", "name": "Heavy-duty cane knives KN-102 rotor shaft" } },
+    {
+      "repeat": { "count": 12, "as": "i" },
+      "actions": [
+        {
+          "command": "add_cylinder",
+          "params": { "radius": 300, "height": 70, "axis": [0, 1, 0], "color": "#8a8d91", "position": [-44000, "=4100+i*300", 8036.2] }
+        },
+        {
+          "repeat": { "count": 4, "as": "j" },
+          "actions": [
+            {
+              "command": "add_box",
+              "params": {
+                "size": [90, 45, 600],
+                "color": "#b9bdc1",
+                "position": ["=-44000+600.0*sin(j*pi/2+i*pi/12)", "=4100+i*300", "=8036.2+600.0*cos(j*pi/2+i*pi/12)"],
+                "rotation": [0, "=j*pi/2+i*pi/12", 0]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "command": "revolve_profile",
+      "params": {
+        "profile": [
+          [1120, -1750],
+          [1180, -1750],
+          [1180, 1750],
+          [1120, 1750]
+        ],
+        "axis": "y",
+        "angle": 3.141592653589793,
+        "position": [-44000, 5750, 8036.2],
+        "segments": 32,
+        "color": "#6b7077"
+      },
+      "as": "hd1"
+    },
+    { "command": "set_entity_name", "params": { "id": "$hd1", "name": "Heavy-duty cane knives KN-102 hood" } },
+    {
+      "command": "revolve_profile",
+      "params": {
+        "profile": [
+          [160, -20],
+          [1180, -20],
+          [1180, 20],
+          [160, 20]
+        ],
+        "axis": "y",
+        "angle": 3.141592653589793,
+        "position": [-44000, 3970, 8036.2],
+        "segments": 32,
+        "color": "#6b7077"
+      }
+    },
+    {
+      "command": "revolve_profile",
+      "params": {
+        "profile": [
+          [160, -20],
+          [1180, -20],
+          [1180, 20],
+          [160, 20]
+        ],
+        "axis": "y",
+        "angle": 3.141592653589793,
+        "position": [-44000, 7530, 8036.2],
+        "segments": 32,
+        "color": "#6b7077"
+      }
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [60, 3500, 1100.0], "position": [-45150, 5750, 7486.2], "rotation": [0, 0, 0], "color": "#6b7077" }
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [60, 3500, 1100.0], "position": [-42850, 5750, 7486.2], "rotation": [0, 0, 0], "color": "#6b7077" }
+    },
+    { "command": "add_box", "params": { "size": [600, 300, 1430.0], "position": [-44000.0, 3700.0, 7101.2], "color": "#56708a" } },
+    { "command": "add_box", "params": { "size": [520, 360, 440.0], "position": [-44000.0, 3700.0, 8036.2], "color": "#3d4a57" } },
+    { "command": "add_box", "params": { "size": [600, 300, 1430.0], "position": [-44000.0, 7800.0, 7101.2], "color": "#56708a" } },
+    { "command": "add_box", "params": { "size": [520, 360, 440.0], "position": [-44000.0, 7800.0, 8036.2], "color": "#3d4a57" } },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 120, "height": 600.0, "position": [-44000.0, 8000.0, 8036.2], "color": "#3d4a57", "axis": [0.0, 1.0, 0.0] }
+    },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 260, "height": 400.0, "position": [-44000.0, 8500.0, 8036.2], "color": "#e1b12c", "axis": [0.0, 1.0, 0.0] },
+      "as": "cp1"
+    },
+    { "command": "set_entity_name", "params": { "id": "$cp1", "name": "KN-102 coupling guard" } },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 520, "height": 1800.0, "position": [-44000.0, 9600.0, 8036.2], "color": "#1f5fa8", "axis": [0.0, 1.0, 0.0] },
+      "as": "mo1"
+    },
+    { "command": "set_entity_name", "params": { "id": "$mo1", "name": "KN-102 drive motor 1.2 MW" } },
+    { "command": "add_box", "params": { "size": [1400, 2000, 230.0], "position": [-44000.0, 9600.0, 7401.2], "color": "#56708a" } },
+    { "command": "add_box", "params": { "size": [300, 300, 7286.2], "position": [-44550.0, 9600.0, 3643.1], "color": "#56708a" } },
+    { "command": "add_box", "params": { "size": [300, 300, 7286.2], "position": [-43450.0, 9600.0, 3643.1], "color": "#56708a" } },
+    { "command": "add_box", "params": { "size": [900, 400, 600.0], "position": [-44000.0, 10700.0, 8036.2], "color": "#2b4f7a" } },
+    {
+      "command": "add_box",
+      "params": { "size": [9000, 7000, 30], "position": [-58000, 153.7, 2835.5], "rotation": [0.25, 0, 0], "color": "#4a5058" },
+      "as": "dk0"
+    },
+    { "command": "set_entity_name", "params": { "id": "$dk0", "name": "Cane feed table FT-101 deck" } },
+    {
+      "command": "add_box",
+      "params": { "size": [80, 7000, 900], "position": [-62540, 38.7, 3286.0], "rotation": [0.25, 0, 0], "color": "#56708a" },
+      "as": "sk0False"
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [80, 7000, 900], "position": [-53460, 38.7, 3286.0], "rotation": [0.25, 0, 0], "color": "#56708a" },
+      "as": "sk0True"
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [140, 6900, 90], "position": [-61750, 138.9, 2893.6], "rotation": [0.25, 0, 0], "color": "#2b2f33" }
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [140, 6900, 90], "position": [-60250, 138.9, 2893.6], "rotation": [0.25, 0, 0], "color": "#2b2f33" }
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [140, 6900, 90], "position": [-58750, 138.9, 2893.6], "rotation": [0.25, 0, 0], "color": "#2b2f33" }
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [140, 6900, 90], "position": [-57250, 138.9, 2893.6], "rotation": [0.25, 0, 0], "color": "#2b2f33" }
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [140, 6900, 90], "position": [-55750, 138.9, 2893.6], "rotation": [0.25, 0, 0], "color": "#2b2f33" }
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [140, 6900, 90], "position": [-54250, 138.9, 2893.6], "rotation": [0.25, 0, 0], "color": "#2b2f33" }
+    },
+    {
+      "repeat": { "count": 9, "as": "i" },
+      "actions": [
+        {
+          "command": "add_box",
+          "params": {
+            "size": [8600, 70, 110],
+            "rotation": [0.25, 0, 0],
+            "color": "#7b7f83",
+            "position": [-58000, "=150+(-3000+750*i)*0.968912-150*0.247404", "=2850+(-3000+750*i)*0.247404+150*0.968912"]
+          }
+        }
+      ]
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [250, 7000, 300], "position": [-61000, 194.5, 2675.6], "rotation": [0.25, 0, 0], "color": "#56708a" }
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [250, 7000, 300], "position": [-55000, 194.5, 2675.6], "rotation": [0.25, 0, 0], "color": "#56708a" }
+    },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 160, "height": 9500.0, "position": [-57850.0, 3513.2, 3502.3], "color": "#3d4a57", "axis": [1.0, 0.0, 0.0] },
+      "as": "hs0"
+    },
+    { "command": "set_entity_name", "params": { "id": "$hs0", "name": "FT-101 head shaft" } },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 130, "height": 9200.0, "position": [-58000.0, -3119.1, 1829.5], "color": "#3d4a57", "axis": [1.0, 0.0, 0.0] }
+    },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 420, "height": 70.0, "position": [-61750.0, 3513.2, 3502.3], "color": "#8a8d91", "axis": [1.0, 0.0, 0.0] }
+    },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 330, "height": 70.0, "position": [-61750.0, -3119.1, 1829.5], "color": "#8a8d91", "axis": [1.0, 0.0, 0.0] }
+    },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 420, "height": 70.0, "position": [-60250.0, 3513.2, 3502.3], "color": "#8a8d91", "axis": [1.0, 0.0, 0.0] }
+    },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 330, "height": 70.0, "position": [-60250.0, -3119.1, 1829.5], "color": "#8a8d91", "axis": [1.0, 0.0, 0.0] }
+    },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 420, "height": 70.0, "position": [-58750.0, 3513.2, 3502.3], "color": "#8a8d91", "axis": [1.0, 0.0, 0.0] }
+    },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 330, "height": 70.0, "position": [-58750.0, -3119.1, 1829.5], "color": "#8a8d91", "axis": [1.0, 0.0, 0.0] }
+    },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 420, "height": 70.0, "position": [-57250.0, 3513.2, 3502.3], "color": "#8a8d91", "axis": [1.0, 0.0, 0.0] }
+    },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 330, "height": 70.0, "position": [-57250.0, -3119.1, 1829.5], "color": "#8a8d91", "axis": [1.0, 0.0, 0.0] }
+    },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 420, "height": 70.0, "position": [-55750.0, 3513.2, 3502.3], "color": "#8a8d91", "axis": [1.0, 0.0, 0.0] }
+    },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 330, "height": 70.0, "position": [-55750.0, -3119.1, 1829.5], "color": "#8a8d91", "axis": [1.0, 0.0, 0.0] }
+    },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 420, "height": 70.0, "position": [-54250.0, 3513.2, 3502.3], "color": "#8a8d91", "axis": [1.0, 0.0, 0.0] }
+    },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 330, "height": 70.0, "position": [-54250.0, -3119.1, 1829.5], "color": "#8a8d91", "axis": [1.0, 0.0, 0.0] }
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [800, 800.0, 900.0], "position": [-52700.0, 3513.2, 3502.3], "color": "#1f5fa8" },
+      "as": "gb0"
+    },
+    { "command": "set_entity_name", "params": { "id": "$gb0", "name": "FT-101 drive gearbox" } },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 300, "height": 1100.0, "position": [-52700.0, 2563.2, 3502.3], "color": "#1f5fa8", "axis": [0.0, -1.0, 0.0] }
+    },
+    { "command": "add_box", "params": { "size": [900, 2050.0, 200.0], "position": [-52700.0, 2938.2, 2952.3], "color": "#56708a" } },
+    { "command": "add_box", "params": { "size": [300, 300.0, 2852.3], "position": [-52700.0, 3513.2, 1426.2], "color": "#56708a" } },
+    { "command": "add_box", "params": { "size": [320, 320.0, 3376.4], "position": [-61000.0, 3545.3, 1688.2], "color": "#56708a" } },
+    { "command": "add_box", "params": { "size": [320, 320.0, 3376.4], "position": [-55000.0, 3545.3, 1688.2], "color": "#56708a" } },
+    { "command": "add_box", "params": { "size": [6400, 240.0, 200.0], "position": [-58000.0, 3562.6, 3208.6], "color": "#56708a" } },
+    { "command": "add_box", "params": { "size": [320, 320.0, 1684.1], "position": [-61000.0, -3082.0, 842.1], "color": "#56708a" } },
+    { "command": "add_box", "params": { "size": [320, 320.0, 1684.1], "position": [-55000.0, -3082.0, 842.1], "color": "#56708a" } },
+    { "command": "add_box", "params": { "size": [6400, 240.0, 200.0], "position": [-58000.0, -3064.7, 1516.3], "color": "#56708a" } },
+    {
+      "command": "add_box",
+      "params": { "size": [9000, 300, 40], "position": [-58000, 3224.3, 4027.2], "rotation": [0.25, 0, 0], "color": "#e1b12c" }
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [9000, 7000, 30], "position": [-58000, 11346.3, 2835.5], "rotation": [-0.25, 0, 0], "color": "#4a5058" },
+      "as": "dk1"
+    },
+    { "command": "set_entity_name", "params": { "id": "$dk1", "name": "Cane feed table FT-102 deck" } },
+    {
+      "command": "add_box",
+      "params": { "size": [80, 7000, 900], "position": [-62540, 11461.3, 3286.0], "rotation": [-0.25, 0, 0], "color": "#56708a" },
+      "as": "sk1False"
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [80, 7000, 900], "position": [-53460, 11461.3, 3286.0], "rotation": [-0.25, 0, 0], "color": "#56708a" },
+      "as": "sk1True"
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [140, 6900, 90], "position": [-61750, 11361.1, 2893.6], "rotation": [-0.25, 0, 0], "color": "#2b2f33" }
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [140, 6900, 90], "position": [-60250, 11361.1, 2893.6], "rotation": [-0.25, 0, 0], "color": "#2b2f33" }
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [140, 6900, 90], "position": [-58750, 11361.1, 2893.6], "rotation": [-0.25, 0, 0], "color": "#2b2f33" }
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [140, 6900, 90], "position": [-57250, 11361.1, 2893.6], "rotation": [-0.25, 0, 0], "color": "#2b2f33" }
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [140, 6900, 90], "position": [-55750, 11361.1, 2893.6], "rotation": [-0.25, 0, 0], "color": "#2b2f33" }
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [140, 6900, 90], "position": [-54250, 11361.1, 2893.6], "rotation": [-0.25, 0, 0], "color": "#2b2f33" }
+    },
+    {
+      "repeat": { "count": 9, "as": "i" },
+      "actions": [
+        {
+          "command": "add_box",
+          "params": {
+            "size": [8600, 70, 110],
+            "rotation": [-0.25, 0, 0],
+            "color": "#7b7f83",
+            "position": [-58000, "=11350+(-3000+750*i)*0.968912-150*-0.247404", "=2850+(-3000+750*i)*-0.247404+150*0.968912"]
+          }
+        }
+      ]
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [250, 7000, 300], "position": [-61000, 11305.5, 2675.6], "rotation": [-0.25, 0, 0], "color": "#56708a" }
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [250, 7000, 300], "position": [-55000, 11305.5, 2675.6], "rotation": [-0.25, 0, 0], "color": "#56708a" }
+    },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 160, "height": 9500.0, "position": [-57850.0, 7986.8, 3502.3], "color": "#3d4a57", "axis": [1.0, 0.0, 0.0] },
+      "as": "hs1"
+    },
+    { "command": "set_entity_name", "params": { "id": "$hs1", "name": "FT-102 head shaft" } },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 130, "height": 9200.0, "position": [-58000.0, 14619.1, 1829.5], "color": "#3d4a57", "axis": [1.0, 0.0, 0.0] }
+    },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 420, "height": 70.0, "position": [-61750.0, 7986.8, 3502.3], "color": "#8a8d91", "axis": [1.0, 0.0, 0.0] }
+    },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 330, "height": 70.0, "position": [-61750.0, 14619.1, 1829.5], "color": "#8a8d91", "axis": [1.0, 0.0, 0.0] }
+    },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 420, "height": 70.0, "position": [-60250.0, 7986.8, 3502.3], "color": "#8a8d91", "axis": [1.0, 0.0, 0.0] }
+    },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 330, "height": 70.0, "position": [-60250.0, 14619.1, 1829.5], "color": "#8a8d91", "axis": [1.0, 0.0, 0.0] }
+    },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 420, "height": 70.0, "position": [-58750.0, 7986.8, 3502.3], "color": "#8a8d91", "axis": [1.0, 0.0, 0.0] }
+    },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 330, "height": 70.0, "position": [-58750.0, 14619.1, 1829.5], "color": "#8a8d91", "axis": [1.0, 0.0, 0.0] }
+    },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 420, "height": 70.0, "position": [-57250.0, 7986.8, 3502.3], "color": "#8a8d91", "axis": [1.0, 0.0, 0.0] }
+    },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 330, "height": 70.0, "position": [-57250.0, 14619.1, 1829.5], "color": "#8a8d91", "axis": [1.0, 0.0, 0.0] }
+    },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 420, "height": 70.0, "position": [-55750.0, 7986.8, 3502.3], "color": "#8a8d91", "axis": [1.0, 0.0, 0.0] }
+    },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 330, "height": 70.0, "position": [-55750.0, 14619.1, 1829.5], "color": "#8a8d91", "axis": [1.0, 0.0, 0.0] }
+    },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 420, "height": 70.0, "position": [-54250.0, 7986.8, 3502.3], "color": "#8a8d91", "axis": [1.0, 0.0, 0.0] }
+    },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 330, "height": 70.0, "position": [-54250.0, 14619.1, 1829.5], "color": "#8a8d91", "axis": [1.0, 0.0, 0.0] }
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [800, 800.0, 900.0], "position": [-52700.0, 7986.8, 3502.3], "color": "#1f5fa8" },
+      "as": "gb1"
+    },
+    { "command": "set_entity_name", "params": { "id": "$gb1", "name": "FT-102 drive gearbox" } },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 300, "height": 1100.0, "position": [-52700.0, 8936.8, 3502.3], "color": "#1f5fa8", "axis": [0.0, 1.0, 0.0] }
+    },
+    { "command": "add_box", "params": { "size": [900, 2050.0, 200.0], "position": [-52700.0, 8561.8, 2952.3], "color": "#56708a" } },
+    { "command": "add_box", "params": { "size": [300, 300.0, 2852.3], "position": [-52700.0, 7986.8, 1426.2], "color": "#56708a" } },
+    { "command": "add_box", "params": { "size": [320, 320.0, 3376.4], "position": [-61000.0, 7954.7, 1688.2], "color": "#56708a" } },
+    { "command": "add_box", "params": { "size": [320, 320.0, 3376.4], "position": [-55000.0, 7954.7, 1688.2], "color": "#56708a" } },
+    { "command": "add_box", "params": { "size": [6400, 240.0, 200.0], "position": [-58000.0, 7937.4, 3208.6], "color": "#56708a" } },
+    { "command": "add_box", "params": { "size": [320, 320.0, 1684.1], "position": [-61000.0, 14582.0, 842.1], "color": "#56708a" } },
+    { "command": "add_box", "params": { "size": [320, 320.0, 1684.1], "position": [-55000.0, 14582.0, 842.1], "color": "#56708a" } },
+    { "command": "add_box", "params": { "size": [6400, 240.0, 200.0], "position": [-58000.0, 14564.7, 1516.3], "color": "#56708a" } },
+    {
+      "command": "add_box",
+      "params": { "size": [9000, 300, 40], "position": [-58000, 8275.7, 4027.2], "rotation": [-0.25, 0, 0], "color": "#e1b12c" }
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [3200, 3000, 25], "position": [-31724.7, 5750, 9753.1], "rotation": [0, 0.5, 0], "color": "#6b7077" },
+      "as": "ch001200"
+    },
+    { "command": "set_entity_name", "params": { "id": "$ch001200", "name": "SH-101 feed chute" } },
+    {
+      "command": "add_box",
+      "params": { "size": [3200, 3000, 25], "position": [-32875.3, 5750, 7646.9], "rotation": [0, 0.5, 0], "color": "#6b7077" }
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [3200, 25, 2400], "position": [-32300.0, 7250, 8700.0], "rotation": [0, 0.5, 0], "color": "#6b7077" }
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [3200, 25, 2400], "position": [-32300.0, 4250, 8700.0], "rotation": [0, 0.5, 0], "color": "#6b7077" }
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [100, 3060, 60], "position": [-33061.8, 5750, 10517.7], "rotation": [0, 0.5, 0], "color": "#56708a" }
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [100, 3060, 60], "position": [-34241.2, 5750, 8358.9], "rotation": [0, 0.5, 0], "color": "#56708a" }
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [100, 60, 2520], "position": [-33651.5, 7280, 9438.3], "rotation": [0, 0.5, 0], "color": "#56708a" }
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [100, 60, 2520], "position": [-33651.5, 4220, 9438.3], "rotation": [0, 0.5, 0], "color": "#56708a" }
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [100, 3060, 60], "position": [-31710.3, 5750, 9779.4], "rotation": [0, 0.5, 0], "color": "#56708a" }
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [100, 3060, 60], "position": [-32889.7, 5750, 7620.6], "rotation": [0, 0.5, 0], "color": "#56708a" }
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [100, 60, 2520], "position": [-32300.0, 7280, 8700.0], "rotation": [0, 0.5, 0], "color": "#56708a" }
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [100, 60, 2520], "position": [-32300.0, 4220, 8700.0], "rotation": [0, 0.5, 0], "color": "#56708a" }
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [100, 3060, 60], "position": [-30358.8, 5750, 9041.1], "rotation": [0, 0.5, 0], "color": "#56708a" }
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [100, 3060, 60], "position": [-31538.2, 5750, 6882.3], "rotation": [0, 0.5, 0], "color": "#56708a" }
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [100, 60, 2520], "position": [-30948.5, 7280, 7961.7], "rotation": [0, 0.5, 0], "color": "#56708a" }
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [100, 60, 2520], "position": [-30948.5, 4220, 7961.7], "rotation": [0, 0.5, 0], "color": "#56708a" }
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [900, 50, 700], "position": [-32300, 4220, 8700], "rotation": [0, 0.5, 0], "color": "#3d4a57" }
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [2600, 3000, 25], "position": [-27977.6, 5750, 4890.4], "rotation": [0, -0.6, 0], "color": "#6b7077" },
+      "as": "ch101200"
+    },
+    { "command": "set_entity_name", "params": { "id": "$ch101200", "name": "SH-101 discharge chute" } },
+    {
+      "command": "add_box",
+      "params": { "size": [2600, 3000, 25], "position": [-26622.4, 5750, 2909.6], "rotation": [0, -0.6, 0], "color": "#6b7077" }
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [2600, 25, 2400], "position": [-27300.0, 7250, 3900.0], "rotation": [0, -0.6, 0], "color": "#6b7077" }
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [2600, 25, 2400], "position": [-27300.0, 4250, 3900.0], "rotation": [0, -0.6, 0], "color": "#6b7077" }
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [100, 3060, 60], "position": [-29017.9, 5750, 4215.0], "rotation": [0, -0.6, 0], "color": "#56708a" }
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [100, 3060, 60], "position": [-27628.9, 5750, 2184.7], "rotation": [0, -0.6, 0], "color": "#56708a" }
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [100, 60, 2520], "position": [-28323.4, 7280, 3199.8], "rotation": [0, -0.6, 0], "color": "#56708a" }
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [100, 60, 2520], "position": [-28323.4, 4220, 3199.8], "rotation": [0, -0.6, 0], "color": "#56708a" }
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [100, 3060, 60], "position": [-27994.5, 5750, 4915.2], "rotation": [0, -0.6, 0], "color": "#56708a" }
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [100, 3060, 60], "position": [-26605.5, 5750, 2884.8], "rotation": [0, -0.6, 0], "color": "#56708a" }
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [100, 60, 2520], "position": [-27300.0, 7280, 3900.0], "rotation": [0, -0.6, 0], "color": "#56708a" }
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [100, 60, 2520], "position": [-27300.0, 4220, 3900.0], "rotation": [0, -0.6, 0], "color": "#56708a" }
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [100, 3060, 60], "position": [-26971.1, 5750, 5615.3], "rotation": [0, -0.6, 0], "color": "#56708a" }
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [100, 3060, 60], "position": [-25582.1, 5750, 3585.0], "rotation": [0, -0.6, 0], "color": "#56708a" }
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [100, 60, 2520], "position": [-26276.6, 7280, 4600.2], "rotation": [0, -0.6, 0], "color": "#56708a" }
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [100, 60, 2520], "position": [-26276.6, 4220, 4600.2], "rotation": [0, -0.6, 0], "color": "#56708a" }
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [900, 50, 700], "position": [-27300, 4220, 3900], "rotation": [0, -0.6, 0], "color": "#3d4a57" }
+    },
+    { "command": "apply_appearance", "params": { "appearance": "painted", "entityIds": ["$hd0", "$hd1"], "color": "#6b7077" } },
+    {
+      "command": "apply_appearance",
+      "params": { "appearance": "painted", "entityIds": ["$mo0", "$mo1", "$gb0", "$gb1"], "color": "#1f5fa8" }
+    },
+    { "command": "apply_appearance", "params": { "appearance": "painted", "entityIds": ["$cp0", "$cp1"], "color": "#e1b12c" } },
+    {
+      "command": "apply_appearance",
+      "params": { "appearance": "steel", "entityIds": ["$sh0", "$sh1", "$hs0", "$hs1"], "color": "#3d4a57" }
+    },
+    { "command": "apply_appearance", "params": { "appearance": "painted", "entityIds": ["$dk0", "$dk1"], "color": "#4a5058" } }
+  ]
+}

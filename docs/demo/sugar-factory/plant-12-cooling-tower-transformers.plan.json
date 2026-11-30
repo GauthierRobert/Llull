@@ -1,0 +1,1311 @@
+{
+  "actions": [
+    { "command": "delete_entities", "params": { "ids": ["cyl-1637.1", "cyl-1643.1"] } },
+    {
+      "command": "revolve_profile",
+      "params": {
+        "profile": [
+          [3650, 0],
+          [3760, 0],
+          [4300, 3000],
+          [4190, 3000]
+        ],
+        "position": [49000, 61000, 9000],
+        "segments": 48,
+        "color": "#8fa6b4"
+      },
+      "as": "stack0"
+    },
+    { "command": "set_entity_name", "params": { "id": "$stack0", "name": "CT-901 fan stack cell 1" } },
+    { "command": "add_torus", "params": { "ringRadius": 4250, "tubeRadius": 60, "position": [49000, 61000, 12000], "color": "#8fa6b4" } },
+    { "command": "add_torus", "params": { "ringRadius": 3950, "tubeRadius": 45, "position": [49000, 61000, 10500], "color": "#8fa6b4" } },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 450, "height": 450.0, "position": [49000.0, 61000.0, 10425.0], "color": "#3d4a57" },
+      "as": "hub0"
+    },
+    { "command": "set_entity_name", "params": { "id": "$hub0", "name": "CT-901 fan hub cell 1" } },
+    {
+      "repeat": { "count": 8, "as": "i" },
+      "actions": [
+        {
+          "command": "add_box",
+          "params": {
+            "size": [3150, 420, 40],
+            "color": "#c4c7ca",
+            "position": ["=49000+2050*cos(i*pi/4)", "=61000+2050*sin(i*pi/4)", 10450],
+            "rotation": [0, 0, "=i*pi/4"]
+          }
+        }
+      ]
+    },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 70, "height": 1600.0, "position": [50100.0, 61000.0, 9350.0], "color": "#3d4a57", "axis": [-1.0, 0.0, 0.0] }
+    },
+    { "command": "add_box", "params": { "size": [400, 300, 600], "position": [52600.0, 60350.0, 9300.0], "color": "#4a5058" } },
+    {
+      "command": "revolve_profile",
+      "params": {
+        "profile": [
+          [3650, 0],
+          [3760, 0],
+          [4300, 3000],
+          [4190, 3000]
+        ],
+        "position": [59000, 61000, 9000],
+        "segments": 48,
+        "color": "#8fa6b4"
+      },
+      "as": "stack1"
+    },
+    { "command": "set_entity_name", "params": { "id": "$stack1", "name": "CT-901 fan stack cell 2" } },
+    { "command": "add_torus", "params": { "ringRadius": 4250, "tubeRadius": 60, "position": [59000, 61000, 12000], "color": "#8fa6b4" } },
+    { "command": "add_torus", "params": { "ringRadius": 3950, "tubeRadius": 45, "position": [59000, 61000, 10500], "color": "#8fa6b4" } },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 450, "height": 450.0, "position": [59000.0, 61000.0, 10425.0], "color": "#3d4a57" },
+      "as": "hub1"
+    },
+    { "command": "set_entity_name", "params": { "id": "$hub1", "name": "CT-901 fan hub cell 2" } },
+    {
+      "repeat": { "count": 8, "as": "i" },
+      "actions": [
+        {
+          "command": "add_box",
+          "params": {
+            "size": [3150, 420, 40],
+            "color": "#c4c7ca",
+            "position": ["=59000+2050*cos(i*pi/4)", "=61000+2050*sin(i*pi/4)", 10450],
+            "rotation": [0, 0, "=i*pi/4"]
+          }
+        }
+      ]
+    },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 70, "height": 1600.0, "position": [60100.0, 61000.0, 9350.0], "color": "#3d4a57", "axis": [-1.0, 0.0, 0.0] }
+    },
+    { "command": "add_box", "params": { "size": [400, 300, 600], "position": [62600.0, 60350.0, 9300.0], "color": "#4a5058" } },
+    {
+      "repeat": { "count": 33, "as": "i" },
+      "actions": [
+        { "command": "add_box", "params": { "size": [90, 60, 8700], "position": ["=44300+600*i", 55985, 4650], "color": "#8fa6b4" } }
+      ]
+    },
+    {
+      "repeat": { "count": 33, "as": "i" },
+      "actions": [
+        { "command": "add_box", "params": { "size": [90, 60, 2800], "position": ["=44300+600*i", 66015, 7600], "color": "#8fa6b4" } }
+      ]
+    },
+    {
+      "repeat": { "count": 16, "as": "i" },
+      "actions": [
+        { "command": "add_box", "params": { "size": [60, 90, 8700], "position": [43985, "=56500+600*i", 4650], "color": "#8fa6b4" } }
+      ]
+    },
+    {
+      "repeat": { "count": 16, "as": "i" },
+      "actions": [
+        { "command": "add_box", "params": { "size": [60, 90, 8700], "position": [64015, "=56500+600*i", 4650], "color": "#8fa6b4" } }
+      ]
+    },
+    {
+      "repeat": { "count": 13, "as": "i" },
+      "actions": [
+        {
+          "command": "add_box",
+          "params": { "size": [19600, 330, 25], "position": [54000, 66330, "=1200+400*i"], "rotation": [-0.6, 0, 0], "color": "#7f97a6" }
+        }
+      ]
+    },
+    {
+      "repeat": { "count": 10, "as": "i" },
+      "actions": [
+        {
+          "command": "add_box",
+          "params": { "size": [19600, 330, 25], "position": [54000, 55670, "=1300+380*i"], "rotation": [0.6, 0, 0], "color": "#7f97a6" }
+        }
+      ]
+    },
+    { "command": "add_box", "params": { "size": [200, 500, 4000], "position": [44100.0, 55750.0, 3100.0], "color": "#8fa6b4" } },
+    { "command": "add_box", "params": { "size": [200, 500, 4000], "position": [63900.0, 55750.0, 3100.0], "color": "#8fa6b4" } },
+    {
+      "command": "add_box",
+      "params": { "size": [20800, 400, 550], "position": [54000.0, 55800.0, 175.0], "color": "#9a9a96" },
+      "as": "bk"
+    },
+    { "command": "set_entity_name", "params": { "id": "$bk", "name": "CT-901 basin wall" } },
+    { "command": "add_box", "params": { "size": [20800, 400, 550], "position": [54000.0, 66200.0, 175.0], "color": "#9a9a96" } },
+    { "command": "add_box", "params": { "size": [400, 10000, 550], "position": [43800.0, 61000.0, 175.0], "color": "#9a9a96" } },
+    { "command": "add_box", "params": { "size": [400, 10000, 550], "position": [64200.0, 61000.0, 175.0], "color": "#9a9a96" } },
+    {
+      "command": "add_box",
+      "params": { "size": [1600, 600, 700], "position": [59500.0, 55300.0, 250.0], "color": "#9a9a96" },
+      "as": "sump"
+    },
+    { "command": "set_entity_name", "params": { "id": "$sump", "name": "CT-901 basin outlet sump" } },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 140, "height": 13000.0, "position": [54000.0, 56400.0, 9150.0], "color": "#3f7a4f", "axis": [1.0, 0.0, 0.0] },
+      "as": "dh"
+    },
+    { "command": "set_entity_name", "params": { "id": "$dh", "name": "CT-901 hot water distribution header" } },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 110, "height": 1200.0, "position": [49000.0, 57000.0, 9150.0], "color": "#3f7a4f", "axis": [0.0, 1.0, 0.0] }
+    },
+    { "command": "add_box", "params": { "size": [400, 400, 400], "position": [49000.0, 57100.0, 9200.0], "color": "#33597f" } },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 110, "height": 1200.0, "position": [59000.0, 57000.0, 9150.0], "color": "#3f7a4f", "axis": [0.0, 1.0, 0.0] }
+    },
+    { "command": "add_box", "params": { "size": [400, 400, 400], "position": [59000.0, 57100.0, 9200.0], "color": "#33597f" } },
+    {
+      "command": "delete_entities",
+      "params": { "ids": ["box-2276.1", "box-2278.1", "box-2279.1", "cyl-2280.1", "box-2281.1", "box-2283.1", "box-2284.1", "cyl-2285.1"] }
+    },
+    { "command": "add_box", "params": { "size": [5400, 200, 220], "position": [-8000.0, 49200.0, 410.0], "color": "#9a9a96" } },
+    { "command": "add_box", "params": { "size": [5400, 200, 220], "position": [-8000.0, 54800.0, 410.0], "color": "#9a9a96" } },
+    { "command": "add_box", "params": { "size": [200, 5800, 220], "position": [-10800.0, 52000.0, 410.0], "color": "#9a9a96" } },
+    { "command": "add_box", "params": { "size": [200, 5800, 220], "position": [-5200.0, 52000.0, 410.0], "color": "#9a9a96" } },
+    {
+      "command": "add_box",
+      "params": { "size": [5400, 5400, 100], "position": [-8000.0, 52000.0, 350.0], "color": "#5f5c57" },
+      "as": "gr0"
+    },
+    { "command": "set_entity_name", "params": { "id": "$gr0", "name": "TR-01 oil bund gravel" } },
+    { "command": "add_box", "params": { "size": [240, 3600, 200], "position": [-9100.0, 52000.0, 500.0], "color": "#4a5058" } },
+    { "command": "add_box", "params": { "size": [240, 3600, 200], "position": [-6900.0, 52000.0, 500.0], "color": "#4a5058" } },
+    {
+      "command": "add_box",
+      "params": { "size": [3000, 2000, 2750], "position": [-8000.0, 52000.0, 1975.0], "color": "#6e7478" },
+      "as": "tk0"
+    },
+    { "command": "set_entity_name", "params": { "id": "$tk0", "name": "TR-01 step-up transformer 6.6 / 33 kV tank" } },
+    { "command": "add_box", "params": { "size": [3120, 2120, 100], "position": [-8000.0, 52000.0, 3400.0], "color": "#6e7478" } },
+    {
+      "repeat": { "count": 3, "as": "i" },
+      "actions": [
+        { "command": "add_box", "params": { "size": [120, 60, 2750], "position": ["=-9000+1000*i", 50970, 1975], "color": "#6e7478" } }
+      ]
+    },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 70, "height": 2700.0, "position": [-8000.0, 50850.0, 900.0], "color": "#6e7478", "axis": [1.0, 0.0, 0.0] }
+    },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 70, "height": 2700.0, "position": [-8000.0, 50850.0, 3000.0], "color": "#6e7478", "axis": [1.0, 0.0, 0.0] }
+    },
+    {
+      "repeat": { "count": 10, "as": "i" },
+      "actions": [
+        { "command": "add_box", "params": { "size": [50, 620, 2300], "position": ["=-9350+300*i", 50480, 1950], "color": "#7c8286" } }
+      ]
+    },
+    {
+      "repeat": { "count": 2, "as": "i" },
+      "actions": [
+        {
+          "command": "add_cylinder",
+          "params": { "radius": 330, "height": 250, "axis": [0, 0, 1], "color": "#5d6367", "position": ["=-8650+1300*i", 50480, 620] }
+        }
+      ]
+    },
+    {
+      "repeat": { "count": 3, "as": "i" },
+      "actions": [
+        { "command": "add_box", "params": { "size": [120, 60, 2750], "position": ["=-9000+1000*i", 53030, 1975], "color": "#6e7478" } }
+      ]
+    },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 70, "height": 2700.0, "position": [-8000.0, 53150.0, 900.0], "color": "#6e7478", "axis": [1.0, 0.0, 0.0] }
+    },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 70, "height": 2700.0, "position": [-8000.0, 53150.0, 3000.0], "color": "#6e7478", "axis": [1.0, 0.0, 0.0] }
+    },
+    {
+      "repeat": { "count": 10, "as": "i" },
+      "actions": [
+        { "command": "add_box", "params": { "size": [50, 620, 2300], "position": ["=-9350+300*i", 53520, 1950], "color": "#7c8286" } }
+      ]
+    },
+    {
+      "repeat": { "count": 2, "as": "i" },
+      "actions": [
+        {
+          "command": "add_cylinder",
+          "params": { "radius": 330, "height": 250, "axis": [0, 0, 1], "color": "#5d6367", "position": ["=-8650+1300*i", 53520, 620] }
+        }
+      ]
+    },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 450, "height": 2600.0, "position": [-8000.0, 51300.0, 4450.0], "color": "#6e7478", "axis": [1.0, 0.0, 0.0] },
+      "as": "cs0"
+    },
+    { "command": "set_entity_name", "params": { "id": "$cs0", "name": "TR-01 oil conservator" } },
+    { "command": "add_box", "params": { "size": [160, 200, 600], "position": [-8900.0, 51300.0, 3750.0], "color": "#56708a" } },
+    { "command": "add_box", "params": { "size": [160, 200, 600], "position": [-7100.0, 51300.0, 3750.0], "color": "#56708a" } },
+    { "command": "add_cylinder", "params": { "radius": 50, "height": 550.0, "position": [-8500.0, 51300.0, 3725.0], "color": "#3d4a57" } },
+    { "command": "add_box", "params": { "size": [300, 120, 150], "position": [-8500.0, 51300.0, 3775.0], "color": "#33597f" } },
+    { "command": "add_box", "params": { "size": [150, 150, 300], "position": [-6625.0, 51175.0, 4050.0], "color": "#c9a227" } },
+    {
+      "command": "revolve_profile",
+      "params": {
+        "profile": [
+          [0, 0],
+          [185, 0],
+          [105, 52.5],
+          [185, 105.0],
+          [105, 150],
+          [105, 202.5],
+          [185, 255.0],
+          [105, 300],
+          [105, 352.5],
+          [185, 405.0],
+          [105, 450],
+          [105, 502.5],
+          [185, 555.0],
+          [105, 600],
+          [105, 652.5],
+          [185, 705.0],
+          [105, 750],
+          [105, 802.5],
+          [185, 855.0],
+          [105, 900],
+          [105, 952.5],
+          [185, 1005.0],
+          [105, 1050],
+          [105, 1102.5],
+          [185, 1155.0],
+          [105, 1200],
+          [105, 1252.5],
+          [185, 1305.0],
+          [105, 1350],
+          [105, 1402.5],
+          [185, 1455.0],
+          [105, 1500],
+          [105, 1500],
+          [0, 1500]
+        ],
+        "position": [-8800, 52450, 3450],
+        "segments": 20,
+        "color": "#7a3b1e"
+      },
+      "as": "hb00"
+    },
+    { "command": "add_cylinder", "params": { "radius": 45, "height": 200.0, "position": [-8800.0, 52450.0, 5050.0], "color": "#b08d57" } },
+    {
+      "command": "revolve_profile",
+      "params": {
+        "profile": [
+          [0, 0],
+          [185, 0],
+          [105, 52.5],
+          [185, 105.0],
+          [105, 150],
+          [105, 202.5],
+          [185, 255.0],
+          [105, 300],
+          [105, 352.5],
+          [185, 405.0],
+          [105, 450],
+          [105, 502.5],
+          [185, 555.0],
+          [105, 600],
+          [105, 652.5],
+          [185, 705.0],
+          [105, 750],
+          [105, 802.5],
+          [185, 855.0],
+          [105, 900],
+          [105, 952.5],
+          [185, 1005.0],
+          [105, 1050],
+          [105, 1102.5],
+          [185, 1155.0],
+          [105, 1200],
+          [105, 1252.5],
+          [185, 1305.0],
+          [105, 1350],
+          [105, 1402.5],
+          [185, 1455.0],
+          [105, 1500],
+          [105, 1500],
+          [0, 1500]
+        ],
+        "position": [-8000, 52450, 3450],
+        "segments": 20,
+        "color": "#7a3b1e"
+      },
+      "as": "hb0800"
+    },
+    { "command": "add_cylinder", "params": { "radius": 45, "height": 200.0, "position": [-8000.0, 52450.0, 5050.0], "color": "#b08d57" } },
+    {
+      "command": "revolve_profile",
+      "params": {
+        "profile": [
+          [0, 0],
+          [185, 0],
+          [105, 52.5],
+          [185, 105.0],
+          [105, 150],
+          [105, 202.5],
+          [185, 255.0],
+          [105, 300],
+          [105, 352.5],
+          [185, 405.0],
+          [105, 450],
+          [105, 502.5],
+          [185, 555.0],
+          [105, 600],
+          [105, 652.5],
+          [185, 705.0],
+          [105, 750],
+          [105, 802.5],
+          [185, 855.0],
+          [105, 900],
+          [105, 952.5],
+          [185, 1005.0],
+          [105, 1050],
+          [105, 1102.5],
+          [185, 1155.0],
+          [105, 1200],
+          [105, 1252.5],
+          [185, 1305.0],
+          [105, 1350],
+          [105, 1402.5],
+          [185, 1455.0],
+          [105, 1500],
+          [105, 1500],
+          [0, 1500]
+        ],
+        "position": [-7200, 52450, 3450],
+        "segments": 20,
+        "color": "#7a3b1e"
+      },
+      "as": "hb01600"
+    },
+    { "command": "add_cylinder", "params": { "radius": 45, "height": 200.0, "position": [-7200.0, 52450.0, 5050.0], "color": "#b08d57" } },
+    { "command": "set_entity_name", "params": { "id": "$hb00", "name": "TR-01 HV bushing" } },
+    {
+      "command": "revolve_profile",
+      "params": {
+        "profile": [
+          [0, 0],
+          [120, 0],
+          [70, 43.8],
+          [120, 87.5],
+          [70, 125],
+          [70, 168.8],
+          [120, 212.5],
+          [70, 250],
+          [70, 293.8],
+          [120, 337.5],
+          [70, 375],
+          [70, 418.8],
+          [120, 462.5],
+          [70, 500],
+          [70, 500],
+          [0, 500]
+        ],
+        "position": [-6900, 51550, 3450],
+        "segments": 16,
+        "color": "#7a3b1e"
+      }
+    },
+    {
+      "command": "revolve_profile",
+      "params": {
+        "profile": [
+          [0, 0],
+          [120, 0],
+          [70, 43.8],
+          [120, 87.5],
+          [70, 125],
+          [70, 168.8],
+          [120, 212.5],
+          [70, 250],
+          [70, 293.8],
+          [120, 337.5],
+          [70, 375],
+          [70, 418.8],
+          [120, 462.5],
+          [70, 500],
+          [70, 500],
+          [0, 500]
+        ],
+        "position": [-6900, 51850, 3450],
+        "segments": 16,
+        "color": "#7a3b1e"
+      }
+    },
+    {
+      "command": "revolve_profile",
+      "params": {
+        "profile": [
+          [0, 0],
+          [120, 0],
+          [70, 43.8],
+          [120, 87.5],
+          [70, 125],
+          [70, 168.8],
+          [120, 212.5],
+          [70, 250],
+          [70, 293.8],
+          [120, 337.5],
+          [70, 375],
+          [70, 418.8],
+          [120, 462.5],
+          [70, 500],
+          [70, 500],
+          [0, 500]
+        ],
+        "position": [-6900, 52150, 3450],
+        "segments": 16,
+        "color": "#7a3b1e"
+      }
+    },
+    {
+      "command": "revolve_profile",
+      "params": {
+        "profile": [
+          [0, 0],
+          [120, 0],
+          [70, 43.8],
+          [120, 87.5],
+          [70, 125],
+          [70, 168.8],
+          [120, 212.5],
+          [70, 250],
+          [70, 293.8],
+          [120, 337.5],
+          [70, 375],
+          [70, 418.8],
+          [120, 462.5],
+          [70, 500],
+          [70, 500],
+          [0, 500]
+        ],
+        "position": [-6900, 52450, 3450],
+        "segments": 16,
+        "color": "#7a3b1e"
+      }
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [600, 1600, 1500], "position": [-6200.0, 52000.0, 2050.0], "color": "#6e7478" },
+      "as": "lv0"
+    },
+    { "command": "set_entity_name", "params": { "id": "$lv0", "name": "TR-01 LV cable box" } },
+    { "command": "add_box", "params": { "size": [300, 1200, 900], "position": [-6200.0, 52000.0, 850.0], "color": "#3d4a57" } },
+    {
+      "command": "add_box",
+      "params": { "size": [450, 900, 1400], "position": [-9725.0, 52000.0, 1600.0], "color": "#9aa0a6" },
+      "as": "mk0"
+    },
+    { "command": "set_entity_name", "params": { "id": "$mk0", "name": "TR-01 marshalling cabinet" } },
+    {
+      "command": "add_box",
+      "params": { "size": [550, 450, 1800], "position": [-9775.0, 52725.0, 2300.0], "color": "#6e7478" },
+      "as": "ol0"
+    },
+    { "command": "set_entity_name", "params": { "id": "$ol0", "name": "TR-01 on-load tap changer" } },
+    { "command": "add_box", "params": { "size": [300, 300, 8500], "position": [-9800.0, 55600.0, 4550.0], "color": "#a9b0b5" } },
+    { "command": "add_box", "params": { "size": [300, 300, 8500], "position": [-6200.0, 55600.0, 4550.0], "color": "#a9b0b5" } },
+    {
+      "command": "add_box",
+      "params": { "size": [4200, 300, 400], "position": [-8000.0, 55600.0, 8800.0], "color": "#a9b0b5" },
+      "as": "gt0"
+    },
+    { "command": "set_entity_name", "params": { "id": "$gt0", "name": "TR-01 33 kV line gantry" } },
+    {
+      "command": "revolve_profile",
+      "params": {
+        "profile": [
+          [0, 0],
+          [110, 0],
+          [40, 52.5],
+          [110, 105.0],
+          [40, 150],
+          [40, 202.5],
+          [110, 255.0],
+          [40, 300],
+          [40, 352.5],
+          [110, 405.0],
+          [40, 450],
+          [40, 502.5],
+          [110, 555.0],
+          [40, 600],
+          [40, 652.5],
+          [110, 705.0],
+          [40, 750],
+          [40, 802.5],
+          [110, 855.0],
+          [40, 900],
+          [40, 900],
+          [0, 900]
+        ],
+        "position": [-8800, 55600, 7700],
+        "segments": 14,
+        "color": "#d7dcde"
+      }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 22,
+        "height": 4052.8,
+        "position": [-8800.0, 54025.0, 6425.0],
+        "color": "#b08d57",
+        "axis": [0.0, 0.777245, 0.629198]
+      }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 22,
+        "height": 3551.1,
+        "position": [-8800.0, 57350.0, 8900.0],
+        "color": "#b08d57",
+        "axis": [0.0, 0.985622, 0.168964]
+      }
+    },
+    {
+      "command": "revolve_profile",
+      "params": {
+        "profile": [
+          [0, 0],
+          [110, 0],
+          [40, 52.5],
+          [110, 105.0],
+          [40, 150],
+          [40, 202.5],
+          [110, 255.0],
+          [40, 300],
+          [40, 352.5],
+          [110, 405.0],
+          [40, 450],
+          [40, 502.5],
+          [110, 555.0],
+          [40, 600],
+          [40, 652.5],
+          [110, 705.0],
+          [40, 750],
+          [40, 802.5],
+          [110, 855.0],
+          [40, 900],
+          [40, 900],
+          [0, 900]
+        ],
+        "position": [-8000, 55600, 7700],
+        "segments": 14,
+        "color": "#d7dcde"
+      }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 22,
+        "height": 4052.8,
+        "position": [-8000.0, 54025.0, 6425.0],
+        "color": "#b08d57",
+        "axis": [0.0, 0.777245, 0.629198]
+      }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 22,
+        "height": 3551.1,
+        "position": [-8000.0, 57350.0, 8900.0],
+        "color": "#b08d57",
+        "axis": [0.0, 0.985622, 0.168964]
+      }
+    },
+    {
+      "command": "revolve_profile",
+      "params": {
+        "profile": [
+          [0, 0],
+          [110, 0],
+          [40, 52.5],
+          [110, 105.0],
+          [40, 150],
+          [40, 202.5],
+          [110, 255.0],
+          [40, 300],
+          [40, 352.5],
+          [110, 405.0],
+          [40, 450],
+          [40, 502.5],
+          [110, 555.0],
+          [40, 600],
+          [40, 652.5],
+          [110, 705.0],
+          [40, 750],
+          [40, 802.5],
+          [110, 855.0],
+          [40, 900],
+          [40, 900],
+          [0, 900]
+        ],
+        "position": [-7200, 55600, 7700],
+        "segments": 14,
+        "color": "#d7dcde"
+      }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 22,
+        "height": 4052.8,
+        "position": [-7200.0, 54025.0, 6425.0],
+        "color": "#b08d57",
+        "axis": [0.0, 0.777245, 0.629198]
+      }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 22,
+        "height": 3551.1,
+        "position": [-7200.0, 57350.0, 8900.0],
+        "color": "#b08d57",
+        "axis": [0.0, 0.985622, 0.168964]
+      }
+    },
+    { "command": "add_box", "params": { "size": [600, 50, 400], "position": [-8000.0, 49075.0, 1100.0], "color": "#e1b12c" } },
+    { "command": "add_box", "params": { "size": [5400, 200, 220], "position": [0.0, 49200.0, 410.0], "color": "#9a9a96" } },
+    { "command": "add_box", "params": { "size": [5400, 200, 220], "position": [0.0, 54800.0, 410.0], "color": "#9a9a96" } },
+    { "command": "add_box", "params": { "size": [200, 5800, 220], "position": [-2800.0, 52000.0, 410.0], "color": "#9a9a96" } },
+    { "command": "add_box", "params": { "size": [200, 5800, 220], "position": [2800.0, 52000.0, 410.0], "color": "#9a9a96" } },
+    { "command": "add_box", "params": { "size": [5400, 5400, 100], "position": [0.0, 52000.0, 350.0], "color": "#5f5c57" }, "as": "gr1" },
+    { "command": "set_entity_name", "params": { "id": "$gr1", "name": "TR-02 oil bund gravel" } },
+    { "command": "add_box", "params": { "size": [240, 3600, 200], "position": [-1100.0, 52000.0, 500.0], "color": "#4a5058" } },
+    { "command": "add_box", "params": { "size": [240, 3600, 200], "position": [1100.0, 52000.0, 500.0], "color": "#4a5058" } },
+    { "command": "add_box", "params": { "size": [3000, 2000, 2750], "position": [0.0, 52000.0, 1975.0], "color": "#6e7478" }, "as": "tk1" },
+    { "command": "set_entity_name", "params": { "id": "$tk1", "name": "TR-02 step-up transformer 6.6 / 33 kV tank" } },
+    { "command": "add_box", "params": { "size": [3120, 2120, 100], "position": [0.0, 52000.0, 3400.0], "color": "#6e7478" } },
+    {
+      "repeat": { "count": 3, "as": "i" },
+      "actions": [
+        { "command": "add_box", "params": { "size": [120, 60, 2750], "position": ["=-1000+1000*i", 50970, 1975], "color": "#6e7478" } }
+      ]
+    },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 70, "height": 2700.0, "position": [0.0, 50850.0, 900.0], "color": "#6e7478", "axis": [1.0, 0.0, 0.0] }
+    },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 70, "height": 2700.0, "position": [0.0, 50850.0, 3000.0], "color": "#6e7478", "axis": [1.0, 0.0, 0.0] }
+    },
+    {
+      "repeat": { "count": 10, "as": "i" },
+      "actions": [
+        { "command": "add_box", "params": { "size": [50, 620, 2300], "position": ["=-1350+300*i", 50480, 1950], "color": "#7c8286" } }
+      ]
+    },
+    {
+      "repeat": { "count": 2, "as": "i" },
+      "actions": [
+        {
+          "command": "add_cylinder",
+          "params": { "radius": 330, "height": 250, "axis": [0, 0, 1], "color": "#5d6367", "position": ["=-650+1300*i", 50480, 620] }
+        }
+      ]
+    },
+    {
+      "repeat": { "count": 3, "as": "i" },
+      "actions": [
+        { "command": "add_box", "params": { "size": [120, 60, 2750], "position": ["=-1000+1000*i", 53030, 1975], "color": "#6e7478" } }
+      ]
+    },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 70, "height": 2700.0, "position": [0.0, 53150.0, 900.0], "color": "#6e7478", "axis": [1.0, 0.0, 0.0] }
+    },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 70, "height": 2700.0, "position": [0.0, 53150.0, 3000.0], "color": "#6e7478", "axis": [1.0, 0.0, 0.0] }
+    },
+    {
+      "repeat": { "count": 10, "as": "i" },
+      "actions": [
+        { "command": "add_box", "params": { "size": [50, 620, 2300], "position": ["=-1350+300*i", 53520, 1950], "color": "#7c8286" } }
+      ]
+    },
+    {
+      "repeat": { "count": 2, "as": "i" },
+      "actions": [
+        {
+          "command": "add_cylinder",
+          "params": { "radius": 330, "height": 250, "axis": [0, 0, 1], "color": "#5d6367", "position": ["=-650+1300*i", 53520, 620] }
+        }
+      ]
+    },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 450, "height": 2600.0, "position": [0.0, 51300.0, 4450.0], "color": "#6e7478", "axis": [1.0, 0.0, 0.0] },
+      "as": "cs1"
+    },
+    { "command": "set_entity_name", "params": { "id": "$cs1", "name": "TR-02 oil conservator" } },
+    { "command": "add_box", "params": { "size": [160, 200, 600], "position": [-900.0, 51300.0, 3750.0], "color": "#56708a" } },
+    { "command": "add_box", "params": { "size": [160, 200, 600], "position": [900.0, 51300.0, 3750.0], "color": "#56708a" } },
+    { "command": "add_cylinder", "params": { "radius": 50, "height": 550.0, "position": [-500.0, 51300.0, 3725.0], "color": "#3d4a57" } },
+    { "command": "add_box", "params": { "size": [300, 120, 150], "position": [-500.0, 51300.0, 3775.0], "color": "#33597f" } },
+    { "command": "add_box", "params": { "size": [150, 150, 300], "position": [1375.0, 51175.0, 4050.0], "color": "#c9a227" } },
+    {
+      "command": "revolve_profile",
+      "params": {
+        "profile": [
+          [0, 0],
+          [185, 0],
+          [105, 52.5],
+          [185, 105.0],
+          [105, 150],
+          [105, 202.5],
+          [185, 255.0],
+          [105, 300],
+          [105, 352.5],
+          [185, 405.0],
+          [105, 450],
+          [105, 502.5],
+          [185, 555.0],
+          [105, 600],
+          [105, 652.5],
+          [185, 705.0],
+          [105, 750],
+          [105, 802.5],
+          [185, 855.0],
+          [105, 900],
+          [105, 952.5],
+          [185, 1005.0],
+          [105, 1050],
+          [105, 1102.5],
+          [185, 1155.0],
+          [105, 1200],
+          [105, 1252.5],
+          [185, 1305.0],
+          [105, 1350],
+          [105, 1402.5],
+          [185, 1455.0],
+          [105, 1500],
+          [105, 1500],
+          [0, 1500]
+        ],
+        "position": [-800, 52450, 3450],
+        "segments": 20,
+        "color": "#7a3b1e"
+      },
+      "as": "hb10"
+    },
+    { "command": "add_cylinder", "params": { "radius": 45, "height": 200.0, "position": [-800.0, 52450.0, 5050.0], "color": "#b08d57" } },
+    {
+      "command": "revolve_profile",
+      "params": {
+        "profile": [
+          [0, 0],
+          [185, 0],
+          [105, 52.5],
+          [185, 105.0],
+          [105, 150],
+          [105, 202.5],
+          [185, 255.0],
+          [105, 300],
+          [105, 352.5],
+          [185, 405.0],
+          [105, 450],
+          [105, 502.5],
+          [185, 555.0],
+          [105, 600],
+          [105, 652.5],
+          [185, 705.0],
+          [105, 750],
+          [105, 802.5],
+          [185, 855.0],
+          [105, 900],
+          [105, 952.5],
+          [185, 1005.0],
+          [105, 1050],
+          [105, 1102.5],
+          [185, 1155.0],
+          [105, 1200],
+          [105, 1252.5],
+          [185, 1305.0],
+          [105, 1350],
+          [105, 1402.5],
+          [185, 1455.0],
+          [105, 1500],
+          [105, 1500],
+          [0, 1500]
+        ],
+        "position": [0, 52450, 3450],
+        "segments": 20,
+        "color": "#7a3b1e"
+      },
+      "as": "hb1800"
+    },
+    { "command": "add_cylinder", "params": { "radius": 45, "height": 200.0, "position": [0.0, 52450.0, 5050.0], "color": "#b08d57" } },
+    {
+      "command": "revolve_profile",
+      "params": {
+        "profile": [
+          [0, 0],
+          [185, 0],
+          [105, 52.5],
+          [185, 105.0],
+          [105, 150],
+          [105, 202.5],
+          [185, 255.0],
+          [105, 300],
+          [105, 352.5],
+          [185, 405.0],
+          [105, 450],
+          [105, 502.5],
+          [185, 555.0],
+          [105, 600],
+          [105, 652.5],
+          [185, 705.0],
+          [105, 750],
+          [105, 802.5],
+          [185, 855.0],
+          [105, 900],
+          [105, 952.5],
+          [185, 1005.0],
+          [105, 1050],
+          [105, 1102.5],
+          [185, 1155.0],
+          [105, 1200],
+          [105, 1252.5],
+          [185, 1305.0],
+          [105, 1350],
+          [105, 1402.5],
+          [185, 1455.0],
+          [105, 1500],
+          [105, 1500],
+          [0, 1500]
+        ],
+        "position": [800, 52450, 3450],
+        "segments": 20,
+        "color": "#7a3b1e"
+      },
+      "as": "hb11600"
+    },
+    { "command": "add_cylinder", "params": { "radius": 45, "height": 200.0, "position": [800.0, 52450.0, 5050.0], "color": "#b08d57" } },
+    { "command": "set_entity_name", "params": { "id": "$hb10", "name": "TR-02 HV bushing" } },
+    {
+      "command": "revolve_profile",
+      "params": {
+        "profile": [
+          [0, 0],
+          [120, 0],
+          [70, 43.8],
+          [120, 87.5],
+          [70, 125],
+          [70, 168.8],
+          [120, 212.5],
+          [70, 250],
+          [70, 293.8],
+          [120, 337.5],
+          [70, 375],
+          [70, 418.8],
+          [120, 462.5],
+          [70, 500],
+          [70, 500],
+          [0, 500]
+        ],
+        "position": [1100, 51550, 3450],
+        "segments": 16,
+        "color": "#7a3b1e"
+      }
+    },
+    {
+      "command": "revolve_profile",
+      "params": {
+        "profile": [
+          [0, 0],
+          [120, 0],
+          [70, 43.8],
+          [120, 87.5],
+          [70, 125],
+          [70, 168.8],
+          [120, 212.5],
+          [70, 250],
+          [70, 293.8],
+          [120, 337.5],
+          [70, 375],
+          [70, 418.8],
+          [120, 462.5],
+          [70, 500],
+          [70, 500],
+          [0, 500]
+        ],
+        "position": [1100, 51850, 3450],
+        "segments": 16,
+        "color": "#7a3b1e"
+      }
+    },
+    {
+      "command": "revolve_profile",
+      "params": {
+        "profile": [
+          [0, 0],
+          [120, 0],
+          [70, 43.8],
+          [120, 87.5],
+          [70, 125],
+          [70, 168.8],
+          [120, 212.5],
+          [70, 250],
+          [70, 293.8],
+          [120, 337.5],
+          [70, 375],
+          [70, 418.8],
+          [120, 462.5],
+          [70, 500],
+          [70, 500],
+          [0, 500]
+        ],
+        "position": [1100, 52150, 3450],
+        "segments": 16,
+        "color": "#7a3b1e"
+      }
+    },
+    {
+      "command": "revolve_profile",
+      "params": {
+        "profile": [
+          [0, 0],
+          [120, 0],
+          [70, 43.8],
+          [120, 87.5],
+          [70, 125],
+          [70, 168.8],
+          [120, 212.5],
+          [70, 250],
+          [70, 293.8],
+          [120, 337.5],
+          [70, 375],
+          [70, 418.8],
+          [120, 462.5],
+          [70, 500],
+          [70, 500],
+          [0, 500]
+        ],
+        "position": [1100, 52450, 3450],
+        "segments": 16,
+        "color": "#7a3b1e"
+      }
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [600, 1600, 1500], "position": [1800.0, 52000.0, 2050.0], "color": "#6e7478" },
+      "as": "lv1"
+    },
+    { "command": "set_entity_name", "params": { "id": "$lv1", "name": "TR-02 LV cable box" } },
+    { "command": "add_box", "params": { "size": [300, 1200, 900], "position": [1800.0, 52000.0, 850.0], "color": "#3d4a57" } },
+    {
+      "command": "add_box",
+      "params": { "size": [450, 900, 1400], "position": [-1725.0, 52000.0, 1600.0], "color": "#9aa0a6" },
+      "as": "mk1"
+    },
+    { "command": "set_entity_name", "params": { "id": "$mk1", "name": "TR-02 marshalling cabinet" } },
+    {
+      "command": "add_box",
+      "params": { "size": [550, 450, 1800], "position": [-1775.0, 52725.0, 2300.0], "color": "#6e7478" },
+      "as": "ol1"
+    },
+    { "command": "set_entity_name", "params": { "id": "$ol1", "name": "TR-02 on-load tap changer" } },
+    { "command": "add_box", "params": { "size": [300, 300, 8500], "position": [-1800.0, 55600.0, 4550.0], "color": "#a9b0b5" } },
+    { "command": "add_box", "params": { "size": [300, 300, 8500], "position": [1800.0, 55600.0, 4550.0], "color": "#a9b0b5" } },
+    { "command": "add_box", "params": { "size": [4200, 300, 400], "position": [0.0, 55600.0, 8800.0], "color": "#a9b0b5" }, "as": "gt1" },
+    { "command": "set_entity_name", "params": { "id": "$gt1", "name": "TR-02 33 kV line gantry" } },
+    {
+      "command": "revolve_profile",
+      "params": {
+        "profile": [
+          [0, 0],
+          [110, 0],
+          [40, 52.5],
+          [110, 105.0],
+          [40, 150],
+          [40, 202.5],
+          [110, 255.0],
+          [40, 300],
+          [40, 352.5],
+          [110, 405.0],
+          [40, 450],
+          [40, 502.5],
+          [110, 555.0],
+          [40, 600],
+          [40, 652.5],
+          [110, 705.0],
+          [40, 750],
+          [40, 802.5],
+          [110, 855.0],
+          [40, 900],
+          [40, 900],
+          [0, 900]
+        ],
+        "position": [-800, 55600, 7700],
+        "segments": 14,
+        "color": "#d7dcde"
+      }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 22,
+        "height": 4052.8,
+        "position": [-800.0, 54025.0, 6425.0],
+        "color": "#b08d57",
+        "axis": [0.0, 0.777245, 0.629198]
+      }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 22,
+        "height": 3551.1,
+        "position": [-800.0, 57350.0, 8900.0],
+        "color": "#b08d57",
+        "axis": [0.0, 0.985622, 0.168964]
+      }
+    },
+    {
+      "command": "revolve_profile",
+      "params": {
+        "profile": [
+          [0, 0],
+          [110, 0],
+          [40, 52.5],
+          [110, 105.0],
+          [40, 150],
+          [40, 202.5],
+          [110, 255.0],
+          [40, 300],
+          [40, 352.5],
+          [110, 405.0],
+          [40, 450],
+          [40, 502.5],
+          [110, 555.0],
+          [40, 600],
+          [40, 652.5],
+          [110, 705.0],
+          [40, 750],
+          [40, 802.5],
+          [110, 855.0],
+          [40, 900],
+          [40, 900],
+          [0, 900]
+        ],
+        "position": [0, 55600, 7700],
+        "segments": 14,
+        "color": "#d7dcde"
+      }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 22,
+        "height": 4052.8,
+        "position": [0.0, 54025.0, 6425.0],
+        "color": "#b08d57",
+        "axis": [0.0, 0.777245, 0.629198]
+      }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 22,
+        "height": 3551.1,
+        "position": [0.0, 57350.0, 8900.0],
+        "color": "#b08d57",
+        "axis": [0.0, 0.985622, 0.168964]
+      }
+    },
+    {
+      "command": "revolve_profile",
+      "params": {
+        "profile": [
+          [0, 0],
+          [110, 0],
+          [40, 52.5],
+          [110, 105.0],
+          [40, 150],
+          [40, 202.5],
+          [110, 255.0],
+          [40, 300],
+          [40, 352.5],
+          [110, 405.0],
+          [40, 450],
+          [40, 502.5],
+          [110, 555.0],
+          [40, 600],
+          [40, 652.5],
+          [110, 705.0],
+          [40, 750],
+          [40, 802.5],
+          [110, 855.0],
+          [40, 900],
+          [40, 900],
+          [0, 900]
+        ],
+        "position": [800, 55600, 7700],
+        "segments": 14,
+        "color": "#d7dcde"
+      }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 22,
+        "height": 4052.8,
+        "position": [800.0, 54025.0, 6425.0],
+        "color": "#b08d57",
+        "axis": [0.0, 0.777245, 0.629198]
+      }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 22,
+        "height": 3551.1,
+        "position": [800.0, 57350.0, 8900.0],
+        "color": "#b08d57",
+        "axis": [0.0, 0.985622, 0.168964]
+      }
+    },
+    { "command": "add_box", "params": { "size": [600, 50, 400], "position": [0.0, 49075.0, 1100.0], "color": "#e1b12c" } },
+    {
+      "command": "add_box",
+      "params": { "size": [500, 7400, 6200], "position": [-4000.0, 52000.0, 3400.0], "color": "#9a9a96" },
+      "as": "fw"
+    },
+    { "command": "set_entity_name", "params": { "id": "$fw", "name": "Transformer fire wall" } },
+    {
+      "repeat": { "count": 4, "as": "i" },
+      "actions": [
+        {
+          "command": "add_box",
+          "params": { "size": [70, 70, 2400], "color": "#6d7377", "position": ["=-12300+0.0*i", "=47200+3200.0*i", 1200] }
+        }
+      ]
+    },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 25, "height": 9600.0, "position": [-12300.0, 52000.0, 300.0], "color": "#6d7377", "axis": [0.0, 1.0, 0.0] }
+    },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 18, "height": 9600.0, "position": [-12300.0, 52000.0, 1100.0], "color": "#6d7377", "axis": [0.0, 1.0, 0.0] }
+    },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 18, "height": 9600.0, "position": [-12300.0, 52000.0, 1800.0], "color": "#6d7377", "axis": [0.0, 1.0, 0.0] }
+    },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 25, "height": 9600.0, "position": [-12300.0, 52000.0, 2350.0], "color": "#6d7377", "axis": [0.0, 1.0, 0.0] }
+    },
+    {
+      "repeat": { "count": 7, "as": "i" },
+      "actions": [
+        {
+          "command": "add_box",
+          "params": { "size": [70, 70, 2400], "color": "#6d7377", "position": ["=-12300+2766.7*i", "=56800+0.0*i", 1200] }
+        }
+      ]
+    },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 25, "height": 16600.0, "position": [-4000.0, 56800.0, 300.0], "color": "#6d7377", "axis": [1.0, 0.0, 0.0] }
+    },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 18, "height": 16600.0, "position": [-4000.0, 56800.0, 1100.0], "color": "#6d7377", "axis": [1.0, 0.0, 0.0] }
+    },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 18, "height": 16600.0, "position": [-4000.0, 56800.0, 1800.0], "color": "#6d7377", "axis": [1.0, 0.0, 0.0] }
+    },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 25, "height": 16600.0, "position": [-4000.0, 56800.0, 2350.0], "color": "#6d7377", "axis": [1.0, 0.0, 0.0] }
+    },
+    {
+      "repeat": { "count": 3, "as": "i" },
+      "actions": [
+        { "command": "add_box", "params": { "size": [70, 70, 2400], "color": "#6d7377", "position": ["=-12300+2650.0*i", 47200, 1200] } }
+      ]
+    },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 25, "height": 5300.0, "position": [-9650.0, 47200.0, 300.0], "color": "#6d7377", "axis": [1.0, 0.0, 0.0] }
+    },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 18, "height": 5300.0, "position": [-9650.0, 47200.0, 1100.0], "color": "#6d7377", "axis": [1.0, 0.0, 0.0] }
+    },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 18, "height": 5300.0, "position": [-9650.0, 47200.0, 1800.0], "color": "#6d7377", "axis": [1.0, 0.0, 0.0] }
+    },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 25, "height": 5300.0, "position": [-9650.0, 47200.0, 2350.0], "color": "#6d7377", "axis": [1.0, 0.0, 0.0] }
+    },
+    {
+      "repeat": { "count": 4, "as": "i" },
+      "actions": [
+        { "command": "add_box", "params": { "size": [70, 70, 2400], "color": "#6d7377", "position": ["=-5000+3100.0*i", 47200, 1200] } }
+      ]
+    },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 25, "height": 9300.0, "position": [-350.0, 47200.0, 300.0], "color": "#6d7377", "axis": [1.0, 0.0, 0.0] }
+    },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 18, "height": 9300.0, "position": [-350.0, 47200.0, 1100.0], "color": "#6d7377", "axis": [1.0, 0.0, 0.0] }
+    },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 18, "height": 9300.0, "position": [-350.0, 47200.0, 1800.0], "color": "#6d7377", "axis": [1.0, 0.0, 0.0] }
+    },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 25, "height": 9300.0, "position": [-350.0, 47200.0, 2350.0], "color": "#6d7377", "axis": [1.0, 0.0, 0.0] }
+    },
+    { "command": "add_box", "params": { "size": [940, 40, 2200], "position": [-6500.0, 47200.0, 1200.0], "color": "#6d7377" } },
+    { "command": "add_box", "params": { "size": [940, 40, 2200], "position": [-5500.0, 47200.0, 1200.0], "color": "#6d7377" } },
+    {
+      "command": "add_box",
+      "params": { "size": [400, 50, 400], "position": [-6000.0, 47125.0, 1500.0], "color": "#e1b12c" },
+      "as": "sign"
+    },
+    { "command": "set_entity_name", "params": { "id": "$sign", "name": "Danger high voltage sign" } },
+    {
+      "command": "apply_appearance",
+      "params": {
+        "appearance": "painted",
+        "entityIds": ["$tk0", "$tk1", "$cs0", "$cs1", "$lv0", "$lv1", "$ol0", "$ol1"],
+        "color": "#6e7478"
+      }
+    },
+    { "command": "apply_appearance", "params": { "appearance": "painted", "entityIds": ["$mk0", "$mk1"], "color": "#9aa0a6" } },
+    { "command": "apply_appearance", "params": { "appearance": "galvanised", "entityIds": ["$gt0", "$gt1"] } },
+    { "command": "apply_appearance", "params": { "appearance": "concrete", "entityIds": ["$fw", "$bk", "$sump"] } },
+    { "command": "apply_appearance", "params": { "appearance": "concrete", "entityIds": ["$gr0", "$gr1"], "color": "#5f5c57" } },
+    { "command": "apply_appearance", "params": { "appearance": "painted", "entityIds": ["$hub0", "$hub1"], "color": "#3d4a57" } },
+    { "command": "apply_appearance", "params": { "appearance": "painted", "entityIds": ["$dh"], "color": "#3f7a4f" } },
+    { "command": "check_clashes", "params": {} }
+  ]
+}

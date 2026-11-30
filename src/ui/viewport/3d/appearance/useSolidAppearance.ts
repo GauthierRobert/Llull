@@ -1,8 +1,8 @@
-// The appearance a solid draws with: entity override over the document material's, resolved against the document's texture table,
+// The appearance a solid draws with: entity override (else the first matching document rule) over the document material's, resolved against the document's texture table,
 // with the image maps loaded through the shared cache. Null when the solid has no appearance (it keeps the plain / finish path).
 
 import { useMemo } from 'react';
-import type { Appearance } from '@core/model/appearance';
+import type { Appearance, RuleSubject } from '@core/model/appearance';
 import { useStore } from '@ui/store';
 import type { PbrMaterial } from '../useMaterialProps';
 import { resolveAppearance } from '@core/model/appearance';
@@ -17,12 +17,13 @@ export interface SolidAppearance {
 }
 
 export function useSolidAppearance(
-  entity: { readonly appearance?: Appearance | undefined },
+  entity: { readonly appearance?: Appearance | undefined } & RuleSubject,
   pbrMaterial: PbrMaterial | undefined,
   fallback: SurfaceFallback,
 ): SolidAppearance | null {
   const textures = useStore((s) => s.document.appearance?.textures);
-  const appearance = resolveAppearance(entity, pbrMaterial);
+  const rules = useStore((s) => s.document.appearance?.rules);
+  const appearance = resolveAppearance(entity, pbrMaterial, rules);
   const requests = useMemo(() => (appearance === undefined ? [] : mapRequests(appearance, textures ?? {})), [appearance, textures]);
   const maps = useAppearanceMaps(requests);
   const { color, metalness, roughness } = fallback;

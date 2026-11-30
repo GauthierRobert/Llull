@@ -33,6 +33,8 @@ import { useTintStore } from '@ui/store/tintStore';
 import { GridAnnotations3D } from './GridAnnotations3D';
 import { GRID_LAYER_NAME } from './gridAnnotations';
 import { expandInstance } from '@core/geometry/instanceExpansion';
+import { ruleAppearance } from '@core/model/appearance';
+import { needsOwnSurface } from './appearance/surfacePlan';
 import { activeExplodeOffsets } from '@core/geometry/explodedOffsets';
 import type { PbrMaterial } from './useMaterialProps';
 import { assignedMaterialClassIn } from '@core/geometry/materialClasses';
@@ -260,14 +262,19 @@ export function Entities(): React.ReactElement {
       });
   }, [order, entities, layers, hiddenLayerIds, hiddenEntityIds, explodeOffsets, gpuDrawn, hiddenLinks, tiledInstances]);
 
+  const appearanceRules = document.appearance?.rules;
+  // A rule look the plant batch draws as a bucket (colour, metalness, roughness): only one with image maps or light effects needs its own path.
   const hasFinish = useCallback(
     (entity: Entity): boolean =>
       entity.decals !== undefined ||
       entity.appearance !== undefined ||
+      needsOwnSurface(ruleAppearance(appearanceRules, entity)) ||
       (entity.materialId !== undefined &&
         (materials[entity.materialId]?.finish !== undefined || materials[entity.materialId]?.appearance !== undefined)),
-    [materials],
+    [materials, appearanceRules],
   );
+  // Below plant scale, a rule-styled solid is drawn by its own mesh (the instancing batches carry no per-batch appearance).
+  const ruleStyled = useCallback((entity: Entity): boolean => ruleAppearance(appearanceRules, entity) !== undefined, [appearanceRules]);
   const animatedIds = useMemo(
     () => new Set([...animatedEntityIds(animations, groups), ...dynamicEntityIds(dynamics)]),
     [animations, groups, dynamics],
@@ -300,6 +307,7 @@ export function Entities(): React.ReactElement {
           (entity) =>
             !animatedIds.has(entity.id) &&
             !hasFinish(entity) &&
+            !ruleStyled(entity) &&
             !transitions.has(entity.id) &&
             !ghosted.has(entity.id) &&
             !tints.has(entity.id),
@@ -310,7 +318,7 @@ export function Entities(): React.ReactElement {
           return cls === undefined ? undefined : { metalness: cls.metalness, roughness: cls.roughness };
         },
       ),
-    [perEntityCandidates, animatedIds, materials, display, hasFinish, transitions, ghosted, tints],
+    [perEntityCandidates, animatedIds, materials, display, hasFinish, ruleStyled, transitions, ghosted, tints],
   );
   // Pattern members of a component: one InstancedMesh per child solid (tints and selection live in the colour buffer).
   const componentPlan = useMemo(
@@ -321,9 +329,11 @@ export function Entities(): React.ReactElement {
             document.components,
             (instance) =>
               !animatedIds.has(instance.id) && !hasFinish(instance) && !transitions.has(instance.id) && !ghosted.has(instance.id),
+            undefined,
+            (child) => !ruleStyled(child),
           )
         : NO_COMPONENT_BATCHES,
-    [perEntityCandidates, document.components, animatedIds, hasFinish, transitions, ghosted],
+    [perEntityCandidates, document.components, animatedIds, hasFinish, ruleStyled, transitions, ghosted],
   );
   const nonBatchableEntities = useMemo(
     () =>
@@ -333,12 +343,13 @@ export function Entities(): React.ReactElement {
           (!isBatchable(entity) ||
             animatedIds.has(entity.id) ||
             hasFinish(entity) ||
+            ruleStyled(entity) ||
             transitions.has(entity.id) ||
             ghosted.has(entity.id) ||
             tints.has(entity.id)) &&
           layers[entity.layerId]?.name !== GRID_LAYER_NAME,
       ),
-    [perEntityCandidates, componentPlan, animatedIds, layers, hasFinish, transitions, ghosted, tints],
+    [perEntityCandidates, componentPlan, animatedIds, layers, hasFinish, ruleStyled, transitions, ghosted, tints],
   );
 
   // Memoized so a class-assigned entity keeps one PBR object (the memoized renderer does not re-render on a selection change).
@@ -370,6 +381,7 @@ export function Entities(): React.ReactElement {
           entities={entities}
           materials={materials}
           display={display}
+          appearanceRules={appearanceRules}
           selectionSet={selectionSet}
           onSelect={handleSelect}
         />

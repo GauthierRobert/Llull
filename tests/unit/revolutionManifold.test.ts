@@ -91,6 +91,34 @@ describe('revolution tessellation is a closed, outward 2-manifold', () => {
     }
   });
 
+  it('is outward about every world axis, full and partial (the Y frame is right-handed)', () => {
+    const axes: Vec3[] = [
+      [1, 0, 0],
+      [0, 1, 0],
+      [0, 0, 1],
+      [0, -1, 0],
+    ];
+    for (const axis of axes)
+      for (const [angle, share] of [
+        [full, 1],
+        [Math.PI, 0.5],
+      ] as const)
+        for (const profile of [annulusProfile, cw(annulusProfile)]) {
+          const tris = revolutionTriangles(profile, axis, angle, segments);
+          closed(tris);
+          const ratio = analyse(tris).volume / (Math.PI * (9 - 1) * 2 * share);
+          expect(ratio, `axis ${axis.join(',')} angle ${angle}`).toBeGreaterThan(0.98);
+          expect(ratio, `axis ${axis.join(',')} angle ${angle}`).toBeLessThanOrEqual(1.0001);
+        }
+  });
+
+  it('keeps the swept surface where it was about Y: the half revolve covers +Z (z = r sin theta)', () => {
+    const tris = revolutionTriangles(annulusProfile, [0, 1, 0], Math.PI, segments);
+    const zs = tris.flat().map((v) => v[2]);
+    expect(Math.min(...zs)).toBeGreaterThanOrEqual(-1e-9);
+    expect(Math.max(...zs)).toBeCloseTo(3, 6);
+  });
+
   it('revolve_profile of a profile on the axis gives a manifold entity', () => {
     const made = execute(createEmptyDocument(), 'revolve_profile', {
       profile: [

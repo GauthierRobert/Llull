@@ -1,4 +1,4 @@
-// Read-only readout of the appearance channels that apply to an entity (entity override over its material's). Editing is
+// Read-only readout of the appearance channels that apply to an entity (entity override, else a matching appearance rule, over its material's). Editing is
 // `set_material_appearance` / `apply_appearance`, reached from the command palette.
 
 import React from 'react';
@@ -30,7 +30,8 @@ function channelSummaries(appearance: Appearance, textureName: (id: string) => s
 export function AppearanceRows({ entity }: { entity: Entity }): React.ReactElement | null {
   const material = useStore((s) => (entity.materialId === undefined ? undefined : s.document.materials[entity.materialId]));
   const textures = useStore((s) => s.document.appearance?.textures);
-  const appearance = resolveAppearance(entity, material);
+  const rules = useStore((s) => s.document.appearance?.rules);
+  const appearance = resolveAppearance(entity, material, rules);
   if (appearance === undefined) return null;
   const rows = channelSummaries(appearance, (id) => textures?.[id]?.name ?? 'missing texture');
   return (

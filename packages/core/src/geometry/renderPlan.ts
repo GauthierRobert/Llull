@@ -13,6 +13,7 @@ import { dot3 } from '../lib/vec3';
 import type { Bounds } from './bounds';
 import { entityBounds, entityBoundsInDoc } from './bounds';
 import { assignedMaterialClass, materialClassPlanKey } from './materialClasses';
+import { firstMatchingRule } from '../model/appearance';
 import { entityToTriangles } from './entityTriangles';
 import { arrayPrototypeInstance, decodedTransforms, eachMemberBounds } from './instanceArrays';
 import { instanceMemberId, liveMemberCount } from '../model/instanceArray';
@@ -203,18 +204,31 @@ function createPrototypeKeyer(): (entity: Entity) => string {
   };
 }
 
+const RULE_PLAN_PREFIX = 'rule:';
+
+/** Render-plan material class key of an appearance rule (namespaced like the display classes). */
+export const rulePlanKey = (ruleId: string): string => RULE_PLAN_PREFIX + ruleId;
+
+/** The appearance rule id of a render-plan material class key, or undefined for any other key. */
+export function ruleIdOfPlanKey(key: string): string | undefined {
+  return key.startsWith(RULE_PLAN_PREFIX) ? key.slice(RULE_PLAN_PREFIX.length) : undefined;
+}
+
 /**
- * Material class of an entity by default: its assigned display class as `matclass:<id>` (assign_material_class), else its `materialId`, else
- * `unassigned`. The prefix keeps a `materialId` equal to a class id in its own bucket.
+ * Material class of an entity by default: its assigned display class as `matclass:<id>` (assign_material_class), else the first appearance
+ * rule that selects it as `rule:<id>` (never an instance), else its `materialId`, else `unassigned`.
+ * The prefixes keep a `materialId` equal to a class or rule id in its own bucket.
  */
 const defaultMaterialClassOf = (doc: CadDocument, entity: Entity): string => {
-  const assigned = assignedMaterialClass(doc, entity.id);
-  return assigned === undefined ? (entity.materialId ?? 'unassigned') : materialClassPlanKey(assigned.id);
+  const assigned = doc.display?.materialClassOf === undefined ? undefined : assignedMaterialClass(doc, entity.id);
+  if (assigned !== undefined) return materialClassPlanKey(assigned.id);
+  const rule = firstMatchingRule(doc.appearance?.rules, entity);
+  return rule === undefined ? (entity.materialId ?? 'unassigned') : rulePlanKey(rule.id);
 };
 
-/** The default material class of `doc`; a document with no class assignment skips the per-entity assignment lookup. */
+/** The default material class of `doc`; a document with no class assignment and no appearance rule skips the per-entity lookups. */
 const defaultMaterialClassFn = (doc: CadDocument): ((entity: Entity) => string) =>
-  doc.display?.materialClassOf === undefined
+  doc.display?.materialClassOf === undefined && (doc.appearance?.rules ?? []).length === 0
     ? (entity) => entity.materialId ?? 'unassigned'
     : (entity) => defaultMaterialClassOf(doc, entity);
 

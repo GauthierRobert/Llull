@@ -1,0 +1,937 @@
+{
+  "actions": [
+    {
+      "command": "set_appearance_rule",
+      "params": { "id": "handwheels", "nameContains": "Handwheel", "appearance": "painted", "color": "#b8322a" }
+    },
+    {
+      "command": "set_appearance_rule",
+      "params": { "id": "valves", "nameContains": "Valve", "appearance": "painted", "color": "#33597f" }
+    },
+    { "command": "set_appearance_rule", "params": { "id": "nozzles", "nameContains": "Nozzle ", "appearance": "steel" } },
+    { "command": "set_appearance_rule", "params": { "id": "steam-lp", "nameContains": "LS-", "appearance": "insulation_cladding" } },
+    { "command": "set_appearance_rule", "params": { "id": "steam-hp", "nameContains": "HS-", "appearance": "insulation_cladding" } },
+    { "command": "set_appearance_rule", "params": { "id": "vapour-ducts", "tag": "pipe", "appearance": "insulation_cladding" } },
+    { "command": "set_appearance_rule", "params": { "id": "raw-juice", "nameContains": "JR-", "appearance": "stainless" } },
+    { "command": "set_appearance_rule", "params": { "id": "clear-juice", "nameContains": "JC-", "appearance": "stainless" } },
+    { "command": "set_appearance_rule", "params": { "id": "juice-transfer", "nameContains": "JT-", "appearance": "stainless" } },
+    { "command": "set_appearance_rule", "params": { "id": "syrup", "nameContains": "SY-", "appearance": "stainless" } },
+    {
+      "command": "set_appearance_rule",
+      "params": { "id": "molasses", "nameContains": "ML-", "appearance": "painted", "color": "#4a3a2a" }
+    },
+    { "command": "set_appearance_rule", "params": { "id": "limed-juice", "nameContains": "JL-", "appearance": "stainless" } },
+    { "command": "set_appearance_rule", "params": { "id": "heated-juice", "nameContains": "JH-", "appearance": "insulation_cladding" } },
+    { "command": "set_appearance_rule", "params": { "id": "sulphited-juice", "nameContains": "JS-", "appearance": "stainless" } },
+    {
+      "command": "set_appearance_rule",
+      "params": { "id": "milk-of-lime", "nameContains": "MOL-", "appearance": "painted", "color": "#e8e4d8" }
+    },
+    {
+      "command": "set_appearance_rule",
+      "params": { "id": "hot-water", "nameContains": "CWR-", "appearance": "painted", "color": "#3f7a4f" }
+    },
+    {
+      "command": "set_appearance_rule",
+      "params": { "id": "cold-water", "nameContains": "CWS-", "appearance": "painted", "color": "#3f7a4f" }
+    },
+    { "command": "set_appearance_rule", "params": { "id": "condensate", "nameContains": "CD-", "appearance": "insulation_cladding" } },
+    { "command": "set_appearance_rule", "params": { "id": "feed-water", "nameContains": "BFW-", "appearance": "insulation_cladding" } },
+    {
+      "command": "set_appearance_rule",
+      "params": { "id": "cooling-tower", "nameContains": "CT-901", "appearance": "painted", "color": "#8fa6b4" }
+    },
+    { "command": "set_appearance_rule", "params": { "id": "deaerator", "nameContains": "DA-811", "appearance": "insulation_cladding" } },
+    { "command": "set_appearance_rule", "params": { "id": "ladders", "tag": "ladder", "appearance": "galvanised" } },
+    { "command": "set_appearance_rule", "params": { "id": "cable-trays", "tag": "tray", "appearance": "galvanised" } },
+    {
+      "command": "set_appearance_rule",
+      "params": { "id": "pump-casings", "nameContains": "Pump envelope", "appearance": "painted", "color": "#1f5fa8" }
+    },
+    {
+      "command": "set_appearance_rule",
+      "params": { "id": "pump-motors", "nameContains": "Driver P-", "appearance": "painted", "color": "#2c6e49" }
+    },
+    {
+      "command": "set_appearance_rule",
+      "params": { "id": "pump-bases", "nameContains": "Baseplate P-", "appearance": "painted", "color": "#4a5058" }
+    },
+    {
+      "command": "set_appearance_rule",
+      "params": { "id": "evaporators", "nameContains": "Evaporator effect", "appearance": "insulation_cladding" }
+    },
+    {
+      "command": "set_appearance_rule",
+      "params": { "id": "vacuum-pans", "nameContains": "Vacuum pan", "appearance": "insulation_cladding" }
+    },
+    {
+      "command": "set_appearance_rule",
+      "params": { "id": "heater-shells", "nameContains": "Shell H-", "appearance": "insulation_cladding" }
+    },
+    {
+      "command": "set_appearance_rule",
+      "params": { "id": "centrifugals", "nameContains": "Batch centrifugal", "appearance": "stainless" }
+    },
+    {
+      "command": "set_appearance_rule",
+      "params": { "id": "sugar-silo", "nameContains": "sugar silo", "appearance": "concrete", "color": "#d9d5cc" }
+    },
+    {
+      "command": "set_appearance_rule",
+      "params": { "id": "diffuser", "nameContains": "Cane diffuser", "appearance": "painted", "color": "#5f7d92" }
+    },
+    {
+      "command": "set_appearance_rule",
+      "params": { "id": "tank-courses", "nameContains": "Course ", "appearance": "painted", "color": "#e3e5e0" }
+    },
+    {
+      "command": "set_appearance_rule",
+      "params": { "id": "tank-roofs", "nameContains": "Roof T-", "appearance": "painted", "color": "#e3e5e0" }
+    },
+    { "command": "set_appearance_rule", "params": { "id": "equipment", "tag": "equipment", "appearance": "painted", "color": "#7d8790" } },
+    {
+      "command": "set_appearance_rule",
+      "params": { "id": "roof-sheeting", "nameContains": "Roof panel", "appearance": "painted", "color": "#3f6684" }
+    },
+    { "command": "set_appearance_rule", "params": { "id": "wall-sheeting", "tag": "panel", "appearance": "painted", "color": "#d3d8d6" } },
+    { "command": "set_appearance_rule", "params": { "id": "steel", "tag": "member", "appearance": "painted", "color": "#56708a" } },
+    {
+      "command": "set_appearance_rule",
+      "params": { "id": "connections", "tag": "connection", "appearance": "painted", "color": "#56708a" }
+    },
+    { "command": "set_appearance_rule", "params": { "id": "base-plates", "tag": "plate", "appearance": "steel" } },
+    { "command": "set_appearance_rule", "params": { "id": "footings", "tag": "footing", "appearance": "concrete" } },
+    { "command": "set_appearance_rule", "params": { "id": "slabs", "tag": "slab", "appearance": "concrete" } },
+    { "command": "set_appearance_rule", "params": { "id": "gratings", "tag": "grating", "appearance": "galvanised" } },
+    { "command": "set_appearance_rule", "params": { "id": "railings", "tag": "railing", "appearance": "painted", "color": "#e1b12c" } },
+    { "command": "set_appearance_rule", "params": { "id": "stairs", "tag": "steelStair", "appearance": "galvanised" } },
+    { "command": "set_appearance_rule", "params": { "id": "pipe-supports", "tag": "pipeSupport", "appearance": "galvanised" } },
+    {
+      "command": "add_panel",
+      "params": {
+        "corners": [
+          [79300, 21300, 15400],
+          [79300, 64700, 15400],
+          [95000, 64700, 17606],
+          [95000, 21300, 17606]
+        ],
+        "role": "roof",
+        "thickness": 80
+      }
+    },
+    {
+      "command": "add_panel",
+      "params": {
+        "corners": [
+          [95000, 21300, 17606],
+          [95000, 64700, 17606],
+          [110700, 64700, 15400],
+          [110700, 21300, 15400]
+        ],
+        "role": "roof",
+        "thickness": 80
+      }
+    },
+    {
+      "command": "add_panel",
+      "params": {
+        "corners": [
+          [79300, 21300, 2500],
+          [79300, 64700, 2500],
+          [79300, 64700, 15400],
+          [79300, 21300, 15400]
+        ],
+        "role": "wall",
+        "thickness": 60
+      }
+    },
+    {
+      "command": "add_panel",
+      "params": {
+        "corners": [
+          [110700, 64700, 2500],
+          [110700, 21300, 2500],
+          [110700, 21300, 15400],
+          [110700, 64700, 15400]
+        ],
+        "role": "wall",
+        "thickness": 60
+      }
+    },
+    {
+      "command": "add_panel",
+      "params": {
+        "corners": [
+          [110700, 21300, 2500],
+          [79300, 21300, 2500],
+          [79300, 21300, 15400],
+          [95000, 21300, 17606],
+          [110700, 21300, 15400]
+        ],
+        "role": "wall",
+        "thickness": 60
+      }
+    },
+    {
+      "command": "add_panel",
+      "params": {
+        "corners": [
+          [79300, 64700, 2500],
+          [110700, 64700, 2500],
+          [110700, 64700, 15400],
+          [95000, 64700, 17606],
+          [79300, 64700, 15400]
+        ],
+        "role": "wall",
+        "thickness": 60
+      }
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [1800, 37400, 950], "position": [95000, 43000, 18231], "anchor": "center", "color": "#3f6684" },
+      "as": "s1"
+    },
+    { "command": "set_entity_name", "params": { "id": "$s1", "name": "Boiling house ridge ventilator" } },
+    {
+      "command": "add_box",
+      "params": { "size": [2600, 37400, 150], "position": [95000, 43000, 18781], "anchor": "center", "color": "#3f6684" },
+      "as": "s2"
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [3000000, 3000000, 400], "position": [0, 0, -230], "anchor": "center", "color": "#6f7f45" },
+      "as": "s3"
+    },
+    { "command": "set_entity_name", "params": { "id": "$s3", "name": "Site ground (grass)" } },
+    {
+      "command": "add_box",
+      "params": { "size": [212000, 135000, 300], "position": [40000, 14500, -160], "anchor": "center", "color": "#b2afa6" },
+      "as": "s4"
+    },
+    { "command": "set_entity_name", "params": { "id": "$s4", "name": "Plant paving" } },
+    {
+      "command": "add_box",
+      "params": { "size": [36000, 87000, 300], "position": [-96000, 18500, -160], "anchor": "center", "color": "#9a978c" },
+      "as": "s5"
+    },
+    { "command": "set_entity_name", "params": { "id": "$s5", "name": "Cane yard paving" } },
+    {
+      "command": "add_box",
+      "params": { "size": [420000, 10000, 295], "position": [40000, 133000, -152.5], "anchor": "center", "color": "#3a3c3f" },
+      "as": "s8"
+    },
+    { "command": "set_entity_name", "params": { "id": "$s8", "name": "North road" } },
+    {
+      "command": "add_box",
+      "params": { "size": [10000, 170000, 295], "position": [-121000, 43000, -152.5], "anchor": "center", "color": "#3a3c3f" },
+      "as": "s9"
+    },
+    { "command": "set_entity_name", "params": { "id": "$s9", "name": "Cane truck road (west)" } },
+    {
+      "repeat": { "count": 46, "as": "i" },
+      "actions": [
+        {
+          "command": "add_box",
+          "params": { "size": [3000, 150, 10], "position": ["=-165000+i*9000", "=133000+i*0", 0], "anchor": "center", "color": "#e8e6df" }
+        }
+      ]
+    },
+    {
+      "repeat": { "count": 18, "as": "i" },
+      "actions": [
+        {
+          "command": "add_box",
+          "params": { "size": [150, 3000, 10], "position": ["=-121000+i*0", "=-35000+i*9000", 0], "anchor": "center", "color": "#e8e6df" }
+        }
+      ]
+    },
+    {
+      "command": "add_cone",
+      "params": { "radius": 7500, "height": 3600, "position": [-111000, 40000, -10], "anchor": "base-center", "color": "#857f45" },
+      "as": "s12"
+    },
+    {
+      "command": "add_cone",
+      "params": { "radius": 7500, "height": 3600, "position": [-104000, 40000, -10], "anchor": "base-center", "color": "#857f45" },
+      "as": "s13"
+    },
+    {
+      "command": "add_cone",
+      "params": { "radius": 7500, "height": 3600, "position": [-97000, 40000, -10], "anchor": "base-center", "color": "#857f45" },
+      "as": "s14"
+    },
+    {
+      "command": "add_cone",
+      "params": { "radius": 7500, "height": 3600, "position": [-111000, -4000, -10], "anchor": "base-center", "color": "#857f45" },
+      "as": "s18"
+    },
+    {
+      "command": "add_cone",
+      "params": { "radius": 7500, "height": 3600, "position": [-104000, -4000, -10], "anchor": "base-center", "color": "#857f45" },
+      "as": "s19"
+    },
+    {
+      "command": "add_cone",
+      "params": { "radius": 7500, "height": 3600, "position": [-97000, -4000, -10], "anchor": "base-center", "color": "#857f45" },
+      "as": "s20"
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [2500, 2400, 2600], "position": [-121000, 17500, 2300], "anchor": "center", "color": "#c23a2b" },
+      "as": "s21"
+    },
+    { "command": "set_entity_name", "params": { "id": "$s21", "name": "Cane truck cab" } },
+    {
+      "command": "add_box",
+      "params": { "size": [2300, 120, 900], "position": [-121000, 17500, 3050], "anchor": "center", "color": "#1c2a33" },
+      "as": "s22"
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [2550, 12000, 300], "position": [-121000, 10000, 1250], "anchor": "center", "color": "#3a3d40" },
+      "as": "s23"
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [2500, 12000, 2400], "position": [-121000, 10000, 2600], "anchor": "center", "color": "#8a8448" },
+      "as": "s24"
+    },
+    { "command": "set_entity_name", "params": { "id": "$s24", "name": "Cane load" } },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 520,
+        "height": 350,
+        "position": [-119900, 5500, 520],
+        "anchor": "center",
+        "axis": [1, 0, 0],
+        "color": "#1e1e1e"
+      },
+      "as": "s25"
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 520,
+        "height": 350,
+        "position": [-122100, 5500, 520],
+        "anchor": "center",
+        "axis": [1, 0, 0],
+        "color": "#1e1e1e"
+      },
+      "as": "s26"
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 520,
+        "height": 350,
+        "position": [-119900, 6800, 520],
+        "anchor": "center",
+        "axis": [1, 0, 0],
+        "color": "#1e1e1e"
+      },
+      "as": "s27"
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 520,
+        "height": 350,
+        "position": [-122100, 6800, 520],
+        "anchor": "center",
+        "axis": [1, 0, 0],
+        "color": "#1e1e1e"
+      },
+      "as": "s28"
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 520,
+        "height": 350,
+        "position": [-119900, 12000, 520],
+        "anchor": "center",
+        "axis": [1, 0, 0],
+        "color": "#1e1e1e"
+      },
+      "as": "s29"
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 520,
+        "height": 350,
+        "position": [-122100, 12000, 520],
+        "anchor": "center",
+        "axis": [1, 0, 0],
+        "color": "#1e1e1e"
+      },
+      "as": "s30"
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 520,
+        "height": 350,
+        "position": [-119900, 16500, 520],
+        "anchor": "center",
+        "axis": [1, 0, 0],
+        "color": "#1e1e1e"
+      },
+      "as": "s31"
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 520,
+        "height": 350,
+        "position": [-122100, 16500, 520],
+        "anchor": "center",
+        "axis": [1, 0, 0],
+        "color": "#1e1e1e"
+      },
+      "as": "s32"
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 520,
+        "height": 350,
+        "position": [-119900, 18000, 520],
+        "anchor": "center",
+        "axis": [1, 0, 0],
+        "color": "#1e1e1e"
+      },
+      "as": "s33"
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 520,
+        "height": 350,
+        "position": [-122100, 18000, 520],
+        "anchor": "center",
+        "axis": [1, 0, 0],
+        "color": "#1e1e1e"
+      },
+      "as": "s34"
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [2500, 2400, 2600], "position": [-121000, 67500, 2300], "anchor": "center", "color": "#c23a2b" },
+      "as": "s35"
+    },
+    { "command": "set_entity_name", "params": { "id": "$s35", "name": "Cane truck cab" } },
+    {
+      "command": "add_box",
+      "params": { "size": [2300, 120, 900], "position": [-121000, 67500, 3050], "anchor": "center", "color": "#1c2a33" },
+      "as": "s36"
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [2550, 12000, 300], "position": [-121000, 60000, 1250], "anchor": "center", "color": "#3a3d40" },
+      "as": "s37"
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [2500, 12000, 2400], "position": [-121000, 60000, 2600], "anchor": "center", "color": "#8a8448" },
+      "as": "s38"
+    },
+    { "command": "set_entity_name", "params": { "id": "$s38", "name": "Cane load" } },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 520,
+        "height": 350,
+        "position": [-119900, 55500, 520],
+        "anchor": "center",
+        "axis": [1, 0, 0],
+        "color": "#1e1e1e"
+      },
+      "as": "s39"
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 520,
+        "height": 350,
+        "position": [-122100, 55500, 520],
+        "anchor": "center",
+        "axis": [1, 0, 0],
+        "color": "#1e1e1e"
+      },
+      "as": "s40"
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 520,
+        "height": 350,
+        "position": [-119900, 56800, 520],
+        "anchor": "center",
+        "axis": [1, 0, 0],
+        "color": "#1e1e1e"
+      },
+      "as": "s41"
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 520,
+        "height": 350,
+        "position": [-122100, 56800, 520],
+        "anchor": "center",
+        "axis": [1, 0, 0],
+        "color": "#1e1e1e"
+      },
+      "as": "s42"
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 520,
+        "height": 350,
+        "position": [-119900, 62000, 520],
+        "anchor": "center",
+        "axis": [1, 0, 0],
+        "color": "#1e1e1e"
+      },
+      "as": "s43"
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 520,
+        "height": 350,
+        "position": [-122100, 62000, 520],
+        "anchor": "center",
+        "axis": [1, 0, 0],
+        "color": "#1e1e1e"
+      },
+      "as": "s44"
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 520,
+        "height": 350,
+        "position": [-119900, 66500, 520],
+        "anchor": "center",
+        "axis": [1, 0, 0],
+        "color": "#1e1e1e"
+      },
+      "as": "s45"
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 520,
+        "height": 350,
+        "position": [-122100, 66500, 520],
+        "anchor": "center",
+        "axis": [1, 0, 0],
+        "color": "#1e1e1e"
+      },
+      "as": "s46"
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 520,
+        "height": 350,
+        "position": [-119900, 68000, 520],
+        "anchor": "center",
+        "axis": [1, 0, 0],
+        "color": "#1e1e1e"
+      },
+      "as": "s47"
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 520,
+        "height": 350,
+        "position": [-122100, 68000, 520],
+        "anchor": "center",
+        "axis": [1, 0, 0],
+        "color": "#1e1e1e"
+      },
+      "as": "s48"
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [2400, 2500, 2600], "position": [-81500, -14000, 2300], "anchor": "center", "color": "#c23a2b" },
+      "as": "s49"
+    },
+    { "command": "set_entity_name", "params": { "id": "$s49", "name": "Cane truck cab" } },
+    {
+      "command": "add_box",
+      "params": { "size": [120, 2300, 900], "position": [-81500, -14000, 3050], "anchor": "center", "color": "#1c2a33" },
+      "as": "s50"
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [12000, 2550, 300], "position": [-89000, -14000, 1250], "anchor": "center", "color": "#3a3d40" },
+      "as": "s51"
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [12000, 2500, 2400], "position": [-89000, -14000, 2600], "anchor": "center", "color": "#8a8448" },
+      "as": "s52"
+    },
+    { "command": "set_entity_name", "params": { "id": "$s52", "name": "Cane load" } },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 520,
+        "height": 350,
+        "position": [-93500, -15100, 520],
+        "anchor": "center",
+        "axis": [0, 1, 0],
+        "color": "#1e1e1e"
+      },
+      "as": "s53"
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 520,
+        "height": 350,
+        "position": [-93500, -12900, 520],
+        "anchor": "center",
+        "axis": [0, 1, 0],
+        "color": "#1e1e1e"
+      },
+      "as": "s54"
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 520,
+        "height": 350,
+        "position": [-92200, -15100, 520],
+        "anchor": "center",
+        "axis": [0, 1, 0],
+        "color": "#1e1e1e"
+      },
+      "as": "s55"
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 520,
+        "height": 350,
+        "position": [-92200, -12900, 520],
+        "anchor": "center",
+        "axis": [0, 1, 0],
+        "color": "#1e1e1e"
+      },
+      "as": "s56"
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 520,
+        "height": 350,
+        "position": [-87000, -15100, 520],
+        "anchor": "center",
+        "axis": [0, 1, 0],
+        "color": "#1e1e1e"
+      },
+      "as": "s57"
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 520,
+        "height": 350,
+        "position": [-87000, -12900, 520],
+        "anchor": "center",
+        "axis": [0, 1, 0],
+        "color": "#1e1e1e"
+      },
+      "as": "s58"
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 520,
+        "height": 350,
+        "position": [-82500, -15100, 520],
+        "anchor": "center",
+        "axis": [0, 1, 0],
+        "color": "#1e1e1e"
+      },
+      "as": "s59"
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 520,
+        "height": 350,
+        "position": [-82500, -12900, 520],
+        "anchor": "center",
+        "axis": [0, 1, 0],
+        "color": "#1e1e1e"
+      },
+      "as": "s60"
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 520,
+        "height": 350,
+        "position": [-81000, -15100, 520],
+        "anchor": "center",
+        "axis": [0, 1, 0],
+        "color": "#1e1e1e"
+      },
+      "as": "s61"
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 520,
+        "height": 350,
+        "position": [-81000, -12900, 520],
+        "anchor": "center",
+        "axis": [0, 1, 0],
+        "color": "#1e1e1e"
+      },
+      "as": "s62"
+    },
+    {
+      "command": "add_cone",
+      "params": { "radius": 11500, "height": 8500, "position": [134000, -16000, -10], "anchor": "base-center", "color": "#c7b07a" },
+      "as": "s63"
+    },
+    { "command": "set_entity_name", "params": { "id": "$s63", "name": "Bagasse stockpile" } },
+    {
+      "command": "add_cone",
+      "params": { "radius": 6000, "height": 4200, "position": [124000, -24000, -10], "anchor": "base-center", "color": "#c7b07a" },
+      "as": "s64"
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [55000, 30000, 11010], "position": [122500, 112000, 5495], "anchor": "center", "color": "#dfe1dc" },
+      "as": "s73"
+    },
+    { "command": "set_entity_name", "params": { "id": "$s73", "name": "Bagged sugar warehouse" } },
+    {
+      "command": "add_box",
+      "params": {
+        "size": [56000, 15800, 140],
+        "position": [122500, 104200, 12050],
+        "anchor": "center",
+        "color": "#3f6684",
+        "rotation": [0.13909594148207133, 0, 0]
+      },
+      "as": "s74"
+    },
+    {
+      "command": "add_box",
+      "params": {
+        "size": [56000, 15800, 140],
+        "position": [122500, 119800, 12050],
+        "anchor": "center",
+        "color": "#3f6684",
+        "rotation": [-0.13909594148207133, 0, 0]
+      },
+      "as": "s75"
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [6000, 100, 6010], "position": [105000, 96950, 2995], "anchor": "center", "color": "#56708a" },
+      "as": "s76"
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [6000, 100, 6010], "position": [122000, 96950, 2995], "anchor": "center", "color": "#56708a" },
+      "as": "s77"
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [6000, 100, 6010], "position": [139000, 96950, 2995], "anchor": "center", "color": "#56708a" },
+      "as": "s78"
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [28000, 14000, 8010], "position": [-16000, -40000, 3995], "anchor": "center", "color": "#e6e2d8" },
+      "as": "s79"
+    },
+    { "command": "set_entity_name", "params": { "id": "$s79", "name": "Office, laboratory and control building" } },
+    {
+      "command": "add_box",
+      "params": { "size": [26000, 50, 1600], "position": [-16000, -33015, 2000], "anchor": "center", "color": "#22333d" },
+      "as": "s80"
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [26000, 50, 1600], "position": [-16000, -33015, 6000], "anchor": "center", "color": "#22333d" },
+      "as": "s81"
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [29000, 15000, 400], "position": [-16000, -40000, 8200], "anchor": "center", "color": "#6b6f73" },
+      "as": "s82"
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [16000, 9000, 310], "position": [-4000, 52000, 145], "anchor": "center", "color": "#a9a69d" },
+      "as": "s87"
+    },
+    { "command": "set_entity_name", "params": { "id": "$s87", "name": "Substation plinth" } },
+    {
+      "command": "add_box",
+      "params": { "size": [3600, 4000, 3300], "position": [-8000, 52000, 1950], "anchor": "center", "color": "#6e7478" },
+      "as": "s88"
+    },
+    { "command": "set_entity_name", "params": { "id": "$s88", "name": "Step-up transformer" } },
+    {
+      "command": "add_box",
+      "params": { "size": [3400, 800, 2600], "position": [-8000, 49600, 1900], "anchor": "center", "color": "#5d6367" },
+      "as": "s89"
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [3400, 800, 2600], "position": [-8000, 54400, 1900], "anchor": "center", "color": "#5d6367" },
+      "as": "s90"
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 700,
+        "height": 900,
+        "position": [-8000, 52000, 3600],
+        "anchor": "base-center",
+        "axis": [0, 0, 1],
+        "color": "#6e7478"
+      },
+      "as": "s91"
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [3600, 4000, 3300], "position": [0, 52000, 1950], "anchor": "center", "color": "#6e7478" },
+      "as": "s92"
+    },
+    { "command": "set_entity_name", "params": { "id": "$s92", "name": "Step-up transformer" } },
+    {
+      "command": "add_box",
+      "params": { "size": [3400, 800, 2600], "position": [0, 49600, 1900], "anchor": "center", "color": "#5d6367" },
+      "as": "s93"
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [3400, 800, 2600], "position": [0, 54400, 1900], "anchor": "center", "color": "#5d6367" },
+      "as": "s94"
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 700,
+        "height": 900,
+        "position": [0, 52000, 3600],
+        "anchor": "base-center",
+        "axis": [0, 0, 1],
+        "color": "#6e7478"
+      },
+      "as": "s95"
+    },
+    {
+      "repeat": { "count": 12, "as": "i" },
+      "actions": [
+        {
+          "command": "add_cylinder",
+          "params": {
+            "radius": 110,
+            "height": 10000,
+            "position": ["=-60000+i*18000", -53500, 0],
+            "anchor": "base-center",
+            "color": "#9aa3ab"
+          }
+        },
+        {
+          "command": "add_box",
+          "params": {
+            "size": [900, 350, 180],
+            "position": ["=-60000+i*18000", "=-53500-300", 10050],
+            "anchor": "center",
+            "color": "#30363b"
+          }
+        }
+      ]
+    },
+    {
+      "command": "apply_appearance",
+      "params": { "appearance": "painted", "entityIds": ["$s1", "$s2", "$s74", "$s75"], "color": "#3f6684" }
+    },
+    { "command": "apply_appearance", "params": { "appearance": "concrete", "entityIds": ["$s3"], "color": "#6f7f45" } },
+    { "command": "apply_appearance", "params": { "appearance": "concrete", "entityIds": ["$s4"], "color": "#b2afa6" } },
+    { "command": "apply_appearance", "params": { "appearance": "concrete", "entityIds": ["$s5"], "color": "#9a978c" } },
+    { "command": "apply_appearance", "params": { "appearance": "concrete", "entityIds": ["$s8", "$s9"], "color": "#3a3c3f" } },
+    {
+      "command": "apply_appearance",
+      "params": { "appearance": "concrete", "entityIds": ["$s12", "$s13", "$s14", "$s18", "$s19", "$s20"], "color": "#857f45" }
+    },
+    { "command": "apply_appearance", "params": { "appearance": "painted", "entityIds": ["$s21", "$s35", "$s49"], "color": "#c23a2b" } },
+    { "command": "apply_appearance", "params": { "appearance": "glass", "entityIds": ["$s22", "$s36", "$s50"], "color": "#1c2a33" } },
+    { "command": "apply_appearance", "params": { "appearance": "steel", "entityIds": ["$s23", "$s37", "$s51"], "color": "#3a3d40" } },
+    { "command": "apply_appearance", "params": { "appearance": "concrete", "entityIds": ["$s24", "$s38", "$s52"], "color": "#8a8448" } },
+    {
+      "command": "apply_appearance",
+      "params": {
+        "appearance": "rubber",
+        "entityIds": [
+          "$s25",
+          "$s26",
+          "$s27",
+          "$s28",
+          "$s29",
+          "$s30",
+          "$s31",
+          "$s32",
+          "$s33",
+          "$s34",
+          "$s39",
+          "$s40",
+          "$s41",
+          "$s42",
+          "$s43",
+          "$s44",
+          "$s45",
+          "$s46",
+          "$s47",
+          "$s48",
+          "$s53",
+          "$s54",
+          "$s55",
+          "$s56",
+          "$s57",
+          "$s58",
+          "$s59",
+          "$s60",
+          "$s61",
+          "$s62"
+        ],
+        "color": "#1e1e1e"
+      }
+    },
+    { "command": "apply_appearance", "params": { "appearance": "concrete", "entityIds": ["$s63", "$s64"], "color": "#c7b07a" } },
+    { "command": "apply_appearance", "params": { "appearance": "concrete", "entityIds": ["$s87"], "color": "#a9a69d" } },
+    { "command": "apply_appearance", "params": { "appearance": "painted", "entityIds": ["$s73"], "color": "#dfe1dc" } },
+    { "command": "apply_appearance", "params": { "appearance": "painted", "entityIds": ["$s76", "$s77", "$s78"], "color": "#56708a" } },
+    { "command": "apply_appearance", "params": { "appearance": "painted", "entityIds": ["$s79"], "color": "#e6e2d8" } },
+    { "command": "apply_appearance", "params": { "appearance": "glass", "entityIds": ["$s80", "$s81"], "color": "#22333d" } },
+    { "command": "apply_appearance", "params": { "appearance": "painted", "entityIds": ["$s82"], "color": "#6b6f73" } },
+    {
+      "command": "apply_appearance",
+      "params": { "appearance": "painted", "entityIds": ["$s88", "$s91", "$s92", "$s95"], "color": "#6e7478" }
+    },
+    {
+      "command": "apply_appearance",
+      "params": { "appearance": "painted", "entityIds": ["$s89", "$s90", "$s93", "$s94"], "color": "#5d6367" }
+    },
+    { "command": "set_environment", "params": { "source": "sky", "turbidity": 3, "intensity": 1 } }
+  ]
+}
