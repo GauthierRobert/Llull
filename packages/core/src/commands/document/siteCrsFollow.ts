@@ -23,6 +23,17 @@ export interface SiteCrsFollow {
   readonly warning?: SiteCrsWarning;
 }
 
+/** The default rotation wrapped to (-180, 180]; `fallback` when it is not a finite number (hostile origin). */
+const defaultRotation = (
+  definition: Parameters<typeof defaultGridRotation>[0],
+  origin: readonly [number, number],
+  north: number,
+  fallback: number,
+): number => {
+  const wrapped = wrapDegrees(defaultGridRotation(definition, origin, north));
+  return Number.isFinite(wrapped) ? wrapped : fallback;
+};
+
 export const wrapDegrees = (value: number): number => {
   const wrapped = ((((value + 180) % 360) + 360) % 360) - 180;
   return wrapped === -180 ? 180 : wrapped;
@@ -44,7 +55,7 @@ export function followSiteChange(before: SiteContext, after: SiteContext): SiteC
   if (siteSourced && usable) {
     const originGrid = [projected[0], projected[1]] as const;
     const gridRotationDeg = rotationFollows
-      ? wrapDegrees(defaultGridRotation(definition, originGrid, after.northAngleDeg))
+      ? defaultRotation(definition, originGrid, after.northAngleDeg, crs.gridRotationDeg)
       : crs.gridRotationDeg;
     return {
       crs: { ...crs, originGrid, gridRotationDeg },
@@ -54,7 +65,7 @@ export function followSiteChange(before: SiteContext, after: SiteContext): SiteC
     };
   }
   const gridRotationDeg = rotationFollows
-    ? wrapDegrees(defaultGridRotation(definition, crs.originGrid, after.northAngleDeg))
+    ? defaultRotation(definition, crs.originGrid, after.northAngleDeg, crs.gridRotationDeg)
     : crs.gridRotationDeg;
   const next: SiteCrs = { ...crs, gridRotationDeg };
   if (!located)
