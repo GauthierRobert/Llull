@@ -8,3 +8,4 @@ server/tests/__snapshots__/
 
 # KI7: generated from the registry (npm run bindings); the staleness test compares the exact text.
 packages/protocol/src/bindings/
+packages/domain-aero/data/seed.llull-matlib.json
