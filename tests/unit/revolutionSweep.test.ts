@@ -31,10 +31,11 @@ describe('revolutionPolygons', () => {
     expect(quad![3]![1]).toBeCloseTo(22);
   });
   it('Y axis frame: radial XZ, axial Y', () => {
+    // Same surface as the Z / X frames; the polygon is reversed (left-handed radial XZ frame) so it faces outward.
     const [quad] = revolutionPolygons(xy(2, 6, 2, 5, 1, 5), [0, 1, 0], Math.PI / 2, 1);
-    expect(quad![0]).toEqual([2, 6, 0]);
-    expect(quad![3]![1]).toBeCloseTo(6);
-    expect(quad![3]![2]).toBeCloseTo(2);
+    expect(quad![3]).toEqual([2, 6, 0]);
+    expect(quad![0]![1]).toBeCloseTo(6);
+    expect(quad![0]![2]).toBeCloseTo(2);
   });
   it('X axis frame: radial YZ, axial X', () => {
     const [quad] = revolutionPolygons(xy(2, 6, 2, 5, 1, 5), [1, 0, 0], Math.PI / 2, 1);
