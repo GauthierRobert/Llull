@@ -308,6 +308,19 @@ describe('pivoting wing in run_flight', () => {
     expect(result.summary).toContain('not positive definite');
   });
 
+  it('with two surfaces the series carries hinge only for the one with a wing mass', () => {
+    const second = step(pivoting(1e5, [0, 0, 0], 1e6), 'generate_aero_table', {
+      body: 'frame',
+      surfaces: [{ ...wing, pivots: false }],
+      momentCentre: [0, 0, 0],
+      id: 'fixed',
+    }).doc;
+    const metrics = fly(second, { durationS: 0.02, initialVelocity: [20, 0, 0] }, { detail: 'series' });
+    const series = (metrics as unknown as { series: { hinge: Record<string, unknown> } }).series;
+    expect(Object.keys(series.hinge)).toEqual(['w']);
+    expect(metrics.aero['fixed']?.hinge).toBeUndefined();
+  });
+
   it('is deterministic and leaves a surface without a wing mass untouched (no hinge in metrics or series)', () => {
     const doc = pivoting(1e5, [0, 0, 0], 1e6);
     const run = (): string =>
