@@ -123,6 +123,19 @@ describe('linear algebra helpers', () => {
     const x = solve([4, 4, 3]);
     expect(2 * (x[0] ?? 0) + 2 * (x[1] ?? 0)).toBeCloseTo(4, 12);
     expect(x[2]).toBeCloseTo(3, 12);
+    // a dependent pair whose rows live at very different scales, next to a large independent row: the rank test is relative to each row
+    for (const scale of [1e-3, 1, 1e3]) {
+      const u = [1 * scale, 2 * scale];
+      const big = 1e6;
+      const s = [
+        [u[0]! * u[0]!, u[0]! * u[1]!, 0],
+        [u[1]! * u[0]!, u[1]! * u[1]!, 0],
+        [0, 0, big],
+      ];
+      const b = [u[0]! * 3, u[1]! * 3, big * 2];
+      const y = semiDefiniteSolver(s)(b);
+      for (let i = 0; i < 3; i++) expect(s[i]!.reduce((sum, value, j) => sum + value * (y[j] ?? 0), 0)).toBeCloseTo(b[i]!, 6);
+    }
     const swapped = semiDefiniteSolver([
       [1, 0],
       [0, 4],

@@ -4,15 +4,28 @@ import type { CheckThreshold } from '@core/model/checkResult';
 import { type ReviewItem, reviewItem } from '@core/model/reviewEnvelope';
 import type { RunData } from '../runData';
 
-/** rad (or m): joint series of an open chain agree to this between two engines (VC-DRV-31). */
+/** rad (or m): joint series of an open chain agree to this between two engines (VC-DRV-31; the base step's own error is part of the difference). */
 const OPEN_CHAIN_TOLERANCE = 1e-6;
 /** rad (or m): with loop closures (the MuJoCo closure is soft, the reference closure hard). */
 const LOOP_TOLERANCE = 1e-4;
 /** Beyond this multiple of the tolerance the disagreement is a failure, not a warning. */
 const FAIL_FACTOR = 10;
 
+/** Steps the reference engine may take: it costs about 5 to 20 times a MuJoCo step, so longer runs are not cross-checked. */
+const MAX_REFERENCE_STEPS = 200_000;
+
+/** Why the reference run is not attempted (a named not_run item), or null within the budget. */
+export function referenceBudgetItem(base: RunData): ReviewItem | null {
+  const steps = Math.round(base.duration / base.timestep);
+  if (steps <= MAX_REFERENCE_STEPS) return null;
+  return reviewItem('dynamics', 'DRV_ENGINE_CROSSCHECK', 'not_run', [], 'Cross-check a shorter `duration` or a larger `timestep`.', {
+    unverified: true,
+    note: `the run has ${steps} steps at dt ${base.timestep} s, above the reference engine budget of ${MAX_REFERENCE_STEPS} steps (it costs several times a MuJoCo run)`,
+  });
+}
+
 const fix =
-  'Run the timestep study (a smaller step), check the model for features one engine treats differently, or rely on the stored measurements.';
+  "Re-run with a smaller timestep (the difference includes MuJoCo's step error), check the model for features one engine treats differently, or rely on the stored measurements.";
 
 /** Largest absolute difference of the joint position series of two runs on the same sample grid, with where it was. */
 function worstDifference(base: RunData, other: RunData): { value: number; joint: string; timeS: number; compared: number } | null {
@@ -26,7 +39,8 @@ function worstDifference(base: RunData, other: RunData): { value: number; joint:
     worst = { ...worst, compared: worst.compared + 1 };
     series.forEach((value, k) => {
       const difference = Math.abs(value - (counterpart[k] ?? Number.NaN));
-      if (!(difference <= worst.value)) worst = { ...worst, value: difference, joint, timeS: a.times[k] ?? 0 };
+      if (!(difference <= worst.value) && !Number.isNaN(worst.value))
+        worst = { ...worst, value: difference, joint, timeS: a.times[k] ?? 0 };
     });
   }
   return worst.compared === 0 ? null : worst;
@@ -69,7 +83,7 @@ export function crossCheckItems(base: RunData, reference: RunData | string): Rev
     reviewItem('dynamics', 'DRV_ENGINE_CROSSCHECK', status, worst.joint === '' ? [] : [worst.joint], status === 'pass' ? 'None.' : fix, {
       values: { worstDifference: worst.value, atTimeS: worst.timeS, jointsCompared: worst.compared },
       threshold,
-      note: `${base.engine} against ${reference.engine} over ${base.samples} samples`,
+      note: `${base.engine} at dt ${base.timestep} s against ${reference.engine} over ${base.samples} samples`,
     }),
   ];
 }

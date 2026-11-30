@@ -16,7 +16,7 @@ import { ledgerItems, ledgerOrderItems } from '../sim/truth/ledgerItems';
 import { inertiaVariationItems, stopPenetrationItems } from '../sim/truth/softnessItems';
 import { effortItems, provenanceItem, truthVerdict } from '../sim/truth/verdictItems';
 import { warningItems } from '../sim/truth/warningItems';
-import { crossCheckItems } from '../sim/truth/crossCheckItems';
+import { crossCheckItems, referenceBudgetItem } from '../sim/truth/crossCheckItems';
 import { loopDriftItem } from './dynamicsSimChecks';
 import { dynamicsOf } from './bodies';
 import { compareSeriesRun, referenceItems } from './engine/referenceSeries';
@@ -80,6 +80,23 @@ function refine(doc: CadDocument, base: RunData, duration: number, levels: numbe
   return { runs, steps, stopped: null };
 }
 
+/** DRV_ENGINE_CROSSCHECK (or NATIVE_TOOL_MISSING): the document on the reference engine at the base step, against the base run. */
+function engineCrossCheck(doc: CadDocument, base: RunData | string, duration: number, ctx: ExecutionContext): ReviewItem[] {
+  const reference = ctx.physicsReference;
+  if (reference === null || reference === undefined)
+    return [
+      notRun(
+        'NATIVE_TOOL_MISSING',
+        'no reference engine is installed: the cross-check against an independent integrator did not run',
+        'Install the reference engine (physics-reference) in the host, or rely on the timestep study and the stored measurements.',
+      ),
+    ];
+  if (typeof base === 'string')
+    return [notRun('DRV_ENGINE_CROSSCHECK', `the base simulation did not run (${base})`, 'Fix the model until simulate_motion runs.')];
+  const over = referenceBudgetItem(base);
+  return over !== null ? [over] : crossCheckItems(base, simulateAt(doc, duration, base.timestep, { ...ctx, physics: reference }));
+}
+
 /**
  * @affects nothing — read-only; returns the review envelope (check 'dynamics') in data, plus verdict, study { level, steps, rows[] }, provenance, timestepS
  * @invariant input deep-equal, no FeatureStep, affected []; trusted only when no item fails, warns or is skipped and every graded input is A / B (provenance is
@@ -108,7 +125,7 @@ export const checkMotionTruth = defineCommand({
     '(e) DRV_PARAM_UNSOURCED: inputs of grade C or without a source, weakest first (motor sheets, transmission losses, joint friction). (f) DRV_REFERENCE_MATCH / ' +
     'DRV_REFERENCE_MISMATCH for every stored time series (add_reference_data with `series`). (g) engines ["reference"] runs the same model on the independent reference engine ' +
     '(minimal coordinates, hard loop closures, Dormand-Prince 5(4) at rtol 1e-9) and compares every joint position series: DRV_ENGINE_CROSSCHECK, pass within 1e-6 rad (open chain) or 1e-4 (loops), warn within 10x, fail beyond; ' +
-    'not_run with the reason when the engine refuses the model (free bodies, dry joint friction, joint physics, transmissions) or is not installed (NATIVE_TOOL_MISSING). Cost: quick = 2 runs (dt, dt/2: about 3 times the work of one run), full = 3 runs (dt, dt/2, dt/4: about 7 times; the step halves, the work doubles). With `outputs` the timestep study covers only those outputs and the verdict is stated for them (item DRV_STUDY_SCOPE, info). Read-only. Next: fix the ' +
+    'one more run (the reference engine costs several times a MuJoCo run; above 200000 steps the item is not_run with that budget named); not_run with the reason when the engine refuses the model (free bodies, dry joint friction, joint physics, transmissions) or is not installed (NATIVE_TOOL_MISSING). Cost: quick = 2 runs (dt, dt/2: about 3 times the work of one run), full = 3 runs (dt, dt/2, dt/4: about 7 times; the step halves, the work doubles). With `outputs` the timestep study covers only those outputs and the verdict is stated for them (item DRV_STUDY_SCOPE, info). Read-only. Next: fix the ' +
     'failing / warned items (each carries its remediation), regrade inputs with measured values, then check_prototype. Computed by llull, not approved: a qualified engineer must review.',
   params: z.object({
     duration: z
@@ -206,22 +223,7 @@ export const checkMotionTruth = defineCommand({
         );
       }
     }
-    if (params.engines?.includes('reference') === true) {
-      const reference = ctx.physicsReference;
-      if (reference === null || reference === undefined)
-        items.push(
-          notRun(
-            'NATIVE_TOOL_MISSING',
-            'no reference engine is installed: the cross-check against an independent integrator did not run',
-            'Install the reference engine (physics-reference) in the host, or rely on the timestep study and the stored measurements.',
-          ),
-        );
-      else if (typeof base === 'string')
-        items.push(
-          notRun('DRV_ENGINE_CROSSCHECK', `the base simulation did not run (${base})`, 'Fix the model until simulate_motion runs.'),
-        );
-      else appendAll(items, crossCheckItems(base, simulateAt(doc, duration, base.timestep, { ...ctx, physics: reference })));
-    }
+    if (params.engines?.includes('reference') === true) appendAll(items, engineCrossCheck(doc, base, duration, ctx));
     if (params.outputs !== undefined)
       items.push(
         reviewItem(

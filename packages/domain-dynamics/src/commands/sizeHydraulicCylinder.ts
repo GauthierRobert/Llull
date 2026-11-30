@@ -5,6 +5,15 @@ import { defineCommand, z } from '@core/commands/schema';
 import { failer, report } from '@core/commands/noop';
 import { type Chamber, type HydraulicSpec, circleArea, linearised, steadyState, stepResponse } from '../sim/hydraulic/hydraulicLaws';
 
+interface ChamberReport {
+  readonly naturalFrequencyHz: number | null;
+  readonly dampingRatio: number | null;
+  readonly riseTimeS: number | null;
+  readonly overshoot: number;
+  readonly finalSpeedMS: number;
+  readonly horizonS: number;
+}
+
 const NAME = 'size_hydraulic_cylinder';
 /** Horizon of the transient: this many natural periods, at least 0.2 s. */
 const TRANSIENT_PERIODS = 40;
@@ -13,7 +22,7 @@ const MIN_HORIZON = 0.2;
 /**
  * @affects nothing — read-only; data { drivenAreaM2, pressurePa, flowM3s, speedMS, stalled, hydraulicPowerW, loadPowerW, throttlingLossW, efficiency, maxForceN, strokeTimeS?, chamber? }
  * @invariant steady state of the meter-in circuit: p = F / A, Q = Cd Av sqrt(2 (ps - p) / rho), v = Q / A, rod-side chamber at tank pressure; power balance ps Q = F v + (ps - p) Q
- * @failure non-positive geometry / pressures, rod not smaller than the bore, a negative (assisting) load -> no-op with the reason; a load at or above supply · area -> stalled (speed 0)
+ * @failure non-positive geometry / pressures, rod not smaller than the bore, a negative (assisting) load or a discharge coefficient above 1 -> rejected by the schema (invalid params);  a load at or above supply · area -> stalled (speed 0)
  */
 export const sizeHydraulicCylinder = defineCommand({
   name: NAME,
@@ -81,7 +90,7 @@ export const sizeHydraulicCylinder = defineCommand({
     ).length;
     if (dynamicsGiven > 0 && dynamicsGiven < 3)
       return fail('the compressibility dynamics need bulkModulusPa, chamberVolumeCm3 and movingMassKg together');
-    let chamber: Record<string, number | null> | undefined;
+    let chamber: ChamberReport | undefined;
     if (params.bulkModulusPa !== undefined && params.chamberVolumeCm3 !== undefined && params.movingMassKg !== undefined) {
       const model: Chamber = { bulkModulusPa: params.bulkModulusPa, volumeM3: params.chamberVolumeCm3 * 1e-6, massKg: params.movingMassKg };
       const modes = linearised(spec, model);
@@ -116,7 +125,7 @@ export const sizeHydraulicCylinder = defineCommand({
       ? `${NAME}: STALLED — a load of ${spec.loadN} N needs ${(spec.loadN / steady.drivenAreaM2 / 1e6).toPrecision(4)} MPa, the supply is ${(spec.supplyPa / 1e6).toPrecision(4)} MPa (largest force ${maxForce.toPrecision(5)} N)`
       : `${NAME}: ${direction} at ${steady.speedMS.toPrecision(6)} m/s, ${(steady.pressurePa / 1e6).toPrecision(5)} MPa on ${(steady.drivenAreaM2 * 1e4).toPrecision(5)} cm², ` +
         `${(steady.flowM3s * 6e4).toPrecision(5)} L/min, ${hydraulicPower.toPrecision(5)} W in, ${loadPower.toPrecision(5)} W at the load (efficiency ${(data.efficiency * 100).toFixed(1)} %)` +
-        `${chamber === undefined ? '' : `; chamber ${(chamber['naturalFrequencyHz'] ?? 0).toPrecision(4)} Hz, zeta ${(chamber['dampingRatio'] ?? 0).toPrecision(4)}`}`;
+        `${chamber === undefined ? '' : `; chamber ${(chamber.naturalFrequencyHz ?? 0).toPrecision(4)} Hz, zeta ${(chamber.dampingRatio ?? 0).toPrecision(4)}`}`;
     return report(doc, summary, data);
   },
 });

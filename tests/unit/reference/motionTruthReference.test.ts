@@ -6,7 +6,7 @@ import { setPhysicsEngine, setReferencePhysicsEngine } from '@core/dynamics/phys
 import type { CadDocument } from '@core/model/types';
 import { createMujocoPhysics } from '@physics-mujoco/mujocoPhysics';
 import { createReferencePhysics } from '@physics-reference/referencePhysics';
-import { crossCheckItems } from '@dynamics/sim/truth/crossCheckItems';
+import { crossCheckItems, referenceBudgetItem } from '@dynamics/sim/truth/crossCheckItems';
 import type { RunData } from '@dynamics/sim/runData';
 import { runSteps } from '../drives/fixtures';
 import { servoSizingDoc } from '../drives/sizingFixtures';
@@ -120,6 +120,18 @@ describe('DRV_ENGINE_CROSSCHECK thresholds', () => {
     const looped = run([0, 1, 2], { loops: { count: 1, ids: ['l'], residualM: 0, tier: 'pass', passM: 1e-6, failM: 1e-5 } });
     expect(crossCheckItems(looped, run([0, 1, 2 + 5e-5]))[0]?.status).toBe('pass');
     expect(crossCheckItems(looped, run([0, 1, 2 + 5e-5]))[0]?.threshold?.value).toBe(1e-4);
+  });
+
+  it('keeps a NaN difference once seen: the item fails', () => {
+    expect(crossCheckItems(base, run([0, Number.NaN, 1]))[0]?.status).toBe('fail');
+  });
+
+  it('names the base step in the note and refuses a run above the reference step budget with a named not_run', () => {
+    expect(crossCheckItems({ ...base, timestep: 0.002 } as RunData, run([0, 1, 2]))[0]?.note).toMatch(/dt 0.002 s/);
+    expect(referenceBudgetItem({ duration: 10, timestep: 1e-3 } as RunData)).toBeNull();
+    const over = referenceBudgetItem({ duration: 100, timestep: 1e-4 } as RunData);
+    expect(over).toMatchObject({ code: 'DRV_ENGINE_CROSSCHECK', status: 'not_run' });
+    expect(over?.note).toMatch(/budget of 200000 steps/);
   });
 
   it('is not_run when the series cannot be compared or the reference run refused', () => {

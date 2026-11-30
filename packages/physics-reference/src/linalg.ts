@@ -108,12 +108,12 @@ export function choleskySolve(l: readonly (readonly number[])[], b: readonly num
   return x;
 }
 
-/** Relative pivot below which a constraint row counts as dependent on the others. */
+/** A pivot below this fraction of its own row's original diagonal counts as dependent on the rows already taken (independent of the row scale). */
 const RANK_TOLERANCE = 1e-11;
 
 /**
  * Pseudo-solver of a symmetric positive semi-definite matrix (the constraint Schur complement G M⁻¹ Gᵀ): pivoted Cholesky that stops at the first
- * pivot below RANK_TOLERANCE times the largest diagonal, so dependent rows (a planar loop written in 3D) get multiplier 0 and consistent
+ * pivot below RANK_TOLERANCE times its own original diagonal, so dependent rows (a planar loop written in 3D) get multiplier 0 and consistent
  * right-hand sides are still solved exactly.
  */
 export function semiDefiniteSolver(s: readonly (readonly number[])[]): (b: readonly number[]) => number[] {
@@ -121,12 +121,17 @@ export function semiDefiniteSolver(s: readonly (readonly number[])[]): (b: reado
   const work = s.map((row) => row.slice());
   const lower: number[][] = Array.from({ length: n }, () => new Array<number>(n).fill(0));
   const order = Array.from({ length: n }, (_, i) => i);
-  const largest = work.reduce((max, row, i) => Math.max(max, at(row, i)), 0);
+  const diagonal = work.map((row, i) => at(row, i));
+  // remaining diagonal of the row at position i relative to that row's own original diagonal
+  const relative = (i: number): number => {
+    const own = at(diagonal, at(order, i));
+    return own > 0 ? at(elementAt(work, i), i) / own : 0;
+  };
   let rank = 0;
   for (let k = 0; k < n; k++) {
     let pivot = k;
-    for (let i = k + 1; i < n; i++) if (at(elementAt(work, i), i) > at(elementAt(work, pivot), pivot)) pivot = i;
-    if (!(at(elementAt(work, pivot), pivot) > RANK_TOLERANCE * largest)) break;
+    for (let i = k + 1; i < n; i++) if (relative(i) > relative(pivot)) pivot = i;
+    if (!(relative(pivot) > RANK_TOLERANCE)) break;
     if (pivot !== k) {
       [order[k], order[pivot]] = [at(order, pivot), at(order, k)];
       [work[k], work[pivot]] = [elementAt(work, pivot), elementAt(work, k)];
