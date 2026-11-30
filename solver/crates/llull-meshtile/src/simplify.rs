@@ -8,12 +8,13 @@ use llull_meshops::decimate::{decimate, DecimateParams};
 use llull_meshops::weld::weld_exact;
 use std::collections::HashMap;
 
-/// An indexed mesh with one colour per triangle.
+/// An indexed mesh with one colour per triangle and, when the job carries a member channel, one member id per triangle (else empty).
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct TileMesh {
     pub positions: Vec<f64>,
     pub triangles: Vec<u32>,
     pub colors: Vec<u32>,
+    pub members: Vec<u32>,
 }
 
 impl TileMesh {
@@ -41,14 +42,16 @@ pub fn merge(meshes: &[&TileMesh]) -> TileMesh {
     let mut positions = Vec::new();
     let mut triangles = Vec::new();
     let mut colors = Vec::new();
+    let mut members = Vec::new();
     for mesh in meshes {
         let base = (positions.len() / 3) as u32;
         positions.extend_from_slice(&mesh.positions);
         triangles.extend(mesh.triangles.iter().map(|v| v + base));
         colors.extend_from_slice(&mesh.colors);
+        members.extend_from_slice(&mesh.members);
     }
     let welded = weld_exact(&positions, &triangles);
-    TileMesh { positions: welded.positions, triangles: welded.triangles, colors }
+    TileMesh { positions: welded.positions, triangles: welded.triangles, colors, members }
 }
 
 fn diagonal(positions: &[f64]) -> f64 {
@@ -83,6 +86,9 @@ pub fn without_degenerate(mesh: &TileMesh) -> TileMesh {
         if a != b && b != c && a != c && double_area(mesh, t) > floor {
             out.triangles.extend_from_slice(&[a, b, c]);
             out.colors.push(mesh.colors[t]);
+            if let Some(member) = mesh.members.get(t) {
+                out.members.push(*member);
+            }
         }
     }
     out
@@ -161,7 +167,7 @@ fn cluster_to(mesh: &TileMesh, budget: usize) -> (Vec<f64>, Vec<u32>) {
 /// `merged` (degenerate triangles removed) reduced to at most `budget` triangles; the colours are not set (the caller transfers them).
 pub fn simplify(merged: &TileMesh, budget: usize) -> (TileMesh, Method) {
     let reduce = |positions: Vec<f64>, triangles: Vec<u32>, method: Method| {
-        (TileMesh { positions: rounded(positions), triangles, colors: Vec::new() }, method)
+        (TileMesh { positions: rounded(positions), triangles, colors: Vec::new(), members: Vec::new() }, method)
     };
     if merged.triangle_count() <= budget {
         return (TileMesh { positions: rounded(merged.positions.clone()), ..merged.clone() }, Method::Kept);

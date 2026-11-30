@@ -9,8 +9,11 @@ import { useFrame, useThree } from '@react-three/fiber';
 import type { DocumentLink } from '@core/model/documentLink';
 import type { EntityId, InstanceEntity } from '@core/model/types';
 import type { Vec3 } from '@core/model/vectors';
+import { useStore } from '@ui/store';
 import { selectOnClick } from '@ui/viewport/selectClick';
 import { ensureBvhSetup } from '../bvhSetup';
+import { applyHiddenMembers, type TileMemberSource } from './tileMemberMesh';
+import { hiddenKey, hiddenMemberIds } from './tileMembers';
 import { createTileMaterial, setTileSelection } from './tileMaterial';
 import { backendTileSource } from './tileSource';
 import { frustumPlanes, matrixMaxScale, residentSet, selectTiles, worldSphereOf, type TileCamera } from './tileSelect';
@@ -73,6 +76,10 @@ export function TileSetRenderer({ instance, link, selected, explodeShift, onSele
   const root = useMemo(() => new THREE.Group(), []);
   const streamer = useRef<TileStreamer<THREE.Mesh> | null>(null);
   const material = useMemo(() => createTileMaterial(appearance), [appearance]);
+  const order = useStore((state) => state.document.components[link.componentId]?.order);
+  const hidden = useMemo(() => hiddenMemberIds(order, link.overrides.hiddenEntityIds), [order, link.overrides.hiddenEntityIds]);
+  const hiddenState = useRef({ hidden, key: hiddenKey(hidden) });
+  const memberSources = useRef(new WeakMap<THREE.Mesh, TileMemberSource>());
   const materialRef = useRef(material);
   const dirty = useRef(true);
   const lastView = useRef<number[]>([]);
@@ -88,6 +95,12 @@ export function TileSetRenderer({ instance, link, selected, explodeShift, onSele
   }, [material, root, invalidate]);
 
   useEffect(() => {
+    hiddenState.current = { hidden, key: hiddenKey(hidden) };
+    dirty.current = true;
+    invalidate();
+  }, [hidden, invalidate]);
+
+  useEffect(() => {
     setTileSelection(material, appearance, selected);
     invalidate();
   }, [material, appearance, selected, invalidate]);
@@ -97,7 +110,11 @@ export function TileSetRenderer({ instance, link, selected, explodeShift, onSele
     const created = new TileStreamer<THREE.Mesh>({
       key: tileKey,
       source: backendTileSource,
-      build: (id, tile) => buildTileMesh(id, tile.positions, tile.indices, tile.colors, materialRef.current),
+      build: (id, tile) => {
+        const mesh = buildTileMesh(id, tile.positions, tile.indices, tile.colors, materialRef.current);
+        memberSources.current.set(mesh, { indices: tile.indices, members: tile.members, appliedKey: '' });
+        return mesh;
+      },
       dispose: disposeTileMesh,
       onChange: () => {
         dirty.current = true;
@@ -141,7 +158,10 @@ export function TileSetRenderer({ instance, link, selected, explodeShift, onSele
     }
     for (const id of drawn) {
       const mesh = active.valueOf(id);
-      if (mesh !== undefined && mesh.parent !== root) root.add(mesh);
+      if (mesh === undefined) continue;
+      const source = memberSources.current.get(mesh);
+      if (source !== undefined) applyHiddenMembers(mesh, source, hiddenState.current.hidden, hiddenState.current.key);
+      if (mesh.parent !== root) root.add(mesh);
     }
   });
 

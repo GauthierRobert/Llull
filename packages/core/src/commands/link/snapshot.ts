@@ -181,19 +181,20 @@ function hexColor(color: string): number {
   return Number.isFinite(value) ? value : 0xc8c8c8;
 }
 
-/** Component-frame triangles with one colour each; an asset-backed mesh is read at full resolution when the store holds it (else its display level). */
+/** Component-frame triangles with one colour and one member (the position in the main component's `order`) each; an asset-backed mesh is read at full resolution when the store holds it (else its display level). */
 function tileInput(
   components: Readonly<Record<string, Component>>,
   mainId: string,
   assets: MeshAssetPort | null | undefined,
   total: number,
-): { positions: Float32Array; indices: Uint32Array; colors: Uint32Array; lodOnly: number } {
+): { positions: Float32Array; indices: Uint32Array; colors: Uint32Array; members: Uint32Array; lodOnly: number } {
   const positions = new Float32Array(total * 9);
   const colors = new Uint32Array(total);
+  const members = new Uint32Array(total);
   let triangle = 0;
   let lodOnly = 0;
   const main = components[mainId] as Component;
-  for (const id of main.order) {
+  for (const [member, id] of main.order.entries()) {
     for (const leaf of leavesOf(main.entities[id] as Entity, components)) {
       let source = leaf;
       if (leaf.kind === 'mesh' && leaf.asset !== undefined) {
@@ -206,13 +207,20 @@ function tileInput(
         if (triangle >= total) break;
         positions.set([...a, ...b, ...c], triangle * 9);
         colors[triangle] = rgb;
+        members[triangle] = member;
         triangle += 1;
       }
     }
   }
   const used = triangle;
   const indices = new Uint32Array(used * 3).map((_, index) => index);
-  return { positions: positions.subarray(0, used * 9), indices, colors: colors.subarray(0, used), lodOnly };
+  return {
+    positions: positions.subarray(0, used * 9),
+    indices,
+    colors: colors.subarray(0, used),
+    members: members.subarray(0, used),
+    lodOnly,
+  };
 }
 
 /** Tiles of a large snapshot through `port`; a small one, a missing port or a failing port never refuses the link (warning instead). */
@@ -234,7 +242,7 @@ export function tileSnapshot(
       ],
     };
   const input = tileInput(components, mainId, assets, triangles);
-  const outcome = port.build({ positions: input.positions, indices: input.indices, colors: input.colors });
+  const outcome = port.build({ positions: input.positions, indices: input.indices, colors: input.colors, members: input.members });
   const warnings: LinkWarning[] =
     input.lodOnly > 0
       ? [{ code: 'LINK_ASSET_LOD_ONLY', message: `${input.lodOnly} asset-backed mesh(es) were unreadable; tiled from their display level` }]

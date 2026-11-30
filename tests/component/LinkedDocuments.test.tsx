@@ -199,9 +199,33 @@ describe('LinkedDocumentsSection in the assembly panel', () => {
     render(<AssemblyPanel />);
     expect(screen.getByTestId(`link-members-${l.linkId}`)).toBeDefined();
     expect(screen.getByTestId(`link-members-tiled-${l.linkId}`).textContent).toBe(
-      'Per-member hiding is not available on tiled links (1 members).',
+      'Per-member hiding needs a rebuilt tile set: refresh this link (1 members).',
     );
     expect(screen.queryAllByLabelText(/member .* of Plant$/u, { selector: 'button' })).toHaveLength(0);
+  });
+
+  it('hides a member of a tiled link whose tiles carry the member channel', () => {
+    const l = linked(1);
+    const link = l.doc.links?.[l.linkId];
+    if (link === undefined) throw new Error('no link');
+    const tiles = {
+      key: 'c'.repeat(64),
+      tiles: 1,
+      levels: 1,
+      triangles: 12,
+      bounds: { min: [0, 0, 0], max: [1, 1, 1] },
+      rootError: 0,
+      memberChannel: true,
+    };
+    useStore.setState({ document: { ...l.doc, links: { [l.linkId]: { ...link, tiles: tiles as never } } } });
+    const dispatch = vi.spyOn(useStore.getState(), 'dispatch').mockResolvedValue();
+    render(<AssemblyPanel />);
+    expect(screen.queryByTestId(`link-members-tiled-${l.linkId}`)).toBeNull();
+    const hides = screen.getAllByLabelText(/^Hide member .* of Plant$/u, { selector: 'button' });
+    expect(hides).toHaveLength(1);
+    fireEvent.click(hides[0] as HTMLElement);
+    expect(dispatch).toHaveBeenCalledWith('set_link_override', { linkId: l.linkId, hiddenEntityIds: [expect.any(String)] });
+    dispatch.mockRestore();
   });
 
   it('links and refreshes through a chosen .llull file read as text', async () => {

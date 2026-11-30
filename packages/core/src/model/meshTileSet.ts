@@ -10,4 +10,6 @@ export interface MeshTileSetRef {
   readonly bounds: { readonly min: readonly [number, number, number]; readonly max: readonly [number, number, number] };
   /** Geometric error of the root tile (document units): the largest deviation of the coarsest level from the input. */
   readonly rootError: number;
+  /** True when the tiles carry the per-vertex member id channel (a member = the position of an entity in the link's main component `order`). */
+  readonly memberChannel?: true;
 }

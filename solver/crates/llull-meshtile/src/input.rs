@@ -1,5 +1,6 @@
 //! The job folder of `llull-compute meshtiles` (RV1 §5d): `job.json` `{ version: 1, maxTrianglesPerTile, store }`, `positions.f32`,
-//! `indices.u32`, `colors.u32` (one 0xRRGGBB per triangle), checked here, and the content key of the build.
+//! `indices.u32`, `colors.u32` (one 0xRRGGBB per triangle) and optionally `members.u32` (one member id per triangle: the tiles then carry
+//! a per-vertex member channel), checked here, and the content key of the build.
 
 use crate::{input_error, TileError};
 use serde::Deserialize;
@@ -28,6 +29,8 @@ pub struct Input {
     pub positions: Vec<f64>,
     pub indices: Vec<u32>,
     pub colors: Vec<u32>,
+    /// One member id per input triangle, or empty (no member channel).
+    pub members: Vec<u32>,
     pub max_triangles_per_tile: u32,
     pub store: PathBuf,
     pub key: String,
@@ -44,18 +47,24 @@ fn words(bytes: &[u8], name: &str) -> Result<Vec<u32>, TileError> {
     Ok(bytes.chunks_exact(4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect())
 }
 
-/// sha256 of the algorithm tag, the options and the three input files, each length-prefixed (so no two inputs share a key).
-pub fn content_key(positions: &[u8], indices: &[u8], colors: &[u8], max_triangles_per_tile: u32) -> String {
+/// sha256 of the algorithm tag, the options and the input files, each length-prefixed (so no two inputs share a key). An empty member
+/// channel adds nothing, so the key of a job without members is the one it had before the channel existed.
+pub fn content_key(positions: &[u8], indices: &[u8], colors: &[u8], members: &[u8], max_triangles_per_tile: u32) -> String {
     let mut hash = Sha256::new();
     for part in [ALGORITHM.as_bytes(), &max_triangles_per_tile.to_le_bytes(), positions, indices, colors] {
         hash.update((part.len() as u64).to_le_bytes());
         hash.update(part);
     }
+    if !members.is_empty() {
+        hash.update(b"members");
+        hash.update((members.len() as u64).to_le_bytes());
+        hash.update(members);
+    }
     hash.finalize().iter().map(|b| format!("{b:02x}")).collect()
 }
 
 /// Reads and checks the job folder.
-/// @failure a malformed job.json, ragged buffers, a non-finite coordinate, an index past the vertices, a colour count that is not one per
+/// @failure a malformed job.json, ragged buffers, a non-finite coordinate, an index past the vertices, a colour or member count that is not one per
 /// triangle, an option out of range, no triangle or too many -> MESH_TILES_INPUT
 pub fn read_input(folder: &Path) -> Result<Input, TileError> {
     let text = String::from_utf8(read(folder, "job.json")?).map_err(|error| input_error(format!("job.json: {error}")))?;
@@ -98,6 +107,19 @@ pub fn read_input(folder: &Path) -> Result<Input, TileError> {
     if colors.len() != triangles {
         return Err(input_error(format!("colors.u32 holds {} colours for {triangles} triangles", colors.len())));
     }
-    let key = content_key(&position_bytes, &index_bytes, &color_bytes, job.max_triangles_per_tile);
-    Ok(Input { positions, indices, colors, max_triangles_per_tile: job.max_triangles_per_tile, store: PathBuf::from(job.store), key })
+    let member_bytes = if folder.join("members.u32").exists() { read(folder, "members.u32")? } else { Vec::new() };
+    let members = words(&member_bytes, "members.u32")?;
+    if !members.is_empty() && members.len() != triangles {
+        return Err(input_error(format!("members.u32 holds {} member ids for {triangles} triangles", members.len())));
+    }
+    let key = content_key(&position_bytes, &index_bytes, &color_bytes, &member_bytes, job.max_triangles_per_tile);
+    Ok(Input {
+        positions,
+        indices,
+        colors,
+        members,
+        max_triangles_per_tile: job.max_triangles_per_tile,
+        store: PathBuf::from(job.store),
+        key,
+    })
 }

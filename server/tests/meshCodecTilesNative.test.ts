@@ -170,6 +170,13 @@ describe('mesh tile job files, result parsing and the store directory', () => {
     };
     const { cached: _cached, ...reference } = good;
     expect(parseTileSetResult(JSON.stringify(good))).toEqual(reference);
+    expect(parseTileSetResult(JSON.stringify({ ...good, members: true }))).toEqual({ ...reference, memberChannel: true });
+    const withMembers = meshTileJobFiles(
+      { positions: new Float32Array(9), indices: new Uint32Array([0, 1, 2]), colors: new Uint32Array([1]), members: new Uint32Array([5]) },
+      '/store',
+    );
+    expect([...(withMembers['members.u32'] as Buffer)]).toEqual([5, 0, 0, 0]);
+    expect(files['members.u32']).toBeUndefined();
     expect(() => parseTileSetResult(JSON.stringify({ ...good, key: 'A'.repeat(64) }))).toThrow(/key/);
     expect(() => parseTileSetResult(JSON.stringify({ ...good, tiles: -1 }))).toThrow(/tiles/);
     expect(() => parseTileSetResult(JSON.stringify({ ...good, bounds: { min: [0, 0], max: [1, 1, 1] } }))).toThrow(/bounds/);

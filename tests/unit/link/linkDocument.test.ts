@@ -141,6 +141,12 @@ describe('link_document tiling', () => {
     expect(port.calls).toHaveLength(1);
     expect(port.calls[0]!.input.colors[0]).toBe(0x336699);
     expect(port.calls[0]!.input.indices.length).toBe((LINK_TILE_THRESHOLD + 1) * 3);
+    // the member channel: one id per triangle, the position of the source entity in the main component's order
+    const members = port.calls[0]!.input.members!;
+    const main = result.document.components[result.document.links![data.linkId]!.componentId]!;
+    expect(members).toHaveLength(LINK_TILE_THRESHOLD + 1);
+    expect(members.reduce((a, b) => Math.max(a, b), 0)).toBeLessThan(main.order.length);
+    expect(members[0]).toBe(0);
     expect(result.summary).toContain('tiled into 3 tiles');
   });
 

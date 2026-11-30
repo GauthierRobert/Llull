@@ -35,16 +35,22 @@ fn bytes_of<T: Copy>(values: &[T], to: fn(T) -> [u8; 4]) -> Vec<u8> {
 }
 
 fn input(positions: &[f32], indices: &[u32], colors: &[u32], budget: u32) -> Input {
+    input_with_members(positions, indices, colors, &[], budget)
+}
+
+fn input_with_members(positions: &[f32], indices: &[u32], colors: &[u32], members: &[u32], budget: u32) -> Input {
     let key = content_key(
         &bytes_of(positions, f32::to_le_bytes),
         &bytes_of(indices, u32::to_le_bytes),
         &bytes_of(colors, u32::to_le_bytes),
+        &bytes_of(members, u32::to_le_bytes),
         budget,
     );
     Input {
         positions: positions.iter().map(|v| f64::from(*v)).collect(),
         indices: indices.to_vec(),
         colors: colors.to_vec(),
+        members: members.to_vec(),
         max_triangles_per_tile: budget,
         store: PathBuf::new(),
         key,
@@ -334,4 +340,65 @@ fn a_million_triangles_tile_at_the_default_budget() {
     );
     check_invariants(&built, &positions, &indices, &colors, 65_536);
     assert!(built.manifest.tiles.len() > 16);
+}
+
+/// The member of the grid's triangle `t`: the row band of 16 quads, so every member is a connected strip.
+fn band_members(side: u32) -> Vec<u32> {
+    (0..side - 1).flat_map(|y| std::iter::repeat_n(y / 16, 2 * (side - 1) as usize)).collect()
+}
+
+#[test]
+fn a_member_channel_reaches_every_tile_and_changes_the_key_only_when_present() {
+    let (positions, indices, colors) = grid(65);
+    let members = band_members(65);
+    let plain = input(&positions, &indices, &colors, 512);
+    let tagged = input_with_members(&positions, &indices, &colors, &members, 512);
+    assert_ne!(plain.key, tagged.key);
+    let (built_plain, built) = (build(&plain, &mut |_, _| {}), build(&tagged, &mut |_, _| {}));
+    assert!(!built_plain.manifest.members && built.manifest.members);
+    let again = build(&tagged, &mut |_, _| {});
+    assert_eq!(built.files, again.files);
+    let files: HashMap<&str, &Vec<u8>> = built.files.iter().map(|(name, bytes)| (name.as_str(), bytes)).collect();
+    let plain_files: HashMap<&str, &Vec<u8>> = built_plain.files.iter().map(|(name, bytes)| (name.as_str(), bytes)).collect();
+    assert!(built.manifest.tiles.len() > 1);
+    for tile_entry in &built.manifest.tiles {
+        let (p, i, _, members) = tile::decode_with_members(files[tile_entry.file.as_str()]).unwrap();
+        let members = members.expect("a job with members writes version 2 tiles");
+        assert_eq!(members.len(), p.len() / 3);
+        assert!(members.iter().all(|m| *m < 4), "every vertex names one of the 4 bands");
+        assert_eq!(i.len() / 3, tile_entry.triangles as usize);
+        assert!(tile::decode_with_members(plain_files[tile_entry.file.as_str()]).unwrap().3.is_none());
+    }
+    // leaves hold the exact input members: the leaf triangles' members, counted, equal the input's
+    let mut seen = [0u64; 4];
+    for tile_entry in built.manifest.tiles.iter().filter(|t| t.children.is_empty()) {
+        let (_, i, _, members) = tile::decode_with_members(files[tile_entry.file.as_str()]).unwrap();
+        let members = members.unwrap();
+        for corner in i.chunks_exact(3) {
+            seen[members[corner[0] as usize] as usize] += 1;
+        }
+    }
+    let mut expected = [0u64; 4];
+    for m in &members {
+        expected[*m as usize] += 1;
+    }
+    assert_eq!(seen, expected);
+}
+
+#[test]
+fn the_job_folder_reads_members_u32_and_refuses_a_wrong_count() {
+    let folder = job_folder("members");
+    let store = folder.join("store");
+    let (positions, indices, colors) = grid(5);
+    write_job(&folder, &positions, &indices, &colors, 256, &store);
+    let members: Vec<u32> = (0..colors.len() as u32).map(|t| t % 3).collect();
+    std::fs::write(folder.join("members.u32"), bytes_of(&members, u32::to_le_bytes)).unwrap();
+    run(&folder, &mut Vec::new()).unwrap();
+    let result = std::fs::read_to_string(folder.join("result.json")).unwrap();
+    assert!(result.contains("\"members\":true"), "{result}");
+    std::fs::write(folder.join("members.u32"), bytes_of(&members[1..], u32::to_le_bytes)).unwrap();
+    let error = run(&folder, &mut Vec::new()).unwrap_err();
+    assert_eq!(error.code, "MESH_TILES_INPUT");
+    assert!(error.message.contains("members.u32"));
+    std::fs::remove_dir_all(&folder).unwrap();
 }
