@@ -34,7 +34,7 @@ function hooks(): CaeHooks {
     ...caeHooks,
     planStudy: () =>
       ({ refinement: 'h', quantity: { kind: 'probe' }, ratio: 2, levels: LEVELS }) as unknown as ReturnType<CaeHooks['planStudy']>,
-    isStudyRefusal: (value: object): value is StudyRefusal => false && 'code' in value,
+    isStudyRefusal: (_value: object): _value is StudyRefusal => false,
     levelDocumentOf: () => caseDoc,
     levelReading: (_doc, _id, _plan, run) => 10 + run.index,
     studyParams: () => ({ quantity: {} }),
