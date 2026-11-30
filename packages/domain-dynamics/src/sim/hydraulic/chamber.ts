@@ -6,9 +6,16 @@
  * Energy of the step, J: supply ps Q dt = orifice loss (ps - q) Q dt + compression q (Q dt - dV) + work q dV; the compression term equals V (p1² - p0²) / (2 beta).
  * Cavitation: the oil column cannot pull. When the solved pressure falls below tank (or a void is still open) the pressure is held at 0, the flow is the
  * orifice's own (c sqrt(ps - q), no oil is created) and the volume the piston opened that the oil could not fill grows a void:
- * void1 = void0 + dV - Q dt - V p0 / beta; the pressure stays 0 until the void is refilled, the surplus then compresses the oil. Mass: Q dt = dV + V (p1 - p0) / beta + (void1 - void0).
- * The compression entry of a step is what is left of the supply after the loss and the piston work (equal to q V (p1 - p0) / beta when no void is involved).
+ * void1 = void0 + dV - Q dt - V p0 / beta; the pressure stays 0 until the void is refilled, the surplus then compresses the oil. Mass: Q dt = dV + V (p1 - p0) / beta - (void1 - void0).
+ * A void still open is extra volume to fill: the closed-form step above runs with the rate dV/dt + void0/dt, so the step that refills it (p1 >= 0) is solved implicitly at its own
+ * midpoint (p0 + p1) / 2, not at p0 / 2; only a step that ends at tank pressure with the void still open uses the orifice flow at p0 / 2.
+ * Energy books: the compression entry is the state function V (p1² - p0²) / (2 beta), never a residual. What is left of the supply after the loss, the piston work and
+ * the compression (zero without a void; mid · (void growth) at onset, minus mid · (void refilled) at refill: the oil moving into / out of a void at tank pressure) is
+ * a cavity loss, booked with the orifice loss so the ledger still closes.
  */
+
+/** A void below this fraction of the chamber volume is rounding, not cavitation: it does not count as a cavitated step (HYD_CAVITATION). */
+export const HYD_CAVITATION_FLOOR = 1e-9;
 
 export interface ChamberStepInput {
   /** Chamber pressure at the start of the step, Pa gauge. */
@@ -52,10 +59,10 @@ function signedRoot(a: number, r: number): number {
 export function stepChamber(input: ChamberStepInput): ChamberStep {
   const { pressurePa: p0, supplyPa, flowCoefficient, bulkModulusPa, volumeM3, volumeRateM3s, voidM3, dt } = input;
   const k = (bulkModulusPa * dt) / volumeM3;
-  const u = signedRoot((k * flowCoefficient) / 2, supplyPa - p0 + (k * volumeRateM3s) / 2);
+  const u = signedRoot((k * flowCoefficient) / 2, supplyPa - p0 + (k * (volumeRateM3s + voidM3 / dt)) / 2);
   const solvedMid = supplyPa - u * Math.abs(u);
   const solvedEnd = 2 * solvedMid - p0;
-  const cavitating = voidM3 > 0 || solvedEnd < 0;
+  const cavitating = solvedEnd < 0;
   if (!cavitating)
     return finish(input, { pressurePa: solvedEnd, midPressurePa: solvedMid, flowM3s: flowCoefficient * u, cavitated: false, voidM3: 0 });
   // orifice-limited flow at the midpoint pressure of a chamber falling to tank
@@ -69,11 +76,13 @@ export function stepChamber(input: ChamberStepInput): ChamberStep {
 
 type Solved = Pick<ChamberStep, 'pressurePa' | 'midPressurePa' | 'flowM3s' | 'cavitated' | 'voidM3'>;
 
-/** The step with its energy books: supply, orifice loss, piston work and the remainder as compression. */
+/** The step with its energy books: supply, orifice (+ cavity) loss, piston work and the compression as a state function. */
 function finish(input: ChamberStepInput, solved: Solved): ChamberStep {
-  const { supplyPa, volumeRateM3s, dt } = input;
+  const { pressurePa: p0, supplyPa, volumeRateM3s, volumeM3, bulkModulusPa, dt } = input;
   const supplyJ = supplyPa * solved.flowM3s * dt;
-  const orificeLossJ = (supplyPa - solved.midPressurePa) * solved.flowM3s * dt;
   const workJ = solved.midPressurePa * volumeRateM3s * dt;
-  return { ...solved, supplyJ, orificeLossJ, workJ, compressionJ: supplyJ - orificeLossJ - workJ };
+  const compressionJ = (volumeM3 * (solved.pressurePa * solved.pressurePa - p0 * p0)) / (2 * bulkModulusPa);
+  const orificeJ = (supplyPa - solved.midPressurePa) * solved.flowM3s * dt;
+  const cavityJ = supplyJ - orificeJ - workJ - compressionJ;
+  return { ...solved, supplyJ, orificeLossJ: orificeJ + cavityJ, workJ, compressionJ };
 }
