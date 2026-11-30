@@ -2,11 +2,12 @@
 // Manifold kernel and MuJoCo are installed here, in the worker's own module graph, the first time a job arrives. See @app/physicsJob for
 // why this is a worker.
 
-import { setPhysicsEngine } from '@core/dynamics/physicsEngine';
+import { setPhysicsEngine, setReferencePhysicsEngine } from '@core/dynamics/physicsEngine';
 import { setGeometryKernel } from '@core/geometry/kernel';
 import { errorMessage } from '@lib/errorMessage';
 import { createManifoldKernel } from '@kernel-manifold/manifoldKernel';
 import { createMujocoPhysics } from '@physics-mujoco/mujocoPhysics';
+import { createReferencePhysics } from '@physics-reference/referencePhysics';
 import { answerPhysicsJob, type PhysicsJobAnswer, type PhysicsWorkerRequest } from '@app/physicsJob';
 import { installDefaultPlugins } from '@app/plugins';
 
@@ -16,6 +17,7 @@ function prepare(): Promise<void> {
   ready ??= (async (): Promise<void> => {
     installDefaultPlugins();
     setGeometryKernel(await createManifoldKernel());
+    setReferencePhysicsEngine(createReferencePhysics());
     setPhysicsEngine(await createMujocoPhysics());
   })();
   return ready;

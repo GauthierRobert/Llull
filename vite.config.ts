@@ -131,6 +131,7 @@ export default defineConfig(({ command }) => ({
         'packages/domain-implicit/src/**': { statements: 90, branches: 85, functions: 90, lines: 90 },
         'packages/design-lang/src/**': { statements: 90, branches: 85, functions: 90, lines: 90 },
         'packages/plm/src/**': { statements: 90, branches: 85, functions: 90, lines: 90 },
+        'packages/physics-reference/src/**': { statements: 90, branches: 85, functions: 90, lines: 90 },
       },
     },
   },

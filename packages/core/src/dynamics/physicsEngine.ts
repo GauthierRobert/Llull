@@ -407,3 +407,15 @@ export function setPhysicsEngine(engine: PhysicsEngine | null): void {
 export function getPhysicsEngine(): PhysicsEngine | null {
   return installed;
 }
+
+let installedReference: PhysicsEngine | null = null;
+
+/** Install (or with null, remove) the independent reference engine of the motion cross-check (`check_motion_truth` engines ["reference"]). Composition roots only. */
+export function setReferencePhysicsEngine(engine: PhysicsEngine | null): void {
+  installedReference = engine;
+}
+
+/** The installed reference engine, or null (the cross-check then reports NATIVE_TOOL_MISSING). */
+export function getReferencePhysicsEngine(): PhysicsEngine | null {
+  return installedReference;
+}

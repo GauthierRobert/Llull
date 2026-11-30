@@ -13,6 +13,7 @@
       "@plm/*": ["./packages/plm/src/*"],
       "@kernel-manifold/*": ["./packages/kernel-manifold/src/*"],
       "@physics-mujoco/*": ["./packages/physics-mujoco/src/*"],
+      "@physics-reference/*": ["./packages/physics-reference/src/*"],
       "@ui/*": ["./src/ui/*"],
       "@app/*": ["./src/app/*"],
       "@server/*": ["./server/src/*"]

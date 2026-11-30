@@ -12,7 +12,7 @@
 | [3d](#3d) | 96 |
 | [measure](#measure) | 13 |
 | [parametric](#parametric) | 15 |
-| [assembly](#assembly) | 62 |
+| [assembly](#assembly) | 63 |
 | [flight](#flight) | 10 |
 | [materials](#materials) | 46 |
 | [material-lab](#material-lab) | 3 |
@@ -356,6 +356,7 @@
 | `set_motor_drive` | Command a datasheet motor (add_motor kind "dc", "pmsm", "stepper" or "induction") for simulate_motion; replaces the motor's previous drive, a motor without a d… |  |
 | `simulate_motion` | Run the rigid-body physics of the mechanism (bodies, joints, gears, motors, propellers) forward in time with a real physics engine (MuJoCo) and report what hap… | read-only |
 | `size_drive` | Size a datasheet motor (add_motor kind "dc", "pmsm", "stepper" or "induction" with set_motor_drive) for its duty cycle: "current" is the one each kind records … | read-only |
+| `size_hydraulic_cylinder` | Size a double-acting hydraulic cylinder fed through a meter-in orifice from a constant supply pressure (the other chamber open to tank): steady extension / ret… | read-only |
 | `stop_animation` | Remove one or more animations from the document. |  |
 | `unlink_document` | Remove a linked document: the link record, its read-only components and every instance that places them. |  |
 

@@ -16,7 +16,7 @@ import { getMeshCodecPort } from '../geometry/meshCodec';
 import { getMeshTilePort } from '../geometry/meshTiles';
 import { getMeshProcessingEngine } from '../geometry/mesh/engine';
 import { getFieldEngine } from '../geometry/field/engine';
-import { getPhysicsEngine } from '../dynamics/physicsEngine';
+import { getPhysicsEngine, getReferencePhysicsEngine } from '../dynamics/physicsEngine';
 import { getMaterialLibraryProvider } from './libraryPort';
 import { getSignaturePort } from './signaturePort';
 import { getRasterPort } from './rasterPort';
@@ -55,6 +55,7 @@ export function defaultContext(): ExecutionContext {
   return {
     kernel,
     physics: getPhysicsEngine(),
+    physicsReference: getReferencePhysicsEngine(),
     geometryQueries: getGeometryQueryEngine(),
     spatialIndex: getSpatialIndex(),
     meshProcessing: getMeshProcessingEngine(),
