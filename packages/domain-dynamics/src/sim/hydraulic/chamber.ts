@@ -83,7 +83,11 @@ export function stepChamber(input: ChamberStepInput): ChamberStep {
   let [low, high] = [0, p0 / 2];
   if (p0 <= 0) high = 0;
   else if (f(high) > 0)
-    for (let pass = 0; pass < ONSET_BISECTIONS; pass++) f((low + high) / 2) > 0 ? (high = (low + high) / 2) : (low = (low + high) / 2);
+    for (let pass = 0; pass < ONSET_BISECTIONS; pass++) {
+      const middle = (low + high) / 2;
+      if (f(middle) > 0) high = middle;
+      else low = middle;
+    }
   const mid = p0 <= 0 || f(p0 / 2) <= 0 ? high : (low + high) / 2;
   const flowM3s = flowAt(mid);
   const open = voidM3 + volumeRateM3s * dt - flowM3s * dt - (volumeM3 * p0) / bulkModulusPa;
