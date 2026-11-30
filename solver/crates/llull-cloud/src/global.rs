@@ -1,24 +1,22 @@
-//! Global registration without targets (FR-SCN-24, TECHNICAL_SPEC §13.13): voxel downsample, sign-invariant FPFH-style features
-//! (Rusu 2009, with unsigned normals), mutual + ratio-tested feature matches, seeded RANSAC over triples with Horn 1987, inlier refit,
-//! and an ambiguity check against other distinct hypotheses of nearly the same support. Deterministic: ordered voxel keys, a seeded
-//! xorshift generator, strict-greater hypothesis replacement. The result is a COARSE alignment (accuracy of the order of the voxel):
-//! it is meant to start the ICP, and `ambiguous` / the refusals name the cases where it must not be trusted.
+//! Global registration without targets (FR-SCN-24, TECHNICAL_SPEC §13.13). `features`: voxel downsample, PCA normals, sign-invariant FPFH-style
+//! features (Rusu 2009 structure, unsigned normals) and the matches. Here: seeded RANSAC over triples with Horn 1987, a bounded set of
+//! distinct candidate alignments, their refit and polish, and the CHOICE by geometric overlap (of the distinctive points first), not by match
+//! count. Ambiguity: a second RANSAC over the loose two-nearest-feature pairs the chosen pose does not explain finds a symmetric twin that the
+//! strict matching lost; a rival is a pose that, once polished, ends more than a band or a few degrees from the chosen one and keeps >= 90 % of
+//! its overlap on the distinctive points (so a floor slide that misplaces the pillars does not count, a one-bay shift along them does).
+//! Deterministic: ordered voxel keys, a seeded xorshift generator, strict-greater replacement. The result is a COARSE alignment (accuracy of the
+//! order of the voxel) meant to start the ICP.
+
+mod features;
 
 use crate::cloud::Vec3;
 use crate::error::{CloudError, CloudResult};
-use crate::kdtree::{median_spacing, KdTree, Rng};
-use crate::linalg::{self, cross, distance, dot, invert_affine, mean, multiply, norm, rotation_angle_deg, sub, Mat4};
-use crate::normals::pca_normals_within;
+use crate::kdtree::{KdTree, Rng};
+use crate::linalg::{self, cross, distance, invert_affine, multiply, norm, rotation_angle_deg, sub, Mat4};
 use crate::register::horn;
+use features::{correspondences, downsample_both, features, loose_pairs, Features};
 use rayon::prelude::*;
-use std::collections::BTreeMap;
 
-const BINS: usize = 8;
-const DIM: usize = 3 * BINS;
-/// Feature points kept per cloud: bounds the brute-force matching (2 × MAX² × DIM flops).
-const MAX_FEATURE_POINTS: usize = 6000;
-/// A match is kept when the best feature distance is below `RATIO` × the second best (a featureless or repeated region fails it).
-const RATIO: f64 = 0.9;
 const MIN_INLIERS: usize = 6;
 /// The best hypothesis must explain this fraction of the matches, else the matches are noise (a featureless or repeated scene).
 const MIN_INLIER_RATIO: f64 = 0.1;
@@ -42,6 +40,15 @@ const MAX_CANDIDATES: usize = 512;
 /// Distinct refit candidates polished and scored (strongest first).
 const MAX_SCORED: usize = 64;
 const POLISH_STEPS: usize = 6;
+/// Fewer distinctive moving points than this and the core overlap uses every point.
+const MIN_CORE_POINTS: usize = 20;
+/// Two polished alignments are the same pose when they end within this many bands and degrees of each other.
+const CONVERGED_BANDS: f64 = 2.0;
+const CONVERGED_DEG: f64 = 8.0;
+/// A rival fits as tightly as the chosen pose: its RMS at most this multiple (a pose that merely sits near the truth misfits more).
+const RIVAL_RMS_FACTOR: f64 = 1.15;
+/// Plus this fraction of a band: the same geometry sampled on another voxel grid (a twin) fits a little looser.
+const RIVAL_RMS_SLACK_BANDS: f64 = 0.1;
 
 #[derive(Debug, Clone)]
 pub struct GlobalSettings {
@@ -54,7 +61,7 @@ pub struct GlobalSettings {
 #[derive(Debug, Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Rival {
-    /// Geometric overlap of the moving feature points at the rival alignment.
+    /// Overlap of the distinctive moving points at the rival alignment (compare with the chosen one's, same measure).
     pub overlap: f64,
     pub rotation_deg: f64,
     pub translation_m: f64,
@@ -85,176 +92,6 @@ pub struct GlobalResult {
     pub fixed_spacing: f64,
 }
 
-type Key = (i64, i64, i64);
-
-/// One centroid per occupied voxel, in key order.
-fn voxel_downsample(points: &[Vec3], voxel: f64) -> Vec<Vec3> {
-    let mut cells: BTreeMap<Key, (Vec3, usize)> = BTreeMap::new();
-    for p in points {
-        let key = ((p[0] / voxel).floor() as i64, (p[1] / voxel).floor() as i64, (p[2] / voxel).floor() as i64);
-        let cell = cells.entry(key).or_insert(([0.0; 3], 0));
-        for (sum, value) in cell.0.iter_mut().zip(p) {
-            *sum += value;
-        }
-        cell.1 += 1;
-    }
-    cells.values().map(|(sum, n)| [sum[0] / *n as f64, sum[1] / *n as f64, sum[2] / *n as f64]).collect()
-}
-
-fn diagonal(points: &[Vec3]) -> f64 {
-    let (mut low, mut high) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
-    for p in points {
-        for k in 0..3 {
-            low[k] = low[k].min(p[k]);
-            high[k] = high[k].max(p[k]);
-        }
-    }
-    norm(&sub(&high, &low))
-}
-
-/// The voxel and both downsampled clouds.
-fn downsample_both(fixed: &[Vec3], moving: &[Vec3], requested: Option<f64>) -> CloudResult<(f64, Vec<Vec3>, Vec<Vec3>)> {
-    let spacing = median_spacing(&KdTree::build(fixed), 2000);
-    let extent = diagonal(fixed).max(diagonal(moving));
-    let mut voxel = requested.unwrap_or_else(|| (extent / 60.0).max(2.0 * spacing));
-    if !(voxel.is_finite() && voxel > 0.0) {
-        return Err(CloudError::input("params.voxelSize must be a positive number"));
-    }
-    for _ in 0..16 {
-        let (f, m) = (voxel_downsample(fixed, voxel), voxel_downsample(moving, voxel));
-        if (f.len() <= MAX_FEATURE_POINTS && m.len() <= MAX_FEATURE_POINTS) || requested.is_some() {
-            if f.len() > MAX_FEATURE_POINTS || m.len() > MAX_FEATURE_POINTS {
-                return Err(CloudError::input(format!(
-                    "voxelSize {voxel} leaves {} / {} points; the feature stage takes {MAX_FEATURE_POINTS}: raise it",
-                    f.len(),
-                    m.len()
-                )));
-            }
-            return Ok((voxel, f, m));
-        }
-        voxel *= 1.3;
-    }
-    Err(CloudError::input("the clouds cannot be reduced to the feature point cap"))
-}
-
-struct Features {
-    points: Vec<Vec3>,
-    values: Vec<[f64; DIM]>,
-}
-
-fn bin(v: f64) -> usize {
-    ((v * BINS as f64) as usize).min(BINS - 1)
-}
-
-/// Sign-invariant pair features of (point, normal) pairs: the two |normal · d| sorted, and |n_s · n_t|.
-fn pair_features(ps: &Vec3, ns: &Vec3, pt: &Vec3, nt: &Vec3) -> Option<[f64; 3]> {
-    let d = sub(pt, ps);
-    let length = norm(&d);
-    if length < 1e-12 {
-        return None;
-    }
-    let d = [d[0] / length, d[1] / length, d[2] / length];
-    let (a, b) = (dot(ns, &d).abs(), dot(nt, &d).abs());
-    Some([a.min(b), a.max(b), dot(ns, nt).abs()])
-}
-
-fn spfh(i: usize, points: &[Vec3], normals: &[Vec3], neighbours: &[usize]) -> [f64; DIM] {
-    let mut h = [0.0; DIM];
-    let mut count = 0.0;
-    for &j in neighbours.iter().filter(|&&j| j != i) {
-        if let Some(f) = pair_features(&points[i], &normals[i], &points[j], &normals[j]) {
-            for (k, v) in f.iter().enumerate() {
-                h[k * BINS + bin(*v)] += 1.0;
-            }
-            count += 1.0;
-        }
-    }
-    if count > 0.0 {
-        h.iter_mut().for_each(|v| *v *= 100.0 / count);
-    }
-    h
-}
-
-/// FPFH of every point: its own SPFH plus the distance-weighted SPFH of its neighbours, normalised to unit length.
-fn fpfh(points: &[Vec3], normals: &[Vec3], radius: f64) -> Vec<[f64; DIM]> {
-    let tree = KdTree::build(points);
-    let neighbours: Vec<Vec<usize>> = (0..points.len()).into_par_iter().map(|i| tree.within(&points[i], radius)).collect();
-    let simple: Vec<[f64; DIM]> = (0..points.len()).into_par_iter().map(|i| spfh(i, points, normals, &neighbours[i])).collect();
-    (0..points.len())
-        .into_par_iter()
-        .map(|i| {
-            let mut h = simple[i];
-            let others: Vec<usize> = neighbours[i].iter().copied().filter(|&j| j != i).collect();
-            for &j in &others {
-                let w = 1.0 / distance(&points[i], &points[j]).max(1e-12) / others.len() as f64;
-                for k in 0..DIM {
-                    h[k] += w * simple[j][k] * radius;
-                }
-            }
-            let length = h.iter().map(|v| v * v).sum::<f64>().sqrt();
-            if length > 0.0 {
-                h.iter_mut().for_each(|v| *v /= length);
-            }
-            h
-        })
-        .collect()
-}
-
-fn features(points: &[Vec3], voxel: f64) -> Features {
-    let tree = KdTree::build(points);
-    let viewpoint = mean(points);
-    let normals = pca_normals_within(&tree, 2.0 * voxel, 5, &viewpoint);
-    let kept: Vec<(Vec3, Vec3)> = points.iter().zip(&normals).filter_map(|(p, n)| n.map(|n| (*p, n))).collect();
-    let (points, normals): (Vec<Vec3>, Vec<Vec3>) = kept.into_iter().unzip();
-    let values = fpfh(&points, &normals, 5.0 * voxel);
-    Features { points, values }
-}
-
-fn squared_distance(a: &[f64; DIM], b: &[f64; DIM]) -> f64 {
-    a.iter().zip(b).map(|(x, y)| (x - y) * (x - y)).sum()
-}
-
-/// For each row of `from`: its two nearest rows of `to` with their squared feature distances.
-fn nearest_two(from: &[[f64; DIM]], to: &[[f64; DIM]]) -> Vec<[(usize, f64); 2]> {
-    from.par_iter()
-        .map(|row| {
-            let mut found = [(0, f64::INFINITY); 2];
-            for (j, other) in to.iter().enumerate() {
-                let d = squared_distance(row, other);
-                if d < found[0].1 {
-                    found = [(j, d), found[0]];
-                } else if d < found[1].1 {
-                    found[1] = (j, d);
-                }
-            }
-            found
-        })
-        .collect()
-}
-
-/// For each row of `from`: the nearest row of `to`, and whether it beats the second nearest by `RATIO` (squared distances compare squared).
-fn nearest_rows(from: &[[f64; DIM]], to: &[[f64; DIM]]) -> Vec<(usize, bool)> {
-    nearest_two(from, to).into_iter().map(|[(best, d1), (_, d2)]| (best, d1 <= RATIO * RATIO * d2)).collect()
-}
-
-/// The two nearest fixed features of every moving feature, no ratio test and no mutual check (the ambiguity pass: the copy of a symmetric
-/// scene that the strict matching dropped is among them), as pairs of positions (moving, fixed).
-fn loose_pairs(moving: &Features, fixed: &Features) -> Vec<(Vec3, Vec3)> {
-    nearest_two(&moving.values, &fixed.values)
-        .iter()
-        .enumerate()
-        .flat_map(|(i, two)| two.iter().filter(|(_, d)| d.is_finite()).map(move |(j, _)| (i, *j)))
-        .map(|(i, j)| (moving.points[i], fixed.points[j]))
-        .collect()
-}
-
-/// Mutual nearest feature matches whose moving → fixed direction passes the ratio test: (moving index, fixed index).
-fn correspondences(moving: &Features, fixed: &Features) -> Vec<(usize, usize)> {
-    let forward = nearest_rows(&moving.values, &fixed.values);
-    let backward = nearest_rows(&fixed.values, &moving.values);
-    forward.iter().enumerate().filter(|(i, (j, ok))| *ok && backward[*j].0 == *i).map(|(i, (j, _))| (i, *j)).collect()
-}
-
 struct Hypothesis {
     inliers: usize,
     transform: Mat4,
@@ -273,6 +110,13 @@ fn usable_triple(m: &[Vec3; 3], f: &[Vec3; 3], min_edge: f64) -> bool {
     });
     let sin = |p: &[Vec3; 3]| norm(&cross(&sub(&p[1], &p[0]), &sub(&p[2], &p[0]))) / (distance(&p[0], &p[1]) * distance(&p[0], &p[2]));
     consistent && sin(m) >= MIN_SIN && sin(f) >= MIN_SIN
+}
+
+/// Whether `other` differs from `reference` by more than `degrees` of rotation or `bands` inlier bands of translation.
+fn differs(reference: &Mat4, other: &Mat4, band: f64, degrees: f64, bands: f64) -> bool {
+    let Some(inverse) = invert_affine(reference) else { return true };
+    let relative = multiply(&inverse, other);
+    rotation_angle_deg(&relative) > degrees || norm(&[relative[3], relative[7], relative[11]]) > bands * band
 }
 
 /// Whether `other` differs from `reference` by more than `factor` times the sameness limits (rotation or translation).
@@ -346,6 +190,9 @@ struct Scored {
     transform: Mat4,
     inliers: usize,
     overlap: f64,
+    /// Overlap of the distinctive moving points only (edges, corners, curved surfaces): a pose shifted along a repeated structure keeps
+    /// the flat floor and walls on themselves but misplaces what is distinctive.
+    core: f64,
     rms: f64,
 }
 
@@ -371,7 +218,7 @@ fn polish(start: &Mat4, moving: &[Vec3], fixed: &KdTree, band: f64) -> Mat4 {
 
 /// Candidates refit on their own inliers (match count order), tight duplicates dropped, then polished and scored by the geometric overlap of
 /// the moving feature points against the fixed cloud (not by match count: a symmetric scene splits the matches between its copies).
-fn score_candidates(candidates: &[Hypothesis], pairs: &[(Vec3, Vec3)], moving: &[Vec3], fixed: &KdTree, band: f64) -> Vec<Scored> {
+fn score_candidates(candidates: &[Hypothesis], pairs: &[(Vec3, Vec3)], moving: &Features, fixed: &KdTree, band: f64) -> Vec<Scored> {
     let mut ordered: Vec<&Hypothesis> = candidates.iter().collect();
     ordered.sort_by_key(|c| std::cmp::Reverse(c.inliers));
     let mut refit: Vec<Mat4> = Vec::new();
@@ -381,14 +228,15 @@ fn score_candidates(candidates: &[Hypothesis], pairs: &[(Vec3, Vec3)], moving: &
             refit.push(transform);
         }
     }
-    let polished: Vec<Mat4> = refit.par_iter().map(|t| polish(t, moving, fixed, band)).collect();
+    let polished: Vec<Mat4> = refit.par_iter().map(|t| polish(t, &moving.points, fixed, band)).collect();
     let mut scored: Vec<Scored> = Vec::new();
     for transform in polished {
         if scored.iter().any(|s| !is_distinct(&s.transform, &transform, band, 1.0)) {
             continue;
         }
-        let (overlap, rms) = overlap_rms(&transform, moving, fixed, band);
-        scored.push(Scored { transform, inliers: count_inliers(&transform, pairs, band), overlap, rms });
+        let (overlap, rms) = overlap_rms(&transform, &moving.points, fixed, band);
+        let core = core_overlap(&transform, moving, fixed, band);
+        scored.push(Scored { transform, inliers: count_inliers(&transform, pairs, band), overlap, core, rms });
     }
     scored
 }
@@ -409,23 +257,34 @@ fn find_rivals(
         .into_iter()
         .filter(|(m, f)| distance(&linalg::apply(&chosen.transform, m), f) >= band)
         .collect();
-    let mut pool: Vec<Scored> =
-        scored.iter().map(|s| Scored { transform: s.transform, inliers: s.inliers, overlap: s.overlap, rms: s.rms }).collect();
+    let mut pool: Vec<Scored> = scored
+        .iter()
+        .map(|s| Scored { transform: s.transform, inliers: s.inliers, overlap: s.overlap, core: s.core, rms: s.rms })
+        .collect();
     if unexplained.len() >= MIN_INLIERS {
         let (_, candidates) = ransac(&unexplained, band, settings);
-        pool.extend(score_candidates(&candidates, &unexplained, &moving.points, fixed, band));
+        pool.extend(score_candidates(&candidates, &unexplained, moving, fixed, band));
     }
     let mut rivals: Vec<Scored> = Vec::new();
     for s in pool {
-        let far = is_distinct(&chosen.transform, &s.transform, band, LOOSE_FACTOR);
-        if far
-            && s.overlap >= AMBIGUITY_OVERLAP * chosen.overlap
-            && rivals.iter().all(|r| is_distinct(&r.transform, &s.transform, band, LOOSE_FACTOR))
+        let apart = |other: &Mat4| differs(other, &s.transform, band, CONVERGED_DEG, CONVERGED_BANDS);
+        if apart(&chosen.transform)
+            && s.core >= AMBIGUITY_OVERLAP * chosen.core
+            && s.rms <= RIVAL_RMS_FACTOR * chosen.rms + RIVAL_RMS_SLACK_BANDS * band
+            && rivals.iter().all(|r| apart(&r.transform))
         {
             rivals.push(s);
         }
     }
     rivals
+}
+
+/// Overlap of the distinctive moving points (every point when there are too few) against the fixed cloud at `transform`, within `band`.
+fn core_overlap(transform: &Mat4, moving: &Features, fixed: &KdTree, band: f64) -> f64 {
+    let flagged: Vec<&Vec3> = moving.points.iter().zip(&moving.distinctive).filter(|(_, d)| **d).map(|(p, _)| p).collect();
+    let points: Vec<&Vec3> = if flagged.len() >= MIN_CORE_POINTS { flagged } else { moving.points.iter().collect() };
+    let near = points.iter().filter(|p| fixed.nearest(&linalg::apply(transform, p), None).is_some_and(|(_, d)| d <= band)).count();
+    near as f64 / points.len().max(1) as f64
 }
 
 /// Overlap and RMS of the moving feature points against the fixed cloud at `transform`, within `band`.
@@ -469,16 +328,16 @@ pub fn register_global(fixed: &[Vec3], moving: &[Vec3], settings: &GlobalSetting
         ))
     })?;
     let fixed_tree = KdTree::build(&fixed_features.points);
-    let scored = score_candidates(&candidates, &pairs, &moving_features.points, &fixed_tree, band);
+    let scored = score_candidates(&candidates, &pairs, &moving_features, &fixed_tree, band);
     let chosen = scored
         .iter()
-        .max_by(|a, b| a.overlap.total_cmp(&b.overlap).then(a.inliers.cmp(&b.inliers)))
+        .max_by(|a, b| a.core.total_cmp(&b.core).then(a.overlap.total_cmp(&b.overlap)).then(a.inliers.cmp(&b.inliers)))
         .ok_or_else(|| no_match("no candidate alignment survived the refit".to_string()))?;
     let rivals = find_rivals(chosen, &scored, (&moving_features, &fixed_features), &fixed_tree, band, settings);
-    let strongest_alternative = rivals.iter().max_by(|a, b| a.overlap.total_cmp(&b.overlap)).and_then(|r| {
+    let strongest_alternative = rivals.iter().max_by(|a, b| a.core.total_cmp(&b.core)).and_then(|r| {
         let relative = multiply(&invert_affine(&chosen.transform)?, &r.transform);
         Some(Rival {
-            overlap: r.overlap,
+            overlap: r.core,
             rotation_deg: rotation_angle_deg(&relative),
             translation_m: norm(&[relative[3], relative[7], relative[11]]),
         })

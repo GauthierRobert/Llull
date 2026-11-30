@@ -57,7 +57,7 @@ fn recovers_a_large_rotation_and_translation() {
     assert!(!result.ambiguous && result.overlap > 0.5, "{result:?}");
     let again = register_global(&fixed, &moving, &settings).unwrap();
     assert_eq!(result.transform, again.transform, "deterministic");
-    for seed in [1, 2, 3] {
+    for seed in 1..=13 {
         let other = register_global(&fixed, &moving, &GlobalSettings { seed, ..settings.clone() }).unwrap();
         let (rotation, translation) = errors(&other.transform, &truth());
         assert!(rotation < 2.0 && translation < 0.15 && !other.ambiguous, "seed {seed}: {rotation} deg, {translation} m, {other:?}");
@@ -128,5 +128,55 @@ fn the_sample_count_is_bounded() {
     for iterations in [0, MAX_ITERATIONS + 1] {
         let error = register_global(&fixed, &fixed, &GlobalSettings { voxel: None, iterations, seed: 1 }).unwrap_err();
         assert_eq!(error.code, "NATIVE_JOB_INPUT", "{iterations}");
+    }
+}
+
+/// A hall bay with `pillars` identical pillars `period` metres apart and an asymmetric far corner (a column and a ramp).
+fn bay(seed: u64, period: f64, pillars: usize) -> Vec<Vec3> {
+    let mut rng = Rng::new(seed);
+    let mut pts = Vec::new();
+    pts.extend(surface_sample(&mut rng, 12000, |u, v| [u * 8.0, v * 5.0, 0.0]));
+    pts.extend(surface_sample(&mut rng, 6000, |u, v| [u * 8.0, 0.0, v * 2.5]));
+    pts.extend(surface_sample(&mut rng, 3000, |u, v| [0.0, u * 5.0, v * 2.5]));
+    pts.extend(surface_sample(&mut rng, 2500, |u, v| {
+        let t = std::f64::consts::TAU * u;
+        [7.0 + 0.3 * t.cos(), 4.0 + 0.3 * t.sin(), v * 2.2]
+    }));
+    pts.extend(surface_sample(&mut rng, 2000, |u, v| [6.0 + u * 1.5, 3.5 + v, 0.1 + u]));
+    for k in 0..pillars {
+        let x0 = 2.0 + period * k as f64;
+        pts.extend(surface_sample(&mut rng, 1500, move |u, v| {
+            let (side, w) = ((u * 4.0) as usize, u * 4.0 - (u * 4.0).floor());
+            let (a, b) = match side {
+                0 => (w, 0.0),
+                1 => (1.0, w),
+                2 => (1.0 - w, 1.0),
+                _ => (0.0, 1.0 - w),
+            };
+            [x0 + 0.3 * a, 0.6 + 0.3 * b, v * 2.5]
+        }));
+        pts.extend(surface_sample(&mut rng, 800, move |u, v| [x0 + 0.3 * u, 0.6 * v, 1.2]));
+    }
+    pts
+}
+
+/// Two identical pillars `period` apart; the moving scan sees only one of them, so a shift by one period explains it as well as the
+/// truth: the voxel-scale distance limit of the first version hid this rival (a pure shift along a repeated structure).
+#[test]
+fn a_pure_shift_along_two_identical_pillars_is_ambiguous() {
+    let inverse = linalg::invert_affine(&truth()).unwrap();
+    for period in [1.0, 1.2] {
+        let fixed = bay(1, period, 2);
+        let moving: Vec<Vec3> = bay(2, period, 2)
+            .iter()
+            .filter(|p| p[0] >= 0.5 && p[0] <= 2.3 + 0.6 * period && p[1] < 2.5)
+            .map(|p| linalg::apply(&inverse, p))
+            .collect();
+        for seed in 1..=3 {
+            let result = register_global(&fixed, &moving, &GlobalSettings { voxel: None, iterations: 20000, seed }).unwrap();
+            assert!(result.ambiguous && result.alternatives >= 1, "period {period} seed {seed}: {result:?}");
+            let rival = result.strongest_alternative.as_ref().unwrap();
+            assert!(rival.translation_m > 0.5 * period && rival.overlap > 0.9, "period {period} seed {seed}: {rival:?}");
+        }
     }
 }
