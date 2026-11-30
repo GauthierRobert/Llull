@@ -535,6 +535,31 @@
       "file": "domain-aero/src/cfd/resultFiles.ts",
       "match": "const vec3At = (floats: Float32Array, at: number): Vec3 =>",
       "reason": "LLSL / LLST decoder: the index is in bounds by construction (the file length and counts are checked before any read), so `?? 0` only satisfies noUncheckedIndexedAccess; a non-finite value is refused, not defaulted"
+    },
+    {
+      "file": "domain-dynamics/src/flight/sitl/sitlSession.ts",
+      "match": "const tau = options.motorTimeConstantS ?? 0.02;",
+      "reason": "SITL bridge (FLT-M6a): rotor speed lag of the lock-step session, documented 20 ms default in SITL.md and the CLI help; a host-session setting, not a document engineering input (no result is stored)"
+    },
+    {
+      "file": "domain-dynamics/src/flight/sitl/sitlSession.ts",
+      "match": "const maxSubstep = options.maxSubstepS ?? 0.001;",
+      "reason": "SITL bridge: RK4 substep bound of the lock-step integrator (numerics setting, documented in docs/decisions/FLT-M6-sitl-lockstep.md), not an engineering input"
+    },
+    {
+      "file": "domain-dynamics/src/flight/sitl/sitlSession.ts",
+      "match": "rpmOfPwm(frame.pwm[i] ?? 0, vehicle.maxRpm[i] ?? 0)",
+      "reason": "SITL bridge: a servo channel ArduPilot did not send is idle (PWM 0 → 0 rpm); maxRpm has one entry per rotor (compiled in sitlVehicle), so the index fallback is unreachable"
+    },
+    {
+      "file": "domain-dynamics/src/flight/sitl/sitlVehicle.ts",
+      "match": "northAngleDeg: doc.siteContext?.northAngleDeg ?? 0,",
+      "reason": "SITL bridge: a document without site context uses the site model's own default north (+Y, siteContext.ts), the same default every site-aware command uses"
+    },
+    {
+      "file": "domain-dynamics/src/flight/sitl/sitlVehicle.ts",
+      "match": "return 1000 + (1000 * rpm) / (vehicle.maxRpm[i] ?? 1);",
+      "reason": "SITL bridge hoverPwm: maxRpm has one entry per rotor (index always present; a non-positive value is refused at compile), the fallback only satisfies the index type"
     }
   ]
 }
