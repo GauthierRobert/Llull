@@ -14,7 +14,7 @@ sha256), **s3** (public object download, sha256), **search** (search-result text
 | S7 | NASA TM-106943 "Preloaded Joint Analysis Methodology for Space Flight Systems" (NTRS 19960012183) | NASA | https://ntrs.nasa.gov/api/citations/19960012183/downloads/19960012183.pdf | search | Lists joint stiffness factor, loading-plane factor and preload uncertainty in its nomenclature; not opened | C |
 | S8 | VDI 2230 Blatt 1 | VDI (paid) | https://www.vdi.de/richtlinien | not fetched | Title only (systematic calculation of highly stressed bolted joints) | C (catalogue) |
 | S9 | K. L. Johnson, Contact Mechanics (CUP 1985) | CUP (paid) | — | not fetched | Subsurface stress expressions used in the generator; values VC-CNT-13 are therefore B | C |
-| S10 | Air Force stress manual lug chapter; ESDU 91008 / 06021 | — | https://engineeringlibrary.org/reference/lug-analysis-air-force-stress-manual | search | Plastic bearing coefficient terminology; methods not verified | C |
+| S10 | Air Force stress manual lug chapter; ESDU 91008 / 06021 | — | https://engineeringlibrary.org/reference/lug-analysis-air-force-stress-manual | search | Plastic bearing coefficient terminology; methods not verified. `lug_check` (spec 13.5) implements the closed-form Bruhn / Air Force parts as recalled (areas, 40 degree shear tear-out, 1.6 interaction); the chart factors are inputs | C |
 | L1 | llull repo | this repo | `.dependency-cruiser.cjs`, `packages/core/src/commands/motion/motionStudy.ts`, aerospace 05 / 08, physics PHY-00 / 02 / 03 / 05 | local | Placement rule, baseline interfaces | — |
 
 ## Citation mapping
