@@ -1,30 +1,27 @@
 // Mechanisms › Physics › Motors & drives: every motor of the rigid-body model with its stored parameters (the datasheet of a `dc` motor, the curve
-// of an engine, the bound of a governor), the drive that commands it and the motion profiles. The only edit is the constant terminal voltage of
-// a datasheet motor, sent through `set_motor_drive`; invalid text dispatches nothing.
+// of an engine, the bound of a governor), the drive that commands it and the motion profiles. Edits go through registered commands only:
+// `set_motor_drive` (the drive block of a dc / pmsm / stepper / induction motor: DriveEditor), `add_motor` (a dc motor) and
+// `add_motion_profile`; invalid text dispatches nothing. The run numbers, charts, sizing and motion truth are DriveRunSection.
 
 import React, { useMemo, useState } from 'react';
 import type { DynamicsModel, Motor } from '@core/model/dynamics';
-import type { MotionProfile, MotorDrive } from '@core/model/drives';
+import type { DatasheetMotor, MotionProfile, MotorDrive } from '@core/model/drives';
 import { useStore } from '@ui/store';
 import { parseNumber } from '@ui/numberText';
 import { FormError, ListRow, StatusLine } from '@ui/panels/PanelParts';
 import { useFocusItem } from '@ui/hooks/useFocusItem';
 import { useFocusStore } from '@ui/store/focusStore';
 import { motorFocus } from '@ui/panels/mechanismFocus';
-import { driveFacts, driveHeadline, motorFacts, motorHeadline, profileView, type Fact } from '@ui/panels/motorSummary';
+import { driveFacts, driveHeadline, motorFacts, motorHeadline, profileView } from '@ui/panels/motorSummary';
+import { DriveEditor } from '@ui/panels/drives/DriveEditor';
+import { DriveRunSection } from '@ui/panels/drives/DriveRunSection';
+import { Facts } from '@ui/panels/drives/Facts';
+import { NewMotorForm } from '@ui/panels/drives/NewMotorForm';
+import { NewProfileForm } from '@ui/panels/drives/NewProfileForm';
+import { ProfilePlot } from '@ui/panels/drives/ProfilePlot';
 
-function Facts({ facts, testId }: { facts: readonly Fact[]; testId: string }): React.ReactElement {
-  return (
-    <dl className="physics-facts" data-testid={testId}>
-      {facts.map((fact) => (
-        <React.Fragment key={fact.label}>
-          <dt>{fact.label}</dt>
-          <dd>{fact.value}</dd>
-        </React.Fragment>
-      ))}
-    </dl>
-  );
-}
+const isDatasheetMotor = (motor: Motor): motor is DatasheetMotor =>
+  motor.kind === 'dc' || motor.kind === 'pmsm' || motor.kind === 'stepper' || motor.kind === 'induction';
 
 function VoltageEditor({ motorId, drive }: { motorId: string; drive: MotorDrive | undefined }): React.ReactElement {
   const dispatch = useStore((s) => s.dispatch);
@@ -123,6 +120,7 @@ function ProfileDetails({ profile }: { profile: MotionProfile }): React.ReactEle
           </li>
         ))}
       </ol>
+      <ProfilePlot profile={profile} />
     </div>
   );
 }
@@ -131,9 +129,10 @@ interface MotorItemProps {
   readonly motor: Motor;
   readonly drive: MotorDrive | undefined;
   readonly profile: MotionProfile | undefined;
+  readonly profiles: Readonly<Record<string, MotionProfile>> | undefined;
 }
 
-const MotorItem = React.memo(function MotorItem({ motor, drive, profile }: MotorItemProps): React.ReactElement {
+const MotorItem = React.memo(function MotorItem({ motor, drive, profile, profiles }: MotorItemProps): React.ReactElement {
   const focusItem = useFocusItem();
   const key = `mechanisms:motor:${motor.id}`;
   const focused = useFocusStore((state) => state.focus?.key === key);
@@ -154,9 +153,9 @@ const MotorItem = React.memo(function MotorItem({ motor, drive, profile }: Motor
         </ListRow>
       </ul>
       <details className="physics-motor__details">
-        <summary>{motor.kind === 'dc' ? 'Datasheet and drive' : 'Parameters'}</summary>
+        <summary>{isDatasheetMotor(motor) ? 'Datasheet and drive' : 'Parameters'}</summary>
         <Facts facts={facts} testId={`motor-facts-${motor.id}`} />
-        {motor.kind === 'dc' && (
+        {isDatasheetMotor(motor) && (
           <>
             {driveRows === null ? (
               <p className="panel__row-meta" data-testid={`motor-open-${motor.id}`}>
@@ -166,7 +165,15 @@ const MotorItem = React.memo(function MotorItem({ motor, drive, profile }: Motor
               <Facts facts={driveRows} testId={`drive-facts-${motor.id}`} />
             )}
             {profile !== undefined && <ProfileDetails profile={profile} />}
-            <VoltageEditor motorId={motor.id} drive={drive} />
+            {motor.kind === 'dc' && <VoltageEditor motorId={motor.id} drive={drive} />}
+            {motor.kind === 'dc' ? (
+              <details className="physics-motor__details" data-testid={`drive-modes-${motor.id}`}>
+                <summary>Other drive modes…</summary>
+                <DriveEditor key={JSON.stringify(drive ?? null)} motorId={motor.id} kind={motor.kind} drive={drive} profiles={profiles} />
+              </details>
+            ) : (
+              <DriveEditor key={JSON.stringify(drive ?? null)} motorId={motor.id} kind={motor.kind} drive={drive} profiles={profiles} />
+            )}
           </>
         )}
       </details>
@@ -179,7 +186,9 @@ export function PhysicsMotors({ dynamics }: { dynamics: DynamicsModel | undefine
   const motors = Object.values(dynamics?.motors ?? {});
   const used = new Set(Object.values(dynamics?.drives ?? {}).flatMap((drive) => (drive.profile === undefined ? [] : [drive.profile])));
   const spare = Object.values(dynamics?.profiles ?? {}).filter((profile) => !used.has(profile.id));
-  if (motors.length === 0 && spare.length === 0) return null;
+  const hasJoints = Object.keys(dynamics?.joints ?? {}).length > 0;
+  if (motors.length === 0 && spare.length === 0 && !hasJoints) return null;
+  const hasDrives = motors.some((motor) => isDatasheetMotor(motor) && dynamics?.drives?.[motor.id] !== undefined);
   return (
     <div className="physics-motors" data-testid="physics-motors">
       <h4 className="loads-group__title">Motors &amp; drives</h4>
@@ -189,8 +198,12 @@ export function PhysicsMotors({ dynamics }: { dynamics: DynamicsModel | undefine
           motor={motor}
           drive={dynamics?.drives?.[motor.id]}
           profile={profileOf(dynamics, dynamics?.drives?.[motor.id])}
+          profiles={dynamics?.profiles}
         />
       ))}
+      <NewMotorForm dynamics={dynamics} />
+      <NewProfileForm />
+      {hasDrives && <DriveRunSection />}
       {spare.length > 0 && (
         <details className="physics-motor__details" data-testid="physics-profiles">
           <summary>Motion profiles not used by a drive ({spare.length})</summary>
