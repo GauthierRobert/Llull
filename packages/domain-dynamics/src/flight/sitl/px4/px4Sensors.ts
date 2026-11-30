@@ -49,6 +49,9 @@ export interface SensorOptions {
   readonly noise?: SensorNoise;
 }
 
+/** HIL_GPS.cog invalid marker (UINT16_MAX). */
+const UNKNOWN_COURSE = 65535;
+
 const clampInt = (value: number, min: number, max: number): number =>
   Math.round(Math.max(min, Math.min(max, Number.isFinite(value) ? value : 0)));
 const clamp16 = (value: number): number => clampInt(value, -32768, 32767);
@@ -100,11 +103,11 @@ export function hilSensor(state: JsonState, timeUsec: number, step: number, opti
   };
 }
 
-/** HIL_GPS values: 3D fix, HDOP / VDOP 1.0, 10 satellites; NED velocity in cm/s; course over ground 0 at rest. */
+/** HIL_GPS values: 3D fix, HDOP / VDOP 1.0, 10 satellites; NED velocity in cm/s; course over ground 65535 (unknown) below 0.05 m/s. */
 export function hilGps(state: JsonState, timeUsec: number, options: SensorOptions): MavValues {
   const [north, east, down] = state.velocity;
   const speed = Math.hypot(north, east);
-  const course = speed < 0.05 ? 0 : ((Math.atan2(east, north) * 180) / Math.PI + 360) % 360;
+  const course = speed < 0.05 ? UNKNOWN_COURSE : clampInt((((Math.atan2(east, north) * 180) / Math.PI + 360) % 360) * 100, 0, 35999);
   return {
     time_usec: timeUsec,
     ...geodetic(options.home, state.position),
@@ -114,7 +117,7 @@ export function hilGps(state: JsonState, timeUsec: number, options: SensorOption
     vn: clamp16(north * 100),
     ve: clamp16(east * 100),
     vd: clamp16(down * 100),
-    cog: clampInt(course * 100, 0, 35999),
+    cog: course,
     fix_type: 3,
     satellites_visible: 10,
     id: 0,

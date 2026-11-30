@@ -8,6 +8,8 @@ import type { Px4Session } from '@dynamics/index';
 
 export interface Px4BridgeOptions {
   readonly port: number;
+  /** ms of wall time between free-run steps before PX4's first controls (boot sensors); the CLI passes the lock-step length. Default 4. */
+  readonly freeRunIntervalMs?: number;
   /** Loopback only by default (the bridge is a local-machine transport). */
   readonly address?: string;
   /** Stop after this many lock-steps. */
@@ -36,6 +38,7 @@ export function startPx4Bridge(session: Px4Session, options: Px4BridgeOptions): 
   let connections = 0;
   let lastError: string | undefined;
   let timer: NodeJS.Timeout | undefined;
+  let stopped = false;
   let finish: (summary: Px4BridgeSummary) => void = () => undefined;
   const done = new Promise<Px4BridgeSummary>((resolve) => {
     finish = resolve;
@@ -43,6 +46,8 @@ export function startPx4Bridge(session: Px4Session, options: Px4BridgeOptions): 
   const sockets = new Set<net.Socket>();
   const server = net.createServer();
   const stop = (stoppedBy: Px4BridgeSummary['stoppedBy']): void => {
+    if (stopped) return;
+    stopped = true;
     clearTimeout(timer);
     for (const socket of sockets) socket.destroy();
     server.close();
@@ -50,20 +55,39 @@ export function startPx4Bridge(session: Px4Session, options: Px4BridgeOptions): 
   };
   const arm = (ms: number | undefined, reason: Px4BridgeSummary['stoppedBy']): void => {
     clearTimeout(timer);
-    if (ms !== undefined) timer = setTimeout(() => stop(reason), ms);
+    if (!stopped && ms !== undefined) timer = setTimeout(() => stop(reason), ms);
   };
   server.on('connection', (socket) => {
+    if (sockets.size > 0 || stopped) {
+      lastError = 'second connection refused (one PX4 at a time)';
+      socket.destroy();
+      return;
+    }
     connections++;
     sockets.add(socket);
     socket.setNoDelay(true);
-    socket.on('close', () => sockets.delete(socket));
+    let freeRun: NodeJS.Timeout | undefined = undefined;
+    const release = (): void => {
+      clearInterval(freeRun);
+      freeRun = undefined;
+    };
+    socket.on('close', () => {
+      release();
+      sockets.delete(socket);
+    });
     socket.on('error', (error) => {
       lastError = error.message;
     });
     for (const frame of session.start()) socket.write(frame);
-    arm(options.idleTimeoutMs, 'idle');
+    // PX4's clock moves only on HIL_SENSOR time: until its first controls, keep the sensors flowing on wall time
+    freeRun = setInterval(() => {
+      for (const frame of session.freeRun()) socket.write(frame);
+    }, options.freeRunIntervalMs ?? 4);
+    arm(options.startTimeoutMs, 'start-timeout');
     socket.on('data', (chunk) => {
-      const result = session.handleBytes(chunk);
+      if (stopped) return;
+      const result = session.handleBytes(chunk, options.maxSteps === undefined ? undefined : options.maxSteps - steps);
+      if (result.steps > 0) release();
       steps += result.steps;
       const last = options.maxSteps !== undefined && steps >= options.maxSteps;
       for (const frame of result.frames) socket.write(frame);

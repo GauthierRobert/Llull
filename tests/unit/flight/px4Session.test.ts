@@ -4,7 +4,8 @@ import { compileSitlVehicle, createPx4Session, hoverPwm, type Px4Session, type P
 import { createMavParser, decodePayload, encodeFrame, type MavValues } from '@dynamics/flight/sitl/px4/mavlink';
 import { HEARTBEAT, HIL_ACTUATOR_CONTROLS, HIL_SENSOR_FIELDS_UPDATED, SIM_LINK_SPECS } from '@dynamics/flight/sitl/px4/mavlinkMessages';
 import { isaPressureHpa } from '@dynamics/flight/sitl/px4/px4Sensors';
-import { quadDrone } from './flightFixture';
+import { execute } from '@core/commands/registry';
+import { quadDrone, step as scenarioStep } from './flightFixture';
 
 function vehicle(): SitlVehicle {
   const compiled = compileSitlVehicle(quadDrone(), { maxRpm: 8000 }, null);
@@ -60,12 +61,20 @@ const pick = (batch: Received[] | undefined, name: string): MavValues => {
   return found.values;
 };
 
+function drifting(northAngleDeg: number, velocity: [number, number, number]): SitlVehicle {
+  const site = { latitudeDeg: 48, longitudeDeg: 2, dateTime: '2026-06-21T12:00:00Z', northAngleDeg };
+  const doc = scenarioStep(quadDrone(), 'define_flight_scenario', { body: 'frame', id: 's', durationS: 1, initialVelocity: velocity }).doc;
+  const compiled = compileSitlVehicle(execute(doc, 'set_site_context', site).document, { maxRpm: 8000, scenarioId: 's' }, null);
+  if ('error' in compiled) throw new Error(compiled.error);
+  return compiled;
+}
+
 describe('createPx4Session', () => {
   it('opens with a sensor batch at t = 0: specific force -g in FRD, ISA baro, magnetometer, GPS at home, level quaternion', () => {
     const [first] = run(createPx4Session(vehicle(), { vehicle: { groundAltitudeM: null } }), 0, 0);
     expect(first?.map((m) => m.name)).toEqual(['HIL_SENSOR', 'HIL_GPS', 'HIL_STATE_QUATERNION']);
     const sensor = pick(first, 'HIL_SENSOR');
-    expect(num(sensor, 'time_usec')).toBe(0);
+    expect(num(sensor, 'time_usec')).toBe(4000); // time 0 is PX4's "unset" clock: start at one step
     expect(num(sensor, 'zacc')).toBeCloseTo(-9.80665, 4);
     expect(num(sensor, 'xacc')).toBeCloseTo(0, 6);
     expect(num(sensor, 'fields_updated')).toBe(HIL_SENSOR_FIELDS_UPDATED);
@@ -86,12 +95,12 @@ describe('createPx4Session', () => {
   it('answers each HIL_ACTUATOR_CONTROLS with one batch 4 ms later; GPS every 25th step; heartbeats are ignored', () => {
     const session = createPx4Session(vehicle(), { vehicle: { groundAltitudeM: null } });
     const batches = run(session, 51, 0.5);
-    expect(batches.map((b) => num(pick(b, 'HIL_SENSOR'), 'time_usec'))).toEqual(Array.from({ length: 52 }, (_, i) => i * 4000));
+    expect(batches.map((b) => num(pick(b, 'HIL_SENSOR'), 'time_usec'))).toEqual(Array.from({ length: 52 }, (_, i) => (i + 1) * 4000));
     const withGps = batches.flatMap((b, i) => (b.some((m) => m.name === 'HIL_GPS') ? [i] : []));
     expect(withGps).toEqual([0, 25, 50]);
     expect(session.handleBytes(encodeFrame(HEARTBEAT, { type: 2 }, { sequence: 0, systemId: 1, componentId: 1 })).steps).toBe(0);
     expect(session.stats.heartbeats).toBe(1);
-    expect(session.timeUsec()).toBe(51 * 4000);
+    expect(session.timeUsec()).toBe(52 * 4000);
   });
 
   it('hover output holds a free vehicle; full output climbs (altitude up, NED down velocity negative, GPS alt up)', () => {
@@ -149,7 +158,7 @@ describe('createPx4Session', () => {
     const session = createPx4Session(vehicle(), { vehicle: { groundAltitudeM: null } });
     run(session, 100, 1);
     const [again] = [decode(session.start())];
-    expect(num(pick(again, 'HIL_SENSOR'), 'time_usec')).toBe(0);
+    expect(num(pick(again, 'HIL_SENSOR'), 'time_usec')).toBe(4000);
     expect(num(pick(again, 'HIL_STATE_QUATERNION'), 'alt')).toBe(488000);
   });
 
@@ -158,6 +167,49 @@ describe('createPx4Session', () => {
     const batches = run(session, 2, 0);
     expect(num(pick(batches[0], 'HIL_GPS'), 'lat')).toBe(100000000);
     expect(num(pick(batches[0], 'HIL_GPS'), 'lon')).toBe(-200000000);
-    expect(num(pick(batches[2], 'HIL_SENSOR'), 'time_usec')).toBe(4000);
+    expect(num(pick(batches[2], 'HIL_SENSOR'), 'time_usec')).toBe(6000);
+  });
+
+  it('reports a northward drift at a rotated site: latitude rises, vn > 0, course 0, heading and body mag follow the rotated north', () => {
+    // site north = world -X (north angle 90): a body moving along world -X goes north; modelled along +X it faces south
+    const session = createPx4Session(drifting(90, [-2, 0, 0]), { vehicle: { groundAltitudeM: null }, gpsPeriodS: 0.004 });
+    const batches = run(session, 50, 0);
+    const first = batches[0];
+    const last = batches[batches.length - 1];
+    expect(num(pick(last, 'HIL_GPS'), 'lat')).toBeGreaterThan(num(pick(first, 'HIL_GPS'), 'lat'));
+    expect(num(pick(last, 'HIL_GPS'), 'lon')).toBe(num(pick(first, 'HIL_GPS'), 'lon'));
+    expect(num(pick(first, 'HIL_GPS'), 'vn')).toBeCloseTo(200, 0);
+    expect(num(pick(first, 'HIL_GPS'), 've')).toBeCloseTo(0, 0);
+    expect(num(pick(first, 'HIL_GPS'), 'vel')).toBeCloseTo(200, 0);
+    expect(num(pick(first, 'HIL_GPS'), 'cog')).toBe(0);
+    const [w, x, y, z] = pick(first, 'HIL_STATE_QUATERNION')['attitude_quaternion'] as number[];
+    const yaw = Math.atan2(2 * ((w ?? 0) * (z ?? 0) + (x ?? 0) * (y ?? 0)), 1 - 2 * ((y ?? 0) ** 2 + (z ?? 0) ** 2));
+    expect(Math.abs(yaw)).toBeCloseTo(Math.PI, 3);
+    const sensor = pick(first, 'HIL_SENSOR');
+    // facing south: body x = -north field, body y = -east field
+    expect(num(sensor, 'xmag')).toBeCloseTo(-0.2112, 4);
+    expect(num(sensor, 'ymag')).toBeCloseTo(-0.0043, 4);
+  });
+
+  it('marks the course unknown (65535) below 0.05 m/s', () => {
+    const batches = run(createPx4Session(vehicle()), 1, 0);
+    expect(num(pick(batches[0], 'HIL_GPS'), 'cog')).toBe(65535);
+  });
+
+  it("start() drops half a frame left by a dropped connection: the next connection's first controls count", () => {
+    const session = createPx4Session(vehicle(), { vehicle: { groundAltitudeM: null } });
+    session.start();
+    const half = controls(1, true);
+    expect(session.handleBytes(half.subarray(0, 20)).steps).toBe(0);
+    session.start();
+    expect(session.handleBytes(controls(2)).steps).toBe(1);
+  });
+
+  it('freeRun() steps with the motors stopped and answers one batch, time advancing one step each call', () => {
+    const session = createPx4Session(vehicle(), { vehicle: { groundAltitudeM: null } });
+    session.start();
+    const times = [0, 1, 2].map(() => num(pick(decode(session.freeRun()), 'HIL_SENSOR'), 'time_usec'));
+    expect(times).toEqual([8000, 12000, 16000]);
+    expect(num(pick(decode(session.freeRun()), 'HIL_STATE_QUATERNION'), 'vz')).toBeGreaterThan(0); // falling, no thrust
   });
 });

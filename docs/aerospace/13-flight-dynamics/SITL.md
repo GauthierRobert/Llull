@@ -69,9 +69,13 @@ The spec called it mutating ("records session"); no flight-run record exists yet
 ## PX4 lock-step bridge (FLT-M6c): `llull sitl px4`
 
 PX4's `simulator_mavlink` is the TCP client (`-c 4560`: it connects to the simulator and retries until it is accepted; read from PX4 `SimulatorMavlink.cpp`, main, 2026-11-30), so llull
-listens (default `127.0.0.1:4560`). PX4 sends one `HIL_ACTUATOR_CONTROLS` per lock-step and blocks until the next `HIL_SENSOR` moves its clock (`time_usec`), so llull writes the first batch
-on connect and one batch per received controls message. A batch is `HIL_SENSOR` (every step), `HIL_GPS` (every 0.1 s, also at t = 0) and the ground truth `HIL_STATE_QUATERNION` (every step).
-Every step advances the same vehicle session as ArduPilot (`SitlSession.advance`, 4 ms by default, `--step-us`); a new TCP connection restarts the vehicle.
+listens (default `127.0.0.1:4560`), one PX4 at a time (a second connection is closed). Under lock-step PX4's clock moves only on `HIL_SENSOR` `time_usec`, and its start-up
+and first actuator outputs need simulated time to pass before any `HIL_ACTUATOR_CONTROLS` exists (time 0 is the lock-step scheduler's "unset" value). So llull starts the clock at one step
+and, until PX4's first controls message, free-runs: one step with the motors stopped and one batch per `--step-us` of wall time (`Px4Session.freeRun`, a timer in `px4Bridge.ts`, as Gazebo's
+`mavlink_interface` does until `received_first_actuator_`). From the first `HIL_ACTUATOR_CONTROLS` on it is pure lock-step: one batch per received controls message, no timer. A batch is
+`HIL_SENSOR` (every step), `HIL_GPS` (every 0.1 s, also at the first step) and the ground truth `HIL_STATE_QUATERNION` (every step).
+Every step advances the same vehicle session as ArduPilot (`SitlSession.advance`, 4 ms by default, `--step-us`); a new TCP connection restarts the vehicle and its stream parser.
+Before the first controls the start timeout (`--start-s`) applies, after it the idle timeout (`--idle-s`). `HIL_GPS` course over ground is 65535 (unknown) below 0.05 m/s.
 
 | Piece                                                     | File                                                           |
 | --------------------------------------------------------- | -------------------------------------------------------------- |

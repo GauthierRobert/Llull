@@ -168,7 +168,11 @@ export async function sitlCli(args: ParsedArgv, docPath: string, io: SitlIo): Pr
   };
   if (px4 !== null) {
     const session = createPx4Session(vehicle, { ...px4, vehicle: ground });
-    const bridge = await startPx4Bridge(session, { ...limits, ...(frames === undefined ? {} : { maxSteps: frames }) }).catch(fail);
+    const bridge = await startPx4Bridge(session, {
+      ...limits,
+      freeRunIntervalMs: (px4.stepUs ?? DEFAULT_PX4_STEP_US) / 1000,
+      ...(frames === undefined ? {} : { maxSteps: frames }),
+    }).catch(fail);
     if (bridge === null) return 1;
     io.stdout(
       `llull sitl px4: body '${vehicle.bodyId}', ${rotorList(vehicle, 'motor outputs')}, listening on 127.0.0.1:${bridge.port} for PX4 (simulator_mavlink -c ${bridge.port}); ` +

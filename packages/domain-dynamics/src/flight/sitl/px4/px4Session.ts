@@ -45,10 +45,13 @@ export interface Px4SessionOptions {
 }
 
 export interface Px4Session {
-  /** Restart the vehicle and return the first sensor batch (frames to write to the socket, in order). */
+  /** Restart the vehicle for a new connection (fresh stream parser and sequence, clock at one step) and return the first sensor batch. */
   start(): Uint8Array[];
-  /** Bytes read from the socket: the frames to write back, one batch per HIL_ACTUATOR_CONTROLS. */
-  handleBytes(chunk: Uint8Array): { readonly frames: Uint8Array[]; readonly steps: number };
+  /** One step with every motor stopped, answered by one batch: the sensors a real PX4 needs to boot before its first controls (the host calls it on a timer until then). */
+  freeRun(): Uint8Array[];
+  /** Bytes read from the socket: the frames to write back, one batch per HIL_ACTUATOR_CONTROLS (at most `maxSteps` of them: later controls in the chunk are dropped). */
+  handleBytes(chunk: Uint8Array, maxSteps?: number): { readonly frames: Uint8Array[]; readonly steps: number };
+  /** Counts of the current connection's stream. */
   readonly stats: MavParserStats & { heartbeats: number };
   /** Simulation time of the last batch, µs. */
   timeUsec(): number;
@@ -73,9 +76,10 @@ export function createPx4Session(vehicle: SitlVehicle, options: Px4SessionOption
     ...(options.noise === undefined ? {} : { noise: options.noise }),
   };
   const session = createSitlSession(vehicle, { ...options.vehicle, attitude: 'quaternion' });
-  const parser = createMavParser(PX4_LINK_SPECS);
-  const stats = Object.assign(parser.stats, { heartbeats: 0 });
-  let step = 0;
+  let parser = createMavParser(PX4_LINK_SPECS);
+  let heartbeats = 0;
+  /** Lock-step counter: time is step * stepUs and starts at one step (time 0 is "unset" for PX4's lock-step scheduler). */
+  let step = 1;
   let sequence = 0;
 
   const frame = (spec: MavSpec, values: MavValues): Uint8Array =>
@@ -86,7 +90,7 @@ export function createPx4Session(vehicle: SitlVehicle, options: Px4SessionOption
     const timeUsec = step * stepUs;
     return [
       frame(HIL_SENSOR, hilSensor(state, timeUsec, step, sensors)),
-      ...(step % gpsEvery === 0 ? [frame(HIL_GPS, hilGps(state, timeUsec, sensors))] : []),
+      ...((step - 1) % gpsEvery === 0 ? [frame(HIL_GPS, hilGps(state, timeUsec, sensors))] : []),
       frame(HIL_STATE_QUATERNION, hilStateQuaternion(state, timeUsec, sensors)),
     ];
   }
@@ -102,19 +106,31 @@ export function createPx4Session(vehicle: SitlVehicle, options: Px4SessionOption
     });
   }
 
+  const stopped = (): number[] => vehicle.rotors.map(() => PWM_MIN);
+
   return {
-    stats,
+    get stats() {
+      return { ...parser.stats, heartbeats };
+    },
     start() {
       session.restart();
-      step = 0;
+      parser = createMavParser(PX4_LINK_SPECS);
+      heartbeats = 0;
+      sequence = 0;
+      step = 1;
       return batch();
     },
-    handleBytes(chunk) {
+    freeRun() {
+      session.advance(stepS, stopped());
+      step++;
+      return batch();
+    },
+    handleBytes(chunk, maxSteps = Infinity) {
       const frames: Uint8Array[] = [];
       let steps = 0;
       for (const message of parser.push(chunk)) {
-        if (message.id === HEARTBEAT.id) stats.heartbeats++;
-        if (message.id !== HIL_ACTUATOR_CONTROLS.id) continue;
+        if (message.id === HEARTBEAT.id) heartbeats++;
+        if (message.id !== HIL_ACTUATOR_CONTROLS.id || steps >= maxSteps) continue;
         session.advance(stepS, pwmOf(decodePayload(HIL_ACTUATOR_CONTROLS, message.payload)));
         step++;
         steps++;

@@ -170,7 +170,7 @@ interface MavMessage {
 export interface MavParserStats {
   /** Frames of a message id without a spec (not validated, skipped). */
   unknown: number;
-  /** Frames of a known id whose checksum is wrong. */
+  /** Frames of a known id whose checksum is wrong, and v2 frames with an unsupported incompat flag. */
   rejected: number;
   /** Bytes skipped while looking for a frame start. */
   skippedBytes: number;
@@ -221,6 +221,10 @@ export function createMavParser(specs: readonly MavSpec[]): MavParser {
       return true;
     }
     const end = shape.headerBytes + length;
+    if (v2 && (byteAt(frame, 2) & ~SIGNED_FLAG) !== 0) {
+      stats.rejected++;
+      return true;
+    }
     const crc = crcAccumulate(new Uint8Array([spec.crcExtra]), 0, 1, crcAccumulate(frame, 1, end));
     if (crc !== u16At(frame, end)) {
       stats.rejected++;

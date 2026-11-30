@@ -82,8 +82,16 @@ describe('payload and frame codec', () => {
   });
 
   it('decodes a frame whose payload is longer than the known fields (a newer definition)', () => {
-    const base = encodeFrame(HEARTBEAT, { type: 2, base_mode: 128 }, HEADER);
-    expect(createMavParser([HEARTBEAT]).push(base)).toHaveLength(1);
+    const payload = Uint8Array.from([...encodePayload(HEARTBEAT, { type: 2, base_mode: 128 }), 1, 2, 3]);
+    const frame = new Uint8Array(10 + payload.length + 2);
+    frame.set([0xfd, payload.length, 0, 0, 1, 1, 1, 0, 0, 0]);
+    frame.set(payload, 10);
+    const crc = crcAccumulate(Uint8Array.of(HEARTBEAT.crcExtra), 0, 1, crcAccumulate(frame, 1, 10 + payload.length));
+    frame[10 + payload.length] = crc & 0xff;
+    frame[11 + payload.length] = crc >> 8;
+    expect(payload.length).toBe(12);
+    const [message] = createMavParser([HEARTBEAT]).push(frame);
+    expect(decodePayload(HEARTBEAT, message?.payload ?? new Uint8Array(0))).toMatchObject({ type: 2, base_mode: 128 });
   });
 });
 
@@ -132,6 +140,14 @@ describe('stream parser', () => {
     expect(out).toHaveLength(3);
     expect(out[0]?.header.sequence).toBe(3);
     expect(decodePayload(HEARTBEAT, out[1]?.payload ?? new Uint8Array(0))).toMatchObject({ type: 2, base_mode: 128 });
+  });
+
+  it('consumes and counts a v2 frame with an unsupported incompat flag', () => {
+    const odd = encodeFrame(HEARTBEAT, { type: 2 }, HEADER).slice();
+    odd[2] = 2;
+    const parser = createMavParser(specs);
+    expect(parser.push(Uint8Array.from([...odd, ...control(9)])).map((m) => m.id)).toEqual([93]);
+    expect(parser.stats.rejected).toBe(1);
   });
 
   it('waits for the rest of a partial frame and reports nothing for an empty chunk', () => {

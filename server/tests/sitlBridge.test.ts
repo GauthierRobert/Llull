@@ -11,6 +11,7 @@ import type { CadDocument } from '@core/model/types';
 import { writeDocumentFile } from '../src/documentFile';
 import { parseArgv } from '../src/cli/argv';
 import { SitlUsageError, sitlCli } from '../src/cli/sitl';
+import { execute } from '@core/commands/registry';
 import { airframe, quadDrone } from '../../tests/unit/flight/flightFixture';
 
 function exchange(client: dgram.Socket, port: number, packet: Uint8Array): Promise<string> {
@@ -108,8 +109,10 @@ describe('sitlCli', () => {
   });
 
   it('converts a compass bearing to the world direction: east = +X, north = +Y, at a rotated site too', async () => {
+    const site = { latitudeDeg: 48, longitudeDeg: 2, dateTime: '2026-06-21T12:00:00Z' };
     const doc = docOf('quad4.llull.json', quadDrone());
-    const lineFor = async (bearing: number): Promise<string> => {
+    const rotated = docOf('quad5.llull.json', execute(quadDrone(), 'set_site_context', { ...site, northAngleDeg: 90 }).document);
+    const lineFor = async (bearing: number, file = doc): Promise<string> => {
       out.length = 0;
       const args = [
         'sitl',
@@ -120,12 +123,16 @@ describe('sitlCli', () => {
         '--slope-deg=5',
         `--downhill-bearing-deg=${bearing}`,
       ];
-      expect(await sitlCli(parseArgv(args), doc, io)).toBe(0);
+      expect(await sitlCli(parseArgv(args), file, io)).toBe(0);
       return out.find((line) => line.includes('slope')) ?? '';
     };
     expect(await lineFor(90)).toContain('slope 5 deg downhill 0 deg');
     expect(await lineFor(0)).toContain('slope 5 deg downhill 90 deg');
     expect(await lineFor(270)).toContain('slope 5 deg downhill 180 deg');
+    // site north = world -X: east = +Y (90), north = -X (180), south = +X (0)
+    expect(await lineFor(90, rotated)).toContain('slope 5 deg downhill 90 deg');
+    expect(await lineFor(0, rotated)).toContain('slope 5 deg downhill 180 deg');
+    expect(await lineFor(180, rotated)).toContain('slope 5 deg downhill 0 deg');
   });
 
   it('flies with wind, friction and a slope from the flags: the fake ArduPilot reads velocity_wind', async () => {

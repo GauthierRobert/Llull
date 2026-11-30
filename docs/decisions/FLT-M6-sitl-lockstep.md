@@ -24,5 +24,5 @@ and reuses the flight laws unchanged (`rotorOutput`, `bodyDragForce`, `prepareVe
 ## Planned: incremental engine port
 
 Add `PhysicsEngine.step`-style API (create a session from a `SimulationModel`, `advance(dt, inputs)`, read `SimulationState`) as a core change owned by
-the core lane, then replace `rigidBody.ts` by the engine session. `sitlSession.ts` keeps its wire and frame logic; only `advanceFrame` changes.
+the core lane, then replace `rigidBody.ts` by the engine session. `sitlSession.ts` keeps its wire and frame logic; only `advanceBy` changes.
 The PX4 lock-step bridge (FLT-M6c, MAVLink HIL over TCP) reuses the same session through `SitlSession.advance(dt, pwm)`.
