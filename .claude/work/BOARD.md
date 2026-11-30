@@ -226,7 +226,7 @@ list 3d` points to it, owner), FPR-MJ (MuJoCo 3.16.0, outputs bit-identical to 3
 - `[TODO]` **VNV-M4b** left after VNV-M4 (2026-11-07, 00 §13 M4 as built): run `physics-benchmarks` + `server/tests/feaConvergenceKinds.test.ts` on a machine with CalculiX + Netgen; (signing route + dialog MERGED 2026-11-29 with SIG-UI) owner: open questions 7 / 8 (Eça & Hoekstra weighting / uncertainty form, CalculiX heat-transfer time-integration order). \_Lane 1 (+2 UI)*
 - `[BLOCKED]` **PROP-M6** Seed NIST property library: `docs/physics/01-property-models/` (OQ-PROP-03, needs trc.nist.gov access). _deps: —_
 - Drives + physical truth `docs/physics/23-drives-physical-truth/` (PHY-23 DRV, spec 2026-11-04 from the owner ask "add motors, make motion a physical truth"; 38 VC, 29 grade A from `generate_drv_reference.py` + maxon RE 40 148877; plans in `blockedPlanCommands.json`; order M0 → (M1 ∥ M2) → M3 → (M4 ∥ M5) → V1):
-- `[TODO]` **DRV-V1** (+ DRV-M3 optional leftovers, 23 §13.21: per-step stop inertia, thermal feedback into the winding law) Reference engine `packages/physics-reference` + cross-check, hydraulic cylinder, Andrews under `check_motion_truth`; VC-DRV-28, 31, 32. _Lane 1_ _deps: DRV-M3_
+- `[WIP]` **DRV-V1** (lane 2 `lane/drv-v1`) (+ DRV-M3 optional leftovers, 23 §13.21: per-step stop inertia, thermal feedback into the winding law) Reference engine `packages/physics-reference` + cross-check, hydraulic cylinder, Andrews under `check_motion_truth`; VC-DRV-28, 31, 32. _Lane 1_ _deps: DRV-M3_
 - Motion video `docs/physics/22-motion-video/` (PHY-22 MOV, spec 2026-11-02 from the teardown-skill analysis; validation = analytic generator + `check_media.py` + suites, VC-MOV-01..25; order M0 → (M1 ∥ M2) → M3 → M4):
 - Plant packs `docs/plant/` (order = README "Dependencies and recommended order"; D1 fixed, D2 decided 2026-10-23). Wave 1 done 2026-10-23 (PSC M0–M1, EQP M1, STA M1, VIS-M1; as built = each pack's TECHNICAL_SPEC §13 / 09 §12.6).
 - Decisions 2026-10-23 (owner delegated): README D3, D4, D6; 01 §11; 03 §11.1 (Q1 extend `EquipmentElement`, Q2 both conventions `north_cw` default, Q3 exact ellipse segment, Q7 PSC flanges).
@@ -284,7 +284,7 @@ list 3d` points to it, owner), FPR-MJ (MuJoCo 3.16.0, outputs bit-identical to 3
 
 ## Product backlog (no spec yet — write one before starting)
 
-- `[WIP]` **X3b** (lane 1 `lane/x3b-dxf`) left after X3 (2026-11-07, docs/decisions/X3-2d-export.md): per-layer lineweights and linetypes, a real DIMENSION entity with anonymous blocks, exact region curves as edge-path HATCH, HATCH with spline / ellipse edges on import. _Lane 1/3_
+- `[TODO]` **X3b** (2026-11-29 MERGED: DXF DIMENSION with anonymous blocks + edge-path HATCH; re-audit the rest against X3-2d-export.md) left after X3 (2026-11-07, docs/decisions/X3-2d-export.md): per-layer lineweights and linetypes, a real DIMENSION entity with anonymous blocks, exact region curves as edge-path HATCH, HATCH with spline / ellipse edges on import. _Lane 1/3_
 - `[BLOCKED]` **P5** WebGPU renderer opt-in (only on a measured GPU bottleneck). _Lane 2_
 - `[TODO]` **VIZ1** Gaps from the teardown comparison (2026-11-02, PHY-22 OQ-MOV-05): presentation look mode on the native raster (studio light, AO, outlines, one accent), render-vs-reference-photo review (beyond `drawing-to-model`), check `.lld` expressiveness (08 ASC M4b / M4c functions, comprehensions, modules) is built. Spec first. _Lane 1+2_
 - Lane 5, continuous: hold the coverage gate; `cad-reviewer` on every `[REVIEW]` diff.
