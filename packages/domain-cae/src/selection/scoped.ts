@@ -2,9 +2,8 @@
 
 import type { PropertyModel } from '@core/model/propertyModel';
 import type { CadDocument } from '@core/model/types';
-import { currencyPerMass, isUnitFailure, parseUnit } from '@lib/quantity';
 import { unverifiedWarning } from './indices';
-import { resolveProperty, type Resolved } from './properties';
+import { currencyOfModel, resolveProperty, type Resolved } from './properties';
 import type { Excluded, IndexResult, PropertyUse, ScopedFactor } from './types';
 
 export interface ScopedSpec {
@@ -20,11 +19,6 @@ type Factor =
 const PROPERTY = { cost: 'pricePerMass', co2: 'embodiedCarbon' } as const;
 const CARBON_UNIT = 'kg/kg';
 
-const currencyOf = (model: PropertyModel): string | null => {
-  const parsed = parseUnit(model.unit);
-  return isUnitFailure(parsed) ? null : currencyPerMass(parsed);
-};
-
 const failure = (resolved: Extract<Resolved, { ok: false }>): Factor => ({
   ok: false,
   code: resolved.code,
@@ -34,10 +28,10 @@ const failure = (resolved: Extract<Resolved, { ok: false }>): Factor => ({
 
 /** Price per mass in one currency: the asked one, else the only currency the material has a usable value in (several = SEL_PROPERTY_AMBIGUOUS, never a pick). */
 function priceOf(doc: CadDocument, material: string, models: readonly PropertyModel[], wanted: string | undefined): Factor {
-  const currencies = [...new Set(models.flatMap((model) => currencyOf(model) ?? []))].filter(
+  const currencies = [...new Set(models.flatMap((model) => currencyOfModel(model) ?? []))].filter(
     (code) => wanted === undefined || code === wanted,
   );
-  const attempts = currencies.map((code) => resolveProperty(doc, material, 'pricePerMass', `${code}/kg`, {}));
+  const attempts = currencies.map((code) => resolveProperty(doc, material, 'pricePerMass', `${code}/kg`, { currency: code }));
   const usable = attempts.flatMap((attempt) => (attempt.ok ? [attempt] : []));
   const [first] = usable;
   if (first !== undefined && usable.length === 1)
@@ -89,7 +83,7 @@ export function applyScoped(doc: CadDocument, material: string, base: IndexResul
     return {
       material,
       code: 'SEL_PROPERTY_MISSING',
-      reason: `${factor.use.property} = ${factor.use.value} ${unit} is not positive`,
+      reason: `${factor.use.property} = ${factor.use.value} ${unit} is not positive: no per-function ratio is ranked on it (a biogenic or zero value is stored, never ranked)`,
       missing: [factor.use.property],
     };
   const currency = spec.minimise === 'cost' ? unit.split('/')[0] : undefined;

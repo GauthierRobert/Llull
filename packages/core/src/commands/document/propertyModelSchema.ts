@@ -71,7 +71,7 @@ const provenance = z
     url: z.string().optional().describe('URL.'),
     accessed: z.string().optional().describe('Access date.'),
     note: z.string().optional().describe('Note.'),
-    licence: z.string().optional().describe('Licence flag of the source data.'),
+    licence: z.enum(LICENCE_FLAGS).optional().describe('Licence flag of the source data.'),
   })
   .describe('Where the value comes from.');
 

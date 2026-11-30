@@ -29,19 +29,20 @@ const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
  * First problem of a pricePerMass / embodiedCarbon value, or null (any other property: null).
- * @invariant pricePerMass: a unit of exactly one currency atom per mass, basis supplier_unstated | company, a YYYY-MM-DD source.accessed;
+ * @invariant licensed-no-redistribution is refused unless `storage` is 'private' (a private library never reaches a document file); a price is > 0, a carbon value may be <= 0 (biogenic) and is excluded at ranking;
+ * pricePerMass: a unit of exactly one currency atom per mass, basis supplier_unstated | company, a YYYY-MM-DD source.accessed;
  *   embodiedCarbon: basis typical | company, a boundary and a source.licence from LICENCE_FLAGS (the unit is the catalogue's dimensionless mass / mass)
  */
-export function scopedProblem(value: ScopedValue): ScopedProblem | null {
+export function scopedProblem(value: ScopedValue, storage: 'document' | 'embedded' | 'private' = 'document'): ScopedProblem | null {
   const entry = catalogEntry(value.property);
   if (entry?.scoped === undefined) return null;
-  if (value.licence === 'licensed-no-redistribution')
+  if (value.licence === 'licensed-no-redistribution' && storage !== 'private')
     return problem(
       'MAT_LICENCE_EMBED_FORBIDDEN',
       'source',
       'values under licensed-no-redistribution stay in a private library: a document value is embedded in the file',
     );
-  if (value.value !== undefined && !(value.value > 0))
+  if (entry.scoped === 'currencyPerMass' && value.value !== undefined && !(value.value > 0))
     return problem('PROP_FORM_INVALID', 'value', `${value.property} must be > 0, got ${value.value}`);
   if (entry.allowedBases !== undefined && !entry.allowedBases.includes(value.basis))
     return problem(

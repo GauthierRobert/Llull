@@ -141,7 +141,13 @@ const power = (term: Term, exponent: number): Term => ({
   dimension: term.dimension.map((d) => d * exponent),
 });
 
-const times = (a: Term, b: Term): Term => ({ scale: a.scale * b.scale, dimension: a.dimension.map((d, k) => d + (b.dimension[k] ?? 0)) });
+const times = (a: Term, b: Term): Term => ({
+  scale: a.scale * b.scale,
+  dimension: Array.from(
+    { length: Math.max(a.dimension.length, b.dimension.length) },
+    (_, k) => (a.dimension[k] ?? 0) + (b.dimension[k] ?? 0),
+  ),
+});
 
 const TOKEN = /\s*(\(|\)|\*|·|\/|\^-?\d+(?:\.\d+)?|[+-]?\d+(?:\.\d+)?(?:e[+-]?\d+)?(?![A-Za-zµμ%])|[A-Za-zµμ%][A-Za-zµμ%]*|-)\s*/y;
 

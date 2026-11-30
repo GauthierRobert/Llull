@@ -1,7 +1,7 @@
 /** Property resolution of a selection (PHY-12 TR-SEL-02): the 08 / PHY-01 value of a material, converted to a base unit, with its basis and provenance. */
 
 import { resolveDensity } from '@core/geometry/resolveDensity';
-import { convertValue, isUnitFailure } from '@lib/quantity';
+import { convertValue, currencyPerMass, isUnitFailure, parseUnit } from '@lib/quantity';
 import { formVariables, type PropertyDirection, type PropertyModel, type Provenance } from '@core/model/propertyModel';
 import { evaluatePropertyModel, isRefused, type PropertyRecord } from '@core/model/propertyModelEval';
 import type { CadDocument } from '@core/model/types';
@@ -13,6 +13,8 @@ export interface ResolveOptions {
   readonly temperature?: Quantity | undefined;
   /** Only values of this `embodiedCarbon` system boundary answer. */
   readonly boundary?: string | undefined;
+  /** Only `pricePerMass` values in this currency answer. */
+  readonly currency?: string | undefined;
 }
 
 export type Resolved =
@@ -20,6 +22,12 @@ export type Resolved =
   | { readonly ok: false; readonly code: string; readonly property: string; readonly reason: string };
 
 const missing = (property: string, reason: string, code = 'SEL_PROPERTY_MISSING'): Resolved => ({ ok: false, code, property, reason });
+
+/** The currency of a currency-per-mass model, else null. */
+export const currencyOfModel = (model: PropertyModel): string | null => {
+  const parsed = parseUnit(model.unit);
+  return isUnitFailure(parsed) ? null : currencyPerMass(parsed);
+};
 
 const usesTemperature = (model: PropertyModel): boolean => formVariables(model.form).includes('T');
 
@@ -43,6 +51,7 @@ function candidatesOf(models: readonly PropertyModel[], property: string, option
       model.property === property &&
       thicknessAllows(model, options.thickness) &&
       (options.boundary === undefined || model.condition?.boundary === options.boundary) &&
+      (options.currency === undefined || currencyOfModel(model) === options.currency) &&
       (model.direction === undefined || model.direction === options.direction),
   );
   const exact = ofProperty.filter((model) => model.direction !== undefined);

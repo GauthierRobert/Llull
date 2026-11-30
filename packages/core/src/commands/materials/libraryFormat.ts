@@ -126,7 +126,7 @@ function materialProblem(library: MaterialLibrary, index: number): LibraryProble
     const where = `${at}.propertyModels[${j}]`;
     if (ids.has(model.id)) return problem('MAT_LIBRARY_INVALID', `${where}.id`, `duplicate model id '${model.id}' on '${material.id}'`);
     ids.add(model.id);
-    const issue = modelProblem(model, new Set(models.map((other) => other.id)));
+    const issue = modelProblem(model, new Set(models.map((other) => other.id)), library.storage);
     if (issue !== null) return problem(issue.code, `${where}${issue.path.replace(/^model/, '')}`, issue.message);
     const sourceId = model.provenance.sourceId;
     if (sourceId !== undefined && !Object.hasOwn(library.sources, sourceId))

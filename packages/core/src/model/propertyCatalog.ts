@@ -74,8 +74,8 @@ const PROPERTY_CATALOG: readonly PropertyCatalogEntry[] = [
   row(
     'embodiedCarbon',
     '1',
-    'embodied carbon, mass CO2e per mass (kg/kg); needs condition.boundary (cradle_to_gate | cradle_to_grave) and source.licence',
-    { ownerPack: '12 SEL' },
+    'embodied carbon, mass CO2e per mass (kg/kg; may be <= 0 for biogenic carbon, then never ranked); needs condition.boundary (cradle_to_gate | cradle_to_grave) and source.licence',
+    { positive: false, ownerPack: '12 SEL' },
   ),
   row('structuralLossFactor', '1', 'structural (hysteretic) damping loss factor eta, written as *DAMPING,STRUCTURAL', {
     positive: false,

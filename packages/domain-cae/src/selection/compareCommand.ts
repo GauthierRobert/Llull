@@ -48,7 +48,7 @@ const constraintSchema = z.object({
 /**
  * @affects nothing - read-only; data { ranked[], failed[], excluded[], pareto?, weights, objectives[], basesUsed[], warnings[], unverified, reviewRequired }
  * @invariant score_i = sum_k w_k I_k,i / max_j I_k,j over the candidates that passed; descending score, ties by ascending id; a candidate missing a required
- *   value is excluded (never ranked on a guess, never a pass or a fail); the Pareto set minimises 1 / I_k (c / I for minimise cost / co2), ascending ids; a ranking reads one currency and one boundary; request order never changes the result
+ *   value is excluded (never ranked on a guess, never a pass or a fail); the Pareto set minimises 1 / I_k (c / I for minimise cost / co2), ascending ids; a ranking reads one currency and one boundary (checked over the ranked survivors); request order never changes the result
  * @failure user index without derivationNote SEL_DERIVATION_NOTE_MISSING, lamina candidate without layup SEL_LAYUP_REQUIRED, no objective SEL_NO_OBJECTIVE, weight < 0 / all 0 / partly given SEL_WEIGHT_INVALID, unknown material or library SEL_MATERIAL_NOT_FOUND, strength index without
  *   strengthProperty SEL_STRENGTH_PROPERTY_UNSET, several currencies SEL_CURRENCY_MIXED, several boundaries SEL_BOUNDARY_MIXED, bad constraint / unit SEL_PARAMS_INVALID (refusals); every candidate failed or excluded -> empty ranked + SEL_NO_CANDIDATE warning
  */
@@ -82,7 +82,12 @@ export const compareMaterials = defineCommand({
       .describe(
         'One or more objectives, e.g. [{ index: "beam_stiffness", weight: 0.7 }, { index: "beam_strength", strengthProperty: "Fty", weight: 0.3 }].',
       ),
-    constraints: z.array(constraintSchema).optional().describe('Constraints every candidate must meet (all of them).'),
+    constraints: z
+      .array(constraintSchema)
+      .optional()
+      .describe(
+        'Constraints every candidate must meet (all of them). pricePerMass and embodiedCarbon cannot be constrained (SEL_PARAMS_INVALID): rank them with objective minimise cost / co2.',
+      ),
     layups: z
       .record(z.string(), layupSchema)
       .optional()
@@ -130,11 +135,6 @@ export const compareMaterials = defineCommand({
     for (const material of candidates) {
       const layup = layupOf(params.layups, material);
       const evaluated = objectives.map((objective) => evaluateObjective(doc, material, objective, { ...options, layup }));
-      for (const [k, entry] of evaluated.entries()) {
-        if (isExcluded(entry)) continue;
-        scopedResults.push(entry);
-        perObjective[k]?.push(entry);
-      }
       const missingIndex = evaluated.find(isExcluded);
       const outcomes = (constraints ?? []).map((constraint) => evaluateConstraint(doc, material, constraint, options, layup));
       const missingConstraint = outcomes.find((outcome) => outcome.kind === 'missing');
@@ -157,6 +157,10 @@ export const compareMaterials = defineCommand({
         continue;
       }
       const results = evaluated.filter((entry): entry is IndexResult => !isExcluded(entry));
+      for (const [k, entry] of results.entries()) {
+        scopedResults.push(entry);
+        perObjective[k]?.push(entry);
+      }
       appendAll(
         constraintInputs,
         outcomes.flatMap((outcome) => (outcome.kind === 'pass' ? [{ input: outcome.use }] : [])),

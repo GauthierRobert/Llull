@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { redactLicensedOutcome } from '@protocol/redactLicensed';
 import { deserializeDocument, serializeDocument } from '@core/commands/persistence/serialization';
 import type { CadDocument } from '@core/model/types';
+import { parseMaterialLibrary } from '@core/commands/materials/libraryFormat';
+import { call, ctxWith, hashOf, libraryFile, mmDocument, providerOf } from '../materials/support';
 import { dataOf, empty, expectedCase, inputs, run, step, syntheticDocument, withMaterial } from './fixtures';
 
 const CITATION = 'synthetic test fixture: selection_materials.json (round numbers, not a price list)';
@@ -287,9 +289,16 @@ describe('cost / carbon edge values', () => {
     expect(rankedOf(result).map((entry) => entry.material)).toEqual(['syn_c']);
   });
 
-  it('refuses to store a price or carbon value <= 0', () => {
+  it('refuses to store a price <= 0; a biogenic (negative) carbon value is stored and excluded from a ranking with a named reason', () => {
     expect(run(syntheticDocument(), 'set_material_property', priceParams('syn_a', 0)).error?.code).toBe('PROP_FORM_INVALID');
-    expect(run(syntheticDocument(), 'set_material_property', carbonParams('syn_a', -2)).error?.code).toBe('PROP_FORM_INVALID');
+  });
+
+  it('stores a negative embodiedCarbon and excludes it at ranking (SEL_PROPERTY_MISSING, not positive)', () => {
+    const doc = step(syntheticDocument(), 'set_material_property', carbonParams('syn_a', -2));
+    const result = run(doc, 'compare_materials', { materials: ['syn_a'], objectives: [{ ...beam, minimise: 'co2' }] });
+    const excluded = (dataOf(result)['excluded'] as { code: string; reason: string }[])[0];
+    expect(excluded?.code).toBe('SEL_PROPERTY_MISSING');
+    expect(excluded?.reason).toContain('not positive');
   });
 });
 
@@ -435,5 +444,85 @@ describe('licensed values are redacted for a non-local client', () => {
     expect(remote.summary).toContain('redacted: true');
     const open = redactLicensedOutcome(plain, 'compare_materials', params, run(plain, 'compare_materials', params));
     expect((open.data as Record<string, unknown>)['redacted']).toBeUndefined();
+  });
+});
+
+describe('several currencies on one material', () => {
+  it('two prices (EUR and USD, one per currency) are ambiguous without currency and rank with currency', () => {
+    const priced = (value: number, unit: string): Record<string, unknown> => ({
+      ...priceParams('syn_a', value, unit),
+      id: `price.${unit}`,
+    });
+    const doc = step(step(syntheticDocument(), 'set_material_property', priced(4, 'EUR/kg')), 'set_material_property', priced(5, 'USD/kg'));
+    const none = run(doc, 'compare_materials', { materials: ['syn_a'], objectives: [{ ...beam, minimise: 'cost' }] });
+    expect((dataOf(none)['excluded'] as { code: string }[])[0]?.code).toBe('SEL_PROPERTY_AMBIGUOUS');
+    const usd = run(doc, 'compare_materials', { materials: ['syn_a'], objectives: [{ ...beam, minimise: 'cost', currency: 'USD' }] });
+    expect((rankedOf(usd)[0]?.objectives[0]?.scoped as { currency: string; perFunction: number }).currency).toBe('USD');
+    expect((rankedOf(usd)[0]?.objectives[0]?.scoped as { perFunction: number }).perFunction).toBeCloseTo(5 / index(70, 2), 12);
+  });
+
+  it('a candidate that fails a constraint does not make the ranking mixed (survivors only)', () => {
+    const base = pricedDocument();
+    const usd = step(
+      withMaterial(base, 'x_usd', [
+        { property: 'density', value: 2, unit: 'g/cm^3', basis: 'company', citation: CITATION },
+        { property: 'E', value: 70, unit: 'GPa', basis: 'company', citation: CITATION },
+        { property: 'Fty', value: 100, unit: 'MPa', basis: 'company', citation: CITATION },
+      ]),
+      'set_material_property',
+      priceParams('x_usd', 5, 'USD/kg'),
+    );
+    const result = run(usd, 'compare_materials', {
+      materials: ['syn_a', 'x_usd'],
+      objectives: [{ ...beam, minimise: 'cost' }],
+      constraints: [{ property: 'Fty', min: { value: 300, unit: 'MPa' } }],
+    });
+    expect(result.error).toBeUndefined();
+    expect(rankedOf(result).map((entry) => entry.material)).toEqual(['syn_a']);
+  });
+});
+
+describe('licensed carbon values in libraries (storage context)', () => {
+  const withCarbon = (storage: 'embedded' | 'private'): Record<string, unknown> => {
+    const file = libraryFile({
+      id: 'ice',
+      version: '1',
+      storage,
+      licence: storage === 'private' ? 'licensed-no-redistribution' : 'company-proprietary',
+    });
+    const materials = file['materials'] as { propertyModels: unknown[] }[];
+    materials[0]?.propertyModels.push({
+      id: 'EC.gate',
+      property: 'embodiedCarbon',
+      unit: 'kg/kg',
+      variables: [],
+      validity: [],
+      form: { kind: 'constant', value: 7.5 },
+      basis: 'typical',
+      condition: { boundary: 'cradle_to_gate' },
+      provenance: { citation: 'synthetic library', licence: 'licensed-no-redistribution' },
+    });
+    return file;
+  };
+
+  it('a private library may hold a licensed value; an embedded one is refused (MAT_LICENCE_EMBED_FORBIDDEN)', () => {
+    expect(parseMaterialLibrary(withCarbon('private')).ok).toBe(true);
+    const embedded = parseMaterialLibrary(withCarbon('embedded'));
+    expect(embedded.ok).toBe(false);
+    expect(embedded.ok === false && embedded.code).toBe('MAT_LICENCE_EMBED_FORBIDDEN');
+  });
+
+  it('compare_materials over the imported private record is withheld from a non-local client', () => {
+    const file = withCarbon('private');
+    const parsed = parseMaterialLibrary(file);
+    if (!parsed.ok) throw new Error(parsed.message);
+    const ctx = ctxWith(providerOf(parsed.library));
+    const doc = call(mmDocument(), 'import_material_library', { libraryId: 'ice', version: '1', sha256: hashOf(file) }, ctx).document;
+    const params = { materials: ['aa7075_t6'], objectives: [{ ...beam, minimise: 'co2' }] };
+    const outcome = call(doc, 'compare_materials', params, ctx);
+    expect(JSON.stringify(outcome.data)).toMatch(/perFunction":\d/);
+    const remote = redactLicensedOutcome(doc, 'compare_materials', params, outcome);
+    expect((remote.data as Record<string, unknown>)['redacted']).toBe(true);
+    expect(JSON.stringify(remote.data)).not.toMatch(/perFunction":\d/);
   });
 });
