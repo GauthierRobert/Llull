@@ -35,7 +35,8 @@ function profileArea2(profile: RevolutionProfile): number {
  * @invariant a profile point with radial <= 1e-9 is on the axis: its ring is ONE vertex (radial snapped to 0); a profile edge with one end on the axis
  *   gives a triangle fan, an edge with both ends on the axis gives no face. No polygon repeats a vertex or has zero area
  * @invariant side faces: one quad [A_i, A_j, B_j, B_i] per profile edge per segment, then (partial sweep only, angle < 2*PI - 1e-6) start
- *   cap (reversed ring 0) and end cap (last ring)
+ *   cap (reversed ring 0) and end cap (last ring); about Y (a left-handed radial frame) every polygon is reversed, so faces point outward
+ *   (positive signed volume) about every axis
  * @param origin added to every vertex (entity position); [0,0,0] for the local frame
  */
 export function revolutionPolygons(...[rawProfile, axis, angle, segments, origin = [0, 0, 0]]: RevolutionArgs): Vec3[][] {
@@ -77,7 +78,8 @@ export function revolutionPolygons(...[rawProfile, axis, angle, segments, origin
     polygons.push([...elementAt(rings, 0)].reverse());
     polygons.push([...elementAt(rings, segments)]);
   }
-  return polygons;
+  // The Y frame (radial x = r cos, radial z = r sin, axial y) is left-handed (x × z = -y): same surface, faces reversed to point outward.
+  return axial === 1 ? polygons.map((polygon) => polygon.reverse()) : polygons;
 }
 
 /**
