@@ -47,3 +47,33 @@
 .layers-panel .param-add-fields input {
   font-family: inherit;
 }
+
+.layer-style {
+  display: inline-flex;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.layer-style select {
+  max-width: 76px;
+  font-size: 10px;
+}
+
+.layer-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px 8px;
+  align-items: center;
+}
+
+.layer-filter-bar .panel__form {
+  display: flex;
+  gap: 4px;
+  flex: 1 1 100%;
+}
+
+.layer-lineweight-toggle {
+  font-size: 11px;
+  color: var(--fg-faint);
+}

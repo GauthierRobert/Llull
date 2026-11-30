@@ -12,7 +12,8 @@ import { commitEntity } from '../entity/commitEntity';
 import { referenceLossSuffix, referenceSuffix, withoutEntities } from '../entity/entityOps';
 import { relocateEntities } from '../entity/relocateEntity';
 import { entityOfKind } from '../entity/entityOfKind';
-import { changed, noop } from '../noop';
+import { changed, codedRejection, noop } from '../noop';
+import { isSelectableRef } from '../../geometry/instanceArrays';
 import { carryKeyTracks, keyTrackReport } from './componentKeyTracks';
 import { currentContext } from '../context';
 import { isStoreFailure, meshRejection, storeMesh } from '../mesh/meshCommon';
@@ -194,6 +195,7 @@ function reshapesChildren(doc: CadDocument, params: unknown): boolean {
  * @invariant an instance that only places its component (scale [1,1,1]) bakes position and rotation: it reads no stored mesh, and explodes wherever the document is
  * @failure no asset store while a reshaped child needs one -> MESH_ASSET_UNAVAILABLE; an unreadable asset -> MESH_ASSET_LOD_ONLY
  * @failure id is not an instance -> no-op, affected:[]
+ * @failure id is a member ref `<arrayId>#<i>` of an instance array -> INSTANCE_ARRAY_MEMBER rejection (a member is a row of the packed table, not an entity: nothing to replace)
  * @failure instance's componentId not found in doc.components -> no-op, affected:[]
  */
 export const explodeInstance = defineCommand({
@@ -203,9 +205,19 @@ export const explodeInstance = defineCommand({
     "Replace an InstanceEntity with concrete copies of its component's entities baked into world space. " +
     'Each produced entity receives a fresh id. The component definition is NOT removed. ' +
     'The instance entity is removed and its order position is filled with the produced entities. ' +
-    'Returns the new entity ids in affected.',
+    'Returns the new entity ids in affected. A member of an instance array (`<arrayId>#<index>`) is refused with INSTANCE_ARRAY_MEMBER: it is a row of the array, not an instance entity.',
   params: z.object({ id: z.string().describe('Id of an InstanceEntity to explode into its world-space component entities.') }),
   run: (doc, { id }, ctx): CommandResult => {
+    if (isSelectableRef(doc, id) && !Object.hasOwn(doc.entities, id))
+      return codedRejection(
+        doc,
+        'explode_instance',
+        'INSTANCE_ARRAY_MEMBER',
+        `"${id}" is a member of an instance array, not a stored instance`,
+        'a member has no entity to replace: detach_array_instances { arrayId, members: [index] } turns it into an instance, then explode_instance on the new id (affected[0])',
+        [id],
+        ['id'],
+      );
     const entity = entityOfKind(doc, id, ['instance']);
     if (typeof entity === 'string') return noop(doc, `explode_instance: ${entity}.`);
     const component = doc.components[entity.componentId];

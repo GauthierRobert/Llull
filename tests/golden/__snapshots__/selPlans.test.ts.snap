@@ -1,0 +1,348 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`12 MSEL substitute_block_ti plan, golden > swaps 7075-T6 for Ti-6Al-4V on the 08 block (140.5 g to 221.439 g, unverified); replay is identical > document 1`] = `
+{
+  "document": {
+    "animations": {},
+    "camera": {
+      "azimuth": 2.35619449,
+      "distance": 12,
+      "polar": 1.04719755,
+      "target": [
+        0,
+        0,
+        0,
+      ],
+    },
+    "components": {},
+    "configurations": {},
+    "constraintOrder": [],
+    "constraints": {},
+    "displayPrecision": 3,
+    "driveRelationOrder": [],
+    "driveRelations": {},
+    "entities": {
+      "#1": {
+        "color": "#6b8f9c",
+        "id": "#1",
+        "kind": "box",
+        "layerId": "#2",
+        "materialId": "aa7075_t6",
+        "position": [
+          50,
+          25,
+          5,
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+        ],
+        "size": [
+          100,
+          50,
+          10,
+        ],
+      },
+    },
+    "featureHistory": [
+      {
+        "affected": [],
+        "id": "#3",
+        "name": "set_units",
+        "params": {
+          "units": "mm",
+        },
+        "suppressed": false,
+      },
+      {
+        "affected": [],
+        "id": "#4",
+        "name": "create_material",
+        "params": {
+          "color": "#b8bcc2",
+          "density": 0.00281,
+          "metalness": 1,
+          "name": "aa7075_t6",
+          "roughness": 0.35,
+        },
+        "suppressed": false,
+      },
+      {
+        "affected": [],
+        "id": "#5",
+        "name": "create_material",
+        "params": {
+          "color": "#9aa0a6",
+          "density": 0.16,
+          "densityUnit": "lb/in^3",
+          "metalness": 1,
+          "name": "ti6al4v_annealed",
+          "roughness": 0.4,
+        },
+        "suppressed": false,
+      },
+      {
+        "affected": [],
+        "id": "#6",
+        "name": "set_material_property",
+        "params": {
+          "basis": "typical",
+          "material": "aa7075_t6",
+          "property": "E",
+          "source": {
+            "citation": "08 MAT S12 (typical, verified grade; selection_materials.json)",
+          },
+          "unit": "GPa",
+          "value": 71.7,
+        },
+        "suppressed": false,
+      },
+      {
+        "affected": [],
+        "id": "#7",
+        "name": "set_material_property",
+        "params": {
+          "basis": "typical",
+          "material": "ti6al4v_annealed",
+          "property": "E",
+          "source": {
+            "citation": "S3 MatWeb value as quoted by nTop sample-materials documentation (secondary, grade B; selection_materials.json)",
+          },
+          "unit": "GPa",
+          "value": 113.8,
+        },
+        "suppressed": false,
+      },
+      {
+        "affected": [
+          "#1",
+        ],
+        "id": "#8",
+        "name": "add_box",
+        "params": {
+          "anchor": "min",
+          "size": [
+            100,
+            50,
+            10,
+          ],
+        },
+        "suppressed": false,
+      },
+      {
+        "affected": [
+          "#1",
+        ],
+        "id": "#9",
+        "name": "assign_material",
+        "params": {
+          "entityIds": [
+            "#1",
+          ],
+          "materialName": "aa7075_t6",
+        },
+        "suppressed": false,
+      },
+    ],
+    "groups": {},
+    "jointOrder": [],
+    "joints": {},
+    "layerOrder": [
+      "#2",
+    ],
+    "layers": {
+      "#2": {
+        "id": "#2",
+        "locked": false,
+        "name": "Layer 0",
+        "visible": true,
+      },
+    },
+    "materials": {
+      "aa7075_t6": {
+        "color": "#b8bcc2",
+        "density": 0.00281,
+        "metalness": 1,
+        "name": "aa7075_t6",
+        "propertyModels": [
+          {
+            "basis": "typical",
+            "coefficientsSha256": "b25b6581cbc46c563b8f1f9ca5f196561b6770d56da66a7178ba416ded299b93",
+            "form": {
+              "kind": "constant",
+              "value": 71.7,
+            },
+            "id": "E.typical",
+            "property": "E",
+            "provenance": {
+              "citation": "08 MAT S12 (typical, verified grade; selection_materials.json)",
+            },
+            "unit": "GPa",
+            "validity": [],
+            "variables": [],
+          },
+        ],
+        "roughness": 0.35,
+      },
+      "ti6al4v_annealed": {
+        "color": "#9aa0a6",
+        "density": 0.00442878475,
+        "densityUnit": "lb/in^3",
+        "metalness": 1,
+        "name": "ti6al4v_annealed",
+        "propertyModels": [
+          {
+            "basis": "typical",
+            "coefficientsSha256": "5e78c3c4d2281b989747c763901189ceea803f38282c17b1edfda7eb4f766fe0",
+            "form": {
+              "kind": "constant",
+              "value": 113.8,
+            },
+            "id": "E.typical",
+            "property": "E",
+            "provenance": {
+              "citation": "S3 MatWeb value as quoted by nTop sample-materials documentation (secondary, grade B; selection_materials.json)",
+            },
+            "unit": "GPa",
+            "validity": [],
+            "variables": [],
+          },
+        ],
+        "roughness": 0.4,
+      },
+    },
+    "nextStepNumber": 8,
+    "order": [
+      "#1",
+    ],
+    "parameters": {},
+    "recipes": {},
+    "selection": [],
+    "sweepFaceLayout": "joined",
+    "units": "mm",
+  },
+  "format": "llull-document",
+  "version": 3,
+}
+`;
+
+exports[`12 MSEL substitute_block_ti plan, golden > swaps 7075-T6 for Ti-6Al-4V on the 08 block (140.5 g to 221.439 g, unverified); replay is identical > substitute_material 1`] = `
+{
+  "designRule": "same_geometry",
+  "entityIds": [
+    "box-6.1",
+  ],
+  "from": "aa7075_t6",
+  "inputs": {
+    "from": [
+      {
+        "basis": "unspecified",
+        "property": "density",
+        "propertyValueId": "legacy-density",
+        "provenance": "material 'aa7075_t6' density (given without a source, g/mm³)",
+        "unit": "Mg/m^3",
+        "unverified": true,
+        "unverifiedReasons": [
+          "density given without a source",
+        ],
+        "value": 2.81,
+      },
+      {
+        "basis": "typical",
+        "property": "E",
+        "propertyValueId": "E.typical",
+        "provenance": "08 MAT S12 (typical, verified grade; selection_materials.json)",
+        "unit": "GPa",
+        "unverified": true,
+        "unverifiedReasons": [
+          "basis typical",
+        ],
+        "value": 71.7,
+      },
+    ],
+    "to": [
+      {
+        "basis": "unspecified",
+        "property": "density",
+        "propertyValueId": "legacy-density",
+        "provenance": "material 'ti6al4v_annealed' density (given in lb/in^3, no source; stored as g/mm³)",
+        "unit": "Mg/m^3",
+        "unverified": true,
+        "unverifiedReasons": [
+          "density given in lb/in^3 without a source",
+        ],
+        "value": 4.4287847536325,
+      },
+      {
+        "basis": "typical",
+        "property": "E",
+        "propertyValueId": "E.typical",
+        "provenance": "S3 MatWeb value as quoted by nTop sample-materials documentation (secondary, grade B; selection_materials.json)",
+        "unit": "GPa",
+        "unverified": true,
+        "unverifiedReasons": [
+          "basis typical",
+        ],
+        "value": 113.8,
+      },
+    ],
+  },
+  "margins": {
+    "code": "SEL_NO_ANALYSIS",
+    "ids": [
+      "box-6.1",
+    ],
+    "reason": "no analysis case has these entities as parts",
+    "reviewRequired": true,
+  },
+  "mass": {
+    "afterG": 221.439237681625,
+    "beforeG": 140.5,
+    "geometryMethods": [
+      "closed-form",
+    ],
+    "method": "same_geometry",
+    "ratio": 1.5760799834991104,
+  },
+  "reviewReasons": [
+    "density given without a source",
+  ],
+  "reviewRequired": true,
+  "stiffness": {
+    "bucklingFactorRatio": 1.5871687587168757,
+    "deflectionRatio": 0.6300527240773287,
+    "modalFrequencyRatio": 1.003511668002687,
+    "ratio": 1.5871687587168757,
+  },
+  "to": "ti6al4v_annealed",
+  "unverified": true,
+  "unverifiedReasons": [
+    "aa7075_t6 density: density given without a source",
+    "aa7075_t6 E: basis typical",
+    "ti6al4v_annealed density: density given in lb/in^3 without a source",
+    "ti6al4v_annealed E: basis typical",
+  ],
+  "warnings": [
+    {
+      "code": "SEL_VALUE_UNVERIFIED",
+      "ids": [
+        "aa7075_t6",
+        "ti6al4v_annealed",
+      ],
+      "message": "aa7075_t6 density: density given without a source; aa7075_t6 E: basis typical; ti6al4v_annealed density: density given in lb/in^3 without a source; ti6al4v_annealed E: basis typical",
+      "remediation": "replace the typical / supplier / legacy value with a verified, sourced one (basis A, B, S or company)",
+      "severity": "warning",
+    },
+    {
+      "code": "SEL_NO_ANALYSIS",
+      "ids": [
+        "box-6.1",
+      ],
+      "message": "no analysis case has these entities as parts",
+      "remediation": "create_analysis with these parts and solve it, or drop margins from include",
+      "severity": "info",
+    },
+  ],
+}
+`;

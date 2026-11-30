@@ -59,7 +59,7 @@ function springEnds(doc: CadDocument, poses: Readonly<Record<string, BodyPoseAt>
  * @affects nothing — read-only; returns data { svg, width, height, view, duration, samples, frames[{ time, bodies{ id: { position, rotationDeg } }, springs?{ id: { a, b, length } } }], trace? }
  * @invariant frames are clipped to their cell (empty grid cells stay blank); the input document is never changed: frames render a copy whose rigid-body member entities are moved to the simulated pose
  * @invariant frames sit at the requested instants (interpolated between samples, shortest-arc per step): sampleRate must resolve less than pi of body rotation per sample step
- * @failure no physics engine, no rigid bodies, simulation refused or failed, times outside 0..duration, unknown trace body id, invalid camera -> no-op with the reason
+ * @failure no physics engine, no rigid bodies, simulation refused or failed, times outside 0..duration, unknown trace body id, invalid camera, with `flightScenario`: unknown or refused scenario (run_flight's reason, e.g. FLT_SCENARIO_UNKNOWN / FLT_DIVERGED), no run_flight registered, `times` past the flight duration -> no-op with the reason
  */
 export const renderMotion = defineCommand({
   name: 'render_motion',
@@ -75,7 +75,7 @@ export const renderMotion = defineCommand({
     '{ position (centre of mass, document units), rotationDeg (Euler XYZ degrees from the start pose) } } }] to read numbers. Frames show ' +
     'the requested instants exactly (poses are interpolated between recorded samples; data.frames[].time is the requested time). With the CLI, `llull render_motion … --save m.png` writes a PNG ' +
     'rasterized from data.svg (--save m.svg writes the SVG itself; if rasterizing fails the .svg is saved instead and the CLI reply shows data.svg as a short placeholder). Point springs (add_spring) are drawn as green zig-zag coils between their attachment points, which ride on their bodies ' +
-    '(data.frames[].springs gives the end points and length). Read-only; needs the physics engine like simulate_motion.',
+    '(data.frames[].springs gives the end points and length). `flightScenario` replays a flown scenario (define_flight_scenario, controller in the loop, as run_flight) instead of simulate_motion: the frames are the vehicle in flight over the scenario duration. Read-only; needs the physics engine like simulate_motion.',
   params: z.object({
     times: z
       .array(z.number().min(0))
@@ -105,7 +105,18 @@ export const renderMotion = defineCommand({
     direction: vec3('Custom viewing direction [x, y, z] from the scene toward the camera (Z-up); overrides `view`.').optional(),
     width: z.number().optional().describe('Width of ONE frame in pixels, clamped to [64, 2000]. Default 420.'),
     height: z.number().optional().describe('Height of ONE frame in pixels, clamped to [64, 2000]. Default 320.'),
-    duration: z.number().positive().max(600).optional().describe('Simulated seconds. Default: the largest of `times`, else 5.'),
+    flightScenario: z
+      .string()
+      .optional()
+      .describe(
+        "Id of a flight scenario (define_flight_scenario): replay the run_flight of it (controller in the loop) instead of simulate_motion. The duration is the scenario's; `timestep` / `sampleRate` are as run_flight.",
+      ),
+    duration: z
+      .number()
+      .positive()
+      .max(600)
+      .optional()
+      .describe('Simulated seconds. Default: the largest of `times`, else 5. Ignored with `flightScenario` (its own duration).'),
     timestep: z.number().min(1e-5).max(0.01).optional().describe('Integration step in seconds; default as simulate_motion.'),
     sampleRate: z
       .number()
@@ -125,25 +136,27 @@ export const renderMotion = defineCommand({
     if (traced.length > TRACE_COLORS.length) return fail(`trace names ${traced.length} bodies; at most ${TRACE_COLORS.length}`);
     const resolved = resolveRenderOptions(doc, { direction: params.direction });
     if ('error' in resolved) return fail(resolved.error);
-    const duration = params.duration ?? (params.times !== undefined ? Math.max(1e-3, maxOf(params.times)) : 5);
-    const late = (params.times ?? []).filter((time) => time > duration + 1e-9);
-    if (late.length > 0) return fail(`times ${late.join(', ')} exceed the duration ${duration} s`);
-    const simulate = ctx?.registry('simulate_motion');
-    if (simulate === undefined) return fail('simulate_motion is not registered (the dynamics plugin is not installed)');
-    const run = simulate.run(
-      doc,
-      {
-        duration,
-        detail: 'poses',
-        ...(params.timestep !== undefined ? { timestep: params.timestep } : {}),
-        ...(params.sampleRate !== undefined ? { sampleRate: params.sampleRate } : {}),
-      },
-      ctx,
-    );
+    const flown = params.flightScenario !== undefined;
+    const requested = params.duration ?? (params.times !== undefined ? Math.max(1e-3, maxOf(params.times)) : 5);
+    const late = (params.times ?? []).filter((time) => time > requested + 1e-9);
+    if (late.length > 0 && !flown) return fail(`times ${late.join(', ')} exceed the duration ${requested} s`);
+    const commandName = flown ? 'run_flight' : 'simulate_motion';
+    const source = ctx?.registry(commandName);
+    if (source === undefined) return fail(`${commandName} is not registered (the dynamics plugin is not installed)`);
+    const timing = {
+      ...(params.timestep !== undefined ? { timestep: params.timestep } : {}),
+      ...(params.sampleRate !== undefined ? { sampleRate: params.sampleRate } : {}),
+    };
+    const run = flown
+      ? source.run(doc, { scenario: params.flightScenario, detail: 'poses', ...timing }, ctx)
+      : source.run(doc, { duration: requested, detail: 'poses', ...timing }, ctx);
     const sim = run.data as MotionSimulation | undefined;
-    if (sim === undefined) return fail(run.summary.replace(/^simulate_motion:\s*/, 'the simulation did not run — '));
+    if (sim === undefined) return fail(run.summary.replace(new RegExp(`^${commandName}:\\s*`), 'the simulation did not run — '));
     const poses = sim.poses;
     if (poses === undefined || poses.times.length === 0) return fail('the simulation recorded no poses');
+    const duration = flown ? (poses.times[poses.times.length - 1] ?? requested) : requested;
+    const beyond = (params.times ?? []).filter((time) => time > duration + 1e-9);
+    if (flown && beyond.length > 0) return fail(`times ${beyond.join(', ')} exceed the flight duration ${duration} s`);
 
     const wanted = params.times ?? evenTimes(params.frames ?? DEFAULT_FRAMES, duration);
     const framePoses = wanted.map((time) => posesAtTime(poses, time));

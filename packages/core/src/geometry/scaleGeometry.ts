@@ -11,6 +11,7 @@ import { scaledSweepDesign } from './sweepEval/scaleDesign';
 import { scaledDecals } from './decal';
 import { scale3 } from '../lib/vec3';
 import { scale2 } from '../lib/vec2';
+import type { RegionHatch } from '../model/regionHatch';
 
 /** `{ curves }` of a region (one chain per loop) scaled by `f` when the entity carries them. */
 function scaledLoopCurves(e: RegionEntity, f: number): { curves?: ReadonlyArray<ReadonlyArray<CurveSegment<Vec2>>> } {
@@ -30,6 +31,11 @@ function scaledSection(section: SweepSection, f: number): SweepSection {
     return { shape: 'circle', radius: radius * f, ...(innerRadius !== undefined ? { innerRadius: innerRadius * f } : {}) };
   }
   return { shape: 'profile', profile: section.profile.map((p) => scale2(p, f)), ...scaledCurves(section, f) };
+}
+
+/** The hatch with spacing and pattern origin scaled by `f`. */
+function scaledHatch(hatch: RegionHatch, f: number): RegionHatch {
+  return { ...hatch, spacing: hatch.spacing * f, ...(hatch.origin === undefined ? {} : { origin: scale2(hatch.origin, f) }) };
 }
 
 /** Scaled copy of `e` about its local origin plus the summary fragment describing the result. */
@@ -98,7 +104,7 @@ function scaleKindGeometry(e: Entity, f: number): { scaled: Entity; dims: string
     case 'spline':
       return { scaled: { ...e, points: e.points.map((p) => scale2(p, f)) }, dims: `scaled ${e.points.length} points` };
     case 'region': {
-      const hatch = e.hatch === undefined ? {} : { hatch: { ...e.hatch, spacing: e.hatch.spacing * f } };
+      const hatch = e.hatch === undefined ? {} : { hatch: scaledHatch(e.hatch, f) };
       return {
         scaled: { ...e, loops: e.loops.map((loop) => loop.map((p) => scale2(p, f))), ...scaledLoopCurves(e, f), ...hatch },
         dims: `scaled ${e.loops.length} loop(s)`,

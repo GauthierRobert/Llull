@@ -155,6 +155,7 @@ a JSON literal is an ordinary object / list expression.
 | --- | --- |
 | `{ key: expr, "key": expr }` | object; bare or quoted keys; values may use parameters, loop variables, aliases, calls |
 | `[a, b]`, `[for k in 0..<n: expr]`, `[for k in r if c: expr]` | list; comprehension over a list, range or alias group (an alias item is one id) |
+| `[x, each xs, y]`, `[for k in r: each f(k)]` | `each` splices the items of a list, range or alias group into the enclosing list / comprehension (OpenSCAD `each`); only as a list item or comprehension body, never nested in another expression (`DESIGN_SYNTAX`); a non-list operand is `DESIGN_EXPR_TYPE`; the result counts toward `MAX_LIST_ITEMS` and the run budget; `each` is a reserved word (as are `for in if then else let true false null`: they cannot name an alias, parameter, loop variable or function parameter); a string is not spliced (unlike OpenSCAD): `each "ab"` is `DESIGN_EXPR_TYPE`; a list with an `each` item is read as an expression, so bare enum words / anchors in it are names and an unknown one is `DESIGN_UNKNOWN_PARAMETER` naming the word (write them as strings) |
 | `a..b`, `a..<b` | integer range, inclusive / end-exclusive, a list |
 | `(if c then a else b)`, `(let x = e in body)` | conditional (needs a boolean), local binding |
 | `+ - * /`, `== != < <= > >=`, `&& \|\| !` | numbers; `+` also joins strings; `&&` `\|\|` short-circuit on booleans |
@@ -175,7 +176,7 @@ expected values may call user functions too.
 `expand_design { source? }` (read-only) runs the design on a scratch document and returns `data.lines[] { line, command, alias, params }`,
 the commands in order with their resolved values (default source: the document's design). A design may not call it.
 
-Not built: the `each` form of R4 (use a comprehension).
+`check <metric> of=alias[i]` (also `alias[-1]`, `alias[expr]`) measures one part of a group alias; a range selecting more than one id is `DESIGN_BAD_VALUE` (`of= measures one part`); an index outside the ids is `DESIGN_INDEX_RANGE` (line + `alias has N id(s)`); the language reports lines, not columns.
 
 ### 5.2 Modules (as built M4c)
 

@@ -2,7 +2,7 @@
 // slice / streamline files the 3D overlay and the legend draw. The panel fills the feeds from the transports; closing it clears them.
 
 import { create } from 'zustand';
-import type { SliceFile, StreamlinesFile } from '@aero/index';
+import type { SliceFile, StreamlinesFile, SurfaceFile } from '@aero/index';
 
 export type LayerFeed<T> =
   | { readonly status: 'idle' }
@@ -23,6 +23,12 @@ export interface StreamlinesLayer {
   readonly file: StreamlinesFile;
   /** The transport's one-line summary (seed count, lengths, stops). */
   readonly summary: string;
+}
+
+export interface SurfaceLayer {
+  readonly caseId: string;
+  readonly resultsHash: string;
+  readonly file: SurfaceFile;
 }
 
 export type FlowSolveState =
@@ -55,11 +61,18 @@ interface FlowViewState {
   caseId: string | null;
   showSlice: boolean;
   showStreamlines: boolean;
+  showSurface: boolean;
+  /** Surface field to colour the body by (`cp`, `p`, `speed`); null = the first the file carries. */
+  surfaceField: string | null;
+  surface: LayerFeed<SurfaceLayer>;
   slice: LayerFeed<SliceLayer>;
   streamlines: LayerFeed<StreamlinesLayer>;
   setCase(caseId: string | null): void;
   setShowSlice(show: boolean): void;
   setShowStreamlines(show: boolean): void;
+  setShowSurface(show: boolean): void;
+  setSurfaceField(field: string | null): void;
+  setSurface(feed: LayerFeed<SurfaceLayer>): void;
   setSlice(feed: LayerFeed<SliceLayer>): void;
   setStreamlines(feed: LayerFeed<StreamlinesLayer>): void;
 }
@@ -78,13 +91,19 @@ export const useFlowViewStore = create<FlowViewState>()((set, get) => ({
   caseId: null,
   showSlice: true,
   showStreamlines: true,
+  showSurface: true,
+  surfaceField: null,
+  surface: IDLE,
   slice: IDLE,
   streamlines: IDLE,
   setCase: (caseId) => {
-    if (get().caseId !== caseId) set({ caseId, slice: IDLE, streamlines: IDLE });
+    if (get().caseId !== caseId) set({ caseId, slice: IDLE, streamlines: IDLE, surface: IDLE });
   },
   setShowSlice: (showSlice) => set({ showSlice }),
   setShowStreamlines: (showStreamlines) => set({ showStreamlines }),
+  setShowSurface: (showSurface) => set({ showSurface }),
+  setSurfaceField: (surfaceField) => set({ surfaceField }),
+  setSurface: (surface) => set({ surface }),
   setSlice: (slice) => set({ slice }),
   setStreamlines: (streamlines) => set({ streamlines }),
 }));

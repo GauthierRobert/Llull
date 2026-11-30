@@ -15,6 +15,7 @@ import { compactNumber } from '../../lib/compactNumber';
 import { THIN_SIDES, thinRegion } from '../../geometry/thinProfile';
 import { MAX_PROFILE_POINTS } from '../limits';
 import { extrusionResult } from './extrusionResult';
+import { cleaned, rejectSelfIntersectingProfile } from './profileCheck';
 import { resolveRotation } from './shared';
 import { sketchLoop } from './sketchCurves';
 
@@ -101,6 +102,7 @@ function prism(id: string, profile: ReadonlyArray<Vec2>, depth: number, position
 
 /**
  * Thin extrusion of the requested source.
+ * @failure closed profile crossing or touching itself -> PROFILE_SELF_INTERSECTING
  * @failure bad source, depth <= 0, thickness too large for the outline, closed ring without a kernel / kernel refusal -> unchanged doc
  */
 export function thinExtrude(doc: CadDocument, request: ThinRequest, ctx: ExecutionContext | undefined): CommandResult {
@@ -109,9 +111,19 @@ export function thinExtrude(doc: CadDocument, request: ThinRequest, ctx: Executi
     return fail(`depth must be a finite number > 0 (got ${String(request.depth)})`);
   const source = thinSource(doc, request);
   if (typeof source === 'string') return fail(source);
+  const tangled = source.closed
+    ? rejectSelfIntersectingProfile(
+        doc,
+        'extrude_profile',
+        source.points,
+        request.profile === undefined ? 'thin profile' : 'profile',
+        request.profile === undefined ? (request.ids ?? (request.id === undefined ? [] : [request.id])) : [],
+      )
+    : null;
+  if (tangled) return tangled;
   const { thickness, side } = request.thin;
   const rotation = request.rotation ?? (request.axis === undefined ? source.rotation : undefined);
-  const region = thinRegion(source.points, source.closed, thickness, side);
+  const region = thinRegion(source.closed ? cleaned(source.points).points : source.points, source.closed, thickness, side);
   if (typeof region === 'string') return fail(region);
   const note = `${side} wall ${compactNumber(thickness)} of ${source.label}, depth=${request.depth}, wall area ${compactNumber(region.area)}`;
   if (region.kind === 'band')

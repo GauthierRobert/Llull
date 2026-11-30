@@ -19,6 +19,8 @@ export interface Provenance {
   readonly url?: string;
   readonly accessed?: string;
   readonly note?: string;
+  /** Licence flag of the source of the value (`LICENCE_FLAGS` of materialLibrary; checked at validation). Mandatory on `embodiedCarbon`. */
+  readonly licence?: string;
 }
 
 /** Independent variables. A pack that needs a new one adds it HERE (and lists it in its TECHNICAL_SPEC §3). */
@@ -114,7 +116,13 @@ export interface PropertyCondition {
   readonly lifeState?: 'BOL' | 'EOL';
   /** Standard test method the value was measured with, as a token (e.g. ASTM_E595, ECSS_Q_ST_70_02; PHY-14 outgassing data). */
   readonly testMethod?: string;
+  /** System boundary of an `embodiedCarbon` value (PHY-12 FR-SEL-14). */
+  readonly boundary?: CarbonBoundary;
 }
+
+/** System boundary of an `embodiedCarbon` value (PHY-12 §3.3). A ranking never mixes boundaries. */
+export const CARBON_BOUNDARIES = ['cradle_to_gate', 'cradle_to_grave'] as const;
+export type CarbonBoundary = (typeof CARBON_BOUNDARIES)[number];
 
 /** A test-method token: a letter or digit, then letters, digits, `_`, `.` or `-`; at most 64 characters. */
 export const TEST_METHOD_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/;

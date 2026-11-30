@@ -24,6 +24,7 @@ import { fixturePcf } from '../unit/plant/fabrication/fabricationFixtures';
 import { caseParams } from '../unit/aero/cfd/fixtures';
 import { recordedGridStudy } from '../unit/aero/cfd/studyFixtures';
 import { docWith, sampleCatalogFile } from '../unit/aero/fasteners/fixtures';
+import type { SliceMutation } from './sliceMutations';
 import { bracket, RULE } from '../unit/aero/sheetmetal/helpers';
 import { mbbModel } from '../unit/cae/topology/support';
 import { blocks, must, pairParams } from '../unit/cae/contact/support';
@@ -71,6 +72,58 @@ export interface PluginSliceSeed {
   readonly query?: SeedCommand;
   /** A command of the plugin that changes the document (absent when the plugin has none). */
   readonly mutate?: SeedCommand;
+  /** Targeted mutations run on top of the sampled ones (a field relation the random draw rarely hits). */
+  readonly extraMutations?: readonly SliceMutation[];
+}
+
+/** The explicit bar case plus a thin plate meshed as shells, a bar -> plate contact, a shell-part history (fibre extremes) and a contact history. */
+function shellContactHistories(doc: CadDocument, bar: ReturnType<typeof barModel>): CadDocument {
+  const common = { analysisId: bar.analysisId };
+  const plate = must(doc, 'add_box', { size: [50, 50, 2], position: [-20, -20, -10], anchor: 'min' });
+  const plateId = plate.affected[0] ?? '';
+  let next = must(plate.doc, 'assign_material', { materialName: 'steel_like', entityIds: [plateId] }).doc;
+  next = must(next, 'set_part_idealization', { ...common, entityId: plateId }).doc;
+  const contact = must(next, 'add_contact', { ...common, name: 'impact', kind: 'nodes_to_surface', a: [bar.barId], b: [plateId] });
+  next = must(contact.doc, 'set_explicit_shell', { ...common, entityId: plateId, shell: true }).doc;
+  next = must(next, 'add_time_history', {
+    ...common,
+    name: 'plate',
+    kind: 'part',
+    partId: plateId,
+    quantities: ['von_mises_max', 'bending_moment_max'],
+  }).doc;
+  return must(next, 'add_time_history', {
+    ...common,
+    name: 'impact_force',
+    kind: 'contact',
+    contactId: contact.affected[1] ?? '',
+    quantities: ['normal_force', 'energy'],
+  }).doc;
+}
+
+/** A radialStair winder whose stored inputs are edited relative to its plates (a count that leaves no straight tread for the second flight). */
+function winderInputsMutation(
+  variant: string,
+  edit: (winder: Record<string, unknown>, plates: number) => Record<string, unknown>,
+): SliceMutation {
+  return {
+    kind: 'type-number',
+    path: 'building.elements.<winder>.winder',
+    label: `targeted:${variant} @ building.elements.<winder>.winder`,
+    apply: (raw) => {
+      const copy = structuredClone(raw);
+      const elements = ((copy['building'] as Record<string, unknown> | undefined)?.['elements'] ?? {}) as Record<
+        string,
+        Record<string, unknown>
+      >;
+      for (const element of Object.values(elements)) {
+        const winder = element['winder'] as Record<string, unknown> | undefined;
+        if (element['category'] === 'radialStair' && winder !== undefined)
+          element['winder'] = edit(winder, (element['plates'] as unknown[]).length);
+      }
+      return copy;
+    },
+  };
 }
 
 const constant = (params: Record<string, unknown>) => (): Record<string, unknown> => params;
@@ -235,7 +288,8 @@ function buildingWithEquipment(): CadDocument {
     },
   });
   doc = run(doc, 'add_storage_tank', { ...tankParams, location: [60000, 30000] });
-  return run(doc, 'add_pump', { ...pumpParams, location: [30000, 20000] });
+  doc = run(doc, 'add_pump', { ...pumpParams, location: [30000, 20000] });
+  return run(doc, 'set_element_appearance', { categories: ['member', 'equipment'], appearance: 'painted', color: '#c9a227' });
 }
 
 /** Pump-to-vessel plus a capped run and a blind-flanged line with a flanged joint and an instrument, plus a run that continues from the open end of another (a `runEnd` ref: a capped end must never be one). */
@@ -484,6 +538,7 @@ export const SLICE_SEEDS: Readonly<Record<string, PluginSliceSeed>> = {
   },
   building: {
     roots: ['building'],
+    extraMutations: [winderInputsMutation('winders = plates.length', (winder, plates) => ({ ...winder, winders: plates }))],
     build: buildingWithEquipment,
     query: { name: 'describe_building', params: constant({}) },
     mutate: { name: 'add_level', params: constant({ name: 'Fuzz level', elevation: 90000, height: 3000 }) },
@@ -777,7 +832,7 @@ export const SLICE_SEEDS: Readonly<Record<string, PluginSliceSeed>> = {
         partId: bar.barId,
         quantities: ['momentum', 'mass'],
       }).doc;
-      return must(part, 'add_time_history', {
+      const tip = must(part, 'add_time_history', {
         ...common,
         name: 'tip',
         kind: 'node',
@@ -785,6 +840,7 @@ export const SLICE_SEEDS: Readonly<Record<string, PluginSliceSeed>> = {
         quantities: ['velocity'],
         intervalS: 2e-6,
       }).doc;
+      return shellContactHistories(tip, bar);
     },
     query: { name: 'explicit_energy_check', params: (doc) => ({ analysisId: analysisId(doc) }) },
     mutate: { name: 'create_analysis', params: constant({ name: 'fuzz explicit', analysisType: 'explicit_dynamics' }) },
@@ -1117,6 +1173,37 @@ export const DYNAMICS_SEED: PluginSliceSeed = {
         params: { id: 'tq', quantity: 'torque', unit: 'N*m', segments: [{ kind: 'sine', amplitude: 0.01, frequencyHz: 2, cycles: 2 }] },
       },
       { name: 'add_load_schedule', params: { joint: 'j', kind: 'torque', profile: 'tq', id: 'ls' } },
+      {
+        name: 'add_motion_profile',
+        params: {
+          id: 'vo',
+          quantity: 'opening',
+          unit: 'fraction',
+          start: 0.5,
+          segments: [{ kind: 'move', law: 'linear', to: 1, duration: 1 }],
+        },
+      },
+      {
+        name: 'add_hydraulic_cylinder',
+        params: {
+          joint: 'jn',
+          boreMm: 50,
+          rodDiameterMm: 22,
+          strokeMm: 200,
+          initialExtensionMm: 20,
+          extendsAlong: 'positive',
+          direction: 'extend',
+          supplyPressurePa: 1e7,
+          orificeAreaMm2: 2,
+          dischargeCoefficient: 0.62,
+          oilDensityKgM3: 850,
+          bulkModulusPa: 1.2e9,
+          deadVolumeCm3: 300,
+          valveProfile: 'vo',
+          source: { name: 'seed', grade: 'C' },
+          id: 'hc',
+        },
+      },
       {
         name: 'add_reference_data',
         params: {

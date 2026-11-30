@@ -54,7 +54,7 @@ export function recordedSphere(caseOverrides: Record<string, unknown> = {}, kern
     deterministic: true,
     precision: 'f64',
     halfModel: false,
-    memory: { bytesPerCell: 395, gpuBytesPerCell: 204, cpuBytesPerCell: 395, bytes: 2880 * 395 },
+    memory: { bytesPerCell: 247, gpuBytesPerCell: 204, cpuBytesPerCell: 247, bytes: 2880 * 247 },
     grid: { nx: 20, ny: 12, nz: 12, cellM: 0.125, cells: 2880, fluidCells: 2800, solidCells: 33, originM: [-1, -0.75, -0.75] },
     lattice: { tau: 0.6, uLattice: 0.0577, dtS: 0.0072, flowThroughSteps: 400, les: true, smagorinsky: 0.1, reynolds: 200 },
     forces: {

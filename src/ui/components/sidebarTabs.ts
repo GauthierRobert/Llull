@@ -122,6 +122,14 @@ export const SIDEBAR_TAB_SPECS: readonly SidebarTabSpec[] = [
     description: 'CFD cases, solve, convergence study, slices and streamlines',
   },
   {
+    tab: 'flight',
+    label: 'Flight',
+    shortLabel: 'Flight',
+    icon: 'aero',
+    section: 'domain',
+    description: 'Fly a scenario: verdict, tracking, path replay',
+  },
+  {
     tab: 'pipestress',
     label: 'Pipe stress',
     shortLabel: 'Stress',
@@ -167,6 +175,7 @@ export const SIDEBAR_TAB_COUNTS: Readonly<Record<SidebarTab, (doc: CadDocument) 
   analysis: (doc) => doc.analysis?.caseOrder.length ?? 0,
   aero: (doc) => Object.values(doc.entities).filter((entity) => is3D(entity) && entity.kind !== 'image').length,
   flow: (doc) => Object.keys(doc.cfd?.cases ?? {}).length,
+  flight: (doc) => Object.keys(doc.flight?.scenarios ?? {}).length,
   pipestress: (doc) => Object.keys(doc.plant?.stress?.models ?? {}).length,
   scan: (doc) => doc.scan?.cloudOrder.length ?? 0,
   data: (doc) => Object.keys(doc.twin?.sources ?? {}).length,
@@ -178,6 +187,7 @@ export function isSidebarTabAvailable(tab: SidebarTab, reviewLoaded: boolean): b
   if (tab === 'manufacturing') return getCommand('check_sheet_metal') !== undefined;
   if (tab === 'aero') return getCommand('compute_aero_drag') !== undefined;
   if (tab === 'flow') return getCommand('create_cfd_case') !== undefined;
+  if (tab === 'flight') return getCommand('run_flight') !== undefined;
   if (tab === 'pipestress') return getCommand('analyze_pipe_stress') !== undefined;
   if (tab === 'data') return getCommand('bind_data_source') !== undefined;
   if (tab === 'fasteners') return getCommand('select_fastener') !== undefined;

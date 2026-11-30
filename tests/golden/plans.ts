@@ -671,6 +671,26 @@ export const plans: Record<string, GoldenAction[]> = {
     { command: 'add_section_view', params: { sheetId: '$sheet', direction: 'right', offset: 0, parentViewId: '$front' } },
     { command: 'add_detail_view', params: { sheetId: '$sheet', parentViewId: '$front', center: [50, 20], radius: 10 } },
   ],
+  // EN11: layer line style, entity override, group filter and view override, then the layer is deleted (prune path)
+  layer_style_filters_overrides: [
+    { command: 'add_layer', params: { name: 'Steel', color: '#336699' }, as: 'steel' },
+    { command: 'add_layer', params: { name: 'Doomed' }, as: 'doomed' },
+    { command: 'update_layer', params: { id: '$steel', linetype: 'dashed', lineweight: 0.5, linetypeScale: 2 } },
+    { command: 'draw_polyline', params: { points: xy(0, 0, 40, 0) }, as: 'wire' },
+    { command: 'set_entity_layer', params: { entityId: '$wire', layerId: '$steel' } },
+    { command: 'set_entity_style', params: { entityIds: ['$wire'], linetype: 'center' } },
+    { command: 'add_box', params: { size: [100, 60, 40] }, as: 'block' },
+    { command: 'set_entity_layer', params: { entityId: '$block', layerId: '$doomed' } },
+    { command: 'create_layer_filter', params: { name: 'Pair', kind: 'group', layerIds: ['$steel', '$doomed'] } },
+    { command: 'create_layer_filter', params: { name: 'Steel*', kind: 'property', namePattern: 'Steel*' } },
+    { command: 'create_sheet', params: { name: 'P', title: 'T', date: '2026-01-01' }, as: 'sheet' },
+    { command: 'create_drawing_view', params: { sheetId: '$sheet', direction: 'front' }, as: 'view' },
+    {
+      command: 'set_viewport_layer_override',
+      params: { sheetId: '$sheet', viewId: '$view', layerId: '$doomed', color: '#ff0000', lineweight: 0.7 },
+    },
+    { command: 'delete_layer', params: { id: '$doomed' } },
+  ],
   prototype_review: [
     { command: 'add_box', params: { size: [20, 20, 20] }, as: 'base' },
     { command: 'add_cylinder', params: { radius: 5, height: 30 }, as: 'pin' },
@@ -1218,6 +1238,14 @@ export const plans: Record<string, GoldenAction[]> = {
     ...CUBE_COMPONENT,
     { command: 'add_instance_array', params: { componentId: 'comp-cube', counts: [3, 2, 2], step: [2, 2, 3], rotation: [0, 0, 0.5] } },
   ],
+  // VIS1-3: members of an instance array detached, moved and deleted by `<arrayId>#<i>` refs (tombstones: indices never shift; arr-3.1 = step 3 of this plan)
+  instance_array_member_edit: [
+    ...CUBE_COMPONENT,
+    { command: 'add_instance_array', params: { componentId: 'comp-cube', counts: [5, 1, 1], step: [3, 0, 0] } },
+    { command: 'detach_array_instances', params: { arrayId: 'arr-3.1', members: [1] } },
+    { command: 'move_entities', params: { ids: ['arr-3.1#3'], delta: [0, 2, 0] } },
+    { command: 'delete_entities', params: { ids: ['arr-3.1#0', 'arr-3.1#4'] } },
+  ],
   // RV-M8: keyframes on a part, a light and a camera, and a seeded scatter over a ground slab (one array per scale bucket)
   motion_keyframes_scatter: [
     { command: 'add_box', params: { size: [60, 60, 2], position: [0, 0, 0] }, as: 'ground' },
@@ -1247,6 +1275,14 @@ export const plans: Record<string, GoldenAction[]> = {
         maxSlopeDeg: 10,
       },
     },
+  ],
+  measurements_lifecycle: [
+    { command: 'add_box', params: { size: [2, 2, 2], position: [0, 0, 0] }, as: 'a' },
+    { command: 'add_box', params: { size: [2, 2, 2], position: [10, 0, 0] }, as: 'b' },
+    { command: 'add_measurement', params: { kind: 'distance', refs: [{ entityId: '$a' }, { entityId: '$b' }], label: 'span' } },
+    { command: 'move_entities', params: { ids: ['$b'], delta: [5, 0, 0] } },
+    { command: 'delete_entities', params: { ids: ['$b'] } },
+    { command: 'add_measurement', params: { kind: 'point', refs: [{ point: [1, 2, 3] }] } },
   ],
   link_lifecycle: [
     { command: 'set_units', params: { units: 'm' } },

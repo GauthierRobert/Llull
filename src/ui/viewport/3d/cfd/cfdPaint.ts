@@ -24,7 +24,7 @@ const rgb = (t: number): [number, number, number] => {
 /** The 256-step ramp (rgb bytes), built once. */
 const RAMP: readonly (readonly [number, number, number])[] = Array.from({ length: 256 }, (_, k) => rgb(k / 255));
 
-const rampAt = (t: number): readonly [number, number, number] => RAMP[Math.round(t * 255)] ?? RAMP[0] ?? [0, 0, 255];
+export const rampAt = (t: number): readonly [number, number, number] => RAMP[Math.round(t * 255)] ?? RAMP[0] ?? [0, 0, 255];
 
 /** RGBA bytes of the patch, one texel per sample (v rows, u columns); no-value samples are transparent. */
 export function sliceTexels(slice: SliceFile, range: ValueRange): Uint8Array {

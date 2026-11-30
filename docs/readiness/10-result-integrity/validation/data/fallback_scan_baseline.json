@@ -1498,8 +1498,8 @@
     },
     {
       "file": "domain-cae/src/explicit/mesh.ts",
-      "hits": 10,
-      "reason": "recorded at the INT-14 scan extension: 9 numeric ?? / || default(s), 1 other fallback-shaped line(s); not line-reviewed, tracked by INT-FB-013"
+      "hits": 7,
+      "reason": "lowered 10 to 7 by the shellGridOf refactor (EXP-TH-c); recorded at the INT-14 scan extension: 9 numeric ?? / || default(s), 1 other fallback-shaped line(s); not line-reviewed, tracked by INT-FB-013"
     },
     {
       "file": "domain-cae/src/explicit/queries.ts",

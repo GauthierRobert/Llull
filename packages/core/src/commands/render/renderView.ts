@@ -69,7 +69,7 @@ function drawCageNet(request: CageNetRequest): { svg: string; overlays: RenderVi
   const isolated = request.isolate === undefined ? undefined : typeof request.isolate === 'string' ? [request.isolate] : request.isolate;
   const keep = cutKeep(request.cut);
   const drawn = appendCageNetOverlays(request.svg, request.doc, request.base, orderedEntities(request.scene), kinds, isolated, {
-    ports: { pointClouds: ctx?.pointClouds ?? null },
+    ports: { pointClouds: ctx?.pointClouds ?? null, flowFiles: ctx?.flowFiles ?? null },
     options: request.options,
     ...(keep === undefined ? {} : { cutKeep: keep }),
     ...(request.dim ? { dim: true } : {}),
@@ -267,7 +267,8 @@ function renderOnce(doc: CadDocument, params: RenderViewParams, ctx: ExecutionCo
   const shading = surfaceShadingOf(scene, ctx);
   if (shading !== undefined) options.shading = shading;
   if (style.box !== null) options.cut = sectionBoxCut(style.box);
-  if (styled.hiddenIds.length > 0) options.frame = computeSceneSnapshot(unstyled).bounds;
+  if (styled.memberView !== undefined) options.memberView = styled.memberView;
+  if (styled.hiddenTotal > 0) options.frame = computeSceneSnapshot(unstyled).bounds;
   const setup = prepareView(unstyled, params, options, width, height, ctx);
   if ('code' in setup) return reviewRejection(doc, 'render_view', setup.code, setup.message, [], setup.paths);
   const { perspective, finish } = setup;

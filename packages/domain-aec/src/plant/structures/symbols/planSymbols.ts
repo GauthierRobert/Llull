@@ -1,13 +1,20 @@
 /**
  * Plan symbols of the access elements (06 STA §6): platforms and gratings as outlines with a bearing-bar hatch, fixed ladders as a rectangle with
- * dividers (and the cage circle), steel stairs as an outline with tread lines, the climb arrow and "UP n R", railings as a line with post ticks and gates
+ * dividers (and the cage circle), steel stairs (straight, winder, spiral) as an outline with tread lines, the climb arrow and "UP n R", railings as a line with post ticks and gates
  * as dashed-layer lines. Model space in millimetres, +y up, whatever the document units. Pure and deterministic.
  */
 
 import type { CadDocument, Vec2 } from '@core/model/types';
 import { fromMm, MM_PER_UNIT } from '@core/model/units';
 import { elementsOf } from '@aec/building/model';
-import type { BuildingModel, GratingElement, LadderElement, RailingElement, SteelStairElement } from '@aec/building/types';
+import type {
+  BuildingModel,
+  GratingElement,
+  LadderElement,
+  RadialStairElement,
+  RailingElement,
+  SteelStairElement,
+} from '@aec/building/types';
 import { findProfile } from '../../../steel/profiles';
 import { cumulativeLengths, guardedSegments, layoutRailing, pointAlong } from '../railing/railingLayout';
 import { directionOf, framePoint, layoutSteelStair, type StairFrame, type StairRegion } from '../stair/steelStairLayout';
@@ -174,6 +181,48 @@ function stairSymbol(doc: CadDocument, stair: SteelStairElement, factor: number)
   return primitives;
 }
 
+const centroid = (corners: ReadonlyArray<Vec2>): Vec2 => [
+  corners.reduce((sum, c) => sum + c[0], 0) / corners.length,
+  corners.reduce((sum, c) => sum + c[1], 0) / corners.length,
+];
+
+/** Winder / spiral stair (06 STA §13.17): tread outlines, the walk line (a polyline through the tread centroids) ending in an arrowhead, and the mark label. */
+function radialStairSymbol(stair: RadialStairElement, factor: number): PlanPrimitive[] {
+  const treads = stair.plates.map((plate): Vec2[] => plate.corners.map((c): Vec2 => [c[0] * factor, c[1] * factor]));
+  const first = treads[0];
+  if (first === undefined) return [];
+  const primitives: PlanPrimitive[] = treads.map((points): PlanPrimitive => ({ t: 'poly', layer: 'S-STAR', points, closed: true }));
+  const walk = treads.map(centroid);
+  const tip = walk[walk.length - 1] as Vec2;
+  const before = walk[walk.length - 2];
+  if (walk.length >= 2) primitives.push({ t: 'poly', layer: 'S-STAR', points: walk, closed: false });
+  if (before !== undefined) {
+    const length = Math.hypot(tip[0] - before[0], tip[1] - before[1]);
+    if (length > 1e-9) {
+      const back: Vec2 = [(before[0] - tip[0]) / length, (before[1] - tip[1]) / length];
+      const head = SYMBOL_SIZES_MM.arrowHead;
+      for (const side of [1, -1]) {
+        const [c, s] = [Math.cos((side * Math.PI) / 7), Math.sin((side * Math.PI) / 7)];
+        primitives.push({
+          t: 'line',
+          layer: 'S-STAR',
+          a: tip,
+          b: [tip[0] + head * (back[0] * c - back[1] * s), tip[1] + head * (back[0] * s + back[1] * c)],
+        });
+      }
+    }
+  }
+  const [x, y] = first[0] as Vec2;
+  primitives.push({
+    t: 'text',
+    layer: 'S-TEXT',
+    at: [x - SYMBOL_SIZES_MM.text, y - 2 * SYMBOL_SIZES_MM.text],
+    size: SYMBOL_SIZES_MM.text,
+    text: `${stair.mark} UP ${stair.riserCount} R`,
+  });
+  return primitives;
+}
+
 function railingSymbol(doc: CadDocument, railing: RailingElement, factor: number): PlanPrimitive[] {
   const guarded = guardedSegments(railing.path, railing.openings).map(
     ([a, b]): PlanPrimitive => ({ t: 'line', layer: 'S-RAIL', a: scale(a, factor), b: scale(b, factor) }),
@@ -217,6 +266,7 @@ export function planSymbols(doc: CadDocument, building: BuildingModel, levelId?:
   const panels = elementsOf(building, 'grating').filter((panel) => onLevel(levelId, panel));
   const ladders = elementsOf(building, 'ladder').filter((ladder) => onLevel(levelId, ladder));
   const stairs = elementsOf(building, 'steelStair').filter((stair) => onLevel(levelId, stair));
+  const radialStairs = elementsOf(building, 'radialStair').filter((stair) => onLevel(levelId, stair));
   const railings = elementsOf(building, 'railing').filter((railing) => onLevel(levelId, railing));
   const platforms = elementsOf(building, 'assembly').filter(
     (assembly) => (assembly.kind === 'platform' || assembly.kind === 'circular_platform') && onLevel(levelId, assembly),
@@ -237,6 +287,7 @@ export function planSymbols(doc: CadDocument, building: BuildingModel, levelId?:
       ),
     ...ladders.flatMap((ladder) => ladderSymbol(ladder, factor)),
     ...stairs.flatMap((stair) => stairSymbol(doc, stair, factor)),
+    ...radialStairs.flatMap((stair) => radialStairSymbol(stair, factor)),
     ...railings.flatMap((railing) => railingSymbol(doc, railing, factor)),
   ];
   return {
@@ -245,7 +296,7 @@ export function planSymbols(doc: CadDocument, building: BuildingModel, levelId?:
       platforms: platforms.length,
       gratingPanels: panels.length,
       ladders: ladders.length,
-      stairs: stairs.length,
+      stairs: stairs.length + radialStairs.length,
       railings: railings.length,
     },
   };

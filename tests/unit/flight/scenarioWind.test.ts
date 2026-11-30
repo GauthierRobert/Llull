@@ -21,6 +21,22 @@ describe('scenario turbulence (FLT-M4)', () => {
     expect(define({}).document.flight?.scenarios?.['s']?.wind.turbulence).toBeUndefined();
   });
 
+  it('model selects the von Kármán spectrum (stored, in the summary, valid on load); omitted it stays Dryden and is not stored', () => {
+    const karman = define({
+      turbulence: { model: 'von_karman', sigmaMps: [1, 1, 1], airspeedMps: 30, lengthScaleM: [100, 100, 100], seed: 5 },
+    });
+    expect(karman.document.flight?.scenarios?.['s']?.wind.turbulence).toMatchObject({ model: 'von_karman', seed: 5 });
+    expect(karman.summary).toContain('von Kármán turbulence σ [1, 1, 1] m/s seed 5');
+    expect(flightDocument.validate(JSON.parse(JSON.stringify(karman.document)) as Record<string, unknown>)).toEqual([]);
+    expect(
+      define({ turbulence: { model: 'dryden', sigmaMps: [1, 1, 1], seed: 5 } }).document.flight?.scenarios?.['s']?.wind.turbulence,
+    ).toMatchObject({ model: 'dryden' });
+    expect(define({ turbulence: { sigmaMps: [1, 1, 1], seed: 5 } }).document.flight?.scenarios?.['s']?.wind.turbulence).not.toHaveProperty(
+      'model',
+    );
+    expect(define({ turbulence: { model: 'gauss', sigmaMps: [1, 1, 1], seed: 5 } }).summary).toContain('rejected');
+  });
+
   it('refuses a negative sigma, a non-positive scale length, an unrealisable time constant and a fractional seed', () => {
     expectNoOp(define({ turbulence: { sigmaMps: [-1, 0, 0], seed: 1 } }), doc, 'sigmaMps must be >= 0 and lengthScaleM > 0');
     expectNoOp(define({ turbulence: { sigmaMps: [1, 1, 1], lengthScaleM: [0, 10, 10], seed: 1 } }), doc, 'lengthScaleM > 0');

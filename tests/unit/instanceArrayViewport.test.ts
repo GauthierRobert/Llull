@@ -5,7 +5,13 @@ import { INSTANCE_STRIDE } from '@core/model/instanceArray';
 import { createEmptyDocument } from '@core/model/types';
 import { writeMemberMatrices } from '@ui/viewport/3d/instanceArray/arrayMatrices';
 import { memberRaycast } from '@ui/viewport/3d/instanceArray/arrayPick';
-import { assignMemberTiers, groupTiers, memberShape, visibleInstanceArrays } from '@ui/viewport/3d/instanceArray/arrayVisibility';
+import {
+  assignMemberTiers,
+  cullOmitted,
+  groupTiers,
+  memberShape,
+  visibleInstanceArrays,
+} from '@ui/viewport/3d/instanceArray/arrayVisibility';
 
 const CAMERA: PlanCamera = {
   projection: 'perspective',
@@ -50,6 +56,15 @@ describe('instance array viewport planning', () => {
     expect([...tiers]).toEqual([1, 0, 2, 3, 3, 3]);
     const noCoarse = assignMemberTiers(table(positions), positions.length, shape, CAMERA, { hasCoarse: false });
     expect(noCoarse[0]).toBe(0);
+  });
+
+  it('cullOmitted culls the removed rows in a copy and leaves the hysteresis buffer as assigned', () => {
+    const assigned = Uint8Array.from([0, 1, 2, 0]);
+    const culled = cullOmitted(assigned, new Set([1, 3, 9]));
+    expect([...culled]).toEqual([0, 3, 2, 3]);
+    expect([...assigned]).toEqual([0, 1, 2, 0]);
+    expect(cullOmitted(assigned, new Set())).toBe(assigned);
+    expect([...groupTiers(culled).members[0]]).toEqual([0]);
   });
 
   it('holds a coarser tier through the hysteresis band', () => {
@@ -117,19 +132,12 @@ describe('instance array viewport planning', () => {
     writeMemberMatrices(mesh.instanceMatrix.array as Float32Array, table(positions), members);
     mesh.updateMatrixWorld(true);
     const hits: THREE.Intersection[] = [];
-    memberRaycast(table(positions), members, 2).call(
+    memberRaycast(table(positions), 3, members, 2).call(
       mesh,
       new THREE.Raycaster(new THREE.Vector3(0, -50, 0), new THREE.Vector3(0, 1, 0)),
       hits,
     );
     expect(new Set(hits.map((hit) => hit.instanceId))).toEqual(new Set([0, 2]));
-  });
-
-  it('picks no member when too many are drawn for a ray to single one out', () => {
-    const raycast = memberRaycast(table([[0, 0, 0]]), new Uint32Array(100_001), 1);
-    const hits: THREE.Intersection[] = [];
-    raycast.call(new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial(), 1), new THREE.Raycaster(), hits);
-    expect(hits).toEqual([]);
   });
 
   it('draws only arrays on visible layers', () => {

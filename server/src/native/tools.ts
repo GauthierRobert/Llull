@@ -18,6 +18,7 @@ import type { CommandOutcome } from '@protocol/restProtocol';
 import { isRecord } from '@lib/isRecord';
 import { nonEmptyString } from '@lib/nonEmptyString';
 import { defaultFeArtifactStore } from '../fea/artifactStore';
+import type { JobEvent } from './jobEvent';
 import { createComputeRunner } from './computeJob';
 import { runFatigueField, type NativeDeps } from './fatigueField';
 import { runMapField } from './mapField';
@@ -48,7 +49,7 @@ const NAMES: ReadonlySet<string> = new Set([
 
 export const isNativeTool = (name: string): boolean => NAMES.has(name);
 
-function defaultDeps(env: NodeJS.ProcessEnv, onProgress?: (line: string) => void): NativeDeps {
+function defaultDeps(env: NodeJS.ProcessEnv, onProgress?: (line: string) => void, onJobEvent?: (event: JobEvent) => void): NativeDeps {
   const store = defaultFeArtifactStore();
   return {
     store,
@@ -56,6 +57,7 @@ function defaultDeps(env: NodeJS.ProcessEnv, onProgress?: (line: string) => void
     runner: createComputeRunner(env),
     env,
     ...(onProgress !== undefined ? { onProgress } : {}),
+    ...(onJobEvent !== undefined ? { onJobEvent } : {}),
   };
 }
 
@@ -68,8 +70,12 @@ const failure = (summary: string): CommandOutcome => ({ summary, affected: [], i
 export async function runNativeTool(
   name: string,
   params: unknown,
-  host: FeaHost & { readonly onProgress?: (line: string) => void; readonly signal?: AbortSignal },
-  deps: NativeDeps = defaultDeps(process.env, host.onProgress),
+  host: FeaHost & {
+    readonly onProgress?: (line: string) => void;
+    readonly onJobEvent?: (event: JobEvent) => void;
+    readonly signal?: AbortSignal;
+  },
+  deps: NativeDeps = defaultDeps(process.env, host.onProgress, host.onJobEvent),
 ): Promise<CommandOutcome | null> {
   if (isScanTool(name)) return runScanTool(name, params, defaultScanDeps(deps.env, host.onProgress));
   if (isMeshHostTool(name)) return runMeshHostTool(name, params, host.getDoc().units);

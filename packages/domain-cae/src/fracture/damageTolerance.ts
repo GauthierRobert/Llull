@@ -11,7 +11,7 @@ import { crackOf, growthCaseOf } from '../fatigue/store';
 import { item, REVIEW_NOTE, statusOfItems, type Item } from '../fatigue/items';
 import { refuseFracture } from './codes';
 import { criticalSizes, growthLife } from './integrate';
-import { betaOf, netYieldStress, sizeLimit, solvedGeometry, withSize } from './kSolutions';
+import { governingBeta, netYieldStress, sizeLimit, solvedGeometry, withSize } from './kSolutions';
 import { isFailure, resolveGrowth, type GrowthSetup } from './setup';
 import { appendAll } from '@lib/appendAll';
 
@@ -28,14 +28,27 @@ function setupOf(doc: CadDocument, command: string, caseId: string): { case: Cra
 
 const isResult = (value: unknown): value is CommandResult => typeof value === 'object' && value !== null && 'summary' in value;
 
-const unverifiedItem = (setup: GrowthSetup): Item[] =>
-  setup.unverifiedReasons.length === 0
-    ? []
-    : [item('FRC_DATA_UNVERIFIED', 'warning', setup.unverifiedReasons.join('; '), 'use verified, sourced data')];
+const unverifiedItem = (setup: GrowthSetup): Item[] => {
+  const items: Item[] =
+    setup.unverifiedReasons.length === 0
+      ? []
+      : [item('FRC_DATA_UNVERIFIED', 'warning', setup.unverifiedReasons.join('; '), 'use verified, sourced data')];
+  if (setup.c0 !== null)
+    items.push(
+      item(
+        'FRC_K_SOLUTION_UNCONFIRMED',
+        'warning',
+        'Newman-Raju surface-crack K is unconfirmed (grade C, OQ-FRC-01)',
+        'treat as indicative',
+        [setup.crack.id],
+      ),
+    );
+  return items;
+};
 
 /**
  * @affects nothing; read-only, data { lifeCycles, lifeBlocks, stopReason, aFinalM, aCriticalM, aNetYieldM, curve[{N, aM, KmaxMPaSqrtM}], items, unverified, reviewRequired: true }
- * @invariant constant amplitude with Y = 1 reproduces N = (a0^(1-m/2) - af^(1-m/2)) / (C (m/2 - 1) (ds sqrt(pi))^m); stops at the first of target, K = Kc, net-section yield, K-solution limit, 1e8 cycles
+ * @invariant without retardation and for through cracks the result is the unchanged block integral; with Wheeler, da/dN = Cp (da/dN)_CA, Cp = (r_p,i / (a_ol + r_p,ol - a))^m inside the overload zone; surface cracks use 2-DOF (a, c) midpoint steps; constant amplitude with Y = 1 reproduces N = (a0^(1-m/2) - af^(1-m/2)) / (C (m/2 - 1) (ds sqrt(pi))^m); stops at the first of target, K = Kc, net-section yield, K-solution limit, 1e8 cycles
  * @failure unknown case -> FRC_CASE_NOT_FOUND; unresolved crack / models / histories -> their FRC_* code; aInitial beyond the K-solution limit -> FRC_K_SOLUTION_OUT_OF_RANGE;
  *   K >= Kc at aInitial -> life 0 with item FRC_INITIAL_CRITICAL (unchanged doc)
  */
@@ -44,8 +57,8 @@ export const computeCrackGrowth = defineCommand({
   annotations: { readOnly: true },
   description:
     'Integrate crack growth of a case from aInitial to the first stop: aTarget, fracture (Kmax = Kc at the residual stress), net-section yield (needs Fty on the record) or the K-solution limit, ' +
-    'with the growth law of the case (blocks of stress cycles, no retardation, adaptive Simpson in ln a). Returns data { lifeCycles, lifeBlocks, stopReason fracture | net_section_yield | target | ' +
-    'geometry_limit | runout | arrest | initial_critical, aFinalM, aCriticalM, aNetYieldM, curve[{ N cycles, aM, KmaxMPaSqrtM }] (samples points), items[], unverified, reviewRequired }. ' +
+    '(no surface-point closure correction) with the growth law of the case (blocks of stress cycles, adaptive Simpson in ln a; with a case retardation Wheeler cycle by cycle in the stored load order; a surface crack grows in depth a and half length c, same law at the deepest and surface points). Returns data { lifeCycles, lifeBlocks, stopReason fracture | net_section_yield | target | ' +
+    'geometry_limit | runout | arrest | initial_critical, aFinalM, aCriticalM, aNetYieldM, curve[{ N cycles, aM, KmaxMPaSqrtM, cM (surface cracks) }] (samples points), cInitialM / cFinalM (surface cracks, else null), retardation, items[], unverified, reviewRequired }. ' +
     'Results are not approved: a qualified engineer must review. Example: centre crack, C 1e-11, m 3, 0-100 MPa, 1 -> 10 mm gives 776 634 cycles.',
   params: z.object({
     caseId: caseIdSchema,
@@ -72,6 +85,16 @@ export const computeCrackGrowth = defineCommand({
       items.push(
         item('FRC_INITIAL_CRITICAL', 'fail', 'Kmax >= Kc (or net-section yield) at aInitial', 'smaller flaw or redesign', [params.caseId]),
       );
+    if (setup.c0 !== null && life.aFinalM / setup.geometry.t > 0.8)
+      items.push(
+        item(
+          'FRC_K_SOLUTION_ACCURACY',
+          'warning',
+          'a/t > 0.8: the +-5 % accuracy of Newman-Raju is stated for a/t <= 0.8 only',
+          'treat as indicative',
+          [params.caseId],
+        ),
+      );
     if (life.stopReason === 'runout') items.push(item('FRC_RUNOUT', 'info', 'no stop within 1e8 cycles', '', [params.caseId]));
     if (life.extrapolated)
       items.push(
@@ -83,7 +106,17 @@ export const computeCrackGrowth = defineCommand({
           [params.caseId],
         ),
       );
-    if (setup.fty === null)
+    if (setup.c0 !== null)
+      items.push(
+        item(
+          'FRC_NET_SECTION_NOT_CHECKED',
+          'info',
+          'surface crack: no ligament / net-section yield check is built',
+          'check the remaining ligament separately',
+          [params.caseId],
+        ),
+      );
+    else if (setup.fty === null)
       items.push(
         item(
           'FRC_NET_SECTION_NOT_CHECKED',
@@ -104,12 +137,15 @@ export const computeCrackGrowth = defineCommand({
         stopReason: life.stopReason,
         aInitialM: setup.a0,
         aFinalM: life.aFinalM,
-        aCriticalM: critical.fracture,
+        cInitialM: setup.c0,
+        cFinalM: life.cFinalM ?? null,
+        retardation: setup.wheeler === null ? 'none' : { kind: 'wheeler', ...setup.wheeler },
+        aCriticalM: setup.c0 === null ? critical.fracture : null,
         aNetYieldM: critical.netYield,
         KcMPaSqrtM: setup.kc,
         curve: life.curve,
         items,
-        unverified: setup.unverifiedReasons.length > 0,
+        unverified: setup.unverifiedReasons.length > 0 || setup.c0 !== null,
         unverifiedReasons: setup.unverifiedReasons,
         reviewRequired: true,
       },
@@ -165,7 +201,7 @@ export const computeResidualStrength = defineCommand({
     if (params.sizes === undefined) for (let i = 0; i < 20; i += 1) sizes.push(setup.a0 + ((limit - setup.a0) * i) / 19);
     const curve = sizes.map((a) => {
       const geometry = withSize(setup.geometry, a);
-      const sigmaK = setup.kc / (betaOf(geometry) * Math.sqrt(Math.PI * a));
+      const sigmaK = setup.kc / (governingBeta(geometry) * Math.sqrt(Math.PI * a));
       const ny = setup.fty === null ? null : netYieldStress(geometry, a, setup.fty);
       const residual = ny === null ? sigmaK : Math.min(sigmaK, ny);
       return {
@@ -187,6 +223,16 @@ export const computeResidualStrength = defineCommand({
           ? 'fracture'
           : 'geometry_limit';
     const items = unverifiedItem(setup);
+    if (setup.c0 !== null)
+      items.push(
+        item(
+          'FRC_NET_SECTION_NOT_CHECKED',
+          'info',
+          'surface crack: no ligament / net-section yield check is built',
+          'check the remaining ligament separately',
+          [params.caseId],
+        ),
+      );
     return report(
       doc,
       `compute_residual_strength ${params.caseId}: ${curve.length} size(s); at ${critical.stress} MPa a_crit (K = Kc) = ${critical.fracture === null ? 'none' : `${(critical.fracture * 1000).toPrecision(8)} mm`}, net-section yield at ${critical.netYield === null ? 'n/a' : `${(critical.netYield * 1000).toPrecision(8)} mm`}; governing ${governing}. ${REVIEW_NOTE}`,
@@ -197,6 +243,7 @@ export const computeResidualStrength = defineCommand({
         aCriticalM: critical.fracture,
         aNetYieldM: critical.netYield,
         aGoverningM: governingSize,
+        unverified: setup.unverifiedReasons.length > 0 || setup.c0 !== null,
         governing,
         items,
         reviewRequired: true,
@@ -208,7 +255,7 @@ export const computeResidualStrength = defineCommand({
 /**
  * @affects nothing; read-only, data { thresholdCycles?, intervalCycles, intervalBlocks, aCriticalM, factors { scatterInterval, scatterThreshold? }, items, reviewRequired: true }
  * @invariant interval = N(aDetectable -> a_crit) / scatterInterval; threshold = N(aInitial -> a_crit) / scatterThreshold (only when that factor is set); no factor is defaulted
- * @failure unknown case -> FRC_CASE_NOT_FOUND; no scatterInterval -> FRC_SCATTER_FACTOR_UNSET; no aDetectable -> FRC_DETECTABLE_SIZE_UNSET (unchanged doc)
+ * @failure unknown case -> FRC_CASE_NOT_FOUND; surface crack -> FRC_SURFACE_INTERVAL_UNSUPPORTED; no scatterInterval -> FRC_SCATTER_FACTOR_UNSET; no aDetectable -> FRC_DETECTABLE_SIZE_UNSET (unchanged doc)
  */
 export const computeInspectionInterval = defineCommand({
   name: 'compute_inspection_interval',
@@ -223,6 +270,15 @@ export const computeInspectionInterval = defineCommand({
     if (isResult(resolved)) return resolved;
     const { setup, case: growthCase } = resolved;
     const { scatterInterval, scatterThreshold } = growthCase.factors;
+    if (setup.c0 !== null)
+      return refuseFracture(
+        doc,
+        'compute_inspection_interval',
+        'FRC_SURFACE_INTERVAL_UNSUPPORTED',
+        'a surface crack has two sizes (a, c): aDetectable alone does not define the start',
+        [params.caseId],
+        ['growth.aDetectable'],
+      );
     if (scatterInterval === undefined)
       return refuseFracture(
         doc,

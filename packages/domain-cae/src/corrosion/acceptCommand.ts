@@ -1,7 +1,7 @@
 /** accept_corrosion_item (PHY-13 FR-COR-17, TR-COR-15, AF-34): the human gate on one finding of check_material_compatibility. */
 
 import { defineCommand, z } from '@core/commands/schema';
-import { changed } from '@core/commands/noop';
+import { changed, notReapplied } from '@core/commands/noop';
 import { execute } from '@core/commands/registry';
 import type { CommandResult } from '@core/commands/types';
 import { humanGate, humanGatePayload } from '@core/model/humanGate';
@@ -9,7 +9,7 @@ import { documentIdentity } from '@core/model/documentUid';
 import { isRecordedConfirmation } from '@lib/withoutConfirmations';
 import { refuseCor } from './codes';
 import { ACCEPT_ACT, acceptanceDetails } from './gate';
-import { nonceOf, notReapplied } from '../shared/signedGate';
+import { nonceOf } from '../shared/signedGate';
 import { stepStamp } from '@lib/replaySurvivors';
 import type { CompatibilityItem } from './items';
 import { corrosionOf, withCorrosion } from './model';

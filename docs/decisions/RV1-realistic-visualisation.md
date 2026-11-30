@@ -283,6 +283,9 @@ Validation as built:
   - **Not covered:** instance-array members in the viewport (the array renderer draws plain colours; render_realistic applies their
     rules); tiled links (the link override styles them, while untiled linked members and render_realistic follow the host's rules).
   - **Known issue since:** `turntable` (11 / 12, the end-on frame of the thin painted rack; PRODUCTION_GATE.md).
+  - **Per-element alternative:** `set_element_appearance` (building plugin) stores `{ libraryId, color? }` on the element record
+    (`elementIds` and / or `categories`, validated on load) and copies it onto every surface solid the element generates on each evaluation,
+    so it survives regeneration, save / load and replay; assembly parts (platform / rack) keep it by part id. The V6 script uses rules.
 - **V7** (human, real GPU): deferred to the VIS-HUMAN queue (decision 2026-11-28), like the earlier viewport milestones. RV-M3 and
   RV-M4 are done pending that sign-off; the checklist is below.
 
@@ -290,7 +293,10 @@ Measured (4-core container, release):
 
 - 256² at 64 spp, 10,242 triangles: 5.7 s.
 - 8192² at 1 spp: 414 MB peak, 38 s.
-- 4096² with the denoiser: 1.16 GB peak.
+- 4096² with the denoiser: 1.16 GB peak before RV-M3-FU (whole-image Guide / colour / variance / ping-pong buffers, computed 1.17 GB);
+  0.63 GB after (measured VmHWM 627 MB, computed 621 MB, `tests/denoise_memory.rs`; `denoise::peak_bytes` < 1 GiB is unit-tested). The filter now
+  runs in 1024² blocks widened by a 62 px halo (2 · (1+2+4+8+16), the filter's dependency radius), the filtered beauty replacing the input at
+  the end: output bit-identical to the whole-image run (tested on 5 sizes x 5 block sizes incl. non-multiples and edges), thread-count independent. The halos cost about 19 % extra filter work at 4096² (4 x 4 blocks, 1148² filtered per 1024² kept).
 
 Host caveat (owner decision): the port is synchronous (§5b). In the desktop backend a long render blocks the backend event loop, and
 with it live sync and `--app` commands, for up to `maxSeconds` plus five minutes. Prefer the CLI on a document file for long renders.
@@ -303,9 +309,26 @@ RV-M4 (`src/ui/viewport/3d/instanceArray/`, effects chain):
 - **Instance arrays:** members are drawn as InstancedMeshes per (child solid x LOD tier), straight from the packed table, with
   typed-array frustum / pixel culling and the `componentLod` thresholds.
   - Cap: at most 1,500,000 members drawn per array; the surplus is warned on the console.
-  - Picking: reports `instanceMemberId(arrayId, index)`. A member cannot be selected yet (`set_selection` accepts entity ids
-    only).
-  - Not done: nested instances in an array component, and per-member hover or selection tint.
+  - Picking: reports `instanceMemberId(arrayId, index)`.
+  - As built (RV-M4-FU, 2026-11-29): a member is selected by its reference string `<arrayId>#<index>` in the same `CadDocument.selection`
+    (`string[]`, so every reader keeps working; an entity id can never take that form, load refuses it). `set_selection` accepts a
+    reference when the array exists and index < count, drops and names the rest; load keeps a valid one in `selection` and refuses a stale
+    one like any dangling id. Tools that resolve ids through `doc.entities` skip references (they are not entities). A click selects the
+    member (shift / ctrl toggles), the viewport tints selected (warm) and hovered (light) members through the tier mesh's `instanceColor`.
+  - As built (VIS1-3, 2026-11-29): `delete_entities` and `move_entities` accept member references (delete tombstones the member in
+    `InstanceArray.omitted`; move detaches it into an `instance` entity, moves that, and the selection now holds the new instance id); the UI
+    Delete / arrow move dispatch them with the refs (members of a locked layer are skipped). `detach_array_instances` promotes members explicitly.
+    Other member indices never shift (tombstones, not re-packing), so refs in step params and review stay valid across replay; `duplicate_entities` (VIS1-CLI) copies a member into a new `instance`
+    (array unchanged, UI Duplicate passes refs); `rotate` and the other entity tools still ignore members. Design and the reader list: VIS1 Next steps 3.
+  - Nested instances in an array component: the viewport bakes them into solids of the component frame (`componentSolids`, depth 8, the
+    nested instance's material filling solids without one); `render_realistic` and USD export already recursed; bounds and `planScene`
+    count one member per array slot as before.
+  - Left: member references in `measure_bounding_box useSelection`, delete and transform tools are ignored, not applied; real-GPU check of the tint.
+  - Hover / pick at any array size (RV-M4-FU): `arrayPickIndex` keeps one sphere-box BVH (`instanceBvh`) per array transform table + radius
+    (new record = new index), queried per pointer ray and checked against the linear scan (identical slots; omitted / culled members are
+    not in a tier's list). Arrays under 2,048 members scan linearly; up to 150,000 the BVH is built on the first ray; above, in the plant
+    BVH worker (else a deferred task) while picks answer nothing and the status line says whole-array selection until ready. Measured
+    (node, shared CI box): build 100k 110-285 ms, 1M 2.3-2.8 s; ray query 0.11-0.24 ms at both sizes.
 - **Real-GPU human gate (VIS-HUMAN, G24):** not run; no GPU or Electron in the build container. Record GPU, driver, resolution and
   quality tier. Checks:
   1. Plant-scale document (≥ 1,500 solids, site sun), quality High.
@@ -392,7 +415,13 @@ round trip of instances, hierarchy and appearance, and a pinned sample corpus (s
   llull's Euler XYZ, `scale`), group Xforms, `/Root/Prototypes` (invisible) with one Xform per component referenced by `instanceable` instance prims, PointInstancer for
   instance arrays (`orientations` quath + `orientationsf`), `/Root/Materials` (UsdPreviewSurface; `llull:transmission` / `llull:emissionStrength` custom attributes
   carry what the schema has no input for). usdz = store-only zip, 64-byte aligned (`lib/zip.ts` `alignment`). The importer parses a bounded usda subset
-  (`usd/usdaParser.ts`), composes internal references, reads xform ops, meshes (fan triangulation), UsdPreviewSurface, UsdLux, cameras; limits and codes `USD_*`.
+  (`usd/usdaParser.ts`), composes internal references, reads xform ops, meshes, UsdPreviewSurface, UsdLux, cameras; limits and codes `USD_*`. Faces are triangulated in their Newell best-fit plane (`usd/usdFaceTriangles.ts`):
+  a strictly convex face is fanned, a concave one or one with collinear runs is ear-clipped by `lib/triangulate` (per-vertex / per-corner normals and `st` follow the new
+  triangles); a zero-area face is skipped (`USD_DEGENERATE_FACE`), a self-intersecting one fanned (`USD_FACE_FAN_FALLBACK`). A PointInstancer becomes instance arrays
+  (`ScenePlan.arrays`, `importBuild.ts`): one packed array per (prototype, scale) with every point's position and Euler rotation, named after the prim (`_0`, `_1` when
+  split), `invisibleIds` skipped (`USD_INVISIBLE_POINTS_SKIPPED`); a mirrored / sheared point is baked to meshes, a zero-scale one counted skipped, scale variants past 64
+  per instancer stay instance entities; export_usd -> import_usd keeps the array (count, transforms). `draco-core` 2.3.3 (Apache-2.0) is in `THIRD_PARTY_DATA/NOTICE.md`
+  with its licence text (`LICENSE-draco-core-Apache-2.0.txt`).
 - V5: `tests/unit/usd/usdchecker.test.ts` runs `usdchecker` when present (`LLULL_USDCHECKER`, or `LLULL_USDCHECKER_PYTHON` with pip `usd-core` <= 25.11 and
   `tests/helpers/usdchecker.py`; newer wheels dropped the compliance checker); the pinned glTF samples are `quality/corpus.json` entries with gate `gltf-import`
   (`tests/unit/importGltfCorpus.test.ts`; Draco and meshopt run against the native `llull-compute meshcodec`).
@@ -413,8 +442,9 @@ round trip of instances, hierarchy and appearance, and a pinned sample corpus (s
   is refused; moving the instance is allowed. `build_project` is judged per link on the final document. History meta-commands and replay
   are exempt.
 - Native: `solver/crates/llull-meshtile` (`llull-compute meshtiles`, octree + `llull-meshops` decimation with a vertex-clustering fallback,
-  sampled one-sided error, deterministic; 1M triangles in 4.3 s release) and `llull-meshcodec` (`draco-core` =2.3.3, `meshopt-pure` =1.3.0
-  without SIMD); host ports `server/src/native/meshTilePort.ts`, `meshCodecPort.ts`; route `GET /assets/mesh-tiles/<key>/<file>`; CLI
+  sampled two-sided error, raised for a part that vanished from a tile to `max(size, centre distance + size / 2)` (RV-M56-FU),
+  deterministic; 1M triangles in ~4.5 s release, +5 % over the one-sided error) and `llull-meshcodec` (`draco-core` =2.3.3,
+  `meshopt-pure` =1.3.0 without SIMD); host ports `server/src/native/meshTilePort.ts`, `meshCodecPort.ts`; route `GET /assets/mesh-tiles/<key>/<file>`; CLI
   `file=` fills `fileKey` (mesh asset store) for `link_document` / `refresh_link` when neither `fileKey` nor `text` is given.
 - Viewport (`src/ui/viewport/3d/links/`, `panels/LinkedDocumentsSection.tsx`): overrides (visible, appearance, hidden members); tiled links
   stream by screen-space error (refine above 2 px), frustum-culled, 6 concurrent fetches, 256 MiB LRU per tile set, parents kept until all
@@ -423,9 +453,11 @@ round trip of instances, hierarchy and appearance, and a pinned sample corpus (s
 - VIS-HUMAN (real GPU, not run here): link a model above 200k triangles — streams coarse to fine with no holes, smooth orbit / zoom, a click
   selects the instance, hide and appearance override work, vertex colours match the source; import a glTF with a packed metal-roughness
   texture and an `r`-channel roughness map and check the shading in the viewport and in `render_realistic`.
-- Left (RV-M5-FU / RV-M6-FU): two-sided tile error (small parts can pop in), per-member hiding from the panel, exploded views / floating
-  origin on tiled links, a native file-key flow for "Link document…" (the panel reads the file as text), USD concave polygons, USD
-  PointInstancer import as an instance array, `draco-core` licence text in the third-party notice.
+- Left (RV-M5-FU / RV-M6-FU): per-member hiding on tiled links needs a per-vertex member id channel in the tiles (solver wire change); until then the panel lists tiled members read-only with a hint. Built since: exploded views on tiled links (the instance's exploded offset moves the tile group); floating origin on tiled links (the tile group sits under the render-origin group, tile vertices are rebased to their bbox centre in float64, `links/tileTransform.ts`); the panel's
+  "Link document…" / "Refresh" upload files above 1 MiB (up to 32 MiB) through `POST /assets/file` and send `fileKey` (smaller files and
+  local mode keep `text`); per-member hiding from the panel (RV-M4-FU: a Members list per link with an eye each, `set_link_override
+hiddenEntityIds`; not for tiled links), two-sided tile error with a vanished-part bound (native bullet above), USD concave polygons,
+  PointInstancer import as instance arrays, `draco-core` licence text (§5e).
 
 ### RV-M7 — Digital-twin data (closes G22, G23)
 

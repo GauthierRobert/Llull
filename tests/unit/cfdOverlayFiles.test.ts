@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { parseSliceFile, parseStreamlinesFile } from '@aero/index';
+import { parseSliceFile, parseStreamlinesFile, parseSurfaceFile } from '@aero/index';
+import { surfaceFieldOf, surfaceSoup } from '@ui/viewport/3d/cfd/surfacePaint';
 import { scaleFraction, sliceCorners, sliceTexels, streamlineSegments } from '@ui/viewport/3d/cfd/cfdPaint';
-import { sliceBytes, streamlinesBytes } from './../helpers/cfdFiles';
+import { sliceBytes, streamlinesBytes, surfaceBytes } from './../helpers/cfdFiles';
 
 describe('flow result files', () => {
   it('decodes a slice patch with its frame, field name and finite range', () => {
@@ -66,5 +67,48 @@ describe('flow result files', () => {
       range: null,
     };
     expect(streamlineSegments(file, { min: 0, max: 1 }, 1).positions).toHaveLength(6);
+  });
+});
+
+describe('flow surface paint', () => {
+  const file = parseSurfaceFile(
+    surfaceBytes(
+      [
+        [0, 0, 0, 1, 0, 0, 0, 1, 0],
+        [0, 0, 1, 1, 0, 1, 0, 1, 1],
+      ],
+      [
+        { name: 'p', values: [5, 9] },
+        { name: 'cp', values: [-1, NaN] },
+      ],
+    ),
+  );
+  if (typeof file === 'string') throw new Error(file);
+
+  it('picks the asked field, else cp, p, speed in that order, else none', () => {
+    expect(surfaceFieldOf(file, 'p')?.name).toBe('p');
+    expect(surfaceFieldOf(file, null)?.name).toBe('cp');
+    expect(surfaceFieldOf(file, 'speed')?.name).toBe('cp');
+    const pOnly = parseSurfaceFile(surfaceBytes([[0, 0, 0, 1, 0, 0, 0, 1, 0]], [{ name: 'p', values: [1] }]));
+    if (typeof pOnly === 'string') throw new Error(pOnly);
+    expect(surfaceFieldOf(pOnly, null)?.name).toBe('p');
+    const speedOnly = parseSurfaceFile(surfaceBytes([[0, 0, 0, 1, 0, 0, 0, 1, 0]], [{ name: 'speed', values: [1] }]));
+    if (typeof speedOnly === 'string') throw new Error(speedOnly);
+    expect(surfaceFieldOf(speedOnly, null)?.name).toBe('speed');
+    const none = parseSurfaceFile(surfaceBytes([[0, 0, 0, 1, 0, 0, 0, 1, 0]], []));
+    if (typeof none === 'string') throw new Error(none);
+    expect(surfaceFieldOf(none, null)).toBeNull();
+  });
+
+  it('colours each triangle by its value in scene units, and a triangle with no value grey', () => {
+    const cp = surfaceFieldOf(file, 'cp');
+    if (cp === null) throw new Error('no cp');
+    const soup = surfaceSoup(file, cp, { min: -1, max: 1 }, 1000);
+    expect([...soup.positions.slice(0, 6)]).toEqual([0, 0, 0, 1000, 0, 0]);
+    expect(soup.positions[11]).toBe(1000);
+    expect([...soup.colors.slice(9, 12)]).toEqual([0.5, 0.5, 0.5]);
+    const first = [...soup.colors.slice(0, 3)];
+    expect(first.every((channel) => channel >= 0 && channel <= 1)).toBe(true);
+    expect([...soup.colors.slice(3, 6)]).toEqual(first);
   });
 });

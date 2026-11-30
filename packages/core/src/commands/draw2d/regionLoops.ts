@@ -59,7 +59,7 @@ function isOpenPiece(entity: Entity): boolean {
 }
 
 /** Offset of `entity` inside the plane of `frame` (in-plane x, y), or the reason it is not coplanar. */
-function offsetInFrame(entity: Entity, frame: WorkPlane): Vec2 | Refusal {
+export function offsetInFrame(entity: Entity, frame: WorkPlane): Vec2 | Refusal {
   if (([0, 1, 2] as const).some((k) => Math.abs(entity.rotation[k] - frame.rotation[k]) > 1e-9))
     return refuse(
       'REGION_PLANE_MISMATCH',

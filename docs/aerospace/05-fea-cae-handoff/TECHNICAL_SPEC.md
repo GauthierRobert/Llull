@@ -679,7 +679,19 @@ Forces on edges / points are split equally over the target nodes (faces: area-co
 (temperature: element interpolation). Case lengths are in document units, loads in the case unit system. The FE tools run synchronously in the
 server process (no ticket cancel yet).
 
-**Not built (05 backlog):** beams, `*DISTRIBUTING COUPLING` for CalculiX, `.llullz` result bundling (shells, plane stress, midsurface, defeature,
+**`.llullz` result bundling (built, `server/src/fea/resultsBundle.ts`, tests `server/tests/resultsBundle.test.ts`).** `llull pack OUT.llullz [--doc FILE]
+[--fea-store DIR] [--max-bytes N] [--max-entries N]` ("Save with results") writes a STORED zip with fixed order and timestamps, so the same document and cache give the
+same bytes: `llullz.json` (canonical manifest: format `llullz`, version 1, document sha256 / size, per artifact hash / kind / entry size / entry sha256, and the `missing`
+hashes), `document.llull` (the saved file byte for byte) and `artifacts/<hash>.json.gz` (gzip of the canonical artifact text; the name is the content hash). The artifacts
+are the cache entries the document names under `meshHash`, `resultsHash`, `fieldHash`, `artifactHash` (incl. `fieldRefs[]`), re-hashed on the way in; one the cache lacks is
+reported in `missing` (the save still succeeds, the results read as missing there too). `llull unpack X.llullz [--to FILE] [--force] [--fea-store DIR]` verifies the
+whole archive before writing anything (structural zip check, closed entry set, manifest, entry sha256, canonical text hash == name), puts the artifacts into the cache
+(`$LLULL_FEA_CACHE`, unknown kinds and artifacts the document does not reference refused) and writes the `.llull` as saved (atomically, `--force` keeps a `.bak`). Refusals: `LLZ_CHECKSUM` (names the tampered artifact), `LLZ_INVALID`, `LLZ_TOO_LARGE` (default 1 GiB),
+`LLZ_TOO_MANY_ENTRIES` (default 4096), `LLZ_EXPANSION` (more than 100x or past the byte cap once inflated), `LLZ_EXISTS`, `LLZ_DOCUMENT_UNREADABLE`. A `.llullz` target
+(or `--with-results`) selects it; `.zip` stays the point-cloud pack. Not built: the desktop File menu entry (the desktop session binds one document path and lock; the
+CLI is the route), CFD artifacts held in `cfd/fileStore` (separate store). Input-hash-keyed results (`<key>.ref` aliases: the mapped temperature field, the fatigue field) are not bundled and a manifest carrying `aliases` is refused (a planted alias would poison the cache); the receiving machine recomputes them (`fatigue_field`, temperature mapping). Artifacts are validated at kind level only (no per-kind shape validators): the sender's document is the trust boundary. A disk or permission error while restoring is `LLZ_WRITE_FAILED` (restored artifacts may remain: content-addressed, harmless). The archive is the same bytes per Node/zlib build (the gzip header OS byte is fixed, the deflate stream is the zlib build's); hashes are found by key name over the whole document, a lookalike key only lands in `missing`. Open holds the archive and its entries in memory (about twice the file, cap 1 GiB) plus one inflated artifact; inflating stops at the byte / 100x ratio cap.
+
+**Not built (05 backlog):** beams, `*DISTRIBUTING COUPLING` for CalculiX (shells, plane stress, midsurface, defeature,
 composite shells and the UI panels are built in FEA-REST part 3; BDF, OP2, VTU, `set_result_view`, `fea_import_results`, `fea_result_field` and the face map in part 2, below). Modal, buckling,
 `dispose_margin`, `hand_check`, moment loads, area-consistent forces and a Verdict subset (the metrics listed under "Verdict quality" below) are built (FEA-REST part 1, below).
 
@@ -839,7 +851,7 @@ what is verified is stated per item.
 - **Other part-1 review follow-ups** (`fix(cae)` commit): six-component ccx mass tables with a warning for unreadable ones (layout still unconfirmed against a real run),
   `fractionOfExtractedSum` instead of "of the model mass", force weights only when every target node is a face node, a `-1 Hz` lower bound for supportless modal cases,
   `set_margin_band`, `inputHash` in the signed disposition payload, a bounding-box note on `FEA_MESH_ADEQUACY`, element-type guard in `meshQuality`.
-- **Not done:** large-field BDF, `*DISTRIBUTING COUPLING`, Netgen, foreign-mesh review-only imports, double-precision OP2, OP2 shell / hex stresses, `.llullz` result bundling, UI panels (part 3).
+- **Not done:** large-field BDF, `*DISTRIBUTING COUPLING`, Netgen, foreign-mesh review-only imports, double-precision OP2, OP2 shell / hex stresses, UI panels (part 3).
 
 **FEA-REST part 3 (2026-10-20): M6 shells, plane stress, composites, M4 leftovers, UI, part-2 review fixes.** No mesher, CalculiX, Nastran or Python on the dev
 machine: every deck is proven by text tests, every reader by hand-built fixtures, and the Python side (`server/python/llull_shell.py`, the `llull_mesh.py`
@@ -937,7 +949,7 @@ changes) was **not run or even compiled**. Real-tool tests skip with a logged re
   `tests/component/AnalysisRest.test.tsx`. Not run anywhere: a real shell / plane-stress / composite solve, the shell pressure signs, the expansion mapping on a real
   .frd, 2D meshing and defeaturing, PCOMP / MAT8 / CORD2R in Nastran.
 - **Not done:** beams (V2), cylinder pairing and mid-face extension / sewing, composites on non-planar parts, shell-solid coupling, pressure on plane-stress edges, plane
-  strain, chamfer detection, offsets of plain PSHELL in the BDF, sandwich cores, `*DISTRIBUTING COUPLING`, Netgen, large-field BDF, `.llullz` bundling.
+  strain, chamfer detection, offsets of plain PSHELL in the BDF, sandwich cores, `*DISTRIBUTING COUPLING`, Netgen, large-field BDF.
 
 **Ply-failure margins of composite shells (CMP-2, 2026-10-20).** `compute_margins` no longer leaves composite shells out. For a part whose idealization carries a
 laminate (`packages/domain-cae/src/margins/plyMargins.ts`), per load case and node group it gives ONE ROW PER PLY (criterion `ply_failure`, rowKey

@@ -79,6 +79,8 @@ export interface FlowJob {
   /** Binary STL of the flow surface, metres, case frame, triangles grouped per body. */
   readonly stl: Uint8Array;
   readonly triangles: number;
+  /** The case frame the STL is in (metres): world = x * frame.x + y * frame.y + z * frame.z. */
+  readonly frame: CaseFrame;
   readonly caseHash: string;
   readonly geometryHash: string;
   /** Name of the kernel that built the surface (the geometry hash depends on it). */
@@ -356,6 +358,7 @@ export function buildFlowJob(
       caseJson,
       stl: binaryStl(stage, order),
       triangles: count,
+      frame,
       caseHash: report.caseHash,
       geometryHash: report.geometryHash,
       kernel: kernel?.name ?? 'none',

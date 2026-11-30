@@ -1,10 +1,10 @@
 /** Dryden turbulence of a flight scenario (13 FLT M4, TR-FLT-04): spectrum against the analytic PSD, variance, determinism, the wind source. */
 import { describe, expect, it } from 'vitest';
 import type { FlightWind } from '@dynamics/flight/controlModel';
-import { drydenPsd, drydenSeries, TURBULENCE_STEP_S, type DrydenSpec } from '@dynamics/flight/turbulence';
+import { drydenPsd, drydenSeries, TURBULENCE_STEP_S, type TurbulenceSpec } from '@dynamics/flight/turbulence';
 import { isCalm, windAt, windSource } from '@dynamics/flight/wind';
 
-const spec: DrydenSpec = { sigmaMps: [2, 1.5, 1], lengthScaleM: [100, 60, 40], airspeedMps: 20, seed: 12345 };
+const spec: TurbulenceSpec = { sigmaMps: [2, 1.5, 1], lengthScaleM: [100, 60, 40], airspeedMps: 20, seed: 12345 };
 
 /** In-place radix-2 FFT. */
 function fft(re: Float64Array, im: Float64Array): void {

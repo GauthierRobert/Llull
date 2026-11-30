@@ -1,6 +1,7 @@
 // `document.materials` (swatch, name, density): create_material, assign_material to the selection.
 
 import React, { memo, useCallback, useMemo, useState } from 'react';
+import { selectedEntityIds } from '@core/model/instanceArray';
 import { classNames } from '@ui/classNames';
 import { useStore } from '@ui/store';
 import { useStableList } from '@ui/viewport/useStableByKey';
@@ -15,6 +16,7 @@ import { materialDraftOf } from '@ui/panels/materialRules';
 import { LabeledInput } from '@ui/panels/LabeledInput';
 import { parseNumber } from '@ui/numberText';
 import { significantNumber } from '@lib/compactNumber';
+import { MaterialSelectionSection } from '@ui/panels/materials/MaterialSelectionSection';
 import { MaterialLibrariesSection } from '@ui/panels/materials/MaterialLibrariesSection';
 import { MaterialRecordInspector } from '@ui/panels/materials/MaterialRecordInspector';
 
@@ -65,7 +67,8 @@ const MaterialRow = memo(function MaterialRow({
   };
 
   const handleAssign = (): void => {
-    const entityIds = useStore.getState().document.selection;
+    const { selection, entities } = useStore.getState().document;
+    const entityIds = selectedEntityIds(selection, entities);
     if (entityIds.length === 0) return;
     dispatch('assign_material', { materialName: material.name, entityIds });
   };
@@ -243,6 +246,7 @@ export function MaterialsPanel({ className }: { className?: string }): React.Rea
       )}
 
       <MaterialLibrariesSection onSelect={setActiveMaterialName} />
+      <MaterialSelectionSection />
       {activeMaterialName !== null && <MaterialRecordInspector key={activeMaterialName} materialName={activeMaterialName} />}
       <CreateMaterialForm />
     </aside>

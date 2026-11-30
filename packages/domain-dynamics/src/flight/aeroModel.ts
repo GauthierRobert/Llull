@@ -6,6 +6,7 @@
  */
 
 import type { Vec3 } from '@core/model/vectors';
+import type { PivotBody } from './pivotMass';
 
 /** Body axis the vehicle travels along (the air comes from the opposite side). */
 export type ForwardAxis = '+x' | '-x' | '+y' | '-y';
@@ -18,6 +19,20 @@ export interface AeroTable {
   readonly cd: readonly (readonly number[])[];
   /** Pitching moment about the moment centre, nose-up positive. */
   readonly cm: readonly (readonly number[])[];
+}
+
+/**
+ * Post-stall continuation of a surface beyond the stalled table edges (Viterna–Corrigan flat plate, see postStall.ts).
+ * @invariant cdMax > 0; a non-null stall angle equals the table's last (positive, < 90) or first (negative, > -90) angle of attack
+ */
+export interface PostStall {
+  readonly model: 'viterna-corrigan';
+  /** Flat-plate drag coefficient at 90°. */
+  readonly cdMax: number;
+  /** Where cdMax came from: the caller, or Viterna's 1.11 + 0.018 AR fit on the surface's aspect ratio refSpanM² / refAreaM2. */
+  readonly cdMaxSource: 'given' | 'viterna-aspect-ratio';
+  /** Stall angles [negative, positive], deg; null = that side did not stall inside the sweep (held at the table edge as before). */
+  readonly stallAlphaDeg: readonly [number | null, number | null];
 }
 
 /**
@@ -41,6 +56,8 @@ export interface AeroSurface {
   /** Angle-of-attack range the table is valid in (the stall bound when a clMax was given), deg. */
   readonly validAlphaDeg: readonly [number, number];
   readonly profileDrag: { readonly cd0: number; readonly clMax: number | null; readonly source: string | null };
+  /** Absent = no post-stall model (coefficients held at the table edge). */
+  readonly postStall?: PostStall;
   readonly provenance: 'vlm+polar';
   /** True unless the profile drag came from a stated source. */
   readonly unverified: boolean;
@@ -51,6 +68,8 @@ export interface AeroSurface {
     /** Angle at t = 0 unless a set-point at 0 names one, deg. */
     readonly neutralDeg: number;
   } | null;
+  /** Mass of the pivoting wing (set_pivot_wing_mass, FLT-D50): absent = the wing's mass does not follow the pivot and no hinge load is computed. */
+  readonly pivotBody?: PivotBody;
   /** Hash of the generation inputs and of the body design the table was made on (see aeroDesignHash). */
   readonly inputsHash: string;
   readonly designHash: string;

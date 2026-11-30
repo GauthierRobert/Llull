@@ -284,5 +284,11 @@ export function replayHistory(
   }
   // Slices an installed plugin owns as document input state (the PLM record, ...) are re-attached AFTER the steps: carried through them, a release
   // lock would see every regenerated step as an edit of the locked definition.
-  return documentExtensions().reduce((next, extension) => extension.carry?.(base, next) ?? next, withCarriedPmi(doc, base));
+  return carriedThroughSteps(base, doc, history);
+}
+
+/** `doc` with the slices the plugins carry re-attached from `base` (their signed records only while the step that wrote them is live, SIG-REPLAY). */
+function carriedThroughSteps(base: CadDocument, doc: CadDocument, history: readonly FeatureStep[]): CadDocument {
+  const live = liveStepKeys(history);
+  return documentExtensions().reduce((next, extension) => extension.carry?.(base, next, live) ?? next, withCarriedPmi(doc, base));
 }

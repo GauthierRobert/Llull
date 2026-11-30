@@ -19,7 +19,7 @@ import {
 } from './powerChain';
 import type { FlightBattery, FlightPowertrain } from './powerModel';
 import { maxOf } from '@lib/arrayExtrema';
-import { thermalParams, type ThermalParams } from '../sim/actuators/thermal';
+import { DEFAULT_MOTOR_AMBIENT_C, thermalParams, type ThermalParams } from '../sim/actuators/thermal';
 
 /** A powertrain compiled for one run. */
 export interface PowerRuntime {
@@ -36,7 +36,6 @@ export interface PowerRuntime {
 }
 
 /** Ambient of the motor thermal network unless the powertrain gives one, C (the datasheet reference temperature). */
-export const DEFAULT_MOTOR_AMBIENT_C = 25;
 
 /**
  * The defaulted inputs of a powertrain as a run reads them: its stored `defaulted`, plus `motorAmbientC` when the motor carries thermal data and no

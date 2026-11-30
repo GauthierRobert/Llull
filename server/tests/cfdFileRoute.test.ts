@@ -12,8 +12,7 @@ const cacheDir = vi.hoisted(() => {
 });
 
 import { app } from '../src/index';
-import { cfdFileStore } from '../src/cfd/fileStore';
-import { MAX_CFD_FILE_BYTES } from '../src/cfdFileRoutes';
+import { cfdFileStore, MAX_CFD_FILE_BYTES } from '../src/cfd/fileStore';
 import { defaultFeArtifactStore } from '../src/fea/artifactStore';
 
 const TOKEN = 'secret-token';
@@ -99,6 +98,14 @@ describe('GET /cfd/file/:sha256', () => {
       .set(...auth);
     expect(res.status).toBe(415);
     expect(res.headers['content-type']).not.toContain('application/octet-stream');
+  });
+
+  it('serves a flow surface (LLSG) like a slice', async () => {
+    const bytes = Buffer.from([...Buffer.from('LLSG'), 1, 0, 0, 0]);
+    const res = await request(app)
+      .get(`/cfd/file/${store().put(bytes)}`)
+      .set(...auth);
+    expect(res.status).toBe(200);
   });
 
   it('refuses a file over the size cap before reading it', async () => {

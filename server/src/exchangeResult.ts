@@ -13,6 +13,7 @@ import type { ExchangeCommandResult } from '@protocol/exchangeTools';
 import type { ExchangeOptions } from './pythonExchange';
 import { isRecord } from '@lib/isRecord';
 import { runNativeTool } from './native/tools';
+import type { JobEvent } from './native/jobEvent';
 import { serverContext } from './fea/context';
 
 const AFFECTED_LINE = /^Affected entity ids: (.+)$/;
@@ -53,6 +54,7 @@ function exchangeDepsOf(exchange: ExchangeOptions, host: ExchangeHost): Exchange
     applyCommand: host.applyCommand,
     ...(host.signal !== undefined ? { signal: host.signal } : {}),
     ...(host.onProgress !== undefined ? { onProgress: host.onProgress } : {}),
+    ...(host.onJobEvent !== undefined ? { onJobEvent: host.onJobEvent } : {}),
     allowCodeExecution: exchange.allowCodeExecution,
     context: () => serverContext(),
   };
@@ -64,6 +66,8 @@ export interface ExchangeHost {
   readonly applyCommand: (name: string, params: unknown) => ExchangeCommandResult;
   /** One line per solver iteration of a native job (the CLI's `--progress`); absent on the server. */
   readonly onProgress?: (line: string) => void;
+  /** The same reports as structured events: `POST /exchange` publishes them to the live subscribers (`exchangeProgress.ts`). */
+  readonly onJobEvent?: (event: JobEvent) => void;
   /** The caller's cancellation (CLI Ctrl-C, a closed REST request): long native transports (cfd_solve, cfd queries) stop waiting on it. */
   readonly signal?: AbortSignal;
 }

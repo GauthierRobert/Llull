@@ -56,6 +56,13 @@ export interface ProjectInfo {
   date: string;
 }
 
+/** Stored appearance of an element: an offline library entry, optionally tinted; resolved to a full `Appearance` when the solids are derived. */
+export interface ElementAppearance {
+  readonly libraryId: string;
+  /** `#rrggbb` replacing the base colour of the library entry. */
+  readonly color?: string;
+}
+
 interface ElementBase {
   readonly id: string;
   readonly category: BimCategory;
@@ -63,6 +70,8 @@ interface ElementBase {
   mark: string;
   /** Ids of the evaluated entities generated for this element. */
   entityIds: string[];
+  /** Visual override (`set_element_appearance`) resolved from the library onto every surface entity the element generates; never changes quantities or analysis. */
+  appearance?: ElementAppearance;
 }
 
 interface LevelElementBase extends ElementBase {
@@ -529,6 +538,14 @@ export interface RadialStairRun {
   to: Vec3;
 }
 
+/** The inputs of a winder that the resolved plates do not keep (document units); update_radial_stair re-resolves from them. */
+export interface RadialStairInputs {
+  going: number;
+  straightTreads: number;
+  winders: number;
+  walklineOffset?: number;
+}
+
 /**
  * A winder stair (a quarter turn whose corner is wedge treads) or a spiral stair (sector treads round a centre column) (06 STA §13.15). The
  * resolved geometry is stored: `plates` (every tread, riser i tops at i x riserHeight) and `runs` (sections of `profile`), so the element needs
@@ -551,6 +568,8 @@ export interface RadialStairElement extends LevelElementBase {
   runs: RadialStairRun[];
   /** Spiral only: the exact sector of every tread (radii in document units, angle in radians), for areas the chord polygons of `plates` underestimate. */
   sector?: { innerRadius: number; outerRadius: number; treadAngle: number };
+  /** Winder only (absent in files written before update_radial_stair): the generator inputs the plates do not keep. */
+  winder?: RadialStairInputs;
 }
 
 /** Generated assemblies (06 STA M6 platforms, M7 pipe racks). */

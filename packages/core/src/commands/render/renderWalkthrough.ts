@@ -87,7 +87,7 @@ export const renderWalkthrough = defineCommand({
     const digests: string[] = [];
     for (let i = 0; i < frames; i += 1) {
       const camera = walkthroughCameraAt(keyCameras, seconds, i / fps, params.path ?? 'linear');
-      const png = renderCameraPng(scene, camera, width, height, background, center, run?.pixels ?? rasterScenePixels, shading);
+      const png = renderCameraPng(scene, camera, width, height, background, center, run?.pixels ?? rasterScenePixels, { shading });
       files.push({ fileName: `frame-${String(i + 1).padStart(4, '0')}.png`, base64: uint8ArrayToBase64(png) });
       if (run === null) digests.push(sha256Hex(png));
     }

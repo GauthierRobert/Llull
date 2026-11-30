@@ -151,10 +151,10 @@ fn a_symmetry_face_halves_the_model_and_reports_whole_body_forces() {
     assert_eq!(mirrored["perBody"][0]["forceN"][1], 0.0);
     assert!(mirrored["notModelled"].as_array().unwrap().iter().any(|note| note.as_str().unwrap().starts_with("half model")));
     let memory = &mirrored["memory"];
-    assert_eq!(memory["cpuBytesPerCell"], 395);
+    assert_eq!(memory["cpuBytesPerCell"], 247);
     assert_eq!(memory["gpuBytesPerCell"], 204);
-    assert_eq!(memory["bytesPerCell"], 395);
-    assert_eq!(memory["bytes"].as_u64().unwrap(), 395 * mirrored["grid"]["cells"].as_u64().unwrap());
+    assert_eq!(memory["bytesPerCell"], 247);
+    assert_eq!(memory["bytes"].as_u64().unwrap(), 247 * mirrored["grid"]["cells"].as_u64().unwrap());
 }
 
 #[test]

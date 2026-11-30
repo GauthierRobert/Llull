@@ -9,6 +9,7 @@ import type { FeaHost, FeaToolResult } from '@protocol/index';
 import { isEvaluationFailure, fatigueFieldArtifact, fatigueFieldInput, FIELD_COMPONENTS, readFatigueField } from '@cae/index';
 import type { FeArtifactCache } from '../fea/artifactStore';
 import { feaFailure } from '../fea/feaCommon';
+import type { JobEvent } from './jobEvent';
 import { f64Bytes, f64Values, readOutput, withJobFolder, type ComputeRunner } from './computeJob';
 
 export const DEFAULT_NATIVE_TIMEOUT_S = 600;
@@ -22,6 +23,8 @@ export interface NativeDeps {
   readonly env?: NodeJS.ProcessEnv;
   /** One human-readable line per solver iteration (topology_solve; the CLI prints it with `--progress`). */
   readonly onProgress?: (line: string) => void;
+  /** The same reports as structured events (cfd_solve over POST /exchange: the backend publishes them to /live). */
+  readonly onJobEvent?: (event: JobEvent) => void;
 }
 
 export interface FatigueFieldOptions {

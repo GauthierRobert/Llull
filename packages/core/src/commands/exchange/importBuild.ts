@@ -1,7 +1,8 @@
 /** Creates what an exchange import planned (glTF, USD): components, bodies, instances, lights / cameras, groups, appearances, textures; one result for both readers. */
 
 import type { Appearance } from '../../model/appearance';
-import type { CadDocument, Component, Entity, EntityGroup } from '../../model/types';
+import { type CadDocument, type Component, DEFAULT_LAYER_ID, type Entity, type EntityGroup } from '../../model/types';
+import type { InstanceArray } from '../../model/instanceArray';
 import type { CommandResult } from '../types';
 import { nextId } from '../../lib/id';
 import { changed } from '../noop';
@@ -10,6 +11,7 @@ import { withEntities } from '../entity/entityOps';
 import { instanceEntity } from '../assembly/assemblies';
 import type { StoredTextures } from './exchangeTextures';
 import type { MaterialSpec, MaterialWarning, PlannedBody, PlannedComponent, ScenePlan } from './importPlan';
+import { packedInstanceArray } from '../instanceArray/packedArray';
 import { cameraEntity, lightEntity } from './sceneObjects';
 
 /** `appearance` of every material spec (texture placeholders resolved to document texture ids; a texture that was not stored is dropped). */
@@ -110,12 +112,27 @@ export function buildImport(doc: CadDocument, plan: ScenePlan, stored: StoredTex
     }
   }
   const groups = groupsOf(plan, placementIds);
+  const arrays: Record<string, InstanceArray> = {};
+  for (const planned of plan.arrays ?? []) {
+    const array = packedInstanceArray({
+      name: planned.name,
+      componentId: ids.get(planned.component) ?? '',
+      layerId: DEFAULT_LAYER_ID,
+      color: planned.component.bodies[0]?.color ?? '#9aa5b1',
+      scale: planned.scale,
+      table: planned.table,
+    });
+    arrays[array.id] = array;
+  }
+  const arrayList = Object.values(arrays);
+  const arrayMembers = arrayList.reduce((sum, array) => sum + array.count, 0);
   const bodyCount = plan.placements.filter((placement) => placement.kind === 'body').length;
   const instanceCount = plan.placements.length - bodyCount;
   const skipped = plan.skippedPrimitives + plan.skippedInstances;
   const withGroups: CadDocument = {
     ...withEntities(doc, created),
     components,
+    ...(arrayList.length > 0 ? { instanceArrays: { ...doc.instanceArrays, ...arrays } } : {}),
     ...(stored.appearance !== undefined ? { appearance: stored.appearance } : {}),
     groups: { ...doc.groups, ...Object.fromEntries(groups.map((group) => [group.id, group])) },
   };
@@ -129,15 +146,17 @@ export function buildImport(doc: CadDocument, plan: ScenePlan, stored: StoredTex
     withGroups,
     `Imported ${label}: ${bodyCount} mesh entit${bodyCount === 1 ? 'y' : 'ies'}, ${instanceCount} instance${instanceCount === 1 ? '' : 's'} of ` +
       `${plan.components.length} component${plan.components.length === 1 ? '' : 's'} (${plan.triangleCount} triangles)` +
+      `${arrayList.length > 0 ? `, ${arrayList.length} instance array(s) of ${arrayMembers} member(s) (${arrayList.map((a) => a.id).join(', ')})` : ''}` +
       `${extras.length > 0 ? `, ${extras.join(', ')}` : ''}` +
       `${skipped > 0 ? `; skipped ${plan.skippedPrimitives} non-triangle primitive(s) and ${plan.skippedInstances} zero-scale instance(s)` : ''}.` +
       warnings.map((w) => ` Warning ${w.code}: ${w.message}.`).join(''),
     [...created.map((entity) => entity.id), ...groups.map((group) => group.id)],
   );
   const usedAppearances = new Set(
-    plan.placements
-      .flatMap((p) => (p.kind === 'body' ? [p.body.material] : p.component.bodies.map((b) => b.material)))
-      .filter((m) => m !== null),
+    [
+      ...plan.placements.flatMap((p) => (p.kind === 'body' ? [p.body.material] : p.component.bodies.map((b) => b.material))),
+      ...(plan.arrays ?? []).flatMap((a) => a.component.bodies.map((b) => b.material)),
+    ].filter((m) => m !== null),
   );
   return {
     ...result,
@@ -148,6 +167,7 @@ export function buildImport(doc: CadDocument, plan: ScenePlan, stored: StoredTex
       triangles: plan.triangleCount,
       skippedPrimitives: plan.skippedPrimitives,
       skippedInstances: plan.skippedInstances,
+      ...(arrayList.length > 0 ? { instanceArrays: arrayList.map((a) => a.id), arrayInstances: arrayMembers } : {}),
       ...(groups.length > 0 ? { groups: groups.length } : {}),
       ...(usedAppearances.size > 0 ? { appearances: usedAppearances.size } : {}),
       ...(textureCount > 0 ? { textures: textureCount } : {}),

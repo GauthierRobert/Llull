@@ -75,23 +75,40 @@ export interface ExplicitContact {
   readonly penaltyScale: NamedValue;
 }
 
-/** Quantities a time history records, per kind (the Radioss /TH/NODE, /TH/PART and /TH/RWALL families). */
+/** Part quantities of a part meshed as shells only: fibre extremes and the larger principal resultants over its shells. */
+export const SHELL_PART_QUANTITIES = ['von_mises_max', 'plastic_strain_max', 'membrane_resultant_max', 'bending_moment_max'] as const;
+
+/** Per-element quantities of a shell part (kind element; element local axes): per listed shell, N11 N22 N12 / M11 M22 M12 per unit width, von Mises (skin, points, skin) and plastic strain at the thickness points. */
+const ELEMENT_QUANTITIES = ['membrane_force', 'bending_moment', 'von_mises', 'plastic_strain'] as const;
+
+/** Most shells one element history may list. */
+export const MAX_HISTORY_ELEMENTS = 16;
+
+/** Quantities a time history records, per kind (the Radioss /TH/NODE, /TH/PART and /TH/RWALL families, and per-contact series). */
 export const TIME_HISTORY_QUANTITIES = {
   node: ['displacement', 'velocity', 'acceleration'],
-  part: ['internal_energy', 'kinetic_energy', 'momentum', 'mass'],
+  part: ['internal_energy', 'kinetic_energy', 'momentum', 'mass', ...SHELL_PART_QUANTITIES],
+  element: ELEMENT_QUANTITIES,
   rigid_wall: ['normal_force', 'normal_impulse', 'energy'],
+  contact: ['normal_force', 'normal_impulse', 'energy'],
 } as const;
 
 export type ExplicitTimeHistoryKind = keyof typeof TIME_HISTORY_QUANTITIES;
 
-/** Requested time history (TR-EXP-10 /TH/*): nodes, a part or a rigid wall, written at its own interval or the case history interval. */
+/** Requested time history (TR-EXP-10 /TH/*): nodes, a part, shells of a part, a rigid wall or a contact, written at its own interval or the case history interval. */
 export interface ExplicitTimeHistory {
   readonly name: string;
   readonly kind: ExplicitTimeHistoryKind;
-  /** node: the part and near points / faces (document units); part: `entityId` only; rigid_wall: absent. */
+  /** node: the part and near points / faces (document units); part: `entityId` only; element: `entityId` and, instead of `elementIds`, `pointsNear` (the shell with the nearest centroid to each point); rigid_wall: absent. */
   readonly target?: ExplicitMotionTarget;
+  /** element (alternative to `target.pointsNear`): 0-based shell indices `i + nu * j` of the part `target.entityId` (grid `[nu, nv]`, i along u, j along v, ascending from the box minimum); 1 to `MAX_HISTORY_ELEMENTS`, no repeats. */
+  readonly elementIds?: readonly number[];
+  /** element with `elementIds`: the shell grid `[nu, nv]` of the part when requested (a later change of the mesh refuses the job build). */
+  readonly grid?: readonly [number, number];
   /** rigid_wall: id `rw-<step>.<k>` of a wall of the case. */
   readonly wallId?: string;
+  /** contact: id `ct-<step>.<k>` of a contact of the case. */
+  readonly contactId?: string;
   /** Subset of `TIME_HISTORY_QUANTITIES[kind]`, in request order, no repeats. */
   readonly quantities: readonly string[];
   /** Seconds; absent = the case `historyIntervalS`. */
@@ -130,6 +147,10 @@ export interface ExplicitSpec {
   readonly timeHistoryOrder?: readonly string[];
   /** Parts meshed as Belytschko–Tsay shells (thin boxes: mid-surface, thickness = the smallest dimension), by entity id (RS-8c). */
   readonly shells?: Readonly<Record<string, { readonly points: number }>>;
+  /** Shell options (RS-PHY19, `set_explicit_controls`); absent = the solver default (warping on, thickness change off, rounded edges off). */
+  readonly shellWarping?: boolean;
+  readonly shellThicknessChange?: boolean;
+  readonly shellRoundedEdges?: boolean;
   readonly results?: ExplicitResultsSummary;
 }
 
@@ -170,7 +191,7 @@ export interface ExplicitHistorySeries {
   readonly id: string;
   readonly name: string;
   readonly quantity: string;
-  readonly components: 1 | 3;
+  readonly components: number;
   readonly unit: string;
   /** Sample times, s: exact multiples of the request interval. */
   readonly t: readonly number[];
@@ -203,6 +224,8 @@ export interface FeExplicitArtifact {
   /** Element temperature, K (adiabatic heating; the initial temperature without it). */
   readonly temperature: readonly number[];
   readonly centroids: readonly number[];
+  /** Final / initial thickness per shell part (only from a run with `shellThicknessChange` on a model with shells). */
+  readonly shellThickness?: Readonly<Record<string, ExplicitShellThickness>>;
   /** Series of the requested time histories the solver recorded (absent without a request or from a binary that does not record them). */
   readonly histories?: readonly ExplicitHistorySeries[];
 }
@@ -227,6 +250,13 @@ export interface ExplicitHistorySummary {
     /** Largest absolute value over all samples and components. */
     readonly peakAbs: number;
   }[];
+}
+
+/** Thickness ratio t / t0 over the shells of one part at the end of a run with shell thickness change. */
+export interface ExplicitShellThickness {
+  readonly shells: number;
+  readonly minRatio: number;
+  readonly maxRatio: number;
 }
 
 export interface ExplicitResultsSummary {
@@ -262,6 +292,8 @@ export interface ExplicitResultsSummary {
   /** Hottest element, K (RS-8 adiabatic heating). */
   readonly maxTemperature: ExplicitExtreme;
   readonly failedElements: number;
+  /** Final / initial thickness per shell part (a run with `shellThicknessChange` only). */
+  readonly shellThickness?: Readonly<Record<string, ExplicitShellThickness>>;
   /** Per requested time history id; absent when none was requested. */
   readonly histories?: Readonly<Record<string, ExplicitHistorySummary>>;
   readonly walls: Readonly<Record<string, { readonly peakForce: number; readonly impulse: number; readonly forceUnit: string }>>;

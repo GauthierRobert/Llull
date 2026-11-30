@@ -7,15 +7,21 @@
 import type { CommandOutcome } from '@protocol/restProtocol';
 import { runExchangeTool, type ExchangeHost } from './exchangeResult';
 import { applyCommand } from './commandBus';
+import type { JobEvent } from './native/jobEvent';
 import { getLiveDoc } from './liveDocument';
 import type { ExchangeOptions } from './pythonExchange';
 import type { LiveCommandSource } from '@protocol/liveSync';
 
 /** The live document + the command bus (undo, live sync events tagged with `source`). */
-const liveHost = (source: LiveCommandSource, signal: AbortSignal | undefined): ExchangeHost => ({
+const liveHost = (
+  source: LiveCommandSource,
+  signal: AbortSignal | undefined,
+  onJobEvent: ((event: JobEvent) => void) | undefined,
+): ExchangeHost => ({
   getDoc: getLiveDoc,
   applyCommand: (commandName, commandParams) => applyCommand(commandName, commandParams, undefined, source),
   ...(signal !== undefined ? { signal } : {}),
+  ...(onJobEvent !== undefined ? { onJobEvent } : {}),
 });
 
 /** Run an exchange tool against the live document, answered in the command-bus shape (REST `POST /exchange`). */
@@ -25,6 +31,7 @@ export function runLiveExchangeTool(
   exchange: ExchangeOptions,
   source: LiveCommandSource,
   signal?: AbortSignal,
+  onJobEvent?: (event: JobEvent) => void,
 ): Promise<CommandOutcome | null> {
-  return runExchangeTool(name, params, exchange, liveHost(source, signal));
+  return runExchangeTool(name, params, exchange, liveHost(source, signal, onJobEvent));
 }

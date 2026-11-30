@@ -64,7 +64,7 @@ Flags
 Exit codes: 0 ok · 1 the command failed, a plan step failed, or a change command changed
 nothing · 2 bad usage or unreadable input
 
-More: llull help native | plm | fuzz   (vault is under plm)`;
+More: llull help native | plm | fuzz | sitl   (vault is under plm)`;
 
 const NATIVE = `Native solvers and file tools (run where the document lives: --doc, --app, --server)
   fea_mesh analysisId=ID      mesh an FE analysis (Netgen) and record it; needs llull-mesh
@@ -94,6 +94,8 @@ const NATIVE = `Native solvers and file tools (run where the document lives: --d
   cfd_slice caseId=ID origin='[x,y,z]' normal='[0,1,0]'   [field=speed|p|cp|ux|uy|uz spacingM=… extentM=…] plane patch -> LLSL file
   cfd_streamlines caseId=ID rake='{"kind":"line","start":[…],"end":[…],"count":32}'   [direction=both device=auto|gpu|cpu stepM maxLengthM
                               maxSteps] RK4 streamlines (GPU f32 or CPU f64 deterministic) -> LLST file; queries refuse stale / untrusted results
+  cfd_surface caseId=ID       the stored flow surface (Cp / speed per triangle) of the recorded result -> LLSG file (data.file.sha256), read-only;
+                              colour the body: render_view overlay=cfd overlayOptions='{"cfd":{"caseId":"ID","surfaceFile":"<sha256>","surfaceField":"cp"}}'
   cfd_render caseId=ID slice='{"origin":[…],"normal":[…],"field":"speed"}' streamlines='{"rake":{…}}' [render_view params: view width height …]
                               render_view with the recorded flow drawn over it (slice colour patch and / or speed-coloured streamlines, legend),
                               projected with the render camera, not depth-tested; --save view.png; refused without a current result
@@ -113,6 +115,8 @@ const NATIVE = `Native solvers and file tools (run where the document lives: --d
                               (influence + dense LU, faer; up to 20000 panels)  [timeoutS=600 verify=true]
   pack OUT.zip [--doc FILE] [--with-scans]   the document + the point-cloud assets it references as one zip (pack and go);
                               unpack ARCHIVE.zip [--to FILE] [--store DIR] [--force]  installs the assets on this machine (sha256 checked)
+  pack OUT.llullz [--doc FILE] [--with-results] [--fea-store DIR] [--max-bytes N] [--max-entries N]   "Save with results": the document + the FE / CFD result artifacts it references (content-hash
+                              verified, deterministic zip); unpack X.llullz [--to FILE] [--force] restores them into $LLULL_FEA_CACHE and writes the .llull
   scan import FILE [sourceUnit=mm columns=xyzi …]   point cloud (E57 / LAS / LAZ / PLY / XYZ / PTS / CSV) -> native llull-compute octree
                               asset in $LLULL_SCAN_CACHE (~/.llull/cache/pointcloud); prints assetKey; then attach_point_cloud
                               assetKey=KEY. scan list = the stored assets. Toolset scan (llull list scan)
@@ -161,11 +165,23 @@ Robustness fuzz (local kernel; seeded designs on a 2.5 mm grid, checked after ev
                               one seed step by step; --minimise delta-debugs the steps to a minimal failing
                               build_project plan (printed, or written to FILE; replay with llull run FILE)`;
 
-const TOPICS: Readonly<Record<string, string>> = { native: NATIVE, plm: PLM, vault: PLM, fuzz: FUZZ };
+const SITL = `ArduPilot JSON SITL (13 FLT M6): the flight model of --doc as ArduPilot's physics backend, UDP loopback only
+  sitl ardupilot [--scenario ID] [--body ID] [--rotors r1,r2,..] [--max-rpm N] [--port 9002] [--ground-z M | --no-ground]
+                              [--ground-friction MU] [--rolling C] [--slope-deg D [--downhill-deg D]] [--wind-ned N,E,D]
+                              [--quaternion] [--frames N] [--idle-s S] [--start-s S]
+                              rotors = servo outputs 1..N in the order given (default: rotor ids sorted); PWM 1000..2000 = 0..max rpm;
+                              prints the hover PWM per output.
+                              Battery sag: an add_battery + add_flight_powertrain document caps the rotor speed at what the sagging pack
+                              voltage sustains and reports "battery" (V, A). Wind: the scenario's wind (steady, gusts, seeded Dryden / von
+                              Karman turbulence), --wind-ned replaces the steady part; reports "velocity_wind". Ground: Coulomb friction
+                              (--ground-friction, default 0.6, static = kinetic) holds the vehicle on a plane, flat or sloped (--slope-deg, --downhill-deg); --rolling C (default 0) is extra resistance while it moves. Copter only: no airspeed is sent. Frames: north = +Y rotated by the site north angle, Z up; body FLU <-> NED / FRD.
+                              Run ArduPilot with: sim_vehicle.py -v ArduCopter --model JSON  (docs/aerospace/13-flight-dynamics/SITL.md)`;
+
+const TOPICS: Readonly<Record<string, string>> = { native: NATIVE, plm: PLM, vault: PLM, fuzz: FUZZ, sitl: SITL };
 
 /** The help text of one topic, or null for an unknown name. */
 export function helpTopic(name: string): string | null {
   return TOPICS[name] ?? null;
 }
 
-export const HELP_TOPICS: readonly string[] = ['native', 'plm', 'fuzz'];
+export const HELP_TOPICS: readonly string[] = ['native', 'plm', 'fuzz', 'sitl'];

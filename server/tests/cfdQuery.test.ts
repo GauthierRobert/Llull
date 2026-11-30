@@ -137,6 +137,10 @@ describe('cfd_slice and cfd_streamlines', () => {
     expect(job.slice).toMatchObject({ field: 'p', spacingM: 0.125, dynamicPressurePa: 0.5 });
     expect(result.data).toMatchObject({ file: { sha256: sha(file), bytes: file.length, format: 'LLSL' } });
     expect(cfdFileStore(store.directory).get(sha(file))?.equals(file)).toBe(true);
+    // the stored file is bound to the result it was sampled from and to the transport (render_view overlay cfd checks both)
+    const owners = cfdFileStore(store.directory).owners(sha(file));
+    expect(owners).toHaveLength(1);
+    expect(owners[0]).toEqual({ kind: 'slice', resultsHash: host.getDoc().cfd?.results['re100']?.resultsHash });
   });
 
   it('traces streamlines, passes the job warnings on and stores the polylines', async () => {

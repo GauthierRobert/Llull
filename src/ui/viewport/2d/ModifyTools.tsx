@@ -38,15 +38,15 @@ function phaseHint(tool: ModifyToolKind, phase: ModifyToolPhase): string | null 
     case 'explode':
       return 'Click a polyline to explode.';
     case 'offset':
-      if (phase === 'pick-entity') return 'Click an entity to offset.';
+      if (phase === 'pick-entity') return 'Click an entity to offset (Shift-click adds more, Enter continues).';
       if (phase === 'enter-value') return 'Enter offset distance, then press Enter.';
       return null;
     case 'trim':
-      if (phase === 'pick-entity') return 'Click the line to trim.';
+      if (phase === 'pick-entity') return 'Click the line to trim (Shift-click adds more, Enter continues).';
       if (phase === 'pick-boundary') return 'Click the boundary line.';
       return null;
     case 'extend':
-      if (phase === 'pick-entity') return 'Click the line to extend.';
+      if (phase === 'pick-entity') return 'Click the line to extend (Shift-click adds more, Enter continues).';
       if (phase === 'pick-boundary') return 'Click the boundary line.';
       return null;
     case 'fillet':

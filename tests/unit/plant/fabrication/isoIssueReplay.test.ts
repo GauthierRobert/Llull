@@ -165,12 +165,12 @@ describe('a recorded confirmation never issues content no human signed', () => {
 });
 
 describe('undo and removal', () => {
-  it('undo is the previous document: no issue; deleting the issue step leaves the ledger inert and a replay does not resurrect it', () => {
+  it('undo is the previous document: no issue; deleting the issue step drops its ledger entry (SIG-REPLAY) and a replay does not resurrect it', () => {
     const doc = issued();
     const step = stepOf(doc, 'issue_isometric');
     const deleted = execute(doc, 'delete_step', { stepId: step?.id as string }, ctx).document;
     expect(issuesOf(deleted)).toEqual([]);
-    expect(deleted.plant?.fabrication?.issueLedger).toHaveLength(1);
+    expect(deleted.plant?.fabrication?.issueLedger ?? []).toHaveLength(0);
     const replayed = execute(deleted, 'replay_history', {}).document;
     expect(issuesOf(replayed)).toEqual([]);
     expect(reviewRequired(replayed)).toBe(true);

@@ -1,5 +1,6 @@
 /** Transform commands — rotate, scale, mirror, array_linear, array_polar. Each is a pure function over the document (no mutations). */
 
+import { followsReferencesNote } from '../draw2d/dimensionRemap';
 import type { CadDocument, Entity, MeshSolidEntity, Vec3 } from '../../model/types';
 import type { CommandResult } from '../types';
 import { currentContext } from '../context';
@@ -75,7 +76,7 @@ export const rotateEntity = defineCommand({
       const rotation = add3(target.rotation, delta);
       return changed(
         replaceEntity(doc, { ...target, rotation }),
-        `Rotated ${id} by [${delta.join(', ')}] rad; new rotation [${rotation.join(', ')}].`,
+        `Rotated ${id} by [${delta.join(', ')}] rad; new rotation [${rotation.join(', ')}].${followsReferencesNote(doc, [id])}`,
         [id],
       );
     }
@@ -91,7 +92,7 @@ export const rotateEntity = defineCommand({
     const fmt = (v: readonly number[]): string => v.map((c) => +c.toFixed(6)).join(', ');
     return changed(
       replaceEntity(doc, { ...target, position, rotation }),
-      `Rotated ${id} by [${delta.join(', ')}] rad about [${fmt(center)}]; new position [${fmt(position)}], rotation [${fmt(rotation)}].`,
+      `Rotated ${id} by [${delta.join(', ')}] rad about [${fmt(center)}]; new position [${fmt(position)}], rotation [${fmt(rotation)}].${followsReferencesNote(doc, [id])}`,
       [id],
     );
   },

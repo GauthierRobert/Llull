@@ -1,5 +1,7 @@
 /** Structural validation of a loaded building model (persistence boundary). */
 
+import { isHexColor } from '@lib/isHexColor';
+import { libraryAppearance } from '@core/model/appearanceLibrary';
 import { isStringArray } from '@lib/isStringArray';
 import { isFiniteNumber, isPositiveNumber } from '@lib/isFiniteNumber';
 import { isVec3 } from '@lib/vec3';
@@ -160,8 +162,20 @@ function openingHostErrors(key: string, element: Elements, elements: Elements): 
     : [`building element ${key}: hostId '${hostId}' is not a wall`];
 }
 
+/** A stored appearance is `{ libraryId: <known library id>, color?: "#rrggbb" }` and nothing else (no channels or texture references). */
+function appearanceErrors(key: string, appearance: unknown): string[] {
+  if (appearance === undefined) return [];
+  const valid =
+    isRecord(appearance) &&
+    Object.keys(appearance).every((field) => field === 'libraryId' || field === 'color') &&
+    typeof appearance['libraryId'] === 'string' &&
+    libraryAppearance(appearance['libraryId']) !== undefined &&
+    (appearance['color'] === undefined || (typeof appearance['color'] === 'string' && isHexColor(appearance['color'])));
+  return valid ? [] : [`building element ${key}: appearance must be { libraryId: a library appearance id, color?: "#rrggbb" }`];
+}
+
 function baseFieldErrors(key: string, category: string, element: Elements): string[] {
-  const errors: string[] = [];
+  const errors: string[] = appearanceErrors(key, element['appearance']);
   if (element['id'] !== key) errors.push(`building element ${key}: id does not match its key`);
   if (typeof element['mark'] !== 'string') errors.push(`building element ${key}: mark must be a string`);
   if (!isStringArray(element['entityIds'])) errors.push(`building element ${key}: entityIds must be a string array`);

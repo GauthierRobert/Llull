@@ -1,12 +1,11 @@
 /** dispose_thermal_limit: human-gated acceptance of a FAIL / MARGINAL temperature-limit row (PHY-03 FR-THM-23, AF-34). */
 
 import { defineCommand, z } from '@core/commands/schema';
-import { changed } from '@core/commands/noop';
+import { changed, notReapplied } from '@core/commands/noop';
 import type { CommandResult } from '@core/commands/types';
 import { DOCUMENT_UNIDENTIFIED_TEXT, documentIdentity } from '@core/model/documentUid';
 import { isRecordedConfirmation } from '@lib/withoutConfirmations';
 import { keptDisposition, replayedWithoutEntry, verifiedSigner, withDispositionLedgered } from '../shared/dispositionLedger';
-import { notReapplied } from '../shared/signedGate';
 import { analysisIdSchema } from '../shared/schemas';
 import { isProblem, thermalCaseOf, withThermal } from './access';
 import { refuseThermal } from './codes';

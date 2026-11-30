@@ -6,6 +6,7 @@
 import type { Vec3 } from '../model/vectors';
 import { toRadians } from './angle';
 import { type DxfRecord, codeNumber, codeValue, decodeDxfText, point } from './dxfRecord';
+import { type DxfDimStyle, type DxfDimensionShape, readDimStyle, readDimension } from './dxfDimensionRead';
 import {
   type DxfShape,
   type ShapeResult,
@@ -34,6 +35,8 @@ export interface DxfDrawing {
   /** Layer name -> true colour (hex, code 420), hidden (negative colour or frozen) and locked flags. */
   readonly layerStyles: ReadonlyMap<string, DxfLayerStyle>;
   readonly blocks: ReadonlyMap<string, DxfBlock>;
+  /** DIMSTYLE records by lower-case name. */
+  readonly dimStyles: ReadonlyMap<string, DxfDimStyle>;
   readonly entities: readonly DxfRecord[];
 }
 
@@ -41,6 +44,12 @@ export interface DxfLayerStyle {
   readonly trueColor: string | null;
   readonly hidden: boolean;
   readonly locked: boolean;
+  /** Group 6 (DXF linetype name), or null. */
+  readonly linetype: string | null;
+  /** Group 370, hundredths of a mm (negative = default / ByLayer). */
+  readonly lineweight: number;
+  /** false when the plotting flag (290) is 0. */
+  readonly plot: boolean;
 }
 
 interface Common {
@@ -49,9 +58,18 @@ interface Common {
   readonly color: number;
   /** True colour (hex, code 420), or null. */
   readonly trueColor: string | null;
+  /** Group 6 (DXF linetype name), or null. */
+  readonly linetype: string | null;
+  /** Group 370, hundredths of a mm (negative = ByLayer / ByBlock / default). */
+  readonly lineweight: number;
+  /** Group 48 linetype scale (1 when absent). */
+  readonly linetypeScale: number;
 }
 
 export type DxfPrimitive = Common & DxfShape;
+
+/** A DIMENSION entity at its definition points; kept apart from `DxfPrimitive` (its consumers draw geometry; only `import_dxf` reads dimensions). */
+export type DxfDimensionPrimitive = Common & DxfDimensionShape;
 
 /** True colour (code 420, 24-bit RGB) of a record as hex, or null. */
 function trueColorOf(record: DxfRecord): string | null {
@@ -128,7 +146,13 @@ export function parseDxf(text: string): DxfDrawing | null {
   const insUnits = unitsAt >= 0 ? Number(header[unitsAt + 1]?.[1]) : null;
   const layers = new Map<string, number>();
   const layerStyles = new Map<string, DxfLayerStyle>();
+  const dimStyles = new Map<string, DxfDimStyle>();
   for (const record of records(sections.get('TABLES') ?? [])) {
+    if (record.type === 'DIMSTYLE') {
+      const styleName = codeValue(record, 2);
+      if (styleName !== undefined) dimStyles.set(decodeDxfText(styleName).toLowerCase(), readDimStyle(record, decodeDxfText(styleName)));
+      continue;
+    }
     if (record.type !== 'LAYER') continue;
     const rawName = codeValue(record, 2);
     if (rawName === undefined) continue;
@@ -139,6 +163,9 @@ export function parseDxf(text: string): DxfDrawing | null {
       trueColor: trueColorOf(record),
       hidden: colour < 0 || (codeNumber(record, 70, 0) & 1) === 1,
       locked: (codeNumber(record, 70, 0) & 4) === 4,
+      linetype: codeValue(record, 6) ?? null,
+      lineweight: codeNumber(record, 370, -3),
+      plot: codeNumber(record, 290, 1) !== 0,
     });
   }
   const blocks = new Map<string, DxfBlock>();
@@ -160,6 +187,7 @@ export function parseDxf(text: string): DxfDrawing | null {
     layers,
     layerStyles,
     blocks,
+    dimStyles,
     entities: groupPolylines(records(entitiesSection)),
   };
 }
@@ -188,8 +216,12 @@ function insertTransform(record: DxfRecord, block: DxfBlock, parent: Transform):
 
 export interface FlattenResult {
   readonly primitives: DxfPrimitive[];
-  /** Entity types that were skipped (e.g. DIMENSION, IMAGE, a SPLINE or HATCH that cannot be read), with counts. */
+  /** The DIMENSION entities llull has a dimension for, in file order. */
+  readonly dimensions: DxfDimensionPrimitive[];
+  /** Entity types that were skipped (e.g. IMAGE, a SPLINE or HATCH that cannot be read), with counts. */
   readonly skipped: ReadonlyMap<string, number>;
+  /** DIMENSION entities llull has no dimension for (ordinate, oblique, ...), imported as the geometry of their anonymous block instead. */
+  readonly explodedDimensions: number;
 }
 
 /** Records visited by one flatten at most (empty block inserts nest and fan out without producing primitives). */
@@ -229,20 +261,28 @@ function shapeOf(record: DxfRecord, world: (local: Vec3) => Vec3, transform: Tra
 }
 
 /**
- * World-space primitives of every entity (block inserts expanded up to `maxDepth`); entities past `maxPrimitives` are counted in `skipped`
+ * World-space primitives of every entity (block inserts expanded up to `maxDepth`; a DIMENSION that is not read as a dimension is expanded to its
+ * block geometry only with `explodeDimensions`, else skipped as `DIMENSION`); entities past `maxPrimitives` are counted in `skipped`
  * as "over limit".
  */
-export function flattenDxf(drawing: DxfDrawing, maxDepth = 8, maxPrimitives = MAX_DXF_PRIMITIVES): FlattenResult {
+export function flattenDxf(
+  drawing: DxfDrawing,
+  maxDepth = 8,
+  maxPrimitives = MAX_DXF_PRIMITIVES,
+  explodeDimensions = false,
+): FlattenResult {
   const primitives: DxfPrimitive[] = [];
+  const dimensions: DxfDimensionPrimitive[] = [];
   const skipped = new Map<string, number>();
   let visited = 0;
+  let explodedDimensions = 0;
   const skip = (key: string): void => {
     skipped.set(key, (skipped.get(key) ?? 0) + 1);
   };
   const visit = (list: readonly DxfRecord[], transform: Transform, depth: number, inherited: Common | null): void => {
     for (const record of list) {
       visited += 1;
-      if (primitives.length >= maxPrimitives || visited > MAX_DXF_RECORDS) {
+      if (primitives.length + dimensions.length >= maxPrimitives || visited > MAX_DXF_RECORDS) {
         skip('over limit');
         continue;
       }
@@ -250,19 +290,38 @@ export function flattenDxf(drawing: DxfDrawing, maxDepth = 8, maxPrimitives = MA
       const layer = inherited && rawLayer === '0' ? inherited.layer : rawLayer;
       const rawColor = codeNumber(record, 62, 256);
       const color = inherited && rawColor === 0 ? inherited.color : rawColor;
-      const common: Common = { layer, color, trueColor: trueColorOf(record) ?? inherited?.trueColor ?? null };
+      const common: Common = {
+        layer,
+        color,
+        trueColor: trueColorOf(record) ?? inherited?.trueColor ?? null,
+        linetype: codeValue(record, 6) ?? null,
+        lineweight: codeNumber(record, 370, -1),
+        linetypeScale: codeNumber(record, 48, 1),
+      };
       if (record.type === 'INSERT') {
         const block = drawing.blocks.get(codeValue(record, 2) ?? '');
         if (!block || depth >= maxDepth) skip('INSERT');
         else visit(block.entities, insertTransform(record, block, transform), depth + 1, common);
         continue;
       }
-      const made = shapeOf(record, (local) => transform.apply(ocs(record, local)), transform);
+      const world = (local: Vec3): Vec3 => transform.apply(ocs(record, local));
+      if (record.type === 'DIMENSION') {
+        const dimension = readDimension(record, world, transform.rotation, transform.scale !== null);
+        const block = drawing.blocks.get(codeValue(record, 2) ?? '');
+        if (dimension !== null) dimensions.push({ ...common, ...dimension });
+        else if (!explodeDimensions || block === undefined || depth >= maxDepth) skip('DIMENSION');
+        else {
+          explodedDimensions += 1;
+          visit(block.entities, transform, depth + 1, common);
+        }
+        continue;
+      }
+      const made = shapeOf(record, world, transform);
       if (made === null) continue;
       if ('skip' in made) skip(made.skip);
       else primitives.push({ ...common, ...made });
     }
   };
   visit(drawing.entities, IDENTITY, 0, null);
-  return { primitives, skipped };
+  return { primitives, dimensions, skipped, explodedDimensions };
 }

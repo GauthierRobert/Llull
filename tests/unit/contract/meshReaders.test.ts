@@ -66,6 +66,11 @@ const AUDIT: Readonly<Record<string, Answer>> = {
   'core/src/commands/scatter/scatterOnSurface.ts': { commands: ['scatter_on_surface'] },
   'core/src/commands/deform/sourceMesh.ts': { commands: DEFORM },
   'core/src/commands/deform/target.ts': { commands: DEFORM },
+  'core/src/geometry/componentTriangles.ts': { commands: ['check_clashes'] },
+  'core/src/commands/exchange/arrayMembers.ts': {
+    assets: 'counts the prototype at full resolution (withFullResolution) for the budget only',
+  },
+  'core/src/commands/exchange/gltfArrays.ts': { assets: 'export_gltf passes the document through withFullResolution first' },
   'core/src/commands/exchange/export3mf.ts': { assets: 'collectExportParts with ctx.meshAssets' },
   'core/src/commands/exchange/exportFormats.ts': { assets: 'collectExportParts with ctx.meshAssets' },
   'core/src/commands/exchange/exportGltf.ts': { assets: 'collectExportParts + withFullResolution' },
@@ -88,6 +93,7 @@ const AUDIT: Readonly<Record<string, Answer>> = {
   'core/src/geometry/resolveMassProperties.ts': { commands: ['mass_properties', 'geometric_validation_properties', 'bill_of_materials'] },
   'core/src/geometry/technicalView.ts': { commands: ['export_sheet_svg'] },
   'domain-aec/src/scan/designPrimitives.ts': { commands: ['cloud_to_model_deviation', 'check_asbuilt_clash'] },
+  'domain-cae/src/process/overhangSource.ts': { commands: ['check_am_overhang'] },
   'domain-aero/src/aerodynamics/geometryArea.ts': { commands: ['frontal_area', 'compute_aero_drag', 'road_load_power'] },
   'domain-aero/src/cfd/flowSurface.ts': { commands: ['prepare_cfd_case', 'check_cfd'] },
   'domain-aero/src/fasteners/stackMeasure.ts': {
@@ -192,6 +198,7 @@ const NOT_READERS: Readonly<Record<string, string>> = {
   flat_pattern: 'works on a derived sheet-metal part',
   materialize_flat_pattern: 'works on a derived sheet-metal part',
   set_gravity: 'no mass is read',
+  upgrade_document: 'replays the recorded history like replay_history and reads the entity recipes only; no triangle of its own',
   delete_dynamics_item: 'no mass is read',
 };
 

@@ -22,6 +22,8 @@ const GATED: Readonly<Record<string, RegExp>> = {
 
 /** Exempt readers and why: none issues a stress / fatigue / distortion pass-fail verdict that depends on the through-thickness resolution. */
 const EXEMPT: Readonly<Record<string, string>> = {
+  'process/reportCommand.ts':
+    'process_report (PHY-16): lists stored displacement phases, probe readings and a beam curvature fit of an AM build; no stress verdict, margin or release decision',
   'contact/queries.ts':
     'contact_report / check_contact read contact pressures, areas, slip and penetration (PHY-06): read-outs and set-up checks, no stress allowable or margin verdict',
   'contact/jointSeries.ts':
@@ -38,6 +40,8 @@ const EXEMPT: Readonly<Record<string, string>> = {
   'results/plotRequest.ts': 'builds a plot request of a verified field for the renderer; a picture, not a verdict',
   'flightLoads/checkRotorResonance.ts':
     'check_rotor_resonance compares stored modal FREQUENCIES with rotor excitation orders (a frequency margin against a caller-given requirement, unknown without one, reviewRequired); no stress allowable, no through-thickness bending budget',
+  'fracture/computeKFromFe.ts':
+    'compute_k_from_fe (PHY-08) is a read-out of K_I, K_II and J of a 2D crack tip with its own ring-to-ring convergence refusal (FRC_CONTOUR_SPREAD); no allowable, margin or life verdict (residual strength and growth use handbook K, reviewRequired). VALID ONLY WHILE no margin or release verdict consults it',
   'dynamics/check.ts': 'modal / buckling / dynamic checks judge frequencies, participation and factors, not a stress margin',
   'dynamics/reportCommands.ts': 'modal and dynamic report read-outs (frequencies, mode shapes); no stress allowable',
   'explicit/historyQuery.ts':

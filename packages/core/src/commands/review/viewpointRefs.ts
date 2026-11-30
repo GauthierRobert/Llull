@@ -5,6 +5,7 @@ import type { Viewpoint, ViewpointVisibility } from '../../model/review';
 import type { CadDocument } from '../../model/types';
 import type { CommandResult } from '../types';
 import { z } from '../schema';
+import { isSelectableRef } from '../../geometry/instanceArrays';
 import { displayOf } from '../display/displayModel';
 import { reviewOf, reviewRejection } from './reviewModel';
 
@@ -49,7 +50,7 @@ export function viewpointStateRejection(doc: CadDocument, command: string, state
       [state.colourProfileId],
       ['colourProfileId'],
     );
-  const missing = [...(state.selection ?? []), ...(state.visibility?.exceptions ?? [])].filter((id) => doc.entities[id] === undefined);
+  const missing = [...(state.selection ?? []), ...(state.visibility?.exceptions ?? [])].filter((id) => !isSelectableRef(doc, id));
   if (missing.length > 0)
     return reviewRejection(doc, command, 'VIS_ENTITY_NOT_FOUND', `unknown entit(ies) ${[...new Set(missing)].join(', ')}`, [
       ...new Set(missing),

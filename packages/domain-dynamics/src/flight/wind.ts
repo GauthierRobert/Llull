@@ -4,7 +4,7 @@ import type { BodyKinematics } from '@core/dynamics/physicsEngine';
 import type { Vec3 } from '@core/model/vectors';
 import { sub3 } from '@lib/vec3';
 import type { FlightWind } from './controlModel';
-import { drydenSeries, TURBULENCE_STEP_S } from './turbulence';
+import { turbulenceSeries, TURBULENCE_STEP_S } from './turbulence';
 
 /** Air velocity at time `t`, m/s, world: steady + Σ (peak/2)(1 - cos(2π(t - t0)/T)) over the gusts active at t. */
 export function windAt(wind: FlightWind, t: number): Vec3 {
@@ -28,13 +28,13 @@ export const isCalm = (wind: FlightWind): boolean =>
 export type WindSource = (time: number) => Vec3;
 
 /**
- * The wind of a run lasting `durationS`: steady + gusts + the seeded Dryden turbulence realised once for the whole run (linear between its
+ * The wind of a run lasting `durationS`: steady + gusts + the seeded Dryden or von Kármán turbulence realised once for the whole run (linear between its
  * samples every TURBULENCE_STEP_S, held after the last). Deterministic: the same wind gives the same series.
  */
 export function windSource(wind: FlightWind, durationS: number): WindSource {
   const { turbulence } = wind;
   if (turbulence === undefined) return (time) => windAt(wind, time);
-  const series = drydenSeries(turbulence, Math.ceil(durationS / TURBULENCE_STEP_S) + 2);
+  const series = turbulenceSeries(turbulence, Math.ceil(durationS / TURBULENCE_STEP_S) + 2);
   return (time) => {
     const base = windAt(wind, time);
     const position = Math.max(0, time) / TURBULENCE_STEP_S;

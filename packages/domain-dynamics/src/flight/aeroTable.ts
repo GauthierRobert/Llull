@@ -60,6 +60,8 @@ export interface AeroCoefficients {
   readonly cm: number;
   /** The angle of attack or pivot angle was outside the table (held at its edge). */
   readonly outside: boolean;
+  /** The angle of attack is beyond a stall angle and the coefficients come from the post-stall continuation (always false from lookupAero). */
+  readonly postStall: boolean;
 }
 
 /** Element `i` of a non-empty array whose indices the caller keeps in range (the table axes and grids are validated on load). */
@@ -89,7 +91,13 @@ export function lookupAero(table: AeroTable, alphaDeg: number, pivotDeg: number)
     const v0 = column(item(grid, a.i));
     return a.t === 0 ? v0 : v0 + (column(item(grid, a.i + 1)) - v0) * a.t;
   };
-  return { cl: at(table.cl), cd: at(table.cd), cm: at(table.cm), outside: a.outside || (table.pivotDeg.length > 1 && p.outside) };
+  return {
+    cl: at(table.cl),
+    cd: at(table.cd),
+    cm: at(table.cm),
+    outside: a.outside || (table.pivotDeg.length > 1 && p.outside),
+    postStall: false,
+  };
 }
 
 /** The part of the document a table depends on: the body record and the entities it is made of (moving or reshaping them stales the table). */

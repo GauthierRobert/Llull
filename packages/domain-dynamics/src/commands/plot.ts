@@ -1,5 +1,6 @@
 /** Looking at a simulation without a screen (plot_simulation): runs simulate_motion and draws its series as an SVG chart. */
 
+import { DEFAULT_MOTOR_AMBIENT_C } from '../sim/actuators/thermal';
 import type { CommandResult } from '@core/commands/types';
 import { defineCommand, z } from '@core/commands/schema';
 import { failer, report } from '@core/commands/noop';
@@ -23,7 +24,6 @@ const DEFAULT_POINTS = 600;
 const MIN_SAMPLE_RATE = 50;
 const MAX_JOINT_SERIES = 12;
 /** Ambient of the winding-temperature panel when the call gives none, C. */
-const DEFAULT_AMBIENT_C = 25;
 
 type RunData = SimulationData & { reactions?: ReactionsData };
 
@@ -185,7 +185,7 @@ export const plotSimulation = defineCommand({
     const panels = quantities
       .flatMap((quantity) =>
         isDrivePanel(quantity)
-          ? drivePanels(quantity, data, dynamics, wanted, params.ambientC === undefined ? DEFAULT_AMBIENT_C : params.ambientC)
+          ? drivePanels(quantity, data, dynamics, wanted, params.ambientC === undefined ? DEFAULT_MOTOR_AMBIENT_C : params.ambientC)
           : isDriveChart(quantity)
             ? []
             : panelsOf(quantity, data, wanted),

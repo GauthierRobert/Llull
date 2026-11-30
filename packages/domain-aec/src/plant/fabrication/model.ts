@@ -6,6 +6,7 @@
 
 import type { PaperSize } from '@core/model/sheet';
 import type { Vec3 } from '@core/model/vectors';
+import type { StepStamped } from '@lib/replaySurvivors';
 
 export const PCF_COMPONENT_TYPES = [
   'PIPE',
@@ -233,7 +234,7 @@ export interface IssueSnapshot {
 }
 
 /** What a verified human issue leaves for replay: the issue minus its step-scoped id. A recorded `issue_isometric` step re-applies only an entry of the exact line, revision, purpose and content hash. */
-export type IssueApproval = Omit<IssuedIsometric, 'id'>;
+export type IssueApproval = Omit<IssuedIsometric, 'id'> & StepStamped;
 
 /** `doc.plant.fabrication`: absent until the first fabrication command (`import_pcf`). Spools and cut lists are derived, never stored. */
 export interface FabricationModel {

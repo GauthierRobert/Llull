@@ -1,7 +1,7 @@
 /**
  * SIG-REPLAY: every signed act recorded as a feature step (a command taking `confirmation`, not metaHistory) either follows the history on replay
  * (its record is stamped with its step and the plugin seed keeps it only while that step is live: a suite runs `expectSignedReplayFollowsHistory`),
- * or is listed below with why it has no seeded record, or as a known gap (ratchet). A new signed gate must join one of the lists.
+ * or is listed below with why it has no seeded record. A new signed gate must join one of the lists (no known gaps are left).
  * A signed gate MUST name its signature param `confirmation` (tests/unit/contract/signatureParamName.test.ts): that is how it is found here.
  * Decision record: docs/decisions/SIG-REPLAY.md.
  */
@@ -23,6 +23,12 @@ const FOLLOWS_HISTORY: Readonly<Record<string, string>> = {
   dispose_thermal_limit: 'tests/unit/cae/dispositionGates.test.ts',
   dispose_fit_result: 'tests/unit/cae/thermomech/disposeReplay.test.ts',
   accept_verification_exception: 'tests/unit/cae/vnv/studyGate.test.ts',
+  approve_pipe_spec: 'tests/unit/plant/signedReplay.test.ts',
+  issue_isometric: 'tests/unit/plant/signedReplay.test.ts',
+  accept_registration: 'tests/unit/scan/acceptanceGate.test.ts',
+  accept_asbuilt_extraction: 'tests/unit/scan/acceptanceGate.test.ts',
+  accept_reliability_result: 'tests/unit/cae/reliability/signedReplay.test.ts',
+  approve_pipe_stress: 'tests/unit/plant/stress/signedReplay.test.ts',
 };
 
 /** Signed step gates that keep no record through a replay seed: nothing for a suppressed step to leave behind. */
@@ -30,32 +36,6 @@ const NO_SEEDED_RECORD: Readonly<Record<string, string>> = {
   set_review_disposition: 'the disposition is written by its step only; a replay re-runs it (no seed)',
   import_material_library: 'the confirmation only lowers a marking at import; nothing is seeded',
   set_export_marking: 'the marking is written by its step only; nothing is seeded',
-};
-
-/** KNOWN GAPS (ratchet): seeded signed records not yet stamped; `seeded` puts a record at the slice its seed copies. Fix one, move it to FOLLOWS_HISTORY. */
-const KNOWN_GAPS: Readonly<Record<string, { readonly why: string; readonly seeded: (record: object) => object }>> = {
-  approve_pipe_spec: {
-    why: 'plant spec approvals ledger (plant/spec replaySeed)',
-    seeded: (record) => ({ plant: { spec: { specs: {}, specOrder: [], approvals: [record] } } }),
-  },
-  issue_isometric: {
-    why: 'fabrication issueLedger (plant/fabrication replaySeed)',
-    seeded: (record) => ({ plant: { fabrication: { version: 1, pcfLines: {}, issueLedger: [record] } } }),
-  },
-  accept_registration: { why: 'scan acceptanceLedger (scan replaySeed)', seeded: (record) => ({ scan: { acceptanceLedger: [record] } }) },
-  accept_asbuilt_extraction: {
-    why: 'scan acceptanceLedger (scan replaySeed)',
-    seeded: (record) => ({ scan: { acceptanceLedger: [record] } }),
-  },
-  accept_reliability_result: {
-    why: 'probabilistic acceptanceLedger (cae replaySeed; probabilistic lane)',
-    seeded: (record) => ({ probabilistic: { acceptanceLedger: [record] } }),
-  },
-};
-
-/** Signed step gates whose approval a plugin `carry` re-attaches after the steps (no seed, no live step keys): out of the seed contract. */
-const CARRIED: Readonly<Record<string, string>> = {
-  approve_pipe_stress: 'stress approval re-attached by the plugin carry while the recorded results are unchanged',
 };
 
 /** The slices NO_SEEDED_RECORD gates write: no installed seed may return them. */
@@ -68,6 +48,12 @@ function followedBase(stamped: object, legacy: object): object {
     corrosion: { materials: {}, surfaceSystems: {}, isolations: {}, acceptances: { a: stamped, b: legacy } },
     electroOptical: { coatings: {}, bondPaths: {}, dispositions: { a: stamped, b: legacy } },
     spaceEnvironment: { deviations: { a: stamped, b: legacy } },
+    plant: {
+      spec: { specs: {}, specOrder: [], approvals: [stamped, legacy] },
+      fabrication: { version: 1, pcfLines: {}, issueLedger: [stamped, legacy] },
+    },
+    scan: { acceptanceLedger: [stamped, legacy] },
+    probabilistic: { variables: {}, variableOrder: [], limitStates: {}, limitStateOrder: [], acceptanceLedger: [stamped, legacy] },
     analysis: {
       cases: {},
       caseOrder: [],
@@ -90,13 +76,8 @@ const signedSteps = (): string[] =>
     .sort();
 
 describe('SIG-REPLAY: signed step gates follow the history on replay', () => {
-  it('every signed step gate is classified (followed, no seeded record, or a known gap), and every listed one still exists', () => {
-    const listed = [
-      ...Object.keys(FOLLOWS_HISTORY),
-      ...Object.keys(NO_SEEDED_RECORD),
-      ...Object.keys(KNOWN_GAPS),
-      ...Object.keys(CARRIED),
-    ].sort();
+  it('every signed step gate is classified (followed or no seeded record), and every listed one still exists', () => {
+    const listed = [...Object.keys(FOLLOWS_HISTORY), ...Object.keys(NO_SEEDED_RECORD)].sort();
     expect(signedSteps()).toEqual(listed);
   });
 
@@ -125,15 +106,6 @@ describe('SIG-REPLAY: signed step gates follow the history on replay', () => {
     }
     expect(count(seeded(base, new Set()), 'legacy')).toBe(slots);
   });
-
-  it.each(Object.entries(KNOWN_GAPS))(
-    '%s (known gap, ratchet): its seed STILL keeps a record stamped with a dead step',
-    (_command, gap) => {
-      const base = { ...createEmptyDocument(), ...gap.seeded({ stepKey: '7', marker: 'gap' }) } as unknown as CadDocument;
-      expect(count(seeded(base), 'gap')).toBe(1);
-      expect(count(seeded(base, new Set()), 'gap')).toBe(1);
-    },
-  );
 
   it.each(UNSEEDED_SLICES)('no installed plugin seed returns the %s slice (NO_SEEDED_RECORD gates)', (slice) => {
     const base = { ...createEmptyDocument(), [slice]: { a: { stepKey: '7', marker: 'unseeded' } } } as unknown as CadDocument;

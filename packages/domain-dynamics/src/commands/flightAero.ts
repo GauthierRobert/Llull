@@ -9,6 +9,7 @@ import { idOrNext } from '@lib/explicitId';
 import { hashText } from '@lib/hash';
 import type { AeroSurface } from '../flight/aeroModel';
 import { assembleTable, aeroDesignHash } from '../flight/aeroTable';
+import { postStallOf } from '../flight/postStall';
 import { flightOf, idTakenInDynamicsOrFlight, ISA_SEA_LEVEL_DENSITY } from '../flight/model';
 import { latticeSweep, servoLimits, sweepProblem, type SweepInput } from './flightAeroSweep';
 
@@ -51,7 +52,8 @@ const surfaceSchema = z.object({
  * @invariant CL and Cm are the vortex-lattice values (inviscid, incompressible, linear in alpha); CD = cd0 + CDi; only alphas with |CL| <= clMax at every pivot angle stay
  * @invariant composes analyze_vortex_lattice through ctx.registry: one call (one factorisation) per pivot angle; no other plugin is imported
  * @invariant designHash = hash of the generation inputs and of the body record and its entities: a later change stales the table (run_flight warns FLT_AERO_TABLE_STALE)
- * @failure unknown / fixed body, taken id, bad angles or sections, no pivoting surface for a pivot sweep, servo limits outside the sweep, stall bound leaving fewer than 2 angles,
+ * @failure unknown / fixed body, taken id, bad angles or sections, no pivoting surface for a pivot sweep, servo limits outside the sweep, stall bound leaving fewer than 2 angles, postStall without clMax / without a stalled side /
+ *          with AR > 50 and no cdMax / on a multi-pivot table whose pivot columns are not all at the stall at the edge (|CL| < 0.95 clMax),
  *          vortex-lattice refusal (reported with its code), aerodynamics plugin missing -> no-op
  */
 export const generateAeroTable = defineCommand({
@@ -67,10 +69,10 @@ export const generateAeroTable = defineCommand({
     'units, stored in m² / m). Viscous model (stated): CD = cd0 + CDi, CDi the induced drag from the lattice (Trefftz plane), cd0 constant ' +
     '`profileDrag.cd0` (default 0.01, the result is then `unverified`; give `profileDrag.source` for a graded polar). The lattice is inviscid so there is ' +
     'no stall: with `profileDrag.clMax` the table keeps only the run of angles of attack around zero where |CL| stays within it, and outside it the ' +
-    'coefficients are held with a warning. Pivot sweep: `pivotsDeg` (strictly increasing, nose up positive, e.g. [-30, 0, 30]) turns the surfaces with ' +
+    'coefficients are held with a warning unless `profileDrag.postStall` continues them with the Viterna–Corrigan flat-plate model (continuous at the stall, CL = 0 and CD = cdMax at 90°). Pivot sweep: `pivotsDeg` (strictly increasing, nose up positive, e.g. [-30, 0, 30]) turns the surfaces with ' +
     '`pivots: true` about the spanwise axis through `pivotPoint` (body axes, document units); `servo` gives the rate limit (deg/s) and optional ' +
-    'limits of the pivot, driven by the `pivotDeg` field of define_flight_scenario set-points. The pivot changes the aerodynamics only: the mass, inertia and centre of mass of the body do not follow it and no hinge load is computed. Flow from the downstream side (|alpha| >= 90°) gives no force and counts as outside the table. Not modelled: sideslip (the flow outside the x-z plane ' +
-    'is ignored), rates dependence beyond the local velocity, control-surface (flap) deflection, stall, compressibility. Returns the surface id in affected[0]; data holds ' +
+    'limits of the pivot, driven by the `pivotDeg` field of define_flight_scenario set-points. The pivot changes the aerodynamics only unless set_pivot_wing_mass gives the surface its wing mass (then the centre of mass and inertia of the vehicle follow the pivot and the hinge loads are reported). Flow from the downstream side (|alpha| >= 90°) gives no force and counts as outside the table. Not modelled: sideslip (the flow outside the x-z plane ' +
+    'is ignored), rates dependence beyond the local velocity, control-surface (flap) deflection, stall hysteresis, compressibility. Returns the surface id in affected[0]; data holds ' +
     'the table, the polar CL-CD at the pivot nearest 0, the lift slope per rad, the reference values and the provenance.',
   params: z.object({
     body: z.string().describe('Id of the free rigid body the surfaces ride on.'),
@@ -116,6 +118,21 @@ export const generateAeroTable = defineCommand({
           .positive()
           .optional()
           .describe('Section stall CL: angles of attack with |CL| above it are dropped from the table.'),
+        postStall: z
+          .object({
+            cdMax: z
+              .number()
+              .positive()
+              .max(10)
+              .optional()
+              .describe(
+                'Flat-plate drag coefficient at 90°. Default Viterna fit 1.11 + 0.018 AR on AR = span² / area of the reference values (refused above AR 50: give it).',
+              ),
+          })
+          .optional()
+          .describe(
+            'Continue the table beyond the stall with the Viterna–Corrigan flat-plate model (1982): from the stall point at the table edge (CL and CD continuous there) to CL = 0, CD = cdMax at 90°, per side that stalled; Cm held at the stall value. Needs clMax and a sweep that exceeds it on at least one side.',
+          ),
         source: z
           .string()
           .optional()
@@ -173,6 +190,11 @@ export const generateAeroTable = defineCommand({
         [params.body],
       );
     const metres = toMetres(doc, 1);
+    const stallModel =
+      profile?.postStall === undefined
+        ? null
+        : postStallOf(profile.postStall.cdMax, clMax, assembled, (reference.span * reference.span) / area);
+    if (typeof stallModel === 'string') return fail(stallModel);
     const { id: _ignored, ...inputs } = params;
     const inputsHash = hashText(canonicalJson(inputs));
     const panels = (first.data['lattice'] as { panels: number }).panels;
@@ -188,13 +210,17 @@ export const generateAeroTable = defineCommand({
       table: assembled.table,
       validAlphaDeg: assembled.validAlphaDeg,
       profileDrag: { cd0, clMax, source },
+      ...(stallModel === null ? {} : { postStall: stallModel }),
       provenance: 'vlm+polar',
       unverified: source === null,
       servo: servo === undefined ? null : { rateDegS: servo.rateDegS, minDeg, maxDeg, neutralDeg },
       inputsHash,
       designHash: aeroDesignHash(doc, params.body, inputsHash),
       solver: { engine: String((first.data['solver'] as { engine?: string } | undefined)?.engine ?? 'ts'), panels, calls: pivots.length },
-      defaulted: source === null ? ['profileDrag'] : [],
+      defaulted: [
+        ...(source === null ? ['profileDrag'] : []),
+        ...(stallModel?.cdMaxSource === 'viterna-aspect-ratio' ? ['profileDrag.postStall.cdMax'] : []),
+      ],
     };
     const flight = flightOf(doc);
     const table = assembled.table;
@@ -221,6 +247,7 @@ export const generateAeroTable = defineCommand({
       validAlphaDeg: assembled.validAlphaDeg,
       droppedAlphaDeg: assembled.droppedAlphaDeg,
       profileDrag: surface.profileDrag,
+      postStall: surface.postStall ?? null,
       provenance: surface.provenance,
       unverified: surface.unverified,
       designHash: surface.designHash,
@@ -231,7 +258,8 @@ export const generateAeroTable = defineCommand({
         `generate_aero_table: '${id}' on body '${params.body}' — ${table.alphaDeg.length} angles of attack [${table.alphaDeg[0]}, ${table.alphaDeg[table.alphaDeg.length - 1]}]° × ` +
           `${pivots.length} pivot angle(s) from ${pivots.length} vortex-lattice call(s) (${panels} panels), S ${format(surface.refAreaM2)} m², c ${format(surface.refChordM)} m, ` +
           `span ${format(surface.refSpanM)} m, CL_α ${String(first.data['liftSlopePerRad'])}/rad, CD = ${format(cd0)} + CDi` +
-          `${clMax === null ? '' : `, stall bound CL ${clMax} (${assembled.droppedAlphaDeg.length} angle(s) dropped)`}; ` +
+          `${clMax === null ? '' : `, stall bound CL ${clMax} (${assembled.droppedAlphaDeg.length} angle(s) dropped)`}` +
+          `${stallModel === null ? '' : `, post-stall Viterna-Corrigan CDmax ${format(stallModel.cdMax)} (${stallModel.cdMaxSource}) from ${stallModel.stallAlphaDeg.map((deg) => (deg === null ? 'none' : `${deg}°`)).join(' / ')}`}; ` +
           `${source === null ? 'unverified: profile drag defaulted (give profileDrag.source)' : `profile drag from ${source}`}` +
           `${servo === undefined ? '' : `; pivot servo ${servo.rateDegS} deg/s in [${minDeg}, ${maxDeg}]°`}.`,
         [id],

@@ -1,7 +1,8 @@
 /** render_view drawing of `dimension` and `text` entities: dimension lines as depth-tested strokes, values and text as SVG text on top. */
 
-import type { CadDocument, Entity, Vec3 } from '../../model/types';
+import type { CadDocument, DimensionEntity, Entity, Vec3 } from '../../model/types';
 import { dimensionDrawing, dimensionStyleOf, dimensionText, DEFAULT_DIMENSION_OFFSET } from '../../geometry/dimensionAnnotation';
+import { resolveDimensionTargets } from '../../geometry/dimensionRefs';
 import { planeToWorld } from '../../geometry/workPlane';
 import { escapeXml } from '../../lib/escapeXml';
 import { clamp } from '../../lib/clamp';
@@ -19,8 +20,11 @@ const MAX_TEXT_PX = 48;
 /** Replacement ink for dark annotation colours on a dark background. */
 const LIGHT_INK = '#e4e4f0';
 
-const references = (doc: CadDocument, ids: readonly string[]): Array<Entity | undefined> =>
-  ids.map((id) => (Object.hasOwn(doc.entities, id) ? doc.entities[id] : undefined));
+const references = (doc: CadDocument, dimension: DimensionEntity): Array<Entity | null> =>
+  resolveDimensionTargets(
+    dimension.entityIds.map((id) => (Object.hasOwn(doc.entities, id) ? doc.entities[id] : undefined)),
+    dimension,
+  );
 
 function luminance(color: string): number | null {
   const hex = /^#([0-9a-fA-F]{6})$/.exec(color)?.[1];
@@ -46,7 +50,7 @@ export function dimensionStrokes(
   const style = dimensionStyleOf(doc, e);
   const drawing = dimensionDrawing(
     e.dimensionKind,
-    references(doc, e.entityIds),
+    references(doc, e),
     e.offset ?? DEFAULT_DIMENSION_OFFSET,
     style.arrowSize ?? ARROW_PX * worldPerPx,
     style,
@@ -99,7 +103,7 @@ function labelOf(doc: CadDocument, e: Entity, worldPerPx: number): Label | null 
   if (e.kind !== 'dimension') return null;
   const offset = e.offset ?? DEFAULT_DIMENSION_OFFSET;
   const style = dimensionStyleOf(doc, e);
-  const drawing = dimensionDrawing(e.dimensionKind, references(doc, e.entityIds), offset, undefined, style);
+  const drawing = dimensionDrawing(e.dimensionKind, references(doc, e), offset, undefined, style);
   if (!drawing) return null;
   return {
     id: e.id,

@@ -10,6 +10,7 @@ import { sketchLoop } from './sketchCurves';
 import { allNurbsCurves, exactLoft } from './loftExact';
 import { advancedLoft, loftAdvancedFields, needsAdvancedLoft, sectionCurvesOf } from './loftAdvanced';
 import { polygonLoftRings, polygonSectionsOf, vertexCountMismatch } from './loftPolygon';
+import { rejectSelfIntersectingProfile } from './profileCheck';
 import { type SectionSpec, sectionSpecFields, specPolygon } from './sectionSpecs';
 import { alignRing, resampleRing } from '../../geometry/sectionRing';
 import { ringNormal } from '../../geometry/skin';
@@ -73,11 +74,40 @@ function loftRingsOf(placed: readonly PlacedSection[]): Vec3[][] | string {
   return rings;
 }
 
+/** PROFILE_SELF_INTERSECTING refusal for the first polygon section (sketch or inline) that crosses or touches itself; sections that are not polygons are skipped. */
+function sectionTangle(
+  doc: CadDocument,
+  sectionIds: readonly string[] | undefined,
+  sections: readonly InlineSection[] | undefined,
+): CommandResult | null {
+  if ((sectionIds === undefined) === (sections === undefined)) return null;
+  const count = (sectionIds ?? sections ?? []).length;
+  if (count < 2 || count > MAX_LOFT_SECTIONS) return null;
+  for (let i = 0; i < count; i++) {
+    const polygon =
+      sectionIds !== undefined
+        ? sketchLoop(doc, [sectionIds[i] as string])
+        : { profile: specPolygon(doc, (sections as readonly InlineSection[])[i] as InlineSection) };
+    const profile = typeof polygon === 'string' ? polygon : polygon.profile;
+    if (typeof profile === 'string') continue;
+    const found = rejectSelfIntersectingProfile(
+      doc,
+      'loft_sections',
+      profile,
+      `sections[${i}]`,
+      sectionIds === undefined ? [] : [sectionIds[i] as string],
+    );
+    if (found) return found;
+  }
+  return null;
+}
+
 /**
  * @affects creates 1 loft entity positioned at the first section's centre
  * @invariant >= 2 sections with distinct centres; rings share point count, winding and start
  * @invariant ruled with every section a polygon of the SAME vertex count -> the vertices are kept (polygon: true), paired by index after seam alignment
  * @invariant ruled polygon sections of DIFFERENT vertex counts -> resampled as before (replay of old histories), summary warns LOFT_VERTEX_COUNT
+ * @failure a polygon section (sketch or inline points) crossing or touching itself -> PROFILE_SELF_INTERSECTING
  * @failure fewer than 2 / ambiguous / invalid sections, coincident centres, duplicate id -> no-op
  */
 export const loftSections = defineCommand({
@@ -95,7 +125,8 @@ export const loftSections = defineCommand({
     'resampling, planar or bilinear faces) and paired by index, so they need the SAME vertex count (with different counts the sections are resampled as in a plain ruled loft and the summary warns LOFT_VERTEX_COUNT). Kept exact for the OCC kernel and STEP export (B-spline skin through the sections). ' +
     'EXACT SECTIONS: when sectionIds are all nurbs_curve entities (create_nurbs_curve, interpolate_curve, airfoil_from_naca ...) every section ' +
     'is lofted as the curve it is - not resampled to 24 points, a sharp trailing edge stays sharp - and a straight edge closes an open ' +
-    'curve; all curves need degree 1..3, no weights, the same number of knot spans and the same start point/orientation convention.',
+    'curve; all curves need degree 1..3, no weights, the same number of knot spans and the same start point/orientation convention. ' +
+    'A polygon section must be a simple loop: a self-crossing or self-touching one is refused with PROFILE_SELF_INTERSECTING.',
   params: z.object({
     sectionIds: z
       .array(z.string())
@@ -130,10 +161,14 @@ export const loftSections = defineCommand({
       if (count < 2 || count > MAX_LOFT_SECTIONS) return fail(`a loft needs 2..${MAX_LOFT_SECTIONS} sections (got ${count})`);
       const curves = sectionCurvesOf(doc, sectionIds, sections);
       if (typeof curves === 'string') return fail(curves);
+      const advancedTangle = sectionTangle(doc, sectionIds, sections);
+      if (advancedTangle) return advancedTangle;
       return advancedLoft(doc, params, curves, { layerId, color, id: explicitId });
     }
     if (sectionIds !== undefined && sections === undefined && allNurbsCurves(doc, sectionIds))
       return exactLoft(doc, sectionIds, ruled, { layerId, color, id: explicitId }, MAX_LOFT_SECTIONS);
+    const tangled = sectionTangle(doc, sectionIds, sections);
+    if (tangled) return tangled;
     const candidates = ruled ? polygonSectionsOf(doc, sectionIds, sections, MAX_LOFT_SECTIONS) : null;
     const mismatch = candidates === null ? null : vertexCountMismatch(candidates);
     const polygons = mismatch === null ? candidates : null;

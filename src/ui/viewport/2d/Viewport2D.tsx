@@ -17,11 +17,13 @@ import { PidSheetHud } from './PidSheetHud';
 import { SnapIndicator } from './SnapIndicator';
 import { DrawInteraction } from './DrawInteraction';
 import { useDrawTool } from './useDrawTool';
+import { MeasureChainHud } from './MeasureChainHud';
 import { ModifyTools } from './ModifyTools';
 import { type ModifyToolPhase, useModifyTool } from './useModifyTool';
 import { ModifyPickInteraction } from './ModifyPickInteraction';
 import { SelectPickInteraction } from './SelectPickInteraction';
 import { BoxSelectInteraction } from './BoxSelectInteraction';
+import { VertexGrips2D } from './VertexGrips2D';
 import { ScaleBar } from './ScaleBar';
 import { AdaptiveGrid2D } from './AdaptiveGrid2D';
 import { MeasureBBoxRect2D } from './MeasureBBoxRect2D';
@@ -31,6 +33,7 @@ import { RenderOriginSyncer } from '../RenderOriginSyncer';
 import { ScreenAnchorOverlay } from '../screenAnchor/ScreenAnchorOverlay';
 import { FocusOverlay } from '../FocusOverlay';
 import { AeroOverlay } from '../3d/aero/AeroOverlay';
+import { FlightOverlay } from '../3d/flight/FlightOverlay';
 import { AnalysisOverlay } from '../3d/analysis/AnalysisOverlay';
 import { AnalysisLegend } from '../3d/analysis/AnalysisLegend';
 import { StructuralOverlay } from '../3d/structural/StructuralOverlay';
@@ -60,7 +63,7 @@ interface SceneContents2DProps {
   zoom: number;
   activeModifyTool: ModifyToolKind;
   modifyPhase: ModifyToolPhase;
-  onEntityPick: (entityId: string, worldPoint: Vec2, entityPoints?: ReadonlyArray<Vec2>) => void;
+  onEntityPick: (entityId: string, worldPoint: Vec2, entityPoints?: ReadonlyArray<Vec2>, additive?: boolean) => void;
 }
 
 function SceneContents2D({
@@ -119,6 +122,7 @@ function SceneContents2D({
         {!isDrawing && !isModifying && <SnapIndicator zoom={zoom} />}
         {!isDrawing && !isModifying && <SelectPickInteraction zoom={zoom} />}
         {!isDrawing && !isModifying && <BoxSelectInteraction zoom={zoom} />}
+        {!isDrawing && !isModifying && <VertexGrips2D zoom={zoom} />}
 
         <DrawInteraction
           activeTool={activeTool}
@@ -132,6 +136,7 @@ function SceneContents2D({
 
         <MeasureBBoxRect2D />
         <AeroOverlay />
+        <FlightOverlay />
         <AnalysisOverlay />
         <StructuralOverlay hulls />
         <FindingsOverlay />
@@ -181,6 +186,7 @@ export function Viewport2D(): React.ReactElement {
       <PidSheetHud />
       <AnalysisLegend />
       <ScaleBar zoom={cameraZoom} />
+      {activeTool === 'measure' && <MeasureChainHud points={collectedPoints} />}
 
       {/* On demand: the modify palette shows once there is something to modify. */}
       <div className="vp-tool-dock" hidden={!hasSelection && activeModifyTool === 'none'}>

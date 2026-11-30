@@ -9,6 +9,7 @@ import { GLYPH_WIDTH_RATIO, textLocalBounds } from '@core/geometry/bounds';
 import { closedShapeArea } from '@core/geometry/shapeArea';
 import { underlayCorners } from '@core/geometry/imageUnderlay';
 import { dimensionStyleOf, dimensionText } from '@core/geometry/dimensionAnnotation';
+import { resolveDimensionTargets } from '@core/geometry/dimensionRefs';
 import { DEFAULT_OFFSET, dimensionDrawing } from './entities/dimensionGeometry';
 import { nearestOnArc } from './snapping/geometry';
 import { currentSectionCutDepth } from './sectionCut';
@@ -148,7 +149,10 @@ export function dimensionLabelBox(document: CadDocument, dimension: DimensionEnt
   const style = dimensionStyleOf(document, dimension);
   const drawing = dimensionDrawing(
     dimension.dimensionKind,
-    dimension.entityIds.map((id) => document.entities[id]),
+    resolveDimensionTargets(
+      dimension.entityIds.map((id) => document.entities[id]),
+      dimension,
+    ),
     dimension.offset ?? DEFAULT_OFFSET,
     dimension.color,
     style,

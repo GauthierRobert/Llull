@@ -15,6 +15,7 @@ import { evaluatePipeSupport } from '../../industrial/piping/evaluateSupports';
 import { carrierOfSupport } from '../../industrial/piping/pipeCarrier';
 import { reconcilePipeSupports } from '../../industrial/piping/pipeSupportAttach';
 import { BUILDING_LAYER_COLOR } from './entities';
+import { withElementAppearance } from './elementAppearance';
 import { regenerateOwned } from '../../shared/derived';
 import { memoizedEvaluation } from '../../shared/evaluationMemo';
 import { elementAffected, orderedElements } from '../model';
@@ -33,6 +34,10 @@ import {
 } from './evaluateArchitectural';
 
 function evaluateElement(context: EvaluationContext, element: BuildingElement): Entity[] {
+  return withElementAppearance(element, evaluateGeometry(context, element));
+}
+
+function evaluateGeometry(context: EvaluationContext, element: BuildingElement): Entity[] {
   const { building } = context;
   if (element.category === 'grid') return evaluateGrid(context, element);
   if (element.category === 'door' || element.category === 'window') {

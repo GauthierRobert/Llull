@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { OptionSelect } from '@ui/panels/OptionSelect';
 import { PanelSection, StatusLine } from '@ui/panels/PanelParts';
+import { FlowSolveProgress, useSolveJob } from './FlowSolveProgress';
 import { useFlowSolve, type FlowSolveOptions } from './useFlowSolve';
 
 const DEVICES: readonly FlowSolveOptions['device'][] = ['cpu', 'auto', 'gpu'];
@@ -17,6 +18,7 @@ export function FlowSolveSection({ caseId }: { caseId: string }): React.ReactEle
   const [gridStudy, setGridStudy] = useState(false);
   const [device, setDevice] = useState<FlowSolveOptions['device']>('cpu');
   const running = state.status === 'running';
+  const job = useSolveJob(caseId);
   return (
     <PanelSection
       title="Solve"
@@ -66,9 +68,10 @@ export function FlowSolveSection({ caseId }: { caseId: string }): React.ReactEle
       )}
       {state.status === 'running' && (
         <div data-testid="flow-progress">
-          <progress className="flow__progress" aria-label="Flow solve in progress" />
+          {job === null ? <progress className="flow__progress" aria-label="Flow solve in progress" /> : <FlowSolveProgress job={job} />}
           <p className="analysis__hint">
-            {state.gridStudy ? 'Solving three grids' : 'Solving'}, {elapsedS} s elapsed. The panel updates when the result is recorded.
+            {state.gridStudy ? 'Solving three grids' : 'Solving'}, {elapsedS} s elapsed. The panel updates when the result is recorded; Stop
+            kills the run and records nothing.
           </p>
         </div>
       )}

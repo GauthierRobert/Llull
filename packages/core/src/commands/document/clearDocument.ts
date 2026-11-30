@@ -24,8 +24,8 @@ const KEPT_KEYS = [
   'nextStepNumber',
   'sweepFaceLayout',
 ] as const satisfies readonly (keyof CadDocument)[];
-const LAYER_KEYS = ['layers', 'layerOrder'] as const satisfies readonly (keyof CadDocument)[];
-const NOT_COMPARED: ReadonlySet<string> = new Set<string>([...KEPT_KEYS, ...LAYER_KEYS]);
+const LAYER_KEYS = ['layers', 'layerOrder', 'layerFilters'] as const satisfies readonly (keyof CadDocument)[];
+const NOT_COMPARED: ReadonlySet<string> = new Set<string>([...KEPT_KEYS, 'layers', 'layerOrder']);
 
 /** Whether `value` holds nothing beyond `blank` (its `createEmptyDocument()` counterpart): an absent slice, or an array / record of the blank's size. */
 function isBlank(value: unknown, blank: unknown): boolean {
@@ -39,7 +39,9 @@ function isAlreadyEmpty(doc: CadDocument, fresh: CadDocument, keepLayers: boolea
   const current = doc as unknown as Record<string, unknown>;
   const blank = fresh as unknown as Record<string, unknown>;
   const keys = new Set([...Object.keys(current), ...Object.keys(blank)]);
-  const slicesEmpty = [...keys].every((key) => NOT_COMPARED.has(key) || isBlank(current[key], blank[key]));
+  const slicesEmpty = [...keys].every(
+    (key) => NOT_COMPARED.has(key) || (keepLayers && key === 'layerFilters') || isBlank(current[key], blank[key]),
+  );
   const layersDefault = doc.layerOrder.length === 1 && doc.layerOrder[0] === fresh.layerOrder[0] && Object.keys(doc.layers).length === 1;
   return slicesEmpty && (keepLayers || layersDefault);
 }

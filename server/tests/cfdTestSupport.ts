@@ -54,6 +54,23 @@ export function hostOf(model: Model, store: FeArtifactCache): TestHost {
   };
 }
 
+/** An `LLSF` file for the triangles of a binary STL: `fields` in order, value = triangle index / 10. */
+function llsf(stl: Buffer | undefined, fields: readonly string[]): Buffer {
+  const triangles = stl === undefined ? 0 : stl.readUInt32LE(80);
+  const head = Buffer.alloc(16);
+  head.write('LLSF', 0, 'latin1');
+  head.writeUInt32LE(1, 4);
+  head.writeUInt32LE(triangles, 8);
+  head.writeUInt32LE(fields.length, 12);
+  const parts = fields.map((name) => {
+    const part = Buffer.alloc(16 + 4 * triangles);
+    part.write(name, 0, 'latin1');
+    for (let k = 0; k < triangles; k += 1) part.writeFloatLE(k / 10, 16 + 4 * k);
+    return part;
+  });
+  return Buffer.concat([head, ...parts]);
+}
+
 export interface Call {
   readonly args: readonly string[];
   readonly timeoutMs: number;
@@ -77,6 +94,10 @@ export interface FakeOptions {
   readonly wrongField?: boolean;
   /** Reports a sha256 for field.bin that is not the file's (the job and its output disagree). */
   readonly wrongFieldHash?: boolean;
+  /** `flow` reports this many drag samples (default 1), step 40 k of 200, Cd 1 + k / 10. */
+  readonly samples?: number;
+  /** `surface.bin` is a real `LLSF` for the job's triangles with these fields (value = triangle index / 10) instead of an 8-byte stub. */
+  readonly surfaceFields?: readonly string[];
   /** `version()` rejects (the host's version probe failing after the run). */
   readonly versionFails?: boolean;
 }
@@ -164,7 +185,17 @@ export function fakeRunner(options: FakeOptions = {}): FakeRunner {
         });
         if ((await Promise.race([aborted, released])) === 'aborted') return cancelled();
       }
-      onProgress?.({ type: 'progress', step: 40, total: 200, message: 'x', cd: 1.2, dragN: 0.47, change: 0.012, phase: 'transient' });
+      for (let k = 1; k <= (options.samples ?? 1); k += 1)
+        onProgress?.({
+          type: 'progress',
+          step: 40 * k,
+          total: 200,
+          message: 'x',
+          cd: options.samples === undefined ? 1.2 : 1 + k / 10,
+          dragN: 0.47,
+          change: 0.012,
+          phase: k < 3 ? 'transient' : 'averaging',
+        });
       if (options.fail !== undefined)
         return { ok: false, outputs: [], ...options.fail, warnings: [], log: 'solver log tail', elapsedMs: 1 };
       const job = JSON.parse(files['case.json']?.toString('utf8') ?? '{}') as {
@@ -198,7 +229,7 @@ export function fakeRunner(options: FakeOptions = {}): FakeRunner {
         deterministic: options.device !== 'gpu',
         precision: options.device === 'gpu' ? 'f32' : 'f64',
         halfModel: false,
-        memory: { bytesPerCell: options.device === 'gpu' ? 204 : 395, gpuBytesPerCell: 204, cpuBytesPerCell: 395, bytes: 2880 * 395 },
+        memory: { bytesPerCell: options.device === 'gpu' ? 204 : 247, gpuBytesPerCell: 204, cpuBytesPerCell: 247, bytes: 2880 * 247 },
         grid: { nx: 20, ny: 12, nz: 12, cellM, cells: 2880, fluidCells: 2800, solidCells: 33, oddRows: 0, originM: [-1, -0.75, -0.75] },
         lattice: {
           tau: 0.6,
@@ -241,7 +272,10 @@ export function fakeRunner(options: FakeOptions = {}): FakeRunner {
         warnings: options.warnings ?? [],
       };
       const outputs: Record<string, Buffer> = {
-        'surface.bin': Buffer.from([76, 76, 83, 70, 1, 0, 0, 0]),
+        'surface.bin':
+          options.surfaceFields === undefined
+            ? Buffer.from([76, 76, 83, 70, 1, 0, 0, 0])
+            : llsf(files['surface.stl'], options.surfaceFields),
         'field.bin': fakeField(options.wrongField === true ? 21 : 20, cellM),
         'result.json': Buffer.from(JSON.stringify(result)),
       };

@@ -15,7 +15,8 @@ export type DrawToolKind =
   | 'point'
   | 'ellipse'
   | 'spline'
-  | 'hatch';
+  | 'hatch'
+  | 'measure';
 
 export type ModifyToolKind = 'none' | 'offset' | 'fillet' | 'chamfer' | 'trim' | 'extend' | 'explode';
 

@@ -15,6 +15,7 @@ import { SELECTION_COLOR } from '@ui/viewport/viewportPalette';
 import { useMinScreenSize } from '../useMinScreenSize';
 import { PlacedLineObject } from './PlacedLineObject';
 import { dimensionText } from '@core/geometry/dimensionAnnotation';
+import { resolveDimensionTargets } from '@core/geometry/dimensionRefs';
 import { DEFAULT_OFFSET, dimensionDrawing } from './dimensionGeometry';
 
 const DIM_LINE_COLOR = '#333333';
@@ -34,9 +35,10 @@ export function DimensionRenderer2D({ entity, selected }: { entity: DimensionEnt
   const referenced = useStore(useShallow((s) => entityIds.map((id) => s.document.entities[id])));
   const displayPrecision = useStore((s) => s.document.displayPrecision);
 
+  const targets = useMemo(() => resolveDimensionTargets(referenced, entity), [referenced, entity]);
   const drawing = useMemo(
-    () => dimensionDrawing(dimensionKind, referenced, offset, dimColor, style),
-    [dimensionKind, referenced, offset, dimColor, style],
+    () => dimensionDrawing(dimensionKind, targets, offset, dimColor, style),
+    [dimensionKind, targets, offset, dimColor, style],
   );
   if (!drawing) return null;
 

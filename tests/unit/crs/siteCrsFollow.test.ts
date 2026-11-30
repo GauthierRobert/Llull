@@ -136,3 +136,18 @@ function lonLat(easting: number, northing: number): number[] {
   });
   return (at as unknown as { data: { points: number[][] } }).data.points[0]!;
 }
+
+describe('set_site_context with a hostile stored CRS origin', () => {
+  it('keeps the stored rotation when the default rotation cannot be derived, so the output reloads', () => {
+    const doc = withCrs({ origin: { easting: 600000, northing: 5340000 } });
+    const crs = doc.siteContext!.crs!;
+    const hostile: CadDocument = {
+      ...doc,
+      siteContext: { ...doc.siteContext!, crs: { ...crs, originGrid: [1e308, 0], gridRotationSource: 'default' } },
+    };
+    const result = execute(hostile, 'set_site_context', { ...SITE, northAngleDeg: 20 });
+    const rotation = result.document.siteContext?.crs?.gridRotationDeg;
+    expect(Number.isFinite(rotation)).toBe(true);
+    expect(() => deserializeDocument(serializeDocument(result.document))).not.toThrow();
+  });
+});

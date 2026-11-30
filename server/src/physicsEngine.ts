@@ -3,12 +3,14 @@
  * agents and the CLI exactly as in the browser app. On failure the command keeps its graceful "no physics engine" no-op.
  */
 
-import { setPhysicsEngine } from '@core/dynamics/physicsEngine';
+import { setPhysicsEngine, setReferencePhysicsEngine } from '@core/dynamics/physicsEngine';
 import { createMujocoPhysics } from '@physics-mujoco/mujocoPhysics';
+import { createReferencePhysics } from '@physics-reference/referencePhysics';
 import { errorMessage } from '@lib/errorMessage';
 
 export async function installPhysicsEngine(): Promise<boolean> {
   try {
+    setReferencePhysicsEngine(createReferencePhysics());
     setPhysicsEngine(await createMujocoPhysics());
     return true;
   } catch (error) {

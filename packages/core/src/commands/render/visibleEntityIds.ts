@@ -7,6 +7,7 @@ import { frustumPlanes, planCameraProblem, viewpointPlanCamera } from '../../geo
 import { cross3, len3 } from '../../lib/vec3';
 import { reviewRejection } from '../review/reviewModel';
 import { applyReviewStyle, resolveReviewStyle } from './reviewStyle';
+import { instanceArrayMemberCount } from '../../geometry/instanceArrayScene';
 import { entityIdsInView } from './viewVisibility';
 
 /**
@@ -21,7 +22,7 @@ export const visibleEntityIds = defineCommand({
     'List the entities a view shows, without rendering: first viewpoint visibility (BCF default + exceptions) and the hidden rules of the colour profile, then the section box ' +
     '(an entity wholly outside it is dropped), then, when `viewpointId` is given, the view frustum of that camera at width x height. ' +
     'Colour profile and section box come from the parameters, else the viewpoint, else the active ones (same rules as render_view). ' +
-    'Without `viewpointId` there is no view frustum (only visibility, hidden rules and the section box apply; data.frustum is false). Exploded views apply like render_view. Returns data { visibleEntityIds (first `limit`, document order), visibleEntityCount, hiddenEntityIds, entityCount, colourProfileId?, sectionBoxId?, frustum: boolean }. Does NOT modify the document.',
+    'Without `viewpointId` there is no view frustum (only visibility, hidden rules and the section box apply; data.frustum is false). Exploded views apply like render_view. Returns data { visibleEntityIds (first `limit`, document order), visibleEntityCount, hiddenEntityIds, entityCount, colourProfileId?, sectionBoxId?, frustum: boolean }. Members of instance arrays are listed by id (`<arrayId>#<i>`) unless a viewpoint exception hides them; members removed by hidden rules are counted in the summary total, not listed. Does NOT modify the document.',
   params: z.object({
     viewpointId: z
       .string()
@@ -73,21 +74,22 @@ export const visibleEntityIds = defineCommand({
         );
       planes = frustumPlanes(camera);
     }
-    const visible = entityIdsInView(styled.scene, style.box, planes);
-    const listed = visible.slice(0, params.limit ?? 1000);
+    const visible = entityIdsInView(styled.scene, style.box, planes, styled.memberShown, params.limit ?? 1000);
+    const listed = visible.ids;
+    const total = doc.order.length + instanceArrayMemberCount(doc);
     const data = {
       visibleEntityIds: listed,
-      visibleEntityCount: visible.length,
+      visibleEntityCount: visible.count,
       hiddenEntityIds: styled.hiddenIds.slice(0, 1000),
-      entityCount: doc.order.length,
+      entityCount: total,
       frustum: planes !== null,
       ...(style.profile === null ? {} : { colourProfileId: style.profile.id }),
       ...(style.box === null ? {} : { sectionBoxId: style.box.id }),
     };
-    const more = visible.length > listed.length ? ` (first ${listed.length} listed)` : '';
+    const more = visible.count > listed.length ? ` (first ${listed.length} listed)` : '';
     return report(
       doc,
-      `${visible.length} of ${doc.order.length} entities visible${more}; ${styled.hiddenIds.length} hidden by visibility / profile${style.box === null ? '' : `, section box ${style.box.id}`}${planes === null ? '' : ', view frustum applied'}.`,
+      `${visible.count} of ${total} entities visible${more}; ${styled.hiddenTotal} hidden by visibility / profile${style.box === null ? '' : `, section box ${style.box.id}`}${planes === null ? '' : ', view frustum applied'}.`,
       data,
     );
   },

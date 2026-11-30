@@ -8,17 +8,21 @@ import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
 import type { DocumentLink } from '@core/model/documentLink';
 import type { EntityId, InstanceEntity } from '@core/model/types';
+import type { Vec3 } from '@core/model/vectors';
 import { selectOnClick } from '@ui/viewport/selectClick';
 import { ensureBvhSetup } from '../bvhSetup';
 import { createTileMaterial, setTileSelection } from './tileMaterial';
 import { backendTileSource } from './tileSource';
 import { frustumPlanes, matrixMaxScale, residentSet, selectTiles, worldSphereOf, type TileCamera } from './tileSelect';
 import { TileStreamer } from './tileStreamer';
+import { explodedPosition, rebaseTilePositions } from './tileTransform';
 
 interface TileSetRendererProps {
   instance: InstanceEntity;
   link: DocumentLink;
   selected: boolean;
+  /** Active exploded-view offset of the link instance (render-only). */
+  explodeShift?: Vec3 | undefined;
   onSelect: (id: EntityId, additive: boolean) => void;
 }
 
@@ -31,13 +35,15 @@ function buildTileMesh(
 ): THREE.Mesh {
   ensureBvhSetup();
   const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  const rebased = rebaseTilePositions(positions);
+  geometry.setAttribute('position', new THREE.BufferAttribute(rebased.positions, 3));
   geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   geometry.setIndex(new THREE.BufferAttribute(indices, 1));
   geometry.computeVertexNormals();
   geometry.computeBoundsTree();
   const mesh = new THREE.Mesh(geometry, material);
   mesh.name = `tile-${id}`;
+  mesh.position.set(...rebased.center);
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   return mesh;
@@ -58,7 +64,7 @@ function cameraInfo(camera: THREE.Camera, viewportHeight: number): TileCamera {
   return { position, pixelsPerRadian: viewportHeight / (2 * Math.tan((fov * Math.PI) / 360)) };
 }
 
-export function TileSetRenderer({ instance, link, selected, onSelect }: TileSetRendererProps): React.ReactElement | null {
+export function TileSetRenderer({ instance, link, selected, explodeShift, onSelect }: TileSetRendererProps): React.ReactElement | null {
   const tiles = link.tiles;
   const tileKey = tiles?.key;
   const appearance = link.overrides.appearance;
@@ -144,7 +150,7 @@ export function TileSetRenderer({ instance, link, selected, onSelect }: TileSetR
     <group
       ref={placement}
       name={`link-tiles-${link.id}`}
-      position={instance.position}
+      position={explodedPosition(instance.position, explodeShift)}
       rotation={instance.rotation}
       scale={instance.scale ?? [1, 1, 1]}
       onClick={selectOnClick(instance.id, onSelect)}

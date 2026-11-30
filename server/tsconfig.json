@@ -31,6 +31,7 @@
     "../packages/plm/src",
     "../packages/kernel-manifold/src",
     "../packages/physics-mujoco/src",
+    "../packages/physics-reference/src",
     "../src/app"
   ],
   "exclude": [

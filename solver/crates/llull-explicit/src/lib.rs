@@ -10,13 +10,16 @@
 
 pub mod bwc;
 pub mod contact;
+mod contact_edge;
 #[cfg(feature = "gpu")]
 pub mod gpu;
 #[cfg(feature = "gpu")]
 mod gpu_tables;
 pub mod hex8;
 pub mod history;
+pub mod history_element;
 pub mod job;
+mod job_output;
 pub mod material;
 pub mod model;
 pub mod projection;

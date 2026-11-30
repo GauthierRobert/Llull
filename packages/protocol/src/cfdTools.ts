@@ -1,5 +1,5 @@
 /**
- * Schema-only definitions of the flow transports added by 12 CFD M3a: cfd_stop, cfd_probe, cfd_slice, cfd_streamlines (runners in
+ * Schema-only definitions of the flow transports added by 12 CFD M3a: cfd_stop, cfd_probe, cfd_slice, cfd_streamlines, cfd_surface (runners in
  * `server/src/cfd`). The protocol may not import the plugin, so the query schemas are written here a second time; `tests/unit/aero/cfd/
  * query.test.ts` ('protocol schemas') pins them equal to the plugin's own zod schemas (`@aero/cfd/queryParams`), which validate the calls.
  */
@@ -147,6 +147,19 @@ const cfdStreamlines = (): ToolDefinition => ({
   annotations: READ_ONLY,
 });
 
+const cfdSurface = (): ToolDefinition => ({
+  name: 'cfd_surface',
+  description:
+    'The flow surface of the recorded result of a case: the body triangles with the per-triangle fields the solve wrote (cp, p, and speed when ' +
+    'the case asked for it), stored content-addressed as an LLSG file (data.file.sha256) that `render_view overlay=cfd overlayOptions=' +
+    '\'{"cfd":{"caseId":"c1","surfaceFile":"<sha256>","surfaceField":"cp"}}\'` colours the body by (legend included) and the desktop Flow panel ' +
+    'draws on the model. data = { resultsHash, file { sha256, bytes }, triangles, fields [{ name, min, max }] }. Read-only; no solver runs: the ' +
+    'file was stored when cfd_solve finished. Refused like the queries when the result is missing or stale (CFD_NO_RESULT, CFD_RESULT_MISSING ' +
+    '(also: solved before surface files existed, or the surface was above the 64 MiB cap), CFD_RESULT_HASH_MISMATCH, CFD_RESULT_STALE). Never changes the document.',
+  inputSchema: toParamsSchema(z.object({ caseId })),
+  annotations: READ_ONLY,
+});
+
 /** render_view's own schema plus caseId, slice and streamlines (one schema: the registry's, never a copy). */
 function renderSchema(): ParamsSchema {
   const base = getCommand('render_view')?.paramsSchema;
@@ -183,5 +196,6 @@ export const CFD_QUERY_TOOL_BUILDERS: readonly { readonly name: string; readonly
   { name: 'cfd_probe', build: cfdProbe },
   { name: 'cfd_slice', build: cfdSlice },
   { name: 'cfd_streamlines', build: cfdStreamlines },
+  { name: 'cfd_surface', build: cfdSurface },
   { name: 'cfd_render', build: cfdRender },
 ];

@@ -11,6 +11,7 @@ import { uint8ArrayToBase64 } from '../../lib/base64';
 import { zipStore } from '../../lib/zip';
 import { collectExportParts, withFullResolution } from '../../geometry/entityTriangles';
 import { MAX_GLTF_INSTANCES } from '../limits';
+import { liveMemberCount } from '../../model/instanceArray';
 import { entityIdsField } from './exportFormats';
 import { buildUsdLayer } from './usd/usdLayer';
 import { UsdMaterials } from './usd/usdMaterialsOut';
@@ -68,7 +69,7 @@ export const exportUsd = defineCommand({
     const wholeDocument = entityIds === undefined || entityIds.length === 0;
     const placed =
       ids.filter((id) => sceneDoc.entities[id]?.kind === 'instance').length +
-      (wholeDocument ? Object.values(doc.instanceArrays ?? {}).reduce((sum, array) => sum + array.count, 0) : 0);
+      (wholeDocument ? Object.values(doc.instanceArrays ?? {}).reduce((sum, array) => sum + liveMemberCount(array), 0) : 0);
     if (placed > MAX_GLTF_INSTANCES)
       return codedRejection(
         doc,

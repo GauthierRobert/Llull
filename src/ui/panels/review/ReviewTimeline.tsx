@@ -7,7 +7,7 @@ import { type SimulationData, reactionsOf } from '@dynamics/index';
 import { useStore } from '@ui/store';
 import { useDocumentWithoutSelection } from '@ui/store/useDocumentWithoutSelection';
 import { useDynamicsPlaybackStore } from '@ui/store/dynamicsPlaybackStore';
-import { runSimulation } from '@ui/services/simulationRun';
+import { runPhysicsCommand } from '@ui/services/physicsCommand';
 import { TimelineDock } from '@ui/components/TimelineDock';
 import { SeriesChart } from '@ui/panels/SeriesChart';
 import { StatusLine } from '@ui/panels/PanelParts';
@@ -42,7 +42,8 @@ export function ReviewTimeline({ checks, durationS }: ReviewTimelineProps): Reac
   const simulate = async (): Promise<void> => {
     const duration = durationS ?? 1;
     setBusy(true);
-    const run = await runSimulation(
+    const run = await runPhysicsCommand(
+      'simulate_motion',
       { duration, detail: 'poses', reactions: 'series', sampleRate: SAMPLES / duration, ...(crank === null ? {} : { crankAxis: crank }) },
       setStatus,
     );

@@ -13,6 +13,9 @@ const DEFAULT_ALPHA_PER_K = 0.0039;
 /** Reference temperature of the datasheet resistance, C. */
 const REFERENCE_C = 25;
 
+/** Ambient temperature of a winding / motor thermal run when none is given, C. */
+export const DEFAULT_MOTOR_AMBIENT_C = 25;
+
 export interface ThermalParams {
   readonly rWindingHousing: number;
   readonly rHousingAmbient: number;

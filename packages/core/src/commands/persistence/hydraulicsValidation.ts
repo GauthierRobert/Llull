@@ -1,0 +1,73 @@
+/** Load-time validation of `dynamics.hydraulicCylinders` (PHY-23 DRV-V1): numbers, valve, and the references to a prismatic joint and an opening profile. Total: hostile records give a problem, never a throw. */
+
+import { isRecord } from '../../lib/isRecord';
+import { isFiniteNumber } from '../../lib/isFiniteNumber';
+
+type Check = (record: Record<string, unknown>) => string | null;
+
+const isPositive = (value: unknown): value is number => isFiniteNumber(value) && value > 0;
+const POSITIVE = [
+  'boreMm',
+  'rodDiameterMm',
+  'strokeMm',
+  'supplyPressurePa',
+  'orificeAreaMm2',
+  'oilDensityKgM3',
+  'bulkModulusPa',
+  'deadVolumeCm3',
+] as const;
+
+/** Problem of a hydraulic cylinder record, or null. */
+export const hydraulicCylinderProblem: Check = (cylinder) => {
+  if (typeof cylinder['joint'] !== 'string') return 'joint must be a joint id';
+  const bad = POSITIVE.find((key) => !isPositive(cylinder[key]));
+  if (bad !== undefined) return `${bad} must be a finite number > 0`;
+  const cd = cylinder['dischargeCoefficient'];
+  if (!isFiniteNumber(cd) || cd <= 0 || cd > 1) return 'dischargeCoefficient must be in (0, 1]';
+  const [bore, rod, stroke, extension] = [
+    cylinder['boreMm'],
+    cylinder['rodDiameterMm'],
+    cylinder['strokeMm'],
+    cylinder['initialExtensionMm'],
+  ];
+  if ((rod as number) >= (bore as number)) return 'rodDiameterMm must be smaller than boreMm';
+  if (!isFiniteNumber(extension) || extension < 0 || extension > (stroke as number)) return 'initialExtensionMm must be in 0..strokeMm';
+  if (cylinder['extendsAlong'] !== 'positive' && cylinder['extendsAlong'] !== 'negative')
+    return "extendsAlong must be 'positive' or 'negative'";
+  if (cylinder['direction'] !== 'extend' && cylinder['direction'] !== 'retract') return "direction must be 'extend' or 'retract'";
+  const pressure = cylinder['initialPressurePa'];
+  if (pressure !== undefined && !(isFiniteNumber(pressure) && pressure >= 0)) return 'initialPressurePa must be a finite number >= 0';
+  const valve = cylinder['valve'];
+  if (!isRecord(valve)) return 'valve must be { profile } or { opening }';
+  const [profile, opening] = [valve['profile'], valve['opening']];
+  if ((profile === undefined) === (opening === undefined)) return 'valve must have exactly one of profile and opening';
+  if (profile !== undefined && typeof profile !== 'string') return 'valve.profile must be a profile id';
+  if (opening !== undefined && !(isFiniteNumber(opening) && opening > 0 && opening <= 1)) return 'valve.opening must be in (0, 1]';
+  const source = cylinder['source'];
+  if (
+    source !== undefined &&
+    !(isRecord(source) && typeof source['name'] === 'string' && ['A', 'B', 'C'].includes(String(source['grade'])))
+  )
+    return 'source must be { name, grade: A | B | C }';
+  return null;
+};
+
+/** Cross references of the cylinders: the joint is a prismatic joint, a valve profile exists and has quantity 'opening'; as problems with their paths. */
+export function hydraulicReferenceProblems(dynamics: Record<string, unknown>): string[] {
+  const [cylinders, joints, profiles] = [dynamics['hydraulicCylinders'], dynamics['joints'], dynamics['profiles']];
+  if (!isRecord(cylinders) || !isRecord(joints)) return [];
+  return Object.entries(cylinders).flatMap(([id, cylinder]): string[] => {
+    if (!isRecord(cylinder)) return [];
+    const joint = typeof cylinder['joint'] === 'string' ? joints[cylinder['joint']] : undefined;
+    if (!isRecord(joint) || joint['kind'] !== 'prismatic')
+      return [`dynamics.hydraulicCylinders['${id}']: joint '${String(cylinder['joint'])}' is not a prismatic joint of the model`];
+    const valve = cylinder['valve'];
+    const profileId = isRecord(valve) ? valve['profile'] : undefined;
+    if (typeof profileId !== 'string') return [];
+    const profile = isRecord(profiles) ? profiles[profileId] : undefined;
+    if (!isRecord(profile)) return [`dynamics.hydraulicCylinders['${id}']: valve profile '${profileId}' does not exist`];
+    return profile['quantity'] === 'opening'
+      ? []
+      : [`dynamics.hydraulicCylinders['${id}']: valve profile '${profileId}' is not an opening profile`];
+  });
+}

@@ -23,10 +23,10 @@ export function reviewData(
 > {
   const built = frustum ? renderFrustum(base.camera, base.orthoHalf, base.width, base.height) : null;
   const planes = typeof built === 'string' ? null : built;
-  const visible = entityIdsInView(styled.scene, style.box, planes);
+  const visible = entityIdsInView(styled.scene, style.box, planes, styled.memberShown, MAX_LISTED_VISIBLE);
   return {
-    visibleEntityIds: visible.slice(0, MAX_LISTED_VISIBLE),
-    visibleEntityCount: visible.length,
+    visibleEntityIds: visible.ids,
+    visibleEntityCount: visible.count,
     legend: styled.legend,
     ...(typeof built === 'string' ? { frustumSkipped: built } : {}),
     shading: style.highlight === null ? 'flat' : 'review',

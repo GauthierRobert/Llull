@@ -2,12 +2,14 @@
 
 import { type BaseEntity, type Entity, type Vec2, type Vec3 } from '../../model/types';
 import type { RegionHatch } from '../../model/regionHatch';
+import { type HatchFamily, STANDARD_HATCH_PATTERNS } from '../../lib/hatchPatterns';
 import { nextId } from '../../lib/id';
 import { newEntity } from '../entity/newEntity';
-import type { DxfPrimitive } from '../../lib/dxfRead';
+import type { DxfDimensionPrimitive, DxfPrimitive } from '../../lib/dxfRead';
 import { polygonArea } from '../../lib/polygon';
 import { regionLoopsIssue } from '../../geometry/region';
 import { maxOf, minOf } from '../../lib/arrayExtrema';
+import { dimensionEntity } from './dxfDimensionImport';
 
 /** Largest deviation from a right angle / equal opposite sides (relative to the side) still read as a rectangle. */
 const RECTANGLE_TOLERANCE = 1e-9;
@@ -58,6 +60,12 @@ export function regionGeometry(loops: readonly (readonly Vec2[])[]): ReadonlyArr
 }
 
 function hatchOf(primitive: Extract<DxfPrimitive, { kind: 'hatch' }>, loops: ReadonlyArray<ReadonlyArray<Vec2>>): RegionHatch {
+  if (!primitive.solid && primitive.name !== null) {
+    const firstAngle = ((STANDARD_HATCH_PATTERNS[primitive.name][0] as HatchFamily).angle * Math.PI) / 180;
+    const [ox, oy] = primitive.origin;
+    const origin = ox === 0 && oy === 0 ? {} : { origin: [ox, oy] as Vec2 };
+    return { pattern: primitive.name, angle: primitive.angle - firstAngle, spacing: primitive.spacing, ...origin };
+  }
   if (!primitive.solid) return { pattern: primitive.cross ? 'cross' : 'lines', angle: primitive.angle, spacing: primitive.spacing };
   const xs = loops.flat().map((point) => point[0]);
   const ys = loops.flat().map((point) => point[1]);
@@ -80,7 +88,7 @@ export function makeRegion(
  * Converts one non-face primitive.
  * @returns the entities (none for degenerate input) and whether 3D data was flattened
  */
-export function toEntities(primitive: DxfPrimitive, layerId: string, color: string): Converted {
+export function toEntities(primitive: DxfPrimitive | DxfDimensionPrimitive, layerId: string, color: string): Converted {
   const make = <K extends Entity['kind']>(
     kind: K,
     geometry: Omit<Extract<Entity, { kind: K }>, keyof BaseEntity>,
@@ -142,11 +150,15 @@ export function toEntities(primitive: DxfPrimitive, layerId: string, color: stri
     }
     case 'face':
       return { entities: [], labels: [], flattened: false };
+    case 'dimension': {
+      const dimension = dimensionEntity(primitive, layerId, color);
+      return dimension === null ? { entities: [], labels: [], flattened: false } : one(dimension);
+    }
   }
 }
 
 /** The primitive with every length multiplied by `factor` (unit conversion). */
-export function scalePrimitive(primitive: DxfPrimitive, factor: number): DxfPrimitive {
+export function scalePrimitive(primitive: DxfPrimitive | DxfDimensionPrimitive, factor: number): DxfPrimitive | DxfDimensionPrimitive {
   const s = (point: Vec3): Vec3 => [point[0] * factor, point[1] * factor, point[2] * factor];
   switch (primitive.kind) {
     case 'line':
@@ -164,14 +176,21 @@ export function scalePrimitive(primitive: DxfPrimitive, factor: number): DxfPrim
     case 'ellipse':
       return { ...primitive, center: s(primitive.center), major: s(primitive.major) };
     case 'hatch':
-      return { ...primitive, loops: primitive.loops.map((loop) => loop.map(s)), spacing: primitive.spacing * factor };
+      return {
+        ...primitive,
+        loops: primitive.loops.map((loop) => loop.map(s)),
+        spacing: primitive.spacing * factor,
+        origin: [primitive.origin[0] * factor, primitive.origin[1] * factor],
+      };
     case 'face':
       return { ...primitive, corners: primitive.corners.map(s) };
+    case 'dimension':
+      return { ...primitive, points: primitive.points.map(s), through: primitive.through === null ? null : s(primitive.through) };
   }
 }
 
 /** True when every number of the primitive is finite (unit scaling can overflow a huge coordinate). */
-export function isFinitePrimitive(primitive: DxfPrimitive): boolean {
+export function isFinitePrimitive(primitive: DxfPrimitive | DxfDimensionPrimitive): boolean {
   const finite = (value: unknown): boolean =>
     typeof value === 'number' ? Number.isFinite(value) : Array.isArray(value) ? value.every(finite) : true;
   return Object.values(primitive).every(finite);

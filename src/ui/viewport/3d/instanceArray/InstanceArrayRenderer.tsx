@@ -1,15 +1,16 @@
-// `doc.instanceArrays` in the viewport (RV-M4, G16): each array is drawn as InstancedMeshes per (child solid of its component x LOD tier),
+// `doc.instanceArrays` in the viewport (RV-M4, G16): each array is drawn as InstancedMeshes per (child solid of its component, nested instances baked in, x LOD tier),
 // straight from the packed transform table. The camera decides, in typed-array passes (`arrayVisibility`), which members are in the frustum
 // and which tier each takes (real mesh / decimated / box / culled under one pixel), so a 4,000,000-member array costs a handful of draw
-// calls and only the visible members' matrices. Members are not entities: a click reports `instanceMemberId(arrayId, index)`.
+// calls and only the visible members' matrices. Members are not entities: a click reports `instanceMemberId(arrayId, index)`, which is selectable; selected / hovered members are tinted.
 
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { instanceLocalCorners } from '@core/geometry/bounds';
 import { solidTriangles } from '@core/geometry/solidTriangles';
-import { decodedTransforms } from '@core/geometry/instanceArrays';
+import { decodedTransforms, omittedMembers } from '@core/geometry/instanceArrays';
+import { componentSolids } from '@core/geometry/componentSolids';
 import type { InstanceArray } from '@core/model/instanceArray';
-import { type CadDocument, type Entity, is3D } from '@core/model/types';
+import type { CadDocument, Entity } from '@core/model/types';
 import { useStore, useViewportStore } from '@ui/store';
 import { useDisposable } from '../../useDisposable';
 import { buildTriangleSoupGeometry } from '../entities/meshSolidGeometry';
@@ -19,7 +20,8 @@ import { usePlantCameraView } from '../plant/PlantCameraProvider';
 import { motionCamera, planCameraOf } from '../plant/plantPlanCamera';
 import type { PlanCamera } from '@core/geometry/renderPlanCamera';
 import { ArrayTierMesh } from './ArrayTierMesh';
-import { assignMemberTiers, groupTiers, memberShape } from './arrayVisibility';
+import { selectedMemberIndices } from './arrayTint';
+import { assignMemberTiers, cullOmitted, groupTiers, memberShape } from './arrayVisibility';
 
 interface ChildGeometry {
   readonly full: THREE.BufferGeometry;
@@ -27,7 +29,7 @@ interface ChildGeometry {
   readonly box: THREE.BufferGeometry;
 }
 
-/** The three tier geometries of every plain 3D solid child of a component (2D shapes and nested instances are not drawn by arrays). */
+/** The three tier geometries of every plain 3D solid child of a component (`componentSolids`: nested instances already baked; 2D shapes are not drawn by arrays). */
 class ChildGeometries {
   readonly children: readonly ChildGeometry[];
   constructor(solids: readonly Entity[]) {
@@ -55,11 +57,11 @@ function ArrayDraw({ array, document, camera, onPickMember }: ArrayDrawProps): R
   const displayMode = useViewportStore((s) => s.displayMode);
   const table = useMemo(() => decodedTransforms(array), [array]);
   const { components } = document;
-  const solids = useMemo(() => {
-    const component = components[array.componentId];
-    const children = (component?.order ?? []).map((id) => component?.entities[id]);
-    return children.filter((child): child is Entity => child !== undefined && is3D(child) && child.kind !== 'instance');
-  }, [components, array.componentId]);
+  // Nested instances of the prototype are baked into plain solids (`componentSolids`); 2D shapes are not drawn by arrays.
+  const solids = useMemo<readonly Entity[]>(() => componentSolids({ components }, array.componentId), [components, array.componentId]);
+  const { selection } = document;
+  const selected = useMemo(() => selectedMemberIndices(selection, array.id), [selection, array.id]);
+  const [hovered, setHovered] = useState<number | null>(null);
   const geometries = useDisposable(() => new ChildGeometries(solids), [solids]);
   const shape = useMemo(
     () => memberShape(instanceLocalCorners(document, array.componentId), array.scale),
@@ -83,8 +85,8 @@ function ArrayDraw({ array, document, camera, onPickMember }: ArrayDrawProps): R
         ? new Uint8Array(array.count)
         : assignMemberTiers(table, array.count, shape, camera, { hasCoarse: geometries.hasCoarse, held: held.current });
     held.current = tiers;
-    return groupTiers(tiers);
-  }, [table, shape, camera, array.count, geometries]);
+    return groupTiers(cullOmitted(tiers, omittedMembers(array)));
+  }, [table, shape, camera, array, geometries]);
   const dropped = grouped?.dropped ?? 0;
   useEffect(() => {
     if (dropped > 0) console.warn(`[viewport] instance array ${array.id}: ${dropped} visible members over the drawn cap are not drawn`);
@@ -105,6 +107,9 @@ function ArrayDraw({ array, document, camera, onPickMember }: ArrayDrawProps): R
             scale={array.scale}
             radius={shape.radius}
             onPickMember={onPickMember}
+            selected={selected}
+            hovered={hovered}
+            onHoverMember={setHovered}
           />
         )),
       )}

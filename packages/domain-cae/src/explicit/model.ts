@@ -1,7 +1,13 @@
 /** Access to and validation of the explicit set-up stored on analysis cases (`AnalysisCase.explicit`, plugin `explicit`). */
 
 import type { AnalysisCase } from '@core/model/analysis';
-import { TIME_HISTORY_QUANTITIES, type ExplicitSpec, type ExplicitTimeHistoryKind } from '@core/model/explicit';
+import {
+  MAX_HISTORY_ELEMENTS,
+  SHELL_PART_QUANTITIES,
+  TIME_HISTORY_QUANTITIES,
+  type ExplicitSpec,
+  type ExplicitTimeHistoryKind,
+} from '@core/model/explicit';
 import type { CadDocument } from '@core/model/types';
 import { isRecord } from '@lib/isRecord';
 import { unitSystemFactors } from '../decks/units';
@@ -36,12 +42,46 @@ const finite = (value: unknown): boolean => typeof value === 'number' && Number.
 const isNamed = (value: unknown): boolean => isRecord(value) && finite(value['value']) && typeof value['source'] === 'string';
 const isVec = (value: unknown): boolean => Array.isArray(value) && value.length === 3 && value.every(finite);
 
-/** Time-history records: shape, unique names, one of each quantity, intervals within (0, endTime] and the sample cap, walls of the case. */
+const onShellPart = (shells: unknown, target: Record<string, unknown>): boolean =>
+  isRecord(shells) && Object.hasOwn(shells, String(target['entityId']));
+
+/** An element request lists its shells by exactly one of `elementIds` (with the recorded grid `[nu, nv]`) or `target.pointsNear`. */
+const elementsValid = (entry: Record<string, unknown>, target: Record<string, unknown>): boolean => {
+  const grid = entry['grid'];
+  const points = target['pointsNear'];
+  if (entry['elementIds'] === undefined)
+    return (
+      grid === undefined &&
+      Array.isArray(points) &&
+      points.length >= 1 &&
+      points.length <= MAX_HISTORY_ELEMENTS &&
+      points.every((point) => Array.isArray(point) && point.length === 3 && point.every(finite))
+    );
+  return (
+    points === undefined &&
+    elementIdsValid(entry['elementIds']) &&
+    Array.isArray(grid) &&
+    grid.length === 2 &&
+    grid.every((cells) => Number.isInteger(cells) && (cells as number) >= 1)
+  );
+};
+
+/** 1 to `MAX_HISTORY_ELEMENTS` distinct non-negative integers. */
+const elementIdsValid = (ids: unknown): boolean =>
+  Array.isArray(ids) &&
+  ids.length >= 1 &&
+  ids.length <= MAX_HISTORY_ELEMENTS &&
+  ids.every((id) => Number.isInteger(id) && (id as number) >= 0) &&
+  new Set(ids).size === ids.length;
+
+/** Time-history records: shape, unique names, one of each quantity, intervals within (0, endTime] and the sample cap, walls / contacts of the case, shell-only quantities on shell parts. */
 function historiesValid(spec: Record<string, unknown>): boolean {
   const histories = spec['timeHistories'];
   const order = spec['timeHistoryOrder'];
   const endTime = spec['endTimeS'];
   const walls = spec['rigidWallOrder'];
+  const contacts = spec['contactOrder'];
+  const shells = spec['shells'];
   if (!isRecord(histories) || !Array.isArray(order) || order.length > 32) return false;
   if (order.some((id) => typeof id !== 'string' || !Object.hasOwn(histories, id))) return false;
   const entries = Object.values(histories);
@@ -62,13 +102,21 @@ function historiesValid(spec: Record<string, unknown>): boolean {
         (interval as number) <= (endTime as number) &&
         withinHistoryCap(endTime as number, interval as number));
     return (
+      (kind === 'element' || (entry['elementIds'] === undefined && entry['grid'] === undefined)) &&
       quantities.length > 0 &&
       new Set(quantities).size === quantities.length &&
       quantities.every((quantity) => allowed.includes(quantity)) &&
       intervalOk &&
       (kind === 'rigid_wall'
         ? typeof entry['wallId'] === 'string' && Array.isArray(walls) && walls.includes(entry['wallId'])
-        : isRecord(target) && typeof target['entityId'] === 'string')
+        : kind === 'contact'
+          ? typeof entry['contactId'] === 'string' && Array.isArray(contacts) && contacts.includes(entry['contactId'])
+          : isRecord(target) &&
+            typeof target['entityId'] === 'string' &&
+            (kind === 'part'
+              ? !quantities.some((quantity) => (SHELL_PART_QUANTITIES as readonly unknown[]).includes(quantity)) ||
+                onShellPart(shells, target)
+              : kind !== 'element' || (onShellPart(shells, target) && elementsValid(entry, target))))
     );
   });
 }
@@ -161,6 +209,10 @@ const shellsMalformed = (spec: Spec): boolean => {
   return shells !== undefined && (!isRecord(shells) || !Object.values(shells).every((entry) => isRecord(entry) && finite(entry['points'])));
 };
 
+const SHELL_FLAGS = ['shellWarping', 'shellThicknessChange', 'shellRoundedEdges'] as const;
+
+const shellFlagsMalformed = (spec: Spec): boolean => SHELL_FLAGS.some((key) => spec[key] !== undefined && typeof spec[key] !== 'boolean');
+
 const failureMalformed = (spec: Spec): boolean => {
   const failure = spec['failure'];
   return (
@@ -220,6 +272,7 @@ function specErrors(caseId: string, spec: unknown): string[] {
   if (wallsMalformed(spec)) errors.push(`${where}.rigidWalls / rigidWallOrder are malformed`);
   if (contactsMalformed(spec)) errors.push(`${where}.contacts / contactOrder are malformed`);
   if (shellsMalformed(spec)) errors.push(`${where}.shells is malformed`);
+  if (shellFlagsMalformed(spec)) errors.push(`${where}: ${SHELL_FLAGS.join(' / ')} must be booleans`);
   if (failureMalformed(spec)) errors.push(`${where}.failure is malformed`);
   if (motionsMalformed(spec)) errors.push(`${where}.imposedMotions / imposedMotionOrder are malformed`);
   if (spec['timeHistories'] !== undefined && !historiesValid(spec)) errors.push(`${where}.timeHistories / timeHistoryOrder are malformed`);

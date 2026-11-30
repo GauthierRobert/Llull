@@ -7,7 +7,7 @@ import { useFlowViewStore, type LayerFeed } from '@ui/store/flowViewStore';
 import { fetchCfdFile } from '@ui/services/cfdFiles';
 import { isRecord } from '@lib/isRecord';
 import { errorMessage } from '@lib/errorMessage';
-import { parseSliceFile, parseStreamlinesFile } from '@aero/index';
+import { parseSliceFile, parseStreamlinesFile, parseSurfaceFile } from '@aero/index';
 import { callFlowTool, OFFLINE, type FlowOutcome } from './flowTransport';
 import type { FlowCase } from './flowData';
 import { rakeParams, sliceParams, type SliceAxis, type SliceField } from './flowQueries';
@@ -16,6 +16,8 @@ interface FlowLayers {
   readonly online: boolean;
   showSlice(choice: { axis: SliceAxis; field: SliceField; positionM: number | null }): void;
   traceStreamlines(count: number): void;
+  /** Fetches the stored flow surface of the recorded result (`cfd_surface`) for colouring the body. */
+  showSurface(): void;
 }
 
 const refused = (reason: string): LayerFeed<never> => ({ status: 'refused', reason });
@@ -34,19 +36,22 @@ function resultsHashOf(outcome: FlowOutcome): string | null {
 export function useDropStaleLayers(resultsHash: string | null, stale: boolean): void {
   const slice = useFlowViewStore((s) => s.slice);
   const streamlines = useFlowViewStore((s) => s.streamlines);
+  const surface = useFlowViewStore((s) => s.surface);
   const outdated = (feed: LayerFeed<{ readonly resultsHash: string }>): boolean =>
     feed.status === 'ready' && (stale || feed.value.resultsHash !== resultsHash);
   const dropSlice = outdated(slice);
   const dropStreamlines = outdated(streamlines);
+  const dropSurface = outdated(surface);
   useEffect(() => {
     if (dropSlice) useFlowViewStore.getState().setSlice({ status: 'idle' });
     if (dropStreamlines) useFlowViewStore.getState().setStreamlines({ status: 'idle' });
-  }, [dropSlice, dropStreamlines]);
+    if (dropSurface) useFlowViewStore.getState().setSurface({ status: 'idle' });
+  }, [dropSlice, dropStreamlines, dropSurface]);
 }
 
 /** Runs `tool`, then decodes the file it stored; the answer is a decoded value or the reason there is none. */
 async function queryLayer<T>(
-  tool: 'cfd_slice' | 'cfd_streamlines',
+  tool: 'cfd_slice' | 'cfd_streamlines' | 'cfd_surface',
   params: Record<string, unknown>,
   decode: (bytes: Uint8Array) => T | string,
 ): Promise<{ value: T; summary: string; resultsHash: string } | { reason: string }> {
@@ -66,7 +71,7 @@ async function queryLayer<T>(
 
 export function useFlowLayers(cfdCase: FlowCase): FlowLayers {
   const online = useStore((s) => s.liveStatus === 'connected');
-  const { setSlice, setStreamlines } = useFlowViewStore.getState();
+  const { setSlice, setStreamlines, setSurface } = useFlowViewStore.getState();
   const caseId = cfdCase.id;
   /** An answer is published only while the panel still shows the case it was asked for. */
   const current = (): boolean => useFlowViewStore.getState().caseId === caseId;
@@ -79,6 +84,18 @@ export function useFlowLayers(cfdCase: FlowCase): FlowLayers {
       void queryLayer('cfd_slice', sliceParams(cfdCase, choice), parseSliceFile).then((answer) => {
         if (current())
           setSlice(
+            'value' in answer
+              ? { status: 'ready', value: { caseId, resultsHash: answer.resultsHash, file: answer.value } }
+              : refused(answer.reason),
+          );
+      });
+    },
+    showSurface: () => {
+      if (!online) return setSurface(refused(OFFLINE));
+      setSurface({ status: 'loading' });
+      void queryLayer('cfd_surface', { caseId }, parseSurfaceFile).then((answer) => {
+        if (current())
+          setSurface(
             'value' in answer
               ? { status: 'ready', value: { caseId, resultsHash: answer.resultsHash, file: answer.value } }
               : refused(answer.reason),

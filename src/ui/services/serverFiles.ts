@@ -39,9 +39,17 @@ export interface ExactExportCommand {
  * Exact AP242 / IGES of the server's live model through its native kernel (read-only command over POST /command; the document is untouched). The
  * file is built from `data[field]`; a refusal (no exact kernel, unverified bodies, red self-check) is the command's own summary.
  */
-export async function fetchExactExport(spec: ExactExportCommand, timestamp: string): Promise<ServerFileResult> {
+export async function fetchExactExport(
+  spec: ExactExportCommand,
+  timestamp: string,
+  entityIds?: readonly string[],
+): Promise<ServerFileResult> {
   try {
-    const reply = await postCommand(spec.command, spec.command === 'export_step_ap242' ? { timestamp, fileName: spec.fileName } : {});
+    const subset = entityIds === undefined ? {} : { entityIds };
+    const reply = await postCommand(
+      spec.command,
+      spec.command === 'export_step_ap242' ? { timestamp, fileName: spec.fileName, ...subset } : subset,
+    );
     const text = isRecord(reply.data) ? reply.data[spec.field] : undefined;
     if (reply.isError || typeof text !== 'string') return { ok: false, message: reply.summary };
     return { ok: true, blob: new Blob([text], { type: 'text/plain;charset=utf-8' }), message: reply.summary };

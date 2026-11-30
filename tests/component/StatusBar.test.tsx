@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { act, render, screen } from '@testing-library/react';
 import { useStore } from '@ui/store';
+import { execute } from '@core/commands/registry';
 import { useKernelStatusStore } from '@ui/store/kernelStatus';
 import { createEmptyDocument } from '@core/model/types';
 import { StatusBar } from '@ui/components/StatusBar';
@@ -176,5 +177,18 @@ describe('StatusBar: degraded kernel', () => {
     render(<StatusBar />);
     const chip = screen.getByText('Mesh kernel (degraded)');
     expect(chip.getAttribute('title')).toContain('llull-kernel binary not found');
+  });
+});
+
+describe('StatusBar selection label with instance-array members', () => {
+  it('counts entities and members separately', () => {
+    let doc = createEmptyDocument();
+    doc = execute(doc, 'add_box', { size: [1, 1, 1] }).document;
+    doc = execute(doc, 'create_component', { name: 'Bolt', entityIds: doc.order, componentId: 'bolt' }).document;
+    doc = execute(doc, 'add_instance_array', { componentId: 'bolt', counts: [3, 1, 1], step: [5, 0, 0] }).document;
+    const arrayId = Object.keys(doc.instanceArrays ?? {})[0] as string;
+    useStore.setState({ document: execute(doc, 'set_selection', { ids: [`${arrayId}#0`, `${arrayId}#1`] }).document });
+    render(<StatusBar />);
+    expect(screen.getByText('2 members')).toBeDefined();
   });
 });

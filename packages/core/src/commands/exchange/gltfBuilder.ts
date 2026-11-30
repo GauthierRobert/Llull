@@ -18,6 +18,8 @@ export class GltfBuilder {
   private readonly chunks: Uint8Array[] = [];
   private byteOffset = 0;
   private readonly accessors: Array<Record<string, unknown>> = [];
+  /** Accessor of each instance array already written: nodes sharing one TRS table share its accessors. */
+  private readonly instanceAccessors = new WeakMap<Float32Array, number>();
   private readonly bufferViews: Array<Record<string, unknown>> = [];
   private readonly images: Array<Record<string, unknown>> = [];
   private readonly textures: Array<Record<string, unknown>> = [];
@@ -60,6 +62,8 @@ export class GltfBuilder {
 
   /** FLOAT accessor of per-instance `components`-vectors (EXT_mesh_gpu_instancing attribute: no vertex-buffer target, no bounds). */
   instanceData(data: Float32Array, components: 3 | 4): number {
+    const known = this.instanceAccessors.get(data);
+    if (known !== undefined) return known;
     const view = this.view(new Uint8Array(data.buffer, data.byteOffset, data.byteLength));
     this.accessors.push({
       bufferView: view,
@@ -67,6 +71,7 @@ export class GltfBuilder {
       count: data.length / components,
       type: components === 3 ? 'VEC3' : 'VEC4',
     });
+    this.instanceAccessors.set(data, this.accessors.length - 1);
     return this.accessors.length - 1;
   }
 

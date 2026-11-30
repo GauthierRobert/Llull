@@ -5,9 +5,10 @@
 
 import type { Vec2, Vec3 } from '../model/vectors';
 import { positiveSweep, toRadians } from './angle';
-import { type DxfRecord, codeNumber } from './dxfRecord';
+import { type DxfRecord, codeNumber, codeValue } from './dxfRecord';
 import { appendAll } from './appendAll';
 import { maxOf } from './arrayExtrema';
+import { type StandardHatchName, isStandardHatchName } from './hatchPatterns';
 
 /** Application name of the extended data written by `export_dxf` (registered in the APPID table). */
 export const LLULL_APP = 'LLULL';
@@ -95,21 +96,10 @@ function codePoints(record: DxfRecord, base: number): Vec3[] {
 }
 
 /**
- * The points a SPLINE becomes as a model spline: the `LLULL` points (exact), else its fit points, else its NURBS sampled.
- * @failure fewer than 2 points / inconsistent knots -> null
+ * A (rational) B-spline sampled: `SAMPLES_PER_SPAN` points per knot span (at most `MAX_SPLINE_SAMPLES`), both ends included.
+ * @failure malformed degree / counts / knots / weights, non-finite numbers -> null
  */
-export function readSpline(record: DxfRecord): SplineRead | null {
-  const flags = codeNumber(record, 70, 0);
-  const xdata = llullXdata(record);
-  if (xdata?.tag === 'spline' && xdata.points.length >= 2 && xdata.points.every(finitePoint))
-    return { points: xdata.points, closed: xdata.ints[0] === 1, exact: true };
-  const closed = (flags & 1) === 1;
-  const fit = codePoints(record, 11);
-  if (fit.length >= 2 && fit.every(finitePoint)) return { points: fit, closed, exact: true };
-  const degree = codeNumber(record, 71, 3);
-  const knots = record.codes.filter(([code]) => code === 40).map(([, value]) => Number(value));
-  const weights = record.codes.filter(([code]) => code === 41).map(([, value]) => Number(value));
-  const controls = codePoints(record, 10);
+function sampleNurbs(degree: number, knots: readonly number[], controls: readonly Vec3[], weights: readonly number[]): Vec3[] | null {
   const valid =
     Number.isInteger(degree) &&
     degree >= 1 &&
@@ -133,8 +123,27 @@ export function readSpline(record: DxfRecord): SplineRead | null {
   const points = Array.from({ length: samples + 1 }, (_, i) =>
     deBoor(degree, knots, controls, weights, low + ((high - low) * i) / samples),
   );
-  if (!points.every(finitePoint)) return null;
-  return { points: closed ? points.slice(0, -1) : points, closed, exact: false };
+  return points.every(finitePoint) ? points : null;
+}
+
+/**
+ * The points a SPLINE becomes as a model spline: the `LLULL` points (exact), else its fit points, else its NURBS sampled.
+ * @failure fewer than 2 points / inconsistent knots -> null
+ */
+export function readSpline(record: DxfRecord): SplineRead | null {
+  const flags = codeNumber(record, 70, 0);
+  const xdata = llullXdata(record);
+  if (xdata?.tag === 'spline' && xdata.points.length >= 2 && xdata.points.every(finitePoint))
+    return { points: xdata.points, closed: xdata.ints[0] === 1, exact: true };
+  const closed = (flags & 1) === 1;
+  const fit = codePoints(record, 11);
+  if (fit.length >= 2 && fit.every(finitePoint)) return { points: fit, closed, exact: true };
+  const degree = codeNumber(record, 71, 3);
+  const knots = record.codes.filter(([code]) => code === 40).map(([, value]) => Number(value));
+  const weights = record.codes.filter(([code]) => code === 41).map(([, value]) => Number(value));
+  const sampled = sampleNurbs(degree, knots, codePoints(record, 10), weights);
+  if (sampled === null) return null;
+  return { points: closed ? sampled.slice(0, -1) : sampled, closed, exact: false };
 }
 
 export interface HatchRead {
@@ -144,7 +153,14 @@ export interface HatchRead {
   readonly angle: number;
   readonly spacing: number;
   readonly cross: boolean;
+  /** Name of a predefined pattern llull has line data for (ANSI31..ANSI35, ANSI37), else null; `angle` / `spacing` still describe its first line. */
+  readonly name: StandardHatchName | null;
+  /** Base point (43 / 44) of the first pattern line, as written; [0, 0] for user-defined patterns. */
+  readonly origin: Vec2;
 }
+
+/** A clockwise edge (73 = 0) stores 360 minus its real start / end angle (AutoCAD convention, as ezdxf reads it). */
+const edgeAngle = (degrees: number, ccw: number): number => (ccw !== 0 ? degrees : 360 - degrees);
 
 /** Points of an arc from `start` to `end` (radians) about (cx, cy), counter-clockwise or clockwise, first and last included. */
 function arcEdge(cx: number, cy: number, radius: number, start: number, end: number, ccw: boolean): Vec2[] {
@@ -177,14 +193,14 @@ function bulgePoints(a: Vec2, b: Vec2, bulge: number): Vec2[] {
 }
 
 /** Forward-only reader over a record's codes. */
-function cursor(record: DxfRecord): { next(code: number): number; peek(): number } {
+function cursor(record: DxfRecord): { next(code: number): number; peek(ahead?: number): number } {
   let at = 0;
   return {
     next(code) {
       while (at < record.codes.length && (record.codes[at] as readonly [number, string])[0] !== code) at += 1;
       return at < record.codes.length ? Number((record.codes[at++] as readonly [number, string])[1]) : Number.NaN;
     },
-    peek: () => record.codes[at]?.[0] ?? -1,
+    peek: (ahead = 0) => record.codes[at + ahead]?.[0] ?? -1,
   };
 }
 
@@ -210,6 +226,59 @@ function polylinePath(read: Reader): Vec2[] | null {
   return vertices.flatMap(({ at, bulge }, i) => [at, ...bulgePoints(at, (vertices[(i + 1) % count] as { at: Vec2 }).at, bulge)]);
 }
 
+/** Points of an elliptical-arc edge: centre, major-axis end (relative), minor / major ratio, start / end angle (degrees), counter-clockwise flag. */
+function ellipseEdge(read: Reader): Vec2[] | null {
+  const [cx, cy, mx, my, ratio, start, end, ccw] = [
+    read.next(10),
+    read.next(20),
+    read.next(11),
+    read.next(21),
+    read.next(40),
+    read.next(50),
+    read.next(51),
+    read.next(73),
+  ];
+  if (![cx, cy, mx, my, ratio, start, end].every(Number.isFinite) || !(ratio > 0) || (mx === 0 && my === 0)) return null;
+  const [angleFrom, angleTo] = [toRadians(edgeAngle(start, ccw)), toRadians(edgeAngle(end, ccw))];
+  const full = Math.abs(angleTo - angleFrom) >= 2 * Math.PI - 1e-9;
+  // start / end are polar angles about the centre; the point at polar angle a has ellipse parameter atan2(sin a / ratio, cos a) (ezdxf angle_to_param)
+  const param = (angle: number): number => Math.atan2(Math.sin(angle) / ratio, Math.cos(angle));
+  const [from, to] = full ? [angleFrom, angleTo] : [param(angleFrom), param(angleTo)];
+  const sweep = full ? 2 * Math.PI : ccw !== 0 ? positiveSweep(to - from) : -positiveSweep(from - to);
+  const steps = Math.max(8, Math.ceil(Math.abs(sweep) / (Math.PI / 24)));
+  return Array.from({ length: steps + 1 }, (_, i): Vec2 => {
+    const t = from + (sweep * i) / steps;
+    return [cx + mx * Math.cos(t) - my * ratio * Math.sin(t), cy + my * Math.cos(t) + mx * ratio * Math.sin(t)];
+  });
+}
+
+/** Points of a spline edge: degree, rational / periodic flags, knots, control points (+ weights), then optional fit data (skipped). */
+function splineEdge(read: Reader): Vec2[] | null {
+  const [degree, rational, , knotCount, controlCount] = [read.next(94), read.next(73), read.next(74), read.next(95), read.next(96)];
+  if (!(knotCount >= 2 && knotCount <= MAX_HATCH_ITEMS && controlCount >= 2 && controlCount <= MAX_HATCH_ITEMS)) return null;
+  const knots = Array.from({ length: knotCount }, () => read.next(40));
+  const controls: Vec3[] = [];
+  const weights: number[] = [];
+  for (let i = 0; i < controlCount; i++) {
+    controls.push([read.next(10), read.next(20), 0]);
+    if (rational !== 0 && read.peek() === 42) weights.push(read.next(42));
+  }
+  // group 97 is the fit-data count only when fit points (11) follow; otherwise it is the loop's own source-object count
+  if (read.peek() === 97 && read.peek(1) === 11) {
+    const fit = read.next(97);
+    for (let i = 0; i < fit && i < MAX_HATCH_ITEMS; i++) {
+      read.next(11);
+      read.next(21);
+    }
+  }
+  for (const code of [12, 13])
+    if (read.peek() === code) {
+      read.next(code);
+      read.next(code + 10);
+    }
+  return sampleNurbs(degree, knots, controls, weights)?.map(([x, y]): Vec2 => [x, y]) ?? null;
+}
+
 function edgePath(read: Reader): Vec2[] | null {
   const edges = read.next(93);
   if (!(edges >= 1 && edges <= MAX_HATCH_ITEMS)) return null;
@@ -221,7 +290,15 @@ function edgePath(read: Reader): Vec2[] | null {
       loop.push([x1, y1], [x2, y2]);
     } else if (type === 2) {
       const [cx, cy, radius, start, end, ccw] = [read.next(10), read.next(20), read.next(40), read.next(50), read.next(51), read.next(73)];
-      appendAll(loop, arcEdge(cx, cy, radius, toRadians(start), toRadians(end), ccw !== 0));
+      appendAll(loop, arcEdge(cx, cy, radius, toRadians(edgeAngle(start, ccw)), toRadians(edgeAngle(end, ccw)), ccw !== 0));
+    } else if (type === 3) {
+      const points = ellipseEdge(read);
+      if (points === null) return null;
+      appendAll(loop, points);
+    } else if (type === 4) {
+      const points = splineEdge(read);
+      if (points === null) return null;
+      appendAll(loop, points);
     } else return null;
   }
   return loop;
@@ -250,7 +327,7 @@ function boundaryLoops(record: DxfRecord): Vec2[][] | null {
 
 /**
  * Boundary loops (OCS xy, as written) and fill of a HATCH. A user-defined pattern (76 = 0) is `52` angle at `41` spacing; a predefined one
- * takes its first pattern line (`53` + `52`, offset 45 / 46 scaled by `41`).
+ * takes its first pattern line: AutoCAD writes the lines already rotated by `52` and scaled by `41`, so `53` is the line angle and offset 45 / 46 the spacing as drawn.
  * @failure no readable boundary (spline / ellipse edges, malformed counts) -> null
  */
 export function readHatch(record: DxfRecord): HatchRead | null {
@@ -263,11 +340,28 @@ export function readHatch(record: DxfRecord): HatchRead | null {
   const lineAngles = pattern.codes.filter(([code]) => code === 53).map(([, value]) => toRadians(Number(value)));
   const solid = codeNumber(record, 70, 0) === 1;
   if (codeNumber(pattern, 76, 1) === 0 || lineAngles.length === 0) {
-    return { loops, solid, angle: baseAngle, spacing: scale > 0 ? scale : 1, cross: codeNumber(pattern, 77, 0) === 1 };
+    return {
+      loops,
+      solid,
+      angle: baseAngle,
+      spacing: scale > 0 ? scale : 1,
+      cross: codeNumber(pattern, 77, 0) === 1,
+      name: null,
+      origin: [0, 0],
+    };
   }
   const theta = lineAngles[0] as number;
   const offset = [codeNumber(pattern, 45, 0), codeNumber(pattern, 46, 0)] as const;
-  const spacing = Math.abs(-offset[0] * Math.sin(theta) + offset[1] * Math.cos(theta)) * scale;
+  const spacing = Math.abs(-offset[0] * Math.sin(theta) + offset[1] * Math.cos(theta));
   const perpendicular = lineAngles.length === 2 && Math.abs(Math.cos((lineAngles[1] as number) - theta)) < 1e-9;
-  return { loops, solid, angle: theta + baseAngle, spacing: spacing > 0 ? spacing : 1, cross: perpendicular };
+  const name = (codeValue(record, 2) ?? '').trim().toUpperCase();
+  return {
+    loops,
+    solid,
+    angle: theta,
+    spacing: spacing > 0 ? spacing : 1,
+    cross: perpendicular,
+    name: isStandardHatchName(name) ? name : null,
+    origin: [codeNumber(pattern, 43, 0), codeNumber(pattern, 44, 0)],
+  };
 }

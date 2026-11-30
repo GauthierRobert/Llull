@@ -219,12 +219,102 @@ describe('load_document: per-kind entity checks', () => {
     ],
     ['region unknown pattern', { kind: 'region', loops: [SQUARE], hatch: { pattern: 'dots', angle: 0, spacing: 1 } }, 'hatch.pattern'],
     ['region hatch spacing 0', { kind: 'region', loops: [SQUARE], hatch: { pattern: 'lines', angle: 0, spacing: 0 } }, 'hatch.spacing'],
+    [
+      'region hatch origin not a point',
+      { kind: 'region', loops: [SQUARE], hatch: { pattern: 'ANSI32', angle: 0, spacing: 1, origin: [1] } },
+      'hatch.origin',
+    ],
+    [
+      'region hatch origin not finite',
+      { kind: 'region', loops: [SQUARE], hatch: { pattern: 'lines', angle: 0, spacing: 1, origin: [1, 'x'] } },
+      'hatch.origin',
+    ],
+    [
+      'region hatch origin a string',
+      { kind: 'region', loops: [SQUARE], hatch: { pattern: 'lines', angle: 0, spacing: 1, origin: 'ab' } },
+      'hatch.origin',
+    ],
+    ['region unknown ANSI name', { kind: 'region', loops: [SQUARE], hatch: { pattern: 'ANSI36', angle: 0, spacing: 1 } }, 'hatch.pattern'],
     ['region hatch not an object', { kind: 'region', loops: [SQUARE], hatch: 'lines' }, 'hatch.pattern'],
     ['text numeric content', { kind: 'text', content: 5, height: 1 }, 'content'],
     ['text empty content', { kind: 'text', content: '', height: 1 }, 'content'],
     ['text bad anchor', { kind: 'text', content: 'a', height: 1, anchor: 'top' }, 'anchor'],
     ['dimension bad kind', { kind: 'dimension', dimensionKind: 'x', entityIds: [] }, 'dimensionKind'],
     ['dimension bad entityIds', { kind: 'dimension', dimensionKind: 'linear', entityIds: [1] }, 'entityIds'],
+    ['dimension refs not an array', { kind: 'dimension', dimensionKind: 'radial', entityIds: ['a'], refs: 'x' }, 'refs'],
+    ['dimension refs wrong length', { kind: 'dimension', dimensionKind: 'radial', entityIds: ['a'], refs: [] }, 'refs'],
+    ['dimension ref not an object', { kind: 'dimension', dimensionKind: 'radial', entityIds: ['a'], refs: [3] }, 'refs[0]'],
+    [
+      'dimension ref id mismatch',
+      { kind: 'dimension', dimensionKind: 'radial', entityIds: ['a'], refs: [{ entityId: 'b', feature: 'edge' }] },
+      'entityIds[0]',
+    ],
+    [
+      'dimension ref bad feature',
+      { kind: 'dimension', dimensionKind: 'radial', entityIds: ['a'], refs: [{ entityId: 'a', feature: 'x' }] },
+      'feature',
+    ],
+    [
+      'dimension ref fractional index',
+      { kind: 'dimension', dimensionKind: 'radial', entityIds: ['a'], refs: [{ entityId: 'a', feature: 'vertex', index: 1.5 }] },
+      'index',
+    ],
+    [
+      'dimension ref huge index',
+      { kind: 'dimension', dimensionKind: 'radial', entityIds: ['a'], refs: [{ entityId: 'a', feature: 'vertex', index: 1e12 }] },
+      'index',
+    ],
+    ['dimension anchors not an array', { kind: 'dimension', dimensionKind: 'radial', entityIds: ['a'], anchors: {} }, 'anchors'],
+    ['dimension too many anchors', { kind: 'dimension', dimensionKind: 'radial', entityIds: ['a'], anchors: [1, 2, 3, 4] }, 'anchors'],
+    [
+      'dimension anchor bad shape',
+      { kind: 'dimension', dimensionKind: 'radial', entityIds: ['a'], anchors: [{ shape: 'blob' }] },
+      'anchors[0].shape',
+    ],
+    [
+      'dimension anchor missing point',
+      { kind: 'dimension', dimensionKind: 'radial', entityIds: ['a'], anchors: [{ shape: 'point', at: [1, 2] }] },
+      'anchors[0]',
+    ],
+    [
+      'dimension anchor null coordinate',
+      { kind: 'dimension', dimensionKind: 'radial', entityIds: ['a'], anchors: [{ shape: 'segment', from: [0, 0, 0], to: [null, 0, 0] }] },
+      'anchors[0]',
+    ],
+    [
+      'dimension anchor zero radius',
+      { kind: 'dimension', dimensionKind: 'radial', entityIds: ['a'], anchors: [{ shape: 'circle', center: [0, 0, 0], radius: 0 }] },
+      'anchors[0]',
+    ],
+    [
+      'dimension anchors fewer than its references',
+      { kind: 'dimension', dimensionKind: 'aligned', entityIds: ['a', 'b'], anchors: [{ shape: 'point', at: [0, 0, 0] }] },
+      'one shape per reference',
+    ],
+    [
+      'dimension free with a wrong anchor count',
+      { kind: 'dimension', dimensionKind: 'angular', entityIds: [], anchors: [{ shape: 'point', at: [0, 0, 0] }] },
+      'one shape per reference',
+    ],
+    [
+      'dimension circle anchor on a linear dimension',
+      {
+        kind: 'dimension',
+        dimensionKind: 'linear',
+        entityIds: ['a', 'b'],
+        anchors: [
+          { shape: 'circle', center: [0, 0, 0], radius: 1 },
+          { shape: 'point', at: [0, 0, 0] },
+        ],
+      },
+      'point or segment',
+    ],
+    [
+      'dimension point anchor on a radial dimension',
+      { kind: 'dimension', dimensionKind: 'radial', entityIds: ['a'], anchors: [{ shape: 'point', at: [0, 0, 0] }] },
+      'circle',
+    ],
+    ['dimension empty anchors and ids', { kind: 'dimension', dimensionKind: 'radial', entityIds: [], anchors: [] }, 'anchors'],
     ['mesh bad positions', { kind: 'mesh', mesh: { positions: ['a'], indices: [] } }, 'mesh'],
     ['mesh index out of range', { kind: 'mesh', mesh: { positions: [0, 0, 0, 1, 0, 0, 0, 1, 0], indices: [0, 1, 9] } }, 'mesh'],
     ['mesh missing', { kind: 'mesh' }, 'mesh'],
@@ -243,10 +333,30 @@ describe('load_document: per-kind entity checks', () => {
       withEntity('pt', { kind: 'point' })(raw);
       withEntity('big', { kind: 'region', loops: [Array.from({ length: 1500 }, (_, k) => [Math.cos(k / 238), Math.sin(k / 238)])] })(raw);
       withEntity('rg', { kind: 'region', loops: [BIG, SMALL], hatch: { pattern: 'cross', angle: 0.5, spacing: 2 } })(raw);
+      withEntity('ansi', { kind: 'region', loops: [BIG, SMALL], hatch: { pattern: 'ANSI33', angle: 0, spacing: 2, origin: [0.5, 1] } })(
+        raw,
+      );
       withEntity('ms', { kind: 'mesh', mesh: { positions: [0, 0, 0, 1, 0, 0, 0, 1, 0], indices: [0, 1, 2] } })(raw);
       withEntity('dm', { kind: 'dimension', dimensionKind: 'radial', entityIds: ['rev'] })(raw);
+      withEntity('da', {
+        kind: 'dimension',
+        dimensionKind: 'radial',
+        entityIds: ['rev'],
+        refs: [{ entityId: 'rev', feature: 'edge' }],
+        anchors: [{ shape: 'circle', center: [0, 0, 0], radius: 2 }],
+      })(raw);
+      withEntity('dl', { kind: 'dimension', dimensionKind: 'radial', entityIds: [] })(raw);
+      withEntity('df', {
+        kind: 'dimension',
+        dimensionKind: 'aligned',
+        entityIds: [],
+        anchors: [
+          { shape: 'point', at: [0, 0, 0] },
+          { shape: 'segment', from: [0, 0, 0], to: [1, 1, 0] },
+        ],
+      })(raw);
     });
-    expect(Object.keys(deserializeDocument(json).entities)).toEqual(expect.arrayContaining(['rev', 'rg']));
+    expect(Object.keys(deserializeDocument(json).entities)).toEqual(expect.arrayContaining(['rev', 'rg', 'ansi', 'da', 'df', 'dl']));
   });
 });
 
@@ -404,5 +514,32 @@ describe('load_document: document uid (VIS-ID)', () => {
     expect(doc.uid).toMatch(/^[0-9a-f]{32}$/);
     expect(deserializeDocument(serializeDocument(doc)).uid).toBe(doc.uid);
     expect(deserializeDocument(tampered((raw) => void delete raw['uid'])).uid).toBeUndefined();
+  });
+});
+
+describe('load_document: layer line styles, filters and view overrides (EN11)', () => {
+  const layer = (raw: Raw): Raw => (raw['layers'] as Record<string, Raw>)['layer-default'] as Raw;
+  it.each<[string, (raw: Raw) => void, string]>([
+    ['layer linetype', (raw) => (layer(raw)['linetype'] = 'zigzag'), 'linetype must be'],
+    ['layer lineweight', (raw) => (layer(raw)['lineweight'] = 0.4), 'lineweight must be one of'],
+    ['layer lineweight string', (raw) => (layer(raw)['lineweight'] = '0.5'), 'lineweight must be one of'],
+    ['layer linetypeScale', (raw) => (layer(raw)['linetypeScale'] = Infinity), 'linetypeScale must be'],
+    ['layer plot', (raw) => (layer(raw)['plot'] = 1), 'plot must be a boolean'],
+    ['entity linetype', (raw) => (entityOf(raw)['linetype'] = {}), 'linetype must be'],
+    ['entity lineweight', (raw) => (entityOf(raw)['lineweight'] = -1), 'lineweight must be one of'],
+    ['filters array', (raw) => (raw['layerFilters'] = []), 'layerFilters must be an object'],
+    ['filter id mismatch', (raw) => (raw['layerFilters'] = { a: { id: 'b', name: 'n', kind: 'group', layerIds: [] } }), 'matching its key'],
+    [
+      'filter group of unknown layer',
+      (raw) => (raw['layerFilters'] = { a: { id: 'a', name: 'n', kind: 'group', layerIds: ['x'] } }),
+      "layerId 'x'",
+    ],
+    [
+      'filter __proto__ key',
+      (raw) => (raw['layerFilters'] = JSON.parse('{"__proto__":{"id":"__proto__","name":"n","kind":"group","layerIds":[]}}')),
+      'reserved JavaScript',
+    ],
+  ])('refuses %s', (_label, edit, fragment) => {
+    expectRejected(tampered(edit), fragment);
   });
 });

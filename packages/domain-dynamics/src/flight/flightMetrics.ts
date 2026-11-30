@@ -6,6 +6,7 @@
 
 import type { Quaternion, Vec3 } from '@core/model/vectors';
 import { dot3, len3, sub3, map3 } from '@lib/vec3';
+import { hingeSeries } from './hingeSeries';
 import { aeroMetrics, type AeroSurfaceMetrics } from './aeroMetrics';
 import { batteryMetrics, batteryWarnings, type BatteryMetrics } from './batteryMetrics';
 import { mixerRow, NOT_CONTROLLED, powerBase, ROTOR, rotorSlot, setpointAt, SLOT, thermalBase, tiltOf } from './flightBlock';
@@ -212,7 +213,7 @@ export function flightMetrics(run: FlightRun): FlightMetrics {
         `FLT_ESC_MAP_NO_FIXED_POINT: powertrain '${feed.powertrain.id}': the ESC map's throttle / terminal-voltage fixed point was not met to its residual on ${unsolved} step(s) (a map too steep in throttle for the float resolution); those steps used the nearest bisection point`,
       );
   });
-  const aero = aeroMetrics(loop, final, physicsSteps, run.staleAero);
+  const aero = aeroMetrics(loop, final, physicsSteps, run.staleAero, { massKg: run.massKg, inertia: run.inertia });
   appendAll(warnings, aero.warnings);
   const runtime = loop.control?.runtime ?? null;
   const maxThrustN =
@@ -315,6 +316,7 @@ export function flightSeries(run: FlightRun): Record<string, unknown> {
     ),
     bodyRateDegS: ks.map((k) => vec(map3(rotateInverse(samples.orientation(k), samples.angularVelocity(k)), (w) => w * DEG))),
     windMps: ks.map((k) => vec(run.loop.wind(samples.time(k)))),
+    ...hingeSeries(run, samples.count, samples.aux),
     battery: Object.fromEntries(
       run.loop.power.map((feed, p) => {
         const at = (field: number, k: number): number => round(samples.aux(powerBase(run.loop.rotors.length, p) + field, k));

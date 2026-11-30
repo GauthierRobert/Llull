@@ -31,6 +31,8 @@ interface ViewportStoreState {
   hiddenEntityIds: ReadonlySet<EntityId>;
   /** Local render override: never dispatches update_layer.visible. */
   hiddenLayerIds: ReadonlySet<string>;
+  /** Draw layer / entity lineweights as screen widths (render-only; the document keeps the weights). */
+  showLineweight: boolean;
   /** 'auto' derives the tier from document.order.length. */
   qualityOverride: QualityOverride;
   /** 3D object snapping during gizmo translate drags. */
@@ -54,6 +56,7 @@ interface ViewportStoreState {
   isolateEntities(keepIds: readonly EntityId[], allIds: readonly EntityId[]): void;
   showAllEntities(): void;
   toggleLayerVisibility(layerId: string): void;
+  toggleLineweight(): void;
   toggleSnap3d(): void;
   setQualityOverride(quality: QualityOverride): void;
   toggleAnimationPlaying(): void;
@@ -71,6 +74,7 @@ export const useViewportStore = create<ViewportStoreState>()((set) => ({
   hiddenEntityIds: new Set<EntityId>(),
   hiddenLayerIds: new Set<string>(),
   snap3dEnabled: true,
+  showLineweight: true,
   qualityOverride: 'auto',
   animationPlaying: false,
   activeClickAnimationIds: new Set<string>(),
@@ -85,6 +89,7 @@ export const useViewportStore = create<ViewportStoreState>()((set) => ({
   isolateEntities: (keepIds, allIds) => set({ hiddenEntityIds: new Set<EntityId>(allIds.filter((id) => !keepIds.includes(id))) }),
   showAllEntities: () => set({ hiddenEntityIds: new Set<EntityId>() }),
   toggleLayerVisibility: (layerId) => set((state) => ({ hiddenLayerIds: toggledInSet(state.hiddenLayerIds, layerId) })),
+  toggleLineweight: () => set((state) => ({ showLineweight: !state.showLineweight })),
   toggleSnap3d: () => set((state) => ({ snap3dEnabled: !state.snap3dEnabled })),
   setQualityOverride: (qualityOverride) => set({ qualityOverride }),
   toggleAnimationPlaying: () => set((state) => ({ animationPlaying: !state.animationPlaying })),

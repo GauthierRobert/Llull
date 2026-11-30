@@ -53,6 +53,7 @@ export function regionProblem(v: Record<string, unknown>): string | null {
     if (!isRecord(hatch) || !(REGION_HATCH_PATTERNS as readonly unknown[]).includes(hatch['pattern']))
       return `hatch.pattern must be one of ${REGION_HATCH_PATTERNS.join(', ')}`;
     if (!(isFiniteNumber(hatch['angle']) && isPositiveNumber(hatch['spacing']))) return 'hatch.angle must be finite and hatch.spacing > 0';
+    if (hatch['origin'] !== undefined && !isVec2(hatch['origin'])) return 'hatch.origin must be an [x, y] point of finite numbers';
   }
   if (total > LOAD_CONTACT_CHECK_POINTS) return null;
   const curved = Array.isArray(curves) ? curves.map((chain) => (chain as CurveSegment<Vec2>[]).some((s) => s.type !== 'line')) : [];

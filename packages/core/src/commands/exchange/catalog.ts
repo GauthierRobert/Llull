@@ -14,12 +14,14 @@ import { applyCodeTrace } from './codeTrace';
 import { importMesh } from './importMesh';
 import { importGltf } from './importGltf';
 import { importDxf } from './importDxf';
+import { importSvg } from './importSvg';
 import { importStepExact } from './importStepExact';
 import { exportStepAp242 } from './exportStepAp242';
 import { exportIges, importIges } from './igesExchange';
 import { verifyExchangeFile } from './verifyExchangeFile';
 import { geometricValidationProperties } from './gvp';
 import { exportDxf } from './exportDxf';
+import { exportBatch } from './exportBatch';
 import { exportSvg } from './exportSvg';
 import { exportBcf } from './bcf/exportBcf';
 import { importBcf } from './bcf/importBcf';
@@ -39,8 +41,10 @@ export const exchangeCommands = commandCatalog(
   importGltf,
   importUsd,
   importDxf,
+  importSvg,
   exportDxf,
   exportSvg,
+  exportBatch,
   importStepExact,
   exportStepAp242,
   exportIges,

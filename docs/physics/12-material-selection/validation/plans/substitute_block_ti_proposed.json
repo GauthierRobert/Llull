@@ -1,6 +1,9 @@
 [
  {"command": "set_units", "params": {"units": "mm"}},
  {"command": "create_material", "params": {"name": "aa7075_t6", "density": 0.00281, "color": "#b8bcc2", "metalness": 1, "roughness": 0.35}},
+ {"command": "create_material", "params": {"name": "ti6al4v_annealed", "density": 0.16, "densityUnit": "lb/in^3", "color": "#9aa0a6", "metalness": 1, "roughness": 0.4}},
+ {"command": "set_material_property", "params": {"material": "aa7075_t6", "property": "E", "value": 71.7, "unit": "GPa", "basis": "typical", "source": {"citation": "08 MAT S12 (typical, verified grade; selection_materials.json)"}}},
+ {"command": "set_material_property", "params": {"material": "ti6al4v_annealed", "property": "E", "value": 113.8, "unit": "GPa", "basis": "typical", "source": {"citation": "S3 MatWeb value as quoted by nTop sample-materials documentation (secondary, grade B; selection_materials.json)"}}},
  {"command": "add_box", "params": {"size": [100, 50, 10], "anchor": "min"}, "as": "block"},
  {"command": "assign_material", "params": {"materialName": "aa7075_t6", "entityIds": ["$block"]}},
  {"command": "mass_properties", "params": {"entityId": "$block"}},

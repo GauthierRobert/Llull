@@ -9,6 +9,7 @@ import { combineMassProperties, type MassProperties } from '@core/geometry/massP
 import { is3D, type CadDocument } from '@core/model/types';
 import { toMetres } from '@core/model/units';
 import type { Vec3 } from '@core/model/vectors';
+import { isPrintedRefusal, printedProperties } from './print/properties';
 import { densityToAnalysis } from '../decks/units';
 import { analysisLengthMetres } from '../shared/defaults';
 import { powInt } from '@lib/powInt';
@@ -61,17 +62,22 @@ function loadPoint(load: FeaLoad): Vec3 | null {
   return scale(points.reduce<Vec3>(add, ZERO), 1 / points.length);
 }
 
-/** Mass properties of the analysed solids in analysis units (mass; lengths scaled to the analysis length), or the reason there are none. */
+/** Mass properties of the analysed solids in analysis units (a printed part counts its printed density: solid density x (skin + (1 - skin) x infill density), FLL-D23) (mass; lengths scaled to the analysis length), or the reason there are none. */
 function bodyMass(doc: CadDocument, analysis: AnalysisCase, length: number, ctx: MassContext): MassProperties | string {
   const parts: MassProperties[] = [];
   for (const entityId of Object.keys(analysis.parts)) {
     const entity = Object.hasOwn(doc.entities, entityId) ? doc.entities[entityId] : undefined;
     if (entity === undefined || !is3D(entity)) return `part '${entityId}' is not a 3D solid`;
     if (analysis.parts[entityId]?.kind !== 'solid') return `part '${entityId}' is not meshed as a solid`;
+    const printed = Object.hasOwn(analysis.printed ?? {}, entityId) ? analysis.printed?.[entityId] : undefined;
+    const printedRatio = printed === undefined ? null : printedProperties(doc, entityId, printed);
+    const printedScale = printedRatio === null || isPrintedRefusal(printedRatio) ? 1 : printedRatio.part.densityRatio;
     const densityOf = (solid: { readonly materialId?: string | undefined }): number => {
       const material =
         solid.materialId !== undefined && Object.hasOwn(doc.materials, solid.materialId) ? doc.materials[solid.materialId] : undefined;
-      return material === undefined ? 0 : densityToAnalysis(material.density, doc.units, analysis.unitSystem) * powInt(length, 3);
+      return material === undefined
+        ? 0
+        : densityToAnalysis(material.density, doc.units, analysis.unitSystem) * powInt(length, 3) * printedScale;
     };
     const resolved = resolveMassProperties(doc, entity, densityOf, ctx);
     if (resolved === null || !(resolved.properties.mass > 0)) return `part '${entityId}' has no mass (material with a density?)`;

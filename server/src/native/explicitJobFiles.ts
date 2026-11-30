@@ -46,6 +46,9 @@ export function explicitJobFiles(job: ExplicitJob, device: ExplicitDevice): Reco
           shell4: 'shell4.u32',
           shellThickness: 'shell_thickness.f64',
           shellPoints: maxOf(Object.values(spec.shells ?? {}).map((shell) => shell.points)),
+          ...(spec.shellWarping !== undefined ? { shellWarping: spec.shellWarping } : {}),
+          ...(spec.shellThicknessChange !== undefined ? { shellThicknessChange: spec.shellThicknessChange } : {}),
+          ...(spec.shellRoundedEdges !== undefined ? { shellRoundedEdges: spec.shellRoundedEdges } : {}),
         }
       : {}),
     elementMaterial: 'elmat.u32',
@@ -80,12 +83,13 @@ export function explicitJobFiles(job: ExplicitJob, device: ExplicitDevice): Reco
       : {}),
     ...(job.timeHistories.length > 0
       ? {
-          timeHistories: job.timeHistories.map(({ name, kind, nodes, part, wall, quantities, interval }) => ({
+          timeHistories: job.timeHistories.map(({ name, kind, nodes, part, wall, contact, quantities, interval }) => ({
             name,
             kind,
             ...(nodes !== undefined ? { nodes } : {}),
             ...(part !== undefined ? { part } : {}),
             ...(wall !== undefined ? { wall } : {}),
+            ...(contact !== undefined ? { contact } : {}),
             quantities,
             ...(interval !== undefined ? { interval } : {}),
           })),

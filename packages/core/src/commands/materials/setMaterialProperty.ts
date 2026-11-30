@@ -1,6 +1,7 @@
 /** set_material_property (08 MAT M2/M8): a sourced property value of a material record, stored as a PHY-01 property model. */
 
-import { BASES, PROPERTY_DIRECTIONS, type PropertyModel } from '../../model/propertyModel';
+import { LICENCE_FLAGS } from '../../model/materialLibrary';
+import { BASES, CARBON_BOUNDARIES, PROPERTY_DIRECTIONS, type PropertyModel } from '../../model/propertyModel';
 import { modelProblem } from '../../model/propertyModelValidate';
 import type { CadDocument } from '../../model/types';
 import type { CommandResult } from '../types';
@@ -41,13 +42,20 @@ const sourceSchema = z.object({
   citation: z.string().describe('Bibliographic citation of the value, e.g. "MIL-HDBK-5J". Required; blank is MAT_PROVENANCE_MISSING.'),
   locator: z.string().optional().describe('Table / figure / page, e.g. "Table 3.2.3.0(b1)".'),
   url: z.string().optional().describe('Where the value was read.'),
-  accessed: z.string().optional().describe('Access date, YYYY-MM-DD.'),
+  accessed: z.string().optional().describe('Access date, YYYY-MM-DD. REQUIRED for pricePerMass (the price date).'),
+  licence: z
+    .enum(LICENCE_FLAGS)
+    .optional()
+    .describe(
+      'Licence of the source data. REQUIRED for embodiedCarbon (licensed-no-redistribution is refused for a document value, MAT_LICENCE_EMBED_FORBIDDEN).',
+    ),
 });
 
 /**
  * @affects CadDocument.materials[material].propertyModels (adds or, with replace, replaces one model); legacy density mirrors the resolved density
  * @invariant one preferred model per (property, direction, basis, condition, room-temperature | temperature law); the coefficient hash is recomputed
- * @failure unknown material MAT_RECORD_NOT_FOUND; library record MAT_RECORD_READONLY; unit MAT_UNIT_INVALID / MAT_UNIT_DIMENSION; strength without
+ * @failure unknown material MAT_RECORD_NOT_FOUND; library record MAT_RECORD_READONLY; unit MAT_UNIT_INVALID / MAT_UNIT_DIMENSION; pricePerMass without currency unit / date, embodiedCarbon without boundary or licence, basis outside the allowed ones
+ *   MAT_UNIT_DIMENSION / MAT_PROVENANCE_MISSING / MAT_BOUNDARY_MISSING / MAT_LICENCE_MISSING / MAT_LICENCE_EMBED_FORBIDDEN / MAT_BASIS_NOT_ALLOWED; strength without
  *   basis MAT_BASIS_MISSING; no source MAT_PROVENANCE_MISSING; second preferred MAT_PREFERRED_CONFLICT; duplicate id PROP_MODEL_EXISTS
  *   (all rejections, document unchanged)
  */
@@ -60,6 +68,8 @@ export const setMaterialProperty = defineCommand({
     'e/D for bearing, and a temperature table (absolute values or percent of the room-temperature value). Several values may coexist (two supplier ' +
     'densities); mark at most one preferred per key. Values of typical / supplier_unstated / unspecified basis are flagged unverified downstream. ' +
     'Stored as a PHY-01 property model, so evaluate_property and get_material_allowable read it. Records imported from a library are read-only. ' +
+    'Cost and carbon (PHY-12, never shipped by llull, import your own): pricePerMass with a currency per mass unit (EUR/kg, USD/lb; each currency is its own unit, no exchange rate, basis supplier_unstated | company, source.accessed = price date) and ' +
+    'embodiedCarbon (kg/kg CO2e per mass, basis typical | company, boundary cradle_to_gate | cradle_to_grave and source.licence REQUIRED). ' +
     'Space-environment properties (PHY-14): TML, CVCM, WVR, RML (unit "%"), moistureDiffusivity (m^2/s), moistureSaturation ("%"), cme ("1/%"), aoErosionYield (volume per atom, e.g. 3e-24 "cm^3"). ' +
     'Next: get_material_allowable, mass_properties, check_materials.',
   params: z.object({
@@ -99,6 +109,12 @@ export const setMaterialProperty = defineCommand({
       .optional()
       .describe(
         'Standard test method the value was measured with, a token such as ASTM_E595 or ECSS_Q_ST_70_02 (outgassing TML / CVCM / WVR / RML); stored in the model condition and compared by check_space_environment.',
+      ),
+    boundary: z
+      .enum(CARBON_BOUNDARIES)
+      .optional()
+      .describe(
+        'embodiedCarbon only, REQUIRED: system boundary of the value (cradle_to_gate | cradle_to_grave). A ranking never mixes boundaries.',
       ),
     id: z.string().optional().describe('Id of the value on the material (default derived from the key, e.g. "Ftu.L.A.t0p02-0p128").'),
     replace: z.boolean().optional().describe('Replace an existing value with the same id (default false: PROP_MODEL_EXISTS).'),

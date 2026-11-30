@@ -70,6 +70,8 @@ const DESCRIPTORS: Partial<Record<DrawToolKind, DrawToolDescriptor>> = {
     },
   },
   spline: openChain('draw_spline'),
+  // Continuous measuring: picks accumulate in the chain (MeasureChainHud reads them); Enter / double-click starts a fresh chain, nothing is dispatched until Keep.
+  measure: { maxPoints: null, preview: 'chain', commit: () => undefined },
   wall: { maxPoints: null, preview: 'chain', commit: (points, dispatch) => dispatch('draw_walls', wallChainParams(points, false)) },
   hatch: {
     maxPoints: 1,

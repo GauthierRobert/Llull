@@ -1,5 +1,7 @@
 /** Hostile-input table: CAE result readers (CalculiX .dat / .frd / .sta, Nastran OP2, field tables). */
 import { pretensionErrors } from '@cae/contact/pretensionValidate';
+import { buildExplicitArtifact, buildExplicitJob, type ExplicitJob } from '@cae/index';
+import { must, barModel } from '../../unit/cae/explicit/support';
 import { parseHistorySeries } from '@cae/explicit/historyArtifact';
 import { parseSta } from '@cae/nonlinear/solverLog';
 import { parseDat } from '@cae/results/datReader';
@@ -65,6 +67,50 @@ const historiesBuild = (records: number): string =>
     ']}',
     records,
   );
+
+let shellJob: { job: ExplicitJob; shells: number } | undefined;
+
+/** An explicit job with a shell plate (built once): the target of the result.json reader. */
+function shellJobOf(): { job: ExplicitJob; shells: number } {
+  if (shellJob !== undefined) return shellJob;
+  const model = barModel({ size: 5 });
+  const plate = must(model.doc, 'add_box', { size: [50, 50, 2], position: [-20, -20, -10], anchor: 'min' });
+  const plateId = plate.affected[0] ?? '';
+  let doc = must(plate.document, 'assign_material', { materialName: 'steel_like', entityIds: [plateId] }).document;
+  doc = must(doc, 'set_part_idealization', { analysisId: model.analysisId, entityId: plateId }).document;
+  doc = must(doc, 'set_explicit_shell', { analysisId: model.analysisId, entityId: plateId, shell: true, points: 2 }).document;
+  doc = must(doc, 'set_explicit_controls', {
+    analysisId: model.analysisId,
+    endTime: { value: 1e-4, unit: 's' },
+    historyInterval: { value: 1e-6, unit: 's' },
+    mesh: { kind: 'structured_hex', size: 10 },
+    shellThicknessChange: true,
+  }).document;
+  const built = buildExplicitJob(doc, model.analysisId, null);
+  if (!built.ok) throw new Error(built.message);
+  shellJob = { job: built.job, shells: built.job.mesh.shell4.length / 4 };
+  return shellJob;
+}
+
+/** A valid result.json of the shell job with a long `message` (the record count) and one final thickness per shell. */
+const resultBuild = (records: number): string => {
+  const { shells } = shellJobOf();
+  return JSON.stringify({
+    version: 1,
+    termination: 'normal',
+    message: 'x'.repeat(records),
+    cycles: 1,
+    finalTime: 1e-4,
+    minTimeStep: 1e-7,
+    initialMass: 1,
+    addedMass: 0,
+    device: 'cpu',
+    deterministic: true,
+    energy: [[0, 1, 0, 0, 0, 0, 0]],
+    walls: [],
+    shellThickness: Array.from({ length: shells }, () => 1.5),
+  });
+};
 
 const tableBuild = (records: number): string => repeated('x,y,z,T\n', (k) => `${k}.5,${k},0,${20 + (k % 50)}\n`, '', records);
 
@@ -162,8 +208,21 @@ export const CAE_READERS: readonly HostileReader[] = [
     covers: ['domain-cae/src/explicit/historyArtifact.ts:parseHistorySeries'],
     input: 'text',
     build: historiesBuild,
-    read: (input) => parseHistorySeries(asText(input), historyRequests, { length: 'mm', energy: 'mJ' }),
+    read: (input) => parseHistorySeries(asText(input), historyRequests, { length: 'mm', stress: 'MPa', energy: 'mJ', force: 'N' }),
     accepts: (result) => Array.isArray(result) && result.length === 3,
+  },
+  {
+    name: 'cae: buildExplicitArtifact (result.json with shellThickness of a shell job)',
+    covers: ['domain-cae/src/explicit/artifact.ts:buildExplicitArtifact'],
+    input: 'text',
+    build: resultBuild,
+    read: (input) => {
+      const { job } = shellJobOf();
+      const count = (job.mesh.hex8.length + job.mesh.tet4.length) / 8 + job.mesh.shell4.length / 4;
+      return buildExplicitArtifact(job, asText(input), new Float64Array(7 * count), '0.1.0');
+    },
+    accepts: (result) => typeof result === 'object' && result !== null && 'shellThickness' in result,
+    costly: true,
   },
   {
     name: 'cae: parseFieldTable (x,y,z,T csv)',

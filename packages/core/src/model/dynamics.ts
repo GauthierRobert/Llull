@@ -6,6 +6,7 @@
 
 import { idTaken } from '../lib/explicitId';
 import type { DatasheetMotor, MotionProfile, MotorDrive, ParameterSource, ReferenceSeries } from './drives';
+import type { HydraulicCylinder } from './hydraulics';
 import type { JointPhysics, LoadSchedule, Transmission } from './transmissions';
 import type { Vec3 } from './vectors';
 
@@ -245,6 +246,8 @@ export interface DynamicsModel {
   loadSchedules?: Record<string, LoadSchedule>;
   /** Measured / datasheet time series the model is compared with (PHY-23 DRV-M3); absent until the first `add_reference_data` with `series`. */
   referenceSeries?: Record<string, ReferenceSeries>;
+  /** Hydraulic cylinders behind a meter-in valve (PHY-23 DRV-V1); absent until the first `add_hydraulic_cylinder`. */
+  hydraulicCylinders?: Record<string, HydraulicCylinder>;
 }
 
 /** Every id used by any dynamics record (bodies, joints, transmissions, motors, propellers, cylinders, losses, springs, profiles, load schedules share one id space). */
@@ -261,6 +264,7 @@ export function dynamicsIdTaken(dynamics: DynamicsModel, id: string): boolean {
     dynamics.profiles ?? {},
     dynamics.loadSchedules ?? {},
     dynamics.referenceSeries ?? {},
+    dynamics.hydraulicCylinders ?? {},
   ].some((table) => idTaken(table, id));
 }
 

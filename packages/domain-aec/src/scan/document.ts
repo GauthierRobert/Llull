@@ -1,7 +1,9 @@
 /** `DocumentExtension` of the scan plugin: load-time validation of `CadDocument.scan` (no derived entities). */
 
 import type { DocumentExtension } from '@core/plugins/plugin';
+import { appendAll } from '@lib/appendAll';
 import { isRecord } from '@lib/isRecord';
+import { stepKeyProblems, survivesReplay } from '@lib/replaySurvivors';
 import { EMPTY_SCAN } from './model';
 
 const isMat4 = (value: unknown): boolean =>
@@ -74,6 +76,7 @@ function ledgerErrors(raw: Record<string, unknown>): string[] {
       problems.push(`${at}.act must be accept_asbuilt_extraction or accept_registration`);
     for (const key of ['targetId', 'payload', 'signer', 'signatureId'])
       if (typeof entry[key] !== 'string' || entry[key] === '') problems.push(`${at}.${key} must be text`);
+    appendAll(problems, stepKeyProblems(entry['stepKey'], at));
     if (typeof entry['documentUid'] !== 'string') problems.push(`${at}.documentUid must be text`);
     const signature = entry['signature'];
     if (!isRecord(signature) || typeof signature['nonce'] !== 'string' || signature['nonce'] === '')
@@ -87,8 +90,9 @@ export const scanDocument: DocumentExtension = {
   derivedEntityIds: () => new Set(),
   restore: (raw) => raw,
   // Replay regenerates clouds, registrations and extractions from their steps: the acceptance ledger is kept so a recorded accept_* step re-applies its verified act.
-  replaySeed: (base) => {
-    const acceptanceLedger = base.scan?.acceptanceLedger;
+  // SIG-REPLAY: an entry is seeded only while the step that recorded it is live
+  replaySeed: (base, liveStepKeys) => {
+    const acceptanceLedger = base.scan?.acceptanceLedger?.filter((entry) => survivesReplay(entry, liveStepKeys));
     return acceptanceLedger === undefined || acceptanceLedger.length === 0 ? {} : { scan: { ...EMPTY_SCAN, acceptanceLedger } };
   },
 };

@@ -1,7 +1,15 @@
 /** Shared plumbing of the platform generators (06 STA M6): part slots that keep ids across regeneration, element makers and outcomes. */
 
 import type { Vec2, Vec3 } from '@core/model/types';
-import type { BaseFixity, BuildingModel, GratingElement, JointFixity, RailingElement, SteelMemberElement } from '@aec/building/types';
+import type {
+  BaseFixity,
+  ElementAppearance,
+  BuildingModel,
+  GratingElement,
+  JointFixity,
+  RailingElement,
+  SteelMemberElement,
+} from '@aec/building/types';
 import { nextElementId, nextMark, withElement } from '../../../building/model';
 import { nextMemberMark } from '../../../industrial/common/memberSupport';
 import { round } from '../../../shared/numeric';
@@ -14,6 +22,8 @@ export interface Slot {
   /** Members only: a slot is reused by a run of the same role (marks keep their scheme), first by the run with the same note (a rack bent / line / tier label), else in creation order. */
   readonly role?: SteelMemberElement['role'];
   readonly note?: string;
+  /** Visual appearance of the previous part, carried to the part that takes the slot. */
+  readonly appearance?: ElementAppearance;
 }
 
 export interface Slots {
@@ -32,6 +42,7 @@ export function slotsOf(building: BuildingModel, partIds: ReadonlyArray<string>)
             {
               id,
               mark: element.mark,
+              ...(element.appearance === undefined ? {} : { appearance: element.appearance }),
               ...(element.category === 'member'
                 ? { role: element.role, ...(element.note === undefined ? {} : { note: element.note }) }
                 : {}),
@@ -81,7 +92,9 @@ function place<Element extends SteelMemberElement | GratingElement | RailingElem
   const ids = makers.map((make, index) => {
     const slot = slots[index];
     const id = slot?.id ?? nextElementId(next, category);
-    next = withElement(next, make(id, slot?.mark ?? newMark(next, index)));
+    const made = make(id, slot?.mark ?? newMark(next, index));
+    const kept = slot?.appearance;
+    next = withElement(next, kept === undefined ? made : { ...made, appearance: kept });
     return id;
   });
   return { building: next, ids };

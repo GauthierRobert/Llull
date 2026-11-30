@@ -4,6 +4,8 @@ import { commandCatalog } from '../schema';
 import { drawPolyline, drawArc, drawRectangle, drawPoint } from './basic';
 import { drawEllipse, drawSpline, drawInvolute } from './curves';
 import { hatchRegion } from './hatchRegion';
+import { editHatch } from './editHatch';
+import { hatchAtPoint } from './hatchAtPoint';
 import { addText, addDimension } from './annotate';
 import {
   applyDimensionStyle,
@@ -13,6 +15,7 @@ import {
   setActiveDimensionStyle,
   updateDimensionStyle,
 } from './dimensionStyles';
+import { associateDimension, checkDimensions, dissociateDimension } from './dimensionAssociation';
 import { drawBeltAround } from './belt';
 import { addImageUnderlay, calibrateUnderlayCommand, setUnderlay, imageToWorld } from './underlay';
 import { createSketchPlane, placeOnSketchPlane } from './sketchPlanes';
@@ -26,6 +29,8 @@ export const draw2dCommands = commandCatalog(
   drawEllipse,
   drawSpline,
   hatchRegion,
+  editHatch,
+  hatchAtPoint,
   addText,
   addDimension,
   createDimensionStyle,
@@ -34,6 +39,9 @@ export const draw2dCommands = commandCatalog(
   applyDimensionStyle,
   setActiveDimensionStyle,
   listDimensionStyles,
+  associateDimension,
+  dissociateDimension,
+  checkDimensions,
   drawInvolute,
   drawBeltAround,
   addImageUnderlay,

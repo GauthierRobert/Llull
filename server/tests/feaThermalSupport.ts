@@ -10,6 +10,7 @@ import { setGeometryKernel } from '@core/geometry/kernel';
 import { createManifoldKernel } from '@kernel-manifold/manifoldKernel';
 import { isRecord } from '@lib/isRecord';
 import { EXIT_OK, runCli, type CliIo } from '../src/cli/main';
+import { calculixIdentity } from '../src/fea/solverIdentity';
 import { FEA_TOOL_ENV } from './feaTestSupport';
 
 export type PlanStep = { readonly command: string; readonly params: Record<string, unknown>; readonly as?: string };
@@ -108,10 +109,18 @@ export class ThermalCase {
   }
 }
 
+/** A clean benchmark report of the solver in use, so check_verification's status does not depend on this machine's real report. */
+export function pinBenchmarkReport(dir: string): void {
+  const file = path.join(dir, 'benchmarks.json');
+  writeFileSync(file, JSON.stringify({ solver: calculixIdentity(), rows: [] }));
+  process.env['LLULL_BENCHMARK_REPORT'] = file;
+}
+
 export async function openCase(prefix: string): Promise<ThermalCase> {
   setGeometryKernel(await createManifoldKernel());
   const dir = mkdtempSync(path.join(tmpdir(), `llull-thermal-${prefix}-`));
   process.env['LLULL_FEA_CACHE'] = path.join(dir, 'cache');
+  pinBenchmarkReport(dir);
   return new ThermalCase(dir);
 }
 

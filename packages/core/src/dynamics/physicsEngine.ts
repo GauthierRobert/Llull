@@ -108,7 +108,11 @@ export interface JointPhysicsBlock {
   readonly needsLoad: boolean;
   /** Level N·m or N of each friction joint for the step, from the start-of-step state and the observation of the last forward pass. */
   frictionLevel(state: SimulationState, observed: FrictionObservation): Float64Array;
-  /** End stops: a one-sided spring-damper at each of `min`, `max` (joint coordinate from the start pose). */
+  /**
+   * End stops: a one-sided spring-damper at each of `min`, `max` (joint coordinate from the start pose). The stop acts at acceleration level
+   * (stiffness / damping divided by `effectiveInertia`): inside it the joint obeys d̈ = −(K d + B ḋ) / I_eff whatever else loads it (MuJoCo, solimplimit
+   * 0.9999, keeps 1e-4 of the free acceleration), so the penetration is dynamic only, never a static load / K.
+   */
   readonly limits: readonly {
     readonly joint: string;
     readonly min: number;
@@ -195,7 +199,17 @@ interface BodyMoment {
   readonly moment: Vec3;
 }
 
-export type LedgerKind = 'electrical_input' | 'copper' | 'magnetic' | 'iron' | 'rotor' | 'transmission_loss' | 'regeneration';
+export type LedgerKind =
+  | 'electrical_input'
+  | 'copper'
+  | 'magnetic'
+  | 'iron'
+  | 'rotor'
+  | 'transmission_loss'
+  | 'regeneration'
+  | 'hydraulic_input'
+  | 'orifice_loss'
+  | 'fluid_compression';
 
 /**
  * Actuators with internal state (PHY-23 TR-DRV-01): electrical current, controller integrators, held commands. The engine calls `advance` exactly
@@ -406,4 +420,16 @@ export function setPhysicsEngine(engine: PhysicsEngine | null): void {
 /** The installed physics engine, or null (headless before install, tests without one). */
 export function getPhysicsEngine(): PhysicsEngine | null {
   return installed;
+}
+
+let installedReference: PhysicsEngine | null = null;
+
+/** Install (or with null, remove) the independent reference engine of the motion cross-check (`check_motion_truth` engines ["reference"]). Composition roots only. */
+export function setReferencePhysicsEngine(engine: PhysicsEngine | null): void {
+  installedReference = engine;
+}
+
+/** The installed reference engine, or null (the cross-check then reports NATIVE_TOOL_MISSING). */
+export function getReferencePhysicsEngine(): PhysicsEngine | null {
+  return installedReference;
 }

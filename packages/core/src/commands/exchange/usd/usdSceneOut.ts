@@ -6,8 +6,8 @@
 
 import type { CadDocument, Component, Entity, EntityGroup, InstanceEntity } from '../../../model/types';
 import { appendAll } from '../../../lib/appendAll';
-import { decodedTransforms } from '../../../geometry/instanceArrays';
-import { INSTANCE_STRIDE } from '../../../model/instanceArray';
+import { decodedTransforms, omittedMembers } from '../../../geometry/instanceArrays';
+import { INSTANCE_STRIDE, liveMemberCount } from '../../../model/instanceArray';
 import { quaternionFromEulerXYZ } from '../gltfInstancing';
 import type { UsdMaterials } from './usdMaterialsOut';
 import { cameraBlock, lightBlock } from './usdLightsOut';
@@ -156,7 +156,10 @@ class SceneWriter {
       const positions: number[] = [];
       const quaternions: number[] = [];
       const scales: number[] = [];
+      const omitted = omittedMembers(array);
+      const live = liveMemberCount(array);
       for (let i = 0; i < array.count; i++) {
+        if (omitted.has(i)) continue;
         const at = i * INSTANCE_STRIDE;
         const [x, y, z, w] = quaternionFromEulerXYZ([table[at + 3] ?? 0, table[at + 4] ?? 0, table[at + 5] ?? 0]);
         positions.push(table[at] ?? 0, table[at + 1] ?? 0, table[at + 2] ?? 0);
@@ -164,7 +167,7 @@ class SceneWriter {
         scales.push(sx, sy, sz);
       }
       this.counts.instanceArrays++;
-      this.counts.arrayInstances += array.count;
+      this.counts.arrayInstances += live;
       appendLines(
         lines,
         primBlock(
@@ -173,7 +176,7 @@ class SceneWriter {
           [],
           [
             `rel prototypes = [<${prototype}>]`,
-            `int[] protoIndices = ${usdArray(new Array<number>(array.count).fill(0))}`,
+            `int[] protoIndices = ${usdArray(new Array<number>(live).fill(0))}`,
             `point3f[] positions = ${usdTupleArray(positions, 3)}`,
             `quath[] orientations = ${usdTupleArray(quaternions, 4)}`,
             `quatf[] orientationsf = ${usdTupleArray(quaternions, 4)}`,

@@ -16,13 +16,19 @@ import { exportRefusal, report } from '../../noop';
 import { reviewOf, reviewRejection } from '../../review/reviewModel';
 import { documentProjection } from '../../../plugins/host';
 import { surfaceShadingOf } from '../../render/surfaceShading';
-import { FRAME_BACKGROUND, hexRgb, renderCameraPng, sceneCenter } from '../../render/frames';
+import { FRAME_BACKGROUND, hexRgb, renderCameraPng, sceneCenter, type FrameExtras } from '../../render/frames';
 import { nativeRun } from '../../render/rendererProvenance';
 import { rasterScenePixels } from '../../render/raster';
 import { styleViewpoint, type ViewpointStyle } from './bcfColouring';
 import { bcfExtensionsXml, bcfMarkupXml, bcfVersionXml, bcfVisualizationXml, type MarkupComment, type MarkupViewpoint } from './bcfXml';
 import { appendAll } from '../../../lib/appendAll';
 import { spliceAll } from '../../../lib/spliceAll';
+
+/** The shading and the member view (instance-array members of the viewpoint style) a snapshot is drawn with. */
+const snapshotExtras = (style: ViewpointStyle, shading: FrameExtras['shading']): FrameExtras => ({
+  shading,
+  ...(style.memberView === undefined ? {} : { memberView: style.memberView }),
+});
 
 const ISO_DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/;
 
@@ -177,7 +183,7 @@ export const exportBcf = defineCommand({
             background,
             center,
             run?.pixels ?? rasterScenePixels,
-            surfaceShadingOf(doc, ctx),
+            snapshotExtras(style, surfaceShadingOf(doc, ctx)),
           );
         snapshotCache.set(viewpointId, png);
         entries.push({ name: `${issue.guid}/${guid}.png`, data: png });

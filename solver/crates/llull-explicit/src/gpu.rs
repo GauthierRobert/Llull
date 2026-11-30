@@ -671,6 +671,7 @@ pub fn run(model: &Model, progress: &mut impl FnMut(Progress)) -> Result<(Outcom
         coordinates: x,
         velocities: v_half,
         histories: Vec::new(),
+        shell_thickness: shells.as_ref().map_or_else(Vec::new, |set| set.thickness.clone()),
     };
     Ok((outcome, gpu.adapter.clone()))
 }

@@ -21,7 +21,7 @@ export function stepStamp(ctx: { readonly stepKey?: string } | undefined): StepS
  * True when a replay whose live step keys are `liveStepKeys` keeps `record`: no live set given (a caller that does not know the history), a
  * legacy record without a step key, or a record whose step is live.
  */
-export function survivesReplay(record: StepStamped, liveStepKeys: ReadonlySet<string> | undefined): boolean {
+export function survivesReplay(record: { readonly stepKey?: string | undefined }, liveStepKeys: ReadonlySet<string> | undefined): boolean {
   return liveStepKeys === undefined || record.stepKey === undefined || liveStepKeys.has(record.stepKey);
 }
 
@@ -31,4 +31,14 @@ export function survivingRecords<T extends StepStamped>(
   liveStepKeys: ReadonlySet<string> | undefined,
 ): Record<string, T> {
   return Object.fromEntries(Object.entries(records).filter(([, record]) => survivesReplay(record, liveStepKeys)));
+}
+
+/** The longest stored `stepKey`. */
+export const STEP_KEY_MAX = 64;
+
+/** Load problems of an optional stored `stepKey` at `at` (the hand-written ledger validators): absent, or text of 1 to 64 characters. */
+export function stepKeyProblems(value: unknown, at: string): string[] {
+  return value === undefined || (typeof value === 'string' && value !== '' && value.length <= STEP_KEY_MAX)
+    ? []
+    : [`${at}.stepKey must be text of at most ${STEP_KEY_MAX} characters`];
 }

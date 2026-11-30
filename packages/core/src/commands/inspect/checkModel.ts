@@ -3,6 +3,7 @@
 import type { CadDocument, Entity } from '../../model/types';
 import type { CommandResult } from '../types';
 import { defineCommand, z } from '../schema';
+import { dimensionHealth } from '../../geometry/dimensionRefs';
 import { boundsCenter, entityBoundsInDoc } from '../../geometry/bounds';
 import { isSceneObject } from '../../model/sceneKinds';
 import { cameraFieldsProblem, lightFieldsProblem } from '../scene/validate';
@@ -135,16 +136,28 @@ function checkOrphanedGroupMembers(doc: CadDocument): Issue[] {
 
 function checkDanglingDimensionRefs(entity: Entity, doc: CadDocument): Issue[] {
   if (entity.kind !== 'dimension') return [];
-  return entity.entityIds
-    .filter((refId) => !(refId in doc.entities))
-    .map((refId) =>
-      issue(
-        'error',
-        'dangling_dimension_ref',
-        `Dimension entity '${entity.id}' (${entity.dimensionKind}) references entity id '${refId}' which does not exist in the document.`,
-        entity.id,
-      ),
-    );
+  const sources = entity.entityIds.map((refId) => (Object.hasOwn(doc.entities, refId) ? doc.entities[refId] : undefined));
+  const severity = (entity.anchors?.length ?? 0) > 0 ? 'warning' : 'error';
+  const note = severity === 'warning' ? ' (it keeps drawing its last stored points; associate_dimension repairs it)' : '';
+  const dangling = [...new Set(entity.entityIds.filter((_, index) => sources[index] === undefined))].map((refId) =>
+    issue(
+      severity,
+      'dangling_dimension_ref',
+      `Dimension entity '${entity.id}' (${entity.dimensionKind}) references entity id '${refId}' which does not exist in the document${note}.`,
+      entity.id,
+    ),
+  );
+  const health = dimensionHealth(entity, sources);
+  return dangling.length > 0 || health.associative !== 'broken'
+    ? dangling
+    : [
+        issue(
+          severity,
+          'broken_dimension_ref',
+          `Dimension entity '${entity.id}' is broken: ${health.problems.join('; ')}${note}.`,
+          entity.id,
+        ),
+      ];
 }
 
 function checkDanglingComponentRef(entity: Entity, doc: CadDocument): Issue[] {
@@ -235,7 +248,7 @@ export const checkModel = defineCommand({
     'open_profile (polyline not closed), insufficient_points (polyline/spline < 2 points), ' +
     'far_from_origin (entity center > farThreshold units from world origin), ' +
     'empty_layer (layer with no entities), orphaned_group_member (group references missing entity id), ' +
-    'dangling_dimension_ref (dimension entity references a missing entity id), ' +
+    'dangling_dimension_ref (dimension entity references a missing entity id), broken_dimension_ref (a dimension reference no longer resolves: vertex / edge gone, kind changed; a warning when the dimension keeps stored points), ' +
     'dangling_reference (constraint/joint/drive relation references a missing entity or joint), ' +
     'parameter_error (a named parameter has an evaluation error), ' +
     'REF_LOST / REF_SPLIT / feature_step_not_applied (a fillet or chamfer step no longer applies: a recorded edge is gone or split; a blend_union step whose joint name (joints[i].name) is lost, split or now numbered to another joint, reported by joint index and name; re-pick it with edit_step_params).',

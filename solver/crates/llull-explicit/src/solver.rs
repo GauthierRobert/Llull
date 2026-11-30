@@ -76,6 +76,8 @@ pub struct Outcome {
     pub velocities: Vec<f64>,
     /// Requested time histories (history.rs), empty without a request.
     pub histories: Vec<Series>,
+    /// Final thickness per shell (changes with `shell_thickness_change`).
+    pub shell_thickness: Vec<f64>,
 }
 
 /// One element's constant data.
@@ -333,6 +335,12 @@ pub fn run(model: &Model, progress: &mut impl FnMut(Progress)) -> Result<Outcome
     let mut contact_energy = 0.0;
     let volumes: Vec<f64> = elements.iter().map(|element| kinematics(&element.nodes, &x).1).collect();
     let mut contacts = Contacts::new(model, &x, &volumes);
+    let tracked_contacts = crate::history::recorded_contacts(model);
+    if let Some(set) = contacts.as_mut() {
+        set.track_forces(&tracked_contacts);
+    }
+    let mut contact_totals = vec![[0.0f64; 3]; model.contacts.len()];
+    let mut contact_impulse = vec![0.0f64; model.contacts.len()];
     let initial_kinetic: f64 = (0..3 * nodes).map(|k| 0.5 * masses[k / 3] * v_half[k] * v_half[k]).sum();
     let mut energy =
         vec![EnergyRow { time: 0.0, kinetic: initial_kinetic, internal: 0.0, hourglass: 0.0, wall: 0.0, contact: 0.0, external_work: 0.0 }];
@@ -419,6 +427,17 @@ pub fn run(model: &Model, progress: &mut impl FnMut(Progress)) -> Result<Outcome
             // Work of the contact forces at step n over the central-difference step, f·½(Δx^{n−½} + Δx^{n+½}).
             contact_energy -= (0..3 * nodes).map(|k| forces[k] * 0.5 * (dt_prev * v_half[k] + dt * v_new[k])).sum::<f64>();
         }
+        if let Some(set) = contacts.as_ref() {
+            let kick = 0.5 * (dt_prev + dt);
+            for (slot, &c) in set.tracked().iter().enumerate() {
+                let force = set.normal_sum[c];
+                let work = set.step_work(slot, &v_half, &v_new, dt_prev, dt);
+                // The kick of step n counts half at t^n (v^n is the mean of the two half-step velocities); none at t = 0 (v^0 is initial).
+                let half = if cycles == 0 { 0.0 } else { 0.5 * force * kick };
+                contact_totals[c] = [force, contact_impulse[c] + half, contact_totals[c][2] + work];
+                contact_impulse[c] += force * kick;
+            }
+        }
         if cycles > 0 && time >= next_sample * (1.0 - 1e-12) {
             let rotation = match (&shells, &omega_previous) {
                 (Some(set), Some(previous)) => set.kinetic(previous),
@@ -433,7 +452,12 @@ pub fn run(model: &Model, progress: &mut impl FnMut(Progress)) -> Result<Outcome
         if let Some(recorder) = recorder.as_mut() {
             let v: Vec<f64> = if cycles == 0 { v_half.clone() } else { (0..3 * nodes).map(|k| 0.5 * (v_half[k] + v_new[k])).collect() };
             let a: Vec<f64> = (0..3 * nodes).map(|k| (v_new[k] - v_half[k]) / (0.5 * (dt_prev + dt))).collect();
-            recorder.record(&Snapshot { time, x: &x, v: &v, a: &a, walls: &wall_totals });
+            let omega: Vec<f64> = match (&shells, &omega_previous) {
+                (Some(set), Some(previous)) => (0..3 * nodes).map(|k| 0.5 * (previous[k] + set.omega[k])).collect(),
+                _ => vec![],
+            };
+            let shell_state = shells.as_ref().map(|set| (set, omega.as_slice()));
+            recorder.record(&Snapshot { time, x: &x, v: &v, a: &a, walls: &wall_totals, contacts: &contact_totals, shells: shell_state });
         }
         let x_new: Vec<f64> = (0..3 * nodes).map(|k| x[k] + dt * v_new[k]).collect();
         external_work += (0..3 * nodes).map(|k| external[k] * (x_new[k] - x[k])).sum::<f64>();
@@ -469,6 +493,11 @@ pub fn run(model: &Model, progress: &mut impl FnMut(Progress)) -> Result<Outcome
             internal += cycle.internal_work;
             hourglass += cycle.hourglass_work;
             element_dt = element_dt.min(cycle.dt);
+            if model.shell_thickness_change {
+                if let Some(contact_set) = contacts.as_mut() {
+                    contact_set.set_shell_thickness(&set.thickness);
+                }
+            }
         }
         time += dt;
         dt_prev = dt;
@@ -492,7 +521,10 @@ pub fn run(model: &Model, progress: &mut impl FnMut(Progress)) -> Result<Outcome
     }
     if let Some(recorder) = recorder.as_mut() {
         let a: Vec<f64> = (0..3 * nodes).map(|k| if dt_prev > 0.0 { (v_end[k] - v_half[k]) / (0.5 * dt_prev) } else { 0.0 }).collect();
-        recorder.record(&Snapshot { time, x: &x, v: &v_end, a: &a, walls: &wall_totals });
+        let totals: Vec<[f64; 3]> =
+            contact_totals.iter().zip(&contact_impulse).map(|(total, &impulse)| [total[0], impulse, total[2]]).collect();
+        let shell_state = shells.as_ref().map(|set| (set, set.omega.as_slice()));
+        recorder.record(&Snapshot { time, x: &x, v: &v_end, a: &a, walls: &wall_totals, contacts: &totals, shells: shell_state });
     }
     let mut fields = Vec::with_capacity(FIELD_STRIDE * elements.len());
     for (element, state) in elements.iter().zip(&states) {
@@ -517,6 +549,7 @@ pub fn run(model: &Model, progress: &mut impl FnMut(Progress)) -> Result<Outcome
         coordinates: x,
         velocities: v_half,
         histories: recorder.map(Recorder::finish).unwrap_or_default(),
+        shell_thickness: shells.as_ref().map_or_else(Vec::new, |set| set.thickness.clone()),
     })
 }
 

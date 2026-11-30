@@ -1,8 +1,11 @@
 import { defineCommand, z } from '@core/commands/schema';
-import type { CommandResult } from '@core/commands/types';
+import { notReapplied } from '@core/commands/noop';
+import type { CommandResult, ExecutionContext } from '@core/commands/types';
+import type { CadDocument } from '@core/model/types';
 import { humanGate, humanGatePayload } from '@core/model/humanGate';
 import { withDocumentUid } from '@core/model/documentUid';
 import { isRecord } from '@lib/isRecord';
+import { stepStamp } from '@lib/replaySurvivors';
 import { nextId } from '@lib/id';
 import { isoUtc } from '../../../shared/isoUtc';
 import { analyseLine, isAnalysis } from '../analysis';
@@ -16,6 +19,25 @@ import { getFabrication, withFabrication } from '../state';
 /** The recorded form of a confirmation (`withoutConfirmations`): exactly { verified: true }. */
 const isRecorded = (confirmation: unknown): boolean =>
   isRecord(confirmation) && Object.keys(confirmation).length === 1 && confirmation['verified'] === true;
+
+/**
+ * True for a REPLAYED recorded step whose line, revision and purpose have no issue-ledger entry at all: the replay seed dropped it (its step was
+ * suppressed or deleted) or the line is gone, so nothing is re-applied (SIG-REPLAY). An entry for another content hash is still the gate's refusal.
+ */
+function replayedWithoutIssue(
+  doc: CadDocument,
+  ctx: ExecutionContext | undefined,
+  params: { confirmation?: unknown; lineId: string; revision: string; purpose: string },
+  lineId: string | undefined,
+): boolean {
+  if (ctx?.replaying !== true || !isRecorded(params.confirmation)) return false;
+  return (
+    lineId === undefined ||
+    !(getFabrication(doc).issueLedger ?? []).some(
+      (entry) => entry.lineId === lineId && entry.revision === params.revision && entry.purpose === params.purpose,
+    )
+  );
+}
 
 /**
  * @affects plant.fabrication.issues[issueId] (one issue stamp: revision, purpose, signer, signature id, basis hash of the line content)
@@ -48,6 +70,12 @@ export const issueIsometric = defineCommand({
   }),
   run: (doc, params, ctx): CommandResult => {
     const analysis = analyseLine(doc, 'issue_isometric', params.lineId);
+    // an unreadable line (any other refusal) stays the real refusal; only a line that no longer exists re-applies nothing
+    const lineGone = !isAnalysis(analysis) && analysis.error?.code === 'ISO_LINE_NOT_FOUND';
+    if (isAnalysis(analysis) || lineGone) {
+      if (replayedWithoutIssue(doc, ctx, params, isAnalysis(analysis) ? analysis.lineId : undefined))
+        return notReapplied(doc, 'issue_isometric', params.lineId);
+    }
     if (!isAnalysis(analysis)) return analysis;
     const fabrication = getFabrication(doc);
     const paper = fabrication.isometrics?.[analysis.lineId]?.paper ?? 'A3';
@@ -88,6 +116,7 @@ export const issueIsometric = defineCommand({
       );
     const nonce = isRecord(params.confirmation) ? params.confirmation['nonce'] : undefined;
     const approval: IssueApproval = recorded ?? {
+      ...stepStamp(ctx),
       lineId: analysis.lineId,
       revision: params.revision,
       purpose: params.purpose,
@@ -97,7 +126,8 @@ export const issueIsometric = defineCommand({
       at: params.at,
       payloadSha256: humanGatePayload('plant:issue_isometric', [analysis.lineId], details, typeof nonce === 'string' ? nonce : ''),
     };
-    const issue: IssuedIsometric = { id: nextId('iso-issue'), ...approval };
+    const { stepKey: _stamp, ...approved } = approval;
+    const issue: IssuedIsometric = { id: nextId('iso-issue'), ...approved };
     return {
       document: withFabrication(doc, {
         ...fabrication,

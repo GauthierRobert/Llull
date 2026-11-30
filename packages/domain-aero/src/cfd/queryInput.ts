@@ -83,7 +83,7 @@ export function parseFlowQuery(op: FlowQueryOp, params: unknown): FlowQueryReque
   return parsed.success ? { op, params: parsed.data } : invalid(op, parsed.error);
 }
 
-interface Trusted {
+export interface Trusted {
   readonly cfdCase: CfdCase;
   readonly artifact: CfdResultArtifact;
   readonly resultsHash: string;
@@ -95,7 +95,7 @@ interface Trusted {
  *   machine's store -> CFD_RESULT_MISSING; bundle hash or recomputed summary differ -> CFD_RESULT_HASH_MISMATCH; case or flow surface changed
  *   since the solve -> CFD_RESULT_STALE
  */
-function trustedResult(
+export function trustedResult(
   doc: CadDocument,
   caseId: string,
   port: CfdResultPort | null,

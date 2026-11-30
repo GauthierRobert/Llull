@@ -11,6 +11,7 @@ import type { ExactLeafRecipe } from './sheetSolid';
 import type { Decal } from './decal';
 import type { TextLayout } from './fonts';
 import type { CurveOnFace, EmbossParams } from './wrap';
+import type { DimensionAssociationFields } from './dimensionRef';
 import type { AssemblyPresentationFields, Joint } from './joints';
 
 export type { Joint, JointKind, JointMateRef } from './joints';
@@ -45,8 +46,7 @@ import { type CameraFields, type LightFields, type SceneKind, isSceneObject } fr
 import type { AppearanceModel } from './appearance';
 
 /** Re-exported: every model consumer reads its vectors from here. */
-export type { Vec2, Vec3 };
-export type { Decal };
+export type { Vec2, Vec3, Decal };
 
 export type EntityId = string;
 
@@ -102,6 +102,10 @@ export interface BaseEntity extends EntityTags {
   layerId: string;
   /** Hex color, e.g. "#c8553d". */
   color: string;
+  /** Own linetype; absent = ByLayer (`set_entity_style`). */
+  linetype?: import('./layerStyle').LinetypeName;
+  /** Own line width, mm; absent = ByLayer (`set_entity_style`). */
+  lineweight?: import('./layerStyle').Lineweight;
   /** Set by `set_entity_name`. */
   name?: string;
   /** Set by `set_entity_name`; filtered by `find_entities`. */
@@ -390,7 +394,7 @@ export interface TextEntity extends BaseEntity, TextLayout {
  * Associative dimension; `entityIds` required count by `dimensionKind`: linear/aligned 2 (line or point), radial/diameter 1
  * (circle/arc/ellipse), angular 3 (vertex point + 2 lines, or 3 points) or 2 (two lines; the vertex is their intersection). Dangling refs are flagged by check_model.
  */
-export interface DimensionEntity extends BaseEntity {
+export interface DimensionEntity extends BaseEntity, DimensionAssociationFields {
   readonly kind: 'dimension';
   dimensionKind: 'linear' | 'aligned' | 'radial' | 'diameter' | 'angular';
   entityIds: readonly string[];
@@ -398,7 +402,7 @@ export interface DimensionEntity extends BaseEntity {
   offset?: number;
   /** Overrides CadDocument.displayPrecision. */
   precision?: number;
-  /** Replaces the computed value text. */
+  /** Replaces the computed value text; `<>` inside it stands for the measured value (e.g. '<> TYP', '2x <>'). */
   label?: string;
   /** Drawn after the computed value, e.g. '±0.1', '+0.05/-0.02' or 'H7'. Ignored when `label` is set. */
   tolerance?: string;
@@ -499,6 +503,14 @@ export interface Layer {
   locked: boolean;
   /** Hex tint for the UI, e.g. "#ff0000". */
   color?: string;
+  /** Linetype of the layer's entities that do not override it (absent = continuous); `update_layer`. */
+  linetype?: import('./layerStyle').LinetypeName;
+  /** Line width, mm, of the layer's entities that do not override it (absent = default 0.25). */
+  lineweight?: import('./layerStyle').Lineweight;
+  /** Multiplier of the linetype pattern (absent = 1). */
+  linetypeScale?: number;
+  /** false = the layer is not plotted / exported to sheets and DXF-plot (absent = true); the model still shows it. */
+  plot?: boolean;
 }
 
 export interface CameraState {

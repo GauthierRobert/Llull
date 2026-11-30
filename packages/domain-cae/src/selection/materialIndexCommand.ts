@@ -7,6 +7,9 @@ import { basesOf, mixedBasesWarning, unverifiedSummary } from './bases';
 import { issue, REVIEW_SENTENCE, refuseSel } from './codes';
 import { evaluateIndex, isExcluded } from './indices';
 import { INDEX_RULES, ruleOf } from './indexRules';
+import { applyScoped, mixedScope } from './scoped';
+import { CARBON_BOUNDARIES } from '@core/model/propertyModel';
+import { CURRENCIES } from '@lib/quantity';
 import {
   directionSchema,
   MAX_CANDIDATES,
@@ -26,7 +29,7 @@ const COMMAND = 'material_index';
 /**
  * @affects nothing - read-only; data { results[], excluded[], basesUsed[], warnings[], unverified, reviewRequired }
  * @invariant values in base units (E GPa, strength MPa, density Mg/m^3) with the unit string generated from the exponent; request order kept; no property imputed, no NaN
- * @failure unknown material SEL_MATERIAL_NOT_FOUND, strength index without strengthProperty SEL_STRENGTH_PROPERTY_UNSET, bad quantity SEL_PARAMS_INVALID
+ * @failure unknown material SEL_MATERIAL_NOT_FOUND, strength index without strengthProperty SEL_STRENGTH_PROPERTY_UNSET, several currencies SEL_CURRENCY_MIXED, several boundaries SEL_BOUNDARY_MIXED, bad quantity SEL_PARAMS_INVALID
  *   (refusals, unchanged doc); a material without a required value -> excluded[] (SEL_PROPERTY_MISSING / SEL_PROPERTY_AMBIGUOUS / PHY-01 code)
  */
 export const materialIndex = defineCommand({
@@ -53,6 +56,14 @@ export const materialIndex = defineCommand({
     direction: directionSchema.optional(),
     thickness: thicknessSchema.optional(),
     temperature: temperatureSchema.optional(),
+    minimise: z
+      .enum(['mass', 'cost', 'co2'])
+      .optional()
+      .describe(
+        'mass (default): the index as is. cost / co2 (FR-SEL-14): every value becomes index / (pricePerMass or embodiedCarbon), higher = less price / kg CO2e per function, with scoped.perFunction = the price or CO2e per function. Needs user-imported values (set_material_property); a material without one is excluded (SEL_PROPERTY_MISSING); several currencies or boundaries are refused (SEL_CURRENCY_MIXED / SEL_BOUNDARY_MIXED).',
+      ),
+    currency: z.enum(CURRENCIES).optional().describe('minimise "cost": read only prices in this currency (no exchange rate is applied).'),
+    boundary: z.enum(CARBON_BOUNDARIES).optional().describe('minimise "co2": read only embodiedCarbon values of this system boundary.'),
     layups: z
       .record(z.string(), layupSchema)
       .optional()
@@ -85,6 +96,15 @@ export const materialIndex = defineCommand({
         [candidateIssue.path],
         candidateIssue.detail,
       );
+    if ((params.currency !== undefined && params.minimise !== 'cost') || (params.boundary !== undefined && params.minimise !== 'co2'))
+      return refuseSel(
+        doc,
+        COMMAND,
+        'SEL_PARAMS_INVALID',
+        'currency needs minimise "cost", boundary needs minimise "co2"',
+        [],
+        ['minimise'],
+      );
     const needsStrength = indices.filter((entry) => ruleOf(entry)?.property === 'strength');
     if (needsStrength.length > 0 && params.strengthProperty === undefined)
       return refuseSel(
@@ -102,11 +122,17 @@ export const materialIndex = defineCommand({
       for (const indexCase of indices) {
         const rule = ruleOf(indexCase);
         if (rule === undefined) continue;
-        const evaluated = evaluateIndex(doc, material, rule, { ...options, layup: layupOf(params.layups, material) });
+        const base = evaluateIndex(doc, material, rule, { ...options, layup: layupOf(params.layups, material) });
+        const evaluated =
+          params.minimise === 'cost' || params.minimise === 'co2'
+            ? applyScoped(doc, material, base, { minimise: params.minimise, currency: params.currency, boundary: params.boundary })
+            : base;
         if (isExcluded(evaluated)) excluded.push(evaluated);
         else results.push(evaluated);
       }
     }
+    const mixed = mixedScope(results);
+    if (mixed !== null) return refuseSel(doc, COMMAND, mixed.code, mixed.message, mixed.ids, ['minimise']);
     const bases = basesOf(results.flatMap((result) => result.inputs));
     const warnings = [
       ...unverifiedSummary(

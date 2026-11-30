@@ -186,12 +186,12 @@ export type ProfileSegment =
       readonly interpolation: 'linear' | 'monotone_cubic';
     };
 
-export type ProfileQuantity = 'position' | 'velocity' | 'torque' | 'force' | 'voltage' | 'frequency';
+export type ProfileQuantity = 'position' | 'velocity' | 'torque' | 'force' | 'voltage' | 'frequency' | 'opening';
 
 export interface MotionProfile {
   readonly id: string;
   readonly quantity: ProfileQuantity;
-  /** Unit of the values (deg, rad, rev, m, mm for a position; rpm, rad/s, deg/s, m/s, mm/s for a velocity; N·m; N; V; Hz). */
+  /** Unit of the values (deg, rad, rev, m, mm for a position; rpm, rad/s, deg/s, m/s, mm/s for a velocity; N·m; N; V; Hz; a hydraulic valve spool opening as a fraction or %). */
   readonly unit: string;
   /** Value at t = 0; default 0 (the first value of a leading table). */
   readonly start?: number;

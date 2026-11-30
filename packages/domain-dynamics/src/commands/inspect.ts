@@ -22,7 +22,7 @@ export function openLoopGaps(mobility: MobilityResult): Record<string, number> {
 }
 
 /**
- * @affects nothing — read-only; data { bodies, joints, transmissions, jointPhysics, loadSchedules, motors, propellers, problems, warnings, topology?, mobility?, loopGapsM? }
+ * @affects nothing — read-only; data { bodies, joints, transmissions, jointPhysics, loadSchedules, hydraulicCylinders, motors, propellers, problems, warnings, topology?, mobility?, loopGapsM? }
  * @failure none: an empty model reports empty tables and the problem "no rigid bodies"; a refused topology or an open loop is a problem
  * @invariant kernel-optional: body mass properties (buildSimulationModel) are exact with a kernel, mesh integration otherwise
  */
@@ -125,6 +125,7 @@ export const inspectDynamics = defineCommand({
       transmissions: dynamics.transmissions ?? {},
       jointPhysics: dynamics.jointPhysics ?? {},
       loadSchedules: dynamics.loadSchedules ?? {},
+      hydraulicCylinders: dynamics.hydraulicCylinders ?? {},
       motors: dynamics.motors,
       propellers: dynamics.propellers,
       cylinders: dynamics.cylinders ?? {},

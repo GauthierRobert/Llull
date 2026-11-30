@@ -18,6 +18,7 @@ import { realismOf } from './realismHook';
 import { idealGearWarnings } from '../sim/transmissionReport';
 import { ledgerOf } from '../sim/ledger';
 import { driveReport } from '../sim/driveReport';
+import { hydraulicReport } from '../sim/hydraulic/report';
 import { dynamicsOf } from './bodies';
 import { openLoopGaps } from './inspect';
 import { flightData, flightSummary } from '../flight/flightReport';
@@ -44,6 +45,8 @@ export interface SimulateParams {
   readonly reactions?: ReactionMode | undefined;
   readonly energy?: boolean | undefined;
   readonly crankAxis?: string | undefined;
+  readonly driveSeries?: boolean | undefined;
+  readonly ambientC?: number | undefined;
 }
 
 type Success = {
@@ -142,7 +145,8 @@ function planRun(base: Base): Plan {
     params.energy ??
     (params.detail === 'drives' ||
       Object.values(dynamics.joints).some((joint) => joint.stiffness !== undefined) ||
-      Object.keys(dynamics.springs ?? {}).length > 0);
+      Object.keys(dynamics.springs ?? {}).length > 0 ||
+      Object.keys(dynamics.hydraulicCylinders ?? {}).length > 0);
   const mode: ReactionMode = params.reactions ?? (structured ? 'peaks' : 'off');
   return { ...base, settings, duration, resolved, defaultInterval, withEnergy, mode };
 }
@@ -271,6 +275,10 @@ function engineTextOf(engineReport: EngineOut): string {
     : '';
 }
 
+/** True when the run is asked for the per-sample series of its motors and cylinders. */
+const wantsDriveSeries = (params: SimulateParams): boolean =>
+  params.detail === 'drives' || (params.detail === 'poses' && params.driveSeries === true);
+
 function reportRun(plan: Plan, attempt: Success, halvings: number): CommandResult {
   const { doc, params, engine, dynamics, metres, topology, structured, settings, duration, resolved, withEnergy, mode } = plan;
   const { trace, built, timestep } = attempt;
@@ -289,17 +297,27 @@ function reportRun(plan: Plan, attempt: Success, halvings: number): CommandResul
   const hasDrives = Object.keys(dynamics.drives ?? {}).length > 0;
   const driven =
     hasDrives && built.drives.length > 0
-      ? driveReport(built.drives, built.model.actuators?.ledgerLayout ?? [], trace, base.energy, timestep, params.detail === 'drives')
+      ? driveReport(
+          built.drives,
+          built.model.actuators?.ledgerLayout ?? [],
+          trace,
+          base.energy,
+          timestep,
+          wantsDriveSeries(params),
+          params.ambientC,
+        )
       : null;
   const residual = trace.loopResidual ?? 0;
   const tier = residualTier(residual, settings.loopResidualPassM, settings.loopResidualFailM);
-  const ledger = driven === null ? ledgerOf([], trace, base.energy) : driven.ledger;
+  const layout = built.model.actuators?.ledgerLayout ?? [];
+  const ledger = driven === null ? ledgerOf(layout, trace, base.energy) : driven.ledger;
+  const hydraulic = built.hydraulics.length === 0 ? null : hydraulicReport(built.hydraulics, layout, trace, wantsDriveSeries(params));
   const flight =
     built.flight === undefined
       ? null
       : flightData(built.flight, trace, { series: (params.detail ?? 'summary') !== 'summary', energy: withEnergy });
   const outcome: Outcome = { attempt, halvings, base, driven, flight, residual, tier };
-  const warnings = runWarnings(plan, outcome);
+  const warnings = [...runWarnings(plan, outcome), ...(hydraulic?.warnings ?? [])];
   const lead = built.cylinders[0];
   const crankAxis = params.crankAxis;
   const angleDeg =
@@ -336,6 +354,7 @@ function reportRun(plan: Plan, attempt: Success, halvings: number): CommandResul
     warnings,
     ...(structured ? { loops: loopsData(plan, outcome, basis) } : {}),
     ...(driven === null ? {} : { drives: driven.drives }),
+    ...(hydraulic === null ? {} : { hydraulics: hydraulic.cylinders }),
     ...(flight === null ? {} : { flight: flight.data }),
     ...(ledger === null ? {} : { ledger }),
     ...(trace.stops === undefined ? {} : { stops: stopsData(trace.stops, built) }),

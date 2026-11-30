@@ -91,7 +91,7 @@ pub enum DeviceName {
     Auto,
 }
 
-/// Largest CPU grid by default (≈ 8 GB of the f64 twin's 395 B / cell).
+/// Largest CPU grid by default (≈ 4.9 GB of the f64 twin's 247 B / cell).
 pub const DEFAULT_CELL_CAP: usize = 20_000_000;
 
 #[derive(Debug, Clone, Copy, Deserialize, Serialize)]

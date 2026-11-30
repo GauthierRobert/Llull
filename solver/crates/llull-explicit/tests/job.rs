@@ -167,6 +167,23 @@ fn a_gpu_request_with_histories_runs_the_cpu_twin_and_still_records() {
 }
 
 #[test]
+fn records_a_contact_history_of_a_self_contact_with_no_touch() {
+    let dir = folder("history-contact");
+    let mut spec = history_job(serde_json::json!([
+        { "name": "self", "kind": "contact", "contact": 0, "quantities": ["normal_force", "normal_impulse", "energy"] }
+    ]));
+    spec["contacts"] = serde_json::json!([{ "name": "c", "kind": "self", "a": [0], "penaltyScale": 0.1 }]);
+    write_job(&dir, spec);
+    let outputs = run_job(&dir, &mut Vec::new()).expect("the job runs");
+    assert!(outputs.iter().any(|output| output.path == "histories.json"));
+    let file: serde_json::Value = serde_json::from_slice(&fs::read(dir.join("histories.json")).expect("read")).expect("json");
+    let series = file["series"].as_array().expect("series");
+    assert_eq!(series.len(), 3);
+    assert!(series.iter().all(|row| row["components"] == 1 && row["values"].as_array().expect("values").iter().all(|v| v == 0.0)));
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn refuses_malformed_histories() {
     let cases = [
         ("kindless", serde_json::json!([{ "name": "a", "kind": "node", "quantities": ["velocity"] }])),
@@ -179,6 +196,10 @@ fn refuses_malformed_histories() {
         ("interval", serde_json::json!([{ "name": "a", "kind": "part", "part": 0, "quantities": ["mass"], "interval": 1.0 }])),
         ("both", serde_json::json!([{ "name": "a", "kind": "part", "part": 0, "wall": 0, "quantities": ["mass"] }])),
         ("unknown", serde_json::json!([{ "name": "a", "kind": "part", "part": 0, "quantities": ["mass"], "extra": 1 }])),
+        ("no_contact", serde_json::json!([{ "name": "a", "kind": "contact", "contact": 0, "quantities": ["energy"] }])),
+        ("contact_kindless", serde_json::json!([{ "name": "a", "kind": "contact", "quantities": ["energy"] }])),
+        ("shell_quantity_on_a_solid", serde_json::json!([{ "name": "a", "kind": "part", "part": 0, "quantities": ["von_mises_max"] }])),
+        ("contact_and_wall", serde_json::json!([{ "name": "a", "kind": "contact", "contact": 0, "wall": 0, "quantities": ["energy"] }])),
     ];
     for (name, histories) in cases {
         let dir = folder(&format!("history-{name}"));

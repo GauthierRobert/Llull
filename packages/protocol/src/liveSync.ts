@@ -63,6 +63,13 @@ export type LiveProgressReport = {
       readonly etaMs: number | null;
       /** Nothing new from the job: the last report again with the clock advanced. */
       readonly heartbeat: boolean;
+      /** What the job works on (a case id, ...) when the command can run for several at once. */
+      readonly subject?: string;
+      /** Sample count so far and the most the job may take (a flow solve: drag samples against its step limit); the ETA is then an upper bound. */
+      readonly step?: number;
+      readonly total?: number;
+      /** Named readouts of the latest sample (a flow solve: `cd`, `dragN`, `change`); finite numbers only. */
+      readonly values?: Readonly<Record<string, number>>;
     }
   | { readonly state: 'ended' }
 );

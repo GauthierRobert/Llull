@@ -50,7 +50,7 @@ tests/unit/contract/hostileInput.test.ts` (register the reader in `tests/helpers
 - A refusal returns the unchanged document; multi-item operations are all-or-nothing or report exact per-item outcomes (counts over
   every requested item, failed ones named).
 - `description` / `.describe()` texts are self-sufficient; `summary` carries ids, counts and sizes; failure codes are named.
-- The tool-schema snapshot diff is intended and explained.
+- The tool-schema snapshot diff is intended and explained; typed bindings (`npm run bindings`, KI7) and `docs/FEATURES.md` are regenerated.
 
 ## 6. Gates and trust (PLM, review, export)
 

@@ -21,7 +21,7 @@ import { UNIT_SCALE, expandInstance } from '../../geometry/instanceExpansion';
 import { localTriangles, solidTriangles } from '../../geometry/solidTriangles';
 import { toRadians } from '../../lib/angle';
 import { faceColorMesh, faceColorsOf, faceColorTriangles } from '../../geometry/faceColors';
-import { InstanceTransforms } from './gltfInstancing';
+import { InstanceTransforms, type PackedInstances } from './gltfInstancing';
 import { gltfPlacementMatrix, indexedMesh, positionKey, sharedGeometryGroups } from './gltfMeshData';
 import { exactShapeKeyOf } from './gltfPrototypes';
 import { instanceIdExtras } from './gltfIds';
@@ -61,7 +61,7 @@ export interface ScenePart {
   readonly placement?: { readonly position: Vec3; readonly rotation: Vec3 };
 }
 
-function appearanceOf(doc: CadDocument, entity: Entity, inherited?: string): PartAppearance {
+export function appearanceOf(doc: CadDocument, entity: Entity, inherited?: string): PartAppearance {
   const material = doc.materials[entity.materialId ?? inherited ?? ''];
   if (material !== undefined) {
     const { name, color, metalness, roughness, finish } = material;
@@ -84,7 +84,7 @@ function faceColorGroups(solid: Entity): Map<string | undefined, number[]> | nul
 }
 
 /** The parts of one 3D solid: itself, or one per face colour of a mesh solid; its triangles are in the frame the solid is placed in. */
-function partsOfSolid(name: string, entityId: string, solid: Entity, appearance: PartAppearance): ScenePart[] {
+export function partsOfSolid(name: string, entityId: string, solid: Entity, appearance: PartAppearance): ScenePart[] {
   const tris = solidTriangles(solid);
   if (tris.length === 0) return [];
   const localTris = localTriangles(solid);
@@ -455,14 +455,20 @@ export function buildGltfScene(
       gltfPlacementMatrix(part.placement.position, part.placement.rotation, metresPerUnit),
     );
   });
+  const packedOf = new Map<InstanceTransforms, PackedInstances>();
+  const extrasOf = new Map<readonly string[], ReturnType<typeof instanceIdExtras>>();
   for (const { part, entityIds, transforms } of gpu?.buckets ?? []) {
+    const packed = packedOf.get(transforms) ?? transforms.packed(metresPerUnit);
+    packedOf.set(transforms, packed);
+    const idExtras = extrasOf.get(entityIds) ?? instanceIdExtras(entityIds);
+    extrasOf.set(entityIds, idExtras);
     const material = builder.material(JSON.stringify(part.appearance), () => materialOf(builder, part.appearance));
     instanceCount += entityIds.length;
     builder.instancedNode(
       part.name,
       partMesh(part, part.tris, material),
-      { ...instanceIdExtras(entityIds), kind: part.kind, instanceCount: entityIds.length },
-      transforms.packed(metresPerUnit),
+      { ...idExtras, kind: part.kind, instanceCount: entityIds.length },
+      packed,
       parentOf(part.entityId),
     );
   }

@@ -1,4 +1,5 @@
 import { roundTo } from '@lib/compactNumber';
+import { isSelectableRef } from '@core/geometry/instanceArrays';
 import { type CadDocument, type Entity, type Layer, type Vec2 } from '@core/model/types';
 import { defineCommand, z, vec2 } from '@core/commands/schema';
 import type { CommandResult } from '@core/commands/types';
@@ -183,7 +184,7 @@ export const materializeFlatPattern = defineCommand({
       order,
       layers,
       layerOrder,
-      selection: doc.selection.filter((entityId) => entities[entityId] !== undefined),
+      selection: doc.selection.filter((entityId) => isSelectableRef({ entities, instanceArrays: doc.instanceArrays }, entityId)),
     };
     return changed(
       next,

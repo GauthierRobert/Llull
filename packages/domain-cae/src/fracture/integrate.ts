@@ -3,10 +3,9 @@
 import { growthPerBlock, type GrowthSetup } from './setup';
 import { netYieldSize, sizeLimit, stressIntensityAt } from './kSolutions';
 import { pow } from '@lib/pow';
-
-type StopReason = 'fracture' | 'net_section_yield' | 'target' | 'geometry_limit' | 'runout' | 'arrest' | 'initial_critical';
-
-const RUNOUT_CYCLES = 1e8;
+import { RUNOUT_CYCLES, type CurvePoint, type GrowthLife, type GrowthStop } from './growthTypes';
+import { wheelerLife } from './retardation';
+import { surfaceLife } from './surfaceGrowth';
 
 const kAt =
   (setup: GrowthSetup) =>
@@ -76,32 +75,20 @@ function segmentBlocks(setup: GrowthSetup, a0: number, a1: number): number {
   return previous;
 }
 
-interface CurvePoint {
-  readonly N: number;
-  readonly aM: number;
-  readonly KmaxMPaSqrtM: number;
-}
-
-export interface GrowthLife {
-  readonly lifeBlocks: number;
-  readonly lifeCycles: number;
-  readonly aFinalM: number;
-  readonly stopReason: StopReason;
-  readonly curve: CurvePoint[];
-  readonly extrapolated: boolean;
-}
-
 /**
  * Life from `aStart` to the first stop: `aTarget` (when given), K = Kc at the residual stress, net-section yield or the K-solution limit.
  * @invariant constant amplitude, Y = 1 matches N = (a0^(1-m/2) - af^(1-m/2)) / (C (m/2 - 1) (ds sqrt(pi))^m); runout caps at 1e8 cycles
  */
 export function growthLife(setup: GrowthSetup, aStart: number, samples: number): GrowthLife {
+  if (setup.geometry.kind === 'surface_semi_elliptical') return surfaceLife(setup, setup.geometry, samples);
   const critical = criticalSizes(setup);
-  const stops: Array<{ a: number; reason: StopReason }> = [{ a: critical.limit, reason: 'geometry_limit' }];
+  const stops: GrowthStop[] = [{ a: critical.limit, reason: 'geometry_limit' }];
   if (critical.fracture !== null) stops.push({ a: critical.fracture, reason: 'fracture' });
   if (critical.netYield !== null) stops.push({ a: critical.netYield, reason: 'net_section_yield' });
   if (setup.aTarget !== null) stops.push({ a: setup.aTarget, reason: 'target' });
   const stop = stops.reduce((best, candidate) => (candidate.a < best.a ? candidate : best));
+  if (setup.wheeler !== null && setup.fty !== null && aStart < stop.a)
+    return wheelerLife(setup, setup.wheeler, setup.fty, aStart, samples, stop);
   const kmax = (a: number): number => stressIntensityAt(setup.geometry, a, setup.sigmaPeak);
   if (!(aStart < stop.a))
     return {

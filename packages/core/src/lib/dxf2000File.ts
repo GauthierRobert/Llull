@@ -4,6 +4,10 @@ import { hexToAci } from './dxfUnits';
 import { INSUNITS } from './dxfWriter';
 import { LLULL_APP } from './dxfReadShapes';
 import { appendAll } from './appendAll';
+import { DEFAULT_DIM_STYLE, type DxfDimStyleDef, dimStyleGroups } from './dxfDimension';
+
+/** BLOCK flag 1: anonymous block (`*D<n>`). */
+const ANONYMOUS_BLOCK = 1;
 
 export type Group = readonly [code: number, value: string | number];
 
@@ -13,6 +17,18 @@ export interface DxfLayerDef {
   readonly color: string | null;
   readonly visible: boolean;
   readonly locked: boolean;
+  /** DXF linetype name declared with `declareLinetype`; absent = Continuous. */
+  readonly linetype?: string;
+  /** Group 370 value (hundredths of a mm); absent = -3 (default weight). */
+  readonly lineweight?: number;
+  /** false writes plotting flag 290 = 0. */
+  readonly plot?: boolean;
+}
+
+/** One LTYPE table entry: `elements` are signed lengths (dash > 0, gap < 0, dot 0). */
+export interface DxfLinetypeDef {
+  readonly description: string;
+  readonly elements: ReadonlyArray<number>;
 }
 
 /** A number as DXF text: shortest round-trip digits, never an exponent (`1e-7` is `0.0000001`), never `-0`. */
@@ -32,7 +48,21 @@ export interface FileInput {
   readonly bounds: readonly [number, number, number, number];
   readonly handleSeed: number;
   readonly layers: ReadonlyMap<string, DxfLayerDef>;
+  readonly linetypes: ReadonlyMap<string, DxfLinetypeDef>;
   readonly entityLines: readonly string[];
+  /** DIMSTYLE records by name; the file always has STANDARD (this map's entry, else AutoCAD's defaults). */
+  readonly dimStyles: ReadonlyMap<string, DxfDimStyleDef>;
+  /** Anonymous `*D<n>` blocks of the DIMENSION entities, with the handles their owner record and block markers use. */
+  readonly dimensionBlocks: ReadonlyArray<DxfDimensionBlock>;
+}
+
+/** One anonymous dimension block: its entities (already DXF text, owned by `record`) between BLOCK (`begin`) and ENDBLK (`end`). */
+export interface DxfDimensionBlock {
+  readonly name: string;
+  readonly record: string;
+  readonly begin: string;
+  readonly end: string;
+  readonly lines: readonly string[];
 }
 
 export function assembleFile(input: FileInput): string {
@@ -156,7 +186,27 @@ export function assembleFile(input: FileInput): string {
         [73, 0],
         [40, 0],
       ]);
-  addTable('LTYPE', [lineType('ByBlock', ''), lineType('ByLayer', ''), lineType('Continuous', 'Solid line')]);
+  const patternType =
+    (name: string, def: DxfLinetypeDef) =>
+    (owner: string): Group[] =>
+      record('LTYPE', owner, 'AcDbLinetypeTableRecord', [
+        [2, name],
+        [70, 0],
+        [3, def.description],
+        [72, 65],
+        [73, def.elements.length],
+        [40, def.elements.reduce((total, length) => total + Math.abs(length), 0)],
+        ...def.elements.flatMap((length): Group[] => [
+          [49, length],
+          [74, 0],
+        ]),
+      ]);
+  addTable('LTYPE', [
+    lineType('ByBlock', ''),
+    lineType('ByLayer', ''),
+    lineType('Continuous', 'Solid line'),
+    ...[...input.linetypes].map(([name, def]) => patternType(name, def)),
+  ]);
   const layerEntry =
     (name: string, def: DxfLayerDef) =>
     (owner: string): Group[] =>
@@ -165,7 +215,9 @@ export function assembleFile(input: FileInput): string {
         [70, def.locked ? 4 : 0],
         [62, def.color === null ? (def.visible ? 7 : -7) : def.visible ? hexToAci(def.color) : -hexToAci(def.color)],
         ...(def.color === null ? [] : ([[420, hexColor(def.color)]] as Group[])),
-        [6, 'Continuous'],
+        [6, def.linetype ?? 'Continuous'],
+        ...(def.plot === false ? ([[290, 0]] as Group[]) : []),
+        [370, def.lineweight ?? -3],
       ]);
   const zero: DxfLayerDef = { color: null, visible: true, locked: false };
   addTable('LAYER', [
@@ -196,85 +248,29 @@ export function assembleFile(input: FileInput): string {
         [70, 0],
       ]);
   addTable('APPID', [appId('ACAD'), appId(LLULL_APP)]);
-  const dimStyle = (owner: string): Group[] => [
-    [0, 'DIMSTYLE'],
-    [105, next()],
-    [330, owner],
-    [100, 'AcDbSymbolTableRecord'],
-    [100, 'AcDbDimStyleTableRecord'],
-    [2, 'Standard'],
-    [70, 0],
-    [3, ''],
-    [4, ''],
-    [40, 1],
-    [41, 2.5],
-    [42, 0.625],
-    [43, 3.75],
-    [44, 1.25],
-    [45, 0],
-    [46, 0],
-    [47, 0],
-    [48, 0],
-    [140, 2.5],
-    [141, 2.5],
-    [142, 0],
-    [143, 0.03937007874],
-    [144, 1],
-    [145, 0],
-    [146, 1],
-    [147, 0.625],
-    [148, 0],
-    [71, 0],
-    [72, 0],
-    [73, 0],
-    [74, 0],
-    [75, 0],
-    [76, 0],
-    [77, 1],
-    [78, 8],
-    [79, 3],
-    [170, 0],
-    [171, 3],
-    [172, 1],
-    [173, 0],
-    [174, 0],
-    [175, 0],
-    [176, 0],
-    [177, 0],
-    [178, 0],
-    [179, 2],
-    [271, 2],
-    [272, 2],
-    [273, 2],
-    [274, 3],
-    [275, 0],
-    [276, 0],
-    [277, 2],
-    [278, 44],
-    [279, 0],
-    [280, 0],
-    [281, 0],
-    [282, 0],
-    [283, 0],
-    [284, 8],
-    [285, 0],
-    [286, 0],
-    [288, 0],
-    [289, 3],
-    [371, -2],
-    [372, -2],
-  ];
+  const dimStyle =
+    (name: string, def: DxfDimStyleDef) =>
+    (owner: string): Group[] => [
+      [0, 'DIMSTYLE'],
+      [105, next()],
+      [330, owner],
+      [100, 'AcDbSymbolTableRecord'],
+      [100, 'AcDbDimStyleTableRecord'],
+      ...dimStyleGroups(name, def),
+    ];
+  const styles = [...input.dimStyles];
+  if (!styles.some(([name]) => name.toUpperCase() === 'STANDARD')) styles.unshift(['Standard', DEFAULT_DIM_STYLE]);
   addTable(
     'DIMSTYLE',
-    [dimStyle],
+    styles.map(([name, def]) => dimStyle(name, def)),
     [
       [100, 'AcDbDimStyleTable'],
-      [71, 1],
+      [71, styles.length],
     ],
   );
   const modelSpace = '1F';
   const blockRecord =
-    (name: string, id: string, layout: string) =>
+    (name: string, id: string, layout?: string) =>
     (owner: string): Group[] => [
       [0, 'BLOCK_RECORD'],
       [5, id],
@@ -282,37 +278,45 @@ export function assembleFile(input: FileInput): string {
       [100, 'AcDbSymbolTableRecord'],
       [100, 'AcDbBlockTableRecord'],
       [2, name],
-      [340, layout],
+      ...(layout === undefined ? [] : ([[340, layout]] as Group[])),
     ];
-  addTable('BLOCK_RECORD', [blockRecord('*Model_Space', modelSpace, ids.layoutModel), blockRecord('*Paper_Space', '1E', ids.layoutPaper)]);
-  const block = (name: string, owner: string): Group[] => [
+  addTable('BLOCK_RECORD', [
+    blockRecord('*Model_Space', modelSpace, ids.layoutModel),
+    blockRecord('*Paper_Space', '1E', ids.layoutPaper),
+    ...input.dimensionBlocks.map(({ name, record }) => blockRecord(name, record)),
+  ]);
+  const blockBegin = (name: string, owner: string, handle: string, flags = 0): Group[] => [
     [0, 'BLOCK'],
-    [5, next()],
+    [5, handle],
     [330, owner],
     [100, 'AcDbEntity'],
     [8, '0'],
     [100, 'AcDbBlockBegin'],
     [2, name],
-    [70, 0],
+    [70, flags],
     [10, 0],
     [20, 0],
     [30, 0],
     [3, name],
     [1, ''],
+  ];
+  const blockEnd = (owner: string, handle: string): Group[] => [
     [0, 'ENDBLK'],
-    [5, next()],
+    [5, handle],
     [330, owner],
     [100, 'AcDbEntity'],
     [8, '0'],
     [100, 'AcDbBlockEnd'],
   ];
-  const blocks: Group[] = [
-    [0, 'ENDSEC'],
-    [0, 'SECTION'],
-    [2, 'BLOCKS'],
-    ...block('*Model_Space', modelSpace),
-    ...block('*Paper_Space', '1E'),
-    [0, 'ENDSEC'],
+  const block = (name: string, owner: string): Group[] => [...blockBegin(name, owner, next()), ...blockEnd(owner, next())];
+  const blocks: string[] = [
+    ...flatten([[0, 'ENDSEC'], [0, 'SECTION'], [2, 'BLOCKS'], ...block('*Model_Space', modelSpace), ...block('*Paper_Space', '1E')]),
+    ...input.dimensionBlocks.flatMap((dim) => [
+      ...flatten(blockBegin(dim.name, dim.record, dim.begin, ANONYMOUS_BLOCK)),
+      ...dim.lines,
+      ...flatten(blockEnd(dim.record, dim.end)),
+    ]),
+    ...flatten([[0, 'ENDSEC']]),
   ];
   const dictionary = (id: string, owner: string | number, entries: ReadonlyArray<readonly [string, string]> = []): Group[] => [
     [0, 'DICTIONARY'],
@@ -424,7 +428,7 @@ export function assembleFile(input: FileInput): string {
   return [
     ...flatten(header),
     ...flatten(tables),
-    ...flatten(blocks),
+    ...blocks,
     ...flatten([
       [0, 'SECTION'],
       [2, 'ENTITIES'],

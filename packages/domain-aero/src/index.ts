@@ -36,6 +36,16 @@ export { flowResultArtifact, parseFlowResult } from './cfd/flowResult';
 export { cfdSummary } from './cfd/summary';
 export { caseOf as cfdCaseOf } from './cfd/caseDoc';
 // Result queries on the recorded field (cfd_probe, cfd_slice, cfd_streamlines transports: job in, query.json + file out -> report)
-export { flowQueryInput, parseFlowQuery, type FlowQueryOp } from './cfd/queryInput';
-export { parseSliceFile, parseStreamlinesFile, type SliceFile, type StreamlinesFile } from './cfd/resultFiles';
+export { flowQueryInput, parseFlowQuery, trustedResult as trustedFlowResult, type FlowQueryOp } from './cfd/queryInput';
+export {
+  parseSliceFile,
+  parseStreamlinesFile,
+  parseSurfaceFile,
+  type SliceFile,
+  type StreamlinesFile,
+  type SurfaceFile,
+} from './cfd/resultFiles';
+export { buildSurfaceFile } from './cfd/surfaceFile';
+export { legend, linesLayer, sliceLayer, UNIT_OF } from './cfd/flowLayers';
+export { surfaceLayer } from './cfd/surfaceLayer';
 export { FIELD_HEADER_BYTES, flowFieldHeader, flowQueryReport, parseFlowQueryAnswer } from './cfd/queryOutput';

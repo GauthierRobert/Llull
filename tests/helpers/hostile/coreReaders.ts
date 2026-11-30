@@ -285,6 +285,7 @@ const mechanismDynamics = (records: number, tamper: (record: Record<string, unkn
     ids.flatMap((k) => [
       [`a${k}`, joint(`a${k}`)],
       [`b${k}`, joint(`b${k}`)],
+      [`p${k}`, { ...joint(`p${k}`), kind: 'prismatic' }],
     ]),
   );
   const source = { name: 's', grade: 'C' };
@@ -320,7 +321,30 @@ const mechanismDynamics = (records: number, tamper: (record: Record<string, unkn
       },
     ]),
   );
-  for (const table of [transmissions, jointPhysics, loadSchedules, referenceSeries])
+  const hydraulicCylinders = Object.fromEntries(
+    ids.map((k) => [
+      `h${k}`,
+      {
+        id: `h${k}`,
+        joint: `p${k}`,
+        boreMm: 50,
+        rodDiameterMm: 22,
+        strokeMm: 200,
+        initialExtensionMm: 20,
+        extendsAlong: 'positive',
+        direction: 'extend',
+        supplyPressurePa: 1e7,
+        orificeAreaMm2: 2,
+        dischargeCoefficient: 0.62,
+        oilDensityKgM3: 850,
+        bulkModulusPa: 1.2e9,
+        deadVolumeCm3: 300,
+        valve: { opening: 0.5 },
+        source,
+      },
+    ]),
+  );
+  for (const table of [transmissions, jointPhysics, loadSchedules, referenceSeries, hydraulicCylinders])
     for (const record of Object.values(table)) tamper(record);
   return JSON.stringify({
     gravity: [0, 0, -9.81],
@@ -332,6 +356,7 @@ const mechanismDynamics = (records: number, tamper: (record: Record<string, unkn
     jointPhysics,
     loadSchedules,
     referenceSeries,
+    hydraulicCylinders,
   });
 };
 
@@ -345,6 +370,8 @@ export const CORE_READERS: readonly HostileReader[] = [
       'core/src/commands/persistence/transmissionsValidation.ts:transmissionReferenceProblems',
       'core/src/commands/persistence/referenceSeriesValidation.ts:referenceSeriesProblem',
       'core/src/commands/persistence/referenceSeriesValidation.ts:referenceSeriesReferenceProblems',
+      'core/src/commands/persistence/hydraulicsValidation.ts:hydraulicCylinderProblem',
+      'core/src/commands/persistence/hydraulicsValidation.ts:hydraulicReferenceProblems',
     ],
     input: 'text',
     build: (records) => mechanismDynamics(records),
@@ -657,6 +684,18 @@ export const CORE_READERS: readonly HostileReader[] = [
       },
       { name: 'instance array: table as a nested array', input: () => arrayDocument((record) => (record['transforms'] = [[[1]]])) },
       { name: 'instance array: component id __proto__', input: () => arrayDocument((record) => (record['componentId'] = '__proto__')) },
+      { name: 'instance array: omitted unsorted', input: () => arrayDocument((record) => (record['omitted'] = [2, 1])) },
+      { name: 'instance array: omitted out of range', input: () => arrayDocument((record) => (record['omitted'] = [0, 4])) },
+      { name: 'instance array: omitted as long as count', input: () => arrayDocument((record) => (record['omitted'] = [0, 1, 2, 3])) },
+      { name: 'instance array: connectedTo not an array', input: () => arrayDocument((record) => (record['connectedTo'] = { 0: 'wall' })) },
+      { name: 'instance array: connectedTo with a non-string', input: () => arrayDocument((record) => (record['connectedTo'] = ['a', 7])) },
+      { name: 'instance array: connectedTo duplicated', input: () => arrayDocument((record) => (record['connectedTo'] = ['a', 'a'])) },
+      { name: 'instance array: connectedTo empty', input: () => arrayDocument((record) => (record['connectedTo'] = [])) },
+      {
+        name: 'instance array: connectedTo of 100000 ids',
+        input: () => arrayDocument((record) => (record['connectedTo'] = Array.from({ length: 100_000 }, (_, k) => `h${k}`))),
+      },
+      { name: 'instance array: omitted not an array', input: () => arrayDocument((record) => (record['omitted'] = { 0: 1 })) },
       { name: 'polygon loft: ruled false', input: () => polygonLoftDocument((record) => (record['ruled'] = false)) },
       { name: 'polygon loft: closed true', input: () => polygonLoftDocument((record) => (record['closed'] = true)) },
       { name: 'polygon loft: with exact sections', input: () => polygonLoftDocument((record) => (record['sections'] = [])) },

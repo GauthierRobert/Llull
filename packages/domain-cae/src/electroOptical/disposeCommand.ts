@@ -1,7 +1,7 @@
 /** dispose_bond_check (PHY-15 FR-EOP-07, TR-EOP-22, AF-34): the human gate on a failed or unknown bond path. */
 
 import { defineCommand, z } from '@core/commands/schema';
-import { changed } from '@core/commands/noop';
+import { changed, notReapplied } from '@core/commands/noop';
 import type { CommandResult } from '@core/commands/types';
 import { documentIdentity } from '@core/model/documentUid';
 import { humanGate, humanGatePayload } from '@core/model/humanGate';
@@ -9,7 +9,7 @@ import { isRecordedConfirmation } from '@lib/withoutConfirmations';
 import { checkedRows } from './checkBonding';
 import { refuseEop } from './codes';
 import { DISPOSE_ACT, dispositionDetails } from './gate';
-import { nonceOf, notReapplied } from '../shared/signedGate';
+import { nonceOf } from '../shared/signedGate';
 import { stepStamp } from '@lib/replaySurvivors';
 import { EOP_LIMITS, dispositionOf, electroOpticalOf, withElectroOptical } from './model';
 import { DISPOSITIONS, type BondDisposition } from './types';

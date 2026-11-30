@@ -15,6 +15,7 @@ import { isRecord } from '@lib/isRecord';
 import { EXIT_OK, runCli, type CliIo } from '../src/cli/main';
 import { REPO_ROOT } from './packCli';
 import { FEA_TOOL_ENV, feaToolsMissing } from './feaTestSupport';
+import { pinBenchmarkReport } from './feaThermalSupport';
 
 const PLAN = path.join(REPO_ROOT, 'docs/physics/00-vv-harness/validation/plans/vnv_beamp_convergence.plan.json');
 const TIP_DEFLECTION_MM = 0.0888411;
@@ -48,6 +49,7 @@ const studiesOf = (): string => JSON.stringify(currentDoc().analysis?.cases[anal
 beforeAll(async () => {
   work = mkdtempSync(path.join(tmpdir(), 'llull-fea-study-'));
   process.env['LLULL_FEA_CACHE'] = path.join(work, 'cache');
+  pinBenchmarkReport(work);
   docPath = path.join(work, 'beam.llull.json');
   setGeometryKernel(await createManifoldKernel());
   writeFileSync(path.join(work, 'plan.json'), readFileSync(PLAN));

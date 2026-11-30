@@ -14,6 +14,7 @@ export const TOOLSET_NAMES = [
   'measure',
   'parametric',
   'assembly',
+  'flight',
   'materials',
   'material-lab',
   'analysis',
@@ -92,23 +93,26 @@ const MATERIALS_CORE_TOOLS = words(
 /** Tool names per toolset; `building` / `civil` / the FE part of `analysis` come from their plugins. */
 export const TOOLSETS: Readonly<Record<ToolsetName, readonly string[]>> = {
   core: words(
-    'describe_scene find_entities build_project check_model render_view render_realistic add_light add_camera edit_light edit_camera capture_viewport set_units load_document document_content_hash clear_document move_entities rotate_entity scale_entity mirror_entity duplicate_entities delete_entities array_linear array_polar group_entities ungroup_entities set_entity_name set_entity_color set_face_color align distribute stack_on set_parameter delete_parameter add_layer update_layer set_entity_layer delete_layer set_camera fit_view kernel_info set_modeling_tolerance set_mesh_storage set_selection set_site_context clear_site_context sun_position set_site_crs clear_site_crs list_crs convert_coordinates',
+    'describe_scene find_entities build_project check_model render_view render_realistic add_light add_camera edit_light edit_camera capture_viewport set_units load_document document_content_hash clear_document upgrade_document move_entities rotate_entity scale_entity mirror_entity duplicate_entities delete_entities array_linear array_polar group_entities ungroup_entities set_entity_name set_entity_color set_face_color align distribute stack_on set_parameter delete_parameter add_layer update_layer set_entity_layer delete_layer set_entity_style create_layer_filter delete_layer_filter set_camera fit_view kernel_info set_modeling_tolerance set_mesh_storage set_selection set_site_context clear_site_context sun_position set_site_crs clear_site_crs list_crs convert_coordinates',
   ),
   '2d': words(
-    'draw_polyline draw_arc draw_rectangle draw_point draw_ellipse draw_spline hatch_region draw_involute draw_belt_around create_sketch_plane place_on_sketch_plane project_edges_to_sketch break_sketch_link explode_polyline offset_2d trim extend fillet_2d chamfer_2d add_text add_dimension create_dimension_style update_dimension_style delete_dimension_style apply_dimension_style set_active_dimension_style list_dimension_styles add_image_underlay calibrate_underlay set_underlay image_to_world create_sheet create_drawing_view add_section_view add_detail_view update_drawing_view delete_drawing_view update_sheet delete_sheet export_sheet_svg',
+    'draw_polyline draw_arc draw_rectangle draw_point draw_ellipse draw_spline hatch_region hatch_at_point edit_hatch draw_involute draw_belt_around create_sketch_plane place_on_sketch_plane project_edges_to_sketch break_sketch_link explode_polyline explode_region offset_2d trim extend fillet_2d chamfer_2d edit_vertices add_text add_dimension create_dimension_style update_dimension_style delete_dimension_style apply_dimension_style set_active_dimension_style list_dimension_styles associate_dimension dissociate_dimension check_dimensions add_image_underlay calibrate_underlay set_underlay image_to_world create_sheet create_drawing_view add_section_view add_detail_view update_drawing_view delete_drawing_view update_sheet set_viewport_layer_override delete_sheet export_sheet_svg',
   ),
   '3d': words(
     'add_box add_cylinder add_sphere add_cone add_torus add_coil add_helix add_bearing add_wedge add_pyramid extrude_profile revolve_profile sweep_profile loft_sections boolean blend_union fillet_edge chamfer_edge probe_fillet fillet_faces fillet_full_round blend_overlay shell_solid draft_faces push_pull_face split_face replace_face split_body inspect_topology inspect_faces inspect_face_triangles add_spur_gear add_internal_gear add_planetary_gearset add_bevel_gear add_bevel_gear_pair add_spline_shaft add_keyed_shaft pattern_along_path add_decal delete_decal surface_from_curves create_nurbs_curve interpolate_curve create_conic analyze_curve_curvature create_nurbs_surface surface_from_points loft_surface fill_surface trim_surface sew_surfaces thicken_surface blend_surfaces approximate_curve analyze_surface_curvature check_continuity measure_deviation analyze_draft inspect_sweep check_sweep_loft ruled_surface sweep_surface network_surface scale_nonuniform twist_body taper_body stretch_body bend_body deform_lattice deform_by_point flow_along_curve flow_on_surface deform_curve_to_curve morph_bodies analyze_deformation deform_overlay deform_jacobian_map check_deformation import_font list_fonts font_metrics text_outline unwrap_face wrap_to_face project_to_face emboss_on_face create_curve_on_face split_face_by_curves split_at_silhouette pattern_on_face add_knurl check_wrap wrap_overlay preview_emboss_on_face preview_add_knurl',
   ),
   measure: words(
-    'check_blends measure_distance measure_angle measure_area measure_perimeter measure_bounding_box mass_properties geometric_validation_properties find_contacts',
+    'check_blends measure_distance measure_angle measure_area measure_perimeter measure_bounding_box mass_properties geometric_validation_properties find_contacts add_measurement delete_measurement list_measurements measurement_report',
   ),
   parametric: words(
     'squash_steps replay_history set_step_suppressed edit_step_params reorder_step delete_step insert_step create_configuration activate_configuration add_constraint delete_constraint update_constraint solve_constraints save_recipe instantiate_recipe',
   ),
   assembly: words(
-    'create_component insert_instance link_document refresh_link set_link_override unlink_document embed_link list_links add_instance_array scatter_on_surface explode_instance bill_of_materials add_joint delete_joint set_joint_value add_drive_relation delete_drive_relation evaluate_motion motion_study create_contact_set delete_contact_set drive_joint_to create_exploded_view set_active_exploded_view delete_exploded_view animate stop_animation add_keyframe remove_keyframe clear_keyframes list_keyframes ' +
-      'add_rigid_body add_body_joint add_transmission set_joint_physics add_load_schedule add_spring add_motor add_propeller add_rotor set_body_drag add_flight_controller define_flight_scenario add_battery add_flight_powertrain generate_aero_table estimate_endurance run_flight flight_report trim_flight linearize_flight add_cylinder_pressure set_engine_losses add_reference_data set_gravity add_motion_profile evaluate_motion_profile check_motor_data set_motor_drive size_drive check_motion_truth fit_drive_parameters delete_dynamics_item set_dynamics_solver inspect_dynamics list_dynamics_loads simulate_motion plot_simulation render_motion render_animation',
+    'create_component insert_instance link_document refresh_link set_link_override unlink_document embed_link list_links add_instance_array set_instance_array_host detach_array_instances scatter_on_surface explode_instance bill_of_materials add_joint delete_joint set_joint_value add_drive_relation delete_drive_relation evaluate_motion motion_study create_contact_set delete_contact_set drive_joint_to create_exploded_view set_active_exploded_view delete_exploded_view animate stop_animation add_keyframe remove_keyframe clear_keyframes list_keyframes ' +
+      'add_rigid_body add_body_joint add_transmission set_joint_physics add_load_schedule add_spring add_motor add_propeller add_rotor set_body_drag add_cylinder_pressure set_engine_losses add_reference_data set_gravity add_motion_profile evaluate_motion_profile check_motor_data set_motor_drive add_hydraulic_cylinder set_hydraulic_valve size_drive size_hydraulic_cylinder check_motion_truth fit_drive_parameters delete_dynamics_item set_dynamics_solver inspect_dynamics list_dynamics_loads simulate_motion plot_simulation render_motion render_animation',
+  ),
+  flight: words(
+    'add_flight_controller define_flight_scenario add_battery add_flight_powertrain generate_aero_table set_pivot_wing_mass estimate_endurance run_flight flight_report trim_flight linearize_flight sitl_bridge',
   ),
   get materials(): readonly string[] {
     return [...MATERIALS_CORE_TOOLS, ...pluginToolNames('materials')];
@@ -119,7 +123,7 @@ export const TOOLSETS: Readonly<Record<ToolsetName, readonly string[]>> = {
     return [...REVIEW_CORE_TOOLS, ...pluginToolNames('review')];
   },
   exchange: words(
-    'export_stl export_obj export_gltf export_usd import_usd export_3mf export_urdf mesh_to_solid export_step_ap242 export_iges import_iges verify_exchange_file export_code apply_code_trace import_mesh import_gltf import_dxf export_dxf export_svg import_step_exact export_step import_step import_dwg import_code',
+    'export_stl export_obj export_gltf export_usd import_usd export_3mf export_urdf mesh_to_solid export_step_ap242 export_iges import_iges verify_exchange_file export_code apply_code_trace import_mesh import_gltf import_dxf import_svg export_dxf export_svg export_batch import_step_exact export_step import_step import_dwg import_code',
   ),
   /** Core analytic checks plus the finite-element commands contributed by the installed cae plugin. */
   get analysis(): readonly string[] {

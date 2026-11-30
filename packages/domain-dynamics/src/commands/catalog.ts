@@ -19,9 +19,11 @@ import { addRotor, setBodyDrag } from './flight';
 import { estimateEnduranceCommand } from './flightEndurance';
 import { addFlightController, defineFlightScenario } from './flightControl';
 import { generateAeroTable } from './flightAero';
+import { setPivotWingMass } from './flightPivotMass';
 import { addBattery, addFlightPowertrain } from './flightPower';
 import { flightReportCommand, runFlightCommand } from './flightRun';
 import { linearizeFlightCommand, trimFlightCommand } from './flightTrim';
+import { sitlBridgeCommand } from './flightSitl';
 import { checkMotorDataCommand } from './motorData';
 import { setMotorDrive } from './motorDrive';
 import { inspectDynamics } from './inspect';
@@ -30,6 +32,8 @@ import { plotSimulation } from './plot';
 import { engineQuickCheck } from './quickCheck';
 import { simulateMotion } from './simulate';
 import { sizeDrive } from './sizeDrive';
+import { sizeHydraulicCylinder } from './sizeHydraulicCylinder';
+import { addHydraulicCylinder, setHydraulicValve } from './hydraulicCylinders';
 import { fitDriveParameters } from './fitDrive';
 import { checkMotionTruth } from './motionTruth';
 import { addSpring } from './springs';
@@ -49,6 +53,8 @@ export const dynamicsCommands = commandCatalog(
   addMotor,
   checkMotorDataCommand,
   setMotorDrive,
+  addHydraulicCylinder,
+  setHydraulicValve,
   addPropeller,
   addRotor,
   setBodyDrag,
@@ -57,11 +63,13 @@ export const dynamicsCommands = commandCatalog(
   addBattery,
   addFlightPowertrain,
   generateAeroTable,
+  setPivotWingMass,
   estimateEnduranceCommand,
   runFlightCommand,
   flightReportCommand,
   trimFlightCommand,
   linearizeFlightCommand,
+  sitlBridgeCommand,
   addCylinderPressure,
   setEngineLosses,
   addReferenceData,
@@ -75,6 +83,7 @@ export const dynamicsCommands = commandCatalog(
   checkTimestepConvergence,
   simulateMotion,
   sizeDrive,
+  sizeHydraulicCylinder,
   fitDriveParameters,
   checkMotionTruth,
   checkDynamics,

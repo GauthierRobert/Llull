@@ -20,6 +20,7 @@ import { reviewProblems } from './reviewValidation';
 import { appearanceProblems } from './appearanceValidation';
 import { displayProblems } from './displayValidation';
 import { keyframeProblems } from './keyframeValidation';
+import { measurementProblems } from './measurementValidation';
 import { linkProblems } from './linkValidation';
 import { twinProblems } from './twinValidation';
 import { instanceArrayProblems } from './instanceArrayValidation';
@@ -30,6 +31,7 @@ import { materialLibraryProblems } from './materialRecordValidation';
 import { mechanismProblems } from './mechanismValidation';
 import { sketchPlaneProblems } from './sketchPlaneValidation';
 import { dimensionStyleProblems } from './dimensionStyleValidation';
+import { layerStyleProblems } from './layerStyleValidation';
 import { appendAll } from '../../lib/appendAll';
 
 const VALID_CONSTRAINT_KINDS: ReadonlySet<string> = new Set(CONSTRAINT_KINDS);
@@ -143,6 +145,7 @@ const PROTOTYPE_KEYED_RECORDS = [
   'sketchPlanes',
   'sketchLinks',
   'dimensionStyles',
+  'layerFilters',
 ] as const;
 
 /** Commands that rewrite or replay `featureHistory`; recorded as a step they would re-enter replay. Other legacy meta/read-only steps replay inertly. */
@@ -219,6 +222,16 @@ function identityProblems(v: Record<string, unknown>): string[] {
   return problems;
 }
 
+/** `id` is `<arrayId>#<index>` of an array of the raw `instanceArrays` record with index < count (a selectable member reference). */
+function isMemberRef(arrays: Record<string, unknown>, id: string): boolean {
+  const member = parseInstanceMemberId(id);
+  if (member === null || !Object.hasOwn(arrays, member.arrayId)) return false;
+  const array = arrays[member.arrayId];
+  if (!isRecord(array) || typeof array['count'] !== 'number' || member.index >= array['count']) return false;
+  const omitted = array['omitted'];
+  return !(Array.isArray(omitted) && omitted.includes(member.index));
+}
+
 export function validateDocumentValues(v: Record<string, unknown>): string[] {
   const errors: string[] = [];
   for (const problem of identityProblems(v)) errors.push(problem);
@@ -257,7 +270,8 @@ export function validateDocumentValues(v: Record<string, unknown>): string[] {
   if (new Set(orderIds).size !== orderIds.length) errors.push('order contains duplicate entity ids');
   // Selection must reference existing entities (policy: reject, same as order — no silent repair)
   for (const selectedId of v['selection'] as string[]) {
-    if (!Object.hasOwn(entities, selectedId)) errors.push(`selection: '${selectedId}' does not reference a known entity`);
+    if (!Object.hasOwn(entities, selectedId) && !isMemberRef(arrays, selectedId))
+      errors.push(`selection: '${selectedId}' does not reference a known entity`);
   }
   for (const key of PROTOTYPE_KEYED_RECORDS) {
     const record = v[key];
@@ -307,6 +321,7 @@ export function validateDocumentValues(v: Record<string, unknown>): string[] {
   appendAll(errors, instanceArrayProblems(v['instanceArrays'], v));
   appendAll(errors, linkProblems(v));
   appendAll(errors, keyframeProblems(v));
+  appendAll(errors, measurementProblems(v));
   appendAll(errors, twinProblems(v));
   appendAll(errors, kernelSliceProblems(v));
   if (v['siteContext'] !== undefined) {
@@ -318,5 +333,6 @@ export function validateDocumentValues(v: Record<string, unknown>): string[] {
   appendAll(errors, mechanismProblems(v));
   appendAll(errors, sketchPlaneProblems(v));
   appendAll(errors, dimensionStyleProblems(v));
+  appendAll(errors, layerStyleProblems(v));
   return errors;
 }

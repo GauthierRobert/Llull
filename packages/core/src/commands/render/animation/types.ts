@@ -37,6 +37,21 @@ export interface TraceTrack {
   readonly at: readonly Vec3[];
 }
 
+/** A line the plot strip draws across a quantity (a datasheet limit): `value` in the unit of the series. */
+export interface LimitLine {
+  readonly label: string;
+  readonly value: number;
+}
+
+/** One plotted quantity: every recorded sample (`times`, `values`, in `unit`) and the limits that apply to it (TR-MOV-19). */
+export interface PlotSeries {
+  readonly id: string;
+  readonly unit: string;
+  readonly times: readonly number[];
+  readonly values: readonly number[];
+  readonly limits: readonly LimitLine[];
+}
+
 /** What a motion source hands to the renderer: one document per frame (made on demand), the numbers of every frame and the traces. */
 export interface MotionFrames {
   readonly documentAt: (frame: number) => CadDocument;
@@ -44,6 +59,8 @@ export interface MotionFrames {
   readonly traces: readonly TraceTrack[];
   readonly warnings: readonly AnimationWarning[];
   readonly sampleIntervalS?: number;
+  /** The series of `overlays.plot.quantities` (simulation source only). */
+  readonly plot?: readonly PlotSeries[];
 }
 
 /** A source that cannot produce frames: a stable code, the reason and the ids concerned. */
@@ -64,6 +81,8 @@ export const refusal = (code: string, message: string, ids?: readonly string[], 
 export interface OverlayIds {
   readonly trace: readonly string[];
   readonly readouts: readonly string[];
+  /** Quantities of the plot strip (same id grammar as readouts, bodies as `<body>.x|y|z`). */
+  readonly plot?: readonly string[];
 }
 
 /** `record[id]` for an own key only: a user-supplied id such as "__proto__" or "constructor" finds nothing. */

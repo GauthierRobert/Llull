@@ -13,6 +13,7 @@ import type { MeshProcessingEngine } from '../geometry/mesh/engineTypes';
 import type { FieldEngine } from '../geometry/field/engineTypes';
 import type { SurfaceAnalysisEngine } from '../geometry/surfaceAnalysis/types';
 import type { FeArtifactPort, HumanSignaturePort } from '../model/analysis';
+import type { BenchmarkReportPort } from '../model/benchmarkReport';
 import type { CfdResultPort } from '../model/cfdResult';
 import type { MaterialLibrary } from '../model/materialLibrary';
 import type { RasterPort } from '../model/raster';
@@ -22,6 +23,7 @@ import type { MediaPort } from '../model/media';
 import type { EntityPropertyReader } from '../model/entityProperties';
 import type { FontProvider } from '../geometry/fontPort';
 import type { PointCloudPort } from '../model/pointCloud';
+import type { FlowFilePort } from '../model/flowFiles';
 import type { MeshAssetPort } from '../geometry/mesh/assets';
 import type { IdSource } from '../lib/id';
 import type { ReplayCache } from './history/replayCache';
@@ -281,6 +283,8 @@ export interface ExecutionContext {
   readonly kernel: GeometryKernel | null;
   /** Rigid-body physics engine for `simulate_motion`; null/absent while none is installed. */
   readonly physics?: PhysicsEngine | null;
+  /** Independent reference engine for the motion cross-check (`check_motion_truth` engines ["reference"], DRV-V1); null/absent while none is installed. */
+  readonly physicsReference?: PhysicsEngine | null;
   /** Batch mesh-query engine (distance / ray / occlusion, TR-FPR-19); null/absent = the default `meshBvh` engine. */
   readonly geometryQueries?: GeometryQueryEngine | null;
   /** Instance-BVH builder (plant 09 VIS-M8e; `render_stats`, `check_clashes` broad phase); null/absent = the TypeScript build. */
@@ -297,6 +301,8 @@ export interface ExecutionContext {
   readonly feaArtifacts?: FeArtifactPort | null;
   /** Read-only CFD result store (host-provided, 12 CFD); null/absent = `record_cfd_results` refuses with CFD_RESULT_MISSING. */
   readonly cfdResults?: CfdResultPort | null;
+  /** Latest benchmark report of the solver in use (host-provided, PHY-00 FR-VNV-09); null/absent = `check_verification` reports no benchmark item. */
+  readonly benchmarks?: BenchmarkReportPort | null;
   /** The signature port (verification of human signatures, Ed25519; 05/08/09); null/absent = human-gate commands refuse. */
   readonly humanSignature?: HumanSignaturePort | null;
   /** The local vault's content-addressed objects (externalized release snapshots); null/absent = no vault. */
@@ -317,6 +323,8 @@ export interface ExecutionContext {
   readonly fonts?: FontProvider | null;
   /** Point-cloud assets of this machine (plant 10, TR-SCN-02); null/absent = scan queries refuse with SCN_ASSET_UNAVAILABLE. */
   readonly pointClouds?: PointCloudPort | null;
+  /** Stored flow result files (slice / streamlines, 12 CFD; `render_view` overlay `cfd`); null/absent = that overlay draws nothing and says so. */
+  readonly flowFiles?: FlowFilePort | null;
   /** Content-addressed mesh asset store of this machine (07 MSH FR-MSH-02); null/absent = big meshes refuse with MESH_ASSET_UNAVAILABLE. */
   readonly meshAssets?: MeshAssetPort | null;
   /** Content-addressed image asset store of this machine (RV1 RV-M1 textures); null/absent = `import_texture fileKey` refuses with TEXTURE_ASSET_UNAVAILABLE. */

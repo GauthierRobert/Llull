@@ -120,6 +120,9 @@ function growShape(box: Box, shape: DraftShape): void {
     }
     case 'region':
       for (const loop of shape.loops) for (const point of loop) grow(box, point);
+      return;
+    case 'dimension':
+      return;
   }
 }
 
@@ -210,6 +213,8 @@ function shapeElement(item: DraftItem, options: SvgOptions, patterns: Patterns, 
             : patterns.url(shape.hatch.angle, shape.hatch.spacing, shape.hatch.pattern === 'cross', color);
       return `<path fill-rule="evenodd" fill="${fill}" d="${loopsPath(shape.loops, to)}"${paint}/>`;
     }
+    case 'dimension':
+      return '';
   }
 }
 

@@ -1,0 +1,40 @@
+/**
+ * Hydraulic cylinder as document data (PHY-23 DRV-V1, FR-DRV-07): a double-acting cylinder on a prismatic joint behind a meter-in valve. The supply feeds one
+ * chamber through the valve orifice (the cap chamber to extend, the annulus to retract); the other chamber is open to tank (gauge pressure 0). The chamber
+ * pressure is the state of the actuator block of `simulate_motion`. SI except where a field name carries its unit (mm, mm², cm³).
+ */
+
+import type { ParameterSource } from './drives';
+
+/** Valve command: a stored profile of quantity 'opening' (spool opening 0..1 against time) or a constant opening. */
+export type HydraulicValve = { readonly profile: string } | { readonly opening: number };
+
+export interface HydraulicCylinder {
+  readonly id: string;
+  /** Prismatic dynamics joint the piston moves along. */
+  readonly joint: string;
+  readonly boreMm: number;
+  /** Rod diameter, mm (0 < rod < bore): the annulus area is bore minus rod. */
+  readonly rodDiameterMm: number;
+  readonly strokeMm: number;
+  /** Piston extension at t = 0, mm, in 0..strokeMm. */
+  readonly initialExtensionMm: number;
+  /** Which way along the joint axis the rod extends. */
+  readonly extendsAlong: 'positive' | 'negative';
+  /** Chamber the supply feeds: the cap side (the piston extends) or the annulus (it retracts). */
+  readonly direction: 'extend' | 'retract';
+  /** Constant supply (pump / accumulator) pressure, Pa gauge. */
+  readonly supplyPressurePa: number;
+  /** Fully open flow area of the meter-in valve, mm². */
+  readonly orificeAreaMm2: number;
+  readonly dischargeCoefficient: number;
+  readonly oilDensityKgM3: number;
+  /** Effective bulk modulus of oil + line, Pa. */
+  readonly bulkModulusPa: number;
+  /** Volume of the driven chamber (hose included) when the piston sits at the end where that chamber is smallest, cm³. */
+  readonly deadVolumeCm3: number;
+  readonly valve: HydraulicValve;
+  /** Chamber pressure at t = 0, Pa gauge (absent = tank pressure, 0). */
+  readonly initialPressurePa?: number;
+  readonly source?: ParameterSource;
+}

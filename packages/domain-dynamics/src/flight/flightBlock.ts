@@ -86,8 +86,9 @@ export interface FlightLoop {
   readonly power: readonly PowerRuntime[];
   /** Unit thrust axis, body axes (the tilt metric). */
   readonly thrustAxis: Vec3;
-  /** World up (-g direction). */
+  /** World up (-g direction) and |g|, m/s². */
   readonly up: Vec3;
+  readonly gravityMps2: number;
   /** World centre of mass at t = 0, m. */
   readonly start: Vec3;
   readonly timestep: number;
@@ -268,6 +269,7 @@ export function flightBlock(loop: FlightLoop): ActuatorBlock {
           return target === undefined ? undefined : id === loop.vehicleId ? air : airRelative(target, wind);
         },
         { forces, moments },
+        { inertialOf: (id) => (id === loop.vehicleId ? body : state.bodies?.[id]), gravity: scale3(loop.up, -loop.gravityMps2) },
       );
       loop.power.forEach((feed, p) => stepPower(feed, aux, powerBase(loop.rotors.length, p), loads[p] ?? [], state.time, dt));
       aux[SLOT.shaftEnergy] = (aux[SLOT.shaftEnergy] ?? 0) + power * dt;

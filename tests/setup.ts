@@ -5,7 +5,7 @@ import { setGeometryQueryEngine } from '@core/geometry/geometryQueries';
 import { setSpatialIndex } from '@core/geometry/spatialIndex';
 import { setMeshProcessingEngine } from '@core/geometry/mesh/engine';
 import { setFieldEngine } from '@core/geometry/field/engine';
-import { setPhysicsEngine } from '@core/dynamics/physicsEngine';
+import { setPhysicsEngine, setReferencePhysicsEngine } from '@core/dynamics/physicsEngine';
 import { setMaterialLibraryProvider } from '@core/commands/libraryPort';
 import { setFontProvider } from '@core/commands/fontPort';
 import { setMediaPort } from '@core/commands/mediaPort';
@@ -16,6 +16,7 @@ installDefaultPlugins();
 // The `node` project shares modules across files: start every file from the same process defaults as a fresh import.
 setGeometryKernel(null);
 setPhysicsEngine(null);
+setReferencePhysicsEngine(null);
 setGeometryQueryEngine(null);
 setSpatialIndex(null);
 setMeshProcessingEngine(null);

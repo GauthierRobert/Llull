@@ -18,7 +18,7 @@ export interface CcxRunner {
   version(): Promise<string>;
 }
 
-function ccxExecutable(env: NodeJS.ProcessEnv = process.env): string {
+export function ccxExecutable(env: NodeJS.ProcessEnv = process.env): string {
   const configured = env['LLULL_CCX'];
   return configured !== undefined && configured !== '' ? configured : 'ccx';
 }

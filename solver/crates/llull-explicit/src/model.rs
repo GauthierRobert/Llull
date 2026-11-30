@@ -244,6 +244,10 @@ pub struct Model {
     pub shell_points: usize,
     /// Belytschko–Tsay warping stiffness (Belytschko–Leviathan full projection, §11.6); off: the plain flat-element formulation.
     pub shell_warping: bool,
+    /// Shell thickness change ([E2] §29.8.2, opt-in like LS-DYNA's flag): the thickness follows the through-thickness strain of plane stress.
+    pub shell_thickness_change: bool,
+    /// Rounded shell edges in contact ([E2] §29.8.3, opt-in): a free shell edge contacts as a half cylinder of radius t/2.
+    pub shell_rounded_edges: bool,
     /// Fixed rotations (3 per node, angular velocity held at 0); empty = none.
     pub fixed_rotation: Vec<bool>,
     /// Initial temperature, K (None: each Johnson–Cook material starts at its transition temperature, others at 293.15 K).

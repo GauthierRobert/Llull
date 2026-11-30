@@ -11,6 +11,8 @@ import { collectExportParts, tessellationNote } from '../../geometry/entityTrian
 import type { Vec3 } from '../../model/types';
 import type { Triangle } from '../../geometry/triangles';
 import { toMm } from '../../model/units';
+import { arrayExportNote, expandInstanceArrays, isExpansion } from './arrayMembers';
+import { exportSelection, selectionRefused, useSelectionField } from './exportSelection';
 import { entityIdsField } from './exportFormats';
 import { budgetRefusal, chordToleranceField, exportTessellation, tessellationReport } from './chordTolerance';
 import { buildThreeMf, writeThreeMf, type ThreeMfBody } from './threeMf';
@@ -96,6 +98,8 @@ function latticeInMm(lattice: BeamLatticeExport, representation: readonly Triang
  * @failure EXPORT_SINK_UNAVAILABLE (coded rejection, document unchanged) -> toFile true and the host has no file sink (or it could not open one)
  * @failure EXPORT_SINK_FAILED (coded rejection, document unchanged) -> the host file could not be written (I/O error); the partial file is discarded
  * @invariant kernel-optional: with an exact kernel honouring tessellation options, a body that keeps its exact recipe is re-tessellated at `chordTolerance` (default 0.1 document units, 0.5 rad), else its stored display mesh is exported (the display mesh scales its deflection with the size of the part, so it is not accuracy-bounded in absolute units); the summary says which path
+ * @invariant instance arrays: every member (or the arrays / `<arrayId>#<i>` members named in entityIds) is its own object named by its member reference
+ * @failure instance-array members over 2000000 triangles or 1000000 members -> EXPORT_ARRAY_BUDGET (coded rejection, nothing written)
  * @failure no exportable 3D body -> no-op, no data; 2D and unknown ids skipped
  * @failure EXPORT_MESH_TOO_LARGE (coded rejection, document unchanged) -> the deflated model passes the cap (maxBytes, at most 375000000), or a non-indexed body has over 2000000 triangles
  * @failure EXPORT_MESH_INVALID (coded rejection, document unchanged) -> a streamed mesh has a triangle naming a vertex that does not exist
@@ -111,9 +115,11 @@ export const export3mf = defineCommand({
     'whether each body is a closed, consistently oriented shell (printable). Returns data: { format:"3mf", fileName, base64, objectCount, ' +
     'triangleCount, objects[] (name, vertices, triangles, manifold; beams for a beam lattice, levelsetNodes for a level set), implicit?, beamLattice? }; the CLI writes it with --save PATH.3mf. ' +
     'Large meshes (over 250000 triangles) are streamed and compressed (their vertices are written as they are, not welded, so a mesh whose shells touch only by position reports manifold false), so multi-million-triangle implicit bodies export; the in-memory package is returned as one base64 string, which caps it near 8 million triangles: on a host with a file sink (the llull CLI and the desktop app) pass toFile true (or let a package of over 4 million streamed triangles go there by itself) and it is written to a file in chunks, data.file.path, up to about 20 million triangles; ' +
-    '(EXPORT_MESH_TOO_LARGE above the ceilings: use implicit "levelset", beamLattice, a coarser voxel, decimate_mesh or export_stl). 2D shapes and unknown ids are skipped. Does NOT modify the document.',
+    '(EXPORT_MESH_TOO_LARGE above the ceilings: use implicit "levelset", beamLattice, a coarser voxel, decimate_mesh or export_stl). Instance arrays (add_instance_array) are expanded into one object per member (entityIds may name an array id or a member reference "<arrayId>#<i>"); an expansion over 2000000 triangles or 1000000 members is refused (EXPORT_ARRAY_BUDGET). ' +
+    '2D shapes and unknown ids are skipped. Does NOT modify the document.',
   params: z.object({
     entityIds: entityIdsField,
+    useSelection: useSelectionField,
     name: z.string().optional().describe('File name without extension (default "model"); reduced to letters, digits, "." "_" "-".'),
     implicit: z
       .enum(['mesh', 'levelset'])
@@ -153,8 +159,13 @@ export const export3mf = defineCommand({
   run: (doc, params, ctx): CommandResult => {
     const refused = exportRefusal(doc, 'export_3mf', '3mf', params.confirmExportControlled, ctx);
     if (refused !== null) return refused;
+    const chosen = exportSelection(doc, 'export_3mf', params.entityIds, params.useSelection, '3d', 'entityIds');
+    if (selectionRefused(chosen)) return chosen;
     const used = exportTessellation(ctx, params.chordTolerance);
-    const collected = collectExportParts(doc, params.entityIds, (ctx ?? currentContext()).meshAssets, used);
+    const { meshAssets } = ctx ?? currentContext();
+    const expansion = expandInstanceArrays(doc, chosen.ids, 'export_3mf', meshAssets);
+    if (!isExpansion(expansion)) return expansion;
+    const collected = collectExportParts(expansion.doc, expansion.entityIds, meshAssets, used);
     const overBudget = budgetRefusal(doc, 'export_3mf', used.chordTolerance, collected.overBudget);
     if (overBudget !== null) return overBudget;
     const unreadable = exportAssetRefusal(doc, 'export_3mf', collected.unreadable);
@@ -303,6 +314,7 @@ export const export3mf = defineCommand({
           : '') +
         (open.length > 0 ? ` Not closed manifold shells: ${open.join(', ')}.` : '') +
         (tessellation === '' ? '' : ` ${tessellation}`) +
+        arrayExportNote(expansion) +
         (collected.unknownIds.length > 0 ? ` Unknown ids skipped: ${collected.unknownIds.join(', ')}.` : ''),
       {
         format: '3mf',

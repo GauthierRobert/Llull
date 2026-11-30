@@ -9,6 +9,7 @@ import type { HumanSignaturePort } from '@core/model/analysis';
 import { createLibraryProvider } from '../libraries/libraryStore';
 import { createSignaturePort } from '../plm/signaturePort';
 import { objectsOf } from '../plm/vault/location';
+import { benchmarkReportPortIfCorpus } from './benchmarkReportPort';
 import { defaultFeArtifactStore } from './artifactStore';
 import { defaultPointCloudPort } from '../scan/pointCloudPort';
 import { defaultMeshAssetStore } from '../meshAssets/store';
@@ -17,6 +18,7 @@ import { cfdResultPort } from '../cfd/resultPort';
 import { currentScope } from '../native/deferredRun';
 import { exportFilePort } from '../exportFiles';
 import { hostVersion } from '../hostVersion';
+import { defaultFlowFilePort } from '../cfd/flowFilePort';
 import { createViewportCapturePort } from '../viewport/capturePort';
 
 export function serverContext(
@@ -28,10 +30,12 @@ export function serverContext(
     feaArtifacts: defaultFeArtifactStore(),
     cfdResults: cfdResultPort(defaultFeArtifactStore()),
     humanSignature,
+    benchmarks: benchmarkReportPortIfCorpus(),
     libraries: createLibraryProvider(),
     objects: objectsOf(),
     ...(onStep !== undefined ? { onStep } : {}),
     pointClouds: defaultPointCloudPort(),
+    flowFiles: defaultFlowFilePort(),
     meshAssets: defaultMeshAssetStore(),
     imageAssets: defaultImageAssetStore(),
     exportFiles: exportFilePort(),

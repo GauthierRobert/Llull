@@ -5,20 +5,15 @@
 
 import { type CadDocument, type Entity, type Vec2, is2D } from '../../model/types';
 import type { RegionHatch } from '../../model/regionHatch';
-import {
-  DEFAULT_ARROW_SIZE,
-  DEFAULT_DIMENSION_OFFSET,
-  dimensionDrawing,
-  dimensionStyleOf,
-  dimensionText,
-} from '../../geometry/dimensionAnnotation';
-import { catmullRomBeziers } from '../../geometry/curveSegments';
+import { dimensionHealth } from '../../geometry/dimensionRefs';
+import { type DraftDimension, evaluateDimension } from './draftDimension';
+import { catmullRomBeziers, mapSegment } from '../../geometry/curveSegments';
+import { plainHatch } from '../../geometry/regionHatchPlain';
 import { entityPlanPoint } from '../../geometry/entityFrame';
+import type { CurveSegment } from '../../model/curve';
+import type { LinetypeName, Lineweight } from '../../model/layerStyle';
 import type { CommandResult } from '../types';
 import { tableRejection } from '../noop';
-
-/** Dimension text height, drawing units (the viewport's default; the same as `export_building_dxf`). */
-export const DIMENSION_TEXT_HEIGHT = 0.6;
 
 /** Entities are on the XY plane when their x / y Euler rotations are below this (radians). */
 const PLANE_TOLERANCE = 1e-9;
@@ -50,13 +45,19 @@ export type DraftShape =
       readonly content: string;
       readonly anchor: 'left' | 'center' | 'right';
     }
-  /** Even-odd area; `ordinal` numbers the regions of one export (loops of an unhatched region share it). */
+  /** Even-odd area; `ordinal` numbers the regions of one export (loops of an unhatched region share it). `curves[i]` = the exact closed chain of loop i (world xy), when the region has one. */
   | {
       readonly kind: 'region';
       readonly loops: ReadonlyArray<ReadonlyArray<Vec2>>;
+      readonly curves: ReadonlyArray<ReadonlyArray<CurveSegment<Vec2>>> | null;
       readonly hatch: RegionHatch | null;
       readonly ordinal: number;
-    };
+    }
+  /** An associative dimension written as a DIMENSION entity (`dimensionsAs: 'entities'`); `definition` is set. */
+  | ({ readonly kind: 'dimension' } & DraftDimension);
+
+/** How `export_dxf` writes a dimension: a DIMENSION entity with its anonymous block, or its strokes as LINEs plus a TEXT. */
+export type DimensionsAs = 'entities' | 'exploded';
 
 export interface DraftItem {
   readonly id: string;
@@ -65,6 +66,14 @@ export interface DraftItem {
   readonly layerColor: string | null;
   readonly visible: boolean;
   readonly locked: boolean;
+  /** Layer line style (null = continuous / default weight) and whether the layer plots. */
+  readonly layerLinetype: LinetypeName | null;
+  readonly layerLineweight: Lineweight | null;
+  readonly layerLinetypeScale: number;
+  readonly plot: boolean;
+  /** The entity's own linetype / lineweight (null = ByLayer). */
+  readonly linetype: LinetypeName | null;
+  readonly lineweight: Lineweight | null;
   /** The entity's own colour (`#rrggbb`). */
   readonly color: string;
   /** Elevation of the entity's plane. */
@@ -82,9 +91,11 @@ export interface DraftPlan {
   readonly items: DraftItem[];
   /** 2D entities left out (only when `ids` was omitted), each with a code; never silent. */
   readonly skipped: DraftSkip[];
-  /** Exported entity ids and how many of them were dimensions (written as geometry + text). */
+  /** Exported entity ids and how many of them were dimensions (DIMENSION entities, or geometry + text). */
   readonly entityIds: string[];
   readonly dimensions: number;
+  /** Exported dimensions whose references are broken: drawn from their stored anchors (DIMENSION_BROKEN_ANCHORED). */
+  readonly brokenAnchored: string[];
 }
 
 type SkipReason = 'TILTED_PLANE' | 'IMAGE_UNDERLAY' | 'DIMENSION_DANGLING' | 'BAD_GEOMETRY';
@@ -134,6 +145,12 @@ const layerOf = (doc: CadDocument, entity: Entity, names: LayerNames): Omit<Draf
     layerColor: layer?.color ?? null,
     visible: layer?.visible ?? true,
     locked: layer?.locked ?? false,
+    layerLinetype: layer?.linetype ?? null,
+    layerLineweight: layer?.lineweight ?? null,
+    layerLinetypeScale: layer?.linetypeScale ?? 1,
+    plot: layer?.plot !== false,
+    linetype: entity.linetype ?? null,
+    lineweight: entity.lineweight ?? null,
   };
 };
 
@@ -142,6 +159,7 @@ function shapesOf(
   doc: CadDocument,
   entity: Extract<Entity, { kind: import('../../model/types').Shape2DKind }>,
   ordinal: number,
+  dimensionsAs: DimensionsAs,
 ): DraftShape[] | SkipReason {
   if (entity.kind === 'image') return 'IMAGE_UNDERLAY';
   if (Math.abs(entity.rotation[0]) > PLANE_TOLERANCE || Math.abs(entity.rotation[1]) > PLANE_TOLERANCE) return 'TILTED_PLANE';
@@ -192,40 +210,36 @@ function shapesOf(
         },
       ];
     case 'region': {
-      const hatch = entity.hatch === undefined ? null : { ...entity.hatch, angle: entity.hatch.angle + turn };
-      return [{ kind: 'region', loops: entity.loops.map((loop) => loop.map(world)), hatch, ordinal }];
+      const hatch = entity.hatch === undefined ? null : plainHatch({ ...entity.hatch, angle: entity.hatch.angle + turn });
+      const loops = entity.loops.map((loop) => loop.map(world));
+      const curves =
+        entity.curves !== undefined && entity.curves.length === loops.length
+          ? entity.curves.map((chain) => chain.map((segment) => mapSegment(segment, world)))
+          : null;
+      return [{ kind: 'region', loops, curves, hatch, ordinal }];
     }
     case 'dimension': {
-      const refs = entity.entityIds.map((refId) => doc.entities[refId]);
-      const style = dimensionStyleOf(doc, entity);
-      const drawing = dimensionDrawing(
-        entity.dimensionKind,
-        refs,
-        entity.offset ?? DEFAULT_DIMENSION_OFFSET,
-        style.arrowSize ?? DEFAULT_ARROW_SIZE,
-        style,
-      );
-      if (!drawing) return 'DIMENSION_DANGLING';
+      const dimension = evaluateDimension(doc, entity);
+      if (dimension === null) return 'DIMENSION_DANGLING';
+      if (dimensionsAs === 'entities' && dimension.definition !== null) return [{ kind: 'dimension', ...dimension }];
       return [
-        ...drawing.segments.map((segment): DraftShape => ({ kind: 'line', a: segment[0], b: segment[1] })),
-        {
-          kind: 'text',
-          at: drawing.textAt,
-          height: style.textHeight ?? DIMENSION_TEXT_HEIGHT,
-          rotation: 0,
-          content: dimensionText(entity, drawing.value, doc.displayPrecision, style),
-          anchor: 'center',
-        },
+        ...dimension.segments.map((segment): DraftShape => ({ kind: 'line', a: segment[0], b: segment[1] })),
+        { kind: 'text', at: dimension.textAt, height: dimension.height, rotation: 0, content: dimension.text, anchor: 'center' },
       ];
     }
   }
 }
 
-/** Elevation of a dimension's shapes: the z of its first reference; every other entity sits at its own position z. */
+/** Elevation of a dimension's shapes: the z of its first reference, else of its first anchor; every other entity sits at its own position z. */
 function elevationOf(doc: CadDocument, entity: Entity): number {
   if (entity.kind !== 'dimension') return entity.position[2];
   const ref = doc.entities[entity.entityIds[0] ?? ''];
-  return ref === undefined ? 0 : ref.position[2];
+  if (ref !== undefined) return ref.position[2];
+  const anchor = entity.anchors?.[0];
+  if (anchor === undefined) return 0;
+  const z = (anchor.shape === 'point' ? anchor.at : anchor.shape === 'segment' ? anchor.from : anchor.center)[2];
+  // anchors are world-space; only a free dimension draws them through its own position
+  return entity.entityIds.length === 0 ? z + entity.position[2] : z;
 }
 
 /**
@@ -233,7 +247,12 @@ function elevationOf(doc: CadDocument, entity: Entity): number {
  * @failure empty `ids` -> EXPORT2D_EMPTY_SELECTION; unknown id -> EXPORT2D_UNKNOWN_ID; non-2D id -> EXPORT2D_NOT_2D; an id that cannot be
  *   exported (tilted plane, image, dangling dimension, non-finite) -> EXPORT2D_<REASON>; nothing left -> EXPORT2D_NO_ENTITIES
  */
-export function planDraftExport(doc: CadDocument, command: string, ids: readonly string[] | undefined): DraftPlan | CommandResult {
+export function planDraftExport(
+  doc: CadDocument,
+  command: string,
+  ids: readonly string[] | undefined,
+  dimensionsAs: DimensionsAs = 'exploded',
+): DraftPlan | CommandResult {
   const explicit = ids !== undefined;
   if (explicit && ids.length === 0) return reject(doc, command, 'EXPORT2D_EMPTY_SELECTION', 'ids is empty');
   if (explicit) {
@@ -251,18 +270,23 @@ export function planDraftExport(doc: CadDocument, command: string, ids: readonly
   const entityIds: string[] = [];
   const names = new LayerNames();
   let dimensions = 0;
+  const brokenAnchored: string[] = [];
   let ordinal = 0;
   for (const id of doc.order) {
     const entity = doc.entities[id];
     if (!entity || !is2D(entity) || (wanted !== null && !wanted.has(id))) continue;
-    const shapes = finite(entity) ? shapesOf(doc, entity, ordinal) : 'BAD_GEOMETRY';
+    const shapes = finite(entity) ? shapesOf(doc, entity, ordinal, dimensionsAs) : 'BAD_GEOMETRY';
     if (typeof shapes === 'string') {
       if (explicit) return reject(doc, command, `EXPORT2D_${shapes}`, `${id} (${entity.kind}) cannot be exported`, [id], ['ids']);
       skipped.push({ id, kind: entity.kind, reason: shapes });
       continue;
     }
     if (entity.kind === 'region') ordinal += 1;
-    if (entity.kind === 'dimension') dimensions += 1;
+    if (entity.kind === 'dimension') {
+      dimensions += 1;
+      const sources = entity.entityIds.map((refId) => doc.entities[refId]);
+      if (dimensionHealth(entity, sources).associative === 'broken') brokenAnchored.push(id);
+    }
     entityIds.push(id);
     const common = { ...layerOf(doc, entity, names), color: entity.color, z: elevationOf(doc, entity) };
     for (const shape of shapes) items.push({ id, ...common, shape });
@@ -274,15 +298,21 @@ export function planDraftExport(doc: CadDocument, command: string, ids: readonly
         : 'the document has no 2D entities';
     return reject(doc, command, 'EXPORT2D_NO_ENTITIES', why);
   }
-  return { items, skipped, entityIds, dimensions };
+  return { items, skipped, entityIds, dimensions, brokenAnchored };
 }
 
 /** True when `planDraftExport` returned a refusal rather than a plan. */
 export const isRefusal = (plan: DraftPlan | CommandResult): plan is CommandResult => 'document' in plan;
 
-/** ` Skipped N 2D entit(y|ies): id (REASON), …` for a summary, empty when nothing was skipped. */
-export function skippedNote(skipped: readonly DraftSkip[]): string {
-  return skipped.length === 0
-    ? ''
-    : ` Skipped ${skipped.length} 2D entit${skipped.length === 1 ? 'y' : 'ies'}: ${skipped.map((s) => `${s.id} (${s.reason})`).join(', ')}.`;
+/** ` Skipped N 2D entit(y|ies): id (REASON), …` and the DIMENSION_BROKEN_ANCHORED warning for a summary; empty when there is neither. */
+export function skippedNote({ skipped, brokenAnchored }: Pick<DraftPlan, 'skipped' | 'brokenAnchored'>): string {
+  const skippedPart =
+    skipped.length === 0
+      ? ''
+      : ` Skipped ${skipped.length} 2D entit${skipped.length === 1 ? 'y' : 'ies'}: ${skipped.map((s) => `${s.id} (${s.reason})`).join(', ')}.`;
+  const brokenPart =
+    brokenAnchored.length === 0
+      ? ''
+      : ` Warning DIMENSION_BROKEN_ANCHORED: ${brokenAnchored.join(', ')} lost a reference and were drawn from their last stored points (check_dimensions).`;
+  return skippedPart + brokenPart;
 }

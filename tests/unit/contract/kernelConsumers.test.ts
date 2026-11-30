@@ -13,9 +13,11 @@ const KERNEL_HELPERS: readonly string[] = [
   'rebuildDerivedMeshes', // commands/persistence/derivedMeshes: re-evaluates omitted kernel-result meshes (load_document is kernelOptional)
   'resolveMassProperties', // geometry/resolveMassProperties: exact mass through ctx.kernel
   'bodyMassProperties', // geometry/bodyMassProperties: rigid-body mass through a kernel
+  'surfaceSource', // domain-cae process/overhangSource: exact planar faces through a kernel, else facets (check_am_overhang is kernelOptional)
   'runFlight', // domain-dynamics flight/flightRun: the flight model's mass properties through a kernel
   'prepareVehicle', // domain-dynamics flight/flightRun: the same vehicle set-up (trim, linearisation) through a kernel
-  'prepareVehicle', // domain-dynamics flight/flightRun: the same vehicle set-up (trim, linearisation) through a kernel
+  'trustedResult', // domain-aero cfd/queryInput: the trusted CFD result (flow-surface staleness hash through a kernel when present), used by the host CFD query tools (no registry command)
+  'compileSitlVehicle', // domain-dynamics flight/sitl/sitlVehicle: the SITL bridge's vehicle (prepareVehicle) through a kernel; host transport; sitl_bridge calls it with a null kernel, like the bridge
   'kernelEntityBounds', // geometry/kernelBounds: the kernel's tight box of a placed entity (measure_bounding_box is kernelOptional)
   'exactLeafVolume',
   'massProvenance',
@@ -119,6 +121,8 @@ const KERNEL_HELPERS: readonly string[] = [
 const ALLOWLIST: Readonly<Record<string, string>> = {
   kernel_info: 'its data IS the kernel description (name, version, capabilities): a provenance on top would repeat it',
   set_modeling_tolerance: 'the kernel only names the stamp stored beside the tolerance; no geometry is computed',
+  sitl_bridge:
+    'compiles the vehicle with a null kernel (mesh mass properties), exactly as `llull sitl ardupilot` does, so the report is what the bridge flies; no kernel is read',
   set_mesh_storage: 'the kernel only names the stamp stored beside the setting; no geometry is computed',
 };
 

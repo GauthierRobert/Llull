@@ -14,12 +14,44 @@ import { cutEntityPolygons, unitPlanes } from './clip';
 import { splitForDepth } from './depthSplit';
 import { withSunPlan } from './sunShadows';
 import { expandInstance } from '../../geometry/instanceExpansion';
+import { eachArrayMemberInstance } from '../../geometry/instanceArrayScene';
 import { orderedEntities } from '../entity/entityOps';
+
+/** Every entity in document order, then every shown member of every instance array (`arrayId` set), after `memberView`. */
+function* sceneRoots(
+  doc: CadDocument,
+  memberView: RenderOptions['memberView'],
+): Generator<{ readonly e: Entity; readonly arrayId: string | null }> {
+  for (const e of orderedEntities(doc)) yield { e, arrayId: null };
+  for (const { arrayId, member } of eachArrayMemberInstance(doc)) {
+    const shown = memberView === undefined ? member : memberView(member);
+    if (shown !== null) yield { e: shown, arrayId };
+  }
+}
+
+/** The budget fields of the result: the id lists cut at `MAX_LISTED_IDS` (with the full counts when cut) and the estimated polygon total. */
+function budgetIds(
+  fitted: ReturnType<typeof applyBudget>,
+  unexpandedIds: readonly string[],
+  unexpandedCount: number,
+  unexpandedPolygons: number,
+): Pick<RenderViewData, 'simplifiedEntityIds' | 'simplifiedEntityCount' | 'skippedEntityIds' | 'skippedEntityCount' | 'polygonTotal'> {
+  const skippedCount = fitted.skippedEntityIds.length + unexpandedCount;
+  return {
+    simplifiedEntityIds: fitted.simplifiedEntityIds.slice(0, MAX_LISTED_IDS),
+    ...(fitted.simplifiedEntityIds.length > MAX_LISTED_IDS ? { simplifiedEntityCount: fitted.simplifiedEntityIds.length } : {}),
+    skippedEntityIds: [...fitted.skippedEntityIds, ...unexpandedIds].slice(0, MAX_LISTED_IDS),
+    ...(skippedCount > MAX_LISTED_IDS ? { skippedEntityCount: skippedCount } : {}),
+    ...(fitted.simplifiedEntityIds.length + skippedCount > 0 ? { polygonTotal: fitted.totalPolygons + unexpandedPolygons } : {}),
+  };
+}
 
 /** Faces longer than this fraction of the scene radius are split before the painter's sort (see depthSplit.ts). */
 const DEPTH_SPLIT_FRACTION = 0.12;
 /** Face budget of a raster render (each face costs its pixels, so far more fit than in vector SVG). */
 const RASTER_BUDGET = 400000;
+/** Most ids `simplifiedEntityIds` / `skippedEntityIds` list (a 10^5-member array must not put 10^5 ids in the result). */
+const MAX_LISTED_IDS = 500;
 
 /** Component instances nested deeper than this are not drawn (guards against reference cycles). */
 const MAX_INSTANCE_DEPTH = 4;
@@ -45,7 +77,8 @@ function withColorOverride(e: Entity, color: string): Entity {
   return { ...rest, color } as Entity;
 }
 
-/** Z-up orthographic SVG render of every entity in `doc.order`. @pure */
+/** Z-up orthographic SVG render of every entity in `doc.order` and every member of every instance array (`<arrayId>#<index>`, after the entities).
+ * @invariant members past the polygon cap are not expanded: they are listed in `skippedEntityIds` (the budget refusal behaviour of entities) @pure */
 export function renderDocument(
   doc: CadDocument,
   view: ViewName,
@@ -53,9 +86,9 @@ export function renderDocument(
   height: number,
   options: RenderOptions = {},
 ): RenderViewData {
-  const snapshot = computeSceneSnapshot(doc);
+  const snapshot = computeSceneSnapshot(doc, options.memberView);
   // Lights and cameras are not drawn, so they are not counted in the picture either.
-  const drawnEntityCount = snapshot.entities.filter((summary) => !isSceneObject(summary)).length;
+  const entityOnlyCount = snapshot.entities.filter((summary) => !isSceneObject(summary)).length;
   const bounds = options.frame !== undefined ? options.frame : snapshot.bounds;
   const radius = bounds ? boundsRadius(bounds) : 5; // 5 frames an empty scene
   const center = options.target ?? (bounds ? boundsCenter(bounds) : ORIGIN);
@@ -72,8 +105,23 @@ export function renderDocument(
   const backgroundOption = options.background === undefined ? DEFAULT_BACKGROUND : options.background;
   const cutEntityIds: string[] = [];
   const items: EntityPolygons[] = [];
-  for (const e of orderedEntities(doc)) {
+  const polygonCap = options.mode !== 'vector' ? Math.max(budget, RASTER_BUDGET) : budget;
+  let filled = 0;
+  let memberCount = 0;
+  const memberPolygons = new Map<string, number>();
+  const unexpandedMemberIds: string[] = [];
+  let unexpandedPolygons = 0;
+  let unexpandedCount = 0;
+  const roots = sceneRoots(doc, options.memberView);
+  for (const { e, arrayId } of roots) {
     const id = e.id;
+    if (arrayId !== null) memberCount += 1;
+    if (arrayId !== null && filled > polygonCap) {
+      if (unexpandedMemberIds.length < MAX_LISTED_IDS) unexpandedMemberIds.push(id);
+      unexpandedCount += 1;
+      unexpandedPolygons += memberPolygons.get(arrayId) ?? 0;
+      continue;
+    }
     const override = options.colorOverrides?.[id];
     let polygons: PreDepthPolygon[] = drawableEntities(doc, e).flatMap((drawable) => [
       ...tessellateEntity(override === undefined ? withMaterialColor(doc, drawable) : withColorOverride(drawable, override)),
@@ -85,8 +133,11 @@ export function renderDocument(
       if (result.cut) cutEntityIds.push(id);
     }
     const shading = options.shading?.get(id);
+    filled += polygons.length;
+    if (arrayId !== null) memberPolygons.set(arrayId, polygons.length);
     items.push({ id, polygons: polygons.map((polygon) => ({ ...polygon, owner: id, ...(shading === undefined ? {} : { shading }) })) });
   }
+  const drawnEntityCount = entityOnlyCount + memberCount;
   const raster = options.mode !== 'vector';
   // Rasterising costs per pixel, not per face: the budget only guards against pathological meshes there.
   const fitted = applyBudget(items, raster ? Math.max(budget, RASTER_BUDGET) : budget);
@@ -134,9 +185,7 @@ export function renderDocument(
     orthoHalf,
     polygonCount: polygons.filter((p) => !p.stroke).length,
     polygonBudget: raster ? Math.max(budget, RASTER_BUDGET) : budget,
-    simplifiedEntityIds: fitted.simplifiedEntityIds,
-    skippedEntityIds: fitted.skippedEntityIds,
-    ...(fitted.simplifiedEntityIds.length + fitted.skippedEntityIds.length > 0 ? { polygonTotal: fitted.totalPolygons } : {}),
+    ...budgetIds(fitted, unexpandedMemberIds, unexpandedCount, unexpandedPolygons),
     cutEntityIds,
     ...(sun.report === undefined ? {} : { sunShadows: sun.report }),
     svg: perspective

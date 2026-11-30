@@ -3,8 +3,11 @@
 import { commandCatalog } from '../schema';
 import { setUnits } from './units';
 import { addLayer, updateLayer, setEntityLayer, deleteLayer } from './layers';
+import { setEntityStyle } from './entityStyle';
+import { createLayerFilter, deleteLayerFilter } from './layerFilters';
 import { createMaterial, assignMaterial } from './materials';
 import { clearDocument } from './clearDocument';
+import { upgradeDocument } from './upgradeDocument';
 import { setCamera, fitView } from './camera';
 import { definePropertyModel, removePropertyModel } from './propertyModels';
 import { evaluateProperty, sampleProperty } from './propertyQueries';
@@ -27,9 +30,13 @@ export const documentCommands = commandCatalog(
   updateLayer,
   setEntityLayer,
   deleteLayer,
+  setEntityStyle,
+  createLayerFilter,
+  deleteLayerFilter,
   createMaterial,
   assignMaterial,
   clearDocument,
+  upgradeDocument,
   setCamera,
   fitView,
   definePropertyModel,

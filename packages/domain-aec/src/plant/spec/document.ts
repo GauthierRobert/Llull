@@ -1,6 +1,7 @@
 /** The `plant.spec` slice of the document (01 PSC M2): validation on load. */
 
 import { isRecord } from '@lib/isRecord';
+import { stepKeyProblems } from '@lib/replaySurvivors';
 import { COMPONENT_TYPES } from '../catalog/types';
 import { CONNECTION_ENDS, CONNECTION_JOINTS, SPEC_STATUSES } from './types';
 import { appendAll } from '@lib/appendAll';
@@ -87,9 +88,12 @@ export function pipeSpecErrors(raw: unknown): string[] {
         (entry: unknown) =>
           isRecord(entry) &&
           ['specId', 'signer', 'signatureId', 'at', 'contentSha256'].every((key) => typeof entry[key] === 'string') &&
-          Number.isInteger(entry['revision']),
+          Number.isInteger(entry['revision']) &&
+          stepKeyProblems(entry['stepKey'], 'approval').length === 0,
       ))
       ? []
-      : ['plant.spec.approvals must be a list of { specId, revision, contentSha256, signer, signatureId, at }'];
+      : [
+          'plant.spec.approvals must be a list of { specId, revision, contentSha256, signer, signatureId, at } (stepKey: text of 1 to 64 characters, when present)',
+        ];
   return [...ledgerErrors, ...orderErrors, ...ids.flatMap((id) => specErrors(id, (raw['specs'] as Record<string, unknown>)[id]))];
 }

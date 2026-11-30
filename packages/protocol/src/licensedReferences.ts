@@ -5,9 +5,10 @@ import { isRecord } from '@lib/isRecord';
 
 const MAX_DEPTH = 12;
 
-/** True when the record behind `materialId` (or its library) is `licensed-no-redistribution`. */
+/** True when the record behind `materialId` (or its library), or any one of its values (source.licence, e.g. embodiedCarbon), is `licensed-no-redistribution`. */
 export function isLicensedMaterial(doc: CadDocument, materialId: string): boolean {
   const material = Object.hasOwn(doc.materials, materialId) ? doc.materials[materialId] : undefined;
+  if (material?.propertyModels?.some((model) => model.provenance.licence === 'licensed-no-redistribution') === true) return true;
   const record = material?.record;
   if (record === undefined) return false;
   const library = record.libraryRef === undefined ? undefined : doc.materialLibraries?.[record.libraryRef.libraryId];

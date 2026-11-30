@@ -69,6 +69,8 @@ const unitOfProperty = (property: string): string | undefined => {
 /** The axis problem as a message (not exactly one of property / index, unknown property, strength index without strengthProperty), else null. */
 function axisProblem(name: string, axis: Axis): string | null {
   if ((axis.property === undefined) === (axis.index === undefined)) return `${name}: give exactly one of property or index`;
+  if (axis.property !== undefined && catalogEntry(axis.property)?.scoped !== undefined)
+    return `${name}.property: '${axis.property}' mixes currencies / boundaries: use compare_materials with minimise cost / co2`;
   if (axis.property !== undefined && unitOfProperty(axis.property) === undefined)
     return `${name}.property: '${axis.property}' is not a catalogue property`;
   if (axis.index !== undefined && ruleOf(axis.index)?.property === 'strength' && axis.strengthProperty === undefined)

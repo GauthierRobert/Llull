@@ -276,7 +276,7 @@ export const defineFlightScenario = defineCommand({
     'OFFSET of the centre of mass from where it starts, in METRES, world axes (Z up), `yawDeg` the heading about world Z from the start ' +
     'heading; the first set-point must be at t = 0 (default: one hold at the start pose). Wind (world, m/s): `steady` plus 1-cosine gusts ' +
     'v = (peak/2)(1 - cos(2π(t - startS)/durationS)) during [startS, startS + durationS]; it acts on rotor inflow (advance ratio) and ' +
-    'body drag (set_body_drag) and aero surfaces (generate_aero_table); `wind.turbulence` adds seeded Dryden turbulence (same seed, same series). Set-points may carry `pivotDeg` per aero surface with a pivot servo (the servo slews at its rate limit). `settleBandM` (default 0.1 m) is the position error under which the vehicle counts as recovered after each ' +
+    'body drag (set_body_drag) and aero surfaces (generate_aero_table); `wind.turbulence` adds seeded Dryden (default) or von Kármán (`model`) turbulence (same seed, same series). Set-points may carry `pivotDeg` per aero surface with a pivot servo (the servo slews at its rate limit). `settleBandM` (default 0.1 m) is the position error under which the vehicle counts as recovered after each ' +
     'event (a set-point change or a gust start). Example hover + 1 m climb + side gust: durationS 10, setpoints [{t: 0}, {t: 4, position: ' +
     '[0, 0, 1]}], wind {gusts: [{startS: 6, durationS: 1, peak: [3, 0, 0]}]}. Returns the scenario id in affected[0].',
   params: z.object({
@@ -319,13 +319,21 @@ export const defineFlightScenario = defineCommand({
           .describe('1-cosine gusts.'),
         turbulence: z
           .object({
+            model: z
+              .enum(['dryden', 'von_karman'])
+              .optional()
+              .describe(
+                'Spectrum: "dryden" (MIL-HDBK-1797 Dryden forms; also when omitted) or "von_karman" (MIL-HDBK-1797 / MIL-F-8785C von Kármán forms, one-sided Φu = σ²(2τ/π)/(1+(1.339τω)²)^(5/6), Φv,w = σ²(τ/π)(1+(8/3)(1.339τω)²)/(1+(1.339τω)²)^(11/6), τ = L/V; realised by spectral synthesis over a fixed 655 s period, so components slower than 0.0096 rad/s are absent and their variance is folded into the band: the series variance is σ²).',
+              ),
             sigmaMps: vec3('Standard deviation of the u (x), v (y), w (z) turbulence components, m/s, world axes.'),
             airspeedMps: z
               .number()
               .positive()
               .optional()
               .describe('Airspeed the frozen-field spectrum is evaluated at, m/s (Ω = ω / V). Default 10 (listed in defaulted).'),
-            lengthScaleM: vec3('Dryden scale lengths Lu, Lv, Lw, m. Default [200, 200, 200] (listed in defaulted).').optional(),
+            lengthScaleM: vec3(
+              'Scale lengths Lu, Lv, Lw of the chosen spectrum, m (MIL-F-8785C convention Lv = Lw = Lu for von Kármán; the MIL-HDBK-1797 form with 2Lv is the same spectrum with Lv halved). Default [200, 200, 200] (listed in defaulted).',
+            ).optional(),
             seed: z
               .number()
               .int()
@@ -335,7 +343,7 @@ export const defineFlightScenario = defineCommand({
           })
           .optional()
           .describe(
-            'Dryden turbulence (MIL-HDBK-1797 spectra, realised by forming filters on seeded Gaussian noise every 5 ms, linear between samples), added to steady + gusts.',
+            'Seeded turbulence (Dryden by default: MIL-HDBK-1797 spectra realised by forming filters on Gaussian noise; or von Kármán by `model`), samples every 5 ms, linear between samples, added to steady + gusts.',
           ),
       })
       .optional()
@@ -393,6 +401,7 @@ export const defineFlightScenario = defineCommand({
       turbulenceInput === undefined
         ? undefined
         : {
+            ...(turbulenceInput.model === undefined ? {} : { model: turbulenceInput.model }),
             sigmaMps: turbulenceInput.sigmaMps,
             airspeedMps: pick(turbulenceInput.airspeedMps, SCENARIO_DEFAULTS.turbulenceAirspeedMps, 'turbulence.airspeedMps', defaulted),
             lengthScaleM: pick(
@@ -419,7 +428,7 @@ export const defineFlightScenario = defineCommand({
     return changed(
       { ...doc, flight: { ...flight, scenarios: { ...flight.scenarios, [id]: scenario } } },
       `define_flight_scenario: '${id}' — body '${params.body}' ${loop}, ${format(params.durationS)} s, ${setpoints.length} set-point(s), ` +
-        `${gusts.length} gust(s)${turbulence === undefined ? '' : `, Dryden turbulence σ [${turbulence.sigmaMps.join(', ')}] m/s seed ${turbulence.seed}`}, steady wind [${scenario.wind.steady.join(', ')}] m/s, settle band ${format(scenario.settleBandM)} m` +
+        `${gusts.length} gust(s)${turbulence === undefined ? '' : `, ${turbulence.model === 'von_karman' ? 'von Kármán' : 'Dryden'} turbulence σ [${turbulence.sigmaMps.join(', ')}] m/s seed ${turbulence.seed}`}, steady wind [${scenario.wind.steady.join(', ')}] m/s, settle band ${format(scenario.settleBandM)} m` +
         `${controllerId === null && setpoints.length > 1 ? ' (open loop: set-points only score the tracking error)' : ''}.`,
       [id],
     );

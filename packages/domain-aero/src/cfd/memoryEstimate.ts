@@ -14,11 +14,11 @@ import { maxOf } from '@lib/arrayExtrema';
 
 export const CELLS_PER_REFERENCE_LENGTH: Readonly<Record<CfdQuality, number>> = { draft: 64, standard: 128, fine: 256 };
 /**
- * Stored bytes per cell of the solver layouts. LBM (as built, TECHNICAL_SPEC §13 M2): two D3Q19 population copies, flags, body, density,
- * velocity, force and the averages — 204 B in the GPU's f32 layout, 395 B in the CPU twin's f64 layout; the job reports both in
+ * Stored bytes per cell of the solver layouts. LBM (as built, TECHNICAL_SPEC §13 M2): D3Q19 populations (two copies on the GPU, one in-place AA array on the CPU), flags, body, density,
+ * velocity, force and the averages — 204 B in the GPU's f32 layout, 247 B in the CPU twin's f64 layout (in-place AA streaming); the job reports both in
  * `result.json` (`memory`), which the native server test ties to these numbers. Euler (not built): the §8 SSP-RK3 figure.
  */
-export const LBM_BYTES_PER_CELL = { gpu: 204, cpu: 395 } as const;
+export const LBM_BYTES_PER_CELL = { gpu: 204, cpu: 247 } as const;
 /** The device the memory check targets: the GPU layout for LBM. */
 export const BYTES_PER_CELL: Readonly<Record<CfdSolver, number>> = { lbm: LBM_BYTES_PER_CELL.gpu, euler: 144 };
 /** Share of the device memory a case may use (20 % reserve for the OS and the renderer). */
