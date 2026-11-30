@@ -204,6 +204,27 @@ fields: pure Williams K_I / K_II and the Westergaard centre crack (K_I = sigma s
 geometry and the seam in `llull-mesh` (the mesh must already carry the seamed crack), the 3D front (K_III, per-node values), the
 `crackId` / `method: j_integral` parameters and the CalculiX NAFEMS R0020 run (AC-3), retardation, surface cracks.
 
+Thermal strain (ENG-5c): a thermo_static analysis whose temperature field strains a material with an isotropic, temperature-independent
+(secant about the reference) CTE is supported, plane stress. With eps_th = alpha (T - T_ref) in both in-plane directions the Hooke step
+uses the mechanical strain eps - eps_th, and the divergence of the integrand without q, sigma^aux_ij eps_th_ij,1 = alpha sigma^aux_kk T,1
+(equilibrium and the mechanical-strain symmetry of C cancel the rest), gives the extra domain term
+I += integral sigma^aux_kk d(eps_th)/dx1 q dA (Shih, Moran & Nakamura 1986, J with thermal strain; Walters, Paulino & Dodds 2005 for the
+interaction form). eps_th is taken at the nodes of the stored temperature field (uniform / expression / table / thermal result) and
+interpolated by the element shape functions, as the solver does. Refused `FRC_THERMAL_IN_DOMAIN`: orthotropic or temperature-dependent
+CTE, a CTE without a usable basis or outside its validity, a field that cannot be resolved. Fixtures (CPS8, 10 cells): a uniformly heated
+stress-free cracked plate gives K = 0 (|K|/K_ref < 1e-6 of the mechanical K); a linear gradient with its exact compatible free expansion
+u = alpha G (x^2/2 - y^2/2, x y) gives |K|/K_ref = 1.1e-4 (the residual of the singular-field quadrature, converging as h^1.5; the
+term is essential: without it K is ~3e3 times larger); mechanical Westergaard field + free uniform or gradient expansion gives the
+mechanical K to 1.1e-4. A restrained (non-free) expansion fixture or an exact analytic K for a gradient with a real stress field is not
+fixtured.
+
+Symmetric half-models (ENG-5c, mode I only): when a ring reaches a free edge on the crack line ahead of the tip, every node of that edge
+must carry a symmetry support (kind `symmetry` with its nodes on the crack line, or a `displacement` support fixing only the normal dof
+to 0; crack line aligned with x or y). On that line sigma_12 = 0, u_2 = 0 and the mode-I auxiliary field has the same, so the integrand
+flux vanishes there and the half-domain integral is half the full one: K_I = 2 x (E'/2) I_half, K_II = 0 by symmetry (J = K_I^2 / E').
+`mixedMode: true`, another support on the edge, or no support refuse with `FRC_SYMMETRY_UNSUPPORTED`. Fixture: half of the Westergaard
+mesh (upper half, roller or symmetry edge, also rotated 90 degrees) gives the full-model K_I to 1e-9.
+
 ### 5.5 Integration (TR-FRC-30/31)
 
 - Constant amplitude: closed form for Paris, β = 1: N = (a0^(1−m/2) − af^(1−m/2)) / (C (m/2 − 1)(Δσ√π)^m) (m ≠ 2;

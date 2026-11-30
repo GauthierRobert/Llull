@@ -21,6 +21,8 @@ export interface PlaneModel {
   readonly coords: ReadonlyMap<number, readonly [number, number]>;
   readonly displacement: ReadonlyMap<number, readonly [number, number]>;
   readonly elements: readonly PlaneElement[];
+  /** Node id -> isotropic in-plane thermal strain alpha (T - T_ref); absent = no thermal strain. */
+  readonly thermalStrain?: ReadonlyMap<number, number>;
 }
 
 export interface TipSetup {
@@ -41,6 +43,10 @@ export interface RingResult {
   readonly elements: number;
   /** Material group of the tip elements. */
   readonly group?: string | undefined;
+  /** Symmetric half-model: the ring reaches a free edge on the crack line ahead of the tip; K_I is twice the half-domain integral, K_II = 0. */
+  readonly half: boolean;
+  /** Corner nodes ahead of the tip (not the tip) on the free edges on the crack line reached by q > 0. */
+  readonly symmetryNodes: readonly number[];
 }
 
 export interface IntegralFailure {
@@ -51,8 +57,7 @@ export interface IntegralFailure {
     | 'FRC_RESULTS_MISSING'
     | 'FRC_RING_OUTSIDE_MESH'
     | 'FRC_MULTI_MATERIAL_DOMAIN'
-    | 'FRC_THICKNESS_VARIES'
-    | 'FRC_SYMMETRY_UNSUPPORTED';
+    | 'FRC_THICKNESS_VARIES';
   readonly message: string;
 }
 
@@ -125,25 +130,35 @@ function boundaryEdges(elements: readonly PlaneElement[]): readonly (readonly [n
   return [...counts.values()].filter((entry) => entry.count === 1).map((entry) => entry.edge);
 }
 
-/** 'symmetry' when a free edge with q > 0 lies on the crack line ahead of the tip (half-model), 'boundary' when another non-crack-face free edge carries q > 0. */
+interface Reached {
+  /** A free edge with q > 0 that is neither a crack face nor on the crack line ahead of the tip. */
+  readonly boundary: boolean;
+  /** Corner nodes ahead of the tip on free edges on the crack line ahead of the tip with q > 0 (half-model symmetry edge). */
+  readonly symmetryNodes: readonly number[];
+}
+
+/** Free edges with q > 0: those on the crack line ahead of the tip (a half-model symmetry edge) and any other that is not a crack face. */
 function touchesBoundary(
   edges: readonly (readonly [number, number])[],
   frame: Frame,
   model: PlaneModel,
   nodalQ: (id: number) => number,
   size: number,
-): 'symmetry' | 'boundary' | null {
+): Reached {
   const eps = NODE_TOLERANCE * size;
   const local = (id: number): Point => toLocal(frame, model.coords.get(id) ?? frame.tip);
-  let found: 'symmetry' | 'boundary' | null = null;
+  const symmetry = new Set<number>();
+  let boundary = false;
   for (const [a, b] of edges) {
     if (nodalQ(a) === 0 && nodalQ(b) === 0) continue;
     const [pa, pb] = [local(a), local(b)];
     const onLine = Math.abs(pa[1]) <= eps && Math.abs(pb[1]) <= eps;
-    if (onLine && (pa[0] > eps || pb[0] > eps)) return 'symmetry';
-    if (!(onLine && pa[0] <= eps && pb[0] <= eps)) found = 'boundary';
+    if (onLine && (pa[0] > eps || pb[0] > eps)) {
+      if (pa[0] > eps) symmetry.add(a);
+      if (pb[0] > eps) symmetry.add(b);
+    } else if (!(onLine && pa[0] <= eps && pb[0] <= eps)) boundary = true;
   }
-  return found;
+  return { boundary, symmetryNodes: [...symmetry] };
 }
 
 interface TipContext {
@@ -200,6 +215,9 @@ function elementGeometry(model: PlaneModel, element: PlaneElement): ElementGeome
   return { points, u };
 }
 
+const interpolate = (n: readonly number[], values: readonly number[]): number =>
+  n.reduce((sum, weight, i) => sum + weight * (values[i] ?? 0), 0);
+
 /** Weighted-by-quadrature contribution of one element to I^(1,I) and I^(1,II) for the nodal q values `q`. */
 function elementIntegral(
   geometry: ElementGeometry,
@@ -207,6 +225,7 @@ function elementIntegral(
   q: readonly number[],
   frame: Frame,
   material: Material2D,
+  thermal: readonly number[] | undefined,
 ): readonly [number, number] | IntegralFailure {
   const sums: [number, number] = [0, 0];
   for (const gauss of gaussPointsOf(element.type)) {
@@ -244,15 +263,20 @@ function elementIntegral(
     const l22 = -s * (-s * g11 + c * g12) + c * (-s * g21 + c * g22);
     const dq1 = c * gradQ[0] + s * gradQ[1];
     const dq2 = -s * gradQ[0] + c * gradQ[1];
-    const [s11, s22, s12] = hooke(material, l11, l22, 0.5 * (l12 + l21));
+    const heat = thermal === undefined ? 0 : interpolate(shape.n, thermal);
+    const [s11, s22, s12] = hooke(material, l11 - heat, l22 - heat, 0.5 * (l12 + l21));
     const local = toLocal(frame, [x, y]);
+    const heatGrad = thermal === undefined ? undefined : grad(thermal);
+    const qHere = interpolate(shape.n, q);
     const weight = gauss.weight * Math.abs(det);
     (['I', 'II'] as const).forEach((mode, index) => {
       const aux = auxField(mode, local[0], local[1], material);
       const energy = s11 * aux.strain[0] + s22 * aux.strain[1] + 2 * s12 * aux.strain[2];
       const term1 = s11 * aux.du1 + s12 * aux.du2 + aux.stress[0] * l11 + aux.stress[2] * l21 - energy;
       const term2 = s12 * aux.du1 + s22 * aux.du2 + aux.stress[2] * l11 + aux.stress[1] * l21;
-      sums[index] = (sums[index] ?? 0) + weight * (term1 * dq1 + term2 * dq2);
+      // domain term of the thermal strain: sigma^aux_kk d(eps_th)/dx1 q (Shih, Moran & Nakamura 1986; div F = sigma^aux_ij eps_th_ij,1)
+      const thermalTerm = heatGrad === undefined ? 0 : (aux.stress[0] + aux.stress[1]) * (c * heatGrad[0] + s * heatGrad[1]) * qHere;
+      sums[index] = (sums[index] ?? 0) + weight * (term1 * dq1 + term2 * dq2 + thermalTerm);
     });
   }
   return sums;
@@ -271,6 +295,7 @@ export function tipGroupOf(model: PlaneModel, tip: Point): { readonly group: str
  * Interaction integral over `rings` nested domains: ring k has q = 1 within radius k d0 of the tip (d0 = largest tip-element node distance),
  * falling linearly to 0 at (k + 2) d0.
  * @invariant K_I = E' / 2 I^(1,I), K_II = E' / 2 I^(1,II); J = (K_I^2 + K_II^2) / E'; units: stress x sqrt(length) of the inputs
+ *   thermal strain (model.thermalStrain): mechanical strain = total - eps_th in Hooke plus the domain term sigma^aux_kk eps_th,1 q; a ring reaching a free edge on the crack line ahead of the tip is a symmetric half-model: K_I = 2 x half, K_II = 0 (the caller checks the edge is a symmetry condition)
  * @failure tip not a node -> FRC_TIP_NOT_FOUND; a ring element crossed by the crack line behind the tip, or ring nodes on that line shared by elements of both sides -> FRC_NO_CRACK_SEAM;
  *   missing node / inverted element / missing displacement -> FRC_MESH_UNSUPPORTED / FRC_RESULTS_MISSING
  */
@@ -308,7 +333,8 @@ export function interactionIntegral(model: PlaneModel, setup: TipSetup, rings: n
           message: 'the crack line behind the tip crosses an element of the ring domain: duplicate the crack-face nodes (seam)',
         };
       domain.push(element);
-      const part = elementIntegral(geometry, element, q, frame, setup.material);
+      const thermal = model.thermalStrain === undefined ? undefined : element.nodes.map((id) => model.thermalStrain?.get(id) ?? 0);
+      const part = elementIntegral(geometry, element, q, frame, setup.material, thermal);
       if ('code' in part) return part;
       totals[0] += part[0];
       totals[1] += part[1];
@@ -324,17 +350,13 @@ export function interactionIntegral(model: PlaneModel, setup: TipSetup, rings: n
     if (new Set(domain.flatMap((element) => (element.thickness === undefined ? [] : [element.thickness]))).size > 1)
       return { code: 'FRC_THICKNESS_VARIES', message: `ring ${ring} spans parts of different thickness: reduce rings` };
     const reached = touchesBoundary(boundary, frame, model, nodalQ, size);
-    if (reached === 'symmetry')
-      return {
-        code: 'FRC_SYMMETRY_UNSUPPORTED',
-        message: `ring ${ring} reaches a free edge on the crack line ahead of the tip: symmetric half-models are not supported, mesh the full plate`,
-      };
-    if (reached === 'boundary')
+    if (reached.boundary)
       return {
         code: 'FRC_RING_OUTSIDE_MESH',
         message: `ring ${ring} (outer radius ${outer.toPrecision(4)}) reaches the free boundary of the mesh away from the crack faces: reduce rings or enlarge the mesh`,
       };
-    const [KI, KII] = [(modulus / 2) * totals[0], (modulus / 2) * totals[1]];
+    const half = reached.symmetryNodes.length > 0;
+    const [KI, KII] = [(modulus / 2) * totals[0] * (half ? 2 : 1), half ? 0 : (modulus / 2) * totals[1]];
     results.push({
       ring,
       innerRadius: inner,
@@ -344,6 +366,8 @@ export function interactionIntegral(model: PlaneModel, setup: TipSetup, rings: n
       J: (KI * KI + KII * KII) / modulus,
       elements: count,
       group: context.group,
+      half,
+      symmetryNodes: reached.symmetryNodes,
     });
   }
   return results;

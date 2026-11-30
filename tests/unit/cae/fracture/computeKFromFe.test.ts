@@ -74,13 +74,15 @@ describe('compute_k_from_fe', () => {
     expect((data(body)['items'] as { message: string }[])[0]?.message).toContain("gravity load 'weight'");
   });
 
-  it('refuses a temperature field that strains a material with CTE, accepts uniform-at-reference or no CTE', () => {
-    expect(code(run({ thermal: 'uniform' }))).toBe('FRC_THERMAL_IN_DOMAIN');
-    expect(code(run({ thermal: 'expression' }))).toBe('FRC_THERMAL_IN_DOMAIN');
+  it('refuses what the thermal term cannot evaluate; accepts uniform-at-reference, no CTE and (now) a straining field', () => {
     expect(code(run({ thermal: 'unset' }))).toBe('FRC_THERMAL_IN_DOMAIN');
-    expect(data(run({ thermal: 'reference' }))).toMatchObject({ items: [], unverified: false });
-    expect(data(run({ thermal: 'uniform', noCte: true }))).toMatchObject({ items: [], unverified: false });
     expect(code(run({ thermal: 'uniform', directionalCte: true }))).toBe('FRC_THERMAL_IN_DOMAIN');
+    expect(code(run({ thermal: 'uniform', noCteBasis: true }))).toBe('FRC_THERMAL_IN_DOMAIN');
+    expect(code(run({ thermal: 'uniform', cteVariable: true }))).toBe('FRC_THERMAL_IN_DOMAIN');
+    expect(data(run({ thermal: 'reference' }))).toMatchObject({ items: [], unverified: false, thermal: null });
+    expect(data(run({ thermal: 'uniform', noCte: true }))).toMatchObject({ items: [], unverified: false, thermal: null });
+    expect(code(run({ thermal: 'uniform', freeExpansion: true }))).toBeUndefined();
+    expect(code(run({ thermal: 'expression', freeExpansion: true }))).toBeUndefined();
   });
 
   it('refuses analysis types other than linear static, naming the type', () => {
@@ -92,8 +94,7 @@ describe('compute_k_from_fe', () => {
     expect(code(run({ analysisType: 'nonlinear_static' }))).toBeUndefined();
   });
 
-  it('refuses a symmetric half-model and a ring across parts of different thickness', () => {
-    expect(code(run({ grid: { upperOnly: true } }))).toBe('FRC_SYMMETRY_UNSUPPORTED');
+  it('refuses a ring across parts of different thickness', () => {
     expect(code(run({ twoBlocks: true, ghostThickness: true }))).toBe('FRC_THICKNESS_VARIES');
   });
 

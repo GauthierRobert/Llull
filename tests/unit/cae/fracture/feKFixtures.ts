@@ -8,7 +8,7 @@ import { analysisInputHash } from '@cae/hash/inputHash';
 import { meshSummary, resultsSummary } from '@cae/results/summary';
 import { barDocument, hashOf } from '../deckFixtures';
 import type { PlaneModel } from '@cae/fracture/interactionIntegral';
-import { seamedGrid, westergaardDisplacement, type GridOptions } from './ringFixtures';
+import { seamedGrid, westergaardDisplacement, type Disp, type GridOptions } from './ringFixtures';
 
 export interface FeK {
   readonly doc: CadDocument;
@@ -51,6 +51,20 @@ export interface FeKOptions {
   readonly nlgeom?: boolean;
   /** nonlinear_static: the default constitutive set of the steel has a J2 plastic law. */
   readonly plastic?: boolean;
+  /** thermal only: a CTE that rises with temperature (instantaneous table 10e-6 at 273 K to 14e-6 at 473 K) instead of the constant one. */
+  readonly cteVariable?: boolean;
+  /** thermal only: the CTE model's basis is 'unspecified' (unverified) instead of 'typical'. */
+  readonly cteUnverified?: boolean;
+  /** thermal only: validity range (K) of the constant CTE model (default: unrestricted). */
+  readonly cteValidityK?: readonly [number, number];
+  /** thermal only: leave the CTE basis unstated (the provider refuses it). */
+  readonly noCteBasis?: boolean;
+  /** thermal only: add the free thermal expansion of the temperature field (stress-free, compatible) to the displacement field. */
+  readonly freeExpansion?: boolean;
+  /** false: no mechanical (Westergaard) field, only what freeExpansion adds; exactK is then 0. */
+  readonly mechanical?: boolean;
+  /** Half-model (grid.upperOnly): the support on the free edge ahead of the tip (default none). */
+  readonly edgeSupport?: 'symmetry' | 'roller' | 'fixed' | 'pinned' | 'roller_wrong_dof' | 'none';
   /** The second block's entity 'ghost' has the box material and a plane-stress thickness 2 (the box: 1). */
   readonly ghostThickness?: boolean;
 }
@@ -104,15 +118,45 @@ export function feK(options: FeKOptions = {}): FeK {
         options.thermal === 'uniform' || options.thermal === 'reference'
           ? { kind: 'uniform', value: { value: options.thermal === 'uniform' ? 120 : 20, unit: 'degC' } }
           : { kind: 'expression', expression: '20 + 100 * x', coordinatesUnit: 'mm', temperatureUnit: 'degC' },
+      ...(options.noCteBasis === true
+        ? {}
+        : {
+            cteBasis: {
+              steel:
+                options.cteVariable === true
+                  ? { kind: 'instantaneous' }
+                  : { kind: 'secant', referenceTemperature: { value: 20, unit: 'degC' } },
+            },
+          }),
     }).document;
+  let edgeId: string | undefined;
+  if (options.edgeSupport !== undefined && options.edgeSupport !== 'none') {
+    const kind = { symmetry: 'symmetry', roller: 'displacement', fixed: 'fixed', pinned: 'pinned', roller_wrong_dof: 'displacement' }[
+      options.edgeSupport
+    ];
+    const added = execute(doc, 'add_fea_constraint', {
+      analysisId: bar.analysisId,
+      name: 'edge',
+      kind,
+      ...(kind === 'displacement' ? { dofs: { [options.edgeSupport === 'roller' ? normalDof(options) : otherDof(options)]: 0 } } : {}),
+      target: { entityId: bar.boxId, facesNear: [[1, 0.5, 0.5]] },
+    });
+    doc = added.document;
+    edgeId = added.affected[0];
+  }
   if (options.ghostThickness === true) doc = withGhostThickness(doc, bar.analysisId, bar.boxId);
   const material = { E: 210000, nu: 0.3, state: 'plane_stress' as const };
   const sigma = 50;
+  const mechanical: Disp = options.mechanical === false ? () => [0, 0] : westergaardDisplacement(sigma, 1, material);
   const grid = seamedGrid({
     type: 'CPS8',
     cells: 10,
     half: 0.5,
-    displacement: westergaardDisplacement(sigma, 1, material),
+    displacement: (x, y, side) => {
+      const [ux, uy] = mechanical(x, y, side);
+      const [tx, ty] = options.freeExpansion === true ? freeExpansion(options.thermal, x, y) : [0, 0];
+      return [ux + tx, uy + ty];
+    },
     ...options.grid,
   });
   const nodes: FeMeshArtifact['nodes'] = [...grid.coords].map(([id, [x, y]], index) => [
@@ -129,7 +173,7 @@ export function feK(options: FeKOptions = {}): FeK {
     inputHash: analysisInputHash(doc, bar.analysisId, 'mesh'),
     nodes,
     blocks: blocksOf(grid, options, bar.boxId),
-    nodeSets: nodeSetsOf(doc, bar.analysisId, grid, options),
+    nodeSets: nodeSetsOf(doc, bar.analysisId, grid, options, edgeId),
     faceSets: {},
     targets: {},
   };
@@ -169,7 +213,18 @@ export function feK(options: FeKOptions = {}): FeK {
     { analysisId: bar.analysisId, summary: resultsSummary(doc, bar.analysisId, mesh, results, resultsHash) },
     ctx,
   ).document;
-  return { doc, ctx, analysisId: bar.analysisId, exactK: sigma * Math.sqrt(Math.PI * 0.001) };
+  return { doc, ctx, analysisId: bar.analysisId, exactK: options.mechanical === false ? 0 : sigma * Math.sqrt(Math.PI * 0.001) };
+}
+
+const ALPHA = 12e-6;
+/** Dof normal to the (axis-aligned) crack line of the grid: uy when the line is the x axis, else ux. */
+const normalDof = (options: FeKOptions): 'ux' | 'uy' => (Math.abs(Math.sin(options.grid?.angle ?? 0)) < 0.5 ? 'uy' : 'ux');
+const otherDof = (options: FeKOptions): 'ux' | 'uy' => (normalDof(options) === 'uy' ? 'ux' : 'uy');
+/** Free expansion of the temperature field: uniform alpha dT (x, y); linear gradient G x: alpha G (x^2 / 2 - y^2 / 2, x y) (compatible, stress-free). */
+function freeExpansion(kind: FeKOptions['thermal'], x: number, y: number): readonly [number, number] {
+  if (kind === 'uniform') return [ALPHA * 100 * x, ALPHA * 100 * y];
+  if (kind === 'expression') return [ALPHA * 100 * ((x * x) / 2 - (y * y) / 2), ALPHA * 100 * x * y];
+  return [0, 0];
 }
 
 const SOURCE = { citation: 'synthetic test fixture' };
@@ -186,9 +241,27 @@ function withMaterialLaws(doc: CadDocument, options: FeKOptions): CadDocument {
           id: direction === undefined ? 'cte' : `cte${direction}`,
           property: 'cte',
           unit: '1/K',
-          form: { kind: 'constant', value: 12e-6 },
+          form:
+            options.cteVariable === true
+              ? {
+                  kind: 'table1d',
+                  variable: 'T',
+                  interpolation: 'linear',
+                  points: [
+                    [273.15, 10e-6],
+                    [473.15, 14e-6],
+                  ],
+                }
+              : { kind: 'constant', value: ALPHA },
           ...(direction === undefined ? {} : { direction }),
           ...sourced,
+          ...(options.cteUnverified === true ? { basis: 'unspecified' } : {}),
+          ...(options.cteValidityK === undefined
+            ? {}
+            : { variables: [{ variable: 'T', unit: 'K' }], validity: [{ variable: 'T', unit: 'K', data: [...options.cteValidityK] }] }),
+          ...(options.cteVariable === true
+            ? { variables: [{ variable: 'T', unit: 'K' }], validity: [{ variable: 'T', unit: 'K', data: [273.15, 473.15] }] }
+            : {}),
         },
       }).document;
   if (options.plastic === true) {
@@ -233,12 +306,29 @@ const nodeNear = (grid: PlaneModel, radius: number): number[] => {
   return [best[0]];
 };
 
-function nodeSetsOf(doc: CadDocument, analysisId: string, grid: PlaneModel, options: FeKOptions): Record<string, number[]> {
+function nodeSetsOf(
+  doc: CadDocument,
+  analysisId: string,
+  grid: PlaneModel,
+  options: FeKOptions,
+  edgeId: string | undefined,
+): Record<string, number[]> {
   const analysisCase = doc.analysis?.cases[analysisId];
   const sets: Record<string, number[]> = {};
   const loadId = analysisCase?.loadOrder[0];
   if (loadId !== undefined && options.loadRadius !== undefined) sets[`L_${loadId}`] = [...nodeNear(grid, options.loadRadius), FOREIGN_NODE];
   analysisCase?.constraintOrder.forEach((supportId, index) => {
+    if (supportId === edgeId) {
+      const angle = options.grid?.angle ?? 0;
+      const local = ([x, y]: readonly [number, number]): readonly [number, number] => [
+        Math.cos(angle) * x + Math.sin(angle) * y,
+        -Math.sin(angle) * x + Math.cos(angle) * y,
+      ];
+      sets[`C_${supportId}`] = [...grid.coords]
+        .filter(([, point]) => Math.abs(local(point)[1]) < 1e-9 && local(point)[0] > -1e-9)
+        .map(([id]) => id);
+      return;
+    }
     sets[`C_${supportId}`] = nodeNear(grid, index === 0 ? (options.supportRadius ?? FAR_RADIUS) : FAR_RADIUS);
   });
   return sets;

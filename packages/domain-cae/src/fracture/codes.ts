@@ -2,6 +2,11 @@
 
 import { tableRejection } from '@core/commands/noop';
 
+export interface Refusal {
+  readonly code: string;
+  readonly message: string;
+}
+
 const REMEDIATION: Readonly<Record<string, string>> = {
   FRC_CRACK_INVALID: 'give lengths > 0 in a length unit with a < W/2 (centre), a < b (edge), a < t and a/c <= 1 (surface)',
   FRC_CRACK_NOT_FOUND: 'define the crack with define_crack',
@@ -27,10 +32,11 @@ const REMEDIATION: Readonly<Record<string, string>> = {
   FRC_RING_OUTSIDE_MESH: 'reduce rings or enlarge the mesh around the tip so every ring stays inside the mesh (crack faces excepted)',
   FRC_ANALYSIS_TYPE_UNSUPPORTED: 'solve a linear static (static, thermo_static, or nonlinear_static without plasticity / nlgeom) analysis',
   FRC_LOAD_IN_DOMAIN: 'use fewer rings or enlarge the mesh so loads, supports and imposed values stay outside rings 2..n',
-  FRC_THERMAL_IN_DOMAIN: 'use a uniform temperature at the reference temperature, or a method with the thermal strain term',
+  FRC_THERMAL_IN_DOMAIN:
+    'use an isotropic, temperature-independent CTE with a temperature field the analysis can evaluate at the mesh nodes (uniform, expression, table, thermal result), or a uniform field at the reference temperature',
   FRC_THICKNESS_VARIES: 'reduce rings so the integration domain lies in parts of one thickness (the integral assumes a constant thickness)',
   FRC_SYMMETRY_UNSUPPORTED:
-    'mesh the full plate with both crack faces: a symmetric half-model with the crack line as a symmetry edge is not supported',
+    'a half-model needs a symmetry support (kind symmetry, or a displacement support fixing only the normal dof) on every node of the free edge ahead of the tip, an axis-aligned crack line and mode I only (no mixedMode); otherwise mesh the full plate with both crack faces',
   FRC_CONTOUR_SPREAD: 'refine the mesh at the crack tip (smaller elements, quadratic elements) or raise maxSpreadPct knowingly',
   FRC_PARAMS_INVALID: 'follow the command description',
   FRC_NO_STRESS: 'the history has no tensile cycle (max stress > 0 needed)',

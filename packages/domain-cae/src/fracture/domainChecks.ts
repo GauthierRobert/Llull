@@ -6,19 +6,15 @@ import { setMembers } from '@core/model/materialLaws/combination';
 import type { CadDocument } from '@core/model/types';
 import { keyedTargets } from '../hash/targets';
 import { item, type Item } from '../fatigue/items';
-import { temperatureIn } from '../thermomech/units';
+import type { Refusal } from './codes';
 import type { PlaneModel, RingResult } from './interactionIntegral';
+import { symmetryConstraints, symmetryRefusal, type CrackLine } from './symmetry';
+import type { ThermalStrain } from './thermalStrain';
 
 const RADIUS_TOLERANCE = 1e-9;
-const TEMPERATURE_TOLERANCE = 1e-9;
 export const MIN_RINGS = 3;
 /** Target key prefixes that carry a load, a support or an imposed displacement / temperature / contact (probes, refinements and limits do not). */
 const ACTING_KEY = /^(C|L|B|V|K|CP|S)_/;
-
-export interface Refusal {
-  readonly code: string;
-  readonly message: string;
-}
 
 export interface DomainChecks {
   /** FRC_LOAD_IN_DOMAIN / FRC_THERMAL_IN_DOMAIN: K would be wrong. */
@@ -28,11 +24,6 @@ export interface DomainChecks {
 }
 
 const nodesOf = (mesh: FeMeshArtifact, key: string): readonly number[] => mesh.nodeSets[key] ?? [];
-
-/** Material groups of the plane elements. */
-const groupsOf = (model: PlaneModel): string[] => [
-  ...new Set(model.elements.map((element) => element.group).filter((group): group is string => group !== undefined)),
-];
 
 /** Numbers of the rings (of those that feed K: 2..n) whose weight q is > 0 at one of `nodes`. */
 function ringsReaching(
@@ -76,8 +67,10 @@ function targetChecks(
   tip: readonly [number, number],
   rings: readonly RingResult[],
   caseName: string,
+  line: CrackLine,
 ): DomainChecks {
   const refusals: Refusal[] = [];
+  const symmetry = rings.some((ring) => ring.half) ? symmetryConstraints(analysis, mesh, model, line, rings) : undefined;
   const unresolved: string[] = [];
   const labels = labelsOf(analysis);
   const otherCase = new Set(
@@ -87,8 +80,9 @@ function targetChecks(
   );
   for (const target of keyedTargets(analysis).filter(({ key }) => ACTING_KEY.test(key) && !otherCase.has(key))) {
     const label = labels.get(target.key) ?? `target ${target.key}`;
-    const nodes = nodesOf(mesh, target.key);
-    if (nodes.length === 0) {
+    const all = nodesOf(mesh, target.key);
+    const nodes = symmetry?.keys.has(target.key) === true ? all.filter((id) => !symmetry.onLineAhead(id)) : all;
+    if (all.length === 0) {
       unresolved.push(label);
       continue;
     }
@@ -114,44 +108,25 @@ function targetChecks(
   return { refusals, items };
 }
 
-/** Presence, not resolution: an orthotropic material (directional cte models) or one with several unpreferred candidates still expands. */
-const hasCte = (doc: CadDocument, group: string): boolean =>
-  (doc.materials[group]?.propertyModels ?? []).some((model) => model.property === 'cte' || model.property === 'thermalStrain');
-
-/** A temperature field that differs from the reference strains a material that expands; the integral has no thermal term. */
-function thermalRefusals(doc: CadDocument, analysis: AnalysisCase, model: PlaneModel): Refusal[] {
-  const setup = analysis.thermomech;
-  if (setup === undefined) return [];
-  if (!groupsOf(model).some((group) => hasCte(doc, group))) return [];
-  if (setup.field?.kind === 'uniform') {
-    const [value, reference] = [temperatureIn(setup.field.value, 'K'), temperatureIn(setup.referenceTemperature, 'K')];
-    if (value !== null && reference !== null && Math.abs(value - reference) <= TEMPERATURE_TOLERANCE * Math.max(1, Math.abs(reference)))
-      return [];
-  }
-  return [
-    {
-      code: 'FRC_THERMAL_IN_DOMAIN',
-      message:
-        'the analysis loads the plate with a temperature field other than a uniform one at the reference temperature, and its material expands: the thermal strain term of the domain integral is not implemented, so K is not valid; use a uniform field at the reference temperature or a method with thermal strain',
-    },
-  ];
-}
-
 /**
  * What acts in the rings used for K (2..n).
- * @invariant targets of the chosen load case, supports, contact pairs, displacement steps and thermal BCs are mapped through the mesh node sets (L_, C_, CP_, S_, B_, V_, K_); a ring is affected when q > 0 at one of its nodes
+ * @invariant targets of the chosen load case, supports, contact pairs, displacement steps and thermal BCs are mapped through the mesh node sets (L_, C_, CP_, S_, B_, V_, K_); a ring is affected when q > 0 at one of its nodes;
+ *   on a symmetric half-model the symmetry supports on the crack line ahead of the tip are the boundary condition of the integral and are not in-domain loads
+ * @failure a half-model whose edge ahead of the tip is not a symmetry condition, or mixedMode on a half-model -> FRC_SYMMETRY_UNSUPPORTED
  */
 export function domainChecks(
-  doc: CadDocument,
   analysis: AnalysisCase,
   mesh: FeMeshArtifact,
   model: PlaneModel,
-  tip: readonly [number, number],
+  line: CrackLine,
   rings: readonly RingResult[],
   caseName: string,
+  mixedMode: boolean,
+  thermal: ThermalStrain | null,
 ): DomainChecks {
-  const targets = targetChecks(analysis, mesh, model, tip, rings, caseName);
-  return { refusals: [...targets.refusals, ...thermalRefusals(doc, analysis, model)], items: targets.items };
+  const targets = targetChecks(analysis, mesh, model, line.tip, rings, caseName, line);
+  const half = symmetryRefusal(analysis, mesh, model, line, rings, mixedMode);
+  return { refusals: [...(half === null ? [] : [half]), ...targets.refusals], items: [...targets.items, ...(thermal?.items ?? [])] };
 }
 
 /** Refusal (FRC_ANALYSIS_TYPE_UNSUPPORTED) when the case is not a linear static solution: only static, thermo_static and nonlinear_static (small strain, no plasticity) qualify. */
