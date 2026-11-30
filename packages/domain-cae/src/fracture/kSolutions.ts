@@ -178,6 +178,10 @@ export function netYieldStress(geometry: SolvedGeometry, a: number, fty: number)
   return null;
 }
 
-/** K [MPa sqrt(m)] at crack size `a` for gross stress `sigma` [MPa]. */
+/** beta used for fracture checks: the through-crack beta, or for a surface crack the larger of the surface point (phi 0) and the deepest point (phi 90 deg). */
+export const governingBeta = (geometry: SolvedGeometry): number =>
+  geometry.kind === 'surface_semi_elliptical' ? Math.max(betaOf(geometry, 0), betaOf(geometry)) : betaOf(geometry);
+
+/** K [MPa sqrt(m)] at crack size `a` for gross stress `sigma` [MPa] (surface cracks: larger of phi 0 and 90 deg). */
 export const stressIntensityAt = (geometry: SolvedGeometry, a: number, sigma: number): number =>
-  betaOf(withSize(geometry, a)) * sigma * Math.sqrt(Math.PI * a);
+  governingBeta(withSize(geometry, a)) * sigma * Math.sqrt(Math.PI * a);

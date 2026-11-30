@@ -11,7 +11,7 @@ import { crackOf, growthCaseOf } from '../fatigue/store';
 import { item, REVIEW_NOTE, statusOfItems, type Item } from '../fatigue/items';
 import { refuseFracture } from './codes';
 import { criticalSizes, growthLife } from './integrate';
-import { betaOf, netYieldStress, sizeLimit, solvedGeometry, withSize } from './kSolutions';
+import { governingBeta, netYieldStress, sizeLimit, solvedGeometry, withSize } from './kSolutions';
 import { isFailure, resolveGrowth, type GrowthSetup } from './setup';
 import { appendAll } from '@lib/appendAll';
 
@@ -57,7 +57,7 @@ export const computeCrackGrowth = defineCommand({
   annotations: { readOnly: true },
   description:
     'Integrate crack growth of a case from aInitial to the first stop: aTarget, fracture (Kmax = Kc at the residual stress), net-section yield (needs Fty on the record) or the K-solution limit, ' +
-    'with the growth law of the case (blocks of stress cycles, adaptive Simpson in ln a; with a case retardation Wheeler cycle by cycle in the stored load order; a surface crack grows in depth a and half length c, same law at the deepest and surface points). Returns data { lifeCycles, lifeBlocks, stopReason fracture | net_section_yield | target | ' +
+    '(no surface-point closure correction) with the growth law of the case (blocks of stress cycles, adaptive Simpson in ln a; with a case retardation Wheeler cycle by cycle in the stored load order; a surface crack grows in depth a and half length c, same law at the deepest and surface points). Returns data { lifeCycles, lifeBlocks, stopReason fracture | net_section_yield | target | ' +
     'geometry_limit | runout | arrest | initial_critical, aFinalM, aCriticalM, aNetYieldM, curve[{ N cycles, aM, KmaxMPaSqrtM, cM (surface cracks) }] (samples points), cInitialM / cFinalM (surface cracks, else null), retardation, items[], unverified, reviewRequired }. ' +
     'Results are not approved: a qualified engineer must review. Example: centre crack, C 1e-11, m 3, 0-100 MPa, 1 -> 10 mm gives 776 634 cycles.',
   params: z.object({
@@ -84,6 +84,16 @@ export const computeCrackGrowth = defineCommand({
     if (life.stopReason === 'initial_critical')
       items.push(
         item('FRC_INITIAL_CRITICAL', 'fail', 'Kmax >= Kc (or net-section yield) at aInitial', 'smaller flaw or redesign', [params.caseId]),
+      );
+    if (setup.c0 !== null && life.aFinalM / setup.geometry.t > 0.8)
+      items.push(
+        item(
+          'FRC_K_SOLUTION_ACCURACY',
+          'warning',
+          'a/t > 0.8: the +-5 % accuracy of Newman-Raju is stated for a/t <= 0.8 only',
+          'treat as indicative',
+          [params.caseId],
+        ),
       );
     if (life.stopReason === 'runout') items.push(item('FRC_RUNOUT', 'info', 'no stop within 1e8 cycles', '', [params.caseId]));
     if (life.extrapolated)
@@ -191,7 +201,7 @@ export const computeResidualStrength = defineCommand({
     if (params.sizes === undefined) for (let i = 0; i < 20; i += 1) sizes.push(setup.a0 + ((limit - setup.a0) * i) / 19);
     const curve = sizes.map((a) => {
       const geometry = withSize(setup.geometry, a);
-      const sigmaK = setup.kc / (betaOf(geometry) * Math.sqrt(Math.PI * a));
+      const sigmaK = setup.kc / (governingBeta(geometry) * Math.sqrt(Math.PI * a));
       const ny = setup.fty === null ? null : netYieldStress(geometry, a, setup.fty);
       const residual = ny === null ? sigmaK : Math.min(sigmaK, ny);
       return {
@@ -213,6 +223,16 @@ export const computeResidualStrength = defineCommand({
           ? 'fracture'
           : 'geometry_limit';
     const items = unverifiedItem(setup);
+    if (setup.c0 !== null)
+      items.push(
+        item(
+          'FRC_NET_SECTION_NOT_CHECKED',
+          'info',
+          'surface crack: no ligament / net-section yield check is built',
+          'check the remaining ligament separately',
+          [params.caseId],
+        ),
+      );
     return report(
       doc,
       `compute_residual_strength ${params.caseId}: ${curve.length} size(s); at ${critical.stress} MPa a_crit (K = Kc) = ${critical.fracture === null ? 'none' : `${(critical.fracture * 1000).toPrecision(8)} mm`}, net-section yield at ${critical.netYield === null ? 'n/a' : `${(critical.netYield * 1000).toPrecision(8)} mm`}; governing ${governing}. ${REVIEW_NOTE}`,
@@ -223,6 +243,7 @@ export const computeResidualStrength = defineCommand({
         aCriticalM: critical.fracture,
         aNetYieldM: critical.netYield,
         aGoverningM: governingSize,
+        unverified: setup.unverifiedReasons.length > 0 || setup.c0 !== null,
         governing,
         items,
         reviewRequired: true,

@@ -172,4 +172,26 @@ describe('surface-crack growth in a and c (Newman-Raju, Paris)', () => {
     expect(relaxed['stopReason']).not.toBe('fracture');
     expect(relaxed['lifeCycles'] as number).toBeGreaterThan(peak['lifeCycles'] as number);
   });
+
+  it('residual strength of a surface crack uses the larger of the surface and deepest point (surface governs near a/c = 1), flags unverified and the ligament', () => {
+    const built = build({
+      geometry: { ...SURFACE, a: mm(2), c: mm(2) },
+      history: { data: { form: 'blocks', rows: [{ max: 100, min: 0, cycles: 1 }] } },
+      growth: { aInitial: mm(2), cInitial: mm(2) },
+    });
+    const result = data(execute(built.doc, 'compute_residual_strength', { caseId: built.caseId, sizes: [mm(2)] }));
+    const deepest = surfaceBeta(GEOMETRY, 0.002, 0.002, Math.PI / 2);
+    const surface = surfaceBeta(GEOMETRY, 0.002, 0.002, 0);
+    expect(surface).toBeGreaterThan(deepest);
+    const row = (result['curve'] as Array<{ sigmaKMPa: number }>)[0];
+    expect(relative(row?.sigmaKMPa ?? 0, 60 / (surface * Math.sqrt(Math.PI * 0.002)))).toBeLessThan(1e-9);
+    expect(result['unverified']).toBe(true);
+    expect((result['items'] as Array<{ code: string }>).map((entry) => entry.code)).toContain('FRC_NET_SECTION_NOT_CHECKED');
+  });
+
+  it('compute_crack_growth warns when a/t > 0.8 at the end', () => {
+    const built = surfaceCase({ aTarget: mm(9) });
+    const result = data(execute(built.doc, 'compute_crack_growth', { caseId: built.caseId }));
+    expect((result['items'] as Array<{ code: string }>).map((entry) => entry.code)).toContain('FRC_K_SOLUTION_ACCURACY');
+  });
 });
