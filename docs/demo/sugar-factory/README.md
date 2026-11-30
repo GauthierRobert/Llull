@@ -5,21 +5,29 @@ layout are assumptions of the author, and every result llull reports stays "revi
 
 ## Files
 
-| File                                    | What it builds                                                                                                                                |
-| --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `plant-1-equipment-steel.plan.json`     | Stage 1: catalogue and specs, equipment, structures, platforms, machinery detail (764 plan steps)                                             |
-| `plant-1b-conveyors.plan.json`          | Stage 1b, applied on the stage 1 document: the seven belt conveyors in detail (341 plan steps)                                                |
-| `plant-2-piping-pid.plan.json`          | Stage 2, applied on the stage 1b document: routed piping, supports, stress model, P&IDs (470 plan steps)                                      |
-| `plant-3-classification.plan.json`      | Stage 3, applied on the stage 2 document: plant hierarchy, classes and tags of the 46 equipment items (IFC4X3 classes)                        |
-| `plant-4-utilities.plan.json`           | Stage 4: cooling water, condensate and boiler feed water, liming and sulphitation; piping, supports, 3 P&IDs (336 steps)                      |
-| `plant-5-buildings-access.plan.json`    | Stage 5: substation and control room, workshop hall, ladders and roof landings, spiral stair, cable trays (113 steps)                         |
-| `plant-6-site-civil.plan.json`          | Stage 6: site context and CRS, survey surface, plant platform earthworks, roads, storm drainage, gate house (41 steps)                        |
-| `plant-7-review-deliverables.plan.json` | Stage 7: service colours, pipe markers, stress model, isometrics, cameras, viewpoints, review issues, deliverables (51 steps)                 |
-| `plant-8-finishes-site.plan.json`       | Stage 8: finishes (appearance rules), boiling-house cladding, site dressing, transformer yard, office, warehouse (170 steps)                  |
-| `plant-9-integrity.plan.json`           | Stage 9: E-301 platform headroom, gated ladder exits, end guard-rails, exhaust condensate return `CD-8001`, every line classified (169 steps) |
-| `MISSING_FEATURES.md`                   | What llull could not do while this plant was built, ranked, with the workaround used                                                          |
-| `bracket-fea.plan.json`                 | A welded platform bracket with a static analysis set-up (mesh and solve are separate commands, see below)                                     |
-| `bracket-topology.plan.json`            | A design space with a topology study for the same kind of bracket                                                                             |
+| File                                            | What it builds                                                                                                                                 |
+| ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `plant-1-equipment-steel.plan.json`             | Stage 1: catalogue and specs, equipment, structures, platforms, machinery detail (764 plan steps)                                              |
+| `plant-1b-conveyors.plan.json`                  | Stage 1b, applied on the stage 1 document: the seven belt conveyors in detail (341 plan steps)                                                 |
+| `plant-2-piping-pid.plan.json`                  | Stage 2, applied on the stage 1b document: routed piping, supports, stress model, P&IDs (470 plan steps)                                       |
+| `plant-3-classification.plan.json`              | Stage 3, applied on the stage 2 document: plant hierarchy, classes and tags of the 46 equipment items (IFC4X3 classes)                         |
+| `plant-4-utilities.plan.json`                   | Stage 4: cooling water, condensate and boiler feed water, liming and sulphitation; piping, supports, 3 P&IDs (336 steps)                       |
+| `plant-5-buildings-access.plan.json`            | Stage 5: substation and control room, workshop hall, ladders and roof landings, spiral stair, cable trays (113 steps)                          |
+| `plant-6-site-civil.plan.json`                  | Stage 6: site context and CRS, survey surface, plant platform earthworks, roads, storm drainage, gate house (41 steps)                         |
+| `plant-7-review-deliverables.plan.json`         | Stage 7: service colours, pipe markers, stress model, isometrics, cameras, viewpoints, review issues, deliverables (51 steps)                  |
+| `plant-8-finishes-site.plan.json`               | Stage 8: finishes (appearance rules), boiling-house cladding, site dressing, transformer yard, office, warehouse (170 steps)                   |
+| `plant-9-integrity.plan.json`                   | Stage 9: E-301 platform headroom, gated ladder exits, end guard-rails, exhaust condensate return `CD-8001`, every line classified (169 steps)  |
+| `plant-10-boiler-detail.plan.json`              | Stage 10: bagasse boiler `B-801` in detail: galleries, stair tower, drum fittings, firing front, hot air duct, ash conveyor, stack (373 steps) |
+| `plant-11-turbine-house.plan.json`              | Stage 11: turbine house over `TG-801` (portal frames, 20 t crane, open-sided cladding) and the turbo-alternator auxiliaries (120 steps)        |
+| `plant-12-cooling-tower-transformers.plan.json` | Stage 12: cooling tower `CT-901` and the transformer yard in detail (195 steps)                                                                |
+| `plant-13-visual-design.plan.json`              | Stage 13: presentation finish with the RV tools: textured materials, tree belts, emissive lights, sky, hero cameras, motion (169 steps)        |
+| `plant-14-cane-preparation.plan.json`           | Stage 14: cane knife sets with rotors and hoods, chain-slat feed tables, plated shredder chutes (166 steps)                                    |
+| `plant-15-machinery-detail.plan.json`           | Stage 15: shredder, dewatering mills, diffuser shafts and lifting drum, sulphur burner, filters, bagasse feeders, gate house (256 steps)       |
+| `plant-16-dryer-elevator-casings.plan.json`     | Stage 16: sugar dryer, bucket elevator and boiler casings in detail (118 steps)                                                                |
+| `plant-17-remaining-blocks.plan.json`           | Stage 17: diffuser hood and hydraulic drive, clarifier, cane trucks, weighbridge, warehouse, gearboxes (188 steps)                             |
+| `MISSING_FEATURES.md`                           | What llull could not do while this plant was built, ranked, with the workaround used                                                           |
+| `bracket-fea.plan.json`                         | A welded platform bracket with a static analysis set-up (mesh and solve are separate commands, see below)                                      |
+| `bracket-topology.plan.json`                    | A design space with a topology study for the same kind of bracket                                                                              |
 
 To evaluate llull on this model with real engineers, use the pilot kit: [`PILOT.md`](PILOT.md).
 
@@ -35,7 +43,15 @@ node server/bin/llull.cjs run docs/demo/sugar-factory/plant-5-buildings-access.p
 node server/bin/llull.cjs run docs/demo/sugar-factory/plant-6-site-civil.plan.json --doc sugar.llull.json
 node server/bin/llull.cjs run docs/demo/sugar-factory/plant-7-review-deliverables.plan.json --doc sugar.llull.json
 node server/bin/llull.cjs run docs/demo/sugar-factory/plant-8-finishes-site.plan.json --doc sugar.llull.json  # finishes and site dressing for render_realistic
-node server/bin/llull.cjs run docs/demo/sugar-factory/plant-9-integrity.plan.json --doc sugar.llull.json  # all stages: about 2 min
+node server/bin/llull.cjs run docs/demo/sugar-factory/plant-9-integrity.plan.json --doc sugar.llull.json
+node server/bin/llull.cjs run docs/demo/sugar-factory/plant-10-boiler-detail.plan.json --doc sugar.llull.json
+node server/bin/llull.cjs run docs/demo/sugar-factory/plant-11-turbine-house.plan.json --doc sugar.llull.json
+node server/bin/llull.cjs run docs/demo/sugar-factory/plant-12-cooling-tower-transformers.plan.json --doc sugar.llull.json
+node server/bin/llull.cjs run docs/demo/sugar-factory/plant-13-visual-design.plan.json --doc sugar.llull.json
+node server/bin/llull.cjs run docs/demo/sugar-factory/plant-14-cane-preparation.plan.json --doc sugar.llull.json
+node server/bin/llull.cjs run docs/demo/sugar-factory/plant-15-machinery-detail.plan.json --doc sugar.llull.json
+node server/bin/llull.cjs run docs/demo/sugar-factory/plant-16-dryer-elevator-casings.plan.json --doc sugar.llull.json
+node server/bin/llull.cjs run docs/demo/sugar-factory/plant-17-remaining-blocks.plan.json --doc sugar.llull.json  # all stages: about 3 min
 node server/bin/llull.cjs check_clashes --doc sugar.llull.json
 node server/bin/llull.cjs check_steel_members --doc sugar.llull.json
 node server/bin/llull.cjs check_pid --doc sugar.llull.json
@@ -51,6 +67,12 @@ node server/bin/llull.cjs export_landxml --save site.xml --doc sugar.llull.json
 node server/bin/llull.cjs export_handover profile=generic --save handover --doc sugar.llull.json
 node server/bin/llull.cjs estimate_cost --doc sugar.llull.json
 node server/bin/llull.cjs render_view viewpointId=vp-5 width=1400 height=900 --save cooling-water.png --doc sugar.llull.json
+# path-traced pictures (llull-compute: cargo build --release -p llull-compute in solver/, about 3 min; LLULL_NATIVE_DIR=solver/target/release)
+node server/bin/llull.cjs find_entities kind=camera --doc sugar.llull.json   # CAM-05 .. CAM-09 are the stage 13 hero cameras
+node server/bin/llull.cjs render_realistic camera=<CAM-05 id> width=1920 height=1200 samples=128 denoise=true --save boiler.png --doc sugar.llull.json
+node server/bin/llull.cjs render_realistic viewpointId=vp-3 width=1920 height=1200 samples=128 denoise=true --save overall.png --doc sugar.llull.json
+# the keyframed fans and crane (12 s): review sheet first, then the film
+node server/bin/llull.cjs render_animation 'source={"kind":"keyframes","duration":12}' 'camera={"cameraId":"<CAM-07 id>"}' format=frames 'sheet={"every":6}' --save review/ --doc sugar.llull.json
 ```
 
 The bracket analysis needs the native mesher (`llull-mesh`, `LLULL_NATIVE_DIR`) and CalculiX (`LLULL_CCX`):
@@ -141,6 +163,92 @@ node server/bin/llull.cjs render_fea_results analysisId=an-15.1 field=von_mises 
   and 8 of the 9 plain pipe runs are plant objects of the class `SugarProcessLine` with resolved from / to ends. Stage 4 now removes the
   stage 1 barometric leg `PL6`, which its seal-tank leg replaces (they were duplicated).
 
+- Boiler in detail (stage 10, applied last): the stage 1 gallery and stair-tower blocks of `B-801` are replaced by five steel
+  galleries on the south wall (+7.2 to +21.6 m; HEB220 columns outside the decks, IPE270 / IPE200 framing, 19-W-4 gratings,
+  guard-rails, X-bracing) and a braced stair tower of switchback steel stairs (36 + 4 x 18 risers of 200 mm, half landings);
+  elliptical drum heads with a manway, drum hangers, two gauge glasses, drum and superheater safety valves with discharge stacks and
+  silencers, the superheater outlet header with its start-up vent; wall outlet headers and riser tubes on the roof, downcomer
+  connections and bottom headers; on the firing front four bagasse chutes and pneumatic spreaders, five overfire-air ports, the
+  travelling-grate drive and ash discharge hopper, peep holes; casing doors at every gallery, rotary sootblowers on the boiler bank;
+  a hot air duct from the air heater to the spreaders and OFA ports; a submerged ash drag conveyor under the economiser hoppers with
+  its incline, drive and ash skip; on the stack a foundation plinth, a caged ladder, a railed sampling platform at +45 m,
+  obstruction marking bands, aviation lights and lightning rods.
+
+- Turbine house (stage 11): a 25 x 15 m portal-frame hall over `TG-801` on its own level "Turbine house" (HEA600 / IPE550
+  frames sized with `design_portal_frames`, footings with `design_footings`, a 20 t crane runway), clad the tropical way: roof
+  with roof lights and a ridge ventilator, walls from +6.0 m to the eaves with louvres, open below; the crane bridge, trolley and
+  hook parked over the alternator. Turbo-alternator auxiliaries: lube oil pumps and duplex filter on the console, a second oil
+  cooler, oil supply and drain headers to the bearings, an emergency rundown tank on posts, the governor actuator,
+  trip-and-throttle handwheel, casing lagging bands and drains, the gland steam condenser and exhauster, the alternator line-side
+  and neutral cubicles with the bus duct and a cable trench, a walkway with handrail on the base frame.
+
+- Cooling tower and transformer yard (stage 12): the solid fan stacks of `CT-901` become flared velocity-recovery stacks
+  (`revolve_profile`, open at the top) with stiffener rings, an eight-blade fan, hub and drive shaft in each cell; FRP casing ribs on
+  all four faces, louvre blades on both air inlets, a concrete basin wall with the outlet sump, the hot water distribution header with
+  its cell valves. The two stage 8 step-up transformer blocks become `TR-01` / `TR-02`: tank with stiffeners on a rail skid, radiator
+  banks with headers and fans, conservator with Buchholz relay and breather, porcelain HV bushings with sheds and LV bushings, LV
+  cable box, marshalling cabinet and on-load tap changer; oil bunds with gravel, a concrete fire wall between them, 33 kV line
+  gantries with insulator strings and conductors, the yard fence with a double gate and a danger sign.
+
+- Visual design (stage 13, applied last; RV-M1 to RV-M8): seven tileable procedural textures (grass, concrete, asphalt, gravel,
+  bagasse, cut cane, foliage; 256 px JPEG, inline `import_texture`) on materials made with `set_material_appearance` and assigned to
+  the site ground, plant and cane-yard paving, roads, transformer bunds, bagasse and cane piles; grassland to the horizon; emissive
+  `LED luminaire` heads on the ring-road lighting and red obstruction lights on the stack; a clearer sky (turbidity 2.2) and a warm,
+  soft-edged sun; appearance rules for the boiler casing (aluminium cladding), the turbine base frame, the terrain and the earthworks,
+  ordered before the generic equipment rule; the survey contours, daylight lines, road centre / station lines, annotation text and the
+  structural grid hidden for presentation (`update_layer`, show them again for engineering); three tree species (acacia, eucalyptus,
+  shrub) as components scattered by `scatter_on_surface` (seeds 801-803, 550 members in 9 instance arrays) on 45 planted verges that
+  follow the survey surface round the platform; five hero cameras with depth of field and their viewpoints (`CAM-05` boiler and stack,
+  `CAM-06` turbine house at eye level, `CAM-07` cooling tower deck, `CAM-08` transformer yard, `CAM-09` aerial with the tree belts);
+  keyframed motion over 12 s: both cooling-tower fan rotors turning (three turns each, opposite senses) and the turbine house crane
+  travelling 9 m and back. Stage 13 changes no engineering object: every check below is unchanged by it.
+
+- Cane preparation (stage 14): the two solid drums over the cane carrier become knife sets `KN-101` (leveller) and `KN-102`
+  (heavy duty): a rotor shaft with twelve hubs and four knives each on a spiral, a half-shell hood (`revolve_profile`) with end
+  plates and side skirts down to the cane mat, bearing pedestals, coupling guard and a 1.2 MW drive motor on a bracket. The two flat
+  green feed tables become chain-slat tables `FT-101` / `FT-102`: steel deck, side skirts, six chain strands with drag bars, head and
+  tail shafts with sprockets, a gearbox and motor on the head shaft, stringers, posts under both ends and a chain guard. The two green
+  shredder blocks become plated feed and discharge chutes with stiffener frames and an inspection door.
+
+- Machinery detail (stage 15): the remaining stage 1 / 4 placeholder blocks are rebuilt.
+  - Shredder `SH-101`: the red drum becomes a ribbed lower casing and a half-shell hood with stiffener rings, end plates, opening
+    cylinders and an access door; rotor shaft on bearing pedestals, coupling guards, a finned gearbox and a 3 MW drive turbine with
+    its steam chest, steam inlet and exhaust, on the drive platform.
+  - Dewatering mills `ML-101` / `ML-102`: the red rolls become grooved roll shells (`revolve_profile`), with crown wheels
+    (`add_spur_gear`) on the drive side, grooved pressure-feeder rolls, plated Donnelly chutes with stiffener frames, juice trays
+    and trash plates.
+  - Diffuser `DF-101`: the solid head and tail drums become shafts with four sprockets and bearings; the red lifting drum becomes
+    a grey drum with twelve lifter bars, end rings, shaft, bearings, coupling guard and gear drive.
+  - Sulphur burner `SB-251`: horizontal combustion chamber on saddles, sulphur melter, combustion air blower and gas outlet.
+  - Rotary vacuum filters `RVF-161` / `RVF-162`: drum segment bars, end rings, vacuum valve heads with vacuum pipes, wash pipes
+    and cake chutes.
+  - `B-801` front: the green feed hopper and feeders become a tapered, ribbed hopper and four rotary feeders with gear motors; the
+    green `CV-104` head chute becomes a grey plated chute.
+  - Gate house roof, windows and door; office entrance canopy, doors and rooftop units.
+
+- Dryer, elevator and boiler casings (stage 16).
+  - Sugar dryer `DR-701`: drum end seals and bands, shell doors, hood stiffeners, the wet sugar feed chute, the exhaust air duct to
+    the dust cyclone, the cyclone on its legs with its dust return valve, the exhaust fan and stack; aluminium cladding finish.
+  - Bucket elevator `EL-701`: the single casing block becomes a boot with take-ups, separate up and down legs with flanged joints,
+    a head with a curved hood, a head drive on a railed platform, the discharge spout into the `CV-702` gallery and a caged ladder
+    with rest landings.
+  - Boiler `B-801` casings: vertical stiffeners on the furnace, boiler bank and air heater faces, buckstays, inspection doors,
+    an air heater ash hopper with its rotary valve, fabric expansion joints at the four duct connections, aluminium cladding on
+    the bank, air heater and flue ducts.
+
+- Remaining blocks (stage 17).
+  - Diffuser `DF-101`: the yellow slab roof becomes a stainless hood of fourteen gabled sections with seam ribs, eave beams,
+    lifting lugs, a ridge and four vapour vents; the casing stiffeners take the casing colour. The blue drive block becomes a
+    hydraulic torque motor on the head shaft with its torque arm and a power unit on the deck (two motor-pump sets,
+    accumulators, control cabinet, hoses).
+  - Clarifier `CL-150`: railings on the rake-drive bridge instead of yellow plates, an overflow launder ring and outlet, painted
+    grey-green.
+  - Cane trucks: cab-over cabs with bumper, grille, lights, mirrors, roof cap, fuel tank and exhaust stack.
+  - Weighbridge `WB-001`: approach ramps, kerb rails, deck seams and a display.
+  - Bagged sugar warehouse: cladding ribs on all walls, a window band, gutters and downpipes, canopies and dock bumpers at the
+    three doors.
+  - Mill and turbo-alternator gearboxes: cooling fins, split-line flange, lifting lugs.
+
 ## State of the checks (as built by the plan)
 
 | Check                    | Result                                                                                                                                               |
@@ -153,7 +261,7 @@ node server/bin/llull.cjs render_fea_results analysisId=an-15.1 field=von_mises 
 | `check_pid_3d`           | pass: 149 items matched (63 equipment, 86 lines), nothing unmatched on either side                                                                   |
 | `check_access`           | 1 fail: the `T-601` landing is reached by a spiral stair, which the access graph does not count as egress (6 fails before stage 5, 2 before stage 9) |
 | `check_drainage_network` | 11 of 11 pipes pass at 100 mm/h, no surcharge, no flooding                                                                                           |
-| `check_portal_frames`    | boiling house and workshop: all OK (max 0.98)                                                                                                        |
+| `check_portal_frames`    | boiling house and workshop: all OK (max 0.98); turbine house (`levelId` of its level, qp 0.6): all OK (max 0.87)                                     |
 | `check_equipment`        | 51 items, 0 fails, warnings (unsourced vendor values)                                                                                                |
 | `check_plant_data`       | 0 fails (148 objects: equipment and lines); warnings: unverified design pressures, `SO2-2541-150` unclassified                                       |
 | `check_review`           | 5 open issues, 7 viewpoints                                                                                                                          |
@@ -164,12 +272,12 @@ node server/bin/llull.cjs render_fea_results analysisId=an-15.1 field=von_mises 
   values were compared with the sourced tables of `docs/plant/*/validation/data` and are equal; the others have no
   sourced reference in the repository and stay unverified. The Class 600 NPS 10 flange of `SUGHP` equals the sourced ASME B16.5
   table (outside diameter, thickness, bolt circle, bolting, raised face); its hub length and gasket have no sourced reference. Replace it with the project catalogue before using any quantity or dimension.
-- Boiler, turbo-alternator, mills, conveyors, dryer, clarifier and filters are assemblies of plain solids for layout and
+- Boiler (stage 10 included), turbo-alternator, mills, conveyors, dryer, clarifier and filters are assemblies of plain solids for layout and
   presentation: no mechanical design, and they are not tagged equipment (only the furnace `B-801` and the turbine base frame
   `TG-801` are). The vapour ducts are simple DN600 pipe runs without fittings.
 - The support posts and brackets are placed to satisfy the span table; they are not designed members.
 - The crystalliser and the silo are equipment only (massecuite and sugar handling are not piping). Bagasse handling is not modelled.
 - Stage 4 to 7 sizes, flows, pressures, rates, the site location and the survey are assumptions of the demo author. The HP feed
-  water lines are plain pipe runs (no Class 600 rows below NPS 10 in the demo catalogue); the cooling tower, sulphur burner and
+  water lines are plain pipe runs (no Class 600 rows below NPS 10 in the demo catalogue); the cooling tower (a casing envelope with plain-solid detail from stage 12), sulphur burner and
   agitators are layout blocks. Isometrics are defined, not issued (issue needs a human signature in the desktop app).
 - What llull could not do on this plant is listed in [`MISSING_FEATURES.md`](MISSING_FEATURES.md).
