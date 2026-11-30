@@ -42,6 +42,7 @@ const baseline = readJson<{ entries: BaselineEntry[] }>('fallback_scan_baseline.
 /** Patterns of an engineering fallback (TR-INT-14): a numeric `??` / `||` default, a nearest / last-row lookup, a destructuring default. */
 const PATTERNS: ReadonlyArray<RegExp> = [
   /\?\?\s*-?\d/,
+  /\?\?\s*DEFAULT_(?:GROUND_FRICTION|ROLLING_RESISTANCE)\b/,
   /\|\|\s*-?\d/,
   /\)\s*\?\?\s*\w+\[\w+\.length\s*-\s*1\]/,
   /Math\.abs\([^)]*\)\s*<\s*Math\.abs\(/,

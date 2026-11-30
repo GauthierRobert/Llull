@@ -86,7 +86,14 @@ describe('sitlCli', () => {
 
   it('rejects a malformed --wind-ned', async () => {
     const doc = docOf('quad2.llull.json', quadDrone());
-    for (const flag of ['--wind-ned=1,2', '--wind-ned=a,b,c', '--wind-ned=1,,3', '--slope-deg=95', '--ground-friction=-1'])
+    for (const flag of [
+      '--wind-ned=1,2',
+      '--wind-ned=a,b,c',
+      '--wind-ned=1,,3',
+      '--slope-deg=95',
+      '--downhill-deg=30',
+      '--ground-friction=-1',
+    ])
       await expect(sitlCli(parseArgv(['sitl', 'ardupilot', '--max-rpm=8000', flag]), doc, io)).rejects.toBeInstanceOf(SitlUsageError);
   });
 

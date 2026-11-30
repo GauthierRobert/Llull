@@ -3,6 +3,7 @@
 import { defineCommand, z } from '@core/commands/schema';
 import { codedRejection, failer, report } from '@core/commands/noop';
 import { isCalm } from '../flight/wind';
+import { DEFAULT_GROUND_FRICTION, DEFAULT_ROLLING_RESISTANCE } from '../flight/sitl/groundContact';
 import { compileSitlVehicle, hoverPwm, type SitlVehicleOptions } from '../flight/sitl/sitlVehicle';
 
 /** Default UDP port of ArduPilot's JSON physics backend (the SITL sends to it). */
@@ -10,18 +11,18 @@ const ARDUPILOT_JSON_PORT = 9002;
 
 /**
  * @affects nothing — read-only; data { autopilot, port, command, body, massKg, rotors[], hoverPwm[], battery[], wind, ground }
- * @invariant deterministic; the vehicle is the one the host bridge (`llull sitl ardupilot`) flies: same compile, same hover trim; opens no socket
+ * @invariant deterministic; the vehicle is the one the host bridge (`llull sitl ardupilot`) flies: same compile (null kernel, as the host bridge: mesh mass properties), same hover trim; opens no socket
  * @failure unknown scenario / body / rotor, no rotors, no maximum rotor speed, singular inertia -> no-op with the reason; `px4` -> FLT_SITL_TOOL_MISSING (not built)
  */
 export const sitlBridgeCommand = defineCommand({
   name: 'sitl_bridge',
-  annotations: { kernelOptional: true, readsMeshTriangles: true, readOnly: true },
+  annotations: { readOnly: true },
   description:
     'Validate and report the software-in-the-loop set-up of the flight vehicle (13 FLT, FR-FLT-11): which body and rotors ArduPilot would drive as servo outputs 1..N, ' +
     'the maximum rotor speed behind PWM 2000, the hover PWM per output, whether the battery / powertrain sag, the scenario wind and the ground are modelled, and the CLI line that runs it. ' +
     'It opens no socket and records nothing (the transport is a host process, never a command side effect): run the printed `llull sitl ardupilot` line, then ' +
     'sim_vehicle.py -v ArduCopter --model JSON. Only `ardupilot_json` is built; `px4` is refused with FLT_SITL_TOOL_MISSING. ' +
-    'data: autopilot, port, command, body, massKg, rotors[] { output, id, maxRpm, hoverPwm }, battery[] { powertrain, battery, rotorIds }, wind { calm, steadyWorld, gusts, turbulence }, ground { friction, rolling } (defaults of the bridge, flags override).',
+    'data: autopilot, port, command, body, massKg, rotors[] { output, id, maxRpm, hoverPwm }, battery[] { powertrain, battery, rotorIds }, wind { calm, steadyWorld, gusts, turbulence }, ground { friction, rolling } (defaults of the bridge, flags override). Mass properties come from the mesh (no kernel), exactly as `llull sitl ardupilot` flies.',
   params: z.object({
     autopilot: z
       .enum(['ardupilot_json', 'px4'])
@@ -42,7 +43,7 @@ export const sitlBridgeCommand = defineCommand({
       .optional()
       .describe('rev/min at PWM 2000. Default: the flight controller maxRpm, else the rotor rpm.'),
   }),
-  run: (doc, params, ctx): ReturnType<typeof report> => {
+  run: (doc, params): ReturnType<typeof report> => {
     if (params.autopilot === 'px4')
       return codedRejection(
         doc,
@@ -57,7 +58,7 @@ export const sitlBridgeCommand = defineCommand({
       ...(params.rotors === undefined ? {} : { rotorIds: params.rotors }),
       ...(params.maxRpm === undefined ? {} : { maxRpm: params.maxRpm }),
     };
-    const vehicle = compileSitlVehicle(doc, options, ctx?.kernel ?? null);
+    const vehicle = compileSitlVehicle(doc, options, null);
     if ('error' in vehicle) return failer(doc, 'sitl_bridge')(vehicle.error);
     const trim = hoverPwm(vehicle);
     const port = params.port ?? ARDUPILOT_JSON_PORT;
@@ -93,7 +94,7 @@ export const sitlBridgeCommand = defineCommand({
         gusts: vehicle.wind.gusts.length,
         turbulence: turbulence === undefined ? null : { model: turbulence.model ?? 'dryden', seed: turbulence.seed },
       },
-      ground: { friction: 0.6, rolling: 0.02 },
+      ground: { friction: DEFAULT_GROUND_FRICTION, rolling: DEFAULT_ROLLING_RESISTANCE },
     };
     return report(
       doc,

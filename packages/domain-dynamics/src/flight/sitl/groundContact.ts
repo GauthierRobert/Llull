@@ -15,8 +15,8 @@ export const CONTACT_TOLERANCE_M = 1e-9;
 /** Default Coulomb coefficient: rubber or plastic skids on dry concrete or asphalt (Engineering Toolbox, 0.5 to 0.8). */
 export const DEFAULT_GROUND_FRICTION = 0.6;
 
-/** Default rolling-resistance coefficient: small pneumatic wheels on hard ground (0.01 to 0.03). */
-export const DEFAULT_ROLLING_RESISTANCE = 0.02;
+/** Default rolling resistance: none (a skid vehicle); small pneumatic wheels on hard ground are 0.01 to 0.03. */
+export const DEFAULT_ROLLING_RESISTANCE = 0;
 
 export interface GroundPlane {
   /** A point of the plane, world m. */
@@ -46,7 +46,8 @@ export const heightAbove = (plane: GroundPlane, position: Vec3): number => dot3(
 /**
  * The state after a step of `h` seconds that went through (or onto) the plane: the position is put back on it, the velocity into it is removed
  * and the tangential velocity loses the friction impulse of the support force (`supportAccel`, m/s² along the normal) over the step plus that of
- * the impact (the speed into the plane at the start of the step). `frictionCoefficient` is μ + C_rr. A body that was on the plane and ends the step
+ * the impact (the speed into the plane at the start of the step). One Coulomb coefficient μ (static = kinetic) decides whether a body at rest is held
+ * and decelerates a sliding one; `rollingResistance` C_rr is an extra deceleration C_rr · support of a body already moving (it never holds one). A body that was on the plane and ends the step
  * with no slide is held where it was (static friction: no creep from the tangential step the free motion took).
  */
 export function resolveContact(
@@ -54,16 +55,22 @@ export function resolveContact(
   before: BodyState,
   after: BodyState,
   supportAccel: number,
-  frictionCoefficient: number,
+  friction: number,
+  rollingResistance: number,
   h: number,
 ): BodyState {
   const n = plane.normal;
   const normalSpeed = dot3(after.velocity, n);
   const tangential = sub3(after.velocity, scale3(n, normalSpeed));
-  const budget = frictionCoefficient * (supportAccel * h + Math.max(0, -dot3(before.velocity, n)));
+  const load = supportAccel * h + Math.max(0, -dot3(before.velocity, n));
   const speed = Math.hypot(tangential[0], tangential[1], tangential[2]);
-  const stuck = speed <= budget;
-  const slide = stuck ? ([0, 0, 0] as Vec3) : scale3(tangential, 1 - budget / speed);
+  const stuck = speed <= friction * load;
+  // rolling resistance only slows a body that was already moving: it takes at most the speed it had before the step
+  const priorNormal = dot3(before.velocity, n);
+  const [px, py, pz] = sub3(before.velocity, scale3(n, priorNormal));
+  const prior = Math.hypot(px, py, pz);
+  const rolled = Math.min(rollingResistance * load, prior);
+  const slide = stuck ? ([0, 0, 0] as Vec3) : scale3(tangential, Math.max(0, 1 - (friction * load + rolled) / speed));
   const held = stuck && heightAbove(plane, before.position) <= CONTACT_TOLERANCE_M;
   const anchor = held ? before.position : after.position;
   return {

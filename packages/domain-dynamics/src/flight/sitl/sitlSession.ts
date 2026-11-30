@@ -9,7 +9,8 @@ import type { Vec3 } from '@core/model/vectors';
 import { add3, dot3, scale3 } from '@lib/vec3';
 import { rotateInverse } from '../frames';
 import { bodyDragForce, rotorOutput } from '../rotorLaw';
-import { airRelative, isCalm, windSource } from '../wind';
+import { airRelative, isCalm } from '../wind';
+import { sessionWind } from './sitlWind';
 import {
   CONTACT_TOLERANCE_M,
   DEFAULT_GROUND_FRICTION,
@@ -25,7 +26,7 @@ import { bodyToFrd, eulerFromNedQuaternion, nedFrame } from './sitlFrames';
 import { createSitlPower } from './sitlPower';
 import { rpmOfPwm, type SitlVehicle } from './sitlVehicle';
 
-/** s: the turbulence realised for a session (the longest the turbulence generator makes; the wind holds its last sample after). */
+/** s: one realised turbulence segment (the longest the generator makes); later time starts a new seeded segment. */
 const WIND_HORIZON_S = 600;
 
 export interface SitlSessionOptions {
@@ -37,7 +38,7 @@ export interface SitlSessionOptions {
   readonly groundSlope?: GroundSlope;
   /** Coulomb friction coefficient of the ground. Default DEFAULT_GROUND_FRICTION. */
   readonly groundFriction?: number;
-  /** Rolling-resistance coefficient (adds to the friction that resists sliding). Default DEFAULT_ROLLING_RESISTANCE. */
+  /** Rolling-resistance coefficient: extra deceleration C_rr · support while the vehicle moves (never holds it). Default DEFAULT_ROLLING_RESISTANCE. */
   readonly rollingResistance?: number;
   /** s: first-order lag of the rotor speed behind the PWM command; 0 = instant. Default 0.02. */
   readonly motorTimeConstantS?: number;
@@ -61,13 +62,14 @@ export function createSitlSession(vehicle: SitlVehicle, options: SitlSessionOpti
   const attitudeKind = options.attitude ?? 'euler';
   const ground = options.groundAltitudeM === undefined ? vehicle.start[2] : options.groundAltitudeM;
   const plane = ground === null ? null : groundPlane(vehicle.start, ground, options.groundSlope);
-  const resistance = (options.groundFriction ?? DEFAULT_GROUND_FRICTION) + (options.rollingResistance ?? DEFAULT_ROLLING_RESISTANCE);
+  const friction = options.groundFriction ?? DEFAULT_GROUND_FRICTION;
+  const rolling = options.rollingResistance ?? DEFAULT_ROLLING_RESISTANCE;
   const tau = options.motorTimeConstantS ?? 0.02;
   const maxSubstep = options.maxSubstepS ?? 0.001;
   const ned = nedFrame(vehicle.northAngleDeg);
   const body = { massKg: vehicle.massKg, inertia: vehicle.inertia, gravity: vehicle.gravity };
   const windy = !isCalm(vehicle.wind);
-  const wind = windSource(vehicle.wind, WIND_HORIZON_S);
+  const wind = sessionWind(vehicle.wind, WIND_HORIZON_S);
   const power = createSitlPower(vehicle.power);
   let state = initialState(vehicle);
   let rpm: number[] = [];
@@ -111,7 +113,7 @@ export function createSitlSession(vehicle: SitlVehicle, options: SitlSessionOpti
     }
     const supportAccel = Math.max(0, -dot3(free, plane.normal));
     const before = state;
-    state = resolveContact(plane, before, next, supportAccel, resistance, h);
+    state = resolveContact(plane, before, next, supportAccel, friction, rolling, h);
     // the accelerometer reads the acceleration minus gravity: -g when held, the sliding deceleration when rubbing
     specific =
       supportAccel > 0
@@ -130,8 +132,8 @@ export function createSitlSession(vehicle: SitlVehicle, options: SitlSessionOpti
       air = windy ? wind(time + k * h) : air;
       rpm = rpm.map((value, i) => value + ((target[i] ?? 0) - value) * blend);
       const speeds = power.limit(rpm, torqueOf(state));
+      power.step(speeds, torqueOf(state), time + k * h, h);
       substep(h, speeds);
-      power.step(speeds, torqueOf(state), time + (k + 1) * h, h);
     }
     time += dt;
   }

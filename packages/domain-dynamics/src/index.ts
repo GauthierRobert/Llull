@@ -14,4 +14,6 @@ export { type XySeries } from './sim/driveCharts';
 
 // ArduPilot JSON SITL bridge: lock-step vehicle session over the flight laws (the UDP loop is the server's)
 export { compileSitlVehicle, hoverPwm, type SitlVehicle, type SitlVehicleOptions } from './flight/sitl/sitlVehicle';
+export { isCalm } from './flight/wind';
+export { DEFAULT_GROUND_FRICTION, DEFAULT_ROLLING_RESISTANCE } from './flight/sitl/groundContact';
 export { createSitlSession, type SitlSession, type SitlSessionOptions } from './flight/sitl/sitlSession';

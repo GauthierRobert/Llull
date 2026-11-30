@@ -51,14 +51,18 @@ same replies. With any wind the reply carries `"velocity_wind":[N,E,D]` (JSON ba
 ## Ground friction (FLT-M6b)
 
 The ground is a plane through the start point (flat, or `--slope-deg D --downhill-deg A`: descending towards the world direction A degrees counter-clockwise from +X). The
-vehicle touches it at its centre of mass. Coulomb friction mu (`--ground-friction`, default 0.6) plus rolling resistance C_rr (`--rolling`, default 0.02) act on the support force:
-a vehicle at rest is held while the pull along the plane stays under (mu + C_rr) times the support (tan slope < mu + C_rr on a slope), above it slides with
-a = g (sin - (mu + C_rr) cos); a landing at speed loses mu times its impact speed off its slide. Rotation is stopped on contact. No tipping or wheel geometry.
+vehicle touches it at its centre of mass. One Coulomb coefficient mu (`--ground-friction`, default 0.6, static = kinetic) acts on the support force: a vehicle at rest is held
+while the pull along the plane stays under mu times the support (tan slope < mu on a slope), above it slides with a = g (sin - mu cos); a landing at speed loses mu times its impact
+speed off its slide. `--rolling C` (default 0, a skid vehicle) is an extra deceleration C_rr times the support while the vehicle moves; it never holds it. Rotation is stopped on contact.
+No tipping or wheel geometry. `--downhill-deg` needs `--slope-deg`.
+
+Turbulence is realised in 600 s segments: segment k uses seed + k, so a session of any length is deterministic and never repeats; the field restarts independently at each boundary.
+The reply sends no `airspeed` (copter frames only; a fixed-wing frame would need it). `velocity` is written before `velocity_wind` because ArduPilot finds keys with a substring search.
 
 ## The `sitl_bridge` command
 
 `sitl_bridge autopilot=ardupilot_json [port scenario body rotors maxRpm]` is a read-only registry command (the spec's host-transport rule: no socket, no side effect). It compiles the
-same vehicle the bridge flies and reports servo mapping, max rpm, hover PWM, battery feeds, wind, and the `llull sitl ardupilot` line to run. `px4` is refused with `FLT_SITL_TOOL_MISSING`.
+same vehicle the bridge flies (null kernel, mesh mass properties, exactly as the CLI) and reports servo mapping, max rpm, hover PWM, battery feeds, wind, and the `llull sitl ardupilot` line to run. `px4` is refused with `FLT_SITL_TOOL_MISSING`.
 The spec called it mutating ("records session"); no flight-run record exists yet (`record_flight_run` is unbuilt), so nothing is recorded: revisit with the PX4 half.
 
 ## Owner check against real ArduPilot (VIS-HUMAN style, not run in CI)

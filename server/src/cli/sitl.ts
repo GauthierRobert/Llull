@@ -3,7 +3,15 @@
  * [--ground-friction MU] [--rolling C] [--slope-deg D [--downhill-deg D]] [--wind-ned N,E,D] [--quaternion] [--frames N] [--idle-s S] [--start-s S]`: run the flight model of a document as the physics side of ArduPilot's JSON SITL
  * backend (13 FLT M6). Blocks until ArduPilot stops sending (or the frame / timeout limits).
  */
-import { compileSitlVehicle, createSitlSession, hoverPwm, type SitlVehicleOptions } from '@dynamics/index';
+import {
+  compileSitlVehicle,
+  createSitlSession,
+  DEFAULT_GROUND_FRICTION,
+  DEFAULT_ROLLING_RESISTANCE,
+  hoverPwm,
+  isCalm,
+  type SitlVehicleOptions,
+} from '@dynamics/index';
 import type { Vec3 } from '@core/model/vectors';
 import { readDocumentFile } from '../documentFile';
 import { startSitlBridge } from '../flight/sitlBridge';
@@ -77,6 +85,7 @@ export async function sitlCli(args: ParsedArgv, docPath: string, io: SitlIo): Pr
   const rolling = numberFlag(args, 'rolling', { min: 0 });
   const slopeDeg = numberFlag(args, 'slope-deg', { min: 0, max: 89 });
   const downhillDeg = numberFlag(args, 'downhill-deg');
+  if (downhillDeg !== undefined && slopeDeg === undefined) throw new SitlUsageError('--downhill-deg needs --slope-deg.');
   const session = createSitlSession(vehicle, {
     ...(friction === undefined ? {} : { groundFriction: friction }),
     ...(rolling === undefined ? {} : { rollingResistance: rolling }),
@@ -97,7 +106,11 @@ export async function sitlCli(args: ParsedArgv, docPath: string, io: SitlIo): Pr
   const trim = hoverPwm(vehicle);
   io.stdout(
     `llull sitl: body '${vehicle.bodyId}', ${vehicle.rotors.length} rotors (${vehicle.rotors.map((r) => r.rotor.id).join(', ')} = servo outputs 1..${vehicle.rotors.length}), ` +
-      `listening on 127.0.0.1:${bridge.port}; hover PWM ${trim === null ? 'n/a' : trim.map((p) => Math.round(p)).join(', ')}`,
+      `listening on 127.0.0.1:${bridge.port}; hover PWM ${trim === null ? 'n/a' : trim.map((p) => Math.round(p)).join(', ')}; ` +
+      `ground mu ${friction ?? DEFAULT_GROUND_FRICTION}, rolling ${rolling ?? DEFAULT_ROLLING_RESISTANCE}, ` +
+      `${slopeDeg === undefined ? 'flat' : `slope ${slopeDeg} deg downhill ${downhillDeg ?? 0} deg`}; ` +
+      `wind ${windNedMps === undefined ? (isCalm(vehicle.wind) ? 'none' : 'scenario') : `NED ${windNedMps.join(',')} m/s`}; ` +
+      `battery ${vehicle.power.length === 0 ? 'ideal' : vehicle.power.map((feed) => feed.runtime.battery.id).join(', ')}`,
   );
   const summary = await bridge.done;
   io.stdout(

@@ -565,6 +565,16 @@
       "file": "domain-dynamics/src/commands/sizeHydraulicCylinder.ts",
       "match": "const rodMm = params.rodDiameterMm ?? 0;",
       "reason": "size_hydraulic_cylinder: no rod given = a rodless cap-side extend (the full bore area is the physical value); retract without rodDiameterMm is refused by name (the annulus needs it)"
+    },
+    {
+      "file": "domain-dynamics/src/flight/sitl/sitlSession.ts",
+      "match": "options.groundFriction ?? DEFAULT_GROUND_FRICTION",
+      "reason": "SITL bridge host flag (--ground-friction): Coulomb coefficient of the ground plane when the user gives none; a named constant (rubber / plastic skid on dry concrete, 0.5 to 0.8), printed on the startup line and reported by sitl_bridge, not a design input of the document"
+    },
+    {
+      "file": "domain-dynamics/src/flight/sitl/sitlSession.ts",
+      "match": "options.rollingResistance ?? DEFAULT_ROLLING_RESISTANCE",
+      "reason": "SITL bridge host flag (--rolling): rolling resistance of the ground contact, 0 (a skid vehicle) unless given; named constant, printed on the startup line and reported by sitl_bridge"
     }
   ]
 }

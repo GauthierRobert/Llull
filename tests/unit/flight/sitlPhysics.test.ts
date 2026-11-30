@@ -12,9 +12,13 @@ import { encodeServoPacket } from '@dynamics/flight/sitl/ardupilotWire';
 import { nedFrame } from '@dynamics/flight/sitl/sitlFrames';
 import { createSitlPower, compileFeeds } from '@dynamics/flight/sitl/sitlPower';
 import { groundPlane, heightAbove, resolveContact } from '@dynamics/flight/sitl/groundContact';
+import { setGeometryKernel } from '@core/geometry/kernel';
+import { triangleKernel } from '../../helpers/fakeKernel';
+import { sessionWind } from '@dynamics/flight/sitl/sitlWind';
+import { encodeJsonState } from '@dynamics/flight/sitl/ardupilotWire';
 import { execute } from '@core/commands/registry';
 import type { CadDocument } from '@core/model/types';
-import { G, quadDrone, step } from './flightFixture';
+import { G, airframe, quadDrone, rotorParams, step } from './flightFixture';
 
 interface Reply {
   timestamp: number;
@@ -232,12 +236,17 @@ describe('SITL ground friction', () => {
       400,
     );
 
-  it('holds a vehicle at idle on a slope while tan(slope) is under mu + C_rr, and the accelerometer reads -g', () => {
+  it('holds a vehicle at idle on a slope while tan(slope) is under mu, and the accelerometer reads -g', () => {
     const held = slid(20, 0.5, 0.0); // tan 20 deg = 0.364 < 0.5
     expect(held.velocity).toEqual([0, 0, 0]);
     expect(held.position).toEqual([0, 0, 0]);
     expect(held.imu.accel_body[2]).toBeCloseTo(-G, 9);
-    expect(slid(20, 0.3, 0.07).velocity).toEqual([0, 0, 0]); // rolling resistance adds to the hold
+    // rolling resistance never holds a body: tan 20 deg = 0.364 > mu 0.3 slides even with C_rr, only slower
+    const noRoll = slid(20, 0.3);
+    const rolled = slid(20, 0.3, 0.07);
+    expect(Math.hypot(...noRoll.velocity)).toBeGreaterThan(0.1);
+    expect(Math.hypot(...rolled.velocity)).toBeLessThan(Math.hypot(...noRoll.velocity));
+    expect(Math.hypot(...rolled.velocity)).toBeGreaterThan(0);
   });
 
   it('releases above the threshold and slides downhill with a = g (sin - mu cos), slower than frictionless', () => {
@@ -291,6 +300,7 @@ describe('ground contact helpers', () => {
       { ...state, velocity: [2, 0, -1] },
       0,
       0.5,
+      0,
       0.001,
     );
     expect(out.position).toEqual([0, 0, 0]);
@@ -348,5 +358,72 @@ describe('sitl_bridge command', () => {
     expect(execute(quadDrone(MASS), 'sitl_bridge', { autopilot: 'ardupilot_json' }).summary).toContain('no-op');
     expect(sitl(quadDrone(MASS), { scenario: 'nope' }).summary).toContain("no flight scenario 'nope'");
     expect(sitl(quadDrone(MASS), { port: 0 }).summary).toContain('rejected');
+  });
+});
+
+describe('wire order and long-session wind', () => {
+  it('writes "velocity" before "velocity_wind" (ArduPilot finds keys with strstr)', () => {
+    const state = {
+      timestamp: 1,
+      gyro: [0, 0, 0],
+      accelBody: [0, 0, -G],
+      position: [0, 0, 0],
+      velocity: [0, 0, 0],
+      windNed: [1, 0, 0],
+      attitude: { kind: 'euler' as const, value: [0, 0, 0] as [number, number, number] },
+    } as const;
+    const text = encodeJsonState({
+      ...state,
+      gyro: [0, 0, 0],
+      accelBody: [0, 0, -G],
+      position: [0, 0, 0],
+      velocity: [0, 0, 0],
+      windNed: [1, 0, 0],
+    });
+    expect(text.indexOf('"velocity":')).toBeGreaterThan(-1);
+    expect(text.indexOf('"velocity":')).toBeLessThan(text.indexOf('"velocity_wind"'));
+  });
+
+  it('tiles seeded turbulence beyond the horizon: deterministic, a new independent segment after it, gusts by absolute time', () => {
+    const wind = {
+      steady: [1, 0, 0] as [number, number, number],
+      gusts: [],
+      turbulence: {
+        sigmaMps: [2, 2, 1] as [number, number, number],
+        lengthScaleM: [50, 50, 50] as [number, number, number],
+        airspeedMps: 10,
+        seed: 3,
+      },
+    };
+    const a = sessionWind(wind, 2);
+    const b = sessionWind(wind, 2);
+    expect(a(0.5)).toEqual(b(0.5));
+    expect(a(5.5)).toEqual(b(5.5));
+    expect(a(5.5)).not.toEqual(a(1.5)); // another segment, another realisation (not a repeat of the first)
+    expect(a(0.5)).toEqual(b(0.5)); // back in an earlier segment re-derives it
+    expect(sessionWind({ steady: [1, 2, 3], gusts: [] }, 2)(7)).toEqual([1, 2, 3]);
+  });
+
+  it('sitl_bridge reports what the bridge flies even with a kernel installed, and honours --body and an untrimmable mixer', () => {
+    const doc = quadDrone(MASS);
+    const bridge = compileSitlVehicle(doc, { maxRpm: 8000 }, null);
+    if ('error' in bridge) throw new Error(bridge.error);
+    setGeometryKernel(triangleKernel());
+    try {
+      const data = execute(doc, 'sitl_bridge', { autopilot: 'ardupilot_json', maxRpm: 8000, body: 'frame' }).data as {
+        massKg: number;
+        body: string;
+        rotors: { hoverPwm: number | null }[];
+      };
+      expect(data.massKg).toBe(bridge.massKg);
+      expect(data.body).toBe('frame');
+      expect(data.rotors.map((r) => r.hoverPwm)).toEqual(hoverPwm(bridge));
+    } finally {
+      setGeometryKernel(null);
+    }
+    const dead = step(airframe(1, [0.01, 0.01, 0.01], [0, 0, -G]), 'add_rotor', rotorParams({ id: 'x', rpm: 0 })).doc;
+    const noTrim = execute(dead, 'sitl_bridge', { autopilot: 'ardupilot_json', maxRpm: 8000 });
+    expect(noTrim.summary).toContain('hover PWM n/a');
+    expect((noTrim.data as { rotors: { hoverPwm: number | null }[] }).rotors[0]?.hoverPwm).toBeNull();
   });
 });

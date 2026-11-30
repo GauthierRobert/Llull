@@ -174,7 +174,7 @@ const SITL = `ArduPilot JSON SITL (13 FLT M6): the flight model of --doc as Ardu
                               Battery sag: an add_battery + add_flight_powertrain document caps the rotor speed at what the sagging pack
                               voltage sustains and reports "battery" (V, A). Wind: the scenario's wind (steady, gusts, seeded Dryden / von
                               Karman turbulence), --wind-ned replaces the steady part; reports "velocity_wind". Ground: Coulomb friction
-                              (--ground-friction, default 0.6) + rolling (--rolling, 0.02) hold the vehicle on a plane, flat or sloped. Frames: north = +Y rotated by the site north angle, Z up; body FLU <-> NED / FRD.
+                              (--ground-friction, default 0.6, static = kinetic) holds the vehicle on a plane, flat or sloped (--slope-deg, --downhill-deg); --rolling C (default 0) is extra resistance while it moves. Copter only: no airspeed is sent. Frames: north = +Y rotated by the site north angle, Z up; body FLU <-> NED / FRD.
                               Run ArduPilot with: sim_vehicle.py -v ArduCopter --model JSON  (docs/aerospace/13-flight-dynamics/SITL.md)`;
 
 const TOPICS: Readonly<Record<string, string>> = { native: NATIVE, plm: PLM, vault: PLM, fuzz: FUZZ, sitl: SITL };
