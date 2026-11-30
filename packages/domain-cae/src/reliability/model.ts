@@ -122,6 +122,7 @@ function responseErrors(slice: Record<string, unknown>): string[] {
   });
   if (responseOrder.some((n) => !isString(n) || !Object.hasOwn(responses, n)))
     errors.push('probabilistic.responseOrder names an unknown response');
+  if (new Set(responseOrder).size !== responseOrder.length) errors.push('probabilistic.responseOrder names a response twice');
   return errors;
 }
 
@@ -149,5 +150,7 @@ export function reliabilityErrors(raw: Record<string, unknown>): string[] {
     errors.push('probabilistic.variableOrder names an unknown variable');
   if (limitStateOrder.some((n) => !isString(n) || !Object.hasOwn(limitStates, n)))
     errors.push('probabilistic.limitStateOrder names an unknown limit state');
+  if (new Set(variableOrder).size !== variableOrder.length) errors.push('probabilistic.variableOrder names a variable twice');
+  if (new Set(limitStateOrder).size !== limitStateOrder.length) errors.push('probabilistic.limitStateOrder names a limit state twice');
   return [...errors, ...responseErrors(slice), ...acceptanceErrors(slice), ...correlationErrors(slice['correlation'], variables)];
 }
