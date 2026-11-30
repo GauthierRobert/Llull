@@ -13,6 +13,8 @@ export interface VerificationItem {
   readonly ids: readonly string[];
   readonly message: string;
   readonly remediation: string;
+  /** VNV_BENCHMARK_REGRESSION: the case that regressed. */
+  readonly benchmark?: { readonly pack: string; readonly caseId: string; readonly verdict: string; readonly code?: string };
   /** A qualified reviewer accepted this finding (signature re-verified now): it no longer raises the status. */
   readonly accepted?: { readonly signer: string; readonly signatureId: string; readonly justification: string };
 }

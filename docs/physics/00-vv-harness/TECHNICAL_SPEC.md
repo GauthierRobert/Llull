@@ -554,7 +554,7 @@ are core. The transport is in `server/` and forwards: it holds no V&V arithmetic
 - **Benchmark regressions (FR-VNV-09), as built.** The host injects a read-only `ctx.benchmarks` (`BenchmarkReportPort`: `latest()`, `solverInUse()`; core `model/benchmarkReport.ts`) over the report
   `llull run_benchmarks --save` writes (now with `solver { id, version }`, the CalculiX of `ccx -v`; `server/src/fea/benchmarkReportPort.ts`, file `LLULL_BENCHMARK_REPORT` or
   `<repo>/.cache/quality-physics/reports/benchmarks.json`). `check_verification` adds `VNV_BENCHMARK_REGRESSION` (fail, one per A-grade case that failed or errored, at most 25 listed),
-  `VNV_BENCHMARK_MISSING` (warning: no report) and `VNV_BENCHMARK_STALE` (warning: the report was made with another solver id / version, no regression judged). WITHOUT a port nothing is added.
+  `VNV_BENCHMARK_MISSING` (warning: no report) and `VNV_BENCHMARK_STALE` (warning: the report is of an unidentified solver, or of another solver id / version than the one in use when that is known; no regression judged; a regression item carries `benchmark { pack, caseId, verdict, code? }`). WITHOUT a port nothing is added; the server injects the port only when a corpus is present (docs/physics above the working directory, or `LLULL_BENCHMARK_REPORT` set), so a packaged install keeps its status.
   The report is a host artifact, never document data.
 - **Not built:** VC-VNV-11
   (LE10 with tet10 needs the native kernel and CalculiX); progress lines per level (AF-40: the FE port has no progress channel); the golden plan of VC-VNV-13 (needs the real pipeline: covered by `tests/unit/cae/vnv/studies.test.ts` with fake artifacts and by

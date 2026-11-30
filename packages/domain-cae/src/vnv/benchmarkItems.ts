@@ -17,7 +17,7 @@ const warning = (code: string, ids: readonly string[], message: string): Verific
 
 /**
  * @affects nothing — pure item builder
- * @invariant no port -> no item; no report -> VNV_BENCHMARK_MISSING; a report of another solver id / version than the one in use -> VNV_BENCHMARK_STALE
+ * @invariant no port -> no item; no report -> VNV_BENCHMARK_MISSING; a report of an unidentified solver, or of another solver id / version than the one in use (when known) -> VNV_BENCHMARK_STALE
  *   and no regression judged; else one VNV_BENCHMARK_REGRESSION (fail) per A-grade case whose verdict is fail or error
  * @failure none
  */
@@ -29,13 +29,13 @@ export function benchmarkItems(port: BenchmarkReportPort | null, analysisId: str
       warning('VNV_BENCHMARK_MISSING', [analysisId], 'no benchmark report of the solver in use: the solver was not regression-checked'),
     ];
   const inUse = port.solverInUse();
-  if (inUse !== null && (report.solver === null || report.solver.id !== inUse.id || report.solver.version !== inUse.version)) {
+  if (report.solver === null || (inUse !== null && (report.solver.id !== inUse.id || report.solver.version !== inUse.version))) {
     const made = report.solver === null ? 'an unidentified solver' : `${report.solver.id} ${report.solver.version}`;
     return [
       warning(
         'VNV_BENCHMARK_STALE',
         [analysisId],
-        `the benchmark report was made with ${made}, the solver in use is ${inUse.id} ${inUse.version}`,
+        `the benchmark report was made with ${made}, the solver in use is ${inUse === null ? 'unknown' : `${inUse.id} ${inUse.version}`}`,
       ),
     ];
   }
@@ -45,7 +45,8 @@ export function benchmarkItems(port: BenchmarkReportPort | null, analysisId: str
     .map((row, index, listed) => ({
       code: 'VNV_BENCHMARK_REGRESSION',
       severity: 'fail',
-      ids: [analysisId, `${row.pack}/${row.caseId}`],
+      ids: [analysisId],
+      benchmark: { pack: row.pack, caseId: row.caseId, verdict: row.verdict, ...(row.code !== undefined ? { code: row.code } : {}) },
       message:
         `benchmark ${row.pack}/${row.caseId} ${row.verdict === 'error' ? 'errored' : 'failed'}${row.code !== undefined ? ` (${row.code})` : ''}` +
         (index === listed.length - 1 && regressions.length > listed.length

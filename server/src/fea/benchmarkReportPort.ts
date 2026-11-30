@@ -6,17 +6,23 @@ import { z } from 'zod';
 import type { BenchmarkReportData, BenchmarkReportPort } from '@core/model/benchmarkReport';
 import { calculixIdentity } from './solverIdentity';
 
+/** Named guards: largest report file read, most rows kept. */
+const MAX_REPORT_BYTES = 16 * 1024 * 1024;
+const MAX_ROWS = 20_000;
+
 const reportSchema = z.object({
   solver: z.object({ id: z.string(), version: z.string() }).nullable().optional(),
-  rows: z.array(
-    z.object({
-      pack: z.string(),
-      caseId: z.string(),
-      grade: z.string(),
-      verdict: z.enum(['pass', 'fail', 'warn', 'skip', 'error']),
-      code: z.string().optional(),
-    }),
-  ),
+  rows: z
+    .array(
+      z.object({
+        pack: z.string(),
+        caseId: z.string(),
+        grade: z.string(),
+        verdict: z.enum(['pass', 'fail', 'warn', 'skip', 'error']),
+        code: z.string().optional(),
+      }),
+    )
+    .max(MAX_ROWS),
 });
 
 /** LLULL_BENCHMARK_REPORT = the saved report; default `<repo>/.cache/quality-physics/reports/benchmarks.json` (the file `npm run quality:physics` writes). */
@@ -36,6 +42,7 @@ export function benchmarkReportPort(env: NodeJS.ProcessEnv = process.env, cwd: s
       const file = reportFile(env, cwd);
       if (file === null || !fs.existsSync(file)) return null;
       try {
+        if (fs.statSync(file).size > MAX_REPORT_BYTES) return null;
         const parsed = reportSchema.safeParse(JSON.parse(fs.readFileSync(file, 'utf8')));
         return parsed.success
           ? {
@@ -48,4 +55,9 @@ export function benchmarkReportPort(env: NodeJS.ProcessEnv = process.env, cwd: s
       }
     },
   };
+}
+
+/** The port only on a host that has a benchmark corpus (docs/physics above the working directory, or LLULL_BENCHMARK_REPORT); null on a packaged install. */
+export function benchmarkReportPortIfCorpus(env: NodeJS.ProcessEnv = process.env, cwd: string = process.cwd()): BenchmarkReportPort | null {
+  return reportFile(env, cwd) === null ? null : benchmarkReportPort(env, cwd);
 }

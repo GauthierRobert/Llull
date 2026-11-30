@@ -9,7 +9,7 @@ import type { HumanSignaturePort } from '@core/model/analysis';
 import { createLibraryProvider } from '../libraries/libraryStore';
 import { createSignaturePort } from '../plm/signaturePort';
 import { objectsOf } from '../plm/vault/location';
-import { benchmarkReportPort } from './benchmarkReportPort';
+import { benchmarkReportPortIfCorpus } from './benchmarkReportPort';
 import { defaultFeArtifactStore } from './artifactStore';
 import { defaultPointCloudPort } from '../scan/pointCloudPort';
 import { defaultMeshAssetStore } from '../meshAssets/store';
@@ -30,7 +30,7 @@ export function serverContext(
     feaArtifacts: defaultFeArtifactStore(),
     cfdResults: cfdResultPort(defaultFeArtifactStore()),
     humanSignature,
-    benchmarks: benchmarkReportPort(),
+    benchmarks: benchmarkReportPortIfCorpus(),
     libraries: createLibraryProvider(),
     objects: objectsOf(),
     ...(onStep !== undefined ? { onStep } : {}),

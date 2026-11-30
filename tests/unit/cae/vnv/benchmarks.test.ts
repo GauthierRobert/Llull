@@ -4,7 +4,7 @@ import { execute } from '@core/commands/registry';
 import type { BenchmarkCaseRecord, BenchmarkReportData, SolverIdentity } from '@core/model/benchmarkReport';
 import { studyBar } from './studyFixtures';
 
-type Item = { code: string; severity: string; ids: string[]; message: string };
+type Item = { code: string; severity: string; ids: string[]; message: string; benchmark?: { caseId: string } };
 const CCX: SolverIdentity = { id: 'calculix', version: '2.21' };
 const row = (caseId: string, verdict: BenchmarkCaseRecord['verdict'], grade = 'A'): BenchmarkCaseRecord => ({
   pack: '05-fea',
@@ -25,12 +25,20 @@ describe('check_verification benchmark items', () => {
   it('fails with one VNV_BENCHMARK_REGRESSION per A-grade fail or error, ignoring pass / B-grade / skip', () => {
     const data = run({
       solver: CCX,
-      rows: [row('A-1', 'fail'), row('A-2', 'error'), row('A-3', 'pass'), row('B-1', 'fail', 'B'), row('A-4', 'skip')],
+      rows: [
+        row('A-1', 'fail'),
+        { ...row('A-2', 'error'), code: 'VNV_NO_HARNESS' },
+        row('A-3', 'pass'),
+        row('B-1', 'fail', 'B'),
+        row('A-4', 'skip'),
+      ],
     });
     const found = benchmark(data.items);
-    expect(found.map((item) => item.ids[1])).toEqual(['05-fea/A-1', '05-fea/A-2']);
+    expect(found.map((item) => item.benchmark?.caseId)).toEqual(['A-1', 'A-2']);
     expect(found.every((item) => item.severity === 'fail')).toBe(true);
-    expect(found[1]?.message).toContain('errored');
+    expect(found[1]?.message).toContain('errored (VNV_NO_HARNESS)');
+    expect(found[1]?.ids).toHaveLength(1);
+    expect(found[1]).toMatchObject({ benchmark: { pack: '05-fea', caseId: 'A-2', verdict: 'error', code: 'VNV_NO_HARNESS' } });
     expect(data.status).toBe('fail');
   });
 
@@ -51,8 +59,11 @@ describe('check_verification benchmark items', () => {
     expect(unknown[0]?.message).toContain('unidentified');
   });
 
-  it('still judges the rows when the solver in use is unknown', () => {
+  it('an unidentified report is stale even when the solver in use is unknown; an unknown solver in use judges the rows', () => {
     expect(benchmark(run({ solver: null, rows: [row('A-1', 'fail')] }, null).items).map((item) => item.code)).toEqual([
+      'VNV_BENCHMARK_STALE',
+    ]);
+    expect(benchmark(run({ solver: CCX, rows: [row('A-1', 'fail')] }, null).items).map((item) => item.code)).toEqual([
       'VNV_BENCHMARK_REGRESSION',
     ]);
   });

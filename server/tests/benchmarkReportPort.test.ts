@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { benchmarkReportPort } from '../src/fea/benchmarkReportPort';
+import { benchmarkReportPort, benchmarkReportPortIfCorpus } from '../src/fea/benchmarkReportPort';
 
 const dir = (): string => mkdtempSync(path.join(tmpdir(), 'llull-bport-'));
 const write = (file: string, text: string): string => {
@@ -48,8 +48,26 @@ describe('benchmarkReportPort', () => {
     expect(benchmarkReportPort({}, path.parse(base).root).latest()).toBeNull();
   });
 
-  it('identifies the solver in use without throwing (ccx may be absent)', () => {
-    const solver = benchmarkReportPort({ LLULL_CCX: '/nonexistent/ccx' }).solverInUse();
-    expect(solver === null || solver.id === 'calculix').toBe(true);
+  it('keeps a code on a row and refuses an oversized file', () => {
+    const base = dir();
+    const file = write(
+      path.join(base, 'r.json'),
+      JSON.stringify({ rows: [{ pack: 'p', caseId: 'c', grade: 'A', verdict: 'error', code: 'X' }] }),
+    );
+    expect(benchmarkReportPort({ LLULL_BENCHMARK_REPORT: file }).latest()?.rows[0]?.code).toBe('X');
+    const big = write(path.join(base, 'big.json'), `{"rows":[],"pad":"${'x'.repeat(16 * 1024 * 1024)}"}`);
+    expect(benchmarkReportPort({ LLULL_BENCHMARK_REPORT: big }).latest()).toBeNull();
+  });
+
+  it('injects the port only when a corpus (docs/physics or LLULL_BENCHMARK_REPORT) is present', () => {
+    const root = dir();
+    expect(benchmarkReportPortIfCorpus({}, root)).toBeNull();
+    mkdirSync(path.join(root, 'docs', 'physics'), { recursive: true });
+    expect(benchmarkReportPortIfCorpus({}, root)).not.toBeNull();
+    expect(benchmarkReportPortIfCorpus({ LLULL_BENCHMARK_REPORT: path.join(root, 'x.json') }, path.parse(root).root)).not.toBeNull();
+  });
+
+  it('identifies no solver for a missing ccx', () => {
+    expect(benchmarkReportPort({ LLULL_CCX: '/nonexistent/ccx' }).solverInUse()).toBeNull();
   });
 });
