@@ -41,6 +41,18 @@ export interface PropertyUse {
   readonly unverifiedReasons: readonly string[];
 }
 
+/** The cost / CO2e factor of a minimise-cost or minimise-co2 objective (FR-SEL-14): value = index / factor, perFunction = factor / index (what is minimised). */
+export interface ScopedFactor {
+  readonly minimise: 'cost' | 'co2';
+  readonly currency?: string;
+  readonly boundary?: string;
+  /** Price date (source.accessed of the pricePerMass value). */
+  readonly date?: string;
+  readonly licence?: string;
+  readonly perFunction: number;
+  readonly perFunctionUnit: string;
+}
+
 export interface IndexResult {
   readonly material: string;
   readonly case: IndexCase | 'user';
@@ -51,6 +63,7 @@ export interface IndexResult {
   readonly unverifiedReasons: readonly string[];
   readonly warnings: readonly SelIssue[];
   readonly provenance: { readonly rule: string; readonly derivation: string };
+  readonly scoped?: ScopedFactor;
 }
 
 /** A candidate left out of a ranking: never ranked on a guess. */

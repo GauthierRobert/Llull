@@ -46,6 +46,7 @@ export function constraintProblem(constraint: ConstraintParam, index: number): s
   const unit = unitOf(constraint);
   if (entry === undefined) return `${path}.property: '${constraint.property}' is not a catalogue property`;
   if (unit === undefined) return `${path}: give min and / or max`;
+  if (entry.scoped !== undefined) return `${path}.property: '${entry.name}' is ranked with objective minimise cost / co2, not constrained`;
   return (
     (constraint.min === undefined ? null : quantityProblem(`${path}.min`, constraint.min, entry.canonicalUnit)) ??
     (constraint.max === undefined ? null : quantityProblem(`${path}.max`, constraint.max, entry.canonicalUnit))

@@ -6,8 +6,32 @@ import { pow } from './pow';
  * Absolute temperatures (`degC`, `degF`) are affine only when they are the whole unit; inside a compound unit they are intervals.
  */
 
-/** Exponents of M L T Θ N I J (mass, length, time, temperature, amount, current, luminous intensity). */
-export type Dimension = readonly [number, number, number, number, number, number, number];
+/**
+ * Currency atoms (ISO 4217 codes). Each is its own base dimension (slot 7 + k of a Dimension), scale 1, never prefixable: two currencies
+ * never convert into each other (no exchange rates, PHY-12 D-SEL-15), and a currency is never a physical unit.
+ */
+export const CURRENCIES = [
+  'EUR',
+  'USD',
+  'GBP',
+  'JPY',
+  'CHF',
+  'CNY',
+  'INR',
+  'CAD',
+  'AUD',
+  'KRW',
+  'BRL',
+  'SEK',
+  'NOK',
+  'DKK',
+  'PLN',
+  'CZK',
+] as const;
+const PHYSICAL_SLOTS = 7;
+
+/** Exponents of M L T Θ N I J (mass, length, time, temperature, amount, current, luminous intensity), then one slot per currency of `CURRENCIES`. */
+export type Dimension = readonly number[];
 
 export interface ParsedUnit {
   readonly scale: number; // SI value of one unit
@@ -17,8 +41,17 @@ export interface ParsedUnit {
 
 export type UnitFailure = { readonly code: 'MAT_UNIT_INVALID' | 'MAT_UNIT_DIMENSION'; readonly message: string };
 
-const NONE: Dimension = [0, 0, 0, 0, 0, 0, 0];
-const dim = (m: number, l: number, t: number, theta = 0, n = 0, i = 0): Dimension => [m, l, t, theta, n, i, 0];
+const NONE: Dimension = [...Array<number>(PHYSICAL_SLOTS + CURRENCIES.length)].map(() => 0);
+const dim = (m: number, l: number, t: number, theta = 0, n = 0, i = 0): Dimension => [
+  m,
+  l,
+  t,
+  theta,
+  n,
+  i,
+  ...NONE.slice(PHYSICAL_SLOTS - 1),
+];
+const currencyDim = (index: number): Dimension => NONE.map((_, k) => (k === PHYSICAL_SLOTS + index ? 1 : 0));
 
 interface UnitDef {
   readonly scale: number;
@@ -69,6 +102,7 @@ const UNITS: Readonly<Record<string, UnitDef>> = {
   ppm: unit(1e-6, NONE),
   '1': unit(1, NONE),
   '-': unit(1, NONE),
+  ...Object.fromEntries(CURRENCIES.map((code, index) => [code, unit(1, currencyDim(index))])),
 };
 
 const PREFIXES: Readonly<Record<string, number>> = {
@@ -104,12 +138,15 @@ interface Term {
 
 const power = (term: Term, exponent: number): Term => ({
   scale: pow(term.scale, exponent),
-  dimension: term.dimension.map((d) => d * exponent) as unknown as Dimension,
+  dimension: term.dimension.map((d) => d * exponent),
 });
 
 const times = (a: Term, b: Term): Term => ({
   scale: a.scale * b.scale,
-  dimension: a.dimension.map((d, k) => d + (b.dimension[k] ?? 0)) as unknown as Dimension,
+  dimension: Array.from(
+    { length: Math.max(a.dimension.length, b.dimension.length) },
+    (_, k) => (a.dimension[k] ?? 0) + (b.dimension[k] ?? 0),
+  ),
 });
 
 const TOKEN = /\s*(\(|\)|\*|·|\/|\^-?\d+(?:\.\d+)?|[+-]?\d+(?:\.\d+)?(?:e[+-]?\d+)?(?![A-Za-zµμ%])|[A-Za-zµμ%][A-Za-zµμ%]*|-)\s*/y;
@@ -195,7 +232,18 @@ export function parseUnit(text: string): ParsedUnit | UnitFailure {
 
 export const isUnitFailure = <T extends object>(value: T | UnitFailure): value is UnitFailure => 'code' in value;
 
-export const sameDimension = (a: Dimension, b: Dimension): boolean => a.every((d, k) => Math.abs(d - (b[k] ?? 0)) < 1e-12);
+export const sameDimension = (a: Dimension, b: Dimension): boolean =>
+  Array.from({ length: Math.max(a.length, b.length) }, (_, k) => Math.abs((a[k] ?? 0) - (b[k] ?? 0)) < 1e-12).every(Boolean);
+
+/** The currency of a unit that is a currency per mass (`EUR/kg`, `USD/lb`, `kEUR/t` is refused: no prefix), else null. */
+export function currencyPerMass(unit: ParsedUnit): (typeof CURRENCIES)[number] | null {
+  const mass: Dimension = NONE.map((_, k) => (k === 0 ? -1 : 0));
+  const found = CURRENCIES.filter((_, index) => Math.abs((unit.dimension[PHYSICAL_SLOTS + index] ?? 0) - 1) < 1e-12);
+  const [only] = found;
+  if (found.length !== 1 || only === undefined) return null;
+  const withoutCurrency = unit.dimension.map((d, k) => (k >= PHYSICAL_SLOTS ? 0 : d));
+  return sameDimension(withoutCurrency, mass) ? only : null;
+}
 
 /** Convert `value` from one unit to another of the same dimension (affine for absolute temperatures). */
 export function convertValue(value: number, from: string, to: string): { readonly value: number } | UnitFailure {
