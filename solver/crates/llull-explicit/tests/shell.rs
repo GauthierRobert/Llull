@@ -229,7 +229,7 @@ fn thickness_change_without_strain_changes_nothing_and_a_compressed_thick_shell_
     // Rigid translation: d̂zz = 0, so the flag changes no bit of the run.
     let run_with = |change: bool, velocity: [f64; 3]| {
         let mut model = strip(10.0, 10.0, 1.0, 2, 2, steel(0.3, None));
-        model.initial_velocity = vec![velocity[0], velocity[1], velocity[2]].repeat(model.coordinates.len() / 3);
+        model.initial_velocity = velocity.repeat(model.coordinates.len() / 3);
         model.controls.end_time = 1e-5;
         model.shell_thickness_change = change;
         run(&model, &mut |_| {}).expect("the run succeeds")
