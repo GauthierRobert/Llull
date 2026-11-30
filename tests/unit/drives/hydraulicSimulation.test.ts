@@ -327,6 +327,26 @@ describe('directions, signs and the named warnings', () => {
     expect(Math.min(...(run.hydraulics['hc']?.series?.pressurePa ?? [1]))).toBeGreaterThanOrEqual(0);
   });
 
+  it('cavitation conserves oil: the flow is the orifice flow, and the integral of Q equals the volume opened plus the compression minus the void', () => {
+    const doc = rig({ orificeAreaMm2: 0.05, initialPressurePa: 0, strokeMm: 1000 }, { loadN: -4000 });
+    const run = simulate(doc, createReferencePhysics(), { duration: 0.1, timestep: 1e-4, sampleRate: 10000 });
+    const hyd = run.hydraulics['hc'] as HydraulicRunData;
+    const series = hyd.series as NonNullable<HydraulicRunData['series']>;
+    expect(hyd.cavitatedSteps).toBeGreaterThan(100);
+    expect(hyd.peakVoidM3).toBeGreaterThan(1e-5);
+    const dt = 1e-4;
+    const supplied = series.flowM3s.reduce((sum, flow) => sum + flow * dt, 0);
+    const opened = AREA * ((series.extensionM.at(-1) ?? 0) - 0.02);
+    const compressed = ((series.chamberVolumeM3.at(-1) ?? 0) * (series.pressurePa.at(-1) ?? 0)) / BULK;
+    const voidNow = series.voidM3.at(-1) ?? 0;
+    // the integral of Q = the volume the piston opened + the compression of the oil - the void still open (the volume the oil could not fill) (second order in the step)
+    expect(Math.abs(supplied - (opened + compressed - voidNow)) / opened).toBeLessThan(0.02);
+    expect(voidNow).toBeGreaterThan(1e-5);
+    // the orifice limit: no step moves more oil than c sqrt(ps) allows
+    const limit = reference.cd * 0.05e-6 * Math.sqrt((2 * reference.supplyPa) / reference.densityKgM3);
+    expect(Math.max(...series.flowM3s)).toBeLessThanOrEqual(limit * (1 + 1e-9));
+  });
+
   it('a stroke overrun warns HYD_STROKE_EXCEEDED with the travel past the end', () => {
     const doc = rig({ strokeMm: 25, orificeAreaMm2: 1 });
     const run = simulate(doc, createReferencePhysics(), { duration: 0.6, timestep: 2e-4, sampleRate: 200 });

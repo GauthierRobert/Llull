@@ -22,12 +22,14 @@ export const HYD_AUX = {
   extension: 7,
   cavitated: 8,
   speed: 9,
+  void: 10,
+  maxPressure: 11,
 } as const;
-const HYD_AUX_SIZE = 10;
+const HYD_AUX_SIZE = 12;
 /** Ledger entries per cylinder: supply energy in, orifice loss, compression (stored). */
 const LEDGER_PER_CYLINDER = 3;
 
-/** Largest ω_n·Δt the chamber-on-mass oscillator is integrated at (the midpoint rule is accurate to a few percent of the period there). */
+/** Largest ω_n·Δt the chamber-on-mass oscillator is integrated at: measured on a ζ = 0.005 chamber over 23 periods the velocity differs from a 20 µs reference by 0.6 % of its peak at 0.036, 10 % at 0.14 (second order); stable beyond 1. */
 const MAX_CHAMBER_OMEGA_DT = 0.1;
 
 export interface HydraulicRefusal {
@@ -187,6 +189,7 @@ export function buildHydraulics(dynamics: DynamicsModel, context: HydraulicConte
           bulkModulusPa: cylinder.bulkModulusPa,
           volumeM3: volume,
           volumeRateM3s: volumeRate,
+          voidM3: elementAt(aux, at + HYD_AUX.void),
           dt,
         });
         const force = (extend ? 1 : -1) * run.drivenAreaM2 * step.midPressurePa;
@@ -202,6 +205,8 @@ export function buildHydraulics(dynamics: DynamicsModel, context: HydraulicConte
         aux[at + HYD_AUX.extension] = extension;
         aux[at + HYD_AUX.cavitated] = elementAt(aux, at + HYD_AUX.cavitated) + (step.cavitated ? 1 : 0);
         aux[at + HYD_AUX.speed] = rate;
+        aux[at + HYD_AUX.void] = step.voidM3;
+        aux[at + HYD_AUX.maxPressure] = Math.max(elementAt(aux, at + HYD_AUX.maxPressure), step.pressurePa);
         ledger[i * LEDGER_PER_CYLINDER] = step.supplyJ;
         ledger[i * LEDGER_PER_CYLINDER + 1] = step.orificeLossJ;
         ledger[i * LEDGER_PER_CYLINDER + 2] = step.compressionJ;

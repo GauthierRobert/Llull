@@ -1,6 +1,7 @@
 /** add_hydraulic_cylinder / set_hydraulic_valve (PHY-23 DRV-V1): data, refusals, purity, deletion, persistence validation. */
 import { describe, expect, it } from 'vitest';
-import { execute } from '@core/commands/registry';
+import { readFileSync } from 'node:fs';
+import { execute, getCommand } from '@core/commands/registry';
 import { deserializeDocument, serializeDocument } from '@core/commands/persistence/serialization';
 import { dynamicsProblems } from '@core/commands/persistence/dynamicsValidation';
 import type { CadDocument } from '@core/model/types';
@@ -175,5 +176,25 @@ describe('deletion, persistence and inspection', () => {
     expect(problems((c) => void (c['initialExtensionMm'] = 999))).toMatch(/initialExtensionMm must be in 0..strokeMm/);
     expect(problems((c) => void (c['dischargeCoefficient'] = 2))).toMatch(/dischargeCoefficient/);
     expect(problems((c) => void (c['source'] = { name: 1, grade: 'Z' }))).toMatch(/source must be/);
+  });
+});
+
+describe('every tool the hydraulic texts name is a registered command', () => {
+  const TOOL = /\b(?:add|set|size|simulate|check|delete|inspect|list|plot|evaluate)_[a-z_]+\b/g;
+  const namedIn = (text: string): string[] => [...new Set(text.match(TOOL) ?? [])];
+
+  it('descriptions, remediations, run warnings and refusals', () => {
+    const texts: string[] = [];
+    for (const name of ['add_hydraulic_cylinder', 'set_hydraulic_valve']) texts.push(getCommand(name)?.description ?? '');
+    const doc = base();
+    for (const extra of [{ joint: 'ghost' }, { rodDiameterMm: 50 }, { opening: undefined }]) {
+      const result = execute(doc, 'add_hydraulic_cylinder', params(extra));
+      texts.push(result.summary, JSON.stringify(result.error ?? ''));
+    }
+    const source = readFileSync('packages/domain-dynamics/src/sim/hydraulic/report.ts', 'utf8');
+    texts.push(source);
+    const named = texts.flatMap(namedIn);
+    expect(named.length).toBeGreaterThan(3);
+    expect([...new Set(named)].filter((name) => getCommand(name) === undefined)).toEqual([]);
   });
 });

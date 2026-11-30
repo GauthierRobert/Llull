@@ -51,6 +51,26 @@ export const RUN_WARNING_POLICY: Readonly<Record<string, Policy>> = {
     fix: 'Raise the current limit or the bandwidth, or slow the profile: the effort is not the inverse dynamics.',
     reason: 'the axis did not follow its profile',
   },
+  HYD_CAVITATION: {
+    status: 'warn',
+    fix: 'Slow the load, open the valve or add a counterbalance / make-up path: while the void was open the chamber pressure was held at 0 and the motion is not physical.',
+    reason: 'the load pulled the piston faster than the valve feeds oil: the oil column cannot pull, so the chamber opened a void',
+  },
+  HYD_STROKE_EXCEEDED: {
+    status: 'warn',
+    fix: 'Add end stops with set_joint_physics at the stroke ends: the cylinder has none, and the chamber volume and the energy ledger are not valid after the overtravel.',
+    reason: 'the rod travelled beyond its stroke, which a real cylinder cannot do',
+  },
+  HYD_OVERPRESSURE: {
+    status: 'warn',
+    fix: 'Add a relief or counterbalance valve to the circuit (none is modelled) or lower the overrunning load: the chamber rose above the supply pressure.',
+    reason: 'an overrunning load drove the chamber above the supply, where a real circuit would open its relief valve',
+  },
+  HYD_PARAM_UNSOURCED: {
+    status: 'warn',
+    fix: 'Give `source` (grade A or B) to add_hydraulic_cylinder: the oil, orifice and cylinder numbers are not traced to a datasheet or a measurement.',
+    reason: 'unsourced engineering inputs cap the verdict at plausible (check_prototype does not grade the cylinder source)',
+  },
   DRV_STICTION_NOT_LATCHED: {
     status: 'warn',
     fix: 'Read the note of the run: the rest latch is off for this joint, so the stick-slip holding it relies on is not modelled there.',
