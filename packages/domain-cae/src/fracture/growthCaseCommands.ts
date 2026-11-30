@@ -18,6 +18,12 @@ const factorSchema = z
   })
   .describe('Scatter factor with its source.');
 
+const plasticZoneField = z
+  .enum(['plane_stress', 'plane_strain'])
+  .describe(
+    'Plastic-zone size r_p = Kmax^2 / (alpha pi Fty^2) = Irwin 2 r_y: plane_stress alpha = 1 (1/pi), plane_strain alpha = 3 (1/3pi). Texts quoting 1/(2 pi) give r_y (half of this): pair the exponent with the zone it was fitted with.',
+  );
+
 const length = (what: string): z.ZodObject<{ value: z.ZodNumber; unit: z.ZodString }> =>
   quantitySchema.describe(`${what}: a length { value > 0, unit }.`);
 
@@ -53,7 +59,7 @@ function mergeFactors(
 
 /**
  * @affects doc.analysis.durability.crackGrowthCases (adds 1 case; affected: [caseId])
- * @invariant ids `cg-<step>.<k>`; integration.maxDaOverA defaults to 0.01 (named); retardation only when given (Wheeler with a sourced exponent), else none; a surface crack needs growth.cInitial; the crack, both material models and the stress histories must resolve
+ * @invariant ids `cg-<step>.<k>`; integration.maxDaOverA defaults to 0.01 (named); retardation only when given (Wheeler with a sourced exponent, or Willenborg with a source), else none; a surface or corner crack needs growth.cInitial; the crack, both material models and the stress histories must resolve
  * @failure unknown crack / history / model, bad units or sizes -> FRC_CRACK_NOT_FOUND / FRC_CASE_INVALID / FRC_RETARDATION_INVALID / FRC_MODEL_MISSING / FRC_UNITS_MISMATCH / FRC_FACTOR_INVALID (unchanged doc)
  */
 export const createCrackGrowthCase = defineCommand({
@@ -62,7 +68,7 @@ export const createCrackGrowthCase = defineCommand({
     'Create a crack-growth / damage-tolerance case: a crack (define_crack), a growth law and a toughness model of a material record (add_material_model: da_dn_paris | da_dn_walker | ' +
     'da_dn_forman | da_dn_nasgro | da_dn_table, and fracture_toughness), and stress histories (define_load_history, stress kind, MPa; tensile cycles drive growth, DeltaK uses the tensile part of each cycle). ' +
     'growth.aInitial is the starting size; aDetectable (inspection) and aTarget (stop size) are optional; residualStrengthStress is the stress the critical size is computed at (default: the peak stress of the history). ' +
-    'sequence cycle_by_cycle applies consecutive reversal pairs as half cycles, rainflow_blocks the rainflow cycles per block. Optional `retardation` { kind wheeler, exponent > 0, source, plasticZone plane_stress | plane_strain }: Wheeler load-interaction retardation, da/dN multiplied by Cp = (r_p,i / (a_ol + r_p,ol - a))^m inside the plastic zone of the largest earlier cycle, r_p = Kmax^2 / (alpha pi Fty^2), alpha 1 (plane stress) or 3 (plane strain); the exponent has NO default (give it with its source, ask the owner), needs Fty on the record, sequence cycle_by_cycle and a through crack. For a surface_semi_elliptical crack give growth.cInitial (half surface length c) beside aInitial (depth a): a and c grow together (Newman-Raju K at the deepest and surface points). Returns the case id in affected[0]. Next: ' +
+    'sequence cycle_by_cycle applies consecutive reversal pairs as half cycles, rainflow_blocks the rainflow cycles per block. Optional `retardation` { kind wheeler, exponent > 0, source, plasticZone plane_stress | plane_strain }: Wheeler load-interaction retardation, da/dN multiplied by Cp = (r_p,i / (a_ol + r_p,ol - a))^m inside the plastic zone of the largest earlier cycle, r_p = Kmax^2 / (alpha pi Fty^2), alpha 1 (plane stress) or 3 (plane strain); the exponent has NO default (give it with its source, ask the owner). Or { kind willenborg, source, plasticZone, shutOffRatio? }: inside the same zone the crack sees Kmax,eff = Kmax - K_red and Kmin,eff = max(Kmin - K_red, 0), K_red = phi (K_ol sqrt((a_ol + r_p,ol - a) / r_p,ol) - Kmax) (Willenborg et al. 1971), phi = 1 (plain) or, with shutOffRatio R_so, (1 - dKth / Kmax) / (R_so - 1) (generalized, Gallagher & Hughes 1974); growth stops (arrest) while Kmax,eff <= 0. Both need Fty on the record, sequence cycle_by_cycle and a through crack. For a surface_semi_elliptical crack give growth.cInitial (half surface length c) beside aInitial (depth a): a and c grow together (Newman-Raju K at the deepest and surface points). Returns the case id in affected[0]. Next: ' +
     'set_damage_tolerance_factors, compute_crack_growth, compute_inspection_interval, check_damage_tolerance.',
   params: z.object({
     name: z.string().min(1).describe('Display name of the case.'),
@@ -80,20 +86,35 @@ export const createCrackGrowthCase = defineCommand({
       )
       .describe('Stress histories of one block (superposed when several series of the same length). Needs >= 1.'),
     retardation: z
-      .object({
-        kind: z.literal('wheeler').describe('Wheeler (1972) yield-zone retardation model.'),
-        exponent: z
-          .number()
-          .describe('Wheeler shaping exponent m > 0 (material and spectrum dependent; from tests or a handbook). No default.'),
-        source: z.string().describe('Mandatory source of the exponent (test report, handbook, company rule).'),
-        plasticZone: z
-          .enum(['plane_stress', 'plane_strain'])
-          .describe(
-            'Plastic-zone size r_p = Kmax^2 / (alpha pi Fty^2) = Irwin 2 r_y: plane_stress alpha = 1 (1/pi), plane_strain alpha = 3 (1/3pi). Texts quoting 1/(2 pi) give r_y (half of this): pair the exponent with the zone it was fitted with.',
-          ),
-      })
+      .discriminatedUnion('kind', [
+        z.object({
+          kind: z.literal('wheeler').describe('Wheeler (1972) yield-zone retardation model.'),
+          exponent: z
+            .number()
+            .describe('Wheeler shaping exponent m > 0 (material and spectrum dependent; from tests or a handbook). No default.'),
+          source: z.string().describe('Mandatory source of the exponent (test report, handbook, company rule).'),
+          plasticZone: plasticZoneField,
+        }),
+        z.object({
+          kind: z
+            .literal('willenborg')
+            .describe(
+              'Willenborg, Engle & Wood (1971, AFFDL-TR-71-1) effective-stress retardation; with shutOffRatio it is the generalized Willenborg of Gallagher & Hughes (1974, AFFDL-TR-74-28).',
+            ),
+          source: z
+            .string()
+            .describe('Mandatory source of the model choice and of shutOffRatio (test report, handbook, company rule). No default.'),
+          plasticZone: plasticZoneField,
+          shutOffRatio: z
+            .number()
+            .optional()
+            .describe(
+              'Generalized Willenborg shut-off overload ratio R_so > 1 (K_ol / K_max that stops growth; a material / spectrum constant from tests). Omitted = plain Willenborg (phi = 1, shut-off ratio 2 at the overload crack size).',
+            ),
+        }),
+      ])
       .optional()
-      .describe('Load-sequence retardation (default: none). Not with rainflow_blocks or surface cracks.'),
+      .describe('Load-sequence retardation (default: none). Not with rainflow_blocks or surface / corner cracks.'),
     sequence: z.enum(['cycle_by_cycle', 'rainflow_blocks']).optional().describe('cycle_by_cycle (default) | rainflow_blocks.'),
     integration: z
       .object({ maxDaOverA: z.number().describe('Largest relative step da/a of the integration, in (0, 0.5].') })
@@ -160,7 +181,7 @@ export const createCrackGrowthCase = defineCommand({
       );
     return changed(
       withGrowthCase(doc, growthCase),
-      `Created crack-growth case ${id} '${params.name}' (${setup.modelKind}, a0 = ${(setup.a0 * 1000).toPrecision(5)} mm, ${setup.cyclesPerBlock} cycle(s) per block, ${growthCase.sequence}); defaults: maxDaOverA ${maxDaOverA}, retardation ${growthCase.retardation === undefined ? 'none' : `wheeler m ${growthCase.retardation.exponent} (${growthCase.retardation.source})`}; scatter factors NOT set.`,
+      `Created crack-growth case ${id} '${params.name}' (${setup.modelKind}, a0 = ${(setup.a0 * 1000).toPrecision(5)} mm, ${setup.cyclesPerBlock} cycle(s) per block, ${growthCase.sequence}); defaults: maxDaOverA ${maxDaOverA}, retardation ${growthCase.retardation === undefined ? 'none' : growthCase.retardation.kind === 'wheeler' ? `wheeler m ${growthCase.retardation.exponent} (${growthCase.retardation.source})` : `willenborg ${growthCase.retardation.shutOffRatio === undefined ? 'plain' : `generalized R_so ${growthCase.retardation.shutOffRatio}`} (${growthCase.retardation.source})`}; scatter factors NOT set.`,
       [id],
     );
   },

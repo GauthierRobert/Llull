@@ -4,7 +4,7 @@ import { growthPerBlock, type GrowthSetup } from './setup';
 import { netYieldSize, sizeLimit, stressIntensityAt } from './kSolutions';
 import { pow } from '@lib/pow';
 import { RUNOUT_CYCLES, type CurvePoint, type GrowthLife, type GrowthStop } from './growthTypes';
-import { wheelerLife } from './retardation';
+import { retardedLife, type RetardationRule } from './retardation';
 import { surfaceLife } from './surfaceGrowth';
 
 const kAt =
@@ -87,8 +87,13 @@ export function growthLife(setup: GrowthSetup, aStart: number, samples: number):
   if (critical.netYield !== null) stops.push({ a: critical.netYield, reason: 'net_section_yield' });
   if (setup.aTarget !== null) stops.push({ a: setup.aTarget, reason: 'target' });
   const stop = stops.reduce((best, candidate) => (candidate.a < best.a ? candidate : best));
-  if (setup.wheeler !== null && setup.fty !== null && aStart < stop.a)
-    return wheelerLife(setup, setup.wheeler, setup.fty, aStart, samples, stop);
+  const rule: RetardationRule | null =
+    setup.wheeler !== null
+      ? { kind: 'wheeler', ...setup.wheeler }
+      : setup.willenborg !== null
+        ? { kind: 'willenborg', ...setup.willenborg }
+        : null;
+  if (rule !== null && setup.fty !== null && aStart < stop.a) return retardedLife(setup, rule, setup.fty, aStart, samples, stop);
   const kmax = (a: number): number => stressIntensityAt(setup.geometry, a, setup.sigmaPeak);
   if (!(aStart < stop.a))
     return {

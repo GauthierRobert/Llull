@@ -19,7 +19,7 @@ const RESIDUES = ['half_cycles', 'repeat'];
 const LIFE_UNITS = ['cycles', 'blocks', 'flights', 'hours'];
 const MODIFIER_NAMES = ['surface', 'size', 'reliability', 'environment', 'other'];
 const COMPRESSIVE = ['no_benefit', 'formula'];
-const CRACK_KINDS = ['center_through', 'edge_through', 'surface_semi_elliptical'];
+const CRACK_KINDS = ['center_through', 'edge_through', 'surface_semi_elliptical', 'corner_quarter_elliptical'];
 const EDGE_FORMS = ['tada', 'polynomial'];
 const SEQUENCES = ['cycle_by_cycle', 'rainflow_blocks'];
 
@@ -287,6 +287,14 @@ function checkCrack(scope: Scope, where: string, crack: Raw): void {
   }
   if (geometry['kind'] === 'edge_through')
     shapeOk = expect(scope, oneOf(EDGE_FORMS, geometry['form']), `${where}.geometry.form`, 'must be tada or polynomial') && shapeOk;
+  if (geometry['kind'] === 'surface_semi_elliptical')
+    shapeOk =
+      expect(
+        scope,
+        geometry['loading'] === undefined || oneOf(['tension', 'bending'], geometry['loading']),
+        `${where}.geometry.loading`,
+        'must be tension or bending',
+      ) && shapeOk;
   if (shapeOk) {
     const solved = solvedGeometry(geometry as unknown as CrackGeometry);
     if (typeof solved === 'string') scope.errors.push(`${where}.geometry: ${solved}`);
@@ -302,10 +310,16 @@ function checkLength(scope: Scope, path: string, quantity: unknown, dimension: '
 
 function checkRetardation(scope: Scope, where: string, retardation: unknown): void {
   if (retardation === undefined) return;
-  if (!expect(scope, isRecord(retardation) && retardation['kind'] === 'wheeler', where, 'expected { kind: "wheeler", ... }')) return;
+  const kind = isRecord(retardation) ? retardation['kind'] : undefined;
+  if (!expect(scope, kind === 'wheeler' || kind === 'willenborg', where, 'expected { kind: "wheeler" | "willenborg", ... }')) return;
   if (!isRecord(retardation)) return;
-  const exponent = retardation['exponent'];
-  expect(scope, isNumber(exponent) && exponent > 0, `${where}.exponent`, 'must be a number > 0');
+  if (kind === 'wheeler') {
+    const exponent = retardation['exponent'];
+    expect(scope, isNumber(exponent) && exponent > 0, `${where}.exponent`, 'must be a number > 0');
+  } else {
+    const ratio = retardation['shutOffRatio'];
+    expect(scope, ratio === undefined || (isNumber(ratio) && ratio > 1), `${where}.shutOffRatio`, 'must be a number > 1');
+  }
   expect(
     scope,
     typeof retardation['source'] === 'string' && retardation['source'].trim() !== '',

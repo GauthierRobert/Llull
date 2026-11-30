@@ -33,12 +33,29 @@ export const crackGeometrySchema = z.discriminatedUnion('kind', [
     kind: z
       .literal('surface_semi_elliptical')
       .describe(
-        'Semi-elliptical surface crack in a plate under tension (Newman-Raju 1981; valid 0 < a/t < 1, 0.2 <= a/c <= 2, c/b < 0.5; indicative K, 2-DOF growth in a and c).',
+        'Semi-elliptical surface crack in a plate under tension or bending (Newman-Raju 1981; valid 0 < a/t < 1, 0.2 <= a/c <= 2 (bending: <= 1), c/b < 0.5; indicative K, 2-DOF growth in a and c).',
       ),
     a: length('a: depth'),
     c: length('c: half surface length (0.2 <= a/c <= 2)'),
     t: length('t: thickness (a < t)'),
     b: length('b: plate HALF-width'),
+    loading: z
+      .enum(['tension', 'bending'])
+      .optional()
+      .describe(
+        'What the stress history is: tension (default, remote uniform stress) or bending (outer-fibre bending stress on the cracked face, K = H F sigma_b sqrt(pi a / Q); needs 0.2 <= a/c <= 1).',
+      ),
+  }),
+  z.object({
+    kind: z
+      .literal('corner_quarter_elliptical')
+      .describe(
+        'Quarter-elliptical corner crack at the corner of a plate under tension (Newman-Raju 1984; valid 0 < a/t < 1, 0.2 <= a/c <= 1, c/W < 0.5; indicative K, 2-DOF growth in a and c).',
+      ),
+    a: length('a: depth (in the thickness direction)'),
+    c: length('c: length along the plate surface (0.2 <= a/c <= 1)'),
+    t: length('t: thickness (a < t)'),
+    b: length('b: plate WIDTH W (full width, not half; c/W < 0.5)'),
   }),
 ]);
 
@@ -48,14 +65,14 @@ const referenceStressSchema = z.object({
 
 /**
  * @affects doc.analysis.durability.cracks (adds 1 crack; affected: [crackId])
- * @invariant ids `cr-<step>.<k>`; every length > 0 in a length unit; a < W/2 (centre), a < b (edge), a < t, 0.2 <= a/c <= 2 and c/b < 0.5 (surface)
- * @failure bad geometry -> FRC_CRACK_INVALID (unchanged doc); fe_seam / corner / hole cracks are not built (rejected by the schema)
+ * @invariant ids `cr-<step>.<k>`; every length > 0 in a length unit; a < W/2 (centre), a < b (edge), a < t, 0.2 <= a/c <= 2 (bending / corner: <= 1) and c/b < 0.5 (surface, corner)
+ * @failure bad geometry -> FRC_CRACK_INVALID (unchanged doc); fe_seam / hole cracks are not built (rejected by the schema)
  */
 export const defineCrack = defineCommand({
   name: 'define_crack',
   description:
     'Define a crack for stress-intensity and crack-growth calculations: center_through (a = HALF-length, W = full width, t), edge_through (a, b, t, form tada | polynomial) ' +
-    'or surface_semi_elliptical (a, c, t, b = plate HALF-width; Newman-Raju, indicative only, a/c in [0.2, 2], c/b < 0.5). Lengths are { value, unit }. The stress comes from load histories (referenceStress.source "history"). ' +
+    'surface_semi_elliptical (a, c, t, b = plate HALF-width, optional loading tension | bending; Newman-Raju, indicative only, a/c in [0.2, 2] (bending [0.2, 1]), c/b < 0.5) or corner_quarter_elliptical (a, c, t, b = plate WIDTH; Newman-Raju 1984, tension, a/c in [0.2, 1], c/b < 0.5). Lengths are { value, unit }. The stress comes from load histories (referenceStress.source "history"). ' +
     'The size here is the crack size for stress_intensity; a growth case starts from its own growth.aInitial. Returns the crack id in affected[0]. Next: stress_intensity for K, or create_crack_growth_case.',
   params: z.object({
     name: z.string().min(1).describe('Display name of the crack.'),

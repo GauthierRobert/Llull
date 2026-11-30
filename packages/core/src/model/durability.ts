@@ -70,7 +70,16 @@ export type CrackGeometry =
       readonly t: Quantity;
       readonly form: 'tada' | 'polynomial';
     }
-  | { readonly kind: 'surface_semi_elliptical'; readonly a: Quantity; readonly c: Quantity; readonly t: Quantity; readonly b: Quantity };
+  | {
+      readonly kind: 'surface_semi_elliptical';
+      readonly a: Quantity;
+      readonly c: Quantity;
+      readonly t: Quantity;
+      readonly b: Quantity;
+      /** Remote stress the history represents: tension (default) or the outer-fibre bending stress. */
+      readonly loading?: 'tension' | 'bending' | undefined;
+    }
+  | { readonly kind: 'corner_quarter_elliptical'; readonly a: Quantity; readonly c: Quantity; readonly t: Quantity; readonly b: Quantity };
 
 export interface Crack {
   readonly id: string;
@@ -85,13 +94,15 @@ export interface DamageToleranceFactors {
   readonly marginalBand?: number;
 }
 
-/** Load-sequence retardation of a growth case (absent = none): Wheeler with a sourced exponent and the plastic-zone constraint. */
-interface CrackGrowthRetardation {
-  readonly kind: 'wheeler';
-  readonly exponent: number;
-  readonly source: string;
-  readonly plasticZone: 'plane_stress' | 'plane_strain';
-}
+/** Load-sequence retardation of a growth case (absent = none): Wheeler (sourced exponent) or Willenborg (optional shut-off ratio), with the plastic-zone constraint. */
+type CrackGrowthRetardation =
+  | { readonly kind: 'wheeler'; readonly exponent: number; readonly source: string; readonly plasticZone: 'plane_stress' | 'plane_strain' }
+  | {
+      readonly kind: 'willenborg';
+      readonly source: string;
+      readonly plasticZone: 'plane_stress' | 'plane_strain';
+      readonly shutOffRatio?: number | undefined;
+    };
 
 export interface CrackGrowthCase {
   readonly id: string;

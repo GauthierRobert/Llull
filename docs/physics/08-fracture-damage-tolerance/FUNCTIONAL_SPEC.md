@@ -34,15 +34,15 @@ The pack delivers, as registry commands:
 
 ## 2. Aerospace context & value
 
-| Context | Today | What llull adds | Source |
-| ------- | ----- | --------------- | ------ |
-| Part 25 damage tolerance | 25.571(b) residual strength at ultimate loads for listed limit conditions; damage size tied to detectability and growth. AC 25.571-1D is the guidance (WFD, LOV, discrete source) | Residual-strength curve, critical size, growth life and interval per crack location, traced to the design revision | [R13], [R14] |
-| Inspection thresholds | 1998 NPRM: thresholds from crack growth from a manufacturing flaw likely to escape inspection ("rogue flaw") | Threshold = growth life from an initial flaw to critical / scatter factor, flaw size an explicit input | [R16] |
-| EASA | CS 25.571 safe-life scatter factors; residual strength where damage is not readily detectable | Same commands; factors explicit | [R15] |
-| Spaceflight fracture control | NASA-STD-5019: combined design, analysis, test, NDE and tracking of fracture-critical parts; critical initial flaw size; NDE at 90 % / 95 % for CIFS in one NASA presentation | `nasa_std_5019` profile (life factor from secondary sources, unconfirmed) | [R17] |
-| Crack-growth tools | NASGRO (NASA / SwRI; standard in NASA, USAF and ESA fracture control) and AFGROW (originally AFRL, now LexTech; commercial licence, 5-day trial) | Analytic core inside the design loop; export for the stress office's NASGRO / AFGROW runs; no claim of equivalence | [R7], [R11] |
-| FE fracture | Abaqus, Ansys, MOOSE compute K by the interaction integral; NAFEMS R0020 gives 2D LEFM benchmarks (Ansys VM-R020-t2a: 2.966 vs target 3) | Interaction integral as llull post-processing of CalculiX results, checked on NAFEMS 2.1 | [R4], [R10] |
-| Test standards | ASTM E647 (da/dN from near threshold to instability, ΔK by linear elasticity), E399 (plane-strain K_Ic) | Material models carry the test standard and R in their provenance | [R18] |
+| Context                      | Today                                                                                                                                                                             | What llull adds                                                                                                    | Source       |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | ------------ |
+| Part 25 damage tolerance     | 25.571(b) residual strength at ultimate loads for listed limit conditions; damage size tied to detectability and growth. AC 25.571-1D is the guidance (WFD, LOV, discrete source) | Residual-strength curve, critical size, growth life and interval per crack location, traced to the design revision | [R13], [R14] |
+| Inspection thresholds        | 1998 NPRM: thresholds from crack growth from a manufacturing flaw likely to escape inspection ("rogue flaw")                                                                      | Threshold = growth life from an initial flaw to critical / scatter factor, flaw size an explicit input             | [R16]        |
+| EASA                         | CS 25.571 safe-life scatter factors; residual strength where damage is not readily detectable                                                                                     | Same commands; factors explicit                                                                                    | [R15]        |
+| Spaceflight fracture control | NASA-STD-5019: combined design, analysis, test, NDE and tracking of fracture-critical parts; critical initial flaw size; NDE at 90 % / 95 % for CIFS in one NASA presentation     | `nasa_std_5019` profile (life factor from secondary sources, unconfirmed)                                          | [R17]        |
+| Crack-growth tools           | NASGRO (NASA / SwRI; standard in NASA, USAF and ESA fracture control) and AFGROW (originally AFRL, now LexTech; commercial licence, 5-day trial)                                  | Analytic core inside the design loop; export for the stress office's NASGRO / AFGROW runs; no claim of equivalence | [R7], [R11]  |
+| FE fracture                  | Abaqus, Ansys, MOOSE compute K by the interaction integral; NAFEMS R0020 gives 2D LEFM benchmarks (Ansys VM-R020-t2a: 2.966 vs target 3)                                          | Interaction integral as llull post-processing of CalculiX results, checked on NAFEMS 2.1                           | [R4], [R10]  |
+| Test standards               | ASTM E647 (da/dN from near threshold to instability, ΔK by linear elasticity), E399 (plane-strain K_Ic)                                                                           | Material models carry the test standard and R in their provenance                                                  | [R18]        |
 
 **Value statements** (sourced only): residual strength and growth-based inspection are regulatory concepts [R13],
 [R16]; computing them where the geometry lives removes manual re-entry into a separate crack-growth tool for each
@@ -55,11 +55,11 @@ Roles per [`../../aerospace/AGENT_FIRST.md`](../../aerospace/AGENT_FIRST.md). Da
 intervals, which are airworthiness data: **every** result is `reviewRequired`, and **accepting** an interval or a
 threshold is a human-gated act (AF-34), even when the margin is positive.
 
-| Role | Uses | Main need |
-| ---- | ---- | --------- |
-| **Operator** (AI agent, CLI / MCP) | `llull stress_intensity`, `compute_crack_growth`, `compute_residual_strength`, `compute_inspection_interval`, `check_damage_tolerance --json` | Deterministic numbers with units, validity flags, stable codes |
-| **Owner** (not an engineer) | Natural language | "How often must this fitting be inspected?" answered with what was computed, what is unverified, and that a qualified engineer must accept it |
-| **Qualified reviewer** (DT engineer, DOA signatory / DER, NASA fracture control board) | Desktop review, exported a-N curves, NASGRO/AFGROW cross-runs | Audits crack cases, data, factors; accepts intervals with a signature |
+| Role                                                                                   | Uses                                                                                                                                          | Main need                                                                                                                                     |
+| -------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Operator** (AI agent, CLI / MCP)                                                     | `llull stress_intensity`, `compute_crack_growth`, `compute_residual_strength`, `compute_inspection_interval`, `check_damage_tolerance --json` | Deterministic numbers with units, validity flags, stable codes                                                                                |
+| **Owner** (not an engineer)                                                            | Natural language                                                                                                                              | "How often must this fitting be inspected?" answered with what was computed, what is unverified, and that a qualified engineer must accept it |
+| **Qualified reviewer** (DT engineer, DOA signatory / DER, NASA fracture control board) | Desktop review, exported a-N curves, NASGRO/AFGROW cross-runs                                                                                 | Audits crack cases, data, factors; accepts intervals with a signature                                                                         |
 
 User stories:
 
@@ -79,38 +79,38 @@ User stories:
 
 ## 4. Scope / out of scope
 
-| Phase | In scope |
-| ----- | -------- |
-| **MVP (M1–M3)** | Crack definitions (handbook geometry + location); K library: centre through crack (secant), single edge crack (Tada / polynomial), Newman-Raju semi-elliptical surface crack in a plate (tension) — the latter gated on a human check of the equations (OQ-FRC-01); validity ranges. Crack-growth models (PHY-02): Paris, Walker, Forman, NASGRO equation (closure f as data or Newman function), tabular da/dN. Constant-amplitude and spectrum growth (PHY-07 histories; rainflow or cycle-by-cycle, no retardation), stop at K_max ≥ K_c, net-section yield or a target size. Residual strength (K_c, net-section yield), critical size. Inspection threshold / interval with explicit scatter factor; `reviewRequired`; human acceptance gate; `check_damage_tolerance`; a-N export. |
-| **V1 (M4–M5)** | K from FE: crack seam in the 05 mesh (OCCT fragment in `llull-mesh`), quarter-point / ring refinement, interaction integral (2D, then 3D front) and J; plane-strain idealization contributed to 05; corner crack and cracks at holes (Newman-Raju family); bending terms; load-interaction (retardation) models as named options (Willenborg / Wheeler / closure-based, COULD); CalculiX `*CRACK PROPAGATION` read-back as an alternative. |
-| **V2** | Weight-function K for arbitrary stress gradients from 05; multi-site / WFD screening; mixed-mode growth direction; R-curve residual strength (Feddersen-type plane-stress) ; probabilistic DT with PHY-18. |
-| **Out of scope** | Elastic-plastic fracture beyond J reporting (FAD / BS 7910-type assessments), composite damage tolerance, generating da/dN allowables from test data, replacing NASGRO / AFGROW for certification, shipping licensed data (NASGRO materials database, MMPDS). |
+| Phase            | In scope                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **MVP (M1–M3)**  | Crack definitions (handbook geometry + location); K library: centre through crack (secant), single edge crack (Tada / polynomial), Newman-Raju semi-elliptical surface crack in a plate (tension) — the latter gated on a human check of the equations (OQ-FRC-01); validity ranges. Crack-growth models (PHY-02): Paris, Walker, Forman, NASGRO equation (closure f as data or Newman function), tabular da/dN. Constant-amplitude and spectrum growth (PHY-07 histories; rainflow or cycle-by-cycle, no retardation), stop at K_max ≥ K_c, net-section yield or a target size. Residual strength (K_c, net-section yield), critical size. Inspection threshold / interval with explicit scatter factor; `reviewRequired`; human acceptance gate; `check_damage_tolerance`; a-N export. |
+| **V1 (M4–M5)**   | K from FE: crack seam in the 05 mesh (OCCT fragment in `llull-mesh`), quarter-point / ring refinement, interaction integral (2D, then 3D front) and J; plane-strain idealization contributed to 05; corner crack and cracks at holes (Newman-Raju family); bending terms; load-interaction (retardation) models as named options (Willenborg / Wheeler / closure-based, COULD); CalculiX `*CRACK PROPAGATION` read-back as an alternative.                                                                                                                                                                                                                                                                                                                                               |
+| **V2**           | Weight-function K for arbitrary stress gradients from 05; multi-site / WFD screening; mixed-mode growth direction; R-curve residual strength (Feddersen-type plane-stress) ; probabilistic DT with PHY-18.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| **Out of scope** | Elastic-plastic fracture beyond J reporting (FAD / BS 7910-type assessments), composite damage tolerance, generating da/dN allowables from test data, replacing NASGRO / AFGROW for certification, shipping licensed data (NASGRO materials database, MMPDS).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 
 ## 5. Functional requirements
 
-| Id | Pri | Requirement | Rationale | Source |
-| -- | --- | ----------- | --------- | ------ |
-| FR-FRC-01 | MUST | **Handbook K library** for through cracks: centre crack K = σ√(πa)·√sec(πa/W); single edge crack Tada form (stated 0.5 % for any a/b) and polynomial (0.5 % for a/b ≤ 0.6). Each solution declares its validity range and accuracy statement with source; outside → `FRC_K_SOLUTION_OUT_OF_RANGE`. | Most DT checks start from handbook K | [R1], [R2] |
-| FR-FRC-02 | MUST | **Surface crack** (Newman-Raju 1981) K along the front (parametric angle φ) for 0.2 ≤ a/c ≤ 2, a/t < 1 within the published limits; results flagged `unverified` until OQ-FRC-01 is closed. | Part-through flaws at surfaces are the common initial flaw | [R5] |
-| FR-FRC-03 | MUST (V1) | **K from FE** by the interaction integral (domain form) on 05 results with a crack seam: K_I, K_II (2D), K_III and per-node values along a 3D front; J for reporting; plane stress / plane strain E'. Reports contour-to-contour spread and refuses if > 5 % (`FRC_CONTOUR_SPREAD`). | Geometry not covered by handbooks | [R10], [R4] |
-| FR-FRC-04 | MUST | **Crack-growth models as material data** (PHY-02 owns them): `da_dn_paris`, `da_dn_walker`, `da_dn_forman`, `da_dn_nasgro`, `da_dn_table`, plus `fracture_toughness` (K_Ic, K_c vs thickness, orientation L-T/T-L…) and threshold data; each with R, environment, test standard and provenance. Licensed data (NASGRO database, MMPDS) only in 08 private libraries. | One material model for the document | [R6], [R7], [R18], 08 MAT |
-| FR-FRC-05 | MUST | **Constant-amplitude growth** a(N) with stop criteria: K_max ≥ K_c (fracture), net-section stress ≥ Fty (yield), a ≥ a_target, a ≥ geometry limit. | Basic DT calculation | [R6] |
-| FR-FRC-06 | MUST | **Spectrum growth** over PHY-07 load histories: cycle-by-cycle (default) or block integration with an adaptive step limited to Δa/a ≤ 1 %; R per cycle from the counted cycle; no retardation in MVP (named default `retardation: none`, conservative assumption stated). | Real spectra | PHY-07 |
-| FR-FRC-07 | MUST | **Residual strength** σ_rs(a) = min(K_c/(β√(πa)), net-section yield), critical size at a given residual-strength stress, governing mode named. | 25.571(b) | [R13] |
-| FR-FRC-08 | MUST | **Inspection threshold and interval**: threshold = N(a_initial → a_crit)/SF_threshold, interval = N(a_detectable → a_crit)/SF_interval; a_initial and a_detectable are explicit inputs with source (NDE method / POD statement); results in cycles and in the history unit (flights, blocks, hours). | Damage-tolerance inspection programme | [R16], [R17] |
-| FR-FRC-09 | MUST | **Named safety values (AF-31)**: scatter factors, residual-strength load, initial and detectable flaw sizes, K_c basis are explicit or from a sourced, named default. No built-in aviation scatter factor (OQ-FRC-03) → `FRC_SCATTER_FACTOR_UNSET`. Profile `nasa_std_5019` life factor 4 is `sourceStatus: "unconfirmed"` and marks results `unverified`. | No silent safety value | AF-31, [R17] |
-| FR-FRC-10 | SHOULD (V1) | **CalculiX `*CRACK PROPAGATION` hand-off**: write the material constants in CalculiX's 8-constant form ((da/dN)_ref, ΔK_ref, m, ε, ΔK_th, δ, K_c, w) from a llull model and read back crack-front K / da/dN; llull's own K / growth remains the reference. | Reuse the bundled solver where it fits | [R9] |
-| FR-FRC-11 | MUST | **Review flag (AF-33)**: every K, growth, residual-strength and interval result carries `reviewRequired: true` and "computed by llull, not approved". | Airworthiness data | AF-33 |
-| FR-FRC-12 | MUST | **Human gate (AF-34)**: accepting an inspection interval / threshold, or a negative DT margin, is `dispose_damage_tolerance_result` with a human-held signature (09); agents get `FRC_HUMAN_GATE`. | Approval act | AF-34, 09 PLM |
-| FR-FRC-13 | MUST | **Unverified propagation (AF-32)** from material models (basis typical / unstated), unconfirmed K solutions (Newman-Raju until checked), profile factors, PHY-07 histories or 05 results. `check_damage_tolerance` warns `FRC_DATA_UNVERIFIED` (not suppressible). | Typical data is not design data | AF-32 |
-| FR-FRC-14 | MUST | **Staleness**: results bind to `dtInputHash` (crack, models, history hashes, 05 resultsHash); changes → `FRC_RESULTS_STALE`. | Revision traceability | 05 FR-FEA-22 |
-| FR-FRC-15 | MUST | **Readiness check (AF-20)** `check_damage_tolerance`: crack definitions, validity ranges, model coverage of the ΔK / R range used (`FRC_RATE_EXTRAPOLATED`), units, factors, stale results, pending dispositions. | Agent proves its own work | AF-20 |
-| FR-FRC-16 | MUST | **Numeric equivalents (AF-21)**: a-N, K-a, residual-strength curves and da/dN samples returned as data (bounded, paged); plots are optional views. | Agents read numbers | AF-21 |
-| FR-FRC-17 | SHOULD | **Export** a-N and K-a tables (CSV / JSON) and a crack-case summary for NASGRO / AFGROW cross-runs by the stress office (no proprietary file formats claimed). | Hand-off | [R7], [R11] |
-| FR-FRC-18 | MUST | Units (AF-04, AF-10): K in MPa·√m or ksi·√in, da/dN in m/cycle or in/cycle, explicit on every param and field; conversions tested. | Unit mistakes are classic DT errors | AF-04 |
-| FR-FRC-19 | MUST | Stable codes (AF-11) per TECHNICAL_SPEC §7.1; a whole DT job fits one plan (AF-05); every capability reachable from CLI, MCP and UI (AF-01). | Agent operation | AF-01/05/11 |
-| FR-FRC-20 | COULD | Retardation models (Willenborg, Wheeler, closure-based) as named options with the parameters explicit. | Spectrum effects | — |
-| FR-FRC-21 | COULD | Weight-function K for arbitrary 1D stress profiles from 05 along the crack path. | Cracks in stress gradients | — |
+| Id        | Pri         | Requirement                                                                                                                                                                                                                                                                                                                                                          | Rationale                                                  | Source                    |
+| --------- | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- | ------------------------- |
+| FR-FRC-01 | MUST        | **Handbook K library** for through cracks: centre crack K = σ√(πa)·√sec(πa/W); single edge crack Tada form (stated 0.5 % for any a/b) and polynomial (0.5 % for a/b ≤ 0.6). Each solution declares its validity range and accuracy statement with source; outside → `FRC_K_SOLUTION_OUT_OF_RANGE`.                                                                   | Most DT checks start from handbook K                       | [R1], [R2]                |
+| FR-FRC-02 | MUST        | **Surface crack** (Newman-Raju 1981) K along the front (parametric angle φ) for 0.2 ≤ a/c ≤ 2, a/t < 1 within the published limits; results flagged `unverified` until OQ-FRC-01 is closed.                                                                                                                                                                          | Part-through flaws at surfaces are the common initial flaw | [R5]                      |
+| FR-FRC-03 | MUST (V1)   | **K from FE** by the interaction integral (domain form) on 05 results with a crack seam: K_I, K_II (2D), K_III and per-node values along a 3D front; J for reporting; plane stress / plane strain E'. Reports contour-to-contour spread and refuses if > 5 % (`FRC_CONTOUR_SPREAD`).                                                                                 | Geometry not covered by handbooks                          | [R10], [R4]               |
+| FR-FRC-04 | MUST        | **Crack-growth models as material data** (PHY-02 owns them): `da_dn_paris`, `da_dn_walker`, `da_dn_forman`, `da_dn_nasgro`, `da_dn_table`, plus `fracture_toughness` (K_Ic, K_c vs thickness, orientation L-T/T-L…) and threshold data; each with R, environment, test standard and provenance. Licensed data (NASGRO database, MMPDS) only in 08 private libraries. | One material model for the document                        | [R6], [R7], [R18], 08 MAT |
+| FR-FRC-05 | MUST        | **Constant-amplitude growth** a(N) with stop criteria: K_max ≥ K_c (fracture), net-section stress ≥ Fty (yield), a ≥ a_target, a ≥ geometry limit.                                                                                                                                                                                                                   | Basic DT calculation                                       | [R6]                      |
+| FR-FRC-06 | MUST        | **Spectrum growth** over PHY-07 load histories: cycle-by-cycle (default) or block integration with an adaptive step limited to Δa/a ≤ 1 %; R per cycle from the counted cycle; no retardation in MVP (named default `retardation: none`, conservative assumption stated).                                                                                            | Real spectra                                               | PHY-07                    |
+| FR-FRC-07 | MUST        | **Residual strength** σ_rs(a) = min(K_c/(β√(πa)), net-section yield), critical size at a given residual-strength stress, governing mode named.                                                                                                                                                                                                                       | 25.571(b)                                                  | [R13]                     |
+| FR-FRC-08 | MUST        | **Inspection threshold and interval**: threshold = N(a_initial → a_crit)/SF_threshold, interval = N(a_detectable → a_crit)/SF_interval; a_initial and a_detectable are explicit inputs with source (NDE method / POD statement); results in cycles and in the history unit (flights, blocks, hours).                                                                 | Damage-tolerance inspection programme                      | [R16], [R17]              |
+| FR-FRC-09 | MUST        | **Named safety values (AF-31)**: scatter factors, residual-strength load, initial and detectable flaw sizes, K_c basis are explicit or from a sourced, named default. No built-in aviation scatter factor (OQ-FRC-03) → `FRC_SCATTER_FACTOR_UNSET`. Profile `nasa_std_5019` life factor 4 is `sourceStatus: "unconfirmed"` and marks results `unverified`.           | No silent safety value                                     | AF-31, [R17]              |
+| FR-FRC-10 | SHOULD (V1) | **CalculiX `*CRACK PROPAGATION` hand-off**: write the material constants in CalculiX's 8-constant form ((da/dN)\_ref, ΔK_ref, m, ε, ΔK_th, δ, K_c, w) from a llull model and read back crack-front K / da/dN; llull's own K / growth remains the reference.                                                                                                          | Reuse the bundled solver where it fits                     | [R9]                      |
+| FR-FRC-11 | MUST        | **Review flag (AF-33)**: every K, growth, residual-strength and interval result carries `reviewRequired: true` and "computed by llull, not approved".                                                                                                                                                                                                                | Airworthiness data                                         | AF-33                     |
+| FR-FRC-12 | MUST        | **Human gate (AF-34)**: accepting an inspection interval / threshold, or a negative DT margin, is `dispose_damage_tolerance_result` with a human-held signature (09); agents get `FRC_HUMAN_GATE`.                                                                                                                                                                   | Approval act                                               | AF-34, 09 PLM             |
+| FR-FRC-13 | MUST        | **Unverified propagation (AF-32)** from material models (basis typical / unstated), unconfirmed K solutions (Newman-Raju until checked), profile factors, PHY-07 histories or 05 results. `check_damage_tolerance` warns `FRC_DATA_UNVERIFIED` (not suppressible).                                                                                                   | Typical data is not design data                            | AF-32                     |
+| FR-FRC-14 | MUST        | **Staleness**: results bind to `dtInputHash` (crack, models, history hashes, 05 resultsHash); changes → `FRC_RESULTS_STALE`.                                                                                                                                                                                                                                         | Revision traceability                                      | 05 FR-FEA-22              |
+| FR-FRC-15 | MUST        | **Readiness check (AF-20)** `check_damage_tolerance`: crack definitions, validity ranges, model coverage of the ΔK / R range used (`FRC_RATE_EXTRAPOLATED`), units, factors, stale results, pending dispositions.                                                                                                                                                    | Agent proves its own work                                  | AF-20                     |
+| FR-FRC-16 | MUST        | **Numeric equivalents (AF-21)**: a-N, K-a, residual-strength curves and da/dN samples returned as data (bounded, paged); plots are optional views.                                                                                                                                                                                                                   | Agents read numbers                                        | AF-21                     |
+| FR-FRC-17 | SHOULD      | **Export** a-N and K-a tables (CSV / JSON) and a crack-case summary for NASGRO / AFGROW cross-runs by the stress office (no proprietary file formats claimed).                                                                                                                                                                                                       | Hand-off                                                   | [R7], [R11]               |
+| FR-FRC-18 | MUST        | Units (AF-04, AF-10): K in MPa·√m or ksi·√in, da/dN in m/cycle or in/cycle, explicit on every param and field; conversions tested.                                                                                                                                                                                                                                   | Unit mistakes are classic DT errors                        | AF-04                     |
+| FR-FRC-19 | MUST        | Stable codes (AF-11) per TECHNICAL_SPEC §7.1; a whole DT job fits one plan (AF-05); every capability reachable from CLI, MCP and UI (AF-01).                                                                                                                                                                                                                         | Agent operation                                            | AF-01/05/11               |
+| FR-FRC-20 | COULD       | Retardation models (Willenborg, Wheeler, closure-based) as named options with the parameters explicit.                                                                                                                                                                                                                                                               | Spectrum effects                                           | —                         |
+| FR-FRC-21 | COULD       | Weight-function K for arbitrary 1D stress profiles from 05 along the crack path.                                                                                                                                                                                                                                                                                     | Cracks in stress gradients                                 | —                         |
 
 ## 6. Workflows
 
@@ -156,89 +156,89 @@ data, acceptance dialog with signature (human gate).
 
 ### 6.4 Surface matrix
 
-| Capability | CLI | MCP | UI |
-| ---------- | --- | --- | -- |
-| Crack / case definition | plan, `llull <command>` | registry | tree, glyphs |
-| Handbook K, growth, residual strength, interval | queries | same | tables, plots |
-| FE K (V1) | `compute_k_from_fe` | same, if artifacts | contour-spread table |
-| Accept interval / negative result | prepare only (`FRC_HUMAN_GATE`) | prepare only | **complete** (signature) |
-| Export | `export_crack_growth --save` | exchange dir | Export menu |
+| Capability                                      | CLI                             | MCP                | UI                       |
+| ----------------------------------------------- | ------------------------------- | ------------------ | ------------------------ |
+| Crack / case definition                         | plan, `llull <command>`         | registry           | tree, glyphs             |
+| Handbook K, growth, residual strength, interval | queries                         | same               | tables, plots            |
+| FE K (V1)                                       | `compute_k_from_fe`             | same, if artifacts | contour-spread table     |
+| Accept interval / negative result               | prepare only (`FRC_HUMAN_GATE`) | prepare only       | **complete** (signature) |
+| Export                                          | `export_crack_growth --save`    | exchange dir       | Export menu              |
 
 ### 6.5 Error and edge behaviour
 
-| Situation | Behaviour | FR |
-| --------- | --------- | -- |
-| a/W, a/c or a/t outside the solution's range | `FRC_K_SOLUTION_OUT_OF_RANGE`; no value | 01, 02 |
+| Situation                                    | Behaviour                                                                                                                         | FR     |
+| -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| a/W, a/c or a/t outside the solution's range | `FRC_K_SOLUTION_OUT_OF_RANGE`; no value                                                                                           | 01, 02 |
 | ΔK below the model's tested range / above it | growth uses the model only inside its range; outside → `FRC_RATE_EXTRAPOLATED` warning, or zero growth below a declared threshold | 04, 15 |
-| K_max ≥ K_c at the initial size | `FRC_INITIAL_CRITICAL` (no growth life) | 05 |
-| Net-section yield before fracture | stop reason `net_section_yield` | 05, 07 |
-| More than 1e8 cycles without reaching a stop | `FRC_RUNOUT`; reports the size reached | 06 |
-| Scatter factor unset | `FRC_SCATTER_FACTOR_UNSET` | 09 |
+| K_max ≥ K_c at the initial size              | `FRC_INITIAL_CRITICAL` (no growth life)                                                                                           | 05     |
+| Net-section yield before fracture            | stop reason `net_section_yield`                                                                                                   | 05, 07 |
+| More than 1e8 cycles without reaching a stop | `FRC_RUNOUT`; reports the size reached                                                                                            | 06     |
+| Scatter factor unset                         | `FRC_SCATTER_FACTOR_UNSET`                                                                                                        | 09     |
 
 ### 6.6 Glossary
 
-| Term | Meaning |
-| ---- | ------- |
-| K, ΔK, K_max, R | Stress-intensity factor, its range and maximum per cycle, stress ratio |
-| β (or Y) | Geometry factor, K = β σ √(πa) |
-| K_Ic / K_c | Plane-strain / thickness-dependent fracture toughness |
+| Term                 | Meaning                                                                                        |
+| -------------------- | ---------------------------------------------------------------------------------------------- |
+| K, ΔK, K_max, R      | Stress-intensity factor, its range and maximum per cycle, stress ratio                         |
+| β (or Y)             | Geometry factor, K = β σ √(πa)                                                                 |
+| K_Ic / K_c           | Plane-strain / thickness-dependent fracture toughness                                          |
 | Interaction integral | Domain integral giving K_I, K_II, K_III from the FE field and auxiliary crack-tip fields [R10] |
-| Residual strength | Stress the cracked part carries before fracture or net-section yield |
-| Threshold / interval | First inspection time / repeat inspection period |
+| Residual strength    | Stress the cracked part carries before fracture or net-section yield                           |
+| Threshold / interval | First inspection time / repeat inspection period                                               |
 
 ## 7. Acceptance criteria
 
 `D = --doc case.llull.json --json`; expected values in `validation/expected_results.json`.
 
-| # | Given | When | Then | VC |
-| - | ----- | ---- | ---- | -- |
-| AC-1 | centre crack a 10 mm, W 100 mm, 100 MPa | `llull stress_intensity …` | `data.KMPaSqrtM` = 18.1748892684 (1e-12 rel) | VC-FRC-01 |
-| AC-2 | edge crack a/b 0.5 | `stress_intensity geometry=edge_through form=tada` / `polynomial` | β = 2.82658060837 / 2.829125 | VC-FRC-02 |
-| AC-3 | `plans/frc_nafems_r0020_t2_1.plan.json` solved (V1) | `compute_k_from_fe … method=interaction_integral` | K_I/(σ√(πa)) within 3 % of 3.0; spread ≤ 5 % | VC-FRC-03 |
-| AC-4 | Paris centre crack 1 → 10 mm | `compute_crack_growth` (cycle-by-cycle) | life = 776 637 cycles; closed form 776 634.44 within 0.1 % | VC-FRC-05, 06 |
-| AC-5 | secant case W 200 mm, 5 → 40 mm | `compute_crack_growth` | 92 454.92 cycles within 1e-6 rel (reference quadrature) / 0.1 % (integrator) | VC-FRC-07 |
-| AC-6 | K_c 60, Fty 300, W 200, σ 150 MPa | `compute_residual_strength` | a_crit = 40.8158761 mm; a_net-yield = 50 mm; curve VC-FRC-12 with governing modes | VC-FRC-10…12 |
-| AC-7 | a_det 5 mm, SF 2 | `compute_inspection_interval` | interval = 46 420.576 cycles; `factors.scatter.defaulted: false` | VC-FRC-13, 14 |
-| AC-8 | no scatter factor | same | exit 1, `FRC_SCATTER_FACTOR_UNSET` | VC-FRC-20 |
-| AC-9 | agent accepts the interval | `dispose_damage_tolerance_result … decision=accepted` | exit 1, `FRC_HUMAN_GATE`, doc unchanged | VC-FRC-20 |
-| AC-10 | K_c with basis `typical` | `check_damage_tolerance` | `FRC_DATA_UNVERIFIED` warning; results `unverified` | VC-FRC-20 |
-| AC-11 | any result | any DT query | `reviewRequired: true`, summary "not approved" | VC-FRC-20 |
-| AC-12 | a/W = 0.6 centre crack | `stress_intensity` | `FRC_K_SOLUTION_OUT_OF_RANGE` | VC-FRC-20 |
+| #     | Given                                               | When                                                              | Then                                                                              | VC            |
+| ----- | --------------------------------------------------- | ----------------------------------------------------------------- | --------------------------------------------------------------------------------- | ------------- |
+| AC-1  | centre crack a 10 mm, W 100 mm, 100 MPa             | `llull stress_intensity …`                                        | `data.KMPaSqrtM` = 18.1748892684 (1e-12 rel)                                      | VC-FRC-01     |
+| AC-2  | edge crack a/b 0.5                                  | `stress_intensity geometry=edge_through form=tada` / `polynomial` | β = 2.82658060837 / 2.829125                                                      | VC-FRC-02     |
+| AC-3  | `plans/frc_nafems_r0020_t2_1.plan.json` solved (V1) | `compute_k_from_fe … method=interaction_integral`                 | K_I/(σ√(πa)) within 3 % of 3.0; spread ≤ 5 %                                      | VC-FRC-03     |
+| AC-4  | Paris centre crack 1 → 10 mm                        | `compute_crack_growth` (cycle-by-cycle)                           | life = 776 637 cycles; closed form 776 634.44 within 0.1 %                        | VC-FRC-05, 06 |
+| AC-5  | secant case W 200 mm, 5 → 40 mm                     | `compute_crack_growth`                                            | 92 454.92 cycles within 1e-6 rel (reference quadrature) / 0.1 % (integrator)      | VC-FRC-07     |
+| AC-6  | K_c 60, Fty 300, W 200, σ 150 MPa                   | `compute_residual_strength`                                       | a_crit = 40.8158761 mm; a_net-yield = 50 mm; curve VC-FRC-12 with governing modes | VC-FRC-10…12  |
+| AC-7  | a_det 5 mm, SF 2                                    | `compute_inspection_interval`                                     | interval = 46 420.576 cycles; `factors.scatter.defaulted: false`                  | VC-FRC-13, 14 |
+| AC-8  | no scatter factor                                   | same                                                              | exit 1, `FRC_SCATTER_FACTOR_UNSET`                                                | VC-FRC-20     |
+| AC-9  | agent accepts the interval                          | `dispose_damage_tolerance_result … decision=accepted`             | exit 1, `FRC_HUMAN_GATE`, doc unchanged                                           | VC-FRC-20     |
+| AC-10 | K_c with basis `typical`                            | `check_damage_tolerance`                                          | `FRC_DATA_UNVERIFIED` warning; results `unverified`                               | VC-FRC-20     |
+| AC-11 | any result                                          | any DT query                                                      | `reviewRequired: true`, summary "not approved"                                    | VC-FRC-20     |
+| AC-12 | a/W = 0.6 centre crack                              | `stress_intensity`                                                | `FRC_K_SOLUTION_OUT_OF_RANGE`                                                     | VC-FRC-20     |
 
 ## 8. Standards & regulatory alignment
 
-| Reference | Use | Status |
-| --------- | --- | ------ |
-| 14 CFR 25.571 [R13] | Residual strength with damage consistent with detectability and growth | Search (LII, FAA Amdt 54) |
-| AC 25.571-1D [R14] | Guidance location; no values used | Search; values not seen |
-| CS 25.571 [R15] | Scatter factors, detectability wording | Search extract |
-| FAA 1998 NPRM / 2010 WFD rule [R16] | Threshold concept, WFD definition, LOV | Search (govinfo) |
-| NASA-STD-5019 [R17] | Fracture control concepts (CIFS, NDE flaw, life factor) | Standard page; factor 4 secondary only |
-| ASTM E647, E399 [R18] | Provenance fields of da/dN and K_Ic data | Catalogue scope (search) |
-| NAFEMS R0020 [R4] | 2D LEFM benchmark 2.1 | Paid; values via Ansys VM |
+| Reference                           | Use                                                                    | Status                                 |
+| ----------------------------------- | ---------------------------------------------------------------------- | -------------------------------------- |
+| 14 CFR 25.571 [R13]                 | Residual strength with damage consistent with detectability and growth | Search (LII, FAA Amdt 54)              |
+| AC 25.571-1D [R14]                  | Guidance location; no values used                                      | Search; values not seen                |
+| CS 25.571 [R15]                     | Scatter factors, detectability wording                                 | Search extract                         |
+| FAA 1998 NPRM / 2010 WFD rule [R16] | Threshold concept, WFD definition, LOV                                 | Search (govinfo)                       |
+| NASA-STD-5019 [R17]                 | Fracture control concepts (CIFS, NDE flaw, life factor)                | Standard page; factor 4 secondary only |
+| ASTM E647, E399 [R18]               | Provenance fields of da/dN and K_Ic data                               | Catalogue scope (search)               |
+| NAFEMS R0020 [R4]                   | 2D LEFM benchmark 2.1                                                  | Paid; values via Ansys VM              |
 
 llull claims no certification credit; DT reports read "pre-sizing; not a certified damage-tolerance analysis".
 
 ## 9. KPIs / success metrics
 
-| KPI | Target | How measured |
-| --- | ------ | ------------ |
-| Grade-A reference cases | 100 % pass | PHY-00 harness |
-| Integrator error vs closed form | ≤ 0.1 % | VC-FRC-05/06 |
-| FE K on NAFEMS 2.1 (V1) | within 3 % of 3.0 | VC-FRC-03 |
-| Silent safety values | 0 | VC-FRC-20 |
-| Agent-accepted intervals | 0 | VC-FRC-20 |
+| KPI                             | Target            | How measured   |
+| ------------------------------- | ----------------- | -------------- |
+| Grade-A reference cases         | 100 % pass        | PHY-00 harness |
+| Integrator error vs closed form | ≤ 0.1 %           | VC-FRC-05/06   |
+| FE K on NAFEMS 2.1 (V1)         | within 3 % of 3.0 | VC-FRC-03      |
+| Silent safety values            | 0                 | VC-FRC-20      |
+| Agent-accepted intervals        | 0                 | VC-FRC-20      |
 
 ## 10. Risks & assumptions
 
-| Risk / assumption | Impact | Mitigation |
-| ----------------- | ------ | ---------- |
-| Newman-Raju equations transcribed from memory and partial search extracts (NTRS blocked) | Wrong surface-crack K | Grade C, `unverified` until a human checks TM-83200 (OQ-FRC-01) |
-| NASGRO closure-function coefficients and Walker exponent conventions differ between sources (e.g. py-fatigue writes the Walker intercept with m/(1−γ)) | Wrong rates | Models store the convention explicitly; tests pin one convention per model (OQ-FRC-02, OQ-FRC-04) |
-| No retardation in MVP | Conservative (usually) but may be very conservative with overloads | Named default with statement; V1 options |
-| Licensed data (NASGRO database, MMPDS da/dN) | Users cannot run without data | 08 private libraries; `FRC_MODEL_UNAVAILABLE` on cloud |
-| FE crack seam support depends on 05 meshing extensions | V1 delay | MVP is handbook-based |
-| Scatter factor values unconfirmed | Users want defaults | Explicit input only |
+| Risk / assumption                                                                                                                                      | Impact                                                             | Mitigation                                                                                        |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------- |
+| Newman-Raju equations transcribed from memory and partial search extracts (NTRS blocked)                                                               | Wrong surface-crack K                                              | Grade C, `unverified` until a human checks TM-83200 (OQ-FRC-01)                                   |
+| NASGRO closure-function coefficients and Walker exponent conventions differ between sources (e.g. py-fatigue writes the Walker intercept with m/(1−γ)) | Wrong rates                                                        | Models store the convention explicitly; tests pin one convention per model (OQ-FRC-02, OQ-FRC-04) |
+| No retardation in MVP                                                                                                                                  | Conservative (usually) but may be very conservative with overloads | Named default with statement; V1 options                                                          |
+| Licensed data (NASGRO database, MMPDS da/dN)                                                                                                           | Users cannot run without data                                      | 08 private libraries; `FRC_MODEL_UNAVAILABLE` on cloud                                            |
+| FE crack seam support depends on 05 meshing extensions                                                                                                 | V1 delay                                                           | MVP is handbook-based                                                                             |
+| Scatter factor values unconfirmed                                                                                                                      | Users want defaults                                                | Explicit input only                                                                               |
 
 ## 11. References
 

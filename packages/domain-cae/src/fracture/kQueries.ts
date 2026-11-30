@@ -18,7 +18,7 @@ const SOURCE = 'handbook K solutions (secant / Tada / Newman-Raju)';
 
 /**
  * @affects nothing; read-only, data { KMPaSqrtM, beta, validity { inRange, limits, accuracy, source }, items, unverified, reviewRequired: true }
- * @invariant K = beta sigma sqrt(pi a); surface crack beta = F / sqrt(Q) at phiDeg in [0, 180] (default 90, deepest point), front[] = K every 15 deg, and carries FRC_K_SOLUTION_UNCONFIRMED
+ * @invariant K = beta sigma sqrt(pi a); surface crack beta = F / sqrt(Q) at phiDeg in [0, 180] (corner crack [0, 90]; default 90, deepest point; bending: times H), front[] = K every 15 deg, and carries FRC_K_SOLUTION_UNCONFIRMED
  * @failure neither / both of crackId and geometry, unknown crack, bad geometry, stress not a stress -> FRC_PARAMS_INVALID / FRC_CRACK_NOT_FOUND / FRC_CRACK_INVALID;
  *   crack size outside the solution's validity -> FRC_K_SOLUTION_OUT_OF_RANGE (all refusals leave the document unchanged)
  */
@@ -26,10 +26,10 @@ export const stressIntensity = defineCommand({
   name: 'stress_intensity',
   annotations: { readOnly: true },
   description:
-    'Mode-I stress intensity factor K = beta sigma sqrt(pi a) for a crack (crackId from define_crack, OR an inline `geometry`) under a remote tensile `stress` { value, unit }. ' +
+    'Mode-I stress intensity factor K = beta sigma sqrt(pi a) for a crack (crackId from define_crack, OR an inline `geometry`) under a remote tensile `stress` { value, unit } (a surface crack with loading "bending": the outer-fibre bending stress; a corner crack: tension). ' +
     'Centre crack: beta = sqrt(sec(pi a / W)) (a = half-length, W = width, valid a/W <= 0.4); edge crack: Tada or polynomial; surface crack: Newman-Raju at phiDeg ' +
-    '(0 < a/t < 1, 0.2 <= a/c <= 2, c/b < 0.5 with b the plate HALF-width, a/c > 1 included; outside it define_crack / this command refuse with FRC_CRACK_INVALID; indicative, FRC_K_SOLUTION_UNCONFIRMED). ' +
-    'Returns data { KMPaSqrtM, beta, validity { inRange, limits, accuracy, source }, front (surface cracks: [{ phiDeg, KMPaSqrtM }] every 15 deg from 0 = surface point to 180), items[], reviewRequired }. ' +
+    '(0 < a/t < 1, 0.2 <= a/c <= 2, c/b < 0.5 with b the plate HALF-width, a/c > 1 included in tension; bending (K = H F sigma_b sqrt(pi a / Q)) and corner cracks (b = plate width W, angle 0..90 deg) need 0.2 <= a/c <= 1; outside it define_crack / this command refuse with FRC_CRACK_INVALID; indicative, FRC_K_SOLUTION_UNCONFIRMED). ' +
+    'Returns data { KMPaSqrtM, beta, validity { inRange, limits, accuracy, source }, front (surface cracks: [{ phiDeg, KMPaSqrtM }] every 15 deg from 0 = surface point to 180, corner cracks to 90), items[], reviewRequired }. ' +
     'Example: centre crack a 10 mm, W 100 mm, 100 MPa gives K = 18.1749 MPa sqrt(m).',
   params: z.object({
     crackId: z.string().optional().describe('Id of a defined crack. Exclusive with `geometry`.'),
@@ -60,13 +60,14 @@ export const stressIntensity = defineCommand({
     if (!validity.inRange)
       return fail('FRC_K_SOLUTION_OUT_OF_RANGE', `size ratio outside the validity (${validity.limits})`, ids, ['geometry']);
     const phiDeg = params.phiDeg ?? 90;
-    if (solved.kind === 'surface_semi_elliptical' && !(phiDeg >= 0 && phiDeg <= 180))
-      return fail('FRC_PARAMS_INVALID', `phiDeg must be in [0, 180] (Newman-Raju range), got ${phiDeg}`, ids, ['phiDeg']);
+    const phiMax = solved.kind === 'surface_semi_elliptical' && solved.site === 'corner' ? 90 : 180;
+    if (solved.kind === 'surface_semi_elliptical' && !(phiDeg >= 0 && phiDeg <= phiMax))
+      return fail('FRC_PARAMS_INVALID', `phiDeg must be in [0, ${phiMax}] (Newman-Raju range), got ${phiDeg}`, ids, ['phiDeg']);
     const beta = betaOf(solved, (phiDeg * Math.PI) / 180);
     const K = beta * stress.value * Math.sqrt(Math.PI * solved.a);
     const front =
       solved.kind === 'surface_semi_elliptical'
-        ? Array.from({ length: 13 }, (_, index) => {
+        ? Array.from({ length: phiMax / 15 + 1 }, (_, index) => {
             const angle = index * 15;
             return {
               phiDeg: angle,
