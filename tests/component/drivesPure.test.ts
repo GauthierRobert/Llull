@@ -170,7 +170,7 @@ describe('result readers', () => {
     const [points, limit] = torqueSpeedLines(run, [{ label: 'm envelope', xs: [0, 1], ys: [2, 0], style: 'line' }]);
     expect(points?.xs).toEqual([0, 1000, 2000, 3000]);
     expect(points?.ys).toEqual([0, 0.06, 0.05, 0.04]);
-    expect(limit).toMatchObject({ label: 'm envelope', ys: [2, 0], style: 'line' });
+    expect(limit).toMatchObject({ label: 'm envelope (datasheet limits)', ys: [2, 0], style: 'line' });
   });
   it('reads the truth envelope worst-first and the sizing verdict', () => {
     const truth = readTruth({

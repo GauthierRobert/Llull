@@ -287,7 +287,13 @@ export function torqueSpeedLines(run: DriveRunView, envelope: readonly XySeries[
       ys: series.shaftTorqueNm.map(Math.abs),
       style: 'dots',
     },
-    ...envelope.map((line, index) => ({ id: `limit-${index}`, label: line.label, xs: line.xs, ys: line.ys, style: line.style })),
+    ...envelope.map((line, index) => ({
+      id: `limit-${index}`,
+      label: `${line.label} (datasheet limits)`,
+      xs: line.xs,
+      ys: line.ys,
+      style: line.style,
+    })),
   ];
 }
 

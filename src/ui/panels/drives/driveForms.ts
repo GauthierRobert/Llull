@@ -279,7 +279,14 @@ const OPTIONAL_SHEET: readonly [keyof DcMotorForm, string, string][] = [
   ['peakCurrentA', 'peakCurrentA', 'The peak current'],
 ];
 
-const THERMAL_FIELDS = ['rthWindingHousingKPerW', 'rthHousingAmbientKPerW', 'tauWindingS', 'tauMotorS', 'maxWindingC'] as const;
+const THERMAL_LABELS = {
+  rthWindingHousingKPerW: 'the winding-housing thermal resistance',
+  rthHousingAmbientKPerW: 'the housing-ambient thermal resistance',
+  tauWindingS: 'the winding time constant',
+  tauMotorS: 'the motor time constant',
+  maxWindingC: 'the maximum winding temperature',
+} as const;
+const THERMAL_FIELDS = Object.keys(THERMAL_LABELS) as (keyof typeof THERMAL_LABELS)[];
 
 /** The five thermal numbers together or none: size_drive's winding temperature and the winding chart need all of them. */
 function thermalOf(form: DcMotorForm): Record<string, number> | null | { readonly error: string } {
@@ -289,7 +296,7 @@ function thermalOf(form: DcMotorForm): Record<string, number> | null | { readonl
     return fail('Thermal data needs all five numbers (two thermal resistances, two time constants, maximum winding temperature).');
   const out: Record<string, number> = {};
   for (const key of THERMAL_FIELDS) {
-    const value = required(key, form[key]);
+    const value = required(THERMAL_LABELS[key], form[key]);
     if (isError(value)) return value;
     out[key] = value;
   }

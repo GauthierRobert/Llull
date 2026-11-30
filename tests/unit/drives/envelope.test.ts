@@ -27,6 +27,11 @@ describe('torqueSpeedEnvelope', () => {
     expect(lines[1]?.ys[0]).toBeCloseTo(0.3, 12);
     expect(lines[2]?.ys[0]).toBeCloseTo(0.15, 12);
   });
+  it('dc without a peak current: peak torque is the stall torque', () => {
+    const { peakCurrentA: _peak, ...noPeak } = DC;
+    const lines = torqueSpeedEnvelope(motorOf({ kind: 'dc', datasheet: noPeak }));
+    expect(lines[1]?.ys[0]).toBeCloseTo(lines[0]?.ys[0] ?? NaN, 12);
+  });
   it('pmsm / stepper / induction: one curve of their own that is not flat', () => {
     const pmsm = torqueSpeedEnvelope(motorOf({ kind: 'pmsm', pmsmDatasheet: PMSM_SHEET }));
     const stepper = torqueSpeedEnvelope(motorOf({ kind: 'stepper', stepperDatasheet: STEPPER_SHEET }));

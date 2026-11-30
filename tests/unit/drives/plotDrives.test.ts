@@ -4,6 +4,9 @@ import { execute } from '@core/commands/registry';
 import { setPhysicsEngine } from '@core/dynamics/physicsEngine';
 import type { CadDocument } from '@core/model/types';
 import { createMujocoPhysics } from '@physics-mujoco/mujocoPhysics';
+import { drivePanels, driveChart } from '@dynamics/commands/plotDrives';
+import type { DynamicsModel } from '@core/model/dynamics';
+import type { RunData } from '@dynamics/sim/runData';
 import { servoSizingDoc } from './sizingFixtures';
 import { IDEAL_SHEET, inertiaBench, type DriveSeriesData } from './fixtures';
 
@@ -116,5 +119,19 @@ describe('plot_simulation drive quantities', () => {
     );
     expect(plot.panels.map((panel) => panel.title)).toEqual(['Joint angle']);
     expect(plot.charts).toBe(0);
+  });
+
+  it('runs without drive series, ledger or known motors give no panel and no chart', () => {
+    const dynamics = { motors: {} } as unknown as DynamicsModel;
+    const empty = {} as RunData;
+    const orphan = {
+      drives: { ghost: { series: { times: [0, 1], currentA: [1, 1], voltageV: [1, 1], shaftSpeedRpm: [0, 1], shaftTorqueNm: [0, 1] } } },
+    } as unknown as RunData;
+    expect(drivePanels('motor_current', empty, dynamics, null, 25)).toEqual([]);
+    expect(drivePanels('winding_temperature', orphan, dynamics, null, 25)).toEqual([]);
+    expect(drivePanels('motor_voltage', orphan, dynamics, new Set(['other']), 25)).toEqual([]);
+    expect(drivePanels('motor_voltage', orphan, dynamics, new Set(['ghost']), 25)).toHaveLength(1);
+    expect(driveChart('energy_ledger', empty, dynamics, null, 400)).toBeNull();
+    expect(driveChart('operating_points', orphan, dynamics, null, 400)).toBeNull();
   });
 });

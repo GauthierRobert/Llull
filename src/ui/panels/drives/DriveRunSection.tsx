@@ -25,11 +25,16 @@ import {
 const SAMPLES = 3000;
 const DEFAULT_SECONDS = 5;
 
+interface ModelSource {
+  readonly dynamics: unknown;
+  readonly entities: unknown;
+}
+
 interface RunResult {
   readonly runs: DriveRunView[];
   readonly data: unknown;
   /** The model the run read: a different one in the store means the numbers are stale. */
-  readonly source: { readonly dynamics: unknown; readonly entities: unknown };
+  readonly source: ModelSource;
 }
 
 export function DriveRunSection(): React.ReactElement {
@@ -40,7 +45,7 @@ export function DriveRunSection(): React.ReactElement {
   const [status, setStatus] = useState('');
   const [result, setResult] = useState<RunResult | null>(null);
   const [sizing, setSizing] = useState<Readonly<Record<string, SizingView | string>>>({});
-  const [truth, setTruth] = useState<TruthView | null>(null);
+  const [truth, setTruth] = useState<{ readonly view: TruthView; readonly source: ModelSource } | null>(null);
   const ledger = useMemo(() => readLedger(result?.data), [result]);
   const typed = parseNumber(duration);
   const seconds = typed ?? DEFAULT_SECONDS;
@@ -48,6 +53,7 @@ export function DriveRunSection(): React.ReactElement {
   const dynamics = useStore((state) => state.document.dynamics);
   const entities = useStore((state) => state.document.entities);
   const stale = result !== null && (result.source.dynamics !== dynamics || result.source.entities !== entities);
+  const truthStale = truth !== null && (truth.source.dynamics !== dynamics || truth.source.entities !== entities);
   const ambientC = parseNumber(ambient);
   const ambientParam = ambientC === undefined ? {} : { ambientC };
 
@@ -87,12 +93,13 @@ export function DriveRunSection(): React.ReactElement {
   };
 
   const checkTruth = async (): Promise<void> => {
+    const source = { dynamics: useStore.getState().document.dynamics, entities: useStore.getState().document.entities };
     setBusy('truth');
     setError('');
     const response = await runPhysicsCommand('check_motion_truth', { ...typedDuration }, setStatus);
     setBusy('');
     const view = readTruth(response.data);
-    setTruth(view);
+    setTruth(view === null ? null : { view, source });
     if (view === null) setError(response.summary);
   };
 
@@ -147,7 +154,12 @@ export function DriveRunSection(): React.ReactElement {
       </div>
       <FormError text={error} />
       {result === null && <StatusLine text={status} testId="drive-status" />}
-      {truth !== null && <TruthBadge truth={truth} />}
+      {truth !== null && (
+        <>
+          {truthStale && <StatusLine text="Stale: the model changed since this check." testId="drive-truth-stale" />}
+          <TruthBadge truth={truth.view} />
+        </>
+      )}
       {result !== null && (
         <>
           {stale && <StatusLine text="Stale: the model changed since this run. Run the drives again." testId="drive-stale" />}

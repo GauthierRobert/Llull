@@ -274,6 +274,9 @@ describe('Drives panel', () => {
       await waitFor(() => expect(screen.getByTestId('drive-truth')).toBeInTheDocument(), { timeout: 60_000 });
       expect(screen.getByTestId('drive-truth')).toHaveAttribute('data-verdict', expect.stringMatching(/^(trusted|plausible|not_trusted)$/));
       expect(screen.getByTestId('drive-truth-badge')).toHaveTextContent(/Motion truth: /);
+      expect(screen.queryByTestId('drive-truth-stale')).toBeNull();
+      act(() => void localDispatch('set_motor_drive', { motor, mode: 'voltage', volts: 7 }));
+      await waitFor(() => expect(screen.getByTestId('drive-truth-stale')).toHaveTextContent(/Stale/));
     }, 120_000);
 
     it('editing the drive after a run marks the numbers stale; size_drive gets no duration unless typed', async () => {
