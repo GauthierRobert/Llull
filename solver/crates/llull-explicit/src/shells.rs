@@ -207,35 +207,52 @@ impl Shells {
         std::array::from_fn(|i| self.corners[s].iter().map(|&node| self.corner_mass[s] * v[3 * node + i]).sum())
     }
 
-    /// `[von Mises, plastic strain, membrane resultant, bending moment]` of shell `s` at its current state. Von Mises is the largest over the
-    /// thickness points AND the two skins `±t/2`, whose stress is the linear extrapolation of the two outermost points (the Gauss points
-    /// of a 2-point rule sit at ±0.577 t/2, so a bending skin stress is otherwise under-reported by 42 %); plastic strain is the largest at
-    /// the points. The last two are the larger principal in-plane resultant `Σ w σ` and moment `−Σ w z σ` per unit width. A non-finite
-    /// value in any point makes the result non-finite (never dropped by a max).
-    pub fn extremes(&self, s: usize) -> [f64; 4] {
+    /// Von Mises of shell `s` at its two skins and its thickness points, bottom (`z = −t/2`) to top: `[skin, point 1 … point n, skin]`. A skin is the
+    /// linear extrapolation of the two outermost points (the Gauss points of a 2-point rule sit at ±0.577 t/2, so a bending skin stress is
+    /// otherwise under-reported by 42 %); with a single point both skins equal it. Elastic extrapolation: not capped at the flow stress.
+    pub fn von_mises_profile(&self, s: usize) -> Vec<f64> {
         let points = &self.states[s].points;
         let at = thickness_points(self.points, self.thickness[s]);
-        let mut vm = points.iter().map(|p| crate::material::von_mises(&p.stress)).fold(0.0, max_keeping_nan);
-        if points.len() >= 2 {
-            let half = 0.5 * self.thickness[s];
-            let skin = |near: usize, next: usize, z: f64| {
-                let (z0, z1) = (at[near].0, at[next].0);
-                let t = (z - z0) / (z1 - z0);
-                let stress: [f64; 6] =
-                    std::array::from_fn(|k| points[near].stress[k] + t * (points[next].stress[k] - points[near].stress[k]));
-                crate::material::von_mises(&stress)
-            };
-            let last = points.len() - 1;
-            vm = max_keeping_nan(vm, max_keeping_nan(skin(0, 1, -half), skin(last, last - 1, half)));
-        }
-        let eps = points.iter().map(|p| p.plastic_strain).fold(0.0, max_keeping_nan);
+        let at_points: Vec<f64> = points.iter().map(|p| crate::material::von_mises(&p.stress)).collect();
+        let skin = |near: usize, next: usize, z: f64| {
+            if points.len() < 2 {
+                return at_points[near];
+            }
+            let (z0, z1) = (at[near].0, at[next].0);
+            let t = (z - z0) / (z1 - z0);
+            let stress: [f64; 6] = std::array::from_fn(|k| points[near].stress[k] + t * (points[next].stress[k] - points[near].stress[k]));
+            crate::material::von_mises(&stress)
+        };
+        let (last, half) = (points.len() - 1, 0.5 * self.thickness[s]);
+        let (bottom, top) = (skin(0, 1.min(last), -half), skin(last, last.saturating_sub(1), half));
+        std::iter::once(bottom).chain(at_points).chain(std::iter::once(top)).collect()
+    }
+
+    /// Plastic strain of shell `s` at its thickness points, bottom to top.
+    pub fn plastic_profile(&self, s: usize) -> Vec<f64> {
+        self.states[s].points.iter().map(|p| p.plastic_strain).collect()
+    }
+
+    /// Membrane force `[N11, N22, N12] = Σ w σ` and moment `[M11, M22, M12] = −Σ w z σ` of shell `s` per unit width (element local axes).
+    pub fn resultants(&self, s: usize) -> ([f64; 3], [f64; 3]) {
+        let at = thickness_points(self.points, self.thickness[s]);
         let (mut n, mut m) = ([0.0; 3], [0.0; 3]);
-        for (&(z, weight), point) in at.iter().zip(points) {
+        for (&(z, weight), point) in at.iter().zip(&self.states[s].points) {
             for (k, &component) in [0usize, 1, 3].iter().enumerate() {
                 n[k] += weight * point.stress[component];
                 m[k] -= weight * z * point.stress[component];
             }
         }
+        (n, m)
+    }
+
+    /// `[von Mises, plastic strain, membrane resultant, bending moment]` of shell `s` at its current state: the largest von Mises over the
+    /// thickness points AND the two skins (`von_mises_profile`), the largest plastic strain at the points, and the larger principal in-plane
+    /// force and moment per unit width. A non-finite value in any point makes the result non-finite (never dropped by a max).
+    pub fn extremes(&self, s: usize) -> [f64; 4] {
+        let vm = self.von_mises_profile(s).into_iter().fold(0.0, max_keeping_nan);
+        let eps = self.plastic_profile(s).into_iter().fold(0.0, max_keeping_nan);
+        let (n, m) = self.resultants(s);
         let principal = |t: [f64; 3]| (0.5 * (t[0] + t[1])).abs() + (0.25 * (t[0] - t[1]).powi(2) + t[2] * t[2]).sqrt();
         [vm, eps, principal(n), principal(m)]
     }

@@ -17,6 +17,7 @@
 //!   the flow stress, so it overstates a yielded skin),
 //!   `plastic_strain_max` (largest at the thickness points), `membrane_resultant_max`
 //!   (largest principal in-plane force per unit width `Σ w σ`), `bending_moment_max` (largest principal moment per unit width `−Σ w z σ`).
+//! - elements of a shell part (`kind: element`): `membrane_force`, `bending_moment`, `von_mises`, `plastic_strain` per listed shell: history_element.rs.
 //! - contact `ct`: the final sample (end time) holds the force of the last step taken; no further force is evaluated at the end time.
 //!   Quantities: `normal_force` (sum of the penalty normal forces of the contact at the step, ≥ 0), `normal_impulse` (cumulative
 //!   `∫ Σ|F_n| dt` of that force over the kick intervals: at least the momentum transferred normal to the interface, equal to it for a flat
@@ -26,6 +27,7 @@
 //! - rigid wall: `normal_impulse` (cumulative momentum the model gave the wall, ≥ 0), `normal_force` (the impulse gained since the previous
 //!   sample / the sample spacing; 0 at t = 0, whose impulse already holds the first step's), `energy` (cumulative stonewall energy of this wall).
 
+use crate::history_element::{global_shells, per_element, sample};
 use crate::model::Model;
 use crate::shells::Shells;
 use crate::solver::Element;
@@ -46,6 +48,10 @@ pub enum Quantity {
     PlasticStrainMax,
     MembraneResultantMax,
     BendingMomentMax,
+    ElementMembrane,
+    ElementBending,
+    ElementVonMises,
+    ElementPlasticStrain,
 }
 
 impl Quantity {
@@ -77,6 +83,10 @@ impl Quantity {
             Quantity::PlasticStrainMax => "plastic_strain_max",
             Quantity::MembraneResultantMax => "membrane_resultant_max",
             Quantity::BendingMomentMax => "bending_moment_max",
+            Quantity::ElementMembrane => "membrane_force",
+            Quantity::ElementBending => "bending_moment",
+            Quantity::ElementVonMises => "von_mises",
+            Quantity::ElementPlasticStrain => "plastic_strain",
         }
     }
 }
@@ -86,6 +96,8 @@ pub enum Target {
     Nodes(Vec<usize>),
     /// Part index (the `elementPart` value): solid (hex8 / tet4) or shell elements.
     Part(u32),
+    /// Shells of a shell part: the part index and the listed shells (indices among the part's shells, mesh order).
+    Elements(u32, Vec<usize>),
     /// Index into the model's walls.
     Wall(usize),
     /// Index into the model's contacts.
@@ -100,6 +112,7 @@ impl Target {
                 matches!(quantity, Quantity::InternalEnergy | Quantity::KineticEnergy | Quantity::Momentum | Quantity::Mass)
                     || quantity.shell_only()
             }
+            Target::Elements(..) => crate::history_element::is_element_quantity(quantity),
             Target::Wall(_) | Target::Contact(_) => matches!(quantity, Quantity::NormalForce | Quantity::NormalImpulse | Quantity::Energy),
         }
     }
@@ -155,6 +168,8 @@ pub(crate) struct Recorder<'a> {
     solids: usize,
     part_internal: Vec<f64>,
     tracks: Vec<Track>,
+    /// Per request: the global shell indices of an element request (empty otherwise).
+    element_shells: Vec<Vec<usize>>,
 }
 
 /// Tolerance of "this multiple of the interval has been reached".
@@ -175,7 +190,16 @@ impl<'a> Recorder<'a> {
             .enumerate()
             .flat_map(|(request, spec)| {
                 spec.quantities.iter().map(move |&quantity| Track {
-                    series: Series { name: spec.name.clone(), quantity, components: quantity.components(), times: vec![], values: vec![] },
+                    series: Series {
+                        name: spec.name.clone(),
+                        quantity,
+                        components: match &spec.target {
+                            Target::Elements(_, listed) => listed.len() * per_element(quantity, model.shell_points),
+                            _ => quantity.components(),
+                        },
+                        times: vec![],
+                        values: vec![],
+                    },
                     request,
                     interval: spec.interval.unwrap_or(model.controls.history_interval),
                     next_k: 0,
@@ -183,7 +207,16 @@ impl<'a> Recorder<'a> {
                 })
             })
             .collect();
-        Some(Recorder { model, elements, part_of, solids: elements.len(), part_internal: vec![0.0; parts], tracks })
+        let solids = elements.len();
+        let element_shells = model
+            .histories
+            .iter()
+            .map(|spec| match &spec.target {
+                Target::Elements(part, listed) => global_shells(&part_of, solids, *part, listed),
+                _ => vec![],
+            })
+            .collect();
+        Some(Recorder { model, elements, part_of, solids, part_internal: vec![0.0; parts], tracks, element_shells })
     }
 
     /// Stress work of element `index` over the step just taken.
@@ -272,6 +305,7 @@ impl<'a> Recorder<'a> {
                     .collect()
             }
             Target::Part(part) => self.part_values(*part, quantity, snapshot),
+            Target::Elements(..) => snapshot.shells.map_or(vec![], |(set, _)| sample(set, &self.element_shells[request], quantity)),
             Target::Contact(contact) => {
                 let [force, impulse, energy] = snapshot.contacts[*contact];
                 vec![match quantity {
@@ -344,6 +378,8 @@ pub struct RequestSpec {
     #[serde(default)]
     nodes: Vec<usize>,
     part: Option<u32>,
+    #[serde(default)]
+    elements: Vec<usize>,
     wall: Option<usize>,
     contact: Option<usize>,
     quantities: Vec<QuantityName>,
@@ -355,6 +391,7 @@ pub struct RequestSpec {
 enum KindName {
     Node,
     Part,
+    Element,
     RigidWall,
     Contact,
 }
@@ -376,6 +413,10 @@ enum QuantityName {
     PlasticStrainMax,
     MembraneResultantMax,
     BendingMomentMax,
+    MembraneForce,
+    BendingMoment,
+    VonMises,
+    PlasticStrain,
 }
 
 impl From<QuantityName> for Quantity {
@@ -395,6 +436,10 @@ impl From<QuantityName> for Quantity {
             QuantityName::PlasticStrainMax => Quantity::PlasticStrainMax,
             QuantityName::MembraneResultantMax => Quantity::MembraneResultantMax,
             QuantityName::BendingMomentMax => Quantity::BendingMomentMax,
+            QuantityName::MembraneForce => Quantity::ElementMembrane,
+            QuantityName::BendingMoment => Quantity::ElementBending,
+            QuantityName::VonMises => Quantity::ElementVonMises,
+            QuantityName::PlasticStrain => Quantity::ElementPlasticStrain,
         }
     }
 }
@@ -403,15 +448,17 @@ impl RequestSpec {
     /// The request, or why the spec is malformed (the target a kind needs is missing or a quantity does not belong to the kind).
     pub fn into_request(self) -> Result<Request, String> {
         let name = self.name;
+        let bare = self.nodes.is_empty() && self.elements.is_empty();
         let target = match (self.kind, self.part, self.wall, self.contact) {
-            (KindName::Node, None, None, None) => Target::Nodes(self.nodes),
-            (KindName::Part, Some(part), None, None) if self.nodes.is_empty() => Target::Part(part),
-            (KindName::RigidWall, None, Some(wall), None) if self.nodes.is_empty() => Target::Wall(wall),
-            (KindName::Contact, None, None, Some(contact)) if self.nodes.is_empty() => Target::Contact(contact),
+            (KindName::Node, None, None, None) if self.elements.is_empty() => Target::Nodes(self.nodes),
+            (KindName::Part, Some(part), None, None) if bare => Target::Part(part),
+            (KindName::Element, Some(part), None, None) if self.nodes.is_empty() => Target::Elements(part, self.elements),
+            (KindName::RigidWall, None, Some(wall), None) if bare => Target::Wall(wall),
+            (KindName::Contact, None, None, Some(contact)) if bare => Target::Contact(contact),
             _ => {
                 return Err(format!(
-                "timeHistory '{name}': node needs nodes, part needs part, rigid_wall needs wall, contact needs contact (one of them only)"
-            ))
+                    "timeHistory '{name}': node needs nodes, part needs part, element needs part and elements, rigid_wall needs wall, contact needs contact (one of them only)"
+                ))
             }
         };
         let quantities: Vec<Quantity> = self.quantities.into_iter().map(Quantity::from).collect();
@@ -435,7 +482,9 @@ pub fn check(request: &Request, model: &Model) -> Result<(), String> {
     let name = &request.name;
     let valid = match &request.target {
         Target::Nodes(nodes) => !nodes.is_empty() && nodes.iter().all(|&node| node < model.node_count()),
-        Target::Part(part) => (0..model.element_count()).any(|k| model.element_part.get(k).copied().unwrap_or(0) == *part),
+        Target::Part(part) | Target::Elements(part, _) => {
+            (0..model.element_count()).any(|k| model.element_part.get(k).copied().unwrap_or(0) == *part)
+        }
         Target::Wall(wall) => *wall < model.walls.len(),
         Target::Contact(contact) => *contact < model.contacts.len(),
     };
@@ -448,6 +497,11 @@ pub fn check(request: &Request, model: &Model) -> Result<(), String> {
         let shell_part = (solids..model.element_count()).any(in_part) && !(0..solids).any(in_part);
         if !shell_part && request.quantities.iter().any(|quantity| quantity.shell_only()) {
             return Err(format!("timeHistory '{name}': fibre stress and resultant quantities need a part meshed as shells"));
+        }
+    }
+    if let Target::Elements(part, listed) = &request.target {
+        if let Some(why) = crate::history_element::problem(model, *part, listed) {
+            return Err(format!("timeHistory '{name}': {why}"));
         }
     }
     if request.quantities.is_empty() || request.quantities.iter().enumerate().any(|(k, q)| request.quantities[..k].contains(q)) {

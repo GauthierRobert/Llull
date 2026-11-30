@@ -289,6 +289,7 @@ describe('jobTimeHistories refusals', () => {
     shellThickness: [],
     elementPart: ['a'],
     nodePart: ['a', 'a', 'a', 'a', 'a', 'a', 'a', 'a'],
+    shellGrids: {},
   };
   const specWith = (histories: ExplicitSpec['timeHistories'], extra: Partial<ExplicitSpec> = {}): ExplicitSpec =>
     ({
