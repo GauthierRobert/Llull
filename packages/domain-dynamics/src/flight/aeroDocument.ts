@@ -4,6 +4,7 @@ import { z } from '@core/commands/schema';
 import { isRecord } from '@lib/isRecord';
 import { MAX_TURBULENCE_TAU_S } from './turbulence';
 import { maxOf } from '@lib/arrayExtrema';
+import { appendAll } from '@lib/appendAll';
 
 const RESERVED_KEYS: ReadonlySet<string> = new Set(['__proto__', 'constructor', 'prototype']);
 const text = z.string().trim().min(1);
@@ -13,6 +14,7 @@ const vec3 = z.tuple([finite, finite, finite]);
 const grid = z.array(z.array(finite).min(1).max(100)).min(2).max(100);
 
 export const turbulenceSchema = z.strictObject({
+  model: z.enum(['dryden', 'von_karman']).optional(),
   sigmaMps: z.tuple([z.number().min(0), z.number().min(0), z.number().min(0)]),
   lengthScaleM: z.tuple([positive, positive, positive]),
   airspeedMps: positive,
@@ -61,6 +63,14 @@ export const aeroSurfaceSchema = z.strictObject({
   }),
   validAlphaDeg: z.tuple([finite, finite]),
   profileDrag: z.strictObject({ cd0: z.number().min(0), clMax: positive.nullable(), source: text.nullable() }),
+  postStall: z
+    .strictObject({
+      model: z.literal('viterna-corrigan'),
+      cdMax: positive.max(10),
+      cdMaxSource: z.enum(['given', 'viterna-aspect-ratio']),
+      stallAlphaDeg: z.tuple([finite.nullable(), finite.nullable()]),
+    })
+    .optional(),
   provenance: z.literal('vlm+polar'),
   unverified: z.boolean(),
   servo: z.strictObject({ rateDegS: positive.max(1e5), minDeg: finite, maxDeg: finite, neutralDeg: finite }).nullable(),
@@ -92,6 +102,23 @@ interface AeroSlice {
   readonly aeroSurfaces?: Readonly<Record<string, z.infer<typeof aeroSurfaceSchema>>> | undefined;
 }
 
+/** Why the post-stall block of a surface is inconsistent with its table and stall bound (empty when absent or fine). */
+function postStallErrors(at: string, entry: z.infer<typeof aeroSurfaceSchema>): string[] {
+  const { postStall, table } = entry;
+  if (postStall === undefined) return [];
+  const [low, high] = postStall.stallAlphaDeg;
+  const first = table.alphaDeg[0] ?? 0;
+  const last = table.alphaDeg[table.alphaDeg.length - 1] ?? 0;
+  const errors: string[] = [];
+  if (low === null && high === null) errors.push(`${at}.postStall.stallAlphaDeg: at least one side must have stalled`);
+  if (entry.profileDrag.clMax === null) errors.push(`${at}.postStall: needs profileDrag.clMax (the stall bound)`);
+  if (low !== null && !(low === first && low < 0 && low > -90))
+    errors.push(`${at}.postStall.stallAlphaDeg[0]: must be the first angle of attack, in (-90, 0)`);
+  if (high !== null && !(high === last && high > 0 && high < 90))
+    errors.push(`${at}.postStall.stallAlphaDeg[1]: must be the last angle of attack, in (0, 90)`);
+  return errors;
+}
+
 /** Key, id, table shape, servo and pivot-command checks of the aero surfaces the schema cannot express. */
 export function aeroErrors(slice: AeroSlice, dynamicsIds: ReadonlySet<string>, bodyCheck: (at: string, id: string) => void): string[] {
   const errors: string[] = [];
@@ -112,6 +139,7 @@ export function aeroErrors(slice: AeroSlice, dynamicsIds: ReadonlySet<string>, b
         errors.push(`${at}.table.${name}: needs one row per angle of attack and one column per pivot angle`);
     if (entry.validAlphaDeg[0] !== table.alphaDeg[0] || entry.validAlphaDeg[1] !== table.alphaDeg[table.alphaDeg.length - 1])
       errors.push(`${at}.validAlphaDeg: must equal the first and last angle of attack of the table`);
+    appendAll(errors, postStallErrors(at, entry));
     const { servo } = entry;
     const pivotLow = table.pivotDeg[0] ?? 0;
     const pivotHigh = table.pivotDeg[table.pivotDeg.length - 1] ?? 0;

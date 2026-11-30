@@ -281,6 +281,7 @@ function trimData(trim: Trimmed): Record<string, unknown> {
         liftN: output.liftN,
         dragN: output.dragN,
         outsideTable: output.outside,
+        postStall: output.postStall,
       };
     }),
     residual: {

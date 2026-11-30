@@ -9,7 +9,7 @@ import { add3 } from '@lib/vec3';
 import type { FlightScenario } from './controlModel';
 import { aeroOutput, neutralPivotDeg, type AeroRuntime } from './aeroSurface';
 
-/** Per surface: pivot angle deg, angle of attack deg, CL, CD, lift N, drag N, steps outside the table, α min, α max, peak |lift| N, time of the peak. */
+/** Per surface: pivot angle deg, angle of attack deg, CL, CD, lift N, drag N, steps outside the table, α min, α max, peak |lift| N, time of the peak, steps beyond the stall angle. */
 export const AERO = {
   pivot: 0,
   alpha: 1,
@@ -22,8 +22,9 @@ export const AERO = {
   maxAlpha: 8,
   peakLift: 9,
   peakLiftTime: 10,
+  postStallSteps: 11,
 } as const;
-export const AERO_SLOTS = 11;
+export const AERO_SLOTS = 12;
 
 /** Pivot command of surface `id` at time t: the last set-point at or before t that names it, else `fallback`, deg. */
 export function pivotCommand(scenario: FlightScenario, id: string, t: number, fallback: number): number {
@@ -87,6 +88,7 @@ export function stepAero(
     aux[at + AERO.lift] = out.liftN;
     aux[at + AERO.drag] = out.dragN;
     if (out.outside) aux[at + AERO.outsideSteps] = (aux[at + AERO.outsideSteps] as number) + 1;
+    if (out.postStall) aux[at + AERO.postStallSteps] = (aux[at + AERO.postStallSteps] as number) + 1;
     aux[at + AERO.minAlpha] = Math.min(aux[at + AERO.minAlpha] as number, out.alphaDeg);
     aux[at + AERO.maxAlpha] = Math.max(aux[at + AERO.maxAlpha] as number, out.alphaDeg);
     if (Math.abs(out.liftN) > (aux[at + AERO.peakLift] as number)) {

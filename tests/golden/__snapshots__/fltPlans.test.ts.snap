@@ -4048,6 +4048,7 @@ exports[`13 FLT validation plans, golden > sc-flt-04-wind-aero: the wing quad wi
         "pivotDeg": {
           "final": 8,
         },
+        "postStallFraction": 0,
         "stale": false,
         "unverified": false,
         "validAlphaDeg": [
@@ -4246,6 +4247,7 @@ exports[`13 FLT validation plans, golden > sc-flt-04-wind-aero: the wing quad wi
       "pivotDeg": {
         "final": 8,
       },
+      "postStallFraction": 0,
       "stale": false,
       "unverified": false,
       "validAlphaDeg": [
@@ -6552,6 +6554,7 @@ exports[`13 FLT validation plans, golden > sc-flt-06-glider-linear: the lattice 
         "id": "w",
         "liftN": 489.458,
         "outsideTable": false,
+        "postStall": false,
       },
     ],
     "angleOfAttackDeg": 4.66802,
@@ -6959,6 +6962,7 @@ exports[`13 FLT validation plans, golden > sc-flt-06-glider-linear: the lattice 
         "id": "w",
         "liftN": 489.458,
         "outsideTable": false,
+        "postStall": false,
       },
     ],
     "angleOfAttackDeg": 4.66802,
