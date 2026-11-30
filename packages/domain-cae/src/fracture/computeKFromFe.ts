@@ -21,11 +21,11 @@ import {
   type PlaneModel,
   type RingResult,
 } from './interactionIntegral';
-import { item, REVIEW_NOTE, type Item } from '../fatigue/items';
+import { REVIEW_NOTE } from '../fatigue/items';
+import { analysisTypeRefusal, domainChecks, MIN_RINGS } from './domainChecks';
 import { isPlaneElementType } from './planeElements';
 import { effectiveModulus, type Material2D } from './williams';
 
-const MIN_RINGS = 3;
 const DEFAULT_RINGS = 4;
 const Z_TOLERANCE = 1e-9;
 const DEFAULT_ANGLE_DEG = 0;
@@ -42,6 +42,7 @@ function planeModelOf(
   mesh: FeMeshArtifact,
   displacements: Readonly<Record<string, readonly number[]>>,
   groupOf: (entityId: string) => string,
+  thicknessOf: (entityId: string) => number | undefined,
 ): PlaneBlockModel | { readonly code: string; readonly message: string } | null {
   const elements: PlaneElement[] = [];
   let entityId: string | undefined;
@@ -49,7 +50,8 @@ function planeModelOf(
     if (!isPlaneElementType(block.type)) continue;
     entityId ??= block.entityId;
     const group = groupOf(block.entityId);
-    for (const row of block.elements) elements.push({ type: block.type, nodes: row.slice(1), group });
+    const thickness = thicknessOf(block.entityId);
+    for (const row of block.elements) elements.push({ type: block.type, nodes: row.slice(1), group, thickness });
   }
   if (entityId === undefined) return null;
   const used = new Set(elements.flatMap((element) => element.nodes));
@@ -87,6 +89,14 @@ const groupOfEntity =
     return materialId !== undefined && Object.hasOwn(doc.materials, materialId) ? materialId : `${NO_MATERIAL}${entityId}`;
   };
 
+/** Plane-stress thickness of a part (document units) when the analysis states one. */
+const thicknessOfPart =
+  (analysis: AnalysisCase) =>
+  (entityId: string): number | undefined => {
+    const part = Object.hasOwn(analysis.parts, entityId) ? analysis.parts[entityId] : undefined;
+    return part?.kind === 'plane_stress' ? part.thickness : undefined;
+  };
+
 interface Elastic {
   readonly MPa: { readonly E: number; readonly nu: number };
   /** Material in the analysis stress unit (plane stress: CPS elements). */
@@ -108,7 +118,7 @@ function materialOf(doc: CadDocument, group: string, analysisCase: AnalysisCase)
  *   J = (K_I^2 + K_II^2) / E'; stresses recomputed from the nodal displacements; the crack faces must be traction-free and seamed; K_III = 0 (2D)
  * @failure unknown analysis -> FRC_ANALYSIS_NOT_FOUND; stale results -> FRC_RESULTS_STALE; no verified results / DISP field -> FRC_RESULTS_MISSING;
  *   unknown load case / bad params -> FRC_PARAMS_INVALID; no 2D (CPS) block -> FRC_MESH_UNSUPPORTED; tip not a node -> FRC_TIP_NOT_FOUND;
- *   crack not seamed -> FRC_NO_CRACK_SEAM; a ring reaching the free mesh boundary -> FRC_RING_OUTSIDE_MESH; ring domain across materials -> FRC_MULTI_MATERIAL_DOMAIN; ring spread above maxSpreadPct -> FRC_CONTOUR_SPREAD (all refusals leave the document unchanged)
+ *   crack not seamed -> FRC_NO_CRACK_SEAM; a ring reaching the free mesh boundary -> FRC_RING_OUTSIDE_MESH; ring domain across materials -> FRC_MULTI_MATERIAL_DOMAIN; analysis type other than static / thermo_static / small-strain elastic nonlinear_static -> FRC_ANALYSIS_TYPE_UNSUPPORTED; a load / support / contact / imposed displacement or temperature on nodes inside rings 2..n, or a temperature field other than uniform-at-reference on a material with CTE -> FRC_LOAD_IN_DOMAIN / FRC_THERMAL_IN_DOMAIN; ring across parts of different plane-stress thickness -> FRC_THICKNESS_VARIES; free edge on the crack line ahead of the tip (symmetric half-model) -> FRC_SYMMETRY_UNSUPPORTED; ring spread above maxSpreadPct -> FRC_CONTOUR_SPREAD (all refusals leave the document unchanged)
  */
 export const computeKFromFe = defineCommand({
   name: 'compute_k_from_fe',
@@ -116,7 +126,7 @@ export const computeKFromFe = defineCommand({
   description:
     'Stress intensity factors K_I, K_II (MPa sqrt(m)) and J (N/m) of a 2D crack tip from a SOLVED FE analysis by the interaction integral (domain form, Williams auxiliary fields). ' +
     'The analysis mesh must contain 2D elements (CPS3/4/6/8) whose crack is SEAMED (duplicate nodes on the two crack faces, no element crossing the crack line) with a NODE at the crack tip, ' +
-    'traction-free crack faces and no load inside the integration rings; E and nu come from the material of the 2D part. ' +
+    'traction-free crack faces, a FULL model (a symmetric half-model is refused), one thickness and no load, support or thermal strain inside the integration rings (loads and supports are checked through the mesh node sets and flagged refused FRC_LOAD_IN_DOMAIN naming the rings; a temperature field other than uniform at the reference is refused FRC_THERMAL_IN_DOMAIN; body forces / loads without a node set stay unchecked, flagged unverified); only static, thermo_static and small-strain elastic nonlinear_static analyses; E and nu come from the material of the 2D part. ' +
     'Give analysisId, the crack `tip` {x, y} in document units, and `crackAngleDeg` (direction the crack would grow (away from its faces), degrees from +x; ' +
     'the crack faces lie BEHIND the tip). The state is plane stress (CPS elements). E and nu are taken at the analysis property temperature. `rings` (default 4, >= 3) are nested domains; K is the mean of rings 2..n and ' +
     'the command refuses (FRC_CONTOUR_SPREAD) when their spread exceeds maxSpreadPct (default 5). Returns data { front[{ s, KI, KII, KIII, J }], rings[], ringSpreadPct }. ' +
@@ -139,6 +149,8 @@ export const computeKFromFe = defineCommand({
       refuseFracture(doc, 'compute_k_from_fe', code, message, [params.analysisId], paths);
     const analysis = caseOf(doc, params.analysisId);
     if (analysis === undefined) return fail('FRC_ANALYSIS_NOT_FOUND', `no analysis '${params.analysisId}'`, ['analysisId']);
+    const unsupported = analysisTypeRefusal(doc, analysis, []);
+    if (unsupported !== null) return fail(unsupported.code, unsupported.message, ['analysisId']);
     const trust = trustedRecord(doc, analysis, ctx?.feaArtifacts);
     if (trust.state === 'stale')
       return fail('FRC_RESULTS_STALE', `the results of analysis '${params.analysisId}' are stale: re-run fea_solve`);
@@ -153,9 +165,11 @@ export const computeKFromFe = defineCommand({
     if (index < 0) return fail('FRC_PARAMS_INVALID', `no load case '${params.loadCase}' (have ${names.join(', ')})`, ['loadCase']);
     const displacements = stepOfLoadCase(results, index, analysis)?.fields['DISP']?.values;
     if (displacements === undefined) return fail('FRC_RESULTS_MISSING', `the results have no DISP field for load case '${names[index]}'`);
-    const plane = planeModelOf(mesh, displacements, groupOfEntity(doc));
+    const plane = planeModelOf(mesh, displacements, groupOfEntity(doc), thicknessOfPart(analysis));
     if (plane !== null && 'code' in plane) return fail(plane.code, plane.message);
     if (plane === null) return fail('FRC_MESH_UNSUPPORTED', 'the mesh has no 2D element block (CPS3, CPS4, CPS6, CPS8)');
+    const plastic = analysisTypeRefusal(doc, analysis, [...new Set(plane.model.elements.map((element) => element.group ?? ''))]);
+    if (plastic !== null) return fail(plastic.code, plastic.message);
     const [rings, maxSpreadPct] = [params.rings ?? DEFAULT_RINGS, params.maxSpreadPct ?? DEFAULT_SPREAD_PCT];
     const { unitSystem } = analysis;
     const tip = [toAnalysisLength(doc, unitSystem, params.tip.x), toAnalysisLength(doc, unitSystem, params.tip.y)] as const;
@@ -182,17 +196,10 @@ export const computeKFromFe = defineCommand({
     const toJ = (value: number): number => (value / stressPerMpa(unitSystem)) * 1e6 * factors.metresPerLength;
     const J_NPerM = toJ((KI * KI + KII * KII) / effectiveModulus(material));
     const [KIOut, KIIOut] = [toK(KI), toK(KII)];
-    const items: Item[] = [];
-    if (Object.keys(analysis.loads).length > 0 || analysis.thermomech !== undefined)
-      items.push(
-        item(
-          'FRC_LOAD_IN_DOMAIN_UNCHECKED',
-          'warning',
-          'loads / temperature loads of the analysis are not checked against the ring support; a load or thermal strain inside the rings is not in the integral',
-          'keep loads, supports and thermal gradients outside the outer ring (reduce rings), or review the K',
-          [params.analysisId],
-        ),
-      );
+    const checks = domainChecks(doc, analysis, mesh, plane.model, tip, found, names[index] ?? '');
+    const [firstRefusal] = checks.refusals;
+    if (firstRefusal !== undefined) return fail(firstRefusal.code, checks.refusals.map((refusal) => refusal.message).join('; '));
+    const { items } = checks;
     return report(
       doc,
       `compute_k_from_fe: K_I = ${KIOut.toPrecision(6)}, K_II = ${KIIOut.toPrecision(6)} MPa sqrt(m), J = ${J_NPerM.toPrecision(6)} N/m (plane stress, ${rings} rings, spread ${spreadPct.toPrecision(3)} %, load case ${names[index]}). ${REVIEW_NOTE}`,

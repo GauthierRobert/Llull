@@ -15,6 +15,8 @@ export interface GridOptions {
   readonly tip?: readonly [number, number];
   /** Leave the crack faces joined (no seam). */
   readonly noSeam?: boolean;
+  /** Keep only the half y >= 0 of the crack frame (a symmetric half-model: free edge on the crack line ahead of the tip). */
+  readonly upperOnly?: boolean;
   readonly displacement: Disp;
 }
 
@@ -42,7 +44,7 @@ export function seamedGrid(options: GridOptions): PlaneModel {
     return id;
   };
   const elements: PlaneElement[] = [];
-  for (let cy = -cells; cy < cells; cy += 1)
+  for (let cy = options.upperOnly === true ? 0 : -cells; cy < cells; cy += 1)
     for (let cx = -cells; cx < cells; cx += 1) {
       const side: 1 | -1 = cy >= 0 ? 1 : -1;
       const [i0, j0] = [2 * cx, 2 * cy];
