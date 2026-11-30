@@ -5,8 +5,10 @@
 
 import { convertValue, isUnitFailure, parseUnit, sameDimension } from '../../lib/quantity';
 import { catalogEntry } from '../../model/propertyCatalog';
+import { scopedProblem } from '../../model/propertyScoped';
 import type {
   Basis,
+  CarbonBoundary,
   PropertyCondition,
   PropertyDirection,
   PropertyForm,
@@ -37,6 +39,7 @@ export interface PropertyInput {
   readonly source?: { readonly [K in keyof Provenance]?: string | undefined } | undefined;
   readonly preferred?: boolean | undefined;
   readonly testMethod?: string | undefined;
+  readonly boundary?: CarbonBoundary | undefined;
   readonly id?: string | undefined;
 }
 
@@ -55,12 +58,22 @@ export function inputProblem(input: PropertyInput): InputProblem | null {
   const unit = parseUnit(input.unit);
   if (isUnitFailure(unit)) return problem(unit.code, 'unit', unit.message);
   const canonical = parseUnit(entry.canonicalUnit);
-  if (!isUnitFailure(canonical) && !sameDimension(unit.dimension, canonical.dimension))
+  if (entry.scoped !== 'currencyPerMass' && !isUnitFailure(canonical) && !sameDimension(unit.dimension, canonical.dimension))
     return problem('MAT_UNIT_DIMENSION', 'unit', `${input.property} needs a unit like '${entry.canonicalUnit}', got '${input.unit}'`);
   if (input.basis === undefined && entry.strength && input.temperature?.mode !== 'percentOfRT')
     return problem('MAT_BASIS_MISSING', 'basis', `${input.property} is a strength allowable and needs a basis`);
   if (input.source === undefined || (input.source.citation ?? '').trim() === '')
     return problem('MAT_PROVENANCE_MISSING', 'source', `${input.property} has no source`);
+  const scoped = scopedProblem({
+    property: input.property,
+    unit: input.unit,
+    basis: input.basis ?? 'unspecified',
+    accessed: input.source.accessed,
+    licence: input.source.licence,
+    boundary: input.boundary,
+    value: input.value,
+  });
+  if (scoped !== null) return problem(scoped.code, scoped.field, scoped.message);
   if (input.thickness !== undefined) {
     const length = convertValue(1, input.thickness.unit, 'm');
     if (isUnitFailure(length)) return problem(length.code, 'thickness.unit', length.message);
@@ -78,6 +91,7 @@ export function conditionOf(input: PropertyInput): PropertyCondition | undefined
     ...(input.edOverD !== undefined ? { edOverD: input.edOverD } : {}),
     ...(input.temperature?.exposureHours !== undefined ? { exposureHours: input.temperature.exposureHours } : {}),
     ...(input.testMethod !== undefined ? { testMethod: input.testMethod } : {}),
+    ...(input.boundary !== undefined ? { boundary: input.boundary } : {}),
   };
   return Object.keys(condition).length > 0 ? condition : undefined;
 }
@@ -95,6 +109,7 @@ export function modelIdFor(input: PropertyInput, taken: ReadonlySet<string>): st
     ...(input.edOverD !== undefined ? [`ed${roundTrip(input.edOverD)}`] : []),
     ...(input.temperature !== undefined ? [input.temperature.mode === 'percentOfRT' ? 'Tpct' : 'T'] : []),
     ...(input.testMethod !== undefined ? [input.testMethod] : []),
+    ...(input.boundary !== undefined ? [input.boundary] : []),
   ];
   const base = parts.join('.');
   if (!taken.has(base)) return base;

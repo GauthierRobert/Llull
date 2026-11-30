@@ -20,11 +20,21 @@ import {
   thicknessSchema,
   unique,
 } from './inputs';
+import { mixedScope } from './scoped';
 import { normaliseWeights, paretoSet, rankScored } from './rank';
 import type { Excluded, IndexResult, SelIssue } from './types';
 import { appendAll } from '@lib/appendAll';
 
 const COMMAND = 'compare_materials';
+
+/** The currency / boundary a scoped objective was actually read in (from its results), for the answer. */
+const scopeEcho = (results: readonly IndexResult[] | undefined): { readonly currency?: string; readonly boundary?: string } => {
+  const scoped = (results ?? []).flatMap((result) => (result.scoped === undefined ? [] : [result.scoped]))[0];
+  return {
+    ...(scoped?.currency !== undefined ? { currency: scoped.currency } : {}),
+    ...(scoped?.boundary !== undefined ? { boundary: scoped.boundary } : {}),
+  };
+};
 
 const constraintSchema = z.object({
   property: z.string().describe('Catalogue property constrained: density, E, G, nu, Ftu, Fty, Fcy, Fsu, cte, k, cp ...'),
@@ -38,9 +48,9 @@ const constraintSchema = z.object({
 /**
  * @affects nothing - read-only; data { ranked[], failed[], excluded[], pareto?, weights, objectives[], basesUsed[], warnings[], unverified, reviewRequired }
  * @invariant score_i = sum_k w_k I_k,i / max_j I_k,j over the candidates that passed; descending score, ties by ascending id; a candidate missing a required
- *   value is excluded (never ranked on a guess, never a pass or a fail); the Pareto set minimises 1 / I_k, ascending ids; request order never changes the result
+ *   value is excluded (never ranked on a guess, never a pass or a fail); the Pareto set minimises 1 / I_k (c / I for minimise cost / co2), ascending ids; a ranking reads one currency and one boundary; request order never changes the result
  * @failure user index without derivationNote SEL_DERIVATION_NOTE_MISSING, lamina candidate without layup SEL_LAYUP_REQUIRED, no objective SEL_NO_OBJECTIVE, weight < 0 / all 0 / partly given SEL_WEIGHT_INVALID, unknown material or library SEL_MATERIAL_NOT_FOUND, strength index without
- *   strengthProperty SEL_STRENGTH_PROPERTY_UNSET, bad constraint / unit SEL_PARAMS_INVALID (refusals); every candidate failed or excluded -> empty ranked + SEL_NO_CANDIDATE warning
+ *   strengthProperty SEL_STRENGTH_PROPERTY_UNSET, several currencies SEL_CURRENCY_MIXED, several boundaries SEL_BOUNDARY_MIXED, bad constraint / unit SEL_PARAMS_INVALID (refusals); every candidate failed or excluded -> empty ranked + SEL_NO_CANDIDATE warning
  */
 export const compareMaterials = defineCommand({
   name: COMMAND,
@@ -54,7 +64,10 @@ export const compareMaterials = defineCommand({
     'when every objective is minimised as relative mass 1/index (ascending ids). Strength indices need their own strengthProperty (Fty, Ftu, Fcy). Returns data { ranked: [{ material, rank, score, objectives }], failed, excluded, ' +
     'pareto?, weights: { value, defaulted, source? }, basesUsed, warnings, unverified, reviewRequired }. Typical / supplier values make the ranking unverified; mixed bases give SEL_BASIS_MIXED; an empty ranking is not an error ' +
     '(warning SEL_NO_CANDIDATE). A user-defined objective { index: "user", exponents: { E: 0.5 }, derivationNote } maximises prod(P^a) / density and REQUIRES a derivationNote (SEL_DERIVATION_NOTE_MISSING). ' +
-    'Composite candidates need layups (SEL_LAYUP_REQUIRED) and carry SEL_ANISOTROPIC. Read-only. Apply a choice with assign_material (after a human decision; substitute_material shows the effect on a part first).',
+    'Composite candidates need layups (SEL_LAYUP_REQUIRED) and carry SEL_ANISOTROPIC. ' +
+    'Cost / carbon (FR-SEL-14): an objective with minimise "cost" or "co2" maximises index / (pricePerMass or embodiedCarbon), i.e. minimises the price or kg CO2e per function (data.ranked[].objectives[].scoped.perFunction); ' +
+    'it needs user-imported pricePerMass / embodiedCarbon values (set_material_property; llull ships none), and a candidate without one is excluded (SEL_PROPERTY_MISSING). ' +
+    'There are no exchange rates: prices in several currencies, or CO2e of several boundaries, in one ranking are refused (SEL_CURRENCY_MIXED / SEL_BOUNDARY_MIXED); pass objective.currency / boundary to read one. Read-only. Apply a choice with assign_material (after a human decision; substitute_material shows the effect on a part first).',
   params: z.object({
     materials: z
       .union([
@@ -111,10 +124,17 @@ export const compareMaterials = defineCommand({
     const excluded: Excluded[] = [];
     const failed: ConstraintFailure[] = [];
     const survivors: { readonly item: readonly IndexResult[]; readonly id: string; readonly values: readonly number[] }[] = [];
+    const scopedResults: IndexResult[] = [];
+    const perObjective: IndexResult[][] = objectives.map(() => []);
     const constraintInputs: { readonly input: IndexResult['inputs'][number] }[] = [];
     for (const material of candidates) {
       const layup = layupOf(params.layups, material);
       const evaluated = objectives.map((objective) => evaluateObjective(doc, material, objective, { ...options, layup }));
+      for (const [k, entry] of evaluated.entries()) {
+        if (isExcluded(entry)) continue;
+        scopedResults.push(entry);
+        perObjective[k]?.push(entry);
+      }
       const missingIndex = evaluated.find(isExcluded);
       const outcomes = (constraints ?? []).map((constraint) => evaluateConstraint(doc, material, constraint, options, layup));
       const missingConstraint = outcomes.find((outcome) => outcome.kind === 'missing');
@@ -143,6 +163,8 @@ export const compareMaterials = defineCommand({
       );
       survivors.push({ item: results, id: material, values: results.map((result) => result.value) });
     }
+    const mixed = mixedScope(scopedResults);
+    if (mixed !== null) return refuseSel(doc, COMMAND, mixed.code, mixed.message, mixed.ids, ['objectives']);
     const ranked = rankScored(survivors, weights.value).map((entry) => ({
       material: entry.id,
       rank: entry.rank,
@@ -191,9 +213,11 @@ export const compareMaterials = defineCommand({
         excluded,
         ...(pareto !== undefined ? { pareto } : {}),
         weights,
-        objectives: objectives.map((objective) => ({
+        objectives: objectives.map((objective, k) => ({
           index: objective.index,
           ...(objective.strengthProperty !== undefined ? { strengthProperty: objective.strengthProperty } : {}),
+          ...(objective.minimise !== undefined ? { minimise: objective.minimise } : {}),
+          ...scopeEcho(perObjective[k]),
           ...(objective.index === 'user' ? { exponents: objective.exponents, derivationNote: objective.derivationNote } : {}),
         })),
         basesUsed: bases,

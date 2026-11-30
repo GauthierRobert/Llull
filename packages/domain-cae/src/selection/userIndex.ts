@@ -30,6 +30,11 @@ export function userIndexProblem(index: UserIndex): { readonly code: string; rea
   const entries = Object.entries(index.exponents);
   if (entries.length === 0) return { code: 'SEL_PARAMS_INVALID', message: 'a user index needs at least one exponent' };
   for (const [property, exponent] of entries) {
+    if (catalogEntry(property)?.scoped !== undefined)
+      return {
+        code: 'SEL_PARAMS_INVALID',
+        message: `exponents.${property}: cost and carbon are objectives (minimise cost / co2), not index exponents`,
+      };
     if (property === 'density' || unitOf(property) === undefined)
       return {
         code: 'SEL_PARAMS_INVALID',

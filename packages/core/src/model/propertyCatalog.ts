@@ -3,6 +3,8 @@
  * adds its rows here instead of adding `switch`es.
  */
 
+import type { Basis } from './propertyModel';
+
 export interface PropertyCatalogEntry {
   readonly name: string;
   readonly canonicalUnit: string;
@@ -12,7 +14,16 @@ export interface PropertyCatalogEntry {
   readonly description: string;
   /** Inclusive bounds every value of a model must respect (PHY-15 emissivity / absorptivity in [0, 1]); absent = unbounded. */
   readonly range?: { readonly min: number; readonly max: number };
+  /** Cost / carbon rule of the value (PHY-12 §3.3): currency per mass with a dated source, or mass CO2e per mass with a boundary and a licence flag. */
+  readonly scoped?: 'currencyPerMass' | 'carbonPerMass';
+  /** Bases a value of this property may carry (absent = any). */
+  readonly allowedBases?: readonly Basis[];
 }
+
+const SCOPES = {
+  pricePerMass: { scoped: 'currencyPerMass', allowedBases: ['supplier_unstated', 'company'] },
+  embodiedCarbon: { scoped: 'carbonPerMass', allowedBases: ['typical', 'company'] },
+} as const;
 
 const row = (
   name: string,
@@ -27,6 +38,7 @@ const row = (
   ownerPack: options.ownerPack ?? '08 MAT',
   description,
   ...(options.range === undefined ? {} : { range: options.range }),
+  ...(Object.hasOwn(SCOPES, name) ? SCOPES[name as keyof typeof SCOPES] : {}),
 });
 
 const PROPERTY_CATALOG: readonly PropertyCatalogEntry[] = [
@@ -53,6 +65,18 @@ const PROPERTY_CATALOG: readonly PropertyCatalogEntry[] = [
   row('maxServiceTemperature', 'K', 'maximum continuous service temperature: a constraint of material selection, never a model input', {
     ownerPack: '12 SEL',
   }),
+  row(
+    'pricePerMass',
+    'EUR/kg',
+    'price per mass in any one currency atom (EUR/kg, USD/lb; no exchange rates); needs source.accessed (the price date)',
+    { ownerPack: '12 SEL' },
+  ),
+  row(
+    'embodiedCarbon',
+    '1',
+    'embodied carbon, mass CO2e per mass (kg/kg); needs condition.boundary (cradle_to_gate | cradle_to_grave) and source.licence',
+    { ownerPack: '12 SEL' },
+  ),
   row('structuralLossFactor', '1', 'structural (hysteretic) damping loss factor eta, written as *DAMPING,STRUCTURAL', {
     positive: false,
     ownerPack: 'PHY-09',

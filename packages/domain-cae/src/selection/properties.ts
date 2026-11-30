@@ -11,6 +11,8 @@ export interface ResolveOptions {
   readonly direction?: PropertyDirection | undefined;
   readonly thickness?: Quantity | undefined;
   readonly temperature?: Quantity | undefined;
+  /** Only values of this `embodiedCarbon` system boundary answer. */
+  readonly boundary?: string | undefined;
 }
 
 export type Resolved =
@@ -40,6 +42,7 @@ function candidatesOf(models: readonly PropertyModel[], property: string, option
     (model) =>
       model.property === property &&
       thicknessAllows(model, options.thickness) &&
+      (options.boundary === undefined || model.condition?.boundary === options.boundary) &&
       (model.direction === undefined || model.direction === options.direction),
   );
   const exact = ofProperty.filter((model) => model.direction !== undefined);

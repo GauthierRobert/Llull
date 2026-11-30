@@ -6,6 +6,7 @@
 import { convertValue, isUnitFailure, parseUnit, sameDimension } from '../lib/quantity';
 import { linearBoundsProblem } from './propertyLinearBounds';
 import { catalogEntry } from './propertyCatalog';
+import { scopedProblem } from './propertyScoped';
 import { formVariables, TEST_METHOD_PATTERN, type PropertyForm, type PropertyModel } from './propertyModel';
 
 export interface ModelProblem {
@@ -159,12 +160,22 @@ export function modelProblem(model: PropertyModel, otherModelIds: ReadonlySet<st
   const output = parseUnit(model.unit);
   if (isUnitFailure(output)) return problem(output.code, 'model.unit', output.message);
   const canonical = parseUnit(entry.canonicalUnit);
-  if (!isUnitFailure(canonical) && !sameDimension(output.dimension, canonical.dimension)) {
+  if (entry.scoped !== 'currencyPerMass' && !isUnitFailure(canonical) && !sameDimension(output.dimension, canonical.dimension)) {
     return problem('MAT_UNIT_DIMENSION', 'model.unit', `${model.property} needs a unit like '${entry.canonicalUnit}', got '${model.unit}'`);
   }
   if (model.provenance.citation === undefined && model.provenance.sourceId === undefined) {
     return problem('MAT_PROVENANCE_MISSING', 'model.source', 'give source.citation (and locator / url / accessed)');
   }
+  const scoped = scopedProblem({
+    property: model.property,
+    unit: model.unit,
+    basis: model.basis,
+    accessed: model.provenance.accessed,
+    licence: model.provenance.licence,
+    boundary: model.condition?.boundary,
+    value: model.form.kind === 'constant' ? model.form.value : undefined,
+  });
+  if (scoped !== null) return problem(scoped.code, `model.${scoped.field}`, scoped.message);
   const testMethod: unknown = model.condition?.testMethod;
   if (testMethod !== undefined && (typeof testMethod !== 'string' || !TEST_METHOD_PATTERN.test(testMethod)))
     return problem(

@@ -3,12 +3,14 @@
 import { isRecord } from '../../lib/isRecord';
 import {
   BASES,
+  CARBON_BOUNDARIES,
   INTERPOLATIONS,
   PROPERTY_DIRECTIONS,
   PROPERTY_VARIABLES,
   type PropertyForm,
   type PropertyModel,
 } from '../../model/propertyModel';
+import { LICENCE_FLAGS } from '../../model/materialLibrary';
 import { modelProblem } from '../../model/propertyModelValidate';
 import { z } from '../schema';
 
@@ -69,6 +71,7 @@ const provenance = z
     url: z.string().optional().describe('URL.'),
     accessed: z.string().optional().describe('Access date.'),
     note: z.string().optional().describe('Note.'),
+    licence: z.string().optional().describe('Licence flag of the source data.'),
   })
   .describe('Where the value comes from.');
 
@@ -135,7 +138,7 @@ export const modelInputSchema = z.object({
     .record(z.string(), z.union([z.string(), z.number()]))
     .optional()
     .describe(
-      'Condition of the data, any of: temper (e.g. T6), productForm, rrr (residual resistivity ratio, a number), environment, note, opticalKind (hemispherical_total | normal_total), lifeState (BOL | EOL), testMethod (standard test method token, e.g. ASTM_E595, ECSS_Q_ST_70_02).',
+      'Condition of the data, any of: boundary (embodiedCarbon: cradle_to_gate | cradle_to_grave), temper (e.g. T6), productForm, rrr (residual resistivity ratio, a number), environment, note, opticalKind (hemispherical_total | normal_total), lifeState (BOL | EOL), testMethod (standard test method token, e.g. ASTM_E595, ECSS_Q_ST_70_02).',
     ),
   uncertainty: z
     .object({
@@ -154,7 +157,9 @@ export const modelInputSchema = z.object({
     .describe(
       'Uncertainty: kind fitErrorVsData (fit quality, NOT a confidence bound), measurement or statistical (with coverage); relative or absolute.',
     ),
-  source: provenanceSchema('data').describe('Provenance of the coefficients (required).'),
+  source: provenanceSchema('data')
+    .extend({ licence: z.enum(LICENCE_FLAGS).optional().describe('Licence of the source data (REQUIRED for embodiedCarbon).') })
+    .describe('Provenance of the coefficients (required).'),
   fit: z.record(z.string(), z.unknown()).optional().describe('Fit record exactly as returned by fit_property_model (never hand-written).'),
   preferred: z.literal(true).optional().describe('Mark as THE model for its property / direction / basis / condition (one per key).'),
 });
@@ -169,6 +174,7 @@ export const conditionSchema = z.strictObject({
   opticalKind: z.enum(['hemispherical_total', 'normal_total']).optional(),
   lifeState: z.enum(['BOL', 'EOL']).optional(),
   testMethod: z.string().optional(),
+  boundary: z.enum(CARBON_BOUNDARIES).optional(),
 });
 
 /** Every `PropertyCondition` field, as written by define_property_model and set_material_property (thickness, e/D, exposure); strict. */

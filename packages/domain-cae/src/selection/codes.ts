@@ -29,6 +29,10 @@ const REMEDIATION: Readonly<Record<string, string>> = {
   SEL_FEA_STALE_AFTER_SUBSTITUTION: 'fea_solve again (fea_mesh first when the mesh is stale too)',
   SEL_MARGIN_ROW_UNSUPPORTED:
     'drop margins from include and read the compute_margins rows of this analysis (composite ply or explicit allowables are not rescaled)',
+  SEL_CURRENCY_MIXED:
+    'a ranking compares one currency: pass objective.currency (e.g. EUR) so only values in it are read, or set_material_property in one currency (llull has no exchange rates)',
+  SEL_BOUNDARY_MIXED:
+    'a ranking compares one system boundary: pass objective.boundary (cradle_to_gate or cradle_to_grave) so only values of it are read',
   SEL_PARAMS_INVALID: 'follow the command description (units of the right dimension, bounds, no empty lists)',
 };
 
