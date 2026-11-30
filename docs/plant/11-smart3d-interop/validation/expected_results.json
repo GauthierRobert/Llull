@@ -1,0 +1,410 @@
+{
+  "pack": "plant 11 S3D",
+  "generatedBy": "hand-written index; values come from the plans, the authored data files and the closed forms quoted here. No value was produced by running llull or Smart 3D.",
+  "status": "specification only: every S3D command is unbuilt (TECHNICAL_SPEC §4); tests are named where they will live",
+  "cases": [
+    {
+      "id": "VC-S3D-01",
+      "title": "Profile defaults and refusals",
+      "proves": ["FR-S3D-01", "FR-S3D-02", "TR-S3D-02"],
+      "command": "set_s3d_profile",
+      "inputs": { "plan": "plans/sc-s3d-05-negative.json steps 9-11", "unitCases": "set_s3d_profile {} on an empty document" },
+      "expected": {
+        "emptyProfile": {
+          "ifc.schema": "IFC4",
+          "units.length": "mm",
+          "units.npdSystem": "in",
+          "coordinateLimitM": 100000,
+          "naming.maxNameLength": 30,
+          "equipment.bulkloadMode": "append"
+        },
+        "ifc4x3Refusal": "S3D_PROFILE_SCHEMA",
+        "refusalPaths": ["profile.ifc.schema"],
+        "documentUnchangedOnRefusal": true
+      },
+      "tolerance": "exact",
+      "source": "TECHNICAL_SPEC 3.1 defaults (closed form); IFC4X3 refusal is a conservative design rule (SIP IFC4X3 support grade C, S7 / S9)",
+      "grade": "closed form",
+      "test": "tests/unit/plant/interop/s3d/profile.test.ts"
+    },
+    {
+      "id": "VC-S3D-02",
+      "title": "Reference IFC4 with the S3D profile: schema, unit, entity set, names",
+      "proves": ["FR-S3D-08", "TR-S3D-06"],
+      "command": "export_ifc {schema IFC4, profile s3d}",
+      "inputs": { "plan": "plans/sc-s3d-01-reference-ifc.json" },
+      "expected": {
+        "fileSchema": "FILE_SCHEMA(('IFC4'));",
+        "lengthUnitCount": 1,
+        "ifc4x3EntityCount": 0,
+        "productsWithEmptyName": 0,
+        "globalIdLength": 22,
+        "globalIdDuplicates": 0
+      },
+      "tolerance": "exact",
+      "source": "S3D-REF-01..05; IFC4 entity list generated from IfcOpenShell's IFC4 schema at S3D-M2 (data/ifc4_entity_names.json)",
+      "grade": "closed form",
+      "test": "tests/unit/plant/interop/s3d/ifcProfile.test.ts"
+    },
+    {
+      "id": "VC-S3D-03",
+      "title": "Plant origin offset and coordinate warning",
+      "proves": ["FR-S3D-09", "TR-S3D-06"],
+      "command": "export_ifc {profile s3d}, check_s3d_export",
+      "inputs": { "plan": "plans/sc-s3d-01-reference-ifc.json", "offsetM": [512000, 5600000, 100], "rotationDeg": 0 },
+      "expected": {
+        "sitePlacementMm": [512000000, 5600000000, 100000],
+        "bboxPlantM.min": "offsetM + bboxModelM.min",
+        "warning": "S3D_COORD_LARGE"
+      },
+      "tolerance": "1e-6 m",
+      "source": "closed form (TECHNICAL_SPEC 5.3); the 1e5 m limit is grade C (S10, S16)",
+      "grade": "closed form",
+      "test": "tests/unit/plant/interop/s3d/ifcProfile.test.ts"
+    },
+    {
+      "id": "VC-S3D-04",
+      "title": "Stable GlobalIds and byte-identical reference IFC",
+      "proves": ["FR-S3D-22", "TR-S3D-16"],
+      "command": "export_ifc {profile s3d} twice",
+      "inputs": { "plan": "plans/sc-s3d-01-reference-ifc.json steps 10-11" },
+      "expected": { "byteIdentical": true, "globalIdsEqual": true },
+      "tolerance": "byte-identical",
+      "source": "AF-13; R3D update by GlobalId is grade C (OQ-S3D-03)",
+      "grade": "A (llull determinism)",
+      "test": "tests/unit/plant/interop/s3d/ifcProfile.test.ts"
+    },
+    {
+      "id": "VC-S3D-05",
+      "title": "[licence] SIP v17 translates the SC-S3D-01 IFC4 file and Smart 3D attaches it as Reference 3D",
+      "proves": ["FR-S3D-08"],
+      "command": "external: Smart Interop Publisher 17 + Smart 3D v14 Project Management",
+      "inputs": { "file": "reference/*.ifc of SC-S3D-04 package" },
+      "expected": { "sipErrors": 0, "r3dObjects": "= IFC products with a body", "positionMatchesOffset": true },
+      "tolerance": "manual",
+      "source": "S7-S11 (grade B); not runnable offline",
+      "grade": "C",
+      "test": null,
+      "requiresLicence": true,
+      "gated": false
+    },
+    {
+      "id": "VC-S3D-06",
+      "title": "CIS/2 LPM6 design model of SC-S3D-02",
+      "proves": ["FR-S3D-10", "TR-S3D-09", "TR-S3D-15"],
+      "command": "export_cis2",
+      "inputs": {
+        "plan": "plans/sc-s3d-02-steel-cis2-sdnf.json step 15",
+        "skeleton": "data/cis2_design_skeleton.stp (authored, grade C entity names)"
+      },
+      "expected": {
+        "schema": "STRUCTURAL_FRAME_SCHEMA",
+        "memberCount": 6,
+        "sections": { "HEA200": 4, "IPE300": 2 },
+        "cardinalPoint": 5,
+        "selfCheck": { "ok": true, "members": 6, "unresolvedRefs": 0 }
+      },
+      "tolerance": "exact",
+      "source": "closed form on the plan; gated keys only: schema string, counts, mapped names, self-check. CIS/2 entity names are grade C (S27) and not gated",
+      "grade": "closed form",
+      "test": "tests/unit/plant/interop/s3d/steel.test.ts"
+    },
+    {
+      "id": "VC-S3D-07",
+      "title": "Unmapped section blocks the export; force semantics",
+      "proves": ["FR-S3D-07", "FR-S3D-11", "TR-S3D-05"],
+      "command": "check_s3d_export, export_cis2",
+      "inputs": { "plan": "plans/sc-s3d-02-steel-cis2-sdnf.json steps 12-13", "sectionMap": "data/mapping_section_sc_s3d_02.csv" },
+      "expected": {
+        "status": "fail",
+        "S3D_STL_SECTION_UNMAPPED": 4,
+        "refusal": "S3D_EXPORT_BLOCKED",
+        "ruleIds": ["S3D-STL-01"],
+        "withForceAndReason": {
+          "written": true,
+          "forced": true,
+          "reviewRequired": true,
+          "manifest.forcedRules": [{ "ruleId": "S3D-STL-01", "count": 4 }]
+        }
+      },
+      "tolerance": "exact",
+      "source": "closed form (missing table row); the Smart 3D consequence (skip or default section) is grade B (S19)",
+      "grade": "closed form",
+      "test": "tests/unit/plant/interop/s3d/steel.test.ts"
+    },
+    {
+      "id": "VC-S3D-08",
+      "title": "Member orientation vector equals the IFC frame of the same member",
+      "proves": ["FR-S3D-11", "TR-S3D-08"],
+      "command": "member view (unit), export_ifc + export_cis2",
+      "inputs": {
+        "members": "SC-S3D-02 + a sloped IPE300 brace with roll pi/2 + a synthetic member with orientation parallel to the axis"
+      },
+      "expected": {
+        "orientationVsIfcRefDirection": "equal within 1e-9",
+        "dotWithAxis": "<= 1e-6",
+        "parallelCase": "S3D_STL_ORIENTATION",
+        "determinant": 1
+      },
+      "tolerance": "1e-9",
+      "source": "closed form (TECHNICAL_SPEC 5.5); llull convention from add_steel_member (S55)",
+      "grade": "closed form",
+      "test": "tests/unit/plant/interop/s3d/steel.test.ts"
+    },
+    {
+      "id": "VC-S3D-09",
+      "title": "SDNF 3.0 packets 00 / 10 of SC-S3D-02",
+      "proves": ["FR-S3D-12", "TR-S3D-10"],
+      "command": "export_sdnf",
+      "inputs": { "plan": "plans/sc-s3d-02-steel-cis2-sdnf.json step 16" },
+      "expected": {
+        "packets": ["00", "10"],
+        "memberCount": 6,
+        "headerCountEqualsRecords": true,
+        "maxLineLength": "<= 132",
+        "unitName": "millimeters"
+      },
+      "tolerance": "exact",
+      "source": "self-consistency (counts, own reader) is closed form and gated; record layout and the 132-character rule are grade B (S23-S26) and NOT gated until an AVEVA E3D import confirms them",
+      "grade": "B",
+      "test": "tests/unit/plant/interop/s3d/steel.test.ts",
+      "gated": "partial: counts and re-parse only"
+    },
+    {
+      "id": "VC-S3D-10",
+      "title": "S3D PCF profile: mapped spec, nominal bore, item codes",
+      "proves": ["FR-S3D-13", "TR-S3D-07"],
+      "command": "export_pcf {profile s3d}",
+      "inputs": { "plan": "plans/sc-s3d-03-pcf-profile.json", "mapping": "data/mapping_example.json (spec, size, component)" },
+      "expected": {
+        "PIPING-SPEC": "1C0031",
+        "UNITS-BORE": "INCH",
+        "boreValues": ["4"],
+        "itemCodeCoverage": "all",
+        "countsByType.ELBOW": 4,
+        "countsByType.PIPE": 5,
+        "sidecar": "100-P-1001-CS150.s3dmap.csv",
+        "headerKeywords": ["ISOGEN-FILES", "UNITS-BORE", "UNITS-CO-ORDS", "UNITS-BOLT-DIA", "UNITS-BOLT-LENGTH"]
+      },
+      "tolerance": "exact",
+      "source": "header keywords grade A (S30-S33); DN100 = NPS 4 nominal pairing (llull nominal-size table, ASME B36.10M designation, grade A in 01 PSC); mapping names authored",
+      "grade": "closed form",
+      "test": "tests/unit/plant/interop/s3d/pcfProfile.test.ts"
+    },
+    {
+      "id": "VC-S3D-11",
+      "title": "Unmapped component and size outside the spec",
+      "proves": ["FR-S3D-13", "TR-S3D-23"],
+      "command": "check_s3d_export {routes piping}",
+      "inputs": {
+        "plan": "plans/sc-s3d-03-pcf-profile.json with the ELBOW row removed; second variant with npd 4 removed from the size table"
+      },
+      "expected": {
+        "S3D_PIP_COMPONENT_UNMAPPED": { "count": 4, "ids": "the four elbow part ids" },
+        "S3D_PIP_SIZE_NOT_IN_SPEC": { "count": "every component end of the line", "paths": "npd" },
+        "exportRefusal": "S3D_EXPORT_BLOCKED"
+      },
+      "tolerance": "exact",
+      "source": "closed form (missing table rows)",
+      "grade": "closed form",
+      "test": "tests/unit/plant/interop/s3d/pcfProfile.test.ts"
+    },
+    {
+      "id": "VC-S3D-12",
+      "title": "PCF self-check with the import_pcf reader",
+      "proves": ["FR-S3D-06", "TR-S3D-15"],
+      "command": "export_pcf {profile s3d} (L4)",
+      "inputs": { "plan": "plans/sc-s3d-03-pcf-profile.json step 13" },
+      "expected": {
+        "countsByTypeEqual": true,
+        "pipelineReference": "100-P-1001-CS150",
+        "pipingSpec": "1C0031",
+        "faultyWriterStub": "S3D_SELFCHECK_FAILED"
+      },
+      "tolerance": "exact",
+      "source": "closed form (re-parse = written view)",
+      "grade": "closed form",
+      "test": "tests/unit/plant/interop/s3d/pcfProfile.test.ts"
+    },
+    {
+      "id": "VC-S3D-13",
+      "title": "Equipment, nozzle and hierarchy sheets; one STEP per tag",
+      "proves": ["FR-S3D-14", "FR-S3D-15", "FR-S3D-16", "TR-S3D-11"],
+      "command": "export_s3d_package {routes equipment, reference}",
+      "inputs": { "plan": "plans/sc-s3d-04-equipment-package.json" },
+      "expected": {
+        "equipment.csv.rows": 2,
+        "nozzles.csv.rows": 3,
+        "NPD": ["4", "4", "4"],
+        "FlowDirection": ["Flow may enter or leave", "Flow leaves this port", "Flow enters"],
+        "directionNorm": "1 +/- 1e-6",
+        "geometryFiles": ["equipment/geometry/P-101.stp", "equipment/geometry/V-101.stp"],
+        "noKernelPath": { "warning": "S3D_EQP_NO_KERNEL", "geometryFiles": 0 }
+      },
+      "tolerance": "exact; directions 1e-6",
+      "source": "closed form on the plan; flow-direction wording from S44 (grade B) via the authored codelist table",
+      "grade": "closed form",
+      "test": "tests/unit/plant/interop/s3d/equipment.test.ts"
+    },
+    {
+      "id": "VC-S3D-14",
+      "title": "Nozzle codelist and NPD failures",
+      "proves": ["FR-S3D-15", "TR-S3D-24"],
+      "command": "check_s3d_export {routes equipment}",
+      "inputs": { "plan": "plans/sc-s3d-05-negative.json step 18" },
+      "expected": {
+        "S3D_EQP_CODELIST.paths": [["nozzles[V-101:N3].endPreparation"], ["nozzles[V-101:N3].pressureRating"]],
+        "S3D_EQP_NPD.ids": [["V-101:N3"]]
+      },
+      "tolerance": "exact",
+      "source": "closed form (missing codelist / size rows)",
+      "grade": "closed form",
+      "test": "tests/unit/plant/interop/s3d/equipment.test.ts"
+    },
+    {
+      "id": "VC-S3D-15",
+      "title": "Hierarchy mapping and name rules",
+      "proves": ["FR-S3D-18", "TR-S3D-25"],
+      "command": "check_s3d_export",
+      "inputs": { "unitCases": "U10 mapped / unmapped; a unit named with 31 characters; a tag with ':'; a tag with a trailing space" },
+      "expected": {
+        "unmapped": "S3D_DAT_HIERARCHY_UNMAPPED (error)",
+        "31chars": "S3D_NAME_LENGTH (warning)",
+        "colon": "S3D_NAME_CHARS (error)",
+        "trailingSpace": "S3D_NAME_CHARS (error)"
+      },
+      "tolerance": "exact",
+      "source": "closed form against the profile; the 30-character default is a project standard (S53, grade C)",
+      "grade": "closed form",
+      "test": "tests/unit/plant/interop/s3d/rules.test.ts"
+    },
+    {
+      "id": "VC-S3D-16",
+      "title": "P&ID tag consistency",
+      "proves": ["FR-S3D-19", "TR-S3D-13"],
+      "command": "check_s3d_export {routes pid}",
+      "inputs": { "plan": "plans/sc-s3d-05-negative.json steps 15-18" },
+      "expected": { "S3D_PID_TAG_MISMATCH": 2, "sourceCodes": ["P3D_NOT_IN_PID", "P3D_UNPLACED"], "severity": "warning" },
+      "tolerance": "exact",
+      "source": "mapping of check_pid_3d codes (S55); need for identical names grade B (S48)",
+      "grade": "closed form",
+      "test": "tests/unit/plant/interop/s3d/pid.test.ts"
+    },
+    {
+      "id": "VC-S3D-17",
+      "title": "Manifest content",
+      "proves": ["FR-S3D-16", "FR-S3D-21", "TR-S3D-14"],
+      "command": "export_s3d_package",
+      "inputs": { "plan": "plans/sc-s3d-04-equipment-package.json step 19" },
+      "expected": {
+        "format": "llull-s3d-package/1",
+        "units": { "length": "mm", "npdSystem": "in", "angle": "deg" },
+        "conventions.nozzleDirection": "outward unit vector at the flange face",
+        "conventions.pcf": "hand-off, not a native Smart 3D import",
+        "files[*].sha256": "sha256 of content",
+        "forced": false,
+        "tables[*].unverified": true
+      },
+      "tolerance": "exact",
+      "source": "closed form (TECHNICAL_SPEC 5.11)",
+      "grade": "closed form",
+      "test": "tests/unit/plant/interop/s3d/package.test.ts"
+    },
+    {
+      "id": "VC-S3D-18",
+      "title": "Package determinism",
+      "proves": ["FR-S3D-22", "TR-S3D-16"],
+      "command": "export_s3d_package twice; golden",
+      "inputs": { "plan": "plans/sc-s3d-04-equipment-package.json steps 19-20" },
+      "expected": { "manifestEqual": true, "filesByteIdentical": true, "goldenReplayEqual": true },
+      "tolerance": "byte-identical",
+      "source": "AF-13",
+      "grade": "A (llull determinism)",
+      "test": "tests/golden/plant-s3d-sc-s3d-04"
+    },
+    {
+      "id": "VC-S3D-19",
+      "title": "Bulkload mode",
+      "proves": ["FR-S3D-17", "TR-S3D-12"],
+      "command": "set_s3d_profile",
+      "inputs": { "plan": "plans/sc-s3d-05-negative.json step 10" },
+      "expected": { "refusal": "S3D_BULKLOAD_MODE" },
+      "tolerance": "exact",
+      "source": "Delete-and-Replace wipes worksheet entries; Append for third-party content (S14 + S45 agree)",
+      "grade": "A",
+      "test": "tests/unit/plant/interop/s3d/profile.test.ts"
+    },
+    {
+      "id": "VC-S3D-20",
+      "title": "Force rules: reason required, L0 / L4 never forceable",
+      "proves": ["FR-S3D-07", "TR-S3D-05"],
+      "command": "export_s3d_package",
+      "inputs": {
+        "plan": "plans/sc-s3d-05-negative.json steps 19-20",
+        "unitCases": "a registered test writer that emits an unparsable file (isolated suite)"
+      },
+      "expected": {
+        "noForce": "S3D_EXPORT_BLOCKED",
+        "forceNoReason": "S3D_FORCE_REASON_MISSING",
+        "forceWithReasonFaultyWriter": "S3D_SELFCHECK_FAILED, no files"
+      },
+      "tolerance": "exact",
+      "source": "closed form (TECHNICAL_SPEC 5.2)",
+      "grade": "closed form",
+      "test": "tests/unit/plant/interop/s3d/package.test.ts"
+    },
+    {
+      "id": "VC-S3D-21",
+      "title": "Mapping import preview / apply",
+      "proves": ["FR-S3D-03", "TR-S3D-03"],
+      "command": "import_s3d_mapping",
+      "inputs": {
+        "plan": "plans/sc-s3d-05-negative.json step 12",
+        "unitCases": "CSV, JSON rows, XLSX from @lib/xlsxWrite; apply twice with merge"
+      },
+      "expected": {
+        "rejectedCodes": ["S3D_MAPPING_COLUMN", "S3D_MAPPING_DUPLICATE"],
+        "previewChangesDocument": false,
+        "applyFeatureSteps": 1,
+        "isPure": true,
+        "undoRestores": true
+      },
+      "tolerance": "exact",
+      "source": "L1 / L3 purity laws",
+      "grade": "closed form",
+      "test": "tests/unit/plant/interop/s3d/mapping.test.ts"
+    },
+    {
+      "id": "VC-S3D-22",
+      "title": "[licence] Target-side confirmation set",
+      "proves": ["FR-S3D-10", "FR-S3D-13", "FR-S3D-14"],
+      "command": "external: Smart 3D v14 File > Import > Structure (CIS/2 + map), CAESAR II PCF import, partner / API equipment loader",
+      "inputs": { "files": "package of SC-S3D-02 and SC-S3D-04" },
+      "expected": {
+        "cis2": "6 members imported, 0 log errors with 'Use no defaults'",
+        "pcf": "CAESAR II reads 1 line, 0 errors",
+        "equipment": "2 items, 3 nozzles placed by the loader",
+        "answers": ["OQ-S3D-01", "OQ-S3D-02", "OQ-S3D-03", "OQ-S3D-04", "OQ-S3D-05", "OQ-S3D-06", "OQ-S3D-07", "OQ-S3D-08", "OQ-S3D-09"]
+      },
+      "tolerance": "manual",
+      "source": "target behaviour grades B / C (sources.md)",
+      "grade": "C",
+      "test": null,
+      "requiresLicence": true,
+      "gated": false
+    },
+    {
+      "id": "VC-S3D-23",
+      "title": "Performance of check and CIS/2 export",
+      "proves": ["TR-S3D-04", "TR-S3D-09"],
+      "command": "check_s3d_export, export_cis2",
+      "inputs": { "synthetic": "20 000 objects, 2 000 lines, 5 000 members" },
+      "expected": { "check": "< 2 s", "cis2": "< 2 s" },
+      "tolerance": "TBD - measure with vitest bench",
+      "source": "TECHNICAL_SPEC §9",
+      "grade": null,
+      "test": "tests/perf/s3dInterop.bench.ts",
+      "gated": false
+    }
+  ]
+}

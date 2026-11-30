@@ -1,0 +1,214 @@
+{
+  "id": "SC-S3D-05",
+  "status": "UNBUILT - specification scenario. Steps 0-8 and 15-17 are built; the S3D steps need S3D-M1 / S3D-M5. Run with build_project onError \"continue\".",
+  "validates": ["VC-S3D-01", "VC-S3D-14", "VC-S3D-16", "VC-S3D-19", "VC-S3D-20", "VC-S3D-21"],
+  "description": "Deliberately wrong inputs: IFC4X3 for the reference route, a Delete-and-Replace bulkload, a mapping CSV with an unknown column and a duplicate key, an RTJ nozzle with no codelist row and an NPD outside the table, a P&ID tag that differs from the 3D tag, an export without force, a forced export without a reason. Every problem returns its stable code (AF-11). No plant objects are assigned: the equipment carries marks (tags) but no plant class or hierarchy node, so S3D_EQP_CLASS_UNMAPPED and S3D_DAT_HIERARCHY_UNMAPPED are expected too.",
+  "units": "mm",
+  "onError": "continue",
+  "harness": {
+    "inline": {
+      "actions[0].params.catalog": "../../../02-spec-driven-routing/validation/data/catalog_stub_cs150.json",
+      "actions[1].params.spec": "../../../02-spec-driven-routing/validation/data/spec_cs150.json",
+      "actions[13].params.rows": "../data/mapping_example.json#tables.codelist.rows"
+    },
+    "note": "same fixtures and first eight steps as 02 RTE SC-RTE-01 (pump P-101 to vessel V-101, line 100-P-1001-CS150, 5 pipe pieces, 4 LR elbows, a WN flange + gasket + bolt set at each nozzle)"
+  },
+  "unbuilt": ["set_s3d_profile", "import_s3d_mapping", "check_s3d_export", "export_s3d_package"],
+  "actions": [
+    { "command": "import_piping_catalog", "params": { "catalog": "<data/catalog_stub_cs150.json>" } },
+    { "command": "import_pipe_spec", "params": { "spec": "<data/spec_cs150.json>" } },
+    {
+      "command": "add_equipment",
+      "params": { "name": "Centrifugal pump", "mark": "P-101", "location": [0, -300], "size": [1200, 600, 800], "weight": 650 },
+      "as": "pump"
+    },
+    {
+      "command": "add_nozzle",
+      "params": {
+        "equipment": "P-101",
+        "mark": "N2",
+        "dn": 100,
+        "rating": "CL150",
+        "facing": "RF",
+        "location": { "on": "free", "position": [0, 300, 1000], "direction": [0, 0, 1] },
+        "projection": 300
+      },
+      "as": "pumpOut"
+    },
+    {
+      "command": "add_vessel",
+      "params": {
+        "tag": "V-101",
+        "name": "Feed drum",
+        "orientation": "vertical",
+        "location": [7000, 3000],
+        "insideDiameter": 1600,
+        "tangentLength": 4000,
+        "heads": { "top": { "type": "ellipsoidal", "ratio": 2 }, "bottom": { "type": "ellipsoidal", "ratio": 2 } },
+        "shellThickness": 10,
+        "headThickness": 10,
+        "corrosionAllowance": 3,
+        "support": { "type": "skirt", "height": 1000, "thickness": 10 },
+        "design": {
+          "pressure": { "value": 1, "unit": "MPa" },
+          "temperatureC": 150,
+          "material": "SA-516 Gr 70",
+          "allowableStress": { "value": 137.9, "unit": "MPa", "source": "user input" },
+          "jointEfficiency": { "shell": 1, "heads": 1 },
+          "materialDensityKgM3": 7850
+        }
+      },
+      "as": "vessel"
+    },
+    {
+      "command": "add_nozzle",
+      "params": {
+        "equipment": "V-101",
+        "mark": "N1",
+        "dn": 100,
+        "rating": "CL150",
+        "facing": "RF",
+        "location": { "on": "shell", "elevation": 3000, "orientationDeg": 270 },
+        "projection": 1000
+      },
+      "as": "vesselIn"
+    },
+    {
+      "command": "create_pipeline",
+      "params": {
+        "service": "P",
+        "sequence": "1001",
+        "spec": "CS150",
+        "dn": 100,
+        "from": "P-101:N2",
+        "to": "V-101:N1",
+        "designTempC": 60,
+        "designPressureBarG": 10
+      },
+      "as": "line"
+    },
+    {
+      "command": "route_pipe",
+      "params": {
+        "lineId": "$line",
+        "from": { "portId": "P-101:N2" },
+        "to": { "portId": "V-101:N1" },
+        "legs": [
+          { "direction": "+Z", "length": 1500 },
+          { "direction": "+Y", "length": 3000 },
+          { "direction": "+X", "length": 3000 },
+          { "direction": "+Z", "length": 1500 }
+        ]
+      },
+      "as": "run"
+    },
+    {
+      "command": "add_nozzle",
+      "params": {
+        "equipment": "V-101",
+        "mark": "N3",
+        "dn": 50,
+        "rating": "CL600",
+        "facing": "RTJ",
+        "location": { "on": "shell", "elevation": 1000, "orientationDeg": 90 },
+        "projection": 1000
+      },
+      "note": "RTJ has no EndPreparation codelist row; DN50 = NPS 2 not in the nozzle NPD table"
+    },
+    { "command": "set_s3d_profile", "params": { "profile": { "ifc": { "schema": "IFC4X3_ADD2" } } }, "note": "refused" },
+    {
+      "command": "set_s3d_profile",
+      "params": { "profile": { "equipment": { "catalogMode": "catalog_pack", "bulkloadMode": "delete_replace" } } },
+      "note": "refused"
+    },
+    { "command": "set_s3d_profile", "params": { "profile": { "units": { "length": "mm", "npdSystem": "in" } } } },
+    {
+      "command": "import_s3d_mapping",
+      "params": {
+        "table": "section",
+        "format": "csv",
+        "mode": "preview",
+        "content": "llullSection,s3dSection,colour\nIPE300,IPE300,red\nIPE300,IPE300A,blue\n"
+      },
+      "note": "unknown column + duplicate key"
+    },
+    {
+      "command": "import_s3d_mapping",
+      "params": { "table": "codelist", "format": "json", "mode": "apply", "rows": "<data/mapping_example.json#tables.codelist.rows>" }
+    },
+    {
+      "command": "import_s3d_mapping",
+      "params": { "table": "size", "format": "json", "mode": "apply", "rows": [{ "s3dSpec": "*", "npdSystem": "in", "npd": 4 }] }
+    },
+    {
+      "command": "create_pid_sheet",
+      "params": { "number": "PID-001", "title": "Feed", "paper": "A3", "convention": "ISA-5.1" },
+      "as": "sheet"
+    },
+    {
+      "command": "add_pid_equipment",
+      "params": {
+        "sheet": "$sheet",
+        "class": "CentrifugalPump",
+        "tag": "P-102",
+        "at": [60, 150],
+        "nozzles": [{ "subTag": "N2", "side": "top", "dn": 100 }]
+      },
+      "note": "P&ID says P-102, the model says P-101"
+    },
+    {
+      "command": "add_pid_equipment",
+      "params": {
+        "sheet": "$sheet",
+        "class": "Vessel",
+        "tag": "V-101",
+        "at": [200, 150],
+        "nozzles": [{ "subTag": "N1", "side": "left", "dn": 100 }]
+      }
+    },
+    { "command": "check_s3d_export", "params": { "routes": ["equipment", "pid"] } },
+    { "command": "export_s3d_package", "params": { "routes": ["equipment"] }, "note": "refused: errors" },
+    { "command": "export_s3d_package", "params": { "routes": ["equipment"], "force": true }, "note": "refused: no reason" }
+  ],
+  "expected": [
+    { "step": 9, "path": "error.code", "value": "S3D_PROFILE_SCHEMA", "source": "FR-S3D-02" },
+    { "step": 9, "path": "error.paths", "value": ["profile.ifc.schema"], "source": "AF-11" },
+    { "step": 10, "path": "error.code", "value": "S3D_BULKLOAD_MODE", "source": "FR-S3D-17, S14 / S45 (grade A)" },
+    {
+      "step": 12,
+      "path": "data.rejected[*].code",
+      "value": ["S3D_MAPPING_COLUMN", "S3D_MAPPING_DUPLICATE"],
+      "source": "column colour unknown; IPE300 twice (FR-S3D-03)"
+    },
+    { "step": 12, "path": "data.documentChanged", "value": false, "source": "preview" },
+    { "step": 18, "path": "data.status", "value": "fail", "source": "errors present" },
+    {
+      "step": 18,
+      "path": "data.findings[code=S3D_EQP_CODELIST].paths",
+      "value": [["nozzles[V-101:N3].endPreparation"], ["nozzles[V-101:N3].pressureRating"]],
+      "source": "RTJ and CL600 have no codelist rows in mapping_example.json"
+    },
+    { "step": 18, "path": "data.findings[code=S3D_EQP_NPD].ids", "value": [["V-101:N3"]], "source": "NPS 2 not in the NPD table" },
+    {
+      "step": 18,
+      "path": "data.findings[code=S3D_EQP_CLASS_UNMAPPED].length",
+      "value": 2,
+      "source": "P-101 and V-101 have marks but no plant class (no assign_plant_object in this plan)"
+    },
+    {
+      "step": 18,
+      "path": "data.findings[code=S3D_PID_TAG_MISMATCH].length",
+      "value": 2,
+      "source": "P-101 in 3D only (P3D_NOT_IN_PID), P-102 in the P&ID only (P3D_UNPLACED)"
+    },
+    { "step": 18, "path": "data.findings[code=S3D_PID_TAG_MISMATCH].severity", "value": ["warning", "warning"], "source": "grade B (S48)" },
+    { "step": 19, "path": "error.code", "value": "S3D_EXPORT_BLOCKED", "source": "FR-S3D-07" },
+    {
+      "step": 19,
+      "path": "data.ruleIds",
+      "value": ["S3D-DAT-01", "S3D-EQP-02", "S3D-EQP-03", "S3D-EQP-04"],
+      "source": "error rules of the equipment route, sorted"
+    },
+    { "step": 20, "path": "error.code", "value": "S3D_FORCE_REASON_MISSING", "source": "FR-S3D-07" }
+  ]
+}

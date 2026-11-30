@@ -1,0 +1,88 @@
+{
+  "authored": "AUTHORED by this pack (2026-11-30). Illustrative project mapping tables in the column layout of TECHNICAL_SPEC 3.2. The Smart 3D names (spec 1C0031, short codes, commodity codes, codelist values, part classes) are EXAMPLES chosen to look like a project's, NOT values read from a Smart 3D catalogue (grade C). A real project imports its own tables from the client's catalogue export. Loading this file marks every table unverified (S3D-GEN-11).",
+  "unverified": true,
+  "tables": {
+    "spec": { "rows": [{ "llullSpec": "CS150", "s3dSpec": "1C0031" }] },
+    "size": {
+      "rows": [
+        { "s3dSpec": "1C0031", "npdSystem": "in", "npd": 2 },
+        { "s3dSpec": "1C0031", "npdSystem": "in", "npd": 3 },
+        { "s3dSpec": "1C0031", "npdSystem": "in", "npd": 4 },
+        { "s3dSpec": "1C0031", "npdSystem": "in", "npd": 6 },
+        { "s3dSpec": "*", "npdSystem": "in", "npd": 4 }
+      ]
+    },
+    "component": {
+      "rows": [
+        { "pcfType": "BOLT", "endType": "*", "llullKey": "*", "s3dShortCode": "Bolt Set", "commodityCode": "B-1C0031" },
+        {
+          "pcfType": "ELBOW",
+          "endType": "BW",
+          "llullKey": "*",
+          "s3dShortCode": "90 Deg Direction Change",
+          "commodityCode": "E90LR-1C0031",
+          "skey": "ELBW"
+        },
+        {
+          "pcfType": "FLANGE",
+          "endType": "*",
+          "llullKey": "*",
+          "s3dShortCode": "Weld Neck Flange",
+          "commodityCode": "FWN-1C0031",
+          "skey": "FLWN"
+        },
+        { "pcfType": "GASKET", "endType": "*", "llullKey": "*", "s3dShortCode": "Gasket", "commodityCode": "G-1C0031" },
+        { "pcfType": "PIPE", "endType": "BW", "llullKey": "*", "s3dShortCode": "Pipe", "commodityCode": "P-1C0031" },
+        {
+          "pcfType": "REDUCER-CONCENTRIC",
+          "endType": "BW",
+          "llullKey": "*",
+          "s3dShortCode": "Concentric Size Change",
+          "commodityCode": "RC-1C0031"
+        },
+        { "pcfType": "TEE", "endType": "BW", "llullKey": "*", "s3dShortCode": "Equal Tee", "commodityCode": "TE-1C0031", "skey": "TEBW" },
+        { "pcfType": "VALVE", "endType": "FL", "llullKey": "*", "s3dShortCode": "Gate Valve", "commodityCode": "VG-1C0031", "skey": "VGFL" }
+      ]
+    },
+    "section": {
+      "rows": [
+        { "llullSection": "HEA200", "s3dSection": "HEA200", "standard": "Euro" },
+        { "llullSection": "IPE300", "s3dSection": "IPE300", "standard": "Euro" }
+      ]
+    },
+    "material": { "rows": [{ "llullGrade": "S355", "s3dMaterial": "Steel - Carbon", "s3dGrade": "S355JR" }] },
+    "member_type": {
+      "rows": [
+        { "llullRole": "beam", "s3dTypeCategory": "Beam", "s3dType": "Beam" },
+        { "llullRole": "brace", "s3dTypeCategory": "Brace", "s3dType": "Vertical Brace" },
+        { "llullRole": "column", "s3dTypeCategory": "Column", "s3dType": "Column" }
+      ]
+    },
+    "codelist": {
+      "rows": [
+        { "codelist": "EndPractice", "llullValue": "*", "s3dValue": "US Practice", "isDefault": true },
+        { "codelist": "EndPreparation", "llullValue": "FF", "s3dValue": "FFFE", "isDefault": false },
+        { "codelist": "EndPreparation", "llullValue": "RF", "s3dValue": "RFFE", "isDefault": false },
+        { "codelist": "EndStandard", "llullValue": "*", "s3dValue": "ASME B16.5", "isDefault": true },
+        { "codelist": "FlowDirection", "llullValue": "both", "s3dValue": "Flow may enter or leave", "isDefault": false },
+        { "codelist": "FlowDirection", "llullValue": "in", "s3dValue": "Flow enters", "isDefault": false },
+        { "codelist": "FlowDirection", "llullValue": "out", "s3dValue": "Flow leaves this port", "isDefault": false },
+        { "codelist": "NpdUnit", "llullValue": "in", "s3dValue": "in", "isDefault": false },
+        { "codelist": "PressureRating", "llullValue": "CL150", "s3dValue": "CL150", "isDefault": false },
+        { "codelist": "PressureRating", "llullValue": "CL300", "s3dValue": "CL300", "isDefault": false },
+        { "codelist": "ScheduleThickness", "llullValue": "*", "s3dValue": "STD", "isDefault": true }
+      ]
+    },
+    "equipment_class": {
+      "rows": [
+        { "llullClass": "CentrifugalPump", "mode": "imported_shape", "s3dPartClass": "", "s3dPartNumber": "" },
+        { "llullClass": "PressureVessel", "mode": "designed", "s3dPartClass": "", "s3dPartNumber": "" }
+      ]
+    },
+    "hierarchy": { "rows": [{ "llullNode": "U10", "s3dSystemPath": "Demo plant\\Area 1\\U10", "permissionGroup": "" }] }
+  },
+  "notes": {
+    "codelist": "FlowDirection values follow the wording of S44 (search extract, grade B); RFFE as an end-preparation value appears in S44; all other values are illustrative.",
+    "SC-S3D-05": "RTJ and CL600 are deliberately absent (S3D_EQP_CODELIST)."
+  }
+}
