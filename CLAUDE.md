@@ -55,6 +55,7 @@ packages/plm/src/         @plm   plugin `plm` (09 PLM): managed item, revisions 
                                  EBOM/MBOM + baselines, signatures, characteristics/FAI, QIF import, AP242 PDM export, LOTAR, local vault
 packages/kernel-manifold/src/          GeometryKernel impl (mesh); the exact B-rep kernel is the native sidecar in solver/ (no TS package)
 packages/physics-mujoco/src/           PhysicsEngine impl (MuJoCo WASM) — rigid-body dynamics, docs/DYNAMICS.md
+packages/physics-reference/src/        PhysicsEngine impl (TS reference: Newton-Euler + loop projection, DP5(4)) — cross-checks MuJoCo in check_motion_truth
 src/app/                  @app   composition root: installDefaultPlugins()
 src/ui/                   @ui    React: presentation + param-gathering ONLY
 src/main.tsx                     renderer entry: installs Manifold + plugins, mounts <App> (Electron only)
@@ -89,7 +90,7 @@ npm run dev          # Vite renderer dev server (HMR) for UI iteration only; ver
 npm run check        # typecheck + arch + deadcode + lint + format:check + check:css (PostCSS parse of src/**/*.css) + native:check (solver/; skipped without cargo or when unchanged) + test — MUST pass before commit
 npm run check:fast   # while iterating: typecheck + arch + lint + tests affected by the diff vs origin/main (workflow W1)
 npm run check:coverage # the final gate when packages/*/src changed: check with test:coverage in place of test (as CI)
-npm run test:coverage  # gate 90/85/90/90 on core/{commands,geometry,dynamics} + domain-{aec,cae,aero,dynamics,implicit} + design-lang + plm
+npm run test:coverage  # gate 90/85/90/90 on core/{commands,geometry,dynamics} + domain-{aec,cae,aero,dynamics,implicit} + design-lang + plm + physics-reference
 npm run claude:lint  # after editing .claude/
 npm run lane -- <n> <branch>   # persistent lane worktree ../llull-lane<n> (warm caches; docs/decisions/DL1-dev-loop.md)
 npm run perf         # binding performance budgets (docs/decisions/PERF1-performance-budgets.md; server/tests/perf/budgets.ts): run when a measured path changes
@@ -103,6 +104,6 @@ npm --prefix server test ; npm --prefix desktop test
 1. Commands are pure (new doc, never mutate input; `is pure` test).
 2. New command = `defineCommand({ name, description, params: z.object(…), run })` + registration (core: feature
    `catalog.ts`; domain: plugin `commands`) + unit test (happy + failure).
-3. Coverage 90/85/90/90 on `packages/core/src/{commands,geometry,dynamics}/**` + `packages/{domain-aec,domain-cae,domain-aero,domain-dynamics,domain-implicit,design-lang,plm}/src/**`.
+3. Coverage 90/85/90/90 on `packages/core/src/{commands,geometry,dynamics}/**` + `packages/{domain-aec,domain-cae,domain-aero,domain-dynamics,domain-implicit,design-lang,plm,physics-reference}/src/**`.
 4. Command/tool `name` is `snake_case`.
 5. TS strict, no `any`, ≤500 code lines/file, `npm run check` green.
