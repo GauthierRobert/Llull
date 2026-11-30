@@ -7,6 +7,7 @@
 import { DesignError } from './errors';
 import { isComma, isSpace, sourceLines, splitTop, type SourceLine } from './lexer';
 import { normalizeModulePath } from './modulePath';
+import { KEYWORDS } from './valueExpr';
 
 export type ValueNode =
   | { readonly kind: 'list'; readonly items: readonly ValueNode[] }
@@ -102,6 +103,12 @@ interface Cursor {
   inModule: boolean;
 }
 
+/** @failure a reserved word of the value grammar used as a name -> DESIGN_SYNTAX */
+function declared(name: string, line: number): string {
+  if (KEYWORDS.includes(name)) throw syntax(line, `"${name}" is a reserved word — rename it`, `Reserved: ${KEYWORDS.join(' ')}.`);
+  return name;
+}
+
 const syntax = (line: number, detail: string, fix: string): DesignError => new DesignError('DESIGN_SYNTAX', line, detail, fix);
 
 /** The statements of `source`. */
@@ -154,7 +161,7 @@ function parseStatement(source: SourceLine, lines: readonly SourceLine[], cursor
   if (first === 'for') {
     const m = /^for\s+([A-Za-z_]\w*)\s+in\s+(.+?)\s*\.\.\s*(.+?)\s*\{$/.exec(text);
     if (!m?.[1] || !m[2] || !m[3]) throw syntax(line, `malformed loop "${text}"`, 'Write: for i in 0..n-1 {');
-    return { kind: 'for', line, variable: m[1], from: m[2], to: m[3], body: parseBlock(lines, cursor, line) };
+    return { kind: 'for', line, variable: declared(m[1], line), from: m[2], to: m[3], body: parseBlock(lines, cursor, line) };
   }
   const tokens = splitTop(text, isSpace, line);
   if (first === 'design') {
@@ -222,7 +229,7 @@ function parseFn(line: number, text: string, depth: number): Statement {
   const params = splitTop(text.slice(head[0].length, close), isComma, line).map((piece) => {
     const parts = /^([A-Za-z_]\w*)\s*(?:=\s*(.+))?$/.exec(piece);
     if (!parts?.[1]) throw syntax(line, `"${piece}" is not a parameter`, 'Write a name, optionally with a default: b = 2');
-    return { name: parts[1], fallback: parts[2]?.trim() ?? null };
+    return { name: declared(parts[1], line), fallback: parts[2]?.trim() ?? null };
   });
   const seen = new Set<string>();
   for (const param of params) {
@@ -236,7 +243,7 @@ function parseParam(line: number, text: string): Statement {
   const m = /^param\s+(\S+)\s*=\s*(.+)$/.exec(text);
   if (!m?.[1] || !m[2]) throw syntax(line, `malformed param "${text}"`, 'Write: param width = 80mm');
   if (!IDENTIFIER.test(m[1])) throw syntax(line, `"${m[1]}" is not a valid parameter name`, 'Use letters, digits and _ (not first).');
-  return { kind: 'param', line, name: m[1], expression: m[2].trim() };
+  return { kind: 'param', line, name: declared(m[1], line), expression: m[2].trim() };
 }
 
 function parseCommand(line: number, tokens: readonly string[]): Statement {
@@ -246,7 +253,7 @@ function parseCommand(line: number, tokens: readonly string[]): Statement {
   const hasAlias = second !== undefined && !second.includes('=');
   if (hasAlias && second !== '_' && !ALIAS.test(second))
     throw syntax(line, `"${second}" is not a valid alias`, 'Use letters, digits, _ and {expr} placeholders.');
-  const alias = hasAlias && second !== '_' ? second : null;
+  const alias = hasAlias && second !== '_' ? declared(second, line) : null;
   if (tokens.includes('expect'))
     throw syntax(line, `"expect" in a command line`, `A query is a check: check ${command} <params> path=<data path> expect == <value>`);
   return { kind: 'command', line, command, alias, pairs: tokens.slice(hasAlias ? 2 : 1).map((t) => parsePair(t, line)) };
@@ -304,7 +311,7 @@ export function parseValue(text: string, line: number, depth = 0): ValueNode {
   if (text.startsWith('[')) {
     if (!text.endsWith(']')) throw syntax(line, `malformed list "${text}"`, 'Close the list with "]".');
     const items = splitTop(text.slice(1, -1), isComma, line);
-    if (items.some((item) => /^each\s/.test(item))) return { kind: 'expr', text };
+    if (items.some((item) => /^each\b/.test(item))) return { kind: 'expr', text };
     return { kind: 'list', items: items.map((item) => parseValue(item, line, depth + 1)) };
   }
   if (text.startsWith('"')) {

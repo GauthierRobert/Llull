@@ -296,9 +296,10 @@ class Evaluator {
       return;
     }
     this.charge(1);
-    const spliced = this.list(this.eval(item.operand, scope, fnDepth), 'the operand of "each"');
+    const operand = this.eval(item.operand, scope, fnDepth);
+    const spliced = this.list(operand, 'the operand of "each"');
     this.checkSize(out.length + spliced.length, 'the list');
-    this.charge(spliced.length);
+    if (!(operand instanceof RefValue)) this.charge(spliced.length);
     for (const value of spliced) out.push(value);
   }
 

@@ -15,7 +15,8 @@ import { isRecord } from '@lib/isRecord';
 import { DesignError } from './errors';
 import type { Statement } from './parse';
 import { AnchorRef, bindCommand, EXPRESSION_HELP, ExprRef, NameRef, ValueExprRef, type BoundCommand, type Template } from './schemaValue';
-import { exactFacePoint, frameOf, nameHint, placementDelta, sidePoint, type Frame } from './anchors';
+import { nameHint } from './nameHint';
+import { exactFacePoint, frameOf, placementDelta, sidePoint, type Frame } from './anchors';
 import { runCheck, type CheckResult, type CheckScope } from './checks';
 import { convertUnits } from './units';
 import { buildFunctions, usesValueFunctions } from './functions';
@@ -385,7 +386,10 @@ class DesignRunner implements ModuleHost {
     if (parts === null || parts.member !== null || parts.selector === null)
       return this.geometryIds(this.interpolate(text, env, line), line);
     const name = this.interpolate(parts.name, env, line);
-    return selectIds(this.geometryIds(name, line), name, parts.selector, (e) => this.evaluate(e, env, line), line).ids;
+    const picked = selectIds(this.geometryIds(name, line), name, parts.selector, (e) => this.evaluate(e, env, line), line).ids;
+    const many = `of=${text} selects ${picked.length} parts`;
+    if (picked.length > 1) throw new DesignError('DESIGN_BAD_VALUE', line, many, 'of= measures one part; write alias[i].');
+    return picked;
   }
 
   /** Live ids of an alias. */

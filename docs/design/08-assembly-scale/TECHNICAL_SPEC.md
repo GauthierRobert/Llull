@@ -427,10 +427,10 @@ Code: `packages/design-lang/src/{valueExpr,valueEval,valueSchema,functions}.ts`;
   `parseValue` routes any list with an `each` item to the expression evaluator), `each` is a reserved word, a non-list operand is
   `DESIGN_EXPR_TYPE`, the spliced size is checked against `MAX_LIST_ITEMS` before copying and charged to the value and run budgets;
   evaluation is pure and deterministic, so ids stay step-scoped and replay re-mints them. `check <metric> of=alias[i]` (`[-1]`, `[expr]`,
-  `[a..<b]` = its first id) selects through `selectIds` over the alias geometry ids (`run.ts` `checkIds`); outside the ids is
+  a range of one id) selects through `selectIds` over the alias geometry ids (`run.ts` `checkIds`); outside the ids is
   `DESIGN_INDEX_RANGE` with the line and the id count (the language reports lines, never columns). Tests:
   `tests/unit/design/eachAndIndexedCheck.test.ts`, golden `tests/golden/lld/eachIndexed.{lld,test.ts}`. Budgets (PERF1 `design.eval.*`,
-  `server/tests/perf/design.gate.ts`): a 100,000-item list through `each` + `sum` inside `apply_design` 24 ms (spec: <= 1 s; gate 250 ms),
+  `server/tests/perf/design.gate.ts`): a 100,000-item list through `each` + `sum` inside `apply_design` 24 ms (spec: <= 1 s; gate 100 ms),
   a design over the 10,000,000-step run budget is refused in 746 ms (gate 1,000 ms), both on a factor-1.41 machine. The "<= 5 % of apply
   time" overhead row is not gated (it needs the 2,450-part turbofan apply, section 8).
 - **Not built.** Modules' cross-file functions and `check` inside modules stay as in 13.7.

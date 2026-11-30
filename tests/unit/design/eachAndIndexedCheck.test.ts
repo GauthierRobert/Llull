@@ -8,7 +8,7 @@ import { createEmptyDocument } from '@core/model/types';
 import type { CommandResult } from '@core/commands/types';
 import type { CheckResult } from '@design/checks';
 import { buildValueExpr } from '@design/valueExpr';
-import { evaluateValue, type EvalHost, type Value } from '@design/valueEval';
+import { evaluateValue, RefValue, type EvalHost, type Value } from '@design/valueEval';
 import { RunBudget } from '@design/budget';
 import { DesignError } from '@design/errors';
 
@@ -80,6 +80,57 @@ describe('each', () => {
 
 const BOXES = 'add_box a size=[1,1,1]\nadd_box b size=[1,1,1] position=[3,0,0]\nadd_box c size=[1,1,1] position=[6,0,0]\n';
 const GROUP = `${BOXES}duplicate_entities g ids=[a, b, c]\n`;
+
+describe('review follow-ups', () => {
+  const ids = (list: string): CommandResult => apply(`${GROUP}move_entities m ids=${list} delta=[0, 0, 100]\n`);
+  const lifted = (r: CommandResult): number => Object.values(r.document.entities).filter((e) => e.position[2] > 50).length;
+
+  it('each(xs) and each[1, 2] in a plain command list are expressions too', () => {
+    const call = ids('[g[0], each(g[1..2])]');
+    expect(call.error, call.summary).toBeUndefined();
+    expect(lifted(call)).toBe(3);
+    const literal = apply(`${GROUP}draw_polyline points=[each[[0, 0], [5, 5]], [9, 9]]\n`);
+    expect(literal.error, literal.summary).toBeUndefined();
+  });
+
+  it('reserved words cannot be declared as alias, parameter, loop variable or function parameter', () => {
+    for (const source of [
+      'add_box each size=[1,1,1]',
+      'param each = 3',
+      'for each in 0..2 {\n}',
+      'fn f(each) = 1',
+      'add_box in size=[1,1,1]',
+    ]) {
+      const r = apply(source);
+      expect(r.error?.code, source).toBe('DESIGN_SYNTAX');
+      expect(r.summary, source).toContain('reserved word');
+    }
+  });
+
+  it('an of= range selecting several parts is refused; a one-part range is allowed', () => {
+    const many = apply(`${GROUP}check volume of=g[0..<2] expect == 1`);
+    expect(many.error?.code).toBe('DESIGN_BAD_VALUE');
+    expect(many.error?.remediation).toContain('measures one part');
+    expect(checksOf(`${GROUP}check volume of=g[1..<2] expect == 1`)[0]?.pass).toBe(true);
+  });
+
+  it('an alias group spliced by each is charged once; a hand-built each outside a list is refused; a string is not spliced', () => {
+    let total = 0;
+    const budget = { spend: (count: number): number => (total += count) } as unknown as RunBudget;
+    const refs = { ...host(budget), alias: (): RefValue => new RefValue(['a', 'b', 'c'], true, 'g') };
+    evaluateValue(buildValueExpr('[each g]', ctx), refs);
+    // list node 1 + each 1 + operand node 1 + the three ids once
+    expect(total).toBe(6);
+    expect(() => evaluateValue({ t: 'each', operand: { t: 'num', v: 1 } }, host())).toThrow(DesignError);
+    expect(failure('[each "ab"]')).toMatchObject({ code: 'DESIGN_EXPR_TYPE' });
+  });
+
+  it('a list with an each item reads bare words as names: an unknown one is refused naming the word', () => {
+    const r = ids('[each g[0..<2], bogus]');
+    expect(r.error?.code).toBe('DESIGN_UNKNOWN_PARAMETER');
+    expect(r.summary).toContain('bogus');
+  });
+});
 
 describe('each in a design', () => {
   const source = `${GROUP}move_entities m ids=[each g[0..<2], g[2]] delta=[0,0,100]\n`;

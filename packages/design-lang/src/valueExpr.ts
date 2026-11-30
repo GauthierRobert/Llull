@@ -37,7 +37,7 @@ export type Expr =
   | { readonly t: 'member'; readonly base: Expr; readonly name: string };
 
 /** Words that cannot be names. */
-const KEYWORDS: readonly string[] = ['for', 'in', 'if', 'then', 'else', 'let', 'each', 'true', 'false', 'null'];
+export const KEYWORDS: readonly string[] = ['for', 'in', 'if', 'then', 'else', 'let', 'each', 'true', 'false', 'null'];
 
 /** Parentheses / brackets / `if` / `let` nested deeper than this are refused instead of overflowing the call stack. */
 const MAX_EXPR_NESTING = 100;
