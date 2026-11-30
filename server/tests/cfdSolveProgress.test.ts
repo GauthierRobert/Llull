@@ -102,15 +102,19 @@ describe('POST /exchange cfd_solve streams its samples to /live', () => {
     subscriber.close();
     const progress = subscriber.frames.filter((frame) => frame.event === 'progress');
     const running = progress.filter((frame) => frame.data['state'] === 'running');
-    expect(running).toHaveLength(4);
-    expect(running.map((frame) => frame.data['step'])).toEqual([40, 80, 120, 160]);
+    // samples inside one 200 ms window are folded into the latest one, which is flushed before `ended`
+    expect(running.length).toBeGreaterThanOrEqual(1);
+    expect(running.length).toBeLessThanOrEqual(4);
+    expect(running[0]?.data['step']).toBe(40);
+    expect(running[running.length - 1]?.data['step']).toBe(160);
     expect(
       running.every((frame) => frame.data['command'] === 'cfd_solve' && frame.data['subject'] === 're100' && frame.data['total'] === 200),
     ).toBe(true);
-    expect(running.map((frame) => (frame.data['values'] as { cd: number }).cd)).toEqual([1.1, 1.2, 1.3, 1.4]);
-    expect(running[3]?.data['values']).toMatchObject({ dragN: 0.47, change: 0.012 });
-    expect(running[3]?.data['message']).toContain('averaging');
-    expect(running[3]?.data['fraction']).toBeCloseTo(0.8);
+    const last = running[running.length - 1];
+    expect((last?.data['values'] as { cd: number }).cd).toBeCloseTo(1.4);
+    expect(last?.data['values']).toMatchObject({ dragN: 0.47, change: 0.012 });
+    expect(last?.data['message']).toContain('averaging');
+    expect(last?.data['fraction']).toBeCloseTo(0.8);
     expect(new Set(progress.map((frame) => frame.data['jobId'])).size).toBe(1);
     expect(progress[progress.length - 1]?.data['state']).toBe('ended');
     // the result is the command event of record_cfd_results; progress events carry no seq or state hash
@@ -122,13 +126,16 @@ describe('POST /exchange cfd_solve streams its samples to /live', () => {
 describe('createExchangeProgress', () => {
   const run = (events: Parameters<ReturnType<typeof createExchangeProgress>['onJobEvent']>[0][]): LiveProgressReport[] => {
     const seen: LiveProgressReport[] = [];
-    let clock = 1000;
+    let clock = 0;
     const progress = createExchangeProgress(
       'cfd_solve',
       (report) => seen.push(report),
-      () => (clock += 500),
+      () => clock,
     );
-    events.forEach(progress.onJobEvent);
+    events.forEach((event) => {
+      clock += 1000;
+      progress.onJobEvent(event);
+    });
     progress.settle();
     return seen;
   };
@@ -145,7 +152,7 @@ describe('createExchangeProgress', () => {
   it('gives an upper-bound ETA once the share is above the floor, none before it, none without a total, none at the end', () => {
     const seen = run([sample(1, 1000), sample(100, 1000), sample(5, 0), sample(1000, 1000)]);
     const running = seen.filter((report) => report.state === 'running');
-    expect(running.map((report) => (report.state === 'running' ? report.etaMs : 'x'))).toEqual([null, 1000 * 9, null, null]);
+    expect(running.map((report) => (report.state === 'running' ? report.etaMs : 'x'))).toEqual([null, 2000 * 9, null, null]);
     expect(running.map((report) => (report.state === 'running' ? report.fraction : 'x'))).toEqual([0.001, 0.1, null, 1]);
     expect(seen[seen.length - 1]).toMatchObject({ state: 'ended' });
   });
@@ -154,5 +161,26 @@ describe('createExchangeProgress', () => {
     expect(run([])).toEqual([]);
     const [first, second] = [run([sample(1, 2)]), run([sample(1, 2)])];
     expect(first[0]?.jobId).not.toBe(second[0]?.jobId);
+  });
+
+  it('sends at most one event per 200 ms, keeps the latest sample of a window and flushes it before ended', () => {
+    const seen: LiveProgressReport[] = [];
+    let clock = 0;
+    const progress = createExchangeProgress(
+      'cfd_solve',
+      (report) => seen.push(report),
+      () => clock,
+    );
+    [0, 50, 100, 150, 250].forEach((at, k) => {
+      clock = at;
+      progress.onJobEvent(sample(k + 1, 10));
+    });
+    expect(seen.map((report) => (report.state === 'running' ? report.step : 'ended'))).toEqual([1, 5]);
+    clock = 300;
+    progress.onJobEvent(sample(6, 10));
+    clock = 310;
+    progress.onJobEvent(sample(7, 10));
+    progress.settle();
+    expect(seen.map((report) => (report.state === 'running' ? report.step : 'ended'))).toEqual([1, 5, 7, 'ended']);
   });
 });

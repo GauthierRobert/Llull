@@ -162,7 +162,7 @@ export const cfdOverlay: RenderOverlay = {
         appendAll(legends, legend(`surface ${chosen}${UNIT_OF[chosen] ? ` (${UNIT_OF[chosen]})` : ''}`, drawn.range, height, rows));
         rows += 1;
       }
-      detail['surface'] = { file: surfaceFile, field: chosen, triangles, range: drawn.range };
+      detail['surface'] = { file: surfaceFile, field: chosen, triangles, thinned: drawn.thinned, range: drawn.range };
     }
     if (slice !== undefined && 'value' in slice) {
       const drawn = sliceLayer(slice.value, view.project, perMetre, clip);

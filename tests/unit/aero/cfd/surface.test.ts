@@ -125,7 +125,14 @@ describe('surfaceLayer', () => {
       [{ name: 'cp', values: Array.from({ length: count }, (_, k) => k) }],
     );
     const parsed = parseSurfaceFile(big) as Exclude<ReturnType<typeof parseSurfaceFile>, string>;
-    expect(surfaceLayer(parsed, 'cp', top, 1).triangles).toBe(40_001);
+    expect(surfaceLayer(parsed, 'cp', top, 1)).toMatchObject({ triangles: 40_001, thinned: 80_000 });
+    // triangles facing away or cut away do not count against the cap
+    const mixed = surfaceBytes(
+      [...Array.from({ length: 100_000 }, () => DOWN), ...Array.from({ length: 30_000 }, () => UP)],
+      [{ name: 'cp', values: Array.from({ length: 130_000 }, (_, k) => k) }],
+    );
+    const parsedMixed = parseSurfaceFile(mixed) as Exclude<ReturnType<typeof parseSurfaceFile>, string>;
+    expect(surfaceLayer(parsedMixed, 'cp', top, 1)).toMatchObject({ triangles: 30_000, thinned: 0 });
   });
 });
 
@@ -144,7 +151,12 @@ describe('render_view overlay cfd, surfaceFile', () => {
     expect(data.svg).toContain('class="cfd-surface"');
     expect(data.svg.match(/<polygon /g)).toHaveLength(1);
     expect(data.svg).toContain('surface cp');
-    expect(data.overlays?.['cfd']?.detail?.['surface']).toMatchObject({ field: 'cp', triangles: 1, range: { min: -1, max: 1 } });
+    expect(data.overlays?.['cfd']?.detail?.['surface']).toMatchObject({
+      field: 'cp',
+      triangles: 1,
+      thinned: 0,
+      range: { min: -1, max: 1 },
+    });
     expect(render({ caseId: 'c1', surfaceFile: SHA }, portOf(TWO)).svg).toBe(data.svg);
     expectPure(doc, () => render({ caseId: 'c1', surfaceFile: SHA }, portOf(TWO)));
   });

@@ -5,10 +5,14 @@ import type { FlowFilePort } from '@core/model/flowFiles';
 import { defaultFeArtifactStore } from '../fea/artifactStore';
 import { cfdFileStore, MAX_CFD_FILE_BYTES } from './fileStore';
 
-export function defaultFlowFilePort(maxBytes: number = MAX_CFD_FILE_BYTES): FlowFilePort {
+export const defaultFlowFilePort = (maxBytes: number = MAX_CFD_FILE_BYTES): FlowFilePort =>
+  flowFilePortOver(defaultFeArtifactStore().directory, maxBytes);
+
+/** The port over the CFD file store under `artifactDirectory` (the size is checked by `stat` before any read or hash). */
+export function flowFilePortOver(artifactDirectory: string, maxBytes: number = MAX_CFD_FILE_BYTES): FlowFilePort {
   return {
     get(sha256) {
-      const files = cfdFileStore(defaultFeArtifactStore().directory);
+      const files = cfdFileStore(artifactDirectory);
       const file = files.pathOf(sha256);
       if (file === null) return { ok: false, reason: 'missing' };
       try {

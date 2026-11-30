@@ -6,7 +6,7 @@
  */
 
 import { createHash, randomUUID } from 'node:crypto';
-import { createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { createReadStream, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { copyFile, link, open, rename, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { sha256Hex } from '../sha256';
@@ -37,7 +37,7 @@ export interface CfdFileStore {
   tag(hash: string, resultsHash: string, kind: CfdFileKind): void;
   /** The (resultsHash, kind) pairs recorded by `tag`. */
   owners(hash: string): ReadonlyArray<{ readonly resultsHash: string; readonly kind: CfdFileKind }>;
-  /** A file of `kind` stored for result `resultsHash`, or null (scans the owner lists). */
+  /** The surface file of result `resultsHash` (read from its `<resultsHash>.surface` index), or null; only `surface` has one. */
   ownedBy(resultsHash: string, kind: CfdFileKind): string | null;
   /** The verified bytes of a small stored file, or null when absent or damaged. */
   get(hash: string): Buffer | null;
@@ -87,6 +87,7 @@ export async function linkOrCopy(source: string, target: string): Promise<void> 
 export function cfdFileStore(artifactDirectory: string): CfdFileStore {
   const directory = path.join(artifactDirectory, 'cfd-files');
   const fileOf = (hash: string): string => path.join(directory, `${hash}.bin`);
+  const indexOf = (resultsHash: string): string => path.join(directory, `${resultsHash}.surface`);
   const ownersOf = (hash: string): string => path.join(directory, `${hash}.owners`);
   return {
     directory,
@@ -132,6 +133,14 @@ export function cfdFileStore(artifactDirectory: string): CfdFileStore {
     },
     tag(hash, resultsHash, kind) {
       if (!HASH.test(hash) || !HASH.test(resultsHash)) return;
+      if (kind === 'surface') {
+        // reverse index `<resultsHash>.surface` = the surface file of the result (a result has one): O(1) and deterministic for `ownedBy`
+        const index = indexOf(resultsHash);
+        const partialIndex = `${index}.${process.pid}.tmp`;
+        mkdirSync(directory, { recursive: true });
+        writeFileSync(partialIndex, hash);
+        renameSync(partialIndex, index);
+      }
       if (this.owners(hash).some((owner) => owner.resultsHash === resultsHash && owner.kind === kind)) return;
       // rewritten whole through a temp file and a rename (like `put`): a torn append can never glue two owners together
       const lines = [...this.owners(hash), { resultsHash, kind }].map((owner) => `${owner.resultsHash} ${owner.kind}\n`).join('');
@@ -156,13 +165,10 @@ export function cfdFileStore(artifactDirectory: string): CfdFileStore {
       }
     },
     ownedBy(resultsHash, kind) {
-      if (!HASH.test(resultsHash)) return null;
+      if (kind !== 'surface' || !HASH.test(resultsHash)) return null;
       try {
-        const names = readdirSync(directory).filter((name) => name.endsWith('.owners'));
-        const found = names
-          .map((name) => name.slice(0, -'.owners'.length))
-          .filter((hash) => this.owners(hash).some((o) => o.resultsHash === resultsHash && o.kind === kind));
-        return found[found.length - 1] ?? null;
+        const hash = readFileSync(indexOf(resultsHash), 'utf8').trim();
+        return HASH.test(hash) && this.owners(hash).some((o) => o.resultsHash === resultsHash && o.kind === kind) ? hash : null;
       } catch {
         return null;
       }

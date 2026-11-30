@@ -14,6 +14,7 @@ import { feaFailure } from '../fea/feaCommon';
 import { defaultMeshAssetStore } from '../meshAssets/store';
 import type { NativeDeps } from '../native/fatigueField';
 import { cfdFileStore, MAX_CFD_FILE_BYTES } from './fileStore';
+import { flowFilePortOver } from './flowFilePort';
 import { cfdResultPort } from './resultPort';
 
 const TOOL = 'cfd_surface';
@@ -37,13 +38,21 @@ export function runCfdSurface(params: unknown, host: FeaHost, deps: NativeDeps):
   const { resultsHash } = trusted;
   const files = cfdFileStore(deps.store.directory);
   const sha256 = files.ownedBy(resultsHash, 'surface');
-  const bytes = sha256 === null ? null : files.get(sha256);
-  if (sha256 === null || bytes === null || bytes.length > MAX_CFD_FILE_BYTES)
+  // size by stat before any read or hash (the port): a file above the cap is refused unread
+  const read = sha256 === null ? null : flowFilePortOver(deps.store.directory).get(sha256);
+  if (read !== null && !read.ok && read.reason === 'too_large')
+    return fail(
+      'CFD_FILE_TOO_LARGE',
+      `${TOOL}: the surface file of '${caseId}' is larger than this host serves (${MAX_CFD_FILE_BYTES} bytes)`,
+      [caseId],
+    );
+  if (sha256 === null || read === null || !read.ok)
     return fail(
       'CFD_RESULT_MISSING',
       `${TOOL}: result ${resultsHash.slice(0, 12)} of '${caseId}' has no surface file in this machine's store (solved before surface files, or above the file cap): run cfd_solve`,
       [caseId, resultsHash],
     );
+  const { bytes } = read;
   const surface = parseSurfaceFile(new Uint8Array(bytes));
   if (typeof surface === 'string') return fail('CFD_SOLVER_FAILED', `${TOOL}: ${surface}`, [caseId]);
   const fields = surface.fields.map((field) => ({ name: field.name, min: field.range?.min ?? null, max: field.range?.max ?? null }));

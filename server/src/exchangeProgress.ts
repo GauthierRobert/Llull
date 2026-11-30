@@ -10,6 +10,8 @@ import type { JobEvent } from './native/jobEvent';
 
 /** Named floor: the share of the step limit done before the time left is guessed (the first samples say nothing). */
 const MIN_FRACTION_FOR_ETA = 0.02;
+/** Named floor: the live channel carries at most one progress event per this many milliseconds per tool call. */
+const MIN_INTERVAL_MS = 200;
 let exchangeJobCounter = 0;
 
 export interface ExchangeProgress {
@@ -26,12 +28,19 @@ export function createExchangeProgress(
   const who = { command, jobId: `exchange-${(exchangeJobCounter += 1)}` };
   const startedAt = now();
   let reported = false;
+  let lastSentAt = Number.NEGATIVE_INFINITY;
+  let pending: LiveProgressReport | null = null;
+  const send = (report: LiveProgressReport): void => {
+    pending = null;
+    lastSentAt = now();
+    publish(report);
+  };
   return {
     onJobEvent(event) {
       reported = true;
       const elapsedMs = Math.max(0, now() - startedAt);
       const fraction = event.total > 0 ? Math.min(1, event.step / event.total) : null;
-      publish({
+      const report: LiveProgressReport = {
         ...who,
         state: 'running',
         op: event.op,
@@ -49,9 +58,13 @@ export function createExchangeProgress(
         step: event.step,
         total: event.total,
         values: event.values,
-      });
+      };
+      // At most one event per MIN_INTERVAL_MS; a sample inside the window replaces the pending one and goes out at the next window or at settle.
+      if (now() - lastSentAt >= MIN_INTERVAL_MS) send(report);
+      else pending = report;
     },
     settle() {
+      if (pending !== null) send(pending);
       if (reported) publish({ ...who, state: 'ended' });
     },
   };

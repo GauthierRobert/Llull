@@ -5,19 +5,20 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, truncateSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { execute } from '@core/commands/registry';
 import { defaultContext } from '@core/commands/context';
 import type { FlowFileOwner } from '@core/model/flowFiles';
 import { parseSurfaceFile } from '@aero/index';
-import { cfdFileStore } from '../src/cfd/fileStore';
+import { cfdFileStore, MAX_CFD_FILE_BYTES } from '../src/cfd/fileStore';
 import { runCfdSolve } from '../src/cfd/flowSolve';
 import { storeSurfaceFile } from '../src/cfd/flowSurfaceStore';
 import { runCfdSurface } from '../src/cfd/flowSurfaceQuery';
 import { createFeArtifactStore, type FeArtifactCache } from '../src/fea/artifactStore';
 import { runNativeTool } from '../src/native/tools';
+import { stlAndFieldBytes } from '../../tests/helpers/cfdFiles';
 import { fakeRunner, hostOf, sphereModel } from './cfdTestSupport';
 
 let dir = '';
@@ -131,6 +132,34 @@ describe('cfd_surface', () => {
     expect(answer.isError).toBe(true);
     rmSync(files.pathOf(junk) as string);
     expect(runCfdSurface({ caseId: 're100' }, host, deps)).toMatchObject({ data: { code: 'CFD_RESULT_MISSING' } });
+  });
+});
+
+describe('hardening of the surface store and query', () => {
+  it('turns a throwing store into a note, never a failed solve', () => {
+    const blocked = path.join(dir, 'not-a-directory');
+    writeFileSync(blocked, 'x');
+    const { stl, fields } = stlAndFieldBytes([[0, 0, 0, 1, 0, 0, 0, 1, 0]], [{ name: 'cp', values: [1] }]);
+    const stored = storeSurfaceFile(
+      { stl, frame: { x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] } } as never,
+      { surfaceBase64: Buffer.from(fields).toString('base64') } as never,
+      'a'.repeat(64),
+      blocked,
+    );
+    expect(stored.file).toBeNull();
+    expect(stored.note).toContain('no surface file: ');
+  });
+
+  it('reads the owner from the reverse index, and refuses an indexed file above the cap unread', async () => {
+    const host = hostOf(sphereModel(), store);
+    await runCfdSolve('re100', {}, host, { store, runner: fakeRunner({ surfaceFields: ['cp'] }) });
+    const resultsHash = host.current().cfd?.results['re100']?.resultsHash as string;
+    const files = cfdFileStore(store.directory);
+    const sha = files.ownedBy(resultsHash, 'surface') as string;
+    expect(readFileSync(path.join(files.directory, `${resultsHash}.surface`), 'utf8')).toBe(sha);
+    const deps = { store, runner: fakeRunner() };
+    truncateSync(files.pathOf(sha) as string, MAX_CFD_FILE_BYTES + 1);
+    expect(runCfdSurface({ caseId: 're100' }, host, deps)).toMatchObject({ isError: true, data: { code: 'CFD_FILE_TOO_LARGE' } });
   });
 });
 
