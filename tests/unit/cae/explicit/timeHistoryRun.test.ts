@@ -262,8 +262,8 @@ describe('artifact, summary and explicit_time_history', () => {
 
 describe('historyUnit', () => {
   it('names the unit of every quantity in both supported unit systems', () => {
-    const mm = { length: 'mm', stress: 'MPa', energy: 'mJ' };
-    const si = { length: 'm', stress: 'Pa', energy: 'J' };
+    const mm = { length: 'mm', stress: 'MPa', energy: 'mJ', force: 'N' };
+    const si = { length: 'm', stress: 'Pa', energy: 'J', force: 'N' };
     const names = [
       'displacement',
       'velocity',

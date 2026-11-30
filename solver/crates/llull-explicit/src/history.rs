@@ -11,10 +11,13 @@
 //! - part (solid elements): `kinetic_energy` and `momentum` over the element-owned lumped masses (an exact partition of the model mass),
 //!   `internal_energy` (stress work of the part's elements; hourglass energy not included), `mass` (after mass scaling).
 //! - part meshed as shells: the same four, over the shells' translational mass and rotary inertia (kinetic: ½ m v² + ½ I ω², integer-step
-//!   ω = mean of the two half-step values), stress work of its shells (hourglass excluded), plus the fibre / resultant extremes over its
-//!   shells at the sampled state: `von_mises_max`, `plastic_strain_max` (largest through the thickness points), `membrane_resultant_max`
+//!   ω = mean of the two half-step values; I is the solver's stabilised rotary inertia `m · max(t²/12, A/8)` per corner, the one the energy
+//!   history uses, not the physical `m t²/12`), stress work of its shells (hourglass excluded), plus the fibre / resultant extremes over its
+//!   shells at the sampled state: `von_mises_max` (largest over the thickness points and the skins, extrapolated linearly from the two outer points),
+//!   `plastic_strain_max` (largest at the thickness points), `membrane_resultant_max`
 //!   (largest principal in-plane force per unit width `Σ w σ`), `bending_moment_max` (largest principal moment per unit width `−Σ w z σ`).
-//! - contact `ct`: `normal_force` (sum of the penalty normal forces of the contact at the step, ≥ 0), `normal_impulse` (cumulative
+//! - contact `ct`: the final sample (end time) holds the force of the last step taken; no further force is evaluated at the end time.
+//!   Quantities: `normal_force` (sum of the penalty normal forces of the contact at the step, ≥ 0), `normal_impulse` (cumulative
 //!   `∫ F dt` of that force over the kick intervals; at an integer step the kick of that step counts half, matching `v^n`), `energy` (cumulative
 //!   work absorbed by the contact springs and friction, the contact column of the energy history split per contact).
 //! - rigid wall: `normal_impulse` (cumulative momentum the model gave the wall, ≥ 0), `normal_force` (the impulse gained since the previous

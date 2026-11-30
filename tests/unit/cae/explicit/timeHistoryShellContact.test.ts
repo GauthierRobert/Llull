@@ -6,33 +6,9 @@ import type { CadDocument } from '@core/model/types';
 import { buildExplicitJob } from '@cae/index';
 import { historyUnit } from '@cae/explicit/historyJob';
 import { explicitErrors } from '@cae/explicit/model';
-import { barModel, code, must } from './support';
+import { code, must, shellContactModel } from './support';
 
-function setup(): { doc: CadDocument; analysisId: string; barId: string; plateId: string; contactId: string; shelled: CadDocument } {
-  const model = barModel({ size: 5 });
-  const plate = must(model.doc, 'add_box', { size: [50, 50, 2], position: [-20, -20, -10], anchor: 'min' });
-  const plateId = plate.affected[0] ?? '';
-  let doc = must(plate.document, 'assign_material', { materialName: 'steel_like', entityIds: [plateId] }).document;
-  doc = must(doc, 'set_part_idealization', { analysisId: model.analysisId, entityId: plateId }).document;
-  const contact = must(doc, 'add_contact', {
-    analysisId: model.analysisId,
-    name: 'impact',
-    kind: 'nodes_to_surface',
-    a: [model.barId],
-    b: [plateId],
-  });
-  const shelled = must(contact.document, 'set_explicit_shell', { analysisId: model.analysisId, entityId: plateId, shell: true }).document;
-  return {
-    doc: contact.document,
-    analysisId: model.analysisId,
-    barId: model.barId,
-    plateId,
-    contactId: contact.affected[1] ?? '',
-    shelled,
-  };
-}
-
-const fixture = setup();
+const fixture = shellContactModel();
 const { analysisId, contactId } = fixture;
 const specOf = (doc: CadDocument): ExplicitSpec | undefined => doc.analysis?.cases[analysisId]?.explicit;
 const contactParams = {
@@ -130,18 +106,35 @@ describe('add_time_history on shell parts', () => {
     expect(code(result)).toBe('EXP_TIME_HISTORY_INVALID');
     expect(result.document).toBe(fixture.doc);
     expect(result.summary).toContain('von_mises_max');
-    // a shell part that stops being a shell after the request was stored: the job and the slice both refuse it
-    const added = must(fixture.shelled, 'add_time_history', shellParams).document;
-    const cleared = must(added, 'set_explicit_shell', { analysisId, entityId: fixture.plateId, shell: false }).document;
-    expect(buildExplicitJob(cleared, analysisId, null)).toMatchObject({ ok: false, code: 'EXP_TIME_HISTORY_INVALID' });
-    expect(explicitErrors(JSON.parse(JSON.stringify(cleared)) as Record<string, unknown>)).toHaveLength(1);
+    // clearing the shell meshing while a shell-only history names the part is refused and leaves a loadable document
+    const added = must(fixture.shelled, 'add_time_history', shellParams);
+    const cleared = execute(added.document, 'set_explicit_shell', { analysisId, entityId: fixture.plateId, shell: false });
+    expect(code(cleared)).toBe('EXP_TIME_HISTORY_INVALID');
+    expect(cleared.document).toBe(added.document);
+    expect(cleared.summary).toContain(added.affected[1] ?? '');
+    for (const doc of [added.document, cleared.document])
+      expect(explicitErrors(JSON.parse(JSON.stringify(doc)) as Record<string, unknown>)).toEqual([]);
+    // with only solid-part quantities left, shell: false is accepted and the document still loads
+    const solidOnly = must(fixture.shelled, 'add_time_history', { ...shellParams, name: 'solid_q', quantities: ['mass'] });
+    const unshelled = must(solidOnly.document, 'set_explicit_shell', { analysisId, entityId: fixture.plateId, shell: false });
+    expect(explicitErrors(JSON.parse(JSON.stringify(unshelled.document)) as Record<string, unknown>)).toEqual([]);
   });
 });
 
 describe('historyUnit of the new quantities', () => {
   it('names stress, force per length, moment per width and strain in both unit systems', () => {
     const quantities = ['von_mises_max', 'membrane_resultant_max', 'bending_moment_max', 'plastic_strain_max'];
-    expect(quantities.map((name) => historyUnit(name, { length: 'mm', stress: 'MPa', energy: 'mJ' }))).toEqual(['MPa', 'N/mm', 'N', '-']);
-    expect(quantities.map((name) => historyUnit(name, { length: 'm', stress: 'Pa', energy: 'J' }))).toEqual(['Pa', 'N/m', 'N', '-']);
+    expect(quantities.map((name) => historyUnit(name, { length: 'mm', stress: 'MPa', energy: 'mJ', force: 'N' }))).toEqual([
+      'MPa',
+      'N/mm',
+      'N',
+      '-',
+    ]);
+    expect(quantities.map((name) => historyUnit(name, { length: 'm', stress: 'Pa', energy: 'J', force: 'N' }))).toEqual([
+      'Pa',
+      'N/m',
+      'N',
+      '-',
+    ]);
   });
 });

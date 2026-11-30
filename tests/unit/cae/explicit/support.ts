@@ -118,3 +118,35 @@ export function replayPlan(name: string): { readonly doc: CadDocument; readonly 
   }
   return { doc, aliases };
 }
+
+/** The bar model plus a 50 x 50 x 2 mm plate under it, a nodes-to-surface contact bar -> plate (`doc`) and the same with the plate meshed as shells (`shelled`). */
+export function shellContactModel(): {
+  doc: CadDocument;
+  analysisId: string;
+  barId: string;
+  plateId: string;
+  contactId: string;
+  shelled: CadDocument;
+} {
+  const model = barModel({ size: 5 });
+  const plate = must(model.doc, 'add_box', { size: [50, 50, 2], position: [-20, -20, -10], anchor: 'min' });
+  const plateId = plate.affected[0] ?? '';
+  let doc = must(plate.document, 'assign_material', { materialName: 'steel_like', entityIds: [plateId] }).document;
+  doc = must(doc, 'set_part_idealization', { analysisId: model.analysisId, entityId: plateId }).document;
+  const contact = must(doc, 'add_contact', {
+    analysisId: model.analysisId,
+    name: 'impact',
+    kind: 'nodes_to_surface',
+    a: [model.barId],
+    b: [plateId],
+  });
+  const shelled = must(contact.document, 'set_explicit_shell', { analysisId: model.analysisId, entityId: plateId, shell: true }).document;
+  return {
+    doc: contact.document,
+    analysisId: model.analysisId,
+    barId: model.barId,
+    plateId,
+    contactId: contact.affected[1] ?? '',
+    shelled,
+  };
+}

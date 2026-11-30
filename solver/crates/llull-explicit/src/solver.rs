@@ -304,9 +304,19 @@ pub(crate) fn impose(model: &Model, v_new: &mut [f64], v_half: &[f64], x: &[f64]
     work
 }
 
-/// Whether a time-history request records a contact (their per-contact forces are kept only then).
-fn recorder_wants_contacts(model: &Model) -> bool {
-    model.histories.iter().any(|request| matches!(request.target, crate::history::Target::Contact(_)))
+/// The contacts a time-history request records, ascending: only those keep per-contact force entries.
+fn recorded_contacts(model: &Model) -> Vec<usize> {
+    let mut contacts: Vec<usize> = model
+        .histories
+        .iter()
+        .filter_map(|request| match request.target {
+            crate::history::Target::Contact(contact) => Some(contact),
+            _ => None,
+        })
+        .collect();
+    contacts.sort_unstable();
+    contacts.dedup();
+    contacts
 }
 
 /// Integrates `model` to its end time. `progress` is called once per cycle.
@@ -338,9 +348,9 @@ pub fn run(model: &Model, progress: &mut impl FnMut(Progress)) -> Result<Outcome
     let mut contact_energy = 0.0;
     let volumes: Vec<f64> = elements.iter().map(|element| kinematics(&element.nodes, &x).1).collect();
     let mut contacts = Contacts::new(model, &x, &volumes);
-    let tracked_contacts = recorder_wants_contacts(model);
-    if let (true, Some(set)) = (tracked_contacts, contacts.as_mut()) {
-        set.track_forces(nodes);
+    let tracked_contacts = recorded_contacts(model);
+    if let Some(set) = contacts.as_mut() {
+        set.track_forces(&tracked_contacts);
     }
     let mut contact_totals = vec![[0.0f64; 3]; model.contacts.len()];
     let mut contact_impulse = vec![0.0f64; model.contacts.len()];
@@ -430,14 +440,14 @@ pub fn run(model: &Model, progress: &mut impl FnMut(Progress)) -> Result<Outcome
             // Work of the contact forces at step n over the central-difference step, f·½(Δx^{n−½} + Δx^{n+½}).
             contact_energy -= (0..3 * nodes).map(|k| forces[k] * 0.5 * (dt_prev * v_half[k] + dt * v_new[k])).sum::<f64>();
         }
-        if let (true, Some(set)) = (tracked_contacts, contacts.as_ref()) {
+        if let Some(set) = contacts.as_ref() {
             let kick = 0.5 * (dt_prev + dt);
-            for (c, total) in contact_totals.iter_mut().enumerate() {
+            for (slot, &c) in set.tracked().iter().enumerate() {
                 let force = set.normal_sum[c];
-                let work: f64 = (0..3 * nodes).map(|k| set.by_contact[c][k] * 0.5 * (dt_prev * v_half[k] + dt * v_new[k])).sum();
+                let work = set.step_work(slot, &v_half, &v_new, dt_prev, dt);
                 // The kick of step n counts half at t^n (v^n is the mean of the two half-step velocities); none at t = 0 (v^0 is initial).
                 let half = if cycles == 0 { 0.0 } else { 0.5 * force * kick };
-                *total = [force, contact_impulse[c] + half, total[2] - work];
+                contact_totals[c] = [force, contact_impulse[c] + half, contact_totals[c][2] + work];
                 contact_impulse[c] += force * kick;
             }
         }

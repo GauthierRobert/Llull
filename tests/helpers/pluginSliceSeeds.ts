@@ -77,6 +77,31 @@ export interface PluginSliceSeed {
 }
 
 /** A radialStair winder whose stored inputs are edited relative to its plates (a count that leaves no straight tread for the second flight). */
+/** The explicit bar case plus a thin plate meshed as shells, a bar -> plate contact, a shell-part history (fibre extremes) and a contact history. */
+function shellContactHistories(doc: CadDocument, bar: ReturnType<typeof barModel>): CadDocument {
+  const common = { analysisId: bar.analysisId };
+  const plate = must(doc, 'add_box', { size: [50, 50, 2], position: [-20, -20, -10], anchor: 'min' });
+  const plateId = plate.affected[0] ?? '';
+  let next = must(plate.doc, 'assign_material', { materialName: 'steel_like', entityIds: [plateId] }).doc;
+  next = must(next, 'set_part_idealization', { ...common, entityId: plateId }).doc;
+  const contact = must(next, 'add_contact', { ...common, name: 'impact', kind: 'nodes_to_surface', a: [bar.barId], b: [plateId] });
+  next = must(contact.doc, 'set_explicit_shell', { ...common, entityId: plateId, shell: true }).doc;
+  next = must(next, 'add_time_history', {
+    ...common,
+    name: 'plate',
+    kind: 'part',
+    partId: plateId,
+    quantities: ['von_mises_max', 'bending_moment_max'],
+  }).doc;
+  return must(next, 'add_time_history', {
+    ...common,
+    name: 'impact_force',
+    kind: 'contact',
+    contactId: contact.affected[1] ?? '',
+    quantities: ['normal_force', 'energy'],
+  }).doc;
+}
+
 function winderInputsMutation(
   variant: string,
   edit: (winder: Record<string, unknown>, plates: number) => Record<string, unknown>,
@@ -807,7 +832,7 @@ export const SLICE_SEEDS: Readonly<Record<string, PluginSliceSeed>> = {
         partId: bar.barId,
         quantities: ['momentum', 'mass'],
       }).doc;
-      return must(part, 'add_time_history', {
+      const tip = must(part, 'add_time_history', {
         ...common,
         name: 'tip',
         kind: 'node',
@@ -815,6 +840,7 @@ export const SLICE_SEEDS: Readonly<Record<string, PluginSliceSeed>> = {
         quantities: ['velocity'],
         intervalS: 2e-6,
       }).doc;
+      return shellContactHistories(tip, bar);
     },
     query: { name: 'explicit_energy_check', params: (doc) => ({ analysisId: analysisId(doc) }) },
     mutate: { name: 'create_analysis', params: constant({ name: 'fuzz explicit', analysisType: 'explicit_dynamics' }) },

@@ -5,6 +5,7 @@ import { changed } from '@core/commands/noop';
 import type { CommandResult } from '@core/commands/types';
 import { analysisIdSchema } from '../shared/schemas';
 import { refuseExplicit } from './codes';
+import { SHELL_PART_QUANTITIES } from '@core/model/explicit';
 import { explicitCase, withSpec } from './model';
 
 /** Largest thickness / smallest in-plane size a box may have to be meshed as a shell. */
@@ -13,7 +14,7 @@ const MAX_SLENDERNESS = 0.25;
 /**
  * @affects doc.analysis.cases[analysisId].explicit.shells (sets or removes the shell meshing of one part)
  * @invariant the part is an unrotated box whose smallest dimension is at most 0.25 x its smaller in-plane one; meshed by structured_hex only
- * @failure unknown / non-explicit case / no controls -> FEA_ANALYSIS_NOT_FOUND / EXP_CASE_TYPE / EXP_CONTROLS_MISSING; part not in the case ->
+ * @failure shell false while a time history of the part records a shell-only quantity -> EXP_TIME_HISTORY_INVALID (unchanged; refused, not dropped, so no recorded request vanishes silently); unknown / non-explicit case / no controls -> FEA_ANALYSIS_NOT_FOUND / EXP_CASE_TYPE / EXP_CONTROLS_MISSING; part not in the case ->
  *   EXP_TARGET_NOT_IN_CASE; not an unrotated thin box, points outside 1..5 -> EXP_SHELL_INVALID
  */
 export const setExplicitShell = defineCommand({
@@ -40,6 +41,20 @@ export const setExplicitShell = defineCommand({
       return fail('EXP_TARGET_NOT_IN_CASE', `'${entityId}' is not a part of '${analysisId}'`, ['entityId']);
     const rest = Object.fromEntries(Object.entries(spec.shells ?? {}).filter(([id]) => id !== entityId));
     if (!shell) {
+      const pinned = (spec.timeHistoryOrder ?? []).filter((id) => {
+        const history = spec.timeHistories?.[id];
+        return (
+          history?.kind === 'part' &&
+          history.target?.entityId === entityId &&
+          history.quantities.some((quantity) => (SHELL_PART_QUANTITIES as readonly string[]).includes(quantity))
+        );
+      });
+      if (pinned.length > 0)
+        return fail(
+          'EXP_TIME_HISTORY_INVALID',
+          `'${entityId}' still has shell-only time histories (${pinned.join(', ')}): delete them with delete_analysis_item first`,
+          ['entityId'],
+        );
       const { shells, ...without } = spec;
       void shells;
       return changed(

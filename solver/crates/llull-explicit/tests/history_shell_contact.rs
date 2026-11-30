@@ -11,6 +11,7 @@
 mod common;
 
 use common::{controls, hex_grid, model, steel};
+use llull_explicit::contact::Contacts;
 use llull_explicit::history::{Quantity, Request, Series, Target};
 use llull_explicit::model::{Contact, ContactKind, Friction, Model};
 use llull_explicit::solver::{run, Outcome};
@@ -154,7 +155,13 @@ fn a_cantilever_part_energy_equals_the_energy_history_and_its_moments_are_of_the
     cantilever.histories = vec![request(
         "beam",
         Target::Part(0),
-        &[Quantity::KineticEnergy, Quantity::InternalEnergy, Quantity::BendingMomentMax, Quantity::MembraneResultantMax],
+        &[
+            Quantity::KineticEnergy,
+            Quantity::InternalEnergy,
+            Quantity::BendingMomentMax,
+            Quantity::MembraneResultantMax,
+            Quantity::VonMisesMax,
+        ],
         None,
     )];
     let outcome = solve(&cantilever);
@@ -168,6 +175,12 @@ fn a_cantilever_part_energy_equals_the_energy_history_and_its_moments_are_of_the
     let static_root = 7.85e-9 * 9806.65 * t * length * length / 2.0; // ρ g t L² / 2 per unit width, N mm / mm
     let peak = series(&outcome, "beam", Quantity::BendingMomentMax).values.iter().copied().fold(0.0, f64::max);
     eprintln!("cantilever: peak element moment {peak:e} vs static root {static_root:e}");
+    let moments = &series(&outcome, "beam", Quantity::BendingMomentMax).values;
+    let at_peak = moments.iter().position(|&m| m == peak).expect("peak sample");
+    let skin = series(&outcome, "beam", Quantity::VonMisesMax).values[at_peak];
+    let expected = 6.0 * peak / (t * t);
+    eprintln!("cantilever: skin von Mises {skin:e} vs 6 M / t^2 {expected:e}");
+    assert!((skin / expected - 1.0).abs() < 0.05, "the skin stress is the extrapolated 6 M / t^2, not the 0.577 t/2 Gauss-point value");
     assert!(peak > 0.3 * static_root && peak < 2.5 * static_root, "moment of the static order (dynamic factor up to 2)");
 }
 
@@ -224,20 +237,90 @@ fn a_contact_impulse_is_the_momentum_the_bar_received_and_its_energy_the_contact
 }
 
 #[test]
-fn an_unrecorded_contact_run_is_unchanged_and_a_second_contact_series_sums_to_the_first() {
+fn recording_never_changes_the_solution_and_tracks_only_the_recorded_contacts() {
     let (mut bars, _) = two_bars();
-    bars.histories = vec![
-        request("a", Target::Contact(0), &[Quantity::Energy], Some(2e-6)),
-        request("b", Target::Contact(0), &[Quantity::Energy], None),
-    ];
+    bars.contacts.push(Contact {
+        name: "other".into(),
+        kind: ContactKind::SurfaceToSurface { a: vec![0], b: vec![1] },
+        friction: Friction::default(),
+        penalty_scale: 0.1,
+    });
+    bars.histories = vec![request("only_second", Target::Contact(1), &[Quantity::Energy], None)];
     let outcome = solve(&bars);
-    assert_eq!(last(series(&outcome, "a", Quantity::Energy)), last(series(&outcome, "b", Quantity::Energy)));
-    let plain = {
-        let (bare, _) = two_bars();
-        solve(&bare)
+    let (plain, _) = two_bars();
+    let mut plain_two = plain;
+    plain_two.contacts = bars.contacts.clone();
+    assert_eq!(solve(&plain_two).velocities, outcome.velocities, "recording never changes the solution");
+    let volumes = vec![1.0; bars.hex_count()];
+    let mut set = Contacts::new(&bars, &bars.coordinates, &volumes).expect("contacts");
+    set.track_forces(&[1]);
+    assert_eq!(set.tracked(), &[1], "only the recorded contact keeps force entries");
+    let _ = set.forces(&bars.coordinates, 1e-6);
+    assert!(set.normal_sum.iter().all(|&f| f == 0.0), "no penetration at t = 0 (0.1 mm gap)");
+}
+
+/// Three 10 x 10 x 100 mm bars in a row with 0.1 mm gaps; A (part 0) moves at +10 m/s; contacts A-B and B-C.
+fn bar_chain() -> (Model, Vec<f64>) {
+    let mut coordinates = Vec::new();
+    let mut hex8 = Vec::new();
+    let mut part_of_element = Vec::new();
+    for bar in 0..3u32 {
+        let (c, h) = hex_grid([0.0, 0.0, 100.1 * f64::from(bar)], [10.0, 10.0, 100.0], [2, 2, 40]);
+        let offset = (coordinates.len() / 3) as u32;
+        coordinates.extend_from_slice(&c);
+        hex8.extend(h.iter().map(|node| node + offset));
+        part_of_element.extend(std::iter::repeat_n(bar, h.len() / 8));
+    }
+    let mut chain = model(coordinates, hex8, vec![], steel(0.0, None), [0.0; 3], controls(2.0e-4, 1e-6));
+    for node in 0..chain.node_count() / 3 {
+        chain.initial_velocity[3 * node + 2] = 10_000.0;
+    }
+    chain.element_part = part_of_element;
+    for (name, a, b) in [("ab", 0, 1), ("bc", 1, 2)] {
+        chain.contacts.push(Contact {
+            name: name.into(),
+            kind: ContactKind::SurfaceToSurface { a: vec![a], b: vec![b] },
+            friction: Friction::default(),
+            penalty_scale: 0.1,
+        });
+    }
+    let mut masses = vec![0.0; chain.node_count()];
+    for hex in chain.hex8.chunks_exact(8) {
+        let volume =
+            (0..3).map(|i| chain.coordinates[3 * hex[6] as usize + i] - chain.coordinates[3 * hex[0] as usize + i]).product::<f64>();
+        hex.iter().for_each(|&n| masses[n as usize] += 7.85e-9 * volume / 8.0);
+    }
+    (chain, masses)
+}
+
+#[test]
+fn two_independent_contacts_split_the_energy_and_the_impulses_add_up() {
+    let (mut chain, masses) = bar_chain();
+    let per_bar = chain.node_count() / 3;
+    for bar in 1..3 {
+        for node in bar * per_bar..(bar + 1) * per_bar {
+            chain.initial_velocity[3 * node + 2] = 0.0;
+        }
+    }
+    let initial: f64 = (0..per_bar).map(|n| 0.5 * masses[n] * 1e8).sum();
+    let momentum = |outcome: &Outcome, bar: usize| -> f64 {
+        (bar * per_bar..(bar + 1) * per_bar).map(|n| masses[n] * outcome.velocities[3 * n + 2]).sum()
     };
-    assert_eq!(plain.velocities, outcome.velocities, "recording never changes the solution");
-    assert!(plain.histories.is_empty());
+    chain.histories = vec![
+        request("ab", Target::Contact(0), &[Quantity::NormalImpulse, Quantity::Energy], None),
+        request("bc", Target::Contact(1), &[Quantity::NormalImpulse, Quantity::Energy], None),
+    ];
+    let outcome = solve(&chain);
+    assert!(outcome.normal, "{}", outcome.message);
+    let (i_ab, i_bc) = (last(series(&outcome, "ab", Quantity::NormalImpulse)), last(series(&outcome, "bc", Quantity::NormalImpulse)));
+    let (e_ab, e_bc) = (last(series(&outcome, "ab", Quantity::Energy)), last(series(&outcome, "bc", Quantity::Energy)));
+    let row = outcome.energy.last().expect("rows");
+    eprintln!("chain: impulses {i_ab:.6} {i_bc:.6}, energies {e_ab:e} {e_bc:e}, contact column {:e}", row.contact);
+    assert!((e_ab + e_bc - row.contact).abs() <= 1e-9 * initial, "sum of per-contact energies = the contact column");
+    // The normal force sums MAGNITUDES (measured: A-B matches to 1e-5, the second contact to 7e-4, from forces whose vectors cancel).
+    assert!((i_bc / momentum(&outcome, 2) - 1.0).abs() < 2e-3, "impulse of B-C = momentum of C (2e-3)");
+    assert!((i_ab / (momentum(&outcome, 1) + momentum(&outcome, 2)) - 1.0).abs() < 1e-4, "impulse of A-B = momentum of B + C");
+    assert!(i_ab > 0.0 && i_bc > 0.0 && e_ab != 0.0 && e_bc != 0.0, "both contacts loaded");
 }
 
 #[test]

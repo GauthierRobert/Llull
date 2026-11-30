@@ -207,14 +207,30 @@ impl Shells {
         std::array::from_fn(|i| self.corners[s].iter().map(|&node| self.corner_mass[s] * v[3 * node + i]).sum())
     }
 
-    /// `[von Mises, plastic strain, membrane resultant, bending moment]` of shell `s` at its current state: the first two are the largest over
-    /// the thickness points, the last two the larger principal in-plane resultant `Σ w σ` and moment `−Σ w z σ` per unit width.
+    /// `[von Mises, plastic strain, membrane resultant, bending moment]` of shell `s` at its current state. Von Mises is the largest over the
+    /// thickness points AND the two skins `±t/2`, whose stress is the linear extrapolation of the two outermost points (the Gauss points
+    /// of a 2-point rule sit at ±0.577 t/2, so a bending skin stress is otherwise under-reported by 42 %); plastic strain is the largest at
+    /// the points. The last two are the larger principal in-plane resultant `Σ w σ` and moment `−Σ w z σ` per unit width. A non-finite
+    /// value in any point makes the result non-finite (never dropped by a max).
     pub fn extremes(&self, s: usize) -> [f64; 4] {
         let points = &self.states[s].points;
-        let vm = points.iter().map(|p| crate::material::von_mises(&p.stress)).fold(0.0, f64::max);
-        let eps = points.iter().map(|p| p.plastic_strain).fold(0.0, f64::max);
+        let at = thickness_points(self.points, self.thickness[s]);
+        let mut vm = points.iter().map(|p| crate::material::von_mises(&p.stress)).fold(0.0, max_keeping_nan);
+        if points.len() >= 2 {
+            let half = 0.5 * self.thickness[s];
+            let skin = |near: usize, next: usize, z: f64| {
+                let (z0, z1) = (at[near].0, at[next].0);
+                let t = (z - z0) / (z1 - z0);
+                let stress: [f64; 6] =
+                    std::array::from_fn(|k| points[near].stress[k] + t * (points[next].stress[k] - points[near].stress[k]));
+                crate::material::von_mises(&stress)
+            };
+            let last = points.len() - 1;
+            vm = max_keeping_nan(vm, max_keeping_nan(skin(0, 1, -half), skin(last, last - 1, half)));
+        }
+        let eps = points.iter().map(|p| p.plastic_strain).fold(0.0, max_keeping_nan);
         let (mut n, mut m) = ([0.0; 3], [0.0; 3]);
-        for (&(z, weight), point) in thickness_points(self.points, self.thickness[s]).iter().zip(points) {
+        for (&(z, weight), point) in at.iter().zip(points) {
             for (k, &component) in [0usize, 1, 3].iter().enumerate() {
                 n[k] += weight * point.stress[component];
                 m[k] -= weight * z * point.stress[component];
@@ -222,5 +238,14 @@ impl Shells {
         }
         let principal = |t: [f64; 3]| (0.5 * (t[0] + t[1])).abs() + (0.25 * (t[0] - t[1]).powi(2) + t[2] * t[2]).sqrt();
         [vm, eps, principal(n), principal(m)]
+    }
+}
+
+/// `max` that keeps a NaN (`f64::max` returns the other operand).
+fn max_keeping_nan(a: f64, b: f64) -> f64 {
+    if a.is_nan() || b.is_nan() {
+        f64::NAN
+    } else {
+        a.max(b)
     }
 }

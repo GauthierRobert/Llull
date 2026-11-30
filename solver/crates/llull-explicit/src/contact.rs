@@ -74,8 +74,10 @@ pub struct Contacts {
     definitions: Vec<Contact>,
     /// Sum of the normal penalty forces of each contact in the last `forces` call.
     pub normal_sum: Vec<f64>,
-    /// Force vector (3 per node) of each contact in the last `forces` call; empty unless `track_forces` was called.
-    pub by_contact: Vec<Vec<f64>>,
+    /// Contacts whose force entries are kept (`track_forces`), in slot order.
+    tracked: Vec<usize>,
+    /// Per tracked slot: the `(node, force)` contributions of the last `forces` call (a node may appear more than once; the work is linear in them).
+    entries: Vec<Vec<(usize, [f64; 3])>>,
 }
 
 const HEX_FACES: [[usize; 4]; 6] = [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]];
@@ -286,21 +288,37 @@ impl Contacts {
             passes,
             definitions: model.contacts.clone(),
             normal_sum: vec![0.0; model.contacts.len()],
-            by_contact: vec![],
+            tracked: vec![],
+            entries: vec![],
         })
     }
 
-    /// Keeps the force vector of every contact (for per-contact work in the time histories).
-    pub fn track_forces(&mut self, nodes: usize) {
-        self.by_contact = vec![vec![0.0; 3 * nodes]; self.definitions.len()];
+    /// Keeps the sparse force entries of the listed contacts only (for per-contact work in the time histories).
+    pub fn track_forces(&mut self, contacts: &[usize]) {
+        self.tracked = contacts.iter().copied().filter(|&c| c < self.definitions.len()).collect();
+        self.tracked.sort_unstable();
+        self.tracked.dedup();
+        self.entries = vec![vec![]; self.tracked.len()];
+    }
+
+    /// The tracked contacts, ascending.
+    pub fn tracked(&self) -> &[usize] {
+        &self.tracked
+    }
+
+    /// Work of the tracked contact in slot `slot` over a central-difference step: `−Σ f · ½(dt_prev v_half + dt v_new)` over its entries.
+    pub fn step_work(&self, slot: usize, v_half: &[f64], v_new: &[f64], dt_prev: f64, dt: f64) -> f64 {
+        -self.entries[slot]
+            .iter()
+            .map(|(node, f)| (0..3).map(|i| f[i] * 0.5 * (dt_prev * v_half[3 * node + i] + dt * v_new[3 * node + i])).sum::<f64>())
+            .sum::<f64>()
     }
 
     /// Contact forces (3 per node) at positions `x`, for a step of length `dt` (friction slip rate).
     pub fn forces(&mut self, x: &[f64], dt: f64) -> Vec<f64> {
         let mut forces = vec![0.0; x.len()];
         self.normal_sum.iter_mut().for_each(|value| *value = 0.0);
-        self.by_contact.iter_mut().for_each(|force| force.iter_mut().for_each(|value| *value = 0.0));
-        let tracked = !self.by_contact.is_empty();
+        self.entries.iter_mut().for_each(Vec::clear);
         for pass in &mut self.passes {
             let definition = &self.definitions[pass.contact];
             let boxes: Vec<Aabb> = pass
@@ -390,18 +408,19 @@ impl Contacts {
                     }
                 }
                 state.previous = Some((s, xi, eta));
+                let slot = self.tracked.binary_search(&pass.contact).ok();
                 for i in 0..3 {
                     forces[3 * node + i] += total[i];
-                    if tracked {
-                        self.by_contact[pass.contact][3 * node + i] += total[i];
-                    }
+                }
+                if let Some(slot) = slot {
+                    self.entries[slot].push((node, total));
                 }
                 for (weight, &master) in shape(segment.nodes.len(), xi, eta).iter().zip(&segment.nodes) {
                     for i in 0..3 {
                         forces[3 * master + i] -= weight * total[i];
-                        if tracked {
-                            self.by_contact[pass.contact][3 * master + i] -= weight * total[i];
-                        }
+                    }
+                    if let Some(slot) = slot {
+                        self.entries[slot].push((master, total.map(|c| -weight * c)));
                     }
                 }
             }

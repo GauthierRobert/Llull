@@ -31,7 +31,7 @@ interface Refusal {
 /** Unit of one recorded quantity in the case unit system (`length`, `stress` and `energy` are the case units). */
 export function historyUnit(
   quantity: string,
-  units: { readonly length: string; readonly stress: string; readonly energy: string },
+  units: { readonly length: string; readonly stress: string; readonly energy: string; readonly force: string },
 ): string {
   const mass = units.length === 'mm' ? 't' : 'kg';
   switch (quantity) {
@@ -45,16 +45,16 @@ export function historyUnit(
       return mass;
     case 'momentum':
     case 'normal_impulse':
-      return 'N*s';
+      return `${units.force}*s`;
     case 'normal_force':
     case 'bending_moment_max':
-      return 'N';
+      return units.force;
     case 'von_mises_max':
       return units.stress;
     case 'plastic_strain_max':
       return '-';
     case 'membrane_resultant_max':
-      return `N/${units.length}`;
+      return `${units.force}/${units.length}`;
     default:
       return units.energy;
   }
