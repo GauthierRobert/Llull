@@ -54,6 +54,7 @@ function exchangeDepsOf(exchange: ExchangeOptions, host: ExchangeHost): Exchange
     applyCommand: host.applyCommand,
     ...(host.signal !== undefined ? { signal: host.signal } : {}),
     ...(host.onProgress !== undefined ? { onProgress: host.onProgress } : {}),
+    ...(host.onJobEvent !== undefined ? { onJobEvent: host.onJobEvent } : {}),
     allowCodeExecution: exchange.allowCodeExecution,
     context: () => serverContext(),
   };

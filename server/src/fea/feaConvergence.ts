@@ -44,6 +44,32 @@ function levelHost(initial: CadDocument, store: FeArtifactStore, caller: FeaHost
   };
 }
 
+/** Reports "level i of n: <phase>" (study order, coarsest first) on the host's progress channel; `done` carries the level's element count and quantity. */
+function reportLevel(
+  host: FeaHost,
+  analysisId: string,
+  position: number,
+  total: number,
+  phase: 'meshing' | 'solving' | 'done',
+  values: Readonly<Record<string, number>>,
+): void {
+  const message = `level ${position} of ${total}: ${phase}`;
+  host.onProgress?.(
+    `${TOOL} ${analysisId} ${message}${Object.entries(values)
+      .map(([key, value]) => ` ${key}=${value}`)
+      .join('')}`,
+  );
+  host.onJobEvent?.({
+    op: TOOL,
+    subject: analysisId,
+    stage: phase,
+    message,
+    step: phase === 'done' ? position : position - 1,
+    total,
+    values: { level: position, levels: total, ...values },
+  });
+}
+
 const causeOf = (result: FeaToolResult): string =>
   isRecord(result.data) && typeof result.data['code'] === 'string' ? result.data['code'] : 'unknown';
 
@@ -68,8 +94,11 @@ export async function runConvergenceStudy(
   if (deps.hooks.isStudyRefusal(plan)) return feaFailure(TOOL, plan.code, plan.message, [analysisId]);
   const solveOptions = options.timeoutS === undefined ? {} : { timeoutS: options.timeoutS };
   const runs = new Map<number, { mesh: FeMeshArtifact; meshHash: string; results: FeResultsArtifact; resultsHash: string }>();
-  for (const level of [...plan.levels].reverse()) {
+  const order = [...plan.levels].reverse();
+  for (const [position0, level] of order.entries()) {
+    const position = position0 + 1;
     const sandbox = levelHost(deps.hooks.levelDocumentOf(doc, analysisId, plan.refinement, level), deps.store, host);
+    reportLevel(host, analysisId, position, order.length, 'meshing', { size: level.controls.globalSize });
     const meshed = await deps.mesh(analysisId, sandbox);
     if (meshed.isError) return levelFailure(analysisId, level.index, 'meshing', meshed);
     const meshSummary = sandbox.getDoc().analysis?.cases[analysisId]?.meshSummary;
@@ -81,6 +110,7 @@ export async function runConvergenceStudy(
         `level ${level.index} has ${elements} elements (cap ${deps.hooks.maxStudyElements}): use fewer levels or a coarser finest size`,
         [analysisId],
       );
+    reportLevel(host, analysisId, position, order.length, 'solving', { size: level.controls.globalSize, elements });
     const solved = await deps.solve(analysisId, solveOptions, sandbox);
     if (solved.isError) return levelFailure(analysisId, level.index, 'solving', solved);
     const recorded = sandbox.getDoc().analysis?.cases[analysisId];
@@ -93,6 +123,20 @@ export async function runConvergenceStudy(
         analysisId,
       ]);
     runs.set(level.index, { mesh, meshHash, results, resultsHash });
+    const reading = deps.hooks.levelReading(doc, analysisId, plan, {
+      index: level.index,
+      controls: level.controls,
+      h: level.h,
+      mesh,
+      meshHash,
+      results,
+      resultsHash,
+    });
+    reportLevel(host, analysisId, position, order.length, 'done', {
+      size: level.controls.globalSize,
+      elements,
+      ...(reading !== null && Number.isFinite(reading) ? { value: reading } : {}),
+    });
   }
   const ordered = plan.levels.flatMap((level) => {
     const run = runs.get(level.index);

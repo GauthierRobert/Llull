@@ -28,6 +28,19 @@ export interface FeaHost {
   readonly signal?: AbortSignal;
   /** One line per progress report of a native job (the CLI's `--progress`). */
   readonly onProgress?: (line: string) => void;
+  /** Structured progress of a multi-phase run (a convergence study's levels): the backend publishes each as a `/live` `progress` event. */
+  readonly onJobEvent?: (event: FeaJobEvent) => void;
+}
+
+/** One report of a multi-phase FE run: what it works on, where it is (`step` of `total`) and finite named readouts. */
+interface FeaJobEvent {
+  readonly op: string;
+  readonly subject: string;
+  readonly stage: string;
+  readonly message: string;
+  readonly step: number;
+  readonly total: number;
+  readonly values: Readonly<Record<string, number>>;
 }
 
 /** A temperature table as the agent gave it: CSV text and the units it declares. */

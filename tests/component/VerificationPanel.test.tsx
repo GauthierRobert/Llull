@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { render, screen, within, cleanup, fireEvent } from '@testing-library/react';
+import { render, screen, within, cleanup, fireEvent, act } from '@testing-library/react';
 import { usePaletteStore, useStore } from '@ui/store';
 import { execute } from '@core/commands/registry';
 import type { ExecutionContext } from '@core/commands/types';
@@ -8,6 +8,7 @@ import { humanGatePayload } from '@core/model/humanGate';
 import { isRecord } from '@lib/isRecord';
 import { EXCEPTION_ACT, exceptionDetails } from '@cae/vnv/studyException';
 import type { CadDocument } from '@core/model/types';
+import { useJobProgressStore } from '@ui/store/jobProgressStore';
 import { VerificationPanel } from '@ui/panels/analysis/VerificationPanel';
 import { parseVerification, quantityText } from '@ui/panels/analysis/verificationData';
 import { localDispatch } from '../helpers/storeTestHelpers';
@@ -201,5 +202,48 @@ describe('parseVerification / quantityText', () => {
     expect(quantityText({ kind: 'buckling_factor', mode: 1 })).toBe('buckling factor, mode 1');
     expect(quantityText({ kind: 'nope' })).toBe('?');
     expect(quantityText(null)).toBe('?');
+  });
+
+  it('shows the running study level from the live progress channel, ignores another case, and clears at ended', () => {
+    const bar = studyBar();
+    open(bar, bar.doc);
+    expect(screen.queryByTestId('study-progress')).toBeNull();
+    const event = (subject: string, step: number, values: Record<string, number>, message: string) =>
+      ({
+        epoch: 'e',
+        jobId: `exchange-${subject}`,
+        command: 'run_convergence_study',
+        state: 'running',
+        op: 'run_convergence_study',
+        stage: 'done',
+        message,
+        fraction: step / 3,
+        elapsedMs: 10,
+        etaMs: null,
+        heartbeat: false,
+        subject,
+        step,
+        total: 3,
+        values,
+      }) as const;
+    act(() => {
+      useJobProgressStore.getState().apply(event('other', 1, {}, 'level 1 of 3: done'));
+    });
+    expect(screen.queryByTestId('study-progress')).toBeNull();
+    act(() => {
+      useJobProgressStore.getState().apply(event(bar.analysisId, 2, { elements: 480, value: 0.0888 }, 'level 2 of 3: done'));
+    });
+    expect(screen.getByTestId('study-progress-level').textContent).toBe('level 2 of 3: done · 480 elements · quantity 0.0888');
+    expect((screen.getByLabelText('Convergence study levels') as HTMLProgressElement).value).toBeCloseTo(2 / 3);
+    act(() => {
+      useJobProgressStore.getState().apply(event(bar.analysisId, 2, {}, 'level 3 of 3: meshing'));
+    });
+    expect(screen.getByTestId('study-progress-level').textContent).toBe('level 3 of 3: meshing');
+    act(() =>
+      useJobProgressStore
+        .getState()
+        .apply({ epoch: 'e', jobId: `exchange-${bar.analysisId}`, command: 'run_convergence_study', state: 'ended' }),
+    );
+    expect(screen.queryByTestId('study-progress')).toBeNull();
   });
 });
