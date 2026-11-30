@@ -44,23 +44,67 @@ fn errors(found: &Mat4, expected: &Mat4) -> (f64, f64) {
     (linalg::rotation_angle_deg(&relative), linalg::norm(&[relative[3], relative[7], relative[11]]))
 }
 
-#[test]
-fn recovers_a_large_rotation_and_translation() {
-    let fixed = scene(1);
-    // moving = truth⁻¹ applied to a different sampling of the same room, PARTIAL: the part with x >= 4.5 is cropped away first
+/// The moving room: a different sampling of the same room, PARTIAL (the part with x >= 4.5 is cropped away first), moved by truth⁻¹.
+fn moving_room(sigma: f64) -> Vec<Vec3> {
     let inverse = linalg::invert_affine(&truth()).unwrap();
-    let moving: Vec<Vec3> = scene(2).iter().filter(|p| p[0] < 4.5).map(|p| linalg::apply(&inverse, p)).collect();
-    let settings = GlobalSettings { voxel: None, iterations: 20000, seed: 7 };
-    let result = register_global(&fixed, &moving, &settings).unwrap();
+    noisy(&scene(2).iter().filter(|p| p[0] < 4.5).copied().collect::<Vec<_>>(), sigma, 202)
+        .iter()
+        .map(|p| linalg::apply(&inverse, p))
+        .collect()
+}
+
+/// Gaussian-like noise (sum of 12 uniforms) of standard deviation `sigma` per axis.
+fn noisy(points: &[Vec3], sigma: f64, seed: u64) -> Vec<Vec3> {
+    let mut rng = Rng::new(seed);
+    points
+        .iter()
+        .map(|p| {
+            let mut q = *p;
+            for value in &mut q {
+                *value += sigma * ((0..12).map(|_| rng.unit()).sum::<f64>() - 6.0);
+            }
+            q
+        })
+        .collect()
+}
+
+fn assert_recovered(fixed: &[Vec3], moving: &[Vec3], iterations: u32, seed: u64) -> Mat4 {
+    let result = register_global(fixed, moving, &GlobalSettings { voxel: None, iterations, seed }).unwrap();
     let (rotation, translation) = errors(&result.transform, &truth());
-    assert!(rotation < 2.0 && translation < 0.15, "rotation {rotation} deg, translation {translation} m, {result:?}");
-    assert!(!result.ambiguous && result.overlap > 0.5, "{result:?}");
-    let again = register_global(&fixed, &moving, &settings).unwrap();
-    assert_eq!(result.transform, again.transform, "deterministic");
+    assert!(rotation < 2.0 && translation < 0.15 && !result.ambiguous, "seed {seed}: {rotation} deg, {translation} m, {result:?}");
+    assert!(result.overlap > 0.5, "seed {seed}: {result:?}");
+    result.transform
+}
+
+#[test]
+fn recovers_a_large_rotation_and_translation_deterministically() {
+    let (fixed, moving) = (scene(1), moving_room(0.0));
+    let first = assert_recovered(&fixed, &moving, 5000, 7);
+    assert_eq!(first, assert_recovered(&fixed, &moving, 5000, 7), "deterministic");
+    assert_recovered(&fixed, &moving, 5000, 1);
+}
+
+#[test]
+#[ignore = "slow tier: cargo test -p llull-cloud --release -- --ignored"]
+fn recovers_the_room_for_thirteen_seeds_and_20000_samples() {
+    let (fixed, moving) = (scene(1), moving_room(0.0));
     for seed in 1..=13 {
-        let other = register_global(&fixed, &moving, &GlobalSettings { seed, ..settings.clone() }).unwrap();
-        let (rotation, translation) = errors(&other.transform, &truth());
-        assert!(rotation < 2.0 && translation < 0.15 && !other.ambiguous, "seed {seed}: {rotation} deg, {translation} m, {other:?}");
+        assert_recovered(&fixed, &moving, 20000, seed);
+    }
+}
+
+/// Noise of 0.3 voxel on both scans must not turn an asymmetric room into a refusal (the rivals of a noisy copy are one pose).
+#[test]
+fn a_noisy_asymmetric_room_is_not_ambiguous() {
+    assert_recovered(&noisy(&scene(1), 0.045, 101), &moving_room(0.045), 5000, 1);
+}
+
+#[test]
+#[ignore = "slow tier: cargo test -p llull-cloud --release -- --ignored"]
+fn a_noisy_asymmetric_room_is_not_ambiguous_for_five_seeds() {
+    let (fixed, moving) = (noisy(&scene(1), 0.045, 101), moving_room(0.045));
+    for seed in 1..=5 {
+        assert_recovered(&fixed, &moving, 20000, seed);
     }
 }
 
@@ -116,7 +160,7 @@ fn two_copies_of_the_room_are_ambiguous() {
     let mut fixed = scene(1);
     fixed.extend(scene(3).iter().map(turn));
     let moving: Vec<Vec3> = scene(2).iter().filter(|p| p[0] < 4.5).copied().collect();
-    let result = register_global(&fixed, &moving, &GlobalSettings { voxel: None, iterations: 20000, seed: 7 }).unwrap();
+    let result = register_global(&fixed, &moving, &GlobalSettings { voxel: None, iterations: 5000, seed: 7 }).unwrap();
     assert!(result.ambiguous && result.alternatives >= 1, "{result:?}");
     let rival = result.strongest_alternative.as_ref().unwrap();
     assert!(rival.rotation_deg > 170.0 && rival.translation_m > 5.0 && rival.overlap >= 0.9 * result.overlap, "{rival:?}");
@@ -162,21 +206,31 @@ fn bay(seed: u64, period: f64, pillars: usize) -> Vec<Vec3> {
 
 /// Two identical pillars `period` apart; the moving scan sees only one of them, so a shift by one period explains it as well as the
 /// truth: the voxel-scale distance limit of the first version hid this rival (a pure shift along a repeated structure).
-#[test]
-fn a_pure_shift_along_two_identical_pillars_is_ambiguous() {
+fn assert_shift_ambiguous(periods: &[f64], seeds: std::ops::RangeInclusive<u64>, iterations: u32) {
     let inverse = linalg::invert_affine(&truth()).unwrap();
-    for period in [1.0, 1.2] {
+    for &period in periods {
         let fixed = bay(1, period, 2);
         let moving: Vec<Vec3> = bay(2, period, 2)
             .iter()
             .filter(|p| p[0] >= 0.5 && p[0] <= 2.3 + 0.6 * period && p[1] < 2.5)
             .map(|p| linalg::apply(&inverse, p))
             .collect();
-        for seed in 1..=3 {
-            let result = register_global(&fixed, &moving, &GlobalSettings { voxel: None, iterations: 20000, seed }).unwrap();
+        for seed in seeds.clone() {
+            let result = register_global(&fixed, &moving, &GlobalSettings { voxel: None, iterations, seed }).unwrap();
             assert!(result.ambiguous && result.alternatives >= 1, "period {period} seed {seed}: {result:?}");
             let rival = result.strongest_alternative.as_ref().unwrap();
             assert!(rival.translation_m > 0.5 * period && rival.overlap > 0.9, "period {period} seed {seed}: {rival:?}");
         }
     }
+}
+
+#[test]
+fn a_pure_shift_along_two_identical_pillars_is_ambiguous() {
+    assert_shift_ambiguous(&[1.0], 1..=2, 5000);
+}
+
+#[test]
+#[ignore = "slow tier: cargo test -p llull-cloud --release -- --ignored"]
+fn a_pure_shift_along_two_identical_pillars_is_ambiguous_for_two_periods_and_three_seeds() {
+    assert_shift_ambiguous(&[1.0, 1.2], 1..=3, 20000);
 }

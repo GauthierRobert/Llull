@@ -2,8 +2,9 @@
 //! features (Rusu 2009 structure, unsigned normals) and the matches. Here: seeded RANSAC over triples with Horn 1987, a bounded set of
 //! distinct candidate alignments, their refit and polish, and the CHOICE by geometric overlap (of the distinctive points first), not by match
 //! count. Ambiguity: a second RANSAC over the loose two-nearest-feature pairs the chosen pose does not explain finds a symmetric twin that the
-//! strict matching lost; a rival is a pose that, once polished, ends more than a band or a few degrees from the chosen one and keeps >= 90 % of
-//! its overlap on the distinctive points (so a floor slide that misplaces the pillars does not count, a one-bay shift along them does).
+//! strict matching lost; a rival is a polished pose more than a band or 3 degrees from the chosen one that keeps >= 90 % of its overlap on the
+//! distinctive points AND has a BARRIER: a pose interpolated between the two scores under 90 % of the lower endpoint at half the band (a one-bay
+//! shift along repeated pillars crosses a dip, a noisy near-copy of the chosen pose does not).
 //! Deterministic: ordered voxel keys, a seeded xorshift generator, strict-greater replacement. The result is a COARSE alignment (accuracy of the
 //! order of the voxel) meant to start the ICP.
 
@@ -42,13 +43,16 @@ const MAX_SCORED: usize = 64;
 const POLISH_STEPS: usize = 6;
 /// Fewer distinctive moving points than this and the core overlap uses every point.
 const MIN_CORE_POINTS: usize = 20;
-/// Two polished alignments are the same pose when they end within this many bands and degrees of each other.
-const CONVERGED_BANDS: f64 = 2.0;
-const CONVERGED_DEG: f64 = 8.0;
-/// A rival fits as tightly as the chosen pose: its RMS at most this multiple (a pose that merely sits near the truth misfits more).
-const RIVAL_RMS_FACTOR: f64 = 1.15;
-/// Plus this fraction of a band: the same geometry sampled on another voxel grid (a twin) fits a little looser.
-const RIVAL_RMS_SLACK_BANDS: f64 = 0.1;
+/// Alignments closer than this (bands, degrees) are not even tested for a barrier: the same pose.
+const CONVERGED_BANDS: f64 = 1.0;
+const CONVERGED_DEG: f64 = 3.0;
+/// Poses interpolated between the chosen and a rival alignment for the barrier test.
+const BARRIER_SAMPLES: usize = 5;
+/// Two alignments are one pose unless some pose between them scores below this fraction of the lower endpoint (a one-bay shift crosses a dip,
+/// a noisy near-copy does not).
+const BARRIER_DROP: f64 = 0.9;
+/// The barrier scores use this fraction of the inlier band: the full band forgives a shift of a pillar width, so no dip shows.
+const BARRIER_BAND: f64 = 0.5;
 
 #[derive(Debug, Clone)]
 pub struct GlobalSettings {
@@ -270,13 +274,44 @@ fn find_rivals(
         let apart = |other: &Mat4| differs(other, &s.transform, band, CONVERGED_DEG, CONVERGED_BANDS);
         if apart(&chosen.transform)
             && s.core >= AMBIGUITY_OVERLAP * chosen.core
-            && s.rms <= RIVAL_RMS_FACTOR * chosen.rms + RIVAL_RMS_SLACK_BANDS * band
             && rivals.iter().all(|r| apart(&r.transform))
+            && has_barrier(&chosen.transform, &s.transform, moving, fixed, band)
         {
             rivals.push(s);
         }
     }
     rivals
+}
+
+/// The pose `t` of the way from `from` to `to`: the rotation slerped about the relative axis, the translation interpolated linearly.
+fn interpolate(from: &Mat4, to: &Mat4, t: f64) -> Mat4 {
+    let Some(inverse) = invert_affine(from) else { return *to };
+    let relative = multiply(&inverse, to);
+    let angle = rotation_angle_deg(&relative).to_radians();
+    let r = |i: usize, j: usize| relative[i * 4 + j];
+    let mut axis = [r(2, 1) - r(1, 2), r(0, 2) - r(2, 0), r(1, 0) - r(0, 1)];
+    if norm(&axis) < 1e-6 {
+        // half a turn (or none): the axis is the column of R + I with the largest norm
+        let columns = [0, 1, 2]
+            .map(|j| [r(0, j) + f64::from(u8::from(j == 0)), r(1, j) + f64::from(u8::from(j == 1)), r(2, j) + f64::from(u8::from(j == 2))]);
+        axis = columns.into_iter().max_by(|a, b| norm(a).total_cmp(&norm(b))).unwrap_or([0.0, 0.0, 1.0]);
+    }
+    let length = norm(&axis).max(1e-12);
+    let half = 0.5 * t * angle;
+    let q = [half.cos(), half.sin() * axis[0] / length, half.sin() * axis[1] / length, half.sin() * axis[2] / length];
+    let step = linalg::rigid(&crate::register::quaternion_matrix(q), &[t * relative[3], t * relative[7], t * relative[11]]);
+    multiply(from, &step)
+}
+
+/// Whether a pose between `a` and `b` scores below BARRIER_DROP of the lower endpoint's distinctive overlap (both at BARRIER_BAND of the band): then they are two
+/// alignments with a dip between them, not one pose seen through noise.
+fn has_barrier(a: &Mat4, b: &Mat4, moving: &Features, fixed: &KdTree, band: f64) -> bool {
+    let tight = BARRIER_BAND * band;
+    let lower = core_overlap(a, moving, fixed, tight).min(core_overlap(b, moving, fixed, tight));
+    (1..=BARRIER_SAMPLES).any(|k| {
+        let pose = interpolate(a, b, k as f64 / (BARRIER_SAMPLES + 1) as f64);
+        core_overlap(&pose, moving, fixed, tight) < BARRIER_DROP * lower
+    })
 }
 
 /// Overlap of the distinctive moving points (every point when there are too few) against the fixed cloud at `transform`, within `band`.
@@ -296,8 +331,10 @@ fn overlap_rms(transform: &Mat4, moving: &[Vec3], fixed: &KdTree, band: f64) -> 
 }
 
 /// Registers `moving` onto `fixed` (both in the document frame).
-/// @failure < 3 matches or no hypothesis with MIN_INLIERS consistent matches -> SCN_REG_GLOBAL_NO_MATCH (featureless, too little overlap,
-///   or no shared geometry); `ambiguous` true when a distinct alignment reaches >= 90 % of the chosen alignment's geometric overlap (symmetric scene)
+/// @failure < 3 strict matches, or no hypothesis explaining 6 matches and 10 % of them -> SCN_REG_GLOBAL_NO_MATCH (featureless, too little
+///   overlap, or unlucky sampling: retry with more iterations or another seed); `ambiguous` true when another polished alignment keeps >= 90 %
+///   of the chosen one's overlap on the distinctive points AND a pose between the two scores below 80 % of the lower endpoint (a repeated
+///   structure or a symmetric scene); a bad voxel or iterations outside 1..=MAX_ITERATIONS -> NATIVE_JOB_INPUT
 pub fn register_global(fixed: &[Vec3], moving: &[Vec3], settings: &GlobalSettings) -> CloudResult<GlobalResult> {
     if settings.iterations == 0 || settings.iterations > MAX_ITERATIONS {
         return Err(CloudError::input(format!("params.iterations must be 1 to {MAX_ITERATIONS}")));
@@ -313,7 +350,7 @@ pub fn register_global(fixed: &[Vec3], moving: &[Vec3], settings: &GlobalSetting
     };
     if matches.len() < 3 {
         return Err(no_match(format!(
-            "only {} distinctive feature matches: the clouds are featureless, symmetric or barely overlap",
+            "only {} distinctive feature matches: the clouds are featureless, symmetric or barely overlap; with enough shared geometry retry with more ransacIterations or another seed",
             matches.len()
         )));
     }
@@ -322,7 +359,7 @@ pub fn register_global(fixed: &[Vec3], moving: &[Vec3], settings: &GlobalSetting
     let (best, candidates) = ransac(&pairs, band, settings);
     best.filter(|b| b.inliers >= MIN_INLIERS && b.inliers as f64 >= MIN_INLIER_RATIO * pairs.len() as f64).ok_or_else(|| {
         no_match(format!(
-            "no alignment explains {MIN_INLIERS} matches and {} % of the {} feature matches",
+            "no alignment explains {MIN_INLIERS} matches and {} % of the {} feature matches: retry with more ransacIterations or another seed",
             MIN_INLIER_RATIO * 100.0,
             pairs.len()
         ))

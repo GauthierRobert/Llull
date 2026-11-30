@@ -107,7 +107,7 @@ export function globalStage(
         doc,
         COMMAND,
         'SCN_REG_GLOBAL_AMBIGUOUS',
-        `${numberAt(ran.result, 'alternatives')} other distinct alignment(s) explain the clouds almost as well (symmetric scene)`,
+        `${numberAt(ran.result, 'alternatives')} other distinct alignment(s) explain the clouds as well (a symmetric scene or a repeated structure, or heavy noise)`,
         ids,
       ),
       data: { global: labelledGlobal(ran.result) },

@@ -39,7 +39,7 @@ export const computeRegistration = defineCommand({
     'above ~30 degrees need targets first or method "global": targets-free coarse registration (voxel downsample, sign-invariant FPFH features, ' +
     'mutual + ratio-tested matches, seeded RANSAC with Horn, accuracy of the order of the voxel, no initial transform or targets needed). "global" ' +
     'alone returns an unverified record (coarse); "global+icp" refines it with trimmed point-to-point ICP. A featureless, too-little-overlap or ' +
-    'symmetric or repeated-structure pair (a twin room, identical pillars or bays: another pose that fits as well) is refused by name (SCN_REG_GLOBAL_NO_MATCH, SCN_REG_GLOBAL_AMBIGUOUS, never applied); poses closer than 2 voxels / 8 degrees count as one, so use a smaller voxelSize or targets for repeats finer than that. Numerics run in the native llull-compute (deterministic, seeded).',
+    'symmetric or repeated-structure pair (a twin room, identical pillars or bays: another pose that fits as well) is refused by name (SCN_REG_GLOBAL_NO_MATCH, SCN_REG_GLOBAL_AMBIGUOUS, never applied); poses closer than 1.5 voxels and 3 degrees count as one, so use a smaller voxelSize or targets for repeats finer than that; noise above about 0.3 voxel on narrow repeats (a pillar a few voxels wide) can hide the rival, so judge such pairs with targets. Numerics run in the native llull-compute (deterministic, seeded).',
   annotations: { readOnly: true },
   params: z.object({
     fixed: cloudIdParam,
