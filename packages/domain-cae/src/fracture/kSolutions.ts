@@ -9,7 +9,20 @@ import { pow } from '@lib/pow';
 export type SolvedGeometry =
   | { readonly kind: 'center_through'; readonly a: number; readonly W: number; readonly t: number }
   | { readonly kind: 'edge_through'; readonly a: number; readonly b: number; readonly t: number; readonly form: 'tada' | 'polynomial' }
-  | { readonly kind: 'surface_semi_elliptical'; readonly a: number; readonly c: number; readonly t: number; readonly b: number };
+  | {
+      readonly kind: 'surface_semi_elliptical';
+      readonly a: number;
+      readonly c: number;
+      readonly t: number;
+      /** Plate HALF-width (surface crack) or plate width W (corner crack) [m]. */
+      readonly b: number;
+      /** Absent = tension; bending = outer-fibre bending stress (a/c <= 1 only). */
+      readonly loading?: 'tension' | 'bending';
+      /** Absent = surface crack; corner = quarter-elliptical corner crack (tension, a/c <= 1 only). */
+      readonly site?: 'surface' | 'corner';
+    };
+
+type Surface = Extract<SolvedGeometry, { kind: 'surface_semi_elliptical' }>;
 
 const meters = (quantity: { readonly value: number; readonly unit: string }): number | null => {
   const converted = convertValue(quantity.value, quantity.unit, 'm');
@@ -46,15 +59,30 @@ export function solvedGeometry(geometry: CrackGeometry): SolvedGeometry | string
   if (typeof found === 'string') return found;
   const [a = 0, c = 0, t = 0, b = 0] = found;
   if (!(a < t)) return 'a must be < t (part-through crack)';
-  const problem = surfaceRangeProblem(a, c, t, b);
-  return problem ?? { kind: 'surface_semi_elliptical', a, c, t, b };
+  const solved: Surface = {
+    kind: 'surface_semi_elliptical',
+    a,
+    c,
+    t,
+    b,
+    ...(geometry.kind === 'corner_quarter_elliptical' ? { site: 'corner' as const } : {}),
+    ...(geometry.kind === 'surface_semi_elliptical' && geometry.loading === 'bending' ? { loading: 'bending' as const } : {}),
+  };
+  return surfaceProblemOf(solved, a, c) ?? solved;
 }
 
-/** Published Newman-Raju (1981) range: 0 < a/t < 1, 0.2 <= a/c <= 2, c/b < 0.5 (b = plate half-width). Problem text naming the violated limit, or null. */
-export function surfaceRangeProblem(a: number, c: number, t: number, b: number): string | null {
+/** Largest a/c the K solution covers: 2 for a surface crack in tension; 1 for bending and corner cracks (the a/c > 1 branches are not transcribed). */
+const aOverCMaxOf = (geometry: Surface): number => (geometry.site === 'corner' || geometry.loading === 'bending' ? 1 : 2);
+
+/** Range problem of the front (a, c) in `geometry` (its t, b, loading, site), or null. */
+export const surfaceProblemOf = (geometry: Surface, a: number, c: number): string | null =>
+  surfaceRangeProblem(a, c, geometry.t, geometry.b, aOverCMaxOf(geometry));
+
+/** Published Newman-Raju range: 0 < a/t < 1, 0.2 <= a/c <= `aOverCMax` (2 in tension), c/b < 0.5 (b = plate half-width; W for a corner crack). Problem text naming the violated limit, or null. */
+export function surfaceRangeProblem(a: number, c: number, t: number, b: number, aOverCMax = 2): string | null {
   const problems: string[] = [];
   if (!(a / t < 1)) problems.push(`a/t = ${(a / t).toPrecision(4)} must be < 1`);
-  if (!(a / c >= 0.2 && a / c <= 2)) problems.push(`a/c = ${(a / c).toPrecision(4)} must be in [0.2, 2]`);
+  if (!(a / c >= 0.2 && a / c <= aOverCMax)) problems.push(`a/c = ${(a / c).toPrecision(4)} must be in [0.2, ${aOverCMax}]`);
   if (!(c / b < 0.5)) problems.push(`c/b = ${(c / b).toPrecision(4)} must be < 0.5`);
   return problems.length === 0 ? null : `Newman-Raju range violated: ${problems.join('; ')}`;
 }
@@ -105,6 +133,29 @@ export function newmanRajuF(aOverC: number, aOverT: number, cOverB: number, phi:
   return (m1 + m2 * aOverT ** 2 + m3 * powInt(aOverT, 4)) * g * fPhi * fW;
 }
 
+/** Newman-Raju bending multiplier H at angle phi [rad] for a/c <= 1: K = H F sigma_b sqrt(pi a / Q), sigma_b = outer-fibre bending stress (grade C, OQ-FRC-01). */
+export function newmanRajuH(aOverC: number, aOverT: number, phi: number): number {
+  const g1 = -1.22 - 0.12 * aOverC;
+  const g2 = 0.55 - 1.05 * pow(aOverC, 0.75) + 0.47 * pow(aOverC, 1.5);
+  const h1 = 1 - 0.34 * aOverT - 0.11 * aOverC * aOverT;
+  const h2 = 1 + g1 * aOverT + g2 * aOverT ** 2;
+  const p = 0.2 + aOverC + 0.6 * aOverT;
+  return h1 + (h2 - h1) * pow(Math.sin(phi), p);
+}
+
+/** Newman-Raju (1984) F of a quarter-elliptical corner crack in tension at angle theta [rad], a/c <= 1 (f_w the 1984 polynomial in lambda = (c/W) sqrt(a/t), W the plate width; grade C, OQ-FRC-01). */
+export function newmanRajuCornerF(aOverC: number, aOverT: number, cOverW: number, theta: number): number {
+  const m1 = 1.08 - 0.03 * aOverC;
+  const m2 = -0.44 + 1.06 / (0.3 + aOverC);
+  const m3 = -0.5 + 0.25 * aOverC + 14.8 * pow(1 - aOverC, 15);
+  const g1 = 1 + (0.08 + 0.4 * aOverT ** 2) * powInt(1 - Math.sin(theta), 3);
+  const g2 = 1 + (0.08 + 0.15 * aOverT ** 2) * powInt(1 - Math.cos(theta), 3);
+  const fTheta = pow(aOverC ** 2 * Math.cos(theta) ** 2 + Math.sin(theta) ** 2, 0.25);
+  const lambda = cOverW * Math.sqrt(aOverT);
+  const fW = 1 - 0.2 * lambda + 9.4 * lambda ** 2 - 19.4 * powInt(lambda, 3) + 27.1 * powInt(lambda, 4);
+  return (m1 + m2 * aOverT ** 2 + m3 * powInt(aOverT, 4)) * g1 * g2 * fTheta * fW;
+}
+
 /** Validity of the solution for `geometry` at its current size. */
 export function validityOf(geometry: SolvedGeometry): Validity {
   if (geometry.kind === 'center_through') {
@@ -126,12 +177,21 @@ export function validityOf(geometry: SolvedGeometry): Validity {
       source: 'single-edge crack in tension, long plate (Tada / Paris / Irwin)',
     };
   }
+  const inRange = surfaceProblemOf(geometry, geometry.a, geometry.c) === null;
+  if (geometry.site === 'corner')
+    return {
+      inRange,
+      limits: '0 < a/t < 1, 0.2 <= a/c <= 1, c/W < 0.5, 0 <= theta <= 90 deg (W = plate width, entered as b); a/c > 1 not built',
+      accuracy: 'Newman-Raju 1984 corner crack; transcription unconfirmed (grade C), indicative only',
+      source: 'Newman & Raju, NASA TM-85793 (1984), quarter-elliptical corner crack, remote tension',
+    };
+  const bending = geometry.loading === 'bending';
   return {
-    inRange: surfaceRangeProblem(geometry.a, geometry.c, geometry.t, geometry.b) === null,
-    limits: '0 < a/t < 1, 0.2 <= a/c <= 2, c/b < 0.5, 0 <= phi <= 180 deg (b = plate half-width)',
+    inRange,
+    limits: `0 < a/t < 1, 0.2 <= a/c <= ${bending ? 1 : 2}, c/b < 0.5, 0 <= phi <= 180 deg (b = plate half-width)${bending ? '; a/c > 1 bending (H) not built' : ''}`,
     accuracy:
       'Newman-Raju 1981: about 5 % of the 3D FE solutions for a/t <= 0.8 (not stated above 0.8: treat as less accurate); transcription unconfirmed (grade C), indicative only',
-    source: 'Newman & Raju, NASA TM-83200 / Eng. Fract. Mech. 15 (1981), semi-elliptical surface crack, remote tension',
+    source: `Newman & Raju, NASA TM-83200 / Eng. Fract. Mech. 15 (1981), semi-elliptical surface crack, remote ${bending ? 'bending (K = H F sigma_b sqrt(pi a / Q), sigma_b the outer-fibre stress)' : 'tension'}`,
   };
 }
 
@@ -140,17 +200,19 @@ export function betaOf(geometry: SolvedGeometry, phi = Math.PI / 2): number {
   if (geometry.kind === 'center_through') return secantBeta(geometry.a, geometry.W);
   if (geometry.kind === 'edge_through')
     return geometry.form === 'tada' ? tadaBeta(geometry.a, geometry.b) : polynomialBeta(geometry.a, geometry.b);
-  const aOverC = geometry.a / geometry.c;
-  return newmanRajuF(aOverC, geometry.a / geometry.t, geometry.c / geometry.b, phi) / Math.sqrt(newmanRajuQ(aOverC));
+  return surfaceBeta(geometry, geometry.a, geometry.c, phi);
 }
 
-/** beta at (a, c) along the front of a surface crack: Newman-Raju F / sqrt(Q) at `phi` [rad] (a/c must be in the validity range). */
-export const surfaceBeta = (
-  geometry: Extract<SolvedGeometry, { kind: 'surface_semi_elliptical' }>,
-  a: number,
-  c: number,
-  phi: number,
-): number => newmanRajuF(a / c, a / geometry.t, c / geometry.b, phi) / Math.sqrt(newmanRajuQ(a / c));
+/**
+ * beta at (a, c) along the front of a surface or corner crack at `phi` [rad] (a/c must be in the validity range).
+ * @invariant tension: F / sqrt(Q); bending: H F / sqrt(Q) (stress = outer-fibre bending stress); corner: corner F / sqrt(Q)
+ */
+export function surfaceBeta(geometry: Surface, a: number, c: number, phi: number): number {
+  const sqrtQ = Math.sqrt(newmanRajuQ(a / c));
+  if (geometry.site === 'corner') return newmanRajuCornerF(a / c, a / geometry.t, c / geometry.b, phi) / sqrtQ;
+  const tension = newmanRajuF(a / c, a / geometry.t, c / geometry.b, phi) / sqrtQ;
+  return geometry.loading === 'bending' ? tension * newmanRajuH(a / c, a / geometry.t, phi) : tension;
+}
 
 /** The same geometry with crack size `a` [m]. */
 export function withSize(geometry: SolvedGeometry, a: number): SolvedGeometry {

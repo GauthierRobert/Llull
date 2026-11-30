@@ -101,8 +101,8 @@ PHY-02 freezes them (OQ-FRC-02).
 export type CrackGeometry =
   | { kind: 'center_through'; a: Quantity; W: Quantity; t: Quantity }                  // a = half-length, W = full width
   | { kind: 'edge_through'; a: Quantity; b: Quantity; t: Quantity; form: 'tada' | 'polynomial' }
-  | { kind: 'surface_semi_elliptical'; a: Quantity; c: Quantity; t: Quantity; b: Quantity }   // b = half-width (Newman-Raju)
-  | { kind: 'corner_quarter_elliptical'; a: Quantity; c: Quantity; t: Quantity; b: Quantity }   // V1
+  | { kind: 'surface_semi_elliptical'; a: Quantity; c: Quantity; t: Quantity; b: Quantity; loading?: 'tension' | 'bending' }   // b = half-width (Newman-Raju)
+  | { kind: 'corner_quarter_elliptical'; a: Quantity; c: Quantity; t: Quantity; b: Quantity }   // b = plate WIDTH W (ENG-5: built, tension)
   | { kind: 'through_at_hole'; a: Quantity; r: Quantity; W: Quantity; t: Quantity; sides: 1 | 2 } // V1
   | { kind: 'fe_seam'; analysisId: string; entityId: string; front: readonly Vec3[]; planeNormal: Vec3 };  // V1
 export interface Crack {
@@ -172,7 +172,7 @@ As built (ENG-5): `ksolutions` is `fracture/kSolutions.ts`. Both aspect branches
 M2 = 0.2 (c/a)^4, M3 = −0.11 (c/a)^4, g = 1 + [0.1 + 0.35 (c/a)(a/t)²](1 − sin φ)², f_φ = [(c/a)² sin²φ + cos²φ]^¼, f_w as above (grade C, written from the
 implementer's knowledge like the a/c ≤ 1 terms; NTRS still unreachable). Published validity enforced by named refusals: 0 < a/t < 1, 0.2 ≤ a/c ≤ 2, c/b < 0.5 (b = plate
 HALF-width), φ ∈ [0°, 180°]; `define_crack` / `update_crack` / `stress_intensity` refuse with `FRC_CRACK_INVALID` (message names each violated ratio), `phiDeg` outside [0, 180]
-with `FRC_PARAMS_INVALID`. `stress_intensity` returns `front[]` (K every 15° from the surface point to 180°). Tension only: bending and corner / hole cracks are not built.
+with `FRC_PARAMS_INVALID`. `stress_intensity` returns `front[]` (K every 15° from the surface point to 180°). Bending and corner cracks: see "ENG-5 bending and corner" below; hole cracks are not built.
 No a/c < 0.2 extrapolation (the paper's a/c → 0 edge-crack-like limit is outside the fitted range and is refused, not approximated).
 Checks that do not need the paper text (`tests/unit/cae/fracture/newmanRaju.test.ts`): Q against the exact ellipse integral E(k)² to 0.15 % over a/c 0.2…2 (the paper quotes 0.13 %);
 the two branches of F join at a/c = 1 to < 0.5 % for all φ and a/t; limits F(a/c = 1, a/t = 0, φ = 90°) = 1.04 and the surface-point ratio g(0) = 1.1. The tabulated values of the paper
@@ -249,7 +249,7 @@ As built (ENG-5), retardation and surface growth:
 
 - `retardation` of a case is absent (none, the byte-identical default path) or `{ kind: 'wheeler', exponent m > 0, source, plasticZone: 'plane_stress' | 'plane_strain' }`; neither the exponent
   nor the plastic-zone choice has a default (`FRC_RETARDATION_INVALID` for a missing / blank source, exponent ≤ 0, no Fty on the record, `rainflow_blocks` (the load order is lost) or a surface crack).
-  Willenborg / generalized Willenborg are not built.
+  `{ kind: 'willenborg', source, plasticZone, shutOffRatio? }` is the second model (below); the same refusals apply (the `source` documents the model and shut-off choice).
 - Wheeler (`retardation.ts`): the block cycles are applied in their stored order. r_p,i = K_max,i² / (α π F_ty²), α = 1 (plane stress) or 3 (plane strain), Fty from the record. The envelope
   a_ol + r_p,ol is the largest a + r_p reached so far (starts at aInitial); a cycle at size a with a + r_p,i < envelope grows at C_p · (da/dN), C_p = (r_p,i / (envelope − a))^m, else at the plain rate.
   Substeps are limited by da ≤ maxDaOverA · a (and a fraction of the remaining zone distance while retarded); explicit first order, so the error scales with maxDaOverA. Once the per-cycle factors of two
@@ -381,3 +381,21 @@ transport progress), AF-42 (`--dry-run`).
 Repository paths: `packages/core/src/model/types.ts`, `packages/core/src/plugins/plugin.ts`, `packages/mcp/src/toolsets.ts`,
 `docs/aerospace/05-fea-cae-handoff/TECHNICAL_SPEC.md`, `docs/physics/07-fatigue/TECHNICAL_SPEC.md`,
 `docs/aerospace/09-plm-configuration-traceability/TECHNICAL_SPEC.md`.
+
+As built (ENG-5, Willenborg and bending / corner cracks):
+
+- Willenborg (`retardation.ts`, same cycle-by-cycle driver, zone and envelope as Wheeler; opt-in `retardation.kind = 'willenborg'`). Sources: Willenborg, Engle & Wood (1971, AFFDL-TR-71-1) effective-stress model; Gallagher & Hughes (1974, AFFDL-TR-74-28) generalized form with
+  the shut-off overload ratio. Inside the overload zone (`a + r_p,i < a_ol + r_p,ol`) `K_req = K_ol sqrt((a_ol + r_p,ol - a) / r_p,ol)`, `K_red = phi (K_req - K_max,i)+`, `K_max,eff = K_max - K_red`, `K_min,eff = max(K_min - K_red, 0)`,
+  `da/dN = f(K_max,eff - K_min,eff, R_eff = K_min,eff / K_max,eff)` with the case growth law; `K_max,eff <= 0` gives no growth. Plain Willenborg: `phi = 1` (named assumption: the shut-off overload ratio is then 2 at the overload size).
+  Generalized: `phi = (1 - DeltaK_th / K_max) / (R_so - 1)`, `shutOffRatio` R_so > 1 (given with its source, no default; DeltaK_th from the Paris / NASGRO threshold, 0 for other laws), so an overload of ratio R_so arrests growth.
+  Assumptions: r_p uses the same alpha as Wheeler (1 plane stress, 3 plane strain; Willenborg's original zone is the alpha = 1 form); with an R-independent law (Paris) the effect comes only from the clipped `K_min,eff` (R = 0 cycles). A fully arrested crack ends as `runout` (1e8 cycles) at the overload size.
+  Validation (`willenborg.test.ts`): 1.6x overload then 0-100 MPa: life to 8 mm equals the independent Simpson integral of `da / (C K_max,eff^m)` to 0.5 %; a 2x overload (plain) and R_so = 1.6 at 1.6x stop growth; R_so = 2 equals plain; larger R_so retards less.
+  No published numeric Willenborg example was reachable offline; no claim of agreement with a published test.
+- Bending (`loading: 'bending'` on a surface crack; stress history = outer-fibre bending stress): `K = H F sigma_b sqrt(pi a / Q)`, `H = H1 + (H2 - H1) sin^p phi`, `p = 0.2 + a/c + 0.6 a/t`, `H1 = 1 - 0.34 a/t - 0.11 (a/c)(a/t)`,
+  `H2 = 1 + G1 a/t + G2 (a/t)^2`, `G1 = -1.22 - 0.12 a/c`, `G2 = 0.55 - 1.05 (a/c)^0.75 + 0.47 (a/c)^1.5` (a/c <= 1 branch only; the a/c > 1 H terms are not transcribed, so bending refuses a/c > 1 with `FRC_CRACK_INVALID`).
+  H2 goes negative for deep cracks (a/c = 1, a/t = 0.8: -0.091): `stress_intensity` then reports K < 0 with the item `FRC_K_NEGATIVE_CRACK_CLOSED` (the equation does not cover crack-face contact).
+- Corner crack (`corner_quarter_elliptical`, tension, `b` = plate width W): Q as the surface crack; `F = (M1 + M2 (a/t)^2 + M3 (a/t)^4) g1 g2 f_theta f_w`, `M1 = 1.08 - 0.03 a/c`, `M2 = -0.44 + 1.06 / (0.3 + a/c)`,
+  `M3 = -0.5 + 0.25 a/c + 14.8 (1 - a/c)^15`, `g1 = 1 + [0.08 + 0.4 (a/t)^2](1 - sin theta)^3`, `g2 = 1 + [0.08 + 0.15 (a/t)^2](1 - cos theta)^3`, `f_theta` as `f_phi`, `f_w = 1 - 0.2 L + 9.4 L^2 - 19.4 L^3 + 27.1 L^4` with `L = (c / W) sqrt(a/t)` (Newman-Raju 1984 polynomial, not the centre-crack secant); theta in [0, 90 deg]
+  (`stress_intensity` front every 15 deg to 90); 0.2 <= a/c <= 1, c/W < 0.5 (a/c > 1 branch not transcribed; corner bending not built). Both reuse the surface 2-DOF growth path (`surfaceGrowth.ts`: solved geometry is the surface kind with `loading` / `site`).
+- NR table check: NTRS (ntrs.nasa.gov, TM-83200 / TM-85793) is blocked by the cloud container's egress policy (HTTP 403 on CONNECT), so the published F / H tables could NOT be compared. All Newman-Raju formulas (tension, bending H, corner) stay grade C,
+  written from the implementer's knowledge, and `FRC_K_SOLUTION_UNCONFIRMED` stays on every surface / corner result. Tests check limits and internal consistency only (`bendingCorner.test.ts`) plus the pinned corner `f_w` ratio. OQ-FRC-01 remains open.

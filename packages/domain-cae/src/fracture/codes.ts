@@ -9,16 +9,16 @@ export interface Refusal {
 
 const REMEDIATION: Readonly<Record<string, string>> = {
   FRC_CRACK_INVALID:
-    'give lengths > 0 in a length unit with a < W/2 (centre), a < b (edge), a < t, 0.2 <= a/c <= 2 and c/b < 0.5 (surface)',
+    'give lengths > 0 in a length unit with a < W/2 (centre), a < b (edge), a < t, 0.2 <= a/c <= 2 (bending and corner: <= 1) and c/b < 0.5 (surface, corner)',
   FRC_CRACK_NOT_FOUND: 'define the crack with define_crack',
   FRC_CRACK_IN_USE: 'delete the crack-growth case that uses it first',
   FRC_CASE_NOT_FOUND: 'create the case with create_crack_growth_case',
   FRC_CASE_INVALID: 'check histories (stress kind), aInitial (> 0, < the K-solution limit) and the optional sizes',
   FRC_K_SOLUTION_OUT_OF_RANGE: 'the crack size is outside the validity of the K solution: use another geometry or an FE K',
   FRC_K_SOLUTION_UNCONFIRMED:
-    'surface-crack K (Newman-Raju) is indicative only until OQ-FRC-01 is closed by a human check against the paper',
+    'surface / corner-crack K (Newman-Raju; tension, bending H, corner) is indicative only until OQ-FRC-01 is closed by a human check against the paper',
   FRC_RETARDATION_INVALID:
-    'retardation needs { kind: wheeler, exponent > 0, source (non-empty), plasticZone }, a Fty on the material record, cycle_by_cycle sequence and a through crack',
+    'retardation needs { kind: wheeler, exponent > 0, source (non-empty), plasticZone } or { kind: willenborg, source, plasticZone, shutOffRatio? > 1 }, a Fty on the material record, cycle_by_cycle sequence and a through crack',
   FRC_SURFACE_INTERVAL_UNSUPPORTED:
     'a surface crack has no single detectable size: use compute_crack_growth from a given (aInitial, cInitial)',
   FRC_MODEL_MISSING:

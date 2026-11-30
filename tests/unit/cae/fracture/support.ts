@@ -59,3 +59,16 @@ export function build(options: BuildOptions = {}): Built {
     caseId: created.affected[0] ?? '',
   };
 }
+
+/** Durability slice with a Willenborg case plus a bending surface crack and a corner crack (ENG-5 fuzz / validation seed). */
+export function durabilityRetardationDoc(): CadDocument {
+  const base = build({ extra: { retardation: { kind: 'willenborg', source: 'seed', plasticZone: 'plane_stress', shutOffRatio: 2.5 } } });
+  const surface = execute(base.doc, 'define_crack', {
+    name: 'bending',
+    geometry: { kind: 'surface_semi_elliptical', a: mm(3), c: mm(6), t: mm(10), b: mm(50), loading: 'bending' },
+  });
+  return execute(surface.document, 'define_crack', {
+    name: 'corner',
+    geometry: { kind: 'corner_quarter_elliptical', a: mm(3), c: mm(6), t: mm(10), b: mm(100) },
+  }).document;
+}
