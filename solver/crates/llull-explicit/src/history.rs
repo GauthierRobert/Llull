@@ -517,3 +517,17 @@ pub fn check(request: &Request, model: &Model) -> Result<(), String> {
     }
     Ok(())
 }
+/// The contacts a time-history request records, ascending: only those keep per-contact force entries.
+pub(crate) fn recorded_contacts(model: &Model) -> Vec<usize> {
+    let mut contacts: Vec<usize> = model
+        .histories
+        .iter()
+        .filter_map(|request| match request.target {
+            crate::history::Target::Contact(contact) => Some(contact),
+            _ => None,
+        })
+        .collect();
+    contacts.sort_unstable();
+    contacts.dedup();
+    contacts
+}

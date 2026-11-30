@@ -10,6 +10,7 @@
 
 pub mod bwc;
 pub mod contact;
+mod contact_edge;
 #[cfg(feature = "gpu")]
 pub mod gpu;
 #[cfg(feature = "gpu")]

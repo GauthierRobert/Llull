@@ -749,6 +749,16 @@ behaviour, not a contact-algorithm requirement) and shell thickness change ([E2]
 change option is flagged in the input"); both are options for a later physics-19 row. The OpenCourant / Radioss hand-off (PHY-19 M2–M4) is
 the alternative path of RS1, outside RS-8.
 
+**Built later (RS-PHY19, both opt-in job flags, default false, CPU path; a GPU request falls back with `EXP_GPU_FALLBACK`):**
+`shellThicknessChange`: `t^{n+1} = t^n exp(dt · mean_z d̂zz)`, `d̂zz` the plane-stress through-thickness rate of each point (`−ν/(1−ν)(d̂xx + d̂yy)`
+elastic; when the point yields, the converged plane-stress secant root (σzz = 0 after the return mapping, elastic part included;
+`−(d̂xx + d̂yy)` is its upper bracket; the secant stops after 10 iterations or at 1e-4 relative)), used by the shell internal force and the contact half thickness; mass is kept.
+`shellRoundedEdges`: a free shell edge (shared with no other shell) contacts as a half cylinder of radius `t/2 + slave half thickness`, force
+radial from the nearest edge point, joining the flat slab continuously at the segment boundary. [E2] §29.8.2 / §29.8.3 give the flag and the
+behaviour but no formulas: both models are llull's. Mass and rotary inertia stay at their initial values; t is capped at 2 t0. The flags are job-level
+only (not yet in `set_explicit_controls` / `explicitJobFiles`), and `Outcome.shell_thickness` is not written to any job output yet. Free edges are
+fixed at start-up: they are not recomputed when a neighbour shell erodes.
+
 **Verification:**
 
 | Case | Closed form / reference | Measured | Asserted |

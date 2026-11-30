@@ -76,6 +76,8 @@ pub struct Outcome {
     pub velocities: Vec<f64>,
     /// Requested time histories (history.rs), empty without a request.
     pub histories: Vec<Series>,
+    /// Final thickness per shell (changes with `shell_thickness_change`).
+    pub shell_thickness: Vec<f64>,
 }
 
 /// One element's constant data.
@@ -304,21 +306,6 @@ pub(crate) fn impose(model: &Model, v_new: &mut [f64], v_half: &[f64], x: &[f64]
     work
 }
 
-/// The contacts a time-history request records, ascending: only those keep per-contact force entries.
-fn recorded_contacts(model: &Model) -> Vec<usize> {
-    let mut contacts: Vec<usize> = model
-        .histories
-        .iter()
-        .filter_map(|request| match request.target {
-            crate::history::Target::Contact(contact) => Some(contact),
-            _ => None,
-        })
-        .collect();
-    contacts.sort_unstable();
-    contacts.dedup();
-    contacts
-}
-
 /// Integrates `model` to its end time. `progress` is called once per cycle.
 pub fn run(model: &Model, progress: &mut impl FnMut(Progress)) -> Result<Outcome, String> {
     let controls = &model.controls;
@@ -348,7 +335,7 @@ pub fn run(model: &Model, progress: &mut impl FnMut(Progress)) -> Result<Outcome
     let mut contact_energy = 0.0;
     let volumes: Vec<f64> = elements.iter().map(|element| kinematics(&element.nodes, &x).1).collect();
     let mut contacts = Contacts::new(model, &x, &volumes);
-    let tracked_contacts = recorded_contacts(model);
+    let tracked_contacts = crate::history::recorded_contacts(model);
     if let Some(set) = contacts.as_mut() {
         set.track_forces(&tracked_contacts);
     }
@@ -506,6 +493,11 @@ pub fn run(model: &Model, progress: &mut impl FnMut(Progress)) -> Result<Outcome
             internal += cycle.internal_work;
             hourglass += cycle.hourglass_work;
             element_dt = element_dt.min(cycle.dt);
+            if model.shell_thickness_change {
+                if let Some(contact_set) = contacts.as_mut() {
+                    contact_set.set_shell_thickness(&set.thickness);
+                }
+            }
         }
         time += dt;
         dt_prev = dt;
@@ -557,6 +549,7 @@ pub fn run(model: &Model, progress: &mut impl FnMut(Progress)) -> Result<Outcome
         coordinates: x,
         velocities: v_half,
         histories: recorder.map(Recorder::finish).unwrap_or_default(),
+        shell_thickness: shells.as_ref().map_or_else(Vec::new, |set| set.thickness.clone()),
     })
 }
 
