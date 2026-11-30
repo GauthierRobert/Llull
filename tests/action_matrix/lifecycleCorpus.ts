@@ -19,6 +19,7 @@ import { execute } from '@core/commands/registry';
 import { icosphere, docWithMeshes } from '../helpers/meshFixtures';
 import { SLICE_SEEDS } from '../helpers/pluginSliceSeeds';
 import { contextWith, quadSphere, stubQuadEngine } from '../helpers/quadFixtures';
+import { shellContactModel } from '../unit/cae/explicit/support';
 import { loadDesigns } from './corpus';
 import { buildDesign } from './matrixRunner';
 import type { Design } from './types';
@@ -128,6 +129,27 @@ function fitToMeshDesign(): LifecycleDesign {
   };
 }
 
+/** A shell-part history, then set_explicit_shell false (refused while the history records a shell-only quantity): the slice stays loadable. */
+function shellHistoryThenUnshellDesign(): LifecycleDesign {
+  return {
+    id: 'seed/explicit_shell_history_unshell',
+    commands: new Set(['add_time_history', 'set_explicit_shell']),
+    size: 0,
+    build: () => {
+      const model = shellContactModel();
+      const added = execute(model.shelled, 'add_time_history', {
+        analysisId: model.analysisId,
+        name: 'plate',
+        kind: 'part',
+        partId: model.plateId,
+        quantities: ['von_mises_max', 'membrane_resultant_max'],
+      });
+      return execute(added.document, 'set_explicit_shell', { analysisId: model.analysisId, entityId: model.plateId, shell: false })
+        .document;
+    },
+  };
+}
+
 /** Every lifecycle design, in a stable order. */
 export function lifecycleDesigns(): LifecycleDesign[] {
   const extra = Object.entries(EXTRA_SETS).flatMap(([set, plans]) =>
@@ -147,7 +169,7 @@ export function lifecycleDesigns(): LifecycleDesign[] {
     };
     return [design];
   });
-  return [...loadDesigns().map(planDesign), ...extra, ...seeds, quadRemeshDesign(), fitToMeshDesign()];
+  return [...loadDesigns().map(planDesign), ...extra, ...seeds, quadRemeshDesign(), fitToMeshDesign(), shellHistoryThenUnshellDesign()];
 }
 
 /** Plugins with a document extension and at least one command that no design exercises (a plugin without commands has no way to create its slice). */

@@ -34,8 +34,8 @@
 //!   `initialTemperature` (K; default: each Johnson–Cook material at its transition temperature), `shellWarping` (Belytschko–Wong–Chiang
 //!   shell: warping projection, fiber coupling and edge shear, default true), `imposedMotions`
 //!   `[{ "nodes": [..], "dof": 0..2, "kind": "velocity" | "displacement", "curve": [[t s, value], …] }]`.
-//! - Optional: `timeHistories` `[{ "name", "kind": "node" | "part" | "rigid_wall", "nodes": [..] (node), "part": u32 (part), "wall": index
-//!   into walls (rigid_wall), "quantities": [..], "interval": s }]` (history.rs: quantities per kind; `interval` default = historyInterval).
+//! - Optional: `timeHistories` `[{ "name", "kind": "node" | "part" | "rigid_wall" | "contact", "nodes": [..] (node), "part": u32 (part, solid
+//!   or shell), "wall": index into walls (rigid_wall), "contact": index into contacts (contact), "quantities": [..], "interval": s }]` (history.rs: quantities per kind; `interval` default = historyInterval).
 //! - `device`: `cpu` (default, deterministic Rust path) | `gpu` | `auto`. Without the GPU kernels (feature) or an f64 adapter a GPU
 //!   request runs the CPU twin and reports the warning `EXP_GPU_FALLBACK`; contacts, fixed DOFs and shells run on the GPU path (contact
 //!   and shells as its deterministic host part, `gpu.rs`).

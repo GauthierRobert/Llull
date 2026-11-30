@@ -6,7 +6,9 @@ import { historyUnit, type JobTimeHistory } from './historyJob';
 
 interface Units {
   readonly length: string;
+  readonly stress: string;
   readonly energy: string;
+  readonly force: string;
 }
 
 const isNumbers = (value: unknown): value is number[] =>

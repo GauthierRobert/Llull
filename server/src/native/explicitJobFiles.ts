@@ -80,12 +80,13 @@ export function explicitJobFiles(job: ExplicitJob, device: ExplicitDevice): Reco
       : {}),
     ...(job.timeHistories.length > 0
       ? {
-          timeHistories: job.timeHistories.map(({ name, kind, nodes, part, wall, quantities, interval }) => ({
+          timeHistories: job.timeHistories.map(({ name, kind, nodes, part, wall, contact, quantities, interval }) => ({
             name,
             kind,
             ...(nodes !== undefined ? { nodes } : {}),
             ...(part !== undefined ? { part } : {}),
             ...(wall !== undefined ? { wall } : {}),
+            ...(contact !== undefined ? { contact } : {}),
             quantities,
             ...(interval !== undefined ? { interval } : {}),
           })),

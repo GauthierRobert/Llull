@@ -1,6 +1,7 @@
 /** delete_analysis_item: removes one set-up record (constraint, load, probe, thermal BC / contact / limit / amplitude, explicit contact / motion / wall) of an analysis by id. */
 
 import type { AnalysisCase } from '@core/model/analysis';
+import type { ExplicitSpec, ExplicitTimeHistory } from '@core/model/explicit';
 import type { CadDocument } from '@core/model/types';
 import { defineCommand, z } from '@core/commands/schema';
 import { changed } from '@core/commands/noop';
@@ -95,6 +96,19 @@ const thermalItems: Remover = (doc, analysisCase, id) => {
   return isProblem(found) ? null : thermalRemove(doc, found, id);
 };
 
+/** The time histories of `spec` that satisfy `keep` (nothing to patch when the case records none). */
+const keepHistories = (
+  spec: ExplicitSpec,
+  keep: (history: ExplicitTimeHistory) => boolean,
+): Pick<ExplicitSpec, 'timeHistories' | 'timeHistoryOrder'> => {
+  if (spec.timeHistories === undefined) return {};
+  const kept = Object.entries(spec.timeHistories).filter(([, history]) => keep(history));
+  return {
+    timeHistories: Object.fromEntries(kept),
+    timeHistoryOrder: (spec.timeHistoryOrder ?? []).filter((other) => kept.some(([key]) => key === other)),
+  };
+};
+
 const explicitItems: Remover = (doc, analysisCase, id) => {
   const found = explicitCase(doc, analysisCase.id);
   if ('code' in found || found.spec === undefined) return null;
@@ -106,6 +120,7 @@ const explicitItems: Remover = (doc, analysisCase, id) => {
         ...spec,
         contacts: without(spec.contacts, id),
         contactOrder: (spec.contactOrder ?? []).filter((other) => other !== id),
+        ...keepHistories(spec, (history) => history.contactId !== id),
       }),
       'explicit contact',
       id,
@@ -137,18 +152,12 @@ const explicitItems: Remover = (doc, analysisCase, id) => {
       [analysisId],
     );
   if (!Object.hasOwn(spec.rigidWalls, id)) return null;
-  const keptHistories = Object.entries(spec.timeHistories ?? {}).filter(([, history]) => history.wallId !== id);
   return done(
     withSpec(doc, found.analysisCase, {
       ...spec,
       rigidWalls: without(spec.rigidWalls, id),
       rigidWallOrder: spec.rigidWallOrder.filter((other) => other !== id),
-      ...(spec.timeHistories === undefined
-        ? {}
-        : {
-            timeHistories: Object.fromEntries(keptHistories),
-            timeHistoryOrder: (spec.timeHistoryOrder ?? []).filter((other) => keptHistories.some(([key]) => key === other)),
-          }),
+      ...keepHistories(spec, (history) => history.wallId !== id),
     }),
     'rigid wall',
     id,
@@ -169,7 +178,7 @@ export const deleteAnalysisItem = defineCommand({
   description:
     'Remove one set-up record from an analysis by its id: a constraint (fc-), load (fl-), result probe (pr-), thermal BC (tb-), thermal contact (tc-), ' +
     'temperature limit (tl-, also drops its dispositions), thermal amplitude (am-, refused while a thermal BC uses it), explicit contact (ct-), ' +
-    'imposed motion (im-), time history (th-) or rigid wall (rw-). Removing a rigid wall also drops the rigid-wall time histories that name it. The id is affected[0] of the add_* / define_* command that created it (affected[1] for explicit ' +
+    'imposed motion (im-), time history (th-) or rigid wall (rw-). Removing a rigid wall or an explicit contact also drops the time histories that name it. The id is affected[0] of the add_* / define_* command that created it (affected[1] for explicit ' +
     'records). Results become stale; the recorded mesh stays. To remove the whole analysis use delete_analysis.',
   annotations: { destructive: true },
   params: z.object({

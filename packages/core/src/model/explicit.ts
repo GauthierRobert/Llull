@@ -75,16 +75,20 @@ export interface ExplicitContact {
   readonly penaltyScale: NamedValue;
 }
 
-/** Quantities a time history records, per kind (the Radioss /TH/NODE, /TH/PART and /TH/RWALL families). */
+/** Part quantities of a part meshed as shells only: fibre extremes and the larger principal resultants over its shells. */
+export const SHELL_PART_QUANTITIES = ['von_mises_max', 'plastic_strain_max', 'membrane_resultant_max', 'bending_moment_max'] as const;
+
+/** Quantities a time history records, per kind (the Radioss /TH/NODE, /TH/PART and /TH/RWALL families, and per-contact series). */
 export const TIME_HISTORY_QUANTITIES = {
   node: ['displacement', 'velocity', 'acceleration'],
-  part: ['internal_energy', 'kinetic_energy', 'momentum', 'mass'],
+  part: ['internal_energy', 'kinetic_energy', 'momentum', 'mass', ...SHELL_PART_QUANTITIES],
   rigid_wall: ['normal_force', 'normal_impulse', 'energy'],
+  contact: ['normal_force', 'normal_impulse', 'energy'],
 } as const;
 
 export type ExplicitTimeHistoryKind = keyof typeof TIME_HISTORY_QUANTITIES;
 
-/** Requested time history (TR-EXP-10 /TH/*): nodes, a part or a rigid wall, written at its own interval or the case history interval. */
+/** Requested time history (TR-EXP-10 /TH/*): nodes, a part, a rigid wall or a contact, written at its own interval or the case history interval. */
 export interface ExplicitTimeHistory {
   readonly name: string;
   readonly kind: ExplicitTimeHistoryKind;
@@ -92,6 +96,8 @@ export interface ExplicitTimeHistory {
   readonly target?: ExplicitMotionTarget;
   /** rigid_wall: id `rw-<step>.<k>` of a wall of the case. */
   readonly wallId?: string;
+  /** contact: id `ct-<step>.<k>` of a contact of the case. */
+  readonly contactId?: string;
   /** Subset of `TIME_HISTORY_QUANTITIES[kind]`, in request order, no repeats. */
   readonly quantities: readonly string[];
   /** Seconds; absent = the case `historyIntervalS`. */
