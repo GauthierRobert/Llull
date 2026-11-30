@@ -63,7 +63,7 @@ Decision [RS1](../../decisions/RS1-native-compute.md) step **RS-6** (medium for 
 assemblies the `find_contacts` **broad phase** can run on the shared Rust crate `llull-bvh` (`llull-compute geomq`, Rust CPU,
 deterministic build), reached through the same injected batch port as PHY-21 (`GeometryQueryEngine`, PHY-21 TR-FPR-19). Only
 candidate pairs come back. Unchanged: the TS sort-and-sweep stays the default and the reference; the exact phase stays OCC
-(§5.2); closed forms stay TS; nothing in `packages/*` imports native code. Planned check: VC-COR-17.
+(§5.2); closed forms stay TS; nothing in `packages/*` imports native code. Check: VC-COR-17 (`server/tests/findContactsNative.test.ts`); the broad phase is the injected `ctx.spatialIndex` BVH (`contactPairs`), the TS `tsSpatialIndex` build is the reference.
 
 ## 3. Data model
 
@@ -289,7 +289,7 @@ AF-41/42: offline; mutating commands pure (dry-run).
 | `find_contacts` 1,000 unrotated boxes (closed form) | ≤ 2 s (sweep and prune) |
 | `find_contacts` 200 exact OCC solids, ~400 candidate pairs | ≤ 30 s, cached by recipeKey pair |
 | `check_material_compatibility` on 10⁴ fastener stacks (stack contacts, no geometry) | ≤ 1 s |
-| `find_contacts` broad phase, model-scale assembly on `llull-bvh` (RS1) | size and wall time TBD — measure (VC-COR-17) |
+| `find_contacts` broad phase, model-scale assembly on `llull-bvh` (RS1) | measured (VC-COR-17, 4-core 2.3 GHz Xeon, loaded, debug-profile `llull-compute` with an optimised `llull-bvh`): 100,000 boxes, 49,864 candidate pairs, `find_contacts` 1.8 s TS BVH vs 2.8 s native (the job-folder file round trip dominates: the TS BVH build answers faster at every size measured, so the port keeps its `NATIVE_MIN_BOXES` threshold) |
 
 ## 9. Test strategy
 
