@@ -85,6 +85,14 @@ export interface DamageToleranceFactors {
   readonly marginalBand?: number;
 }
 
+/** Load-sequence retardation of a growth case (absent = none): Wheeler with a sourced exponent and the plastic-zone constraint. */
+interface CrackGrowthRetardation {
+  readonly kind: 'wheeler';
+  readonly exponent: number;
+  readonly source: string;
+  readonly plasticZone: 'plane_stress' | 'plane_strain';
+}
+
 export interface CrackGrowthCase {
   readonly id: string;
   readonly name: string;
@@ -93,7 +101,13 @@ export interface CrackGrowthCase {
   readonly histories: ReadonlyArray<{ readonly historyId: string; readonly scale: number }>;
   readonly sequence: 'cycle_by_cycle' | 'rainflow_blocks';
   readonly integration: { readonly maxDaOverA: number };
-  readonly growth: { readonly aInitial: Quantity; readonly aDetectable?: Quantity | undefined; readonly aTarget?: Quantity | undefined };
+  readonly growth: {
+    readonly aInitial: Quantity;
+    readonly aDetectable?: Quantity | undefined;
+    readonly aTarget?: Quantity | undefined;
+    readonly cInitial?: Quantity | undefined;
+  };
+  readonly retardation?: CrackGrowthRetardation | undefined;
   readonly residualStrengthStress?: Quantity;
   readonly factors: DamageToleranceFactors;
 }

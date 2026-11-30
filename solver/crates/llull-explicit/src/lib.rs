@@ -16,6 +16,7 @@ pub mod gpu;
 mod gpu_tables;
 pub mod hex8;
 pub mod history;
+pub mod history_element;
 pub mod job;
 pub mod material;
 pub mod model;

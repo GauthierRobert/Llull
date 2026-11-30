@@ -10,7 +10,7 @@ import { countCycles, reversalsOf, type Cycle } from '../fatigue/rainflow';
 import { strengthMpa } from '../fatigue/curves';
 import { crackOf, historyOf } from '../fatigue/store';
 import { growthRate, rateModelOf, type RateModel } from './growthLaws';
-import { solvedGeometry, type SolvedGeometry } from './kSolutions';
+import { solvedGeometry, surfaceRangeProblem, type SolvedGeometry } from './kSolutions';
 import { maxOf } from '@lib/arrayExtrema';
 
 export interface Failure {
@@ -23,10 +23,16 @@ export const isFailure = (value: unknown): value is Failure =>
   typeof value === 'object' && value !== null && 'code' in value && 'message' in value && !Array.isArray(value);
 
 /** One cycle of the block: peak stress, effective (tensile part of the) minimum stress [MPa], repetitions per block. */
-interface BlockCycle {
+export interface BlockCycle {
   readonly sMax: number;
   readonly sMin: number;
   readonly count: number;
+}
+
+/** Wheeler retardation in SI: shaping exponent and the plastic-zone constraint alpha (1 plane stress, 3 plane strain). */
+export interface WheelerSetup {
+  readonly exponent: number;
+  readonly alpha: number;
 }
 
 export interface GrowthSetup {
@@ -42,6 +48,9 @@ export interface GrowthSetup {
   /** Largest cycle peak stress of the block [MPa]. */
   readonly sigmaPeak: number;
   readonly a0: number;
+  /** Initial half surface length [m] of a surface crack, else null. */
+  readonly c0: number | null;
+  readonly wheeler: WheelerSetup | null;
   readonly aDetectable: number | null;
   readonly aTarget: number | null;
   readonly residualStress: number | null;
@@ -128,6 +137,22 @@ function blockOf(doc: CadDocument, growthCase: CrackGrowthCase): BlockCycle[] | 
     : block;
 }
 
+/** Wheeler constants of the case, null without retardation, or the named refusal (FRC_RETARDATION_INVALID). */
+function wheelerOf(growthCase: CrackGrowthCase, geometry: SolvedGeometry, fty: number | null): WheelerSetup | null | Failure {
+  const input = growthCase.retardation;
+  if (input === undefined) return null;
+  const refuse = (message: string): Failure => ({ code: 'FRC_RETARDATION_INVALID', message, ids: [growthCase.id] });
+  if (input.kind !== 'wheeler') return refuse('only kind wheeler is built');
+  if (!(Number.isFinite(input.exponent) && input.exponent > 0)) return refuse('the Wheeler exponent must be a number > 0 (no default)');
+  if (input.source.trim() === '') return refuse('the Wheeler exponent needs a source (test data, handbook, company rule); no default');
+  if (growthCase.sequence !== 'cycle_by_cycle')
+    return refuse('retardation needs sequence cycle_by_cycle (rainflow counting discards the load order)');
+  if (geometry.kind === 'surface_semi_elliptical')
+    return refuse('retardation is built for through cracks (centre, edge), not surface cracks');
+  if (fty === null) return refuse('the plastic-zone size needs the yield strength Fty on the material record (set_material_property Fty)');
+  return { exponent: input.exponent, alpha: input.plasticZone === 'plane_stress' ? 1 : 3 };
+}
+
 /**
  * Everything a growth integration needs for `growthCase`.
  * @failure missing crack / model / history, unsupported units, bad sizes -> a Failure with its FRC_* code
@@ -137,12 +162,6 @@ export function resolveGrowth(doc: CadDocument, growthCase: CrackGrowthCase): Gr
   if (crack === undefined) return { code: 'FRC_CRACK_NOT_FOUND', message: `no crack '${growthCase.crackId}'`, ids: [growthCase.crackId] };
   const geometry = solvedGeometry(crack.geometry);
   if (typeof geometry === 'string') return { code: 'FRC_CRACK_INVALID', message: geometry, ids: [crack.id] };
-  if (geometry.kind === 'surface_semi_elliptical')
-    return {
-      code: 'FRC_K_SOLUTION_UNCONFIRMED',
-      message: 'growth integration supports through cracks (centre, edge); the Newman-Raju surface solution is unconfirmed',
-      ids: [crack.id],
-    };
   const { recordId, growthModelId, toughnessModelId } = growthCase.material;
   const growth = lookup(doc, recordId, growthModelId);
   const toughness = lookup(doc, recordId, toughnessModelId);
@@ -178,18 +197,37 @@ export function resolveGrowth(doc: CadDocument, growthCase: CrackGrowthCase): Gr
       message: 'aDetectable / aTarget must be lengths > 0 and residualStrengthStress a stress > 0',
       ids: [growthCase.id],
     };
+  let c0: number | null = null;
+  let sized: SolvedGeometry = geometry;
+  if (geometry.kind === 'surface_semi_elliptical') {
+    c0 = growthCase.growth.cInitial === undefined ? null : metres(growthCase.growth.cInitial);
+    if (c0 === null || !(c0 > 0))
+      return {
+        code: 'FRC_CASE_INVALID',
+        message: 'a surface crack needs growth.cInitial (half surface length) > 0 as a length',
+        ids: [growthCase.id],
+      };
+    const problem = surfaceRangeProblem(a0, c0, geometry.t, geometry.b);
+    if (problem !== null) return { code: 'FRC_K_SOLUTION_OUT_OF_RANGE', message: `initial size: ${problem}`, ids: [crack.id] };
+    sized = { ...geometry, a: a0, c: c0 };
+  }
+  const fty = strengthMpa(doc, recordId, 'Fty');
+  const wheeler = wheelerOf(growthCase, sized, fty);
+  if (isFailure(wheeler)) return wheeler;
   const sigmaPeak = maxOf(block.map((cycle) => cycle.sMax));
   return {
     crack,
-    geometry,
+    geometry: sized,
     model,
     modelKind: law.kind,
     kc,
-    fty: strengthMpa(doc, recordId, 'Fty'),
+    fty,
     block,
     cyclesPerBlock: block.reduce((sum, cycle) => sum + cycle.count, 0),
     sigmaPeak,
     a0,
+    c0,
+    wheeler,
     aDetectable,
     aTarget,
     residualStress: residual === null || isUnitFailure(residual) ? null : residual.value,

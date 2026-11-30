@@ -11,6 +11,21 @@ interface Units {
   readonly force: string;
 }
 
+/** Most numbers per time of one series: 16 listed shells x (5 thickness points + 2 skins). */
+const MAX_HISTORY_COMPONENTS = 128;
+
+/** Numbers per time a series of `request` must carry: an element request lists shells (3, 3, points + 2, points each), vectors have 3, the rest 1. */
+function expectedWidth(request: JobTimeHistory, quantity: string): number {
+  if (request.kind !== 'element') return ['displacement', 'velocity', 'acceleration', 'momentum'].includes(quantity) ? 3 : 1;
+  const { points, elements } = request;
+  return points === undefined || elements === undefined ? -1 : perElementWidth(quantity, points) * elements.length;
+}
+
+/** Numbers one listed shell contributes to a sample of an element quantity (`points` thickness points). */
+export function perElementWidth(quantity: string, points: number): number {
+  return quantity === 'membrane_force' || quantity === 'bending_moment' ? 3 : quantity === 'von_mises' ? points + 2 : points;
+}
+
 const isNumbers = (value: unknown): value is number[] =>
   Array.isArray(value) && value.every((entry) => typeof entry === 'number' && Number.isFinite(entry));
 
@@ -38,12 +53,22 @@ export function parseHistorySeries(
     if (!isRecord(row) || typeof row['name'] !== 'string' || typeof row['quantity'] !== 'string')
       return 'histories.json: a series lacks name or quantity';
     const { name, quantity, components, times, values } = row;
-    if ((components !== 1 && components !== 3) || !isNumbers(times) || !isNumbers(values) || values.length !== components * times.length)
+    if (
+      typeof components !== 'number' ||
+      !Number.isInteger(components) ||
+      components < 1 ||
+      components > MAX_HISTORY_COMPONENTS ||
+      !isNumbers(times) ||
+      !isNumbers(values) ||
+      values.length !== components * times.length
+    )
       return `histories.json: series '${name}' ${quantity} has malformed times / values`;
     if (times.some((time, index) => index > 0 && !(time > (times[index - 1] ?? 0))))
       return `histories.json: series '${name}' ${quantity} times are not increasing`;
     const request = requests.find((candidate) => candidate.name === name && candidate.quantities.includes(quantity));
     if (request === undefined) return `histories.json: series '${name}' ${quantity} was not requested`;
+    if (components !== expectedWidth(request, quantity))
+      return `histories.json: series '${name}' ${quantity} has ${components} components, expected ${expectedWidth(request, quantity)}`;
     found.push({ id: request.id, name, quantity, components, unit: historyUnit(quantity, units), t: times, values });
   }
   return found;

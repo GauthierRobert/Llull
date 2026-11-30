@@ -96,7 +96,9 @@ describe('searchTools ranking regression table', () => {
     ['take a picture', 'render_view', []],
     ['measure distance between two points', 'measure_distance', []],
     ['simulate a pendulum', 'simulate_motion', []],
-    ['hydraulic', 'pipe_hydraulics', []],
+    ['hydraulic', 'size_hydraulic_cylinder', ['pipe_hydraulics']],
+    ['pipe hydraulics', 'pipe_hydraulics', []],
+    ['hydraulic cylinder', 'size_hydraulic_cylinder', []],
   ])('"%s" ranks %s first (and keeps %j in the top 3)', (query, first, alsoTop) => {
     const top = ranked(query);
     expect(top[0]).toBe(first);

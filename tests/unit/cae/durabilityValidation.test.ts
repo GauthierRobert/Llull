@@ -177,6 +177,23 @@ describe('durability load validation: malformed variants', () => {
       ['growth aInitial missing', edit(g, gc('growth', 'aInitial'), undefined), `${gcPath}.growth.aInitial`],
       ['growth aDetectable unit', edit(g, gc('growth', 'aDetectable', 'unit'), 'MPa'), `${gcPath}.growth.aDetectable`],
       ['growth growth missing', edit(g, gc('growth'), undefined), `${gcPath}.growth`],
+      ['growth cInitial unit', edit(g, gc('growth', 'cInitial'), { value: 4, unit: 'MPa' }), `${gcPath}.growth.cInitial`],
+      ['retardation kind', edit(g, gc('retardation'), { kind: 'willenborg' }), `${gcPath}.retardation`],
+      [
+        'retardation exponent',
+        edit(g, gc('retardation'), { kind: 'wheeler', exponent: 0, source: 's', plasticZone: 'plane_stress' }),
+        `${gcPath}.retardation.exponent`,
+      ],
+      [
+        'retardation source',
+        edit(g, gc('retardation'), { kind: 'wheeler', exponent: 2, source: ' ', plasticZone: 'plane_stress' }),
+        `${gcPath}.retardation.source`,
+      ],
+      [
+        'retardation plastic zone',
+        edit(g, gc('retardation'), { kind: 'wheeler', exponent: 2, source: 's', plasticZone: 'plane' }),
+        `${gcPath}.retardation.plasticZone`,
+      ],
       [
         'growth residual stress unit',
         edit(g, gc('residualStrengthStress'), { value: 100, unit: 'mm' }),

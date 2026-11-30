@@ -23,7 +23,7 @@ export const setExplicitShell = defineCommand({
     'Mesh a thin box part of an explicit_dynamics case as Belytschko-Tsay shells (llull_explicit, CPU path): the mid-surface across the two ' +
     'largest dimensions, shell thickness = the smallest dimension, one-point in-plane integration with `points` Gauss points through the ' +
     'thickness (default 2), elastic or Johnson-Cook plane-stress plasticity. Needs the structured_hex mesh source. shell: false meshes the part ' +
-    'as hex8 again. Shells take part in rigid walls, not in contacts.',
+    'as hex8 again. Shells take part in rigid walls, not in contacts. Every shell part of a case has the same `points`.',
   params: z.object({
     analysisId: analysisIdSchema,
     entityId: z.string().describe('A box part of the case whose smallest dimension is at most a quarter of the other two.'),
@@ -44,9 +44,10 @@ export const setExplicitShell = defineCommand({
       const pinned = (spec.timeHistoryOrder ?? []).filter((id) => {
         const history = spec.timeHistories?.[id];
         return (
-          history?.kind === 'part' &&
+          (history?.kind === 'part' || history?.kind === 'element') &&
           history.target?.entityId === entityId &&
-          history.quantities.some((quantity) => (SHELL_PART_QUANTITIES as readonly string[]).includes(quantity))
+          (history.kind === 'element' ||
+            history.quantities.some((quantity) => (SHELL_PART_QUANTITIES as readonly string[]).includes(quantity)))
         );
       });
       if (pinned.length > 0)
@@ -75,6 +76,13 @@ export const setExplicitShell = defineCommand({
         ['entityId'],
       );
     if (!(points >= 1 && points <= 5)) return fail('EXP_SHELL_INVALID', 'points must be 1 to 5', ['points']);
+    const mixed = Object.entries(rest).find(([, other]) => other.points !== points);
+    if (mixed !== undefined)
+      return fail(
+        'EXP_SHELL_INVALID',
+        `shell parts of a case share one thickness point count: '${mixed[0]}' has ${mixed[1].points}, not ${points}`,
+        ['points'],
+      );
     return changed(
       withSpec(doc, analysisCase, { ...spec, shells: { ...rest, [entityId]: { points } } }),
       `set_explicit_shell: ${entityId} meshed as Belytschko-Tsay shells, thickness ${thickness} ${doc.units}, ${points} point(s) through the thickness, in ${analysisId}.`,

@@ -16,6 +16,7 @@ const KERNEL_HELPERS: readonly string[] = [
   'surfaceSource', // domain-cae process/overhangSource: exact planar faces through a kernel, else facets (check_am_overhang is kernelOptional)
   'runFlight', // domain-dynamics flight/flightRun: the flight model's mass properties through a kernel
   'prepareVehicle', // domain-dynamics flight/flightRun: the same vehicle set-up (trim, linearisation) through a kernel
+  'trustedResult', // domain-aero cfd/queryInput: the trusted CFD result (flow-surface staleness hash through a kernel when present), used by the host CFD query tools (no registry command)
   'compileSitlVehicle', // domain-dynamics flight/sitl/sitlVehicle: the SITL bridge's vehicle (prepareVehicle) through a kernel; host transport, no command
   'prepareVehicle', // domain-dynamics flight/flightRun: the same vehicle set-up (trim, linearisation) through a kernel
   'kernelEntityBounds', // geometry/kernelBounds: the kernel's tight box of a placed entity (measure_bounding_box is kernelOptional)

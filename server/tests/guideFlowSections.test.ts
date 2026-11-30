@@ -1,11 +1,18 @@
 /** The contact / flow (CFD) / flight sections of `llull guide`: every command they name exists and every key=value of an example is a real param. */
 
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, it, expect } from 'vitest';
 import { buildAllTools, CONVENTIONS_GUIDE } from '@protocol/index';
 import { FLOW_GUIDE_SECTIONS } from '@protocol/conventionsFlow';
 
 const tools = new Map(buildAllTools().map((tool) => [tool.name, tool]));
 const spans = [...FLOW_GUIDE_SECTIONS.matchAll(/`([^`]+)`/g)].map((match) => match[1] ?? '');
+const ROOT = join(__dirname, '..', '..');
+const collectCodes = (dir: string): string[] =>
+  readdirSync(join(ROOT, dir))
+    .filter((file) => file.endsWith('.ts'))
+    .flatMap((file) => [...readFileSync(join(ROOT, dir, file), 'utf8').matchAll(/CNT_[A-Z_]+/g)].map((match) => match[0]));
 const NAME = /^[a-z][a-z0-9]*(_[a-z0-9]+)+$/;
 
 /** An example call: a span starting with a tool-looking name, optionally prefixed by `llull`. */
@@ -41,6 +48,33 @@ describe('guide sections: contact, flow, flight', () => {
     expect(FLOW_GUIDE_SECTIONS).toMatch(/overlay=cfd/);
     expect(FLOW_GUIDE_SECTIONS).toMatch(/detail=poses/);
     expect(FLOW_GUIDE_SECTIONS).toMatch(/flightScenario=/);
+  });
+
+  it('documents the bolted-joint flow with real commands, params and CNT codes', () => {
+    for (const name of [
+      'add_bolt_pretension',
+      'delete_bolt_pretension',
+      'joint_from_fastener_stack',
+      'joint_stiffness_from_fe',
+      'bolted_joint_check',
+      'contact_report',
+      'check_contact',
+    ])
+      expect(FLOW_GUIDE_SECTIONS).toContain(name);
+    const section = /6\. Bolted joint[\s\S]*?(?=\n## 24)/.exec(FLOW_GUIDE_SECTIONS)?.[0] ?? '';
+    const codes = [...section.matchAll(/CNT_[A-Z_]+/g)].map((match) => match[0]);
+    expect(codes).toEqual(expect.arrayContaining(['CNT_SEPARATED', 'CNT_SLIP', 'CNT_PRELOAD_MISMATCH', 'CNT_NUT_FACTOR_MISSING']));
+    const known = new Set([...(['packages/domain-cae/src/contact'] as const)].flatMap((dir) => collectCodes(dir)));
+    expect(codes.filter((code) => !known.has(code))).toEqual([]);
+    for (const [name, keys] of [
+      ['add_bolt_pretension', ['analysisId', 'name', 'entityId', 'section', 'preload', 'preloadStepId', 'lockAfter']],
+      ['joint_from_fastener_stack', ['analysisId', 'stackId', 'boltEntityId', 'preload', 'preloadStepId']],
+      ['joint_stiffness_from_fe', ['analysisId', 'pretension', 'loadProbe', 'stepId']],
+    ] as const) {
+      const known = new Set(Object.keys(tools.get(name)?.inputSchema.properties ?? {}));
+      expect(keys.filter((key) => !known.has(key))).toEqual([]);
+      for (const key of keys) expect(section).toContain(key);
+    }
   });
 
   it('uses only real params in key=value examples (checked against each tool schema)', () => {

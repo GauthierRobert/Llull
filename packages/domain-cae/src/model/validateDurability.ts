@@ -300,6 +300,26 @@ function checkLength(scope: Scope, path: string, quantity: unknown, dimension: '
   else expect(scope, quantity.value > 0, path, `must be ${dimension === 'm' ? 'a length' : 'a stress'} > 0`);
 }
 
+function checkRetardation(scope: Scope, where: string, retardation: unknown): void {
+  if (retardation === undefined) return;
+  if (!expect(scope, isRecord(retardation) && retardation['kind'] === 'wheeler', where, 'expected { kind: "wheeler", ... }')) return;
+  if (!isRecord(retardation)) return;
+  const exponent = retardation['exponent'];
+  expect(scope, isNumber(exponent) && exponent > 0, `${where}.exponent`, 'must be a number > 0');
+  expect(
+    scope,
+    typeof retardation['source'] === 'string' && retardation['source'].trim() !== '',
+    `${where}.source`,
+    'must be a non-empty source',
+  );
+  expect(
+    scope,
+    oneOf(['plane_stress', 'plane_strain'], retardation['plasticZone']),
+    `${where}.plasticZone`,
+    'must be plane_stress or plane_strain',
+  );
+}
+
 function checkGrowthFactors(scope: Scope, where: string, factors: unknown): void {
   if (!expect(scope, isRecord(factors), where, 'expected a factors record') || !isRecord(factors)) return;
   for (const name of ['scatterThreshold', 'scatterInterval']) {
@@ -338,9 +358,10 @@ function checkGrowthCase(scope: Scope, where: string, growthCase: Raw): void {
   const growth = growthCase['growth'];
   if (expect(scope, isRecord(growth), `${where}.growth`, 'expected { aInitial, ... }') && isRecord(growth)) {
     checkLength(scope, `${where}.growth.aInitial`, growth['aInitial'], 'm');
-    for (const name of ['aDetectable', 'aTarget'])
+    for (const name of ['aDetectable', 'aTarget', 'cInitial'])
       if (growth[name] !== undefined) checkLength(scope, `${where}.growth.${name}`, growth[name], 'm');
   }
+  checkRetardation(scope, `${where}.retardation`, growthCase['retardation']);
   if (growthCase['residualStrengthStress'] !== undefined)
     checkLength(scope, `${where}.residualStrengthStress`, growthCase['residualStrengthStress'], 'MPa');
   checkGrowthFactors(scope, `${where}.factors`, growthCase['factors']);
