@@ -32,15 +32,36 @@ export interface FeKOptions {
   readonly tiltZ?: number;
   /** A force load on the analysis before it is meshed (the load-in-domain warning). */
   readonly withLoad?: boolean;
+  /** A gravity (body force) load on the analysis. */
+  readonly gravity?: boolean;
+  /** Give the load a mesh node set with one node at this distance (mesh length units) from the tip; absent = the load has no node set. */
+  readonly loadRadius?: number;
+  /** Give the first support a node set with one node at this distance from the tip. */
+  readonly supportRadius?: number;
+  /** Make the analysis thermo_static with this temperature field (absent = a static analysis). */
+  readonly thermal?: 'uniform' | 'expression' | 'unset';
+  /** The second block's entity 'ghost' has the box material and a plane-stress thickness 2 (the box: 1). */
+  readonly ghostThickness?: boolean;
 }
 
 /** Plane-stress steel (E 210 GPa, nu 0.3), sigma 50 MPa, a = 1 mm: K_I = 50 sqrt(pi 0.001) MPa sqrt(m). */
 export function feK(options: FeKOptions = {}): FeK {
-  const bar = barDocument();
+  const bar = barDocument(options.thermal === undefined ? {} : { analysisType: 'thermo_static' });
   const unitSystem = options.unitSystem ?? 'N-mm-t-s';
   const length = { 'N-mm-t-s': 1, 'N-m-kg-s': 1e-3, 'lbf-in-slinch-s': 1 / 25.4 }[unitSystem];
   const unit = { 'N-mm-t-s': 'mm', 'N-m-kg-s': 'm', 'lbf-in-slinch-s': 'in' }[unitSystem] as 'mm';
-  const base = options.withLoad === true ? withLoad(bar.doc, bar.analysisId, bar.boxId) : bar.doc;
+  const loaded = options.withLoad === true ? withLoad(bar.doc, bar.analysisId, bar.boxId) : bar.doc;
+  const base =
+    options.gravity === true
+      ? execute(loaded, 'add_fea_load', {
+          analysisId: bar.analysisId,
+          name: 'weight',
+          kind: 'gravity',
+          loadCase: 'LC1',
+          category: 'limit',
+          vector: [0, -9810, 0],
+        }).document
+      : loaded;
   const analysisCase = base.analysis?.cases[bar.analysisId];
   let doc: CadDocument =
     analysisCase === undefined || base.analysis === undefined
@@ -50,6 +71,15 @@ export function feK(options: FeKOptions = {}): FeK {
           units: unit,
           analysis: { ...base.analysis, cases: { ...base.analysis.cases, [bar.analysisId]: { ...analysisCase, unitSystem } } },
         };
+  if (options.thermal === 'uniform' || options.thermal === 'expression')
+    doc = execute(doc, 'set_temperature_field', {
+      analysisId: bar.analysisId,
+      source:
+        options.thermal === 'uniform'
+          ? { kind: 'uniform', value: { value: 120, unit: 'degC' } }
+          : { kind: 'expression', expression: '20 + 100 * x', coordinatesUnit: 'mm', temperatureUnit: 'degC' },
+    }).document;
+  if (options.ghostThickness === true) doc = withGhostThickness(doc, bar.analysisId, bar.boxId);
   const material = { E: 210000, nu: 0.3, state: 'plane_stress' as const };
   const sigma = 50;
   const grid = seamedGrid({
@@ -73,7 +103,7 @@ export function feK(options: FeKOptions = {}): FeK {
     inputHash: analysisInputHash(doc, bar.analysisId, 'mesh'),
     nodes,
     blocks: blocksOf(grid, options, bar.boxId),
-    nodeSets: {},
+    nodeSets: nodeSetsOf(doc, bar.analysisId, grid, options),
     faceSets: {},
     targets: {},
   };
@@ -114,6 +144,41 @@ export function feK(options: FeKOptions = {}): FeK {
     ctx,
   ).document;
   return { doc, ctx, analysisId: bar.analysisId, exactK: sigma * Math.sqrt(Math.PI * 0.001) };
+}
+
+const nodeNear = (grid: PlaneModel, radius: number): number[] => {
+  let best: [number, number] = [-1, Infinity];
+  for (const [id, [x, y]] of grid.coords) {
+    const gap = Math.abs(Math.hypot(x, y) - radius);
+    if (gap < best[1]) best = [id, gap];
+  }
+  return [best[0]];
+};
+
+function nodeSetsOf(doc: CadDocument, analysisId: string, grid: PlaneModel, options: FeKOptions): Record<string, number[]> {
+  const analysisCase = doc.analysis?.cases[analysisId];
+  const sets: Record<string, number[]> = {};
+  const loadId = analysisCase?.loadOrder[0];
+  if (loadId !== undefined && options.loadRadius !== undefined) sets[`L_${loadId}`] = nodeNear(grid, options.loadRadius);
+  const supportId = analysisCase?.constraintOrder[0];
+  if (supportId !== undefined && options.supportRadius !== undefined) sets[`C_${supportId}`] = nodeNear(grid, options.supportRadius);
+  return sets;
+}
+
+function withGhostThickness(doc: CadDocument, analysisId: string, boxId: string): CadDocument {
+  const box = doc.entities[boxId];
+  const analysisCase = doc.analysis?.cases[analysisId];
+  if (box === undefined || doc.analysis === undefined || analysisCase === undefined) return doc;
+  const parts = {
+    ...analysisCase.parts,
+    [boxId]: { kind: 'plane_stress' as const, thickness: 1, sourceFacesNear: [] },
+    ghost: { kind: 'plane_stress' as const, thickness: 2, sourceFacesNear: [] },
+  };
+  return {
+    ...doc,
+    entities: { ...doc.entities, ghost: { ...box, id: 'ghost' } },
+    analysis: { ...doc.analysis, cases: { ...doc.analysis.cases, [analysisId]: { ...analysisCase, parts } } },
+  };
 }
 
 const centreX = (grid: PlaneModel, nodes: readonly number[]): number =>

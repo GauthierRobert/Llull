@@ -35,14 +35,55 @@ describe('compute_k_from_fe', () => {
     }
   });
 
-  it('is plane stress, flags review, and warns when the analysis has loads', () => {
+  const run = (options: Parameters<typeof feK>[0], params: Record<string, unknown> = {}): ReturnType<typeof execute> => {
+    const fixture = feK(options);
+    return execute(fixture.doc, 'compute_k_from_fe', { analysisId: fixture.analysisId, tip, ...params }, fixture.ctx);
+  };
+  const codes = (result: ReturnType<typeof execute>): string[] => (data(result)['items'] as { code: string }[]).map((entry) => entry.code);
+
+  it('is plane stress and flags review; a plain analysis has no items', () => {
     const plain = feK();
     const out = data(execute(plain.doc, 'compute_k_from_fe', { analysisId: plain.analysisId, tip, loadCase: 'LC1', rings: 3 }, plain.ctx));
     expect(out).toMatchObject({ state: 'plane_stress', reviewRequired: true, unverified: false, items: [] });
-    const loaded = feK({ withLoad: true });
-    const warned = data(execute(loaded.doc, 'compute_k_from_fe', { analysisId: loaded.analysisId, tip }, loaded.ctx));
-    expect(warned['unverified']).toBe(true);
-    expect((warned['items'] as { code: string }[])[0]?.code).toBe('FRC_LOAD_IN_DOMAIN_UNCHECKED');
+  });
+
+  it('flags a load or support node inside a ring used for K, naming the rings and suggesting fewer', () => {
+    const near = run({ withLoad: true, loadRadius: 0.1 }, { rings: 5 });
+    expect(codes(near)).toEqual(['FRC_LOAD_IN_DOMAIN']);
+    expect(data(near)['unverified']).toBe(true);
+    const items = data(near)['items'] as { message: string; remediation: string }[];
+    expect(items[0]?.message).toMatch(/ring\(s\) 2, 3, 4, 5/);
+    expect(items[0]?.remediation).toContain('enlarge');
+    const far = run({ withLoad: true, loadRadius: 0.4 }, { rings: 4 });
+    expect(codes(far)).toEqual(['FRC_LOAD_IN_DOMAIN']);
+    expect((data(far)['items'] as { remediation: string }[])[0]?.remediation).toContain('rings = 3');
+    const support = run({ supportRadius: 0.1 });
+    expect(codes(support)).toEqual(['FRC_LOAD_IN_DOMAIN']);
+    expect((data(support)['items'] as { message: string }[])[0]?.message).toContain('support');
+  });
+
+  it('does not flag loads and supports outside every ring used for K, but keeps unresolved loads unverified by name', () => {
+    const outside = data(run({ withLoad: true, loadRadius: 0.7, supportRadius: 0.7 }, { rings: 4 }));
+    expect(outside).toMatchObject({ items: [], unverified: false });
+    const unresolved = run({ withLoad: true });
+    expect(codes(unresolved)).toEqual(['FRC_LOAD_IN_DOMAIN_UNCHECKED']);
+    expect((data(unresolved)['items'] as { message: string }[])[0]?.message).toContain("force 'pull'");
+    expect(data(unresolved)['unverified']).toBe(true);
+    const body = run({ gravity: true });
+    expect(codes(body)).toEqual(['FRC_LOAD_IN_DOMAIN_UNCHECKED']);
+    expect((data(body)['items'] as { message: string }[])[0]?.message).toContain("gravity 'weight'");
+  });
+
+  it('names a non-uniform or unspecified temperature field and accepts a uniform one', () => {
+    expect(codes(run({ thermal: 'expression' }))).toEqual(['FRC_THERMAL_IN_DOMAIN']);
+    expect(data(run({ thermal: 'expression' }))['unverified']).toBe(true);
+    expect(codes(run({ thermal: 'unset' }))).toEqual(['FRC_THERMAL_IN_DOMAIN']);
+    expect(data(run({ thermal: 'uniform' }))).toMatchObject({ items: [], unverified: false });
+  });
+
+  it('refuses a symmetric half-model and a ring across parts of different thickness', () => {
+    expect(code(run({ grid: { upperOnly: true } }))).toBe('FRC_SYMMETRY_UNSUPPORTED');
+    expect(code(run({ twoBlocks: true, ghostThickness: true }))).toBe('FRC_THICKNESS_VARIES');
   });
 
   it('refuses a ring that reaches the mesh boundary, a domain across materials and a non-planar mesh', () => {

@@ -23,6 +23,11 @@ const REMEDIATION: Readonly<Record<string, string>> = {
   FRC_MESH_UNSUPPORTED: 'the interaction integral needs a 2D mesh (CPS3, CPS4, CPS6, CPS8) with valid, non-inverted elements',
   FRC_TIP_NOT_FOUND: 'the crack tip must coincide with a mesh node: give its exact coordinates in document units',
   FRC_NO_CRACK_SEAM: 'mesh the crack with duplicated nodes on its two faces (no element across the crack line behind the tip)',
+  FRC_MULTI_MATERIAL_DOMAIN: 'reduce rings so the integration domain lies in one material',
+  FRC_RING_OUTSIDE_MESH: 'reduce rings or enlarge the mesh around the tip so every ring stays inside the mesh (crack faces excepted)',
+  FRC_THICKNESS_VARIES: 'reduce rings so the integration domain lies in parts of one thickness (the integral assumes a constant thickness)',
+  FRC_SYMMETRY_UNSUPPORTED:
+    'mesh the full plate with both crack faces: a symmetric half-model with the crack line as a symmetry edge is not supported',
   FRC_CONTOUR_SPREAD: 'refine the mesh at the crack tip (smaller elements, quadratic elements) or raise maxSpreadPct knowingly',
   FRC_PARAMS_INVALID: 'follow the command description',
   FRC_NO_STRESS: 'the history has no tensile cycle (max stress > 0 needed)',

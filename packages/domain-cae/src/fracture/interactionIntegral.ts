@@ -13,6 +13,8 @@ export interface PlaneElement {
   readonly nodes: readonly number[];
   /** Material group (e.g. the material id): a ring domain must lie in one group. */
   readonly group?: string;
+  /** Plane-stress thickness of the part: a ring domain must lie in one thickness. */
+  readonly thickness?: number | undefined;
 }
 
 export interface PlaneModel {
@@ -48,7 +50,9 @@ export interface IntegralFailure {
     | 'FRC_MESH_UNSUPPORTED'
     | 'FRC_RESULTS_MISSING'
     | 'FRC_RING_OUTSIDE_MESH'
-    | 'FRC_MULTI_MATERIAL_DOMAIN';
+    | 'FRC_MULTI_MATERIAL_DOMAIN'
+    | 'FRC_THICKNESS_VARIES'
+    | 'FRC_SYMMETRY_UNSUPPORTED';
   readonly message: string;
 }
 
@@ -121,22 +125,25 @@ function boundaryEdges(elements: readonly PlaneElement[]): readonly (readonly [n
   return [...counts.values()].filter((entry) => entry.count === 1).map((entry) => entry.edge);
 }
 
-/** True when a free-boundary edge that is not a crack face carries a node with q > 0 (the domain reaches the mesh boundary). */
+/** 'symmetry' when a free edge with q > 0 lies on the crack line ahead of the tip (half-model), 'boundary' when another non-crack-face free edge carries q > 0. */
 function touchesBoundary(
   edges: readonly (readonly [number, number])[],
   frame: Frame,
   model: PlaneModel,
   nodalQ: (id: number) => number,
   size: number,
-): boolean {
+): 'symmetry' | 'boundary' | null {
   const eps = NODE_TOLERANCE * size;
   const local = (id: number): Point => toLocal(frame, model.coords.get(id) ?? frame.tip);
-  return edges.some(([a, b]) => {
-    if (nodalQ(a) === 0 && nodalQ(b) === 0) return false;
+  let found: 'symmetry' | 'boundary' | null = null;
+  for (const [a, b] of edges) {
+    if (nodalQ(a) === 0 && nodalQ(b) === 0) continue;
     const [pa, pb] = [local(a), local(b)];
-    const onCrackFace = Math.abs(pa[1]) <= eps && Math.abs(pb[1]) <= eps && pa[0] <= eps && pb[0] <= eps;
-    return !onCrackFace;
-  });
+    const onLine = Math.abs(pa[1]) <= eps && Math.abs(pb[1]) <= eps;
+    if (onLine && (pa[0] > eps || pb[0] > eps)) return 'symmetry';
+    if (!(onLine && pa[0] <= eps && pb[0] <= eps)) found = 'boundary';
+  }
+  return found;
 }
 
 interface TipContext {
@@ -314,7 +321,15 @@ export function interactionIntegral(model: PlaneModel, setup: TipSetup, rings: n
         code: 'FRC_NO_CRACK_SEAM',
         message: 'elements on both sides of the crack line share its nodes behind the tip: duplicate the crack-face nodes (seam)',
       };
-    if (touchesBoundary(boundary, frame, model, nodalQ, size))
+    if (new Set(domain.flatMap((element) => (element.thickness === undefined ? [] : [element.thickness]))).size > 1)
+      return { code: 'FRC_THICKNESS_VARIES', message: `ring ${ring} spans parts of different thickness: reduce rings` };
+    const reached = touchesBoundary(boundary, frame, model, nodalQ, size);
+    if (reached === 'symmetry')
+      return {
+        code: 'FRC_SYMMETRY_UNSUPPORTED',
+        message: `ring ${ring} reaches a free edge on the crack line ahead of the tip: symmetric half-models are not supported, mesh the full plate`,
+      };
+    if (reached === 'boundary')
       return {
         code: 'FRC_RING_OUTSIDE_MESH',
         message: `ring ${ring} (outer radius ${outer.toPrecision(4)}) reaches the free boundary of the mesh away from the crack faces: reduce rings or enlarge the mesh`,
