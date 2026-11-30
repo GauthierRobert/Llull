@@ -74,7 +74,8 @@ exports[`12 MSEL substitute_block_ti plan, golden > swaps 7075-T6 for Ti-6Al-4V 
         "name": "create_material",
         "params": {
           "color": "#9aa0a6",
-          "density": 0.004428785,
+          "density": 0.16,
+          "densityUnit": "lb/in^3",
           "metalness": 1,
           "name": "ti6al4v_annealed",
           "roughness": 0.4,
@@ -90,7 +91,7 @@ exports[`12 MSEL substitute_block_ti plan, golden > swaps 7075-T6 for Ti-6Al-4V 
           "material": "aa7075_t6",
           "property": "E",
           "source": {
-            "citation": "08 MAT S12 (typical, selection_materials.json)",
+            "citation": "08 MAT S12 (typical, verified grade; selection_materials.json)",
           },
           "unit": "GPa",
           "value": 71.7,
@@ -106,7 +107,7 @@ exports[`12 MSEL substitute_block_ti plan, golden > swaps 7075-T6 for Ti-6Al-4V 
           "material": "ti6al4v_annealed",
           "property": "E",
           "source": {
-            "citation": "S3 MatWeb value as quoted by nTop sample-materials documentation (selection_materials.json)",
+            "citation": "S3 MatWeb value as quoted by nTop sample-materials documentation (secondary, grade B; selection_materials.json)",
           },
           "unit": "GPa",
           "value": 113.8,
@@ -175,7 +176,7 @@ exports[`12 MSEL substitute_block_ti plan, golden > swaps 7075-T6 for Ti-6Al-4V 
             "id": "E.typical",
             "property": "E",
             "provenance": {
-              "citation": "08 MAT S12 (typical, selection_materials.json)",
+              "citation": "08 MAT S12 (typical, verified grade; selection_materials.json)",
             },
             "unit": "GPa",
             "validity": [],
@@ -186,7 +187,8 @@ exports[`12 MSEL substitute_block_ti plan, golden > swaps 7075-T6 for Ti-6Al-4V 
       },
       "ti6al4v_annealed": {
         "color": "#9aa0a6",
-        "density": 0.004428785,
+        "density": 0.00442878475,
+        "densityUnit": "lb/in^3",
         "metalness": 1,
         "name": "ti6al4v_annealed",
         "propertyModels": [
@@ -200,7 +202,7 @@ exports[`12 MSEL substitute_block_ti plan, golden > swaps 7075-T6 for Ti-6Al-4V 
             "id": "E.typical",
             "property": "E",
             "provenance": {
-              "citation": "S3 MatWeb value as quoted by nTop sample-materials documentation (selection_materials.json)",
+              "citation": "S3 MatWeb value as quoted by nTop sample-materials documentation (secondary, grade B; selection_materials.json)",
             },
             "unit": "GPa",
             "validity": [],
@@ -250,7 +252,7 @@ exports[`12 MSEL substitute_block_ti plan, golden > swaps 7075-T6 for Ti-6Al-4V 
         "basis": "typical",
         "property": "E",
         "propertyValueId": "E.typical",
-        "provenance": "08 MAT S12 (typical, selection_materials.json)",
+        "provenance": "08 MAT S12 (typical, verified grade; selection_materials.json)",
         "unit": "GPa",
         "unverified": true,
         "unverifiedReasons": [
@@ -264,19 +266,19 @@ exports[`12 MSEL substitute_block_ti plan, golden > swaps 7075-T6 for Ti-6Al-4V 
         "basis": "unspecified",
         "property": "density",
         "propertyValueId": "legacy-density",
-        "provenance": "material 'ti6al4v_annealed' density (given without a source, g/mm³)",
+        "provenance": "material 'ti6al4v_annealed' density (given in lb/in^3, no source; stored as g/mm³)",
         "unit": "Mg/m^3",
         "unverified": true,
         "unverifiedReasons": [
-          "density given without a source",
+          "density given in lb/in^3 without a source",
         ],
-        "value": 4.4287849999999995,
+        "value": 4.4287847536325,
       },
       {
         "basis": "typical",
         "property": "E",
         "propertyValueId": "E.typical",
-        "provenance": "S3 MatWeb value as quoted by nTop sample-materials documentation (selection_materials.json)",
+        "provenance": "S3 MatWeb value as quoted by nTop sample-materials documentation (secondary, grade B; selection_materials.json)",
         "unit": "GPa",
         "unverified": true,
         "unverifiedReasons": [
@@ -295,13 +297,13 @@ exports[`12 MSEL substitute_block_ti plan, golden > swaps 7075-T6 for Ti-6Al-4V 
     "reviewRequired": true,
   },
   "mass": {
-    "afterG": 221.43925000000002,
+    "afterG": 221.439237681625,
     "beforeG": 140.5,
     "geometryMethods": [
       "closed-form",
     ],
     "method": "same_geometry",
-    "ratio": 1.5760800711743774,
+    "ratio": 1.5760799834991104,
   },
   "reviewReasons": [
     "density given without a source",
@@ -310,7 +312,7 @@ exports[`12 MSEL substitute_block_ti plan, golden > swaps 7075-T6 for Ti-6Al-4V 
   "stiffness": {
     "bucklingFactorRatio": 1.5871687587168757,
     "deflectionRatio": 0.6300527240773287,
-    "modalFrequencyRatio": 1.0035116400906676,
+    "modalFrequencyRatio": 1.003511668002687,
     "ratio": 1.5871687587168757,
   },
   "to": "ti6al4v_annealed",
@@ -318,7 +320,7 @@ exports[`12 MSEL substitute_block_ti plan, golden > swaps 7075-T6 for Ti-6Al-4V 
   "unverifiedReasons": [
     "aa7075_t6 density: density given without a source",
     "aa7075_t6 E: basis typical",
-    "ti6al4v_annealed density: density given without a source",
+    "ti6al4v_annealed density: density given in lb/in^3 without a source",
     "ti6al4v_annealed E: basis typical",
   ],
   "warnings": [
@@ -328,7 +330,7 @@ exports[`12 MSEL substitute_block_ti plan, golden > swaps 7075-T6 for Ti-6Al-4V 
         "aa7075_t6",
         "ti6al4v_annealed",
       ],
-      "message": "aa7075_t6 density: density given without a source; aa7075_t6 E: basis typical; ti6al4v_annealed density: density given without a source; ti6al4v_annealed E: basis typical",
+      "message": "aa7075_t6 density: density given without a source; aa7075_t6 E: basis typical; ti6al4v_annealed density: density given in lb/in^3 without a source; ti6al4v_annealed E: basis typical",
       "remediation": "replace the typical / supplier / legacy value with a verified, sourced one (basis A, B, S or company)",
       "severity": "warning",
     },

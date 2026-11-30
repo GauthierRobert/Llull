@@ -3,7 +3,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parseMaterialLibrary } from '@core/commands/materials/libraryFormat';
 import { createEmptyDocument } from '@core/model/types';
-import { PACK, run } from './fixtures';
+import { PACK, dataOf, run } from './fixtures';
 
 const read = (file: string): unknown => JSON.parse(readFileSync(path.resolve(PACK, file), 'utf8'));
 const seed = JSON.parse(readFileSync(path.resolve(__dirname, '../../../packages/domain-aero/data/seed.llull-matlib.json'), 'utf8')) as {
@@ -30,5 +30,23 @@ describe('the library pinned in compare_bracket_materials_proposed.json is the b
     const wrong = run(doc, 'import_material_library', { library, sha256: '0'.repeat(64) });
     expect(wrong.document).toBe(doc);
     expect(wrong.summary).toMatch(/sha256|hash/i);
+  });
+
+  it('runs with the seed registered: both candidates are excluded for missing values, nothing is ranked, the check passes on an empty selection', () => {
+    let doc = createEmptyDocument();
+    for (const entry of plan) {
+      const params = entry.command === 'import_material_library' ? { library: seed, sha256: entry.params['sha256'] } : entry.params;
+      const result = run(doc, entry.command, params);
+      expect(result.rejected, entry.command).not.toBe(true);
+      doc = result.document;
+      if (entry.command === 'compare_materials') {
+        const data = dataOf(result);
+        expect((data['ranking'] ?? data['results'] ?? []) as unknown[]).toEqual([]);
+        expect((data['excluded'] as { material: string; code: string }[]).map((row) => [row.material, row.code])).toEqual([
+          ['aa7075_t6', 'SEL_PROPERTY_MISSING'],
+          ['ti6al4v_annealed', 'SEL_PROPERTY_MISSING'],
+        ]);
+      }
+    }
   });
 });

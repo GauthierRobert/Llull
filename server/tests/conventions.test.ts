@@ -2,7 +2,8 @@
 
 import { describe, it, expect } from 'vitest';
 import { listCommands } from '@core/commands/registry';
-import { buildCommandTools, CONVENTIONS_GUIDE } from '@protocol/index';
+import { buildCommandTools } from '@protocol/index';
+import { CONVENTIONS_GUIDE } from '@protocol/guide';
 
 describe('conventions guide', () => {
   it.each([
@@ -13,7 +14,7 @@ describe('conventions guide', () => {
     ['the agent loop', [/describe_scene/, /render_view/]],
     [
       'material selection, its layups and the human decision',
-      [/## 23\. Material selection/, /compare_materials/, /SEL_LAYUP_REQUIRED/, /\{ part, point \}/, /qualified engineer/],
+      [/## 26\. Material selection/, /compare_materials/, /SEL_LAYUP_REQUIRED/, /\{ part, point \}/, /qualified engineer/],
     ],
   ])('covers %s', (_topic, patterns) => {
     for (const pattern of patterns) expect(CONVENTIONS_GUIDE).toMatch(pattern);

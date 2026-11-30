@@ -70,6 +70,30 @@ export const anisotropicWarning = (candidate: string, layup: Layup): SelIssue =>
 const layupName = (layup: Layup): string =>
   layup.laminate ?? `the stack of part '${layup.part ?? ''}' at [${(layup.point ?? []).join(', ')}]`;
 
+type StackForm = { readonly ok: true; readonly params: Record<string, unknown> } | { readonly ok: false; readonly reason: string };
+
+/** The analyze_laminate params of a layup: a laminate string XOR a part with its point. */
+function stackFormOf(layup: Layup, laminaId: string): StackForm {
+  const byPart = layup.part !== undefined || layup.point !== undefined;
+  if (layup.laminate !== undefined && byPart)
+    return { ok: false, reason: 'a layup names a laminate string OR a part with a point, not both' };
+  if (layup.laminate !== undefined) return { ok: true, params: { laminate: layup.laminate, material: laminaId } };
+  if (layup.part !== undefined && layup.point === undefined)
+    return { ok: false, reason: `layup part '${layup.part}' needs a point [x, y, z] on it (the stack is read there)` };
+  if (layup.part === undefined && layup.point !== undefined)
+    return { ok: false, reason: 'layup point needs the composite part it lies on (part)' };
+  if (layup.part === undefined || layup.point === undefined)
+    return { ok: false, reason: 'a layup names a laminate string, or a part and a point on it' };
+  return { ok: true, params: { part: layup.part, point: layup.point } };
+}
+
+/** Lamina names of the part plies `plyIds` that are not `laminaId` (analyze_laminate stacks by the plies' own materials). */
+function foreignPlyMaterials(doc: CadDocument, plyIds: readonly string[], laminaId: string): string[] {
+  const plies = (doc.composites as { plies?: Record<string, { materialName: string }> } | undefined)?.plies ?? {};
+  const names = plyIds.map((id) => plies[id]?.materialName).filter((name): name is string => name !== undefined && name !== laminaId);
+  return [...new Set(names)].sort();
+}
+
 const refused = (property: string, reason: string, code = 'SEL_PROPERTY_MISSING'): Resolved => ({ ok: false, code, property, reason });
 
 /**
@@ -89,14 +113,9 @@ export function resolveCandidateProperty(
   const laminaId = layup.lamina ?? material;
   const lamina = laminaNamed(doc, laminaId);
   if (lamina === undefined) return refused(property, `no lamina material '${laminaId}' (create_lamina_material)`, 'SEL_MATERIAL_NOT_FOUND');
-  const stackParams =
-    layup.laminate !== undefined
-      ? { laminate: layup.laminate, material: laminaId }
-      : layup.part !== undefined && layup.point !== undefined
-        ? { part: layup.part, point: layup.point }
-        : undefined;
-  if (stackParams === undefined)
-    return refused(property, 'a layup names a laminate string, or a part and a point on it', 'SEL_LAYUP_REQUIRED');
+  const form = stackFormOf(layup, laminaId);
+  if (!form.ok) return refused(property, form.reason, 'SEL_LAYUP_REQUIRED');
+  const stackParams = form.params;
   const label = `layup ${layupName(layup)} of lamina '${laminaId}' (${lamina.source})`;
   const weakBasis = lamina.basis === 'mean' || lamina.basis === 'unknown';
   const basisReasons = weakBasis ? [`lamina basis ${lamina.basis}`] : [];
@@ -128,6 +147,14 @@ export function resolveCandidateProperty(
       `analyze_laminate gave no in-plane Ex for ${layupName(layup)}: ${analysed.summary}`,
       analysed.error?.code ?? 'SEL_PROPERTY_MISSING',
     );
+  const plyIds = (data as { provenance?: { inputs?: { plies?: readonly string[] } } } | undefined)?.provenance?.inputs?.plies ?? [];
+  const foreign = foreignPlyMaterials(doc, plyIds, laminaId);
+  if (foreign.length > 0)
+    return refused(
+      'E',
+      `the stack of part '${layup.part ?? ''}' has plies of ${foreign.map((name) => `'${name}'`).join(', ')}, not lamina '${laminaId}': name the lamina of the part (layup.lamina) or compare a single-material stack`,
+      'SEL_LAYUP_MATERIAL_MISMATCH',
+    );
   const unverifiedNames = data?.unverifiedMaterials ?? [];
   const unverified = weakBasis || data?.unverified === true;
   return {
@@ -138,7 +165,7 @@ export function resolveCandidateProperty(
       unit,
       basis: `laminate:${lamina.basis}`,
       propertyValueId: `laminate:${layupName(layup)}`,
-      provenance: `${label}; membrane Ex, nuxy ${constants.nuxy}`,
+      provenance: `${label}; membrane Ex, nuxy ${constants.nuxy}${plyIds.length > 0 ? `; plies ${plyIds.join(', ')}` : ''}`,
       unverified,
       unverifiedReasons: [...basisReasons, ...unverifiedNames.map((name) => `lamina '${name}' data unverified`)],
     },

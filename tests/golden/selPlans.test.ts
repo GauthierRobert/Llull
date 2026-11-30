@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { execute } from '@core/commands/registry';
 import { createEmptyDocument } from '@core/model/types';
+import { expectedCase } from '../unit/selection/fixtures';
 import { normalize, normalizeGeometry } from './normalize';
 
 interface Step {
@@ -38,10 +39,11 @@ describe('12 MSEL substitute_block_ti plan, golden', () => {
     const plan = run();
     expect(normalize(plan.document)).toMatchSnapshot('document');
     const [mass] = plan.steps.filter((step) => step.command === 'mass_properties').map((step) => step.data) as { massG?: number }[];
-    expect(mass?.massG ?? Number.NaN).toBeCloseTo(140.5, 3);
+    const rel = (got: number, id: string): number => Math.abs(got / (expectedCase(id).value as number) - 1);
+    expect(rel(mass?.massG ?? Number.NaN, 'VC-SEL-10')).toBeLessThan(1e-9);
     const swap = plan.steps.find((step) => step.command === 'substitute_material')?.data as Substitution;
-    expect(swap.mass.beforeG).toBeCloseTo(140.5, 3);
-    expect(swap.mass.afterG).toBeCloseTo(221.439, 3);
+    expect(rel(swap.mass.beforeG, 'VC-SEL-10')).toBeLessThan(1e-9);
+    expect(rel(swap.mass.afterG, 'VC-SEL-11')).toBeLessThan(1e-9);
     expect(swap.unverified).toBe(true);
     expect(swap.reviewRequired).toBe(true);
     expect(swap).toMatchSnapshot('substitute_material');

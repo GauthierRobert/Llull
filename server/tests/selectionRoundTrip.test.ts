@@ -59,10 +59,10 @@ describe('material selection over the backend', () => {
     const before = JSON.stringify(getLiveSnapshot().document);
     const response = await request(app)
       .post('/command')
-      .send({ name: 'substitute_material', params: { entityIds: ['nope'], from: 'a', to: 'b' } });
+      .send({ name: 'substitute_material', params: { entityIds: ['nope'], from: 'a', to: 'b', designRule: 'same_geometry' } });
     expect(response.status).toBe(200);
     expect(response.body.changed).toBe(false);
-    expect(response.body.summary).toMatch(/SEL_|no /);
+    expect(response.body.summary).toContain('SEL_MATERIAL_NOT_FOUND');
     expect(JSON.stringify(getLiveSnapshot().document)).toBe(before);
   });
 });

@@ -21,6 +21,8 @@ const REMEDIATION: Readonly<Record<string, string>> = {
   SEL_DERIVATION_NOTE_MISSING: 'state how the index follows from the loading case (derivationNote)',
   SEL_LAYUP_REQUIRED:
     'pass layups { <id>: { laminate: "[0/+-45/90]s" } } or { part, point } of a 06 composite part; create_lamina_material defines the lamina',
+  SEL_LAYUP_MATERIAL_MISMATCH:
+    'the part stack mixes laminas: give layup.lamina = the part lamina (density and basis come from it) or choose a single-material zone',
   SEL_ANISOTROPIC: 'check the first-ply failure with analyze_laminate; the index covers in-plane stiffness only',
   SEL_MARGINS_NEED_RESOLVE: 'run data.margins.resolvePlan on a copy (assign_material, fea_mesh, fea_solve, compute_margins)',
   SEL_NO_ANALYSIS: 'create_analysis with these parts and solve it, or drop margins from include',
