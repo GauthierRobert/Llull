@@ -115,9 +115,11 @@ const RANK_TOLERANCE = 1e-11;
 /**
  * Pseudo-solver of a symmetric positive semi-definite matrix (the constraint Schur complement G M⁻¹ Gᵀ): pivoted Cholesky that stops at the first
  * pivot below RANK_TOLERANCE times its own original diagonal, so dependent rows (a planar loop written in 3D) get multiplier 0 and consistent
- * right-hand sides are still solved exactly.
+ * right-hand sides are still solved exactly. `dropped` lists the dependent rows.
  */
-export function semiDefiniteSolver(s: readonly (readonly number[])[]): (b: readonly number[]) => number[] {
+export function semiDefiniteSolver(
+  s: readonly (readonly number[])[],
+): ((b: readonly number[]) => number[]) & { readonly dropped: readonly number[] } {
   const n = s.length;
   const work = s.map((row) => row.slice());
   const lower: number[][] = Array.from({ length: n }, () => new Array<number>(n).fill(0));
@@ -147,7 +149,7 @@ export function semiDefiniteSolver(s: readonly (readonly number[])[]): (b: reado
         elementAt(work, i)[j] = at(elementAt(work, i), j) - at(elementAt(lower, i), k) * at(elementAt(lower, j), k);
     rank = k + 1;
   }
-  return (b) => {
+  const solve = (b: readonly number[]): number[] => {
     const y = new Array<number>(rank).fill(0);
     for (let i = 0; i < rank; i++) {
       let sum = at(b, at(order, i));
@@ -164,6 +166,7 @@ export function semiDefiniteSolver(s: readonly (readonly number[])[]): (b: reado
     for (let i = 0; i < rank; i++) out[at(order, i)] = at(x, i);
     return out;
   };
+  return Object.assign(solve, { dropped: order.slice(rank) });
 }
 
 /** A column is dependent on the ones already taken below this fraction of the largest column norm. */

@@ -2,6 +2,9 @@
 import { describe, expect, it } from 'vitest';
 import type { SimulationModel, SimulationTrace } from '@core/dynamics/physicsEngine';
 import { integrate } from '@physics-reference/dormandPrince';
+import { compileLoops } from '@physics-reference/constraints';
+import { type Controls, accelerations, createEnvironment } from '@physics-reference/dynamics';
+import { compileTree } from '@physics-reference/tree';
 import { createReferencePhysics } from '@physics-reference/referencePhysics';
 import { gearedPair, stopExit, stopPhysics, stoppedPendulum } from './contactFixtures';
 import { body, joint, model, pendulum } from './modelFixtures';
@@ -42,6 +45,45 @@ describe('a friction joint on its own end stop', () => {
     const { trace, ms } = timed(m, 0.4);
     expect(ms).toBeLessThan(8000);
     expect(Math.max(...(trace.jointPosition['hinge'] ?? []))).toBeLessThan(max + 0.03);
+  });
+});
+
+describe('a friction axis that is far too weak to hold a stop', () => {
+  it.each([5e-9, 5e-6, 5e-3])('friction 1e-12 on a stop of K/I = 100 entered at %f m/s rebounds quickly instead of sticking', (entry) => {
+    const inertia = 2.05;
+    const base = stoppedPendulum({ max: 0, stiffness: 100 * inertia, damping: 0, speed: entry, gravity: false });
+    const { trace, ms } = timed(withFriction(base, 'hinge', 1e-12), 0.6, 1e-3, 0.1);
+    expect(ms).toBeLessThan(2000);
+    // an undamped stop gives the speed back: the joint leaves the stop with the entry speed (free flight to the lower end of the run)
+    expect(last(trace.jointVelocity['hinge'])).toBeCloseTo(-entry, 12 + Math.round(-Math.log10(entry)) - 8);
+    expect(last(trace.jointPosition['hinge'])).toBeLessThan(0);
+  });
+});
+
+describe('re-engaging a stop that a friction axis pushes back in', () => {
+  it('a stop released by an outward load is engaged again once friction slips against it', () => {
+    const inertia = 1;
+    const base = {
+      ...model(
+        [
+          body('blk', {
+            mass: inertia,
+            centerOfMass: [0, 0, 0],
+            inertia: [1, 1, 1, 0, 0, 0],
+            joint: joint('slide', { kind: 'prismatic', axis: [1, 0, 0], friction: 0.5 }),
+          }),
+        ],
+        { gravity: [0, 0, 0] },
+      ),
+      jointPhysics: stopPhysics([{ joint: 'slide', min: -10, max: 0, stiffness: 100, damping: 0, effectiveInertia: inertia }]),
+    };
+    const env = createEnvironment(base, compileTree(base), compileLoops(base, compileTree(base)));
+    const controls: Controls = { jointForce: [-0.02], bodyForce: new Map(), bodyMoment: new Map(), servos: [] };
+    // depth 1e-4: the law asks for an outward acceleration of 0.01, the load gives 0.02: the engaged row would pull and drops out;
+    // friction (0.5) then cannot hold the joint against the stop's own law and slips inward, which engages the stop again
+    const contact = accelerations(env, 0, [1e-4], [0], controls).contact;
+    expect(contact?.mode.stops[0]).toBe(true);
+    expect(contact?.stopForce[0]).toBeGreaterThan(0);
   });
 });
 
@@ -110,10 +152,28 @@ describe('the run budget', () => {
         rtol: 1e-9,
         atol: 1e-12,
         maxSubsteps: 1e9,
-        budget,
+        budgets: [budget],
         mode: (t) => String(Math.floor(t * 60) % 2),
       }),
     ).toThrow(/changes contact mode more than 10 times \(t = .*from mode '[01]'\)/);
+  });
+
+  it('the real engine refuses a chattering rest on a rigid stop within the first physics step (per-chunk cap) and names the time', () => {
+    const lift = model([
+      body('blk', {
+        mass: 3,
+        centerOfMass: [0, 0, 0],
+        inertia: [1, 1, 1, 0, 0, 0],
+        joint: joint('lift', { kind: 'prismatic', axis: [0, 0, 1] }),
+      }),
+    ]);
+    const rigid = {
+      ...lift,
+      jointPhysics: stopPhysics([{ joint: 'lift', min: 0, max: 1, stiffness: 3e10, damping: 1e5, effectiveInertia: 3 }]),
+    };
+    const start = Date.now();
+    expect(() => engine.simulate(rigid, { duration: 1, timestep: 1e-3, sampleInterval: 1e-3 })).toThrow(/\(t = \d/);
+    expect(Date.now() - start).toBeLessThan(1500);
   });
 
   it('a pendulum without contacts is unaffected', () => {

@@ -205,8 +205,11 @@ export interface Factor {
   correction(r: readonly number[]): number[];
   /** G v (equation space). */
   jacobianTimes(v: readonly number[]): number[];
-  /** Accelerations M⁻¹ (v − Gᵀ λ) that satisfy G q̈ = target, and the multipliers λ (rows = equations). */
-  solve(v: readonly number[], target: readonly number[]): { qdd: number[]; lambda: number[] };
+  /**
+   * Accelerations M⁻¹ (v − Gᵀ λ) that satisfy G q̈ = target, the multipliers λ (rows = equations), the rows the solve dropped as dependent
+   * (their equation is only satisfied when consistent) and the unconstrained accelerations M⁻¹ v.
+   */
+  solve(v: readonly number[], target: readonly number[]): { qdd: number[]; lambda: number[]; dropped: readonly number[]; free: number[] };
 }
 
 /** Rows of the bilateral constraints: every loop equation, then every transmission coupling. */
@@ -240,7 +243,7 @@ function factorization(env: Environment, q: ArrayLike<number>): (extra?: readonl
         inverse: (v) => choleskySolve(l, v),
         correction: () => zeros(n),
         jacobianTimes: () => [],
-        solve: (v) => ({ qdd: choleskySolve(l, v), lambda: [] }),
+        solve: (v) => ({ qdd: choleskySolve(l, v), lambda: [], dropped: [], free: choleskySolve(l, v) }),
       };
     }
     const w = g.map((row) => choleskySolve(l, row));
@@ -262,7 +265,12 @@ function factorization(env: Environment, q: ArrayLike<number>): (extra?: readonl
       solve: (v, target) => {
         const free = choleskySolve(l, v);
         const lambda = solver(jacobianTimes(free).map((value, row) => value - at(target, row)));
-        return { qdd: free.map((value, k) => value - w.reduce((sum, column, row) => sum + at(column, k) * at(lambda, row), 0)), lambda };
+        return {
+          qdd: free.map((value, k) => value - w.reduce((sum, column, row) => sum + at(column, k) * at(lambda, row), 0)),
+          lambda,
+          dropped: solver.dropped,
+          free,
+        };
       },
     };
   };

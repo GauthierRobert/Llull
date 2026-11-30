@@ -17,7 +17,8 @@ export interface RunBudget {
 }
 
 export interface IntegratorOptions {
-  readonly budget?: RunBudget;
+  /** Counters charged by every substep, bisection step and event; the first one over its cap refuses the run. */
+  readonly budgets?: readonly RunBudget[];
   readonly rtol: number;
   readonly atol: number;
   readonly maxSubsteps: number;
@@ -69,6 +70,19 @@ function rkStep(f: Derivative, t: number, y: readonly number[], h: number, optio
   return { next, error };
 }
 
+/** Charges one unit of `kind` to every budget; the first one over its cap refuses the run, naming the time and the mode left. */
+function spend(options: IntegratorOptions, kind: 'events' | 'substeps', t: number, mode: string): void {
+  for (const budget of options.budgets ?? []) {
+    budget[kind] += 1;
+    if (budget[kind] <= (kind === 'events' ? budget.maxEvents : budget.maxSubsteps)) continue;
+    throw new ReferenceRefusal(
+      kind === 'events'
+        ? `the run changes contact mode more than ${budget.maxEvents} times (t = ${t.toFixed(6)} s, from mode '${mode}'): chattering contact`
+        : `the run needs more than ${budget.maxSubsteps} integration substeps (t = ${t.toFixed(6)} s): a stop or coupling too stiff for this model`,
+    );
+  }
+}
+
 /** Time resolution of an event: the step is split at the change of mode within this much (relative to the larger of 1 s and t). */
 const EVENT_RESOLUTION = 1e-14;
 
@@ -85,6 +99,7 @@ function bracketEvent(
   let lo = 0;
   let hi = h;
   for (let iteration = 0; iteration < 200 && hi - lo > resolution; iteration++) {
+    spend(options, 'substeps', t, current);
     const middle = 0.5 * (lo + hi);
     if (options.mode(t + middle, rkStep(f, t, y, middle, options).next) === current) lo = middle;
     else hi = middle;
@@ -107,20 +122,18 @@ export function integrate(f: Derivative, y: number[], t0: number, t1: number, h0
   };
   for (let count = 0; t < t1 - 1e-15 * Math.max(1, Math.abs(t1)); count++) {
     if (count > options.maxSubsteps) throw new SimulationDivergedError(t);
-    const budget = options.budget;
-    if (budget !== undefined && ++budget.substeps > budget.maxSubsteps)
-      throw new ReferenceRefusal(
-        `the run needs more than ${budget.maxSubsteps} integration substeps (t = ${t.toFixed(6)} s): a stop or coupling too stiff for this model`,
-      );
+    spend(options, 'substeps', t, '');
     const h = Math.min(trial, t1 - t);
     const { next, error } = rkStep(f, t, y, h, options);
     if (!Number.isFinite(error)) throw new SimulationDivergedError(t);
+    if (!(error <= 1)) {
+      trial = h * Math.min(1, Math.max(0.2, 0.9 * pow(Math.max(error, 1e-10), -0.2)));
+      if (trial < 1e-14) throw new SimulationDivergedError(t);
+      continue;
+    }
     const ahead = options.mode?.(t + h, next);
     if (options.mode !== undefined && current !== undefined && ahead !== current) {
-      if (budget !== undefined && ++budget.events > budget.maxEvents)
-        throw new ReferenceRefusal(
-          `the run changes contact mode more than ${budget.maxEvents} times (t = ${t.toFixed(6)} s, from mode '${current}'): chattering contact`,
-        );
+      spend(options, 'events', t, current);
       // the landing step below carries the error control; a crossing step is at most 3 resolutions long
       const resolution = EVENT_RESOLUTION * Math.max(1, Math.abs(t));
       const { lo, hi } = bracketEvent(f, t, y, h, current, resolution, { ...options, mode: options.mode });
@@ -138,14 +151,8 @@ export function integrate(f: Derivative, y: number[], t0: number, t1: number, h0
       }
       continue;
     }
-    const factor = Math.min(5, Math.max(0.2, 0.9 * pow(Math.max(error, 1e-10), -0.2)));
-    if (error <= 1) {
-      accept(next, h);
-      if (h === trial) trial = h * factor;
-    } else {
-      trial = h * Math.min(1, factor);
-      if (trial < 1e-14) throw new SimulationDivergedError(t);
-    }
+    accept(next, h);
+    if (h === trial) trial = h * Math.min(5, Math.max(0.2, 0.9 * pow(Math.max(error, 1e-10), -0.2)));
   }
   return trial;
 }

@@ -117,7 +117,11 @@ function runReference(model: SimulationModel, options: SimulationOptions): Simul
   // a model with held actuator forces or scheduled servos advances one physics step at a time; otherwise a whole sample interval at once
   const chunkSteps = block !== undefined || model.servos.length > 0 ? 1 : wantReactions ? reactionChunk(stride) : stride;
   const dt = options.timestep;
-  const budget: RunBudget = { maxEvents: 64 * steps + 64, maxSubsteps: 200 * steps + 2_000, events: 0, substeps: 0 };
+  const limits = (physicsSteps: number): Pick<RunBudget, 'maxEvents' | 'maxSubsteps'> => ({
+    maxEvents: 64 * physicsSteps + 64,
+    maxSubsteps: 200 * physicsSteps + 2_000,
+  });
+  const budget: RunBudget = { ...limits(steps), events: 0, substeps: 0 };
 
   const trace: SimulationTrace = {
     times: [],
@@ -245,7 +249,7 @@ function runReference(model: SimulationModel, options: SimulationOptions): Simul
         rtol: RTOL,
         atol: ATOL,
         maxSubsteps: MAX_SUBSTEPS,
-        budget,
+        budgets: [budget, { ...limits(count), events: 0, substeps: 0 }],
         ...(hasContacts
           ? {
               mode: (t: number, state: readonly number[]): string => {

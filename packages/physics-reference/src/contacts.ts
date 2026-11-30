@@ -8,13 +8,14 @@
  *   it moves, it slips with the force −F · sign(velocity) (at rest: against the direction the joint would accelerate).
  */
 
+import { maxOf } from '@lib/arrayExtrema';
 import { elementAt } from '@lib/elementAt';
 import type { FrictionAxis, Stop } from './elements';
 import { at } from './linalg';
 
 /** What the solve needs of the constraint operators (`Factor` of the dynamics). */
 interface RowSolver {
-  solve(v: readonly number[], target: readonly number[]): { qdd: number[]; lambda: number[] };
+  solve(v: readonly number[], target: readonly number[]): { qdd: number[]; lambda: number[]; dropped: readonly number[]; free: number[] };
 }
 
 /** The contact elements of the environment. */
@@ -25,8 +26,8 @@ interface ContactElements {
 
 /** Joint speed (rad/s or m/s) below which a friction axis can stick. */
 const STICK_SPEED = 1e-10;
-/** m/s² (rad/s²): an axis whose solved acceleration exceeds this is not held by its stick row. */
-const STICK_DRIFT = 1e-6;
+/** A dependent row is consistent when its residual acceleration is within this fraction of the accelerations in play (rounding, not a hold). */
+const CONSISTENT = 1e-9;
 /** An end stop engages this far (rad or m) before its bound, so a joint resting on a stop stays engaged instead of chattering at rounding level. */
 const STOP_MARGIN = 1e-12;
 
@@ -96,7 +97,9 @@ export function solveContacts(
         target.push(0);
       } else load[axis.coordinate] = at(load, axis.coordinate) - axis.level * state;
     });
-    const { qdd, lambda } = factorOf(extraRows).solve(load, target);
+    const { qdd, lambda, dropped, free: unconstrained } = factorOf(extraRows).solve(load, target);
+    const scale = maxOf([...qdd, ...unconstrained, ...target].map(Math.abs));
+    const tolerance = CONSISTENT * scale;
     const offset = baseTarget.length;
     let changed = false;
     for (const [i, row] of stopRow) {
@@ -109,8 +112,8 @@ export function solveContacts(
       const hold = at(lambda, offset + row);
       const axis = elementAt(env.frictions, i);
       const drift = at(qdd, axis.coordinate);
-      // a stick row the solve dropped as dependent (an engaged stop or a stuck partner owns the coordinate) holds nothing: |drift| > 0
-      if (Math.abs(drift) > STICK_DRIFT) {
+      // a stick row the solve dropped as dependent (an engaged stop or a stuck partner owns the coordinate) holds only if it is consistent
+      if (dropped.includes(baseTarget.length + row) && Math.abs(drift) > tolerance) {
         friction[i] = Math.sign(drift);
         changed = true;
       } else if (Math.abs(hold) > axis.level) {
@@ -123,7 +126,7 @@ export function solveContacts(
       env.stops.forEach((stop, i) => {
         if (engaged[i] || at(depth, i) <= 0 || readded.has(i)) return;
         const reference = -(stop.stiffness * at(depth, i) + stop.damping * at(rate, i));
-        if (stop.side * at(qdd, stop.coordinate) < reference - STICK_DRIFT) {
+        if (stop.side * at(qdd, stop.coordinate) > reference + tolerance) {
           engaged[i] = true;
           readded.add(i);
           changed = true;
