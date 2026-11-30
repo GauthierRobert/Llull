@@ -8,7 +8,7 @@ import { getCommand } from '@core/commands/registry';
 import { useStore } from '@ui/store';
 import { runQuery } from '@ui/services/localQuery';
 import { runPhysicsQuery } from '@ui/services/physicsRun';
-import { postCommand, ServerCommandError } from '@ui/store/serverCommands';
+import { runOnBackend, runPhysicsCommand } from '@ui/services/physicsCommand';
 
 export const CHECK_COMMAND = 'check_prototype';
 const ASSEMBLY_COMMAND = 'check_assembly';
@@ -41,16 +41,6 @@ interface PrototypeCheckRun {
   readonly data: unknown;
 }
 
-async function runOnServer(command: string, params: Record<string, unknown>): Promise<PrototypeCheckRun> {
-  try {
-    const response = await postCommand(command, params);
-    return { summary: response.summary, data: response.data };
-  } catch (error: unknown) {
-    const reason = error instanceof ServerCommandError ? error.message : String(error);
-    return { summary: `${command} failed on the server: ${reason}`, data: undefined };
-  }
-}
-
 const isEnvelope = (data: unknown): boolean => typeof data === 'object' && data !== null && 'check' in data && 'items' in data;
 
 /** Runs every available single check and wraps the envelopes as one review (a failed run is reported, the others still count). */
@@ -58,7 +48,7 @@ async function runSingleChecks(params: Record<string, unknown>, onStatus?: (stat
   const online = useStore.getState().liveStatus === 'connected';
   // check_motion_clearance / check_dynamics simulate the mechanism: disconnected, they run in the physics worker.
   const runOne = (name: string): Promise<PrototypeCheckRun> => {
-    if (online) return runOnServer(name, params);
+    if (online) return runOnBackend(name, params);
     if (SIMULATING.has(name)) return runPhysicsQuery(name, params, onStatus);
     const { summary, data } = runQuery(name, params);
     return Promise.resolve({ summary, data });
@@ -79,6 +69,5 @@ async function runSingleChecks(params: Record<string, unknown>, onStatus?: (stat
 /** @param onStatus progress line while the in-page engine loads (disconnected only) */
 export async function runPrototypeCheck(params: Record<string, unknown>, onStatus?: (status: string) => void): Promise<PrototypeCheckRun> {
   if (reviewCheckCommand() === ASSEMBLY_COMMAND) return runSingleChecks(params, onStatus);
-  if (useStore.getState().liveStatus === 'connected') return runOnServer(CHECK_COMMAND, params);
-  return runPhysicsQuery(CHECK_COMMAND, params, onStatus);
+  return runPhysicsCommand(CHECK_COMMAND, params, onStatus);
 }
