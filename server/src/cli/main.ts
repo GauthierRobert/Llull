@@ -32,6 +32,7 @@ import { runVault } from './vault';
 import { runPackCli } from './pack';
 import { crashesCli } from './crashes';
 import { fuzzCli, fuzzOneCli, FuzzUsageError } from './fuzz';
+import { SitlUsageError, sitlCli } from './sitl';
 import { skillsCli, SkillsUsageError } from './skills';
 
 export interface CliIo {
@@ -430,7 +431,8 @@ async function hostCommand(body: () => number | Promise<number>): Promise<number
   try {
     return await body();
   } catch (error) {
-    if (error instanceof FuzzUsageError || error instanceof SkillsUsageError) throw new UsageError(error.message);
+    if (error instanceof FuzzUsageError || error instanceof SkillsUsageError || error instanceof SitlUsageError)
+      throw new UsageError(error.message);
     throw error;
   }
 }
@@ -509,6 +511,8 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<number
         return await hostCommand(() => fuzzCli(args, io));
       case 'fuzz-one':
         return await hostCommand(() => fuzzOneCli(args, io));
+      case 'sitl':
+        return await hostCommand(() => sitlCli(args, docPathOf(args, io), io));
       case 'skills':
         return await hostCommand(() => skillsCli(args, io));
       default:

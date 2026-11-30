@@ -11,3 +11,7 @@ export { reactionsOf, type ReactionsView } from './sim/reactionsView';
 // torque-speed limit lines of a datasheet motor (Drives panel chart)
 export { torqueSpeedEnvelope } from './sim/actuators/envelope';
 export { type XySeries } from './sim/driveCharts';
+
+// ArduPilot JSON SITL bridge: lock-step vehicle session over the flight laws (the UDP loop is the server's)
+export { compileSitlVehicle, hoverPwm, type SitlVehicle, type SitlVehicleOptions } from './flight/sitl/sitlVehicle';
+export { createSitlSession, type SitlSession, type SitlSessionOptions } from './flight/sitl/sitlSession';
