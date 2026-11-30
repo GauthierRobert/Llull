@@ -56,7 +56,7 @@ function fakeResult(job: FlowJob, overrides: Record<string, unknown> = {}): Reco
     deterministic: true,
     precision: 'f64',
     halfModel: false,
-    memory: { bytesPerCell: 395, gpuBytesPerCell: 204, cpuBytesPerCell: 395, bytes: 2880 * 395 },
+    memory: { bytesPerCell: 247, gpuBytesPerCell: 204, cpuBytesPerCell: 247, bytes: 2880 * 247 },
     grid: { nx: 20, ny: 12, nz: 12, cellM: 0.125, cells: 2880, fluidCells: 2800, solidCells: 33, oddRows: 0, originM: [-1, -0.75, -0.75] },
     lattice: {
       tau: 0.6,

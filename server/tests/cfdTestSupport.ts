@@ -229,7 +229,7 @@ export function fakeRunner(options: FakeOptions = {}): FakeRunner {
         deterministic: options.device !== 'gpu',
         precision: options.device === 'gpu' ? 'f32' : 'f64',
         halfModel: false,
-        memory: { bytesPerCell: options.device === 'gpu' ? 204 : 395, gpuBytesPerCell: 204, cpuBytesPerCell: 395, bytes: 2880 * 395 },
+        memory: { bytesPerCell: options.device === 'gpu' ? 204 : 247, gpuBytesPerCell: 204, cpuBytesPerCell: 247, bytes: 2880 * 247 },
         grid: { nx: 20, ny: 12, nz: 12, cellM, cells: 2880, fluidCells: 2800, solidCells: 33, oddRows: 0, originM: [-1, -0.75, -0.75] },
         lattice: {
           tau: 0.6,
