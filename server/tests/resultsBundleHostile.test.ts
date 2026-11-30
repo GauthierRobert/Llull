@@ -162,19 +162,26 @@ describe('.llullz hostile archives', () => {
 });
 
 describe('.llullz aliases', () => {
-  it('bundles an input-hash alias and restores it', () => {
+  it('does not bundle an input-hash alias (recomputed on the receiving machine)', () => {
     const store = createFeArtifactStore(path.join(root, 'a-cache'), { LLULL_FEA_MEMORY_MB: '0' });
     const content = store.put(table(3));
     const key = 'b'.repeat(64);
     store.alias(key, content);
-    const doc = documentFile([key]);
     const out = path.join(root, 'alias.llullz');
-    expect(writeResultsBundle({ document: doc, out, store })).toMatchObject({ ok: true, artifacts: [content], missing: [] });
-    const fresh = createFeArtifactStore(path.join(root, 'b-cache'), { LLULL_FEA_MEMORY_MB: '0' });
-    expect(openResultsBundle({ archive: out, documentOut: path.join(root, 'o.llull'), store: fresh })).toMatchObject({
-      ok: true,
-      restored: [content],
-    });
-    expect(fresh.getAny(key)).toEqual(store.getAny(content));
+    expect(writeResultsBundle({ document: documentFile([key]), out, store })).toMatchObject({ ok: true, artifacts: [], missing: [key] });
+  });
+
+  it('refuses a manifest that carries an alias for a referenced key: no poisoned cache entry', () => {
+    const { entries, hashes } = fixture();
+    const key = 'c'.repeat(64);
+    const doc = documentFile([...hashes, key]);
+    const documentBytes = readFileSync(doc);
+    const manifest = {
+      ...manifestOf(entries),
+      document: { name: 'document.llull', bytes: documentBytes.length, sha256: sha256Hex(documentBytes) },
+      aliases: [{ key, hash: hashes[0] }],
+    };
+    const forged = withManifest(entries, manifest).map((e) => (e.name === 'document.llull' ? { ...e, data: documentBytes } : e));
+    expect(open(zipStore(forged))).toBe('LLZ_INVALID');
   });
 });

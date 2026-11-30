@@ -21,7 +21,7 @@ import { unzip } from '@lib/zipRead';
 import { packZipProblem } from '../scan/scanPackZip';
 import { renameWithRetry, writeFileKeepingBackup } from '../writeFileAtomic';
 import { sha256Hex } from '../sha256';
-import { type FeArtifactCache, type FeArtifactStore, isArtifact } from './artifactStore';
+import { type FeArtifactStore, isArtifact } from './artifactStore';
 
 const LLULLZ_VERSION = 1;
 const DOCUMENT_ENTRY = 'document.llull';
@@ -49,7 +49,8 @@ type BundleFailureCode =
   | 'LLZ_EXPANSION'
   | 'LLZ_INVALID'
   | 'LLZ_CHECKSUM'
-  | 'LLZ_EXISTS';
+  | 'LLZ_EXISTS'
+  | 'LLZ_WRITE_FAILED';
 
 type BundleFailure = { readonly ok: false; readonly code: BundleFailureCode; readonly message: string };
 const fail = (code: BundleFailureCode, message: string): BundleFailure => ({ ok: false, code, message });
@@ -136,7 +137,6 @@ export function writeResultsBundle(options: BundleOptions): BundleResult {
   const artifacts: BundledArtifact[] = [];
   const missing: string[] = [];
   let total = documentBytes.length;
-  const aliases: { key: string; hash: string }[] = [];
   const bundled = new Set<string>();
   for (const reference of hashes) {
     const artifact = options.store.getAny(reference);
@@ -146,12 +146,11 @@ export function writeResultsBundle(options: BundleOptions): BundleResult {
     }
     const text = canonicalJson(artifact);
     const hash = sha256Hex(text);
-    const aliased = hash !== reference && existsSync(path.join(options.store.directory, `${reference}.ref`));
-    if (hash !== reference && !aliased) {
+    if (hash !== reference) {
+      // input-hash-keyed results (a `<key>.ref` alias: mapped temperature field, fatigue field) are not bundled: the receiving machine recomputes them
       missing.push(reference);
       continue;
     }
-    if (aliased) aliases.push({ key: reference, hash });
     if (bundled.has(hash)) continue;
     bundled.add(hash);
     const gz = gzipDeterministic(text);
@@ -166,7 +165,6 @@ export function writeResultsBundle(options: BundleOptions): BundleResult {
     version: LLULLZ_VERSION,
     document: { name: DOCUMENT_ENTRY, bytes: documentBytes.length, sha256: documentSha256 },
     artifacts,
-    aliases,
     missing,
   });
   entries.unshift({ name: MANIFEST_ENTRY, data: Buffer.from(manifest) });
@@ -186,7 +184,7 @@ export interface OpenBundleOptions {
   readonly archive: string;
   /** Where the document file is written. */
   readonly documentOut: string;
-  readonly store: FeArtifactCache;
+  readonly store: FeArtifactStore;
   readonly maxBytes?: number;
   readonly maxEntries?: number;
   readonly overwrite?: boolean;
@@ -206,7 +204,6 @@ interface Manifest {
   readonly documentSha256: string;
   readonly documentBytes: number;
   readonly artifacts: readonly BundledArtifact[];
-  readonly aliases: readonly { readonly key: string; readonly hash: string }[];
   readonly missing: readonly string[];
 }
 
@@ -243,21 +240,12 @@ function readManifest(data: Uint8Array): Manifest | string {
   const document = value['document'];
   if (!isRecord(document) || !isHash(document['sha256']) || !Number.isInteger(document['bytes']))
     return 'llullz.json has no document hash / size';
-  const { artifacts: list, aliases, missing } = value;
-  if (!Array.isArray(list) || !Array.isArray(aliases) || !Array.isArray(missing) || !missing.every(isHash))
-    return 'llullz.json has no artifact list';
+  const { artifacts: list, missing } = value;
+  if ('aliases' in value) return 'llullz.json carries aliases, which a bundle never holds (cache poisoning)';
+  if (!Array.isArray(list) || !Array.isArray(missing) || !missing.every(isHash)) return 'llullz.json has no artifact list';
   const artifacts = readArtifactEntries(list);
   if (typeof artifacts === 'string') return artifacts;
-  const names = new Set(artifacts.map((a) => a.hash));
-  const keys = new Set<string>();
-  const pairs: { key: string; hash: string }[] = [];
-  for (const alias of aliases) {
-    if (!isRecord(alias) || !isHash(alias['key']) || !isHash(alias['hash']) || !names.has(alias['hash']) || keys.has(alias['key']))
-      return 'llullz.json holds a malformed alias entry';
-    keys.add(alias['key']);
-    pairs.push({ key: alias['key'], hash: alias['hash'] });
-  }
-  return { documentSha256: document['sha256'], documentBytes: Number(document['bytes']), artifacts, aliases: pairs, missing };
+  return { documentSha256: document['sha256'], documentBytes: Number(document['bytes']), artifacts, missing };
 }
 
 /** The entry count the end-of-central-directory record declares, or null when there is none (the structural check names that). */
@@ -329,6 +317,7 @@ function verifyBundle(entries: readonly ZipEntry[], maxBytes: number): VerifiedB
   try {
     const text = Buffer.from(documentBytes).toString('utf8');
     deserializeDocument(text, { kernel: getGeometryKernel() });
+    if (!Buffer.from(text, 'utf8').equals(documentBytes)) return fail('LLZ_INVALID', 'document.llull is not valid UTF-8 text');
     references = referencedArtifactHashes(JSON.parse(text));
   } catch {
     return fail('LLZ_INVALID', 'document.llull is not a llull document');
@@ -337,11 +326,9 @@ function verifyBundle(entries: readonly ZipEntry[], maxBytes: number): VerifiedB
   const stray = entries.find((e) => ARTIFACT_PATH.test(e.name) && !listed.has(e.name));
   if (stray !== undefined) return fail('LLZ_INVALID', `${stray.name} is not listed in llullz.json`);
   const referenced = new Set(references);
-  const aliasTargets = new Set(manifest.aliases.map((a) => a.hash));
-  const unreferenced = manifest.artifacts.find((a) => !referenced.has(a.hash) && !aliasTargets.has(a.hash));
-  const strayAlias = manifest.aliases.find((a) => !referenced.has(a.key));
-  if (unreferenced !== undefined || strayAlias !== undefined)
-    return fail('LLZ_INVALID', `llullz.json names ${unreferenced?.hash ?? strayAlias?.key ?? ''}, which the document does not reference`);
+  const unreferenced = manifest.artifacts.find((a) => !referenced.has(a.hash));
+  if (unreferenced !== undefined)
+    return fail('LLZ_INVALID', `llullz.json names ${unreferenced.hash}, which the document does not reference`);
   const verified: { hash: string; text: string }[] = [];
   let expanded = 0;
   let archived = 0;
@@ -372,7 +359,9 @@ function verifyBundle(entries: readonly ZipEntry[], maxBytes: number): VerifiedB
  * @failure not a zip / unexpected entry / bad manifest / entry the manifest lacks / artifact of an unknown kind, of another kind than the manifest says or
  *   that the document does not reference -> LLZ_INVALID; an entry or the document whose sha256 differs from the manifest, or an artifact whose canonical text
  *   does not hash to its name -> LLZ_CHECKSUM (the artifact is named); over the caps -> LLZ_TOO_LARGE / LLZ_TOO_MANY_ENTRIES / LLZ_EXPANSION (inflating stops at
- *   the cap); `documentOut` exists -> LLZ_EXISTS. The cache and the target are untouched on failure of a check (all verified before the first write).
+ *   the cap); `documentOut` exists -> LLZ_EXISTS. The cache and the target are untouched on failure of a check (all verified before the first write);
+ *   a disk / permission error while writing -> LLZ_WRITE_FAILED (artifacts already restored may remain: content-addressed, harmless).
+ *   Artifacts are validated at kind level only (no per-kind shape validators): the sender's document is the trust boundary.
  */
 export function openResultsBundle(options: OpenBundleOptions): OpenBundleResult {
   const entries = readEntries(options);
@@ -393,12 +382,11 @@ export function openResultsBundle(options: OpenBundleOptions): OpenBundleResult 
       if (stored !== hash) return fail('LLZ_CHECKSUM', `artifacts/${hash}.json.gz stored under ${stored}: refused`);
       restored.push(hash);
     }
-    for (const { key, hash } of checked.manifest.aliases) if (options.store.getAny(key) === null) options.store.alias(key, hash);
     mkdirSync(path.dirname(path.resolve(options.documentOut)), { recursive: true });
     writeFileKeepingBackup(options.documentOut, Buffer.from(checked.documentBytes).toString('utf8'));
   } catch (error) {
     return fail(
-      'LLZ_INVALID',
+      'LLZ_WRITE_FAILED',
       `writing the cache or ${options.documentOut} failed: ${error instanceof Error ? error.message : 'unknown error'}`,
     );
   }

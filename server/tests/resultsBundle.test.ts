@@ -183,7 +183,6 @@ describe('.llullz results bundle', () => {
       version: 1,
       document: { name: 'document.llull', bytes: documentBytes.length, sha256: sha256Hex(documentBytes) },
       artifacts: [{ hash, kind: 'fe_table', bytes: gz.length, sha256: sha256Hex(gz) }],
-      aliases: [],
       missing: [],
     });
     const archive = path.join(root, 'bomb.llullz');
