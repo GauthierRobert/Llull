@@ -1,7 +1,7 @@
 //! FR-SCN-24: global registration on synthetic clouds with a known transform, and the refusals for featureless / symmetric input.
 
 use llull_cloud::cloud::Vec3;
-use llull_cloud::global::{register_global, GlobalSettings};
+use llull_cloud::global::{register_global, GlobalSettings, MAX_ITERATIONS};
 use llull_cloud::kdtree::Rng;
 use llull_cloud::linalg::{self, rigid, Mat4};
 use llull_cloud::register::quaternion_matrix;
@@ -47,9 +47,9 @@ fn errors(found: &Mat4, expected: &Mat4) -> (f64, f64) {
 #[test]
 fn recovers_a_large_rotation_and_translation() {
     let fixed = scene(1);
-    // moving = truth⁻¹ applied to a different sampling of the same room (partial: drop the x > 4.5 part)
+    // moving = truth⁻¹ applied to a different sampling of the same room, PARTIAL: the part with x >= 4.5 is cropped away first
     let inverse = linalg::invert_affine(&truth()).unwrap();
-    let moving: Vec<Vec3> = scene(2).iter().map(|p| linalg::apply(&inverse, p)).collect();
+    let moving: Vec<Vec3> = scene(2).iter().filter(|p| p[0] < 4.5).map(|p| linalg::apply(&inverse, p)).collect();
     let settings = GlobalSettings { voxel: None, iterations: 20000, seed: 7 };
     let result = register_global(&fixed, &moving, &settings).unwrap();
     let (rotation, translation) = errors(&result.transform, &truth());
@@ -57,6 +57,11 @@ fn recovers_a_large_rotation_and_translation() {
     assert!(!result.ambiguous && result.overlap > 0.5, "{result:?}");
     let again = register_global(&fixed, &moving, &settings).unwrap();
     assert_eq!(result.transform, again.transform, "deterministic");
+    for seed in [1, 2, 3] {
+        let other = register_global(&fixed, &moving, &GlobalSettings { seed, ..settings.clone() }).unwrap();
+        let (rotation, translation) = errors(&other.transform, &truth());
+        assert!(rotation < 2.0 && translation < 0.15 && !other.ambiguous, "seed {seed}: {rotation} deg, {translation} m, {other:?}");
+    }
 }
 
 #[test]
@@ -102,4 +107,26 @@ fn a_bad_voxel_is_a_named_input_error() {
     let fixed = scene(1);
     let error = register_global(&fixed, &fixed, &GlobalSettings { voxel: Some(-1.0), iterations: 10, seed: 1 }).unwrap_err();
     assert_eq!(error.code, "NATIVE_JOB_INPUT");
+}
+
+/// The room next to a copy of itself turned 180 degrees about z through (6, -0.5): two alignments explain the moving room equally.
+#[test]
+fn two_copies_of_the_room_are_ambiguous() {
+    let turn = |p: &Vec3| [12.0 - p[0], -1.0 - p[1], p[2]];
+    let mut fixed = scene(1);
+    fixed.extend(scene(3).iter().map(turn));
+    let moving: Vec<Vec3> = scene(2).iter().filter(|p| p[0] < 4.5).copied().collect();
+    let result = register_global(&fixed, &moving, &GlobalSettings { voxel: None, iterations: 20000, seed: 7 }).unwrap();
+    assert!(result.ambiguous && result.alternatives >= 1, "{result:?}");
+    let rival = result.strongest_alternative.as_ref().unwrap();
+    assert!(rival.rotation_deg > 170.0 && rival.translation_m > 5.0 && rival.overlap >= 0.9 * result.overlap, "{rival:?}");
+}
+
+#[test]
+fn the_sample_count_is_bounded() {
+    let fixed = scene(1);
+    for iterations in [0, MAX_ITERATIONS + 1] {
+        let error = register_global(&fixed, &fixed, &GlobalSettings { voxel: None, iterations, seed: 1 }).unwrap_err();
+        assert_eq!(error.code, "NATIVE_JOB_INPUT", "{iterations}");
+    }
 }

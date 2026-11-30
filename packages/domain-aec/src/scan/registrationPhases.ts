@@ -39,6 +39,12 @@ export interface TargetPair {
   readonly radius?: number | undefined;
 }
 
+/** The native global result with its metre fields suffixed `M` (the op speaks metres, the document may not). */
+function labelledGlobal(result: Result): Result {
+  const metres = new Set(['voxel', 'inlierBand', 'rms', 'fixedSpacing']);
+  return Object.fromEntries(Object.entries(result).map(([key, value]) => [metres.has(key) ? `${key}M` : key, value]));
+}
+
 export const isRefusal = (value: object): value is CommandResult => 'document' in value;
 
 /** The registration record of a document-frame correction `delta` (moving document → fixed document). */
@@ -104,7 +110,7 @@ export function globalStage(
         `${numberAt(ran.result, 'alternatives')} other distinct alignment(s) explain the clouds almost as well (symmetric scene)`,
         ids,
       ),
-      data: { global: ran.result },
+      data: { global: labelledGlobal(ran.result) },
     };
   return {
     delta: ran.result['transform'] as Mat4,
@@ -214,7 +220,7 @@ export function registrationReport(
     gates,
     warnings: exceeded.map((message) => ({ code: 'SCN_REGISTRATION_UNVERIFIED', message })),
     ...(targetResult !== null ? { targets: targetResult['targets'] } : {}),
-    ...(globalResult !== null ? { global: globalResult } : {}),
+    ...(globalResult !== null ? { global: labelledGlobal(globalResult) } : {}),
   };
   if (!converged)
     return {

@@ -33,6 +33,8 @@ export const SCAN_REMEDIATION: Readonly<Record<string, string>> = {
   SCN_REG_NOT_CONVERGED: 'Give an initial transform (from targets) or a region with a larger overlap.',
   SCN_REG_GLOBAL_NO_MATCH:
     'The clouds share no distinctive geometry (featureless, too little overlap): register with targets, or give ICP an initial transform; or crop both to the shared area.',
+  SCN_REG_GLOBAL_TOO_FEW_POINTS:
+    'Global registration needs at least 100 points in both clouds (in the region): enlarge the region or attach denser scans.',
   SCN_REG_GLOBAL_AMBIGUOUS:
     'Two different alignments explain the clouds equally (a symmetric scene): register with targets or give ICP an initial transform; never accept the coarse result.',
   SCN_REG_NOT_RIGID: 'Pass the record from compute_registration unchanged.',

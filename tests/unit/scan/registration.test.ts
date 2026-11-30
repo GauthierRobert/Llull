@@ -178,6 +178,18 @@ describe('compute_registration method global (FR-SCN-24)', () => {
     expect(applied.rejected, applied.summary).toBeUndefined();
   });
 
+  it('rejects out-of-range global params and a too-few-points refusal keeps its code', () => {
+    const { ctx } = scripted(globalAnswer());
+    const { doc, fixed, moving } = twoClouds(ctx);
+    for (const bad of [{ ransacIterations: 1000001 }, { voxelSize: 0 }, { voxelSize: -1 }, { seed: -1 }, { seed: 4294967296 }])
+      expect(execute(doc, 'compute_registration', { fixed, moving, method: 'global', ...bad }, ctx).rejected).toBe(true);
+    const few = scripted(() => ({ ok: false, code: 'SCN_REG_GLOBAL_TOO_FEW_POINTS', message: '3 fixed' }));
+    const f = twoClouds(few.ctx);
+    expect(execute(f.doc, 'compute_registration', { fixed: f.fixed, moving: f.moving, method: 'global' }, few.ctx).error?.code).toBe(
+      'SCN_REG_GLOBAL_TOO_FEW_POINTS',
+    );
+  });
+
   it('refuses an ambiguous pair, a featureless pair and low overlap by name, document unchanged', () => {
     const ambiguous = scripted(globalAnswer({ ambiguous: true, alternatives: 3 }));
     const a = twoClouds(ambiguous.ctx);

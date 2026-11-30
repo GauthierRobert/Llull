@@ -186,7 +186,7 @@ fn run_kind(job: &OpJob, warnings: &mut Vec<(String, String)>) -> CloudResult<Va
             let moving = clouds[1].points(&region, max_points)?;
             if fixed.len() < 100 || moving.len() < 100 {
                 return Err(CloudError::new(
-                    "SCN_FIT_TOO_FEW_POINTS",
+                    "SCN_REG_GLOBAL_TOO_FEW_POINTS",
                     format!("global registration needs points in both clouds ({} fixed, {} moving)", fixed.len(), moving.len()),
                 ));
             }

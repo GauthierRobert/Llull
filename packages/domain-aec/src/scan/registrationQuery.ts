@@ -53,12 +53,25 @@ export const computeRegistration = defineCommand({
     maxIterations: z.number().int().positive().optional().describe('ICP iteration cap (default 100).'),
     voxelSize: z
       .number()
+      .positive()
       .optional()
       .describe(
         'global / global+icp: feature voxel edge in document units (default: scene diagonal / 60, grown to keep <= 6000 feature points per cloud).',
       ),
-    seed: z.number().int().optional().describe('global / global+icp: RANSAC seed (default 1; the answer is deterministic for a seed).'),
-    ransacIterations: z.number().int().positive().optional().describe('global / global+icp: RANSAC samples (default 20000).'),
+    seed: z
+      .number()
+      .int()
+      .min(0)
+      .max(4294967295)
+      .optional()
+      .describe('global / global+icp: RANSAC seed (default 1; the answer is deterministic for a seed).'),
+    ransacIterations: z
+      .number()
+      .int()
+      .positive()
+      .max(1000000)
+      .optional()
+      .describe('global / global+icp: RANSAC samples, 1 to 1000000 (default 20000).'),
     trimRatio: z.number().optional().describe('ICP trimming: fraction of the closest pairs kept, (0, 1] (default 0.9).'),
   }),
   run: (doc, params, ctx): CommandResult => {

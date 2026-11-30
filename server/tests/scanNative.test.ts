@@ -457,7 +457,7 @@ describe('scan steel member on llull-compute', () => {
 });
 
 /** A small asymmetric room (floor, walls, boxes, a column, a ramp) sampled with a seeded generator, as `x_m,y_m,z_m` CSV text. */
-function roomCsv(seed: number, map: (p: number[]) => number[]): string {
+function roomCsv(seed: number, map: (p: number[]) => number[], keep: (p: number[]) => boolean = () => true): string {
   let state = seed;
   const unit = (): number => {
     state = (state + 0x6d2b79f5) >>> 0;
@@ -479,70 +479,93 @@ function roomCsv(seed: number, map: (p: number[]) => number[]): string {
   const rows = ['x_m,y_m,z_m'];
   for (const [count, surface] of parts)
     for (let i = 0; i < count; i += 1) {
-      const p = map(surface(unit(), unit()).map((value) => value + 0.001 * (unit() - 0.5)));
+      const raw = surface(unit(), unit()).map((value) => value + 0.001 * (unit() - 0.5));
+      if (!keep(raw)) continue;
+      const p = map(raw);
       rows.push(p.map((value) => value.toFixed(5)).join(','));
     }
   return rows.join('\n');
 }
 
 describe('global registration on llull-compute (FR-SCN-24)', () => {
-  native(
-    'registers a rotated, translated partial copy of a room with no targets and no initial transform, then refines with ICP',
-    async () => {
-      // moving = R^T (x - t) of the same room: truth maps moving -> fixed by x = R y + t (R: 60 degrees about (1, 2, 2) / 3)
-      const [c, s] = [0.5, Math.sqrt(3) / 2];
-      const k = [1 / 3, 2 / 3, 2 / 3];
-      const rotation = [
-        [c + k[0]! * k[0]! * (1 - c), k[0]! * k[1]! * (1 - c) - k[2]! * s, k[0]! * k[2]! * (1 - c) + k[1]! * s],
-        [k[1]! * k[0]! * (1 - c) + k[2]! * s, c + k[1]! * k[1]! * (1 - c), k[1]! * k[2]! * (1 - c) - k[0]! * s],
-        [k[2]! * k[0]! * (1 - c) - k[1]! * s, k[2]! * k[1]! * (1 - c) + k[0]! * s, c + k[2]! * k[2]! * (1 - c)],
-      ];
-      const t = [3, -2, 1.5];
-      const inverse = (p: number[]): number[] => {
-        const d = [p[0]! - t[0]!, p[1]! - t[1]!, p[2]! - t[2]!];
-        return [0, 1, 2].map((col) => rotation[0]![col]! * d[0]! + rotation[1]![col]! * d[1]! + rotation[2]![col]! * d[2]!);
-      };
-      const folder = mkdtempSync(path.join(tmpdir(), 'llull-scan-room-'));
-      try {
-        writeFileSync(
-          path.join(folder, 'fixed.csv'),
-          roomCsv(11, (p) => p),
+  // moving = R^T (x - t): truth maps moving -> fixed by x = R y + t (R: 60 degrees about (1, 2, 2) / 3)
+  const [c, s] = [0.5, Math.sqrt(3) / 2];
+  const k = [1 / 3, 2 / 3, 2 / 3];
+  const rotation = [
+    [c + k[0]! * k[0]! * (1 - c), k[0]! * k[1]! * (1 - c) - k[2]! * s, k[0]! * k[2]! * (1 - c) + k[1]! * s],
+    [k[1]! * k[0]! * (1 - c) + k[2]! * s, c + k[1]! * k[1]! * (1 - c), k[1]! * k[2]! * (1 - c) - k[0]! * s],
+    [k[2]! * k[0]! * (1 - c) - k[1]! * s, k[2]! * k[1]! * (1 - c) + k[0]! * s, c + k[2]! * k[2]! * (1 - c)],
+  ];
+  const t = [3, -2, 1.5];
+  const inverse = (p: number[]): number[] => {
+    const d = [p[0]! - t[0]!, p[1]! - t[1]!, p[2]! - t[2]!];
+    return [0, 1, 2].map((col) => rotation[0]![col]! * d[0]! + rotation[1]![col]! * d[1]! + rotation[2]![col]! * d[2]!);
+  };
+  /** The moving cloud is PARTIAL: the part of the room with x >= 4.5 is cropped away before the motion. */
+  const partial = (p: number[]): boolean => p[0]! < 4.5;
+
+  /** Attaches the two room CSVs (fixed, moving) and returns the document with their ids. */
+  async function attachRooms(fixedCsv: string, movingCsv: string): Promise<{ doc: CadDocument; fixed: string; moving: string }> {
+    const folder = mkdtempSync(path.join(tmpdir(), 'llull-scan-room-'));
+    try {
+      writeFileSync(path.join(folder, 'fixed.csv'), fixedCsv);
+      writeFileSync(path.join(folder, 'moving.csv'), movingCsv);
+      const importOne = async (file: string): Promise<string> => {
+        const imported = await runScanImport(
+          { path: path.join(folder, file), options: DEFAULT_IMPORT_OPTIONS },
+          { runner: createComputeRunner(process.env, BINARY), store, env: process.env },
         );
-        writeFileSync(path.join(folder, 'moving.csv'), roomCsv(22, inverse));
-        const importOne = async (file: string): Promise<string> => {
-          const imported = await runScanImport(
-            { path: path.join(folder, file), options: DEFAULT_IMPORT_OPTIONS },
-            { runner: createComputeRunner(process.env, BINARY), store, env: process.env },
-          );
-          if (!imported.ok) throw new Error(`${imported.code}: ${imported.message}`);
-          return imported.assetKey;
-        };
-        const fixedAttached = execute(metres(), 'attach_point_cloud', { assetKey: await importOne('fixed.csv') }, ctx);
-        const movingAttached = execute(fixedAttached.document, 'attach_point_cloud', { assetKey: await importOne('moving.csv') }, ctx);
-        const doc = movingAttached.document;
-        const params = { fixed: fixedAttached.affected[0], moving: movingAttached.affected[0], method: 'global+icp', seed: 1 };
-        const result = execute(doc, 'compute_registration', params, ctx);
-        expect(result.rejected, result.summary).toBeUndefined();
-        const record = (result.data as { record: { transform: number[]; method: string } }).record;
-        expect(record.method).toBe('global+icp');
-        let trace = 0;
-        for (let i = 0; i < 3; i += 1) for (let j = 0; j < 3; j += 1) trace += (record.transform[i * 4 + j] ?? 0) * (rotation[i]?.[j] ?? 0);
-        const rotationDeg = (Math.acos(Math.min(1, Math.max(-1, (trace - 1) / 2))) * 180) / Math.PI;
-        expect(rotationDeg).toBeLessThanOrEqual(0.5);
-        for (const axis of [0, 1, 2]) expect(Math.abs((record.transform[axis * 4 + 3] ?? 0) - (t[axis] ?? 0))).toBeLessThanOrEqual(0.05);
-        const again = execute(doc, 'compute_registration', params, ctx);
-        expect((again.data as { record: { transform: number[] } }).record.transform).toEqual(record.transform);
-      } finally {
-        rmSync(folder, { recursive: true, force: true });
-      }
+        if (!imported.ok) throw new Error(`${imported.code}: ${imported.message}`);
+        return imported.assetKey;
+      };
+      const fixedAttached = execute(metres(), 'attach_point_cloud', { assetKey: await importOne('fixed.csv') }, ctx);
+      const movingAttached = execute(fixedAttached.document, 'attach_point_cloud', { assetKey: await importOne('moving.csv') }, ctx);
+      return { doc: movingAttached.document, fixed: fixedAttached.affected[0] ?? '', moving: movingAttached.affected[0] ?? '' };
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  }
+
+  native(
+    'registers a rotated, translated PARTIAL copy of a room with no targets and no initial transform, then refines with ICP',
+    async () => {
+      const rooms = await attachRooms(
+        roomCsv(11, (p) => p),
+        roomCsv(22, inverse, partial),
+      );
+      const params = { fixed: rooms.fixed, moving: rooms.moving, method: 'global+icp', seed: 1 };
+      const result = execute(rooms.doc, 'compute_registration', params, ctx);
+      expect(result.rejected, result.summary).toBeUndefined();
+      const record = (result.data as { record: { transform: number[]; method: string } }).record;
+      expect(record.method).toBe('global+icp');
+      let trace = 0;
+      for (let i = 0; i < 3; i += 1) for (let j = 0; j < 3; j += 1) trace += (record.transform[i * 4 + j] ?? 0) * (rotation[i]?.[j] ?? 0);
+      const rotationDeg = (Math.acos(Math.min(1, Math.max(-1, (trace - 1) / 2))) * 180) / Math.PI;
+      expect(rotationDeg).toBeLessThanOrEqual(0.5);
+      for (const axis of [0, 1, 2]) expect(Math.abs((record.transform[axis * 4 + 3] ?? 0) - (t[axis] ?? 0))).toBeLessThanOrEqual(0.05);
+      const again = execute(rooms.doc, 'compute_registration', params, ctx);
+      expect((again.data as { record: { transform: number[] } }).record.transform).toEqual(record.transform);
     },
   );
+
+  native('refuses global+icp on a room next to its own 180 degree copy as SCN_REG_GLOBAL_AMBIGUOUS, document unchanged', async () => {
+    const twin = roomCsv(33, (p) => [12 - p[0]!, -1 - p[1]!, p[2]!])
+      .split('\n')
+      .slice(1);
+    const fixedCsv = [roomCsv(11, (p) => p), ...twin].join('\n');
+    const rooms = await attachRooms(fixedCsv, roomCsv(22, inverse, partial));
+    const result = execute(rooms.doc, 'compute_registration', { fixed: rooms.fixed, moving: rooms.moving, method: 'global+icp' }, ctx);
+    expect(result.error?.code, result.summary).toBe('SCN_REG_GLOBAL_AMBIGUOUS');
+    expect(result.document).toBe(rooms.doc);
+    const global = (result.data as { global: { ambiguous: boolean; alternatives: number } }).global;
+    expect(global.ambiguous && global.alternatives >= 1).toBe(true);
+  });
 
   native('refuses two single pipes (no shared distinctive geometry) by name, document unchanged', async () => {
     const first = await attach(metres(), 'synthetic/cyl-a.csv');
     const second = await attach(first.doc, 'synthetic/cyl-b.csv');
     const result = execute(second.doc, 'compute_registration', { fixed: first.cloudId, moving: second.cloudId, method: 'global' }, ctx);
-    expect(['SCN_REG_GLOBAL_NO_MATCH', 'SCN_REG_GLOBAL_AMBIGUOUS', 'SCN_REG_NOT_CONVERGED']).toContain(result.error?.code);
+    expect(result.error?.code, result.summary).toBe('SCN_REG_GLOBAL_NO_MATCH');
     expect(result.document).toBe(second.doc);
   });
 });
