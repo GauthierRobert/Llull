@@ -15,7 +15,7 @@ import { isRecord } from '@lib/isRecord';
 import { DesignError } from './errors';
 import type { Statement } from './parse';
 import { AnchorRef, bindCommand, EXPRESSION_HELP, ExprRef, NameRef, ValueExprRef, type BoundCommand, type Template } from './schemaValue';
-import { exactFacePoint, frameOf, placementDelta, sidePoint, type Frame } from './anchors';
+import { exactFacePoint, frameOf, nameHint, placementDelta, sidePoint, type Frame } from './anchors';
 import { runCheck, type CheckResult, type CheckScope } from './checks';
 import { convertUnits } from './units';
 import { buildFunctions, usesValueFunctions } from './functions';
@@ -196,7 +196,7 @@ class DesignRunner implements ModuleHost {
       doc: this.doc,
       ctx: this.ctx,
       pathKey: (text) => (this.aliases.has(text) ? (this.aliases.get(text)?.ids[0] ?? text) : text),
-      aliasIds: (name, line) => this.geometryIds(this.interpolate(name, env, line), line),
+      aliasIds: (text, line) => this.checkIds(text, env, line),
       resolve: (template, line) => this.resolve(template as Template, env, line),
       evaluate: (text, line) => this.evaluate(convertUnits(text, this.doc, null, line), env, line),
     };
@@ -293,7 +293,7 @@ class DesignRunner implements ModuleHost {
         r.summary,
         (/FACE/.test(r.error?.code ?? '') ? this.anchorHint() : null) ??
           r.error?.remediation ??
-          this.nameHint(params) ??
+          nameHint(params, [...this.aliases.keys()], (word) => this.doc.entities[word] !== undefined) ??
           `See \`llull describe ${name}\`.`,
       );
     this.lastAffected = r.affected;
@@ -318,23 +318,6 @@ class DesignRunner implements ModuleHost {
   /** Why an anchored line may miss its face: the anchor is a bounding-box side, not an exact face. */
   private anchorHint(): string | null {
     return anchorHintText(this.approximateAnchors);
-  }
-
-  /** "Did you mean <alias>?" when a step failed and a plain name in its params is close to a bound alias. */
-  private nameHint(params: unknown): string | null {
-    const names = [...this.aliases.keys()];
-    const words: string[] = [];
-    const collect = (value: unknown): void => {
-      if (typeof value === 'string') words.push(value);
-      else if (Array.isArray(value)) value.forEach(collect);
-      else if (isRecord(value)) Object.values(value).forEach(collect);
-    };
-    collect(params);
-    for (const word of words) {
-      const near = this.doc.entities[word] === undefined ? similarNames(word, names) : [];
-      if (near.length > 0) return `"${word}" is not an alias — did you mean ${near.join(', ')}?`;
-    }
-    return null;
   }
 
   private place(created: readonly string[], on: AnchorRef, align: string | null, env: Env, line: number): void {
@@ -394,6 +377,15 @@ class DesignRunner implements ModuleHost {
     const live = this.liveIds(name, line);
     const geometry = this.aliases.get(name)?.geometry.filter((id) => this.doc.entities[id] !== undefined) ?? [];
     return geometry.length > 0 ? geometry : live;
+  }
+
+  /** `of=` target of a check: `part` (its geometry ids) or `part[2]` / `part[-1]` / `part[a..<b]` (that selection of them). @failure DESIGN_INDEX_RANGE */
+  private checkIds(text: string, env: Env, line: number): string[] {
+    const parts = splitAliasRef(text);
+    if (parts === null || parts.member !== null || parts.selector === null)
+      return this.geometryIds(this.interpolate(text, env, line), line);
+    const name = this.interpolate(parts.name, env, line);
+    return selectIds(this.geometryIds(name, line), name, parts.selector, (e) => this.evaluate(e, env, line), line).ids;
   }
 
   /** Live ids of an alias. */

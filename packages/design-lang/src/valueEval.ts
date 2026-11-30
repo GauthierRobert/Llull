@@ -159,7 +159,9 @@ class Evaluator {
       case 'id':
         return this.identifier(expr.name, scope, fnDepth);
       case 'list':
-        return expr.items.map((item) => this.eval(item, scope, fnDepth));
+        return this.elements(expr.items, scope, fnDepth);
+      case 'each':
+        throw this.type('"each" is only allowed as a list item or comprehension body', 'Write [each xs, 1] or [for i in r: each f(i)].');
       case 'obj':
         return Object.fromEntries(expr.entries.map((e) => [e.key, this.eval(e.value, scope, fnDepth)]));
       case 'if': {
@@ -274,10 +276,30 @@ class Evaluator {
         if (typeof keep !== 'boolean') throw this.type(`a comprehension "if" needs true / false, got ${describe(keep)}`);
         if (!keep) continue;
       }
-      out.push(this.eval(expr.body, inner, fnDepth));
+      this.append(out, expr.body, inner, fnDepth);
       this.checkSize(out.length, 'the comprehension');
     }
     return out;
+  }
+
+  private elements(items: readonly Expr[], scope: Scope | null, fnDepth: number): Value[] {
+    const out: Value[] = [];
+    for (const item of items) this.append(out, item, scope, fnDepth);
+    this.checkSize(out.length, 'the list');
+    return out;
+  }
+
+  /** One element, or (`each`) every item of the operand; spliced lists are charged and size-checked before they are copied. */
+  private append(out: Value[], item: Expr, scope: Scope | null, fnDepth: number): void {
+    if (item.t !== 'each') {
+      out.push(this.eval(item, scope, fnDepth));
+      return;
+    }
+    this.charge(1);
+    const spliced = this.list(this.eval(item.operand, scope, fnDepth), 'the operand of "each"');
+    this.checkSize(out.length + spliced.length, 'the list');
+    this.charge(spliced.length);
+    for (const value of spliced) out.push(value);
   }
 
   private index(expr: Extract<Expr, { t: 'index' }>, scope: Scope | null, fnDepth: number): Value {

@@ -296,14 +296,16 @@ function parsePair(token: string, line: number): Pair {
   return { key, value: parseValue(token.slice(eq + 1), line) };
 }
 
-/** One value token: `[…]` list, `"…"` string, `{…}` JSON, anything else a word (number, expression, name, anchor, boolean). */
+/** One value token: `[…]` list (`[for …]` / an `each` item: an expression), `"…"` string, `{…}` JSON, anything else a word (number, expression, name, anchor, boolean). */
 export function parseValue(text: string, line: number, depth = 0): ValueNode {
   if (depth > MAX_NESTING) throw syntax(line, `lists nested deeper than ${MAX_NESTING}`, 'Flatten the list.');
   if (text === '') throw syntax(line, 'missing value', 'Write a value after "=".');
   if (/^\[\s*for\s/.test(text) || text.startsWith('{')) return { kind: 'expr', text };
   if (text.startsWith('[')) {
     if (!text.endsWith(']')) throw syntax(line, `malformed list "${text}"`, 'Close the list with "]".');
-    return { kind: 'list', items: splitTop(text.slice(1, -1), isComma, line).map((item) => parseValue(item, line, depth + 1)) };
+    const items = splitTop(text.slice(1, -1), isComma, line);
+    if (items.some((item) => /^each\s/.test(item))) return { kind: 'expr', text };
+    return { kind: 'list', items: items.map((item) => parseValue(item, line, depth + 1)) };
   }
   if (text.startsWith('"')) {
     try {

@@ -118,6 +118,18 @@ export const BUDGETS = {
     null,
     'import_texture of 16 x 8192^2 PNGs (4 GiB decoded): 4 accepted, 12 refused TEXTURE_BUDGET_EXCEEDED',
   ),
+  'design.eval.list100k': budget(
+    'instant',
+    250,
+    null,
+    'apply_design: a 100,000-item list (comprehension + each, summed) feeding one add_box',
+  ),
+  'design.eval.budget_refusal': budget(
+    'responsive',
+    1000,
+    null,
+    'apply_design of a design that needs more than the run budget (10,000,000 steps): refused DESIGN_EVAL_LIMIT',
+  ),
 } as const satisfies Record<string, Budget>;
 
 export type BudgetId = keyof typeof BUDGETS;
