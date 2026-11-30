@@ -169,6 +169,22 @@ export interface LevelRun extends LevelSpec {
   readonly resultsHash: string;
 }
 
+/** The quantity's value at one finished level (the running readout of a study in progress), null when the results do not hold it. */
+export function levelReading(doc: CadDocument, analysisId: string, plan: StudyPlan, run: LevelRun): number | null {
+  const levelDoc = levelDocumentOf(doc, analysisId, plan.refinement, run);
+  const levelCase = caseOf(levelDoc, analysisId);
+  if (levelCase === undefined) return null;
+  const reading = quantityValue(
+    levelDoc,
+    levelCase,
+    run.mesh,
+    run.results,
+    resultsSummary(levelDoc, analysisId, run.mesh, run.results, run.resultsHash),
+    plan.quantity,
+  );
+  return isQuantityProblem(reading) ? null : reading.value;
+}
+
 /**
  * The `study` params of record_convergence_study from the finished level runs (finest first): each level's tetrahedron count, size (h: spacing
  * (volume of the FINEST mesh / elements)^(1/3); dt: the increment; p: 1 / order) and value, read from the artifacts with the same code the record command re-derives them with.

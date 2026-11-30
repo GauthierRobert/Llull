@@ -9,6 +9,7 @@ import { PanelSection, StatusChip, StatusLine, type StatusTone } from '@ui/panel
 import { usePaletteStore, useStore } from '@ui/store';
 import { useDocumentWithoutSelection } from '@ui/store/useDocumentWithoutSelection';
 import { formatSignificant } from './quantityFormat';
+import { StudyProgress } from './StudyProgress';
 import {
   levelRows,
   parseVerification,
@@ -214,6 +215,7 @@ export function VerificationPanel({ analysisCase }: { analysisCase: AnalysisCase
       <p className="analysis__hint">
         Required GCI of the finest level, as a percentage of its value: the owner's number, there is no default.
       </p>
+      <StudyProgress analysisId={analysisCase.id} />
       {answer.status === 'loading' && <p className="analysis__hint">Checking the studies…</p>}
       {answer.status === 'done' && view === null && <StatusLine text={answer.summary} testId="verification-refused" />}
       {view !== null && (

@@ -49,6 +49,7 @@ export {
   levelDocumentOf,
   planStudy,
   studyParams,
+  levelReading,
   STUDY_MAX_ELEMENTS,
   type LevelRun,
   type StudyOptions,

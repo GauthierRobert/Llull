@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest';
 import { execute } from '@core/commands/registry';
 import { createEmptyDocument } from '@core/model/types';
 import { analyseOrderPair } from '@cae/vnv/orderPairAnalysis';
-import { planStudy, studyParams, type LevelRun } from '@cae/vnv/studyRun';
+import { levelReading, planStudy, studyParams, type LevelRun } from '@cae/vnv/studyRun';
 import { expectCase } from '../../physics/benchmarkCases';
 import { mustRun } from '../deckFixtures';
 import { type KindBar, K, OFFSET, QUADRATIC, T0, dtStudyBar, orderStudyBar, recordKind } from './kindFixtures';
@@ -223,6 +223,10 @@ describe('time-step (dt) studies', () => {
     const params = studyParams(bar.doc, bar.analysisId, plan, runs, {});
     expect(params).toEqual(bar.study);
     expect(studyParams(bar.doc, bar.analysisId, plan, [], {})).toMatchObject({ code: 'VNV_PARAM_INVALID' });
+    // the running readout of a level is the value the record params carry (and null for a case that is not there)
+    const recorded = (bar.study['levels'] as { value: number }[]).map((level) => level.value);
+    expect(runs.map((run) => levelReading(bar.doc, bar.analysisId, plan, run))).toEqual(recorded);
+    expect(levelReading(bar.doc, 'nope', plan, runs[0] as LevelRun)).toBeNull();
   });
 });
 

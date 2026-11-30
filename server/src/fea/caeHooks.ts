@@ -49,6 +49,7 @@ import {
   levelDocumentOf,
   planStudy,
   studyParams,
+  levelReading,
   STUDY_MAX_ELEMENTS,
   type LevelRun,
   type StudyOptions,
@@ -126,6 +127,8 @@ export interface CaeHooks {
     runs: readonly LevelRun[],
     extra: { readonly formalOrder?: number | undefined; readonly safetyFactor?: number | undefined },
   ): Record<string, unknown> | StudyRefusal;
+  /** The quantity's value at one finished level (null when the results do not hold it): the running readout of a study. */
+  levelReading: typeof levelReading;
   /** Largest level mesh a study runs (tetrahedra). */
   readonly maxStudyElements: number;
   resultsSummary(
@@ -170,5 +173,6 @@ export const caeHooks: CaeHooks = {
   isStudyRefusal,
   levelDocumentOf,
   studyParams,
+  levelReading,
   maxStudyElements: STUDY_MAX_ELEMENTS,
 };
