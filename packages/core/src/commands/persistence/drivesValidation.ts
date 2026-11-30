@@ -69,12 +69,12 @@ export const dcMotorProblem: Check = (motor) => {
 };
 
 const MAX_SEGMENTS = 10000;
-const QUANTITIES: readonly string[] = ['position', 'velocity', 'torque', 'force', 'voltage', 'frequency'];
+const QUANTITIES: readonly string[] = ['position', 'velocity', 'torque', 'force', 'voltage', 'frequency', 'opening'];
 
 /** Problem of a motion profile record: shape, then the same compile step `add_motion_profile` ran. */
 export const profileProblem: Check = (profile) => {
   if (typeof profile['quantity'] !== 'string' || !QUANTITIES.includes(profile['quantity']) || typeof profile['unit'] !== 'string')
-    return 'quantity must be position | velocity | torque | force | voltage | frequency and unit a string';
+    return 'quantity must be position | velocity | torque | force | voltage | frequency | opening and unit a string';
   if (profileUnitScale(profile['quantity'] as ProfileQuantity, profile['unit']) === null)
     return `unit '${profile['unit']}' is not a ${profile['quantity']} unit`;
   if (Array.isArray(profile['segments']) && profile['segments'].length > MAX_SEGMENTS) return `at most ${MAX_SEGMENTS} segments`;

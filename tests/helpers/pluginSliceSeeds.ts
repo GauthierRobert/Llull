@@ -1174,6 +1174,37 @@ export const DYNAMICS_SEED: PluginSliceSeed = {
       },
       { name: 'add_load_schedule', params: { joint: 'j', kind: 'torque', profile: 'tq', id: 'ls' } },
       {
+        name: 'add_motion_profile',
+        params: {
+          id: 'vo',
+          quantity: 'opening',
+          unit: 'fraction',
+          start: 0.5,
+          segments: [{ kind: 'move', law: 'linear', to: 1, duration: 1 }],
+        },
+      },
+      {
+        name: 'add_hydraulic_cylinder',
+        params: {
+          joint: 'jn',
+          boreMm: 50,
+          rodDiameterMm: 22,
+          strokeMm: 200,
+          initialExtensionMm: 20,
+          extendsAlong: 'positive',
+          direction: 'extend',
+          supplyPressurePa: 1e7,
+          orificeAreaMm2: 2,
+          dischargeCoefficient: 0.62,
+          oilDensityKgM3: 850,
+          bulkModulusPa: 1.2e9,
+          deadVolumeCm3: 300,
+          valveProfile: 'vo',
+          source: { name: 'seed', grade: 'C' },
+          id: 'hc',
+        },
+      },
+      {
         name: 'add_reference_data',
         params: {
           id: 'rs',

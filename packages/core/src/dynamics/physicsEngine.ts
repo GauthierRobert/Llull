@@ -199,7 +199,17 @@ interface BodyMoment {
   readonly moment: Vec3;
 }
 
-export type LedgerKind = 'electrical_input' | 'copper' | 'magnetic' | 'iron' | 'rotor' | 'transmission_loss' | 'regeneration';
+export type LedgerKind =
+  | 'electrical_input'
+  | 'copper'
+  | 'magnetic'
+  | 'iron'
+  | 'rotor'
+  | 'transmission_loss'
+  | 'regeneration'
+  | 'hydraulic_input'
+  | 'orifice_loss'
+  | 'fluid_compression';
 
 /**
  * Actuators with internal state (PHY-23 TR-DRV-01): electrical current, controller integrators, held commands. The engine calls `advance` exactly

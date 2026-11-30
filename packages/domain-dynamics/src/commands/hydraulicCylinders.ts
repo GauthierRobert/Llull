@@ -1,0 +1,184 @@
+/** add_hydraulic_cylinder / set_hydraulic_valve: a double-acting cylinder behind a meter-in valve as dynamics data, run by simulate_motion with its chamber pressure as state. */
+
+import type { CommandResult } from '@core/commands/types';
+import type { CadDocument } from '@core/model/types';
+import type { DynamicsModel } from '@core/model/dynamics';
+import type { HydraulicCylinder, HydraulicValve } from '@core/model/hydraulics';
+import { defineCommand, z } from '@core/commands/schema';
+import { changed, codedRejection, failer } from '@core/commands/noop';
+import { idOrNext } from '@lib/explicitId';
+import { idTakenInDynamicsOrFlight } from '../flight/model';
+import { dynamicsOf, withDynamics } from './bodies';
+import { sourceSchema, toSource } from './motorSchemas';
+
+const NAME = 'add_hydraulic_cylinder';
+const REMEDY: Readonly<Record<string, string>> = {
+  HYD_JOINT_INVALID: 'Give a prismatic joint of the model (add_body_joint kind "prismatic"): the piston rod moves along it.',
+  HYD_PROFILE_INVALID:
+    'Create the valve command with add_motion_profile quantity "opening" (unit fraction or %), or give a constant `opening` in (0, 1].',
+  HYD_GEOMETRY_INVALID: 'Give 0 < rodDiameterMm < boreMm and 0 <= initialExtensionMm <= strokeMm.',
+};
+
+/** The valve of a call (a stored opening profile or a constant opening), or why it is not one. */
+function valveOf(
+  dynamics: DynamicsModel,
+  input: { readonly valveProfile?: string | undefined; readonly opening?: number | undefined },
+): HydraulicValve | string {
+  if ((input.valveProfile === undefined) === (input.opening === undefined)) return 'give exactly one of `valveProfile` or `opening`';
+  if (input.opening !== undefined) return { opening: input.opening };
+  const profile = dynamics.profiles?.[input.valveProfile ?? ''];
+  if (profile === undefined) return `valve profile '${input.valveProfile}' not found (add_motion_profile first)`;
+  if (profile.quantity !== 'opening')
+    return `valve profile '${profile.id}' is a ${profile.quantity} profile; the valve needs quantity "opening"`;
+  return { profile: profile.id };
+}
+
+const describeValve = (valve: HydraulicValve): string =>
+  'profile' in valve ? `valve profile '${valve.profile}'` : `valve opening ${valve.opening}`;
+
+/**
+ * @affects adds 1 hydraulic cylinder to doc.dynamics.hydraulicCylinders (affected: [cylinderId])
+ * @invariant joint exists and is prismatic; 0 < rodDiameterMm < boreMm; 0 <= initialExtensionMm <= strokeMm; every area, pressure, density, bulk modulus and volume > 0; Cd in (0, 1];
+ *   exactly one of valveProfile (an `opening` profile) and opening; the chamber the supply feeds is the cap (extend) or the annulus (retract), the other chamber is at tank pressure
+ * @failure unknown / non-prismatic joint (HYD_JOINT_INVALID), rod not smaller than the bore or extension outside the stroke (HYD_GEOMETRY_INVALID), both or neither valve, unknown profile or one that is not an
+ *   opening profile (HYD_PROFILE_INVALID), taken id -> no-op
+ */
+export const addHydraulicCylinder = defineCommand({
+  name: NAME,
+  description:
+    'Add a double-acting hydraulic cylinder behind a meter-in valve on a PRISMATIC joint, run by simulate_motion with the chamber pressure as its state (the document-data counterpart of the read-only size_hydraulic_cylinder). ' +
+    'The supply (constant gauge pressure `supplyPressurePa`) feeds ONE chamber through the valve orifice: the cap chamber when `direction` is "extend" (area = bore), the annulus when "retract" (area = bore minus rod); the other chamber is open to tank (gauge 0), no relief valve, no leakage. ' +
+    'Chamber law (compressible, implicit midpoint step): dp/dt = (bulkModulusPa / V) (Q - dV/dt), V = deadVolumeCm3 + driven area x travel of the driven chamber, Q = opening x Cd x orificeAreaMm2 x sqrt(2 |supply - p| / density) in the direction of the pressure difference (back to the supply for an overrunning load); ' +
+    'force on the piston = driven area x p, along the extension direction for "extend" and against it for "retract". The pressure never falls below tank (HYD_CAVITATION warns) and rises to the supply at most unless the load overruns (HYD_OVERPRESSURE). ' +
+    'The valve opening (0 closed .. 1 the full `orificeAreaMm2`) is a constant `opening` or a stored profile `valveProfile` (add_motion_profile quantity "opening", unit fraction or %, evaluated at the step midpoint); change it later with set_hydraulic_valve. ' +
+    'Every engineering number is required (no defaults): bore, rod, stroke, supply pressure, orifice area and Cd (0.6-0.7 sharp-edged), oil density (mineral oil about 850 kg/m³), bulk modulus (oil in a steel line about 1e9 Pa) and the dead volume of the driven chamber (hose included, at the stroke end where it is smallest). ' +
+    '`initialExtensionMm` places the piston in its stroke at t = 0 and `extendsAlong` says whether the rod extends along the joint axis ("positive") or against it; `initialPressurePa` (default tank, 0) sets the chamber pressure at t = 0 (give the load pressure to start in equilibrium under a held load). ' +
+    'Give `source` (where the oil / orifice data come from; without one results are flagged HYD_PARAM_UNSOURCED). The cylinder has no end stops: a stroke overrun warns HYD_STROKE_EXCEEDED, so add stops with add_joint_physics. ' +
+    'simulate_motion then reports data.hydraulics[id] (peaks, finals, the chamber natural frequency, supply / orifice / compression / piston-work energy, with detail "drives" the pressure, flow, force, speed and power series) and the energy ledger entries hydraulic_input, orifice_loss and fluid_compression. ' +
+    'The step must satisfy omega x dt <= 0.3 with omega = sqrt(bulkModulus x area² / (deadVolume x mass)) or simulate_motion refuses with DRV_STEP_TOO_COARSE. Lengths mm, areas mm², volumes cm³, pressures Pa (1 MPa = 1e6). Returns the cylinder id in affected[0].',
+  params: z.object({
+    joint: z.string().describe('Id of the prismatic dynamics joint the piston rod moves along.'),
+    boreMm: z.number().positive().describe('Cylinder bore diameter, mm.'),
+    rodDiameterMm: z.number().positive().describe('Rod diameter, mm (smaller than the bore): the annulus area is bore minus rod.'),
+    strokeMm: z.number().positive().describe('Stroke, mm: the travel between the retracted and the extended end.'),
+    initialExtensionMm: z.number().min(0).describe('Rod extension at t = 0, mm, from 0 (retracted) to strokeMm.'),
+    extendsAlong: z
+      .enum(['positive', 'negative'])
+      .describe('Whether extending the rod moves the joint along its axis ("positive") or against it ("negative").'),
+    direction: z
+      .enum(['extend', 'retract'])
+      .describe('Chamber the supply feeds through the valve: "extend" = cap side (bore area), "retract" = annulus (bore minus rod).'),
+    supplyPressurePa: z.number().positive().describe('Constant supply (pump / accumulator) pressure, Pa gauge: 10 MPa = 1e7.'),
+    orificeAreaMm2: z.number().positive().describe('Flow area of the meter-in valve when fully open, mm².'),
+    dischargeCoefficient: z.number().positive().max(1).describe('Orifice discharge coefficient Cd (0.6 to 0.7 for a sharp-edged orifice).'),
+    oilDensityKgM3: z.number().positive().describe('Fluid density, kg/m³ (mineral oil about 850).'),
+    bulkModulusPa: z
+      .number()
+      .positive()
+      .describe('Effective bulk modulus of the oil in its chamber and hose, Pa (mineral oil in a steel line about 1e9).'),
+    deadVolumeCm3: z
+      .number()
+      .positive()
+      .describe('Volume of the driven chamber including hose at the stroke end where that chamber is smallest, cm³.'),
+    valveProfile: z
+      .string()
+      .optional()
+      .describe('Id of an `opening` profile (add_motion_profile): the spool opening 0..1 over time. Give this OR `opening`.'),
+    opening: z
+      .number()
+      .gt(0)
+      .max(1)
+      .optional()
+      .describe('Constant spool opening in (0, 1] (1 = the whole orificeAreaMm2). Give this OR `valveProfile`.'),
+    initialPressurePa: z.number().min(0).optional().describe('Gauge pressure of the driven chamber at t = 0, Pa. Default 0 (tank).'),
+    source: sourceSchema
+      .optional()
+      .describe('Where the oil, orifice and cylinder numbers come from; without one results are flagged HYD_PARAM_UNSOURCED.'),
+    id: z.string().optional().describe('Optional explicit cylinder id.'),
+  }),
+  run: (doc, params): CommandResult => {
+    const fail = failer(doc, NAME);
+    const dynamics = dynamicsOf(doc);
+    const joint = dynamics.joints[params.joint];
+    if (joint === undefined || joint.kind !== 'prismatic')
+      return codedRejection(
+        doc,
+        NAME,
+        'HYD_JOINT_INVALID',
+        joint === undefined
+          ? `joint '${params.joint}' not found`
+          : `joint '${params.joint}' is ${joint.kind}; a hydraulic cylinder moves a prismatic joint`,
+        REMEDY['HYD_JOINT_INVALID'] ?? '',
+        [params.joint],
+      );
+    if (params.rodDiameterMm >= params.boreMm || params.initialExtensionMm > params.strokeMm)
+      return codedRejection(
+        doc,
+        NAME,
+        'HYD_GEOMETRY_INVALID',
+        params.rodDiameterMm >= params.boreMm
+          ? `the rod (${params.rodDiameterMm} mm) is not smaller than the bore (${params.boreMm} mm)`
+          : `initialExtensionMm ${params.initialExtensionMm} is beyond the ${params.strokeMm} mm stroke`,
+        REMEDY['HYD_GEOMETRY_INVALID'] ?? '',
+      );
+    const valve = valveOf(dynamics, params);
+    if (typeof valve === 'string') return codedRejection(doc, NAME, 'HYD_PROFILE_INVALID', valve, REMEDY['HYD_PROFILE_INVALID'] ?? '');
+    const id = idOrNext(params.id, 'hyd');
+    if (idTakenInDynamicsOrFlight(doc, id)) return fail(`id '${id}' is already used`);
+    const cylinder: HydraulicCylinder = {
+      id,
+      joint: params.joint,
+      boreMm: params.boreMm,
+      rodDiameterMm: params.rodDiameterMm,
+      strokeMm: params.strokeMm,
+      initialExtensionMm: params.initialExtensionMm,
+      extendsAlong: params.extendsAlong,
+      direction: params.direction,
+      supplyPressurePa: params.supplyPressurePa,
+      orificeAreaMm2: params.orificeAreaMm2,
+      dischargeCoefficient: params.dischargeCoefficient,
+      oilDensityKgM3: params.oilDensityKgM3,
+      bulkModulusPa: params.bulkModulusPa,
+      deadVolumeCm3: params.deadVolumeCm3,
+      valve,
+      ...(params.initialPressurePa === undefined ? {} : { initialPressurePa: params.initialPressurePa }),
+      ...(params.source === undefined ? {} : { source: toSource(params.source) }),
+    };
+    const area = (Math.PI / 4) * (params.direction === 'extend' ? params.boreMm ** 2 : params.boreMm ** 2 - params.rodDiameterMm ** 2);
+    return changed(
+      withDynamics(doc, { ...dynamics, hydraulicCylinders: { ...dynamics.hydraulicCylinders, [id]: cylinder } }),
+      `${NAME}: '${id}' on joint '${params.joint}' — ${params.direction} through a ${params.orificeAreaMm2} mm² valve (${describeValve(valve)}) from ${(params.supplyPressurePa / 1e6).toPrecision(4)} MPa, ` +
+        `driven area ${area.toPrecision(5)} mm², stroke ${params.strokeMm} mm, ${params.source === undefined ? 'unsourced' : `source ${params.source.name} grade ${params.source.grade}`}.`,
+      [id],
+    );
+  },
+});
+
+/**
+ * @affects replaces the valve of 1 hydraulic cylinder in doc.dynamics.hydraulicCylinders (affected: [cylinderId])
+ * @invariant exactly one of valveProfile (an `opening` profile) and opening in (0, 1]
+ * @failure unknown cylinder, both or neither valve, unknown profile or one that is not an opening profile (HYD_PROFILE_INVALID) -> no-op
+ */
+export const setHydraulicValve = defineCommand({
+  name: 'set_hydraulic_valve',
+  description:
+    'Change the valve command of a hydraulic cylinder (add_hydraulic_cylinder): a constant `opening` in (0, 1] or a stored `valveProfile` (add_motion_profile quantity "opening", unit fraction or %, the spool opening 0..1 over time, held at its end value afterwards). Give exactly one. Returns the cylinder id in affected[0].',
+  params: z.object({
+    cylinder: z.string().describe('Id of the hydraulic cylinder.'),
+    valveProfile: z.string().optional().describe('Id of an `opening` profile. Give this OR `opening`.'),
+    opening: z.number().gt(0).max(1).optional().describe('Constant spool opening in (0, 1]. Give this OR `valveProfile`.'),
+  }),
+  run: (doc: CadDocument, params): CommandResult => {
+    const dynamics = dynamicsOf(doc);
+    const cylinder = dynamics.hydraulicCylinders?.[params.cylinder];
+    if (cylinder === undefined) return failer(doc, 'set_hydraulic_valve')(`hydraulic cylinder '${params.cylinder}' not found`);
+    const valve = valveOf(dynamics, params);
+    if (typeof valve === 'string')
+      return codedRejection(doc, 'set_hydraulic_valve', 'HYD_PROFILE_INVALID', valve, REMEDY['HYD_PROFILE_INVALID'] ?? '');
+    return changed(
+      withDynamics(doc, { ...dynamics, hydraulicCylinders: { ...dynamics.hydraulicCylinders, [cylinder.id]: { ...cylinder, valve } } }),
+      `set_hydraulic_valve: '${cylinder.id}' now has ${describeValve(valve)}.`,
+      [cylinder.id],
+    );
+  },
+});

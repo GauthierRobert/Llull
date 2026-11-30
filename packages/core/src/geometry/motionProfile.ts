@@ -42,6 +42,7 @@ const UNIT_SCALES: Readonly<Record<ProfileQuantity, Readonly<Record<string, numb
   force: { N: 1, kN: 1e3 },
   voltage: { V: 1, mV: 1e-3 },
   frequency: { Hz: 1 },
+  opening: { fraction: 1, '%': 0.01 },
 };
 
 /** Factor from `unit` to SI for the quantity, or null when the unit is not one of that quantity. */

@@ -172,6 +172,16 @@ export const deleteDynamicsItem = defineCommand({
         doc,
         'delete_dynamics_item',
       )(`profile '${id}' is used by load schedule(s) ${loads.map((load) => `'${load.id}'`).join(', ')}; delete them first`);
+    const cylinderUsers = Object.values(dynamics.hydraulicCylinders ?? {}).filter(
+      (cylinder) => 'profile' in cylinder.valve && cylinder.valve.profile === id,
+    );
+    if (cylinderUsers.length > 0)
+      return failer(
+        doc,
+        'delete_dynamics_item',
+      )(
+        `profile '${id}' is the valve command of hydraulic cylinder(s) ${cylinderUsers.map((cylinder) => `'${cylinder.id}'`).join(', ')}; set_hydraulic_valve another command first`,
+      );
     const keep = <T>(table: Record<string, T>, drop: (key: string, value: T) => boolean): Record<string, T> =>
       Object.fromEntries(Object.entries(table).filter(([key, value]) => !drop(key, value)));
     const joints = keep(dynamics.joints, (key, joint) => key === id || joint.parent === id || joint.child === id);
@@ -223,6 +233,9 @@ export const deleteDynamicsItem = defineCommand({
                   : dynamics.bodies[load.target.body] === undefined || load.target.body === id),
             ),
           }),
+      ...(dynamics.hydraulicCylinders === undefined
+        ? {}
+        : { hydraulicCylinders: keep(dynamics.hydraulicCylinders, (key, cylinder) => key === id || goneJoint(cylinder.joint)) }),
     };
     const withDrives: DynamicsModel =
       dynamics.drives === undefined ? next : { ...next, drives: keep(dynamics.drives, (key) => motors[key] === undefined) };
@@ -241,6 +254,7 @@ export const deleteDynamicsItem = defineCommand({
         'profiles',
         'drives',
         'referenceSeries',
+        'hydraulicCylinders',
       ] as const
     )
       .map((table) => Object.keys(dynamics[table] ?? {}).length - Object.keys(withDrives[table] ?? {}).length)

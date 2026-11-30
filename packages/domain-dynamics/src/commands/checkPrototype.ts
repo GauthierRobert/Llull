@@ -69,9 +69,14 @@ function durationOf(doc: CadDocument, cycles: number, settleS: number | undefine
 
 /** True when the model carries drive physics (PHY-23: drives, transmissions, joint physics, load schedules, reference series): check_motion_truth then joins the dynamics check. */
 function hasDrivePhysics(dynamics: DynamicsModel): boolean {
-  return [dynamics.drives, dynamics.transmissions, dynamics.jointPhysics, dynamics.loadSchedules, dynamics.referenceSeries].some(
-    (table) => table !== undefined && Object.keys(table).length > 0,
-  );
+  return [
+    dynamics.drives,
+    dynamics.transmissions,
+    dynamics.jointPhysics,
+    dynamics.loadSchedules,
+    dynamics.referenceSeries,
+    dynamics.hydraulicCylinders,
+  ].some((table) => table !== undefined && Object.keys(table).length > 0);
 }
 
 /** check_timestep_convergence / compare_to_reference / check_motion_truth results become dynamics items, with the accuracy each value carries. */

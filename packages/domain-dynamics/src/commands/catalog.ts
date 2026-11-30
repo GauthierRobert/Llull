@@ -32,6 +32,7 @@ import { engineQuickCheck } from './quickCheck';
 import { simulateMotion } from './simulate';
 import { sizeDrive } from './sizeDrive';
 import { sizeHydraulicCylinder } from './sizeHydraulicCylinder';
+import { addHydraulicCylinder, setHydraulicValve } from './hydraulicCylinders';
 import { fitDriveParameters } from './fitDrive';
 import { checkMotionTruth } from './motionTruth';
 import { addSpring } from './springs';
@@ -51,6 +52,8 @@ export const dynamicsCommands = commandCatalog(
   addMotor,
   checkMotorDataCommand,
   setMotorDrive,
+  addHydraulicCylinder,
+  setHydraulicValve,
   addPropeller,
   addRotor,
   setBodyDrag,

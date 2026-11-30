@@ -1,0 +1,37 @@
+[
+  { "command": "set_units", "params": { "units": "mm" } },
+  { "command": "add_box", "params": { "size": [20, 20, 20], "position": [0, 0, 10], "anchor": "center" }, "as": "load_geo" },
+  { "command": "add_rigid_body", "params": { "entityIds": ["$load_geo"], "id": "load", "massKg": 120 } },
+  {
+    "command": "add_body_joint",
+    "params": { "kind": "prismatic", "child": "load", "parent": "ground", "anchor": [0, 0, 10], "axis": [1, 0, 0], "id": "j_load" }
+  },
+  { "command": "set_gravity", "params": { "gravity": [0, 0, 0] } },
+  { "command": "add_load_schedule", "params": { "joint": "j_load", "kind": "force", "constant": -5000, "id": "ls_load" } },
+  {
+    "command": "add_hydraulic_cylinder",
+    "params": {
+      "joint": "j_load",
+      "boreMm": 50,
+      "rodDiameterMm": 22,
+      "strokeMm": 200,
+      "initialExtensionMm": 20,
+      "extendsAlong": "positive",
+      "direction": "extend",
+      "supplyPressurePa": 10000000,
+      "orificeAreaMm2": 2,
+      "dischargeCoefficient": 0.62,
+      "oilDensityKgM3": 850,
+      "bulkModulusPa": 1200000000,
+      "deadVolumeCm3": 300,
+      "opening": 1,
+      "initialPressurePa": 2546479.08947,
+      "source": { "name": "PHY-23 VC-DRV-28 (generator)", "grade": "A" },
+      "id": "hc"
+    }
+  },
+  {
+    "command": "simulate_motion",
+    "params": { "duration": 0.6, "timestep": 0.0002, "sampleRate": 500, "detail": "drives", "energy": true }
+  }
+]

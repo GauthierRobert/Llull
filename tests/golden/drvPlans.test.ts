@@ -117,6 +117,20 @@ describe('PHY-23 validation plans, golden', () => {
     expect(simPin(stepData<SimData>(plan, 'simulate_motion'))).toMatchSnapshot('run');
   }, 120_000);
 
+  it('drv_hydraulic_cylinder: the document, the 0.6 s run and the chamber energy books (VC-DRV-28)', () => {
+    const plan = run('drv_hydraulic_cylinder');
+    expect(normalize(plan.document)).toMatchSnapshot('document');
+    expect(simPin(stepData<SimData>(plan, 'simulate_motion'))).toMatchSnapshot('run');
+    const hydraulics = stepData<{
+      hydraulics: Record<string, { final: Record<string, number>; energy: Record<string, number>; chamberNaturalFrequencyHz: number }>;
+    }>(plan, 'simulate_motion').hydraulics['hc'];
+    expect({
+      final: sixAll(hydraulics?.final ?? {}),
+      energy: sixAll(hydraulics?.energy ?? {}),
+      chamberHz: six(hydraulics?.chamberNaturalFrequencyHz ?? 0),
+    }).toMatchSnapshot('chamber');
+  }, 120_000);
+
   it('drv_stick_slip: the document and the 3 s limit cycle (VC-DRV-18)', () => {
     const plan = run('drv_stick_slip');
     expect(normalize(plan.document)).toMatchSnapshot('document');
