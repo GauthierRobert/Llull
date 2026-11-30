@@ -25,8 +25,15 @@ const lugCheckParams = z.object({
     .describe('Single-lug geometry, mm.'),
   material: z
     .object({
-      ftuMpa: z.number().describe('Ultimate tensile strength Ftu, MPa (> 0).'),
-      ftyMpa: z.number().optional().describe('Tensile yield strength Fty, MPa; needed with kbry for the bearing yield margin.'),
+      ftuMpa: z
+        .number()
+        .describe(
+          'Ultimate tensile strength Ftux in the lug-axis (load) direction, MPa (> 0); matters for plate and forgings (grain direction).',
+        ),
+      ftyMpa: z
+        .number()
+        .optional()
+        .describe('Tensile yield strength Ftyx in the lug-axis direction, MPa; needed with efficiency.yieldC for the axial yield margin.'),
       fsuMpa: z
         .number()
         .optional()
@@ -37,8 +44,10 @@ const lugCheckParams = z.object({
   efficiency: z
     .object({
       kt: efficiency('net tension efficiency factor Kt (chart value for W / D and the alloy)'),
-      kbru: efficiency('ultimate bearing / shear-out efficiency factor Kbru (chart value for e / D and Ftu)'),
-      kbry: efficiency('bearing yield efficiency factor Kbry (chart value for e / D)').optional(),
+      kbru: efficiency(
+        'ultimate bearing / shear-out efficiency factor Kbru (Bruhn Fig. D1.12 / AFFDL shear-bearing factor, read at e / D on the D / t curve)',
+      ),
+      yieldC: efficiency('axial yield factor C of the Bruhn yield-factor chart (Py = C (Ftyx / Ftux) Pu)').optional(),
     })
     .describe(
       'Chart efficiency factors of the Air Force stress manual / Bruhn lug method; llull does not tabulate the curves, you read them.',
@@ -53,7 +62,9 @@ const lugCheckParams = z.object({
       transverseAllowableN: z
         .number()
         .optional()
-        .describe('Ultimate transverse allowable of the lug, N (> 0), from the transverse efficiency chart (Ktru Abr Ftu).'),
+        .describe(
+          'Ultimate transverse allowable of the lug, N (> 0), from the transverse efficiency chart (Ktru Abr Ftuy, Ftuy = the strength across the lug axis).',
+        ),
       source: source('the limit loads'),
     })
     .describe('Limit loads in N.'),
@@ -71,28 +82,36 @@ type LugParams = z.output<typeof lugCheckParams>;
 
 const n = (value: number): string => significantNumber(value, 4);
 
-function toInput(params: LugParams): LugInput | string {
+interface Problem {
+  readonly code: string;
+  readonly message: string;
+}
+
+const bad = (message: string): Problem => ({ code: 'CNT_INPUT_INVALID', message });
+
+function toInput(params: LugParams): LugInput | Problem {
   const { geometry, material, efficiency: eff, loads, factors } = params;
-  const sources = [material.source, eff.kt.source, eff.kbru.source, loads.source, factors.source, eff.kbry?.source ?? 'x'];
-  if (sources.some((entry) => entry.trim() === '')) return 'every source string must be non-empty';
+  if (!(factors.ultimate > 0 && factors.fitting > 0))
+    return { code: 'CNT_FACTORS_UNSET', message: 'factors.ultimate and factors.fitting must be > 0 (no default)' };
+  const sources = [material.source, eff.kt.source, eff.kbru.source, loads.source, factors.source, eff.yieldC?.source ?? 'x'];
+  if (sources.some((entry) => entry.trim() === '')) return bad('every source string must be non-empty');
   const values = [
     material.ftuMpa,
     material.ftyMpa,
     material.fsuMpa,
     eff.kt.value,
     eff.kbru.value,
-    eff.kbry?.value,
+    eff.yieldC?.value,
     loads.axialN,
     loads.transverseN,
     loads.transverseAllowableN,
   ];
-  if (!values.every(positive)) return 'strengths, efficiency factors and loads must be finite and > 0';
+  if (!values.every(positive)) return bad('strengths, efficiency factors and loads must be finite and > 0');
   if ((loads.transverseN === undefined) !== (loads.transverseAllowableN === undefined))
-    return 'loads.transverseN and loads.transverseAllowableN go together';
-  if (eff.kbry !== undefined && (material.ftyMpa === undefined || factors.yield === undefined))
-    return 'efficiency.kbry needs material.ftyMpa and factors.yield';
-  if (!positive(factors.yield)) return 'factors.yield must be > 0';
-  if (!(factors.ultimate > 0 && factors.fitting > 0)) return 'factors.ultimate and factors.fitting must be > 0 (no default)';
+    return bad('loads.transverseN and loads.transverseAllowableN go together');
+  if (eff.yieldC !== undefined && (material.ftyMpa === undefined || factors.yield === undefined))
+    return bad('efficiency.yieldC needs material.ftyMpa and factors.yield');
+  if (!positive(factors.yield)) return bad('factors.yield must be > 0');
   return {
     ...geometry,
     ftuMpa: material.ftuMpa,
@@ -100,7 +119,7 @@ function toInput(params: LugParams): LugInput | string {
     fsuMpa: material.fsuMpa,
     kt: eff.kt.value,
     kbru: eff.kbru.value,
-    kbry: eff.kbry?.value,
+    yieldC: eff.yieldC?.value,
     axialLimitN: loads.axialN,
     transverseLimitN: loads.transverseN,
     transverseAllowableN: loads.transverseAllowableN,
@@ -117,26 +136,19 @@ export const lugCheck = defineCommand({
   name: 'lug_check',
   description:
     'Closed-form margins of a single pin-loaded lug (Air Force stress manual / Bruhn method), pure, reads no document. mm, N, MPa. ' +
-    'geometry { widthMm, edgeMm, holeDiameterMm, thicknessMm }; material { ftuMpa, ftyMpa?, fsuMpa?, source }; efficiency { kt, kbru, kbry? } ' +
+    'geometry { widthMm, edgeMm, holeDiameterMm, thicknessMm }; material { ftuMpa, ftyMpa?, fsuMpa?, source }; efficiency { kt, kbru, yieldC? } ' +
     'each { value, source }: the chart factors (net tension vs W / D, bearing vs e / D) are NOT tabulated by llull, read them and cite them; ' +
     'loads { axialN, transverseN?, transverseAllowableN?, source }; factors { ultimate, yield?, fitting, source } (no defaults). ' +
+    'Fold any bearing factor (e.g. FAR 25.623 for pins with relative motion) into factors.fitting and cite it in factors.source. ' +
     'Computes net tension Kt Ftu t (W - D), bearing Kbru Ftu D t, shear tear-out Fsu 2 t (e - D/2 cos 40) (with fsuMpa); the axial allowable is the ' +
-    'smallest (governing named); rows lug_axial_ultimate, lug_bearing_yield (kbry + fty + factors.yield) and lug_combined_ultimate (axial + ' +
+    'smallest (governing named); rows lug_axial_ultimate, lug_axial_yield (yieldC + fty + factors.yield) and lug_combined_ultimate (axial + ' +
     'transverse interaction Ra^1.6 + Rtr^1.6 = 1). Always unverified: the method is recalled, not checked against its source. ' +
     'Returns data { areas, allowablesN, governing, margins [{ criterion, ms, equation }], status pass | fail, items, unverified, reviewRequired }.',
   annotations: { readOnly: true },
   params: lugCheckParams,
   run: (doc, params): CommandResult => {
     const input = toInput(params);
-    if (typeof input === 'string')
-      return refuseCnt(
-        doc,
-        'lug_check',
-        params.factors.ultimate > 0 && params.factors.fitting > 0 ? 'CNT_INPUT_INVALID' : 'CNT_FACTORS_UNSET',
-        input,
-        [],
-        [],
-      );
+    if ('code' in input) return refuseCnt(doc, 'lug_check', input.code, input.message, [], []);
     const problem = lugGeometryProblem(input);
     if (problem !== null) return refuseCnt(doc, 'lug_check', 'CNT_INPUT_INVALID', problem, [], ['geometry']);
     const result = evaluateLug(input);

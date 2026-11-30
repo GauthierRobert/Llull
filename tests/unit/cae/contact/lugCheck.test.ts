@@ -1,7 +1,7 @@
 /**
- * PHY-06 lug_check: closed-form pin-loaded lug margins. Hand oracle: W 50, e 30, D 20, t 10 mm, Ftu 400, Fsu 240, Fty 300 MPa, Kt 0.9, Kbru 1.5, Kbry 1.0:
+ * PHY-06 lug_check: closed-form pin-loaded lug margins. Hand oracle: W 50, e 30, D 20, t 10 mm, Ftu 400, Fsu 240, Fty 300 MPa, Kt 0.9, Kbru 1.5, C 0.8 (yield Py = C Fty/Ftu Pu):
  * net tension 0.9 x 400 x 10 x 30 = 108 000 N, bearing 1.5 x 400 x 20 x 10 = 120 000 N, shear-out 240 x 2 x 10 x (30 - 10 cos 40 deg) = 107 229.7 N (governs),
- * bearing yield 1.0 x 300 x 200 = 60 000 N.
+ * axial yield 0.8 x (300 / 400) x 107 229.7 = 0.6 Pu.
  */
 import { describe, expect, it } from 'vitest';
 import { execute } from '@core/commands/registry';
@@ -13,7 +13,7 @@ const base = {
   efficiency: {
     kt: { value: 0.9, source: 'unit test chart' },
     kbru: { value: 1.5, source: 'unit test chart' },
-    kbry: { value: 1.0, source: 'unit test chart' },
+    yieldC: { value: 0.8, source: 'unit test chart' },
   },
   loads: { axialN: 40000, source: 'unit test loads' },
   factors: { ultimate: 1.5, yield: 1.0, fitting: 1.15, source: 'unit test programme' },
@@ -23,7 +23,7 @@ type Data = {
   governing: string;
   axialAllowableN: number;
   areas: { netTensionMm2: number; shearOutMm2: number };
-  allowablesN: { netTension: number; bearing: number; shearOut: number | null; bearingYield: number | null };
+  allowablesN: { netTension: number; bearing: number; shearOut: number | null; axialYield: number | null };
   margins: { criterion: string; ms: number; unverified: boolean }[];
   status: string;
   items: { code: string }[];
@@ -49,15 +49,17 @@ describe('lug_check', () => {
     expect(data.governing).toBe('shear_out');
     const ultimate = data.margins.find((m) => m.criterion === 'lug_axial_ultimate');
     expect(ultimate?.ms).toBeCloseTo(shearOut / (1.15 * 1.5 * 40000) - 1, 12);
-    const yielded = data.margins.find((m) => m.criterion === 'lug_bearing_yield');
-    expect(yielded?.ms).toBeCloseTo(60000 / (1.15 * 1.0 * 40000) - 1, 12);
+    const yielded = data.margins.find((m) => m.criterion === 'lug_axial_yield');
+    expect(yielded?.ms).toBeCloseTo((0.6 * shearOut) / (1.15 * 1.0 * 40000) - 1, 12);
     expect(data.margins.every((m) => m.unverified)).toBe(true);
     expect(data.items.map((i) => i.code)).toContain('CNT_LUG_METHOD_UNVERIFIED');
     expect(result.summary).toContain('not approved');
+    expect(result.summary).toContain('UNVERIFIED');
+    expect((data as unknown as { unverified: boolean }).unverified).toBe(true);
   });
 
-  it('without fsuMpa the smallest of net tension and bearing governs; no yield row without kbry', () => {
-    const { kbry: _kbry, ...efficiency } = base.efficiency;
+  it('without fsuMpa the smallest of net tension and bearing governs; no yield row without yieldC', () => {
+    const { yieldC: _yieldC, ...efficiency } = base.efficiency;
     const data = run({ material: { ftuMpa: 400, source: 's' }, efficiency }).data as Data;
     expect(data.governing).toBe('net_tension');
     expect(data.allowablesN.shearOut).toBeNull();
@@ -83,8 +85,9 @@ describe('lug_check', () => {
     ['a negative strength', { material: { ...base.material, ftuMpa: -1 } }, 'CNT_INPUT_INVALID'],
     ['an empty source', { loads: { ...base.loads, source: ' ' } }, 'CNT_INPUT_INVALID'],
     ['a transverse load without its allowable', { loads: { axialN: 1, transverseN: 5, source: 's' } }, 'CNT_INPUT_INVALID'],
-    ['kbry without fty', { material: { ftuMpa: 400, source: 's' } }, 'CNT_INPUT_INVALID'],
+    ['yieldC without fty', { material: { ftuMpa: 400, source: 's' } }, 'CNT_INPUT_INVALID'],
     ['a negative yield factor', { factors: { ...base.factors, yield: -1 } }, 'CNT_INPUT_INVALID'],
+    ['a zero fitting factor with an empty source', { factors: { ...base.factors, fitting: 0, source: ' ' } }, 'CNT_FACTORS_UNSET'],
     ['a zero fitting factor', { factors: { ...base.factors, fitting: 0 } }, 'CNT_FACTORS_UNSET'],
   ])('refuses %s with %s', (_label, patch, code) => {
     const result = run(patch);

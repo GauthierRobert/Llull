@@ -12,7 +12,7 @@ export interface LugInput {
   readonly fsuMpa: number | undefined;
   readonly kt: number;
   readonly kbru: number;
-  readonly kbry: number | undefined;
+  readonly yieldC: number | undefined;
   readonly axialLimitN: number;
   readonly transverseLimitN: number | undefined;
   readonly transverseAllowableN: number | undefined;
@@ -20,7 +20,7 @@ export interface LugInput {
 }
 
 interface LugMargin {
-  readonly criterion: 'lug_axial_ultimate' | 'lug_bearing_yield' | 'lug_combined_ultimate';
+  readonly criterion: 'lug_axial_ultimate' | 'lug_axial_yield' | 'lug_combined_ultimate';
   readonly ms: number;
   readonly equation: string;
 }
@@ -31,7 +31,7 @@ export interface LugResult {
     readonly netTension: number;
     readonly bearing: number;
     readonly shearOut: number | null;
-    readonly bearingYield: number | null;
+    readonly axialYield: number | null;
   };
   readonly governing: 'net_tension' | 'bearing' | 'shear_out';
   readonly axialAllowableN: number;
@@ -64,13 +64,14 @@ export function evaluateLug(input: LugInput): LugResult {
   const netTension = input.kt * ftuMpa * netTensionMm2;
   const bearing = input.kbru * ftuMpa * bearingMm2;
   const shearOut = input.fsuMpa === undefined ? null : input.fsuMpa * shearOutMm2;
-  const bearingYield = input.kbry === undefined || input.ftyMpa === undefined ? null : input.kbry * input.ftyMpa * bearingMm2;
   const candidates: ReadonlyArray<readonly [LugResult['governing'], number]> = [
     ['net_tension', netTension],
     ['bearing', bearing],
     ...(shearOut === null ? [] : ([['shear_out', shearOut]] as const)),
   ];
   const [governing, axialAllowableN] = candidates.reduce((best, entry) => (entry[1] < best[1] ? entry : best));
+  const axialYield =
+    input.yieldC === undefined || input.ftyMpa === undefined ? null : input.yieldC * (input.ftyMpa / ftuMpa) * axialAllowableN;
   const factored = factors.fitting * factors.ultimate * input.axialLimitN;
   const axialRatio = factored / axialAllowableN;
   const transverseRatio =
@@ -80,11 +81,11 @@ export function evaluateLug(input: LugInput): LugResult {
   const margins: LugMargin[] = [
     { criterion: 'lug_axial_ultimate', ms: 1 / axialRatio - 1, equation: 'MS = P_allow / (FF x FS_u x P) - 1' },
   ];
-  if (bearingYield !== null && factors.yield !== undefined)
+  if (axialYield !== null && factors.yield !== undefined)
     margins.push({
-      criterion: 'lug_bearing_yield',
-      ms: bearingYield / (factors.fitting * factors.yield * input.axialLimitN) - 1,
-      equation: 'MS = Kbry Fty D t / (FF x FS_y x P) - 1',
+      criterion: 'lug_axial_yield',
+      ms: axialYield / (factors.fitting * factors.yield * input.axialLimitN) - 1,
+      equation: 'MS = C (Ftyx / Ftux) Pu / (FF x FS_y x P) - 1 (Bruhn yield, C from the yield-factor chart)',
     });
   if (transverseRatio !== null)
     margins.push({
@@ -94,7 +95,7 @@ export function evaluateLug(input: LugInput): LugResult {
     });
   return {
     areas: { netTensionMm2, bearingMm2, shearOutMm2 },
-    allowablesN: { netTension, bearing, shearOut, bearingYield },
+    allowablesN: { netTension, bearing, shearOut, axialYield },
     governing,
     axialAllowableN,
     axialRatio,

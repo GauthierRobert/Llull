@@ -164,7 +164,7 @@ describe('compute_margins criterion joint: joint_slip row from the FE bolt force
     ...extra,
   });
 
-  it('MS = mu (N - P) / (FS_slip Ps) - 1 with N from the FE curve at the limit design load, reviewRequired, pure', () => {
+  it('MS = mu (N(Pf) - Pf) / (FS_slip Ps) - 1 with Pf = FS_slip P and N from the FE curve, reviewRequired, pure', () => {
     const j = joint([5, 5, 5, 0, 0]);
     const before = structuredClone(j.doc);
     const result = margins(j, withSlip());
@@ -172,20 +172,41 @@ describe('compute_margins criterion joint: joint_slip row from the FE bolt force
     expect(j.doc).toEqual(before);
     const data = result.data as Data;
     const row = data.rows.find((entry) => entry.criterion === 'joint_slip');
-    // N(100) = 1000 + 0.2 x 100 = 1020, clamp = N - P = 920
-    expect(row).toMatchObject({ reviewRequired: true, boltForce: expect.closeTo(1020, 9), clampForce: expect.closeTo(920, 9) });
-    expect(row?.ms).toBeCloseTo((0.2 * 920) / (1.5 * 100) - 1, 12);
+    // Pf = 150: N = 1000 + 0.2 x 150 = 1030, clamp = 880
+    expect(row).toMatchObject({
+      reviewRequired: true,
+      boltForce: expect.closeTo(1030, 9),
+      clampForce: expect.closeTo(880, 9),
+      factoredLoad: 150,
+    });
+    expect(row?.ms).toBeCloseTo((0.2 * 880) / (1.5 * 100) - 1, 12);
+    expect(row?.['pretensionModelled']).toMatchObject({ preloadMin: null, fePreload: expect.closeTo(1000, 6) });
     expect(data.omitted).toEqual([]);
+    expect((data as unknown as { factors: { slip: number } }).factors.slip).toBe(1.5);
     expect(result.summary).toContain('joint_slip MS');
   });
 
-  it('evaluates N at the design load (400: N = 1080, clamp 680); a design load beyond the curve gives no row and a warning', () => {
+  it('slip.preloadMin reduces the clamp by the preload loss (FE 1000 - 900)', () => {
+    const j = joint([5, 5, 5, 0, 0]);
+    const row = (
+      margins(j, withSlip({ slip: { ...SLIP, preloadMin: { value: 900, source: 'bolted_joint_check' } } })).data as Data
+    ).rows.find((r) => r.criterion === 'joint_slip');
+    expect(row?.['clampForce']).toBeCloseTo(780, 9);
+  });
+
+  it('a clamp zone that is open at the factored load gives MS -1, a FAIL pending a human', () => {
+    const j = joint([5, 5, 5, 0, 0]);
+    const row = (margins(j, withSlip({ factors: { ...FACTORS, slip: 2.5 } })).data as Data).rows.find((r) => r.criterion === 'joint_slip');
+    expect(row).toMatchObject({ clampForce: 0, clampZoneOpen: true, ms: -1, status: 'FAIL', disposition: 'pending_human' });
+  });
+
+  it('evaluates N at the factored load (250 x 1.5 = 375: N = 1075, clamp 700); a factored load beyond the curve gives no row and a warning', () => {
     const j = joint([5, 5, 5, 5, 5]);
-    const row = (margins(j, withSlip({ designLoad: { value: 400, source: 's' } })).data as Data).rows.find(
+    const row = (margins(j, withSlip({ designLoad: { value: 250, source: 's' } })).data as Data).rows.find(
       (r) => r.criterion === 'joint_slip',
     );
-    expect(row?.ms).toBeCloseTo((0.2 * 680) / 150 - 1, 9);
-    const none = (margins(j, withSlip({ designLoad: { value: 1000, source: 's' } })).data as Data).warnings.join(' ');
+    expect(row?.ms).toBeCloseTo((0.2 * 700) / 150 - 1, 9);
+    const none = (margins(j, withSlip({ designLoad: { value: 300, source: 's' } })).data as Data).warnings.join(' ');
     expect(none).toContain('outside the load range');
   });
 
