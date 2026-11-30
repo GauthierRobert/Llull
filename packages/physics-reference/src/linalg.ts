@@ -1,6 +1,7 @@
 /** Small dense linear algebra of the reference engine: 3-vectors, 3x3 matrices, Cholesky of the mass matrix, rank-revealing solve of the constraint Schur complement. */
 
 import { elementAt } from '@lib/elementAt';
+import { hypotOf } from '@lib/hypotOf';
 
 export type V3 = readonly [number, number, number];
 /** Row-major 3x3. */
@@ -114,9 +115,11 @@ const RANK_TOLERANCE = 1e-11;
 /**
  * Pseudo-solver of a symmetric positive semi-definite matrix (the constraint Schur complement G M⁻¹ Gᵀ): pivoted Cholesky that stops at the first
  * pivot below RANK_TOLERANCE times its own original diagonal, so dependent rows (a planar loop written in 3D) get multiplier 0 and consistent
- * right-hand sides are still solved exactly.
+ * right-hand sides are still solved exactly. `dropped` lists the dependent rows.
  */
-export function semiDefiniteSolver(s: readonly (readonly number[])[]): (b: readonly number[]) => number[] {
+export function semiDefiniteSolver(
+  s: readonly (readonly number[])[],
+): ((b: readonly number[]) => number[]) & { readonly dropped: readonly number[] } {
   const n = s.length;
   const work = s.map((row) => row.slice());
   const lower: number[][] = Array.from({ length: n }, () => new Array<number>(n).fill(0));
@@ -146,7 +149,7 @@ export function semiDefiniteSolver(s: readonly (readonly number[])[]): (b: reado
         elementAt(work, i)[j] = at(elementAt(work, i), j) - at(elementAt(lower, i), k) * at(elementAt(lower, j), k);
     rank = k + 1;
   }
-  return (b) => {
+  const solve = (b: readonly number[]): number[] => {
     const y = new Array<number>(rank).fill(0);
     for (let i = 0; i < rank; i++) {
       let sum = at(b, at(order, i));
@@ -163,4 +166,42 @@ export function semiDefiniteSolver(s: readonly (readonly number[])[]): (b: reado
     for (let i = 0; i < rank; i++) out[at(order, i)] = at(x, i);
     return out;
   };
+  return Object.assign(solve, { dropped: order.slice(rank) });
+}
+
+/** A column is dependent on the ones already taken below this fraction of the largest column norm. */
+const COLUMN_TOLERANCE = 1e-6;
+
+/**
+ * Projection of `vector` onto the span of the columns of `rows` (rows = equations, columns = coordinates; pivoted Gram-Schmidt): the
+ * minimum-norm multiplier with the same generalised force Gᵀλ, so a redundant row (a planar loop written in 3D) reports no force.
+ */
+export function projectOntoColumns(rows: readonly (readonly number[])[], vector: readonly number[]): number[] {
+  const length = rows.length;
+  const columns: number[][] = Array.from({ length: rows.length === 0 ? 0 : elementAt(rows, 0).length }, (_, j) =>
+    rows.map((row) => at(row, j)),
+  );
+  const result = new Array<number>(length).fill(0);
+  let largest = 0;
+  for (;;) {
+    let best = -1;
+    let bestNorm = 0;
+    columns.forEach((column, index) => {
+      const norm = hypotOf(column);
+      if (norm > bestNorm) [best, bestNorm] = [index, norm];
+    });
+    largest = Math.max(largest, bestNorm);
+    if (best < 0 || bestNorm <= COLUMN_TOLERANCE * largest) return result;
+    const unit = elementAt(columns, best).map((value) => value / bestNorm);
+    const along = unit.reduce((sum, value, k) => sum + value * at(vector, k), 0);
+    unit.forEach((value, k) => {
+      result[k] = at(result, k) + along * value;
+    });
+    for (const column of columns) {
+      const shared = unit.reduce((sum, value, k) => sum + value * at(column, k), 0);
+      unit.forEach((value, k) => {
+        column[k] = at(column, k) - shared * value;
+      });
+    }
+  }
 }

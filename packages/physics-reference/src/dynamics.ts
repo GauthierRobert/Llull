@@ -3,6 +3,8 @@
 import { elementAt } from '@lib/elementAt';
 import type { BodyKinematics, SimulationModel, SimulationState } from '@core/dynamics/physicsEngine';
 import { type Loop, constraintCount, evaluateLoops, loopJacobian } from './constraints';
+import { type ContactSolution, solveContacts } from './contacts';
+import { type Coupling, type FrictionAxis, type Stop, compileCouplings, compileFrictions, compileStops } from './elements';
 import { type BodyWrenches, generalizedForce, kinematics, type Kin, WORLD_KIN } from './kinematics';
 import {
   type V3,
@@ -35,6 +37,10 @@ export interface Environment {
   readonly model: SimulationModel;
   readonly tree: Tree;
   readonly loops: readonly Loop[];
+  /** Rigid transmission rows q_b = ratio · q_a. */
+  readonly couplings: readonly Coupling[];
+  readonly stops: readonly Stop[];
+  readonly frictions: readonly FrictionAxis[];
   /** Coordinate of each servo, in `model.servos` order. */
   readonly servoCoordinates: readonly number[];
   readonly springs: readonly { readonly spring: NonNullable<SimulationModel['springs']>[number]; readonly a: number; readonly b: number }[];
@@ -59,6 +65,9 @@ export function createEnvironment(model: SimulationModel, tree: Tree, loops: rea
     model,
     tree,
     loops,
+    couplings: compileCouplings(model, tree),
+    stops: compileStops(model, tree),
+    frictions: compileFrictions(tree),
     servoCoordinates: model.servos.map((servo) => coordinateOf(servo.joint)),
     springs: (model.springs ?? []).map((spring) => ({ spring, a: bodyIndex(spring.bodyA), b: bodyIndex(spring.bodyB) })),
     bodyStateIndices: (model.bodyStates ?? []).map(bodyIndex),
@@ -188,7 +197,7 @@ function massMatrix(env: Environment, q: ArrayLike<number>): number[][] {
 const generalizedColumn = (env: Environment, q: ArrayLike<number>, qd: ArrayLike<number>, qdd: number[]): number[] =>
   generalizedForce(env.tree, kinematics(env.tree, q, qd, qdd), ZERO3, null);
 
-/** Mass matrix factor and loop constraint operators at one configuration. */
+/** Mass matrix factor and constraint operators (loops, couplings, extra rows) at one configuration. */
 export interface Factor {
   /** Constrained inverse mass: M⁻¹ v − W S⁺ G M⁻¹ v. */
   inverse(v: readonly number[]): number[];
@@ -196,40 +205,89 @@ export interface Factor {
   correction(r: readonly number[]): number[];
   /** G v (equation space). */
   jacobianTimes(v: readonly number[]): number[];
+  /**
+   * Accelerations M⁻¹ (v − Gᵀ λ) that satisfy G q̈ = target, the multipliers λ (rows = equations), the rows the solve dropped as dependent
+   * (their equation is only satisfied when consistent) and the unconstrained accelerations M⁻¹ v.
+   */
+  solve(v: readonly number[], target: readonly number[]): { qdd: number[]; lambda: number[]; dropped: readonly number[]; free: number[] };
 }
 
-export function factorize(env: Environment, q: ArrayLike<number>): Factor {
+/** Rows of the bilateral constraints: every loop equation, then every transmission coupling. */
+export const bilateralRows = (env: Environment): number => constraintCount(env.loops) + env.couplings.length;
+
+/** Jacobian of every bilateral row at q: the loop equations, then the couplings. */
+export const bilateralJacobian = (env: Environment, q: ArrayLike<number>): number[][] => [
+  ...(env.loops.length > 0 ? loopJacobian(env.tree, env.loops, q) : []),
+  ...couplingRows(env),
+];
+
+const couplingRows = (env: Environment): number[][] =>
+  env.couplings.map((coupling) => {
+    const row = zeros(env.tree.coordinates.length);
+    row[coupling.b] = 1;
+    row[coupling.a] = at(row, coupling.a) - coupling.ratio;
+    return row;
+  });
+
+/** Constraint operators of the configuration `q`; the mass matrix and the loop Jacobian are computed once, then any extra rows are added. */
+function factorization(env: Environment, q: ArrayLike<number>): (extra?: readonly (readonly number[])[]) => Factor {
   const mass = massMatrix(env, q);
   const l = cholesky(mass);
   if (l === null) throw new ReferenceRefusal('the mass matrix is not positive definite (a moving body without mass or inertia)');
   const n = mass.length;
-  const rows = constraintCount(env.loops);
-  if (rows === 0) {
-    return { inverse: (v) => choleskySolve(l, v), correction: () => zeros(n), jacobianTimes: () => [] };
-  }
-  const g = loopJacobian(env.tree, env.loops, q);
-  const w = g.map((row) => choleskySolve(l, row));
-  const schur = g.map((row) => w.map((column) => row.reduce((sum, value, k) => sum + value * at(column, k), 0)));
-  const solve = semiDefiniteSolver(schur);
-  const jacobianTimes = (v: readonly number[]): number[] => g.map((row) => row.reduce((sum, value, k) => sum + value * at(v, k), 0));
-  const correction = (r: readonly number[]): number[] => {
-    const lambda = solve(r);
-    return zeros(n).map((_, k) => w.reduce((sum, column, row) => sum + at(column, k) * at(lambda, row), 0));
-  };
-  return {
-    inverse: (v) => {
-      const free = choleskySolve(l, v);
-      const fix = correction(jacobianTimes(free));
-      return free.map((value, k) => value - at(fix, k));
-    },
-    correction,
-    jacobianTimes,
+  const base = bilateralJacobian(env, q);
+  return (extra = []) => {
+    const g = [...base, ...extra];
+    if (g.length === 0) {
+      return {
+        inverse: (v) => choleskySolve(l, v),
+        correction: () => zeros(n),
+        jacobianTimes: () => [],
+        solve: (v) => ({ qdd: choleskySolve(l, v), lambda: [], dropped: [], free: choleskySolve(l, v) }),
+      };
+    }
+    const w = g.map((row) => choleskySolve(l, row));
+    const schur = g.map((row) => w.map((column) => row.reduce((sum, value, k) => sum + value * at(column, k), 0)));
+    const solver = semiDefiniteSolver(schur);
+    const jacobianTimes = (v: readonly number[]): number[] => g.map((row) => row.reduce((sum, value, k) => sum + value * at(v, k), 0));
+    const correction = (r: readonly number[]): number[] => {
+      const lambda = solver(r);
+      return zeros(n).map((_, k) => w.reduce((sum, column, row) => sum + at(column, k) * at(lambda, row), 0));
+    };
+    return {
+      inverse: (v) => {
+        const free = choleskySolve(l, v);
+        const fix = correction(jacobianTimes(free));
+        return free.map((value, k) => value - at(fix, k));
+      },
+      correction,
+      jacobianTimes,
+      solve: (v, target) => {
+        const free = choleskySolve(l, v);
+        const lambda = solver(jacobianTimes(free).map((value, row) => value - at(target, row)));
+        return {
+          qdd: free.map((value, k) => value - w.reduce((sum, column, row) => sum + at(column, k) * at(lambda, row), 0)),
+          lambda,
+          dropped: solver.dropped,
+          free,
+        };
+      },
+    };
   };
 }
+
+export const factorize = (env: Environment, q: ArrayLike<number>, extra: readonly (readonly number[])[] = []): Factor =>
+  factorization(env, q)(extra);
 
 export interface Evaluation {
   readonly qdd: number[];
   readonly kin: Kin;
+  /** Applied body wrenches (loads, actuators, springs), the generalised force without constraints and the bilateral acceleration targets. */
+  readonly wrenches: BodyWrenches;
+  readonly free: number[];
+  readonly target: number[];
+  /** Contact modes and forces; null when the model has no end stops or friction. */
+  readonly contact: ContactSolution | null;
 }
 
 /** Accelerations of the state at time `t` under `controls` (the loads are called here, at this state). */
@@ -262,14 +320,20 @@ export function accelerations(env: Environment, t: number, q: ArrayLike<number>,
       c.stiffness * (at(q, i) - c.springReference)
     );
   });
-  const factor = factorize(env, q);
-  const qdd = factor.inverse(applied.map((value, i) => value - at(bias, i)));
-  if (env.loops.length > 0) {
-    const gamma = evaluateLoops(tree, env.loops, kin).cdd;
-    const fix = factor.correction(gamma);
-    return { qdd: qdd.map((value, i) => value - at(fix, i)), kin };
+  const free = applied.map((value, i) => value - at(bias, i));
+  const gamma = env.loops.length > 0 ? evaluateLoops(tree, env.loops, kin).cdd : [];
+  // G q̈ = −γ for the loops (γ = Ġ q̇), 0 for the transmission couplings
+  const target = [...gamma.map((value) => -value), ...env.couplings.map(() => 0)];
+  const factorOf = factorization(env, q);
+  if (env.stops.length > 0 || env.frictions.length > 0) {
+    const contact = solveContacts(env, n, q, qd, free, target, factorOf);
+    return { qdd: contact.qdd, kin, wrenches, free, target, contact };
   }
-  return { qdd, kin };
+  const factor = factorOf();
+  const qdd = factor.inverse(free);
+  if (target.length === 0) return { qdd, kin, wrenches, free, target, contact: null };
+  const fix = factor.correction(target.map((value) => -value));
+  return { qdd: qdd.map((value, i) => value - at(fix, i)), kin, wrenches, free, target, contact: null };
 }
 
 /** Position residual of every loop equation at q. */
@@ -278,18 +342,27 @@ export function loopResidual(env: Environment, q: ArrayLike<number>): number[] {
   return evaluateLoops(env.tree, env.loops, kinematics(env.tree, q, zeros(n), zeros(n))).c;
 }
 
-/** Newton projection of q onto the loop manifold (mass-weighted minimal change) and of qd onto its tangent space. */
-export function project(env: Environment, q: number[], qd: number[]): void {
-  if (env.loops.length === 0) return;
-  for (let iteration = 0; iteration < 4; iteration++) {
-    const residual = loopResidual(env, q);
+/** Position residual of every bilateral equation at q: the loops, then q_b − ratio · q_a of every coupling. */
+function closureResidual(env: Environment, q: ArrayLike<number>): number[] {
+  return [...(env.loops.length > 0 ? loopResidual(env, q) : []), ...env.couplings.map((c) => at(q, c.b) - c.ratio * at(q, c.a))];
+}
+
+/**
+ * Newton projection of q onto the constraint manifold (loops and couplings; mass-weighted minimal change) and of qd onto its tangent space,
+ * with the `held` coordinates (stuck friction axes) also at rest.
+ */
+export function project(env: Environment, q: number[], qd: number[], held: readonly number[] = []): void {
+  if (bilateralRows(env) === 0 && held.length === 0) return;
+  for (let iteration = 0; iteration < 4 && bilateralRows(env) > 0; iteration++) {
+    const residual = closureResidual(env, q);
     if (residual.every((value) => Math.abs(value) < 1e-14)) break;
     const change = factorize(env, q).correction(residual);
     change.forEach((value, i) => {
       q[i] = at(q, i) - value;
     });
   }
-  const factor = factorize(env, q);
+  const rows = held.map((coordinate) => zeros(qd.length).map((_, k) => (k === coordinate ? 1 : 0)));
+  const factor = factorize(env, q, rows);
   const fix = factor.correction(factor.jacobianTimes(qd));
   fix.forEach((value, i) => {
     qd[i] = at(qd, i) - value;

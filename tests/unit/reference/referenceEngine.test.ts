@@ -316,14 +316,20 @@ describe('refusals', () => {
 
   it('names what it does not model', () => {
     refuses(model([body('free', { joint: null })]), /free 6-DOF body/);
-    refuses(model([body('rod', { joint: joint('hinge', { friction: 0.1 }) })]), /dry friction/);
-    refuses({ ...pendulum(), transmissions: [{ id: 't', a: 'hinge', b: 'hinge', ratio: 1 }] }, /transmissions/);
+    refuses(model([body('rod', { joint: joint('hinge', { friction: -1 }) })]), /negative or non-finite dry friction/);
+    refuses({ ...pendulum(), transmissions: [{ id: 't', a: 'hinge', b: 'hinge', ratio: 1 }] }, /couples joint 'hinge' to itself/);
     refuses(
       {
         ...pendulum(),
-        jointPhysics: { frictionJoints: [], restLatch: [], needsLoad: false, frictionLevel: () => new Float64Array(0), limits: [] },
+        jointPhysics: {
+          frictionJoints: ['hinge'],
+          restLatch: [true],
+          needsLoad: false,
+          frictionLevel: () => new Float64Array(1),
+          limits: [],
+        },
       },
-      /joint physics/,
+      /state-dependent friction levels/,
     );
     refuses(model([body('rod', { parentId: 'ghost' })]), /does not come before/);
     refuses(model([body('rod', { joint: joint('hinge', { axis: [0, 0, 0] }) })]), /zero axis/);

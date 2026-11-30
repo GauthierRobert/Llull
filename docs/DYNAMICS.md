@@ -45,7 +45,7 @@ UI: **Mechanisms › Physics** lists the bodies, runs _Simulate_, shows the oper
 the motion in the 3D view (play / scrub / slow motion down to 1/100).
 
 Engine layout: `packages/core/src/dynamics/physicsEngine.ts` (the injected port), `packages/domain-dynamics/src/{sim,commands}/` (plugin `dynamics`: doc → model, force laws, report, commands; alias `@dynamics/*`),
-`packages/physics-mujoco/` (MJCF generation + stepping), `packages/physics-reference/` (independent reference engine for `check_motion_truth` `engines: ["reference"]`: minimal coordinates, hard loop constraints, Dormand-Prince 5(4); alias `@physics-reference/*`), `packages/core/src/geometry/{massProperties,entityMassProperties}.ts`.
+`packages/physics-mujoco/` (MJCF generation + stepping), `packages/physics-reference/` (independent reference engine for `check_motion_truth` `engines: ["reference"]`: minimal coordinates, hard loop and transmission constraints, end stops, dry friction, reactions, Dormand-Prince 5(4); alias `@physics-reference/*`), `packages/core/src/geometry/{massProperties,entityMassProperties}.ts`.
 
 ### Datasheet motors and drives (PHY-23, [spec](physics/23-drives-physical-truth/TECHNICAL_SPEC.md) section 13)
 
