@@ -3,6 +3,7 @@
 // in-page physics worker); a refusal is shown as the command wrote it.
 
 import React, { useMemo, useState } from 'react';
+import { useStore } from '@ui/store';
 import { runPhysicsCommand } from '@ui/services/physicsCommand';
 import { parseNumber } from '@ui/numberText';
 import { FormError, StatusLine } from '@ui/panels/PanelParts';
@@ -10,17 +11,29 @@ import { PhysicsLedger } from '@ui/panels/PhysicsLedger';
 import { readLedger } from '@ui/panels/motorSummary';
 import { DriveRunCard } from './DriveRunCard';
 import { TruthBadge } from './TruthBadge';
-import { readDriveRuns, readSizing, readTruth, readWarnings, type DriveRunView, type SizingView, type TruthView } from './driveData';
+import {
+  asDatasheetMotor,
+  readDriveRuns,
+  readSizing,
+  readTruth,
+  readWarnings,
+  type DriveRunView,
+  type SizingView,
+  type TruthView,
+} from './driveData';
 
 const SAMPLES = 3000;
+const DEFAULT_SECONDS = 5;
 
 interface RunResult {
   readonly runs: DriveRunView[];
   readonly data: unknown;
+  /** The model the run read: a different one in the store means the numbers are stale. */
+  readonly source: { readonly dynamics: unknown; readonly entities: unknown };
 }
 
 export function DriveRunSection(): React.ReactElement {
-  const [duration, setDuration] = useState('5');
+  const [duration, setDuration] = useState('');
   const [ambient, setAmbient] = useState('');
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
@@ -29,11 +42,17 @@ export function DriveRunSection(): React.ReactElement {
   const [sizing, setSizing] = useState<Readonly<Record<string, SizingView | string>>>({});
   const [truth, setTruth] = useState<TruthView | null>(null);
   const ledger = useMemo(() => readLedger(result?.data), [result]);
-  const seconds = parseNumber(duration) ?? 5;
+  const typed = parseNumber(duration);
+  const seconds = typed ?? DEFAULT_SECONDS;
+  const typedDuration = typed === undefined ? {} : { duration: typed };
+  const dynamics = useStore((state) => state.document.dynamics);
+  const entities = useStore((state) => state.document.entities);
+  const stale = result !== null && (result.source.dynamics !== dynamics || result.source.entities !== entities);
   const ambientC = parseNumber(ambient);
   const ambientParam = ambientC === undefined ? {} : { ambientC };
 
   const run = async (): Promise<void> => {
+    const source = { dynamics: useStore.getState().document.dynamics, entities: useStore.getState().document.entities };
     setBusy('run');
     setError('');
     setStatus(`Simulating ${seconds} s…`);
@@ -52,7 +71,7 @@ export function DriveRunSection(): React.ReactElement {
       setError(response.summary);
       return;
     }
-    setResult({ runs, data: response.data });
+    setResult({ runs, data: response.data, source });
     setStatus(response.summary);
   };
 
@@ -70,7 +89,7 @@ export function DriveRunSection(): React.ReactElement {
   const checkTruth = async (): Promise<void> => {
     setBusy('truth');
     setError('');
-    const response = await runPhysicsCommand('check_motion_truth', { duration: seconds }, setStatus);
+    const response = await runPhysicsCommand('check_motion_truth', { ...typedDuration }, setStatus);
     setBusy('');
     const view = readTruth(response.data);
     setTruth(view);
@@ -88,6 +107,7 @@ export function DriveRunSection(): React.ReactElement {
           id="drive-duration"
           className="physics-run__duration"
           type="number"
+          placeholder="5"
           min={0.1}
           step={0.5}
           value={duration}
@@ -130,11 +150,13 @@ export function DriveRunSection(): React.ReactElement {
       {truth !== null && <TruthBadge truth={truth} />}
       {result !== null && (
         <>
+          {stale && <StatusLine text="Stale: the model changed since this run. Run the drives again." testId="drive-stale" />}
           {warnings.length > 0 && <StatusLine text={`⚠ ${warnings.join('; ')}`} testId="drive-warnings" />}
           {result.runs.map((entry) => (
             <DriveRunCard
               key={entry.id}
               run={entry}
+              motor={asDatasheetMotor(dynamics?.motors[entry.id])}
               sizing={sizing[entry.id]}
               sizingBusy={busy === `size-${entry.id}`}
               onSize={() => void size(entry.id)}

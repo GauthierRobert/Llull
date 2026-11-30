@@ -93,6 +93,10 @@ export const takesCurrentLimit = (kind: Kind): boolean => kind !== 'induction';
 export const takesBusVoltage = (kind: Kind): boolean => kind === 'dc' || kind === 'pmsm';
 export const takesPrescribedFields = (kind: Kind, mode: DriveMode): boolean => (kind === 'dc' || kind === 'pmsm') && mode === 'prescribed';
 
+/** velocity / position / prescribed of a dc or pmsm motor can measure another joint than the motor's own. */
+export const takesTarget = (kind: Kind, mode: DriveMode): boolean =>
+  (kind === 'dc' || kind === 'pmsm') && (mode === 'velocity' || mode === 'position' || mode === 'prescribed');
+
 type Numbers = Record<string, number | undefined>;
 
 function gatherNumbers(kind: Kind, form: DriveForm): Numbers | { readonly error: string } {
@@ -116,7 +120,7 @@ function gatherNumbers(kind: Kind, form: DriveForm): Numbers | { readonly error:
   return out;
 }
 
-function controller(form: DriveForm): Record<string, unknown> | { readonly error: string } {
+function controller(form: DriveForm, mode: DriveMode): Record<string, unknown> | { readonly error: string } {
   const sampleHz = required('the controller sample rate (Hz)', form.sampleHz);
   if (isError(sampleHz)) return sampleHz;
   if (form.control === 'tune') {
@@ -128,7 +132,7 @@ function controller(form: DriveForm): Record<string, unknown> | { readonly error
   }
   const kp = required('the proportional gain kp', form.kp);
   const ki = optional('ki', form.ki);
-  const kpPosition = optional('kpPosition', form.kpPosition);
+  const kpPosition = mode === 'position' ? optional('kpPosition', form.kpPosition) : undefined;
   if (isError(kp)) return kp;
   if (isError(ki)) return ki;
   if (isError(kpPosition)) return kpPosition;
@@ -170,12 +174,12 @@ export function buildDriveParams(motor: string, kind: Kind, form: DriveForm): Fo
   if (isError(numbers)) return numbers;
   for (const [key, value] of Object.entries(numbers)) if (value !== undefined) params[key] = value;
   if (isClosedLoop(kind, mode)) {
-    const loop = controller(form);
+    const loop = controller(form, mode);
     if (isError(loop)) return loop;
     Object.assign(params, loop);
   }
-  if ((isClosedLoop(kind, mode) || takesPrescribedFields(kind, mode)) && form.feedforward) params['feedforward'] = true;
-  if (takesPrescribedFields(kind, mode) && form.target.trim() !== '') params['target'] = form.target.trim();
+  if (isClosedLoop(kind, mode) && form.feedforward) params['feedforward'] = true;
+  if (takesTarget(kind, mode) && form.target.trim() !== '') params['target'] = form.target.trim();
   return { params };
 }
 
@@ -209,7 +213,7 @@ export function formOfDrive(drive: {
     control: drive.gains === undefined ? 'tune' : 'gains',
     kp: text(drive.gains?.kp),
     ki: text(drive.gains?.ki),
-    kpPosition: text(drive.gains?.kpPosition),
+    kpPosition: drive.gains === undefined || drive.gains.kpPosition === 0 ? '' : text(drive.gains.kpPosition),
     bandwidthHz: text(drive.tune?.bandwidthHz),
     dampingRatio: drive.tune === undefined ? EMPTY_DRIVE_FORM.dampingRatio : String(drive.tune.dampingRatio),
     feedforward: drive.feedforward === true,
@@ -230,6 +234,11 @@ export interface DcMotorForm {
   readonly noLoadCurrentA: string;
   readonly nominalCurrentA: string;
   readonly peakCurrentA: string;
+  readonly rthWindingHousingKPerW: string;
+  readonly rthHousingAmbientKPerW: string;
+  readonly tauWindingS: string;
+  readonly tauMotorS: string;
+  readonly maxWindingC: string;
   readonly gearRatio: string;
   readonly gearEfficiency: string;
   readonly sourceName: string;
@@ -246,6 +255,11 @@ export const EMPTY_DC_FORM: DcMotorForm = {
   noLoadCurrentA: '',
   nominalCurrentA: '',
   peakCurrentA: '',
+  rthWindingHousingKPerW: '',
+  rthHousingAmbientKPerW: '',
+  tauWindingS: '',
+  tauMotorS: '',
+  maxWindingC: '',
   gearRatio: '',
   gearEfficiency: '',
   sourceName: '',
@@ -265,11 +279,28 @@ const OPTIONAL_SHEET: readonly [keyof DcMotorForm, string, string][] = [
   ['peakCurrentA', 'peakCurrentA', 'The peak current'],
 ];
 
+const THERMAL_FIELDS = ['rthWindingHousingKPerW', 'rthHousingAmbientKPerW', 'tauWindingS', 'tauMotorS', 'maxWindingC'] as const;
+
+/** The five thermal numbers together or none: size_drive's winding temperature and the winding chart need all of them. */
+function thermalOf(form: DcMotorForm): Record<string, number> | null | { readonly error: string } {
+  const given = THERMAL_FIELDS.filter((key) => form[key].trim() !== '');
+  if (given.length === 0) return null;
+  if (given.length < THERMAL_FIELDS.length)
+    return fail('Thermal data needs all five numbers (two thermal resistances, two time constants, maximum winding temperature).');
+  const out: Record<string, number> = {};
+  for (const key of THERMAL_FIELDS) {
+    const value = required(key, form[key]);
+    if (isError(value)) return value;
+    out[key] = value;
+  }
+  return out;
+}
+
 /** Params of `add_motor` kind "dc": the datasheet, where it comes from (required) and an optional gearhead. */
 export function buildDcMotorParams(form: DcMotorForm): FormResult {
   if (form.joint === '') return fail('Pick the joint the motor drives.');
   if (form.sourceName.trim() === '') return fail('Name where the datasheet numbers come from.');
-  const datasheet: Record<string, number> = {};
+  const datasheet: Record<string, unknown> = {};
   for (const [field, key, label] of REQUIRED_SHEET) {
     const value = required(label, String(form[field]));
     if (isError(value)) return value;
@@ -280,6 +311,9 @@ export function buildDcMotorParams(form: DcMotorForm): FormResult {
     if (isError(value)) return value;
     if (value !== undefined) datasheet[key] = value;
   }
+  const thermal = thermalOf(form);
+  if (isError(thermal)) return thermal;
+  if (thermal !== null) datasheet['thermal'] = thermal;
   const params: Record<string, unknown> = {
     joint: form.joint,
     kind: 'dc',
@@ -290,8 +324,10 @@ export function buildDcMotorParams(form: DcMotorForm): FormResult {
   const efficiency = optional('The gearhead efficiency', form.gearEfficiency);
   if (isError(ratio)) return ratio;
   if (isError(efficiency)) return efficiency;
-  if (ratio !== undefined) params['gearhead'] = { ratio, efficiency: efficiency ?? 1 };
-  else if (efficiency !== undefined) return fail('A gearhead efficiency needs the ratio.');
+  if (ratio !== undefined) {
+    if (efficiency === undefined) return fail('Enter the gearhead efficiency (0..1) with its ratio.');
+    params['gearhead'] = { ratio, efficiency };
+  } else if (efficiency !== undefined) return fail('A gearhead efficiency needs the ratio.');
   return { params };
 }
 

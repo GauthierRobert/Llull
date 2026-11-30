@@ -46,6 +46,25 @@ describe('buildDriveParams: only what the kind uses', () => {
     });
     expect(buildDriveParams('m', 'dc', { ...base, sampleHz: '' })).toEqual({ error: 'Enter the controller sample rate (Hz).' });
   });
+  it('sends kpPosition only in position mode, the target for the loops and prescribed, feedforward only for the loops', () => {
+    const loop = form({
+      mode: 'velocity',
+      profile: 'spin',
+      sampleHz: '1000',
+      control: 'gains',
+      kp: '1',
+      kpPosition: '3',
+      target: 'j2',
+      feedforward: true,
+    });
+    expect(buildDriveParams('m', 'dc', loop)).toEqual({
+      params: { motor: 'm', mode: 'velocity', profile: 'spin', sampleHz: 1000, gains: { kp: 1 }, target: 'j2', feedforward: true },
+    });
+    expect(buildDriveParams('m', 'dc', { ...loop, mode: 'position' })).toMatchObject({ params: { gains: { kp: 1, kpPosition: 3 } } });
+    expect(buildDriveParams('m', 'dc', form({ mode: 'prescribed', profile: 'p', target: 'j2', feedforward: true }))).toEqual({
+      params: { motor: 'm', mode: 'prescribed', profile: 'p', target: 'j2' },
+    });
+  });
   it('names a missing profile or a non-numeric field and sends nothing', () => {
     expect(buildDriveParams('m', 'pmsm', form({ mode: 'torque' }))).toEqual({ error: 'Pick the torque profile the torque mode follows.' });
     expect(buildDriveParams('m', 'dc', form({ volts: 'x' }))).toEqual({ error: 'Enter the terminal voltage (V).' });
@@ -76,6 +95,7 @@ describe('buildDcMotorParams / buildProfileParams', () => {
       rotorInertiaKgM2: '1.37e-5',
       noLoadCurrentA: '0.07',
       gearRatio: '10',
+      gearEfficiency: '0.9',
       sourceName: 'catalogue p.5',
       sourceGrade: 'A' as const,
     };
@@ -91,12 +111,16 @@ describe('buildDcMotorParams / buildProfileParams', () => {
           noLoadCurrentA: 0.07,
         },
         source: { name: 'catalogue p.5', grade: 'A' },
-        gearhead: { ratio: 10, efficiency: 1 },
+        gearhead: { ratio: 10, efficiency: 0.9 },
       },
     });
     expect(buildDcMotorParams({ ...filled, sourceName: ' ' })).toEqual({ error: 'Name where the datasheet numbers come from.' });
     expect(buildDcMotorParams({ ...filled, joint: '' })).toEqual({ error: 'Pick the joint the motor drives.' });
     expect(buildDcMotorParams({ ...filled, rotorInertiaKgM2: '' })).toEqual({ error: 'Enter the rotor inertia (kg*m^2).' });
+    expect(buildDcMotorParams({ ...filled, gearEfficiency: '' })).toEqual({
+      error: 'Enter the gearhead efficiency (0..1) with its ratio.',
+    });
+    expect(buildDcMotorParams({ ...filled, rthWindingHousingKPerW: '1' })).toMatchObject({ error: expect.stringContaining('all five') });
     expect(buildDcMotorParams({ ...filled, gearRatio: '', gearEfficiency: '0.9' })).toEqual({
       error: 'A gearhead efficiency needs the ratio.',
     });
@@ -135,16 +159,18 @@ describe('result readers', () => {
     expect(runs?.[0]?.series?.windingC).toHaveLength(4);
     expect(runs?.[0]?.limits?.continuousTorqueNm).toBe(0.8);
     expect(readDriveRuns({ drives: { m1: { joint: 'j' } } })).toBeNull();
+    const nan = driveRunFixture() as { drives: { m1: { series: { currentA: number[] } } } };
+    nan.drives.m1.series.currentA = [0, Number.NaN, 1, 2];
+    expect(readDriveRuns(nan)?.[0]?.series).toBeNull();
     expect(readDriveRuns(undefined)).toBeNull();
   });
-  it('torque-speed lines are joint magnitudes with the datasheet torque limits', () => {
+  it('torque-speed lines are shaft magnitudes plus the envelope lines it is given', () => {
     const run = readDriveRuns(driveRunFixture())?.[0];
     if (run === undefined) throw new Error('fixture');
-    const [points, continuous, peak] = torqueSpeedLines(run);
-    expect(points?.xs).toEqual([0, 100, 200, 300]);
-    expect(points?.ys).toEqual([0, 0.5, 0.4, 0.3]);
-    expect(continuous).toMatchObject({ id: 'continuous', ys: [0.8, 0.8], xs: [0, 300] });
-    expect(peak).toMatchObject({ id: 'peak', ys: [2, 2] });
+    const [points, limit] = torqueSpeedLines(run, [{ label: 'm envelope', xs: [0, 1], ys: [2, 0], style: 'line' }]);
+    expect(points?.xs).toEqual([0, 1000, 2000, 3000]);
+    expect(points?.ys).toEqual([0, 0.06, 0.05, 0.04]);
+    expect(limit).toMatchObject({ label: 'm envelope', ys: [2, 0], style: 'line' });
   });
   it('reads the truth envelope worst-first and the sizing verdict', () => {
     const truth = readTruth({

@@ -1,9 +1,9 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { vi, afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { PhysicsSection } from '@ui/panels/PhysicsSection';
 import { DriveRunCard } from '@ui/panels/drives/DriveRunCard';
 import { TruthBadge } from '@ui/panels/drives/TruthBadge';
-import { readDriveRuns, readTruth } from '@ui/panels/drives/driveData';
+import { readDriveRuns, readSizing, readTruth, asDatasheetMotor } from '@ui/panels/drives/driveData';
 import { useStore } from '@ui/store';
 import { useDynamicsPlaybackStore } from '@ui/store/dynamicsPlaybackStore';
 import { useFocusStore } from '@ui/store/focusStore';
@@ -30,6 +30,7 @@ const DC_SHEET = {
   stallTorqueNm: 2.56,
   noLoadSpeedRpm: 7590,
   speedConstantRpmPerV: 158,
+  nominalCurrentA: 1,
   thermal: THERMAL,
 };
 
@@ -56,6 +57,11 @@ function addMotor(joint: string, kind: Kind): string {
 const addProfile = (id: string, quantity: string, unit: string, to: number): void => {
   localDispatch('add_motion_profile', { id, quantity, unit, segments: [{ kind: 'move', law: 'linear', to, duration: 1 }] });
 };
+
+function storedMotor(kind: Kind): ReturnType<typeof asDatasheetMotor> {
+  const id = addMotor(buildShaft(), kind);
+  return asDatasheetMotor(useStore.getState().document.dynamics?.motors[id]);
+}
 
 const originalDispatch = useStore.getInitialState().dispatch;
 const byId = (id: string): HTMLInputElement => screen.getByTestId(id) as HTMLInputElement;
@@ -252,13 +258,13 @@ describe('Drives panel', () => {
       fireEvent.click(screen.getByTestId('drive-simulate'));
       await waitFor(() => expect(screen.getByTestId(`drive-run-${motor}`)).toBeInTheDocument(), { timeout: 30_000 });
       const card = screen.getByTestId(`drive-run-${motor}`);
-      expect(screen.getByTestId(`drive-numbers-${motor}`)).toHaveTextContent(/Peak current/);
+      expect(screen.getByTestId(`drive-numbers-${motor}`)).toHaveTextContent(/Peak winding current/);
       expect(screen.getByTestId(`drive-numbers-${motor}`)).toHaveTextContent(/Peak joint torque/);
       expect(within(card).getByTestId(`drive-current-${motor}-plot`)).toBeInTheDocument();
       expect(within(card).getByTestId(`drive-voltage-${motor}-plot`)).toBeInTheDocument();
       expect(within(card).getByTestId(`drive-thermal-${motor}-plot`)).toBeInTheDocument();
       expect(within(card).getByTestId(`drive-torque-speed-${motor}-dots`).querySelectorAll('circle').length).toBeGreaterThan(1);
-      expect(screen.getByTestId(`drive-verified-${motor}`)).toHaveTextContent('datasheet verified (grade A)');
+      expect(screen.getByTestId(`drive-verified-${motor}`)).toHaveTextContent('datasheet consistent (check_motor_data) · grade A');
       expect(screen.getByTestId('physics-ledger')).toBeInTheDocument();
       fireEvent.click(screen.getByTestId(`drive-size-${motor}`));
       await waitFor(() => expect(screen.getByTestId(`drive-sizing-verdict-${motor}`)).toHaveTextContent(/Sizing: (ok|marginal|over)/), {
@@ -269,6 +275,27 @@ describe('Drives panel', () => {
       expect(screen.getByTestId('drive-truth')).toHaveAttribute('data-verdict', expect.stringMatching(/^(trusted|plausible|not_trusted)$/));
       expect(screen.getByTestId('drive-truth-badge')).toHaveTextContent(/Motion truth: /);
     }, 120_000);
+
+    it('editing the drive after a run marks the numbers stale; size_drive gets no duration unless typed', async () => {
+      const motor = addMotor(buildShaft(), 'dc');
+      localDispatch('set_motor_drive', { motor, mode: 'voltage', volts: 48 });
+      disconnect = connectFakeBackend();
+      render(<PhysicsSection />);
+      type('drive-duration', '0.2');
+      fireEvent.click(screen.getByTestId('drive-simulate'));
+      await waitFor(() => expect(screen.getByTestId(`drive-run-${motor}`)).toBeInTheDocument(), { timeout: 30_000 });
+      expect(screen.queryByTestId('drive-stale')).toBeNull();
+      type('drive-duration', '');
+      fireEvent.click(screen.getByTestId(`drive-size-${motor}`));
+      await waitFor(() => expect(screen.getByTestId(`drive-size-${motor}`)).not.toBeDisabled(), { timeout: 30_000 });
+      const bodies = vi
+        .mocked(globalThis.fetch)
+        .mock.calls.map(([, init]) => JSON.parse(String(init?.body)) as { name: string; params: Record<string, unknown> });
+      expect(bodies.find((b) => b.name === 'size_drive')?.params).toEqual({ motor });
+      expect(bodies.find((b) => b.name === 'simulate_motion')?.params).toMatchObject({ duration: 0.2 });
+      act(() => void localDispatch('set_motor_drive', { motor, mode: 'voltage', volts: 12 }));
+      await waitFor(() => expect(screen.getByTestId('drive-stale')).toHaveTextContent(/Stale/));
+    }, 60_000);
 
     it('a refused run shows the command refusal and no charts', async () => {
       const motor = addMotor(buildShaft(), 'dc');
@@ -286,8 +313,8 @@ describe('Drives panel', () => {
     it('DriveRunCard draws its charts and numbers from the data.drives of a run', () => {
       const run = readDriveRuns(driveRunFixture())?.[0];
       if (run === undefined) throw new Error('fixture');
-      render(<DriveRunCard run={run} sizing={undefined} sizingBusy={false} onSize={() => {}} />);
-      expect(screen.getByTestId('drive-numbers-m1')).toHaveTextContent('Peak current3 A');
+      render(<DriveRunCard run={run} motor={storedMotor('dc')} sizing={undefined} sizingBusy={false} onSize={() => {}} />);
+      expect(screen.getByTestId('drive-numbers-m1')).toHaveTextContent('Peak winding current3 A');
       expect(screen.getByTestId('drive-numbers-m1')).toHaveTextContent('RMS joint torque0.4 N·m');
       expect(screen.getByTestId('drive-thermal-m1-plot')).toBeInTheDocument();
       const legend = screen.getByTestId('drive-torque-speed-m1').textContent ?? '';
@@ -295,10 +322,53 @@ describe('Drives panel', () => {
       expect(legend).toMatch(/peak torque/);
     });
 
+    it('the datasheet chip is ok only for a consistent sheet of grade A or B', () => {
+      const fixture = driveRunFixture() as { drives: { m1: { sourceGrade: string } } };
+      fixture.drives.m1.sourceGrade = 'C';
+      const run = readDriveRuns(fixture)?.[0];
+      if (run === undefined) throw new Error('fixture');
+      render(<DriveRunCard run={run} motor={undefined} sizing={undefined} sizingBusy={false} onSize={() => {}} />);
+      const chip = screen.getByTestId('drive-verified-m1');
+      expect(chip).toHaveTextContent('datasheet consistent (check_motor_data) · grade C');
+      expect(chip.className).toContain('panel__status--warn');
+      expect(screen.getByTestId('drive-envelope-missing-m1')).toBeInTheDocument();
+    });
+
+    it('a consistent grade A sheet is ok; the current is named per kind; a pmsm draws its own envelope', () => {
+      const run = readDriveRuns(driveRunFixture())?.[0];
+      if (run === undefined) throw new Error('fixture');
+      render(<DriveRunCard run={run} motor={storedMotor('pmsm')} sizing={undefined} sizingBusy={false} onSize={() => {}} />);
+      expect(screen.getByTestId('drive-verified-m1').className).toContain('panel__status--ok');
+      expect(screen.getByTestId('drive-numbers-m1')).toHaveTextContent('Peak phase-current amplitude3 A');
+      expect(screen.getByTestId('drive-torque-speed-m1').textContent).toMatch(/torque envelope/);
+      expect(screen.getByTestId('drive-torque-speed-m1').textContent).not.toMatch(/continuous torque/);
+    });
+
+    it('sizing lists what it could not evaluate, warns and says it is not approved', () => {
+      const run = readDriveRuns(driveRunFixture())?.[0];
+      const sizing = readSizing({
+        motor: 'm1',
+        verdict: 'ok',
+        margins: { peak_current: 0.5 },
+        limiting: { factor: 'peak_current', margin: 0.5 },
+        findings: [],
+        notEvaluated: ['rms_current: the sheet gives no nominal current'],
+      });
+      if (run === undefined || sizing === null) throw new Error('fixture');
+      render(<DriveRunCard run={run} motor={undefined} sizing={sizing} sizingBusy={false} onSize={() => {}} />);
+      expect(screen.getByTestId('drive-sizing-verdict-m1').className).toContain('panel__status--warn');
+      expect(screen.getByTestId('drive-not-evaluated-m1')).toHaveTextContent(
+        'Not evaluated: rms_current: the sheet gives no nominal current',
+      );
+      expect(screen.getByTestId('drive-sizing-m1')).toHaveTextContent('not approved');
+    });
+
     it('a sizing refusal is shown in the card', () => {
       const run = readDriveRuns(driveRunFixture())?.[0];
       if (run === undefined) throw new Error('fixture');
-      render(<DriveRunCard run={run} sizing="size_drive rejected: motor has no drive" sizingBusy={false} onSize={() => {}} />);
+      render(
+        <DriveRunCard run={run} motor={undefined} sizing="size_drive rejected: motor has no drive" sizingBusy={false} onSize={() => {}} />,
+      );
       expect(screen.getByTestId('drive-sizing-error-m1')).toHaveTextContent('size_drive rejected: motor has no drive');
     });
 

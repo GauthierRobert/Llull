@@ -8,17 +8,28 @@ import { SeriesChart } from '@ui/panels/SeriesChart';
 import { StatusChip } from '@ui/panels/PanelParts';
 import { Facts } from './Facts';
 import { XyChart } from './XyChart';
+import { torqueSpeedEnvelope } from '@dynamics/index';
+import type { DatasheetMotor } from '@core/model/drives';
 import { torqueSpeedLines, type DriveRunView, type SizingView } from './driveData';
 
 const q = formatQuantity;
 const percent = (fraction: number): string => `${q(fraction * 100)} %`;
 
+/** What the current series is, per kind (as simulate_motion defines it). */
+const CURRENT_NAME: Readonly<Record<DatasheetMotor['kind'], string>> = {
+  dc: 'winding current',
+  pmsm: 'phase-current amplitude',
+  stepper: 'phase current',
+  induction: 'load current I2 (RMS)',
+};
+
 /** The numbers of one motor's run as label / value rows. */
-export function runFacts(run: DriveRunView): Fact[] {
+export function runFacts(run: DriveRunView, kind: DatasheetMotor['kind'] | undefined): Fact[] {
+  const current = kind === undefined ? 'current' : CURRENT_NAME[kind];
   const rows: Fact[] = [
-    { label: 'Peak current', value: `${q(run.peak.currentA)} A` },
-    { label: 'RMS current', value: `${q(run.rms.currentA)} A` },
-    { label: 'Final current', value: `${q(run.final.currentA)} A` },
+    { label: `Peak ${current}`, value: `${q(run.peak.currentA)} A` },
+    { label: `RMS ${current}`, value: `${q(run.rms.currentA)} A` },
+    { label: `Final ${current}`, value: `${q(run.final.currentA)} A` },
     { label: 'Peak voltage', value: `${q(run.peak.voltageV)} V` },
     { label: 'Peak joint torque', value: `${q(run.peak.jointTorqueNm)} N·m` },
     { label: 'RMS joint torque', value: `${q(run.rms.jointTorqueNm)} N·m` },
@@ -43,7 +54,8 @@ export function runFacts(run: DriveRunView): Fact[] {
 }
 
 function Sizing({ sizing }: { sizing: SizingView }): React.ReactElement {
-  const tone = sizing.verdict === 'ok' ? 'ok' : sizing.verdict === 'marginal' ? 'warn' : 'bad';
+  const incomplete = sizing.notEvaluated.length > 0;
+  const tone = sizing.verdict === 'over' ? 'bad' : sizing.verdict === 'marginal' || incomplete ? 'warn' : 'ok';
   return (
     <div className="drive-sizing" data-testid={`drive-sizing-${sizing.motor}`}>
       <StatusChip tone={tone} text={`Sizing: ${sizing.verdict}`} testId={`drive-sizing-verdict-${sizing.motor}`} />
@@ -60,6 +72,16 @@ function Sizing({ sizing }: { sizing: SizingView }): React.ReactElement {
           ...(sizing.peakWindingC === null ? [] : [{ label: 'Peak winding temperature', value: `${q(sizing.peakWindingC)} °C` }]),
         ]}
       />
+      {incomplete && (
+        <ul className="drive-truth__items" data-testid={`drive-not-evaluated-${sizing.motor}`}>
+          {sizing.notEvaluated.map((entry) => (
+            <li key={entry} data-status="not_run">
+              Not evaluated: {entry}
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="panel__row-meta">Computed by llull, not approved: a qualified engineer must review.</p>
       {sizing.findings.length > 0 && (
         <ul className="drive-truth__items">
           {sizing.findings.map((finding) => (
@@ -75,15 +97,17 @@ function Sizing({ sizing }: { sizing: SizingView }): React.ReactElement {
 
 interface CardProps {
   readonly run: DriveRunView;
+  readonly motor: DatasheetMotor | undefined;
   readonly sizing: SizingView | string | undefined;
   readonly sizingBusy: boolean;
   readonly onSize: () => void;
 }
 
-export function DriveRunCard({ run, sizing, sizingBusy, onSize }: CardProps): React.ReactElement {
+export function DriveRunCard({ run, motor, sizing, sizingBusy, onSize }: CardProps): React.ReactElement {
   const series = run.series;
-  const facts = useMemo(() => runFacts(run), [run]);
-  const lines = useMemo(() => torqueSpeedLines(run), [run]);
+  const facts = useMemo(() => runFacts(run, motor?.kind), [run, motor]);
+  const envelope = useMemo(() => (motor === undefined ? [] : torqueSpeedEnvelope(motor)), [motor]);
+  const lines = useMemo(() => torqueSpeedLines(run, envelope), [run, envelope]);
   const winding =
     series?.windingC === undefined
       ? null
@@ -99,8 +123,12 @@ export function DriveRunCard({ run, sizing, sizingBusy, onSize }: CardProps): Re
         <strong>{run.id}</strong> · {run.mode}
         {run.profile === null ? '' : ` · ${run.profile}`}{' '}
         <StatusChip
-          tone={run.verified ? 'ok' : 'warn'}
-          text={run.verified ? `datasheet verified (grade ${run.sourceGrade})` : `datasheet unverified (grade ${run.sourceGrade})`}
+          tone={run.verified && (run.sourceGrade === 'A' || run.sourceGrade === 'B') ? 'ok' : 'warn'}
+          text={
+            run.verified
+              ? `datasheet consistent (check_motor_data) · grade ${run.sourceGrade}`
+              : `datasheet inconsistent or accepted · grade ${run.sourceGrade}`
+          }
           testId={`drive-verified-${run.id}`}
         />
       </p>
@@ -135,11 +163,16 @@ export function DriveRunCard({ run, sizing, sizingBusy, onSize }: CardProps): Re
           )}
           <XyChart
             lines={lines}
-            title={`${run.id} torque-speed at the joint`}
+            title={`${run.id} torque-speed at the motor shaft`}
             xUnit="rpm"
             yUnit="N·m"
             testId={`drive-torque-speed-${run.id}`}
           />
+          {envelope.length === 0 && (
+            <p className="panel__row-meta" data-testid={`drive-envelope-missing-${run.id}`}>
+              Torque-speed envelope not drawn: the motor is no longer in the model.
+            </p>
+          )}
         </>
       )}
       <button type="button" className="btn btn--sm btn--ghost" disabled={sizingBusy} onClick={onSize} data-testid={`drive-size-${run.id}`}>

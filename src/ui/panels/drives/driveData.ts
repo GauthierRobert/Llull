@@ -1,6 +1,10 @@
 // Readers of the query results the Drives panel shows (simulate_motion detail "drives", size_drive, check_motion_truth) and the series the
 // charts draw. Pure and defensive: every field is checked, a malformed result reads as "absent", never throws.
 
+import type { XySeries } from '@dynamics/index';
+import type { Motor } from '@core/model/dynamics';
+import type { DatasheetMotor } from '@core/model/drives';
+
 export interface DriveSeriesView {
   readonly times: readonly number[];
   readonly voltageV: readonly number[];
@@ -61,7 +65,7 @@ const rec = (parent: Rec | undefined, key: string): Rec | undefined => {
 };
 const numbers = (parent: Rec, key: string): readonly number[] | undefined => {
   const value = parent[key];
-  return Array.isArray(value) && value.every((v) => typeof v === 'number') ? (value as number[]) : undefined;
+  return Array.isArray(value) && value.every((v) => typeof v === 'number' && Number.isFinite(v)) ? (value as number[]) : undefined;
 };
 
 function readSeries(source: Rec | undefined): DriveSeriesView | null {
@@ -224,6 +228,8 @@ export interface SizingView {
   readonly margins: readonly { readonly factor: string; readonly margin: number }[];
   readonly findings: readonly { readonly code: string; readonly status: string; readonly fix: string }[];
   readonly peakWindingC: number | null;
+  /** Factors the sizing could not evaluate (no datasheet value / no demand). */
+  readonly notEvaluated: readonly string[];
 }
 
 /** The `size_drive` data; null when `data` is not one. */
@@ -252,6 +258,9 @@ export function readSizing(data: unknown): SizingView | null {
     margins,
     findings,
     peakWindingC: num(rec(data, 'thermal'), 'peakWindingC') ?? null,
+    notEvaluated: Array.isArray(data['notEvaluated'])
+      ? (data['notEvaluated'] as unknown[]).filter((e): e is string => typeof e === 'string')
+      : [],
   };
 }
 
@@ -264,22 +273,26 @@ export interface XyLine {
 }
 
 /**
- * Torque-speed chart of one motor on its JOINT, magnitudes: the operating points (joint speed = shaft speed / gear ratio, joint torque of the run) and the
- * continuous / peak torque the datasheet allows at the joint (horizontal lines across the speed range).
+ * Torque-speed chart of one motor on its SHAFT, magnitudes (the axes of plot_simulation): the operating points of the run and the limit lines
+ * of its kind (`torqueSpeedEnvelope`: dc line + peak / continuous, pmsm envelope, stepper pull-out, induction torque-slip).
  */
-export function torqueSpeedLines(run: DriveRunView): XyLine[] {
+export function torqueSpeedLines(run: DriveRunView, envelope: readonly XySeries[]): XyLine[] {
   const series = run.series;
   if (series === null) return [];
-  const ratio = run.gearRatio > 0 ? run.gearRatio : 1;
-  const xs = series.shaftSpeedRpm.map((rpm) => Math.abs(rpm / ratio));
-  const lines: XyLine[] = [
-    { id: 'points', label: 'operating points', xs, ys: series.jointTorqueNm.map((torque) => Math.abs(torque)), style: 'dots' },
+  return [
+    {
+      id: 'points',
+      label: 'operating points',
+      xs: series.shaftSpeedRpm.map(Math.abs),
+      ys: series.shaftTorqueNm.map(Math.abs),
+      style: 'dots',
+    },
+    ...envelope.map((line, index) => ({ id: `limit-${index}`, label: line.label, xs: line.xs, ys: line.ys, style: line.style })),
   ];
-  const span = [0, Math.max(1e-9, ...xs)];
-  const limit = (id: string, label: string, value: number | undefined): void => {
-    if (value !== undefined) lines.push({ id, label, xs: span, ys: [value, value], style: 'line' });
-  };
-  limit('continuous', 'continuous torque', run.limits?.continuousTorqueNm);
-  limit('peak', 'peak torque', run.limits?.peakTorqueNm);
-  return lines;
 }
+
+/** The motor as a datasheet motor (the kinds that take a drive), or undefined. */
+export const asDatasheetMotor = (motor: Motor | undefined): DatasheetMotor | undefined =>
+  motor !== undefined && (motor.kind === 'dc' || motor.kind === 'pmsm' || motor.kind === 'stepper' || motor.kind === 'induction')
+    ? motor
+    : undefined;

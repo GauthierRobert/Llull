@@ -20,6 +20,11 @@ const FIELDS: readonly [TextKey, string][] = [
   ['noLoadCurrentA', 'No-load current (A, optional)'],
   ['nominalCurrentA', 'Nominal current (A, optional)'],
   ['peakCurrentA', 'Peak current (A, optional)'],
+  ['rthWindingHousingKPerW', 'Thermal: winding-housing resistance (K/W)'],
+  ['rthHousingAmbientKPerW', 'Thermal: housing-ambient resistance (K/W)'],
+  ['tauWindingS', 'Thermal: winding time constant (s)'],
+  ['tauMotorS', 'Thermal: motor time constant (s)'],
+  ['maxWindingC', 'Thermal: maximum winding (°C)'],
   ['gearRatio', 'Gearhead ratio N:1 (optional)'],
   ['gearEfficiency', 'Gearhead efficiency 0..1 (with the ratio)'],
 ];
@@ -40,6 +45,9 @@ export function NewMotorForm({ dynamics }: { dynamics: DynamicsModel | undefined
         testId="new-motor-joint"
         onChange={(joint) => setForm({ ...form, joint })}
       />
+      <p className="panel__row-meta">
+        The thermal numbers are optional but all five are needed for the winding chart and the thermal sizing.
+      </p>
       {FIELDS.map(([key, label]) => (
         <LabeledInput
           key={key}

@@ -16,6 +16,7 @@ import {
   takesBusVoltage,
   takesCurrentLimit,
   takesPrescribedFields,
+  takesTarget,
   type DriveForm,
 } from './driveForms';
 import { useCommandForm } from './useCommandForm';
@@ -118,7 +119,7 @@ export function DriveEditor({ motorId, kind, drive, profiles, modes }: Props): R
       {closedLoop && form.control === 'gains' && field('ki', 'ki (N·m per rad)')}
       {closedLoop && form.control === 'gains' && mode === 'position' && field('kpPosition', 'kp position (rad/s per rad)')}
       {takesPrescribedFields(kind, mode) && field('effortLimit', 'Effort limit (N·m, blank = motor peak)')}
-      {takesPrescribedFields(kind, mode) && (
+      {takesTarget(kind, mode) && (
         <LabeledInput
           label="Follows joint (blank = motor joint)"
           type="text"
@@ -127,7 +128,7 @@ export function DriveEditor({ motorId, kind, drive, profiles, modes }: Props): R
           testId={id('target')}
         />
       )}
-      {(closedLoop || takesPrescribedFields(kind, mode)) && (
+      {closedLoop && (
         <label className="field field--check">
           <input
             type="checkbox"
