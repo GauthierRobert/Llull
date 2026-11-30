@@ -223,3 +223,29 @@ fn thickness_change_is_off_by_default_and_keeps_the_energy_balance_when_on() {
         assert!(balance.abs() < 0.01, "energy balance {balance}");
     }
 }
+
+#[test]
+fn thickness_change_without_strain_changes_nothing_and_a_compressed_thick_shell_stays_bounded() {
+    // Rigid translation: d̂zz = 0, so the flag changes no bit of the run.
+    let run_with = |change: bool, velocity: [f64; 3]| {
+        let mut model = strip(10.0, 10.0, 1.0, 2, 2, steel(0.3, None));
+        model.initial_velocity = vec![velocity[0], velocity[1], velocity[2]].repeat(model.coordinates.len() / 3);
+        model.controls.end_time = 1e-5;
+        model.shell_thickness_change = change;
+        run(&model, &mut |_| {}).expect("the run succeeds")
+    };
+    let (off, on) = (run_with(false, [30.0, 0.0, 0.0]), run_with(true, [30.0, 0.0, 0.0]));
+    assert_eq!((&off.velocities, &off.coordinates, &off.fields), (&on.velocities, &on.coordinates, &on.fields));
+    assert_eq!(on.shell_thickness, vec![1.0; 4]);
+    // Thick shell (t = 5 on 10 x 10) squeezed in-plane at 5e4 mm/s per end: it thickens, stays finite, and is capped at 2 t0.
+    let jc = JohnsonCook { a: 300.0, b: 500.0, n: 0.5, c: 0.0, reference_rate: 1.0, m: 1.0, melt_k: 1800.0, transition_k: 293.0 };
+    let mut model = strip(10.0, 10.0, 5.0, 1, 1, steel(0.3, Some(jc)));
+    model.initial_velocity = model.coordinates.chunks_exact(3).flat_map(|x| [-2e4 * (x[0] - 5.0), 6e3 * (x[1] - 5.0), 0.0]).collect();
+    model.controls.end_time = 2e-5;
+    model.shell_thickness_change = true;
+    let squeezed = run(&model, &mut |_| {}).expect("the run succeeds");
+    eprintln!("squeezed thick shell: normal {}, t {:?}", squeezed.normal, squeezed.shell_thickness);
+    assert!(squeezed.normal, "{}", squeezed.message);
+    assert!(squeezed.shell_thickness[0] > 5.0 && squeezed.shell_thickness[0] <= 10.0 + 1e-12);
+    assert!(squeezed.coordinates.iter().all(|c| c.is_finite()));
+}

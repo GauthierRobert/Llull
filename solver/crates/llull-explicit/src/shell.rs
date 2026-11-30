@@ -141,7 +141,9 @@ pub struct ShellStep {
     pub von_mises: f64,
     pub plastic_strain: f64,
     /// `t^{n+1}/t^n` from the through-thickness strain increment (thickness change, [E2] §29.8.2): `exp(Δε̂zz)` with `Δε̂zz = dt ·` the
-    /// thickness-weighted mean of the plane-stress `d̂zz` over the points (`d̂zz = −ν/(1−ν)(d̂xx + d̂yy)` elastic, `−(d̂xx + d̂yy)` plastic).
+    /// thickness-weighted mean of the plane-stress `d̂zz` over the points: `−ν/(1−ν)(d̂xx + d̂yy)` elastic; when the point yields, the converged
+    /// plane-stress secant root (σzz = 0 after the return mapping, elastic part included; `−(d̂xx + d̂yy)` is its upper bracket; the secant stops
+    /// after 10 iterations or at 1e-4 relative).
     /// 1 for an eroded shell. The caller applies it only with `shell_thickness_change`.
     pub thickness_ratio: f64,
 }

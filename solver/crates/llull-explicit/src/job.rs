@@ -33,7 +33,8 @@
 //!   (adiabatic heating of the Johnson–Cook plastic work; the table, when given, is read at each point's temperature),
 //!   `initialTemperature` (K; default: each Johnson–Cook material at its transition temperature), `shellWarping` (Belytschko–Wong–Chiang
 //!   shell: warping projection, fiber coupling and edge shear, default true), `shellThicknessChange` (shell thickness follows the
-//!   through-thickness strain, [E2] §29.8.2, default false), `shellRoundedEdges` (free shell edges contact as half cylinders of radius t/2,
+//!   through-thickness strain, [E2] §29.8.2: elastic `−ν/(1−ν)(d̂xx + d̂yy)`, at a yielding point the converged plane-stress secant root
+//!   with σzz = 0 (elastic part included), t capped at 2 t0; default false), `shellRoundedEdges` (free shell edges contact as half cylinders of radius t/2,
 //!   §29.8.3, default false; both run on the CPU path, a GPU request falls back), `imposedMotions`
 //!   `[{ "nodes": [..], "dof": 0..2, "kind": "velocity" | "displacement", "curve": [[t s, value], …] }]`.
 //! - Optional: `timeHistories` `[{ "name", "kind": "node" | "part" | "rigid_wall" | "contact", "nodes": [..] (node), "part": u32 (part, solid

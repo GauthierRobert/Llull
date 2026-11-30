@@ -158,3 +158,52 @@ fn the_contact_surfaces_follow_the_shell_thickness() {
     contacts.forces(&model.coordinates, 1e-7);
     assert!(contacts.normal_sum[0] > 0.0);
 }
+
+#[test]
+fn a_node_near_the_shared_corner_of_two_edge_shells_is_contacted_once() {
+    // The edge x = 10 is free for two shells that meet at y = 5: the node is handled by the shell it projects into, never by both.
+    let force_at = |y: f64| {
+        let model = scene([10.3, y - 0.0005, 0.2], 1e-3, true);
+        let mut contacts = contacts_of(&model);
+        contacts.forces(&model.coordinates, 1e-7);
+        contacts.normal_sum[0]
+    };
+    let reference = force_at(2.5);
+    let mut y = 4.9;
+    while y < 5.1 {
+        let value = force_at(y);
+        assert!((value / reference - 1.0).abs() < 2e-2, "y {y}: {value} vs {reference}");
+        y += 0.01;
+    }
+}
+
+#[test]
+fn a_flat_shell_contact_force_is_the_penalty_times_the_hand_computed_gap() {
+    // Cube of side s = 0.05 over the middle of a 5 x 5 shell (t = 1, reach 0.5): bottom nodes at 0.4 (l = −0.1), top nodes at 0.45 (l = −0.05).
+    // Stiffness: the smaller of the slave node's 0.1 K s (solid face K a²/V) and the shell's 0.1 K A / diagonal; K = E / 3 for ν = 0.
+    let model = scene([2.475, 2.475, 0.4], 0.05, true);
+    let volume = 0.05_f64.powi(3);
+    let mut contacts = Contacts::new(&model, &model.coordinates, &[volume]).expect("a contact");
+    contacts.forces(&model.coordinates, 1e-7);
+    let bulk: f64 = 200_000.0 / 3.0;
+    let k = (0.1 * bulk * 0.05).min(0.1 * bulk * 25.0 / 50.0_f64.sqrt());
+    let expected = k * (4.0 * 0.1 + 4.0 * 0.05);
+    assert!((contacts.normal_sum[0] / expected - 1.0).abs() < 1e-9, "{} vs {expected}", contacts.normal_sum[0]);
+}
+
+#[test]
+fn flags_without_an_effect_leave_the_run_bit_identical() {
+    // A cube sliding over the plate middle: no free edge is reached, so the rounded-edge flag changes nothing.
+    let run_with = |rounded: bool| {
+        let mut model = scene([2.0, 2.0, 0.6], 1.0, rounded);
+        for n in 9..17 {
+            model.initial_velocity[3 * n..3 * n + 3].copy_from_slice(&[100.0, 0.0, -300.0]);
+        }
+        model.controls.end_time = 5e-4;
+        run(&model, &mut |_| {}).expect("the run succeeds")
+    };
+    let (off, on) = (run_with(false), run_with(true));
+    assert_eq!(off.velocities, on.velocities);
+    assert_eq!(off.coordinates, on.coordinates);
+    assert_eq!(off.fields, on.fields);
+}

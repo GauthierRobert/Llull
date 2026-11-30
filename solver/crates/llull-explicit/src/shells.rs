@@ -167,7 +167,9 @@ impl Shells {
             smallest = smallest.min(result.dt);
             self.states[s] = result.state;
             if model.shell_thickness_change && result.thickness_ratio.is_finite() && result.thickness_ratio > 0.0 {
-                self.thickness[s] *= result.thickness_ratio;
+                // Nodal mass and rotary inertia (`max(t²/12, A/8)`) stay at their initial values: t is capped at 2 t0 so a thickened shell
+                // never outgrows the inertia it was sized with.
+                self.thickness[s] = (self.thickness[s] * result.thickness_ratio).min(2.0 * model.shell_thickness[s]);
             }
         }
         ShellCycle { forces, internal_work, hourglass_work, dt: smallest }

@@ -278,6 +278,7 @@ impl Contacts {
         let mut node_half = vec![0.0_f64; x.len() / 3];
         let mut segments = segments;
         let first_shell = segments.len();
+        // Free edges are fixed here: they are not recomputed when a neighbour shell erodes.
         let free: Vec<[bool; 4]> = free_edges(
             &model.shell4.chunks_exact(4).map(|c| [c[0] as usize, c[1] as usize, c[2] as usize, c[3] as usize]).collect::<Vec<_>>(),
         );

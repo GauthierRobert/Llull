@@ -50,6 +50,10 @@ pub(crate) fn free_edges(shells: &[[usize; 4]]) -> Vec<[bool; 4]> {
 /// its projection on the (extended) segment.
 pub(crate) fn rounding(corners: &[[f64; 3]], free: [bool; 4], xi: f64, eta: f64, t: [f64; 3]) -> Rounding {
     let beyond = beyond(xi, eta);
+    if (0..4).any(|e| beyond[e] && !free[e]) {
+        // Also beyond an edge another shell shares: that neighbour handles the node (no double contact at a shared corner).
+        return Rounding::Flat;
+    }
     let mut nearest: Option<(f64, usize, f64, [f64; 3])> = None;
     for e in (0..4).filter(|&e| beyond[e] && free[e]) {
         let (a, b) = (corners[EDGES[e][0]], corners[EDGES[e][1]]);
