@@ -90,9 +90,23 @@ export const stressIntensity = defineCommand({
           ids,
         ),
       );
+    if (K < 0)
+      items.push(
+        item(
+          'FRC_K_NEGATIVE_CRACK_CLOSED',
+          'warning',
+          'crack faces closed at this point under bending (K < 0); the equation does not cover contact',
+          'treat K as not valid here; use an FE contact analysis',
+          ids,
+        ),
+      );
+    const label =
+      solved.kind === 'surface_semi_elliptical'
+        ? `${solved.site === 'corner' ? 'corner_quarter_elliptical' : solved.kind}${solved.loading === 'bending' ? ' (bending)' : ''}`
+        : solved.kind;
     return report(
       doc,
-      `stress_intensity: K = ${K.toPrecision(8)} MPa sqrt(m) (beta ${beta.toPrecision(8)}, ${solved.kind}, a = ${(solved.a * 1000).toPrecision(5)} mm, ${stress.value} MPa). ${REVIEW_NOTE}`,
+      `stress_intensity: K = ${K.toPrecision(8)} MPa sqrt(m) (beta ${beta.toPrecision(8)}, ${label}, a = ${(solved.a * 1000).toPrecision(5)} mm, ${stress.value} MPa). ${REVIEW_NOTE}`,
       {
         KMPaSqrtM: K,
         beta,

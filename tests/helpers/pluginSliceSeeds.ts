@@ -26,6 +26,7 @@ import { recordedGridStudy } from '../unit/aero/cfd/studyFixtures';
 import { docWith, sampleCatalogFile } from '../unit/aero/fasteners/fixtures';
 import type { SliceMutation } from './sliceMutations';
 import { bracket, RULE } from '../unit/aero/sheetmetal/helpers';
+import { durabilityRetardationDoc } from '../unit/cae/fracture/support';
 import { mbbModel } from '../unit/cae/topology/support';
 import { blocks, must, pairParams } from '../unit/cae/contact/support';
 import { creepCube, holdFrd, solveCube } from '../unit/cae/creep/support';
@@ -677,6 +678,28 @@ export const SLICE_SEEDS: Readonly<Record<string, PluginSliceSeed>> = {
         ...BAR_PRINT,
         analysisId: analysisId(doc),
         entityId: Object.keys(doc.analysis?.cases[analysisId(doc)]?.parts ?? {})[0] ?? 'missing',
+      }),
+    },
+  },
+  // ENG-5: Willenborg retardation, a bending surface crack and a corner crack in the durability slice
+  'cae#durability': {
+    roots: ['analysis'],
+    build: durabilityRetardationDoc,
+    query: {
+      name: 'stress_intensity',
+      params: (doc) => ({ crackId: doc.analysis?.durability?.crackOrder[0] ?? 'missing', stress: { value: 100, unit: 'MPa' } }),
+    },
+    mutate: {
+      name: 'define_crack',
+      params: constant({
+        name: 'fuzz crack',
+        geometry: {
+          kind: 'corner_quarter_elliptical',
+          a: { value: 3, unit: 'mm' },
+          c: { value: 6, unit: 'mm' },
+          t: { value: 10, unit: 'mm' },
+          b: { value: 100, unit: 'mm' },
+        },
       }),
     },
   },

@@ -43,6 +43,29 @@ function edit(raw: Json, path: Path, value: unknown): Json {
 }
 
 const fatigue = fatigueDoc();
+const MM = (value: number): { value: number; unit: string } => ({ value, unit: 'mm' });
+const SURFACE_GEOMETRY = (extra: Record<string, unknown>): Record<string, unknown> => ({
+  kind: 'surface_semi_elliptical',
+  a: MM(3),
+  c: MM(6),
+  t: MM(10),
+  b: MM(50),
+  ...extra,
+});
+const CORNER_GEOMETRY = (extra: Record<string, unknown>): Record<string, unknown> => ({
+  kind: 'corner_quarter_elliptical',
+  a: MM(3),
+  c: MM(6),
+  t: MM(10),
+  b: MM(100),
+  ...extra,
+});
+const WILLENBORG = (extra: Record<string, unknown>): Record<string, unknown> => ({
+  kind: 'willenborg',
+  source: 's',
+  plasticZone: 'plane_stress',
+  ...extra,
+});
 const fracture = build({ extra: { factors: { scatterInterval: { value: 2, source: 'rule' } } } });
 
 describe('durability load validation: valid documents', () => {
@@ -178,7 +201,25 @@ describe('durability load validation: malformed variants', () => {
       ['growth aDetectable unit', edit(g, gc('growth', 'aDetectable', 'unit'), 'MPa'), `${gcPath}.growth.aDetectable`],
       ['growth growth missing', edit(g, gc('growth'), undefined), `${gcPath}.growth`],
       ['growth cInitial unit', edit(g, gc('growth', 'cInitial'), { value: 4, unit: 'MPa' }), `${gcPath}.growth.cInitial`],
-      ['retardation kind', edit(g, gc('retardation'), { kind: 'willenborg' }), `${gcPath}.retardation`],
+      ['retardation kind', edit(g, gc('retardation'), { kind: 'forman' }), `${gcPath}.retardation`],
+      [
+        'crack loading enum',
+        edit(g, gk('geometry'), SURFACE_GEOMETRY({ loading: 'torsion' })),
+        `${D}.cracks.${fracture.crackId}.geometry.loading`,
+      ],
+      [
+        'bending a/c > 1',
+        edit(g, gk('geometry'), SURFACE_GEOMETRY({ loading: 'bending', a: MM(6), c: MM(3) })),
+        `${D}.cracks.${fracture.crackId}.geometry`,
+      ],
+      ['corner a/c > 1', edit(g, gk('geometry'), CORNER_GEOMETRY({ a: MM(6), c: MM(3) })), `${D}.cracks.${fracture.crackId}.geometry`],
+      ['corner c/b >= 0.5', edit(g, gk('geometry'), CORNER_GEOMETRY({ b: MM(10) })), `${D}.cracks.${fracture.crackId}.geometry`],
+      ['willenborg shutOffRatio 1', edit(g, gc('retardation'), WILLENBORG({ shutOffRatio: 1 })), `${gcPath}.retardation.shutOffRatio`],
+      [
+        'willenborg shutOffRatio NaN',
+        edit(g, gc('retardation'), WILLENBORG({ shutOffRatio: Number.NaN })),
+        `${gcPath}.retardation.shutOffRatio`,
+      ],
       [
         'retardation exponent',
         edit(g, gc('retardation'), { kind: 'wheeler', exponent: 0, source: 's', plasticZone: 'plane_stress' }),

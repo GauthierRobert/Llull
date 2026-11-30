@@ -143,7 +143,7 @@ export function newmanRajuH(aOverC: number, aOverT: number, phi: number): number
   return h1 + (h2 - h1) * pow(Math.sin(phi), p);
 }
 
-/** Newman-Raju (1984) F of a quarter-elliptical corner crack in tension at angle theta [rad], a/c <= 1 (c/W with W the plate width; grade C, OQ-FRC-01). */
+/** Newman-Raju (1984) F of a quarter-elliptical corner crack in tension at angle theta [rad], a/c <= 1 (f_w the 1984 polynomial in lambda = (c/W) sqrt(a/t), W the plate width; grade C, OQ-FRC-01). */
 export function newmanRajuCornerF(aOverC: number, aOverT: number, cOverW: number, theta: number): number {
   const m1 = 1.08 - 0.03 * aOverC;
   const m2 = -0.44 + 1.06 / (0.3 + aOverC);
@@ -151,7 +151,8 @@ export function newmanRajuCornerF(aOverC: number, aOverT: number, cOverW: number
   const g1 = 1 + (0.08 + 0.4 * aOverT ** 2) * powInt(1 - Math.sin(theta), 3);
   const g2 = 1 + (0.08 + 0.15 * aOverT ** 2) * powInt(1 - Math.cos(theta), 3);
   const fTheta = pow(aOverC ** 2 * Math.cos(theta) ** 2 + Math.sin(theta) ** 2, 0.25);
-  const fW = Math.sqrt(1 / Math.cos(((Math.PI * cOverW) / 2) * Math.sqrt(aOverT)));
+  const lambda = cOverW * Math.sqrt(aOverT);
+  const fW = 1 - 0.2 * lambda + 9.4 * lambda ** 2 - 19.4 * powInt(lambda, 3) + 27.1 * powInt(lambda, 4);
   return (m1 + m2 * aOverT ** 2 + m3 * powInt(aOverT, 4)) * g1 * g2 * fTheta * fW;
 }
 

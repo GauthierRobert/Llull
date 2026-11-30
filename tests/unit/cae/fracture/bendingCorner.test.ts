@@ -51,6 +51,11 @@ describe('Newman-Raju corner crack (a/c <= 1, tension)', () => {
     expect(newmanRajuCornerF(1, 0, 0, 0)).toBeCloseTo(1.05 * 1.08, 12);
   });
 
+  it('finite-width factor is the 1984 polynomial: lambda = 0.36 gives 1.696289536 (not the centre-crack secant)', () => {
+    const ratio = newmanRajuCornerF(1, 0.64, 0.45, Math.PI / 2) / newmanRajuCornerF(1, 0.64, 0, Math.PI / 2);
+    expect(ratio).toBeCloseTo(1.696289536, 8);
+  });
+
   it('is a surface-kind solved geometry with b = W and shares Q and the growth path of the surface crack', () => {
     const solved = solvedGeometry(CORNER);
     expect(solved).toMatchObject({ kind: 'surface_semi_elliptical', site: 'corner', b: 0.1, a: 0.003 });
@@ -71,6 +76,16 @@ describe('Newman-Raju corner crack (a/c <= 1, tension)', () => {
     const doc = build().doc;
     expect(code(execute(doc, 'define_crack', { name: 'x', geometry: { ...CORNER, a: mm(8), c: mm(4) } }))).toBe('FRC_CRACK_INVALID');
     expect(code(execute(doc, 'define_crack', { name: 'x', geometry: { ...CORNER, b: mm(10) } }))).toBe('FRC_CRACK_INVALID');
+  });
+});
+
+describe('bending with deep cracks', () => {
+  it('reports crack-face closure when H2 < 0 makes K negative (a/c = 1, a/t = 0.8)', () => {
+    const deep = { ...SURFACE, a: mm(8), c: mm(8), loading: 'bending' };
+    const result = K(deep, { phiDeg: 90 });
+    expect(result['KMPaSqrtM'] as number).toBeLessThan(0);
+    expect(JSON.stringify(result['items'])).toContain('FRC_K_NEGATIVE_CRACK_CLOSED');
+    expect(JSON.stringify(K(SURFACE)['items'])).not.toContain('FRC_K_NEGATIVE_CRACK_CLOSED');
   });
 });
 

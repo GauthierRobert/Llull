@@ -29,8 +29,7 @@ interface State {
   a: number;
   /** a_ol + r_p,ol: the farthest reach of any plastic zone so far [m]. */
   envelope: number;
-  /** Size, Kmax [MPa sqrt(m)] and plastic-zone size [m] of the cycle that set the envelope (Willenborg). */
-  aOl: number;
+  /** Kmax [MPa sqrt(m)] and plastic-zone size [m] of the cycle that set the envelope (Willenborg). */
   kOl: number;
   zOl: number;
   cycles: number;
@@ -98,7 +97,7 @@ export function retardedLife(
   const cyclesPerBlock = setup.cyclesPerBlock;
   const count = Math.max(2, Math.floor(samples));
   const ratio = stop.a / aStart;
-  const state: State = { a: aStart, envelope: aStart, aOl: aStart, kOl: 0, zOl: 0, cycles: 0, extrapolated: false };
+  const state: State = { a: aStart, envelope: aStart, kOl: 0, zOl: 0, cycles: 0, extrapolated: false };
   const curve: CurvePoint[] = [{ N: 0, aM: aStart, KmaxMPaSqrtM: kmaxAt(aStart) }];
   let nextSample = 1;
   const record = (): void => {
@@ -155,7 +154,6 @@ export function retardedLife(
         const after = cycleAt(setup, rule.alpha, fty, state.a, cycle);
         if (state.a + after.zone > state.envelope) {
           state.envelope = state.a + after.zone;
-          state.aOl = state.a;
           state.kOl = after.kmax;
           state.zOl = after.zone;
         }
@@ -181,10 +179,7 @@ export function retardedLife(
     if (extra > 0) {
       state.a += extra * growth;
       state.cycles += extra * cyclesPerBlock;
-      if (state.envelope > envelopePassStart) {
-        state.envelope += extra * growth;
-        state.aOl += extra * growth;
-      }
+      if (state.envelope > envelopePassStart) state.envelope += extra * growth;
     }
     record();
   }

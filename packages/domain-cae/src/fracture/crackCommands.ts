@@ -71,7 +71,7 @@ const referenceStressSchema = z.object({
 export const defineCrack = defineCommand({
   name: 'define_crack',
   description:
-    'Define a crack for stress-intensity and crack-growth calculations: center_through (a = HALF-length, W = full width, t), edge_through (a, b, t, form tada | polynomial) ' +
+    'Define a crack for stress-intensity and crack-growth calculations: center_through (a = HALF-length, W = full width, t), edge_through (a, b, t, form tada | polynomial), ' +
     'surface_semi_elliptical (a, c, t, b = plate HALF-width, optional loading tension | bending; Newman-Raju, indicative only, a/c in [0.2, 2] (bending [0.2, 1]), c/b < 0.5) or corner_quarter_elliptical (a, c, t, b = plate WIDTH; Newman-Raju 1984, tension, a/c in [0.2, 1], c/b < 0.5). Lengths are { value, unit }. The stress comes from load histories (referenceStress.source "history"). ' +
     'The size here is the crack size for stress_intensity; a growth case starts from its own growth.aInitial. Returns the crack id in affected[0]. Next: stress_intensity for K, or create_crack_growth_case.',
   params: z.object({
