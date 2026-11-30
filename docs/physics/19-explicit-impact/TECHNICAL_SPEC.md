@@ -755,8 +755,10 @@ elastic; when the point yields, the converged plane-stress secant root (σzz = 0
 `−(d̂xx + d̂yy)` is its upper bracket; the secant stops after 10 iterations or at 1e-4 relative)), used by the shell internal force and the contact half thickness; mass is kept.
 `shellRoundedEdges`: a free shell edge (shared with no other shell) contacts as a half cylinder of radius `t/2 + slave half thickness`, force
 radial from the nearest edge point, joining the flat slab continuously at the segment boundary. [E2] §29.8.2 / §29.8.3 give the flag and the
-behaviour but no formulas: both models are llull's. Mass and rotary inertia stay at their initial values; t is capped at 2 t0. The flags are job-level
-only (not yet in `set_explicit_controls` / `explicitJobFiles`), and `Outcome.shell_thickness` is not written to any job output yet. Free edges are
+behaviour but no formulas: both models are llull's. Mass and rotary inertia stay at their initial values; t is capped at 2 t0. The flags
+(with `shellWarping`, default on) are `set_explicit_controls` options (`shellWarping`, `shellThicknessChange`, `shellRoundedEdges`; absent = solver
+default) passed into `job.json` by `explicitJobFiles`; with `shellThicknessChange` `result.json` has `shellThickness` (final thickness per shell), the
+artifact and summary `shellThickness` per shell part `{shells, minRatio, maxRatio}` (t / t0), shown by `analysis_report` view `explicit` as `result.shellThickness`. Free edges are
 fixed at start-up: they are not recomputed when a neighbour shell erodes.
 
 **Verification:**

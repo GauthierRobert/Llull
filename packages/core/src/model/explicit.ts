@@ -147,6 +147,10 @@ export interface ExplicitSpec {
   readonly timeHistoryOrder?: readonly string[];
   /** Parts meshed as Belytschko–Tsay shells (thin boxes: mid-surface, thickness = the smallest dimension), by entity id (RS-8c). */
   readonly shells?: Readonly<Record<string, { readonly points: number }>>;
+  /** Shell options (RS-PHY19, `set_explicit_controls`); absent = the solver default (warping on, thickness change off, rounded edges off). */
+  readonly shellWarping?: boolean;
+  readonly shellThicknessChange?: boolean;
+  readonly shellRoundedEdges?: boolean;
   readonly results?: ExplicitResultsSummary;
 }
 
@@ -220,6 +224,8 @@ export interface FeExplicitArtifact {
   /** Element temperature, K (adiabatic heating; the initial temperature without it). */
   readonly temperature: readonly number[];
   readonly centroids: readonly number[];
+  /** Final / initial thickness per shell part (only from a run with `shellThicknessChange` on a model with shells). */
+  readonly shellThickness?: Readonly<Record<string, ExplicitShellThickness>>;
   /** Series of the requested time histories the solver recorded (absent without a request or from a binary that does not record them). */
   readonly histories?: readonly ExplicitHistorySeries[];
 }
@@ -244,6 +250,13 @@ export interface ExplicitHistorySummary {
     /** Largest absolute value over all samples and components. */
     readonly peakAbs: number;
   }[];
+}
+
+/** Thickness ratio t / t0 over the shells of one part at the end of a run with shell thickness change. */
+export interface ExplicitShellThickness {
+  readonly shells: number;
+  readonly minRatio: number;
+  readonly maxRatio: number;
 }
 
 export interface ExplicitResultsSummary {
@@ -279,6 +292,8 @@ export interface ExplicitResultsSummary {
   /** Hottest element, K (RS-8 adiabatic heating). */
   readonly maxTemperature: ExplicitExtreme;
   readonly failedElements: number;
+  /** Final / initial thickness per shell part (a run with `shellThicknessChange` only). */
+  readonly shellThickness?: Readonly<Record<string, ExplicitShellThickness>>;
   /** Per requested time history id; absent when none was requested. */
   readonly histories?: Readonly<Record<string, ExplicitHistorySummary>>;
   readonly walls: Readonly<Record<string, { readonly peakForce: number; readonly impulse: number; readonly forceUnit: string }>>;

@@ -8,6 +8,7 @@ import type {
   ExplicitEnergyRow,
   ExplicitExtreme,
   ExplicitResultsSummary,
+  ExplicitShellThickness,
   ExplicitWallHistory,
   FeExplicitArtifact,
 } from '@core/model/explicit';
@@ -43,6 +44,55 @@ function wallHistories(value: unknown): ExplicitWallHistory[] | null {
     walls.push({ name: wall['name'], t: wall['t'], force: wall['force'] });
   }
   return walls;
+}
+
+/** Largest t / t0 the solver allows (the thickness cap), with float slack. */
+const MAX_THICKNESS_RATIO = 2 + 1e-9;
+
+/**
+ * Per shell part t / t0 extremes from the final thickness of each shell (`shell4` order; shells follow hex8 and tet4 in `elementPart`).
+ * @failure not a list of positive finite numbers, one per shell -> null
+ */
+function shellThicknessOf(job: ExplicitJob, value: unknown): Record<string, ExplicitShellThickness> | null {
+  const initial = job.mesh.shellThickness;
+  if (!isNumberList(value) || value.length !== initial.length) return null;
+  const offset = job.mesh.hex8.length / 8 + job.mesh.tet4.length / 4;
+  const parts: Record<string, ExplicitShellThickness> = {};
+  for (let shell = 0; shell < value.length; shell++) {
+    const final = value[shell] ?? 0;
+    const start = initial[shell] ?? 0;
+    const owner = job.mesh.elementPart[offset + shell];
+    if (!(final > 0) || !Number.isFinite(final) || !(start > 0) || owner === undefined) return null;
+    const ratio = final / start;
+    if (ratio > MAX_THICKNESS_RATIO) return null;
+    const seen = Object.hasOwn(parts, owner) ? parts[owner] : undefined;
+    parts[owner] =
+      seen === undefined
+        ? { shells: 1, minRatio: ratio, maxRatio: ratio }
+        : { shells: seen.shells + 1, minRatio: Math.min(seen.minRatio, ratio), maxRatio: Math.max(seen.maxRatio, ratio) };
+  }
+  return parts;
+}
+
+/** The per-part thickness ratios of a stored artifact when each entry is a shell part of the case with a sane count and ratios; else left out. */
+function readableShellThickness(value: unknown, shellParts: readonly string[]): Record<string, ExplicitShellThickness> | undefined {
+  if (!isRecord(value)) return undefined;
+  const entries = Object.entries(value);
+  const sound = entries.every(([part, entry]) => {
+    if (!shellParts.includes(part) || !isRecord(entry)) return false;
+    const { shells, minRatio, maxRatio } = entry;
+    return (
+      typeof shells === 'number' &&
+      Number.isInteger(shells) &&
+      shells > 0 &&
+      typeof minRatio === 'number' &&
+      typeof maxRatio === 'number' &&
+      minRatio > 0 &&
+      minRatio <= maxRatio &&
+      maxRatio <= MAX_THICKNESS_RATIO
+    );
+  });
+  return sound && entries.length > 0 ? (value as Record<string, ExplicitShellThickness>) : undefined;
 }
 
 /**
@@ -91,6 +141,8 @@ export function buildExplicitArtifact(
     for (let axis = 0; axis < 3; axis++) centroids.push(fields[FIELD_STRIDE * element + 4 + axis] ?? 0);
   const histories = parseHistorySeries(historiesText, job.timeHistories, job.units);
   if (typeof histories === 'string') return histories;
+  const shellThickness = value['shellThickness'] === undefined ? undefined : shellThicknessOf(job, value['shellThickness']);
+  if (shellThickness === null) return 'result.json shellThickness is not one positive thickness per shell';
   return {
     kind: 'fe_explicit',
     inputHash: job.inputHash,
@@ -111,6 +163,7 @@ export function buildExplicitArtifact(
     failed: column(2),
     temperature: column(3),
     centroids,
+    ...(shellThickness !== undefined ? { shellThickness } : {}),
     ...(histories.length > 0 ? { histories } : {}),
   };
 }
@@ -180,6 +233,7 @@ export function explicitSummary(
   );
   const reasons = unverifiedReasons(doc, analysisCase);
   const histories = historySummary(analysisCase.explicit, artifact, units);
+  const shellThickness = readableShellThickness(artifact.shellThickness, Object.keys(analysisCase.explicit?.shells ?? {}));
   return {
     artifactHash,
     inputHash: artifact.inputHash,
@@ -210,6 +264,7 @@ export function explicitSummary(
     maxPlasticStrain: extreme(artifact.plasticStrain, artifact.centroids, '-'),
     maxTemperature: extreme(artifact.temperature, artifact.centroids, 'K'),
     failedElements: artifact.failed.filter((flag) => flag > 0).length,
+    ...(shellThickness !== undefined ? { shellThickness } : {}),
     ...(histories !== undefined ? { histories } : {}),
     walls,
     unverified: reasons.length > 0,
