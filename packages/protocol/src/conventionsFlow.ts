@@ -18,6 +18,12 @@ Three different questions, three tool families. Pick by the question, never mix 
 5. Hand checks before the solve: \`hertz_contact\` (sphere / cylinder), \`interference_fit\` (Lame), \`pin_in_hole\` (lug / clevis template: explicit clearance holeDiameter > pinDiameter, adds the pair), then
    \`pin_bearing_report\`. \`update_contact_pair\` / \`delete_contact_pair\` edit a pair by id or name. Thermal conductance between parts is a different record: \`add_thermal_contact\`.
    Contact results are reviewRequired ("computed by llull, not approved").
+6. Bolted joint / pretension (nonlinear_static case, add_contact_pair for the clamped faces): \`add_bolt_pretension\` analysisId name entityId section='{"point":[x,y,z],"normal":[nx,ny,nz]}' preload='{"kind":"force","value":10000}'
+   preloadStepId (the FIRST step, affected[0] of add_analysis_step; a torque preload needs nutFactor + nutFactorSource, never defaulted: CNT_NUT_FACTOR_MISSING; lockAfter default true) / \`delete_bolt_pretension\`.
+   For a placed fastener stack use \`joint_from_fastener_stack\` analysisId stackId boltEntityId preload preloadStepId: it adds the pretension and the clamped-interface pairs in one go and returns the Shigley
+   stiffness estimate (CNT_STACK_NOT_FOUND). After \`fea_solve\`: \`contact_report\` (bolt axial force, bending, separation) and \`check_contact\` (CNT_SEPARATED the joint opens, CNT_SLIP,
+   CNT_PRELOAD_MISMATCH the solved preload differs from the requested one). \`joint_stiffness_from_fe\` analysisId pretension loadProbe stepId gives n*phi from the solved increments. Margins by hand:
+   \`bolted_joint_check\` (NASA-STD-5020: separation, slip, ultimate; factors and nut factor have no defaults: CNT_FACTORS_UNSET, CNT_MS_NEGATIVE for a failed margin, CNT_DEFAULT_GAMMA_USED).
 
 ## 24. Flow simulation (CFD): case, solve, then SEE the field (toolset flow)
 

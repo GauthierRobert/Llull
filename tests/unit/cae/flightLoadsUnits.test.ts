@@ -567,3 +567,24 @@ describe('branch coverage of the pure parts', () => {
     expect(flightDesignHash(broken, analysis)).toMatch(/^[0-9a-f]{16}$/);
   });
 });
+
+describe('printed density in the relief mass (FLL-D23)', () => {
+  it('a printed bracket at 20 % infill weighs sum rho V (f + (1 - f) density); a solid part is unchanged', async () => {
+    const { printedBar } = await import('./printFixtures');
+    const { analysedMassKg } = await import('@cae/flightLoads/rigidBalance');
+    const { printedProperties } = await import('@cae/flightLoads/print/properties');
+    const printed = printedBar({ infill: { pattern: 'gyroid', density: 0.2 } });
+    const analysis = printed.printed.analysis?.cases[printed.analysisId];
+    const solidAnalysis = printed.doc.analysis?.cases[printed.analysisId];
+    if (analysis === undefined || solidAnalysis === undefined) throw new Error('analysis missing');
+    const solidMass = analysedMassKg(printed.doc, solidAnalysis);
+    const printedMass = analysedMassKg(printed.printed, analysis);
+    if (typeof solidMass === 'string' || typeof printedMass === 'string') throw new Error('no mass');
+    const properties = printedProperties(printed.printed, printed.boxId, analysis.printed?.[printed.boxId] as never);
+    if ('code' in properties) throw new Error(properties.message);
+    const f = properties.skin.fraction;
+    expect(f).toBeCloseTo(0.5, 9);
+    expect(printedMass).toBeCloseTo(solidMass * (f + (1 - f) * 0.2), 9);
+    expect(printedMass / solidMass).toBeCloseTo(0.6, 9);
+  });
+});
