@@ -24,7 +24,7 @@ const raises = (found: VerificationItem): boolean => found.accepted === undefine
  * @affects nothing — read-only; data { analysisId, status, items[], studies[], reviewRequired, unverified, gciTarget? }
  * @invariant every number comes from a study RE-DERIVED from the artifact store now; a stale / unverifiable / untrusted study reports a code and no
  *   numbers; status fail when any error / fail item stands, warn when only warnings stand, else pass; no GCI target is assumed (unset -> warning);
- *   an accepted exception lowers nothing but the status, benchmark items appear only when the host injects a report port (ctx.benchmarks; kernel-optional style), VNV_INPUT_UNVERIFIED is never accepted away
+ *   an accepted exception lowers nothing but the status, benchmark items appear only when the host injects a report port (ctx.benchmarks, an optional host port; absent = no benchmark items), VNV_INPUT_UNVERIFIED is never accepted away
  * @failure unknown analysis -> FEA_ANALYSIS_NOT_FOUND; a quantity whose fields do not fit its kind -> VNV_PARAM_INVALID (refusals, unchanged doc)
  */
 export const checkVerification = defineCommand({
