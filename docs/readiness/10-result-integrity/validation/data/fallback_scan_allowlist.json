@@ -560,6 +560,11 @@
       "file": "domain-dynamics/src/flight/sitl/sitlVehicle.ts",
       "match": "return 1000 + (1000 * rpm) / (vehicle.maxRpm[i] ?? 1);",
       "reason": "SITL bridge hoverPwm: maxRpm has one entry per rotor (index always present; a non-positive value is refused at compile), the fallback only satisfies the index type"
+    },
+    {
+      "file": "domain-dynamics/src/commands/sizeHydraulicCylinder.ts",
+      "match": "const rodMm = params.rodDiameterMm ?? 0;",
+      "reason": "size_hydraulic_cylinder: no rod given = a rodless cap-side extend (the full bore area is the physical value); retract without rodDiameterMm is refused by name (the annulus needs it)"
     }
   ]
 }
