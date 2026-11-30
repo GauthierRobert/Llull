@@ -5,6 +5,7 @@ import { boltedJointCheck } from './boltedJointCommand';
 import { hertzContact } from './hertzCommand';
 import { jointFromFastenerStack } from './jointFromStack';
 import { jointStiffnessFromFe } from './jointStiffnessCommand';
+import { lugCheck } from './lugCommand';
 import { pinBearingReport, pinInHole } from './pinInHole';
 import { interferenceFit } from './interferenceCommand';
 import { addContactPair, deleteContactPair, updateContactPair } from './pairCommands';
@@ -23,6 +24,7 @@ export const contactCommands = commandCatalog(
   jointFromFastenerStack,
   jointStiffnessFromFe,
   pinInHole,
+  lugCheck,
   pinBearingReport,
   contactReport,
   checkContact,

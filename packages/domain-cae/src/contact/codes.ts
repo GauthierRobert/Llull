@@ -54,6 +54,8 @@ const REMEDIATION: Readonly<Record<string, string>> = {
   CNT_MS_NEGATIVE: 'redesign; only a qualified reviewer can disposition a negative margin (05 dispose_margin)',
   CNT_ULTIMATE_MARGIN_PENDING:
     'the joint separates before rupture: eq. 6-6 is not transcribed yet (§11 q5); check the ultimate case by hand',
+  CNT_LUG_METHOD_UNVERIFIED:
+    'lug_check follows the Bruhn / Air Force method as recalled: confirm the equations and the chart factors against the source before relying on a margin',
   CNT_SUBSURFACE_UNVERIFIED: 'the subsurface formula source (Johnson 1985) is not yet verified: treat tauMax and its depth as indicative',
 };
 

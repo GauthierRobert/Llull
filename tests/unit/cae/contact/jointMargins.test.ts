@@ -156,6 +156,58 @@ describe('compute_margins criterion joint', () => {
   });
 });
 
+describe('compute_margins criterion joint: joint_slip row from the FE bolt force', () => {
+  const SLIP = { shearLoad: { value: 100, source: 'unit test shear' }, mu: 0.2, surface: 'uncoated_clean_metal' };
+  const withSlip = (extra: Record<string, unknown> = {}): Record<string, unknown> => ({
+    slip: SLIP,
+    factors: { ...FACTORS, slip: 1.5 },
+    ...extra,
+  });
+
+  it('MS = mu (N - P) / (FS_slip Ps) - 1 with N from the FE curve at the limit design load, reviewRequired, pure', () => {
+    const j = joint([5, 5, 5, 0, 0]);
+    const before = structuredClone(j.doc);
+    const result = margins(j, withSlip());
+    expect(result.error).toBeUndefined();
+    expect(j.doc).toEqual(before);
+    const data = result.data as Data;
+    const row = data.rows.find((entry) => entry.criterion === 'joint_slip');
+    // N(100) = 1000 + 0.2 x 100 = 1020, clamp = N - P = 920
+    expect(row).toMatchObject({ reviewRequired: true, boltForce: expect.closeTo(1020, 9), clampForce: expect.closeTo(920, 9) });
+    expect(row?.ms).toBeCloseTo((0.2 * 920) / (1.5 * 100) - 1, 12);
+    expect(data.omitted).toEqual([]);
+    expect(result.summary).toContain('joint_slip MS');
+  });
+
+  it('evaluates N at the design load (400: N = 1080, clamp 680); a design load beyond the curve gives no row and a warning', () => {
+    const j = joint([5, 5, 5, 5, 5]);
+    const row = (margins(j, withSlip({ designLoad: { value: 400, source: 's' } })).data as Data).rows.find(
+      (r) => r.criterion === 'joint_slip',
+    );
+    expect(row?.ms).toBeCloseTo((0.2 * 680) / 150 - 1, 9);
+    const none = (margins(j, withSlip({ designLoad: { value: 1000, source: 's' } })).data as Data).warnings.join(' ');
+    expect(none).toContain('outside the load range');
+  });
+
+  it.each([
+    ['no slip factor', { slip: SLIP }, 'CNT_FACTORS_UNSET'],
+    ['a shear load of 0', withSlip({ slip: { ...SLIP, shearLoad: { value: 0, source: 's' } } }), 'CNT_INPUT_INVALID'],
+    ['a friction of 0', withSlip({ slip: { ...SLIP, mu: 0 } }), 'CNT_INPUT_INVALID'],
+    ['mu above the cap without a test record', withSlip({ slip: { ...SLIP, mu: 0.3 } }), 'CNT_INPUT_INVALID'],
+    ['mu above the 0.1 cap of another surface', withSlip({ slip: { ...SLIP, mu: 0.15, surface: 'other' } }), 'CNT_INPUT_INVALID'],
+  ])('refuses %s with %s', (_label, extra, code) => {
+    const j = joint([5, 5, 5, 5, 5]);
+    const result = margins(j, extra);
+    expect(result.error?.code).toBe(code);
+    expect(result.document).toEqual(j.doc);
+  });
+
+  it('accepts a mu above the cap with a test record', () => {
+    const j = joint([5, 5, 5, 5, 5]);
+    expect(margins(j, withSlip({ slip: { ...SLIP, mu: 0.3, testRecord: 'test report T-1' } })).error).toBeUndefined();
+  });
+});
+
 describe('dispose_margin on a joint row (one signed human gate)', () => {
   const SIGNER = 'Dr. Reviewer';
   const JUSTIFICATION = 'joint tested to 1.4 x limit, report J-7';

@@ -13,6 +13,7 @@ import { analysisInputHash } from '../hash/inputHash';
 import { dispositionOf } from '../margins/disposition';
 import { marginOfSafety, statusOf, type MarginStatus } from '../margins/marginMath';
 import { NOT_APPROVED } from './codes';
+import { frictionCap } from './nasa5020';
 import { isSeries, jointSeriesOf, type Point } from './jointSeries';
 import { forceUnitName } from './pretensionRules';
 import { maxOf, minOf } from '@lib/arrayExtrema';
@@ -42,6 +43,7 @@ export const jointMarginSchema = z
       .object({
         separation: z.number().optional().describe('Factor of safety on separation FS_sep (> 0), from the programme; no default.'),
         ultimate: z.number().optional().describe('Ultimate factor of safety FS_u (> 0); no default.'),
+        slip: z.number().optional().describe('Slip factor of safety FS_slip (> 0); required only with the slip param; no default.'),
         fitting: z.number().optional().describe('Fitting factor FF (> 0); no default.'),
         source: z.string().optional().describe('Who / which document sets the factors; mandatory.'),
       })
@@ -53,6 +55,22 @@ export const jointMarginSchema = z
       })
       .optional()
       .describe('Allowable fastener tension; absent = no fastener_ultimate row.'),
+    slip: z
+      .object({
+        shearLoad: z
+          .object({
+            value: z.number().describe('Limit shear load Ps through this one bolt, analysis force unit (> 0).'),
+            source: z.string().describe('Where it comes from (loads report); mandatory.'),
+          })
+          .describe('Shear the friction of the interface must carry.'),
+        mu: z.number().describe('Friction coefficient of the faying surfaces (> 0).'),
+        surface: z
+          .enum(['uncoated_clean_metal', 'other'])
+          .describe('Surface class of the NASA-STD-5020 6.4 cap: 0.2 clean uncoated metal, 0.1 other.'),
+        testRecord: z.string().min(1).optional().describe('Test substantiation of mu; without it a mu above the cap is refused.'),
+      })
+      .optional()
+      .describe('Absent = no joint_slip row. Needs factors.slip.'),
   })
   .describe(
     'criterion joint only (PHY-06, a solved nonlinear_static case with a bolt pretension): rows joint_separation (MS = P_sep / (FF x FS_sep x P_design) - 1, P_sep = the ' +
@@ -60,8 +78,10 @@ export const jointMarginSchema = z
       'load reached when it never opens, basis lower_bound) and fastener_ultimate (only with fastenerAllowable: MS = P_tu-allow / N - 1, N = the bolt force on the FE ' +
       'curve at the factored load FF x FS_u x P_design; no row and a warning when the curve does not reach it). The load must rise monotonically over the step ' +
       '(CNT_INPUT_INVALID otherwise). Every factor, the design load and the allowable are REQUIRED with their source, none has a default (CNT_FACTORS_UNSET). Rows ' +
-      'are reviewRequired and FAIL / MARGINAL rows stay pending_human until dispose_margin (same params). joint_slip is not an FE criterion here: bolted_joint_check ' +
-      '(NASA-STD-5020 A.10-4) and check_contact (CNT_SLIP). allowable / groupBy / loadCases / singularity params do not apply.',
+      'are reviewRequired and FAIL / MARGINAL rows stay pending_human until dispose_margin (same params). With the slip param a joint_slip row is added: MS = mu x (N - P) / (FS_slip x Ps) - 1, N = the FE bolt force at the ' +
+      'LIMIT design load P (equilibrium: clamp force = N - P for the one bolt; the FE contact path replaces the linear-theory Pmin of A.10-4; the ' +
+      'fitting factor is not applied, as in A.10-4; a clamp force <= 0 gives MS -1; no row and a warning when P is outside the load range; mu above the cap ' +
+      '0.2 / 0.1 without testRecord is refused CNT_INPUT_INVALID). allowable / groupBy / loadCases / singularity params do not apply.',
   );
 
 type JointInput = z.output<typeof jointMarginSchema>;
@@ -95,6 +115,21 @@ interface Table {
   readonly rows: readonly Row[];
   readonly summary: string;
   readonly data: Record<string, unknown>;
+}
+
+/** First problem of the slip input (factor, shear load, friction and its cap), or null. */
+function slipInputProblem(slip: NonNullable<JointInput['slip']>, factor: number | undefined): { code: string; message: string } | null {
+  if (!positive(factor))
+    return { code: 'CNT_FACTORS_UNSET', message: 'joint.factors.slip (> 0) is required with joint.slip: there is no default' };
+  if (!positive(slip.shearLoad.value) || slip.shearLoad.source.trim() === '')
+    return { code: 'CNT_INPUT_INVALID', message: 'joint.slip.shearLoad.value must be > 0 with a source' };
+  if (!positive(slip.mu)) return { code: 'CNT_INPUT_INVALID', message: 'joint.slip.mu must be > 0' };
+  if (slip.testRecord === undefined && slip.mu > frictionCap(slip.surface))
+    return {
+      code: 'CNT_INPUT_INVALID',
+      message: `joint.slip.mu ${slip.mu} exceeds the ${frictionCap(slip.surface)} cap for ${slip.surface} without a testRecord (NASA-STD-5020 6.4)`,
+    };
+  return null;
 }
 
 /** Bolt force at applied load `load` by linear interpolation between the points that bracket it (load rising); null outside the range. */
@@ -132,7 +167,7 @@ export function jointMarginTable(
       'FEA_MARGIN_PARAM_INVALID',
       'criterion joint needs joint { pretension, loadProbe, stepId, designLoad, factors, fastenerAllowable? }',
     );
-  const { factors, designLoad, fastenerAllowable } = input;
+  const { factors, designLoad, fastenerAllowable, slip } = input;
   const { separation: fsSeparation, ultimate: fsUltimate, fitting } = factors;
   if (!positive(fsSeparation) || !positive(fsUltimate) || !positive(fitting) || (factors.source ?? '').trim() === '')
     return refuse(
@@ -143,6 +178,10 @@ export function jointMarginTable(
     return refuse('CNT_FACTORS_UNSET', 'joint.designLoad.value must be > 0 with a source');
   if (fastenerAllowable !== undefined && (!positive(fastenerAllowable.value) || fastenerAllowable.source.trim() === ''))
     return refuse('CNT_INPUT_INVALID', 'joint.fastenerAllowable.value must be > 0 with a source');
+  if (slip !== undefined) {
+    const bad = slipInputProblem(slip, factors.slip);
+    if (bad !== null) return refuse(bad.code, bad.message);
+  }
   const series = jointSeriesOf(doc, 'compute_margins', { analysisId, ...input }, ctx);
   if (!isSeries(series)) return refuse(series.error?.code ?? 'CNT_INPUT_INVALID', series.summary);
   const { analysis, bolt, probe, stepId, points, separatedAt } = series;
@@ -166,7 +205,7 @@ export function jointMarginTable(
   const band = query.marginalBand;
   const warnings: string[] = band === undefined ? ['FEA_MARGINAL_BAND_UNSET: no marginalBand given, so no row is MARGINAL'] : [];
   const build = (
-    criterion: 'joint_separation' | 'fastener_ultimate',
+    criterion: 'joint_separation' | 'fastener_ultimate' | 'joint_slip',
     ms: number | null,
     extra: Record<string, unknown>,
   ): Record<string, unknown> => {
@@ -226,6 +265,28 @@ export function jointMarginTable(
         }),
       );
   }
+  const fsSlip = factors.slip;
+  if (slip !== undefined && fsSlip !== undefined) {
+    const bolted = forceAt(points, designLoad.value);
+    if (bolted === null)
+      warnings.push(
+        `no joint_slip row: the design load ${n(designLoad.value)} ${force} is outside the load range of step '${stepId}'; load the model to it`,
+      );
+    else {
+      const clamp = Math.max(0, bolted - designLoad.value);
+      built.push(
+        build('joint_slip', marginOfSafety(slip.mu * clamp, slip.shearLoad.value, fsSlip), {
+          formula: 'MS = mu x (N - P) / (FS_slip x Ps) - 1, N from the FE curve at P = the limit design load',
+          capacity: slip.mu * clamp,
+          boltForce: bolted,
+          clampForce: clamp,
+          mu: slip.mu,
+          shearLoad: slip.shearLoad,
+          factorApplied: fsSlip,
+        }),
+      );
+    }
+  }
   const rows = built.map((row, index): Row => ({ ...row, rowId: `r${index + 1}` }) as Row);
   const pending = rows.filter((row) => row.disposition === 'pending_human').length;
   const text = rows
@@ -245,9 +306,10 @@ export function jointMarginTable(
       rows,
       minMs: numeric.length === 0 ? null : minOf(numeric),
       factors: { separation: fsSeparation, ultimate: fsUltimate, fitting, source: factors.source },
-      omitted: [
-        'joint_slip: bolted_joint_check (NASA-STD-5020 A.10-4) and check_contact (CNT_SLIP); needs the shear load, not an FE criterion here',
-      ],
+      omitted:
+        slip === undefined
+          ? ['joint_slip: give the slip param (shear load, friction, factors.slip); bolted_joint_check (A.10-4) is the linear-theory twin']
+          : [],
       warnings,
       resultsHash,
       overall: rows.some((row) => row.status === 'FAIL') ? 'fail' : rows.some((row) => row.status === 'MARGINAL') ? 'marginal' : 'pass',

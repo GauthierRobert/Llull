@@ -395,7 +395,7 @@ Reused: `NLS_*` (PHY-05), `FEA_*` (05), `VNV_NO_CONVERGENCE_STUDY` (PHY-00), `MA
    input until a human transcribes it.
 5. **Eq. 6-6** (ultimate MS when separation precedes rupture) text was not captured in the extract; implement after a
    transcription check. As built: no ultimate margin, warning `CNT_ULTIMATE_MARGIN_PENDING` until transcribed (§13.1 D9).
-6. **Lug analysis method**: AFFDL stress manual / ESDU 91008 not verified; keep FE template only.
+6. **Lug analysis method**: AFFDL stress manual / ESDU 91008 not verified; keep FE template only. As built (§13.5): `lug_check` implements the closed-form parts of the Bruhn / Air Force method, always `unverified`; the chart values are inputs.
 7. **Subsurface Hertz formulas**: fetch Johnson (1985) or an equivalent open source to lift `CNT_SUBSURFACE_UNVERIFIED`.
 
 ## 12. References
@@ -574,3 +574,15 @@ Files in `packages/domain-cae/src/contact/`; plugin `cae`, toolset `analysis`.
 Measured against the validation items: VC-CNT-64 partial (pairs and pretension created as listed, Shigley oracle, cosine oracle; no FE run of the 08 sample stack or of a pin in a lug); VC-CNT-52 (V1 bolted flange FE vs `bolted_joint_check`) not built.
 
 Not built in M4: `joint_slip` as an FE margin row; the nut / washer / thread idealisation; a CalculiX run of `joint_from_fastener_stack` on a meshed bolted flange; the `llull guide` section; UI overlays.
+
+### 13.5 As built, M4b: analytic lug method, `joint_slip` FE row, pretension-cut fatigue on the native job (2026-11-30)
+
+| Item | As built | Files |
+| ---- | -------- | ----- |
+| `lug_check` (new, read-only, pure) | Closed-form margins of a single pin-loaded lug in mm, N, MPa: net tension `Kt Ftu t (W - D)`, bearing `Kbru Ftu D t`, shear tear-out `Fsu 2 t (e - D/2 cos 40 deg)` (only with `fsuMpa`); the axial allowable is the smallest (the governing mode is named); rows `lug_axial_ultimate` (`MS = P_allow / (FF FS_u P) - 1`), `lug_bearing_yield` (`Kbry Fty D t`, needs `ftyMpa`, `kbry`, `factors.yield`) and `lug_combined_ultimate` (axial plus transverse, `Ra^1.6 + Rtr^1.6 = 1`, needs `transverseN` and its allowable). Efficiency factors, strengths, loads and factors are inputs with sources, none defaulted (`CNT_FACTORS_UNSET` / `CNT_INPUT_INVALID`). | `contact/lugCommand.ts`, `contact/lugMath.ts`, `tests/unit/cae/contact/lugCheck.test.ts` |
+| Lug method status | The method is recalled, not checked against its source (S10 stays grade C; the page could not be fetched): every result is `unverified: true`, `reviewRequired`, with the warning `CNT_LUG_METHOD_UNVERIFIED`. Missing, by design: the Kt / Kbru / Kbry / transverse Ktru chart curves (llull tabulates none; read them from the manual and cite them in `efficiency.*.source`), the transverse-area `Atr` construction and the pin shear / bending check. | |
+| `joint_slip` FE margin row | `compute_margins` criterion `joint` takes an optional `slip { shearLoad { value, source }, mu, surface, testRecord? }` and `factors.slip`: `MS = mu (N - P) / (FS_slip Ps) - 1` with N the FE bolt force interpolated at the limit design load P (equilibrium of one bolt: clamp force = N - P), `Ps` the limit shear through the bolt; no fitting factor, as in A.10-4; a clamp force at or below 0 gives MS -1; no row and a warning when P lies outside the load range of the step. `mu` above the 6.4 cap (0.2 clean uncoated metal, 0.1 other) without `testRecord` is refused `CNT_INPUT_INVALID`. Rows are `reviewRequired` and disposition like the other joint rows. Without `slip` the `omitted` list still names `joint_slip`. | `contact/jointMargins.ts`, `tests/unit/cae/contact/jointMargins.test.ts` |
+| Native fatigue test at a pretension cut | `server/tests/nativeFatiguePretension.test.ts` runs the real `llull-compute post fatigue` on the face fixture (job `nodeCount` = mesh nodes + cut copies, greater than the mesh nodes) and checks that the cut node keeps the face with more damage (`high_face` flag) and that the native damage equals the TypeScript oracle to 1e-9; it skips cleanly without the binary. The fixture moved to `tests/unit/cae/fatigue/pretensionFacesFixture.ts`. | `server/tests/nativeFatiguePretension.test.ts` |
+| `llull guide` section | Verified already built (the joints block of `packages/protocol/src/conventionsFlow.ts`, item 6 of the flow). | |
+
+Left (needs ccx / Netgen / owner decision, not buildable in the cloud container): the FE run of `joint_from_fastener_stack` on a meshed bolted flange, VC-CNT-52 and VC-CNT-50 (they need a real solve), the real CalculiX pin-in-lug run, the nut / washer / thread idealisation (V2, a modelling choice the owner has not made), the verified lug method (the source text and charts, `lug_check` stays unverified) and the UI overlays (lane 2, `src/ui`).
