@@ -79,21 +79,40 @@ function cellIntegral(f: (omega: number) => number, lo: number, hi: number, n: n
 }
 
 /**
- * Harmonic amplitudes A_k (k = 1 … PERIOD/2 − 1) of one component: A_k² = ∫Φ over the cell of harmonic k ([0, 1.5Δω] for k = 1, so the variance below
- * Δω lands in harmonic 1; [(k − ½)Δω, (k + ½)Δω] above), rescaled by σ² / ΣA² (only the variance above the Nyquist frequency, < 1 %, is folded in).
+ * Harmonic amplitudes A_k (k = 1 … PERIOD/2 − 1) of one unit-σ component: A_k² = ∫Φ over the cell of harmonic k ([0, 1.5Δω] for k = 1, so the variance
+ * below Δω lands in harmonic 1; [(k − ½)Δω, (k + ½)Δω] above), rescaled by 1 / ΣA² (only the variance above the Nyquist frequency, < 1 %, is folded in).
+ * Cells k <= 4 use 16 Simpson intervals; the others 3-point Simpson on the half-step grid, whose points are shared by neighbouring cells.
  */
-function amplitudes(psd: (omega: number) => number, sigma: number, dt: number): Float64Array {
+function unitAmplitudes(axis: 0 | 1 | 2, lengthM: number, airspeedMps: number, dt: number): Float64Array {
   const bins = PERIOD / 2;
   const step = (2 * Math.PI) / (PERIOD * dt);
+  const psd = (omega: number): number => vonKarmanPsd(1, lengthM, airspeedMps, axis, omega);
+  const grid = new Float64Array(2 * bins + 2);
+  for (let j = 9; j < grid.length; j++) grid[j] = psd((j * step) / 2);
   const power = new Float64Array(bins);
   let total = 0;
   for (let k = 1; k < bins; k++) {
-    const lo = k === 1 ? 0 : (k - 0.5) * step;
-    power[k] = cellIntegral(psd, lo, (k + 0.5) * step, k <= 4 ? 16 : 2);
+    power[k] =
+      k <= 4
+        ? cellIntegral(psd, k === 1 ? 0 : (k - 0.5) * step, (k + 0.5) * step, 16)
+        : (step / 6) * ((grid[2 * k - 1] as number) + 4 * (grid[2 * k] as number) + (grid[2 * k + 1] as number));
     total += power[k] as number;
   }
-  const scale = total > 0 ? (sigma * sigma) / total : 0;
-  return Float64Array.from(power, (p) => Math.sqrt(p * scale));
+  return Float64Array.from(power, (p) => Math.sqrt(p / total));
+}
+
+/** Unit amplitudes by (form, L, V, dt): the lateral and vertical components share one form, and every run of a scenario reuses them. */
+const AMPLITUDE_CACHE = new Map<string, Float64Array>();
+const AMPLITUDE_CACHE_LIMIT = 8;
+
+function amplitudesOf(axis: 0 | 1 | 2, lengthM: number, airspeedMps: number, dt: number): Float64Array {
+  const key = `${axis === 0 ? 'u' : 'vw'}|${lengthM}|${airspeedMps}|${dt}`;
+  const cached = AMPLITUDE_CACHE.get(key);
+  if (cached !== undefined) return cached;
+  const made = unitAmplitudes(axis, lengthM, airspeedMps, dt);
+  if (AMPLITUDE_CACHE.size >= AMPLITUDE_CACHE_LIMIT) AMPLITUDE_CACHE.delete(AMPLITUDE_CACHE.keys().next().value as string);
+  AMPLITUDE_CACHE.set(key, made);
+  return made;
 }
 
 /** `count` (<= PERIOD) samples, every `dt` s, of the three components `[u, v, w][k]`: sigma >= 0 and lengthScaleM > 0 per component. */
@@ -108,12 +127,13 @@ export function vonKarmanSeries(
   const key = philoxKey(seed);
   const words = new Uint32Array(4);
   const columns = ([0, 1, 2] as const).map((axis) => {
-    const amp = amplitudes((omega) => vonKarmanPsd(sigma[axis], lengthScaleM[axis], airspeedMps, axis, omega), sigma[axis], dt);
+    const amp = amplitudesOf(axis, lengthScaleM[axis], airspeedMps, dt);
+    const gain = sigma[axis];
     const re = new Float64Array(PERIOD);
     const im = new Float64Array(PERIOD);
     for (let k = 1; k < PERIOD / 2; k++) {
-      re[k] = (amp[k] as number) * gaussian(key, axis, 2 * k, words);
-      im[k] = (amp[k] as number) * gaussian(key, axis, 2 * k + 1, words);
+      re[k] = gain * (amp[k] as number) * gaussian(key, axis, 2 * k, words);
+      im[k] = gain * (amp[k] as number) * gaussian(key, axis, 2 * k + 1, words);
     }
     fft(re, im);
     return re;

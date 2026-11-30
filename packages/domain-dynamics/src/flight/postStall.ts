@@ -78,13 +78,13 @@ export function postStallOf(
   // one stall angle serves every pivot column, so each column must be at its stall at that angle (else its flat-plate curve starts from a point off the stall)
   const { table } = assembled;
   if (table.pivotDeg.length > 1)
-    for (const [side, row] of [
-      [low, table.cl[0]],
-      [high, table.cl[table.cl.length - 1]],
+    for (const [side, sign, row] of [
+      [low, -1, table.cl[0]],
+      [high, 1, table.cl[table.cl.length - 1]],
     ] as const) {
-      const short = side === null ? undefined : (row ?? []).findIndex((cl) => Math.abs(cl) < STALL_SHARE * clMax);
+      const short = side === null ? undefined : (row ?? []).findIndex((cl) => sign * cl < STALL_SHARE * clMax);
       if (short !== undefined && short >= 0)
-        return `profileDrag.postStall: at the stall edge ${side}° the pivot column ${table.pivotDeg[short]}° has |CL| ${Math.abs((row ?? [])[short] ?? 0).toPrecision(3)} < ${STALL_SHARE} clMax ${clMax}: one stall angle cannot serve all pivot angles (use a single pivot angle, or a finer alphasDeg sweep so every pivot column stalls at the same angle)`;
+        return `profileDrag.postStall: at the stall edge ${side}° the pivot column ${table.pivotDeg[short]}° has stall-side |CL| ${(sign * ((row ?? [])[short] ?? 0)).toPrecision(3)} < ${STALL_SHARE} clMax ${clMax}: one stall angle cannot serve all pivot angles (use a single pivot angle, or a finer alphasDeg sweep so every pivot column stalls at the same angle)`;
     }
   const fit = viternaCdMax(aspectRatio);
   if (cdMax === undefined && fit === null)

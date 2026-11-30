@@ -224,6 +224,16 @@ describe('postStallOf', () => {
     const result = postStallOf(undefined, 0.3, { ...dropped, table: multi }, 10);
     expect(result).toContain('pivot column 10°');
     expect(result).toContain('one stall angle cannot serve all pivot angles');
+    // a column of the wrong sign (lift opposite to the stall direction) is not at its stall either, whatever its magnitude
+    const wrongSign: AeroTable = {
+      ...multi,
+      cl: [
+        [-0.29, 0.29],
+        [0, 0],
+        [0.29, 0.29],
+      ],
+    };
+    expect(postStallOf(undefined, 0.3, { ...dropped, table: wrongSign }, 10)).toContain('pivot column 10°');
     const aligned: AeroTable = {
       ...multi,
       cl: [

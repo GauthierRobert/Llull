@@ -2,6 +2,8 @@
 import { describe, expect, it } from 'vitest';
 import { TURBULENCE_STEP_S, drydenSeries, turbulenceSeries, type TurbulenceSpec } from '@dynamics/flight/turbulence';
 import { vonKarmanPsd, vonKarmanSeries } from '@dynamics/flight/vonKarman';
+import { gaussian } from '@dynamics/flight/noise';
+import { philoxKey } from '@lib/prng';
 import { windSource } from '@dynamics/flight/wind';
 
 const spec: TurbulenceSpec = { model: 'von_karman', sigmaMps: [2, 1.5, 1], lengthScaleM: [40, 30, 20], airspeedMps: 40, seed: 12345 };
@@ -186,6 +188,40 @@ describe('von Kármán turbulence (FLT-M4b)', () => {
             length === 200 ? (b === 0 ? 0.15 : 0.08) : b === 0 ? 0.4 : 0.1,
           );
         });
+      }
+    }
+  });
+
+  it('the harmonic amplitudes are the cell integrals of the analytic PSD (Gaussians divided out of the period FFT; ratios to harmonic 1 within 1e-4)', () => {
+    const period = 131_072;
+    const length = 200;
+    const dw = (2 * Math.PI) / (period * TURBULENCE_STEP_S);
+    const cell = (axis: 0 | 1 | 2, k: number): number => {
+      const lo = k === 1 ? 0 : (k - 0.5) * dw;
+      const hi = (k + 0.5) * dw;
+      const n = 400;
+      const h = (hi - lo) / n;
+      let sum = 0;
+      for (let i = 0; i <= n; i++) sum += (i === 0 || i === n ? 1 : i % 2 === 1 ? 4 : 2) * vonKarmanPsd(1, length, 10, axis, lo + i * h);
+      return (sum * h) / 3;
+    };
+    const key = philoxKey(7);
+    const words = new Uint32Array(4);
+    const series = vonKarmanSeries([1, 1, 1], [length, length, length], 10, 7, TURBULENCE_STEP_S, period);
+    for (const axis of [0, 1] as const) {
+      const re = Float64Array.from(series, (row) => row[axis]);
+      const im = new Float64Array(period);
+      fft(re, im);
+      // forward FFT of A(a cos θ + b sin θ) is N A (a − i b) / 2 at bin k
+      const amplitude = (k: number): number => {
+        const a = gaussian(key, axis, 2 * k, words);
+        const b = gaussian(key, axis, 2 * k + 1, words);
+        return (2 * ((re[k] as number) * a - (im[k] as number) * b)) / (period * (a * a + b * b));
+      };
+      for (const k of [2, 3, 4, 5, 9, 25, 100, 1000, 20_000]) {
+        const measured = (amplitude(k) / amplitude(1)) ** 2;
+        const expected = cell(axis, k) / cell(axis, 1);
+        expect(Math.abs(measured / expected - 1), `axis ${axis} harmonic ${k}`).toBeLessThan(1e-4);
       }
     }
   });
