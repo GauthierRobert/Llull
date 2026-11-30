@@ -283,6 +283,8 @@ export interface ExecutionContext {
   readonly kernel: GeometryKernel | null;
   /** Rigid-body physics engine for `simulate_motion`; null/absent while none is installed. */
   readonly physics?: PhysicsEngine | null;
+  /** Independent reference engine for the motion cross-check (`check_motion_truth` engines ["reference"], DRV-V1); null/absent while none is installed. */
+  readonly physicsReference?: PhysicsEngine | null;
   /** Batch mesh-query engine (distance / ray / occlusion, TR-FPR-19); null/absent = the default `meshBvh` engine. */
   readonly geometryQueries?: GeometryQueryEngine | null;
   /** Instance-BVH builder (plant 09 VIS-M8e; `render_stats`, `check_clashes` broad phase); null/absent = the TypeScript build. */

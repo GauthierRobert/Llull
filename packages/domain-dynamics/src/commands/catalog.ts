@@ -30,6 +30,7 @@ import { plotSimulation } from './plot';
 import { engineQuickCheck } from './quickCheck';
 import { simulateMotion } from './simulate';
 import { sizeDrive } from './sizeDrive';
+import { sizeHydraulicCylinder } from './sizeHydraulicCylinder';
 import { fitDriveParameters } from './fitDrive';
 import { checkMotionTruth } from './motionTruth';
 import { addSpring } from './springs';
@@ -75,6 +76,7 @@ export const dynamicsCommands = commandCatalog(
   checkTimestepConvergence,
   simulateMotion,
   sizeDrive,
+  sizeHydraulicCylinder,
   fitDriveParameters,
   checkMotionTruth,
   checkDynamics,

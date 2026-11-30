@@ -1,0 +1,11 @@
+{
+  "name": "@llull/physics-reference",
+  "version": "0.1.0",
+  "license": "GPL-3.0-or-later",
+  "private": true,
+  "type": "module",
+  "description": "Independent reference rigid-body engine (minimal coordinates, Dormand-Prince 5(4)) behind the core PhysicsEngine interface, for the cross-check of MuJoCo results.",
+  "dependencies": {
+    "@llull/core": "0.1.0"
+  }
+}
