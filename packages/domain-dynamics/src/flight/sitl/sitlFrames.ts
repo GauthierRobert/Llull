@@ -53,3 +53,7 @@ export function eulerFromNedQuaternion(q: Quaternion): { readonly roll: number; 
     yaw: Math.atan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z)),
   };
 }
+
+/** Degrees counter-clockwise from world +X of the horizontal direction at compass `bearingDeg` (clockwise from true north), in [0, 360) for a site whose north is `northAngleDeg` counter-clockwise from +Y. */
+export const worldAngleOfBearing = (northAngleDeg: number, bearingDeg: number): number =>
+  (((90 + northAngleDeg - bearingDeg) % 360) + 360) % 360;

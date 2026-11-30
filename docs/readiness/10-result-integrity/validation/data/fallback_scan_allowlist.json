@@ -548,7 +548,7 @@
     },
     {
       "file": "domain-dynamics/src/flight/sitl/sitlSession.ts",
-      "match": "rpmOfPwm(frame.pwm[i] ?? 0, vehicle.maxRpm[i] ?? 0)",
+      "match": "rpmOfPwm(pwm[i] ?? 0, vehicle.maxRpm[i] ?? 0)",
       "reason": "SITL bridge: a servo channel ArduPilot did not send is idle (PWM 0 → 0 rpm); maxRpm has one entry per rotor (compiled in sitlVehicle), so the index fallback is unreachable"
     },
     {

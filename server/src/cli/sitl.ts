@@ -1,19 +1,27 @@
 /**
  * `llull sitl ardupilot [--doc FILE] [--scenario ID] [--body ID] [--rotors a,b,c,d] [--max-rpm N] [--port 9002] [--ground-z M | --no-ground]
- * [--ground-friction MU] [--rolling C] [--slope-deg D [--downhill-deg D]] [--wind-ned N,E,D] [--quaternion] [--frames N] [--idle-s S] [--start-s S]`: run the flight model of a document as the physics side of ArduPilot's JSON SITL
+ * [--ground-friction MU] [--rolling C] [--slope-deg D [--downhill-deg D | --downhill-bearing-deg B]] [--wind-ned N,E,D] [--quaternion] [--frames N] [--idle-s S] [--start-s S]`: run the flight model of a document as the physics side of ArduPilot's JSON SITL
  * backend (13 FLT M6). Blocks until ArduPilot stops sending (or the frame / timeout limits).
  */
 import {
   compileSitlVehicle,
+  createPx4Session,
   createSitlSession,
+  DEFAULT_PX4_STEP_US,
   DEFAULT_GROUND_FRICTION,
   DEFAULT_ROLLING_RESISTANCE,
   hoverPwm,
   isCalm,
+  worldAngleOfBearing,
+  type HomePosition,
+  type Px4SessionOptions,
+  type SitlSessionOptions,
+  type SitlVehicle,
   type SitlVehicleOptions,
 } from '@dynamics/index';
 import type { Vec3 } from '@core/model/vectors';
 import { readDocumentFile } from '../documentFile';
+import { startPx4Bridge } from '../flight/px4Bridge';
 import { startSitlBridge } from '../flight/sitlBridge';
 import { booleanFlag, stringFlag, type ParsedArgv } from './argv';
 
@@ -51,18 +59,17 @@ function vectorFlag(args: ParsedArgv, name: string): Vec3 | undefined {
 }
 
 const USAGE =
-  'usage: llull sitl ardupilot --doc FILE [--scenario ID] [--body ID] [--rotors r1,r2,..] [--max-rpm N] [--port 9002] [--ground-z M | --no-ground] [--ground-friction MU] [--rolling C] [--slope-deg D] [--downhill-deg D] [--wind-ned N,E,D] [--quaternion] [--frames N] [--idle-s S] [--start-s S]';
+  'usage: llull sitl ardupilot|px4 --doc FILE [--scenario ID] [--body ID] [--rotors r1,r2,..] [--max-rpm N] [--port 9002] [--ground-z M | --no-ground] [--ground-friction MU] [--rolling C] [--slope-deg D] [--downhill-deg D | --downhill-bearing-deg B] [--wind-ned N,E,D] [--quaternion] [--frames N] [--idle-s S] [--start-s S] (px4 only: [--step-us 4000] [--home LAT,LON,ALT_M] [--sensor-noise [--noise-seed N]]; default port 4560, --frames counts lock-steps)';
 
-/** Exit code: 0 ended, 1 refused (model or socket), 2 bad usage. */
-export async function sitlCli(args: ParsedArgv, docPath: string, io: SitlIo): Promise<number> {
-  if (args.positionals[1] !== 'ardupilot') {
-    io.stderr(`llull: ${USAGE}`);
-    return 2;
-  }
-  const port = numberFlag(args, 'port', { min: 0, max: 65535, integer: true }) ?? 9002;
-  const frames = numberFlag(args, 'frames', { min: 1, integer: true });
-  const idleS = numberFlag(args, 'idle-s', { min: 0 });
-  const startS = numberFlag(args, 'start-s', { min: 0 });
+interface Compiled {
+  readonly vehicle: SitlVehicle;
+  readonly ground: SitlSessionOptions;
+  /** Part of the start line: trim, ground, wind, battery. */
+  readonly describe: string;
+}
+
+/** The vehicle of the document and the ground it stands on, from the flags both transports share; null (reason printed) when the model is refused. */
+function compile(args: ParsedArgv, docPath: string, io: SitlIo): Compiled | null {
   const scenarioId = stringFlag(args, 'scenario');
   const bodyId = stringFlag(args, 'body');
   const rotors = stringFlag(args, 'rotors');
@@ -78,43 +85,106 @@ export async function sitlCli(args: ParsedArgv, docPath: string, io: SitlIo): Pr
   const vehicle = compileSitlVehicle(readDocumentFile(docPath), vehicleOptions, null);
   if ('error' in vehicle) {
     io.stderr(`llull: sitl: ${vehicle.error}`);
-    return 1;
+    return null;
   }
   const groundZ = numberFlag(args, 'ground-z');
   const friction = numberFlag(args, 'ground-friction', { min: 0 });
   const rolling = numberFlag(args, 'rolling', { min: 0 });
   const slopeDeg = numberFlag(args, 'slope-deg', { min: 0, max: 89 });
-  const downhillDeg = numberFlag(args, 'downhill-deg');
-  if (downhillDeg !== undefined && slopeDeg === undefined) throw new SitlUsageError('--downhill-deg needs --slope-deg.');
-  const session = createSitlSession(vehicle, {
+  const downhillFlag = numberFlag(args, 'downhill-deg');
+  const bearingDeg = numberFlag(args, 'downhill-bearing-deg');
+  if ((downhillFlag !== undefined || bearingDeg !== undefined) && slopeDeg === undefined)
+    throw new SitlUsageError('--downhill-deg and --downhill-bearing-deg need --slope-deg.');
+  if (downhillFlag !== undefined && bearingDeg !== undefined)
+    throw new SitlUsageError('--downhill-deg and --downhill-bearing-deg are two ways to give one direction: use one.');
+  const downhillDeg = bearingDeg === undefined ? downhillFlag : worldAngleOfBearing(vehicle.northAngleDeg, bearingDeg);
+  const ground: SitlSessionOptions = {
     ...(friction === undefined ? {} : { groundFriction: friction }),
     ...(rolling === undefined ? {} : { rollingResistance: rolling }),
     ...(slopeDeg === undefined ? {} : { groundSlope: { angleDeg: slopeDeg, downhillDeg: downhillDeg ?? 0 } }),
-    attitude: booleanFlag(args, 'quaternion') ? 'quaternion' : 'euler',
     ...(booleanFlag(args, 'no-ground') ? { groundAltitudeM: null } : groundZ === undefined ? {} : { groundAltitudeM: groundZ }),
-  });
-  const bridge = await startSitlBridge(session, {
-    port,
-    idleTimeoutMs: (idleS ?? 5) * 1000,
-    startTimeoutMs: (startS ?? 120) * 1000,
-    ...(frames === undefined ? {} : { maxFrames: frames }),
-  }).catch((error: unknown) => {
+  };
+  const trim = hoverPwm(vehicle);
+  const describe =
+    `hover PWM ${trim === null ? 'n/a' : trim.map((p) => Math.round(p)).join(', ')}; ` +
+    `ground mu ${friction ?? DEFAULT_GROUND_FRICTION}, rolling ${rolling ?? DEFAULT_ROLLING_RESISTANCE}, ` +
+    `${slopeDeg === undefined ? 'flat' : `slope ${slopeDeg} deg downhill ${downhillDeg ?? 0} deg`}; ` +
+    `wind ${windNedMps === undefined ? (isCalm(vehicle.wind) ? 'none' : 'scenario') : `NED ${windNedMps.join(',')} m/s`}; ` +
+    `battery ${vehicle.power.length === 0 ? 'ideal' : vehicle.power.map((feed) => feed.runtime.battery.id).join(', ')}`;
+  return { vehicle, ground, describe };
+}
+
+const rotorList = (vehicle: SitlVehicle, what: string): string =>
+  `${vehicle.rotors.length} rotors (${vehicle.rotors.map((r) => r.rotor.id).join(', ')} = ${what} 1..${vehicle.rotors.length})`;
+
+/** Flags of the PX4 link only: lock-step length, home point, seeded sensor noise (typical consumer MEMS values). */
+function px4Options(args: ParsedArgv): Px4SessionOptions {
+  const stepUs = numberFlag(args, 'step-us', { min: 100, max: 100000, integer: true });
+  const home = homeFlag(args);
+  const seed = numberFlag(args, 'noise-seed', { min: 0, integer: true });
+  const noisy = booleanFlag(args, 'sensor-noise');
+  if (seed !== undefined && !noisy) throw new SitlUsageError('--noise-seed needs --sensor-noise.');
+  return {
+    ...(stepUs === undefined ? {} : { stepUs }),
+    ...(home === undefined ? {} : { home }),
+    ...(noisy ? { noise: { seed: seed ?? 1, accelMps2: 0.02, gyroRadps: 0.002, magGauss: 0.003, baroHpa: 0.05 } } : {}),
+  };
+}
+
+function homeFlag(args: ParsedArgv): HomePosition | undefined {
+  const text = stringFlag(args, 'home');
+  if (text === undefined) return undefined;
+  const parts = text.split(',').map((part) => (part.trim() === '' ? Number.NaN : Number(part)));
+  const [latDeg, lonDeg, altM] = parts;
+  if (parts.length !== 3 || latDeg === undefined || lonDeg === undefined || altM === undefined || !parts.every(Number.isFinite))
+    throw new SitlUsageError(`--home needs latitude,longitude,altitude (deg, deg, m MSL), got '${text}'.`);
+  if (Math.abs(latDeg) > 89 || Math.abs(lonDeg) > 180)
+    throw new SitlUsageError(`--home latitude must be within +-89 and longitude within +-180, got '${text}'.`);
+  return { latDeg, lonDeg, altM };
+}
+
+const stopLine = (summary: { readonly stoppedBy: string; readonly lastError?: string }): string =>
+  `ended by ${summary.stoppedBy}${summary.lastError === undefined ? '' : ` (${summary.lastError})`}`;
+
+/** Exit code: 0 ended, 1 refused (model or socket), 2 bad usage. */
+export async function sitlCli(args: ParsedArgv, docPath: string, io: SitlIo): Promise<number> {
+  const autopilot = args.positionals[1];
+  if (autopilot !== 'ardupilot' && autopilot !== 'px4') {
+    io.stderr(`llull: ${USAGE}`);
+    return 2;
+  }
+  const frames = numberFlag(args, 'frames', { min: 1, integer: true });
+  const idleS = numberFlag(args, 'idle-s', { min: 0 });
+  const startS = numberFlag(args, 'start-s', { min: 0 });
+  const port = numberFlag(args, 'port', { min: 0, max: 65535, integer: true }) ?? (autopilot === 'px4' ? 4560 : 9002);
+  const px4 = autopilot === 'px4' ? px4Options(args) : null;
+  const compiled = compile(args, docPath, io);
+  if (compiled === null) return 1;
+  const { vehicle, ground } = compiled;
+  const limits = { port, idleTimeoutMs: (idleS ?? 5) * 1000, startTimeoutMs: (startS ?? 120) * 1000 };
+  const fail = (error: unknown): null => {
     io.stderr(`llull: sitl: ${error instanceof Error ? error.message : String(error)}`);
     return null;
-  });
+  };
+  if (px4 !== null) {
+    const session = createPx4Session(vehicle, { ...px4, vehicle: ground });
+    const bridge = await startPx4Bridge(session, { ...limits, ...(frames === undefined ? {} : { maxSteps: frames }) }).catch(fail);
+    if (bridge === null) return 1;
+    io.stdout(
+      `llull sitl px4: body '${vehicle.bodyId}', ${rotorList(vehicle, 'motor outputs')}, listening on 127.0.0.1:${bridge.port} for PX4 (simulator_mavlink -c ${bridge.port}); ` +
+        `step ${px4.stepUs ?? DEFAULT_PX4_STEP_US} us, sensor noise ${px4.noise === undefined ? 'off' : `seed ${px4.noise.seed}`}; ${compiled.describe} (motor output = (PWM - 1000) / 1000)`,
+    );
+    const summary = await bridge.done;
+    io.stdout(`llull sitl px4: ${summary.steps} lock-steps, ${summary.connections} connections, ${stopLine(summary)}`);
+    return 0;
+  }
+  const session = createSitlSession(vehicle, { ...ground, attitude: booleanFlag(args, 'quaternion') ? 'quaternion' : 'euler' });
+  const bridge = await startSitlBridge(session, { ...limits, ...(frames === undefined ? {} : { maxFrames: frames }) }).catch(fail);
   if (bridge === null) return 1;
-  const trim = hoverPwm(vehicle);
   io.stdout(
-    `llull sitl: body '${vehicle.bodyId}', ${vehicle.rotors.length} rotors (${vehicle.rotors.map((r) => r.rotor.id).join(', ')} = servo outputs 1..${vehicle.rotors.length}), ` +
-      `listening on 127.0.0.1:${bridge.port}; hover PWM ${trim === null ? 'n/a' : trim.map((p) => Math.round(p)).join(', ')}; ` +
-      `ground mu ${friction ?? DEFAULT_GROUND_FRICTION}, rolling ${rolling ?? DEFAULT_ROLLING_RESISTANCE}, ` +
-      `${slopeDeg === undefined ? 'flat' : `slope ${slopeDeg} deg downhill ${downhillDeg ?? 0} deg`}; ` +
-      `wind ${windNedMps === undefined ? (isCalm(vehicle.wind) ? 'none' : 'scenario') : `NED ${windNedMps.join(',')} m/s`}; ` +
-      `battery ${vehicle.power.length === 0 ? 'ideal' : vehicle.power.map((feed) => feed.runtime.battery.id).join(', ')}`,
+    `llull sitl: body '${vehicle.bodyId}', ${rotorList(vehicle, 'servo outputs')}, listening on 127.0.0.1:${bridge.port}; ${compiled.describe}`,
   );
   const summary = await bridge.done;
-  io.stdout(
-    `llull sitl: ${summary.frames} frames, ${summary.refused} refused packets, ended by ${summary.stoppedBy}${summary.lastError === undefined ? '' : ` (${summary.lastError})`}`,
-  );
+  io.stdout(`llull sitl: ${summary.frames} frames, ${summary.refused} refused packets, ${stopLine(summary)}`);
   return 0;
 }

@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { compileSitlVehicle, createSitlSession, hoverPwm, type SitlSession, type SitlVehicle } from '@dynamics/index';
 import { encodeServoPacket, parseServoPacket } from '@dynamics/flight/sitl/ardupilotWire';
-import { bodyToFrd, eulerFromNedQuaternion, nedFrame } from '@dynamics/flight/sitl/sitlFrames';
+import { bodyToFrd, eulerFromNedQuaternion, nedFrame, worldAngleOfBearing } from '@dynamics/flight/sitl/sitlFrames';
 import { inverseInertia } from '@dynamics/flight/sitl/rigidBody';
 import { execute } from '@core/commands/registry';
 import { G, airframe, quadDrone, rotorParams, step } from './flightFixture';
@@ -322,5 +322,21 @@ describe('compileSitlVehicle', () => {
       [0, 0.25, 0],
       [0, 0, 0.125],
     ]);
+  });
+});
+
+describe('compass bearing of the downhill direction', () => {
+  it('is the world direction of that compass bearing at any site north angle: bearing 0 = north, 90 = east', () => {
+    for (const northAngleDeg of [0, 30, -75, 200]) {
+      const frame = nedFrame(northAngleDeg);
+      for (const bearing of [0, 45, 90, 180, 270, 359]) {
+        const angle = (worldAngleOfBearing(northAngleDeg, bearing) * Math.PI) / 180;
+        const ned = frame.worldToNed([Math.cos(angle), Math.sin(angle), 0]);
+        const b = (bearing * Math.PI) / 180;
+        expect(ned[0]).toBeCloseTo(Math.cos(b), 9);
+        expect(ned[1]).toBeCloseTo(Math.sin(b), 9);
+      }
+    }
+    expect(worldAngleOfBearing(0, 270)).toBe(180);
   });
 });

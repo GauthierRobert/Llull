@@ -165,17 +165,24 @@ Robustness fuzz (local kernel; seeded designs on a 2.5 mm grid, checked after ev
                               one seed step by step; --minimise delta-debugs the steps to a minimal failing
                               build_project plan (printed, or written to FILE; replay with llull run FILE)`;
 
-const SITL = `ArduPilot JSON SITL (13 FLT M6): the flight model of --doc as ArduPilot's physics backend, UDP loopback only
+const SITL = `ArduPilot JSON / PX4 SITL (13 FLT M6): the flight model of --doc as the physics backend of ArduPilot (UDP) or PX4 (MAVLink HIL over TCP), loopback only
   sitl ardupilot [--scenario ID] [--body ID] [--rotors r1,r2,..] [--max-rpm N] [--port 9002] [--ground-z M | --no-ground]
-                              [--ground-friction MU] [--rolling C] [--slope-deg D [--downhill-deg D]] [--wind-ned N,E,D]
+                              [--ground-friction MU] [--rolling C] [--slope-deg D [--downhill-deg D | --downhill-bearing-deg B]] [--wind-ned N,E,D]
                               [--quaternion] [--frames N] [--idle-s S] [--start-s S]
                               rotors = servo outputs 1..N in the order given (default: rotor ids sorted); PWM 1000..2000 = 0..max rpm;
                               prints the hover PWM per output.
                               Battery sag: an add_battery + add_flight_powertrain document caps the rotor speed at what the sagging pack
                               voltage sustains and reports "battery" (V, A). Wind: the scenario's wind (steady, gusts, seeded Dryden / von
                               Karman turbulence), --wind-ned replaces the steady part; reports "velocity_wind". Ground: Coulomb friction
-                              (--ground-friction, default 0.6, static = kinetic) holds the vehicle on a plane, flat or sloped (--slope-deg, --downhill-deg); --rolling C (default 0) is extra resistance while it moves. Copter only: no airspeed is sent. Frames: north = +Y rotated by the site north angle, Z up; body FLU <-> NED / FRD.
-                              Run ArduPilot with: sim_vehicle.py -v ArduCopter --model JSON  (docs/aerospace/13-flight-dynamics/SITL.md)`;
+                              (--ground-friction, default 0.6, static = kinetic) holds the vehicle on a plane, flat or sloped (--slope-deg, --downhill-deg CCW from +X, or --downhill-bearing-deg compass bearing clockwise from north); --rolling C (default 0) is extra resistance while it moves. Copter only: no airspeed is sent. Frames: north = +Y rotated by the site north angle, Z up; body FLU <-> NED / FRD.
+                              Run ArduPilot with: sim_vehicle.py -v ArduCopter --model JSON  (docs/aerospace/13-flight-dynamics/SITL.md)
+  sitl px4 [same vehicle / ground / wind flags] [--port 4560] [--step-us 4000] [--home LAT,LON,ALT_M] [--sensor-noise [--noise-seed N]]
+                              [--frames N] [--idle-s S] [--start-s S]
+                              llull listens on TCP (default 4560), PX4's simulator_mavlink connects (HIL_ACTUATOR_CONTROLS in; HIL_SENSOR,
+                              HIL_GPS, HIL_STATE_QUATERNION out, one lock-step per message, default 4 ms). Motor outputs 1..N = the rotors in
+                              the order given, 0..1 = 0..max rpm, 0 when not armed. Sensors ideal unless --sensor-noise (seeded). NED / FRD.
+                              Run PX4 with: make px4_sitl none_iris  (no simulator started) or simulator_mavlink start -c 4560
+                              Not verified against a real PX4 in CI (owner check: SITL.md).`;
 
 const TOPICS: Readonly<Record<string, string>> = { native: NATIVE, plm: PLM, vault: PLM, fuzz: FUZZ, sitl: SITL };
 

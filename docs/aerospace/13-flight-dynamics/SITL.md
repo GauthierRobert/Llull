@@ -1,4 +1,4 @@
-# FLT-M6a: ArduPilot JSON SITL bridge
+# FLT-M6: SITL bridges (ArduPilot JSON, PX4 lock-step)
 
 `llull sitl ardupilot` runs the flight model of a document as the physics backend of ArduPilot SITL (`--model JSON`, UDP, lock-step).
 ArduPilot sends one servo packet per frame; llull advances the vehicle by one ArduPilot frame (1 / frame rate) and answers one JSON state.
@@ -31,7 +31,7 @@ runs a whole trace and cannot be stepped one frame at a time (decision `docs/dec
 Servo outputs 1..N drive the rotors in the order of `--rotors r1,r2,..` (default: rotor ids sorted). PWM 1000..2000 is 0..max rpm, linear in rpm
 (thrust goes with throttle squared; ArduPilot's `MOT_THST_EXPO` compensates). Max rpm: `--max-rpm`, else the vehicle's flight controller, else the rotor's `rpm`.
 Rotor speed follows the command through a first-order lag (20 ms). The hover PWM per output is printed at start (it is rounded to whole microseconds
-on the wire: 1 us is 0.1 % of the range). Not modelled: rotor tilt servos (the vehicle model has no tilting rotors). PX4 is the second half of FLT-M6.
+on the wire: 1 us is 0.1 % of the range). Not modelled: rotor tilt servos (the vehicle model has no tilting rotors).
 
 ## Battery sag (FLT-M6b)
 
@@ -54,7 +54,8 @@ The ground is a plane through the start point (flat, or `--slope-deg D --downhil
 vehicle touches it at its centre of mass. One Coulomb coefficient mu (`--ground-friction`, default 0.6, static = kinetic) acts on the support force: a vehicle at rest is held
 while the pull along the plane stays under mu times the support (tan slope < mu on a slope), above it slides with a = g (sin - mu cos); a landing at speed loses mu times its impact
 speed off its slide. `--rolling C` (default 0, a skid vehicle) is an extra deceleration C_rr times the support while the vehicle moves; it never holds it. Rotation is stopped on contact.
-No tipping or wheel geometry. `--downhill-deg` needs `--slope-deg`.
+No tipping or wheel geometry. `--downhill-deg` needs `--slope-deg`. `--downhill-bearing-deg B` gives the same direction as a compass bearing (degrees clockwise from true north, so
+0 = north, 90 = east; true north is the site's north angle, `worldAngleOfBearing` in `sitl/sitlFrames.ts`); it replaces `--downhill-deg` (giving both is a usage error).
 
 Turbulence is realised in 600 s segments: segment k uses seed + k, so a session of any length is deterministic and never repeats; the field restarts independently at each boundary.
 The reply sends no `airspeed` (copter frames only; a fixed-wing frame would need it). `velocity` is written before `velocity_wind` because ArduPilot finds keys with a substring search.
@@ -62,8 +63,42 @@ The reply sends no `airspeed` (copter frames only; a fixed-wing frame would need
 ## The `sitl_bridge` command
 
 `sitl_bridge autopilot=ardupilot_json [port scenario body rotors maxRpm]` is a read-only registry command (the spec's host-transport rule: no socket, no side effect). It compiles the
-same vehicle the bridge flies (null kernel, mesh mass properties, exactly as the CLI) and reports servo mapping, max rpm, hover PWM, battery feeds, wind, and the `llull sitl ardupilot` line to run. `px4` is refused with `FLT_SITL_TOOL_MISSING`.
-The spec called it mutating ("records session"); no flight-run record exists yet (`record_flight_run` is unbuilt), so nothing is recorded: revisit with the PX4 half.
+same vehicle the bridge flies (null kernel, mesh mass properties, exactly as the CLI) and reports servo mapping, max rpm, hover PWM, battery feeds, wind, and the `llull sitl ardupilot` line to run. `autopilot=px4` reports the same vehicle with the `llull sitl px4` line (default TCP port 4560); `FLT_SITL_TOOL_MISSING` is no longer raised.
+The spec called it mutating ("records session"); no flight-run record exists yet (`record_flight_run` is unbuilt), so nothing is recorded.
+
+## PX4 lock-step bridge (FLT-M6c): `llull sitl px4`
+
+PX4's `simulator_mavlink` is the TCP client (`-c 4560`: it connects to the simulator and retries until it is accepted; read from PX4 `SimulatorMavlink.cpp`, main, 2026-11-30), so llull
+listens (default `127.0.0.1:4560`). PX4 sends one `HIL_ACTUATOR_CONTROLS` per lock-step and blocks until the next `HIL_SENSOR` moves its clock (`time_usec`), so llull writes the first batch
+on connect and one batch per received controls message. A batch is `HIL_SENSOR` (every step), `HIL_GPS` (every 0.1 s, also at t = 0) and the ground truth `HIL_STATE_QUATERNION` (every step).
+Every step advances the same vehicle session as ArduPilot (`SitlSession.advance`, 4 ms by default, `--step-us`); a new TCP connection restarts the vehicle.
+
+| Piece                                                     | File                                                           |
+| --------------------------------------------------------- | -------------------------------------------------------------- |
+| MAVLink v2 frame encode, v1 / v2 stream decode, CRC       | `packages/domain-dynamics/src/flight/sitl/px4/mavlink.ts`      |
+| The five messages (field tables in wire order, CRC_EXTRA) | `.../sitl/px4/mavlinkMessages.ts`                              |
+| Sensor values (IMU, mag, ISA baro, GPS, truth)            | `.../sitl/px4/px4Sensors.ts`                                   |
+| Lock-step session (bytes in, frames out)                  | `.../sitl/px4/px4Session.ts`                                   |
+| TCP server (the only socket)                              | `server/src/flight/px4Bridge.ts`; CLI `server/src/cli/sitl.ts` |
+
+- Frames: NED world, FRD body (as ArduPilot). `HIL_SENSOR`: specific force `m/s^2` (-g on z at rest), `rad/s`, magnetic field in gauss (constant NED earth field 0.2112, 0.0043, 0.4298 rotated into the body),
+  `abs_pressure` hPa and `pressure_alt` m from the ISA at the altitude (`--home LAT,LON,ALT_M`, default PX4's Zurich 47.397742, 8.545594, 488 m), `temperature` degC, no differential pressure (`fields_updated` = 0x1BFF).
+  `HIL_GPS`: 3D fix, 10 satellites, HDOP / VDOP 1.0, NED velocity cm/s, course over ground; latitude / longitude from the NED offset on a 6371 km sphere (PX4's own geo model).
+  `HIL_STATE_QUATERNION`: FRD -> NED attitude `w, x, y, z`, body rates, position, NED velocity cm/s, acceleration mG; no airspeed (copter).
+- Sensors are ideal. `--sensor-noise [--noise-seed N]` adds seeded Gaussian noise (accelerometer 0.02 m/s^2, gyro 0.002 rad/s, magnetometer 0.003 gauss, barometer 0.05 hPa; the truth message stays clean).
+- Motors: `controls[i]` of rotor `i` (`--rotors` order) in 0..1, linear in rpm (= PWM 1000..2000 of ArduPilot, same hover trim: output = (PWM - 1000) / 1000, printed at start). Outputs are 0 unless the message's
+  `mode` has the armed flag (128): PX4 itself sends zeros disarmed. Output channels other than the rotors (servos, -1..1) are ignored.
+- MAVLink: `HEARTBEAT` (PX4 -> llull) is counted and ignored; other ids (e.g. `COMMAND_LONG` asking for `HIL_STATE_QUATERNION` at 200 Hz) are skipped by their length; llull sends no heartbeat or command ack (PX4 needs neither
+  to run its lock-step; the truth message is sent every step regardless of the request).
+
+Wire verification (status): the field tables, wire sizes and CRC_EXTRA (HEARTBEAT 50, HIL_ACTUATOR_CONTROLS 47, HIL_SENSOR 108, HIL_GPS 124, HIL_STATE_QUATERNION 4) were derived from the official
+`common.xml` / `minimal.xml` (github.com/mavlink/mavlink, master, fetched 2026-11-30) with the generator's algorithm (CRC-16/MCRF4XX over `NAME `, then `type name ` per base field sorted by size, array length byte) and are
+re-derived in `tests/unit/flight/px4Mavlink.test.ts`. The behaviour (TCP client side, first batch, `fields_updated` bits, armed-gated outputs, 0..1 motor outputs) is read from PX4's `SimulatorMavlink.cpp`.
+Not run against a real PX4 (no PX4 binary in CI): the check below is the owner's (VIS-HUMAN).
+
+Owner check against real PX4: 1. `llull sitl px4 --doc drone.llull.json` (add `--rotors` in PX4 motor order: for a quad X motor 1 front-right, 2 rear-left, 3 front-left, 4 rear-right). 2. Build PX4 SITL without a simulator
+(`make px4_sitl none_iris` or `simulator_mavlink start -c 4560` in the PX4 shell; PX4 retries until llull listens). 3. In the PX4 shell `commander takeoff` (or QGroundControl), expect `sensors` / `ekf2` to start (the sim clock moves), the
+EKF to converge, then a climb and a stable hover; check `listener vehicle_attitude` against the document's start pose and the motor order (a runaway on takeoff is a wrong order or spin direction).
 
 ## Owner check against real ArduPilot (VIS-HUMAN style, not run in CI)
 

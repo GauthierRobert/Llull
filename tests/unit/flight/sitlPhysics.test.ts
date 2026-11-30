@@ -350,11 +350,18 @@ describe('sitl_bridge command', () => {
     expect((result.data as { port: number }).port).toBe(9002);
   });
 
-  it('refuses PX4 (not built, FLT_SITL_TOOL_MISSING), a document without rotors and an unknown scenario, each without a change', () => {
+  it('reports the PX4 link (TCP 4560, llull sitl px4 line) for the same vehicle', () => {
     const bare = quadDrone(MASS);
-    const px4 = execute(bare, 'sitl_bridge', { autopilot: 'px4' });
-    expect(px4.summary).toContain('FLT_SITL_TOOL_MISSING');
+    const px4 = sitl(bare, { autopilot: 'px4' });
     expect(px4.document).toBe(bare);
+    expect(px4.affected).toEqual([]);
+    expect((px4.data as { port: number; command: string }).port).toBe(4560);
+    expect((px4.data as { command: string }).command).toContain('llull sitl px4 --doc <file>');
+    expect((px4.data as { command: string }).command).toContain('--port 4560');
+    expect(sitl(bare, { autopilot: 'px4', port: 4600 }).summary).toContain('px4 on port 4600');
+  });
+
+  it('refuses a document without rotors and an unknown scenario, each without a change', () => {
     expect(execute(quadDrone(MASS), 'sitl_bridge', { autopilot: 'ardupilot_json' }).summary).toContain('no-op');
     expect(sitl(quadDrone(MASS), { scenario: 'nope' }).summary).toContain("no flight scenario 'nope'");
     expect(sitl(quadDrone(MASS), { port: 0 }).summary).toContain('rejected');

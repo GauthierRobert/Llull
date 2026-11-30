@@ -21,7 +21,7 @@ import {
   type GroundSlope,
 } from './groundContact';
 import { type BodyState, kinematicsOf, stepBody, type Wrench } from './rigidBody';
-import { encodeJsonState, parseServoPacket, type JsonState, type ServoFrame } from './ardupilotWire';
+import { encodeJsonState, parseServoPacket, type JsonState } from './ardupilotWire';
 import { bodyToFrd, eulerFromNedQuaternion, nedFrame } from './sitlFrames';
 import { createSitlPower } from './sitlPower';
 import { rpmOfPwm, type SitlVehicle } from './sitlVehicle';
@@ -49,6 +49,12 @@ export interface SitlSessionOptions {
 export interface SitlSession {
   /** Reply for one servo packet, or why the packet is refused (nothing is stepped then). */
   handlePacket(packet: Uint8Array): { readonly reply: string; readonly frameCount: number } | { readonly error: string };
+  /** Advance by `dtS` seconds with servo outputs `pwm` (µs, per rotor in order) and return the state at the new time (the PX4 bridge's lock-step). */
+  advance(dtS: number, pwm: readonly number[]): JsonState;
+  /** The state now, without stepping (the first sensor batch of a lock-step peer). */
+  snapshot(): JsonState;
+  /** Back to the start pose, time 0, full battery. */
+  restart(): void;
 }
 
 const initialState = (vehicle: SitlVehicle): BodyState => ({
@@ -121,9 +127,8 @@ export function createSitlSession(vehicle: SitlVehicle, options: SitlSessionOpti
         : scale3(wrenchAt(state, speeds).force, 1 / vehicle.massKg);
   }
 
-  function advanceFrame(frame: ServoFrame): void {
-    const dt = 1 / frame.frameRate;
-    const target = vehicle.rotors.map((_, i) => rpmOfPwm(frame.pwm[i] ?? 0, vehicle.maxRpm[i] ?? 0));
+  function advanceBy(dt: number, pwm: readonly number[]): void {
+    const target = vehicle.rotors.map((_, i) => rpmOfPwm(pwm[i] ?? 0, vehicle.maxRpm[i] ?? 0));
     if (rpm.length === 0) rpm = target;
     const substeps = Math.max(1, Math.ceil(dt / maxSubstep - 1e-9));
     const h = dt / substeps;
@@ -155,19 +160,27 @@ export function createSitlSession(vehicle: SitlVehicle, options: SitlSessionOpti
     };
   }
 
+  function restart(): void {
+    state = initialState(vehicle);
+    rpm = [];
+    time = 0;
+    power.reset();
+    specific = scale3(vehicle.gravity, -1);
+  }
+
   return {
+    advance(dtS, pwm) {
+      advanceBy(dtS, pwm);
+      return stateOf();
+    },
+    snapshot: stateOf,
+    restart,
     handlePacket(packet) {
       const frame = parseServoPacket(packet);
       if ('error' in frame) return frame;
       if (frame.frameCount === lastCount) return { reply: lastReply, frameCount: frame.frameCount };
-      if (frame.frameCount < lastCount) {
-        state = initialState(vehicle);
-        rpm = [];
-        time = 0;
-        power.reset();
-        specific = scale3(vehicle.gravity, -1);
-      }
-      advanceFrame(frame);
+      if (frame.frameCount < lastCount) restart();
+      advanceBy(1 / frame.frameRate, frame.pwm);
       lastCount = frame.frameCount;
       lastReply = encodeJsonState(stateOf());
       return { reply: lastReply, frameCount: frame.frameCount };

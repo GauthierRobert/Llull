@@ -66,8 +66,9 @@ describe('sitlCli', () => {
   };
 
   it('refuses a wrong subcommand with exit 2', async () => {
-    expect(await sitlCli(parseArgv(['sitl', 'px4']), 'x.json', io)).toBe(2);
-    expect(err.join('\n')).toContain('usage: llull sitl ardupilot');
+    expect(await sitlCli(parseArgv(['sitl', 'gazebo']), 'x.json', io)).toBe(2);
+    expect(await sitlCli(parseArgv(['sitl']), 'x.json', io)).toBe(2);
+    expect(err.join('\n')).toContain('usage: llull sitl ardupilot|px4');
   });
 
   it('rejects bad numbers before opening a socket', async () => {
@@ -92,9 +93,39 @@ describe('sitlCli', () => {
       '--wind-ned=1,,3',
       '--slope-deg=95',
       '--downhill-deg=30',
+      '--downhill-bearing-deg=30',
       '--ground-friction=-1',
     ])
       await expect(sitlCli(parseArgv(['sitl', 'ardupilot', '--max-rpm=8000', flag]), doc, io)).rejects.toBeInstanceOf(SitlUsageError);
+  });
+
+  it('refuses both downhill flags together, and px4-only flags that are malformed', async () => {
+    const doc = docOf('quad3.llull.json', quadDrone());
+    const both = ['--slope-deg=5', '--downhill-deg=10', '--downhill-bearing-deg=10'];
+    await expect(sitlCli(parseArgv(['sitl', 'ardupilot', '--max-rpm=8000', ...both]), doc, io)).rejects.toBeInstanceOf(SitlUsageError);
+    for (const flag of ['--home=1,2', '--home=95,0,0', '--home=a,b,c', '--step-us=5', '--noise-seed=3', '--step-us=1.5'])
+      await expect(sitlCli(parseArgv(['sitl', 'px4', '--max-rpm=8000', flag]), doc, io)).rejects.toBeInstanceOf(SitlUsageError);
+  });
+
+  it('converts a compass bearing to the world direction: east = +X, north = +Y, at a rotated site too', async () => {
+    const doc = docOf('quad4.llull.json', quadDrone());
+    const lineFor = async (bearing: number): Promise<string> => {
+      out.length = 0;
+      const args = [
+        'sitl',
+        'ardupilot',
+        '--max-rpm=8000',
+        '--start-s=0.05',
+        '--port=0',
+        '--slope-deg=5',
+        `--downhill-bearing-deg=${bearing}`,
+      ];
+      expect(await sitlCli(parseArgv(args), doc, io)).toBe(0);
+      return out.find((line) => line.includes('slope')) ?? '';
+    };
+    expect(await lineFor(90)).toContain('slope 5 deg downhill 0 deg');
+    expect(await lineFor(0)).toContain('slope 5 deg downhill 90 deg');
+    expect(await lineFor(270)).toContain('slope 5 deg downhill 180 deg');
   });
 
   it('flies with wind, friction and a slope from the flags: the fake ArduPilot reads velocity_wind', async () => {
