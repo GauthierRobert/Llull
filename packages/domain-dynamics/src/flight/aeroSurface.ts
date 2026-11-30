@@ -6,6 +6,7 @@ import { add3, cross3, dot3, scale3, sub3 } from '@lib/vec3';
 import { flowFrame, type AeroSurface } from './aeroModel';
 import { lookupWithPostStall } from './postStall';
 import { rotate, rotateInverse } from './frames';
+import type { HingeRuntime } from './pivotMass';
 
 const DEG = 180 / Math.PI;
 
@@ -14,13 +15,28 @@ export interface AeroRuntime {
   readonly surface: AeroSurface;
   readonly arm: Vec3;
   readonly frame: ReturnType<typeof flowFrame>;
+  /** The pivoting wing mass of the surface (metres, vehicle axes), null without `pivotBody` or a servo. */
+  readonly hinge: HingeRuntime | null;
 }
 
 /** Pivot angle of a surface without a scenario command: the servo's neutral angle, 0 for a surface that does not pivot. */
 export const neutralPivotDeg = (surface: AeroSurface): number => (surface.servo === null ? 0 : surface.servo.neutralDeg);
 
 export function compileAero(surface: AeroSurface, centerOfMass: Vec3, metresPerUnit: number): AeroRuntime {
-  return { surface, arm: sub3(scale3(surface.momentCentre, metresPerUnit), centerOfMass), frame: flowFrame(surface.forward) };
+  const frame = flowFrame(surface.forward);
+  const { pivotBody } = surface;
+  const point = pivotBody === undefined ? null : sub3(scale3(pivotBody.axisPoint, metresPerUnit), centerOfMass);
+  const hinge: HingeRuntime | null =
+    pivotBody === undefined || point === null || surface.servo === null
+      ? null
+      : {
+          massKg: pivotBody.massKg,
+          axis: frame.y,
+          hinge: point,
+          centre: sub3(sub3(scale3(pivotBody.centreOfMass, metresPerUnit), centerOfMass), point),
+          inertia: pivotBody.inertiaKgM2,
+        };
+  return { surface, arm: sub3(scale3(surface.momentCentre, metresPerUnit), centerOfMass), frame, hinge };
 }
 
 export interface AeroOutput {

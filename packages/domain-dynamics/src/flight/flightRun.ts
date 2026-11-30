@@ -226,6 +226,15 @@ export function prepareVehicle(
       [vehicle.id, ...carried.map((body) => body.id)],
     );
   const massKg = vehicle.mass;
+  const wingKg = (compiled?.aero ?? [])
+    .flatMap((entry) => (entry.hinge === null ? [] : [entry.hinge.massKg]))
+    .reduce((sum, kg) => sum + kg, 0);
+  if (wingKg >= massKg)
+    return refusal(
+      'FLT_MODEL_INVALID',
+      `the pivoting wing masses (${wingKg} kg) are not smaller than the vehicle body '${vehicle.id}' (${massKg} kg)`,
+      [vehicle.id],
+    );
   const inertia = inertia3(vehicle.inertia);
   const gravity = built.model.gravity;
   const start = vehicle.centerOfMass;
@@ -314,6 +323,7 @@ export function runFlight(
     power,
     thrustAxis,
     up: gravityLength > 0 ? scale3(gravity, -1 / gravityLength) : [0, 0, 1],
+    gravityMps2: gravityLength,
     start,
     timestep,
     stepsPerTick: tick,

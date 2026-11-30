@@ -10,6 +10,7 @@ const RESERVED_KEYS: ReadonlySet<string> = new Set(['__proto__', 'constructor', 
 const text = z.string().trim().min(1);
 const finite = z.number();
 const positive = z.number().positive();
+const nonNegative = z.number().min(0);
 const vec3 = z.tuple([finite, finite, finite]);
 const grid = z.array(z.array(finite).min(1).max(100)).min(2).max(100);
 
@@ -73,6 +74,9 @@ export const aeroSurfaceSchema = z.strictObject({
     .optional(),
   provenance: z.literal('vlm+polar'),
   unverified: z.boolean(),
+  pivotBody: z
+    .strictObject({ massKg: positive, centreOfMass: vec3, inertiaKgM2: z.tuple([nonNegative, nonNegative, nonNegative]), axisPoint: vec3 })
+    .optional(),
   servo: z.strictObject({ rateDegS: positive.max(1e5), minDeg: finite, maxDeg: finite, neutralDeg: finite }).nullable(),
   inputsHash: text,
   designHash: text,

@@ -8,6 +8,7 @@ const FLIGHT = [
   'add_battery',
   'add_flight_powertrain',
   'generate_aero_table',
+  'set_pivot_wing_mass',
   'estimate_endurance',
   'run_flight',
   'flight_report',
