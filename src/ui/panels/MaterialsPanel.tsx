@@ -16,6 +16,7 @@ import { materialDraftOf } from '@ui/panels/materialRules';
 import { LabeledInput } from '@ui/panels/LabeledInput';
 import { parseNumber } from '@ui/numberText';
 import { significantNumber } from '@lib/compactNumber';
+import { MaterialSelectionSection } from '@ui/panels/materials/MaterialSelectionSection';
 import { MaterialLibrariesSection } from '@ui/panels/materials/MaterialLibrariesSection';
 import { MaterialRecordInspector } from '@ui/panels/materials/MaterialRecordInspector';
 
@@ -245,6 +246,7 @@ export function MaterialsPanel({ className }: { className?: string }): React.Rea
       )}
 
       <MaterialLibrariesSection onSelect={setActiveMaterialName} />
+      <MaterialSelectionSection />
       {activeMaterialName !== null && <MaterialRecordInspector key={activeMaterialName} materialName={activeMaterialName} />}
       <CreateMaterialForm />
     </aside>
