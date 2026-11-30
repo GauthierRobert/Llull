@@ -41,6 +41,8 @@ export interface SitlVehicle {
   /** rev/min at PWM 2000, per rotor. */
   readonly maxRpm: readonly number[];
   readonly drags: readonly BodyDrag[];
+  /** Degrees counter-clockwise from +Y to true north (the document's site context, 0 without one). */
+  readonly northAngleDeg: number;
 }
 
 const REST: FlightScenario['wind'] = { steady: [0, 0, 0], gusts: [] };
@@ -110,6 +112,7 @@ export function compileSitlVehicle(
     initialAngularVelocity: scenario.initialAngularVelocity,
     rotors,
     maxRpm,
+    northAngleDeg: doc.siteContext?.northAngleDeg ?? 0,
     drags: (prepared.compiled?.drags ?? []).filter((drag) => drag.bodyId === bodyId),
   };
 }

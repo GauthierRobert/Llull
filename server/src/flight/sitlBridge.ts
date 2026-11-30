@@ -63,7 +63,8 @@ export function startSitlBridge(session: SitlSession, options: SitlBridgeOptions
     frames++;
     const last = options.maxFrames !== undefined && frames >= options.maxFrames;
     // close only once the last reply has left the socket
-    socket.send(result.reply, remote.port, remote.address, () => {
+    socket.send(result.reply, remote.port, remote.address, (error) => {
+      if (error !== null) lastError = `send failed: ${error.message}`;
       if (last) stop('max-frames');
     });
     if (!last) arm(options.idleTimeoutMs, 'idle');
@@ -72,6 +73,10 @@ export function startSitlBridge(session: SitlSession, options: SitlBridgeOptions
     socket.once('error', reject);
     socket.bind(options.port, options.address ?? '127.0.0.1', () => {
       socket.off('error', reject);
+      socket.on('error', (error) => {
+        lastError = error.message;
+        stop('closed');
+      });
       arm(options.startTimeoutMs, 'start-timeout');
       resolve({ port: socket.address().port, done, close: () => stop('closed') });
     });

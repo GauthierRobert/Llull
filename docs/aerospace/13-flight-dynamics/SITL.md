@@ -5,23 +5,23 @@ ArduPilot sends one servo packet per frame; llull advances the vehicle by one Ar
 
 ## Where the code is
 
-| Piece | File |
-| --- | --- |
-| Wire format (servo packet parse / encode, JSON reply) | `packages/domain-dynamics/src/flight/sitl/ardupilotWire.ts` |
-| Frame conversions (world / body <-> NED / FRD, Euler angles) | `.../sitl/sitlFrames.ts` |
-| Rigid-body RK4 stepper | `.../sitl/rigidBody.ts` |
-| Vehicle from the document, PWM -> rpm, hover PWM | `.../sitl/sitlVehicle.ts` |
-| Lock-step session (PWM in, JSON out) | `.../sitl/sitlSession.ts` |
-| UDP loopback loop (the only socket) | `server/src/flight/sitlBridge.ts` |
-| CLI | `server/src/cli/sitl.ts` (`llull help sitl`) |
+| Piece                                                        | File                                                        |
+| ------------------------------------------------------------ | ----------------------------------------------------------- |
+| Wire format (servo packet parse / encode, JSON reply)        | `packages/domain-dynamics/src/flight/sitl/ardupilotWire.ts` |
+| Frame conversions (world / body <-> NED / FRD, Euler angles) | `.../sitl/sitlFrames.ts`                                    |
+| Rigid-body RK4 stepper                                       | `.../sitl/rigidBody.ts`                                     |
+| Vehicle from the document, PWM -> rpm, hover PWM             | `.../sitl/sitlVehicle.ts`                                   |
+| Lock-step session (PWM in, JSON out)                         | `.../sitl/sitlSession.ts`                                   |
+| UDP loopback loop (the only socket)                          | `server/src/flight/sitlBridge.ts`                           |
+| CLI                                                          | `server/src/cli/sitl.ts` (`llull help sitl`)                |
 
 The session uses the flight laws of `run_flight` (`rotorOutput`, `bodyDragForce`) but its own small RK4 integrator: `PhysicsEngine.simulate`
-runs a whole trace and cannot be stepped one frame at a time, so a MuJoCo-backed lock-step needs an incremental engine port (a core change, not done).
+runs a whole trace and cannot be stepped one frame at a time (decision `docs/decisions/FLT-M6-sitl-lockstep.md`, which also plans the incremental engine port).
 
 ## Conventions (stated once, tested in `tests/unit/flight/sitlArdupilot.test.ts`)
 
-- llull world: +X north, +Y west, +Z up; the vehicle at its modelled pose faces +X. llull body: FLU (x forward, y left, z up).
-- ArduPilot: world NED, body FRD. Both maps are the half-turn about x: `(x, y, z) -> (x, -y, -z)`; a quaternion `(w, x, y, z) -> (w, x, -y, -z)`.
+- llull world: Z up, true north = +Y rotated `siteContext.northAngleDeg` counter-clockwise (default 0: +Y north, +X east); a vehicle modelled along +X faces east at north angle 0 (set the site north angle, or model it along +Y, to have it face north). llull body: FLU (x forward, y left, z up).
+- ArduPilot: world NED, body FRD. Vector: `v -> (v . north, v . east, -v_z)` and body `(x, y, z) -> (x, -y, -z)`; attitude `q_ned = q_W q q_B*` (`q_W` the world map, `q_B` the half-turn about x).
 - Positive roll = right wing down, positive pitch = nose up, positive yaw = clockwise from above. Rotors turning faster on the left side give positive roll,
   on the front side positive pitch, and counter-clockwise rotors faster give positive yaw (their reaction torque turns the body clockwise).
 - `accel_body` is specific force: -g on z (FRD) at rest or in hover. `position` is NED from the start pose.

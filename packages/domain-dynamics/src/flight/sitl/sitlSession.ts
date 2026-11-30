@@ -10,7 +10,7 @@ import { rotateInverse } from '../frames';
 import { bodyDragForce, rotorOutput } from '../rotorLaw';
 import { type BodyState, kinematicsOf, stepBody, type Wrench } from './rigidBody';
 import { encodeJsonState, parseServoPacket, type JsonState, type ServoFrame } from './ardupilotWire';
-import { bodyToFrd, eulerFromNedQuaternion, quaternionToNed, worldToNed } from './sitlFrames';
+import { bodyToFrd, eulerFromNedQuaternion, nedFrame } from './sitlFrames';
 import { rpmOfPwm, type SitlVehicle } from './sitlVehicle';
 
 export interface SitlSessionOptions {
@@ -27,9 +27,6 @@ export interface SitlSessionOptions {
 export interface SitlSession {
   /** Reply for one servo packet, or why the packet is refused (nothing is stepped then). */
   handlePacket(packet: Uint8Array): { readonly reply: string; readonly frameCount: number } | { readonly error: string };
-  state(): BodyState;
-  /** rev/min per rotor, servo output order. */
-  rpm(): readonly number[];
 }
 
 const initialState = (vehicle: SitlVehicle): BodyState => ({
@@ -44,6 +41,7 @@ export function createSitlSession(vehicle: SitlVehicle, options: SitlSessionOpti
   const ground = options.groundAltitudeM === undefined ? vehicle.start[2] : options.groundAltitudeM;
   const tau = options.motorTimeConstantS ?? 0.02;
   const maxSubstep = options.maxSubstepS ?? 0.001;
+  const ned = nedFrame(vehicle.northAngleDeg);
   const body = { massKg: vehicle.massKg, inertia: vehicle.inertia, gravity: vehicle.gravity };
   let state = initialState(vehicle);
   let rpm: number[] = [];
@@ -100,14 +98,14 @@ export function createSitlSession(vehicle: SitlVehicle, options: SitlSessionOpti
   }
 
   function stateOf(): JsonState {
-    const q = quaternionToNed(state.orientation);
+    const q = ned.quaternionToNed(state.orientation);
     const euler = eulerFromNedQuaternion(q);
     return {
       timestamp: time,
       gyro: bodyToFrd(state.bodyRate),
       accelBody: bodyToFrd(rotateInverse(state.orientation, specific)),
-      position: worldToNed(add3(state.position, scale3(vehicle.start, -1))),
-      velocity: worldToNed(state.velocity),
+      position: ned.worldToNed(add3(state.position, scale3(vehicle.start, -1))),
+      velocity: ned.worldToNed(state.velocity),
       attitude:
         attitudeKind === 'euler' ? { kind: 'euler', value: [euler.roll, euler.pitch, euler.yaw] } : { kind: 'quaternion', value: q },
     };
@@ -129,7 +127,5 @@ export function createSitlSession(vehicle: SitlVehicle, options: SitlSessionOpti
       lastReply = encodeJsonState(stateOf());
       return { reply: lastReply, frameCount: frame.frameCount };
     },
-    state: () => state,
-    rpm: () => rpm,
   };
 }

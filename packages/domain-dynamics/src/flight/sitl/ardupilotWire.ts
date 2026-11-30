@@ -56,7 +56,6 @@ export interface JsonState {
   /** m/s, NED. */
   readonly velocity: Vec3;
   readonly attitude: { readonly kind: 'euler'; readonly value: Vec3 } | { readonly kind: 'quaternion'; readonly value: Quaternion };
-  readonly airspeed?: number;
 }
 
 /** The reply datagram: the JSON object framed by newlines, as ArduPilot's parser expects. */
@@ -67,7 +66,6 @@ export function encodeJsonState(state: JsonState): string {
     position: state.position,
     velocity: state.velocity,
     ...(state.attitude.kind === 'euler' ? { attitude: state.attitude.value } : { quaternion: state.attitude.value }),
-    ...(state.airspeed === undefined ? {} : { airspeed: state.airspeed }),
   };
   return `\n${JSON.stringify(body)}\n`;
 }

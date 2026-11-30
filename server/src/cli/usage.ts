@@ -166,7 +166,7 @@ const SITL = `ArduPilot JSON SITL (13 FLT M6): the flight model of --doc as Ardu
   sitl ardupilot [--scenario ID] [--body ID] [--rotors r1,r2,..] [--max-rpm N] [--port 9002] [--ground-z M | --no-ground]
                               [--quaternion] [--frames N] [--idle-s S] [--start-s S]
                               rotors = servo outputs 1..N in the order given (default: rotor ids sorted); PWM 1000..2000 = 0..max rpm;
-                              prints the hover PWM per output. Frames: llull world X north, Y west, Z up; body FLU <-> NED / FRD.
+                              prints the hover PWM per output. Frames: north = +Y rotated by the site north angle, Z up; body FLU <-> NED / FRD.
                               Run ArduPilot with: sim_vehicle.py -v ArduCopter --model JSON  (docs/aerospace/13-flight-dynamics/SITL.md)`;
 
 const TOPICS: Readonly<Record<string, string>> = { native: NATIVE, plm: PLM, vault: PLM, fuzz: FUZZ, sitl: SITL };

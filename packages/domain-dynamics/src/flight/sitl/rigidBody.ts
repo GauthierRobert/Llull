@@ -7,7 +7,7 @@
 import type { BodyKinematics } from '@core/dynamics/physicsEngine';
 import type { Quaternion, Vec3 } from '@core/model/vectors';
 import { invertDense } from '@lib/denseLinalg';
-import { add3, cross3, scale3, sub3 } from '@lib/vec3';
+import { add3, cross3, scale3, sub3, vec3At } from '@lib/vec3';
 import type { Inertia3 } from '../controller';
 import { rotate, rotateInverse } from '../frames';
 
@@ -52,17 +52,14 @@ const quaternionRate = (q: Quaternion, w: Vec3): Quaternion => [
   0.5 * (q[0] * w[2] + q[1] * w[1] - q[2] * w[0]),
 ];
 
+const ZERO: Vec3 = [0, 0, 0];
+
 /** Inverse of the inertia tensor, or null when it is singular. */
 export function inverseInertia(inertia: Inertia3): Inertia3 | null {
   const inverse = invertDense(inertia.map((row) => [...row]));
-  const [a, b, c] = inverse ?? [];
-  return a === undefined || b === undefined || c === undefined
-    ? null
-    : [
-        [a[0] ?? 0, a[1] ?? 0, a[2] ?? 0],
-        [b[0] ?? 0, b[1] ?? 0, b[2] ?? 0],
-        [c[0] ?? 0, c[1] ?? 0, c[2] ?? 0],
-      ];
+  if (inverse === null) return null;
+  const [a = ZERO, b = ZERO, c = ZERO] = inverse.map((row) => vec3At(row, 0));
+  return [a, b, c];
 }
 
 interface Derivative {
@@ -94,10 +91,23 @@ function advance(state: BodyState, d: Derivative, h: number): BodyState {
   return {
     position: add3(state.position, scale3(d.velocity, h)),
     velocity: add3(state.velocity, scale3(d.acceleration, h)),
-    orientation: next,
+    orientation: normalised(next),
     bodyRate: add3(state.bodyRate, scale3(d.bodyAcceleration, h)),
   };
 }
+
+const mean3 = (a: Vec3, b: Vec3, c: Vec3, d: Vec3): Vec3 => [
+  (a[0] + 2 * b[0] + 2 * c[0] + d[0]) / 6,
+  (a[1] + 2 * b[1] + 2 * c[1] + d[1]) / 6,
+  (a[2] + 2 * b[2] + 2 * c[2] + d[2]) / 6,
+];
+
+const mean4 = (a: Quaternion, b: Quaternion, c: Quaternion, d: Quaternion): Quaternion => [
+  (a[0] + 2 * b[0] + 2 * c[0] + d[0]) / 6,
+  (a[1] + 2 * b[1] + 2 * c[1] + d[1]) / 6,
+  (a[2] + 2 * b[2] + 2 * c[2] + d[2]) / 6,
+  (a[3] + 2 * b[3] + 2 * c[3] + d[3]) / 6,
+];
 
 const normalised = (q: Quaternion): Quaternion => {
   const n = Math.hypot(q[0], q[1], q[2], q[3]);
@@ -122,16 +132,14 @@ export function stepBody(
   const k3 = derivative(s3, wrenchAt(s3), body, inverse);
   const s4 = advance(state, k3, h);
   const k4 = derivative(s4, wrenchAt(s4), body, inverse);
-  const mean = <T extends Vec3 | Quaternion>(a: T, b: T, c: T, d: T): number[] =>
-    a.map((_, i) => ((a[i] ?? 0) + 2 * (b[i] ?? 0) + 2 * (c[i] ?? 0) + (d[i] ?? 0)) / 6);
-  const [vx = 0, vy = 0, vz = 0] = mean(k1.velocity, k2.velocity, k3.velocity, k4.velocity);
-  const [ax = 0, ay = 0, az = 0] = mean(k1.acceleration, k2.acceleration, k3.acceleration, k4.acceleration);
-  const [qw = 0, qx = 0, qy = 0, qz = 0] = mean(k1.orientationRate, k2.orientationRate, k3.orientationRate, k4.orientationRate);
-  const [bx = 0, by = 0, bz = 0] = mean(k1.bodyAcceleration, k2.bodyAcceleration, k3.bodyAcceleration, k4.bodyAcceleration);
-  const next = advance(
+  return advance(
     state,
-    { velocity: [vx, vy, vz], acceleration: [ax, ay, az], orientationRate: [qw, qx, qy, qz], bodyAcceleration: [bx, by, bz] },
+    {
+      velocity: mean3(k1.velocity, k2.velocity, k3.velocity, k4.velocity),
+      acceleration: mean3(k1.acceleration, k2.acceleration, k3.acceleration, k4.acceleration),
+      orientationRate: mean4(k1.orientationRate, k2.orientationRate, k3.orientationRate, k4.orientationRate),
+      bodyAcceleration: mean3(k1.bodyAcceleration, k2.bodyAcceleration, k3.bodyAcceleration, k4.bodyAcceleration),
+    },
     h,
   );
-  return { ...next, orientation: normalised(next.orientation) };
 }

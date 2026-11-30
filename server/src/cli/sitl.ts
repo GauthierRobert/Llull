@@ -15,11 +15,19 @@ interface SitlIo {
 
 export class SitlUsageError extends Error {}
 
-function numberFlag(args: ParsedArgv, name: string): number | undefined {
+interface Range {
+  readonly min?: number;
+  readonly max?: number;
+  readonly integer?: boolean;
+}
+
+function numberFlag(args: ParsedArgv, name: string, range: Range = {}): number | undefined {
   const text = stringFlag(args, name);
   if (text === undefined) return undefined;
-  const value = Number(text);
-  if (!Number.isFinite(value)) throw new SitlUsageError(`--${name} needs a number, got '${text}'.`);
+  const value = text.trim() === '' ? Number.NaN : Number(text);
+  const { min = -Infinity, max = Infinity, integer = false } = range;
+  if (!Number.isFinite(value) || value < min || value > max || (integer && !Number.isInteger(value)))
+    throw new SitlUsageError(`--${name} needs ${integer ? 'an integer' : 'a number'} in [${min}, ${max}], got '${text}'.`);
   return value;
 }
 
@@ -32,10 +40,14 @@ export async function sitlCli(args: ParsedArgv, docPath: string, io: SitlIo): Pr
     io.stderr(`llull: ${USAGE}`);
     return 2;
   }
+  const port = numberFlag(args, 'port', { min: 0, max: 65535, integer: true }) ?? 9002;
+  const frames = numberFlag(args, 'frames', { min: 1, integer: true });
+  const idleS = numberFlag(args, 'idle-s', { min: 0 });
+  const startS = numberFlag(args, 'start-s', { min: 0 });
   const scenarioId = stringFlag(args, 'scenario');
   const bodyId = stringFlag(args, 'body');
   const rotors = stringFlag(args, 'rotors');
-  const maxRpm = numberFlag(args, 'max-rpm');
+  const maxRpm = numberFlag(args, 'max-rpm', { min: 1 });
   const vehicleOptions: SitlVehicleOptions = {
     ...(scenarioId === undefined ? {} : { scenarioId }),
     ...(bodyId === undefined ? {} : { bodyId }),
@@ -52,11 +64,8 @@ export async function sitlCli(args: ParsedArgv, docPath: string, io: SitlIo): Pr
     attitude: booleanFlag(args, 'quaternion') ? 'quaternion' : 'euler',
     ...(booleanFlag(args, 'no-ground') ? { groundAltitudeM: null } : groundZ === undefined ? {} : { groundAltitudeM: groundZ }),
   });
-  const frames = numberFlag(args, 'frames');
-  const idleS = numberFlag(args, 'idle-s');
-  const startS = numberFlag(args, 'start-s');
   const bridge = await startSitlBridge(session, {
-    port: numberFlag(args, 'port') ?? 9002,
+    port,
     idleTimeoutMs: (idleS ?? 5) * 1000,
     startTimeoutMs: (startS ?? 120) * 1000,
     ...(frames === undefined ? {} : { maxFrames: frames }),
