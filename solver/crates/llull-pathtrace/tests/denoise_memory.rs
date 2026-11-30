@@ -3,19 +3,22 @@
 #![cfg(target_os = "linux")]
 
 use half::f16;
-use llull_pathtrace::denoise::{denoise, peak_bytes};
+use llull_pathtrace::denoise::{denoise_blocks, peak_bytes};
 use llull_pathtrace::render::{Guides, Image};
 
 fn high_water_bytes() -> u64 {
-    let status = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
+    let status = std::fs::read_to_string("/proc/self/status").expect("/proc/self/status is readable");
     let kib =
         status.lines().find_map(|l| l.strip_prefix("VmHWM:")).and_then(|v| v.trim().trim_end_matches("kB").trim().parse::<u64>().ok());
-    kib.unwrap_or(0) * 1024
+    kib.expect("VmHWM line") * 1024
 }
 
 #[test]
 fn measured_peak_stays_within_the_computed_budget() {
-    let side: usize = std::env::var("LLULL_DENOISE_SIDE").ok().and_then(|v| v.parse().ok()).unwrap_or(1536);
+    let explicit = std::env::var("LLULL_DENOISE_SIDE").ok().and_then(|v| v.parse::<usize>().ok());
+    let side = explicit.unwrap_or(1536);
+    // Small blocks at the small default size, so that whole-image buffers (the old design) would exceed the budget.
+    let block = if explicit.is_some() { 1024 } else { 256 };
     let n = side * side;
     let mut image = Image {
         width: side as u32,
@@ -29,11 +32,11 @@ fn measured_peak_stays_within_the_computed_budget() {
         }),
     };
     let before = high_water_bytes();
-    denoise(&mut image);
+    denoise_blocks(&mut image, block);
     let measured = high_water_bytes();
-    let budget = peak_bytes(side, side);
-    println!("side {side}: VmHWM before {before} after {measured}, computed peak {budget}");
+    let budget = peak_bytes(side, side, block);
+    let input = (n * (6 + 6 + 4 + 4)) as u64;
+    println!("side {side} block {block}: VmHWM before {before} after {measured}, computed peak {budget}");
     assert!(budget < 1 << 30 || side < 4096);
-    // The high-water mark includes the test binary and threads' stacks: allow 64 MiB over the computed figure.
-    assert!(measured <= budget + (64 << 20), "{measured} > {budget}");
+    assert!(measured - before <= budget - input + (16 << 20), "grew {} over the computed {}", measured - before, budget - input);
 }

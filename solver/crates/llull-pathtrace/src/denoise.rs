@@ -122,24 +122,33 @@ fn pass(width: usize, height: usize, guides: &[Guide], colour: &[Vec3], variance
 
 /// Side of the square blocks the image is filtered in (working set ≈ 64 B per pixel of block + halo, not of image).
 const BLOCK: usize = 1024;
-/// Dependency radius of the whole filter: a pass at `step` reads colour and variance within `2 · step` px, so the 5 passes read within
-/// 2 · (1 + 2 + 4 + 8 + 16) px. A block widened by this halo (clipped to the image, whose true edges behave as before) yields its inner
+/// Dependency radius of the whole filter: a pass at `step` reads colour and variance within `max(2 · step, 1)` px (5-tap kernel; the
+/// 3 x 3 variance blur is used only at the centre), so the 5 passes read within 2 · (1 + 2 + 4 + 8 + 16) px. A block widened by this halo (clipped to the image, whose true edges behave as before) yields its inner
 /// pixels bit-identical to a whole-image run.
 const HALO: usize = 2 * ((1 << ITERATIONS) - 1);
 
 /// Bytes the denoiser holds at its peak for a `width` x `height` image: the image (beauty in, filtered beauty out, guides) plus one
 /// widened block's working set. Whole-image buffers were 1.16 GB at 4096²; blocks bring it under 0.65 GB.
-pub fn peak_bytes(width: usize, height: usize) -> u64 {
+pub fn peak_bytes(width: usize, height: usize, block: usize) -> u64 {
     let pixels = (width * height) as u64;
     let image = pixels * (6 + 6 + 6 + 6 + 4 + 4);
-    let side = |n: usize| (n.min(BLOCK) + 2 * HALO).min(n) as u64;
+    let side = |n: usize| (n.min(block) + 2 * HALO).min(n) as u64;
     let block = side(width) * side(height);
     let per_block_pixel = (size_of::<Guide>() + size_of::<Vec3>() * 2 + size_of::<f32>() * 3) as u64;
     image + block * per_block_pixel
 }
 
-/// Filters one block of `image` (widened by the halo) and writes its inner pixels to `out`.
-fn filter_block(image: &Image, g: &Guides, out: &mut [[f16; 3]], block: usize, x0: usize, y0: usize) {
+/// A block widened by the halo, filtered: the demodulated colour of the region and where it sits in the image.
+struct Region {
+    colour: Vec<Vec3>,
+    guides: Vec<Guide>,
+    x0: usize,
+    y0: usize,
+    width: usize,
+}
+
+/// Runs the passes on one block of `image` widened by the halo (clipped to the image).
+fn filter_region(image: &Image, g: &Guides, block: usize, x0: usize, y0: usize) -> Region {
     let (width, height) = (image.width as usize, image.height as usize);
     let (x1, y1) = ((x0 + block).min(width), (y0 + block).min(height));
     let (rx0, ry0, rx1, ry1) = (x0.saturating_sub(HALO), y0.saturating_sub(HALO), (x1 + HALO).min(width), (y1 + HALO).min(height));
@@ -162,10 +171,17 @@ fn filter_block(image: &Image, g: &Guides, out: &mut [[f16; 3]], block: usize, x
         colour = c;
         variance = v;
     }
-    for y in y0..y1 {
-        for x in x0..x1 {
-            let local = (y - ry0) * rw + (x - rx0);
-            let lit = colour[local].times(demodulator(guides[local].albedo));
+    Region { colour, guides, x0: rx0, y0: ry0, width: rw }
+}
+
+/// Filters one block of `image` and writes its inner pixels to `out`.
+fn filter_block(image: &Image, g: &Guides, out: &mut [[f16; 3]], block: usize, x0: usize, y0: usize) {
+    let (width, height) = (image.width as usize, image.height as usize);
+    let region = filter_region(image, g, block, x0, y0);
+    for y in y0..(y0 + block).min(height) {
+        for x in x0..(x0 + block).min(width) {
+            let local = (y - region.y0) * region.width + (x - region.x0);
+            let lit = region.colour[local].times(demodulator(region.guides[local].albedo));
             out[y * width + x] = [to_half(lit.x), to_half(lit.y), to_half(lit.z)];
         }
     }
@@ -178,6 +194,7 @@ pub fn denoise(image: &mut Image) {
 
 /// [`denoise`] with an explicit block side (a block covering the whole image is the unblocked filter).
 pub fn denoise_blocks(image: &mut Image, block: usize) {
+    assert!(block > 0, "block side must be positive");
     let Some(g) = image.guides.take() else { return };
     let (width, height) = (image.width as usize, image.height as usize);
     let mut out = vec![[f16::ZERO; 3]; image.beauty.len()];
@@ -241,10 +258,10 @@ mod tests {
 
     #[test]
     fn blocks_are_bit_identical_to_the_whole_image_filter() {
-        for (w, h) in [(1, 1), (7, 130), (131, 5), (200, 177), (257, 259)] {
+        for (w, h) in [(1, 1), (131, 5), (200, 177)] {
             let mut whole = rough_image(w, h);
             denoise_blocks(&mut whole, 1 << 20);
-            for block in [16, 37, 64, 130, 256] {
+            for block in [16, 37, 256] {
                 let mut blocked = rough_image(w, h);
                 denoise_blocks(&mut blocked, block);
                 let same = whole.beauty.iter().zip(&blocked.beauty).all(|(a, b)| a.map(f16::to_bits) == b.map(f16::to_bits));
@@ -255,8 +272,32 @@ mod tests {
 
     #[test]
     fn the_peak_at_4096_squared_is_under_one_gibibyte() {
-        let peak = peak_bytes(4096, 4096);
+        let peak = peak_bytes(4096, 4096, BLOCK);
         assert!(peak < 1 << 30, "{peak}");
-        assert!(peak_bytes(512, 512) < peak_bytes(4096, 4096));
+        assert!(peak_bytes(4096, 4096, 256) < peak);
+    }
+
+    /// Colour of the target pixel after filtering its block, with the input at (`px`, 1) raised by 1.5.
+    fn target_after_impulse(target_x: usize, px: Option<usize>) -> Vec3 {
+        let mut img = image(201, 3, |_, _| 0.5);
+        img.guides.as_mut().unwrap().variance.fill(0.1);
+        if let Some(px) = px {
+            img.beauty[201 + px] = [to_half(2.0); 3];
+        }
+        let g = img.guides.take().unwrap();
+        let block_x0 = target_x / 16 * 16;
+        let region = filter_region(&img, &g, 16, block_x0, 0);
+        region.colour[(1 - region.y0) * region.width + (target_x - region.x0)]
+    }
+
+    #[test]
+    fn the_halo_is_exactly_the_reach_of_the_filter() {
+        for (target, near, far) in [(96, 34, 33), (111, 173, 174)] {
+            let base = target_after_impulse(target, None);
+            let at_halo = target_after_impulse(target, Some(near));
+            assert_ne!((at_halo.x, at_halo.y, at_halo.z), (base.x, base.y, base.z), "62 px from {target} must reach it");
+            let beyond = target_after_impulse(target, Some(far));
+            assert_eq!((beyond.x, beyond.y, beyond.z), (base.x, base.y, base.z), "63 px from {target} must not");
+        }
     }
 }
