@@ -5,8 +5,8 @@
  */
 
 import { elementAt } from '@lib/elementAt';
-import { type Environment, type Evaluation, bilateralRows, factorize } from './dynamics';
-import { constraintCount, loopJacobian, loopWrenches } from './constraints';
+import { type Environment, type Evaluation, bilateralJacobian, bilateralRows, factorize } from './dynamics';
+import { constraintCount, loopWrenches } from './constraints';
 import { kinematics } from './kinematics';
 import { type V3, ZERO3, add3, cross3, matMul, matVec, projectOntoColumns, scale3, sub3, transpose3 } from './linalg';
 
@@ -28,8 +28,11 @@ export function reactionsOf(env: Environment, q: ArrayLike<number>, qd: ArrayLik
   const { tree, model } = env;
   const kin = kinematics(tree, q, qd, evaluation.qdd);
   const loopRows = constraintCount(env.loops);
-  let lambdaLoops = bilateralRows(env) > 0 ? multipliers(env, q, evaluation).slice(0, loopRows) : [];
-  if (loopRows > 0) lambdaLoops = projectOntoColumns(loopJacobian(tree, env.loops, q), lambdaLoops);
+  // minimum-norm over every bilateral row (a coupling can share a loop's coordinates), then the loop part
+  const lambdaLoops =
+    loopRows > 0
+      ? projectOntoColumns(bilateralJacobian(env, q), multipliers(env, q, evaluation).slice(0, bilateralRows(env))).slice(0, loopRows)
+      : [];
   const constraint = loopWrenches(tree, env.loops, kin, lambdaLoops);
   const demand = tree.bodies.map((body, index) => {
     const k = elementAt(kin.bodies, index);

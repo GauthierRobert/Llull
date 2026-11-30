@@ -4,10 +4,20 @@ import { elementAt } from '@lib/elementAt';
 import { SimulationDivergedError } from '@core/dynamics/physicsEngine';
 import { pow } from '@lib/pow';
 import { at } from './linalg';
+import { ReferenceRefusal } from './tree';
 
 export type Derivative = (t: number, y: readonly number[]) => number[];
 
+/** Work counted over a whole run (shared by every `integrate` call of it): a model that chatters or needs absurd steps is refused, not left running. */
+export interface RunBudget {
+  readonly maxEvents: number;
+  readonly maxSubsteps: number;
+  events: number;
+  substeps: number;
+}
+
 export interface IntegratorOptions {
+  readonly budget?: RunBudget;
   readonly rtol: number;
   readonly atol: number;
   readonly maxSubsteps: number;
@@ -97,11 +107,21 @@ export function integrate(f: Derivative, y: number[], t0: number, t1: number, h0
   };
   for (let count = 0; t < t1 - 1e-15 * Math.max(1, Math.abs(t1)); count++) {
     if (count > options.maxSubsteps) throw new SimulationDivergedError(t);
+    const budget = options.budget;
+    if (budget !== undefined && ++budget.substeps > budget.maxSubsteps)
+      throw new ReferenceRefusal(
+        `the run needs more than ${budget.maxSubsteps} integration substeps (t = ${t.toFixed(6)} s): a stop or coupling too stiff for this model`,
+      );
     const h = Math.min(trial, t1 - t);
     const { next, error } = rkStep(f, t, y, h, options);
     if (!Number.isFinite(error)) throw new SimulationDivergedError(t);
     const ahead = options.mode?.(t + h, next);
     if (options.mode !== undefined && current !== undefined && ahead !== current) {
+      if (budget !== undefined && ++budget.events > budget.maxEvents)
+        throw new ReferenceRefusal(
+          `the run changes contact mode more than ${budget.maxEvents} times (t = ${t.toFixed(6)} s, from mode '${current}'): chattering contact`,
+        );
+      // the landing step below carries the error control; a crossing step is at most 3 resolutions long
       const resolution = EVENT_RESOLUTION * Math.max(1, Math.abs(t));
       const { lo, hi } = bracketEvent(f, t, y, h, current, resolution, { ...options, mode: options.mode });
       if (lo > 2 * resolution) {

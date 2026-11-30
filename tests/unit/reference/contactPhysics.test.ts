@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import type { SimulationModel, SimulationTrace } from '@core/dynamics/physicsEngine';
 import { createReferencePhysics } from '@physics-reference/referencePhysics';
-import { gearedPair, slider, stopPhysics, stoppedPendulum } from './contactFixtures';
+import { gearedPair, slider, stopExit, stopPhysics, stoppedPendulum } from './contactFixtures';
 import { body, joint, model, pendulum } from './modelFixtures';
 
 const engine = createReferencePhysics();
@@ -121,22 +121,8 @@ describe('dry joint friction (stick / slip)', () => {
 describe('end stops', () => {
   const [mass, length, inertia] = [2, 1, 2.05];
   const potential = (a: number): number => mass * 9.81 * length * (1 - Math.cos(a));
-  /**
-   * Closed form of the engaged stop (d'' = -wn² d - 2 sigma d', entry speed v, released when the push-out force K d + B d' reaches zero, as in the
-   * port's one-sided spring-damper): exit depth and exit speed.
-   */
-  function exitOf(stiffness: number, damping: number, v: number): { depth: number; speed: number } {
-    const wn = Math.sqrt(stiffness / inertia);
-    const sigma = damping / (2 * inertia);
-    const wd = Math.sqrt(wn * wn - sigma * sigma);
-    const t = Math.atan2(-2 * sigma * wd, wn * wn - 2 * sigma * sigma) / wd;
-    const wrapped = t < 0 ? t + Math.PI / wd : t;
-    const decay = Math.exp(-sigma * wrapped);
-    return {
-      depth: (v / wd) * decay * Math.sin(wd * wrapped),
-      speed: -v * decay * (Math.cos(wd * wrapped) - (sigma / wd) * Math.sin(wd * wrapped)),
-    };
-  }
+  const exitOf = (stiffness: number, damping: number, v: number): { depth: number; speed: number } =>
+    stopExit(stiffness, damping, inertia, v);
   const analyticApex = (stiffness: number, damping: number, speed: number, max: number): number => {
     const entry = Math.sqrt((2 * (0.5 * inertia * speed * speed - potential(max))) / inertia);
     const out = exitOf(stiffness, damping, entry);

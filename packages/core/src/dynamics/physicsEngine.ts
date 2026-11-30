@@ -108,7 +108,11 @@ export interface JointPhysicsBlock {
   readonly needsLoad: boolean;
   /** Level N·m or N of each friction joint for the step, from the start-of-step state and the observation of the last forward pass. */
   frictionLevel(state: SimulationState, observed: FrictionObservation): Float64Array;
-  /** End stops: a one-sided spring-damper at each of `min`, `max` (joint coordinate from the start pose). */
+  /**
+   * End stops: a one-sided spring-damper at each of `min`, `max` (joint coordinate from the start pose). The stop acts at acceleration level
+   * (stiffness / damping divided by `effectiveInertia`): inside it the joint obeys d̈ = −(K d + B ḋ) / I_eff whatever else loads it (MuJoCo, solimplimit
+   * 0.9999, keeps 1e-4 of the free acceleration), so the penetration is dynamic only, never a static load / K.
+   */
   readonly limits: readonly {
     readonly joint: string;
     readonly min: number;

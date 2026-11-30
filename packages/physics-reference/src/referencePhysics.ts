@@ -27,7 +27,7 @@ import {
   springStates,
   stateOf,
 } from './dynamics';
-import { MAX_SUBSTEPS, integrate } from './dormandPrince';
+import { MAX_SUBSTEPS, type RunBudget, integrate } from './dormandPrince';
 import { type Kin, kinematics } from './kinematics';
 import { type V3, ZERO3, at, add3, dot3, matMul, matVec, quaternionOf, transpose3 } from './linalg';
 import type { Reactions } from './reactions';
@@ -117,6 +117,7 @@ function runReference(model: SimulationModel, options: SimulationOptions): Simul
   // a model with held actuator forces or scheduled servos advances one physics step at a time; otherwise a whole sample interval at once
   const chunkSteps = block !== undefined || model.servos.length > 0 ? 1 : wantReactions ? reactionChunk(stride) : stride;
   const dt = options.timestep;
+  const budget: RunBudget = { maxEvents: 64 * steps + 64, maxSubsteps: 200 * steps + 2_000, events: 0, substeps: 0 };
 
   const trace: SimulationTrace = {
     times: [],
@@ -244,6 +245,7 @@ function runReference(model: SimulationModel, options: SimulationOptions): Simul
         rtol: RTOL,
         atol: ATOL,
         maxSubsteps: MAX_SUBSTEPS,
+        budget,
         ...(hasContacts
           ? {
               mode: (t: number, state: readonly number[]): string => {

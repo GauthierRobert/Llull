@@ -212,6 +212,12 @@ export interface Factor {
 /** Rows of the bilateral constraints: every loop equation, then every transmission coupling. */
 export const bilateralRows = (env: Environment): number => constraintCount(env.loops) + env.couplings.length;
 
+/** Jacobian of every bilateral row at q: the loop equations, then the couplings. */
+export const bilateralJacobian = (env: Environment, q: ArrayLike<number>): number[][] => [
+  ...(env.loops.length > 0 ? loopJacobian(env.tree, env.loops, q) : []),
+  ...couplingRows(env),
+];
+
 const couplingRows = (env: Environment): number[][] =>
   env.couplings.map((coupling) => {
     const row = zeros(env.tree.coordinates.length);
@@ -226,7 +232,7 @@ function factorization(env: Environment, q: ArrayLike<number>): (extra?: readonl
   const l = cholesky(mass);
   if (l === null) throw new ReferenceRefusal('the mass matrix is not positive definite (a moving body without mass or inertia)');
   const n = mass.length;
-  const base = [...(env.loops.length > 0 ? loopJacobian(env.tree, env.loops, q) : []), ...couplingRows(env)];
+  const base = bilateralJacobian(env, q);
   return (extra = []) => {
     const g = [...base, ...extra];
     if (g.length === 0) {

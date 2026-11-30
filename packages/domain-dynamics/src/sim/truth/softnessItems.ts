@@ -37,7 +37,10 @@ function travelOf(dynamics: DynamicsModel, key: string): number | null {
   return null;
 }
 
-/** DRV_STOP_PENETRATION per end stop / backlash row of the run: peak penetration against its travel or gap. */
+/**
+ * DRV_STOP_PENETRATION per end stop / backlash row of the run: peak penetration against its travel or gap. A stop acts at acceleration level
+ * (the port's `limits`): the penetration is the impact dynamics only, a resting load does not add a static m g / K.
+ */
 export function stopPenetrationItems(run: RunData, dynamics: DynamicsModel): ReviewItem[] {
   return Object.entries(run.stops ?? {}).flatMap(([key, stop]): ReviewItem[] => {
     const travel = travelOf(dynamics, key);

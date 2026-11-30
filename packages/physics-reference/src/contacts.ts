@@ -1,7 +1,8 @@
 /**
  * The unilateral and stick / slip part of the dynamics: which end stops are engaged and which friction axes stick, found by an active-set
  * iteration on the multipliers of the same constraint solve the loops use.
- * - End stop (MuJoCo's direct soft limit, impedance ≈ 1): while the depth d is positive the row is held to d̈ = −K d − B ḋ (K, B per unit
+ * - End stop (MuJoCo's direct soft limit): the row acts at acceleration level, so it also cancels the load on the joint (MuJoCo's impedance 0.9999
+ *   leaves 1e-4 of the free acceleration; here 0) and the penetration is dynamic only, never a static m g / K. While the depth d is positive the row is held to d̈ = −K d − B ḋ (K, B per unit
  *   inertia); it stays engaged while its multiplier pushes out (λ ≥ 0), and drops out when it would pull.
  * - Dry friction level F: a joint slower than STICK_SPEED sticks (row q̈ = 0) while the force that holds it is within F; above F, or when
  *   it moves, it slips with the force −F · sign(velocity) (at rest: against the direction the joint would accelerate).
@@ -24,6 +25,8 @@ interface ContactElements {
 
 /** Joint speed (rad/s or m/s) below which a friction axis can stick. */
 const STICK_SPEED = 1e-10;
+/** m/s² (rad/s²): an axis whose solved acceleration exceeds this is not held by its stick row. */
+const STICK_DRIFT = 1e-6;
 /** An end stop engages this far (rad or m) before its bound, so a joint resting on a stop stays engaged instead of chattering at rounding level. */
 const STOP_MARGIN = 1e-12;
 
@@ -70,7 +73,8 @@ export function solveContacts(
     const speed = at(qd, axis.coordinate);
     return Math.abs(speed) > STICK_SPEED ? Math.sign(speed) : 0;
   });
-  const limit = 2 * (env.stops.length + env.frictions.length) + 2;
+  const limit = 4 * (env.stops.length + env.frictions.length) + 4;
+  const readded = new Set<number>();
   let last: ContactSolution | null = null;
   for (let pass = 0; pass < limit; pass++) {
     const extraRows: number[][] = [];
@@ -103,10 +107,28 @@ export function solveContacts(
     }
     for (const [i, row] of frictionRow) {
       const hold = at(lambda, offset + row);
-      if (Math.abs(hold) > elementAt(env.frictions, i).level) {
+      const axis = elementAt(env.frictions, i);
+      const drift = at(qdd, axis.coordinate);
+      // a stick row the solve dropped as dependent (an engaged stop or a stuck partner owns the coordinate) holds nothing: |drift| > 0
+      if (Math.abs(drift) > STICK_DRIFT) {
+        friction[i] = Math.sign(drift);
+        changed = true;
+      } else if (Math.abs(hold) > axis.level) {
         friction[i] = Math.sign(hold);
         changed = true;
       }
+    }
+    if (!changed) {
+      // complementarity: a stop that dropped out must not be pushed deeper than its law asks; re-engage it once if it is
+      env.stops.forEach((stop, i) => {
+        if (engaged[i] || at(depth, i) <= 0 || readded.has(i)) return;
+        const reference = -(stop.stiffness * at(depth, i) + stop.damping * at(rate, i));
+        if (stop.side * at(qdd, stop.coordinate) < reference - STICK_DRIFT) {
+          engaged[i] = true;
+          readded.add(i);
+          changed = true;
+        }
+      });
     }
     last = {
       qdd,

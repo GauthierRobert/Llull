@@ -91,3 +91,20 @@ export function stoppedPendulum(over: {
   );
   return { ...base, jointPhysics: stopPhysics([{ joint: 'hinge', min: -10, max, stiffness, damping, effectiveInertia: inertiaAbout }]) };
 }
+
+/**
+ * Closed form of an engaged stop of inertia `inertia` (d'' = -wn² d - 2 sigma d', entry speed v), released when the push-out force K d + B d'
+ * reaches zero (the port's one-sided spring-damper): depth and speed at the exit.
+ */
+export function stopExit(stiffness: number, damping: number, inertia: number, v: number): { depth: number; speed: number } {
+  const wn = Math.sqrt(stiffness / inertia);
+  const sigma = damping / (2 * inertia);
+  const wd = Math.sqrt(wn * wn - sigma * sigma);
+  const t = Math.atan2(-2 * sigma * wd, wn * wn - 2 * sigma * sigma) / wd;
+  const wrapped = t < 0 ? t + Math.PI / wd : t;
+  const decay = Math.exp(-sigma * wrapped);
+  return {
+    depth: (v / wd) * decay * Math.sin(wd * wrapped),
+    speed: -v * decay * (Math.cos(wd * wrapped) - (sigma / wd) * Math.sin(wd * wrapped)),
+  };
+}
