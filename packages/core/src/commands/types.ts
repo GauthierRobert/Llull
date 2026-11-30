@@ -13,6 +13,7 @@ import type { MeshProcessingEngine } from '../geometry/mesh/engineTypes';
 import type { FieldEngine } from '../geometry/field/engineTypes';
 import type { SurfaceAnalysisEngine } from '../geometry/surfaceAnalysis/types';
 import type { FeArtifactPort, HumanSignaturePort } from '../model/analysis';
+import type { BenchmarkReportPort } from '../model/benchmarkReport';
 import type { CfdResultPort } from '../model/cfdResult';
 import type { MaterialLibrary } from '../model/materialLibrary';
 import type { RasterPort } from '../model/raster';
@@ -298,6 +299,8 @@ export interface ExecutionContext {
   readonly feaArtifacts?: FeArtifactPort | null;
   /** Read-only CFD result store (host-provided, 12 CFD); null/absent = `record_cfd_results` refuses with CFD_RESULT_MISSING. */
   readonly cfdResults?: CfdResultPort | null;
+  /** Latest benchmark report of the solver in use (host-provided, PHY-00 FR-VNV-09); null/absent = `check_verification` reports no benchmark item. */
+  readonly benchmarks?: BenchmarkReportPort | null;
   /** The signature port (verification of human signatures, Ed25519; 05/08/09); null/absent = human-gate commands refuse. */
   readonly humanSignature?: HumanSignaturePort | null;
   /** The local vault's content-addressed objects (externalized release snapshots); null/absent = no vault. */
