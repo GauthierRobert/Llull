@@ -1,18 +1,20 @@
 /** Software-in-the-loop set-up of a flight vehicle (13 FLT M6): sitl_bridge validates and reports the configuration the host bridge runs. */
 
 import { defineCommand, z } from '@core/commands/schema';
-import { codedRejection, failer, report } from '@core/commands/noop';
+import { failer, report } from '@core/commands/noop';
 import { isCalm } from '../flight/wind';
 import { DEFAULT_GROUND_FRICTION, DEFAULT_ROLLING_RESISTANCE } from '../flight/sitl/groundContact';
 import { compileSitlVehicle, hoverPwm, type SitlVehicleOptions } from '../flight/sitl/sitlVehicle';
 
 /** Default UDP port of ArduPilot's JSON physics backend (the SITL sends to it). */
 const ARDUPILOT_JSON_PORT = 9002;
+/** Default TCP port of PX4's simulator link (`simulator_mavlink -c 4560`: PX4 connects to it). */
+const PX4_PORT = 4560;
 
 /**
  * @affects nothing — read-only; data { autopilot, port, command, body, massKg, rotors[], hoverPwm[], battery[], wind, ground }
- * @invariant deterministic; the vehicle is the one the host bridge (`llull sitl ardupilot`) flies: same compile (null kernel, as the host bridge: mesh mass properties), same hover trim; opens no socket
- * @failure unknown scenario / body / rotor, no rotors, no maximum rotor speed, singular inertia -> no-op with the reason; `px4` -> FLT_SITL_TOOL_MISSING (not built)
+ * @invariant deterministic; the vehicle is the one the host bridge (`llull sitl ardupilot` / `llull sitl px4`) flies: same compile (null kernel, as the host bridge: mesh mass properties), same hover trim; opens no socket
+ * @failure unknown scenario / body / rotor, no rotors, no maximum rotor speed, singular inertia -> no-op with the reason
  */
 export const sitlBridgeCommand = defineCommand({
   name: 'sitl_bridge',
@@ -21,13 +23,21 @@ export const sitlBridgeCommand = defineCommand({
     'Validate and report the software-in-the-loop set-up of the flight vehicle (13 FLT, FR-FLT-11): which body and rotors ArduPilot would drive as servo outputs 1..N, ' +
     'the maximum rotor speed behind PWM 2000, the hover PWM per output, whether the battery / powertrain sag, the scenario wind and the ground are modelled, and the CLI line that runs it. ' +
     'It opens no socket and records nothing (the transport is a host process, never a command side effect): run the printed `llull sitl ardupilot` line, then ' +
-    'sim_vehicle.py -v ArduCopter --model JSON. Only `ardupilot_json` is built; `px4` is refused with FLT_SITL_TOOL_MISSING. ' +
+    'sim_vehicle.py -v ArduCopter --model JSON (ardupilot_json: UDP) or start PX4 SITL with its simulator link on that TCP port (px4: MAVLink HIL lock-step, motor outputs 0..1 = PWM 1000..2000; hover output = (hoverPwm - 1000) / 1000). ' +
     'data: autopilot, port, command, body, massKg, rotors[] { output, id, maxRpm, hoverPwm }, battery[] { powertrain, battery, rotorIds }, wind { calm, steadyWorld, gusts, turbulence }, ground { friction, rolling } (defaults of the bridge, flags override). Mass properties come from the mesh (no kernel), exactly as `llull sitl ardupilot` flies.',
   params: z.object({
     autopilot: z
       .enum(['ardupilot_json', 'px4'])
-      .describe('Autopilot link: ArduPilot JSON backend (UDP, built) or PX4 lock-step (not built).'),
-    port: z.number().int().min(1).max(65535).optional().describe(`UDP port the bridge listens on. Default ${ARDUPILOT_JSON_PORT}.`),
+      .describe('Autopilot link: ArduPilot JSON backend (UDP) or PX4 MAVLink HIL lock-step (TCP; PX4 connects to the bridge).'),
+    port: z
+      .number()
+      .int()
+      .min(1)
+      .max(65535)
+      .optional()
+      .describe(
+        `Port the bridge listens on (UDP for ardupilot_json, TCP for px4). Default ${ARDUPILOT_JSON_PORT} (ardupilot_json) or ${PX4_PORT} (px4).`,
+      ),
     scenario: z
       .string()
       .optional()
@@ -44,14 +54,6 @@ export const sitlBridgeCommand = defineCommand({
       .describe('rev/min at PWM 2000. Default: the flight controller maxRpm, else the rotor rpm.'),
   }),
   run: (doc, params): ReturnType<typeof report> => {
-    if (params.autopilot === 'px4')
-      return codedRejection(
-        doc,
-        'sitl_bridge',
-        'FLT_SITL_TOOL_MISSING',
-        'the PX4 SITL bridge is not built (only ardupilot_json is)',
-        'Use autopilot ardupilot_json; PX4 lock-step is the second half of FLT-M6.',
-      );
     const options: SitlVehicleOptions = {
       ...(params.scenario === undefined ? {} : { scenarioId: params.scenario }),
       ...(params.body === undefined ? {} : { bodyId: params.body }),
@@ -61,7 +63,7 @@ export const sitlBridgeCommand = defineCommand({
     const vehicle = compileSitlVehicle(doc, options, null);
     if ('error' in vehicle) return failer(doc, 'sitl_bridge')(vehicle.error);
     const trim = hoverPwm(vehicle);
-    const port = params.port ?? ARDUPILOT_JSON_PORT;
+    const port = params.port ?? (params.autopilot === 'px4' ? PX4_PORT : ARDUPILOT_JSON_PORT);
     const flags = [
       ...(params.scenario === undefined ? [] : [`--scenario ${params.scenario}`]),
       ...(params.body === undefined ? [] : [`--body ${params.body}`]),
@@ -69,7 +71,7 @@ export const sitlBridgeCommand = defineCommand({
       ...(params.maxRpm === undefined ? [] : [`--max-rpm ${params.maxRpm}`]),
       `--port ${port}`,
     ];
-    const command = `llull sitl ardupilot --doc <file> ${flags.join(' ')}`;
+    const command = `llull sitl ${params.autopilot === 'px4' ? 'px4' : 'ardupilot'} --doc <file> ${flags.join(' ')}`;
     const { turbulence } = vehicle.wind;
     const data = {
       autopilot: params.autopilot,
