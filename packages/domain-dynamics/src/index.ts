@@ -7,3 +7,7 @@ export { dynamicsPlugin } from './plugin';
 export { type LoadLayer, bodyCentres, dynamicsLoads, type LoadItem, LOAD_LAYERS, formatQuantity } from './sim/dynamicsLoads';
 export { type SimulationData } from './sim/simulationReport';
 export { reactionsOf, type ReactionsView } from './sim/reactionsView';
+
+// torque-speed limit lines of a datasheet motor (Drives panel chart)
+export { torqueSpeedEnvelope } from './sim/actuators/envelope';
+export { type XySeries } from './sim/driveCharts';

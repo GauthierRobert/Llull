@@ -1,11 +1,12 @@
 /** The drive quantities of plot_simulation (PHY-23 DRV-M3): motor current / voltage / winding temperature panels, the operating-point chart and the ledger bars. */
 
+import { appendAll } from '@lib/appendAll';
 import type { DynamicsModel } from '@core/model/dynamics';
 import type { PlotPanel } from '@lib/timeSeriesSvg';
 import { isDatasheetMotor, thermalOf } from '../sim/actuators/machine';
 import { windingTemperatureSeries } from '../sim/actuators/thermal';
 import { barChart, xyChart, type Chart, type XySeries } from '../sim/driveCharts';
-import { inductionCurve, pmsmCurve, stepperCurve } from '../sim/actuators/curves';
+import { torqueSpeedEnvelope } from '../sim/actuators/envelope';
 import type { RunData } from '../sim/runData';
 
 export const DRIVE_PANEL_QUANTITIES = ['motor_current', 'motor_voltage', 'winding_temperature'] as const;
@@ -78,24 +79,8 @@ export function driveChart(
   for (const [id, drive] of motors) {
     const motor = dynamics.motors[id];
     if (drive.series === undefined || motor === undefined || !isDatasheetMotor(motor)) continue;
-    if (motor.kind !== 'dc') {
-      series.push({ label: `${id} operating points`, xs: drive.series.shaftSpeedRpm, ys: drive.series.shaftTorqueNm, style: 'dots' });
-      series.push(
-        motor.kind === 'pmsm' ? pmsmCurve(motor, id) : motor.kind === 'stepper' ? stepperCurve(motor, id) : inductionCurve(motor, id),
-      );
-      continue;
-    }
     series.push({ label: `${id} operating points`, xs: drive.series.shaftSpeedRpm, ys: drive.series.shaftTorqueNm, style: 'dots' });
-    const sheet = motor.datasheet;
-    const noLoadRpm = (sheet.nominalVoltageV / sheet.torqueConstantNmPerA) * (30 / Math.PI);
-    const stall = (sheet.torqueConstantNmPerA * sheet.nominalVoltageV) / sheet.terminalResistanceOhm;
-    series.push({ label: `${id} torque-speed line (U nominal)`, xs: [0, noLoadRpm], ys: [stall, 0], style: 'line' });
-    const peak = sheet.peakCurrentA === undefined ? stall : sheet.torqueConstantNmPerA * sheet.peakCurrentA;
-    series.push({ label: `${id} peak torque`, xs: [0, noLoadRpm], ys: [peak, peak], style: 'line' });
-    if (sheet.nominalCurrentA !== undefined) {
-      const continuous = sheet.torqueConstantNmPerA * sheet.nominalCurrentA;
-      series.push({ label: `${id} continuous torque`, xs: [0, noLoadRpm], ys: [continuous, continuous], style: 'line' });
-    }
+    appendAll(series, torqueSpeedEnvelope(motor));
   }
   return series.length === 0 ? null : xyChart('Operating points', 'shaft speed (rpm)', 'shaft torque (N·m)', series, width);
 }
