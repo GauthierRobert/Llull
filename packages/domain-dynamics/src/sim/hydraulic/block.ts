@@ -9,7 +9,7 @@ import { compileProfile, isProfileRefusal, profileUnitScale, type CompiledProfil
 import type { HydraulicCylinder } from '@core/model/hydraulics';
 import type { DynamicsModel } from '@core/model/dynamics';
 import { elementAt } from '@lib/elementAt';
-import { stepChamber } from './chamber';
+import { HYD_CAVITATION_FLOOR, stepChamber } from './chamber';
 
 export const HYD_AUX = {
   pressure: 0,
@@ -203,7 +203,8 @@ export function buildHydraulics(dynamics: DynamicsModel, context: HydraulicConte
         aux[at + HYD_AUX.volume] = volume;
         aux[at + HYD_AUX.opening] = opening;
         aux[at + HYD_AUX.extension] = extension;
-        aux[at + HYD_AUX.cavitated] = elementAt(aux, at + HYD_AUX.cavitated) + (step.cavitated ? 1 : 0);
+        aux[at + HYD_AUX.cavitated] =
+          elementAt(aux, at + HYD_AUX.cavitated) + (step.cavitated && step.voidM3 > HYD_CAVITATION_FLOOR * volume ? 1 : 0);
         aux[at + HYD_AUX.speed] = rate;
         aux[at + HYD_AUX.void] = step.voidM3;
         aux[at + HYD_AUX.maxPressure] = Math.max(elementAt(aux, at + HYD_AUX.maxPressure), step.pressurePa);

@@ -33,8 +33,10 @@ export interface Stop {
 export interface FrictionAxis {
   readonly joint: string;
   readonly coordinate: number;
-  /** N·m or N. */
-  readonly level: number;
+  /** Constant dry friction of the joint, N·m or N: the level of the axis unless a run supplies per-step levels. */
+  readonly base: number;
+  /** Index in `jointPhysics.frictionJoints` whose per-step level is added to `base`, -1 for a constant axis. */
+  readonly dynamicIndex: number;
 }
 
 function coordinateOf(tree: Tree, joint: string, owner: string): number {
@@ -73,5 +75,12 @@ export function compileStops(model: SimulationModel, tree: Tree): Stop[] {
   });
 }
 
-export const compileFrictions = (tree: Tree): FrictionAxis[] =>
-  tree.coordinates.flatMap((c, coordinate) => (c.friction > 0 ? [{ joint: c.jointId, coordinate, level: c.friction }] : []));
+/** An axis per joint with constant dry friction or a state-dependent friction level (`jointPhysics.frictionJoints`). */
+export function compileFrictions(model: SimulationModel, tree: Tree): FrictionAxis[] {
+  const dynamic = model.jointPhysics?.frictionJoints ?? [];
+  dynamic.forEach((joint) => coordinateOf(tree, joint, 'a friction level'));
+  return tree.coordinates.flatMap((c, coordinate) => {
+    const dynamicIndex = dynamic.indexOf(c.jointId);
+    return c.friction > 0 || dynamicIndex >= 0 ? [{ joint: c.jointId, coordinate, base: c.friction, dynamicIndex }] : [];
+  });
+}

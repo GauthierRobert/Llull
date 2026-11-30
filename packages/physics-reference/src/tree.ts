@@ -66,13 +66,13 @@ function unitAxis(axis: V3, jointId: string): V3 {
   return [axis[0] / length, axis[1] / length, axis[2] / length];
 }
 
-/** @throws ReferenceRefusal for free bodies, lossy or backlashed transmissions and state-dependent friction levels, which this engine does not model. */
+/** @throws ReferenceRefusal for free bodies, lossy or backlashed transmissions and load-dependent friction levels, which this engine does not model. */
 export function compileTree(model: SimulationModel): Tree {
   if (model.transmissions.some((coupling) => coupling.efficiency !== undefined || coupling.backlash !== undefined))
     throw new ReferenceRefusal('transmission losses (efficiency) and backlash are not modelled (only rigid ratio couplings)');
-  if ((model.jointPhysics?.frictionJoints.length ?? 0) > 0)
+  if (model.jointPhysics?.needsLoad === true)
     throw new ReferenceRefusal(
-      'state-dependent friction levels (friction models of joint physics) are not modelled; constant dry friction is',
+      'friction levels that read the joint load (radial load, bending moment) are not modelled; load-free levels are',
     );
   const indexOf = new Map<string, number>();
   const bodies: TreeBody[] = [];

@@ -6,9 +6,22 @@
  * Energy of the step, J: supply ps Q dt = orifice loss (ps - q) Q dt + compression q (Q dt - dV) + work q dV; the compression term equals V (p1² - p0²) / (2 beta).
  * Cavitation: the oil column cannot pull. When the solved pressure falls below tank (or a void is still open) the pressure is held at 0, the flow is the
  * orifice's own (c sqrt(ps - q), no oil is created) and the volume the piston opened that the oil could not fill grows a void:
- * void1 = void0 + dV - Q dt - V p0 / beta; the pressure stays 0 until the void is refilled, the surplus then compresses the oil. Mass: Q dt = dV + V (p1 - p0) / beta + (void1 - void0).
- * The compression entry of a step is what is left of the supply after the loss and the piston work (equal to q V (p1 - p0) / beta when no void is involved).
+ * void1 = void0 + dV - Q dt - V p0 / beta; the pressure stays 0 until the void is refilled, the surplus then compresses the oil. Mass: Q dt = dV + V (p1 - p0) / beta - (void1 - void0).
+ * A void still open is extra volume to fill: the closed-form step above runs with the rate dV/dt + void0/dt, so the step that refills it (p1 >= 0) is solved implicitly at its own
+ * midpoint (p0 + p1) / 2, not at p0 / 2; only a step that ends at tank pressure with the void still open uses the orifice flow at p0 / 2.
+ * Onset step (the pressure reaches tank at tau <= dt, then a void grows): the pressure falls linearly p0 -> 0 over tau = min(dt, V p0 / (beta (dV/dt + void0/dt - Q))) and is 0 after, so the
+ * energy-consistent mean pressure of the step is pbar = p0 tau / (2 dt); the piston force, the work and Q (c sqrt(ps - pbar); pbar solved by 60 bisections) use it, and the
+ * books close exactly there (no energy is created by the void).
+ * Energy books: the compression entry is the compression work of the chamber law V p dp / beta at the midpoint volume, V (p1² - p0²) / (2 beta) (it does not telescope when V changes).
+ * What is left of the supply after the loss, the piston work and the compression is the cavity loss, booked with the orifice loss so the ledger closes: zero without a void and at
+ * onset, and mid · void0 >= 0 at the step that refills a void (the collapse of the void against the rising pressure).
  */
+
+/** Bisections of the onset mean pressure on [0, p0 / 2] (the mean pressure depends on the flow, which depends on it): 2^-60 of the bracket, below rounding. */
+const ONSET_BISECTIONS = 60;
+
+/** A void below this fraction of the chamber volume is rounding, not cavitation: it does not count as a cavitated step (HYD_CAVITATION). */
+export const HYD_CAVITATION_FLOOR = 1e-9;
 
 export interface ChamberStepInput {
   /** Chamber pressure at the start of the step, Pa gauge. */
@@ -52,28 +65,44 @@ function signedRoot(a: number, r: number): number {
 export function stepChamber(input: ChamberStepInput): ChamberStep {
   const { pressurePa: p0, supplyPa, flowCoefficient, bulkModulusPa, volumeM3, volumeRateM3s, voidM3, dt } = input;
   const k = (bulkModulusPa * dt) / volumeM3;
-  const u = signedRoot((k * flowCoefficient) / 2, supplyPa - p0 + (k * volumeRateM3s) / 2);
+  const u = signedRoot((k * flowCoefficient) / 2, supplyPa - p0 + (k * (volumeRateM3s + voidM3 / dt)) / 2);
   const solvedMid = supplyPa - u * Math.abs(u);
   const solvedEnd = 2 * solvedMid - p0;
-  const cavitating = voidM3 > 0 || solvedEnd < 0;
+  const cavitating = solvedEnd < 0;
   if (!cavitating)
     return finish(input, { pressurePa: solvedEnd, midPressurePa: solvedMid, flowM3s: flowCoefficient * u, cavitated: false, voidM3: 0 });
-  // orifice-limited flow at the midpoint pressure of a chamber falling to tank
-  const mid = p0 / 2;
-  const drop = supplyPa - mid;
-  const flowM3s = flowCoefficient * Math.sign(drop) * Math.sqrt(Math.abs(drop));
+  const rate = volumeRateM3s + voidM3 / dt;
+  const flowAt = (mid: number): number => {
+    const drop = supplyPa - mid;
+    return flowCoefficient * Math.sign(drop) * Math.sqrt(Math.abs(drop));
+  };
+  // mid solves f(mid) = mid (rate - Q(mid)) - V p0² / (2 beta dt) = 0 (pbar = p0 tau / 2 dt with tau V p0 / (beta (rate - Q))): f is increasing where the fill is positive,
+  // f(0) < 0, so a fixed bisection on [0, p0 / 2] is exact and deterministic; f(p0 / 2) <= 0 means the pressure does not reach tank within the step (tau = dt, mid = p0 / 2)
+  const target = (volumeM3 * p0 * p0) / (2 * bulkModulusPa * dt);
+  const f = (mid: number): number => mid * (rate - flowAt(mid)) - target;
+  let [low, high] = [0, p0 / 2];
+  if (p0 <= 0) high = 0;
+  else if (f(high) > 0)
+    for (let pass = 0; pass < ONSET_BISECTIONS; pass++) {
+      const middle = (low + high) / 2;
+      if (f(middle) > 0) high = middle;
+      else low = middle;
+    }
+  const mid = p0 <= 0 || f(p0 / 2) <= 0 ? high : (low + high) / 2;
+  const flowM3s = flowAt(mid);
   const open = voidM3 + volumeRateM3s * dt - flowM3s * dt - (volumeM3 * p0) / bulkModulusPa;
-  const pressurePa = open > 0 ? 0 : (-open * bulkModulusPa) / volumeM3;
-  return finish(input, { pressurePa, midPressurePa: (p0 + pressurePa) / 2, flowM3s, cavitated: true, voidM3: Math.max(0, open) });
+  return finish(input, { pressurePa: 0, midPressurePa: mid, flowM3s, cavitated: true, voidM3: Math.max(0, open) });
 }
 
 type Solved = Pick<ChamberStep, 'pressurePa' | 'midPressurePa' | 'flowM3s' | 'cavitated' | 'voidM3'>;
 
-/** The step with its energy books: supply, orifice loss, piston work and the remainder as compression. */
+/** The step with its energy books: supply, orifice (+ cavity) loss, piston work and the compression work. */
 function finish(input: ChamberStepInput, solved: Solved): ChamberStep {
-  const { supplyPa, volumeRateM3s, dt } = input;
+  const { pressurePa: p0, supplyPa, volumeRateM3s, volumeM3, bulkModulusPa, dt } = input;
   const supplyJ = supplyPa * solved.flowM3s * dt;
-  const orificeLossJ = (supplyPa - solved.midPressurePa) * solved.flowM3s * dt;
   const workJ = solved.midPressurePa * volumeRateM3s * dt;
-  return { ...solved, supplyJ, orificeLossJ, workJ, compressionJ: supplyJ - orificeLossJ - workJ };
+  const compressionJ = (volumeM3 * (solved.pressurePa * solved.pressurePa - p0 * p0)) / (2 * bulkModulusPa);
+  const orificeJ = (supplyPa - solved.midPressurePa) * solved.flowM3s * dt;
+  const cavityJ = supplyJ - orificeJ - workJ - compressionJ;
+  return { ...solved, supplyJ, orificeLossJ: orificeJ + cavityJ, workJ, compressionJ };
 }

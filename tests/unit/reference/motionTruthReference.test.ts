@@ -57,7 +57,7 @@ describe('the cross-check on documents (VC-DRV-31)', () => {
     const truth = truthOf(servoSizingDoc({ grade: 'B' }), { duration: 0.2, engines: ['reference'], outputs: ['j_load.finalPosition'] });
     const item = crossCheck(truth);
     expect(item.status).toBe('not_run');
-    expect(item.note).toMatch(/reference engine: (transmission losses|state-dependent friction|body '.*free)/);
+    expect(item.note).toMatch(/reference engine: (transmission losses|friction levels|body '.*free)/);
     expect(truth.verdict).toBe('plausible');
   });
 

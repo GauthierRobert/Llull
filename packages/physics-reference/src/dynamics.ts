@@ -31,6 +31,8 @@ export interface Controls {
   readonly bodyMoment: ReadonlyMap<number, V3>;
   /** Per servo: the set-point at this instant and the gains in force. */
   readonly servos: readonly { readonly setpoint: number; readonly stiffness: number; readonly damping: number }[];
+  /** Per friction axis of the environment: the level in force, N·m or N (the run's per-step levels; absent = each axis's constant friction). */
+  readonly frictionLevels?: ArrayLike<number>;
 }
 
 export interface Environment {
@@ -67,7 +69,7 @@ export function createEnvironment(model: SimulationModel, tree: Tree, loops: rea
     loops,
     couplings: compileCouplings(model, tree),
     stops: compileStops(model, tree),
-    frictions: compileFrictions(tree),
+    frictions: compileFrictions(model, tree),
     servoCoordinates: model.servos.map((servo) => coordinateOf(servo.joint)),
     springs: (model.springs ?? []).map((spring) => ({ spring, a: bodyIndex(spring.bodyA), b: bodyIndex(spring.bodyB) })),
     bodyStateIndices: (model.bodyStates ?? []).map(bodyIndex),
@@ -326,7 +328,7 @@ export function accelerations(env: Environment, t: number, q: ArrayLike<number>,
   const target = [...gamma.map((value) => -value), ...env.couplings.map(() => 0)];
   const factorOf = factorization(env, q);
   if (env.stops.length > 0 || env.frictions.length > 0) {
-    const contact = solveContacts(env, n, q, qd, free, target, factorOf);
+    const contact = solveContacts(env, n, q, qd, free, target, factorOf, controls.frictionLevels ?? env.frictions.map((axis) => axis.base));
     return { qdd: contact.qdd, kin, wrenches, free, target, contact };
   }
   const factor = factorOf();
