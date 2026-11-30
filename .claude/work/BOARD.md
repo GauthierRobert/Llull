@@ -273,7 +273,7 @@ list 3d` points to it, owner), FPR-MJ (MuJoCo 3.16.0, outputs bit-identical to 3
 ## Engineering-audit follow-ups (detail in each line; lists kept here because they have no spec of their own)
 
 - ENG-4 (blocked validation plans in `tests/unit/contract/blockedPlanCommands.json`) is split per pack in "Aero + FEA program" below; no aerospace plan is blocked any more.
-- `[TODO]` **ENG-5** Fatigue/fracture (2026-11-30 MERGED core: `compute_k_from_fe` 2D interaction integral K_I / K_II / J on CPS3/4/6/8, units across unit systems, FRC_RING_OUTSIDE_MESH, tip-block material at the solve temperature, FRC_MULTI_MATERIAL_DOMAIN, reviewRequired) left: load / BC nodes inside q support (warns for any loaded analysis today), symmetry half-models, uniform-thickness check, `fe_seam` crack geometry + llull-mesh seam, 3D front / K_III, CalculiX NAFEMS R0020 (ccx), retardation, surface cracks.
+- `[TODO]` **ENG-5** Fatigue/fracture (2026-11-30 MERGED core: `compute_k_from_fe` 2D interaction integral K_I / K_II / J on CPS3/4/6/8, units across unit systems, FRC_RING_OUTSIDE_MESH, tip-block material at the solve temperature, FRC_MULTI_MATERIAL_DOMAIN, reviewRequired) + 2026-11-30 domain checks: loads / supports / contact / steps / thermal BCs mapped onto the rings (FRC_LOAD_IN_DOMAIN refusal; UNCHECKED warning for target-less loads), FRC_THERMAL_IN_DOMAIN, analysis-type allowlist, FRC_SYMMETRY_UNSUPPORTED, FRC_THICKNESS_VARIES) left: thermal-strain term in the integral, symmetric half-models, `fe_seam` crack geometry + llull-mesh seam, 3D front / K_III, CalculiX NAFEMS R0020 (ccx), retardation, surface cracks.
 
 ## Realistic visualisation (spec: `docs/decisions/RV1-realistic-visualisation.md`; gap to Blender measured 2026-11-27)
 
