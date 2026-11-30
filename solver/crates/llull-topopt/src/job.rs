@@ -310,6 +310,8 @@ impl Default for SettingsSpec {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct JobFile {
     pub version: u32,
+    /// Absent or `"voxel"` here; `"mesh"` jobs are routed to `unstructured::job` before this struct is read.
+    pub discretization: Option<String>,
     pub dimension: usize,
     pub grid: GridSpec,
     pub material: Material,
@@ -489,11 +491,11 @@ pub struct ResultFile {
     pub warnings: Vec<WarningEntry>,
 }
 
-fn input(message: impl Into<String>) -> TopError {
+pub(crate) fn input(message: impl Into<String>) -> TopError {
     TopError { code: "NATIVE_JOB_INPUT", message: message.into() }
 }
 
-fn read_bytes(folder: &Path, name: &str) -> Result<Vec<u8>, TopError> {
+pub(crate) fn read_bytes(folder: &Path, name: &str) -> Result<Vec<u8>, TopError> {
     if name.contains("..") || Path::new(name).is_absolute() {
         return Err(input(format!("{name}: file names must stay inside the job folder")));
     }
@@ -510,7 +512,7 @@ fn read_mask(folder: &Path, name: &Option<String>, len: usize) -> Result<Option<
     Ok(Some(bytes.iter().map(|&b| b != 0).collect()))
 }
 
-fn read_f64s(folder: &Path, name: &str, len: usize) -> Result<Vec<f64>, TopError> {
+pub(crate) fn read_f64s(folder: &Path, name: &str, len: usize) -> Result<Vec<f64>, TopError> {
     let bytes = read_bytes(folder, name)?;
     if bytes.len() != len * 8 {
         return Err(input(format!("{name}: {} bytes, expected {len} little-endian f64", bytes.len())));
@@ -536,6 +538,9 @@ pub fn grid_of(job: &JobFile) -> Result<Grid, TopError> {
     let g = &job.grid;
     if job.version != 1 {
         return Err(input(format!("job version {} is not supported (expected 1)", job.version)));
+    }
+    if job.discretization.as_deref().is_some_and(|name| name != "voxel") {
+        return Err(input("discretization must be \"voxel\" or \"mesh\""));
     }
     if g.nx == 0 || g.ny == 0 || g.nz == 0 || !(g.voxel.is_finite() && g.voxel > 0.0) {
         return Err(input("grid sizes must be ≥ 1 and voxel > 0"));
@@ -620,7 +625,7 @@ fn settings_of(s: &SettingsSpec) -> Settings {
     }
 }
 
-fn state_of(folder: &Path, name: &str) -> Result<OptimizerState, TopError> {
+pub(crate) fn state_of(folder: &Path, name: &str) -> Result<OptimizerState, TopError> {
     let text = String::from_utf8(read_bytes(folder, name)?).map_err(|error| input(format!("{name}: {error}")))?;
     let state: StateFile = serde_json::from_str(&text).map_err(|error| input(format!("{name}: {error}")))?;
     let mma = match &state.mma {
@@ -723,13 +728,13 @@ pub fn problem_of(folder: &Path, job: &JobFile) -> Result<(Problem, Settings, St
     Ok((problem, settings, StartFiles { design, displacements, state }))
 }
 
-fn write(folder: &Path, name: &str, bytes: &[u8]) -> Result<Output, TopError> {
+pub(crate) fn write(folder: &Path, name: &str, bytes: &[u8]) -> Result<Output, TopError> {
     let path = folder.join(name);
     fs::write(&path, bytes).map_err(|error| TopError { code: "NATIVE_JOB_IO", message: format!("{}: {error}", path.display()) })?;
     Ok(Output { path: name.to_string(), sha256: sha256_hex(bytes) })
 }
 
-fn progress_event(out: &mut impl Write, row: &HistoryRow, total: usize) {
+pub(crate) fn progress_event(out: &mut impl Write, row: &HistoryRow, total: usize) {
     let mut detail = serde_json::Map::new();
     detail.insert("it".to_string(), serde_json::json!(row.it));
     detail.insert("compliance".to_string(), serde_json::json!(row.compliance));
@@ -739,7 +744,7 @@ fn progress_event(out: &mut impl Write, row: &HistoryRow, total: usize) {
     let _ = emit(out, &Event::Progress { step: row.it as u64, total: total as u64, message: &message, detail: Some(detail) });
 }
 
-fn f64_bytes(values: impl Iterator<Item = f64>) -> Vec<u8> {
+pub(crate) fn f64_bytes(values: impl Iterator<Item = f64>) -> Vec<u8> {
     values.flat_map(f64::to_le_bytes).collect()
 }
 
@@ -747,6 +752,9 @@ fn f64_bytes(values: impl Iterator<Item = f64>) -> Vec<u8> {
 pub fn run(folder: &Path, out: &mut impl Write) -> Result<Vec<Output>, TopError> {
     let text = fs::read_to_string(folder.join("job.json"))
         .map_err(|error| TopError { code: "NATIVE_JOB_IO", message: format!("job.json: {error}") })?;
+    if crate::unstructured::job::is_mesh_job(&text) {
+        return crate::unstructured::job::run(folder, &text, out);
+    }
     let job: JobFile = serde_json::from_str(&text).map_err(|error| input(format!("job.json: {error}")))?;
     let (problem, settings, start) = problem_of(folder, &job)?;
     let total = settings.max_iterations;
