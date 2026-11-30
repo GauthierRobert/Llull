@@ -69,7 +69,7 @@ export const EMPTY_DRIVE_FORM: DriveForm = {
 };
 
 /** Profile quantity each drive mode follows (a prescribed motion takes a position or a velocity). */
-export const QUANTITIES_BY_MODE: Readonly<Record<DriveMode, readonly ProfileQuantity[]>> = {
+const QUANTITIES_BY_MODE: Readonly<Record<DriveMode, readonly ProfileQuantity[]>> = {
   voltage: ['voltage'],
   torque: ['torque'],
   velocity: ['velocity'],

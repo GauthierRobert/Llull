@@ -5,7 +5,7 @@ import type { XySeries } from '@dynamics/index';
 import type { Motor } from '@core/model/dynamics';
 import type { DatasheetMotor } from '@core/model/drives';
 
-export interface DriveSeriesView {
+interface DriveSeriesView {
   readonly times: readonly number[];
   readonly voltageV: readonly number[];
   readonly currentA: readonly number[];
@@ -16,7 +16,7 @@ export interface DriveSeriesView {
   readonly windingC: readonly number[] | undefined;
 }
 
-export interface DriveLimitsView {
+interface DriveLimitsView {
   readonly continuousTorqueNm: number | undefined;
   readonly peakTorqueNm: number | undefined;
   readonly windingMaxC: number | undefined;
@@ -173,7 +173,7 @@ export function readWarnings(data: unknown): string[] {
 
 export type TruthVerdict = 'trusted' | 'plausible' | 'not_trusted';
 
-export interface TruthItemView {
+interface TruthItemView {
   readonly code: string;
   readonly status: string;
   readonly remediation: string;

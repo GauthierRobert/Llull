@@ -24,7 +24,7 @@ const CURRENT_NAME: Readonly<Record<DatasheetMotor['kind'], string>> = {
 };
 
 /** The numbers of one motor's run as label / value rows. */
-export function runFacts(run: DriveRunView, kind: DatasheetMotor['kind'] | undefined): Fact[] {
+function runFacts(run: DriveRunView, kind: DatasheetMotor['kind'] | undefined): Fact[] {
   const current = kind === undefined ? 'current' : CURRENT_NAME[kind];
   const rows: Fact[] = [
     { label: `Peak ${current}`, value: `${q(run.peak.currentA)} A` },
