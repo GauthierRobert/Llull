@@ -25,6 +25,9 @@ const REMEDIATION: Readonly<Record<string, string>> = {
   FRC_NO_CRACK_SEAM: 'mesh the crack with duplicated nodes on its two faces (no element across the crack line behind the tip)',
   FRC_MULTI_MATERIAL_DOMAIN: 'reduce rings so the integration domain lies in one material',
   FRC_RING_OUTSIDE_MESH: 'reduce rings or enlarge the mesh around the tip so every ring stays inside the mesh (crack faces excepted)',
+  FRC_ANALYSIS_TYPE_UNSUPPORTED: 'solve a linear static (static, thermo_static, or nonlinear_static without plasticity / nlgeom) analysis',
+  FRC_LOAD_IN_DOMAIN: 'use fewer rings or enlarge the mesh so loads, supports and imposed values stay outside rings 2..n',
+  FRC_THERMAL_IN_DOMAIN: 'use a uniform temperature at the reference temperature, or a method with the thermal strain term',
   FRC_THICKNESS_VARIES: 'reduce rings so the integration domain lies in parts of one thickness (the integral assumes a constant thickness)',
   FRC_SYMMETRY_UNSUPPORTED:
     'mesh the full plate with both crack faces: a symmetric half-model with the crack line as a symmetry edge is not supported',

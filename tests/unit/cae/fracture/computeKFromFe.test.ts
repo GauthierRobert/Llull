@@ -47,19 +47,17 @@ describe('compute_k_from_fe', () => {
     expect(out).toMatchObject({ state: 'plane_stress', reviewRequired: true, unverified: false, items: [] });
   });
 
-  it('flags a load or support node inside a ring used for K, naming the rings and suggesting fewer', () => {
+  it('refuses a load or support node inside a ring used for K, naming the rings and suggesting fewer', () => {
     const near = run({ withLoad: true, loadRadius: 0.1 }, { rings: 5 });
-    expect(codes(near)).toEqual(['FRC_LOAD_IN_DOMAIN']);
-    expect(data(near)['unverified']).toBe(true);
-    const items = data(near)['items'] as { message: string; remediation: string }[];
-    expect(items[0]?.message).toMatch(/ring\(s\) 2, 3, 4, 5/);
-    expect(items[0]?.remediation).toContain('enlarge');
+    expect(code(near)).toBe('FRC_LOAD_IN_DOMAIN');
+    expect(near.summary).toMatch(/ring\(s\) 2, 3, 4, 5/);
+    expect(near.summary).toContain('enlarge');
     const far = run({ withLoad: true, loadRadius: 0.4 }, { rings: 4 });
-    expect(codes(far)).toEqual(['FRC_LOAD_IN_DOMAIN']);
-    expect((data(far)['items'] as { remediation: string }[])[0]?.remediation).toContain('rings = 3');
+    expect(code(far)).toBe('FRC_LOAD_IN_DOMAIN');
+    expect(far.summary).toContain('rings = 3');
     const support = run({ supportRadius: 0.1 });
-    expect(codes(support)).toEqual(['FRC_LOAD_IN_DOMAIN']);
-    expect((data(support)['items'] as { message: string }[])[0]?.message).toContain('support');
+    expect(code(support)).toBe('FRC_LOAD_IN_DOMAIN');
+    expect(support.summary).toContain('support');
   });
 
   it('does not flag loads and supports outside every ring used for K, but keeps unresolved loads unverified by name', () => {
@@ -67,18 +65,30 @@ describe('compute_k_from_fe', () => {
     expect(outside).toMatchObject({ items: [], unverified: false });
     const unresolved = run({ withLoad: true });
     expect(codes(unresolved)).toEqual(['FRC_LOAD_IN_DOMAIN_UNCHECKED']);
-    expect((data(unresolved)['items'] as { message: string }[])[0]?.message).toContain("force 'pull'");
+    expect((data(unresolved)['items'] as { message: string }[])[0]?.message).toContain("force load 'pull'");
     expect(data(unresolved)['unverified']).toBe(true);
+    const other = run({ withLoad: true, otherCaseLoad: true });
+    expect((data(other)['items'] as { message: string }[])[0]?.message).not.toContain('other');
     const body = run({ gravity: true });
     expect(codes(body)).toEqual(['FRC_LOAD_IN_DOMAIN_UNCHECKED']);
-    expect((data(body)['items'] as { message: string }[])[0]?.message).toContain("gravity 'weight'");
+    expect((data(body)['items'] as { message: string }[])[0]?.message).toContain("gravity load 'weight'");
   });
 
-  it('names a non-uniform or unspecified temperature field and accepts a uniform one', () => {
-    expect(codes(run({ thermal: 'expression' }))).toEqual(['FRC_THERMAL_IN_DOMAIN']);
-    expect(data(run({ thermal: 'expression' }))['unverified']).toBe(true);
-    expect(codes(run({ thermal: 'unset' }))).toEqual(['FRC_THERMAL_IN_DOMAIN']);
-    expect(data(run({ thermal: 'uniform' }))).toMatchObject({ items: [], unverified: false });
+  it('refuses a temperature field that strains a material with CTE, accepts uniform-at-reference or no CTE', () => {
+    expect(code(run({ thermal: 'uniform' }))).toBe('FRC_THERMAL_IN_DOMAIN');
+    expect(code(run({ thermal: 'expression' }))).toBe('FRC_THERMAL_IN_DOMAIN');
+    expect(code(run({ thermal: 'unset' }))).toBe('FRC_THERMAL_IN_DOMAIN');
+    expect(data(run({ thermal: 'reference' }))).toMatchObject({ items: [], unverified: false });
+    expect(data(run({ thermal: 'uniform', noCte: true }))).toMatchObject({ items: [], unverified: false });
+  });
+
+  it('refuses analysis types other than linear static, naming the type', () => {
+    const modal = run({ analysisType: 'modal' });
+    expect(code(modal)).toBe('FRC_ANALYSIS_TYPE_UNSUPPORTED');
+    expect(modal.summary).toContain("'modal'");
+    expect(code(run({ analysisType: 'nonlinear_static', plastic: true }))).toBe('FRC_ANALYSIS_TYPE_UNSUPPORTED');
+    expect(code(run({ analysisType: 'nonlinear_static', nlgeom: true }))).toBe('FRC_ANALYSIS_TYPE_UNSUPPORTED');
+    expect(code(run({ analysisType: 'nonlinear_static' }))).toBeUndefined();
   });
 
   it('refuses a symmetric half-model and a ring across parts of different thickness', () => {

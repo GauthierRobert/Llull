@@ -34,23 +34,44 @@ export interface FeKOptions {
   readonly withLoad?: boolean;
   /** A gravity (body force) load on the analysis. */
   readonly gravity?: boolean;
+  /** Also a force load of load case LC2 (never checked for the default LC1). */
+  readonly otherCaseLoad?: boolean;
   /** Give the load a mesh node set with one node at this distance (mesh length units) from the tip; absent = the load has no node set. */
   readonly loadRadius?: number;
   /** Give the first support a node set with one node at this distance from the tip. */
   readonly supportRadius?: number;
   /** Make the analysis thermo_static with this temperature field (absent = a static analysis). */
-  readonly thermal?: 'uniform' | 'expression' | 'unset';
+  readonly thermal?: 'uniform' | 'reference' | 'expression' | 'unset';
+  /** thermal only: the steel has no CTE model. */
+  readonly noCte?: boolean;
+  /** Analysis type (default static); nonlinear_static states nlgeom false (or true with `nlgeom`). */
+  readonly analysisType?: 'modal' | 'nonlinear_static';
+  readonly nlgeom?: boolean;
+  /** nonlinear_static: the default constitutive set of the steel has a J2 plastic law. */
+  readonly plastic?: boolean;
   /** The second block's entity 'ghost' has the box material and a plane-stress thickness 2 (the box: 1). */
   readonly ghostThickness?: boolean;
 }
 
 /** Plane-stress steel (E 210 GPa, nu 0.3), sigma 50 MPa, a = 1 mm: K_I = 50 sqrt(pi 0.001) MPa sqrt(m). */
 export function feK(options: FeKOptions = {}): FeK {
-  const bar = barDocument(options.thermal === undefined ? {} : { analysisType: 'thermo_static' });
+  const bar = barDocument({ analysisType: options.thermal !== undefined ? 'thermo_static' : (options.analysisType ?? 'static') });
   const unitSystem = options.unitSystem ?? 'N-mm-t-s';
   const length = { 'N-mm-t-s': 1, 'N-m-kg-s': 1e-3, 'lbf-in-slinch-s': 1 / 25.4 }[unitSystem];
   const unit = { 'N-mm-t-s': 'mm', 'N-m-kg-s': 'm', 'lbf-in-slinch-s': 'in' }[unitSystem] as 'mm';
   const loaded = options.withLoad === true ? withLoad(bar.doc, bar.analysisId, bar.boxId) : bar.doc;
+  const withOther =
+    options.otherCaseLoad === true
+      ? execute(loaded, 'add_fea_load', {
+          analysisId: bar.analysisId,
+          name: 'other',
+          kind: 'force',
+          loadCase: 'LC2',
+          category: 'limit',
+          vector: [1, 0, 0],
+          target: { entityId: bar.boxId, facesNear: [[2, 0.5, 0.5]] },
+        }).document
+      : loaded;
   const base =
     options.gravity === true
       ? execute(loaded, 'add_fea_load', {
@@ -61,7 +82,7 @@ export function feK(options: FeKOptions = {}): FeK {
           category: 'limit',
           vector: [0, -9810, 0],
         }).document
-      : loaded;
+      : withOther;
   const analysisCase = base.analysis?.cases[bar.analysisId];
   let doc: CadDocument =
     analysisCase === undefined || base.analysis === undefined
@@ -71,12 +92,15 @@ export function feK(options: FeKOptions = {}): FeK {
           units: unit,
           analysis: { ...base.analysis, cases: { ...base.analysis.cases, [bar.analysisId]: { ...analysisCase, unitSystem } } },
         };
-  if (options.thermal === 'uniform' || options.thermal === 'expression')
+  doc = withMaterialLaws(doc, options);
+  if (options.analysisType === 'nonlinear_static')
+    doc = execute(doc, 'set_nonlinear_controls', { analysisId: bar.analysisId, nlgeom: options.nlgeom === true }).document;
+  if (options.thermal !== undefined && options.thermal !== 'unset')
     doc = execute(doc, 'set_temperature_field', {
       analysisId: bar.analysisId,
       source:
-        options.thermal === 'uniform'
-          ? { kind: 'uniform', value: { value: 120, unit: 'degC' } }
+        options.thermal === 'uniform' || options.thermal === 'reference'
+          ? { kind: 'uniform', value: { value: options.thermal === 'uniform' ? 120 : 20, unit: 'degC' } }
           : { kind: 'expression', expression: '20 + 100 * x', coordinatesUnit: 'mm', temperatureUnit: 'degC' },
     }).document;
   if (options.ghostThickness === true) doc = withGhostThickness(doc, bar.analysisId, bar.boxId);
@@ -146,6 +170,50 @@ export function feK(options: FeKOptions = {}): FeK {
   return { doc, ctx, analysisId: bar.analysisId, exactK: sigma * Math.sqrt(Math.PI * 0.001) };
 }
 
+const SOURCE = { citation: 'synthetic test fixture' };
+const sourced = { variables: [], validity: [], basis: 'typical', source: SOURCE };
+
+/** Steel with a constant CTE when the analysis is thermal, and an elastic + J2 default set when `plastic`. */
+function withMaterialLaws(doc: CadDocument, options: FeKOptions): CadDocument {
+  let next = doc;
+  if (options.thermal !== undefined && options.noCte !== true)
+    next = execute(next, 'define_property_model', {
+      material: 'steel',
+      model: { id: 'cte', property: 'cte', unit: '1/K', form: { kind: 'constant', value: 12e-6 }, ...sourced },
+    }).document;
+  if (options.plastic === true) {
+    const validity = [{ variable: 'T', unit: 'K', data: [293, 293] }];
+    const add = (id: string, model: Record<string, unknown>, extra: unknown[] = []): void => {
+      next = execute(next, 'add_material_model', {
+        material: 'steel',
+        id,
+        model,
+        validity: [...validity, ...extra],
+        basis: 'A',
+        source: SOURCE,
+      }).document;
+    };
+    add('elasticv', { kind: 'elastic_isotropic', E: { value: 210, unit: 'GPa' }, nu: { value: 0.3, unit: '1' } });
+    add(
+      'j2',
+      { kind: 'j2_plasticity', isotropic: { kind: 'perfect', yieldStress: { value: 100, unit: 'MPa' } }, kinematic: { kind: 'none' } },
+      [{ variable: 'equivalentPlasticStrain', unit: '1', data: [0, 0.001] }],
+    );
+    next = execute(next, 'define_constitutive_set', {
+      material: 'steel',
+      set: { id: 'nl', elastic: 'elasticv', plastic: 'j2' },
+      makeDefault: true,
+    }).document;
+  }
+  return next;
+}
+
+/** Distance (mesh units) of the supports from the tip when not stated: outside every ring. */
+const FAR_RADIUS = 0.7;
+
+/** A node id of the node set that is not in the 2D mesh (e.g. a node of a solid part). */
+const FOREIGN_NODE = 999999;
+
 const nodeNear = (grid: PlaneModel, radius: number): number[] => {
   let best: [number, number] = [-1, Infinity];
   for (const [id, [x, y]] of grid.coords) {
@@ -159,9 +227,10 @@ function nodeSetsOf(doc: CadDocument, analysisId: string, grid: PlaneModel, opti
   const analysisCase = doc.analysis?.cases[analysisId];
   const sets: Record<string, number[]> = {};
   const loadId = analysisCase?.loadOrder[0];
-  if (loadId !== undefined && options.loadRadius !== undefined) sets[`L_${loadId}`] = nodeNear(grid, options.loadRadius);
-  const supportId = analysisCase?.constraintOrder[0];
-  if (supportId !== undefined && options.supportRadius !== undefined) sets[`C_${supportId}`] = nodeNear(grid, options.supportRadius);
+  if (loadId !== undefined && options.loadRadius !== undefined) sets[`L_${loadId}`] = [...nodeNear(grid, options.loadRadius), FOREIGN_NODE];
+  analysisCase?.constraintOrder.forEach((supportId, index) => {
+    sets[`C_${supportId}`] = nodeNear(grid, index === 0 ? (options.supportRadius ?? FAR_RADIUS) : FAR_RADIUS);
+  });
   return sets;
 }
 
