@@ -12,6 +12,9 @@ import { trustedExplicit } from './trust';
 /** Most samples one call returns. */
 const MAX_PAGE = 2000;
 
+/** Most numbers one series page returns (wide element series return fewer samples a call). */
+const MAX_PAGE_VALUES = 3 * MAX_PAGE;
+
 /**
  * @invariant read-only; series come from an artifact RE-VERIFIED against the recorded summary (state `solved`); a requested quantity the
  *   solver output lacks reports status EXP_TIME_HISTORY_NOT_RECORDED with no values (never an empty series); `total` is the full sample count
@@ -23,8 +26,8 @@ export const explicitTimeHistory = defineCommand({
   annotations: { readOnly: true },
   description:
     'Read a time history requested with add_time_history from the recorded run of an explicit_dynamics case: for each quantity of the request ' +
-    '(or the one named) the sample times (s) and values with their unit (vectors give [x, y, z] per sample), paged with offset and limit ' +
-    `(at most ${MAX_PAGE} samples a call; \`total\` is the full count). Needs a solved, trusted run (state solved); otherwise the state and ` +
+    '(or the one named) the sample times (s) and values with their unit (vectors give [x, y, z] per sample; an element history gives one row per sample, the listed `elementIds` one after the other with `perElement` numbers each), paged with offset and limit ' +
+    `(at most ${MAX_PAGE} samples and ${MAX_PAGE_VALUES} numbers a call per quantity; \`total\` is the full count). Needs a solved, trusted run (state solved); otherwise the state and ` +
     'problem are returned without series. A quantity the solver did not record carries status EXP_TIME_HISTORY_NOT_RECORDED.',
   params: z.object({
     analysisId: analysisIdSchema,
@@ -46,7 +49,15 @@ export const explicitTimeHistory = defineCommand({
     if (quantity !== undefined && !request.quantities.includes(quantity))
       return fail('EXP_TIME_HISTORY_INVALID', `'${quantity}' was not requested for '${request.name}' (${request.quantities.join(', ')})`);
     const trusted = trustedExplicit(doc, found.analysisCase, ctx?.feaArtifacts);
-    const base = { analysisId, historyId: id, name: request.name, kind: request.kind, state: trusted.state, problem: trusted.problem };
+    const base = {
+      analysisId,
+      historyId: id,
+      name: request.name,
+      kind: request.kind,
+      ...(request.elementIds !== undefined ? { elementIds: request.elementIds } : {}),
+      state: trusted.state,
+      problem: trusted.problem,
+    };
     if (trusted.artifact === null || trusted.summary === null)
       return report(
         doc,
@@ -60,12 +71,13 @@ export const explicitTimeHistory = defineCommand({
         summary.histories?.[id]?.quantities.find((entry) => entry.quantity === name)?.status ?? 'EXP_TIME_HISTORY_NOT_RECORDED';
       if (recorded === undefined) return { quantity: name, status, total: 0, offset, t: [], values: [] };
       const components = recorded.components;
-      const times = recorded.t.slice(offset, offset + limit);
+      const times = recorded.t.slice(offset, offset + Math.min(limit, Math.max(1, Math.floor(MAX_PAGE_VALUES / components))));
       const values = Array.from({ length: times.length }, (_, index) => {
         const at = (offset + index) * components;
         return components === 1 ? (recorded.values[at] ?? 0) : recorded.values.slice(at, at + components);
       });
-      return { quantity: name, status, unit: recorded.unit, components, total: recorded.t.length, offset, t: times, values };
+      const perElement = request.elementIds === undefined ? {} : { perElement: components / request.elementIds.length };
+      return { quantity: name, status, unit: recorded.unit, components, ...perElement, total: recorded.t.length, offset, t: times, values };
     });
     const missing = series.filter((entry) => entry.status !== 'recorded').map((entry) => entry.quantity);
     return report(

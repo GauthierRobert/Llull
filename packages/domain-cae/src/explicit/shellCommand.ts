@@ -44,9 +44,10 @@ export const setExplicitShell = defineCommand({
       const pinned = (spec.timeHistoryOrder ?? []).filter((id) => {
         const history = spec.timeHistories?.[id];
         return (
-          history?.kind === 'part' &&
+          (history?.kind === 'part' || history?.kind === 'element') &&
           history.target?.entityId === entityId &&
-          history.quantities.some((quantity) => (SHELL_PART_QUANTITIES as readonly string[]).includes(quantity))
+          (history.kind === 'element' ||
+            history.quantities.some((quantity) => (SHELL_PART_QUANTITIES as readonly string[]).includes(quantity)))
         );
       });
       if (pinned.length > 0)

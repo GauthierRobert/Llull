@@ -78,22 +78,31 @@ export interface ExplicitContact {
 /** Part quantities of a part meshed as shells only: fibre extremes and the larger principal resultants over its shells. */
 export const SHELL_PART_QUANTITIES = ['von_mises_max', 'plastic_strain_max', 'membrane_resultant_max', 'bending_moment_max'] as const;
 
+/** Per-element quantities of a shell part (kind element; element local axes): per listed shell, N11 N22 N12 / M11 M22 M12 per unit width, von Mises (skin, points, skin) and plastic strain at the thickness points. */
+const ELEMENT_QUANTITIES = ['membrane_force', 'bending_moment', 'von_mises', 'plastic_strain'] as const;
+
+/** Most shells one element history may list. */
+export const MAX_HISTORY_ELEMENTS = 16;
+
 /** Quantities a time history records, per kind (the Radioss /TH/NODE, /TH/PART and /TH/RWALL families, and per-contact series). */
 export const TIME_HISTORY_QUANTITIES = {
   node: ['displacement', 'velocity', 'acceleration'],
   part: ['internal_energy', 'kinetic_energy', 'momentum', 'mass', ...SHELL_PART_QUANTITIES],
+  element: ELEMENT_QUANTITIES,
   rigid_wall: ['normal_force', 'normal_impulse', 'energy'],
   contact: ['normal_force', 'normal_impulse', 'energy'],
 } as const;
 
 export type ExplicitTimeHistoryKind = keyof typeof TIME_HISTORY_QUANTITIES;
 
-/** Requested time history (TR-EXP-10 /TH/*): nodes, a part, a rigid wall or a contact, written at its own interval or the case history interval. */
+/** Requested time history (TR-EXP-10 /TH/*): nodes, a part, shells of a part, a rigid wall or a contact, written at its own interval or the case history interval. */
 export interface ExplicitTimeHistory {
   readonly name: string;
   readonly kind: ExplicitTimeHistoryKind;
-  /** node: the part and near points / faces (document units); part: `entityId` only; rigid_wall: absent. */
+  /** node: the part and near points / faces (document units); part and element: `entityId` only; rigid_wall: absent. */
   readonly target?: ExplicitMotionTarget;
+  /** element: 0-based indices among the shells of the part `target.entityId`, in mesh order (1 to `MAX_HISTORY_ELEMENTS`, no repeats). */
+  readonly elementIds?: readonly number[];
   /** rigid_wall: id `rw-<step>.<k>` of a wall of the case. */
   readonly wallId?: string;
   /** contact: id `ct-<step>.<k>` of a contact of the case. */
@@ -176,7 +185,7 @@ export interface ExplicitHistorySeries {
   readonly id: string;
   readonly name: string;
   readonly quantity: string;
-  readonly components: 1 | 3;
+  readonly components: number;
   readonly unit: string;
   /** Sample times, s: exact multiples of the request interval. */
   readonly t: readonly number[];

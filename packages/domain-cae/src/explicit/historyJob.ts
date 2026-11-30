@@ -8,11 +8,13 @@ export interface JobTimeHistory {
   /** Id `th-<step>.<k>` of the request. */
   readonly id: string;
   readonly name: string;
-  readonly kind: 'node' | 'part' | 'rigid_wall' | 'contact';
+  readonly kind: 'node' | 'part' | 'element' | 'rigid_wall' | 'contact';
   /** kind node: mesh node indices. */
   readonly nodes?: readonly number[];
   /** kind part: index in the sorted part ids (the `elementPart` value). */
   readonly part?: number;
+  /** kind element: 0-based indices among the part's shells, in mesh order. */
+  readonly elements?: readonly number[];
   /** kind rigid_wall: index into the job walls. */
   readonly wall?: number;
   /** kind contact: index into the job contacts. */
@@ -48,12 +50,16 @@ export function historyUnit(
       return `${units.force}*s`;
     case 'normal_force':
     case 'bending_moment_max':
+    case 'bending_moment':
       return units.force;
     case 'von_mises_max':
+    case 'von_mises':
       return units.stress;
     case 'plastic_strain_max':
+    case 'plastic_strain':
       return '-';
     case 'membrane_resultant_max':
+    case 'membrane_force':
       return `${units.force}/${units.length}`;
     default:
       return units.energy;
@@ -94,6 +100,16 @@ export function jobTimeHistories(
       const contact = (spec.contactOrder ?? []).indexOf(history.contactId ?? '');
       if (contact < 0) return refuse(`contact '${history.contactId}' is not in the case`);
       resolved.push({ ...base, contact });
+    } else if (history.kind === 'element') {
+      const entityId = history.target?.entityId ?? '';
+      if (!Object.hasOwn(spec.shells ?? {}, entityId)) return refuse(`'${entityId}' is not meshed as shells`);
+      const part = partIds.indexOf(entityId);
+      if (part < 0) return refuse(`'${entityId}' is no longer a part of the case`);
+      const elements = history.elementIds ?? [];
+      const shellCount = mesh.elementPart.slice(mesh.hex8.length / 8 + mesh.tet4.length / 4).filter((owner) => owner === entityId).length;
+      const outside = elements.find((element) => element >= shellCount);
+      if (outside !== undefined) return refuse(`element ${outside} is outside the ${shellCount} shells of '${entityId}'`);
+      resolved.push({ ...base, part, elements });
     } else if (history.kind === 'part') {
       const entityId = history.target?.entityId ?? '';
       const shellOnly = history.quantities.find((quantity) => (SHELL_PART_QUANTITIES as readonly string[]).includes(quantity));

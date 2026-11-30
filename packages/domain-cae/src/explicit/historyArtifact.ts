@@ -11,6 +11,9 @@ interface Units {
   readonly force: string;
 }
 
+/** Most numbers per time of one series: 16 listed shells x (5 thickness points + 2 skins). */
+const MAX_HISTORY_COMPONENTS = 128;
+
 const isNumbers = (value: unknown): value is number[] =>
   Array.isArray(value) && value.every((entry) => typeof entry === 'number' && Number.isFinite(entry));
 
@@ -38,7 +41,15 @@ export function parseHistorySeries(
     if (!isRecord(row) || typeof row['name'] !== 'string' || typeof row['quantity'] !== 'string')
       return 'histories.json: a series lacks name or quantity';
     const { name, quantity, components, times, values } = row;
-    if ((components !== 1 && components !== 3) || !isNumbers(times) || !isNumbers(values) || values.length !== components * times.length)
+    if (
+      typeof components !== 'number' ||
+      !Number.isInteger(components) ||
+      components < 1 ||
+      components > MAX_HISTORY_COMPONENTS ||
+      !isNumbers(times) ||
+      !isNumbers(values) ||
+      values.length !== components * times.length
+    )
       return `histories.json: series '${name}' ${quantity} has malformed times / values`;
     if (times.some((time, index) => index > 0 && !(time > (times[index - 1] ?? 0))))
       return `histories.json: series '${name}' ${quantity} times are not increasing`;

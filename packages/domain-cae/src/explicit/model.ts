@@ -1,7 +1,13 @@
 /** Access to and validation of the explicit set-up stored on analysis cases (`AnalysisCase.explicit`, plugin `explicit`). */
 
 import type { AnalysisCase } from '@core/model/analysis';
-import { SHELL_PART_QUANTITIES, TIME_HISTORY_QUANTITIES, type ExplicitSpec, type ExplicitTimeHistoryKind } from '@core/model/explicit';
+import {
+  MAX_HISTORY_ELEMENTS,
+  SHELL_PART_QUANTITIES,
+  TIME_HISTORY_QUANTITIES,
+  type ExplicitSpec,
+  type ExplicitTimeHistoryKind,
+} from '@core/model/explicit';
 import type { CadDocument } from '@core/model/types';
 import { isRecord } from '@lib/isRecord';
 import { unitSystemFactors } from '../decks/units';
@@ -36,6 +42,17 @@ const finite = (value: unknown): boolean => typeof value === 'number' && Number.
 const isNamed = (value: unknown): boolean => isRecord(value) && finite(value['value']) && typeof value['source'] === 'string';
 const isVec = (value: unknown): boolean => Array.isArray(value) && value.length === 3 && value.every(finite);
 
+const onShellPart = (shells: unknown, target: Record<string, unknown>): boolean =>
+  isRecord(shells) && Object.hasOwn(shells, String(target['entityId']));
+
+/** 1 to `MAX_HISTORY_ELEMENTS` distinct non-negative integers. */
+const elementIdsValid = (ids: unknown): boolean =>
+  Array.isArray(ids) &&
+  ids.length >= 1 &&
+  ids.length <= MAX_HISTORY_ELEMENTS &&
+  ids.every((id) => Number.isInteger(id) && (id as number) >= 0) &&
+  new Set(ids).size === ids.length;
+
 /** Time-history records: shape, unique names, one of each quantity, intervals within (0, endTime] and the sample cap, walls / contacts of the case, shell-only quantities on shell parts. */
 function historiesValid(spec: Record<string, unknown>): boolean {
   const histories = spec['timeHistories'];
@@ -64,6 +81,7 @@ function historiesValid(spec: Record<string, unknown>): boolean {
         (interval as number) <= (endTime as number) &&
         withinHistoryCap(endTime as number, interval as number));
     return (
+      (kind === 'element' || entry['elementIds'] === undefined) &&
       quantities.length > 0 &&
       new Set(quantities).size === quantities.length &&
       quantities.every((quantity) => allowed.includes(quantity)) &&
@@ -74,9 +92,10 @@ function historiesValid(spec: Record<string, unknown>): boolean {
           ? typeof entry['contactId'] === 'string' && Array.isArray(contacts) && contacts.includes(entry['contactId'])
           : isRecord(target) &&
             typeof target['entityId'] === 'string' &&
-            (kind !== 'part' ||
-              !quantities.some((quantity) => (SHELL_PART_QUANTITIES as readonly unknown[]).includes(quantity)) ||
-              (isRecord(shells) && Object.hasOwn(shells, target['entityId']))))
+            (kind === 'part'
+              ? !quantities.some((quantity) => (SHELL_PART_QUANTITIES as readonly unknown[]).includes(quantity)) ||
+                onShellPart(shells, target)
+              : kind !== 'element' || (onShellPart(shells, target) && elementIdsValid(entry['elementIds']))))
     );
   });
 }

@@ -1,6 +1,12 @@
-/** add_time_history: node / part (solid or shell) / rigid-wall / contact time histories requested of an explicit case (§3 add_time_history, TR-EXP-10 /TH/*). */
+/** add_time_history: node / part (solid or shell) / shell-element / rigid-wall / contact time histories requested of an explicit case (§3 add_time_history, TR-EXP-10 /TH/*). */
 
-import { SHELL_PART_QUANTITIES, TIME_HISTORY_QUANTITIES, type ExplicitSpec, type ExplicitTimeHistory } from '@core/model/explicit';
+import {
+  MAX_HISTORY_ELEMENTS,
+  SHELL_PART_QUANTITIES,
+  TIME_HISTORY_QUANTITIES,
+  type ExplicitSpec,
+  type ExplicitTimeHistory,
+} from '@core/model/explicit';
 import { defineCommand, z } from '@core/commands/schema';
 import { changed } from '@core/commands/noop';
 import type { CommandResult } from '@core/commands/types';
@@ -19,10 +25,12 @@ function misplacedParams(kind: ExplicitTimeHistory['kind'], given: Readonly<Reco
   const own: Readonly<Record<ExplicitTimeHistory['kind'], string>> = {
     node: 'target',
     part: 'partId',
+    element: 'partId',
     rigid_wall: 'wallId',
     contact: 'contactId',
   };
-  return Object.values(own).filter((param) => param !== own[kind] && given[param] !== undefined);
+  const extra = Object.values(own).filter((param) => param !== own[kind] && given[param] !== undefined);
+  return kind !== 'element' && given['elementIds'] !== undefined ? [...extra, 'elementIds'] : extra;
 }
 
 /** The id of the wall given by id or name. */
@@ -35,10 +43,43 @@ const resolveContact = (spec: ExplicitSpec, idOrName: string): string | undefine
   return Object.hasOwn(contacts, idOrName) ? idOrName : (spec.contactOrder ?? []).find((id) => contacts[id]?.name === idOrName);
 };
 
+type Recorded = Pick<ExplicitTimeHistory, 'target' | 'wallId' | 'contactId' | 'elementIds'>;
+
+/** The target of a kind element request: a shell part of the case and 1 to `MAX_HISTORY_ELEMENTS` distinct shell indices, or the refusal. */
+function elementTarget(
+  caseOf: {
+    readonly analysisId: string;
+    readonly parts: Readonly<Record<string, unknown>>;
+    readonly shells: Readonly<Record<string, unknown>>;
+  },
+  given: { readonly partId: string | undefined; readonly elementIds: readonly number[] | undefined },
+  refuse: {
+    readonly fail: (code: string, message: string, paths: readonly string[]) => CommandResult;
+    readonly invalid: (message: string, paths: readonly string[]) => CommandResult;
+  },
+): Recorded | CommandResult {
+  const { partId, elementIds } = given;
+  if (partId === undefined) return refuse.invalid('kind element needs partId', ['partId']);
+  if (!Object.hasOwn(caseOf.parts, partId))
+    return refuse.fail('EXP_TARGET_NOT_IN_CASE', `'${partId}' is not a part of '${caseOf.analysisId}'`, ['partId']);
+  if (!Object.hasOwn(caseOf.shells, partId))
+    return refuse.invalid(`kind element needs a part meshed as shells ('${partId}' is a solid part: set_explicit_shell)`, ['partId']);
+  if (elementIds === undefined || elementIds.length === 0) return refuse.invalid('kind element needs elementIds (1 to 16)', ['elementIds']);
+  if (elementIds.length > MAX_HISTORY_ELEMENTS)
+    return refuse.fail(
+      'EXP_TIME_HISTORY_TOO_MANY_ELEMENTS',
+      `${elementIds.length} elements listed, at most ${MAX_HISTORY_ELEMENTS} per history`,
+      ['elementIds'],
+    );
+  if (new Set(elementIds).size !== elementIds.length) return refuse.invalid('elementIds repeat', ['elementIds']);
+  return { target: { entityId: partId }, elementIds };
+}
+
 /**
  * @affects doc.analysis.cases[analysisId].explicit.timeHistories (adds 1 request; affected: [analysisId, historyId])
  * @invariant ids `th-<step>.<k>`; quantities are the kind's own, in request order; intervalS absent = the case history interval (never defaulted)
- * @failure unknown / non-explicit case / no controls -> FEA_ANALYSIS_NOT_FOUND / EXP_CASE_TYPE / EXP_CONTROLS_MISSING; duplicate name, 33rd
+ * @failure elementIds empty, repeated or over 16 -> EXP_TIME_HISTORY_INVALID / EXP_TIME_HISTORY_TOO_MANY_ELEMENTS; kind element on a solid part -> EXP_TIME_HISTORY_INVALID;
+ *   unknown / non-explicit case / no controls -> FEA_ANALYSIS_NOT_FOUND / EXP_CASE_TYPE / EXP_CONTROLS_MISSING; duplicate name, 33rd
  *   history, repeated / wrong-kind quantities, intervalS outside (0, endTime], missing or extra target / partId / wallId for the kind,
  *   edge / plane-section targets -> EXP_TIME_HISTORY_INVALID; unresolvable target -> FEA_TARGET_UNRESOLVED / FEA_PART_NOT_IN_ANALYSIS;
  *   part not in the case -> EXP_TARGET_NOT_IN_CASE; wall id not in the case -> EXP_RIGID_WALL_NOT_FOUND; contact id / name not in the case
@@ -51,7 +92,8 @@ export const addTimeHistory = defineCommand({
     'the nodes of `target` (a part with facesNear = all nodes on the nearest box face, or pointsNear = the nearest node; no edgesNear / ' +
     'intersectPlane); kind part records internal_energy / kinetic_energy / momentum / mass of the part `partId` (solid or shell part) and, for a part ' +
     'meshed as shells only, von_mises_max (largest over the thickness points and the two skins, extrapolated elastically and linearly from the two outer points, not capped at the flow stress) / plastic_strain_max (largest at the thickness points) and membrane_resultant_max / ' +
-    "bending_moment_max (larger principal in-plane force / moment per unit width, largest over the part's shells; a shell part's kinetic_energy uses the solver's stabilised rotary inertia m*max(t^2/12, A/8) per corner); kind rigid_wall records " +
+    "bending_moment_max (larger principal in-plane force / moment per unit width, largest over the part's shells; a shell part's kinetic_energy uses the solver's stabilised rotary inertia m*max(t^2/12, A/8) per corner); kind element records, for the shells `elementIds` (0-based indices among the shells of the shell part `partId`, in mesh order, 1 to 16, no repeats), " +
+    'membrane_force (N11, N22, N12 per unit width, force / length) / bending_moment (M11, M22, M12 per unit width, force) in the element local axes, von_mises (per element: bottom skin at -t/2, each thickness point bottom to top, top skin at +t/2, extrapolated elastically and linearly from the two outer points, not capped at the flow stress) and plastic_strain (per element: each thickness point bottom to top); a sample holds the listed elements one after the other (components = listed shells x numbers per shell); kind rigid_wall records ' +
     'normal_force / normal_impulse / energy of the wall `wallId` (its rw- id, affected[1] of add_rigid_wall, or its name); kind contact records ' +
     "normal_force (sum of the penalty normal force magnitudes, >= 0; the last sample is the last step's force) / normal_impulse (cumulative sum of force magnitudes x time: at least the momentum transferred normal to the interface, equal for a flat one) / energy (cumulative work absorbed by the " +
     'contact springs and friction; net work, can be negative) of the contact `contactId` (its ct- id, affected[1] of add_contact, or its name). `intervalS` (seconds) overrides the case history ' +
@@ -60,23 +102,32 @@ export const addTimeHistory = defineCommand({
   params: z.object({
     analysisId: analysisIdSchema,
     name: z.string().min(1).describe('Unique name within the case, e.g. "tip_velocity".'),
-    kind: z.enum(['node', 'part', 'rigid_wall', 'contact']).describe('What is recorded: nodes, a whole part, a rigid wall or a contact.'),
+    kind: z
+      .enum(['node', 'part', 'element', 'rigid_wall', 'contact'])
+      .describe('What is recorded: nodes, a whole part, listed shells of a shell part, a rigid wall or a contact.'),
     target: feaTargetSchema.optional().describe('Kind node only: the part and the faces / points whose nodes are recorded.'),
-    partId: z.string().optional().describe('Kind part only: id of a part of the case.'),
+    partId: z
+      .string()
+      .optional()
+      .describe('Kinds part and element: id of a part of the case (element: a part meshed as shells, see set_explicit_shell).'),
+    elementIds: z
+      .array(z.number().int().min(0))
+      .optional()
+      .describe('Kind element only: 0-based indices among the shells of the part, in mesh order; 1 to 16 distinct indices.'),
     wallId: z.string().optional().describe('Kind rigid_wall only: id (rw-...) or name of a rigid wall of the case.'),
     contactId: z.string().optional().describe('Kind contact only: id (ct-...) or name of a contact of the case.'),
     quantities: z
       .array(z.string())
       .min(1)
       .describe(
-        'node: displacement | velocity | acceleration; part: internal_energy | kinetic_energy | momentum | mass (+ shell parts only: von_mises_max | plastic_strain_max | membrane_resultant_max | bending_moment_max); rigid_wall and contact: normal_force | normal_impulse | energy. No repeats.',
+        'node: displacement | velocity | acceleration; part: internal_energy | kinetic_energy | momentum | mass (+ shell parts only: von_mises_max | plastic_strain_max | membrane_resultant_max | bending_moment_max); element: membrane_force | bending_moment | von_mises | plastic_strain; rigid_wall and contact: normal_force | normal_impulse | energy. No repeats.',
       ),
     intervalS: z
       .number()
       .optional()
       .describe('Sampling interval, seconds, 0 < intervalS <= end time; omit to use the case history interval.'),
   }),
-  run: (doc, { analysisId, name, kind, target, partId, wallId, contactId, quantities, intervalS }): CommandResult => {
+  run: (doc, { analysisId, name, kind, target, partId, elementIds, wallId, contactId, quantities, intervalS }): CommandResult => {
     const fail = (code: string, message: string, paths: readonly string[] = []): CommandResult =>
       refuseExplicit(doc, 'add_time_history', code, message, [analysisId], paths);
     const invalid = (message: string, paths: readonly string[]): CommandResult => fail('EXP_TIME_HISTORY_INVALID', message, paths);
@@ -95,9 +146,9 @@ export const addTimeHistory = defineCommand({
       return invalid(`intervalS must satisfy 0 < intervalS <= end time (${spec.endTimeS} s)`, ['intervalS']);
     if (!withinHistoryCap(spec.endTimeS, intervalS ?? spec.historyIntervalS))
       return invalid(`end time / interval must be at most ${MAX_HISTORY_INTERVALS} samples (raise intervalS)`, ['intervalS']);
-    const extra = misplacedParams(kind, { target, partId, wallId, contactId });
+    const extra = misplacedParams(kind, { target, partId, wallId, contactId, elementIds });
     if (extra.length > 0) return invalid(`${extra.join(', ')} do not apply to kind ${kind}`, extra);
-    let recorded: Pick<ExplicitTimeHistory, 'target' | 'wallId' | 'contactId'> = {};
+    let recorded: Recorded = {};
     if (kind === 'node') {
       if (target === undefined) return invalid('kind node needs a target', ['target']);
       if (target.edgesNear !== undefined || target.intersectPlane !== undefined)
@@ -119,6 +170,14 @@ export const addTimeHistory = defineCommand({
       if (shellOnly !== undefined && !Object.hasOwn(spec.shells ?? {}, partId))
         return invalid(`'${shellOnly}' needs a part meshed as shells ('${partId}' is a solid part)`, ['quantities']);
       recorded = { target: { entityId: partId } };
+    } else if (kind === 'element') {
+      const listed = elementTarget(
+        { analysisId, parts: analysisCase.parts, shells: spec.shells ?? {} },
+        { partId, elementIds },
+        { fail, invalid },
+      );
+      if ('summary' in listed) return listed;
+      recorded = listed;
     } else if (kind === 'contact') {
       if (contactId === undefined) return invalid('kind contact needs contactId', ['contactId']);
       const resolved = resolveContact(spec, contactId);
