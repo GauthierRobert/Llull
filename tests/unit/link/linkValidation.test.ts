@@ -65,3 +65,37 @@ describe('link slice validation on load', () => {
     expect(loadProblem(doc, hide([7]))).toContain('hiddenEntityIds must be a list');
   });
 });
+
+describe('link tile set validation on load', () => {
+  const tiles = (extra: Record<string, unknown> = {}): Record<string, unknown> => ({
+    key: 'a'.repeat(64),
+    tiles: 3,
+    levels: 2,
+    triangles: 12,
+    bounds: { min: [0, 0, 0], max: [1, 1, 1] },
+    rootError: 0.5,
+    ...extra,
+  });
+  const withTiles =
+    (value: unknown) =>
+    (first: string) =>
+    (raw: Raw): void => {
+      raw.document.links[first]!['tiles'] = value;
+    };
+
+  it('loads a tile set with and without the member channel', () => {
+    const { doc, first } = linkedTwice();
+    expect(loadProblem(doc, withTiles(tiles())(first))).toBe('');
+    expect(loadProblem(doc, withTiles(tiles({ memberChannel: true }))(first))).toBe('');
+  });
+
+  it('refuses a malformed tile set and a memberChannel that is not true', () => {
+    const { doc, first } = linkedTwice();
+    expect(loadProblem(doc, withTiles(tiles({ key: 'nope' }))(first))).toContain(`links['${first}'].tiles.key`);
+    expect(loadProblem(doc, withTiles(tiles({ levels: 1.5 }))(first))).toContain('integer tiles, levels, triangles');
+    expect(loadProblem(doc, withTiles(tiles({ memberChannel: false }))(first))).toContain(
+      `links['${first}'].tiles.memberChannel must be true`,
+    );
+    expect(loadProblem(doc, withTiles(tiles({ memberChannel: 1 }))(first))).toContain('memberChannel must be true');
+  });
+});

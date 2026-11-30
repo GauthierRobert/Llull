@@ -73,9 +73,10 @@ fn components(vertex_count: usize, triangles: &[u32]) -> Vec<u32> {
         .collect()
 }
 
-/// A measured tile: one colour per triangle and the two-sided geometric error.
+/// A measured tile: one colour per triangle, one member id per triangle (empty without a member channel) and the two-sided geometric error.
 pub struct Measured {
     pub colors: Vec<u32>,
+    pub members: Vec<u32>,
     pub error: f64,
 }
 
@@ -85,6 +86,7 @@ pub struct Reference<'a> {
     positions: &'a [f64],
     triangles: &'a [u32],
     colors: &'a [u32],
+    members: &'a [u32],
     component: Vec<u32>,
     /// Box diagonal of every component (the coverage tolerance).
     size: Vec<f64>,
@@ -121,7 +123,13 @@ impl<'a> Reference<'a> {
             }
         }
         let size = boxes.iter().map(diagonal).collect();
-        Self { index: SurfaceIndex::new(positions, triangles), positions, triangles, colors, component, size }
+        Self { index: SurfaceIndex::new(positions, triangles), positions, triangles, colors, members: &[], component, size }
+    }
+
+    /// This reference with a member id per input triangle (tiles then get the member of the nearest input triangle).
+    pub fn with_members(mut self, members: &'a [u32]) -> Self {
+        self.members = members;
+        self
     }
 
     fn corner(&self, t: u32, k: usize) -> [f64; 3] {
@@ -183,6 +191,11 @@ impl<'a> Reference<'a> {
         let vertex_hits: Vec<(f64, Option<usize>)> = strided(p.len() / 3).map(|v| hit([p[v * 3], p[v * 3 + 1], p[v * 3 + 2]])).collect();
         let colors =
             centroid_hits.iter().map(|(_, face)| face.and_then(|face| self.colors.get(face).copied()).unwrap_or(0x808080)).collect();
+        let members = if self.members.is_empty() {
+            Vec::new()
+        } else {
+            centroid_hits.iter().map(|(_, face)| face.and_then(|face| self.members.get(face).copied()).unwrap_or(u32::MAX)).collect()
+        };
         let hits = || centroid_hits.iter().chain(&vertex_hits);
         let tile_to_input = hits().map(|(distance, _)| *distance).fold(0.0, f64::max);
         // a sample covers the component it lands nearest to only within that component's size
@@ -194,7 +207,7 @@ impl<'a> Reference<'a> {
         let index = (!tile.triangles.is_empty()).then(|| SurfaceIndex::new(&tile.positions, &tile.triangles));
         let input_to_tile = index.as_ref().map_or(0.0, |index| self.input_to_tile(index, under));
         let error = tile_to_input.max(input_to_tile).max(self.vanished(under, &covered, index.as_ref()));
-        Measured { colors, error }
+        Measured { colors, members, error }
     }
 }
 
@@ -216,6 +229,7 @@ mod tests {
             positions: vec![x0, 0.0, 0.0, x0 + 1.0, 0.0, 0.0, x0, 1.0, 0.0, x0 + 1.0, 1.0, 0.0],
             triangles: vec![0, 1, 2, 1, 3, 2],
             colors: Vec::new(),
+            members: Vec::new(),
         }
     }
 
@@ -243,6 +257,7 @@ mod tests {
             positions: [square(0.0).positions, square(2.0).positions].concat(),
             triangles: vec![0, 1, 2, 1, 3, 2, 4, 5, 6, 5, 7, 6],
             colors: Vec::new(),
+            members: Vec::new(),
         };
         assert!(reference.measure(&both, &all).error < 1e-12);
         // nothing kept: the box of everything under the tile, 3 x 1
@@ -268,8 +283,12 @@ mod tests {
         let reference = Reference::new(&positions, &triangles, &colors);
         // the first square's lower half triangle at half size, lifted by 0.25: every tile point is 0.25 from the input, while the
         // input corner (1, 1, 0) is 0.75 * sqrt(2) across and 0.25 below the tile's hypotenuse
-        let tile =
-            TileMesh { positions: vec![0.0, 0.0, 0.25, 0.5, 0.0, 0.25, 0.0, 0.5, 0.25], triangles: vec![0, 1, 2], colors: Vec::new() };
+        let tile = TileMesh {
+            positions: vec![0.0, 0.0, 0.25, 0.5, 0.0, 0.25, 0.0, 0.5, 0.25],
+            triangles: vec![0, 1, 2],
+            colors: Vec::new(),
+            members: Vec::new(),
+        };
         let under = [0, 1];
         let forward = 0.25;
         let backward = reference.input_to_tile(&SurfaceIndex::new(&tile.positions, &tile.triangles), &under);
@@ -318,6 +337,7 @@ mod tests {
             positions: vec![0.0, 0.0, 0.0, n, 0.0, 0.0, 0.0, n, 0.0, n, n, 0.0],
             triangles: vec![0, 1, 2, 1, 3, 2],
             colors: Vec::new(),
+            members: Vec::new(),
         };
         let index = SurfaceIndex::new(&tile.positions, &tile.triangles);
         assert!(reference.input_to_tile(&index, &under) < 1e-9, "the samples miss the floating triangle");

@@ -47,6 +47,9 @@ pub struct Manifest {
     pub triangles: u64,
     pub bounds: Bounds,
     pub root_error: f64,
+    /// Whether the tiles carry the per-vertex member id channel (tile version 2); absent in sets built before the channel.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub members: bool,
     pub tiles: Vec<TileEntry>,
 }
 

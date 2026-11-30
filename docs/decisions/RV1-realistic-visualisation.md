@@ -370,9 +370,10 @@ attributes: { SEMANTIC: uniqueId } }] }` + one input file per request; outputs `
   `MESH_CODEC_LIMIT`; a bad stream is `MESH_CODEC_CORRUPT`, never a panic).
 - `ctx.meshTiles` (`geometry/meshTiles.ts`): `build({ positions, indices, colors, maxTrianglesPerTile })` -> `MeshTileSetRef`. Native job
   `llull-compute meshtiles <folder>`: inputs `job.json` `{ version: 1, maxTrianglesPerTile, store }`, `positions.f32`, `indices.u32`,
-  `colors.u32`; writes the tile set into the tile store `<LLULL_TILE_CACHE, default ~/.llull/cache/tiles>/<key>/`: `manifest.json`
-  `{ version: 1, key, triangles, bounds, rootError, tiles: [{ id, level, parent, children, bounds, geometricError, triangles, file }] }` and one
-  `<id>.bin` per tile (`"LLMT"`, u32 version 1, u32 vertexCount, u32 triangleCount, f32 positions, u32 indices, u8 sRGB rgb per vertex).
+  `colors.u32`, optional `members.u32` (one u32 member id per input triangle; §5f); writes the tile set into the tile store `<LLULL_TILE_CACHE, default ~/.llull/cache/tiles>/<key>/`: `manifest.json`
+  `{ version: 1, key, triangles, bounds, rootError, members?: true, tiles: [{ id, level, parent, children, bounds, geometricError, triangles, file }] }` and one
+  `<id>.bin` per tile (`"LLMT"`, u32 version 1, u32 vertexCount, u32 triangleCount, f32 positions, u32 indices, u8 sRGB rgb per vertex; version 2 adds a
+  u32 member id per vertex after the colours, §5f).
   Octree split until a leaf holds at most `maxTrianglesPerTile` (default 65,536) triangles (leaves are the input triangles, clipped by
   centroid, never re-meshed); each inner tile is its children merged and decimated to the budget (`llull-meshops` decimation),
   `geometricError` = its measured one-sided Hausdorff distance to the input. Key = sha256 of the canonical input + options, so a rebuild is a
@@ -453,7 +454,24 @@ round trip of instances, hierarchy and appearance, and a pinned sample corpus (s
 - VIS-HUMAN (real GPU, not run here): link a model above 200k triangles — streams coarse to fine with no holes, smooth orbit / zoom, a click
   selects the instance, hide and appearance override work, vertex colours match the source; import a glTF with a packed metal-roughness
   texture and an `r`-channel roughness map and check the shading in the viewport and in `render_realistic`.
-- Left (RV-M5-FU / RV-M6-FU): per-member hiding on tiled links needs a per-vertex member id channel in the tiles (solver wire change); until then the panel lists tiled members read-only with a hint. Built since: exploded views on tiled links (the instance's exploded offset moves the tile group); floating origin on tiled links (the tile group sits under the render-origin group, tile vertices are rebased to their bbox centre in float64, `links/tileTransform.ts`); the panel's
+- Per-member hiding on tiled links (RV-M56-FU, 2026-11-30). Wire: an optional job file `members.u32` (one u32 member id per input triangle,
+  the key hashes it only when present, so a job without members keeps its old key); `MeshTileBuildInput.members`, filled by `link_document` /
+  `refresh_link` with the position of the source entity in the main component's `order` (nested instances count as their top-level entry).
+  Tiles of such a set are version 2 (`tile.rs`): vertices are split per (position, colour, member) and a u32 member per vertex follows the
+  colours; a tile without members is still written as version 1, byte-identical to before, and a reader that finds no channel treats the
+  tile as one not-hideable member. An inner tile takes the member of the nearest input triangle for each of its triangles, exactly like its
+  colour (a coarse triangle that straddles two members shows as the nearer one; the tile at full resolution is exact), and a triangle no input
+  triangle reached carries `0xffffffff` (never hidden). `manifest.json` / `result.json` get `members: true` (absent otherwise), the document's
+  `MeshTileSetRef.memberChannel`. Viewport: `links/tileMembers.ts` (pure: hidden entity ids to member ids, triangle compaction) and
+  `tileMemberMesh.ts` (writes the compacted index list in place into the tile's one full-capacity index attribute, `needsUpdate` + `drawRange`, so no GPU buffer is replaced per toggle, and rebuilds the BVH over the draw range; only drawn tiles whose applied hidden set differs are touched, at most 2 BVH rebuilds (~23 ms per 65k-triangle tile) per frame, the frame loop stays dirty until all have applied; a tile that has nothing to hide only updates its key. Chosen over a per-vertex flag + shader discard + raycast filter because it keeps the draw cost proportional to what is shown and reuses the BVH raycast; the extra full-index copy kept once a tile is hidden into is not counted in the LRU bytes), driven
+  by the same document state as untiled links, `overrides.hiddenEntityIds` via `set_link_override`; the Members list shows its eyes for a tile
+  set with the channel. A tile set built before the channel (no `memberChannel`) keeps the read-only hint until `refresh_link` rebuilds it.
+  Not built: tint / isolate of a tiled member (the Members list has neither for untiled links either).
+- VIS-HUMAN (RV-M56-FU, real GPU, not run here): link a model above 200k triangles made of several named entities (a fresh link or after
+  `refresh_link`), open its Members list: every member has an eye; hide one: its triangles vanish from every level of detail while the others
+  stay, orbit / zoom to force a refinement and no hidden part reappears; a click through the hidden part hits what is behind it; show it again;
+  hide all members (nothing drawn, no error); undo / redo follow; an old link without a refresh shows the read-only hint.
+- Built since: exploded views on tiled links (the instance's exploded offset moves the tile group); floating origin on tiled links (the tile group sits under the render-origin group, tile vertices are rebased to their bbox centre in float64, `links/tileTransform.ts`); the panel's
   "Link document…" / "Refresh" upload files above 1 MiB (up to 32 MiB) through `POST /assets/file` and send `fileKey` (smaller files and
   local mode keep `text`); per-member hiding from the panel (RV-M4-FU: a Members list per link with an eye each, `set_link_override
 hiddenEntityIds`; not for tiled links), two-sided tile error with a vanished-part bound (native bullet above), USD concave polygons,

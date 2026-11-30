@@ -55,6 +55,7 @@ function tilesProblem(at: string, tiles: unknown): string | null {
     return `${at}.tiles must carry integer tiles, levels, triangles and a numeric rootError`;
   if (!isRecord(bounds) || !isFiniteVec3(bounds['min']) || !isFiniteVec3(bounds['max']))
     return `${at}.tiles.bounds must hold finite min and max`;
+  if (tiles['memberChannel'] !== undefined && tiles['memberChannel'] !== true) return `${at}.tiles.memberChannel must be true when present`;
   return null;
 }
 

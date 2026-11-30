@@ -1,6 +1,6 @@
 //! `llull-compute meshtiles <job-folder>`: a streamed level-of-detail tile tree of a large triangle set (RV1 RV-M5; wire contract RV1 §5d).
 //!
-//! In: `job.json` `{ version: 1, maxTrianglesPerTile, store }`, `positions.f32`, `indices.u32`, `colors.u32` (`input`). The input is welded
+//! In: `job.json` `{ version: 1, maxTrianglesPerTile, store }`, `positions.f32`, `indices.u32`, `colors.u32`, optional `members.u32` (`input`). The input is welded
 //! at bit-identical positions, then an octree over the triangle centroids splits it until a leaf holds at most `maxTrianglesPerTile`
 //! triangles (`octree`: the leaves are the input triangles, assigned whole by centroid, never re-meshed). Bottom up, each inner tile is its
 //! children merged and reduced to the budget (`simplify`: `llull-meshops` quadric decimation, vertex clustering where the merge is not
@@ -52,6 +52,9 @@ pub struct TileSetRef {
     pub triangles: u64,
     pub bounds: Bounds,
     pub root_error: f64,
+    /// Whether the tiles carry the per-vertex member id channel.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub members: bool,
     pub cached: bool,
 }
 
@@ -64,6 +67,7 @@ impl TileSetRef {
             triangles: manifest.triangles,
             bounds: manifest.bounds,
             root_error: manifest.root_error,
+            members: manifest.members,
             cached,
         }
     }
@@ -86,7 +90,7 @@ fn centroids(positions: &[f64], triangles: &[u32]) -> Vec<[f64; 3]> {
 }
 
 /// The leaf mesh of `triangles` (input triangle numbers): their vertices renumbered in first-use order.
-fn leaf_mesh(positions: &[f64], indices: &[u32], colors: &[u32], triangles: &[u32]) -> TileMesh {
+fn leaf_mesh(positions: &[f64], indices: &[u32], colors: &[u32], members: &[u32], triangles: &[u32]) -> TileMesh {
     let mut local = std::collections::HashMap::new();
     let mut mesh = TileMesh::default();
     for &t in triangles {
@@ -99,6 +103,9 @@ fn leaf_mesh(positions: &[f64], indices: &[u32], colors: &[u32], triangles: &[u3
             mesh.triangles.push(id);
         }
         mesh.colors.push(colors[t as usize]);
+        if let Some(member) = members.get(t as usize) {
+            mesh.members.push(*member);
+        }
     }
     mesh
 }
@@ -125,9 +132,9 @@ fn subtree_spans(nodes: &[octree::Node]) -> (Vec<u32>, Vec<std::ops::Range<usize
 pub fn build(input: &input::Input, on_level: &mut dyn FnMut(u32, u32)) -> Built {
     let budget = input.max_triangles_per_tile as usize;
     let welded = llull_meshops::weld::weld_exact(&input.positions, &input.indices);
-    let (positions, indices, colors) = (&welded.positions, &welded.triangles, &input.colors);
+    let (positions, indices, colors, members) = (&welded.positions, &welded.triangles, &input.colors, &input.members);
     let nodes = octree::build(&centroids(positions, indices), budget);
-    let reference = measure::Reference::new(positions, indices, colors);
+    let reference = measure::Reference::new(positions, indices, colors).with_members(members);
     let (order, spans) = subtree_spans(&nodes);
     let deepest = nodes.iter().map(|node| node.level).max().unwrap_or(0);
     let mut meshes: Vec<Option<TileMesh>> = vec![None; nodes.len()];
@@ -141,13 +148,14 @@ pub fn build(input: &input::Input, on_level: &mut dyn FnMut(u32, u32)) -> Built 
             .map(|&id| {
                 let node = &nodes[id];
                 if node.children.is_empty() {
-                    return (id, leaf_mesh(positions, indices, colors, &node.triangles), 0.0);
+                    return (id, leaf_mesh(positions, indices, colors, members, &node.triangles), 0.0);
                 }
                 let children: Vec<&TileMesh> = node.children.iter().filter_map(|child| meshes[*child].as_ref()).collect();
                 let merged = simplify::without_degenerate(&simplify::merge(&children));
                 let (mut mesh, _) = simplify::simplify(&merged, budget);
                 let measured = reference.measure(&mesh, &order[spans[id].clone()]);
                 mesh.colors = measured.colors;
+                mesh.members = measured.members;
                 let below = node.children.iter().map(|child| errors[*child]).fold(0.0, f64::max);
                 let error = measured.error.max(below);
                 (id, mesh, error)
@@ -194,6 +202,7 @@ pub fn build(input: &input::Input, on_level: &mut dyn FnMut(u32, u32)) -> Built 
         triangles: (input.indices.len() / 3) as u64,
         bounds: bounds[0],
         root_error: errors[0],
+        members: !input.members.is_empty(),
         tiles,
     };
     Built { manifest, files }
