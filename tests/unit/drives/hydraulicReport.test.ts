@@ -21,12 +21,16 @@ const cylinder = (extra: Partial<HydraulicCylinder> = {}): HydraulicCylinder => 
   bulkModulusPa: 1e9,
   deadVolumeCm3: 100,
   valve: { opening: 1 },
-  source: { name: 'datasheet', grade: 'A' } as HydraulicCylinder['source'],
+  source: { name: 'datasheet', grade: 'A' },
   ...extra,
 });
+const unsourced = (): HydraulicCylinder => {
+  const { source: _source, ...rest } = cylinder();
+  return rest;
+};
 
-const runtime = (extra: Partial<HydraulicCylinder> = {}): HydraulicRuntime => ({
-  cylinder: cylinder(extra),
+const runtime = (extra: Partial<HydraulicCylinder> = {}, base: HydraulicCylinder = cylinder(extra)): HydraulicRuntime => ({
+  cylinder: base,
   base: 0,
   drivenAreaM2: 1.9e-3,
   capAreaM2: 1.9e-3,
@@ -100,16 +104,11 @@ describe('hydraulicReport', () => {
 
   it('cavitation, stroke overtravel, overpressure and an unsourced / grade C source each warn by code', () => {
     const t = trace({ maxPressure: [0, 1.2e7, 1.2e7], extension: [0, 0.11, -0.01], cavitated: [0, 3, 5], void: [0, 2e-6, 1e-6] });
-    const warnings = hydraulicReport([runtime({ source: undefined as never })], layout, t, false).warnings.join('|');
+    const warnings = hydraulicReport([runtime({}, unsourced())], layout, t, false).warnings.join('|');
     for (const code of ['HYD_CAVITATION', 'HYD_STROKE_EXCEEDED', 'HYD_OVERPRESSURE', 'HYD_PARAM_UNSOURCED'])
       expect(warnings).toContain(code);
     expect(warnings).toContain('no source');
-    const gradeC = hydraulicReport(
-      [runtime({ source: { name: 's', grade: 'C' } as HydraulicCylinder['source'] })],
-      layout,
-      trace({}),
-      false,
-    );
+    const gradeC = hydraulicReport([runtime({ source: { name: 's', grade: 'C' } })], layout, trace({}), false);
     expect(gradeC.warnings.join('|')).toContain('grade C source');
   });
 

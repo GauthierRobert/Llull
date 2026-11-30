@@ -156,7 +156,8 @@ describe('every coded warning the sources emit has a truth rule', () => {
 
   it('every tool a warning policy names in its fix exists in the registry', () => {
     const named = new Set<string>();
-    for (const policy of Object.values(RUN_WARNING_POLICY)) for (const match of policy.fix.matchAll(/\b[a-z]+(?:_[a-z0-9]+)+\b/g)) named.add(match[0]);
+    for (const policy of Object.values(RUN_WARNING_POLICY))
+      for (const match of policy.fix.matchAll(/\b[a-z]+(?:_[a-z0-9]+)+\b/g)) named.add(match[0]);
     expect(named.size).toBeGreaterThan(1);
     expect([...named].filter((name) => getCommand(name) === undefined)).toEqual([]);
   });

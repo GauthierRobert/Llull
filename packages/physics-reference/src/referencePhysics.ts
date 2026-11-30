@@ -6,7 +6,7 @@
  * force laws (`loads`, evaluated continuously), speed servos (with gain scheduling), actuator blocks (held over each physics step), rigid
  * transmission couplings (q_b = ratio · q_a as hard rows), end stops (unilateral rows, MuJoCo's direct soft-limit law, events located by
  * bisection), constant dry joint friction (stick / slip, events located by bisection), loop forces and tree-joint reactions with their peaks.
- * Refused (ReferenceRefusal): free bodies, transmission efficiency and backlash, state-dependent friction levels (friction models).
+ * Refused (ReferenceRefusal): free bodies, transmission efficiency and backlash, load-dependent friction levels.
  */
 
 import { elementAt } from '@lib/elementAt';
@@ -115,7 +115,8 @@ function runReference(model: SimulationModel, options: SimulationOptions): Simul
   const steps = Math.round(options.duration / options.timestep);
   const stride = Math.max(1, Math.round(options.sampleInterval / options.timestep));
   // a model with held actuator forces or scheduled servos advances one physics step at a time; otherwise a whole sample interval at once
-  const chunkSteps = block !== undefined || model.servos.length > 0 ? 1 : wantReactions ? reactionChunk(stride) : stride;
+  const levelled = env.frictions.some((axis) => axis.dynamicIndex >= 0);
+  const chunkSteps = block !== undefined || model.servos.length > 0 || levelled ? 1 : wantReactions ? reactionChunk(stride) : stride;
   const dt = options.timestep;
   const limits = (physicsSteps: number): Pick<RunBudget, 'maxEvents' | 'maxSubsteps'> => ({
     maxEvents: 64 * physicsSteps + 64,
@@ -223,6 +224,25 @@ function runReference(model: SimulationModel, options: SimulationOptions): Simul
     }
   };
 
+  /** The friction level of every state-dependent axis for the step starting at t0: base + the joint-physics level at the start-of-step state. */
+  const setFrictionLevels = (t0: number): void => {
+    const physics = model.jointPhysics;
+    if (physics === undefined || !levelled) return;
+    const state = stateOf(env, t0, q, qd, kinematics(tree, q, qd, zeros(n)));
+    const mode = accelerations(env, t0, q, qd, controlsAt(t0)(t0)).contact?.mode.friction ?? [];
+    const saturated = new Uint8Array(physics.frictionJoints.length);
+    env.frictions.forEach((axis, i) => {
+      if (axis.dynamicIndex >= 0) saturated[axis.dynamicIndex] = at(mode, i) === 0 ? 0 : 1;
+    });
+    const observed = { radialLoad: new Float64Array(saturated.length), bendingMoment: new Float64Array(saturated.length), saturated };
+    const levels = physics.frictionLevel(state, observed);
+    for (const axis of env.frictions) {
+      if (axis.dynamicIndex < 0) continue;
+      const extra = levels[axis.dynamicIndex] ?? 0;
+      axis.level = axis.base + (Number.isFinite(extra) ? Math.max(0, extra) : 0);
+    }
+  };
+
   record(0, reactions.read(0, q, qd, controlsAt(0)(0)));
   let previousVelocity = qd.slice();
   let trial = dt;
@@ -230,6 +250,7 @@ function runReference(model: SimulationModel, options: SimulationOptions): Simul
     const count = Math.min(chunkSteps, steps - step);
     const t0 = step * dt;
     const span = count * dt;
+    setFrictionLevels(t0);
     advanceActuators(t0, previousVelocity);
     previousVelocity = qd.slice();
     schedule(env, q, servos);

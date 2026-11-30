@@ -67,7 +67,7 @@ export function createEnvironment(model: SimulationModel, tree: Tree, loops: rea
     loops,
     couplings: compileCouplings(model, tree),
     stops: compileStops(model, tree),
-    frictions: compileFrictions(tree),
+    frictions: compileFrictions(model, tree),
     servoCoordinates: model.servos.map((servo) => coordinateOf(servo.joint)),
     springs: (model.springs ?? []).map((spring) => ({ spring, a: bodyIndex(spring.bodyA), b: bodyIndex(spring.bodyB) })),
     bodyStateIndices: (model.bodyStates ?? []).map(bodyIndex),

@@ -324,12 +324,12 @@ describe('refusals', () => {
         jointPhysics: {
           frictionJoints: ['hinge'],
           restLatch: [true],
-          needsLoad: false,
+          needsLoad: true,
           frictionLevel: () => new Float64Array(1),
           limits: [],
         },
       },
-      /state-dependent friction levels/,
+      /read the joint load/,
     );
     refuses(model([body('rod', { parentId: 'ghost' })]), /does not come before/);
     refuses(model([body('rod', { joint: joint('hinge', { axis: [0, 0, 0] }) })]), /zero axis/);
