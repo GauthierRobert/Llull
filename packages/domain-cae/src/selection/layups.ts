@@ -12,7 +12,20 @@ import type { SelIssue } from './types';
 export const layupSchema = z.object({
   laminate: z
     .string()
-    .describe('Stacking string of the layup, bottom to top, e.g. "[0/+-45/90]s" (06 create_lamina_material / analyze_laminate notation).'),
+    .optional()
+    .describe(
+      'Stacking string of the layup, bottom to top, e.g. "[0/+-45/90]s" (06 create_lamina_material / analyze_laminate notation). Give this OR part + point.',
+    ),
+  part: z
+    .string()
+    .optional()
+    .describe(
+      '06 composite part id or name (create_composite_part): the layup is the ply stack of that part at `point` (zones and ply drops included). Needs `point`.',
+    ),
+  point: z
+    .tuple([z.number(), z.number(), z.number()])
+    .optional()
+    .describe('World point [x, y, z], document units, on `part` where its stack is read (a zone of the part). Needs `part`.'),
   lamina: z
     .string()
     .optional()
@@ -50,9 +63,12 @@ export const anisotropicWarning = (candidate: string, layup: Layup): SelIssue =>
   issue(
     'SEL_ANISOTROPIC',
     'warning',
-    `'${candidate}' is compared through the in-plane membrane constants of ${layup.laminate}: through-thickness stiffness and failure modes are not represented by a scalar index`,
+    `'${candidate}' is compared through the in-plane membrane constants of ${layupName(layup)}: through-thickness stiffness and failure modes are not represented by a scalar index`,
     [candidate],
   );
+
+const layupName = (layup: Layup): string =>
+  layup.laminate ?? `the stack of part '${layup.part ?? ''}' at [${(layup.point ?? []).join(', ')}]`;
 
 const refused = (property: string, reason: string, code = 'SEL_PROPERTY_MISSING'): Resolved => ({ ok: false, code, property, reason });
 
@@ -73,7 +89,15 @@ export function resolveCandidateProperty(
   const laminaId = layup.lamina ?? material;
   const lamina = laminaNamed(doc, laminaId);
   if (lamina === undefined) return refused(property, `no lamina material '${laminaId}' (create_lamina_material)`, 'SEL_MATERIAL_NOT_FOUND');
-  const label = `layup ${layup.laminate} of lamina '${laminaId}' (${lamina.source})`;
+  const stackParams =
+    layup.laminate !== undefined
+      ? { laminate: layup.laminate, material: laminaId }
+      : layup.part !== undefined && layup.point !== undefined
+        ? { part: layup.part, point: layup.point }
+        : undefined;
+  if (stackParams === undefined)
+    return refused(property, 'a layup names a laminate string, or a part and a point on it', 'SEL_LAYUP_REQUIRED');
+  const label = `layup ${layupName(layup)} of lamina '${laminaId}' (${lamina.source})`;
   const weakBasis = lamina.basis === 'mean' || lamina.basis === 'unknown';
   const basisReasons = weakBasis ? [`lamina basis ${lamina.basis}`] : [];
   if (property === 'density') {
@@ -95,13 +119,13 @@ export function resolveCandidateProperty(
   }
   if (property !== 'E')
     return refused(property, `${property} of a laminate is a first-ply-failure result (analyze_laminate), not a scalar property`);
-  const analysed = execute(doc, 'analyze_laminate', { laminate: layup.laminate, material: laminaId });
+  const analysed = execute(doc, 'analyze_laminate', stackParams);
   const data = analysed.data as LaminateConstants | undefined;
   const constants = data?.constantsMembrane;
   if (analysed.rejected === true || constants === undefined || !(constants.Ex > 0))
     return refused(
       'E',
-      `analyze_laminate gave no in-plane Ex for ${layup.laminate}: ${analysed.summary}`,
+      `analyze_laminate gave no in-plane Ex for ${layupName(layup)}: ${analysed.summary}`,
       analysed.error?.code ?? 'SEL_PROPERTY_MISSING',
     );
   const unverifiedNames = data?.unverifiedMaterials ?? [];
@@ -113,7 +137,7 @@ export function resolveCandidateProperty(
       value: constants.Ex / 1000,
       unit,
       basis: `laminate:${lamina.basis}`,
-      propertyValueId: `laminate:${layup.laminate}`,
+      propertyValueId: `laminate:${layupName(layup)}`,
       provenance: `${label}; membrane Ex, nuxy ${constants.nuxy}`,
       unverified,
       unverifiedReasons: [...basisReasons, ...unverifiedNames.map((name) => `lamina '${name}' data unverified`)],

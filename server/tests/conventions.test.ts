@@ -11,6 +11,10 @@ describe('conventions guide', () => {
     ['primitive placement anchors', [/add_box/, /add_cylinder/, /add_sphere/, /center/i, /base.center/i]],
     ['rotation as radians (not degrees)', [/rotation/i, /radian/i, /degree/i]],
     ['the agent loop', [/describe_scene/, /render_view/]],
+    [
+      'material selection, its layups and the human decision',
+      [/## 23\. Material selection/, /compare_materials/, /SEL_LAYUP_REQUIRED/, /\{ part, point \}/, /qualified engineer/],
+    ],
   ])('covers %s', (_topic, patterns) => {
     for (const pattern of patterns) expect(CONVENTIONS_GUIDE).toMatch(pattern);
   });
