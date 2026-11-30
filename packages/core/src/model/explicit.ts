@@ -99,10 +99,12 @@ export type ExplicitTimeHistoryKind = keyof typeof TIME_HISTORY_QUANTITIES;
 export interface ExplicitTimeHistory {
   readonly name: string;
   readonly kind: ExplicitTimeHistoryKind;
-  /** node: the part and near points / faces (document units); part and element: `entityId` only; rigid_wall: absent. */
+  /** node: the part and near points / faces (document units); part: `entityId` only; element: `entityId` and, instead of `elementIds`, `pointsNear` (the shell with the nearest centroid to each point); rigid_wall: absent. */
   readonly target?: ExplicitMotionTarget;
-  /** element: 0-based indices among the shells of the part `target.entityId`, in mesh order (1 to `MAX_HISTORY_ELEMENTS`, no repeats). */
+  /** element (alternative to `target.pointsNear`): 0-based shell indices `i + nu * j` of the part `target.entityId` (grid `[nu, nv]`, i along u, j along v, ascending from the box minimum); 1 to `MAX_HISTORY_ELEMENTS`, no repeats. */
   readonly elementIds?: readonly number[];
+  /** element with `elementIds`: the shell grid `[nu, nv]` of the part when requested (a later change of the mesh refuses the job build). */
+  readonly grid?: readonly [number, number];
   /** rigid_wall: id `rw-<step>.<k>` of a wall of the case. */
   readonly wallId?: string;
   /** contact: id `ct-<step>.<k>` of a contact of the case. */

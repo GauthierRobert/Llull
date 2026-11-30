@@ -45,6 +45,27 @@ const isVec = (value: unknown): boolean => Array.isArray(value) && value.length 
 const onShellPart = (shells: unknown, target: Record<string, unknown>): boolean =>
   isRecord(shells) && Object.hasOwn(shells, String(target['entityId']));
 
+/** An element request lists its shells by exactly one of `elementIds` (with the recorded grid `[nu, nv]`) or `target.pointsNear`. */
+const elementsValid = (entry: Record<string, unknown>, target: Record<string, unknown>): boolean => {
+  const grid = entry['grid'];
+  const points = target['pointsNear'];
+  if (entry['elementIds'] === undefined)
+    return (
+      grid === undefined &&
+      Array.isArray(points) &&
+      points.length >= 1 &&
+      points.length <= MAX_HISTORY_ELEMENTS &&
+      points.every((point) => Array.isArray(point) && point.length === 3 && point.every(finite))
+    );
+  return (
+    points === undefined &&
+    elementIdsValid(entry['elementIds']) &&
+    Array.isArray(grid) &&
+    grid.length === 2 &&
+    grid.every((cells) => Number.isInteger(cells) && (cells as number) >= 1)
+  );
+};
+
 /** 1 to `MAX_HISTORY_ELEMENTS` distinct non-negative integers. */
 const elementIdsValid = (ids: unknown): boolean =>
   Array.isArray(ids) &&
@@ -81,7 +102,7 @@ function historiesValid(spec: Record<string, unknown>): boolean {
         (interval as number) <= (endTime as number) &&
         withinHistoryCap(endTime as number, interval as number));
     return (
-      (kind === 'element' || entry['elementIds'] === undefined) &&
+      (kind === 'element' || (entry['elementIds'] === undefined && entry['grid'] === undefined)) &&
       quantities.length > 0 &&
       new Set(quantities).size === quantities.length &&
       quantities.every((quantity) => allowed.includes(quantity)) &&
@@ -95,7 +116,7 @@ function historiesValid(spec: Record<string, unknown>): boolean {
             (kind === 'part'
               ? !quantities.some((quantity) => (SHELL_PART_QUANTITIES as readonly unknown[]).includes(quantity)) ||
                 onShellPart(shells, target)
-              : kind !== 'element' || (onShellPart(shells, target) && elementIdsValid(entry['elementIds']))))
+              : kind !== 'element' || (onShellPart(shells, target) && elementsValid(entry, target))))
     );
   });
 }

@@ -24,6 +24,8 @@ export interface ExplicitMesh {
   readonly elementPart: readonly string[];
   /** Part per node (the first element that uses it). */
   readonly nodePart: readonly string[];
+  /** Per shell part: its shell grid `[nu, nv]` (shell `i + nu * j`, i along the in-plane axis u, j along v, ascending from the box minimum). */
+  readonly shellGrids: Readonly<Record<string, readonly [number, number]>>;
 }
 
 export interface MeshRefusal {
@@ -43,12 +45,24 @@ const CORNERS: readonly (readonly [number, number, number])[] = [
   [0, 1, 1],
 ];
 
+/** The mid-surface grid of a box of `size` meshed as shells with cells of about `cell`: thin axis, in-plane axes u, v (cyclic after the thin axis: z -> x, y; x -> y, z; y -> z, x), cell counts. */
+export function shellGridOf(
+  size: readonly number[],
+  cell: number,
+): { readonly thin: number; readonly u: number; readonly v: number; readonly nu: number; readonly nv: number } {
+  const thin = [0, 1, 2].reduce((best, axis) => ((size[axis] ?? 0) < (size[best] ?? 0) ? axis : best), 0);
+  const [u, v] = thin === 2 ? [0, 1] : thin === 0 ? [1, 2] : [2, 0];
+  const count = (axis: number | undefined): number => Math.max(1, Math.round((size[axis ?? 0] ?? 0) / cell));
+  return { thin, u: u ?? 0, v: v ?? 1, nu: count(u), nv: count(v) };
+}
+
 interface ShellGrid {
   readonly nodes: number[];
   readonly shell4: number[];
   readonly shellThickness: number[];
   readonly shellPart: string[];
   readonly nodePart: string[];
+  readonly grids: Record<string, readonly [number, number]>;
 }
 
 /** Appends the mid-surface shell grid of one box (across its two largest dimensions) to `grid`. */
@@ -56,17 +70,16 @@ function appendShellGrid(
   grid: ShellGrid,
   box: { entityId: string; entity: BoxEntity; min: readonly number[]; size: number; lengthToAnalysis: number },
 ): void {
-  const { nodes, shell4, shellThickness, shellPart, nodePart } = grid;
+  const { nodes, shell4, shellThickness, shellPart, nodePart, grids } = grid;
   const { entityId, entity, min, size, lengthToAnalysis } = box;
-  const thin = [0, 1, 2].reduce((best, axis) => ((entity.size[axis] ?? 0) < (entity.size[best] ?? 0) ? axis : best), 0);
-  const [u, v] = thin === 2 ? [0, 1] : thin === 0 ? [1, 2] : [2, 0];
-  const [nu, nv] = [u, v].map((axis) => Math.max(1, Math.round((entity.size[axis] ?? 0) / size)));
+  const { thin, u, v, nu, nv } = shellGridOf(entity.size, size);
+  grids[entityId] = [nu, nv];
   const base = nodes.length / 3;
-  for (let j = 0; j <= (nv ?? 1); j++)
-    for (let i = 0; i <= (nu ?? 1); i++) {
+  for (let j = 0; j <= nv; j++)
+    for (let i = 0; i <= nu; i++) {
       const point = [0, 0, 0];
-      point[u] = (min[u] ?? 0) + (i * (entity.size[u] ?? 0)) / (nu ?? 1);
-      point[v] = (min[v] ?? 0) + (j * (entity.size[v] ?? 0)) / (nv ?? 1);
+      point[u] = (min[u] ?? 0) + (i * (entity.size[u] ?? 0)) / nu;
+      point[v] = (min[v] ?? 0) + (j * (entity.size[v] ?? 0)) / nv;
       point[thin] = (min[thin] ?? 0) + (entity.size[thin] ?? 0) / 2;
       appendAll(
         nodes,
@@ -74,9 +87,9 @@ function appendShellGrid(
       );
       nodePart.push(entityId);
     }
-  const at = (i: number, j: number): number => base + i + ((nu ?? 1) + 1) * j;
-  for (let j = 0; j < (nv ?? 1); j++)
-    for (let i = 0; i < (nu ?? 1); i++) {
+  const at = (i: number, j: number): number => base + i + (nu + 1) * j;
+  for (let j = 0; j < nv; j++)
+    for (let i = 0; i < nu; i++) {
       shell4.push(at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1));
       shellThickness.push((entity.size[thin] ?? 0) * lengthToAnalysis);
       shellPart.push(entityId);
@@ -102,6 +115,7 @@ export function structuredHexMesh(
   const shellPart: string[] = [];
   const elementPart: string[] = [];
   const nodePart: string[] = [];
+  const grids: Record<string, readonly [number, number]> = {};
   for (const entityId of Object.keys(analysisCase.parts).sort()) {
     const entity = Object.hasOwn(doc.entities, entityId) ? doc.entities[entityId] : undefined;
     if (entity?.kind !== 'box' || entity.rotation.some((angle) => angle !== 0))
@@ -112,7 +126,7 @@ export function structuredHexMesh(
       };
     const min = entity.position.map((centre, axis) => centre - (entity.size[axis] ?? 0) / 2);
     if (Object.hasOwn(shells, entityId)) {
-      appendShellGrid({ nodes, shell4, shellThickness, shellPart, nodePart }, { entityId, entity, min, size, lengthToAnalysis });
+      appendShellGrid({ nodes, shell4, shellThickness, shellPart, nodePart, grids }, { entityId, entity, min, size, lengthToAnalysis });
       continue;
     }
     const counts = entity.size.map((extent) => Math.max(1, Math.round(extent / size)));
@@ -142,7 +156,7 @@ export function structuredHexMesh(
           elementPart.push(entityId);
         }
   }
-  return { nodes, hex8, tet4: [], shell4, shellThickness, elementPart: [...elementPart, ...shellPart], nodePart };
+  return { nodes, hex8, tet4: [], shell4, shellThickness, elementPart: [...elementPart, ...shellPart], nodePart, shellGrids: grids };
 }
 
 /**
@@ -175,5 +189,5 @@ export function feaTetMesh(mesh: FeMeshArtifact): ExplicitMesh | MeshRefusal {
       }
       elementPart.push(block.entityId);
     }
-  return { nodes, hex8: [], tet4, shell4: [], shellThickness: [], elementPart, nodePart };
+  return { nodes, hex8: [], tet4, shell4: [], shellThickness: [], elementPart, nodePart, shellGrids: {} };
 }

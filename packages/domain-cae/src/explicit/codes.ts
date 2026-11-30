@@ -31,12 +31,13 @@ const REMEDIATION: Readonly<Record<string, string>> = {
   EXP_CURVE_INVALID: 'give at least one [time s, value] point, times strictly increasing, finite values',
   EXP_IMPOSED_MOTION_NOT_FOUND: 'list the imposed motions with analysis_report',
   EXP_TIME_HISTORY_INVALID:
-    'give a unique name, quantities valid for the kind (node: displacement / velocity / acceleration; part: internal_energy / kinetic_energy / momentum / mass; rigid_wall: normal_force / normal_impulse / energy), the matching target or wallId and 0 < intervalS <= endTime; at most 32 per case',
+    'give a unique name, quantities valid for the kind (node: displacement / velocity / acceleration; part: internal_energy / kinetic_energy / momentum / mass; a shell part adds von_mises_max / plastic_strain_max / membrane_resultant_max / bending_moment_max; element (a part meshed as shells, set_explicit_shell): membrane_force / bending_moment / von_mises / plastic_strain with partId and pointsNear (or elementIds); rigid_wall and contact: normal_force / normal_impulse / energy), the matching target, wallId or contactId and 0 < intervalS <= endTime; at most 32 per case; an element history whose mesh changed must be re-added',
   EXP_TIME_HISTORY_TOO_MANY_ELEMENTS: 'an element history lists 1 to 16 shells: split a longer list over several histories',
   EXP_TIME_HISTORY_NOT_FOUND: 'list the time histories with analysis_report (setup.timeHistories)',
   EXP_TIME_HISTORY_NOT_RECORDED:
     'the solver output has no series for it: re-run explicit_run with an llull-compute that records time histories',
-  EXP_SHELL_INVALID: 'pick an unrotated box part whose smallest dimension is at most a quarter of the others, points 1 to 5',
+  EXP_SHELL_INVALID:
+    'pick an unrotated box part whose smallest dimension is at most a quarter of the others, points 1 to 5, the same count for every shell part of the case',
 };
 
 export const refuseExplicit = tableRejection(REMEDIATION);

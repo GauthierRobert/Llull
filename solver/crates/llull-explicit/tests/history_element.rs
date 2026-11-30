@@ -147,7 +147,10 @@ fn pure_bending_gives_m11_equal_to_e_i_kappa_per_width_and_no_membrane_force() {
     for s in 0..16 {
         let (n, m) = set.resultants(s);
         eprintln!("bending shell {s}: M11 {:.6e} vs {expected:.6e}, N11 {:.3e}", m[0], n[0]);
-        assert!((m[0].abs() / expected - 1.0).abs() < 1e-9, "M11 = E t^3 kappa / 12");
+        assert!(
+            (m[0] / -expected - 1.0).abs() < 1e-9,
+            "M11 = -E t^3 kappa / 12: tension at the top face (+e3) is a negative moment (M = -Σ w z σ)"
+        );
         assert!(m[1].abs() < 1e-9 * expected && m[2].abs() < 1e-9 * expected, "M22 = M12 = 0 at nu = 0");
         assert!(n.iter().all(|&value| value.abs() < 1e-9 * expected), "no membrane force in pure bending");
         let profile = set.von_mises_profile(s);

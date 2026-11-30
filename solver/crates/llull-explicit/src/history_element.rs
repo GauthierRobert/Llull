@@ -1,6 +1,9 @@
 //! Per-element shell time histories (PHY-19 EXP-TH-c): `kind: element` records, for a list of the shells of one shell part, the through-thickness
 //! state of each listed shell at the sampled state (element local axes, analysis units). Element ids are 0-based indices into the part's shells,
 //! in mesh order. Values are laid out element after element: `components` = listed shells × the per-element count of the quantity.
+//! Element local axes (corotational): e3 = unit((x3−x1)×(x4−x2)), e1 = the edge 1→2 projected on the plane normal to e3, e2 = e3×e1; the bottom face is
+//! −e3 and the top face +e3. Bending sign: M = −Σ w z σ, so tension at the top face (+e3) gives a NEGATIVE moment (positive curvature rate
+//! ω_y = κ̇ x about e2 gives M11 < 0).
 //! - `membrane_force`: `[N11, N22, N12]` per unit width, `Σ w σ` (3 per element).
 //! - `bending_moment`: `[M11, M22, M12]` per unit width, `−Σ w z σ` (3 per element).
 //! - `von_mises`: bottom skin (`−t/2`), the thickness points bottom to top, top skin (`+t/2`): points + 2 per element; a skin is the elastic linear

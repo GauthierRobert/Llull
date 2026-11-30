@@ -8,6 +8,7 @@ import { analysisIdSchema } from '../shared/schemas';
 import { refuseExplicit } from './codes';
 import { explicitCase } from './model';
 import { trustedExplicit } from './trust';
+import { perElementWidth } from './historyArtifact';
 
 /** Most samples one call returns. */
 const MAX_PAGE = 2000;
@@ -26,7 +27,7 @@ export const explicitTimeHistory = defineCommand({
   annotations: { readOnly: true },
   description:
     'Read a time history requested with add_time_history from the recorded run of an explicit_dynamics case: for each quantity of the request ' +
-    '(or the one named) the sample times (s) and values with their unit (vectors give [x, y, z] per sample; an element history gives one row per sample, the listed `elementIds` one after the other with `perElement` numbers each), paged with offset and limit ' +
+    '(or the one named) the sample times (s) and values with their unit (vectors give [x, y, z] per sample; an element history gives one row per sample, the selected shells one after the other with `perElement` numbers each, in the order of the request `elementIds`, or of its `pointsNear` resolved to shells with repeats dropped), paged with offset and limit ' +
     `(at most ${MAX_PAGE} samples and ${MAX_PAGE_VALUES} numbers a call per quantity; \`total\` is the full count). Needs a solved, trusted run (state solved); otherwise the state and ` +
     'problem are returned without series. A quantity the solver did not record carries status EXP_TIME_HISTORY_NOT_RECORDED.',
   params: z.object({
@@ -55,6 +56,7 @@ export const explicitTimeHistory = defineCommand({
       name: request.name,
       kind: request.kind,
       ...(request.elementIds !== undefined ? { elementIds: request.elementIds } : {}),
+      ...(request.kind === 'element' && request.target?.pointsNear !== undefined ? { pointsNear: request.target.pointsNear } : {}),
       state: trusted.state,
       problem: trusted.problem,
     };
@@ -76,7 +78,8 @@ export const explicitTimeHistory = defineCommand({
         const at = (offset + index) * components;
         return components === 1 ? (recorded.values[at] ?? 0) : recorded.values.slice(at, at + components);
       });
-      const perElement = request.elementIds === undefined ? {} : { perElement: components / request.elementIds.length };
+      const points = request.kind === 'element' ? spec?.shells?.[request.target?.entityId ?? '']?.points : undefined;
+      const perElement = points === undefined ? {} : { perElement: perElementWidth(name, points) };
       return { quantity: name, status, unit: recorded.unit, components, ...perElement, total: recorded.t.length, offset, t: times, values };
     });
     const missing = series.filter((entry) => entry.status !== 'recorded').map((entry) => entry.quantity);
