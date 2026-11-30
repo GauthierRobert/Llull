@@ -1,6 +1,6 @@
 /** The time-history requests of an explicit case as job data (`timeHistories` of job.json, solver crates/llull-explicit/src/history.rs) and their units. */
 
-import type { ExplicitSpec } from '@core/model/explicit';
+import { SHELL_PART_QUANTITIES, type ExplicitSpec } from '@core/model/explicit';
 import { locate } from './constraints';
 import type { ExplicitMesh } from './mesh';
 
@@ -8,13 +8,15 @@ export interface JobTimeHistory {
   /** Id `th-<step>.<k>` of the request. */
   readonly id: string;
   readonly name: string;
-  readonly kind: 'node' | 'part' | 'rigid_wall';
+  readonly kind: 'node' | 'part' | 'rigid_wall' | 'contact';
   /** kind node: mesh node indices. */
   readonly nodes?: readonly number[];
   /** kind part: index in the sorted part ids (the `elementPart` value). */
   readonly part?: number;
   /** kind rigid_wall: index into the job walls. */
   readonly wall?: number;
+  /** kind contact: index into the job contacts. */
+  readonly contact?: number;
   readonly quantities: readonly string[];
   /** Seconds; absent = the controls' history interval. */
   readonly interval?: number;
@@ -26,8 +28,11 @@ interface Refusal {
   readonly ids: readonly string[];
 }
 
-/** Unit of one recorded quantity in the case unit system (`length` is the case length unit, `energy` its energy unit). */
-export function historyUnit(quantity: string, units: { readonly length: string; readonly energy: string }): string {
+/** Unit of one recorded quantity in the case unit system (`length`, `stress` and `energy` are the case units). */
+export function historyUnit(
+  quantity: string,
+  units: { readonly length: string; readonly stress: string; readonly energy: string },
+): string {
   const mass = units.length === 'mm' ? 't' : 'kg';
   switch (quantity) {
     case 'displacement':
@@ -42,7 +47,14 @@ export function historyUnit(quantity: string, units: { readonly length: string; 
     case 'normal_impulse':
       return 'N*s';
     case 'normal_force':
+    case 'bending_moment_max':
       return 'N';
+    case 'von_mises_max':
+      return units.stress;
+    case 'plastic_strain_max':
+      return '-';
+    case 'membrane_resultant_max':
+      return `N/${units.length}`;
     default:
       return units.energy;
   }
@@ -50,7 +62,7 @@ export function historyUnit(quantity: string, units: { readonly length: string; 
 
 /**
  * The requests resolved to mesh nodes, part and wall indices, in request order.
- * @failure a node target that does not resolve, or a part meshed as shells (no solid element to record) -> EXP_TIME_HISTORY_INVALID
+ * @failure a node target that does not resolve, a vanished part / wall / contact, or a shell-only quantity on a solid part -> EXP_TIME_HISTORY_INVALID
  */
 export function jobTimeHistories(
   spec: ExplicitSpec,
@@ -78,10 +90,15 @@ export function jobTimeHistories(
       const wall = spec.rigidWallOrder.indexOf(history.wallId ?? '');
       if (wall < 0) return refuse(`rigid wall '${history.wallId}' is not in the case`);
       resolved.push({ ...base, wall });
+    } else if (history.kind === 'contact') {
+      const contact = (spec.contactOrder ?? []).indexOf(history.contactId ?? '');
+      if (contact < 0) return refuse(`contact '${history.contactId}' is not in the case`);
+      resolved.push({ ...base, contact });
     } else if (history.kind === 'part') {
       const entityId = history.target?.entityId ?? '';
-      if (Object.hasOwn(spec.shells ?? {}, entityId))
-        return refuse(`part '${entityId}' is meshed as shells: only solid parts record energies, momentum and mass`);
+      const shellOnly = history.quantities.find((quantity) => (SHELL_PART_QUANTITIES as readonly string[]).includes(quantity));
+      if (shellOnly !== undefined && !Object.hasOwn(spec.shells ?? {}, entityId))
+        return refuse(`'${shellOnly}' needs a part meshed as shells ('${entityId}' is a solid part)`);
       const part = partIds.indexOf(entityId);
       if (part < 0) return refuse(`'${entityId}' is no longer a part of the case`);
       resolved.push({ ...base, part });

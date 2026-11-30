@@ -162,7 +162,7 @@ export const CAE_READERS: readonly HostileReader[] = [
     covers: ['domain-cae/src/explicit/historyArtifact.ts:parseHistorySeries'],
     input: 'text',
     build: historiesBuild,
-    read: (input) => parseHistorySeries(asText(input), historyRequests, { length: 'mm', energy: 'mJ' }),
+    read: (input) => parseHistorySeries(asText(input), historyRequests, { length: 'mm', stress: 'MPa', energy: 'mJ' }),
     accepts: (result) => Array.isArray(result) && result.length === 3,
   },
   {

@@ -107,7 +107,7 @@ describe('job data of the requested histories', () => {
     expect(job.timeHistories[2]).toMatchObject({ kind: 'rigid_wall', wall: 0 });
   });
 
-  it('refuses a history whose wall or part left the case, and a part meshed as shells', () => {
+  it('refuses a history whose wall or part left the case, and a shell-only quantity on a solid part', () => {
     const noWall = must(doc, 'delete_analysis_item', { analysisId: bar.analysisId, itemId: bar.wallId }).document;
     // deleting the wall also drops its histories: the job builds without them
     expect(jobOf(noWall).timeHistories.map((request) => request.kind)).toEqual(['node', 'part']);
@@ -129,7 +129,15 @@ describe('job data of the requested histories', () => {
     const shelledSpec = shelled.analysis?.cases[bar.analysisId]?.explicit;
     if (shelledSpec === undefined) throw new Error('no spec');
     (shelledSpec as { shells?: Record<string, { points: number }> }).shells = { [bar.barId]: { points: 2 } };
-    expect(buildExplicitJob(shelled, bar.analysisId, null)).toMatchObject({ ok: false });
+    // the bar is now a shell part: its solid-part history (kinetic_energy, momentum) is still valid
+    expect(buildExplicitJob(shelled, bar.analysisId, null)).toMatchObject({ ok: true });
+    const solidShellQuantity = structuredClone(doc);
+    const solidHistory = Object.values(solidShellQuantity.analysis?.cases[bar.analysisId]?.explicit?.timeHistories ?? {}).find(
+      (history) => history.kind === 'part',
+    );
+    if (solidHistory === undefined) throw new Error('no part history');
+    Object.assign(solidHistory, { quantities: ['von_mises_max'] });
+    expect(buildExplicitJob(solidShellQuantity, bar.analysisId, null)).toMatchObject({ ok: false, code: 'EXP_TIME_HISTORY_INVALID' });
   });
 
   it('refuses a node target that selects nothing', () => {
@@ -254,8 +262,8 @@ describe('artifact, summary and explicit_time_history', () => {
 
 describe('historyUnit', () => {
   it('names the unit of every quantity in both supported unit systems', () => {
-    const mm = { length: 'mm', energy: 'mJ' };
-    const si = { length: 'm', energy: 'J' };
+    const mm = { length: 'mm', stress: 'MPa', energy: 'mJ' };
+    const si = { length: 'm', stress: 'Pa', energy: 'J' };
     const names = [
       'displacement',
       'velocity',
@@ -302,11 +310,13 @@ describe('jobTimeHistories refusals', () => {
     ).toMatchObject([{ nodes: [6] }, { wall: 0 }]);
   });
 
-  it('refuses a shell part, a vanished part, a vanished wall, no target and a target that selects no node', () => {
+  it('refuses a shell-only quantity on a solid part, a vanished part, a vanished wall, no target and a target that selects no node', () => {
     const refused = (histories: ExplicitSpec['timeHistories'], extra: Partial<ExplicitSpec> = {}): string =>
       String((resolve(histories, extra) as { code?: string; message?: string }).message);
     const part = { name: 'p', kind: 'part', target: { entityId: 'a' }, quantities: ['mass'] } as const;
-    expect(refused({ 't-1': part }, { shells: { a: { points: 2 } } })).toContain('meshed as shells');
+    expect(refused({ 't-1': { ...part, quantities: ['von_mises_max'] } })).toContain('needs a part meshed as shells');
+    expect(resolve({ 't-1': { ...part, quantities: ['von_mises_max'] } }, { shells: { a: { points: 2 } } })).toMatchObject([{ part: 0 }]);
+    expect(refused({ 't-1': { name: 'c', kind: 'contact', contactId: 'ct-9', quantities: ['energy'] } })).toContain("contact 'ct-9'");
     expect(refused({ 't-1': { ...part, target: { entityId: 'gone' } } })).toContain('no longer a part');
     expect(refused({ 't-1': { name: 'w', kind: 'rigid_wall', wallId: 'rw-9', quantities: ['energy'] } })).toContain("rigid wall 'rw-9'");
     expect(refused({ 't-1': { name: 'n', kind: 'node', quantities: ['velocity'] } })).toContain('no target');

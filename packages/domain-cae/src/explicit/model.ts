@@ -1,7 +1,7 @@
 /** Access to and validation of the explicit set-up stored on analysis cases (`AnalysisCase.explicit`, plugin `explicit`). */
 
 import type { AnalysisCase } from '@core/model/analysis';
-import { TIME_HISTORY_QUANTITIES, type ExplicitSpec, type ExplicitTimeHistoryKind } from '@core/model/explicit';
+import { SHELL_PART_QUANTITIES, TIME_HISTORY_QUANTITIES, type ExplicitSpec, type ExplicitTimeHistoryKind } from '@core/model/explicit';
 import type { CadDocument } from '@core/model/types';
 import { isRecord } from '@lib/isRecord';
 import { unitSystemFactors } from '../decks/units';
@@ -36,12 +36,14 @@ const finite = (value: unknown): boolean => typeof value === 'number' && Number.
 const isNamed = (value: unknown): boolean => isRecord(value) && finite(value['value']) && typeof value['source'] === 'string';
 const isVec = (value: unknown): boolean => Array.isArray(value) && value.length === 3 && value.every(finite);
 
-/** Time-history records: shape, unique names, one of each quantity, intervals within (0, endTime] and the sample cap, walls of the case. */
+/** Time-history records: shape, unique names, one of each quantity, intervals within (0, endTime] and the sample cap, walls / contacts of the case, shell-only quantities on shell parts. */
 function historiesValid(spec: Record<string, unknown>): boolean {
   const histories = spec['timeHistories'];
   const order = spec['timeHistoryOrder'];
   const endTime = spec['endTimeS'];
   const walls = spec['rigidWallOrder'];
+  const contacts = spec['contactOrder'];
+  const shells = spec['shells'];
   if (!isRecord(histories) || !Array.isArray(order) || order.length > 32) return false;
   if (order.some((id) => typeof id !== 'string' || !Object.hasOwn(histories, id))) return false;
   const entries = Object.values(histories);
@@ -68,7 +70,13 @@ function historiesValid(spec: Record<string, unknown>): boolean {
       intervalOk &&
       (kind === 'rigid_wall'
         ? typeof entry['wallId'] === 'string' && Array.isArray(walls) && walls.includes(entry['wallId'])
-        : isRecord(target) && typeof target['entityId'] === 'string')
+        : kind === 'contact'
+          ? typeof entry['contactId'] === 'string' && Array.isArray(contacts) && contacts.includes(entry['contactId'])
+          : isRecord(target) &&
+            typeof target['entityId'] === 'string' &&
+            (kind !== 'part' ||
+              !quantities.some((quantity) => (SHELL_PART_QUANTITIES as readonly unknown[]).includes(quantity)) ||
+              (isRecord(shells) && Object.hasOwn(shells, target['entityId']))))
     );
   });
 }

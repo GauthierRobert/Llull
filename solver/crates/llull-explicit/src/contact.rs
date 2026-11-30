@@ -72,6 +72,10 @@ pub struct Contacts {
     element_nodes: Vec<Vec<usize>>,
     passes: Vec<Pass>,
     definitions: Vec<Contact>,
+    /// Sum of the normal penalty forces of each contact in the last `forces` call.
+    pub normal_sum: Vec<f64>,
+    /// Force vector (3 per node) of each contact in the last `forces` call; empty unless `track_forces` was called.
+    pub by_contact: Vec<Vec<f64>>,
 }
 
 const HEX_FACES: [[usize; 4]; 6] = [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]];
@@ -276,12 +280,27 @@ impl Contacts {
                 passes.push(Pass { slaves, slave_stiffness, slave_half, masters, self_contact, contact: index, state });
             }
         }
-        Some(Contacts { segments, element_nodes, passes, definitions: model.contacts.clone() })
+        Some(Contacts {
+            segments,
+            element_nodes,
+            passes,
+            definitions: model.contacts.clone(),
+            normal_sum: vec![0.0; model.contacts.len()],
+            by_contact: vec![],
+        })
+    }
+
+    /// Keeps the force vector of every contact (for per-contact work in the time histories).
+    pub fn track_forces(&mut self, nodes: usize) {
+        self.by_contact = vec![vec![0.0; 3 * nodes]; self.definitions.len()];
     }
 
     /// Contact forces (3 per node) at positions `x`, for a step of length `dt` (friction slip rate).
     pub fn forces(&mut self, x: &[f64], dt: f64) -> Vec<f64> {
         let mut forces = vec![0.0; x.len()];
+        self.normal_sum.iter_mut().for_each(|value| *value = 0.0);
+        self.by_contact.iter_mut().for_each(|force| force.iter_mut().for_each(|value| *value = 0.0));
+        let tracked = !self.by_contact.is_empty();
         for pass in &mut self.passes {
             let definition = &self.definitions[pass.contact];
             let boxes: Vec<Aabb> = pass
@@ -343,6 +362,7 @@ impl Contacts {
                 let segment = &self.segments[s];
                 let k = (definition.penalty_scale * segment.stiffness).min(pass.slave_stiffness[position]);
                 let normal_force = -l * k;
+                self.normal_sum[pass.contact] += normal_force.abs();
                 let mut total: [f64; 3] = n.map(|component| normal_force * component);
                 let friction = definition.friction;
                 if friction.static_coefficient > 0.0 || friction.dynamic_coefficient > 0.0 {
@@ -372,10 +392,16 @@ impl Contacts {
                 state.previous = Some((s, xi, eta));
                 for i in 0..3 {
                     forces[3 * node + i] += total[i];
+                    if tracked {
+                        self.by_contact[pass.contact][3 * node + i] += total[i];
+                    }
                 }
                 for (weight, &master) in shape(segment.nodes.len(), xi, eta).iter().zip(&segment.nodes) {
                     for i in 0..3 {
                         forces[3 * master + i] -= weight * total[i];
+                        if tracked {
+                            self.by_contact[pass.contact][3 * master + i] -= weight * total[i];
+                        }
                     }
                 }
             }
