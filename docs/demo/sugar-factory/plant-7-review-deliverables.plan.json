@@ -1,0 +1,813 @@
+{
+  "actions": [
+    {
+      "command": "apply_service_colour_scheme",
+      "params": {
+        "scheme": "asme_a13_1",
+        "profileId": "services-asme",
+        "serviceMap": {
+          "JC": "user_defined_1",
+          "JT": "user_defined_1",
+          "SY": "user_defined_1",
+          "JR": "user_defined_1",
+          "ML": "user_defined_1",
+          "JH": "user_defined_1",
+          "JL": "user_defined_1",
+          "JS": "user_defined_1",
+          "LS": "user_defined_2",
+          "HS": "user_defined_2",
+          "vapour": "user_defined_2",
+          "vapour to condenser": "user_defined_2",
+          "CWR": "water",
+          "CWS": "water",
+          "CD": "water",
+          "BFW": "water",
+          "barometric leg": "water",
+          "barometric tail water": "water",
+          "boiler feed water": "water",
+          "MOL": "toxic_corrosive",
+          "SO2 gas": "toxic_corrosive"
+        },
+        "activate": true,
+        "markerLetters": true
+      }
+    },
+    { "command": "add_pipe_markers", "params": { "profileId": "services-asme", "spacingMm": 7620 } },
+    {
+      "command": "set_heat_tracing",
+      "params": {
+        "lineId": "line-1324.1",
+        "type": "electric",
+        "tracers": 1,
+        "maintainTempC": 50,
+        "allowances": { "valveM": 1, "flangeM": 0.3, "supportM": 0.2 }
+      }
+    },
+    {
+      "command": "create_stress_model",
+      "params": {
+        "name": "LP steam branch LS-2011 to the deaerator",
+        "pipeIds": ["run-1802.2"],
+        "rule": "B31.3-2022",
+        "frictionCoefficient": 0.3
+      },
+      "as": "sm"
+    },
+    {
+      "command": "set_pipe_operating_conditions",
+      "params": {
+        "modelId": "$sm",
+        "installTempC": 21,
+        "temperatures": [{ "name": "T1", "tempC": 150 }],
+        "pressures": [{ "name": "P1", "gaugeBar": 3.5 }],
+        "fluidDensityKgM3": 2,
+        "corrosionAllowanceMm": 1.5,
+        "millTolerancePct": 12.5,
+        "cycles": 7000,
+        "insulation": { "thicknessMm": 80, "densityKgM3": 100 },
+        "material": {
+          "youngsModulusMPa": 203000,
+          "ShMPa": 137.9,
+          "ScMPa": 137.9,
+          "thermal": { "table": "carbon-steel-c1" },
+          "ferrousLowStrength": true
+        }
+      }
+    },
+    { "command": "add_stress_restraint", "params": { "modelId": "$sm", "at": { "pipeId": "run-1802.2", "atMm": 0 }, "kind": "anchor" } },
+    { "command": "add_stress_restraint", "params": { "modelId": "$sm", "at": { "pipeId": "run-1802.2", "atMm": 1000 }, "kind": "rest" } },
+    { "command": "add_stress_restraint", "params": { "modelId": "$sm", "at": { "pipeId": "run-1802.2", "atMm": 8000 }, "kind": "anchor" } },
+    { "command": "set_stress_load_cases", "params": { "modelId": "$sm", "preset": "b31.3-default" } },
+    { "command": "check_pipe_stress", "params": { "modelId": "$sm" } },
+    { "command": "define_isometric", "params": { "lineId": "line-1662.1", "style": "final", "paper": "A3" } },
+    { "command": "define_isometric", "params": { "lineId": "line-1682.1", "style": "final", "paper": "A3" } },
+    { "command": "define_isometric", "params": { "lineId": "line-1747.1", "style": "final", "paper": "A3" } },
+    { "command": "define_isometric", "params": { "lineId": "line-1757.1", "style": "final", "paper": "A3" } },
+    { "command": "define_isometric", "params": { "lineId": "line-1838.1", "style": "final", "paper": "A3" } },
+    { "command": "define_isometric", "params": { "lineId": "line-1801.1", "style": "final", "paper": "A3" } },
+    {
+      "command": "add_light",
+      "params": {
+        "lightType": "sun",
+        "position": [40000, -60000, 120000],
+        "target": [40000, 20000, 0],
+        "intensity": 3,
+        "name": "Sun (mid-morning, dry season)"
+      }
+    },
+    {
+      "command": "add_camera",
+      "params": {
+        "position": [-120000, -110000, 70000],
+        "target": [40000, 20000, 5000],
+        "focalLength": 35,
+        "name": "CAM-01 overall from the south-west"
+      }
+    },
+    {
+      "command": "add_camera",
+      "params": {
+        "position": [26000, 62000, 30000],
+        "target": [26000, 27000, 8000],
+        "focalLength": 28,
+        "name": "CAM-02 evaporation station from the north"
+      }
+    },
+    {
+      "command": "add_camera",
+      "params": {
+        "position": [78000, 30000, 26000],
+        "target": [54000, 50000, 6000],
+        "focalLength": 28,
+        "name": "CAM-03 cooling water and barometric condenser"
+      }
+    },
+    {
+      "command": "add_camera",
+      "params": {
+        "position": [60000, -48000, 22000],
+        "target": [80000, -22000, 8000],
+        "focalLength": 28,
+        "name": "CAM-04 deaerator and feed water pumps"
+      }
+    },
+    {
+      "command": "set_section_box",
+      "params": { "name": "Boiling house interior", "min": [79000, 21000, -500], "max": [111000, 65000, 13000] },
+      "as": "sbBh"
+    },
+    {
+      "command": "set_section_box",
+      "params": { "name": "Evaporation station", "min": [0, 20000, -500], "max": [60000, 42000, 25000] },
+      "as": "sbEv"
+    },
+    {
+      "command": "save_viewpoint",
+      "params": {
+        "name": "Overall plant from the south-west",
+        "camera": {
+          "projection": "perspective",
+          "eye": [-120000, -110000, 70000],
+          "direction": [160000, 130000, -65000],
+          "up": [0, 0, 1],
+          "fovDeg": 45
+        },
+        "colourProfileId": "services-asme"
+      },
+      "as": "vp1"
+    },
+    {
+      "command": "save_viewpoint",
+      "params": {
+        "name": "Evaporation station from the north",
+        "camera": {
+          "projection": "perspective",
+          "eye": [26000, 62000, 30000],
+          "direction": [0, -35000, -22000],
+          "up": [0, 0, 1],
+          "fovDeg": 45
+        },
+        "colourProfileId": "services-asme",
+        "sectionBoxId": "$sbEv"
+      },
+      "as": "vp2"
+    },
+    {
+      "command": "save_viewpoint",
+      "params": {
+        "name": "Cooling water: seal tank, pumps, cooling tower",
+        "camera": {
+          "projection": "perspective",
+          "eye": [78000, 30000, 26000],
+          "direction": [-24000, 20000, -20000],
+          "up": [0, 0, 1],
+          "fovDeg": 45
+        },
+        "colourProfileId": "services-asme"
+      },
+      "as": "vp3"
+    },
+    {
+      "command": "save_viewpoint",
+      "params": {
+        "name": "Deaerator structure and feed water pumps",
+        "camera": {
+          "projection": "perspective",
+          "eye": [60000, -48000, 22000],
+          "direction": [20000, 26000, -14000],
+          "up": [0, 0, 1],
+          "fovDeg": 45
+        },
+        "colourProfileId": "services-asme"
+      },
+      "as": "vp4"
+    },
+    {
+      "command": "save_viewpoint",
+      "params": {
+        "name": "Liming and sulphitation",
+        "camera": {
+          "projection": "perspective",
+          "eye": [-48000, 66000, 20000],
+          "direction": [24000, -20000, -16000],
+          "up": [0, 0, 1],
+          "fovDeg": 45
+        },
+        "colourProfileId": "services-asme"
+      },
+      "as": "vp5"
+    },
+    {
+      "command": "save_viewpoint",
+      "params": {
+        "name": "Boiling house interior (section box)",
+        "camera": {
+          "projection": "perspective",
+          "eye": [95000, 8000, 22000],
+          "direction": [0, 30000, -16000],
+          "up": [0, 0, 1],
+          "fovDeg": 45
+        },
+        "colourProfileId": "services-asme",
+        "sectionBoxId": "$sbBh"
+      },
+      "as": "vp6"
+    },
+    {
+      "command": "save_viewpoint",
+      "params": {
+        "name": "Substation and control room",
+        "camera": {
+          "projection": "perspective",
+          "eye": [-5000, 40000, 15000],
+          "direction": [22000, 12000, -12000],
+          "up": [0, 0, 1],
+          "fovDeg": 45
+        },
+        "colourProfileId": "services-asme"
+      },
+      "as": "vp7"
+    },
+    {
+      "command": "create_walkthrough",
+      "params": {
+        "name": "Design review tour",
+        "keys": [
+          { "viewpointId": "$vp1", "seconds": 6 },
+          { "viewpointId": "$vp5", "seconds": 6 },
+          { "viewpointId": "$vp2", "seconds": 6 },
+          { "viewpointId": "$vp7", "seconds": 6 },
+          { "viewpointId": "$vp3", "seconds": 6 },
+          { "viewpointId": "$vp6", "seconds": 6 },
+          { "viewpointId": "$vp4", "seconds": 6 }
+        ]
+      }
+    },
+    {
+      "command": "create_review_issue",
+      "params": {
+        "title": "E-301 ring platform: headroom 1.59 m under the vapour duct",
+        "type": "Issue",
+        "priority": "high",
+        "description": "check_access STA_PLATFORM_HEADROOM: ISO 14122-2 asks 2.10 m clear above the walkway. Raise the duct V-301-600 or move the platform sector.",
+        "viewpointIds": ["$vp2"],
+        "labels": ["access", "evaporation"]
+      }
+    },
+    {
+      "command": "create_review_issue",
+      "params": {
+        "title": "HP feed water lines BFW-8122 / BFW-8132 are not spec-driven",
+        "type": "Issue",
+        "priority": "normal",
+        "description": "Plain pipe runs: the demo catalogue has no Class 600 rows below NPS 10. Route them on the project HP spec when it is imported; then add a stress model at 150 degC.",
+        "viewpointIds": ["$vp4"],
+        "labels": ["piping", "catalogue"]
+      }
+    },
+    {
+      "command": "create_review_issue",
+      "params": {
+        "title": "Vendor data needed: cooling tower CT-901, sulphur burner SB-251, agitators",
+        "type": "Issue",
+        "priority": "normal",
+        "description": "Layout blocks of assumed size. Replace with vendor GA (fan deck, basin, nozzles) and update the nozzle positions; pumps use demo envelopes.",
+        "viewpointIds": ["$vp3", "$vp5"],
+        "labels": ["equipment", "vendor"]
+      }
+    },
+    {
+      "command": "create_review_issue",
+      "params": {
+        "title": "T-601 roof landing reached by a spiral stair",
+        "type": "Issue",
+        "priority": "low",
+        "description": "check_access reports STA_ACCESS_NO_EGRESS because the access graph does not count spiral stairs. Confirm egress manually or add a second means of egress.",
+        "viewpointIds": ["$vp1"],
+        "labels": ["access"]
+      }
+    },
+    {
+      "command": "create_review_issue",
+      "params": {
+        "title": "Storm outfall ditch to the swale not modelled",
+        "type": "Issue",
+        "priority": "low",
+        "description": "The collector ends at a headwall at the platform toe; the open ditch to the swale is outside the civil model.",
+        "viewpointIds": ["$vp1"],
+        "labels": ["civil"]
+      }
+    },
+    {
+      "command": "set_deliverable_status",
+      "params": { "deliverable": "line_list", "revision": "A", "status": "in_work", "at": "2026-11-29T09:00:00Z" }
+    },
+    {
+      "command": "set_deliverable_status",
+      "params": { "deliverable": "line_list", "revision": "A", "status": "issued_for_review", "at": "2026-11-29T16:00:00Z" }
+    },
+    {
+      "command": "set_deliverable_status",
+      "params": { "deliverable": "equipment_list", "revision": "A", "status": "in_work", "at": "2026-11-29T09:00:00Z" }
+    },
+    {
+      "command": "set_deliverable_status",
+      "params": { "deliverable": "equipment_list", "revision": "A", "status": "issued_for_review", "at": "2026-11-29T16:00:00Z" }
+    },
+    {
+      "command": "set_deliverable_status",
+      "params": { "deliverable": "valve_list", "revision": "A", "status": "in_work", "at": "2026-11-29T09:00:00Z" }
+    },
+    {
+      "command": "set_deliverable_status",
+      "params": { "deliverable": "valve_list", "revision": "A", "status": "issued_for_review", "at": "2026-11-29T16:00:00Z" }
+    },
+    {
+      "command": "set_deliverable_status",
+      "params": { "deliverable": "instrument_index", "revision": "A", "status": "in_work", "at": "2026-11-29T09:00:00Z" }
+    },
+    {
+      "command": "set_deliverable_status",
+      "params": { "deliverable": "instrument_index", "revision": "A", "status": "issued_for_review", "at": "2026-11-29T16:00:00Z" }
+    },
+    {
+      "command": "set_deliverable_status",
+      "params": { "deliverable": "tag_register", "revision": "A", "status": "in_work", "at": "2026-11-29T09:00:00Z" }
+    },
+    {
+      "command": "set_deliverable_status",
+      "params": { "deliverable": "tag_register", "revision": "A", "status": "issued_for_review", "at": "2026-11-29T16:00:00Z" }
+    },
+    {
+      "command": "set_plant_properties",
+      "params": {
+        "edits": [
+          {
+            "object": "B-801",
+            "property": "DesignPressure",
+            "value": { "value": 45, "unit": "barg" },
+            "provenance": { "source": "datasheet", "ref": "demo design basis (assumed)", "unverified": true }
+          },
+          {
+            "object": "TG-801",
+            "property": "DesignPressure",
+            "value": { "value": 45, "unit": "barg" },
+            "provenance": { "source": "datasheet", "ref": "demo design basis (assumed)", "unverified": true }
+          },
+          {
+            "object": "C-301",
+            "property": "DesignPressure",
+            "value": { "value": 1, "unit": "barg" },
+            "provenance": { "source": "datasheet", "ref": "demo design basis (assumed)", "unverified": true }
+          },
+          {
+            "object": "DA-811",
+            "property": "DesignPressure",
+            "value": { "value": 3.5, "unit": "barg" },
+            "provenance": { "source": "datasheet", "ref": "demo design basis (assumed)", "unverified": true }
+          },
+          {
+            "object": "DF-101",
+            "property": "DesignPressure",
+            "value": { "value": 0, "unit": "barg" },
+            "provenance": { "source": "datasheet", "ref": "demo design basis (assumed)", "unverified": true }
+          },
+          {
+            "object": "CT-901",
+            "property": "DesignPressure",
+            "value": { "value": 0, "unit": "barg" },
+            "provenance": { "source": "datasheet", "ref": "demo design basis (assumed)", "unverified": true }
+          },
+          {
+            "object": "S-701",
+            "property": "DesignPressure",
+            "value": { "value": 0, "unit": "barg" },
+            "provenance": { "source": "datasheet", "ref": "demo design basis (assumed)", "unverified": true }
+          },
+          {
+            "object": "CR-451",
+            "property": "DesignPressure",
+            "value": { "value": 0, "unit": "barg" },
+            "provenance": { "source": "datasheet", "ref": "demo design basis (assumed)", "unverified": true }
+          },
+          {
+            "object": "SU-251",
+            "property": "DesignPressure",
+            "value": { "value": 1, "unit": "barg" },
+            "provenance": { "source": "datasheet", "ref": "demo design basis (assumed)", "unverified": true }
+          },
+          {
+            "object": "E-301",
+            "property": "DesignPressure",
+            "value": { "value": 3, "unit": "barg" },
+            "provenance": { "source": "datasheet", "ref": "demo design basis (assumed)", "unverified": true }
+          },
+          {
+            "object": "E-302",
+            "property": "DesignPressure",
+            "value": { "value": 3, "unit": "barg" },
+            "provenance": { "source": "datasheet", "ref": "demo design basis (assumed)", "unverified": true }
+          },
+          {
+            "object": "E-303",
+            "property": "DesignPressure",
+            "value": { "value": 3, "unit": "barg" },
+            "provenance": { "source": "datasheet", "ref": "demo design basis (assumed)", "unverified": true }
+          },
+          {
+            "object": "E-304",
+            "property": "DesignPressure",
+            "value": { "value": 3, "unit": "barg" },
+            "provenance": { "source": "datasheet", "ref": "demo design basis (assumed)", "unverified": true }
+          },
+          {
+            "object": "E-305",
+            "property": "DesignPressure",
+            "value": { "value": 3, "unit": "barg" },
+            "provenance": { "source": "datasheet", "ref": "demo design basis (assumed)", "unverified": true }
+          },
+          {
+            "object": "H-201",
+            "property": "DesignPressure",
+            "value": { "value": 6, "unit": "barg" },
+            "provenance": { "source": "datasheet", "ref": "demo design basis (assumed)", "unverified": true }
+          },
+          {
+            "object": "H-202",
+            "property": "DesignPressure",
+            "value": { "value": 6, "unit": "barg" },
+            "provenance": { "source": "datasheet", "ref": "demo design basis (assumed)", "unverified": true }
+          },
+          {
+            "object": "H-203",
+            "property": "DesignPressure",
+            "value": { "value": 6, "unit": "barg" },
+            "provenance": { "source": "datasheet", "ref": "demo design basis (assumed)", "unverified": true }
+          },
+          {
+            "object": "VP-401",
+            "property": "DesignPressure",
+            "value": { "value": 1, "unit": "barg" },
+            "provenance": { "source": "datasheet", "ref": "demo design basis (assumed)", "unverified": true }
+          },
+          {
+            "object": "VP-402",
+            "property": "DesignPressure",
+            "value": { "value": 1, "unit": "barg" },
+            "provenance": { "source": "datasheet", "ref": "demo design basis (assumed)", "unverified": true }
+          },
+          {
+            "object": "VP-403",
+            "property": "DesignPressure",
+            "value": { "value": 1, "unit": "barg" },
+            "provenance": { "source": "datasheet", "ref": "demo design basis (assumed)", "unverified": true }
+          },
+          {
+            "object": "VP-404",
+            "property": "DesignPressure",
+            "value": { "value": 1, "unit": "barg" },
+            "provenance": { "source": "datasheet", "ref": "demo design basis (assumed)", "unverified": true }
+          },
+          {
+            "object": "T-101",
+            "property": "DesignPressure",
+            "value": { "value": 0, "unit": "barg" },
+            "provenance": { "source": "datasheet", "ref": "demo design basis (assumed)", "unverified": true }
+          },
+          {
+            "object": "T-102",
+            "property": "DesignPressure",
+            "value": { "value": 0, "unit": "barg" },
+            "provenance": { "source": "datasheet", "ref": "demo design basis (assumed)", "unverified": true }
+          },
+          {
+            "object": "T-601",
+            "property": "DesignPressure",
+            "value": { "value": 0, "unit": "barg" },
+            "provenance": { "source": "datasheet", "ref": "demo design basis (assumed)", "unverified": true }
+          },
+          {
+            "object": "T-251",
+            "property": "DesignPressure",
+            "value": { "value": 0, "unit": "barg" },
+            "provenance": { "source": "datasheet", "ref": "demo design basis (assumed)", "unverified": true }
+          },
+          {
+            "object": "T-252",
+            "property": "DesignPressure",
+            "value": { "value": 0, "unit": "barg" },
+            "provenance": { "source": "datasheet", "ref": "demo design basis (assumed)", "unverified": true }
+          },
+          {
+            "object": "T-811",
+            "property": "DesignPressure",
+            "value": { "value": 0, "unit": "barg" },
+            "provenance": { "source": "datasheet", "ref": "demo design basis (assumed)", "unverified": true }
+          },
+          {
+            "object": "T-901",
+            "property": "DesignPressure",
+            "value": { "value": 0, "unit": "barg" },
+            "provenance": { "source": "datasheet", "ref": "demo design basis (assumed)", "unverified": true }
+          },
+          {
+            "object": "P-101A",
+            "property": "DesignPressure",
+            "value": { "value": 6, "unit": "barg" },
+            "provenance": { "source": "datasheet", "ref": "demo design basis (assumed)", "unverified": true }
+          },
+          {
+            "object": "P-101B",
+            "property": "DesignPressure",
+            "value": { "value": 6, "unit": "barg" },
+            "provenance": { "source": "datasheet", "ref": "demo design basis (assumed)", "unverified": true }
+          },
+          {
+            "object": "P-102A",
+            "property": "DesignPressure",
+            "value": { "value": 6, "unit": "barg" },
+            "provenance": { "source": "datasheet", "ref": "demo design basis (assumed)", "unverified": true }
+          },
+          {
+            "object": "P-401",
+            "property": "DesignPressure",
+            "value": { "value": 6, "unit": "barg" },
+            "provenance": { "source": "datasheet", "ref": "demo design basis (assumed)", "unverified": true }
+          },
+          {
+            "object": "P-601",
+            "property": "DesignPressure",
+            "value": { "value": 8, "unit": "barg" },
+            "provenance": { "source": "datasheet", "ref": "demo design basis (assumed)", "unverified": true }
+          },
+          {
+            "object": "P-251",
+            "property": "DesignPressure",
+            "value": { "value": 6, "unit": "barg" },
+            "provenance": { "source": "datasheet", "ref": "demo design basis (assumed)", "unverified": true }
+          },
+          {
+            "object": "P-252",
+            "property": "DesignPressure",
+            "value": { "value": 6, "unit": "barg" },
+            "provenance": { "source": "datasheet", "ref": "demo design basis (assumed)", "unverified": true }
+          },
+          {
+            "object": "P-811A",
+            "property": "DesignPressure",
+            "value": { "value": 8, "unit": "barg" },
+            "provenance": { "source": "datasheet", "ref": "demo design basis (assumed)", "unverified": true }
+          },
+          {
+            "object": "P-811B",
+            "property": "DesignPressure",
+            "value": { "value": 8, "unit": "barg" },
+            "provenance": { "source": "datasheet", "ref": "demo design basis (assumed)", "unverified": true }
+          },
+          {
+            "object": "P-812A",
+            "property": "DesignPressure",
+            "value": { "value": 60, "unit": "barg" },
+            "provenance": { "source": "datasheet", "ref": "demo design basis (assumed)", "unverified": true }
+          },
+          {
+            "object": "P-812B",
+            "property": "DesignPressure",
+            "value": { "value": 60, "unit": "barg" },
+            "provenance": { "source": "datasheet", "ref": "demo design basis (assumed)", "unverified": true }
+          },
+          {
+            "object": "P-901A",
+            "property": "DesignPressure",
+            "value": { "value": 6, "unit": "barg" },
+            "provenance": { "source": "datasheet", "ref": "demo design basis (assumed)", "unverified": true }
+          },
+          {
+            "object": "P-901B",
+            "property": "DesignPressure",
+            "value": { "value": 6, "unit": "barg" },
+            "provenance": { "source": "datasheet", "ref": "demo design basis (assumed)", "unverified": true }
+          },
+          {
+            "object": "P-902A",
+            "property": "DesignPressure",
+            "value": { "value": 6, "unit": "barg" },
+            "provenance": { "source": "datasheet", "ref": "demo design basis (assumed)", "unverified": true }
+          },
+          {
+            "object": "P-902B",
+            "property": "DesignPressure",
+            "value": { "value": 6, "unit": "barg" },
+            "provenance": { "source": "datasheet", "ref": "demo design basis (assumed)", "unverified": true }
+          },
+          {
+            "object": "P-201",
+            "property": "DesignPressure",
+            "value": { "value": 6, "unit": "barg" },
+            "provenance": { "source": "datasheet", "ref": "demo design basis (assumed)", "unverified": true }
+          },
+          {
+            "object": "P-202",
+            "property": "DesignPressure",
+            "value": { "value": 6, "unit": "barg" },
+            "provenance": { "source": "datasheet", "ref": "demo design basis (assumed)", "unverified": true }
+          },
+          {
+            "object": "P-203",
+            "property": "DesignPressure",
+            "value": { "value": 6, "unit": "barg" },
+            "provenance": { "source": "datasheet", "ref": "demo design basis (assumed)", "unverified": true }
+          },
+          {
+            "object": "P-204",
+            "property": "DesignPressure",
+            "value": { "value": 6, "unit": "barg" },
+            "provenance": { "source": "datasheet", "ref": "demo design basis (assumed)", "unverified": true }
+          },
+          {
+            "object": "P-205",
+            "property": "DesignPressure",
+            "value": { "value": 6, "unit": "barg" },
+            "provenance": { "source": "datasheet", "ref": "demo design basis (assumed)", "unverified": true }
+          },
+          {
+            "object": "P-206",
+            "property": "DesignPressure",
+            "value": { "value": 6, "unit": "barg" },
+            "provenance": { "source": "datasheet", "ref": "demo design basis (assumed)", "unverified": true }
+          },
+          {
+            "object": "P-207",
+            "property": "DesignPressure",
+            "value": { "value": 6, "unit": "barg" },
+            "provenance": { "source": "datasheet", "ref": "demo design basis (assumed)", "unverified": true }
+          },
+          {
+            "object": "P-208",
+            "property": "DesignPressure",
+            "value": { "value": 6, "unit": "barg" },
+            "provenance": { "source": "datasheet", "ref": "demo design basis (assumed)", "unverified": true }
+          },
+          {
+            "object": "P-209",
+            "property": "DesignPressure",
+            "value": { "value": 6, "unit": "barg" },
+            "provenance": { "source": "datasheet", "ref": "demo design basis (assumed)", "unverified": true }
+          },
+          {
+            "object": "P-210",
+            "property": "DesignPressure",
+            "value": { "value": 6, "unit": "barg" },
+            "provenance": { "source": "datasheet", "ref": "demo design basis (assumed)", "unverified": true }
+          },
+          {
+            "object": "P-211",
+            "property": "DesignPressure",
+            "value": { "value": 6, "unit": "barg" },
+            "provenance": { "source": "datasheet", "ref": "demo design basis (assumed)", "unverified": true }
+          },
+          {
+            "object": "P-212",
+            "property": "DesignPressure",
+            "value": { "value": 6, "unit": "barg" },
+            "provenance": { "source": "datasheet", "ref": "demo design basis (assumed)", "unverified": true }
+          },
+          {
+            "object": "P-213",
+            "property": "DesignPressure",
+            "value": { "value": 6, "unit": "barg" },
+            "provenance": { "source": "datasheet", "ref": "demo design basis (assumed)", "unverified": true }
+          },
+          {
+            "object": "P-214",
+            "property": "DesignPressure",
+            "value": { "value": 6, "unit": "barg" },
+            "provenance": { "source": "datasheet", "ref": "demo design basis (assumed)", "unverified": true }
+          },
+          {
+            "object": "CF-501",
+            "property": "DesignPressure",
+            "value": { "value": 0, "unit": "barg" },
+            "provenance": { "source": "datasheet", "ref": "demo design basis (assumed)", "unverified": true }
+          },
+          {
+            "object": "CF-502",
+            "property": "DesignPressure",
+            "value": { "value": 0, "unit": "barg" },
+            "provenance": { "source": "datasheet", "ref": "demo design basis (assumed)", "unverified": true }
+          },
+          {
+            "object": "CF-503",
+            "property": "DesignPressure",
+            "value": { "value": 0, "unit": "barg" },
+            "provenance": { "source": "datasheet", "ref": "demo design basis (assumed)", "unverified": true }
+          },
+          {
+            "object": "CF-504",
+            "property": "DesignPressure",
+            "value": { "value": 0, "unit": "barg" },
+            "provenance": { "source": "datasheet", "ref": "demo design basis (assumed)", "unverified": true }
+          },
+          {
+            "object": "CF-505",
+            "property": "DesignPressure",
+            "value": { "value": 0, "unit": "barg" },
+            "provenance": { "source": "datasheet", "ref": "demo design basis (assumed)", "unverified": true }
+          },
+          {
+            "object": "CF-506",
+            "property": "DesignPressure",
+            "value": { "value": 0, "unit": "barg" },
+            "provenance": { "source": "datasheet", "ref": "demo design basis (assumed)", "unverified": true }
+          }
+        ]
+      }
+    },
+    {
+      "command": "set_cost_rates",
+      "params": {
+        "currency": "EUR",
+        "rates": {
+          "wall.masonry.m3": 260,
+          "door.steel.ea": 1400,
+          "door.timber.ea": 650,
+          "window.glass.ea": 900,
+          "slab-floor.concrete.m3": 210,
+          "slab-foundation.concrete.m3": 230,
+          "slab-roof.concrete.m3": 280,
+          "member.HEB400.kg": 3.2,
+          "member.paint.m2": 18,
+          "member.HEA600.kg": 3.2,
+          "member.CHS168.3x6.3.kg": 3.2,
+          "member.UPN200.kg": 3.2,
+          "member.HEB160.kg": 3.2,
+          "member.IPE160.kg": 3.2,
+          "member.HEB200.kg": 3.2,
+          "member.IPE200.kg": 3.2,
+          "member.HEB300.kg": 3.2,
+          "member.IPE300.kg": 3.2,
+          "member.L100x10.kg": 3.2,
+          "member.UPN160.kg": 3.2,
+          "member.HEB600.kg": 3.2,
+          "member.IPE600.kg": 3.2,
+          "member.HEA400.kg": 3.2,
+          "member.C200x75x2.5.kg": 3.2,
+          "member.HEB500.kg": 3.2,
+          "member.HEB240.kg": 3.2,
+          "member.IPE500.kg": 3.2,
+          "member.IPE450.kg": 3.2,
+          "member.CHS139.7x5.kg": 3.2,
+          "member.HEA100.kg": 3.2,
+          "member.HEA500.kg": 3.2,
+          "member.HEA200.kg": 3.2,
+          "member.CHS114.3x5.kg": 3.2,
+          "member.L60x6.kg": 3.2,
+          "footing.concrete.m3": 240,
+          "footing.rebar.kg": 1.6,
+          "panel-roof.sandwich-panel.m2": 48,
+          "panel-wall.sandwich-panel.m2": 42,
+          "grating.19-W-4 1-1/4x3/16.m2": 95,
+          "railing.rail.m": 85,
+          "ladder.steel.kg": 6,
+          "ladder.cage.m": 120,
+          "steelStair.steel.kg": 5,
+          "radialStair.steel.kg": 6,
+          "plate.S355.kg": 4,
+          "plate.anchor M24.ea": 25,
+          "plate.anchor M30.ea": 32,
+          "connection.S355.kg": 4.5,
+          "connection.bolt M24.ea": 8,
+          "connection.bolt M20.ea": 6,
+          "pipe-support.shoe.ea": 180,
+          "pipe-support.guide.ea": 260,
+          "pipe-support.anchor.ea": 420,
+          "tray.power 600×100.m": 70,
+          "tray.instrumentation 300×100.m": 45
+        }
+      }
+    },
+    { "command": "check_plant_data", "params": {} },
+    { "command": "check_review", "params": {} },
+    { "command": "estimate_cost", "params": {} }
+  ]
+}
