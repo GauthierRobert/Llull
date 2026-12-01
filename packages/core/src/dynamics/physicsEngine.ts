@@ -309,6 +309,24 @@ interface SimulationSolver {
   readonly loopImpedance: number;
 }
 
+/**
+ * An infinite plane the free bodies (no joint, not fixed) rest on, touching it at their centre of mass: a unilateral normal contact plus Coulomb
+ * friction (one coefficient, static = kinetic, on the support force; an elliptic cone, so the limit is the same in every tangential direction).
+ * The contact never pulls and is not rigid: its approach is a critically damped soft constraint of time constant `timeConstantS` (no rebound).
+ * Jointed and welded bodies do not touch it. An engine that does not model it refuses a model that has one, by name.
+ * @invariant a body at rest on a flat plane under gravity alone stays at rest (no bounce); a slide decelerates at friction · g (MuJoCo: exponential below ~0.5 m/s, a 1 m/s stop +9 %; a sliding body hops tens of micrometres at 1-5 m/s, and a held one creeps about 16 µm/s on a slope below the friction angle)
+ */
+export interface SimulationGround {
+  /** A point of the plane, world m. */
+  readonly point: Vec3;
+  /** Unit normal, pointing away from the ground (up). */
+  readonly normal: Vec3;
+  /** Coulomb coefficient, >= 0. */
+  readonly friction: number;
+  /** s: time constant of the contact (MuJoCo solref, damping ratio 1); at least 2 timesteps. Absent = 0.02. */
+  readonly timeConstantS?: number;
+}
+
 export interface SimulationModel {
   readonly gravity: Vec3;
   readonly bodies: readonly SimulationBody[];
@@ -317,6 +335,8 @@ export interface SimulationModel {
   readonly loops: readonly SimulationLoop[];
   readonly solver: SimulationSolver;
   readonly servos: readonly SimulationServo[];
+  /** Ground plane for the free bodies; absent = no contact. */
+  readonly ground?: SimulationGround;
   /** Point springs; absent = none. */
   readonly springs?: readonly SimulationSpring[];
   /** Actuators with state (datasheet motors and their controllers); absent = none. */

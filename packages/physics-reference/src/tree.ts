@@ -83,8 +83,12 @@ function unitAxis(axis: V3, jointId: string): V3 {
   return [axis[0] / length, axis[1] / length, axis[2] / length];
 }
 
-/** @throws ReferenceRefusal for load-dependent friction levels and free bodies that hang from another body, which this engine does not model. */
+/** @throws ReferenceRefusal for a ground plane, load-dependent friction levels and free bodies that hang from another body, which this engine does not model. */
 export function compileTree(model: SimulationModel): Tree {
+  if (model.ground !== undefined)
+    throw new ReferenceRefusal(
+      'the ground plane (model.ground) is not modelled: a Coulomb contact on a free body needs a friction level that follows the support force, which this engine schedules only from the state',
+    );
   if (model.jointPhysics?.needsLoad === true)
     throw new ReferenceRefusal(
       'friction levels that read the joint load (radial load, bending moment) are not modelled; load-free levels are',

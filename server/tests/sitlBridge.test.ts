@@ -135,6 +135,37 @@ describe('startSitlBridge with the engine integrator', () => {
   });
 });
 
+describe('sitlCli --ground-contact', () => {
+  it('plane runs the bridge on the engine plane (MuJoCo); bad uses are usage errors', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'llull-sitl-plane-'));
+    const file = path.join(dir, 'quad.llull.json');
+    writeDocumentFile(file, quadDrone());
+    const io = { stdout: () => undefined, stderr: () => undefined };
+    const base = ['sitl', 'ardupilot', '--max-rpm=8000', '--start-s=0.05', '--port=0'];
+    expect(await sitlCli(parseArgv([...base, '--integrator=engine', '--ground-contact=plane']), file, io)).toBe(0);
+    expect(await sitlCli(parseArgv([...base, '--integrator=engine', '--ground-contact=inputs']), file, io)).toBe(0);
+    for (const bad of [
+      ['--integrator=engine', '--ground-contact=spring'],
+      ['--ground-contact=plane'],
+      ['--integrator=local_rk4', '--ground-contact=plane'],
+      ['--integrator=engine', '--ground-contact=plane', '--rolling=0.02'],
+      ['--integrator=engine', '--ground-contact=plane', '--no-ground'],
+    ])
+      await expect(sitlCli(parseArgv([...base, ...bad]), file, io)).rejects.toBeInstanceOf(SitlUsageError);
+  });
+});
+
+describe('the engine plane on the reference engine', () => {
+  it('the reference engine refuses the plane: the frame is an error reply naming it, not a crash', () => {
+    const compiled = compileSitlVehicle(quadDrone(), { maxRpm: 8000 }, null);
+    if ('error' in compiled) throw new Error(compiled.error);
+    const session = createSitlSession(compiled, { integrator: 'engine', engine: createReferencePhysics(), engineGroundContact: 'plane' });
+    const reply = session.handlePacket(encodeServoPacket({ frameRate: 400, frameCount: 0, pwm: hoverPwm(compiled) ?? [] }));
+    expect(reply).toEqual({ error: expect.stringMatching(/refused the vehicle.*ground plane/) });
+    session.dispose();
+  });
+});
+
 describe('sitlCli', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'llull-sitl-'));
   const out: string[] = [];
