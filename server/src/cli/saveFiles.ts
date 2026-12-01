@@ -13,6 +13,7 @@ import { isHostedExport } from '../exportFiles';
 import { moveHostedFile } from '../hostedFile';
 import { saveAnimationFiles } from './saveAnimation';
 import { saveRenderFiles } from './saveRender';
+import { saveStoredImage } from './saveStoredImage';
 
 export interface OutputFile {
   readonly name: string | null; // suggested: `fileName`, or a `name` with an extension
@@ -150,6 +151,8 @@ function saveObjMaterials(data: unknown, target: string): SavedFile[] {
 }
 
 function saveMainFiles(data: unknown, target: string, exportDir?: string): SavedFile[] {
+  const stored = saveStoredImage(data, target);
+  if (stored !== null) return [stored];
   const render = saveRenderFiles(data, target, exportDir);
   if (render !== null) return render;
   const hosted = hostedFileOf(data, exportDir);
