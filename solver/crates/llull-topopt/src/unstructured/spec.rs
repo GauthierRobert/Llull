@@ -58,6 +58,9 @@ pub(super) struct MeshJobFile {
     pub(super) dof_cap: Option<usize>,
     pub(super) density: Option<f64>,
     pub(super) preconditioner: Option<PreconditionerName>,
+    /// Keep the AMG aggregates / prolongators between iterations (default true; `false` rebuilds the hierarchy every analysis, which makes a
+    /// resumed run bit-identical to the uninterrupted one).
+    pub(super) amg_reuse: Option<bool>,
     /// Mirror planes of the design (`XY`, `XZ`, `YZ`), through the centre of the design-domain bounding box.
     #[serde(default)]
     pub(super) symmetry: Vec<PlaneName>,

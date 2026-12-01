@@ -26,6 +26,19 @@ fn job(dir: &Path, problem: &MeshProblem, settings: Value) -> Result<Vec<llull_p
     llull_topopt::job::run(dir, &mut Vec::new())
 }
 
+/// [`job`] with `amgReuse` set explicitly.
+fn job_with_reuse(
+    dir: &Path,
+    problem: &MeshProblem,
+    settings: Value,
+    amg_reuse: bool,
+) -> Result<Vec<llull_protocol::Output>, llull_topopt::simp::TopError> {
+    let mut json = write_job(dir, problem, settings);
+    json["amgReuse"] = json!(amg_reuse);
+    std::fs::write(dir.join("job.json"), json.to_string()).unwrap();
+    llull_topopt::job::run(dir, &mut Vec::new())
+}
+
 fn files(dir: &Path, names: &[&str]) -> Vec<Vec<u8>> {
     names.iter().map(|n| std::fs::read(dir.join(n)).unwrap()).collect()
 }
@@ -87,16 +100,16 @@ fn two_job_runs_write_identical_bytes() {
 }
 
 /// Runs `settings` whole, then as a `deadlineS: 0` checkpoint after the first iteration plus a resume from its files: the outputs agree byte for byte.
-fn checkpoint_equals_whole(name: &str, kind: ElementType, settings: Value, total: usize) {
+fn checkpoint_equals_whole(name: &str, kind: ElementType, settings: Value, total: usize, amg_reuse: bool) {
     let problem = face_cantilever([5, 3, 1], 1.0, kind, 0.4);
     let mut whole = settings.clone();
     whole["maxIterations"] = json!(total);
     let full = folder(&format!("{name}-full"));
-    job(&full, &problem, whole.clone()).unwrap();
+    job_with_reuse(&full, &problem, whole.clone(), amg_reuse).unwrap();
     let part = folder(&format!("{name}-part"));
     let mut first = whole;
     first["deadlineS"] = json!(0);
-    job(&part, &problem, first).unwrap();
+    job_with_reuse(&part, &problem, first, amg_reuse).unwrap();
     let checkpoint = result(&part);
     assert_eq!(checkpoint["status"], "checkpoint", "{checkpoint}");
     assert_eq!(checkpoint["iterations"], 1);
@@ -108,6 +121,7 @@ fn checkpoint_equals_whole(name: &str, kind: ElementType, settings: Value, total
     rest["maxIterations"] = json!(total - 1);
     rest["startIteration"] = json!(1);
     let mut resumed = write_job(&part, &problem, rest);
+    resumed["amgReuse"] = json!(amg_reuse);
     resumed["startDesign"] = json!("start.f64");
     resumed["startDisplacements"] = json!("start_u.f64");
     resumed["startState"] = json!("start_state.json");
@@ -115,7 +129,18 @@ fn checkpoint_equals_whole(name: &str, kind: ElementType, settings: Value, total
     llull_topopt::job::run(&part, &mut Vec::new()).unwrap_or_else(|e| panic!("{}: {}", e.code, e.message));
     assert_eq!(result(&part)["iterations"], total - 1);
     let names = ["x.f32", "xPhys.f32", "design.f64", "displacements.f64"];
-    assert_eq!(files(&full, &names), files(&part, &names), "{name}");
+    if !amg_reuse {
+        assert_eq!(files(&full, &names), files(&part, &names), "{name}");
+    } else {
+        // a kept hierarchy is not a function of the design alone: the resumed run lands on the same layout to the solve tolerance
+        let design = |dir: &Path| -> Vec<f64> {
+            std::fs::read(dir.join("design.f64")).unwrap().chunks_exact(8).map(|c| f64::from_le_bytes(c.try_into().unwrap())).collect()
+        };
+        let worst = design(&full).iter().zip(design(&part)).map(|(a, b)| (a - b).abs()).fold(0.0, f64::max);
+        assert!(worst < 1e-5, "{name}: resumed design differs by {worst:e}");
+        let (a, b) = (result(&full)["compliance"].as_f64().unwrap(), result(&part)["compliance"].as_f64().unwrap());
+        assert!((a - b).abs() <= 1e-7 * a, "{name}: {a} against {b}");
+    }
     let state = |dir: &Path| -> Value { serde_json::from_slice(&std::fs::read(dir.join("state.json")).unwrap()).unwrap() };
     assert_eq!(state(&full)["iteration"], total);
     assert_eq!(state(&part)["iteration"], total);
@@ -128,15 +153,17 @@ fn checkpoint_equals_whole(name: &str, kind: ElementType, settings: Value, total
 #[test]
 fn a_resumed_oc_run_continues_bit_for_bit() {
     let settings = json!({ "filter": { "kind": "density", "radius": 1.5 }, "projection": { "beta": 4, "betaEvery": 3 } });
-    checkpoint_equals_whole("oc-resume", ElementType::C3D4, settings.clone(), 9);
-    checkpoint_equals_whole("oc-resume10", ElementType::C3D10, settings, 6);
+    checkpoint_equals_whole("oc-resume", ElementType::C3D4, settings.clone(), 9, false);
+    checkpoint_equals_whole("oc-resume10", ElementType::C3D10, settings.clone(), 6, false);
+    // with the kept AMG hierarchy (the default) a resume is only equal to the solve tolerance
+    checkpoint_equals_whole("oc-resume10-kept", ElementType::C3D10, settings, 6, true);
 }
 
 #[test]
 fn a_resumed_mma_run_continues_bit_for_bit() {
     let settings =
         json!({ "optimizer": "mma", "filter": { "kind": "density", "radius": 1.5 }, "projection": { "beta": 4, "betaEvery": 4 } });
-    checkpoint_equals_whole("mma-resume", ElementType::C3D4, settings, 9);
+    checkpoint_equals_whole("mma-resume", ElementType::C3D4, settings, 9, false);
 }
 
 #[test]

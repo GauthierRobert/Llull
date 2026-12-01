@@ -102,6 +102,19 @@ fn smooth_prolongator(a: &Csr, inv_diag: &[f64], tentative: &Csr, omega: f64) ->
     })
 }
 
+/// Dense Cholesky of the coarsest matrix.
+fn factor_coarse(a: &Csr) -> Result<Cholesky, String> {
+    let n = a.rows;
+    let mut dense = vec![0.0; n * n];
+    for i in 0..n {
+        let (cols, values) = a.row(i);
+        for (c, v) in cols.iter().zip(values) {
+            dense[i * n + *c as usize] = *v;
+        }
+    }
+    Cholesky::new(n, dense).ok_or_else(|| "the coarse matrix is not positive definite".to_string())
+}
+
 impl Hierarchy {
     /// Builds the hierarchy of `fine` (free-DOF matrix) with node `blocks` and the fine near-null space `modes` (`rows × MODES`).
     pub fn build(fine: Csr, blocks: Blocks, modes: Vec<f64>, settings: AmgSettings) -> Result<Hierarchy, String> {
@@ -136,17 +149,35 @@ impl Hierarchy {
         if a.rows > COARSE_HARD_LIMIT {
             return Err(format!("coarsening stalled at {} DOFs", a.rows));
         }
-        let n = a.rows;
-        let mut dense = vec![0.0; n * n];
-        for i in 0..n {
-            let (cols, values) = a.row(i);
-            for (c, v) in cols.iter().zip(values) {
-                dense[i * n + *c as usize] = *v;
-            }
-        }
-        let coarse = Cholesky::new(n, dense).ok_or_else(|| "the coarse matrix is not positive definite".to_string())?;
+        let coarse = factor_coarse(a)?;
         levels.shrink_to_fit();
         Ok(Hierarchy { levels, coarse, degree: settings.smoother_degree, ratio: settings.eigenvalue_ratio })
+    }
+
+    /// Re-derives every level operator from a new fine matrix of the SAME pattern, keeping the aggregates and the (tentative and smoothed)
+    /// prolongators of the build: per level only the diagonal, the spectral bound of the smoother and the Galerkin product `Pᵀ A P` are
+    /// recomputed, then the coarse Cholesky. The cycle stays symmetric positive definite (fixed `P`, `A_c = Pᵀ A P`); how well it
+    /// preconditions drifts as the design moves, which is the caller's staleness test. An error leaves the hierarchy unusable: rebuild it.
+    pub fn refresh(&mut self, fine: Csr) -> Result<(), String> {
+        let mut a = fine;
+        for level in &mut self.levels {
+            if a.rows != level.a.rows || a.nnz() != level.a.nnz() {
+                return Err("the stiffness pattern changed".to_string());
+            }
+            let inv_diag: Vec<f64> = a.diagonal().into_iter().map(|d| if d > 0.0 { 1.0 / d } else { 0.0 }).collect();
+            if inv_diag.iter().any(|d| !d.is_finite()) || a.values.iter().any(|v| !v.is_finite()) {
+                return Err("the stiffness matrix has a non-finite entry".to_string());
+            }
+            level.lambda_max = spectral_radius(&a, &inv_diag);
+            level.inv_diag = inv_diag;
+            let coarse = product(&level.restrict, &product(&a, &level.p));
+            level.a = std::mem::replace(&mut a, coarse);
+        }
+        if a.values.iter().any(|v| !v.is_finite()) {
+            return Err("the stiffness matrix has a non-finite entry".to_string());
+        }
+        self.coarse = factor_coarse(&a)?;
+        Ok(())
     }
 
     pub fn level_sizes(&self) -> Vec<usize> {

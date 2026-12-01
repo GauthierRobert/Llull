@@ -22,9 +22,13 @@
 //!   the host). A load case may also carry `gravity: [gx, gy, gz]` (acceleration): with the top-level `density` ρ the element `e` adds the
 //!   design-dependent body force `xPhys_e ρ V_e g` on its nodes (C3D4 `V/4`; C3D10 `−V/20` corners, `V/5` mid-side), and `dc` gains `2 u_eᵀ f_e`. Supports: DOF indices in `fixed`, OR-ed with the optional one-byte-per-DOF `fixedDofs`
 //!   file. Nodes no element uses carry no stiffness and are held.
+//! - `amgReuse` (default true): the AMG hierarchy of the first analysis keeps its aggregates and prolongators and later analyses recompute only the Galerkin
+//!   products (§15.3); the PCG results agree with a rebuilt hierarchy to the solve tolerance but a run resumed from a checkpoint is then no longer bit-identical to the
+//!   uninterrupted one (the resumed run builds a fresh hierarchy where the whole run refreshed): `false` restores bit-for-bit resume. `symmetry` (`XY`/`XZ`/`YZ`) and
+//!   `settings.extrusion` (`x`/`y`/`z`) are the manufacturing constraints of §15 (refusals `TOP_SYMMETRY_UNPAIRED`, `TOP_EXTRUSION_COLUMN_MIXED`).
 //! - `settings`: the voxel keys, with `filter.radius` in **document length units** (default 1.5 × the median element edge, reported
 //!   as `filter.defaulted`). `device` is accepted but a mesh job always runs the CPU twin (`device: gpu` adds a
-//!   `TOP_GPU_FALLBACK` warning); the PCG preconditioner is the top-level `preconditioner` (`"amg"` smoothed-aggregation AMG, `"jacobi"`; absent: `settings.solver`, whose default `multigrid` means AMG); a failed AMG setup or solve falls back to Jacobi with a `TOP_SOLVER_FALLBACK` warning (and the result's `solver.kind` then reads `jacobi`: the preconditioner of the final solves); `extrusion` is refused. `dofCap` overrides `TOP_MESH_DOF_CAP`.
+//!   `TOP_GPU_FALLBACK` warning); the PCG preconditioner is the top-level `preconditioner` (`"amg"` smoothed-aggregation AMG, `"jacobi"`; absent: `settings.solver`, whose default `multigrid` means AMG); a failed AMG setup or solve falls back to Jacobi with a `TOP_SOLVER_FALLBACK` warning (and the result's `solver.kind` then reads `jacobi`: the preconditioner of the final solves); `dofCap` overrides `TOP_MESH_DOF_CAP`.
 //! - Refusals (`NATIVE_JOB_INPUT` naming the cause): inverted or zero-volume element, wrong node / element counts, a node index out of
 //!   range, an unsupported element type or mask byte; `TOP_MESH_TOO_LARGE` above the DOF cap, the element-matrix memory budget or the filter budget (2 GiB: the neighbour cap is lowered to fit, refused when 64 neighbours do not) (both decided from the file sizes before anything is read),
 //!   a filter radius outside 1e-6 to 1 times the mesh bounding-box diagonal, a non-finite force / start value. Warning `TOP_LOAD_ON_FIXED_DOF` when a load sits on a fixed or unattached DOF.
@@ -40,7 +44,7 @@ use super::groups::{Manufacturing, Plane};
 use super::result::{FilterInfo, ManufacturingInfo, MeshInfo, MeshResultFile};
 use super::spec::{MeshJobFile, PlaneName, PreconditionerName};
 use super::{
-    ElementType, MeshDiscretization, MeshLoadCase, MeshProblem, PreconditionerKind, Role, DEFAULT_RADIUS_EDGES, TOP_MESH_DOF_CAP,
+    AmgReuse, ElementType, MeshDiscretization, MeshLoadCase, MeshProblem, PreconditionerKind, Role, DEFAULT_RADIUS_EDGES, TOP_MESH_DOF_CAP,
     TOP_MESH_MEMORY_BUDGET,
 };
 use crate::filter::FilterKind;
@@ -323,6 +327,7 @@ pub fn run(folder: &Path, text: &str, out: &mut impl Write) -> Result<Vec<Output
     };
     let mut disc = MeshDiscretization::new(&problem, settings.radius, warm, settings.pcg_tolerance, settings.pcg_max_iterations)?
         .with_preconditioner(preconditioner)
+        .with_amg_reuse(AmgReuse { enabled: job.amg_reuse.unwrap_or(true), ..AmgReuse::default() })
         .with_manufacturing(&manufacturing)?;
     let groups = disc.design_groups().map(|g| (g.count(), g.grouped_elements()));
     let clipped = disc.filter_clipped();
