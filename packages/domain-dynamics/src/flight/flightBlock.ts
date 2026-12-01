@@ -12,6 +12,7 @@ import { controllerUpdate, type ControllerMemory, type ControllerRuntime } from 
 import { rotate } from './frames';
 import { initialPowerAux, packRpm, POWER_SLOTS, stepPower, type MotorLoad, type PowerRuntime } from './powerBlock';
 import { rotorOutput, validatedRange, type RotorRuntime } from './rotorLaw';
+import { elementAt } from '@lib/elementAt';
 import { clampTiltDeg, hasServoPower, servoPowerW, stepTiltDeg, tiltCommand } from './rotorTilt';
 import { AERO_SLOTS, initialAeroAux, stepAero } from './aeroBlock';
 import { initialThermalAux, stepMotorThermal, thermalOffset, thermalSlotCount } from './motorThermal';
@@ -280,7 +281,8 @@ export function flightBlock(loop: FlightLoop): ActuatorBlock {
         if (servo !== undefined && hasServoPower(servo)) {
           const watts = servoPowerW(servo, tiltNow.rateDegS);
           aux[rotorSlot(i, ROTOR.servoEnergy)] = (aux[rotorSlot(i, ROTOR.servoEnergy)] ?? 0) + watts * dt;
-          if ((fedBy[i] ?? -1) >= 0) servoBus[fedBy[i] ?? 0] = (servoBus[fedBy[i] ?? 0] ?? 0) + watts;
+          const bus = fedBy[i];
+          if (bus !== undefined && bus >= 0) servoBus[bus] = elementAt(servoBus, bus) + watts;
         }
         const target = state.bodies?.[rotor.rotor.bodyId];
         if (target === undefined) return;

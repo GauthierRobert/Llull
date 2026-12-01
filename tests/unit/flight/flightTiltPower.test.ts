@@ -53,10 +53,8 @@ function poweredQuad(power: Record<string, unknown>): CadDocument {
   }).doc;
 }
 
-interface Run extends FlightMetrics {
-  battery: Record<string, { energyWh: number }>;
-}
-const run = (doc: CadDocument): Run => flightData(doc, 'run_flight', { scenario: 's', timestep: 0.0025 }) as unknown as Run;
+const run = (doc: CadDocument): FlightMetrics =>
+  flightData(doc, 'run_flight', { scenario: 's', timestep: 0.0025 }) as unknown as FlightMetrics;
 
 describe('servo power law', () => {
   it('P = holdPowerW + energyPerDegJ · |rate|; absent parameters are 0', () => {

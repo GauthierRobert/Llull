@@ -9,6 +9,7 @@ import { compilePower, powertrainDefaulted, type MotorLoad } from '../flight/pow
 import { motorPoint } from '../flight/powerChain';
 import { alongRatio, compileRotor, initialTiltDeg, rotorOutput, staticCoefficients, type RotorRuntime } from '../flight/rotorLaw';
 import { meanAxis } from '../flight/flightBlock';
+import { servoPowerW } from '../flight/rotorTilt';
 import { withAuxiliary } from '../flight/powerBlock';
 import { pow } from '@lib/pow';
 import { continuousCurrentAtLimit, steadyWindingC } from '../sim/actuators/thermal';
@@ -88,7 +89,7 @@ export const estimateEnduranceCommand = defineCommand({
     const angles = tiltAngles(flight, powertrain.rotorIds, rotors, params.tiltDeg ?? {});
     if (typeof angles === 'string') return fail(angles.replace('%P', powertrain.id));
     const along = meanAxis(rotors);
-    const servoHoldW = rotors.reduce((sum, rotor) => (rotor.rotor.tilt === undefined ? sum : sum + (rotor.rotor.tilt.holdPowerW ?? 0)), 0);
+    const servoHoldW = rotors.reduce((sum, rotor) => (rotor.rotor.tilt === undefined ? sum : sum + servoPowerW(rotor.rotor.tilt, 0)), 0);
     const baseFeed = compilePower(powertrain, battery, powertrain.rotorIds);
     const feed = servoHoldW > 0 ? { ...baseFeed, powertrain: withAuxiliary(baseFeed.powertrain, servoHoldW) } : baseFeed;
     const speeds: number[] = [];
