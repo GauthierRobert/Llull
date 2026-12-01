@@ -208,11 +208,11 @@ describe('durability load validation: malformed variants', () => {
         `${D}.cracks.${fracture.crackId}.geometry.loading`,
       ],
       [
-        'bending a/c > 1',
-        edit(g, gk('geometry'), SURFACE_GEOMETRY({ loading: 'bending', a: MM(6), c: MM(3) })),
+        'bending a/c > 2',
+        edit(g, gk('geometry'), SURFACE_GEOMETRY({ loading: 'bending', a: MM(7), c: MM(3) })),
         `${D}.cracks.${fracture.crackId}.geometry`,
       ],
-      ['corner a/c > 1', edit(g, gk('geometry'), CORNER_GEOMETRY({ a: MM(6), c: MM(3) })), `${D}.cracks.${fracture.crackId}.geometry`],
+      ['corner a/c > 2', edit(g, gk('geometry'), CORNER_GEOMETRY({ a: MM(7), c: MM(3) })), `${D}.cracks.${fracture.crackId}.geometry`],
       ['corner c/b >= 0.5', edit(g, gk('geometry'), CORNER_GEOMETRY({ b: MM(10) })), `${D}.cracks.${fracture.crackId}.geometry`],
       ['willenborg shutOffRatio 1', edit(g, gc('retardation'), WILLENBORG({ shutOffRatio: 1 })), `${gcPath}.retardation.shutOffRatio`],
       [

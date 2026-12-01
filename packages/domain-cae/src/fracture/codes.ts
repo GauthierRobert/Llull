@@ -9,7 +9,7 @@ export interface Refusal {
 
 const REMEDIATION: Readonly<Record<string, string>> = {
   FRC_CRACK_INVALID:
-    'give lengths > 0 in a length unit with a < W/2 (centre), a < b (edge), a < t, 0.2 <= a/c <= 2 (bending and corner: <= 1) and c/b < 0.5 (surface, corner)',
+    'give lengths > 0 in a length unit with a < W/2 (centre), a < b (edge), a < t, 0.2 <= a/c <= 2 and c/b < 0.5 (surface, corner)',
   FRC_CRACK_NOT_FOUND: 'define the crack with define_crack',
   FRC_CRACK_IN_USE: 'delete the crack-growth case that uses it first',
   FRC_CASE_NOT_FOUND: 'create the case with create_crack_growth_case',

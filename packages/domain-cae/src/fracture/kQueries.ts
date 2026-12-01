@@ -28,7 +28,7 @@ export const stressIntensity = defineCommand({
   description:
     'Mode-I stress intensity factor K = beta sigma sqrt(pi a) for a crack (crackId from define_crack, OR an inline `geometry`) under a remote tensile `stress` { value, unit } (a surface crack with loading "bending": the outer-fibre bending stress; a corner crack: tension). ' +
     'Centre crack: beta = sqrt(sec(pi a / W)) (a = half-length, W = width, valid a/W <= 0.4); edge crack: Tada or polynomial; surface crack: Newman-Raju at phiDeg ' +
-    '(0 < a/t < 1, 0.2 <= a/c <= 2, c/b < 0.5 with b the plate HALF-width, a/c > 1 included in tension; bending (K = H F sigma_b sqrt(pi a / Q)) and corner cracks (b = plate width W, angle 0..90 deg) need 0.2 <= a/c <= 1; outside it define_crack / this command refuse with FRC_CRACK_INVALID; indicative, FRC_K_SOLUTION_UNCONFIRMED). ' +
+    '(0 < a/t < 1, 0.2 <= a/c <= 2, c/b < 0.5 with b the plate HALF-width, a/c > 1 included in tension, bending (K = H F sigma_b sqrt(pi a / Q)) and corner cracks (b = plate width W, angle 0..90 deg); outside it define_crack / this command refuse with FRC_CRACK_INVALID; indicative, FRC_K_SOLUTION_UNCONFIRMED). ' +
     'Returns data { KMPaSqrtM, beta, validity { inRange, limits, accuracy, source }, front (surface cracks: [{ phiDeg, KMPaSqrtM }] every 15 deg from 0 = surface point to 180, corner cracks to 90), items[], reviewRequired }. ' +
     'Example: centre crack a 10 mm, W 100 mm, 100 MPa gives K = 18.1749 MPa sqrt(m).',
   params: z.object({
