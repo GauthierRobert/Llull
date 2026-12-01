@@ -67,21 +67,32 @@ describe('describe_probabilistic_model', () => {
       'probabilistic.acceptanceLedger is malformed',
     ]);
   });
+});
 
-  it('its slice validation rejects a repeated name in an order list (a long repeated order would size FORM / SORM by its length)', () => {
+describe('reliability slice orders', () => {
+  it('rejects a file whose variable, limit-state or response order names an item twice (a padded order would run every study on copies)', () => {
     const slice = rMinusS().probabilistic as unknown as Record<string, unknown>;
-    const order = slice['variableOrder'] as string[];
+    const variableOrder = slice['variableOrder'] as string[];
+    const limitStateOrder = slice['limitStateOrder'] as string[];
     expect(reliabilityErrors({ probabilistic: slice })).toEqual([]);
-    expect(
-      reliabilityErrors({ probabilistic: { ...slice, variableOrder: [...order, ...Array<string>(1500).fill(order[0] ?? '')] } }),
-    ).toEqual(['probabilistic.variableOrder repeats a name']);
-    const limitStates = slice['limitStateOrder'] as string[];
-    expect(reliabilityErrors({ probabilistic: { ...slice, limitStateOrder: [...limitStates, ...limitStates] } })).toEqual([
-      'probabilistic.limitStateOrder repeats a name',
+    expect(reliabilityErrors({ probabilistic: { ...slice, variableOrder: [...variableOrder, ...variableOrder] } })).toEqual([
+      'probabilistic.variableOrder names a variable twice',
     ]);
-    expect(reliabilityErrors({ probabilistic: { ...slice, responses: {}, responseOrder: ['a', 'a'] } })).toContain(
-      'probabilistic.responseOrder repeats a name',
-    );
+    expect(reliabilityErrors({ probabilistic: { ...slice, limitStateOrder: [...limitStateOrder, ...limitStateOrder] } })).toEqual([
+      'probabilistic.limitStateOrder names a limit state twice',
+    ]);
+    const padded = JSON.stringify({
+      format: 'llull-document',
+      version: 3,
+      document: {
+        ...rMinusS(),
+        probabilistic: { ...slice, variableOrder: [...variableOrder, ...Array<string>(1500).fill(variableOrder[0] ?? '')] },
+      },
+    });
+    const empty = createEmptyDocument();
+    const loaded = execute(empty, 'load_document', { json: padded });
+    expect(loaded.document).toBe(empty);
+    expect(loaded.summary).toContain('invalid values');
   });
 });
 

@@ -1,0 +1,56 @@
+{
+  "id": "SC-ELC-03",
+  "status": "UNBUILT - specification scenario; built steps run today, unbuilt steps are skipped by the runner until their milestone. Run with build_project onError \"continue\".",
+  "context": "industrial_hall",
+  "region": "US",
+  "validates": [
+    "VC-ELC-05",
+    "VC-ELC-09",
+    "VC-ELC-10"
+  ],
+  "description": "Factory 12 in ladder tray: three >= 4/0 cables of 1.75 in leave 7.70 in2 for smaller cables (NEC 392.22(A)); 3/4 EMT drops to motors hold 16 x 12 AWG THHN; three circuits on the tray derate It 100 A to 63.70 A.",
+  "units": "mm",
+  "onError": "continue",
+  "unbuilt": [
+    "add_cable",
+    "cable_schedule",
+    "cable_sizing_check",
+    "check_electrical",
+    "convert_cable_tray",
+    "define_space",
+    "electrical_takeoff",
+    "generate_working_spaces",
+    "import_cable_list",
+    "import_containment_spec",
+    "pulling_sheet",
+    "route_cables",
+    "route_containment",
+    "set_design_basis"
+  ],
+  "actions": [
+    {
+      "command": "set_design_basis",
+      "params": {
+        "context": "industrial_hall",
+        "region": "US",
+        "units": "SI",
+        "ruleSets": [
+          "fill-rules@NEC",
+          "cable-sizing-iec"
+        ]
+      }
+    },
+    {
+      "command": "check_electrical",
+      "params": {}
+    }
+  ],
+  "expected": [
+    {
+      "step": 1,
+      "path": "data.segments[tray-1].remainingSmallIn2",
+      "value": 7.7,
+      "abs": 0.001
+    }
+  ]
+}

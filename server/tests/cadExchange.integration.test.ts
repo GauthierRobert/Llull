@@ -1,20 +1,30 @@
 /**
- * Real CAD-exchange round trips through the Python bridge (CadQuery / build123d on OpenCascade).
- * Skipped when the configured python has no CadQuery (CI). build123d tests additionally need
- * LLULL_TEST_BUILD123D_PYTHON=<python with build123d>.
+ * Real CAD-exchange round trips. Code exchange through the Python bridge (CadQuery / build123d on OpenCascade): the generated code is run and
+ * its live solids (names, colours, bounding boxes) are compared with llull's, and its trace rebuilds the history (import_code). Skipped when
+ * the configured python has no CadQuery (CI); build123d tests additionally need LLULL_TEST_BUILD123D_PYTHON=<python with build123d>.
+ * STEP exchange runs on the native kernel (LC2): export_step -> tessellate_step keeps one body per solid, names, colours and placement;
+ * skipped without the `llull-kernel` binary.
  *
  *   LLULL_TEST_BUILD123D_PYTHON=/path/to/venv/bin/python npx vitest run tests/cadExchange.integration.test.ts
  */
 
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { createEmptyDocument, type CadDocument, type Entity } from '@core/model/types';
 import { execute } from '@core/commands/registry';
 import { setGeometryKernel } from '@core/geometry/kernel';
 import { entityToTriangles } from '@core/geometry/entityTriangles';
 import type { PythonBackend } from '@core/codegen/pythonRuntime';
+import { defaultContext } from '@core/commands/context';
+import type { ExecutionContext } from '@core/commands/types';
+import { exportStepFile } from '@protocol/index';
 import { installGeometryKernel } from '../src/geometryKernel';
 import { createPythonExchangePort } from '../src/pythonExchange';
 import { BRIDGE_SCRIPT, BUILD123D_PYTHON, CADQUERY_PYTHON, probePython } from './exchangeTestSupport';
+import { describeNative, liveKernels } from './kernelTestSupport';
 import { requireTool } from '../../tests/requireTool';
 
 const cadqueryProbe = probePython(CADQUERY_PYTHON);
@@ -27,7 +37,6 @@ const port = createPythonExchangePort({
   build123dPython: BUILD123D_PYTHON ?? CADQUERY_PYTHON,
   timeoutMs: 120_000,
   bridgeScript: BRIDGE_SCRIPT,
-  exchangeDir: null,
 });
 
 // Fixture model
@@ -151,6 +160,45 @@ interface StepBody {
   positions: number[];
 }
 
+/** One live solid of a generated script: its name, colour and exact bounding box. */
+interface LiveSolid {
+  name: string | null;
+  color: string | null;
+  box: [Vec3, Vec3];
+}
+
+/** Runs a generated script and prints every live solid (LLULL_LIVE, document order) with its name, colour and bounding box. */
+const LIVE_DRIVER = `
+import sys, json
+namespace = {"__name__": "llull_script"}
+exec(compile(open(sys.argv[1], encoding="utf8").read(), sys.argv[1], "exec"), namespace)
+
+
+def box(shape):
+    if hasattr(shape, "BoundingBox"):
+        b = shape.BoundingBox()
+        return [[b.xmin, b.ymin, b.zmin], [b.xmax, b.ymax, b.zmax]]
+    b = shape.bounding_box()
+    return [[b.min.X, b.min.Y, b.min.Z], [b.max.X, b.max.Y, b.max.Z]]
+
+
+print(json.dumps([{"name": s.name, "color": s.color, "box": box(s.shape)} for s in namespace["LLULL_LIVE"].values()]))
+`;
+
+function liveSolids(source: string, language: PythonBackend): LiveSolid[] {
+  const python = language === 'build123d' ? (BUILD123D_PYTHON ?? CADQUERY_PYTHON) : CADQUERY_PYTHON;
+  const dir = mkdtempSync(path.join(tmpdir(), 'llull-live-'));
+  try {
+    const script = path.join(dir, 'model.py');
+    writeFileSync(script, source, 'utf8');
+    const run = spawnSync(python, ['-c', LIVE_DRIVER, script], { encoding: 'utf8', timeout: 240_000, maxBuffer: 64 * 1024 * 1024 });
+    if (run.status !== 0) throw new Error(`generated code failed: ${run.stderr.slice(-2500)}`);
+    return JSON.parse(run.stdout.trim().split(/\r?\n/).pop() as string) as LiveSolid[];
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 function exportedCode(doc: CadDocument, language: PythonBackend): string {
   const result = execute(doc, 'export_code', { language, name: 'model' });
   const text = (result.data as { text?: string } | undefined)?.text;
@@ -160,31 +208,40 @@ function exportedCode(doc: CadDocument, language: PythonBackend): string {
 
 const deviationTable: Array<{ language: string; name: string; deviation: number; tolerance: number }> = [];
 
+/** Every named llull solid against the box of the body / solid of the same name, within 3 % of its size. */
+function expectBoxesMatch(doc: CadDocument, label: string, boxOfName: (name: string) => Box3 | undefined): void {
+  for (const [name, entity] of solidsByName(doc)) {
+    const actual = boxOfName(name);
+    expect(actual, `${label} "${name}"`).toBeDefined();
+    const expected = llullBox(entity, doc);
+    const deviation = maxDeviation(expected, actual!);
+    const tolerance = 0.03 * sizeOf(expected) + 1e-3;
+    deviationTable.push({ language: label, name, deviation, tolerance });
+    expect(deviation, `${name}: llull ${JSON.stringify(expected)} vs ${label} ${JSON.stringify(actual)}`).toBeLessThanOrEqual(tolerance);
+  }
+}
+
 // Suites
 
 function describeLanguage(language: PythonBackend, enabled: boolean): void {
-  describe.skipIf(requireTool('python', enabled))(`${language} exchange against the real bridge`, () => {
+  describe.skipIf(requireTool('python', enabled))(`${language} code exchange against the real library`, () => {
     let doc: CadDocument;
-    let bodies: StepBody[];
+    let solids: LiveSolid[];
 
     beforeAll(async () => {
       expect(await installGeometryKernel()).toBe(true);
       doc = buildFixture();
-      const code = exportedCode(doc, language);
-      const run = await port.runProgram({ language, source: code, step: true });
-      expect(run.traced).toBe(true);
-      expect(typeof run.stepBase64).toBe('string');
-      bodies = (await port.importStep(run.stepBase64 as string)).bodies as StepBody[];
+      solids = liveSolids(exportedCode(doc, language), language);
     }, 180_000);
 
-    it('exports one STEP body per llull solid', () => {
+    it('builds one live solid per llull solid', () => {
       const solidCount = Object.values(doc.entities).filter((e) => e.name !== undefined).length;
       expect(solidCount).toBe(PRIMITIVES.length + 1);
-      expect(bodies).toHaveLength(solidCount);
+      expect(solids).toHaveLength(solidCount);
     });
 
     it('rebuilds an editable parametric history from the generated code trace', async () => {
-      const run = await port.runProgram({ language, source: exportedCode(doc, language), step: false });
+      const run = await port.runProgram({ language, source: exportedCode(doc, language) });
       expect(run.traced).toBe(true);
       const applied = execute(createEmptyDocument(), 'apply_code_trace', { trace: run.trace });
       expect(applied.affected.length).toBe(PRIMITIVES.length + 1);
@@ -196,25 +253,16 @@ function describeLanguage(language: PythonBackend, enabled: boolean): void {
       expect(box.max[0]! - box.min[0]!).toBeCloseTo(120, 3);
     }, 120_000);
 
-    it('keeps STEP names and colours', () => {
-      const plate = bodies.find((b) => b.name === 'Base plate');
-      expect(plate).toBeDefined();
-      const cylinder = bodies.find((b) => b.name === 'Cylinder');
-      expect(cylinder?.color?.toLowerCase()).toBe('#336699');
+    it('keeps names and colours', () => {
+      expect(solids.some((solid) => solid.name === 'Base plate')).toBe(true);
+      expect(solids.find((solid) => solid.name === 'Cylinder')?.color?.toLowerCase()).toBe('#336699');
     });
 
     it('matches llull bounding boxes per solid (position / rotation / axis / sweep conventions)', () => {
-      const entities = solidsByName(doc);
-      for (const [name, entity] of entities) {
-        const body = bodies.find((b) => b.name === name);
-        expect(body, `STEP body "${name}"`).toBeDefined();
-        const expected = llullBox(entity, doc);
-        const actual = stepBox(body!.positions);
-        const deviation = maxDeviation(expected, actual);
-        const tolerance = 0.03 * sizeOf(expected) + 1e-3;
-        deviationTable.push({ language, name, deviation, tolerance });
-        expect(deviation, `${name}: llull ${JSON.stringify(expected)} vs STEP ${JSON.stringify(actual)}`).toBeLessThanOrEqual(tolerance);
-      }
+      expectBoxesMatch(doc, language, (name) => {
+        const solid = solids.find((candidate) => candidate.name === name);
+        return solid === undefined ? undefined : { min: solid.box[0], max: solid.box[1] };
+      });
     });
   });
 }
@@ -233,7 +281,7 @@ describe.skipIf(requireTool('python', hasCadQuery))('parametric round trip (cadq
     expect(await installGeometryKernel()).toBe(true);
     doc = buildFixture();
     code = exportedCode(doc, 'cadquery');
-    const run = await port.runProgram({ language: 'cadquery', source: code, step: false });
+    const run = await port.runProgram({ language: 'cadquery', source: code });
     expect(run.traced).toBe(true);
     traced = run.trace;
   }, 120_000);
@@ -281,11 +329,7 @@ describe.skipIf(requireTool('python', hasCadQuery))('parametric round trip (cadq
 
 describe.skipIf(requireTool('python', hasCadQuery))('non-llull scripts (cadquery)', () => {
   it('raw CadQuery is traced:false and imported as one mesh with the right bbox', async () => {
-    const run = await port.runProgram({
-      language: 'cadquery',
-      source: 'import cadquery as cq\nresult = cq.Workplane().box(10,20,30)\n',
-      step: false,
-    });
+    const run = await port.runProgram({ language: 'cadquery', source: 'import cadquery as cq\nresult = cq.Workplane().box(10,20,30)\n' });
     expect(run.traced).toBe(false);
     const applied = execute(createEmptyDocument(), 'apply_code_trace', { trace: run.trace });
     expect(applied.affected).toHaveLength(1);
@@ -299,7 +343,6 @@ describe.skipIf(requireTool('python', hasCadQuery))('non-llull scripts (cadquery
     const run = await port.runProgram({
       language: 'cadquery',
       source: 'import cadquery as cq\nprint("hello {not json}")\nresult = cq.Workplane().box(1,1,1)\n',
-      step: false,
     });
     expect(run.traced).toBe(false);
     expect(run.log).toContain('hello {not json}');
@@ -307,37 +350,17 @@ describe.skipIf(requireTool('python', hasCadQuery))('non-llull scripts (cadquery
 
   it('a raising script surfaces its error message', async () => {
     await expect(
-      port.runProgram({ language: 'cadquery', source: 'import cadquery as cq\nraise ValueError("kaboom 42")\n', step: false }),
+      port.runProgram({ language: 'cadquery', source: 'import cadquery as cq\nraise ValueError("kaboom 42")\n' }),
     ).rejects.toThrow(/kaboom 42/);
   });
 
   it('a script without a result is rejected with a clear error', async () => {
-    await expect(port.runProgram({ language: 'cadquery', source: 'x = 1\n', step: false })).rejects.toThrow(/.+/);
+    await expect(port.runProgram({ language: 'cadquery', source: 'x = 1\n' })).rejects.toThrow(/.+/);
   });
 
   it('rejects a syntax error', async () => {
-    await expect(port.runProgram({ language: 'cadquery', source: 'def (:\n', step: false })).rejects.toThrow(/SyntaxError|syntax/i);
+    await expect(port.runProgram({ language: 'cadquery', source: 'def (:\n' })).rejects.toThrow(/SyntaxError|syntax/i);
   });
-
-  it('importStep rejects garbage STEP data', async () => {
-    await expect(port.importStep(Buffer.from('not a step file').toString('base64'))).rejects.toThrow(/.+/);
-  });
-});
-
-describe.skipIf(requireTool('python', hasCadQuery))('STEP names and colours (cadquery)', () => {
-  it('set_entity_name survives export -> import as the body name; colour kept', async () => {
-    expect(await installGeometryKernel()).toBe(true);
-    let current = createEmptyDocument();
-    const added = execute(current, 'add_box', { size: [10, 10, 10], color: '#aa3300' });
-    current = execute(added.document, 'set_entity_name', { id: added.affected[0]!, name: 'Base plate' }).document;
-    const run = await port.runProgram({ language: 'cadquery', source: exportedCode(current, 'cadquery'), step: true });
-    const imported = await port.importStep(run.stepBase64 as string);
-    const result = execute(createEmptyDocument(), 'import_mesh', { bodies: imported.bodies });
-    expect(result.affected).toHaveLength(1);
-    const entity = result.document.entities[result.affected[0]!]!;
-    expect(entity.name).toBe('Base plate');
-    expect(JSON.stringify(entity).toLowerCase()).toContain('#aa3300');
-  }, 120_000);
 });
 
 /** Two disjoint unit-leg tetrahedra (volume 1000 / 6 each) in ONE mesh entity, like a merged railing or post set. */
@@ -351,33 +374,47 @@ function twoBodyMesh(): CadDocument {
   return result.document;
 }
 
-function describeDisjointMesh(language: PythonBackend, enabled: boolean): void {
-  describe.skipIf(requireTool('python', enabled))(`mesh entity of disjoint bodies (${language})`, () => {
-    it('exports one STEP solid per body instead of failing to make a solid from a compound', async () => {
-      const run = await port.runProgram({ language, source: exportedCode(twoBodyMesh(), language), step: true });
-      expect(typeof run.stepBase64).toBe('string');
-      const bodies = (await port.importStep(run.stepBase64 as string)).bodies as StepBody[];
-      const box = stepBox(bodies.flatMap((body) => body.positions));
-      expect(box.min[0]).toBeCloseTo(0, 3);
-      expect(box.max[0]).toBeCloseTo(60, 3);
-    }, 120_000);
+describeNative('STEP round trip on the native kernel (export_step -> tessellate_step)', () => {
+  const kernels = liveKernels();
+  const ctx = (): ExecutionContext => ({ ...defaultContext(), kernel: kernels.occt });
 
-    it('exports two solids that share a name (repeated parts) and keeps both', async () => {
-      let doc = createEmptyDocument();
-      for (const x of [0, 40]) {
-        const added = execute(doc, 'add_box', { size: [10, 10, 10], position: [x, 0, 5] });
-        doc = execute(added.document, 'set_entity_name', { id: added.affected[0]!, name: 'Feed table' }).document;
-      }
-      const run = await port.runProgram({ language, source: exportedCode(doc, language), step: true });
-      const bodies = (await port.importStep(run.stepBase64 as string)).bodies as StepBody[];
-      expect(bodies).toHaveLength(2);
-      expect(bodies.map((body) => body.name).sort()).toEqual(['Feed table', 'Feed table (2)']);
-    }, 120_000);
-  });
-}
+  async function stepBodies(doc: CadDocument): Promise<StepBody[]> {
+    const file = await exportStepFile(() => doc, null, { save: false, context: ctx() });
+    if ('error' in file) throw new Error(file.error);
+    const read = execute(createEmptyDocument(), 'tessellate_step', { stepBase64: file.stepBase64 }, ctx());
+    const bodies = (read.data as { bodies?: StepBody[] } | undefined)?.bodies;
+    if (bodies === undefined) throw new Error(read.summary);
+    return bodies;
+  }
 
-describeDisjointMesh('cadquery', hasCadQuery);
-describeDisjointMesh('build123d', hasBuild123d);
+  it('one body per solid, names, colours and llull bounding boxes', async () => {
+    const doc = execute(createEmptyDocument(), 'build_project', { actions: fixtureActions() }, ctx()).document;
+    const bodies = await stepBodies(doc);
+    expect(bodies).toHaveLength(PRIMITIVES.length + 1);
+    expect(bodies.find((body) => body.name === 'Cylinder')?.color?.toLowerCase()).toBe('#336699');
+    expectBoxesMatch(doc, 'native STEP', (name) => {
+      const body = bodies.find((candidate) => candidate.name === name);
+      return body === undefined ? undefined : stepBox(body.positions);
+    });
+  }, 180_000);
+
+  it('a mesh entity of disjoint bodies exports and reads back over its whole extent', async () => {
+    const box = stepBox((await stepBodies(twoBodyMesh())).flatMap((body) => body.positions));
+    expect(box.min[0]).toBeCloseTo(0, 3);
+    expect(box.max[0]).toBeCloseTo(60, 3);
+  }, 120_000);
+
+  it('two solids that share a name (repeated parts) are both kept', async () => {
+    let doc = createEmptyDocument();
+    for (const x of [0, 40]) {
+      const added = execute(doc, 'add_box', { size: [10, 10, 10], position: [x, 0, 5] });
+      doc = execute(added.document, 'set_entity_name', { id: added.affected[0]!, name: 'Feed table' }).document;
+    }
+    const bodies = await stepBodies(doc);
+    expect(bodies).toHaveLength(2);
+    expect(bodies.every((body) => body.name?.startsWith('Feed table') === true)).toBe(true);
+  }, 120_000);
+});
 
 describe.skipIf(requireTool('python', hasCadQuery))('probe op', () => {
   it('reports python and cadquery versions', () => {

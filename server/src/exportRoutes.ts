@@ -3,7 +3,6 @@ import { Router, type Response } from 'express';
 import { exportStepFile } from '@protocol/index';
 import { errorMessage } from '@lib/errorMessage';
 import { getLiveDoc } from './liveDocument';
-import { BusyError, type ExchangeOptions } from './pythonExchange';
 import { safeFileName } from '@lib/safeFileName';
 import { guardRead } from './security';
 import { serverContext } from './fea/context';
@@ -16,7 +15,8 @@ function sendDownload(res: Response, fileName: string, contentType: string, body
   res.status(200).end(body);
 }
 
-const GATE_CODES: ReadonlySet<string> = new Set(['MAT_EXPORT_CONTROLLED', 'MAT_HUMAN_GATE']);
+/** Human gates of the STEP export: export-controlled content (TR-MAT-51) and unverified imported bodies (XCH). */
+const GATE_CODES: ReadonlySet<string> = new Set(['MAT_EXPORT_CONTROLLED', 'MAT_HUMAN_GATE', 'XCH_UNVERIFIED_BODIES', 'XCH_HUMAN_GATE']);
 
 /** 403 with the gate's code and message when the export gate refused (export-controlled content, TR-MAT-51); else the route's own status. */
 function gateRefusal(res: Response, text: string): boolean {
@@ -25,28 +25,19 @@ function gateRefusal(res: Response, text: string): boolean {
   return code !== undefined;
 }
 
-export function buildExportRouter(exchange: ExchangeOptions): Router {
+export function buildExportRouter(): Router {
   const router = Router();
   router.use(guardRead());
 
-  // Without the Python bridge the exact kernel writes the STEP; 503 when neither is available.
+  // The exact kernel writes the STEP; 503 when the server has none.
   router.get('/step', (req, res) => {
-    const port = exchange.port;
-    exportStepFile(getLiveDoc, port, {
-      name: safeFileName(req.query['name'], 'model'),
-      language: req.query['language'],
-      save: false,
-      context: serverContext(),
-    })
+    exportStepFile(getLiveDoc, null, { name: safeFileName(req.query['name'], 'model'), save: false, context: serverContext() })
       .then((file) => {
         if ('error' in file) {
-          if (!gateRefusal(res, file.error)) res.status(port === null ? 503 : 500).json({ error: file.error });
+          if (!gateRefusal(res, file.error)) res.status(file.unavailable ? 503 : 500).json({ error: file.error });
         } else sendDownload(res, file.fileName, 'model/step', Buffer.from(file.stepBase64, 'base64'));
       })
-      .catch(
-        (error: unknown) =>
-          void res.status(error instanceof BusyError ? 503 : 500).json({ error: `export_step failed: ${errorMessage(error)}` }),
-      );
+      .catch((error: unknown) => void res.status(500).json({ error: `export_step failed: ${errorMessage(error)}` }));
   });
 
   return router;

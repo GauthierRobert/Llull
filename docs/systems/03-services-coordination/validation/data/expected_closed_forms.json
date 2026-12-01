@@ -1,0 +1,237 @@
+{
+  "VC-SVC-01": {
+    "fpFormula": 0.3079,
+    "lower": 0.3694,
+    "upper": 1.9704,
+    "governing": 0.3694,
+    "vertical": 0.1642,
+    "rp6": 0.6158,
+    "edition": "ASCE 7-16 (ASCE 7-22 form differs: edition is a parameter)"
+  },
+  "VC-SVC-02": {
+    "alphaS": 0.24,
+    "resonanceMid": 0.96,
+    "faKn": 4.8,
+    "top": 1.32,
+    "rigidTop": 0.6,
+    "rigidBase": 0.24,
+    "grade": "B (formula)"
+  },
+  "VC-SVC-03": {
+    "fbPsi": 25099.0,
+    "fromYield": 25149.7,
+    "midPointLoadLb": 845.0,
+    "uniform36inLb": 1126.7
+  },
+  "VC-SVC-04": {
+    "momentLbIn": 2700.0,
+    "stressPsi": 13366.3,
+    "utilisation": 0.5325,
+    "deflectionIn": 0.0735,
+    "spanOverDeflection": 490,
+    "rodTensionLb": 302.83,
+    "rodSize": "3/8",
+    "rodUtilisation": 0.4148
+  },
+  "VC-SVC-05": {
+    "reactionLeftKn": 1.8889,
+    "reactionRightKn": 1.1111,
+    "mMaxKnM": 0.37778,
+    "mq41lUtilisation": 0.959,
+    "p1000StressMpa": 114.48,
+    "p1000Utilisation": 0.661
+  },
+  "VC-SVC-06": {
+    "dn50Water30m": 11,
+    "dn100Water30m": 9,
+    "spanDn50M": 3.048,
+    "spanDn100M": 4.2672
+  },
+  "VC-SVC-07": {
+    "650lb_nps3": "3/8",
+    "1000lb_nps3": "1/2",
+    "1400lb_nps3": "5/8",
+    "650lb_nps6": "1/2"
+  },
+  "VC-SVC-08": {
+    "480Y277_condition2_depthMm": 1000,
+    "208Y120_depthMm": 900,
+    "480Y277_condition3_depthMm": 1200,
+    "widthFor1200Board": 1200,
+    "heightFor2286Gear": 2286
+  },
+  "VC-SVC-09": {
+    "iso5_0_5": 3520,
+    "iso7_0_5": 352000,
+    "iso6_1_0": 8320,
+    "iso8_5_0": 29300,
+    "iso5_0_1": 100000
+  },
+  "VC-SVC-10": {
+    "local_10_0_0": [
+      500008.66,
+      5700005.0,
+      100
+    ],
+    "local_0_10_3": [
+      499995.0,
+      5700008.66,
+      103
+    ],
+    "formulaGrade": "C (attributes A)"
+  },
+  "VC-SVC-11": {
+    "occupants": 500,
+    "stairIn": 150.0,
+    "otherIn": 100.0,
+    "stairMm": 3810.0,
+    "otherMm": 2540.0
+  },
+  "VC-SVC-12": {
+    "lateral": 6,
+    "longitudinal": 3,
+    "grade": "B"
+  },
+  "VC-SVC-13": {
+    "run1": {
+      "a": "new",
+      "b": "new"
+    },
+    "userActions": {
+      "a": "approved",
+      "b": "active"
+    },
+    "run2Found": [
+      "a",
+      "c"
+    ],
+    "run2": {
+      "a": "approved",
+      "b": "resolved",
+      "c": "new"
+    },
+    "userResolves": "c",
+    "run3Found": [
+      "c"
+    ],
+    "run3": {
+      "c": "new"
+    },
+    "openAfterRun2": 1,
+    "closedAfterRun2": 2
+  },
+  "VC-SVC-14": {
+    "centreline": [
+      1303.109,
+      2175.0
+    ],
+    "point": [
+      1304.859,
+      2171.969
+    ],
+    "station": 2350.0,
+    "offset": 3.5,
+    "beforeStart": null
+  },
+  "VC-SVC-15": {
+    "pipeDn100Bare": 164.3,
+    "pipeDn100Insulated50": 264.3,
+    "duct600x300Opening": [
+      700,
+      400
+    ],
+    "tray300x100Opening": [
+      400,
+      200
+    ],
+    "note": "annulus 25 mm round services, 50 mm per side rectangular: project rule-set values (firestop system data)"
+  },
+  "VC-SVC-16": {
+    "barrier2h": 1.5,
+    "barrier3h": 3,
+    "parse": {
+      "EI 120 (ve ho i<->o) S": {
+        "criteria": [
+          "E",
+          "I"
+        ],
+        "minutes": 120,
+        "orientations": [
+          "ve",
+          "ho"
+        ],
+        "direction": "both",
+        "smoke": true
+      }
+    }
+  },
+  "VC-SVC-20": {
+    "planeX": 10000.0,
+    "equipmentCentre": [
+      17000.0,
+      2000.0,
+      0.0
+    ],
+    "N1": {
+      "position": [
+        17000.0,
+        2600.0,
+        1500.0
+      ],
+      "direction": [
+        0.0,
+        1.0,
+        0.0
+      ]
+    },
+    "N2": {
+      "position": [
+        16500.0,
+        2000.0,
+        1000.0
+      ],
+      "direction": [
+        -1.0,
+        0.0,
+        0.0
+      ]
+    },
+    "eccentricFlatDirection": [
+      -1.0,
+      0.0,
+      0.0
+    ]
+  },
+  "VC-SVC-17": {
+    "tags": {
+      "=A1-K1+G1": [
+        [
+          "function",
+          "A1"
+        ],
+        [
+          "product",
+          "K1"
+        ],
+        [
+          "location",
+          "G1"
+        ]
+      ],
+      "-QA1": {
+        "aspect": "product",
+        "class": "Q",
+        "number": 1
+      },
+      "#X1": "SVC_TAG_INVALID",
+      "1LAB10AP001": {
+        "plant": "1",
+        "function": "LAB",
+        "functionNumber": "10",
+        "equipment": "AP",
+        "equipmentNumber": "001"
+      }
+    },
+    "iwpPartition": "sum over IWPs = takeoff of the document; every installable object in exactly one IWP"
+  }
+}

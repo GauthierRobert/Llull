@@ -1,0 +1,229 @@
+{
+  "id": "SC-S3P-04",
+  "status": "UNBUILT - specification scenario (TECHNICAL_SPEC 4). Built steps run today; unbuilt steps are skipped by the scenario runner until their milestone. Run with build_project onError \"continue\".",
+  "validates": [
+    "VC-S3P-15",
+    "VC-S3P-16"
+  ],
+  "description": "Block foundation under P-101 (1200 x 600 base, 150 edge, 600 high): 1500 x 900 x 600, 0.81 m3, 1944 kg, mass ratio 2.9908 < 3 (EQF_MASS_RATIO warning), anchors at (+-525, +-225). Air cooler E-201 (2 bays, inlet / outlet headers) and compressor K-301 with HVAC, cableway and foundation ports.",
+  "units": "mm",
+  "onError": "continue",
+  "unbuilt": [
+    "add_air_cooler",
+    "add_compressor",
+    "add_equipment_foundation",
+    "add_equipment_port"
+  ],
+  "unbuiltParams": {
+    "equipment_ports": [
+      "non-piping disciplines"
+    ]
+  },
+  "actions": [
+    {
+      "command": "add_equipment",
+      "params": {
+        "name": "Centrifugal pump",
+        "mark": "P-101",
+        "location": [
+          0,
+          0
+        ],
+        "size": [
+          1200,
+          600,
+          800
+        ],
+        "weight": 650
+      }
+    },
+    {
+      "command": "add_equipment_foundation",
+      "params": {
+        "equipment": "P-101",
+        "type": "block",
+        "edgeMm": 150,
+        "heightMm": 600,
+        "boltInsetMm": 75,
+        "rotating": true
+      }
+    },
+    {
+      "command": "add_air_cooler",
+      "params": {
+        "tag": "E-201",
+        "bays": 2,
+        "tubeLengthMm": 9000,
+        "bundleWidthMm": 3000,
+        "fansPerBay": 2,
+        "fanDiameterMm": 3600,
+        "elevationMm": 8000,
+        "headers": {
+          "inletDn": 200,
+          "outletDn": 150
+        }
+      }
+    },
+    {
+      "command": "add_compressor",
+      "params": {
+        "tag": "K-301",
+        "type": "centrifugal",
+        "casing": {
+          "lengthMm": 2500,
+          "widthMm": 1800,
+          "heightMm": 1600
+        },
+        "driver": {
+          "type": "electric_motor",
+          "lengthMm": 2200
+        },
+        "nozzles": {
+          "suctionDn": 300,
+          "dischargeDn": 250
+        }
+      }
+    },
+    {
+      "command": "add_equipment_port",
+      "params": {
+        "equipment": "K-301",
+        "mark": "H1",
+        "discipline": "hvac",
+        "location": {
+          "position": [
+            0,
+            900,
+            1600
+          ],
+          "direction": [
+            0,
+            0,
+            1
+          ]
+        },
+        "shape": "rect",
+        "widthMm": 400,
+        "depthMm": 300
+      }
+    },
+    {
+      "command": "add_equipment_port",
+      "params": {
+        "equipment": "K-301",
+        "mark": "E1",
+        "discipline": "cableway",
+        "location": {
+          "position": [
+            -1100,
+            0,
+            300
+          ],
+          "direction": [
+            -1,
+            0,
+            0
+          ]
+        },
+        "widthMm": 150
+      }
+    },
+    {
+      "command": "add_equipment_port",
+      "params": {
+        "equipment": "K-301",
+        "mark": "F1",
+        "discipline": "foundation",
+        "location": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "direction": [
+            0,
+            0,
+            -1
+          ]
+        },
+        "boltHoles": [
+          [
+            -1000,
+            -700
+          ],
+          [
+            1000,
+            -700
+          ],
+          [
+            -1000,
+            700
+          ],
+          [
+            1000,
+            700
+          ]
+        ]
+      }
+    },
+    {
+      "command": "equipment_ports",
+      "params": {}
+    }
+  ],
+  "expected": [
+    {
+      "step": 1,
+      "path": "data.blockMm",
+      "value": [
+        1500,
+        900,
+        600
+      ]
+    },
+    {
+      "step": 1,
+      "path": "data.volumeM3",
+      "value": 0.81,
+      "abs": 1e-09
+    },
+    {
+      "step": 1,
+      "path": "data.massRatio",
+      "value": 2.9908,
+      "abs": 0.0001
+    },
+    {
+      "step": 1,
+      "path": "data.findings[0].code",
+      "value": "EQF_MASS_RATIO"
+    },
+    {
+      "step": 1,
+      "path": "data.anchorBolts",
+      "value": [
+        [
+          -525,
+          -225
+        ],
+        [
+          -525,
+          225
+        ],
+        [
+          525,
+          -225
+        ],
+        [
+          525,
+          225
+        ]
+      ]
+    },
+    {
+      "step": 7,
+      "path": "data.ports[*].discipline",
+      "relation": "disciplines piping, hvac, cableway, foundation; 9 rows = 4 air-cooler header nozzles (2 bays x inlet + outlet) + 2 compressor nozzles + H1 + E1 + F1"
+    }
+  ]
+}

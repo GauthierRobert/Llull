@@ -1,0 +1,68 @@
+{
+  "id": "SC-ELC-02",
+  "status": "UNBUILT - specification scenario; built steps run today, unbuilt steps are skipped by the runner until their milestone. Run with build_project onError \"continue\".",
+  "context": "data_centre",
+  "region": "US",
+  "validates": [
+    "VC-ELC-11",
+    "VC-ELC-15",
+    "VC-ELC-17"
+  ],
+  "description": "Data hall overhead: tier 1 power ladder (lv_power), tier 2 data basket 300 x 100 (TIA-569): 169 Cat 6A at 25 % design, 339 at 50 % max; separation A = S x P; tray load 40 cables x 0.9 kg/m vs class 12A.",
+  "units": "mm",
+  "onError": "continue",
+  "unbuilt": [
+    "add_cable",
+    "cable_schedule",
+    "cable_sizing_check",
+    "check_electrical",
+    "convert_cable_tray",
+    "define_space",
+    "electrical_takeoff",
+    "generate_working_spaces",
+    "import_cable_list",
+    "import_containment_spec",
+    "pulling_sheet",
+    "route_cables",
+    "route_containment",
+    "set_design_basis"
+  ],
+  "actions": [
+    {
+      "command": "set_design_basis",
+      "params": {
+        "context": "data_centre",
+        "region": "US",
+        "units": "SI",
+        "ruleSets": [
+          "fill-rules@TIA569",
+          "separation",
+          "tray-load"
+        ]
+      }
+    },
+    {
+      "command": "route_containment",
+      "params": {
+        "type": "basket",
+        "size": [
+          300,
+          100
+        ],
+        "class": "data",
+        "tiers": 2
+      }
+    },
+    {
+      "command": "check_electrical",
+      "params": {}
+    }
+  ],
+  "expected": [
+    {
+      "step": 2,
+      "path": "data.segments[0].maxCables",
+      "value": 339
+    }
+  ]
+}

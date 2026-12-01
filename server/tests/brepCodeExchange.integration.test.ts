@@ -1,8 +1,9 @@
 /**
  * Exact recipes through the Python bridge: a drilled block whose hole lip is filleted on the OCC
- * kernel exports as CadQuery code that rebuilds the B-rep (boolean + fillet, not a triangle soup),
- * writes an exact STEP (a toroidal fillet face), and round-trips back into an editable llull history.
- * Skipped when the configured python has no CadQuery (CI).
+ * kernel exports as CadQuery code that rebuilds the B-rep (boolean + fillet, not a triangle soup)
+ * and round-trips back into an editable llull history; export_step (the native kernel, LC2) writes
+ * the same model as an exact STEP (a toroidal fillet face). Skipped when the configured python has no
+ * CadQuery (CI) or without the native kernel.
  *
  *   LLULL_TEST_CADQUERY_PYTHON=/path/to/venv/bin/python npx vitest run tests/brepCodeExchange.integration.test.ts
  */
@@ -11,6 +12,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { createEmptyDocument, type CadDocument } from '@core/model/types';
 import { execute } from '@core/commands/registry';
 import { setGeometryKernel, type ShapeTopology } from '@core/geometry/kernel';
+import { exportStepFile } from '@protocol/index';
 import { createNativeTestKernel, nativeKernelBinary } from './kernelTestSupport';
 import { createPythonExchangePort } from '../src/pythonExchange';
 import { BRIDGE_SCRIPT, CADQUERY_PYTHON, probePython } from './exchangeTestSupport';
@@ -23,7 +25,6 @@ const port = createPythonExchangePort({
   build123dPython: CADQUERY_PYTHON,
   timeoutMs: 120_000,
   bridgeScript: BRIDGE_SCRIPT,
-  exchangeDir: null,
 });
 
 function run(doc: CadDocument, name: string, params: unknown): ReturnType<typeof execute> {
@@ -67,16 +68,17 @@ describe.skipIf(
     expect(code).not.toMatch(/= mesh\(\[/);
   });
 
-  it('writes an exact STEP: planes, a cylinder and the toroidal fillet', async () => {
-    const result = await port.runProgram({ language: 'cadquery', source: code, step: true });
-    const step = Buffer.from(result.stepBase64 as string, 'base64').toString('utf8');
+  it('export_step writes an exact STEP: planes, a cylinder and the toroidal fillet', async () => {
+    const file = await exportStepFile(() => doc, null, { save: false });
+    if ('error' in file) throw new Error(file.error);
+    const step = Buffer.from(file.stepBase64, 'base64').toString('utf8');
     expect(step).toMatch(/CYLINDRICAL_SURFACE/);
     expect(step).toMatch(/TOROIDAL_SURFACE/);
     expect(step).not.toMatch(/TRIANGULATED_FACE|POLY_LOOP/);
   }, 120_000);
 
   it('round-trips into an editable history with the same exact volume', async () => {
-    const result = await port.runProgram({ language: 'cadquery', source: code, step: false });
+    const result = await port.runProgram({ language: 'cadquery', source: code });
     const applied = execute(createEmptyDocument(), 'apply_code_trace', { trace: result.trace });
     const names = applied.document.featureHistory.map((step) => step.name);
     expect(names).toEqual(['add_box', 'add_cylinder', 'boolean', 'fillet_edge']);
@@ -94,7 +96,7 @@ describe.skipIf(
     const source = (execute(shelled.document, 'export_code', { language: 'cadquery' }).data as { text: string }).text;
     expect(source).toMatch(/= chamfer\(/);
     expect(source).toMatch(/= shell\(\w+, 2\)/);
-    const result = await port.runProgram({ language: 'cadquery', source, step: false });
+    const result = await port.runProgram({ language: 'cadquery', source });
     const applied = execute(createEmptyDocument(), 'apply_code_trace', { trace: result.trace });
     const volume = (target: CadDocument): number =>
       (execute(target, 'inspect_topology', { id: target.order[0] }).data as ShapeTopology).volume;

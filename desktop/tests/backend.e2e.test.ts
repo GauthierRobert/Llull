@@ -181,21 +181,6 @@ describe('desktop backend', () => {
     await session.newDocument();
     await expect(session.save()).rejects.toThrow(/Save As/);
   });
-
-  it.skipIf(requireTool('python', process.env['LLULL_TEST_PYTHON'] !== undefined))(
-    'imports a STEP file into the open document with the bundled-Python path (llull import_step --app)',
-    async () => {
-      const part = path.join(work, 'part.llull');
-      await runCli('add_box', 'size=[40,30,10]', '--doc', part);
-      const step = path.join(work, 'part.step');
-      await runCli('export_step', '--save', step, '--doc', part);
-      await session.newDocument();
-      const imported = await runCli('import_step', `file=${step}`, '--app');
-      expect(imported.stdout).toMatch(/Imported 1 mesh bod/);
-      expect(await session.hasUnsavedChanges()).toBe(true);
-    },
-    120_000,
-  );
 });
 
 // The KI7 default: with the native bundle (here the local release build of llull-kernel standing in for resources/native) the app
@@ -230,6 +215,24 @@ describe.skipIf(requireTool('native:llull-kernel', nativeKernelBinary !== null))
   it('runs the native OCCT 7.9 kernel in its own process (kernel_info)', async () => {
     const reply = await requestJson(`${native!.url}/command`, { token, body: { name: 'kernel_info', params: {} } });
     expect(reply.body).toMatchObject({ data: { active: 'occt', occtVersion: '7.9.2', isolation: 'process' } });
+  }, 120_000);
+
+  it('exports and re-imports STEP on the native kernel, with no Python (LC2: export_step / import_step over POST /exchange)', async () => {
+    const call = async (
+      url: string,
+      name: string,
+      params: unknown,
+    ): Promise<{ summary?: string; isError?: boolean; data?: Record<string, unknown> }> =>
+      (await requestJson(`${native!.url}${url}`, { token, body: url === '/exchange' ? { name, params, client: 'cli' } : { name, params } }))
+        .body as { summary?: string; isError?: boolean; data?: Record<string, unknown> };
+    await call('/command', 'add_box', { size: [40, 30, 10] });
+    const exported = await call('/exchange', 'export_step', { save: false });
+    expect(exported.isError).toBeFalsy();
+    const stepBase64 = exported.data?.['stepBase64'];
+    expect(typeof stepBase64).toBe('string');
+    const imported = await call('/exchange', 'import_step', { stepBase64 });
+    expect(imported.isError).toBeFalsy();
+    expect(imported.summary).toMatch(/Imported 1 mesh bod/);
   }, 120_000);
 });
 

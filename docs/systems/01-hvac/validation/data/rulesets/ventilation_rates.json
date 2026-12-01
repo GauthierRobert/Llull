@@ -1,0 +1,196 @@
+{
+  "id": "ventilation-rates",
+  "title": "Outdoor air and air-change bases by context",
+  "version": "2026-11-30",
+  "region": "multi",
+  "contexts": [
+    "office",
+    "healthcare",
+    "laboratory_cleanroom",
+    "data_centre",
+    "residential",
+    "car_park",
+    "education",
+    "retail"
+  ],
+  "licence": "facts only (D4); paywalled tables import-only (D9)",
+  "values": {
+    "ashrae621_office_rp_l_s_person": {
+      "value": 2.5,
+      "unit": "l/s per person",
+      "source": "HVC-S09 (ASHRAE 62.1 Table 6-1)",
+      "grade": "A",
+      "region": "US",
+      "contexts": [
+        "office"
+      ]
+    },
+    "ashrae621_office_ra_l_s_m2": {
+      "value": 0.3,
+      "unit": "l/(s m2)",
+      "source": "HVC-S09",
+      "grade": "A",
+      "region": "US",
+      "contexts": [
+        "office"
+      ]
+    },
+    "en16798_cat_ii_person": {
+      "value": 7,
+      "unit": "l/s per person",
+      "source": "HVC-S10 (EN 16798-1 Annex B)",
+      "grade": "A",
+      "region": "EU"
+    },
+    "en16798_cat_ii_vlp_m2": {
+      "value": 0.35,
+      "unit": "l/(s m2)",
+      "source": "HVC-S10 (very low polluting building)",
+      "grade": "A",
+      "region": "EU"
+    },
+    "en16798_categories_person": {
+      "value": {
+        "I": 10,
+        "II": 7,
+        "III": 4,
+        "IV": 2.5
+      },
+      "unit": "l/s per person",
+      "source": "HVC-S10",
+      "grade": "A",
+      "region": "EU"
+    },
+    "or_ach_us": {
+      "value": {
+        "total": 20,
+        "outdoor": 4
+      },
+      "unit": "ach",
+      "source": "HVC-S11 (ASHRAE 170)",
+      "grade": "A",
+      "region": "US",
+      "contexts": [
+        "healthcare"
+      ]
+    },
+    "or_ach_uk": {
+      "value": 22,
+      "unit": "ach",
+      "source": "HVC-S12 (HTM 03-01)",
+      "grade": "A",
+      "region": "UK",
+      "contexts": [
+        "healthcare"
+      ]
+    },
+    "aiir_ach_min": {
+      "value": 12,
+      "unit": "ach",
+      "source": "HVC-S11",
+      "grade": "A",
+      "contexts": [
+        "healthcare"
+      ]
+    },
+    "aiir_pressure_pa": {
+      "value": -2.5,
+      "unit": "Pa",
+      "source": "HVC-S11",
+      "grade": "A",
+      "contexts": [
+        "healthcare"
+      ]
+    },
+    "gmp_cascade_pa": {
+      "value": 10,
+      "unit": "Pa between grades",
+      "source": "HVC-S13 (EU GMP Annex 1)",
+      "grade": "A",
+      "contexts": [
+        "laboratory_cleanroom"
+      ]
+    },
+    "udaf_velocity_m_s": {
+      "value": [
+        0.36,
+        0.54
+      ],
+      "unit": "m/s",
+      "source": "HVC-S13",
+      "grade": "A",
+      "contexts": [
+        "laboratory_cleanroom"
+      ]
+    },
+    "data_centre_cfm_rule": {
+      "value": "cfm = 3.16 W / dT(degF)",
+      "unit": "-",
+      "source": "HVC-S14",
+      "grade": "A",
+      "contexts": [
+        "data_centre"
+      ]
+    },
+    "car_park_ach_uk": {
+      "value": {
+        "normal": 6,
+        "fire": 10
+      },
+      "unit": "ach",
+      "source": "HVC-S15 (Approved Doc F / B)",
+      "grade": "A",
+      "region": "UK",
+      "contexts": [
+        "car_park"
+      ]
+    },
+    "car_park_cfm_ft2_us": {
+      "value": 0.75,
+      "unit": "cfm/ft2",
+      "source": "HVC-S15 (IMC)",
+      "grade": "A",
+      "region": "US",
+      "contexts": [
+        "car_park"
+      ]
+    },
+    "kitchen_grease_min_velocity_m_s": {
+      "value": 2.54,
+      "unit": "m/s",
+      "source": "HVC-S16 (NFPA 96 500 fpm)",
+      "grade": "A",
+      "contexts": [
+        "commercial_kitchen"
+      ]
+    },
+    "lev_transport_velocity_m_s": {
+      "value": {
+        "fume": [
+          10,
+          18
+        ],
+        "dust": [
+          18,
+          23
+        ]
+      },
+      "unit": "m/s",
+      "source": "HVC-S17 (ACGIH via OSHA)",
+      "grade": "B",
+      "contexts": [
+        "industrial_hall"
+      ]
+    },
+    "process_pressurised_room_pa": {
+      "value": 25,
+      "unit": "Pa minimum overpressure",
+      "source": "HVC-S18 (NFPA 496)",
+      "grade": "B",
+      "contexts": [
+        "process_plant",
+        "hazardous_area"
+      ]
+    }
+  }
+}

@@ -16,7 +16,7 @@ pub(super) fn block(size: f64) -> Shape {
 }
 
 pub(super) fn options() -> ImportOptions {
-    ImportOptions { precision: 1e-4, max_tolerance: 0.1, heal: true, sew: true }
+    ImportOptions { precision: 1e-4, max_tolerance: 0.1, heal: true, sew: true, sheets: false }
 }
 
 pub(super) fn product<'a>(name: &str, shape: &'a Shape, color: &str, validation: Option<[f64; 5]>) -> ExchangeProduct<'a> {

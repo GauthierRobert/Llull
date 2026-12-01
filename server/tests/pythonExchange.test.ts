@@ -1,6 +1,6 @@
 /**
- * Unit tests for pythonExchange.ts — config parsing, path confinement, bridge failure modes
- * (driven by a fake "python": node running a tiny script) and the exchange-directory I/O.
+ * Unit tests for pythonExchange.ts + exchangeFiles.ts — config parsing, path confinement, bridge failure modes
+ * (driven by a fake "python": node running a tiny script) and the exchange-directory I/O (no Python needed).
  */
 
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
@@ -11,10 +11,11 @@ import {
   callBridge,
   codeExecutionAllowed,
   createPythonExchangePort,
+  exchangeOptionsFromEnv,
   pythonExchangeConfigFromEnv,
-  resolveInside,
   type PythonExchangeConfig,
 } from '../src/pythonExchange';
+import { createExchangeFilesPort, resolveInside } from '../src/exchangeFiles';
 
 let scratch: string;
 
@@ -33,13 +34,12 @@ async function script(name: string, body: string): Promise<string> {
 }
 
 describe('pythonExchangeConfigFromEnv', () => {
-  it('defaults to python3, 120 s, no exchange dir', () => {
+  it('defaults to python3, 120 s', () => {
     const config = pythonExchangeConfigFromEnv({});
     expect(config).not.toBeNull();
     expect(config?.python).toBe('python3');
     expect(config?.build123dPython).toBe('python3');
     expect(config?.timeoutMs).toBe(120_000);
-    expect(config?.exchangeDir).toBeNull();
     expect(config?.bridgeScript.endsWith(path.join('python', 'llull_bridge.py'))).toBe(true);
   });
 
@@ -61,9 +61,11 @@ describe('pythonExchangeConfigFromEnv', () => {
     }
   });
 
-  it('resolves LLULL_EXCHANGE_DIR to an absolute path; empty means none', () => {
-    expect(pythonExchangeConfigFromEnv({ LLULL_EXCHANGE_DIR: 'rel/dir' })?.exchangeDir).toBe(path.resolve('rel/dir'));
-    expect(pythonExchangeConfigFromEnv({ LLULL_EXCHANGE_DIR: '' })?.exchangeDir).toBeNull();
+  it('wires the exchange directory independently of Python: LLULL_PYTHON=off keeps the files port, empty LLULL_EXCHANGE_DIR means none', () => {
+    const off = exchangeOptionsFromEnv({ LLULL_PYTHON: 'off', LLULL_EXCHANGE_DIR: 'rel/dir' });
+    expect(off.port).toBeNull();
+    expect(off.files).not.toBeNull();
+    expect(exchangeOptionsFromEnv({ LLULL_EXCHANGE_DIR: '' }).files).toBeNull();
   });
 });
 
@@ -148,13 +150,12 @@ describe('callBridge with a fake python', () => {
 });
 
 describe('createPythonExchangePort', () => {
-  async function portWith(bridgeBody: string, exchangeDir: string | null): Promise<ReturnType<typeof createPythonExchangePort>> {
+  async function portWith(bridgeBody: string): Promise<ReturnType<typeof createPythonExchangePort>> {
     const config: PythonExchangeConfig = {
       python: process.execPath,
       build123dPython: process.execPath,
       timeoutMs: 10_000,
       bridgeScript: await script('port-bridge.js', bridgeBody),
-      exchangeDir,
     };
     return createPythonExchangePort(config);
   }
@@ -163,54 +164,24 @@ describe('createPythonExchangePort', () => {
 let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{
   const r=JSON.parse(s);
   if(r.op==='run'&&r.source==='raise') return process.stdout.write(JSON.stringify({ok:false,error:"ModuleNotFoundError: No module named 'cadquery'"}));
-  if(r.op==='run') return process.stdout.write(JSON.stringify({ok:true,trace:{lang:r.language},traced:true,log:'hi',stepBase64:r.step?'QUJD':undefined}));
-  if(r.op==='import_step') return process.stdout.write(JSON.stringify(r.stepBase64==='bad'?{ok:true}:{ok:true,bodies:[{name:'b',positions:[]}]}));
+  if(r.op==='run') return process.stdout.write(JSON.stringify({ok:true,trace:{lang:r.language,keys:Object.keys(r).sort()},traced:true,log:'hi'}));
 });`;
 
-  it('runProgram maps the bridge response (trace, traced, log, optional step)', async () => {
-    const port = await portWith(fakeBridge, null);
-    const withStep = await port.runProgram({ language: 'cadquery', source: 'x', step: true });
-    expect(withStep).toEqual({ trace: { lang: 'cadquery' }, traced: true, log: 'hi', stepBase64: 'QUJD' });
-    const without = await port.runProgram({ language: 'build123d', source: 'x', step: false });
-    expect(without.stepBase64).toBeUndefined();
-    expect(without.trace).toEqual({ lang: 'build123d' });
-  });
-
-  it('reads a STEP larger than the JSON output cap from the file the bridge wrote, and cleans the temp dir', async () => {
-    const bridge = `
-let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{
-  const r=JSON.parse(s);
-  require('fs').writeFileSync(r.stepPath,Buffer.alloc(100*1024*1024,65));
-  process.stdout.write(JSON.stringify({ok:true,trace:{},traced:true,log:'',stepFile:r.stepPath,dir:require('path').dirname(r.stepPath)}));
-});`;
-    const port = await portWith(bridge, null);
-    const run = await port.runProgram({ language: 'cadquery', source: 'x', step: true });
-    expect(run.stepBase64?.length).toBe(Math.ceil((100 * 1024 * 1024) / 3) * 4);
-    expect(Buffer.from((run.stepBase64 ?? '').slice(0, 8), 'base64').toString()).toBe('AAAAAA');
-  }, 60_000);
-
-  it('refuses a STEP too large for one base64 string with a message naming the size and the alternative', async () => {
-    const bridge = `
-let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{
-  const r=JSON.parse(s);
-  require('fs').writeFileSync(r.stepPath,'');require('fs').truncateSync(r.stepPath,330*1024*1024);
-  process.stdout.write(JSON.stringify({ok:true,trace:{},traced:true,log:'',stepFile:r.stepPath}));
-});`;
-    const port = await portWith(bridge, null);
-    await expect(port.runProgram({ language: 'cadquery', source: 'x', step: true })).rejects.toThrow(/330 MB.*export_step_ap242/);
+  it('runProgram sends op run (no STEP request) and maps the bridge response (trace, traced, log)', async () => {
+    const port = await portWith(fakeBridge);
+    expect(await port.runProgram({ language: 'cadquery', source: 'x' })).toEqual({
+      trace: { lang: 'cadquery', keys: ['language', 'op', 'source'] },
+      traced: true,
+      log: 'hi',
+    });
+    expect((await port.runProgram({ language: 'build123d', source: 'x' })).trace).toMatchObject({ lang: 'build123d' });
   });
 
   it('turns a bridge ok:false into an Error with an install hint for missing modules', async () => {
-    const port = await portWith(fakeBridge, null);
-    await expect(port.runProgram({ language: 'cadquery', source: 'raise', step: false })).rejects.toThrow(
+    const port = await portWith(fakeBridge);
+    await expect(port.runProgram({ language: 'cadquery', source: 'raise' })).rejects.toThrow(
       /No module named 'cadquery'.*pip install cadquery/,
     );
-  });
-
-  it('importStep returns bodies and rejects a response without bodies', async () => {
-    const port = await portWith(fakeBridge, null);
-    expect((await port.importStep('QUJD')).bodies).toHaveLength(1);
-    await expect(port.importStep('bad')).rejects.toThrow(/no bodies/);
   });
 
   // POSIX-only: the build123d python is a `#!/bin/sh` wrapper made executable with chmod, which Windows cannot spawn.
@@ -219,34 +190,29 @@ let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{
     const scriptB = await script('which-b.js', `process.stdout.write('{"ok":true,"trace":"B","traced":true,"log":""}')`);
     const wrapper = await script('wrapper.sh', `#!/bin/sh\nexec "${process.execPath}" "${scriptB}"\n`);
     await chmod(wrapper, 0o755);
-    const port = createPythonExchangePort({
-      python: process.execPath,
-      build123dPython: wrapper,
-      timeoutMs: 10_000,
-      bridgeScript: scriptA,
-      exchangeDir: null,
-    });
-    expect((await port.runProgram({ language: 'cadquery', source: '', step: false })).trace).toBe('A');
-    expect((await port.runProgram({ language: 'build123d', source: '', step: false })).trace).toBe('B');
+    const port = createPythonExchangePort({ python: process.execPath, build123dPython: wrapper, timeoutMs: 10_000, bridgeScript: scriptA });
+    expect((await port.runProgram({ language: 'cadquery', source: '' })).trace).toBe('A');
+    expect((await port.runProgram({ language: 'build123d', source: '' })).trace).toBe('B');
   });
+});
 
-  it('has no exchange-file methods without an exchange dir', async () => {
-    const port = await portWith(fakeBridge, null);
-    expect(port.readExchangeFile).toBeUndefined();
-    expect(port.writeExchangeFile).toBeUndefined();
+describe('createExchangeFilesPort', () => {
+  it('is null without an exchange dir', () => {
+    expect(createExchangeFilesPort(null)).toBeNull();
   });
 
   it('writes and reads files inside the exchange dir, creating it, and confines paths', async () => {
     const dir = path.join(scratch, 'exchange', 'nested');
-    const port = await portWith(fakeBridge, dir);
-    const written = await port.writeExchangeFile!('part.step', Buffer.from('HELLO').toString('base64'));
+    const files = createExchangeFilesPort(dir);
+    if (files === null) throw new Error('expected a files port');
+    const written = await files.writeExchangeFile('part.step', Buffer.from('HELLO').toString('base64'));
     expect(written).toBe(path.join(dir, 'part.step'));
     expect((await stat(written)).isFile()).toBe(true);
     expect(await readFile(written, 'utf8')).toBe('HELLO');
-    expect(await port.readExchangeFile!('part.step', 'base64')).toBe(Buffer.from('HELLO').toString('base64'));
-    expect(await port.readExchangeFile!('part.step', 'utf8')).toBe('HELLO');
-    await expect(port.readExchangeFile!('../outside', 'utf8')).rejects.toThrow(/inside/);
-    await expect(port.writeExchangeFile!('../outside.step', 'QUJD')).rejects.toThrow(/inside/);
-    await expect(port.readExchangeFile!('missing.step', 'utf8')).rejects.toThrow(/ENOENT/);
+    expect(await files.readExchangeFile('part.step', 'base64')).toBe(Buffer.from('HELLO').toString('base64'));
+    expect(await files.readExchangeFile('part.step', 'utf8')).toBe('HELLO');
+    await expect(files.readExchangeFile('../outside', 'utf8')).rejects.toThrow(/inside/);
+    await expect(files.writeExchangeFile('../outside.step', 'QUJD')).rejects.toThrow(/inside/);
+    await expect(files.readExchangeFile('missing.step', 'utf8')).rejects.toThrow(/ENOENT/);
   });
 });

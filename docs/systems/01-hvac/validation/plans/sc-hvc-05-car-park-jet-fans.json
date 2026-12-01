@@ -1,0 +1,76 @@
+{
+  "id": "SC-HVC-05",
+  "status": "UNBUILT - specification scenario; built steps run today, unbuilt steps are skipped by the runner until their milestone. Run with build_project onError \"continue\".",
+  "context": "car_park",
+  "region": "UK",
+  "validates": [
+    "VC-HVC-11",
+    "VC-HVC-15"
+  ],
+  "description": "Car park 2500 m2 x 2.6 m: 6 ach normal (4.5139 m3/s) and 10 ach fire (7.5231 m3/s); jet-fan count ceil(9000 / (1200 x 0.8)) = 10.",
+  "units": "mm",
+  "onError": "continue",
+  "unbuilt": [
+    "add_air_terminal",
+    "check_hvac",
+    "create_hvac_system",
+    "define_ship_frames",
+    "define_space",
+    "find_penetrations",
+    "hvac_airflow_from_spaces",
+    "hvac_fan_point",
+    "hvac_leakage",
+    "hvac_pressure_drop",
+    "hvac_room_balance",
+    "hvac_takeoff",
+    "import_hvac_spec",
+    "insert_duct_component",
+    "jet_fan_count",
+    "route_duct",
+    "set_design_basis",
+    "size_ducts"
+  ],
+  "actions": [
+    {
+      "command": "set_design_basis",
+      "params": {
+        "context": "car_park",
+        "region": "UK",
+        "units": "SI",
+        "ruleSets": [
+          "air-properties",
+          "ventilation-rates@ADF"
+        ]
+      }
+    },
+    {
+      "command": "hvac_airflow_from_spaces",
+      "params": {
+        "systemId": "CP-EX",
+        "basis": "air_changes",
+        "ach": 6
+      }
+    },
+    {
+      "command": "jet_fan_count",
+      "params": {
+        "requiredThrustN": 9000,
+        "fanThrustN": 1200,
+        "installationFactor": 0.8
+      }
+    }
+  ],
+  "expected": [
+    {
+      "step": 1,
+      "path": "data.totalM3s",
+      "value": 4.5139,
+      "abs": 0.0001
+    },
+    {
+      "step": 2,
+      "path": "data.fans",
+      "value": 10
+    }
+  ]
+}

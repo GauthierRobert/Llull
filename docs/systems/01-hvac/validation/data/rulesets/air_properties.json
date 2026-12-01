@@ -1,0 +1,92 @@
+{
+  "id": "air-properties",
+  "title": "Air properties, altitude, friction",
+  "version": "2026-11-30",
+  "region": "IEC",
+  "contexts": [
+    "all"
+  ],
+  "licence": "facts only (D4); paywalled tables import-only (D9)",
+  "values": {
+    "rho_standard_kg_m3": {
+      "value": 1.204,
+      "unit": "kg/m3",
+      "source": "HVC-S01 (standard air 20 degC, 101.325 kPa)",
+      "grade": "A"
+    },
+    "cp_air_j_kgk": {
+      "value": 1006,
+      "unit": "J/(kg K)",
+      "source": "HVC-S01",
+      "grade": "A"
+    },
+    "rho_cp_rule_kj_m3k": {
+      "value": 1.2,
+      "unit": "kJ/(m3 K)",
+      "source": "HVC-S02 (ASHRAE / CIBSE design rule SH = 1.2 Q dT)",
+      "grade": "A"
+    },
+    "mu_air_pa_s": {
+      "value": 1.81e-05,
+      "unit": "Pa s",
+      "source": "HVC-S01",
+      "grade": "C",
+      "verify": true
+    },
+    "nu_air_m2_s": {
+      "value": 1.516e-05,
+      "unit": "m2/s",
+      "source": "HVC-S01 (20 degC)",
+      "grade": "A"
+    },
+    "altitude_formula": {
+      "value": "p = 101.325 (1 - 2.25577e-5 Z)^5.2559",
+      "unit": "kPa",
+      "source": "HVC-S03 (ASHRAE Fundamentals ch.1)",
+      "grade": "A"
+    },
+    "r_dry_air_j_kgk": {
+      "value": 287.055,
+      "unit": "J/(kg K)",
+      "source": "HVC-S03",
+      "grade": "A"
+    },
+    "roughness_galvanised_mm": {
+      "value": 0.09,
+      "unit": "mm",
+      "source": "HVC-S04 (ASHRAE medium smooth)",
+      "grade": "A"
+    },
+    "roughness_flexible_mm": {
+      "value": [
+        1.0,
+        4.6
+      ],
+      "unit": "mm",
+      "source": "HVC-S04",
+      "grade": "B"
+    },
+    "friction_method": {
+      "value": "Altshul-Tsal: f' = 0.11 (eps/D + 68/Re)^0.25; f = f' if f' >= 0.018 else 0.85 f' + 0.0028",
+      "unit": "-",
+      "source": "HVC-S04, HVC-S05",
+      "grade": "A"
+    },
+    "equal_friction_target_pa_per_m": {
+      "value": [
+        0.65,
+        0.85
+      ],
+      "unit": "Pa/m",
+      "source": "HVC-S05",
+      "grade": "A",
+      "note": "project picks one value"
+    },
+    "aspect_ratio_max": {
+      "value": 4,
+      "unit": "-",
+      "source": "HVC-S06",
+      "grade": "A"
+    }
+  }
+}

@@ -1,0 +1,90 @@
+{
+  "id": "SC-SVC-03",
+  "status": "UNBUILT - specification scenario; built steps run today, unbuilt steps are skipped by the runner until their milestone. Run with build_project onError \"continue\".",
+  "context": "industrial_hall",
+  "region": "EU",
+  "validates": [
+    "VC-SVC-05",
+    "VC-SVC-06",
+    "VC-SVC-07"
+  ],
+  "description": "Factory: unsymmetric trapeze 900 mm carrying a 2.0 kN duct at 200 mm and a 1.0 kN tray at 600 mm (M 0.3778 kN m: MQ-41-L 0.959, P1000 0.661); DN50 water main 30 m -> 11 supports; rods picked by load; dust Zone 22 around a silo.",
+  "units": "mm",
+  "onError": "continue",
+  "unbuilt": [
+    "assign_firestop",
+    "attach_space",
+    "check_hazardous_areas",
+    "check_integrity",
+    "check_penetrations",
+    "check_spaces",
+    "check_supports",
+    "coordinates_in_frame",
+    "copy_objects_with_relationships",
+    "create_volume_drawings",
+    "define_alignment_frame",
+    "define_coordinate_system",
+    "define_map_conversion",
+    "define_ship_frames",
+    "define_space",
+    "define_view_style",
+    "define_work_package",
+    "egress_check",
+    "export_support_drawing",
+    "find_penetrations",
+    "generate_working_spaces",
+    "mirror_objects",
+    "object_relationships",
+    "parse_tag",
+    "place_supports",
+    "place_trapeze",
+    "refresh_drawings",
+    "request_provision",
+    "retag_objects",
+    "run_interference_check",
+    "seismic_bracing",
+    "set_design_basis",
+    "set_interference_aspects",
+    "set_interference_status",
+    "set_object_status",
+    "set_provision_status",
+    "space_contents",
+    "support_bom",
+    "todo_list",
+    "update_drawings",
+    "work_package_report"
+  ],
+  "actions": [
+    {
+      "command": "set_design_basis",
+      "params": {
+        "context": "industrial_hall",
+        "region": "EU",
+        "units": "SI",
+        "ruleSets": [
+          "supports",
+          "spaces-clearances"
+        ]
+      }
+    },
+    {
+      "command": "place_trapeze",
+      "params": {
+        "strut": "MQ-41-L",
+        "spanMm": 900
+      }
+    },
+    {
+      "command": "check_supports",
+      "params": {}
+    }
+  ],
+  "expected": [
+    {
+      "step": 2,
+      "path": "data.supports[0].utilisation",
+      "value": 0.959,
+      "abs": 0.001
+    }
+  ]
+}

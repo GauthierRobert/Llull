@@ -47,6 +47,7 @@ export function unshapeExchangeResult(shaped: ShapedToolResult): ExchangeCommand
 function exchangeDepsOf(exchange: ExchangeOptions, host: ExchangeHost): ExchangeDeps {
   return {
     port: exchange.port,
+    files: exchange.files ?? null,
     dwg: exchange.dwg ?? null,
     fea: exchange.fea ?? null,
     libraries: exchange.libraries ?? null,

@@ -295,7 +295,7 @@ const failure = (message: string): ShapedToolResult => shapeToolCallContent({ su
 interface FeaDeps extends FeaHost {
   readonly fea?: FeaToolsPort | null;
   /** Exchange-directory reader for `path` (the same port the STEP / code imports use). */
-  readonly port?: { readonly readExchangeFile?: (path: string, encoding: 'base64' | 'utf8') => Promise<string> } | null;
+  readonly files?: { readonly readExchangeFile: (path: string, encoding: 'base64' | 'utf8') => Promise<string> } | null;
 }
 
 /** Export options of a fea_export call (unknown values are ignored: the schema enum is the contract; the transport refuses what it cannot write). */
@@ -343,9 +343,9 @@ async function tableInput(args: Record<string, unknown>, deps: FeaDeps): Promise
   const file = nonEmptyString(args['path']);
   if (inline === undefined && file === undefined) return 'provide csv (text) or path (a file in the exchange directory)';
   if (inline !== undefined) return { csv: inline, coordinatesUnit, temperatureUnit };
-  if (deps.port?.readExchangeFile === undefined || file === undefined)
+  if (deps.files === undefined || deps.files === null || file === undefined)
     return 'path is unavailable: the server has no exchange directory (LLULL_EXCHANGE_DIR); pass csv';
-  return { csv: await deps.port.readExchangeFile(file, 'utf8'), coordinatesUnit, temperatureUnit };
+  return { csv: await deps.files.readExchangeFile(file, 'utf8'), coordinatesUnit, temperatureUnit };
 }
 
 /** The file of a fea_import_results call: inline `dataBase64`, else the exchange-directory file `path`; a string is the problem. */
@@ -357,9 +357,9 @@ async function resultsInput(args: Record<string, unknown>, deps: FeaDeps): Promi
   if (inline === undefined && file === undefined) return 'provide dataBase64 (the file, base64) or path (a file in the exchange directory)';
   let encoded = inline;
   if (encoded === undefined) {
-    if (deps.port?.readExchangeFile === undefined || file === undefined)
+    if (deps.files === undefined || deps.files === null || file === undefined)
       return 'path is unavailable: the server has no exchange directory (LLULL_EXCHANGE_DIR); pass dataBase64';
-    encoded = await deps.port.readExchangeFile(file, 'base64');
+    encoded = await deps.files.readExchangeFile(file, 'base64');
   }
   const bytes = base64ToUint8Array(encoded);
   if (bytes === null) return 'dataBase64 is not valid base64';

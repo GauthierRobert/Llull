@@ -6,8 +6,11 @@ llull can move a model in and out of three forms:
 | ----------------------------------------------------------------- | --------- | ----------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
 | **Parametric code**: CadQuery, build123d, OpenSCAD, FreeCAD macro | export    | Exact and parametric: parameters, expressions and feature order                                 | nothing (pure TypeScript)                             |
 | **Parametric code**: CadQuery / build123d                         | import    | Exact and parametric when the script uses the llull runtime; any other script imports as meshes | server Python bridge + `LLULL_ALLOW_CODE_EXECUTION=1` |
-| **STEP** (AP214)                                                  | export    | Exact B-rep (OpenCascade), names and colours kept                                               | server Python bridge                                  |
-| **STEP**                                                          | import    | Each solid becomes a mesh entity with its STEP name and colour                                  | server Python bridge                                  |
+| **STEP** (AP214)                                                  | export    | Exact B-rep (OpenCascade), names and colours kept                                               | the exact kernel (`llull-kernel`)                     |
+| **STEP**                                                          | import    | Each solid (or open surface) becomes a mesh entity with its STEP name and colour                | the exact kernel (`llull-kernel`)                     |
+
+STEP no longer needs Python (decision [LC2](decisions/LC2-native-step-exchange.md)): the native OCC kernel writes and reads it. For exact
+solids and the assembly tree on import use `import_step_exact`; for AP242, validation properties or PMI on export use `export_step_ap242`.
 
 ## Why code is the main format
 
@@ -86,31 +89,31 @@ workbench in a new document, with named and coloured objects. Both are export-on
   read by the script (edited, they change the built solid, and a value `sweep_profile` would refuse - radius not above the bore, a bend or a mitre reach the section no longer fits - raises `SWG_CODEGEN_UNSUPPORTED`, as `import_code` would refuse it; a `radius` on a bent points path without an explicit `bendRadius` is not read, the bends were resolved from it); a keyword edited, added or removed any other way makes the script
   warn `SWG_CODEGEN_STALE` at the edited call (the solid is still the exported one) and takes effect through `import_code`. A sweep or loft that names other entities (`pathId`, `guideIds`,
   `sectionIds`, ...) is the untraced `swept(build, ...)` and comes back as a mesh; an explicit `id` / `layerId` travel with
-  the params (appending a trace whose `id` the document already holds re-mints it and lists `old → new` in the summary). A solid the code cannot build raises `SWG_CODEGEN_UNSUPPORTED: <subject>: <why>`; `export_step` then falls back
-  to the exact OCC kernel when it is available, and says so. Which variants use which construction:
+  the params (appending a trace whose `id` the document already holds re-mints it and lists `old → new` in the summary). A solid the code cannot build raises `SWG_CODEGEN_UNSUPPORTED: <subject>: <why>` (`export_step` does not
+  run the code: it is written by the exact OCC kernel). Which variants use which construction:
   `docs/design/02-sweep-loft-guides/TECHNICAL_SPEC.md` section 15.
 - Geometry with no analytic form (boolean results with no recorded operands, fillets,
   assembly instances, imported STEP bodies) is written as `mesh([...])` triangles. The code
   carries a `Note:` line when this happens.
 
-## Running the Python bridge
+## Running the Python bridge (import_code)
 
-The STEP tools and `import_code` run `server/python/llull_bridge.py` in a short-lived Python
-process, one per request, with a timeout:
+`import_code` runs `server/python/llull_bridge.py` in a short-lived Python
+process, one per request, with a timeout (the STEP tools do not use it):
 
 ```bash
 pip install -r server/python/requirements.txt     # CadQuery (OpenCascade)
 LLULL_PYTHON=python3 npm --prefix server run dev   # python3 is the default
 ```
 
-| Variable                     | Default        | Meaning                                                                                                                              |
-| ---------------------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `LLULL_PYTHON`               | `python3`      | Python that has CadQuery. `off` disables the bridge.                                                                                 |
-| `LLULL_PYTHON_BUILD123D`     | `LLULL_PYTHON` | Python that has build123d. build123d and CadQuery pin different OCP versions, so give each its own virtualenv.                       |
-| `LLULL_PYTHON_TIMEOUT_MS`    | `120000`       | Per-request timeout. The process is killed after it.                                                                                 |
-| `LLULL_EXCHANGE_DIR`         | unset          | Directory that the tools' `path` arguments resolve inside (no `..` or absolute paths). `export_step` also saves `<name>.step` there. |
-| `LLULL_ALLOW_CODE_EXECUTION` | unset          | `1` enables `import_code`. **It runs arbitrary Python with server privileges.** Enable it only on a machine you trust.               |
-| `LLULL_BODY_LIMIT`           | `2mb`          | Raise it to send large STEP files inline as base64, or use `path` instead.                                                           |
+| Variable                     | Default        | Meaning                                                                                                                             |
+| ---------------------------- | -------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `LLULL_PYTHON`               | `python3`      | Python that has CadQuery. `off` disables the bridge.                                                                                |
+| `LLULL_PYTHON_BUILD123D`     | `LLULL_PYTHON` | Python that has build123d. build123d and CadQuery pin different OCP versions, so give each its own virtualenv.                      |
+| `LLULL_PYTHON_TIMEOUT_MS`    | `120000`       | Per-request timeout. The process is killed after it.                                                                                |
+| `LLULL_EXCHANGE_DIR`         | unset          | Directory that the tools' `path` arguments resolve inside (no `..` or absolute paths; no Python needed). `export_step` saves there. |
+| `LLULL_ALLOW_CODE_EXECUTION` | unset          | `1` enables `import_code`. **It runs arbitrary Python with server privileges.** Enable it only on a machine you trust.              |
+| `LLULL_BODY_LIMIT`           | `2mb`          | Raise it to send large STEP files inline as base64, or use `path` instead.                                                          |
 
 Each bridge process runs with these limits:
 
@@ -124,18 +127,18 @@ Each bridge process runs with these limits:
 
 Generated code never carries raw document text. Names go in string literals, and comments are
 stripped of line breaks and `"""`. Numbers are formatted, and expressions are re-tokenised. So
-a hostile document loaded with `load_document` cannot inject code into `export_step`.
+a hostile document loaded with `load_document` cannot inject code into the `export_code` output.
 
 ### Exchange tools
 
-| Tool          | What it does                                                                                                                                               |
-| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `export_code` | Registry command (works offline, also in the UI). Returns `data.text`.                                                                                     |
-| `export_step` | `export_code` (CadQuery), evaluated by OpenCascade. Returns `data.stepBase64` (`--save part.step` writes it) and saves into `LLULL_EXCHANGE_DIR` when set. |
-| `import_step` | `stepBase64` or `path`, producing `import_mesh` (undoable).                                                                                                |
-| `import_code` | `code` or `path`, `language`, `mode: replace / append`. Produces `apply_code_trace` (undoable).                                                            |
+| Tool          | What it does                                                                                                                                      |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `export_code` | Registry command (works offline, also in the UI). Returns `data.text`.                                                                            |
+| `export_step` | `export_step_ap242` (AP214, exact kernel). Returns `data.stepBase64` (`--save part.step` writes it) and saves into `LLULL_EXCHANGE_DIR` when set. |
+| `import_step` | `stepBase64` or `path` (+ `chordTolerance`): `tessellate_step` (exact kernel; assembly flattened, sheets kept), then `import_mesh` (undoable).    |
+| `import_code` | `code` or `path`, `language`, `mode: replace / append`. Produces `apply_code_trace` (undoable).                                                   |
 
-HTTP download for the desktop UI: `GET /export/step` (503 when neither the Python bridge nor the exact kernel is available). STL and code
+HTTP download for the desktop UI: `GET /export/step` (503 when the exact kernel is not available). STL and code
 exports go through `export_stl` / `export_code` (CLI, `POST /exchange`).
 
 ### CLI (agents, desktop app)
@@ -150,7 +153,7 @@ llull import_step file=supplier.step --app
 llull import_code file=bracket.py mode=append --doc part.llull   # needs LLULL_ALLOW_CODE_EXECUTION=1
 ```
 
-The desktop app ships its own Python with CadQuery (`desktop/scripts/prepare-python.mjs`), so
+The desktop app ships `llull-kernel` (STEP) and its own Python with CadQuery (`desktop/scripts/prepare-python.mjs`, `import_code`), so
 these tools work there with nothing else installed.
 
 ## DWG import (optional converter)
@@ -191,8 +194,8 @@ world space) and no textures; URDF joint frames are world-aligned; `mesh_to_soli
 
 ## Limits and known gaps
 
-- STEP import gives meshes. Recognising analytic primitives and features in an arbitrary
-  STEP file (feature recognition) is not done.
+- `import_step` gives meshes; `import_step_exact` keeps exact B-rep solids (and `recognize_features` finds holes and pockets on them).
+  Rebuilding an editable feature history from an arbitrary STEP file is not done.
 - Sketch-level 2D entities and constraints are not exported. Only 3D solids and the
   parameters that drive them are.
 - Booleans replayed from a trace use the Manifold mesh kernel, which both the desktop app and

@@ -250,7 +250,7 @@ fn import_exchange(args: &[Value]) -> Reply {
     else {
         return bad("importExchange expects { precision, maxTolerance, heal, sew }");
     };
-    let import = ImportOptions { precision, max_tolerance, heal, sew };
+    let import = ImportOptions { precision, max_tolerance, heal, sew, sheets: flag("sheets").unwrap_or(false) };
     let answer = match format {
         "step" => xde::import_exchange(content, import),
         "iges" => xde::import_iges(content, import, number("fileResolutionMm").unwrap_or(0.0)),

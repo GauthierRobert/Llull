@@ -1,0 +1,111 @@
+{
+  "id": "SC-SVC-06",
+  "status": "UNBUILT - specification scenario; built steps run today, unbuilt steps are skipped by the runner until their milestone. Run with build_project onError \"continue\".",
+  "context": "process_plant",
+  "region": "IEC",
+  "validates": [
+    "VC-SVC-10"
+  ],
+  "description": "Plant: map conversion (E 500000, N 5700000, H 100, 30 deg) for the IFC handover, plant E / N / EL system, ISO 81346 and KKS tags parsed, AWP packages with quantities, hazardous gas zones.",
+  "units": "mm",
+  "onError": "continue",
+  "unbuilt": [
+    "assign_firestop",
+    "attach_space",
+    "check_hazardous_areas",
+    "check_integrity",
+    "check_penetrations",
+    "check_spaces",
+    "check_supports",
+    "coordinates_in_frame",
+    "copy_objects_with_relationships",
+    "create_volume_drawings",
+    "define_alignment_frame",
+    "define_coordinate_system",
+    "define_map_conversion",
+    "define_ship_frames",
+    "define_space",
+    "define_view_style",
+    "define_work_package",
+    "egress_check",
+    "export_support_drawing",
+    "find_penetrations",
+    "generate_working_spaces",
+    "mirror_objects",
+    "object_relationships",
+    "parse_tag",
+    "place_supports",
+    "place_trapeze",
+    "refresh_drawings",
+    "request_provision",
+    "retag_objects",
+    "run_interference_check",
+    "seismic_bracing",
+    "set_design_basis",
+    "set_interference_aspects",
+    "set_interference_status",
+    "set_object_status",
+    "set_provision_status",
+    "space_contents",
+    "support_bom",
+    "todo_list",
+    "update_drawings",
+    "work_package_report"
+  ],
+  "actions": [
+    {
+      "command": "set_design_basis",
+      "params": {
+        "context": "process_plant",
+        "region": "IEC",
+        "units": "SI",
+        "ruleSets": [
+          "spaces-clearances"
+        ]
+      }
+    },
+    {
+      "command": "define_map_conversion",
+      "params": {
+        "eastings": 500000,
+        "northings": 5700000,
+        "height": 100,
+        "xAxisAbscissa": 0.8660254,
+        "xAxisOrdinate": 0.5
+      }
+    },
+    {
+      "command": "coordinates_in_frame",
+      "params": {
+        "frame": "map",
+        "points": [
+          [
+            10000,
+            0,
+            0
+          ]
+        ]
+      }
+    },
+    {
+      "command": "parse_tag",
+      "params": {
+        "grammar": "kks",
+        "tag": "1LAB10AP001"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "step": 2,
+      "path": "data.points[0].map",
+      "value": [
+        500008.66,
+        5700005.0,
+        100.0
+      ],
+      "abs": 0.001,
+      "note": "local in m in the closed form (10, 0, 0) = 10 000 mm"
+    }
+  ]
+}

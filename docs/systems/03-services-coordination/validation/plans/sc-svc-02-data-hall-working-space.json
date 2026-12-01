@@ -1,0 +1,93 @@
+{
+  "id": "SC-SVC-02",
+  "status": "UNBUILT - specification scenario; built steps run today, unbuilt steps are skipped by the runner until their milestone. Run with build_project onError \"continue\".",
+  "context": "data_centre",
+  "region": "US",
+  "validates": [
+    "VC-SVC-08"
+  ],
+  "description": "Data hall: 480Y/277 V switchboard 1200 mm wide, 2286 mm high, exposed live front, wall behind (condition 2): working space 1.0 m deep x 1200 x 2286; a cable-tray riser placed inside it is SVC_WORKING_SPACE_VIOLATED.",
+  "units": "mm",
+  "onError": "continue",
+  "unbuilt": [
+    "assign_firestop",
+    "attach_space",
+    "check_hazardous_areas",
+    "check_integrity",
+    "check_penetrations",
+    "check_spaces",
+    "check_supports",
+    "coordinates_in_frame",
+    "copy_objects_with_relationships",
+    "create_volume_drawings",
+    "define_alignment_frame",
+    "define_coordinate_system",
+    "define_map_conversion",
+    "define_ship_frames",
+    "define_space",
+    "define_view_style",
+    "define_work_package",
+    "egress_check",
+    "export_support_drawing",
+    "find_penetrations",
+    "generate_working_spaces",
+    "mirror_objects",
+    "object_relationships",
+    "parse_tag",
+    "place_supports",
+    "place_trapeze",
+    "refresh_drawings",
+    "request_provision",
+    "retag_objects",
+    "run_interference_check",
+    "seismic_bracing",
+    "set_design_basis",
+    "set_interference_aspects",
+    "set_interference_status",
+    "set_object_status",
+    "set_provision_status",
+    "space_contents",
+    "support_bom",
+    "todo_list",
+    "update_drawings",
+    "work_package_report"
+  ],
+  "actions": [
+    {
+      "command": "set_design_basis",
+      "params": {
+        "context": "data_centre",
+        "region": "US",
+        "units": "SI",
+        "ruleSets": [
+          "spaces-clearances"
+        ]
+      }
+    },
+    {
+      "command": "generate_working_spaces",
+      "params": {
+        "equipment": [
+          "SWB-1"
+        ],
+        "condition": 2
+      }
+    },
+    {
+      "command": "check_spaces",
+      "params": {}
+    }
+  ],
+  "expected": [
+    {
+      "step": 1,
+      "path": "data.spaces[0].depthMm",
+      "value": 1000
+    },
+    {
+      "step": 2,
+      "path": "data.counts.byCode.SVC_WORKING_SPACE_VIOLATED",
+      "value": 1
+    }
+  ]
+}

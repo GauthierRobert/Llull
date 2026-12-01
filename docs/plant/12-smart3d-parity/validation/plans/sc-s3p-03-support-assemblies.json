@@ -1,0 +1,333 @@
+{
+  "id": "SC-S3P-03",
+  "status": "UNBUILT - specification scenario (TECHNICAL_SPEC 4). Built steps run today; unbuilt steps are skipped by the scenario runner until their milestone. Run with build_project onError \"continue\".",
+  "validates": [
+    "VC-S3P-10",
+    "VC-S3P-11",
+    "VC-S3P-13",
+    "VC-S3P-14"
+  ],
+  "description": "The SC-RTE-01 line 100-P-1001-CS150 (DN100 STD, CL EL 4200 on the +Y leg) hung from an IPE300 at EL 5000 with rod-hanger assemblies (clamp 40, rod M10 rated 3300 N, beam clamp 50): rod length 652.85 mm, tributary load 952.17 N for a 4 m span full of water, utilisation 0.2885, one drawing and a 3-row BOM per support.",
+  "units": "mm",
+  "onError": "continue",
+  "harness": {
+    "inline": {
+      "actions[0].params.catalog": "../../../02-spec-driven-routing/validation/data/catalog_stub_cs150.json",
+      "actions[1].params.spec": "../../../02-spec-driven-routing/validation/data/spec_cs150.json"
+    }
+  },
+  "unbuilt": [
+    "check_supports",
+    "define_support_assembly",
+    "export_support_drawing",
+    "import_support_catalog",
+    "place_supports",
+    "support_bom",
+    "support_loads"
+  ],
+  "actions": [
+    {
+      "command": "import_piping_catalog",
+      "params": {
+        "catalog": "<data/catalog_stub_cs150.json>"
+      }
+    },
+    {
+      "command": "import_pipe_spec",
+      "params": {
+        "spec": "<data/spec_cs150.json>"
+      }
+    },
+    {
+      "command": "add_equipment",
+      "params": {
+        "name": "Centrifugal pump",
+        "mark": "P-101",
+        "location": [
+          0,
+          -300
+        ],
+        "size": [
+          1200,
+          600,
+          800
+        ],
+        "weight": 650
+      },
+      "as": "pump"
+    },
+    {
+      "command": "add_nozzle",
+      "params": {
+        "equipment": "P-101",
+        "mark": "N2",
+        "dn": 100,
+        "rating": "CL150",
+        "facing": "RF",
+        "location": {
+          "on": "free",
+          "position": [
+            0,
+            300,
+            1000
+          ],
+          "direction": [
+            0,
+            0,
+            1
+          ]
+        },
+        "projection": 300
+      },
+      "as": "pumpOut",
+      "note": "free location in the equipment frame (origin = plan location of P-101): world face centre (0, 0, 1000) facing +Z; the port is P-101:N2"
+    },
+    {
+      "command": "add_vessel",
+      "params": {
+        "tag": "V-101",
+        "name": "Feed drum",
+        "orientation": "vertical",
+        "location": [
+          7000,
+          3000
+        ],
+        "insideDiameter": 1600,
+        "tangentLength": 4000,
+        "heads": {
+          "top": {
+            "type": "ellipsoidal",
+            "ratio": 2
+          },
+          "bottom": {
+            "type": "ellipsoidal",
+            "ratio": 2
+          }
+        },
+        "shellThickness": 10,
+        "headThickness": 10,
+        "corrosionAllowance": 3,
+        "support": {
+          "type": "skirt",
+          "height": 1000,
+          "thickness": 10
+        },
+        "design": {
+          "pressure": {
+            "value": 1,
+            "unit": "MPa"
+          },
+          "temperatureC": 150,
+          "material": "SA-516 Gr 70",
+          "allowableStress": {
+            "value": 137.9,
+            "unit": "MPa",
+            "source": "user input"
+          },
+          "jointEfficiency": {
+            "shell": 1,
+            "heads": 1
+          },
+          "materialDensityKgM3": 7850
+        }
+      },
+      "as": "vessel"
+    },
+    {
+      "command": "add_nozzle",
+      "params": {
+        "equipment": "V-101",
+        "mark": "N1",
+        "dn": 100,
+        "rating": "CL150",
+        "facing": "RF",
+        "location": {
+          "on": "shell",
+          "elevation": 3000,
+          "orientationDeg": 270
+        },
+        "projection": 1000
+      },
+      "as": "vesselIn",
+      "note": "shell nozzle, orientation 270 deg (west, north_cw) at 1000 mm from the axis: world face centre (6000, 3000, 4000) facing -X; skirt 1000 + elevation 3000 = z 4000; the port is V-101:N1"
+    },
+    {
+      "command": "create_pipeline",
+      "params": {
+        "service": "P",
+        "sequence": "1001",
+        "spec": "CS150",
+        "dn": 100,
+        "from": "P-101:N2",
+        "to": "V-101:N1",
+        "designTempC": 60,
+        "designPressureBarG": 10
+      },
+      "as": "line"
+    },
+    {
+      "command": "route_pipe",
+      "params": {
+        "lineId": "$line",
+        "from": {
+          "portId": "P-101:N2"
+        },
+        "to": {
+          "portId": "V-101:N1"
+        },
+        "legs": [
+          {
+            "direction": "+Z",
+            "length": 1500
+          },
+          {
+            "direction": "+Y",
+            "length": 3000
+          },
+          {
+            "direction": "+X",
+            "length": 3000
+          },
+          {
+            "direction": "+Z",
+            "length": 1500
+          }
+        ]
+      },
+      "as": "run"
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "start": [
+          0,
+          1500,
+          5000
+        ],
+        "end": [
+          0,
+          4500,
+          5000
+        ],
+        "profile": "IPE300"
+      }
+    },
+    {
+      "command": "import_support_catalog",
+      "params": {
+        "catalog": {
+          "id": "llull-demo-hs",
+          "components": [
+            {
+              "type": "pipe_clamp",
+              "dn": [
+                100
+              ],
+              "heightMm": 40,
+              "ratedLoadN": 6000,
+              "source": "project data"
+            },
+            {
+              "type": "rod",
+              "diameter": "M10",
+              "ratedLoadN": 3300,
+              "source": "project data"
+            },
+            {
+              "type": "beam_clamp",
+              "heightMm": 50,
+              "ratedLoadN": 5000,
+              "source": "project data"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "command": "define_support_assembly",
+      "params": {
+        "id": "RH-1",
+        "slots": [
+          {
+            "role": "pipe",
+            "componentType": "pipe_clamp"
+          },
+          {
+            "role": "connector",
+            "componentType": "rod"
+          },
+          {
+            "role": "structure",
+            "componentType": "beam_clamp"
+          }
+        ],
+        "restraint": "hanger"
+      }
+    },
+    {
+      "command": "place_supports",
+      "params": {
+        "line": "100-P-1001-CS150",
+        "ruleSet": "default",
+        "assemblyId": "RH-1",
+        "spacing": 4000
+      }
+    },
+    {
+      "command": "support_loads",
+      "params": {
+        "line": "100-P-1001-CS150",
+        "source": "weight",
+        "contents": "water"
+      }
+    },
+    {
+      "command": "check_supports",
+      "params": {}
+    },
+    {
+      "command": "support_bom",
+      "params": {
+        "line": "100-P-1001-CS150"
+      }
+    },
+    {
+      "command": "export_support_drawing",
+      "params": {
+        "line": "100-P-1001-CS150",
+        "format": "svg"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "step": 11,
+      "path": "data.supports[0].rodLengthMm",
+      "value": 652.85,
+      "abs": 0.001,
+      "source": "derive_expected.py VC-S3P-11"
+    },
+    {
+      "step": 12,
+      "path": "data.supports[spanM=4].loadN",
+      "value": 952.17,
+      "abs": 0.01,
+      "source": "derive_expected.py VC-S3P-10"
+    },
+    {
+      "step": 13,
+      "path": "data.counts.byCode.HSP_OVERLOADED",
+      "value": "absent"
+    },
+    {
+      "step": 14,
+      "path": "data.rows[0].components",
+      "value": 3
+    },
+    {
+      "step": 15,
+      "path": "data.sheets",
+      "relation": "one sheet per support"
+    }
+  ]
+}

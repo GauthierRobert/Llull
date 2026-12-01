@@ -1,0 +1,88 @@
+{
+  "id": "SC-ELC-01",
+  "status": "UNBUILT - specification scenario; built steps run today, unbuilt steps are skipped by the runner until their milestone. Run with build_project onError \"continue\".",
+  "context": "office",
+  "region": "UK",
+  "validates": [
+    "VC-ELC-02",
+    "VC-ELC-12",
+    "VC-ELC-13"
+  ],
+  "description": "UK office floor: 20 mm conduit with 2.5 mm2 cables (factor 460 / 43 -> 10 cables), 50 x 50 trunking (1037 / 12.6 -> 82), a 30 m lighting circuit at 16 A fails the 3 % lighting drop (3.757 %), a conduit run with 370 degrees of bends.",
+  "units": "mm",
+  "onError": "continue",
+  "unbuilt": [
+    "add_cable",
+    "cable_schedule",
+    "cable_sizing_check",
+    "check_electrical",
+    "convert_cable_tray",
+    "define_space",
+    "electrical_takeoff",
+    "generate_working_spaces",
+    "import_cable_list",
+    "import_containment_spec",
+    "pulling_sheet",
+    "route_cables",
+    "route_containment",
+    "set_design_basis"
+  ],
+  "actions": [
+    {
+      "command": "set_design_basis",
+      "params": {
+        "context": "office",
+        "region": "UK",
+        "units": "SI",
+        "ruleSets": [
+          "fill-rules@BS7671",
+          "cable-sizing-iec",
+          "pulling"
+        ]
+      }
+    },
+    {
+      "command": "import_containment_spec",
+      "params": {
+        "spec": "<conduit 16/20/25 mm + trunking 50x50, OSG factors>"
+      }
+    },
+    {
+      "command": "route_containment",
+      "params": {
+        "type": "conduit",
+        "size": 20,
+        "legs": "<90 + 90 + 45 + 45 + 90 + 10 degrees>"
+      }
+    },
+    {
+      "command": "check_electrical",
+      "params": {}
+    },
+    {
+      "command": "cable_sizing_check",
+      "params": {
+        "cableIds": [
+          "L1"
+        ],
+        "ibA": 16,
+        "cosPhi": 1,
+        "phases": 1,
+        "u0V": 230
+      }
+    }
+  ],
+  "expected": [
+    {
+      "step": 3,
+      "path": "data.counts.byCode.ELC_CONDUIT_BENDS",
+      "value": 1
+    },
+    {
+      "step": 4,
+      "path": "data.cables[0].voltageDropPercent",
+      "value": 3.7565,
+      "abs": 0.001
+    }
+  ]
+}

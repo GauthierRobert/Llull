@@ -1,0 +1,416 @@
+{
+  "pack": "systems 03-services-coordination",
+  "gap": "SVC",
+  "baselineDate": "2026-11-30",
+  "generatedBy": "hand-written index; closed forms from data/derive_expected.py (rule sets in data/rulesets); none from running llull",
+  "status": "VC-*-last (generic-context contract) built; every other case unbuilt",
+  "cases": [
+    {
+      "id": "VC-SVC-01",
+      "title": "ASCE 7-16 Fp with bounds (rooftop welded piping)",
+      "proves": [
+        "FR-SVC-12"
+      ],
+      "priority": "MUST",
+      "driver": "unit",
+      "grade": "A",
+      "gating": true,
+      "status": "unbuilt",
+      "test": "tests/unit/systems/supports/seismic.test.ts",
+      "closedForm": "VC-SVC-01",
+      "plan": "plans/sc-svc-01-office-trapeze-firestop.json",
+      "contexts": [
+        "all"
+      ]
+    },
+    {
+      "id": "VC-SVC-02",
+      "title": "Eurocode 8 Sa / Fa (formula grade B; identity at base)",
+      "proves": [
+        "FR-SVC-12"
+      ],
+      "priority": "SHOULD",
+      "driver": "unit",
+      "grade": "B",
+      "gating": false,
+      "status": "unbuilt",
+      "test": "tests/unit/systems/supports/seismic.test.ts",
+      "closedForm": "VC-SVC-02",
+      "contexts": [
+        "all"
+      ]
+    },
+    {
+      "id": "VC-SVC-03",
+      "title": "Strut catalogue back-calculation and point-load rule",
+      "proves": [
+        "FR-SVC-08"
+      ],
+      "priority": "MUST",
+      "driver": "unit",
+      "grade": "A",
+      "gating": true,
+      "status": "unbuilt",
+      "test": "tests/unit/systems/supports/strut.test.ts",
+      "closedForm": "VC-SVC-03",
+      "contexts": [
+        "all"
+      ]
+    },
+    {
+      "id": "VC-SVC-04",
+      "title": "Symmetric trapeze: stress, deflection, rods",
+      "proves": [
+        "FR-SVC-09",
+        "FR-SVC-11"
+      ],
+      "priority": "MUST",
+      "driver": "unit",
+      "grade": "closed form",
+      "gating": true,
+      "status": "unbuilt",
+      "test": "tests/unit/systems/supports/strut.test.ts",
+      "closedForm": "VC-SVC-04",
+      "plan": "plans/sc-svc-01-office-trapeze-firestop.json",
+      "contexts": [
+        "all"
+      ]
+    },
+    {
+      "id": "VC-SVC-05",
+      "title": "Unsymmetric multi-service trapeze (SI)",
+      "proves": [
+        "FR-SVC-09",
+        "FR-SVC-11"
+      ],
+      "priority": "MUST",
+      "driver": "unit",
+      "grade": "closed form",
+      "gating": true,
+      "status": "unbuilt",
+      "test": "tests/unit/systems/supports/strut.test.ts",
+      "closedForm": "VC-SVC-05",
+      "plan": "plans/sc-svc-03-factory-multi-service-rack.json",
+      "contexts": [
+        "all"
+      ]
+    },
+    {
+      "id": "VC-SVC-06",
+      "title": "Support count from span tables",
+      "proves": [
+        "FR-SVC-10"
+      ],
+      "priority": "MUST",
+      "driver": "unit",
+      "grade": "A",
+      "gating": true,
+      "status": "unbuilt",
+      "test": "tests/unit/systems/supports/placement.test.ts",
+      "closedForm": "VC-SVC-06",
+      "plan": "plans/sc-svc-03-factory-multi-service-rack.json",
+      "contexts": [
+        "all"
+      ]
+    },
+    {
+      "id": "VC-SVC-07",
+      "title": "Hanger rod selection by load and size limit",
+      "proves": [
+        "FR-SVC-08",
+        "FR-SVC-11"
+      ],
+      "priority": "MUST",
+      "driver": "unit",
+      "grade": "A",
+      "gating": true,
+      "status": "unbuilt",
+      "test": "tests/unit/systems/supports/placement.test.ts",
+      "closedForm": "VC-SVC-07",
+      "plan": "plans/sc-svc-03-factory-multi-service-rack.json",
+      "contexts": [
+        "all"
+      ]
+    },
+    {
+      "id": "VC-SVC-08",
+      "title": "NEC 110.26 working space",
+      "proves": [
+        "FR-SVC-05"
+      ],
+      "priority": "MUST",
+      "driver": "unit",
+      "grade": "A",
+      "gating": true,
+      "status": "unbuilt",
+      "test": "tests/unit/systems/spaces/workingSpace.test.ts",
+      "closedForm": "VC-SVC-08",
+      "plan": "plans/sc-svc-02-data-hall-working-space.json",
+      "contexts": [
+        "data_centre",
+        "office",
+        "industrial_hall",
+        "process_plant"
+      ]
+    },
+    {
+      "id": "VC-SVC-09",
+      "title": "ISO 14644-1 class limits",
+      "proves": [
+        "FR-SVC-06"
+      ],
+      "priority": "SHOULD",
+      "driver": "unit",
+      "grade": "A",
+      "gating": true,
+      "status": "unbuilt",
+      "test": "tests/unit/systems/spaces/cleanroom.test.ts",
+      "closedForm": "VC-SVC-09",
+      "contexts": [
+        "laboratory_cleanroom",
+        "healthcare"
+      ]
+    },
+    {
+      "id": "VC-SVC-10",
+      "title": "IfcMapConversion forward / inverse",
+      "proves": [
+        "FR-SVC-17"
+      ],
+      "priority": "MUST",
+      "driver": "unit",
+      "grade": "closed form",
+      "gating": true,
+      "status": "unbuilt",
+      "test": "tests/unit/systems/coordinates/frames.test.ts",
+      "closedForm": "VC-SVC-10",
+      "plan": "plans/sc-svc-06-plant-map-tags-workpacks.json",
+      "contexts": [
+        "all"
+      ]
+    },
+    {
+      "id": "VC-SVC-11",
+      "title": "Egress widths from occupant load",
+      "proves": [
+        "FR-SVC-07"
+      ],
+      "priority": "COULD",
+      "driver": "unit",
+      "grade": "A",
+      "gating": true,
+      "status": "unbuilt",
+      "test": "tests/unit/systems/spaces/egress.test.ts",
+      "closedForm": "VC-SVC-11",
+      "contexts": [
+        "office",
+        "healthcare",
+        "education",
+        "retail"
+      ]
+    },
+    {
+      "id": "VC-SVC-12",
+      "title": "NFPA 13 brace counts on a main (grade B)",
+      "proves": [
+        "FR-SVC-12"
+      ],
+      "priority": "SHOULD",
+      "driver": "unit",
+      "grade": "B",
+      "gating": false,
+      "status": "unbuilt",
+      "test": "tests/unit/systems/supports/seismic.test.ts",
+      "closedForm": "VC-SVC-12",
+      "contexts": [
+        "all"
+      ]
+    },
+    {
+      "id": "VC-SVC-13",
+      "title": "Interference status machine over three runs",
+      "proves": [
+        "FR-SVC-21",
+        "FR-SVC-22"
+      ],
+      "priority": "MUST",
+      "driver": "unit",
+      "grade": "A",
+      "gating": true,
+      "status": "unbuilt",
+      "test": "tests/unit/contract/interferenceStatusMachine.test.ts",
+      "closedForm": "VC-SVC-13",
+      "plan": "plans/sc-svc-07-mechanical-assembly-coordination.json",
+      "contexts": [
+        "all"
+      ]
+    },
+    {
+      "id": "VC-SVC-14",
+      "title": "Station / offset along an alignment and back",
+      "proves": [
+        "FR-SVC-17"
+      ],
+      "priority": "MUST",
+      "driver": "unit",
+      "grade": "closed form",
+      "gating": true,
+      "status": "unbuilt",
+      "test": "tests/unit/systems/coordinates/frames.test.ts",
+      "closedForm": "VC-SVC-14",
+      "plan": "plans/sc-svc-05-tunnel-chainage.json",
+      "contexts": [
+        "tunnel_rail"
+      ]
+    },
+    {
+      "id": "VC-SVC-15",
+      "title": "Sleeve / opening sizes for pipe, duct and tray",
+      "proves": [
+        "FR-SVC-14",
+        "FR-SVC-15"
+      ],
+      "priority": "MUST",
+      "driver": "unit",
+      "grade": "closed form",
+      "gating": true,
+      "status": "unbuilt",
+      "test": "tests/unit/systems/penetrations/sizing.test.ts",
+      "closedForm": "VC-SVC-15",
+      "plan": "plans/sc-svc-01-office-trapeze-firestop.json",
+      "contexts": [
+        "all"
+      ]
+    },
+    {
+      "id": "VC-SVC-16",
+      "title": "Fire damper rating and EN classification strings",
+      "proves": [
+        "FR-SVC-16"
+      ],
+      "priority": "MUST",
+      "driver": "unit",
+      "grade": "A",
+      "gating": true,
+      "status": "unbuilt",
+      "test": "tests/unit/systems/penetrations/firestop.test.ts",
+      "closedForm": "VC-SVC-16",
+      "plan": "plans/sc-svc-01-office-trapeze-firestop.json",
+      "contexts": [
+        "all"
+      ]
+    },
+    {
+      "id": "VC-SVC-17",
+      "title": "Six AEC contexts through one command set; tags; work packages",
+      "proves": [
+        "FR-SVC-01",
+        "FR-SVC-03",
+        "FR-SVC-04",
+        "FR-SVC-13",
+        "FR-SVC-14",
+        "FR-SVC-18",
+        "FR-SVC-19",
+        "FR-SVC-20",
+        "FR-SVC-28",
+        "FR-SVC-30"
+      ],
+      "priority": "MUST",
+      "driver": "unit",
+      "grade": "closed form",
+      "gating": true,
+      "status": "unbuilt",
+      "test": "tests/unit/systems/contextPlans.test.ts",
+      "closedForm": "VC-SVC-17",
+      "plan": "plans/sc-svc-04-ship-frames-compartments.json",
+      "expected": {
+        "plans": [
+          "office",
+          "data_centre",
+          "industrial_hall",
+          "marine_offshore",
+          "tunnel_rail",
+          "process_plant"
+        ]
+      }
+    },
+    {
+      "id": "VC-SVC-18",
+      "title": "Coordination on a mechanical assembly: status lock, To Do List, integrity, relationships",
+      "proves": [
+        "FR-SVC-21",
+        "FR-SVC-23",
+        "FR-SVC-24",
+        "FR-SVC-25",
+        "FR-SVC-29"
+      ],
+      "priority": "MUST",
+      "driver": "unit",
+      "grade": "closed form",
+      "gating": true,
+      "status": "unbuilt",
+      "test": "tests/unit/systems/contextPlans.test.ts",
+      "plan": "plans/sc-svc-07-mechanical-assembly-coordination.json",
+      "expected": {
+        "lockedCode": "SVC_OBJECT_LOCKED",
+        "todoIncludes": [
+          "interference",
+          "integrity"
+        ]
+      }
+    },
+    {
+      "id": "VC-SVC-19",
+      "title": "Drawings regenerate byte-identically; only the changed volume goes out of date",
+      "proves": [
+        "FR-SVC-26"
+      ],
+      "priority": "MUST",
+      "driver": "unit",
+      "grade": "closed form",
+      "gating": true,
+      "status": "unbuilt",
+      "test": "tests/unit/systems/drawings/refresh.test.ts",
+      "plan": "plans/sc-svc-08-volume-drawings-mirror.json",
+      "expected": {
+        "unchanged": [],
+        "afterMove": [
+          "volume A"
+        ]
+      }
+    },
+    {
+      "id": "VC-SVC-20",
+      "title": "Mirror with reflected ports and handed parts",
+      "proves": [
+        "FR-SVC-27"
+      ],
+      "priority": "MUST",
+      "driver": "unit",
+      "grade": "closed form",
+      "gating": true,
+      "status": "unbuilt",
+      "test": "tests/unit/systems/coordination/mirror.test.ts",
+      "closedForm": "VC-SVC-20",
+      "plan": "plans/sc-svc-08-volume-drawings-mirror.json",
+      "contexts": [
+        "all"
+      ]
+    },
+    {
+      "id": "VC-SVC-21",
+      "title": "Generic-context contract and rule-set schema",
+      "proves": [
+        "FR-SVC-01",
+        "FR-SVC-02",
+        "FR-SVC-30"
+      ],
+      "priority": "MUST",
+      "driver": "unit",
+      "grade": "closed form",
+      "gating": true,
+      "status": "built",
+      "test": "tests/unit/systems/genericContexts.test.ts"
+    }
+  ]
+}

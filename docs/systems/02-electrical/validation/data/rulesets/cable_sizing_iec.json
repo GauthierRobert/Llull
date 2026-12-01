@@ -1,0 +1,125 @@
+{
+  "id": "cable-sizing-iec",
+  "title": "Cable sizing constants: IEC 60364-5-52 Annex G voltage drop, IEC 60364-4-43 / 5-54 k factors, B.52.14 / B.52.17 corrections",
+  "version": "2026-11-30",
+  "region": "IEC",
+  "contexts": [
+    "all"
+  ],
+  "licence": "facts only (D4); paywalled tables import-only (D9)",
+  "values": {
+    "rho1_copper_ohm_mm2_per_m": {
+      "value": 0.0225,
+      "unit": "ohm mm2/m",
+      "source": "ELC-S03 (IEC 60364-5-52 Annex G: 1.25 x rho at 20 degC)",
+      "grade": "A"
+    },
+    "rho1_aluminium_ohm_mm2_per_m": {
+      "value": 0.036,
+      "unit": "ohm mm2/m",
+      "source": "ELC-S03",
+      "grade": "C",
+      "verify": true
+    },
+    "lambda_ohm_per_m": {
+      "value": 8e-05,
+      "unit": "ohm/m",
+      "source": "ELC-S03 (0.08 mOhm/m when no other data)",
+      "grade": "B"
+    },
+    "k_copper_pvc": {
+      "value": 115,
+      "unit": "A s^0.5/mm2",
+      "source": "ELC-S04",
+      "grade": "A"
+    },
+    "k_copper_xlpe": {
+      "value": 143,
+      "unit": "A s^0.5/mm2",
+      "source": "ELC-S04",
+      "grade": "A"
+    },
+    "k_aluminium_pvc": {
+      "value": 76,
+      "unit": "A s^0.5/mm2",
+      "source": "ELC-S04",
+      "grade": "A"
+    },
+    "k_aluminium_xlpe": {
+      "value": 94,
+      "unit": "A s^0.5/mm2",
+      "source": "ELC-S04",
+      "grade": "A"
+    },
+    "ca_pvc_40c": {
+      "value": 0.87,
+      "unit": "-",
+      "source": "ELC-S05 (Table B.52.14)",
+      "grade": "A"
+    },
+    "ca_xlpe_40c": {
+      "value": 0.91,
+      "unit": "-",
+      "source": "ELC-S05 (Table B.52.14)",
+      "grade": "A"
+    },
+    "cg_bunched_3_circuits": {
+      "value": 0.7,
+      "unit": "-",
+      "source": "ELC-S05 (Table B.52.17 row 1)",
+      "grade": "A"
+    },
+    "cg_bunched_row1": {
+      "value": [
+        1,
+        0.8,
+        0.7,
+        0.65,
+        0.6,
+        0.57,
+        0.54,
+        0.52,
+        0.5,
+        0.45,
+        0.41,
+        0.38
+      ],
+      "unit": "-",
+      "source": "ELC-S05 (Table B.52.17 row 1 for 1..9, 12, 16, 20 circuits)",
+      "grade": "A",
+      "circuits": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        12,
+        16,
+        20
+      ]
+    },
+    "vdrop_limit_lighting_percent": {
+      "value": 3,
+      "unit": "%",
+      "source": "ELC-S03 (Table G.52.1, public LV supply)",
+      "grade": "A"
+    },
+    "vdrop_limit_other_percent": {
+      "value": 5,
+      "unit": "%",
+      "source": "ELC-S03 (Table G.52.1)",
+      "grade": "A"
+    },
+    "cmin": {
+      "value": 0.95,
+      "unit": "-",
+      "source": "ELC-S06 (BS 7671 / IEC 60364-4-41 voltage factor)",
+      "grade": "A"
+    }
+  },
+  "note": "Ampacity rows of Tables B.52.2-B.52.13 are import-only (paywalled); llull takes It as an input or from an imported table."
+}

@@ -1,0 +1,59 @@
+{
+  "id": "SC-ELC-05",
+  "status": "UNBUILT - specification scenario; built steps run today, unbuilt steps are skipped by the runner until their milestone. Run with build_project onError \"continue\".",
+  "context": "marine_offshore",
+  "region": "IEC",
+  "validates": [
+    "VC-ELC-18"
+  ],
+  "description": "Ship cable trays with supports <= 2 m (marine rule set), a cable transit through an A-60 deck (pack 03 penetration), duplicated essential feeds on separate routes (separation finding when both share a tray).",
+  "units": "mm",
+  "onError": "continue",
+  "unbuilt": [
+    "add_cable",
+    "cable_schedule",
+    "cable_sizing_check",
+    "check_electrical",
+    "convert_cable_tray",
+    "define_space",
+    "electrical_takeoff",
+    "generate_working_spaces",
+    "import_cable_list",
+    "import_containment_spec",
+    "pulling_sheet",
+    "route_cables",
+    "route_containment",
+    "set_design_basis"
+  ],
+  "actions": [
+    {
+      "command": "set_design_basis",
+      "params": {
+        "context": "marine_offshore",
+        "region": "IEC",
+        "units": "SI",
+        "ruleSets": [
+          "separation",
+          "tray-load"
+        ]
+      }
+    },
+    {
+      "command": "route_cables",
+      "params": {
+        "all": true
+      }
+    },
+    {
+      "command": "check_electrical",
+      "params": {}
+    }
+  ],
+  "expected": [
+    {
+      "step": 2,
+      "path": "data.counts.byCode.ELC_SEPARATION",
+      "value": 1
+    }
+  ]
+}

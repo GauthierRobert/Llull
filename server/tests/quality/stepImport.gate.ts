@@ -1,10 +1,10 @@
 /**
  * STEP import quality gate: every pinned STEP file (quality/corpus.json) goes through the real
- * path an agent uses — Python bridge (`import_step` port) → `import_mesh` → measure/check
- * commands → save/load — and is compared with an independent OpenCascade reference
- * (quality/step_reference.py). Synthetic entries (quality/synthetic_step.py) are also compared
- * with their ANALYTIC design (`intent-*` checks), which catches errors the bridge and the OCCT
- * reference share. Fails, never skips, when CadQuery or the corpus is missing.
+ * path an agent uses — the native exact kernel (`tessellate_step`, what the `import_step` tool runs) → `import_mesh` →
+ * measure/check commands → save/load — and is compared with an independent OpenCascade reference
+ * (quality/step_reference.py, plain OCP readers in Python, kept independent of llull's own reader). Synthetic entries
+ * (quality/synthetic_step.py) are also compared with their ANALYTIC design (`intent-*` checks), which catches errors the
+ * kernel and the OCCT reference share. Fails, never skips, when llull-kernel, CadQuery (reference) or the corpus is missing.
  *
  *   npm run quality:fetch && npm run quality:generate && npm run quality:step   # QUALITY_TIER=…
  *
@@ -19,8 +19,9 @@ import { createEmptyDocument, type CadDocument, type Entity } from '@core/model/
 import { execute } from '@core/commands/registry';
 import { DEFAULT_MESH_COLOR } from '@core/commands/exchange/importMesh';
 import { serializeDocument } from '@core/commands/persistence/serialization';
-import { createPythonExchangePort } from '../../src/pythonExchange';
-import { BRIDGE_SCRIPT, CADQUERY_PYTHON, probePython } from '../exchangeTestSupport';
+import { defaultContext } from '@core/commands/context';
+import { CADQUERY_PYTHON, probePython } from '../exchangeTestSupport';
+import { createNativeTestKernel, nativeKernelBinary } from '../kernelTestSupport';
 import { analyzeSoup, boxDistance, diagonal, unmatchedBoxes, type Box6 } from './meshQuality';
 
 const ROOT = path.resolve(__dirname, '../../..');
@@ -29,7 +30,7 @@ const TIERS = ['smoke', 'full', 'stress'] as const;
 const TIER = (process.env['QUALITY_TIER'] ?? 'full') as (typeof TIERS)[number];
 if (!TIERS.includes(TIER)) throw new Error(`QUALITY_TIER must be one of ${TIERS.join(', ')}`);
 
-/** Bridge chordal tolerance (llull_bridge.py op_import_step default), in document units. */
+/** tessellate_step's default chordal tolerance (0.05 mm; the documents here are in mm). */
 const CHORD = 0.05;
 const MAX_VOLUME_ERROR = 0.015;
 const MAX_BOX_ERROR = 0.005;
@@ -89,7 +90,9 @@ interface Reference {
 interface Imported {
   document: CadDocument;
   meshes: Entity[];
-  bridgeMs: number;
+  /** Meshes made from open shells / loose faces (tessellate_step data.sheets): no reference solid box to match. */
+  sheets: ReadonlySet<Entity>;
+  importMs: number;
 }
 
 /** Sum of `mass_properties` over every imported body (NaN when a body cannot be measured). */
@@ -101,13 +104,9 @@ const totalVolume = (imported: Imported): number =>
 
 const manifest = JSON.parse(readFileSync(path.join(ROOT, 'quality', 'corpus.json'), 'utf8')) as { files: CorpusEntry[] };
 const entries = manifest.files.filter((entry) => entry.format === 'step' && TIERS.indexOf(entry.tier) <= TIERS.indexOf(TIER));
-const port = createPythonExchangePort({
-  python: CADQUERY_PYTHON,
-  build123dPython: CADQUERY_PYTHON,
-  timeoutMs: 600_000,
-  bridgeScript: BRIDGE_SCRIPT,
-  exchangeDir: null,
-});
+let kernel: ReturnType<typeof createNativeTestKernel> | null = null;
+const kernelOnce = (): ReturnType<typeof createNativeTestKernel> => (kernel ??= createNativeTestKernel());
+afterAll(() => kernel?.dispose());
 const report: Record<string, Record<string, unknown>> = {};
 
 function reference(file: string): Reference {
@@ -149,7 +148,8 @@ function check(entry: CorpusEntry, id: CheckId, load: () => Promise<unknown>, bo
 beforeAll(() => rmSync(path.join(CORPUS_DIR, 'docs'), { recursive: true, force: true }));
 
 describe('quality gate prerequisites', () => {
-  it('CadQuery is available to the bridge (pip install -r server/python/requirements.txt)', () => {
+  it('llull-kernel is built (cargo build --release in solver/) and CadQuery is available to the OCP reference (pip install -r server/python/requirements.txt)', () => {
+    expect(nativeKernelBinary).not.toBeNull();
     expect(probePython(CADQUERY_PYTHON).cadquery).not.toBeNull();
   });
   it('the corpus is downloaded (npm run quality:fetch) and generated (quality:generate)', () => {
@@ -172,12 +172,21 @@ describe.each(entries)('STEP $id — $description', (entry) => {
 
   async function importOnce(): Promise<Imported> {
     const started = Date.now();
-    const { bodies } = await port.importStep(readFileSync(file).toString('base64'));
-    const bridgeMs = Date.now() - started;
+    const read = execute(
+      createEmptyDocument(),
+      'tessellate_step',
+      { stepBase64: readFileSync(file).toString('base64') },
+      { ...defaultContext(), kernel: kernelOnce() },
+    );
+    const data = read.data as { bodies: Array<{ solid: number }>; sheets: number[] } | undefined;
+    if (data === undefined) throw new Error(read.summary);
+    const bodies = data.bodies;
+    const importMs = Date.now() - started;
     const result = execute(createEmptyDocument(), 'import_mesh', { bodies });
     const meshes = result.affected.map((id) => result.document.entities[id] as Entity);
-    Object.assign(metrics, { bridgeMs, bodies: meshes.length, summary: result.summary });
-    return { document: result.document, meshes, bridgeMs };
+    const sheets = new Set(meshes.filter((_, index) => data.sheets.includes(bodies[index]?.solid ?? 0)));
+    Object.assign(metrics, { importMs, bodies: meshes.length, sheetBodies: sheets.size, summary: `${read.summary} ${result.summary}` });
+    return { document: result.document, meshes, sheets, importMs };
   }
 
   /** Reference + import run once per file; a failed import is cached, not retried per check. */
@@ -233,11 +242,12 @@ describe.each(entries)('STEP $id — $description', (entry) => {
 
   check(entry, 'part-placement', load, async () => {
     const { ref: r, imported: i } = await load();
-    // Surface-only models (no solid) import as one merged body; placement needs ≥ 2 solid bodies.
+    // Sheet bodies (open shells, loose faces) have no reference solid box; placement needs ≥ 2 solid bodies.
     if (r.solids === 0 || r.solids + r.closedShells < 2) return;
-    const boxes = i.meshes.map((mesh) => analyzeSoup(soupOf(mesh)).box);
+    const solids = i.meshes.filter((mesh) => !i.sheets.has(mesh));
+    const boxes = solids.map((mesh) => analyzeSoup(soupOf(mesh)).box);
     const misplaced = unmatchedBoxes(boxes, r.solidBoxes, MAX_BOX_ERROR, 2 * CHORD);
-    expect(misplaced.map((index) => i.meshes[index]?.name ?? index)).toEqual([]);
+    expect(misplaced.map((index) => solids[index]?.name ?? index)).toEqual([]);
   });
 
   check(entry, 'surface-area', load, async () => {
