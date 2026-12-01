@@ -10,9 +10,10 @@ import { add3, dot3, len3, scale3, sub3 } from '@lib/vec3';
 import type { FlightScenario, FlightSetpoint } from './controlModel';
 import { controllerUpdate, type ControllerMemory, type ControllerRuntime } from './controller';
 import { rotate } from './frames';
-import { initialPowerAux, packRpm, POWER_SLOTS, stepPower, type MotorLoad, type PowerRuntime } from './powerBlock';
+import { initialPowerAux, isCutOff, packRpm, POWER_SLOTS, stepPower, type MotorLoad, type PowerRuntime } from './powerBlock';
 import { rotorOutput, validatedRange, type RotorRuntime } from './rotorLaw';
-import { clampTiltDeg, stepTiltDeg, tiltCommand } from './rotorTilt';
+import { elementAt } from '@lib/elementAt';
+import { clampTiltDeg, hasServoPower, servoPowerW, stepTiltDeg, tiltCommand } from './rotorTilt';
 import { AERO_SLOTS, initialAeroAux, stepAero } from './aeroBlock';
 import { initialThermalAux, stepMotorThermal, thermalOffset, thermalSlotCount } from './motorThermal';
 import { motorPoint } from './powerChain';
@@ -44,14 +45,27 @@ export const SLOT = {
   /** Largest total shaft power of a step, W, and when. */
   peakPower: 26,
   peakPowerTime: 27,
+  /** Controller updates that flew the θ = 0 mixer because the tilt set could not be inverted (mixerAt). */
+  mixerFallbackTicks: 28,
 } as const;
-const ROTOR_BASE = 28;
+const ROTOR_BASE = 29;
 /** Bits of SLOT.lastSaturated. */
 const CLAMPED = 1;
 const YAW_CUT = 2;
-/** Per rotor: commanded rpm, rpm, thrust N, shaft power W, J, J min, J max, steps outside the validated J range, tilt servo angle deg (0 without a tilt). */
-export const ROTOR = { command: 0, rpm: 1, thrust: 2, power: 3, advanceRatio: 4, minJ: 5, maxJ: 6, outsideSteps: 7, tilt: 8 } as const;
-const ROTOR_SLOTS = 9;
+/** Per rotor: commanded rpm, rpm, thrust N, shaft power W, J, J min, J max, steps outside the validated J range, tilt servo angle deg (0 without a tilt), servo electrical energy J (0 without a servo power model). */
+export const ROTOR = {
+  command: 0,
+  rpm: 1,
+  thrust: 2,
+  power: 3,
+  advanceRatio: 4,
+  minJ: 5,
+  maxJ: 6,
+  outsideSteps: 7,
+  tilt: 8,
+  servoEnergy: 9,
+} as const;
+const ROTOR_SLOTS = 10;
 /** Mixer row of a rotor the controller does not command. */
 export const NOT_CONTROLLED = -1;
 
@@ -143,6 +157,21 @@ export function tiltOf(loop: FlightLoop, body: BodyKinematics): number {
   return Math.acos(Math.min(1, Math.max(-1, dot3(rotate(body.orientation, loop.thrustAxis), loop.up))));
 }
 
+/** Servo angle of `rotor` at t = 0 (its initial angle unless the t = 0 set-point commands one, clamped into the limits), deg; 0 without a servo. */
+export function startTiltDeg(rotor: RotorRuntime, scenario: FlightScenario): number {
+  const { tilt } = rotor.rotor;
+  return tilt === undefined ? 0 : clampTiltDeg(tilt, tiltCommand(scenario.setpoints, rotor.rotor.id, 0, tilt.initialDeg));
+}
+
+/** Current servo angle per controller row (deg, 0 for a fixed rotor): what the mixer is rebuilt from. */
+function controlTilts(loop: FlightLoop, control: NonNullable<FlightLoop['control']>, aux: Float64Array): number[] {
+  const angles = control.runtime.controller.rotorIds.map(() => 0);
+  control.rowOf.forEach((row, i) => {
+    if (row >= 0 && loop.rotors[i]?.rotor.tilt !== undefined) angles[row] = aux[rotorSlot(i, ROTOR.tilt)] ?? 0;
+  });
+  return angles;
+}
+
 function initialAux(loop: FlightLoop): Float64Array {
   const aux = new Float64Array(blockSize(loop));
   aux[SLOT.divergedTime] = -1;
@@ -156,9 +185,7 @@ function initialAux(loop: FlightLoop): Float64Array {
     aux[rotorSlot(i, ROTOR.rpm)] = rpm;
     aux[rotorSlot(i, ROTOR.minJ)] = Infinity;
     aux[rotorSlot(i, ROTOR.maxJ)] = -Infinity;
-    const { tilt } = rotor.rotor;
-    if (tilt !== undefined)
-      aux[rotorSlot(i, ROTOR.tilt)] = clampTiltDeg(tilt, tiltCommand(loop.scenario.setpoints, rotor.rotor.id, 0, tilt.initialDeg));
+    if (rotor.rotor.tilt !== undefined) aux[rotorSlot(i, ROTOR.tilt)] = startTiltDeg(rotor, loop.scenario);
   });
   return aux;
 }
@@ -224,9 +251,16 @@ export function flightBlock(loop: FlightLoop): ActuatorBlock {
       if (body === undefined) return none;
       const control = loop.control;
       if (control !== null && step % loop.stepsPerTick === 0) {
-        const out = controllerUpdate(control.runtime, body, setpointAt(loop.scenario, step * dt), readMemory(aux));
+        const out = controllerUpdate(
+          control.runtime,
+          body,
+          setpointAt(loop.scenario, step * dt),
+          readMemory(aux),
+          controlTilts(loop, control, aux),
+        );
         writeMemory(aux, out.memory);
         aux[SLOT.ticks] = (aux[SLOT.ticks] ?? 0) + 1;
+        if (out.mixerFallback) aux[SLOT.mixerFallbackTicks] = (aux[SLOT.mixerFallbackTicks] ?? 0) + 1;
         if (out.saturated) aux[SLOT.saturatedTicks] = (aux[SLOT.saturatedTicks] ?? 0) + 1;
         control.rowOf.forEach((row, i) => {
           if (row >= 0) aux[rotorSlot(i, ROTOR.command)] = out.rpm[row] ?? 0;
@@ -239,12 +273,24 @@ export function flightBlock(loop: FlightLoop): ActuatorBlock {
       const moments: Record<string, Vec3> = {};
       let power = 0;
       const loads: MotorLoad[][] = loop.power.map(() => []);
+      const servoBus = loop.power.map(() => 0);
       loop.rotors.forEach((rotor, i) => {
         const command = aux[rotorSlot(i, ROTOR.command)] ?? 0;
         const now = aux[rotorSlot(i, ROTOR.rpm)] ?? 0;
         const rpm = command + (now - command) * midDecay;
         aux[rotorSlot(i, ROTOR.rpm)] = command + (now - command) * endDecay;
         const tiltNow = stepTilt(loop, aux, i, state.time);
+        const servo = rotor.rotor.tilt;
+        if (servo !== undefined && hasServoPower(servo)) {
+          const bus = fedBy[i];
+          const fedBus = bus !== undefined && bus >= 0;
+          // a pack past its cut-off feeds nothing: the servo draws (and books) no more, as stepPower
+          if (!fedBus || !isCutOff(aux, powerBase(loop.rotors.length, bus))) {
+            const watts = servoPowerW(servo, tiltNow.rateDegS);
+            aux[rotorSlot(i, ROTOR.servoEnergy)] = (aux[rotorSlot(i, ROTOR.servoEnergy)] ?? 0) + watts * dt;
+            if (fedBus) servoBus[bus] = elementAt(servoBus, bus) + watts;
+          }
+        }
         const target = state.bodies?.[rotor.rotor.bodyId];
         if (target === undefined) return;
         const inflow = rotor.rotor.bodyId === loop.vehicleId ? air : airRelative(target, wind);
@@ -288,7 +334,7 @@ export function flightBlock(loop: FlightLoop): ActuatorBlock {
         { forces, moments },
         { inertialOf: (id) => (id === loop.vehicleId ? body : state.bodies?.[id]), gravity: scale3(loop.up, -loop.gravityMps2) },
       );
-      loop.power.forEach((feed, p) => stepPower(feed, aux, powerBase(loop.rotors.length, p), loads[p] ?? [], state.time, dt));
+      loop.power.forEach((feed, p) => stepPower(feed, aux, powerBase(loop.rotors.length, p), loads[p] ?? [], state.time, dt, servoBus[p]));
       aux[SLOT.shaftEnergy] = (aux[SLOT.shaftEnergy] ?? 0) + power * dt;
       if (power > (aux[SLOT.peakPower] ?? 0)) {
         aux[SLOT.peakPower] = power;

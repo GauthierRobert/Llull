@@ -97,8 +97,8 @@ export const addFlightController = defineCommand({
     'integrators hold while saturated) -> rotor speeds by the inverse rotor law at J = 0, each following its command with a first-order lag ' +
     'motorTimeConstantS. Gains are NORMALISED (the velocity loop outputs m/s², the rate loop rad/s²; mass and inertia come from the body), ' +
     'so the defaults fly any size of multirotor; every defaulted input is listed in the record and makes results `unverified`. Mixer: by ' +
-    'default the pseudo-inverse of the rotor geometry (thrust axis, arm about the centre of mass, reaction torque Cp·D/(2π·Ct) per newton); ' +
-    "or give `mixer`. A mixer that cannot command collective thrust, roll, pitch and yaw is refused (FLT_MIXER_RANK), and so is a nearly singular one (rotors almost in a line: FLT_MIXER_ILL_CONDITIONED, smallest Gram pivot of the row-normalised effectiveness under 1e-8 of the largest). The rotors' own rpm " +
+    'default the pseudo-inverse of the rotor geometry (thrust axis, arm about the centre of mass, reaction torque Cp·D/(2π·Ct) per newton), rebuilt at every controller update from the current servo angle of each tilting rotor (set_rotor_tilt; a tilt set that leaves no rotor with at least cos 89.4° (0.01) of its thrust along the vehicle axis, e.g. every rotor at 90°, or a mixer that cannot be inverted keeps the θ = 0 mixer, which mis-allocates roll / pitch / yaw: run_flight counts those updates in control.mixerFallbackTicks and warns FLT_MIXER_TILT_FALLBACK); ' +
+    "or give `mixer` (flown as given at every tilt, it describes the θ = 0 vehicle). A mixer that cannot command collective thrust, roll, pitch and yaw is refused (FLT_MIXER_RANK), and so is a nearly singular one (rotors almost in a line: FLT_MIXER_ILL_CONDITIONED, smallest Gram pivot of the row-normalised effectiveness under 1e-8 of the largest). The rotors' own rpm " +
     'is ignored while the controller flies them. Define a scenario with define_flight_scenario, then run_flight / flight_report. Returns the ' +
     'controller id in affected[0].',
   params: z.object({

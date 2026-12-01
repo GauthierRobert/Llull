@@ -1019,7 +1019,18 @@ export const SLICE_SEEDS: Readonly<Record<string, PluginSliceSeed>> = {
         ],
         [
           'set_rotor_tilt',
-          { rotor: 'r-static', axis: [0, 1, 0], minDeg: -30, maxDeg: 100, initialDeg: 5, rateDegS: 90, timeConstantS: 0.05, channel: 6 },
+          {
+            rotor: 'r-static',
+            axis: [0, 1, 0],
+            minDeg: -30,
+            maxDeg: 100,
+            initialDeg: 5,
+            rateDegS: 90,
+            timeConstantS: 0.05,
+            channel: 6,
+            holdPowerW: 0.4,
+            energyPerDegJ: 0.01,
+          },
         ],
         [
           'define_flight_scenario',

@@ -24,7 +24,7 @@ export const sitlBridgeCommand = defineCommand({
     'the maximum rotor speed behind PWM 2000, the hover PWM per output, whether the battery / powertrain sag, the scenario wind and the ground are modelled, and the CLI line that runs it. ' +
     'It opens no socket and records nothing (the transport is a host process, never a command side effect): run the printed `llull sitl ardupilot` line, then ' +
     'sim_vehicle.py -v ArduCopter --model JSON (ardupilot_json: UDP) or start PX4 SITL with its simulator link on that TCP port (px4: MAVLink HIL lock-step, motor outputs 0..1 = PWM 1000..2000; hover output = (hoverPwm - 1000) / 1000). ' +
-    'data: autopilot, port, command, body, massKg, rotors[] { output, id, maxRpm, hoverPwm }, tilts[] { rotor, channel (servo output or null), minDeg, maxDeg, initialDeg } (set_rotor_tilt servos; hoverPwm is computed at tilt 0), battery[] { powertrain, battery, rotorIds }, wind { calm, steadyWorld, gusts, turbulence }, ground { friction, rolling } (defaults of the bridge, flags override). Mass properties come from the mesh (no kernel), exactly as `llull sitl ardupilot` flies.',
+    'data: autopilot, port, command, body, massKg, rotors[] { output, id, maxRpm, hoverPwm }, tilts[] { rotor, channel (servo output or null), minDeg, maxDeg, initialDeg } (set_rotor_tilt servos; hoverPwm is computed with each servo at its initialDeg), battery[] { powertrain, battery, rotorIds }, wind { calm, steadyWorld, gusts, turbulence }, ground { friction, rolling } (defaults of the bridge, flags override). Mass properties come from the mesh (no kernel), exactly as `llull sitl ardupilot` flies.',
   params: z.object({
     autopilot: z
       .enum(['ardupilot_json', 'px4'])

@@ -228,6 +228,9 @@ describe('controller update', () => {
   const runtime: ControllerRuntime = {
     controller,
     mixer: pseudoInverse(effectiveness(quadX, [0, 0, 1])) ?? [],
+    mixerRotors: quadX,
+    tiltAxes: quadX.map(() => null),
+    explicitMixer: false,
     thrustAxis: [0, 0, 1],
     axisOffset: [1, 0, 0, 0],
     massKg: 1.115,

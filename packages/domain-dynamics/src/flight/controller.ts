@@ -6,10 +6,12 @@
 
 import type { BodyKinematics } from '@core/dynamics/physicsEngine';
 import type { Quaternion, Vec3 } from '@core/model/vectors';
+import { maxOf } from '@lib/arrayExtrema';
 import { multiplyQuaternion } from '@lib/quaternion';
 import { add3, cross3, dot3, len3, normalize3OrZero, scale3, sub3, map3 } from '@lib/vec3';
 import type { FlightController, FlightSetpoint, PidGains } from './controlModel';
-import { allocate, type MixerRow } from './mixer';
+import { allocate, assessMixer, effectiveness, type MixerRotor, type MixerRow } from './mixer';
+import { tiltedAxis } from './rotorTilt';
 import { conjugate, quaternionFromBasis, rotate, rotateInverse } from './frames';
 
 /** 3 × 3 body inertia, kg·m², body axes (= world axes at the modelled pose). */
@@ -18,8 +20,13 @@ export type Inertia3 = readonly [Vec3, Vec3, Vec3];
 /** A controller compiled against one run's vehicle. */
 export interface ControllerRuntime {
   readonly controller: FlightController;
-  /** N × 4 mixer, rows in controller.rotorIds order. */
+  /** N × 4 mixer, rows in controller.rotorIds order, built with every rotor at θ = 0 (the one used when no controlled rotor is tilted). */
   readonly mixer: readonly MixerRow[];
+  /** The controlled rotors at θ = 0 (rows in controller.rotorIds order) and, per row, the unit tilt axis (null = a fixed rotor): the mixer is rebuilt from the current angles. */
+  readonly mixerRotors: readonly MixerRotor[];
+  readonly tiltAxes: readonly (Vec3 | null)[];
+  /** The controller gave an explicit mixer: it is flown as given at every tilt (it describes the θ = 0 vehicle). */
+  readonly explicitMixer: boolean;
   /** Unit thrust axis of the vehicle, body axes (mean of the rotor axes). */
   readonly thrustAxis: Vec3;
   /** Rotation taking body +Z onto thrustAxis (the attitude set-point aligns thrustAxis, not body Z, with the thrust vector). */
@@ -67,6 +74,8 @@ export interface ControllerOutput {
   readonly rpm: number[];
   /** A limit clipped the demand (a rotor clamped or the yaw torque reduced): the saturation count of the run. */
   readonly saturated: boolean;
+  /** The tilt set could not be inverted (see mixerAt): the θ = 0 mixer was flown. */
+  readonly mixerFallback: boolean;
   readonly memory: ControllerMemory;
 }
 
@@ -140,12 +149,41 @@ function integralBounds(gains: PidGains, maxRate: Vec3): Vec3 {
   return [bound(0), bound(1), bound(2)];
 }
 
-/** One controller update from the measured body state and the active set-point. */
+/** Largest thrust share along the vehicle axis some rotor must keep for the tilted mixer to be built (cos 89.4°): below it the vertical authority is gone. */
+const MIN_THRUST_AUTHORITY = 0.01;
+
+/**
+ * The mixer for the servo angles `tiltsDeg` (deg, one per controller row; absent / all 0 = the compiled θ = 0 mixer): the pseudo-inverse of the
+ * effectiveness with each tilting rotor's thrust axis and reaction torque at its current angle (arms do not move). An explicit mixer keeps the compiled
+ * one. A tilt set that leaves no rotor with a thrust share of at least MIN_THRUST_AUTHORITY along the vehicle axis (e.g. every rotor at 90°), or whose
+ * effectiveness cannot be inverted, also keeps the compiled θ = 0 mixer, with `fallback` true (counted and warned by run_flight).
+ */
+export function mixerAt(
+  runtime: ControllerRuntime,
+  tiltsDeg: readonly number[] | undefined,
+): { readonly mixer: readonly MixerRow[]; readonly fallback: boolean } {
+  if (runtime.explicitMixer || tiltsDeg === undefined || tiltsDeg.every((deg) => deg === 0))
+    return { mixer: runtime.mixer, fallback: false };
+  const rotors = runtime.mixerRotors.map((rotor, i) => {
+    const about = runtime.tiltAxes[i];
+    const deg = tiltsDeg[i];
+    return about === null || about === undefined || deg === undefined || deg === 0
+      ? rotor
+      : { ...rotor, axis: tiltedAxis(rotor.axis, about, deg) };
+  });
+  if (!(maxOf(rotors.map((rotor) => dot3(rotor.axis, runtime.thrustAxis))) >= MIN_THRUST_AUTHORITY))
+    return { mixer: runtime.mixer, fallback: true };
+  const assessed = assessMixer(effectiveness(rotors, runtime.thrustAxis), null);
+  return 'mixer' in assessed ? { mixer: assessed.mixer, fallback: false } : { mixer: runtime.mixer, fallback: true };
+}
+
+/** One controller update from the measured body state and the active set-point; `tiltsDeg` = current servo angle per controlled rotor (row order), absent = all 0. */
 export function controllerUpdate(
   runtime: ControllerRuntime,
   body: BodyKinematics,
   setpoint: FlightSetpoint,
   memory: ControllerMemory,
+  tiltsDeg?: readonly number[],
 ): ControllerOutput {
   const { controller, period } = runtime;
   const { gains, limits } = controller;
@@ -191,13 +229,15 @@ export function controllerUpdate(
     integralBounds(gains.rate, maxRate),
   );
   const torque = add3(multiply(runtime.inertia, rateLoop.output), cross3(rate, multiply(runtime.inertia, rate)));
-  const allocation = allocate(runtime.mixer, [collective, torque[0], torque[1], torque[2]], runtime.minThrust, runtime.maxThrust);
+  const tilted = mixerAt(runtime, tiltsDeg);
+  const allocation = allocate(tilted.mixer, [collective, torque[0], torque[1], torque[2]], runtime.minThrust, runtime.maxThrust);
   return {
     rpm: allocation.thrusts.map((thrust, i) => {
       const k = runtime.thrustPerRpmSquared[i] ?? 0;
       return k > 0 ? Math.sqrt(Math.max(0, thrust) / k) : 0;
     }),
     saturated: allocation.clamped || allocation.yawCut,
+    mixerFallback: tilted.fallback,
     memory: {
       velocityIntegral: velocityLoop.integral,
       rateIntegral: rateLoop.integral,

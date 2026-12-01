@@ -12,7 +12,8 @@ import { mixerRotors, prepareVehicle, thrustPerRpmSquared } from '../flightRun';
 import { flightOf, type BodyDrag } from '../model';
 import type { FlightScenario, FlightWind } from '../controlModel';
 import type { Inertia3 } from '../controller';
-import type { RotorRuntime } from '../rotorLaw';
+import { initialTiltDeg, type RotorRuntime } from '../rotorLaw';
+import { tiltedAxis } from '../rotorTilt';
 import { inverseInertia } from './rigidBody';
 import { nedFrame } from './sitlFrames';
 import { compileFeeds, type SitlPowerFeed } from './sitlPower';
@@ -142,10 +143,17 @@ export function compileSitlVehicle(
     : { ...vehicle, wind: { ...vehicle.wind, steady: nedFrame(vehicle.northAngleDeg).nedToWorld(options.windNedMps) } };
 }
 
-/** PWM per servo output (µs) at which the vehicle hovers: the rotor thrusts that carry the weight with no torque, through the rotor law at J = 0. */
+/** PWM per servo output (µs) at which the vehicle hovers: the rotor thrusts that carry the weight with no torque, through the rotor law at J = 0, with each tilt servo at its initialDeg. */
 export function hoverPwm(vehicle: SitlVehicle): number[] | null {
   const thrustAxis = meanAxis(vehicle.rotors);
-  const mixer = pseudoInverse(effectiveness(mixerRotors(vehicle.rotors), thrustAxis));
+  const atInitialTilt = mixerRotors(vehicle.rotors).map((rotor, i) => {
+    const runtime = vehicle.rotors[i];
+    const about = runtime?.tiltAxis ?? null;
+    return runtime === undefined || about === null || initialTiltDeg(runtime) === 0
+      ? rotor
+      : { ...rotor, axis: tiltedAxis(rotor.axis, about, initialTiltDeg(runtime)) };
+  });
+  const mixer = pseudoInverse(effectiveness(atInitialTilt, thrustAxis));
   if (mixer === null) return null;
   const weight = vehicle.massKg * Math.hypot(vehicle.gravity[0], vehicle.gravity[1], vehicle.gravity[2]);
   return vehicle.rotors.map((rotor, i) => {
