@@ -47,9 +47,9 @@ describe('run_flight on the reference engine', () => {
       const other = mujoco.series.positionM[k] ?? [Number.NaN];
       worst = Math.max(worst, Math.hypot(...p.map((value, i) => value - (other[i] ?? Number.NaN))));
     });
-    expect(worst).toBeLessThan(2e-3);
-    expect(Math.abs(reference.attitude.maxTiltDeg - mujoco.attitude.maxTiltDeg)).toBeLessThan(0.05);
-    expect(Math.abs(reference.attitude.final.yawDeg - mujoco.attitude.final.yawDeg)).toBeLessThan(0.05);
-    expect(Math.abs(reference.power.meanShaftPowerW - mujoco.power.meanShaftPowerW) / mujoco.power.meanShaftPowerW).toBeLessThan(1e-3);
+    expect(worst).toBeLessThan(3e-4);
+    expect(Math.abs(reference.attitude.maxTiltDeg - mujoco.attitude.maxTiltDeg)).toBeLessThan(5e-3);
+    expect(Math.abs(reference.attitude.final.yawDeg - mujoco.attitude.final.yawDeg)).toBeLessThan(1.2e-5);
+    expect(Math.abs(reference.power.meanShaftPowerW - mujoco.power.meanShaftPowerW) / mujoco.power.meanShaftPowerW).toBeLessThan(2e-6);
   }, 120_000);
 });

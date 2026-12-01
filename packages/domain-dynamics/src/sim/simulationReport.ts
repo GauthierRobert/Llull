@@ -61,6 +61,8 @@ interface JointResult {
 /** Final state of a body that no joint carries (free fall, thrown): document units and m/s. */
 interface FreeBodyResult {
   readonly finalPosition: Vec3;
+  /** Rotation from the t = 0 pose at the end of the run, [w, x, y, z]; only with detail "drives" (check_motion_truth's cross-check reads it). */
+  readonly finalOrientation?: Quaternion;
   /** m/s, last two samples. */
   readonly finalVelocity: Vec3;
   /** m/s. */
@@ -203,6 +205,8 @@ export function simulationData(
     detail: SimulationDetail;
     metresPerUnit: number;
     drives?: readonly DriveRuntime[];
+    /** Add each free body's final orientation (detail "drives"). */
+    orientation?: boolean;
   },
 ): SimulationData {
   const velocityOf = (joint: string): number[] => seriesOf(trace.jointVelocity, joint);
@@ -266,6 +270,9 @@ export function simulationData(
           body.id,
           {
             finalPosition: map3(end, (c) => c / run.metresPerUnit),
+            ...(run.orientation === true
+              ? { finalOrientation: seriesOf(trace.bodyOrientation, body.id).at(-1) ?? ([1, 0, 0, 0] as Quaternion) }
+              : {}),
             finalVelocity: velocity,
             speed: Math.hypot(velocity[0], velocity[1], velocity[2]),
           },

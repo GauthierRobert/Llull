@@ -300,6 +300,7 @@ function reportRun(plan: Plan, attempt: Success, halvings: number): CommandResul
     detail: params.detail === 'drives' ? 'series' : (params.detail ?? 'summary'),
     metresPerUnit: metres,
     drives: built.drives,
+    orientation: params.detail === 'drives',
   });
   const hasDrives = Object.keys(dynamics.drives ?? {}).length > 0;
   const driven =

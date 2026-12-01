@@ -337,7 +337,13 @@ function* runReference(
     const watch = perStepStops && stopsNow === undefined && count > 1;
     const pending: ContactSolution[] = [];
     let engaged = false;
-    const before = { events: budget.events, substeps: budget.substeps, residual: maxResidual, trial };
+    const before = {
+      events: budget.events,
+      substeps: budget.substeps,
+      residual: maxResidual,
+      trial,
+      charts: tree.bodies.map((b) => b.chart?.base),
+    };
     trial = integrate(
       (t, state) => {
         const position = state.slice(0, n);
@@ -392,6 +398,10 @@ function* runReference(
       Object.assign(budget, { events: before.events, substeps: before.substeps });
       maxResidual = before.residual;
       trial = before.trial;
+      tree.bodies.forEach((b, i) => {
+        const base = before.charts[i];
+        if (b.chart !== undefined && base !== undefined) b.chart.base = base;
+      });
       redoSingly = true;
       continue;
     }

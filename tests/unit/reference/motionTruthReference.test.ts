@@ -146,6 +146,45 @@ describe('DRV_ENGINE_CROSSCHECK thresholds', () => {
   });
 });
 
+describe('DRV_ENGINE_CROSSCHECK on free bodies (scale and orientation)', () => {
+  const free = (position: number[], quaternion: number[] = [1, 0, 0, 0]): RunData =>
+    ({
+      engine: 'A',
+      samples: 2,
+      series: { times: [0, 1], jointPosition: {}, jointVelocity: {} },
+      freeBodies: { f: { finalPosition: position, finalOrientation: quaternion, finalVelocity: [0, 0, 0], speed: 0 } },
+    }) as unknown as RunData;
+
+  it('judges the position gap in metres: the same physical gap gives the same status in mm and m documents', () => {
+    const metres = (gap: number): string | undefined => crossCheckItems(free([0, 0, 1]), free([0, 0, 1 + gap]), 1)[0]?.status;
+    const millimetres = (gap: number): string | undefined =>
+      crossCheckItems(free([0, 0, 1000]), free([0, 0, 1000 + 1000 * gap]), 0.001)[0]?.status;
+    for (const gap of [5e-7, 5e-6, 1e-3]) expect(millimetres(gap)).toBe(metres(gap));
+    expect([metres(5e-7), metres(5e-6), metres(1e-3)]).toEqual(['pass', 'warn', 'fail']);
+  });
+
+  it('compares the final orientation as the relative rotation angle (sign-free) and names the body', () => {
+    const turn = (angle: number): number[] => [Math.cos(angle / 2), 0, 0, Math.sin(angle / 2)];
+    expect(
+      crossCheckItems(
+        free([0, 0, 0], turn(1)),
+        free(
+          [0, 0, 0],
+          turn(1).map((c) => -c),
+        ),
+      )[0]?.status,
+    ).toBe('pass');
+    const warn = crossCheckItems(free([0, 0, 0], turn(1)), free([0, 0, 0], turn(1 + 5e-6)))[0];
+    expect(warn).toMatchObject({ status: 'warn', ids: ['f'] });
+    expect(warn?.values['worstDifference']).toBeCloseTo(5e-6, 9);
+    expect(crossCheckItems(free([0, 0, 0], turn(1)), free([0, 0, 0], turn(1.1)))[0]?.status).toBe('fail');
+  });
+
+  it('is not_run when the counterpart has no such free body', () => {
+    expect(crossCheckItems(free([0, 0, 0]), { ...free([0, 0, 0]), freeBodies: {} } as RunData)[0]?.status).toBe('not_run');
+  });
+});
+
 describe('the cross-check on a free body (flight)', () => {
   it('a quad with rotors in free flight is cross-checked against the reference engine (final position of the free body), not refused', () => {
     const doc = quadDrone();

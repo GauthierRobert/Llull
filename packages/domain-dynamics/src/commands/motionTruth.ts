@@ -4,6 +4,7 @@ import type { CadDocument } from '@core/model/types';
 import type { CommandResult, ExecutionContext } from '@core/commands/types';
 import { defineCommand, z } from '@core/commands/schema';
 import { elementAt } from '@lib/elementAt';
+import { toMetres } from '@core/model/units';
 import { failer, report } from '@core/commands/noop';
 import { type ReviewItem, reviewItem, reviewResult } from '@core/model/reviewEnvelope';
 import { buildSimulationModel, jointInertiaOf } from '../sim/simulationModel';
@@ -94,7 +95,9 @@ function engineCrossCheck(doc: CadDocument, base: RunData | string, duration: nu
   if (typeof base === 'string')
     return [notRun('DRV_ENGINE_CROSSCHECK', `the base simulation did not run (${base})`, 'Fix the model until simulate_motion runs.')];
   const over = referenceBudgetItem(base);
-  return over !== null ? [over] : crossCheckItems(base, simulateAt(doc, duration, base.timestep, { ...ctx, physics: reference }));
+  return over !== null
+    ? [over]
+    : crossCheckItems(base, simulateAt(doc, duration, base.timestep, { ...ctx, physics: reference }), toMetres(doc, 1));
 }
 
 /**
@@ -124,7 +127,7 @@ export const checkMotionTruth = defineCommand({
     'at the start configuration: its peak force is approximate). (d) DRV_EFFORT_UNBOUNDED (a governor bound without source, or over 10 x the effort used). ' +
     '(e) DRV_PARAM_UNSOURCED: inputs of grade C or without a source, weakest first (motor sheets, transmission losses, joint friction). (f) DRV_REFERENCE_MATCH / ' +
     'DRV_REFERENCE_MISMATCH for every stored time series (add_reference_data with `series`). (g) engines ["reference"] runs the same model on the independent reference engine ' +
-    '(minimal coordinates, hard loop closures, Dormand-Prince 5(4) at rtol 1e-9) and compares every joint position series and the final position of every free body (document units): DRV_ENGINE_CROSSCHECK, pass within 1e-6 rad (open chain) or 1e-4 (loops), warn within 10x, fail beyond; ' +
+    '(minimal coordinates, hard loop closures, Dormand-Prince 5(4) at rtol 1e-9) and compares every joint position series and the final position (m) and orientation (rad) of every free body: DRV_ENGINE_CROSSCHECK, pass within 1e-6 rad (open chain) or 1e-4 (loops), warn within 10x, fail beyond; ' +
     'one more run (the reference engine costs several times a MuJoCo run; above 200000 steps the item is not_run with that budget named); not_run with the reason when the engine refuses the model (a free body under another body or a loop through a free body, transmission efficiency or backlash, state-dependent friction levels; rigid gear couplings, constant dry friction and end stops are modelled) or is not installed (NATIVE_TOOL_MISSING). Cost: quick = 2 runs (dt, dt/2: about 3 times the work of one run), full = 3 runs (dt, dt/2, dt/4: about 7 times; the step halves, the work doubles). With `outputs` the timestep study covers only those outputs and the verdict is stated for them (item DRV_STUDY_SCOPE, info). Read-only. Next: fix the ' +
     'failing / warned items (each carries its remediation), regrade inputs with measured values, then check_prototype. Computed by llull, not approved: a qualified engineer must review.',
   params: z.object({
