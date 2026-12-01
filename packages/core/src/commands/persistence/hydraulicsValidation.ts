@@ -23,6 +23,13 @@ const optionalProblem: Check = (cylinder) => {
   if (pressure !== undefined && !(isFiniteNumber(pressure) && pressure >= 0)) return 'initialPressurePa must be a finite number >= 0';
   const leakage = cylinder['leakageLpmPerMPa'];
   if (leakage !== undefined && !(isFiniteNumber(leakage) && leakage >= 0)) return 'leakageLpmPerMPa must be a finite number >= 0';
+  const seal = cylinder['pistonSealLeakageLpmPerMPa'];
+  if (seal !== undefined && !(isFiniteNumber(seal) && seal >= 0)) return 'pistonSealLeakageLpmPerMPa must be a finite number >= 0';
+  const check = cylinder['supplyCheckValve'];
+  if (check !== undefined && !(isRecord(check) && isFiniteNumber(check['crackingPressurePa']) && check['crackingPressurePa'] >= 0))
+    return 'supplyCheckValve must be { crackingPressurePa >= 0 }';
+  const pump = cylinder['pumpFlowLimitLpm'];
+  if (pump !== undefined && !isPositive(pump)) return 'pumpFlowLimitLpm must be a finite number > 0';
   const relief = cylinder['reliefValve'];
   if (relief !== undefined && !(isRecord(relief) && isPositive(relief['crackingPressurePa']) && isPositive(relief['flowLpmPerMPa'])))
     return 'reliefValve must be { crackingPressurePa > 0, flowLpmPerMPa > 0 }';
@@ -30,6 +37,10 @@ const optionalProblem: Check = (cylinder) => {
   if (circuit !== undefined && !['meter_in', 'meter_out', 'regenerative'].includes(String(circuit)))
     return "circuit must be 'meter_in', 'meter_out' or 'regenerative'";
   if (circuit === 'regenerative' && cylinder['direction'] !== 'extend') return "circuit 'regenerative' needs direction 'extend'";
+  if (circuit === 'regenerative' && isFiniteNumber(seal) && seal > 0)
+    return "circuit 'regenerative' has no piston seal between two chambers";
+  if (circuit === 'meter_out' && (check !== undefined || pump !== undefined))
+    return "supplyCheckValve and pumpFlowLimitLpm need circuit 'meter_in' or 'regenerative'";
   if (returnVolume !== undefined && !isPositive(returnVolume)) return 'returnDeadVolumeCm3 must be a finite number > 0';
   if (returnVolume === undefined && (circuit === 'meter_out' || circuit === 'regenerative'))
     return `circuit '${circuit}' needs returnDeadVolumeCm3 (a finite number > 0)`;

@@ -64,6 +64,10 @@ export interface HydraulicRunData {
     readonly leakageLossJ: number;
     /** Part of `orificeLossJ` dissipated by the relief valve (0 without one). */
     readonly reliefLossJ: number;
+    /** Piston-seal loss, booked with the orifice loss in the ledger: G (p - p_other)² over the run; only present when the cylinder has `pistonSealLeakageLpmPerMPa` > 0. */
+    readonly sealLossJ?: number;
+    /** Part of `orificeLossJ`: the pump's surplus flow over its relief, only present when the cylinder has `pumpFlowLimitLpm`. */
+    readonly pumpReliefLossJ?: number;
   } | null;
   readonly cavitatedSteps: number;
   /** Largest void volume left by cavitation over the samples, m³. */
@@ -109,7 +113,12 @@ function energyOf(run: HydraulicRuntime, layout: ActuatorBlock['ledgerLayout'], 
     return recorded === undefined ? null : last(recorded);
   };
   const [supplyJ, orificeLossJ, compressionJ] = [total('hydraulic_input'), total('orifice_loss'), total('fluid_compression')];
-  const [leakageLossJ, reliefLossJ] = [HYD_AUX.leakageLossJ, HYD_AUX.reliefLossJ].map((offset) => trace.aux?.[run.base + offset]);
+  const [leakageLossJ, reliefLossJ, sealLossJ, pumpReliefLossJ] = [
+    HYD_AUX.leakageLossJ,
+    HYD_AUX.reliefLossJ,
+    HYD_AUX.sealLossJ,
+    HYD_AUX.pumpReliefLossJ,
+  ].map((offset) => trace.aux?.[run.base + offset]);
   return supplyJ === null || orificeLossJ === null || compressionJ === null || leakageLossJ === undefined || reliefLossJ === undefined
     ? null
     : {
@@ -119,6 +128,8 @@ function energyOf(run: HydraulicRuntime, layout: ActuatorBlock['ledgerLayout'], 
         pistonWorkJ: supplyJ - orificeLossJ - compressionJ,
         leakageLossJ: last(leakageLossJ),
         reliefLossJ: last(reliefLossJ),
+        ...(run.sealM3sPerPa > 0 && sealLossJ !== undefined ? { sealLossJ: last(sealLossJ) } : {}),
+        ...(run.pumpMaxM3s !== null && pumpReliefLossJ !== undefined ? { pumpReliefLossJ: last(pumpReliefLossJ) } : {}),
       };
 }
 

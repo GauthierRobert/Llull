@@ -43,7 +43,7 @@ const describeValve = (valve: HydraulicValve): string =>
  * @affects adds 1 hydraulic cylinder to doc.dynamics.hydraulicCylinders (affected: [cylinderId])
  * @invariant joint exists and is prismatic; 0 < rodDiameterMm < boreMm; 0 <= initialExtensionMm <= strokeMm; every area, pressure, density, bulk modulus and volume > 0; Cd in (0, 1];
  *   exactly one of valveProfile (an `opening` profile) and opening; per circuit: meter_in = the chamber the supply feeds is the cap (extend) or the annulus (retract), the other chamber is at tank pressure; meter_out = returnDeadVolumeCm3 > 0, the supply feeds that chamber directly and the valve is on the other chamber's return to tank; regenerative = direction extend and returnDeadVolumeCm3 > 0, the annulus is joined to the cap side
- * @failure unknown / non-prismatic joint (HYD_JOINT_INVALID), circuit regenerative with direction retract, or meter_out / regenerative without returnDeadVolumeCm3 (HYD_MODE_INVALID), rod not smaller than the bore or extension outside the stroke (HYD_GEOMETRY_INVALID), both or neither valve, unknown profile or one that is not an
+ * @failure unknown / non-prismatic joint (HYD_JOINT_INVALID), circuit regenerative with direction retract, meter_out / regenerative without returnDeadVolumeCm3, a piston seal on regenerative, or a check valve / pump limit on meter_out (HYD_MODE_INVALID), rod not smaller than the bore or extension outside the stroke (HYD_GEOMETRY_INVALID), both or neither valve, unknown profile or one that is not an
  *   opening profile (HYD_PROFILE_INVALID), taken id -> no-op
  */
 export const addHydraulicCylinder = defineCommand({
@@ -53,7 +53,7 @@ export const addHydraulicCylinder = defineCommand({
     'METER_IN (default): the supply (constant gauge pressure `supplyPressurePa`) feeds ONE chamber through the valve orifice: the cap chamber when `direction` is "extend" (area = bore), the annulus when "retract" (area = bore minus rod); the other chamber is open to tank (gauge 0), no relief valve unless `reliefValve` is given, no leakage unless `leakageLpmPerMPa` is given; the bulk modulus is constant (entrained air is ignored). ' +
     'Chamber law (compressible, implicit midpoint step): dp/dt = (bulkModulusPa / V) (Q - Q_leak - Q_relief - dV/dt), Q_leak = leakage x p (0 by default), Q_relief = slope x max(0, p - cracking pressure) (0 by default), V = the volume of the stepped chamber (meter_in: deadVolumeCm3 + driven area x travel of the driven chamber; meter_out: returnDeadVolumeCm3 + outlet area x travel of the outlet chamber; regenerative: deadVolumeCm3 + returnDeadVolumeCm3 + cap area x travel + annulus area x (stroke - travel), dV/dt = rod area x speed), Q = opening x Cd x orificeAreaMm2 x sqrt(2 |supply - p| / density) in the direction of the pressure difference (back to the supply for an overrunning load); ' +
     'force on the piston = driven area x p, along the extension direction for "extend" and against it for "retract". The pressure never falls below tank: a pull faster than the valve feeds opens a void that the valve refills at tank pressure (HYD_CAVITATION warns, mass is conserved) and rises to the supply at most unless the load overruns (HYD_OVERPRESSURE). ' +
-    '`leakageLpmPerMPa` (optional, >= 0) is the laminar leakage of the driven chamber to tank in L/min per MPa of gauge pressure (meter_in: piston seal leakage to the other chamber, which is at tank pressure, or external leakage; meter_out and regenerative: the leakage and the relief valve belong to the stepped chamber (the outlet or the joined chamber) and go to tank; piston-seal leakage between the chambers is not modelled there): Q_leak = leakage x p; the loss leakage x p² is booked in the ledger entry orifice_loss and reported as data.hydraulics[id].energy.leakageLossJ. ' +
+    '`leakageLpmPerMPa` (optional, >= 0) is the laminar leakage of the driven chamber to tank in L/min per MPa of gauge pressure (meter_in: piston seal leakage to the other chamber, which is at tank pressure, or external leakage; meter_out and regenerative: the leakage and the relief valve belong to the stepped chamber (the outlet or the joined chamber) and go to tank; piston-seal leakage between the chambers is `pistonSealLeakageLpmPerMPa`): Q_leak = leakage x p; the loss leakage x p² is booked in the ledger entry orifice_loss and reported as data.hydraulics[id].energy.leakageLossJ. ' +
     '`circuit` "meter_in" (default) puts the valve between the supply and the feeding chamber; "meter_out" connects the supply to the feeding chamber directly (it stays at `supplyPressurePa`) and puts the valve on the RETURN line of the other chamber (the annulus when extending, the cap when retracting), which discharges to tank through it: the outlet chamber pressure p (the simulated state; `initialPressurePa`, leakage and `reliefValve` belong to it) is set by the load, F = supply x A_in - p x A_out along the extension, so an overrunning load raises p and the valve holds it where meter-in would cavitate (data.hydraulics[id].circuit names it; pressure / flow / void series are those of the outlet chamber). `circuit` "regenerative" (direction "extend" only, else HYD_MODE_INVALID) routes the annulus to the cap side: one pressure p in both chambers, fed through the valve, F = p x (cap - annulus area) = p x rod area and the extension speed Q / rod area (faster than meter-in by cap area / rod area at the same flow, but needing ps >= F / rod area; the chamber volume is cap + annulus, `returnDeadVolumeCm3` is the annulus volume at full extension). `returnDeadVolumeCm3` is REQUIRED for meter_out and regenerative (no default; HYD_MODE_INVALID without it): the volume of the opposite chamber (the outlet chamber for meter_out, the annulus at full extension for regenerative) at the stroke end where it is smallest; the step limit uses it. ' +
     '`reliefValve` (optional) is a relief valve of the driven chamber to tank: closed below `crackingPressurePa`, above it a linear flow `flowLpmPerMPa` (L/min per MPa) x (p - cracking pressure); it holds the chamber near the cracking pressure when an overrunning or blocked load pushes it up (the HYD_OVERPRESSURE warning then names it); the loss p x Q_relief is booked in orifice_loss and reported as energy.reliefLossJ. ' +
     'The valve opening (0 closed .. 1 the full `orificeAreaMm2`) is a constant `opening` or a stored profile `valveProfile` (add_motion_profile quantity "opening", unit fraction or %, evaluated at the step midpoint); change it later with set_hydraulic_valve. ' +
@@ -61,7 +61,7 @@ export const addHydraulicCylinder = defineCommand({
     '`initialExtensionMm` places the piston in its stroke at t = 0 and `extendsAlong` says whether the rod extends along the joint axis ("positive") or against it; `initialPressurePa` (default tank, 0) sets the chamber pressure at t = 0 (give the load pressure to start in equilibrium under a held load). ' +
     'Give `source` (where the oil / orifice data come from; without one results are flagged HYD_PARAM_UNSOURCED). The cylinder has no end stops: a stroke overrun warns HYD_STROKE_EXCEEDED, so add stops with set_joint_physics. ' +
     'simulate_motion then reports data.hydraulics[id] (peaks, finals, the chamber natural frequency, supply / orifice / compression / piston-work energy, with detail "drives" the pressure, flow, force, speed and power series) and the energy ledger entries hydraulic_input, orifice_loss and fluid_compression. ' +
-    'The step must satisfy omega x dt <= 0.1 with omega = sqrt(bulkModulus x area² / (volume x mass)) on the carried mass, with area / volume = meter_in: driven area / deadVolumeCm3; meter_out: outlet area / returnDeadVolumeCm3; regenerative: rod area / (deadVolumeCm3 + returnDeadVolumeCm3 + annulus area x stroke); a coarser step is refused with DRV_STEP_TOO_COARSE and the automatic step halves on it (a step given explicitly is not changed). Not modelled: a check valve at the supply (an overrunning load drives oil back to the supply in meter_in and meter_out), the compressibility of the directly supplied chamber and a pump flow limit in meter_out, and end-of-stroke cushions. Lengths mm, areas mm², volumes cm³, pressures Pa (1 MPa = 1e6). Returns the cylinder id in affected[0].',
+    'The step must satisfy omega x dt <= 0.1 with omega = sqrt(bulkModulus x area² / (volume x mass)) on the carried mass, with area / volume = meter_in: driven area / deadVolumeCm3; meter_out: outlet area / returnDeadVolumeCm3; regenerative: rod area / (deadVolumeCm3 + returnDeadVolumeCm3 + annulus area x stroke); a coarser step is refused with DRV_STEP_TOO_COARSE and the automatic step halves on it (a step given explicitly is not changed). `supplyCheckValve` stops an overrunning load driving oil back to the supply (meter_in / regenerative); `pumpFlowLimitLpm` saturates the supply flow (meter_in / regenerative); `pistonSealLeakageLpmPerMPa` leaks across the piston (meter_out: from the supply side). Not modelled: a check valve in meter_out, the compressibility of the directly supplied chamber and a pump flow limit in meter_out, and end-of-stroke cushions. Lengths mm, areas mm², volumes cm³, pressures Pa (1 MPa = 1e6). Returns the cylinder id in affected[0].',
   params: z.object({
     joint: z.string().describe('Id of the prismatic dynamics joint the piston rod moves along.'),
     boreMm: z.number().positive().describe('Cylinder bore diameter, mm.'),
@@ -118,6 +118,33 @@ export const addHydraulicCylinder = defineCommand({
       })
       .optional()
       .describe('Relief valve of the driven chamber to tank: flow = flowLpmPerMPa x max(0, p - crackingPressurePa). Default none.'),
+    pistonSealLeakageLpmPerMPa: z
+      .number()
+      .min(0)
+      .optional()
+      .describe(
+        'Laminar piston-seal leakage between the two chambers, L/min per MPa of the pressure DIFFERENCE: Q = G (p_chamber - p_other). meter_in: the other chamber is at tank (the same law as leakageLpmPerMPa, booked apart); meter_out: the other chamber is the feeding side at the supply pressure, so a blocked cylinder creeps back. Refused (HYD_MODE_INVALID) with circuit regenerative when > 0. Default 0.',
+      ),
+    supplyCheckValve: z
+      .object({
+        crackingPressurePa: z
+          .number()
+          .min(0)
+          .describe(
+            'Pressure the check takes while it passes flow, Pa (0 = ideal diode). It opens when supply minus chamber pressure exceeds it.',
+          ),
+      })
+      .optional()
+      .describe(
+        'Check valve at the supply (circuit meter_in or regenerative only, else HYD_MODE_INVALID): oil flows into the cylinder only, so an overrunning load cannot push oil back to the supply and the cylinder holds apart from leakage. Default none.',
+      ),
+    pumpFlowLimitLpm: z
+      .number()
+      .positive()
+      .optional()
+      .describe(
+        'Pump flow limit, L/min (circuit meter_in or regenerative only, else HYD_MODE_INVALID): a fixed-displacement pump with a relief at supplyPressurePa. The flow into the cylinder is min(valve flow, limit); the surplus goes over the pump relief (energy.pumpReliefLossJ). Default none (unlimited supply).',
+      ),
     circuit: z
       .enum(['meter_in', 'meter_out', 'regenerative'])
       .optional()
@@ -178,6 +205,22 @@ export const addHydraulicCylinder = defineCommand({
         `circuit '${params.circuit}' needs returnDeadVolumeCm3`,
         REMEDY['HYD_RETURN_VOLUME_MISSING'] ?? '',
       );
+    if (params.circuit === 'regenerative' && params.pistonSealLeakageLpmPerMPa !== undefined && params.pistonSealLeakageLpmPerMPa > 0)
+      return codedRejection(
+        doc,
+        NAME,
+        'HYD_MODE_INVALID',
+        'a regenerative circuit has one joined chamber: there is no piston seal between two',
+        REMEDY['HYD_MODE_INVALID'] ?? '',
+      );
+    if (params.circuit === 'meter_out' && (params.supplyCheckValve !== undefined || params.pumpFlowLimitLpm !== undefined))
+      return codedRejection(
+        doc,
+        NAME,
+        'HYD_MODE_INVALID',
+        'supplyCheckValve and pumpFlowLimitLpm act on the valve flow into the stepped chamber: use circuit meter_in or regenerative',
+        REMEDY['HYD_MODE_INVALID'] ?? '',
+      );
     const valve = valveOf(dynamics, params);
     if (typeof valve === 'string') return codedRejection(doc, NAME, 'HYD_PROFILE_INVALID', valve, REMEDY['HYD_PROFILE_INVALID'] ?? '');
     const id = idOrNext(params.id, 'hyd');
@@ -201,6 +244,9 @@ export const addHydraulicCylinder = defineCommand({
       ...(params.initialPressurePa === undefined ? {} : { initialPressurePa: params.initialPressurePa }),
       ...(params.leakageLpmPerMPa === undefined ? {} : { leakageLpmPerMPa: params.leakageLpmPerMPa }),
       ...(params.reliefValve === undefined ? {} : { reliefValve: params.reliefValve }),
+      ...(params.pistonSealLeakageLpmPerMPa === undefined ? {} : { pistonSealLeakageLpmPerMPa: params.pistonSealLeakageLpmPerMPa }),
+      ...(params.supplyCheckValve === undefined ? {} : { supplyCheckValve: params.supplyCheckValve }),
+      ...(params.pumpFlowLimitLpm === undefined ? {} : { pumpFlowLimitLpm: params.pumpFlowLimitLpm }),
       ...(params.circuit === undefined ? {} : { circuit: params.circuit }),
       ...(params.returnDeadVolumeCm3 === undefined ? {} : { returnDeadVolumeCm3: params.returnDeadVolumeCm3 }),
       ...(params.source === undefined ? {} : { source: toSource(params.source) }),

@@ -29,10 +29,15 @@ export const HYD_AUX = {
   leakageLossJ: 13,
   reliefFlow: 14,
   reliefLossJ: 15,
+  sealFlow: 16,
+  sealLossJ: 17,
+  pumpReliefLossJ: 18,
 } as const;
-const HYD_AUX_SIZE = 16;
+const HYD_AUX_SIZE = 19;
 /** L/min per MPa to m³/s per Pa. */
 const LPM_PER_MPA = 1e-3 / 60 / 1e6;
+/** L/min to m³/s. */
+const LPM = 1e-3 / 60;
 /** Ledger entries per cylinder: supply energy in, orifice loss, compression (stored). */
 const LEDGER_PER_CYLINDER = 3;
 
@@ -62,6 +67,12 @@ export interface HydraulicRuntime extends CircuitShape {
   readonly leakM3sPerPa: number;
   /** Relief valve of the driven chamber in SI (m³/s per Pa above the cracking pressure), or null. */
   readonly relief: { readonly crackingPa: number; readonly m3sPerPa: number } | null;
+  /** Piston-seal conductance to the opposite chamber, m³/s per Pa (0 = none). */
+  readonly sealM3sPerPa: number;
+  /** Cracking pressure of the check valve at the supply, Pa, or null. */
+  readonly checkCrackingPa: number | null;
+  /** Pump flow limit, m³/s, or null. */
+  readonly pumpMaxM3s: number | null;
   /** Rod extension per unit of the engine's joint coordinate: +1 / -1. */
   readonly extensionSign: number;
   readonly valve:
@@ -133,6 +144,17 @@ function runtimeOf(
   const outletAreaM2 = cylinder.direction === 'extend' ? capAreaM2 - circleArea(cylinder.rodDiameterMm / 1000) : capAreaM2;
   if (cylinder.returnDeadVolumeCm3 === undefined && cylinder.circuit !== undefined && cylinder.circuit !== 'meter_in')
     return refusal('HYD_MODE_INVALID', `hydraulic cylinder '${cylinder.id}': circuit '${cylinder.circuit}' needs returnDeadVolumeCm3`);
+  const seal = cylinder.pistonSealLeakageLpmPerMPa;
+  if (cylinder.circuit === 'regenerative' && seal !== undefined && seal > 0)
+    return refusal(
+      'HYD_MODE_INVALID',
+      `hydraulic cylinder '${cylinder.id}': a regenerative circuit has one joined chamber, there is no piston seal between two`,
+    );
+  if (cylinder.circuit === 'meter_out' && (cylinder.supplyCheckValve !== undefined || cylinder.pumpFlowLimitLpm !== undefined))
+    return refusal(
+      'HYD_MODE_INVALID',
+      `hydraulic cylinder '${cylinder.id}': supplyCheckValve and pumpFlowLimitLpm act on the valve flow into the stepped chamber; meter_out feeds its chamber directly (not modelled)`,
+    );
   // meter_in never reads it: NaN would show a use
   const returnDeadVolumeM3 = (cylinder.returnDeadVolumeCm3 === undefined ? Number.NaN : cylinder.returnDeadVolumeCm3) * 1e-6;
   const [steppedAreaM2, steppedVolumeM3] = steppedChamber(cylinder, {
@@ -159,6 +181,9 @@ function runtimeOf(
     outletAreaM2,
     returnDeadVolumeM3,
     leakM3sPerPa: cylinder.leakageLpmPerMPa === undefined ? 0 : cylinder.leakageLpmPerMPa * LPM_PER_MPA,
+    sealM3sPerPa: seal === undefined ? 0 : seal * LPM_PER_MPA,
+    checkCrackingPa: cylinder.supplyCheckValve === undefined ? null : cylinder.supplyCheckValve.crackingPressurePa,
+    pumpMaxM3s: cylinder.pumpFlowLimitLpm === undefined ? null : cylinder.pumpFlowLimitLpm * LPM,
     relief:
       cylinder.reliefValve === undefined
         ? null
@@ -230,6 +255,11 @@ export function buildHydraulics(dynamics: DynamicsModel, context: HydraulicConte
           dt,
           leakM3sPerPa: run.leakM3sPerPa,
           ...(run.relief === null ? {} : { relief: run.relief }),
+          ...(run.sealM3sPerPa > 0
+            ? { seal: { m3sPerPa: run.sealM3sPerPa, otherPressurePa: cylinder.circuit === 'meter_out' ? cylinder.supplyPressurePa : 0 } }
+            : {}),
+          ...(run.checkCrackingPa === null ? {} : { checkCrackingPa: run.checkCrackingPa }),
+          ...(run.pumpMaxM3s === null ? {} : { pumpMaxM3s: run.pumpMaxM3s }),
         });
         const force = geometry.forceBaseN + geometry.forceGainM2 * step.midPressurePa;
         const supplyJ = step.supplyJ + cylinder.supplyPressurePa * geometry.directSupplyFlowM3s * dt;
@@ -239,11 +269,14 @@ export function buildHydraulics(dynamics: DynamicsModel, context: HydraulicConte
         aux[at + HYD_AUX.flow] = step.flowM3s;
         aux[at + HYD_AUX.force] = force;
         aux[at + HYD_AUX.supplyPower] = supplyJ / dt;
-        aux[at + HYD_AUX.lossPower] = (step.orificeLossJ + step.leakageLossJ + step.reliefLossJ) / dt;
+        aux[at + HYD_AUX.lossPower] = (step.orificeLossJ + step.leakageLossJ + step.reliefLossJ + step.sealLossJ) / dt;
         aux[at + HYD_AUX.leakFlow] = step.leakFlowM3s;
         aux[at + HYD_AUX.leakageLossJ] = elementAt(aux, at + HYD_AUX.leakageLossJ) + step.leakageLossJ;
         aux[at + HYD_AUX.reliefFlow] = step.reliefFlowM3s;
         aux[at + HYD_AUX.reliefLossJ] = elementAt(aux, at + HYD_AUX.reliefLossJ) + step.reliefLossJ;
+        aux[at + HYD_AUX.sealFlow] = step.sealFlowM3s;
+        aux[at + HYD_AUX.sealLossJ] = elementAt(aux, at + HYD_AUX.sealLossJ) + step.sealLossJ;
+        aux[at + HYD_AUX.pumpReliefLossJ] = elementAt(aux, at + HYD_AUX.pumpReliefLossJ) + step.pumpReliefLossJ;
         aux[at + HYD_AUX.volume] = volume;
         aux[at + HYD_AUX.opening] = opening;
         aux[at + HYD_AUX.extension] = extension;
@@ -253,7 +286,7 @@ export function buildHydraulics(dynamics: DynamicsModel, context: HydraulicConte
         aux[at + HYD_AUX.void] = step.voidM3;
         aux[at + HYD_AUX.maxPressure] = Math.max(elementAt(aux, at + HYD_AUX.maxPressure), step.pressurePa);
         ledger[i * LEDGER_PER_CYLINDER] = supplyJ;
-        ledger[i * LEDGER_PER_CYLINDER + 1] = step.orificeLossJ + step.leakageLossJ + step.reliefLossJ;
+        ledger[i * LEDGER_PER_CYLINDER + 1] = step.orificeLossJ + step.leakageLossJ + step.reliefLossJ + step.sealLossJ;
         ledger[i * LEDGER_PER_CYLINDER + 2] = step.compressionJ;
       });
       return { aux, jointForces, bodyForces: [], ledger };

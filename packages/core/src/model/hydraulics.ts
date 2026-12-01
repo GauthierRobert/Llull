@@ -17,6 +17,12 @@ interface HydraulicRelief {
   readonly flowLpmPerMPa: number;
 }
 
+/** Check valve in series with the valve at the supply: oil flows into the cylinder only, from a supply pressure above the chamber pressure by `crackingPressurePa`. */
+interface HydraulicSupplyCheck {
+  /** Pressure drop the check takes while it passes flow, Pa (>= 0). */
+  readonly crackingPressurePa: number;
+}
+
 export interface HydraulicCylinder {
   readonly id: string;
   /** Prismatic dynamics joint the piston moves along. */
@@ -49,6 +55,15 @@ export interface HydraulicCylinder {
    * Q_leak = C_leak p (absent = 0, no leakage). The loss C_leak p² is booked in the ledger.
    */
   readonly leakageLpmPerMPa?: number;
+  /**
+   * Laminar piston-seal leakage between the two chambers, L/min per MPa of the pressure difference: Q = G (p_chamber - p_other). meter_in: the other chamber is at tank
+   * (the same law as `leakageLpmPerMPa`, booked apart); meter_out: the other chamber is the supply side, at `supplyPressurePa`. Not for 'regenerative' (one joined chamber). Absent = 0.
+   */
+  readonly pistonSealLeakageLpmPerMPa?: number;
+  /** Check valve at the supply (meter_in / regenerative only): no oil flows from the cylinder back to the supply (absent = an overrunning load drives oil back through the valve). */
+  readonly supplyCheckValve?: HydraulicSupplyCheck;
+  /** Pump flow limit, L/min (> 0; meter_in / regenerative only): a fixed-displacement pump with a relief at `supplyPressurePa`, so the flow into the cylinder is at most this (absent = unlimited supply). */
+  readonly pumpFlowLimitLpm?: number;
   /** Relief valve of the driven chamber to tank (absent = none: the pressure is limited by the supply and the load only). */
   readonly reliefValve?: HydraulicRelief;
   /**
