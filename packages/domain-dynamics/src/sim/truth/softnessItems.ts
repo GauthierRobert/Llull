@@ -1,7 +1,8 @@
 /**
  * Softness of the constraint model in check_motion_truth (PHY-23 TR-DRV-23 (c)): how far an end stop or a backlash row gave way against its travel / gap, and
  * whether the inertia its stiffness and damping were scaled to (static in the configuration, spec 13.15 item 4) can differ from the one the run met.
- * DRV-M2 leftover, decision (spec 13.18): the per-step solref rewrite for a configuration-dependent J_eff is NOT built; this check flags the variation instead.
+ * A stop or backlash with `inertia` / `backlashInertia` "per_step" (spec 13.45, 13.48) is re-measured by the engine every step; every other one keeps the start-pose
+ * inertia (spec 13.18) and this check flags the variation instead.
  */
 
 import type { CheckThreshold } from '@core/model/checkResult';
@@ -110,6 +111,8 @@ function stopJoints(dynamics: DynamicsModel, key: string): string[] {
  * DRV_STOP_INERTIA_VARIES: a stop or backlash row whose joint carries other moving joints (or sits in a closed loop) was damped for the inertia at the start
  * configuration; when the joints below it moved during the run the effective inertia was different and the stop's peak force and restitution are approximate.
  * An item per such row: `warn` when a joint below it travelled more than 0.5 deg / 1 mm, `pass` when it stayed put. No item for a stop that carries nothing.
+ * A per-step row is not flagged for variation: `pass` when the engine measured it, `pass` noting the start-pose inertia when it was never in reach, `warn` when
+ * some measurements were raised to the floor 100 · stiffness · timestep² (`stopInertia[key].clampedSteps`).
  */
 export function inertiaVariationItems(run: RunData, dynamics: DynamicsModel, topology: Topology): ReviewItem[] {
   return Object.keys(run.stops ?? {}).flatMap((key): ReviewItem[] => {
@@ -122,7 +125,10 @@ export function inertiaVariationItems(run: RunData, dynamics: DynamicsModel, top
       return [
         clamped === 0
           ? reviewItem('dynamics', 'DRV_STOP_INERTIA_VARIES', 'pass', [key], 'None.', {
-              note: `stop '${key}' per_step: re-measured each step`,
+              note:
+                stats === undefined || stats.steps === 0
+                  ? `stop '${key}' per_step: never in reach, start-pose inertia used`
+                  : `stop '${key}' per_step: re-measured each step`,
             })
           : reviewItem(
               'dynamics',
