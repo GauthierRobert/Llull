@@ -1,6 +1,6 @@
 # Gap 12 S3P — Smart 3D capability parity: technical specification
 
-Gap id: **S3P** · Status: specification (no implementation) · Written 2026-11-30 · Companions:
+Gap id: **S3P** · Status: S3P-M1..M3 built 2026-12-01 (§13), M4..M11 specification · Written 2026-11-30 · Companions:
 [FUNCTIONAL_SPEC.md](FUNCTIONAL_SPEC.md) (`FR-S3P-nn`) · [GAP_ANALYSIS.md](GAP_ANALYSIS.md) · [PARITY_MATRIX.md](PARITY_MATRIX.md) ·
 [validation/README.md](validation/README.md) (`VC-S3P-nn`).
 
@@ -397,3 +397,43 @@ checked and committed by a TS command).
 [../02-spec-driven-routing/TECHNICAL_SPEC.md](../02-spec-driven-routing/TECHNICAL_SPEC.md) (routing kernel) ·
 [../09-plant-visualization-review/TECHNICAL_SPEC.md](../09-plant-visualization-review/TECHNICAL_SPEC.md) (BVH, review) ·
 [../11-smart3d-interop/TECHNICAL_SPEC.md](../11-smart3d-interop/TECHNICAL_SPEC.md) (file routes).
+
+## 13. As built (S3P-M1..M3, 2026-12-01)
+
+Parity score 54 % → 63 % (PARITY_MATRIX.md). Every command lives in a plugin of `packages/domain-aec/src/systems/` (slice `doc.systems`, one optional sub-record per
+area, SYS-2); **no core change**: SYS1 O1 was not needed for these milestones (the lock guard uses `CadPlugin.guards`, the To Do providers are a registry inside
+domain-aec, the local check is the interference plugin's `DocumentExtension.reconcile`). Moving them to core extension points stays the SVC-M0 decision.
+
+| Milestone | Plugin (toolset), folder | Commands | Validation |
+| --------- | ------------------------ | -------- | ---------- |
+| S3P-M1 | `coordination` (`coordination`), `systems/coordination/` | `set_object_status`, `todo_list`, `check_integrity`, `repair_integrity`; lock guard `S3P_OBJECT_LOCKED` | SC-S3P-07 (`scS3p07StatusTodo.test.ts`), VC-S3P-24..26 (`tests/unit/systems/coordination/`) |
+| S3P-M1 | plant data reports | F-01 (line list lists every pipeline), F-02 (nozzle schedule names the line routed from a nozzle) | SC-S3P-11 rows are claims now; S3P-DRW-10 full |
+| S3P-M2 | `interference` (`review`), `systems/interference/` | `set_interference_aspects`, `run_interference_check`, `set_interference_status`; local check (opt-in `localCheck`) | SC-S3P-08 (`scS3p08Interference.test.ts`), VC-S3P-28..30 (`tests/unit/systems/interference/`) |
+| S3P-M3 | `electrical` (`electrical`), `systems/electrical/` + kernel `systems/shared/linearRoute.ts` | see [systems 02 ELC §10](../../systems/02-electrical/TECHNICAL_SPEC.md) | SC-S3P-02 (`scS3p02Raceway.test.ts`), VC-S3P-06..09 (`tests/unit/systems/electrical/`) |
+
+Decisions and deviations:
+
+- **Codes.** M1 / M2 keep the S3P codes of their plans (`S3P_STATUS_ROLE`, `S3P_STATUS_TRANSITION`, `S3P_STATUS_REASON`, `S3P_OBJECT_UNKNOWN`, `S3P_OBJECT_AMBIGUOUS`,
+  `S3P_OBJECT_LOCKED`, `INT_*`, `ICK_*`); M3 uses the generic `ELC_*` codes of pack 02, which supersede the `RWY_*` sketch of §6 (plan SC-S3P-02 updated). The ISO 19650
+  states / suitability codes of FR-SVC-23 are a later generalisation (SVC-M2).
+- **Object status** (§3 `ObjectStatus`): transitions working → in_review | approved; in_review → working | rejected | approved; rejected → working | in_review;
+  approved → working; setting or leaving `approved` is reviewer-only. Objects: plant tag / plant object id, entity id, building element, routed line, tie-in, inline
+  component, P&ID item; a batch is all-or-nothing. The record's `step` is the history step key (stable under replay). The guard refuses a command that changes or removes
+  the records of a non-working object (reference check, value check only when a reference changed); exempt: `set_object_status`, whole-document replacements, replay.
+- **To Do List** (TR-S3P-10): providers wrap `check_piping`, `check_equipment`, `check_plant_data`, `check_pid` / `check_pid_3d` (only with a P&ID), `check_access`
+  (only with access elements), `check_electrical` (only with electrical data), the integrity check and the interference records (open, not accepted: `ICK_SEVERE` /
+  `ICK_CLEARANCE` / `ICK_OPTIONAL`). Not wrapped: library-data checks (`check_pipe_spec`, `check_piping_catalog`), table-only checks (supports, markers, drainage,
+  steel design), checks that need inputs the list cannot choose (grating, reachability, stress, nozzle loads, IFC requirements, S3D export), `check_isometric`.
+- **Integrity** (TR-S3P-11): `INT_DANGLING_PORT`, `INT_DANGLING_HOST`, `INT_ORPHAN_TAG` (plant object whose model object is gone), `INT_DUPLICATE_TAG`, `INT_REPLAY_DIFF`
+  (`replay: true`); repair actions `clear_run_end_ref`, `relink_plant_object`, `remove_plant_object`, `clear_line_link`, `clear_support_member`,
+  `remove_building_element`, `remove_status` (dry run by default). Spaces, drawings and work packages join when they exist.
+- **Interference** (TR-S3P-14, §5.4): record id = key `<lowId>|<highId>|<aspectA>/<aspectB>`; aspects map the clash bodies (hard = physical, insulation envelope =
+  insulation, equipment / bundle-pull / operator zones = maintenance; no operational bodies yet); clearance = separating-axis lower bound of the gap between two
+  oriented boxes of the class pair; found again after resolved → new. Plan SC-S3P-08 geometry corrected so the scene realises its description (pump clearance 500,
+  near member at y = 450, tray inside the zone). Local check: changed building elements and plant pipe runs (reference diff) against their neighbours; it
+  writes `new` records and appends a summary note (`local interference check: N new (…)`) — a reconcile hook cannot set `data`, so TR-S3P-14's
+  `data.interference` is read as `todo_list { disciplines: ['interference'] }`; electrical bodies, access parts outside building elements, penetrations and
+  instance arrays are left to the full run, and the local check never resolves a record.
+- **Raceway / kernel**: see systems 02 ELC §10. Not built in M3: pulling, span load, sizing, Ex, distance separation rules, cable markers, `via` constraints,
+  `plant_report` / colour-rule reach of the new kinds (VC-S3P-42 with SC-S3P-12).
+

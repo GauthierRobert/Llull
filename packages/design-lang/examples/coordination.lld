@@ -1,0 +1,9 @@
+# Model coordination (S3P-M1): a reviewer approves pump P-101 (locked against edits); the To Do List aggregates every check (one row: the pump
+# is not a classified plant object yet, DAT_UNCLASSIFIED_ELEMENT from check_plant_data); integrity is clean, also against a replay of the history
+design coordination units=mm
+add_equipment pump name="Centrifugal pump" mark="P-101" location=[0,-300] size=[1200,600,800] weight=650
+set_object_status approve objectIds=["P-101"] state="approved" reason="pump GA issued" role="reviewer"
+check todo_list path=total expect == 1
+check todo_list path=counts.byProvider.check_plant_data expect == 1
+check check_integrity path=total expect == 0
+check check_integrity replay=true path=total expect == 0

@@ -9,6 +9,8 @@ import { execute } from '@core/commands/registry';
 import { defaultContext } from '@core/commands/context';
 import { setSignaturePort } from '@core/commands/signaturePort';
 import type { ExecutionContext } from '@core/commands/types';
+import { scene as interferenceScene } from '../unit/systems/interference/fixtures';
+import { cableParams as electricalCableParams, routedDoc as electricalRoutedDoc } from '../unit/systems/electrical/fixtures';
 import { FEED_PUMP, runSteps } from '../unit/plant/pid/authoringFixtures';
 import { runPlan } from '../golden/runPlan';
 import { plans, type GoldenAction } from '../golden/plans';
@@ -16,7 +18,7 @@ import { plmPlans } from '../golden/plmPlans';
 import { implicitPlans } from '../golden/implicitPlans';
 import { blindRunSteps } from '../golden/pipingPlansBlind';
 import { cappedRunSteps } from '../golden/pipingPlansCap';
-import { rteJson } from '../unit/plant/piping/rteFixtures';
+import { routedPumpToVessel, rteJson } from '../unit/plant/piping/rteFixtures';
 import { recordedModel } from '../unit/plant/stress/m3Fixtures';
 import { scene as nozzleScene } from '../unit/plant/stress/nozzleFixtures';
 import { libraryDocument } from '../unit/plant/data/dataFixtures';
@@ -603,6 +605,35 @@ export const SLICE_SEEDS: Readonly<Record<string, PluginSliceSeed>> = {
     },
     query: { name: 'check_s3d_export', params: constant({ routes: ['steel'] }) },
     mutate: { name: 'set_s3d_profile', params: constant({ profile: { naming: { maxNameLength: 24 } } }) },
+  },
+  coordination: {
+    roots: ['systems.coordination'],
+    build: () =>
+      execute(routedPumpToVessel().doc, 'set_object_status', {
+        objectIds: ['V-101'],
+        state: 'approved',
+        role: 'reviewer',
+        reason: 'vessel GA issued',
+      }).document,
+    query: { name: 'check_integrity', params: constant({}) },
+    mutate: { name: 'set_object_status', params: constant({ objectIds: ['P-101'], state: 'in_review', role: 'designer', reason: 'fuzz' }) },
+  },
+  interference: {
+    roots: ['systems.interference'],
+    build: () =>
+      execute(
+        execute(interferenceScene().doc, 'set_interference_aspects', { clearanceMm: { 'equipment/member': 100 } }).document,
+        'run_interference_check',
+        {},
+      ).document,
+    query: { name: 'todo_list', params: constant({ disciplines: ['interference'] }) },
+    mutate: { name: 'set_interference_aspects', params: constant({ clearanceMm: { 'pipe/tray': 40 } }) },
+  },
+  electrical: {
+    roots: ['systems.electrical'],
+    build: electricalRoutedDoc,
+    query: { name: 'check_electrical', params: constant({}) },
+    mutate: { name: 'add_cable', params: constant(electricalCableParams('FUZZ-1', 12, 6)) },
   },
   'piping-fabrication': {
     roots: ['plant.fabrication'],

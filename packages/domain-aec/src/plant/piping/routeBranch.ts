@@ -13,7 +13,7 @@ import { withBranchShifts } from './branchShift';
 import { fittingEnd, type Join } from './connections';
 import { DerivationMemo } from './derivationMemo';
 import { fail, isFailure, type DerivationFailure, type DerivedBranch } from './deriveTypes';
-import { unitVector } from './legs';
+import { unitVector } from '../../systems/shared/linearRoute';
 import { getPiping, runPoints } from './model';
 import { at, joinOf, makeEnv, partOf, type EndSetup, type Env, type Slot } from './routeEnv';
 import { dnAfter, startDn } from './runSizes';

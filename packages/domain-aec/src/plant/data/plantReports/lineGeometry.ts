@@ -67,6 +67,22 @@ export function membersByLine(data: PlantDataModel): ReadonlyMap<string, PlantOb
   return members;
 }
 
+/** Geometry of one line object from the polylines of its own target and of `members` (objects that name it as their line). */
+export function lineGeometryOf(doc: CadDocument, line: PlantObject, members: readonly PlantObject[]): LineGeometry {
+  const lines = [line, ...members].flatMap((object) => polylinesOf(doc, object)).filter((poly) => poly.points.length >= 2);
+  if (lines.length === 0) return NONE;
+  const length = lines.reduce((sum, poly) => sum + routeLength(poly.points), 0);
+  const dn = lines.find((poly) => poly.dn !== undefined)?.dn;
+  return {
+    lengthM: round6(toMetres(doc, length)),
+    straights: lines.reduce((sum, poly) => sum + poly.points.length - 1, 0),
+    bends: lines.reduce((sum, poly) => sum + poly.points.length - 2, 0),
+    start: (lines[0]?.points[0] as Vec3 | undefined) ?? null,
+    end: (lines.at(-1)?.points.at(-1) as Vec3 | undefined) ?? null,
+    dn: dn ?? null,
+  };
+}
+
 /** Geometry of every process line object, by object id. */
 export function lineGeometries(doc: CadDocument): ReadonlyMap<string, LineGeometry> {
   const data = getPlantData(doc);
@@ -74,24 +90,7 @@ export function lineGeometries(doc: CadDocument): ReadonlyMap<string, LineGeomet
   const result = new Map<string, LineGeometry>();
   for (const id of data.objectOrder) {
     const line = data.objects[id];
-    if (line === undefined || !isProcessLine(data, line)) continue;
-    const lines = [line, ...(members.get(line.id) ?? [])]
-      .flatMap((object) => polylinesOf(doc, object))
-      .filter((poly) => poly.points.length >= 2);
-    if (lines.length === 0) {
-      result.set(line.id, NONE);
-      continue;
-    }
-    const length = lines.reduce((sum, poly) => sum + routeLength(poly.points), 0);
-    const dn = lines.find((poly) => poly.dn !== undefined)?.dn;
-    result.set(line.id, {
-      lengthM: round6(toMetres(doc, length)),
-      straights: lines.reduce((sum, poly) => sum + poly.points.length - 1, 0),
-      bends: lines.reduce((sum, poly) => sum + poly.points.length - 2, 0),
-      start: (lines[0]?.points[0] as Vec3 | undefined) ?? null,
-      end: (lines.at(-1)?.points.at(-1) as Vec3 | undefined) ?? null,
-      dn: dn ?? null,
-    });
+    if (line !== undefined && isProcessLine(data, line)) result.set(line.id, lineGeometryOf(doc, line, members.get(line.id) ?? []));
   }
   return result;
 }

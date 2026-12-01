@@ -18,7 +18,7 @@ export interface ExternalBody {
   readonly box: OrientedBox;
   /** Bodies of one group (a run) never clash with each other. */
   readonly group: string;
-  /** Groups and building element ids this body is connected to by design (an attached run, the equipment its nozzle sits on): no clash with them. */
+  /** Groups, building element ids and body ids this body is connected to by design (an attached run, the equipment its nozzle sits on, the one body of another run that it touches at a junction): no clash with them. */
   readonly connectedTo: readonly string[];
   /** Accessory bodies (a valve operator envelope): the id of the part they belong to, so a report can name it. */
   readonly accessoryOf?: string;

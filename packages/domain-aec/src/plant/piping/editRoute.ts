@@ -8,7 +8,7 @@
 import type { Vec3 } from '@core/model/vectors';
 import type { PipeRun, Slope } from '@aec/plant/types';
 import { add3, cross3, dot3, len3, sub3 } from '@lib/vec3';
-import { directionLabel, epsilonFor, unitVector } from './legs';
+import { directionLabel, epsilonFor, unitVector } from '../../systems/shared/linearRoute';
 import { runPoints } from './model';
 import { displaceRun, type LegChange } from './stretch';
 import { walkWithInjection } from './stretchWalk';

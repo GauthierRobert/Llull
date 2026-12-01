@@ -4,6 +4,7 @@ import { fileSlug, getBuilding } from '../model';
 import { globalIdFor } from './ifcSeeds';
 import { type Context, StepWriter, ifcString, placement } from './ifcStep';
 import { type PipingIfc, exportPipingProducts } from './ifcPipingExport';
+import { type ElectricalIfc, exportElectricalProducts } from '../../systems/electrical/exchange/ifcElectrical';
 import { plantIfcView } from '../../plant/data/view';
 import { type IfcOmitted, type IfcScope, omittedMessage, omittedOf, omittedTotal } from './ifcScope';
 import { exportLevels } from './ifcLevels';
@@ -35,6 +36,8 @@ export interface IfcExport {
   readonly elementCount: number;
   /** Pipe products of the spec-driven runs (02 RTE): segments, fittings, valves, ports and systems. */
   readonly piping: Omit<PipingIfc, 'products'>;
+  /** Cable containment and cables (systems 02 ELC): carrier segments, fittings, cable segments, systems and cable-in-carrier connections. */
+  readonly electrical: Omit<ElectricalIfc, 'products'>;
   readonly schema: IfcSchema;
   /** Entity counts of the classes the plant data touches (plant 08 DAT), zeros included. */
   readonly counts: Record<string, number>;
@@ -168,6 +171,8 @@ export function buildIfc(
     );
     productCount += piping.productCount;
   }
+  const electrical = exportElectricalProducts(context, doc, buildingPlacement, buildingRef);
+  productCount += electrical.productCount;
   if (storeys.length > 0) {
     writer.add(`IFCRELAGGREGATES('${context.guid('rel:building-storeys')}',$,$,$,${buildingRef},(${storeys.join(',')}))`);
   }
@@ -183,6 +188,8 @@ export function buildIfc(
   const ifc = recordSink !== undefined ? '' : ifcText(writer, { schema, x3: run.x3, name, timestamp, project });
   const { products, ...pipingSummary } = piping;
   void products;
+  const { products: electricalProducts, ...electricalSummary } = electrical;
+  void electricalProducts;
   return {
     filename: `${name}.ifc`,
     ifc,
@@ -190,6 +197,7 @@ export function buildIfc(
     productCount,
     elementCount: levels.elementCount,
     piping: pipingSummary,
+    electrical: electricalSummary,
     schema,
     counts: entityCounts(context),
     predefinedTypes: predefinedTypeCounts(run),

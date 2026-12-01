@@ -11,7 +11,7 @@ import type { CommandResult, ExecutionContext } from '@core/commands/types';
 import type { CadDocument } from '@core/model/types';
 import type { Vec3 } from '@core/model/vectors';
 import { distance3, normalize3, sub3 } from '@lib/vec3';
-import { directionLabel } from '../../piping/legs';
+import { directionLabel } from '@aec/systems/shared/linearRoute';
 import { placeableType } from '../supports';
 import type { PlannedPort, PlannedRun, RoutePlan } from './plan';
 import { appendAll } from '@lib/appendAll';

@@ -108,3 +108,47 @@ value used.
 | `tests/unit/systems/electrical/contextPlans.test.ts`     | VC-ELC-18, 19              |
 | `tests/unit/systems/electrical/ifc.test.ts`              | VC-ELC-20                  |
 | `tests/unit/systems/genericContexts.test.ts` (**built**) | VC-ELC-21                  |
+
+## 10. As built (gap 12 S3P-M3, ELC-M1 and part of ELC-M2)
+
+Built in `packages/domain-aec/src/systems/electrical/` (toolset `electrical`, slice `doc.systems.electrical`, mm documents only): `import_containment_spec`,
+`approve_containment_spec`, `route_containment` (bends from the spec radius by turn plane, `barriers` + `classes` partitions, `tiers`, start from a point or an
+equipment port), `convert_cable_tray`, `delete_containment_run`, `add_cable`, `import_cable_list` (rows or CSV), `route_cables`, `cable_schedule`,
+`check_electrical`, `electrical_takeoff`; derived bodies per segment and bend (read-only, re-derived on load), `check_clashes` source, IFC export
+(`IfcCableCarrierSegment` / `IfcCableCarrierFitting` BEND / `IfcCableSegment`, one `IfcDistributionSystem` per class, `IfcRelConnectsElements` cable -> carrier).
+The linear-route kernel is `systems/shared/linearRoute.ts`; piping uses its vector core (compass, `epsilonFor`, `unitVector`, `angleBetweenDeg`, `legVector`, collinear merge).
+
+Decisions and deviations from the sketch above:
+
+- Findings built: `ELC_TRAY_FILL`, `ELC_CONDUIT_FILL`, `ELC_BEND_RADIUS`, `ELC_CONDUIT_BENDS`, `ELC_SEPARATION`, `ELC_UNROUTED`, `ELC_ROUTE_BROKEN`, `ELC_SPEC_UNVERIFIED`, `ELC_OPEN_END`.
+  Not built: `ELC_TRUNKING_FACTOR`, pulling, span load, sizing, Ex. Refusals: `ELC_SPEC_INVALID`, `ELC_SPEC_UNKNOWN`, `ELC_NO_FITTING`,
+  `ELC_ROUTE_INVALID`, `ELC_TIERS_UNSUPPORTED`, `ELC_CONVERT_NO_SIZE`, `ELC_CABLE_END_UNKNOWN`, `ELC_CABLE_DATA_MISSING`, `ELC_CABLE_DUPLICATE`, `ELC_UNROUTABLE`,
+  `ELC_UNKNOWN_CABLE`, `ELC_UNITS_UNSUPPORTED`, `ELC_IMPORT_INVALID`.
+- Limits: NEC Ch.9 Table 1 and the 360 degree conduit rule are bundled in `rules/ruleSets.ts` with source and grade (a test equals them to `validation/data/rulesets`);
+  the tray fill limit is the spec's `fillLimit` with `fillLimitSource` (project data): without it the finding is `ELC_SPEC_UNVERIFIED`, a draft spec is `ELC_SPEC_UNVERIFIED` too.
+- Fittings (round 2): the spec lists the fittings it has (`bend`, `reducer` with `reducerLengthMm`, `tee`, `cross`). A leg `widthMm` / `size` changes the section from that leg on and
+  places a reducer at its start. A run end lying inside a straight segment of another run of equal class (`route_containment` `from: { run, at }`, or any end placed there) is a tee, two or
+  more ends at one point a cross, two runs meeting end to end with different widths a reducer; a missing fitting is `ELC_NO_FITTING` (refused at route time, a finding afterwards).
+  Tees and crosses have no mesh of their own (the host and branch bodies meet); they are counted in `electrical_takeoff` and exported as `IfcCableCarrierFitting` TEE / CROSS / REDUCER.
+- Runs meeting end to end are classified by count and angle at the point (equal class, unpartitioned, same family): two collinear ends are a plain joint (a reducer when the sections differ),
+  three ends with a collinear pair a tee, four ends in two collinear pairs a cross; a through pair with different sections also gets a reducer. Any other meeting (an angle, parallel ends, more than four)
+  is `ELC_NO_FITTING`: a run turns only inside itself, where the spec bend is placed (decision: no bend junction between two runs). Refused at route time, a finding afterwards.
+- A run end that lands on a bend corner (interior vertex) of another run is an `angle` too; interior corner nodes are run-scoped in the graph, so nothing joins there by accident.
+- A run is continued with `route_containment` `from: { run, end: 'start' | 'end' }` (legs appended, the turn gets a spec bend inside that run; same specId / type; the run keeps its id, paths through it are kept,
+  their edge ids renumbered when legs are added at the start). `convert_cable_tray` chains legacy trays that meet two at a time (same width, height, class) into one run, collinear legs merged.
+- `check_clashes`: only the bodies that touch at a junction or joint are exempt from each other (the host segment holding the tee / cross and the first / last body of each branch; the bodies around a corner an end lands on);
+  a branch that later crosses its host is a clash. The converted run is exempt from its legacy tray. `ExternalBody.connectedTo` may now list body ids (clashPlant).
+- The memoised run geometry is deep-frozen.
+- `ELC_CONDUIT_BENDS` sums the bends between pull points: runs joined end to end are walked together (bends of each run plus the change of direction at each joint); a pull point is a conduit end joined to
+  nothing or to a tee / cross, and a tee / cross inside a run. `check_clashes` treats the runs of a junction or joint, and a converted run with its legacy tray, as connected by design.
+- Load validation: every run body id must be `<runId>/(seg|bend|reducer)-<n>` and unique, records equal their keys and order lists both ways, `tierOf` and `converted` name existing runs (a saved run can never name,
+  and so never delete, an entity that is not its own body). A run whose type / width / conduit size is not in its spec (a spec replaced afterwards) is broken with `ELC_ROUTE_INVALID`. Tiers: pitch not below the section
+  height, at most 12 per call.
+- `ELC_OPEN_END` (warning): a run end that meets no other run (end to end or inside a segment, any class), is not above the plan footprint of equipment whose top is not higher than the end,
+  and is not where a stored cable path attaches.
+- Graph: one edge per leg and partition (`<runId>/s<leg>/p<partition>`; a leg split by a tee / cross is `s<leg>.<k>`, so a tee added to a routed run invalidates stored paths through it), length corner to corner;
+  runs join where end points coincide with equal class; a partitioned run joins others only through cable drops. Class matrix: only equal classes share.
+- Cable ends drop in a straight leg to the closest point (Euclidean) of the closest edge of an accepting class; an interior attach point splits that edge for the cable.
+  An equipment tag alone means the top centre of the equipment (level elevation + height). Dijkstra on length, ties by node key then edge id; paths are stored on the slice and
+  validated against the rebuilt graph by `check_electrical` / `cable_schedule` (a stored `broken` flag is not kept). `via` constraints are not built.
+- Budget: 2000 cables over 5100 edges route in about 1.5 s (`tests/unit/systems/electrical/performance.test.ts`).

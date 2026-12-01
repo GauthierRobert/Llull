@@ -353,18 +353,16 @@
     {
       "step": 11,
       "path": "data.total",
-      "value": 0,
-      "finding": "F-01",
+      "value": 1,
       "claim": "S3P-DRW-10",
-      "source": "FINDING: the line list only lists lines assigned as plant objects (08 DAT assign_plant_object); Smart 3D lists every pipeline of the system. When this changes, re-grade S3P-DRW-10 and update this row."
+      "source": "the line list lists every pipeline of the document, assigned as a plant object or not (S3P F-01 fixed: line 100-P-1001-CS150 is created by create_pipeline only)"
     },
     {
       "step": 12,
       "path": "data.rows[0].line",
-      "value": null,
-      "finding": "F-02",
+      "value": "100-P-1001-CS150",
       "claim": "S3P-DRW-10",
-      "source": "FINDING: the nozzle schedule row of P-101:N2 names no line although line 100-P-1001-CS150 is routed from it (create_pipeline from 'P-101:N2'). When this changes, re-grade S3P-DRW-10 and update this row."
+      "source": "the nozzle schedule row of P-101:N2 names the line created from it (create_pipeline from 'P-101:N2', run start port; S3P F-02 fixed)"
     }
   ]
 }

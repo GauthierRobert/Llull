@@ -31,6 +31,8 @@ export const TOOLSET_NAMES = [
   'plant_equipment',
   'plant_data',
   'plant_interop',
+  'coordination',
+  'electrical',
   'pipestress',
   'pid',
   'civil',
@@ -185,6 +187,14 @@ export const TOOLSETS: Readonly<Record<ToolsetName, readonly string[]>> = {
   /** Smart 3D interop (11 S3D): target profile, mapping tables, pre-export checks and the S3D exporters, contributed by the s3d-interop plugin. */
   get plant_interop(): readonly string[] {
     return pluginToolNames('plant_interop');
+  },
+  /** Model coordination (systems 03 SVC, gap 12 S3P-M1): object status and lock, To Do List, integrity check and repair, contributed by the coordination plugin. */
+  get coordination(): readonly string[] {
+    return pluginToolNames('coordination');
+  },
+  /** Cable containment and cabling (systems 02 ELC, gap 12 S3P-M3): specs, runs, tiers, cables, routing, checks, schedules, contributed by the electrical plugin. */
+  get electrical(): readonly string[] {
+    return pluginToolNames('electrical');
   },
   /** Pipe stress and flexibility (07 PST): closed-form quick checks, contributed by the pipeStress plugin. */
   get pipestress(): readonly string[] {

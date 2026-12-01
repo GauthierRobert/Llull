@@ -73,7 +73,13 @@ export function externalClashes(
       if (!(first.external || second.external) || first.id === second.id || first.group === second.group || disjoint(first, second))
         continue;
       if (first.zone && second.zone) continue;
-      if (first.connectedTo.includes(second.group) || second.connectedTo.includes(first.group)) continue;
+      if (
+        first.connectedTo.includes(second.group) ||
+        second.connectedTo.includes(first.group) ||
+        first.connectedTo.includes(second.id) ||
+        second.connectedTo.includes(first.id)
+      )
+        continue;
       const depth = boxOverlap(first.box, second.box);
       if (!(depth > tolerance)) continue;
       const kind = first.zone || second.zone ? 'clearance' : first.envelope || second.envelope ? 'insulation' : 'hard';

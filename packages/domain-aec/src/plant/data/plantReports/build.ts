@@ -35,7 +35,7 @@ export function buildReport(doc: CadDocument, query: ReportQuery): ReportOutcome
   if (!scope.ok) return scope;
   const whole = query.hierarchy === undefined;
   const table = {
-    line_list: () => lineList(doc, scope.objects),
+    line_list: () => lineList(doc, scope.objects, whole),
     equipment_list: () => equipmentList(doc, scope.objects),
     nozzle_schedule: () => nozzleSchedule(doc, scope.objects, whole),
     valve_list: () => valveList(doc, scope.objects, whole),

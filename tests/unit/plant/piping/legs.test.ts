@@ -1,7 +1,8 @@
 /** Compass legs -> points of intersection (02 RTE §5.1; VC-RTE-01, VC-RTE-09). */
 
 import { describe, expect, it } from 'vitest';
-import { angleBetweenDeg, buildPath, directionLabel, epsilonFor, unitVector, type PathFailure, type PathOk } from '@aec/plant/piping/legs';
+import { buildPath, type PathFailure, type PathOk } from '@aec/plant/piping/legs';
+import { angleBetweenDeg, directionLabel, epsilonFor, unitVector } from '@aec/systems/shared/linearRoute';
 
 const start = { point: [0, 0, 1000] as [number, number, number], direction: [0, 0, 1] as [number, number, number] };
 const target = { point: [6000, 3000, 4000] as [number, number, number], direction: [-1, 0, 0] as [number, number, number] };

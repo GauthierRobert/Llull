@@ -17,8 +17,7 @@
     "import_containment_spec",
     "import_hvac_spec",
     "route_containment",
-    "route_duct",
-    "todo_list"
+    "route_duct"
   ],
   "unbuiltParams": {
     "export_ifc": [

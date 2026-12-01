@@ -6,8 +6,7 @@
  * fitting is flagged non-standard.
  */
 
-import type { Vec3 } from '@core/model/vectors';
-import { dot3 } from '@lib/vec3';
+import { angleBetweenDeg } from '../../systems/shared/linearRoute';
 import { isMiss, type CatalogueRow, type SpecLookup, type SpecMiss } from './specLookup';
 
 export interface ElbowChoice {
@@ -42,8 +41,7 @@ export interface BendOptions {
 }
 
 /** Turn angle between two unit leg directions, degrees in [0, 180]. */
-export const turnAngleDeg = (before: Vec3, after: Vec3): number =>
-  (Math.acos(Math.max(-1, Math.min(1, dot3(before, after)))) * 180) / Math.PI;
+export const turnAngleDeg = angleBetweenDeg;
 
 /** Component types that make an elbow of the nominal angle, or null when the model has no type for it. */
 const elbowTypes = (nominalDeg: number): readonly ['elbow90'] | readonly ['elbow45'] | null =>

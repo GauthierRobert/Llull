@@ -6,7 +6,7 @@ import type { Vec3 } from '@core/model/vectors';
 import type { PipeRun } from '@aec/plant/types';
 import { len3, sub3 } from '@lib/vec3';
 import { editRun, type EditContext, type RouteEdit } from '../editRoute';
-import { angleBetweenDeg, epsilonFor, unitVector } from '../legs';
+import { angleBetweenDeg, epsilonFor, unitVector } from '@aec/systems/shared/linearRoute';
 import { getPiping, refuse, runPoints } from '../model';
 import { portOfRef } from '../ports';
 import { deriveRun } from '../routeParts';

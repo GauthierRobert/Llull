@@ -3,12 +3,19 @@ import { defineCommand, z, confirmExportControlled } from '@core/commands/schema
 import { noop, report, exportRefusal } from '@core/commands/noop';
 import { getBuilding } from '../model';
 import { getPiping } from '../../plant/piping/model';
+import { getElectrical } from '../../systems/electrical/model';
 import { refuseDat } from '../../plant/data/codes';
 import { buildIfc, type IfcExport } from './ifcBuild';
 import { ifcScopeOf, omittedMessage } from './ifcScope';
 import { type IfcS3dData, exportIfcS3d } from './ifcS3dExport';
 
 /** The summary sentence of the pipe products (empty without runs). */
+function electricalNote(electrical: IfcExport['electrical']): string {
+  return electrical.productCount === 0
+    ? ''
+    : ` Electrical: ${electrical.segmentCount} carrier segment(s), ${electrical.fittingCount} fitting(s), ${electrical.cableCount} cable(s), ${electrical.systemCount} system(s).`;
+}
+
 function pipingNote(piping: IfcExport['piping']): string {
   return piping.productCount === 0 && piping.brokenRuns.length === 0
     ? ''
@@ -117,7 +124,7 @@ export const exportIfc = defineCommand({
     const scoped = plant?.scope === undefined ? null : ifcScopeOf(doc, plant.scope);
     if (scoped?.ok === false) return refuseDat(doc, 'export_ifc', 'DAT_HIERARCHY_UNKNOWN', scoped.message, [], ['plant.scope']);
     const building = getBuilding(doc);
-    if (building.levelOrder.length === 0 && getPiping(doc).runOrder.length === 0)
+    if (building.levelOrder.length === 0 && getPiping(doc).runOrder.length === 0 && getElectrical(doc).runOrder.length === 0)
       return noop(doc, 'export_ifc: the building model has no levels (add_level / draw_walls first) and no pipe runs.');
     const isoDate = /^\d{4}-\d{2}-\d{2}$/.test(building.project.date);
     const stamp = timestamp ?? (isoDate ? `${building.project.date}T00:00:00` : '1970-01-01T00:00:00');
@@ -144,7 +151,7 @@ export const exportIfc = defineCommand({
         : '';
     return report(
       doc,
-      `${schema} ${result.filename}: ${result.elementCount} building element(s) as ${result.productCount} IFC product(s) on ${result.counts['IfcBuildingStorey'] ?? 0} storey(s), ${result.entityCount} STEP entities.${pipingNote(result.piping)}${plantNote(result)}${result.scope === null || result.omitted === null ? '' : ` Scope: hierarchy node ${result.scope}; ${omittedMessage(result.omitted)}.`}${dateNote}${s3dNote(s3dOutcome?.ok === true ? s3dOutcome.s3d : null)}`,
+      `${schema} ${result.filename}: ${result.elementCount} building element(s) as ${result.productCount} IFC product(s) on ${result.counts['IfcBuildingStorey'] ?? 0} storey(s), ${result.entityCount} STEP entities.${pipingNote(result.piping)}${electricalNote(result.electrical)}${plantNote(result)}${result.scope === null || result.omitted === null ? '' : ` Scope: hierarchy node ${result.scope}; ${omittedMessage(result.omitted)}.`}${dateNote}${s3dNote(s3dOutcome?.ok === true ? s3dOutcome.s3d : null)}`,
       s3dOutcome === null ? result : { ...result, s3d: s3dOutcome.s3d },
     );
   },

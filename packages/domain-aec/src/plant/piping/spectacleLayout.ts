@@ -7,7 +7,7 @@
 import type { Vec3 } from '@core/model/vectors';
 import type { RoutedPart } from '@aec/plant/types';
 import { add3, dot3, len3, scale3, sub3 } from '@lib/vec3';
-import { unitVector } from './legs';
+import { unitVector } from '../../systems/shared/linearRoute';
 
 export interface SpectacleDisc {
   /** Centre of the upstream face of the disc. */

@@ -6,7 +6,7 @@ import type { InlineComponent, PipeRun } from '@aec/plant/types';
 import type { Vec3 } from '@core/model/vectors';
 import { add3, scale3, sub3 } from '@lib/vec3';
 import type { RunDerivation } from '../deriveTypes';
-import { unitVector } from '../legs';
+import { unitVector } from '@aec/systems/shared/linearRoute';
 import { getPiping, locateOnRun, refuse, runPoints } from '../model';
 import { refuseDerivation, rederive, withRuns } from '../runUpdate';
 import { takeoffOf } from '../takeoff';

@@ -10,7 +10,7 @@ import type { CadDocument } from '@core/model/types';
 import type { Vec3 } from '@core/model/vectors';
 import type { PipeRun } from '@aec/plant/types';
 import { add3, dot3, len3, sub3 } from '@lib/vec3';
-import { angleBetweenDeg, directionLabel, epsilonFor, unitVector } from './legs';
+import { angleBetweenDeg, directionLabel, epsilonFor, unitVector } from '../../systems/shared/linearRoute';
 import { getPiping, runPoints, withPiping } from './model';
 import { portOfRef } from './ports';
 import { deriveRun } from './routeParts';

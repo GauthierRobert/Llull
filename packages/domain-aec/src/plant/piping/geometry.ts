@@ -11,7 +11,7 @@ import { circlePolygon } from '@lib/arc';
 import { eulerFromAxes } from '@lib/eulerRotation';
 import { add3, cross3, dot3, len3, scale3, sub3 } from '@lib/vec3';
 import { outwardProfile } from '../../shared/revolutionWinding';
-import { unitVector } from './legs';
+import { unitVector } from '../../systems/shared/linearRoute';
 
 export const PIPE_LAYER_ID = 'layer-P-PIPE';
 export const FITTING_LAYER_ID = 'layer-P-FITT';
