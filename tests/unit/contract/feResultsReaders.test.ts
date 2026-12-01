@@ -26,6 +26,8 @@ const EXEMPT: Readonly<Record<string, string>> = {
     'process_report (PHY-16): lists stored displacement phases, probe readings and a beam curvature fit of an AM build; no stress verdict, margin or release decision',
   'contact/queries.ts':
     'contact_report / check_contact read contact pressures, areas, slip and penetration (PHY-06): read-outs and set-up checks, no stress allowable or margin verdict',
+  'contact/contactField.ts':
+    'contact_field paints CPRESS / CSLIP / status of the slave faces for the viewport overlay (PHY-06): a read-out, no stress allowable or margin verdict',
   'contact/jointSeries.ts':
     'bolt force (section stress integral) against the applied load for joint_stiffness_from_fe and joint_margins (PHY-06): a global force equilibrium quantity, not a local stress, so the through-thickness bending budget of TR-INT-07 does not apply; the joint margins are force ratios with stated factors, reviewRequired, FAIL / MARGINAL pending a human',
   'contact/pinInHole.ts':
