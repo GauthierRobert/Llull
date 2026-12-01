@@ -43,6 +43,21 @@ interface PairResult {
   readonly detail: string | null;
 }
 
+interface BridgeResult {
+  readonly a: number;
+  readonly b: number;
+  readonly verified: boolean;
+  readonly reasons: readonly string[];
+  readonly support: number;
+  readonly discoveryOverlap: number | null;
+  readonly rmsAfter: number;
+  readonly medianRms: number;
+  readonly discoveryRms: number | null;
+  readonly rotationDeg: number;
+  readonly displacementM: number;
+  readonly behind: readonly number[];
+}
+
 interface DiscoveryResult {
   readonly candidates: number;
   readonly tested: number;
@@ -56,6 +71,7 @@ interface DiscoveryResult {
   readonly unresolved: readonly { dropped: readonly number[]; surviving: readonly (readonly number[])[] }[];
   readonly edges: readonly PairResult[];
   readonly dropped: readonly PairResult[];
+  readonly bridges: readonly BridgeResult[];
 }
 
 const isNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
@@ -81,6 +97,21 @@ function isPair(value: unknown, stations: number): value is PairResult {
   );
 }
 
+function isBridge(value: unknown, stations: number): value is BridgeResult {
+  if (typeof value !== 'object' || value === null) return false;
+  const b = value as Record<string, unknown>;
+  return (
+    isIndexPair([b['a'], b['b']], stations) &&
+    typeof b['verified'] === 'boolean' &&
+    Array.isArray(b['reasons']) &&
+    b['reasons'].every((r) => typeof r === 'string') &&
+    ['support', 'rmsAfter', 'medianRms', 'rotationDeg', 'displacementM'].every((key) => isNumber(b[key])) &&
+    ['discoveryOverlap', 'discoveryRms'].every((key) => nullableNumber(b[key])) &&
+    Array.isArray(b['behind']) &&
+    b['behind'].every((s) => Number.isInteger(s) && s >= 0 && s < stations)
+  );
+}
+
 /** The discovery report with every pair, index and number checked (the answer of a native binary is not trusted blindly). */
 function isDiscovery(value: unknown, stations: number): value is DiscoveryResult {
   if (typeof value !== 'object' || value === null) return false;
@@ -89,6 +120,8 @@ function isDiscovery(value: unknown, stations: number): value is DiscoveryResult
   return (
     list('edges') &&
     list('dropped') &&
+    Array.isArray(d['bridges']) &&
+    d['bridges'].every((b) => isBridge(b, stations)) &&
     Array.isArray(d['unresolved']) &&
     d['unresolved'].every(
       (u: unknown) =>
@@ -139,6 +172,23 @@ function discoveryNote(doc: CadDocument, ids: readonly string[], found: Discover
           },
     detail: p.detail,
   });
+  const bridge = (b: BridgeResult): Record<string, unknown> => ({
+    fixed: name(b.a),
+    moving: name(b.b),
+    verified: b.verified,
+    reasons: b.reasons,
+    support: b.support,
+    discoveryOverlap: b.discoveryOverlap,
+    rmsAfter: fromM(doc, b.rmsAfter),
+    medianRms: fromM(doc, b.medianRms),
+    discoveryRms: b.discoveryRms === null ? null : fromM(doc, b.discoveryRms),
+    rotationDeg: b.rotationDeg,
+    displacement: fromM(doc, b.displacementM),
+    behind: b.behind.map(name),
+  });
+  const failed = found.bridges.filter((b) => !b.verified);
+  const unproven = [...new Set(found.unresolved.flatMap((u) => [u.dropped, ...u.surviving].flat()))].sort((x, y) => x - y);
+  const behindBridge = [...new Set(failed.flatMap((b) => b.behind))].sort((x, y) => x - y);
   const listed = found.dropped.map((p) => `${name(p.a)} - ${name(p.b)} ${p.verdict}`);
   return {
     data: {
@@ -158,14 +208,31 @@ function discoveryNote(doc: CadDocument, ids: readonly string[], found: Discover
       })),
       edges: found.edges.map(pair),
       dropped: found.dropped.map(pair),
+      bridges: found.bridges.map(bridge),
     },
-    unverified: [...new Set(found.unresolved.flatMap((u) => [u.dropped, ...u.surviving].flat()))].sort((x, y) => x - y),
+    unverified: [
+      ...unproven.map((station) => ({
+        station,
+        reason: 'an automatically discovered edge was chosen by tie-break among equally inconsistent pairs (unresolved triangle)',
+      })),
+      ...behindBridge
+        .filter((station) => !unproven.includes(station))
+        .map((station) => ({
+          station,
+          reason:
+            'it rests on a bridge edge (on no cycle) that failed its verification at the adjusted poses (SCN_REG_BUNDLE_BRIDGE_UNVERIFIED)',
+        })),
+    ],
     seed: found.seed,
     thresholds: { minOverlap: found.minOverlap, ransacIterations: found.ransacIterations, maxCandidatePairs: found.maxCandidatePairs },
     warnings: [
       ...found.unresolved.map((u) => ({
         code: 'SCN_REG_BUNDLE_EDGE_DROPPED',
         message: `${name(u.dropped[0])} - ${name(u.dropped[1])} was dropped only by the tie-break among equally inconsistent pairs (${u.surviving.map((s) => `${name(s[0])} - ${name(s[1])}`).join(', ')} survive unproven): the stations of those pairs are unverified`,
+      })),
+      ...failed.map((b) => ({
+        code: 'SCN_REG_BUNDLE_BRIDGE_UNVERIFIED',
+        message: `${name(b.a)} - ${name(b.b)} is the only link of ${b.behind.map(name).join(', ')} and failed its verification at the adjusted poses (${b.reasons.join('; ')}): those stations are unverified, check the pair (compute_registration targets) or add an overlapping station that closes a loop`,
       })),
       ...found.dropped
         .filter((p) => WARNED.has(p.verdict))
@@ -174,7 +241,7 @@ function discoveryNote(doc: CadDocument, ids: readonly string[], found: Discover
           message: `${name(p.a)} - ${name(p.b)}: ${p.verdict}, not used${p.detail === null ? '' : ` (${p.detail})`}`,
         })),
     ],
-    summary: `edges found automatically: ${found.edges.length} of ${found.tested} tested pair(s) kept${listed.length > 0 ? `, dropped ${listed.join('; ')}` : ''}${found.truncated ? `; ${found.candidates - found.tested} lower-ranked pair(s) not tested (maxCandidatePairs)` : ''}`,
+    summary: `edges found automatically: ${found.edges.length} of ${found.tested} tested pair(s) kept${listed.length > 0 ? `, dropped ${listed.join('; ')}` : ''}${found.bridges.length > 0 ? `; ${found.bridges.length} bridge edge(s) on no cycle (${found.bridges.map((b) => `${name(b.a)} - ${name(b.b)} ${b.verified ? 'verified' : 'UNVERIFIED'}`).join(', ')})` : ''}${found.truncated ? `; ${found.candidates - found.tested} lower-ranked pair(s) not tested (maxCandidatePairs)` : ''}`,
   };
 }
 

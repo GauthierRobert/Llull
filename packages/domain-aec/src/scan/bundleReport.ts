@@ -50,8 +50,8 @@ export interface BundleProvenance {
 /** What the automatic discovery adds to the answer: its report (`data.discovery`), warnings and the summary clause. */
 export interface DiscoveryNote {
   readonly data: Readonly<Record<string, unknown>>;
-  /** Stations whose edges include a tie-broken (unproven) choice: their records are unverified. */
-  readonly unverified: readonly number[];
+  /** Stations whose records are unverified, each with the reason (a tie-broken drop among their edges, or a bridge that failed its verification). */
+  readonly unverified: readonly { station: number; reason: string }[];
   /** What the poses depend on besides the clouds: the RANSAC seed and the discovery thresholds (recorded in each record's provenance). */
   readonly seed: number;
   readonly thresholds: Readonly<Record<string, number>>;
@@ -87,9 +87,7 @@ function recordsOf(
         ? 'bundle RMS above 2 x the raw point spacing'
         : weak
           ? 'weakly constrained (a planar-only link leaves a direction free)'
-          : discovery?.unverified.includes(station) === true
-            ? 'an automatically discovered edge was chosen by tie-break among equally inconsistent pairs (unresolved triangle)'
-            : null;
+          : (discovery?.unverified.find((entry) => entry.station === station)?.reason ?? null);
     const record: Omit<RegistrationRecord, 'id'> = {
       fixed: fixedCloud.id,
       moving: id,

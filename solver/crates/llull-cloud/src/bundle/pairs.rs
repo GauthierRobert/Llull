@@ -2,7 +2,7 @@
 //! station `b` the points; both sit in the shifted document frame and are moved by their poses. Everything is deterministic: the nearest
 //! neighbour of each point is independent of the others, ties break by index, kept pairs are in point order.
 
-use super::{HUBER_FACTOR, MIN_SCALE_M, REJECT_FACTOR, REJECT_FLOOR_M, TRIM_RATIO};
+use super::{HUBER_FACTOR, MIN_SCALE_M, REJECT_FACTOR, REJECT_FLOOR_M, SUPPORT_REACH_FRACTION, TRIM_RATIO};
 use crate::cloud::Vec3;
 use crate::kdtree::KdTree;
 use crate::linalg::{self, dot, invert_affine, multiply, Mat4};
@@ -38,6 +38,8 @@ pub(super) struct EdgePairs {
     pub threshold: f64,
     /// Points of station b that were matched.
     pub points: usize,
+    /// Points of station b whose nearest neighbour of station a lies within `SUPPORT_REACH_FRACTION` of `reach` (no median rejection, no trimming).
+    pub supported: usize,
 }
 
 /// `M = T_a⁻¹ T_b` maps station b's local points into station a's local frame.
@@ -54,6 +56,7 @@ pub(super) fn find_pairs(a: &Station, b: &Station, pose_a: &Mat4, pose_b: &Mat4,
         .par_chunks(2048)
         .flat_map_iter(|chunk| chunk.iter().map(|p| a.tree.nearest(&linalg::apply(&m, p), None).unwrap_or((0, f64::INFINITY))))
         .collect();
+    let supported = matches.iter().filter(|x| x.1 <= reach * SUPPORT_REACH_FRACTION).count();
     let mut sorted: Vec<f64> = matches.iter().map(|x| x.1).collect();
     sorted.sort_by(f64::total_cmp);
     let limit = (REJECT_FACTOR * sorted.get(sorted.len() / 2).copied().unwrap_or(0.0)).max(REJECT_FLOOR_M).min(reach);
@@ -66,7 +69,7 @@ pub(super) fn find_pairs(a: &Station, b: &Station, pose_a: &Mat4, pose_b: &Mat4,
     let mut magnitudes: Vec<f64> = pairs.iter().map(|pair| residual(&m, pair).abs()).collect();
     magnitudes.sort_by(f64::total_cmp);
     let median = magnitudes.get(magnitudes.len() / 2).copied().unwrap_or(0.0);
-    EdgePairs { threshold: HUBER_FACTOR * (1.4826 * median).max(MIN_SCALE_M), points: pairs.len(), pairs }
+    EdgePairs { threshold: HUBER_FACTOR * (1.4826 * median).max(MIN_SCALE_M), points: pairs.len(), supported, pairs }
 }
 
 /// Signed point-to-plane distance `n · (M p − q)` of a pair under `M = T_a⁻¹ T_b`.

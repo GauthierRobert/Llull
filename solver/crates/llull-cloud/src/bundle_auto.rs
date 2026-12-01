@@ -5,11 +5,13 @@
 //! never silently used). Deterministic: a fixed pair order, the same seed per pair, sequential pairs; bounded: `MAX_CANDIDATE_PAIRS` pairs
 //! and `MAX_TOTAL_SAMPLES` RANSAC samples over all of them.
 
+mod bridges;
 mod consistency;
 
+pub use bridges::Bridge;
 pub use consistency::Unresolved;
 
-use crate::bundle::{check_stations, reduced_stations, BundleEdge, BundleSettings, StationSource};
+use crate::bundle::{check_stations, reduced_stations, BundleEdge, BundleResult, BundleSettings, StationSource};
 use crate::cloud::Vec3;
 use crate::error::{CloudError, CloudResult};
 use crate::global::{register_global, GlobalSettings, Rival, MAX_ITERATIONS};
@@ -78,6 +80,18 @@ pub struct Discovery {
     /// The pairs that became edges, in edge order (a, b ascending), and the others in test order.
     pub edges: Vec<PairReport>,
     pub dropped: Vec<PairReport>,
+}
+
+/// The bridges of the kept graph measured at the adjusted poses (`bridges::verify`): `result` is the bundle over `edges`, `reports` the kept pairs in edge order.
+/// Flags, never drops: a wrong bridge cannot be told from a right one before the adjustment, and dropping one disconnects the graph.
+pub fn verify_bridges(
+    source: &dyn StationSource,
+    edges: &[BundleEdge],
+    reports: &[PairReport],
+    result: &BundleResult,
+) -> CloudResult<Vec<Bridge>> {
+    let bounds = (0..source.count()).map(|i| source.bounds(i)).collect::<CloudResult<Vec<_>>>()?;
+    Ok(bridges::verify(source.count(), edges, reports, result, &bounds))
 }
 
 pub struct Discovered {

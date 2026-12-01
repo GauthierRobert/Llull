@@ -169,7 +169,7 @@ interface Pair {
 interface Data {
   records: { moving: string; method: string; status: string }[];
   edges: { fixed: string; moving: string }[];
-  discovery: { tested: number; edges: Pair[]; dropped: Pair[] };
+  discovery: { tested: number; edges: Pair[]; dropped: Pair[]; bridges: { verified: boolean }[] };
   rms: { before: number; after: number };
 }
 
@@ -183,6 +183,8 @@ describe('automatic bundle edges on llull-compute (FR-SCN-25)', () => {
     expect(data.discovery.tested).toBe(6);
     expect(data.discovery.edges.length).toBe(data.edges.length);
     expect(data.discovery.edges.every((p) => p.verdict === 'kept')).toBe(true);
+    // 6 of 6 pairs kept over 4 stations: every edge lies on a cycle, so no bridge is reported
+    expect(data.discovery.bridges).toEqual([]);
     expect(data.records.map((r) => [r.moving, r.method, r.status])).toEqual(ids.slice(1).map((id) => [id, 'bundle', 'computed']));
     let current = doc;
     for (const record of data.records) {
