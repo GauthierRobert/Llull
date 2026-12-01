@@ -152,6 +152,8 @@ export interface JointLimits {
   readonly dampingRatio?: number;
   /** Coefficient of restitution of an impact on the stop (0.57 at ζ 0.2); default 0.5. Ignored when `dampingRatio` is given. */
   readonly restitution?: number;
+  /** `per_step`: the engine re-measures the inertia the stop pushes at every step (configuration-dependent inertia); absent = `fixed`, the start-pose value for the run. */
+  readonly inertia?: 'fixed' | 'per_step';
 }
 
 /** Physics of one joint (key of `dynamics.jointPhysics` = the joint id). */

@@ -18,6 +18,7 @@ import { jointReaction, loopReader, loopSlots, type ReactionSlot } from './const
 import { createConstraintPhysics, type ConstraintPhysics } from './constraintPhysics';
 import { springTendonName, toMjcf } from './mjcf';
 import { createServoSchedule } from './servoSchedule';
+import { createStopSchedule } from './stopSchedule';
 import { createBodyStateReader, type BodyStateReader } from './bodyKinematics';
 import { relativeQuaternion } from '@lib/quaternion';
 
@@ -140,7 +141,9 @@ function runSimulation(mujoco: MujocoModule, model: SimulationModel, options: Si
         (servo.naturalFrequency ?? 0) > 0 ? 2 / (servo.naturalFrequency ?? 1) : servo.stiffness > 0 ? servo.damping / servo.stiffness : 0;
       data.act[i] = joint === undefined ? 0 : (data.qpos[joint.qpos] ?? 0) + lead * (data.qvel[joint.dof] ?? 0);
     });
+    const stopSchedule = createStopSchedule(mujoco, mjModel, data, model);
     schedule.update();
+    stopSchedule.update();
     const peaks: Record<string, { force: StepPeak; moment: StepPeak | null }> = {};
     const keepPeak = (id: string, force: Vec3, moment: Vec3 | null): void => {
       const [f, m] = [Math.hypot(force[0], force[1], force[2]), moment === null ? 0 : Math.hypot(moment[0], moment[1], moment[2])];
@@ -249,6 +252,7 @@ function runSimulation(mujoco: MujocoModule, model: SimulationModel, options: Si
         for (const { body, moment } of out.bodyMoments ?? []) addBodyWrench(data, bodies, body, 3, moment);
       }
       schedule.update();
+      stopSchedule.update();
       constraint?.prepare(data);
       settleServo();
       const before = options.energy === true ? stepWorkBasis(data, joints, servoJoints) : null;

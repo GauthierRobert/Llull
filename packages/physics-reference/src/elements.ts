@@ -44,6 +44,8 @@ export interface Stop {
   readonly stiffness: number;
   /** 1/s. */
   readonly damping: number;
+  /** Stiffness N·m/rad or N/m and damping of an end stop whose inertia is measured at every step (`inertiaMode: 'per_step'`); `stiffness` / `damping` hold the start-pose values. */
+  readonly perStep?: { readonly stiffness: number; readonly damping: number; readonly inertia: number };
 }
 
 export interface FrictionAxis {
@@ -118,10 +120,13 @@ export function compileStops(model: SimulationModel, tree: Tree): Stop[] {
     if (limit.min > limit.max) throw new ReferenceRefusal(`end stop of '${limit.joint}' has min above max`);
     const stiffness = limit.stiffness / inertia;
     const damping = limit.damping / inertia;
+    const perStep = limit.inertiaMode === 'per_step' ? { perStep: { stiffness: limit.stiffness, damping: limit.damping, inertia } } : {};
     return [
-      ...(Number.isFinite(limit.max) ? [{ joint: limit.joint, row: dense([[coordinate, 1]]), limit: limit.max, stiffness, damping }] : []),
+      ...(Number.isFinite(limit.max)
+        ? [{ joint: limit.joint, row: dense([[coordinate, 1]]), limit: limit.max, stiffness, damping, ...perStep }]
+        : []),
       ...(Number.isFinite(limit.min)
-        ? [{ joint: limit.joint, row: dense([[coordinate, -1]]), limit: -limit.min, stiffness, damping }]
+        ? [{ joint: limit.joint, row: dense([[coordinate, -1]]), limit: -limit.min, stiffness, damping, ...perStep }]
         : []),
     ];
   });

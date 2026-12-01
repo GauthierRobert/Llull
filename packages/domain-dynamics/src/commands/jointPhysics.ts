@@ -51,6 +51,12 @@ const limitsSchema = z.object({
   stiffness: z.number().describe('Stop stiffness, N·m/rad or N/m (> 0): one-sided linear spring-damper at each limit.'),
   dampingRatio: number('Damping ratio ζ of the stop on the inertia the joint pushes (> 0). Default from `restitution`.'),
   restitution: number('Coefficient of restitution of an impact (one-sided stop: ζ 0.2 gives 0.5717, ζ 0.5 gives 0.2). Default 0.5.'),
+  inertia: z
+    .enum(['fixed', 'per_step'])
+    .optional()
+    .describe(
+      'Inertia the stop is damped for. "fixed" (default): the joint inertia at the start pose for the whole run. "per_step": re-measured at every physics step (constrained effective inertia of the stopped joint), so the stop keeps its stiffness-and-ζ behaviour when the inertia changes with the configuration (slider-crank, arm with moving distal links); costs two extra forward passes per step.',
+    ),
 });
 
 type FrictionParams = z.infer<typeof frictionSchema>;
@@ -121,7 +127,7 @@ function friction(params: FrictionParams, joint: DynamicJoint): JointFriction | 
 
 /** The stored limits of `params`, or why not. */
 function limits(params: z.infer<typeof limitsSchema>): JointLimits | { error: string } {
-  const { min, max, stiffness, dampingRatio, restitution } = params;
+  const { min, max, stiffness, dampingRatio, restitution, inertia } = params;
   if (!(Number.isFinite(min) && Number.isFinite(max) && min < max)) return { error: `limits need finite min < max (got ${min}, ${max})` };
   if (!(Number.isFinite(stiffness) && stiffness > 0)) return { error: 'limits.stiffness must be > 0' };
   if (dampingRatio !== undefined && !(Number.isFinite(dampingRatio) && dampingRatio > 0))
@@ -134,6 +140,7 @@ function limits(params: z.infer<typeof limitsSchema>): JointLimits | { error: st
     stiffness,
     ...(dampingRatio === undefined ? {} : { dampingRatio }),
     ...(restitution === undefined ? {} : { restitution }),
+    ...(inertia === undefined ? {} : { inertia }),
   };
 }
 
@@ -152,7 +159,7 @@ export const setJointPhysics = defineCommand({
     "use the Nm / Nms/rad names on a revolute joint and the N / Ns/m names on a prismatic one; the model REPLACES the joint's `friction` / `damping` numbers and its `source` " +
     "(grade C = assumed) is carried to the results; a datasheet motor's no-load friction still adds on top. `limits`: end stops min..max (rad or m from the modelled pose) as a " +
     'one-sided spring-damper of `stiffness` with damping from `dampingRatio` or `restitution` on the inertia the joint pushes (reported peak penetration and force in simulate_motion data.stops; ' +
-    'the damping is scaled to the inertia of the joint (bodies it carries, armature and rigidly coupled joints) taken as CONSTANT in the configuration: exact for a single hinge or a fixed chain, an approximation when the effective inertia changes, and data.stops reports it as effectiveInertia; the timestep must satisfy ω_n·Δt <= 0.1 with ω_n = sqrt(stiffness / inertia) or simulate_motion refuses with DRV_STEP_TOO_COARSE). `armatureKgM2`: inertia on the joint ' +
+    'the damping is scaled to the inertia of the joint (bodies it carries, armature and rigidly coupled joints) taken as CONSTANT in the configuration (`inertia` "fixed", the default): exact for a single hinge or a fixed chain, an approximation when the effective inertia changes (use `inertia` "per_step" then), and data.stops reports the start-pose value as as effectiveInertia; the timestep must satisfy ω_n·Δt <= 0.1 with ω_n = sqrt(stiffness / inertia) or simulate_motion refuses with DRV_STEP_TOO_COARSE). `armatureKgM2`: inertia on the joint ' +
     'coordinate that belongs to no body (a rotor, a flywheel). Returns the joint id in affected[0].',
   params: z.object({
     joint: z.string().describe('Revolute or prismatic joint id.'),

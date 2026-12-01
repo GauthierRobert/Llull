@@ -119,8 +119,17 @@ export interface JointPhysicsBlock {
     readonly max: number;
     readonly stiffness: number;
     readonly damping: number;
-    /** kg·m² or kg of the joint coordinate (see `TransmissionCoupling.backlash.effectiveInertia`). */
+    /** kg·m² or kg of the joint coordinate (see `TransmissionCoupling.backlash.effectiveInertia`); with `inertiaMode: 'per_step'` the value at the start pose. */
     readonly effectiveInertia: number;
+    /**
+     * `fixed` (absent): K / I and B / I use `effectiveInertia` for the whole run. `per_step`: at the start of every physics step the engine measures
+     * the constrained effective inertia of the stopped coordinate at the start-of-step state, I = 1 / (e Mc⁻¹ eᵀ) (Mc⁻¹ = inverse mass matrix projected on
+     * the loops / couplings, stops and friction excluded). The damping RATIO stays the one `damping` has at `effectiveInertia` (ζ = damping / (2 sqrt(stiffness ·
+     * effectiveInertia))), so over that step the acceleration-level law uses K / I and 2 ζ sqrt(K / I) (= damping / sqrt(effectiveInertia · I)): the stop keeps
+     * ωn = sqrt(K / I) and ζ of the configuration it is in. `effectiveInertia` stays the fallback of a step whose measurement fails.
+     * Both engines freeze the value over the step.
+     */
+    readonly inertiaMode?: 'fixed' | 'per_step';
   }[];
 }
 

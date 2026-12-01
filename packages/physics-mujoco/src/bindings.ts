@@ -13,6 +13,9 @@ export interface MjModel {
   readonly actuator_biasprm: Float64Array;
   /** Dry-friction limit of each DOF (an inequality constraint row while it is above 0). */
   readonly dof_frictionloss: Float64Array;
+  /** Limit reference of each joint, 2 per joint (solref: [-stiffness, -damping] in the direct form) and whether the joint's range is enforced. */
+  readonly jnt_solref: Float64Array;
+  readonly jnt_limited: Uint8Array;
   delete(): void;
 }
 
