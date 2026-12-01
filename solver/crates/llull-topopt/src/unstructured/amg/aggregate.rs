@@ -162,7 +162,7 @@ mod tests {
             }
             row_ptr.push(col_idx.len());
         }
-        (Csr { rows: n, cols: n, row_ptr, col_idx, values }, Blocks { ptr: (0..=n).collect() })
+        (Csr { rows: n, cols: n, row_ptr: row_ptr.into(), col_idx: col_idx.into(), values }, Blocks { ptr: (0..=n).collect() })
     }
 
     #[test]
@@ -176,7 +176,7 @@ mod tests {
 
     #[test]
     fn an_isolated_block_stays_out() {
-        let a = Csr { rows: 2, cols: 2, row_ptr: vec![0, 1, 2], col_idx: vec![0, 1], values: vec![1.0, 1.0] };
+        let a = Csr { rows: 2, cols: 2, row_ptr: vec![0, 1, 2].into(), col_idx: vec![0, 1].into(), values: vec![1.0, 1.0] };
         let (of, count) = aggregate(&a, &Blocks { ptr: vec![0, 1, 2] }, 0.0);
         assert_eq!((of, count), (vec![NO_AGGREGATE; 2], 0));
     }

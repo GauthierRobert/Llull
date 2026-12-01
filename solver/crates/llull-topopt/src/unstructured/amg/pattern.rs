@@ -6,18 +6,20 @@ use super::csr::Csr;
 use super::tentative::MODES;
 use crate::unstructured::operator::MeshOperator;
 use rayon::prelude::*;
+use std::sync::Arc;
 
 const NOT_FREE: u32 = u32::MAX;
 
-/// Bytes the assembled fine matrix may take (f64 value + u32 column per entry) before AMG is declined for the job.
-pub const AMG_MEMORY_BUDGET: usize = 1 << 30;
+/// Bytes the assembled FINE matrix alone may take (f64 value + u32 column per entry) before AMG is declined for the job; the coarse levels and the
+/// element cache come on top (peak about 4.7 KB per DOF, UNSTRUCTURED_SPEC §13).
+pub const AMG_FINE_MATRIX_BUDGET: usize = 1 << 30;
 
 pub struct FinePattern {
     /// Compact index → DOF.
     pub free_dofs: Vec<u32>,
     compact: Vec<u32>,
-    row_ptr: Vec<usize>,
-    cols: Vec<u32>,
+    row_ptr: Arc<Vec<usize>>,
+    cols: Arc<Vec<u32>>,
     /// One block per node with a free DOF.
     pub blocks: Blocks,
     block_node: Vec<u32>,
@@ -60,8 +62,11 @@ impl FinePattern {
         for (node, list) in lists.iter().enumerate() {
             nnz += list.len() * free[3 * node..3 * node + 3].iter().filter(|&&f| f).count();
         }
-        if nnz.saturating_mul(12) > AMG_MEMORY_BUDGET {
-            return Err(format!("the assembled matrix would hold {nnz} entries (over the {} MiB AMG budget)", AMG_MEMORY_BUDGET >> 20));
+        if nnz.saturating_mul(12) > AMG_FINE_MATRIX_BUDGET {
+            return Err(format!(
+                "the assembled matrix would hold {nnz} entries (over the {} MiB AMG budget)",
+                AMG_FINE_MATRIX_BUDGET >> 20
+            ));
         }
         let (mut row_ptr, mut cols, mut block_ptr, mut block_node) = (vec![0usize], Vec::with_capacity(nnz), vec![0usize], Vec::new());
         for (node, list) in lists.iter().enumerate() {
@@ -77,7 +82,15 @@ impl FinePattern {
             block_node.push(node as u32);
         }
         let modes = rigid_modes(nodes, &free_dofs);
-        Ok(FinePattern { free_dofs, compact, row_ptr, cols, blocks: Blocks { ptr: block_ptr }, block_node, modes })
+        Ok(FinePattern {
+            free_dofs,
+            compact,
+            row_ptr: Arc::new(row_ptr),
+            cols: Arc::new(cols),
+            blocks: Blocks { ptr: block_ptr },
+            block_node,
+            modes,
+        })
     }
 
     pub fn dofs(&self) -> usize {
@@ -132,7 +145,7 @@ impl FinePattern {
                 }
             },
         );
-        Csr { rows: n, cols: n, row_ptr: self.row_ptr.clone(), col_idx: self.cols.clone(), values }
+        Csr { rows: n, cols: n, row_ptr: Arc::clone(&self.row_ptr), col_idx: Arc::clone(&self.cols), values }
     }
 }
 

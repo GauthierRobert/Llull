@@ -173,4 +173,21 @@ fn the_job_reads_gravity_and_density() {
     .err()
     .unwrap();
     assert!(short.message.contains("gravity"), "{}", short.message);
+    let bad_density = run(&|job| job["density"] = json!(-1.0)).err().unwrap();
+    assert_eq!(bad_density.code, "NATIVE_JOB_INPUT");
+    assert!(bad_density.message.contains("density"), "{}", bad_density.message);
+}
+
+#[test]
+fn gravity_with_oc_warns() {
+    let problem = heavy(ElementType::C3D4);
+    let dir = folder("gravity-oc");
+    let mut job =
+        write_job(&dir, &problem, json!({ "maxIterations": 2, "optimizer": "oc", "filter": { "kind": "sensitivity", "radius": 0.9 } }));
+    job["density"] = json!(DENSITY);
+    job["loadCases"][0]["gravity"] = json!(GRAVITY);
+    std::fs::write(dir.join("job.json"), job.to_string()).unwrap();
+    llull_topopt::job::run(&dir, &mut Vec::new()).unwrap();
+    let result: serde_json::Value = serde_json::from_slice(&std::fs::read(dir.join("result.json")).unwrap()).unwrap();
+    assert!(result["warnings"].as_array().unwrap().iter().any(|w| w["code"] == "TOP_OC_GRAVITY"), "{}", result["warnings"]);
 }

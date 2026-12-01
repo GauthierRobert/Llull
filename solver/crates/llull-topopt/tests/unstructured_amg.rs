@@ -128,7 +128,7 @@ fn the_v_cycle_is_a_symmetric_positive_definite_operator() {
 /// The hierarchy and the PCG on it are bit-identical for any rayon thread count.
 #[test]
 fn the_amg_solve_is_bit_identical_for_any_thread_count() {
-    let problem = rollers([8, 3, 2], ElementType::C3D10);
+    let problem = rollers([16, 6, 4], ElementType::C3D10);
     let run = |threads: usize| {
         rayon::ThreadPoolBuilder::new().num_threads(threads).build().unwrap().install(|| {
             let mut op = operator(&problem);

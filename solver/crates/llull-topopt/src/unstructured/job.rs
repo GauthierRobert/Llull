@@ -277,6 +277,9 @@ pub fn run(folder: &Path, text: &str, out: &mut impl Write) -> Result<Vec<Output
     if job.settings.extrusion.is_some() {
         return Err(input("extrusion is not supported on a mesh job (TOP_MANUFACTURING_UNSUPPORTED)"));
     }
+    if job.density.is_some_and(|d| !(d.is_finite() && d > 0.0)) {
+        return Err(input("density must be finite and > 0"));
+    }
     let (problem, mut settings, start) = problem_of(folder, &job)?;
     let radius_given = serde_json::from_str::<serde_json::Value>(text).is_ok_and(|v| v["settings"]["filter"].get("radius").is_some());
     problem.check()?;
@@ -346,6 +349,12 @@ pub fn run(folder: &Path, text: &str, out: &mut impl Write) -> Result<Vec<Output
             0,
             WarningEntry { code: "TOP_GPU_FALLBACK", message: "GPU not used (mesh jobs run the CPU twin); solved on the CPU".to_string() },
         );
+    }
+    if problem.load_cases.iter().any(|c| c.gravity.is_some()) && settings.optimizer == Optimizer::Oc {
+        warnings.push(WarningEntry {
+            code: "TOP_OC_GRAVITY",
+            message: "gravity with the OC optimizer: OC assumes non-positive sensitivities and clamps the positive ones (the weight term), so the volume constraint may stay inactive; use optimizer mma".to_string(),
+        });
     }
     if loaded_fixed.iter().any(|&count| count > 0) {
         warnings.push(WarningEntry {
@@ -451,7 +460,7 @@ pub fn run(folder: &Path, text: &str, out: &mut impl Write) -> Result<Vec<Output
             .collect(),
         device: "cpu",
         deterministic: true,
-        precision: "f64 (element matrices cached f32)",
+        precision: "f64",
         solver: SolverInfo { kind: resolved.solver, tolerance: settings.pcg_tolerance, pcg_iterations: outcome.pcg_iterations },
         mesh: MeshInfo {
             element_type: problem.element_type.name(),

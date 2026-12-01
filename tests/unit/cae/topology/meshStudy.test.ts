@@ -1,5 +1,8 @@
 /** Mesh studies (TOP-U U2): create_topology_study discretization mesh, set_topology_settings / set_topology_regions on a mesh study, persistence. */
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { TOP_MESH_DOF_CAP } from '@cae/topology/defaults';
 import { execute } from '@core/commands/registry';
 import type { CommandResult } from '@core/commands/types';
 import type { FeMeshArtifact } from '@core/model/analysis';
@@ -226,5 +229,14 @@ describe('persistence of the discretization', () => {
     expect(mutated((s) => void (s['discretization'] = { kind: 'voxel', voxel: -1 }))[0]).toContain('discretization.voxel');
     expect(mutated((s) => void (s['discretization'] = { kind: 'voxel', voxel: 2 }))).toEqual([]);
     expect(mutated((s) => void (s['result'] = { fieldHash: 'a', grid: { nx: 1 } }))[0]).toContain('result.grid');
+  });
+});
+
+describe('native cap parity', () => {
+  it('TOP_MESH_DOF_CAP equals the native constant', () => {
+    const source = readFileSync(path.resolve(__dirname, '../../../../solver/crates/llull-topopt/src/unstructured/mod.rs'), 'utf8');
+    const match = /pub const TOP_MESH_DOF_CAP: usize = ([\d_]+);/.exec(source);
+    expect(match).not.toBeNull();
+    expect(Number((match?.[1] ?? '').replace(/_/g, ''))).toBe(TOP_MESH_DOF_CAP);
   });
 });

@@ -3,7 +3,7 @@
 //! Chebyshev smoother and a dense coarse solve. Every product runs one row per thread in a fixed order: bit-identical for any thread count.
 //!
 //! The fine matrix is assembled in CSR f64 over the free DOFs for each design (the pattern is built once); it is bounded by
-//! [`pattern::AMG_MEMORY_BUDGET`]. A failed setup is the caller's cue to fall back to Jacobi.
+//! [`pattern::AMG_FINE_MATRIX_BUDGET`]. A failed setup is the caller's cue to fall back to Jacobi.
 
 mod aggregate;
 mod csr;

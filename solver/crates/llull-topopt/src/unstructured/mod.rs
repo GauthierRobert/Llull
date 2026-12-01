@@ -209,6 +209,8 @@ pub struct MeshDiscretization<'a> {
     pcg_iterations: usize,
     preconditioner: PreconditionerKind,
     amg_settings: AmgSettings,
+    /// An AMG setup failed: the rest of the run uses Jacobi.
+    amg_disabled: bool,
     /// The AMG fine pattern, built on the first AMG analysis (`Err` = declined for this run).
     pattern: Option<Result<FinePattern, String>>,
     warnings: Vec<String>,
@@ -280,6 +282,7 @@ impl<'a> MeshDiscretization<'a> {
             pcg_iterations: 0,
             preconditioner: PreconditionerKind::Jacobi,
             amg_settings: AmgSettings::default(),
+            amg_disabled: false,
             pattern: None,
             warnings: Vec::new(),
             amg_setup_seconds: 0.0,
@@ -323,7 +326,7 @@ impl<'a> MeshDiscretization<'a> {
 
     /// The AMG preconditioner of the current scales, or `None` (Jacobi requested, or a setup that failed and was reported).
     fn build_amg(&mut self) -> Option<Amg> {
-        if self.preconditioner != PreconditionerKind::Amg {
+        if self.preconditioner != PreconditionerKind::Amg || self.amg_disabled {
             return None;
         }
         let started = std::time::Instant::now();
@@ -336,7 +339,8 @@ impl<'a> MeshDiscretization<'a> {
         match built {
             Ok(amg) => Some(amg),
             Err(reason) => {
-                self.warn(format!("AMG setup failed ({reason}); this analysis used the Jacobi preconditioner"));
+                self.amg_disabled = true;
+                self.warn(format!("AMG setup failed ({reason}); the rest of the run uses the Jacobi preconditioner"));
                 None
             }
         }

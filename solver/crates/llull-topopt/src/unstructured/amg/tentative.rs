@@ -116,7 +116,11 @@ pub fn tentative(fine_blocks: &Blocks, aggregate_of: &[u32], aggregates: usize, 
         row_ptr.push(col_idx.len());
     }
     let coarse_modes: Vec<f64> = bases.iter().flat_map(|(_, basis)| basis.r.iter().copied()).collect();
-    Tentative { p: Csr { rows, cols: coarse, row_ptr, col_idx, values }, coarse_modes, coarse_blocks: Blocks { ptr: offsets } }
+    Tentative {
+        p: Csr { rows, cols: coarse, row_ptr: row_ptr.into(), col_idx: col_idx.into(), values },
+        coarse_modes,
+        coarse_blocks: Blocks { ptr: offsets },
+    }
 }
 
 #[cfg(test)]

@@ -5,6 +5,7 @@
 
 use llull_voxfe::MIN_LEN;
 use rayon::prelude::*;
+use std::sync::Arc;
 
 /// Rows per parallel task of [`build_csr`].
 const ROW_CHUNK: usize = 2048;
@@ -13,8 +14,9 @@ const ROW_CHUNK: usize = 2048;
 pub struct Csr {
     pub rows: usize,
     pub cols: usize,
-    pub row_ptr: Vec<usize>,
-    pub col_idx: Vec<u32>,
+    /// Shared (never copied per design) when the pattern is the fine one.
+    pub row_ptr: Arc<Vec<usize>>,
+    pub col_idx: Arc<Vec<u32>>,
     pub values: Vec<f64>,
 }
 
@@ -67,7 +69,7 @@ impl Csr {
     /// `Aᵀ` (counting sort: rows of the result list their columns in ascending order).
     pub fn transpose(&self) -> Csr {
         let mut row_ptr = vec![0usize; self.cols + 1];
-        for &c in &self.col_idx {
+        for &c in self.col_idx.iter() {
             row_ptr[c as usize + 1] += 1;
         }
         for c in 0..self.cols {
@@ -85,7 +87,7 @@ impl Csr {
                 cursor[*c as usize] += 1;
             }
         }
-        Csr { rows: self.cols, cols: self.rows, row_ptr, col_idx, values }
+        Csr { rows: self.cols, cols: self.rows, row_ptr: Arc::new(row_ptr), col_idx: Arc::new(col_idx), values }
     }
 }
 
@@ -163,7 +165,7 @@ pub fn build_csr(rows: usize, cols: usize, row_fn: impl Fn(usize, &mut Accumulat
         col_idx.extend(cols_part);
         values.extend(values_part);
     }
-    Csr { rows, cols, row_ptr, col_idx, values }
+    Csr { rows, cols, row_ptr: Arc::new(row_ptr), col_idx: Arc::new(col_idx), values }
 }
 
 /// `A B`.
@@ -182,7 +184,13 @@ mod tests {
 
     fn small() -> Csr {
         // [[2, 0, 1], [0, 3, 0], [1, 0, 4]]
-        Csr { rows: 3, cols: 3, row_ptr: vec![0, 2, 3, 5], col_idx: vec![0, 2, 1, 0, 2], values: vec![2.0, 1.0, 3.0, 1.0, 4.0] }
+        Csr {
+            rows: 3,
+            cols: 3,
+            row_ptr: Arc::new(vec![0, 2, 3, 5]),
+            col_idx: Arc::new(vec![0, 2, 1, 0, 2]),
+            values: vec![2.0, 1.0, 3.0, 1.0, 4.0],
+        }
     }
 
     #[test]

@@ -256,9 +256,9 @@ pub fn optimise<D: Discretization>(
             "{BACKTRACK_PREFIX}backtracked {run_backtracks} time(s) in this run ({backtracks} in all; first of this run at iteration {first_backtrack}): a step disconnected the design (compliance over the limit and a jump of 100x on the last accepted design's, or 10x when already 100x over the limit); it was taken back and the moves shortened",
         ));
     }
-    warnings.extend(disc.warnings());
     let displacements = disc.warm().to_vec();
     let final_analysis = disc.analyse(&scales(&x_phys), &x_phys)?;
+    warnings.extend(disc.warnings());
     let compliance = final_analysis.compliance;
     let volume = sum(&product(&weights, &x_phys)) / total;
     let grey_terms: Vec<f64> = x_phys.iter().zip(&weights).map(|(x, w)| w * 4.0 * x * (1.0 - x)).collect();
