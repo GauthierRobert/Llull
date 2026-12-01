@@ -39,6 +39,8 @@ describe('what the margin table leaves out', () => {
     expect(screenSingularities(bar.recorded, shellPart, bar.mesh, undefined).data['sources']).toEqual([]);
     const plane: AnalysisCase = { ...analysis, parts: { [bar.boxId]: { kind: 'plane_stress', thickness: 1, sourceFacesNear: [] } } };
     expect(screenSingularities(bar.recorded, plane, bar.mesh, undefined).data['sources']).toEqual([]);
+    const strain: AnalysisCase = { ...analysis, parts: { [bar.boxId]: { kind: 'plane_strain', thickness: 1, sourceFacesNear: [] } } };
+    expect(screenSingularities(bar.recorded, strain, bar.mesh, undefined).data['sources']).toEqual([]);
   });
 
   it('names composite shells and large exclusions, and finds groups that are entirely singular', () => {

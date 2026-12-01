@@ -118,6 +118,28 @@ describe('displacement constraints of min_volume', () => {
     expect(jobCode(tip(model, { target: { entityId: model.entityId, pointsNear: [[900, 900, 0]] } }))).toMatch(/^TOP_TARGET_UNMAPPED/);
   });
 
+  it('refuses a plane_strain design domain of a 2D study: the voxel solver is plane stress', () => {
+    const analysisCase = model.doc.analysis?.cases[model.analysisId];
+    if (model.doc.analysis === undefined || analysisCase === undefined) throw new Error('fixture');
+    const strain: CadDocument = {
+      ...model.doc,
+      analysis: {
+        ...model.doc.analysis,
+        cases: {
+          ...model.doc.analysis.cases,
+          [model.analysisId]: {
+            ...analysisCase,
+            parts: { ...analysisCase.parts, [model.entityId]: { kind: 'plane_strain', thickness: 1, sourceFacesNear: [[10, 5, 0]] } },
+          },
+        },
+      },
+    };
+    const built = buildTopologyJob(strain, study(strain, model));
+    expect(built).toMatchObject({ ok: false, code: 'TOP_DOMAIN_INVALID' });
+    expect(built.ok ? '' : built.message).toContain('2D topology solver is plane stress');
+    expect(buildTopologyJob(model.doc, study(model.doc, model)).ok).toBe(true);
+  });
+
   it('refuses a target held entirely by a support (displacement 0), but keeps one that only touches it', () => {
     // the MBB clamps ux along the whole left edge
     const held = withConstraints(model, [tip(model, { component: 'ux', target: { entityId: model.entityId, facesNear: [[0, 10, 0.5]] } })]);

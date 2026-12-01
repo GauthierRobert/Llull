@@ -307,17 +307,18 @@ export function tipGroupOf(model: PlaneModel, tip: Point): { readonly group: str
 /**
  * Interaction integral over `rings` nested domains: ring k has q = 1 within radius k d0 of the tip (d0 = largest tip-element node distance),
  * falling linearly to 0 at (k + 2) d0.
- * @invariant thermal strain (model.thermal) is valid for plane stress only (in-plane eps_th from the secant CTE per material axis, isotropic stiffness): any other state is refused
+ * @invariant thermal strain (model.thermal): in-plane eigenstrain from the secant CTE per material axis (+ nu alpha_3 dT I in plane strain, `outOfPlane`), isotropic stiffness; a state that disagrees with the thermal model's is refused
+ * @invariant plane strain: sigma_33 = nu (sigma_11 + sigma_22) - E alpha_3 dT does no work in the interaction integral (eps_33 = eps_33_aux = 0), so only the in-plane contraction enters
  * @invariant K_I = E' / 2 I^(1,I), K_II = E' / 2 I^(1,II); J = (K_I^2 + K_II^2) / E'; units: stress x sqrt(length) of the inputs
  *   thermal strain (model.thermal): mechanical strain = total - eps_th(T at the Gauss point) in Hooke plus the domain term sigma^aux_ij (d eps_th_ij / dT) T,1 q (includes d alpha_s / dT); a ring reaching a free edge on the crack line ahead of the tip is a symmetric half-model: K_I = 2 x half, K_II = 0 (the caller checks the edge is a symmetry condition)
  * @failure tip not a node -> FRC_TIP_NOT_FOUND; a ring element crossed by the crack line behind the tip, or ring nodes on that line shared by elements of both sides -> FRC_NO_CRACK_SEAM;
  *   missing node / inverted element / missing displacement -> FRC_MESH_UNSUPPORTED / FRC_RESULTS_MISSING
  */
 export function interactionIntegral(model: PlaneModel, setup: TipSetup, rings: number): readonly RingResult[] | IntegralFailure {
-  if (model.thermal !== undefined && setup.material.state !== 'plane_stress')
+  if (model.thermal !== undefined && (model.thermal.outOfPlane !== undefined) !== (setup.material.state === 'plane_strain'))
     return {
       code: 'FRC_THERMAL_IN_DOMAIN',
-      message: 'a thermal strain is supported for plane stress only: the plane-strain thermal strain differs',
+      message: `the thermal strain of a ${setup.material.state} model needs ${setup.material.state === 'plane_strain' ? 'the out-of-plane CTE (eigenstrain eps_th + nu alpha_3 dT I)' : 'no out-of-plane CTE'}`,
     };
   const context = tipContext(model, setup);
   if ('code' in context) return context;

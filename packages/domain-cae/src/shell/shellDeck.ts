@@ -156,7 +156,7 @@ function compositeSection(ctx: DeckContext, entityId: string, offset: number): D
  */
 export function planarSectionCards(ctx: DeckContext, entityId: string): DeckSections | null {
   const idealization = ctx.analysis.parts[entityId];
-  if (idealization?.kind === 'plane_stress')
+  if (idealization?.kind === 'plane_stress' || idealization?.kind === 'plane_strain')
     return {
       text: linesText([
         `*SOLID SECTION, ELSET=${ctx.elset(entityId)}, MATERIAL=${ctx.materialName(entityId)}`,
@@ -185,8 +185,9 @@ export function deckElementType(ctx: DeckContext, type: string, entityId: string
   return type === 'S8' && isCompositePart(ctx, entityId) ? 'S8R' : type;
 }
 
-/** Idealization kind of the part a target belongs to (shell / plane_stress change the boundary dofs and pressure labels). */
-export function targetKind(ctx: DeckContext, entityId: string | undefined): 'solid' | 'shell' | 'plane_stress' {
+/** Idealization kind of the part a target belongs to (shell / plane, i.e. plane stress or plane strain, change the boundary dofs and pressure labels). */
+export function targetKind(ctx: DeckContext, entityId: string | undefined): 'solid' | 'shell' | 'plane' {
   const kind = entityId === undefined ? undefined : ctx.analysis.parts[entityId]?.kind;
-  return kind === 'shell' || kind === 'plane_stress' ? kind : 'solid';
+  if (kind === 'shell') return kind;
+  return kind === 'plane_stress' || kind === 'plane_strain' ? 'plane' : 'solid';
 }

@@ -10,6 +10,7 @@ const thicknessText = (value: number | 'auto', lengthUnit: string): string =>
 /** The shell variant gains optional fields concurrently (`laminate`), so they are read defensively. */
 export function idealizationText(idealization: Idealization | undefined, lengthUnit: string): string {
   if (idealization === undefined) return 'solid';
+  if (idealization.kind === 'plane_strain') return `plane strain · thickness ${thicknessText(idealization.thickness, lengthUnit)}`;
   if (idealization.kind === 'plane_stress') return `plane stress · thickness ${thicknessText(idealization.thickness, lengthUnit)}`;
   if (idealization.kind === 'shell') {
     const laminate: unknown = (idealization as { readonly laminate?: unknown }).laminate;

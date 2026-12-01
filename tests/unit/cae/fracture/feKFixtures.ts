@@ -21,13 +21,17 @@ export interface FeKOptions {
   readonly grid?: Partial<GridOptions>;
   readonly withDisplacement?: boolean;
   /** Element type written on the mesh block (default CPS8: the grid's own type). */
-  readonly blockType?: 'C3D4';
+  readonly blockType?: 'C3D4' | 'CPS8' | 'CPE3' | 'CPE4' | 'CPE6' | 'CPE8';
+  /** plane_strain: CPE blocks and the plane-strain Westergaard field / thermal eigenstrain (default plane stress, CPS blocks). */
+  readonly state?: 'plane_strain';
   /** Entity the mesh block claims (default: the analysed box). */
   readonly blockEntity?: string;
   /** Analysis unit system (default N-mm-t-s): the mesh and displacements are scaled, the physical field is the same. */
   readonly unitSystem?: 'N-mm-t-s' | 'N-m-kg-s' | 'lbf-in-slinch-s';
   /** Elements right of x = 0.2 mm go to a second block of an entity without material. */
   readonly twoBlocks?: boolean;
+  /** twoBlocks: element type of the second block (default: the first block's). */
+  readonly secondBlockType?: 'CPS8' | 'CPE8';
   /** Extra z of the 2D nodes (a non-planar mesh). */
   readonly tiltZ?: number;
   /** A force load on the analysis before it is meshed (the load-in-domain warning). */
@@ -162,7 +166,7 @@ export function feK(options: FeKOptions = {}): FeK {
     }).document;
   }
   if (options.ghostThickness === true) doc = withGhostThickness(doc, bar.analysisId, bar.boxId);
-  const material = { E: 210000, nu: 0.3, state: 'plane_stress' as const };
+  const material = { E: 210000, nu: 0.3, state: options.state ?? ('plane_stress' as const) };
   const sigma = 50;
   const mechanical: Disp = options.mechanical === false ? () => [0, 0] : westergaardDisplacement(sigma, 1, material);
   const grid = seamedGrid({
@@ -236,11 +240,13 @@ export function feK(options: FeKOptions = {}): FeK {
 const ALPHA = 12e-6;
 /** In-plane thermal strain tensor [A11, A22, A12] per kelvin of the fixture CTE (material direction 1 at `materialAngleDeg`). */
 function expansionTensor(options: FeKOptions): readonly [number, number, number] {
-  const [a1, a2] = options.alphas ?? [ALPHA, ALPHA, ALPHA];
+  const [a1, a2, a3] = options.alphas ?? [ALPHA, ALPHA, ALPHA];
   const factor = options.cteVariable === true ? (options.thermal === 'cooled' ? COOLED_FACTOR : VARIABLE_UNIFORM_FACTOR) : 1;
   const psi = ((options.materialAngleDeg ?? 0) * Math.PI) / 180;
   const [c2, s2, cs] = [Math.cos(psi) ** 2, Math.sin(psi) ** 2, Math.sin(psi) * Math.cos(psi)];
-  return [factor * (a1 * c2 + a2 * s2), factor * (a1 * s2 + a2 * c2), factor * (a1 - a2) * cs];
+  // plane strain: the in-plane eigenstrain also carries nu alpha_3 on both normal components (E 210 GPa, nu 0.3)
+  const restrained = options.state === 'plane_strain' ? 0.3 * factor * a3 : 0;
+  return [factor * (a1 * c2 + a2 * s2) + restrained, factor * (a1 * s2 + a2 * c2) + restrained, factor * (a1 - a2) * cs];
 }
 /** Secant (about 20 degC, instantaneous basis) of the rising CTE at 120 degC over the constant 12e-6: 11.4e-6 / 12e-6. */
 const VARIABLE_UNIFORM_FACTOR = 11.4e-6 / ALPHA;
@@ -426,14 +432,16 @@ function withGhostThickness(doc: CadDocument, analysisId: string, boxId: string)
 const centreX = (grid: PlaneModel, nodes: readonly number[]): number =>
   nodes.reduce((sum, id) => sum + (grid.coords.get(id)?.[0] ?? 0), 0) / nodes.length;
 
+const PLANE_STRAIN_TYPE = { CPS3: 'CPE3', CPS4: 'CPE4', CPS6: 'CPE6', CPS8: 'CPE8' } as const;
+
 function blocksOf(grid: PlaneModel, options: FeKOptions, boxId: string): FeMeshArtifact['blocks'] {
-  const type = options.blockType ?? 'CPS8';
+  const type = options.blockType ?? (options.state === 'plane_strain' ? PLANE_STRAIN_TYPE[options.grid?.type ?? 'CPS8'] : 'CPS8');
   const rows = grid.elements.map((element, index) => ({ row: [index + 1, ...element.nodes], x: centreX(grid, element.nodes) }));
   const entityId = options.blockEntity ?? boxId;
   if (options.twoBlocks !== true) return [{ type, entityId, elements: rows.map((entry) => entry.row) }];
   return [
     { type, entityId, elements: rows.filter((entry) => entry.x <= 0.2).map((entry) => entry.row) },
-    { type, entityId: 'ghost', elements: rows.filter((entry) => entry.x > 0.2).map((entry) => entry.row) },
+    { type: options.secondBlockType ?? type, entityId: 'ghost', elements: rows.filter((entry) => entry.x > 0.2).map((entry) => entry.row) },
   ];
 }
 

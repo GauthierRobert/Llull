@@ -5,6 +5,8 @@ import type { FeMeshArtifact } from '@core/model/analysis';
 import { code, data, relative } from './support';
 import { feK, type FeKOptions } from './feKFixtures';
 
+const PLANE_STRESS = { state: 'plane_stress', nu: 0.3 } as const;
+
 const tip = { x: 0, y: 0 };
 function compute(options: FeKOptions, params: Record<string, unknown> = {}): ReturnType<typeof execute> {
   const fixture = feK(options);
@@ -108,7 +110,7 @@ describe('compute_k_from_fe: thermal refusals', () => {
         { type: 'CPS8', entityId: 'ghost', elements: [] },
       ],
     } as unknown as FeMeshArtifact;
-    const result = thermalStrainOf(doc, edited, mesh, 'steel', null);
+    const result = thermalStrainOf(doc, edited, mesh, 'steel', null, PLANE_STRESS);
     expect(result).toMatchObject({ code: 'FRC_THERMAL_IN_DOMAIN' });
     expect(JSON.stringify(result)).toContain('different material directions');
   });
@@ -123,7 +125,7 @@ describe('compute_k_from_fe: thermal refusals', () => {
     );
     const doc = { ...fixture.doc, materials: { ...fixture.doc.materials, steel: { ...material, propertyModels: models } } };
     const mesh = { unitSystem: 'N-mm-t-s', nodes: [[1, 0, 0, 0]], blocks: [] } as unknown as FeMeshArtifact;
-    expect(thermalStrainOf(doc, analysis, mesh, 'steel', null)).toMatchObject({ code: 'FRC_THERMAL_IN_DOMAIN' });
+    expect(thermalStrainOf(doc, analysis, mesh, 'steel', null, PLANE_STRESS)).toMatchObject({ code: 'FRC_THERMAL_IN_DOMAIN' });
   });
 
   it('refuses a directional E on a material with an isotropic CTE too', () => {
@@ -146,7 +148,7 @@ describe('compute_k_from_fe: thermal refusals', () => {
     const models = (material.propertyModels ?? []).filter((model) => model.direction !== '3');
     const doc = { ...fixture.doc, materials: { ...fixture.doc.materials, steel: { ...material, propertyModels: models } } };
     const mesh = { unitSystem: 'N-mm-t-s', nodes: [[1, 0, 0, 0]], blocks: [] } as unknown as FeMeshArtifact;
-    const result = thermalStrainOf(doc, analysis, mesh, 'steel', null);
+    const result = thermalStrainOf(doc, analysis, mesh, 'steel', null, PLANE_STRESS);
     expect(result).toMatchObject({ code: 'FRC_THERMAL_IN_DOMAIN' });
     expect(JSON.stringify(result)).toContain('TMC_CTE_ORTHO_INCOMPLETE');
   });
@@ -163,7 +165,7 @@ describe('compute_k_from_fe: thermal refusals', () => {
       nodes: [[1, 0, 0, 0]],
       blocks: [{ type: 'CPS8', entityId, elements: [] }],
     } as unknown as FeMeshArtifact;
-    return thermalStrainOf(doc, analysis, mesh, 'steel', null);
+    return thermalStrainOf(doc, analysis, mesh, 'steel', null, PLANE_STRESS);
   }
 
   it('refuses material directions that leave the model plane', () => {

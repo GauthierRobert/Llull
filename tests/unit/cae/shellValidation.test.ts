@@ -12,6 +12,7 @@ describe('idealization validation', () => {
     expect(idealizationErrors(good, 'p')).toEqual([]);
     expect(idealizationErrors({ ...good, thickness: 'auto', laminate: { compositePartId: 'cp', sectionId: 's' } }, 'p')).toEqual([]);
     expect(idealizationErrors({ kind: 'plane_stress', thickness: 1, sourceFacesNear: [[0, 0, 0]] }, 'p')).toEqual([]);
+    expect(idealizationErrors({ kind: 'plane_strain', thickness: 1, sourceFacesNear: [[0, 0, 0]] }, 'p')).toEqual([]);
     expect(idealizationErrors({ kind: 'solid' }, 'p')).toEqual([]);
   });
 
@@ -22,6 +23,10 @@ describe('idealization validation', () => {
     expect(idealizationErrors({ ...good, laminate: { compositePartId: 3 } }, 'p')[0]).toContain('laminate');
     expect(idealizationErrors({ ...good, laminate: { compositePartId: 'c', sectionId: 1 } }, 'p')).toHaveLength(1);
     expect(idealizationErrors({ kind: 'plane_stress', thickness: 0, sourceFacesNear: [] }, 'p')).toHaveLength(2);
+    expect(idealizationErrors({ kind: 'plane_strain', thickness: 0, sourceFacesNear: [] }, 'p')).toEqual([
+      'p: plane_strain thickness must be a number > 0',
+      'p: plane_strain sourceFacesNear must be a non-empty list of points',
+    ]);
   });
 
   it('rejects bad defeature specs', () => {
