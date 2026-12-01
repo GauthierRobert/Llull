@@ -9,6 +9,14 @@ import type { ParameterSource } from './drives';
 /** Valve command: a stored profile of quantity 'opening' (spool opening 0..1 against time) or a constant opening. */
 export type HydraulicValve = { readonly profile: string } | { readonly opening: number };
 
+/** Relief valve on the driven chamber (to tank): closed below `crackingPressurePa`, above it a linear flow `flowLpmPerMPa (p - crackingPressurePa)`. */
+interface HydraulicRelief {
+  /** Gauge pressure at which the valve starts to pass oil, Pa (> 0). */
+  readonly crackingPressurePa: number;
+  /** Slope of the flow above the cracking pressure, L/min per MPa (> 0). */
+  readonly flowLpmPerMPa: number;
+}
+
 export interface HydraulicCylinder {
   readonly id: string;
   /** Prismatic dynamics joint the piston moves along. */
@@ -41,5 +49,7 @@ export interface HydraulicCylinder {
    * Q_leak = C_leak p (absent = 0, no leakage). The loss C_leak p² is booked in the ledger.
    */
   readonly leakageLpmPerMPa?: number;
+  /** Relief valve of the driven chamber to tank (absent = none: the pressure is limited by the supply and the load only). */
+  readonly reliefValve?: HydraulicRelief;
   readonly source?: ParameterSource;
 }

@@ -53,13 +53,13 @@ const cylinderParams = (extra: Record<string, unknown>): Record<string, unknown>
 });
 
 /** A mass on a prismatic joint along X under a constant force `-loadN` (against +X; negative = pulling along +X) and one cylinder. */
-function rig(params: Record<string, unknown>, loadN: number): CadDocument {
+function rig(params: Record<string, unknown>, loadN: number, joint: Record<string, unknown> = {}): CadDocument {
   return runSteps([
     { command: 'add_box', params: { size: [20, 20, 20], position: [0, 0, 10], anchor: 'center' }, as: 'geo' },
     { command: 'add_rigid_body', params: { entityIds: ['$geo'], id: 'b_h', massKg: MASS } },
     {
       command: 'add_body_joint',
-      params: { kind: 'prismatic', child: 'b_h', parent: 'ground', anchor: [0, 0, 10], axis: [1, 0, 0], id: 'j_h' },
+      params: { kind: 'prismatic', child: 'b_h', parent: 'ground', anchor: [0, 0, 10], axis: [1, 0, 0], id: 'j_h', ...joint },
     },
     noGravity,
     { command: 'add_load_schedule', params: { joint: 'j_h', kind: 'force', constant: -loadN } },
@@ -117,5 +117,56 @@ describe('the leakage ledger closes on MuJoCo', () => {
     expect(run.ledger?.closure).toBe('pass');
     expect(run.ledger?.closureRelative ?? 1).toBeLessThan(1e-3);
     expect(run.hydraulics['hc']?.energy?.leakageLossJ).toBeGreaterThan(0);
+  });
+});
+
+describe.each(engines)('relief valve on %s', (_name, make) => {
+  const cracking = 1.2e7;
+  const slopeLpm = 5;
+  const kr = slopeLpm * LPM_PER_MPA;
+  const relief = { crackingPressurePa: cracking, flowLpmPerMPa: slopeLpm };
+
+  it('an overrunning load holds p = F / A above the cracking pressure and retracts at v = -(c sqrt(p - ps) + Kr (p - pc)) / A', () => {
+    const loadN = 25000;
+    const pressure = loadN / AREA;
+    expect(pressure).toBeGreaterThan(cracking);
+    const speed = -(flowCoefficient(2) * Math.sqrt(pressure - SUPPLY) + kr * (pressure - cracking)) / AREA;
+    const doc = rig({ initialPressurePa: pressure, initialExtensionMm: 300, reliefValve: relief }, loadN, { initialVelocity: speed });
+    const run = simulate(doc, make());
+    expect(Math.abs(run.speed / speed - 1)).toBeLessThan(0.005);
+    const data = run.hydraulics['hc'];
+    expect(Math.abs((data?.final.pressurePa ?? Number.NaN) / pressure - 1)).toBeLessThan(0.005);
+    const expectedLoss = kr * (pressure - cracking) * pressure * 0.5;
+    expect(Math.abs((data?.energy?.reliefLossJ ?? Number.NaN) / expectedLoss - 1)).toBeLessThan(0.02);
+    expect(data?.energy?.leakageLossJ).toBe(0);
+    expect(run.warnings.join('|')).toMatch(/HYD_OVERPRESSURE.*relief valve cracks at 12\.00 MPa/);
+  });
+
+  it('a heavy moving mass driven into a nearly closed valve is held below pc + A v0 / Kr (the relief flow cannot exceed the piston displacement); without the valve the peak is higher', () => {
+    const v0 = -1;
+    const stiff = { crackingPressurePa: 8e6, flowLpmPerMPa: 50 };
+    const closed = { opening: 0.01, initialExtensionMm: 200 };
+    const peak = (extra: Record<string, unknown>): number =>
+      simulate(rig({ ...closed, ...extra }, 0, { initialVelocity: v0 }), make(), { duration: 0.05, timestep: 1e-4, sampleRate: 2000 })
+        .hydraulics['hc']?.peak.pressurePa ?? Number.NaN;
+    const held = peak({ reliefValve: stiff });
+    const free = peak({});
+    expect(held).toBeGreaterThan(stiff.crackingPressurePa);
+    expect(held).toBeLessThanOrEqual(stiff.crackingPressurePa + (AREA * -v0) / (stiff.flowLpmPerMPa * LPM_PER_MPA));
+    expect(free).toBeGreaterThan(stiff.crackingPressurePa + (AREA * -v0) / (stiff.flowLpmPerMPa * LPM_PER_MPA));
+  });
+});
+
+describe('the relief ledger closes on MuJoCo', () => {
+  it('through a blocked-load spike through the relief valve (closure < 1e-3, relief loss part of orifice_loss)', () => {
+    const doc = rig({ opening: 0.01, initialExtensionMm: 200, reliefValve: { crackingPressurePa: 8e6, flowLpmPerMPa: 50 } }, 0, {
+      initialVelocity: -1,
+    });
+    const run = simulate(doc, mujoco, { duration: 0.1, timestep: 1e-4, sampleRate: 1000 });
+    const energy = run.hydraulics['hc']?.energy;
+    expect(energy?.reliefLossJ).toBeGreaterThan(1);
+    expect(energy?.orificeLossJ).toBeGreaterThanOrEqual(energy?.reliefLossJ ?? Number.POSITIVE_INFINITY);
+    expect(run.ledger?.closure).toBe('pass');
+    expect(run.ledger?.closureRelative ?? 1).toBeLessThan(1e-3);
   });
 });

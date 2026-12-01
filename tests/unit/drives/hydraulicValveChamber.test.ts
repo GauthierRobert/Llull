@@ -13,13 +13,11 @@ const base: ChamberStepInput = {
   dt: 1e-4,
 };
 
-/** Supply = orifice loss + leakage loss + work + compression, J, as a fraction of the largest term. */
+/** Supply = orifice loss + leakage loss + relief loss + work + compression, J, as a fraction of the largest term. */
 function closure(step: ChamberStep): number {
-  const terms = [step.supplyJ, step.orificeLossJ, step.leakageLossJ, step.workJ, step.compressionJ];
-  return (
-    Math.abs(step.supplyJ - step.orificeLossJ - step.leakageLossJ - step.workJ - step.compressionJ) /
-    Math.max(1e-12, ...terms.map(Math.abs))
-  );
+  const terms = [step.supplyJ, step.orificeLossJ, step.leakageLossJ, step.reliefLossJ, step.workJ, step.compressionJ];
+  const rest = step.supplyJ - step.orificeLossJ - step.leakageLossJ - step.reliefLossJ - step.workJ - step.compressionJ;
+  return Math.abs(rest) / Math.max(1e-12, ...terms.map(Math.abs));
 }
 
 /** Seeded generator of the sweeps (a 32-bit LCG): deterministic. */
@@ -95,5 +93,81 @@ describe('leakage (laminar, chamber to tank)', () => {
       if (step.cavitated) cavitating++;
     }
     expect(cavitating).toBeGreaterThan(300);
+  });
+});
+
+describe('relief valve (to tank, Q_r = Kr max(0, p - pc))', () => {
+  const relief = { crackingPa: 6e6, m3sPerPa: 2e-12 };
+
+  it('a cracking pressure above every pressure the chamber reaches changes nothing, bit for bit', () => {
+    const plain = stepChamber({ ...base, volumeRateM3s: 1e-3 });
+    expect(stepChamber({ ...base, volumeRateM3s: 1e-3, relief: { crackingPa: 1e9, m3sPerPa: 1e-9 } })).toEqual(plain);
+    expect(plain.reliefFlowM3s).toBe(0);
+    expect(plain.reliefLossJ).toBe(0);
+  });
+
+  it('the steady pressure above the cracking pressure is the closed form of c sqrt(ps - p) = Kr (p - pc) (+ Cl p): y² + (c² / G) y + c² (H / G - ps) = 0, y = G p - H', () => {
+    for (const leak of [0, 1e-13]) {
+      const [c, g, h] = [base.flowCoefficient, relief.m3sPerPa + leak, relief.m3sPerPa * relief.crackingPa];
+      const disc = (c * c) ** 2 / (g * g) + 4 * c * c * (base.supplyPa - h / g);
+      const root = (-(c * c) / g + Math.sqrt(disc)) / 2;
+      const expected = (root + h) / g;
+      const step = settle({ ...base, leakM3sPerPa: leak, relief });
+      expect(expected).toBeGreaterThan(relief.crackingPa);
+      expect(Math.abs(step.pressurePa / expected - 1)).toBeLessThan(1e-9);
+      expect(Math.abs(step.reliefFlowM3s / (relief.m3sPerPa * (expected - relief.crackingPa)) - 1)).toBeLessThan(1e-8);
+      expect(Math.abs(step.flowM3s / (c * Math.sqrt(base.supplyPa - expected)) - 1)).toBeLessThan(1e-9);
+      expect(step.reliefLossJ).toBeCloseTo(step.reliefFlowM3s * expected * 1e-2, 6);
+    }
+  });
+
+  it('a load pushing oil back holds the pressure at pc + (A v - c sqrt(p - ps)) / Kr: the closed form of the overrunning steady state', () => {
+    // the piston shrinks the chamber at 0.6 L/s; the supply (1 MPa) is below the pressure, the valve passes oil back to it and the relief valve takes the rest
+    const input: ChamberStepInput = { ...base, supplyPa: 1e6, volumeRateM3s: -6e-4, relief };
+    const [c, kr] = [input.flowCoefficient, relief.m3sPerPa];
+    const demand = 6e-4;
+    // Kr s² + c s + Kr (ps - pc) - demand = 0 with s = sqrt(p - ps)
+    const s = (-c + Math.sqrt(c * c - 4 * kr * (kr * (input.supplyPa - relief.crackingPa) - demand))) / (2 * kr);
+    const expected = input.supplyPa + s * s;
+    const step = settle(input);
+    expect(expected).toBeGreaterThan(relief.crackingPa);
+    expect(Math.abs(step.pressurePa / expected - 1)).toBeLessThan(1e-9);
+    expect(step.flowM3s).toBeLessThan(0);
+    expect(Math.abs(step.reliefFlowM3s - step.flowM3s - demand) / demand).toBeLessThan(1e-9);
+    // without the relief valve the same push drives the chamber far higher
+    expect(settle({ ...input, relief: { crackingPa: 1e12, m3sPerPa: 1 } }).pressurePa).toBeGreaterThan(5 * expected);
+  });
+
+  it('the relief loss is >= 0 and the books close on a seeded sweep (relief + leakage, flows both ways, onsets, void refills)', () => {
+    const log = sweep(4242);
+    let relieved = 0;
+    let cavitating = 0;
+    for (let i = 0; i < 5000; i++) {
+      const input: ChamberStepInput = {
+        pressurePa: log(1e4, 2e7),
+        supplyPa: log(1e4, 3e7),
+        flowCoefficient: log(1e-9, 1e-6),
+        bulkModulusPa: log(1e8, 2e9),
+        volumeM3: log(1e-6, 1e-3),
+        volumeRateM3s: log(1e-6, 1e-1) * (i % 3 === 0 ? -1 : 1),
+        voidM3: i % 5 === 0 ? log(1e-10, 1e-6) : 0,
+        dt: log(1e-5, 1e-3),
+        leakM3sPerPa: i % 2 === 0 ? log(1e-13, 1e-9) : 0,
+        relief: { crackingPa: log(1e5, 2e7), m3sPerPa: log(1e-12, 1e-8) },
+      };
+      const step = stepChamber(input);
+      expect(step.reliefLossJ).toBeGreaterThanOrEqual(0);
+      expect(closure(step)).toBeLessThan(1e-9);
+      const opened = input.volumeRateM3s * input.dt + input.voidM3;
+      const mass =
+        step.flowM3s * input.dt -
+        (step.leakFlowM3s + step.reliefFlowM3s) * input.dt -
+        (opened - step.voidM3 + (input.volumeM3 * (step.pressurePa - input.pressurePa)) / input.bulkModulusPa);
+      expect(Math.abs(mass) / Math.max(Math.abs(step.flowM3s * input.dt), Math.abs(opened), 1e-18)).toBeLessThan(1e-9);
+      if (step.reliefFlowM3s > 0) relieved++;
+      if (step.cavitated) cavitating++;
+    }
+    expect(relieved).toBeGreaterThan(500);
+    expect(cavitating).toBeGreaterThan(200);
   });
 });

@@ -47,10 +47,11 @@ export const addHydraulicCylinder = defineCommand({
   name: NAME,
   description:
     'Add a double-acting hydraulic cylinder, driven one way per record (meter-in through one valve, the other chamber returning to tank), on a PRISMATIC joint, run by simulate_motion with the chamber pressure as its state (the document-data counterpart of the read-only size_hydraulic_cylinder). ' +
-    'The supply (constant gauge pressure `supplyPressurePa`) feeds ONE chamber through the valve orifice: the cap chamber when `direction` is "extend" (area = bore), the annulus when "retract" (area = bore minus rod); the other chamber is open to tank (gauge 0), no relief valve, no leakage unless `leakageLpmPerMPa` is given; the bulk modulus is constant (entrained air is ignored). ' +
-    'Chamber law (compressible, implicit midpoint step): dp/dt = (bulkModulusPa / V) (Q - Q_leak - dV/dt), Q_leak = leakage x p (0 by default), V = deadVolumeCm3 + driven area x travel of the driven chamber, Q = opening x Cd x orificeAreaMm2 x sqrt(2 |supply - p| / density) in the direction of the pressure difference (back to the supply for an overrunning load); ' +
+    'The supply (constant gauge pressure `supplyPressurePa`) feeds ONE chamber through the valve orifice: the cap chamber when `direction` is "extend" (area = bore), the annulus when "retract" (area = bore minus rod); the other chamber is open to tank (gauge 0), no relief valve unless `reliefValve` is given, no leakage unless `leakageLpmPerMPa` is given; the bulk modulus is constant (entrained air is ignored). ' +
+    'Chamber law (compressible, implicit midpoint step): dp/dt = (bulkModulusPa / V) (Q - Q_leak - Q_relief - dV/dt), Q_leak = leakage x p (0 by default), Q_relief = slope x max(0, p - cracking pressure) (0 by default), V = deadVolumeCm3 + driven area x travel of the driven chamber, Q = opening x Cd x orificeAreaMm2 x sqrt(2 |supply - p| / density) in the direction of the pressure difference (back to the supply for an overrunning load); ' +
     'force on the piston = driven area x p, along the extension direction for "extend" and against it for "retract". The pressure never falls below tank: a pull faster than the valve feeds opens a void that the valve refills at tank pressure (HYD_CAVITATION warns, mass is conserved) and rises to the supply at most unless the load overruns (HYD_OVERPRESSURE). ' +
     '`leakageLpmPerMPa` (optional, >= 0) is the laminar leakage of the driven chamber to tank in L/min per MPa of gauge pressure (piston seal leakage to the other chamber, which is at tank pressure, or external leakage): Q_leak = leakage x p; the loss leakage x p² is booked in the ledger entry orifice_loss and reported as data.hydraulics[id].energy.leakageLossJ. ' +
+    '`reliefValve` (optional) is a relief valve of the driven chamber to tank: closed below `crackingPressurePa`, above it a linear flow `flowLpmPerMPa` (L/min per MPa) x (p - cracking pressure); it holds the chamber near the cracking pressure when an overrunning or blocked load pushes it up (the HYD_OVERPRESSURE warning then names it); the loss p x Q_relief is booked in orifice_loss and reported as energy.reliefLossJ. ' +
     'The valve opening (0 closed .. 1 the full `orificeAreaMm2`) is a constant `opening` or a stored profile `valveProfile` (add_motion_profile quantity "opening", unit fraction or %, evaluated at the step midpoint); change it later with set_hydraulic_valve. ' +
     'Every engineering number is required (no defaults): bore, rod, stroke, supply pressure, orifice area and Cd (0.6-0.7 sharp-edged), oil density (mineral oil about 850 kg/m³), bulk modulus (oil in a steel line about 1e9 Pa) and the dead volume of the driven chamber (hose included, at the stroke end where it is smallest). ' +
     '`initialExtensionMm` places the piston in its stroke at t = 0 and `extendsAlong` says whether the rod extends along the joint axis ("positive") or against it; `initialPressurePa` (default tank, 0) sets the chamber pressure at t = 0 (give the load pressure to start in equilibrium under a held load). ' +
@@ -98,6 +99,19 @@ export const addHydraulicCylinder = defineCommand({
       .describe(
         'Laminar leakage of the driven chamber to tank, L/min per MPa of gauge pressure (Q_leak = leakage x p). Default 0 (no leakage).',
       ),
+    reliefValve: z
+      .object({
+        crackingPressurePa: z
+          .number()
+          .positive()
+          .describe('Gauge pressure at which the relief valve starts to open, Pa (above the supply to protect the line).'),
+        flowLpmPerMPa: z
+          .number()
+          .positive()
+          .describe('Slope of the relief flow above the cracking pressure, L/min per MPa of overpressure.'),
+      })
+      .optional()
+      .describe('Relief valve of the driven chamber to tank: flow = flowLpmPerMPa x max(0, p - crackingPressurePa). Default none.'),
     initialPressurePa: z.number().min(0).optional().describe('Gauge pressure of the driven chamber at t = 0, Pa. Default 0 (tank).'),
     source: sourceSchema
       .optional()
@@ -151,6 +165,7 @@ export const addHydraulicCylinder = defineCommand({
       valve,
       ...(params.initialPressurePa === undefined ? {} : { initialPressurePa: params.initialPressurePa }),
       ...(params.leakageLpmPerMPa === undefined ? {} : { leakageLpmPerMPa: params.leakageLpmPerMPa }),
+      ...(params.reliefValve === undefined ? {} : { reliefValve: params.reliefValve }),
       ...(params.source === undefined ? {} : { source: toSource(params.source) }),
     };
     const area = (Math.PI / 4) * (params.direction === 'extend' ? params.boreMm ** 2 : params.boreMm ** 2 - params.rodDiameterMm ** 2);

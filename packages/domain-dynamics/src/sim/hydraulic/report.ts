@@ -25,6 +25,8 @@ interface HydraulicSeries {
   readonly orificeLossPowerW: number[];
   /** Flow lost through the leakage path, m³/s (>= 0). */
   readonly leakageFlowM3s: number[];
+  /** Flow through the relief valve, m³/s (>= 0). */
+  readonly reliefFlowM3s: number[];
   /** Force times rod speed, W. */
   readonly outputPowerW: number[];
 }
@@ -58,6 +60,8 @@ export interface HydraulicRunData {
     readonly pistonWorkJ: number;
     /** Part of `orificeLossJ` dissipated by the leakage C_leak p² (0 without leakage). */
     readonly leakageLossJ: number;
+    /** Part of `orificeLossJ` dissipated by the relief valve (0 without one). */
+    readonly reliefLossJ: number;
   } | null;
   readonly cavitatedSteps: number;
   /** Largest void volume left by cavitation over the samples, m³. */
@@ -91,6 +95,7 @@ function seriesOf(run: HydraulicRuntime, trace: SimulationTrace): HydraulicSerie
     supplyPowerW: slot(HYD_AUX.supplyPower),
     orificeLossPowerW: slot(HYD_AUX.lossPower),
     leakageFlowM3s: slot(HYD_AUX.leakFlow),
+    reliefFlowM3s: slot(HYD_AUX.reliefFlow),
     outputPowerW: force.map((value, i) => value * (speed[i] ?? 0)),
   };
 }
@@ -110,6 +115,7 @@ function energyOf(run: HydraulicRuntime, layout: ActuatorBlock['ledgerLayout'], 
         compressionJ,
         pistonWorkJ: supplyJ - orificeLossJ - compressionJ,
         leakageLossJ: last(trace.aux?.[run.base + HYD_AUX.leakageLossJ] ?? []),
+        reliefLossJ: last(trace.aux?.[run.base + HYD_AUX.reliefLossJ] ?? []),
       };
 }
 
@@ -126,7 +132,7 @@ function warningsOf(run: HydraulicRuntime, data: HydraulicRunData): string[] {
     );
   if (data.peak.pressurePa > 1.01 * run.cylinder.supplyPressurePa)
     warnings.push(
-      `HYD_OVERPRESSURE: the chamber of '${id}' reached ${(data.peak.pressurePa / 1e6).toPrecision(4)} MPa, above the supply ${(run.cylinder.supplyPressurePa / 1e6).toPrecision(4)} MPa: an overrunning load drives oil back through the valve (no relief valve is modelled)`,
+      `HYD_OVERPRESSURE: the chamber of '${id}' reached ${(data.peak.pressurePa / 1e6).toPrecision(4)} MPa, above the supply ${(run.cylinder.supplyPressurePa / 1e6).toPrecision(4)} MPa: an overrunning load drives oil back through the valve${run.relief === null ? ' (no relief valve is modelled: add reliefValve to limit it)' : ` (the relief valve cracks at ${(run.relief.crackingPa / 1e6).toPrecision(4)} MPa: raise its slope or lower the cracking pressure)`}`,
     );
   if (run.cylinder.source === undefined || run.cylinder.source.grade === 'C')
     warnings.push(

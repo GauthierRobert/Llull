@@ -39,6 +39,9 @@ export const hydraulicCylinderProblem: Check = (cylinder) => {
   if (pressure !== undefined && !(isFiniteNumber(pressure) && pressure >= 0)) return 'initialPressurePa must be a finite number >= 0';
   const leakage = cylinder['leakageLpmPerMPa'];
   if (leakage !== undefined && !(isFiniteNumber(leakage) && leakage >= 0)) return 'leakageLpmPerMPa must be a finite number >= 0';
+  const relief = cylinder['reliefValve'];
+  if (relief !== undefined && !(isRecord(relief) && isPositive(relief['crackingPressurePa']) && isPositive(relief['flowLpmPerMPa'])))
+    return 'reliefValve must be { crackingPressurePa > 0, flowLpmPerMPa > 0 }';
   const valve = cylinder['valve'];
   if (!isRecord(valve)) return 'valve must be { profile } or { opening }';
   const [profile, opening] = [valve['profile'], valve['opening']];

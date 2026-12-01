@@ -33,6 +33,7 @@ const runtime = (extra: Partial<HydraulicCylinder> = {}, base: HydraulicCylinder
   cylinder: base,
   base: 0,
   leakM3sPerPa: 0,
+  relief: null,
   drivenAreaM2: 1.9e-3,
   capAreaM2: 1.9e-3,
   strokeM: 0.1,
@@ -86,7 +87,7 @@ describe('hydraulicReport', () => {
     expect(report.warnings).toEqual([]);
     expect(data?.peak.pressurePa).toBe(6e6);
     expect(data?.final.extensionM).toBe(0.02);
-    expect(data?.energy).toEqual({ supplyJ: 10, orificeLossJ: 2, compressionJ: 1, pistonWorkJ: 7, leakageLossJ: 0 });
+    expect(data?.energy).toEqual({ supplyJ: 10, orificeLossJ: 2, compressionJ: 1, pistonWorkJ: 7, leakageLossJ: 0, reliefLossJ: 0 });
     expect(data?.series).toBeUndefined();
     expect(hydraulicReport([runtime()], layout, t, true).cylinders['hc']?.series?.outputPowerW).toEqual([0, 100, 400]);
   });

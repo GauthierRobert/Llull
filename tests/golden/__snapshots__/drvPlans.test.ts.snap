@@ -8,6 +8,7 @@ exports[`PHY-23 validation plans, golden > drv_hydraulic_cylinder: the document,
     "leakageLossJ": 0,
     "orificeLossJ": 733.436,
     "pistonWorkJ": 251.14,
+    "reliefLossJ": 0,
     "supplyJ": 984.572,
   },
   "final": {

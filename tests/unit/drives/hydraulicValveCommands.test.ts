@@ -65,3 +65,45 @@ describe('leakageLpmPerMPa', () => {
     expect(problemsAfter({ leakageLpmPerMPa: 1 }, () => undefined)).toBe('');
   });
 });
+
+describe('reliefValve', () => {
+  const relief = { crackingPressurePa: 1.2e7, flowLpmPerMPa: 5 };
+
+  it('is stored, pure, absent by default and survives a save and load', () => {
+    const doc = base();
+    const before = JSON.stringify(doc);
+    const result = execute(doc, 'add_hydraulic_cylinder', params({ reliefValve: relief }));
+    expect(JSON.stringify(doc)).toBe(before);
+    expect(result.affected).toEqual(['hc']);
+    expect(dynamicsOf(result.document).hydraulicCylinders?.['hc']?.reliefValve).toEqual(relief);
+    expect(dynamicsOf(deserializeDocument(serializeDocument(result.document))).hydraulicCylinders?.['hc']?.reliefValve).toEqual(relief);
+    expect(dynamicsOf(execute(doc, 'add_hydraulic_cylinder', params()).document).hydraulicCylinders?.['hc']).not.toHaveProperty(
+      'reliefValve',
+    );
+  });
+
+  it('a non-positive or missing field is refused as invalid params and a hostile file is named', () => {
+    const doc = base();
+    for (const bad of [
+      { crackingPressurePa: 0, flowLpmPerMPa: 5 },
+      { crackingPressurePa: 1e7, flowLpmPerMPa: -1 },
+      { crackingPressurePa: 1e7 },
+    ]) {
+      const result = execute(doc, 'add_hydraulic_cylinder', params({ reliefValve: bad }));
+      expect(result.summary).toMatch(/rejected: invalid params/);
+      expect(result.document).toBe(doc);
+      expect(result.affected).toEqual([]);
+    }
+    for (const bad of [
+      { crackingPressurePa: 0, flowLpmPerMPa: 5 },
+      { crackingPressurePa: 1e7, flowLpmPerMPa: Number.NaN },
+      { crackingPressurePa: 1e7 },
+      3,
+      null,
+    ])
+      expect(problemsAfter({ reliefValve: relief }, (c) => void (c['reliefValve'] = bad))).toMatch(
+        /hydraulicCylinders\['hc'\]: reliefValve must be \{ crackingPressurePa > 0, flowLpmPerMPa > 0 \}/,
+      );
+    expect(problemsAfter({ reliefValve: relief }, () => undefined)).toBe('');
+  });
+});
