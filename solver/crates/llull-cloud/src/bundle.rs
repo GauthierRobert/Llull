@@ -167,6 +167,18 @@ pub fn check_graph(stations: usize, edges: &[BundleEdge], settings: &BundleSetti
     graph::spanning_tree(stations, edges, settings.fixed).map(|_| ())
 }
 
+/// The station count, the gauge and the settings: the checks of [`check_graph`] that need no edge (automatic discovery runs before there are any).
+pub fn check_stations(stations: usize, settings: &BundleSettings) -> CloudResult<()> {
+    graph::validate_stations(stations, settings.fixed)?;
+    source::check_settings(settings)
+}
+
+/// Every station voxel-downsampled as the bundle does (document frame as placed), one raw station in memory at a time.
+/// @failure SCN_REG_BUNDLE_TOO_FEW_POINTS, SCN_REG_BUNDLE_LIMIT
+pub fn reduced_stations(source: &dyn StationSource, settings: &BundleSettings) -> CloudResult<Vec<Vec<Vec3>>> {
+    Ok(source::reduce_all(source, settings)?.into_iter().map(|s| s.points).collect())
+}
+
 /// [`register_bundle_from`] over stations already in memory.
 pub fn register_bundle(stations: &[Vec<Vec3>], edges: &[BundleEdge], settings: &BundleSettings) -> CloudResult<BundleResult> {
     register_bundle_from(&Points(stations), edges, settings)

@@ -1,0 +1,161 @@
+//! FR-SCN-25 (automatic edges, TECHNICAL_SPEC §13.16): the bundle's edges found from the stations alone, on the asymmetric corner room seen
+//! from five stations each in its own far-off frame (as placed, nothing overlaps the truth: rotations up to about 70 degrees, shifts to 4 m).
+
+mod common;
+
+use common::room::{corner_room, corner_stations, error, relative, run_job, station_specs};
+use common::temp_dir;
+use llull_cloud::bundle::{register_bundle, register_bundle_from, BundleEdge, BundleSettings, Points};
+use llull_cloud::bundle_auto::{discover, Discovered, DiscoverySettings, MAX_CANDIDATE_PAIRS, MAX_TOTAL_SAMPLES};
+use llull_cloud::cloud::Vec3;
+use llull_cloud::linalg::Mat4;
+
+fn settings() -> BundleSettings {
+    BundleSettings { voxel: None, max_points_per_station: 30_000, max_iterations: 30, fixed: 0 }
+}
+
+fn discovery() -> DiscoverySettings {
+    DiscoverySettings { max_candidate_pairs: 45, min_overlap: 0.15, iterations: 3000, seed: 1, voxel: None }
+}
+
+fn verdicts(found: &Discovered) -> Vec<(usize, usize, &'static str)> {
+    found.discovery.edges.iter().chain(&found.discovery.dropped).map(|p| (p.a, p.b, p.verdict)).collect()
+}
+
+#[test]
+fn auto_edges_recover_the_poses_as_well_as_explicit_edges_and_report_what_they_dropped() {
+    let (clouds, truth) = corner_stations();
+    let found = discover(&Points(&clouds), &settings(), &discovery()).unwrap();
+    let d = &found.discovery;
+    eprintln!("{:?}", verdicts(&found));
+    assert_eq!((d.candidates, d.tested, d.truncated), (10, 10, false));
+    assert_eq!(d.edges.len(), found.edges.len());
+    assert!(d.edges.iter().all(|p| p.verdict == "kept" && p.overlap.unwrap() >= 0.15 && p.inlier_ratio.is_some()), "{d:?}");
+    // the symmetric pair is dropped and reported with its rival; the wrong alignment that passed the global tests is caught by its triangle
+    let ambiguous = d.dropped.iter().find(|p| p.verdict == "ambiguous").expect("an ambiguous pair is dropped");
+    assert!(ambiguous.alternatives >= 1 && ambiguous.strongest_alternative.is_some(), "{ambiguous:?}");
+    let inconsistent = d.dropped.iter().find(|p| p.verdict == "inconsistent").expect("a wrong alignment is dropped");
+    assert!(inconsistent.detail.as_deref().is_some_and(|text| text.contains("triangle")), "{inconsistent:?}");
+    for edge in &found.edges {
+        let (rotation, translation) = error(&edge.initial, &relative(&truth, edge.a, edge.b));
+        assert!(rotation < 6.0 && translation < 0.6, "kept edge {}-{} is coarse but right: {rotation} deg {translation} m", edge.a, edge.b);
+    }
+    let auto = register_bundle_from(&Points(&clouds), &found.edges, &settings()).unwrap();
+    // the same edges with the TRUE transforms as `initial`: what the explicit mode reaches from a perfect start
+    let exact: Vec<BundleEdge> = found.edges.iter().map(|e| BundleEdge { initial: relative(&truth, e.a, e.b), ..e.clone() }).collect();
+    let explicit = register_bundle(&clouds, &exact, &settings()).unwrap();
+    assert!(auto.converged && auto.weak_stations.is_empty(), "{auto:?}");
+    for (k, expected) in truth.iter().enumerate().skip(1) {
+        let to_truth = error(&auto.poses[k], expected);
+        let to_explicit = error(&auto.poses[k], &explicit.poses[k]);
+        eprintln!("station {k}: truth {to_truth:?}, explicit {to_explicit:?}");
+        assert!(to_truth.0 < 0.02 && to_truth.1 < 0.002, "station {k}: {to_truth:?}");
+        assert!(to_explicit.0 < 0.005 && to_explicit.1 < 0.0005, "station {k} against the explicit start: {to_explicit:?}");
+    }
+    assert!(auto.rms_after < 0.004 && auto.rms_after < auto.rms_before / 2.0, "{} -> {}", auto.rms_before, auto.rms_after);
+}
+
+#[test]
+fn the_discovery_is_bit_identical_across_thread_counts_and_runs() {
+    let (clouds, _) = corner_stations();
+    let under = |threads: usize| {
+        let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().unwrap();
+        pool.install(|| {
+            let found = discover(&Points(&clouds), &settings(), &discovery()).unwrap();
+            serde_json::to_string(&(&found.discovery, found.edges.iter().map(|e| (e.a, e.b, e.initial)).collect::<Vec<_>>())).unwrap()
+        })
+    };
+    let one = under(1);
+    assert_eq!(one, under(4));
+}
+
+/// The room next to a copy of itself turned 180 degrees (as in the global registration tests) is station 0; the others see the room once.
+#[test]
+fn a_symmetric_twin_station_is_dropped_and_the_disconnected_graph_names_its_components() {
+    let (mut clouds, _) = corner_stations();
+    let twin: Vec<Vec3> = corner_room(1).iter().flat_map(|p| [*p, [12.0 - p[0], -1.0 - p[1], p[2]]]).collect();
+    clouds[0] = twin;
+    clouds.truncate(4);
+    let refusal = discover(&Points(&clouds), &settings(), &discovery()).err().expect("the twin station cannot be linked");
+    assert_eq!(refusal.code, "SCN_REG_BUNDLE_DISCONNECTED", "{refusal:?}");
+    assert!(refusal.message.contains("[[0], [1, 2, 3]]"), "{}", refusal.message);
+    assert!(refusal.message.contains("ambiguous"), "{}", refusal.message);
+    assert!(refusal.message.contains("0-1") || refusal.message.contains("0-2") || refusal.message.contains("0-3"), "{}", refusal.message);
+}
+
+#[test]
+fn a_minimum_overlap_drops_the_weaker_pairs_by_name_and_the_rest_still_adjusts() {
+    let (clouds, truth) = corner_stations();
+    let strict = DiscoverySettings { min_overlap: 0.9, ..discovery() };
+    let found = discover(&Points(&clouds), &settings(), &strict).unwrap();
+    let weak: Vec<_> = found.discovery.dropped.iter().filter(|p| p.verdict == "low_overlap").collect();
+    assert!(!weak.is_empty() && weak.iter().all(|p| p.overlap.unwrap() < 0.9), "{:?}", found.discovery);
+    assert!(found.discovery.edges.iter().all(|p| p.overlap.unwrap() >= 0.9));
+    let result = register_bundle_from(&Points(&clouds), &found.edges, &settings()).unwrap();
+    for (k, expected) in truth.iter().enumerate().skip(1) {
+        let e = error(&result.poses[k], expected);
+        assert!(e.0 < 0.02 && e.1 < 0.002, "station {k}: {e:?}");
+    }
+}
+
+#[test]
+fn the_candidate_cap_and_the_sample_budget_bound_the_cost_before_any_work() {
+    let thin: Vec<Vec<Vec3>> = (0..5).map(|_| (0..400).map(|i| [f64::from(i) * 0.01, f64::from(i % 7), 0.0]).collect()).collect();
+    let code = |d: DiscoverySettings| discover(&Points(&thin), &settings(), &d).err().map(|e| e.code).unwrap_or("ok");
+    assert_eq!(code(DiscoverySettings { max_candidate_pairs: 0, ..discovery() }), "SCN_REG_BUNDLE_LIMIT");
+    assert_eq!(code(DiscoverySettings { max_candidate_pairs: MAX_CANDIDATE_PAIRS + 1, ..discovery() }), "SCN_REG_BUNDLE_LIMIT");
+    assert_eq!(code(DiscoverySettings { iterations: 0, ..discovery() }), "SCN_REG_BUNDLE_LIMIT");
+    let too_many = u32::try_from(MAX_TOTAL_SAMPLES / 10 + 1).unwrap();
+    assert_eq!(code(DiscoverySettings { iterations: too_many, ..discovery() }), "SCN_REG_BUNDLE_LIMIT");
+    assert_eq!(code(DiscoverySettings { min_overlap: 0.0, ..discovery() }), "NATIVE_JOB_INPUT");
+    assert_eq!(code(DiscoverySettings { min_overlap: 1.5, ..discovery() }), "NATIVE_JOB_INPUT");
+    assert_eq!(code(DiscoverySettings { voxel: Some(-1.0), ..discovery() }), "NATIVE_JOB_INPUT");
+    assert_eq!(discover(&Points(&thin[..1]), &settings(), &discovery()).err().unwrap().code, "SCN_REG_BUNDLE_LIMIT");
+    assert_eq!(
+        discover(&Points(&thin), &BundleSettings { fixed: 9, ..settings() }, &discovery()).err().unwrap().code,
+        "SCN_REG_BUNDLE_GRAPH"
+    );
+    // featureless stations cannot be matched: every tested pair is dropped `no_match`, the cap bounds how many are tested, nothing is linked
+    let capped = discover(&Points(&thin), &settings(), &DiscoverySettings { max_candidate_pairs: 3, ..discovery() }).err().unwrap();
+    assert_eq!(capped.code, "SCN_REG_BUNDLE_DISCONNECTED", "{capped:?}");
+    assert!(capped.message.contains("of 3 tested") && capped.message.contains("no_match"), "{}", capped.message);
+}
+
+#[test]
+fn a_cap_below_the_pairs_a_connection_needs_is_named_in_the_disconnected_refusal() {
+    let (clouds, _) = corner_stations();
+    // the cap keeps the best-ranked pairs only: two pairs cannot link five stations
+    let refusal = discover(&Points(&clouds), &settings(), &DiscoverySettings { max_candidate_pairs: 2, ..discovery() });
+    let error = refusal.err().expect("two pairs cannot connect five stations");
+    assert_eq!(error.code, "SCN_REG_BUNDLE_DISCONNECTED");
+    assert!(error.message.contains("of 2 tested"), "{}", error.message);
+}
+
+#[test]
+fn the_op_job_discovers_the_edges_of_station_assets() {
+    let root = temp_dir("bundleauto");
+    let (clouds, truth) = corner_stations();
+    let specs = station_specs(&root, &clouds);
+    let result = run_job(&root, &specs, "register_bundle", serde_json::json!({ "edges": "auto", "ransacIterations": 3000 })).unwrap();
+    let poses = result["poses"].as_array().unwrap();
+    assert_eq!(poses.len(), 5);
+    let pose = |k: usize| -> Mat4 { serde_json::from_value(poses[k].clone()).unwrap() };
+    for (k, expected) in truth.iter().enumerate().skip(1) {
+        let e = error(&pose(k), expected);
+        assert!(e.0 < 0.05 && e.1 < 0.005, "station {k}: {e:?}");
+    }
+    let discovery = &result["discovery"];
+    assert_eq!(discovery["tested"], 10);
+    assert_eq!(discovery["edges"].as_array().unwrap().len(), result["edges"].as_array().unwrap().len());
+    assert!(discovery["dropped"].as_array().unwrap().iter().any(|p| p["verdict"] == "ambiguous"));
+    assert!(discovery["edges"][0]["coreOverlap"].as_f64().unwrap() > 0.5);
+    assert_eq!(result["device"], "cpu");
+    // refusals: an unknown `edges` word, a cap above the bound, a disconnected result
+    let code = |params: serde_json::Value| run_job(&root, &specs, "register_bundle", params).unwrap_err().code;
+    assert_eq!(code(serde_json::json!({ "edges": "manual" })), "NATIVE_JOB_INPUT");
+    assert_eq!(code(serde_json::json!({ "edges": "auto", "maxCandidatePairs": 191 })), "SCN_REG_BUNDLE_LIMIT");
+    assert_eq!(
+        code(serde_json::json!({ "edges": "auto", "maxCandidatePairs": 2, "ransacIterations": 1000 })),
+        "SCN_REG_BUNDLE_DISCONNECTED"
+    );
+}

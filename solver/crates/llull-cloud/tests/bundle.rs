@@ -3,74 +3,14 @@
 
 mod common;
 
+use common::room::{error, relative, run_job, scene, station_specs};
 use common::temp_dir;
-use llull_cloud::asset;
 use llull_cloud::bundle::{
     check_graph, register_bundle, BundleEdge, BundleResult, BundleSettings, MAX_EDGES, MAX_ITERATIONS, MAX_STATIONS,
 };
 use llull_cloud::cloud::Vec3;
 use llull_cloud::kdtree::Rng;
-use llull_cloud::linalg::{self, invert_affine, multiply, rigid, rotation_angle_deg, Mat4};
-use llull_cloud::read::{read, ImportOptions};
-use llull_cloud::register::quaternion_matrix;
-
-fn sample(rng: &mut Rng, n: usize, f: impl Fn(f64, f64) -> Vec3) -> Vec<Vec3> {
-    (0..n).map(|_| f(rng.unit(), rng.unit())).collect()
-}
-
-/// An 8 x 6 x 3 room (floor, ceiling, four walls) with a cabinet, a ramp and a round column, 2 mm noise.
-fn room() -> Vec<Vec3> {
-    let mut rng = Rng::new(7);
-    let mut p = Vec::new();
-    p.extend(sample(&mut rng, 14000, |u, v| [u * 8.0, v * 6.0, 0.0]));
-    p.extend(sample(&mut rng, 9000, |u, v| [u * 8.0, v * 6.0, 3.0]));
-    p.extend(sample(&mut rng, 8000, |u, v| [u * 8.0, 0.0, v * 3.0]));
-    p.extend(sample(&mut rng, 8000, |u, v| [u * 8.0, 6.0, v * 3.0]));
-    p.extend(sample(&mut rng, 6000, |u, v| [0.0, u * 6.0, v * 3.0]));
-    p.extend(sample(&mut rng, 6000, |u, v| [8.0, u * 6.0, v * 3.0]));
-    p.extend(sample(&mut rng, 3000, |u, v| [2.0 + u * 1.2, 1.0 + v * 0.8, 1.1]));
-    p.extend(sample(&mut rng, 2500, |u, v| [2.0 + u * 1.2, 1.0, v * 1.1]));
-    p.extend(sample(&mut rng, 2000, |u, v| [2.0, 1.0 + u * 0.8, v * 1.1]));
-    p.extend(sample(&mut rng, 4000, |u, v| [5.0 + u * 2.0, 3.5 + v * 1.5, u * 1.0]));
-    p.extend(sample(&mut rng, 3000, |u, v| {
-        let t = std::f64::consts::TAU * u;
-        [6.0 + 0.35 * t.cos(), 1.5 + 0.35 * t.sin(), v * 3.0]
-    }));
-    let mut noise = Rng::new(99);
-    p.iter()
-        .map(|q| [q[0] + 0.004 * (noise.unit() - 0.5), q[1] + 0.004 * (noise.unit() - 0.5), q[2] + 0.004 * (noise.unit() - 0.5)])
-        .collect()
-}
-
-const STATIONS: [([f64; 3], f64); 4] =
-    [([1.5, 1.5, 1.2], 0.0), ([6.5, 1.5, 1.2], 70.0), ([6.5, 4.5, 1.2], 150.0), ([1.5, 4.5, 1.2], -100.0)];
-
-/// Station k's frame in the room: rotation about z (with a small tilt) at its position.
-fn station_pose(k: usize) -> Mat4 {
-    let (position, yaw) = STATIONS[k];
-    let half = yaw.to_radians() / 2.0;
-    let tilt = 0.01 * k as f64;
-    let q = [half.cos(), tilt, -tilt / 2.0, half.sin()];
-    let length = q.iter().map(|v| v * v).sum::<f64>().sqrt();
-    rigid(&quaternion_matrix(q.map(|v| v / length)), &position)
-}
-
-/// Station clouds as placed (each in its own frame, visibility ball radius 5.2 m) and the true correction of each to station 0's frame.
-fn scene() -> (Vec<Vec<Vec3>>, Vec<Mat4>) {
-    let world = room();
-    let clouds = (0..4)
-        .map(|k| {
-            let inverse = invert_affine(&station_pose(k)).unwrap();
-            world.iter().filter(|p| linalg::distance(p, &STATIONS[k].0) <= 5.2).map(|p| linalg::apply(&inverse, p)).collect()
-        })
-        .collect();
-    let first = invert_affine(&station_pose(0)).unwrap();
-    (clouds, (0..4).map(|k| multiply(&first, &station_pose(k))).collect())
-}
-
-fn relative(truth: &[Mat4], a: usize, b: usize) -> Mat4 {
-    multiply(&invert_affine(&truth[a]).unwrap(), &truth[b])
-}
+use llull_cloud::linalg::{self, invert_affine, multiply, rigid, Mat4};
 
 /// `truth` edge transform of a -> b composed with a seeded perturbation: `sigma_deg` rotation, `sigma_m` translation per edge.
 fn perturbed(truth: &[Mat4], a: usize, b: usize, rng: &mut Rng, sigma_deg: f64, sigma_m: f64) -> Mat4 {
@@ -100,12 +40,6 @@ const LOOP: [(usize, usize); 4] = [(0, 1), (1, 2), (2, 3), (3, 0)];
 
 fn settings() -> BundleSettings {
     BundleSettings { voxel: None, max_points_per_station: 30_000, max_iterations: 30, fixed: 0 }
-}
-
-/// Rotation (degrees) and translation (metres) of `found` against `truth`.
-fn error(found: &Mat4, truth: &Mat4) -> (f64, f64) {
-    let delta = multiply(&invert_affine(truth).unwrap(), found);
-    (rotation_angle_deg(&delta), linalg::norm(&[delta[3], delta[7], delta[11]]))
 }
 
 fn chain(edges: &[BundleEdge], order: &[usize]) -> Mat4 {
@@ -242,28 +176,8 @@ fn the_op_job_adjusts_station_assets() {
     let root = temp_dir("bundlejob");
     let (clouds, truth) = scene();
     let edges = edges_of(&truth, &LOOP, 5);
-    let mut cloud_specs = Vec::new();
-    for (k, cloud) in clouds.iter().enumerate() {
-        let key = k.to_string().repeat(64);
-        let file = root.join(format!("s{k}.csv"));
-        let text: String = std::iter::once("x_m,y_m,z_m".to_string())
-            .chain(cloud.iter().map(|p| format!("{:.6},{:.6},{:.6}", p[0], p[1], p[2])))
-            .collect::<Vec<_>>()
-            .join("\n");
-        std::fs::write(&file, text).unwrap();
-        let read_back = read(&file, &ImportOptions::default()).unwrap();
-        asset::write(&asset::build(&read_back, &key, &"0".repeat(64), "s.csv", &ImportOptions::default()).unwrap(), &root.join(&key))
-            .unwrap();
-        cloud_specs.push(serde_json::json!({ "assetKey": key, "dir": root.join(&key), "toDocument": linalg::IDENTITY.to_vec() }));
-    }
-    let run_job = |kind: &str, params: serde_json::Value| {
-        let job = serde_json::json!({ "version": 1, "kind": kind, "clouds": cloud_specs, "params": params });
-        let folder = root.join(format!("job-{kind}"));
-        std::fs::create_dir_all(&folder).unwrap();
-        std::fs::write(folder.join("job.json"), job.to_string()).unwrap();
-        llull_cloud::ops::run(&folder, &mut std::io::sink())
-            .map(|_| serde_json::from_str::<serde_json::Value>(&std::fs::read_to_string(folder.join("result.json")).unwrap()).unwrap())
-    };
+    let cloud_specs = station_specs(&root, &clouds);
+    let run_job = |kind: &str, params: serde_json::Value| run_job(&root, &cloud_specs, kind, params);
     let params = serde_json::json!({ "edges": edges.iter().map(|e| serde_json::json!({ "a": e.a, "b": e.b, "initial": e.initial.to_vec() })).collect::<Vec<_>>() });
     let result = run_job("register_bundle", params).unwrap();
     assert_eq!(result["poses"].as_array().unwrap().len(), 4);

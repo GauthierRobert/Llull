@@ -79,6 +79,9 @@ pub struct GlobalResult {
     pub rms: f64,
     /// Fraction of the moving feature points with a fixed point within the inlier band at the result.
     pub overlap: f64,
+    /// The same on the DISTINCTIVE moving points only (edges, corners, curved surfaces; every point when there are too few): a flat floor or
+    /// wall slides onto itself, so a wrong alignment keeps `overlap` high and loses this.
+    pub core_overlap: f64,
     pub inlier_ratio: f64,
     pub correspondences: usize,
     pub inliers: usize,
@@ -383,6 +386,7 @@ pub fn register_global(fixed: &[Vec3], moving: &[Vec3], settings: &GlobalSetting
         transform: chosen.transform,
         rms: chosen.rms,
         overlap: chosen.overlap,
+        core_overlap: chosen.core,
         inlier_ratio: chosen.inliers as f64 / pairs.len() as f64,
         correspondences: pairs.len(),
         inliers: chosen.inliers,
