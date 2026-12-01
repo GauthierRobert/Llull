@@ -100,11 +100,12 @@ describe.each(engines)('piston-seal creep of a blocked meter-out cylinder on %s'
   it('creeps back at v = Q / A_out, holds p = (A_in ps - F) / A_out, books G dp² T and the supply oil Q (A_out - A_in) / A_out', () => {
     const run = simulate(rig(blocked, loadN), make());
     // the piston starts at rest: the chamber rings once about the creep line, so the travel (not the last speed) is compared
-    near((100e-3 - run.data.final.extensionM) / ((q / A_ANN) * DURATION), 1, 0.02);
+    near((100e-3 - run.data.final.extensionM) / ((q / A_ANN) * DURATION), 1, 0.01);
     near(run.data.final.pressurePa, pOut, 1e-3);
+    near(run.data.series?.sealFlowM3s?.at(-1) ?? Number.NaN, q, 0.01);
     const energy = run.data.energy;
-    near(energy?.sealLossJ ?? Number.NaN, q * (SUPPLY - pOut) * DURATION, 0.03);
-    near(energy?.supplyJ ?? Number.NaN, (SUPPLY * q * (A_ANN - A_CAP) * DURATION) / A_ANN, 0.03);
+    near(energy?.sealLossJ ?? Number.NaN, q * (SUPPLY - pOut) * DURATION, 0.01);
+    near(energy?.supplyJ ?? Number.NaN, (SUPPLY * q * (A_ANN - A_CAP) * DURATION) / A_ANN, 0.01);
     expect(energy?.orificeLossJ).toBeGreaterThanOrEqual(energy?.sealLossJ ?? Number.POSITIVE_INFINITY);
   });
 
@@ -112,6 +113,7 @@ describe.each(engines)('piston-seal creep of a blocked meter-out cylinder on %s'
     const run = simulate(rig({ ...blocked, pistonSealLeakageLpmPerMPa: 0 }, loadN), make());
     expect(Math.abs(run.data.final.extensionM - 100e-3)).toBeLessThan(1e-6);
     expect(run.data.energy).not.toHaveProperty('sealLossJ');
+    expect(run.data.series).not.toHaveProperty('sealFlowM3s');
   });
 });
 
@@ -124,7 +126,7 @@ describe.each(engines)('supply check valve on %s: an overrunning load does not d
   it('holds apart from leakage: travel = C_leak p T / A, no supply energy; without the check it retracts through the valve', () => {
     expect(pressure).toBeGreaterThan(SUPPLY);
     const held = simulate(rig({ ...open, supplyCheckValve: { crackingPressurePa: 0 } }, loadN), make());
-    near((100e-3 - held.data.final.extensionM) / ((leakLpm * LPM_PER_MPA * pressure * DURATION) / A_CAP), 1, 0.02);
+    near((100e-3 - held.data.final.extensionM) / ((leakLpm * LPM_PER_MPA * pressure * DURATION) / A_CAP), 1, 0.01);
     expect(Math.abs(held.data.energy?.supplyJ ?? Number.NaN)).toBeLessThan(1e-9);
     expect(held.data.peak.flowM3s).toBe(0);
     const free = simulate(rig(open, loadN), make());
@@ -151,11 +153,11 @@ describe.each(engines)('pump flow limit on %s', (_name, make) => {
     const free = simulate(rig(wide, loadN), make());
     expect(free.speed * A_CAP).toBeGreaterThan(1.5 * qMax);
     const run = simulate(rig({ ...wide, pumpFlowLimitLpm: 12 }, loadN), make());
-    // a constant flow source has no damping: the chamber rings about Qmax / A, so the travel (not the last speed) is compared
-    near((run.data.final.extensionM - 100e-3) / ((qMax / A_CAP) * DURATION), 1, 0.02);
+    // a constant flow source has no damping: the chamber rings about Qmax / A, so the travel (not the last speed) is compared; it lags Qmax T / A by the start-up v0 / omega, about 1 / (omega T) = 0.7 % at omega ~ 300 rad/s, hence 1 %
+    near((run.data.final.extensionM - 100e-3) / ((qMax / A_CAP) * DURATION), 1, 0.01);
     const pumpPressure = pressure + (qMax / flowCoefficient(6)) ** 2;
     expect(pumpPressure).toBeLessThan(SUPPLY);
-    near(run.data.energy?.supplyJ ?? Number.NaN, pumpPressure * qMax * DURATION, 0.02);
+    near(run.data.energy?.supplyJ ?? Number.NaN, pumpPressure * qMax * DURATION, 0.01);
     expect(run.data.energy?.pumpReliefLossJ).toBe(0);
   });
 
@@ -166,23 +168,41 @@ describe.each(engines)('pump flow limit on %s', (_name, make) => {
     near(run.speed, demand / A_CAP, 0.005);
     const energy = run.data.energy;
     near(energy?.supplyJ ?? Number.NaN, SUPPLY * qMax * DURATION, 0.01);
-    near(energy?.pumpReliefLossJ ?? Number.NaN, SUPPLY * (qMax - demand) * DURATION, 0.02);
+    near(energy?.pumpReliefLossJ ?? Number.NaN, SUPPLY * (qMax - demand) * DURATION, 0.01);
     expect(energy?.orificeLossJ).toBeGreaterThan(energy?.pumpReliefLossJ ?? Number.POSITIVE_INFINITY);
   });
 });
 
 describe('the defaults are the earlier runs, bit for bit', () => {
-  const doc = (extra: Record<string, unknown>): CadDocument =>
-    rig({ initialPressurePa: 5000 / A_CAP, leakageLpmPerMPa: 0.5, ...extra }, 5000);
-  const digest = (extra: Record<string, unknown>): string =>
-    createHash('sha256')
-      .update(JSON.stringify(simulate(doc(extra), createReferencePhysics()).all))
-      .digest('hex')
-      .slice(0, 16);
+  const A_ROD_PRESSURE = 2000 / (A_CAP - A_ANN);
+  const documents: Record<string, readonly [Record<string, unknown>, number]> = {
+    meterInLeakage: [{ initialPressurePa: 5000 / A_CAP, leakageLpmPerMPa: 0.5 }, 5000],
+    meterOutRelief: [
+      {
+        circuit: 'meter_out',
+        returnDeadVolumeCm3: 120,
+        initialPressurePa: 5e6,
+        leakageLpmPerMPa: 0.5,
+        reliefValve: { crackingPressurePa: 1.2e7, flowLpmPerMPa: 5 },
+      },
+      5000,
+    ],
+    regenerative: [{ circuit: 'regenerative', returnDeadVolumeCm3: 80, initialPressurePa: A_ROD_PRESSURE }, 2000],
+    cavitatingPull: [{ orificeAreaMm2: 1 }, -8000],
+  };
+  const digest = (extra: Record<string, unknown>): string => {
+    const hash = createHash('sha256');
+    for (const [params, loadN] of Object.values(documents))
+      hash.update(JSON.stringify(simulate(rig({ ...params, ...extra }, loadN), createReferencePhysics()).all));
+    return hash.digest('hex').slice(0, 16);
+  };
 
-  it('a seal conductance of 0 and the absent fields give the same JSON, equal to the digest pinned on the code before the fields', () => {
+  it('the pulling load cavitates, a seal conductance of 0 equals the absent field, and the digest is the one of the code before the fields', () => {
+    const [params, loadN] = documents['cavitatingPull'] ?? [{}, 0];
+    expect(simulate(rig(params, loadN), createReferencePhysics()).data.cavitatedSteps).toBeGreaterThan(0);
     const plain = digest({});
     expect(digest({ pistonSealLeakageLpmPerMPa: 0 })).toBe(plain);
-    expect(plain).toBe('665c0ad9c0b5d1b7');
+    // recomputed on 5bdd29fc7 (the commit before the fields) by running this test with chamber.ts, block.ts and report.ts redirected to that commit's files (vite resolveId plugin)
+    expect(plain).toBe('4505094aeef6f787');
   });
 });

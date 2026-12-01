@@ -222,7 +222,7 @@ function finish(input: ChamberStepInput, solved: Solved, saturated: boolean, cra
   const sealPa = input.seal === undefined ? 0 : input.seal.otherPressurePa;
   const sealSupplyJ = sealPa * flows.seal * dt;
   const sealLossJ = flows.seal * (sealPa - solved.midPressurePa) * dt;
-  const supplyJ = valveSupplyJ + sealSupplyJ;
+  const supplyJ = input.seal === undefined ? valveSupplyJ : valveSupplyJ + sealSupplyJ;
   const cavityJ = supplyJ - orificeJ - pumpReliefLossJ - workJ - compressionJ - leakageLossJ - reliefLossJ - sealLossJ;
   return {
     ...solved,

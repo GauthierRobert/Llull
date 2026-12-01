@@ -27,6 +27,8 @@ interface HydraulicSeries {
   readonly leakageFlowM3s: number[];
   /** Flow through the relief valve, m³/s (>= 0). */
   readonly reliefFlowM3s: number[];
+  /** Flow into the chamber through the piston seal, m³/s (negative = out); only with `pistonSealLeakageLpmPerMPa` > 0. */
+  readonly sealFlowM3s?: number[];
   /** Force times rod speed, W. */
   readonly outputPowerW: number[];
 }
@@ -102,6 +104,7 @@ function seriesOf(run: HydraulicRuntime, trace: SimulationTrace): HydraulicSerie
     orificeLossPowerW: slot(HYD_AUX.lossPower),
     leakageFlowM3s: slot(HYD_AUX.leakFlow),
     reliefFlowM3s: slot(HYD_AUX.reliefFlow),
+    ...(run.sealM3sPerPa > 0 ? { sealFlowM3s: slot(HYD_AUX.sealFlow) } : {}),
     outputPowerW: force.map((value, i) => value * (speed[i] ?? 0)),
   };
 }

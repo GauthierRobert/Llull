@@ -147,7 +147,8 @@ describe('the books close on a seeded sweep', () => {
         dt: draw(1e-5, 1e-3),
         ...(i % 3 === 0 ? { leakM3sPerPa: draw(1e-13, 1e-10) } : {}),
         ...(i % 4 === 0 ? { relief: { crackingPa: draw(1e6, 3e7), m3sPerPa: draw(1e-12, 1e-9) } } : {}),
-        ...(i % 2 === 0 ? { seal: { m3sPerPa: draw(1e-13, 1e-10), otherPressurePa: i % 4 === 0 ? 1e7 : 0 } } : {}),
+        // its own index: odd steps (supply 0) carry the real meter_out chamber, the seal fed from ps
+        ...(i % 3 !== 2 ? { seal: { m3sPerPa: draw(1e-13, 1e-10), otherPressurePa: i % 4 < 2 ? 1e7 : 0 } } : {}),
         ...(i % 6 < 3 ? { checkCrackingPa: i % 6 === 0 ? 0 : draw(1e3, 1e6) } : {}),
         ...(i % 5 < 3 ? { pumpMaxM3s: draw(1e-7, 1e-3) } : {}),
       };
@@ -155,9 +156,10 @@ describe('the books close on a seeded sweep', () => {
       worst = Math.max(worst, closure(step));
       if (step.cavitated) cavitated++;
       expect(step.pressurePa).toBeGreaterThanOrEqual(0);
-      const scale = Math.max(1e-12, Math.abs(step.supplyJ), Math.abs(step.workJ), Math.abs(step.compressionJ));
-      // the compression term V (p1² - p0²) / 2 beta cancels to 1e-9 of the work on a stiff step: the residual is rounding, not a negative loss
-      expect(step.orificeLossJ).toBeGreaterThan(-1e-7 * scale);
+      const stiffness = (input.volumeM3 * Math.max(input.pressurePa, step.pressurePa) ** 2) / (2 * input.bulkModulusPa);
+      const scale = Math.max(1e-12, Math.abs(step.supplyJ), Math.abs(step.workJ), Math.abs(step.compressionJ), stiffness);
+      // V (p1² - p0²) / 2 beta subtracts two stored energies: its rounding is eps p / dp of the work, so on a stiff step the cavity residual can be a few 1e-8 of the stored energy below 0 without a negative loss
+      expect(step.orificeLossJ).toBeGreaterThan(-1e-8 * scale);
       if (!step.cavitated) {
         const stored = (input.volumeM3 * (step.pressurePa - input.pressurePa)) / input.bulkModulusPa;
         const fed =
