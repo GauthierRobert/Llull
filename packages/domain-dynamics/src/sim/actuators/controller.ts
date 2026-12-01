@@ -35,7 +35,7 @@ export const AUX = {
   lostTime: 17,
   /** induction: supply frequency of the step, Hz. */
   frequency: 18,
-  /** dc with thermal feedback: winding and housing temperature rise above the ambient, K. */
+  /** thermal feedback: winding and housing temperature rise above the ambient, K. */
   windingRise: 19,
   housingRise: 20,
 } as const;
