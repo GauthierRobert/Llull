@@ -9,6 +9,7 @@ import { runSimulation } from './simulateRun';
  * @invariant deterministic: same document + params → same data; a model without loops or cylinders returns exactly the legacy data
  * @failure no bodies, invalid model, no physics engine installed, engine error or divergence -> no-op with the reason;
  *          FPR_LOOP_PRISMATIC / FPR_SPHERICAL_TREE (topology), FPR_LOOP_OPEN (a loop is open at the start pose) -> rejected, nothing run
+ * @invariant `engine` "reference" integrates on ctx.physicsReference; data.engine names the engine that ran; refused as DRV_NO_REFERENCE_ENGINE when the host has none
  * @invariant kernel-optional: body mass properties (buildSimulationModel) are exact with a kernel, mesh integration otherwise
  */
 export const simulateMotion = defineCommand({
@@ -103,7 +104,13 @@ export const simulateMotion = defineCommand({
       .boolean()
       .optional()
       .describe(
-        'Close the thermal loop of dc datasheet motors that carry a thermal block (add_motor datasheet.thermal): the winding resistance of every physics step is R(T) = R25 (1 + alpha (T - 25 C)) at the winding temperature the two-node network (starting at `ambientC`) reached at the start of the step, so the current, torque and copper loss follow the heating inside the run (hot resistance lowers the stall current and torque of a voltage-driven motor by about 0.39 % per K of copper). Default false: the datasheet resistance is used all run and the winding temperature series is only a post-run read-out. Motors without a thermal block and the other kinds (pmsm, stepper, induction) are unchanged; the torque constant is not temperature dependent here (no sourced coefficient).',
+        'Close the thermal loop of dc datasheet motors that carry a thermal block (add_motor datasheet.thermal): the winding resistance of every physics step is R(T) = R25 (1 + alpha (T - 25 C)) at the winding temperature the two-node network (starting at `ambientC`) reached at the start of the step, so the current, torque and copper loss follow the heating inside the run (hot resistance lowers the stall current and torque of a voltage-driven motor by about 0.39 % per K of copper). Default false: the datasheet resistance is used all run and the winding temperature series is only a post-run read-out. Motors without a thermal block are unchanged. Applies to every datasheet kind: dc (terminal resistance), pmsm (phase resistance in the dq voltage equations and the copper loss), stepper (phase resistance: chopper current held, voltage and copper loss follow R(T)) and induction (stator and rotor resistance of the equivalent circuit, one winding temperature; the rotor bars take the same copper coefficient, stated). The torque constant / flux linkage / holding torque are not temperature dependent here (no sourced coefficient).',
+      ),
+    engine: z
+      .enum(['default', 'reference'])
+      .optional()
+      .describe(
+        'Which rigid-body engine integrates the run: "default" (the host engine, MuJoCo) or "reference" (the independent TypeScript Newton-Euler engine, an engine cross-check, as run_flight). Refused as DRV_NO_REFERENCE_ENGINE (document unchanged, nothing run) when the host has no reference engine. data.engine names the engine that ran. Default "default".',
       ),
     crankAxis: z
       .string()

@@ -51,6 +51,6 @@ export interface DriveRuntime {
   /** The profile the drive follows (any mode), null for a constant voltage. */
   readonly resolved: ResolvedProfile | null;
   readonly loop: LoopSpec | null;
-  /** dc with a thermal sheet in a run with thermal feedback: the network and the ambient the winding resistance follows; else null. */
+  /** A datasheet motor with a thermal sheet in a run with thermal feedback: the network and the ambient the winding resistance follows; else null. */
   readonly thermal: { readonly network: ThermalParams; readonly ambientC: number } | null;
 }

@@ -9,9 +9,9 @@ import { AUX } from './controller';
 import { electricalStep } from './dcMotor';
 import type { DriveRuntime } from './driveRuntime';
 import { shaftTorqueFor } from './drivetrain';
-import { inductionPoint, voltsPerHertz } from './induction';
-import { pmsmOperatingPoint } from './pmsm';
-import { periodsLost, stepperTorque } from './stepper';
+import { inductionPoint, voltsPerHertz, type InductionParameters } from './induction';
+import { pmsmOperatingPoint, type PmsmParameters } from './pmsm';
+import { periodsLost, stepperTorque, type StepperParameters } from './stepper';
 import { resistanceAt, stepThermal } from './thermal';
 
 export interface StepInput {
@@ -70,20 +70,27 @@ function loopSaturated(input: StepInput): boolean {
 type DcParams = Extract<DriveRuntime['machine'], { kind: 'dc' }>['params'];
 
 /**
- * The dc step with thermal feedback (TR-DRV-09, spec 13.43): the winding resistance of the step is R(T) at the start-of-step winding temperature
- * (ambient + the rise kept in `aux`), and the copper loss of the step then advances the two-node network exactly (constant power over the step).
- * Without a thermal run the datasheet R is used unchanged.
+ * A step with thermal feedback (TR-DRV-09, spec 13.43 / 13.47): `advance` runs the kind's law with the winding resistance factor `1 + alpha (T - 25 C)` of
+ * the start-of-step winding temperature (ambient + the rise kept in `aux`), then the heat of the step (`heatJ(outcome)`, constant over the step) advances
+ * the two-node network exactly. Without a thermal run the datasheet resistance is used unchanged (factor 1, nothing stored).
  */
-function stepDc(input: StepInput, base: DcParams): StepOutcome {
+function withThermal(input: StepInput, advance: (factor: number) => StepOutcome, heatJ: (outcome: StepOutcome) => number): StepOutcome {
   const { run, aux, dt } = input;
-  if (run.thermal === null) return stepDcAt(input, base);
+  if (run.thermal === null) return advance(1);
   const { network, ambientC } = run.thermal;
   const rise: [number, number] = [slot(aux, run, AUX.windingRise), slot(aux, run, AUX.housingRise)];
-  const outcome = stepDcAt(input, { ...base, resistanceOhm: resistanceAt(network, ambientC + rise[0]) });
-  const next = stepThermal(network, rise, outcome.copperJ / dt, dt);
+  const outcome = advance(resistanceAt(network, ambientC + rise[0]) / network.r25);
+  const next = stepThermal(network, rise, heatJ(outcome) / dt, dt);
   aux[run.base + AUX.windingRise] = next[0];
   aux[run.base + AUX.housingRise] = next[1];
   return outcome;
+}
+
+const copperOf = (outcome: StepOutcome): number => outcome.copperJ;
+
+/** The dc step: the winding resistance of the step is R25 · factor; the copper loss heats the winding. */
+function stepDc(input: StepInput, base: DcParams): StepOutcome {
+  return withThermal(input, (factor) => stepDcAt(input, { ...base, resistanceOhm: base.resistanceOhm * factor }), copperOf);
 }
 
 function stepDcAt(input: StepInput, params: DcParams): StepOutcome {
@@ -125,8 +132,17 @@ function stepDcAt(input: StepInput, params: DcParams): StepOutcome {
   };
 }
 
+/** The pmsm step: R(T) enters the dq voltage equations (v_d, v_q) and the copper loss 1.5 R (i_d² + i_q²); the field-weakening envelope keeps R = 0 (model form). */
 function stepPmsm(input: StepInput, machine: Extract<DriveRuntime['machine'], { kind: 'pmsm' }>): StepOutcome {
-  const point = pmsmOperatingPoint(machine.params, machine.limits, wantedShaftTorque(input), input.omegaMotor);
+  return withThermal(
+    input,
+    (factor) => stepPmsmAt(input, machine, { ...machine.params, resistanceOhm: machine.params.resistanceOhm * factor }),
+    copperOf,
+  );
+}
+
+function stepPmsmAt(input: StepInput, machine: Extract<DriveRuntime['machine'], { kind: 'pmsm' }>, params: PmsmParameters): StepOutcome {
+  const point = pmsmOperatingPoint(params, machine.limits, wantedShaftTorque(input), input.omegaMotor);
   const clipped = point.clipped ? 1 : 0;
   return {
     volts: point.voltageV,
@@ -152,9 +168,22 @@ function inductionSupply(input: StepInput, machine: Extract<DriveRuntime['machin
   return [commandedVolts(run, time), machine.frequencyHz === null ? Number.NaN : machine.frequencyHz];
 }
 
+/** The induction step: the stator and rotor resistance of the equivalent circuit are R25 · factor (one winding temperature); stator plus rotor copper loss heats the winding (iron loss does not). */
 function stepInduction(input: StepInput, machine: Extract<DriveRuntime['machine'], { kind: 'induction' }>): StepOutcome {
+  return withThermal(
+    input,
+    (factor) => stepInductionAt(input, machine, { ...machine.params, r1: machine.params.r1 * factor, r2: machine.params.r2 * factor }),
+    (outcome) => outcome.copperJ + (outcome.extraJ[1] ?? 0),
+  );
+}
+
+function stepInductionAt(
+  input: StepInput,
+  machine: Extract<DriveRuntime['machine'], { kind: 'induction' }>,
+  params: InductionParameters,
+): StepOutcome {
   const [volts, frequency] = inductionSupply(input, machine);
-  const point = inductionPoint(machine.params, volts, frequency, input.omegaMotor);
+  const point = inductionPoint(params, volts, frequency, input.omegaMotor);
   input.aux[input.run.base + AUX.frequency] = frequency;
   return {
     volts,
@@ -173,9 +202,26 @@ function stepInduction(input: StepInput, machine: Extract<DriveRuntime['machine'
 /** Quantise `angle` to a multiple of `increment`. */
 const quantised = (angle: number, increment: number): number => Math.round(angle / increment) * increment;
 
+/** The stepper step: the phase resistance is R25 · factor in the chopper voltage R·I, the copper loss 2 R I² and the L/R roll-off of a sheet without a pull-out curve; the chopper holds the current. */
 function stepStepper(input: StepInput, machine: Extract<DriveRuntime['machine'], { kind: 'stepper' }>): StepOutcome {
+  return withThermal(
+    input,
+    (factor) =>
+      stepStepperAt(input, machine, {
+        ...machine.params,
+        resistanceOhm: machine.params.resistanceOhm * factor,
+        timeConstantS: machine.params.timeConstantS / factor,
+      }),
+    copperOf,
+  );
+}
+
+function stepStepperAt(
+  input: StepInput,
+  machine: Extract<DriveRuntime['machine'], { kind: 'stepper' }>,
+  params: StepperParameters,
+): StepOutcome {
   const { run, time, omegaMotor, thetaMotor, aux, dt } = input;
-  const { params } = machine;
   const reference = profileValue(run, time);
   const first = slot(aux, run, AUX.steps) === 0;
   // position profile: the commanded motor angle; velocity profile: the integral of the commanded step rate (midpoint rule)

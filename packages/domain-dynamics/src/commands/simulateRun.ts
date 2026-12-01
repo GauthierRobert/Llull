@@ -49,6 +49,7 @@ export interface SimulateParams {
   readonly driveSeries?: boolean | undefined;
   readonly ambientC?: number | undefined;
   readonly thermalFeedback?: boolean | undefined;
+  readonly engine?: 'default' | 'reference' | undefined;
 }
 
 type Success = {
@@ -377,7 +378,16 @@ function reportRun(plan: Plan, attempt: Success, halvings: number): CommandResul
 
 export function runSimulation(doc: CadDocument, params: SimulateParams, ctx: ExecutionContext | undefined): CommandResult {
   const fail = failer(doc, 'simulate_motion');
-  const engine = ctx?.physics ?? null;
+  if (params.engine === 'reference' && (ctx?.physicsReference ?? null) === null) {
+    const message =
+      'no reference engine is installed in this host (omit engine to run on the host engine, or use the llull CLI / desktop app)';
+    return rejection(
+      doc,
+      `simulate_motion: DRV_NO_REFERENCE_ENGINE — ${message}; no-op.`,
+      commandError('DRV_NO_REFERENCE_ENGINE', message, []),
+    );
+  }
+  const engine = (params.engine === 'reference' ? ctx?.physicsReference : ctx?.physics) ?? null;
   const kernel = ctx?.kernel ?? null;
   if (engine === null) return fail('no physics engine is loaded yet (MuJoCo loads at startup; retry in a moment)');
   const dynamics = dynamicsOf(doc);

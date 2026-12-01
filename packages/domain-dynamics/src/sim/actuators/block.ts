@@ -154,10 +154,10 @@ function machineOf(motor: DatasheetMotor, drive: MotorDrive): MachineRuntime | A
   }
 }
 
-/** The thermal network a dc motor's winding follows in this run, or null (feedback off, another kind, or no thermal sheet). */
+/** The thermal network a datasheet motor's winding follows in this run, or null (feedback off, or no thermal sheet). */
 function thermalFeedbackOf(motor: DatasheetMotor, context: ActuatorContext): DriveRuntime['thermal'] {
   const ambientC = context.thermalFeedbackAmbientC;
-  const network = ambientC === undefined || motor.kind !== 'dc' ? null : thermalOf(motor);
+  const network = ambientC === undefined ? null : thermalOf(motor);
   return network === null || ambientC === undefined ? null : { network, ambientC };
 }
 
