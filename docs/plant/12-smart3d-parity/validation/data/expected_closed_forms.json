@@ -1,0 +1,271 @@
+{
+  "hvac": {
+    "VC-S3P-01": {
+      "rect600x300": {
+        "equivalentDiameterMm": 457.012,
+        "hydraulicDiameterMm": 400.0
+      },
+      "rect1000x250": {
+        "equivalentDiameterMm": 516.926
+      },
+      "flatOval600x250": {
+        "areaMm2": 136587.385,
+        "perimeterMm": 1485.398,
+        "equivalentDiameterMm": 404.578
+      }
+    },
+    "VC-S3P-02": {
+      "round400_q1": {
+        "velocityMs": 7.9577,
+        "velocityPressurePa": 38.1221,
+        "reynolds": 209967.0,
+        "frictionAltshulTsal": 0.017111,
+        "frictionColebrook": 0.017151,
+        "pressureGradientPaPerM": 1.6308,
+        "pressureGradientColebrookPaPerM": 1.6346
+      },
+      "rect600x300_q09": {
+        "velocityMs": 5.0,
+        "velocityPressurePa": 15.05,
+        "reynolds": 131926.0,
+        "frictionAltshulTsal": 0.018145,
+        "frictionColebrook": 0.018303,
+        "pressureGradientPaPerM": 0.6827,
+        "pressureGradientColebrookPaPerM": 0.6886
+      }
+    },
+    "VC-S3P-03": {
+      "flowM3s": 1.0,
+      "targetPaPerM": 1.0,
+      "exactDiameterMm": 441.51,
+      "specSizesMm": [
+        100,
+        125,
+        150,
+        200,
+        250,
+        300,
+        350,
+        400,
+        450,
+        500,
+        560,
+        630,
+        710,
+        800,
+        900,
+        1000
+      ],
+      "selectedDiameterMm": 450,
+      "selectedGradientPaPerM": 0.9103
+    },
+    "VC-S3P-04": {
+      "elbowLossCoefficient": 0.22,
+      "elbowPressureLossPa": 8.3869,
+      "straightLengthM": 12.0,
+      "straightLossPa": 19.5696,
+      "runTotalPa": 36.3433,
+      "note": "run = 12 m of round 400 + two elbows with C = 0.22 from the spec row (input, not a standard value)"
+    },
+    "VC-S3P-05": {
+      "rect600x300L3000SheetM2": 5.4,
+      "round400L3000SheetM2": 3.7699
+    }
+  },
+  "raceway": {
+    "VC-S3P-06": {
+      "conduitInnerDiameterMm": 26.645,
+      "three8mm": {
+        "fill": 0.2704,
+        "limit": 0.4,
+        "pass": true
+      },
+      "two12mm": {
+        "fill": 0.4057,
+        "limit": 0.31,
+        "pass": false
+      },
+      "one18mm": {
+        "fill": 0.4564,
+        "limit": 0.53,
+        "pass": true
+      }
+    },
+    "VC-S3P-07": {
+      "trayWidthMm": 300,
+      "loadingDepthMm": 100,
+      "projectFillLimit": 0.4,
+      "twentyCables20mm": {
+        "fill": 0.2094,
+        "pass": true
+      },
+      "sixtyCables20mm": {
+        "fill": 0.6283,
+        "pass": false,
+        "code": "RWY_TRAY_FILL"
+      }
+    },
+    "VC-S3P-08": {
+      "cableOdMm": 30.0,
+      "bendFactor": 12,
+      "minimumBendRadiusMm": 360.0,
+      "trayBendRadiusMm": 300.0,
+      "code": "RWY_BEND_RADIUS",
+      "conduitBendsDeg": {
+        "fourNinety": 360,
+        "fourNinetyPlus45": 405,
+        "limitDeg": 360,
+        "code": "RWY_CONDUIT_BENDS"
+      }
+    },
+    "VC-S3P-09": {
+      "routedLengthMm": 41500.0,
+      "terminationAllowanceMmEachEnd": 1500,
+      "scheduleLengthM": 44.5
+    }
+  },
+  "supports": {
+    "VC-S3P-10": {
+      "pipeSteelKgPerM": 16.0755,
+      "waterKgPerM": 8.1982,
+      "spanM": 4.0,
+      "supportLoadN": 952.17
+    },
+    "VC-S3P-11": {
+      "rodLengthMm": 652.85,
+      "formula": "steelBottom - attachHeight - (CL + OD/2 + clampHeight)"
+    },
+    "VC-S3P-12": {
+      "trunnionForceN": 2000.0,
+      "leverMm": 500.0,
+      "bendingMomentNm": 1000.0
+    },
+    "VC-S3P-13": {
+      "rodCapacityN": 3300.0,
+      "loadN": 952.17,
+      "utilisation": 0.2885
+    }
+  },
+  "fireproofing": {
+    "VC-S3P-17": {
+      "profile": "IPE300 (llull catalogue row)",
+      "steelAreaMm2": 5375.796,
+      "encasementThicknessMm": 50.0,
+      "boxEncasementAreaMm2": 94624.204,
+      "memberLengthM": 6.0,
+      "boxVolumeM3": 0.56775,
+      "boxMassKg": 1362.59
+    },
+    "VC-S3P-18": {
+      "perimeterMm": 1185.8,
+      "contourAreaM2For6m": 7.1148,
+      "sprayThicknessMm": 25.0,
+      "contourVolumeM3": 0.17787,
+      "columnHeightMm": 12000.0,
+      "zoneTopMm": 9000.0,
+      "fireproofedLengthMm": 9000.0
+    }
+  },
+  "geometry": {
+    "VC-S3P-21": {
+      "planeX": 10000.0,
+      "equipmentCentre": [
+        17000.0,
+        2000.0,
+        0.0
+      ],
+      "N1": {
+        "position": [
+          17000.0,
+          2600.0,
+          1500.0
+        ],
+        "direction": [
+          0.0,
+          1.0,
+          0.0
+        ]
+      },
+      "N2": {
+        "position": [
+          16500.0,
+          2000.0,
+          1000.0
+        ],
+        "direction": [
+          -1.0,
+          0.0,
+          0.0
+        ]
+      },
+      "eccentricFlatDirection": [
+        -1.0,
+        0.0,
+        0.0
+      ],
+      "tagRule": "P-101 -> P-102 (suffix map 101 -> 102)"
+    },
+    "VC-S3P-22": {
+      "origin": [
+        100000.0,
+        50000.0,
+        0.0
+      ],
+      "rotationDegCcw": 30.0,
+      "global": [
+        101000.0,
+        50000.0,
+        3000.0
+      ],
+      "local": [
+        866.0254,
+        -500.0,
+        3000.0
+      ]
+    },
+    "VC-S3P-23": {
+      "mitreJoints": 3,
+      "turnDeg": 90.0,
+      "radiusMm": 300.0,
+      "jointDeflectionDeg": 30.0,
+      "halfCutAngleDeg": 15.0,
+      "interiorSegmentMm": 160.77,
+      "endSegmentMm": 80.385,
+      "developedLengthMm": 482.309,
+      "arcLengthMm": 471.239
+    }
+  },
+  "foundation": {
+    "VC-S3P-15": {
+      "blockMm": [
+        1500.0,
+        900.0,
+        600.0
+      ],
+      "volumeM3": 0.81,
+      "massKg": 1944.0,
+      "machineKg": 650.0,
+      "massRatio": 2.9908,
+      "minimumRatio": 3.0,
+      "code": "EQF_MASS_RATIO",
+      "anchorBolts": [
+        [
+          -525.0,
+          -225.0
+        ],
+        [
+          -525.0,
+          225.0
+        ],
+        [
+          525.0,
+          -225.0
+        ],
+        [
+          525.0,
+          225.0
+        ]
+      ]
+    }
+  }
+}

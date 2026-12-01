@@ -87,6 +87,7 @@ struct Candidate {
   TopoDS_Shape shape;
   bool valid_as_read;
   bool sewn;
+  bool sheet = false;  // an open shell / loose face kept for a mesh import (Options::sheets), never a solid
 };
 
 struct Options {
@@ -94,6 +95,7 @@ struct Options {
   double max_tolerance;
   bool heal;
   bool sew;
+  bool sheets = false;  // keep open shells and loose faces as sheet candidates instead of skipping them (tessellate_step, LC2)
 };
 
 inline std::string format_number(double value) {
@@ -102,7 +104,16 @@ inline std::string format_number(double value) {
   return writer.text();
 }
 
-inline std::vector<Candidate> sew_loose(const std::vector<TopoDS_Shape> &loose, double precision, std::vector<std::string> &skipped) {
+// Sub-shapes of `kind` outside any `avoid` ancestor (free shells outside solids, loose faces outside shells); explorer order, not deduplicated.
+inline std::vector<TopoDS_Shape> outside(const TopoDS_Shape &shape, TopAbs_ShapeEnum kind, TopAbs_ShapeEnum avoid) {
+  std::vector<TopoDS_Shape> found;
+  for (TopExp_Explorer explorer(shape, kind, avoid); explorer.More(); explorer.Next()) found.push_back(explorer.Current());
+  return found;
+}
+
+// Closed sewn shells become solids; an open one is a sheet candidate when `keep_open`, else a skipped item.
+inline std::vector<Candidate> sew_loose(const std::vector<TopoDS_Shape> &loose, double precision, std::vector<std::string> &skipped,
+                                        bool keep_open = false) {
   BRepBuilderAPI_Sewing sewing(precision * 10, Standard_True, Standard_True, Standard_True, Standard_False);
   for (const TopoDS_Shape &piece : loose) sewing.Add(piece);
   sewing.Perform();
@@ -114,11 +125,16 @@ inline std::vector<Candidate> sew_loose(const std::vector<TopoDS_Shape> &loose, 
     const TopoDS_Shell shell = TopoDS::Shell(shells(i));
     if (BRep_Tool::IsClosed(shell)) {
       found.push_back({ShapeFix_Solid().SolidFromShell(shell), false, true});
+    } else if (keep_open) {
+      found.push_back({shell, is_valid(shell), true, true});
     } else {
       skipped.push_back("open shell with " + std::to_string(free_edge_count(shell, precision)) + " free edges after sewing at " +
                         format_number(precision * 10) + " mm");
     }
   }
+  // sewing one face (or faces that join nothing) answers bare faces, outside any shell
+  if (keep_open)
+    for (const TopoDS_Shape &face : outside(sewn, TopAbs_FACE, TopAbs_SHELL)) found.push_back({face, is_valid(face), true, true});
   return found;
 }
 
@@ -144,15 +160,25 @@ inline void write_report(JsonWriter &out, const Candidate &candidate, const Opti
   out.key("validAfterHeal").boolean(is_valid(final_shape)).key("actions").begin_array();
   for (const std::string &action : actions) out.string(action);
   out.end_array().key("maxToleranceMm").number(max_tolerance).key("freeEdges").integer(free_edge_count(final_shape, options.precision));
-  out.key("faces").integer(count_of(final_shape, TopAbs_FACE)).key("faceted").boolean(is_faceted(final_shape)).end_object();
+  out.key("faces").integer(count_of(final_shape, TopAbs_FACE)).key("faceted").boolean(is_faceted(final_shape));
+  if (candidate.sheet) out.key("sheet").boolean(true);
+  out.end_object();
 }
 
-// Sub-shapes of `kind` outside any `avoid` ancestor (free shells outside solids, loose faces outside shells); explorer order, not deduplicated.
-inline std::vector<TopoDS_Shape> outside(const TopoDS_Shape &shape, TopAbs_ShapeEnum kind, TopAbs_ShapeEnum avoid) {
-  std::vector<TopoDS_Shape> found;
-  for (TopExp_Explorer explorer(shape, kind, avoid); explorer.More(); explorer.Next()) found.push_back(explorer.Current());
-  return found;
+// The loose pieces that do not form a solid: sewn (closed shells become solids, open ones sheets when `options.sheets`), kept as sheets
+// unsewn when sewing is off and `options.sheets`, else one skipped item naming them.
+inline void add_loose(const std::vector<TopoDS_Shape> &loose, const Options &options, double sewing_precision, const std::string &where,
+                      std::vector<Candidate> &candidates, std::vector<std::string> &skipped) {
+  if (loose.empty()) return;
+  if (options.sew) {
+    for (Candidate &candidate : sew_loose(loose, sewing_precision, skipped, options.sheets)) candidates.push_back(candidate);
+  } else if (options.sheets) {
+    for (const TopoDS_Shape &piece : loose) candidates.push_back({piece, is_valid(piece), false, true});
+  } else {
+    skipped.push_back(std::to_string(loose.size()) + " loose shells / faces" + where + " (sew is off)");
+  }
 }
+
 
 inline rust::String error_json(const char *code, const std::string &detail) {
   JsonWriter out;

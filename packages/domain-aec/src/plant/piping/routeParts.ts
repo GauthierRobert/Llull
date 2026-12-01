@@ -14,7 +14,7 @@ import { fail, isFailure, type DerivationFailure, type RunDerivation } from './d
 import { DerivationMemo } from './derivationMemo';
 import { centrelineLength } from './fittings';
 import { defaultMinWeldSpacing } from './jointStack';
-import { epsilonFor, unitVector } from './legs';
+import { epsilonFor, unitVector } from '../../systems/shared/linearRoute';
 import { getPiping, runPoints } from './model';
 import { shiftedBranchRun } from './branchShift';
 import { legShifts } from './legShifts';

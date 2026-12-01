@@ -1,0 +1,64 @@
+{
+  "id": "leakage-classes",
+  "title": "Duct air-tightness classes",
+  "version": "2026-11-30",
+  "region": "multi",
+  "contexts": [
+    "all"
+  ],
+  "licence": "facts only (D4); paywalled tables import-only (D9)",
+  "values": {
+    "en_formula": {
+      "value": "f = c p^0.65",
+      "unit": "l/(s m2) with p in Pa",
+      "source": "HVC-S07 (EN 12237 / EN 1507 / EN 16798-3)",
+      "grade": "A"
+    },
+    "en_c_class_A": {
+      "value": 0.027,
+      "unit": "l/(s m2 Pa^0.65)",
+      "source": "HVC-S07",
+      "grade": "A"
+    },
+    "en_c_class_B": {
+      "value": 0.009,
+      "unit": "l/(s m2 Pa^0.65)",
+      "source": "HVC-S07",
+      "grade": "A"
+    },
+    "en_c_class_C": {
+      "value": 0.003,
+      "unit": "l/(s m2 Pa^0.65)",
+      "source": "HVC-S07",
+      "grade": "A"
+    },
+    "en_c_class_D": {
+      "value": 0.001,
+      "unit": "l/(s m2 Pa^0.65)",
+      "source": "HVC-S07",
+      "grade": "A"
+    },
+    "smacna_formula": {
+      "value": "F = CL P^0.65",
+      "unit": "cfm/100 ft2 with P in in wg",
+      "source": "HVC-S08",
+      "grade": "A",
+      "region": "US"
+    },
+    "smacna_pressure_classes_pa": {
+      "value": [
+        125,
+        250,
+        500,
+        750,
+        1000,
+        1500,
+        2500
+      ],
+      "unit": "Pa (+/-)",
+      "source": "HVC-S08",
+      "grade": "A",
+      "region": "US"
+    }
+  }
+}

@@ -1,6 +1,6 @@
 {
   "id": "SC-S3D-01",
-  "status": "UNBUILT - specification scenario. Steps 0-7 are built (02 RTE, 03 EQP); steps 8-11 need S3D-M1 / S3D-M2.",
+  "status": "BUILT 2026-11-30 (S3D M1-M5): every step runs in tests/unit/plant/interop/s3d/scenarioPlans.test.ts.",
   "validates": ["VC-S3D-02", "VC-S3D-03", "VC-S3D-04"],
   "description": "Reference model for Smart Interop Publisher: the SC-RTE-01 pump, vessel and routed line exported as IFC4 with the S3D profile and a UTM-size plant offset (E 512 000 m, N 5 600 000 m, El 100 m). Expected: IFC4 schema, one length unit, no IFC4X3-only entity, names and GlobalIds valid, the offset in the site placement, a coordinate warning, byte-identical repeat.",
   "units": "mm",
@@ -11,8 +11,6 @@
     },
     "note": "same fixtures and first eight steps as 02 RTE SC-RTE-01 (pump P-101 to vessel V-101, line 100-P-1001-CS150, 5 pipe pieces, 4 LR elbows, a WN flange + gasket + bolt set at each nozzle)"
   },
-  "unbuilt": ["set_s3d_profile", "check_s3d_export"],
-  "unbuiltParams": ["export_ifc.profile"],
   "actions": [
     { "command": "import_piping_catalog", "params": { "catalog": "<data/catalog_stub_cs150.json>" } },
     { "command": "import_pipe_spec", "params": { "spec": "<data/spec_cs150.json>" } },

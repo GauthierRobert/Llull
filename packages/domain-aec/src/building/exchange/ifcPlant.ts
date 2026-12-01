@@ -15,6 +15,7 @@ import {
   templatePset,
   unverifiedProperties,
 } from '../../plant/data/view';
+import { type IfcS3dRun, ifc4Accepts } from './ifcS3d';
 import { type Context, ifcReal, ifcString } from './ifcStep';
 
 export type IfcSchema = 'IFC4' | 'IFC4X3_ADD2';
@@ -26,6 +27,8 @@ export interface PlantIfcOptions {
   readonly systems: 'line' | 'none';
   /** Plant hierarchy as IfcSite / IfcFacility / IfcFacilityPartCommon. */
   readonly hierarchy: boolean;
+  /** Smart 3D profile of the export (plant 11 S3D): IFC4 class mapping of equipment, system paths, origin. Absent = the plain export. */
+  readonly s3d?: IfcS3dRun;
 }
 
 export interface ExportProxy {
@@ -125,7 +128,7 @@ export function equipmentProduct(run: PlantIfcRun, element: EquipmentElement): P
     countPredefined(run, 'IFCBUILDINGELEMENTPROXY', 'ELEMENT');
     return null;
   };
-  if (!run.x3) return null;
+  if (!run.x3 && run.options.s3d === undefined) return null;
   if (plant === undefined) return proxy('no plant object (assign_plant_object)');
   const mapping = plant.mapping;
   if (mapping === undefined || mapping.entity === 'IfcDistributionSystem') {
@@ -134,6 +137,8 @@ export function equipmentProduct(run: PlantIfcRun, element: EquipmentElement): P
     return proxy(`DAT_IFC_MAPPING_MISSING: class ${plant.className}`);
   }
   const predefined = mapping.predefinedType ?? 'NOTDEFINED';
+  if (!run.x3 && !ifc4Accepts(mapping.entity, predefined))
+    return proxy(`class ${plant.className} maps to ${mapping.entity}.${predefined}, which the IFC4 schema does not have`);
   countPredefined(run, mapping.entity.toUpperCase(), predefined);
   return {
     entity: mapping.entity.toUpperCase(),

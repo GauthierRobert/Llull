@@ -23,7 +23,11 @@ export class StepWriter {
   private readonly records: string[] = [];
   private readonly types = new Map<string, number>();
 
-  add(entity: string): string {
+  /** @param rewrite applied to every record before it is stored (the S3D name rule); absent = records are stored as given. */
+  constructor(private readonly rewrite?: (entity: string) => string) {}
+
+  add(record: string): string {
+    const entity = this.rewrite === undefined ? record : this.rewrite(record);
     this.records.push(entity);
     const type = entity.slice(0, entity.indexOf('('));
     this.types.set(type, (this.types.get(type) ?? 0) + 1);
@@ -37,6 +41,11 @@ export class StepWriter {
   /** Number of records of an entity type (upper case, `IFCPIPESEGMENT`). */
   countOf(type: string): number {
     return this.types.get(type) ?? 0;
+  }
+
+  /** The stored records, `#n` being the n-th (1-based); the live list, not a copy. */
+  list(): readonly string[] {
+    return this.records;
   }
 
   data(): string {

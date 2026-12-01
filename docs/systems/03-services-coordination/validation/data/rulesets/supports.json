@@ -1,0 +1,123 @@
+{
+  "id": "supports",
+  "title": "Support components and span tables (vendor reproductions of public tables)",
+  "version": "2026-11-30",
+  "region": "multi",
+  "contexts": [
+    "all"
+  ],
+  "licence": "facts only (D4); paywalled tables import-only (D9)",
+  "values": {
+    "p1000_s_in3": {
+      "value": 0.202,
+      "unit": "in3",
+      "source": "SVC-S01 (Unistrut P1000 catalogue)",
+      "grade": "A"
+    },
+    "p1000_i_in4": {
+      "value": 0.185,
+      "unit": "in4",
+      "source": "SVC-S01",
+      "grade": "A"
+    },
+    "p1000_allowable_psi": {
+      "value": 25100,
+      "unit": "psi",
+      "source": "SVC-S01 (42 ksi / 1.67, back-calculated from the 24 in table)",
+      "grade": "A"
+    },
+    "mq41l_wy_cm3": {
+      "value": 2.09,
+      "unit": "cm3",
+      "source": "SVC-S02 (Hilti MQ technical data)",
+      "grade": "B"
+    },
+    "mq41l_mperm_nm": {
+      "value": 394,
+      "unit": "N m",
+      "source": "SVC-S02",
+      "grade": "B"
+    },
+    "rod_3_8_lb": {
+      "value": 730,
+      "unit": "lb at 650 degF",
+      "source": "SVC-S03 (MSS SP-58 Table via Anvil, Sioux Chief, Hilti)",
+      "grade": "A"
+    },
+    "rod_1_2_lb": {
+      "value": 1350,
+      "unit": "lb at 650 degF",
+      "source": "SVC-S03",
+      "grade": "A"
+    },
+    "rod_5_8_lb": {
+      "value": 2160,
+      "unit": "lb at 650 degF",
+      "source": "SVC-S03",
+      "grade": "A"
+    },
+    "rod_3_8_max_nps": {
+      "value": 4,
+      "unit": "NPS",
+      "source": "SVC-S03",
+      "grade": "A"
+    },
+    "b31_1_water_span_ft": {
+      "value": {
+        "1": 7,
+        "2": 10,
+        "4": 14,
+        "6": 17
+      },
+      "unit": "ft",
+      "source": "SVC-S04 (ASME B31.1 Table 121.5 via two charts)",
+      "grade": "A"
+    },
+    "duct_hanger_spacing_max_m": {
+      "value": {
+        "rectangular": 3.0,
+        "round": 3.6
+      },
+      "unit": "m",
+      "source": "SVC-S05 (SMACNA / DW/144 summaries)",
+      "grade": "A"
+    },
+    "smacna_strap_1in_22ga_lb": {
+      "value": 260,
+      "unit": "lb",
+      "source": "SVC-S05",
+      "grade": "B"
+    },
+    "tray_support_marine_max_m": {
+      "value": 2.0,
+      "unit": "m",
+      "source": "ELC-S21",
+      "grade": "B",
+      "contexts": [
+        "marine_offshore"
+      ]
+    },
+    "asce7_16_piping_welded": {
+      "value": {
+        "ap": 2.5,
+        "rp": 12
+      },
+      "unit": "-",
+      "source": "SVC-S06 (ASCE 7-16 Table 13.6-1)",
+      "grade": "A",
+      "region": "US"
+    },
+    "nfpa13_brace_spacing_ft": {
+      "value": {
+        "lateral": 40,
+        "longitudinal": 80,
+        "lateralEnd": 6,
+        "longitudinalEnd": 40
+      },
+      "unit": "ft",
+      "source": "SVC-S07",
+      "grade": "B",
+      "region": "US"
+    }
+  }
+}

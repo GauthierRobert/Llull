@@ -1,0 +1,102 @@
+{
+  "id": "SC-SVC-08",
+  "status": "UNBUILT - specification scenario; built steps run today, unbuilt steps are skipped by the runner until their milestone. Run with build_project onError \"continue\".",
+  "context": "office",
+  "region": "EU",
+  "validates": [
+    "VC-SVC-19",
+    "VC-SVC-20"
+  ],
+  "description": "Two drawing volumes over an office plant room with a pump, ducts and trays (multi-discipline view style); refresh after no change -> nothing out of date, byte-identical; move the pump -> only its volume; mirror the pump set across x = 10000 (nozzles reflected, eccentric flat side reflected).",
+  "units": "mm",
+  "onError": "continue",
+  "unbuilt": [
+    "assign_firestop",
+    "attach_space",
+    "check_hazardous_areas",
+    "check_penetrations",
+    "check_spaces",
+    "check_supports",
+    "coordinates_in_frame",
+    "copy_objects_with_relationships",
+    "create_volume_drawings",
+    "define_alignment_frame",
+    "define_coordinate_system",
+    "define_map_conversion",
+    "define_ship_frames",
+    "define_space",
+    "define_view_style",
+    "define_work_package",
+    "egress_check",
+    "export_support_drawing",
+    "find_penetrations",
+    "generate_working_spaces",
+    "mirror_objects",
+    "object_relationships",
+    "parse_tag",
+    "place_supports",
+    "place_trapeze",
+    "refresh_drawings",
+    "request_provision",
+    "retag_objects",
+    "seismic_bracing",
+    "set_design_basis",
+    "set_provision_status",
+    "space_contents",
+    "support_bom",
+    "update_drawings",
+    "work_package_report"
+  ],
+  "actions": [
+    {
+      "command": "set_design_basis",
+      "params": {
+        "context": "office",
+        "region": "EU",
+        "units": "SI",
+        "ruleSets": []
+      }
+    },
+    {
+      "command": "create_volume_drawings",
+      "params": {
+        "volume": [
+          "<A>",
+          "<B>"
+        ],
+        "viewStyle": "services_plan"
+      }
+    },
+    {
+      "command": "refresh_drawings",
+      "params": {}
+    },
+    {
+      "command": "mirror_objects",
+      "params": {
+        "objectIds": [
+          "P-101"
+        ],
+        "plane": {
+          "point": [
+            10000,
+            0,
+            0
+          ],
+          "normal": [
+            1,
+            0,
+            0
+          ]
+        }
+      }
+    }
+  ],
+  "expected": [
+    {
+      "step": 2,
+      "path": "data.outOfDate",
+      "value": []
+    }
+  ]
+}

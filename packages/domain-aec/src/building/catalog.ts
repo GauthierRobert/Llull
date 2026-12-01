@@ -12,7 +12,7 @@ import { addRoom, deleteBuildingElement, moveBuildingElement, copyLevelElements 
 import { exportBuildingDxf } from './exchange/dxfExport';
 import { exportPlanSheet } from './drawings/sheet';
 import { exportElevationSheet } from './drawings/elevation';
-import { exportIfc } from './exchange/ifcBuild';
+import { exportIfc } from './exchange/exportIfcCommand';
 import { addBuildingTemplate } from './templates';
 import { addSlabOpening, deleteSlabOpening } from './elements/slabOpenings';
 import { addCurvedWall } from './elements/curvedWalls';

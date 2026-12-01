@@ -66,10 +66,11 @@ rust::String assembly_write(StepAssembly &assembly);
 // B-rep blobs (occtImport.ts readBrepText) and STEP import + healing (occtImport.ts importStepShapes).
 std::unique_ptr<Shape> read_brep(rust::Str text);
 rust::String write_brep(const Shape &shape);
-rust::String import_step_json(rust::Str text, double precision, double max_tolerance, bool heal, bool sew);
+// `sheets`: keep open shells and loose faces as sheet entries (mesh import) instead of skipping them.
+rust::String import_step_json(rust::Str text, double precision, double max_tolerance, bool heal, bool sew, bool sheets);
 // The solids report of import_step_json for a shape any reader transferred (`roots` root entities, the file `content` for diagnostics);
 // used by the STEP importer.
 rust::String imported_shapes_json(const TopoDS_Shape &shape, int roots, const std::string &content, double precision, double max_tolerance,
-                                  bool heal, bool sew);
+                                  bool heal, bool sew, bool sheets);
 
 }  // namespace llull

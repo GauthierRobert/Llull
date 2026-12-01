@@ -1,0 +1,94 @@
+# Systems 03 SVC — Services coordination and model management: technical specification
+
+Companions: [FUNCTIONAL_SPEC.md](FUNCTIONAL_SPEC.md) (`FR-SVC-nn`) · [validation/README.md](validation/README.md) (`VC-SVC-nn`) ·
+Decision [SYS1](../../decisions/SYS1-generic-building-services.md).
+
+## 1. Baseline
+
+Reusable: building rooms (`add_room`), levels and grids (`add_grid_system`), `add_pipe_support` (4 symbolic types, steel attach /
+re-attach, span placement), `check_clashes` (domain-aec) and `create_clash_issues` / review issues (core `commands/review`),
+`allow_interference` (core assembly), section boxes / viewpoints, PLM lifecycle and release-lock guard (`packages/plm`),
+`set_deliverable_status` (08 DAT), tag formats (08 DAT), civil CRS (`set_coordinate_system`), plant hierarchy (08 DAT),
+`export_piping_ga` / sheets / drawing views.
+
+## 2. Architecture
+
+| Area                          | Home                                                                      | Why                                                       |
+| ----------------------------- | ------------------------------------------------------------------------- | --------------------------------------------------------- |
+| Design basis, rule sets       | `packages/domain-aec/src/systems/shared/` (plugin `systems-basis`)        | consumed by every systems / plant / building check        |
+| Spaces                        | `systems/spaces/` (plugin `spaces`, slice `doc.systems.spaces`)           | rooms, plant areas, compartments, volumes in one object (SYS-6) |
+| Supports (all services)       | `systems/supports/` (plugin `services`, slice `doc.systems.services`)     | pipes, ducts, containment share assemblies                |
+| Penetrations, firestops       | `systems/penetrations/` (plugin `services`)                               | any service × any host                                   |
+| Coordinate frames, grids      | `systems/coordinates/` (plugin `coordinates`)                             | conversion at command boundaries for every AEC command    |
+| Tagging engine, classification | `systems/naming/` (plugin `systems-basis`); 08 DAT tag formats become grammars | one engine for every discipline                     |
+| Interference records          | core `commands/review/` + plugin provider `clashBodies(doc, aspects)` (SYS1 O1) | mechanical documents need them too                 |
+| Object status                 | core guard + `packages/plm` generalisation (SYS1 O1)                       | every entity, not only plant                              |
+| To Do List, integrity         | core `commands/inspect/` + plugin provider `checkProviders` (SYS1 O1)      | every document                                            |
+| Drawings by volume / query    | core `commands/drawings/` (view styles, label rules, out-of-date) + plugin graphic providers | every document; disciplines add styles           |
+| Copy / mirror with relationships | core `commands/edit/` + plugin `mirrorBehaviour` per kind               | every document                                            |
+| Work packaging                | `systems/construction/` (plugin `construction`)                           | AEC only                                                  |
+
+### 2.1 Technical requirements
+
+| Id        | Requirement                                                                                                                                                                                                                                         | FRs          |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
+| TR-SVC-01 | `doc.systems.basis = { context, region, units, ruleSets: [{ id, version, approved }], projectValues }`; `ruleValue(doc, setId, key)` returns `{ value, unit, source, grade }` or a `SVC_RULE_VALUE_MISSING` finding; never a literal default.          | 01, 02       |
+| TR-SVC-02 | Rule-set schema (`validation/data/rulesets/*.json` of the three packs): `{ id, title, version, region, contexts, licence, values: { key: { value, unit, source, grade, region?, contexts?, required? } } }`; a contract test validates every rule-set file of `docs/systems`. | 02           |
+| TR-SVC-03 | Space = `{ id, name, number?, parentId?, shape: box | prism | fromRoom(roomId) | fromElements(ids), purposes: Purpose[], attachedTo? }`; `add_room` registers rooms as space providers (no data copy); membership from the BVH (centroid / overlap / inside).      | 03, 04       |
+| TR-SVC-04 | Working-space generator reads equipment electrical ports (voltage to ground, live-front face) and the rule set; creates attached `working_space` spaces; checked as keep-out.                                                                          | 05           |
+| TR-SVC-05 | Support catalogue rows `{ type, sizes, properties (S, I, Wy, Mperm, rated load at T), source, grade }`; assemblies `{ slots, tiers, rules }`; trapeze solved as a simply supported beam with point loads (reactions, M(x), δ by superposition), rods in tension, utilisation per component. | 08–11        |
+| TR-SVC-06 | Seismic: `Fp(edition, inputs)` (ASCE 7-16 eq. 13.3-1 with bounds; 7-22 later), `Fa(EC8)`, NFPA 13 spacing → brace positions; results stored on the support as load cases.                                                                          | 12           |
+| TR-SVC-07 | Penetration finder: BVH of hosts (walls, slabs, decks, bulkheads, members) × service bodies; a crossing record `{ service, host, point, axis, hostRating, provision?, opening?, sleeve?, firestop? }`, re-derived (L8); provisions are user data.         | 14, 15       |
+| TR-SVC-08 | Aspects: plugins expose clash bodies per aspect (`physical`, `insulation`, `maintenance`, `operational`); interference test = pairs of aspects with Required / Optional / Off and clearance distance per class pair; records keyed by sorted ids + aspects + test id. | 21, 22       |
+| TR-SVC-09 | Status machine (FR-SVC-22) as a pure reducer `(previousRecords, foundPairs, userActions) → records`; unit-tested with the Navisworks transition table (VC-SVC-13).                                                                                     | 22           |
+| TR-SVC-10 | Object status guard: `execute` refuses a mutating command touching an object whose state is Published / approved (`SVC_OBJECT_LOCKED`) — registered by the status plugin through the guard extension point (SYS1 O1); revision command re-opens with a reason. | 23           |
+| TR-SVC-11 | To Do providers `(doc) => Finding[]` registered by plugins; aggregator sorts (state, severity, code, object id); a contract test asserts every `check_*` command is wrapped by a provider.                                                          | 24, 25       |
+| TR-SVC-12 | Drawing records `{ id, source: volume | query, viewStyle, views, contentHash, svgSha256, revision }`; content hash = canonical JSON of what the style reads; update regenerates only out-of-date ones (byte-identical otherwise) and clouds changed objects. | 26           |
+| TR-SVC-13 | Frames: `toWorld(frame, p)` / `fromWorld(frame, p)` for `local` (origin + rotation), `map` (IfcMapConversion: E, N, H, abscissa / ordinate normalised, scale), `ship` (frame table, axis signs), `alignment` (station / offset on polyline + arcs); round trip ≤ 1e-9 m. | 17, 18       |
+| TR-SVC-14 | Tagging grammars: ordered segments with literal / enum / number / reference kinds and separators; built-in grammars `iso81346`, `kks`, `lineNumber` (08 DAT template), `room`, `cable`, `support`; parse is total (error positions), format is the inverse. | 19           |
+| TR-SVC-15 | Copy / mirror: reflection p' = p − 2((p − q)·n)n, d' = d − 2(d·n)n; per-kind behaviour table supplied by plugins; nested `execute` of create commands (L10).                                                                                         | 27           |
+
+## 3. Commands (all unbuilt)
+
+| Group        | Commands                                                                                                                                                                  |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Basis        | `set_design_basis`, `import_rule_set`, `list_rule_sets` (ro), `approve_rule_set`, `set_project_rule_value`                                                                  |
+| Spaces       | `define_space`, `update_space`, `delete_space`, `attach_space`, `space_contents` (ro), `generate_working_spaces`, `check_spaces` (ro), `check_hazardous_areas` (ro), `egress_check` (ro) |
+| Supports     | `import_support_catalog`, `define_support_assembly`, `place_supports` (by span / point / structure / rule, any service), `place_trapeze` (multi-service, tiers), `support_loads` (ro), `check_supports` (ro), `seismic_bracing`, `support_bom` (ro), `export_support_drawing` (ro), `convert_pipe_support` |
+| Penetrations | `find_penetrations` (ro), `request_provision`, `set_provision_status`, `create_openings_from_provisions`, `assign_firestop`, `check_penetrations` (ro)                      |
+| Frames       | `define_coordinate_system`, `define_map_conversion`, `define_ship_frames`, `define_alignment_frame`, `coordinates_in_frame` (ro), `add_elevation_plane`, `add_radial_grid`, `import_grid`, `export_grid` (ro) |
+| Naming       | `define_tag_grammar`, `parse_tag` (ro), `retag_objects`, `set_classification`, `apply_identification_colours`                                                              |
+| Coordination | `set_interference_aspects`, `run_interference_check`, `set_interference_status`, `group_interferences`, `set_object_status`, `revise_object`, `plant_todo_list` → generalised as `todo_list` (ro), `check_integrity` (ro), `repair_integrity`, `object_relationships` (ro), `define_view_style`, `define_label_rule`, `create_volume_drawings`, `create_drawings_by_query`, `refresh_drawings` (ro), `update_drawings`, `add_key_plan`, `copy_objects_with_relationships`, `mirror_objects` |
+| Packaging    | `define_work_package`, `assign_work_package`, `work_package_report` (ro)                                                                                                  |
+
+## 4. Finding codes
+
+`SVC_RULE_VALUE_MISSING`, `SVC_RULESET_UNAPPROVED`, `SVC_KEEP_OUT_VIOLATED`, `SVC_WORKING_SPACE_VIOLATED`, `SVC_ESCAPE_OBSTRUCTED`,
+`SVC_EGRESS_WIDTH`, `SVC_HAZARD_RATING`, `SVC_SUPPORT_OVERSTRESS`, `SVC_SUPPORT_DEFLECTION`, `SVC_ROD_UNDERSIZED`,
+`SVC_SPAN_EXCEEDED`, `SVC_SEISMIC_UNBRACED`, `SVC_UNOPENED_CROSSING`, `SVC_FIRESTOP_RATING`, `SVC_FIRE_DAMPER_MISSING`,
+`SVC_PROVISION_ORPHAN`, `SVC_OBJECT_LOCKED`, `SVC_TAG_INVALID`, `SVC_INTEGRITY_*`, `SVC_DRAWING_OUT_OF_DATE`.
+
+## 5. Milestones
+
+| Milestone | Content                                                                          | FRs            | Effort |
+| --------- | -------------------------------------------------------------------------------- | -------------- | ------ |
+| SVC-M0    | owner decision SYS1 O1 (extension points), rule-set schema + contract test       | 01, 02         | 0.5 wk |
+| SVC-M1    | design basis, spaces (rooms as providers), membership, working spaces             | 01–05          | 2 wk   |
+| SVC-M2    | interference aspects + records + status machine; object status guard; To Do List; integrity | 21–25 | 3 wk   |
+| SVC-M3    | supports for all services, trapezes, checks, seismic, deliverables                | 08–13          | 4 wk   |
+| SVC-M4    | penetrations, provisions, firestops                                               | 14–16          | 2 wk   |
+| SVC-M5    | frames, grids, tagging engine, classification                                     | 17–20          | 2.5 wk |
+| SVC-M6    | drawings by volume / query, view styles, out-of-date                              | 26             | 4 wk   |
+| SVC-M7    | copy / mirror, relationships, work packaging, hazardous / cleanroom / egress      | 06, 07, 27–29  | 3 wk   |
+
+## 6. Test map
+
+| Test file (to build)                                     | VCs                     |
+| -------------------------------------------------------- | ----------------------- |
+| `tests/unit/systems/supports/*.test.ts`                   | VC-SVC-01..07, 12        |
+| `tests/unit/systems/spaces/*.test.ts`                     | VC-SVC-08, 09, 11        |
+| `tests/unit/systems/coordinates/*.test.ts`                | VC-SVC-10, 14            |
+| `tests/unit/contract/interferenceStatusMachine.test.ts`   | VC-SVC-13                |
+| `tests/unit/systems/penetrations/*.test.ts`               | VC-SVC-15, 16            |
+| `tests/unit/systems/contextPlans.test.ts`                 | VC-SVC-17..20            |
+| `tests/unit/systems/genericContexts.test.ts` (**built**)  | VC-SVC-21                |

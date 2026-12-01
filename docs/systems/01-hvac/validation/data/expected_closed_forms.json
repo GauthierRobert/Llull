@@ -1,0 +1,207 @@
+{
+  "VC-HVC-01": {
+    "rect300x500": 419.98,
+    "rect600x300": 457.012,
+    "rect250x250": 273.29,
+    "rect1000x250": 516.926,
+    "flatOval600x300": 443.62,
+    "flatOval600x250": 404.578,
+    "aspectRatio1000x200": 5.0,
+    "aspectWarning": true,
+    "code": "HVC_ASPECT_RATIO"
+  },
+  "VC-HVC-02": {
+    "reynolds": 131926.0,
+    "fAltshulTsal": 0.018145,
+    "fColebrook": 0.018303,
+    "relativeDiff": -0.00859,
+    "limit": 0.016,
+    "gradientPaPerM": 0.6827,
+    "velocityPressurePa": 15.05,
+    "vp10ms": 60.2
+  },
+  "VC-HVC-03": {
+    "sizesMm": [
+      63,
+      80,
+      100,
+      125,
+      160,
+      200,
+      250,
+      315,
+      400,
+      500,
+      630,
+      800,
+      1000,
+      1250
+    ],
+    "cases": {
+      "office_main_1m3s": {
+        "flowM3s": 1.0,
+        "targetPaPerM": 0.8,
+        "exactMm": 461.92,
+        "selectedMm": 500,
+        "selectedGradientPaPerM": 0.5415,
+        "selectedVelocityMs": 5.093
+      },
+      "residential_branch_15ls": {
+        "flowM3s": 0.015,
+        "targetPaPerM": 0.8,
+        "exactMm": 96.7,
+        "selectedMm": 100,
+        "selectedGradientPaPerM": 0.6804,
+        "selectedVelocityMs": 1.91
+      },
+      "hospital_riser_3m3s": {
+        "flowM3s": 3.0,
+        "targetPaPerM": 1.0,
+        "exactMm": 669.0,
+        "selectedMm": 800,
+        "selectedGradientPaPerM": 0.4124,
+        "selectedVelocityMs": 5.968
+      }
+    },
+    "sizeSet": "EN 1506 preferred round sizes (HVC-S20, grade B list)"
+  },
+  "VC-HVC-04": {
+    "velocityMs": 7.9577,
+    "velocityPressurePa": 38.1221,
+    "gradientPaPerM": 1.6308,
+    "straightPa": 19.5695,
+    "elbowC": 0.11,
+    "elbowsPa": 8.3869,
+    "totalPa": 27.9563,
+    "mitredNoVanesTotalPa": 111.0625,
+    "branch": {
+      "flowM3s": 0.4,
+      "diameterMm": 250,
+      "lengthM": 6,
+      "elbows": 1,
+      "pathPa": 22.5007,
+      "balancingDamperPa": 5.4556
+    }
+  },
+  "VC-HVC-05": {
+    "p065At400": 49.1291,
+    "areaM2": 100,
+    "classes": {
+      "A": 132.65,
+      "B": 44.22,
+      "C": 14.74,
+      "D": 4.91
+    },
+    "classBM3h": 159.2,
+    "smacnaCL6At4inwg": 14.77,
+    "smacnaCL4At4inwg": 9.85
+  },
+  "VC-HVC-06": {
+    "ashraeSI": {
+      "people": 10,
+      "areaM2": 100,
+      "vbzLs": 55.0,
+      "ez": 0.8,
+      "vozLs": 68.75
+    },
+    "ashraeIP": {
+      "people": 9,
+      "areaFt2": 850,
+      "vbzCfm": 96.0,
+      "vozCfm": 120.0
+    },
+    "en16798CatII": {
+      "people": 1,
+      "areaM2": 10,
+      "qLs": 10.5
+    }
+  },
+  "VC-HVC-07": {
+    "loadKw": 10,
+    "dTK": 8,
+    "rule12M3s": 1.0417,
+    "exactM3s": 1.032,
+    "dataCentreCfm": 790.0
+  },
+  "VC-HVC-08": {
+    "roomM3": 90,
+    "orAchUs": 20,
+    "supplyM3s": 0.5,
+    "orAchUk": 22,
+    "supplyUkM3s": 0.55,
+    "outdoorM3s": 0.1,
+    "aiirAch": 12,
+    "aiirPressurePa": -2.5,
+    "cascade": {
+      "OR": "+",
+      "anteroom": "+",
+      "corridor": "0",
+      "AIIR": "-"
+    },
+    "code": "HVC_PRESSURE_CASCADE"
+  },
+  "VC-HVC-09": {
+    "gradeStepPa": 10,
+    "rooms": {
+      "gradeB": 30,
+      "gradeC": 20,
+      "gradeD": 10,
+      "corridor": 0
+    },
+    "udafAreaM2": 4,
+    "udafFlowM3sAt045": 1.8,
+    "udafRangeMs": [
+      0.36,
+      0.54
+    ]
+  },
+  "VC-HVC-10": {
+    "flowM3s": 0.5,
+    "transportMinMs": 18,
+    "maxDiameterMm": 188.06,
+    "selectedMm": 160,
+    "velocityAtSelectedMs": 24.868,
+    "rule": "LEV sizes DOWN (velocity >= transport) where comfort sizes UP",
+    "code": "HVC_TRANSPORT_VELOCITY"
+  },
+  "VC-HVC-11": {
+    "greaseMinMs": 2.54,
+    "fpm500InMs": 2.54,
+    "carParkUsLsM2": 3.81,
+    "carParkUk": {
+      "volumeM3": 6500.0,
+      "normalM3s": 10.8333,
+      "fireM3s": 18.0556
+    }
+  },
+  "VC-HVC-12": {
+    "altitudeM": 1500,
+    "pressureKpa": 84.556,
+    "rhoKgM3": 1.0048,
+    "seaLevelRho": 1.2041,
+    "massFlowRatio": 0.8345
+  },
+  "VC-HVC-13": {
+    "speedRatio": 0.8,
+    "flow": 0.8,
+    "pressure": 0.64,
+    "power": 0.512,
+    "systemK": 250,
+    "q": 2.0,
+    "dp": 1000.0,
+    "q80": 1.6,
+    "dp80": 640.0
+  },
+  "VC-HVC-14": {
+    "rect600x300L3": 5.4,
+    "round400L3": 3.7699,
+    "flatOval600x300L3": 4.6274
+  },
+  "VC-HVC-15": {
+    "requiredThrustN": 9000,
+    "fanThrustN": 1200,
+    "installationFactor": 0.8,
+    "fans": 10,
+    "note": "count = ceil(T / (t x k)); T, t, k are project data"
+  }
+}

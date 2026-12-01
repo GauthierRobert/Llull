@@ -2,7 +2,7 @@
 
 import type { Vec3 } from '@core/model/vectors';
 import type { Joint, RoutedPart } from '@aec/plant/types';
-import type { Compass } from './legs';
+import type { Compass } from '../../systems/shared/linearRoute';
 import type { OperatorBody, OperatorKind } from './operator';
 
 export interface DerivationFailure {

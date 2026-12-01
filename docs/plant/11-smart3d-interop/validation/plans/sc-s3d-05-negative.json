@@ -1,6 +1,6 @@
 {
   "id": "SC-S3D-05",
-  "status": "UNBUILT - specification scenario. Steps 0-8 and 15-17 are built; the S3D steps need S3D-M1 / S3D-M5. Run with build_project onError \"continue\".",
+  "status": "BUILT 2026-11-30 (S3D M1-M5): every step runs in tests/unit/plant/interop/s3d/scenarioPlans.test.ts.",
   "validates": ["VC-S3D-01", "VC-S3D-14", "VC-S3D-16", "VC-S3D-19", "VC-S3D-20", "VC-S3D-21"],
   "description": "Deliberately wrong inputs: IFC4X3 for the reference route, a Delete-and-Replace bulkload, a mapping CSV with an unknown column and a duplicate key, an RTJ nozzle with no codelist row and an NPD outside the table, a P&ID tag that differs from the 3D tag, an export without force, a forced export without a reason. Every problem returns its stable code (AF-11). No plant objects are assigned: the equipment carries marks (tags) but no plant class or hierarchy node, so S3D_EQP_CLASS_UNMAPPED and S3D_DAT_HIERARCHY_UNMAPPED are expected too.",
   "units": "mm",
@@ -13,7 +13,6 @@
     },
     "note": "same fixtures and first eight steps as 02 RTE SC-RTE-01 (pump P-101 to vessel V-101, line 100-P-1001-CS150, 5 pipe pieces, 4 LR elbows, a WN flange + gasket + bolt set at each nozzle)"
   },
-  "unbuilt": ["set_s3d_profile", "import_s3d_mapping", "check_s3d_export", "export_s3d_package"],
   "actions": [
     { "command": "import_piping_catalog", "params": { "catalog": "<data/catalog_stub_cs150.json>" } },
     { "command": "import_pipe_spec", "params": { "spec": "<data/spec_cs150.json>" } },

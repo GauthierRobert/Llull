@@ -1,0 +1,12 @@
+# Power cable from an MCC to a pump motor through a ladder tray (S3P-M3 SC-S3P-02): one 300 mm ladder with a spec bend, drops of 3500 and 3000 mm, routed 41.5 m
+design raceway units=mm
+add_equipment mcc name="MCC" mark="MCC-1" location=[0,0] size=[2000,600,2200]
+add_equipment pump name="Pump motor" mark="PM-101" location=[20000,15000] size=[800,400,600]
+import_containment_spec ladder spec={"id":"LADDER-300","types":["ladder"],"widthsMm":[150,300,450,600],"loadingDepthMm":100,"horizontalBendRadiusMm":300,"verticalBendRadiusMm":300,"fillLimit":0.4,"fillLimitSource":"project design basis","status":"approved"}
+route_containment tray specId="LADDER-300" type="ladder" widthMm=300 segregation="lv_power" from={"point":[0,0,4000],"direction":[1,0,0]} legs=[{"direction":"+X","length":20000},{"direction":"+Y","length":15000}]
+add_cable c101 tag="C-101" odMm=20 bendFactor=8 segregation="lv_power" from={"equipment":"MCC-1","point":[0,0,500]} to={"equipment":"PM-101","point":[20000,15000,1000]}
+route_cables all=true
+check check_electrical path=counts.total expect == 0
+check cable_schedule allowanceMm=1500 path=rows.0.scheduleLengthM expect ~= 44.5 ± 0.1%
+check electrical_takeoff path=containment.0.lengthM expect ~= 35 ± 0.1%
+check electrical_takeoff path=fittings.0.count expect == 1

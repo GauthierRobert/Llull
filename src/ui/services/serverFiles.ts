@@ -17,7 +17,7 @@ async function errorOf(response: Response, fallback: string): Promise<string> {
   return body.error ?? `${fallback} (HTTP ${response.status}).`;
 }
 
-/** Exact STEP of the server's live model (Python bridge). */
+/** Exact STEP of the server's live model (the exact OCC kernel). */
 export async function fetchStepExport(name: string): Promise<ServerFileResult> {
   try {
     const response = await fetch(`${SERVER_BASE}/export/step?name=${encodeURIComponent(name)}`, { headers: serverAuthHeaders() });

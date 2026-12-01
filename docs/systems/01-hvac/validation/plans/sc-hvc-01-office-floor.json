@@ -1,0 +1,186 @@
+{
+  "id": "SC-HVC-01",
+  "status": "UNBUILT - specification scenario; built steps run today, unbuilt steps are skipped by the runner until their milestone. Run with build_project onError \"continue\".",
+  "context": "office",
+  "region": "EU",
+  "validates": [
+    "VC-HVC-03",
+    "VC-HVC-04",
+    "VC-HVC-05",
+    "VC-HVC-06",
+    "VC-HVC-14",
+    "VC-HVC-18"
+  ],
+  "description": "Open-plan office floor (EN 16798-1 cat II): two rooms from add_room become spaces; terminal flows from occupancy; supply main 1.0 m3/s sized by equal friction 0.8 Pa/m (500 mm), index run + one branch balanced (5.46 Pa damper), class B leakage, IFC.",
+  "units": "mm",
+  "onError": "continue",
+  "unbuilt": [
+    "add_air_terminal",
+    "check_hvac",
+    "create_hvac_system",
+    "define_ship_frames",
+    "define_space",
+    "find_penetrations",
+    "hvac_airflow_from_spaces",
+    "hvac_fan_point",
+    "hvac_leakage",
+    "hvac_pressure_drop",
+    "hvac_room_balance",
+    "hvac_takeoff",
+    "import_hvac_spec",
+    "insert_duct_component",
+    "jet_fan_count",
+    "route_duct",
+    "set_design_basis",
+    "size_ducts"
+  ],
+  "actions": [
+    {
+      "command": "add_level",
+      "params": {
+        "name": "L1",
+        "elevation": 3600
+      }
+    },
+    {
+      "command": "add_room",
+      "params": {
+        "name": "Open office A",
+        "boundary": [
+          [
+            0,
+            0
+          ],
+          [
+            20000,
+            0
+          ],
+          [
+            20000,
+            15000
+          ],
+          [
+            0,
+            15000
+          ]
+        ]
+      }
+    },
+    {
+      "command": "set_design_basis",
+      "params": {
+        "context": "office",
+        "region": "EU",
+        "units": "SI",
+        "ruleSets": [
+          "air-properties",
+          "ventilation-rates@EN16798",
+          "leakage-classes",
+          "fitting-losses-default"
+        ]
+      }
+    },
+    {
+      "command": "import_hvac_spec",
+      "params": {
+        "spec": "<data/rulesets + project spec GALV-LP: round EN 1506 sizes, elbow C 0.11 (HVC-S19), class B>"
+      }
+    },
+    {
+      "command": "create_hvac_system",
+      "params": {
+        "name": "SA-1",
+        "type": "supply",
+        "air": {
+          "temperatureC": 20
+        },
+        "serves": [
+          "<room>"
+        ]
+      }
+    },
+    {
+      "command": "hvac_airflow_from_spaces",
+      "params": {
+        "systemId": "SA-1",
+        "basis": "en16798",
+        "category": "II"
+      }
+    },
+    {
+      "command": "route_duct",
+      "params": {
+        "systemId": "SA-1",
+        "specId": "GALV-LP",
+        "section": "auto",
+        "from": {
+          "portId": "AHU-1:SA"
+        },
+        "legs": [
+          {
+            "direction": "+X",
+            "length": 6000
+          },
+          {
+            "direction": "+Y",
+            "length": 6000
+          }
+        ]
+      }
+    },
+    {
+      "command": "size_ducts",
+      "params": {
+        "systemId": "SA-1",
+        "method": "equal_friction",
+        "targetPaPerM": 0.8
+      }
+    },
+    {
+      "command": "hvac_pressure_drop",
+      "params": {
+        "systemId": "SA-1"
+      }
+    },
+    {
+      "command": "hvac_leakage",
+      "params": {
+        "systemId": "SA-1",
+        "class": "B",
+        "testPressurePa": 400
+      }
+    },
+    {
+      "command": "check_hvac",
+      "params": {
+        "systemId": "SA-1"
+      }
+    },
+    {
+      "command": "export_ifc",
+      "params": {}
+    }
+  ],
+  "expected": [
+    {
+      "step": 7,
+      "path": "data.runs[0].selectedMm",
+      "value": 500,
+      "source": "VC-HVC-03 office_main_1m3s"
+    },
+    {
+      "step": 8,
+      "path": "data.paths[branch].balancingDamperPa",
+      "relation": "index - branch = VC-HVC-04 branch.balancingDamperPa when the run matches the closed-form geometry"
+    },
+    {
+      "step": 11,
+      "path": "content",
+      "containsAll": [
+        "IFCDUCTSEGMENT",
+        "IFCDUCTFITTING",
+        "IFCAIRTERMINAL"
+      ]
+    }
+  ]
+}

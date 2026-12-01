@@ -8,8 +8,8 @@ S3D PCF profile, CIS/2, SDNF, equipment handover package) does what the specs sa
 - llull laws that are already gated elsewhere (determinism AF-13, purity L3);
 - format facts graded in [sources.md](sources.md): only grade A facts and closed forms gate.
 
-**No expected value was produced by running llull, Smart 3D or SIP.** Every S3D command is `unbuilt`; the plans also
-flag the new params of existing commands (`unbuiltParams`). The routing, equipment and plant-data steps of the plans are
+**No expected value was produced by running llull, Smart 3D or SIP.** The values were written with the specification, before the
+build (2026-11-30); since the build every plan runs whole (one expected value corrected: SC-S3D-03 step 12 is `warn`, the imported example tables are unverified). The routing, equipment and plant-data steps of the plans are
 built (02 RTE, 03 EQP, 04 PID, 08 DAT) and reuse the fixtures of 02 RTE SC-RTE-01.
 
 What this pack cannot prove offline: how Smart 3D, SIP or a partner loader actually reacts to the files. Those facts are
@@ -19,8 +19,8 @@ licence-only cases, **VC-S3D-05** and **VC-S3D-22**, which are reported, never g
 ## How the cases run
 
 - Unit tests read the JSON files below (`tests/unit/plant/interop/s3d/*.test.ts`).
-- `tests/unit/plant/interop/s3d/scenarioPlans.test.ts` runs every plan in `plans/` through `build_project` (the path of
-  `llull run plan.json`), skipping steps whose command is in `unbuilt` or whose params are in `unbuiltParams`, and
+- `tests/unit/plant/interop/s3d/scenarioPlans.test.ts` runs every plan in `plans/` with the steps of `build_project` (the path of
+  `llull run plan.json`, step by step through `execute` so a refusal keeps both `error` and `data`), and
   compares the `expected` rows (AF-23). Rows use `value` (exact or with `abs`), `contains` / `containsCount` (text),
   `relation` (a stated closed form) or `equalsStep` (byte equality with an earlier step).
 - The harness inlines fixtures before the run (`harness.inline`), as in 02 RTE: the CS150 catalogue stub and spec from

@@ -1,18 +1,14 @@
 import type { CadDocument } from '@core/model/types';
-import type { CommandResult } from '@core/commands/types';
-import { defineCommand, z, confirmExportControlled } from '@core/commands/schema';
 import { toMm } from '@core/model/units';
 import { fileSlug, getBuilding } from '../model';
-import { getPiping } from '../../plant/piping/model';
-import { noop, report, exportRefusal } from '@core/commands/noop';
 import { globalIdFor } from './ifcSeeds';
 import { type Context, StepWriter, ifcString, placement } from './ifcStep';
 import { type PipingIfc, exportPipingProducts } from './ifcPipingExport';
+import { type ElectricalIfc, exportElectricalProducts } from '../../systems/electrical/exchange/ifcElectrical';
 import { plantIfcView } from '../../plant/data/view';
-import { type IfcOmitted, type IfcScope, ifcScopeOf, omittedMessage, omittedOf, omittedTotal } from './ifcScope';
+import { type IfcOmitted, type IfcScope, omittedMessage, omittedOf, omittedTotal } from './ifcScope';
 import { exportLevels } from './ifcLevels';
 import { type PlantContext } from './ifcElements';
-import { refuseDat } from '../../plant/data/codes';
 import {
   type ExportProxy,
   type ExportWarning,
@@ -28,9 +24,11 @@ import { writePlantNodes } from './ifcPlantHierarchy';
 import { connectRealNozzles } from './ifcNozzleConnections';
 import { finishNozzles, newPortState } from './ifcPorts';
 import { appendAll } from '@lib/appendAll';
+import { fillEmptyName, s3dSitePlacement } from './ifcS3d';
 
 export interface IfcExport {
   readonly filename: string;
+  /** The IFC text; '' when `recordSink` is given. */
   readonly ifc: string;
   readonly entityCount: number;
   readonly productCount: number;
@@ -38,6 +36,8 @@ export interface IfcExport {
   readonly elementCount: number;
   /** Pipe products of the spec-driven runs (02 RTE): segments, fittings, valves, ports and systems. */
   readonly piping: Omit<PipingIfc, 'products'>;
+  /** Cable containment and cables (systems 02 ELC): carrier segments, fittings, cable segments, systems and cable-in-carrier connections. */
+  readonly electrical: Omit<ElectricalIfc, 'products'>;
   readonly schema: IfcSchema;
   /** Entity counts of the classes the plant data touches (plant 08 DAT), zeros included. */
   readonly counts: Record<string, number>;
@@ -56,12 +56,44 @@ export interface IfcExport {
   readonly omitted: IfcOmitted | null;
 }
 
-function buildIfc(doc: CadDocument, timestamp: string, schema: IfcSchema, options: PlantIfcOptions, scope: IfcScope | null): IfcExport {
+interface IfcTextParts {
+  readonly schema: IfcSchema;
+  readonly x3: boolean;
+  readonly name: string;
+  readonly timestamp: string;
+  readonly project: ReturnType<typeof getBuilding>['project'];
+}
+
+function ifcText(writer: StepWriter, parts: IfcTextParts): string {
+  const { schema, x3, name, timestamp, project } = parts;
+  return [
+    'ISO-10303-21;',
+    'HEADER;',
+    `FILE_DESCRIPTION(('ViewDefinition [${x3 ? 'DesignTransferView' : 'DesignTransferView_V1.0'}]'),'2;1');`,
+    `FILE_NAME(${ifcString(`${name}.ifc`)},${ifcString(timestamp)},(${ifcString(project.author)}),(''),'llull','llull',${ifcString(project.drawingNumber)});`,
+    `FILE_SCHEMA(('${schema}'));`,
+    'ENDSEC;',
+    'DATA;',
+    writer.data(),
+    'ENDSEC;',
+    'END-ISO-10303-21;',
+    '',
+  ].join('\n');
+}
+
+export function buildIfc(
+  doc: CadDocument,
+  timestamp: string,
+  schema: IfcSchema,
+  options: PlantIfcOptions,
+  scope: IfcScope | null,
+  recordSink?: { records: readonly string[] },
+): IfcExport {
   const building = getBuilding(doc);
   const view = scope?.view ?? plantIfcView(doc);
   const run = newRun(schema, options, view);
   const ports = newPortState();
-  const writer = new StepWriter();
+  const writer = new StepWriter(options.s3d === undefined ? undefined : fillEmptyName);
   const factor = toMm(doc, 1);
   const origin = writer.add('IFCCARTESIANPOINT((0.,0.,0.))');
   const zAxis = writer.add('IFCDIRECTION((0.,0.,1.))');
@@ -82,17 +114,20 @@ function buildIfc(doc: CadDocument, timestamp: string, schema: IfcSchema, option
   const projectRef = writer.add(
     `IFCPROJECT('${context.guid('project')}',$,${ifcString(project.name)},${ifcString(project.client)},$,$,$,(${modelContext}),${unitAssignment})`,
   );
-  const sitePlacement = writer.add(`IFCLOCALPLACEMENT($,${worldAxes})`);
+  const sitePlacement =
+    options.s3d === undefined ? writer.add(`IFCLOCALPLACEMENT($,${worldAxes})`) : s3dSitePlacement(context, options.s3d);
   const plantNodes = run.x3 && options.hierarchy && view.nodes.length > 0;
   const ownSite = plantNodes && view.nodes.some((node) => node.kind === 'site');
   const site = ownSite
     ? null
-    : writer.add(`IFCSITE('${context.guid('site')}',$,'Site',${ifcString(project.address)},$,${sitePlacement},$,$,.ELEMENT.,$,$,$,$,$)`);
+    : writer.add(
+        `IFCSITE('${context.guid('site')}',$,${ifcString(options.s3d?.siteName ?? 'Site')},${ifcString(project.address)},$,${sitePlacement},$,$,.ELEMENT.,$,$,$,$,$)`,
+      );
   const spatialFirst = ownSite ? writePlantNodes(context, view, projectRef, null) : null;
   const buildingParent = spatialFirst?.firstSite ?? (site as string);
   const buildingPlacement = placement(context, sitePlacement, 0, 0, 0);
   const buildingRef = writer.add(
-    `IFCBUILDING('${context.guid('building')}',$,${ifcString(project.name)},$,$,${buildingPlacement},$,$,.ELEMENT.,$,$,$)`,
+    `IFCBUILDING('${context.guid('building')}',$,${ifcString(options.s3d?.buildingName ?? project.name)},$,$,${buildingPlacement},$,$,.ELEMENT.,$,$,$)`,
   );
   if (site !== null) writer.add(`IFCRELAGGREGATES('${context.guid('rel:project-site')}',$,$,$,${projectRef},(${site}))`);
   writer.add(`IFCRELAGGREGATES('${context.guid('rel:site-building')}',$,$,$,${buildingParent},(${buildingRef}))`);
@@ -123,6 +158,12 @@ function buildIfc(doc: CadDocument, timestamp: string, schema: IfcSchema, option
     buildingPlacement,
     ports,
     scope === null ? undefined : (lineId) => scope.lineMembership(lineId) === 'inScope',
+    options.s3d === undefined
+      ? undefined
+      : (lineId) => {
+          const plant = view.forTarget('pipeLine', lineId);
+          return plant === undefined ? null : (options.s3d?.systemPath(plant) ?? null);
+        },
   );
   if (piping.products.length > 0) {
     writer.add(
@@ -130,6 +171,8 @@ function buildIfc(doc: CadDocument, timestamp: string, schema: IfcSchema, option
     );
     productCount += piping.productCount;
   }
+  const electrical = exportElectricalProducts(context, doc, buildingPlacement, buildingRef);
+  productCount += electrical.productCount;
   if (storeys.length > 0) {
     writer.add(`IFCRELAGGREGATES('${context.guid('rel:building-storeys')}',$,$,$,${buildingRef},(${storeys.join(',')}))`);
   }
@@ -140,22 +183,13 @@ function buildIfc(doc: CadDocument, timestamp: string, schema: IfcSchema, option
   const omitted = scope === null ? null : omittedOf(doc, scope, levels.omittedElements);
   if (scope !== null && omitted !== null && omittedTotal(omitted) > 0)
     run.warnings.push({ code: 'DAT_IFC_SCOPE_OMITTED', id: scope.nodeId, message: omittedMessage(omitted) });
+  if (recordSink !== undefined) recordSink.records = writer.list();
   const name = fileSlug(project.name, 'project');
-  const ifc = [
-    'ISO-10303-21;',
-    'HEADER;',
-    `FILE_DESCRIPTION(('ViewDefinition [${run.x3 ? 'DesignTransferView' : 'DesignTransferView_V1.0'}]'),'2;1');`,
-    `FILE_NAME(${ifcString(`${name}.ifc`)},${ifcString(timestamp)},(${ifcString(project.author)}),(''),'llull','llull',${ifcString(project.drawingNumber)});`,
-    `FILE_SCHEMA(('${schema}'));`,
-    'ENDSEC;',
-    'DATA;',
-    writer.data(),
-    'ENDSEC;',
-    'END-ISO-10303-21;',
-    '',
-  ].join('\n');
+  const ifc = recordSink !== undefined ? '' : ifcText(writer, { schema, x3: run.x3, name, timestamp, project });
   const { products, ...pipingSummary } = piping;
   void products;
+  const { products: electricalProducts, ...electricalSummary } = electrical;
+  void electricalProducts;
   return {
     filename: `${name}.ifc`,
     ifc,
@@ -163,6 +197,7 @@ function buildIfc(doc: CadDocument, timestamp: string, schema: IfcSchema, option
     productCount,
     elementCount: levels.elementCount,
     piping: pipingSummary,
+    electrical: electricalSummary,
     schema,
     counts: entityCounts(context),
     predefinedTypes: predefinedTypeCounts(run),
@@ -175,111 +210,3 @@ function buildIfc(doc: CadDocument, timestamp: string, schema: IfcSchema, option
     omitted,
   };
 }
-
-/** The summary sentence of the pipe products (empty without runs). */
-function pipingNote(piping: IfcExport['piping']): string {
-  return piping.productCount === 0 && piping.brokenRuns.length === 0
-    ? ''
-    : ` Pipe runs: ${piping.productCount} product(s), ${piping.portCount} port(s), ${piping.connectionCount} port connection(s), ${piping.systemCount} system(s)${piping.bodiless > 0 ? `; ${piping.bodiless} part(s) without a product (bolt sets, stub-ins)` : ''}${piping.brokenRuns.length > 0 ? `; broken runs not exported: ${piping.brokenRuns.join(', ')}` : ''}.`;
-}
-
-/** The summary sentence of the plant ports and proxies (IFC4X3_ADD2 only). */
-function plantNote(result: IfcExport): string {
-  if (result.schema !== 'IFC4X3_ADD2') return '';
-  const open = result.openPorts > 0 ? `, ${result.openPorts} open` : '';
-  const proxies =
-    result.proxies.length > 0 ? ` ${result.proxies.length} equipment exported as IfcBuildingElementProxy (data.proxies).` : '';
-  return ` Plant: ${result.ports} port(s), ${result.connections} connection(s)${open}.${proxies}`;
-}
-
-/**
- * @affects none; data = { filename, ifc, entityCount, productCount, elementCount, piping, schema, counts, predefinedTypes, ports, connections, openPorts, proxies, warnings, scope, omitted }
- * @invariant IFC4 (default) is unchanged except the Tag of classified equipment and pipes; IFC4X3_ADD2 adds the plant hierarchy, class mapping, pipe decomposition, ports, systems, SI units and property sets
- * @failure no levels and no pipe runs -> no data; plant.scope naming no (or an ambiguous) hierarchy node -> DAT_HIERARCHY_UNKNOWN; export-controlled document without confirmExportControlled -> refused
- */
-export const exportIfc = defineCommand({
-  name: 'export_ifc',
-  annotations: { readOnly: true, idempotent: true },
-  description:
-    'Export the building model as IFC4 (OpenBIM, ISO 16739; schema IFC4X3_ADD2 on request) for Revit, ArchiCAD, Tekla, Solibri, BIMcollab, Navisworks…: project / site ' +
-    '/ building / storeys, walls with real openings (IfcOpeningElement) filled by doors and windows, slabs (floor / roof / base slab), ' +
-    'columns, beams, stairs, spaces and materials. Spec-driven pipe runs (route_pipe) are exported too: IfcPipeSegment for every pipe piece, IfcPipeFitting (BEND, JUNCTION, TRANSITION, CONNECTOR, OBSTRUCTION) for ' +
-    'elbows, tees, olets, reducers, flanges, gaskets and caps, IfcValve for valves, each with an IfcDistributionPort per connection nested in it (IfcRelNests) and IfcRelConnectsPorts between ports that meet, and one ' +
-    'IfcDistributionSystem per pipe line named by its line number; the pipe geometry is the same as the viewport and the STEP export draw. GlobalIds are stable across exports. data.ifc holds the file text; data.piping counts ' +
-    'the pipe products, ports, connections and systems and lists the runs that do not derive (not exported). With schema "IFC4X3_ADD2" the plant data (define_plant_hierarchy, assign_plant_object) is exported too: hierarchy as IfcSite / IfcFacility ' +
-    '/ IfcFacilityPartCommon, classified equipment as the IFC class and PredefinedType of its plant class (IfcTank, IfcPump, ... ; unmapped = IfcBuildingElementProxy listed in data.proxies), pipes split into IfcPipeSegment per straight and ' +
-    'IfcPipeFitting BEND per vertex with IfcDistributionPort (SINK in, SOURCE out), IfcRelNests and one IfcRelConnectsPorts per connection (RelatingPort = SOURCE), nozzle ports inferred where a line from/to meets its equipment, one ' +
-    'IfcDistributionSystem per process line, SI units (Pa, K, kg, m3/s) and Pset_llullPlant. Tag = plant tag in both schemas. data.counts, predefinedTypes, ports, connections, openPorts, proxies and warnings describe the result. ' +
-    'plant.scope limits the file to one hierarchy node: only the building elements and routed lines whose plant object sits at that node or below are written (anything without a plant object is left out), ' +
-    'under the spatial nodes from the root down to it; a port whose partner is outside the scope stays open (data.openPorts); data.scope is the node id; data.omitted counts what it left out ({ elements, routedLines } each { noPlantObject, outsideScope }) and the warning DAT_IFC_SCOPE_OMITTED repeats it; storeys without an exported product are not written; systems and nozzle ports carry nothing of a line outside the scope. Unknown, empty or ambiguous node: DAT_HIERARCHY_UNKNOWN.',
-  params: z.object({
-    confirmExportControlled,
-    timestamp: z
-      .string()
-      .optional()
-      .describe('ISO 8601 timestamp written in the file header. Default: project date or 1970-01-01T00:00:00.'),
-    schema: z
-      .enum(['IFC4', 'IFC4X3_ADD2'])
-      .optional()
-      .describe(
-        'IFC schema written in FILE_SCHEMA. IFC4 (default) is the building export; IFC4X3_ADD2 adds the plant mapping (hierarchy, classes, ports, systems, units).',
-      ),
-    plant: z
-      .object({
-        ports: z
-          .boolean()
-          .optional()
-          .describe(
-            'Write distribution ports, nests and port connections. IFC4 and IFC4X3_ADD2: the ports of equipment nozzles (03 EQP) and their connections to routed pipes; IFC4X3_ADD2 also the pipe ports and the nozzle ports inferred from line from/to. Default true.',
-          ),
-        systems: z
-          .enum(['line', 'none'])
-          .optional()
-          .describe('IFC4X3_ADD2: "line" writes one IfcDistributionSystem per process line (default); "none" writes none.'),
-        scope: z
-          .string()
-          .optional()
-          .describe(
-            'Hierarchy node (code, path S1/P1/U10 or id) to limit the export to: its plant objects and everything below it, with the nodes above it as the spatial structure. Elements and routed lines with no plant object are left out. Omit for the whole document.',
-          ),
-        hierarchy: z
-          .boolean()
-          .optional()
-          .describe(
-            'IFC4X3_ADD2: write the plant hierarchy as IfcSite / IfcFacility / IfcFacilityPartCommon and contain classified products in it. Default true.',
-          ),
-      })
-      .optional()
-      .describe(
-        'Plant export options: ports applies to both schemas, systems and hierarchy to IFC4X3_ADD2 only. Omit for the defaults: ports, line systems and hierarchy on.',
-      ),
-  }),
-  run: (doc, { confirmExportControlled, timestamp, schema: requested, plant }, ctx): CommandResult => {
-    const refused = exportRefusal(doc, 'export_ifc', 'data', confirmExportControlled, ctx);
-    if (refused !== null) return refused;
-    const scoped = plant?.scope === undefined ? null : ifcScopeOf(doc, plant.scope);
-    if (scoped?.ok === false) return refuseDat(doc, 'export_ifc', 'DAT_HIERARCHY_UNKNOWN', scoped.message, [], ['plant.scope']);
-    const building = getBuilding(doc);
-    if (building.levelOrder.length === 0 && getPiping(doc).runOrder.length === 0)
-      return noop(doc, 'export_ifc: the building model has no levels (add_level / draw_walls first) and no pipe runs.');
-    const isoDate = /^\d{4}-\d{2}-\d{2}$/.test(building.project.date);
-    const stamp = timestamp ?? (isoDate ? `${building.project.date}T00:00:00` : '1970-01-01T00:00:00');
-    const schema = requested ?? 'IFC4';
-    const result = buildIfc(
-      doc,
-      stamp,
-      schema,
-      { ports: plant?.ports ?? true, systems: plant?.systems ?? 'line', hierarchy: plant?.hierarchy ?? true },
-      scoped?.scope ?? null,
-    );
-    const dateNote =
-      timestamp === undefined && building.project.date !== '' && !isoDate
-        ? ` Project date "${building.project.date}" is not YYYY-MM-DD, so the header uses ${stamp}.`
-        : '';
-    return report(
-      doc,
-      `${schema} ${result.filename}: ${result.elementCount} building element(s) as ${result.productCount} IFC product(s) on ${result.counts['IfcBuildingStorey'] ?? 0} storey(s), ${result.entityCount} STEP entities.${pipingNote(result.piping)}${plantNote(result)}${result.scope === null || result.omitted === null ? '' : ` Scope: hierarchy node ${result.scope}; ${omittedMessage(result.omitted)}.`}${dateNote}`,
-      result,
-    );
-  },
-});

@@ -242,7 +242,7 @@ rust::String xde_write(XdeDoc &doc, int32_t schema, rust::Str unit, rust::Str fi
                        rust::Str root_name, rust::Slice<const double> root_validation);
 
 // STEP read into XDE: the product tree as JSON (see xde_read.cxx), solids healed like import_step_json.
-rust::String xde_import_json(rust::Str text, double precision, double max_tolerance, bool heal, bool sew);
+rust::String xde_import_json(rust::Str text, double precision, double max_tolerance, bool heal, bool sew, bool sheets);
 
 // IGES (TKDEIGES, compiled only with LLULL_HAS_IGES): `igesAvailable`, read + sew + heal as JSON, write of B-rep solids.
 bool iges_available();

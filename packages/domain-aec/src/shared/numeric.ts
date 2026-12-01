@@ -9,8 +9,14 @@ export const GRAVITY = 9.80665;
 /** Weight in kN/m of a mass per metre in kg/m. */
 export const weightKnPerMetre = (massKgPerMetre: number): number => (massKgPerMetre * GRAVITY) / 1000;
 
+/** Exact powers of ten (`pow(10, n)` is exact for these; a table avoids the fdlibm call on hot paths). */
+const EXACT_TENS: readonly number[] = [1, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12];
+
 /** Rounds to `digits` decimals; never returns -0. */
-export const round = (value: number, digits = 2): number => Math.round(value * pow(10, digits)) / pow(10, digits) + 0;
+export const round = (value: number, digits = 2): number => {
+  const scale = digits >= 0 && digits < EXACT_TENS.length && Number.isInteger(digits) ? (EXACT_TENS[digits] as number) : pow(10, digits);
+  return Math.round(value * scale) / scale + 0;
+};
 
 /** Millimetres to metres, rounded to 2 decimals. */
 export const roundedMetres = (millimetres: number): number => round(millimetres / 1000, 2);

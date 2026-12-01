@@ -13,8 +13,7 @@
       "bytes": 18322,
       "license": "Apache-2.0",
       "knownIssues": [
-        "colors",
-        "part-names"
+        "colors"
       ]
     },
     {
@@ -72,10 +71,7 @@
       "sha256": "038be659c54b16c9f3da8d7b2da7b63e3fd8879d3abe5b7826108336a7c0bae9",
       "bytes": 441968,
       "license": "LGPL-3.0",
-      "knownIssues": [
-        "colors",
-        "part-names"
-      ]
+      "knownIssues": []
     },
     {
       "id": "as1-pe-203",
@@ -89,7 +85,6 @@
       "bytes": 139752,
       "license": "LGPL-3.0",
       "knownIssues": [
-        "colors",
         "part-names"
       ]
     },
@@ -143,9 +138,7 @@
       "sha256": "c2748324a36018ff1d88cfb0a80946636f29431417b9f1052a0dfc13576b0d41",
       "bytes": 1579363,
       "license": "LGPL-3.0",
-      "knownIssues": [
-        "colors"
-      ]
+      "knownIssues": []
     },
     {
       "id": "kuka-kr600",
@@ -160,15 +153,10 @@
       "license": "LGPL-3.0",
       "knownIssues": [
         "imports",
-        "mesh-integrity",
         "volume",
         "bounding-box",
-        "part-placement",
         "surface-area",
-        "colors",
-        "part-names",
-        "check-model",
-        "save-load"
+        "part-names"
       ]
     },
     {
@@ -185,14 +173,7 @@
       "knownIssues": [
         "imports",
         "mesh-integrity",
-        "volume",
-        "bounding-box",
-        "part-placement",
-        "surface-area",
-        "colors",
-        "part-names",
-        "check-model",
-        "save-load"
+        "part-placement"
       ]
     },
     {
@@ -250,9 +231,7 @@
       "sha256": "6ff1d76dd9d75d1e0b61e93e1696aedc6bb490003392b88207644f2ef64a6d99",
       "bytes": 242056,
       "license": "CC-BY-3.0",
-      "knownIssues": [
-        "colors"
-      ]
+      "knownIssues": []
     },
     {
       "id": "fc-hotend",
@@ -265,9 +244,7 @@
       "sha256": "4987bfe7a21765f26d6fd9ec0a0292e66f221c4eb06af11c9bc330c6fbf7e01a",
       "bytes": 389087,
       "license": "CC-BY-3.0",
-      "knownIssues": [
-        "colors"
-      ]
+      "knownIssues": []
     },
     {
       "id": "fc-arduino-mega",
@@ -310,11 +287,7 @@
       "bytes": 52486193,
       "license": "CC-BY-3.0",
       "knownIssues": [
-        "imports",
         "volume",
-        "bounding-box",
-        "surface-area",
-        "colors",
         "part-names"
       ]
     },

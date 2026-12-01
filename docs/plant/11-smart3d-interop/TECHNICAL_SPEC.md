@@ -649,3 +649,112 @@ cardinal point 5 (OQ-05), no COMPONENT-ATTRIBUTE slot by default (OQ-10), STEP p
 ## 12. References
 
 Sources `S-nn`: [validation/sources.md](validation/sources.md). llull files: those listed in §1 (this repository).
+
+## 13. As built
+
+Built 2026-11-30 (S3D-M1 … M5, plus `export_sdnf` and the change set of M6) in `packages/domain-aec/src/plant/interop/s3d/` (plugin `s3d-interop`, toolset `plant_interop`).
+Every VC except VC-S3D-05 / 22 (licence) is a test; the five scenario plans run whole (`scenarioPlans.test.ts`); the code's 90 rules equal `validation/data/s3d_rules.json`
+(`rules.contract.test.ts`). Not built: the IFC2X3 option (refused `S3D_PROFILE_SCHEMA`), SDNF Packet 20 plates, the catalog pack writer (§5.9, released only after the licensed
+check of OQ-S3D-09; S3D-EQP-14 checks a pack's structure if one is written), the CIS/2 analysis model and SAT (V2).
+
+### 13.1 Core (S3D-M1)
+
+- **Files**: `model.ts`, `profileSchema.ts`, `profileMerge.ts`, `validate.ts`, `view.ts` (profile view, `lookupRow` exact-before-wildcard, the checker port other plugins' exporters call),
+  `mapping/{tables,rowsSource}.ts`, `views/{objects,extent,names}.ts`, `rules/{types,define,engine,gate,catalog,gen,dat,pid}.ts`, `commands/{setS3dProfile,importS3dMapping,checkS3dExport}.ts`, `plugin.ts`
+  (document extension: validate + restore filling missing profile defaults; no `carry`, the slice is written by recipe steps).
+- **`set_s3d_profile`**: `profile` optional (`{}` = the named defaults); the patch schema accepts `IFC4X3_ADD2` and `delete_replace` so the command refuses them by code (`S3D_PROFILE_SCHEMA`,
+  `S3D_BULKLOAD_MODE`); a zod-invalid value is the generic invalid-params refusal, `S3D_PROFILE_INVALID` covers ranges, shapes and illegal severity overrides.
+- **Overridable** (the JSON has no column): a rule may be lowered only when its grade is B or C and it is forceable; raising is always allowed; each applied override is an S3D-GEN-15 info.
+- **L0 / L4 are never overridable** (review round): `defineRule` sets `overridable` false for layer L0 / L4 whatever the grade; `set_s3d_profile` refuses lowering one (`S3D_PROFILE_INVALID`, path `profile.severity.<id>`) and the engine ignores such an override, so `selfCheckGate` always sees the default severity.
+- **Export-control confirmation and scope reach the rules** (review round): `export_ifc` / `export_pcf` with profile s3d pass `exportControlConfirmed` and the `plant.scope` ids into the rule view; a forced export re-runs the meta layer with `forcedRules` (S3D-GEN-14); without the installed checker (`s3dCheckerInstalled()`) they refuse `S3D_PARAM_INVALID`.
+- **previousManifest bound** (review round): text at most 16 MB (param `.max`, refused before parsing), at most 200000 objects, keys up to 1024 characters; over a bound is `S3D_PARAM_INVALID`. Finding order uses ordinal string comparison (no locale), so bytes do not depend on the host ICU.
+- **`import_s3d_mapping`**: apply needs a profile (`S3D_PROFILE_MISSING`); apply with some rows rejected stores the accepted ones and lists the rest; an unknown column is reported once at the header and dropped;
+  `S3D_MAPPING_TABLE_UNKNOWN` cannot occur (`table` is an enum).
+- **Rules**: D rules run on the equipment route; S3D-DAT-04 takes only `fail` findings of `check_plant_data` (a legacy pipe without a plant object is a `warn` there); S3D-DAT-01 is an error for
+  unclassified equipment (SC-S3D-05). S3D-PID-01..03 map `check_pid_3d` findings by object kind (equipment → 01, nozzle or size → 02, line / inline / other → 03); `P3D_CLASS_MISMATCH` is not mapped
+  (Correlate with Design Basis matches by name, §5.10). GEN-10 traces the section, material, member_type, spec and equipment_class tables. GEN-02 / 08 / 12 / 13 and DAT-06 / 07 / 08 read the written
+  files (`selfCheck`, `meta.unitDeclared`, `changes.csv`, `registers/*`).
+- **Routes**: `check_s3d_export` defaults to the routes with objects in the model; a requested route with none is skipped, `S3D_ROUTE_EMPTY` when no requested route has objects.
+
+### 13.2 Steel route (S3D-M4, `export_sdnf` from M6)
+
+- **Files**: `plant/interop/s3d/steel/{memberView,cis2Write,cis2Read,sdnfWrite,sdnfRead,steelNames,steelParse,steelVerify,steelExport}.ts`,
+  `commands/{exportCis2,exportSdnf}.ts`, `rules/stl.ts`. Tests: `tests/unit/plant/interop/s3d/steel.test.ts`.
+- **CIS/2 entity chain: NOT confirmed (OQ-S3D-04, first half).** On 2026-11-30 an attempt to fetch the LPM6 EXPRESS schema from public
+  sources failed: the session proxy reaches `raw.githubusercontent.com`, but no CIS/2 `STRUCTURAL_FRAME_SCHEMA` file was found there
+  (guessed stepcode / usnistgov paths returned 404) and the NIST, Georgia Tech and search hosts are not reachable. The writer therefore
+  emits the authored skeleton chain (`validation/data/cis2_design_skeleton.stp`), grade C: `LENGTH_UNIT`, `SI_UNIT`, `PLANE_ANGLE_UNIT`,
+  `MANAGED_APPLICATION_INSTALLATION`, `PROJECT`, `STRUCTURE`, `SECTION_PROFILE`, `MATERIAL`, `CARTESIAN_POINT`, `DIRECTION`,
+  `AXIS2_PLACEMENT_3D`, `DESIGN_PART`, `ASSEMBLY_DESIGN_STRUCTURAL_MEMBER_LINEAR`, `GLOBAL_UNIQUE_ID`. Attribute lists beyond the skeleton are llull's
+  own: `DESIGN_PART($,id,mark,#section,#material)`; `ASSEMBLY_DESIGN_STRUCTURAL_MEMBER_LINEAR(#part,id,type,cardinalPoint,#frame,#endPoint)`;
+  `AXIS2_PLACEMENT_3D(name,#start,#axis,#orientation)`; `GLOBAL_UNIQUE_ID(#member,guid)`. `data.entityChain` of `export_cis2` says so. Part 21
+  syntax, `FILE_SCHEMA`, instance numbering and GUIDs are gated; entity names are not.
+- **Orientation vector** (deviation from §5.5 as written): the vector written is the sweep-frame profile X axis `u`, which is the IFC
+  `RefDirection` of the same member (`framePlacement(..., frame.d, frame.u)`), as VC-S3D-08 requires. §5.5's `o = rotate(d0, a, roll)`
+  with `d0` = depth direction describes the profile Y axis (`v` in `sweepFrame`, exposed as `depth` in the member view), which for a vertical
+  column at roll 0 is +X (the skeleton's value); `u` for the same column is (0, -1, 0). IFC and SDNF/CIS/2 agree to the 6 decimals IFC writes
+  directions with; the files carry 10 decimals. Which axis Smart 3D / AVEVA read as "orientation" is OQ-S3D-05 and unconfirmed.
+- **SDNF 3.0 field order** (grade B / C, `data.fieldOrder`): `00`, title, firm, client, structure id, project id, `"date" "time"`, revision 1, issue code,
+  application, 0 remark lines; `10`, `"<unit>" <count>`; per member 40 values: `id cardinal "status" "class" "type" "mark"`, `"section" "grade" 0 0 0`,
+  orientation (3), start and end (6), cutbacks (2), offsets (6), releases (12, pinned beam ends release the three rotations). Packet 20 is accepted
+  as a parameter but plates are not exported (`plateCount` 0). Values containing `"`, `#` or control characters are written with `_`.
+- **Scope**: `memberIds` and `scope` (hierarchy node, via `ifcScopeOf`) both narrow the members; the rules see them as `view.scope`.
+- **Measured**: `export_cis2` + L0 / L4 for 5006 members, 0.5 s on the dev machine (budget 2 s).
+
+### 13.3 Reference IFC and PCF profile (S3D-M2, S3D-M3)
+
+- **IFC4 entity list**: `packages/domain-aec/src/building/exchange/data/ifc4_entity_names.json` (it lives with the writer so `export_ifc` can use it without importing the S3D rules).
+  Generated 2026-11-30 from IfcOpenShell 0.9.0.post1 (`pip install ifcopenshell` in a scratch venv, `schema_by_name("IFC4")`): 776 entity declarations (types, selects
+  and enumerations excluded), 419 of them under `IfcRoot` (`rooted`, GlobalId first), and the `PredefinedType` enumeration items of the `IfcDistributionElement`
+  subtypes and `IfcBuildingElementProxy` (`predefinedTypes`, 67 entries). S3D-REF-02 counts every written entity outside `entities`; the IFC4 class mapping of equipment
+  accepts a plant class only when its entity and PredefinedType are in `predefinedTypes` (else an `IfcBuildingElementProxy`, listed in `data.s3d.proxies`).
+- **Spatial names** (S3D-REF-13): the Plant segment of the first `hierarchy` row (table order, i.e. sorted by `llullNode`) names the IfcSite and its Area segment the
+  IfcBuilding; the renames are reported as the info finding. `Pset_llullS3D.S3D_SystemPath` is written on the products of an element whose plant object path (or an
+  ancestor path, or its node code) is a `hierarchy` row.
+- **Names**: a product whose Name is empty gets its Tag (plant tag, else the llull id); names are trimmed. IFC length unit is always millimetre (`profile.units.length "m"` is refused with `S3D_PARAM_INVALID`).
+- **`data.s3d.bboxModelM`**: box of the solids (extruded and revolved profiles through the chain of local placements, IfcSite placement left out), read back from the
+  written text; `bboxPlantM` is the axis-aligned box of its corners after the rotation about +Z and the offset.
+- **PCF**: S3D-PIP-16 reads `meta.stressModelUsed` of the written file (collision only when `stressModelId` wrote attributes 1-10); `check_s3d_export` (no file) reports
+  a slot 1-10 conservatively. ITEM-CODE is all or none: when any mappable component lacks a commodity code the profile writes none and S3D-PIP-06 reports the rows.
+  The rule views of the piping route (`views/pcfLines.ts`) are built from the document without field welds, supports and stress attributes; `view.scope` selects lines by id or PIPELINE-REFERENCE.
+- **Routed-pipe system path**: `ifcPipingExport` writes `Pset_llullS3D.S3D_SystemPath` on every product of a routed line whose plant object (`pipeLine` provider) maps through the `hierarchy` table (same lookup as elements).
+- **Piping route and stored lines**: S3D-PIP-05 and S3D-PIP-07 skip a line with no `PIPING-SPEC` (legacy pipes from `add_pipe_run`, imported PCF without a spec): there is nothing to map, S3D-PIP-17 / S3D-PIP-06 carry the finding. Lines stored by `import_pcf` count as piping objects for `check_s3d_export` (`views/objects.ts` `allLineIds`: routed, imported and legacy lines; test `checkImported.test.ts`).
+
+### 13.4 Package route (S3D-M5, change set from M6)
+
+- **Files**: `plant/interop/s3d/equipment/{frame,codelists,equipmentView,hierarchyRows,sheets,fileNames,geometryFiles}.ts`, `package/{layout,routes,equipmentRoute,changeSet,manifest,report,assemble,orchestrate}.ts`,
+  `commands/exportS3dPackage.ts`, `rules/eqp.ts`. Tests: `tests/unit/plant/interop/s3d/{equipment,package,scenarioPlans,desmetPackage}.test.ts`, golden `tests/golden/{s3dPlans.ts,s3dPackage.test.ts}`.
+- **Flow** (`orchestrate.ts`): L1-L3 rules of the chosen routes -> `exportGate` -> exporters through `ctx.registry` (`export_ifc` / `export_cis2` / `export_sdnf` / `export_pcf` with the profile, `export_dexpi`,
+  optional `export_handover` via `registers`) -> sheets and per-tag STEP -> L0 / L4 over every file written (`selfCheckGate`, `S3D_SELFCHECK_FAILED` not forceable; a writer that reports a failed re-parse is
+  refused even when the exporter returned a result) -> `validation-report.json` -> `manifest.json` (S3D-DAT-06 runs on its text). `S3D-EQP-11` and `S3D-DAT-08` need the files, so they run after the write
+  (a pseudo file `equipment/geometry` carries the skipped tags, `changes.csv` the deleted keys); the L1 pass of a check without files stays silent for them.
+- **Exporters are called with `command.run(doc, params, ctx)`** from `ctx.registry` (default `getCommand`), so a test hands a registry with a faulty writer; params are built typed, not parsed.
+- **Layout** (§7.1): `reference/<stem>.ifc`, `steel/<stem>.cis2.stp` / `.sdnf`, `piping/<line>.pcf` + `<line>.s3dmap.csv`, `equipment/{equipment,nozzles,hierarchy}.csv|xlsx`, `equipment/geometry/<TAG>.stp`,
+  `pid/<stem>.dexpi.xml`, `registers/*`, `changes.csv`, `validation-report.json`, `manifest.json`; `<stem>` = the `scope` node code, else the project name (`fileSlug`). `data.files[]` holds `name, route, format, content | base64, sha256, bytes`
+  (+ `rows`, `schema`, `selfCheck`): the fields `--save <dir>` writes; the route of manifest, report and `changes.csv` is `package`.
+- **Nozzle sheet**: nozzles sorted by natural mark, position / direction from `equipmentPorts` moved to the plant frame (rotation about +Z then offset; identity with origin mode `none`); secondary vector = frame +Z
+  perpendicular to the direction, else frame +X; `NPD` through `nominalOf` (DN -> NPS); `FlowDirection` from routed runs whose start / end reference the nozzle (`from` = flow leaves = `out`, `to` = `in`, none or both = `both`
+  with S3D-EQP-08); EndPractice / ScheduleThickness / EndStandard from the `isDefault` rows, listed in `Defaulted`; `PipingSpec` = the `spec` row of the first connected routed line. Legacy pipes (`from` / `to` text) do not
+  name a nozzle and do not count as connections. `S3D-EQP-04` also requires the `NpdUnit` codelist row (the sheet writes it). `S3D-EQP-03` accepts a nozzle size that is a `size` row of the NPD system under any Smart 3D spec (or `*`).
+- **Geometry**: the equipment is re-evaluated by `evaluateEquipment` with location 0, angle 0 and level elevation 0 (its local datum, nozzles included) and written by `export_step_ap242` on a scratch document; the L0 / L4 check of a
+  STEP file is the Part 21 envelope + `FILE_SCHEMA` + record count of `@lib/step21/summary` (OpenCascade writes complex instances `@lib/stepRead` cannot parse); the writer's own validation-property self-check is `export_step_ap242`'s.
+  A kernel without a STEP writer skips every tag with `XCH_WRITER_UNAVAILABLE` (S3D-EQP-11 lists reason per tag).
+  With the native `llull-kernel` (OCCT 7.9.2) the Desmet extraction package writes one AP242 file per tank (`T-101` … `T-104`, 202–382 records each); with Manifold only, S3D-EQP-11 lists the four tags.
+- **Manifest** adds `objects` (`<route>/<tag or id>` + sha256: equipment rows, steel members, PCF files), `tables` sorted by kind, and with `previousManifest` a `changeSet` and the S3D-STL-11 create-only note. `unconfirmed` = the open
+  questions of the routes written. `timestamp` default `1970-01-01T00:00:00`.
+- **Measured** (dev machine, shared with other runs, synthetic 20 004 objects = 5 000 steel members + 15 000 legacy pipes of 2 000 lines): `check_s3d_export` all routes 11.5 s cold (piping route 8.8 s cold: the legacy line views of S3D-PIP-\*
+  rescan the pipes per line; reference 1.8 s, steel 0.14 s, equipment 0.07 s), 0.23 s repeated; `export_s3d_package` (forced, no geometry): reference only 8.4 s, steel only 0.8 s, piping only 16.9 s (2 000 PCF + sidecars), all routes 29 s;
+  SC-S3D-04 without geometry 0.05-0.1 s; the Desmet extraction plant (126 members, 4 equipment, 4 legacy lines) 0.36 s and the pipe rack 0.32 s. The §9 row "check_s3d_export < 2 s" is not met cold on a model with 2 000 legacy lines
+  (the cost is in `views/pcfLines.ts` / `fabrication/legacy`, not in the package code).
+- **Performance after the two perf rounds** (same synthetic 20 004 objects, dev container, 2026-11-30): legacy line views memoised per building (S3D-PIP-01 7.9 s → 0.4 s), PCF findings
+  indexed by path, `check_s3d_export` reads the IFC facts from the writer's own records (`buildIfc` `recordSink` + `stepFileOfRecords`, no text, no re-parse; the exporters keep the
+  independent L4 re-parse), faster `naturalCompare`, `ifcGuid`, `round` and Part 21 tokenizer (outputs byte-identical, goldens unchanged). `check_s3d_export` L0–L3: **1.9–2.3 s** on a fresh
+  document in a warm process, 2.3–2.8 s as the first call of a fresh process, 0.4 s repeated; `export_s3d_package` piping only 3.7–4.1 s, reference only 4.8–5.0 s (budget 15 s).
+  **Third round (2026-12-01, S3D-PERF)**: `stepFileOfRecords` keeps each record and parses its arguments on first read (references and nesting checked up front from the text, without a
+  value tree; entities compare as `{ id, type, args }`); `ifcFactsOf` gathers what it reads in one pass and reads the placement of rooted / foreign entities only; `modelExtentM` is memoised
+  per document and scope (GEN-03 / 04 / 05); `check_s3d_export` groups findings by severity, route and rule and sorts only the groups its page and first finding need (`sortedPage`;
+  exports still sort all); the counts are one pass, S3D-GEN-09's export-control gate and S3D-PIP-11's duplicate keys are memoised per document / line view. Measured on the
+  same 20 004 objects (355 030 IFC records, 14.5 MB), document loaded from file, interleaved with the previous code in the same container: **first call 1.3–1.9 s (median 1.73 s against
+  2.36 s), repeated 155–325 ms (median 181 ms against 457 ms)**. Bound by the PERF1 gate `server/tests/perf/plant.gate.ts` (`plant.s3d.check_cold` 2 000 ms, `plant.s3d.check` 400 ms at the reference machine speed; the 2 s cold budget is recorded in PERF1 as an exception to its 1 s `responsive` ceiling); on a shared container the
+  calibration factor moves 0.66–0.99 between runs and the cold scenario passed 5 of 6 runs. What is left: building the IFC records (~20 %), the legacy line networks and their joint graphs
+  (~16 %), the IFC facts (~12 %) and the GC (~18 %). No module-level cache in `packages/core` (a global last-result memo in `readStep` was rejected: shared mutable result).

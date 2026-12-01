@@ -282,7 +282,7 @@ export const exportStepAp242 = defineCommand({
     'assembly?, gvp[{ product, volume, area, centroid }], selfCheck, policy, provenance, reviewRequired }. Same document and same timestamp give identical bytes. ' +
     'Imported bodies whose sender validation properties were red or not checkable need acceptUnverified (a human signature). Needs the exact kernel (kernel_info); the ' +
     'mesh kernel refuses with XCH_WRITER_UNAVAILABLE. A kernel that only writes shapes directly (no XDE writer) exports through a simpler writer only when you pass includeValidationProperties:false (AP214 or AP242 header, no validation properties, PMI or self-check; data then has no gvp/selfCheck/policy); otherwise it refuses with XCH_WRITER_UNAVAILABLE. ' +
-    'This is the in-process kernel export (needs ctx.kernel); the CLI tool export_step (llull export_step --save part.stp) is the file-writing entry point that calls it (or the Python bridge) and saves the result. Does not modify the document.',
+    'This is the in-process kernel export (needs ctx.kernel); the CLI tool export_step (llull export_step --save part.stp) is the file-writing entry point that calls it (AP214) and saves the result. Does not modify the document.',
   params: z.object({
     entityIds: z
       .array(z.string())

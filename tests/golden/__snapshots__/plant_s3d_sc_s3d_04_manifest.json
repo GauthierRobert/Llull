@@ -1,0 +1,125 @@
+{
+  "format": "llull-s3d-package/1",
+  "target": {
+    "product": "smart3d",
+    "alsoKnownAs": "Octave Forte 3D",
+    "version": "14",
+    "sipVersion": "17"
+  },
+  "units": {
+    "length": "mm",
+    "npdSystem": "in",
+    "angle": "deg"
+  },
+  "coordinateSystem": {
+    "axes": "E,N,El (Z up)",
+    "offsetM": [
+      0,
+      0,
+      0
+    ],
+    "rotationDeg": 0,
+    "mode": "site_placement"
+  },
+  "conventions": {
+    "nozzleDirection": "outward unit vector at the flange face",
+    "cardinalPoint": 5,
+    "pcf": "hand-off, not a native Smart 3D import"
+  },
+  "profileHash": "sha256:45790e97287fb70e4ccc5109f3383cc3839d9f50912f8818e72e604a62ae2196",
+  "tables": [
+    {
+      "kind": "codelist",
+      "sha256": "300122155e12cb34f5cab9486c0e16979da8a63027679bab8f1a1346fe09885e",
+      "rows": 11,
+      "unverified": true
+    },
+    {
+      "kind": "equipment_class",
+      "sha256": "463c6879bc42eb8e5b5553cedda08ee5d6a52c9a600245577877769deccf2799",
+      "rows": 2,
+      "unverified": true
+    },
+    {
+      "kind": "hierarchy",
+      "sha256": "122fb20c68623c46917f8e16322642536b13c6c9da9196b31c643b6029e0075f",
+      "rows": 1,
+      "unverified": true
+    },
+    {
+      "kind": "size",
+      "sha256": "fd37d08880a675efb162fcf592a8a148559c70e600cf46e4155a610544f52be1",
+      "rows": 1,
+      "unverified": true
+    }
+  ],
+  "files": [
+    {
+      "name": "validation-report.json",
+      "route": "package",
+      "sha256": "d410f0a62b284aba0af2862c6f8f5dbc7b67172c17e71417d60b17ad9746b2b1",
+      "bytes": 9623
+    },
+    {
+      "name": "reference/Untitled_project.ifc",
+      "route": "reference",
+      "sha256": "073db27ddfbb2fc48bdb84ece81e2508cb15753bd147147bb9ec9800c1f6db3f",
+      "bytes": 43366,
+      "schema": "IFC4"
+    },
+    {
+      "name": "equipment/equipment.csv",
+      "route": "equipment",
+      "sha256": "39cdfd3827a9f0ffd12fc0375e6552ef90cb34bb91d426029bf5148c64aaf306",
+      "bytes": 473
+    },
+    {
+      "name": "equipment/hierarchy.csv",
+      "route": "equipment",
+      "sha256": "45da6e370d30ec1ac495541824a6e33bdf4def9e2d112e7589b7d4d355c8b43b",
+      "bytes": 77
+    },
+    {
+      "name": "equipment/nozzles.csv",
+      "route": "equipment",
+      "sha256": "6f1271dd92c6d58d4bc85a24ab1ce07dd91080e91ee9695b4f6a35c937f75edd",
+      "bytes": 624
+    }
+  ],
+  "loadOrder": [
+    "reference",
+    "equipment"
+  ],
+  "validation": {
+    "status": "warn",
+    "counts": {
+      "error": 0,
+      "warning": 8,
+      "info": 6
+    },
+    "report": "validation-report.json"
+  },
+  "forced": false,
+  "forceReason": null,
+  "forcedRules": [],
+  "unconfirmed": [
+    "OQ-S3D-01",
+    "OQ-S3D-02",
+    "OQ-S3D-03",
+    "OQ-S3D-06",
+    "OQ-S3D-11",
+    "OQ-S3D-12"
+  ],
+  "objects": [
+    {
+      "key": "equipment/P-101",
+      "sha256": "25bd04471cbfdb60389ad0ec62fd164af218adff7cb4d70ae10160cc9920638f"
+    },
+    {
+      "key": "equipment/V-101",
+      "sha256": "6c1a891657e9edf9bb706cd7653a90b8fa261fc045c6e587f842b53096a399bf"
+    }
+  ],
+  "generator": "llull",
+  "timestamp": "2026-11-30T00:00:00"
+}

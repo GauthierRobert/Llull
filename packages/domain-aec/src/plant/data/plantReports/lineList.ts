@@ -1,12 +1,14 @@
-/** Line list (plant 08 DAT §5.9): one row per process line object with designation, ends, size, spec, centreline length, bends and design conditions. */
+/** Line list (plant 08 DAT §5.9; whole-plant reports also list the routed lines no plant object stands for, S3P F-01): one row per process line with designation, ends, size, spec, centreline length, bends and design conditions. */
 
 import type { CadDocument } from '@core/model/types';
 import { pathOf } from '../hierarchy';
+import { naturalCompare } from '../naturalSort';
 import { isProcessLine, lineEnds, resolveEnd } from '../lines';
 import { getPlantData, type PlantObject } from '../model';
-import { lineGeometries } from './lineGeometry';
+import { lineGeometries, lineGeometryOf } from './lineGeometry';
 import { propertyReader } from './propertyColumns';
 import { isUnverified } from './scope';
+import { unassignedLines } from './unassignedLines';
 import { columnOf, round6, type ReportColumn, type ReportRow, type ReportTable } from './types';
 
 const CONDITIONS: ReadonlyArray<readonly [string, string]> = [
@@ -18,11 +20,17 @@ const CONDITIONS: ReadonlyArray<readonly [string, string]> = [
   ['Insulation', 'Insulation'],
 ];
 
-export function lineList(doc: CadDocument, scoped: readonly PlantObject[]): ReportTable {
+export function lineList(doc: CadDocument, scoped: readonly PlantObject[], wholePlant: boolean): ReportTable {
   const data = getPlantData(doc);
-  const lines = scoped.filter((object) => isProcessLine(data, object));
+  const assigned = scoped.filter((object) => isProcessLine(data, object));
+  const standIns = wholePlant ? unassignedLines(doc) : [];
+  const lines =
+    standIns.length === 0
+      ? assigned
+      : [...assigned, ...standIns].sort((a, b) => naturalCompare(a.tag, b.tag) || naturalCompare(a.id, b.id));
   const geometry = lineGeometries(doc);
-  const readers = CONDITIONS.flatMap(([name, display]) => propertyReader(doc, lines, name, display) ?? []);
+  const standInIds = new Set(standIns.map((line) => line.id));
+  const readers = CONDITIONS.flatMap(([name, display]) => propertyReader(doc, assigned, name, display) ?? []);
   const columns: ReportColumn[] = [
     columnOf('tag', 'Line number', 'text', null, 'derived'),
     columnOf('className', 'Class', 'text', null, 'derived'),
@@ -45,25 +53,26 @@ export function lineList(doc: CadDocument, scoped: readonly PlantObject[]): Repo
   let bends = 0;
   const rows = lines.map((line): ReportRow => {
     const ends = lineEnds(doc, line);
-    const shape = geometry.get(line.id);
+    const standIn = standInIds.has(line.id);
+    const shape = standIn ? lineGeometryOf(doc, line, []) : geometry.get(line.id);
     length += shape?.lengthM ?? 0;
     bends += shape?.bends ?? 0;
     return {
       tag: line.tag,
-      className: line.className,
+      className: standIn ? null : line.className,
       nominalSize: line.properties['nominalSize'] ?? shape?.dn ?? null,
       fluidCode: line.properties['fluidCode'] ?? null,
       spec: line.properties['spec'] ?? null,
       from: ends.from ?? null,
       to: ends.to ?? null,
-      fromStatus: resolveEnd(doc, data, line, ends.from),
-      toStatus: resolveEnd(doc, data, line, ends.to),
+      fromStatus: resolveEnd(doc, data, standIn ? null : line, ends.from),
+      toStatus: resolveEnd(doc, data, standIn ? null : line, ends.to),
       lengthM: shape?.lengthM ?? null,
       straights: shape?.straights ?? null,
       bends: shape?.bends ?? null,
       ...Object.fromEntries(readers.map((reader) => [reader.column.name, reader.read(line)])),
-      hierarchy: pathOf(data, line.hierarchyId),
-      unverified: isUnverified(line),
+      hierarchy: standIn ? null : pathOf(data, line.hierarchyId),
+      unverified: standIn ? false : isUnverified(line),
       id: line.id,
     };
   });

@@ -16,6 +16,7 @@ import { importGltf } from './importGltf';
 import { importDxf } from './importDxf';
 import { importSvg } from './importSvg';
 import { importStepExact } from './importStepExact';
+import { tessellateStep } from './tessellateStep';
 import { exportStepAp242 } from './exportStepAp242';
 import { exportIges, importIges } from './igesExchange';
 import { verifyExchangeFile } from './verifyExchangeFile';
@@ -46,6 +47,7 @@ export const exchangeCommands = commandCatalog(
   exportSvg,
   exportBatch,
   importStepExact,
+  tessellateStep,
   exportStepAp242,
   exportIges,
   importIges,

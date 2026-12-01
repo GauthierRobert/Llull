@@ -30,6 +30,9 @@ export const TOOLSET_NAMES = [
   'plant_structures',
   'plant_equipment',
   'plant_data',
+  'plant_interop',
+  'coordination',
+  'electrical',
   'pipestress',
   'pid',
   'civil',
@@ -123,7 +126,7 @@ export const TOOLSETS: Readonly<Record<ToolsetName, readonly string[]>> = {
     return [...REVIEW_CORE_TOOLS, ...pluginToolNames('review')];
   },
   exchange: words(
-    'export_stl export_obj export_gltf export_usd import_usd export_3mf export_urdf mesh_to_solid export_step_ap242 export_iges import_iges verify_exchange_file export_code apply_code_trace import_mesh import_gltf import_dxf import_svg export_dxf export_svg export_batch import_step_exact export_step import_step import_dwg import_code',
+    'export_stl export_obj export_gltf export_usd import_usd export_3mf export_urdf mesh_to_solid export_step_ap242 export_iges import_iges verify_exchange_file export_code apply_code_trace import_mesh import_gltf import_dxf import_svg export_dxf export_svg export_batch import_step_exact tessellate_step export_step import_step import_dwg import_code',
   ),
   /** Core analytic checks plus the finite-element commands contributed by the installed cae plugin. */
   get analysis(): readonly string[] {
@@ -180,6 +183,18 @@ export const TOOLSETS: Readonly<Record<ToolsetName, readonly string[]>> = {
   /** Plant data (08 DAT): hierarchy, classes, tags, typed properties and the data check, contributed by the installed plant-data plugin. */
   get plant_data(): readonly string[] {
     return pluginToolNames('plant_data');
+  },
+  /** Smart 3D interop (11 S3D): target profile, mapping tables, pre-export checks and the S3D exporters, contributed by the s3d-interop plugin. */
+  get plant_interop(): readonly string[] {
+    return pluginToolNames('plant_interop');
+  },
+  /** Model coordination (systems 03 SVC, gap 12 S3P-M1): object status and lock, To Do List, integrity check and repair, contributed by the coordination plugin. */
+  get coordination(): readonly string[] {
+    return pluginToolNames('coordination');
+  },
+  /** Cable containment and cabling (systems 02 ELC, gap 12 S3P-M3): specs, runs, tiers, cables, routing, checks, schedules, contributed by the electrical plugin. */
+  get electrical(): readonly string[] {
+    return pluginToolNames('electrical');
   },
   /** Pipe stress and flexibility (07 PST): closed-form quick checks, contributed by the pipeStress plugin. */
   get pipestress(): readonly string[] {

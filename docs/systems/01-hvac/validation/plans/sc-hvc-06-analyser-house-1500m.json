@@ -1,0 +1,76 @@
+{
+  "id": "SC-HVC-06",
+  "status": "UNBUILT - specification scenario; built steps run today, unbuilt steps are skipped by the runner until their milestone. Run with build_project onError \"continue\".",
+  "context": "process_plant",
+  "region": "IEC",
+  "validates": [
+    "VC-HVC-12"
+  ],
+  "description": "Analyser house at 1500 m altitude: air density 1.0048 kg/m3 (84.556 kPa) used in every pressure drop; pressurised room >= 25 Pa (NFPA 496 rule set, grade B); gastight damper at the intake; HVAC parity with Smart 3D (route from equipment HVAC port).",
+  "units": "mm",
+  "onError": "continue",
+  "unbuilt": [
+    "add_air_terminal",
+    "check_hvac",
+    "create_hvac_system",
+    "define_ship_frames",
+    "define_space",
+    "find_penetrations",
+    "hvac_airflow_from_spaces",
+    "hvac_fan_point",
+    "hvac_leakage",
+    "hvac_pressure_drop",
+    "hvac_room_balance",
+    "hvac_takeoff",
+    "import_hvac_spec",
+    "insert_duct_component",
+    "jet_fan_count",
+    "route_duct",
+    "set_design_basis",
+    "size_ducts"
+  ],
+  "actions": [
+    {
+      "command": "set_design_basis",
+      "params": {
+        "context": "process_plant",
+        "region": "IEC",
+        "units": "SI",
+        "ruleSets": [
+          "air-properties",
+          "ventilation-rates@NFPA496"
+        ]
+      }
+    },
+    {
+      "command": "create_hvac_system",
+      "params": {
+        "name": "AH-SA",
+        "type": "pressurisation",
+        "air": {
+          "temperatureC": 20,
+          "altitudeM": 1500
+        }
+      }
+    },
+    {
+      "command": "hvac_pressure_drop",
+      "params": {
+        "systemId": "AH-SA"
+      }
+    },
+    {
+      "command": "hvac_room_balance",
+      "params": {}
+    }
+  ],
+  "expected": [
+    {
+      "step": 2,
+      "path": "data.air.rhoKgM3",
+      "value": 1.0048,
+      "abs": 0.0001,
+      "source": "VC-HVC-12"
+    }
+  ]
+}

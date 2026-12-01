@@ -1,6 +1,6 @@
 {
   "id": "SC-S3D-03",
-  "status": "UNBUILT - specification scenario. Steps 0-7 are built; steps 8-13 need S3D-M1 / S3D-M3.",
+  "status": "BUILT 2026-11-30 (S3D M1-M5): every step runs in tests/unit/plant/interop/s3d/scenarioPlans.test.ts.",
   "validates": ["VC-S3D-10", "VC-S3D-12"],
   "description": "S3D-compatible PCF hand-off of line 100-P-1001-CS150: llull spec CS150 mapped to the target spec 1C0031 (NPD 2, 3, 4, 6 in), components mapped to short codes and commodity codes, bore written as nominal NPS 4, ITEM-CODE on every component, the written file re-parsed by the import_pcf reader.",
   "units": "mm",
@@ -12,8 +12,6 @@
     },
     "note": "same fixtures and first eight steps as 02 RTE SC-RTE-01 (pump P-101 to vessel V-101, line 100-P-1001-CS150, 5 pipe pieces, 4 LR elbows, a WN flange + gasket + bolt set at each nozzle)"
   },
-  "unbuilt": ["set_s3d_profile", "import_s3d_mapping", "check_s3d_export"],
-  "unbuiltParams": ["export_pcf.profile"],
   "actions": [
     { "command": "import_piping_catalog", "params": { "catalog": "<data/catalog_stub_cs150.json>" } },
     { "command": "import_pipe_spec", "params": { "spec": "<data/spec_cs150.json>" } },
@@ -140,7 +138,12 @@
   "expected": [
     { "step": 12, "path": "data.counts.error", "value": 0, "source": "every spec, size and component mapped" },
     { "step": 12, "path": "data.findings[code=S3D_PIP_HANDOFF].severity", "value": "info", "source": "S3D-PIP-01" },
-    { "step": 12, "path": "data.status", "value": "pass", "source": "info only" },
+    {
+      "step": 12,
+      "path": "data.status",
+      "value": "warn",
+      "source": "S3D-GEN-11: the three imported tables are the authored example (unverified), so each warns S3D_MAP_UNVERIFIED; no error"
+    },
     { "step": 13, "path": "data.files.length", "value": 1, "source": "one PCF per line" },
     { "step": 13, "path": "data.files[0].content", "contains": "PIPING-SPEC 1C0031", "source": "spec map (5.4)" },
     { "step": 13, "path": "data.files[0].content", "contains": "UNITS-BORE INCH", "source": "profile" },

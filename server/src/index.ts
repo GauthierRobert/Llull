@@ -113,7 +113,7 @@ app.use(buildRecoveryRouter(restLimiter));
 app.use(buildPreviewRouter(restLimiter));
 app.use(buildSigningRouter(restLimiter));
 app.use(buildCrashRouter(restLimiter));
-app.use('/export', restLimiter, buildExportRouter(exchange));
+app.use('/export', restLimiter, buildExportRouter());
 app.use('/import', buildImportRouter(restLimiter));
 app.use(buildExchangeRouter(restLimiter, exchange));
 // Desktop: serve the built renderer (`LLULL_STATIC_DIR`) from the same origin as the API.

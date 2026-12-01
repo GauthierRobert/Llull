@@ -1,0 +1,65 @@
+{
+  "id": "SC-HVC-03",
+  "status": "UNBUILT - specification scenario; built steps run today, unbuilt steps are skipped by the runner until their milestone. Run with build_project onError \"continue\".",
+  "context": "data_centre",
+  "region": "US",
+  "validates": [
+    "VC-HVC-07"
+  ],
+  "description": "Data hall row of 10 racks at 5 kW, delta T 20 F: 790 cfm per rack (3.16 W / dT), CRAH supply sized by velocity; N+1 CRAH count; units entered in cfm and in. w.g.",
+  "units": "mm",
+  "onError": "continue",
+  "unbuilt": [
+    "add_air_terminal",
+    "check_hvac",
+    "create_hvac_system",
+    "define_ship_frames",
+    "define_space",
+    "find_penetrations",
+    "hvac_airflow_from_spaces",
+    "hvac_fan_point",
+    "hvac_leakage",
+    "hvac_pressure_drop",
+    "hvac_room_balance",
+    "hvac_takeoff",
+    "import_hvac_spec",
+    "insert_duct_component",
+    "jet_fan_count",
+    "route_duct",
+    "set_design_basis",
+    "size_ducts"
+  ],
+  "actions": [
+    {
+      "command": "set_design_basis",
+      "params": {
+        "context": "data_centre",
+        "region": "US",
+        "units": "SI",
+        "ruleSets": [
+          "air-properties",
+          "ventilation-rates@TC9.9"
+        ]
+      }
+    },
+    {
+      "command": "hvac_airflow_from_spaces",
+      "params": {
+        "systemId": "CRAH-SA",
+        "basis": "it_load",
+        "kwPerRack": 5,
+        "racks": 10,
+        "deltaTF": 20
+      }
+    }
+  ],
+  "expected": [
+    {
+      "step": 1,
+      "path": "data.terminals[0].flowCfm",
+      "value": 790,
+      "abs": 0.5,
+      "source": "VC-HVC-07 dataCentreCfm"
+    }
+  ]
+}

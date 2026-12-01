@@ -18,12 +18,12 @@ beforeAll(async () => {
 afterAll(() => setPhysicsEngine(null));
 
 /**
- * The drive seed plus a speed-governed flywheel (a servo), without any flight record and without the seed's hydraulic cylinder (its dead-volume
- * chamber needs a timestep below 8e-6 s, DRV_STEP_TOO_COARSE; hydraulics are not part of the body-state pass under test).
+ * The drive seed plus a speed-governed flywheel (a servo), without any flight record and without the seed's hydraulic cylinder: its chamber
+ * frequency needs a timestep under 8 µs (DRV_STEP_TOO_COARSE at this test's 20 µs), and hydraulics are not what this test is about.
  */
 function driveModel(): CadDocument {
   const { flight: _flight, ...built } = DYNAMICS_SEED.build();
-  if (built.dynamics === undefined) throw new Error('the dynamics seed has no dynamics model');
+  if (built.dynamics === undefined) throw new Error('the dynamics seed has no dynamics slice');
   const { hydraulicCylinders: _hydraulics, ...dynamics } = built.dynamics;
   const seed = { ...built, dynamics };
   const disc = step(seed, 'add_cylinder', { radius: 50, height: 10, axis: [0, 0, 1], position: [0, -300, 0] });

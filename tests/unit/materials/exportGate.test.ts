@@ -3,7 +3,8 @@ import { defaultContext } from '@core/commands/context';
 import { exportDocumentHash, exportGate } from '@core/model/exportGate';
 import { withDocumentUid } from '@core/model/documentUid';
 import type { ExecutionContext } from '@core/commands/types';
-import type { GeometryKernel } from '@core/geometry/kernel';
+import { setGeometryKernel, type GeometryKernel } from '@core/geometry/kernel';
+import { fakeKernel as fakeStepKernel } from '../../helpers/fakeKernel';
 import type { HumanSignaturePort } from '@core/model/analysis';
 import { exportStepFile } from '@protocol/exchangeTools';
 import { canonicalJson } from '@lib/canonicalJson';
@@ -170,21 +171,24 @@ describe('VC-MAT-15 / VC-MAT-25: exports of controlled content', () => {
 });
 
 describe('export_step transport', () => {
-  it('refuses a controlled document before the Python bridge runs, and an agent confirmation is MAT_HUMAN_GATE', async () => {
+  it('refuses a controlled document before the kernel writes it, and an agent confirmation is MAT_HUMAN_GATE', async () => {
     const { doc } = markedBox({ regime: 'ITAR' });
-    let ran = false;
-    const port = {
-      runProgram: () => {
-        ran = true;
-        return Promise.reject(new Error('must not run'));
-      },
-      importStep: () => Promise.reject(new Error('unused')),
-    };
-    const plain = await exportStepFile(() => doc, port, {});
-    expect('error' in plain && plain.error).toContain('MAT_EXPORT_CONTROLLED');
-    const confirmed = await exportStepFile(() => doc, port, { confirmExportControlled: true });
-    expect('error' in confirmed && confirmed.error).toContain('MAT_HUMAN_GATE');
-    expect(ran).toBe(false);
+    setGeometryKernel(fakeStepKernel({ step: 'ISO-10303-21;\nEND-ISO-10303-21;\n' }));
+    try {
+      const plain = await exportStepFile(() => doc, null, {});
+      expect('error' in plain && plain.error).toContain('MAT_EXPORT_CONTROLLED');
+      const confirmed = await exportStepFile(() => doc, null, { confirmExportControlled: true });
+      expect('error' in confirmed && confirmed.error).toContain('MAT_HUMAN_GATE');
+    } finally {
+      setGeometryKernel(null);
+    }
+  });
+
+  it('without any kernel a controlled document is still refused by the gate (403), not reported as a missing kernel (503)', async () => {
+    const { doc } = markedBox({ regime: 'ITAR' });
+    const refused = await exportStepFile(() => doc, null, {});
+    expect('error' in refused && refused.error).toContain('MAT_EXPORT_CONTROLLED');
+    expect('error' in refused && refused.unavailable).toBe(false);
   });
 });
 

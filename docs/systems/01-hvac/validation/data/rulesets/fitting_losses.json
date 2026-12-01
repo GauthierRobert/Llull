@@ -1,0 +1,40 @@
+{
+  "id": "fitting-losses-default",
+  "title": "Default fitting loss coefficients (override per catalogue)",
+  "version": "2026-11-30",
+  "region": "IEC",
+  "contexts": [
+    "all"
+  ],
+  "licence": "facts only (D4); paywalled tables import-only (D9)",
+  "values": {
+    "elbow90_round_r_over_d_1_5": {
+      "value": 0.11,
+      "unit": "-",
+      "source": "HVC-S19 (ASHRAE DFDB CD3-1 die-stamped, D >= 250 mm)",
+      "grade": "A"
+    },
+    "elbow90_mitred_no_vanes": {
+      "value": 1.2,
+      "unit": "-",
+      "source": "HVC-S19",
+      "grade": "A"
+    },
+    "elbow90_mitred_vanes": {
+      "value": [
+        0.15,
+        0.35
+      ],
+      "unit": "-",
+      "source": "HVC-S19",
+      "grade": "B"
+    },
+    "tee_branch": {
+      "value": null,
+      "unit": "-",
+      "source": "project input: import-only (ASHRAE DFDB / CIBSE Guide C tables, D9)",
+      "grade": "target",
+      "required": true
+    }
+  }
+}

@@ -10,6 +10,7 @@ import { elementsOf, getBuilding, orderedElements } from '../model';
 import { type Context, ifcReal, ifcString, placement } from './ifcStep';
 import { type LevelElement, type PlantContext, appendTo, exportElement } from './ifcElements';
 import { type IfcScope, emptyOmitted } from './ifcScope';
+import { addSystemPath } from './ifcS3d';
 
 export interface LevelsResult {
   readonly storeys: string[];
@@ -61,6 +62,9 @@ export function exportLevels(
     for (const element of wanted) {
       const exportedProducts = exportElement(context, doc, element, level, storeyPlacement, plant);
       if (exportedProducts.length > 0) elementCount += 1;
+      const s3dPath = plant.run.options.s3d === undefined ? undefined : plant.run.view.forElement(element.id);
+      const systemPath = s3dPath === undefined ? null : (plant.run.options.s3d?.systemPath(s3dPath) ?? null);
+      if (systemPath !== null) addSystemPath(context, element.id, exportedProducts, systemPath);
       const first = exportedProducts[0];
       if (first !== undefined) productOf.set(element.id, first.ref);
       const assemblyId = 'assemblyId' in element ? element.assemblyId : undefined;

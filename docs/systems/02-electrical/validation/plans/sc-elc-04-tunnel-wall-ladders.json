@@ -1,0 +1,65 @@
+{
+  "id": "SC-ELC-04",
+  "status": "UNBUILT - specification scenario; built steps run today, unbuilt steps are skipped by the runner until their milestone. Run with build_project onError \"continue\".",
+  "context": "tunnel_rail",
+  "region": "EU",
+  "validates": [
+    "VC-ELC-06"
+  ],
+  "description": "Rail tunnel: wall ladders by chainage (station / offset frame), fire-safety circuits on a separate fire-rated ladder; a duct-bank pull of 30 m + 90 + 40 m + 90 + 20 m gives 1231.52 N one way, 1094.03 N the other.",
+  "units": "mm",
+  "onError": "continue",
+  "unbuilt": [
+    "cable_sizing_check",
+    "define_alignment_frame",
+    "define_space",
+    "generate_working_spaces",
+    "pulling_sheet",
+    "set_design_basis"
+  ],
+  "actions": [
+    {
+      "command": "set_design_basis",
+      "params": {
+        "context": "tunnel_rail",
+        "region": "EU",
+        "units": "SI",
+        "ruleSets": [
+          "pulling",
+          "separation"
+        ]
+      }
+    },
+    {
+      "command": "define_alignment_frame",
+      "params": {
+        "name": "TUN-1",
+        "startStation": 2000,
+        "azimuthDeg": 60
+      }
+    },
+    {
+      "command": "pulling_sheet",
+      "params": {
+        "cableIds": [
+          "C-901"
+        ],
+        "direction": "both"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "step": 2,
+      "path": "data.forward.tensionN",
+      "value": 1231.52,
+      "abs": 0.01
+    },
+    {
+      "step": 2,
+      "path": "data.reverse.tensionN",
+      "value": 1094.03,
+      "abs": 0.01
+    }
+  ]
+}

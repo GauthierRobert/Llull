@@ -196,11 +196,13 @@ describe('restClient', () => {
   });
 });
 
-describe('export_step without the Python bridge', () => {
-  it('falls back to the exact kernel path and explains when none is installed', async () => {
+describe('export_step on the exact kernel (no Python, LC2)', () => {
+  it('names the missing exact kernel and flags it unavailable when none is installed', async () => {
     const doc = runCommandOutcome(createEmptyDocument(), 'add_box', { size: [1, 1, 1] }).document;
     const file = await exportStepFile(() => doc, null, { name: 'part' });
-    expect('error' in file && file.error).toMatch(/Python bridge/);
+    expect('error' in file && file.error).toMatch(/^export_step: /);
+    expect('error' in file && file.error).not.toMatch(/Python/);
+    expect('error' in file && file.unavailable).toBe(true);
   });
 });
 

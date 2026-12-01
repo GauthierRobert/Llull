@@ -64,7 +64,7 @@ mod ffi {
             root_name: &str,
             root_validation: &[f64],
         ) -> Result<String>;
-        fn xde_import_json(text: &str, precision: f64, max_tolerance: f64, heal: bool, sew: bool) -> Result<String>;
+        fn xde_import_json(text: &str, precision: f64, max_tolerance: f64, heal: bool, sew: bool, sheets: bool) -> Result<String>;
 
         fn iges_available() -> bool;
         fn iges_import_json(text: &str, precision: f64, max_tolerance: f64, heal: bool, sew: bool, file_resolution: f64) -> Result<String>;
@@ -259,7 +259,7 @@ fn parsed(text: Result<String, cxx::Exception>) -> OcctResult<Value> {
 
 /// `importExchange`: the STEP product tree (products, occurrences, healed solids with names and colours) or `{ error, detail }`.
 pub fn import_exchange(text: &str, options: ImportOptions) -> OcctResult<Value> {
-    parsed(ffi::xde_import_json(text, options.precision, options.max_tolerance, options.heal, options.sew))
+    parsed(ffi::xde_import_json(text, options.precision, options.max_tolerance, options.heal, options.sew, options.sheets))
 }
 
 /// Whether this build holds the IGES translator (TKDEIGES).

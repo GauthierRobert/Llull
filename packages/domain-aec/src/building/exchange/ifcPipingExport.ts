@@ -15,6 +15,7 @@ import type { PortState } from './ifcPorts';
 import { buildGraph, selectRuns } from '../../plant/piping/graph';
 import { partEntities } from '../../plant/piping/geometryInline';
 import { getPiping } from '../../plant/piping/model';
+import { addSystemPath } from './ifcS3d';
 import {
   type Context,
   addPropertySet,
@@ -302,6 +303,7 @@ export function exportPipingProducts(
   parentPlacement: string,
   equipmentPorts: PortState,
   inScope?: (lineId: string) => boolean,
+  systemPathOf?: (lineId: string) => string | null,
 ): PipingIfc {
   const piping = getPiping(doc);
   const empty: PipingIfc = { products: [], productCount: 0, portCount: 0, connectionCount: 0, systemCount: 0, bodiless: 0, brokenRuns: [] };
@@ -348,6 +350,8 @@ export function exportPipingProducts(
         `IFCPROPERTYSINGLEVALUE('NominalSize','Nominal size DN, mm',IFCLENGTHMEASURE(${ifcReal(part.dn)}),$)`,
         `IFCPROPERTYSINGLEVALUE('Run','Pipe run id',IFCLABEL(${ifcString(runId)}),$)`,
       ]);
+      const systemPath = systemPathOf?.(lineId) ?? null;
+      if (systemPath !== null) addSystemPath(context, part.id, [{ ref: product }], systemPath);
       refs.set(part.id, { product, ports: portRefs });
       products.push(product);
       byLine.set(lineId, [...(byLine.get(lineId) ?? []), product]);

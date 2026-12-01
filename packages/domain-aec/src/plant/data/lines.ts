@@ -9,7 +9,7 @@ import type { CadDocument } from '@core/model/types';
 import { isKindOf } from './classes';
 import type { PlantDataModel, PlantObject } from './model';
 import { allProviders, elementOf, foreignTagHolders } from './providers';
-import { collidingHolders, objectRegistry, objectScopeInfo } from './registry';
+import { collidingHolders, idsWithTag, objectRegistry, objectScopeInfo } from './registry';
 
 export const PROCESS_LINE_CLASS = 'ProcessLine';
 
@@ -37,11 +37,15 @@ function isBatteryLimit(doc: CadDocument, data: PlantDataModel, name: string): b
   return allProviders().some((provider) => provider.batteryLimits?.(doc).includes(name) ?? false);
 }
 
-const resolvesAsTag = (doc: CadDocument, data: PlantDataModel, line: PlantObject, name: string): boolean =>
-  collidingHolders(data, objectRegistry(data), objectScopeInfo(data, line), name).length > 0 || foreignTagHolders(doc, name).length > 0;
+/** `line` null = a routed line no plant object stands for: it has no tag scope, so a tag held in any scope resolves. */
+const resolvesAsTag = (doc: CadDocument, data: PlantDataModel, line: PlantObject | null, name: string): boolean =>
+  (line === null
+    ? idsWithTag(objectRegistry(data), name).length > 0
+    : collidingHolders(data, objectRegistry(data), objectScopeInfo(data, line), name).length > 0) ||
+  foreignTagHolders(doc, name).length > 0;
 
 /** `<equipment tag>:<nozzle mark>` (03 EQP port id): the equipment resolves as a tag and carries a nozzle of that mark. */
-function resolvesAsNozzle(doc: CadDocument, data: PlantDataModel, line: PlantObject, name: string): boolean {
+function resolvesAsNozzle(doc: CadDocument, data: PlantDataModel, line: PlantObject | null, name: string): boolean {
   const split = /^(.+):([^:]+)$/.exec(name);
   if (split === null || !resolvesAsTag(doc, data, line, split[1] as string)) return false;
   return elementsOf(getBuilding(doc), 'equipment').some(
@@ -49,7 +53,7 @@ function resolvesAsNozzle(doc: CadDocument, data: PlantDataModel, line: PlantObj
   );
 }
 
-export function resolveEnd(doc: CadDocument, data: PlantDataModel, line: PlantObject, name: string | undefined): EndStatus {
+export function resolveEnd(doc: CadDocument, data: PlantDataModel, line: PlantObject | null, name: string | undefined): EndStatus {
   if (name === undefined) return 'unset';
   if (resolvesAsTag(doc, data, line, name) || resolvesAsNozzle(doc, data, line, name)) return 'resolved';
   return isBatteryLimit(doc, data, name) ? 'batteryLimit' : 'unresolved';

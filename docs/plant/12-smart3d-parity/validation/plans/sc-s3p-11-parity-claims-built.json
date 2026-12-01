@@ -1,0 +1,368 @@
+{
+  "id": "SC-S3P-11",
+  "status": "RUNNABLE: built commands only. Proves parity claims graded full in the matrix (S3P-PIP-01, -02, -03, -10, -17, -18, S3P-EQP-04, S3P-DRW-10, S3P-ICK-01) on the pack 02 SC-RTE-01 scene.",
+  "unbuilt": [],
+  "validates": [
+    "VC-S3P-44"
+  ],
+  "harness": {
+    "inline": {
+      "actions[0].params.catalog": "../../../02-spec-driven-routing/validation/data/catalog_stub_cs150.json",
+      "actions[1].params.spec": "../../../02-spec-driven-routing/validation/data/spec_cs150.json"
+    },
+    "note": "same fixtures as 02 RTE SC-RTE-01 / SC-RTE-06"
+  },
+  "description": "Pump P-101 to vessel V-101, spec CS150 DN100: route by compass legs (spec elbows, flange + gasket + bolt sets at both nozzles), move the vessel 500 mm east (the run follows the nozzle and only the parallel leg stretches), check the line, list it, list the nozzles, run the clash check, renumber the line (the run re-derives, parts unchanged).",
+  "units": "mm",
+  "onError": "continue",
+  "actions": [
+    {
+      "command": "import_piping_catalog",
+      "params": {
+        "catalog": "<data/catalog_stub_cs150.json>"
+      }
+    },
+    {
+      "command": "import_pipe_spec",
+      "params": {
+        "spec": "<data/spec_cs150.json>"
+      }
+    },
+    {
+      "command": "add_equipment",
+      "params": {
+        "name": "Centrifugal pump",
+        "mark": "P-101",
+        "location": [
+          0,
+          -300
+        ],
+        "size": [
+          1200,
+          600,
+          800
+        ],
+        "weight": 650
+      },
+      "as": "pump"
+    },
+    {
+      "command": "add_nozzle",
+      "params": {
+        "equipment": "P-101",
+        "mark": "N2",
+        "dn": 100,
+        "rating": "CL150",
+        "facing": "RF",
+        "location": {
+          "on": "free",
+          "position": [
+            0,
+            300,
+            1000
+          ],
+          "direction": [
+            0,
+            0,
+            1
+          ]
+        },
+        "projection": 300
+      },
+      "as": "pumpOut",
+      "note": "free location in the equipment frame (origin = plan location of P-101): world face centre (0, 0, 1000) facing +Z; the port is P-101:N2"
+    },
+    {
+      "command": "add_vessel",
+      "params": {
+        "tag": "V-101",
+        "name": "Feed drum",
+        "orientation": "vertical",
+        "location": [
+          7000,
+          3000
+        ],
+        "insideDiameter": 1600,
+        "tangentLength": 4000,
+        "heads": {
+          "top": {
+            "type": "ellipsoidal",
+            "ratio": 2
+          },
+          "bottom": {
+            "type": "ellipsoidal",
+            "ratio": 2
+          }
+        },
+        "shellThickness": 10,
+        "headThickness": 10,
+        "corrosionAllowance": 3,
+        "support": {
+          "type": "skirt",
+          "height": 1000,
+          "thickness": 10
+        },
+        "design": {
+          "pressure": {
+            "value": 1,
+            "unit": "MPa"
+          },
+          "temperatureC": 150,
+          "material": "SA-516 Gr 70",
+          "allowableStress": {
+            "value": 137.9,
+            "unit": "MPa",
+            "source": "user input"
+          },
+          "jointEfficiency": {
+            "shell": 1,
+            "heads": 1
+          },
+          "materialDensityKgM3": 7850
+        }
+      },
+      "as": "vessel"
+    },
+    {
+      "command": "add_nozzle",
+      "params": {
+        "equipment": "V-101",
+        "mark": "N1",
+        "dn": 100,
+        "rating": "CL150",
+        "facing": "RF",
+        "location": {
+          "on": "shell",
+          "elevation": 3000,
+          "orientationDeg": 270
+        },
+        "projection": 1000
+      },
+      "as": "vesselIn",
+      "note": "shell nozzle, orientation 270 deg (west, north_cw) at 1000 mm from the axis: world face centre (6000, 3000, 4000) facing -X; skirt 1000 + elevation 3000 = z 4000; the port is V-101:N1"
+    },
+    {
+      "command": "create_pipeline",
+      "params": {
+        "service": "P",
+        "sequence": "1001",
+        "spec": "CS150",
+        "dn": 100,
+        "from": "P-101:N2",
+        "to": "V-101:N1",
+        "designTempC": 60,
+        "designPressureBarG": 10
+      },
+      "as": "line"
+    },
+    {
+      "command": "route_pipe",
+      "params": {
+        "lineId": "$line",
+        "from": {
+          "portId": "P-101:N2"
+        },
+        "to": {
+          "portId": "V-101:N1"
+        },
+        "legs": [
+          {
+            "direction": "+Z",
+            "length": 1500
+          },
+          {
+            "direction": "+Y",
+            "length": 3000
+          },
+          {
+            "direction": "+X",
+            "length": 3000
+          },
+          {
+            "direction": "+Z",
+            "length": 1500
+          }
+        ]
+      },
+      "as": "run"
+    },
+    {
+      "command": "update_equipment_parameters",
+      "params": {
+        "equipment": "V-101",
+        "set": {
+          "location": [
+            7500,
+            3000
+          ]
+        }
+      },
+      "note": "S3P-PIP-18: the run follows the moved nozzle"
+    },
+    {
+      "command": "piping_takeoff",
+      "params": {
+        "runId": "$run"
+      }
+    },
+    {
+      "command": "check_piping",
+      "params": {}
+    },
+    {
+      "command": "plant_report",
+      "params": {
+        "kind": "line_list"
+      }
+    },
+    {
+      "command": "plant_report",
+      "params": {
+        "kind": "nozzle_schedule"
+      }
+    },
+    {
+      "command": "check_clashes",
+      "params": {}
+    },
+    {
+      "command": "update_pipeline",
+      "params": {
+        "lineId": "$line",
+        "sequence": "1002"
+      },
+      "note": "S3P-PIP-09 / MDL-05: line edit re-derives the run"
+    },
+    {
+      "command": "piping_takeoff",
+      "params": {
+        "runId": "$run"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "step": 7,
+      "path": "summary",
+      "contains": "4 elbow(s)",
+      "claim": "S3P-PIP-03",
+      "source": "spec CS150: every 90 degree turn takes the LR elbow row"
+    },
+    {
+      "step": 8,
+      "path": "summary",
+      "contains": "re-routed 1 run",
+      "claim": "S3P-PIP-18",
+      "source": "the nozzle moved with V-101 and the run followed (02 RTE TECHNICAL_SPEC 5.7)"
+    },
+    {
+      "step": 9,
+      "path": "data.pipePieces[*].cutLengthMm",
+      "value": [
+        1269,
+        2696,
+        2696,
+        1196,
+        3269
+      ],
+      "abs": 0.01,
+      "claim": "S3P-PIP-17",
+      "source": "02 RTE SC-RTE-06 closed form: last leg 3000 + 500 - 152 - 76 - 3 = 3269, the +500 X absorbed by the parallel leg only"
+    },
+    {
+      "step": 9,
+      "path": "data.counts.elbow90LR",
+      "value": 4,
+      "claim": "S3P-PIP-03"
+    },
+    {
+      "step": 9,
+      "path": "data.counts.flangedJoints",
+      "value": 2,
+      "claim": "S3P-PIP-10",
+      "source": "one WN flange + gasket + bolt set at each nozzle"
+    },
+    {
+      "step": 9,
+      "path": "data.counts.gasketSpiralWound",
+      "value": 2,
+      "claim": "S3P-PIP-10"
+    },
+    {
+      "step": 9,
+      "path": "data.counts.boltSet",
+      "value": 2,
+      "claim": "S3P-PIP-10"
+    },
+    {
+      "step": 10,
+      "path": "data.counts.errors",
+      "value": 0,
+      "claim": "S3P-PIP-01"
+    },
+    {
+      "step": 10,
+      "path": "data.counts.byCode.RTE_SPEC_UNVERIFIED",
+      "value": 1,
+      "claim": "S3P-REF-03",
+      "source": "the stub spec is imported as draft; an unapproved spec can never be hidden (02 RTE)"
+    },
+    {
+      "step": 12,
+      "path": "data.total",
+      "value": 2,
+      "claim": "S3P-EQP-04",
+      "source": "two nozzles: P-101:N2 and V-101:N1"
+    },
+    {
+      "step": 13,
+      "path": "data.clashes",
+      "value": [],
+      "claim": "S3P-ICK-01",
+      "source": "the run is not checked against the equipment its nozzles sit on; nothing else in the scene"
+    },
+    {
+      "step": 14,
+      "path": "data.rederivedRuns",
+      "value": [
+        "run-8.1"
+      ],
+      "claim": "S3P-MDL-05"
+    },
+    {
+      "step": 14,
+      "path": "data.lineNumber",
+      "value": "100-P-1002-CS150",
+      "claim": "S3P-MDL-05",
+      "source": "line-number template {dn}-{service}-{sequence}-{spec}"
+    },
+    {
+      "step": 15,
+      "path": "data.pipePieces[*].cutLengthMm",
+      "value": [
+        1269,
+        2696,
+        2696,
+        1196,
+        3269
+      ],
+      "abs": 0.01,
+      "claim": "S3P-MDL-05",
+      "source": "renumbering changes no part"
+    },
+    {
+      "step": 11,
+      "path": "data.total",
+      "value": 1,
+      "claim": "S3P-DRW-10",
+      "source": "the line list lists every pipeline of the document, assigned as a plant object or not (S3P F-01 fixed: line 100-P-1001-CS150 is created by create_pipeline only)"
+    },
+    {
+      "step": 12,
+      "path": "data.rows[0].line",
+      "value": "100-P-1001-CS150",
+      "claim": "S3P-DRW-10",
+      "source": "the nozzle schedule row of P-101:N2 names the line created from it (create_pipeline from 'P-101:N2', run start port; S3P F-02 fixed)"
+    }
+  ]
+}

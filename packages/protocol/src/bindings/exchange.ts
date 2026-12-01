@@ -24,5 +24,6 @@ export interface CommandMapExchange {
   import_svg: { text: string; sourceUnit?: "mm" | "cm" | "m" | "in" | "ft" | undefined; layersFromGroups?: boolean | undefined };
   import_usd: { dataBase64?: string | undefined; text?: string | undefined; scale?: number | undefined; hierarchy?: "keep" | "flatten" | undefined };
   mesh_to_solid: { id: string; keepSource?: boolean | undefined };
+  tessellate_step: { stepBase64?: string | undefined; text?: string | undefined; format?: "step" | "iges" | undefined; heal?: boolean | undefined; sew?: boolean | undefined; name?: string | undefined; chordTolerance?: number | undefined };
   verify_exchange_file: { text?: string | undefined; stepBase64?: string | undefined; format?: "step" | "iges" | undefined; fileName?: string | undefined; gvpPolicy?: { greenRel?: number | undefined; yellowRel?: number | undefined; greenCentroidPerDiag?: number | undefined; yellowCentroidMm?: number | undefined } | undefined };
 }

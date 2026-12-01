@@ -1,0 +1,61 @@
+{
+  "id": "SC-HVC-08",
+  "status": "UNBUILT - specification scenario; built steps run today, unbuilt steps are skipped by the runner until their milestone. Run with build_project onError \"continue\".",
+  "context": "laboratory_cleanroom",
+  "region": "EU",
+  "validates": [
+    "VC-HVC-09"
+  ],
+  "description": "GMP suite grade B / C / D / corridor at 30 / 20 / 10 / 0 Pa (10 Pa steps), UDAF 4 m2 at 0.45 m/s = 1.8 m3/s.",
+  "units": "mm",
+  "onError": "continue",
+  "unbuilt": [
+    "add_air_terminal",
+    "check_hvac",
+    "create_hvac_system",
+    "define_ship_frames",
+    "define_space",
+    "find_penetrations",
+    "hvac_airflow_from_spaces",
+    "hvac_fan_point",
+    "hvac_leakage",
+    "hvac_pressure_drop",
+    "hvac_room_balance",
+    "hvac_takeoff",
+    "import_hvac_spec",
+    "insert_duct_component",
+    "jet_fan_count",
+    "route_duct",
+    "set_design_basis",
+    "size_ducts"
+  ],
+  "actions": [
+    {
+      "command": "set_design_basis",
+      "params": {
+        "context": "laboratory_cleanroom",
+        "region": "EU",
+        "units": "SI",
+        "ruleSets": [
+          "air-properties",
+          "ventilation-rates@GMP"
+        ]
+      }
+    },
+    {
+      "command": "hvac_room_balance",
+      "params": {}
+    }
+  ],
+  "expected": [
+    {
+      "step": 1,
+      "path": "data.cascadeSteps",
+      "value": [
+        10,
+        10,
+        10
+      ]
+    }
+  ]
+}

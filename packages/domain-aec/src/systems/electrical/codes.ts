@@ -1,0 +1,24 @@
+/** Stable refusal codes of the electrical commands (systems 02 ELC §4) with their one-line fixes. */
+
+import { tableRejection } from '@core/commands/noop';
+
+const REMEDIATION: Readonly<Record<string, string>> = {
+  ELC_SPEC_INVALID:
+    'Fix the spec fields named in paths: id, types, widthsMm / conduitSizes for the types, loadingDepthMm, bend radii > 0, fillLimit in (0, 1] with fillLimitSource.',
+  ELC_SPEC_UNKNOWN: 'Import the spec first (import_containment_spec) and pass its id.',
+  ELC_NO_FITTING:
+    'Add horizontalBendRadiusMm / verticalBendRadiusMm (or a conduit size bendRadiusMm) and the "bend" fitting to the spec (reducer, tee, cross likewise), or route without a turn. A run turns only inside itself: continue it with route_containment from { run, end, legs } so the spec bend is placed; runs may meet collinear, as a tee (3 ends) or a cross (4).',
+  ELC_ROUTE_INVALID:
+    'Give a start point, legs with a direction (+X.. or a vector) and a length > 0, a type and size the spec lists, and one class per partition (barriers + 1).',
+  ELC_TIERS_UNSUPPORTED: 'Tiers are offset along +Z: route tiered runs with horizontal legs only.',
+  ELC_CONVERT_NO_SIZE: 'The legacy tray width is not a width of the spec: add it to widthsMm of the spec or pick another spec.',
+  ELC_CABLE_END_UNKNOWN: 'Name existing equipment (its mark) or give an explicit point [x, y, z].',
+  ELC_CABLE_DATA_MISSING: 'Give odMm > 0, bendFactor > 0 and a segregation class; no value is defaulted.',
+  ELC_CABLE_DUPLICATE: 'Cable tags are unique: choose another tag.',
+  ELC_UNROUTABLE: 'See detail.reason: add containment of the cable class near the end named, or change its segregation class.',
+  ELC_UNKNOWN_CABLE: 'Pass tags or ids of existing cables (cable_schedule lists them).',
+  ELC_UNITS_UNSUPPORTED: 'Electrical containment works in a mm document: set_units mm.',
+  ELC_IMPORT_INVALID: 'Give rows (array of cable objects) or csv text with a header line: tag, odMm, bendFactor, segregation, from, to.',
+};
+
+export const refuse = tableRejection(REMEDIATION);

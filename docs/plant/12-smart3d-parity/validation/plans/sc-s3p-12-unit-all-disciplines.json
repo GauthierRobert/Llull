@@ -1,0 +1,315 @@
+{
+  "id": "SC-S3P-12",
+  "status": "UNBUILT - specification scenario (TECHNICAL_SPEC 4). Built steps run today; unbuilt steps are skipped by the scenario runner until their milestone. Run with build_project onError \"continue\".",
+  "validates": [
+    "VC-S3P-42"
+  ],
+  "description": "The SC-RTE-01 unit plus a 600 x 300 supply duct and a 300 ladder tray crossing it: one clash run sees pipe, duct and tray; IFC carries every kind; the line list has the routed line and the nozzle schedule names it (findings F-01 / F-02 fixed); the To Do List shows the duct / tray clash.",
+  "units": "mm",
+  "onError": "continue",
+  "harness": {
+    "inline": {
+      "actions[0].params.catalog": "../../../02-spec-driven-routing/validation/data/catalog_stub_cs150.json",
+      "actions[1].params.spec": "../../../02-spec-driven-routing/validation/data/spec_cs150.json"
+    }
+  },
+  "unbuilt": [
+    "import_containment_spec",
+    "import_hvac_spec",
+    "route_containment",
+    "route_duct"
+  ],
+  "unbuiltParams": {
+    "export_ifc": [
+      "hvac and raceway kinds"
+    ],
+    "plant_report": [
+      "line_list of unassigned routed lines (F-01)",
+      "nozzle schedule line link (F-02)"
+    ]
+  },
+  "actions": [
+    {
+      "command": "import_piping_catalog",
+      "params": {
+        "catalog": "<data/catalog_stub_cs150.json>"
+      }
+    },
+    {
+      "command": "import_pipe_spec",
+      "params": {
+        "spec": "<data/spec_cs150.json>"
+      }
+    },
+    {
+      "command": "add_equipment",
+      "params": {
+        "name": "Centrifugal pump",
+        "mark": "P-101",
+        "location": [
+          0,
+          -300
+        ],
+        "size": [
+          1200,
+          600,
+          800
+        ],
+        "weight": 650
+      },
+      "as": "pump"
+    },
+    {
+      "command": "add_nozzle",
+      "params": {
+        "equipment": "P-101",
+        "mark": "N2",
+        "dn": 100,
+        "rating": "CL150",
+        "facing": "RF",
+        "location": {
+          "on": "free",
+          "position": [
+            0,
+            300,
+            1000
+          ],
+          "direction": [
+            0,
+            0,
+            1
+          ]
+        },
+        "projection": 300
+      },
+      "as": "pumpOut",
+      "note": "free location in the equipment frame (origin = plan location of P-101): world face centre (0, 0, 1000) facing +Z; the port is P-101:N2"
+    },
+    {
+      "command": "add_vessel",
+      "params": {
+        "tag": "V-101",
+        "name": "Feed drum",
+        "orientation": "vertical",
+        "location": [
+          7000,
+          3000
+        ],
+        "insideDiameter": 1600,
+        "tangentLength": 4000,
+        "heads": {
+          "top": {
+            "type": "ellipsoidal",
+            "ratio": 2
+          },
+          "bottom": {
+            "type": "ellipsoidal",
+            "ratio": 2
+          }
+        },
+        "shellThickness": 10,
+        "headThickness": 10,
+        "corrosionAllowance": 3,
+        "support": {
+          "type": "skirt",
+          "height": 1000,
+          "thickness": 10
+        },
+        "design": {
+          "pressure": {
+            "value": 1,
+            "unit": "MPa"
+          },
+          "temperatureC": 150,
+          "material": "SA-516 Gr 70",
+          "allowableStress": {
+            "value": 137.9,
+            "unit": "MPa",
+            "source": "user input"
+          },
+          "jointEfficiency": {
+            "shell": 1,
+            "heads": 1
+          },
+          "materialDensityKgM3": 7850
+        }
+      },
+      "as": "vessel"
+    },
+    {
+      "command": "add_nozzle",
+      "params": {
+        "equipment": "V-101",
+        "mark": "N1",
+        "dn": 100,
+        "rating": "CL150",
+        "facing": "RF",
+        "location": {
+          "on": "shell",
+          "elevation": 3000,
+          "orientationDeg": 270
+        },
+        "projection": 1000
+      },
+      "as": "vesselIn",
+      "note": "shell nozzle, orientation 270 deg (west, north_cw) at 1000 mm from the axis: world face centre (6000, 3000, 4000) facing -X; skirt 1000 + elevation 3000 = z 4000; the port is V-101:N1"
+    },
+    {
+      "command": "create_pipeline",
+      "params": {
+        "service": "P",
+        "sequence": "1001",
+        "spec": "CS150",
+        "dn": 100,
+        "from": "P-101:N2",
+        "to": "V-101:N1",
+        "designTempC": 60,
+        "designPressureBarG": 10
+      },
+      "as": "line"
+    },
+    {
+      "command": "route_pipe",
+      "params": {
+        "lineId": "$line",
+        "from": {
+          "portId": "P-101:N2"
+        },
+        "to": {
+          "portId": "V-101:N1"
+        },
+        "legs": [
+          {
+            "direction": "+Z",
+            "length": 1500
+          },
+          {
+            "direction": "+Y",
+            "length": 3000
+          },
+          {
+            "direction": "+X",
+            "length": 3000
+          },
+          {
+            "direction": "+Z",
+            "length": 1500
+          }
+        ]
+      },
+      "as": "run"
+    },
+    {
+      "command": "import_hvac_spec",
+      "params": {
+        "spec": "<sc-s3p-01 step 2 spec>"
+      }
+    },
+    {
+      "command": "route_duct",
+      "params": {
+        "systemId": "SA-1",
+        "specId": "GALV-LP",
+        "shape": "rect",
+        "size": {
+          "widthMm": 600,
+          "depthMm": 300
+        },
+        "from": {
+          "point": [
+            -2000,
+            1000,
+            5500
+          ],
+          "direction": [
+            1,
+            0,
+            0
+          ]
+        },
+        "legs": [
+          {
+            "direction": "+X",
+            "length": 10000
+          }
+        ]
+      }
+    },
+    {
+      "command": "import_containment_spec",
+      "params": {
+        "spec": "<sc-s3p-02 step 2 spec>"
+      }
+    },
+    {
+      "command": "route_containment",
+      "params": {
+        "specId": "LADDER-300",
+        "type": "ladder",
+        "widthMm": 300,
+        "segregation": "lv_power",
+        "from": {
+          "point": [
+            -2000,
+            2000,
+            5000
+          ],
+          "direction": [
+            1,
+            0,
+            0
+          ]
+        },
+        "legs": [
+          {
+            "direction": "+X",
+            "length": 10000
+          }
+        ]
+      }
+    },
+    {
+      "command": "check_clashes",
+      "params": {}
+    },
+    {
+      "command": "export_ifc",
+      "params": {}
+    },
+    {
+      "command": "plant_report",
+      "params": {
+        "kind": "line_list"
+      }
+    },
+    {
+      "command": "plant_report",
+      "params": {
+        "kind": "nozzle_schedule"
+      }
+    },
+    {
+      "command": "todo_list",
+      "params": {}
+    }
+  ],
+  "expected": [
+    {
+      "step": 12,
+      "path": "data.clashes",
+      "relation": "contains a duct / pipe hit where the duct at EL 5500 meets the +Z leg (CL x = 0) - the duct bottom 5350 is below the pipe top"
+    },
+    {
+      "step": 14,
+      "path": "data.total",
+      "value": 1,
+      "finding": "F-01"
+    },
+    {
+      "step": 15,
+      "path": "data.rows[key=P-101/N2].line",
+      "value": "100-P-1001-CS150",
+      "finding": "F-02"
+    }
+  ]
+}

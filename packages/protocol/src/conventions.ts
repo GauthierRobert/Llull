@@ -162,8 +162,8 @@ wildly unexpected orientation. Always use radians.
 | \`set_entity_name\` | Assign a human-readable name to an entity          |
 | \`export_code\`     | Model as CadQuery/build123d/OpenSCAD/FreeCAD source |
 | \`import_code\`     | Rebuild the model from edited CadQuery/build123d   |
-| \`export_step\`     | Exact B-rep STEP file (server Python bridge)       |
-| \`import_step\`     | STEP solids → named, coloured mesh entities        |
+| \`export_step\`     | Exact B-rep STEP file (exact OCC kernel)           |
+| \`import_step\`     | STEP solids / sheets → named, coloured meshes      |
 
 To trace a scanned drawing instead of estimating scale by eye: \`add_image_underlay\` (PNG/JPEG
 data URL), \`calibrate_underlay\` (two pixel points + their real distance; optional \`origin\` pins a

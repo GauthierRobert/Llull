@@ -9,33 +9,43 @@ import { getPiping } from '../../piping/model';
 import { isProcessLine, lineEnds } from '../lines';
 import { getPlantData, type PlantObject } from '../model';
 import { objectRegistry } from '../registry';
+import { unassignedLines } from './unassignedLines';
 import type { ReportRow } from './types';
 
 interface Connection {
-  readonly line: PlantObject;
+  /** Line number shown in the schedule and the id of the line object (plant object id, else the routed line id). */
+  readonly tag: string;
+  readonly id: string;
   readonly flowDirection: 'SOURCE' | 'SINK';
 }
 
-/** Port id (`<equipment mark>:<nozzle mark>`) -> the first process line connected to it, by line `from` / `to` and by routed run ends. */
+/**
+ * Port id (`<equipment mark>:<nozzle mark>`) -> the first line connected to it, by line `from` / `to` and by routed run ends. Process line objects come
+ * first, then the routed lines no plant object stands for (S3P F-02: `create_pipeline from / to` and run ends name the line without `assign_plant_object`).
+ */
 function connections(doc: CadDocument): ReadonlyMap<string, Connection> {
   const data = getPlantData(doc);
   const piping = getPiping(doc);
   const result = new Map<string, Connection>();
   const lineOfRoutedLine = new Map<string, PlantObject>();
-  const lines: PlantObject[] = [];
+  const lines: Array<{ tag: string; id: string; ends: { from?: string; to?: string } }> = [];
+  const add = (object: PlantObject): void => void lines.push({ tag: object.tag, id: object.id, ends: lineEnds(doc, object) });
   for (const id of data.objectOrder) {
     const object = data.objects[id];
     if (object === undefined || !isProcessLine(data, object)) continue;
-    lines.push(object);
+    add(object);
     if (object.target.kind === 'provider' && object.target.provider === 'pipeLine') lineOfRoutedLine.set(object.target.id, object);
   }
-  const connect = (port: string, line: PlantObject, flowDirection: Connection['flowDirection']): void => {
-    if (!result.has(port)) result.set(port, { line, flowDirection });
+  for (const object of unassignedLines(doc)) {
+    add(object);
+    lineOfRoutedLine.set(object.id, object);
+  }
+  const connect = (port: string, line: { tag: string; id: string }, flowDirection: Connection['flowDirection']): void => {
+    if (!result.has(port)) result.set(port, { tag: line.tag, id: line.id, flowDirection });
   };
   for (const line of lines) {
-    const ends = lineEnds(doc, line);
-    if (ends.from !== undefined) connect(ends.from, line, 'SOURCE');
-    if (ends.to !== undefined) connect(ends.to, line, 'SINK');
+    if (line.ends.from !== undefined) connect(line.ends.from, line, 'SOURCE');
+    if (line.ends.to !== undefined) connect(line.ends.to, line, 'SINK');
   }
   const equipmentMarks = new Map(elementsOf(getBuilding(doc), 'equipment').map((equipment) => [equipment.id, equipment.mark]));
   for (const runId of piping.runOrder) {
@@ -74,10 +84,10 @@ export function modelledNozzleRows(doc: CadDocument, inScope: ReadonlySet<string
         rating: nozzle.rating,
         facing: nozzle.facing,
         flowDirection: connection?.flowDirection ?? null,
-        line: connection?.line.tag ?? null,
+        line: connection?.tag ?? null,
         inferred: false,
         equipmentId: element.id,
-        lineId: connection?.line.id ?? null,
+        lineId: connection?.id ?? null,
       };
     });
   });

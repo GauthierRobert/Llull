@@ -1,0 +1,81 @@
+{
+  "id": "SC-HVC-04",
+  "status": "UNBUILT - specification scenario; built steps run today, unbuilt steps are skipped by the runner until their milestone. Run with build_project onError \"continue\".",
+  "context": "industrial_hall",
+  "region": "EU",
+  "validates": [
+    "VC-HVC-10"
+  ],
+  "description": "Welding-fume LEV branch 0.5 m3/s at a minimum transport velocity of 18 m/s: transport sizing rounds DOWN to 160 mm (24.9 m/s); comfort equal friction would have given a larger duct and HVC_TRANSPORT_VELOCITY.",
+  "units": "mm",
+  "onError": "continue",
+  "unbuilt": [
+    "add_air_terminal",
+    "check_hvac",
+    "create_hvac_system",
+    "define_ship_frames",
+    "define_space",
+    "find_penetrations",
+    "hvac_airflow_from_spaces",
+    "hvac_fan_point",
+    "hvac_leakage",
+    "hvac_pressure_drop",
+    "hvac_room_balance",
+    "hvac_takeoff",
+    "import_hvac_spec",
+    "insert_duct_component",
+    "jet_fan_count",
+    "route_duct",
+    "set_design_basis",
+    "size_ducts"
+  ],
+  "actions": [
+    {
+      "command": "set_design_basis",
+      "params": {
+        "context": "industrial_hall",
+        "region": "EU",
+        "units": "SI",
+        "ruleSets": [
+          "air-properties",
+          "ventilation-rates@LEV"
+        ]
+      }
+    },
+    {
+      "command": "size_ducts",
+      "params": {
+        "systemId": "LEV-1",
+        "method": "transport_velocity",
+        "minVelocityMs": 18
+      }
+    },
+    {
+      "command": "size_ducts",
+      "params": {
+        "systemId": "LEV-1",
+        "method": "equal_friction",
+        "targetPaPerM": 0.8
+      }
+    },
+    {
+      "command": "check_hvac",
+      "params": {
+        "systemId": "LEV-1"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "step": 1,
+      "path": "data.runs[0].selectedMm",
+      "value": 160,
+      "source": "VC-HVC-10"
+    },
+    {
+      "step": 3,
+      "path": "data.counts.byCode.HVC_TRANSPORT_VELOCITY",
+      "relation": ">= 1 after the equal-friction resize"
+    }
+  ]
+}

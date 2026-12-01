@@ -1,20 +1,21 @@
 /**
- * CAD exchange tools (transport-level, hand-written schemas): Python I/O behind the injected `CadExchangePort`
- * (server/); every document change still goes through registry commands via the injected `applyCommand`.
- *   export_step  doc → export_code (CadQuery) → port runs it → exact B-rep STEP
- *   import_step  STEP → port tessellates (names + colours kept) → import_mesh
+ * CAD exchange tools (transport-level, hand-written schemas): host I/O behind injected ports (server/); every document change still goes
+ * through registry commands via the injected `applyCommand`. STEP is native (the exact kernel, LC2); only import_code runs Python.
+ *   export_step  doc → export_step_ap242 (AP214, exact kernel) → STEP, saved through the `ExchangeFilesPort`
+ *   import_step  STEP → tessellate_step (exact kernel; names + colours kept) → import_mesh
  *   import_dwg   DWG → DwgConverterPort (LibreDWG / ODA) → ASCII DXF → import_dxf | import_survey_dxf
- *   import_code  CadQuery/build123d source → port runs it → LLULL_TRACE → apply_code_trace
+ *   import_code  CadQuery/build123d source → `CadExchangePort` (Python) runs it → LLULL_TRACE → apply_code_trace
  */
 import type { CadDocument } from '@core/model/types';
 import type { PythonBackend } from '@core/codegen/pythonRuntime';
 import { execute } from '@core/commands/registry';
+import { exportRefusal } from '@core/commands/noop';
 import type { ExecutionContext } from '@core/commands/types';
 import { errorMessage } from '@lib/errorMessage';
 import { isRecord } from '@lib/isRecord';
 import { nonEmptyString } from '@lib/nonEmptyString';
 import { safeFileName } from '@lib/safeFileName';
-import { restoreStepNames, withAsciiStepNames } from '@lib/stepNames';
+import { textToBase64 } from '@lib/base64';
 import type { ToolDefinition } from './tools';
 import { applyFeaToolCall, type FeaToolsPort } from './feaTools';
 import { applyLibraryToolCall, type MaterialLibraryStorePort } from './libraryTools';
@@ -24,17 +25,19 @@ import type { CommandOutcome } from './restProtocol';
 export interface ProgramRun {
   readonly trace: unknown; // LLULL_TRACE (llull runtime) or an import_mesh trace
   readonly traced: boolean; // used the llull runtime (parametric); false = tessellated fallback
-  readonly stepBase64?: string;
   readonly log: string; // script stdout (truncated)
 }
 
-/** Port to the Python exchange process. Implementations throw Error with an agent-readable message. */
+/** Port to the Python process that runs CadQuery / build123d code (import_code). Implementations throw Error with an agent-readable message. */
 export interface CadExchangePort {
-  runProgram(request: { language: PythonBackend; source: string; step: boolean }): Promise<ProgramRun>;
-  importStep(stepBase64: string): Promise<{ bodies: unknown[] }>;
-  readExchangeFile?(path: string, encoding: 'base64' | 'utf8'): Promise<string>; // inside the exchange directory
+  runProgram(request: { language: PythonBackend; source: string }): Promise<ProgramRun>;
+}
+
+/** The server exchange directory (`LLULL_EXCHANGE_DIR`): tool `path` arguments resolve inside it, export_step saves into it. */
+export interface ExchangeFilesPort {
+  readExchangeFile(path: string, encoding: 'base64' | 'utf8'): Promise<string>;
   /** Returns the absolute path written. */
-  writeExchangeFile?(fileName: string, base64: string): Promise<string>;
+  writeExchangeFile(fileName: string, base64: string): Promise<string>;
 }
 
 /** Port to a DWG → ASCII DXF converter (implemented in `server/`). Throws Error with an agent-readable message. */
@@ -47,7 +50,8 @@ export type ExchangeCommandResult = Omit<CommandOutcome, 'changed'>;
 
 /** null ports: the tools explain how to enable them. */
 export interface ExchangeDeps {
-  readonly port: CadExchangePort | null;
+  readonly port: CadExchangePort | null; // Python, import_code only
+  readonly files?: ExchangeFilesPort | null; // the exchange directory (path arguments, export_step save)
   readonly dwg?: DwgConverterPort | null;
   readonly fea?: FeaToolsPort | null; // fea_mesh / fea_solve / fea_export transports
   readonly libraries?: MaterialLibraryStorePort | null; // register_material_library
@@ -69,15 +73,14 @@ export function buildExchangeToolDefinitions(): ToolDefinition[] {
     {
       name: 'export_step',
       description:
-        'Export the model as a STEP (AP214) file with exact B-rep geometry: the feature history is turned ' +
-        'into CadQuery/build123d code (export_code) and evaluated by OpenCascade, so booleans and curved ' +
-        'faces are exact and every solid keeps its name and colour. Returns data.stepBase64 and, when the ' +
-        'server has an exchange directory, writes the file there. Needs the server Python bridge.',
+        'Export the model as a STEP (AP214) file with exact B-rep geometry, written by the exact OCC kernel (export_step_ap242 with ' +
+        'schema ap214, no validation properties): booleans and curved faces are exact, every solid keeps its name and colour and every ' +
+        'instance-array member is written. Returns data.stepBase64 and, when the server has an exchange directory, writes the file there. ' +
+        'Needs the exact kernel (kernel_info); for AP242, validation properties or PMI call export_step_ap242 directly.',
       inputSchema: {
         type: 'object',
         properties: {
           name: { type: 'string', description: 'File name without extension (default "model").' },
-          language: LANGUAGE_SCHEMA,
           save: {
             type: 'boolean',
             description: 'Also write <name>.step into the server exchange directory (default true when configured).',
@@ -86,6 +89,12 @@ export function buildExchangeToolDefinitions(): ToolDefinition[] {
             type: 'boolean',
             description:
               'Documents that use ITAR / EAR material records are refused (MAT_EXPORT_CONTROLLED). Only a human signature in the desktop app lifts this; an agent passing true gets MAT_HUMAN_GATE.',
+          },
+          acceptUnverified: {
+            type: 'object',
+            description:
+              'Imported bodies whose sender validation properties were red or not checkable (and ply solids written from triangles) are refused (XCH_UNVERIFIED_BODIES) ' +
+              'until a human signs them off in the desktop app: this is that signature object. An agent cannot give it (XCH_HUMAN_GATE).',
           },
         },
         required: [],
@@ -96,15 +105,19 @@ export function buildExchangeToolDefinitions(): ToolDefinition[] {
     {
       name: 'import_step',
       description:
-        'Import a STEP (.step/.stp) file: every solid becomes a mesh entity carrying the STEP name and colour ' +
-        '(added to the current model; undoable). Pass stepBase64, or path relative to the server exchange ' +
-        'directory. Imported solids are not parametric — to get an editable model, rebuild it with commands ' +
-        'or import_code. Needs the server Python bridge.',
+        'Import a STEP (.step/.stp) file as meshes: the exact kernel reads, heals and tessellates it (tessellate_step) and every solid ' +
+        'becomes a mesh entity carrying the STEP name and colour (import_mesh; added to the current model; undoable). A solid that fails ' +
+        'BRepCheck is still imported. Pass stepBase64, or path relative to the server exchange directory. Imported meshes are not ' +
+        'parametric; to keep exact B-rep solids and the assembly tree use import_step_exact. Needs the exact kernel (kernel_info).',
       inputSchema: {
         type: 'object',
         properties: {
           stepBase64: { type: 'string', description: 'The STEP file content, base64-encoded.' },
           path: { type: 'string', description: 'File path inside the server exchange directory.' },
+          chordTolerance: {
+            type: 'number',
+            description: 'Maximum chord error of the triangles in document units (default 0.05 mm in the document unit).',
+          },
         },
         required: [],
       },
@@ -178,168 +191,95 @@ const NO_PYTHON =
   'requires the llull Python bridge. Install CadQuery (`pip install cadquery`) on the server host and ' +
   'start the server with LLULL_PYTHON=<python executable> (see docs/CAD_EXCHANGE.md).';
 
+const NO_EXCHANGE_DIR = 'path is unavailable: the server has no exchange directory (LLULL_EXCHANGE_DIR)';
+
 /** Read `inline` or the exchange-directory file named by `path`. */
 async function readInput(
-  port: CadExchangePort,
+  files: ExchangeFilesPort | null | undefined,
   inline: string | undefined,
   path: string | undefined,
   encoding: 'base64' | 'utf8',
 ): Promise<string> {
   if (inline !== undefined) return inline;
   if (path === undefined) throw new Error(`provide ${encoding === 'base64' ? 'stepBase64' : 'code'} or path`);
-  if (port.readExchangeFile === undefined)
-    throw new Error('path is unavailable: the server has no exchange directory (LLULL_EXCHANGE_DIR)');
-  return port.readExchangeFile(path, encoding);
+  if (files === undefined || files === null) throw new Error(NO_EXCHANGE_DIR);
+  return files.readExchangeFile(path, encoding);
 }
+
+const UNAVAILABLE_CODES: ReadonlySet<string> = new Set(['CMD_KERNEL_UNAVAILABLE', 'XCH_WRITER_UNAVAILABLE', 'KRN_NO_EXACT_KERNEL']);
 
 interface StepFile {
   readonly stepBase64: string;
   readonly fileName: string;
   readonly bytes: number;
+  /** export_step_ap242's per-item outcome: sheets written, entities left out, ply solids written from triangles. */
+  readonly sheetCount: number;
+  readonly skipped: readonly string[];
+  readonly faceted: readonly string[];
   readonly summary: string;
   readonly savedTo?: string;
 }
 
-const NO_STEP_BACKEND = 'STEP export needs the Python bridge (LLULL_PYTHON is off) or the exact OCC kernel (LLULL_KERNEL=occt-native).';
-
-/** Without the Python bridge the exact kernel writes the STEP (`export_step_ap242`). */
-function exportStepExact(
-  getDoc: () => CadDocument,
-  name?: string,
-  confirmation?: unknown,
-  context?: ExecutionContext,
-): StepFile | { error: string; kernelSummary?: string } {
-  const simple = { schema: 'ap214', includeValidationProperties: false };
-  const exact = execute(
-    getDoc(),
-    'export_step_ap242',
-    confirmation === undefined ? simple : { ...simple, confirmExportControlled: confirmation },
-    context,
-  );
-  const data = exact.data as { step?: string; solidCount?: number } | undefined;
-  if (data?.step === undefined) return { error: `${NO_STEP_BACKEND} Kernel export: ${exact.summary}`, kernelSummary: exact.summary };
-  const fileName = `${safeFileName(name, 'model')}.step`;
-  const bytes = data.step.length;
-  return {
-    stepBase64: btoa(data.step),
-    fileName,
-    bytes,
-    summary:
-      `export_step: ${data.solidCount ?? 0} solid(s) → ${fileName} ` +
-      `(${bytes} bytes, exact B-rep via the OCC kernel); returned as data.stepBase64.`,
-  };
-}
-
-/** The last non-empty line of an error message (a Python traceback ends with the raised error). */
-function lastLine(message: string): string {
-  return (
-    message
-      .split(/\r?\n/)
-      .filter((line) => line.trim() !== '')
-      .pop()
-      ?.trim() ?? ''
-  );
-}
-
-/** The kernel's STEP saved like the normal path (a saved file is not also "returned as data.stepBase64"), with `cause` appended to the summary. */
-async function withSavedExact(exact: StepFile, port: CadExchangePort, save: boolean | undefined, cause: string): Promise<StepFile> {
-  const savedTo =
-    save !== false && port.writeExchangeFile !== undefined ? await port.writeExchangeFile(exact.fileName, exact.stepBase64) : undefined;
-  const summary =
-    savedTo === undefined
-      ? `${exact.summary} ${cause}.`
-      : `${exact.summary.replace('; returned as data.stepBase64.', '.')} ${cause}; saved to ${savedTo}.`;
-  return { ...exact, summary, ...(savedTo !== undefined ? { savedTo } : {}) };
-}
-
 /**
- * The model's STEP: export_code → Python port → exact B-rep (export_step tool + GET /export/step).
- * @invariant export_code leaving instance-array members out (data.omittedArrayMembers > 0) -> the exact kernel writes the STEP (every member, up to 10,000; over that EXPORT_ARRAY_BUDGET error)
- * @failure no solids / bad language / bridge error → { error } (port errors propagate as throws)
+ * The model's STEP (AP214, no validation properties) from the exact kernel through export_step_ap242: the export_step tool and GET /export/step.
+ * @invariant every instance-array member is written (up to 10,000; over that EXPORT_ARRAY_BUDGET), names and colours kept
+ * @failure no exact kernel / no solids / export gate → { error } carrying the kernel command's summary (and its code); a failed save throws
  */
 export async function exportStepFile(
   getDoc: () => CadDocument,
-  port: CadExchangePort | null,
-  options: { name?: string; language?: unknown; save?: boolean; confirmExportControlled?: unknown; context?: ExecutionContext },
-): Promise<StepFile | { error: string }> {
-  if (port === null) return exportStepExact(getDoc, options.name, options.confirmExportControlled, options.context);
-  const language = pythonLanguage(options.language);
-  if (language === null) return { error: 'export_step: language must be "cadquery" or "build123d".' };
-  const code = execute(
-    getDoc(),
-    'export_code',
-    {
-      language,
-      name: options.name ?? 'model',
-      ...(options.confirmExportControlled !== undefined ? { confirmExportControlled: options.confirmExportControlled } : {}),
-    },
-    options.context,
-  );
-  const codeData = code.data as
-    | { text: string; fileName: string; solidCount: number; source: string; omittedArrayMembers?: number }
+  files: ExchangeFilesPort | null,
+  options: { name?: string; save?: boolean; confirmExportControlled?: unknown; acceptUnverified?: unknown; context?: ExecutionContext },
+): Promise<StepFile | { error: string; unavailable: boolean }> {
+  const params = {
+    schema: 'ap214',
+    includeValidationProperties: false,
+    ...(options.confirmExportControlled !== undefined ? { confirmExportControlled: options.confirmExportControlled } : {}),
+    ...(options.acceptUnverified !== undefined ? { acceptUnverified: options.acceptUnverified } : {}),
+  };
+  const exact = execute(getDoc(), 'export_step_ap242', params, options.context);
+  const data = exact.data as
+    | { step?: string; solidCount?: number; sheetCount?: number; skipped?: readonly string[]; faceted?: readonly string[] }
     | undefined;
-  if (codeData === undefined) return { error: `export_step: ${code.summary}` };
-  // the code leaves out the members of arrays over its limit: a STEP from it would silently miss them, so the exact kernel writes every member (or refuses with EXPORT_ARRAY_BUDGET)
-  const omitted = codeData.omittedArrayMembers ?? 0;
-  if (omitted > 0) {
-    const exact = exportStepExact(getDoc, options.name, options.confirmExportControlled, options.context);
-    if ('error' in exact)
-      return {
-        error: `export_step: ${exact.kernelSummary ?? exact.error} (the ${language} code leaves out ${omitted} instance-array member(s))`,
-      };
-    return withSavedExact(
-      exact,
-      port,
-      options.save,
-      `The ${language} code leaves out ${omitted} instance-array member(s) (over its limit), so the exact OCC kernel wrote this STEP with every member`,
-    );
+  if (data?.step === undefined) {
+    // without a kernel execute refuses before the command's own export gate ran: unconfirmed controlled content is still refused as such
+    // (TR-MAT-51); a given confirmation is never verified here, so no one-time signature is spent on an export that cannot happen
+    const unconfirmed = options.confirmExportControlled === undefined || options.confirmExportControlled === false;
+    const gated =
+      exact.error?.code === 'CMD_KERNEL_UNAVAILABLE' && unconfirmed
+        ? exportRefusal(getDoc(), 'export_step', 'step', undefined, options.context)
+        : null;
+    if (gated !== null) return { error: gated.summary, unavailable: false };
+    // no kernel or a kernel with no STEP writer: the host has no exact kernel, not a bad model
+    const unavailable = exact.error !== undefined && UNAVAILABLE_CODES.has(exact.error.code);
+    return { error: `export_step: ${exact.summary.replace(/^export_step_ap242: /, '')}`, unavailable };
   }
-  if (codeData.solidCount === 0) return { error: 'export_step: the model has no 3D solids to export.' };
-  // CadQuery's STEP writer double-encodes non-ASCII names: the script carries ASCII placeholders, the STEP gets the real names back.
-  const ascii = withAsciiStepNames(codeData.text);
-  let run: Awaited<ReturnType<CadExchangePort['runProgram']>>;
-  try {
-    run = await port.runProgram({ language, source: ascii.source, step: true });
-  } catch (error) {
-    // a sweep / loft the code could not build (the script's last line is "ValueError: SWG_CODEGEN_UNSUPPORTED: ..."): the native kernel still has its exact faces
-    const failure = lastLine(error instanceof Error ? error.message : String(error));
-    if (!/(^|\s)ValueError: SWG_CODEGEN_UNSUPPORTED: /.test(failure)) throw error;
-    const exact = exportStepExact(getDoc, options.name, options.confirmExportControlled, options.context);
-    if ('error' in exact) return { error: `${exact.error} (the ${language} code failed first: ${failure})` };
-    return withSavedExact(
-      exact,
-      port,
-      options.save,
-      `The ${language} code could not build a sweep or loft (SWG_CODEGEN_UNSUPPORTED), so the exact OCC kernel wrote this STEP`,
-    );
-  }
-  if (run.stepBase64 === undefined) return { error: 'export_step: the Python bridge returned no STEP data.' };
-  const stepBase64 =
-    ascii.placeholders.names.size === 0 ? run.stepBase64 : btoa(restoreStepNames(atob(run.stepBase64), ascii.placeholders));
-  // export_code already sanitised the base name; only the extension changes.
-  const fileName = codeData.fileName.replace(/\.[^.]+$/, '.step');
-  const savedTo =
-    options.save !== false && port.writeExchangeFile !== undefined ? await port.writeExchangeFile(fileName, stepBase64) : undefined;
-  const bytes = Math.floor((stepBase64.length * 3) / 4);
+  const fileName = `${safeFileName(options.name, 'model')}.step`;
+  const stepBase64 = textToBase64(data.step);
+  const bytes = Math.floor((stepBase64.length * 3) / 4) - (stepBase64.endsWith('==') ? 2 : stepBase64.endsWith('=') ? 1 : 0);
+  const savedTo = options.save !== false && files !== null ? await files.writeExchangeFile(fileName, stepBase64) : undefined;
+  const sheetCount = data.sheetCount ?? 0;
+  const skipped = data.skipped ?? [];
+  const faceted = data.faceted ?? [];
   const summary =
-    `export_step: ${codeData.solidCount} solid(s) from ${codeData.source} → ${fileName} ` +
-    `(${bytes} bytes, exact B-rep via ${language})` +
+    `export_step: ${data.solidCount ?? 0} solid(s)${sheetCount > 0 ? ` and ${sheetCount} sheet(s)` : ''} → ${fileName} (${bytes} bytes, exact B-rep via the OCC kernel)` +
+    (faceted.length > 0 ? `; ${faceted.length} ply solid(s) written from triangles: ${faceted.join(', ')}` : '') +
+    (skipped.length > 0 ? `; skipped ${skipped.join(', ')}` : '') +
     (savedTo !== undefined ? `; saved to ${savedTo}.` : '; returned as data.stepBase64.');
-  return { stepBase64, fileName, bytes, summary, ...(savedTo !== undefined ? { savedTo } : {}) };
+  return { stepBase64, fileName, bytes, sheetCount, skipped, faceted, summary, ...(savedTo !== undefined ? { savedTo } : {}) };
 }
 
-async function exportStep(deps: ExchangeDeps, port: CadExchangePort | null, args: Record<string, unknown>): Promise<ShapedToolResult> {
+async function exportStep(deps: ExchangeDeps, args: Record<string, unknown>): Promise<ShapedToolResult> {
   const name = nonEmptyString(args['name']);
-  const file = await exportStepFile(deps.getDoc, port, {
-    language: args.language,
+  const file = await exportStepFile(deps.getDoc, deps.files ?? null, {
     save: args.save !== false,
     ...(deps.context !== undefined ? { context: deps.context() } : {}),
     ...(args['confirmExportControlled'] !== undefined ? { confirmExportControlled: args['confirmExportControlled'] } : {}),
+    ...(args['acceptUnverified'] !== undefined ? { acceptUnverified: args['acceptUnverified'] } : {}),
     ...(name !== undefined ? { name } : {}),
   });
   if ('error' in file) return failure(file.error);
   const { stepBase64, summary, ...meta } = file;
-  const data = { format: 'step', language: pythonLanguage(args.language), ...meta };
+  const data = { format: 'step', ...meta };
   // The base64 payload travels only in structuredContent, never in the text an agent reads.
   const shaped = shapeToolCallContent({ summary, affected: [], isError: false, data });
   return { ...shaped, structuredContent: { ...data, stepBase64 } };
@@ -350,11 +290,42 @@ function importOutcome(summary: string, result: ExchangeCommandResult): ShapedTo
   return shapeToolCallContent({ summary, affected: result.affected, isError: result.isError || result.affected.length === 0 });
 }
 
-async function importStep(deps: ExchangeDeps, port: CadExchangePort, args: Record<string, unknown>): Promise<ShapedToolResult> {
-  const stepBase64 = await readInput(port, nonEmptyString(args['stepBase64']), nonEmptyString(args['path']), 'base64');
-  const { bodies } = await port.importStep(stepBase64);
-  const result = deps.applyCommand('import_mesh', { bodies });
-  return importOutcome(`import_step: ${result.summary}`, result);
+/**
+ * import_step: the exact kernel meshes the file (tessellate_step, read-only) and import_mesh lands the bodies, so the recorded step needs no kernel to replay.
+ * @failure no exact kernel / unreadable file / no solid → isError with tessellate_step's coded summary, document unchanged
+ */
+async function importStep(deps: ExchangeDeps, args: Record<string, unknown>): Promise<ShapedToolResult> {
+  const stepBase64 = await readInput(deps.files, nonEmptyString(args['stepBase64']), nonEmptyString(args['path']), 'base64');
+  const chordTolerance = args['chordTolerance'];
+  const read = execute(
+    deps.getDoc(),
+    'tessellate_step',
+    { stepBase64, ...(chordTolerance !== undefined ? { chordTolerance } : {}) },
+    deps.context?.(),
+  );
+  const data = read.data as
+    | { bodies: Array<{ solid: number } & Record<string, unknown>>; invalid: number[]; sheets: number[]; untessellated: number[] }
+    | undefined;
+  if (data === undefined)
+    return shapeToolCallContent({
+      summary: `import_step: ${read.summary.replace(/^tessellate_step: /, '')}`,
+      affected: [],
+      isError: true,
+      ...(read.error !== undefined ? { error: read.error } : {}),
+    });
+  // `solid` numbers the read's solids for the notes below; import_mesh gets plain bodies
+  const result = deps.applyCommand('import_mesh', { bodies: data.bodies.map(({ solid: _solid, ...body }) => body) });
+  const meshesOf = (solids: readonly number[]): string[] =>
+    result.affected.length !== data.bodies.length
+      ? []
+      : result.affected.filter((_, index) => solids.includes(data.bodies[index]?.solid ?? 0));
+  const invalid = meshesOf(data.invalid);
+  const sheets = meshesOf(data.sheets);
+  const notes =
+    (invalid.length > 0 ? ` Meshed as read (the solid fails BRepCheck after healing): ${invalid.join(', ')}.` : '') +
+    (sheets.length > 0 ? ` Sheet meshes (open shells / loose faces, no volume): ${sheets.join(', ')}.` : '') +
+    (data.untessellated.length > 0 ? ` ${data.untessellated.length} solid(s) of the file could not be meshed and were left out.` : '');
+  return importOutcome(`import_step: ${result.summary}${notes}`, result);
 }
 
 const DWG_COMMAND_PARAMS = {
@@ -400,8 +371,8 @@ async function importCode(deps: ExchangeDeps, port: CadExchangePort, args: Recor
     return failure(`import_code: mode must be "replace" or "append" (got ${JSON.stringify(args.mode)}); nothing was changed.`);
   }
   const mode = args.mode === 'append' ? 'append' : 'replace';
-  const source = await readInput(port, nonEmptyString(args['code']), nonEmptyString(args['path']), 'utf8');
-  const run = await port.runProgram({ language, source, step: false });
+  const source = await readInput(deps.files, nonEmptyString(args['code']), nonEmptyString(args['path']), 'utf8');
+  const run = await port.runProgram({ language, source });
   const result = deps.applyCommand('apply_code_trace', { trace: run.trace, mode });
   const kind = run.traced
     ? 'parametric (feature history + parameters rebuilt)'
@@ -410,14 +381,15 @@ async function importCode(deps: ExchangeDeps, port: CadExchangePort, args: Recor
   return importOutcome(`import_code (${language}, ${kind}): ${result.summary}${log}`, result);
 }
 
-const EXCHANGE_HANDLERS = new Map([
+/** The exchange tools that need no Python: STEP runs on the exact kernel (LC2). */
+const NATIVE_HANDLERS = new Map([
+  ['export_step', exportStep],
   ['import_step', importStep],
-  ['import_code', importCode],
 ]);
 
 /**
  * Dispatch an exchange tool call; returns null for any other tool name.
- * @failure missing Python, disabled execution, script/bridge errors → isError result, document unchanged
+ * @failure no exact kernel (STEP), missing Python / disabled execution (import_code), script / file errors → isError result, document unchanged
  */
 export async function applyExchangeToolCall(toolName: string, rawArgs: unknown, deps: ExchangeDeps): Promise<ShapedToolResult | null> {
   const fea = await applyFeaToolCall(toolName, rawArgs, deps);
@@ -433,11 +405,12 @@ export async function applyExchangeToolCall(toolName: string, rawArgs: unknown, 
     }
   }
   const args = isRecord(rawArgs) ? rawArgs : {};
-  const handler = EXCHANGE_HANDLERS.get(toolName);
-  if (handler === undefined && toolName !== 'export_step') return null;
-  if (deps.port === null && handler !== undefined) return failure(`${toolName} ${NO_PYTHON}`);
+  const native = NATIVE_HANDLERS.get(toolName);
+  if (native === undefined && toolName !== 'import_code') return null;
   try {
-    return handler === undefined || deps.port === null ? await exportStep(deps, deps.port, args) : await handler(deps, deps.port, args);
+    if (native !== undefined) return await native(deps, args);
+    if (deps.port === null) return failure(`${toolName} ${NO_PYTHON}`);
+    return await importCode(deps, deps.port, args);
   } catch (error) {
     return failure(`${toolName} failed: ${errorMessage(error)}`);
   }

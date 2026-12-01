@@ -9,7 +9,7 @@
 import type { Vec3 } from '@core/model/vectors';
 import type { PipeLine, PipeRun, PipingModel, Slope } from '@aec/plant/types';
 import { sub3 } from '@lib/vec3';
-import { unitVector } from './legs';
+import { unitVector } from '../../systems/shared/linearRoute';
 import type { DerivedInline } from './deriveTypes';
 import { runPoints } from './model';
 

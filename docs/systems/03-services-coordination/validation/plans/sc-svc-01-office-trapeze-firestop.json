@@ -1,0 +1,113 @@
+{
+  "id": "SC-SVC-01",
+  "status": "UNBUILT - specification scenario; built steps run today, unbuilt steps are skipped by the runner until their milestone. Run with build_project onError \"continue\".",
+  "context": "office",
+  "region": "US",
+  "validates": [
+    "VC-SVC-01",
+    "VC-SVC-04",
+    "VC-SVC-15",
+    "VC-SVC-16"
+  ],
+  "description": "Office corridor ceiling: one P1000 trapeze (36 in) carrying two 300 lb pipes 9 in from each rod (13 366 psi, L/490, 3/8 in rods), ASCE 7-16 rooftop Fp 0.3694 g governing; the services cross a 2 h corridor wall: provisions requested, approved, firestops EI / F-rated, 1.5 h fire damper on the duct.",
+  "units": "mm",
+  "onError": "continue",
+  "unbuilt": [
+    "assign_firestop",
+    "attach_space",
+    "check_hazardous_areas",
+    "check_penetrations",
+    "check_spaces",
+    "check_supports",
+    "coordinates_in_frame",
+    "copy_objects_with_relationships",
+    "create_volume_drawings",
+    "define_alignment_frame",
+    "define_coordinate_system",
+    "define_map_conversion",
+    "define_ship_frames",
+    "define_space",
+    "define_view_style",
+    "define_work_package",
+    "egress_check",
+    "export_support_drawing",
+    "find_penetrations",
+    "generate_working_spaces",
+    "mirror_objects",
+    "object_relationships",
+    "parse_tag",
+    "place_supports",
+    "place_trapeze",
+    "refresh_drawings",
+    "request_provision",
+    "retag_objects",
+    "seismic_bracing",
+    "set_design_basis",
+    "set_provision_status",
+    "space_contents",
+    "support_bom",
+    "update_drawings",
+    "work_package_report"
+  ],
+  "actions": [
+    {
+      "command": "set_design_basis",
+      "params": {
+        "context": "office",
+        "region": "US",
+        "units": "SI",
+        "ruleSets": [
+          "supports",
+          "firestop"
+        ]
+      }
+    },
+    {
+      "command": "place_trapeze",
+      "params": {
+        "strut": "P1000",
+        "spanMm": 914.4,
+        "services": [
+          "<pipe A at 228.6>",
+          "<pipe B at 685.8>"
+        ]
+      }
+    },
+    {
+      "command": "check_supports",
+      "params": {}
+    },
+    {
+      "command": "seismic_bracing",
+      "params": {
+        "edition": "ASCE7-16",
+        "sds": 0.821,
+        "ip": 1.5,
+        "zOverH": 1.0,
+        "component": "piping_welded"
+      }
+    },
+    {
+      "command": "find_penetrations",
+      "params": {}
+    },
+    {
+      "command": "check_penetrations",
+      "params": {}
+    }
+  ],
+  "expected": [
+    {
+      "step": 2,
+      "path": "data.supports[0].stressPsi",
+      "value": 13366.3,
+      "abs": 0.5
+    },
+    {
+      "step": 3,
+      "path": "data.fpG",
+      "value": 0.3694,
+      "abs": 0.0001
+    }
+  ]
+}

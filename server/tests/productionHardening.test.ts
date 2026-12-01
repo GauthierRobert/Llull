@@ -46,16 +46,10 @@ describe('python queue cap', () => {
   it('createPythonExchangePort honours LLULL_PYTHON_QUEUE_MAX (busy -> BusyError)', async () => {
     process.env['LLULL_PYTHON_QUEUE_MAX'] = '1';
     const script = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'llull-busy-')), 'slow.py');
-    fs.writeFileSync(script, 'import time,sys\ntime.sleep(1.5)\nprint("{\\"ok\\": true, \\"bodies\\": []}")\n');
-    const port = createPythonExchangePort({
-      python: 'python3',
-      build123dPython: 'python3',
-      timeoutMs: 10_000,
-      bridgeScript: script,
-      exchangeDir: null,
-    });
+    fs.writeFileSync(script, 'import time,sys\ntime.sleep(1.5)\nprint("{\\"ok\\": true, \\"trace\\": {}, \\"traced\\": true}")\n');
+    const port = createPythonExchangePort({ python: 'python3', build123dPython: 'python3', timeoutMs: 10_000, bridgeScript: script });
     const calls = [1, 2, 3, 4].map(() =>
-      port.importStep('AA==').then(
+      port.runProgram({ language: 'cadquery', source: '' }).then(
         () => 'ok',
         (error: unknown) => error,
       ),

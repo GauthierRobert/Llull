@@ -99,6 +99,7 @@ describe('searchTools ranking regression table', () => {
     ['hydraulic', 'add_hydraulic_cylinder', ['size_hydraulic_cylinder']],
     ['pipe hydraulics', 'pipe_hydraulics', []],
     ['hydraulic cylinder', 'add_hydraulic_cylinder', ['size_hydraulic_cylinder']],
+    ['size a hydraulic cylinder', 'size_hydraulic_cylinder', ['add_hydraulic_cylinder']],
   ])('"%s" ranks %s first (and keeps %j in the top 3)', (query, first, alsoTop) => {
     const top = ranked(query);
     expect(top[0]).toBe(first);

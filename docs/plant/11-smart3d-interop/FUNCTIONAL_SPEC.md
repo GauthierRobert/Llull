@@ -1,6 +1,6 @@
 # Gap 11 S3D — Smart 3D interoperability: functional specification
 
-Gap id: **S3D** · Status: specification (no implementation) · Written 2026-11-30 · Companion:
+Gap id: **S3D** · Status: MVP built 2026-11-30 (S3D-M1 … M5, `export_sdnf` and the change set; as built: TECHNICAL_SPEC §13) · Written 2026-11-30 · Companion:
 [TECHNICAL_SPEC.md](TECHNICAL_SPEC.md) · Validation: [validation/README.md](validation/README.md) · Sources:
 [validation/sources.md](validation/sources.md) (`S-nn`) · Agent-first rules:
 [../../aerospace/AGENT_FIRST.md](../../aerospace/AGENT_FIRST.md) (`AF-nn`).

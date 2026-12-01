@@ -1,0 +1,133 @@
+{
+  "VC-ELC-01": {
+    "phaseNeutralDropV": 2.4749,
+    "percentOf230": 1.076,
+    "lineLineDropV": 4.2867,
+    "limitOtherPercent": 5,
+    "pass": true
+  },
+  "VC-ELC-02": {
+    "dropV": 8.64,
+    "percentOf230": 3.7565,
+    "lightingLimitPercent": 3,
+    "passLighting": false,
+    "passOther": true,
+    "code": "ELC_VOLTAGE_DROP"
+  },
+  "VC-ELC-03": {
+    "minimumMm2": 16.499,
+    "selectedMm2": 25,
+    "xlpeCase": {
+      "minimumMm2": 153.35,
+      "selectedMm2": 185
+    }
+  },
+  "VC-ELC-04": {
+    "zsMaxOhm": 1.3656,
+    "zsMaxWithoutCminOhm": 1.4375,
+    "disconnectionS": 0.4
+  },
+  "VC-ELC-05": {
+    "allowedIn2": 0.2132,
+    "conductors": 16,
+    "seventeenthFails": true,
+    "code": "ELC_CONDUIT_FILL"
+  },
+  "VC-ELC-06": {
+    "bendMultiplier": 1.73287,
+    "tensionTraceN": [
+      205.94,
+      356.87,
+      631.45,
+      1094.23,
+      1231.52
+    ],
+    "pullingTensionN": 1231.52,
+    "sidewallPressureBend2NPerM": 1823.7,
+    "sidewallLimitNPerM": 7300,
+    "pass": true,
+    "reverseTensionN": 1094.03
+  },
+  "VC-ELC-07": {
+    "cradledW": 1.33333,
+    "triangularW": 1.154701,
+    "jamRatio": 3.0,
+    "jamWarning": true,
+    "cradledBendMultiplier90": 2.08139,
+    "code": "ELC_JAM_RATIO"
+  },
+  "VC-ELC-08": {
+    "kcmil500CopperMaxLb": 4000.0,
+    "mm2_240CopperMaxN": 16800
+  },
+  "VC-ELC-09": {
+    "column1In2": 14.0,
+    "sumLargeDiametersIn": 5.25,
+    "remainingSmallIn2": 7.7
+  },
+  "VC-ELC-10": {
+    "itA": 100,
+    "ca": 0.91,
+    "cg": 0.7,
+    "izA": 63.7,
+    "ibA": 60,
+    "inA": 63,
+    "pass": true
+  },
+  "VC-ELC-11": {
+    "cableAreaMm2": 44.179,
+    "maxAt50": 339,
+    "designAt25": 169
+  },
+  "VC-ELC-12": {
+    "conduit20mmCables": 10,
+    "trunking50x50Cables": 82,
+    "note": "cable factors 43 and 12.6 are inputs (grade B); conduit / trunking factors 460 / 1037 grade A"
+  },
+  "VC-ELC-13": {
+    "bendsDeg": [
+      90,
+      90,
+      45,
+      45,
+      90
+    ],
+    "sumDeg": 360,
+    "pass": true,
+    "withOffsetDeg": 370,
+    "passWithOffset": false,
+    "code": "ELC_CONDUIT_BENDS"
+  },
+  "VC-ELC-14": {
+    "dropV": 7.902,
+    "percentOf120": 6.585,
+    "grade": "B (K constant)"
+  },
+  "VC-ELC-15": {
+    "separationMm": 30.0,
+    "formula": "A = S x P (EN 50174-2), S and P inputs",
+    "intrinsicallySafeMm": 50
+  },
+  "VC-ELC-16": {
+    "unshieldedOd30MinRadiusMm": 240,
+    "shieldedOd30MinRadiusMm": 360,
+    "trayBendRadiusMm": 300,
+    "shieldedFails": true,
+    "code": "ELC_BEND_RADIUS"
+  },
+  "VC-ELC-17": {
+    "loadClass": "12A",
+    "spanM": 3.6576,
+    "workingLoadNPerM": 729.7,
+    "trayLoadNPerM": 353.04,
+    "pass": true,
+    "note": "40 cables of 0.9 kg/m on one 12A tray at 3.6576 m span"
+  },
+  "VC-ELC-19": {
+    "routedLengthMm": 41500.0,
+    "allowanceMmEachEnd": 1500,
+    "scheduleLengthM": 44.5,
+    "edgesUsed": 2,
+    "drops": 2
+  }
+}
