@@ -188,6 +188,41 @@ describe('topology_solve of a mesh study with a fake runner', () => {
     expect(JSON.parse(runner.calls[0]?.files['job.json']?.toString() ?? '{}')).toMatchObject({ preconditioner: 'jacobi' });
   });
 
+  it('writes the symmetry planes and the extrusion axis into job.json', async () => {
+    const model = stored(meshStudyModel());
+    const set = execute(
+      model.doc,
+      'set_topology_settings',
+      { studyId: model.studyId, manufacturing: { symmetry: ['XZ', 'XY'], extrusion: { axis: 'z' } } },
+      { ...defaultContext(), feaArtifacts: store },
+    );
+    expect(set.rejected, set.summary).not.toBe(true);
+    const runner = fakeRunner();
+    await runTopologySolve(model.studyId, { timeoutS: 60 }, hostOf({ ...model, doc: set.document }), { store, runner });
+    const job = JSON.parse(runner.calls[0]?.files['job.json']?.toString() ?? '{}') as Record<string, unknown> & {
+      settings: Record<string, unknown>;
+    };
+    expect(job['symmetry']).toEqual(['XY', 'XZ']);
+    expect(job.settings['extrusion']).toBe('z');
+    const plain = fakeRunner();
+    await runTopologySolve(model.studyId, { timeoutS: 60 }, hostOf(model), { store, runner: plain });
+    const none = JSON.parse(plain.calls[0]?.files['job.json']?.toString() ?? '{}') as Record<string, unknown> & {
+      settings: Record<string, unknown>;
+    };
+    expect('symmetry' in none || 'extrusion' in none.settings).toBe(false);
+  });
+
+  it('keeps the native symmetry / extrusion refusal codes', async () => {
+    const model = stored(meshStudyModel());
+    for (const code of ['TOP_SYMMETRY_UNPAIRED', 'TOP_EXTRUSION_COLUMN_MIXED']) {
+      const result = await runTopologySolve(model.studyId, { timeoutS: 60 }, hostOf(model), {
+        store,
+        runner: fakeRunner({ fail: { code, message: `${code}: mesh is not symmetric` } }),
+      });
+      expect((result.data as { code: string }).code).toBe(code);
+    }
+  });
+
   it('writes the gravity of a load case and the density of the material into job.json', async () => {
     const model = stored(meshStudyModel({ load: 'gravity' }));
     const set = execute(

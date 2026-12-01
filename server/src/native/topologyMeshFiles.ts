@@ -55,6 +55,7 @@ export function topologyMeshFiles(
     material: { e0: job.material.youngsModulus, nu: job.material.poisson },
     ...(job.density === undefined ? {} : { density: job.density }),
     preconditioner: settings.solver === 'jacobi' ? 'jacobi' : 'amg',
+    ...(job.manufacturing.symmetry.length === 0 ? {} : { symmetry: job.manufacturing.symmetry }),
     volumeFraction: job.volumeFraction,
     objective:
       job.objective.kind === 'min_volume' ? { kind: 'minVolume', maxCompliance: job.objective.maxCompliance } : { kind: 'minCompliance' },
@@ -73,6 +74,7 @@ export function topologyMeshFiles(
       maxIterations: Math.max(1, settings.maxIterations - (start?.iterationsDone ?? 0)),
       filter: { kind: settings.filter.kind, radius: settings.filter.radius },
       optimizer: settings.optimizer,
+      ...(job.manufacturing.extrusion === undefined ? {} : { extrusion: job.manufacturing.extrusion }),
       ...(settings.projection === undefined ? {} : { projection: settings.projection }),
       ...(deadlineS === undefined ? {} : { deadlineS }),
       startIteration: start?.iterationsDone ?? 0,

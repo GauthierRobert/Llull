@@ -123,12 +123,6 @@ function discretizationError(study: Record<string, unknown>): string | null {
     return 'discretization must be { kind: "voxel", voxel } or { kind: "mesh", meshHash, depthLayers }';
   if (typeof depth !== 'number' || !Number.isInteger(depth) || depth < 1) return 'discretization.depthLayers must be an integer >= 1';
   if (study['dimension'] !== 3 || study['plane'] !== undefined) return 'a mesh study is 3D';
-  const manufacturing = study['manufacturing'];
-  if (
-    isRecord(manufacturing) &&
-    ((Array.isArray(manufacturing['symmetry']) && manufacturing['symmetry'].length > 0) || manufacturing['extrusion'] !== undefined)
-  )
-    return 'a mesh study takes no symmetry or extrusion (TOP_MANUFACTURING_UNSUPPORTED)';
   return null;
 }
 
