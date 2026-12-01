@@ -48,6 +48,12 @@ export interface ChamberStepInput {
   readonly leakM3sPerPa?: number;
   /** Relief valve of the chamber to tank: opens at `crackingPa` and passes `m3sPerPa` (p - crackingPa), m³/s per Pa; absent = no relief valve. */
   readonly relief?: { readonly crackingPa: number; readonly m3sPerPa: number };
+  /** Piston-seal leakage to the chamber on the other side of the piston: conductance m³/s per Pa and that chamber's pressure, Pa gauge (0 for tank); absent = none. */
+  readonly seal?: { readonly m3sPerPa: number; readonly otherPressurePa: number };
+  /** Check valve in series with the valve at the supply (no flow back to the supply): cracking pressure, Pa; absent = no check. */
+  readonly checkCrackingPa?: number;
+  /** Pump flow limit (fixed displacement, relief at the supply pressure), m³/s; absent = the supply delivers any flow. */
+  readonly pumpMaxM3s?: number;
 }
 
 export interface ChamberStep {
@@ -72,6 +78,12 @@ export interface ChamberStep {
   readonly reliefFlowM3s: number;
   /** Energy dissipated by the relief valve, q Q_relief dt >= 0, J (not part of `orificeLossJ`). */
   readonly reliefLossJ: number;
+  /** Mean flow into the chamber through the piston seal over the step, m³/s (negative = out). */
+  readonly sealFlowM3s: number;
+  /** Energy dissipated by the piston seal, Gs (pO - q)² dt >= 0, J (not part of `orificeLossJ`). */
+  readonly sealLossJ: number;
+  /** Energy of the surplus pump flow over the pump relief, J (>= 0; 0 without a pump limit or when the limit binds). */
+  readonly pumpReliefLossJ: number;
   readonly compressionJ: number;
   readonly workJ: number;
 }
@@ -81,56 +93,93 @@ function signedRoot(a: number, r: number): number {
   return r >= 0 ? (-a + Math.sqrt(a * a + 4 * r)) / 2 : -((-a + Math.sqrt(a * a - 4 * r)) / 2);
 }
 
-/** Flow out of the chamber to tank at pressure `pressure`, split into the leakage and the relief valve, m³/s. */
-function lossFlows(input: ChamberStepInput, pressure: number): { readonly leak: number; readonly relief: number } {
+/** Flows at chamber pressure `pressure`, m³/s: out to tank by the leakage and the relief valve, and in through the piston seal. */
+function lossFlows(input: ChamberStepInput, pressure: number): { readonly leak: number; readonly relief: number; readonly seal: number } {
   const leak = input.leakM3sPerPa === undefined ? 0 : input.leakM3sPerPa * pressure;
   const relief = input.relief === undefined ? 0 : input.relief.m3sPerPa * Math.max(0, pressure - input.relief.crackingPa);
-  return { leak, relief };
+  const seal = input.seal === undefined ? 0 : input.seal.m3sPerPa * (input.seal.otherPressurePa - pressure);
+  return { leak, relief, seal };
 }
 
-/** The closed-form midpoint solve of the step for the linear loss `g q - h` (leakage + an open relief valve). */
-function solveMidpoint(input: ChamberStepInput, g: number, h: number): { readonly u: number; readonly mid: number } {
+/** Bounds of the flow into the chamber: no back flow with a check valve, at most the pump flow. */
+interface FlowLimits {
+  readonly low: number;
+  readonly high: number;
+}
+
+interface Midpoint {
+  readonly mid: number;
+  readonly flow: number;
+  /** The pump limit binds: the flow is the pump's. */
+  readonly saturated: boolean;
+}
+
+/** The midpoint with the flow held at `flow` (a bound): linear, q = (2 p0 + k (flow - rate + h)) / (2 + k g). */
+function fixedFlowMidpoint(input: ChamberStepInput, g: number, h: number, flow: number, saturated: boolean): Midpoint {
+  const k = (input.bulkModulusPa * input.dt) / input.volumeM3;
+  const rate = input.volumeRateM3s + input.voidM3 / input.dt;
+  return { mid: (2 * input.pressurePa + k * (flow - rate + h)) / (2 + k * g), flow, saturated };
+}
+
+/** The closed-form midpoint solve of the step for the linear loss `g q - h` (leakage + an open relief valve + the seal), the flow kept inside `limits`. */
+function solveMidpoint(input: ChamberStepInput, g: number, h: number, limits: FlowLimits): Midpoint {
   const { pressurePa: p0, supplyPa, flowCoefficient, bulkModulusPa, volumeM3, volumeRateM3s, voidM3, dt } = input;
   const k = (bulkModulusPa * dt) / volumeM3;
-  if (g === 0 && h === 0) {
-    const u = signedRoot((k * flowCoefficient) / 2, supplyPa - p0 + (k * (volumeRateM3s + voidM3 / dt)) / 2);
-    return { u, mid: supplyPa - u * Math.abs(u) };
+  let u: number;
+  if (g === 0 && h === 0) u = signedRoot((k * flowCoefficient) / 2, supplyPa - p0 + (k * (volumeRateM3s + voidM3 / dt)) / 2);
+  else {
+    const divisor = 2 + k * g;
+    u = signedRoot(
+      (k * flowCoefficient) / divisor,
+      (2 * (supplyPa - p0) + k * g * supplyPa - k * h + k * (volumeRateM3s + voidM3 / dt)) / divisor,
+    );
   }
-  const divisor = 2 + k * g;
-  const u = signedRoot(
-    (k * flowCoefficient) / divisor,
-    (2 * (supplyPa - p0) + k * g * supplyPa - k * h + k * (volumeRateM3s + voidM3 / dt)) / divisor,
-  );
-  return { u, mid: supplyPa - u * Math.abs(u) };
+  const flow = flowCoefficient * u;
+  if (flow < limits.low) return fixedFlowMidpoint(input, g, h, limits.low, false);
+  if (flow > limits.high) return fixedFlowMidpoint(input, g, h, limits.high, true);
+  return { mid: supplyPa - u * Math.abs(u), flow, saturated: false };
 }
 
 /** The midpoint of the step: the unrelieved solve, or the relieved one when that lands above the cracking pressure (the loss is continuous and increasing, so one of them is the root). */
-function solveStep(input: ChamberStepInput, leak: number): { readonly u: number; readonly mid: number } {
-  const closed = solveMidpoint(input, leak, 0);
+function solveStep(input: ChamberStepInput, g: number, h: number, limits: FlowLimits): Midpoint {
+  const closed = solveMidpoint(input, g, h, limits);
   const relief = input.relief;
   if (relief === undefined || closed.mid <= relief.crackingPa) return closed;
-  return solveMidpoint(input, leak + relief.m3sPerPa, relief.m3sPerPa * relief.crackingPa);
+  return solveMidpoint(input, g + relief.m3sPerPa, h + relief.m3sPerPa * relief.crackingPa, limits);
 }
 
 export function stepChamber(input: ChamberStepInput): ChamberStep {
-  const { pressurePa: p0, supplyPa, flowCoefficient, bulkModulusPa, volumeM3, volumeRateM3s, voidM3, dt } = input;
-  const leak = input.leakM3sPerPa === undefined ? 0 : input.leakM3sPerPa;
-  const { u, mid: solvedMid } = solveStep(input, leak);
-  const solvedEnd = 2 * solvedMid - p0;
-  const cavitating = solvedEnd < 0;
-  if (!cavitating)
-    return finish(input, { pressurePa: solvedEnd, midPressurePa: solvedMid, flowM3s: flowCoefficient * u, cavitated: false, voidM3: 0 });
+  const { pressurePa: p0, flowCoefficient, bulkModulusPa, volumeM3, volumeRateM3s, voidM3, dt } = input;
+  const crack = input.checkCrackingPa === undefined ? 0 : input.checkCrackingPa;
+  // the orifice sees the supply minus the check's cracking drop (a back flow is stopped, never reversed)
+  const solving: ChamberStepInput = input.checkCrackingPa === undefined ? input : { ...input, supplyPa: input.supplyPa - crack };
+  const limits: FlowLimits = {
+    low: input.checkCrackingPa === undefined ? -Infinity : 0,
+    high: input.pumpMaxM3s === undefined ? Infinity : input.pumpMaxM3s,
+  };
+  const g = (input.leakM3sPerPa === undefined ? 0 : input.leakM3sPerPa) + (input.seal === undefined ? 0 : input.seal.m3sPerPa);
+  const h = input.seal === undefined ? 0 : input.seal.m3sPerPa * input.seal.otherPressurePa;
+  const solved = solveStep(solving, g, h, limits);
+  const solvedEnd = 2 * solved.mid - p0;
+  if (solvedEnd >= 0)
+    return finish(
+      input,
+      { pressurePa: solvedEnd, midPressurePa: solved.mid, flowM3s: solved.flow, cavitated: false, voidM3: 0 },
+      solved.saturated,
+      crack,
+    );
   const rate = volumeRateM3s + voidM3 / dt;
-  const flowAt = (mid: number): number => {
-    const drop = supplyPa - mid;
+  const rawAt = (mid: number): number => {
+    const drop = solving.supplyPa - mid;
     return flowCoefficient * Math.sign(drop) * Math.sqrt(Math.abs(drop));
   };
-  // mid solves f(mid) = mid (rate - Q(mid) + L(mid)) - V p0² / (2 beta dt) = 0 (pbar = p0 tau / 2 dt with tau V p0 / (beta (rate - Q + L(pbar))), L = leakage + relief flow): f is increasing where the fill is positive,
+  const flowAt = (mid: number): number => Math.min(limits.high, Math.max(limits.low, rawAt(mid)));
+  // mid solves f(mid) = mid (rate - Q(mid) + L(mid)) - V p0² / (2 beta dt) = 0 (pbar = p0 tau / 2 dt with tau V p0 / (beta (rate - Q + L(pbar))), L = leakage + relief - seal flow): f is increasing where the fill is positive,
   // f(0) < 0, so a fixed bisection on [0, p0 / 2] is exact and deterministic; f(p0 / 2) <= 0 means the pressure does not reach tank within the step (tau = dt, mid = p0 / 2)
   const target = (volumeM3 * p0 * p0) / (2 * bulkModulusPa * dt);
   const lost = (mid: number): number => {
     const flows = lossFlows(input, mid);
-    return flows.leak + flows.relief;
+    return flows.leak + flows.relief - flows.seal;
   };
   const f = (mid: number): number => mid * (rate - flowAt(mid) + lost(mid)) - target;
   let [low, high] = [0, p0 / 2];
@@ -144,30 +193,48 @@ export function stepChamber(input: ChamberStepInput): ChamberStep {
   const mid = p0 <= 0 || f(p0 / 2) <= 0 ? high : (low + high) / 2;
   const flowM3s = flowAt(mid);
   const open = voidM3 + volumeRateM3s * dt - flowM3s * dt + lost(mid) * dt - (volumeM3 * p0) / bulkModulusPa;
-  return finish(input, { pressurePa: 0, midPressurePa: mid, flowM3s, cavitated: true, voidM3: Math.max(0, open) });
+  return finish(
+    input,
+    { pressurePa: 0, midPressurePa: mid, flowM3s, cavitated: true, voidM3: Math.max(0, open) },
+    rawAt(mid) > limits.high,
+    crack,
+  );
 }
 
 type Solved = Pick<ChamberStep, 'pressurePa' | 'midPressurePa' | 'flowM3s' | 'cavitated' | 'voidM3'>;
 
 /** The step with its energy books: supply, orifice (+ cavity) loss, piston work and the compression work. */
-function finish(input: ChamberStepInput, solved: Solved): ChamberStep {
-  const { pressurePa: p0, supplyPa, volumeRateM3s, volumeM3, bulkModulusPa, dt } = input;
-  const supplyJ = supplyPa * solved.flowM3s * dt;
+function finish(input: ChamberStepInput, solved: Solved, saturated: boolean, crackingPa: number): ChamberStep {
+  const { pressurePa: p0, supplyPa, volumeRateM3s, volumeM3, bulkModulusPa, dt, flowCoefficient } = input;
+  const flow = solved.flowM3s;
+  // a binding pump limit runs the pump at the pressure that pushes Qmax through check + orifice; else it runs at the supply pressure delivering Qmax (surplus over its relief)
+  const pump = input.pumpMaxM3s;
+  const upstreamPa = saturated ? solved.midPressurePa + crackingPa + (flow / flowCoefficient) ** 2 : supplyPa;
+  const pumpFlow = pump === undefined ? flow : saturated ? flow : pump;
+  const valveSupplyJ = pump === undefined ? supplyPa * flow * dt : upstreamPa * pumpFlow * dt;
+  const pumpReliefLossJ = pump === undefined || saturated ? 0 : supplyPa * (pump - flow) * dt;
   const workJ = solved.midPressurePa * volumeRateM3s * dt;
   const compressionJ = (volumeM3 * (solved.pressurePa * solved.pressurePa - p0 * p0)) / (2 * bulkModulusPa);
-  const orificeJ = (supplyPa - solved.midPressurePa) * solved.flowM3s * dt;
+  const orificeJ = ((pump === undefined ? supplyPa : upstreamPa) - solved.midPressurePa) * flow * dt;
   const flows = lossFlows(input, solved.midPressurePa);
   const leakageLossJ = flows.leak * solved.midPressurePa * dt;
   const reliefLossJ = flows.relief * solved.midPressurePa * dt;
-  const cavityJ = supplyJ - orificeJ - workJ - compressionJ - leakageLossJ - reliefLossJ;
+  const sealPa = input.seal === undefined ? 0 : input.seal.otherPressurePa;
+  const sealSupplyJ = sealPa * flows.seal * dt;
+  const sealLossJ = flows.seal * (sealPa - solved.midPressurePa) * dt;
+  const supplyJ = input.seal === undefined ? valveSupplyJ : valveSupplyJ + sealSupplyJ;
+  const cavityJ = supplyJ - orificeJ - pumpReliefLossJ - workJ - compressionJ - leakageLossJ - reliefLossJ - sealLossJ;
   return {
     ...solved,
     leakFlowM3s: flows.leak,
     reliefFlowM3s: flows.relief,
+    sealFlowM3s: flows.seal,
     supplyJ,
-    orificeLossJ: orificeJ + cavityJ,
+    orificeLossJ: orificeJ + cavityJ + pumpReliefLossJ,
     leakageLossJ,
     reliefLossJ,
+    sealLossJ,
+    pumpReliefLossJ,
     workJ,
     compressionJ,
   };
