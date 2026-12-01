@@ -12,8 +12,10 @@
 import { elementAt } from '@lib/elementAt';
 import { maxOf } from '@lib/arrayExtrema';
 import {
+  createSteppedSession,
   type PhysicsEngine,
   type SimulationModel,
+  type SimulationState,
   type SimulationOptions,
   type SimulationTrace,
   transmissionLossLevel,
@@ -43,6 +45,8 @@ import { type StopInertiaStats, scheduledStops, stopsInReach } from './stopSched
 import { compileTree } from './tree';
 
 export const REFERENCE_ENGINE_NAME = 'llull reference engine 1 (Dormand-Prince 5(4), rtol 1e-9)';
+/** s: duration of a session's generator (never reached; its only sample is the start state). */
+const SESSION_DURATION_S = 1e6;
 const RTOL = 1e-9;
 const ATOL = 1e-12;
 
@@ -103,7 +107,16 @@ function schedule(env: Environment, q: ArrayLike<number>, servos: ServoState[]):
 const engagesPerStep = (env: Environment, contact: ContactSolution): boolean =>
   contact.mode.stops.some((on, i) => on && env.stops[i]?.perStep !== undefined);
 
-function runReference(model: SimulationModel, options: SimulationOptions): SimulationTrace {
+/**
+ * The whole run as a generator: it yields a reader of the current state after set-up and after every chunk of physics steps and returns the trace.
+ * `stepped` (a `PhysicsSession`) makes every chunk one physics step, so a caller can feed new inputs between steps; `simulate` with
+ * `sampleInterval` = `timestep` chunks the same way, which is why the two are bit-identical.
+ */
+function* runReference(
+  model: SimulationModel,
+  options: SimulationOptions,
+  stepped: boolean,
+): Generator<() => SimulationState, SimulationTrace, undefined> {
   const tree = compileTree(model);
   const env = createEnvironment(model, tree, compileLoops(model, tree));
   const n = tree.coordinates.length;
@@ -129,7 +142,8 @@ function runReference(model: SimulationModel, options: SimulationOptions): Simul
   // a model with held actuator forces or scheduled servos advances one physics step at a time; otherwise a whole sample interval at once
   const levelled = env.frictions.some((axis) => axis.dynamicIndex >= 0 || axis.losses.length > 0);
   const perStepStops = env.stops.some((stop) => stop.perStep !== undefined);
-  const chunkSteps = block !== undefined || model.servos.length > 0 || levelled ? 1 : wantReactions ? reactionChunk(stride) : stride;
+  const chunkSteps =
+    stepped || block !== undefined || model.servos.length > 0 || levelled ? 1 : wantReactions ? reactionChunk(stride) : stride;
   const dt = options.timestep;
   const limits = (physicsSteps: number): Pick<RunBudget, 'maxEvents' | 'maxSubsteps'> => ({
     maxEvents: 64 * physicsSteps + 64,
@@ -297,6 +311,8 @@ function runReference(model: SimulationModel, options: SimulationOptions): Simul
   };
   stopsNow = measureStops(0, dt);
   record(0, reactions.read(0, q, qd, controlsAt(0)(0)));
+  const readState = (time: number) => (): SimulationState => stateOf(env, time, q, qd, kinematics(tree, q, qd, zeros(n)));
+  yield readState(0);
   let previousVelocity = qd.slice();
   let trial = dt;
   /** Set when an unmeasured multi-step chunk engaged a per-step stop mid-chunk: the chunk is redone one measured step at a time. */
@@ -397,6 +413,7 @@ function runReference(model: SimulationModel, options: SimulationOptions): Simul
     const read = reactions.read(tEnd, q, qd, controls(tEnd));
     if (step + count >= steps || (step + count) % stride === 0) record(tEnd, read);
     step += count;
+    yield readState(step * dt);
   }
   return {
     ...trace,
@@ -411,5 +428,19 @@ function runReference(model: SimulationModel, options: SimulationOptions): Simul
 
 /** The reference engine: install it as `ctx.physicsReference` (composition roots only). */
 export function createReferencePhysics(): PhysicsEngine {
-  return { name: REFERENCE_ENGINE_NAME, simulate: runReference };
+  return {
+    name: REFERENCE_ENGINE_NAME,
+    simulate: (model, options) => {
+      const run = runReference(model, options, false);
+      for (;;) {
+        const step = run.next();
+        if (step.done === true) return step.value;
+      }
+    },
+    session: (model, timestep) =>
+      createSteppedSession(model, timestep, (stepped) =>
+        // a session never ends and records nothing past the start state
+        runReference(stepped, { duration: SESSION_DURATION_S, timestep, sampleInterval: SESSION_DURATION_S }, true),
+      ),
+  };
 }

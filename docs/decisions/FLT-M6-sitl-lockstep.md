@@ -21,8 +21,14 @@ and reuses the flight laws unchanged (`rotorOutput`, `bodyDragForce`, `prepareVe
 - The bridge physics and `run_flight` share the force laws but not the integrator; a vehicle differs only by integration error (RK4 at 1 kHz vs MuJoCo RK4).
 - Modelled since FLT-M6b: battery sag, wind, ground friction (see SITL.md). Not modelled: tilt servos (no tilting rotors in the vehicle model).
 
-## Planned: incremental engine port
+## As built: incremental engine port
 
-Add `PhysicsEngine.step`-style API (create a session from a `SimulationModel`, `advance(dt, inputs)`, read `SimulationState`) as a core change owned by
-the core lane, then replace `rigidBody.ts` by the engine session. `sitlSession.ts` keeps its wire and frame logic; only `advanceBy` changes.
-The PX4 lock-step bridge (FLT-M6c, MAVLink HIL over TCP) reuses the same session through `SitlSession.advance(dt, pwm)`.
+`PhysicsEngine.session?(model, timestep): PhysicsSession` (`@core/dynamics/physicsEngine`): `advance(durationS, inputs?)`, `state()`, `dispose()`. `inputs` (`SessionInputs`: `jointForces`, `bodyForces`, `bodyMoments`) are added to what
+`model.loads` returns at every step and held for the call; the duration must be a whole number of timesteps (1e-9 of a step); NaN / unknown ids / a bad step / a spent session throw a `PhysicsSessionError` with a code
+(`INPUT_NOT_FINITE`, `INPUT_UNKNOWN_ID`, `STEP_NOT_MULTIPLE`, `SESSION_DISPOSED`, `SESSION_FAILED`). Both engines turned their `simulate` loop into a generator that yields a state reader after every step;
+`simulate` drives it to the end, a session step by step (`createSteppedSession`), so N steps with constant inputs equal `simulate` bit for bit (tested on MuJoCo and the reference engine) and `dispose` runs the loop's `finally`
+(frees `mjModel` / `mjData`). The reference session steps one physics step per chunk (`simulate` with `sampleInterval = timestep` chunks the same way). The reference engine still refuses free bodies, so SITL's `engine` integrator is MuJoCo only.
+
+`sitlSession` gained `integrator: 'local_rk4' | 'engine'` (default `local_rk4`, output bit-identical to before) and `engine`; the vehicle is a free body, `rotorOutput` / drag forces and the ground (Coulomb plane contact expressed as per-step force
+inputs, since the engine port has no plane) are inputs. Engine vs local RK4 numbers and limits (constant frame length, held-wrench accuracy) are in `docs/aerospace/13-flight-dynamics/SITL.md`. The PX4 bridge uses it through `vehicle: { integrator, engine }`.
+`rigidBody.ts` stays as the default integrator (it is more accurate for a rotating thrust axis: four wrench evaluations per step against one).

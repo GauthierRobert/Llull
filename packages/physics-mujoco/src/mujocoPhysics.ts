@@ -4,6 +4,7 @@
  */
 
 import {
+  createSteppedSession,
   SimulationDivergedError,
   type PhysicsEngine,
   type SimulationModel,
@@ -34,7 +35,15 @@ function lookup(mujoco: MujocoModule, model: MjModel, type: number, name: string
   return index;
 }
 
-function runSimulation(mujoco: MujocoModule, model: SimulationModel, options: SimulationOptions): SimulationTrace {
+/**
+ * The whole run as a generator: it yields a reader of the current state after set-up and after every physics step (a `PhysicsSession` drives it
+ * step by step, `simulate` to the end) and returns the trace; closing it runs the `finally` that frees the MuJoCo model and data.
+ */
+function* runSimulation(
+  mujoco: MujocoModule,
+  model: SimulationModel,
+  options: SimulationOptions,
+): Generator<() => SimulationState, SimulationTrace, undefined> {
   const mjModel = mujoco.MjModel.from_xml_string(toMjcf(model, options.timestep));
   const data = new mujoco.MjData(mjModel);
   try {
@@ -226,6 +235,15 @@ function runSimulation(mujoco: MujocoModule, model: SimulationModel, options: Si
     // a reaction read is a full forward pass, so reading every step would double the cost of the run.
     const peakStride = Math.max(1, Math.ceil(stride / PEAK_RESOLUTION));
     record();
+    const readState = (): SimulationState => ({
+      time: data.time,
+      jointPosition: Object.fromEntries(
+        joints.map((joint) => [joint.id, (data.qpos[joint.qpos] ?? 0) - (initialPosition.get(joint.id) ?? 0)]),
+      ),
+      jointVelocity: Object.fromEntries(joints.map((joint) => [joint.id, data.qvel[joint.dof] ?? 0])),
+      ...(bodyReader === null ? {} : { bodies: bodyReader.current() }),
+    });
+    yield readState;
     let previousVelocity = joints.map((joint) => data.qvel[joint.dof] ?? 0);
     for (let step = 1; step <= steps; step++) {
       const applied = applyLoads(model, data, {
@@ -283,6 +301,7 @@ function runSimulation(mujoco: MujocoModule, model: SimulationModel, options: Si
         const read = readReactions();
         if (sampled) record(read);
       } else if (sampled) record();
+      yield readState;
     }
     return finishTrace(options, {
       trace,
@@ -410,6 +429,9 @@ function servoWork(
   return work;
 }
 
+/** s: duration of a session's generator (never reached; its only sample is the start state). */
+const SESSION_DURATION_S = 1e9;
+
 /** Reaction reads per sample interval when tracking peaks between samples. */
 const PEAK_RESOLUTION = 50;
 
@@ -502,5 +524,19 @@ function applyLoads(model: SimulationModel, data: MjData, context: LoadContext):
 export async function createMujocoPhysics(): Promise<PhysicsEngine> {
   const { default: loadMujoco } = (await import('@mujoco/mujoco')) as unknown as { default: () => Promise<MujocoModule> };
   const mujoco = await loadMujoco();
-  return { name: `MuJoCo ${mujoco.mj_versionString()}`, simulate: (model, options) => runSimulation(mujoco, model, options) };
+  return {
+    name: `MuJoCo ${mujoco.mj_versionString()}`,
+    simulate: (model, options) => {
+      const run = runSimulation(mujoco, model, options);
+      for (;;) {
+        const step = run.next();
+        if (step.done === true) return step.value;
+      }
+    },
+    session: (model, timestep) =>
+      createSteppedSession(model, timestep, (stepped) =>
+        // a session never ends and records nothing past the start state: one sample interval longer than any run
+        runSimulation(mujoco, stepped, { duration: SESSION_DURATION_S, timestep, sampleInterval: SESSION_DURATION_S }),
+      ),
+  };
 }

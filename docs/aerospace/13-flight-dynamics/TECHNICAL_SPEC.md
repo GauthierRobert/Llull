@@ -28,7 +28,7 @@ Specification 2026-11-02; FLT-M1 built 2026-11-07 (§13); FLT-M2 built 2026-11-0
   in MuJoCo. A Rust `llull-flight` crate is a later option only if profiling shows the TS callbacks dominate (C7: do not
   port a working part without cause).
 - **SITL bridge**: a server host transport (`server/src/flight/sitlBridge.ts`), localhost UDP / process spawn only,
-  never a command side effect (L6, AF-41 offline). The command `sitl_bridge` validates and reports (read-only; it records nothing until `record_flight_run` exists); the host runs it.
+  never a command side effect (L6, AF-41 offline). The command `sitl_bridge` validates and reports (read-only; it records nothing until `record_flight_run` exists); the host runs it. The vehicle is integrated by the bridge's RK4 (default) or by a stepped engine session (`--integrator engine`, `PhysicsEngine.session`; `SITL.md`).
 - Laws: commands pure (L1/L3), document = recipe (L8) — the vehicle, aero tables and scenarios are document data and
   regenerate with the design parameters.
 

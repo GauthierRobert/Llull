@@ -12,6 +12,7 @@ import { writeDocumentFile } from '../src/documentFile';
 import { parseArgv } from '../src/cli/argv';
 import { SitlUsageError, sitlCli } from '../src/cli/sitl';
 import { execute } from '@core/commands/registry';
+import { createMujocoPhysics } from '@physics-mujoco/mujocoPhysics';
 import { airframe, quadDrone } from '../../tests/unit/flight/flightFixture';
 
 function exchange(client: dgram.Socket, port: number, packet: Uint8Array): Promise<string> {
@@ -52,6 +53,47 @@ describe('startSitlBridge', () => {
     if ('error' in vehicle) throw new Error(vehicle.error);
     const bridge = await startSitlBridge(createSitlSession(vehicle), { port: 0, startTimeoutMs: 30 });
     expect((await bridge.done).stoppedBy).toBe('start-timeout');
+  });
+});
+
+describe('startSitlBridge with the engine integrator', () => {
+  it('answers ArduPilot frames from a stepped MuJoCo session, like the local RK4 at hover', async () => {
+    const vehicle = compileSitlVehicle(quadDrone(), { maxRpm: 8000 }, null);
+    if ('error' in vehicle) throw new Error(vehicle.error);
+    const engine = await createMujocoPhysics();
+    const session = createSitlSession(vehicle, { groundAltitudeM: null, integrator: 'engine', engine });
+    const bridge = await startSitlBridge(session, { port: 0, maxFrames: 20, startTimeoutMs: 5000 });
+    const client = dgram.createSocket('udp4');
+    const pwm = hoverPwm(vehicle) ?? [];
+    let last = '';
+    for (let i = 0; i < 20; i++) last = await exchange(client, bridge.port, encodeServoPacket({ frameRate: 400, frameCount: i, pwm }));
+    client.close();
+    const reply = JSON.parse(last) as { timestamp: number; position: number[]; imu: { accel_body: number[] } };
+    expect(reply.timestamp).toBeCloseTo(0.05, 9);
+    const local = createSitlSession(vehicle, { groundAltitudeM: null });
+    const wirePwm = pwm.map(Math.round); // the servo packet carries whole microseconds
+    let expected = local.advance(0.0025, wirePwm);
+    for (let i = 1; i < 20; i++) expected = local.advance(0.0025, wirePwm);
+    expect(Math.abs((reply.position[2] ?? 1) - (expected.position[2] ?? 0))).toBeLessThan(1e-9);
+    expect(reply.imu.accel_body[2]).toBeCloseTo(-9.80665, 1);
+    expect(await bridge.done).toMatchObject({ frames: 20, stoppedBy: 'max-frames' });
+    session.dispose();
+  });
+
+  it('the CLI flag --integrator engine runs the bridge, and a bad value is a usage error', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'llull-sitl-engine-'));
+    const file = path.join(dir, 'quad.llull.json');
+    writeDocumentFile(file, quadDrone());
+    const out: string[] = [];
+    const io = { stdout: (t: string) => out.push(t), stderr: (t: string) => out.push(t) };
+    const args = ['sitl', 'ardupilot', '--max-rpm=8000', '--start-s=0.05', '--port=0', '--integrator=engine'];
+    expect(await sitlCli(parseArgv(args), file, io)).toBe(0);
+    await expect(sitlCli(parseArgv(['sitl', 'ardupilot', '--max-rpm=8000', '--integrator=euler']), file, io)).rejects.toBeInstanceOf(
+      SitlUsageError,
+    );
+    expect(
+      await sitlCli(parseArgv(['sitl', 'ardupilot', '--max-rpm=8000', '--start-s=0.05', '--port=0', '--integrator=local_rk4']), file, io),
+    ).toBe(0);
   });
 });
 

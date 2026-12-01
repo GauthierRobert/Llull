@@ -5,6 +5,7 @@
  * attitude in NED / FRD. Deterministic (seeded turbulence) and socket-free.
  */
 
+import type { PhysicsEngine } from '@core/dynamics/physicsEngine';
 import type { Vec3 } from '@core/model/vectors';
 import { add3, dot3, scale3 } from '@lib/vec3';
 import { rotateInverse } from '../frames';
@@ -20,6 +21,7 @@ import {
   resolveContact,
   type GroundSlope,
 } from './groundContact';
+import { createEngineBody, engineContact, type EngineBody } from './sitlEngineBody';
 import { type BodyState, kinematicsOf, stepBody, type Wrench } from './rigidBody';
 import { encodeJsonState, parseServoPacket, type JsonState } from './ardupilotWire';
 import { bodyToFrd, eulerFromNedQuaternion, nedFrame } from './sitlFrames';
@@ -45,6 +47,13 @@ export interface SitlSessionOptions {
   readonly motorTimeConstantS?: number;
   /** s: largest physics substep inside a frame. Default 0.001. */
   readonly maxSubstepS?: number;
+  /**
+   * Who integrates the body. `local_rk4` (default): the bridge's own RK4 with four wrench evaluations per step. `engine`: a free body in a
+   * stepped session of `engine` (the wrench of the flight laws and the ground contact are held per physics step); the frame length must stay constant.
+   */
+  readonly integrator?: 'local_rk4' | 'engine';
+  /** Physics engine of the `engine` integrator (`session` support required); ignored by `local_rk4`. */
+  readonly engine?: PhysicsEngine;
 }
 
 export interface SitlSession {
@@ -58,6 +67,8 @@ export interface SitlSession {
   snapshot(): JsonState;
   /** Back to the start pose, time 0, full battery. */
   restart(): void;
+  /** Free the engine session of the `engine` integrator (nothing to free for `local_rk4`); the session starts a new one if stepped again. */
+  dispose(): void;
 }
 
 const initialState = (vehicle: SitlVehicle): BodyState => ({
@@ -68,6 +79,9 @@ const initialState = (vehicle: SitlVehicle): BodyState => ({
 });
 
 export function createSitlSession(vehicle: SitlVehicle, options: SitlSessionOptions = {}): SitlSession {
+  const makeSession = options.integrator === 'engine' ? options.engine?.session?.bind(options.engine) : undefined;
+  if (options.integrator === 'engine' && makeSession === undefined)
+    throw new Error("integrator 'engine' needs a physics engine with stepped sessions (options.engine)");
   const attitudeKind = options.attitude ?? 'euler';
   const ground = options.groundAltitudeM === undefined ? vehicle.start[2] : options.groundAltitudeM;
   const plane = ground === null ? null : groundPlane(vehicle.start, ground, options.groundSlope);
@@ -88,6 +102,9 @@ export function createSitlSession(vehicle: SitlVehicle, options: SitlSessionOpti
   let lastReply = '';
   let specific: Vec3 = scale3(vehicle.gravity, -1);
   let air: Vec3 = [0, 0, 0];
+  let engineBody: { readonly body: EngineBody; readonly stepS: number } | null = null;
+  /** Set once the engine session failed or was disposed: every later frame is refused with it (until `restart` clears a failure). */
+  let engineRefusal: { readonly message: string; readonly final: boolean } | null = null;
 
   const torqueOf =
     (at: BodyState) =>
@@ -133,22 +150,65 @@ export function createSitlSession(vehicle: SitlVehicle, options: SitlSessionOpti
         : scale3(wrenchAt(state, speeds).force, 1 / vehicle.massKg);
   }
 
-  function advanceBy(dt: number, pwm: readonly number[]): void {
+  /** The engine body for steps of `h` s (created at the first step), or why it cannot be had. */
+  function engineFor(h: number): EngineBody | string {
+    if (engineBody !== null)
+      return Math.abs(engineBody.stepS - h) <= 1e-12 * h
+        ? engineBody.body
+        : `the frame length changed (${engineBody.stepS} s -> ${h} s): the engine integrator needs a constant frame`;
+    if (makeSession === undefined) return 'no physics engine';
+    const made = createEngineBody(makeSession, vehicle, h);
+    engineBody = { body: made, stepS: h };
+    return made;
+  }
+
+  /** One physics step of `h` s in the engine session: flight wrench plus the ground contact, held for the step. */
+  function engineSubstep(body: EngineBody, h: number, speeds: readonly number[]): void {
+    const applied = wrenchAt(state, speeds);
+    const before = state;
+    const contact = plane === null ? null : engineContact(vehicle, plane, state, applied, friction, rolling, h);
+    body.step(h, contact === null ? applied : { force: add3(applied.force, contact.force), moment: add3(applied.moment, contact.moment) });
+    state = body.state();
+    // the accelerometer reads the acceleration minus gravity: what the support and the rotors gave, as in the local integrator
+    specific =
+      contact === null
+        ? scale3(wrenchAt(state, speeds).force, 1 / vehicle.massKg)
+        : add3(scale3(add3(state.velocity, scale3(before.velocity, -1)), 1 / h), scale3(vehicle.gravity, -1));
+  }
+
+  function advanceBy(dt: number, pwm: readonly number[]): string | null {
     const target = vehicle.rotors.map((_, i) => rpmOfPwm(pwm[i] ?? 0, vehicle.maxRpm[i] ?? 0));
     if (rpm.length === 0) rpm = target;
     const substeps = Math.max(1, Math.ceil(dt / maxSubstep - 1e-9));
     const h = dt / substeps;
     const blend = tau > 0 ? 1 - Math.exp(-h / tau) : 1;
+    if (engineRefusal !== null) return engineRefusal.message;
+    const engine = options.integrator === 'engine' ? engineFor(h) : null;
+    if (typeof engine === 'string') return engine;
     tilts.command(pwm);
+    try {
+      stepSubsteps(engine, substeps, h, blend, target);
+    } catch (error) {
+      if (engine === null) throw error;
+      // the engine session is lost mid-frame (rpm, tilts and the battery are half-advanced): the session refuses every later frame until `restart`
+      engineRefusal = { message: `the physics engine failed: ${error instanceof Error ? error.message : String(error)}`, final: false };
+      releaseEngine();
+      return engineRefusal.message;
+    }
+    time += dt;
+    return null;
+  }
+
+  function stepSubsteps(engine: EngineBody | null, substeps: number, h: number, blend: number, target: readonly number[]): void {
     for (let k = 0; k < substeps; k++) {
       tilts.step(h);
       air = windy ? wind(time + k * h) : air;
       rpm = rpm.map((value, i) => value + ((target[i] ?? 0) - value) * blend);
       const speeds = power.limit(rpm, torqueOf(state));
       power.step(speeds, torqueOf(state), time + k * h, h);
-      substep(h, speeds);
+      if (engine === null) substep(h, speeds);
+      else engineSubstep(engine, h, speeds);
     }
-    time += dt;
   }
 
   function stateOf(): JsonState {
@@ -168,7 +228,20 @@ export function createSitlSession(vehicle: SitlVehicle, options: SitlSessionOpti
     };
   }
 
+  function releaseEngine(): void {
+    engineBody?.body.dispose();
+    engineBody = null;
+  }
+
+  /** Final for the `engine` integrator (a later frame is refused: the vehicle is not teleported to its start); nothing to do for `local_rk4`. */
+  function dispose(): void {
+    releaseEngine();
+    if (options.integrator === 'engine') engineRefusal = { message: 'the engine session was disposed', final: true };
+  }
+
   function restart(): void {
+    releaseEngine();
+    if (engineRefusal?.final !== true) engineRefusal = null;
     state = initialState(vehicle);
     rpm = [];
     tilts.reset();
@@ -179,18 +252,21 @@ export function createSitlSession(vehicle: SitlVehicle, options: SitlSessionOpti
 
   return {
     advance(dtS, pwm) {
-      advanceBy(dtS, pwm);
+      const refused = advanceBy(dtS, pwm);
+      if (refused !== null) throw new Error(refused);
       return stateOf();
     },
     snapshot: stateOf,
     tiltDeg: tilts.angles,
     restart,
+    dispose,
     handlePacket(packet) {
       const frame = parseServoPacket(packet);
       if ('error' in frame) return frame;
       if (frame.frameCount === lastCount) return { reply: lastReply, frameCount: frame.frameCount };
       if (frame.frameCount < lastCount) restart();
-      advanceBy(1 / frame.frameRate, frame.pwm);
+      const refused = advanceBy(1 / frame.frameRate, frame.pwm);
+      if (refused !== null) return { error: refused };
       lastCount = frame.frameCount;
       lastReply = encodeJsonState(stateOf());
       return { reply: lastReply, frameCount: frame.frameCount };

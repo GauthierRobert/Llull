@@ -11,6 +11,7 @@ import { startPx4Bridge } from '../src/flight/px4Bridge';
 import { writeDocumentFile } from '../src/documentFile';
 import { parseArgv } from '../src/cli/argv';
 import { sitlCli } from '../src/cli/sitl';
+import { createMujocoPhysics } from '@physics-mujoco/mujocoPhysics';
 import { quadDrone } from '../../tests/unit/flight/flightFixture';
 
 function vehicle(): SitlVehicle {
@@ -85,6 +86,37 @@ describe('startPx4Bridge', () => {
     await expect(startPx4Bridge(createPx4Session(vehicle()), { port: bridge.port })).rejects.toThrow(/EADDRINUSE/);
     bridge.close();
     expect((await bridge.done).stoppedBy).toBe('closed');
+  });
+});
+
+describe('startPx4Bridge with the engine integrator', () => {
+  it('keeps the lock-step (4 ms apart) with the vehicle in a MuJoCo session, and frees it at the end', async () => {
+    const engine = await createMujocoPhysics();
+    const session = createPx4Session(vehicle(), { vehicle: { integrator: 'engine', engine, groundAltitudeM: null } });
+    const bridge = await startPx4Bridge(session, { port: 0, maxSteps: 5, startTimeoutMs: 5000, idleTimeoutMs: 5000 });
+    const times = await fakePx4(bridge.port, 5);
+    expect(times.slice(-6).map((t, _i, all) => t - (all[0] ?? 0))).toEqual([0, 4000, 8000, 12000, 16000, 20000]);
+    expect(await bridge.done).toMatchObject({ steps: 5, connections: 1, stoppedBy: 'max-steps' });
+    session.dispose();
+    session.dispose();
+  });
+});
+
+describe('startPx4Bridge with a failing physics engine', () => {
+  it('ends the run with the error instead of crashing', async () => {
+    const real = createPx4Session(vehicle());
+    const failing = {
+      ...real,
+      handleBytes: () => {
+        throw new Error('engine blew up');
+      },
+    };
+    const bridge = await startPx4Bridge(failing, { port: 0, startTimeoutMs: 5000, idleTimeoutMs: 5000 });
+    const client = net.connect(bridge.port, '127.0.0.1');
+    await new Promise<void>((resolve) => client.once('data', () => resolve()));
+    client.write(controls(1));
+    expect(await bridge.done).toMatchObject({ stoppedBy: 'closed', lastError: 'engine blew up' });
+    client.destroy();
   });
 });
 

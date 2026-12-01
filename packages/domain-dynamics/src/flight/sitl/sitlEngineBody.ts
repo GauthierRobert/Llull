@@ -1,0 +1,118 @@
+/**
+ * The SITL vehicle as one free body of a physics-engine session (`integrator: 'engine'`): the engine integrates position, attitude and rates,
+ * the flight laws and the ground are applied as a world force and moment held for each physics step (what `rigidBody.stepBody` does with four
+ * evaluations of the wrench). Ground contact is expressed as per-step inputs too (`engineContact`): the engine has no plane to rest on here.
+ */
+
+import type { PhysicsEngine, PhysicsSession, SimulationModel } from '@core/dynamics/physicsEngine';
+import type { Quaternion, Vec3 } from '@core/model/vectors';
+import { add3, dot3, scale3, sub3 } from '@lib/vec3';
+import { rotate, rotateInverse } from '../frames';
+import { heightAbove, type GroundPlane } from './groundContact';
+import type { BodyState, Wrench } from './rigidBody';
+import type { SitlVehicle } from './sitlVehicle';
+
+/** Share of a penetration the contact removes per step (Baumgarte), capped at g h so a landing does not rebound: the rest of an impact overshoot leaves over the next few steps, without a bounce. */
+const PENETRATION_RECOVERY = 0.2;
+
+export interface EngineBody {
+  /** Advance one physics step of `h` s (the session's timestep) under `wrench`. */
+  step(h: number, wrench: Wrench): void;
+  state(): BodyState;
+  dispose(): void;
+}
+
+const NO_LOADS: SimulationModel['loads'] = () => ({ jointForces: {}, bodyForces: {}, bodyMoments: {} });
+
+function modelOf(vehicle: SitlVehicle): SimulationModel {
+  const i = vehicle.inertia;
+  return {
+    gravity: vehicle.gravity,
+    bodies: [
+      {
+        id: vehicle.bodyId,
+        parentId: null,
+        mass: vehicle.massKg,
+        centerOfMass: vehicle.start,
+        inertia: [i[0][0], i[1][1], i[2][2], i[0][1], i[0][2], i[1][2]],
+        joint: null,
+        fixed: false,
+        initialTwist: { linear: vehicle.initialVelocity, angular: vehicle.initialAngularVelocity },
+      },
+    ],
+    transmissions: [],
+    loops: [],
+    solver: { integrator: 'rk4', loopTimeConstant: 0.02, loopImpedance: 0.9 },
+    servos: [],
+    loads: NO_LOADS,
+    bodyStates: [vehicle.bodyId],
+  };
+}
+
+/** The vehicle in a session made by `makeSession` (an engine's `session`) stepping at `timestep`. */
+export function createEngineBody(makeSession: NonNullable<PhysicsEngine['session']>, vehicle: SitlVehicle, timestep: number): EngineBody {
+  const session: PhysicsSession = makeSession(modelOf(vehicle), timestep);
+  const id = vehicle.bodyId;
+  return {
+    step(h, wrench) {
+      session.advance(h, { bodyForces: { [id]: wrench.force }, bodyMoments: { [id]: wrench.moment } });
+    },
+    state() {
+      const kinematics = session.state().bodies?.[id];
+      if (kinematics === undefined) throw new Error(`the physics session reported no state for body '${id}'`);
+      const orientation: Quaternion = kinematics.orientation;
+      return {
+        position: kinematics.position,
+        velocity: kinematics.linearVelocity,
+        orientation,
+        bodyRate: rotateInverse(orientation, kinematics.angularVelocity),
+      };
+    },
+    dispose: () => session.dispose(),
+  };
+}
+
+/** World moment of inertia times `rate` (body axes) = R (I rate), world axes. */
+const angularMomentum = (vehicle: SitlVehicle, orientation: Quaternion, rate: Vec3): Vec3 =>
+  rotate(orientation, [dot3(vehicle.inertia[0], rate), dot3(vehicle.inertia[1], rate), dot3(vehicle.inertia[2], rate)]);
+
+/**
+ * The force and moment that make the ground act on the vehicle for the step of `h` s that starts at `state` under `applied`, or null when the
+ * body will not reach the plane. The support force removes the normal velocity (and a penetration, `PENETRATION_RECOVERY` per step, at most g h of recovery speed) and never
+ * pulls; Coulomb friction stops the tangential slide within one step when it can (stick) and else decelerates it by (μ + C_rr) · support;
+ * a supported body also loses its angular rate and the rotor moment (it is held level on the plane, as the local integrator holds it).
+ */
+export function engineContact(
+  vehicle: SitlVehicle,
+  plane: GroundPlane,
+  state: BodyState,
+  applied: Wrench,
+  friction: number,
+  rolling: number,
+  h: number,
+): Wrench | null {
+  const n = plane.normal;
+  const free = add3(scale3(applied.force, 1 / vehicle.massKg), vehicle.gravity);
+  const height = heightAbove(plane, state.position);
+  const speed = dot3(state.velocity, n);
+  const freeNormal = dot3(free, n);
+  if (height + speed * h + 0.5 * freeNormal * h * h > 1e-9) return null;
+  // the recovery speed never exceeds what the support gives back in one step against gravity (g h), so a landing does not rebound
+  const target = Math.min(Math.max(0, (-PENETRATION_RECOVERY * height) / h), Math.max(0, -freeNormal) * h);
+  const support = Math.max(0, (target - speed) / h - freeNormal);
+  if (!(support > 0)) return null;
+  const slide = sub3(state.velocity, scale3(n, speed));
+  const pull = sub3(free, scale3(n, freeNormal));
+  const stop = scale3(add3(scale3(slide, 1 / h), pull), -1);
+  const stopSize = Math.hypot(stop[0], stop[1], stop[2]);
+  const grip = friction * support;
+  let tangential: Vec3 = [0, 0, 0];
+  if (stopSize <= grip) tangential = stop;
+  else if (stopSize > 0) {
+    const moving = Math.hypot(slide[0], slide[1], slide[2]) > 0;
+    tangential = scale3(stop, Math.min(stopSize, (friction + (moving ? rolling : 0)) * support) / stopSize);
+  }
+  const acceleration = add3(scale3(n, support), tangential);
+  const spin = angularMomentum(vehicle, state.orientation, state.bodyRate);
+  return { force: scale3(acceleration, vehicle.massKg), moment: sub3(scale3(spin, -1 / h), applied.moment) };
+}

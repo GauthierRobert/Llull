@@ -71,6 +71,12 @@ export function startPx4Bridge(session: Px4Session, options: Px4BridgeOptions): 
       clearInterval(freeRun);
       freeRun = undefined;
     };
+    /** A physics-engine failure ends the run with its message instead of crashing the process. */
+    const failed = (error: unknown): void => {
+      lastError = error instanceof Error ? error.message : String(error);
+      release();
+      stop('closed');
+    };
     socket.on('close', () => {
       release();
       sockets.delete(socket);
@@ -81,12 +87,22 @@ export function startPx4Bridge(session: Px4Session, options: Px4BridgeOptions): 
     for (const frame of session.start()) socket.write(frame);
     // PX4's clock moves only on HIL_SENSOR time: until its first controls, keep the sensors flowing on wall time
     freeRun = setInterval(() => {
-      for (const frame of session.freeRun()) socket.write(frame);
+      try {
+        for (const frame of session.freeRun()) socket.write(frame);
+      } catch (error) {
+        failed(error);
+      }
     }, options.freeRunIntervalMs ?? 4);
     arm(options.startTimeoutMs, 'start-timeout');
     socket.on('data', (chunk) => {
       if (stopped) return;
-      const result = session.handleBytes(chunk, options.maxSteps === undefined ? undefined : options.maxSteps - steps);
+      let result: ReturnType<typeof session.handleBytes>;
+      try {
+        result = session.handleBytes(chunk, options.maxSteps === undefined ? undefined : options.maxSteps - steps);
+      } catch (error) {
+        failed(error);
+        return;
+      }
       if (result.steps > 0) release();
       steps += result.steps;
       const last = options.maxSteps !== undefined && steps >= options.maxSteps;

@@ -427,11 +427,145 @@ export class SimulationDivergedError extends Error {
   }
 }
 
+/**
+ * What the caller applies to the model for the physics steps of one `PhysicsSession.advance`, added to what `model.loads` returns at every
+ * step (ids not in the model are refused by name; absent = none).
+ */
+interface SessionInputs {
+  /** N·m or N along joint ids. */
+  readonly jointForces?: Readonly<Record<string, number>>;
+  /** World force at body centres of mass, N. */
+  readonly bodyForces?: Readonly<Record<string, Vec3>>;
+  /** World moment about body centres of mass, N·m. */
+  readonly bodyMoments?: Readonly<Record<string, Vec3>>;
+}
+
+/**
+ * A model kept alive between calls: the engine state of `simulate` advanced a few steps at a time under per-call inputs (SITL lock-step).
+ * @invariant `advance` over N steps with constant inputs equals `simulate` over the same N steps bit for bit (inputs added to `model.loads`); for an engine that chunks `simulate` by sample interval (the reference engine) this holds against `simulate` with `sampleInterval` = `timestep`, or for models that already step singly
+ * @invariant the caller must `dispose`: an undisposed session keeps the engine's memory (MuJoCo model and data) alive
+ * @invariant `dispose` is idempotent; every other call after it, or after a divergence, throws a PhysicsSessionError
+ */
+export interface PhysicsSession {
+  /** Integrate `durationS` seconds: a whole number of the session timestep (|durationS - n · timestep| <= 1e-9 · timestep), n >= 1. The inputs are held for all n steps. */
+  advance(durationS: number, inputs?: SessionInputs): void;
+  /** State now (time since the session started, joint coordinates from the start pose, body kinematics for `model.bodyStates`). */
+  state(): SimulationState;
+  dispose(): void;
+}
+
+/** Why a session call was refused: `code` tells a bad input from a spent session, never the message text. */
+export class PhysicsSessionError extends Error {
+  constructor(
+    readonly code: 'INPUT_NOT_FINITE' | 'INPUT_UNKNOWN_ID' | 'STEP_NOT_MULTIPLE' | 'SESSION_DISPOSED' | 'SESSION_FAILED',
+    message: string,
+  ) {
+    super(`${code}: ${message}`);
+    this.name = 'PhysicsSessionError';
+  }
+}
+
 export interface PhysicsEngine {
   /** Engine name and version, reported with every result (e.g. "MuJoCo 4.0.0"). */
   readonly name: string;
   /** Deterministic: the same model and options give the same trace. Throws on a model the engine rejects. */
   simulate(model: SimulationModel, options: SimulationOptions): SimulationTrace;
+  /** A session of `model` stepping at `timestep` s (same physics as `simulate`); absent = the engine cannot be stepped. */
+  session?(model: SimulationModel, timestep: number): PhysicsSession;
+}
+
+/** The first problem of `inputs` against `model` (a non-finite number or an unknown id, named), or null. */
+function inputsProblem(model: SimulationModel, inputs: SessionInputs): PhysicsSessionError | null {
+  const bodies = new Set(model.bodies.map((body) => body.id));
+  const joints = new Set(model.bodies.flatMap((body) => (body.joint === null ? [] : [body.joint.id])));
+  const tables: [string, Readonly<Record<string, number | Vec3>> | undefined, Set<string>][] = [
+    ['jointForces', inputs.jointForces, joints],
+    ['bodyForces', inputs.bodyForces, bodies],
+    ['bodyMoments', inputs.bodyMoments, bodies],
+  ];
+  for (const [table, values, ids] of tables)
+    for (const [id, value] of Object.entries(values ?? {})) {
+      if (!ids.has(id))
+        return new PhysicsSessionError(
+          'INPUT_UNKNOWN_ID',
+          `${table} names '${id}', which is not a ${table === 'jointForces' ? 'joint' : 'body'} of the model`,
+        );
+      const numbers = typeof value === 'number' ? [value] : value;
+      if (!numbers.every(Number.isFinite)) return new PhysicsSessionError('INPUT_NOT_FINITE', `${table}['${id}'] is not finite`);
+    }
+  return null;
+}
+
+/** `model` with `inputs()` added to its loads (the base loads returned untouched while the inputs are empty, so a session stays bit-identical to `simulate`). */
+function withInputs(model: SimulationModel, inputs: () => SessionInputs): SimulationModel {
+  const add = (a: Vec3 | undefined, b: Vec3): Vec3 => (a === undefined ? b : [a[0] + b[0], a[1] + b[1], a[2] + b[2]]);
+  return {
+    ...model,
+    loads: (state) => {
+      const base = model.loads(state);
+      const held = inputs();
+      if (held.jointForces === undefined && held.bodyForces === undefined && held.bodyMoments === undefined) return base;
+      const jointForces = { ...base.jointForces };
+      for (const [id, force] of Object.entries(held.jointForces ?? {})) jointForces[id] = (jointForces[id] ?? 0) + force;
+      const bodyForces = { ...base.bodyForces };
+      for (const [id, force] of Object.entries(held.bodyForces ?? {})) bodyForces[id] = add(bodyForces[id], force);
+      const bodyMoments = { ...base.bodyMoments };
+      for (const [id, moment] of Object.entries(held.bodyMoments ?? {})) bodyMoments[id] = add(bodyMoments[id], moment);
+      return { jointForces, bodyForces, bodyMoments };
+    },
+  };
+}
+
+/**
+ * A session over an engine's step generator: `run(model)` is the engine's `simulate` loop as a generator that, after set-up and after every
+ * physics step, yields a reader of the current state (its `finally` frees the engine's memory when the session closes it).
+ */
+export function createSteppedSession(
+  model: SimulationModel,
+  timestep: number,
+  run: (model: SimulationModel) => Generator<() => SimulationState, unknown, undefined>,
+): PhysicsSession {
+  let held: SessionInputs = {};
+  const generator = run(withInputs(model, () => held));
+  const first = generator.next();
+  if (first.done === true) throw new PhysicsSessionError('SESSION_FAILED', 'the engine ended before the first state');
+  let read = first.value;
+  let spent: 'disposed' | 'failed' | null = null;
+  const live = (): void => {
+    if (spent !== null)
+      throw new PhysicsSessionError(spent === 'disposed' ? 'SESSION_DISPOSED' : 'SESSION_FAILED', `the physics session is ${spent}`);
+  };
+  return {
+    advance(durationS, inputs = {}) {
+      live();
+      const steps = Math.round(durationS / timestep);
+      if (!(steps >= 1) || !(Math.abs(durationS - steps * timestep) <= 1e-9 * timestep))
+        throw new PhysicsSessionError('STEP_NOT_MULTIPLE', `advance ${durationS} s is not a whole number of ${timestep} s steps`);
+      const problem = inputsProblem(model, inputs);
+      if (problem !== null) throw problem;
+      held = inputs;
+      try {
+        for (let i = 0; i < steps; i++) {
+          const next = generator.next();
+          if (next.done === true) throw new PhysicsSessionError('SESSION_FAILED', 'the engine ended its run');
+          read = next.value;
+        }
+      } catch (error) {
+        spent = 'failed';
+        generator.return(undefined);
+        throw error;
+      }
+    },
+    state() {
+      live();
+      return read();
+    },
+    dispose() {
+      if (spent === 'disposed') return;
+      spent = 'disposed';
+      generator.return(undefined);
+    },
+  };
 }
 
 let installed: PhysicsEngine | null = null;
