@@ -138,6 +138,9 @@ export function engineContact(
 /** Height (m) of the centre of mass above the engine plane under which the vehicle counts as resting on it (the soft contact sags micrometres; a landing is dynamic above this). */
 export const PLANE_REST_HEIGHT_M = 1e-4;
 
+/** Speed (m/s) along the plane normal under which, before and after a step, the vehicle counts as at rest on the plane: above the hop's normal speed (about 0.02 m/s at 28 µm) and far below a landing. */
+export const PLANE_REST_SPEED_MPS = 0.05;
+
 /**
  * The moment that holds the vehicle level on the engine plane for the step of `h` s that starts at `state` under `applied`, or null when it is
  * not resting on it (above `PLANE_REST_HEIGHT_M`, or its net force leaves the plane: a take-off is free to tilt). The engine's point contact gives

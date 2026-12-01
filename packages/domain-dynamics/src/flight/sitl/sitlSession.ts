@@ -22,7 +22,15 @@ import {
   type GroundPlane,
   type GroundSlope,
 } from './groundContact';
-import { createEngineBody, engineContact, engineGround, planeHoldMoment, PLANE_REST_HEIGHT_M, type EngineBody } from './sitlEngineBody';
+import {
+  createEngineBody,
+  engineContact,
+  engineGround,
+  planeHoldMoment,
+  PLANE_REST_HEIGHT_M,
+  PLANE_REST_SPEED_MPS,
+  type EngineBody,
+} from './sitlEngineBody';
 import { type BodyState, kinematicsOf, stepBody, type Wrench } from './rigidBody';
 import { encodeJsonState, parseServoPacket, type JsonState } from './ardupilotWire';
 import { bodyToFrd, eulerFromNedQuaternion, nedFrame } from './sitlFrames';
@@ -92,6 +100,8 @@ export function createSitlSession(vehicle: SitlVehicle, options: SitlSessionOpti
   const enginePlane = options.integrator === 'engine' && options.engineGroundContact === 'plane';
   if (enginePlane && (options.rollingResistance ?? DEFAULT_ROLLING_RESISTANCE) !== 0)
     throw new Error("engineGroundContact 'plane' has no rolling resistance (the engine's contact is Coulomb only): use 'inputs'");
+  if (enginePlane && options.groundAltitudeM === null)
+    throw new Error("engineGroundContact 'plane' needs a ground: groundAltitudeM is null (no ground)");
   const attitudeKind = options.attitude ?? 'euler';
   const ground = options.groundAltitudeM === undefined ? vehicle.start[2] : options.groundAltitudeM;
   const plane = ground === null ? null : groundPlane(vehicle.start, ground, options.groundSlope);
@@ -204,11 +214,13 @@ export function createSitlSession(vehicle: SitlVehicle, options: SitlSessionOpti
       specific = scale3(wrenchAt(state, speeds).force, 1 / vehicle.massKg);
       return;
     }
-    // resting on the plane the accelerometer reads what the support gave: along the plane the measured acceleration minus gravity (dv / h - g), along the normal -g
-    // (the vehicle does not accelerate into or off the plane; the engine's soft contact jitters its normal velocity by mm/s, which dv / h would read as tens of m/s2)
+    // the accelerometer reads the measured acceleration minus gravity (dv / h - g): an impact shows in full
     const n = ground.normal;
-    const along = add3(scale3(add3(state.velocity, scale3(before.velocity, -1)), 1 / h), scale3(vehicle.gravity, -1));
-    specific = add3(along, scale3(n, -dot3(along, n) - dot3(vehicle.gravity, n)));
+    const measured = add3(scale3(add3(state.velocity, scale3(before.velocity, -1)), 1 / h), scale3(vehicle.gravity, -1));
+    // at rest on the plane (normal speed under PLANE_REST_SPEED_MPS before and after the step) the vehicle does not accelerate along the normal: it reads -g there
+    // (the engine's soft contact jitters its normal velocity by mm/s, which dv / h would read as tens of m/s2)
+    const atRest = Math.abs(dot3(before.velocity, n)) < PLANE_REST_SPEED_MPS && Math.abs(dot3(state.velocity, n)) < PLANE_REST_SPEED_MPS;
+    specific = atRest ? add3(measured, scale3(n, -dot3(measured, n) - dot3(vehicle.gravity, n))) : measured;
   }
 
   function advanceBy(dt: number, pwm: readonly number[]): string | null {

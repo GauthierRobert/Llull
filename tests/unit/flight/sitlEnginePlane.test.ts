@@ -238,13 +238,22 @@ describe('SITL engine integrator on the engine plane', () => {
 
   it('lands from 0.2 m without a rebound and ends at rest on the plane, as the force-input ground does', () => {
     const session = createSitlSession(vehicle, { ...planeOptions, groundAltitudeM: vehicle.start[2] - 0.2 });
-    const heights = fly(session, () => stopped, 200).map((reply) => 0.2 - (reply.position[2] ?? 0));
+    const replies = fly(session, () => stopped, 200);
+    const heights = replies.map((reply) => 0.2 - (reply.position[2] ?? 0));
     const touch = heights.findIndex((height) => height <= 1e-3);
     expect(touch).toBeGreaterThan(0);
     expect(Math.max(...heights.slice(touch))).toBeLessThan(2e-3);
     expect(Math.abs(heights.at(-1) ?? 1)).toBeLessThan(1e-5);
+    // the impact is visible to the IMU (measured 300 m/s2 from 0.2 m, not clamped to -g), and the reading is back at -g once at rest
+    const peak = Math.max(...replies.map((reply) => Math.abs((reply.imu.accel_body[2] ?? 0) + GV)));
+    expect(peak).toBeGreaterThan(5 * GV);
+    expect(Math.abs((replies.at(-1)?.imu.accel_body[2] ?? 0) + GV)).toBeLessThan(1e-3);
     session.dispose();
   }, 120_000);
+
+  it('refuses the plane without a ground', () => {
+    expect(() => createSitlSession(vehicle, { ...planeOptions, groundAltitudeM: null })).toThrow(/needs a ground/);
+  });
 
   it('holds on a slope below the friction angle, slides above it, and takes off from the plane', () => {
     const slope = { angleDeg: 20, downhillDeg: 0 };
