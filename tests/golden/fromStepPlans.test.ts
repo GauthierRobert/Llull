@@ -105,9 +105,29 @@ describe('$fromStep keeps bound strings literal, golden', () => {
       description: 'test only: read-only query answering strings that look like plan instructions',
       annotations: { readOnly: true },
       params: z.object({}),
-      run: (doc) => ({ document: doc, summary: 'labels', affected: [], data: { labels: ['=1+1', '$first', '$x{i}'] } }),
+      run: (doc) => ({
+        document: doc,
+        summary: 'labels',
+        affected: [],
+        data: { labels: ['=1+1', '$first', '$x{i}'], shapes: [{ $fromStep: 'q', path: '' }, { $literal: 'kept' }] },
+      }),
     });
-    registerCommands('test:golden-labels', [labels as never]);
+    const store = defineCommand({
+      name: 'zz_golden_store',
+      description: 'test only: mutating command that keeps its object param as the name of a new layer',
+      params: z.object({ value: z.record(z.string(), z.unknown()).describe('any object') }),
+      run: (doc, { value }) => {
+        const id = `zz-${JSON.stringify(value)}`;
+        const layer = { id, name: JSON.stringify(value), visible: true, locked: false };
+        const layerOrder = doc.layerOrder.includes(id) ? doc.layerOrder : [...doc.layerOrder, id];
+        return { document: { ...doc, layers: { ...doc.layers, [id]: layer }, layerOrder }, summary: 'stored', affected: [id] };
+      },
+    });
+    registerCommands('test:golden-labels', [labels as never, store as never]);
+    const shape = (index: number): Record<string, unknown> => ({
+      command: 'zz_golden_store',
+      params: { value: { $fromStep: 'q', path: `shapes.${index}` } },
+    });
     const text = (index: number, y: number): Record<string, unknown> => ({
       command: 'add_text',
       params: { content: { $fromStep: 'q', path: `labels.${index}` }, position: [0, y, 0], height: 1 },
@@ -118,7 +138,9 @@ describe('$fromStep keeps bound strings literal, golden', () => {
       text(0, 0),
       text(1, 1),
       text(2, 2),
-      { repeat: { count: 2 }, actions: [text(0, 3), text(1, 4), text(2, 5)] },
+      shape(0),
+      shape(1),
+      { repeat: { count: 2 }, actions: [text(0, 3), text(1, 4), text(2, 5), shape(0), shape(1)] },
     ];
     const result = execute(createEmptyDocument(), 'build_project', { actions });
     expect((result.data as { failedAt: number | null }).failedAt).toBeNull();
@@ -129,9 +151,13 @@ describe('$fromStep keeps bound strings literal, golden', () => {
       '$x{i}',
       ...Array(2).fill(['=1+1', '$first', '$x{i}']).flat(),
     ]);
+    const layerNames = (doc: typeof result.document): string[] => Object.values(doc.layers).map((layer) => layer.name);
+    expect(layerNames(result.document)).toContain('{"$fromStep":"q","path":""}');
+    expect(layerNames(result.document)).toContain('{"$literal":"kept"}');
     expect(normalize(result.document)).toMatchSnapshot('document');
     const replayed = execute(result.document, 'replay_history', {});
     expect(contents(replayed.document)).toEqual(contents(result.document));
+    expect(layerNames(replayed.document)).toEqual(layerNames(result.document));
     expect(normalizeGeometry(replayed.document)).toEqual(normalizeGeometry(result.document));
   });
 });

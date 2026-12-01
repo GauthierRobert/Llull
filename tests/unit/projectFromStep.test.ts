@@ -4,6 +4,7 @@ import { createEmptyDocument, type CadDocument } from '@core/model/types';
 import { execute } from '@core/commands/registry';
 import { registerCommands } from '@core/commands/commandTable';
 import { defineCommand, z } from '@core/commands/schema';
+import { validateDocumentValues } from '@core/commands/persistence/validation';
 import { expectPure } from '../helpers/expectNoOp';
 
 interface Step {
@@ -17,6 +18,8 @@ interface Plan {
   failedAt: number | null;
   issues?: string[];
 }
+
+const nest = (depth: number): unknown => (depth === 0 ? 1 : [nest(depth - 1)]);
 
 const probe = defineCommand({
   name: 'zz_from_step_probe',
@@ -33,6 +36,9 @@ const probe = defineCommand({
       nested: { list: [{ v: 1 }, { v: 9 }], text: 'a' },
       extra: { tag: '$p', expr: '=1+1' },
       labels: ['=1+1', '$a', '$x{i}', { $literal: 'kept' }],
+      obj: { $fromStep: 'k', path: '' },
+      deep: nest(65),
+      shallow: nest(10),
     },
   }),
 });
@@ -48,7 +54,26 @@ const odd = defineCommand({
     data: { date: new Date(0), map: new Map(), typed: new Uint8Array(2), big: 'a'.repeat(70000), ok: 1 },
   }),
 });
-registerCommands('test:from-step', [probe as never, odd as never]);
+const store = defineCommand({
+  name: 'zz_from_step_store',
+  description: 'test only: mutating command that keeps its object param as the name of a new layer',
+  params: z.object({ value: z.record(z.string(), z.unknown()).describe('any object') }),
+  run: (doc, { value }) => {
+    const id = `zz-${JSON.stringify(value)}`;
+    const layer = { id, name: JSON.stringify(value), visible: true, locked: false };
+    return {
+      document: {
+        ...doc,
+        layers: { ...doc.layers, [id]: layer },
+        layerOrder: doc.layerOrder.includes(id) ? doc.layerOrder : [...doc.layerOrder, id],
+      },
+      summary: 'stored',
+      affected: [id],
+    };
+  },
+});
+registerCommands('test:from-step', [probe as never, odd as never, store as never]);
+const stored = (doc: CadDocument): string[] => doc.layerOrder.filter((id) => id.startsWith('zz-')).map((id) => doc.layers[id]?.name ?? '');
 
 const query = { command: 'zz_from_step_probe', params: {}, as: 'q' };
 const box = (size: unknown, extra: Record<string, unknown> = {}): Record<string, unknown> => ({
@@ -109,7 +134,8 @@ describe('build_project $fromStep', () => {
     const doc = createEmptyDocument();
     expectPure(doc, () => run(doc, [query, box(ref('size'))]));
     const result = run(doc, [query, box(ref('size'))]);
-    expect(result.document.featureHistory.at(-1)?.params).toMatchObject({ size: [2, 3, 4] });
+    expect(result.document.featureHistory.at(-1)?.params).toMatchObject({ size: { $literal: [2, 3, 4] } });
+    expect(result.document.featureHistory.at(-1)?.literalParams).toBe(true);
     expect(JSON.stringify(result.document.featureHistory)).not.toContain('$fromStep');
   });
 
@@ -251,7 +277,7 @@ describe('build_project $fromStep', () => {
     expect(reasonOf('date')).toContain('not plain data');
     expect(reasonOf('map')).toContain('not plain data');
     expect(reasonOf('typed')).toContain('not plain data');
-    const loop = { repeat: { count: 1 }, actions: [box(ref('ok', 'o')), odd] };
+    const loop = { repeat: { count: 1 }, actions: [box(ref('big', 'o')), odd] };
     const refused = run(createEmptyDocument(), [odd, loop]);
     expect(plan(refused).steps.at(-1)?.error?.code).toBe('PLAN_FROM_STEP_UNRESOLVED');
     expect(refused.document.order).toEqual([]);
@@ -261,5 +287,66 @@ describe('build_project $fromStep', () => {
     const issues = plan(run(createEmptyDocument(), [query, box(ref('size'), { position: 'nowhere' })], true)).issues ?? [];
     expect(issues).toHaveLength(1);
     expect(issues[0]).toContain('position');
+  });
+
+  const storeValue = (value: unknown): Record<string, unknown> => ({ command: 'zz_from_step_store', params: { value } });
+
+  it('a $fromStep-shaped object, a { $literal } object and a nested-looking value inside bound data replay unchanged (top level and loop)', () => {
+    const paths = ['obj', 'labels.3'];
+    const top = run(createEmptyDocument(), [query, ...paths.map((path) => storeValue(ref(path)))]);
+    expect(plan(top).failedAt).toBeNull();
+    const loop = run(createEmptyDocument(), [query, { repeat: { count: 1 }, actions: paths.map((path) => storeValue(ref(path))) }]);
+    expect(plan(loop).failedAt).toBeNull();
+    for (const result of [top, loop]) {
+      expect(stored(result.document)).toEqual(['{"$fromStep":"k","path":""}', '{"$literal":"kept"}']);
+      expect(stored(execute(result.document, 'replay_history', {}).document)).toEqual(stored(result.document));
+    }
+  });
+
+  it('a user-written { $literal } in a free-form param of a direct execute keeps its shape on replay', () => {
+    const direct = execute(createEmptyDocument(), 'zz_from_step_store', { value: { note: { $literal: '=1+1' } } });
+    expect(stored(direct.document)).toEqual(['{"note":{"$literal":"=1+1"}}']);
+    expect(direct.document.featureHistory.at(-1)).not.toHaveProperty('literalParams');
+    expect(stored(execute(direct.document, 'replay_history', {}).document)).toEqual(stored(direct.document));
+  });
+
+  it('a plan may escape text with { $literal }: live, recorded, replayed and validated alike', () => {
+    const actions = [text({ $literal: '=1+1' }), text({ $literal: '$nothing' })];
+    expect(plan(run(createEmptyDocument(), actions, true)).issues).toEqual([]);
+    const result = run(createEmptyDocument(), actions);
+    expect(contents(result.document)).toEqual(['=1+1', '$nothing']);
+    expect(result.document.featureHistory.every((step) => step.literalParams === true)).toBe(true);
+    expect(contents(execute(result.document, 'replay_history', {}).document)).toEqual(['=1+1', '$nothing']);
+  });
+
+  it('records only the parts of an outer alias the loop reads, so a small read of large outer data is accepted', () => {
+    const odd = { command: 'zz_from_step_odd', params: {}, as: 'o' };
+    const loop = { repeat: { count: 1 }, actions: [box(ref('typed2.0', 'o')), odd] };
+    expect(plan(run(createEmptyDocument(), [odd, loop])).steps.at(-1)?.error?.code).toBe('PLAN_FROM_STEP_UNRESOLVED');
+    const readable = { repeat: { count: 1 }, actions: [box([ref('ok', 'o'), 1, 1]), odd] };
+    const result = run(createEmptyDocument(), [odd, readable]);
+    expect(plan(result).failedAt).toBeNull();
+    const bindData = (result.document.featureHistory.at(-1)?.params as { actions: { bindData: Record<string, unknown> }[] }).actions[0]
+      ?.bindData;
+    expect(JSON.stringify(bindData)).toBe('{"o":{"$literal":{"ok":1}}}');
+    expect(execute(result.document, 'replay_history', {}).document.order).toEqual(result.document.order);
+  });
+
+  it('refuses a value nested deeper than 64 levels, accepts 10, and $fromStep inside insert_step params', () => {
+    const deep = plan(run(createEmptyDocument(), [query, storeValue(ref('deep'))])).steps.at(-1);
+    expect(deep?.error?.detail?.reason).toContain('deeper than 64');
+    expect(plan(run(createEmptyDocument(), [query, storeValue({ nested: ref('shallow') })])).failedAt).toBeNull();
+    const meta = run(createEmptyDocument(), [
+      query,
+      { command: 'insert_step', params: { afterStepId: 'x', name: 'add_box', params: { size: ref('size') } } },
+    ]);
+    expect(plan(meta).steps.at(-1)?.error?.detail?.reason).toContain('not supported');
+  });
+
+  it('persistence validation accepts literalParams as a boolean only', () => {
+    const doc = run(createEmptyDocument(), [query, box(ref('size'))]).document;
+    expect(validateDocumentValues({ ...doc } as unknown as Record<string, unknown>)).toEqual([]);
+    const bad = { ...doc, featureHistory: doc.featureHistory.map((step) => ({ ...step, literalParams: 'yes' })) };
+    expect(validateDocumentValues(bad as unknown as Record<string, unknown>).join(';')).toContain('literalParams must be a boolean');
   });
 });

@@ -44,7 +44,7 @@ function withoutUnknownKeys(cmd: CommandDefinition<unknown>, params: unknown): u
 }
 
 /**
- * Run `cmd` for a replayed `step`; a recorded `{ $literal }` is unwrapped here, except in a recorded plan (its loop unwraps per step after its own resolution); a throw yields `null` (step skipped). On success the id map
+ * Run `cmd` for a replayed `step`; a step flagged `literalParams` has its `{ $literal }` wrappers unwrapped here, except a recorded plan (its loop unwraps per step after its own resolution); a throw yields `null` (step skipped). On success the id map
  * is extended by zipping the step's recorded `affected` with the result's.
  *
  * @param scopeIds true ⇒ ids are minted from the step's own scope (history replay); false ⇒ the
@@ -63,7 +63,10 @@ export function runReplayStep(
   replaying = false,
 ): CommandResult | null {
   try {
-    const recorded = withoutUnknownKeys(cmd, step.name === 'build_project' ? params : unwrapLiterals(params));
+    const recorded = withoutUnknownKeys(
+      cmd,
+      step.literalParams === true && step.name !== 'build_project' ? unwrapLiterals(params) : params,
+    );
     let result: CommandResult;
     const { replaying: _inherited, ...plain } = context;
     const base: ExecutionContext = replaying ? { ...plain, replaying: true } : plain;

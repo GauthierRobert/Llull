@@ -8,8 +8,8 @@ import { executeRecorded } from '../history/record';
 import { type StepReport } from './types';
 import type { ResolveMemo } from '../resolveMemo';
 import { resolveExprInParam, recordableParams, STEP_PARAM_COMMANDS } from './resolve';
-import { type FromStepCache, type StepDataBindings, substituteFromStep } from './fromStep';
-import { unwrapLiterals } from '../../lib/literalValue';
+import { type FromStepCache, type StepDataBindings, fromStepRefs, substituteFromStep } from './fromStep';
+import { hasLiteralWrapper, unwrapLiterals } from '../../lib/literalValue';
 import { appendAll } from '../../lib/appendAll';
 
 export interface PlanRun {
@@ -138,9 +138,13 @@ export function execStep(
     return report(false, `Param error${label ? ` in ${label}` : ''}: ${resolved.error}`, [], {
       error: planError(PLAN_FIX.unresolvedParam, location),
     });
+  if (STEP_PARAM_COMMANDS.has(command) && fromStepRefs(params).length > 0)
+    return report(false, `Param error${label ? ` in ${label}` : ''}: $fromStep is not supported in the params of ${command}`, [], {
+      error: planError(PLAN_FIX.fromStepUnresolved, location, [], `$fromStep is not supported in the params of ${command}`),
+    });
   const cache: FromStepCache = new Map();
-  const recorded = substituteFromStep(recordableParams(params, resolved.value, run.current.parameters), run.stepData, 'recorded', cache);
-  const bound = recorded.error === null ? substituteFromStep(resolved.value, run.stepData, 'executed', cache) : recorded;
+  const recorded = substituteFromStep(recordableParams(params, resolved.value, run.current.parameters), run.stepData, cache);
+  const bound = recorded.error === null ? substituteFromStep(resolved.value, run.stepData, cache) : recorded;
   if (recorded.error !== null || bound.error !== null)
     return report(false, `Param error${label ? ` in ${label}` : ''}: ${recorded.error ?? bound.error}`, [], {
       error: planError(PLAN_FIX.fromStepUnresolved, location, [], recorded.error ?? bound.error ?? ''),
@@ -148,7 +152,9 @@ export function execStep(
   const event = { ordinal: ++run.startedSteps, total: run.totalSteps, command, index };
   run.onStep?.({ phase: 'start', ...event });
   const given = STEP_PARAM_COMMANDS.has(command) ? recorded.value : unwrapLiterals(bound.value);
-  const result = rememberedStep(run, command, given, recorded.value, () => executeRecorded(run.current, command, given, recorded.value));
+  const result = rememberedStep(run, command, given, recorded.value, () =>
+    executeRecorded(run.current, command, given, recorded.value, hasLiteralWrapper(recorded.value)),
+  );
   // A graceful no-op (no change + nothing affected) is a soft failure for a plan step; a read-only
   // query that answered (mass_properties, inspect_topology, …) is a success that changes nothing.
   const answered = getCommand(command)?.annotations?.readOnly === true && result.data !== undefined;

@@ -5,7 +5,7 @@
  */
 
 import { isRecord } from '../../lib/isRecord';
-import { isAmbiguousData, wrapLiteral } from '../../lib/literalValue';
+import { isLiteralWrapper, wrapLiteral } from '../../lib/literalValue';
 
 /** Longest `path` text and most segments the binding accepts. */
 export const MAX_FROM_STEP_PATH_CHARS = 200;
@@ -114,33 +114,31 @@ export function resolveFromStepRef(ref: FromStepRef, data: StepDataBindings): { 
 /** Resolved references of one step, so a reference used in both the recorded and the executed params is read and copied once. */
 export type FromStepCache = Map<string, { value: unknown; error: string | null }>;
 
-/** How a resolved value enters the params: `recorded` wraps ambiguous strings in `{ $literal }`, `executed` always wraps (then `unwrapLiterals`). */
-export type FromStepForm = 'recorded' | 'executed';
-
 /**
  * `value` with every `$fromStep` reference (nested objects / arrays walked) replaced by the bound copy; the first failure is `error`.
+ * @invariant every bound value is wrapped in `{ $literal }` (recorded as is; `unwrapLiterals` right before the command runs)
  * @invariant the same reference is returned when `value` holds no `$fromStep`
  */
 export function substituteFromStep(
   value: unknown,
   data: StepDataBindings,
-  form: FromStepForm,
   cache: FromStepCache = new Map(),
 ): { value: unknown; error: string | null } {
+  if (isLiteralWrapper(value)) return { value, error: null };
   const ref = asFromStepRef(value);
   if (ref) {
     const key = JSON.stringify([ref.alias, ref.path]);
     const resolved = cache.get(key) ?? resolveFromStepRef(ref, data);
     cache.set(key, resolved);
     if (resolved.error !== null) return resolved;
-    return { value: form === 'executed' || isAmbiguousData(resolved.value) ? wrapLiteral(resolved.value) : resolved.value, error: null };
+    return { value: wrapLiteral(resolved.value), error: null };
   }
   if (!Array.isArray(value) && !isRecord(value)) return { value, error: null };
   let error: string | null = null;
   let changed = false;
   const visit = (item: unknown): unknown => {
     if (error !== null) return item;
-    const inner = substituteFromStep(item, data, form, cache);
+    const inner = substituteFromStep(item, data, cache);
     error = inner.error;
     changed ||= inner.value !== item;
     return inner.value;
@@ -152,6 +150,7 @@ export function substituteFromStep(
 
 /** Every `$fromStep` reference inside `value` (validate mode). */
 export function fromStepRefs(value: unknown, into: FromStepRef[] = []): FromStepRef[] {
+  if (isLiteralWrapper(value)) return into;
   const ref = asFromStepRef(value);
   if (ref) into.push(ref);
   else if (Array.isArray(value)) for (const item of value) fromStepRefs(item, into);
@@ -161,6 +160,7 @@ export function fromStepRefs(value: unknown, into: FromStepRef[] = []): FromStep
 
 /** Key paths of every `$fromStep` reference inside `value` (validate mode drops zod issues found under them). */
 export function fromStepLocations(value: unknown, at: (string | number)[] = [], into: (string | number)[][] = []): (string | number)[][] {
+  if (isLiteralWrapper(value)) return into;
   if (asFromStepRef(value)) into.push(at);
   else if (Array.isArray(value)) value.forEach((item, i) => fromStepLocations(item, [...at, i], into));
   else if (isRecord(value)) for (const [key, item] of Object.entries(value)) fromStepLocations(item, [...at, key], into);
@@ -168,14 +168,15 @@ export function fromStepLocations(value: unknown, at: (string | number)[] = [], 
 }
 
 /**
- * `value` with every reference to an alias bound outside (not in `inner`) replaced by the data it resolves to (recorded form); others
+ * `value` with every reference to an alias bound outside (not in `inner`) replaced by the data it resolves to; others
  * (re-resolved on replay) stay.
  */
 export function freezeFromStep(value: unknown, inner: ReadonlySet<string>, data: StepDataBindings): unknown {
+  if (isLiteralWrapper(value)) return value;
   const ref = asFromStepRef(value);
   if (ref) {
     if (inner.has(ref.alias)) return value;
-    const resolved = substituteFromStep(value, data, 'recorded');
+    const resolved = substituteFromStep(value, data);
     return resolved.error === null ? resolved.value : value;
   }
   if (Array.isArray(value)) return value.map((item) => freezeFromStep(item, inner, data));
@@ -183,21 +184,38 @@ export function freezeFromStep(value: unknown, inner: ReadonlySet<string>, data:
   return value;
 }
 
+/** Sets `value` at `segments` below `root`, creating arrays for numeric segments (`null` fills the gaps) and objects otherwise. */
+function insertAt(root: unknown, segments: string[], value: unknown): unknown {
+  const [head, ...rest] = segments;
+  if (head === undefined) return value;
+  const asArray = /^\d+$/.test(head);
+  const base: unknown = asArray ? (Array.isArray(root) ? [...root] : []) : isRecord(root) ? { ...root } : {};
+  const child = Array.isArray(base) ? base[Number(head)] : (base as Record<string, unknown>)[head];
+  const next = insertAt(child ?? null, rest, value);
+  if (Array.isArray(base)) {
+    while (base.length < Number(head)) base.push(null);
+    base[Number(head)] = next;
+    return base;
+  }
+  return { ...(base as Record<string, unknown>), [head]: next };
+}
+
 /**
- * Outer aliases the loop reads with `$fromStep` AND rebinds inside its body: their data before the loop, wrapped as `{ $literal }`
- * (`LoopNode.bindData`), so replay reads the outer value until the body rebinds the alias. `error` names a value over the size bound.
+ * Outer aliases the loop reads with `$fromStep` AND rebinds inside its body: only the parts the body reads (the referenced paths, the rest
+ * left out), as their data before the loop, wrapped as `{ $literal }` (`LoopNode.bindData`), so replay reads the outer value until the body
+ * rebinds the alias. `error` names a value over the size bound.
  */
 export function outerDataReadBeforeRebind(
   actions: unknown,
   inner: ReadonlySet<string>,
   data: StepDataBindings,
 ): { bindData: Record<string, unknown>; error: string | null } {
-  const entries: [string, unknown][] = [];
-  for (const alias of new Set(fromStepRefs(actions).map((ref) => ref.alias))) {
-    if (!inner.has(alias) || !Object.hasOwn(data, alias)) continue;
-    const resolved = resolveFromStepRef({ alias, path: '' }, data);
+  const sparse = new Map<string, unknown>();
+  for (const ref of fromStepRefs(actions)) {
+    if (!inner.has(ref.alias) || !Object.hasOwn(data, ref.alias)) continue;
+    const resolved = resolveFromStepRef(ref, data);
     if (resolved.error !== null) return { bindData: {}, error: resolved.error };
-    entries.push([alias, wrapLiteral(resolved.value)]);
+    sparse.set(ref.alias, ref.path === '' ? resolved.value : insertAt(sparse.get(ref.alias), ref.path.split('.'), resolved.value));
   }
-  return { bindData: Object.fromEntries(entries), error: null };
+  return { bindData: Object.fromEntries([...sparse].map(([alias, value]) => [alias, wrapLiteral(value)])), error: null };
 }

@@ -14,6 +14,7 @@ import { REF, evaluateLeafExpression, fillPlaceholders, interpolate, isForEachSt
 import { type ActionItem, type LoopNode } from './types';
 import { mapStringLeaves } from '../history/regenerate';
 import { formatIssues } from '../schema';
+import { unwrapLiterals } from '../../lib/literalValue';
 import { fromStepLocations, fromStepRefs, pathIssue } from './fromStep';
 
 /** Stop collecting after this many issues (a loop body error repeats once per iteration). */
@@ -95,7 +96,7 @@ function validateAction(state: Validation, label: string, raw: ActionItem, vars:
   const issue = findParamIssue(params, state.defined, env) ?? findFromStepIssue(params, state.defined);
   if (issue) state.issues.push(`${label} (${raw.command}): ${issue}`);
   else if (state.issues.length === issuesBefore && def.paramsValidator && !hasDeferredLeaf(params)) {
-    const parsed = def.paramsValidator.safeParse(params);
+    const parsed = def.paramsValidator.safeParse(unwrapLiterals(params));
     // a `$fromStep` is only known at run time: issues under it are dropped, sibling params are still checked
     const bound = fromStepLocations(params);
     const issues = parsed.success ? [] : parsed.error.issues.filter((i) => !bound.some((at) => at.every((key, n) => i.path[n] === key)));

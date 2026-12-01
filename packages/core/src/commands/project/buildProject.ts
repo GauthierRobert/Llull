@@ -41,6 +41,7 @@ export const buildProject = defineCommand({
     'read at the dotted path (numeric array indices; path optional = the whole data); an unknown / later alias, a step without data or a missing ' +
     'path refuses the plan (PLAN_FROM_STEP_UNRESOLVED) and the recorded step stores the resolved value: it is a FROZEN copy (editing the source step or a parameter does not reach it; re-run the plan) ' +
     'and strings inside it are taken literally, never read as "$alias" or "=expr" (at most 64 KiB of JSON). ' +
+    'A param value { "$literal": v } passes v exactly as written, never read as "$alias", "=expr" or "$fromStep" (an escape for text that looks like one). ' +
     'params values starting with "=" are evaluated as arithmetic expressions against doc.parameters plus $i/$as. ' +
     'onError="abort" (default) rolls the whole document back on the first failing step; "continue" applies what it can. ' +
     'validate=true performs a dry run without changing the document.',
