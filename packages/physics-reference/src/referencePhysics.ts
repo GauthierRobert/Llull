@@ -4,9 +4,9 @@
  * adapter and implements the same port, so the same model run on both engines is a cross-check of the dynamics, not of the integrator alone.
  * Supported: revolute / prismatic tree joints, welded bodies, revolute and spherical loops, joint damping / stiffness / armature, point springs,
  * force laws (`loads`, evaluated continuously), speed servos (with gain scheduling), actuator blocks (held over each physics step), rigid
- * transmission couplings (q_b = ratio · q_a as hard rows, a lossy one also a friction level on its input from the transmitted force), end stops (unilateral rows, MuJoCo's direct soft-limit law, events located by
+ * transmission couplings (q_b = ratio · q_a as hard rows; with backlash two one-sided gap-edge rows; a lossy one also a friction level on its input from the transmitted force), end stops (unilateral rows, MuJoCo's direct soft-limit law, events located by
  * bisection), constant dry joint friction (stick / slip, events located by bisection), loop forces and tree-joint reactions with their peaks.
- * Refused (ReferenceRefusal): free bodies, transmission backlash, load-dependent friction levels.
+ * Refused (ReferenceRefusal): free bodies, load-dependent friction levels.
  */
 
 import { elementAt } from '@lib/elementAt';
@@ -261,10 +261,13 @@ function runReference(model: SimulationModel, options: SimulationOptions): Simul
       const extra = axis.dynamicIndex < 0 ? 0 : (levels[axis.dynamicIndex] ?? 0);
       let lost = 0;
       for (const k of axis.losses) {
-        const coupling = elementAt(env.couplings, k);
-        if (coupling.efficiency === undefined) continue;
-        const torque = coupling.ratio * (contact?.lambda[loopRows + k] ?? 0);
-        lost += transmissionLossLevel(coupling.efficiency, torque, at(qd, axis.coordinate), appliedAt(t0, state, axis.coordinate));
+        const loss = elementAt(env.losses, k);
+        // the force the coupling puts on its input: −Σ λ · row[a] over its rigid row, or over the two edge rows of a backlash
+        const torque =
+          loss.row >= 0
+            ? loss.ratio * (contact?.lambda[loopRows + loss.row] ?? 0)
+            : -loss.stops.reduce((sum, i) => sum + (contact?.stopForce[i] ?? 0) * at(elementAt(env.stops, i).row, loss.coordinate), 0);
+        lost += transmissionLossLevel(loss.efficiency, torque, at(qd, axis.coordinate), appliedAt(t0, state, axis.coordinate));
       }
       frictionLevels[i] = axis.base + (Number.isFinite(extra) ? Math.max(0, extra) : 0) + (Number.isFinite(lost) ? lost : 0);
     });

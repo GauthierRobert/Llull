@@ -4,7 +4,16 @@ import { elementAt } from '@lib/elementAt';
 import type { BodyKinematics, SimulationModel, SimulationState } from '@core/dynamics/physicsEngine';
 import { type Loop, constraintCount, evaluateLoops, loopJacobian } from './constraints';
 import { type ContactSolution, solveContacts } from './contacts';
-import { type Coupling, type FrictionAxis, type Stop, compileCouplings, compileFrictions, compileStops } from './elements';
+import {
+  type Coupling,
+  type FrictionAxis,
+  type LossSource,
+  type Stop,
+  compileCouplings,
+  compileFrictions,
+  compileLosses,
+  compileStops,
+} from './elements';
 import { type BodyWrenches, generalizedForce, kinematics, type Kin, WORLD_KIN } from './kinematics';
 import {
   type V3,
@@ -42,6 +51,8 @@ export interface Environment {
   /** Rigid transmission rows q_b = ratio · q_a. */
   readonly couplings: readonly Coupling[];
   readonly stops: readonly Stop[];
+  /** Lossy transmissions (friction levels on their input coordinates). */
+  readonly losses: readonly LossSource[];
   readonly frictions: readonly FrictionAxis[];
   /** Coordinate of each servo, in `model.servos` order. */
   readonly servoCoordinates: readonly number[];
@@ -64,13 +75,16 @@ export function createEnvironment(model: SimulationModel, tree: Tree, loops: rea
     return found;
   };
   const couplings = compileCouplings(model, tree);
+  const stops = compileStops(model, tree);
+  const losses = compileLosses(model, tree, couplings, stops);
   return {
     model,
     tree,
     loops,
     couplings,
-    stops: compileStops(model, tree),
-    frictions: compileFrictions(model, tree, couplings),
+    stops,
+    losses,
+    frictions: compileFrictions(model, tree, losses),
     servoCoordinates: model.servos.map((servo) => coordinateOf(servo.joint)),
     springs: (model.springs ?? []).map((spring) => ({ spring, a: bodyIndex(spring.bodyA), b: bodyIndex(spring.bodyB) })),
     bodyStateIndices: (model.bodyStates ?? []).map(bodyIndex),

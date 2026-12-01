@@ -28,8 +28,12 @@ interface ContactElements {
 const STICK_SPEED = 1e-10;
 /** A dependent row is consistent when its residual acceleration is within this fraction of the accelerations in play (rounding, not a hold). */
 const CONSISTENT = 1e-9;
-/** An end stop engages this far (rad or m) before its bound, so a joint resting on a stop stays engaged instead of chattering at rounding level. */
-const STOP_MARGIN = 1e-12;
+/**
+ * A stop stays engaged this far (relative to 1 + its limit; rad or m) outside its bound, so a joint resting on it stays engaged: the law d̈ = −K d − B ḋ
+ * settles at d = 0 and rings down around it, and without the band every swing below the bound is a mode change (a chattering refusal after 0.4 s of rest on a stop). Inside the band the row
+ * still releases when its multiplier would pull, so a stop approached from outside is engaged at most STOP_MARGIN early, and only if the row decelerates the joint.
+ */
+const STOP_MARGIN = 1e-6;
 
 export interface Mode {
   /** Per end stop: engaged. */
@@ -52,7 +56,8 @@ export interface ContactSolution {
   readonly stopForce: number[];
 }
 
-const unit = (n: number, index: number, scale: number): number[] => Array.from({ length: n }, (_, k) => (k === index ? scale : 0));
+const unit = (n: number, index: number): number[] => Array.from({ length: n }, (_, k) => (k === index ? 1 : 0));
+const dot = (row: readonly number[], v: ArrayLike<number>): number => row.reduce((sum, value, k) => sum + value * at(v, k), 0);
 
 /**
  * Accelerations under the stops and friction at (q, qd): `levels` is the friction level of each axis of `env.frictions`, `free` is the generalised force without them (applied − bias), `baseTarget` the
@@ -68,9 +73,10 @@ export function solveContacts(
   factorOf: (extra: readonly (readonly number[])[]) => RowSolver,
   levels: ArrayLike<number>,
 ): ContactSolution {
-  const depth = env.stops.map((stop) => stop.side * (at(q, stop.coordinate) - stop.bound) + STOP_MARGIN);
-  const rate = env.stops.map((stop) => stop.side * at(qd, stop.coordinate));
-  const engaged = depth.map((d) => d > 0);
+  const depth = env.stops.map((stop) => dot(stop.row, q) - stop.limit);
+  const band = env.stops.map((stop) => STOP_MARGIN * (1 + Math.abs(stop.limit)));
+  const rate = env.stops.map((stop) => dot(stop.row, qd));
+  const engaged = depth.map((d, i) => d + at(band, i) > 0);
   const friction = env.frictions.map((axis) => {
     const speed = at(qd, axis.coordinate);
     return Math.abs(speed) > STICK_SPEED ? Math.sign(speed) : 0;
@@ -85,7 +91,7 @@ export function solveContacts(
     env.stops.forEach((stop, i) => {
       if (!engaged[i]) return;
       stopRow.set(i, extraRows.length);
-      extraRows.push(unit(n, stop.coordinate, stop.side));
+      extraRows.push(stop.row.slice());
       target.push(-(stop.stiffness * at(depth, i) + stop.damping * at(rate, i)));
     });
     const frictionRow = new Map<number, number>();
@@ -94,7 +100,7 @@ export function solveContacts(
       const state = at(friction, i);
       if (state === 0) {
         frictionRow.set(i, extraRows.length);
-        extraRows.push(unit(n, axis.coordinate, 1));
+        extraRows.push(unit(n, axis.coordinate));
         target.push(0);
       } else load[axis.coordinate] = at(load, axis.coordinate) - at(levels, i) * state;
     });
@@ -125,9 +131,9 @@ export function solveContacts(
     if (!changed) {
       // complementarity: a stop that dropped out must not be pushed deeper than its law asks; re-engage it once if it is
       env.stops.forEach((stop, i) => {
-        if (engaged[i] || at(depth, i) <= 0 || readded.has(i)) return;
+        if (engaged[i] || at(depth, i) + at(band, i) <= 0 || readded.has(i)) return;
         const reference = -(stop.stiffness * at(depth, i) + stop.damping * at(rate, i));
-        if (stop.side * at(qdd, stop.coordinate) > reference + tolerance) {
+        if (dot(stop.row, qdd) > reference + tolerance) {
           engaged[i] = true;
           readded.add(i);
           changed = true;
@@ -139,7 +145,7 @@ export function solveContacts(
       lambda,
       extraRows,
       mode: { stops: engaged.slice(), friction: friction.slice() },
-      stopDepth: depth.map((d) => Math.max(0, d - STOP_MARGIN)),
+      stopDepth: depth.map((d) => Math.max(0, d)),
       stopForce: env.stops.map((_, i) => (stopRow.has(i) ? at(lambda, offset + (stopRow.get(i) ?? 0)) : 0)),
     };
     if (!changed) break;

@@ -132,14 +132,14 @@ describe('the run budget', () => {
         mass: 3,
         centerOfMass: [0, 0, 0],
         inertia: [1, 1, 1, 0, 0, 0],
-        joint: joint('lift', { kind: 'prismatic', axis: [0, 0, 1] }),
+        joint: joint('lift', { kind: 'prismatic', axis: [0, 0, 1], initialVelocity: -1 }),
       }),
     ]);
     const rigid = {
       ...lift,
-      jointPhysics: stopPhysics([{ joint: 'lift', min: 0, max: 1, stiffness: 3e10, damping: 1e5, effectiveInertia: 3 }]),
+      jointPhysics: stopPhysics([{ joint: 'lift', min: 0, max: 1, stiffness: 3e14, damping: 1e7, effectiveInertia: 3 }]),
     };
-    expect(() => engine.simulate(rigid, { duration: 0.02, timestep: 1e-3, sampleInterval: 0.02 })).toThrow(
+    expect(() => engine.simulate(rigid, { duration: 1, timestep: 1e-3, sampleInterval: 0.01 })).toThrow(
       /more than \d+ integration substeps \(t = /,
     );
   });
@@ -158,18 +158,18 @@ describe('the run budget', () => {
     ).toThrow(/changes contact mode more than 10 times \(t = .*from mode '[01]'\)/);
   });
 
-  it('the real engine refuses a chattering rest on a rigid stop within the first physics step (per-chunk cap) and names the time', () => {
+  it('the real engine refuses an impact on a rigid stop within a physics step (per-chunk cap), in bounded time, and names the time', () => {
     const lift = model([
       body('blk', {
         mass: 3,
         centerOfMass: [0, 0, 0],
         inertia: [1, 1, 1, 0, 0, 0],
-        joint: joint('lift', { kind: 'prismatic', axis: [0, 0, 1] }),
+        joint: joint('lift', { kind: 'prismatic', axis: [0, 0, 1], initialVelocity: -1 }),
       }),
     ]);
     const rigid = {
       ...lift,
-      jointPhysics: stopPhysics([{ joint: 'lift', min: 0, max: 1, stiffness: 3e10, damping: 1e5, effectiveInertia: 3 }]),
+      jointPhysics: stopPhysics([{ joint: 'lift', min: 0, max: 1, stiffness: 3e14, damping: 1e7, effectiveInertia: 3 }]),
     };
     const start = Date.now();
     expect(() => engine.simulate(rigid, { duration: 1, timestep: 1e-3, sampleInterval: 1e-3 })).toThrow(/\(t = \d/);

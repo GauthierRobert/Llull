@@ -333,6 +333,18 @@ describe('reactions', () => {
   });
 });
 
+describe('rest on an end stop', () => {
+  it('a block pushed into a stop by its weight comes to rest on it and stays there for a second (no chattering refusal), within 1e-6 m of the bound', () => {
+    const resting = {
+      ...slider({ friction: 0, incline: 0.5 }),
+      jointPhysics: stopPhysics([{ joint: 'slide', min: -10, max: 0.05, stiffness: 1e5, damping: 300, effectiveInertia: 2 }]),
+    };
+    const trace = run(resting, 1, 1e-3, 0.25);
+    expect(last(trace.jointPosition['slide'])).toBeCloseTo(0.05, 6);
+    expect(Math.abs(last(trace.jointVelocity['slide']))).toBeLessThan(1e-6);
+  });
+});
+
 describe('refusals of the contact elements', () => {
   const refuses = (m: SimulationModel, text: RegExp): void => expect(() => run(m, 0.01)).toThrow(text);
   const stop = (over: object): NonNullable<SimulationModel['jointPhysics']> =>
@@ -341,8 +353,11 @@ describe('refusals of the contact elements', () => {
   it('names what it cannot model', () => {
     const base = pendulum();
     refuses(
-      { ...base, transmissions: [{ id: 't', a: 'hinge', b: 'hinge', ratio: 1, backlash: { gap: 0.1, stiffness: 1e4, damping: 1, effectiveInertia: 1 } }] },
-      /backlash is not modelled/,
+      {
+        ...gearedPair({ ratio: 2, inertiaA: 0.1 }),
+        transmissions: [{ id: 't', a: 'ja', b: 'jb', ratio: 2, efficiency: { forward: 0, backward: 0.9 } }],
+      },
+      /positive forward efficiency/,
     );
     refuses({ ...gearedPair({ ratio: 2, inertiaA: 0.1 }), transmissions: [{ id: 't', a: 'ja', b: 'ghost', ratio: 2 }] }, /joint 'ghost'/);
     refuses(
