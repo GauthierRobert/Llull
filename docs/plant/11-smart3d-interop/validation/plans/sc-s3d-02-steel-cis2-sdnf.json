@@ -1,12 +1,11 @@
 {
   "id": "SC-S3D-02",
-  "status": "UNBUILT - specification scenario. Steps 0-7 are built; steps 8-16 need S3D-M1 / S3D-M4 (export_sdnf: M6).",
+  "status": "BUILT 2026-11-30 (S3D M1-M5): every step runs in tests/unit/plant/interop/s3d/scenarioPlans.test.ts.",
   "validates": ["VC-S3D-06", "VC-S3D-07", "VC-S3D-08", "VC-S3D-09"],
   "description": "A 6 m x 4 m frame: four HEA200 columns (4 m) and two IPE300 beams. The client section map lacks HEA200: the check fails with four S3D_STL_SECTION_UNMAPPED, export_cis2 is refused; after the row is merged, CIS/2 and SDNF are written and re-parsed.",
   "units": "mm",
   "onError": "continue",
   "harness": { "inline": { "actions[9].params.content": "../data/mapping_section_sc_s3d_02.csv" } },
-  "unbuilt": ["set_s3d_profile", "import_s3d_mapping", "check_s3d_export", "export_cis2", "export_sdnf"],
   "actions": [
     { "command": "set_units", "params": { "units": "mm" } },
     { "command": "add_level", "params": { "name": "Grade", "elevation": 0, "height": 6000 } },

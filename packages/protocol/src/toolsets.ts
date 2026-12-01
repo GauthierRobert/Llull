@@ -30,6 +30,7 @@ export const TOOLSET_NAMES = [
   'plant_structures',
   'plant_equipment',
   'plant_data',
+  'plant_interop',
   'pipestress',
   'pid',
   'civil',
@@ -180,6 +181,10 @@ export const TOOLSETS: Readonly<Record<ToolsetName, readonly string[]>> = {
   /** Plant data (08 DAT): hierarchy, classes, tags, typed properties and the data check, contributed by the installed plant-data plugin. */
   get plant_data(): readonly string[] {
     return pluginToolNames('plant_data');
+  },
+  /** Smart 3D interop (11 S3D): target profile, mapping tables, pre-export checks and the S3D exporters, contributed by the s3d-interop plugin. */
+  get plant_interop(): readonly string[] {
+    return pluginToolNames('plant_interop');
   },
   /** Pipe stress and flexibility (07 PST): closed-form quick checks, contributed by the pipeStress plugin. */
   get pipestress(): readonly string[] {

@@ -12,6 +12,7 @@ import {
   plantDataPlugin,
   plantDisplayPlugin,
   plantEquipmentPlugin,
+  s3dInteropPlugin,
   scanPlugin,
   pipeStressPlugin,
   structuresPlugin,
@@ -54,6 +55,7 @@ export function installDefaultPlugins(): void {
   installPlugin(plantEquipmentPlugin);
   installPlugin(plantDataPlugin);
   installPlugin(pidPlugin);
+  installPlugin(s3dInteropPlugin);
   installPlugin(plantDisplayPlugin);
   installPlugin(caePlugin);
   installPlugin(topologyPlugin);

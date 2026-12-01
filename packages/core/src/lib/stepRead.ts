@@ -38,7 +38,15 @@ function argumentsOf(text: string): StepValue[] | null {
   let tokenStart = 0;
   let inString = false;
   const flush = (end: number): void => {
-    const token = text.slice(tokenStart, end).trim();
+    let from = tokenStart;
+    let to = end;
+    while (from < to && text.charCodeAt(from) === 32) from++;
+    while (to > from && text.charCodeAt(to - 1) === 32) to--;
+    if (from >= to) return;
+    const first = text.charCodeAt(from);
+    const last = text.charCodeAt(to - 1);
+    const plain = first > 32 && first < 127 && last > 32 && last < 127;
+    const token = plain ? text.slice(from, to) : text.slice(from, to).trim();
     if (token !== '') stack[stack.length - 1]?.push(token);
   };
   for (let at = 0; at < text.length; at++) {
@@ -93,21 +101,8 @@ export function stepString(value: StepValue | undefined): string {
   return unescapeStep(value.slice(1, -1).replace(/''/g, "'"));
 }
 
-/** Reads a STEP physical file; a damaged record is reported in `errors` and skipped. */
-export function readStep(text: string): StepFile {
-  const errors: string[] = [];
-  const entities = new Map<number, StepEntity>();
-  const note = (message: string): void => {
-    if (errors.length < MAX_STEP_ERRORS) errors.push(message);
-  };
-  if (text.length > MAX_STEP_TEXT) {
-    note(`file larger than ${MAX_STEP_TEXT} characters`);
-    return { schema: '', entities, errors };
-  }
-  const { header, bodies } = parseRecords(text);
-  const schema = SCHEMA.exec(header)?.[1] ?? '';
-  if (!text.startsWith('ISO-10303-21;')) note('missing ISO-10303-21 header');
-  if (!text.trimEnd().endsWith('END-ISO-10303-21;')) note('missing END-ISO-10303-21 trailer');
+/** Parses record bodies (`TYPE(args)`) into `entities`, then checks the references; shared by `readStep` and `stepFileOfRecords`. */
+function addBodies(bodies: Iterable<readonly [number, string]>, entities: Map<number, StepEntity>, note: (message: string) => void): void {
   for (const [id, body] of bodies) {
     if (entities.size >= MAX_STEP_ENTITIES) {
       note(`more than ${MAX_STEP_ENTITIES} entities`);
@@ -129,5 +124,41 @@ export function readStep(text: string): StepFile {
   for (const entity of entities.values()) {
     for (const ref of stepReferences(entity.args)) if (!entities.has(ref)) note(`#${entity.id} ${entity.type} references missing #${ref}`);
   }
+}
+
+/** Reads a STEP physical file; a damaged record is reported in `errors` and skipped. */
+export function readStep(text: string): StepFile {
+  const errors: string[] = [];
+  const entities = new Map<number, StepEntity>();
+  const note = (message: string): void => {
+    if (errors.length < MAX_STEP_ERRORS) errors.push(message);
+  };
+  if (text.length > MAX_STEP_TEXT) {
+    note(`file larger than ${MAX_STEP_TEXT} characters`);
+    return { schema: '', entities, errors };
+  }
+  const { header, bodies } = parseRecords(text);
+  const schema = SCHEMA.exec(header)?.[1] ?? '';
+  if (!text.startsWith('ISO-10303-21;')) note('missing ISO-10303-21 header');
+  if (!text.trimEnd().endsWith('END-ISO-10303-21;')) note('missing END-ISO-10303-21 trailer');
+  addBodies(bodies, entities, note);
+  return { schema, entities, errors };
+}
+
+/**
+ * The file a writer's own record list stands for (`records[i]` is `#i+1`), without writing or scanning text: the same entities `readStep` reads from
+ * the joined text, for a caller that needs no independent re-parse.
+ */
+export function stepFileOfRecords(schema: string, records: readonly string[]): StepFile {
+  const errors: string[] = [];
+  const entities = new Map<number, StepEntity>();
+  const note = (message: string): void => {
+    if (errors.length < MAX_STEP_ERRORS) errors.push(message);
+  };
+  addBodies(
+    records.map((record, index): [number, string] => [index + 1, record]),
+    entities,
+    note,
+  );
   return { schema, entities, errors };
 }

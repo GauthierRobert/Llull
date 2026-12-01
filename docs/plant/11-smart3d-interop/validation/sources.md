@@ -83,3 +83,9 @@ The facts that gate nothing today and that VC-S3D-22 lists: SIP v17 IFC4 coverag
 handling (OQ-S3D-02), R3D update by GlobalId (OQ-S3D-03), the CIS/2 entity subset and GUID use of _Import Structure_
 (OQ-S3D-04), cardinal points and orientation reference (OQ-S3D-05), SAT version and units (OQ-S3D-06), the section map
 XML schema (OQ-S3D-07), a PCF importer (OQ-S3D-08), the v14 bulkload sheet layout (OQ-S3D-09).
+
+## S3D-M4 attempt to confirm the CIS/2 LPM6 entity chain (2026-11-30)
+
+OQ-S3D-04 first half stays OPEN. Tried: `raw.githubusercontent.com` stepcode `data/{ap203,ap210e3,cis2,structural_frame_schema}` (only AP203 exists; no CIS/2
+schema), `usnistgov/cis2` (404), NIST / Georgia Tech / CIS/2 hosts and web search (not reachable from the session). The `export_cis2` entity names
+remain grade C (authored skeleton); no new source id was added.

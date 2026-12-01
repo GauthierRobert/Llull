@@ -1,0 +1,13 @@
+# Smart 3D hand-off of a small steel frame (11 S3D SC-S3D-02 shape): profile, the client's section / grade / member-type maps, the pre-export check, then the CIS/2 and SDNF writers
+design s3d_frame units=mm
+add_steel_member col_a profile="HEA200" start=[0,0,0] end=[0,0,4000] role="column"
+add_steel_member col_b profile="HEA200" start=[6000,0,0] end=[6000,0,4000] role="column"
+add_steel_member beam profile="IPE300" start=[0,0,4000] end=[6000,0,4000] role="beam"
+set_s3d_profile profile={"origin":{"offsetM":[512000,5600000,100],"rotationDeg":0,"mode":"site_placement"},"coordinateLimitM":1e7}
+import_s3d_mapping table="section" format="json" mode="apply" unverified=false sourceName="client-sections.json" rows=[{"llullSection":"HEA200","s3dSection":"HEA200","standard":"Euro"},{"llullSection":"IPE300","s3dSection":"IPE300","standard":"Euro"}]
+import_s3d_mapping table="material" format="json" mode="apply" unverified=false sourceName="client-grades.json" rows=[{"llullGrade":"S355","s3dMaterial":"Steel - Carbon","s3dGrade":"S355JR"}]
+import_s3d_mapping table="member_type" format="json" mode="apply" unverified=false sourceName="client-member-types.json" rows=[{"llullRole":"beam","s3dTypeCategory":"Beam","s3dType":"Beam"},{"llullRole":"column","s3dTypeCategory":"Column","s3dType":"Column"}]
+check check_s3d_export routes=["steel"] path=counts.error expect == 0
+check export_cis2 path=memberCount expect == 3
+check export_cis2 path=selfCheck.unresolvedRefs expect == 0
+check export_sdnf version="3.0" path=memberCount expect == 3

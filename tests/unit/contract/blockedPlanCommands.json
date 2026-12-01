@@ -2,31 +2,6 @@
   "_comment": "Plans under docs/**/validation referencing commands that are not registered yet (plan path -> sorted names). Remove entries as commands get built; never add one without a board note. Regenerate: UPDATE_BLOCKED_PLANS=1 npx vitest run tests/unit/contract/validationPlanCommands.test.ts",
   "blocked": {
     "docs/plant/07-pipe-stress-flexibility/validation/plans/sc-pst-05-springs-nozzles-export.json": ["export_caesar_neutral"],
-    "docs/plant/11-smart3d-interop/validation/plans/sc-s3d-01-reference-ifc.json": ["check_s3d_export", "set_s3d_profile"],
-    "docs/plant/11-smart3d-interop/validation/plans/sc-s3d-02-steel-cis2-sdnf.json": [
-      "check_s3d_export",
-      "export_cis2",
-      "export_sdnf",
-      "import_s3d_mapping",
-      "set_s3d_profile"
-    ],
-    "docs/plant/11-smart3d-interop/validation/plans/sc-s3d-03-pcf-profile.json": [
-      "check_s3d_export",
-      "import_s3d_mapping",
-      "set_s3d_profile"
-    ],
-    "docs/plant/11-smart3d-interop/validation/plans/sc-s3d-04-equipment-package.json": [
-      "check_s3d_export",
-      "export_s3d_package",
-      "import_s3d_mapping",
-      "set_s3d_profile"
-    ],
-    "docs/plant/11-smart3d-interop/validation/plans/sc-s3d-05-negative.json": [
-      "check_s3d_export",
-      "export_s3d_package",
-      "import_s3d_mapping",
-      "set_s3d_profile"
-    ],
     "docs/readiness/08-exchange-fidelity/validation/plans/sc-xch-pdf-scale.json": ["export_pdf"],
     "docs/readiness/08-exchange-fidelity/validation/plans/sc-xch-print-1to50.json": ["load_plot_style", "print_sheet"]
   }
