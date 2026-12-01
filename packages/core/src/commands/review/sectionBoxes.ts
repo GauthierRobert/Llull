@@ -2,7 +2,7 @@
 
 import type { SectionBox } from '../../model/review';
 import { classifyAgainstSection, normalizeSectionPlanes, sectionBoxProblem } from '../../geometry/sectionBox';
-import { entityBoundsInDoc } from '../../geometry/bounds';
+import { exactEntityBoundsInDoc } from '../../geometry/kernelBounds';
 import type { CommandResult } from '../types';
 import { defineCommand, vec3, z } from '../schema';
 import { changed, report } from '../noop';
@@ -123,22 +123,25 @@ export const deleteSectionBox = defineCommand({
   },
 });
 
-/** @affects nothing — read-only; data { inside, crossing, outside, counts, warnings } in document order */
+/**
+ * @affects nothing — read-only; data { inside, crossing, outside, counts, warnings } in document order
+ * @invariant kernel-optional: an entity is classified by the kernel's tight box when it has one (exactEntityBoundsInDoc), else the mesh / analytic box
+ */
 export const sectionBoxReport = defineCommand({
   name: 'section_box_report',
   description:
     'Classify every entity against a section box (sb-<n>) by its world bounding box: `inside` (box contained), `crossing` (cut by the box, or touching it from outside) and ' +
     '`outside` (removed). A rotated box is tested in its own frame (conservative for rotated parts). data: { inside[], crossing[], outside[], counts, warnings[] } ' +
     'in document order; warning VIS_SECTION_BOX_EMPTY when nothing is inside or crossing. Read-only. Error: VIS_SECTION_BOX_NOT_FOUND.',
-  annotations: { readOnly: true },
+  annotations: { readOnly: true, kernelOptional: true },
   params: z.object({ id: z.string().describe('Section box id, e.g. "sb-1".') }),
-  run: (doc, { id }): CommandResult => {
+  run: (doc, { id }, ctx): CommandResult => {
     const box = reviewOf(doc).sectionBoxes[id];
     if (box === undefined) return reviewRejection(doc, 'section_box_report', 'VIS_SECTION_BOX_NOT_FOUND', `no section box '${id}'`, [id]);
     const groups: Record<'inside' | 'crossing' | 'outside', string[]> = { inside: [], crossing: [], outside: [] };
     for (const entityId of doc.order) {
       const entity = doc.entities[entityId];
-      if (entity !== undefined) groups[classifyAgainstSection(box, entityBoundsInDoc(doc, entity))].push(entityId);
+      if (entity !== undefined) groups[classifyAgainstSection(box, exactEntityBoundsInDoc(doc, entity, ctx?.kernel))].push(entityId);
     }
     const counts = { inside: groups.inside.length, crossing: groups.crossing.length, outside: groups.outside.length };
     const warnings =

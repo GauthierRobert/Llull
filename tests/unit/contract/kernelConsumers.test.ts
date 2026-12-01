@@ -19,6 +19,7 @@ const KERNEL_HELPERS: readonly string[] = [
   'trustedResult', // domain-aero cfd/queryInput: the trusted CFD result (flow-surface staleness hash through a kernel when present), used by the host CFD query tools (no registry command)
   'compileSitlVehicle', // domain-dynamics flight/sitl/sitlVehicle: the SITL bridge's vehicle (prepareVehicle) through a kernel; host transport; sitl_bridge calls it with a null kernel, like the bridge
   'kernelEntityBounds', // geometry/kernelBounds: the kernel's tight box of a placed entity (measure_bounding_box is kernelOptional)
+  'exactEntityBoundsInDoc', // geometry/kernelBounds: kernelEntityBounds else the mesh box (align, distribute, stack_on, find_contacts, find_entities, section_box_report are kernelOptional)
   'exactLeafVolume',
   'massProvenance',
   'buildSimulationModel', // domain-dynamics: body mass properties through a kernel

@@ -14,7 +14,9 @@ import { failer, report } from '../noop';
 import { entityOfKind } from '../entity/entityOfKind';
 import { orderedEntities } from '../entity/entityOps';
 import { POINT_3D } from './measureDistanceAngle';
-import { boundsCenter, boundsOverlap, entityBoundsInDoc } from '../../geometry/bounds';
+import { boundsCenter, boundsOverlap } from '../../geometry/bounds';
+import type { GeometryKernel } from '../../geometry/kernel';
+import { exactEntityBoundsInDoc } from '../../geometry/kernelBounds';
 import type { Bounds } from '../../geometry/bounds';
 import { distanceSq3 } from '../../lib/vec3';
 
@@ -162,12 +164,12 @@ function passesMetadata(e: Entity, f: Filters): boolean {
 }
 
 /** The bounding-box, proximity and touching filters. */
-function passesSpatial(doc: CadDocument, e: Entity, f: Filters): boolean {
+function passesSpatial(doc: CadDocument, e: Entity, f: Filters, kernel: GeometryKernel | null | undefined): boolean {
   const { bboxMin, bboxMax, nearPoint, insideBBox, overlapsBBox } = f.params;
   const { touchingBounds } = f;
   const needsBounds = bboxMin || nearPoint || insideBBox || overlapsBBox || touchingBounds;
   if (!needsBounds) return true;
-  const b = entityBoundsInDoc(doc, e);
+  const b = exactEntityBoundsInDoc(doc, e, kernel);
   if (bboxMin && bboxMax && !boundsOverlap(b, { min: bboxMin, max: bboxMax })) return false;
   if (nearPoint && distanceSq3(boundsCenter(b), nearPoint.point) > f.nearRadiusSq) return false;
   if (insideBBox && !insideAabb(b, insideBBox[0], insideBBox[1])) return false;
@@ -214,10 +216,11 @@ function describeFilters(params: FindParams): string {
  * @failure nearPoint.point not a 3-array of finite numbers -> no-op, affected:[]
  * @failure insideBBox/overlapsBBox min > max on any axis -> no-op, affected:[]
  * @failure touchingId missing from document -> no-op, affected:[]
+ * @invariant kernel-optional: bbox / nearPoint / touching filters read the kernel's tight box of a kernel-backed entity (exactEntityBoundsInDoc), else the mesh / analytic box
  */
 export const findEntities = defineCommand({
   name: 'find_entities',
-  annotations: { readOnly: true },
+  annotations: { readOnly: true, kernelOptional: true },
   description:
     'Filter entities by any combination of: kind, layerId, name (exact or substring), tag (exact), ' +
     'bboxMin/bboxMax (legacy overlap), nearPoint (centroid within radius), insideBBox (AABB fully inside), ' +
@@ -225,7 +228,7 @@ export const findEntities = defineCommand({
     'substring on name), tagFuzzy (case-insensitive substring on any tag). All supplied filters are AND-ed. ' +
     'Returns matched entity descriptors (id, kind, layerId, name, tags) in result.data. Does NOT modify the document.',
   params: findEntitiesParams,
-  run: (doc, params): CommandResult => {
+  run: (doc, params, ctx): CommandResult => {
     const { name, nearPoint, touchingId, nameFuzzy, tagFuzzy } = params;
     const fail = failer(doc, 'find_entities');
     const error = filterError(params);
@@ -238,11 +241,11 @@ export const findEntities = defineCommand({
       nameFuzzyLc: nameFuzzy?.toLowerCase(),
       tagFuzzyLc: tagFuzzy?.toLowerCase(),
       nearRadiusSq: nearPoint ? nearPoint.radius * nearPoint.radius : 0,
-      touchingBounds: touchingRef ? entityBoundsInDoc(doc, touchingRef) : null,
+      touchingBounds: touchingRef ? exactEntityBoundsInDoc(doc, touchingRef, ctx?.kernel) : null,
     };
     const matches: EntityMatch[] = [];
     for (const e of orderedEntities(doc)) {
-      if (!passesMetadata(e, filters) || !passesSpatial(doc, e, filters)) continue;
+      if (!passesMetadata(e, filters) || !passesSpatial(doc, e, filters, ctx?.kernel)) continue;
       matches.push({
         id: e.id,
         kind: e.kind,

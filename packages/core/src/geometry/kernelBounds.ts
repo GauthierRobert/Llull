@@ -1,6 +1,6 @@
-import type { Entity } from '../model/types';
+import type { CadDocument, Entity } from '../model/types';
 import type { GeometryKernel } from './kernel';
-import type { Bounds } from './bounds';
+import { type Bounds, entityBoundsInDoc } from './bounds';
 import { recipeOf } from './shapeRecipe';
 
 /** Where a bounds answer came from: the kernel's tight box of the placed shape, or the analytic / corner estimate (a superset of the geometry). */
@@ -35,4 +35,13 @@ export function kernelEntityBounds(e: Entity, kernel: GeometryKernel | null | un
   } catch {
     return null;
   }
+}
+
+/**
+ * World AABB for a correctness-relevant consumer (align, contacts, spatial filters): the kernel's tight box when `kernelEntityBounds` answers,
+ * else `entityBoundsInDoc` (mesh / analytic, short of a curved surface by its chord error).
+ * @invariant kernel-optional: no kernel, no exact shape or a kernel refusal -> the entityBoundsInDoc box
+ */
+export function exactEntityBoundsInDoc(doc: CadDocument, e: Entity, kernel: GeometryKernel | null | undefined): Bounds {
+  return kernelEntityBounds(e, kernel) ?? entityBoundsInDoc(doc, e);
 }

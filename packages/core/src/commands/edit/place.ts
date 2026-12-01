@@ -6,7 +6,7 @@ import type { Entity } from '../../model/types';
 import type { CommandResult } from '../types';
 import { defineCommand, z } from '../schema';
 import { changed, noop } from '../noop';
-import { entityBoundsInDoc } from '../../geometry/bounds';
+import { exactEntityBoundsInDoc } from '../../geometry/kernelBounds';
 import { replaceEntitiesById, replaceEntity } from '../entity/entityOps';
 import { translated } from '../solids/shared';
 import { ORIGIN, map3 } from '../../lib/vec3';
@@ -30,9 +30,11 @@ const EDGE_PATTERN = /^(min|max|center)-([xyz])$/;
  * @affects moves every entity in targetIds (their position is shifted along one axis)
  * @invariant all targetIds and referenceId must exist; reference entity is not moved
  * @failure missing id -> no-op, affected:[]
+ * @invariant kernel-optional: edges are the kernel's tight box of a kernel-backed entity (exactEntityBoundsInDoc); without a kernel the mesh / analytic box
  */
 export const align = defineCommand({
   name: 'align',
+  annotations: { kernelOptional: true },
   description:
     'Move every entity in targetIds so that its bounding-box edge (or center) along the ' +
     'specified axis matches the reference entity\'s. edge values: "min-x", "min-y", "min-z", "max-x", "max-y", "max-z", ' +
@@ -47,7 +49,7 @@ export const align = defineCommand({
       ),
     referenceId: z.string().describe('Id of the entity whose bounding-box edge is the alignment target. Not moved.'),
   }),
-  run: (doc, { targetIds: requestedIds, edge, referenceId }): CommandResult => {
+  run: (doc, { targetIds: requestedIds, edge, referenceId }, ctx): CommandResult => {
     const targetIds = [...new Set(requestedIds)];
     if (targetIds.length === 0) return noop(doc, 'align: targetIds must be a non-empty array.');
     const refEntity = doc.entities[referenceId];
@@ -63,7 +65,7 @@ export const align = defineCommand({
     const edgeType = edgeMatch[1] as 'min' | 'max' | 'center';
     const axisIndex = axisIndexOf(edgeMatch[2] as 'x' | 'y' | 'z');
     const edgeValue = (e: Entity): number => {
-      const { min, max } = entityBoundsInDoc(doc, e);
+      const { min, max } = exactEntityBoundsInDoc(doc, e, ctx?.kernel);
       return edgeType === 'min' ? min[axisIndex] : edgeType === 'max' ? max[axisIndex] : (min[axisIndex] + max[axisIndex]) / 2;
     };
     const refValue = edgeValue(refEntity);
@@ -87,9 +89,11 @@ export const align = defineCommand({
  * @affects repositions targetIds along the specified axis
  * @invariant targetIds.length >= 2; first and last entity are anchors (not moved)
  * @failure < 2 targetIds -> no-op; missing id -> no-op
+ * @invariant kernel-optional: centers and extents are the kernel's tight boxes when available, else the mesh / analytic boxes
  */
 export const distribute = defineCommand({
   name: 'distribute',
+  annotations: { kernelOptional: true },
   description:
     'Distribute 2 or more entities evenly along a single axis. mode="equal-spacing" (default): center-to-center step is uniform. ' +
     'mode="equal-gap": gap between AABBs is uniform. ' +
@@ -103,7 +107,7 @@ export const distribute = defineCommand({
       .describe('"equal-spacing" (default): equal center-to-center distance. "equal-gap": equal gap between entity bounding boxes.')
       .optional(),
   }),
-  run: (doc, { targetIds: requestedIds, axis, mode = 'equal-spacing' }): CommandResult => {
+  run: (doc, { targetIds: requestedIds, axis, mode = 'equal-spacing' }, ctx): CommandResult => {
     const targetIds = [...new Set(requestedIds)];
     if (targetIds.length < 2) return noop(doc, 'distribute: targetIds must contain at least 2 distinct entity ids.');
     const missingId = targetIds.find((id) => !doc.entities[id]);
@@ -115,7 +119,7 @@ export const distribute = defineCommand({
     const items = targetIds
       .map((id) => {
         const e = doc.entities[id] as Entity;
-        const { min, max } = entityBoundsInDoc(doc, e);
+        const { min, max } = exactEntityBoundsInDoc(doc, e, ctx?.kernel);
         return { e, center: (min[axisIndex] + max[axisIndex]) / 2, halfExtent: (max[axisIndex] - min[axisIndex]) / 2 };
       })
       .sort((a, b) => a.center - b.center);
@@ -157,9 +161,11 @@ export const distribute = defineCommand({
  * @affects moves movingId so its min face along axis meets baseId's max face
  * @invariant +Z up convention; default axis is 'z'
  * @failure missing id or movingId === baseId -> no-op, affected:[]
+ * @invariant kernel-optional: the faces met are the kernel's tight boxes when available, else the mesh / analytic boxes
  */
 export const stackOn = defineCommand({
   name: 'stack_on',
+  annotations: { kernelOptional: true },
   description:
     'Translate movingId so that its bounding-box minimum face along axis exactly meets the ' +
     'bounding-box maximum face of baseId. Default axis is "z" (+Z up, W5A convention). ' +
@@ -169,7 +175,7 @@ export const stackOn = defineCommand({
     baseId: z.string().describe('Id of the entity acting as the base (not moved).'),
     axis: z.string().describe('Axis along which to stack: "x", "y", or "z" (default "z", +Z up).').optional(),
   }),
-  run: (doc, { movingId, baseId, axis = 'z' }): CommandResult => {
+  run: (doc, { movingId, baseId, axis = 'z' }, ctx): CommandResult => {
     if (movingId === baseId) return noop(doc, `stack_on: movingId and baseId are both "${movingId}"; cannot stack an entity on itself.`);
     const movingEntity = doc.entities[movingId];
     if (!movingEntity) return noop(doc, `stack_on: moving entity "${movingId}" not found.`);
@@ -177,7 +183,9 @@ export const stackOn = defineCommand({
     if (!baseEntity) return noop(doc, `stack_on: base entity "${baseId}" not found.`);
     if (axis !== 'x' && axis !== 'y' && axis !== 'z') return noop(doc, `stack_on: invalid axis "${axis}". Must be "x", "y", or "z".`);
     const axisIndex = axisIndexOf(axis);
-    const delta = entityBoundsInDoc(doc, baseEntity).max[axisIndex] - entityBoundsInDoc(doc, movingEntity).min[axisIndex];
+    const delta =
+      exactEntityBoundsInDoc(doc, baseEntity, ctx?.kernel).max[axisIndex] -
+      exactEntityBoundsInDoc(doc, movingEntity, ctx?.kernel).min[axisIndex];
     if (Math.abs(delta) < 1e-10) return noop(doc, `stack_on: "${movingId}" is already stacked on "${baseId}" along ${axis}.`);
     return changed(
       replaceEntity(doc, shiftAlong(movingEntity, axisIndex, delta)),

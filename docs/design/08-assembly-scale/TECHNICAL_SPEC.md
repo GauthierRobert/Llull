@@ -660,9 +660,39 @@ The prototype (a571923f) was cherry-picked onto the M1a / M5 tree (one spec conf
   vertices as a 5th build element (`("loft", label, sections, ruled, polygons)`): the CadQuery / build123d helper `_polygon_loft` mirrors the native
   construction (planar polygon face when coplanar, else `BRepFill.Face` between the two edges, caps, sewing, validity), falling back to ThruSections; FreeCAD
   ignores the vertices (Part.makeLoft of the chains) and OpenSCAD exports the mesh. Executed against real CadQuery in `sweepLoftCodeExecution.integration.test.ts`.
-- **Left.** (1) FreeCAD export keeps ThruSections sides. (2) `coupling: 'vertices'` is not on this path. (3) Only
-  `measure_bounding_box` uses exact bounds (and `frameOf` through it); the other bounds consumers (§4.5 says "every") keep `entityBoundsInDoc`; widen later.
-  (4) Whole-document cost at 2,450 parts is unmeasured (one `evaluate` + one `shapeBounds` per kernel-backed entity on a cold cache).
+- **Left.** (1) FreeCAD export keeps ThruSections sides. (2) `coupling: 'vertices'` is not on this path. (3) and (4): see 13.11a.
+
+#### 13.11a As built (exact bounds for every correctness consumer, 2026-12-01)
+
+`exactEntityBoundsInDoc(doc, e, kernel)` (`geometry/kernelBounds.ts`) = `kernelEntityBounds` (the kernel's tight box of the placed shape) else
+`entityBoundsInDoc` (mesh / analytic, no kernel, no exact shape or a refusal). Each changed consumer is `kernelOptional` and tagged
+`@invariant kernel-optional`. Inventory of the consumers of `entityBoundsInDoc` (class a = a chord error or a loose rotated-corner estimate can change a
+result; class b = presentation, mesh bounds are fine):
+
+| Consumer                                                                                                                                                 | Class                                                                                               | Now                                                                                     |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `align`, `distribute`, `stack_on` (`edit/place.ts`)                                                                                                      | a: the placement is the bound                                                                       | exact                                                                                   |
+| `find_contacts` broad-phase boxes (`inspect/contacts.ts`)                                                                                                | a: gap / pair set                                                                                   | exact                                                                                   |
+| `find_entities` bbox / nearPoint / overlaps / touching filters (`inspect/query.ts`)                                                                      | a: membership                                                                                       | exact                                                                                   |
+| `section_box_report` (`review/sectionBoxes.ts`)                                                                                                          | a: inside / crossing / outside                                                                      | exact                                                                                   |
+| `measure_bounding_box`, `frameOf`                                                                                                                        | a                                                                                                   | exact (M5)                                                                              |
+| `check_assembly` part boxes                                                                                                                              | a                                                                                                   | already the kernel's lump boxes (`withExactBounds`)                                     |
+| `mass_properties` / `gvp` / precision warning bbox                                                                                                       | a                                                                                                   | already `resolved.bounds` (exact mass integration), mesh only as the no-kernel fallback |
+| `transform` pivot `center`, `check_model` centre, `measure_distance` / angle entity centres, `measurementReading`                                        | b: a centre moves by at most the chord error, no pass / fail depends on it                          | mesh                                                                                    |
+| `clashFraming`, `renderPlan`, `viewVisibility`, `scene` summary, UI `fitBounds` / `entityFocus` / `findingLocations` / overlays                          | b: framing, culling, display                                                                        | mesh                                                                                    |
+| domain plugins (`cae` target / mesh request / stack and pin geometry, `aero` flow surface and case, `dynamics` simulation model, `aec` piping obstacles) | b/a mixed: margins and search volumes (sized with a margin of several chord errors), not tolerances | mesh, not changed: widen per domain when a gate needs it                                |
+
+- **Tests.** `tests/unit/exactBoundsConsumers.test.ts` (a fake kernel whose exact box differs from the analytic one; each consumer follows it, the
+  no-kernel path keeps the analytic box, failure paths no-op), `server/tests/exactBoundsConsumersNative.test.ts` (the real sidecar on a cylinder
+  union: the tessellated box is short of r = 50; `align`, `find_entities`, `find_contacts` follow the exact box).
+- **Whole-document cost (measured, real sidecar, this container, release kernel).** `find_entities` with a bbox filter over 2,450 distinct kernel-backed
+  extrusions (no 2,450-part assembly fixture exists, so a synthetic one: distinct recipes, so every box is a cold evaluate + `shapeBounds`): cold
+  2.3 s (0.93 ms per part), repeated 1.9 s, no kernel 18 ms. The in-process wrapper memoizes boxes per recipe key (above), but the native host
+  (`IsolatedKernel`) does not: every query pays one `evaluate` and one `shapeBounds` round trip per kernel-backed part (about 0.8 ms warm). A
+  query over 2,450 parts therefore costs about 2 s on this machine. Boxes, cylinders and spheres, meshes without a B-rep and instances (the bulk of an
+  assembly of catalog parts) skip the kernel. Machine-dependent; re-measure on the reference workstation.
+- **Left.** A host-side memo of `shapeBounds` / `evaluate` in `IsolatedKernel` (would bring a repeated whole-document query to about 0). Domain
+  plugin consumers above. FreeCAD export and `coupling: 'vertices'` as before.
 
 ### 13.12 As built (M2 renderer leftovers) (2026-11-22)
 
