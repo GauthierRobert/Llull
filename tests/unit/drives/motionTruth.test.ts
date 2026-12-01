@@ -268,7 +268,7 @@ describe('DRV-M2 leftovers: ledger cause, stop order, stop inertia', () => {
   }, 300_000);
 
   it('a stop that carries another moving joint: DRV_STOP_INERTIA_VARIES warns (the inertia changed during the run); with the joint below it still, it passes', () => {
-    const chain = (below: number, speed = 1): CadDocument => {
+    const chain = (below: number, speed = 1, limitExtra: Record<string, unknown> = {}): CadDocument => {
       const doc = runSteps([
         ...spinner('a', 0.01),
         { command: 'add_cylinder', params: { radius: 20, height: 10, position: [100, 0, 0], axis: [0, 0, 1] }, as: 'geo_b' },
@@ -281,7 +281,10 @@ describe('DRV-M2 leftovers: ledger cause, stop order, stop inertia', () => {
           params: { kind: 'revolute', child: 'b_b', parent: 'b_a', anchor: [100, 0, 0], axis: [0, 0, 1], id: 'j_b' },
         },
         noGravity,
-        { command: 'set_joint_physics', params: { joint: 'j_a', limits: { min: -5, max: 0.01, stiffness: 1000, dampingRatio: 0.2 } } },
+        {
+          command: 'set_joint_physics',
+          params: { joint: 'j_a', limits: { min: -5, max: 0.01, stiffness: 1000, dampingRatio: 0.2, ...limitExtra } },
+        },
       ]).doc;
       const dynamics = doc.dynamics;
       const [a, b] = [dynamics?.joints['j_a'], dynamics?.joints['j_b']];
@@ -299,10 +302,14 @@ describe('DRV-M2 leftovers: ledger cause, stop order, stop inertia', () => {
     expect(warned.status).toBe('warn');
     expect(warned.ids).toContain('j_b');
     expect(warned.note).toMatch(/change its effective inertia with the configuration/);
-    expect(warned.remediation).toMatch(/per-step rewrite not built/);
+    expect(warned.remediation).toMatch(/inertia: "per_step"/);
     // nothing moves at all: the stop is never touched and the joint below stays where it is
     const still = truthOf(execute(chain(0, 0), 'check_motion_truth', { duration: 0.1, timestep: 2e-5 }));
     expect(only(still, 'DRV_STOP_INERTIA_VARIES', 'j_a').status).toBe('pass');
+    // a per_step stop follows the inertia, so the warning does not apply
+    const followed = truthOf(execute(chain(2, 1, { inertia: 'per_step' }), 'check_motion_truth', { duration: 0.1, timestep: 2e-5 }));
+    expect(only(followed, 'DRV_STOP_INERTIA_VARIES', 'j_a').status).toBe('pass');
+    expect(only(followed, 'DRV_STOP_INERTIA_VARIES', 'j_a').note).toMatch(/per_step: re-measured each step/);
   }, 300_000);
 });
 

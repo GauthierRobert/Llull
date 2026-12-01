@@ -119,8 +119,18 @@ export interface JointPhysicsBlock {
     readonly max: number;
     readonly stiffness: number;
     readonly damping: number;
-    /** kg·m² or kg of the joint coordinate (see `TransmissionCoupling.backlash.effectiveInertia`). */
+    /** kg·m² or kg of the joint coordinate (see `TransmissionCoupling.backlash.effectiveInertia`); with `inertiaMode: 'per_step'` the value at the start pose. */
     readonly effectiveInertia: number;
+    /**
+     * `fixed` (absent): K / I and B / I use `effectiveInertia` for the whole run. `per_step`: at the start of every physics step the engine measures
+     * the constrained effective inertia of the stopped coordinate at the start-of-step state, I = 1 / (e Mc⁻¹ eᵀ) (Mc⁻¹ = inverse mass matrix projected on
+     * the loops / couplings, stops and friction excluded). The damping RATIO stays the one `damping` has at `effectiveInertia` (ζ = damping / (2 sqrt(stiffness ·
+     * effectiveInertia))), so over that step the acceleration-level law uses K / I and 2 ζ sqrt(K / I) (= damping / sqrt(effectiveInertia · I)): the stop keeps
+     * ωn = sqrt(K / I) and ζ of the configuration it is in. `effectiveInertia` stays the fallback of a step whose measurement fails.
+     * The measured I is floored at `100 · stiffness · dt²` (wn · dt <= 0.1; `DRV_STEP_TOO_COARSE` is checked on the locked inertia, the larger one). A step in which no per-step stop
+     * is within reach of engaging may skip the measurement (the stop cannot act, results are identical). Both engines freeze the value over the step.
+     */
+    readonly inertiaMode?: 'fixed' | 'per_step';
   }[];
 }
 
@@ -385,6 +395,20 @@ export interface SimulationTrace {
   };
   /** Per joint with an end stop (needs `options.energy`): largest penetration (rad or m) and largest stop force (N·m or N) of the run. */
   readonly stops?: Record<string, { readonly peakPenetration: number; readonly peakForce: number }>;
+  /**
+   * Per joint with a `per_step` end stop: physics steps whose inertia was measured (a stop out of reach of the step is not measured), steps where the
+   * measured inertia was raised to the floor `100 · stiffness · dt²` (wn · dt <= 0.1), the smallest and largest inertia applied and the largest wn · dt = sqrt(K / I) dt.
+   */
+  readonly stopInertia?: Record<
+    string,
+    {
+      readonly steps: number;
+      readonly clampedSteps: number;
+      readonly minInertia: number;
+      readonly maxInertia: number;
+      readonly maxOmegaDt: number;
+    }
+  >;
   /** m: largest loop-constraint violation over every integration step (present when the model has loops). */
   readonly loopResidual?: number;
 }

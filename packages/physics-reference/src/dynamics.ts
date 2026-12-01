@@ -42,6 +42,8 @@ export interface Controls {
   readonly servos: readonly { readonly setpoint: number; readonly stiffness: number; readonly damping: number }[];
   /** Per friction axis of the environment: the level in force, N·m or N (the run's per-step levels; absent = each axis's constant friction). */
   readonly frictionLevels?: ArrayLike<number>;
+  /** The end stops with the per-step inertia of the step applied (same order as `env.stops`; absent = `env.stops`). */
+  readonly stops?: readonly Stop[];
 }
 
 export interface Environment {
@@ -343,7 +345,16 @@ export function accelerations(env: Environment, t: number, q: ArrayLike<number>,
   const target = [...gamma.map((value) => -value), ...env.couplings.map(() => 0)];
   const factorOf = factorization(env, q);
   if (env.stops.length > 0 || env.frictions.length > 0) {
-    const contact = solveContacts(env, n, q, qd, free, target, factorOf, controls.frictionLevels ?? env.frictions.map((axis) => axis.base));
+    const contact = solveContacts(
+      { stops: controls.stops ?? env.stops, frictions: env.frictions },
+      n,
+      q,
+      qd,
+      free,
+      target,
+      factorOf,
+      controls.frictionLevels ?? env.frictions.map((axis) => axis.base),
+    );
     return { qdd: contact.qdd, kin, wrenches, free, target, contact };
   }
   const factor = factorOf();

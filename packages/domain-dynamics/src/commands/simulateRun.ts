@@ -365,6 +365,7 @@ function reportRun(plan: Plan, attempt: Success, halvings: number): CommandResul
     ...(flight === null ? {} : { flight: flight.data }),
     ...(ledger === null ? {} : { ledger }),
     ...(trace.stops === undefined ? {} : { stops: stopsData(trace.stops, built) }),
+    ...(trace.stopInertia === undefined ? {} : { stopInertia: trace.stopInertia }),
     ...(reactions !== null ? { reactions } : {}),
     ...(engineReport !== null ? { engineReport: { ...engineReport, ...(realism !== null ? { realism } : {}) } } : {}),
   };

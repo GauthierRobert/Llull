@@ -13,6 +13,10 @@ export interface MjModel {
   readonly actuator_biasprm: Float64Array;
   /** Dry-friction limit of each DOF (an inequality constraint row while it is above 0). */
   readonly dof_frictionloss: Float64Array;
+  /** Limit reference of each joint, 2 per joint (solref: [-stiffness, -damping] in the direct form) and whether the joint's range is enforced. */
+  readonly jnt_solref: Float64Array;
+  /** Global options: the integration step and the bit set of disabled constraint types (`DISABLE_LIMIT`, `DISABLE_FRICTIONLOSS`). */
+  readonly opt: { timestep: number; disableflags: number };
   delete(): void;
 }
 
@@ -23,6 +27,8 @@ export interface MjData {
   readonly qfrc_applied: Float64Array;
   /** Generalised acceleration of the last forward pass (constraint forces included). */
   readonly qacc: Float64Array;
+  /** Warm start of the constraint solver: a measurement pass must not leave its own solution in it. */
+  readonly qacc_warmstart: Float64Array;
   readonly ctrl: Float64Array;
   readonly act: Float64Array;
   readonly actuator_force: Float64Array;
@@ -70,6 +76,10 @@ export interface MujocoModule {
   mj_comVel(model: MjModel, data: MjData): void;
   mj_versionString(): string;
 }
+
+/** mjtDisableBit values. */
+export const DISABLE_FRICTIONLOSS = 1 << 2;
+export const DISABLE_LIMIT = 1 << 3;
 
 /** mjtObj values. */
 export const OBJECT_BODY = 1;
