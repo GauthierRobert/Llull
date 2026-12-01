@@ -1,17 +1,21 @@
 //! Bridges of the kept graph (edges on no cycle) and their verification at the adjusted poses (TECHNICAL_SPEC §13.18). A bridge has no cycle
 //! to pull against: the bundle cannot correct it, and the triangle gate (`consistency`) never judged it. After the adjustment the pair is
-//! therefore re-measured at the final poses and compared with its own discovery and with the job's other edges. A failing bridge is FLAGGED,
+//! therefore re-measured at the final poses and compared with the same measure before the adjustment and with the job's OTHER edges. A failing bridge is FLAGGED,
 //! never dropped (dropping a bridge disconnects the graph); the stations behind it are reported so their records can be marked unverified.
 
+use super::consistency::{LOOP_ROTATION_DEG, LOOP_TRANSLATION_FRACTION};
 use super::PairReport;
 use crate::bundle::{BundleEdge, BundleResult};
 use crate::cloud::Vec3;
-use crate::linalg::{apply, distance, invert_affine, multiply, norm, rotation_angle_deg, sub};
+use crate::error::{CloudError, CloudResult};
+use crate::linalg::{apply, distance, invert_affine, multiply, norm, rotation_angle_deg, sub, Mat4};
 use serde::Serialize;
 
-/// A bridge whose supported fraction at the final poses is below this fraction of its discovery-time overlap lost its overlap.
+/// A bridge whose supported fraction at the final poses is below this fraction of the same measure at its start (same rule, same points) lost its overlap.
 pub(super) const SUPPORT_FRACTION: f64 = 0.5;
-/// ... or whose point-to-plane RMS at the final poses exceeds this multiple of the median RMS of every kept edge.
+/// ... or whose point-to-plane RMS at the final poses exceeds this multiple of the median RMS of the OTHER kept edges (a bridge cannot be its own
+/// reference); with no other edge, this multiple of the larger raw point spacing of its two stations (a data-scale floor, much weaker: a bridge
+/// that passes it is reported unverified as `not verifiable`, never as verified).
 pub(super) const RMS_FACTOR: f64 = 3.0;
 
 /// One bridge of the kept graph with its measurements at the adjusted poses.
@@ -23,12 +27,14 @@ pub struct Bridge {
     pub verified: bool,
     /// Why it failed (empty when verified).
     pub reasons: Vec<String>,
-    /// Fraction of station b's points within 2 voxels of station a at the final poses, and the overlap the discovery measured.
+    /// Fraction of station b's points within 2 voxels of station a at the final poses and at the start, and the overlap the discovery measured.
     pub support: f64,
+    pub support_before: f64,
     pub discovery_overlap: Option<f64>,
-    /// Point-to-plane RMS (metres) at the final poses, the median over every kept edge, and the discovery's own RMS.
+    /// Point-to-plane RMS (metres) at the final poses and the reference it is held against: `other_edges` (their median) or `point_spacing`.
     pub rms_after: f64,
-    pub median_rms: f64,
+    pub rms_reference: f64,
+    pub rms_reference_kind: &'static str,
     pub discovery_rms: Option<f64>,
     /// How far the adjusted relative pose moved from the discovered one: rotation (degrees) and the largest displacement of station b's box corners (metres).
     pub rotation_deg: f64,
@@ -119,23 +125,40 @@ fn median(values: &[f64]) -> f64 {
     }
 }
 
+fn mismatch(what: &str) -> CloudError {
+    CloudError::input(format!("bridge verification: {what}"))
+}
+
 /// Every bridge of the kept graph measured at the adjusted poses; `reports` are the kept pairs in edge order and `bounds` the stations as placed.
+/// @failure NATIVE_JOB_INPUT (edges, reports, the bundle's edges or poses disagree in length, or a pose is not invertible)
 pub(super) fn verify(
     count: usize,
     edges: &[BundleEdge],
     reports: &[PairReport],
     result: &BundleResult,
     bounds: &[(Vec3, Vec3)],
-) -> Vec<Bridge> {
+) -> CloudResult<Vec<Bridge>> {
+    if reports.len() != edges.len() || result.edges.len() != edges.len() {
+        return Err(mismatch("edges, reports and the bundle's edges differ in length"));
+    }
+    if result.poses.len() != count || bounds.len() != count || result.station_spacing.len() != count {
+        return Err(mismatch("poses, bounds and spacings do not match the station count"));
+    }
     let pairs: Vec<(usize, usize)> = edges.iter().map(|e| (e.a, e.b)).collect();
-    let typical = median(&result.edges.iter().map(|e| e.rms_after).collect::<Vec<_>>());
+    let invert = |m: &Mat4| invert_affine(m).ok_or_else(|| mismatch("a pose is not invertible"));
     bridge_indices(count, &pairs)
         .into_iter()
         .map(|index| {
             let (edge, measured, report) = (&edges[index], &result.edges[index], &reports[index]);
+            let others: Vec<f64> = result.edges.iter().enumerate().filter(|(i, _)| *i != index).map(|(_, e)| e.rms_after).collect();
+            let (reference, kind) = if others.is_empty() {
+                (RMS_FACTOR * result.station_spacing[edge.a].max(result.station_spacing[edge.b]), "point_spacing")
+            } else {
+                (RMS_FACTOR * median(&others), "other_edges")
+            };
             // D = E^-1 T_a^-1 T_b maps station b onto itself: the identity when the bundle kept the discovered relative pose
-            let adjusted = multiply(&invert_affine(&result.poses[edge.a]).unwrap_or(crate::linalg::IDENTITY), &result.poses[edge.b]);
-            let moved = multiply(&invert_affine(&edge.initial).unwrap_or(crate::linalg::IDENTITY), &adjusted);
+            let adjusted = multiply(&invert(&result.poses[edge.a])?, &result.poses[edge.b]);
+            let moved = multiply(&invert(&edge.initial)?, &adjusted);
             let (low, high) = bounds[edge.b];
             let displacement = (0..8)
                 .map(|c| [0, 1, 2].map(|k| if c >> k & 1 == 1 { high[k] } else { low[k] }))
@@ -144,44 +167,49 @@ pub(super) fn verify(
             let diagonal = [edge.a, edge.b].iter().map(|&s| norm(&sub(&bounds[s].1, &bounds[s].0))).fold(0.0, f64::max);
             let rotation = rotation_angle_deg(&moved);
             let mut reasons = Vec::new();
-            if report.overlap.is_some_and(|o| measured.support < SUPPORT_FRACTION * o) {
+            if measured.support < SUPPORT_FRACTION * measured.support_before {
                 reasons.push(format!(
-                    "overlap collapsed at the adjusted poses: {:.3} of its points are supported against {:.3} at discovery",
-                    measured.support,
-                    report.overlap.unwrap_or(0.0)
+                    "overlap collapsed at the adjusted poses: {:.3} of its points are supported against {:.3} before the adjustment",
+                    measured.support, measured.support_before
                 ));
             }
-            if measured.rms_after > RMS_FACTOR * typical {
+            if measured.rms_after > reference {
                 reasons.push(format!(
-                    "point-to-plane RMS {:.2e} m is above {RMS_FACTOR} x the median {typical:.2e} m of the kept edges",
-                    measured.rms_after
+                    "point-to-plane RMS {:.2e} m is above {reference:.2e} m ({RMS_FACTOR} x the {})",
+                    measured.rms_after,
+                    if kind == "other_edges" { "median of the other kept edges" } else { "raw point spacing: it has no other edge to be held against" }
                 ));
             }
-            if rotation > super::consistency::LOOP_ROTATION_DEG
-                || displacement > super::consistency::LOOP_TRANSLATION_FRACTION * diagonal
-            {
+            if rotation > LOOP_ROTATION_DEG || displacement > LOOP_TRANSLATION_FRACTION * diagonal {
                 reasons.push(format!(
-                    "the adjustment moved the pair {rotation:.1} degrees / {displacement:.3} m from its discovered pose (limits {} degrees / {} % of the diagonal)",
-                    super::consistency::LOOP_ROTATION_DEG,
-                    super::consistency::LOOP_TRANSLATION_FRACTION * 100.0
+                    "the adjustment moved the pair {rotation:.1} degrees / {displacement:.3} m from its discovered pose (limits {LOOP_ROTATION_DEG} degrees / {} % of the diagonal)",
+                    LOOP_TRANSLATION_FRACTION * 100.0
                 ));
+            }
+            if kind == "point_spacing" && reasons.is_empty() {
+                reasons.push(
+                    "not verifiable: it is the only edge, so its RMS has no peer to be held against and a polished wrong alignment reads like a right one"
+                        .to_string(),
+                );
             }
             let near_a = side(count, &pairs, index, edge.a);
             let behind = if near_a.contains(&result.fixed) { side(count, &pairs, index, edge.b) } else { near_a };
-            Bridge {
+            Ok(Bridge {
                 a: edge.a,
                 b: edge.b,
                 verified: reasons.is_empty(),
                 reasons,
                 support: measured.support,
+                support_before: measured.support_before,
                 discovery_overlap: report.overlap,
                 rms_after: measured.rms_after,
-                median_rms: typical,
+                rms_reference: reference,
+                rms_reference_kind: kind,
                 discovery_rms: report.rms,
                 rotation_deg: rotation,
                 displacement_m: displacement,
                 behind,
-            }
+            })
         })
         .collect()
 }
@@ -200,6 +228,9 @@ mod tests {
         assert!(bridge_indices(4, &[(0, 1), (1, 2), (2, 3), (3, 0)]).is_empty());
         assert_eq!(bridge_indices(5, &[(0, 1), (3, 4), (2, 3)]), vec![0, 1, 2]);
         assert!(bridge_indices(3, &[]).is_empty());
+        // parallel edges are no bridge, a self-loop never is
+        assert_eq!(bridge_indices(3, &[(0, 1), (0, 1), (1, 2)]), vec![2]);
+        assert_eq!(bridge_indices(3, &[(0, 0), (0, 1), (1, 2)]), vec![1, 2]);
         // a long path does not overflow the stack: the walk is iterative
         let path: Vec<(usize, usize)> = (0..5000).map(|i| (i, i + 1)).collect();
         assert_eq!(bridge_indices(5001, &path).len(), 5000);

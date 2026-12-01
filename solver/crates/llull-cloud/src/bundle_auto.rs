@@ -91,7 +91,7 @@ pub fn verify_bridges(
     result: &BundleResult,
 ) -> CloudResult<Vec<Bridge>> {
     let bounds = (0..source.count()).map(|i| source.bounds(i)).collect::<CloudResult<Vec<_>>>()?;
-    Ok(bridges::verify(source.count(), edges, reports, result, &bounds))
+    bridges::verify(source.count(), edges, reports, result, &bounds)
 }
 
 pub struct Discovered {

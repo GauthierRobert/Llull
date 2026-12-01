@@ -108,6 +108,24 @@ type Data = {
   warnings: { code: string; message: string }[];
 };
 
+const goodBridge = (extra: Record<string, unknown> = {}): Record<string, unknown> => ({
+  a: 0,
+  b: 1,
+  verified: true,
+  reasons: [],
+  support: 0.9,
+  supportBefore: 0.9,
+  discoveryOverlap: 0.8,
+  rmsAfter: 0.002,
+  rmsReference: 0.006,
+  rmsReferenceKind: 'other_edges',
+  discoveryRms: 0.04,
+  rotationDeg: 0.3,
+  displacementM: 0.03,
+  behind: [1],
+  ...extra,
+});
+
 describe('compute_bundle_registration edges "auto"', () => {
   it('sends the stations in order with the discovery settings in document metres and reports every tested pair by cloud id', () => {
     const { ctx, ops } = scripted(answer());
@@ -154,7 +172,7 @@ describe('compute_bundle_registration edges "auto"', () => {
       [ids[1], ids[2]],
     ]);
     expect(data.records[0]?.provenance).toMatchObject({
-      algorithmVersion: expect.stringContaining('/bundle-auto-2'),
+      algorithmVersion: expect.stringContaining('/bundle-auto-3'),
       seed: 1,
       thresholds: { minOverlap: 0.15, ransacIterations: 10000, maxCandidatePairs: 45 },
     });
@@ -219,9 +237,11 @@ describe('compute_bundle_registration edges "auto"', () => {
       verified: true,
       reasons: [],
       support: 0.9,
+      supportBefore: 0.9,
       discoveryOverlap: 0.8,
       rmsAfter: 0.002,
-      medianRms: 0.002,
+      rmsReference: 0.006,
+      rmsReferenceKind: 'other_edges',
       discoveryRms: 0.04,
       rotationDeg: 0.3,
       displacementM: 0.03,
@@ -321,6 +341,15 @@ describe('compute_bundle_registration edges "auto"', () => {
       { ...(answerDiscovery as object), unresolved: [{ dropped: [0, 9], surviving: [] }] },
       { ...(answerDiscovery as object), bridges: undefined },
       { ...(answerDiscovery as object), bridges: [{ a: 0, b: 1, verified: 'yes' }] },
+      ...[
+        { behind: [9] },
+        { behind: [] },
+        { behind: [0] },
+        { a: 0, b: 2 },
+        { support: 1.5 },
+        { rotationDeg: -1 },
+        { displacementM: -1 },
+      ].map((extra) => ({ ...(answerDiscovery as object), bridges: [goodBridge(extra)] })),
     ]) {
       const malformed = scripted(answer({ discovery }));
       const result = execute(doc, 'compute_bundle_registration', { stations: ids }, malformed.ctx);

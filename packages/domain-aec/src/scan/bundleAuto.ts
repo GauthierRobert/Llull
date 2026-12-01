@@ -49,9 +49,11 @@ interface BridgeResult {
   readonly verified: boolean;
   readonly reasons: readonly string[];
   readonly support: number;
+  readonly supportBefore: number;
   readonly discoveryOverlap: number | null;
   readonly rmsAfter: number;
-  readonly medianRms: number;
+  readonly rmsReference: number;
+  readonly rmsReferenceKind: string;
   readonly discoveryRms: number | null;
   readonly rotationDeg: number;
   readonly displacementM: number;
@@ -97,23 +99,30 @@ function isPair(value: unknown, stations: number): value is PairResult {
   );
 }
 
-function isBridge(value: unknown, stations: number): value is BridgeResult {
+/** A bridge is one of the kept edges, its `behind` stations are real and exclude the gauge, its numbers are in range. */
+function isBridge(value: unknown, stations: number, gauge: number, kept: ReadonlySet<string>): value is BridgeResult {
   if (typeof value !== 'object' || value === null) return false;
   const b = value as Record<string, unknown>;
+  const fraction = (key: string): boolean => isNumber(b[key]) && b[key] >= 0 && b[key] <= 1;
+  const positive = (key: string): boolean => isNumber(b[key]) && b[key] >= 0;
   return (
     isIndexPair([b['a'], b['b']], stations) &&
+    kept.has(`${String(b['a'])}-${String(b['b'])}`) &&
     typeof b['verified'] === 'boolean' &&
     Array.isArray(b['reasons']) &&
     b['reasons'].every((r) => typeof r === 'string') &&
-    ['support', 'rmsAfter', 'medianRms', 'rotationDeg', 'displacementM'].every((key) => isNumber(b[key])) &&
+    ['support', 'supportBefore'].every(fraction) &&
+    ['rmsAfter', 'rmsReference', 'rotationDeg', 'displacementM'].every(positive) &&
+    typeof b['rmsReferenceKind'] === 'string' &&
     ['discoveryOverlap', 'discoveryRms'].every((key) => nullableNumber(b[key])) &&
     Array.isArray(b['behind']) &&
-    b['behind'].every((s) => Number.isInteger(s) && s >= 0 && s < stations)
+    b['behind'].length > 0 &&
+    b['behind'].every((s) => Number.isInteger(s) && s >= 0 && s < stations && s !== gauge)
   );
 }
 
 /** The discovery report with every pair, index and number checked (the answer of a native binary is not trusted blindly). */
-function isDiscovery(value: unknown, stations: number): value is DiscoveryResult {
+function isDiscovery(value: unknown, stations: number, gauge: number): value is DiscoveryResult {
   if (typeof value !== 'object' || value === null) return false;
   const d = value as Record<string, unknown>;
   const list = (key: string): boolean => Array.isArray(d[key]) && (d[key] as unknown[]).every((p) => isPair(p, stations));
@@ -121,7 +130,9 @@ function isDiscovery(value: unknown, stations: number): value is DiscoveryResult
     list('edges') &&
     list('dropped') &&
     Array.isArray(d['bridges']) &&
-    d['bridges'].every((b) => isBridge(b, stations)) &&
+    d['bridges'].every((b) =>
+      isBridge(b, stations, gauge, new Set((d['edges'] as { a: number; b: number }[]).map((edge) => `${edge.a}-${edge.b}`))),
+    ) &&
     Array.isArray(d['unresolved']) &&
     d['unresolved'].every(
       (u: unknown) =>
@@ -178,9 +189,11 @@ function discoveryNote(doc: CadDocument, ids: readonly string[], found: Discover
     verified: b.verified,
     reasons: b.reasons,
     support: b.support,
+    supportBefore: b.supportBefore,
     discoveryOverlap: b.discoveryOverlap,
     rmsAfter: fromM(doc, b.rmsAfter),
-    medianRms: fromM(doc, b.medianRms),
+    rmsReference: fromM(doc, b.rmsReference),
+    rmsReferenceKind: b.rmsReferenceKind,
     discoveryRms: b.discoveryRms === null ? null : fromM(doc, b.discoveryRms),
     rotationDeg: b.rotationDeg,
     displacement: fromM(doc, b.displacementM),
@@ -307,7 +320,7 @@ export function runAutoBundle(doc: CadDocument, params: AutoParams, ctx: Paramet
   );
   if (!isSuccess(ran)) return ran;
   const found = ran.result['discovery'];
-  if (!wellFormed(ran.result, ids.length) || !isDiscovery(found, ids.length))
+  if (!wellFormed(ran.result, ids.length) || !isDiscovery(found, ids.length, gauge))
     return refuseScan(doc, COMMAND, 'SCN_PARAM_INVALID', 'the native bundle answer is malformed', [...ids]);
   return bundleReport(doc, { ids }, gauge, access.clouds, ran, discoveryNote(doc, ids, found));
 }

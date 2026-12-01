@@ -112,8 +112,8 @@ export const computeBundleRegistration = defineCommand({
     'data.discovery.dropped with its verdict (ambiguous, low_overlap, no_match, too_few_points, inconsistent), never used silently; data.discovery.edges ' +
     'holds the kept pairs with their inlier ratio, overlap, distinctive-point overlap and RMS, and ambiguous / inconsistent drops are also data.warnings ' +
     '(SCN_REG_BUNDLE_EDGE_DROPPED). BRIDGES: data.discovery.bridges lists every kept edge on no cycle (the only link of the stations behind it; the bundle cannot correct it) with its ' +
-    'check at the adjusted poses: fraction of points supported (vs the discovery overlap), point-to-plane RMS (vs 3 x the median of the kept edges) and how far the adjustment moved it ' +
-    '(over 30 degrees or 10 % of the diagonal fails); a failing bridge is kept, warned SCN_REG_BUNDLE_BRIDGE_UNVERIFIED, and the stations behind it get `unverified` records. Then the usual bundle runs on the discovered graph. `fixed` defaults to the first station. If the kept pairs leave ' +
+    'check at the adjusted poses: fraction of points supported (vs the same measure before the adjustment), point-to-plane RMS (vs 3 x the median of the OTHER kept edges) and how far the adjustment moved it ' +
+    '(over 30 degrees or 10 % of the diagonal fails); a failing bridge is kept, warned SCN_REG_BUNDLE_BRIDGE_UNVERIFIED, and the stations behind it get `unverified` records; a bridge with no other edge (two stations) cannot be verified and is reported `not verifiable`. Then the usual bundle runs on the discovered graph. `fixed` defaults to the first station. If the kept pairs leave ' +
     'several groups of stations the command is refused SCN_REG_BUNDLE_DISCONNECTED naming the groups and the dropped pairs: link them with targets ' +
     '(compute_registration) or give explicit edges. Cost: one global registration per tested pair (seconds each; 45 pairs x 10000 samples by default, ' +
     'pairs x ransacIterations is capped at 5 million, SCN_REG_BUNDLE_LIMIT). Limits: the global step needs shared distinctive geometry (a purely planar ' +

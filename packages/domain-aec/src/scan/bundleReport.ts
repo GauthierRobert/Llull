@@ -102,7 +102,7 @@ function recordsOf(
       status: reason === null ? 'computed' : 'unverified',
       provenance: {
         method: 'bundle',
-        algorithmVersion: `${provenance.binary || 'llull-compute'}/${discovery === null ? 'bundle-1' : 'bundle-auto-2'}`,
+        algorithmVersion: `${provenance.binary || 'llull-compute'}/${discovery === null ? 'bundle-1' : 'bundle-auto-3'}`,
         ...(discovery === null ? {} : { seed: discovery.seed, thresholds: discovery.thresholds }),
         device: provenance.device,
         deterministic: provenance.deterministic,
