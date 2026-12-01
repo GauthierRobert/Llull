@@ -64,8 +64,9 @@ export const ctxWithAssets = (): ReturnType<typeof defaultContext> & { imageAsse
 });
 
 /** The model render from the viewpoint `vp-1` as RGBA (transparent where no solid). */
-export function renderRgba(doc: CadDocument, width = PHOTO_WIDTH, height = PHOTO_HEIGHT): DecodedImage {
-  const svg = (execute(doc, 'render_view', { viewpointId: 'vp-1', width, height, hide2D: true, renderer: 'reference' }).data as { svg: string }).svg;
+export function renderRgba(doc: CadDocument, width = PHOTO_WIDTH, height = PHOTO_HEIGHT, viewpointId = 'vp-1'): DecodedImage {
+  const svg = (execute(doc, 'render_view', { viewpointId, width, height, hide2D: true, renderer: 'reference' }).data as { svg: string })
+    .svg;
   const base64 = /href="data:image\/png;base64,([A-Za-z0-9+/=]+)"/.exec(svg)?.[1] ?? '';
   const decoded = decodePng(base64ToUint8Array(base64) ?? new Uint8Array());
   if ('code' in decoded) throw new Error(decoded.message);

@@ -6,7 +6,7 @@ import { isRecord } from '@lib/isRecord';
 import { defaultImageAssetStore, isImageAssetKey } from '../imageAssets/store';
 
 /** The key of the stored picture `data` names, or null. */
-export function storedImageKey(data: unknown): string | null {
+function storedImageKey(data: unknown): string | null {
   const diff = isRecord(data) ? data['diff'] : undefined;
   const key = isRecord(diff) ? diff['imageKey'] : undefined;
   return typeof key === 'string' && isImageAssetKey(key) ? key : null;

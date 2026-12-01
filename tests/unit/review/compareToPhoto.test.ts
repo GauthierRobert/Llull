@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { execute } from '@core/commands/registry';
 import { defaultContext } from '@core/commands/context';
+import type { ExecutionContext } from '@core/commands/types';
 import type { CadDocument } from '@core/model/types';
 import { encodePng } from '@lib/png';
 import { decodePng } from '@lib/pngDecode';
@@ -200,11 +201,7 @@ describe('compare_to_photo: synthetic ground truth', () => {
       }
     ).svg;
     expect(render).toContain('data:image/png');
-    const rgba = renderRgba(
-      { ...ortho, review: ortho.review && { ...ortho.review, viewpoints: { 'vp-1': ortho.review.viewpoints['vp-2']! } } },
-      320,
-      240,
-    );
+    const rgba = renderRgba(ortho, 320, 240, 'vp-2');
     const key = ctx.imageAssets.writeImage(photoPng(rgba));
     const data = dataOf(execute(ortho, 'compare_to_photo', { imageKey: key, camera: { kind: 'viewpoint', viewpointId: 'vp-2' } }, ctx));
     expect(data.camera.fovDeg).toBeNull();
@@ -265,7 +262,7 @@ describe('compare_to_photo: refusals', () => {
   const truth = slabDocument(true);
   const ctx = ctxWithAssets();
   const key = ctx.imageAssets.writeImage(photoPng(renderRgba(truth)));
-  const refuse = (params: Record<string, unknown>, context = ctx): string | undefined => {
+  const refuse = (params: Record<string, unknown>, context: ExecutionContext = ctx): string | undefined => {
     const result = execute(truth, 'compare_to_photo', { imageKey: key, camera: VIEWPOINT, ...params }, context);
     expect(result.document).toBe(truth);
     expect(result.affected).toEqual([]);

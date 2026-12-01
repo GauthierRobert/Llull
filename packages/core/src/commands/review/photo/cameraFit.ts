@@ -6,6 +6,7 @@
 
 import type { Vec3 } from '../../../model/types';
 import { levenbergMarquardt } from '../../../model/materialLaws/levenbergMarquardt';
+import { hypotOf } from '../../../lib/hypotOf';
 import { jacobiRotate, symmetricEigen } from '../../../lib/symmetricEigen';
 
 export interface PointPair {
@@ -39,13 +40,13 @@ const invalid = (message: string): CameraFit => ({ code: 'PHOTO_CAMERA_INVALID',
 const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const unit = (a: Vec3): Vec3 => {
-  const n = Math.hypot(...a);
+  const n = hypotOf(a);
   return [a[0] / n, a[1] / n, a[2] / n];
 };
 
 /** Rodrigues rotation matrix (rows) of the rotation vector `w`. */
 function rodrigues(w: Vec3): Mat3 {
-  const angle = Math.hypot(...w);
+  const angle = hypotOf(w);
   if (angle < 1e-300)
     return [
       [1, 0, 0],
@@ -129,9 +130,9 @@ function dltStart(pairs: readonly PointPair[], centred: readonly (readonly [numb
     [p(2, 0), p(2, 1), p(2, 2)],
   ];
   const det = dot(m[0], cross(m[1], m[2]));
-  const lambda = Math.sign(det) * Math.hypot(...m[2]);
+  const lambda = Math.sign(det) * hypotOf(m[2]);
   if (det === 0 || !(lambda !== 0)) return null;
-  const f = (Math.hypot(...m[0]) + Math.hypot(...m[1])) / (2 * Math.abs(lambda));
+  const f = (hypotOf(m[0]) + hypotOf(m[1])) / (2 * Math.abs(lambda));
   const r3 = unit([m[2][0] / lambda, m[2][1] / lambda, m[2][2] / lambda]);
   const r1raw: Vec3 = [m[0][0] / (lambda * f), m[0][1] / (lambda * f), m[0][2] / (lambda * f)];
   const along = dot(r1raw, r3);

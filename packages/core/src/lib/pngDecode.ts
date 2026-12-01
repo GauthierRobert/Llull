@@ -14,7 +14,7 @@ export interface DecodedImage {
   readonly rgba: Uint8Array;
 }
 
-export type PngDecodeCode =
+type PngDecodeCode =
   | 'PNG_NOT_PNG'
   | 'PNG_TRUNCATED'
   | 'PNG_CRC'
@@ -24,7 +24,7 @@ export type PngDecodeCode =
   | 'PNG_UNSUPPORTED'
   | 'PNG_DATA';
 
-export interface PngRefusal {
+interface PngRefusal {
   readonly code: PngDecodeCode;
   readonly message: string;
 }
@@ -34,7 +34,7 @@ export type PngDecodeResult = { readonly image: DecodedImage } | PngRefusal;
 /** Pixel count above which a PNG is refused (an RGBA copy is 4 bytes per pixel). */
 export const PNG_MAX_PIXELS = 40_000_000;
 /** Longest side accepted. */
-export const PNG_MAX_SIDE = 32768;
+const PNG_MAX_SIDE = 32768;
 
 const SIGNATURE = [137, 80, 78, 71, 13, 10, 26, 10];
 const CHANNELS: Readonly<Record<number, number>> = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 };

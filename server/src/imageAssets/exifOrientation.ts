@@ -1,5 +1,7 @@
 /** EXIF orientation of a JPEG (tag 0x0112 of IFD0) and the pixel transform that makes the picture upright. */
 
+import { stringFromCharCodes } from '@lib/charCodes';
+
 const APP1 = 0xe1;
 const ORIENTATION_TAG = 0x0112;
 /** The TIFF header + IFD0 entries are read from this many bytes of APP1 at most. */
@@ -13,7 +15,7 @@ export function exifOrientation(bytes: Uint8Array): number {
     if (marker === 0xda || marker === 0xd9) break;
     const length = view.getUint16(at + 2);
     const body = at + 4;
-    if (marker === APP1 && length >= 16 && body + 6 <= bytes.length && String.fromCharCode(...bytes.subarray(body, body + 4)) === 'Exif') {
+    if (marker === APP1 && length >= 16 && body + 6 <= bytes.length && stringFromCharCodes(bytes.subarray(body, body + 4)) === 'Exif') {
       const tiff = body + 6;
       const little = bytes[tiff] === 0x49;
       const u16 = (offset: number): number => (offset + 2 <= bytes.length ? view.getUint16(offset, little) : 0);

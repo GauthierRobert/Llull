@@ -113,7 +113,9 @@ export const compareToPhoto = defineCommand({
       .string()
       .regex(KEY)
       .optional()
-      .describe("Image-store key of a PNG mask of the photo's exact size: white = the object. Replaces the automatic background removal. The CLI takes `maskFile=PATH` and fills this."),
+      .describe(
+        "Image-store key of a PNG mask of the photo's exact size: white = the object. Replaces the automatic background removal. The CLI takes `maskFile=PATH` and fills this.",
+      ),
   }),
   run: (doc, params, ctx): CommandResult => {
     const assets = ctx?.imageAssets ?? null;
