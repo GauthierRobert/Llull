@@ -19,3 +19,7 @@ export function downloadBlob(blob: Blob, fileName: string): void {
 export function downloadText(text: string, fileName: string, mimeType: string): void {
   downloadBlob(new Blob([text], { type: `${mimeType};charset=utf-8` }), fileName);
 }
+
+export function downloadBytes(bytes: Uint8Array, fileName: string, mimeType: string): void {
+  downloadBlob(new Blob([bytes as BlobPart], { type: mimeType }), fileName);
+}

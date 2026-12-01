@@ -106,7 +106,7 @@ equal the digests of this code; the existing `sceneRasterReference` hashes, the 
   `CpuFallback` ("the presentation look is drawn by the native CPU twin"); `render_view renderer: "native"` asks for `cpu` directly and says so.
 - Above `SUPERSAMPLE_MAX_PIXELS` (1,200,000 output pixels, so 1600 x 1000 is already past it) the render is not supersampled: AO and outlines run on
   the output buffer (widths 2 / 3 px of it) and the summary says so.
-- Not built: the "Save image" Look selector. `src/ui` has no Save-image dialog yet (nothing to extend); the command parameter is all the UI needs.
+- Built (UI): `src/ui/components/SaveImageDialog.tsx`, the "Save image…" entry of the More menu Export section. Look (default presentation), named view, size (presets, px) and background feed `render_view` through `runQuery`; the file is the PNG embedded in `data.svg` (`svgPicture.ts`), or the SVG itself when it holds no single PNG. Only named views are offered: the orbit camera is not carried over (no pure orbit-to-direction helper in the UI). Test: `tests/component/SaveImageDialog.test.tsx`.
 
 **Bit-identity.** AO and outlines use only IEEE basic operations and `sqrt`, a fixed loop order, `floor(x + 0.5)` sample offsets and the
 same table of constants on both sides. Evidence: `scene_presentation.rs` hashes the CPU twin's RGBA of six scenes (iso with accent and shadow,
@@ -143,7 +143,7 @@ miss is a departure (below). Follow-up: evaluate AO on a 2 x coarser grid.
 - The default (TypeScript reference) path costs about 9 x the engineering reference; it is not budgeted, only the native twin is.
 - Unknown accent ids are ignored and named (not refused); `data.renderer.look` is replaced by `data.look` / `data.lookVersion`; the presentation look turns
   the caption, grid and axes off unless asked for; the GPU path stays engineering-only (CPU twin with a reason).
-- The Save-image Look selector is not built (no Save-image dialog in `src/ui`).
+- The Save-image Look selector is built (`SaveImageDialog`); owner check in VIS-HUMAN.
 
 ## 3. (c) `compare_to_photo` — review a render against a reference photo
 
