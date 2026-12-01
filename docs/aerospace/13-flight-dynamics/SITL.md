@@ -16,7 +16,7 @@ ArduPilot sends one servo packet per frame; llull advances the vehicle by one Ar
 | UDP loopback loop (the only socket)                          | `server/src/flight/sitlBridge.ts`                           |
 | CLI                                                          | `server/src/cli/sitl.ts` (`llull help sitl`)                |
 
-The session uses the flight laws of `run_flight` (`rotorOutput`, `bodyDragForce`) and one of two integrators, chosen by `integrator` (CLI `--integrator local_rk4|engine`, default `local_rk4`):
+The session uses the flight laws of `run_flight` (`rotorOutput`, `bodyDragForce`) and one of two integrators, chosen by `integrator` (CLI `--integrator local_rk4|engine`, default `local_rk4`; with `engine`, `--engine mujoco|reference` picks the physics engine, default `mujoco`; `--engine` without `--integrator engine` is a usage error):
 
 - `local_rk4` (default, unchanged output): the bridge's own RK4, four wrench evaluations per physics substep, Coulomb ground inside the step.
 - `engine`: the vehicle is a free body of a stepped `PhysicsEngine.session` (MuJoCo, RK4 at the substep). Per substep the flight wrench (rotors, drag, evaluated at the start state) and the ground contact

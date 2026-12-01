@@ -32,6 +32,8 @@ const REMEDIATION: Readonly<Record<FlightRefusal['code'], string>> = {
   FLT_DIVERGED: 'Lower the gains, raise maxRpm, reduce the gust, or check the rotor spins / mixer signs.',
   FLT_MODEL_INVALID: 'Fix the physics model (inspect_dynamics) and run again.',
   FLT_NO_ENGINE: 'Wait for the physics engine (MuJoCo loads at startup) and retry.',
+  FLT_NO_REFERENCE_ENGINE:
+    'Omit engine (or pass "default") to fly on the host engine, or run in a host that installs the reference engine (llull CLI / desktop app).',
 };
 
 const timestepSchema = z
@@ -50,6 +52,13 @@ const sampleRateSchema = z
     'Recorded samples per second (at most 6001 samples per run, never finer than the timestep); the recovery times are read on these samples. Default 50.',
   );
 
+const engineSchema = z
+  .enum(['default', 'reference'])
+  .optional()
+  .describe(
+    'Which rigid-body engine integrates the flight: "default" (the host engine, MuJoCo) or "reference" (the independent TypeScript Newton-Euler engine, an engine cross-check; agrees with the default within about 3e-4 m on a quad flight). Refused as FLT_NO_REFERENCE_ENGINE when the host has none. data.engine names the engine that ran. Default "default".',
+  );
+
 const reject = (doc: CadDocument, command: string, refused: FlightRefusal): CommandResult =>
   codedRejection(doc, command, refused.code, refused.message, REMEDIATION[refused.code], refused.ids);
 
@@ -60,8 +69,11 @@ function fly(
   timestep: number,
   sampleRate: number,
   ctx: ExecutionContext | undefined,
+  which: 'default' | 'reference' = 'default',
 ): { run: FlightRun; metrics: FlightMetrics } | FlightRefusal {
-  const engine = ctx?.physics ?? null;
+  if (which === 'reference' && (ctx?.physicsReference ?? null) === null)
+    return { code: 'FLT_NO_REFERENCE_ENGINE', message: 'no reference engine is installed in this host', ids: [] };
+  const engine = (which === 'reference' ? ctx?.physicsReference : ctx?.physics) ?? null;
   if (engine === null) return { code: 'FLT_NO_ENGINE', message: 'no physics engine is loaded yet', ids: [] };
   const run = runFlight(doc, scenario, { timestep, sampleInterval: 1 / sampleRate }, engine, ctx?.kernel ?? null);
   if ('code' in run) return run;
@@ -95,7 +107,8 @@ function metricsSummary(metrics: FlightMetrics): string {
  * @affects nothing — read-only; data = FlightMetrics (+ series with detail "series", + poses with "poses")
  * @invariant deterministic: the same document, scenario and timestep give bit-identical data; records nothing in the document
  * @invariant kernel-optional: body mass properties are exact with a kernel, mesh integration otherwise (as simulate_motion)
- * @failure no engine -> FLT_NO_ENGINE; unknown scenario, non-free body, mixer rank, timestep not dividing the controller period, more than
+ * @invariant `engine` "reference" flies on ctx.physicsReference; data.engine names the engine that ran
+ * @failure no engine -> FLT_NO_ENGINE; engine "reference" without a reference engine -> FLT_NO_REFERENCE_ENGINE; unknown scenario, non-free body, mixer rank, timestep not dividing the controller period, more than
  *          600 000 steps, a vehicle body carrying jointed bodies (FLT_VEHICLE_MULTIBODY), an ill-conditioned mixer, an invalid physics model, a NaN state or a closed-loop tilt past 90° (FLT_DIVERGED, with time and state) -> rejected
  */
 export const runFlightCommand = defineCommand({
@@ -121,6 +134,7 @@ export const runFlightCommand = defineCommand({
     scenario: z.string().describe('Id of the flight scenario (define_flight_scenario).'),
     timestep: timestepSchema,
     sampleRate: sampleRateSchema,
+    engine: engineSchema,
     detail: z
       .enum(['summary', 'series', 'poses'])
       .optional()
@@ -129,7 +143,14 @@ export const runFlightCommand = defineCommand({
       ),
   }),
   run: (doc, params, ctx): CommandResult => {
-    const flown = fly(doc, params.scenario, params.timestep ?? DEFAULT_TIMESTEP, params.sampleRate ?? DEFAULT_SAMPLE_RATE, ctx);
+    const flown = fly(
+      doc,
+      params.scenario,
+      params.timestep ?? DEFAULT_TIMESTEP,
+      params.sampleRate ?? DEFAULT_SAMPLE_RATE,
+      ctx,
+      params.engine,
+    );
     if ('code' in flown) return reject(doc, 'run_flight', flown);
     const { run, metrics } = flown;
     if (metrics.divergedAtS !== null) {
@@ -212,6 +233,7 @@ export const flightReportCommand = defineCommand({
     scenario: z.string().describe('Id of the flight scenario (define_flight_scenario).'),
     timestep: timestepSchema,
     sampleRate: sampleRateSchema,
+    engine: engineSchema,
     limits: limitsSchema,
     timestepCheck: z.boolean().optional().describe('Also run at timestep/2 and /4 and report the GCI of the max tilt. Default false.'),
   }),
@@ -230,9 +252,9 @@ export const flightReportCommand = defineCommand({
           ids: [params.scenario],
         });
     }
-    const finest = check ? fly(doc, params.scenario, timestep / 4, sampleRate, ctx) : null;
+    const finest = check ? fly(doc, params.scenario, timestep / 4, sampleRate, ctx, params.engine) : null;
     if (finest !== null && 'code' in finest) return reject(doc, 'flight_report', finest);
-    const flown = fly(doc, params.scenario, timestep, sampleRate, ctx);
+    const flown = fly(doc, params.scenario, timestep, sampleRate, ctx, params.engine);
     if ('code' in flown) return reject(doc, 'flight_report', flown);
     const { metrics } = flown;
     const given = params.limits ?? {};
@@ -253,7 +275,7 @@ export const flightReportCommand = defineCommand({
     };
     let timestepCheck: Record<string, unknown> | undefined;
     if (finest !== null) {
-      const half = fly(doc, params.scenario, timestep / 2, sampleRate, ctx);
+      const half = fly(doc, params.scenario, timestep / 2, sampleRate, ctx, params.engine);
       if ('code' in half) return reject(doc, 'flight_report', half);
       const levels = [metrics, half.metrics, finest.metrics].map((entry) => entry.attitude.maxTiltDeg);
       timestepCheck = {

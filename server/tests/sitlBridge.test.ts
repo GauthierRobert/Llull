@@ -117,6 +117,22 @@ describe('startSitlBridge with the engine integrator', () => {
       await sitlCli(parseArgv(['sitl', 'ardupilot', '--max-rpm=8000', '--start-s=0.05', '--port=0', '--integrator=local_rk4']), file, io),
     ).toBe(0);
   });
+
+  it('--engine reference runs the bridge on the reference engine; a bad value or no --integrator engine is a usage error', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'llull-sitl-ref-'));
+    const file = path.join(dir, 'quad.llull.json');
+    writeDocumentFile(file, quadDrone());
+    const io = { stdout: () => undefined, stderr: () => undefined };
+    const base = ['sitl', 'ardupilot', '--max-rpm=8000', '--start-s=0.05', '--port=0'];
+    expect(await sitlCli(parseArgv([...base, '--integrator=engine', '--engine=reference']), file, io)).toBe(0);
+    expect(await sitlCli(parseArgv([...base, '--integrator=engine', '--engine=mujoco']), file, io)).toBe(0);
+    for (const bad of [
+      ['--integrator=engine', '--engine=bullet'],
+      ['--engine=reference'],
+      ['--integrator=local_rk4', '--engine=reference'],
+    ])
+      await expect(sitlCli(parseArgv([...base, ...bad]), file, io)).rejects.toBeInstanceOf(SitlUsageError);
+  });
 });
 
 describe('sitlCli', () => {

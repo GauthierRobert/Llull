@@ -1,10 +1,11 @@
 /** run_flight on the reference engine (a free body, rotor and drag loads, the controller in the loop) against MuJoCo. */
 import { afterAll, describe, expect, it } from 'vitest';
-import { setPhysicsEngine } from '@core/dynamics/physicsEngine';
+import { getReferencePhysicsEngine, setPhysicsEngine, setReferencePhysicsEngine } from '@core/dynamics/physicsEngine';
 import type { CadDocument } from '@core/model/types';
 import type { FlightMetrics } from '@dynamics/flight/flightMetrics';
 import { createMujocoPhysics } from '@physics-mujoco/mujocoPhysics';
 import { createReferencePhysics } from '@physics-reference/referencePhysics';
+import { execute } from '@core/commands/registry';
 import { flightData, quadDrone, step } from './flightFixture';
 
 afterAll(() => setPhysicsEngine(null));
@@ -52,4 +53,47 @@ describe('run_flight on the reference engine', () => {
     expect(Math.abs(reference.attitude.final.yawDeg - mujoco.attitude.final.yawDeg)).toBeLessThan(1.2e-5);
     expect(Math.abs(reference.power.meanShaftPowerW - mujoco.power.meanShaftPowerW) / mujoco.power.meanShaftPowerW).toBeLessThan(2e-6);
   }, 120_000);
+});
+
+describe('run_flight engine selection', () => {
+  it('flies the same quad on the "reference" engine of the context and agrees with the default engine', async () => {
+    const doc = drone();
+    const before = getReferencePhysicsEngine();
+    setPhysicsEngine(await createMujocoPhysics());
+    setReferencePhysicsEngine(createReferencePhysics());
+    try {
+      const frozen = JSON.stringify(doc);
+      const viaDefault = flightData(doc, 'run_flight', { scenario: 's', detail: 'series' }) as unknown as Run;
+      const viaReference = flightData(doc, 'run_flight', { scenario: 's', detail: 'series', engine: 'reference' }) as unknown as Run;
+      expect(JSON.stringify(doc)).toBe(frozen);
+      expect(viaDefault.engine).not.toContain('reference engine');
+      expect(viaReference.engine).toContain('reference engine');
+      let worst = 0;
+      viaReference.series.positionM.forEach((p, k) => {
+        const other = viaDefault.series.positionM[k] ?? [Number.NaN];
+        worst = Math.max(worst, Math.hypot(...p.map((value, i) => value - (other[i] ?? Number.NaN))));
+      });
+      expect(worst).toBeLessThan(3e-4);
+      const report = flightData(doc, 'flight_report', { scenario: 's', engine: 'reference' }) as { metrics: { engine: string } };
+      expect(report.metrics.engine).toContain('reference engine');
+    } finally {
+      setReferencePhysicsEngine(before);
+    }
+  }, 120_000);
+
+  it('refuses engine "reference" when the host has none, leaving the document unchanged', () => {
+    const doc = drone();
+    const before = getReferencePhysicsEngine();
+    setReferencePhysicsEngine(null);
+    try {
+      for (const command of ['run_flight', 'flight_report']) {
+        const refused = execute(doc, command, { scenario: 's', engine: 'reference' });
+        expect(refused.error?.code).toBe('FLT_NO_REFERENCE_ENGINE');
+        expect(refused.document).toBe(doc);
+        expect(refused.affected).toEqual([]);
+      }
+    } finally {
+      setReferencePhysicsEngine(before);
+    }
+  });
 });
