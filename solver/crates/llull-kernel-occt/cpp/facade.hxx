@@ -135,6 +135,9 @@ rust::Vec<double> spline_bounds_probe(int32_t kind);
 // Test-only: shape_bounds and AddOptimal of a compound with a trimmed face whose rectangle box is contained (1) or not (0) in the others' box (cpp/surface_bounds_probe.cxx).
 rust::Vec<double> trimmed_shape_bounds_probe(int32_t contained);
 
+// Tight box of a raw shape (the box `shape_bounds` reads).
+Bnd_Box tight_bounds(const TopoDS_Shape &shape);
+
 void init_runtime();
 rust::String occt_version();
 
@@ -172,6 +175,11 @@ void set_deadline_ms(double milliseconds);
 void clear_deadline();
 void request_cancel(int64_t id);
 void set_request_id(int64_t id);
+// Batch pair check (ASC D7, cpp/check_pairs.cxx): `pairs` = (a, b) indices into `shapes`, `volumes` = the two solid volumes of each pair, `tolerances` =
+// [clearance, eps_touch, volume_relative, containment_ratio]; JSON array, one entry per pair: null (cannot tell) or { kind, distance, volume, penetration, pointA, pointB }.
+// `threads` <= 0 = the hardware default (at most 8); a deadline / cancel raises KRN_TIMEOUT.
+rust::String check_pairs_json(const ToolList &shapes, rust::Slice<const int32_t> pairs, rust::Slice<const double> volumes,
+                              rust::Slice<const double> tolerances, int32_t threads, bool proximity);
 // The same shape with every face name prefixed "<prefix>:" (a leaf entity id).
 std::unique_ptr<Shape> prefixed(const Shape &shape, rust::Str prefix);
 

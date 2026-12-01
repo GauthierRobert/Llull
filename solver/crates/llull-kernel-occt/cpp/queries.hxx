@@ -12,6 +12,7 @@
 #include <string>
 #include <vector>
 
+#include <Message_ProgressRange.hxx>
 #include <TopoDS_Compound.hxx>
 
 #include "llull-kernel-occt/cpp/facade.hxx"
@@ -45,6 +46,17 @@ rust::String point_distances_json(const Shape &shape, rust::Slice<const double> 
 rust::String mesh_to_brep_json(rust::Slice<const double> positions, rust::Slice<const uint32_t> indices, rust::Slice<const uint32_t> face_group,
                                rust::Slice<const uint8_t> kinds, rust::Slice<const double> params, double tolerance);
 rust::String shape_distance_json(const Shape &a, const Shape &b);
+// The minimum distance of two shapes (BRepExtrema_DistShapeShape) as `shape_distance_json` reads it; false when the extrema search found nothing.
+struct ShapeExtrema {
+  double distance = 0;
+  gp_Pnt point_a;
+  gp_Pnt point_b;
+  bool inside = false;
+};
+// `range` lets a deadline stop the search (the result is then not meaningful: the caller checks its progress indicator).
+bool shape_extrema(const TopoDS_Shape &a, const TopoDS_Shape &b, ShapeExtrema &out, const Message_ProgressRange &range = Message_ProgressRange());
+// Every solid of one shape has its first vertex strictly inside a solid of the other (either way round).
+bool shapes_nested(const TopoDS_Shape &a, const TopoDS_Shape &b);
 
 // STEP assembly (occtStep.ts writeStepAssembly): parts are compounds, occurrences located references to them.
 class StepAssembly {

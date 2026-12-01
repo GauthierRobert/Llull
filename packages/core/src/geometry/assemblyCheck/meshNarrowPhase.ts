@@ -1,6 +1,6 @@
 /**
  * Mesh narrow phase (TECHNICAL_SPEC 5.3 step 4, TR-ASC-08): one batched triangle-BVH distance query per candidate pair through the injected
- * `GeometryQueryEngine.placedDistanceBatch` (the port a native batch `check_pairs` replaces, D7). A pair whose meshes are further apart than
+ * `GeometryQueryEngine.placedDistanceBatch`. A pair whose meshes are further apart than
  * the tolerance plus both display-mesh chord errors cannot touch, overlap or violate the clearance: it never reaches the kernel.
  * @invariant kernel-optional: this phase reads meshes only; the kernel (exact when native, mesh-accurate on Manifold) classifies what is left
  * @invariant conservative: a pair with a missing / empty mesh, or with one box inside the other (containment), is kept

@@ -7,6 +7,7 @@
 
 mod exchange;
 mod meshbrep;
+mod pairs;
 mod queries;
 mod request;
 mod session;
