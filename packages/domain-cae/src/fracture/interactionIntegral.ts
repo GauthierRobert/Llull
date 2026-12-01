@@ -5,6 +5,7 @@
 
 import { maxOf, minOf } from '@lib/arrayExtrema';
 import { CORNER_COUNT, gaussPointsOf, OUTLINE_ORDER, shapeOf, type PlaneElementType } from './planeElements';
+import { expansionAt, type PlaneThermal } from './thermalExpansion';
 import { auxField, effectiveModulus, hooke, type Material2D } from './williams';
 
 export interface PlaneElement {
@@ -21,8 +22,8 @@ export interface PlaneModel {
   readonly coords: ReadonlyMap<number, readonly [number, number]>;
   readonly displacement: ReadonlyMap<number, readonly [number, number]>;
   readonly elements: readonly PlaneElement[];
-  /** Node id -> isotropic in-plane thermal strain alpha (T - T_ref); absent = no thermal strain. */
-  readonly thermalStrain?: ReadonlyMap<number, number>;
+  /** Temperature field and secant CTE (T-dependent, orthotropic in plane); absent = no thermal strain. */
+  readonly thermal?: PlaneThermal;
 }
 
 export interface TipSetup {
@@ -228,7 +229,7 @@ function elementIntegral(
   q: readonly number[],
   frame: Frame,
   material: Material2D,
-  thermal: readonly number[] | undefined,
+  heat: { readonly model: PlaneThermal; readonly nodal: readonly number[] } | undefined,
   peak: { gradient: number },
 ): readonly [number, number] | IntegralFailure {
   const sums: [number, number] = [0, 0];
@@ -268,10 +269,12 @@ function elementIntegral(
     const dq1 = c * gradQ[0] + s * gradQ[1];
     const dq2 = -s * gradQ[0] + c * gradQ[1];
     peak.gradient = Math.max(peak.gradient, Math.abs(l11), Math.abs(l12), Math.abs(l21), Math.abs(l22));
-    const heat = thermal === undefined ? 0 : interpolate(shape.n, thermal);
-    const [s11, s22, s12] = hooke(material, l11 - heat, l22 - heat, 0.5 * (l12 + l21));
+    const expansion =
+      heat === undefined ? undefined : expansionAt(heat.model, interpolate(shape.n, heat.nodal), Math.atan2(frame.s, frame.c));
+    const [e11, e22, e12] = expansion?.strain ?? [0, 0, 0];
+    const [s11, s22, s12] = hooke(material, l11 - e11, l22 - e22, 0.5 * (l12 + l21) - e12);
     const local = toLocal(frame, [x, y]);
-    const heatGrad = thermal === undefined ? undefined : grad(thermal);
+    const heatGrad = heat === undefined ? undefined : grad(heat.nodal);
     const qHere = interpolate(shape.n, q);
     const weight = gauss.weight * Math.abs(det);
     (['I', 'II'] as const).forEach((mode, index) => {
@@ -279,8 +282,13 @@ function elementIntegral(
       const energy = s11 * aux.strain[0] + s22 * aux.strain[1] + 2 * s12 * aux.strain[2];
       const term1 = s11 * aux.du1 + s12 * aux.du2 + aux.stress[0] * l11 + aux.stress[2] * l21 - energy;
       const term2 = s12 * aux.du1 + s22 * aux.du2 + aux.stress[2] * l11 + aux.stress[1] * l21;
-      // domain term of the thermal strain: sigma^aux_kk d(eps_th)/dx1 q (Shih, Moran & Nakamura 1986; div F = sigma^aux_ij eps_th_ij,1)
-      const thermalTerm = heatGrad === undefined ? 0 : (aux.stress[0] + aux.stress[1]) * (c * heatGrad[0] + s * heatGrad[1]) * qHere;
+      // domain term of the thermal strain: sigma^aux_ij d(eps_th_ij)/dx1 q, d/dx1 = (d eps_th / dT) dT/dx1 (Shih, Moran & Nakamura 1986)
+      const thermalTerm =
+        heatGrad === undefined || expansion === undefined
+          ? 0
+          : (aux.stress[0] * expansion.rate[0] + aux.stress[1] * expansion.rate[1] + 2 * aux.stress[2] * expansion.rate[2]) *
+            (c * heatGrad[0] + s * heatGrad[1]) *
+            qHere;
       sums[index] = (sums[index] ?? 0) + weight * (term1 * dq1 + term2 * dq2 + thermalTerm);
     });
   }
@@ -299,14 +307,14 @@ export function tipGroupOf(model: PlaneModel, tip: Point): { readonly group: str
 /**
  * Interaction integral over `rings` nested domains: ring k has q = 1 within radius k d0 of the tip (d0 = largest tip-element node distance),
  * falling linearly to 0 at (k + 2) d0.
- * @invariant thermal strain (model.thermalStrain) is valid for plane stress only (in-plane eps_th = alpha dT): any other state is refused
+ * @invariant thermal strain (model.thermal) is valid for plane stress only (in-plane eps_th from the secant CTE per material axis, isotropic stiffness): any other state is refused
  * @invariant K_I = E' / 2 I^(1,I), K_II = E' / 2 I^(1,II); J = (K_I^2 + K_II^2) / E'; units: stress x sqrt(length) of the inputs
- *   thermal strain (model.thermalStrain): mechanical strain = total - eps_th in Hooke plus the domain term sigma^aux_kk eps_th,1 q; a ring reaching a free edge on the crack line ahead of the tip is a symmetric half-model: K_I = 2 x half, K_II = 0 (the caller checks the edge is a symmetry condition)
+ *   thermal strain (model.thermal): mechanical strain = total - eps_th(T at the Gauss point) in Hooke plus the domain term sigma^aux_ij (d eps_th_ij / dT) T,1 q (includes d alpha_s / dT); a ring reaching a free edge on the crack line ahead of the tip is a symmetric half-model: K_I = 2 x half, K_II = 0 (the caller checks the edge is a symmetry condition)
  * @failure tip not a node -> FRC_TIP_NOT_FOUND; a ring element crossed by the crack line behind the tip, or ring nodes on that line shared by elements of both sides -> FRC_NO_CRACK_SEAM;
  *   missing node / inverted element / missing displacement -> FRC_MESH_UNSUPPORTED / FRC_RESULTS_MISSING
  */
 export function interactionIntegral(model: PlaneModel, setup: TipSetup, rings: number): readonly RingResult[] | IntegralFailure {
-  if (model.thermalStrain !== undefined && setup.material.state !== 'plane_stress')
+  if (model.thermal !== undefined && setup.material.state !== 'plane_stress')
     return {
       code: 'FRC_THERMAL_IN_DOMAIN',
       message: 'a thermal strain is supported for plane stress only: the plane-strain thermal strain differs',
@@ -345,8 +353,12 @@ export function interactionIntegral(model: PlaneModel, setup: TipSetup, rings: n
           message: 'the crack line behind the tip crosses an element of the ring domain: duplicate the crack-face nodes (seam)',
         };
       domain.push(element);
-      const thermal = model.thermalStrain === undefined ? undefined : element.nodes.map((id) => model.thermalStrain?.get(id) ?? 0);
-      const part = elementIntegral(geometry, element, q, frame, setup.material, thermal, peak);
+      const { thermal } = model;
+      const heat =
+        thermal === undefined
+          ? undefined
+          : { model: thermal, nodal: element.nodes.map((id) => thermal.temperature.get(id) ?? thermal.referenceK) };
+      const part = elementIntegral(geometry, element, q, frame, setup.material, heat, peak);
       if ('code' in part) return part;
       totals[0] += part[0];
       totals[1] += part[1];
