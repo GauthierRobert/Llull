@@ -10,7 +10,8 @@ import { withoutConfirmations } from '../../lib/withoutConfirmations';
 import type { FeatureStep } from '../../model/types';
 import { currentContext, runInContext } from '../context';
 import { MAX_LOOP_ITERATIONS, MAX_PROJECT_STEPS } from '../limits';
-import { execStep, failStep, type PlanRun } from './exec';
+import { bindAlias, execStep, failStep, type PlanRun } from './exec';
+import { freezeFromStep } from './fromStep';
 import { PLAN_FIX } from './planErrors';
 import { isLoopNode, resolveLoopHeader } from './loopHeader';
 import { buildEnv, budgetFailure, interpolate, isPlanAction, REF, resolveRef } from './resolve';
@@ -51,7 +52,7 @@ function runItem(run: PlanRun, index: number, item: ActionItem, path: string, va
   }
   const r = execStep(run, index, item.command, item.params ?? {}, run.bindings, env, path, path);
   if (r.ok) {
-    if (alias) run.bindings[alias] = r.affected;
+    if (alias) bindAlias(run, alias, r);
     return false;
   }
   return run.onError === 'abort';
@@ -90,10 +91,10 @@ function innerAliases(items: readonly unknown[], into = new Set<string>()): Set<
   return into;
 }
 
-/** The loop with `$alias` refs to aliases bound BEFORE it replaced by their ids (replay has no aliases); outer aliases the body rebinds are seeded via `bind`. */
-function freezeOuterRefs(node: LoopNode, bindings: Record<string, string[]>): LoopNode {
+/** The loop with `$alias` refs (and `$fromStep` refs, as the data they resolve to) to aliases bound BEFORE it replaced by their ids (replay has no aliases); outer aliases the body rebinds are seeded via `bind`. */
+function freezeOuterRefs(node: LoopNode, bindings: Record<string, string[]>, stepData: Record<string, unknown>): LoopNode {
   const inner = innerAliases(node.actions);
-  const frozen = mapStringLeaves(node, (text) => {
+  const frozen = mapStringLeaves(freezeFromStep(node, inner, stepData), (text) => {
     const m = REF.exec(text);
     const name = m?.[1];
     if (name === undefined || inner.has(name) || bindings[name] === undefined) return text;
@@ -119,13 +120,14 @@ export function runLoopItem(run: PlanRun, index: number, node: LoopNode): boolea
   const stepContext = { ...context, ids: stepIdSource(stepKey), stepKey };
   const firstAffected = run.allAffected.length;
   const outerBindings = { ...run.bindings };
+  const outerData = { ...run.stepData };
   const abort = runInContext(stepContext, () => runLoopNode(run, index, node, path, {}));
   if (run.current !== before) {
     const step: FeatureStep = {
       id: `step-${stepKey}`,
       name: 'build_project',
       params: withoutConfirmations({
-        actions: [freezeOuterRefs(node, outerBindings)],
+        actions: [freezeOuterRefs(node, outerBindings, outerData)],
         ...(run.onError === 'continue' ? { onError: 'continue' } : {}),
       }),
       suppressed: false,

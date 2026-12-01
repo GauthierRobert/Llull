@@ -365,9 +365,7 @@ in §7. The heavy queries (fits, extraction, slice, registration, deviation, cla
 
 **Plan data binding (TR-SCN-03, core prerequisite shared with other packs).** A `build_project` param value
 `{ "$fromStep": "<alias>", "path": "a.b.0" }` resolves to the `data` of an earlier query step, read at the given path.
-`--validate` checks that the alias is a query step that comes earlier. This lets one plan go fit → commit. Until it exists,
-agents run the query with `--json` and write the commit plan from its output; `validation/plans` use the binding and are
-marked DRAFT.
+`--validate` checks that the alias is bound by an earlier step. This lets one plan go fit → commit. Built (§13.13).
 
 ## 5. Algorithms
 
@@ -662,7 +660,7 @@ is M7 (2 wk, after the MVP).
 
 ## 11. Open questions / decisions needed
 
-1. **Q1 — Plan data binding.** Adopt `{ "$fromStep", "path" }` in core `build_project` (TR-SCN-03)? It is needed by every
+1. **Q1 — Plan data binding. Settled (TR-SCN-03, §13.13).** Adopted: `{ "$fromStep", "path" }` in core `build_project` (TR-SCN-03)? It is needed by every
    pack that has a query-then-commit split (FEA, scan, routing). Owner: core.
 2. **Q2 — Cache format. Settled (RS1).** The cache stays the own `nodes.bin` (lossless int32, read by the synchronous
    port without a decoder). The native `laz` crate can encode, so COPC import / export is no longer blocked; it ships
@@ -749,7 +747,7 @@ Commands: mutating `attach_point_cloud`, `update_point_cloud`, `detach_point_clo
     the CLH-A clash with the GPU prune equals the CPU result byte for byte. Ericson's barycentric closest point lost 3.8e-4 m in f32 on
     the 2 m × 1 cm facets, so the shader projects on the plane (edge-side tests) else takes the nearest edge segment. `llull-compute`
     supports `device: "gpu"` only when built with `--features gpu` (else `SCN_GPU_FALLBACK`, CPU numbers unchanged).
-14. **Not built**: `$fromStep` plan binding (TR-SCN-03, a core prerequisite: plans stay DRAFT, agents run queries with `--json`),
+14. **Built later**: the `$fromStep` plan binding (TR-SCN-03, §13.13),
     `fit_steel_member` (VC-SCN-23), `commit_slice_geometry`, COPC / E57 export, `llull scan gc`,
     `server/tests/packReplay10scn.test.ts`; left: see §13.10. (`render_view` clouds: built, SCN-M3c.)
 
@@ -943,7 +941,7 @@ unverified }`; `add_steel_member` refuses an `asBuilt.extractionId` that is not 
 Designation rule (`normaliseDesignation`, also used by `findProfile`): upper-case, whitespace, hyphens and underscores removed, so "IPE 300", "ipe-300", "IPE_300" all map to
 `IPE300`. A designation that is still not in the catalogue is refused `SCN_STEEL_PROFILE_UNKNOWN` naming it, document unchanged. `$fromStep` of SC-SCN-05 resolves
 as `extractions.0.extraction` (the plan JSON is corrected from `extractions.0`; `tests/unit/scan/steelCommit.test.ts` walks that exact path). The `$fromStep` binding itself
-(TR-SCN-03, `build_project`) is still not in core: the plan stays DRAFT and an agent chains the two calls with `--json`.
+(TR-SCN-03, `build_project`) is §13.13: SC-SCN-05 runs as one plan.
 
 **2. Face-plane axis refinement and tw / tf** (native, `llull-cloud/src/fit/steel_faces.rs`; release build only, like the rest of `steel`). After the best placement the points are
 assigned to the faces (edges of the best outline longer than 20 mm) by nearest edge within a band of 5 % of the smaller section dimension (a band at the noise level truncates the points
@@ -970,7 +968,7 @@ with an 11 mm web (12 000 points, sigma 0.4 mm): tw 11 +/- 0.5 mm, tf 10.7 +/- 0
 Tests: `llull-cloud/tests/steel.rs` (17: thickness with residual, thicker web, no tw/tf outline and bad pair refused, sparse web, tilted hint pulled back, far hint not refined, PCA axis within 0.1 degree, STL-A one-sided),
 `tests/unit/scan/steelCommit.test.ts` (thickness / refinement data, mismatch warning, non-I null, `$fromStep` path, "IPE 300" -> IPE300, level elevation, column / role, unknown profile by name, tamper, unverified, human gate, replay, purity).
 Native replies are validated by the command: a missing / non-positive / non-finite `threshold.value` is `NATIVE_PROTOCOL`; `tw` / `tf` need finite > 0 values, residual >= 0 and an integer sample count, else null with a "malformed" reason; `axisRefinement` is picked field by field (null when mistyped). `ExtractionRecord.fit` documents which steel fields are millimetres (`hMm, bMm, twMm, tfMm, scoreMm`) and which metres. `BY_NAME` of the catalogue is keyed by `normaliseDesignation` (a test pins that the normalised names are unique).
-Left: the same record-before-element guard for `add_pipe_run`; for UPN / C / hollow / angle sections tw / tf are `null` (the plate model is I only); `$fromStep` in `build_project`; batch extraction; COPC / E57 export (needs an independent reader, see §13.10); `llull pack --with-scans`; global registration.
+Left: the same record-before-element guard for `add_pipe_run`; for UPN / C / hollow / angle sections tw / tf are `null` (the plate model is I only); batch extraction; COPC / E57 export (needs an independent reader, see §13.10); `llull pack --with-scans`; global registration.
 
 ### 13.13 Global registration without targets (SCN-V2, 2026-11-30)
 
@@ -1003,7 +1001,7 @@ Limits: the op reads the whole region (the `maxLoadPoints` cap applies: crop a l
 0.5 degree / 5 cm after ICP end to end through the real binary (`server/tests/scanNative.test.ts` "global registration on llull-compute", CSV import); real scans are not measured.
 Record methods `global` / `global+icp` added to `RegistrationRecord` and `apply_registration`; codes in section 7.2.
 Still left: COPC / E57 export (no independent reader offline: PDAL, copc-lib, QGIS, libE57 tools are not installed, and a writer checked only by our own reader could ship files others reject, see 13.10);
-`$fromStep` in `build_project` (core, outside this lane); multi-station bundle adjustment; the same record-before-element guard for `add_pipe_run`.
+multi-station bundle adjustment; the same record-before-element guard for `add_pipe_run`.
 
 ### 13.10 Left (V1 remainder, 2026-11-04)
 
@@ -1012,7 +1010,16 @@ Still left: COPC / E57 export (no independent reader offline: PDAL, copc-lib, QG
   other tools reject. It stays a V1 item for a session with a reference reader. **E57 export**: not built (the `e57` crate has a writer, but there is no host surface yet:
   an export tool, its CLI verb and a round trip through an independent reader are one task).
 - batch extraction (VC-SCN-22 / 23 in parallel over many seeds), global registration (several stations), `commit_slice_geometry`,
-  `llull scan gc`, `$fromStep` plan binding, ZIP64 / streamed archives for packs above 1 GiB.
+  `llull scan gc`, ZIP64 / streamed archives for packs above 1 GiB.
+
+### 13.13 `$fromStep` plan binding as built (TR-SCN-03)
+
+- **Form**: a param value `{ "$fromStep": "<alias>", "path": "a.b.0" }` (`path` optional: the whole `data`; dotted, array indices numeric) anywhere inside a step's `params`. `<alias>` is the `as` of an EARLIER step (plain action, or an action inside a loop body); the step's `data` (a query's answer, or a mutating step's data of any size) is kept per alias and a rebound alias takes the newest `data`, one rebound by a step without `data` is no longer readable.
+- **Resolved when the target step runs** (`packages/core/src/commands/project/fromStep.ts`), after `$alias` / `=expr` / `{placeholder}` resolution and before the target command's zod validation: a wrong-typed bound value is that command's normal param refusal. Bound values are deep copies and are NOT re-read for `$alias` / `=expr` strings.
+- **Refusals** `PLAN_FROM_STEP_UNRESOLVED` (step error, `detail.reason` names alias and path; the plan aborts, document unchanged): unknown or later alias, a step without `data`, a missing path segment, an index that is not numeric on an array, a `__proto__` / `constructor` / `prototype` or empty segment, a path over 200 characters or 16 segments.
+- **Replay (L8)**: the RESOLVED params are recorded in the target step (queries are not history steps), so `replay_history` re-creates the document without running the query. A top-level loop is one recorded `build_project` step: `$fromStep` references to aliases bound OUTSIDE the loop are frozen to the data they resolved to (like `$alias` ids); references to aliases bound inside the loop stay and re-resolve on replay. Limitation: a frozen string inside bound data that looks like `$alias` or `=expr` is read as one when the loop re-expands.
+- **Validation** (`build_project validate`, `llull run --validate`): the alias must be bound by an earlier step, the path must be well formed; the params are not type-checked (the value is only known at run time).
+- **Plans**: SC-SCN-05 (`validation/plans/sc-scn-05-steel-section.json`) is runnable with a scan port; `tests/golden/fromStepPlans.test.ts` runs it with a scripted native answer (fit -> `extractions.0.extraction` -> commit -> check) plus a synthetic `measure_bounding_box` -> `add_box` plan, both with replay equality. SC-SCN-01 to 04 stay DRAFT for their unbuilt scan commands, not the binding. Tests: `tests/unit/projectFromStep.test.ts`.
 
 ## 12. References
 

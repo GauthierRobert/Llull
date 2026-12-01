@@ -37,6 +37,9 @@ export const buildProject = defineCommand({
     'entities made by later steps that reference loop-made ids by position may break if the count shrinks. ' +
     'Validation reports issues by path ("step 4 › iter 2 › step 1"). ' +
     'A step may bind its result to an alias with "as"; later steps reference it as "$alias" or "$alias[N]". ' +
+    'A param value { "$fromStep": "<alias>", "path": "a.b.0" } is replaced by a copy of the data an EARLIER step bound to that alias returned, ' +
+    'read at the dotted path (numeric array indices; path optional = the whole data); an unknown / later alias, a step without data or a missing ' +
+    'path refuses the plan (PLAN_FROM_STEP_UNRESOLVED) and the recorded step stores the resolved value. ' +
     'params values starting with "=" are evaluated as arithmetic expressions against doc.parameters plus $i/$as. ' +
     'onError="abort" (default) rolls the whole document back on the first failing step; "continue" applies what it can. ' +
     'validate=true performs a dry run without changing the document.',
@@ -47,7 +50,7 @@ export const buildProject = defineCommand({
         'Ordered list of actions. Each item is { command, params?, as? } OR ' +
           '{ repeat: { count, as? }, step: { command, params? } } OR { for_each: { values, as }, step: { command, params? } } OR ' +
           'nestable { repeat: { count, as? } | for: { var, from, to, step? }, actions: [ ...actions ] }. ' +
-          'Params values may be "$alias" references or "=expr" arithmetic expressions.',
+          'Params values may be "$alias" references, { "$fromStep", "path" } data bindings or "=expr" arithmetic expressions.',
       ),
     onError: z
       .enum(['abort', 'continue'])
