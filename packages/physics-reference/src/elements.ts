@@ -63,6 +63,9 @@ function coordinateOf(tree: Tree, joint: string, owner: string): number {
   return found;
 }
 
+/** A backlash edge engages within 1e-6 (SI) of its bound (contacts.ts): the two edges must be further apart than their bands. */
+const BACKLASH_MIN_HALF_GAP = 1e-6;
+
 function checkedTransmission(coupling: SimulationModel['transmissions'][number], tree: Tree): { a: number; b: number } {
   const [a, b] = [
     coordinateOf(tree, coupling.a, `transmission '${coupling.id}'`),
@@ -75,10 +78,18 @@ function checkedTransmission(coupling: SimulationModel['transmissions'][number],
     throw new ReferenceRefusal(`transmission '${coupling.id}' needs a positive forward efficiency and a finite backward efficiency`);
   const gap = coupling.backlash;
   if (
-    gap !== undefined &&
-    !(gap.gap >= 0 && gap.stiffness >= 0 && gap.damping >= 0 && gap.effectiveInertia > 0 && Number.isFinite(gap.gap))
+    (gap !== undefined &&
+      !(
+        Number.isFinite(gap.gap) &&
+        Number.isFinite(gap.stiffness) &&
+        Number.isFinite(gap.damping) &&
+        Number.isFinite(gap.effectiveInertia)
+      )) ||
+    (gap !== undefined && !(gap.gap >= 2 * BACKLASH_MIN_HALF_GAP && gap.stiffness >= 0 && gap.damping >= 0 && gap.effectiveInertia > 0))
   )
-    throw new ReferenceRefusal(`backlash of '${coupling.id}' needs a gap, stiffness and damping >= 0 and a positive effective inertia`);
+    throw new ReferenceRefusal(
+      `backlash of '${coupling.id}' needs a finite gap of at least ${2 * BACKLASH_MIN_HALF_GAP} (the stop band), stiffness and damping >= 0 and a positive effective inertia`,
+    );
   return { a, b };
 }
 

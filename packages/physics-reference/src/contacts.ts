@@ -29,11 +29,15 @@ const STICK_SPEED = 1e-10;
 /** A dependent row is consistent when its residual acceleration is within this fraction of the accelerations in play (rounding, not a hold). */
 const CONSISTENT = 1e-9;
 /**
- * A stop stays engaged this far (relative to 1 + its limit; rad or m) outside its bound, so a joint resting on it stays engaged: the law d̈ = −K d − B ḋ
- * settles at d = 0 and rings down around it, and without the band every swing below the bound is a mode change (a chattering refusal after 0.4 s of rest on a stop). Inside the band the row
- * still releases when its multiplier would pull, so a stop approached from outside is engaged at most STOP_MARGIN early, and only if the row decelerates the joint.
+ * A stop stays engaged this far (SI: rad or m, absolute) outside its bound, so a joint resting on it stays engaged: the law d̈ = −K d − B ḋ settles at
+ * d = 0 and rings down around it, and without the band every swing below the bound is a mode change (a chattering refusal after 0.4 s of rest on a stop).
+ * Inside the band (d < 0) the row only holds a load: the approach damping is dropped (`stopTarget`), so a joint arriving at the bound meets no force before it.
  */
 const STOP_MARGIN = 1e-6;
+
+/** Acceleration the stop row holds at depth d and closing rate ḋ: −K d − B ḋ, with no damping while d < 0 and the joint is still closing. */
+const stopTarget = (stop: Stop, d: number, rate: number): number =>
+  -(stop.stiffness * d + stop.damping * (d > 0 ? rate : Math.min(rate, 0)));
 
 export interface Mode {
   /** Per end stop: engaged. */
@@ -74,9 +78,8 @@ export function solveContacts(
   levels: ArrayLike<number>,
 ): ContactSolution {
   const depth = env.stops.map((stop) => dot(stop.row, q) - stop.limit);
-  const band = env.stops.map((stop) => STOP_MARGIN * (1 + Math.abs(stop.limit)));
   const rate = env.stops.map((stop) => dot(stop.row, qd));
-  const engaged = depth.map((d, i) => d + at(band, i) > 0);
+  const engaged = depth.map((d) => d + STOP_MARGIN > 0);
   const friction = env.frictions.map((axis) => {
     const speed = at(qd, axis.coordinate);
     return Math.abs(speed) > STICK_SPEED ? Math.sign(speed) : 0;
@@ -92,7 +95,7 @@ export function solveContacts(
       if (!engaged[i]) return;
       stopRow.set(i, extraRows.length);
       extraRows.push(stop.row.slice());
-      target.push(-(stop.stiffness * at(depth, i) + stop.damping * at(rate, i)));
+      target.push(stopTarget(stop, at(depth, i), at(rate, i)));
     });
     const frictionRow = new Map<number, number>();
     const load = free.slice();
@@ -131,8 +134,8 @@ export function solveContacts(
     if (!changed) {
       // complementarity: a stop that dropped out must not be pushed deeper than its law asks; re-engage it once if it is
       env.stops.forEach((stop, i) => {
-        if (engaged[i] || at(depth, i) + at(band, i) <= 0 || readded.has(i)) return;
-        const reference = -(stop.stiffness * at(depth, i) + stop.damping * at(rate, i));
+        if (engaged[i] || at(depth, i) + STOP_MARGIN <= 0 || readded.has(i)) return;
+        const reference = stopTarget(stop, at(depth, i), at(rate, i));
         if (dot(stop.row, qdd) > reference + tolerance) {
           engaged[i] = true;
           readded.add(i);

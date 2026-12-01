@@ -8,6 +8,7 @@ import { compileTree } from '@physics-reference/tree';
 import { createReferencePhysics } from '@physics-reference/referencePhysics';
 import { gearedPair, stopExit, stopPhysics, stoppedPendulum } from './contactFixtures';
 import { body, joint, model, pendulum } from './modelFixtures';
+import { timeBudgetMs } from '../../helpers/timeBudget';
 
 const engine = createReferencePhysics();
 const timed = (m: SimulationModel, duration: number, timestep = 1e-3, sampleInterval = 0.05): { trace: SimulationTrace; ms: number } => {
@@ -34,7 +35,7 @@ describe('a friction joint on its own end stop', () => {
     const entry = Math.sqrt(speed * speed - (2 * level * max) / inertia);
     const out = stopExit(stiffness, damping, inertia, entry);
     const rest = max + out.depth - (inertia * out.speed * out.speed) / (2 * level);
-    expect(ms).toBeLessThan(5000);
+    expect(ms).toBeLessThan(timeBudgetMs(2000));
     expect(last(trace.jointPosition['hinge'])).toBeCloseTo(rest, 3);
     expect(last(trace.jointVelocity['hinge'])).toBe(0);
     expect(Math.max(...(trace.jointPosition['hinge'] ?? []))).toBeLessThan(max + 0.02);
@@ -173,10 +174,27 @@ describe('the run budget', () => {
     };
     const start = Date.now();
     expect(() => engine.simulate(rigid, { duration: 1, timestep: 1e-3, sampleInterval: 1e-3 })).toThrow(/\(t = \d/);
-    expect(Date.now() - start).toBeLessThan(5000);
+    expect(Date.now() - start).toBeLessThan(timeBudgetMs(2000));
+  });
+
+  it('a block at rest on a rigid stop (K / I = 1e10, the old chattering scenario) completes', () => {
+    const lift = model([
+      body('blk', {
+        mass: 3,
+        centerOfMass: [0, 0, 0],
+        inertia: [1, 1, 1, 0, 0, 0],
+        joint: joint('lift', { kind: 'prismatic', axis: [0, 0, 1] }),
+      }),
+    ]);
+    const rigid = {
+      ...lift,
+      jointPhysics: stopPhysics([{ joint: 'lift', min: 0, max: 1, stiffness: 3e10, damping: 1e5, effectiveInertia: 3 }]),
+    };
+    const trace = engine.simulate(rigid, { duration: 0.2, timestep: 1e-3, sampleInterval: 0.05 });
+    expect(Math.abs(trace.jointPosition['lift']?.at(-1) ?? Number.NaN)).toBeLessThan(1e-6);
   });
 
   it('a pendulum without contacts is unaffected', () => {
-    expect(timed(pendulum({ speed: 1 }), 0.2).ms).toBeLessThan(5000);
+    expect(timed(pendulum({ speed: 1 }), 0.2).ms).toBeLessThan(timeBudgetMs(2000));
   });
 });

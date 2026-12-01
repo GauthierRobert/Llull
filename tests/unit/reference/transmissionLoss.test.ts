@@ -1,9 +1,8 @@
 /** The reference engine's lossy transmissions (DRV-V1e, spec 13.41): closed-form steady state of a geared pair and the MuJoCo cross-check. */
 import { beforeAll, describe, expect, it } from 'vitest';
-import type { PhysicsEngine, SimulationModel, SimulationOptions } from '@core/dynamics/physicsEngine';
+import { type PhysicsEngine, type SimulationModel, type SimulationOptions, transmissionLossLevel } from '@core/dynamics/physicsEngine';
 import { createMujocoPhysics } from '@physics-mujoco/mujocoPhysics';
 import { createReferencePhysics } from '@physics-reference/referencePhysics';
-import { transmissionLossLevel } from '@physics-reference/transmissionLoss';
 import { gearedPair } from './contactFixtures';
 
 const reference = createReferencePhysics();
@@ -60,11 +59,11 @@ describe('transmission efficiency in the reference engine', () => {
     expect(final(trace, 'ja', 'jointVelocity')).toBeCloseTo((0.5 / inertia) * 0.5, 8);
   });
 
-  it('agrees with the MuJoCo adapter forward, back-driven (1e-8 measured) and self-locking (1e-3)', () => {
+  it('agrees with the MuJoCo adapter forward, back-driven (1.5e-8 measured) and self-locking (1.1e-3 measured)', () => {
     const cases: [number, number, number, number, number][] = [
-      [0.8, 0.7, 5, -0.4, 1e-6],
-      [0.9, 0.6, 0, 1, 1e-6],
-      [0.5, -0.2, 0, 1, 5e-3],
+      [0.8, 0.7, 5, -0.4, 3e-8],
+      [0.9, 0.6, 0, 1, 3e-8],
+      [0.5, -0.2, 0, 1, 2.5e-3],
     ];
     for (const [forward, backward, forceA, forceB, tolerance] of cases) {
       const m = lossy({ forward, backward }, forceA, forceB);

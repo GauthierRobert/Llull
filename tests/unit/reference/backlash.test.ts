@@ -64,8 +64,8 @@ describe('backlash in the reference engine', () => {
       loads: () => ({ jointForces: { ja: 2, jb: -0.1 }, bodyForces: {} }),
     };
     for (const [m, duration, tolerance] of [
-      [coasting(speed), 0.05, 5e-3],
-      [driven, 0.1, 2e-2],
+      [coasting(speed), 0.05, 4.5e-3],
+      [driven, 0.1, 1.4e-2],
     ] as const) {
       const [a, b] = [run(reference, m, duration), run(mujoco, m, duration)];
       for (const id of ['ja', 'jb'])
@@ -79,5 +79,7 @@ describe('backlash in the reference engine', () => {
   it('refuses a backlash that is not a gap with a positive effective inertia', () => {
     expect(() => run(reference, coasting(speed, { backlash: { ...backlash, effectiveInertia: 0 } }), 0.01)).toThrow(/backlash of 'gear'/);
     expect(() => run(reference, coasting(speed, { backlash: { ...backlash, gap: -1 } }), 0.01)).toThrow(/backlash of 'gear'/);
+    expect(() => run(reference, coasting(speed, { backlash: { ...backlash, gap: 0 } }), 0.01)).toThrow(/stop band/);
+    expect(() => run(reference, coasting(speed, { backlash: { ...backlash, damping: Number.NaN } }), 0.01)).toThrow(/backlash of 'gear'/);
   });
 });

@@ -11,7 +11,13 @@
 
 import { elementAt } from '@lib/elementAt';
 import { maxOf } from '@lib/arrayExtrema';
-import { type PhysicsEngine, type SimulationModel, type SimulationOptions, type SimulationTrace } from '@core/dynamics/physicsEngine';
+import {
+  type PhysicsEngine,
+  type SimulationModel,
+  type SimulationOptions,
+  type SimulationTrace,
+  transmissionLossLevel,
+} from '@core/dynamics/physicsEngine';
 import { compileLoops, constraintCount } from './constraints';
 import { modeKey } from './contacts';
 import {
@@ -33,7 +39,6 @@ import { type V3, ZERO3, at, add3, dot3, matMul, matVec, quaternionOf, transpose
 import type { Reactions } from './reactions';
 import { createReactionTrace } from './reactionTrace';
 import { compileTree } from './tree';
-import { transmissionLossLevel } from './transmissionLoss';
 
 export const REFERENCE_ENGINE_NAME = 'llull reference engine 1 (Dormand-Prince 5(4), rtol 1e-9)';
 const RTOL = 1e-9;
@@ -318,7 +323,7 @@ function runReference(model: SimulationModel, options: SimulationOptions): Simul
           if (hasContacts) {
             const contact = accelerations(env, t, position, velocity, controls(t)).contact;
             contact?.mode.friction.forEach((state, i) => state === 0 && stuck.push(elementAt(env.frictions, i).coordinate));
-            if (options.energy === true) reactions.stops(contact);
+            if (options.energy === true && contact !== null) reactions.stops(contact);
           }
           project(env, position, velocity, stuck);
           position.forEach((value, i) => {

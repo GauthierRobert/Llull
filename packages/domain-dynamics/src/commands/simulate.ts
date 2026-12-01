@@ -96,7 +96,9 @@ export const simulateMotion = defineCommand({
       .min(-60)
       .max(150)
       .optional()
-      .describe('Ambient temperature the recorded winding temperature series starts from, C (as plot_simulation). Default 25.'),
+      .describe(
+        'Ambient temperature the recorded winding temperature series starts from, C (as plot_simulation); with thermalFeedback also the start temperature of the winding R(T) network inside the run. Default 25.',
+      ),
     thermalFeedback: z
       .boolean()
       .optional()

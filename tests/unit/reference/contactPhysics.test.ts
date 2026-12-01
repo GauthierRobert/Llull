@@ -2,10 +2,14 @@
 import { describe, expect, it } from 'vitest';
 import type { SimulationModel, SimulationTrace } from '@core/dynamics/physicsEngine';
 import { createReferencePhysics } from '@physics-reference/referencePhysics';
+import { solveContacts } from '@physics-reference/contacts';
+import { compileStops } from '@physics-reference/elements';
+import { compileTree } from '@physics-reference/tree';
 import { gearedPair, levelledSlider, slider, stopExit, stopPhysics, stoppedPendulum } from './contactFixtures';
 import { body, joint, model, pendulum } from './modelFixtures';
 
 const engine = createReferencePhysics();
+const compileStopsOf = (m: SimulationModel): ReturnType<typeof compileStops> => compileStops(m, compileTree(m));
 const run = (m: SimulationModel, duration: number, timestep = 1e-3, sampleInterval = duration): SimulationTrace =>
   engine.simulate(m, { duration, timestep, sampleInterval });
 const last = (series: number[] | undefined): number => {
@@ -330,6 +334,40 @@ describe('reactions', () => {
     expect(reaction?.force.at(-1)?.[2]).toBeCloseTo(3 * 9.81, 3);
     // the weight acts 0.3 m from the anchor along +y: the parent balances it with a moment about x
     expect(reaction?.moment.at(-1)?.[0]).toBeCloseTo(0.3 * 3 * 9.81, 3);
+  });
+});
+
+describe('a stiff, critically damped stop (K / I 1e8, B / I 2e4)', () => {
+  const [mass, stiffness, damping, v] = [2, 2e8, 4e4, 0.01];
+  const wn = 1e4;
+  const block = {
+    ...slider({ mass, friction: 0, speed: v }),
+    jointPhysics: stopPhysics([{ joint: 'slide', min: -10, max: 0, stiffness, damping, effectiveInertia: mass }]),
+  };
+
+  it('a block reaching the bound leaves it at v e^-2 (closed form, 1e-6) and penetrates v / wn e^-1 at most', () => {
+    const trace = engine.simulate(block, { duration: 0.02, timestep: 1e-4, sampleInterval: 1e-3, energy: true });
+    expect(last(trace.jointVelocity['slide'])).toBeCloseTo(-v * Math.exp(-2), 6);
+    expect(trace.stops?.['slide']?.peakPenetration).toBeCloseTo((v / wn) * Math.exp(-1), 8);
+  });
+
+  it('exerts no force before the bound: with d < 0 and the joint closing the row is released (no approach damping)', () => {
+    const stop = compileStopsOf(block);
+    const solver = (
+      extra: readonly (readonly number[])[],
+    ): {
+      solve(load: readonly number[], target: readonly number[]): { qdd: number[]; lambda: number[]; dropped: number[]; free: number[] };
+    } => ({
+      solve: (load: readonly number[], target: readonly number[]) => {
+        const free = (load[0] ?? 0) / mass;
+        if (extra.length === 0) return { qdd: [free], lambda: [], dropped: [], free: [free] };
+        const lambda = (free - (target[0] ?? 0)) * mass;
+        return { qdd: [((load[0] ?? 0) - lambda) / mass], lambda: [lambda], dropped: [], free: [free] };
+      },
+    });
+    const outside = solveContacts({ stops: stop, frictions: [] }, 1, [-1e-7], [v], [0], [], solver, []);
+    expect(outside.stopForce[0]).toBe(0);
+    expect(outside.mode.stops[0]).toBe(false);
   });
 });
 
