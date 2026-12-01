@@ -313,6 +313,56 @@ describe('DRV-M2 leftovers: ledger cause, stop order, stop inertia', () => {
   }, 300_000);
 });
 
+describe('backlash edge inertia (DRV_STOP_INERTIA_VARIES on a transmission)', () => {
+  /** The backlash bench of the ledger test with a free joint `j_c` below the driven joint, turning at 1 rad/s. */
+  const geared = (extra: Record<string, unknown>): CadDocument => {
+    const doc = runSteps([
+      ...spinner('in', 1e-4),
+      ...spinner('out', 1e-3, [100, 0, 0]),
+      { command: 'add_cylinder', params: { radius: 20, height: 10, position: [200, 0, 0], axis: [0, 0, 1] }, as: 'geo_c' },
+      { command: 'add_rigid_body', params: { entityIds: ['$geo_c'], id: 'b_c', massKg: 0.5, inertiaKgM2: [0.001, 0.001, 0.002, 0, 0, 0] } },
+      {
+        command: 'add_body_joint',
+        params: { kind: 'revolute', child: 'b_c', parent: 'b_out', anchor: [200, 0, 0], axis: [0, 0, 1], id: 'j_c' },
+      },
+      noGravity,
+      {
+        command: 'add_transmission',
+        params: {
+          kind: 'gear',
+          driver: 'j_in',
+          driven: 'j_out',
+          ratio: 1,
+          backlashDeg: 0.5,
+          meshStiffnessNmPerRad: 2000,
+          id: 'g',
+          source: { name: 'bench', grade: 'A' },
+          ...extra,
+        },
+      },
+      {
+        command: 'add_motion_profile',
+        params: { id: 'p', quantity: 'torque', unit: 'N*m', segments: [{ kind: 'sine', amplitude: 0.01, frequencyHz: 1, cycles: 1 }] },
+      },
+      { command: 'add_load_schedule', params: { joint: 'j_in', kind: 'torque', profile: 'p' } },
+    ]).doc;
+    const dynamics = doc.dynamics;
+    const below = dynamics?.joints['j_c'];
+    if (dynamics === undefined || below === undefined) throw new Error('no joint');
+    return { ...doc, dynamics: { ...dynamics, joints: { ...dynamics.joints, j_c: { ...below, initialVelocity: 1 } } } };
+  };
+
+  it('fixed with a moving joint below the driven joint warns; per_step passes and says the edge is re-measured each step', () => {
+    const options = { duration: 1.2, timestep: 2e-5 };
+    const fixed = truthOf(execute(geared({}), 'check_motion_truth', options));
+    expect(only(fixed, 'DRV_STOP_INERTIA_VARIES', 'g').status).toBe('warn');
+    expect(only(fixed, 'DRV_STOP_INERTIA_VARIES', 'g').remediation).toMatch(/backlashInertia: "per_step"/);
+    const followed = truthOf(execute(geared({ backlashInertia: 'per_step' }), 'check_motion_truth', options));
+    expect(only(followed, 'DRV_STOP_INERTIA_VARIES', 'g').status).toBe('pass');
+    expect(only(followed, 'DRV_STOP_INERTIA_VARIES', 'g').note).toMatch(/per_step: re-measured each step/);
+  }, 300_000);
+});
+
 describe('study mechanics and reference series', () => {
   const bench = (): CadDocument => servoSizingDoc({ grade: 'B' });
 

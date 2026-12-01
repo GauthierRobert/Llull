@@ -15,6 +15,8 @@ export interface MjModel {
   readonly dof_frictionloss: Float64Array;
   /** Limit reference of each joint, 2 per joint (solref: [-stiffness, -damping] in the direct form) and whether the joint's range is enforced. */
   readonly jnt_solref: Float64Array;
+  /** Limit reference of each tendon, 2 per tendon (the backlash edges of a transmission), same direct form as `jnt_solref`. */
+  readonly tendon_solref_lim: Float64Array;
   /** Global options: the integration step and the bit set of disabled constraint types (`DISABLE_LIMIT`, `DISABLE_FRICTIONLOSS`). */
   readonly opt: { timestep: number; disableflags: number };
   delete(): void;

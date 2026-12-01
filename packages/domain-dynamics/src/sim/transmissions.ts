@@ -141,7 +141,15 @@ export function compileCouplings(dynamics: DynamicsModel, context: CouplingConte
       b: driven,
       ratio,
       ...efficiency,
-      backlash: { gap, stiffness, damping: 2 * zeta * Math.sqrt(stiffness * row), effectiveInertia: row },
+      backlash: {
+        gap,
+        stiffness,
+        damping: 2 * zeta * Math.sqrt(stiffness * row),
+        effectiveInertia: row,
+        ...((t.kind === 'gear' || t.kind === 'rack_pinion') && t.backlashInertia === 'per_step'
+          ? { inertiaMode: 'per_step' as const }
+          : {}),
+      },
     });
   }
   return { couplings, warnings };

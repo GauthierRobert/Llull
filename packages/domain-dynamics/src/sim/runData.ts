@@ -11,7 +11,7 @@ export interface RunData extends SimulationData {
   readonly drives?: Record<string, DriveRunData>;
   /** Peak penetration (rad or m) and force of every end stop / backlash row, with the inertia its damping was scaled to. */
   readonly stops?: Record<string, { readonly peakPenetration: number; readonly peakForce: number; readonly effectiveInertia: number }>;
-  /** Per joint with a `per_step` end stop: steps measured, steps floored at wn · dt = 0.1, smallest inertia applied, largest wn · dt (see `SimulationTrace.stopInertia`). */
+  /** Per joint with a `per_step` end stop, or per transmission id with a `per_step` backlash: steps measured, steps floored at wn · dt = 0.1, smallest inertia applied, largest wn · dt (see `SimulationTrace.stopInertia`). */
   readonly stopInertia?: NonNullable<SimulationTrace['stopInertia']>;
   readonly loops?: {
     readonly count: number;

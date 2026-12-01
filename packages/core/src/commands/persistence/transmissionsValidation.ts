@@ -25,6 +25,8 @@ function commonProblem(record: Record<string, unknown>): string | null {
   if (!optional(record['meshStiffnessNmPerRad'], isPositive) || !optional(record['meshStiffnessNPerM'], isPositive))
     return 'mesh stiffness must be > 0';
   if (!optional(record['meshDampingRatio'], isPositive)) return 'meshDampingRatio must be > 0';
+  if (!optional(record['backlashInertia'], (v) => v === 'fixed' || v === 'per_step'))
+    return "backlashInertia must be 'fixed' or 'per_step'";
   return record['source'] === undefined ? null : sourceProblem(record['source']);
 }
 
@@ -135,10 +137,31 @@ const kindOf = (joints: Record<string, unknown>, id: string): string | undefined
 const endsOf = (t: Record<string, unknown>): string[] =>
   ['driver', 'driven', 'screw', 'nut', 'pinion', 'rack'].flatMap((key) => (isString(t[key]) ? [t[key]] : []));
 
+/** The id-keyed tables whose ids a transmission id must not repeat (the keys of the engine's stop statistics, and `dynamicsIdTaken`). */
+const ID_TABLES = [
+  'bodies',
+  'joints',
+  'motors',
+  'propellers',
+  'cylinders',
+  'losses',
+  'springs',
+  'profiles',
+  'loadSchedules',
+  'referenceSeries',
+  'hydraulicCylinders',
+] as const;
+
+/** A transmission id that another dynamics table also holds (stop statistics and truth items are keyed by joint or transmission id: one namespace). */
+const repeatedIdProblems = (dynamics: Record<string, unknown>, id: string): string[] =>
+  ID_TABLES.filter((other) => Object.hasOwn(table(dynamics, other), id)).map(
+    (other) => `dynamics.transmissions['${id}']: id is also a dynamics.${other} record`,
+  );
+
 /** Cross references: transmissions use existing joints and drive a joint once, joint physics sit on joints, loads name bodies / joints / profiles. */
 export function transmissionReferenceProblems(dynamics: Record<string, unknown>): string[] {
   const [known, bodies, profiles] = [table(dynamics, 'joints'), table(dynamics, 'bodies'), table(dynamics, 'profiles')];
-  const problems: string[] = [];
+  const problems: string[] = Object.keys(table(dynamics, 'transmissions')).flatMap((id) => repeatedIdProblems(dynamics, id));
   const driven = new Set<string>();
   for (const [id, t] of Object.entries(table(dynamics, 'transmissions'))) {
     if (!isRecord(t)) continue;

@@ -53,6 +53,12 @@ export const transmissionParams = z.object({
   meshStiffnessNmPerRad: z.number().optional().describe('gear with backlash: contact stiffness at the driven shaft, N·m/rad (> 0).'),
   meshStiffnessNPerM: z.number().optional().describe('rack_pinion with backlash: contact stiffness at the rack, N/m (> 0).'),
   meshDampingRatio: z.number().optional().describe('gear / rack_pinion with backlash: damping ratio of the contact (> 0, default 0.5).'),
+  backlashInertia: z
+    .enum(['fixed', 'per_step'])
+    .optional()
+    .describe(
+      'gear / rack_pinion with backlash: inertia the mesh edges are damped for. "fixed" (default): the reflected inertia 1 / (ratio² / I_driver + 1 / I_driven) at the start pose for the whole run. "per_step": re-measured at every physics step in which an edge is within reach (constrained inertia along ratio · q_driver − q_driven, stops and dry friction left out), so the mesh keeps its stiffness and damping ratio when the reflected inertia changes with the configuration; its start value is the LOCKED reflected inertia (rigid carried bodies), so on a chain with free distal joints it differs from "fixed" even at the start pose; floored at 100 · stiffness · timestep² (ω_n·Δt <= 0.1). Cost: one extra forward pass plus one per edge in each step where an edge is within reach (MuJoCo); the reference engine takes single steps then. An edge is in reach within 1 mm / 1 mrad of engaging plus the travel of the step, so a gap below ~2 mm (typical rack_pinion) is measured at every step and the reference engine single-steps the whole run. simulate_motion data.stopInertia[<transmission id>] reports steps measured, steps floored, smallest / largest inertia and largest ω_n·Δt.',
+    ),
   source: sourceSchema.optional().describe('Where the efficiencies / geometry come from (recommended: grades the result).'),
   id: z.string().optional().describe('Optional explicit transmission id.'),
 });
