@@ -102,20 +102,34 @@ describe('ArduPilot JSON tilt servo', () => {
   });
 });
 
-describe('PX4 lock-step tilt servo', () => {
-  let sequence = 0;
-  const controls = (values: Record<number, number>, motors = 0.5): Uint8Array =>
-    encodeFrame(
-      HIL_ACTUATOR_CONTROLS,
-      {
-        time_usec: sequence * 4000,
-        flags: 1,
-        controls: Array.from({ length: 16 }, (_, i) => values[i] ?? (i < 4 ? motors : 0)),
-        mode: 129,
-      },
-      { sequence: sequence++, systemId: 1, componentId: 1 },
-    );
+let sequence = 0;
+const controls = (values: Record<number, number>, motors = 0.5): Uint8Array =>
+  encodeFrame(
+    HIL_ACTUATOR_CONTROLS,
+    { time_usec: sequence * 4000, flags: 1, controls: Array.from({ length: 16 }, (_, i) => values[i] ?? (i < 4 ? motors : 0)), mode: 129 },
+    { sequence: sequence++, systemId: 1, componentId: 1 },
+  );
 
+describe('first command after silence sets the angle without slewing', () => {
+  it('ArduPilot: N frames at PWM 0, then 1750 µs: θ = 20° at once', () => {
+    const session = createSitlSession(vehicleOf(tiltQuad({ channel: 5, rateDegS: 1 })), { groundAltitudeM: null });
+    for (let frame = 0; frame < 10; frame++) session.handlePacket(packet(frame, [...MOTORS]));
+    expect(session.tiltDeg()[0]).toBe(0);
+    session.handlePacket(packet(10, [...MOTORS, 1750]));
+    expect(session.tiltDeg()[0]).toBeCloseTo(20, 9);
+  });
+
+  it('PX4: freeRun() steps, then controls: θ = the command at once', () => {
+    const session = createPx4Session(vehicleOf(tiltQuad({ channel: 5, rateDegS: 1 })), { vehicle: { groundAltitudeM: null } });
+    session.start();
+    for (let i = 0; i < 10; i++) session.freeRun();
+    expect(session.tiltDeg()[0]).toBe(0);
+    session.handleBytes(controls({ 4: 0.5 }));
+    expect(session.tiltDeg()[0]).toBeCloseTo(20, 9);
+  });
+});
+
+describe('PX4 lock-step tilt servo', () => {
   function tiltsAfter(doc: CadDocument, values: Record<number, number>, steps: number): number {
     const session = createPx4Session(vehicleOf(doc), { vehicle: { groundAltitudeM: null } });
     session.start();
@@ -145,7 +159,7 @@ describe('PX4 lock-step tilt servo', () => {
     expect(run({ channel: 5 }, 0.5)).not.toBe(run({}, 0.5));
   });
 
-  it('NaN on the tilt control reads as mid-range; a fixed rotor ignores the control', () => {
+  it('a NaN tilt control is no signal (holds the angle); a fixed rotor ignores the control', () => {
     expect(tiltsAfter(tiltQuad({ channel: 5 }), { 4: Number.NaN }, 3)).toBe(0);
     expect(tiltsAfter(tiltQuad({}), { 4: 1 }, 3)).toBe(0);
   });

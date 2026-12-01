@@ -9,7 +9,15 @@ import { flightDocument } from '@dynamics/flight/document';
 import { createMujocoPhysics } from '@physics-mujoco/mujocoPhysics';
 import { expectNoOp, expectPure } from '../../helpers/expectNoOp';
 import { airframe, flightData, rotorParams, step } from './flightFixture';
-import { clampTiltDeg, pwmOfTiltControl, stepTiltDeg, tiltDegOfPwm, tiltProblem, type RotorTilt } from '@dynamics/flight/rotorTilt';
+import {
+  tiltAxisProblem,
+  clampTiltDeg,
+  pwmOfTiltControl,
+  stepTiltDeg,
+  tiltDegOfPwm,
+  tiltProblem,
+  type RotorTilt,
+} from '@dynamics/flight/rotorTilt';
 
 beforeAll(async () => {
   setPhysicsEngine(await createMujocoPhysics());
@@ -72,11 +80,15 @@ describe('servo law', () => {
     expect(pwmOfTiltControl(tilt, -1)).toBe(1000);
     expect(pwmOfTiltControl(tilt, 0)).toBe(1500);
     expect(pwmOfTiltControl({ ...tilt, controlRange: 'unipolar' }, 0.25)).toBe(1250);
-    expect(pwmOfTiltControl(tilt, Number.NaN)).toBe(1500);
+    expect(pwmOfTiltControl(tilt, Number.NaN)).toBe(0);
   });
 
   it('refuses invalid servos', () => {
-    expect(tiltProblem({ ...tilt, axis: [0, 0, 0] })).toContain('axis');
+    expect(tiltAxisProblem([0, 0, 1], [0, 0, 0])).toContain('non-zero');
+    expect(tiltAxisProblem([0, 0, 1], [0, 0, -3])).toContain('parallel');
+    expect(tiltAxisProblem([0, 0, 1], [1e200, 0, 0])).toBeNull();
+    expect(tiltAxisProblem([0, 0, 1], [0, 0, 1e200])).toContain('parallel');
+    expect(tiltAxisProblem([0, 0, 1], [Infinity, 0, 0])).toContain('finite');
     expect(tiltProblem({ ...tilt, minDeg: 10, maxDeg: -10 })).toContain('inverted');
     expect(tiltProblem({ ...tilt, minDeg: -200 })).toContain('180');
     expect(tiltProblem({ ...tilt, initialDeg: 90 })).toContain('initial');
@@ -122,6 +134,44 @@ describe('tilted rotor wrench', () => {
   });
 });
 
+describe('gyroscopic torque of the tilting rotor', () => {
+  const spinning = (): ReturnType<typeof compileRotor> => {
+    const doc = step(
+      step(
+        airframe(1, [0.01, 0.01, 0.01], [0, 0, 0]),
+        'add_rotor',
+        rotorParams({ id: 'r', rpm: RPM, thrustCoefficient: CT, powerCoefficient: 0, spinInertiaKgM2: 1e-4 }),
+      ).doc,
+      'set_rotor_tilt',
+      { ...TILT },
+    ).doc;
+    const found = flightOf(doc).rotors['r'];
+    if (found === undefined) throw new Error('no rotor');
+    return compileRotor(found, [0, 0, 0], 1);
+  };
+  const H = 1e-4 * 2 * Math.PI * (RPM / 60);
+
+  it('a constant tilt rate at ω = 0 gives -I_s Ω s θ̇ along k × a(θ)', () => {
+    const rate = 90;
+    const out = rotorOutput(spinning(), kinematics, undefined, 0, rate);
+    const thetaDot = (rate * Math.PI) / 180;
+    // k = +y, a = +z: k × a = +x; ccw spin s = +1
+    expect(out.moment[0]).toBeCloseTo(-H * thetaDot, 12);
+    expect(out.moment[1]).toBeCloseTo(0, 12);
+    expect(out.moment[2]).toBeCloseTo(0, 12);
+    expect(rotorOutput(spinning(), kinematics, undefined, 0, 0).moment).toEqual([0, 0, 0]);
+  });
+
+  it('at 90° with ω ≠ 0 the body-rate term is -ω × H on the turned axis (x)', () => {
+    const omega = [0.3, -0.7, 0.5] as const;
+    const out = rotorOutput(spinning(), { ...kinematics, angularVelocity: omega }, undefined, 90);
+    const h = [H, 0, 0];
+    expect(out.moment[0]).toBeCloseTo(-(omega[1] * h[2]! - omega[2] * h[1]!), 12);
+    expect(out.moment[1]).toBeCloseTo(-(omega[2] * h[0]! - omega[0] * h[2]!), 12);
+    expect(out.moment[2]).toBeCloseTo(-(omega[0] * h[1]! - omega[1] * h[0]!), 12);
+  });
+});
+
 describe('set_rotor_tilt', () => {
   it('stores the servo on the rotor and reports it', () => {
     const doc = tiltRotor(null);
@@ -150,7 +200,7 @@ describe('set_rotor_tilt', () => {
   it.each([
     ['an unknown rotor', { rotor: 'nope' }, "no rotor 'nope'"],
     ['inverted limits', { minDeg: 30, maxDeg: -30 }, 'inverted'],
-    ['a zero axis', { axis: [0, 0, 0] }, 'axis'],
+    ['a zero axis', { axis: [0, 0, 0] }, 'non-zero'],
     ['an axis parallel to the thrust axis', { axis: [0, 0, 2] }, 'parallel'],
     ['an initial angle outside the limits', { initialDeg: 70 }, 'initial'],
     ['a rate of 0', { rateDegS: 0 }, 'invalid params'],
@@ -193,6 +243,20 @@ describe('set_rotor_tilt', () => {
   });
 });
 
+describe('narrowing a tilt under a scenario command', () => {
+  it('is refused with the scenario id; the sequence the command allows loads', () => {
+    const doc = step(tiltRotor({}), 'define_flight_scenario', {
+      body: 'frame',
+      durationS: 1,
+      id: 'sc',
+      setpoints: [{ t: 0, tiltDeg: { r: 50 } }],
+    }).doc;
+    expectNoOp(execute(doc, 'set_rotor_tilt', { ...TILT, maxDeg: 30 }), doc, "scenario 'sc'");
+    const widened = execute(doc, 'set_rotor_tilt', { ...TILT, maxDeg: 80 }).document;
+    expect(flightDocument.validate(JSON.parse(JSON.stringify(widened)) as Record<string, unknown>)).toEqual([]);
+  });
+});
+
 describe('load validation of tilt data', () => {
   type Raw = {
     flight: {
@@ -212,6 +276,15 @@ describe('load validation of tilt data', () => {
     expect(errors(inverted)).toContain('flight.rotors.r.tilt: tilt limits are inverted');
     const reserved = JSON.parse(JSON.stringify(raw()).replace('"yawDeg":0}', '"yawDeg":0,"tiltDeg":{"__proto__":1}}')) as Raw;
     expect(errors(reserved)).toContain('tiltDeg.__proto__: reserved key');
+    const parallel = raw();
+    Object.assign(parallel.flight.rotors['r']?.tilt ?? {}, { axis: [0, 0, 3] });
+    expect(errors(parallel)).toContain('parallel');
+    const huge = raw();
+    Object.assign(huge.flight.rotors['r']?.tilt ?? {}, { axis: [0, 0, 1e200] });
+    expect(errors(huge)).toContain('parallel');
+    const hugeOk = raw();
+    Object.assign(hugeOk.flight.rotors['r']?.tilt ?? {}, { axis: [1e200, 0, 0] });
+    expect(errors(hugeOk)).toBe('');
     const ghost = raw();
     Object.assign(ghost.flight.scenarios['s']?.setpoints[0] ?? {}, { tiltDeg: { nothing: 1 } });
     expect(errors(ghost)).toContain("'nothing' is not a rotor with a tilt servo");

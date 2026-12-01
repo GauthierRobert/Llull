@@ -122,13 +122,15 @@ function tiltedRuntimeAxis(runtime: RotorRuntime, tiltDeg: number): Vec3 {
  * Rotor wrench at body state `body`: V_axial = (v + ω × r) · a, J = V_axial / (n D); T = C_T ρ n² D⁴ along a at the hub;
  * Q = C_P ρ n² D⁵ / (2π), reaction -s·Q·a; gyroscopic -ω × (I_s · 2πn · s · a); s = +1 for 'ccw'. `rpm` is the rotor's own constant speed
  * unless a flight controller commands it; `body.linearVelocity` is relative to the air (`airRelative` under wind). `tiltDeg` turns a, the thrust
- * and both torques with it, about the rotor's tilt axis (set_rotor_tilt; 0 = the modelled axis).
+ * and both torques with it, about the rotor's tilt axis (set_rotor_tilt; 0 = the modelled axis); `tiltRateDegS` adds the gyroscopic torque of the
+ * servo's own turning, -(θ̇ k) × H.
  */
 export function rotorOutput(
   runtime: RotorRuntime,
   body: BodyKinematics,
   rpm: number = runtime.rotor.rpm,
   tiltDeg: number = 0,
+  tiltRateDegS: number = 0,
 ): RotorOutput {
   const { rotor } = runtime;
   const n = rpm / 60;
@@ -144,7 +146,12 @@ export function rotorOutput(
   const torque = (cp * rho * n * n * pow(rotor.diameter, 5)) / (2 * Math.PI);
   const force = scale3(axis, thrust);
   const momentum = scale3(axis, rotor.spinInertiaKgM2 * 2 * Math.PI * n * spin);
-  const moment = sub3(add3(cross3(arm, force), scale3(axis, -spin * torque)), cross3(omega, momentum));
+  // the rotor frame also turns by the servo: its angular velocity relative to the body is θ̇ k (k the tilt axis in the world)
+  const turning =
+    tiltRateDegS === 0 || runtime.tiltAxis === null
+      ? omega
+      : add3(omega, scale3(rotate(body.orientation, runtime.tiltAxis), (tiltRateDegS * Math.PI) / 180));
+  const moment = sub3(add3(cross3(arm, force), scale3(axis, -spin * torque)), cross3(turning, momentum));
   return { thrust, torque, power: torque * 2 * Math.PI * n, axialVelocity, advanceRatio, outsideRange: outside, force, moment };
 }
 

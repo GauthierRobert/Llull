@@ -3,9 +3,8 @@
 import type { CommandResult } from '@core/commands/types';
 import { defineCommand, vec3, z } from '@core/commands/schema';
 import { changed, failer } from '@core/commands/noop';
-import { cross3, len3 } from '@lib/vec3';
 import { flightOf, type FlightModel } from '../flight/model';
-import { clampTiltDeg, MAX_TILT_CHANNEL, tiltProblem, type RotorTilt } from '../flight/rotorTilt';
+import { clampTiltDeg, MAX_TILT_CHANNEL, tiltAxisProblem, tiltProblem, type RotorTilt } from '../flight/rotorTilt';
 
 const format = (value: number): string => value.toPrecision(4);
 
@@ -30,7 +29,7 @@ export function tiltCommandProblem(
  * @affects replaces doc.flight.rotors[rotor].tilt (affected: [rotorId])
  * @invariant the thrust axis, reaction torque and gyroscopic torque turn by the angle about `axis`; the hub, the body mass and inertia do not move
  * @invariant no channel and no scenario command = the servo holds initialDeg (a rotor with initialDeg 0 behaves bit-identically to a fixed rotor)
- * @failure unknown rotor, zero axis, axis parallel to the thrust axis, inverted / empty limits, initial angle outside the limits, rate or time constant <= 0, channel outside 1..16 -> no-op
+ * @failure unknown rotor, zero / parallel axis, narrowed limits that exclude an existing scenario tilt command, inverted / empty limits, initial angle outside the limits, rate or time constant <= 0, channel outside 1..16 -> no-op
  */
 export const setRotorTilt = defineCommand({
   name: 'set_rotor_tilt',
@@ -42,7 +41,7 @@ export const setRotorTilt = defineCommand({
     '`rateDegS`: give either or both (neither = instantaneous). The command comes from run_flight / flight_report set-points (define_flight_scenario `tiltDeg` per rotor id) or, in SITL (sitl_bridge, llull sitl), ' +
     'from servo output `channel` (1-based; ArduPilot PWM 1000..2000 us -> minDeg..maxDeg, PX4 control index channel - 1: -1..1 (default) or 0..1 (`controlRange` unipolar) -> minDeg..maxDeg); the channel must not be one of the rotor motor outputs ' +
     '(outputs 1..N in rotor order). Without a command the angle holds `initialDeg` (default 0 clamped into the limits). run_flight reports finalTiltDeg per rotor and, with detail "series", rotors[id].tiltDeg per sample. ' +
-    'Not modelled: the mass and inertia of the tilting parts do not move with the angle, servo electrical power is not counted, and the controller mixer / trim_flight / linearize_flight / SITL hover trim use the rotor at θ = 0. ' +
+    'The gyroscopic torque of the servo turning itself, -(θ̇ k) × H, is included. Not modelled: the mass and inertia of the tilting parts do not move with the angle, servo electrical power is not counted, and the controller mixer / trim_flight / linearize_flight / SITL hover trim use the rotor at θ = 0. ' +
     'Replaces an earlier tilt of the same rotor. Returns the rotor id in affected[0].',
   params: z.object({
     rotor: z.string().describe('Id of the rotor (add_rotor).'),
@@ -55,7 +54,7 @@ export const setRotorTilt = defineCommand({
       .number()
       .optional()
       .describe(
-        'Angle at t = 0 and while nothing commands the servo, deg. Default 0 (clamped into the limits); must lie inside the limits when given.',
+        'Angle at t = 0 (unless the t = 0 set-point commands it) and while nothing commands the servo, deg. Default 0 (clamped into the limits); must lie inside the limits when given.',
       ),
     rateDegS: z.number().positive().optional().describe('Largest servo speed, deg/s (> 0). With timeConstantS both apply.'),
     timeConstantS: z
@@ -97,15 +96,19 @@ export const setRotorTilt = defineCommand({
     const tilt: RotorTilt = params.initialDeg === undefined ? { ...seed, initialDeg: clampTiltDeg(seed, 0) } : seed;
     const problem = tiltProblem(tilt);
     if (problem !== null) return fail(problem);
-    const across = len3(cross3(params.axis, rotor.axis)) / (len3(params.axis) * len3(rotor.axis));
-    if (across < 1e-6)
-      return fail(`tilt axis is parallel to the thrust axis of rotor '${params.rotor}': tilting about it would not turn the thrust`);
+    const axisFault = tiltAxisProblem(rotor.axis, tilt.axis);
+    if (axisFault !== null) return fail(`rotor '${params.rotor}': ${axisFault}`);
+    const next: FlightModel = { ...flight, rotors: { ...flight.rotors, [params.rotor]: { ...rotor, tilt } } };
+    for (const scenario of Object.values(flight.scenarios ?? {})) {
+      const clash = tiltCommandProblem(next, scenario.bodyId, scenario.setpoints);
+      if (clash !== null) return fail(`scenario '${scenario.id}' commands this tilt: ${clash}; redefine the scenario first`);
+    }
     const servo = [
       ...(tilt.timeConstantS === undefined ? [] : [`lag τ ${format(tilt.timeConstantS)} s`]),
       ...(tilt.rateDegS === undefined ? [] : [`rate limit ${format(tilt.rateDegS)} deg/s`]),
     ];
     return changed(
-      { ...doc, flight: { ...flight, rotors: { ...flight.rotors, [params.rotor]: { ...rotor, tilt } } } },
+      { ...doc, flight: next },
       `set_rotor_tilt: rotor '${params.rotor}' tilts about [${tilt.axis.join(', ')}] within [${tilt.minDeg}, ${tilt.maxDeg}]° from ${format(tilt.initialDeg)}°, ` +
         `${servo.length === 0 ? 'instantaneous servo' : servo.join(', ')}, ` +
         `${tilt.channel === undefined ? 'no SITL channel (commanded by scenario tiltDeg set-points)' : `SITL channel ${tilt.channel}`}; ` +

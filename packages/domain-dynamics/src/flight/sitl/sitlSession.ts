@@ -93,14 +93,16 @@ export function createSitlSession(vehicle: SitlVehicle, options: SitlSessionOpti
     (at: BodyState) =>
     (index: number, speed: number): number => {
       const rotor = vehicle.rotors[index];
-      return rotor === undefined ? 0 : rotorOutput(rotor, airRelative(kinematicsOf(at), air), speed, tilts.meanDeg(index)).torque;
+      return rotor === undefined
+        ? 0
+        : rotorOutput(rotor, airRelative(kinematicsOf(at), air), speed, tilts.meanDeg(index), tilts.rateDegS(index)).torque;
     };
   const wrenchAt = (at: BodyState, speeds: readonly number[]): Wrench => {
     const kinematics = airRelative(kinematicsOf(at), air);
     let force: Vec3 = [0, 0, 0];
     let moment: Vec3 = [0, 0, 0];
     vehicle.rotors.forEach((rotor, i) => {
-      const out = rotorOutput(rotor, kinematics, speeds[i] ?? 0, tilts.meanDeg(i));
+      const out = rotorOutput(rotor, kinematics, speeds[i] ?? 0, tilts.meanDeg(i), tilts.rateDegS(i));
       force = add3(force, out.force);
       moment = add3(moment, out.moment);
     });

@@ -4,7 +4,9 @@
  */
 
 import type { Vec3 } from '@core/model/vectors';
-import { add3, cross3, dot3, normalize3OrZero, scale3 } from '@lib/vec3';
+import type { FlightSetpoint } from './controlModel';
+import { servoCommand } from './servoCommand';
+import { add3, cross3, dot3, len3, normalize3OrZero, scale3 } from '@lib/vec3';
 
 /** Servo outputs a SITL peer can address (ArduPilot's JSON packet carries 16 or 32 PWM channels; PX4's HIL_ACTUATOR_CONTROLS 16 controls). */
 export const MAX_TILT_CHANNEL = 16;
@@ -20,7 +22,7 @@ export interface RotorTilt {
   readonly axis: Vec3;
   readonly minDeg: number;
   readonly maxDeg: number;
-  /** Angle at t = 0 (run_flight, simulate_motion) and while no command reaches the servo, deg. */
+  /** Angle at t = 0 (run_flight, simulate_motion) unless the t = 0 set-point commands it, and while no command reaches the servo, deg. */
   readonly initialDeg: number;
   readonly rateDegS?: number | undefined;
   readonly timeConstantS?: number | undefined;
@@ -34,7 +36,6 @@ export const clampTiltDeg = (tilt: RotorTilt, deg: number): number => Math.min(t
 
 /** Why `tilt` is not a valid servo, or null. */
 export function tiltProblem(tilt: RotorTilt): string | null {
-  if (Math.hypot(tilt.axis[0], tilt.axis[1], tilt.axis[2]) < 1e-12) return 'tilt axis must be non-zero';
   if (!(tilt.minDeg < tilt.maxDeg)) return `tilt limits are inverted or empty: minDeg ${tilt.minDeg} must be below maxDeg ${tilt.maxDeg}`;
   if (!(Math.abs(tilt.minDeg) <= 180 && Math.abs(tilt.maxDeg) <= 180)) return 'tilt limits must lie within [-180, 180] deg';
   if (!(tilt.initialDeg >= tilt.minDeg && tilt.initialDeg <= tilt.maxDeg))
@@ -75,24 +76,27 @@ export function tiltDegOfPwm(tilt: RotorTilt, pwm: number): number | null {
   return tilt.minDeg + fraction * (tilt.maxDeg - tilt.minDeg);
 }
 
-/** PWM (µs) a PX4 actuator control `value` stands for on this tilt's channel: bipolar -1..1 or unipolar 0..1 onto 1000..2000 (non-finite = mid-range). */
+/**
+ * PWM (µs) a PX4 actuator control `value` stands for on this tilt's channel: bipolar -1..1 or unipolar 0..1 onto 1000..2000; a non-finite control is
+ * no signal (0 µs: the servo holds, as an ArduPilot channel below 500 µs). Controls are read whether or not PX4 is armed (a servo keeps its trim
+ * while disarmed: PX4 sends its disarmed / trim value there, 0 = mid-range for a bipolar control).
+ */
 export function pwmOfTiltControl(tilt: RotorTilt, value: number): number {
+  if (!Number.isFinite(value)) return 0;
   const unit = tilt.controlRange === 'unipolar' ? value : (value + 1) / 2;
-  return 1000 + 1000 * (Number.isFinite(unit) ? Math.min(1, Math.max(0, unit)) : 0.5);
+  return 1000 + 1000 * Math.min(1, Math.max(0, unit));
 }
 
-/** Command of tilt servo `rotorId` at time t: the last set-point at or before t that names it, else `fallback`, deg. */
-export function tiltCommand(
-  setpoints: ReadonlyArray<{ readonly t: number; readonly tiltDeg?: Readonly<Record<string, number>> }>,
-  rotorId: string,
-  t: number,
-  fallback: number,
-): number {
-  let command = fallback;
-  for (const setpoint of setpoints) {
-    if (setpoint.t > t + 1e-9) break;
-    const named = setpoint.tiltDeg !== undefined && Object.hasOwn(setpoint.tiltDeg, rotorId) ? setpoint.tiltDeg[rotorId] : undefined;
-    if (named !== undefined) command = named;
-  }
-  return command;
+/** Why a tilt axis cannot turn a rotor whose thrust axis is `rotorAxis` (zero, not finite, or parallel to it), or null; compared normalised, so huge axes do not overflow. */
+export function tiltAxisProblem(rotorAxis: Vec3, tiltAxis: Vec3): string | null {
+  const scale = Math.max(Math.abs(tiltAxis[0]), Math.abs(tiltAxis[1]), Math.abs(tiltAxis[2]));
+  const rotorScale = Math.max(Math.abs(rotorAxis[0]), Math.abs(rotorAxis[1]), Math.abs(rotorAxis[2]));
+  if (!(scale > 1e-12) || !Number.isFinite(scale)) return 'tilt axis must be non-zero and finite';
+  const k = normalize3OrZero(scale3(tiltAxis, 1 / scale));
+  const a = normalize3OrZero(scale3(rotorAxis, 1 / rotorScale));
+  return len3(cross3(k, a)) < 1e-6 ? 'tilt axis is parallel to the rotor thrust axis: tilting about it would not turn the thrust' : null;
 }
+
+/** Command of tilt servo `rotorId` at time t (the scenario's `tiltDeg` set-points), else `fallback`, deg. */
+export const tiltCommand = (setpoints: readonly FlightSetpoint[], rotorId: string, t: number, fallback: number): number =>
+  servoCommand(setpoints, 'tiltDeg', rotorId, t, fallback);

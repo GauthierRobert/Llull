@@ -164,15 +164,15 @@ function initialAux(loop: FlightLoop): Float64Array {
 }
 
 /** Moves the tilt servo of rotor `i` one step toward the scenario's command at `time`; the angle held over the step (mean of its ends), deg; 0 without a servo. */
-function stepTilt(loop: FlightLoop, aux: Float64Array, i: number, time: number): number {
+function stepTilt(loop: FlightLoop, aux: Float64Array, i: number, time: number): { readonly mean: number; readonly rateDegS: number } {
   const rotor = loop.rotors[i]?.rotor;
   const tilt = rotor?.tilt;
-  if (rotor === undefined || tilt === undefined) return 0;
+  if (rotor === undefined || tilt === undefined) return { mean: 0, rateDegS: 0 };
   const slot = rotorSlot(i, ROTOR.tilt);
   const before = aux[slot] as number;
   const after = stepTiltDeg(tilt, before, tiltCommand(loop.scenario.setpoints, rotor.id, time, tilt.initialDeg), loop.timestep);
   aux[slot] = after;
-  return 0.5 * (before + after);
+  return { mean: 0.5 * (before + after), rateDegS: (after - before) / loop.timestep };
 }
 
 /** Peaks and integrals of the step (midpoint state, held for dt). */
@@ -244,16 +244,16 @@ export function flightBlock(loop: FlightLoop): ActuatorBlock {
         const now = aux[rotorSlot(i, ROTOR.rpm)] ?? 0;
         const rpm = command + (now - command) * midDecay;
         aux[rotorSlot(i, ROTOR.rpm)] = command + (now - command) * endDecay;
-        const meanTilt = stepTilt(loop, aux, i, state.time);
+        const tiltNow = stepTilt(loop, aux, i, state.time);
         const target = state.bodies?.[rotor.rotor.bodyId];
         if (target === undefined) return;
         const inflow = rotor.rotor.bodyId === loop.vehicleId ? air : airRelative(target, wind);
-        let output = rotorOutput(rotor, inflow, rpm, meanTilt);
+        let output = rotorOutput(rotor, inflow, rpm, tiltNow.mean, tiltNow.rateDegS);
         const fed = fedBy[i];
         const feed = fed === undefined ? undefined : loop.power[fed];
         if (fed !== undefined && feed !== undefined) {
           const sustained = packRpm(feed, aux, powerBase(loop.rotors.length, fed), rpm, output.torque);
-          if (sustained !== rpm) output = rotorOutput(rotor, inflow, sustained, meanTilt);
+          if (sustained !== rpm) output = rotorOutput(rotor, inflow, sustained, tiltNow.mean, tiltNow.rateDegS);
           loads[fed]?.push({ torqueNm: output.torque, rpm: sustained });
           const heat = heatAt[i];
           if (heat !== undefined && heat >= 0) {

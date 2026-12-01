@@ -2,7 +2,7 @@
 
 import { z } from '@core/commands/schema';
 import { isRecord } from '@lib/isRecord';
-import { tiltProblem, type RotorTilt } from './rotorTilt';
+import { MAX_TILT_CHANNEL, tiltAxisProblem, tiltProblem, type RotorTilt } from './rotorTilt';
 
 const RESERVED_KEYS: ReadonlySet<string> = new Set(['__proto__', 'constructor', 'prototype']);
 
@@ -13,7 +13,7 @@ export const tiltSchema = z.strictObject({
   initialDeg: z.number(),
   rateDegS: z.number().positive().optional(),
   timeConstantS: z.number().positive().optional(),
-  channel: z.number().int().min(1).max(16).optional(),
+  channel: z.number().int().min(1).max(MAX_TILT_CHANNEL).optional(),
   controlRange: z.enum(['bipolar', 'unipolar']).optional(),
 });
 
@@ -34,7 +34,9 @@ export function reservedTiltKeys(slice: unknown): string[] {
 }
 
 interface TiltSlice {
-  readonly rotors: Readonly<Record<string, { readonly bodyId: string; readonly tilt?: RotorTilt | undefined }>>;
+  readonly rotors: Readonly<
+    Record<string, { readonly bodyId: string; readonly axis: readonly [number, number, number]; readonly tilt?: RotorTilt | undefined }>
+  >;
   readonly scenarios?:
     | Readonly<
         Record<
@@ -52,7 +54,7 @@ interface TiltSlice {
 export function tiltErrors(slice: TiltSlice): string[] {
   const errors: string[] = [];
   for (const [key, rotor] of Object.entries(slice.rotors)) {
-    const problem = rotor.tilt === undefined ? null : tiltProblem(rotor.tilt);
+    const problem = rotor.tilt === undefined ? null : (tiltAxisProblem(rotor.axis, rotor.tilt.axis) ?? tiltProblem(rotor.tilt));
     if (problem !== null) errors.push(`flight.rotors.${key}.tilt: ${problem}`);
   }
   for (const [key, scenario] of Object.entries(slice.scenarios ?? {}))

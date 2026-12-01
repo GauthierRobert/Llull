@@ -117,7 +117,7 @@ export function createPx4Session(vehicle: SitlVehicle, options: Px4SessionOption
       const output = controls[i] ?? 0;
       return PWM_MIN + (armed && Number.isFinite(output) ? PWM_RANGE * Math.min(1, Math.max(0, output)) : 0);
     });
-    for (const { tilt, channel } of tiltChannels) pwm[channel - 1] = pwmOfTiltControl(tilt, controls[channel - 1] ?? 0);
+    for (const { tilt, channel } of tiltChannels) pwm[channel - 1] = pwmOfTiltControl(tilt, controls[channel - 1] ?? Number.NaN);
     return pwm;
   }
 
