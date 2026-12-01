@@ -87,6 +87,7 @@ describe('servo speed law (closed forms)', () => {
 
   it('no load or margin: the commanded speed', () => {
     expect(rate(0, 50)).toEqual({ rateDegS: 50, saturated: false });
+    expect(rate(0, 150)).toEqual({ rateDegS: 100, saturated: false });
     // available at 50 deg/s: 2 (1 - 0.5) = 1 N·m; demand 1 N·m is on the edge
     expect(rate(-1, 50)).toEqual({ rateDegS: 50, saturated: false });
     expect(rate(0.5, 50)).toEqual({ rateDegS: 50, saturated: false });
@@ -102,7 +103,8 @@ describe('servo speed law (closed forms)', () => {
     expect(rate(-3, 50).rateDegS).toBeCloseTo(-50, 12);
     expect(rate(-3, 0)).toEqual({ rateDegS: -50, saturated: true });
     expect(rate(3, 0)).toEqual({ rateDegS: 50, saturated: true });
-    expect(rate(3, 50).rateDegS).toBeCloseTo(50, 12);
+    expect(rate(3, 20).rateDegS).toBeCloseTo(50, 12);
+    expect(rate(2.2, 50).rateDegS).toBeCloseTo(50, 12);
   });
 
   it('holding within the stall torque stays put; an assisting load below stall changes nothing', () => {
@@ -217,7 +219,10 @@ describe('run_flight with a loaded servo (MuJoCo)', () => {
 
   it('the servo clamps at its travel limit when back-driven', () => {
     const doc = rotorDoc({}, { axis: [0, 1, 0], stallTorqueNm: 0.1, noLoadRateDegS: 100, thrustArmM: -0.5, minDeg: -10 });
-    expect(run(scenario(doc, [{ t: 0 }], 1)).rotors['r']?.finalTiltDeg).toBe(-10);
+    const data = run(scenario(doc, [{ t: 0 }], 1));
+    expect(data.rotors['r']?.finalTiltDeg).toBe(-10);
+    // back-driven at 100 (0.637 / 0.1 - 1) = 537 deg/s for 10 deg, then held by the stop (not counted as stall time)
+    expect(data.rotors['r']?.servoStallTime).toBeCloseTo(10 / (100 * (LOAD / 0.1 - 1)), 2);
   });
 });
 

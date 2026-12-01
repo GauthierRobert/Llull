@@ -34,7 +34,7 @@ export interface LoadedRate {
 }
 
 /**
- * Servo speed under the hinge `loadNm` (about +k, `hingeLoadNm`), the servo being asked for `commandDegS` (signed, from the lag / rate law). The servo
+ * Servo speed under the hinge `loadNm` (about +k, `hingeLoadNm`), the servo being asked for `requestedDegS` (signed, from the lag / rate law; a speed above the no-load speed is capped to it, which is not saturation). The servo
  * must supply D = −load. DC motor torque available while driving at speed |ω| in the commanded direction d: τ_stall (1 − |ω| / ω_noload); braking: τ_stall.
  *  - D opposes the motion (D·d > 0): the commanded speed if |D| <= τ_stall (1 − |cmd| / ω_noload); else the speed where the available torque equals |D|,
  *    d · ω_noload (1 − |D| / τ_stall) (0 at |D| = τ_stall: stall); past stall the load back-drives it against the command.
@@ -42,7 +42,8 @@ export interface LoadedRate {
  *  - |D| > τ_stall: back-driven in the load direction at ω_noload (|D| / τ_stall − 1), the speed where the shorted motor's back torque τ_stall (1 + |ω| / ω_noload)
  *    balances the load (never slower than the command in an assisting load).
  */
-export function loadedRateDegS(stallNm: number, noLoadDegS: number, loadNm: number, commandDegS: number): LoadedRate {
+export function loadedRateDegS(stallNm: number, noLoadDegS: number, loadNm: number, requestedDegS: number): LoadedRate {
+  const commandDegS = Math.sign(requestedDegS) * Math.min(Math.abs(requestedDegS), noLoadDegS);
   const demand = -loadNm;
   const size = Math.abs(demand);
   const direction = Math.sign(commandDegS);

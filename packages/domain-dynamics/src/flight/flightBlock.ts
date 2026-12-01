@@ -221,10 +221,15 @@ function stepTilt(
   const after = clampTiltDeg(tilt, before + rateDegS * loop.timestep);
   const actual = (after - before) / loop.timestep;
   aux[slot] = after;
-  aux[rotorSlot(i, ROTOR.peakHinge)] = Math.max(aux[rotorSlot(i, ROTOR.peakHinge)] ?? 0, Math.abs(load));
-  if (saturated) aux[rotorSlot(i, ROTOR.saturatedSteps)] = (aux[rotorSlot(i, ROTOR.saturatedSteps)] ?? 0) + 1;
+  const peakSlot = rotorSlot(i, ROTOR.peakHinge);
+  const stallSlot = rotorSlot(i, ROTOR.saturatedSteps);
+  const workSlot = rotorSlot(i, ROTOR.servoMechanicalEnergy);
+  aux[peakSlot] = Math.max(aux[peakSlot] as number, Math.abs(load));
+  // a servo parked on its hard stop with the load pushing into it is held, not stalled
+  const heldByStop = after === before && rateDegS !== 0;
+  if (saturated && !heldByStop) aux[stallSlot] = (aux[stallSlot] as number) + 1;
   const work = -load * ((actual * Math.PI) / 180) * loop.timestep;
-  if (work > 0) aux[rotorSlot(i, ROTOR.servoMechanicalEnergy)] = (aux[rotorSlot(i, ROTOR.servoMechanicalEnergy)] ?? 0) + work;
+  if (work > 0) aux[workSlot] = (aux[workSlot] as number) + work;
   return { mean: 0.5 * (before + after), rateDegS: actual };
 }
 
@@ -308,7 +313,8 @@ export function flightBlock(loop: FlightLoop): ActuatorBlock {
         const servo = rotor.rotor.tilt;
         const tiltNow = stepTilt(loop, aux, i, state.time, (angleDeg) => {
           const mount = state.bodies?.[rotor.rotor.bodyId];
-          if (mount === undefined) return 0;
+          const bus = fedBy[i];
+          if (mount === undefined || (bus !== undefined && bus >= 0 && isCutOff(aux, powerBase(loop.rotors.length, bus)))) return 0;
           const flow = rotor.rotor.bodyId === loop.vehicleId ? air : airRelative(mount, wind);
           return hingeLoadNm(rotor, mount, rpm, angleDeg, rotorOutput(rotor, flow, rpm, angleDeg, 0));
         });
