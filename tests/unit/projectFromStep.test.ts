@@ -134,8 +134,8 @@ describe('build_project $fromStep', () => {
     const doc = createEmptyDocument();
     expectPure(doc, () => run(doc, [query, box(ref('size'))]));
     const result = run(doc, [query, box(ref('size'))]);
-    expect(result.document.featureHistory.at(-1)?.params).toMatchObject({ size: { $literal: [2, 3, 4] } });
-    expect(result.document.featureHistory.at(-1)?.literalParams).toBe(true);
+    expect(result.document.featureHistory.at(-1)?.params).toMatchObject({ size: [2, 3, 4] });
+    expect(result.document.featureHistory.at(-1)?.literalPaths).toEqual(['size']);
     expect(JSON.stringify(result.document.featureHistory)).not.toContain('$fromStep');
   });
 
@@ -306,7 +306,7 @@ describe('build_project $fromStep', () => {
   it('a user-written { $literal } in a free-form param of a direct execute keeps its shape on replay', () => {
     const direct = execute(createEmptyDocument(), 'zz_from_step_store', { value: { note: { $literal: '=1+1' } } });
     expect(stored(direct.document)).toEqual(['{"note":{"$literal":"=1+1"}}']);
-    expect(direct.document.featureHistory.at(-1)).not.toHaveProperty('literalParams');
+    expect(direct.document.featureHistory.at(-1)).not.toHaveProperty('literalPaths');
     expect(stored(execute(direct.document, 'replay_history', {}).document)).toEqual(stored(direct.document));
   });
 
@@ -315,7 +315,7 @@ describe('build_project $fromStep', () => {
     expect(plan(run(createEmptyDocument(), actions, true)).issues).toEqual([]);
     const result = run(createEmptyDocument(), actions);
     expect(contents(result.document)).toEqual(['=1+1', '$nothing']);
-    expect(result.document.featureHistory.every((step) => step.literalParams === true)).toBe(true);
+    expect(result.document.featureHistory.map((step) => step.literalPaths)).toEqual([['content'], ['content']]);
     expect(contents(execute(result.document, 'replay_history', {}).document)).toEqual(['=1+1', '$nothing']);
   });
 
@@ -343,10 +343,22 @@ describe('build_project $fromStep', () => {
     expect(plan(meta).steps.at(-1)?.error?.detail?.reason).toContain('not supported');
   });
 
-  it('persistence validation accepts literalParams as a boolean only', () => {
+  it('persistence validation accepts literalPaths as an array of strings only', () => {
     const doc = run(createEmptyDocument(), [query, box(ref('size'))]).document;
     expect(validateDocumentValues({ ...doc } as unknown as Record<string, unknown>)).toEqual([]);
-    const bad = { ...doc, featureHistory: doc.featureHistory.map((step) => ({ ...step, literalParams: 'yes' })) };
-    expect(validateDocumentValues(bad as unknown as Record<string, unknown>).join(';')).toContain('literalParams must be a boolean');
+    const bad = { ...doc, featureHistory: doc.featureHistory.map((step) => ({ ...step, literalPaths: 'yes' })) };
+    expect(validateDocumentValues(bad as unknown as Record<string, unknown>).join(';')).toContain(
+      'literalPaths must be an array of strings',
+    );
+  });
+
+  it('seeds only the read indices of an outer array (earlier ones are null) and replays', () => {
+    const rebinding = { repeat: { count: 2 }, actions: [box([ref('nested.list.1.v', 'q'), 1, 1]), query] };
+    const result = run(createEmptyDocument(), [query, rebinding]);
+    expect(plan(result).failedAt).toBeNull();
+    const loopStep = result.document.featureHistory.at(-1)?.params as { actions: { bindData: unknown }[] };
+    expect(JSON.stringify(loopStep.actions[0]?.bindData)).toBe('{"q":{"$literal":{"nested":{"list":[null,{"v":9}]}}}}');
+    const replayed = execute(result.document, 'replay_history', {});
+    expect(replayed.document.entities).toEqual(result.document.entities);
   });
 });

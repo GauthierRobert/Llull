@@ -10,7 +10,7 @@ import { withoutConfirmations } from '../../lib/withoutConfirmations';
 import { isRecord } from '../../lib/isRecord';
 
 /**
- * @invariant `literalParams` marks the recorded step as holding `{ $literal }` wrappers (replay unwraps only marked steps)
+ * @invariant `literalPaths` (when non-empty) is stored on the recorded step: the params subtrees replay must not resolve
  * @invariant when `execute` appended exactly one step FOR `command`, its `params` become `recordedParams` (a `confirmation` signature never stored); otherwise (query, no-op,
  *   meta-history command such as insert_step, which appends a step for another command) the result is returned untouched.
  */
@@ -19,7 +19,7 @@ export function executeRecorded(
   command: string,
   params: unknown,
   recordedParams: unknown,
-  literalParams = false,
+  literalPaths: readonly string[] = [],
 ): CommandResult {
   const result = execute(doc, command, params);
   const history = result.document.featureHistory;
@@ -37,7 +37,7 @@ export function executeRecorded(
       ...result.document,
       featureHistory: [
         ...history.slice(0, -1),
-        { ...appended, params: withoutConfirmations(base), ...(literalParams ? { literalParams } : {}) },
+        { ...appended, params: withoutConfirmations(base), ...(literalPaths.length > 0 ? { literalPaths } : {}) },
       ],
     },
   };

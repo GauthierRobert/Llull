@@ -1,4 +1,4 @@
-/** `FeatureStep.mergedStepKeys` (SIG-REPLAY) and `literalParams` (TR-SCN-03), declared beside types.ts (at its line budget) by interface merging. */
+/** `FeatureStep.mergedStepKeys` (SIG-REPLAY) and `literalPaths` (TR-SCN-03), declared beside types.ts (at its line budget) by interface merging. */
 
 import { stepKeyOf } from '../lib/id';
 import type { FeatureStep } from './types';
@@ -12,7 +12,7 @@ declare module './types' {
   interface FeatureStep {
     /** Keys of the steps `squash_steps` merged into this one besides its own: a signed record stamped by any of them stays live (SIG-REPLAY). */
     mergedStepKeys?: readonly string[];
-    /** True when `params` holds `{ $literal }` wrappers (a `$fromStep` bound value, or one a plan wrote): replay unwraps them right before the command runs. */
-    literalParams?: boolean;
+    /** Key paths (`size[0]`, `a.b`) of the `params` subtrees that are data, not instructions (a `$fromStep` bound value, or `{ $literal }` a plan wrote): replay never reads `=expr` or ids in them. */
+    literalPaths?: readonly string[];
   }
 }

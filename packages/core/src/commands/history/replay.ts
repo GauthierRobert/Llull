@@ -17,7 +17,7 @@ import { hashText } from '../../lib/hash';
 import { stepKeysOf } from '../../model/mergedStepKeys';
 import { remapIds } from './regenerate';
 import { mergeReplaySeeds } from './replaySeeds';
-import { resolveStepForReplay, runReplayStep } from './replayStep';
+import { literalPathSet, resolveStepForReplay, runReplayStep } from './replayStep';
 import { parametersFingerprint, trackParameterReads, untrackedParameters } from './replayParameters';
 import { fontSeed } from '../wrap/fontStore';
 
@@ -280,7 +280,16 @@ export function replayHistory(
       }
     }
     stateKey = parameterFingerprint !== undefined ? nextStateKey(key, 'parameters', parameterFingerprint, null) : key;
-    onStep?.({ step, rawParams: remapIds(step.params, idMap), params: remapped, before, after: doc, inert, failure, ...pending });
+    onStep?.({
+      step,
+      rawParams: remapIds(step.params, idMap, literalPathSet(step)),
+      params: remapped,
+      before,
+      after: doc,
+      inert,
+      failure,
+      ...pending,
+    });
   }
   // Slices an installed plugin owns as document input state (the PLM record, ...) are re-attached AFTER the steps: carried through them, a release
   // lock would see every regenerated step as an edit of the locked definition.

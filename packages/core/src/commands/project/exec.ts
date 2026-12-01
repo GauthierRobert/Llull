@@ -9,7 +9,7 @@ import { type StepReport } from './types';
 import type { ResolveMemo } from '../resolveMemo';
 import { resolveExprInParam, recordableParams, STEP_PARAM_COMMANDS } from './resolve';
 import { type FromStepCache, type StepDataBindings, fromStepRefs, substituteFromStep } from './fromStep';
-import { hasLiteralWrapper, unwrapLiterals } from '../../lib/literalValue';
+import { literalPathsOf, unwrapLiterals } from '../../lib/literalValue';
 import { appendAll } from '../../lib/appendAll';
 
 export interface PlanRun {
@@ -151,9 +151,13 @@ export function execStep(
     });
   const event = { ordinal: ++run.startedSteps, total: run.totalSteps, command, index };
   run.onStep?.({ phase: 'start', ...event });
-  const given = STEP_PARAM_COMMANDS.has(command) ? recorded.value : unwrapLiterals(bound.value);
-  const result = rememberedStep(run, command, given, recorded.value, () =>
-    executeRecorded(run.current, command, given, recorded.value, hasLiteralWrapper(recorded.value)),
+  // A recorded step keeps its params unwrapped (readers look keys up) and lists where the data subtrees are in `literalPaths`.
+  const metaStep = STEP_PARAM_COMMANDS.has(command);
+  const given = metaStep ? recorded.value : unwrapLiterals(bound.value);
+  const recordedParams = metaStep ? recorded.value : unwrapLiterals(recorded.value);
+  const literalPaths = metaStep ? [] : literalPathsOf(recorded.value);
+  const result = rememberedStep(run, command, given, [recordedParams, literalPaths], () =>
+    executeRecorded(run.current, command, given, recordedParams, literalPaths),
   );
   // A graceful no-op (no change + nothing affected) is a soft failure for a plan step; a read-only
   // query that answered (mass_properties, inspect_topology, …) is a success that changes nothing.

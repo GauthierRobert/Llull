@@ -168,6 +168,12 @@ export const setStepSuppressed = defineCommand({
  * @invariant featureHistory length is unchanged; step name is unchanged
  * @failure unknown stepId -> no-op, affected:[]
  */
+/** `step` with `params` the user wrote: nothing in them is a `$fromStep` bound value any more, so `literalPaths` goes. */
+function withParams(step: FeatureStep, params: unknown): FeatureStep {
+  const { literalPaths: _bound, ...rest } = step;
+  return { ...rest, params };
+}
+
 export const editStepParams = defineCommand({
   name: 'edit_step_params',
   description:
@@ -190,7 +196,7 @@ export const editStepParams = defineCommand({
       'edit_step_params',
       stepId,
       (idx, step) => ({
-        history: doc.featureHistory.map((s, i) => (i === idx ? { ...step, params: newParams } : s)),
+        history: doc.featureHistory.map((s, i) => (i === idx ? withParams(step, newParams) : s)),
         done: (n) => `step '${stepId}' params updated; regenerated ${n}.`,
         mustApplyStepId: step.suppressed ? undefined : stepId,
       }),

@@ -1,7 +1,9 @@
 /**
- * `{ "$literal": value }` — a value that is data, never an instruction: the plan resolver (`$alias`, `=expr`, `{placeholder}`), the history
- * param resolver and the id remapper walk strings with `mapStringLeaves`, which does not enter this wrapper. `$fromStep` records every bound
- * value in this form (and a plan may write one itself as an escape) so replay takes it literally; `unwrapLiterals` removes it right before a command receives its params.
+ * `{ "$literal": value }` — a value that is data, never an instruction: the plan resolver (`$alias`, `=expr`, `{placeholder}`) walks strings
+ * with `mapStringLeaves`, which does not enter this wrapper. A plan step wraps every `$fromStep` bound value (a plan may also write one itself
+ * as an escape); `unwrapLiterals` removes it right before a command receives its params. A top-level `FeatureStep.params` never keeps a wrapper:
+ * `literalPathsOf` lists where they were (`FeatureStep.literalPaths`) and the history resolvers skip those paths; `wrapAtPaths` puts them back
+ * when a step becomes a plan action (`squash_steps`).
  */
 
 import { isRecord } from './isRecord';
@@ -18,11 +20,24 @@ export function isLiteralWrapper(value: unknown): value is LiteralWrapper {
 
 export const wrapLiteral = (value: unknown): LiteralWrapper => ({ $literal: value });
 
-/** Whether `value` holds a wrapper anywhere (a step recording one is flagged `FeatureStep.literalParams`). */
-export function hasLiteralWrapper(value: unknown): boolean {
-  if (isLiteralWrapper(value)) return true;
-  if (Array.isArray(value)) return value.some(hasLiteralWrapper);
-  return isRecord(value) && Object.values(value).some(hasLiteralWrapper);
+/** The path of a child of `path`: `a.b` for an object key, `a[0]` for an array index (the format `mapStringLeaves` reports). */
+export const childPath = (path: string, key: string | number): string =>
+  typeof key === 'number' ? `${path}[${key}]` : path === '' ? key : `${path}.${key}`;
+
+/** Paths (see `childPath`) of the outermost wrappers in `value`; the wrappers themselves are not entered. */
+export function literalPathsOf(value: unknown, path = '', into: string[] = []): string[] {
+  if (isLiteralWrapper(value)) into.push(path);
+  else if (Array.isArray(value)) value.forEach((item, i) => literalPathsOf(item, childPath(path, i), into));
+  else if (isRecord(value)) for (const [key, item] of Object.entries(value)) literalPathsOf(item, childPath(path, key), into);
+  return into;
+}
+
+/** `value` with a wrapper put around the content at every path in `paths` and around every wrapper-shaped object elsewhere (that is data). */
+export function wrapAtPaths(value: unknown, paths: ReadonlySet<string>, path = ''): unknown {
+  if (paths.has(path) || isLiteralWrapper(value)) return wrapLiteral(value);
+  if (Array.isArray(value)) return value.map((item, i) => wrapAtPaths(item, paths, childPath(path, i)));
+  if (!isRecord(value)) return value;
+  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, wrapAtPaths(item, paths, childPath(path, key))] as const));
 }
 
 /** `value` with every wrapper replaced by its content (not unwrapped further); the same reference when it holds none. */

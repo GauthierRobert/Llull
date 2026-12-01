@@ -1,7 +1,7 @@
 /**
  * `{ "$fromStep": "<alias>", "path": "a.b.0" }` plan binding (TR-SCN-03): a param value that resolves, when the target step runs, to a deep copy
  * of the `data` an EARLIER step with `as: "<alias>"` returned. Substituted before the target command's zod validation. The value is FROZEN
- * into the recorded step (`{ $literal }` when its strings could be read as `$alias` / `=expr`), so replay never re-runs the query.
+ * into the recorded step (its paths in `literalPaths`, so replay never reads it as `$alias` / `=expr`), so replay never re-runs the query.
  */
 
 import { isRecord } from '../../lib/isRecord';
@@ -116,7 +116,7 @@ export type FromStepCache = Map<string, { value: unknown; error: string | null }
 
 /**
  * `value` with every `$fromStep` reference (nested objects / arrays walked) replaced by the bound copy; the first failure is `error`.
- * @invariant every bound value is wrapped in `{ $literal }` (recorded as is; `unwrapLiterals` right before the command runs)
+ * @invariant every bound value is wrapped in `{ $literal }` (`unwrapLiterals` right before the command runs; `literalPathsOf` lists the wrappers for `FeatureStep.literalPaths`)
  * @invariant the same reference is returned when `value` holds no `$fromStep`
  */
 export function substituteFromStep(

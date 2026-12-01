@@ -15,6 +15,7 @@ export const ISOLATED_SUITES: readonly string[] = [
   'tests/unit/manifoldKernelLeaks.test.ts',
   'tests/golden/fromStepPlans.test.ts',
   'tests/unit/projectFromStep.test.ts',
+  'tests/unit/projectFromStepReaders.test.ts',
   'tests/unit/projectStepData.test.ts',
   'tests/unit/serverConfig.test.ts',
   'tests/unit/serverFiles.test.ts',

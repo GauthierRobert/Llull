@@ -236,12 +236,12 @@ exports[`$fromStep keeps bound strings literal, golden > records text that looks
           "#3",
         ],
         "id": "#15",
-        "literalParams": true,
+        "literalPaths": [
+          "content",
+        ],
         "name": "add_text",
         "params": {
-          "content": {
-            "$literal": "=1+1",
-          },
+          "content": "=1+1",
           "height": 1,
           "position": [
             0,
@@ -256,12 +256,12 @@ exports[`$fromStep keeps bound strings literal, golden > records text that looks
           "#4",
         ],
         "id": "#16",
-        "literalParams": true,
+        "literalPaths": [
+          "content",
+        ],
         "name": "add_text",
         "params": {
-          "content": {
-            "$literal": "$first",
-          },
+          "content": "$first",
           "height": 1,
           "position": [
             0,
@@ -276,12 +276,12 @@ exports[`$fromStep keeps bound strings literal, golden > records text that looks
           "#5",
         ],
         "id": "#17",
-        "literalParams": true,
+        "literalPaths": [
+          "content",
+        ],
         "name": "add_text",
         "params": {
-          "content": {
-            "$literal": "$x{i}",
-          },
+          "content": "$x{i}",
           "height": 1,
           "position": [
             0,
@@ -296,14 +296,14 @@ exports[`$fromStep keeps bound strings literal, golden > records text that looks
           "#12",
         ],
         "id": "#18",
-        "literalParams": true,
+        "literalPaths": [
+          "value",
+        ],
         "name": "zz_golden_store",
         "params": {
           "value": {
-            "$literal": {
-              "$fromStep": "q",
-              "path": "",
-            },
+            "$fromStep": "q",
+            "path": "",
           },
         },
         "suppressed": false,
@@ -313,13 +313,13 @@ exports[`$fromStep keeps bound strings literal, golden > records text that looks
           "#13",
         ],
         "id": "#19",
-        "literalParams": true,
+        "literalPaths": [
+          "value",
+        ],
         "name": "zz_golden_store",
         "params": {
           "value": {
-            "$literal": {
-              "$literal": "kept",
-            },
+            "$literal": "kept",
           },
         },
         "suppressed": false,
@@ -825,91 +825,91 @@ exports[`SC-SCN-05 steel section plan, golden > commits the fitted extraction th
           "#1",
         ],
         "id": "#10",
-        "literalParams": true,
+        "literalPaths": [
+          "extraction",
+        ],
         "name": "commit_asbuilt_extraction",
         "params": {
           "extraction": {
-            "$literal": {
-              "assetKey": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-              "cloudId": "#9",
-              "cloudTransform": [
+            "assetKey": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "cloudId": "#9",
+            "cloudTransform": [
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+            ],
+            "extractionHash": "2899cdbeb10689cbf67b9dcf6958d57a36887b728db7f71f7b32131df5c859bc",
+            "fit": {
+              "bMm": 150.2,
+              "depthDirection": [
                 1,
                 0,
                 0,
-                0,
-                0,
-                1,
-                0,
-                0,
-                0,
+              ],
+              "direction": [
                 0,
                 1,
                 0,
-                0,
+              ],
+              "end": [
+                5,
+                3,
+                4,
+              ],
+              "hMm": 300.4,
+              "length": 2,
+              "profile": "IPE 300",
+              "roll": -1.57079633,
+              "scoreMm": 0.8,
+              "start": [
+                5,
+                1,
+                4,
+              ],
+              "tfMm": 10.7,
+              "twMm": 7.1,
+              "widthDirection": [
                 0,
                 0,
                 1,
               ],
-              "extractionHash": "2899cdbeb10689cbf67b9dcf6958d57a36887b728db7f71f7b32131df5c859bc",
-              "fit": {
-                "bMm": 150.2,
-                "depthDirection": [
-                  1,
-                  0,
-                  0,
-                ],
-                "direction": [
-                  0,
-                  1,
-                  0,
-                ],
-                "end": [
-                  5,
-                  3,
-                  4,
-                ],
-                "hMm": 300.4,
-                "length": 2,
-                "profile": "IPE 300",
-                "roll": -1.57079633,
-                "scoreMm": 0.8,
-                "start": [
-                  5,
-                  1,
-                  4,
-                ],
-                "tfMm": 10.7,
-                "twMm": 7.1,
-                "widthDirection": [
-                  0,
-                  0,
-                  1,
-                ],
-              },
-              "kind": "steel_member",
-              "provenance": {
-                "algorithmVersion": "llull-compute 0.1.0/steel-2",
-                "deterministic": true,
-                "device": "cpu",
-                "method": "pca axis + chamfer section match",
-                "seed": 1,
-              },
-              "region": {
-                "kind": "box",
-                "max": [
-                  5.2,
-                  3.1,
-                  4.2,
-                ],
-                "min": [
-                  4.8,
-                  0.9,
-                  3.8,
-                ],
-              },
-              "unverified": false,
-              "unverifiedReasons": [],
             },
+            "kind": "steel_member",
+            "provenance": {
+              "algorithmVersion": "llull-compute 0.1.0/steel-2",
+              "deterministic": true,
+              "device": "cpu",
+              "method": "pca axis + chamfer section match",
+              "seed": 1,
+            },
+            "region": {
+              "kind": "box",
+              "max": [
+                5.2,
+                3.1,
+                4.2,
+              ],
+              "min": [
+                4.8,
+                0.9,
+                3.8,
+              ],
+            },
+            "unverified": false,
+            "unverifiedReasons": [],
           },
         },
         "suppressed": false,
@@ -1172,23 +1172,22 @@ exports[`synthetic $fromStep plan, golden > sizes a second box from the first on
           "#3",
         ],
         "id": "#5",
-        "literalParams": true,
+        "literalPaths": [
+          "size",
+          "position",
+        ],
         "name": "add_box",
         "params": {
-          "position": {
-            "$literal": [
-              9,
-              -1.5,
-              -2,
-            ],
-          },
-          "size": {
-            "$literal": [
-              2,
-              3,
-              4,
-            ],
-          },
+          "position": [
+            9,
+            -1.5,
+            -2,
+          ],
+          "size": [
+            2,
+            3,
+            4,
+          ],
         },
         "suppressed": false,
       },
