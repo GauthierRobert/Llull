@@ -24,6 +24,7 @@ import { addBattery, addFlightPowertrain } from './flightPower';
 import { flightReportCommand, runFlightCommand } from './flightRun';
 import { linearizeFlightCommand, trimFlightCommand } from './flightTrim';
 import { sitlBridgeCommand } from './flightSitl';
+import { setRotorTilt } from './flightTilt';
 import { checkMotorDataCommand } from './motorData';
 import { setMotorDrive } from './motorDrive';
 import { inspectDynamics } from './inspect';
@@ -64,6 +65,7 @@ export const dynamicsCommands = commandCatalog(
   addFlightPowertrain,
   generateAeroTable,
   setPivotWingMass,
+  setRotorTilt,
   estimateEnduranceCommand,
   runFlightCommand,
   flightReportCommand,

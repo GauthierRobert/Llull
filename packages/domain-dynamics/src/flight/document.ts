@@ -5,6 +5,7 @@ import type { DocumentExtension } from '@core/plugins/plugin';
 import { sliceSchemaErrors } from '@core/plugins/sliceSchema';
 import { isRecord } from '@lib/isRecord';
 import { aeroErrors, aeroSurfaceSchema, pivotCommandsSchema, reservedPivotKeys, turbulenceSchema } from './aeroDocument';
+import { reservedTiltKeys, tiltCommandsSchema, tiltErrors, tiltSchema } from './tiltDocument';
 import { batterySchema, powerErrors, powertrainSchema } from './powerDocument';
 
 const RESERVED_KEYS: ReadonlySet<string> = new Set(['__proto__', 'constructor', 'prototype']);
@@ -39,6 +40,7 @@ const rotor = z.strictObject({
   airDensity: z.number().positive(),
   spinInertiaKgM2: nonNegative,
   bladeCount: z.number().int().min(1).max(64).optional(),
+  tilt: tiltSchema.optional(),
 });
 
 const bodyDrag = z.strictObject({
@@ -76,7 +78,7 @@ const scenario = z.strictObject({
   controllerId: text.nullable(),
   durationS: positive.max(600),
   setpoints: z
-    .array(z.strictObject({ t: nonNegative, position: vec3, yawDeg: finite, pivotDeg: pivotCommandsSchema }))
+    .array(z.strictObject({ t: nonNegative, position: vec3, yawDeg: finite, pivotDeg: pivotCommandsSchema, tiltDeg: tiltCommandsSchema }))
     .min(1)
     .max(1000),
   initialVelocity: vec3,
@@ -207,7 +209,12 @@ function referenceErrors(
     body(at, entry.bodyId);
   }
   // the later checks report body problems through `body` into `errors`: spread it after them
-  const later = [...controlErrors(slice, dynamicsIds, body), ...powerErrors(slice, dynamicsIds), ...aeroErrors(slice, dynamicsIds, body)];
+  const later = [
+    ...controlErrors(slice, dynamicsIds, body),
+    ...powerErrors(slice, dynamicsIds),
+    ...aeroErrors(slice, dynamicsIds, body),
+    ...tiltErrors(slice),
+  ];
   return [...errors, ...later];
 }
 
@@ -227,7 +234,7 @@ export const flightDocument: DocumentExtension = {
           : [];
       },
     );
-    const reservedPivots = reservedPivotKeys(slice);
+    const reservedPivots = [...reservedPivotKeys(slice), ...reservedTiltKeys(slice)];
     if (reserved.length + reservedPivots.length > 0) return [...reserved, ...reservedPivots];
     const errors = sliceSchemaErrors(flightSchema, slice, 'flight');
     if (errors.length > 0) return errors;

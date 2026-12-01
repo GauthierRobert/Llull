@@ -2,12 +2,14 @@
  * Lock-step PX4 SITL session (simulator side of PX4's `simulator_mavlink`, MAVLink over TCP): PX4 sends HIL_ACTUATOR_CONTROLS once per
  * step, the vehicle advances by one step (default 4 ms = 250 Hz, the rate of PX4's Gazebo bridge) and answers HIL_SENSOR (+ HIL_GPS at its own
  * rate, + the ground truth HIL_STATE_QUATERNION). The first batch is sent on connect: PX4 waits for a sensor time before its first output.
- * Motor outputs are 0..1 (disarmed or not armed = 0) and map linearly onto rotor rpm, the same law as ArduPilot's PWM 1000..2000. Socket-free,
+ * Motor outputs are 0..1 (disarmed or not armed = 0) and map linearly onto rotor rpm, the same law as ArduPilot's PWM 1000..2000; a tilt servo control
+ * (-1..1 or 0..1) maps linearly onto its angle limits. Socket-free,
  * deterministic.
  */
 
 import type { Vec3 } from '@core/model/vectors';
 import { appendAll } from '@lib/appendAll';
+import { maxOf } from '@lib/arrayExtrema';
 import { createMavParser, decodePayload, encodeFrame, type MavParserStats, type MavSpec, type MavValues } from './mavlink';
 import {
   HEARTBEAT,
@@ -27,6 +29,7 @@ import {
   type HomePosition,
   type SensorNoise,
 } from './px4Sensors';
+import { pwmOfTiltControl } from '../../rotorTilt';
 import { createSitlSession, type SitlSessionOptions } from '../sitlSession';
 import type { SitlVehicle } from '../sitlVehicle';
 
@@ -55,6 +58,8 @@ export interface Px4Session {
   readonly stats: MavParserStats & { heartbeats: number };
   /** Simulation time of the last batch, µs. */
   timeUsec(): number;
+  /** Tilt servo angle of every rotor now, deg (0 for a fixed rotor), in rotor order. */
+  tiltDeg(): readonly number[];
 }
 
 export const DEFAULT_PX4_STEP_US = 4000;
@@ -95,15 +100,25 @@ export function createPx4Session(vehicle: SitlVehicle, options: Px4SessionOption
     ];
   }
 
-  /** Motor outputs 0..1 of the message as servo PWM per rotor; not armed = stopped. */
+  /** Servo channels of the tilting rotors (1-based output n = control n - 1). */
+  const tiltChannels = vehicle.rotors.flatMap((rotor) => {
+    const { tilt } = rotor.rotor;
+    return tilt === undefined || tilt.channel === undefined ? [] : [{ tilt, channel: tilt.channel }];
+  });
+  const outputs = maxOf([vehicle.rotors.length, ...tiltChannels.map(({ channel }) => channel)]);
+
+  /** Motor outputs 0..1 of the message as servo PWM per rotor (not armed = stopped), then the tilt servo controls as PWM on their channels (no signal elsewhere). */
   function pwmOf(values: MavValues): number[] {
     const armed = (Number(values['mode']) & MAV_MODE_FLAG_ARMED) !== 0;
     const raw = values['controls'];
     const controls = raw === undefined || typeof raw === 'number' ? [] : raw;
-    return vehicle.rotors.map((_, i) => {
+    const pwm = Array.from({ length: outputs }, (_, i) => {
+      if (i >= vehicle.rotors.length) return 0;
       const output = controls[i] ?? 0;
       return PWM_MIN + (armed && Number.isFinite(output) ? PWM_RANGE * Math.min(1, Math.max(0, output)) : 0);
     });
+    for (const { tilt, channel } of tiltChannels) pwm[channel - 1] = pwmOfTiltControl(tilt, controls[channel - 1] ?? Number.NaN);
+    return pwm;
   }
 
   const stopped = (): number[] => vehicle.rotors.map(() => PWM_MIN);
@@ -139,5 +154,6 @@ export function createPx4Session(vehicle: SitlVehicle, options: Px4SessionOption
       return { frames, steps };
     },
     timeUsec: () => step * stepUs,
+    tiltDeg: session.tiltDeg,
   };
 }

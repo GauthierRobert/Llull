@@ -1,7 +1,7 @@
 /**
  * Lock-step ArduPilot JSON SITL session: one servo packet in, the body advanced by one ArduPilot frame (1 / frame rate, in physics substeps),
- * one JSON state out. Servo PWM -> rotor rpm (through a first-order motor lag, capped by the battery's sagging voltage) -> the flight rotor law
- * (`rotorOutput`) and body drag in the air relative to the wind -> rigid-body state with ground contact (friction) -> IMU, position, velocity,
+ * one JSON state out. Servo PWM -> rotor rpm (through a first-order motor lag, capped by the battery's sagging voltage) and, on a tilt channel,
+ * -> the rotor's tilt angle (servo lag / rate limit) -> the flight rotor law (`rotorOutput`) and body drag in the air relative to the wind -> rigid-body state with ground contact (friction) -> IMU, position, velocity,
  * attitude in NED / FRD. Deterministic (seeded turbulence) and socket-free.
  */
 
@@ -24,6 +24,7 @@ import { type BodyState, kinematicsOf, stepBody, type Wrench } from './rigidBody
 import { encodeJsonState, parseServoPacket, type JsonState } from './ardupilotWire';
 import { bodyToFrd, eulerFromNedQuaternion, nedFrame } from './sitlFrames';
 import { createSitlPower } from './sitlPower';
+import { createSitlTilts } from './sitlTilt';
 import { rpmOfPwm, type SitlVehicle } from './sitlVehicle';
 
 /** s: one realised turbulence segment (the longest the generator makes); later time starts a new seeded segment. */
@@ -51,6 +52,8 @@ export interface SitlSession {
   handlePacket(packet: Uint8Array): { readonly reply: string; readonly frameCount: number } | { readonly error: string };
   /** Advance by `dtS` seconds with servo outputs `pwm` (µs, per rotor in order) and return the state at the new time (the PX4 bridge's lock-step). */
   advance(dtS: number, pwm: readonly number[]): JsonState;
+  /** Tilt servo angle of every rotor now, deg (0 for a fixed rotor), in rotor order. */
+  tiltDeg(): readonly number[];
   /** The state now, without stepping (the first sensor batch of a lock-step peer). */
   snapshot(): JsonState;
   /** Back to the start pose, time 0, full battery. */
@@ -77,6 +80,7 @@ export function createSitlSession(vehicle: SitlVehicle, options: SitlSessionOpti
   const windy = !isCalm(vehicle.wind);
   const wind = sessionWind(vehicle.wind, WIND_HORIZON_S);
   const power = createSitlPower(vehicle.power);
+  const tilts = createSitlTilts(vehicle.rotors);
   let state = initialState(vehicle);
   let rpm: number[] = [];
   let time = 0;
@@ -89,14 +93,16 @@ export function createSitlSession(vehicle: SitlVehicle, options: SitlSessionOpti
     (at: BodyState) =>
     (index: number, speed: number): number => {
       const rotor = vehicle.rotors[index];
-      return rotor === undefined ? 0 : rotorOutput(rotor, airRelative(kinematicsOf(at), air), speed).torque;
+      return rotor === undefined
+        ? 0
+        : rotorOutput(rotor, airRelative(kinematicsOf(at), air), speed, tilts.meanDeg(index), tilts.rateDegS(index)).torque;
     };
   const wrenchAt = (at: BodyState, speeds: readonly number[]): Wrench => {
     const kinematics = airRelative(kinematicsOf(at), air);
     let force: Vec3 = [0, 0, 0];
     let moment: Vec3 = [0, 0, 0];
     vehicle.rotors.forEach((rotor, i) => {
-      const out = rotorOutput(rotor, kinematics, speeds[i] ?? 0);
+      const out = rotorOutput(rotor, kinematics, speeds[i] ?? 0, tilts.meanDeg(i), tilts.rateDegS(i));
       force = add3(force, out.force);
       moment = add3(moment, out.moment);
     });
@@ -133,7 +139,9 @@ export function createSitlSession(vehicle: SitlVehicle, options: SitlSessionOpti
     const substeps = Math.max(1, Math.ceil(dt / maxSubstep - 1e-9));
     const h = dt / substeps;
     const blend = tau > 0 ? 1 - Math.exp(-h / tau) : 1;
+    tilts.command(pwm);
     for (let k = 0; k < substeps; k++) {
+      tilts.step(h);
       air = windy ? wind(time + k * h) : air;
       rpm = rpm.map((value, i) => value + ((target[i] ?? 0) - value) * blend);
       const speeds = power.limit(rpm, torqueOf(state));
@@ -163,6 +171,7 @@ export function createSitlSession(vehicle: SitlVehicle, options: SitlSessionOpti
   function restart(): void {
     state = initialState(vehicle);
     rpm = [];
+    tilts.reset();
     time = 0;
     power.reset();
     specific = scale3(vehicle.gravity, -1);
@@ -174,6 +183,7 @@ export function createSitlSession(vehicle: SitlVehicle, options: SitlSessionOpti
       return stateOf();
     },
     snapshot: stateOf,
+    tiltDeg: tilts.angles,
     restart,
     handlePacket(packet) {
       const frame = parseServoPacket(packet);

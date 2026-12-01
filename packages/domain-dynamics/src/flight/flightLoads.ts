@@ -9,7 +9,7 @@ import type { Vec3 } from '@core/model/vectors';
 import { add3 } from '@lib/vec3';
 import type { BodyDrag } from './model';
 import { aeroOutput, compileAero, neutralPivotDeg, type AeroRuntime } from './aeroSurface';
-import { bodyDragForce, compileRotor, rotorOutput, type RotorRuntime } from './rotorLaw';
+import { bodyDragForce, compileRotor, initialTiltDeg, rotorOutput, type RotorRuntime } from './rotorLaw';
 import { airRelative } from './wind';
 
 type Loads = (state: SimulationState) => AppliedLoads;
@@ -79,7 +79,7 @@ export function withFlightLoads(base: Loads, runtime: FlightRuntime, wind?: (tim
     for (const rotor of runtime.rotors) {
       const body = stateOf(rotor.rotor.bodyId);
       if (body === undefined) continue;
-      const output = rotorOutput(rotor, body);
+      const output = rotorOutput(rotor, body, undefined, initialTiltDeg(rotor));
       const id = rotor.rotor.bodyId;
       bodyForces[id] = add3(bodyForces[id] ?? [0, 0, 0], output.force);
       bodyMoments[id] = add3(bodyMoments[id] ?? [0, 0, 0], output.moment);

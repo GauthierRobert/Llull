@@ -16,6 +16,7 @@ import { assessMixer, effectiveness } from '../flight/mixer';
 import { flightOf, idTakenInDynamicsOrFlight } from '../flight/model';
 import { compileRotor } from '../flight/rotorLaw';
 import { dynamicsOf } from './bodies';
+import { tiltCommandProblem } from './flightTilt';
 
 /** Defaults of the controller inputs (normalised gains: they suit any vehicle size, see FlightController). Each use is listed in `defaulted`. */
 const CONTROLLER_DEFAULTS = {
@@ -276,7 +277,7 @@ export const defineFlightScenario = defineCommand({
     'OFFSET of the centre of mass from where it starts, in METRES, world axes (Z up), `yawDeg` the heading about world Z from the start ' +
     'heading; the first set-point must be at t = 0 (default: one hold at the start pose). Wind (world, m/s): `steady` plus 1-cosine gusts ' +
     'v = (peak/2)(1 - cos(2π(t - startS)/durationS)) during [startS, startS + durationS]; it acts on rotor inflow (advance ratio) and ' +
-    'body drag (set_body_drag) and aero surfaces (generate_aero_table); `wind.turbulence` adds seeded Dryden (default) or von Kármán (`model`) turbulence (same seed, same series). Set-points may carry `pivotDeg` per aero surface with a pivot servo (the servo slews at its rate limit). `settleBandM` (default 0.1 m) is the position error under which the vehicle counts as recovered after each ' +
+    'body drag (set_body_drag) and aero surfaces (generate_aero_table); `wind.turbulence` adds seeded Dryden (default) or von Kármán (`model`) turbulence (same seed, same series). Set-points may carry `pivotDeg` per aero surface with a pivot servo (the servo slews at its rate limit) and `tiltDeg` per rotor with a tilt servo (set_rotor_tilt). `settleBandM` (default 0.1 m) is the position error under which the vehicle counts as recovered after each ' +
     'event (a set-point change or a gust start). Example hover + 1 m climb + side gust: durationS 10, setpoints [{t: 0}, {t: 4, position: ' +
     '[0, 0, 1]}], wind {gusts: [{startS: 6, durationS: 1, peak: [3, 0, 0]}]}. Returns the scenario id in affected[0].',
   params: z.object({
@@ -289,6 +290,12 @@ export const defineFlightScenario = defineCommand({
           t: z.number().min(0).describe('Time the set-point starts, s.'),
           position: vec3('Centre-of-mass offset from the start, METRES, world axes. Default [0, 0, 0].').optional(),
           yawDeg: z.number().optional().describe('Heading about world Z from the start heading, deg. Default 0.'),
+          tiltDeg: z
+            .record(z.string(), z.number())
+            .optional()
+            .describe(
+              'Tilt angle commanded to rotors with a tilt servo (set_rotor_tilt), deg, keyed by rotor id; the servo moves toward it (lag / rate limit) and holds it until a later set-point names the rotor. Values must lie inside the servo limits.',
+            ),
           pivotDeg: z
             .record(z.string(), z.number())
             .optional()
@@ -369,8 +376,9 @@ export const defineFlightScenario = defineCommand({
       position: setpoint.position ?? ([0, 0, 0] as Vec3),
       yawDeg: setpoint.yawDeg ?? START_HEADING_DEG,
       ...(setpoint.pivotDeg === undefined ? {} : { pivotDeg: setpoint.pivotDeg }),
+      ...(setpoint.tiltDeg === undefined ? {} : { tiltDeg: setpoint.tiltDeg }),
     }));
-    const pivotFault = pivotProblem(flight, params.body, setpoints);
+    const pivotFault = pivotProblem(flight, params.body, setpoints) ?? tiltCommandProblem(flight, params.body, setpoints);
     if (pivotFault !== null) return fail(pivotFault);
     if (setpoints[0]?.t !== 0) return fail('the first set-point must be at t = 0');
     if (setpoints.some((setpoint, i) => i > 0 && setpoint.t <= (setpoints[i - 1]?.t ?? Infinity)))

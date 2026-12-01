@@ -112,7 +112,7 @@ export const TOOLSETS: Readonly<Record<ToolsetName, readonly string[]>> = {
       'add_rigid_body add_body_joint add_transmission set_joint_physics add_load_schedule add_spring add_motor add_propeller add_rotor set_body_drag add_cylinder_pressure set_engine_losses add_reference_data set_gravity add_motion_profile evaluate_motion_profile check_motor_data set_motor_drive add_hydraulic_cylinder set_hydraulic_valve size_drive size_hydraulic_cylinder check_motion_truth fit_drive_parameters delete_dynamics_item set_dynamics_solver inspect_dynamics list_dynamics_loads simulate_motion plot_simulation render_motion render_animation',
   ),
   flight: words(
-    'add_flight_controller define_flight_scenario add_battery add_flight_powertrain generate_aero_table set_pivot_wing_mass estimate_endurance run_flight flight_report trim_flight linearize_flight sitl_bridge',
+    'add_flight_controller define_flight_scenario add_battery add_flight_powertrain generate_aero_table set_pivot_wing_mass set_rotor_tilt estimate_endurance run_flight flight_report trim_flight linearize_flight sitl_bridge',
   ),
   get materials(): readonly string[] {
     return [...MATERIALS_CORE_TOOLS, ...pluginToolNames('materials')];

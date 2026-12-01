@@ -43,6 +43,8 @@ interface RotorMetrics {
   readonly validatedRange: readonly [number, number];
   /** Share of the physics steps with J outside validatedRange. */
   readonly outsideFraction: number;
+  /** Tilt servo angle at the end of the run, deg; absent for a fixed rotor. */
+  readonly finalTiltDeg?: number;
 }
 
 export interface FlightMetrics {
@@ -191,6 +193,7 @@ export function flightMetrics(run: FlightRun): FlightMetrics {
       advanceRatio: { min: final(rotorSlot(i, ROTOR.minJ)), max: final(rotorSlot(i, ROTOR.maxJ)) },
       validatedRange: range,
       outsideFraction: outside / physicsSteps,
+      ...(rotor.rotor.tilt === undefined ? {} : { finalTiltDeg: final(rotorSlot(i, ROTOR.tilt)) }),
     };
     if (outside > 0)
       warnings.push(
@@ -348,6 +351,7 @@ export function flightSeries(run: FlightRun): Record<string, unknown> {
           rpm: ks.map((k) => round(samples.aux(rotorSlot(i, ROTOR.rpm), k))),
           thrustN: ks.map((k) => round(samples.aux(rotorSlot(i, ROTOR.thrust), k))),
           shaftPowerW: ks.map((k) => round(samples.aux(rotorSlot(i, ROTOR.power), k))),
+          ...(rotor.rotor.tilt === undefined ? {} : { tiltDeg: ks.map((k) => round(samples.aux(rotorSlot(i, ROTOR.tilt), k))) }),
         },
       ]),
     ),

@@ -8,6 +8,7 @@ import type { Vec3 } from '@core/model/vectors';
 import { add3 } from '@lib/vec3';
 import type { FlightScenario } from './controlModel';
 import { aeroOutput, neutralPivotDeg, type AeroRuntime } from './aeroSurface';
+import { servoCommand } from './servoCommand';
 import { HINGE_SLOTS, stepHinge } from './hingeBlock';
 
 /** Per surface: pivot angle deg, angle of attack deg, CL, CD, lift N, drag N, steps outside the table, α min, α max, peak |lift| N, time of the peak, steps beyond the stall angle. */
@@ -30,15 +31,8 @@ export const HINGE_AT = 12;
 export const AERO_SLOTS = HINGE_AT + HINGE_SLOTS;
 
 /** Pivot command of surface `id` at time t: the last set-point at or before t that names it, else `fallback`, deg. */
-export function pivotCommand(scenario: FlightScenario, id: string, t: number, fallback: number): number {
-  let command = fallback;
-  for (const setpoint of scenario.setpoints) {
-    if (setpoint.t > t + 1e-9) break;
-    const named = setpoint.pivotDeg !== undefined && Object.hasOwn(setpoint.pivotDeg, id) ? setpoint.pivotDeg[id] : undefined;
-    if (named !== undefined) command = named;
-  }
-  return command;
-}
+export const pivotCommand = (scenario: FlightScenario, id: string, t: number, fallback: number): number =>
+  servoCommand(scenario.setpoints, 'pivotDeg', id, t, fallback);
 
 const clampTo = (value: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, value));
 
