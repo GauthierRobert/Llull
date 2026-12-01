@@ -233,11 +233,11 @@ pub(crate) fn exp_rotation(w: &Vec3) -> [[f64; 3]; 3] {
 /// linearised (point-to-plane) update. Stops when |ΔRMS| < 1e-9 m.
 pub fn icp(fixed: &KdTree, moving: &[Vec3], initial: &Mat4, method: IcpMethod, max_iterations: u32, trim_ratio: f64) -> IcpResult {
     let spacing = median_spacing(fixed, 2000);
+    let centre = mean(&(0..fixed.len()).map(|i| *fixed.point(i)).collect::<Vec<_>>());
     let normals = match method {
-        IcpMethod::PointToPlane => pca_normals(fixed, 20, &mean(&(0..fixed.len()).map(|i| *fixed.point(i)).collect::<Vec<_>>())),
+        IcpMethod::PointToPlane => pca_normals(fixed, 20, &centre),
         IcpMethod::PointToPoint => Vec::new(),
     };
-    let centre = mean(&(0..fixed.len()).map(|i| *fixed.point(i)).collect::<Vec<_>>());
     let mut transform = *initial;
     let mut previous: Option<f64> = None;
     let mut converged = false;

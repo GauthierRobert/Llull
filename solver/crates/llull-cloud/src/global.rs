@@ -343,11 +343,11 @@ pub fn register_global(fixed: &[Vec3], moving: &[Vec3], settings: &GlobalSetting
     if settings.iterations == 0 || settings.iterations > MAX_ITERATIONS {
         return Err(CloudError::input(format!("params.iterations must be 1 to {MAX_ITERATIONS}")));
     }
-    let centre = box_centre(fixed);
-    let shift = |points: &[Vec3]| -> Vec<Vec3> { points.iter().map(|p| [p[0] - centre[0], p[1] - centre[1], p[2] - centre[2]]).collect() };
-    let (voxel, fixed_cells, moving_cells) = downsample_both(&shift(fixed), &shift(moving), settings.voxel)?;
+    let (fixed_centre, moving_centre) = (box_centre(fixed), box_centre(moving));
+    let shift = |points: &[Vec3], c: &Vec3| -> Vec<Vec3> { points.iter().map(|p| [p[0] - c[0], p[1] - c[1], p[2] - c[2]]).collect() };
+    let (voxel, fixed_cells, moving_cells) = downsample_both(&shift(fixed, &fixed_centre), &shift(moving, &moving_centre), settings.voxel)?;
     let mut result = register_cells(&fixed_cells, &moving_cells, voxel, settings)?;
-    result.transform = unshift(&result.transform, &centre);
+    result.transform = unshift(&result.transform, &fixed_centre, &moving_centre);
     Ok(result)
 }
 
@@ -362,14 +362,15 @@ fn box_centre(points: &[Vec3]) -> Vec3 {
     })
 }
 
-/// `T` found between clouds shifted by `-centre`, back in the document frame: `U T S`. The rotation is solved about the origin: far from it a
-/// fraction of a degree reads as metres of translation, so the solve runs about the fixed cloud's centre.
-fn unshift(transform: &Mat4, centre: &Vec3) -> Mat4 {
+/// `T'` found between the fixed cloud shifted by `-fixed_centre` and the moving cloud shifted by `-moving_centre`, back in the document frame:
+/// `translate(fixed_centre) T' translate(-moving_centre)`. Every rotation of the solve (RANSAC, rival test, barrier poses) is then about the
+/// middle of each cloud, whatever the coordinates' origin and however far apart the two frames sit.
+fn unshift(transform: &Mat4, fixed_centre: &Vec3, moving_centre: &Vec3) -> Mat4 {
     let shift = |t: Vec3| linalg::rigid(&[[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]], &t);
-    multiply(&shift(*centre), &multiply(transform, &shift(centre.map(|v| -v))))
+    multiply(&shift(*fixed_centre), &multiply(transform, &shift(moving_centre.map(|v| -v))))
 }
 
-/// The registration of the voxel cells (already centred on the fixed cloud: the voxel grid is laid on the shifted points, so the cells do not depend on the offset).
+/// The registration of the voxel cells (each cloud already centred on its own box: the voxel grid is laid on the shifted points).
 fn register_cells(fixed_cells: &[Vec3], moving_cells: &[Vec3], voxel: f64, settings: &GlobalSettings) -> CloudResult<GlobalResult> {
     let (fixed_features, moving_features) = (features(fixed_cells, voxel), features(moving_cells, voxel));
     let matches = correspondences(&moving_features, &fixed_features);
