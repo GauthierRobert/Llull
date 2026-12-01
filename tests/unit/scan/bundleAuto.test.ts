@@ -42,6 +42,7 @@ const discovery = (extra: Record<string, unknown> = {}): Record<string, unknown>
   seed: 1,
   ransacIterations: 10000,
   unresolved: [],
+  bridges: [],
   edges: [pair(0, 1), pair(1, 2)],
   dropped: [
     pair(0, 2, { verdict: 'ambiguous', alternatives: 1, strongestAlternative: { overlap: 0.8, rotationDeg: 90, translationM: 2 } }),
@@ -107,6 +108,24 @@ type Data = {
   warnings: { code: string; message: string }[];
 };
 
+const goodBridge = (extra: Record<string, unknown> = {}): Record<string, unknown> => ({
+  a: 0,
+  b: 1,
+  verified: true,
+  reasons: [],
+  support: 0.9,
+  supportBefore: 0.9,
+  discoveryOverlap: 0.8,
+  rmsAfter: 0.002,
+  rmsReference: 0.006,
+  rmsReferenceKind: 'other_edges',
+  discoveryRms: 0.04,
+  rotationDeg: 0.3,
+  displacementM: 0.03,
+  behind: [1],
+  ...extra,
+});
+
 describe('compute_bundle_registration edges "auto"', () => {
   it('sends the stations in order with the discovery settings in document metres and reports every tested pair by cloud id', () => {
     const { ctx, ops } = scripted(answer());
@@ -153,7 +172,7 @@ describe('compute_bundle_registration edges "auto"', () => {
       [ids[1], ids[2]],
     ]);
     expect(data.records[0]?.provenance).toMatchObject({
-      algorithmVersion: expect.stringContaining('/bundle-auto-2'),
+      algorithmVersion: expect.stringContaining('/bundle-auto-3'),
       seed: 1,
       thresholds: { minOverlap: 0.15, ransacIterations: 10000, maxCandidatePairs: 45 },
     });
@@ -209,6 +228,52 @@ describe('compute_bundle_registration edges "auto"', () => {
     ]);
     expect(data.discovery.unresolved[0]?.dropped).toEqual({ fixed: ids[0], moving: ids[2] });
     expect(data.warnings.some((w) => w.message.includes('tie-break'))).toBe(true);
+  });
+
+  it('reports bridges, warns about a failed one and marks the stations behind it unverified; a verified bridge only informs', () => {
+    const bridge = (a: number, b: number, extra: Record<string, unknown> = {}): Record<string, unknown> => ({
+      a,
+      b,
+      verified: true,
+      reasons: [],
+      support: 0.9,
+      supportBefore: 0.9,
+      discoveryOverlap: 0.8,
+      rmsAfter: 0.002,
+      rmsReference: 0.006,
+      rmsReferenceKind: 'other_edges',
+      discoveryRms: 0.04,
+      rotationDeg: 0.3,
+      displacementM: 0.03,
+      behind: [b],
+      ...extra,
+    });
+    const good = scripted(answer({ discovery: discovery({ bridges: [bridge(0, 1), bridge(1, 2)] }) }));
+    const { doc, ids } = stations(good.ctx, 'mm');
+    const fine = execute(doc, 'compute_bundle_registration', { stations: ids }, good.ctx).data as Data & {
+      discovery: { bridges: { fixed: string; moving: string; verified: boolean; displacement: number; behind: string[] }[] };
+    };
+    expect(fine.discovery.bridges.map((b) => [b.fixed, b.moving, b.verified, b.behind])).toEqual([
+      [ids[0], ids[1], true, [ids[1]]],
+      [ids[1], ids[2], true, [ids[2]]],
+    ]);
+    expect(fine.discovery.bridges[0]?.displacement).toBeCloseTo(30, 9);
+    expect(fine.records.map((r) => r.status)).toEqual(['computed', 'computed']);
+    expect(fine.warnings).toEqual([expect.objectContaining({ code: 'SCN_REG_BUNDLE_EDGE_DROPPED' })]);
+    const wrong = bridge(1, 2, { verified: false, reasons: ['RMS too high'], behind: [2] });
+    const bad = scripted(answer({ discovery: discovery({ bridges: [bridge(0, 1), wrong] }) }));
+    const result = execute(doc, 'compute_bundle_registration', { stations: ids }, bad.ctx);
+    const flagged = result.data as Data;
+    expect(flagged.records.map((r) => [r.moving, r.status])).toEqual([
+      [ids[1], 'computed'],
+      [ids[2], 'unverified'],
+    ]);
+    const warning = flagged.warnings.find((w) => w.code === 'SCN_REG_BUNDLE_BRIDGE_UNVERIFIED');
+    expect(warning?.message).toContain('RMS too high');
+    expect(warning?.message).toContain(ids[2]);
+    expect(result.summary).toContain('2 bridge edge(s) on no cycle');
+    expect(result.summary).toContain('UNVERIFIED');
+    expect(result.document).toBe(doc);
   });
 
   it('refuses bad input without calling the op', () => {
@@ -274,6 +339,17 @@ describe('compute_bundle_registration edges "auto"', () => {
       { ...(answerDiscovery as object), edges: [pair(0, 7)] },
       { ...(answerDiscovery as object), dropped: [pair(0, 1, { strongestAlternative: { overlap: 1 } })] },
       { ...(answerDiscovery as object), unresolved: [{ dropped: [0, 9], surviving: [] }] },
+      { ...(answerDiscovery as object), bridges: undefined },
+      { ...(answerDiscovery as object), bridges: [{ a: 0, b: 1, verified: 'yes' }] },
+      ...[
+        { behind: [9] },
+        { behind: [] },
+        { behind: [0] },
+        { a: 0, b: 2 },
+        { support: 1.5 },
+        { rotationDeg: -1 },
+        { displacementM: -1 },
+      ].map((extra) => ({ ...(answerDiscovery as object), bridges: [goodBridge(extra)] })),
     ]) {
       const malformed = scripted(answer({ discovery }));
       const result = execute(doc, 'compute_bundle_registration', { stations: ids }, malformed.ctx);

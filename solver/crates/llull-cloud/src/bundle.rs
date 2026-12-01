@@ -48,6 +48,9 @@ const STEP_TOLERANCE_M: f64 = 1e-6;
 const COST_TOLERANCE: f64 = 1e-6;
 /// No correspondence is farther than this many voxels (a start further off needs register_global first).
 const REACH_VOXELS: f64 = 20.0;
+/// An edge point counts as supported at the result when its nearest neighbour on the other station is within this fraction of the reach
+/// (2 voxels): an overlap measure that the median rejection and the trimming of the pairs cannot inflate.
+const SUPPORT_REACH_FRACTION: f64 = 0.1;
 /// Automatic voxel: scene diagonal / VOXEL_DIVISOR, grown by VOXEL_GROWTH until every station fits the point cap.
 const VOXEL_DIVISOR: f64 = 150.0;
 const VOXEL_GROWTH: f64 = 1.3;
@@ -78,6 +81,10 @@ pub struct EdgeReport {
     pub pairs: usize,
     /// Matched fraction of station b's downsampled points at the final poses.
     pub overlap: f64,
+    /// Fraction of station b's downsampled points within 2 voxels of station a at the final poses (untrimmed, so a wrong pose reads low).
+    pub support: f64,
+    /// The same fraction at the initial poses (before any step): a bridge that lost its support during the adjustment reads lower in `support`.
+    pub support_before: f64,
     /// Point-to-plane RMS (metres) of the edge at the initial poses and at the result.
     pub rms_before: f64,
     pub rms_after: f64,
@@ -215,6 +222,7 @@ pub fn register_bundle_from(source: &dyn StationSource, edges: &[BundleEdge], se
     let voxel = reduced.iter().map(|s| s.voxel).fold(0.0, f64::max);
     let reach = REACH_VOXELS * voxel;
     let start = all_pairs(&shifted, edges, &poses, reach, "at their initial transforms")?;
+    let support_before: Vec<usize> = start.iter().map(|p| p.supported).collect();
     let rms_before = rms_of(edges, &start, &poses);
     let overall_before = overall_rms(&start, &rms_before);
     let mut current = start;
@@ -252,6 +260,8 @@ pub fn register_bundle_from(source: &dyn StationSource, edges: &[BundleEdge], se
             b: e.b,
             pairs: last[i].pairs.len(),
             overlap: last[i].points as f64 / shifted[e.b].points.len().max(1) as f64,
+            support: last[i].supported as f64 / shifted[e.b].points.len().max(1) as f64,
+            support_before: support_before[i] as f64 / shifted[e.b].points.len().max(1) as f64,
             rms_before: rms_before[i],
             rms_after: rms_after[i],
         })

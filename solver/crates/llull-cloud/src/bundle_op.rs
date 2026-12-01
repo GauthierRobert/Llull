@@ -3,7 +3,7 @@
 //! `params.edges` = "auto" discovers them (`bundle_auto`), `params.fixed` (gauge station, default 0), optional `voxelSize`, `maxPointsPerStation`, `maxIterations`.
 
 use crate::bundle::{check_graph, register_bundle_from, BundleEdge, BundleSettings, StationSource, DEFAULT_POINTS_PER_STATION};
-use crate::bundle_auto::{discover, DiscoverySettings, DEFAULT_CANDIDATE_PAIRS, DEFAULT_ITERATIONS, DEFAULT_MIN_OVERLAP};
+use crate::bundle_auto::{discover, verify_bridges, DiscoverySettings, DEFAULT_CANDIDATE_PAIRS, DEFAULT_ITERATIONS, DEFAULT_MIN_OVERLAP};
 use crate::cloud::Vec3;
 use crate::error::{CloudError, CloudResult};
 use crate::linalg::{self, Mat4};
@@ -60,9 +60,15 @@ fn run_auto(source: &PlacedStations, p: &Value, settings: &BundleSettings) -> Cl
         voxel: optional(p, "globalVoxelSize", None)?,
     };
     let found = discover(source, settings, &discovery)?;
-    let mut result = serde_json::to_value(register_bundle_from(source, &found.edges, settings)?).unwrap_or(Value::Null);
+    let bundle = register_bundle_from(source, &found.edges, settings)?;
+    let bridges = verify_bridges(source, &found.edges, &found.discovery.edges, &bundle)?;
+    let mut result = serde_json::to_value(bundle).unwrap_or(Value::Null);
     if let Value::Object(map) = &mut result {
-        map.insert("discovery".to_string(), serde_json::to_value(&found.discovery).unwrap_or(Value::Null));
+        let mut report = serde_json::to_value(&found.discovery).unwrap_or(Value::Null);
+        if let Value::Object(fields) = &mut report {
+            fields.insert("bridges".to_string(), serde_json::to_value(&bridges).unwrap_or(Value::Null));
+        }
+        map.insert("discovery".to_string(), report);
     }
     Ok(result)
 }

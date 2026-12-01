@@ -108,15 +108,17 @@ export const computeBundleRegistration = defineCommand({
     'registration of compute_registration method global (FPFH features + seeded RANSAC + the barrier ambiguity test, `ransacIterations` samples per pair, `seed`), ' +
     "and keeps a pair as an edge, its global transform the edge's start, only when the alignment is unambiguous, at least `minOverlap` (default 0.15) of the moving " +
     "station lies on the fixed one AND it closes the triangles it sits on (a closure over 30 degrees or over 10 % of the three stations' bounding-box diagonal, measured at the stations, is a wrong alignment, " +
-    'dropped `inconsistent`; an edge on no triangle cannot be judged this way: read data.cycles; when several pairs of a triangle are equally inconsistent the weakest is dropped on a tie-break, reported in data.discovery.unresolved, and the stations of those pairs are `unverified`). Every other tested pair is dropped and REPORTED in ' +
+    'dropped `inconsistent`; an edge on no triangle cannot be judged this way: it is verified after the adjustment, see BRIDGES below; when several pairs of a triangle are equally inconsistent the weakest is dropped on a tie-break, reported in data.discovery.unresolved, and the stations of those pairs are `unverified`). Every other tested pair is dropped and REPORTED in ' +
     'data.discovery.dropped with its verdict (ambiguous, low_overlap, no_match, too_few_points, inconsistent), never used silently; data.discovery.edges ' +
     'holds the kept pairs with their inlier ratio, overlap, distinctive-point overlap and RMS, and ambiguous / inconsistent drops are also data.warnings ' +
-    '(SCN_REG_BUNDLE_EDGE_DROPPED). Then the usual bundle runs on the discovered graph. `fixed` defaults to the first station. If the kept pairs leave ' +
+    '(SCN_REG_BUNDLE_EDGE_DROPPED). BRIDGES: data.discovery.bridges lists every kept edge on no cycle (the only link of the stations behind it; the bundle cannot correct it) with its ' +
+    'check at the adjusted poses: fraction of points supported (vs the same measure before the adjustment), point-to-plane RMS (vs 3 x the median of the OTHER kept edges) and how far the adjustment moved it ' +
+    '(over 30 degrees or 10 % of the diagonal fails); a failing bridge is kept, warned SCN_REG_BUNDLE_BRIDGE_UNVERIFIED, and the stations behind it get `unverified` records; a bridge with no other edge (two stations) cannot be verified and is reported `not verifiable`. Then the usual bundle runs on the discovered graph. `fixed` defaults to the first station. If the kept pairs leave ' +
     'several groups of stations the command is refused SCN_REG_BUNDLE_DISCONNECTED naming the groups and the dropped pairs: link them with targets ' +
     '(compute_registration) or give explicit edges. Cost: one global registration per tested pair (seconds each; 45 pairs x 10000 samples by default, ' +
     'pairs x ransacIterations is capped at 5 million, SCN_REG_BUNDLE_LIMIT). Limits: the global step needs shared distinctive geometry (a purely planar ' +
-    'overlap or a symmetric room is dropped or refused, never guessed), and a wrong pair on no triangle can still be kept: check the per-edge RMS and the ' +
-    'record statuses.',
+    'overlap or a symmetric room is dropped or refused, never guessed), and a wrong bridge is flagged by its measured residuals, not proven right: an unflagged bridge is only as good as its ' +
+    'RMS and overlap; the verification is for automatic edges only (explicit edges are your own, check data.edges).',
   annotations: { readOnly: true },
   params: z.object({
     edges: z

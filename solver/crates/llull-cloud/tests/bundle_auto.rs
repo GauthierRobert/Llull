@@ -5,10 +5,14 @@ mod common;
 
 use common::room::{corner_room, corner_stations, error, relative, run_job, station_specs};
 use common::temp_dir;
-use llull_cloud::bundle::{register_bundle, register_bundle_from, BundleEdge, BundleSettings, Points};
-use llull_cloud::bundle_auto::{discover, Discovered, DiscoverySettings, MAX_CANDIDATE_PAIRS, MAX_TOTAL_SAMPLES};
+use llull_cloud::bundle::{reduced_stations, register_bundle, register_bundle_from, BundleEdge, BundleResult, BundleSettings, Points};
+use llull_cloud::bundle_auto::{
+    discover, verify_bridges, Discovered, DiscoverySettings, PairReport, MAX_CANDIDATE_PAIRS, MAX_TOTAL_SAMPLES,
+};
 use llull_cloud::cloud::Vec3;
-use llull_cloud::linalg::Mat4;
+use llull_cloud::kdtree::KdTree;
+use llull_cloud::linalg::{self, multiply, rigid, Mat4};
+use llull_cloud::register::{icp, IcpMethod};
 
 fn settings() -> BundleSettings {
     BundleSettings { voxel: None, max_points_per_station: 30_000, max_iterations: 30, fixed: 0 }
@@ -172,6 +176,9 @@ fn the_op_job_discovers_the_edges_of_station_assets() {
     assert!(discovery["dropped"].as_array().unwrap().iter().any(|p| p["verdict"] == "ambiguous"));
     assert!(discovery["edges"][0]["coreOverlap"].as_f64().unwrap() > 0.5);
     assert_eq!(result["device"], "cpu");
+    // a graph rich in triangles has no bridge; every edge carries its support at the final poses
+    assert_eq!(discovery["bridges"], serde_json::json!([]));
+    assert!(result["edges"].as_array().unwrap().iter().all(|e| e["support"].as_f64().unwrap() > 0.5));
     // refusals: an unknown `edges` word, a cap above the bound, a disconnected result
     let code = |params: serde_json::Value| run_job(&root, &specs, "register_bundle", params).unwrap_err().code;
     assert_eq!(code(serde_json::json!({ "edges": "manual" })), "NATIVE_JOB_INPUT");
@@ -180,4 +187,121 @@ fn the_op_job_discovers_the_edges_of_station_assets() {
         code(serde_json::json!({ "edges": "auto", "maxCandidatePairs": 2, "ransacIterations": 1000 })),
         "SCN_REG_BUNDLE_DISCONNECTED"
     );
+}
+
+/// The wrong edge as discovery would produce it: the right edge's start turned 90 degrees about the vertical axis through the moving station's
+/// centroid, then POLISHED by ICP onto the fixed station, with the report's overlap and RMS measured at that polished pose.
+fn wrong_edge(clouds: &[Vec<Vec3>], edge: &BundleEdge, report: &PairReport, truth: &[Mat4]) -> (BundleEdge, PairReport) {
+    let reduced = reduced_stations(&Points(clouds), &settings()).unwrap();
+    let turned = multiply(&edge.initial, &quarter_turn_about_centroid(&clouds[edge.b]));
+    let polished = icp(&KdTree::build(&reduced[edge.a]), &reduced[edge.b], &turned, IcpMethod::PointToPlane, 60, 0.9);
+    let off = error(&polished.transform, &relative(truth, edge.a, edge.b));
+    assert!(off.0 > 20.0, "the polished edge {}-{} must be a wrong alignment, it is {off:?} from the truth", edge.a, edge.b);
+    let wrong = PairReport { overlap: Some(polished.overlap), rms: Some(polished.rms), ..report.clone() };
+    (BundleEdge { initial: polished.transform, ..edge.clone() }, wrong)
+}
+
+/// The tree over the first `stations` stations from the discovery's own pairs (each by its (a, b)), the wrong edge polished as above.
+fn tree_run(
+    clouds: &[Vec<Vec3>],
+    found: &Discovered,
+    truth: &[Mat4],
+    pairs: &[(usize, usize)],
+    wrong: Option<usize>,
+) -> (Vec<BundleEdge>, Vec<PairReport>, BundleResult) {
+    let n = pairs.iter().map(|p| p.0.max(p.1)).max().unwrap() + 1;
+    let mut edges = Vec::new();
+    let mut reports = Vec::new();
+    for (k, &(a, b)) in pairs.iter().enumerate() {
+        let at = found.edges.iter().position(|e| (e.a, e.b) == (a, b)).expect("the pair is a kept edge");
+        let (edge, report) = (found.edges[at].clone(), found.discovery.edges[at].clone());
+        let (edge, report) = if wrong == Some(k) { wrong_edge(clouds, &edge, &report, truth) } else { (edge, report) };
+        edges.push(edge);
+        reports.push(report);
+    }
+    let result = register_bundle_from(&Points(&clouds[..n]), &edges, &settings()).unwrap();
+    (edges, reports, result)
+}
+
+fn diagonal_of(clouds: &[Vec<Vec3>], a: usize, b: usize) -> f64 {
+    [a, b]
+        .iter()
+        .map(|&k| {
+            let low = (0..3).map(|d| clouds[k].iter().map(|p| p[d]).fold(f64::INFINITY, f64::min)).collect::<Vec<_>>();
+            let high = (0..3).map(|d| clouds[k].iter().map(|p| p[d]).fold(f64::NEG_INFINITY, f64::max)).collect::<Vec<_>>();
+            (0..3).map(|d| (high[d] - low[d]).powi(2)).sum::<f64>().sqrt()
+        })
+        .fold(0.0, f64::max)
+}
+
+/// One wrong edge of a tree (polished like a real discovery result: no cycle to pull against) is flagged with its numbers and the stations
+/// behind it; the right bridges are not. Per-measure margins: a clean bridge sits well inside every limit, a wrong one well outside the RMS one.
+#[test]
+fn a_wrong_bridge_is_flagged_and_the_right_bridges_are_not() {
+    let (clouds, truth) = corner_stations();
+    let found = discover(&Points(&clouds), &settings(), &discovery()).unwrap();
+    let pairs = [(0, 1), (0, 2), (0, 3), (0, 4)];
+    let (edges, reports, clean) = tree_run(&clouds, &found, &truth, &pairs, None);
+    let bridges = verify_bridges(&Points(&clouds), &edges, &reports, &clean).unwrap();
+    assert_eq!(bridges.len(), 4);
+    for b in &bridges {
+        let limit = 0.1 * diagonal_of(&clouds, b.a, b.b);
+        eprintln!("clean {b:?}");
+        assert!(b.verified && b.rms_reference_kind == "other_edges", "{b:?}");
+        assert!(b.rms_after <= 0.5 * b.rms_reference, "clean RMS at most 1.5 x the median of the others: {b:?}");
+        assert!(b.displacement_m <= 0.1 * limit && b.rotation_deg <= 0.1 * 30.0, "clean pose moved little: {b:?}");
+        assert!(b.support >= 0.9 * b.support_before, "{b:?}");
+    }
+    for wrong in 0..4 {
+        let (edges, reports, result) = tree_run(&clouds, &found, &truth, &pairs, Some(wrong));
+        let bridges = verify_bridges(&Points(&clouds), &edges, &reports, &result).unwrap();
+        for b in &bridges {
+            eprintln!("wrong {wrong}: {b:?}");
+        }
+        let flagged: Vec<(usize, usize)> = bridges.iter().filter(|b| !b.verified).map(|b| (b.a, b.b)).collect();
+        assert_eq!(flagged, vec![(edges[wrong].a, edges[wrong].b)], "wrong edge {wrong}");
+        let bad = bridges.iter().find(|b| !b.verified).unwrap();
+        assert!(bad.behind == vec![edges[wrong].b] && !bad.reasons.is_empty());
+        assert!(bad.rms_after >= (4.0 / 3.0) * bad.rms_reference, "wrong RMS at least 4 x the median of the others: {bad:?}");
+    }
+}
+
+/// The small graphs: with no other edge the RMS has no peer (a wrong 2-station edge reads 39 mm against a 56 mm spacing floor and no other measure
+/// moves), so a lone edge is reported not verifiable; a 3-station tree has one peer per edge and flags the wrong one.
+#[test]
+fn a_wrong_bridge_in_a_two_and_a_three_station_graph() {
+    let (clouds, truth) = corner_stations();
+    let found = discover(&Points(&clouds), &settings(), &discovery()).unwrap();
+    let flags = |pairs: &[(usize, usize)], wrong: Option<usize>| {
+        let (edges, reports, result) = tree_run(&clouds, &found, &truth, pairs, wrong);
+        let n = pairs.iter().map(|p| p.0.max(p.1)).max().unwrap() + 1;
+        let bridges = verify_bridges(&Points(&clouds[..n]), &edges, &reports, &result).unwrap();
+        for b in &bridges {
+            eprintln!("{pairs:?} wrong {wrong:?}: {b:?}");
+        }
+        bridges
+    };
+    // a lone edge has no peer: right or wrong, it is never claimed verified, and the reason says why
+    for wrong in [None, Some(0)] {
+        let lone = flags(&[(0, 1)], wrong);
+        assert!(
+            lone.iter().all(|b| !b.verified && b.rms_reference_kind == "point_spacing" && b.reasons[0].contains("not verifiable")),
+            "{lone:?}"
+        );
+    }
+    assert!(flags(&[(0, 1), (0, 2)], None).iter().all(|b| b.verified && b.rms_reference_kind == "other_edges"));
+    for wrong in 0..2 {
+        let three = flags(&[(0, 1), (0, 2)], Some(wrong));
+        let flagged: Vec<usize> = three.iter().enumerate().filter(|(_, b)| !b.verified).map(|(k, _)| k).collect();
+        assert_eq!(flagged, vec![wrong], "{three:?}");
+    }
+}
+
+/// A 90 degree turn about the vertical axis through the station's own centroid: a wrong alignment that still lays the room on itself.
+fn quarter_turn_about_centroid(cloud: &[Vec3]) -> Mat4 {
+    let c = linalg::mean(cloud);
+    let turn = rigid(&[[0.0, -1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]], &[0.0; 3]);
+    let back = rigid(&[[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]], &c);
+    let to = rigid(&[[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]], &[-c[0], -c[1], -c[2]]);
+    multiply(&back, &multiply(&turn, &to))
 }
