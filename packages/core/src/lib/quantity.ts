@@ -121,11 +121,13 @@ const PREFIXES: Readonly<Record<string, number>> = {
   p: 1e-12,
 };
 
+const ownUnit = (symbol: string): UnitDef | undefined => (Object.hasOwn(UNITS, symbol) ? UNITS[symbol] : undefined);
+
 const lookupSymbol = (symbol: string): UnitDef | undefined => {
-  const direct = UNITS[symbol];
+  const direct = ownUnit(symbol);
   if (direct !== undefined) return direct;
-  const prefix = PREFIXES[symbol.slice(0, 1)];
-  const base = UNITS[symbol.slice(1)];
+  const prefix = Object.hasOwn(PREFIXES, symbol.slice(0, 1)) ? PREFIXES[symbol.slice(0, 1)] : undefined;
+  const base = ownUnit(symbol.slice(1));
   if (prefix === undefined || base === undefined || !base.prefixable) return undefined;
   return unit(prefix * base.scale, base.dimension);
 };
@@ -220,7 +222,7 @@ const withCarets = (text: string): string =>
 /** Parse a unit; an absolute temperature (`degC`, `degF`) alone keeps its affine offset. */
 export function parseUnit(text: string): ParsedUnit | UnitFailure {
   const trimmed = text.trim();
-  const whole = UNITS[trimmed];
+  const whole = ownUnit(trimmed);
   if (whole !== undefined) return { scale: whole.scale, offset: whole.offset ?? 0, dimension: whole.dimension };
   const tokens = tokenize(withCarets(trimmed));
   const term = tokens === null || tokens.length === 0 ? null : parseTokens(tokens);

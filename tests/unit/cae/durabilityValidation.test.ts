@@ -343,3 +343,16 @@ describe('durability load validation: fuzz', () => {
     expect(accepted).toBeGreaterThan(0);
   });
 });
+
+describe('durability load validation: prototype-key unit strings', () => {
+  it.each(['valueOf', 'constructor', '__proto__', 'toString', 'hasOwnProperty', 'mconstructor'])(
+    'reports a history unit %s as an error without throwing',
+    (unit) => {
+      const raw = rawOf(fatigue.doc);
+      const histories = ((raw['analysis'] as Json)['durability'] as Json)['histories'] as Json;
+      (histories[fatigue.historyId] as Json)['unit'] = unit;
+      const errors = analysisErrors(raw);
+      expect(errors.some((message) => message.includes('unit'))).toBe(true);
+    },
+  );
+});
