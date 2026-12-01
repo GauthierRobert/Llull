@@ -4,7 +4,15 @@ import type { CommandResult } from '@core/commands/types';
 import { defineCommand, vec3, z } from '@core/commands/schema';
 import { changed, failer } from '@core/commands/noop';
 import { flightOf, type FlightModel } from '../flight/model';
-import { clampTiltDeg, hasServoPower, MAX_TILT_CHANNEL, tiltAxisProblem, tiltProblem, type RotorTilt } from '../flight/rotorTilt';
+import {
+  clampTiltDeg,
+  hasServoPower,
+  MAX_TILT_CHANNEL,
+  servoNoLoadRateDegS,
+  tiltAxisProblem,
+  tiltProblem,
+  type RotorTilt,
+} from '../flight/rotorTilt';
 
 const format = (value: number): string => value.toPrecision(4);
 
@@ -57,7 +65,7 @@ export const setRotorTilt = defineCommand({
     '`rateDegS`: give either or both (neither = instantaneous). The command comes from run_flight / flight_report set-points (define_flight_scenario `tiltDeg` per rotor id) or, in SITL (sitl_bridge, llull sitl), ' +
     'from servo output `channel` (1-based; ArduPilot PWM 1000..2000 us -> minDeg..maxDeg, PX4 control index channel - 1: -1..1 (default) or 0..1 (`controlRange` unipolar) -> minDeg..maxDeg); the channel must not be one of the rotor motor outputs ' +
     '(outputs 1..N in rotor order). Without a command the angle holds `initialDeg` (default 0 clamped into the limits). run_flight reports finalTiltDeg per rotor and, with detail "series", rotors[id].tiltDeg per sample. ' +
-    "The gyroscopic torque of the servo turning itself, -(θ̇ k) × H, is included. Not modelled: the mass and inertia of the tilting parts do not move with the angle, servo electrical power is counted only with holdPowerW / energyPerDegJ. The closed-loop mixer is rebuilt from each controlled rotor's current angle (an explicit `mixer` is flown as given), trim_flight / linearize_flight take `tiltDeg` per rotor (default initialDeg) and the SITL hover PWM uses initialDeg. " +
+    "The gyroscopic torque of the servo turning itself, -(θ̇ k) × H, is included. Not modelled: the mass and inertia of the tilting parts do not move with the angle, servo electrical power is counted only with holdPowerW / energyPerDegJ. With stallTorqueNm (+ noLoadRateDegS or rateDegS) the servo has a DC torque limit (FLT-D55): the hinge moment about the axis is thrustArmM·T − s·Q·(k·a) − k·(ω × H) (thrust arm, shaft reaction, gyroscopic term of the spinning rotor under body rate; the tilting parts are massless, no aero), the servo must supply its negative, available torque stallTorqueNm·(1 − |ω|/noLoadRateDegS) while driving and stallTorqueNm while braking; when the demand exceeds it the servo slows to the speed where they match, stalls at stallTorqueNm, and is back-driven past it at noLoadRateDegS·(|M|/stallTorqueNm − 1); run_flight reports peakHingeMomentNm, servoStallTime, servoMechanicalEnergyJ per rotor and warns FLT_TILT_SERVO_SATURATED. The closed-loop mixer is rebuilt from each controlled rotor's current angle (an explicit `mixer` is flown as given), trim_flight / linearize_flight take `tiltDeg` per rotor (default initialDeg) and the SITL hover PWM uses initialDeg. " +
     'Replaces an earlier tilt of the same rotor. Returns the rotor id in affected[0].',
   params: z.object({
     rotor: z.string().describe('Id of the rotor (add_rotor).'),
@@ -107,6 +115,26 @@ export const setRotorTilt = defineCommand({
       .describe(
         'Electrical energy per degree of travel, J/deg (>= 0): the moving servo draws energyPerDegJ · |θ̇| W on top of holdPowerW; datasheet (V · I_moving − holdPowerW) / slew speed in deg/s. Absent = 0.',
       ),
+    stallTorqueNm: z
+      .number()
+      .positive()
+      .optional()
+      .describe(
+        'Servo stall torque about the tilt axis, N·m (> 0; datasheet stall torque). Turns on the torque model (FLT-D55): the hinge moment is computed each step and the servo speed is reduced, stalled or back-driven when it exceeds the available torque. Needs noLoadRateDegS or rateDegS. Absent = an ideal servo.',
+      ),
+    noLoadRateDegS: z
+      .number()
+      .positive()
+      .optional()
+      .describe(
+        'Servo no-load speed, deg/s (> 0; datasheet), used with stallTorqueNm; available torque is stallTorqueNm · (1 − |ω| / noLoadRateDegS). Absent = rateDegS is the no-load speed. rateDegS must not exceed it.',
+      ),
+    thrustArmM: z
+      .number()
+      .optional()
+      .describe(
+        'Signed lever arm of the rotor thrust line about the tilt axis, m: thrust T loads the hinge with thrustArmM · T about +axis (right-hand rule). Default 0 (thrust through the axis, the modelled hub is on the axis). Needs stallTorqueNm.',
+      ),
   }),
   run: (doc, params): CommandResult => {
     const fail = failer(doc, 'set_rotor_tilt');
@@ -124,6 +152,9 @@ export const setRotorTilt = defineCommand({
       ...(params.controlRange === undefined ? {} : { controlRange: params.controlRange }),
       ...(params.holdPowerW === undefined ? {} : { holdPowerW: params.holdPowerW }),
       ...(params.energyPerDegJ === undefined ? {} : { energyPerDegJ: params.energyPerDegJ }),
+      ...(params.stallTorqueNm === undefined ? {} : { stallTorqueNm: params.stallTorqueNm }),
+      ...(params.noLoadRateDegS === undefined ? {} : { noLoadRateDegS: params.noLoadRateDegS }),
+      ...(params.thrustArmM === undefined ? {} : { thrustArmM: params.thrustArmM }),
     };
     const tilt: RotorTilt = params.initialDeg === undefined ? { ...seed, initialDeg: clampTiltDeg(seed, 0) } : seed;
     const problem = tiltProblem(tilt);
@@ -144,7 +175,11 @@ export const setRotorTilt = defineCommand({
       `set_rotor_tilt: rotor '${params.rotor}' tilts about [${tilt.axis.join(', ')}] within [${tilt.minDeg}, ${tilt.maxDeg}]° from ${format(tilt.initialDeg)}°, ` +
         `${servo.length === 0 ? 'instantaneous servo' : servo.join(', ')}, ` +
         `${tilt.channel === undefined ? 'no SITL channel (commanded by scenario tiltDeg set-points)' : `SITL channel ${tilt.channel}`}; ` +
-        `${hasServoPower(tilt) ? `servo power ${format(tilt.holdPowerW ?? 0)} W + ${format(tilt.energyPerDegJ ?? 0)} J/deg · |θ̇|` : 'servo power not modelled'}; mass / inertia of the tilting parts are not modelled.`,
+        `${hasServoPower(tilt) ? `servo power ${format(tilt.holdPowerW ?? 0)} W + ${format(tilt.energyPerDegJ ?? 0)} J/deg · |θ̇|` : 'servo power not modelled'}${
+          tilt.stallTorqueNm === undefined
+            ? ''
+            : `; torque limit ${format(tilt.stallTorqueNm)} N·m, no-load ${format(servoNoLoadRateDegS(tilt))} deg/s, thrust arm ${format(tilt.thrustArmM === undefined ? 0 : tilt.thrustArmM)} m`
+        }; mass / inertia of the tilting parts are not modelled.`,
       [params.rotor],
     );
   },

@@ -1030,6 +1030,9 @@ export const SLICE_SEEDS: Readonly<Record<string, PluginSliceSeed>> = {
             channel: 6,
             holdPowerW: 0.4,
             energyPerDegJ: 0.01,
+            stallTorqueNm: 0.8,
+            noLoadRateDegS: 120,
+            thrustArmM: 0.01,
           },
         ],
         [

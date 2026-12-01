@@ -34,6 +34,12 @@ export interface RotorTilt {
   readonly holdPowerW?: number | undefined;
   /** Electrical energy per degree of travel, J/deg: the moving servo draws `energyPerDegJ · |θ̇|` W on top of `holdPowerW`. Absent = 0. */
   readonly energyPerDegJ?: number | undefined;
+  /** Stall torque of the servo about the tilt axis, N·m (FLT-D55). Absent = an ideal servo that reaches its command whatever the hinge moment. */
+  readonly stallTorqueNm?: number | undefined;
+  /** No-load speed of the servo, deg/s (FLT-D55); absent = `rateDegS` is the no-load speed. Needs `stallTorqueNm`; not below `rateDegS`. */
+  readonly noLoadRateDegS?: number | undefined;
+  /** Signed lever arm of the thrust line about the tilt axis, m: the thrust T loads the hinge with `thrustArmM · T` about +k (FLT-D55). Absent = 0 (thrust through the axis). Needs `stallTorqueNm`. */
+  readonly thrustArmM?: number | undefined;
 }
 
 /**
@@ -46,6 +52,13 @@ export const servoPowerW = (tilt: RotorTilt, rateDegS: number): number =>
 
 /** The servo has an electrical power model (either parameter given): its draw is booked. */
 export const hasServoPower = (tilt: RotorTilt): boolean => tilt.holdPowerW !== undefined || tilt.energyPerDegJ !== undefined;
+
+/** The servo has a torque model (FLT-D55): its speed follows the hinge moment. */
+export const hasServoTorque = (tilt: RotorTilt): boolean => tilt.stallTorqueNm !== undefined;
+
+/** No-load speed of a servo with a torque model, deg/s: `noLoadRateDegS`, else `rateDegS`, else 0 (no valid servo). */
+export const servoNoLoadRateDegS = (tilt: RotorTilt): number =>
+  tilt.noLoadRateDegS !== undefined ? tilt.noLoadRateDegS : tilt.rateDegS === undefined ? 0 : tilt.rateDegS;
 
 export const clampTiltDeg = (tilt: RotorTilt, deg: number): number => Math.min(tilt.maxDeg, Math.max(tilt.minDeg, deg));
 
@@ -63,6 +76,24 @@ export function tiltProblem(tilt: RotorTilt): string | null {
     return `servo hold power ${tilt.holdPowerW} W must be finite and >= 0`;
   if (tilt.energyPerDegJ !== undefined && !(Number.isFinite(tilt.energyPerDegJ) && tilt.energyPerDegJ >= 0))
     return `servo energy per degree ${tilt.energyPerDegJ} J/deg must be finite and >= 0`;
+  return servoTorqueProblem(tilt);
+}
+
+/** Why the torque-model fields of `tilt` are invalid (FLT-D55), or null. */
+function servoTorqueProblem(tilt: RotorTilt): string | null {
+  const { stallTorqueNm, noLoadRateDegS, thrustArmM, rateDegS } = tilt;
+  if (stallTorqueNm === undefined) {
+    if (noLoadRateDegS !== undefined) return 'noLoadRateDegS needs stallTorqueNm (the torque model is off without it)';
+    return thrustArmM === undefined ? null : 'thrustArmM needs stallTorqueNm (the hinge moment is only computed with a torque model)';
+  }
+  if (!(Number.isFinite(stallTorqueNm) && stallTorqueNm > 0)) return `servo stall torque ${stallTorqueNm} N·m must be finite and > 0`;
+  if (noLoadRateDegS !== undefined && !(Number.isFinite(noLoadRateDegS) && noLoadRateDegS > 0))
+    return `servo no-load rate ${noLoadRateDegS} deg/s must be finite and > 0`;
+  if (noLoadRateDegS === undefined && rateDegS === undefined)
+    return 'a servo torque model needs noLoadRateDegS or rateDegS (the no-load speed)';
+  if (noLoadRateDegS !== undefined && rateDegS !== undefined && rateDegS > noLoadRateDegS)
+    return `rateDegS ${rateDegS} deg/s is above the no-load rate ${noLoadRateDegS} deg/s`;
+  if (thrustArmM !== undefined && !Number.isFinite(thrustArmM)) return `thrust arm ${thrustArmM} m must be finite`;
   return null;
 }
 

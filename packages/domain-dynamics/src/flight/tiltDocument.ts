@@ -17,6 +17,9 @@ export const tiltSchema = z.strictObject({
   controlRange: z.enum(['bipolar', 'unipolar']).optional(),
   holdPowerW: z.number().min(0).optional(),
   energyPerDegJ: z.number().min(0).optional(),
+  stallTorqueNm: z.number().positive().optional(),
+  noLoadRateDegS: z.number().positive().optional(),
+  thrustArmM: z.number().optional(),
 });
 
 export const tiltCommandsSchema = z.record(z.string().trim().min(1), z.number()).optional();
