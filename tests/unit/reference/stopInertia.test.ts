@@ -206,8 +206,8 @@ describe('per-step end-stop inertia on a closed loop (slider-crank)', () => {
     const atContact = inertiaAtCrank(start + 0.3);
     expect(atContact / inertiaAtCrank(start)).toBeGreaterThan(1.5);
     for (const { perStep, fixed } of results) {
-      expect(Math.abs(perStep.peak / peak(Math.sqrt(K / atContact), perStep.entrySpeed) - 1)).toBeLessThan(0.08);
-      expect(Math.abs(fixed.peak / peak(Math.sqrt(K / inertiaAtCrank(start)), fixed.entrySpeed) - 1)).toBeLessThan(0.08);
+      expect(Math.abs(perStep.peak / peak(Math.sqrt(K / atContact), perStep.entrySpeed) - 1)).toBeLessThan(0.03);
+      expect(Math.abs(fixed.peak / peak(Math.sqrt(K / inertiaAtCrank(start)), fixed.entrySpeed) - 1)).toBeLessThan(0.03);
     }
     expect(Math.abs((results[0]?.perStep.peak ?? 0) / (results[1]?.perStep.peak ?? 1) - 1)).toBeLessThan(0.02);
   });
@@ -276,6 +276,10 @@ describe('per-step end-stop inertia: step bound, backlash, reach, failed measure
     expect(Math.max(...(a.jointPosition['ja'] ?? [])) - 0.004).toBeGreaterThan(0);
     const [ia, ib] = [a.stopInertia?.['ja']?.minInertia ?? Number.NaN, b.stopInertia?.['ja']?.minInertia ?? Number.NaN];
     expect(Math.abs(ia / ib - 1)).toBeLessThan(1e-6);
+    // an engaged edge wrongly left in the measurement would inflate the largest inertia, not the smallest
+    const [xa, xb] = [a.stopInertia?.['ja']?.maxInertia ?? Number.NaN, b.stopInertia?.['ja']?.maxInertia ?? Number.NaN];
+    expect(Math.abs(xa / xb - 1)).toBeLessThan(1e-6);
+    expect(xa).toBeLessThan(2 * inertia);
     expect(Math.abs((a.stopInertia?.['ja']?.steps ?? 0) / (b.stopInertia?.['ja']?.steps ?? 1) - 1)).toBeLessThan(0.05);
     const diff = Math.max(...(a.jointPosition['ja'] ?? []).map((value, k) => Math.abs(value - (b.jointPosition['ja']?.[k] ?? Number.NaN))));
     expect(diff).toBeLessThan(2e-3);
@@ -290,6 +294,40 @@ describe('per-step end-stop inertia: step bound, backlash, reach, failed measure
     const [measured] = measuredStops([stop], () => [0.5], 1e-3, stats);
     expect(measured?.stiffness).toBeCloseTo(700 / 2, 12);
     expect(measured?.damping).toBeCloseTo(30 / Math.sqrt(100 * 2), 12);
-    expect(stats['j']).toEqual({ steps: 1, clampedSteps: 0, minInertia: 2, maxOmegaDt: Math.sqrt(350) * 1e-3 });
+    expect(stats['j']).toEqual({ steps: 1, clampedSteps: 0, minInertia: 2, maxInertia: 2, maxOmegaDt: Math.sqrt(350) * 1e-3 });
+  });
+});
+
+describe('a per-step stop entered inside a multi-step chunk (rollback)', () => {
+  /** Shoulder j1 with a per_step stop (locked inertia 1.02) and an elbow j2 that hits its own stop at 10 rad/s and jolts the shoulder into it mid-chunk. */
+  const jolt = (): SimulationModel => {
+    const base = arm(0, 'per_step', 1.02, {}, 10);
+    const [K2, I2] = [1e5, 0.1];
+    const shoulder = base.jointPhysics?.limits[0];
+    if (shoulder === undefined) throw new Error('fixture');
+    return {
+      ...base,
+      jointPhysics: stopPhysics([
+        { ...shoulder, max: 0.02, effectiveInertia: 1.02, damping: 2 * ZETA * Math.sqrt(STIFFNESS * 1.02) },
+        { joint: 'j2', min: -10, max: 0.3, stiffness: K2, damping: 2 * ZETA * Math.sqrt(K2 * I2), effectiveInertia: I2 },
+      ]),
+    };
+  };
+  const initial = (): SimulationModel => {
+    const model = jolt();
+    const bodies = model.bodies.map((entry) =>
+      entry.joint?.id === 'j1' ? { ...entry, joint: { ...entry.joint, initialVelocity: 0 } } : entry,
+    );
+    return { ...model, bodies };
+  };
+
+  it('the reference peak penetration of the shoulder does not depend on the sample interval (the chunk is redone measured), and matches MuJoCo', () => {
+    const peakAt = (engine: PhysicsEngine, sampleInterval: number): number =>
+      engine.simulate(initial(), { duration: 0.2, timestep: 1e-4, sampleInterval, energy: true }).stops?.['j1']?.peakPenetration ??
+      Number.NaN;
+    const fine = peakAt(reference, 1e-4);
+    expect(fine).toBeGreaterThan(0.01);
+    expect(Math.abs(peakAt(reference, 0.02) / fine - 1)).toBeLessThan(1e-6);
+    expect(Math.abs(peakAt(mujoco, 0.02) / fine - 1)).toBeLessThan(0.02);
   });
 });

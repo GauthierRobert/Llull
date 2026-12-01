@@ -397,11 +397,17 @@ export interface SimulationTrace {
   readonly stops?: Record<string, { readonly peakPenetration: number; readonly peakForce: number }>;
   /**
    * Per joint with a `per_step` end stop: physics steps whose inertia was measured (a stop out of reach of the step is not measured), steps where the
-   * measured inertia was raised to the floor `100 · stiffness · dt²` (wn · dt <= 0.1), the smallest inertia applied and the largest wn · dt = sqrt(K / I) dt.
+   * measured inertia was raised to the floor `100 · stiffness · dt²` (wn · dt <= 0.1), the smallest and largest inertia applied and the largest wn · dt = sqrt(K / I) dt.
    */
   readonly stopInertia?: Record<
     string,
-    { readonly steps: number; readonly clampedSteps: number; readonly minInertia: number; readonly maxOmegaDt: number }
+    {
+      readonly steps: number;
+      readonly clampedSteps: number;
+      readonly minInertia: number;
+      readonly maxInertia: number;
+      readonly maxOmegaDt: number;
+    }
   >;
   /** m: largest loop-constraint violation over every integration step (present when the model has loops). */
   readonly loopResidual?: number;

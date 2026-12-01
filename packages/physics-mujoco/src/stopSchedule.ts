@@ -31,10 +31,10 @@ export function createStopSchedule(mujoco: MujocoModule, mjModel: MjModel, data:
     return index < 0 ? [] : [{ limit, index, dof: mjModel.jnt_dofadr[index] ?? 0, qpos: mjModel.jnt_qposadr[index] ?? 0 }];
   });
   const timestep = mjModel.opt.timestep;
-  const stats: Record<string, { steps: number; clampedSteps: number; minInertia: number; maxOmegaDt: number }> = {};
+  const stats: Record<string, { steps: number; clampedSteps: number; minInertia: number; maxInertia: number; maxOmegaDt: number }> = {};
   const inReach = (stop: (typeof stops)[number]): boolean => {
     const position = data.qpos[stop.qpos] ?? 0;
-    const reach = Math.abs(data.qvel[stop.dof] ?? 0) * timestep + REACH_BAND;
+    const reach = Math.abs(data.qvel[stop.dof] ?? 0) * timestep + Math.abs(data.qacc[stop.dof] ?? 0) * timestep * timestep + REACH_BAND;
     return position - stop.limit.max + reach > 0 || stop.limit.min - position + reach > 0;
   };
   const update = (): void => {
@@ -42,29 +42,33 @@ export function createStopSchedule(mujoco: MujocoModule, mjModel: MjModel, data:
     if (active.length === 0) return;
     const flags = mjModel.opt.disableflags;
     const warmstart = Float64Array.from(data.qacc_warmstart);
-    mjModel.opt.disableflags = flags | DISABLE_LIMIT | DISABLE_FRICTIONLOSS;
-    mujoco.mj_forward(mjModel, data);
-    const rest = active.map((stop) => data.qacc[stop.dof] ?? 0);
-    active.forEach((stop, i) => {
-      const held = data.qfrc_applied[stop.dof] ?? 0;
-      data.qfrc_applied[stop.dof] = held + 1;
-      mujoco.mj_forwardSkip(mjModel, data, STAGE_VELOCITY, 1);
-      data.qfrc_applied[stop.dof] = held;
-      const response = (data.qacc[stop.dof] ?? 0) - (rest[i] ?? 0);
-      if (!(response > 0) || !Number.isFinite(response)) return;
-      const { stiffness, damping, effectiveInertia, joint } = stop.limit;
-      const floor = 100 * stiffness * timestep * timestep;
-      const inertia = Math.max(1 / response, floor);
-      const entry = (stats[joint] ??= { steps: 0, clampedSteps: 0, minInertia: Number.POSITIVE_INFINITY, maxOmegaDt: 0 });
-      entry.steps += 1;
-      if (inertia > 1 / response) entry.clampedSteps += 1;
-      entry.minInertia = Math.min(entry.minInertia, inertia);
-      entry.maxOmegaDt = Math.max(entry.maxOmegaDt, Math.sqrt(stiffness / inertia) * timestep);
-      mjModel.jnt_solref[2 * stop.index] = -stiffness / inertia;
-      mjModel.jnt_solref[2 * stop.index + 1] = -damping / Math.sqrt(effectiveInertia * inertia);
-    });
-    mjModel.opt.disableflags = flags;
-    data.qacc_warmstart.set(warmstart);
+    try {
+      mjModel.opt.disableflags = flags | DISABLE_LIMIT | DISABLE_FRICTIONLOSS;
+      mujoco.mj_forward(mjModel, data);
+      const rest = active.map((stop) => data.qacc[stop.dof] ?? 0);
+      active.forEach((stop, i) => {
+        const held = data.qfrc_applied[stop.dof] ?? 0;
+        data.qfrc_applied[stop.dof] = held + 1;
+        mujoco.mj_forwardSkip(mjModel, data, STAGE_VELOCITY, 1);
+        data.qfrc_applied[stop.dof] = held;
+        const response = (data.qacc[stop.dof] ?? 0) - (rest[i] ?? 0);
+        if (!(response > 0) || !Number.isFinite(response)) return;
+        const { stiffness, damping, effectiveInertia, joint } = stop.limit;
+        const floor = 100 * stiffness * timestep * timestep;
+        const inertia = Math.max(1 / response, floor);
+        const entry = (stats[joint] ??= { steps: 0, clampedSteps: 0, minInertia: Number.POSITIVE_INFINITY, maxInertia: 0, maxOmegaDt: 0 });
+        entry.steps += 1;
+        if (inertia > 1 / response) entry.clampedSteps += 1;
+        entry.minInertia = Math.min(entry.minInertia, inertia);
+        entry.maxInertia = Math.max(entry.maxInertia, inertia);
+        entry.maxOmegaDt = Math.max(entry.maxOmegaDt, Math.sqrt(stiffness / inertia) * timestep);
+        mjModel.jnt_solref[2 * stop.index] = -stiffness / inertia;
+        mjModel.jnt_solref[2 * stop.index + 1] = -damping / Math.sqrt(effectiveInertia * inertia);
+      });
+    } finally {
+      mjModel.opt.disableflags = flags;
+      data.qacc_warmstart.set(warmstart);
+    }
   };
   return { update, stats: () => (stops.length === 0 ? undefined : stats) };
 }

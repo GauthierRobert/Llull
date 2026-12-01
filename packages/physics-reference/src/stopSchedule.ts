@@ -16,6 +16,7 @@ export interface StopInertiaStats {
   steps: number;
   clampedSteps: number;
   minInertia: number;
+  maxInertia: number;
   maxOmegaDt: number;
 }
 
@@ -53,12 +54,13 @@ export function measuredStops(
     if (!(inverse > 0) || !Number.isFinite(inverse)) return stop;
     const floor = 100 * stop.perStep.stiffness * timestep * timestep;
     const inertia = Math.max(1 / inverse, floor);
-    const entry = (stats[stop.joint] ??= { steps: 0, clampedSteps: 0, minInertia: Number.POSITIVE_INFINITY, maxOmegaDt: 0 });
+    const entry = (stats[stop.joint] ??= { steps: 0, clampedSteps: 0, minInertia: Number.POSITIVE_INFINITY, maxInertia: 0, maxOmegaDt: 0 });
     if (!seen.has(stop.joint)) {
       seen.add(stop.joint);
       entry.steps += 1;
       if (inertia > 1 / inverse) entry.clampedSteps += 1;
       entry.minInertia = Math.min(entry.minInertia, inertia);
+      entry.maxInertia = Math.max(entry.maxInertia, inertia);
       entry.maxOmegaDt = Math.max(entry.maxOmegaDt, Math.sqrt(stop.perStep.stiffness / inertia) * timestep);
     }
     return {

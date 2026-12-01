@@ -19,7 +19,7 @@ import {
   transmissionLossLevel,
 } from '@core/dynamics/physicsEngine';
 import { compileLoops, constraintCount } from './constraints';
-import { modeKey } from './contacts';
+import { type ContactSolution, modeKey } from './contacts';
 import {
   type Controls,
   type Environment,
@@ -98,6 +98,10 @@ function schedule(env: Environment, q: ArrayLike<number>, servos: ServoState[]):
     state.damping = 2 * inertia * wn;
   });
 }
+
+/** True when a per-step end stop is engaged in `contact`. */
+const engagesPerStep = (env: Environment, contact: ContactSolution): boolean =>
+  contact.mode.stops.some((on, i) => on && env.stops[i]?.perStep !== undefined);
 
 function runReference(model: SimulationModel, options: SimulationOptions): SimulationTrace {
   const tree = compileTree(model);
@@ -285,8 +289,9 @@ function runReference(model: SimulationModel, options: SimulationOptions): Simul
 
   const stopStats: Record<string, StopInertiaStats> = {};
   /** The stops of the step starting at t0 with `span` seconds: measured when one is in reach (the step is then one physics step), else undefined. */
-  const measureStops = (t0: number, span: number): Stop[] | undefined => {
+  const measureStops = (t0: number, span: number, force = false): Stop[] | undefined => {
     if (!perStepStops) return undefined;
+    if (force) return scheduledStops(env, q, dt, stopStats);
     const { qdd } = accelerations(env, t0, q, qd, controlsAt(t0)(t0));
     return stopsInReach(env.stops, q, qd, qdd, span) ? scheduledStops(env, q, dt, stopStats) : undefined;
   };
@@ -294,19 +299,27 @@ function runReference(model: SimulationModel, options: SimulationOptions): Simul
   record(0, reactions.read(0, q, qd, controlsAt(0)(0)));
   let previousVelocity = qd.slice();
   let trial = dt;
+  /** Set when an unmeasured multi-step chunk engaged a per-step stop mid-chunk: the chunk is redone one measured step at a time. */
+  let redoSingly = false;
   for (let step = 0; step < steps; ) {
     // chunks stay on multiples of chunkSteps so the samples stay on the stride after one-step chunks near a stop
-    const planned = Math.min(chunkSteps - (step % chunkSteps), steps - step);
+    const single = redoSingly;
+    redoSingly = false;
+    const planned = single ? 1 : Math.min(chunkSteps - (step % chunkSteps), steps - step);
     const t0 = step * dt;
     advanceActuators(t0, previousVelocity);
     previousVelocity = qd.slice();
     schedule(env, q, servos);
-    stopsNow = measureStops(t0, planned * dt);
+    stopsNow = measureStops(t0, planned * dt, single);
     const count = stopsNow === undefined ? planned : 1;
     const span = count * dt;
     setFrictionLevels(t0);
     const controls = controlsAt(t0);
     const y = [...q, ...qd];
+    const watch = perStepStops && stopsNow === undefined && count > 1;
+    const pending: ContactSolution[] = [];
+    let engaged = false;
+    const before = { events: budget.events, substeps: budget.substeps, residual: maxResidual, trial };
     trial = integrate(
       (t, state) => {
         const position = state.slice(0, n);
@@ -339,7 +352,11 @@ function runReference(model: SimulationModel, options: SimulationOptions): Simul
           if (hasContacts) {
             const contact = accelerations(env, t, position, velocity, controls(t)).contact;
             contact?.mode.friction.forEach((state, i) => state === 0 && stuck.push(elementAt(env.frictions, i).coordinate));
-            if (options.energy === true && contact !== null) reactions.stops(contact);
+            if (watch && contact !== null && engagesPerStep(env, contact)) engaged = true;
+            if (options.energy === true && contact !== null) {
+              if (watch) pending.push(contact);
+              else reactions.stops(contact);
+            }
           }
           project(env, position, velocity, stuck);
           position.forEach((value, i) => {
@@ -351,6 +368,15 @@ function runReference(model: SimulationModel, options: SimulationOptions): Simul
         },
       },
     );
+    if (engaged) {
+      // the stop was entered inside an unmeasured chunk and ran on its start-pose values: discard the chunk and redo it measured, one step at a time
+      Object.assign(budget, { events: before.events, substeps: before.substeps });
+      maxResidual = before.residual;
+      trial = before.trial;
+      redoSingly = true;
+      continue;
+    }
+    pending.forEach((contact) => reactions.stops(contact));
     for (let i = 0; i < n; i++) {
       q[i] = at(y, i);
       qd[i] = at(y, n + i);
