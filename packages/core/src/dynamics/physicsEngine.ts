@@ -77,6 +77,13 @@ export interface TransmissionCoupling {
     readonly damping: number;
     /** kg·m² or kg at the driven joint: the engine divides K and B by it where its constraint law is an acceleration law. */
     readonly effectiveInertia: number;
+    /**
+     * `fixed` (absent): K / I and B / I use `effectiveInertia` for the whole run. `per_step`: the two gap edges are per-step stops (see
+     * `JointPhysicsBlock.limits[].inertiaMode`) on the coordinate L = ratio · q_a − q_b: at the start of each physics step in which an edge is within reach
+     * the engine measures I = 1 / (e Mc⁻¹ eᵀ), e = (ratio, −1) on (q_a, q_b), with the stops and the dry friction excluded, and applies K / I and B / sqrt(effectiveInertia · I)
+     * (floored at `100 · stiffness · dt²`). `effectiveInertia` is the start-pose value and the fallback of a failed measurement.
+     */
+    readonly inertiaMode?: 'fixed' | 'per_step';
   };
 }
 

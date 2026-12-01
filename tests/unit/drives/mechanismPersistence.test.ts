@@ -44,6 +44,7 @@ describe('dynamics transmissions, joint physics and load schedules survive a sav
     bad('backlash', (d) => void (gear(d)['backlashDeg'] = -1), /backlashDeg/);
     bad('mesh stiffness', (d) => void (gear(d)['meshStiffnessNmPerRad'] = 0), /mesh stiffness/);
     bad('mesh damping', (d) => void (gear(d)['meshDampingRatio'] = -1), /meshDampingRatio/);
+    bad('backlash inertia', (d) => void (gear(d)['backlashInertia'] = 'sometimes'), /backlashInertia must be/);
     bad('source', (d) => void (gear(d)['source'] = { name: 1, grade: 'A' }), /source must be/);
     bad('driver', (d) => void (gear(d)['driver'] = 7), /driver and driven/);
     bad('ghost joint', (d) => void (gear(d)['driven'] = 'ghost'), /joint 'ghost' does not exist/);

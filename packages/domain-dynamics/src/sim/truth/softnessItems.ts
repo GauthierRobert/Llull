@@ -113,7 +113,10 @@ function stopJoints(dynamics: DynamicsModel, key: string): string[] {
  */
 export function inertiaVariationItems(run: RunData, dynamics: DynamicsModel, topology: Topology): ReviewItem[] {
   return Object.keys(run.stops ?? {}).flatMap((key): ReviewItem[] => {
-    if (dynamics.jointPhysics?.[key]?.limits?.inertia === 'per_step')
+    const transmission = dynamics.transmissions?.[key];
+    const backlashPerStep =
+      (transmission?.kind === 'gear' || transmission?.kind === 'rack_pinion') && transmission.backlashInertia === 'per_step';
+    if (dynamics.jointPhysics?.[key]?.limits?.inertia === 'per_step' || backlashPerStep)
       return [
         reviewItem('dynamics', 'DRV_STOP_INERTIA_VARIES', 'pass', [key], 'None.', {
           note: `stop '${key}' per_step: re-measured each step`,
@@ -141,7 +144,7 @@ export function inertiaVariationItems(run: RunData, dynamics: DynamicsModel, top
         [key, ...moved],
         status === 'pass'
           ? 'None.'
-          : 'Set `inertia: "per_step"` in the limits of set_joint_physics (the stop is re-measured at every step), or hold the joints below the stop still during contact: the stop was damped for the inertia at the start configuration, so its stiffness and peak force are approximate.',
+          : 'Set `inertia: "per_step"` in the limits of set_joint_physics (or `backlashInertia: "per_step"` on the transmission; the stop is re-measured at every step), or hold the joints below the stop still during contact: the stop was damped for the inertia at the start configuration, so its stiffness and peak force are approximate.',
         {
           values: { jointsBelow: others.length, jointsMoved: moved.length, largestTravel: Math.max(0, maxOf(others.map(travel))) },
           note: `stop '${key}' acts on ${own.map((id) => `'${id}'`).join(', ')}; ${others.length} other joint(s) ${topology.loops.length > 0 ? 'of a closed-loop mechanism ' : 'below it '}change its effective inertia with the configuration; ${moved.length} of them moved during the run (${moved.join(', ') || 'none'})`,

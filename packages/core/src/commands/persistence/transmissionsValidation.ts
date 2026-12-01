@@ -25,6 +25,8 @@ function commonProblem(record: Record<string, unknown>): string | null {
   if (!optional(record['meshStiffnessNmPerRad'], isPositive) || !optional(record['meshStiffnessNPerM'], isPositive))
     return 'mesh stiffness must be > 0';
   if (!optional(record['meshDampingRatio'], isPositive)) return 'meshDampingRatio must be > 0';
+  if (!optional(record['backlashInertia'], (v) => v === 'fixed' || v === 'per_step'))
+    return "backlashInertia must be 'fixed' or 'per_step'";
   return record['source'] === undefined ? null : sourceProblem(record['source']);
 }
 

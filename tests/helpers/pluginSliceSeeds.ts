@@ -1214,7 +1214,17 @@ export const DYNAMICS_SEED: PluginSliceSeed = {
       },
       {
         name: 'add_transmission',
-        params: { kind: 'gear', driver: 'j', driven: 'j2', ratio: 2, efficiency: 0.95, efficiencyBack: 0.9, backlashDeg: 0.5, id: 'tg' },
+        params: {
+          kind: 'gear',
+          driver: 'j',
+          driven: 'j2',
+          ratio: 2,
+          efficiency: 0.95,
+          efficiencyBack: 0.9,
+          backlashDeg: 0.5,
+          backlashInertia: 'per_step',
+          id: 'tg',
+        },
       },
       { name: 'add_transmission', params: { kind: 'lead_screw', screw: 'j', nut: 'jn', leadMm: 5, meanDiameterMm: 10, mu: 0.1, id: 'ts' } },
       {

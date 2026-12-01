@@ -48,6 +48,7 @@ function buildGear(params: Params, wiring: TransmissionWiring): Built {
     ...(params.backlashDeg === undefined ? {} : { backlashDeg: params.backlashDeg }),
     ...(params.meshStiffnessNmPerRad === undefined ? {} : { meshStiffnessNmPerRad: params.meshStiffnessNmPerRad }),
     ...(params.meshDampingRatio === undefined ? {} : { meshDampingRatio: params.meshDampingRatio }),
+    ...(params.backlashInertia === undefined ? {} : { backlashInertia: params.backlashInertia }),
     ...source,
   };
 }
@@ -125,6 +126,7 @@ function buildRackPinion(params: Params, wiring: TransmissionWiring): Built {
     ...(params.backlashMm === undefined ? {} : { backlashMm: params.backlashMm }),
     ...(params.meshStiffnessNPerM === undefined ? {} : { meshStiffnessNPerM: params.meshStiffnessNPerM }),
     ...(params.meshDampingRatio === undefined ? {} : { meshDampingRatio: params.meshDampingRatio }),
+    ...(params.backlashInertia === undefined ? {} : { backlashInertia: params.backlashInertia }),
     ...source,
   };
 }

@@ -144,6 +144,9 @@ export function compileStops(model: SimulationModel, tree: Tree): Stop[] {
       limit: gap.gap / 2,
       stiffness: gap.stiffness / gap.effectiveInertia,
       damping: gap.damping / gap.effectiveInertia,
+      ...(gap.inertiaMode === 'per_step'
+        ? { perStep: { stiffness: gap.stiffness, damping: gap.damping, inertia: gap.effectiveInertia } }
+        : {}),
     });
     return [edge(1), edge(-1)];
   });

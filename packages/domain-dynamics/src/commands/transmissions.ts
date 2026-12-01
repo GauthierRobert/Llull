@@ -58,7 +58,7 @@ export const addTransmission = defineCommand({
     '-teeth(driver)/teeth(driven) for an external spur mesh, + for a belt or an internal gear; or give `teeth` [driver, driven] and `reverseRotation`; planetary with fixed ' +
     'ring, sun → carrier: sunTeeth / (sunTeeth + ringTeeth)); `efficiency` η_f in (0, 1] when the driver drives (spur meshes 0.98-0.995 [NASA TM 81426]; default 1 = ideal), ' +
     '`efficiencyBack` η_b when the load drives the driver (default = efficiency); `backlashDeg` (total gap at the driven shaft, lost motion on reversal) with optional ' +
-    '`meshStiffnessNmPerRad` (default a 100 Hz mesh mode at the reflected inertia, reported as DRV_MESH_STIFFNESS_ASSUMED) and `meshDampingRatio` (default 0.5). ' +
+    '`meshStiffnessNmPerRad` (default a 100 Hz mesh mode at the reflected inertia, reported as DRV_MESH_STIFFNESS_ASSUMED) and `meshDampingRatio` (default 0.5); `backlashInertia` "per_step" re-measures the inertia the mesh edges are damped for at every step (default "fixed": the start-pose reflected inertia). ' +
     'kind "belt": `driverDiameterMm`, `drivenDiameterMm` (same direction, ratio = driver / driven diameter) and `efficiency`. kind "lead_screw": revolute `screw`, ' +
     "prismatic `nut` (nut advance per screw revolution = `leadMm`), efficiencies from the thread geometry: tan λ = lead / (π d_m), tan φ' = μ / cos α_n, " +
     "η_f = tan λ / tan(λ + φ'), η_b = tan(λ - φ') / tan λ; η_b <= 0 means SELF-LOCKING (the nut cannot back-drive the screw); needs `meanDiameterMm`, `mu`, optional " +
