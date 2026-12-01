@@ -3,7 +3,8 @@ import { execute } from '@core/commands/registry';
 import { defaultContext } from '@core/commands/context';
 import type { ExecutionContext } from '@core/commands/types';
 import { entityBoundsInDoc } from '@core/geometry/bounds';
-import { exactEntityBoundsInDoc } from '@core/geometry/kernelBounds';
+import { createBoundsReader } from '@core/geometry/kernelBounds';
+import type { GeometryKernel } from '@core/geometry/kernel';
 import type { CadDocument, Entity, Vec3 } from '@core/model/types';
 import { build } from '../helpers/addEntity';
 import { fakeKernel } from '../helpers/fakeKernel';
@@ -46,13 +47,67 @@ function scene(boxes: readonly (readonly [number, number, number])[]): CadDocume
 
 const posX = (doc: CadDocument, id: string): number => (doc.entities[id]!.position as Vec3)[0];
 
-describe('exactEntityBoundsInDoc', () => {
-  it('follows the kernel box when there is one and the mesh / analytic box otherwise', () => {
+/** A kernel that refuses (null evaluate) every recipe of the entities in `refused` and answers TIGHT for the rest. */
+function refusing(...refused: string[]): GeometryKernel {
+  const base = fakeKernel({ shapeBounds: TIGHT });
+  const evaluate = base.evaluate.bind(base);
+  base.evaluate = (recipe) => (recipe.op === 'solid' && refused.includes(recipe.entity.id) ? null : evaluate(recipe));
+  return base;
+}
+
+function twoRings(): CadDocument {
+  const doc = scene([[3000, 0, 0]]);
+  const ring = doc.entities['ring']!;
+  return {
+    ...doc,
+    entities: { ...doc.entities, ring2: { ...ring, id: 'ring2', position: [0, 5000, 0] } as Entity },
+    order: [...doc.order, 'ring2'],
+  };
+}
+
+describe('createBoundsReader', () => {
+  it('follows the kernel box with source exact, and the mesh box with source conservative without a kernel', () => {
     const doc = scene([]);
     const ring = doc.entities['ring']!;
-    expect(exactEntityBoundsInDoc(doc, ring, kernel)).toEqual(TIGHT);
-    expect(exactEntityBoundsInDoc(doc, ring, null)).toEqual(entityBoundsInDoc(doc, ring));
+    expect(createBoundsReader(doc, kernel).read(ring)).toEqual({ bounds: TIGHT, source: 'exact' });
+    const meshed = createBoundsReader(doc, null);
+    expect(meshed.read(ring)).toEqual({ bounds: entityBoundsInDoc(doc, ring), source: 'conservative' });
+    expect(meshed.fallbackIds()).toEqual([]);
     expect(entityBoundsInDoc(doc, ring).max[0]).not.toBe(TIGHT.max[0]);
+  });
+
+  it('a closed-form box reads exact without the kernel', () => {
+    const doc = scene([[3000, 0, 0]]);
+    expect(createBoundsReader(doc, null).read(doc.entities['b0']!).source).toBe('exact');
+  });
+
+  it('a kernel refusal falls back to the mesh box, is named, and trips the breaker for the rest of the run', () => {
+    const doc = twoRings();
+    const reader = createBoundsReader(doc, refusing('ring'));
+    expect(reader.read(doc.entities['ring']!).source).toBe('conservative');
+    expect(reader.read(doc.entities['ring2']!).source).toBe('conservative');
+    expect(reader.fallbackIds()).toEqual(['ring', 'ring2']);
+  });
+
+  it('an instance is the merge of the exact boxes of its expanded children', () => {
+    const doc = scene([]);
+    const ring = doc.entities['ring']!;
+    const made = execute({ ...doc, entities: {}, order: [] }, 'create_component', { name: 'C', entityIds: [] }, noKernel);
+    const componentId = Object.keys(made.document.components)[0] ?? 'missing';
+    const component = { id: componentId, name: 'C', entities: { ring }, order: ['ring'] };
+    const withComponent: CadDocument = { ...doc, components: { ...doc.components, [componentId]: component as never } };
+    const instance = {
+      ...doc.entities['ring']!,
+      id: 'inst',
+      kind: 'instance',
+      componentId,
+      position: [100, 0, 0],
+      rotation: [0, 0, 0],
+    } as unknown as Entity;
+    const reading = createBoundsReader(withComponent, kernel).read(instance);
+    expect(reading.source).toBe('exact');
+    expect(reading.bounds.max[0]).toBeCloseTo(TIGHT.max[0], 9);
+    expect(createBoundsReader(withComponent, null).read(instance).source).toBe('conservative');
   });
 });
 
@@ -125,5 +180,43 @@ describe('kernel-optional bounds consumers follow the exact box', () => {
       (execute(made.document, 'section_box_report', { id }, ctx).data as { crossing: string[] }).crossing;
     expect(classes(withKernel)).toEqual(['ring']);
     expect(classes(noKernel)).toEqual([]);
+  });
+
+  it('align: a kernel refusal on one part uses the mesh box for it, the exact box for the other, and names the fallback', () => {
+    const doc = twoRings();
+    const r = execute(
+      doc,
+      'align',
+      { targetIds: ['ring', 'ring2'], edge: 'max-x', referenceId: 'b0' },
+      { ...defaultContext(), kernel: refusing('ring2') },
+    );
+    expect(posX(r.document, 'ring')).toBeCloseTo(3001 - 1200, 9);
+    expect(posX(r.document, 'ring2')).not.toBeCloseTo(3001 - 1200, 3);
+    expect(r.summary).toContain('ring2');
+    expect((r.data as { boundsFallback: string[] }).boundsFallback).toEqual(['ring2']);
+    expect(r.document.featureHistory.at(-1)?.params).toMatchObject({ boundsFallback: ['ring2'] });
+    const replayed = execute(doc, 'align', { targetIds: ['ring'], edge: 'max-x', referenceId: 'b0', boundsFallback: ['x'] }, withKernel);
+    expect(replayed.affected).toEqual(['ring']);
+    const clean = execute(doc, 'align', { targetIds: ['ring'], edge: 'max-x', referenceId: 'b0' }, withKernel);
+    expect(clean.document.featureHistory.at(-1)?.params).not.toHaveProperty('boundsFallback');
+    expect(clean.data).toBeUndefined();
+  });
+
+  it('find_entities: no spatial filter skips the kernel and its provenance; a mesh-box overlap passes without evaluating', () => {
+    const doc = scene([]);
+    const probe = fakeKernel({ shapeBounds: TIGHT });
+    const plain = execute(doc, 'find_entities', { kind: 'revolution' }, { ...defaultContext(), kernel: probe });
+    expect(plain.provenance).toEqual({ kernel: 'none', exactRequested: false });
+    const unrotated = { ...doc.entities['ring']!, rotation: [0, 0, 0] } as Entity;
+    const flat: CadDocument = { ...doc, entities: { ...doc.entities, ring: unrotated } };
+    const hit = execute(
+      flat,
+      'find_entities',
+      { overlapsBBox: [[0, 0, 0] as Vec3, [900, 900, 50] as Vec3] as [Vec3, Vec3] },
+      { ...defaultContext(), kernel: probe },
+    );
+    expect((hit.data as { matches: { id: string }[] }).matches.map((m) => m.id)).toContain('ring');
+    expect(probe.calls.filter((call) => call.op === 'evaluate')).toHaveLength(0);
+    expect(hit.provenance).toBeDefined();
   });
 });

@@ -25,6 +25,10 @@ export class LruCache<V> {
     }
   }
 
+  clear(): void {
+    this.entries.clear();
+  }
+
   /** Raises the capacity to `minimum` when it is lower (never shrinks, so nothing is evicted). */
   ensureCapacity(minimum: number): void {
     if (minimum > this.capacity) this.capacity = minimum;

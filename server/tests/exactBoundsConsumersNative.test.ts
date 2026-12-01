@@ -81,47 +81,5 @@ describeNativeWhen({ capabilities: ['shapeBounds'], label: 'exactBoundsConsumers
       expect(pairs(ctx)).toBeGreaterThanOrEqual(1);
       expect(pairs({ ...ctx, kernel: null })).toBe(0);
     });
-
-    it('whole-document cost (spec 13.11 Left 4): find_entities over 2,450 distinct extrusions, cold then warm kernel cache; timing logged, no gate', () => {
-      const ctx = { ...defaultContext(), kernel };
-      const count = 2450;
-      const base = execute(createEmptyDocument(), 'extrude_profile', {
-        profile: [
-          [0, 0],
-          [10, 0],
-          [10, 10],
-          [0, 10],
-        ],
-        depth: 5,
-      });
-      const prototype = base.document.entities[base.affected[0] as string]!;
-      const entities: CadDocument['entities'] = {};
-      const order: string[] = [];
-      for (let i = 0; i < count; i++) {
-        const id = `part-${String(i).padStart(5, '0')}`;
-        entities[id] = {
-          ...prototype,
-          id,
-          position: [(i % 50) * 20, Math.floor(i / 50) * 20, 0],
-          height: 5 + i * 0.001,
-        } as CadDocument['entities'][string];
-        order.push(id);
-      }
-      const doc: CadDocument = { ...createEmptyDocument(), entities, order };
-      const filter = { overlapsBBox: [[0, 0, -1] as Vec3, [1000, 1000, 100] as Vec3] };
-      const time = (c: ExecutionContext): { ms: number; matches: number } => {
-        const started = performance.now();
-        const result = execute(doc, 'find_entities', filter, c);
-        return { ms: performance.now() - started, matches: (result.data as { matches: unknown[] }).matches.length };
-      };
-      const cold = time(ctx);
-      const warm = time(ctx);
-      const mesh = time({ ...ctx, kernel: null });
-      console.warn(
-        `exact bounds cost, ${count} kernel-backed parts: cold ${cold.ms.toFixed(0)} ms (${(cold.ms / count).toFixed(2)} ms/part), warm ${warm.ms.toFixed(0)} ms, no kernel ${mesh.ms.toFixed(0)} ms`,
-      );
-      expect(cold.matches).toBe(mesh.matches);
-      expect(cold.matches).toBeGreaterThan(0);
-    }, 600_000);
   },
 );

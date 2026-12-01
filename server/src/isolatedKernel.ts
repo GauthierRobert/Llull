@@ -7,6 +7,7 @@
 import { MessageChannel, Worker, receiveMessageOnPort, type MessagePort } from 'node:worker_threads';
 import { debugWarn } from './debugLog';
 import type { DeformLaw, DeformRegion } from '@core/model/deform';
+import type { Vec3 } from '@core/model/types';
 import type { GeometryKernel, ShapeAnalysis, ShapeDistance, ShapeHandle, StepOccurrence } from '@core/geometry/kernel';
 import type {
   BlendReport,
@@ -19,7 +20,9 @@ import type {
 import type { ExchangeWriteRequest, ImportExchangeResult } from '@core/geometry/kernelExchange';
 import type { MeshToBrepResult } from '@core/geometry/kernelMeshBrep';
 import { errorMessage } from '@lib/errorMessage';
-import { handleOf, keyOnlyHandle, SHAPE_NOT_CACHED } from '@core/geometry/shapeKernel';
+import { handleKey, handleOf, keyOnlyHandle, SHAPE_NOT_CACHED } from '@core/geometry/shapeKernel';
+import { recipeKey } from '@core/geometry/shapeRecipe';
+import { LruCache } from '@lib/lruCache';
 import { unsupportedOp } from '@core/geometry/operandRecipe';
 import type { FaceQueryPort } from '@core/geometry/kernelPorts';
 import { STATUS_DIED, STATUS_READY, STATUS_REPLY, type KernelOperation, type KernelReply, type TestHook } from './kernelWorkerProtocol';
@@ -54,6 +57,9 @@ const timeoutRefusal = (op: string, ms: number, exchange: boolean): string =>
  * Worker bootstrap: hooks death into the shared status word before loading the entry, so even a failed load wakes the server.
  * @invariant exit always writes STATUS_DIED + notifies; the server only clears status via compareExchange
  */
+/** Entries kept per memo (evaluated recipe keys, tight boxes), the capacity of the in-process wrapper's box memo. */
+const MEMO_CAPACITY = 4096;
+
 const BOOTSTRAP = `
 const { workerData } = require('node:worker_threads');
 const status = new Int32Array(workerData.statusBuffer);
@@ -147,8 +153,13 @@ export function createIsolatedKernel(options: IsolatedKernelOptions): IsolatedKe
   /** Every document blob the host loaded, kept to re-send to a worker that was recycled or restarted. */
   const blobs = new Map<string, string>();
   let describedAs: KernelInfo | null = null;
+  /** Recipe keys the worker evaluated successfully and their tight boxes: a repeated whole-document bounds query is one local lookup per part (a refusal is not kept). */
+  const evaluated = new LruCache<true>(MEMO_CAPACITY);
+  const boundsMemo = new LruCache<{ readonly min: Vec3; readonly max: Vec3 }>(MEMO_CAPACITY);
 
   const kill = (): void => {
+    evaluated.clear();
+    boundsMemo.clear();
     if (live === null) return;
     live.port.close();
     void live.worker.terminate();
@@ -350,7 +361,11 @@ export function createIsolatedKernel(options: IsolatedKernelOptions): IsolatedKe
         lastError = 'this kernel build cannot evaluate the deformation law or region';
         return null;
       }
-      return call('evaluate', [recipe]) === null ? null : handleOf(recipe);
+      const key = recipeKey(recipe);
+      if (evaluated.has(key)) return handleOf(recipe);
+      if (call('evaluate', [recipe]) === null) return null;
+      evaluated.set(key, true);
+      return handleOf(recipe);
     },
     get honoursTessellationOptions(): boolean {
       return info().capabilities.includes('tessellateOptions');
@@ -363,7 +378,14 @@ export function createIsolatedKernel(options: IsolatedKernelOptions): IsolatedKe
     writeExchange,
     importExchange: (format, text, options) => call('importExchange', [format, text, options]) as ImportExchangeResult | null,
     analyze: (shape) => shapeCall('analyze', [shape], false) as ShapeAnalysis | null,
-    shapeBounds: (shape) => shapeCall('shapeBounds', [shape], false) as ReturnType<NonNullable<GeometryKernel['shapeBounds']>>,
+    shapeBounds: (shape) => {
+      const key = handleKey(shape);
+      const kept = boundsMemo.get(key);
+      if (kept !== undefined) return kept;
+      const box = shapeCall('shapeBounds', [shape], false) as ReturnType<NonNullable<GeometryKernel['shapeBounds']>>;
+      if (box !== null) boundsMemo.set(key, box);
+      return box;
+    },
     massProperties: (shape) => shapeCall('massProperties', [shape], false) as ExactMassProperties | null,
     distance: (a, b, maxDistance) => shapeCall('distance', [a, b], false, [maxDistance]) as ShapeDistance | null,
     loadBlob: (sha256, brep) => void blobs.set(sha256, brep),

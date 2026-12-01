@@ -664,35 +664,54 @@ The prototype (a571923f) was cherry-picked onto the M1a / M5 tree (one spec conf
 
 #### 13.11a As built (exact bounds for every correctness consumer, 2026-12-01)
 
-`exactEntityBoundsInDoc(doc, e, kernel)` (`geometry/kernelBounds.ts`) = `kernelEntityBounds` (the kernel's tight box of the placed shape) else
-`entityBoundsInDoc` (mesh / analytic, no kernel, no exact shape or a refusal). Each changed consumer is `kernelOptional` and tagged
-`@invariant kernel-optional`. Inventory of the consumers of `entityBoundsInDoc` (class a = a chord error or a loose rotated-corner estimate can change a
-result; class b = presentation, mesh bounds are fine):
+`createBoundsReader(doc, kernel)` (`geometry/kernelBounds.ts`) reads the world box of an entity for a correctness-relevant consumer: the kernel's tight
+box of a kernel-backed entity (`kernelEntityBounds`), the merge of the exact boxes of an instance's expanded children (`expandInstance`, the walk of
+`find_contacts`, nested up to 8 levels), else `entityBoundsInDoc` (mesh / analytic, short of a curved surface by its chord error). Each reading carries
+`source: 'exact' | 'conservative'` (as `measure_bounding_box`). **Fallback is per entity and named:** a kernel-backed entity the kernel refuses or times out
+on is measured on its mesh box and listed in `fallbackIds()`; the first such failure trips a per-run circuit breaker (the rest of the run uses mesh boxes,
+so a sick kernel costs one timeout, not one per part). `withBoundsFallback` (`commands/boundsFallback.ts`) puts the ids in the summary (once) and in
+`data.boundsFallback`, and a mutating command (`align`, `distribute`, `stack_on`; `annotations.metadataKeys` so replay accepts the key) also records them
+in its step (`recordExtras.boundsFallback`) so a regeneration that measured differently is detectable. Without a kernel nothing is a fallback (provenance
+already says so). Provenance of these results is the kernel's (`occt-native`) and does not say that individual parts fell back: `data.boundsFallback` does.
+Each changed consumer is `kernelOptional`, tagged `@invariant kernel-optional`, and has the sentence "uses the exact kernel's tight box of curved /
+kernel-backed solids when available, else the tessellated box (short by the chord error)" in its description.
 
-| Consumer                                                                                                                                                 | Class                                                                                               | Now                                                                                     |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| `align`, `distribute`, `stack_on` (`edit/place.ts`)                                                                                                      | a: the placement is the bound                                                                       | exact                                                                                   |
-| `find_contacts` broad-phase boxes (`inspect/contacts.ts`)                                                                                                | a: gap / pair set                                                                                   | exact                                                                                   |
-| `find_entities` bbox / nearPoint / overlaps / touching filters (`inspect/query.ts`)                                                                      | a: membership                                                                                       | exact                                                                                   |
-| `section_box_report` (`review/sectionBoxes.ts`)                                                                                                          | a: inside / crossing / outside                                                                      | exact                                                                                   |
-| `measure_bounding_box`, `frameOf`                                                                                                                        | a                                                                                                   | exact (M5)                                                                              |
-| `check_assembly` part boxes                                                                                                                              | a                                                                                                   | already the kernel's lump boxes (`withExactBounds`)                                     |
-| `mass_properties` / `gvp` / precision warning bbox                                                                                                       | a                                                                                                   | already `resolved.bounds` (exact mass integration), mesh only as the no-kernel fallback |
-| `transform` pivot `center`, `check_model` centre, `measure_distance` / angle entity centres, `measurementReading`                                        | b: a centre moves by at most the chord error, no pass / fail depends on it                          | mesh                                                                                    |
-| `clashFraming`, `renderPlan`, `viewVisibility`, `scene` summary, UI `fitBounds` / `entityFocus` / `findingLocations` / overlays                          | b: framing, culling, display                                                                        | mesh                                                                                    |
-| domain plugins (`cae` target / mesh request / stack and pin geometry, `aero` flow surface and case, `dynamics` simulation model, `aec` piping obstacles) | b/a mixed: margins and search volumes (sized with a margin of several chord errors), not tolerances | mesh, not changed: widen per domain when a gate needs it                                |
+Inventory of the consumers of `entityBoundsInDoc` (class a = a chord error or a loose rotated-corner estimate can change a result; class b = presentation
+or a margin):
 
-- **Tests.** `tests/unit/exactBoundsConsumers.test.ts` (a fake kernel whose exact box differs from the analytic one; each consumer follows it, the
-  no-kernel path keeps the analytic box, failure paths no-op), `server/tests/exactBoundsConsumersNative.test.ts` (the real sidecar on a cylinder
-  union: the tessellated box is short of r = 50; `align`, `find_entities`, `find_contacts` follow the exact box).
-- **Whole-document cost (measured, real sidecar, this container, release kernel).** `find_entities` with a bbox filter over 2,450 distinct kernel-backed
-  extrusions (no 2,450-part assembly fixture exists, so a synthetic one: distinct recipes, so every box is a cold evaluate + `shapeBounds`): cold
-  2.3 s (0.93 ms per part), repeated 1.9 s, no kernel 18 ms. The in-process wrapper memoizes boxes per recipe key (above), but the native host
-  (`IsolatedKernel`) does not: every query pays one `evaluate` and one `shapeBounds` round trip per kernel-backed part (about 0.8 ms warm). A
-  query over 2,450 parts therefore costs about 2 s on this machine. Boxes, cylinders and spheres, meshes without a B-rep and instances (the bulk of an
-  assembly of catalog parts) skip the kernel. Machine-dependent; re-measure on the reference workstation.
-- **Left.** A host-side memo of `shapeBounds` / `evaluate` in `IsolatedKernel` (would bring a repeated whole-document query to about 0). Domain
-  plugin consumers above. FreeCAD export and `coupling: 'vertices'` as before.
+| Consumer | Class | Now |
+| --- | --- | --- |
+| `align`, `distribute`, `stack_on` (`edit/place.ts`) | a: the placement is the bound | exact (reader) |
+| `find_contacts` broad-phase boxes (`inspect/contacts.ts`) | a: gap / pair set | exact (reader) |
+| `find_entities` bbox / nearPoint / overlaps / touching filters (`inspect/query.ts`) | a: membership | exact (reader); an unrotated kernel-backed box that already overlaps passes without the kernel |
+| `section_box_report` (`review/sectionBoxes.ts`) | a: inside / crossing / outside | exact (reader) |
+| instances in all of the above | a | merge of the exact boxes of the expanded children |
+| `measure_bounding_box`, `frameOf` | a | exact (M5) |
+| `check_assembly` part boxes | a | already the kernel's lump boxes (`withExactBounds`) |
+| `mass_properties` / `gvp` / precision warning bbox | a | already `resolved.bounds` (exact mass integration), mesh only as the no-kernel fallback |
+| `transform` pivot `center` | b | mesh, deliberately: a pivot that depended on the kernel would make a replay without it place the part differently (replay stability); the shift is at most the chord error |
+| `check_model` centre, `measure_distance` / angle entity centres, `measurementReading` | b: a centre moves by at most the chord error, no pass / fail depends on it | mesh |
+| `clashFraming`, `renderPlan`, `viewVisibility`, `scene` summary, UI `fitBounds` / `entityFocus` / `findingLocations` / overlays | b: framing, culling, label placement, display | mesh |
+| `render/labels.ts` (label key points, `entityBounds`), `closedFormVolume.ts` (`entityBounds` for a revolution profile crossing its axis) | b: label anchor; a volume flagged as a bounding-box `approximation` in its own result | mesh |
+| `cae` `pretensionRules.ts` (which side of the bolt section a part lies on) | a, kept on mesh: it is a pass / refusal on the side of the section plane, but it runs inside the FEA set-up where a kernel result would make the same deck differ with and without a kernel; the parts it separates are far apart relative to a chord error. Revisit with the CAE contact work | mesh |
+| other domain plugins (`cae` target / mesh request / stack and pin geometry, `aero` flow surface and case, `dynamics` simulation model, `aec` piping obstacles) | b: margins and search volumes (sized with a margin of several chord errors), not tolerances | mesh |
+
+- **Tests.** `tests/unit/exactBoundsConsumers.test.ts` (a fake kernel whose exact box differs from the analytic one: each consumer follows it; the no-kernel
+  path keeps the analytic box with `source: 'conservative'`; a refusal on one part: mesh box for it, exact for the other, named in summary, `data` and the
+  recorded step, replay accepts the key; the circuit breaker; an instance merges its children; `find_entities` without a spatial filter does not consult
+  the kernel and carries `provenance.kernel: 'none'`),
+  `server/tests/exactBoundsConsumersNative.test.ts` (the real sidecar on a cylinder union: the tessellated box is short of r = 50; `align`, `find_entities`,
+  `find_contacts` follow the exact box).
+- **Whole-document cost (measured, real sidecar, this container, release kernel).** No 2,450-part assembly fixture exists; the PERF1 scenario
+  `document.query.find_entities_bbox2450` (`server/tests/perf/assembly.gate.ts`) builds 2,450 distinct extrusions (distinct recipes: every box a cold
+  `evaluate` + `shapeBounds`) and runs `find_entities` with `nearPoint` (which needs every exact box). Before the host memo: 1.9 s repeated (about 0.8 ms
+  per part, two sidecar round trips each; `IsolatedKernel` blocks the backend synchronously while it runs). Now: cold 3.5 s the first time in a process
+  (includes the worker start; about 0.9 ms per part otherwise), repeated 3 to 10 ms (budget 200 ms). `IsolatedKernel` memoizes `evaluate` successes and
+  `shapeBounds` per recipe key (LRU 4096 each; a refusal is not kept; cleared with the worker on restart, kill and dispose). The overlap-type filters of
+  `find_entities` skip the kernel when the unrotated mesh box of a non-instance already overlaps (that box lies inside the exact one). Boxes, cylinders,
+  spheres and meshes without a B-rep never reach the kernel. Machine-dependent; re-measure on the reference workstation.
+- **Left.** Domain plugin consumers above (widen per domain when a gate needs it); a cold whole-document query on a very large kernel-backed assembly is
+  still linear in the part count (one round trip each). FreeCAD export and `coupling: 'vertices'` as before.
 
 ### 13.12 As built (M2 renderer leftovers) (2026-11-22)
 

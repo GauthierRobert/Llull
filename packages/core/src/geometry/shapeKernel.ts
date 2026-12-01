@@ -134,6 +134,9 @@ export function keyOnlyHandle(handle: ShapeHandle): ShapeHandle {
   return toHandle({ key: bodyOf(handle).key });
 }
 
+/** The recipe key a handle stands for (the cache key of kernel proxies). */
+export const handleKey = (handle: ShapeHandle): string => bodyOf(handle).key;
+
 /** A full handle for `recipe` (proxies rebuild it locally from a key-only reply). */
 export function handleOf(recipe: ShapeRecipe): ShapeHandle {
   return toHandle({ key: recipeKey(recipe), recipe });
