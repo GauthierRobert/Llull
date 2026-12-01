@@ -31,6 +31,12 @@ impl Amg {
         Ok(Amg { hierarchy, free_dofs: pattern.free_dofs.clone() })
     }
 
+    /// Re-assembles `op` (at its current scales) and re-derives the coarse operators over the aggregates and prolongators of the first build
+    /// ([`Hierarchy::refresh`]); an error means the caller must build a new [`Amg`].
+    pub fn refresh(&mut self, op: &MeshOperator, pattern: &FinePattern) -> Result<(), String> {
+        self.hierarchy.refresh(pattern.assemble(op))
+    }
+
     /// DOFs per level, finest first (the coarse direct level excluded).
     pub fn level_sizes(&self) -> Vec<usize> {
         self.hierarchy.level_sizes()

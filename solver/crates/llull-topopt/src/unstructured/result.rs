@@ -1,7 +1,7 @@
 //! `result.json` of a mesh job.
 
 use crate::job::{
-    ConstraintInfo, FileInfo, FilterName, HistoryEntry, ObjectiveInfo, OptimizerName, ProjectionInfo, SettingsSpec, SolverInfo,
+    AxisName, ConstraintInfo, FileInfo, FilterName, HistoryEntry, ObjectiveInfo, OptimizerName, ProjectionInfo, SettingsSpec, SolverInfo,
     WarningEntry,
 };
 use serde::Serialize;
@@ -32,6 +32,32 @@ pub(super) struct FilterInfo {
     pub(super) clipped: usize,
 }
 
+/// The manufacturing constraints in force and what they did to the design variables.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct ManufacturingInfo {
+    /// Mirror planes, sorted and without duplicates.
+    pub(super) symmetry: Vec<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) extrusion: Option<AxisName>,
+    /// Orbits / columns of at least two design elements (one variable each).
+    pub(super) groups: usize,
+    /// Design elements inside those groups.
+    pub(super) grouped_elements: usize,
+}
+
+/// What the AMG hierarchy did in this run (all zero with Jacobi).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct AmgInfo {
+    /// Full builds (aggregation, prolongator smoothing, Galerkin products).
+    pub(super) builds: usize,
+    /// Galerkin-only refreshes of the kept hierarchy.
+    pub(super) refreshes: usize,
+    /// Refreshes that errored and fell back to a full build.
+    pub(super) refresh_failures: usize,
+}
+
 /// `result.json` of a mesh job.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -57,6 +83,8 @@ pub(super) struct MeshResultFile {
     pub(super) solver: SolverInfo,
     pub(super) mesh: MeshInfo,
     pub(super) filter: FilterInfo,
+    pub(super) manufacturing: ManufacturingInfo,
+    pub(super) amg: AmgInfo,
     pub(super) settings: SettingsSpec,
     pub(super) x: FileInfo,
     pub(super) x_phys: FileInfo,

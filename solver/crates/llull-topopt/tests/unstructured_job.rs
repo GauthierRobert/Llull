@@ -8,7 +8,7 @@ use llull_topopt::unstructured::simp::optimise as optimise_mesh;
 use llull_topopt::unstructured::{ElementType, MeshDiscretization, MeshProblem, Role};
 use serde_json::{json, Value};
 use std::path::Path;
-use support::{face_cantilever, folder, write_job};
+use support::{checkpoint_equals_whole, face_cantilever, folder, write_job};
 
 fn run_api(problem: &MeshProblem, settings: &Settings) -> Outcome {
     let mut disc =
@@ -86,57 +86,25 @@ fn two_job_runs_write_identical_bytes() {
     assert_eq!(r["x"]["length"], 6 * 3 * 2 * 6);
 }
 
-/// Runs `settings` whole, then as a `deadlineS: 0` checkpoint after the first iteration plus a resume from its files: the outputs agree byte for byte.
-fn checkpoint_equals_whole(name: &str, kind: ElementType, settings: Value, total: usize) {
-    let problem = face_cantilever([5, 3, 1], 1.0, kind, 0.4);
-    let mut whole = settings.clone();
-    whole["maxIterations"] = json!(total);
-    let full = folder(&format!("{name}-full"));
-    job(&full, &problem, whole.clone()).unwrap();
-    let part = folder(&format!("{name}-part"));
-    let mut first = whole;
-    first["deadlineS"] = json!(0);
-    job(&part, &problem, first).unwrap();
-    let checkpoint = result(&part);
-    assert_eq!(checkpoint["status"], "checkpoint", "{checkpoint}");
-    assert_eq!(checkpoint["iterations"], 1);
-    assert!(checkpoint["warnings"].as_array().unwrap().iter().any(|w| w["code"] == "TOP_DEADLINE"), "{checkpoint}");
-    for (from, to) in [("design.f64", "start.f64"), ("displacements.f64", "start_u.f64"), ("state.json", "start_state.json")] {
-        std::fs::copy(part.join(from), part.join(to)).unwrap();
-    }
-    let mut rest = settings;
-    rest["maxIterations"] = json!(total - 1);
-    rest["startIteration"] = json!(1);
-    let mut resumed = write_job(&part, &problem, rest);
-    resumed["startDesign"] = json!("start.f64");
-    resumed["startDisplacements"] = json!("start_u.f64");
-    resumed["startState"] = json!("start_state.json");
-    std::fs::write(part.join("job.json"), resumed.to_string()).unwrap();
-    llull_topopt::job::run(&part, &mut Vec::new()).unwrap_or_else(|e| panic!("{}: {}", e.code, e.message));
-    assert_eq!(result(&part)["iterations"], total - 1);
-    let names = ["x.f32", "xPhys.f32", "design.f64", "displacements.f64"];
-    assert_eq!(files(&full, &names), files(&part, &names), "{name}");
-    let state = |dir: &Path| -> Value { serde_json::from_slice(&std::fs::read(dir.join("state.json")).unwrap()).unwrap() };
-    assert_eq!(state(&full)["iteration"], total);
-    assert_eq!(state(&part)["iteration"], total);
-    assert_eq!(state(&full)["projectionLevel"], state(&part)["projectionLevel"]);
-    for d in [full, part] {
-        let _ = std::fs::remove_dir_all(d);
-    }
+fn cantilever_resume(name: &str, kind: ElementType, settings: Value, total: usize, legs: usize) {
+    checkpoint_equals_whole(name, &face_cantilever([5, 3, 1], 1.0, kind, 0.4), json!({}), settings, total, legs);
 }
 
 #[test]
 fn a_resumed_oc_run_continues_bit_for_bit() {
     let settings = json!({ "filter": { "kind": "density", "radius": 1.5 }, "projection": { "beta": 4, "betaEvery": 3 } });
-    checkpoint_equals_whole("oc-resume", ElementType::C3D4, settings.clone(), 9);
-    checkpoint_equals_whole("oc-resume10", ElementType::C3D10, settings, 6);
+    cantilever_resume("oc-resume", ElementType::C3D4, settings.clone(), 9, 1);
+    // C3D10 has coarse levels: the kept AMG hierarchy is restored from the saved scales and refreshed, through one and several checkpoints
+    cantilever_resume("oc-resume10", ElementType::C3D10, settings.clone(), 6, 1);
+    cantilever_resume("oc-resume10-chain", ElementType::C3D10, settings, 8, 3);
 }
 
 #[test]
 fn a_resumed_mma_run_continues_bit_for_bit() {
     let settings =
         json!({ "optimizer": "mma", "filter": { "kind": "density", "radius": 1.5 }, "projection": { "beta": 4, "betaEvery": 4 } });
-    checkpoint_equals_whole("mma-resume", ElementType::C3D4, settings, 9);
+    cantilever_resume("mma-resume", ElementType::C3D4, settings.clone(), 9, 1);
+    cantilever_resume("mma-resume10", ElementType::C3D10, settings, 7, 2);
 }
 
 #[test]
@@ -257,8 +225,10 @@ fn unsupported_requests_are_refused() {
     assert_eq!((code.as_str(), message.contains("exceed the mesh cap of 10")), ("TOP_MESH_TOO_LARGE", true));
     let (_, message) = refusal(|_, json, _| json["mesh"]["elementType"] = json!("C3D8"));
     assert!(message.contains("C3D4 and C3D10 only"), "{message}");
-    let (_, message) = refusal(|_, json, _| json["settings"]["extrusion"] = json!("z"));
-    assert!(message.contains("TOP_MANUFACTURING_UNSUPPORTED"), "{message}");
+    let (code, message) = refusal(|_, json, _| json["symmetry"] = json!(["XY"]));
+    assert_eq!((code.as_str(), message.contains("symmetry plane XY")), ("TOP_SYMMETRY_UNPAIRED", true), "{message}");
+    let (_, message) = refusal(|_, json, _| json["symmetry"] = json!(["AB"]));
+    assert!(message.contains("unknown variant"), "{message}");
     let (_, message) = refusal(|_, json, _| json["fixed"] = json!([100_000]));
     assert!(message.contains("fixed DOF 100000"), "{message}");
     let (_, message) = refusal(|_, json, _| json["loadCases"] = json!([]));

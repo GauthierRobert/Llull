@@ -11,10 +11,12 @@
 pub mod amg;
 pub mod filter;
 pub mod gravity;
+pub mod groups;
 pub mod job;
 pub mod ke;
 pub mod operator;
 mod result;
+pub mod reuse;
 pub mod simp;
 mod spec;
 
@@ -24,8 +26,11 @@ use crate::simp::{Objective, TopError};
 use amg::pattern::FinePattern;
 use amg::{Amg, AmgSettings};
 use filter::MeshFilter;
+use groups::{DesignGroups, Manufacturing};
 use operator::MeshOperator;
 use rayon::prelude::*;
+use reuse::Reuse;
+pub use reuse::{AmgCheckpoint, AmgReuse};
 
 /// Largest DOF count of a mesh job (provisional, UNSTRUCTURED_SPEC §7; `dofCap` in the job overrides it).
 pub const TOP_MESH_DOF_CAP: usize = 500_000;
@@ -213,8 +218,20 @@ pub struct MeshDiscretization<'a> {
     amg_disabled: bool,
     /// The AMG fine pattern, built on the first AMG analysis (`Err` = declined for this run).
     pattern: Option<Result<FinePattern, String>>,
+    /// The hierarchy kept between analyses and its checkpoint bookkeeping ([`reuse`]).
+    reuse: Reuse,
+    groups: Option<DesignGroups>,
     warnings: Vec<String>,
     amg_setup_seconds: f64,
+}
+
+/// Centroid (mean of the four corner nodes) of every element.
+fn element_centroids(problem: &MeshProblem) -> Vec<[f64; 3]> {
+    problem
+        .connectivity
+        .par_chunks(problem.element_type.nodes())
+        .map(|conn| std::array::from_fn(|k| conn[..4].iter().map(|&n| problem.nodes[n as usize][k]).sum::<f64>() / 4.0))
+        .collect()
 }
 
 /// Solver warnings kept per run.
@@ -234,14 +251,9 @@ impl<'a> MeshDiscretization<'a> {
         max_iterations: usize,
     ) -> Result<MeshDiscretization<'a>, TopError> {
         problem.check()?;
-        let npe = problem.element_type.nodes();
         let dofs = 3 * problem.nodes.len();
         let operator = MeshOperator::new(problem.element_type, &problem.nodes, problem.connectivity.clone(), problem.nu, &problem.fixed)?;
-        let centroids: Vec<[f64; 3]> = problem
-            .connectivity
-            .par_chunks(npe)
-            .map(|conn| std::array::from_fn(|k| conn[..4].iter().map(|&n| problem.nodes[n as usize][k]).sum::<f64>() / 4.0))
-            .collect();
+        let centroids = element_centroids(problem);
         let member: Vec<bool> = problem.roles.iter().map(|r| r.in_domain()).collect();
         let weights: Vec<f64> = operator.volumes().iter().zip(&member).map(|(v, &m)| if m { *v } else { 0.0 }).collect();
         let wanted = filter::derived_cap(operator.volumes(), &member, radius);
@@ -282,9 +294,26 @@ impl<'a> MeshDiscretization<'a> {
             amg_settings: AmgSettings::default(),
             amg_disabled: false,
             pattern: None,
+            reuse: Reuse::new(AmgReuse::default()),
+            groups: None,
             warnings: Vec::new(),
             amg_setup_seconds: 0.0,
         })
+    }
+
+    /// Applies the manufacturing constraints (symmetry planes, extrusion axis): pairs the mirrored elements / bins the columns and makes
+    /// every orbit / column one design variable ([`groups`]). A mesh that is not mirror-symmetric, or a column that mixes keep-in and
+    /// keep-out elements, is refused with its code.
+    pub fn with_manufacturing(mut self, manufacturing: &Manufacturing) -> Result<Self, TopError> {
+        if !manufacturing.is_empty() {
+            self.groups = groups::build_groups(self.problem, &element_centroids(self.problem), manufacturing)?;
+        }
+        Ok(self)
+    }
+
+    /// Symmetry orbits / extrusion columns of at least two free elements, when any.
+    pub fn design_groups(&self) -> Option<&DesignGroups> {
+        self.groups.as_ref()
     }
 
     /// Selects the preconditioner of the PCG solves (default Jacobi).
@@ -333,15 +362,42 @@ impl<'a> MeshDiscretization<'a> {
         }
     }
 
-    /// The AMG preconditioner of the current scales, or `None` (Jacobi requested, or a setup that failed and was reported).
-    fn build_amg(&mut self) -> Option<Amg> {
+    /// Keeps (`enabled`) or drops the AMG hierarchy between analyses and sets the staleness factor (default: reuse, factor 2).
+    pub fn with_amg_reuse(mut self, reuse: AmgReuse) -> Self {
+        self.reuse.policy = reuse;
+        self
+    }
+
+    /// Continues the hierarchy bookkeeping of a checkpoint (see [`AmgCheckpoint`]); with reuse off it is ignored.
+    pub fn with_amg_checkpoint(mut self, checkpoint: AmgCheckpoint) -> Self {
+        self.amg_disabled = checkpoint.disabled;
+        self.reuse.resume_from(checkpoint);
+        self
+    }
+
+    /// What a checkpoint written now carries of the hierarchy (the state before the last analysis); `None` without AMG reuse.
+    pub fn amg_checkpoint(&self) -> Option<AmgCheckpoint> {
+        if self.preconditioner != PreconditionerKind::Amg {
+            return None;
+        }
+        self.reuse.checkpoint().cloned()
+    }
+
+    /// Full AMG builds, Galerkin-only refreshes and refreshes that failed (and fell back to a build) so far.
+    pub fn amg_builds(&self) -> (usize, usize, usize) {
+        (self.reuse.builds, self.reuse.refreshes, self.reuse.refresh_failures)
+    }
+
+    /// The AMG preconditioner of the current scales ([`Reuse::prepare`]); `None` when Jacobi was requested or a setup failed (reported
+    /// once, the run then uses Jacobi). The caller hands it back through [`Reuse::keep`].
+    fn prepare_amg(&mut self, scales: &[f64]) -> Option<Amg> {
         if self.preconditioner != PreconditionerKind::Amg || self.amg_disabled {
             return None;
         }
         let started = std::time::Instant::now();
         let pattern = self.pattern.get_or_insert_with(|| FinePattern::new(&self.operator, &self.problem.nodes));
         let built = match pattern {
-            Ok(pattern) => Amg::new(&self.operator, pattern, self.amg_settings),
+            Ok(pattern) => self.reuse.prepare(&mut self.operator, pattern, self.amg_settings, scales, self.problem.load_cases.len()),
             Err(reason) => Err(reason.clone()),
         };
         self.amg_setup_seconds += started.elapsed().as_secs_f64();
@@ -356,16 +412,17 @@ impl<'a> MeshDiscretization<'a> {
     }
 
     /// One PCG solve from `u`: AMG when built, Jacobi otherwise and after an AMG solve that failed.
-    fn solve_case(&mut self, amg: Option<&Amg>, forces: &[f64], u: &mut Vec<f64>) -> Result<usize, TopError> {
+    fn solve_case(&mut self, amg: Option<&Amg>, forces: &[f64], u: &mut Vec<f64>) -> Result<(usize, f64), TopError> {
         let (tolerance, cap) = (self.tolerance, self.max_iterations);
-        let Some(amg) = amg else { return self.operator.solve(forces, u, tolerance, cap) };
+        let Some(amg) = amg else { return self.operator.solve(forces, u, tolerance, cap).map(|iterations| (iterations, 0.0)) };
         let start = u.clone();
-        match self.operator.solve_with(amg, forces, u, tolerance, cap) {
-            Ok(iterations) => Ok(iterations),
+        match self.operator.solve_measured(amg, forces, u, tolerance, cap) {
+            Ok(measured) => Ok(measured),
             Err(error) => {
+                self.reuse.mark_stale();
                 self.warn(format!("AMG PCG failed ({}); this solve used the Jacobi preconditioner", error.message));
                 *u = start;
-                self.operator.solve(forces, u, tolerance, cap)
+                self.operator.solve(forces, u, tolerance, cap).map(|iterations| (iterations, 0.0))
             }
         }
     }
@@ -390,7 +447,8 @@ impl Discretization for MeshDiscretization<'_> {
 
     fn analyse(&mut self, scales: &[f64], x_phys: &[f64]) -> Result<Analysis, TopError> {
         self.operator.set_scale(scales.to_vec());
-        let amg = self.build_amg();
+        self.reuse.record(self.amg_disabled);
+        let amg = self.prepare_amg(scales);
         let n = self.elements();
         let mut energy = vec![0.0; n];
         let has_gravity = self.problem.load_cases.iter().any(|case| case.gravity.is_some());
@@ -412,7 +470,11 @@ impl Discretization for MeshDiscretization<'_> {
                 }
                 None => &case.forces,
             };
-            self.pcg_iterations += self.solve_case(amg.as_ref(), forces, &mut u)?;
+            let (iterations, decades) = self.solve_case(amg.as_ref(), forces, &mut u)?;
+            self.pcg_iterations += iterations;
+            if amg.is_some() {
+                self.reuse.note(index, iterations, decades);
+            }
             let ce = self.operator.element_energies(&u);
             let scaled: Vec<f64> = ce.iter().zip(scales).map(|(c, s)| c * s).collect();
             let c = llull_gpu::reduce::sum(&scaled);
@@ -425,6 +487,7 @@ impl Discretization for MeshDiscretization<'_> {
             }
             self.warm[index] = u;
         }
+        self.reuse.keep(amg);
         Ok(Analysis { compliance: weighted, per_case, energy, gravity: gravity_energy })
     }
 
@@ -434,6 +497,10 @@ impl Discretization for MeshDiscretization<'_> {
 
     fn pcg_iterations(&self) -> usize {
         self.pcg_iterations
+    }
+
+    fn groups(&self) -> Option<&DesignGroups> {
+        self.groups.as_ref()
     }
 
     fn warnings(&self) -> Vec<String> {

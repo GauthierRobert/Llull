@@ -112,11 +112,19 @@ export function parseResult(text: string, version: string): ParsedResult | strin
   };
 }
 
+/** Native job refusals that keep their own TOP_* code (every other failure is TOP_SOLVER_FAILED). */
+const NATIVE_REFUSALS: ReadonlySet<string> = new Set([
+  'TOP_GRID_TOO_LARGE',
+  'TOP_MESH_TOO_LARGE',
+  'TOP_SYMMETRY_UNPAIRED',
+  'TOP_EXTRUSION_COLUMN_MIXED',
+]);
+
 /** Native failure -> the TOP_* code the agent sees (the job's own code is kept in `data.nativeCode`). */
 export function topCode(run: JobRun): string {
   if (run.code === 'NATIVE_TIMEOUT') return 'TOP_SOLVER_TIMEOUT';
   if (run.code === 'NATIVE_TOOL_MISSING') return 'TOP_TOOL_MISSING';
-  return run.code === 'TOP_GRID_TOO_LARGE' || run.code === 'TOP_MESH_TOO_LARGE' ? run.code : 'TOP_SOLVER_FAILED';
+  return run.code !== undefined && NATIVE_REFUSALS.has(run.code) ? run.code : 'TOP_SOLVER_FAILED';
 }
 
 export function missingTool(studyId: string): FeaToolResult {

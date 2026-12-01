@@ -5,12 +5,12 @@ mod support;
 
 use llull_topopt::discretization::Discretization;
 use llull_topopt::filter::FilterKind;
-use llull_topopt::simp::{Optimizer, Settings, Start};
+use llull_topopt::simp::{Optimizer, Outcome, Settings, Start};
 use llull_topopt::unstructured::amg::pattern::FinePattern;
 use llull_topopt::unstructured::amg::{Amg, AmgSettings};
 use llull_topopt::unstructured::operator::{Jacobi, MeshOperator, Preconditioner};
 use llull_topopt::unstructured::simp::optimise;
-use llull_topopt::unstructured::{ElementType, MeshDiscretization, MeshProblem, PreconditionerKind};
+use llull_topopt::unstructured::{AmgReuse, ElementType, MeshDiscretization, MeshProblem, PreconditionerKind};
 use serde_json::{json, Value};
 use std::time::Instant;
 use support::{face_cantilever, folder, write_job, TetMesh};
@@ -240,6 +240,129 @@ fn an_unknown_preconditioner_is_refused() {
     assert!(error.message.contains("preconditioner") || error.message.contains("ilu"), "{}", error.message);
 }
 
+// ---- U5: the hierarchy kept between the analyses of a run (UNSTRUCTURED_SPEC §15.3) ----
+
+fn loop_settings(iterations: usize) -> Settings {
+    Settings {
+        filter: FilterKind::Sensitivity,
+        radius: 1.5,
+        max_iterations: iterations,
+        optimizer: Optimizer::Oc,
+        change_tol: 0.0,
+        ..Settings::default()
+    }
+}
+
+/// Runs the OC loop with the given reuse policy; returns the outcome and the (full builds, refreshes) of the AMG.
+fn reuse_run(problem: &MeshProblem, settings: &Settings, reuse: AmgReuse) -> (Outcome, (usize, usize), f64) {
+    let mut disc = MeshDiscretization::new(problem, settings.radius, Vec::new(), settings.pcg_tolerance, settings.pcg_max_iterations)
+        .unwrap()
+        .with_preconditioner(PreconditionerKind::Amg)
+        .with_amg_reuse(reuse);
+    let outcome =
+        optimise(&mut disc, settings, (problem.e0, problem.volume_fraction, problem.objective), Start::default(), &mut |_| {}).unwrap();
+    let (full, refreshed, _) = disc.amg_builds();
+    let builds = (full, refreshed);
+    (outcome, builds, disc.amg_setup_seconds())
+}
+
+/// The loop with the kept hierarchy lands on the compliance of the loop that rebuilds it every analysis (7 digits), with one full build and
+/// a refresh per later analysis; the staleness factor 0 forces a full build every time.
+#[test]
+fn a_kept_hierarchy_gives_the_same_loop_as_a_rebuilt_one() {
+    for kind in [ElementType::C3D4, ElementType::C3D10] {
+        let cells = if kind == ElementType::C3D4 { [12, 4, 2] } else { [6, 2, 2] };
+        let problem = face_cantilever(cells, 1.0, kind, 0.4);
+        let settings = loop_settings(10);
+        let off = AmgReuse { enabled: false, stale_factor: 2.0 };
+        let (rebuilt, (builds, refreshes), _) = reuse_run(&problem, &settings, off);
+        assert_eq!((builds, refreshes), (11, 0), "{kind:?}: one build per analysis (10 iterations and the final one)");
+        let (kept, (builds, refreshes), _) = reuse_run(&problem, &settings, AmgReuse { enabled: true, stale_factor: f64::INFINITY });
+        assert_eq!((builds, refreshes), (1, 10), "{kind:?}");
+        assert!(
+            (kept.compliance - rebuilt.compliance).abs() <= 1e-7 * rebuilt.compliance,
+            "{kind:?}: {} {}",
+            kept.compliance,
+            rebuilt.compliance
+        );
+        for (a, b) in kept.history.iter().zip(&rebuilt.history) {
+            assert!((a.compliance - b.compliance).abs() <= 1e-7 * b.compliance, "{kind:?} it {}: {} {}", a.it, a.compliance, b.compliance);
+        }
+        let max_x = kept.x.iter().zip(&rebuilt.x).map(|(a, b)| (a - b).abs()).fold(0.0, f64::max);
+        assert!(max_x < 1e-6, "{kind:?}: design difference {max_x:e}");
+        let (_, (builds, refreshes), _) = reuse_run(&problem, &settings, AmgReuse { enabled: true, stale_factor: 0.0 });
+        assert_eq!(
+            (builds, refreshes),
+            (6, 5),
+            "{kind:?}: a staleness factor of 0 makes every refreshed analysis stale, so builds and refreshes alternate"
+        );
+    }
+}
+
+/// The default policy keeps the hierarchy while the iteration count stays within twice its best, and the whole run is bit-identical for any
+/// thread count.
+#[test]
+fn the_default_reuse_policy_is_deterministic_and_mostly_refreshes() {
+    let problem = face_cantilever([12, 4, 2], 1.0, ElementType::C3D4, 0.4);
+    let settings = loop_settings(12);
+    let signature = |threads: usize| {
+        let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().unwrap();
+        let (outcome, builds, _) = pool.install(|| reuse_run(&problem, &settings, AmgReuse::default()));
+        (outcome.x.iter().map(|v| v.to_bits()).collect::<Vec<_>>(), outcome.compliance.to_bits(), outcome.pcg_iterations, builds)
+    };
+    let reference = signature(1);
+    assert_eq!(signature(4), reference);
+    assert!(reference.3 .1 >= reference.3 .0, "builds {:?}", reference.3);
+}
+
+/// A refresh of an unchanged matrix reproduces the build bit for bit; after the stiffness changed it is a valid preconditioner of the new
+/// matrix (the same displacements as Jacobi) that costs more iterations than a fresh build only by a bounded factor.
+#[test]
+fn a_refreshed_hierarchy_preconditions_the_new_matrix() {
+    let problem = face_cantilever([12, 4, 3], 1.0, ElementType::C3D4, 0.5);
+    let mut op = operator(&problem);
+    let pattern = FinePattern::new(&op, &problem.nodes).unwrap();
+    op.set_scale(simp_scales(&problem));
+    let mut kept = Amg::new(&op, &pattern, AmgSettings::default()).unwrap();
+    let forces = &problem.load_cases[0].forces;
+    let solve = |op: &MeshOperator, amg: &Amg| {
+        let mut u = vec![0.0; forces.len()];
+        let it = op.solve_with(amg, forces, &mut u, 1e-10, 500).unwrap();
+        (it, u)
+    };
+    let (it_first, u_first) = solve(&op, &kept);
+    kept.refresh(&op, &pattern).unwrap();
+    let (it_again, u_again) = solve(&op, &kept);
+    assert_eq!(it_first, it_again);
+    assert_eq!(u_first.iter().map(|v| v.to_bits()).collect::<Vec<_>>(), u_again.iter().map(|v| v.to_bits()).collect::<Vec<_>>());
+    // another stiffness field: the same hierarchy shape, refreshed against built from scratch
+    let other: Vec<f64> = simp_scales(&problem).iter().enumerate().map(|(e, s)| if e % 5 == 0 { 1e-9 + 0.7 } else { *s }).collect();
+    op.set_scale(other);
+    kept.refresh(&op, &pattern).unwrap();
+    let fresh = Amg::new(&op, &pattern, AmgSettings::default()).unwrap();
+    assert_eq!(kept.level_sizes(), fresh.level_sizes());
+    let (it_kept, u_kept) = solve(&op, &kept);
+    let (it_fresh, u_fresh) = solve(&op, &fresh);
+    let scale = u_fresh.iter().fold(0.0f64, |m, v| m.max(v.abs()));
+    let worst = u_kept.iter().zip(&u_fresh).map(|(a, b)| (a - b).abs()).fold(0.0, f64::max) / scale;
+    assert!(worst < 1e-6, "{worst:e}");
+    assert!(it_kept <= 3 * it_fresh, "kept {it_kept} against fresh {it_fresh}");
+}
+
+/// A failed non-finite refresh is reported as an error, never a panic.
+#[test]
+fn a_refresh_over_a_non_finite_stiffness_is_an_error() {
+    let problem = face_cantilever([8, 3, 2], 1.0, ElementType::C3D4, 0.5);
+    let mut op = operator(&problem);
+    op.set_scale(vec![1.0; problem.elements()]);
+    let pattern = FinePattern::new(&op, &problem.nodes).unwrap();
+    let mut amg = Amg::new(&op, &pattern, AmgSettings::default()).unwrap();
+    let mut scales = vec![1.0; problem.elements()];
+    scales[3] = f64::NAN;
+    op.set_scale(scales);
+    assert!(amg.refresh(&op, &pattern).is_err());
+}
+
 // ---- benchmark tables (UNSTRUCTURED_SPEC §13); skipped unless LLULL_BENCH is set ----
 
 fn bench_enabled() -> bool {
@@ -319,6 +442,40 @@ fn loop_row(kind: ElementType, cells: [usize; 3], iterations: usize, preconditio
             outcome.compliance,
             outcome.warnings
         );
+    }
+}
+
+/// The setup share of a loop with the hierarchy rebuilt every analysis against kept (U5): `LLULL_BENCH=1`.
+#[test]
+fn bench_reuse_table() {
+    if !bench_enabled() {
+        return;
+    }
+    // AMG_ITS=80: long loops on small meshes (does the staleness test fire, how far does a kept hierarchy drift)
+    let plans = match std::env::var("AMG_ITS").ok().and_then(|v| v.parse::<usize>().ok()) {
+        Some(its) => vec![(ElementType::C3D4, [24, 8, 2], its), (ElementType::C3D10, [12, 4, 2], its)],
+        None => vec![(ElementType::C3D10, [24, 8, 2], 12), (ElementType::C3D10, [36, 12, 3], 12), (ElementType::C3D4, [48, 16, 4], 12)],
+    };
+    for (kind, cells, iterations) in plans {
+        let problem = face_cantilever(cells, 1.0, kind, 0.4);
+        let settings = loop_settings(iterations);
+        for (label, reuse) in [
+            ("rebuilt", AmgReuse { enabled: false, stale_factor: 2.0 }),
+            ("kept (factor 1.25)", AmgReuse { enabled: true, stale_factor: 1.25 }),
+            ("kept (factor 1.5)", AmgReuse { enabled: true, stale_factor: 1.5 }),
+            ("kept (factor 2)", AmgReuse::default()),
+            ("kept (never stale)", AmgReuse { enabled: true, stale_factor: f64::INFINITY }),
+        ] {
+            let t = Instant::now();
+            let (outcome, (builds, refreshes), setup) = reuse_run(&problem, &settings, reuse);
+            println!(
+                "REUSE {kind:?} {cells:?} dofs {} {label}: pcg {} it, {:.2}s total, setup {setup:.2}s, builds {builds} refreshes {refreshes}, c {:.9e}",
+                3 * problem.nodes.len(),
+                outcome.pcg_iterations,
+                t.elapsed().as_secs_f64(),
+                outcome.compliance
+            );
+        }
     }
 }
 

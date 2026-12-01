@@ -9,6 +9,7 @@ import type { FeMeshArtifact } from '@core/model/analysis';
 import { analysisInputHash, buildTopologyMeshJob, meshSummary } from '@cae/index';
 import { mbbModel } from './support';
 import { topologyErrors } from '@cae/topology/model';
+import { studyRules } from '@cae/topology/rules';
 import { contextOf, meshModel, meshStore, meshStudyModel, meshStudyOf } from './meshSupport';
 
 const create = (model: ReturnType<typeof meshModel>, extra: Record<string, unknown> = {}, ctx = contextOf(model.store)): CommandResult =>
@@ -136,11 +137,16 @@ describe('settings and regions of a mesh study', () => {
     expect(refused.summary).toContain('mesh-study');
   });
 
-  it('refuses symmetry and extrusion (TOP_MANUFACTURING_UNSUPPORTED) and accepts a minimum member size', () => {
+  it('accepts symmetry and extrusion (enforced natively) and a minimum member size', () => {
     for (const manufacturing of [{ symmetry: ['XY'] }, { symmetry: [], extrusion: { axis: 'z' } }]) {
-      const refused = execute(model.doc, 'set_topology_settings', { studyId: model.studyId, manufacturing }, ctx);
-      expect(refused.error?.code).toBe('TOP_MANUFACTURING_UNSUPPORTED');
-      expect(refused.document).toBe(model.doc);
+      const set = execute(model.doc, 'set_topology_settings', { studyId: model.studyId, manufacturing }, ctx);
+      expect(set.rejected, set.summary).not.toBe(true);
+      const study = meshStudyOf(set.document, model.analysisId, model.studyId);
+      expect(study.manufacturing.symmetry).toEqual(manufacturing.symmetry);
+      expect(study.manufacturing.extrusion?.axis).toBe(manufacturing.extrusion?.axis);
+      expect(studyRules(set.document, study).join(' ')).toContain(
+        manufacturing.extrusion === undefined ? 'mirrored-element pairing' : 'median element size',
+      );
     }
     const ok = execute(
       model.doc,
@@ -269,7 +275,7 @@ describe('persistence of the discretization', () => {
     expect(mutated((s) => void (s['discretization'] = { kind: 'mesh', meshHash: 'a', depthLayers: 0 }))[0]).toContain('depthLayers');
     expect(mutated((s) => void (s['discretization'] = 'mesh'))[0]).toContain('malformed');
     expect(mutated((s) => void (s['dimension'] = 2))[0]).toContain('mesh study is 3D');
-    expect(mutated((s) => void (s['manufacturing'] = { symmetry: ['XY'] }))[0]).toContain('TOP_MANUFACTURING_UNSUPPORTED');
+    expect(mutated((s) => void (s['manufacturing'] = { symmetry: ['XY'] }))).toEqual([]);
     expect(mutated((s) => void (s['discretization'] = { kind: 'voxel', voxel: -1 }))[0]).toContain('discretization.voxel');
     expect(mutated((s) => void (s['discretization'] = { kind: 'voxel', voxel: 2 }))).toEqual([]);
     expect(mutated((s) => void (s['result'] = { fieldHash: 'a', grid: { nx: 1 } }))[0]).toContain('result.grid');

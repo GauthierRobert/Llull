@@ -47,8 +47,8 @@ export const createTopologyStudy = defineCommand({
     'min_compliance (default) or min_volume under a compliance limit (optimizer mma). Every setting starts at a named default (see the summary; ' +
     'change them with set_topology_settings: optimizer, projection, manufacturing constraints). Refuses non-solids and grids above the voxel cap. ' +
     'An unstructured study (discretization { kind: "mesh" }) optimises one density per element of the analysis\'s current 05 tetrahedral mesh instead ' +
-    '(3D, C3D4 / C3D10; run fea_mesh first; TOP_MESH_MISSING / TOP_MESH_UNSUPPORTED / TOP_MESH_STALE; no symmetry, extrusion or displacement ' +
-    'constraints; gravity needs optimizer mma; give `discretization` instead of `voxel`). ' +
+    '(3D, C3D4 / C3D10; run fea_mesh first; TOP_MESH_MISSING / TOP_MESH_UNSUPPORTED / TOP_MESH_STALE; symmetry and extrusion are enforced ' +
+    'in the solve (see set_topology_settings); no displacement constraints; gravity needs optimizer mma; give `discretization` instead of `voxel`). ' +
     'Next: set_topology_regions to protect bosses and interfaces, then run the topology_solve transport (it stores the result with ' +
     'record_topology_result), then topology_report, suggest_rebuild, compare_to_topology and check_topology.',
   params: z.object({
@@ -352,11 +352,6 @@ function consistencyProblem(study: TopologyStudy, settings: TopologySettings, ma
       return problem(`projection.betaStart ${betaStart.value} must be in (0, beta]`);
     if (!(betaEvery.value >= 1)) return problem(`projection.betaEvery ${betaEvery.value} must be >= 1`);
   }
-  if (isMeshStudy(study) && (manufacturing.symmetry.length > 0 || manufacturing.extrusion !== undefined))
-    return problem(
-      'symmetry and extrusion are not available on a mesh study (they need mirrored-element pairing and column binning): use a voxel study',
-      'TOP_MANUFACTURING_UNSUPPORTED',
-    );
   if (manufacturing.extrusion !== undefined && study.plane !== undefined && PLANE_NORMAL[study.plane] === manufacturing.extrusion.axis)
     return problem(`extrusion axis ${manufacturing.extrusion.axis} is the normal of the ${study.plane} plane of this 2D study`);
   const minMember = manufacturing.minMemberSize;
@@ -395,8 +390,10 @@ export const setTopologySettings = defineCommand({
     '[1, 5], eminRatio (0, 1), move (0, 1], changeTol > 0, maxIterations 1..10000, filter radius > 0 in document length units, threshold and greyLimit ' +
     '(0, 1). filter.kind sensitivity is the classic top88 filter (default); density gives smoother boundaries and allows a Heaviside projection ' +
     '(projection: crisp 0/1 layouts; null removes it). optimizer oc (default) or mma (needed by min_volume and advised with gravity). ' +
-    'manufacturing: symmetry planes (mirrored derived geometry), extrusion (design uniform along a world axis; both refused on a mesh study with ' +
-    'TOP_MANUFACTURING_UNSUPPORTED), minMemberSize (raises the filter ' +
+    'manufacturing: symmetry planes (voxel study: mirrored derived geometry; mesh study: enforced in the solve, orbits of mirrored elements share ' +
+    'one design variable, planes through the centre of the design-domain box, TOP_SYMMETRY_UNPAIRED: llull meshes are generally not mirror-symmetric and an asymmetric load, support or region (protectLoadSupport keeps their elements) also refuses, so use a voxel study for symmetry), ' +
+    'extrusion (design uniform along a world axis; voxel: one variable per voxel column; mesh: approximate columns binned by element size, ' +
+    'TOP_EXTRUSION_COLUMN_MIXED when a column holds keep-in and keep-out elements), minMemberSize (raises the filter ' +
     'radius to half of it; at least 2 voxels, else TOP_MEMBER_SIZE_UNRESOLVED). protectLoadSupport false reproduces the Andreassen top88 benchmark. ' +
     'A recorded result becomes stale when a solver setting (anything but greyLimit) changes.',
   params: settingsParams,

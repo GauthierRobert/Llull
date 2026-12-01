@@ -5,7 +5,7 @@
  */
 
 import type { FeMeshArtifact, UnitSystem } from '@core/model/analysis';
-import type { TopologyMeshGridSummary } from '@core/model/topology';
+import type { SymmetryPlane, TopologyMeshGridSummary } from '@core/model/topology';
 import { displayOnlyMeshIds, displayOnlyMessage } from '@core/geometry/mesh/displayOnly';
 import { toMetres } from '@core/model/units';
 import type { CadDocument, Vec3 } from '@core/model/types';
@@ -55,6 +55,8 @@ export interface TopologyMeshJob {
   };
   /** Material density in the analysis unit system (same as `material.youngsModulus`'s), present when a load case has gravity. */
   readonly density?: number;
+  /** Symmetry planes (through the centre of the design-domain bounding box) and extrusion axis the native job enforces (mirrored-element pairing, column binning). */
+  readonly manufacturing: { readonly symmetry: readonly SymmetryPlane[]; readonly extrusion?: 'x' | 'y' | 'z' };
   readonly volumeFraction: number;
   readonly objective: { readonly kind: 'min_compliance' } | { readonly kind: 'min_volume'; readonly maxCompliance: number };
   readonly settings: {
@@ -191,7 +193,7 @@ const count = (mask: Uint8Array, value: number): number => mask.reduce((sum, fla
 /**
  * Builds the job of a mesh study from the document and its mesh artifact.
  * @failure mesh other than the analysis's current one -> TOP_MESH_STALE; a block that is not a C3D4 / C3D10 tetrahedron -> TOP_MESH_UNSUPPORTED;
- *   symmetry / extrusion -> TOP_MANUFACTURING_UNSUPPORTED; displacement constraints, a centrifugal / angular inertial load, gravity with OC or a material without density (a moment becomes a statically equivalent force couple), a part
+ *   displacement constraints, a centrifugal / angular inertial load, gravity with OC or a material without density (a moment becomes a statically equivalent force couple), a part
  *   of another material, unmapped constraints, no load -> a coded refusal (TOP_*), never a throw
  */
 export function buildTopologyMeshJob(doc: CadDocument, study: MeshStudy, mesh: FeMeshArtifact | null): TopologyMeshJobResult {
@@ -214,10 +216,6 @@ export function buildTopologyMeshJob(doc: CadDocument, study: MeshStudy, mesh: F
       `the study's mesh ${meshHash.slice(0, 12)} is not the current mesh of analysis '${analysisId}': re-create the study on the new mesh`,
       [study.id],
     );
-  if (study.manufacturing.symmetry.length > 0 || study.manufacturing.extrusion !== undefined)
-    return refuse('TOP_MANUFACTURING_UNSUPPORTED', 'symmetry and extrusion are not available on a mesh study: use a voxel study', [
-      study.id,
-    ]);
   if (
     study.objective.kind === 'min_volume' &&
     study.objective.displacementConstraints !== undefined &&
@@ -307,6 +305,10 @@ export function buildTopologyMeshJob(doc: CadDocument, study: MeshStudy, mesh: F
       unverifiedReasons: elastic.unverifiedReasons,
     },
     ...(density === null ? {} : { density }),
+    manufacturing: {
+      symmetry: [...new Set(study.manufacturing.symmetry)].sort(),
+      ...(study.manufacturing.extrusion === undefined ? {} : { extrusion: study.manufacturing.extrusion.axis }),
+    },
     volumeFraction: study.volumeFraction,
     objective:
       study.objective.kind === 'min_volume'

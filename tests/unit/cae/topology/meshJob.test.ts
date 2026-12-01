@@ -249,9 +249,21 @@ describe('buildTopologyMeshJob on a hand-edited study', () => {
     return built.ok ? 'ok' : built.code;
   };
 
+  it('carries symmetry planes (sorted, unique) and the extrusion axis to the native job', () => {
+    expect(jobOfStudy({ ...study, manufacturing: { symmetry: ['YZ', 'XY', 'XY'], extrusion: { axis: 'z' } } }).manufacturing).toEqual({
+      symmetry: ['XY', 'YZ'],
+      extrusion: 'z',
+    });
+    expect(jobOfStudy(study).manufacturing).toEqual({ symmetry: [] });
+  });
+
+  const jobOfStudy = (edited: typeof study): Extract<ReturnType<typeof buildTopologyMeshJob>, { ok: true }>['job'] => {
+    const built = buildTopologyMeshJob(model.doc, edited, model.mesh);
+    if (!built.ok) throw new Error(built.message);
+    return built.job;
+  };
+
   it('refuses what a mesh job cannot carry even when the file says so', () => {
-    expect(codeOf({ ...study, manufacturing: { symmetry: ['XY'] } })).toBe('TOP_MANUFACTURING_UNSUPPORTED');
-    expect(codeOf({ ...study, manufacturing: { symmetry: [], extrusion: { axis: 'z' } } })).toBe('TOP_MANUFACTURING_UNSUPPORTED');
     const withDisplacement = {
       ...study,
       objective: {

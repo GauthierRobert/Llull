@@ -71,6 +71,31 @@ impl TetMesh {
         self.connectivity.len() / self.kind.nodes()
     }
 
+    /// The mesh plus its mirror image about the plane `coordinate = at` of axis `axis` (C3D4 only; the nodes on the plane are shared, the
+    /// mirrored tetrahedra are re-oriented). The result is mirror-symmetric about that plane when `at` is the max of the input mesh.
+    pub fn mirrored(&self, axis: usize, at: f64) -> TetMesh {
+        assert_eq!(self.kind, ElementType::C3D4);
+        let mut nodes = self.nodes.clone();
+        let mut image: Vec<u32> = Vec::with_capacity(self.nodes.len());
+        for (n, p) in self.nodes.iter().enumerate() {
+            if (p[axis] - at).abs() < 1e-12 {
+                image.push(n as u32);
+            } else {
+                let mut q = *p;
+                q[axis] = 2.0 * at - p[axis];
+                image.push(nodes.len() as u32);
+                nodes.push(q);
+            }
+        }
+        let mut connectivity = self.connectivity.clone();
+        for tet in self.connectivity.chunks(4) {
+            let mut mirror: Vec<u32> = tet.iter().map(|&n| image[n as usize]).collect();
+            mirror.swap(1, 2);
+            connectivity.extend(mirror);
+        }
+        TetMesh { nodes, connectivity, kind: ElementType::C3D4, cells: self.cells, size: self.size }
+    }
+
     pub fn node(&self, i: usize, j: usize, k: usize) -> usize {
         i + (self.cells[0] + 1) * (j + (self.cells[1] + 1) * k)
     }
@@ -205,6 +230,29 @@ pub fn sized_cantilever(cells: [usize; 3], size: [f64; 3], kind: ElementType, vo
     }
 }
 
+/// A clamped (x = 0) C3D4 cantilever problem on any C3D4 mesh: `traction` over the free face (x = max), all elements design.
+pub fn clamped_problem(mesh: &TetMesh, traction: [f64; 3], volume_fraction: f64) -> MeshProblem {
+    let length = mesh.nodes.iter().fold(0.0_f64, |m, p| m.max(p[0]));
+    MeshProblem {
+        nodes: mesh.nodes.clone(),
+        connectivity: mesh.connectivity.clone(),
+        element_type: mesh.kind,
+        roles: vec![Role::Design; mesh.elements()],
+        fixed: mesh.fixed_where(|p| p[0] < 1e-9, [true; 3]),
+        load_cases: vec![MeshLoadCase {
+            name: "tip".into(),
+            weight: 1.0,
+            forces: mesh.face_load(|p| (p[0] - length).abs() < 1e-9, traction),
+            gravity: None,
+        }],
+        e0: 1.0,
+        nu: NU,
+        density: 0.0,
+        volume_fraction,
+        objective: Objective::MinCompliance,
+    }
+}
+
 /// Writes the mesh files of `problem` into `dir` and returns its `job.json` (fixed DOFs and loads inline) with `settings`.
 pub fn write_job(dir: &Path, problem: &MeshProblem, settings: Value) -> Value {
     let nodes: Vec<u8> = problem.nodes.iter().flatten().flat_map(|v| v.to_le_bytes()).collect();
@@ -238,4 +286,77 @@ pub fn write_job(dir: &Path, problem: &MeshProblem, settings: Value) -> Value {
         "material": { "e0": problem.e0, "nu": problem.nu }, "volumeFraction": problem.volume_fraction,
         "fixed": fixed, "loadCases": cases, "settings": settings
     })
+}
+
+fn run_job(
+    dir: &Path,
+    problem: &MeshProblem,
+    top: &Value,
+    settings: Value,
+) -> Result<Vec<llull_protocol::Output>, llull_topopt::simp::TopError> {
+    let mut json = write_job(dir, problem, settings);
+    json.as_object_mut().unwrap().extend(top.as_object().unwrap().clone());
+    std::fs::write(dir.join("job.json"), json.to_string()).unwrap();
+    llull_topopt::job::run(dir, &mut Vec::new())
+}
+
+fn result_of(dir: &Path) -> Value {
+    serde_json::from_slice(&std::fs::read(dir.join("result.json")).unwrap()).unwrap()
+}
+
+fn files_of(dir: &Path, names: &[&str]) -> Vec<Vec<u8>> {
+    names.iter().map(|n| std::fs::read(dir.join(n)).unwrap()).collect()
+}
+
+/// Runs `settings` whole, then as `legs` one-iteration `deadlineS: 0` checkpoints chained through their files plus a final resume: the outputs
+/// agree byte for byte (the AMG hierarchy bookkeeping travels in `state.json`).
+pub fn checkpoint_equals_whole(name: &str, problem: &MeshProblem, top: Value, settings: Value, total: usize, legs: usize) {
+    let kind = problem.element_type;
+    let mut whole = settings.clone();
+    whole["maxIterations"] = json!(total);
+    let full = folder(&format!("{name}-full"));
+    run_job(&full, problem, &top, whole.clone()).unwrap();
+    let part = folder(&format!("{name}-part"));
+    let mut first = whole;
+    first["deadlineS"] = json!(0);
+    run_job(&part, problem, &top, first).unwrap();
+    for leg in 1..=legs {
+        let checkpoint = result_of(&part);
+        assert_eq!(checkpoint["status"], "checkpoint", "{checkpoint}");
+        assert_eq!(checkpoint["iterations"], 1);
+        assert!(checkpoint["warnings"].as_array().unwrap().iter().any(|w| w["code"] == "TOP_DEADLINE"), "{checkpoint}");
+        for (from, to) in [("design.f64", "start.f64"), ("displacements.f64", "start_u.f64"), ("state.json", "start_state.json")] {
+            std::fs::copy(part.join(from), part.join(to)).unwrap();
+        }
+        if part.join("mma.f64").exists() {
+            std::fs::copy(part.join("mma.f64"), part.join("start_mma.f64")).unwrap();
+        }
+        let last = leg == legs;
+        let mut rest = settings.clone();
+        rest["maxIterations"] = json!(total - leg);
+        rest["startIteration"] = json!(leg);
+        if !last {
+            rest["deadlineS"] = json!(0);
+        }
+        let mut resumed = write_job(&part, problem, rest);
+        resumed.as_object_mut().unwrap().extend(top.as_object().unwrap().clone());
+        resumed["startDesign"] = json!("start.f64");
+        resumed["startDisplacements"] = json!("start_u.f64");
+        resumed["startState"] = json!("start_state.json");
+        std::fs::write(part.join("job.json"), resumed.to_string()).unwrap();
+        llull_topopt::job::run(&part, &mut Vec::new()).unwrap_or_else(|e| panic!("{}: {}", e.code, e.message));
+    }
+    assert_eq!(result_of(&part)["iterations"], total - legs);
+    let names = ["x.f32", "xPhys.f32", "design.f64", "displacements.f64"];
+    assert_eq!(files_of(&full, &names), files_of(&part, &names), "{name}");
+    let state = |dir: &Path| -> Value { serde_json::from_slice(&std::fs::read(dir.join("state.json")).unwrap()).unwrap() };
+    assert_eq!(state(&full)["iteration"], total);
+    assert_eq!(state(&part)["iteration"], total);
+    assert_eq!(state(&full)["projectionLevel"], state(&part)["projectionLevel"]);
+    if kind == ElementType::C3D10 {
+        assert!(state(&full)["amg"]["buildScales"].is_array(), "the checkpoint keeps the scales of the last full build");
+    }
+    for d in [full, part] {
+        let _ = std::fs::remove_dir_all(d);
+    }
 }

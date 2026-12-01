@@ -245,6 +245,18 @@ impl MeshOperator {
         tolerance: f64,
         max_iterations: usize,
     ) -> Result<usize, TopError> {
+        self.solve_measured(preconditioner, b, u, tolerance, max_iterations).map(|(iterations, _)| iterations)
+    }
+
+    /// [`MeshOperator::solve_with`] that also returns the decades of residual reduction `log10(r0 / r_end)` (0 when the start already met the tolerance).
+    pub fn solve_measured(
+        &self,
+        preconditioner: &dyn Preconditioner,
+        b: &[f64],
+        u: &mut [f64],
+        tolerance: f64,
+        max_iterations: usize,
+    ) -> Result<(usize, f64), TopError> {
         let fail = |message: String| TopError { code: "TOP_SOLVER_FAILED", message };
         let n = b.len();
         let mut scratch = Vec::new();
@@ -254,14 +266,15 @@ impl MeshOperator {
         let b_norm = dot(&rhs, &rhs).sqrt();
         if b_norm == 0.0 {
             u.fill(0.0);
-            return Ok(0);
+            return Ok((0, 0.0));
         }
         let mut q = vec![0.0; n];
         self.apply(u, &mut q, &mut scratch);
         let mut r: Vec<f64> = rhs.par_iter().with_min_len(MIN_LEN).zip(&q).map(|(b, q)| b - q).collect();
         let mut residual = dot(&r, &r).sqrt() / b_norm;
+        let initial = residual;
         if residual <= tolerance {
-            return Ok(0);
+            return Ok((0, 0.0));
         }
         let mut z = vec![0.0; n];
         preconditioner.apply(&r, &mut z);
@@ -283,7 +296,7 @@ impl MeshOperator {
             r.par_iter_mut().with_min_len(MIN_LEN).zip(&q).for_each(|(r, q)| *r -= alpha * q);
             residual = dot(&r, &r).sqrt() / b_norm;
             if residual <= tolerance {
-                return Ok(iteration);
+                return Ok((iteration, (initial / residual).log10()));
             }
             preconditioner.apply(&r, &mut z);
             let rz_new = dot(&r, &z);
