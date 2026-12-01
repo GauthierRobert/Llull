@@ -40,7 +40,7 @@ export const SCAN_REMEDIATION: Readonly<Record<string, string>> = {
   SCN_REG_BUNDLE_GRAPH:
     'Give edges between two different, attached stations (each pair once, `initial` a rigid motion) and a fixed station that is one of them; see `llull describe compute_bundle_registration`.',
   SCN_REG_BUNDLE_DISCONNECTED:
-    'Every station must be linked to the fixed station through the edges: add the missing overlapping pairs (a station in no edge cannot be placed). With edges "auto" the message names the groups and the dropped pairs: link the groups with compute_registration (targets / global+icp) and give those edges explicitly, or add a station that overlaps both.',
+    'Every station must be linked to the fixed station through the edges: add the missing overlapping pairs (a station in no edge cannot be placed). With edges "auto" the message names the groups (positions in `stations`), the kept pairs and the dropped pairs with their verdicts: raise ransacIterations / maxCandidatePairs, lower minOverlap, or add a station that overlaps both groups; to keep the kept pairs, register each as compute_registration (targets / global+icp), add the missing link the same way and run the bundle with explicit edges (auto and explicit edges cannot be mixed).',
   SCN_REG_BUNDLE_EDGE_DROPPED:
     'An automatically tested station pair was not used (ambiguous or inconsistent alignment): register that pair with compute_registration targets, or give it as an explicit edge with a checked `initial`.',
   SCN_REG_BUNDLE_LIMIT:

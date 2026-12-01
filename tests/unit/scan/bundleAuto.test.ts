@@ -38,13 +38,18 @@ const discovery = (extra: Record<string, unknown> = {}): Record<string, unknown>
   maxCandidatePairs: 45,
   minOverlap: 0.15,
   loopToleranceDeg: 15,
-  loopToleranceM: 0.5,
+  loopToleranceFraction: 0.1,
+  seed: 1,
+  ransacIterations: 10000,
+  unresolved: [],
   edges: [pair(0, 1), pair(1, 2)],
   dropped: [
     pair(0, 2, { verdict: 'ambiguous', alternatives: 1, strongestAlternative: { overlap: 0.8, rotationDeg: 90, translationM: 2 } }),
   ],
   ...extra,
 });
+
+const answerDiscovery = discovery();
 
 const answer =
   (extra: Record<string, unknown> = {}) =>
@@ -89,9 +94,16 @@ function stations(ctx: ExecutionContext, units: 'm' | 'mm' = 'm'): { doc: CadDoc
 
 type Pair = { fixed: string; moving: string; verdict: string; rms: number | null; strongestAlternative: { translation: number } | null };
 type Data = {
-  records: { fixed: string; moving: string; method: string; status: string; transform: number[] }[];
+  records: {
+    fixed: string;
+    moving: string;
+    method: string;
+    status: string;
+    transform: number[];
+    provenance: { algorithmVersion: string; seed?: number; thresholds?: Record<string, number> };
+  }[];
   edges: { fixed: string; moving: string }[];
-  discovery: { tested: number; loopTolerance: number; edges: Pair[]; dropped: Pair[] };
+  discovery: { tested: number; loopToleranceFraction: number; edges: Pair[]; dropped: Pair[] };
   warnings: { code: string; message: string }[];
 };
 
@@ -140,6 +152,11 @@ describe('compute_bundle_registration edges "auto"', () => {
       [ids[0], ids[1]],
       [ids[1], ids[2]],
     ]);
+    expect(data.records[0]?.provenance).toMatchObject({
+      algorithmVersion: expect.stringContaining('/bundle-auto-1'),
+      seed: 1,
+      thresholds: { minOverlap: 0.15, ransacIterations: 10000, maxCandidatePairs: 45 },
+    });
     expect(data.discovery.tested).toBe(3);
     expect(data.discovery.edges.map((p) => [p.fixed, p.moving, p.verdict])).toEqual([
       [ids[0], ids[1], 'kept'],
@@ -147,7 +164,7 @@ describe('compute_bundle_registration edges "auto"', () => {
     ]);
     // lengths in document units (mm)
     expect(data.discovery.edges[0]?.rms).toBeCloseTo(40, 9);
-    expect(data.discovery.loopTolerance).toBeCloseTo(500, 9);
+    expect(data.discovery.loopToleranceFraction).toBe(0.1);
     expect(data.discovery.dropped[0]).toMatchObject({ fixed: ids[0], moving: ids[2], verdict: 'ambiguous' });
     expect(data.discovery.dropped[0]?.strongestAlternative?.translation).toBeCloseTo(2000, 9);
     expect(data.warnings.map((w) => w.code)).toEqual(['SCN_REG_BUNDLE_EDGE_DROPPED']);
@@ -179,11 +196,30 @@ describe('compute_bundle_registration edges "auto"', () => {
     expect(data.discovery.dropped.map((p) => p.verdict)).toEqual(['inconsistent', 'low_overlap', 'no_match', 'too_few_points']);
   });
 
+  it('reports a tie-broken drop, warns and marks the stations of the unproven pairs unverified', () => {
+    const unresolved = [{ dropped: [0, 2], surviving: [[0, 1]] }];
+    const { ctx } = scripted(answer({ discovery: discovery({ unresolved }) }));
+    const { doc, ids } = stations(ctx);
+    const data = execute(doc, 'compute_bundle_registration', { stations: ids }, ctx).data as Data & {
+      discovery: { unresolved: { dropped: { fixed: string; moving: string }; surviving: unknown[] }[] };
+    };
+    expect(data.records.map((r) => [r.moving, r.status])).toEqual([
+      [ids[1], 'unverified'],
+      [ids[2], 'unverified'],
+    ]);
+    expect(data.discovery.unresolved[0]?.dropped).toEqual({ fixed: ids[0], moving: ids[2] });
+    expect(data.warnings.some((w) => w.message.includes('tie-break'))).toBe(true);
+  });
+
   it('refuses bad input without calling the op', () => {
     const { ctx, ops } = scripted(answer());
     const { doc, ids } = stations(ctx);
-    const code = (params: Record<string, unknown>, context = ctx): string | undefined =>
-      execute(doc, 'compute_bundle_registration', params, context).error?.code;
+    const code = (params: Record<string, unknown>, context = ctx): string | undefined => {
+      const result = execute(doc, 'compute_bundle_registration', params, context);
+      expect(result.document).toBe(doc);
+      expect(result.affected).toEqual([]);
+      return result.error?.code;
+    };
     expect(code({ edges: 'auto' })).toBe('SCN_PARAM_INVALID');
     expect(code({})).toBe('SCN_PARAM_INVALID');
     expect(code({ stations: [ids[0], ids[1], ids[0]] })).toBe('SCN_PARAM_INVALID');
@@ -220,10 +256,30 @@ describe('compute_bundle_registration edges "auto"', () => {
       const result = execute(doc, 'compute_bundle_registration', { stations: ids }, failing.ctx);
       expect(result.error?.code).toBe(native);
       expect(result.summary).toContain('[[0], [1, 2]]');
+      expect(result.document).toBe(doc);
+      expect(result.affected).toEqual([]);
     }
-    for (const discovery of [undefined, 5, { edges: [], dropped: [] }, { edges: 1, dropped: [], tested: 1, loopToleranceM: 1 }]) {
+    const disconnected = scripted(() => ({ ok: false, code: 'SCN_REG_BUNDLE_DISCONNECTED', message: 'groups [[0], [1, 2]]' }));
+    expectPure(doc, () => execute(doc, 'compute_bundle_registration', { stations: ids }, disconnected.ctx));
+    const without = (key: string): Record<string, unknown> => {
+      const { [key]: _removed, ...rest } = pair(0, 1);
+      return rest;
+    };
+    for (const discovery of [
+      undefined,
+      5,
+      { edges: [], dropped: [] },
+      { ...(answerDiscovery as object), edges: 1 },
+      { ...(answerDiscovery as object), edges: [without('strongestAlternative')] },
+      { ...(answerDiscovery as object), edges: [pair(0, 7)] },
+      { ...(answerDiscovery as object), dropped: [pair(0, 1, { strongestAlternative: { overlap: 1 } })] },
+      { ...(answerDiscovery as object), unresolved: [{ dropped: [0, 9], surviving: [] }] },
+    ]) {
       const malformed = scripted(answer({ discovery }));
-      expect(execute(doc, 'compute_bundle_registration', { stations: ids }, malformed.ctx).error?.code).toBe('SCN_PARAM_INVALID');
+      const result = execute(doc, 'compute_bundle_registration', { stations: ids }, malformed.ctx);
+      expect(result.error?.code).toBe('SCN_PARAM_INVALID');
+      expect(result.document).toBe(doc);
+      expect(result.affected).toEqual([]);
     }
     const bundleless = scripted(() => opOk({ poses: [] }));
     expect(execute(doc, 'compute_bundle_registration', { stations: ids }, bundleless.ctx).error?.code).toBe('SCN_PARAM_INVALID');

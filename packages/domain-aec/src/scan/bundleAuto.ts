@@ -50,25 +50,75 @@ interface DiscoveryResult {
   readonly maxCandidatePairs: number;
   readonly minOverlap: number;
   readonly loopToleranceDeg: number;
-  readonly loopToleranceM: number;
+  readonly loopToleranceFraction: number;
+  readonly seed: number;
+  readonly ransacIterations: number;
+  readonly unresolved: readonly { dropped: readonly number[]; surviving: readonly (readonly number[])[] }[];
   readonly edges: readonly PairResult[];
   readonly dropped: readonly PairResult[];
 }
 
-const isDiscovery = (value: unknown): value is DiscoveryResult =>
-  typeof value === 'object' &&
-  value !== null &&
-  Array.isArray((value as DiscoveryResult).edges) &&
-  Array.isArray((value as DiscoveryResult).dropped) &&
-  typeof (value as DiscoveryResult).tested === 'number' &&
-  typeof (value as DiscoveryResult).loopToleranceM === 'number';
+const isNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
+const nullableNumber = (value: unknown): boolean => value === null || isNumber(value);
+const isIndexPair = (value: unknown, stations: number): boolean =>
+  Array.isArray(value) && value.length === 2 && value.every((v) => Number.isInteger(v) && v >= 0 && v < stations);
+
+function isPair(value: unknown, stations: number): value is PairResult {
+  if (typeof value !== 'object' || value === null) return false;
+  const p = value as Record<string, unknown>;
+  const alternative = p['strongestAlternative'];
+  return (
+    isIndexPair([p['a'], p['b']], stations) &&
+    typeof p['verdict'] === 'string' &&
+    isNumber(p['boundsOverlap']) &&
+    ['inlierRatio', 'overlap', 'coreOverlap', 'rms'].every((key) => nullableNumber(p[key])) &&
+    isNumber(p['alternatives']) &&
+    (alternative === null ||
+      (typeof alternative === 'object' &&
+        alternative !== undefined &&
+        ['overlap', 'rotationDeg', 'translationM'].every((key) => isNumber((alternative as Record<string, unknown>)[key])))) &&
+    (p['detail'] === null || typeof p['detail'] === 'string')
+  );
+}
+
+/** The discovery report with every pair, index and number checked (the answer of a native binary is not trusted blindly). */
+function isDiscovery(value: unknown, stations: number): value is DiscoveryResult {
+  if (typeof value !== 'object' || value === null) return false;
+  const d = value as Record<string, unknown>;
+  const list = (key: string): boolean => Array.isArray(d[key]) && (d[key] as unknown[]).every((p) => isPair(p, stations));
+  return (
+    list('edges') &&
+    list('dropped') &&
+    Array.isArray(d['unresolved']) &&
+    d['unresolved'].every(
+      (u: unknown) =>
+        typeof u === 'object' &&
+        u !== null &&
+        isIndexPair((u as Record<string, unknown>)['dropped'], stations) &&
+        Array.isArray((u as Record<string, unknown>)['surviving']) &&
+        ((u as Record<string, unknown>)['surviving'] as unknown[]).every((s) => isIndexPair(s, stations)),
+    ) &&
+    [
+      'candidates',
+      'tested',
+      'maxCandidatePairs',
+      'minOverlap',
+      'loopToleranceDeg',
+      'loopToleranceFraction',
+      'seed',
+      'ransacIterations',
+    ].every((key) => isNumber(d[key])) &&
+    typeof d['truncated'] === 'boolean'
+  );
+}
 
 /** Verdicts that mean a wrong or unreliable alignment was found (not just a missing or weak overlap): they are warned about. */
 const WARNED = new Set(['ambiguous', 'inconsistent']);
 
 /** `data.discovery`, its warnings and the summary clause, with the station ids and document units. */
 function discoveryNote(doc: CadDocument, ids: readonly string[], found: DiscoveryResult): DiscoveryNote {
-  const name = (station: number): string => ids[station] ?? '';
+  const name = (station: number | undefined): string => (station === undefined ? '' : (ids[station] ?? ''));
+  const pairName = (edge: readonly number[]): { fixed: string; moving: string } => ({ fixed: name(edge[0]), moving: name(edge[1]) });
   const pair = (p: PairResult): Record<string, unknown> => ({
     fixed: name(p.a),
     moving: name(p.b),
@@ -98,16 +148,32 @@ function discoveryNote(doc: CadDocument, ids: readonly string[], found: Discover
       maxCandidatePairs: found.maxCandidatePairs,
       minOverlap: found.minOverlap,
       loopToleranceDeg: found.loopToleranceDeg,
-      loopTolerance: fromM(doc, found.loopToleranceM),
+      loopToleranceFraction: found.loopToleranceFraction,
+      seed: found.seed,
+      ransacIterations: found.ransacIterations,
+      unresolved: found.unresolved.map((u) => ({
+        dropped: pairName(u.dropped),
+        surviving: u.surviving.map(pairName),
+        note: 'the dropped pair won only the tie-break (lowest inlier ratio) among equally inconsistent pairs: the surviving pairs are unproven',
+      })),
       edges: found.edges.map(pair),
       dropped: found.dropped.map(pair),
     },
-    warnings: found.dropped
-      .filter((p) => WARNED.has(p.verdict))
-      .map((p) => ({
+    unverified: [...new Set(found.unresolved.flatMap((u) => [u.dropped, ...u.surviving].flat()))].sort((x, y) => x - y),
+    seed: found.seed,
+    thresholds: { minOverlap: found.minOverlap, ransacIterations: found.ransacIterations, maxCandidatePairs: found.maxCandidatePairs },
+    warnings: [
+      ...found.unresolved.map((u) => ({
         code: 'SCN_REG_BUNDLE_EDGE_DROPPED',
-        message: `${name(p.a)} - ${name(p.b)}: ${p.verdict}, not used${p.detail === null ? '' : ` (${p.detail})`}`,
+        message: `${name(u.dropped[0])} - ${name(u.dropped[1])} was dropped only by the tie-break among equally inconsistent pairs (${u.surviving.map((s) => `${name(s[0])} - ${name(s[1])}`).join(', ')} survive unproven): the stations of those pairs are unverified`,
       })),
+      ...found.dropped
+        .filter((p) => WARNED.has(p.verdict))
+        .map((p) => ({
+          code: 'SCN_REG_BUNDLE_EDGE_DROPPED',
+          message: `${name(p.a)} - ${name(p.b)}: ${p.verdict}, not used${p.detail === null ? '' : ` (${p.detail})`}`,
+        })),
+    ],
     summary: `edges found automatically: ${found.edges.length} of ${found.tested} tested pair(s) kept${listed.length > 0 ? `, dropped ${listed.join('; ')}` : ''}${found.truncated ? `; ${found.candidates - found.tested} lower-ranked pair(s) not tested (maxCandidatePairs)` : ''}`,
   };
 }
@@ -174,7 +240,7 @@ export function runAutoBundle(doc: CadDocument, params: AutoParams, ctx: Paramet
   );
   if (!isSuccess(ran)) return ran;
   const found = ran.result['discovery'];
-  if (!wellFormed(ran.result, ids.length) || !isDiscovery(found))
+  if (!wellFormed(ran.result, ids.length) || !isDiscovery(found, ids.length))
     return refuseScan(doc, COMMAND, 'SCN_PARAM_INVALID', 'the native bundle answer is malformed', [...ids]);
   return bundleReport(doc, { ids }, gauge, access.clouds, ran, discoveryNote(doc, ids, found));
 }

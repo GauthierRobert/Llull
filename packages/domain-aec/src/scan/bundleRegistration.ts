@@ -107,8 +107,8 @@ export const computeBundleRegistration = defineCommand({
     "overlap of the stations' bounding boxes as placed (nearer centres next), tests the best `maxCandidatePairs` (default 45, at most 190) with the global " +
     'registration of compute_registration method global (FPFH features + seeded RANSAC + the barrier ambiguity test, `ransacIterations` samples per pair, `seed`), ' +
     "and keeps a pair as an edge, its global transform the edge's start, only when the alignment is unambiguous, at least `minOverlap` (default 0.15) of the moving " +
-    'station lies on the fixed one AND it closes the triangles it sits on (a closure over 15 degrees or 10 % of the largest station diagonal is a wrong alignment, ' +
-    'dropped `inconsistent`; an edge on no triangle cannot be judged this way: read data.cycles). Every other tested pair is dropped and REPORTED in ' +
+    "station lies on the fixed one AND it closes the triangles it sits on (a closure over 30 degrees or over 10 % of the three stations' bounding-box diagonal, measured at the stations, is a wrong alignment, " +
+    'dropped `inconsistent`; an edge on no triangle cannot be judged this way: read data.cycles; when several pairs of a triangle are equally inconsistent the weakest is dropped on a tie-break, reported in data.discovery.unresolved, and the stations of those pairs are `unverified`). Every other tested pair is dropped and REPORTED in ' +
     'data.discovery.dropped with its verdict (ambiguous, low_overlap, no_match, too_few_points, inconsistent), never used silently; data.discovery.edges ' +
     'holds the kept pairs with their inlier ratio, overlap, distinctive-point overlap and RMS, and ambiguous / inconsistent drops are also data.warnings ' +
     '(SCN_REG_BUNDLE_EDGE_DROPPED). Then the usual bundle runs on the discovered graph. `fixed` defaults to the first station. If the kept pairs leave ' +

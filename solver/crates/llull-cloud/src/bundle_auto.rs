@@ -7,11 +7,13 @@
 
 mod consistency;
 
+pub use consistency::Unresolved;
+
 use crate::bundle::{check_stations, reduced_stations, BundleEdge, BundleSettings, StationSource};
 use crate::cloud::Vec3;
 use crate::error::{CloudError, CloudResult};
 use crate::global::{register_global, GlobalSettings, Rival, MAX_ITERATIONS};
-use crate::linalg::{norm, sub};
+use crate::linalg::{self, multiply, Mat4};
 use serde::Serialize;
 
 /// Most station pairs one discovery tests (the global registration is the cost: ~seconds per pair).
@@ -66,9 +68,14 @@ pub struct Discovery {
     pub truncated: bool,
     pub max_candidate_pairs: usize,
     pub min_overlap: f64,
-    /// The triangle closure limits applied to the kept pairs (degrees, metres).
+    /// The triangle closure limits applied to the kept pairs (degrees; translation as a fraction below).
     pub loop_tolerance_deg: f64,
-    pub loop_tolerance_m: f64,
+    /// Translation limit of a triangle closure, as a fraction of the largest bounding-box diagonal of its three stations.
+    pub loop_tolerance_fraction: f64,
+    pub seed: u64,
+    pub ransac_iterations: u32,
+    /// Drops decided only by the tie-break (several edges equally inconsistent): the surviving edges of the tie are unverified.
+    pub unresolved: Vec<Unresolved>,
     /// The pairs that became edges, in edge order (a, b ascending), and the others in test order.
     pub edges: Vec<PairReport>,
     pub dropped: Vec<PairReport>,
@@ -151,14 +158,22 @@ fn verdict_of(overlap: f64, ambiguous: bool, d: &DiscoverySettings) -> &'static 
     }
 }
 
+/// `T` found between stations shifted by `-centre` (the global registration rotates about the origin: far from it a fraction of a degree reads
+/// as metres of translation and every pair would look ambiguous), back in the document frame: `U T S`.
+fn unshift(transform: &Mat4, centre: &Vec3) -> Mat4 {
+    let shift = |t: Vec3| linalg::rigid(&[[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]], &t);
+    multiply(&shift(*centre), &multiply(transform, &shift(centre.map(|v| -v))))
+}
+
 /// One pair through the global registration. @failure only a real input error propagates: no match / too few points drop the pair.
 fn test_pair(
     a: usize,
     b: usize,
     bounds_overlap: f64,
-    stations: &[Vec<Vec3>],
+    scene: (&[Vec<Vec3>], &Vec3),
     d: &DiscoverySettings,
 ) -> CloudResult<(PairReport, Option<BundleEdge>)> {
+    let (stations, centre) = scene;
     let mut report = PairReport {
         a,
         b,
@@ -190,7 +205,7 @@ fn test_pair(
             report.rms = Some(found.rms);
             report.alternatives = found.alternatives;
             report.strongest_alternative = found.strongest_alternative;
-            let edge = (report.verdict == "kept").then_some(BundleEdge { a, b, initial: found.transform });
+            let edge = (report.verdict == "kept").then_some(BundleEdge { a, b, initial: unshift(&found.transform, centre) });
             Ok((report, edge))
         }
         Err(error) if error.code == "SCN_REG_GLOBAL_NO_MATCH" => {
@@ -198,6 +213,10 @@ fn test_pair(
             report.detail = Some(error.message);
             Ok((report, None))
         }
+        Err(error) if error.message.contains("voxelSize") => Err(CloudError::new(
+            error.code,
+            error.message.replace("params.voxelSize", "params.globalVoxelSize").replace("voxelSize", "globalVoxelSize"),
+        )),
         Err(error) => Err(error),
     }
 }
@@ -226,6 +245,13 @@ fn drops_text(dropped: &[PairReport]) -> String {
     }
 }
 
+fn kept_text(edges: &[BundleEdge]) -> String {
+    if edges.is_empty() {
+        return "none".to_string();
+    }
+    edges.iter().map(|e| format!("{}-{}", e.a, e.b)).collect::<Vec<_>>().join(", ")
+}
+
 /// Finds the bundle edges of `source` (the stations as placed) by testing the best-ranked pairs with the global registration.
 /// A kept pair that closes no triangle of kept pairs is dropped `inconsistent` (`consistency`).
 /// @failure SCN_REG_BUNDLE_LIMIT (counts, caps, the sample budget), SCN_REG_BUNDLE_DISCONNECTED (the kept pairs leave several groups of stations:
@@ -236,17 +262,20 @@ pub fn discover(source: &dyn StationSource, settings: &BundleSettings, d: &Disco
     let tested = check_discovery(count, d)?;
     let bounds = (0..count).map(|i| source.bounds(i)).collect::<CloudResult<Vec<_>>>()?;
     let ranked = ranked_pairs(&bounds);
-    let stations = reduced_stations(source, settings)?;
+    let centre = [0, 1, 2].map(|k| bounds.iter().map(|b| (b.0[k] + b.1[k]) / 2.0).sum::<f64>() / count as f64);
+    let stations: Vec<Vec<Vec3>> = reduced_stations(source, settings)?
+        .iter()
+        .map(|s| s.iter().map(|p| [p[0] - centre[0], p[1] - centre[1], p[2] - centre[2]]).collect())
+        .collect();
     let (mut kept, mut dropped): (Vec<(PairReport, BundleEdge)>, Vec<PairReport>) = (Vec::new(), Vec::new());
     for &(a, b, score) in ranked.iter().take(tested) {
-        match test_pair(a, b, score, &stations, d)? {
+        match test_pair(a, b, score, (&stations, &centre), d)? {
             (report, Some(edge)) => kept.push((report, edge)),
             (report, None) => dropped.push(report),
         }
     }
-    let diagonal = bounds.iter().map(|b| norm(&sub(&b.1, &b.0))).fold(0.0, f64::max);
-    let tolerance = consistency::LOOP_TRANSLATION_FRACTION * diagonal;
-    dropped.extend(consistency::drop_inconsistent(&mut kept, tolerance));
+    let judged = consistency::drop_inconsistent(&mut kept, &bounds);
+    dropped.extend(judged.dropped);
     kept.sort_by_key(|(report, _)| (report.a, report.b));
     let (reports, edges): (Vec<PairReport>, Vec<BundleEdge>) = kept.into_iter().unzip();
     let groups = components(count, &edges);
@@ -254,10 +283,11 @@ pub fn discover(source: &dyn StationSource, settings: &BundleSettings, d: &Disco
         return Err(CloudError::new(
             "SCN_REG_BUNDLE_DISCONNECTED",
             format!(
-                "automatic discovery kept {} of {tested} tested pair(s) and leaves {} separate groups of stations {groups:?}; {}: register the groups' link with compute_registration (targets / global) or give edges explicitly",
+                "automatic discovery kept {} of {tested} tested pair(s) and leaves {} separate groups of stations {groups:?} (numbers are positions in `stations`); {}; kept pairs: {}",
                 edges.len(),
                 groups.len(),
-                drops_text(&dropped)
+                drops_text(&dropped),
+                kept_text(&edges)
             ),
         ));
     }
@@ -271,7 +301,10 @@ pub fn discover(source: &dyn StationSource, settings: &BundleSettings, d: &Disco
             max_candidate_pairs: d.max_candidate_pairs,
             min_overlap: d.min_overlap,
             loop_tolerance_deg: consistency::LOOP_ROTATION_DEG,
-            loop_tolerance_m: tolerance,
+            loop_tolerance_fraction: consistency::LOOP_TRANSLATION_FRACTION,
+            seed: d.seed,
+            ransac_iterations: d.iterations,
+            unresolved: judged.unresolved,
             edges: reports,
             dropped,
         },

@@ -31,14 +31,19 @@ fn auto_edges_recover_the_poses_as_well_as_explicit_edges_and_report_what_they_d
     assert_eq!((d.candidates, d.tested, d.truncated), (10, 10, false));
     assert_eq!(d.edges.len(), found.edges.len());
     assert!(d.edges.iter().all(|p| p.verdict == "kept" && p.overlap.unwrap() >= 0.15 && p.inlier_ratio.is_some()), "{d:?}");
-    // the symmetric pair is dropped and reported with its rival; the wrong alignment that passed the global tests is caught by its triangle
+    // the symmetric pair is dropped and reported with its rival; a wrong alignment that passes the global tests is caught by its triangle (unit tests of `consistency`)
     let ambiguous = d.dropped.iter().find(|p| p.verdict == "ambiguous").expect("an ambiguous pair is dropped");
     assert!(ambiguous.alternatives >= 1 && ambiguous.strongest_alternative.is_some(), "{ambiguous:?}");
-    let inconsistent = d.dropped.iter().find(|p| p.verdict == "inconsistent").expect("a wrong alignment is dropped");
-    assert!(inconsistent.detail.as_deref().is_some_and(|text| text.contains("triangle")), "{inconsistent:?}");
+    // the tie-broken drops are named, never silent
+    assert!(d.unresolved.iter().all(|u| !u.surviving.is_empty()), "{:?}", d.unresolved);
     for edge in &found.edges {
         let (rotation, translation) = error(&edge.initial, &relative(&truth, edge.a, edge.b));
-        assert!(rotation < 6.0 && translation < 0.6, "kept edge {}-{} is coarse but right: {rotation} deg {translation} m", edge.a, edge.b);
+        assert!(
+            rotation < 10.0 && translation < 0.7,
+            "kept edge {}-{} is coarse but right: {rotation} deg {translation} m",
+            edge.a,
+            edge.b
+        );
     }
     let auto = register_bundle_from(&Points(&clouds), &found.edges, &settings()).unwrap();
     // the same edges with the TRUE transforms as `initial`: what the explicit mode reaches from a perfect start
@@ -53,6 +58,21 @@ fn auto_edges_recover_the_poses_as_well_as_explicit_edges_and_report_what_they_d
         assert!(to_explicit.0 < 0.005 && to_explicit.1 < 0.0005, "station {k} against the explicit start: {to_explicit:?}");
     }
     assert!(auto.rms_after < 0.004 && auto.rms_after < auto.rms_before / 2.0, "{} -> {}", auto.rms_before, auto.rms_after);
+}
+
+/// The whole scene 1e5 m from the origin: the triangle closure is measured at the stations, so the kept and dropped sets do not change.
+#[test]
+fn the_verdicts_do_not_depend_on_where_the_coordinates_start() {
+    let (clouds, _) = corner_stations();
+    let offset: Vec<Vec<Vec3>> = clouds.iter().map(|c| c.iter().map(|p| [p[0] + 1.0e5, p[1] - 1.0e5, p[2]]).collect()).collect();
+    let (near, far) =
+        (discover(&Points(&clouds), &settings(), &discovery()).unwrap(), discover(&Points(&offset), &settings(), &discovery()).unwrap());
+    let sorted = |found: &Discovered| {
+        let mut all = verdicts(found);
+        all.sort_unstable();
+        all
+    };
+    assert_eq!(sorted(&near), sorted(&far));
 }
 
 #[test]

@@ -50,6 +50,11 @@ export interface BundleProvenance {
 /** What the automatic discovery adds to the answer: its report (`data.discovery`), warnings and the summary clause. */
 export interface DiscoveryNote {
   readonly data: Readonly<Record<string, unknown>>;
+  /** Stations whose edges include a tie-broken (unproven) choice: their records are unverified. */
+  readonly unverified: readonly number[];
+  /** What the poses depend on besides the clouds: the RANSAC seed and the discovery thresholds (recorded in each record's provenance). */
+  readonly seed: number;
+  readonly thresholds: Readonly<Record<string, number>>;
   readonly warnings: readonly { code: string; message: string }[];
   readonly summary: string;
 }
@@ -61,6 +66,7 @@ function recordsOf(
   clouds: ReadonlyMap<string, CloudReference>,
   result: Readonly<Record<string, unknown>>,
   provenance: BundleProvenance,
+  discovery: DiscoveryNote | null,
 ): { id: string; record: Omit<RegistrationRecord, 'id'>; exceeded: string | null }[] {
   const poses = result['poses'] as readonly Mat4[];
   const measured = result['edges'] as readonly EdgeResult[];
@@ -81,7 +87,9 @@ function recordsOf(
         ? 'bundle RMS above 2 x the raw point spacing'
         : weak
           ? 'weakly constrained (a planar-only link leaves a direction free)'
-          : null;
+          : discovery?.unverified.includes(station) === true
+            ? 'an automatically discovered edge was chosen by tie-break among equally inconsistent pairs (unresolved triangle)'
+            : null;
     const record: Omit<RegistrationRecord, 'id'> = {
       fixed: fixedCloud.id,
       moving: id,
@@ -96,7 +104,8 @@ function recordsOf(
       status: reason === null ? 'computed' : 'unverified',
       provenance: {
         method: 'bundle',
-        algorithmVersion: `${provenance.binary || 'llull-compute'}/bundle-1`,
+        algorithmVersion: `${provenance.binary || 'llull-compute'}/${discovery === null ? 'bundle-1' : 'bundle-auto-1'}`,
+        ...(discovery === null ? {} : { seed: discovery.seed, thresholds: discovery.thresholds }),
         device: provenance.device,
         deterministic: provenance.deterministic,
       },
@@ -122,7 +131,7 @@ export function bundleReport(
   discovery: DiscoveryNote | null,
 ): CommandResult {
   const { result } = ran;
-  const stations = recordsOf(graph, gauge, clouds, result, ran.provenance);
+  const stations = recordsOf(graph, gauge, clouds, result, ran.provenance, discovery);
   const measured = result['edges'] as readonly EdgeResult[];
   const cycles = result['cycles'] as readonly CycleResult[];
   const name = (station: number): string => graph.ids[station] ?? '';
