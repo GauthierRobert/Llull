@@ -8,6 +8,7 @@ import type { GeometryKernel } from '@core/geometry/kernel';
 import type { PairCheckRequest, PairCheckResult } from '@core/geometry/kernelPorts';
 import { classifyPair, type PairClass } from '@core/geometry/assemblyCheck/pairClassify';
 import { createPairCache } from '@core/geometry/assemblyCheck/pairCache';
+import { createPairEvaluator } from '@core/geometry/assemblyCheck/pairEvaluation';
 import type { AssemblyPart } from '@core/geometry/assemblyCheck/partTypes';
 import { type CadDocument, createEmptyDocument, type ShapeRecipe } from '@core/model/types';
 import { createManifoldKernel } from '@kernel-manifold/manifoldKernel';
@@ -189,5 +190,44 @@ describe('check_assembly through kernel.checkPairs (ASC D7)', () => {
     expect(batch.requests).toHaveLength(1);
     expect(batch.requests[0]?.pairs.length).toBe(data.symmetry.pairsEvaluated);
     expect(data.symmetry.pairsEvaluated).toBeLessThan(data.narrowPhase.candidates);
+  });
+});
+
+describe('a batch larger than one deadline (chunked requests)', () => {
+  const tolerances = { epsTouch: 1e-6, clearance: 0, containmentRatio: 0.95, volumeRelative: 1e-6, mmPerUnit: 1 };
+  const parts = Array.from({ length: 5001 }, (_, k): AssemblyPart => {
+    const recipe = { op: 'solid', entity: { id: `p${k}`, kind: 'box', size: [1, 1, 1], position: [k, 0, 0] } } as unknown as ShapeRecipe;
+    return { id: `p${k}`, recipe, shape: { key: `p${k}`, recipe } as never, mesh: null, min: [0, 0, 0], max: [1, 1, 1] };
+  });
+  const items = parts.slice(1).map((b, k) => ({ a: parts[k] as AssemblyPart, b, volumeA: 1, volumeB: 1 }));
+  const touching = (request: PairCheckRequest): PairCheckResult[] =>
+    request.pairs.map(() => ({ kind: 'touch', distance: 0, volume: 0, penetration: 0, pointA: [0, 0, 0], pointB: [0, 0, 0] }));
+  const evaluator = (k: GeometryKernel): ReturnType<typeof createPairEvaluator> =>
+    createPairEvaluator({ kernel: k, tolerances, symmetry: false, cache: null, salt: 'test' });
+
+  it('sends chunks of at most 2000 pairs and classifies every pair', () => {
+    const batch = batching((request) => touching(request));
+    const pairs = evaluator(batch.kernel);
+    pairs.prepare(items);
+    expect(batch.requests.map((request) => request.pairs.length)).toEqual([2000, 2000, 1000]);
+    expect(items.every(({ a, b }) => pairs.evaluate(a, b, 1, 1)?.kind === 'touch')).toBe(true);
+    expect(pairs.stats.batched).toBe(items.length);
+  });
+
+  it('keeps what finished when a chunk answers pending: the pending pairs and later chunks are not run, nothing is cached', () => {
+    let calls = 0;
+    const batch = batching((request) => {
+      calls++;
+      return calls === 1
+        ? touching(request)
+        : (request.pairs.map((_, at) => (at < 10 ? touching(request)[0] : { kind: 'pending' })) as PairCheckResult[]);
+    });
+    const pairs = evaluator(batch.kernel);
+    pairs.prepare(items);
+    expect(batch.requests).toHaveLength(2);
+    const answers = items.map(({ a, b }) => pairs.evaluate(a, b, 1, 1));
+    expect(answers.slice(0, 2010).every((pair) => pair?.kind === 'touch')).toBe(true);
+    expect(answers.slice(2010).every((pair) => pair === null)).toBe(true);
+    expect(batch.distances()).toBe(0);
   });
 });

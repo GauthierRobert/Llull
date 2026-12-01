@@ -12,6 +12,7 @@
 #include <string>
 #include <vector>
 
+#include <Message_ProgressRange.hxx>
 #include <TopoDS_Compound.hxx>
 
 #include "llull-kernel-occt/cpp/facade.hxx"
@@ -52,7 +53,10 @@ struct ShapeExtrema {
   gp_Pnt point_b;
   bool inside = false;
 };
-bool shape_extrema(const TopoDS_Shape &a, const TopoDS_Shape &b, ShapeExtrema &out);
+// `range` lets a deadline stop the search (the result is then not meaningful: the caller checks its progress indicator).
+bool shape_extrema(const TopoDS_Shape &a, const TopoDS_Shape &b, ShapeExtrema &out, const Message_ProgressRange &range = Message_ProgressRange());
+// Every solid of one shape has its first vertex strictly inside a solid of the other (either way round).
+bool shapes_nested(const TopoDS_Shape &a, const TopoDS_Shape &b);
 
 // STEP assembly (occtStep.ts writeStepAssembly): parts are compounds, occurrences located references to them.
 class StepAssembly {

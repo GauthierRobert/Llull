@@ -2,7 +2,7 @@
 //! Request `[{ shapes: [handle], pairs: [[a, b, volumeA, volumeB]], tolerances: { clearance, epsTouch, volumeRelative, containmentRatio }, threads?, proximity? }]`
 //! (`a`, `b` index `shapes`); reply: one entry per pair, in order, `null` (the kernel cannot tell) or `{ kind, distance?, volume?, penetration?, pointA?, pointB? }`
 //! with `kind` one of `clear`, `touch`, `clearance`, `hard`, `containment`. A pair naming a refused shape answers null. The request deadline / cancel stops the
-//! batch with `KRN_TIMEOUT`.
+//! batch: pairs not finished answer `{ "kind": "pending" }` and the reply carries both the list and `KRN_TIMEOUT: stage=check_pairs fraction=<done>`.
 
 use crate::session::{timeout_reply, Reply, Session, BAD_REQUEST, OCC_FAILURE, TIMEOUT};
 use llull_kernel_occt::pairs::{check_pairs, PairQuery, PairTolerances};
@@ -49,15 +49,13 @@ fn queries(value: &Value, count: usize) -> Result<Vec<PairQuery>, String> {
     list.iter()
         .map(|entry| {
             let fields = entry.as_array().filter(|fields| fields.len() == 4)?;
-            Some(PairQuery {
-                a: index(&fields[0], count)?,
-                b: index(&fields[1], count)?,
-                volume_a: non_negative(&fields[2])?,
-                volume_b: non_negative(&fields[3])?,
-            })
+            let (a, b) = (index(&fields[0], count)?, index(&fields[1], count)?);
+            // a part never pairs with itself
+            (a != b).then_some(())?;
+            Some(PairQuery { a, b, volume_a: non_negative(&fields[2])?, volume_b: non_negative(&fields[3])? })
         })
         .collect::<Option<Vec<_>>>()
-        .ok_or_else(|| "checkPairs pairs are [a, b, volumeA, volumeB] with a, b indices of shapes and finite volumes >= 0".to_string())
+        .ok_or_else(|| "checkPairs pairs are [a, b, volumeA, volumeB] with a != b indices of shapes and finite volumes >= 0".to_string())
 }
 
 pub fn dispatch(session: &mut Session, args: &[Value]) -> Reply {
@@ -112,10 +110,17 @@ pub fn dispatch(session: &mut Session, args: &[Value]) -> Reply {
             for (answer, at) in answers.into_iter().zip(sent) {
                 out[at] = answer;
             }
+            // a pair the deadline / cancel reached before it finished is `{ kind: "pending" }`: the finished ones keep their answers
+            let pending = out.iter().filter(|answer| answer["kind"] == "pending").count();
+            if pending > 0 {
+                let done = 1.0 - pending as f64 / queries.len().max(1) as f64;
+                let mut reply = timeout_reply(&format!("{TIMEOUT} stage=check_pairs fraction={done}"));
+                reply.result = Value::Array(out);
+                return reply;
+            }
             Reply::ok(Value::Array(out))
         }
         Ok(_) => Reply::fail(OCC_FAILURE, "check_pairs answered no list"),
-        Err(error) if error.starts_with(TIMEOUT) => timeout_reply(&error),
         Err(error) => Reply::fail(OCC_FAILURE, error),
     }
 }
@@ -168,6 +173,7 @@ mod tests {
             json!({}),
             json!({ "shapes": shapes, "pairs": [[0, 1, 1, 1]], "tolerances": tolerance() }),
             json!({ "shapes": shapes, "pairs": [[0, 0, -1, 1]], "tolerances": tolerance() }),
+            json!({ "shapes": shapes, "pairs": [[0, 0, 1, 1]], "tolerances": tolerance() }),
             json!({ "shapes": shapes, "pairs": [[0.5, 0, 1, 1]], "tolerances": tolerance() }),
             json!({ "shapes": shapes, "pairs": [[0, 0, 1]], "tolerances": tolerance() }),
             json!({ "shapes": shapes, "pairs": [], "tolerances": { "clearance": -1 } }),

@@ -199,7 +199,7 @@ describeBatch('native checkPairs (ASC D7)', () => {
 });
 
 describeBatch('native checkPairs deadline (ASC TR-ASC-04)', () => {
-  it('stops a long batch with KRN_TIMEOUT, keeps the worker alive and answers the next batch', () => {
+  it('leaves the unfinished pairs pending, keeps the finished ones and the worker alive and answers the next batch', () => {
     const kernel = createNativeTestKernel({ callTimeoutMs: 80 });
     try {
       const recipes = assembly(4, 4);
@@ -208,8 +208,12 @@ describeBatch('native checkPairs deadline (ASC TR-ASC-04)', () => {
       // every overlapping neighbour pair many times over: seconds of work for the pool
       const base = neighbours(4, 4).map(([a, b]) => ({ a, b, volumeA: volumes[a] as number, volumeB: volumes[b] as number }));
       const long = Array.from({ length: 400 }, () => base).flat();
-      expect(kernel.checkPairs!({ shapes, pairs: long, tolerances: TOLERANCES, threads: 2 })).toBeNull();
-      expect(kernel.lastRefusal!()).toMatch(/^KRN_TIMEOUT: stage=check_pairs fraction=/);
+      const stopped = kernel.checkPairs!({ shapes, pairs: long, tolerances: TOLERANCES, threads: 2 });
+      expect(stopped).toHaveLength(long.length);
+      const pending = stopped!.filter((answer) => answer?.kind === 'pending').length;
+      expect(pending).toBeGreaterThan(0);
+      // what finished before the deadline keeps its answer
+      expect(stopped!.filter((answer) => answer !== null && answer.kind !== 'pending').length).toBeGreaterThan(0);
       expect(kernel.crashCount()).toBe(0);
       expect(kernel.checkPairs!({ shapes, pairs: base.slice(0, 4), tolerances: TOLERANCES })).toHaveLength(4);
     } finally {

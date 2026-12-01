@@ -542,17 +542,18 @@ layerId | groupId`, optional `detect`), commands `add_connection_group` (`CONN_R
   other, since containment has no surface contact, and when a part has no complete mesh); else `BRepExtrema_DistShapeShape` (the exact distance, closest points, "inside") and, for a pair that touches or
   nests, `BRepAlgoAPI_Common` + `analyze` for the overlap volume and the penetration estimate. Bounded pool (`threads` 1..64, default hardware, at most 8): workers take pairs
   from an atomic counter and write slot `i`; every shape they read is a frozen deep copy made before they start and each Common runs on private deep copies, so the answers are
-  bit-identical for every thread count and with or without the pre-filter (tests, 1 vs 4 vs 1000 threads). A request `deadlineMs` / `{"cancel": id}` is polled between pairs:
-  `KRN_TIMEOUT: stage=check_pairs fraction=<done/total>`, the process stays alive. Hostile requests answer `NATIVE_BAD_REQUEST` (bad index, negative / non-finite tolerance or volume, `threads` over 64, over 100,000
+  bit-identical for every thread count and with or without the pre-filter (tests, 1 vs 4 vs 1000 threads). Every worker has its own deadline indicator (also handed to Common and the extrema search, and polled while the shapes are frozen): a request `deadlineMs` / `{"cancel": id}` leaves the
+  unfinished pairs `{ kind: "pending" }` and the reply carries the list AND `KRN_TIMEOUT: stage=check_pairs fraction=<done>`; finished pairs keep their answers, the process stays alive. A part nested in another is never
+  `clear` by the pre-filter: the box exemption is followed by the exact `contained_in` test (the box of a curved part is its pole hull; frozen boxes use `bounds_of`). Hostile requests answer `NATIVE_BAD_REQUEST` (bad index, negative / non-finite tolerance or volume, `threads` over 64, over 100,000
   shapes / 1,000,000 pairs). TS: `pairEvaluation.prepare` sends every pair that is neither cached nor a repeat of its symmetry class in ONE call before the classification loop, `evaluate`
-  reads the answers (same cache keys, same frame mapping); a kernel without the method or the capability (Manifold, an older sidecar), or a batch that answers no list, keeps the per-pair path; a
-  batch stopped by its deadline leaves its pairs `not_run` (`FPR_KERNEL_UNSUPPORTED`), is not retried per pair and caches nothing. `data.narrowPhase.batched` counts the pairs classified in the batch.
+  reads the answers (same cache keys, same frame mapping); a kernel without the method or the capability (Manifold, an older sidecar), or a batch that answers no list, keeps the per-pair path;
+  requests go in chunks of 2,000 pairs, each with its own deadline; a `pending` pair (and every later chunk) is `not_run` (`FPR_KERNEL_UNSUPPORTED`), not retried per pair and not cached, while the answered pairs are cached. `data.narrowPhase.batched` counts the pairs classified in the batch.
   Tests: `solver/crates/llull-kernel-occt/src/pairs_tests.rs` (classes on known boxes: overlap volume 200 and depth 2, touching faces, 1.0 apart, containment; agreement with `shape_distance` + `boolean` + `analyze`; thread
   determinism; deadline; hostile), `bins/llull-kernel/src/pairs.rs`, `server/tests/nativeKernelCheckPairs.test.ts` (real sidecar: 220 mixed box / cylinder / sphere pairs equal the per-pair `classifyPair` loop,
   1 vs 4 threads, deadline, `check_assembly` end to end), `tests/unit/checkPairsBatch.test.ts` (routing with a fake kernel, fallbacks, cache, symmetry).
   **Measured (4 cores, 220 pairs of 48 mixed solids, display meshes present, three runs):** per-pair loop 760-900 ms; batch 1 thread 870-900 ms (the work is OCCT-bound, one round trip per pair was never the cost); 4 threads 400-415 ms
   (1.8-2.2x); default threads 350-360 ms. The speed-up is the pool; the pre-filter saves about 5 to 15 % when meshes exist and costs about 300 ms of meshing when they do not (it meshes the frozen copy at 0.5 % of the diagonal).
-- **Left.** OBBs from the kernel / reused from instance masters; a persistent per-process frozen-shape cache across batches (each batch re-freezes the shapes it names); Common without
+- **Left.** Peak memory of one deep copy per part per batch (frozen shapes and meshes); the proximity BVH is rebuilt per pair; OBBs from the kernel / reused from instance masters; a persistent per-process frozen-shape cache across batches (each batch re-freezes the shapes it names); Common without
   the deep copy once non-destructive mode is shown thread-safe on shared shapes (no gain measured); FR-ASC-13 incremental re-check beyond the cache; a Connections panel (UI lane); symmetry for P vs
   an outside part Q; a cheaper rotation-invariant penetration depth than the per-pair recompute.
 

@@ -95,15 +95,15 @@ fn a_batch_agrees_with_the_per_pair_queries() {
     }
 }
 
-/// 14 x 14 grid of mixed solids with neighbours that overlap, touch, nearly touch and stand apart.
+/// 6 x 4 grid of 24 mixed solids with neighbours that overlap, touch, nearly touch and stand apart.
 fn grid() -> (Vec<Shape>, Vec<PairQuery>) {
     let mut shapes = Vec::new();
     for k in 0..24 {
-        let (x, y) = ((k % 6) as f64 * 3.2, (k / 6) as f64 * 3.2);
+        let (x, y) = ((k % 6) as f64 * 2.8, (k / 6) as f64 * 2.8);
         shapes.push(match k % 3 {
             0 => block([x, y, 0.0], [3.0, 3.0, 3.0]),
-            1 => make_cylinder(1.6, 3.0).unwrap().unwrap(),
-            _ => make_sphere(1.55).unwrap().unwrap(),
+            1 => crate::placed(&make_cylinder(1.6, 3.0).unwrap().unwrap(), [0.0; 3], [x + 1.5, y + 1.5, 0.0], [0.0; 3]).unwrap().unwrap(),
+            _ => crate::placed(&make_sphere(1.55).unwrap().unwrap(), [0.0; 3], [x + 1.5, y + 1.5, 1.5], [0.0; 3]).unwrap().unwrap(),
         });
     }
     let mut pairs = Vec::new();
@@ -137,16 +137,33 @@ fn the_answers_are_bit_identical_for_every_thread_count() {
 }
 
 #[test]
-fn a_deadline_stops_the_batch_with_krn_timeout_and_the_next_batch_runs() {
+fn a_deadline_leaves_unfinished_pairs_pending_and_the_next_batch_runs() {
     let _serial = crate::serial_blends();
     let (shapes, pairs) = grid();
     crate::set_deadline_ms(1e-6);
     let borrowed: Vec<&Shape> = shapes.iter().collect();
     let stopped = check_pairs(&borrowed, &pairs, TOLERANCES, 4, true);
     crate::clear_deadline();
-    let error = stopped.unwrap_err();
-    assert!(error.starts_with("KRN_TIMEOUT stage=check_pairs fraction="), "{error}");
-    assert_eq!(run(&shapes, &pairs[..10], TOLERANCES, 4, true).len(), 10);
+    let answers = stopped.unwrap();
+    let answers = answers.as_array().unwrap();
+    assert_eq!(answers.len(), pairs.len());
+    assert!(answers.iter().all(|answer| kind(answer) == "pending"), "an expired deadline finishes nothing");
+    assert_eq!(run(&shapes, &pairs[..10], TOLERANCES, 4, true).iter().filter(|answer| kind(answer) != "pending").count(), 10);
+}
+
+#[test]
+fn a_curved_part_nested_in_a_box_with_a_gap_is_containment_with_or_without_the_pre_filter() {
+    let _serial = crate::serial_blends();
+    let outer = block([-10.0; 3], [20.0; 3]);
+    let ball = make_sphere(3.0).unwrap().unwrap();
+    let ring = crate::make_torus(4.0, 1.0).unwrap().unwrap();
+    let shapes = vec![outer, ball, ring];
+    let pairs = [pair(&shapes, 0, 1), pair(&shapes, 0, 2)];
+    for proximity in [true, false] {
+        // the gap (about 6 mm) is far above twice the clearance (1 mm)
+        let answers = run(&shapes, &pairs, PairTolerances { clearance: 1.0, ..TOLERANCES }, 2, proximity);
+        assert!(answers.iter().all(|answer| kind(answer) == "containment"), "proximity {proximity}: {answers:?}");
+    }
 }
 
 #[test]
@@ -170,6 +187,6 @@ fn hostile_input_answers_null_or_refuses_without_crashing() {
     );
     assert_eq!(answers.len(), 5);
     assert!(answers[0].is_null() && answers[1].is_null());
-    assert_eq!(kind(&answers[2]), "touch", "a shape against itself touches its own surface: {}", answers[2]);
+    assert!(answers[2].is_null(), "a part never pairs with itself: {}", answers[2]);
     assert!(run(&shapes, &bad[..1], TOLERANCES, -5, false)[0].is_null());
 }

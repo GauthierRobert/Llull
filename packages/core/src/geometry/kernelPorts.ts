@@ -289,7 +289,8 @@ export interface PairCheckRequest {
 
 /** The class of one pair of a `checkPairs` batch (the TypeScript `classifyPair` classes, plus `clear`: no relation within the tolerances). */
 export interface PairCheckResult {
-  readonly kind: 'clear' | 'touch' | 'clearance' | 'hard' | 'containment';
+  /** `pending`: the deadline / cancel reached the pair before it finished (the other answers of the batch stand). */
+  readonly kind: 'clear' | 'touch' | 'clearance' | 'hard' | 'containment' | 'pending';
   /** Absent on `clear`. Surface distance (0 when overlapping), overlap volume, penetration depth estimate (null when not finite) and the closest points. */
   readonly distance?: number;
   readonly volume?: number;

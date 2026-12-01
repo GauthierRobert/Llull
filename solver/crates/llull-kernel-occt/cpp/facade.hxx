@@ -135,6 +135,9 @@ rust::Vec<double> spline_bounds_probe(int32_t kind);
 // Test-only: shape_bounds and AddOptimal of a compound with a trimmed face whose rectangle box is contained (1) or not (0) in the others' box (cpp/surface_bounds_probe.cxx).
 rust::Vec<double> trimmed_shape_bounds_probe(int32_t contained);
 
+// Tight box of a raw shape (the box `shape_bounds` reads).
+Bnd_Box tight_bounds(const TopoDS_Shape &shape);
+
 void init_runtime();
 rust::String occt_version();
 

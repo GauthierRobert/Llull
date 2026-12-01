@@ -273,11 +273,13 @@ rust::String point_distances_json(const Shape &shape, rust::Slice<const double> 
   return text_of(out);
 }
 
-bool shape_extrema(const TopoDS_Shape &a, const TopoDS_Shape &b, ShapeExtrema &out) {
+bool shapes_nested(const TopoDS_Shape &a, const TopoDS_Shape &b) { return contained_in(a, b) || contained_in(b, a); }
+
+bool shape_extrema(const TopoDS_Shape &a, const TopoDS_Shape &b, ShapeExtrema &out, const Message_ProgressRange &range) {
   BRepExtrema_DistShapeShape extrema;
   extrema.LoadS1(a);
   extrema.LoadS2(b);
-  if (!extrema.Perform() || !extrema.IsDone() || extrema.NbSolution() < 1) return false;
+  if (!extrema.Perform(range) || !extrema.IsDone() || extrema.NbSolution() < 1) return false;
   out.distance = extrema.Value();
   out.point_a = extrema.PointOnShape1(1);
   out.point_b = extrema.PointOnShape2(1);

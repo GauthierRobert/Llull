@@ -200,6 +200,8 @@ bool is_closed_solid(const TopoDS_Shape &shape) {
 
 }  // namespace
 
+Bnd_Box tight_bounds(const TopoDS_Shape &shape) { return bounds_of(shape); }
+
 void init_runtime() {
   // stdout carries the NDJSON protocol: OCCT's default printer and any std::cout chatter go to stderr instead.
   Message::DefaultMessenger()->RemovePrinters(STANDARD_TYPE(Message_PrinterOStream));

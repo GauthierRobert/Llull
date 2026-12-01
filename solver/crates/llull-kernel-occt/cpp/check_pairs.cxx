@@ -6,14 +6,13 @@
 // TypeScript `classifyPair` / `overlapOf` read them. The classes are those of `classifyPair`; the caller keeps the tolerances.
 // @invariant the answer of a pair depends only on the pair: every shape the workers read is frozen (a deep copy made before they start) and a Common runs on a
 //   private deep copy, so the output is bit-identical for every thread count and every order of execution
-// @invariant a deadline / cancel (progress.hxx) is polled between pairs: it raises KRN_TIMEOUT and the finished pairs are dropped
+// @invariant a deadline / cancel (progress.hxx) is polled by every worker (own indicator, handed to Common and the extrema search) and between pairs: a pair not
+//   finished answers `pending`, the finished ones keep their answers (the host caches them and marks only the pending ones not run)
 // @failure a pair whose OCCT call throws or whose shape cannot be frozen answers null; the batch goes on
 #include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <limits>
-#include <sstream>
-#include <system_error>
 #include <stdexcept>
 #include <thread>
 
@@ -61,10 +60,10 @@ struct Tolerances {
   double containment_ratio;
 };
 
-enum class Kind { Unknown, Clear, Touch, Clearance, Hard, Containment };
+enum class Kind { Pending, Unknown, Clear, Touch, Clearance, Hard, Containment };
 
 struct Outcome {
-  Kind kind = Kind::Unknown;
+  Kind kind = Kind::Pending;
   double distance = 0.0;
   double volume = 0.0;
   double penetration = 0.0;
@@ -101,7 +100,7 @@ Frozen freeze(const Shape &source, bool proximity) {
   try {
     BRepBuilderAPI_Copy copy(source.shape, Standard_True, Standard_True);
     frozen.shape = copy.Shape();
-    BRepBndLib::Add(frozen.shape, frozen.box, Standard_False);
+    frozen.box = tight_bounds(frozen.shape);
     frozen.refined = source.refined_mass;
     frozen.usable = !frozen.shape.IsNull();
     if (frozen.usable && proximity) mesh_frozen(frozen);
@@ -134,7 +133,7 @@ struct Overlap {
 };
 
 // `overlapOf` of the TypeScript path: the common volume of the pair and the smallest of volume / (the other two extents of its box).
-Overlap common_of(const Frozen &a, const Frozen &b) {
+Overlap common_of(const Frozen &a, const Frozen &b, OpProgress &progress) {
   Overlap out;
   BRepBuilderAPI_Copy copy_a(a.shape, Standard_True, Standard_False);
   BRepBuilderAPI_Copy copy_b(b.shape, Standard_True, Standard_False);
@@ -144,8 +143,8 @@ Overlap common_of(const Frozen &a, const Frozen &b) {
   BRepAlgoAPI_Common builder;
   builder.SetArguments(arguments);
   builder.SetTools(tools);
-  builder.Build();
-  if (!builder.IsDone() || builder.Shape().IsNull()) return out;
+  builder.Build(progress.Start());
+  if (progress.broke() || !builder.IsDone() || builder.Shape().IsNull()) return out;
   Shape made(builder.Shape());
   made.refined_mass = a.refined || b.refined;
   const AnalysisOut analysis = analyze(made);
@@ -173,7 +172,13 @@ Overlap common_of(const Frozen &a, const Frozen &b) {
   return out;
 }
 
-Outcome classify(const Frozen &a, const Frozen &b, double volume_a, double volume_b, const Tolerances &tol, bool proximity) {
+Outcome unknown() {
+  Outcome out;
+  out.kind = Kind::Unknown;
+  return out;
+}
+
+Outcome classify(const Frozen &a, const Frozen &b, double volume_a, double volume_b, const Tolerances &tol, bool proximity, OpProgress &progress) {
   const double threshold = tol.clearance + tol.eps_touch;
   Outcome out;
   if (a.box.Distance(b.box) > threshold) {
@@ -183,18 +188,21 @@ Outcome classify(const Frozen &a, const Frozen &b, double volume_a, double volum
   if (proximity && a.meshed && b.meshed) {
     const double reach = 2.0 * (a.deflection + b.deflection);
     const double slack = threshold + reach;
-    if (!within(a.box, b.box, slack) && !within(b.box, a.box, slack) && meshes_apart(a, b, threshold + reach)) {
+    // a part nested in the other has no surface within reach: the box test is a quick exemption, the exact test (the box of a curved part is only as tight as its poles) decides
+    if (!within(a.box, b.box, slack) && !within(b.box, a.box, slack) && meshes_apart(a, b, threshold + reach) && !shapes_nested(a.shape, b.shape)) {
       out.kind = Kind::Clear;
       return out;
     }
   }
   ShapeExtrema found;
-  if (!shape_extrema(a.shape, b.shape, found)) return out;
+  if (!shape_extrema(a.shape, b.shape, found, progress.Start())) return progress.broke() ? Outcome() : unknown();
+  if (progress.broke()) return Outcome();
   out.point_a = found.point_a;
   out.point_b = found.point_b;
   if (found.inside || found.distance <= kZeroDistance) {
-    const Overlap overlap = common_of(a, b);
-    if (!overlap.found) return out;
+    const Overlap overlap = common_of(a, b, progress);
+    if (progress.broke()) return Outcome();
+    if (!overlap.found) return unknown();
     const double smaller = std::min(volume_a, volume_b);
     out.volume = overlap.volume;
     if (overlap.volume >= tol.containment_ratio * smaller) {
@@ -222,6 +230,7 @@ const char *name_of(Kind kind) {
     case Kind::Clearance: return "clearance";
     case Kind::Hard: return "hard";
     case Kind::Containment: return "containment";
+    case Kind::Pending: return "pending";
     case Kind::Unknown: break;
   }
   return "";
@@ -247,53 +256,56 @@ rust::String check_pairs_json(const ToolList &shapes, rust::Slice<const int32_t>
   if (pairs.size() % 2 != 0 || volumes.size() != pairs.size() || tolerances.size() != 4)
     throw std::invalid_argument("check_pairs: pairs and volumes are 2 numbers per pair, tolerances 4 numbers");
   const size_t count = pairs.size() / 2;
-  Handle(OpProgress) progress = new OpProgress;
-  std::vector<Frozen> frozen;
-  frozen.reserve(shapes.items.size());
-  for (const Shape *shape : shapes.items) frozen.push_back(freeze(*shape, proximity));
-  const Tolerances tol{tolerances[0], tolerances[1], tolerances[2], tolerances[3]};
-  std::vector<Outcome> outcomes(count);
-  std::atomic<size_t> next{0};
-  std::atomic<size_t> done{0};
-  std::atomic<bool> stopped{false};
-  const auto work = [&]() {
-    for (;;) {
-      const size_t at = next.fetch_add(1);
-      if (at >= count || stopped.load()) return;
-      if (progress->expired()) {
-        stopped.store(true);
-        return;
-      }
-      const int32_t first = pairs[2 * at];
-      const int32_t second = pairs[2 * at + 1];
-      const size_t limit = frozen.size();
-      if (first >= 0 && second >= 0 && static_cast<size_t>(first) < limit && static_cast<size_t>(second) < limit &&
-          frozen[first].usable && frozen[second].usable) {
-        try {
-          outcomes[at] = classify(frozen[first], frozen[second], volumes[2 * at], volumes[2 * at + 1], tol, proximity);
-        } catch (...) {
-          outcomes[at] = Outcome();
-        }
-      }
-      done.fetch_add(1);
-    }
-  };
   const size_t hardware = std::max(1u, std::thread::hardware_concurrency());
   const size_t wanted = threads > 0 ? static_cast<size_t>(threads) : std::min<size_t>(hardware, kMaxThreads);
   const size_t workers = std::max<size_t>(1, std::min({wanted, static_cast<size_t>(kMaxThreads * 8), count}));
+  // One indicator per worker, made here: the deadline belongs to the request thread (progress.cxx).
+  std::vector<Handle(OpProgress)> indicators;
+  for (size_t k = 0; k <= workers; ++k) indicators.push_back(new OpProgress);
+  OpProgress &own = *indicators[workers];
+  std::vector<Frozen> frozen;
+  frozen.reserve(shapes.items.size());
+  for (const Shape *shape : shapes.items) {
+    if (own.expired()) {
+      frozen.emplace_back();
+      continue;
+    }
+    frozen.push_back(freeze(*shape, proximity));
+  }
+  const Tolerances tol{tolerances[0], tolerances[1], tolerances[2], tolerances[3]};
+  std::vector<Outcome> outcomes(count);
+  std::atomic<size_t> next{0};
+  const auto work = [&](size_t index) {
+    OpProgress &progress = *indicators[index];
+    for (;;) {
+      const size_t at = next.fetch_add(1);
+      if (at >= count || progress.expired()) return;
+      const int32_t first = pairs[2 * at];
+      const int32_t second = pairs[2 * at + 1];
+      const size_t limit = frozen.size();
+      const bool named = first >= 0 && second >= 0 && static_cast<size_t>(first) < limit && static_cast<size_t>(second) < limit;
+      if (!named || first == second) {
+        outcomes[at] = unknown();
+      } else if (frozen[first].usable && frozen[second].usable) {
+        try {
+          outcomes[at] = classify(frozen[first], frozen[second], volumes[2 * at], volumes[2 * at + 1], tol, proximity, progress);
+        } catch (...) {
+          outcomes[at] = progress.broke() ? Outcome() : unknown();
+        }
+      } else if (!progress.expired()) {
+        outcomes[at] = unknown();
+      }
+    }
+  };
   std::vector<std::thread> pool;
+  pool.reserve(workers);
   try {
-    for (size_t k = 1; k < workers; ++k) pool.emplace_back(work);
-  } catch (const std::system_error &) {
-    // the operating system refused another thread: the ones running finish the batch
+    for (size_t k = 1; k < workers; ++k) pool.emplace_back(work, k);
+  } catch (...) {
+    // no thread or memory for another worker: the ones running finish the batch
   }
-  work();
+  work(0);
   for (std::thread &worker : pool) worker.join();
-  if (stopped.load()) {
-    std::ostringstream text;
-    text << "KRN_TIMEOUT stage=check_pairs fraction=" << (count == 0 ? 1.0 : static_cast<double>(done.load()) / static_cast<double>(count));
-    throw std::runtime_error(text.str());
-  }
   JsonWriter out;
   out.begin_array();
   for (const Outcome &outcome : outcomes) write_outcome(out, outcome);

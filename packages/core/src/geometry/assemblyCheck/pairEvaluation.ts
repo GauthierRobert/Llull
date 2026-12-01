@@ -70,7 +70,7 @@ function batchCapable(kernel: GeometryKernel): boolean {
 
 /** The class a batch answer stands for: undefined = clear (no relation within the tolerances). */
 function classOf(answer: PairCheckResult | null): PairClass | null | undefined {
-  if (answer === null) return null;
+  if (answer === null || answer.kind === 'pending') return null;
   if (answer.kind === 'clear') return undefined;
   const { pointA, pointB } = answer;
   if (pointA === undefined || pointB === undefined) return null;
@@ -83,6 +83,9 @@ function classOf(answer: PairCheckResult | null): PairClass | null | undefined {
     pointB,
   };
 }
+
+/** Candidate pairs per `checkPairs` request (each request has its own kernel deadline). */
+const BATCH_PAIRS = 2000;
 
 const mapPoints = (pair: PairClass, map: (point: PairClass['pointA']) => PairClass['pointA'], swap: boolean): PairClass => {
   const [pointA, pointB] = [map(pair.pointA), map(pair.pointB)];
@@ -133,40 +136,58 @@ export function createPairEvaluator(input: EvaluatorInput): PairEvaluator {
     stats,
     prepare(items) {
       if (!batchCapable(kernel) || items.length === 0) return;
-      const shapeIndex = new Map<string, number>();
-      const shapes: AssemblyPart['shape'][] = [];
-      const indexOf = (part: AssemblyPart): number => {
-        let at = shapeIndex.get(part.id);
-        if (at === undefined) {
-          at = shapes.length;
-          shapeIndex.set(part.id, at);
-          shapes.push(part.shape);
-        }
-        return at;
-      };
-      const queue = new Map<string, { a: number; b: number; volumeA: number; volumeB: number }>();
+      const queue = new Map<string, PairPlan>();
       for (const { a, b, volumeA, volumeB } of items) {
         const plan = planOf(a, b, volumeA, volumeB);
-        if (queue.has(plan.key) || run.has(plan.key) || cache?.peek(plan.key) !== undefined) continue;
-        queue.set(plan.key, { a: indexOf(plan.first), b: indexOf(plan.second), volumeA: plan.volumeFirst, volumeB: plan.volumeSecond });
+        if (!queue.has(plan.key) && !run.has(plan.key) && cache?.peek(plan.key) === undefined) queue.set(plan.key, plan);
       }
-      if (queue.size === 0) return;
       const keys = [...queue.keys()];
-      const answers = kernel.checkPairs?.({
-        shapes,
-        pairs: [...queue.values()],
-        tolerances: {
-          epsTouch: tolerances.epsTouch,
-          clearance: tolerances.clearance,
-          containmentRatio: tolerances.containmentRatio,
-          volumeRelative: tolerances.volumeRelative,
-        },
-      });
-      if (answers === null || answers === undefined || answers.length !== keys.length) {
-        if (kernel.lastRefusal?.()?.startsWith('KRN_TIMEOUT') === true) for (const key of keys) unanswered.add(key);
-        return;
+      // chunks of BATCH_PAIRS, each its own request and deadline: a huge batch is not one 60 s budget
+      for (let start = 0; start < keys.length; start += BATCH_PAIRS) {
+        const chunk = keys.slice(start, start + BATCH_PAIRS);
+        const shapeIndex = new Map<string, number>();
+        const shapes: AssemblyPart['shape'][] = [];
+        const indexOf = (part: AssemblyPart): number => {
+          let at = shapeIndex.get(part.id);
+          if (at === undefined) {
+            at = shapes.length;
+            shapeIndex.set(part.id, at);
+            shapes.push(part.shape);
+          }
+          return at;
+        };
+        const answers = kernel.checkPairs?.({
+          shapes,
+          pairs: chunk.map((key) => {
+            const plan = queue.get(key) as PairPlan;
+            return { a: indexOf(plan.first), b: indexOf(plan.second), volumeA: plan.volumeFirst, volumeB: plan.volumeSecond };
+          }),
+          tolerances: {
+            epsTouch: tolerances.epsTouch,
+            clearance: tolerances.clearance,
+            containmentRatio: tolerances.containmentRatio,
+            volumeRelative: tolerances.volumeRelative,
+          },
+        });
+        if (answers === null || answers === undefined || answers.length !== chunk.length) {
+          // stopped for time: this chunk and the later ones stay unclassified (the same budget would stop them again); another refusal: the per-pair path
+          if (kernel.lastRefusal?.()?.startsWith('KRN_TIMEOUT') !== true) continue;
+          for (const key of keys.slice(start)) unanswered.add(key);
+          return;
+        }
+        let stopped = false;
+        chunk.forEach((key, at) => {
+          const answer = answers[at] ?? null;
+          if (answer?.kind === 'pending') {
+            unanswered.add(key);
+            stopped = true;
+          } else batched.set(key, classOf(answer));
+        });
+        if (stopped) {
+          for (const key of keys.slice(start + BATCH_PAIRS)) unanswered.add(key);
+          return;
+        }
       }
-      keys.forEach((key, at) => batched.set(key, classOf(answers[at] ?? null)));
     },
     evaluate(a, b, volumeA, volumeB) {
       const { key, framed, swapped, first, second, volumeFirst, volumeSecond } = planOf(a, b, volumeA, volumeB);
