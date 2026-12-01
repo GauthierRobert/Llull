@@ -58,6 +58,8 @@ export const EXCLUDED_FUNCTIONS: Readonly<Record<string, string>> = {
     'splits a short part-number string by a fixed grammar; tested in tests/unit/aero/fasteners/grammar.test.ts',
   'domain-cae/src/topology/artifact.ts:decodeField':
     'decodes the base64 field of an artifact the solver wrote, sized against nx * ny * nz first; null on anything else',
+  'domain-cae/src/topology/meshArtifact.ts:decodeMeshField':
+    'decodes the base64 field of a mesh artifact the solver wrote (shape-guarded in the artifact store), byte length checked against grid.elements first; null on anything else',
   'domain-dynamics/src/flight/sitl/px4/mavlink.ts:decodePayload':
     'fixed-size MAVLink field extraction from a bounded payload; tested in tests/unit/flight/px4Mavlink.test.ts',
 };
