@@ -8,6 +8,7 @@
 import { existsSync, readdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
+import type { CloudManifest } from '@core/model/pointCloud';
 import { canonicalJson } from '@lib/canonicalJson';
 import { sha256Hex } from '@lib/sha256';
 
@@ -15,6 +16,18 @@ import { sha256Hex } from '@lib/sha256';
 const ASSET_VERSION = 1;
 
 const KEY = /^[0-9a-f]{64}$/;
+
+/**
+ * An asset written before the grid followed the box: a float source (not LAS / LAZ, which keep their own grid) stored with offset 0 and a
+ * quantum coarser than the box extent needs (1 cm at 4.6e6 m instead of 1e-7 m). Same key, different bytes: it is rebuilt on re-import.
+ */
+export function hasLegacyGrid(manifest: Pick<CloudManifest, 'format' | 'bounds' | 'quantum' | 'offset'>): boolean {
+  if (manifest.format === 'las' || manifest.format === 'laz' || manifest.offset.some((v) => v !== 0)) return false;
+  const extent = [0, 1, 2].reduce((largest, a) => Math.max(largest, (manifest.bounds.max[a] ?? 0) - (manifest.bounds.min[a] ?? 0)), 0);
+  let needed = 1e-7;
+  while (extent / needed >= 2 ** 30) needed *= 10;
+  return (manifest.quantum[0] ?? 0) > needed * 1.000001;
+}
 
 export const isAssetKey = (value: string): boolean => KEY.test(value);
 

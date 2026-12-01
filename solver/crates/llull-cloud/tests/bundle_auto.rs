@@ -98,9 +98,11 @@ fn a_symmetric_twin_station_is_dropped_and_the_disconnected_graph_names_its_comp
     clouds.truncate(4);
     let refusal = discover(&Points(&clouds), &settings(), &discovery()).err().expect("the twin station cannot be linked");
     assert_eq!(refusal.code, "SCN_REG_BUNDLE_DISCONNECTED", "{refusal:?}");
-    assert!(refusal.message.contains("[[0], [1, 2, 3]]"), "{}", refusal.message);
-    assert!(refusal.message.contains("ambiguous"), "{}", refusal.message);
-    assert!(refusal.message.contains("0-1") || refusal.message.contains("0-2") || refusal.message.contains("0-3"), "{}", refusal.message);
+    // station 0 is alone in its component; whether 1-2-3 stay connected depends on the sampling luck of weak pairs and is not pinned
+    assert!(refusal.message.contains("[0], ["), "{}", refusal.message);
+    for pair in ["0-1 ambiguous", "0-2 ambiguous", "0-3 ambiguous"] {
+        assert!(refusal.message.contains(pair), "{pair} in {}", refusal.message);
+    }
 }
 
 #[test]
