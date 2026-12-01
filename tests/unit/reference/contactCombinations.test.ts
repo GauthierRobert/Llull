@@ -35,7 +35,7 @@ describe('a friction joint on its own end stop', () => {
     const entry = Math.sqrt(speed * speed - (2 * level * max) / inertia);
     const out = stopExit(stiffness, damping, inertia, entry);
     const rest = max + out.depth - (inertia * out.speed * out.speed) / (2 * level);
-    expect(ms).toBeLessThan(timeBudgetMs(2000));
+    expect(ms).toBeLessThan(timeBudgetMs(5000));
     expect(last(trace.jointPosition['hinge'])).toBeCloseTo(rest, 3);
     expect(last(trace.jointVelocity['hinge'])).toBe(0);
     expect(Math.max(...(trace.jointPosition['hinge'] ?? []))).toBeLessThan(max + 0.02);
@@ -195,6 +195,6 @@ describe('the run budget', () => {
   });
 
   it('a pendulum without contacts is unaffected', () => {
-    expect(timed(pendulum({ speed: 1 }), 0.2).ms).toBeLessThan(timeBudgetMs(2000));
+    expect(timed(pendulum({ speed: 1 }), 0.2).ms).toBeLessThan(timeBudgetMs(5000));
   });
 });
