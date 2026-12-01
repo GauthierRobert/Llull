@@ -51,7 +51,7 @@ export interface CommandMapReview {
   remove_data_source: { id: string; force?: boolean | undefined };
   remove_tag_binding: { id: string };
   render_stats: { viewpointId?: string | undefined; view?: "top" | "bottom" | "front" | "back" | "left" | "right" | "iso" | "custom" | undefined; direction?: readonly number[] | undefined; target?: readonly number[] | undefined; projection?: "orthographic" | "perspective" | undefined; fovDeg?: number | undefined; width: number; height: number; quality?: "high" | "medium" | "low" | undefined; multiDraw?: boolean | undefined };
-  render_walkthrough: { id: string; fps?: number | undefined; width?: number | undefined; height?: number | undefined; maxFrames?: number | undefined; background?: string | undefined; path?: "linear" | "smooth" | undefined; renderer?: "reference" | "native" | undefined };
+  render_walkthrough: { id: string; fps?: number | undefined; width?: number | undefined; height?: number | undefined; maxFrames?: number | undefined; background?: string | undefined; path?: "linear" | "smooth" | undefined; renderer?: "reference" | "native" | undefined; look?: "engineering" | "presentation" | undefined; accentEntityIds?: readonly string[] | undefined; accentColor?: string | undefined; contactShadow?: boolean | undefined };
   replay_time_range: { from: string | number; to: string | number; at?: string | number | undefined; speed?: number | undefined };
   review_act_payload: { issueId: string; act?: "set_issue_status" | "delete_review_issue" | undefined; status?: "open" | "in_progress" | "resolved" | "closed" | undefined; reason?: string | undefined; nonce: string };
   sample_live_values: { at?: string | number | undefined; mapId?: string | undefined; bindingIds?: readonly string[] | undefined };

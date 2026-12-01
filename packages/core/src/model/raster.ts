@@ -30,6 +30,34 @@ export interface RasterScene {
   readonly points: Float64Array;
   /** Per stroke segment, in draw order: face, ax, ay, az, bx, by, bz, half width (pixels), depth bias. */
   readonly strokes: Float64Array;
+  /** Presentation look (VIZ1-a): absent = the engineering per-pixel stage, byte for byte as before. */
+  readonly look?: RasterLook;
+}
+
+/**
+ * Scalars of the presentation per-pixel stage (screen-space ambient occlusion, thick dark outlines, contact shadows; `presentationPixels.ts`
+ * and the native twin `scene_presentation.rs`). The fixed constants of the stage (8 directions, 4 radii, 5 x 5 blur) live in both
+ * implementations; these vary per scene.
+ * @invariant version 1; aoRadius, pixelWorld, focal in supersampled pixels / world units per supersampled pixel (pixelWorld for an
+ *   orthographic scene, focal for a perspective one, the other 0); the shadow loops are `loops` records
+ *   [shadowFirstLoop, shadowFirstLoop + shadowLoopCount) that no fill references (their points carry z = 0); shadowOpacity 0 = no contact shadow
+ */
+export interface RasterLook {
+  readonly version: 1;
+  readonly aoRadius: number;
+  readonly aoStrength: number;
+  readonly pixelWorld: number;
+  readonly focal: number;
+  readonly outlineRgb: readonly [number, number, number];
+  /** Outline widths in supersampled pixels: creases / depth / entity breaks, and the silhouette against the background. */
+  readonly edgeWidth: number;
+  readonly silhouetteWidth: number;
+  readonly shadowRgb: readonly [number, number, number];
+  readonly shadowOpacity: number;
+  /** Box-blur radius of the contact shadows in supersampled pixels. */
+  readonly shadowBlur: number;
+  readonly shadowFirstLoop: number;
+  readonly shadowLoopCount: number;
 }
 
 export interface RasterImage {

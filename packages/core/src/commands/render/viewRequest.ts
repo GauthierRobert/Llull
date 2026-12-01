@@ -52,6 +52,7 @@ interface ViewRequest {
   readonly viewpointId?: string | undefined;
   readonly camera?: string | undefined;
   readonly renderer?: 'reference' | 'native' | undefined;
+  readonly look?: 'engineering' | 'presentation' | undefined;
   readonly turntable?: unknown;
   readonly isolate?: unknown;
   readonly section?: unknown;
@@ -100,12 +101,16 @@ export function prepareView(
   const port = ctx?.raster ?? null;
   if (port === null)
     return { code: 'NATIVE_TOOL_MISSING', message: 'no native raster (llull-compute) is installed in this host', paths: ['renderer'] };
-  const native = nativeRun(port, 'gpu', true);
+  const presentation = params.look === 'presentation';
+  const native = nativeRun(port, presentation ? 'cpu' : 'gpu', true);
   options.pixels = native.pixels;
   const finish: Finish = (d, summary, base) => {
     const outcome = native.result();
     if ('code' in outcome) return reviewRejection(d, 'render_view', outcome.code, outcome.message, [], ['renderer']);
-    const note = `Drawn by the native raster (${outcome.engine}, ${outcome.device}): a picture, not a reference (no svgSha256).`;
+    const cpuNote = presentation
+      ? ' The presentation look is drawn by the native CPU twin (the GPU path draws the engineering look only).'
+      : '';
+    const note = `Drawn by the native raster (${outcome.engine}, ${outcome.device}): a picture, not a reference (no svgSha256).${cpuNote}`;
     return report(d, `${summary} ${note}`, { ...base, ...data, ...outcome });
   };
   return { perspective, finish };

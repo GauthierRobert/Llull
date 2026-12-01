@@ -4,12 +4,22 @@ import { add3, dot3, scale3 } from '../../lib/vec3';
 import { type Camera, type Projector, type RenderLight, cameraBasis, makeProjector, shade } from './camera';
 import { underlaySvg } from './underlays';
 import { rasterLayer } from './raster';
+import { PRESENTATION_BACKGROUND } from './presentationLook';
+import type { PresentationRequest } from './presentationRequest';
 
 /** Raster mode of buildSvg: the scene radius (outline / bias scale) and an optional replacement of the reference per-pixel stage. */
 export interface RasterSettings {
   readonly radius: number;
   readonly pixels?: PixelStage;
+  /** Presentation look: the raster is drawn with it (no sun shadows or site sky) and the SVG root says so. */
+  readonly look?: PresentationRequest;
+  /** With `look`: the background is the vertical grey gradient instead of the flat `background` colour. */
+  readonly gradient?: boolean;
 }
+
+const GRADIENT_ID = 'llull-background';
+const gradientDefs = (): string =>
+  `  <defs><linearGradient id="${GRADIENT_ID}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${PRESENTATION_BACKGROUND[0]}"/><stop offset="1" stop-color="${PRESENTATION_BACKGROUND[1]}"/></linearGradient></defs>`;
 
 /** Round to 2 decimals (SVG coordinates and labels). */
 export function r2(n: number): number {
@@ -19,9 +29,15 @@ export function r2(n: number): number {
 export const DEFAULT_BACKGROUND = '#1a1a2e';
 
 /** Wrap `layers` in a `width`×`height` SVG with `background` (a CSS color; `null` for none). */
-export function svgDocument(width: number, height: number, layers: string[], background: string | null = DEFAULT_BACKGROUND): string {
+export function svgDocument(
+  width: number,
+  height: number,
+  layers: string[],
+  background: string | null = DEFAULT_BACKGROUND,
+  rootAttributes = '',
+): string {
   return [
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`,
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"${rootAttributes}>`,
     ...(background === null ? [] : [`  <rect width="${width}" height="${height}" fill="${background}"/>`]),
     ...layers,
     '</svg>',
@@ -65,17 +81,31 @@ export function buildSvg(
   const filled = polygons.filter((p) => !p.stroke).sort((a, b) => facingAway(b) - facingAway(a) || b.depth - a.depth);
   const stroked = polygons.filter((p) => p.stroke);
   const hasCap = raster === null && filled.some((p) => p.loops !== undefined);
+  const gradient = raster?.look !== undefined && raster.gradient === true;
   return svgDocument(
     width,
     height,
     [
+      ...(gradient ? [gradientDefs()] : []),
       ...(hasCap ? [HATCH_PATTERN] : []),
       ...(perspective ? [] : [buildGroundGrid(project, cam.target, orthoHalf), ...underlays.map((image) => underlaySvg(image, project))]),
       ...(raster === null
         ? [...filled, ...stroked].map((poly) => polygonSvg(poly, project, light))
         : filled.length === 0 && !perspective && raster.pixels === undefined
           ? stroked.map((poly) => polygonSvg(poly, project, light))
-          : [rasterLayer([...filled, ...stroked], cam, orthoHalf, width, height, raster.radius, raster.pixels, light)]),
+          : [
+              rasterLayer(
+                [...filled, ...stroked],
+                cam,
+                orthoHalf,
+                width,
+                height,
+                raster.radius,
+                raster.pixels,
+                raster.look === undefined ? light : undefined,
+                raster.look,
+              ),
+            ]),
       ...(caption
         ? [
             ...(perspective ? [] : [buildAxisTriad(project, cam.target, width, height, orthoHalf)]),
@@ -83,7 +113,8 @@ export function buildSvg(
           ]
         : []),
     ],
-    background,
+    gradient ? `url(#${GRADIENT_ID})` : background,
+    raster?.look === undefined ? '' : ' data-look="presentation"',
   );
 }
 

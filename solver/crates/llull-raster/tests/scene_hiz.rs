@@ -27,6 +27,7 @@ impl Builder {
             projection: Projection::Orthographic,
             depth_jump: 0.5,
             crease_cos: 0.9,
+            look: None,
             faces: Vec::new(),
             fills: Vec::new(),
             loops: Vec::new(),

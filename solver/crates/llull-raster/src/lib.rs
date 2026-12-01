@@ -15,6 +15,7 @@ pub mod scene_cpu;
 #[cfg(feature = "gpu")]
 pub mod scene_gpu;
 pub mod scene_hiz;
+pub mod scene_presentation;
 pub mod serve;
 
 use llull_protocol::{sha256_hex, Output};

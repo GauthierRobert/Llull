@@ -36,6 +36,7 @@ fn cases() -> Vec<Case> {
                 projection: if job["projection"] == "perspective" { Projection::Perspective } else { Projection::Orthographic },
                 depth_jump: job["depthJump"].as_f64().unwrap(),
                 crease_cos: job["creaseCos"].as_f64().unwrap(),
+                look: None,
                 faces: numbers(&case["faces"]),
                 fills: numbers(&case["fills"]),
                 loops: numbers(&case["loops"]),

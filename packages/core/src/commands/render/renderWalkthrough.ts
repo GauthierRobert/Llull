@@ -18,6 +18,8 @@ import { surfaceShadingOf } from './surfaceShading';
 import { nativeRun, REFERENCE_RENDERER_VERSION } from './rendererProvenance';
 import { rasterScenePixels } from './raster';
 import { walkthroughCameraAt } from './walkthroughCamera';
+import { lookParams } from './lookParams';
+import { PRESENTATION_LOOK_VERSION, resolvePresentation } from './presentationLook';
 
 const MAX_FRAMES = 600;
 /** Named guard: frames × width × height above this is refused (VIS_RENDER_BUDGET). */
@@ -53,6 +55,7 @@ export const renderWalkthrough = defineCommand({
         'Camera path between keys: "linear" (default; eye straight from key to key) or "smooth" (eye on a Catmull-Rom spline through the key eyes).',
       ),
     renderer: z.enum(['reference', 'native']).optional().describe('"reference" (default, digests) or "native" (GPU frames, no digests).'),
+    ...lookParams,
   }),
   run: (doc, params, ctx): CommandResult => {
     const fail = (code: string, message: string, paths: readonly string[] = []): CommandResult =>
@@ -78,7 +81,8 @@ export const renderWalkthrough = defineCommand({
     if (background === null) return fail('VIS_RENDER_INVALID', `background "${params.background ?? ''}" is not #rrggbb`, ['background']);
     const native = params.renderer === 'native' ? (ctx?.raster ?? null) : undefined;
     if (native === null) return fail('NATIVE_TOOL_MISSING', 'no native raster (llull-compute) is installed in this host', ['renderer']);
-    const run = native === undefined ? null : nativeRun(native, 'gpu');
+    const presentation = resolvePresentation(doc, params, null);
+    const run = native === undefined ? null : nativeRun(native, presentation.request === null ? 'gpu' : 'cpu');
     const scene = withMaterialClassColours(doc);
     const center = sceneCenter(scene);
     const shading = surfaceShadingOf(scene, ctx);
@@ -87,12 +91,19 @@ export const renderWalkthrough = defineCommand({
     const digests: string[] = [];
     for (let i = 0; i < frames; i += 1) {
       const camera = walkthroughCameraAt(keyCameras, seconds, i / fps, params.path ?? 'linear');
-      const png = renderCameraPng(scene, camera, width, height, background, center, run?.pixels ?? rasterScenePixels, { shading });
+      const png = renderCameraPng(scene, camera, width, height, background, center, run?.pixels ?? rasterScenePixels, {
+        shading,
+        ...(presentation.request === null ? {} : { look: { request: presentation.request, gradient: params.background === undefined } }),
+      });
       files.push({ fileName: `frame-${String(i + 1).padStart(4, '0')}.png`, base64: uint8ArrayToBase64(png) });
       if (run === null) digests.push(sha256Hex(png));
     }
-    const base = { id: params.id, frames, fps, durationS, width, height, path: params.path ?? 'linear', files };
-    const summary = `Rendered walkthrough ${params.id} "${walkthrough.name}": ${frames} frame(s) at ${fps} fps, ${width}×${height}`;
+    const lookData = presentation.request === null ? {} : { look: 'presentation', lookVersion: PRESENTATION_LOOK_VERSION };
+    const base = { id: params.id, frames, fps, durationS, width, height, path: params.path ?? 'linear', files, ...lookData };
+    const summary = `Rendered walkthrough ${params.id} "${walkthrough.name}": ${frames} frame(s) at ${fps} fps, ${width}×${height}${presentation.request === null ? '' : ` (look presentation, ${PRESENTATION_LOOK_VERSION})`}${presentation.notes
+      .filter((n) => n.startsWith('Ignored'))
+      .map((n) => ` ${n}`)
+      .join('')}`;
     if (run === null)
       return report(doc, `${summary} (reference raster). Save the frames with --save <dir>/.`, {
         ...base,

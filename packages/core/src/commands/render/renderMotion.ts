@@ -16,6 +16,8 @@ import { computeSceneSnapshot } from '../inspect/scene';
 import type { ViewName } from './camera';
 import { makeProjector } from './camera';
 import { renderDocument } from './scene';
+import { lookParams } from './lookParams';
+import { setupLook } from './lookSetup';
 import { resolveRenderOptions } from './options';
 import { surfaceShadingOf } from './surfaceShading';
 import { extractSvgInner, r2, svgDocument } from './svg';
@@ -125,6 +127,7 @@ export const renderMotion = defineCommand({
       .describe(
         'Recorded samples per second (the trace is drawn through these; frames are interpolated between them). Default as simulate_motion; raise it for a smoother trace.',
       ),
+    ...lookParams,
   }),
   run: (doc, params, ctx): CommandResult => {
     const fail = failer(doc, 'render_motion');
@@ -136,6 +139,8 @@ export const renderMotion = defineCommand({
     if (traced.length > TRACE_COLORS.length) return fail(`trace names ${traced.length} bodies; at most ${TRACE_COLORS.length}`);
     const resolved = resolveRenderOptions(doc, { direction: params.direction });
     if ('error' in resolved) return fail(resolved.error);
+    const presentation = setupLook(doc, params, null, resolved.options, { width: 1, height: 1 });
+    if ('code' in presentation) return fail(presentation.message);
     const flown = params.flightScenario !== undefined;
     const requested = params.duration ?? (params.times !== undefined ? Math.max(1e-3, maxOf(params.times)) : 5);
     const late = (params.times ?? []).filter((time) => time > requested + 1e-9);
@@ -255,7 +260,7 @@ export const renderMotion = defineCommand({
     return report(
       doc,
       `render_motion: ${frames.length} frame(s) of ${Object.keys(frames[0]?.bodies ?? {}).length} body/bodies at ${times.join(', ')} (${view} view, ${sim.samples} samples over ${duration} s)` +
-        `${traced.length > 0 ? `; trace of ${traced.join(', ')}` : ''}. CLI: --save m.png writes the PNG, --save m.svg the SVG (both from data.svg).`,
+        `${traced.length > 0 ? `; trace of ${traced.join(', ')}` : ''}. CLI: --save m.png writes the PNG, --save m.svg the SVG (both from data.svg).${presentation.summary}`,
       {
         svg,
         width: totalWidth,
@@ -264,6 +269,7 @@ export const renderMotion = defineCommand({
         duration,
         samples: sim.samples,
         frames,
+        ...presentation.data,
         ...(traced.length > 0 ? { trace: Object.fromEntries(traced.map((id, p) => [id, (paths[p] ?? []).map(roundVec)])) } : {}),
       },
     );

@@ -17,6 +17,25 @@ pub enum Projection {
     Perspective,
 }
 
+/// Scalars of the presentation per-pixel stage (`scene_presentation`); absent from a job = the engineering stage, unchanged.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Look {
+    pub version: u32,
+    pub ao_radius: f64,
+    pub ao_strength: f64,
+    pub pixel_world: f64,
+    pub focal: f64,
+    pub outline_rgb: [f64; 3],
+    pub edge_width: usize,
+    pub silhouette_width: usize,
+    pub shadow_rgb: [f64; 3],
+    pub shadow_opacity: f64,
+    pub shadow_blur: usize,
+    pub shadow_first_loop: usize,
+    pub shadow_loop_count: usize,
+}
+
 /// Scalars of a scene `job.json`.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -29,6 +48,8 @@ pub struct SceneJob {
     pub crease_cos: f64,
     #[serde(default)]
     pub engine: Engine,
+    #[serde(default)]
+    pub look: Option<Look>,
 }
 
 /// A whole scene: the job scalars and the flat buffers (layouts in the module doc).
@@ -40,6 +61,7 @@ pub struct Scene {
     pub projection: Projection,
     pub depth_jump: f64,
     pub crease_cos: f64,
+    pub look: Option<Look>,
     pub faces: Vec<f64>,
     pub fills: Vec<f64>,
     pub loops: Vec<f64>,
@@ -87,6 +109,28 @@ pub fn check(scene: &Scene) -> Result<(), RasterError> {
     if s.strokes.chunks_exact(9).any(|segment| !index_ok(segment[0], faces)) {
         return Err(input_error("a stroke references a face out of range".to_string()));
     }
+    match &s.look {
+        Some(look) => check_look(look, loops),
+        None => Ok(()),
+    }
+}
+
+/// The presentation scalars are finite, in range, and the shadow loops exist.
+fn check_look(look: &Look, loops: usize) -> Result<(), RasterError> {
+    let finite = [look.ao_radius, look.ao_strength, look.pixel_world, look.focal, look.shadow_opacity];
+    let colours = look.outline_rgb.iter().chain(look.shadow_rgb.iter());
+    let bad = look.version != 1
+        || finite.iter().any(|v| !v.is_finite() || *v < 0.0)
+        || colours.clone().any(|v| !v.is_finite() || !(0.0..=255.0).contains(v))
+        || !(1..=16).contains(&look.edge_width)
+        || !(1..=16).contains(&look.silhouette_width)
+        || look.shadow_blur > 256
+        || look.shadow_first_loop + look.shadow_loop_count > loops;
+    if bad {
+        return Err(input_error(
+            "scene look scalars are out of range (version 1, finite, widths 1..16, blur <= 256, shadow loops inside `loops`)".to_string(),
+        ));
+    }
     Ok(())
 }
 
@@ -100,6 +144,7 @@ pub fn read_scene_job(folder: &Path, text: &str) -> Result<(Scene, Engine), Rast
         projection: job.projection,
         depth_jump: job.depth_jump,
         crease_cos: job.crease_cos,
+        look: job.look,
         faces: read_f64(&folder.join("faces.f64"))?,
         fills: read_f64(&folder.join("fills.f64"))?,
         loops: read_f64(&folder.join("loops.f64"))?,
@@ -112,6 +157,10 @@ pub fn read_scene_job(folder: &Path, text: &str) -> Result<(Scene, Engine), Rast
 
 /// RGBA of the scene with the requested engine (GPU falls back to the CPU twin with the reason).
 pub fn render(scene: &Scene, engine: Engine) -> (Vec<u8>, Produced) {
+    if engine == Engine::Gpu && scene.look.is_some() {
+        let reason = "the presentation look is drawn by the CPU twin (the GPU path draws the engineering look only)".to_string();
+        return (crate::scene_cpu::raster_pixels(scene), Produced::CpuFallback { reason });
+    }
     match engine {
         Engine::Cpu => (crate::scene_cpu::raster_pixels(scene), Produced::Cpu),
         Engine::Gpu => gpu_or_fallback(scene),
