@@ -404,7 +404,7 @@ function* runReference(
           velocity.forEach((value, i) => {
             next[n + i] = value;
           });
-          // the loop projection moved the free-body angles off the chart centre: fold them back (loops only, the other models are untouched)
+          // the projection may move the free-body angles off the chart centre (loops, couplings, stuck friction): refolded here only with loops so loop-free models keep their bits; otherwise the next step's recentre folds them
           if (env.loops.length > 0) recentreFreeBodies(tree, next);
         },
       },

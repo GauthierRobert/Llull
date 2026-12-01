@@ -68,6 +68,7 @@ function freeBodyDeviation(
   body: NonNullable<RunData['freeBodies']>[string],
   counterpart: NonNullable<RunData['freeBodies']>[string],
   times: readonly number[],
+  otherTimes: readonly number[],
   metresPerUnit: number,
 ): FreeBodyDeviation | null {
   const [track, other] = [body.track, counterpart.track];
@@ -80,6 +81,7 @@ function freeBodyDeviation(
       orientation: { value: rotationAngle(body.finalOrientation, counterpart.finalOrientation), timeS: endTime },
     };
   if (track.position.length !== other.position.length || track.orientation.length !== other.orientation.length) return null;
+  if (otherTimes.length !== times.length || otherTimes.some((t, k) => t !== times[k])) return null;
   let position: Extreme = { value: 0, timeS: 0 };
   let orientation: Extreme = { value: 0, timeS: 0 };
   track.position.forEach((p, k) => {
@@ -89,6 +91,12 @@ function freeBodyDeviation(
     orientation = larger(orientation, rotationAngle(q, other.orientation[k]), times[k] ?? 0);
   });
   return { position, orientation };
+}
+
+/** The larger of the extreme seen so far and this body's (a NaN, once seen, stays), with the body that owns it. */
+function keepLarger(seen: Extreme & { id: string }, now: Extreme, id: string): Extreme & { id: string } {
+  const kept = larger(seen, now.value, now.timeS);
+  return kept === seen ? seen : { ...kept, id };
 }
 
 interface Comparison extends Worst {
@@ -115,19 +123,16 @@ function worstDifference(base: RunData, other: RunData, metresPerUnit: number): 
   for (const [id, body] of Object.entries(base.freeBodies ?? {})) {
     const counterpart = other.freeBodies?.[id];
     if (counterpart === undefined) return null;
-    const deviation = freeBodyDeviation(body, counterpart, a.times, metresPerUnit);
+    const deviation = freeBodyDeviation(body, counterpart, a.times, b.times, metresPerUnit);
     if (deviation === null) return null;
     worst = { ...worst, compared: worst.compared + 2 };
     for (const extreme of [deviation.position, deviation.orientation])
       if (!(extreme.value <= worst.value) && !Number.isNaN(worst.value))
         worst = { ...worst, value: extreme.value, joint: id, timeS: extreme.timeS };
-    const seen = worst.freeBodies;
+    const seen = worst.freeBodies ?? { position: { value: 0, timeS: 0, id }, orientation: { value: 0, timeS: 0, id } };
     worst.freeBodies = {
-      position: seen === undefined || !(deviation.position.value <= seen.position.value) ? { ...deviation.position, id } : seen.position,
-      orientation:
-        seen === undefined || !(deviation.orientation.value <= seen.orientation.value)
-          ? { ...deviation.orientation, id }
-          : seen.orientation,
+      position: keepLarger(seen.position, deviation.position, id),
+      orientation: keepLarger(seen.orientation, deviation.orientation, id),
     };
   }
   return worst.compared === 0 ? null : worst;

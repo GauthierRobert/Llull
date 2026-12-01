@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import type { PhysicsEngine, SimulationModel, SimulationOptions, SimulationTrace } from '@core/dynamics/physicsEngine';
 import { createMujocoPhysics } from '@physics-mujoco/mujocoPhysics';
 import { createReferencePhysics } from '@physics-reference/referencePhysics';
+import { stopPhysics } from './contactFixtures';
 import { body, joint, model, rk4Pendulum } from './modelFixtures';
 
 type V = readonly [number, number, number];
@@ -145,6 +146,21 @@ describe('loop through a free body: MuJoCo', () => {
     expect(Math.max(...(ours.bodyPosition['r2'] ?? []).map((p) => Math.abs(p[0])))).toBeGreaterThan(0.3); // it really swings
     for (const id of ['r1', 'r2']) expect(gap(ours, theirs, id).position, id).toBeLessThan(1e-4);
     expect(ours.loopResidual ?? 1).toBeLessThan(1e-11);
+  }, 120_000);
+
+  it('a per-step stop that rolls a chunk back mid-run leaves the chart intact: sampling every step equals every 50 steps (1e-9 m)', () => {
+    const m: SimulationModel = {
+      ...walker(),
+      jointPhysics: stopPhysics([
+        { joint: 'l1_hip', min: -0.002, max: 0.002, stiffness: 50, damping: 0.5, effectiveInertia: 0.05, inertiaMode: 'per_step' },
+      ]),
+    };
+    const dense = reference.simulate(m, { duration: 1, timestep: 1e-3, sampleInterval: 1e-3 });
+    const sparse = reference.simulate(m, { duration: 1, timestep: 1e-3, sampleInterval: 0.05 });
+    const every = (id: string): SimulationTrace['bodyPosition'] => ({
+      [id]: (dense.bodyPosition[id] ?? []).filter((_, i) => i % 50 === 0),
+    });
+    for (const id of ['base', 'l1']) expect(gap(sparse, { ...dense, bodyPosition: every(id) }, id).position, id).toBeLessThan(1e-9);
   }, 120_000);
 
   it('the loop force on a free body at rest under its pin is its weight (reactions)', () => {
