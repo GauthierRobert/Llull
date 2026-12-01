@@ -7,6 +7,7 @@ import { canonicalJson } from '@lib/canonicalJson';
 import { sha256Hex } from '@lib/sha256';
 import { elasticConstants, isElasticRefusal, ROOM_TEMPERATURE_K } from '../decks/elastic';
 import { caseOf } from '../shared/access';
+import { isMeshStudy, voxelOf } from './model';
 
 const geometryHashes = new WeakMap<Entity, string>();
 
@@ -91,7 +92,15 @@ export function topologyInputHash(doc: CadDocument, study: TopologyStudy): strin
       study: {
         dimension: study.dimension,
         plane: study.plane ?? null,
-        voxel: study.voxel,
+        ...(isMeshStudy(study)
+          ? {
+              mesh: {
+                hash: study.discretization.meshHash,
+                depthLayers: study.discretization.depthLayers,
+                current: analysisCase.meshSummary?.meshHash ?? null,
+              },
+            }
+          : { voxel: voxelOf(study) }),
         volumeFraction: study.volumeFraction,
         objective: study.objective,
         keepIn: study.keepIn,

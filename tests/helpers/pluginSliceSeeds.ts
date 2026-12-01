@@ -28,6 +28,7 @@ import type { SliceMutation } from './sliceMutations';
 import { bracket, RULE } from '../unit/aero/sheetmetal/helpers';
 import { durabilityRetardationDoc } from '../unit/cae/fracture/support';
 import { mbbModel } from '../unit/cae/topology/support';
+import { meshStudyModel } from '../unit/cae/topology/meshSupport';
 import { blocks, must, pairParams } from '../unit/cae/contact/support';
 import { creepCube, holdFrd, solveCube } from '../unit/cae/creep/support';
 import { amBar } from '../unit/cae/process/support';
@@ -833,6 +834,13 @@ export const SLICE_SEEDS: Readonly<Record<string, PluginSliceSeed>> = {
         },
       }).doc;
     },
+    query: { name: 'check_topology', params: (doc) => ({ studyId: studyId(doc) }) },
+    mutate: { name: 'set_topology_settings', params: (doc) => ({ studyId: studyId(doc), penal: 3 }) },
+  },
+  // TOP-U U2: a mesh study (discretization mesh, no `voxel`) on a recorded 05 mesh
+  'topology#mesh': {
+    roots: ['analysis'],
+    build: () => meshStudyModel().doc,
     query: { name: 'check_topology', params: (doc) => ({ studyId: studyId(doc) }) },
     mutate: { name: 'set_topology_settings', params: (doc) => ({ studyId: studyId(doc), penal: 3 }) },
   },

@@ -47,3 +47,6 @@ export const defaultSettings = (voxel: number): TopologySettings => ({
   protectLoadSupport: { value: true, source: 'llull choice (false reproduces top88)', defaulted: true },
   optimizer: 'oc',
 });
+
+/** DOF count above which a mesh study is refused (provisional, the native `TOP_MESH_DOF_CAP`: keep in step). */
+export const TOP_MESH_DOF_CAP = 1_500_000;

@@ -1,11 +1,20 @@
 /** Access to and validation of the topology studies stored on analysis cases (`AnalysisCase.topology`, plugin `topology`). */
 
 import type { AnalysisCase } from '@core/model/analysis';
-import type { TopologyStudy } from '@core/model/topology';
+import type { TopologyDiscretization, TopologyStudy } from '@core/model/topology';
 import type { CadDocument } from '@core/model/types';
 import { isRecord } from '@lib/isRecord';
 import { analysisOf, caseOf, withCase } from '../shared/access';
 import { appendAll } from '@lib/appendAll';
+
+/** A study that optimises the 05 tetrahedral mesh `discretization.meshHash` (UNSTRUCTURED_SPEC). */
+export type MeshStudy = TopologyStudy & { readonly discretization: Extract<TopologyDiscretization, { readonly kind: 'mesh' }> };
+
+export const isMeshStudy = (study: TopologyStudy): study is MeshStudy => study.discretization?.kind === 'mesh';
+
+/** Grid spacing of a voxel study, document units (0 for a mesh study: it has none). */
+export const voxelOf = (study: Pick<TopologyStudy, 'voxel' | 'discretization'>): number =>
+  study.voxel ?? (study.discretization?.kind === 'voxel' ? study.discretization.voxel : 0);
 
 /** Studies of `analysisCase` in creation order. */
 export function studiesOf(analysisCase: AnalysisCase): TopologyStudy[] {
@@ -90,14 +99,47 @@ const displacementErrors = (objective: unknown, domain: unknown): boolean => {
   return new Set(rows.map((row) => (row as Record<string, unknown>)['label'])).size === rows.length;
 };
 
+/** Exactly one discretization form (UNSTRUCTURED_SPEC §3): `voxel` alone, or `discretization` (mesh, or voxel) with no top-level `voxel`; null when valid. */
+function discretizationError(study: Record<string, unknown>): string | null {
+  const { voxel, discretization } = study;
+  const positive = (value: unknown): boolean => typeof value === 'number' && value > 0 && Number.isFinite(value);
+  if (discretization === undefined) return positive(voxel) ? null : 'voxel must be > 0';
+  if (voxel !== undefined) return 'give either voxel or discretization, not both';
+  if (!isRecord(discretization)) return 'discretization is malformed';
+  if (discretization['kind'] === 'voxel') return positive(discretization['voxel']) ? null : 'discretization.voxel must be > 0';
+  const depth = discretization['depthLayers'];
+  if (discretization['kind'] !== 'mesh' || typeof discretization['meshHash'] !== 'string' || discretization['meshHash'] === '')
+    return 'discretization must be { kind: "voxel", voxel } or { kind: "mesh", meshHash, depthLayers }';
+  if (typeof depth !== 'number' || !Number.isInteger(depth) || depth < 1) return 'discretization.depthLayers must be an integer >= 1';
+  if (study['dimension'] !== 3 || study['plane'] !== undefined) return 'a mesh study is 3D';
+  const manufacturing = study['manufacturing'];
+  if (
+    isRecord(manufacturing) &&
+    ((Array.isArray(manufacturing['symmetry']) && manufacturing['symmetry'].length > 0) || manufacturing['extrusion'] !== undefined)
+  )
+    return 'a mesh study takes no symmetry or extrusion (TOP_MANUFACTURING_UNSUPPORTED)';
+  return null;
+}
+
+/** A recorded result's `grid` is the mesh variant exactly on a mesh study (a result recorded `verified: false` keeps whatever the host claimed). */
+function resultGridError(study: Record<string, unknown>): string | null {
+  const result = study['result'];
+  if (!isRecord(result) || result['verified'] === false) return null;
+  const grid = result['grid'];
+  const meshGrid = isRecord(grid) && grid['kind'] === 'mesh';
+  const mesh = isRecord(study['discretization']) && study['discretization']['kind'] === 'mesh';
+  return meshGrid === mesh ? null : 'result.grid does not match the discretization of the study';
+}
+
 function studyErrors(where: string, key: string, study: unknown): string[] {
   const bad = (why: string): string[] => [`${where}: ${why}`];
   if (!isRecord(study) || study['id'] !== key || typeof study['name'] !== 'string' || typeof study['analysisId'] !== 'string')
     return bad('malformed study');
   if (study['dimension'] !== 2 && study['dimension'] !== 3) return bad('dimension must be 2 or 3');
-  const { designDomain, voxel, volumeFraction, settings } = study;
+  const { designDomain, volumeFraction, settings } = study;
   if (!Array.isArray(designDomain) || !designDomain.every((id) => typeof id === 'string')) return bad('designDomain must be a list of ids');
-  if (typeof voxel !== 'number' || !(voxel > 0) || !Number.isFinite(voxel)) return bad('voxel must be > 0');
+  const discretization = discretizationError(study) ?? resultGridError(study);
+  if (discretization !== null) return bad(discretization);
   if (typeof volumeFraction !== 'number' || !(volumeFraction > 0 && volumeFraction < 1)) return bad('volumeFraction must be in (0, 1)');
   if (!Array.isArray(study['keepIn']) || !Array.isArray(study['keepOut'])) return bad('keepIn / keepOut must be lists');
   if (!isRecord(settings) || !SETTING_KEYS.every((name) => isNamed(settings[name]))) return bad('settings are malformed');

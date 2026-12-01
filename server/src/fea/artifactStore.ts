@@ -16,7 +16,7 @@ import { homedir } from 'node:os';
 import path from 'node:path';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import type { FeArtifactPort, FeMeshArtifact, FeResultsArtifact, FeTableArtifact } from '@core/model/analysis';
-import type { FeTopologyArtifact } from '@core/model/topology';
+import type { FeTopologyArtifact, FeTopologyMeshArtifact } from '@core/model/topology';
 import type { FeExplicitArtifact } from '@core/model/explicit';
 import type { CfdResultArtifact } from '@core/model/cfdResult';
 import { canonicalJson } from '@lib/canonicalJson';
@@ -24,7 +24,14 @@ import { sha256Hex } from '../sha256';
 import { nonNegativeInteger } from '../env';
 import { isRecord } from '@lib/isRecord';
 
-type FeArtifact = FeMeshArtifact | FeResultsArtifact | FeTableArtifact | FeTopologyArtifact | FeExplicitArtifact | CfdResultArtifact;
+type FeArtifact =
+  | FeMeshArtifact
+  | FeResultsArtifact
+  | FeTableArtifact
+  | FeTopologyArtifact
+  | FeTopologyMeshArtifact
+  | FeExplicitArtifact
+  | CfdResultArtifact;
 
 export interface FeArtifactStore extends FeArtifactPort {
   /** Stores `artifact` and returns its hash (idempotent). */
@@ -112,6 +119,7 @@ export function isArtifact(value: unknown): value is FeArtifact {
       value['kind'] === 'fe_results' ||
       value['kind'] === 'fe_table' ||
       value['kind'] === 'fe_topology' ||
+      value['kind'] === 'fe_topology_mesh' ||
       value['kind'] === 'fe_explicit' ||
       value['kind'] === 'cfd_result')
   );

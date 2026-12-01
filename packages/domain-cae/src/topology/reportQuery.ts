@@ -7,13 +7,13 @@ import { report } from '@core/commands/noop';
 import type { CommandResult } from '@core/commands/types';
 import { significantNumber } from '@lib/compactNumber';
 import { refuseTopology } from './codes';
-import { findStudy } from './model';
+import { findStudy, isMeshStudy, voxelOf } from './model';
 import { studyRules } from './rules';
 import { studyIdSchema } from './schemas';
 import { trustedTopology } from './trust';
 
 const FORMULATION =
-  'modified SIMP E(x) = Emin + x^p (E0 - Emin), Q4 plane-stress / H8 elements on a voxel grid, optimality-criteria update with bisection on the volume multiplier ' +
+  'modified SIMP E(x) = Emin + x^p (E0 - Emin), Q4 plane-stress / H8 elements on a voxel grid (mesh studies: one design variable per C3D4 / C3D10 element of the 05 mesh, density filter on element centroids with volume weights), optimality-criteria update with bisection on the volume multiplier ' +
   'or the method of moving asymptotes (Svanberg 1987) for min_volume and several constraints, sensitivity or density filter with linear-hat weights ' +
   '(Andreassen et al. 2011, doi:10.1007/s00158-010-0594-7), optional Heaviside projection with beta continuation (Wang, Lazarov & Sigmund 2011), ' +
   'gravity as a design-dependent load (2 u.f term in the sensitivity), extrusion as one design variable per column';
@@ -27,7 +27,7 @@ function studyView(doc: CadDocument, study: TopologyStudy): Record<string, unkno
     dimension: study.dimension,
     ...(study.plane !== undefined ? { plane: study.plane } : {}),
     designDomain: study.designDomain,
-    voxel: study.voxel,
+    ...(isMeshStudy(study) ? { discretization: study.discretization } : { voxel: voxelOf(study) }),
     lengthUnit: doc.units,
     volumeFraction: study.volumeFraction,
     objective: study.objective,
@@ -49,7 +49,8 @@ export const topologyReport = defineCommand({
     'the optimizer, the projection and the rules it runs under (manufacturing constraints, minimum member rule, objective), ' +
     'and - when solved - the verified result: compliance and its unit, iterations, status (converged | max_iterations), volume fraction, grey level ' +
     '(share of intermediate densities), solid volume and its mass in grams (massG, when the material has a density), per-load-case compliance, the objective value and each constraint (value, limit, satisfied), ' +
-    'the last `historyRows` iteration rows, the solver and its provenance. ' +
+    'the last `historyRows` iteration rows, the solver and its provenance. A mesh study (discretization mesh) reports its grid as element counts ' +
+    '(result.grid.kind mesh: elements, active, keepIn, keepOut, elementType, dofs) and its volume fraction / grey level volume weighted. ' +
     'A stale result (study or analysis changed since the run) shows no numbers: re-run topology_solve. The result is a concept shape that must be ' +
     'rebuilt with ordinary modelling commands (suggest_rebuild) and reviewed by an engineer; it is never releasable.',
   params: z.object({

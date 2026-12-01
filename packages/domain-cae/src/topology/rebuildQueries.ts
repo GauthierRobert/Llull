@@ -3,6 +3,9 @@
 import type { FeArtifactPort } from '@core/model/analysis';
 import type { NamedValue, TopologyStudy } from '@core/model/topology';
 import type { CadDocument } from '@core/model/types';
+import { toMetres } from '@core/model/units';
+import { analysisLengthMetres } from '../shared/defaults';
+import { caseOf } from '../shared/access';
 import { defineCommand, z } from '@core/commands/schema';
 import { report } from '@core/commands/noop';
 import type { CommandResult } from '@core/commands/types';
@@ -11,9 +14,12 @@ import { round6, significantNumber } from '@lib/compactNumber';
 import { refuseTopology } from './codes';
 import { COMPLIANCE_RATIO_TARGET, IOU_TARGET, MIN_LOOP_AREA_VOXELS } from './defaults';
 import { symmetrise } from '@core/model/topologyGrid';
-import { findStudy } from './model';
+import { findStudy, voxelOf } from './model';
 import { rebuildCompliance } from './rebuildCompliance';
-import { compareRebuild, contoursOf, mm2PerUnit2, placementOf, sectionOf } from './rebuild';
+import { contoursOf, mm2PerUnit2, placementOf, sectionOf, type Section } from './rebuild';
+import { compareToOptimum } from './rebuildCompare';
+import { isMeshRefusal, meshDomainOf, medianEdge } from './meshDomain';
+import { meshSectionOf } from './meshRebuild';
 import { widthSamples } from './widthSamples';
 import { studyIdSchema } from './schemas';
 import { trustedTopology, type TrustedTopology } from './trust';
@@ -24,12 +30,7 @@ function solvedStudy(
   command: string,
   studyId: string,
   port: FeArtifactPort | null | undefined,
-):
-  | {
-      readonly study: TopologyStudy;
-      readonly trusted: TrustedTopology & { readonly field: Float32Array; readonly artifact: NonNullable<TrustedTopology['artifact']> };
-    }
-  | CommandResult {
+): { readonly study: TopologyStudy; readonly trusted: Solved } | CommandResult {
   const found = findStudy(doc, studyId);
   if (found === undefined) return refuseTopology(doc, command, 'TOP_STUDY_NOT_FOUND', `no topology study '${studyId}'`, [studyId]);
   const result = trustedTopology(doc, found.study, port);
@@ -46,6 +47,40 @@ function solvedStudy(
   if (result.state !== 'solved' || result.artifact === null || result.field === null)
     return refuseTopology(doc, command, 'TOP_RESULT_MISSING', `study ${studyId} has no verified result (state ${result.state})`, [studyId]);
   return { study: found.study, trusted: { ...result, field: result.field, artifact: result.artifact } };
+}
+
+type Solved = TrustedTopology & { readonly field: Float32Array; readonly artifact: NonNullable<TrustedTopology['artifact']> };
+
+interface SectionPlan {
+  readonly section: Section;
+  /** Thickness of a 2D study (null: 3D, the section carries no depth). */
+  readonly depth: number | null;
+  /** One voxel, or one median element edge: the defaults of the simplification tolerance and (squared, x 4) the minimum loop area. */
+  readonly unit: number;
+}
+
+/** The section of a solved study: the grid slice of a voxel study, the resampled nodal field of a mesh study. */
+function sectionPlan(
+  doc: CadDocument,
+  study: TopologyStudy,
+  trusted: Solved,
+  params: { readonly plane?: 'XY' | 'XZ' | 'YZ' | undefined; readonly offset?: number | undefined },
+): SectionPlan | string {
+  const { artifact } = trusted;
+  if (artifact.kind === 'fe_topology') {
+    const symmetric = symmetrise(trusted.field, artifact.grid, study.manufacturing.symmetry);
+    const section = sectionOf(artifact, symmetric, params.plane, params.offset);
+    return typeof section === 'string'
+      ? section
+      : { section, depth: artifact.grid.dimension === 2 ? artifact.grid.thickness : null, unit: voxelOf(study) };
+  }
+  const analysisCase = caseOf(doc, study.analysisId);
+  const domain = trusted.mesh === null ? null : meshDomainOf(trusted.mesh, study.designDomain);
+  if (analysisCase === undefined || domain === null || isMeshRefusal(domain)) return 'the mesh of the result is not available';
+  const lengthFactor = toMetres(doc, 1) / analysisLengthMetres(analysisCase.unitSystem);
+  const edge = medianEdge(domain) / lengthFactor;
+  const section = meshSectionOf(domain, trusted.field, { plane: params.plane, offset: params.offset, spacing: edge / 2, lengthFactor });
+  return typeof section === 'string' ? section : { section, depth: null, unit: edge };
 }
 
 const isRefusal = (value: unknown): value is CommandResult => typeof value === 'object' && value !== null && 'document' in value;
@@ -84,20 +119,18 @@ export const suggestRebuild = defineCommand({
     const solved = solvedStudy(doc, 'suggest_rebuild', params.studyId, ctx?.feaArtifacts);
     if (isRefusal(solved)) return solved;
     const { study, trusted } = solved;
-    const { artifact } = trusted;
-    const tolerance = params.tolerance ?? study.voxel;
-    const minArea = params.minLoopArea ?? MIN_LOOP_AREA_VOXELS * study.voxel ** 2;
+    const plan = sectionPlan(doc, study, trusted, params);
+    if (typeof plan === 'string') return refuseTopology(doc, 'suggest_rebuild', 'TOP_SETUP_INVALID', plan, [params.studyId]);
+    const { section, depth, unit } = plan;
+    const tolerance = params.tolerance ?? unit;
+    const minArea = params.minLoopArea ?? MIN_LOOP_AREA_VOXELS * unit ** 2;
     if (!(tolerance > 0) || !(minArea >= 0))
       return refuseTopology(doc, 'suggest_rebuild', 'TOP_SETUP_INVALID', 'tolerance must be > 0 and minLoopArea >= 0', [params.studyId]);
-    const symmetric = symmetrise(trusted.field, artifact.grid, study.manufacturing.symmetry);
-    const section = sectionOf(artifact, symmetric, params.plane, params.offset);
-    if (typeof section === 'string') return refuseTopology(doc, 'suggest_rebuild', 'TOP_SETUP_INVALID', section, [params.studyId]);
     const { contours, dropped } = contoursOf(section, study.settings.threshold.value, tolerance, minArea);
     const factor = mm2PerUnit2(doc);
     const exact = contoursOf(section, study.settings.threshold.value, 0, 0).contours;
     const outer = exact.filter((contour) => contour.area > 0).reduce((sum, contour) => sum + contour.area, 0);
     const holes = exact.filter((contour) => contour.area < 0).reduce((sum, contour) => sum - contour.area, 0);
-    const depth = artifact.grid.dimension === 2 ? artifact.grid.thickness : null;
     const data = {
       plane: section.plane,
       lengthUnit: doc.units,
@@ -171,7 +204,7 @@ export const compareToTopology = defineCommand({
       return refuseTopology(doc, 'compare_to_topology', 'TOP_SETUP_INVALID', `iouTarget ${iouTarget.value} must be in (0, 1]`, [
         params.studyId,
       ]);
-    const comparison = compareRebuild(doc, study, trusted.artifact, trusted.field, params.entityId);
+    const comparison = compareToOptimum(doc, study, trusted, params.entityId);
     if (typeof comparison === 'string')
       return refuseTopology(doc, 'compare_to_topology', 'TOP_DOMAIN_INVALID', comparison, [params.entityId]);
     const complianceTarget = target(params.complianceRatioTarget, COMPLIANCE_RATIO_TARGET);

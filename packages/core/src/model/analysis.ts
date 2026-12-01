@@ -14,7 +14,7 @@ import type { Quantity } from './quantity';
 import type { Amplitude, CavityRadiation, TemperatureLimit, ThermalBcRecord, ThermalContact, ThermalStep } from './thermalBc';
 import type { PrintCoupon, PrintIdealization } from './printIdealization';
 import type { FeMeshAdequacy } from './meshAdequacy';
-import type { FeTopologyArtifact, TopologyStudy } from './topology';
+import type { FeTopologyArtifact, FeTopologyMeshArtifact, TopologyStudy } from './topology';
 import type { CaseDynamics, DynamicSummary, DynamicsLibrary, NodalRmsField } from './structuralDynamics';
 import type { ExplicitSpec, FeExplicitArtifact } from './explicit';
 import type { CaseStudies } from './convergenceStudy';
@@ -558,7 +558,9 @@ export interface FeTableArtifact {
 
 /** Read-only artifact store injected by the host (`ExecutionContext.feaArtifacts`). */
 export interface FeArtifactPort {
-  get(hash: string): FeMeshArtifact | FeResultsArtifact | FeTableArtifact | FeTopologyArtifact | FeExplicitArtifact | null;
+  get(
+    hash: string,
+  ): FeMeshArtifact | FeResultsArtifact | FeTableArtifact | FeTopologyArtifact | FeTopologyMeshArtifact | FeExplicitArtifact | null;
   /**
    * The content hash (sha256 of the canonical JSON) this port verified for an artifact object it returned from `get`, null for any other
    * object. Absent = the reader hashes the artifact itself. Lets a store that already hashed the bytes spare a second mesh-sized pass.
