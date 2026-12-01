@@ -18,12 +18,13 @@
 //! - `nodes.f64`: little-endian f64, x y z per node (the DOF of node `n`, component `c` is `3n + c`); `elements.u32`: little-endian
 //!   u32, 4 (C3D4) or 10 (C3D10, Abaqus / CalculiX mid-side order) node indices per element; `designMask.u8`: one byte per element,
 //!   0 fixed solid (never filtered, not counted in the volume), 1 design, 2 keep-in, 3 keep-out. Units are the caller's, consistent.
-//! - Loads are nodal forces only: `loads` `{ dof, value }` summed with an optional DOF-length `forces` f64 file (face pressure and
-//!   gravity are integrated by the host). Supports: DOF indices in `fixed`, OR-ed with the optional one-byte-per-DOF `fixedDofs`
+//! - Loads are nodal forces: `loads` `{ dof, value }` summed with an optional DOF-length `forces` f64 file (face pressure is integrated by
+//!   the host). A load case may also carry `gravity: [gx, gy, gz]` (acceleration): with the top-level `density` ρ the element `e` adds the
+//!   design-dependent body force `xPhys_e ρ V_e g` on its nodes (C3D4 `V/4`; C3D10 `−V/20` corners, `V/5` mid-side), and `dc` gains `2 u_eᵀ f_e`. Supports: DOF indices in `fixed`, OR-ed with the optional one-byte-per-DOF `fixedDofs`
 //!   file. Nodes no element uses carry no stiffness and are held.
 //! - `settings`: the voxel keys, with `filter.radius` in **document length units** (default 1.5 × the median element edge, reported
-//!   as `filter.defaulted`). `solver` / `device` are accepted but a mesh job always runs the Jacobi-PCG CPU twin (`device: gpu` adds a
-//!   `TOP_GPU_FALLBACK` warning); `extrusion` is refused. `dofCap` overrides `TOP_MESH_DOF_CAP`.
+//!   as `filter.defaulted`). `device` is accepted but a mesh job always runs the CPU twin (`device: gpu` adds a
+//!   `TOP_GPU_FALLBACK` warning); the PCG preconditioner is the top-level `preconditioner` (`"amg"` smoothed-aggregation AMG, `"jacobi"`; absent: `settings.solver`, whose default `multigrid` means AMG); a failed AMG setup or solve falls back to Jacobi with a `TOP_SOLVER_FALLBACK` warning; `extrusion` is refused. `dofCap` overrides `TOP_MESH_DOF_CAP`.
 //! - Refusals (`NATIVE_JOB_INPUT` naming the cause): inverted or zero-volume element, wrong node / element counts, a node index out of
 //!   range, an unsupported element type or mask byte; `TOP_MESH_TOO_LARGE` above the DOF cap or the element-matrix memory budget (both decided from the file sizes before anything is read),
 //!   a filter radius outside 1e-6 to 1 times the mesh bounding-box diagonal, a non-finite force / start value. Warning `TOP_LOAD_ON_FIXED_DOF` when a load sits on a fixed or unattached DOF.
@@ -36,80 +37,23 @@
 //! `xPhysSha256`). Every output is byte-identical across runs and thread counts.
 
 use super::result::{FilterInfo, MeshInfo, MeshResultFile};
+use super::spec::{MeshJobFile, PreconditionerName};
 use super::{
-    ElementType, MeshDiscretization, MeshLoadCase, MeshProblem, Role, DEFAULT_RADIUS_EDGES, TOP_MESH_DOF_CAP, TOP_MESH_MEMORY_BUDGET,
+    ElementType, MeshDiscretization, MeshLoadCase, MeshProblem, PreconditionerKind, Role, DEFAULT_RADIUS_EDGES, TOP_MESH_DOF_CAP,
+    TOP_MESH_MEMORY_BUDGET,
 };
 use crate::filter::FilterKind;
 use crate::job::{
     f64_bytes, input, progress_event, read_bytes, read_f64s, state_of, write, ConstraintInfo, DeviceName, FileInfo, FilterName,
-    HistoryEntry, Material, MmaStateInfo, ObjectiveInfo, ObjectiveSpec, ProjectionInfo, SettingsSpec, SolverInfo, SolverName, StateFile,
+    HistoryEntry, MmaStateInfo, ObjectiveInfo, ObjectiveSpec, ProjectionInfo, SettingsSpec, SolverInfo, SolverName, StateFile,
     WarningEntry,
 };
 use crate::projection::Projection;
 use crate::simp::{HistoryRow, Objective, Optimizer, Settings, Start, Status, TopError};
-use crate::solver::BACKTRACK_PREFIX;
+use crate::solver::{BACKTRACK_PREFIX, SOLVER_FALLBACK_PREFIX};
 use llull_protocol::{emit, sha256_hex, Event, Output};
-use serde::Deserialize;
 use std::io::Write;
 use std::path::Path;
-
-#[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct MeshFiles {
-    nodes: String,
-    elements: String,
-    element_type: String,
-    design_mask: String,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct DofLoad {
-    dof: usize,
-    value: f64,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct MeshLoadCaseSpec {
-    name: String,
-    #[serde(default = "one")]
-    weight: f64,
-    #[serde(default)]
-    loads: Vec<DofLoad>,
-    forces: Option<String>,
-}
-
-fn one() -> f64 {
-    1.0
-}
-
-#[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct MeshJobFile {
-    version: u32,
-    #[allow(dead_code)]
-    discretization: String,
-    mesh: MeshFiles,
-    material: Material,
-    volume_fraction: f64,
-    #[serde(default = "min_compliance")]
-    objective: ObjectiveSpec,
-    #[serde(default)]
-    fixed: Vec<usize>,
-    fixed_dofs: Option<String>,
-    load_cases: Vec<MeshLoadCaseSpec>,
-    #[serde(default)]
-    settings: SettingsSpec,
-    start_design: Option<String>,
-    start_displacements: Option<String>,
-    start_state: Option<String>,
-    dof_cap: Option<usize>,
-}
-
-fn min_compliance() -> ObjectiveSpec {
-    ObjectiveSpec::MinCompliance
-}
 
 /// Whether `job.json` asks for the mesh discretisation (so the voxel reader never sees it).
 pub fn is_mesh_job(text: &str) -> bool {
@@ -250,7 +194,12 @@ fn problem_of(folder: &Path, job: &MeshJobFile) -> Result<(MeshProblem, Settings
             }
             forces[load.dof] += load.value;
         }
-        load_cases.push(MeshLoadCase { name: spec.name.clone(), weight: spec.weight, forces });
+        let gravity = match &spec.gravity {
+            None => None,
+            Some(values) if values.len() == 3 && values.iter().all(|v| v.is_finite()) => Some([values[0], values[1], values[2]]),
+            Some(_) => return Err(input(format!("load case '{}': gravity needs three finite components", spec.name))),
+        };
+        load_cases.push(MeshLoadCase { name: spec.name.clone(), weight: spec.weight, forces, gravity });
     }
     if load_cases.is_empty() {
         return Err(input("need at least one load case"));
@@ -268,6 +217,7 @@ fn problem_of(folder: &Path, job: &MeshJobFile) -> Result<(MeshProblem, Settings
         load_cases,
         e0: job.material.e0,
         nu: job.material.nu,
+        density: job.density.unwrap_or(0.0),
         volume_fraction: job.volume_fraction,
         objective,
     };
@@ -351,7 +301,12 @@ pub fn run(folder: &Path, text: &str, out: &mut impl Write) -> Result<Vec<Output
         }
         None => Vec::new(),
     };
-    let mut disc = MeshDiscretization::new(&problem, settings.radius, warm, settings.pcg_tolerance, settings.pcg_max_iterations)?;
+    let preconditioner = match (job.preconditioner, job.settings.solver) {
+        (Some(PreconditionerName::Jacobi), _) | (None, SolverName::Jacobi) => PreconditionerKind::Jacobi,
+        (Some(PreconditionerName::Amg), _) | (None, SolverName::Multigrid) => PreconditionerKind::Amg,
+    };
+    let mut disc = MeshDiscretization::new(&problem, settings.radius, warm, settings.pcg_tolerance, settings.pcg_max_iterations)?
+        .with_preconditioner(preconditioner);
     let clipped = disc.filter_clipped();
     let loaded_fixed: Vec<usize> = problem
         .load_cases
@@ -380,16 +335,16 @@ pub fn run(folder: &Path, text: &str, out: &mut impl Write) -> Result<Vec<Output
         .iter()
         .map(|message| match message.strip_prefix(BACKTRACK_PREFIX) {
             Some(rest) => WarningEntry { code: "TOP_DESIGN_BACKTRACK", message: rest.to_string() },
-            None => WarningEntry { code: "TOP_GPU_FALLBACK", message: message.clone() },
+            None => match message.strip_prefix(SOLVER_FALLBACK_PREFIX) {
+                Some(rest) => WarningEntry { code: "TOP_SOLVER_FALLBACK", message: rest.to_string() },
+                None => WarningEntry { code: "TOP_GPU_FALLBACK", message: message.clone() },
+            },
         })
         .collect();
     if job.settings.device != DeviceName::Cpu {
         warnings.insert(
             0,
-            WarningEntry {
-                code: "TOP_GPU_FALLBACK",
-                message: "GPU not used (mesh jobs run the Jacobi-PCG CPU twin); solved on the CPU".to_string(),
-            },
+            WarningEntry { code: "TOP_GPU_FALLBACK", message: "GPU not used (mesh jobs run the CPU twin); solved on the CPU".to_string() },
         );
     }
     if loaded_fixed.iter().any(|&count| count > 0) {
@@ -457,7 +412,7 @@ pub fn run(folder: &Path, text: &str, out: &mut impl Write) -> Result<Vec<Output
     let n = problem.elements();
     let mut resolved = job.settings;
     resolved.filter.radius = settings.radius;
-    resolved.solver = SolverName::Jacobi;
+    resolved.solver = if preconditioner == PreconditionerKind::Amg { SolverName::Multigrid } else { SolverName::Jacobi };
     let result = MeshResultFile {
         version: env!("CARGO_PKG_VERSION"),
         discretization: "mesh",
@@ -497,7 +452,7 @@ pub fn run(folder: &Path, text: &str, out: &mut impl Write) -> Result<Vec<Output
         device: "cpu",
         deterministic: true,
         precision: "f64 (element matrices cached f32)",
-        solver: SolverInfo { kind: SolverName::Jacobi, tolerance: settings.pcg_tolerance, pcg_iterations: outcome.pcg_iterations },
+        solver: SolverInfo { kind: resolved.solver, tolerance: settings.pcg_tolerance, pcg_iterations: outcome.pcg_iterations },
         mesh: MeshInfo {
             element_type: problem.element_type.name(),
             nodes: problem.nodes.len(),

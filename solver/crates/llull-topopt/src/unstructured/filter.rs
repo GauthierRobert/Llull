@@ -74,7 +74,8 @@ fn cell_of(point: [f64; 3], size: f64) -> Cell {
 }
 
 impl MeshFilter {
-    pub fn new(centroids: &[[f64; 3]], volumes: &[f64], member: &[bool], radius: f64) -> MeshFilter {
+    /// `cap` neighbours at most per element ([`MAX_NEIGHBOURS`] in a job).
+    pub fn new(centroids: &[[f64; 3]], volumes: &[f64], member: &[bool], radius: f64, cap: usize) -> MeshFilter {
         let mut grid: HashMap<Cell, Vec<u32>> = HashMap::new();
         for (e, &c) in centroids.iter().enumerate() {
             if member[e] {
@@ -107,8 +108,8 @@ impl MeshFilter {
                     }
                 }
                 near.sort_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0)));
-                let (cut, clipped) = if near.len() > MAX_NEIGHBOURS { (near[MAX_NEIGHBOURS].1, true) } else { (radius, false) };
-                near.truncate(MAX_NEIGHBOURS);
+                let (cut, clipped) = if near.len() > cap { (near[cap].1, true) } else { (radius, false) };
+                near.truncate(cap);
                 near.sort_by_key(|&(j, _)| j);
                 let weighted: Vec<(u32, f64)> =
                     near.into_iter().map(|(j, d)| (j, (cut - d).max(0.0) * volumes[j as usize])).filter(|&(_, w)| w > 0.0).collect();

@@ -6,7 +6,7 @@ use llull_topopt::discretization::Discretization;
 use llull_topopt::filter::FilterKind;
 use llull_topopt::simp::{Objective, Optimizer, Outcome, Settings, Start};
 use llull_topopt::unstructured::simp::optimise as optimise_mesh;
-use llull_topopt::unstructured::{ElementType, MeshDiscretization, MeshLoadCase, MeshProblem, Role};
+use llull_topopt::unstructured::{ElementType, MeshDiscretization, MeshLoadCase, MeshProblem, PreconditionerKind, Role};
 use serde_json::{json, Value};
 use support::{face_cantilever, TetMesh, NU};
 
@@ -39,9 +39,10 @@ fn mbb(cells: [usize; 3], h: f64, kind: ElementType, volume_fraction: f64) -> (M
         element_type: kind,
         roles: vec![Role::Design; mesh.elements()],
         fixed,
-        load_cases: vec![MeshLoadCase { name: "tip".into(), weight: 1.0, forces }],
+        load_cases: vec![MeshLoadCase { name: "tip".into(), weight: 1.0, forces, gravity: None }],
         e0: 1.0,
         nu: NU,
+        density: 0.0,
         volume_fraction,
         objective: Objective::MinCompliance,
     };
@@ -128,7 +129,7 @@ fn the_voxel_field_has_nearly_the_same_compliance_on_the_mesh() {
         let (problem, mesh) = mbb(cells, 1.0, kind, 0.5);
         let scales: Vec<f64> = (0..mesh.elements()).map(|t| 1e-9 + f64::from(field[t / 6]).powf(3.0)).collect();
         let mut disc = MeshDiscretization::new(&problem, 1.5, Vec::new(), 1e-10, 100_000).unwrap();
-        let difference = 100.0 * (disc.analyse(&scales).unwrap().compliance / reference - 1.0);
+        let difference = 100.0 * (disc.analyse(&scales, &vec![0.5; mesh.elements()]).unwrap().compliance / reference - 1.0);
         println!("U04 same field {kind:?}: {difference:+.2} %");
         assert!(difference.abs() < bound, "{kind:?}: {difference:.2} %");
     }
@@ -156,11 +157,46 @@ fn the_compliance_of_a_fixed_field_is_mesh_independent() {
             let mesh = TetMesh::structured(cells, [h; 3]);
             let scales: Vec<f64> = smooth_field(&mesh, length, height).iter().map(|x| 1e-9 + x.powf(3.0)).collect();
             let mut disc = MeshDiscretization::new(&problem, 1.0, Vec::new(), 1e-10, 200_000).unwrap();
-            disc.analyse(&scales).unwrap().compliance
+            disc.analyse(&scales, &vec![0.5; mesh.elements()]).unwrap().compliance
         })
         .collect();
     let (coarse, medium) = ((compliance[0] - compliance[2]).abs(), (compliance[1] - compliance[2]).abs());
     println!("U05 fixed field C3D10 h = 1, 1/2, 1/4: {compliance:?}; differences to the finest {coarse:.2}, {medium:.2}");
     assert!(medium / compliance[2] < 0.05, "{compliance:?}");
     assert!(coarse > 3.0 * medium, "{compliance:?}");
+}
+
+/// VC-TOP-U05 (optimisation level, AMG): the optimised C3D10 cantilever 24 x 8 x 2 (h = 1) against 36 x 12 x 3 (h = 2/3), same physical filter
+/// radius 1.5 (neighbour cap raised so the radius is not clipped on the finer mesh), 40 % volume, 60 OC iterations: the compliances differ by
+/// less than 5 % (measured 4.6 %; against the 48 x 16 x 4 mesh the difference is 5.8 %, the two finest differ by 1.7 %).
+#[test]
+#[ignore = "slow tier: cargo test --release -p llull-topopt -- --ignored"]
+fn the_optimised_compliance_is_mesh_independent_with_amg() {
+    let compliance: Vec<f64> = [(1.0, [24, 8, 2]), (2.0 / 3.0, [36, 12, 3])]
+        .iter()
+        .map(|&(h, cells)| {
+            let problem = face_cantilever(cells, h, ElementType::C3D10, 0.4);
+            let settings = settings(1.5, 60, FilterKind::Sensitivity);
+            let mut disc = MeshDiscretization::with_neighbour_cap(&problem, 1.5, Vec::new(), 1e-8, 5_000, 2_000)
+                .unwrap()
+                .with_preconditioner(PreconditionerKind::Amg);
+            assert_eq!(disc.filter_clipped(), 0);
+            let outcome = optimise_mesh(
+                &mut disc,
+                &settings,
+                (problem.e0, problem.volume_fraction, problem.objective),
+                Start::default(),
+                &mut |_| {},
+            )
+            .unwrap();
+            println!(
+                "U05 C3D10 h {h:.3}: compliance {:.3}, grey {:.3}, {} PCG iterations",
+                outcome.compliance, outcome.grey, outcome.pcg_iterations
+            );
+            outcome.compliance
+        })
+        .collect();
+    let difference = 100.0 * (compliance[1] / compliance[0] - 1.0);
+    println!("U05 optimisation level: h 1 -> 2/3 changes the compliance by {difference:+.2} %");
+    assert!(difference.abs() < 5.0, "{compliance:?}");
 }

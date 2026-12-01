@@ -1,33 +1,50 @@
 //! Unstructured SIMP on a tetrahedral mesh (PHY-17 TOP-U, UNSTRUCTURED_SPEC): one density per C3D4 / C3D10 element.
 //!
 //! - [`ke`]: unit-E element stiffness (C3D4 closed form, C3D10 4-point Gauss).
-//! - [`operator`]: matrix-free element-by-element `K x` with a deterministic gather, Jacobi PCG.
+//! - [`operator`]: matrix-free element-by-element `K x` with a deterministic gather, PCG with a [`operator::Preconditioner`] (Jacobi).
+//! - [`amg`]: smoothed-aggregation AMG preconditioner (rigid-body near-null space, assembled CSR hierarchy, Chebyshev V-cycle).
+//! - [`gravity`]: the design-dependent body force of a load case with `gravity` and its sensitivity term.
 //! - [`filter`]: volume-weighted centroid filter (sparse matrix + transpose).
 //! - [`simp`]: the loop over a [`crate::discretization::Discretization`] (OC / MMA, projection, checkpoint-resume).
 //! - [`job`]: the `discretization: "mesh"` job of `llull-compute topopt`.
 
+pub mod amg;
 pub mod filter;
+pub mod gravity;
 pub mod job;
 pub mod ke;
 pub mod operator;
 mod result;
 pub mod simp;
+mod spec;
 
 use crate::discretization::{Analysis, Discretization, FieldFilter};
 use crate::oc::Design;
 use crate::simp::{Objective, TopError};
+use amg::pattern::FinePattern;
+use amg::{Amg, AmgSettings};
 use filter::MeshFilter;
 use operator::MeshOperator;
 use rayon::prelude::*;
 
 /// Largest DOF count of a mesh job (provisional, UNSTRUCTURED_SPEC §7; `dofCap` in the job overrides it).
-pub const TOP_MESH_DOF_CAP: usize = 1_500_000;
+pub const TOP_MESH_DOF_CAP: usize = 500_000;
 
 /// Memory budget of the per-element data (packed f64 element matrix + one f64 result slot per element DOF), UNSTRUCTURED_SPEC §7.
 pub const TOP_MESH_MEMORY_BUDGET: usize = 1 << 30;
 
 /// Filter radius default: this many median element edges.
 pub const DEFAULT_RADIUS_EDGES: f64 = 1.5;
+
+/// Which preconditioner the mesh PCG uses (the job key `preconditioner`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum PreconditionerKind {
+    /// Diagonal scaling: no setup, iterations grow with the mesh and with the stiffness contrast.
+    #[default]
+    Jacobi,
+    /// Smoothed-aggregation AMG ([`amg`]), rebuilt for every design; a failed setup or solve falls back to Jacobi with a warning.
+    Amg,
+}
 
 /// Tetrahedron type.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -98,6 +115,8 @@ pub struct MeshLoadCase {
     pub name: String,
     pub weight: f64,
     pub forces: Vec<f64>,
+    /// Acceleration `[gx, gy, gz]` acting on the design-dependent mass `xPhys_e ρ V_e` (see [`gravity`]); needs [`MeshProblem::density`].
+    pub gravity: Option<[f64; 3]>,
 }
 
 /// A topology optimisation problem on a tetrahedral mesh (consistent units; the job does not convert).
@@ -113,6 +132,8 @@ pub struct MeshProblem {
     pub load_cases: Vec<MeshLoadCase>,
     pub e0: f64,
     pub nu: f64,
+    /// Mass density of the solid (consistent units); weighs the elements of a load case with `gravity`.
+    pub density: f64,
     pub volume_fraction: f64,
     pub objective: Objective,
 }
@@ -142,6 +163,12 @@ impl MeshProblem {
             if let Some(i) = (1..npe).find(|&i| conn[..i].contains(&conn[i])) {
                 return Err(input(format!("element {e} repeats node {}", conn[i])));
             }
+        }
+        if self.load_cases.iter().any(|c| c.gravity.is_some_and(|g| g.iter().any(|v| !v.is_finite()))) {
+            return Err(input("gravity needs three finite components"));
+        }
+        if self.load_cases.iter().any(|c| c.gravity.is_some()) && !(self.density.is_finite() && self.density > 0.0) {
+            return Err(input("a load case with gravity needs a positive density"));
         }
         if self.fixed.len() != dofs || self.load_cases.iter().any(|c| c.forces.len() != dofs) {
             return Err(input(format!("fixed / force arrays must have {dofs} entries (3 per node)")));
@@ -180,7 +207,16 @@ pub struct MeshDiscretization<'a> {
     tolerance: f64,
     max_iterations: usize,
     pcg_iterations: usize,
+    preconditioner: PreconditionerKind,
+    amg_settings: AmgSettings,
+    /// The AMG fine pattern, built on the first AMG analysis (`Err` = declined for this run).
+    pattern: Option<Result<FinePattern, String>>,
+    warnings: Vec<String>,
+    amg_setup_seconds: f64,
 }
+
+/// Solver warnings kept per run.
+const MAX_WARNINGS: usize = 20;
 
 fn input(message: impl Into<String>) -> TopError {
     TopError { code: "NATIVE_JOB_INPUT", message: message.into() }
@@ -195,6 +231,18 @@ impl<'a> MeshDiscretization<'a> {
         tolerance: f64,
         max_iterations: usize,
     ) -> Result<MeshDiscretization<'a>, TopError> {
+        Self::with_neighbour_cap(problem, radius, warm, tolerance, max_iterations, filter::MAX_NEIGHBOURS)
+    }
+
+    /// [`MeshDiscretization::new`] with the filter's neighbour cap set (a job always uses [`filter::MAX_NEIGHBOURS`]).
+    pub fn with_neighbour_cap(
+        problem: &'a MeshProblem,
+        radius: f64,
+        warm: Vec<Vec<f64>>,
+        tolerance: f64,
+        max_iterations: usize,
+        neighbour_cap: usize,
+    ) -> Result<MeshDiscretization<'a>, TopError> {
         problem.check()?;
         let npe = problem.element_type.nodes();
         let dofs = 3 * problem.nodes.len();
@@ -206,7 +254,7 @@ impl<'a> MeshDiscretization<'a> {
             .collect();
         let member: Vec<bool> = problem.roles.iter().map(|r| r.in_domain()).collect();
         let weights: Vec<f64> = operator.volumes().iter().zip(&member).map(|(v, &m)| if m { *v } else { 0.0 }).collect();
-        let filter = MeshFilter::new(&centroids, operator.volumes(), &member, radius);
+        let filter = MeshFilter::new(&centroids, operator.volumes(), &member, radius, neighbour_cap);
         let design = problem
             .roles
             .iter()
@@ -220,7 +268,28 @@ impl<'a> MeshDiscretization<'a> {
             return Err(input(format!("warm start needs {} load cases x {dofs} DOFs", problem.load_cases.len())));
         }
         let warm = if warm.is_empty() { vec![Vec::new(); problem.load_cases.len()] } else { warm };
-        Ok(MeshDiscretization { problem, operator, filter, design, weights, warm, tolerance, max_iterations, pcg_iterations: 0 })
+        Ok(MeshDiscretization {
+            problem,
+            operator,
+            filter,
+            design,
+            weights,
+            warm,
+            tolerance,
+            max_iterations,
+            pcg_iterations: 0,
+            preconditioner: PreconditionerKind::Jacobi,
+            amg_settings: AmgSettings::default(),
+            pattern: None,
+            warnings: Vec::new(),
+            amg_setup_seconds: 0.0,
+        })
+    }
+
+    /// Selects the preconditioner of the PCG solves (default Jacobi).
+    pub fn with_preconditioner(mut self, preconditioner: PreconditionerKind) -> Self {
+        self.preconditioner = preconditioner;
+        self
     }
 
     pub fn filter_clipped(&self) -> usize {
@@ -233,6 +302,59 @@ impl<'a> MeshDiscretization<'a> {
 
     pub fn volumes(&self) -> &[f64] {
         self.operator.volumes()
+    }
+
+    /// Overrides the AMG tunables (tests and benchmarks; a job uses the defaults).
+    pub fn with_amg_settings(mut self, settings: AmgSettings) -> Self {
+        self.amg_settings = settings;
+        self
+    }
+
+    /// Wall time spent assembling and building the AMG hierarchies so far (diagnostics; never written to a result).
+    pub fn amg_setup_seconds(&self) -> f64 {
+        self.amg_setup_seconds
+    }
+
+    fn warn(&mut self, message: String) {
+        if self.warnings.len() < MAX_WARNINGS {
+            self.warnings.push(format!("{}{message}", crate::solver::SOLVER_FALLBACK_PREFIX));
+        }
+    }
+
+    /// The AMG preconditioner of the current scales, or `None` (Jacobi requested, or a setup that failed and was reported).
+    fn build_amg(&mut self) -> Option<Amg> {
+        if self.preconditioner != PreconditionerKind::Amg {
+            return None;
+        }
+        let started = std::time::Instant::now();
+        let pattern = self.pattern.get_or_insert_with(|| FinePattern::new(&self.operator, &self.problem.nodes));
+        let built = match pattern {
+            Ok(pattern) => Amg::new(&self.operator, pattern, self.amg_settings),
+            Err(reason) => Err(reason.clone()),
+        };
+        self.amg_setup_seconds += started.elapsed().as_secs_f64();
+        match built {
+            Ok(amg) => Some(amg),
+            Err(reason) => {
+                self.warn(format!("AMG setup failed ({reason}); this analysis used the Jacobi preconditioner"));
+                None
+            }
+        }
+    }
+
+    /// One PCG solve from `u`: AMG when built, Jacobi otherwise and after an AMG solve that failed.
+    fn solve_case(&mut self, amg: Option<&Amg>, forces: &[f64], u: &mut Vec<f64>) -> Result<usize, TopError> {
+        let (tolerance, cap) = (self.tolerance, self.max_iterations);
+        let Some(amg) = amg else { return self.operator.solve(forces, u, tolerance, cap) };
+        let start = u.clone();
+        match self.operator.solve_with(amg, forces, u, tolerance, cap) {
+            Ok(iterations) => Ok(iterations),
+            Err(error) => {
+                self.warn(format!("AMG PCG failed ({}); this solve used the Jacobi preconditioner", error.message));
+                *u = start;
+                self.operator.solve(forces, u, tolerance, cap)
+            }
+        }
     }
 }
 
@@ -253,10 +375,13 @@ impl Discretization for MeshDiscretization<'_> {
         &self.filter
     }
 
-    fn analyse(&mut self, scales: &[f64]) -> Result<Analysis, TopError> {
+    fn analyse(&mut self, scales: &[f64], x_phys: &[f64]) -> Result<Analysis, TopError> {
         self.operator.set_scale(scales.to_vec());
+        let amg = self.build_amg();
         let n = self.elements();
         let mut energy = vec![0.0; n];
+        let has_gravity = self.problem.load_cases.iter().any(|case| case.gravity.is_some());
+        let mut gravity_energy = if has_gravity { vec![0.0; n] } else { Vec::new() };
         let mut per_case = Vec::with_capacity(self.problem.load_cases.len());
         let mut weighted = 0.0;
         for (index, case) in self.problem.load_cases.iter().enumerate() {
@@ -264,16 +389,30 @@ impl Discretization for MeshDiscretization<'_> {
                 Some(u) if u.len() == case.forces.len() => u.clone(),
                 _ => vec![0.0; case.forces.len()],
             };
-            self.pcg_iterations += self.operator.solve(&case.forces, &mut u, self.tolerance, self.max_iterations)?;
+            let loaded;
+            let forces = match case.gravity {
+                Some(g) => {
+                    let mut total = gravity::body_forces(&self.operator, self.problem.density, g, x_phys);
+                    total.iter_mut().zip(&case.forces).for_each(|(t, f)| *t += f);
+                    loaded = total;
+                    &loaded
+                }
+                None => &case.forces,
+            };
+            self.pcg_iterations += self.solve_case(amg.as_ref(), forces, &mut u)?;
             let ce = self.operator.element_energies(&u);
             let scaled: Vec<f64> = ce.iter().zip(scales).map(|(c, s)| c * s).collect();
             let c = llull_gpu::reduce::sum(&scaled);
             per_case.push(c);
             weighted += case.weight * c;
             energy.iter_mut().zip(&ce).for_each(|(e, c)| *e += case.weight * c);
+            if let Some(g) = case.gravity {
+                let work = gravity::gravity_work(&self.operator, self.problem.density, g, &u);
+                gravity_energy.iter_mut().zip(&work).for_each(|(e, w)| *e += case.weight * w);
+            }
             self.warm[index] = u;
         }
-        Ok(Analysis { compliance: weighted, per_case, energy })
+        Ok(Analysis { compliance: weighted, per_case, energy, gravity: gravity_energy })
     }
 
     fn warm(&self) -> &[Vec<f64>] {
@@ -282,5 +421,9 @@ impl Discretization for MeshDiscretization<'_> {
 
     fn pcg_iterations(&self) -> usize {
         self.pcg_iterations
+    }
+
+    fn warnings(&self) -> Vec<String> {
+        self.warnings.clone()
     }
 }

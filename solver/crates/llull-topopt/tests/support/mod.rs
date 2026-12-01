@@ -195,9 +195,11 @@ pub fn sized_cantilever(cells: [usize; 3], size: [f64; 3], kind: ElementType, vo
             name: "tip".into(),
             weight: 1.0,
             forces: mesh.face_load(|p| (p[0] - length).abs() < 1e-9, [0.0, -1.0, 0.0]),
+            gravity: None,
         }],
         e0: 1.0,
         nu: NU,
+        density: 0.0,
         volume_fraction,
         objective: Objective::MinCompliance,
     }

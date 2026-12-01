@@ -77,7 +77,7 @@ zero-volume element (`NATIVE_JOB_INPUT` naming the element), element type not 4 
 
 ## 7. Budgets (provisional until measured, the voxel rule)
 
-Cap on DOFs: 1.5e6 (C3D4) / 1.5e6 (C3D10) on the CPU twin, named `TOP_MESH_DOF_CAP`, set from the U1 measurement (target: 200 k-DOF C3D10
+Cap on DOFs: 1.5e6 (C3D4) / 1.5e6 (C3D10) on the CPU twin (500 000 as built, §13), named `TOP_MESH_DOF_CAP`, set from the U1 measurement (target: 200 k-DOF C3D10
 bracket, 100 iterations under 10 min on 8 threads). Element-matrix cache memory ≤ 1 GB at the cap (C3D10: 465 × 8 B + 30 × 8 B per element). Filter neighbour
 lists capped at 64 neighbours per element (beyond: the radius is reduced locally and `TOP_FILTER_CLIPPED` warns with the count).
 
@@ -199,3 +199,99 @@ TypeScript side (2026-12-01): the document model, the commands, the host transpo
 | mesh job   | The real `llull-compute topopt` on a 6 x 1 x 1 cantilever, C3D4 and C3D10 (12 iterations): converged or capped within the limit, finite positive compliance, volume fraction within 0.4..0.6, the same field hash on a second run, summary and iso-surface recorded (`server/tests/topologyMeshSolve.test.ts`; skips without the binary).                                                                                                                                                                                                                                                                                                                            | pass    |
 
 **Open.** `VC-TOP-U08` (Netgen end to end) needs a machine with Netgen. A `target` keep-in region and gravity on a mesh study (needs a design-dependent body force in the native job: `x_e rho g` on the element nodal weights, C3D4 `V/4`, C3D10 `-V/20` corners and `V/5` mid-side). A study created on a machine without the mesh artifact (replay). The Netgen `field_to_tets` mesh as a VC-U07 fixture. The slice fuzz of the voxel `topology#displacement` seed fails above the default case count (a malformed region in `keepIn`, `check_topology` reads `region.target`): not touched here.
+
+## 13. As built (U3, native part)
+
+Rust only (`solver/crates/llull-topopt`, 2026-12-01); the TS side is untouched (U2 still refuses gravity on a mesh study and keeps the 1.5e6 cap
+constant). Measured on the 4-core machine, release build, CPU twin, f64.
+
+**Smoothed-aggregation AMG (`unstructured/amg/`).** The fine matrix of the free DOFs is assembled in CSR f64 from the cached element matrices for
+every design (the pattern is built once per job; `AMG_MEMORY_BUDGET` = 1 GiB of 12-byte entries: a mesh over it solves with Jacobi and a
+`TOP_SOLVER_FALLBACK` warning). Per level: strength of connection on the node blocks (`‖A_IJ‖_F ≥ θ sqrt(‖A_II‖_F ‖A_JJ‖_F)`, θ = 0.02: a void island is
+left out of every aggregate), three-phase greedy aggregation in ascending block order, tentative prolongator from the six rigid-body modes per aggregate
+(modified Gram-Schmidt twice, rank-deficient modes dropped, `B_coarse = R`, so a coarse level inherits the same near-null space), Jacobi-smoothed
+prolongator (`ω = 4/3 / ρ(D⁻¹A)`, ρ by 12 power iterations ×1.15 capped by Gershgorin), Galerkin `Pᵀ A P` (assembled sparse, every row accumulated by one
+thread in a fixed order), V-cycle with a degree-3 Chebyshev smoother on `D⁻¹A` over `[λmax/10, λmax]` (the same polynomial before and after, so the
+preconditioner is symmetric positive definite), dense Cholesky below 500 DOFs. The fine level is **assembled** rather than matrix-free (the smoothed
+prolongator and the Galerkin product need `A`'s rows); the PCG operator itself stays the matrix-free element-by-element one. Everything is bit-identical
+for any thread count (test: 1 / 3 / 4 threads, hierarchy sizes and solution bits).
+Job: top-level `preconditioner: "amg" | "jacobi"`; absent, `settings.solver` decides (`multigrid`, the default, means AMG; `jacobi` keeps Jacobi); the
+result reports `solver.kind` `multigrid` or `jacobi`. **Default: AMG** (faster at every measured size). A setup that fails (non-finite entry, a
+coarsening that stalls above 1500 DOFs, a non-positive coarse pivot, the memory budget) or a PCG that fails falls back to Jacobi for that analysis with
+a `TOP_SOLVER_FALLBACK` warning (at most 20 kept). `MeshDiscretization::new` keeps Jacobi (the API default, so every U1 test is unchanged); the job
+chooses AMG.
+
+**Jacobi against AMG** (PCG 1e-8, cold start, SIMP-like field: solid blobs in a grey 0.05..0.15 background, `p = 3`, floor 1e-9; wall time of the solve,
+AMG setup = pattern + assembly + hierarchy):
+
+| Mesh (cantilever) | DOFs   | Jacobi it / time | AMG it | AMG setup | AMG solve |
+| ----------------- | ------ | ---------------- | ------ | --------- | --------- |
+| C3D4 12 x 4 x 4   | 975    | 428 / 0.09 s     | 17     | 0.01 s    | 0.02 s    |
+| C3D4 24 x 8 x 8   | 6 075  | 1 586 / 1.54 s   | 35     | 0.13 s    | 0.27 s    |
+| C3D4 36 x 12 x 12 | 18 759 | 3 211 / 8.08 s   | 46     | 0.37 s    | 0.60 s    |
+| C3D10 8 x 3 x 3   | 2 499  | 840 / 0.21 s     | 53     | 0.03 s    | 0.08 s    |
+| C3D10 16 x 6 x 6  | 16 731 | 2 748 / 3.00 s   | 72     | 0.27 s    | 0.55 s    |
+| C3D10 24 x 8 x 8  | 42 483 | 5 380 / 14.46 s  | 92     | 0.86 s    | 3.26 s    |
+
+In the optimisation loop (OC, sensitivity filter, 12 iterations, warm starts, PCG 1e-10; the compliance is identical to 7 digits):
+
+| Loop              | DOFs   | Jacobi PCG it / time | AMG PCG it / time (setup share) |
+| ----------------- | ------ | -------------------- | ------------------------------- |
+| C3D4 24 x 8 x 2   | 2 025  | 7 169 / 1.9 s        | 259 / 0.55 s (0.13 s)           |
+| C3D4 48 x 16 x 4  | 12 495 | 16 752 / 28.6 s      | 408 / 4.0 s (1.2 s)             |
+| C3D10 12 x 4 x 2  | 3 375  | 8 254 / 3.7 s        | 443 / 1.3 s (0.3 s)             |
+| C3D10 24 x 8 x 2  | 12 495 | 20 059 / 24.8 s      | 498 / 5.7 s (1.7 s)             |
+| C3D10 36 x 12 x 3 | 38 325 | 31 740 / 98 s        | 709 / 22.9 s                    |
+
+AMG is 3.5x (small) to 7x (12 k DOFs) faster and the gap grows with the mesh (Jacobi iterations grow like 1/h and with the contrast, AMG's barely).
+The V-cycle costs about 6 fine matrix products (about 10x a matrix-free Jacobi iteration at 40 k DOFs C3D10); the setup is 20 to 30 % of a loop.
+Tuning (loop, C3D10 24 x 8 x 2): θ 0.02 / degree 3 is 498 PCG iterations, θ 0.05 / degree 3 592, θ 0.05 / degree 2 687, θ 0.1 / degree 3 466 but 2x the
+setup. Left: reuse the aggregates and prolongators across iterations (recompute only the Galerkin products), f32 coarse levels.
+
+**VC-TOP-U05 at optimisation level.** Cantilever 24 x 8 x 2 physical units, C3D10, sensitivity filter r = 1.5, 40 % volume, OC, 60 iterations, the
+neighbour cap raised to 2000 so the radius is not clipped (`MeshDiscretization::with_neighbour_cap`; a job always uses 64): h = 1 (24 x 8 x 2) compliance
+228.8 (grey 0.66); h = 2/3 (36 x 12 x 3) 218.4 (grey 0.64): **-4.6 %** (slow-tier test, passes at 5 %). Against h = 1/2 (48 x 16 x 4, 86 k DOFs, 4 min):
+214.6 (grey 0.63): -5.8 % from h = 1 (**above 5 %**), and the two finest differ by 1.7 %. So the sequence 228 / 218 / 215 converges, but the
+criterion "24 x 8 x 2 against 48 x 16 x 4 within 5 %" is **not met** (5.8 %). Why: (1) both designs stay grey (the sensitivity filter without projection
+leaves the fuzzy band the filter radius makes; with density filter + projection to beta 8 the C3D10 designs are not comparable in 60 iterations: 223 against
+425, an unconverged jump when beta rises, not investigated further); (2) the coarse mesh has 1.5 elements per filter radius; (3) **the 64-neighbour cap
+silently shrinks the filter radius on a fine tet mesh**: the sphere of 64 tetrahedra has radius about 1.4 h on a Kuhn mesh, so at h = 1/2 the radius 1.5
+becomes 0.68 (C3D4: 171 / 120 with the cap against 174 / 203 without it, 42 % against 17 % apart); the default radius (1.5 median edges) is already clipped on
+the structured test meshes. A mesh-independent study needs the cap to follow the radius: recommend raising `MAX_NEIGHBOURS` to 256 (6 KB per element for
+the filter and its transpose) or making it a job key; not done here (U1 behaviour, hash-pinned results).
+
+**Measured DOF cap (C3D10, AMG, OC loop; time per analysis = one iteration):**
+
+| DOFs  | time per iteration     | peak RSS |
+| ----- | ---------------------- | -------- |
+| 86 k  | about 4 s              | 0.43 GB  |
+| 164 k | about 7 s              | 0.75 GB  |
+| 277 k | about 10 s             | 1.27 GB  |
+| 563 k | about 25 s (cold 29 s) | 2.65 GB  |
+
+About 4.7 KB per DOF. The 200 k-DOF target of §7 (100 iterations in under 10 min) is met on 8 threads (4 cores: 12 min at 164 k). **`TOP_MESH_DOF_CAP`
+is now 500 000** (about 20 s and 2.3 GB per iteration: 100 iterations in about 35 min); the AMG budget (1 GiB of matrix entries) falls back to Jacobi
+beyond about 850 k DOFs anyway. The TS constant `TOP_MESH_DOF_CAP = 1_500_000` in `packages/domain-cae/src/topology/defaults.ts` should follow (U2 side,
+not changed here): until then a study between 500 k and 1.5 M DOFs is refused by the native job (`TOP_MESH_TOO_LARGE`) instead of at creation.
+
+**Gravity body force (native).** A load case may carry `gravity: [gx, gy, gz]` and the job a top-level `density` ρ (`MeshProblem::density`,
+`MeshLoadCase::gravity`; both refused when non-finite, and gravity without ρ > 0 is `NATIVE_JOB_INPUT`). Element `e` applies `xPhys_e ρ V_e g` at its nodes with
+the consistent weights (C3D4 `V/4`; C3D10 `-V/20` at the corners, `V/5` at the mid-side nodes; they sum to 1), so `F(x) = F_fixed + Σ_e xPhys_e f_e` (the
+`xPhys` of a fixed-solid or keep-in element is 1 and weighs; a keep-out element weighs 0) and `dc_e` gains `2 u_eᵀ f_e` (`Analysis::gravity`, summed
+over the load cases with their weights), exactly the voxel rule of `loads.rs` / `simp.rs`. `Discretization::analyse` now takes `(scales, x_phys)` for it.
+Central differences (h = 1e-5, PCG 1e-14), 48-element C3D4 / C3D10 cantilever, varied density, one fixed-solid element: worst relative error **4.7e-8 / 1.0e-7**
+(without the weight term the error is 11 and 12). As on the voxel path OC assumes non-positive sensitivities, so a self-weight study needs MMA.
+**What U2 must pass** to enable it: per load case `gravity` (acceleration, document units) and the top-level `density` in the same consistent unit
+system as `e0` (so `ρ g V` is a force), nothing else; the result needs no new key. U2 refuses gravity on mesh studies today; lifting that refusal is U2 work.
+
+**Voxel path unchanged.** `tests/voxel_goldens.rs` (MBB 60 x 20 MMA 203.1556703851201 in 138 iterations; `min_volume` MBB 30 x 10) passes bit for bit; every U1 test is green.
+
+**Tests.** `tests/unstructured_amg.rs` (same solution as Jacobi in 4x fewer iterations or better on a clamp and on roller supports, uniform and with contrast,
+both element types; SPD and linearity of the V-cycle; bit-identical 1 / 3 / 4 threads; unattached nodes; fallback on a failed setup and a failed solve;
+job `preconditioner` key and refusal; the benchmark tables above behind `LLULL_BENCH=1`), `tests/unstructured_gravity.rs` (weights, totals, finite-difference gradient,
+self-weight loop with Jacobi = AMG, job keys), and the slow-tier U05 optimisation-level test in `tests/unstructured_loop.rs` (about 100 s). The default dev-profile
+`cargo test -p llull-topopt` runs about 4 s more than U1.
+
+**Left.** Symmetry pairing and extrusion columns on a mesh (`TOP_MANUFACTURING_UNSUPPORTED` stays); reuse of the AMG aggregates / prolongators across
+iterations; raising or parameterising the filter neighbour cap (above); the TS side of gravity, the DOF-cap constant and the `preconditioner` key;
+VC-U08 on a machine with Netgen.

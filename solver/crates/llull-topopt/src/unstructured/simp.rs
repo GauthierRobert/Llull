@@ -4,8 +4,8 @@
 //! Emin) xPhys_e^(p−1) Σ_lc w_lc u_eᵀ Ke u_e` on the free elements, `dv_e = v_e` → projection slope → filter chain → OC or MMA → `change
 //! = max|x_new − x|`. The volume is volume weighted: `V = Σ v_e xPhys_e / Σ v_e` over the design domain (UNSTRUCTURED_SPEC D7), the OC
 //! bisection and the MMA rows use `Σ v_e xPhys_e ≤ volumeFraction · Σ v_e`. Stops at `changeTol` on the final projection β, at
-//! `maxIterations`, or at the wall-clock deadline (a checkpoint a resumed run continues bit for bit). No extrusion, gravity or
-//! displacement rows on a mesh.
+//! `maxIterations`, or at the wall-clock deadline (a checkpoint a resumed run continues bit for bit). No extrusion or displacement rows on a mesh. A load case
+//! with gravity adds `2 u_eᵀ f_e` to `dc_e` (the design-dependent body force of [`super::gravity`]).
 
 use crate::discretization::{Discretization, FieldFilter};
 use crate::filter::FilterKind;
@@ -144,7 +144,7 @@ pub fn optimise<D: Discretization>(
             break Status::MaxIterations;
         }
         iterations += 1;
-        let analysis = disc.analyse(&scales(&x_phys))?;
+        let analysis = disc.analyse(&scales(&x_phys), &x_phys)?;
         let compliance = analysis.compliance;
         if let (Some(mma), Objective::MinVolume { max_compliance }) = (&mut mma, objective) {
             objective_scale.get_or_insert(compliance);
@@ -164,8 +164,19 @@ pub fn optimise<D: Discretization>(
             accepted_compliance = Some(compliance);
         }
         let factor = -settings.penal * (e0 - emin);
+        let has_gravity = !analysis.gravity.is_empty();
         let mut dc: Vec<f64> = (0..n)
-            .map(|e| if design[e] == Design::Free { factor * x_phys[e].powf(settings.penal - 1.0) * analysis.energy[e] } else { 0.0 })
+            .map(|e| {
+                if design[e] != Design::Free {
+                    return 0.0;
+                }
+                let stiffness = factor * x_phys[e].powf(settings.penal - 1.0) * analysis.energy[e];
+                if has_gravity {
+                    stiffness + 2.0 * analysis.gravity[e]
+                } else {
+                    stiffness
+                }
+            })
             .collect();
         let mut dv: Vec<f64> = (0..n).map(|e| if design[e] == Design::Free { weights[e] } else { 0.0 }).collect();
         let filter = disc.filter();
@@ -245,8 +256,9 @@ pub fn optimise<D: Discretization>(
             "{BACKTRACK_PREFIX}backtracked {run_backtracks} time(s) in this run ({backtracks} in all; first of this run at iteration {first_backtrack}): a step disconnected the design (compliance over the limit and a jump of 100x on the last accepted design's, or 10x when already 100x over the limit); it was taken back and the moves shortened",
         ));
     }
+    warnings.extend(disc.warnings());
     let displacements = disc.warm().to_vec();
-    let final_analysis = disc.analyse(&scales(&x_phys))?;
+    let final_analysis = disc.analyse(&scales(&x_phys), &x_phys)?;
     let compliance = final_analysis.compliance;
     let volume = sum(&product(&weights, &x_phys)) / total;
     let grey_terms: Vec<f64> = x_phys.iter().zip(&weights).map(|(x, w)| w * 4.0 * x * (1.0 - x)).collect();

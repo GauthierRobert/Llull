@@ -1,4 +1,4 @@
-//! Matrix-free element-by-element operator on a tetrahedral mesh (UNSTRUCTURED_SPEC D4) and its Jacobi PCG.
+//! Matrix-free element-by-element operator on a tetrahedral mesh (UNSTRUCTURED_SPEC D4) and its preconditioned CG (Jacobi here, AMG in [`super::amg`]).
 //!
 //! The unit-E element matrices are cached packed-symmetric (upper triangle, row-major) in f64: an f32 cache moved the compliance of a slender
 //! C3D10 cantilever by 1 % (UNSTRUCTURED_SPEC §11), because rounding breaks the near-null bending modes of the stiffness.
@@ -233,6 +233,18 @@ impl MeshOperator {
 
     /// Jacobi PCG on the free DOFs from `u` (warm start) to ‖r‖ / ‖b‖ ≤ `tolerance`. Returns the iteration count.
     pub fn solve(&self, b: &[f64], u: &mut [f64], tolerance: f64, max_iterations: usize) -> Result<usize, TopError> {
+        self.solve_with(&Jacobi::new(self), b, u, tolerance, max_iterations)
+    }
+
+    /// PCG on the free DOFs with `preconditioner` (an SPD `z = M⁻¹ r`, zero on the fixed DOFs) from `u` (warm start).
+    pub fn solve_with(
+        &self,
+        preconditioner: &dyn Preconditioner,
+        b: &[f64],
+        u: &mut [f64],
+        tolerance: f64,
+        max_iterations: usize,
+    ) -> Result<usize, TopError> {
         let fail = |message: String| TopError { code: "TOP_SOLVER_FAILED", message };
         let n = b.len();
         let mut scratch = Vec::new();
@@ -244,7 +256,6 @@ impl MeshOperator {
             u.fill(0.0);
             return Ok(0);
         }
-        let inverse: Vec<f64> = self.diagonal().into_iter().map(|d| if d > 0.0 { 1.0 / d } else { 0.0 }).collect();
         let mut q = vec![0.0; n];
         self.apply(u, &mut q, &mut scratch);
         let mut r: Vec<f64> = rhs.par_iter().with_min_len(MIN_LEN).zip(&q).map(|(b, q)| b - q).collect();
@@ -252,7 +263,8 @@ impl MeshOperator {
         if residual <= tolerance {
             return Ok(0);
         }
-        let mut z: Vec<f64> = r.par_iter().with_min_len(MIN_LEN).zip(&inverse).map(|(r, d)| r * d).collect();
+        let mut z = vec![0.0; n];
+        preconditioner.apply(&r, &mut z);
         let mut p = z.clone();
         let mut rz = dot(&r, &z);
         for iteration in 1..=max_iterations {
@@ -273,12 +285,50 @@ impl MeshOperator {
             if residual <= tolerance {
                 return Ok(iteration);
             }
-            z.par_iter_mut().with_min_len(MIN_LEN).zip(&r).zip(&inverse).for_each(|((z, r), d)| *z = r * d);
+            preconditioner.apply(&r, &mut z);
             let rz_new = dot(&r, &z);
             let beta = rz_new / rz;
             rz = rz_new;
             p.par_iter_mut().with_min_len(MIN_LEN).zip(&z).for_each(|(p, z)| *p = z + beta * *p);
         }
         Err(fail(format!("PCG did not converge in {max_iterations} iterations (relative residual {residual:.3e})")))
+    }
+
+    pub(super) fn kind(&self) -> ElementType {
+        self.kind
+    }
+
+    /// The `(element · nodes + local)` slots of the elements around `node`, ascending.
+    pub(super) fn incident(&self, node: usize) -> &[u32] {
+        &self.incident[self.incident_offsets[node]..self.incident_offsets[node + 1]]
+    }
+
+    /// `s_e Ke(i, j)` of `element` for the local DOFs `i`, `j` (the packed matrix is symmetric).
+    pub(super) fn entry(&self, element: usize, i: usize, j: usize) -> f64 {
+        let packed = &self.ke[element * self.stride()..(element + 1) * self.stride()];
+        let (lo, hi) = if i <= j { (i, j) } else { (j, i) };
+        self.scale[element] * packed[self.row_start[lo] + hi - lo]
+    }
+}
+
+/// `z = M⁻¹ r` of a PCG preconditioner: symmetric positive definite, zero on the fixed DOFs.
+pub trait Preconditioner: Sync {
+    fn apply(&self, r: &[f64], z: &mut [f64]);
+}
+
+/// `M = diag(K)` on the free DOFs.
+pub struct Jacobi {
+    inverse: Vec<f64>,
+}
+
+impl Jacobi {
+    pub fn new(operator: &MeshOperator) -> Jacobi {
+        Jacobi { inverse: operator.diagonal().into_iter().map(|d| if d > 0.0 { 1.0 / d } else { 0.0 }).collect() }
+    }
+}
+
+impl Preconditioner for Jacobi {
+    fn apply(&self, r: &[f64], z: &mut [f64]) {
+        z.par_iter_mut().with_min_len(MIN_LEN).zip(r).zip(&self.inverse).for_each(|((z, r), d)| *z = r * d);
     }
 }
