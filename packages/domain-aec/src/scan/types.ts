@@ -19,7 +19,15 @@ export interface CloudReference {
   readonly display: { readonly visible: boolean; readonly colorBy: ColorBy; readonly pointSize: number };
 }
 
-type RegistrationMethod = 'targets' | 'icp_point_to_point' | 'icp_point_to_plane' | 'targets+icp' | 'global' | 'global+icp' | 'supplied';
+type RegistrationMethod =
+  | 'targets'
+  | 'icp_point_to_point'
+  | 'icp_point_to_plane'
+  | 'targets+icp'
+  | 'global'
+  | 'global+icp'
+  | 'bundle'
+  | 'supplied';
 
 interface RegistrationQuality {
   readonly targetResiduals?: readonly { readonly name: string; readonly residual: number }[] | undefined;

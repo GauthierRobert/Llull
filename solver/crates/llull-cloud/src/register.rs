@@ -213,7 +213,7 @@ pub struct IcpResult {
 /// Floor of the pair-rejection distance (metres): keeps every pair once the median is below the noise.
 const REJECT_FLOOR_M: f64 = 1e-4;
 
-fn exp_rotation(w: &Vec3) -> [[f64; 3]; 3] {
+pub(crate) fn exp_rotation(w: &Vec3) -> [[f64; 3]; 3] {
     let angle = norm(w);
     if angle < 1e-300 {
         return [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
