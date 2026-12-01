@@ -423,7 +423,7 @@ to every printed digit, 9, between rebuilt and kept in all six rows). 12 iterati
 The setup falls by 26 to 46 % (the Galerkin products, the assembly and the power iterations remain: they are what the spec said to keep), the extra PCG iterations eat part of it: net wall time -3 to -20 %, the gain growing with
 the mesh (the setup is 20 to 30 % of a loop at 12 k DOFs, more above). Over 80 iterations the drift is **+22 % PCG iterations (C3D4 24 x 8 x 2, 2 025 DOFs) and +16 % (C3D10 12 x 4 x 2)** for a setup that is 2 to 3 times cheaper: on
 meshes of a few thousand DOFs, where the setup is cheap, the net is neutral (within the noise). A lower factor than 2 would rebuild sooner (1.25 did once) at the price of the setup it saves; not tuned further. f32 coarse levels
-(the other U3 "Left") are not done.
+(the other U3 "Left") are done as an option in §18 (not the default).
 
 ### 15.4 Codes, pins, files
 
@@ -437,7 +437,7 @@ Tests changed on purpose: the OC / MMA resume tests of `unstructured_job.rs` are
 the tool snapshot (descriptions only). **AMG-default results moved within PCG tolerance** (kept hierarchy instead of a rebuilt one): no hash pinned them; the slow-tier U05 test and the benchmarks are re-run in the gate.
 
 **Left.** The pairing tolerance and the cell size are not job keys; extrusion on a mesh that is not an extruded planar mesh is only approximate; symmetry planes are fixed through the domain box centre (no offset);
-an automatic symmetric re-mesh is not offered; f32 coarse levels; the VC-U08 Netgen check and closing U05 at 5 % are unchanged from §14.
+an automatic symmetric re-mesh is not offered; f32 coarse levels are an option (§18); the VC-U08 Netgen check and closing U05 at 5 % are unchanged from §14.
 
 ## 16. As built (U6)
 
@@ -500,3 +500,49 @@ elements (full ring at the top z); the same selections from a 12-chord and a 96-
 **Left.** The chord bound is a mesh-relative rule, not the true tessellation tolerance (a mesh much finer than the display tessellation can be refused as too coarse). Curved faces that a seed facet cannot tell apart (two tangent
 smooth faces, e.g. a cylinder tangent to a plane without an edge) are one group. The flat-face test is an area ratio (2) and the tangent test a turn ratio (0.75), not curvature measures. An edge whose nearest run is a single
 long chord next to short neighbours (e.g. a 30 degree arc chord between straight side pieces) is still read as a straight edge by the U6 chord test and selects along the chord only. The mesh carries no B-rep face map.
+
+## 18. As built (f32 AMG coarse levels)
+
+**Option.** Job key `amgPrecision` (`"f64"` default | `"mixed"`), study setting `set_topology_settings amgPrecision` (mesh studies only, load-validated, part of `settingsHash` only when set, written to `job.json` only when set).
+`result.json` `amg` gains `precision` and `memoryBytes` (the last hierarchy of the run).
+
+**What is stored in f32 (`mixed`).** The Galerkin coarse operators of levels >= 1, and every prolongator and its transpose (the transfer operators dominate level 0). Kept in f64: the fine matrix (level 0, D4: f32 broke the near-null modes), the
+diagonals, the Chebyshev bounds, the coarsest dense Cholesky, the outer PCG and all accumulation (an f32 value is upcast on load; a sum is an f64 sum in the fixed row order). The hierarchy is built so that what is applied is exactly what was
+built: `P` is rounded to f32 before `R = Pᵀ` and `Pᵀ A P` are formed (in f64), and each coarse level is rounded to f32 before the next level is built from it; a refresh does the same, so a refresh of an unchanged matrix reproduces the build bit for bit.
+The V-cycle is therefore still one fixed, symmetric, positive definite linear operator (test: `xᵀM⁻¹y = yᵀM⁻¹x` to 1e-9) and PCG stays valid. Index arrays are shared (`Arc`) with the f64 pattern and are not duplicated.
+
+**Measured** (the saving is steady state: setup and refresh still upcast the transfer operators to f64 transiently, one level at a time; release, this 4-CPU box, OC 12 iterations, sensitivity filter r = 1.5, 40 % volume, two runs each; `LLULL_BENCH=1 cargo test --release -p llull-topopt --test unstructured_amg_mixed bench_precision_table -- --nocapture`):
+
+| Loop, 12 iterations | DOFs   | PCG it f64 / mixed | wall f64 / mixed (s)  | AMG MiB f64 / mixed | final compliance (both) |
+| ------------------- | ------ | ------------------ | --------------------- | ------------------- | ----------------------- |
+| C3D4 48 x 16 x 4    | 12 495 | 448 / 445          | 3.0-3.8 / 3.2-3.5     | 13.4 / 10.9 (-19 %) | 9.220180513e1, 9 digits |
+| C3D10 24 x 8 x 2    | 12 495 | 500 / 500          | 3.7-4.0 / 3.8-4.1     | 16.6 / 15.0 (-10 %) | 2.720089806e2, 9 digits |
+| C3D10 36 x 12 x 3   | 38 325 | 747 / 747          | 14.0-14.8 / 13.6-14.2 | 49.6 / 44.4 (-10 %) | 1.563273137e2, 9 digits |
+
+One cold solve (fresh hierarchy on the SIMP-like contrast field, tolerance 1e-10): PCG iterations 84 / 84 (C3D4 48 x 16 x 4), 91 / 91 (C3D10 24 x 8 x 2), 108 / 108 (C3D10 36 x 12 x 3); setup 0.11-0.17 s / 0.11-0.18 s, 0.41-0.43 / 0.46-0.49 s; solve 0.64-0.85 / 0.70-0.74 s, 1.9-2.2 / 2.0 s; displacements agree to 1e-7.
+Memory per level (MiB, operator + transfer, f64 -> mixed), including the transfer operators: C3D4 48 x 16 x 4 level 0 5.5 + 8.0 -> 5.5 + 5.4, level 1 6.7 + 2.8 -> 4.5 + 1.8 (hierarchy 23.8 -> 18.0, -24 %); C3D10 24 x 8 x 2 level 0 10.2 + 6.4 -> 10.2 + 4.3, level 1 1.2 + 0.8 -> 0.8 + 0.5 (18.9 -> 16.1, -15 %);
+C3D10 36 x 12 x 3 level 0 33.2 + 21.4 -> 33.2 + 14.4, level 1 4.8 + 2.9 -> 3.2 + 2.0 (63.8 -> 54.2, -15 %). The fine f64 matrix is the largest block and is untouched, which caps the saving at 10-25 % of the hierarchy. Wall time is neutral (within the run-to-run noise of 10-20 %): the V-cycle is memory-bound on level 0.
+The 1 GiB fine-matrix budget (`AMG_FINE_MATRIX_BUDGET`, 12 B per entry), `TOP_MESH_DOF_CAP`, the 2 GiB filter budget and the element-cache budget are unchanged (the f32 levels only lower what the hierarchy takes beyond the fine matrix); `memoryBytes` counts f32 levels at 4 B per value.
+
+**VC-TOP-U05 plan pairs** (C3D10, `-- --ignored`; PCG tolerance 1e-8, 60 OC iterations, sensitivity filter r = 1.5, 40 %):
+
+| h (cells)         | compliance f64 / mixed  | PCG it f64 / mixed | wall f64 / mixed (s) | AMG MiB f64 / mixed |
+| ----------------- | ----------------------- | ------------------ | -------------------- | ------------------- |
+| 1 (24 x 8 x 2)    | 227.854767 / 227.854767 | 1942 / 1942        | 17 / 18              | 16.6 / 15.0         |
+| 2/3 (36 x 12 x 3) | 218.254826 / 218.254826 | 2672 / 2672        | 70 / 69              | 49.7 / 44.4         |
+| 1/2 (48 x 16 x 4) | 214.649733 / 214.649733 | 2442 / 2442        | 151 / 147            | 117.7 / 104.8       |
+
+The relative compliance differences are 1.1e-12, 1.0e-12 and 1.8e-12: the OC trajectory is unchanged, the plan-pair figures of §14 (4.6 % / 6.2 %) are the same.
+Projected MMA (density filter r = 1.5, beta 1 -> 16, 150 iterations), h = 1: f64 123.268903 (8294 PCG it, 91 s), mixed 123.349761 (8246 it, 89 s), f64 at a 10x tighter PCG tolerance 123.265317: mixed against f64 **6.6e-4**, the tolerance perturbation alone 2.9e-5;
+h = 1/2 mixed 120.703302 (8255 it, 708 s, 118.4 MiB) against 121.142 recorded in §14 with f64 (-0.36 %); the plan pair is -2.15 % (f64: -1.7 %), grey 0.127 / 0.165, still inside 5 %.
+
+**Decision: f64 stays the default.** Mixed is safe by every criterion except one: PCG iterations are within 1 % everywhere, the OC loops land on the f64 compliance to 1e-12, the V-cycle is symmetric positive definite, and 1 / 3 / 4 threads and repeats are bit identical.
+But a projected MMA loop is a chaotic trajectory: the f32 rounding of the preconditioner changes each solve at the 1e-8 level and the run ends 0.07-0.4 % away in compliance, larger than the effect of a 10x tighter tolerance. For a 10-25 % saving of the AMG memory, no speed-up, and a changed
+trajectory for every existing mesh study (and every recorded result hash), it is an opt-in for jobs that are memory-bound, not a default. Revisit when the fine level is also stored compactly (the largest block).
+
+**Tests.** `tests/unstructured_amg_mixed.rs`: same displacements as f64 (1e-7) within 10 % of the iterations; V-cycle symmetric positive definite; 1 / 3 / 4 threads and a repeat bit identical (iterations, displacements, level sizes, bytes); memory accounting (fine level equal, levels >= 1 between 60 and 100 % of f64,
+transfers smaller, total counts the coarsest factor); refresh of an unchanged matrix bit equal, refresh against fresh preconditions the new matrix, non-finite refresh is an error; OC loop with reuse converges to the f64 compliance (1e-6, every history row) with fewer bytes; job `amgPrecision` selects, reports `precision` / `memoryBytes`,
+unknown value refused (`NATIVE_JOB_INPUT`); checkpoint chains resume byte for byte (OC C3D10 and MMA); slow tier: both U05 pairs above. TS: `meshStudy.test.ts` (setting stored, carried into the job and the hash, refused on a voxel study, no-op refused, invalid value, load validation), `topologyMeshSolve.test.ts` (job.json key), the fuzz seed
+(`pluginSliceSeeds.ts` carries `amgPrecision: 'mixed'`), the tool-schema snapshot and the generated bindings.
+
+**Left.** The fine matrix (the largest block, 12 B per entry) stays f64 by D4; an f32 fine matrix would need the near-null modes handled separately. Every matrix at index >= 1, the coarsest included, is rounded to f32 (build and refresh alike). A checkpoint records `precision` (absent = f64) and a resume with another `amgPrecision` is refused (`NATIVE_JOB_INPUT`). An explicit `f64` setting hashes like an absent one. `amgReuse` and `amgPrecision` are not exposed in the CLI help beyond the study setting.

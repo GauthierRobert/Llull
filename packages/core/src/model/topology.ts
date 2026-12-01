@@ -96,6 +96,8 @@ export interface TopologySettings {
   readonly projection?: TopologyProjection;
   /** Linear-solver preconditioner of a mesh study: `multigrid` (smoothed-aggregation AMG, default when absent) or `jacobi`. */
   readonly solver?: 'multigrid' | 'jacobi';
+  /** Storage of the AMG coarse levels of a mesh study: `f64` (default when absent) or `mixed` (f32 values, f64 accumulation; about 10-25 % less AMG memory). */
+  readonly amgPrecision?: 'f64' | 'mixed';
 }
 
 /**

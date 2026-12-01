@@ -7,6 +7,11 @@ pub struct Cholesky {
 }
 
 impl Cholesky {
+    /// Bytes of the stored factor.
+    pub fn bytes(&self) -> usize {
+        self.lower.len() * 8
+    }
+
     /// Factors the symmetric positive definite `a` (`n × n`, row-major); `None` when a pivot is not positive and finite.
     pub fn new(n: usize, mut a: Vec<f64>) -> Option<Cholesky> {
         for j in 0..n {

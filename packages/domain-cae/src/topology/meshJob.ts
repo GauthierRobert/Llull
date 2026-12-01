@@ -71,6 +71,8 @@ export interface TopologyMeshJob {
     readonly optimizer: 'oc' | 'mma';
     /** Preconditioner of the mesh job's linear solves (`preconditioner` key of the job: multigrid = amg). */
     readonly solver: 'multigrid' | 'jacobi';
+    /** Storage of the AMG coarse levels (`amgPrecision` key of the job; absent: the native default, f64). */
+    readonly amgPrecision?: 'f64' | 'mixed';
     readonly projection?: { readonly beta: number; readonly eta: number; readonly betaStart: number; readonly betaEvery: number };
   };
   readonly grid: TopologyMeshGridSummary;
@@ -324,6 +326,7 @@ export function buildTopologyMeshJob(doc: CadDocument, study: MeshStudy, mesh: F
       threshold: settings.threshold.value,
       optimizer: settings.optimizer,
       solver: settings.solver ?? 'multigrid',
+      ...(settings.amgPrecision === undefined ? {} : { amgPrecision: settings.amgPrecision }),
       ...(projection === undefined
         ? {}
         : {

@@ -1,5 +1,6 @@
 //! The `job.json` shape of a mesh job (camelCase, unknown fields rejected); the contract is documented in [`super::job`].
 
+use super::amg::AmgPrecision;
 use crate::job::{Material, ObjectiveSpec, SettingsSpec};
 use serde::Deserialize;
 
@@ -60,6 +61,8 @@ pub(super) struct MeshJobFile {
     pub(super) preconditioner: Option<PreconditionerName>,
     /// Keep the AMG aggregates / prolongators between iterations (default true; `false` rebuilds the hierarchy every analysis and writes no `amg` state).
     pub(super) amg_reuse: Option<bool>,
+    /// Storage of the AMG coarse levels (`f64` | `mixed`: f32 values, f64 accumulation; absent: the default of `AmgPrecision`).
+    pub(super) amg_precision: Option<PrecisionName>,
     /// Mirror planes of the design (`XY`, `XZ`, `YZ`), through the centre of the design-domain bounding box.
     #[serde(default)]
     pub(super) symmetry: Vec<PlaneName>,
@@ -80,6 +83,22 @@ pub(super) enum PlaneName {
 pub(super) enum PreconditionerName {
     Jacobi,
     Amg,
+}
+
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(super) enum PrecisionName {
+    F64,
+    Mixed,
+}
+
+impl From<PrecisionName> for AmgPrecision {
+    fn from(name: PrecisionName) -> AmgPrecision {
+        match name {
+            PrecisionName::F64 => AmgPrecision::F64,
+            PrecisionName::Mixed => AmgPrecision::Mixed,
+        }
+    }
 }
 
 pub(super) fn min_compliance() -> ObjectiveSpec {

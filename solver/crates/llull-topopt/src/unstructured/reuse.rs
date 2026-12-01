@@ -46,6 +46,27 @@ pub struct AmgCheckpoint {
     pub stale: bool,
     /// An AMG setup failed: the run uses Jacobi.
     pub disabled: bool,
+    /// `amgPrecision` the run was written with (`f64` when absent: states of earlier binaries); a resume with another value is refused.
+    #[serde(default = "f64_name", skip_serializing_if = "is_f64")]
+    pub precision: String,
+}
+
+fn f64_name() -> String {
+    "f64".to_string()
+}
+
+fn is_f64(name: &String) -> bool {
+    name == "f64"
+}
+
+impl AmgCheckpoint {
+    /// A resume must use the `amgPrecision` the checkpoint was written with.
+    pub fn require_precision(&self, wanted: &str) -> Result<(), String> {
+        if self.precision == wanted {
+            return Ok(());
+        }
+        Err(format!("start state: amg checkpoint was written with amgPrecision {}, this job asks for {wanted}", self.precision))
+    }
 }
 
 /// The kept hierarchy and its bookkeeping.
@@ -97,6 +118,7 @@ impl Reuse {
             reference: self.reference.iter().map(|r| r.is_finite().then_some(*r)).collect(),
             stale: self.stale,
             disabled,
+            precision: f64_name(),
         });
     }
 

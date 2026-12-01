@@ -9,12 +9,14 @@ mod aggregate;
 mod csr;
 mod dense;
 mod hierarchy;
+mod mixed;
 pub mod pattern;
 mod tentative;
 
 use super::operator::{MeshOperator, Preconditioner};
-pub use hierarchy::AmgSettings;
 use hierarchy::Hierarchy;
+pub use hierarchy::{AmgSettings, LevelBytes};
+pub use mixed::AmgPrecision;
 use pattern::FinePattern;
 
 /// The AMG preconditioner of one assembled design.
@@ -40,6 +42,17 @@ impl Amg {
     /// DOFs per level, finest first (the coarse direct level excluded).
     pub fn level_sizes(&self) -> Vec<usize> {
         self.hierarchy.level_sizes()
+    }
+
+    /// Bytes per level, finest first (the fine matrix is level 0 and always f64).
+    pub fn level_bytes(&self) -> Vec<LevelBytes> {
+        self.hierarchy.level_bytes()
+    }
+
+    /// Bytes held by the whole hierarchy: every level, the dense coarsest factor and the free-DOF map.
+    pub fn memory_bytes(&self) -> usize {
+        let levels: usize = self.hierarchy.level_bytes().iter().map(|l| l.operator + l.transfer + l.diagonal).sum();
+        levels + self.hierarchy.coarse_bytes() + self.free_dofs.len() * 4
     }
 }
 

@@ -7,6 +7,7 @@
 use super::aggregate::{aggregate, Blocks};
 use super::csr::{build_csr, product, Csr};
 use super::dense::Cholesky;
+use super::mixed::{round_f32, AmgPrecision, Mat};
 use super::tentative::{tentative, MODES};
 use llull_voxfe::MIN_LEN;
 use rayon::prelude::*;
@@ -23,11 +24,24 @@ pub struct AmgSettings {
     /// Coarsening stops at this many DOFs (dense Cholesky below it).
     pub coarse_dofs: usize,
     pub max_levels: usize,
+    /// Storage of the coarse operators and prolongators (accumulation is f64 either way).
+    pub precision: AmgPrecision,
+}
+
+impl AmgSettings {
+    pub const DEFAULT: AmgSettings = AmgSettings {
+        theta: 0.02,
+        smoother_degree: 3,
+        eigenvalue_ratio: 10.0,
+        coarse_dofs: 500,
+        max_levels: 12,
+        precision: AmgPrecision::F64,
+    };
 }
 
 impl Default for AmgSettings {
     fn default() -> AmgSettings {
-        AmgSettings { theta: 0.02, smoother_degree: 3, eigenvalue_ratio: 10.0, coarse_dofs: 500, max_levels: 12 }
+        AmgSettings::DEFAULT
     }
 }
 
@@ -40,12 +54,20 @@ const POWER_SAFETY: f64 = 1.15;
 const PROLONGATOR_DAMPING: f64 = 4.0 / 3.0;
 
 struct Level {
-    a: Csr,
+    a: Mat,
     inv_diag: Vec<f64>,
     /// Upper end of the smoothed spectrum of `D⁻¹A`.
     lambda_max: f64,
-    p: Csr,
-    restrict: Csr,
+    p: Mat,
+    restrict: Mat,
+}
+
+/// Memory of one level of the hierarchy (bytes).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LevelBytes {
+    pub operator: usize,
+    pub transfer: usize,
+    pub diagonal: usize,
 }
 
 pub struct Hierarchy {
@@ -53,6 +75,7 @@ pub struct Hierarchy {
     coarse: Cholesky,
     degree: usize,
     ratio: f64,
+    precision: AmgPrecision,
 }
 
 fn par_fill(out: &mut [f64], f: impl Fn(usize) -> f64 + Sync) {
@@ -121,6 +144,9 @@ impl Hierarchy {
         let (mut a, mut blocks, mut modes) = (fine, blocks, modes);
         let mut levels: Vec<Level> = Vec::new();
         loop {
+            if settings.precision == AmgPrecision::Mixed && !levels.is_empty() {
+                round_f32(&mut a);
+            }
             let inv_diag: Vec<f64> = a.diagonal().into_iter().map(|d| if d > 0.0 { 1.0 / d } else { 0.0 }).collect();
             if inv_diag.iter().any(|d| !d.is_finite()) || a.values.iter().any(|v| !v.is_finite()) {
                 return Err("the stiffness matrix has a non-finite entry".to_string());
@@ -134,10 +160,21 @@ impl Hierarchy {
             if tent.p.cols == 0 || tent.p.cols * 5 > a.rows * 4 {
                 return Self::finish(levels, &a, settings);
             }
-            let p = smooth_prolongator(&a, &inv_diag, &tent.p, PROLONGATOR_DAMPING / lambda_max);
+            let mut p = smooth_prolongator(&a, &inv_diag, &tent.p, PROLONGATOR_DAMPING / lambda_max);
+            if settings.precision == AmgPrecision::Mixed {
+                round_f32(&mut p);
+            }
             let restrict = p.transpose();
             let coarse = product(&restrict, &product(&a, &p));
-            levels.push(Level { a: std::mem::take(&mut a), inv_diag, lambda_max, p, restrict });
+            let narrow = !levels.is_empty();
+            let precision = settings.precision;
+            levels.push(Level {
+                a: Mat::new(std::mem::take(&mut a), precision, narrow),
+                inv_diag,
+                lambda_max,
+                p: Mat::new(p, precision, true),
+                restrict: Mat::new(restrict, precision, true),
+            });
             a = coarse;
             blocks = tent.coarse_blocks;
             modes = tent.coarse_modes;
@@ -151,7 +188,7 @@ impl Hierarchy {
         }
         let coarse = factor_coarse(a)?;
         levels.shrink_to_fit();
-        Ok(Hierarchy { levels, coarse, degree: settings.smoother_degree, ratio: settings.eigenvalue_ratio })
+        Ok(Hierarchy { levels, coarse, degree: settings.smoother_degree, ratio: settings.eigenvalue_ratio, precision: settings.precision })
     }
 
     /// Re-derives every level operator from a new fine matrix of the SAME pattern, keeping the aggregates and the (tentative and smoothed)
@@ -160,9 +197,13 @@ impl Hierarchy {
     /// preconditions drifts as the design moves, which is the caller's staleness test. An error leaves the hierarchy unusable: rebuild it.
     pub fn refresh(&mut self, fine: Csr) -> Result<(), String> {
         let mut a = fine;
-        for level in &mut self.levels {
-            if a.rows != level.a.rows || a.nnz() != level.a.nnz() {
+        let mixed = self.precision == AmgPrecision::Mixed;
+        for (index, level) in self.levels.iter_mut().enumerate() {
+            if a.rows != level.a.rows() || a.nnz() != level.a.nnz() {
                 return Err("the stiffness pattern changed".to_string());
+            }
+            if mixed && index > 0 {
+                round_f32(&mut a);
             }
             let inv_diag: Vec<f64> = a.diagonal().into_iter().map(|d| if d > 0.0 { 1.0 / d } else { 0.0 }).collect();
             if inv_diag.iter().any(|d| !d.is_finite()) || a.values.iter().any(|v| !v.is_finite()) {
@@ -170,8 +211,13 @@ impl Hierarchy {
             }
             level.lambda_max = spectral_radius(&a, &inv_diag);
             level.inv_diag = inv_diag;
-            let coarse = product(&level.restrict, &product(&a, &level.p));
-            level.a = std::mem::replace(&mut a, coarse);
+            let (p, restrict) = (level.p.as_csr(), level.restrict.as_csr());
+            let coarse = product(&restrict, &product(&a, &p));
+            drop((p, restrict));
+            level.a = Mat::new(std::mem::replace(&mut a, coarse), self.precision, index > 0);
+        }
+        if mixed && !self.levels.is_empty() {
+            round_f32(&mut a);
         }
         if a.values.iter().any(|v| !v.is_finite()) {
             return Err("the stiffness matrix has a non-finite entry".to_string());
@@ -181,7 +227,20 @@ impl Hierarchy {
     }
 
     pub fn level_sizes(&self) -> Vec<usize> {
-        self.levels.iter().map(|l| l.a.rows).collect()
+        self.levels.iter().map(|l| l.a.rows()).collect()
+    }
+
+    /// Bytes held by the hierarchy per level (operator, prolongator, restrictor, diagonal), finest first, then the dense coarsest factor.
+    pub fn level_bytes(&self) -> Vec<LevelBytes> {
+        self.levels
+            .iter()
+            .map(|l| LevelBytes { operator: l.a.bytes(), transfer: l.p.bytes() + l.restrict.bytes(), diagonal: l.inv_diag.len() * 8 })
+            .collect()
+    }
+
+    /// Bytes of the dense coarsest Cholesky factor.
+    pub fn coarse_bytes(&self) -> usize {
+        self.coarse.bytes()
     }
 
     /// `x = S r`: the Chebyshev iteration for `A d = r` from `d = 0` (`r` is consumed).
@@ -212,7 +271,7 @@ impl Hierarchy {
         let mut x = self.smooth(level, b.to_vec());
         let mut r = vec![0.0; b.len()];
         level.a.residual(b, &x, &mut r);
-        let mut restricted = vec![0.0; level.restrict.rows];
+        let mut restricted = vec![0.0; level.restrict.rows()];
         level.restrict.apply(&r, &mut restricted);
         let correction = self.cycle(l + 1, &restricted);
         let mut lifted = vec![0.0; b.len()];
