@@ -47,8 +47,8 @@ export const createTopologyStudy = defineCommand({
     'min_compliance (default) or min_volume under a compliance limit (optimizer mma). Every setting starts at a named default (see the summary; ' +
     'change them with set_topology_settings: optimizer, projection, manufacturing constraints). Refuses non-solids and grids above the voxel cap. ' +
     'An unstructured study (discretization { kind: "mesh" }) optimises one density per element of the analysis\'s current 05 tetrahedral mesh instead ' +
-    '(3D, C3D4 / C3D10; run fea_mesh first; TOP_MESH_MISSING / TOP_MESH_UNSUPPORTED / TOP_MESH_STALE; no symmetry, extrusion, gravity, displacement ' +
-    'constraints or target regions; give `discretization` instead of `voxel`). ' +
+    '(3D, C3D4 / C3D10; run fea_mesh first; TOP_MESH_MISSING / TOP_MESH_UNSUPPORTED / TOP_MESH_STALE; no symmetry, extrusion or displacement ' +
+    'constraints; gravity needs optimizer mma; give `discretization` instead of `voxel`). ' +
     'Next: set_topology_regions to protect bosses and interfaces, then run the topology_solve transport (it stores the result with ' +
     'record_topology_result), then topology_report, suggest_rebuild, compare_to_topology and check_topology.',
   params: z.object({
@@ -156,7 +156,7 @@ export const setTopologyRegions = defineCommand({
   description:
     'Set the regions of a topology study that must stay solid (keepIn: interfaces, bolt bosses, loaded faces) or must stay empty (keepOut: ' +
     'clearances, routing). Each list you give REPLACES the existing one; omit a list to keep it. A region is a box (world coordinates), another solid ' +
-    '(entity) or the voxel layers next to a face / edge / point of a part (target, depthVoxels). On a mesh study regions are box / entity only, selected by element centroid; a target region is refused with TOP_REGION_OUTSIDE_DOMAIN. Refused when a region does not touch the design ' +
+    '(entity) or the voxel layers next to a face / edge / point of a part (target, depthVoxels). On a mesh study box / entity regions are selected by element centroid, and a target region (facesNear / pointsNear; no edgesNear) is the elements with a face on that face plus discretization.depthLayers layers of elements sharing a corner node. Refused when a region does not touch the design ' +
     'domain (TOP_REGION_OUTSIDE_DOMAIN), when keep-in and keep-out overlap, or when the keep-in volume alone reaches the volume budget ' +
     '(TOP_KEEPIN_EXCEEDS_BUDGET: raise volumeFraction or shrink the keep-in regions). Load and support layers are protected automatically ' +
     '(settings.protectLoadSupport), you do not add them here. A recorded result becomes stale.',
@@ -304,6 +304,14 @@ const settingsParams = z.object({
       'oc (optimality criteria, default: one volume constraint, non-positive sensitivities) or mma (method of moving asymptotes: min_volume, ' +
         'gravity, several constraints).',
     ),
+  solver: z
+    .enum(['multigrid', 'jacobi'])
+    .optional()
+    .describe(
+      'Linear-solver preconditioner of a MESH study: multigrid (smoothed-aggregation AMG, the default: a few dozen iterations whatever the mesh) or ' +
+        'jacobi (cheap per iteration, thousands of iterations on fine meshes). A failed AMG setup falls back to jacobi and the result reports ' +
+        'TOP_SOLVER_FALLBACK. Refused on a voxel study.',
+    ),
   projection: projectionParams,
   manufacturing: manufacturingParams,
 });
@@ -399,7 +407,7 @@ export const setTopologySettings = defineCommand({
     if (found === undefined) return fail('TOP_STUDY_NOT_FOUND', `no topology study '${params.studyId}'`);
     const range = rangeProblem(params);
     if (range !== null) return fail(range.code, range.message);
-    const { studyId, manufacturing, filter, protectLoadSupport, optimizer, projection, ...numbers } = params;
+    const { studyId, manufacturing, filter, protectLoadSupport, optimizer, projection, solver, ...numbers } = params;
     void studyId;
     const current = found.study.settings;
     const flag = (value: boolean): NamedFlag => ({ value, source: 'set_topology_settings', defaulted: false });
@@ -409,6 +417,9 @@ export const setTopologySettings = defineCommand({
     };
     const nextProjection =
       projection === undefined ? current.projection : projection === null ? undefined : mergedProjection(current.projection, projection);
+    const nextSolver = solver ?? current.solver;
+    if (solver !== undefined && !isMeshStudy(found.study))
+      return fail('TOP_SETUP_INVALID', 'solver (the preconditioner) is a mesh-study setting: a voxel study always uses its multigrid');
     const settings: TopologySettings = {
       penal: named('penal', current.penal),
       eminRatio: named('eminRatio', current.eminRatio),
@@ -424,6 +435,7 @@ export const setTopologySettings = defineCommand({
       protectLoadSupport: protectLoadSupport === undefined ? current.protectLoadSupport : flag(protectLoadSupport),
       optimizer: optimizer ?? current.optimizer,
       ...(nextProjection === undefined ? {} : { projection: nextProjection }),
+      ...(nextSolver === undefined ? {} : { solver: nextSolver }),
     };
     const nextManufacturing: ManufacturingConstraints =
       manufacturing === undefined
@@ -446,6 +458,7 @@ export const setTopologySettings = defineCommand({
       settings.projection === undefined
         ? ''
         : `projection beta ${settings.projection.betaStart.value} -> ${settings.projection.beta.value}`,
+      nextSolver === undefined ? '' : `solver ${nextSolver}`,
       nextManufacturing.extrusion === undefined ? '' : `extrusion along ${nextManufacturing.extrusion.axis}`,
       nextManufacturing.minMemberSize === undefined ? '' : `min member ${nextManufacturing.minMemberSize} ${doc.units}`,
     ].filter((text) => text !== '');

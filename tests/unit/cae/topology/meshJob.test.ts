@@ -98,13 +98,7 @@ describe('buildTopologyMeshJob', () => {
     expect(job.elements.length).toBe((order === 1 ? 4 : 10) * 48);
   });
 
-  it('refuses gravity, a stale or missing mesh, unmapped sets and other materials', () => {
-    const gravity = meshStudyModel({ load: 'gravity' });
-    const gravityBuilt = buildTopologyMeshJob(gravity.doc, meshStudyOf(gravity.doc, gravity.analysisId, gravity.studyId), gravity.mesh);
-    expect(gravityBuilt.ok).toBe(false);
-    expect(!gravityBuilt.ok && gravityBuilt.code).toBe('TOP_SETUP_INVALID');
-    expect(!gravityBuilt.ok && gravityBuilt.message).toContain('gravity');
-
+  it('refuses a stale or missing mesh, unmapped sets and other materials', () => {
     const model = meshStudyModel();
     expect(refusal(model, null)).toBe('TOP_MESH_MISSING');
     const moved = remeshed(model, { ...model.mesh, mesherVersion: '2' });
@@ -185,6 +179,39 @@ describe('buildTopologyMeshJob', () => {
     expect(job.warnings.map((warning) => warning.code)).toEqual(['TOP_LOAD_ON_FIXED_DOF']);
   });
 
+  it('carries gravity as an acceleration and the density in analysis units, and needs mma', () => {
+    const oc = meshStudyModel({ load: 'gravity' });
+    const built = buildTopologyMeshJob(oc.doc, meshStudyOf(oc.doc, oc.analysisId, oc.studyId), oc.mesh);
+    expect(built.ok).toBe(false);
+    expect(!built.ok && built.code).toBe('TOP_SETUP_INVALID');
+    expect(!built.ok && built.message).toContain('optimizer mma');
+    const set = execute(oc.doc, 'set_topology_settings', { studyId: oc.studyId, optimizer: 'mma' }, contextOf(oc.store));
+    expect(set.rejected, set.summary).not.toBe(true);
+    const job = jobOf({ ...oc, doc: set.document });
+    expect(job.loadCases[0]?.gravity).toEqual([0, 0, -9810]);
+    expect(job.loadCases[0]?.dofs).toEqual([]);
+    // 1 g/cm^3 = 1e-9 t/mm^3 in N-mm-t-s
+    expect(job.density).toBeCloseTo(1e-9, 20);
+    expect(job.settings.optimizer).toBe('mma');
+    const forced = jobOf(meshStudyModel());
+    expect(forced.density).toBeUndefined();
+    expect(forced.loadCases[0]?.gravity).toBeUndefined();
+  });
+
+  it('refuses gravity on a material without density', () => {
+    const model = meshStudyModel({ load: 'gravity' });
+    const mma = execute(model.doc, 'set_topology_settings', { studyId: model.studyId, optimizer: 'mma' }, contextOf(model.store));
+    const doc = mma.document;
+    const study = meshStudyOf(doc, model.analysisId, model.studyId);
+    const materialId = doc.entities[model.entityId]?.materialId ?? '';
+    const material = doc.materials[materialId];
+    if (material === undefined) throw new Error('no material');
+    const bare = { ...doc, materials: { ...doc.materials, [materialId]: { ...material, density: 0 } } };
+    const built = buildTopologyMeshJob(bare, study, model.mesh);
+    expect(built.ok).toBe(false);
+    expect(!built.ok && built.message).toContain('has no density');
+  });
+
   it('carries a min_volume objective and the projection into the job', () => {
     const model = meshStudyModel({ objective: { kind: 'min_volume', maxCompliance: 25 } });
     const projected = execute(
@@ -238,7 +265,7 @@ describe('buildTopologyMeshJob on a hand-edited study', () => {
       codeOf({
         ...study,
         keepOut: [{ kind: 'box', min: [0, 0, 0], max: [1, 1, 1] }],
-        keepIn: [{ kind: 'target', target: { entityId: model.entityId, pointsNear: [[0, 0, 0]] }, depthVoxels: 1 }],
+        keepIn: [{ kind: 'target', target: { entityId: 'nope', pointsNear: [[0, 0, 0]] }, depthVoxels: 1 }],
       }),
     ).toBe('TOP_REGION_OUTSIDE_DOMAIN');
   });

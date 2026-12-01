@@ -66,7 +66,7 @@ export const checkTopology = defineCommand({
   description:
     'Readiness and review check of a topology study; call it last. Items with stable codes: set-up problems (TOP_SETUP_INVALID, ' +
     'TOP_TARGET_UNMAPPED, TOP_LOAD_OUTSIDE_DOMAIN, TOP_REGION_OUTSIDE_DOMAIN, TOP_KEEPIN_EXCEEDS_BUDGET, TOP_GRID_TOO_LARGE), TOP_FILTER_TOO_SMALL, ' +
-    'result state (TOP_RESULT_MISSING, TOP_RESULT_STALE), TOP_NOT_CONVERGED, TOP_GREY_HIGH, TOP_CONSTRAINT_VIOLATED (a volume or compliance limit ' +
+    'the native solver warnings of the recorded run (TOP_SOLVER_FALLBACK, TOP_OC_GRAVITY), result state (TOP_RESULT_MISSING, TOP_RESULT_STALE), TOP_NOT_CONVERGED, TOP_GREY_HIGH, TOP_CONSTRAINT_VIOLATED (a volume or compliance limit ' +
     'not met), TOP_INPUT_UNVERIFIED (material values not verified), ' +
     'and the rebuild: TOP_REBUILD_MISSING when no `rebuildEntityIds` are given for a solved study, TOP_REBUILD_DEVIATION (IoU below the 0.85 target) ' +
     'and, for each rebuilt solid you pass, the compliance ratio F^T u / optimum from its current 05 static result (TOP_REBUILD_DEVIATION above 1.15, TOP_REBUILD_NOT_ANALYSED when there is no such result). `release` lists entity ids about to be released or exported: a topology iso-surface ' +
@@ -101,6 +101,7 @@ export const checkTopology = defineCommand({
       );
     const summary = trusted.summary;
     if (summary !== null && trusted.artifact !== null && trusted.field !== null) {
+      for (const warning of trusted.artifact.solver.warnings ?? []) items.push(entry(warning.code, 'warning', warning.message, [studyId]));
       if (summary.status === 'max_iterations')
         items.push(
           entry(

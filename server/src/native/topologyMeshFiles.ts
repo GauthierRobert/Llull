@@ -53,6 +53,8 @@ export function topologyMeshFiles(
     discretization: 'mesh',
     mesh: { nodes: 'nodes.f64', elements: 'elements.u32', elementType: job.elementType, designMask: 'design_mask.u8' },
     material: { e0: job.material.youngsModulus, nu: job.material.poisson },
+    ...(job.density === undefined ? {} : { density: job.density }),
+    preconditioner: settings.solver === 'jacobi' ? 'jacobi' : 'amg',
     volumeFraction: job.volumeFraction,
     objective:
       job.objective.kind === 'min_volume' ? { kind: 'minVolume', maxCompliance: job.objective.maxCompliance } : { kind: 'minCompliance' },
@@ -60,6 +62,7 @@ export function topologyMeshFiles(
     loadCases: job.loadCases.map((loadCase) => ({
       name: loadCase.name,
       weight: loadCase.weight,
+      ...(loadCase.gravity === undefined ? {} : { gravity: loadCase.gravity }),
       loads: loadCase.dofs.map((dof, index) => ({ dof, value: loadCase.values[index] ?? 0 })),
     })),
     settings: {

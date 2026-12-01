@@ -90,6 +90,11 @@ function fakeRunner(
           deterministic: true,
           optimizer: 'oc',
           constraints: [{ name: 'volume', value: 0.5, limit: 0.5, satisfied: true }],
+          solver: { kind: 'jacobi', tolerance: 1e-8, pcgIterations: 40 },
+          warnings: [
+            { code: 'TOP_SOLVER_FALLBACK', message: 'AMG setup failed: fell back to Jacobi' },
+            { code: 'TOP_LOAD_ON_FIXED_DOF', message: 'transient' },
+          ],
         }),
       );
       const outputs: Record<string, Buffer> = {
@@ -158,6 +163,56 @@ describe('topology_solve of a mesh study with a fake runner', () => {
     expect(artifact.meshHash).toBe(model.meshHash);
     expect(result.summary).toContain('mesh C3D4');
     expect(result.summary).toContain('TOP_LOAD_ON_FIXED_DOF: fake');
+    expect(job).toMatchObject({ preconditioner: 'amg' });
+    // the preconditioner the run used and its solver warnings are kept (the transient ones are not), and the report and the check show them
+    expect(artifact.solver).toMatchObject({ kind: 'jacobi', warnings: [{ code: 'TOP_SOLVER_FALLBACK' }] });
+    expect(artifact.solver.warnings).toHaveLength(1);
+    const ctx = { ...defaultContext(), feaArtifacts: store };
+    const report = execute(host.current(), 'topology_report', { studyId: model.studyId }, ctx);
+    expect(JSON.stringify(report.data)).toContain('"kind":"jacobi"');
+    const check = execute(host.current(), 'check_topology', { studyId: model.studyId }, ctx);
+    expect(JSON.stringify(check.data)).toContain('TOP_SOLVER_FALLBACK');
+  });
+
+  it('passes the study solver setting as the job preconditioner', async () => {
+    const model = stored(meshStudyModel());
+    const set = execute(
+      model.doc,
+      'set_topology_settings',
+      { studyId: model.studyId, solver: 'jacobi' },
+      { ...defaultContext(), feaArtifacts: store },
+    );
+    expect(set.rejected, set.summary).not.toBe(true);
+    const runner = fakeRunner();
+    await runTopologySolve(model.studyId, { timeoutS: 60 }, hostOf({ ...model, doc: set.document }), { store, runner });
+    expect(JSON.parse(runner.calls[0]?.files['job.json']?.toString() ?? '{}')).toMatchObject({ preconditioner: 'jacobi' });
+  });
+
+  it('writes the gravity of a load case and the density of the material into job.json', async () => {
+    const model = stored(meshStudyModel({ load: 'gravity' }));
+    const set = execute(
+      model.doc,
+      'set_topology_settings',
+      { studyId: model.studyId, optimizer: 'mma' },
+      { ...defaultContext(), feaArtifacts: store },
+    );
+    const host = hostOf({ ...model, doc: set.document });
+    const runner = fakeRunner();
+    const result = await runTopologySolve(model.studyId, { timeoutS: 60 }, host, { store, runner });
+    expect(result.isError, result.summary).toBe(false);
+    const job = JSON.parse(runner.calls[0]?.files['job.json']?.toString() ?? '{}') as {
+      density: number;
+      loadCases: { gravity: number[]; loads: unknown[] }[];
+      settings: { optimizer: string };
+    };
+    expect(job.density).toBeCloseTo(1e-9, 20);
+    expect(job.loadCases[0]?.gravity).toEqual([0, 0, -9810]);
+    expect(job.loadCases[0]?.loads).toEqual([]);
+    expect(job.settings.optimizer).toBe('mma');
+    const plain = fakeRunner();
+    await runTopologySolve(model.studyId, { timeoutS: 60 }, hostOf(stored(meshStudyModel())), { store, runner: plain });
+    const noGravity = JSON.parse(plain.calls[0]?.files['job.json']?.toString() ?? '{}') as Record<string, unknown>;
+    expect(noGravity).not.toHaveProperty('density');
   });
 
   it('refuses without the mesh, without the binary, with a refused set-up and maps a native size error', async () => {
@@ -244,4 +299,29 @@ describe('topology_solve of a mesh study with the real llull-compute', () => {
       },
       120_000,
     );
+
+  native(
+    'optimises a self-weight cantilever (gravity, MMA) end to end and reports the gravity facts',
+    async () => {
+      const model = stored(meshStudyModel({ load: 'gravity', cells: [6, 1, 1], size: [6, 1, 1] }));
+      const configured = execute(
+        model.doc,
+        'set_topology_settings',
+        { studyId: model.studyId, optimizer: 'mma', maxIterations: 12, filter: { kind: 'density', radius: 0.8 } },
+        { ...defaultContext(), feaArtifacts: store },
+      ).document;
+      const host = hostOf({ ...model, doc: configured });
+      const result = await runTopologySolve(model.studyId, { timeoutS: 300 }, host, { store, runner: createComputeRunner({}, BINARY) });
+      expect(result.isError, result.summary).toBe(false);
+      const study = meshStudyOf(host.current(), model.analysisId, model.studyId);
+      const artifact = store.get(study.result?.fieldHash ?? '') as FeTopologyMeshArtifact;
+      expect(artifact.optimizer).toBe('mma');
+      expect(artifact.compliance).toBeGreaterThan(0);
+      expect(Number.isFinite(artifact.compliance)).toBe(true);
+      expect(artifact.iterations).toBeGreaterThan(0);
+      expect(result.summary).not.toContain('TOP_OC_GRAVITY');
+      expect(artifact.solver.kind).toBe('multigrid');
+    },
+    120_000,
+  );
 });

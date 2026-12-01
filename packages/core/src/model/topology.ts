@@ -94,6 +94,8 @@ export interface TopologySettings {
   readonly protectLoadSupport: NamedFlag;
   readonly optimizer: 'oc' | 'mma';
   readonly projection?: TopologyProjection;
+  /** Linear-solver preconditioner of a mesh study: `multigrid` (smoothed-aggregation AMG, default when absent) or `jacobi`. */
+  readonly solver?: 'multigrid' | 'jacobi';
 }
 
 /**
@@ -143,6 +145,10 @@ export interface TopologySolverInfo {
   readonly version: string;
   readonly device: 'cpu' | 'gpu';
   readonly deterministic: boolean;
+  /** Preconditioner the native mesh job actually used (a failed AMG setup falls back to `jacobi`). */
+  readonly kind?: 'multigrid' | 'jacobi';
+  /** Native warnings about the linear solver or the optimiser (`TOP_SOLVER_FALLBACK`, `TOP_OC_GRAVITY`). */
+  readonly warnings?: readonly { readonly code: string; readonly message: string }[];
 }
 
 /** A constraint of the final design as the solver reports it. */
