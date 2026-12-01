@@ -1,6 +1,6 @@
 /** The reference engine's backlash (DRV-V1e, spec 13.42): free travel across the gap, the impact against the closed form, and MuJoCo. */
 import { beforeAll, describe, expect, it } from 'vitest';
-import type { PhysicsEngine, SimulationModel, SimulationOptions, SimulationTrace } from '@core/dynamics/physicsEngine';
+import type { PhysicsEngine, SimulationModel, SimulationTrace } from '@core/dynamics/physicsEngine';
 import { createMujocoPhysics } from '@physics-mujoco/mujocoPhysics';
 import { createReferencePhysics } from '@physics-reference/referencePhysics';
 import { gearedPair, stopExit } from './contactFixtures';
@@ -11,7 +11,7 @@ beforeAll(async () => {
   mujoco = await createMujocoPhysics();
 });
 
-const [ratio, inertiaA, inertiaB, gap] = [3, 0.04, 0.27, 0.02];
+const [ratio, inertiaA, gap] = [3, 0.04, 0.02];
 const [stiffness, damping, effectiveInertia] = [2e5, 316, 0.5];
 const backlash = { gap, stiffness, damping, effectiveInertia };
 

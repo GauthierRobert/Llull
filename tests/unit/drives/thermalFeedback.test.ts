@@ -30,7 +30,7 @@ describe('dc winding with thermal feedback', () => {
     const expected = volts / (resistance * (1 + alpha * rise));
     expect(data.drives['m']?.final.currentA).toBeCloseTo(expected, 3);
     expect(Math.abs((data.drives['m']?.final.currentA ?? 0) / expected - 1)).toBeLessThan(1e-3);
-    const windingC = data.drives['m']?.series?.windingC;
+    const windingC = (data.drives['m']?.series as { windingC?: number[] } | undefined)?.windingC;
     expect(windingC?.at(-1)).toBeCloseTo(25 + rise, 1);
     expect(data.ledger.closureRelative).toBeLessThan(1e-3);
   });
