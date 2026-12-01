@@ -10,7 +10,7 @@ import { add3, dot3, len3, scale3, sub3 } from '@lib/vec3';
 import type { FlightScenario, FlightSetpoint } from './controlModel';
 import { controllerUpdate, type ControllerMemory, type ControllerRuntime } from './controller';
 import { rotate } from './frames';
-import { initialPowerAux, packRpm, POWER_SLOTS, stepPower, type MotorLoad, type PowerRuntime } from './powerBlock';
+import { initialPowerAux, isCutOff, packRpm, POWER_SLOTS, stepPower, type MotorLoad, type PowerRuntime } from './powerBlock';
 import { rotorOutput, validatedRange, type RotorRuntime } from './rotorLaw';
 import { elementAt } from '@lib/elementAt';
 import { clampTiltDeg, hasServoPower, servoPowerW, stepTiltDeg, tiltCommand } from './rotorTilt';
@@ -45,8 +45,10 @@ export const SLOT = {
   /** Largest total shaft power of a step, W, and when. */
   peakPower: 26,
   peakPowerTime: 27,
+  /** Controller updates that flew the θ = 0 mixer because the tilt set could not be inverted (mixerAt). */
+  mixerFallbackTicks: 28,
 } as const;
-const ROTOR_BASE = 28;
+const ROTOR_BASE = 29;
 /** Bits of SLOT.lastSaturated. */
 const CLAMPED = 1;
 const YAW_CUT = 2;
@@ -258,6 +260,7 @@ export function flightBlock(loop: FlightLoop): ActuatorBlock {
         );
         writeMemory(aux, out.memory);
         aux[SLOT.ticks] = (aux[SLOT.ticks] ?? 0) + 1;
+        if (out.mixerFallback) aux[SLOT.mixerFallbackTicks] = (aux[SLOT.mixerFallbackTicks] ?? 0) + 1;
         if (out.saturated) aux[SLOT.saturatedTicks] = (aux[SLOT.saturatedTicks] ?? 0) + 1;
         control.rowOf.forEach((row, i) => {
           if (row >= 0) aux[rotorSlot(i, ROTOR.command)] = out.rpm[row] ?? 0;
@@ -279,10 +282,14 @@ export function flightBlock(loop: FlightLoop): ActuatorBlock {
         const tiltNow = stepTilt(loop, aux, i, state.time);
         const servo = rotor.rotor.tilt;
         if (servo !== undefined && hasServoPower(servo)) {
-          const watts = servoPowerW(servo, tiltNow.rateDegS);
-          aux[rotorSlot(i, ROTOR.servoEnergy)] = (aux[rotorSlot(i, ROTOR.servoEnergy)] ?? 0) + watts * dt;
           const bus = fedBy[i];
-          if (bus !== undefined && bus >= 0) servoBus[bus] = elementAt(servoBus, bus) + watts;
+          const fedBus = bus !== undefined && bus >= 0;
+          // a pack past its cut-off feeds nothing: the servo draws (and books) no more, as stepPower
+          if (!fedBus || !isCutOff(aux, powerBase(loop.rotors.length, bus))) {
+            const watts = servoPowerW(servo, tiltNow.rateDegS);
+            aux[rotorSlot(i, ROTOR.servoEnergy)] = (aux[rotorSlot(i, ROTOR.servoEnergy)] ?? 0) + watts * dt;
+            if (fedBus) servoBus[bus] = elementAt(servoBus, bus) + watts;
+          }
         }
         const target = state.bodies?.[rotor.rotor.bodyId];
         if (target === undefined) return;

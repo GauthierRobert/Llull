@@ -29,12 +29,12 @@ const HOLD_W = 0.5;
 const J_PER_DEG = 0.02;
 
 /** Canted quad on a 4S pack: every servo rate-limited to 30 deg/s, `power` its servo power model; the scenario runs 4 s and commands 30° at t = 1 s (1 s of travel). */
-function poweredQuad(power: Record<string, unknown>): CadDocument {
+function poweredQuad(power: Record<string, unknown>, capacityMah = 5600): CadDocument {
   let doc = quadDrone(MASS);
   for (const [id, [x, y]] of Object.entries(HUBS))
     doc = step(doc, 'set_rotor_tilt', { rotor: id, axis: [-y, x, 0], minDeg: -40, maxDeg: 40, rateDegS: 30, ...power }).doc;
   doc = step(doc, 'add_flight_controller', { body: 'frame', maxRpm: 7000, id: 'fc' }).doc;
-  doc = step(doc, 'add_battery', { id: 'pack', cellsSeries: 4, capacityMah: 5600, internalResistanceOhm: 0.04, source: 'test pack' }).doc;
+  doc = step(doc, 'add_battery', { id: 'pack', cellsSeries: 4, capacityMah, internalResistanceOhm: 0.04, source: 'test pack' }).doc;
   doc = step(doc, 'add_flight_powertrain', {
     id: 'pt',
     battery: 'pack',
@@ -93,6 +93,17 @@ describe('run_flight books the servo energy', () => {
     doc = step(doc, 'set_rotor_tilt', { rotor: 'r1', axis: [1, 0, 0], minDeg: -40, maxDeg: 40, holdPowerW: 1 }).doc;
     doc = step(doc, 'define_flight_scenario', { body: 'frame', id: 's', durationS: 1 }).doc;
     expect(run(doc).rotors['r1']?.servoEnergyJ).toBeCloseTo(1, 6);
+  });
+
+  it('a pack past its cut-off stops the servo draw and its booking', () => {
+    const doc = poweredQuad({ holdPowerW: 1 }, 5);
+    const cut = execute(doc, 'run_flight', { scenario: 's', timestep: 0.0025 });
+    expect(cut.data).toBeDefined();
+    const metrics = cut.data as unknown as FlightMetrics;
+    const cutoff = metrics.battery['pt']?.cutoffAtS ?? null;
+    expect(cutoff).not.toBeNull();
+    expect(cutoff ?? 4).toBeLessThan(4);
+    for (const rotor of Object.values(metrics.rotors)) expect(rotor.servoEnergyJ).toBeCloseTo(cutoff ?? 0, 1);
   });
 
   it('is deterministic', () => {
@@ -158,10 +169,6 @@ describe('estimate_endurance with tilting rotors', () => {
 
   it('a rotor turned to the horizontal cannot share a thrust measured along the vehicle axis', () => {
     const wide = step(doc, 'set_rotor_tilt', { rotor: 'r1', axis: [-HUBS['r1']![1], HUBS['r1']![0], 0], minDeg: -90, maxDeg: 90 }).doc;
-    expectNoOp(
-      execute(wide, 'estimate_endurance', { powertrain: 'pt', totalThrustN: 5, tiltDeg: { r1: 90 } }),
-      wide,
-      'puts no thrust along',
-    );
+    expectNoOp(execute(wide, 'estimate_endurance', { powertrain: 'pt', totalThrustN: 5, tiltDeg: { r1: 90 } }), wide, 'less than cos 89°');
   });
 });

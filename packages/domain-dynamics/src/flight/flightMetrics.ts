@@ -86,6 +86,8 @@ export interface FlightMetrics {
     readonly thrustToWeight: number;
     /** 1 - weight / maxThrustN: share of the maximum thrust left at hover. */
     readonly thrustMargin: number;
+    /** Controller updates that flew the θ = 0 mixer because the tilt set left no thrust authority or no invertible mixer (FLT_MIXER_TILT_FALLBACK); present only when > 0. */
+    readonly mixerFallbackTicks?: number;
   } | null;
   readonly power: {
     readonly shaftEnergyJ: number;
@@ -222,6 +224,10 @@ export function flightMetrics(run: FlightRun): FlightMetrics {
         `FLT_ESC_MAP_NO_FIXED_POINT: powertrain '${feed.powertrain.id}': the ESC map's throttle / terminal-voltage fixed point was not met to its residual on ${unsolved} step(s) (a map too steep in throttle for the float resolution); those steps used the nearest bisection point`,
       );
   });
+  if (final(SLOT.mixerFallbackTicks) > 0)
+    warnings.push(
+      `FLT_MIXER_TILT_FALLBACK: on ${final(SLOT.mixerFallbackTicks)} controller update(s) the tilt servos left no thrust authority along the vehicle axis (or an ill-conditioned mixer), so the θ = 0 mixer was flown: roll / pitch / yaw demands were mis-allocated there`,
+    );
   const aero = aeroMetrics(loop, final, physicsSteps, run.staleAero, { massKg: run.massKg, inertia: run.inertia });
   appendAll(warnings, aero.warnings);
   const runtime = loop.control?.runtime ?? null;
@@ -280,6 +286,7 @@ export function flightMetrics(run: FlightRun): FlightMetrics {
             maxThrustN,
             thrustToWeight: weight > 0 ? maxThrustN / weight : Infinity,
             thrustMargin: maxThrustN > 0 ? 1 - weight / maxThrustN : -Infinity,
+            ...(final(SLOT.mixerFallbackTicks) > 0 ? { mixerFallbackTicks: final(SLOT.mixerFallbackTicks) } : {}),
           },
     power: {
       shaftEnergyJ: final(SLOT.shaftEnergy),

@@ -86,7 +86,7 @@ export function initialPowerAux(runtime: PowerRuntime, aux: Float64Array, base: 
   aux[base + POWER.cutoffTime] = -1;
 }
 
-const isCutOff = (aux: Float64Array, base: number): boolean => {
+export const isCutOff = (aux: Float64Array, base: number): boolean => {
   const at = aux[base + POWER.cutoffTime];
   return at !== undefined && at >= 0;
 };
@@ -110,7 +110,7 @@ export interface MotorLoad {
   readonly rpm: number;
 }
 
-/** The powertrain with `extraW` more auxiliary bus load (tilt servos, 13 FLT-D53). */
+/** The powertrain with `extraW` more auxiliary bus load (tilt servos, 13 FLT-D54). */
 export const withAuxiliary = (powertrain: FlightPowertrain, extraW: number): FlightPowertrain => ({
   ...powertrain,
   auxiliaryPowerW: powertrain.auxiliaryPowerW + extraW,

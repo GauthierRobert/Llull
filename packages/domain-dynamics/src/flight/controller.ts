@@ -6,6 +6,7 @@
 
 import type { BodyKinematics } from '@core/dynamics/physicsEngine';
 import type { Quaternion, Vec3 } from '@core/model/vectors';
+import { maxOf } from '@lib/arrayExtrema';
 import { multiplyQuaternion } from '@lib/quaternion';
 import { add3, cross3, dot3, len3, normalize3OrZero, scale3, sub3, map3 } from '@lib/vec3';
 import type { FlightController, FlightSetpoint, PidGains } from './controlModel';
@@ -73,6 +74,8 @@ export interface ControllerOutput {
   readonly rpm: number[];
   /** A limit clipped the demand (a rotor clamped or the yaw torque reduced): the saturation count of the run. */
   readonly saturated: boolean;
+  /** The tilt set could not be inverted (see mixerAt): the θ = 0 mixer was flown. */
+  readonly mixerFallback: boolean;
   readonly memory: ControllerMemory;
 }
 
@@ -146,13 +149,21 @@ function integralBounds(gains: PidGains, maxRate: Vec3): Vec3 {
   return [bound(0), bound(1), bound(2)];
 }
 
+/** Largest thrust share along the vehicle axis some rotor must keep for the tilted mixer to be built (cos 89.4°): below it the vertical authority is gone. */
+const MIN_THRUST_AUTHORITY = 0.01;
+
 /**
  * The mixer for the servo angles `tiltsDeg` (deg, one per controller row; absent / all 0 = the compiled θ = 0 mixer): the pseudo-inverse of the
- * effectiveness with each tilting rotor's thrust axis, reaction torque and arm direction at its current angle. An explicit mixer, or a tilt
- * set whose effectiveness no longer commands the four axes (e.g. every rotor tilted to the horizontal), keeps the compiled mixer.
+ * effectiveness with each tilting rotor's thrust axis and reaction torque at its current angle (arms do not move). An explicit mixer keeps the compiled
+ * one. A tilt set that leaves no rotor with a thrust share of at least MIN_THRUST_AUTHORITY along the vehicle axis (e.g. every rotor at 90°), or whose
+ * effectiveness cannot be inverted, also keeps the compiled θ = 0 mixer, with `fallback` true (counted and warned by run_flight).
  */
-export function mixerAt(runtime: ControllerRuntime, tiltsDeg: readonly number[] | undefined): readonly MixerRow[] {
-  if (runtime.explicitMixer || tiltsDeg === undefined || tiltsDeg.every((deg) => deg === 0)) return runtime.mixer;
+export function mixerAt(
+  runtime: ControllerRuntime,
+  tiltsDeg: readonly number[] | undefined,
+): { readonly mixer: readonly MixerRow[]; readonly fallback: boolean } {
+  if (runtime.explicitMixer || tiltsDeg === undefined || tiltsDeg.every((deg) => deg === 0))
+    return { mixer: runtime.mixer, fallback: false };
   const rotors = runtime.mixerRotors.map((rotor, i) => {
     const about = runtime.tiltAxes[i];
     const deg = tiltsDeg[i];
@@ -160,9 +171,10 @@ export function mixerAt(runtime: ControllerRuntime, tiltsDeg: readonly number[] 
       ? rotor
       : { ...rotor, axis: tiltedAxis(rotor.axis, about, deg) };
   });
-  const b = effectiveness(rotors, runtime.thrustAxis);
-  const assessed = assessMixer(b, null);
-  return 'mixer' in assessed ? assessed.mixer : runtime.mixer;
+  if (!(maxOf(rotors.map((rotor) => dot3(rotor.axis, runtime.thrustAxis))) >= MIN_THRUST_AUTHORITY))
+    return { mixer: runtime.mixer, fallback: true };
+  const assessed = assessMixer(effectiveness(rotors, runtime.thrustAxis), null);
+  return 'mixer' in assessed ? { mixer: assessed.mixer, fallback: false } : { mixer: runtime.mixer, fallback: true };
 }
 
 /** One controller update from the measured body state and the active set-point; `tiltsDeg` = current servo angle per controlled rotor (row order), absent = all 0. */
@@ -217,18 +229,15 @@ export function controllerUpdate(
     integralBounds(gains.rate, maxRate),
   );
   const torque = add3(multiply(runtime.inertia, rateLoop.output), cross3(rate, multiply(runtime.inertia, rate)));
-  const allocation = allocate(
-    mixerAt(runtime, tiltsDeg),
-    [collective, torque[0], torque[1], torque[2]],
-    runtime.minThrust,
-    runtime.maxThrust,
-  );
+  const tilted = mixerAt(runtime, tiltsDeg);
+  const allocation = allocate(tilted.mixer, [collective, torque[0], torque[1], torque[2]], runtime.minThrust, runtime.maxThrust);
   return {
     rpm: allocation.thrusts.map((thrust, i) => {
       const k = runtime.thrustPerRpmSquared[i] ?? 0;
       return k > 0 ? Math.sqrt(Math.max(0, thrust) / k) : 0;
     }),
     saturated: allocation.clamped || allocation.yawCut,
+    mixerFallback: tilted.fallback,
     memory: {
       velocityIntegral: velocityLoop.integral,
       rateIntegral: rateLoop.integral,

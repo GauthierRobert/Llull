@@ -8,7 +8,17 @@ import { clampTiltDeg, hasServoPower, MAX_TILT_CHANNEL, tiltAxisProblem, tiltPro
 
 const format = (value: number): string => value.toPrecision(4);
 
-/** Why a set-point's tilt command is not valid for `bodyId` (a rotor without a servo, on another body, outside the servo limits), or null. */
+/** Why angle `angle` for rotor `rotorId` is not valid on `bodyId` (a rotor without a servo, on another body, outside the servo limits), or null; `when` ends the limit message. */
+function tiltAngleProblem(flight: FlightModel, bodyId: string, rotorId: string, angle: number, when: string): string | null {
+  const rotor = Object.hasOwn(flight.rotors, rotorId) ? flight.rotors[rotorId] : undefined;
+  if (rotor?.tilt === undefined) return `'${rotorId}' is not a rotor with a tilt servo (set_rotor_tilt first)`;
+  if (rotor.bodyId !== bodyId) return `rotor '${rotorId}' is on body '${rotor.bodyId}', not '${bodyId}'`;
+  if (!(angle >= rotor.tilt.minDeg && angle <= rotor.tilt.maxDeg))
+    return `tilt ${angle}° of '${rotorId}'${when} is outside its servo limits [${rotor.tilt.minDeg}, ${rotor.tilt.maxDeg}]°`;
+  return null;
+}
+
+/** Why a set-point's tilt command is not valid for `bodyId`, or null. */
 export function tiltCommandProblem(
   flight: FlightModel,
   bodyId: string,
@@ -16,12 +26,18 @@ export function tiltCommandProblem(
 ): string | null {
   for (const setpoint of setpoints)
     for (const [rotorId, angle] of Object.entries(setpoint.tiltDeg ?? {})) {
-      const rotor = Object.hasOwn(flight.rotors, rotorId) ? flight.rotors[rotorId] : undefined;
-      if (rotor?.tilt === undefined) return `'${rotorId}' is not a rotor with a tilt servo (set_rotor_tilt first)`;
-      if (rotor.bodyId !== bodyId) return `rotor '${rotorId}' is on body '${rotor.bodyId}', not '${bodyId}'`;
-      if (!(angle >= rotor.tilt.minDeg && angle <= rotor.tilt.maxDeg))
-        return `tilt command ${angle}° of '${rotorId}' at t = ${setpoint.t} s is outside its servo limits [${rotor.tilt.minDeg}, ${rotor.tilt.maxDeg}]°`;
+      const problem = tiltAngleProblem(flight, bodyId, rotorId, angle, ` at t = ${setpoint.t} s`);
+      if (problem !== null) return problem;
     }
+  return null;
+}
+
+/** Why the `tiltDeg` angles of a trim / linearisation are not valid for `bodyId`, or null. */
+export function tiltAnglesProblem(flight: FlightModel, bodyId: string, angles: Readonly<Record<string, number>>): string | null {
+  for (const [rotorId, angle] of Object.entries(angles)) {
+    const problem = tiltAngleProblem(flight, bodyId, rotorId, angle, '');
+    if (problem !== null) return problem;
+  }
   return null;
 }
 

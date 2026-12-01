@@ -5,18 +5,20 @@ import { defineCommand, z } from '@core/commands/schema';
 import { failer, report } from '@core/commands/noop';
 import { constantLoadEndurance } from '../flight/endurance';
 import { flightOf } from '../flight/model';
-import { compilePower, powertrainDefaulted, type MotorLoad } from '../flight/powerBlock';
+import { compilePower, powertrainDefaulted, withAuxiliary, type MotorLoad } from '../flight/powerBlock';
 import { motorPoint } from '../flight/powerChain';
 import { alongRatio, compileRotor, initialTiltDeg, rotorOutput, staticCoefficients, type RotorRuntime } from '../flight/rotorLaw';
 import { meanAxis } from '../flight/flightBlock';
 import { servoPowerW } from '../flight/rotorTilt';
-import { withAuxiliary } from '../flight/powerBlock';
 import { pow } from '@lib/pow';
 import { continuousCurrentAtLimit, steadyWindingC } from '../sim/actuators/thermal';
 
 const format = (value: number): string => (Number.isFinite(value) ? value.toPrecision(4) : String(value));
 
 const AT_REST = { position: [0, 0, 0], orientation: [1, 0, 0, 0], linearVelocity: [0, 0, 0], angularVelocity: [0, 0, 0] } as const;
+
+/** Smallest share (cos 89°) of its thrust a tilted rotor may put along the vehicle axis under `totalThrustN`: 1 / share is the thrust multiplier. */
+const MIN_ALONG_RATIO = Math.cos((89 * Math.PI) / 180);
 
 /** Servo angle of each rotor (given, else initialDeg), or why a given one is not valid (%P stands for the powertrain id). */
 function tiltAngles(
@@ -37,7 +39,7 @@ function tiltAngles(
 /**
  * @affects nothing — read-only; data { rotors[], bus, hover, endurance, capacityOverCurrentS, motorThermal? }
  * @invariant deterministic; the same pack and motor laws as run_flight (flight/powerChain); rotors at J = 0 (static / hover), speeds fixed over the discharge
- * @failure unknown powertrain, both `rpm` and `totalThrustN`, a rotor without static thrust under `totalThrustN` -> no-op with the reason
+ * @failure unknown powertrain, both `rpm` and `totalThrustN`, a rotor without static thrust under `totalThrustN`, a `tiltDeg` naming a rotor without a servo in the powertrain or outside its servo limits, a tilted rotor with less than cos 89° of its thrust along the vehicle axis under `totalThrustN` -> no-op with the reason
  */
 export const estimateEnduranceCommand = defineCommand({
   name: 'estimate_endurance',
@@ -53,7 +55,7 @@ export const estimateEnduranceCommand = defineCommand({
     'capacityOverCurrentS = initial charge / initial current (the constant-current endurance: the upper bound that ignores sag and the SoC floor; with a Peukert exponent the drain current I·(I/I_rated)^(k-1)). ' +
     'With a motor thermal datasheet, motorThermal { ambientC, maxWindingC, continuousCurrentA, motors[] { id, steadyWindingC (null = thermal runaway) } } ' +
     'gives the steady winding temperature at the hover current (FLT_MOTOR_OVERTEMP in the summary when above the limit). ' +
-    'Tilt servos (set_rotor_tilt): `tiltDeg` per rotor sets the servo angle (default initialDeg) and, with totalThrustN, raises each tilted rotor to T / cos-share so the thrust along the vehicle axis is still the total; a servo with holdPowerW adds that power to the bus (bus.servoHoldPowerW; hover, so no travel term). ' +
+    'Tilt servos (set_rotor_tilt): `tiltDeg` per rotor sets the servo angle (default initialDeg) and, with totalThrustN, each tilted rotor puts out share / cos θ, so the thrust along the vehicle axis is still the total; a servo with holdPowerW adds that power to the bus (bus.servoHoldPowerW; hover, so no travel term). ' +
     'Read-only; flight_report / run_flight give the same chain in a real flight.',
   params: z.object({
     powertrain: z.string().describe('Id of the powertrain (add_flight_powertrain).'),
@@ -101,9 +103,9 @@ export const estimateEnduranceCommand = defineCommand({
       const { ct } = staticCoefficients(rotor);
       if (!(ct > 0)) return fail(`rotor '${rotor.rotor.id}' has no static thrust (Ct = 0 at J = 0): give \`rpm\``);
       const ratio = alongRatio(rotor, angles[index] ?? 0, along);
-      if (!(ratio > 1e-6))
+      if (!(ratio >= MIN_ALONG_RATIO))
         return fail(
-          `rotor '${rotor.rotor.id}' tilted ${angles[index]}° puts no thrust along the vehicle axis: totalThrustN cannot be shared`,
+          `rotor '${rotor.rotor.id}' tilted ${angles[index]}° puts less than cos 89° of its untilted thrust along the vehicle axis: totalThrustN cannot be shared`,
         );
       const n = Math.sqrt(params.totalThrustN / rotors.length / ratio / (ct * rotor.rotor.airDensity * pow(rotor.rotor.diameter, 4)));
       speeds.push(n * 60);
