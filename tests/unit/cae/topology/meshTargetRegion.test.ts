@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { meshDomainOf, isMeshRefusal, type MeshDomain } from '@cae/topology/meshDomain';
 import { meshRegionMasks } from '@cae/topology/meshRegions';
 import { execute } from '@core/commands/registry';
-import { featureSegments, nearestFeatureEdge, type FeatureEdge } from '@cae/topology/meshEdgeRegion';
+import { featureSegments, nearestFeatureEdge, type FeatureChain, type FeatureEdge } from '@cae/topology/meshEdgeRegion';
 import type { Triangle } from '@core/geometry/triangleQueries';
 import { meshModel } from './meshSupport';
 
@@ -102,7 +102,7 @@ describe('target regions on a mesh study', () => {
     expect(sizes[2]).toBeGreaterThanOrEqual(sizes[1] ?? 0);
   });
 
-  it('refuses an edge at a corner, a curved edge and an edge too far, by name', () => {
+  it('refuses an edge at a corner and an edge too far, by name, and a curved edge the mesh does not follow', () => {
     expect((region(0, { edgesNear: [[0, 0, 0]] }) as { error: string }).error).toContain('equally near');
     expect((region(0, { edgesNear: [[3, -50, -50]] }) as { error: string }).error).toContain('limit');
     const added = execute(model.doc, 'add_cylinder', { radius: 1, height: 4, position: [3, 1, 1] });
@@ -115,7 +115,7 @@ describe('target regions on a mesh study', () => {
       [{ kind: 'target', target: { entityId: cylinderId, edgesNear: [[4, 1, 3]] }, depthVoxels: 1 }],
       0,
     );
-    expect('error' in out && out.error).toContain('curved edge');
+    expect('error' in out && out.error).toContain('no mesh edge of the part lies on the feature edge');
   });
 
   it('refuses a point far from the part and an unknown entity', () => {
@@ -130,8 +130,8 @@ describe('target regions on a mesh study', () => {
     expect('error' in unknown && unknown.error).toContain('3D solid');
   });
 
-  it('refuses facesNear on a curved face (a bore), by name, and still takes the flat cap of the same part', () => {
-    const added = execute(model.doc, 'add_cylinder', { radius: 1, height: 4, position: [3, 1, 1] });
+  it('refuses facesNear on a curved face the mesh does not follow, by name, and still takes the flat cap of the same part', () => {
+    const added = execute(model.doc, 'add_cylinder', { radius: 0.4, height: 4, position: [3, 1, 1] });
     const cylinderId = added.affected[0] ?? '';
     const onCylinder: MeshDomain = { ...domain, entityOf: domain.entityOf.map(() => cylinderId) };
     const ask = (point: [number, number, number]): { error: string } | Uint8Array => {
@@ -145,8 +145,7 @@ describe('target regions on a mesh study', () => {
       return 'error' in out ? { error: out.error } : out.mask;
     };
     const side = ask([4, 1, 1]) as { error: string };
-    expect(side.error).toContain('curved face');
-    expect(side.error).toContain('planar-only');
+    expect(side.error).toMatch(/no mesh face of the part lies on the curved face|too coarse/);
     expect((ask([3, 1, 3]) as { error: string }).error ?? '').not.toContain('curved face');
   });
 
@@ -207,7 +206,8 @@ function prism(profile: [number, number][], h: number): Triangle[] {
   });
 }
 const limits = { reach: 10, tolerance: 1e-6, scale: 11 };
-const edgeOf = (triangles: Triangle[], point: V): FeatureEdge | string => nearestFeatureEdge(featureSegments(triangles, 11), point, limits);
+const edgeOf = (triangles: Triangle[], point: V): FeatureEdge | FeatureChain | string =>
+  nearestFeatureEdge(featureSegments(triangles, 11), point, limits);
 
 describe('nearestFeatureEdge', () => {
   it('merges collinear segments split at a shared vertex into one edge', () => {
@@ -227,7 +227,7 @@ describe('nearestFeatureEdge', () => {
     expect(edge.range[1] - edge.range[0]).toBeCloseTo(10, 9);
   });
 
-  it('accepts a straight edge running tangentially into a fillet and refuses a rim chord', () => {
+  it('accepts a straight edge running tangentially into a fillet and follows a rim chord as a smooth chain', () => {
     const arc: [number, number][] = Array.from({ length: 9 }, (_, k) => {
       const t = -Math.PI / 2 + (k / 8) * (Math.PI / 2);
       return [10 + Math.cos(t), 1 + Math.sin(t)];
@@ -235,7 +235,8 @@ describe('nearestFeatureEdge', () => {
     const edge = edgeOf(prism([[0, 0], ...arc, [11, 5], [0, 5]], 1), [5, 0, 1]) as FeatureEdge;
     expect(edge.range[1] - edge.range[0]).toBeCloseTo(10, 6);
     const circle: [number, number][] = Array.from({ length: 24 }, (_, k) => [Math.cos((k * Math.PI) / 12), Math.sin((k * Math.PI) / 12)]);
-    expect(edgeOf(prism(circle, 4), [0.99, 0.13, 4])).toContain('curved edge');
+    const chain = edgeOf(prism(circle, 4), [0.99, 0.13, 4]) as FeatureChain;
+    expect(chain.segments).toHaveLength(24);
   });
 
   it('names a point equally near two edges and skips zero-area facets', () => {

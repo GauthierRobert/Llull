@@ -4,7 +4,8 @@
 
 // @invariant feature-edge: a straight edge between two display facets whose normals differ by more than FEATURE_ANGLE_DEG; collinear connected segments form one edge
 // @invariant bounded: the nearest feature edge must lie within EDGE_REACH_EDGES median element edges of the point
-// @invariant refusals: an edge that continues smoothly into another feature segment (a curved edge) and a point equally near two different edges are refused by name
+// @invariant curved-edge: a tessellation chord of a curved edge selects the chain of feature segments joined at a turning angle below FEATURE_ANGLE_DEG; mesh corners within `chordTolerance` of the chain are on it
+// @invariant refusals: a point equally near two different edges (or chains) is refused by name
 import type { Triangle } from '@core/geometry/triangleQueries';
 import type { Vec3 } from '@core/model/types';
 import { cross3, distance3, dot3, normalize3, sub3 } from '@lib/vec3';
@@ -99,6 +100,58 @@ function straightRun(
   return [...run];
 }
 
+export interface FeatureChain {
+  readonly segments: readonly Segment[];
+  readonly tolerance: number;
+  /** Box of the chain grown by `tolerance`: [low, high]. */
+  readonly box: readonly [Vec3, Vec3];
+}
+
+/** Indices of the feature segments joined to `first` through shared endpoints at a turning angle below the feature threshold. */
+function smoothChain(segments: readonly Segment[], byEnd: ReadonlyMap<string, readonly number[]>, first: number): Set<number> {
+  const limit = Math.cos((FEATURE_ANGLE_DEG * Math.PI) / 180);
+  const chain = new Set<number>([first]);
+  const queue = [first];
+  while (queue.length > 0) {
+    const current = segments[queue.shift() as number] as Segment;
+    for (let side = 0; side < 2; side += 1) {
+      const [end, back] = [current[side] as Vec3, current[1 - side] as Vec3];
+      for (const next of byEnd.get(keyOf(end)) ?? []) {
+        const candidate = segments[next] as Segment;
+        const far = keyOf(candidate[0]) === keyOf(end) ? candidate[1] : candidate[0];
+        if (!chain.has(next) && dot3(normalize3(sub3(end, back)), normalize3(sub3(far, end))) > limit) {
+          chain.add(next);
+          queue.push(next);
+        }
+      }
+    }
+  }
+  return chain;
+}
+
+/** The smooth chain through segment `index`, or an explanation when the point is equally near a segment outside it. */
+function curvedChain(
+  segments: readonly Segment[],
+  byEnd: ReadonlyMap<string, readonly number[]>,
+  distances: readonly number[],
+  index: number,
+  point: Vec3,
+  limits: { readonly tolerance: number; readonly chordTolerance?: number; readonly scale: number },
+): FeatureChain | string {
+  const chain = smoothChain(segments, byEnd, index);
+  const least = distances[index] as number;
+  if (distances.some((distance, other) => !chain.has(other) && distance - least <= TIE * limits.scale))
+    return `edgesNear [${point.join(', ')}] is equally near two feature edges: move it closer to one`;
+  const members = [...chain].map((member) => segments[member] as Segment);
+  const tolerance = limits.chordTolerance ?? limits.tolerance;
+  const ends = members.flat();
+  const bound = (pick: (values: readonly number[]) => number, sign: number): Vec3 => {
+    const [x, y, z] = [0, 1, 2].map((k) => pick(ends.map((end) => end[k] as number)) + sign * tolerance);
+    return [x as number, y as number, z as number];
+  };
+  return { segments: members, tolerance, box: [bound(minOf, -1), bound(maxOf, 1)] };
+}
+
 /**
  * Whether the run is a tessellation chord of a curved edge: a non-collinear feature segment leaves an end of it at a turning angle below the
  * feature threshold and the run is no longer than twice that segment (a long straight edge running tangentially into a fillet is not curved).
@@ -152,13 +205,13 @@ function lineOf(segments: readonly Segment[], run: readonly number[], seed: Segm
 /**
  * The straight feature edge of `segments` nearest to `point`, or an explanation.
  * @param tolerance distance within which a point lies on the edge line
- * @failure no feature edge / farther than `reach` / a tessellation chord of a curved edge / equally near two edges -> string
+ * @failure no feature edge / farther than `reach` / equally near two edges -> string
  */
 export function nearestFeatureEdge(
   segments: readonly Segment[],
   point: Vec3,
-  limits: { readonly reach: number; readonly tolerance: number; readonly scale: number },
-): FeatureEdge | string {
+  limits: { readonly reach: number; readonly tolerance: number; readonly chordTolerance?: number; readonly scale: number },
+): FeatureEdge | FeatureChain | string {
   const { reach, tolerance, scale } = limits;
   const distances = segments.map((segment) => distanceToSegment(point, segment));
   const least = distances.reduce((best, value) => Math.min(best, value), Infinity);
@@ -168,8 +221,7 @@ export function nearestFeatureEdge(
   const byEnd = adjacency(segments);
   const run = straightRun(segments, byEnd, index, tolerance);
   const line = lineOf(segments, run, segments[index] as Segment);
-  if (isChord(segments, byEnd, run, line))
-    return `edgesNear [${point.join(', ')}] is on a curved edge: edgesNear is straight-edge-only on a mesh study (use pointsNear or an entity / box region)`;
+  if (isChord(segments, byEnd, run, line)) return curvedChain(segments, byEnd, distances, index, point, limits);
   const inRun = new Set(run);
   const rival = segments.some(
     (segment, other) =>
@@ -182,7 +234,13 @@ export function nearestFeatureEdge(
 }
 
 /** Whether `position` lies on `edge`. */
-export function onFeatureEdge(edge: FeatureEdge, position: Vec3): boolean {
+export function onFeatureEdge(edge: FeatureEdge | FeatureChain, position: Vec3): boolean {
+  if ('segments' in edge)
+    return (
+      [0, 1, 2].every(
+        (k) => (position[k] as number) >= (edge.box[0][k] as number) && (position[k] as number) <= (edge.box[1][k] as number),
+      ) && edge.segments.some((segment) => distanceToSegment(position, segment) <= edge.tolerance)
+    );
   const t = dot3(sub3(position, edge.origin), edge.direction);
   return (
     t >= edge.range[0] - edge.tolerance &&
