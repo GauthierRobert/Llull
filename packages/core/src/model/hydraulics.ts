@@ -63,7 +63,7 @@ export interface HydraulicCylinder {
   /**
    * meter_out only: the feeding chamber is a second pressure state (volume `deadVolumeCm3` + its travel, bulk modulus `bulkModulusPa`) fed from the supply through an orifice
    * (`inletOrificeAreaMm2`, default `orificeAreaMm2`, fully open, same Cd and density) instead of being held at `supplyPressurePa`; the chambers are coupled through the piston and the seal.
-   * Absent / false = the feeding chamber stays at the supply (the earlier result bit for bit). `supplyCheckValve` and `pumpFlowLimitLpm` act on that inlet and need it on meter_out.
+   * The feeding chamber starts at `supplyPressurePa`. Absent / false = the feeding chamber stays at the supply (the earlier result bit for bit). `supplyCheckValve` and `pumpFlowLimitLpm` act on that inlet and need it on meter_out.
    */
   readonly inletCompressibility?: boolean;
   /** Flow area of the supply-to-feeding-chamber orifice when `inletCompressibility`, mm² (> 0; absent = `orificeAreaMm2`). */

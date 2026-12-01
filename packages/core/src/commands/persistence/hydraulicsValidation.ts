@@ -22,7 +22,8 @@ function inletFieldsProblem(cylinder: Record<string, unknown>, circuit: unknown)
   const [inlet, inletOrifice] = [cylinder['inletCompressibility'], cylinder['inletOrificeAreaMm2']];
   if (inlet !== undefined && typeof inlet !== 'boolean') return 'inletCompressibility must be a boolean';
   if (inletOrifice !== undefined && !isPositive(inletOrifice)) return 'inletOrificeAreaMm2 must be a finite number > 0';
-  if ((inlet === true || inletOrifice !== undefined) && circuit !== 'meter_out') return "inletCompressibility needs circuit 'meter_out'";
+  if ((inlet === true || inletOrifice !== undefined) && circuit !== 'meter_out')
+    return `${inlet === true ? 'inletCompressibility' : 'inletOrificeAreaMm2'} needs circuit 'meter_out'`;
   if (inletOrifice !== undefined && inlet !== true) return 'inletOrificeAreaMm2 needs inletCompressibility true';
   if (
     circuit === 'meter_out' &&

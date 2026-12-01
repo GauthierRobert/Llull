@@ -176,8 +176,14 @@ function runtimeOf(
     deadVolumeM3,
     returnDeadVolumeM3,
   });
-  const inletStiffness = inlet ? (cylinder.bulkModulusPa * drivenAreaM2 * drivenAreaM2) / deadVolumeM3 : 0;
-  const omega = Math.sqrt(((cylinder.bulkModulusPa * steppedAreaM2 * steppedAreaM2) / steppedVolumeM3 + inletStiffness) / mass);
+  // without the field the expression is the earlier one, operation for operation (the reported frequency and the step-limit boundary stay bit for bit)
+  const omega = inlet
+    ? Math.sqrt(
+        ((cylinder.bulkModulusPa * steppedAreaM2 * steppedAreaM2) / steppedVolumeM3 +
+          (cylinder.bulkModulusPa * drivenAreaM2 * drivenAreaM2) / deadVolumeM3) /
+          mass,
+      )
+    : Math.sqrt((cylinder.bulkModulusPa * steppedAreaM2 * steppedAreaM2) / (steppedVolumeM3 * mass));
   if (omega * context.timestep > MAX_CHAMBER_OMEGA_DT)
     return refusal(
       'DRV_STEP_TOO_COARSE',

@@ -150,12 +150,19 @@ function energyOf(run: HydraulicRuntime, layout: ActuatorBlock['ledgerLayout'], 
       };
 }
 
+/** Which chamber(s) of the cylinder opened a void. */
+function cavitatedChamber(data: HydraulicRunData): string {
+  if (data.inlet === undefined) return 'the chamber';
+  const [inlet, outlet] = [data.inlet.peakVoidM3 > 0, data.peakVoidM3 > 0];
+  return inlet && outlet ? 'both chambers' : inlet ? 'the feeding chamber' : 'the outlet chamber';
+}
+
 function warningsOf(run: HydraulicRuntime, data: HydraulicRunData): string[] {
   const id = run.cylinder.id;
   const warnings: string[] = [];
   if (data.cavitatedSteps > 0)
     warnings.push(
-      `HYD_CAVITATION: ${run.inletCoefficient === null ? 'the chamber' : 'a chamber (the outlet or the feeding one)'} of '${id}' fell to tank pressure in ${data.cavitatedSteps} step(s): the load pulls the piston faster than the valve feeds it (the oil column cannot pull); the pressure was held at 0 gauge while a void of up to ${(data.peakVoidM3 * 1e6).toPrecision(3)} cm³ refilled through the valve. Slow the load, open the valve, or add a counterbalance / make-up path: the motion while the void is open is not physical`,
+      `HYD_CAVITATION: ${cavitatedChamber(data)} of '${id}' fell to tank pressure in ${data.cavitatedSteps} step(s): the load pulls the piston faster than the valve feeds it (the oil column cannot pull); the pressure was held at 0 gauge while a void of up to ${(Math.max(data.peakVoidM3, data.inlet?.peakVoidM3 ?? 0) * 1e6).toPrecision(3)} cm³ refilled through the valve. Slow the load, open the valve, or add a counterbalance / make-up path: the motion while the void is open is not physical`,
     );
   if (data.strokeOvertravelM > 1e-9)
     warnings.push(
@@ -164,6 +171,10 @@ function warningsOf(run: HydraulicRuntime, data: HydraulicRunData): string[] {
   if (data.peak.pressurePa > 1.01 * run.cylinder.supplyPressurePa)
     warnings.push(
       `HYD_OVERPRESSURE: the chamber of '${id}' reached ${(data.peak.pressurePa / 1e6).toPrecision(4)} MPa, above the supply ${(run.cylinder.supplyPressurePa / 1e6).toPrecision(4)} MPa: ${run.cylinder.circuit === 'meter_out' ? 'the outlet chamber is intensified by the area ratio and by an overrunning load' : 'an overrunning load drives oil back through the valve'}${run.relief === null ? ' (no relief valve is modelled: add reliefValve to limit it)' : ` (the relief valve cracks at ${(run.relief.crackingPa / 1e6).toPrecision(4)} MPa: raise its slope or lower the cracking pressure)`}`,
+    );
+  if (data.inlet !== undefined && data.inlet.peakPressurePa > 1.01 * run.cylinder.supplyPressurePa)
+    warnings.push(
+      `HYD_OVERPRESSURE: the feeding chamber of '${id}' reached ${(data.inlet.peakPressurePa / 1e6).toPrecision(4)} MPa, above the supply ${(run.cylinder.supplyPressurePa / 1e6).toPrecision(4)} MPa: the load pushes the piston back against the inlet (no feeding-side relief valve is modelled; reliefValve belongs to the outlet): lower the load or the supply imbalance, or add a supplyCheckValve to hold it`,
     );
   if (run.cylinder.source === undefined || run.cylinder.source.grade === 'C')
     warnings.push(

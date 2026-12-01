@@ -57,12 +57,16 @@ function rig(params: Record<string, unknown>, loadN: number, massKg = 120): CadD
   ]).doc;
 }
 
-function simulate(doc: CadDocument, duration: number, timestep: number): { data: HydraulicRunData; all: Record<string, HydraulicRunData> } {
+function simulate(
+  doc: CadDocument,
+  duration: number,
+  timestep: number,
+): { data: HydraulicRunData; all: Record<string, HydraulicRunData>; warnings: string[] } {
   setPhysicsEngine(createReferencePhysics());
   const result = execute(doc, 'simulate_motion', { detail: 'drives', duration, timestep, sampleRate: 1 / timestep });
   const all = (result.data as Record<string, unknown> | undefined)?.['hydraulics'] as Record<string, HydraulicRunData> | undefined;
   if (all === undefined) throw new Error(result.summary);
-  return { data: all['hc'] as HydraulicRunData, all };
+  return { data: all['hc'] as HydraulicRunData, all, warnings: (result.data as { warnings?: string[] }).warnings ?? [] };
 }
 const near = (value: number, expected: number, tolerance: number): void => expect(Math.abs(value / expected - 1)).toBeLessThan(tolerance);
 
@@ -85,6 +89,33 @@ describe('a stiff bulk modulus: the two-chamber result is the one-chamber meter_
     expect(stiff).toBeLessThan(1.5e-4);
     expect(soft / stiff).toBeGreaterThan(3.5);
     expect(soft).toBeGreaterThan(2e-4);
+    // a line so large that the supply shunts the compliance: the one-chamber run to rounding
+    const huge = simulate(
+      rig({ bulkModulusPa: 1e9, initialPressurePa: outletPa, inletCompressibility: true, inletOrificeAreaMm2: 5e6 }, loadN, 1200),
+      0.3,
+      1e-4,
+    );
+    const reference = simulate(rig({ bulkModulusPa: 1e9, initialPressurePa: outletPa }, loadN, 1200), 0.3, 1e-4);
+    near(huge.data.final.extensionM, reference.data.final.extensionM, 1e-9);
+  }, 60000);
+});
+
+describe('the retract direction (the annulus is the feeding chamber)', () => {
+  it('a stiff 200 mm² line gives the one-chamber retract run: the speed difference falls with the bulk modulus', () => {
+    const loadN = -3000;
+    const outletPa = ((A_ANN * SUPPLY - 3000) / A_CAP) * 0.9;
+    const deviation = (bulkModulusPa: number): number => {
+      const common = { direction: 'retract', bulkModulusPa, initialPressurePa: outletPa };
+      const one = simulate(rig(common, loadN, 1200), 0.3, 1e-4).data.series?.speedMS ?? [];
+      const two = simulate(rig({ ...common, inletCompressibility: true, inletOrificeAreaMm2: 200 }, loadN, 1200), 0.3, 1e-4).data;
+      const twoSpeed = two.series?.speedMS ?? [];
+      expect(Math.min(...one)).toBeLessThan(-0.05);
+      expect(two.final.extensionM).toBeLessThan(100e-3);
+      return Math.max(...one.map((speed, k) => Math.abs(speed - (twoSpeed[k] ?? Number.NaN)))) / Math.max(...one.map(Math.abs));
+    };
+    const [soft, stiff] = [deviation(1e9), deviation(1.6e10)];
+    expect(soft).toBeLessThan(2e-3);
+    expect(stiff).toBeLessThan(soft / 2);
   }, 60000);
 });
 
@@ -167,13 +198,20 @@ describe('pump limit, check valve and seal on the compressible inlet', () => {
     const loadN = 25000;
     expect(loadN / A_CAP).toBeGreaterThan(SUPPLY);
     const params = { inletCompressibility: true, inletOrificeAreaMm2: 6 };
-    const held = simulate(rig({ ...params, supplyCheckValve: { crackingPressurePa: 0 } }, loadN), 0.5, 1e-4).data;
+    const heldRun = simulate(rig({ ...params, supplyCheckValve: { crackingPressurePa: 0 } }, loadN), 0.5, 1e-4);
+    const held = heldRun.data;
+    const text = heldRun.warnings.join('|');
+    expect(text).toMatch(/HYD_OVERPRESSURE: the feeding chamber of 'hc'.*no feeding-side relief valve/);
+    expect(text).toMatch(/HYD_CAVITATION: the outlet chamber of 'hc'/);
     // undamped (the check blocks every flow): the pressure rings about its equilibrium, the middle of its swing is F / A_cap
     const swing = held.series?.inletPressurePa ?? [];
     near((Math.max(...swing) + Math.min(...swing)) / 2, loadN / A_CAP, 0.005);
     const extension = held.series?.extensionM ?? [];
     const squeezed = (300e-6 + A_CAP * 0.1) * (loadN / A_CAP - SUPPLY);
-    near(100e-3 - (Math.max(...extension) + Math.min(...extension)) / 2, squeezed / (1.2e9 * A_CAP), 0.1);
+    near(100e-3 - (Math.max(...extension) + Math.min(...extension)) / 2, squeezed / (1.2e9 * A_CAP), 0.01);
+    // the closed form assumes the outlet chamber opens a void and sits at tank pressure
+    expect(held.cavitatedSteps).toBeGreaterThan(0);
+    expect(held.final.pressurePa).toBeLessThan(1e3);
     expect(100e-3 - held.final.extensionM).toBeLessThan(2e-3);
     // only the first step feeds (the inlet starts at the supply pressure): 0.02 J against the hundreds the free run returns to the supply
     expect(Math.abs(held.energy?.supplyJ ?? Number.NaN)).toBeLessThan(0.02);
@@ -226,10 +264,12 @@ describe('the earlier runs, bit for bit', () => {
       5000,
     ],
   };
+  // the masses move the reported chamber frequency and the step-limit boundary: 37.5 and 100 kg are where a reordered square root differs in the last bit
   const digest = (extra: Record<string, unknown>): string => {
     const hash = createHash('sha256');
-    for (const [params, loadN] of Object.values(documents))
-      hash.update(JSON.stringify(simulate(rig({ ...params, ...extra }, loadN), 0.5, 2e-4).all));
+    for (const mass of [120, 37.5, 100])
+      for (const [params, loadN] of Object.values(documents))
+        hash.update(JSON.stringify(simulate(rig({ ...params, ...extra }, loadN, mass), 0.5, mass === 120 ? 2e-4 : 1e-4).all));
     return hash.digest('hex').slice(0, 16);
   };
 
@@ -237,6 +277,6 @@ describe('the earlier runs, bit for bit', () => {
     const plain = digest({});
     expect(digest({ inletCompressibility: false })).toBe(plain);
     // recomputed on a079f0c60 (the commit before the fields) by running this test with chamber.ts, block.ts and report.ts redirected to that commit's files (vite resolveId plugin)
-    expect(plain).toBe('aa489e58241353cb');
+    expect(plain).toBe('43fc2517320b41cf');
   }, 60000);
 });

@@ -141,7 +141,7 @@ export const addHydraulicCylinder = defineCommand({
       .boolean()
       .optional()
       .describe(
-        'circuit meter_out only (else HYD_MODE_INVALID): true makes the feeding chamber a second compressible pressure state (volume deadVolumeCm3 + travel, fed from the supply through inletOrificeAreaMm2) instead of holding it at supplyPressurePa; required for supplyCheckValve / pumpFlowLimitLpm on meter_out. Default false.',
+        'circuit meter_out only (else HYD_MODE_INVALID): true makes the feeding chamber a second compressible pressure state (volume deadVolumeCm3 + travel, fed from the supply through inletOrificeAreaMm2) instead of holding it at supplyPressurePa (it starts at supplyPressurePa at t = 0); required for supplyCheckValve / pumpFlowLimitLpm on meter_out. Default false.',
       ),
     inletOrificeAreaMm2: z
       .number()
