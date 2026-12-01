@@ -1,0 +1,139 @@
+{
+  "id": "fill-rules",
+  "title": "Fill rules by region and containment",
+  "version": "2026-11-30",
+  "region": "multi",
+  "contexts": [
+    "all"
+  ],
+  "licence": "facts only (D4); paywalled tables import-only (D9)",
+  "values": {
+    "nec_conduit_one_conductor": {
+      "value": 0.53,
+      "unit": "-",
+      "source": "ELC-S07 (NEC Ch.9 Table 1)",
+      "grade": "A",
+      "region": "US"
+    },
+    "nec_conduit_two_conductors": {
+      "value": 0.31,
+      "unit": "-",
+      "source": "ELC-S07",
+      "grade": "A",
+      "region": "US"
+    },
+    "nec_conduit_over_two": {
+      "value": 0.4,
+      "unit": "-",
+      "source": "ELC-S07",
+      "grade": "A",
+      "region": "US"
+    },
+    "nec_emt_3_4_area_in2": {
+      "value": 0.533,
+      "unit": "in2",
+      "source": "ELC-S07 (Ch.9 Table 4, 3/4 EMT total area)",
+      "grade": "A",
+      "region": "US"
+    },
+    "nec_emt_1_id_in": {
+      "value": 1.049,
+      "unit": "in",
+      "source": "ELC-S07 (Ch.9 Table 4)",
+      "grade": "A",
+      "region": "US"
+    },
+    "nec_thhn_12awg_area_in2": {
+      "value": 0.0133,
+      "unit": "in2",
+      "source": "ELC-S07 (Ch.9 Table 5)",
+      "grade": "A",
+      "region": "US"
+    },
+    "nec_tray_column1_per_width": {
+      "value": 1.1666666666666667,
+      "unit": "in2 per in",
+      "source": "ELC-S08 (Table 392.22(A) Column 1 ~ 7/6 W, e.g. 12 in -> 14 in2)",
+      "grade": "A",
+      "region": "US"
+    },
+    "nec_tray_mixed_factor": {
+      "value": 1.2,
+      "unit": "in2 per in",
+      "source": "ELC-S08 (Column 1 - 1.2 Sd)",
+      "grade": "A",
+      "region": "US"
+    },
+    "nec_tray_signal_ladder": {
+      "value": 0.5,
+      "unit": "-",
+      "source": "ELC-S08 (392.22(A)(5), ladder / ventilated)",
+      "grade": "A",
+      "region": "US"
+    },
+    "nec_tray_signal_solid": {
+      "value": 0.4,
+      "unit": "-",
+      "source": "ELC-S08 (solid bottom)",
+      "grade": "A",
+      "region": "US"
+    },
+    "uk_conduit_factor_20mm_3m": {
+      "value": 460,
+      "unit": "-",
+      "source": "ELC-S09 (IET On-Site Guide)",
+      "grade": "A",
+      "region": "UK"
+    },
+    "uk_trunking_factor_50x50": {
+      "value": 1037,
+      "unit": "-",
+      "source": "ELC-S09",
+      "grade": "A",
+      "region": "UK"
+    },
+    "uk_trunking_space_factor": {
+      "value": 0.45,
+      "unit": "-",
+      "source": "ELC-S09",
+      "grade": "A",
+      "region": "UK"
+    },
+    "tia_tray_initial": {
+      "value": 0.25,
+      "unit": "-",
+      "source": "ELC-S10 (TIA-569 / BICSI 002)",
+      "grade": "A",
+      "region": "US",
+      "contexts": [
+        "data_centre",
+        "office"
+      ]
+    },
+    "tia_tray_max": {
+      "value": 0.5,
+      "unit": "-",
+      "source": "ELC-S10",
+      "grade": "A",
+      "region": "US",
+      "contexts": [
+        "data_centre",
+        "office"
+      ]
+    },
+    "tia_tray_max_depth_mm": {
+      "value": 150,
+      "unit": "mm",
+      "source": "ELC-S10",
+      "grade": "A",
+      "region": "US"
+    },
+    "project_tray_fill_default": {
+      "value": null,
+      "unit": "-",
+      "source": "project data: no code default claimed (IEC practice 40-50 %, manufacturer)",
+      "grade": "target",
+      "required": true
+    }
+  }
+}

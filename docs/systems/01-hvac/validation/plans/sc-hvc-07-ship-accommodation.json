@@ -1,0 +1,143 @@
+{
+  "id": "SC-HVC-07",
+  "status": "UNBUILT - specification scenario; built steps run today, unbuilt steps are skipped by the runner until their milestone. Run with build_project onError \"continue\".",
+  "context": "marine_offshore",
+  "region": "IEC",
+  "validates": [
+    "VC-HVC-16",
+    "VC-HVC-17"
+  ],
+  "description": "Ship accommodation supply anchored in ship frames (frame 40..60, 700 mm spacing): the duct crosses an A-60 bulkhead space boundary at frame 50; check_hvac requires a fire damper (HVC_FIRE_DAMPER_MISSING) until one is inserted.",
+  "units": "mm",
+  "onError": "continue",
+  "unbuilt": [
+    "add_air_terminal",
+    "check_hvac",
+    "create_hvac_system",
+    "define_ship_frames",
+    "define_space",
+    "find_penetrations",
+    "hvac_airflow_from_spaces",
+    "hvac_fan_point",
+    "hvac_leakage",
+    "hvac_pressure_drop",
+    "hvac_room_balance",
+    "hvac_takeoff",
+    "import_hvac_spec",
+    "insert_duct_component",
+    "jet_fan_count",
+    "route_duct",
+    "set_design_basis",
+    "size_ducts"
+  ],
+  "actions": [
+    {
+      "command": "set_design_basis",
+      "params": {
+        "context": "marine_offshore",
+        "region": "IEC",
+        "units": "SI",
+        "ruleSets": [
+          "air-properties"
+        ]
+      }
+    },
+    {
+      "command": "define_ship_frames",
+      "params": {
+        "name": "HULL",
+        "spacingMm": 700,
+        "origin": "aft_perpendicular",
+        "axes": {
+          "x": "forward",
+          "y": "port",
+          "z": "up"
+        }
+      }
+    },
+    {
+      "command": "define_space",
+      "params": {
+        "name": "FZ-2",
+        "purposes": [
+          {
+            "kind": "fire_compartment",
+            "rating": "A-60"
+          }
+        ],
+        "box": {
+          "min": [
+            35000,
+            -8000,
+            0
+          ],
+          "max": [
+            60000,
+            8000,
+            3000
+          ]
+        }
+      }
+    },
+    {
+      "command": "route_duct",
+      "params": {
+        "systemId": "ACC-SA",
+        "frame": "HULL",
+        "from": {
+          "point": [
+            "Fr40",
+            0,
+            2600
+          ],
+          "direction": [
+            1,
+            0,
+            0
+          ]
+        },
+        "legs": [
+          {
+            "direction": "+X",
+            "length": 14000
+          }
+        ]
+      }
+    },
+    {
+      "command": "check_hvac",
+      "params": {}
+    },
+    {
+      "command": "insert_duct_component",
+      "params": {
+        "runId": "<run>",
+        "at": {
+          "frame": "Fr50"
+        },
+        "type": "fire_damper",
+        "loss": {
+          "kind": "coefficient",
+          "c": 0.2,
+          "source": "project"
+        }
+      }
+    },
+    {
+      "command": "check_hvac",
+      "params": {}
+    }
+  ],
+  "expected": [
+    {
+      "step": 4,
+      "path": "data.counts.byCode.HVC_FIRE_DAMPER_MISSING",
+      "value": 1
+    },
+    {
+      "step": 6,
+      "path": "data.counts.byCode.HVC_FIRE_DAMPER_MISSING",
+      "value": "absent"
+    }
+  ]
+}

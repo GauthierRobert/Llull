@@ -1,0 +1,190 @@
+{
+  "id": "SC-S3P-08",
+  "status": "UNBUILT - specification scenario (TECHNICAL_SPEC 4). Built steps run today; unbuilt steps are skipped by the scenario runner until their milestone. Run with build_project onError \"continue\".",
+  "validates": [
+    "VC-S3P-28",
+    "VC-S3P-29"
+  ],
+  "description": "Pump P-301 (box 1000 x 600 x 800): one member through it (severe), one 100 mm clearance violation, one tray inside the pump maintenance aspect (optional). Accept the severe one with a reason (refused without), re-run (3 kept, action kept), move the tray away (2 kept, 1 resolved).",
+  "units": "mm",
+  "onError": "continue",
+  "unbuilt": [
+    "run_interference_check",
+    "set_interference_aspects",
+    "set_interference_status"
+  ],
+  "actions": [
+    {
+      "command": "add_equipment",
+      "params": {
+        "name": "Pump",
+        "mark": "P-301",
+        "location": [
+          0,
+          0
+        ],
+        "size": [
+          1000,
+          600,
+          800
+        ],
+        "weight": 500,
+        "clearance": 0
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "start": [
+          -2000,
+          0,
+          600
+        ],
+        "end": [
+          2000,
+          0,
+          600
+        ],
+        "profile": "IPE300"
+      },
+      "as": "through"
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "start": [
+          -2000,
+          500,
+          900
+        ],
+        "end": [
+          2000,
+          500,
+          900
+        ],
+        "profile": "IPE300"
+      },
+      "as": "near"
+    },
+    {
+      "command": "add_cable_tray",
+      "params": {
+        "points": [
+          [
+            -2000,
+            -400,
+            1000
+          ],
+          [
+            2000,
+            -400,
+            1000
+          ]
+        ],
+        "width": 300,
+        "height": 60
+      }
+    },
+    {
+      "command": "set_interference_aspects",
+      "params": {
+        "aspects": {
+          "physical": "required",
+          "insulation": "required",
+          "maintenance": "optional",
+          "operational": "off"
+        },
+        "clearanceMm": {
+          "equipment/member": 100
+        }
+      }
+    },
+    {
+      "command": "run_interference_check",
+      "params": {}
+    },
+    {
+      "command": "set_interference_status",
+      "params": {
+        "recordId": "<first severe record>",
+        "action": "none"
+      }
+    },
+    {
+      "command": "set_interference_status",
+      "params": {
+        "recordId": "<first severe record>",
+        "action": "none",
+        "reason": "pump base bolted to the member by design"
+      }
+    },
+    {
+      "command": "run_interference_check",
+      "params": {}
+    },
+    {
+      "command": "move_building_element",
+      "params": {
+        "elementIds": [
+          "<tray id>"
+        ],
+        "delta": [
+          0,
+          -1000
+        ]
+      }
+    },
+    {
+      "command": "run_interference_check",
+      "params": {}
+    }
+  ],
+  "expected": [
+    {
+      "step": 5,
+      "path": "data.counts",
+      "value": {
+        "new": 3,
+        "kept": 0,
+        "resolved": 0
+      }
+    },
+    {
+      "step": 5,
+      "path": "data.bySeverity",
+      "value": {
+        "severe": 1,
+        "clearance": 1,
+        "optional": 1
+      }
+    },
+    {
+      "step": 6,
+      "path": "error.code",
+      "value": "ICK_REASON_REQUIRED"
+    },
+    {
+      "step": 8,
+      "path": "data.counts",
+      "value": {
+        "new": 0,
+        "kept": 3,
+        "resolved": 0
+      }
+    },
+    {
+      "step": 8,
+      "path": "data.records[severity=severe].action",
+      "value": "none"
+    },
+    {
+      "step": 10,
+      "path": "data.counts",
+      "value": {
+        "new": 0,
+        "kept": 2,
+        "resolved": 1
+      }
+    }
+  ]
+}

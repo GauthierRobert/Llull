@@ -1,0 +1,62 @@
+{
+  "id": "SC-ELC-06",
+  "status": "UNBUILT - specification scenario; built steps run today, unbuilt steps are skipped by the runner until their milestone. Run with build_project onError \"continue\".",
+  "context": "substation_energy",
+  "region": "US",
+  "validates": [
+    "VC-ELC-03",
+    "VC-ELC-04"
+  ],
+  "description": "Substation feeder in a duct bank: adiabatic check 6 kA 0.1 s k 115 -> 25 mm2 minimum (16.5 mm2), B32 loop impedance 1.37 ohm; cover depth from the rule set.",
+  "units": "mm",
+  "onError": "continue",
+  "unbuilt": [
+    "add_cable",
+    "cable_schedule",
+    "cable_sizing_check",
+    "check_electrical",
+    "convert_cable_tray",
+    "define_space",
+    "electrical_takeoff",
+    "generate_working_spaces",
+    "import_cable_list",
+    "import_containment_spec",
+    "pulling_sheet",
+    "route_cables",
+    "route_containment",
+    "set_design_basis"
+  ],
+  "actions": [
+    {
+      "command": "set_design_basis",
+      "params": {
+        "context": "substation_energy",
+        "region": "US",
+        "units": "SI",
+        "ruleSets": [
+          "cable-sizing-iec",
+          "fill-rules@NEC"
+        ]
+      }
+    },
+    {
+      "command": "cable_sizing_check",
+      "params": {
+        "cableIds": [
+          "F-1"
+        ],
+        "faultKa": 6,
+        "faultS": 0.1,
+        "k": "copper_pvc"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "step": 1,
+      "path": "data.cables[0].adiabaticMinMm2",
+      "value": 16.499,
+      "abs": 0.001
+    }
+  ]
+}

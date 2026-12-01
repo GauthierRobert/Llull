@@ -1,0 +1,58 @@
+{
+  "id": "separation",
+  "title": "Segregation and separation rules",
+  "version": "2026-11-30",
+  "region": "multi",
+  "contexts": [
+    "all"
+  ],
+  "licence": "facts only (D4); paywalled tables import-only (D9)",
+  "values": {
+    "en50174_formula": {
+      "value": "A = S x P",
+      "unit": "mm",
+      "source": "ELC-S16 (EN 50174-2; S, P from the standard: import-only)",
+      "grade": "B",
+      "region": "EU"
+    },
+    "is_separation_mm": {
+      "value": 50,
+      "unit": "mm",
+      "source": "ELC-S17 (IEC 60079-14 intrinsically safe circuits)",
+      "grade": "A",
+      "contexts": [
+        "process_plant",
+        "hazardous_area"
+      ]
+    },
+    "tia_legacy_lt2kva_in": {
+      "value": 5,
+      "unit": "in",
+      "source": "ELC-S18 (TIA-569-B legacy table)",
+      "grade": "A",
+      "region": "US"
+    },
+    "tia_legacy_2to5kva_in": {
+      "value": 12,
+      "unit": "in",
+      "source": "ELC-S18",
+      "grade": "A",
+      "region": "US"
+    },
+    "tia_legacy_gt5kva_in": {
+      "value": 24,
+      "unit": "in",
+      "source": "ELC-S18",
+      "grade": "A",
+      "region": "US"
+    },
+    "default_matrix": {
+      "value": {
+        "rule": "only equal segregation classes share a tray or a barrier partition"
+      },
+      "unit": "-",
+      "source": "design default (SYS1 SYS-4), project override",
+      "grade": "target"
+    }
+  }
+}

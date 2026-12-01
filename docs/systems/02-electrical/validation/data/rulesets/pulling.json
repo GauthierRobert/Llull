@@ -1,0 +1,78 @@
+{
+  "id": "pulling",
+  "title": "Cable pulling and bending",
+  "version": "2026-11-30",
+  "region": "multi",
+  "contexts": [
+    "all"
+  ],
+  "licence": "facts only (D4); paywalled tables import-only (D9)",
+  "values": {
+    "friction_lubricated_pvc": {
+      "value": 0.35,
+      "unit": "-",
+      "source": "ELC-S11 (Polywater / Southwire typical coefficient, lubricated)",
+      "grade": "B"
+    },
+    "friction_conservative": {
+      "value": 0.5,
+      "unit": "-",
+      "source": "ELC-S11",
+      "grade": "B"
+    },
+    "sidewall_limit_n_per_m": {
+      "value": 7300,
+      "unit": "N/m",
+      "source": "ELC-S12 (IEEE 1185 500 lb/ft)",
+      "grade": "B"
+    },
+    "max_tension_copper_lb_per_cmil": {
+      "value": 0.008,
+      "unit": "lb/cmil",
+      "source": "ELC-S13",
+      "grade": "A"
+    },
+    "max_tension_aluminium_lb_per_cmil": {
+      "value": 0.006,
+      "unit": "lb/cmil",
+      "source": "ELC-S13",
+      "grade": "A"
+    },
+    "max_tension_copper_n_per_mm2": {
+      "value": 70,
+      "unit": "N/mm2",
+      "source": "ELC-S13",
+      "grade": "B"
+    },
+    "jam_ratio_window": {
+      "value": [
+        2.8,
+        3.2
+      ],
+      "unit": "-",
+      "source": "ELC-S11",
+      "grade": "B"
+    },
+    "nec_bend_factor_unshielded": {
+      "value": 8,
+      "unit": "x OD",
+      "source": "ELC-S14 (NEC 300.34)",
+      "grade": "A",
+      "region": "US"
+    },
+    "nec_bend_factor_shielded": {
+      "value": 12,
+      "unit": "x OD",
+      "source": "ELC-S14",
+      "grade": "A",
+      "region": "US"
+    },
+    "nec_conduit_bends_deg": {
+      "value": 360,
+      "unit": "deg",
+      "source": "ELC-S15 (NEC 344.26 / 358.26)",
+      "grade": "A",
+      "region": "US"
+    }
+  }
+}

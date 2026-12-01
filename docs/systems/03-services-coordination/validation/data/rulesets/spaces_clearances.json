@@ -1,0 +1,121 @@
+{
+  "id": "spaces-clearances",
+  "title": "Clearance and space rules",
+  "version": "2026-11-30",
+  "region": "multi",
+  "contexts": [
+    "all"
+  ],
+  "licence": "facts only (D4); paywalled tables import-only (D9)",
+  "values": {
+    "nec110_26_0_150": {
+      "value": [
+        900,
+        900,
+        900
+      ],
+      "unit": "mm (condition 1, 2, 3)",
+      "source": "SVC-S08 (NEC Table 110.26(A)(1))",
+      "grade": "A",
+      "region": "US"
+    },
+    "nec110_26_151_600": {
+      "value": [
+        900,
+        1000,
+        1200
+      ],
+      "unit": "mm (condition 1, 2, 3)",
+      "source": "SVC-S08",
+      "grade": "A",
+      "region": "US"
+    },
+    "nec110_26_601_1000": {
+      "value": [
+        900,
+        1200,
+        1500
+      ],
+      "unit": "mm",
+      "source": "SVC-S08 (NEC 2023)",
+      "grade": "B",
+      "region": "US"
+    },
+    "nec110_26_min_width_mm": {
+      "value": 762,
+      "unit": "mm",
+      "source": "SVC-S08",
+      "grade": "A",
+      "region": "US"
+    },
+    "nec110_26_min_height_mm": {
+      "value": 2000,
+      "unit": "mm",
+      "source": "SVC-S08",
+      "grade": "A",
+      "region": "US"
+    },
+    "iso14644_formula": {
+      "value": "Cn = 10^N (0.1/D)^2.08, rounded up to 3 significant figures",
+      "unit": "particles/m3",
+      "source": "SVC-S09",
+      "grade": "A"
+    },
+    "ibc_egress_in_per_occupant": {
+      "value": {
+        "stair": 0.3,
+        "other": 0.2
+      },
+      "unit": "in",
+      "source": "SVC-S10 (IBC 1005.3)",
+      "grade": "A",
+      "region": "US"
+    },
+    "ifc_spatial_zone_types": {
+      "value": [
+        "CONSTRUCTION",
+        "FIRESAFETY",
+        "LIGHTING",
+        "OCCUPANCY",
+        "SECURITY",
+        "THERMAL",
+        "TRANSPORT",
+        "VENTILATION",
+        "INTERFERENCE",
+        "RESERVATION"
+      ],
+      "unit": "-",
+      "source": "SVC-S11 (IFC4 / IFC4.3)",
+      "grade": "A"
+    },
+    "hazardous_zone_gas": {
+      "value": [
+        "Zone 0",
+        "Zone 1",
+        "Zone 2"
+      ],
+      "unit": "-",
+      "source": "SVC-S12 (IEC 60079-10-1, NEC 505)",
+      "grade": "A",
+      "contexts": [
+        "process_plant",
+        "hazardous_area"
+      ]
+    },
+    "hazardous_zone_dust": {
+      "value": [
+        "Zone 20",
+        "Zone 21",
+        "Zone 22"
+      ],
+      "unit": "-",
+      "source": "SVC-S12 (IEC 60079-10-2, NEC 506)",
+      "grade": "A",
+      "contexts": [
+        "process_plant",
+        "hazardous_area",
+        "industrial_hall"
+      ]
+    }
+  }
+}

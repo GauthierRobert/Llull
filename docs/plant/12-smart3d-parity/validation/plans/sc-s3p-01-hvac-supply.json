@@ -1,0 +1,273 @@
+{
+  "id": "SC-S3P-01",
+  "status": "UNBUILT - specification scenario (TECHNICAL_SPEC 4). Built steps run today; unbuilt steps are skipped by the scenario runner until their milestone. Run with build_project onError \"continue\".",
+  "validates": [
+    "VC-S3P-03",
+    "VC-S3P-04",
+    "VC-S3P-05"
+  ],
+  "description": "Supply main from AHU-101:SA1, three diffusers (1.0 m3/s at the unit), equal-friction sizing at 1.0 Pa/m: the first segment carries 1.0 m3/s and sizes to 450 (exact 441.51); pressure drop of the critical path; takeoff, check and IFC.",
+  "units": "mm",
+  "onError": "continue",
+  "unbuilt": [
+    "add_air_terminal",
+    "add_equipment_port",
+    "check_hvac",
+    "hvac_pressure_drop",
+    "hvac_takeoff",
+    "import_hvac_spec",
+    "insert_duct_component",
+    "route_duct",
+    "size_ducts"
+  ],
+  "unbuiltParams": {
+    "export_ifc": [
+      "hvac kinds (TR-S3P-19)"
+    ]
+  },
+  "actions": [
+    {
+      "command": "add_equipment",
+      "params": {
+        "name": "Air handling unit",
+        "mark": "AHU-101",
+        "location": [
+          0,
+          0
+        ],
+        "size": [
+          3000,
+          1500,
+          2000
+        ],
+        "weight": 1800
+      }
+    },
+    {
+      "command": "add_equipment_port",
+      "params": {
+        "equipment": "AHU-101",
+        "mark": "SA1",
+        "discipline": "hvac",
+        "location": {
+          "position": [
+            1500,
+            0,
+            1500
+          ],
+          "direction": [
+            1,
+            0,
+            0
+          ]
+        },
+        "shape": "round",
+        "diameterMm": 400
+      }
+    },
+    {
+      "command": "import_hvac_spec",
+      "params": {
+        "spec": {
+          "id": "GALV-LP",
+          "shapes": [
+            "round",
+            "rect"
+          ],
+          "roundSizesMm": [
+            100,
+            125,
+            150,
+            200,
+            250,
+            300,
+            350,
+            400,
+            450,
+            500,
+            560,
+            630,
+            710,
+            800,
+            900,
+            1000
+          ],
+          "roughnessMm": 0.09,
+          "fittings": [
+            {
+              "type": "elbow90",
+              "shape": "round",
+              "radiusFactor": 1.5,
+              "lossCoefficient": 0.22,
+              "source": "project data"
+            },
+            {
+              "type": "tee",
+              "shape": "round",
+              "lossCoefficient": 0.5,
+              "source": "project data"
+            }
+          ],
+          "status": "approved"
+        }
+      }
+    },
+    {
+      "command": "route_duct",
+      "params": {
+        "systemId": "SA-1",
+        "specId": "GALV-LP",
+        "shape": "round",
+        "size": "auto",
+        "from": {
+          "portId": "AHU-101:SA1"
+        },
+        "legs": [
+          {
+            "direction": "+X",
+            "length": 4000
+          },
+          {
+            "direction": "+Y",
+            "length": 4000
+          },
+          {
+            "direction": "+Z",
+            "length": 4000
+          }
+        ]
+      },
+      "as": "main"
+    },
+    {
+      "command": "insert_duct_component",
+      "params": {
+        "runId": "$main",
+        "at": {
+          "leg": 0,
+          "distance": 1000
+        },
+        "type": "volume_damper",
+        "lossCoefficient": 0.2
+      }
+    },
+    {
+      "command": "add_air_terminal",
+      "params": {
+        "runId": "$main",
+        "port": "end",
+        "type": "diffuser",
+        "designFlowM3s": 0.4
+      }
+    },
+    {
+      "command": "add_air_terminal",
+      "params": {
+        "runId": "$main",
+        "at": {
+          "leg": 1,
+          "distance": 2000
+        },
+        "type": "diffuser",
+        "designFlowM3s": 0.3
+      }
+    },
+    {
+      "command": "add_air_terminal",
+      "params": {
+        "runId": "$main",
+        "at": {
+          "leg": 2,
+          "distance": 2000
+        },
+        "type": "diffuser",
+        "designFlowM3s": 0.3
+      }
+    },
+    {
+      "command": "size_ducts",
+      "params": {
+        "systemId": "SA-1",
+        "method": "equal_friction",
+        "targetPaPerM": 1.0
+      }
+    },
+    {
+      "command": "hvac_pressure_drop",
+      "params": {
+        "systemId": "SA-1"
+      }
+    },
+    {
+      "command": "check_hvac",
+      "params": {
+        "systemId": "SA-1"
+      }
+    },
+    {
+      "command": "hvac_takeoff",
+      "params": {
+        "systemId": "SA-1"
+      }
+    },
+    {
+      "command": "export_ifc",
+      "params": {}
+    }
+  ],
+  "expected": [
+    {
+      "step": 8,
+      "path": "data.runs[0].flowM3s",
+      "value": 1.0,
+      "abs": 1e-09
+    },
+    {
+      "step": 8,
+      "path": "data.runs[0].exactDiameterMm",
+      "value": 441.51,
+      "abs": 0.01,
+      "source": "derive_expected.py VC-S3P-03"
+    },
+    {
+      "step": 8,
+      "path": "data.runs[0].diameterMm",
+      "value": 450
+    },
+    {
+      "step": 9,
+      "path": "data.criticalPath.terminal",
+      "relation": "the farthest diffuser (end of leg 2)"
+    },
+    {
+      "step": 10,
+      "path": "data.counts.byCode.HVA_OPEN_END",
+      "value": 0
+    },
+    {
+      "step": 11,
+      "path": "data.counts.elbows",
+      "value": 2
+    },
+    {
+      "step": 11,
+      "path": "data.counts.dampers",
+      "value": 1
+    },
+    {
+      "step": 11,
+      "path": "data.counts.terminals",
+      "value": 3
+    },
+    {
+      "step": 12,
+      "path": "content",
+      "containsAll": [
+        "IFCDUCTSEGMENT",
+        "IFCDUCTFITTING",
+        "IFCDAMPER",
+        "IFCAIRTERMINAL"
+      ]
+    }
+  ]
+}

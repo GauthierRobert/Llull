@@ -1,0 +1,1301 @@
+{
+  "pack": "plant 12 S3P",
+  "gap": "S3P",
+  "baselineDate": "2026-11-30",
+  "generatedBy": "hand-written index; closed-form values copied from data/expected_closed_forms.json (derive_expected.py), recomputed by tests/unit/plant/parity/smart3dParity.test.ts. No value was produced by running Smart 3D.",
+  "status": "VC-S3P-40 and VC-S3P-44 are built and run in npm run check; every other case is unbuilt (TECHNICAL_SPEC 4)",
+  "cases": [
+    {
+      "id": "VC-S3P-01",
+      "title": "Equivalent diameters of rectangular and flat-oval ducts",
+      "proves": [
+        "FR-S3P-01",
+        "FR-S3P-04",
+        "TR-S3P-03"
+      ],
+      "priority": "MUST",
+      "driver": "unit",
+      "metric": "De (mm)",
+      "expected": {
+        "rect600x300": {
+          "equivalentDiameterMm": 457.012,
+          "hydraulicDiameterMm": 400.0
+        },
+        "rect1000x250": {
+          "equivalentDiameterMm": 516.926
+        },
+        "flatOval600x250": {
+          "areaMm2": 136587.385,
+          "perimeterMm": 1485.398,
+          "equivalentDiameterMm": 404.578
+        }
+      },
+      "tolerance": "1e-3 mm",
+      "source": "H1, H2, H3 (Huebscher; Heyt-Diaz); ASHRAE table 600x300 = 457",
+      "grade": "A",
+      "gating": true,
+      "closedForm": "hvac/VC-S3P-01",
+      "test": "tests/unit/plant/hvac/sizing.test.ts",
+      "status": "unbuilt"
+    },
+    {
+      "id": "VC-S3P-02",
+      "title": "Friction gradient of round and rectangular ducts",
+      "proves": [
+        "FR-S3P-04",
+        "TR-S3P-03"
+      ],
+      "priority": "MUST",
+      "driver": "unit",
+      "metric": "Pa/m",
+      "expected": {
+        "round400_q1": {
+          "velocityMs": 7.9577,
+          "velocityPressurePa": 38.1221,
+          "reynolds": 209967.0,
+          "frictionAltshulTsal": 0.017111,
+          "frictionColebrook": 0.017151,
+          "pressureGradientPaPerM": 1.6308,
+          "pressureGradientColebrookPaPerM": 1.6346
+        },
+        "rect600x300_q09": {
+          "velocityMs": 5.0,
+          "velocityPressurePa": 15.05,
+          "reynolds": 131926.0,
+          "frictionAltshulTsal": 0.018145,
+          "frictionColebrook": 0.018303,
+          "pressureGradientPaPerM": 0.6827,
+          "pressureGradientColebrookPaPerM": 0.6886
+        }
+      },
+      "tolerance": "1e-4 relative; Colebrook within 1 % (reported)",
+      "source": "H1, H4, H5",
+      "grade": "closed form",
+      "gating": true,
+      "closedForm": "hvac/VC-S3P-02",
+      "test": "tests/unit/plant/hvac/sizing.test.ts",
+      "status": "unbuilt"
+    },
+    {
+      "id": "VC-S3P-03",
+      "title": "Equal-friction sizing rounds up to the spec size",
+      "proves": [
+        "FR-S3P-04"
+      ],
+      "priority": "MUST",
+      "driver": "unit",
+      "metric": "diameter (mm)",
+      "expected": {
+        "flowM3s": 1.0,
+        "targetPaPerM": 1.0,
+        "exactDiameterMm": 441.51,
+        "specSizesMm": [
+          100,
+          125,
+          150,
+          200,
+          250,
+          300,
+          350,
+          400,
+          450,
+          500,
+          560,
+          630,
+          710,
+          800,
+          900,
+          1000
+        ],
+        "selectedDiameterMm": 450,
+        "selectedGradientPaPerM": 0.9103
+      },
+      "tolerance": "exact size; exact diameter 0.01 mm",
+      "source": "H1 + bisection (derive_expected.py)",
+      "grade": "closed form",
+      "gating": true,
+      "closedForm": "hvac/VC-S3P-03",
+      "plan": "plans/sc-s3p-01-hvac-supply.json",
+      "test": "tests/unit/plant/hvac/sizeDucts.test.ts",
+      "status": "unbuilt"
+    },
+    {
+      "id": "VC-S3P-04",
+      "title": "Run pressure drop with spec fitting losses and critical path",
+      "proves": [
+        "FR-S3P-04",
+        "FR-S3P-01"
+      ],
+      "priority": "MUST",
+      "driver": "unit",
+      "metric": "Pa",
+      "expected": {
+        "elbowLossCoefficient": 0.22,
+        "elbowPressureLossPa": 8.3869,
+        "straightLengthM": 12.0,
+        "straightLossPa": 19.5696,
+        "runTotalPa": 36.3433,
+        "note": "run = 12 m of round 400 + two elbows with C = 0.22 from the spec row (input, not a standard value)"
+      },
+      "tolerance": "1e-3 Pa",
+      "source": "H1 (Darcy-Weisbach, C x pv)",
+      "grade": "closed form",
+      "gating": true,
+      "closedForm": "hvac/VC-S3P-04",
+      "plan": "plans/sc-s3p-01-hvac-supply.json",
+      "test": "tests/unit/plant/hvac/pressureDrop.test.ts",
+      "status": "unbuilt"
+    },
+    {
+      "id": "VC-S3P-05",
+      "title": "Duct routing, components, takeoff, check and IFC classes",
+      "proves": [
+        "FR-S3P-02",
+        "FR-S3P-03",
+        "FR-S3P-05"
+      ],
+      "priority": "SHOULD",
+      "driver": "unit",
+      "metric": "counts, area (m2), IFC entity names",
+      "expected": {
+        "rect600x300L3000SheetM2": 5.4,
+        "round400L3000SheetM2": 3.7699,
+        "elbows": 2,
+        "dampers": 1,
+        "terminals": 3,
+        "ifcEntities": [
+          "IfcDuctSegment",
+          "IfcDuctFitting",
+          "IfcDamper",
+          "IfcAirTerminal"
+        ],
+        "openEnds": 0
+      },
+      "tolerance": "area 1e-4 m2; counts exact",
+      "source": "closed form of the plan geometry; TECHNICAL_SPEC 7.1",
+      "grade": "closed form",
+      "gating": true,
+      "closedForm": "hvac/VC-S3P-05",
+      "plan": "plans/sc-s3p-01-hvac-supply.json",
+      "test": "tests/unit/plant/hvac/routeDuct.test.ts",
+      "status": "unbuilt"
+    },
+    {
+      "id": "VC-S3P-06",
+      "title": "Conduit fill against NEC Chapter 9 Table 1",
+      "proves": [
+        "FR-S3P-09",
+        "FR-S3P-07"
+      ],
+      "priority": "MUST",
+      "driver": "unit",
+      "metric": "fill ratio",
+      "expected": {
+        "conduitInnerDiameterMm": 26.645,
+        "three8mm": {
+          "fill": 0.2704,
+          "limit": 0.4,
+          "pass": true
+        },
+        "two12mm": {
+          "fill": 0.4057,
+          "limit": 0.31,
+          "pass": false
+        },
+        "one18mm": {
+          "fill": 0.4564,
+          "limit": 0.53,
+          "pass": true
+        }
+      },
+      "tolerance": "1e-4",
+      "source": "E1, E2",
+      "grade": "A",
+      "gating": true,
+      "closedForm": "raceway/VC-S3P-06",
+      "errorCode": "RWY_CONDUIT_FILL",
+      "test": "tests/unit/plant/raceway/fill.test.ts",
+      "status": "unbuilt"
+    },
+    {
+      "id": "VC-S3P-07",
+      "title": "Tray fill against the project limit",
+      "proves": [
+        "FR-S3P-09",
+        "FR-S3P-06"
+      ],
+      "priority": "MUST",
+      "driver": "unit",
+      "metric": "fill ratio",
+      "expected": {
+        "trayWidthMm": 300,
+        "loadingDepthMm": 100,
+        "projectFillLimit": 0.4,
+        "twentyCables20mm": {
+          "fill": 0.2094,
+          "pass": true
+        },
+        "sixtyCables20mm": {
+          "fill": 0.6283,
+          "pass": false,
+          "code": "RWY_TRAY_FILL"
+        }
+      },
+      "tolerance": "1e-4",
+      "source": "closed form; limit = project setting",
+      "grade": "closed form",
+      "gating": true,
+      "closedForm": "raceway/VC-S3P-07",
+      "plan": "plans/sc-s3p-02-raceway-cables.json",
+      "errorCode": "RWY_TRAY_FILL",
+      "test": "tests/unit/plant/raceway/fill.test.ts",
+      "status": "unbuilt"
+    },
+    {
+      "id": "VC-S3P-08",
+      "title": "Cable bend radius and the 360-degree conduit rule",
+      "proves": [
+        "FR-S3P-09",
+        "FR-S3P-07"
+      ],
+      "priority": "MUST",
+      "driver": "unit",
+      "metric": "mm, degrees",
+      "expected": {
+        "cableOdMm": 30.0,
+        "bendFactor": 12,
+        "minimumBendRadiusMm": 360.0,
+        "trayBendRadiusMm": 300.0,
+        "code": "RWY_BEND_RADIUS",
+        "conduitBendsDeg": {
+          "fourNinety": 360,
+          "fourNinetyPlus45": 405,
+          "limitDeg": 360,
+          "code": "RWY_CONDUIT_BENDS"
+        }
+      },
+      "tolerance": "exact",
+      "source": "E3; bend factor = cable data input",
+      "grade": "closed form",
+      "gating": true,
+      "closedForm": "raceway/VC-S3P-08",
+      "plan": "plans/sc-s3p-02-raceway-cables.json",
+      "errorCode": "RWY_BEND_RADIUS",
+      "test": "tests/unit/plant/raceway/checks.test.ts",
+      "status": "unbuilt"
+    },
+    {
+      "id": "VC-S3P-09",
+      "title": "Cable routed through trays and drops; schedule length",
+      "proves": [
+        "FR-S3P-08",
+        "TR-S3P-04"
+      ],
+      "priority": "MUST",
+      "driver": "unit",
+      "metric": "mm, m",
+      "expected": {
+        "routedLengthMm": 41500.0,
+        "terminationAllowanceMmEachEnd": 1500,
+        "scheduleLengthM": 44.5
+      },
+      "tolerance": "0.01 mm",
+      "source": "closed form of the plan geometry",
+      "grade": "closed form",
+      "gating": true,
+      "closedForm": "raceway/VC-S3P-09",
+      "plan": "plans/sc-s3p-02-raceway-cables.json",
+      "test": "tests/unit/plant/raceway/routeCables.test.ts",
+      "status": "unbuilt"
+    },
+    {
+      "id": "VC-S3P-10",
+      "title": "Support load from the tributary span (pipe + water)",
+      "proves": [
+        "FR-S3P-12"
+      ],
+      "priority": "MUST",
+      "driver": "unit",
+      "metric": "N",
+      "expected": {
+        "pipeSteelKgPerM": 16.0755,
+        "waterKgPerM": 8.1982,
+        "spanM": 4.0,
+        "supportLoadN": 952.17
+      },
+      "tolerance": "0.01 N",
+      "source": "S1, H4, standard gravity",
+      "grade": "closed form",
+      "gating": true,
+      "closedForm": "supports/VC-S3P-10",
+      "plan": "plans/sc-s3p-03-support-assemblies.json",
+      "test": "tests/unit/plant/supports/loads.test.ts",
+      "status": "unbuilt"
+    },
+    {
+      "id": "VC-S3P-11",
+      "title": "Hanger rod length from steel to clamp",
+      "proves": [
+        "FR-S3P-11",
+        "FR-S3P-10"
+      ],
+      "priority": "MUST",
+      "driver": "unit",
+      "metric": "mm",
+      "expected": {
+        "rodLengthMm": 652.85,
+        "formula": "steelBottom - attachHeight - (CL + OD/2 + clampHeight)"
+      },
+      "tolerance": "1e-3 mm",
+      "source": "TECHNICAL_SPEC 5.3 closed form",
+      "grade": "closed form",
+      "gating": true,
+      "closedForm": "supports/VC-S3P-11",
+      "plan": "plans/sc-s3p-03-support-assemblies.json",
+      "test": "tests/unit/plant/supports/placeAssembly.test.ts",
+      "status": "unbuilt"
+    },
+    {
+      "id": "VC-S3P-12",
+      "title": "Trunnion bending moment",
+      "proves": [
+        "FR-S3P-10",
+        "FR-S3P-12"
+      ],
+      "priority": "SHOULD",
+      "driver": "unit",
+      "metric": "N m",
+      "expected": {
+        "trunnionForceN": 2000.0,
+        "leverMm": 500.0,
+        "bendingMomentNm": 1000.0
+      },
+      "tolerance": "1e-9",
+      "source": "statics (F x lever)",
+      "grade": "closed form",
+      "gating": true,
+      "closedForm": "supports/VC-S3P-12",
+      "test": "tests/unit/plant/supports/loads.test.ts",
+      "status": "unbuilt"
+    },
+    {
+      "id": "VC-S3P-13",
+      "title": "Component capacity utilisation and refusal over capacity",
+      "proves": [
+        "FR-S3P-12"
+      ],
+      "priority": "MUST",
+      "driver": "unit",
+      "metric": "utilisation",
+      "expected": {
+        "rodCapacityN": 3300.0,
+        "loadN": 952.17,
+        "utilisation": 0.2885
+      },
+      "tolerance": "1e-4",
+      "source": "closed form; rated load = catalogue input",
+      "grade": "closed form",
+      "gating": true,
+      "closedForm": "supports/VC-S3P-13",
+      "plan": "plans/sc-s3p-03-support-assemblies.json",
+      "errorCode": "HSP_OVERLOADED",
+      "test": "tests/unit/plant/supports/capacity.test.ts",
+      "status": "unbuilt"
+    },
+    {
+      "id": "VC-S3P-14",
+      "title": "One drawing and one BOM per support assembly",
+      "proves": [
+        "FR-S3P-13"
+      ],
+      "priority": "SHOULD",
+      "driver": "unit",
+      "metric": "counts",
+      "expected": {
+        "drawings": 3,
+        "bomRowsPerSupport": 3,
+        "componentsTotal": 9
+      },
+      "tolerance": "exact",
+      "source": "plan: 3 rod-hanger assemblies (clamp, rod, beam clamp)",
+      "grade": "closed form",
+      "gating": true,
+      "plan": "plans/sc-s3p-03-support-assemblies.json",
+      "test": "tests/unit/plant/supports/deliverables.test.ts",
+      "status": "unbuilt"
+    },
+    {
+      "id": "VC-S3P-15",
+      "title": "Equipment block foundation, anchor bolts and mass ratio warning",
+      "proves": [
+        "FR-S3P-15"
+      ],
+      "priority": "MUST",
+      "driver": "unit",
+      "metric": "mm, m3, kg, ratio",
+      "expected": {
+        "blockMm": [
+          1500.0,
+          900.0,
+          600.0
+        ],
+        "volumeM3": 0.81,
+        "massKg": 1944.0,
+        "machineKg": 650.0,
+        "massRatio": 2.9908,
+        "minimumRatio": 3.0,
+        "code": "EQF_MASS_RATIO",
+        "anchorBolts": [
+          [
+            -525.0,
+            -225.0
+          ],
+          [
+            -525.0,
+            225.0
+          ],
+          [
+            525.0,
+            -225.0
+          ],
+          [
+            525.0,
+            225.0
+          ]
+        ]
+      },
+      "tolerance": "1e-4",
+      "source": "closed form; ratio default G2 (grade B, project setting)",
+      "grade": "closed form",
+      "gating": true,
+      "closedForm": "foundation/VC-S3P-15",
+      "plan": "plans/sc-s3p-04-equipment-foundation.json",
+      "errorCode": "EQF_MASS_RATIO",
+      "test": "tests/unit/plant/equipment/foundation.test.ts",
+      "status": "unbuilt"
+    },
+    {
+      "id": "VC-S3P-16",
+      "title": "Air cooler and compressor templates with ports of four disciplines",
+      "proves": [
+        "FR-S3P-14",
+        "FR-S3P-16"
+      ],
+      "priority": "SHOULD",
+      "driver": "unit",
+      "metric": "counts",
+      "expected": {
+        "airCoolerNozzles": 4,
+        "compressorNozzles": 2,
+        "portDisciplines": [
+          "piping",
+          "hvac",
+          "cableway",
+          "foundation"
+        ],
+        "equipmentPortsRows": 9
+      },
+      "tolerance": "exact",
+      "source": "plan inputs (2 bays x inlet / outlet headers; suction + discharge; H1 hvac, E1 cableway, F1 foundation on K-301: 4 + 2 + 3 = 9 rows)",
+      "grade": "closed form",
+      "gating": true,
+      "plan": "plans/sc-s3p-04-equipment-foundation.json",
+      "test": "tests/unit/plant/equipment/templatesS3p.test.ts",
+      "status": "unbuilt"
+    },
+    {
+      "id": "VC-S3P-17",
+      "title": "Box fireproofing of an IPE300 member",
+      "proves": [
+        "FR-S3P-17"
+      ],
+      "priority": "SHOULD",
+      "driver": "unit",
+      "metric": "mm2, m3, kg",
+      "expected": {
+        "profile": "IPE300 (llull catalogue row)",
+        "steelAreaMm2": 5375.796,
+        "encasementThicknessMm": 50.0,
+        "boxEncasementAreaMm2": 94624.204,
+        "memberLengthM": 6.0,
+        "boxVolumeM3": 0.56775,
+        "boxMassKg": 1362.59
+      },
+      "tolerance": "1e-3",
+      "source": "F1, F2",
+      "grade": "closed form",
+      "gating": true,
+      "closedForm": "fireproofing/VC-S3P-17",
+      "plan": "plans/sc-s3p-05-structure-fireproofing-penetrations.json",
+      "test": "tests/unit/plant/structures/fireproofing.test.ts",
+      "status": "unbuilt"
+    },
+    {
+      "id": "VC-S3P-18",
+      "title": "Contour fireproofing and height zone",
+      "proves": [
+        "FR-S3P-17"
+      ],
+      "priority": "SHOULD",
+      "driver": "unit",
+      "metric": "m2, m3, mm",
+      "expected": {
+        "perimeterMm": 1185.8,
+        "contourAreaM2For6m": 7.1148,
+        "sprayThicknessMm": 25.0,
+        "contourVolumeM3": 0.17787,
+        "columnHeightMm": 12000.0,
+        "zoneTopMm": 9000.0,
+        "fireproofedLengthMm": 9000.0
+      },
+      "tolerance": "1e-4",
+      "source": "F1; contour volume = perimeter x thickness (stated approximation)",
+      "grade": "closed form",
+      "gating": true,
+      "closedForm": "fireproofing/VC-S3P-18",
+      "plan": "plans/sc-s3p-05-structure-fireproofing-penetrations.json",
+      "test": "tests/unit/plant/structures/fireproofing.test.ts",
+      "status": "unbuilt"
+    },
+    {
+      "id": "VC-S3P-19",
+      "title": "Sleeve sized from the crossing pipe, unopened crossing finding",
+      "proves": [
+        "FR-S3P-18"
+      ],
+      "priority": "MUST",
+      "driver": "unit",
+      "metric": "mm, codes",
+      "expected": {
+        "sleeveInnerDiameterMm": 164.3,
+        "formula": "OD 114.3 + 2 x insulation 0 + 2 x clearance 25",
+        "unopenedBefore": 1,
+        "unopenedAfter": 0,
+        "code": "STR_UNOPENED_CROSSING"
+      },
+      "tolerance": "1e-6 mm",
+      "source": "TECHNICAL_SPEC 4.4 closed form",
+      "grade": "closed form",
+      "gating": true,
+      "plan": "plans/sc-s3p-05-structure-fireproofing-penetrations.json",
+      "test": "tests/unit/plant/structures/penetrations.test.ts",
+      "status": "unbuilt"
+    },
+    {
+      "id": "VC-S3P-20",
+      "title": "Space membership rules, keep-out and escape findings",
+      "proves": [
+        "FR-S3P-22",
+        "FR-S3P-23",
+        "FR-S3P-24"
+      ],
+      "priority": "MUST",
+      "driver": "unit",
+      "metric": "counts, codes",
+      "expected": {
+        "centroidRule": [
+          "P-201",
+          "V-201"
+        ],
+        "overlapRule": [
+          "P-201",
+          "TK-201",
+          "V-201"
+        ],
+        "insideRule": [
+          "P-201"
+        ],
+        "keepOutViolations": 1,
+        "escapeObstructions": 1,
+        "attachedSpaceFollowsMove": [
+          5500,
+          2000,
+          0
+        ],
+        "codes": [
+          "SPC_KEEP_OUT_VIOLATED",
+          "SPC_ESCAPE_OBSTRUCTED"
+        ]
+      },
+      "tolerance": "exact",
+      "source": "closed form of the plan layout (boxes listed in the plan)",
+      "grade": "closed form",
+      "gating": true,
+      "plan": "plans/sc-s3p-06-spaces.json",
+      "test": "tests/unit/plant/spaces/spaces.test.ts",
+      "status": "unbuilt"
+    },
+    {
+      "id": "VC-S3P-21",
+      "title": "Mirror of equipment, nozzles and eccentric reducer flat side",
+      "proves": [
+        "FR-S3P-41",
+        "TR-S3P-16"
+      ],
+      "priority": "SHOULD",
+      "driver": "unit",
+      "metric": "mm, unit vectors",
+      "expected": {
+        "planeX": 10000.0,
+        "equipmentCentre": [
+          17000.0,
+          2000.0,
+          0.0
+        ],
+        "N1": {
+          "position": [
+            17000.0,
+            2600.0,
+            1500.0
+          ],
+          "direction": [
+            0.0,
+            1.0,
+            0.0
+          ]
+        },
+        "N2": {
+          "position": [
+            16500.0,
+            2000.0,
+            1000.0
+          ],
+          "direction": [
+            -1.0,
+            0.0,
+            0.0
+          ]
+        },
+        "eccentricFlatDirection": [
+          -1.0,
+          0.0,
+          0.0
+        ],
+        "tagRule": "P-101 -> P-102 (suffix map 101 -> 102)"
+      },
+      "tolerance": "1e-9",
+      "source": "G1",
+      "grade": "closed form",
+      "gating": true,
+      "closedForm": "geometry/VC-S3P-21",
+      "plan": "plans/sc-s3p-10-mirror-copy.json",
+      "test": "tests/unit/plant/model/mirror.test.ts",
+      "status": "unbuilt"
+    },
+    {
+      "id": "VC-S3P-22",
+      "title": "Local coordinates in a rotated plant system and round trip",
+      "proves": [
+        "FR-S3P-25",
+        "FR-S3P-26",
+        "TR-S3P-09"
+      ],
+      "priority": "MUST",
+      "driver": "unit",
+      "metric": "mm",
+      "expected": {
+        "origin": [
+          100000.0,
+          50000.0,
+          0.0
+        ],
+        "rotationDegCcw": 30.0,
+        "global": [
+          101000.0,
+          50000.0,
+          3000.0
+        ],
+        "local": [
+          866.0254,
+          -500.0,
+          3000.0
+        ]
+      },
+      "tolerance": "1e-6 mm; round trip 1e-9",
+      "source": "G1",
+      "grade": "closed form",
+      "gating": true,
+      "closedForm": "geometry/VC-S3P-22",
+      "test": "tests/unit/plant/model/coordinates.test.ts",
+      "status": "unbuilt"
+    },
+    {
+      "id": "VC-S3P-23",
+      "title": "Mitred turn: segment lengths and weld count",
+      "proves": [
+        "FR-S3P-20"
+      ],
+      "priority": "SHOULD",
+      "driver": "unit",
+      "metric": "mm",
+      "expected": {
+        "mitreJoints": 3,
+        "turnDeg": 90.0,
+        "radiusMm": 300.0,
+        "jointDeflectionDeg": 30.0,
+        "halfCutAngleDeg": 15.0,
+        "interiorSegmentMm": 160.77,
+        "endSegmentMm": 80.385,
+        "developedLengthMm": 482.309,
+        "arcLengthMm": 471.239
+      },
+      "tolerance": "1e-3 mm",
+      "source": "G1 (pressure design of mitres is import-only, D9)",
+      "grade": "closed form",
+      "gating": true,
+      "closedForm": "geometry/VC-S3P-23",
+      "test": "tests/unit/plant/piping/mitre.test.ts",
+      "status": "unbuilt"
+    },
+    {
+      "id": "VC-S3P-24",
+      "title": "Object status guard: approved objects refuse edits",
+      "proves": [
+        "FR-S3P-30",
+        "FR-S3P-31",
+        "TR-S3P-13"
+      ],
+      "priority": "MUST",
+      "driver": "unit",
+      "metric": "code, document hash",
+      "expected": {
+        "approveWithoutReviewer": "S3P_STATUS_ROLE",
+        "editApproved": "S3P_OBJECT_LOCKED",
+        "documentUnchangedOnRefusal": true,
+        "editAfterBackToWorking": "ok"
+      },
+      "tolerance": "exact",
+      "source": "FUNCTIONAL_SPEC FR-S3P-30 (Smart 3D behaviour C-P1, C-P2)",
+      "grade": "closed form",
+      "gating": true,
+      "plan": "plans/sc-s3p-07-status-todo.json",
+      "errorCode": "S3P_OBJECT_LOCKED",
+      "test": "tests/unit/plant/model/status.test.ts",
+      "status": "unbuilt"
+    },
+    {
+      "id": "VC-S3P-25",
+      "title": "To Do List rows equal the sum of the check findings",
+      "proves": [
+        "FR-S3P-27",
+        "TR-S3P-10"
+      ],
+      "priority": "MUST",
+      "driver": "unit",
+      "metric": "count relation",
+      "expected": {
+        "relation": "rows = check_piping issues + check_equipment findings + check_plant_data findings + check_pid_3d findings + check_access findings",
+        "deterministicOrder": true
+      },
+      "tolerance": "exact",
+      "source": "closed form (aggregation)",
+      "grade": "closed form",
+      "gating": true,
+      "plan": "plans/sc-s3p-07-status-todo.json",
+      "test": "tests/unit/plant/model/todoList.test.ts",
+      "status": "unbuilt"
+    },
+    {
+      "id": "VC-S3P-26",
+      "title": "Integrity check finds and repairs dangling references",
+      "proves": [
+        "FR-S3P-28",
+        "TR-S3P-11"
+      ],
+      "priority": "MUST",
+      "driver": "unit",
+      "metric": "codes, counts",
+      "inputs": {
+        "document": "hand-edited llull document: a run end on a deleted nozzle, a reserved tag with no object"
+      },
+      "expected": {
+        "findings": {
+          "INT_DANGLING_PORT": 1,
+          "INT_ORPHAN_TAG": 1
+        },
+        "afterRepair": 0,
+        "repairActions": 2,
+        "replayEqual": true
+      },
+      "tolerance": "exact",
+      "source": "closed form of the fixture",
+      "grade": "closed form",
+      "gating": true,
+      "test": "tests/unit/plant/model/integrity.test.ts",
+      "status": "unbuilt"
+    },
+    {
+      "id": "VC-S3P-27",
+      "title": "Relationship report of a nozzle",
+      "proves": [
+        "FR-S3P-29",
+        "TR-S3P-12"
+      ],
+      "priority": "SHOULD",
+      "driver": "unit",
+      "metric": "ids",
+      "expected": {
+        "children": [
+          "run (route_pipe)",
+          "supports of the run",
+          "steel members they bear on"
+        ],
+        "parents": [
+          "equipment"
+        ]
+      },
+      "tolerance": "exact",
+      "source": "SC-RTE-16 scene (supports on a run)",
+      "grade": "closed form",
+      "gating": true,
+      "test": "tests/unit/plant/model/relationships.test.ts",
+      "status": "unbuilt"
+    },
+    {
+      "id": "VC-S3P-28",
+      "title": "Aspect severities: severe, clearance, optional",
+      "proves": [
+        "FR-S3P-32",
+        "TR-S3P-14"
+      ],
+      "priority": "MUST",
+      "driver": "unit",
+      "metric": "counts by severity",
+      "expected": {
+        "severe": 1,
+        "clearance": 1,
+        "optional": 1,
+        "recordsPerPair": 1
+      },
+      "tolerance": "exact",
+      "source": "closed form of the plan layout",
+      "grade": "closed form",
+      "gating": true,
+      "plan": "plans/sc-s3p-08-interference-records.json",
+      "test": "tests/unit/plant/interference/aspects.test.ts",
+      "status": "unbuilt"
+    },
+    {
+      "id": "VC-S3P-29",
+      "title": "Decisions survive a re-run; a moved object resolves its record",
+      "proves": [
+        "FR-S3P-33",
+        "TR-S3P-14"
+      ],
+      "priority": "MUST",
+      "driver": "unit",
+      "metric": "states",
+      "expected": {
+        "run1": {
+          "new": 3
+        },
+        "run2": {
+          "kept": 3,
+          "actionKept": "none"
+        },
+        "run3AfterMove": {
+          "kept": 2,
+          "resolved": 1
+        }
+      },
+      "tolerance": "exact",
+      "source": "TECHNICAL_SPEC 5.4",
+      "grade": "closed form",
+      "gating": true,
+      "plan": "plans/sc-s3p-08-interference-records.json",
+      "errorCode": "ICK_REASON_REQUIRED",
+      "test": "tests/unit/plant/interference/records.test.ts",
+      "status": "unbuilt"
+    },
+    {
+      "id": "VC-S3P-30",
+      "title": "Local check after an edit reports the new interference",
+      "proves": [
+        "FR-S3P-34"
+      ],
+      "priority": "SHOULD",
+      "driver": "unit",
+      "metric": "count, time",
+      "expected": {
+        "newInCommandResult": 1,
+        "budgetMs": 50
+      },
+      "tolerance": "exact",
+      "source": "TECHNICAL_SPEC 9 (spec budget)",
+      "grade": "target",
+      "gating": true,
+      "test": "tests/unit/plant/interference/localCheck.test.ts",
+      "status": "unbuilt"
+    },
+    {
+      "id": "VC-S3P-31",
+      "title": "Drawings regenerate byte-identically when nothing changed",
+      "proves": [
+        "FR-S3P-37",
+        "FR-S3P-36",
+        "TR-S3P-15"
+      ],
+      "priority": "MUST",
+      "driver": "unit",
+      "metric": "sha256 equality",
+      "expected": {
+        "svgSha256Equal": true,
+        "outOfDate": []
+      },
+      "tolerance": "exact",
+      "source": "determinism law (AF-13)",
+      "grade": "closed form",
+      "gating": true,
+      "plan": "plans/sc-s3p-09-volume-drawings.json",
+      "test": "tests/unit/plant/drawings/determinism.test.ts",
+      "status": "unbuilt"
+    },
+    {
+      "id": "VC-S3P-32",
+      "title": "Only the drawings of a changed volume go out of date",
+      "proves": [
+        "FR-S3P-37",
+        "FR-S3P-36"
+      ],
+      "priority": "MUST",
+      "driver": "unit",
+      "metric": "ids",
+      "expected": {
+        "drawings": 2,
+        "outOfDateAfterMoveInA": [
+          "AREA-A plan"
+        ],
+        "unchangedB": true,
+        "revisionClouds": 1
+      },
+      "tolerance": "exact",
+      "source": "closed form of the plan (two volumes, one object moved)",
+      "grade": "closed form",
+      "gating": true,
+      "plan": "plans/sc-s3p-09-volume-drawings.json",
+      "test": "tests/unit/plant/drawings/refresh.test.ts",
+      "status": "unbuilt"
+    },
+    {
+      "id": "VC-S3P-33",
+      "title": "View style labels, key plan and delivered styles",
+      "proves": [
+        "FR-S3P-35",
+        "FR-S3P-38",
+        "FR-S3P-39"
+      ],
+      "priority": "SHOULD",
+      "driver": "unit",
+      "metric": "label text, counts",
+      "expected": {
+        "labels": [
+          "100-P-1001-CS150",
+          "CL EL +3000",
+          "P-101",
+          "V-101"
+        ],
+        "keyPlanVolumes": 2,
+        "deliveredStyles": [
+          "piping_plan",
+          "equipment_plan",
+          "structural_framing_plan",
+          "hvac_plan",
+          "cable_tray_plan",
+          "support_side",
+          "support_end"
+        ]
+      },
+      "tolerance": "exact",
+      "source": "plan inputs",
+      "grade": "closed form",
+      "gating": true,
+      "plan": "plans/sc-s3p-09-volume-drawings.json",
+      "errorCode": "DRW_LABEL_UNKNOWN_FIELD",
+      "test": "tests/unit/plant/drawings/viewStyles.test.ts",
+      "status": "unbuilt"
+    },
+    {
+      "id": "VC-S3P-34",
+      "title": "Copy a pump set with relationships and renamed tags",
+      "proves": [
+        "FR-S3P-40",
+        "FR-S3P-43"
+      ],
+      "priority": "MUST",
+      "driver": "unit",
+      "metric": "tags, counts",
+      "expected": {
+        "newTags": [
+          "P-102"
+        ],
+        "newLines": [
+          "100-P-1101-CS150"
+        ],
+        "relationshipsInside": 2,
+        "openConnections": 1,
+        "offsetMm": [
+          0,
+          5000,
+          0
+        ]
+      },
+      "tolerance": "exact",
+      "source": "closed form of the plan",
+      "grade": "closed form",
+      "gating": true,
+      "plan": "plans/sc-s3p-10-mirror-copy.json",
+      "test": "tests/unit/plant/model/copy.test.ts",
+      "status": "unbuilt"
+    },
+    {
+      "id": "VC-S3P-35",
+      "title": "Taps on a fitting and a vessel shell; lateral branch",
+      "proves": [
+        "FR-S3P-21"
+      ],
+      "priority": "SHOULD",
+      "driver": "unit",
+      "metric": "end types, counts",
+      "expected": {
+        "tapOnElbow": {
+          "dn": 20,
+          "endType": "SW"
+        },
+        "tapOnShell": {
+          "dn": 50,
+          "endType": "FL"
+        },
+        "lateralAngleDeg": 45
+      },
+      "tolerance": "exact",
+      "source": "FUNCTIONAL_SPEC FR-S3P-21",
+      "grade": "closed form",
+      "gating": true,
+      "test": "tests/unit/plant/piping/taps.test.ts",
+      "status": "unbuilt"
+    },
+    {
+      "id": "VC-S3P-36",
+      "title": "Analysis model export: counts and stable ids",
+      "proves": [
+        "FR-S3P-19",
+        "TR-S3P-18"
+      ],
+      "priority": "COULD",
+      "driver": "unit",
+      "metric": "counts",
+      "expected": {
+        "nodesRelation": "distinct member end points",
+        "membersRelation": "steel members of the document",
+        "idsStableAcrossExports": true
+      },
+      "tolerance": "exact",
+      "source": "TECHNICAL_SPEC 7.2",
+      "grade": "closed form",
+      "gating": true,
+      "test": "tests/unit/plant/structures/analysisModel.test.ts",
+      "status": "unbuilt"
+    },
+    {
+      "id": "VC-S3P-37",
+      "title": "Work package quantities and single IWP assignment",
+      "proves": [
+        "FR-S3P-42"
+      ],
+      "priority": "COULD",
+      "driver": "unit",
+      "metric": "quantities, codes",
+      "expected": {
+        "relation": "sum over IWPs = document takeoff",
+        "codes": [
+          "CWP_UNASSIGNED",
+          "CWP_DOUBLE_ASSIGNED"
+        ]
+      },
+      "tolerance": "exact",
+      "source": "closed form (partition)",
+      "grade": "closed form",
+      "gating": true,
+      "test": "tests/unit/plant/construction/workPackages.test.ts",
+      "status": "unbuilt"
+    },
+    {
+      "id": "VC-S3P-38",
+      "title": "Naming rules and select lists validate assignments",
+      "proves": [
+        "FR-S3P-43",
+        "FR-S3P-44",
+        "TR-S3P-17"
+      ],
+      "priority": "SHOULD",
+      "driver": "unit",
+      "metric": "names, refusals",
+      "expected": {
+        "supportName": "PS-100-0001",
+        "refusedValue": "not in select list"
+      },
+      "tolerance": "exact",
+      "source": "FUNCTIONAL_SPEC",
+      "grade": "closed form",
+      "gating": true,
+      "test": "tests/unit/plant/model/naming.test.ts",
+      "status": "unbuilt"
+    },
+    {
+      "id": "VC-S3P-39",
+      "title": "Shear connections and member split by rule",
+      "proves": [
+        "FR-S3P-48"
+      ],
+      "priority": "SHOULD",
+      "driver": "unit",
+      "metric": "counts",
+      "expected": {
+        "connections": "one per beam end framing into a column",
+        "cutbacks": "per connection"
+      },
+      "tolerance": "exact",
+      "source": "FUNCTIONAL_SPEC FR-S3P-48",
+      "grade": "closed form",
+      "gating": true,
+      "test": "tests/unit/plant/structures/connections.test.ts",
+      "status": "unbuilt"
+    },
+    {
+      "id": "VC-S3P-40",
+      "title": "The parity matrix is true against the live registry",
+      "proves": [
+        "FR-S3P-47",
+        "TR-S3P-20"
+      ],
+      "priority": "MUST",
+      "driver": "unit",
+      "metric": "contract",
+      "expected": {
+        "citedCommandsRegistered": true,
+        "plannedCommandsNotRegistered": true,
+        "everyFrProven": true,
+        "renderedMatrixUpToDate": true,
+        "closedFormsRecomputed": true
+      },
+      "tolerance": "exact",
+      "source": "this pack",
+      "grade": "closed form",
+      "gating": true,
+      "test": "tests/unit/plant/parity/smart3dParity.test.ts",
+      "status": "built"
+    },
+    {
+      "id": "VC-S3P-41",
+      "title": "Trench excavation quantity",
+      "proves": [
+        "FR-S3P-49"
+      ],
+      "priority": "COULD",
+      "driver": "unit",
+      "metric": "m3",
+      "expected": {
+        "widthMm": 600,
+        "depthMm": 900,
+        "lengthM": 20,
+        "excavationM3": 10.8
+      },
+      "tolerance": "1e-9",
+      "source": "closed form 0.6 x 0.9 x 20",
+      "grade": "closed form",
+      "gating": true,
+      "test": "tests/unit/civil/trench.test.ts",
+      "status": "unbuilt"
+    },
+    {
+      "id": "VC-S3P-42",
+      "title": "Every new kind reaches clash, IFC, report, takeoff and colour",
+      "proves": [
+        "FR-S3P-45",
+        "TR-S3P-19"
+      ],
+      "priority": "MUST",
+      "driver": "unit",
+      "metric": "matrix of kinds x surfaces",
+      "expected": {
+        "kinds": [
+          "duct",
+          "tray",
+          "conduit",
+          "cable",
+          "support assembly",
+          "foundation",
+          "fireproofing",
+          "penetration",
+          "space"
+        ],
+        "surfaces": [
+          "check_clashes",
+          "export_ifc",
+          "plant_report",
+          "quantity_takeoff",
+          "colour profile"
+        ],
+        "findingsF01F02Fixed": true
+      },
+      "tolerance": "exact",
+      "source": "TECHNICAL_SPEC TR-S3P-19",
+      "grade": "closed form",
+      "gating": true,
+      "plan": "plans/sc-s3p-12-unit-all-disciplines.json",
+      "test": "tests/unit/contract/plantKindSurfaces.test.ts",
+      "status": "unbuilt"
+    },
+    {
+      "id": "VC-S3P-43",
+      "title": "Plant-scale budgets",
+      "proves": [
+        "FR-S3P-46"
+      ],
+      "priority": "SHOULD",
+      "driver": "perf",
+      "metric": "s",
+      "expected": {
+        "todoList1e5": {
+          "op": "<=",
+          "value": 3
+        },
+        "interference1e5": {
+          "op": "<=",
+          "value": 10
+        },
+        "refresh200Drawings": {
+          "op": "<=",
+          "value": 2
+        }
+      },
+      "tolerance": "exact",
+      "source": "TECHNICAL_SPEC 9 (PERF1)",
+      "grade": "target",
+      "gating": true,
+      "test": "server/tests/perf/budgets.ts",
+      "status": "unbuilt"
+    },
+    {
+      "id": "VC-S3P-44",
+      "title": "Parity claims graded full run end to end on built commands",
+      "proves": [
+        "FR-S3P-47",
+        "FR-S3P-45"
+      ],
+      "priority": "MUST",
+      "driver": "unit",
+      "metric": "plan rows",
+      "expected": {
+        "rows": "plans/sc-s3p-11-parity-claims-built.json expected (14 claims, 2 findings)"
+      },
+      "tolerance": "exact",
+      "source": "02 RTE SC-RTE-06 closed forms; llull behaviour observed 2026-11-30 for findings F-01 / F-02",
+      "grade": "closed form",
+      "gating": true,
+      "plan": "plans/sc-s3p-11-parity-claims-built.json",
+      "test": "tests/unit/plant/parity/parityClaims.test.ts",
+      "status": "built"
+    }
+  ]
+}

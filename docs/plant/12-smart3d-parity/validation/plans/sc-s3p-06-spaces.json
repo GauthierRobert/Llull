@@ -1,0 +1,254 @@
+{
+  "id": "SC-S3P-06",
+  "status": "UNBUILT - specification scenario (TECHNICAL_SPEC 4). Built steps run today; unbuilt steps are skipped by the scenario runner until their milestone. Run with build_project onError \"continue\".",
+  "validates": [
+    "VC-S3P-20"
+  ],
+  "description": "Four equipment and an area 10 x 6 x 6 m: by centroid P-201 and V-201; by overlap also TK-201 (9800..10800 straddles x = 10000, centroid outside); fully inside only P-201 (V-201 is 7000 high). SK-201 sits in keep-out KO-1, V-201 (5250..6750) obstructs escape ESC-1 (5500..6500); a maintenance space attached to P-201 follows its 2000 mm move",
+  "units": "mm",
+  "onError": "continue",
+  "unbuilt": [
+    "attach_space",
+    "check_spaces",
+    "define_space",
+    "space_contents"
+  ],
+  "actions": [
+    {
+      "command": "add_equipment",
+      "params": {
+        "name": "Pump",
+        "mark": "P-201",
+        "location": [
+          2000,
+          2000
+        ],
+        "size": [
+          1000,
+          600,
+          800
+        ],
+        "weight": 500
+      }
+    },
+    {
+      "command": "add_equipment",
+      "params": {
+        "name": "Drum",
+        "mark": "V-201",
+        "location": [
+          6000,
+          2000
+        ],
+        "size": [
+          1500,
+          1500,
+          7000
+        ],
+        "weight": 2000,
+        "shape": "vertical_vessel"
+      }
+    },
+    {
+      "command": "add_equipment",
+      "params": {
+        "name": "Tank",
+        "mark": "TK-201",
+        "location": [
+          10300,
+          2000
+        ],
+        "size": [
+          1000,
+          1000,
+          2000
+        ],
+        "weight": 800
+      }
+    },
+    {
+      "command": "add_equipment",
+      "params": {
+        "name": "Skid",
+        "mark": "SK-201",
+        "location": [
+          15000,
+          2000
+        ],
+        "size": [
+          1000,
+          1000,
+          1000
+        ],
+        "weight": 400
+      }
+    },
+    {
+      "command": "define_space",
+      "params": {
+        "name": "AREA-200",
+        "kind": "area",
+        "box": {
+          "min": [
+            0,
+            0,
+            0
+          ],
+          "max": [
+            10000,
+            6000,
+            6000
+          ]
+        }
+      },
+      "as": "area"
+    },
+    {
+      "command": "space_contents",
+      "params": {
+        "spaceId": "$area",
+        "rule": "centroid"
+      }
+    },
+    {
+      "command": "space_contents",
+      "params": {
+        "spaceId": "$area",
+        "rule": "overlap"
+      }
+    },
+    {
+      "command": "space_contents",
+      "params": {
+        "spaceId": "$area",
+        "rule": "inside"
+      }
+    },
+    {
+      "command": "define_space",
+      "params": {
+        "name": "KO-1",
+        "kind": "keep_out",
+        "box": {
+          "min": [
+            14000,
+            1000,
+            0
+          ],
+          "max": [
+            16000,
+            3000,
+            3000
+          ]
+        }
+      }
+    },
+    {
+      "command": "define_space",
+      "params": {
+        "name": "ESC-1",
+        "kind": "escape",
+        "box": {
+          "min": [
+            5500,
+            0,
+            0
+          ],
+          "max": [
+            6500,
+            6000,
+            2200
+          ]
+        }
+      }
+    },
+    {
+      "command": "check_spaces",
+      "params": {}
+    },
+    {
+      "command": "attach_space",
+      "params": {
+        "objectId": "P-201",
+        "kind": "maintenance",
+        "offset": [
+          1500,
+          0,
+          0
+        ],
+        "size": [
+          1000,
+          1000,
+          1200
+        ]
+      },
+      "as": "mnt"
+    },
+    {
+      "command": "move_building_element",
+      "params": {
+        "elementIds": [
+          "equipment-1"
+        ],
+        "delta": [
+          2000,
+          0
+        ]
+      }
+    },
+    {
+      "command": "space_contents",
+      "params": {
+        "spaceId": "$mnt",
+        "rule": "overlap"
+      }
+    }
+  ],
+  "expected": [
+    {
+      "step": 5,
+      "path": "data.objects[*].tag",
+      "value": [
+        "P-201",
+        "V-201"
+      ]
+    },
+    {
+      "step": 6,
+      "path": "data.objects[*].tag",
+      "value": [
+        "P-201",
+        "TK-201",
+        "V-201"
+      ]
+    },
+    {
+      "step": 7,
+      "path": "data.objects[*].tag",
+      "value": [
+        "P-201"
+      ],
+      "source": "V-201 is 7000 high, the area 6000"
+    },
+    {
+      "step": 10,
+      "path": "data.counts.byCode.SPC_KEEP_OUT_VIOLATED",
+      "value": 1
+    },
+    {
+      "step": 10,
+      "path": "data.counts.byCode.SPC_ESCAPE_OBSTRUCTED",
+      "value": 1
+    },
+    {
+      "step": 13,
+      "path": "data.space.centre",
+      "value": [
+        5500,
+        2000,
+        0
+      ],
+      "source": "P-201 at 2000 + 2000 = 4000, offset +1500"
+    }
+  ]
+}

@@ -1,0 +1,393 @@
+{
+  "pack": "systems 01-hvac",
+  "gap": "HVC",
+  "baselineDate": "2026-11-30",
+  "generatedBy": "hand-written index; closed forms from data/derive_expected.py (rule sets in data/rulesets); none from running llull",
+  "status": "VC-*-last (generic-context contract) built; every other case unbuilt",
+  "cases": [
+    {
+      "id": "VC-HVC-01",
+      "title": "Equivalent diameters (Huebscher, Heyt-Diaz) and aspect-ratio finding",
+      "proves": [
+        "FR-HVC-01",
+        "FR-HVC-06",
+        "FR-HVC-12"
+      ],
+      "priority": "MUST",
+      "driver": "unit",
+      "grade": "A",
+      "gating": true,
+      "status": "unbuilt",
+      "test": "tests/unit/systems/hvac/flow.test.ts",
+      "closedForm": "VC-HVC-01",
+      "contexts": [
+        "all"
+      ]
+    },
+    {
+      "id": "VC-HVC-02",
+      "title": "Altshul-Tsal within 1.6 % of Colebrook; gradient; velocity pressure",
+      "proves": [
+        "FR-HVC-07"
+      ],
+      "priority": "MUST",
+      "driver": "unit",
+      "grade": "closed form",
+      "gating": true,
+      "status": "unbuilt",
+      "test": "tests/unit/systems/hvac/flow.test.ts",
+      "closedForm": "VC-HVC-02",
+      "contexts": [
+        "all"
+      ]
+    },
+    {
+      "id": "VC-HVC-03",
+      "title": "Equal-friction sizing to EN 1506 sizes (office main, residential branch, hospital riser)",
+      "proves": [
+        "FR-HVC-06"
+      ],
+      "priority": "MUST",
+      "driver": "unit",
+      "grade": "closed form",
+      "gating": true,
+      "status": "unbuilt",
+      "test": "tests/unit/systems/hvac/sizing.test.ts",
+      "closedForm": "VC-HVC-03",
+      "plan": "plans/sc-hvc-01-office-floor.json",
+      "contexts": [
+        "office",
+        "residential",
+        "healthcare"
+      ]
+    },
+    {
+      "id": "VC-HVC-04",
+      "title": "Index run pressure drop with spec fitting losses and branch balancing damper",
+      "proves": [
+        "FR-HVC-01",
+        "FR-HVC-07",
+        "FR-HVC-08"
+      ],
+      "priority": "MUST",
+      "driver": "unit",
+      "grade": "closed form",
+      "gating": true,
+      "status": "unbuilt",
+      "test": "tests/unit/systems/hvac/pressureDrop.test.ts",
+      "closedForm": "VC-HVC-04",
+      "plan": "plans/sc-hvc-01-office-floor.json",
+      "contexts": [
+        "all"
+      ]
+    },
+    {
+      "id": "VC-HVC-05",
+      "title": "Leakage classes A-D at 400 Pa and SMACNA CL at 4 in w.g.",
+      "proves": [
+        "FR-HVC-10"
+      ],
+      "priority": "MUST",
+      "driver": "unit",
+      "grade": "A",
+      "gating": true,
+      "status": "unbuilt",
+      "test": "tests/unit/systems/hvac/airflowBases.test.ts",
+      "closedForm": "VC-HVC-05",
+      "plan": "plans/sc-hvc-01-office-floor.json",
+      "contexts": [
+        "all"
+      ]
+    },
+    {
+      "id": "VC-HVC-06",
+      "title": "Outdoor air: ASHRAE 62.1 (SI and IP) and EN 16798-1 cat II",
+      "proves": [
+        "FR-HVC-05",
+        "FR-HVC-16"
+      ],
+      "priority": "MUST",
+      "driver": "unit",
+      "grade": "A",
+      "gating": true,
+      "status": "unbuilt",
+      "test": "tests/unit/systems/hvac/airflowBases.test.ts",
+      "closedForm": "VC-HVC-06",
+      "plan": "plans/sc-hvc-01-office-floor.json",
+      "contexts": [
+        "office",
+        "education",
+        "retail"
+      ]
+    },
+    {
+      "id": "VC-HVC-07",
+      "title": "Sensible airflow from load and data-centre IT airflow",
+      "proves": [
+        "FR-HVC-05"
+      ],
+      "priority": "MUST",
+      "driver": "unit",
+      "grade": "A",
+      "gating": true,
+      "status": "unbuilt",
+      "test": "tests/unit/systems/hvac/airflowBases.test.ts",
+      "closedForm": "VC-HVC-07",
+      "plan": "plans/sc-hvc-03-data-hall.json",
+      "contexts": [
+        "office",
+        "data_centre"
+      ]
+    },
+    {
+      "id": "VC-HVC-08",
+      "title": "Operating theatre air changes (US / UK), AIIR, cascade signs",
+      "proves": [
+        "FR-HVC-05",
+        "FR-HVC-11"
+      ],
+      "priority": "MUST",
+      "driver": "unit",
+      "grade": "A",
+      "gating": true,
+      "status": "unbuilt",
+      "test": "tests/unit/systems/hvac/airflowBases.test.ts",
+      "closedForm": "VC-HVC-08",
+      "plan": "plans/sc-hvc-02-hospital-theatre-cascade.json",
+      "contexts": [
+        "healthcare"
+      ]
+    },
+    {
+      "id": "VC-HVC-09",
+      "title": "GMP cascade 10 Pa steps and UDAF flow",
+      "proves": [
+        "FR-HVC-11"
+      ],
+      "priority": "MUST",
+      "driver": "unit",
+      "grade": "A",
+      "gating": true,
+      "status": "unbuilt",
+      "test": "tests/unit/systems/hvac/airflowBases.test.ts",
+      "closedForm": "VC-HVC-09",
+      "plan": "plans/sc-hvc-08-gmp-cleanroom.json",
+      "contexts": [
+        "laboratory_cleanroom"
+      ]
+    },
+    {
+      "id": "VC-HVC-10",
+      "title": "LEV transport velocity: size DOWN, finding when below",
+      "proves": [
+        "FR-HVC-06",
+        "FR-HVC-12"
+      ],
+      "priority": "MUST",
+      "driver": "unit",
+      "grade": "closed form",
+      "gating": true,
+      "status": "unbuilt",
+      "test": "tests/unit/systems/hvac/sizing.test.ts",
+      "closedForm": "VC-HVC-10",
+      "plan": "plans/sc-hvc-04-lev-welding-hall.json",
+      "contexts": [
+        "industrial_hall"
+      ]
+    },
+    {
+      "id": "VC-HVC-11",
+      "title": "Grease-duct floor and car-park air changes; unit identities",
+      "proves": [
+        "FR-HVC-05",
+        "FR-HVC-16"
+      ],
+      "priority": "MUST",
+      "driver": "unit",
+      "grade": "A",
+      "gating": true,
+      "status": "unbuilt",
+      "test": "tests/unit/systems/hvac/sizing.test.ts",
+      "closedForm": "VC-HVC-11",
+      "plan": "plans/sc-hvc-05-car-park-jet-fans.json",
+      "contexts": [
+        "commercial_kitchen",
+        "car_park"
+      ]
+    },
+    {
+      "id": "VC-HVC-12",
+      "title": "Altitude: pressure and density at 1500 m used in the flow engine",
+      "proves": [
+        "FR-HVC-07"
+      ],
+      "priority": "MUST",
+      "driver": "unit",
+      "grade": "A",
+      "gating": true,
+      "status": "unbuilt",
+      "test": "tests/unit/systems/hvac/flow.test.ts",
+      "closedForm": "VC-HVC-12",
+      "plan": "plans/sc-hvc-06-analyser-house-1500m.json",
+      "contexts": [
+        "process_plant",
+        "all"
+      ]
+    },
+    {
+      "id": "VC-HVC-13",
+      "title": "Fan affinity laws and operating point on K Q2",
+      "proves": [
+        "FR-HVC-09"
+      ],
+      "priority": "SHOULD",
+      "driver": "unit",
+      "grade": "A",
+      "gating": true,
+      "status": "unbuilt",
+      "test": "tests/unit/systems/hvac/pressureDrop.test.ts",
+      "closedForm": "VC-HVC-13",
+      "contexts": [
+        "all"
+      ]
+    },
+    {
+      "id": "VC-HVC-14",
+      "title": "Sheet-metal takeoff (rect, round, flat oval)",
+      "proves": [
+        "FR-HVC-13"
+      ],
+      "priority": "MUST",
+      "driver": "unit",
+      "grade": "closed form",
+      "gating": true,
+      "status": "unbuilt",
+      "test": "tests/unit/systems/hvac/takeoffIfc.test.ts",
+      "closedForm": "VC-HVC-14",
+      "plan": "plans/sc-hvc-01-office-floor.json",
+      "contexts": [
+        "all"
+      ]
+    },
+    {
+      "id": "VC-HVC-15",
+      "title": "Jet-fan count from thrust balance",
+      "proves": [
+        "FR-HVC-15"
+      ],
+      "priority": "COULD",
+      "driver": "unit",
+      "grade": "closed form",
+      "gating": true,
+      "status": "unbuilt",
+      "test": "tests/unit/systems/hvac/sizing.test.ts",
+      "closedForm": "VC-HVC-15",
+      "plan": "plans/sc-hvc-05-car-park-jet-fans.json",
+      "contexts": [
+        "car_park",
+        "tunnel_rail"
+      ]
+    },
+    {
+      "id": "VC-HVC-16",
+      "title": "One command set designs eight contexts (plans SC-HVC-01..08)",
+      "proves": [
+        "FR-HVC-01",
+        "FR-HVC-02",
+        "FR-HVC-03",
+        "FR-HVC-17"
+      ],
+      "priority": "MUST",
+      "driver": "unit",
+      "grade": "closed form",
+      "gating": true,
+      "status": "unbuilt",
+      "test": "tests/unit/systems/hvac/contextPlans.test.ts",
+      "plan": "plans/sc-hvc-07-ship-accommodation.json",
+      "expected": {
+        "plans": 8,
+        "contexts": [
+          "office",
+          "healthcare",
+          "data_centre",
+          "industrial_hall",
+          "car_park",
+          "process_plant",
+          "marine_offshore",
+          "laboratory_cleanroom"
+        ],
+        "sameCommands": true
+      }
+    },
+    {
+      "id": "VC-HVC-17",
+      "title": "Fire damper required at a fire-compartment crossing; components carry loss models",
+      "proves": [
+        "FR-HVC-04",
+        "FR-HVC-12"
+      ],
+      "priority": "MUST",
+      "driver": "unit",
+      "grade": "closed form",
+      "gating": true,
+      "status": "unbuilt",
+      "test": "tests/unit/systems/hvac/contextPlans.test.ts",
+      "plan": "plans/sc-hvc-07-ship-accommodation.json",
+      "expected": {
+        "before": 1,
+        "afterInsert": 0,
+        "code": "HVC_FIRE_DAMPER_MISSING"
+      },
+      "contexts": [
+        "marine_offshore",
+        "office",
+        "healthcare"
+      ]
+    },
+    {
+      "id": "VC-HVC-18",
+      "title": "IFC classes, predefined types and SOURCE / SINK ports",
+      "proves": [
+        "FR-HVC-14"
+      ],
+      "priority": "MUST",
+      "driver": "unit",
+      "grade": "closed form",
+      "gating": true,
+      "status": "unbuilt",
+      "test": "tests/unit/systems/hvac/takeoffIfc.test.ts",
+      "plan": "plans/sc-hvc-01-office-floor.json",
+      "expected": {
+        "entities": [
+          "IFCDUCTSEGMENT",
+          "IFCDUCTFITTING",
+          "IFCDAMPER",
+          "IFCAIRTERMINAL"
+        ],
+        "portsNested": true
+      }
+    },
+    {
+      "id": "VC-HVC-19",
+      "title": "Generic-context contract: FR context cells, plan contexts, rule sets with source and grade",
+      "proves": [
+        "FR-HVC-16",
+        "FR-HVC-17"
+      ],
+      "priority": "MUST",
+      "driver": "unit",
+      "grade": "closed form",
+      "gating": true,
+      "status": "built",
+      "test": "tests/unit/systems/genericContexts.test.ts",
+      "expected": {
+        "contextGroups": [
+          "building",
+          "industrial",
+          "infrastructure_or_marine",
+          "plant"
+        ]
+      }
+    }
+  ]
+}
