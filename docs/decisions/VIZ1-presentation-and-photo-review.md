@@ -106,7 +106,7 @@ equal the digests of this code; the existing `sceneRasterReference` hashes, the 
   `CpuFallback` ("the presentation look is drawn by the native CPU twin"); `render_view renderer: "native"` asks for `cpu` directly and says so.
 - Above `SUPERSAMPLE_MAX_PIXELS` (1,200,000 output pixels, so 1600 x 1000 is already past it) the render is not supersampled: AO and outlines run on
   the output buffer (widths 2 / 3 px of it) and the summary says so.
-- Built (UI): `src/ui/components/SaveImageDialog.tsx`, the "Save image…" entry of the More menu Export section. Look (default presentation), named view, size (presets, px) and background feed `render_view` through `downloadQuery`; the file is the command's SVG (it embeds the PNG). Only named views are offered: the orbit camera is not carried over (no pure orbit-to-direction helper in the UI). Test: `tests/component/SaveImageDialog.test.tsx`.
+- Built (UI): `src/ui/components/SaveImageDialog.tsx`, the "Save image…" entry of the More menu Export section. Look (default presentation), named view, size (presets, px) and background feed `render_view` through `runQuery`; the file is the PNG embedded in `data.svg` (`svgPicture.ts`), or the SVG itself when it holds no single PNG. Only named views are offered: the orbit camera is not carried over (no pure orbit-to-direction helper in the UI). Test: `tests/component/SaveImageDialog.test.tsx`.
 
 **Bit-identity.** AO and outlines use only IEEE basic operations and `sqrt`, a fixed loop order, `floor(x + 0.5)` sample offsets and the
 same table of constants on both sides. Evidence: `scene_presentation.rs` hashes the CPU twin's RGBA of six scenes (iso with accent and shadow,

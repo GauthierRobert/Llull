@@ -1,8 +1,11 @@
 // "Save image…" (VIZ1): gathers the parameters of the read-only `render_view` (look, named view, size, background) and downloads its picture
-// through `downloadQuery`. Nothing is drawn or edited here; a refusal is shown as the command's own summary.
+// as a PNG (the one embedded in the SVG) or, for a vector picture, the SVG. Nothing is drawn or edited here; a refusal is shown as the command's own summary.
 
 import React, { useId, useRef, useState } from 'react';
-import { downloadQuery } from '@ui/services/localQuery';
+import { runQuery } from '@ui/services/localQuery';
+import { downloadBytes, downloadText } from '@ui/download';
+import { stringFields } from '@ui/resultData';
+import { embeddedPng } from '@ui/svgPicture';
 import { Icon } from './Icon';
 import { ModalDialog } from './ModalDialog';
 
@@ -39,7 +42,17 @@ function SaveImageForm({ onClose }: { onClose: () => void }): React.ReactElement
       height,
       ...(background.trim() === '' ? {} : { background: background.trim() }),
     };
-    setStatus(downloadQuery('render_view', params, 'svg', `llull-${view}-${look}-${width}x${height}.svg`, 'image/svg+xml'));
+    const result = runQuery('render_view', params);
+    const svg = stringFields(result.data)?.['svg'];
+    const base = `llull-${view}-${look}-${width}x${height}`;
+    if (svg === undefined) {
+      setStatus(result.summary);
+      return;
+    }
+    const png = embeddedPng(svg);
+    if (png !== null) downloadBytes(png, `${base}.png`, 'image/png');
+    else downloadText(svg, `${base}.svg`, 'image/svg+xml');
+    setStatus(`${result.summary} Saved ${base}.${png !== null ? 'png' : 'svg (vector picture, no embedded PNG)'}.`);
   };
 
   return (
