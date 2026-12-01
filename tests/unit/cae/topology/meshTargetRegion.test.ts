@@ -52,6 +52,7 @@ describe('target regions on a mesh study', () => {
       expect(ids(mask)).toEqual(reference(depth));
       return ids(mask).length;
     });
+    expect(counts).toEqual([2, 8, 14]);
     expect(counts[0]).toBe(2);
     expect(counts[1]).toBeGreaterThan(counts[0] ?? 0);
     expect(counts[2]).toBeGreaterThan(counts[1] ?? 0);
