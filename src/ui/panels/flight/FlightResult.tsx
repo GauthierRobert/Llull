@@ -5,6 +5,8 @@ import { PanelSection, StatusChip, KpiStrip, type Kpi } from '@ui/panels/PanelPa
 import { SeriesChart } from '@ui/panels/SeriesChart';
 import { useFlightViewStore } from '@ui/store/flightViewStore';
 import { formatSi } from '@lib/siText';
+import { FlightTiltResult } from './FlightTiltResult';
+import { isTiltWarning } from './tiltData';
 import { axisSeries, checkLabel, checkTone, sampleIndexAt, verdictTone, type FlightReportView, type FlightRunView } from './flightData';
 
 const fixed = (value: number, digits: number): string => value.toFixed(digits);
@@ -119,14 +121,17 @@ export function FlightResult({
         </span>
       </div>
       <KpiStrip items={kpis(run)} label="Flight metrics" />
-      {run.warnings.length > 0 && (
+      {run.warnings.some((warning) => !isTiltWarning(warning)) && (
         <ul className="flight__warnings" aria-label="Flight warnings" data-testid="flight-warnings">
-          {run.warnings.map((warning) => (
-            <li key={warning}>{warning}</li>
-          ))}
+          {run.warnings
+            .filter((warning) => !isTiltWarning(warning))
+            .map((warning) => (
+              <li key={warning}>{warning}</li>
+            ))}
         </ul>
       )}
       <ReplayCharts run={run} />
+      <FlightTiltResult run={run} />
       {report !== null && <Checks report={report} />}
     </div>
   );
