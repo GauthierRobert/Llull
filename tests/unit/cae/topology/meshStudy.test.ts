@@ -6,7 +6,8 @@ import { TOP_MESH_DOF_CAP } from '@cae/topology/defaults';
 import { execute } from '@core/commands/registry';
 import type { CommandResult } from '@core/commands/types';
 import type { FeMeshArtifact } from '@core/model/analysis';
-import { analysisInputHash, meshSummary } from '@cae/index';
+import { analysisInputHash, buildTopologyMeshJob, meshSummary } from '@cae/index';
+import { mbbModel } from './support';
 import { topologyErrors } from '@cae/topology/model';
 import { contextOf, meshModel, meshStore, meshStudyModel, meshStudyOf } from './meshSupport';
 
@@ -118,6 +119,23 @@ describe('settings and regions of a mesh study', () => {
   const model = meshStudyModel();
   const ctx = contextOf(model.store);
 
+  it('stores the solver preconditioner of a mesh study, carries it into the job and refuses it on a voxel study', () => {
+    expect(meshStudyOf(model.doc, model.analysisId, model.studyId).settings.solver).toBeUndefined();
+    const set = execute(model.doc, 'set_topology_settings', { studyId: model.studyId, solver: 'jacobi' }, ctx);
+    expect(set.rejected, set.summary).not.toBe(true);
+    expect(meshStudyOf(set.document, model.analysisId, model.studyId).settings.solver).toBe('jacobi');
+    expect(set.summary).toContain('solver jacobi');
+    const built = buildTopologyMeshJob(set.document, meshStudyOf(set.document, model.analysisId, model.studyId), model.mesh);
+    expect(built.ok && built.job.settings.solver).toBe('jacobi');
+    const plain = buildTopologyMeshJob(model.doc, meshStudyOf(model.doc, model.analysisId, model.studyId), model.mesh);
+    expect(plain.ok && plain.job.settings.solver).toBe('multigrid');
+    expect(plain.ok && plain.job.settingsHash).not.toBe(built.ok && built.job.settingsHash);
+    const voxel = mbbModel();
+    const refused = execute(voxel.doc, 'set_topology_settings', { studyId: voxel.studyId, solver: 'jacobi' });
+    expect(refused.error?.code).toBe('TOP_SETUP_INVALID');
+    expect(refused.summary).toContain('mesh-study');
+  });
+
   it('refuses symmetry and extrusion (TOP_MANUFACTURING_UNSUPPORTED) and accepts a minimum member size', () => {
     for (const manufacturing of [{ symmetry: ['XY'] }, { symmetry: [], extrusion: { axis: 'z' } }]) {
       const refused = execute(model.doc, 'set_topology_settings', { studyId: model.studyId, manufacturing }, ctx);
@@ -172,7 +190,16 @@ describe('settings and regions of a mesh study', () => {
       { studyId: model.studyId, keepIn: [{ kind: 'target', target: { entityId: model.entityId, facesNear: [[8, 1, 1]] } }] },
       ctx,
     );
-    expect(target.error?.code).toBe('TOP_REGION_OUTSIDE_DOMAIN');
+    expect(target.rejected, target.summary).not.toBe(true);
+    expect(target.summary).toContain('keep-in region(s) =');
+    const edge = execute(
+      model.doc,
+      'set_topology_regions',
+      { studyId: model.studyId, keepIn: [{ kind: 'target', target: { entityId: model.entityId, edgesNear: [[8, 0, 0]] } }] },
+      ctx,
+    );
+    expect(edge.error?.code).toBe('TOP_REGION_OUTSIDE_DOMAIN');
+    expect(edge.summary).toContain('edgesNear');
     const noMesh = execute(model.doc, 'set_topology_regions', { studyId: model.studyId, keepIn: [tip] }, contextOf(meshStore()));
     expect(noMesh.error?.code).toBe('TOP_MESH_MISSING');
   });
@@ -214,6 +241,23 @@ describe('persistence of the discretization', () => {
     const voxelModel = meshModel();
     const voxel = create(voxelModel, { voxel: 1 });
     expect(topologyErrors(rawOf(voxel.document))).toEqual([]);
+  });
+
+  it('validates settings.solver on load: multigrid / jacobi, mesh studies only', () => {
+    const setSolver =
+      (value: unknown) =>
+      (s: Record<string, unknown>): void =>
+        void ((s['settings'] as Record<string, unknown>)['solver'] = value);
+    expect(mutated(setSolver('jacobi'))).toEqual([]);
+    expect(mutated(setSolver('multigrid'))).toEqual([]);
+    expect(mutated(setSolver('cg'))[0]).toContain('settings.solver must be multigrid or jacobi');
+    expect(mutated(setSolver(3))[0]).toContain('settings.solver must be');
+    const voxel = create(meshModel(), { voxel: 1 });
+    const raw = rawOf(voxel.document);
+    const cases = (raw['analysis'] as { cases: Record<string, { topology: Record<string, Record<string, unknown>> }> }).cases;
+    const only = Object.values(Object.values(cases)[0]?.topology ?? {})[0] as Record<string, unknown>;
+    (only['settings'] as Record<string, unknown>)['solver'] = 'jacobi';
+    expect(topologyErrors(raw)[0]).toContain('mesh-study setting');
   });
 
   it('enforces exactly one discretization form and a consistent mesh study', () => {

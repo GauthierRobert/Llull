@@ -18,6 +18,7 @@ import { studyIdSchema } from './schemas';
 import { trustedTopology } from './trust';
 import { topologyDocument } from './guard';
 import { appendAll } from '@lib/appendAll';
+import { isRecord } from '@lib/isRecord';
 
 const entry = (code: string, severity: Item['severity'], message: string, ids: readonly string[] = []): Item =>
   item(code, severity, message, REMEDIATION[code] ?? 'see the command description', ids);
@@ -55,6 +56,17 @@ function setupItems(doc: CadDocument, study: TopologyStudy, port: FeArtifactPort
   return items;
 }
 
+/** The `{ code, message }` warnings of a recorded solver report; anything else in the field is ignored (the store shape-checks it, a hand-edited artifact may not be). */
+function solverWarnings(solver: unknown): { readonly code: string; readonly message: string }[] {
+  const warnings = isRecord(solver) ? solver['warnings'] : undefined;
+  if (!Array.isArray(warnings)) return [];
+  return warnings.flatMap((warning: unknown) =>
+    isRecord(warning) && typeof warning['code'] === 'string' && typeof warning['message'] === 'string'
+      ? [{ code: warning['code'], message: warning['message'] }]
+      : [],
+  );
+}
+
 /**
  * @invariant read-only; the release hook (TR-TOP-12): an entity id in `release` that is a topology-derived iso-surface is TOP_RESULT_NOT_RELEASABLE;
  *   TOP_INPUT_UNVERIFIED cannot be suppressed; reviewRequired is always true
@@ -66,7 +78,7 @@ export const checkTopology = defineCommand({
   description:
     'Readiness and review check of a topology study; call it last. Items with stable codes: set-up problems (TOP_SETUP_INVALID, ' +
     'TOP_TARGET_UNMAPPED, TOP_LOAD_OUTSIDE_DOMAIN, TOP_REGION_OUTSIDE_DOMAIN, TOP_KEEPIN_EXCEEDS_BUDGET, TOP_GRID_TOO_LARGE), TOP_FILTER_TOO_SMALL, ' +
-    'result state (TOP_RESULT_MISSING, TOP_RESULT_STALE), TOP_NOT_CONVERGED, TOP_GREY_HIGH, TOP_CONSTRAINT_VIOLATED (a volume or compliance limit ' +
+    'the native solver warnings of the recorded run (TOP_SOLVER_FALLBACK, TOP_OC_GRAVITY), result state (TOP_RESULT_MISSING, TOP_RESULT_STALE), TOP_NOT_CONVERGED, TOP_GREY_HIGH, TOP_CONSTRAINT_VIOLATED (a volume or compliance limit ' +
     'not met), TOP_INPUT_UNVERIFIED (material values not verified), ' +
     'and the rebuild: TOP_REBUILD_MISSING when no `rebuildEntityIds` are given for a solved study, TOP_REBUILD_DEVIATION (IoU below the 0.85 target) ' +
     'and, for each rebuilt solid you pass, the compliance ratio F^T u / optimum from its current 05 static result (TOP_REBUILD_DEVIATION above 1.15, TOP_REBUILD_NOT_ANALYSED when there is no such result). `release` lists entity ids about to be released or exported: a topology iso-surface ' +
@@ -101,6 +113,7 @@ export const checkTopology = defineCommand({
       );
     const summary = trusted.summary;
     if (summary !== null && trusted.artifact !== null && trusted.field !== null) {
+      for (const warning of solverWarnings(trusted.artifact.solver)) items.push(entry(warning.code, 'warning', warning.message, [studyId]));
       if (summary.status === 'max_iterations')
         items.push(
           entry(

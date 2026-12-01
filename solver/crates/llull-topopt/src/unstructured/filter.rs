@@ -2,7 +2,7 @@
 //!
 //! `A_ij = w_ij v_j / Σ_k w_ik v_k` with cone weights `w_ij = max(0, r − |c_i − c_j|)` between design-domain element centroids and the
 //! element volumes `v_j` (Bourdin / Bruns–Tortorelli form for non-uniform elements). Neighbours come from a uniform hash grid of cell
-//! size `r`, are sorted by element index, and are capped at [`MAX_NEIGHBOURS`] per element: beyond that the row's radius is cut to the
+//! size `r`, are sorted by element index, and are capped at [`derived_cap`] per element: beyond that the row's radius is cut to the
 //! distance of the first dropped neighbour (`clipped` counts those rows). The adjoint (`Aᵀ g`) uses the stored transpose, so both
 //! directions are fixed-order gathers: bit-identical for any thread count.
 
@@ -10,8 +10,37 @@ use crate::discretization::FieldFilter;
 use rayon::prelude::*;
 use std::collections::HashMap;
 
-/// Neighbours kept per element (UNSTRUCTURED_SPEC §7).
-pub const MAX_NEIGHBOURS: usize = 64;
+/// Lower bound of the per-run neighbour cap (UNSTRUCTURED_SPEC §7).
+pub const MIN_NEIGHBOURS: usize = 64;
+/// Upper bound of the per-run neighbour cap (1024 entries of 12 B per row, matrix and transpose: about 24 KB per element at the bound).
+pub const MAX_NEIGHBOURS: usize = 1024;
+/// Bytes of one filter entry: a column index and a weight (12 B), kept in the matrix and in its transpose.
+const ENTRY_BYTES: usize = 24;
+/// Memory the filter matrix and its transpose may take (refused / the cap lowered beyond it).
+pub const FILTER_MEMORY_BUDGET: usize = 2 << 30;
+/// Safety factor over the neighbours the filter sphere holds at the median element volume.
+const CAP_MARGIN: f64 = 1.5;
+
+/// The neighbour cap lowered so that `members` rows of at most that many entries fit in `budget` bytes; `None` when even [`MIN_NEIGHBOURS`] do not fit.
+pub fn fitted_cap(wanted: usize, members: usize, budget: usize) -> Option<usize> {
+    let fit = budget / (members.max(1) * ENTRY_BYTES);
+    (fit >= MIN_NEIGHBOURS).then_some(wanted.min(fit))
+}
+
+/// Neighbour cap of a run: `ceil(1.5 · (4/3)π r³ / median filter-member (design-domain) element volume)` clamped to [`MIN_NEIGHBOURS`, `MAX_NEIGHBOURS`].
+pub fn derived_cap(volumes: &[f64], member: &[bool], radius: f64) -> usize {
+    let mut design: Vec<f64> = volumes.iter().zip(member).filter(|&(_, &m)| m).map(|(&v, _)| v).collect();
+    if design.is_empty() {
+        return MIN_NEIGHBOURS;
+    }
+    design.sort_by(f64::total_cmp);
+    let median = design[design.len() / 2];
+    let wanted = (CAP_MARGIN * (4.0 / 3.0) * std::f64::consts::PI * radius * radius * radius / median).ceil();
+    if wanted.is_nan() {
+        return MIN_NEIGHBOURS;
+    }
+    (wanted.clamp(MIN_NEIGHBOURS as f64, MAX_NEIGHBOURS as f64)) as usize
+}
 
 /// Sparse matrix in CSR form.
 #[derive(Debug, Clone, Default)]
@@ -62,8 +91,10 @@ pub struct MeshFilter {
     matrix: Csr,
     transpose: Csr,
     volumes: Vec<f64>,
-    /// Rows whose neighbour list was cut to [`MAX_NEIGHBOURS`].
+    /// Rows whose neighbour list was cut to the neighbour cap.
     pub clipped: usize,
+    /// The neighbour cap in force.
+    pub cap: usize,
     pub radius: f64,
 }
 
@@ -74,7 +105,7 @@ fn cell_of(point: [f64; 3], size: f64) -> Cell {
 }
 
 impl MeshFilter {
-    /// `cap` neighbours at most per element ([`MAX_NEIGHBOURS`] in a job).
+    /// `cap` neighbours at most per element ([`derived_cap`] in a job).
     pub fn new(centroids: &[[f64; 3]], volumes: &[f64], member: &[bool], radius: f64, cap: usize) -> MeshFilter {
         let mut grid: HashMap<Cell, Vec<u32>> = HashMap::new();
         for (e, &c) in centroids.iter().enumerate() {
@@ -127,7 +158,7 @@ impl MeshFilter {
             matrix.offsets.push(matrix.columns.len());
         }
         let transpose = matrix.transposed(centroids.len());
-        MeshFilter { matrix, transpose, volumes: volumes.to_vec(), clipped, radius }
+        MeshFilter { matrix, transpose, volumes: volumes.to_vec(), clipped, cap, radius }
     }
 }
 
@@ -151,5 +182,30 @@ impl FieldFilter for MeshFilter {
             .enumerate()
             .map(|(i, ((s, x), v))| if self.matrix.offsets[i + 1] > self.matrix.offsets[i] { v * s / x.max(1e-3) } else { 0.0 })
             .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_cap_is_lowered_to_the_memory_budget_or_refused() {
+        assert_eq!(fitted_cap(1024, 1000, FILTER_MEMORY_BUDGET), Some(1024));
+        // 1e6 members x 24 B x 100 entries = 2.4 GB > 2 GiB: lowered to the 89 entries that fit
+        assert_eq!(fitted_cap(100, 1_000_000, FILTER_MEMORY_BUDGET), Some(89));
+        assert_eq!(fitted_cap(1024, 100_000_000, FILTER_MEMORY_BUDGET), None);
+        assert_eq!(fitted_cap(1024, 0, 24 * MIN_NEIGHBOURS), Some(MIN_NEIGHBOURS));
+    }
+
+    #[test]
+    fn the_cap_follows_the_radius_and_is_clamped() {
+        let member = vec![true; 3];
+        assert_eq!(derived_cap(&[1.0; 3], &member, 1.0), MIN_NEIGHBOURS);
+        // 1.5 * 4/3 pi * 3^3 / 1 = 169.6
+        assert_eq!(derived_cap(&[1.0; 3], &member, 3.0), 170);
+        assert_eq!(derived_cap(&[1e-9; 3], &member, 3.0), MAX_NEIGHBOURS);
+        assert_eq!(derived_cap(&[1.0; 3], &[false; 3], 3.0), MIN_NEIGHBOURS);
+        assert_eq!(derived_cap(&[0.0; 3], &member, 3.0), MAX_NEIGHBOURS);
     }
 }

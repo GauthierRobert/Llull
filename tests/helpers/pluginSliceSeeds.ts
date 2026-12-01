@@ -852,16 +852,20 @@ export const SLICE_SEEDS: Readonly<Record<string, PluginSliceSeed>> = {
     build: () => {
       const model = meshStudyModel();
       const boss = must(model.doc, 'add_box', { size: [1, 2, 2], position: [3, 0, 0], anchor: 'min' }, contextOf(model.store));
-      return must(
+      const regions = must(
         boss.doc,
         'set_topology_regions',
         {
           studyId: model.studyId,
-          keepIn: [{ kind: 'box', min: [6, -1, -1], max: [9, 3, 3] }],
+          keepIn: [
+            { kind: 'box', min: [6, -1, -1], max: [9, 3, 3] },
+            { kind: 'target', target: { entityId: model.entityId, facesNear: [[0, 1, 1]] }, depthVoxels: 1 },
+          ],
           keepOut: [{ kind: 'entity', entityId: boss.affected[0] ?? '' }],
         },
         contextOf(model.store),
-      ).doc;
+      );
+      return must(regions.doc, 'set_topology_settings', { studyId: model.studyId, solver: 'jacobi' }, contextOf(model.store)).doc;
     },
     query: { name: 'check_topology', params: (doc) => ({ studyId: studyId(doc) }) },
     mutate: { name: 'set_topology_settings', params: (doc) => ({ studyId: studyId(doc), penal: 3 }) },

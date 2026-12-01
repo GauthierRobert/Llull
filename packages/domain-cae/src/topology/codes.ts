@@ -16,6 +16,9 @@ export const REMEDIATION: Readonly<Record<string, string>> = {
   TOP_OPTIMIZER_MISMATCH:
     'the min_volume objective needs optimizer mma (set_topology_settings optimizer=mma); oc handles the volume constraint only',
   TOP_MEMBER_SIZE_UNRESOLVED: 'use a voxel of at most half the minimum member size (re-create the study) or a larger minimum member size',
+  TOP_SOLVER_FALLBACK:
+    'the multigrid preconditioner could not be built or did not converge and the job continued with Jacobi: the result is valid, a re-run on a coarser mesh or set_topology_settings solver jacobi avoids the retry',
+  TOP_OC_GRAVITY: 'use optimizer mma (set_topology_settings): OC clamps the positive weight sensitivities',
   TOP_FILTER_TOO_SMALL: 'use a filter radius of at least 1.5 voxels',
   TOP_MESH_MISSING: 'run fea_mesh on the analysis (set_mesh_controls: tetrahedra), then create the study',
   TOP_MESH_UNSUPPORTED: 'mesh the domain with C3D4 / C3D10 tetrahedra (set_mesh_controls elementFamily tet) or use a voxel study',

@@ -8,15 +8,15 @@ import type { FeMeshArtifact, UnitSystem } from '@core/model/analysis';
 import type { TopologyMeshGridSummary } from '@core/model/topology';
 import { displayOnlyMeshIds, displayOnlyMessage } from '@core/geometry/mesh/displayOnly';
 import { toMetres } from '@core/model/units';
-import type { CadDocument } from '@core/model/types';
+import type { CadDocument, Vec3 } from '@core/model/types';
 import { buildDeckContext, loadCasesOf, type DeckContext } from '../decks/context';
 import { stressPerMpa } from '../decks/units';
 import { analysisLengthMetres } from '../shared/defaults';
 import { caseLoads, planeAxis } from '../decks/mechanical';
-import { unitMismatch } from './meshMath';
+import { pointAt, unitMismatch } from './meshMath';
 import { TOP_MESH_DOF_CAP } from './defaults';
 import { topologyInputHash, topologySettingsHash } from './hash';
-import { elasticOf } from './material';
+import { densityOf, elasticOf } from './material';
 import { isMeshRefusal, meshDomainOf, type MeshDomain, type MeshElementType } from './meshDomain';
 import { constrainedComponents, pressureForces } from './meshLoads';
 import { meshRegionMasks } from './meshRegions';
@@ -28,6 +28,8 @@ interface MeshLoadCase {
   /** Sparse nodal force (analysis force unit): `values[i]` acts on dof `dofs[i]` (ascending). */
   readonly dofs: readonly number[];
   readonly values: readonly number[];
+  /** Acceleration of the case's gravity / linear inertial loads (analysis length / time^2); absent without one. */
+  readonly gravity?: Vec3;
 }
 
 export interface TopologyMeshJob {
@@ -51,6 +53,8 @@ export interface TopologyMeshJob {
     readonly source: string;
     readonly unverifiedReasons: readonly string[];
   };
+  /** Material density in the analysis unit system (same as `material.youngsModulus`'s), present when a load case has gravity. */
+  readonly density?: number;
   readonly volumeFraction: number;
   readonly objective: { readonly kind: 'min_compliance' } | { readonly kind: 'min_volume'; readonly maxCompliance: number };
   readonly settings: {
@@ -63,6 +67,8 @@ export interface TopologyMeshJob {
     readonly filter: { readonly kind: 'sensitivity' | 'density'; readonly radius: number };
     readonly threshold: number;
     readonly optimizer: 'oc' | 'mma';
+    /** Preconditioner of the mesh job's linear solves (`preconditioner` key of the job: multigrid = amg). */
+    readonly solver: 'multigrid' | 'jacobi';
     readonly projection?: { readonly beta: number; readonly eta: number; readonly betaStart: number; readonly betaEvery: number };
   };
   readonly grid: TopologyMeshGridSummary;
@@ -113,12 +119,13 @@ function loadCasesOfStudy(
   for (const { name } of loadCasesOf(ctx.analysis)) {
     const acc = caseLoads(ctx, name);
     if ('code' in acc) return refuse(acc.code, acc.message, acc.ids ?? []);
-    if (acc.gravity.some((value) => value !== 0) || acc.inertialCount > 0 || acc.gravityDirection.some((value) => value !== 0))
+    if (acc.centrifugal.length > 0 || acc.angular.length > 0)
       return refuse(
         'TOP_SETUP_INVALID',
-        `load case '${name}' has a gravity or inertial load: the mesh optimiser takes nodal forces only, and a body force that follows the design density is not in its job contract; use a voxel study or model the weight as a force`,
+        `load case '${name}' has a centrifugal or angular-rate inertial load: the mesh optimiser takes a uniform acceleration (gravity or a linear inertial load), not a rotation field; model it as forces (the voxel job refuses inertial loads too)`,
         [ctx.analysisId],
       );
+    const acceleration = acc.gravity.some((value) => value !== 0) ? pointAt(acc.gravity, 0) : null;
     const sums = new Map<number, number>();
     const add = (node: number, component: number, value: number): void => {
       sums.set(3 * node + component, (sums.get(3 * node + component) ?? 0) + value);
@@ -140,11 +147,12 @@ function loadCasesOfStudy(
       weight: Object.hasOwn(weights, name) ? (weights[name] ?? 1) : 1,
       dofs: ordered.map(([dof]) => dof),
       values: ordered.map(([, value]) => value),
+      ...(acceleration === null ? {} : { gravity: acceleration }),
     });
   }
-  return cases.some((entry) => entry.dofs.length > 0)
+  return cases.some((entry) => entry.dofs.length > 0 || entry.gravity !== undefined)
     ? cases
-    : refuse('TOP_SETUP_INVALID', 'the analysis has no force or pressure load', [ctx.analysisId]);
+    : refuse('TOP_SETUP_INVALID', 'the analysis has no force, pressure or gravity load', [ctx.analysisId]);
 }
 
 /** Design mask: design elements, keep-in (regions and, when asked, the elements at a load or support), keep-out (wins over keep-in). */
@@ -155,9 +163,9 @@ function maskOf(
   lengthFactor: number,
   protectedNodes: ReadonlySet<number> | null,
 ): Uint8Array | Refusal {
-  const keepIn = meshRegionMasks(doc, domain, lengthFactor, study.keepIn);
+  const keepIn = meshRegionMasks(doc, domain, lengthFactor, study.keepIn, study.discretization.depthLayers);
   if ('error' in keepIn) return refuse('TOP_REGION_OUTSIDE_DOMAIN', `keep-in region ${keepIn.index}: ${keepIn.error}`, [study.id]);
-  const keepOut = meshRegionMasks(doc, domain, lengthFactor, study.keepOut);
+  const keepOut = meshRegionMasks(doc, domain, lengthFactor, study.keepOut, study.discretization.depthLayers);
   if ('error' in keepOut) return refuse('TOP_REGION_OUTSIDE_DOMAIN', `keep-out region ${keepOut.index}: ${keepOut.error}`, [study.id]);
   const per = domain.nodesPerElement;
   return Uint8Array.from({ length: domain.count }, (_, element) => {
@@ -183,7 +191,7 @@ const count = (mask: Uint8Array, value: number): number => mask.reduce((sum, fla
 /**
  * Builds the job of a mesh study from the document and its mesh artifact.
  * @failure mesh other than the analysis's current one -> TOP_MESH_STALE; a block that is not a C3D4 / C3D10 tetrahedron -> TOP_MESH_UNSUPPORTED;
- *   symmetry / extrusion -> TOP_MANUFACTURING_UNSUPPORTED; displacement constraints, gravity / inertial loads (a moment becomes a statically equivalent force couple), a target region, a part
+ *   symmetry / extrusion -> TOP_MANUFACTURING_UNSUPPORTED; displacement constraints, a centrifugal / angular inertial load, gravity with OC or a material without density (a moment becomes a statically equivalent force couple), a part
  *   of another material, unmapped constraints, no load -> a coded refusal (TOP_*), never a throw
  */
 export function buildTopologyMeshJob(doc: CadDocument, study: MeshStudy, mesh: FeMeshArtifact | null): TopologyMeshJobResult {
@@ -240,6 +248,16 @@ export function buildTopologyMeshJob(doc: CadDocument, study: MeshStudy, mesh: F
     return refuse('TOP_SETUP_INVALID', 'the analysis has no support that fixes a degree of freedom', [analysisId]);
   const loadCases = loadCasesOfStudy(ctx, domain, study.objective.loadCaseWeights);
   if ('ok' in loadCases) return loadCases;
+  const weighed = loadCases.filter((entry) => entry.gravity !== undefined);
+  const density = weighed.length === 0 ? null : densityOf(doc, study, ctx.unitSystem);
+  if (typeof density === 'string')
+    return refuse('TOP_SETUP_INVALID', `load case '${weighed[0]?.name}' has gravity: ${density}`, [study.id]);
+  if (weighed.length > 0 && study.settings.optimizer !== 'mma')
+    return refuse(
+      'TOP_SETUP_INVALID',
+      `load case '${weighed[0]?.name}' has a gravity or inertial load: the weight term has a positive sensitivity that OC clamps, so a mesh study with gravity needs optimizer mma (set_topology_settings)`,
+      [study.id],
+    );
   const lengthFactor = toMetres(doc, 1) / analysisLengthMetres(ctx.unitSystem);
   const protectedNodes = new Set<number>(supports.nodes);
   for (const loadCase of loadCases) for (const dof of loadCase.dofs) protectedNodes.add(Math.floor(dof / 3));
@@ -288,6 +306,7 @@ export function buildTopologyMeshJob(doc: CadDocument, study: MeshStudy, mesh: F
       source: elastic.source,
       unverifiedReasons: elastic.unverifiedReasons,
     },
+    ...(density === null ? {} : { density }),
     volumeFraction: study.volumeFraction,
     objective:
       study.objective.kind === 'min_volume'
@@ -302,6 +321,7 @@ export function buildTopologyMeshJob(doc: CadDocument, study: MeshStudy, mesh: F
       filter: { kind: settings.filter.kind, radius: radiusDoc * lengthFactor },
       threshold: settings.threshold.value,
       optimizer: settings.optimizer,
+      solver: settings.solver ?? 'multigrid',
       ...(projection === undefined
         ? {}
         : {

@@ -34,6 +34,9 @@ export interface TopologySolveOutput {
   readonly optimizer?: 'oc' | 'mma';
   readonly constraints?: readonly TopologyConstraint[];
   readonly projection?: { readonly beta: number; readonly eta: number };
+  /** Preconditioner the native mesh job used, and its solver / optimiser warnings (`TOP_SOLVER_FALLBACK`, `TOP_OC_GRAVITY`). */
+  readonly solverKind?: 'multigrid' | 'jacobi';
+  readonly solverWarnings?: readonly { readonly code: string; readonly message: string }[];
 }
 
 /** Little-endian float32 bytes of `values` (the layout of `field.bin`). */

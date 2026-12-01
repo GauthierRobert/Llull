@@ -1,4 +1,4 @@
-/** Keep-in / keep-out regions of a mesh study as element masks (UNSTRUCTURED_SPEC D8): an element is inside when its centroid is. */
+/** Keep-in / keep-out regions of a mesh study as element masks (UNSTRUCTURED_SPEC D8): box / entity: an element is inside when its centroid is; target: see `targetMask`. */
 
 // @invariant display-mesh: an `entity` region reads the stored triangles of the solid (chord error at most max(0.1, 1e-3 x bounding-box diagonal) document units)
 import type { TopologyRegion } from '@core/model/topology';
@@ -7,6 +7,7 @@ import { pointsInsideMesh } from '@core/geometry/deform/containsPoints';
 import { is3D, type CadDocument, type Vec3 } from '@core/model/types';
 import type { MeshDomain } from './meshDomain';
 import { get, pointAt } from './meshMath';
+import { targetMask } from './meshTargetRegion';
 
 /** Centroid of `element` in document units (mesh length / `lengthFactor`). */
 const centroidOf = (domain: MeshDomain, element: number, lengthFactor: number): Vec3 => {
@@ -39,33 +40,31 @@ function regionMask(
   domain: MeshDomain,
   lengthFactor: number,
   region: TopologyRegion,
+  depthLayers: number,
 ): Uint8Array | { readonly error: string } {
   if (region.kind === 'box')
     return centroidMask(domain, lengthFactor, (p) =>
       [0, 1, 2].every((k) => get(p, k) >= get(region.min, k) && get(p, k) <= get(region.max, k)),
     );
-  if (region.kind === 'target')
-    return {
-      error:
-        'a target region is not supported on a mesh study: use a box or entity region (loads and supports are protected automatically)',
-    };
+  if (region.kind === 'target') return targetMask(doc, domain, lengthFactor, region.target, depthLayers);
   return entityMask(doc, domain, lengthFactor, region.entityId);
 }
 
 /**
  * Union mask and per-region element counts (a region with 0 is outside the design domain).
- * @failure a target region, an unknown / non-solid entity -> `{ error, index }`
+ * @failure an unmappable target region, an unknown / non-solid entity -> `{ error, index }`
  */
 export function meshRegionMasks(
   doc: CadDocument,
   domain: MeshDomain,
   lengthFactor: number,
   regions: readonly TopologyRegion[],
+  depthLayers = 1,
 ): { readonly mask: Uint8Array; readonly counts: readonly number[] } | { readonly error: string; readonly index: number } {
   const mask = new Uint8Array(domain.count);
   const counts: number[] = [];
   for (const [index, region] of regions.entries()) {
-    const own = regionMask(doc, domain, lengthFactor, region);
+    const own = regionMask(doc, domain, lengthFactor, region, depthLayers);
     if ('error' in own) return { error: own.error, index };
     counts.push(own.reduce((sum, flag) => sum + flag, 0));
     own.forEach((flag, element) => {

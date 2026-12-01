@@ -22,7 +22,7 @@ function geometryHash(entity: Entity): string {
 
 /** Hash of the solver settings (values only: sources and `defaulted` flags are provenance, not input). */
 export function topologySettingsHash(settings: TopologySettings): string {
-  const { penal, eminRatio, move, changeTol, maxIterations, filter, threshold, optimizer, projection } = settings;
+  const { penal, eminRatio, move, changeTol, maxIterations, filter, threshold, optimizer, projection, solver } = settings;
   return sha256Hex(
     canonicalJson({
       penal: penal.value,
@@ -33,6 +33,8 @@ export function topologySettingsHash(settings: TopologySettings): string {
       filter: { kind: filter.kind, radius: filter.radius.value },
       threshold: threshold.value,
       optimizer,
+      // absent when not set, so hashes of earlier studies are unchanged
+      ...(solver === undefined ? {} : { solver }),
       // absent when the study does not project, so hashes of earlier studies are unchanged
       ...(projection === undefined
         ? {}

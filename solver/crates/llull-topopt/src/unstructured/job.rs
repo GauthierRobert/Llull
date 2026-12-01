@@ -24,9 +24,9 @@
 //!   file. Nodes no element uses carry no stiffness and are held.
 //! - `settings`: the voxel keys, with `filter.radius` in **document length units** (default 1.5 × the median element edge, reported
 //!   as `filter.defaulted`). `device` is accepted but a mesh job always runs the CPU twin (`device: gpu` adds a
-//!   `TOP_GPU_FALLBACK` warning); the PCG preconditioner is the top-level `preconditioner` (`"amg"` smoothed-aggregation AMG, `"jacobi"`; absent: `settings.solver`, whose default `multigrid` means AMG); a failed AMG setup or solve falls back to Jacobi with a `TOP_SOLVER_FALLBACK` warning; `extrusion` is refused. `dofCap` overrides `TOP_MESH_DOF_CAP`.
+//!   `TOP_GPU_FALLBACK` warning); the PCG preconditioner is the top-level `preconditioner` (`"amg"` smoothed-aggregation AMG, `"jacobi"`; absent: `settings.solver`, whose default `multigrid` means AMG); a failed AMG setup or solve falls back to Jacobi with a `TOP_SOLVER_FALLBACK` warning (and the result's `solver.kind` then reads `jacobi`: the preconditioner of the final solves); `extrusion` is refused. `dofCap` overrides `TOP_MESH_DOF_CAP`.
 //! - Refusals (`NATIVE_JOB_INPUT` naming the cause): inverted or zero-volume element, wrong node / element counts, a node index out of
-//!   range, an unsupported element type or mask byte; `TOP_MESH_TOO_LARGE` above the DOF cap or the element-matrix memory budget (both decided from the file sizes before anything is read),
+//!   range, an unsupported element type or mask byte; `TOP_MESH_TOO_LARGE` above the DOF cap, the element-matrix memory budget or the filter budget (2 GiB: the neighbour cap is lowered to fit, refused when 64 neighbours do not) (both decided from the file sizes before anything is read),
 //!   a filter radius outside 1e-6 to 1 times the mesh bounding-box diagonal, a non-finite force / start value. Warning `TOP_LOAD_ON_FIXED_DOF` when a load sits on a fixed or unattached DOF.
 //!
 //! # Outputs
@@ -311,6 +311,7 @@ pub fn run(folder: &Path, text: &str, out: &mut impl Write) -> Result<Vec<Output
     let mut disc = MeshDiscretization::new(&problem, settings.radius, warm, settings.pcg_tolerance, settings.pcg_max_iterations)?
         .with_preconditioner(preconditioner);
     let clipped = disc.filter_clipped();
+    let filter_cap = disc.filter_cap();
     let loaded_fixed: Vec<usize> = problem
         .load_cases
         .iter()
@@ -368,10 +369,7 @@ pub fn run(folder: &Path, text: &str, out: &mut impl Write) -> Result<Vec<Output
     if clipped > 0 {
         warnings.push(WarningEntry {
             code: "TOP_FILTER_CLIPPED",
-            message: format!(
-                "{clipped} element(s) have more than {} filter neighbours: their radius was reduced locally",
-                super::filter::MAX_NEIGHBOURS
-            ),
+            message: format!("{clipped} element(s) have more than {} filter neighbours: their radius was reduced locally", filter_cap),
         });
     }
     if outcome.status == Status::Checkpoint {
@@ -421,7 +419,8 @@ pub fn run(folder: &Path, text: &str, out: &mut impl Write) -> Result<Vec<Output
     let n = problem.elements();
     let mut resolved = job.settings;
     resolved.filter.radius = settings.radius;
-    resolved.solver = if preconditioner == PreconditionerKind::Amg { SolverName::Multigrid } else { SolverName::Jacobi };
+    resolved.solver =
+        if preconditioner == PreconditionerKind::Amg && !disc.amg_disabled() { SolverName::Multigrid } else { SolverName::Jacobi };
     let result = MeshResultFile {
         version: env!("CARGO_PKG_VERSION"),
         discretization: "mesh",

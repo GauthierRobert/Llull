@@ -51,6 +51,9 @@ const isConstraint = (value: unknown): value is TopologyConstraint =>
   typeof value['limit'] === 'number' &&
   typeof value['satisfied'] === 'boolean';
 
+/** Native warning codes about the linear solver or the optimiser that the artifact keeps (the others are transient transport facts). */
+const SOLVER_WARNINGS: ReadonlySet<string> = new Set(['TOP_SOLVER_FALLBACK', 'TOP_OC_GRAVITY']);
+
 /** The `result.json` fields the artifact needs, or an explanation. */
 export function parseResult(text: string, version: string): ParsedResult | string {
   let value: unknown;
@@ -60,7 +63,20 @@ export function parseResult(text: string, version: string): ParsedResult | strin
     return 'result.json is not JSON';
   }
   if (!isRecord(value)) return 'result.json is not an object';
-  const { compliance, perLoadCase, iterations, status, history, device, deterministic, optimizer, constraints, projection } = value;
+  const {
+    compliance,
+    perLoadCase,
+    iterations,
+    status,
+    history,
+    device,
+    deterministic,
+    optimizer,
+    constraints,
+    projection,
+    solver,
+    warnings,
+  } = value;
   if (
     typeof compliance !== 'number' ||
     !isRecord(perLoadCase) ||
@@ -73,6 +89,12 @@ export function parseResult(text: string, version: string): ParsedResult | strin
     return 'result.json lacks compliance, perLoadCase, iterations, status, history, device or deterministic';
   const beta = isRecord(projection) ? projection['beta'] : undefined;
   const eta = isRecord(projection) ? projection['eta'] : undefined;
+  const kind = isRecord(solver) ? solver['kind'] : undefined;
+  const solverWarnings = (Array.isArray(warnings) ? warnings : []).flatMap((warning: unknown) =>
+    isRecord(warning) && SOLVER_WARNINGS.has(String(warning['code'])) && typeof warning['message'] === 'string'
+      ? [{ code: String(warning['code']), message: warning['message'] }]
+      : [],
+  );
   return {
     compliance,
     perLoadCase: perLoadCase as Record<string, number>,
@@ -85,6 +107,8 @@ export function parseResult(text: string, version: string): ParsedResult | strin
     ...(optimizer === 'oc' || optimizer === 'mma' ? { optimizer } : {}),
     ...(Array.isArray(constraints) && constraints.every(isConstraint) ? { constraints } : {}),
     ...(typeof beta === 'number' && typeof eta === 'number' ? { projection: { beta, eta } } : {}),
+    ...(kind === 'multigrid' || kind === 'jacobi' ? { solverKind: kind } : {}),
+    ...(solverWarnings.length > 0 ? { solverWarnings } : {}),
   };
 }
 
