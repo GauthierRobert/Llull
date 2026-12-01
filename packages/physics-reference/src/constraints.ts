@@ -31,9 +31,6 @@ export function compileLoops(model: SimulationModel, tree: Tree): Loop[] {
     if (id === 'world') return -1;
     const found = tree.indexOf.get(id);
     if (found === undefined) throw new ReferenceRefusal(`loop '${loop}' joins unknown body '${id}'`);
-    const chain = elementAt(tree.bodies, found).chain;
-    if (chain.some((c) => elementAt(tree.coordinates, c).virtual))
-      throw new ReferenceRefusal(`loop '${loop}' joins '${id}', which belongs to a free body (not modelled)`);
     return found;
   };
   return model.loops.map((loop) => {

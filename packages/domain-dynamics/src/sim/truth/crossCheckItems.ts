@@ -41,16 +41,67 @@ function rotationAngle(a: readonly number[] | undefined, b: readonly number[] | 
   return 2 * Math.atan2(Math.hypot(x, y, z), Math.abs(w));
 }
 
-/** Largest absolute difference of the joint position series of two runs on the same sample grid, and of the final position (m) and orientation (rad) of every free body, with where it was. */
-function worstDifference(
-  base: RunData,
-  other: RunData,
+interface Worst {
+  value: number;
+  joint: string;
+  timeS: number;
+  compared: number;
+}
+
+/** Largest deviation of one free-body quantity over the compared samples, with where it was. */
+interface Extreme {
+  value: number;
+  timeS: number;
+}
+
+interface FreeBodyDeviation {
+  readonly position: Extreme;
+  readonly orientation: Extreme;
+}
+
+/** Keeps the larger of two extremes; a NaN, once seen, stays (the item fails). */
+const larger = (current: Extreme, value: number, timeS: number): Extreme =>
+  !(value <= current.value) && !Number.isNaN(current.value) ? { value, timeS } : current;
+
+/** Position (m) and orientation (rad) deviation of one free body: over the whole sampled track when both runs carry it, else at the final pose. */
+function freeBodyDeviation(
+  body: NonNullable<RunData['freeBodies']>[string],
+  counterpart: NonNullable<RunData['freeBodies']>[string],
+  times: readonly number[],
   metresPerUnit: number,
-): { value: number; joint: string; timeS: number; compared: number } | null {
+): FreeBodyDeviation | null {
+  const [track, other] = [body.track, counterpart.track];
+  const gap = (a: readonly number[], b: readonly number[]): number =>
+    hypotOf(a.map((value, k) => (value - (b[k] ?? Number.NaN)) * metresPerUnit));
+  const endTime = times[times.length - 1] ?? 0;
+  if (track === undefined || other === undefined)
+    return {
+      position: { value: gap(body.finalPosition, counterpart.finalPosition), timeS: endTime },
+      orientation: { value: rotationAngle(body.finalOrientation, counterpart.finalOrientation), timeS: endTime },
+    };
+  if (track.position.length !== other.position.length || track.orientation.length !== other.orientation.length) return null;
+  let position: Extreme = { value: 0, timeS: 0 };
+  let orientation: Extreme = { value: 0, timeS: 0 };
+  track.position.forEach((p, k) => {
+    position = larger(position, gap(p, other.position[k] ?? []), times[k] ?? 0);
+  });
+  track.orientation.forEach((q, k) => {
+    orientation = larger(orientation, rotationAngle(q, other.orientation[k]), times[k] ?? 0);
+  });
+  return { position, orientation };
+}
+
+interface Comparison extends Worst {
+  /** Worst free-body position (m) and orientation (rad) deviation over the track, with the body and time, when a free body was compared. */
+  freeBodies?: { position: Extreme & { id: string }; orientation: Extreme & { id: string } };
+}
+
+/** Largest absolute difference of the joint position series of two runs on the same sample grid, and of the position (m) and orientation (rad) of every free body over the whole track, with where it was. */
+function worstDifference(base: RunData, other: RunData, metresPerUnit: number): Comparison | null {
   const a = base.series;
   const b = other.series;
   if (a === undefined || b === undefined) return null;
-  let worst = { value: 0, joint: '', timeS: 0, compared: 0 };
+  let worst: Comparison = { value: 0, joint: '', timeS: 0, compared: 0 };
   for (const [joint, series] of Object.entries(a.jointPosition)) {
     const counterpart = b.jointPosition[joint];
     if (counterpart === undefined || counterpart.length !== series.length) return null;
@@ -64,12 +115,20 @@ function worstDifference(
   for (const [id, body] of Object.entries(base.freeBodies ?? {})) {
     const counterpart = other.freeBodies?.[id];
     if (counterpart === undefined) return null;
-    const metres = body.finalPosition.map((value, k) => (value - (counterpart.finalPosition[k] ?? Number.NaN)) * metresPerUnit);
-    const turn = rotationAngle(body.finalOrientation, counterpart.finalOrientation);
+    const deviation = freeBodyDeviation(body, counterpart, a.times, metresPerUnit);
+    if (deviation === null) return null;
     worst = { ...worst, compared: worst.compared + 2 };
-    for (const difference of [hypotOf(metres), turn])
-      if (!(difference <= worst.value) && !Number.isNaN(worst.value))
-        worst = { ...worst, value: difference, joint: id, timeS: a.times[a.times.length - 1] ?? 0 };
+    for (const extreme of [deviation.position, deviation.orientation])
+      if (!(extreme.value <= worst.value) && !Number.isNaN(worst.value))
+        worst = { ...worst, value: extreme.value, joint: id, timeS: extreme.timeS };
+    const seen = worst.freeBodies;
+    worst.freeBodies = {
+      position: seen === undefined || !(deviation.position.value <= seen.position.value) ? { ...deviation.position, id } : seen.position,
+      orientation:
+        seen === undefined || !(deviation.orientation.value <= seen.orientation.value)
+          ? { ...deviation.orientation, id }
+          : seen.orientation,
+    };
   }
   return worst.compared === 0 ? null : worst;
 }
@@ -109,7 +168,19 @@ export function crossCheckItems(base: RunData, reference: RunData | string, metr
   };
   return [
     reviewItem('dynamics', 'DRV_ENGINE_CROSSCHECK', status, worst.joint === '' ? [] : [worst.joint], status === 'pass' ? 'None.' : fix, {
-      values: { worstDifference: worst.value, atTimeS: worst.timeS, jointsCompared: worst.compared },
+      values: {
+        worstDifference: worst.value,
+        atTimeS: worst.timeS,
+        jointsCompared: worst.compared,
+        ...(worst.freeBodies === undefined
+          ? {}
+          : {
+              freeBodyPositionDeviationM: worst.freeBodies.position.value,
+              freeBodyPositionAtTimeS: worst.freeBodies.position.timeS,
+              freeBodyOrientationDeviationRad: worst.freeBodies.orientation.value,
+              freeBodyOrientationAtTimeS: worst.freeBodies.orientation.timeS,
+            }),
+      },
       threshold,
       note: `${base.engine} at dt ${base.timestep} s against ${reference.engine} over ${base.samples} samples`,
     }),

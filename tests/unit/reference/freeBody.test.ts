@@ -279,16 +279,11 @@ describe('chunking invariance (free bodies)', () => {
 });
 
 describe('free body: refusals and the session', () => {
-  it('refuses a free body under another body and a loop through a free body, by name', () => {
+  it('refuses a free body under another body, by name', () => {
     const hung = model([body('a'), body('f', { parentId: 'a', joint: null })]);
     expect(() => reference.simulate(hung, { duration: 0.01, timestep: 1e-3, sampleInterval: 1e-3 })).toThrow(
       /free body 'f' hangs from 'a'/,
     );
-    const looped: SimulationModel = {
-      ...model([body('f', { joint: null }), body('g')]),
-      loops: [{ id: 'l', kind: 'spherical', bodyA: 'f', bodyB: 'g', anchor: [0, 0, 0], axis: [0, 0, 1], halfSpan: 0.01 }],
-    };
-    expect(() => reference.simulate(looped, { duration: 0.01, timestep: 1e-3, sampleInterval: 1e-3 })).toThrow(/belongs to a free body/);
   });
 
   it('refuses a massless free body and a non-finite initial twist instead of returning NaN', () => {
