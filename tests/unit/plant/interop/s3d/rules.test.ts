@@ -6,10 +6,11 @@ import { apply } from '../../../../helpers/commandAssertions';
 import { boxOf, mmDocument, step } from '../../../materials/support';
 import { addEquipment as addPlantEquipment, assignPump, libraryDocument, withData } from '../../data/dataFixtures';
 import { ALL_S3D_RULES } from '@aec/plant/interop/s3d/rules/catalog';
-import { countFindings, effectiveSeverity, runRules, statusOf } from '@aec/plant/interop/s3d/rules/engine';
+import { countFindings, effectiveSeverity, runRules, sortFindings, sortedPage, statusOf } from '@aec/plant/interop/s3d/rules/engine';
 import { exportGate, selfCheckGate } from '@aec/plant/interop/s3d/rules/gate';
 import type { S3dFinding, S3dRoute, S3dRuleView, WrittenFile } from '@aec/plant/interop/s3d/rules/types';
 import { runS3dChecks } from '@aec/plant/interop/s3d/view';
+import { naturalCompare } from '@aec/plant/data/naturalSort';
 import { ruleViewOf } from '@aec/plant/interop/s3d/views/objects';
 import { addEquipment, addMember, mappingExample, profileDocument, withTable } from './s3dFixtures';
 
@@ -271,6 +272,45 @@ describe('engine, gate and checker port', () => {
     message: 'm',
     fixHint: 'h',
     ...over,
+  });
+
+  it('sortedPage gives every page of the full order: severity, first route, rule id, natural first id, first path', () => {
+    const severities = ['info', 'error', 'warning'] as const;
+    const findings = Array.from({ length: 60 }, (_, k) =>
+      finding({
+        severity: severities[k % 3] as S3dFinding['severity'],
+        routes: k % 4 === 0 ? ['piping', 'steel'] : k % 4 === 1 ? ['reference'] : ['equipment'],
+        ruleId: `S3D-R-${k % 5}`,
+        ids: k % 7 === 0 ? [] : [`P-${(k * 37) % 23}`],
+        paths: [`p${k % 2}`],
+      }),
+    );
+    const sorted = sortFindings(findings);
+    expect(sorted).toHaveLength(60);
+    expect(sortedPage(findings, 0, 1)[0]).toBe(sorted[0]);
+    const severityRank = { error: 0, warning: 1, info: 2 } as const;
+    const routes = ['reference', 'steel', 'piping', 'equipment', 'pid'];
+    const firstRoute = (f: S3dFinding): number => Math.min(...f.routes.map((route) => routes.indexOf(route)));
+    const reference = [...findings].sort(
+      (a, b) =>
+        severityRank[a.severity] - severityRank[b.severity] ||
+        firstRoute(a) - firstRoute(b) ||
+        (a.ruleId < b.ruleId ? -1 : a.ruleId > b.ruleId ? 1 : 0) ||
+        naturalCompare(a.ids[0] ?? '', b.ids[0] ?? '') ||
+        ((a.paths[0] ?? '') < (b.paths[0] ?? '') ? -1 : (a.paths[0] ?? '') > (b.paths[0] ?? '') ? 1 : 0),
+    );
+    expect(sorted).toEqual(reference);
+    expect(sorted[0]?.severity).toBe('error');
+    for (const [offset, limit] of [
+      [0, 7],
+      [5, 11],
+      [17, 30],
+      [59, 5],
+      [60, 3],
+      [10, 200],
+    ] as const)
+      expect(sortedPage(findings, offset, limit)).toEqual(sorted.slice(offset, offset + limit));
+    expect(sortedPage([], 0, 5)).toEqual([]);
   });
 
   it('sorts by severity, route, rule id and natural id; counts and status follow', () => {

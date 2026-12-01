@@ -749,5 +749,11 @@ check of OQ-S3D-09; S3D-EQP-14 checks a pack's structure if one is written), the
   indexed by path, `check_s3d_export` reads the IFC facts from the writer's own records (`buildIfc` `recordSink` + `stepFileOfRecords`, no text, no re-parse; the exporters keep the
   independent L4 re-parse), faster `naturalCompare`, `ifcGuid`, `round` and Part 21 tokenizer (outputs byte-identical, goldens unchanged). `check_s3d_export` L0–L3: **1.9–2.3 s** on a fresh
   document in a warm process, 2.3–2.8 s as the first call of a fresh process, 0.4 s repeated; `export_s3d_package` piping only 3.7–4.1 s, reference only 4.8–5.0 s (budget 15 s).
-  **The §9 budget (< 2 s) is met only at the low end**: the rest is tokenizing ~18 MB of IFC records into entities (~0.4 s) and the GC it causes (~0.5 s); lazy STEP arguments in
-  `@lib/stepRead` would remove most of it (board item S3D-PERF). No module-level cache was added to `packages/core` (a global last-result memo in `readStep` was rejected: shared mutable result).
+  **Third round (2026-12-01, S3D-PERF)**: `stepFileOfRecords` keeps each record and parses its arguments on first read (references and nesting checked up front from the text, without a
+  value tree; entities compare as `{ id, type, args }`); `ifcFactsOf` gathers what it reads in one pass and reads the placement of rooted / foreign entities only; `modelExtentM` is memoised
+  per document and scope (GEN-03 / 04 / 05); `check_s3d_export` groups findings by severity, route and rule and sorts only the groups its page and first finding need (`sortedPage`;
+  exports still sort all); the counts are one pass, S3D-GEN-09's export-control gate and S3D-PIP-11's duplicate keys are memoised per document / line view. Measured on the
+  same 20 004 objects (355 030 IFC records, 14.5 MB), document loaded from file, interleaved with the previous code in the same container: **first call 1.3–1.9 s (median 1.73 s against
+  2.36 s), repeated 155–325 ms (median 181 ms against 457 ms)**. Bound by the PERF1 gate `server/tests/perf/plant.gate.ts` (`plant.s3d.check_cold` 2 000 ms, `plant.s3d.check` 400 ms at the reference machine speed; the 2 s cold budget is recorded in PERF1 as an exception to its 1 s `responsive` ceiling); on a shared container the
+  calibration factor moves 0.66–0.99 between runs and the cold scenario passed 5 of 6 runs. What is left: building the IFC records (~20 %), the legacy line networks and their joint graphs
+  (~16 %), the IFC facts (~12 %) and the GC (~18 %). No module-level cache in `packages/core` (a global last-result memo in `readStep` was rejected: shared mutable result).

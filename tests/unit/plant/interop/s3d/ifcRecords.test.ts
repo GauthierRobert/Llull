@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { CadDocument } from '@core/model/types';
-import { readStep, stepFileOfRecords } from '@lib/stepRead';
+import { readStep, stepFileOfRecords, type StepEntity, type StepValue } from '@lib/stepRead';
 import { buildIfc } from '@aec/building/exchange/ifcBuild';
 import { ifcS3dRun } from '@aec/building/exchange/ifcS3d';
 import { getBuilding } from '@aec/building/model';
@@ -28,7 +28,10 @@ function bothFacts(doc: CadDocument): {
   expect(textless.ifc).toBe('');
   expect(textless.entityCount).toBe(text.entityCount);
   const file = stepFileOfRecords('IFC4', sink.records);
-  expect([...file.entities.values()]).toEqual([...readStep(text.ifc).entities.values()]);
+  const plain = (entities: Iterable<StepEntity>): Array<{ id: number; type: string; args: StepValue[] }> =>
+    [...entities].map(({ id, type, args }) => ({ id, type, args }));
+  expect(plain(file.entities.values())).toEqual(plain(readStep(text.ifc).entities.values()));
+  expect(file.errors).toEqual([]);
   return { fromText: ifcFacts(text.ifc), fromRecords: ifcFactsOf(file), entities: file.entities.size };
 }
 

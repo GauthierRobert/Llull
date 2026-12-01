@@ -13,7 +13,7 @@ import { refuseS3d } from '../codes';
 import { equipmentViews } from '../equipment/equipmentView';
 import { getS3d, type S3dModel } from '../model';
 import { ALL_S3D_RULES } from '../rules/catalog';
-import { compareFindings, countFindings, runRules } from '../rules/engine';
+import { countFindings, runRules, sortFindings } from '../rules/engine';
 import { exportGate, selfCheckGate, type GateOutcome } from '../rules/gate';
 import { S3D_ROUTES, type S3dFinding, type S3dLayer, type S3dRoute, type S3dRuleView, type WrittenFile } from '../rules/types';
 import { routeCounts, routesPresent, ruleViewOf, scopeOfNode } from '../views/objects';
@@ -152,7 +152,7 @@ function checkWritten(
   const post = runRules(ALL_S3D_RULES, { ...view, written, forcedRules: gate.forcedRules }, { layers: POST_LAYERS });
   const failed = selfCheckGate(post);
   if (failed !== null) return blocked(doc, failed.code, failed.message, failed.ruleIds, failed.findings);
-  return { files, findings: withoutDuplicateOverrides([...pre, ...late, ...post]).sort(compareFindings), changeSet, gate };
+  return { files, findings: sortFindings(withoutDuplicateOverrides([...pre, ...late, ...post])), changeSet, gate };
 }
 
 /** `export_s3d_package` (see the command description). */

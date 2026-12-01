@@ -180,13 +180,12 @@ export const deleteRandomVariable = defineCommand({
         [params.name, user.name],
       );
     const variables = Object.fromEntries(Object.entries(model.variables).filter(([name]) => name !== params.name));
-    const correlation = model.correlation;
+    const { correlation, ...rest } = model;
     const keep = correlation === undefined ? [] : correlation.names.map((name, i) => (name === params.name ? -1 : i)).filter((i) => i >= 0);
     const next = withReliability(doc, {
+      ...rest,
       variables,
       variableOrder: model.variableOrder.filter((name) => name !== params.name),
-      limitStates: model.limitStates,
-      limitStateOrder: model.limitStateOrder,
       ...(correlation !== undefined && keep.length > 1
         ? {
             correlation: {

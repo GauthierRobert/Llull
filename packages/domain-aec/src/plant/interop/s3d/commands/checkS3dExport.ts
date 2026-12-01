@@ -5,7 +5,7 @@ import { refuseS3d } from '../codes';
 import { getS3d } from '../model';
 import { profileHash, tablesHash } from '../profileMerge';
 import { ALL_S3D_RULES } from '../rules/catalog';
-import { countFindings, runRules, statusOf } from '../rules/engine';
+import { collectFindings, countFindings, sortedPage, statusOf } from '../rules/engine';
 import { S3D_ROUTES, type S3dFinding, type S3dLayer, type S3dRoute } from '../rules/types';
 import { routeCounts, routesPresent, ruleViewOf, scopeOfNode } from '../views/objects';
 
@@ -18,8 +18,15 @@ const CHECK_LAYERS = ['L0', 'L1', 'L2', 'L3'] as const;
 const byRoute = (
   findings: readonly S3dFinding[],
   routes: readonly S3dRoute[],
-): Record<string, { error: number; warning: number; info: number }> =>
-  Object.fromEntries(routes.map((route) => [route, countFindings(findings.filter((finding) => finding.routes.includes(route)))]));
+): Record<string, { error: number; warning: number; info: number }> => {
+  const counts = Object.fromEntries(routes.map((route) => [route, { error: 0, warning: 0, info: 0 }]));
+  for (const finding of findings)
+    for (const route of finding.routes) {
+      const count = counts[route];
+      if (count !== undefined) count[finding.severity] += 1;
+    }
+  return counts;
+};
 
 /**
  * @affects none (read-only query of the S3D slice, doc.building, doc.plant.*)
@@ -83,13 +90,12 @@ export const checkS3dExport = defineCommand({
     const ranRules = ALL_S3D_RULES.filter(
       (rule) => rule.routes.some((route) => routes.includes(route)) && (rule.layer === 'meta' || layers.includes(rule.layer)),
     );
-    const all = runRules(ALL_S3D_RULES, ruleViewOf(doc, routes, scope), { layers: [...layers, 'meta'] });
+    const all = collectFindings(ALL_S3D_RULES, ruleViewOf(doc, routes, scope), { layers: [...layers, 'meta'] });
     const status = statusOf(all);
     const total = countFindings(all);
     const listed = all.filter((finding) => SEVERITY_RANK[finding.severity] >= SEVERITY_RANK[params.minSeverity ?? 'info']);
-    const offset = params.offset ?? FIRST_PAGE_OFFSET;
-    const page = listed.slice(offset, offset + (params.limit ?? DEFAULT_LIMIT));
-    const first = all[0];
+    const page = sortedPage(listed, params.offset ?? FIRST_PAGE_OFFSET, params.limit ?? DEFAULT_LIMIT);
+    const first = sortedPage(all, 0, 1)[0];
     return report(
       doc,
       `${NAME}: ${status} - ${total.error} error, ${total.warning} warning, ${total.info} info over ${routes.join(', ')} (${ranRules.length} rules)${first === undefined ? '' : `; first: ${first.ruleId} ${first.code}`}.`,

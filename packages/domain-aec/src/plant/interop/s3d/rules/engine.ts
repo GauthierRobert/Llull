@@ -5,6 +5,7 @@
  */
 
 import { minOf } from '@lib/arrayExtrema';
+import { appendAll } from '@lib/appendAll';
 import { naturalCompare } from '../../../data/naturalSort';
 import type { S3dSeverity } from '../model';
 import { S3D_ROUTES, type S3dFinding, type S3dLayer, type S3dRoute, type S3dRule, type S3dRuleView } from './types';
@@ -32,22 +33,61 @@ const routeRank = (routes: readonly S3dRoute[]): number => minOf(routes.map((rou
 
 const ordinal = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
-export function compareFindings(a: S3dFinding, b: S3dFinding): number {
-  return (
-    SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity] ||
-    routeRank(a.routes) - routeRank(b.routes) ||
-    ordinal(a.ruleId, b.ruleId) ||
-    naturalCompare(a.ids[0] ?? '', b.ids[0] ?? '') ||
-    ordinal(a.paths[0] ?? '', b.paths[0] ?? '')
-  );
+/** One group of findings that share severity, first route and rule id, sorted by natural first id, then first path, when a page needs it. */
+function sortGroup(group: readonly S3dFinding[]): S3dFinding[] {
+  const idAt = new Map([...new Set(group.map((finding) => finding.ids[0] ?? ''))].sort(naturalCompare).map((id, index) => [id, index]));
+  const keyed = group.map((finding) => ({ finding, id: idAt.get(finding.ids[0] ?? '') ?? 0, path: finding.paths[0] ?? '' }));
+  keyed.sort((a, b) => a.id - b.id || ordinal(a.path, b.path));
+  return keyed.map((entry) => entry.finding);
 }
+
+/**
+ * Findings `offset .. offset + limit` in the order severity, first route, rule id, natural order of the first id, then first path. The findings are
+ * grouped by the first three keys (cheap), and only the groups that overlap the page are sorted by id: a one-page check of a large model never sorts
+ * every finding.
+ */
+export function sortedPage(findings: readonly S3dFinding[], offset: number, limit: number): S3dFinding[] {
+  const groups = new Map<string, S3dFinding[]>();
+  const keyOf = new Map<string, readonly [number, number, string]>();
+  for (const finding of findings) {
+    const severity = SEVERITY_ORDER[finding.severity];
+    const route = routeRank(finding.routes);
+    const key = `${severity}|${route}|${finding.ruleId}`;
+    const group = groups.get(key);
+    if (group === undefined) {
+      groups.set(key, [finding]);
+      keyOf.set(key, [severity, route, finding.ruleId]);
+    } else group.push(finding);
+  }
+  const ordered = [...keyOf].sort(([, a], [, b]) => a[0] - b[0] || a[1] - b[1] || ordinal(a[2], b[2]));
+  const page: S3dFinding[] = [];
+  let start = 0;
+  for (const [key] of ordered) {
+    const group = groups.get(key) ?? [];
+    const end = start + group.length;
+    if (end > offset && start < offset + limit) {
+      const sorted = sortGroup(group);
+      appendAll(page, sorted.slice(Math.max(0, offset - start), Math.min(group.length, offset + limit - start)));
+    }
+    start = end;
+    if (start >= offset + limit) break;
+  }
+  return page;
+}
+
+/** Every finding in `sortedPage` order. */
+export const sortFindings = (findings: readonly S3dFinding[]): S3dFinding[] => sortedPage(findings, 0, findings.length);
 
 export interface RunOptions {
   readonly layers?: readonly S3dLayer[] | undefined;
 }
 
 /** Findings of every rule whose routes meet `view.routes` and whose layer is in `layers` (default all), overrides applied, sorted. */
-export function runRules(rules: readonly S3dRule[], view: S3dRuleView, options: RunOptions = {}): S3dFinding[] {
+export const runRules = (rules: readonly S3dRule[], view: S3dRuleView, options: RunOptions = {}): S3dFinding[] =>
+  sortFindings(collectFindings(rules, view, options));
+
+/** The findings of `runRules` in rule order, unsorted (a caller that lists one page sorts it with `sortedPage`). */
+export function collectFindings(rules: readonly S3dRule[], view: S3dRuleView, options: RunOptions = {}): S3dFinding[] {
   const overrides = view.s3d?.profile.severity ?? {};
   const selected = rules.filter(
     (rule) =>
@@ -72,7 +112,7 @@ export function runRules(rules: readonly S3dRule[], view: S3dRuleView, options: 
         ...(hit.sourceCode === undefined ? {} : { sourceCode: hit.sourceCode }),
       });
   }
-  return findings.concat(overrideFindings(selected, view)).sort(compareFindings);
+  return findings.concat(overrideFindings(selected, view));
 }
 
 /** S3D-GEN-15: one info per applied profile override among the rules that ran. */
@@ -95,11 +135,11 @@ function overrideFindings(rules: readonly S3dRule[], view: S3dRuleView): S3dFind
     }));
 }
 
-export const countFindings = (findings: readonly S3dFinding[]): S3dCounts => ({
-  error: findings.filter((finding) => finding.severity === 'error').length,
-  warning: findings.filter((finding) => finding.severity === 'warning').length,
-  info: findings.filter((finding) => finding.severity === 'info').length,
-});
+export function countFindings(findings: readonly S3dFinding[]): S3dCounts {
+  const counts = { error: 0, warning: 0, info: 0 };
+  for (const finding of findings) counts[finding.severity] += 1;
+  return counts;
+}
 
 export const statusOf = (findings: readonly S3dFinding[]): S3dStatus =>
   findings.some((finding) => finding.severity === 'error')

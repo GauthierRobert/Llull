@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { execute } from '@core/commands/registry';
 import { createEmptyDocument } from '@core/model/types';
 import { code, data, modelDoc, normal, type Json } from './support';
+import { boxDoc } from './responses.support';
 
 const NORMAL = { kind: 'normal', mean: 40, sd: 0.1 };
 const define = (doc: Parameters<typeof execute>[0], params: Json): ReturnType<typeof execute> =>
@@ -27,6 +28,21 @@ describe('delete_random_variable and bound parameters (R1)', () => {
     const withParameter = execute(createEmptyDocument(), 'set_parameter', { name: 'w', expression: '40' }).document;
     const doc = define(withParameter, { name: 'width', binding: { kind: 'parameter', parameter: 'w' } }).document;
     expect(execute(doc, 'delete_random_variable', { name: 'width' }).affected).toHaveLength(1);
+  });
+
+  it('keeps the responses and the rest of the model when it deletes an unrelated variable', () => {
+    const { doc: box, boxId } = boxDoc();
+    const response = execute(box, 'define_response', {
+      name: 'mass',
+      unit: 'g',
+      query: { command: 'mass_properties', params: { entityId: boxId }, pointer: '/data/mass' },
+    }).document;
+    const doc = define(define(response, { name: 'a' }).document, { name: 'b' }).document;
+    const deleted = execute(doc, 'delete_random_variable', { name: 'a' });
+    expect(deleted.affected).toHaveLength(1);
+    expect(deleted.document.probabilistic?.variableOrder).toEqual(['b']);
+    expect(deleted.document.probabilistic?.responseOrder).toEqual(['mass']);
+    expect(deleted.document.probabilistic?.responses).toEqual(doc.probabilistic?.responses);
   });
 });
 

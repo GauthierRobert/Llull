@@ -67,6 +67,22 @@ describe('describe_probabilistic_model', () => {
       'probabilistic.acceptanceLedger is malformed',
     ]);
   });
+
+  it('its slice validation rejects a repeated name in an order list (a long repeated order would size FORM / SORM by its length)', () => {
+    const slice = rMinusS().probabilistic as unknown as Record<string, unknown>;
+    const order = slice['variableOrder'] as string[];
+    expect(reliabilityErrors({ probabilistic: slice })).toEqual([]);
+    expect(
+      reliabilityErrors({ probabilistic: { ...slice, variableOrder: [...order, ...Array<string>(1500).fill(order[0] ?? '')] } }),
+    ).toEqual(['probabilistic.variableOrder repeats a name']);
+    const limitStates = slice['limitStateOrder'] as string[];
+    expect(reliabilityErrors({ probabilistic: { ...slice, limitStateOrder: [...limitStates, ...limitStates] } })).toEqual([
+      'probabilistic.limitStateOrder repeats a name',
+    ]);
+    expect(reliabilityErrors({ probabilistic: { ...slice, responses: {}, responseOrder: ['a', 'a'] } })).toContain(
+      'probabilistic.responseOrder repeats a name',
+    );
+  });
 });
 
 describe('check_probabilistic', () => {

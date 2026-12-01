@@ -31,7 +31,7 @@ export interface IfcFacts {
   readonly lengthUnits: number;
   /** GlobalIds of the rooted entities, in file order. */
   readonly guids: readonly string[];
-  /** Products with a placement (spatial elements and ports excluded). */
+  /** Products with a placement (spatial elements and ports excluded): rooted IFC4 entities and foreign ones; resources are never read for it. */
   readonly products: readonly IfcProductFact[];
   readonly proxies: readonly IfcProductFact[];
   readonly mapConversions: number;
@@ -144,10 +144,10 @@ function productFact(file: StepFile, entity: StepEntity, styled: ReadonlySet<num
   };
 }
 
-function joinedProperties(file: StepFile): string[] {
+function joinedProperties(file: StepFile, propertySets: readonly StepEntity[]): string[] {
   const names: string[] = [];
-  for (const set of file.entities.values()) {
-    if (set.type !== 'IFCPROPERTYSET' || !stepString(set.args[2]).startsWith('Pset_llull')) continue;
+  for (const set of propertySets) {
+    if (!stepString(set.args[2]).startsWith('Pset_llull')) continue;
     for (const id of refsOf(set.args[4])) {
       const property = file.entities.get(id);
       const value = property?.args[2];
@@ -158,12 +158,49 @@ function joinedProperties(file: StepFile): string[] {
   return names;
 }
 
-function lengthUnits(file: StepFile): number {
-  const assignment = [...file.entities.values()].find((entity) => entity.type === 'IFCUNITASSIGNMENT');
+function lengthUnits(file: StepFile, assignment: StepEntity | undefined): number {
   return refsOf(assignment?.args[0]).filter((id) => {
     const unit = file.entities.get(id);
     return unit !== undefined && /^IFC(SI|CONVERSIONBASED)UNIT$/.test(unit.type) && unit.args[1] === '.LENGTHUNIT.';
   }).length;
+}
+
+/** The entities the facts read, gathered in one pass in file order (resources are only touched through references). */
+interface Gathered {
+  readonly styled: Set<number>;
+  readonly foreign: Record<string, number>;
+  readonly candidates: StepEntity[];
+  readonly guids: string[];
+  readonly propertySets: StepEntity[];
+  readonly firsts: Map<string, StepEntity>;
+  mapConversions: number;
+}
+
+const FIRST_OF = new Set(['IFCSITE', 'IFCBUILDING', 'IFCUNITASSIGNMENT']);
+
+function gather(file: StepFile): Gathered {
+  const gathered: Gathered = {
+    styled: new Set(),
+    foreign: {},
+    candidates: [],
+    guids: [],
+    propertySets: [],
+    firsts: new Map(),
+    mapConversions: 0,
+  };
+  for (const entity of file.entities.values()) {
+    const type = entity.type;
+    const known = IFC4_ENTITIES.has(type);
+    const rooted = IFC4_ROOTED.has(type);
+    if (!known) gathered.foreign[type] = (gathered.foreign[type] ?? 0) + 1;
+    if (rooted) gathered.guids.push(stepString(entity.args[0]));
+    if ((rooted || !known) && !NOT_PRODUCT.has(type)) gathered.candidates.push(entity);
+    if (type === 'IFCSTYLEDITEM') for (const ref of refsOf(entity.args[0])) gathered.styled.add(ref);
+    else if (type === 'IFCPROPERTYSET') gathered.propertySets.push(entity);
+    else if (type === 'IFCMAPCONVERSION') gathered.mapConversions += 1;
+    else if (FIRST_OF.has(type) && !gathered.firsts.has(type)) gathered.firsts.set(type, entity);
+  }
+  return gathered;
 }
 
 /** The facts of one IFC text. */
@@ -171,24 +208,21 @@ export const ifcFacts = (text: string): IfcFacts => ifcFactsOf(readStep(text));
 
 /** The facts of an IFC file already read. */
 export function ifcFactsOf(file: StepFile): IfcFacts {
-  const entities = [...file.entities.values()];
-  const styled = new Set(entities.filter((entity) => entity.type === 'IFCSTYLEDITEM').flatMap((entity) => refsOf(entity.args[0])));
-  const foreign: Record<string, number> = {};
-  for (const entity of entities) if (!IFC4_ENTITIES.has(entity.type)) foreign[entity.type] = (foreign[entity.type] ?? 0) + 1;
-  const products = entities
-    .filter((entity) => !NOT_PRODUCT.has(entity.type) && entityAt(file, entity.args[5])?.type === 'IFCLOCALPLACEMENT')
-    .map((entity) => productFact(file, entity, styled));
-  const nameOf = (type: string): string => stepString(entities.find((entity) => entity.type === type)?.args[2]);
+  const gathered = gather(file);
+  const products = gathered.candidates
+    .filter((entity) => entityAt(file, entity.args[5])?.type === 'IFCLOCALPLACEMENT')
+    .map((entity) => productFact(file, entity, gathered.styled));
+  const nameOf = (type: string): string => stepString(gathered.firsts.get(type)?.args[2]);
   return {
     schema: file.schema,
     errors: file.errors,
-    foreign,
-    lengthUnits: lengthUnits(file),
-    guids: entities.filter((entity) => IFC4_ROOTED.has(entity.type)).map((entity) => stepString(entity.args[0])),
+    foreign: gathered.foreign,
+    lengthUnits: lengthUnits(file, gathered.firsts.get('IFCUNITASSIGNMENT')),
+    guids: gathered.guids,
     products,
     proxies: products.filter((product) => product.type === 'IFCBUILDINGELEMENTPROXY'),
-    mapConversions: entities.filter((entity) => entity.type === 'IFCMAPCONVERSION').length,
-    joinedProperties: joinedProperties(file),
+    mapConversions: gathered.mapConversions,
+    joinedProperties: joinedProperties(file, gathered.propertySets),
     names: { site: nameOf('IFCSITE'), building: nameOf('IFCBUILDING') },
   };
 }

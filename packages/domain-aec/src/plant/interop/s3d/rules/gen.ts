@@ -1,7 +1,7 @@
 /** S3D-GEN-nn rules (plant 11 S3D, TECHNICAL_SPEC §6): profile, units, coordinates, names, export control, mapping use, self-check results. */
 
-import { DOCUMENT_UNITS } from '@core/model/types';
-import { exportGate } from '@core/model/exportGate';
+import { DOCUMENT_UNITS, type CadDocument } from '@core/model/types';
+import { exportGate, type ExportGate } from '@core/model/exportGate';
 import { maxOf } from '@lib/arrayExtrema';
 import { isRecord } from '@lib/isRecord';
 import { TABLE_COLUMNS, type MappingTableKind } from '../model';
@@ -20,6 +20,15 @@ const writtenHits = (view: S3dRuleView, bad: (file: WrittenFile) => string | nul
     const message = bad(file);
     return message === null ? [] : [{ ids: [file.name], paths: [file.name], message }];
   });
+
+const dataGates = new WeakMap<CadDocument, ExportGate>();
+
+/** The export-control gate of a document for a data export (S3D-GEN-09), once per document: it scans every entity. */
+function dataGateOf(doc: CadDocument): ExportGate {
+  const gate = dataGates.get(doc) ?? exportGate(doc, 'data');
+  dataGates.set(doc, gate);
+  return gate;
+}
 
 function coordinateHits(view: S3dRuleView): S3dHit[] {
   const profile = view.s3d?.profile;
@@ -291,7 +300,7 @@ export const GEN_RULES: readonly S3dRule[] = [
     grade: 'L',
     fixHint: 'hand over to a human (export-control officer); confirm with confirmExportControlled',
     check: (view) => {
-      const gate = view.exportControlConfirmed === true ? { controlled: false as const } : exportGate(view.doc, 'data');
+      const gate = view.exportControlConfirmed === true ? { controlled: false as const } : dataGateOf(view.doc);
       return gate.controlled
         ? [
             {

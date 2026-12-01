@@ -86,12 +86,37 @@ const GEOMETRY: Readonly<Record<string, readonly [number, number, boolean, boole
   CAP: [1, 1, false, false],
 };
 
-const KEY_OF = (component: NetworkComponent): string =>
-  [
-    component.type,
-    ...component.ends.map((end) => end.xyz.map((value) => value.toFixed(1)).join(' ')),
-    component.centre?.map((value) => value.toFixed(1)).join(' ') ?? '',
-  ].join('|');
+const pointKey = (xyz: readonly number[]): string => xyz.map((value) => value.toFixed(1)).join(' ');
+
+/** `type|end 1|end 2|...|centre` with coordinates to 0.1 mm ('' when there is no centre). */
+const KEY_OF = (component: NetworkComponent): string => {
+  let key = component.type;
+  for (const end of component.ends) key += `|${pointKey(end.xyz)}`;
+  return `${key}|${component.centre === undefined ? '' : pointKey(component.centre)}`;
+};
+
+const degenerate = new WeakMap<PcfLineView, { readonly zero: readonly string[]; readonly duplicate: readonly string[] }>();
+
+/** S3D-PIP-11 of a line, once per line view (views are per document): zero-length pipes, and components that repeat an earlier one's type and points. */
+function degenerateOf(line: PcfLineView): { readonly zero: readonly string[]; readonly duplicate: readonly string[] } {
+  const known = degenerate.get(line);
+  if (known !== undefined) return known;
+  const zero = line.components.filter((component) => {
+    const [start, end] = component.ends;
+    return component.type === 'PIPE' && start !== undefined && end !== undefined && distance3(start.xyz, end.xyz) < 0.05;
+  });
+  const seen = new Set<string>();
+  const duplicate = line.components.filter((component) => {
+    if (component.ends.length === 0 && component.centre === undefined) return false;
+    const key = KEY_OF(component);
+    const again = seen.has(key);
+    seen.add(key);
+    return again;
+  });
+  const result = { zero: zero.map((component) => component.id), duplicate: duplicate.map((component) => component.id) };
+  degenerate.set(line, result);
+  return result;
+}
 
 export const PIP_RULES: readonly S3dRule[] = [
   rule({
@@ -299,30 +324,8 @@ export const PIP_RULES: readonly S3dRule[] = [
     grade: 'L',
     fixHint: 'remove the zero-length pipe or the duplicated component',
     check: perLine((line) => {
-      const zero = line.components.filter((component) => {
-        const [start, end] = component.ends;
-        return component.type === 'PIPE' && start !== undefined && end !== undefined && distance3(start.xyz, end.xyz) < 0.05;
-      });
-      const seen = new Set<string>();
-      const duplicate = line.components.filter((component) => {
-        if (component.ends.length === 0 && component.centre === undefined) return false;
-        const key = KEY_OF(component);
-        const again = seen.has(key);
-        seen.add(key);
-        return again;
-      });
-      return [
-        ...listed(
-          'are zero-length pipes',
-          line,
-          zero.map((component) => component.id),
-        ),
-        ...listed(
-          'duplicate another component',
-          line,
-          duplicate.map((component) => component.id),
-        ),
-      ];
+      const { zero, duplicate } = degenerateOf(line);
+      return [...listed('are zero-length pipes', line, zero), ...listed('duplicate another component', line, duplicate)];
     }),
   }),
   rule({

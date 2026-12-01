@@ -149,5 +149,9 @@ export function reliabilityErrors(raw: Record<string, unknown>): string[] {
     errors.push('probabilistic.variableOrder names an unknown variable');
   if (limitStateOrder.some((n) => !isString(n) || !Object.hasOwn(limitStates, n)))
     errors.push('probabilistic.limitStateOrder names an unknown limit state');
+  for (const key of ['variableOrder', 'limitStateOrder', 'responseOrder'] as const) {
+    const order = slice[key];
+    if (Array.isArray(order) && new Set(order).size !== order.length) errors.push(`probabilistic.${key} repeats a name`);
+  }
   return [...errors, ...responseErrors(slice), ...acceptanceErrors(slice), ...correlationErrors(slice['correlation'], variables)];
 }

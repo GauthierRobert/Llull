@@ -130,6 +130,14 @@ export const BUDGETS = {
     null,
     'apply_design of a design that needs more than the run budget (10,000,000 steps): refused DESIGN_EVAL_LIMIT',
   ),
+  // Above the 1 s `responsive` ceiling: the 2 s of spec 11 §9 (owner spec), recorded as an exception in PERF1 §3.
+  'plant.s3d.check_cold': budget(
+    'responsive',
+    2000,
+    2300,
+    'first check_s3d_export (all routes, L0-L3) of a 20 000-object plant just loaded: 5 000 members, 15 000 pipes in 2 000 lines',
+  ),
+  'plant.s3d.check': budget('responsive', 400, 400, 'check_s3d_export again on that document, same process'),
 } as const satisfies Record<string, Budget>;
 
 export type BudgetId = keyof typeof BUDGETS;
