@@ -10,6 +10,7 @@ import { crossCheckItems, referenceBudgetItem } from '@dynamics/sim/truth/crossC
 import type { RunData } from '@dynamics/sim/runData';
 import { runSteps } from '../drives/fixtures';
 import { servoSizingDoc } from '../drives/sizingFixtures';
+import { quadDrone } from '../flight/flightFixture';
 import { ANDREWS, ANDREWS_JOINTS } from './andrewsModel';
 import { andrewsDocument } from './andrewsDocument';
 
@@ -142,5 +143,17 @@ describe('DRV_ENGINE_CROSSCHECK thresholds', () => {
         ?.status,
     ).toBe('not_run');
     expect(crossCheckItems(base, 'free body')[0]).toMatchObject({ status: 'not_run' });
+  });
+});
+
+describe('the cross-check on a free body (flight)', () => {
+  it('a quad with rotors in free flight is cross-checked against the reference engine (final position of the free body), not refused', () => {
+    const doc = quadDrone();
+    const truth = truthOf(doc, { duration: 0.5, timestep: 5e-4, engines: ['reference'], level: 'quick' });
+    const item = crossCheck(truth);
+    expect(item.status).toBe('pass');
+    expect(item.values['worstDifference'] ?? 1).toBeLessThan(1e-9);
+    expect(item.ids).toEqual(['frame']);
+    expect(item.values['jointsCompared']).toBeGreaterThanOrEqual(1);
   });
 });

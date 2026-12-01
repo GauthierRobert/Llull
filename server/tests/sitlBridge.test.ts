@@ -13,6 +13,7 @@ import { parseArgv } from '../src/cli/argv';
 import { SitlUsageError, sitlCli } from '../src/cli/sitl';
 import { execute } from '@core/commands/registry';
 import { createMujocoPhysics } from '@physics-mujoco/mujocoPhysics';
+import { createReferencePhysics } from '@physics-reference/referencePhysics';
 import { airframe, quadDrone } from '../../tests/unit/flight/flightFixture';
 
 function exchange(client: dgram.Socket, port: number, packet: Uint8Array): Promise<string> {
@@ -74,6 +75,27 @@ describe('startSitlBridge with the engine integrator', () => {
     const wirePwm = pwm.map(Math.round); // the servo packet carries whole microseconds
     let expected = local.advance(0.0025, wirePwm);
     for (let i = 1; i < 20; i++) expected = local.advance(0.0025, wirePwm);
+    expect(Math.abs((reply.position[2] ?? 1) - (expected.position[2] ?? 0))).toBeLessThan(1e-9);
+    expect(reply.imu.accel_body[2]).toBeCloseTo(-9.80665, 1);
+    expect(await bridge.done).toMatchObject({ frames: 20, stoppedBy: 'max-frames' });
+    session.dispose();
+  });
+
+  it('answers ArduPilot frames from a stepped reference-engine session (the free body), like the local RK4 at hover', async () => {
+    const vehicle = compileSitlVehicle(quadDrone(), { maxRpm: 8000 }, null);
+    if ('error' in vehicle) throw new Error(vehicle.error);
+    const session = createSitlSession(vehicle, { groundAltitudeM: null, integrator: 'engine', engine: createReferencePhysics() });
+    const bridge = await startSitlBridge(session, { port: 0, maxFrames: 20, startTimeoutMs: 5000 });
+    const client = dgram.createSocket('udp4');
+    const pwm = (hoverPwm(vehicle) ?? []).map(Math.round);
+    let last = '';
+    for (let i = 0; i < 20; i++) last = await exchange(client, bridge.port, encodeServoPacket({ frameRate: 400, frameCount: i, pwm }));
+    client.close();
+    const reply = JSON.parse(last) as { timestamp: number; position: number[]; imu: { accel_body: number[] } };
+    const local = createSitlSession(vehicle, { groundAltitudeM: null });
+    let expected = local.advance(0.0025, pwm);
+    for (let i = 1; i < 20; i++) expected = local.advance(0.0025, pwm);
+    expect(reply.timestamp).toBeCloseTo(0.05, 9);
     expect(Math.abs((reply.position[2] ?? 1) - (expected.position[2] ?? 0))).toBeLessThan(1e-9);
     expect(reply.imu.accel_body[2]).toBeCloseTo(-9.80665, 1);
     expect(await bridge.done).toMatchObject({ frames: 20, stoppedBy: 'max-frames' });

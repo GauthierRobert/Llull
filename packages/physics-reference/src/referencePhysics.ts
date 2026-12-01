@@ -6,7 +6,8 @@
  * force laws (`loads`, evaluated continuously), speed servos (with gain scheduling), actuator blocks (held over each physics step), rigid
  * transmission couplings (q_b = ratio · q_a as hard rows; with backlash two one-sided gap-edge rows; a lossy one also a friction level on its input from the transmitted force), end stops (unilateral rows, MuJoCo's direct soft-limit law, events located by
  * bisection), constant dry joint friction (stick / slip, events located by bisection), loop forces and tree-joint reactions with their peaks.
- * Refused (ReferenceRefusal): free bodies, load-dependent friction levels.
+ * Free 6-DOF root bodies (`freeBody.ts`): world linear + body angular velocity as MuJoCo, orientation chart re-centred after every accepted step.
+ * Refused (ReferenceRefusal): a free body under another body, loops through a free body, load-dependent friction levels.
  */
 
 import { elementAt } from '@lib/elementAt';
@@ -35,6 +36,7 @@ import {
   springStates,
   stateOf,
 } from './dynamics';
+import { recentreFreeBodies } from './freeBody';
 import { MAX_SUBSTEPS, type RunBudget, integrate } from './dormandPrince';
 import { type Kin, kinematics } from './kinematics';
 import { type V3, ZERO3, at, add3, dot3, matMul, matVec, quaternionOf, transpose3 } from './linalg';
@@ -153,8 +155,8 @@ function* runReference(
 
   const trace: SimulationTrace = {
     times: [],
-    jointPosition: Object.fromEntries(tree.coordinates.map((c) => [c.jointId, [] as number[]])),
-    jointVelocity: Object.fromEntries(tree.coordinates.map((c) => [c.jointId, [] as number[]])),
+    jointPosition: Object.fromEntries(tree.coordinates.filter((c) => !c.virtual).map((c) => [c.jointId, [] as number[]])),
+    jointVelocity: Object.fromEntries(tree.coordinates.filter((c) => !c.virtual).map((c) => [c.jointId, [] as number[]])),
     bodyPosition: Object.fromEntries(tree.bodies.map((b) => [b.id, [] as V3[]])),
     bodyOrientation: Object.fromEntries(tree.bodies.map((b) => [b.id, [] as [number, number, number, number][]])),
     servoForce: Object.fromEntries(model.servos.map((s) => [s.id, [] as number[]])),
@@ -360,6 +362,7 @@ function* runReference(
             }
           : {}),
         afterStep: (next, t) => {
+          recentreFreeBodies(tree, next);
           if (bilateralRows(env) === 0 && !hasContacts) return;
           const position = next.slice(0, n);
           const velocity = next.slice(n);

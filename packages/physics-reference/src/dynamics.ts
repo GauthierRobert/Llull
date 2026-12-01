@@ -108,8 +108,8 @@ export function stateOf(env: Environment, time: number, q: ArrayLike<number>, qd
   }
   return {
     time,
-    jointPosition: Object.fromEntries(tree.coordinates.map((c, i) => [c.jointId, at(q, i)])),
-    jointVelocity: Object.fromEntries(tree.coordinates.map((c, i) => [c.jointId, at(qd, i)])),
+    jointPosition: Object.fromEntries(tree.coordinates.flatMap((c, i) => (c.virtual ? [] : [[c.jointId, at(q, i)]]))),
+    jointVelocity: Object.fromEntries(tree.coordinates.flatMap((c, i) => (c.virtual ? [] : [[c.jointId, at(qd, i)]]))),
     ...(env.bodyStateIndices.length > 0 ? { bodies } : {}),
   };
 }

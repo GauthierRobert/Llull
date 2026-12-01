@@ -2,6 +2,7 @@
 
 import type { CheckThreshold } from '@core/model/checkResult';
 import { type ReviewItem, reviewItem } from '@core/model/reviewEnvelope';
+import { hypotOf } from '@lib/hypotOf';
 import type { RunData } from '../runData';
 
 /** rad (or m): joint series of an open chain agree to this between two engines (VC-DRV-31; the base step's own error is part of the difference). */
@@ -27,7 +28,7 @@ export function referenceBudgetItem(base: RunData): ReviewItem | null {
 const fix =
   "Re-run with a smaller timestep (the difference includes MuJoCo's step error), check the model for features one engine treats differently, or rely on the stored measurements.";
 
-/** Largest absolute difference of the joint position series of two runs on the same sample grid, with where it was. */
+/** Largest absolute difference of the joint position series of two runs on the same sample grid, and of the final position of every free body (document units), with where it was. */
 function worstDifference(base: RunData, other: RunData): { value: number; joint: string; timeS: number; compared: number } | null {
   const a = base.series;
   const b = other.series;
@@ -42,6 +43,14 @@ function worstDifference(base: RunData, other: RunData): { value: number; joint:
       if (!(difference <= worst.value) && !Number.isNaN(worst.value))
         worst = { ...worst, value: difference, joint, timeS: a.times[k] ?? 0 };
     });
+  }
+  for (const [id, body] of Object.entries(base.freeBodies ?? {})) {
+    const counterpart = other.freeBodies?.[id];
+    if (counterpart === undefined) return null;
+    const difference = hypotOf(body.finalPosition.map((value, k) => value - (counterpart.finalPosition[k] ?? Number.NaN)));
+    worst = { ...worst, compared: worst.compared + 1 };
+    if (!(difference <= worst.value) && !Number.isNaN(worst.value))
+      worst = { ...worst, value: difference, joint: id, timeS: a.times[a.times.length - 1] ?? 0 };
   }
   return worst.compared === 0 ? null : worst;
 }
