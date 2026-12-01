@@ -79,24 +79,71 @@ fn a_symmetric_cantilever_gives_a_symmetric_field_near_the_unconstrained_optimum
 
 #[test]
 fn orbits_are_pairs_quads_and_octets() {
-    let base = TetMesh::structured([2, 2, 2], [1.0; 3]);
-    let one = base.mirrored(2, 2.0);
-    let two = one.mirrored(1, 2.0);
-    let three = two.mirrored(0, 2.0);
-    for (mesh, wanted, size) in
-        [(&one, vec![Plane::Xy], 2), (&two, vec![Plane::Xy, Plane::Xz], 4), (&three, vec![Plane::Xy, Plane::Xz, Plane::Yz], 8)]
-    {
-        let problem = clamped_problem(mesh, [0.0, -1.0, 0.0], 0.4);
-        let disc = MeshDiscretization::new(&problem, 1.5, Vec::new(), 1e-10, 1000).unwrap().with_manufacturing(&planes(&wanted)).unwrap();
-        let groups = disc.design_groups().unwrap();
-        // the elements on a plane make smaller orbits; the generic ones fill the full size and the orbit order is by smallest member
-        assert!(groups.members().iter().all(|g| g.len() == size));
-        assert_eq!(groups.grouped_elements(), mesh.elements());
-        assert!(groups.members().windows(2).all(|w| w[0][0] < w[1][0]));
-        assert!(groups.members().iter().all(|g| g.windows(2).all(|w| w[0] < w[1])));
-        let again = MeshDiscretization::new(&problem, 1.5, Vec::new(), 1e-10, 1000).unwrap().with_manufacturing(&planes(&wanted)).unwrap();
-        assert_eq!(again.design_groups(), disc.design_groups(), "deterministic");
+    for c3d10 in [false, true] {
+        let mirrored = |planes: usize| {
+            let mut mesh = TetMesh::structured([2, 2, 2], [1.0; 3]);
+            for (axis, _) in [2usize, 1, 0].iter().enumerate().take(planes) {
+                mesh = mesh.mirrored([2usize, 1, 0][axis], 2.0);
+            }
+            if c3d10 {
+                mesh.into_c3d10()
+            } else {
+                mesh
+            }
+        };
+        for (count, wanted, size) in
+            [(1, vec![Plane::Xy], 2), (2, vec![Plane::Xy, Plane::Xz], 4), (3, vec![Plane::Xy, Plane::Xz, Plane::Yz], 8)]
+        {
+            let mesh = mirrored(count);
+            let problem = clamped_problem(&mesh, [0.0, -1.0, 0.0], 0.4);
+            let disc =
+                MeshDiscretization::new(&problem, 1.5, Vec::new(), 1e-10, 1000).unwrap().with_manufacturing(&planes(&wanted)).unwrap();
+            let groups = disc.design_groups().unwrap();
+            // the generic elements fill the full orbit and the orbit order is by smallest member
+            assert!(groups.members().iter().all(|g| g.len() == size), "c3d10 {c3d10}");
+            assert_eq!(groups.grouped_elements(), mesh.elements());
+            assert!(groups.members().windows(2).all(|w| w[0][0] < w[1][0]));
+            assert!(groups.members().iter().all(|g| g.windows(2).all(|w| w[0] < w[1])));
+            let again =
+                MeshDiscretization::new(&problem, 1.5, Vec::new(), 1e-10, 1000).unwrap().with_manufacturing(&planes(&wanted)).unwrap();
+            assert_eq!(again.design_groups(), disc.design_groups(), "deterministic");
+        }
     }
+}
+
+/// A mirrored mesh whose element size grows 40-fold along x: the pairing of the large elements must not probe a cube of cells per element.
+#[test]
+fn pairing_a_graded_mesh_is_not_quadratic() {
+    let mut half = TetMesh::structured([30, 3, 1], [1.0; 3]);
+    for p in &mut half.nodes {
+        p[0] = 0.05 * p[0] + (p[0] / 30.0).powi(4) * 60.0;
+    }
+    let mesh = half.mirrored(2, 1.0);
+    let problem = clamped_problem(&mesh, [0.0, -1.0, 0.0], 0.4);
+    let started = std::time::Instant::now();
+    let disc = MeshDiscretization::new(&problem, 1.5, Vec::new(), 1e-10, 1000).unwrap().with_manufacturing(&planes(&[Plane::Xy])).unwrap();
+    let elapsed = started.elapsed().as_secs_f64();
+    assert_eq!(disc.design_groups().unwrap().count(), mesh.elements() / 2);
+    assert!(elapsed < 20.0, "{} elements took {elapsed:.1} s", mesh.elements());
+}
+
+#[test]
+fn a_resumed_symmetric_run_continues_bit_for_bit() {
+    let mesh = mirrored_z([4, 2, 1], 1.0);
+    let problem = clamped_problem(&mesh, [0.0, -1.0, 0.0], 0.4);
+    let settings =
+        json!({ "optimizer": "mma", "filter": { "kind": "density", "radius": 1.5 }, "projection": { "beta": 4, "betaEvery": 3 } });
+    support::checkpoint_equals_whole("sym-resume", &problem, json!({ "symmetry": ["XY"] }), settings.clone(), 8, 2);
+    let extruded = TetMesh::structured([5, 3, 3], [1.0; 3]);
+    let problem = clamped_problem(&extruded, [0.0, -1.0, 0.0], 0.4);
+    support::checkpoint_equals_whole(
+        "extrusion-resume",
+        &problem,
+        json!({}),
+        json!({ "extrusion": "z", "filter": settings["filter"], "optimizer": "mma", "projection": settings["projection"] }),
+        7,
+        1,
+    );
 }
 
 #[test]

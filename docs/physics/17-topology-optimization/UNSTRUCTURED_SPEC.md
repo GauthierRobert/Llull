@@ -66,16 +66,16 @@ zero-volume element (`NATIVE_JOB_INPUT` naming the element), element type not 4 
 
 ## 6. Error and check codes (additions to §7.1)
 
-| Code                            | Severity | When                                                                                                                     | Remediation                                                 |
-| ------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------- |
-| `TOP_MESH_MISSING`              | error    | mesh study on an analysis without a mesh / hash not in the store                                                         | `fea_mesh`, then create the study                           |
-| `TOP_MESH_UNSUPPORTED`          | error    | element types other than C3D4 / C3D10 in the design domain                                                               | mesh the domain with tets or use a voxel study              |
-| `TOP_MESH_STALE`                | error    | the study's mesh is not the analysis's current mesh                                                                      | `set_topology_settings` → re-create on the new mesh         |
-| `TOP_MESH_TOO_LARGE`            | error    | DOFs above the mesh cap (§7)                                                                                             | coarser mesh, voxel study                                   |
-| `TOP_MANUFACTURING_UNSUPPORTED` | removed  | was: symmetry / extrusion on a mesh study (U1); lifted in U5 (§15)                                                       | -                                                           |
-| `TOP_SYMMETRY_UNPAIRED`         | error    | a design element has no mirrored partner within 0.25 of its local edge, or its partner is not a design element (U5, §15) | re-mesh symmetrically, symmetric regions, or drop the plane |
-| `TOP_EXTRUSION_COLUMN_MIXED`    | error    | an extrusion column holds both keep-in and keep-out elements (U5, §15)                                                   | uniform regions along the axis, or drop the extrusion       |
-| `TOP_MESH_GRADED`               | warning  | max / min element volume > 1000 in the design domain (filter radius spans ≪ 1 element in the fine zone)                  | raise the radius or grade less                              |
+| Code                            | Severity | When                                                                                                                     | Remediation                                                                                               |
+| ------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------- |
+| `TOP_MESH_MISSING`              | error    | mesh study on an analysis without a mesh / hash not in the store                                                         | `fea_mesh`, then create the study                                                                         |
+| `TOP_MESH_UNSUPPORTED`          | error    | element types other than C3D4 / C3D10 in the design domain                                                               | mesh the domain with tets or use a voxel study                                                            |
+| `TOP_MESH_STALE`                | error    | the study's mesh is not the analysis's current mesh                                                                      | `set_topology_settings` → re-create on the new mesh                                                       |
+| `TOP_MESH_TOO_LARGE`            | error    | DOFs above the mesh cap (§7)                                                                                             | coarser mesh, voxel study                                                                                 |
+| `TOP_MANUFACTURING_UNSUPPORTED` | removed  | was: symmetry / extrusion on a mesh study (U1); lifted in U5 (§15)                                                       | -                                                                                                         |
+| `TOP_SYMMETRY_UNPAIRED`         | error    | a design element has no mirrored partner within 0.25 of its local edge, or its partner is not a design element (U5, §15) | voxel study (meshes are generally not symmetric), symmetric loads / supports / regions, or drop the plane |
+| `TOP_EXTRUSION_COLUMN_MIXED`    | error    | an extrusion column holds both keep-in and keep-out elements (U5, §15)                                                   | uniform regions along the axis, or drop the extrusion                                                     |
+| `TOP_MESH_GRADED`               | warning  | max / min element volume > 1000 in the design domain (filter radius spans ≪ 1 element in the fine zone)                  | raise the radius or grade less                                                                            |
 
 ## 7. Budgets (provisional until measured, the voxel rule)
 
@@ -357,7 +357,7 @@ Native (`solver/crates/llull-topopt`, `unstructured/{groups.rs, mod.rs, amg/hier
 (TECHNICAL_SPEC §15.5 builds extrusion into the solve, not symmetry). On a mesh study symmetry is **enforced in the solve**: mirrored elements are one design variable, so the field is symmetric to the
 last bit by construction and the optimiser cannot trade symmetry for compliance. `TOP_MANUFACTURING_UNSUPPORTED` is removed (codes, studies, job, tests); `studyRules` states the mesh wording.
 
-**Pairing (`groups::build_groups`).** Each plane (`XY` mirrors z, `XZ` y, `YZ` x; sorted, de-duplicated) passes through the centre of the node bounding box of the design-domain elements
+**Pairing (`groups::build_groups`).** Each plane (`XY` mirrors z, `XZ` y, `YZ` x; sorted, de-duplicated) passes through the centre of the node bounding box of the design-domain elements (the voxel path's `symmetrise` mirrors about the centre of its GRID, which is the same box only up to the voxel snapping; the mesh path uses the exact bounding-box centre)
 (design, keep-in, keep-out; fixed solid is outside, as the voxel grid is the domain's box). For every **design** element the centroid (mean of the four corner nodes, C3D10 mid-side nodes ignored) is mirrored
 and the element with the nearest centroid (ties: lowest index) is looked up in a uniform hash (cell = 0.25 × median edge) within `PAIR_TOLERANCE` = 0.25 × that element's **own** median corner edge. Elements on
 the plane pair with themselves. Orbits are the connected components of the pairings of all planes (union-find, root = smallest index): pairs / quads / octets for 1 / 2 / 3 planes, listed by smallest member,
@@ -366,7 +366,7 @@ members ascending, so everything is deterministic. Tested: 1 / 2 / 3 mirrored pl
 **Decision (the spec asked): refuse, never tolerate.** Any design element without a partner, whose partner is not a design element (keep-in, keep-out or fixed solid mirrored onto a design element: asymmetric
 regions), or that does not pair back one to one, refuses the job with **`TOP_SYMMETRY_UNPAIRED`** naming the plane, the count of each cause and three example element ids. There is no "tiny fraction" allowance:
 a symmetric design on an asymmetric mesh is not symmetric, and a threshold would make the result depend on how lucky the mesher was. A Kuhn (6 tets per cube, one diagonal) mesh is NOT mirror-symmetric (the mirror
-image uses the other diagonal): mirror one half of the model (`TetMesh::mirrored` in the tests does exactly that) or mesh with a symmetric algorithm. Cost: O(n) hash lookups.
+image uses the other diagonal): the tests build symmetric meshes by mirroring a half (`TetMesh::mirrored`), but **no llull command re-meshes symmetrically and llull's own meshes (Netgen, the structured tetrahedra) are generally not mirror-symmetric**, so on a real study this refusal is the usual outcome and the remediation is a voxel study (symmetry there mirrors the derived geometry) or dropping the plane. A second cause is asymmetric loads, supports or regions: `protectLoadSupport` (default true) turns the elements at loads and supports into keep-in, so a design element that mirrors onto one is refused ("not a design element"); symmetric loads / supports / regions, or `protectLoadSupport` false, avoid it. Cost: O(n) hash lookups; an element many times larger than the median (graded mesh) scans the occupied cells instead of a cube of probes.
 
 **Enforcement (the `Discretization::groups` seam).** `DesignGroups` (free members of each orbit / column, at least two) is one variable per group, as the voxel extrusion's `DesignSpace`: the loop keeps its
 full-length vectors, but (a) the optimiser variables are the groups' first members (`representatives`; MMA sees one variable per group), (b) after the filter chain `dc` and `dv` are replaced by their group
@@ -400,15 +400,15 @@ of a run builds the hierarchy; every later one calls `Hierarchy::refresh`: per l
 over the **stored aggregates, tentative and smoothed prolongators**, then the coarse Cholesky. Aggregation, the tentative QR, the Jacobi smoothing of `P` and the transposes are skipped. The V-cycle stays symmetric
 positive definite (fixed `P`, symmetric smoother, `A_c = PᵀAP`), so PCG is valid; the solution is the same to the PCG tolerance; results stay bit-identical for any thread count (test, 1 / 4 threads).
 
-**Checkpoint / resume is the price.** A hierarchy kept between analyses is a function of the designs since its build, not of the current design alone, so a run resumed from a checkpoint (`startDesign` +
-`startDisplacements` + `startState`) builds a fresh hierarchy where the uninterrupted run refreshed: the two agree to the solve tolerance (tested: design within 1e-5, compliance within 1e-7 relative) but are **no longer
-bit-identical**. `amgReuse: false` restores the VC-TOP-U06 bit-for-bit resume (and the Jacobi preconditioner always had it); a small mesh with no coarse level (under 500 DOFs) is unaffected. The TS side does not
-set the key: the study-level determinism claim is per input (the same job is the same bits), not across a checkpoint.
+**Checkpoint / resume stays bit for bit (VC-TOP-U06).** A refreshed hierarchy is a pure function of the matrix of its last full build and the current matrix. `state.json` therefore carries an
+`amg` key `{ buildScales, reference, stale, disabled }` (the element scales of the last full build, the per-load-case best rates, the flags; inline JSON, so the TS checkpoint store passes it through
+untouched). It is the state **before the run's final reporting analysis** (`MeshDiscretization` records it at the start of every analysis), because the uninterrupted run never performs that analysis.
+A resumed run builds the hierarchy at `buildScales`, then refreshes at the current scales, and so gets the bits the uninterrupted run got (tests: OC and MMA, C3D4 and C3D10, a chain of three checkpoints,
+symmetry + MMA + density filter, extrusion). `amgReuse: false` rebuilds every analysis and writes no `amg` key; a malformed `amg` key (wrong length, non-finite) is `NATIVE_JOB_INPUT`.
 
-**Staleness test (named).** The prolongators were smoothed on an early matrix and go stale as the contrast develops. After each solve with a kept hierarchy: if its PCG iteration count exceeds
-`stale_factor` x the fewest iterations any solve of that load case needed since the last full build, the next analysis builds a new hierarchy (re-aggregates, re-smooths); a failed AMG solve also marks it stale, and
-a refresh that errors (non-finite entry, non-positive coarse pivot) falls back to a full build, then Jacobi as before. The minimum rather than the first count is the reference because the first solve of a run is cold
-(many iterations). In the measured loops the factor 2 never fired: the drift is gradual (below), so it is a guard against jumps (a design that backtracks, a mesh that is nearly disconnected), not a drift controller;
+**Staleness test (named).** The prolongators were smoothed on an early matrix and go stale as the contrast develops. After each solve with a kept hierarchy: if its convergence rate (PCG iterations per decade of residual reduction, `log10(r0 / r_end)`; a solve that gained under 1 decade is skipped: the warm start was already close) exceeds
+`stale_factor` x the best rate any solve of that load case had since the last full build, the next analysis builds a new hierarchy (re-aggregates, re-smooths); a failed AMG solve also marks it stale, and
+a refresh that errors (non-finite entry, non-positive coarse pivot) falls back to a full build, then Jacobi as before. Iterations per decade rather than raw counts, and the best rather than the first rate, because a warm start changes the work (the first solve of a run is cold). In the measured loops the factor 2 never fired: the drift is gradual (below), so it is a guard against jumps (a design that backtracks, a mesh that is nearly disconnected), not a drift controller;
 the unit tests force it with factor 0 (builds and refreshes alternate) and 1.25 fired once in an 80-iteration C3D4 run (1815 -> 1610 PCG iterations, rebuilt: 1485).
 
 **Measured** (release build, 4 cores, shared machine so wall times carry about +-15 %; OC, sensitivity filter r 1.5, 40 %, PCG 1e-10; "setup" = pattern + assembly + hierarchy / refresh; two samples each; compliance identical
@@ -428,13 +428,13 @@ meshes of a few thousand DOFs, where the setup is cheap, the net is neutral (wit
 ### 15.4 Codes, pins, files
 
 New codes: `TOP_SYMMETRY_UNPAIRED`, `TOP_EXTRUSION_COLUMN_MIXED` (native `TopError` codes, kept by `topCode` in `topologySolveCommon.ts`, remediation in `codes.ts`); removed: `TOP_MANUFACTURING_UNSUPPORTED`.
-Job: top-level `symmetry: ["XY" | "XZ" | "YZ"]` (mesh jobs only), `settings.extrusion` (`x|y|z`, was refused). `result.json` gains `manufacturing { symmetry, extrusion?, groups, groupedElements }`.
+Job: top-level `symmetry: ["XY" | "XZ" | "YZ"]` (mesh jobs only), `settings.extrusion` (`x|y|z`, was refused). `result.json` gains `manufacturing { symmetry, extrusion?, groups, groupedElements }` and `amg { builds, refreshes, refreshFailures }` (a refresh that errored and fell back to a build is counted).
 `TopologyMeshJob.manufacturing` (core model unchanged: the study's `manufacturing` already carried both keys and is part of `inputHash`). The study descriptions (tool snapshot), `studyRules` and the mesh `kind` text say
 that symmetry / extrusion are enforced.
 
 **Pins changed deliberately: none in the voxel goldens and none in the U1-U4 numeric fixtures** (the voxel goldens are bit-identical; a job without `symmetry` / `extrusion` has no groups, and every call goes through the old code path).
-Tests changed on purpose: the OC / MMA resume tests of `unstructured_job.rs` now set `amgReuse: false` for the bit-for-bit assertion (a C3D10 case with the kept hierarchy asserts the tolerance instead); `unsupported_requests_are_refused` (extrusion no longer refused; symmetry on a Kuhn mesh is `TOP_SYMMETRY_UNPAIRED`), the TS `meshStudy` / `meshJob` tests that expected `TOP_MANUFACTURING_UNSUPPORTED`,
-the tool snapshot (descriptions only). **AMG-default results moved within PCG tolerance** (kept hierarchy instead of a rebuilt one): no hash pinned them, only the resume equality above; the slow-tier U05 test and the benchmarks are re-run in the gate.
+Tests changed on purpose: the OC / MMA resume tests of `unstructured_job.rs` are extended (C3D10 and a chain of checkpoints, still byte equal with the default reuse); `unsupported_requests_are_refused` (extrusion no longer refused; symmetry on a Kuhn mesh is `TOP_SYMMETRY_UNPAIRED`), the TS `meshStudy` / `meshJob` tests that expected `TOP_MANUFACTURING_UNSUPPORTED`,
+the tool snapshot (descriptions only). **AMG-default results moved within PCG tolerance** (kept hierarchy instead of a rebuilt one): no hash pinned them; the slow-tier U05 test and the benchmarks are re-run in the gate.
 
 **Left.** The pairing tolerance and the cell size are not job keys; extrusion on a mesh that is not an extruded planar mesh is only approximate; symmetry planes are fixed through the domain box centre (no offset);
 an automatic symmetric re-mesh is not offered; f32 coarse levels; the VC-U08 Netgen check and closing U05 at 5 % are unchanged from §14.

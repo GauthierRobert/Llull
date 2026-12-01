@@ -391,7 +391,7 @@ export const setTopologySettings = defineCommand({
     '(0, 1). filter.kind sensitivity is the classic top88 filter (default); density gives smoother boundaries and allows a Heaviside projection ' +
     '(projection: crisp 0/1 layouts; null removes it). optimizer oc (default) or mma (needed by min_volume and advised with gravity). ' +
     'manufacturing: symmetry planes (voxel study: mirrored derived geometry; mesh study: enforced in the solve, orbits of mirrored elements share ' +
-    'one design variable, planes through the centre of the design-domain box, TOP_SYMMETRY_UNPAIRED when the mesh is not mirror-symmetric), ' +
+    'one design variable, planes through the centre of the design-domain box, TOP_SYMMETRY_UNPAIRED: llull meshes are generally not mirror-symmetric and an asymmetric load, support or region (protectLoadSupport keeps their elements) also refuses, so use a voxel study for symmetry), ' +
     'extrusion (design uniform along a world axis; voxel: one variable per voxel column; mesh: approximate columns binned by element size, ' +
     'TOP_EXTRUSION_COLUMN_MIXED when a column holds keep-in and keep-out elements), minMemberSize (raises the filter ' +
     'radius to half of it; at least 2 voxels, else TOP_MEMBER_SIZE_UNRESOLVED). protectLoadSupport false reproduces the Andreassen top88 benchmark. ' +

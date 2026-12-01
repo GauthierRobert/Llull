@@ -4,7 +4,7 @@
 //! Emin) xPhys_e^(p−1) Σ_lc w_lc u_eᵀ Ke u_e` on the free elements, `dv_e = v_e` → projection slope → filter chain → OC or MMA → `change
 //! = max|x_new − x|`. The volume is volume weighted: `V = Σ v_e xPhys_e / Σ v_e` over the design domain (UNSTRUCTURED_SPEC D7), the OC
 //! bisection and the MMA rows use `Σ v_e xPhys_e ≤ volumeFraction · Σ v_e`. Stops at `changeTol` on the final projection β, at
-//! `maxIterations`, or at the wall-clock deadline (a checkpoint a resumed run continues bit for bit). No extrusion or displacement rows on a mesh. A load case
+//! `maxIterations`, or at the wall-clock deadline (a checkpoint a resumed run continues bit for bit). Extrusion columns and symmetry orbits are design groups ([`super::groups`], `Discretization::groups`); no displacement rows on a mesh. A load case
 //! with gravity adds `2 u_eᵀ f_e` to `dc_e` (the design-dependent body force of [`super::gravity`]).
 
 use super::groups::{DesignGroups, GroupedFilter};
@@ -59,7 +59,9 @@ pub fn validate(settings: &Settings, e0: f64, nu: f64, volume_fraction: f64, obj
         }
     }
     if settings.extrusion.is_some() {
-        return Err("extrusion is not supported on a mesh study (TOP_MANUFACTURING_UNSUPPORTED)".to_string());
+        return Err(
+            "Settings.extrusion is the voxel column axis; mesh extrusion goes through MeshDiscretization::with_manufacturing".to_string()
+        );
     }
     if settings.deadline_s.is_some_and(|d| !(d.is_finite() && d >= 0.0)) {
         return Err("deadlineS must be a finite number ≥ 0".to_string());

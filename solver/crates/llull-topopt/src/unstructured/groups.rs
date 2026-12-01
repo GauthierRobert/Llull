@@ -19,7 +19,8 @@ use crate::discretization::FieldFilter;
 use crate::simp::TopError;
 use std::collections::HashMap;
 
-/// A mirrored centroid must land within this fraction of the element's local (median corner) edge of its partner.
+/// The mirrored centroid of an element must land within this fraction of THAT element's own median corner edge (not its partner's) of the
+/// partner's centroid; the partner must pair back by the same rule with its own edge.
 pub const PAIR_TOLERANCE: f64 = 0.25;
 
 /// The groups a mesh job's manufacturing keys induce (only groups of at least two elements are stored).
@@ -298,20 +299,34 @@ impl<'a> CentroidHash<'a> {
         (k(0), k(1), k(2))
     }
 
-    /// The element whose centroid is nearest `p` within `tolerance` (ties: the lower index), with its distance.
+    /// The element whose centroid is nearest `p` within `tolerance` (ties: the lower index). Probes the `(2 reach + 1)³` cells around `p`, or
+    /// scans the occupied cells when that is more than there are (an element many times larger than the median, on a graded mesh).
     fn nearest(&self, p: &[f64; 3], tolerance: f64) -> Option<usize> {
         let reach = (tolerance / self.size).ceil().max(1.0) as i64;
         let (ci, cj, ck) = self.cell_of(p);
         let mut best: Option<(f64, usize)> = None;
-        for i in ci - reach..=ci + reach {
-            for j in cj - reach..=cj + reach {
-                for k in ck - reach..=ck + reach {
-                    for &e in self.cells.get(&(i, j, k)).map_or(&[][..], Vec::as_slice) {
-                        let c = self.centroids[e as usize];
-                        let d = ((c[0] - p[0]).powi(2) + (c[1] - p[1]).powi(2) + (c[2] - p[2]).powi(2)).sqrt();
-                        if d <= tolerance && best.is_none_or(|(bd, be)| d < bd || (d == bd && (e as usize) < be)) {
-                            best = Some((d, e as usize));
-                        }
+        let mut consider = |members: &[u32]| {
+            for &e in members {
+                let c = self.centroids[e as usize];
+                let d = ((c[0] - p[0]).powi(2) + (c[1] - p[1]).powi(2) + (c[2] - p[2]).powi(2)).sqrt();
+                if d <= tolerance && best.is_none_or(|(bd, be)| d < bd || (d == bd && (e as usize) < be)) {
+                    best = Some((d, e as usize));
+                }
+            }
+        };
+        let probes = (2 * reach as u128 + 1).saturating_pow(3);
+        if probes > self.cells.len() as u128 {
+            let near = |cell: i64, centre: i64| (cell - centre).abs() <= reach;
+            for (&(i, j, k), members) in &self.cells {
+                if near(i, ci) && near(j, cj) && near(k, ck) {
+                    consider(members);
+                }
+            }
+        } else {
+            for i in ci - reach..=ci + reach {
+                for j in cj - reach..=cj + reach {
+                    for k in ck - reach..=ck + reach {
+                        consider(self.cells.get(&(i, j, k)).map_or(&[][..], Vec::as_slice));
                     }
                 }
             }
@@ -412,7 +427,7 @@ fn bin_columns(problem: &MeshProblem, centroids: &[[f64; 3]], axis: usize, cell:
         _ => (0, 1),
     };
     let (low, _) = domain_box(problem);
-    // (free members, has keep-in, has keep-out, mixing example) per occupied cell, in first-element order
+    // per occupied cell, in first-element order: (free elements, keep-in elements, keep-out elements)
     let mut columns: Vec<(Vec<usize>, Vec<usize>, Vec<usize>)> = Vec::new();
     let mut index_of: HashMap<(i64, i64), usize> = HashMap::new();
     for (e, (c, r)) in centroids.iter().zip(&problem.roles).enumerate() {

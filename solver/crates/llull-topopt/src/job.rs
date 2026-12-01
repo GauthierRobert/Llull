@@ -370,6 +370,9 @@ pub struct StateFile {
     /// minVolume MMA: the compliance of the last accepted design.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub accepted_compliance: Option<f64>,
+    /// Mesh jobs: the AMG hierarchy bookkeeping of the checkpoint (`unstructured::AmgCheckpoint`); never written by a voxel job.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub amg: Option<serde_json::Value>,
 }
 
 fn is_zero(value: &usize) -> bool {
@@ -828,6 +831,7 @@ pub fn run(folder: &Path, out: &mut impl Write) -> Result<Vec<Output>, TopError>
     let displacements = f64_bytes(outcome.displacements.iter().flatten().copied());
     let mma_values = outcome.state.mma.as_ref().map(|(values, _)| f64_bytes(values.iter().copied()));
     let state = StateFile {
+        amg: None,
         iteration: settings.start_iteration + outcome.iterations,
         projection_level: outcome.state.projection_level,
         objective_scale: outcome.state.objective_scale,

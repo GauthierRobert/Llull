@@ -22,10 +22,10 @@
 //!   the host). A load case may also carry `gravity: [gx, gy, gz]` (acceleration): with the top-level `density` ρ the element `e` adds the
 //!   design-dependent body force `xPhys_e ρ V_e g` on its nodes (C3D4 `V/4`; C3D10 `−V/20` corners, `V/5` mid-side), and `dc` gains `2 u_eᵀ f_e`. Supports: DOF indices in `fixed`, OR-ed with the optional one-byte-per-DOF `fixedDofs`
 //!   file. Nodes no element uses carry no stiffness and are held.
-//! - `amgReuse` (default true): the AMG hierarchy of the first analysis keeps its aggregates and prolongators and later analyses recompute only the Galerkin
-//!   products (§15.3); the PCG results agree with a rebuilt hierarchy to the solve tolerance but a run resumed from a checkpoint is then no longer bit-identical to the
-//!   uninterrupted one (the resumed run builds a fresh hierarchy where the whole run refreshed): `false` restores bit-for-bit resume. `symmetry` (`XY`/`XZ`/`YZ`) and
-//!   `settings.extrusion` (`x`/`y`/`z`) are the manufacturing constraints of §15 (refusals `TOP_SYMMETRY_UNPAIRED`, `TOP_EXTRUSION_COLUMN_MIXED`).
+//! - `amgReuse` (default true): the AMG hierarchy of a full build keeps its aggregates and prolongators and later analyses recompute only the Galerkin
+//!   products (§15.3). `state.json` then carries an `amg` key (the scales of the last full build, the staleness reference, the flags) so a resumed run is still
+//!   bit-identical to the uninterrupted one; `false` rebuilds every analysis. `symmetry` (`XY`/`XZ`/`YZ`) and `settings.extrusion` (`x`/`y`/`z`) are the
+//!   manufacturing constraints of §15 (refusals `TOP_SYMMETRY_UNPAIRED`, `TOP_EXTRUSION_COLUMN_MIXED`).
 //! - `settings`: the voxel keys, with `filter.radius` in **document length units** (default 1.5 × the median element edge, reported
 //!   as `filter.defaulted`). `device` is accepted but a mesh job always runs the CPU twin (`device: gpu` adds a
 //!   `TOP_GPU_FALLBACK` warning); the PCG preconditioner is the top-level `preconditioner` (`"amg"` smoothed-aggregation AMG, `"jacobi"`; absent: `settings.solver`, whose default `multigrid` means AMG); a failed AMG setup or solve falls back to Jacobi with a `TOP_SOLVER_FALLBACK` warning (and the result's `solver.kind` then reads `jacobi`: the preconditioner of the final solves); `dofCap` overrides `TOP_MESH_DOF_CAP`.
@@ -41,11 +41,11 @@
 //! `xPhysSha256`). Every output is byte-identical across runs and thread counts.
 
 use super::groups::{Manufacturing, Plane};
-use super::result::{FilterInfo, ManufacturingInfo, MeshInfo, MeshResultFile};
+use super::result::{AmgInfo, FilterInfo, ManufacturingInfo, MeshInfo, MeshResultFile};
 use super::spec::{MeshJobFile, PlaneName, PreconditionerName};
 use super::{
-    AmgReuse, ElementType, MeshDiscretization, MeshLoadCase, MeshProblem, PreconditionerKind, Role, DEFAULT_RADIUS_EDGES, TOP_MESH_DOF_CAP,
-    TOP_MESH_MEMORY_BUDGET,
+    AmgCheckpoint, AmgReuse, ElementType, MeshDiscretization, MeshLoadCase, MeshProblem, PreconditionerKind, Role, DEFAULT_RADIUS_EDGES,
+    TOP_MESH_DOF_CAP, TOP_MESH_MEMORY_BUDGET,
 };
 use crate::filter::FilterKind;
 use crate::job::{
@@ -226,6 +226,7 @@ fn problem_of(folder: &Path, job: &MeshJobFile) -> Result<(MeshProblem, Settings
         volume_fraction: job.volume_fraction,
         objective,
     };
+    let load_cases_len = problem.load_cases.len();
     let start = MeshStart {
         design: match &job.start_design {
             Some(name) => Some(finite(name, read_f64s(folder, name, elements)?)?),
@@ -239,11 +240,31 @@ fn problem_of(folder: &Path, job: &MeshJobFile) -> Result<(MeshProblem, Settings
             Some(name) => Some(state_of(folder, name)?),
             None => None,
         },
+        amg: match &job.start_state {
+            Some(name) => amg_checkpoint_of(folder, name, elements, load_cases_len)?,
+            None => None,
+        },
     };
     Ok((problem, settings_of(&job.settings), start))
 }
 
+/// The `amg` key of a start `state.json` (absent from a state written with `amgReuse: false`, a Jacobi run or a voxel job), checked against the mesh.
+fn amg_checkpoint_of(folder: &Path, name: &str, elements: usize, cases: usize) -> Result<Option<AmgCheckpoint>, TopError> {
+    let text = String::from_utf8(read_bytes(folder, name)?).map_err(|error| input(format!("{name}: {error}")))?;
+    let state: StateFile = serde_json::from_str(&text).map_err(|error| input(format!("{name}: {error}")))?;
+    let Some(value) = state.amg else { return Ok(None) };
+    let checkpoint: AmgCheckpoint = serde_json::from_value(value).map_err(|error| input(format!("{name}: amg: {error}")))?;
+    let scales_ok = checkpoint.build_scales.as_ref().is_none_or(|s| s.len() == elements && s.iter().all(|v| v.is_finite() && *v > 0.0));
+    let reference_ok = checkpoint.reference.is_empty() || checkpoint.reference.len() == cases;
+    let rates_ok = checkpoint.reference.iter().flatten().all(|r| r.is_finite() && *r >= 0.0);
+    if !(scales_ok && reference_ok && rates_ok) {
+        return Err(input(format!("{name}: amg checkpoint does not match this mesh ({elements} elements, {cases} load cases)")));
+    }
+    Ok(Some(checkpoint))
+}
+
 struct MeshStart {
+    amg: Option<AmgCheckpoint>,
     design: Option<Vec<f64>>,
     displacements: Option<Vec<f64>>,
     state: Option<crate::simp::OptimizerState>,
@@ -325,10 +346,14 @@ pub fn run(folder: &Path, text: &str, out: &mut impl Write) -> Result<Vec<Output
             AxisName::Z => 2,
         }),
     };
+    let reuse = AmgReuse { enabled: job.amg_reuse.unwrap_or(true), ..AmgReuse::default() };
     let mut disc = MeshDiscretization::new(&problem, settings.radius, warm, settings.pcg_tolerance, settings.pcg_max_iterations)?
         .with_preconditioner(preconditioner)
-        .with_amg_reuse(AmgReuse { enabled: job.amg_reuse.unwrap_or(true), ..AmgReuse::default() })
+        .with_amg_reuse(reuse)
         .with_manufacturing(&manufacturing)?;
+    if let (Some(checkpoint), true) = (start.amg.clone(), reuse.enabled) {
+        disc = disc.with_amg_checkpoint(checkpoint);
+    }
     let groups = disc.design_groups().map(|g| (g.count(), g.grouped_elements()));
     let clipped = disc.filter_clipped();
     let filter_cap = disc.filter_cap();
@@ -432,6 +457,7 @@ pub fn run(folder: &Path, text: &str, out: &mut impl Write) -> Result<Vec<Output
         }),
         backtracks: outcome.state.backtracks,
         accepted_compliance: outcome.state.accepted_compliance,
+        amg: disc.amg_checkpoint().and_then(|checkpoint| serde_json::to_value(checkpoint).ok()),
     };
     let mut state_json = serde_json::to_vec(&state).map_err(|error| input(format!("state.json: {error}")))?;
     state_json.push(b'\n');
@@ -493,6 +519,10 @@ pub fn run(folder: &Path, text: &str, out: &mut impl Write) -> Result<Vec<Output
             domain_volume: disc.volumes().iter().zip(&problem.roles).filter(|(_, r)| r.in_domain()).fold(0.0, |acc, (v, _)| acc + v),
         },
         filter: FilterInfo { kind: job.settings.filter.kind, radius: settings.radius, defaulted: !radius_given, clipped },
+        amg: {
+            let (builds, refreshes, refresh_failures) = disc.amg_builds();
+            AmgInfo { builds, refreshes, refresh_failures }
+        },
         manufacturing: ManufacturingInfo {
             symmetry: manufacturing.planes.iter().map(|p| p.name()).collect::<std::collections::BTreeSet<_>>().into_iter().collect(),
             extrusion: job.settings.extrusion,

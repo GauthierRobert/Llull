@@ -287,3 +287,76 @@ pub fn write_job(dir: &Path, problem: &MeshProblem, settings: Value) -> Value {
         "fixed": fixed, "loadCases": cases, "settings": settings
     })
 }
+
+fn run_job(
+    dir: &Path,
+    problem: &MeshProblem,
+    top: &Value,
+    settings: Value,
+) -> Result<Vec<llull_protocol::Output>, llull_topopt::simp::TopError> {
+    let mut json = write_job(dir, problem, settings);
+    json.as_object_mut().unwrap().extend(top.as_object().unwrap().clone());
+    std::fs::write(dir.join("job.json"), json.to_string()).unwrap();
+    llull_topopt::job::run(dir, &mut Vec::new())
+}
+
+fn result_of(dir: &Path) -> Value {
+    serde_json::from_slice(&std::fs::read(dir.join("result.json")).unwrap()).unwrap()
+}
+
+fn files_of(dir: &Path, names: &[&str]) -> Vec<Vec<u8>> {
+    names.iter().map(|n| std::fs::read(dir.join(n)).unwrap()).collect()
+}
+
+/// Runs `settings` whole, then as `legs` one-iteration `deadlineS: 0` checkpoints chained through their files plus a final resume: the outputs
+/// agree byte for byte (the AMG hierarchy bookkeeping travels in `state.json`).
+pub fn checkpoint_equals_whole(name: &str, problem: &MeshProblem, top: Value, settings: Value, total: usize, legs: usize) {
+    let kind = problem.element_type;
+    let mut whole = settings.clone();
+    whole["maxIterations"] = json!(total);
+    let full = folder(&format!("{name}-full"));
+    run_job(&full, problem, &top, whole.clone()).unwrap();
+    let part = folder(&format!("{name}-part"));
+    let mut first = whole;
+    first["deadlineS"] = json!(0);
+    run_job(&part, problem, &top, first).unwrap();
+    for leg in 1..=legs {
+        let checkpoint = result_of(&part);
+        assert_eq!(checkpoint["status"], "checkpoint", "{checkpoint}");
+        assert_eq!(checkpoint["iterations"], 1);
+        assert!(checkpoint["warnings"].as_array().unwrap().iter().any(|w| w["code"] == "TOP_DEADLINE"), "{checkpoint}");
+        for (from, to) in [("design.f64", "start.f64"), ("displacements.f64", "start_u.f64"), ("state.json", "start_state.json")] {
+            std::fs::copy(part.join(from), part.join(to)).unwrap();
+        }
+        if part.join("mma.f64").exists() {
+            std::fs::copy(part.join("mma.f64"), part.join("start_mma.f64")).unwrap();
+        }
+        let last = leg == legs;
+        let mut rest = settings.clone();
+        rest["maxIterations"] = json!(total - leg);
+        rest["startIteration"] = json!(leg);
+        if !last {
+            rest["deadlineS"] = json!(0);
+        }
+        let mut resumed = write_job(&part, problem, rest);
+        resumed.as_object_mut().unwrap().extend(top.as_object().unwrap().clone());
+        resumed["startDesign"] = json!("start.f64");
+        resumed["startDisplacements"] = json!("start_u.f64");
+        resumed["startState"] = json!("start_state.json");
+        std::fs::write(part.join("job.json"), resumed.to_string()).unwrap();
+        llull_topopt::job::run(&part, &mut Vec::new()).unwrap_or_else(|e| panic!("{}: {}", e.code, e.message));
+    }
+    assert_eq!(result_of(&part)["iterations"], total - legs);
+    let names = ["x.f32", "xPhys.f32", "design.f64", "displacements.f64"];
+    assert_eq!(files_of(&full, &names), files_of(&part, &names), "{name}");
+    let state = |dir: &Path| -> Value { serde_json::from_slice(&std::fs::read(dir.join("state.json")).unwrap()).unwrap() };
+    assert_eq!(state(&full)["iteration"], total);
+    assert_eq!(state(&part)["iteration"], total);
+    assert_eq!(state(&full)["projectionLevel"], state(&part)["projectionLevel"]);
+    if kind == ElementType::C3D10 {
+        assert!(state(&full)["amg"]["buildScales"].is_array(), "the checkpoint keeps the scales of the last full build");
+    }
+    for d in [full, part] {
+        let _ = std::fs::remove_dir_all(d);
+    }
+}

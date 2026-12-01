@@ -27,7 +27,7 @@ export const discretizationSchema = z
       kind: z
         .literal('mesh')
         .describe(
-          "One design variable per element of the 05 tetrahedral mesh (C3D4 / C3D10) of the analysis: a curved boundary is the mesher's, loads and supports are the 05 sets. 3D only; symmetry (mirrored-element pairing, the mesh must be mirror-symmetric) and extrusion (approximate column binning) are enforced in the solve; displacement constraints are not available (use a voxel study for them); gravity needs optimizer mma.",
+          "One design variable per element of the 05 tetrahedral mesh (C3D4 / C3D10) of the analysis: a curved boundary is the mesher's, loads and supports are the 05 sets. 3D only; symmetry (mirrored-element pairing: refused with TOP_SYMMETRY_UNPAIRED unless the mesh and the loads, supports and regions are mirror-symmetric, which llull's meshes generally are not: use a voxel study for symmetry) and extrusion (approximate column binning) are enforced in the solve; displacement constraints are not available (use a voxel study for them); gravity needs optimizer mma.",
         ),
       meshHash: z
         .string()

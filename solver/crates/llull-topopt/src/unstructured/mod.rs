@@ -16,6 +16,7 @@ pub mod job;
 pub mod ke;
 pub mod operator;
 mod result;
+pub mod reuse;
 pub mod simp;
 mod spec;
 
@@ -28,6 +29,8 @@ use filter::MeshFilter;
 use groups::{DesignGroups, Manufacturing};
 use operator::MeshOperator;
 use rayon::prelude::*;
+use reuse::Reuse;
+pub use reuse::{AmgCheckpoint, AmgReuse};
 
 /// Largest DOF count of a mesh job (provisional, UNSTRUCTURED_SPEC §7; `dofCap` in the job overrides it).
 pub const TOP_MESH_DOF_CAP: usize = 500_000;
@@ -37,25 +40,6 @@ pub const TOP_MESH_MEMORY_BUDGET: usize = 1 << 30;
 
 /// Filter radius default: this many median element edges.
 pub const DEFAULT_RADIUS_EDGES: f64 = 1.5;
-
-/// How the AMG hierarchy is carried from one analysis of a run to the next (UNSTRUCTURED_SPEC §15.3).
-///
-/// The stiffness pattern never changes during a run, only its values. With reuse the aggregates and the tentative and smoothed
-/// prolongators of a full build are kept and each later analysis recomputes only the Galerkin products `Pᵀ A P` (plus the diagonals, the
-/// smoother's spectral bound and the coarse Cholesky). The prolongators go stale as the design moves; the **staleness test** is: a PCG
-/// solve whose iteration count exceeds `stale_factor` times the fewest iterations any solve of that load case needed since the last
-/// full build (or a solve that failed) makes the next analysis build a new hierarchy (re-aggregate, re-smooth).
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct AmgReuse {
-    pub enabled: bool,
-    pub stale_factor: f64,
-}
-
-impl Default for AmgReuse {
-    fn default() -> AmgReuse {
-        AmgReuse { enabled: true, stale_factor: 2.0 }
-    }
-}
 
 /// Which preconditioner the mesh PCG uses (the job key `preconditioner`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -234,15 +218,8 @@ pub struct MeshDiscretization<'a> {
     amg_disabled: bool,
     /// The AMG fine pattern, built on the first AMG analysis (`Err` = declined for this run).
     pattern: Option<Result<FinePattern, String>>,
-    /// The hierarchy kept between analyses (aggregates and prolongators of its last full build, see [`AmgReuse`]).
-    amg: Option<Amg>,
-    reuse: AmgReuse,
-    /// The kept hierarchy failed the staleness test (or a solve): the next analysis builds a new one.
-    amg_stale: bool,
-    /// Per load case, the fewest PCG iterations of a solve since the last full build.
-    amg_reference: Vec<usize>,
-    amg_builds: usize,
-    amg_refreshes: usize,
+    /// The hierarchy kept between analyses and its checkpoint bookkeeping ([`reuse`]).
+    reuse: Reuse,
     groups: Option<DesignGroups>,
     warnings: Vec<String>,
     amg_setup_seconds: f64,
@@ -317,12 +294,7 @@ impl<'a> MeshDiscretization<'a> {
             amg_settings: AmgSettings::default(),
             amg_disabled: false,
             pattern: None,
-            amg: None,
-            reuse: AmgReuse::default(),
-            amg_stale: false,
-            amg_reference: Vec::new(),
-            amg_builds: 0,
-            amg_refreshes: 0,
+            reuse: Reuse::new(AmgReuse::default()),
             groups: None,
             warnings: Vec::new(),
             amg_setup_seconds: 0.0,
@@ -392,49 +364,45 @@ impl<'a> MeshDiscretization<'a> {
 
     /// Keeps (`enabled`) or drops the AMG hierarchy between analyses and sets the staleness factor (default: reuse, factor 2).
     pub fn with_amg_reuse(mut self, reuse: AmgReuse) -> Self {
-        self.reuse = reuse;
+        self.reuse.policy = reuse;
         self
     }
 
-    /// Full AMG builds and Galerkin-only refreshes so far.
-    pub fn amg_builds(&self) -> (usize, usize) {
-        (self.amg_builds, self.amg_refreshes)
+    /// Continues the hierarchy bookkeeping of a checkpoint (see [`AmgCheckpoint`]); with reuse off it is ignored.
+    pub fn with_amg_checkpoint(mut self, checkpoint: AmgCheckpoint) -> Self {
+        self.amg_disabled = checkpoint.disabled;
+        self.reuse.resume_from(checkpoint);
+        self
     }
 
-    /// The AMG preconditioner of the current scales: the kept hierarchy refreshed, or a new one; `None` when Jacobi was requested or a
-    /// setup failed (reported once, the run then uses Jacobi). The caller hands it back through `self.amg`.
-    fn prepare_amg(&mut self) -> Option<Amg> {
+    /// What a checkpoint written now carries of the hierarchy (the state before the last analysis); `None` without AMG reuse.
+    pub fn amg_checkpoint(&self) -> Option<AmgCheckpoint> {
+        if self.preconditioner != PreconditionerKind::Amg {
+            return None;
+        }
+        self.reuse.checkpoint().cloned()
+    }
+
+    /// Full AMG builds, Galerkin-only refreshes and refreshes that failed (and fell back to a build) so far.
+    pub fn amg_builds(&self) -> (usize, usize, usize) {
+        (self.reuse.builds, self.reuse.refreshes, self.reuse.refresh_failures)
+    }
+
+    /// The AMG preconditioner of the current scales ([`Reuse::prepare`]); `None` when Jacobi was requested or a setup failed (reported
+    /// once, the run then uses Jacobi). The caller hands it back through [`Reuse::keep`].
+    fn prepare_amg(&mut self, scales: &[f64]) -> Option<Amg> {
         if self.preconditioner != PreconditionerKind::Amg || self.amg_disabled {
             return None;
         }
         let started = std::time::Instant::now();
         let pattern = self.pattern.get_or_insert_with(|| FinePattern::new(&self.operator, &self.problem.nodes));
-        let kept = if self.reuse.enabled && !self.amg_stale { self.amg.take() } else { None };
-        self.amg = None;
-        let mut refreshed = false;
         let built = match pattern {
-            Ok(pattern) => {
-                let reused = kept.and_then(|mut amg| amg.refresh(&self.operator, pattern).is_ok().then_some(amg));
-                refreshed = reused.is_some();
-                match reused {
-                    Some(amg) => Ok(amg),
-                    None => Amg::new(&self.operator, pattern, self.amg_settings),
-                }
-            }
+            Ok(pattern) => self.reuse.prepare(&mut self.operator, pattern, self.amg_settings, scales, self.problem.load_cases.len()),
             Err(reason) => Err(reason.clone()),
         };
         self.amg_setup_seconds += started.elapsed().as_secs_f64();
         match built {
-            Ok(amg) => {
-                if refreshed {
-                    self.amg_refreshes += 1;
-                } else {
-                    self.amg_builds += 1;
-                    self.amg_stale = false;
-                    self.amg_reference = vec![usize::MAX; self.problem.load_cases.len()];
-                }
-                Some(amg)
-            }
+            Ok(amg) => Some(amg),
             Err(reason) => {
                 self.amg_disabled = true;
                 self.warn(format!("AMG setup failed ({reason}); the rest of the run uses the Jacobi preconditioner"));
@@ -443,30 +411,18 @@ impl<'a> MeshDiscretization<'a> {
         }
     }
 
-    /// The staleness test of [`AmgReuse`] after a solve of load case `case` that took `iterations` PCG iterations.
-    fn note_iterations(&mut self, case: usize, iterations: usize) {
-        if !self.reuse.enabled || self.amg_stale {
-            return;
-        }
-        let Some(reference) = self.amg_reference.get_mut(case) else { return };
-        if *reference != usize::MAX && iterations as f64 > self.reuse.stale_factor * (*reference).max(1) as f64 {
-            self.amg_stale = true;
-        }
-        *reference = (*reference).min(iterations);
-    }
-
     /// One PCG solve from `u`: AMG when built, Jacobi otherwise and after an AMG solve that failed.
-    fn solve_case(&mut self, amg: Option<&Amg>, forces: &[f64], u: &mut Vec<f64>) -> Result<usize, TopError> {
+    fn solve_case(&mut self, amg: Option<&Amg>, forces: &[f64], u: &mut Vec<f64>) -> Result<(usize, f64), TopError> {
         let (tolerance, cap) = (self.tolerance, self.max_iterations);
-        let Some(amg) = amg else { return self.operator.solve(forces, u, tolerance, cap) };
+        let Some(amg) = amg else { return self.operator.solve(forces, u, tolerance, cap).map(|iterations| (iterations, 0.0)) };
         let start = u.clone();
-        match self.operator.solve_with(amg, forces, u, tolerance, cap) {
-            Ok(iterations) => Ok(iterations),
+        match self.operator.solve_measured(amg, forces, u, tolerance, cap) {
+            Ok(measured) => Ok(measured),
             Err(error) => {
-                self.amg_stale = true;
+                self.reuse.mark_stale();
                 self.warn(format!("AMG PCG failed ({}); this solve used the Jacobi preconditioner", error.message));
                 *u = start;
-                self.operator.solve(forces, u, tolerance, cap)
+                self.operator.solve(forces, u, tolerance, cap).map(|iterations| (iterations, 0.0))
             }
         }
     }
@@ -491,7 +447,8 @@ impl Discretization for MeshDiscretization<'_> {
 
     fn analyse(&mut self, scales: &[f64], x_phys: &[f64]) -> Result<Analysis, TopError> {
         self.operator.set_scale(scales.to_vec());
-        let amg = self.prepare_amg();
+        self.reuse.record(self.amg_disabled);
+        let amg = self.prepare_amg(scales);
         let n = self.elements();
         let mut energy = vec![0.0; n];
         let has_gravity = self.problem.load_cases.iter().any(|case| case.gravity.is_some());
@@ -513,10 +470,10 @@ impl Discretization for MeshDiscretization<'_> {
                 }
                 None => &case.forces,
             };
-            let iterations = self.solve_case(amg.as_ref(), forces, &mut u)?;
+            let (iterations, decades) = self.solve_case(amg.as_ref(), forces, &mut u)?;
             self.pcg_iterations += iterations;
             if amg.is_some() {
-                self.note_iterations(index, iterations);
+                self.reuse.note(index, iterations, decades);
             }
             let ce = self.operator.element_energies(&u);
             let scaled: Vec<f64> = ce.iter().zip(scales).map(|(c, s)| c * s).collect();
@@ -530,7 +487,7 @@ impl Discretization for MeshDiscretization<'_> {
             }
             self.warm[index] = u;
         }
-        self.amg = amg;
+        self.reuse.keep(amg);
         Ok(Analysis { compliance: weighted, per_case, energy, gravity: gravity_energy })
     }
 

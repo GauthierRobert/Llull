@@ -25,7 +25,7 @@ export const REMEDIATION: Readonly<Record<string, string>> = {
   TOP_MESH_STALE: 'the analysis was re-meshed: create the study again on the current mesh (create_topology_study discretization mesh)',
   TOP_MESH_TOO_LARGE: 'use a coarser mesh (set_mesh_controls globalSize) or a voxel study',
   TOP_SYMMETRY_UNPAIRED:
-    'the mesh is not mirror-symmetric about the plane through the centre of the design domain: re-mesh symmetrically (mirror one half), make the keep-in / keep-out regions symmetric, or drop the plane (set_topology_settings manufacturing)',
+    "llull's meshes (Netgen, structured tetrahedra) are generally NOT mirror-symmetric and no command re-meshes symmetrically: use a voxel study for symmetry, or drop the plane (set_topology_settings manufacturing). Two causes: the mesh has no mirrored element, or an asymmetric load / support / keep region (protectLoadSupport, default true, turns the elements at loads and supports into keep-in) makes a design element mirror onto a non-design one: make loads, supports and regions symmetric or set protectLoadSupport false",
   TOP_EXTRUSION_COLUMN_MIXED:
     'make the keep-in and keep-out regions uniform along the extrusion axis (or move them apart in the plane), or drop the extrusion (set_topology_settings manufacturing)',
   TOP_MESH_GRADED: 'raise the filter radius or grade the mesh less: the filter spans well under one element in the fine zone',

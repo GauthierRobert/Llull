@@ -261,7 +261,8 @@ fn reuse_run(problem: &MeshProblem, settings: &Settings, reuse: AmgReuse) -> (Ou
         .with_amg_reuse(reuse);
     let outcome =
         optimise(&mut disc, settings, (problem.e0, problem.volume_fraction, problem.objective), Start::default(), &mut |_| {}).unwrap();
-    let builds = disc.amg_builds();
+    let (full, refreshed, _) = disc.amg_builds();
+    let builds = (full, refreshed);
     (outcome, builds, disc.amg_setup_seconds())
 }
 

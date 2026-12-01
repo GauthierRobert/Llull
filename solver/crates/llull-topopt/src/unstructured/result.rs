@@ -46,6 +46,18 @@ pub(super) struct ManufacturingInfo {
     pub(super) grouped_elements: usize,
 }
 
+/// What the AMG hierarchy did in this run (all zero with Jacobi).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct AmgInfo {
+    /// Full builds (aggregation, prolongator smoothing, Galerkin products).
+    pub(super) builds: usize,
+    /// Galerkin-only refreshes of the kept hierarchy.
+    pub(super) refreshes: usize,
+    /// Refreshes that errored and fell back to a full build.
+    pub(super) refresh_failures: usize,
+}
+
 /// `result.json` of a mesh job.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -72,6 +84,7 @@ pub(super) struct MeshResultFile {
     pub(super) mesh: MeshInfo,
     pub(super) filter: FilterInfo,
     pub(super) manufacturing: ManufacturingInfo,
+    pub(super) amg: AmgInfo,
     pub(super) settings: SettingsSpec,
     pub(super) x: FileInfo,
     pub(super) x_phys: FileInfo,
