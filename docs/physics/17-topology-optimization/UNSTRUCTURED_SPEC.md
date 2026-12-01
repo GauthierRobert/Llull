@@ -344,7 +344,7 @@ members x cap x 24 B: the cap is lowered to fit (rows beyond it clip and `TOP_FI
 edges of a node; `settings.solver` is validated on load (multigrid / jacobi, mesh studies only); the artifact store shape-checks `solver.kind` / `solver.warnings`; `solver.kind` is the
 preconditioner of the final solves, so native reports `jacobi` after a `TOP_SOLVER_FALLBACK` (no native test forces the fallback on a mesh job).
 
-**Left.** (Done in U5, §15: symmetry / extrusion on a mesh, AMG aggregate reuse; done in U6, §16: closing U05, straight `edgesNear`.) VC-U08 with Netgen; a `preconditioner` option on the
+**Left.** (Done in U5, §15: symmetry / extrusion on a mesh, AMG aggregate reuse; done in U6, §16: closing U05, straight `edgesNear`; done in §17: `facesNear` on a curved face.) VC-U08 with Netgen; a `preconditioner` option on the
 voxel job.
 
 ## 15. As built (U5)
@@ -453,9 +453,50 @@ depth 0 / 1 / 2 against an independent reference; corner, far-point and cylinder
 0.299.) The earlier sensitivity-filter OC pair stays grey (0.63 / 0.66) and 6.2 %; the slow-tier test `the_projected_mma_design_is_mesh_independent_within_five_percent` asserts `< 5 %` and grey `< 0.2`
 (about 14 min; the OC test is kept as the record of the grey case). The criterion was not loosened: the design changed (projection + MMA, as §14 prescribed).
 
-**Left.** VC-U08 with Netgen; a `preconditioner` option on the voxel job; `edgesNear` on a curved edge (refused).
+**Left.** VC-U08 with Netgen; a `preconditioner` option on the voxel job; `edgesNear` on a curved edge (done in §17).
 
 **U6 review round 1.** An `edgesNear` point that selects no element is refused (`no mesh edge of the part lies on the feature edge nearest to [p]`), also next to other selectors. A run is a "curved edge" only
 when it is a tessellation chord (no longer than twice a smoothly turning neighbour segment): a long straight edge running tangentially into a fillet is accepted. The edge line comes from the run's extreme
 endpoints, the tolerance is `max(1e-6 extent, 1e-3 median edge)`, zero-area facets are skipped, feature segments are built once per target and joined through an endpoint adjacency map. The voxel path's
 `featureEdges` (mapping.ts) also takes boundary edges and any normal difference; the mesh path uses the 35 degree dihedral threshold only (not shared code).
+
+## 17. As built (curved target regions)
+
+**`facesNear` on a curved face** (`meshCurvedFace.ts`, called by `meshTargetRegion.ts`). A `FacetIndex` (facet normals, edge adjacency, zero-area facets skipped, coplanar classes with their areas) is built once per
+target, only when a `facesNear` is given. The nearest facet decides the path by `faceKind` of its coplanar class:
+
+- not smooth to a neighbour (a box face), or `flat` (more than 2 x the AREA of every smooth neighbouring class: a flat top beside fillets; areas, because a box diagonal is dominated by a shared extrusion length): the planar path of
+  §14, unchanged, and never grown past;
+- `tangent` (a flat class that is not larger than its curved neighbours, e.g. a 1-wide top between R4.5 fillets shown by 6 facets, or a 0.5-wide strip between R4.75 fillets: at every smooth joint it turns at most 0.75 x the
+  joint beyond, where a uniform chord strip turns the same at both): REFUSED by name ("flat face tangent to curved faces that are not smaller than it"), since the display cannot say which face is meant;
+- `strip` (a chord strip of a curved face): the smooth group is grown from the facet across edges whose neighbouring normals differ by less than 35 degrees (`SMOOTH_ANGLE_DEG`); a fillet or chamfer edge stops it, so a bore
+  does not run onto its planar caps. A group that reaches a flat or tangent class is refused ("runs tangentially into a flat face").
+  The display tessellation's chord error is not stored, so the match is bounded through the mesh: a boundary face of the entity's elements (owned by one element) is on the face when all three corners lie within
+  `CHORD_EDGES` = 0.25 median element edges of the group's facets AND its normal agrees (under 35 degrees, sign ignored) with the facet nearest to its centroid (this keeps cap faces whose corners all sit on the rim out).
+  A boundary face whose worst corner is between 0.25 and 0.5 median edges, with agreeing normal, is ambiguous: the region is refused (`the display tessellation is too coarse for this mesh`) rather than half selected.
+  Then `depthLayers` node-sharing layers are added as for planar faces. Nearest-facet queries use a uniform grid (`meshGrid.ts`: cell max(2 x reach, half the longest facet), per-facet box test).
+
+Also refused by name: a point farther than 3 median element edges from the group ("(limit"); a point equally near two faces ("equally near two faces", e.g. on the rim); a smooth group that is every facet of the part (a sphere,
+a torus: "whole surface of the part"; decided: such a keep-in / keep-out has no distinguishing face, so use an entity or box region); no mesh face on it ("no mesh face of the part lies on the curved face nearest to").
+The planar path keeps its old behaviour (no reach limit, no tie refusal).
+
+**`edgesNear` on a curved edge** (`meshEdgeRegion.ts`). When the nearest feature run is a tessellation chord (the U6 test), the edge is the chain of feature segments joined through shared endpoints at a turning angle
+under 35 degrees (a circle closes on itself; the chain ends at a corner above the threshold; a long straight edge tangent to an arc is part of the chain, so a stadium outline is one edge). A point equally near a
+segment outside the chain is refused ("equally near two feature edges", e.g. mid-height on a bore). Each chain segment has its own tolerance, (L / 2) x tan((a + b) / 4) with a, b the turns at its two ends (the exact
+sagitta of a symmetric chord, also for a single chord per rounded corner), plus the straight-edge margin max(1e-6 extent, 1e-3 median edge). A turn at an end is dropped when the neighbour there turns at least a third
+more at its far end (turn <= 0.75 x that): the segment is a straight run tangent to the curve (a stadium side of any length gets the margin only). A mesh corner is on the chain when its distance to the nearest segment is
+within that segment's tolerance (ratio <= 1). Elements are those with a corner PAIR on the chain that runs within the feature angle (35 degrees) of the nearest segment (a mesh edge along the edge, not across it). The edge
+is REFUSED by name (`mesh nodes lie within two chord errors of the curved edge but not along it (the display tessellation is too coarse for this mesh)`) when an element has an across pair within twice the tolerance
+(a mesh layer the display tessellation cannot separate from the edge) or an along pair between one and two tolerances. Example: a rim shown by 37 chords on r = 1 has a true chord error of 0.0036 and an estimate
+(a conservative 0.0072 plus the margin); the graded meshes with a first layer 0.2 and 0.4 % of the wall (2) off the rim, i.e. 0.004 and 0.008, are inside twice the estimate and are refused; a layer 1 % (0.02) or more off is
+separated and selected exactly. No element on it: `no mesh edge of the part lies on the feature edge nearest to`. The straight-edge path and its tolerance are unchanged; a finely tessellated curve that the loose straight
+run would swallow is detected through a tight run (min(tolerance, max(1e-6 extent, 1e-4 seed segment))) whose neighbour turns by at least 2e-3 rad (noise on a straight edge turns less and stays straight).
+
+**Measured** (`meshCurvedRegion.test.ts`, `meshStadiumEdge.test.ts`; plate with a bore, radius 1, outer radius 3, thickness 1, polar mesh 4 x 24 x 2 cells = 1152 tets, median edge 0.635; the display bore is 37 chords, a count the
+24 mesh sectors do not divide): bore face 96 elements at depth 0 (independent truth: three corners on r = 1; all centroids within one median edge of r = 1; all 24 angular bins hit), 504 at depth 1; outer cylinder 96; top bore rim 24
+elements (full ring at the top z); the same selections from a 12-chord and a 96-chord display; a graded mesh with its first layer 1-2 % of the wall off the rim selects only the rim elements; a stadium rim with straight sides of
+5 / 20 / 100 selects exactly its rim elements; blocks 2 / 4 / 10 deep give exactly the flat top; a display of 102 000 facets (500 chords x 50 slices) costs under 40 x a display of 10 000 (a ratio, not a wall clock).
+
+**Left.** The chord bound is a mesh-relative rule, not the true tessellation tolerance (a mesh much finer than the display tessellation can be refused as too coarse). Curved faces that a seed facet cannot tell apart (two tangent
+smooth faces, e.g. a cylinder tangent to a plane without an edge) are one group. The flat-face test is an area ratio (2) and the tangent test a turn ratio (0.75), not curvature measures. An edge whose nearest run is a single
+long chord next to short neighbours (e.g. a 30 degree arc chord between straight side pieces) is still read as a straight edge by the U6 chord test and selects along the chord only. The mesh carries no B-rep face map.
