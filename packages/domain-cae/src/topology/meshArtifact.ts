@@ -13,6 +13,7 @@ import { analysisLengthMetres } from '../shared/defaults';
 import { caseOf } from '../shared/access';
 import { assembleSummary, type TopologySolveOutput } from './artifact';
 import { isMeshRefusal, meshDomainOf } from './meshDomain';
+import { unitMismatch } from './meshMath';
 import type { TopologyMeshJob } from './meshJob';
 import type { MeshStudy } from './model';
 
@@ -78,6 +79,8 @@ export function topologyMeshSummary(
     return `the artifact was built on mesh ${artifact.meshHash.slice(0, 12)}, not the study's mesh`;
   if (mesh === null)
     return `the mesh ${artifact.meshHash.slice(0, 12)} is not in the artifact store: the statistics are volume weighted by its elements`;
+  const units = unitMismatch(mesh, analysisCase.unitSystem);
+  if (units !== null) return units;
   const field = decodeMeshField(artifact);
   if (field === null) return 'the density field of the artifact does not decode';
   const domain = meshDomainOf(mesh, study.designDomain);

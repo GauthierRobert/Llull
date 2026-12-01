@@ -13,7 +13,7 @@ import { studyIdSchema } from './schemas';
 import { trustedTopology } from './trust';
 
 const FORMULATION =
-  'modified SIMP E(x) = Emin + x^p (E0 - Emin), Q4 plane-stress / H8 elements on a voxel grid (mesh studies: one design variable per C3D4 / C3D10 element of the 05 mesh, density filter on element centroids with volume weights), optimality-criteria update with bisection on the volume multiplier ' +
+  'modified SIMP E(x) = Emin + x^p (E0 - Emin), Q4 plane-stress / H8 elements on a voxel grid (mesh studies: one design variable per C3D4 / C3D10 element of the 05 mesh, the filter of the study on element centroids with volume weights), optimality-criteria update with bisection on the volume multiplier ' +
   'or the method of moving asymptotes (Svanberg 1987) for min_volume and several constraints, sensitivity or density filter with linear-hat weights ' +
   '(Andreassen et al. 2011, doi:10.1007/s00158-010-0594-7), optional Heaviside projection with beta continuation (Wang, Lazarov & Sigmund 2011), ' +
   'gravity as a design-dependent load (2 u.f term in the sensitivity), extrusion as one design variable per column';

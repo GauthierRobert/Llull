@@ -78,6 +78,17 @@ const validTarget = (value: unknown): boolean => {
   return lists.length > 0 && lists.every((list) => Array.isArray(list) && list.length > 0 && list.every(isVec3));
 };
 
+/** A keep-in / keep-out region: a box of two finite points, an entity id, or a target with an optional integer depth >= 1. */
+const validRegion = (value: unknown): boolean => {
+  if (!isRecord(value)) return false;
+  if (value['kind'] === 'box') return isVec3(value['min']) && isVec3(value['max']);
+  if (value['kind'] === 'entity') return typeof value['entityId'] === 'string';
+  const depth = value['depthVoxels'];
+  return (
+    value['kind'] === 'target' && validTarget(value['target']) && (depth === undefined || (Number.isInteger(depth) && Number(depth) >= 1))
+  );
+};
+
 const validDisplacement = (value: unknown, domain: unknown): boolean =>
   isRecord(value) &&
   typeof value['label'] === 'string' &&
@@ -131,6 +142,23 @@ function resultGridError(study: Record<string, unknown>): string | null {
   return meshGrid === mesh ? null : 'result.grid does not match the discretization of the study';
 }
 
+/** `manufacturing`: a list of symmetry planes, an optional extrusion axis and an optional positive minimum member size. */
+function manufacturingError(value: unknown): string | null {
+  if (
+    !isRecord(value) ||
+    !Array.isArray(value['symmetry']) ||
+    !value['symmetry'].every((plane) => ['XY', 'XZ', 'YZ'].includes(String(plane)))
+  )
+    return 'manufacturing.symmetry must be a list of XY / XZ / YZ';
+  const extrusion = value['extrusion'];
+  if (extrusion !== undefined && !(isRecord(extrusion) && ['x', 'y', 'z'].includes(String(extrusion['axis']))))
+    return 'manufacturing.extrusion.axis must be x, y or z';
+  const size = value['minMemberSize'];
+  return size === undefined || (typeof size === 'number' && size > 0 && Number.isFinite(size))
+    ? null
+    : 'manufacturing.minMemberSize must be > 0';
+}
+
 function studyErrors(where: string, key: string, study: unknown): string[] {
   const bad = (why: string): string[] => [`${where}: ${why}`];
   if (!isRecord(study) || study['id'] !== key || typeof study['name'] !== 'string' || typeof study['analysisId'] !== 'string')
@@ -138,10 +166,14 @@ function studyErrors(where: string, key: string, study: unknown): string[] {
   if (study['dimension'] !== 2 && study['dimension'] !== 3) return bad('dimension must be 2 or 3');
   const { designDomain, volumeFraction, settings } = study;
   if (!Array.isArray(designDomain) || !designDomain.every((id) => typeof id === 'string')) return bad('designDomain must be a list of ids');
-  const discretization = discretizationError(study) ?? resultGridError(study);
+  const discretization = manufacturingError(study['manufacturing']) ?? discretizationError(study) ?? resultGridError(study);
   if (discretization !== null) return bad(discretization);
   if (typeof volumeFraction !== 'number' || !(volumeFraction > 0 && volumeFraction < 1)) return bad('volumeFraction must be in (0, 1)');
   if (!Array.isArray(study['keepIn']) || !Array.isArray(study['keepOut'])) return bad('keepIn / keepOut must be lists');
+  for (const list of ['keepIn', 'keepOut'] as const) {
+    const index = (study[list] as unknown[]).findIndex((region) => !validRegion(region));
+    if (index >= 0) return bad(`${list}[${index}] is malformed`);
+  }
   if (!isRecord(settings) || !SETTING_KEYS.every((name) => isNamed(settings[name]))) return bad('settings are malformed');
   if (!displacementErrors(study['objective'], study['designDomain'])) return bad('objective.displacementConstraints are malformed');
   const filter = settings['filter'];

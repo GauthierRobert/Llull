@@ -47,8 +47,8 @@ export const createTopologyStudy = defineCommand({
     'min_compliance (default) or min_volume under a compliance limit (optimizer mma). Every setting starts at a named default (see the summary; ' +
     'change them with set_topology_settings: optimizer, projection, manufacturing constraints). Refuses non-solids and grids above the voxel cap. ' +
     'An unstructured study (discretization { kind: "mesh" }) optimises one density per element of the analysis\'s current 05 tetrahedral mesh instead ' +
-    '(3D, C3D4 / C3D10; run fea_mesh first; TOP_MESH_MISSING / TOP_MESH_UNSUPPORTED / TOP_MESH_STALE; no symmetry, extrusion, gravity or displacement ' +
-    'constraints; give `discretization` instead of `voxel`). ' +
+    '(3D, C3D4 / C3D10; run fea_mesh first; TOP_MESH_MISSING / TOP_MESH_UNSUPPORTED / TOP_MESH_STALE; no symmetry, extrusion, gravity, displacement ' +
+    'constraints or target regions; give `discretization` instead of `voxel`). ' +
     'Next: set_topology_regions to protect bosses and interfaces, then run the topology_solve transport (it stores the result with ' +
     'record_topology_result), then topology_report, suggest_rebuild, compare_to_topology and check_topology.',
   params: z.object({
@@ -156,7 +156,7 @@ export const setTopologyRegions = defineCommand({
   description:
     'Set the regions of a topology study that must stay solid (keepIn: interfaces, bolt bosses, loaded faces) or must stay empty (keepOut: ' +
     'clearances, routing). Each list you give REPLACES the existing one; omit a list to keep it. A region is a box (world coordinates), another solid ' +
-    '(entity) or the voxel layers next to a face / edge / point of a part (target, depthVoxels). Refused when a region does not touch the design ' +
+    '(entity) or the voxel layers next to a face / edge / point of a part (target, depthVoxels). On a mesh study regions are box / entity only, selected by element centroid; a target region is refused with TOP_REGION_OUTSIDE_DOMAIN. Refused when a region does not touch the design ' +
     'domain (TOP_REGION_OUTSIDE_DOMAIN), when keep-in and keep-out overlap, or when the keep-in volume alone reaches the volume budget ' +
     '(TOP_KEEPIN_EXCEEDS_BUDGET: raise volumeFraction or shrink the keep-in regions). Load and support layers are protected automatically ' +
     '(settings.protectLoadSupport), you do not add them here. A recorded result becomes stale.',

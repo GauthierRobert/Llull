@@ -186,7 +186,7 @@ describe('record_topology_result on a mesh study', () => {
     expect(forged.error?.code).toBe('TOP_SUMMARY_MISMATCH');
     const bare = { ...contextOf(model.store), feaArtifacts: { get: (hash: string) => (hash === solved.hash ? solved.artifact : null) } };
     const noMesh = execute(model.doc, 'record_topology_result', { studyId: model.studyId, fieldHash: solved.hash }, bare);
-    expect(noMesh.error?.code).toBe('TOP_SUMMARY_MISMATCH');
+    expect(noMesh.error?.code).toBe('TOP_ARTIFACT_NOT_FOUND');
     expect(noMesh.summary).toContain('fe_mesh artifact');
     const job = jobOf(model);
     expect(buildTopologyMeshArtifact(job, fieldBytes(new Array(48).fill(2)), solved.artifact as never, 'topopt')).toContain(

@@ -80,6 +80,7 @@ export interface BoxMeshOptions {
   readonly loadId: string;
   /** Maps a node position of the structured grid (before the order-2 mid nodes) to a new position (curved domains). */
   readonly warp?: (p: Vec) => Vec;
+  readonly unitSystem?: FeMeshArtifact['unitSystem'];
 }
 
 /** A conforming tetrahedral mesh of a box (6 tets per cell; C3D10 with straight mid-side nodes) with the target sets of a support at x = 0 and a load at x = lx. */
@@ -134,7 +135,7 @@ export function boxTetMesh(options: BoxMeshOptions): FeMeshArtifact {
     });
   return {
     kind: 'fe_mesh',
-    unitSystem: 'N-mm-t-s',
+    unitSystem: options.unitSystem ?? 'N-mm-t-s',
     mesher: 'test-box',
     mesherVersion: '1',
     inputHash: 'to-be-set',
@@ -164,11 +165,15 @@ export interface MeshModelOptions {
   readonly order?: 1 | 2;
   readonly cells?: readonly [number, number, number];
   readonly size?: readonly [number, number, number];
-  readonly load?: 'force' | 'pressure' | 'gravity';
+  readonly load?: 'force' | 'pressure' | 'gravity' | 'moment';
   /** Records the mesh in the analysis (default true). */
   readonly meshed?: boolean;
   /** Moves the structured grid nodes (the planes x = 0 and x = lx must stay planes). */
   readonly warp?: BoxMeshOptions['warp'];
+  /** Document length unit (default mm). The mesh stays in mm (the analysis unit system N-mm-t-s); sizes and targets are given in the document unit. */
+  /** Basis of the Young's modulus (default company; typical = unverified). */
+  readonly basis?: 'company' | 'typical';
+  readonly units?: 'mm' | 'm' | 'in' | 'cm';
 }
 
 /** A box cantilever (clamped at x = 0, loaded at x = lx) with its analysis, a synthetic tetrahedral mesh in the store and (default) the mesh recorded. */
@@ -176,6 +181,11 @@ export function meshModel(options: MeshModelOptions = {}): MeshModel {
   const size = options.size ?? [8, 2, 2];
   const cells = options.cells ?? [8, 1, 1];
   const load = options.load ?? 'force';
+  const units = options.units ?? 'mm';
+  const system = { mm: 'N-mm-t-s', m: 'N-m-kg-s', in: 'lbf-in-slinch-s', cm: 'N-mm-t-s' }[units] as 'N-mm-t-s';
+  /** Analysis length units (mesh coordinates) per document unit. */
+  const mmPerUnit = { mm: 1, m: 1, in: 1, cm: 10 }[units];
+  const docSize = size.map((x) => x / mmPerUnit);
   const material = {
     material: 'topo_unit',
     basis: 'company',
@@ -184,19 +194,29 @@ export function meshModel(options: MeshModelOptions = {}): MeshModel {
   } as const;
   const loadParams =
     load === 'pressure'
-      ? { kind: 'pressure', magnitude: 2, target: { entityId: '$dom', facesNear: [[size[0], size[1] / 2, size[2] / 2]] } }
-      : load === 'gravity'
-        ? { kind: 'gravity', vector: [0, 0, -9810] }
-        : {
-            kind: 'force',
-            vector: [0, 0, -1],
-            distribution: 'total',
-            target: { entityId: '$dom', facesNear: [[size[0], size[1] / 2, size[2] / 2]] },
-          };
+      ? {
+          kind: 'pressure',
+          magnitude: 2,
+          target: { entityId: '$dom', facesNear: [[docSize[0] ?? 0, (docSize[1] ?? 0) / 2, (docSize[2] ?? 0) / 2]] },
+        }
+      : load === 'moment'
+        ? {
+            kind: 'moment',
+            vector: [0, 10, 0],
+            target: { entityId: '$dom', facesNear: [[docSize[0] ?? 0, (docSize[1] ?? 0) / 2, (docSize[2] ?? 0) / 2]] },
+          }
+        : load === 'gravity'
+          ? { kind: 'gravity', vector: [0, 0, -9810] }
+          : {
+              kind: 'force',
+              vector: [0, 0, -1],
+              distribution: 'total',
+              target: { entityId: '$dom', facesNear: [[docSize[0] ?? 0, (docSize[1] ?? 0) / 2, (docSize[2] ?? 0) / 2]] },
+            };
   const built = execute(createEmptyDocument(), 'build_project', {
     actions: [
-      { command: 'set_units', params: { units: 'mm' } },
-      { command: 'add_box', params: { size, position: [0, 0, 0], anchor: 'min' }, as: 'dom' },
+      { command: 'set_units', params: { units } },
+      { command: 'add_box', params: { size: docSize, position: [0, 0, 0], anchor: 'min' }, as: 'dom' },
       {
         command: 'define_material_record',
         params: {
@@ -207,12 +227,15 @@ export function meshModel(options: MeshModelOptions = {}): MeshModel {
           exportMarking: { regime: 'none' },
         },
       },
-      { command: 'set_material_property', params: { ...material, property: 'E', value: 1000, unit: 'MPa' } },
+      {
+        command: 'set_material_property',
+        params: { ...material, basis: options.basis ?? 'company', property: 'E', value: 1000, unit: 'MPa' },
+      },
       { command: 'set_material_property', params: { ...material, property: 'nu', value: 0.3, unit: '-' } },
       { command: 'set_material_property', params: { ...material, property: 'density', value: 1, unit: 'g/cm^3' } },
       { command: 'create_material', params: { name: 'topo_unit', density: 0.001, color: '#9aa0a6', metalness: 0, roughness: 0.6 } },
       { command: 'assign_material', params: { materialName: 'topo_unit', entityIds: ['$dom'] } },
-      { command: 'create_analysis', params: { name: 'bar', analysisType: 'static', unitSystem: 'N-mm-t-s', solver: 'calculix' }, as: 'an' },
+      { command: 'create_analysis', params: { name: 'bar', analysisType: 'static', unitSystem: system, solver: 'calculix' }, as: 'an' },
       { command: 'set_part_idealization', params: { analysisId: '$an', entityId: '$dom', idealization: 'solid' } },
       {
         command: 'add_fea_constraint',
@@ -220,7 +243,7 @@ export function meshModel(options: MeshModelOptions = {}): MeshModel {
           analysisId: '$an',
           name: 'clamp',
           kind: 'fixed',
-          target: { entityId: '$dom', facesNear: [[0, size[1] / 2, size[2] / 2]] },
+          target: { entityId: '$dom', facesNear: [[0, (docSize[1] ?? 0) / 2, (docSize[2] ?? 0) / 2]] },
         },
       },
       { command: 'add_fea_load', params: { analysisId: '$an', name: 'tip', loadCase: 'LC1', category: 'limit', ...loadParams } },
@@ -236,6 +259,7 @@ export function meshModel(options: MeshModelOptions = {}): MeshModel {
   const loadId = analysisCase?.loadOrder[0] ?? '';
   const mesh = {
     ...boxTetMesh({
+      unitSystem: system,
       entityId,
       size,
       cells,

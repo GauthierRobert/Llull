@@ -28,8 +28,14 @@ const TOPOLOGY_COLOR = '#7fa6c9';
 
 type AnyArtifact = FeTopologyArtifact | FeTopologyMeshArtifact;
 
-const fetchTopology = (port: FeArtifactPort | null | undefined, study: TopologyStudy, hash: string): Fetched<AnyArtifact> =>
-  isMeshStudy(study) ? fetchArtifact(port, hash, 'fe_topology_mesh') : fetchArtifact(port, hash, 'fe_topology');
+/** The artifact; of a mesh study also its mesh must be in the store (an artifact built on another mesh is left to the recompute to refuse). */
+function fetchTopology(port: FeArtifactPort | null | undefined, study: TopologyStudy, hash: string): Fetched<AnyArtifact> {
+  if (!isMeshStudy(study)) return fetchArtifact(port, hash, 'fe_topology');
+  const fetched = fetchArtifact(port, hash, 'fe_topology_mesh');
+  if ('code' in fetched || fetched.artifact.meshHash !== study.discretization.meshHash) return fetched;
+  const mesh = fetchArtifact(port, study.discretization.meshHash, 'fe_mesh');
+  return 'code' in mesh ? mesh : fetched;
+}
 
 /** The summary recomputed from `artifact`; an artifact of the other discretization is refused. */
 function recomputeSummary(
@@ -42,6 +48,8 @@ function recomputeSummary(
   if (isMeshStudy(study) !== (artifact.kind === 'fe_topology_mesh')) return 'the artifact does not have the discretization of the study';
   if (artifact.kind === 'fe_topology') return topologySummary(doc, study, artifact, fieldHash);
   if (!isMeshStudy(study)) return 'the artifact does not have the discretization of the study';
+  if (artifact.meshHash !== study.discretization.meshHash)
+    return `the artifact was built on mesh ${artifact.meshHash.slice(0, 12)}, not the study's mesh`;
   const mesh = fetchArtifact(port, artifact.meshHash, 'fe_mesh');
   return 'code' in mesh ? mesh.message : topologyMeshSummary(doc, study, artifact, fieldHash, mesh.artifact);
 }

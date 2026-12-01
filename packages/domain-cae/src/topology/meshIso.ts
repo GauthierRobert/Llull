@@ -28,6 +28,7 @@ export function nodalDensity(domain: MeshDomain, field: Float32Array): Float64Ar
   for (let element = 0; element < domain.count; element += 1) {
     if (domain.inDesign[element] !== 1) continue;
     const v = get(domain.volumes, element);
+    if (!(v > 0)) continue;
     for (let k = 0; k < 4; k += 1) {
       const node = get(domain.elements, per * element + k);
       sum[node] = get(sum, node) + v * get(field, element);

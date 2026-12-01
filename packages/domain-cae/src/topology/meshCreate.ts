@@ -13,6 +13,7 @@ import { analysisLengthMetres } from '../shared/defaults';
 import { fetchArtifact } from '../shared/trust';
 import { defaultSettings, TOP_MESH_DOF_CAP } from './defaults';
 import { isMeshRefusal, medianEdge, meshDomainOf, type MeshDomain } from './meshDomain';
+import { unitMismatch } from './meshMath';
 import { meshRegionMasks } from './meshRegions';
 import { withStudy, type MeshStudy } from './model';
 
@@ -26,7 +27,7 @@ export const discretizationSchema = z
       kind: z
         .literal('mesh')
         .describe(
-          "One design variable per element of the 05 tetrahedral mesh (C3D4 / C3D10) of the analysis: a curved boundary is the mesher's, loads and supports are the 05 sets. 3D only; gravity / inertial loads, symmetry / extrusion and displacement constraints are not available (use a voxel study for them).",
+          "One design variable per element of the 05 tetrahedral mesh (C3D4 / C3D10) of the analysis: a curved boundary is the mesher's, loads and supports are the 05 sets. 3D only; gravity and inertial loads, symmetry / extrusion, displacement constraints and target regions are not available (use a voxel study for them).",
         ),
       meshHash: z
         .string()
@@ -34,7 +35,12 @@ export const discretizationSchema = z
         .describe(
           "sha256 of the mesh artifact (the meshHash of the analysis summary). Default: the analysis's current mesh (run fea_mesh first).",
         ),
-      depthLayers: z.number().int().min(1).optional().describe('Element layers around a target region, at least 1. Default 1.'),
+      depthLayers: z
+        .number()
+        .int()
+        .min(1)
+        .optional()
+        .describe('Element layers around a target region, at least 1. Default 1. Stored for future target regions: no effect yet.'),
     }),
   ])
   .describe(
@@ -100,15 +106,15 @@ export function createMeshStudy(input: MeshCreateInput): CommandResult {
       ['objective.displacementConstraints'],
     );
   const current = analysisCase.meshSummary;
-  const meshHash = discretization.meshHash ?? (current === undefined || current.verified === false ? undefined : current.meshHash);
-  if (meshHash === undefined)
+  if (current === undefined || current.verified === false)
     return fail(
       'TOP_MESH_MISSING',
-      `analysis '${params.analysisId}' has no mesh: run fea_mesh first (set_mesh_controls elementFamily tet)`,
+      `analysis '${params.analysisId}' has no verified mesh: run fea_mesh first (set_mesh_controls elementFamily tet)`,
       [params.analysisId],
       ['discretization.meshHash'],
     );
-  if (current !== undefined && current.meshHash !== meshHash)
+  const meshHash = discretization.meshHash ?? current.meshHash;
+  if (current.meshHash !== meshHash)
     return fail(
       'TOP_MESH_STALE',
       `mesh ${meshHash.slice(0, 12)} is not the current mesh ${current.meshHash.slice(0, 12)} of analysis '${params.analysisId}'`,
@@ -117,6 +123,8 @@ export function createMeshStudy(input: MeshCreateInput): CommandResult {
     );
   const mesh = meshArtifactOf(ctx?.feaArtifacts, meshHash);
   if (typeof mesh === 'string') return fail('TOP_MESH_MISSING', mesh, [params.analysisId], ['discretization.meshHash']);
+  const units = unitMismatch(mesh, analysisCase.unitSystem);
+  if (units !== null) return fail('TOP_SETUP_INVALID', units, [params.analysisId]);
   const domain = meshDomainOf(mesh, params.designDomain);
   if (isMeshRefusal(domain)) return fail(domain.code, domain.message, domain.ids, ['designDomain']);
   if (domain.nodes.length > TOP_MESH_DOF_CAP)
@@ -172,6 +180,8 @@ function meshDomainOfStudy(
     ]);
   const mesh = meshArtifactOf(ctx?.feaArtifacts, meshHash);
   if (typeof mesh === 'string') return fail('TOP_MESH_MISSING', mesh, [study.id]);
+  const units = unitMismatch(mesh, analysisCase.unitSystem);
+  if (units !== null) return fail('TOP_SETUP_INVALID', units, [study.id]);
   const domain = meshDomainOf(mesh, study.designDomain);
   if (isMeshRefusal(domain)) return fail(domain.code, domain.message, domain.ids);
   return { domain, lengthFactor: toMetres(doc, 1) / analysisLengthMetres(analysisCase.unitSystem) };

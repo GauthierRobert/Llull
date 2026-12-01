@@ -13,6 +13,7 @@ import { buildDeckContext, loadCasesOf, type DeckContext } from '../decks/contex
 import { stressPerMpa } from '../decks/units';
 import { analysisLengthMetres } from '../shared/defaults';
 import { caseLoads, planeAxis } from '../decks/mechanical';
+import { unitMismatch } from './meshMath';
 import { TOP_MESH_DOF_CAP } from './defaults';
 import { topologyInputHash, topologySettingsHash } from './hash';
 import { elasticOf } from './material';
@@ -182,7 +183,7 @@ const count = (mask: Uint8Array, value: number): number => mask.reduce((sum, fla
 /**
  * Builds the job of a mesh study from the document and its mesh artifact.
  * @failure mesh other than the analysis's current one -> TOP_MESH_STALE; a block that is not a C3D4 / C3D10 tetrahedron -> TOP_MESH_UNSUPPORTED;
- *   symmetry / extrusion -> TOP_MANUFACTURING_UNSUPPORTED; displacement constraints, gravity / inertial / moment loads, a target region, a part
+ *   symmetry / extrusion -> TOP_MANUFACTURING_UNSUPPORTED; displacement constraints, gravity / inertial loads (a moment becomes a statically equivalent force couple), a target region, a part
  *   of another material, unmapped constraints, no load -> a coded refusal (TOP_*), never a throw
  */
 export function buildTopologyMeshJob(doc: CadDocument, study: MeshStudy, mesh: FeMeshArtifact | null): TopologyMeshJobResult {
@@ -196,6 +197,8 @@ export function buildTopologyMeshJob(doc: CadDocument, study: MeshStudy, mesh: F
     );
   const ctx = buildDeckContext(doc, analysisId, mesh);
   if (ctx === null) return refuse('TOP_ANALYSIS_MISSING', `no analysis '${analysisId}'`, [analysisId]);
+  const units = unitMismatch(mesh, ctx.unitSystem);
+  if (units !== null) return refuse('TOP_SETUP_INVALID', units, [analysisId]);
   const current = ctx.analysis.meshSummary;
   if (current === undefined || current.verified === false || current.meshHash !== meshHash)
     return refuse(

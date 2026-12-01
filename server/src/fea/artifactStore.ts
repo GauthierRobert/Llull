@@ -112,14 +112,26 @@ class VerifiedArtifacts {
   }
 }
 
+/** A mesh-study artifact reads `grid.elements` and `xPhys` and names its mesh: refuse a file without them. */
+function isTopologyMeshShape(value: Record<string, unknown>): boolean {
+  const grid = value['grid'];
+  return (
+    typeof value['meshHash'] === 'string' &&
+    typeof value['xPhys'] === 'string' &&
+    isRecord(grid) &&
+    grid['kind'] === 'mesh' &&
+    Number.isInteger(grid['elements'])
+  );
+}
+
 export function isArtifact(value: unknown): value is FeArtifact {
+  if (isRecord(value) && value['kind'] === 'fe_topology_mesh') return isTopologyMeshShape(value);
   return (
     isRecord(value) &&
     (value['kind'] === 'fe_mesh' ||
       value['kind'] === 'fe_results' ||
       value['kind'] === 'fe_table' ||
       value['kind'] === 'fe_topology' ||
-      value['kind'] === 'fe_topology_mesh' ||
       value['kind'] === 'fe_explicit' ||
       value['kind'] === 'cfd_result')
   );

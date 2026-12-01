@@ -22,8 +22,11 @@ function StudyDetail({ study }: { study: TopologyStudy }): React.ReactElement {
   return (
     <div data-testid="topology-detail">
       <p className="analysis__line">
-        {study.dimension === 2 ? `2D ${study.plane ?? 'XY'}` : '3D'} · voxel {study.voxel} {document.units} · volume fraction{' '}
-        {study.volumeFraction} · {study.designDomain.length} solid(s)
+        {study.dimension === 2 ? `2D ${study.plane ?? 'XY'}` : '3D'} ·{' '}
+        {study.discretization?.kind === 'mesh'
+          ? `mesh ${study.discretization.meshHash.slice(0, 8)}`
+          : `voxel ${study.voxel ?? study.discretization?.voxel ?? ''} ${document.units}`}{' '}
+        · volume fraction {study.volumeFraction} · {study.designDomain.length} solid(s)
       </p>
       <TopologySolve studyId={study.id} />
       <TopologyReport study={study} report={report} summary={answer.status === 'done' ? answer.summary : 'Reading the result…'} />
