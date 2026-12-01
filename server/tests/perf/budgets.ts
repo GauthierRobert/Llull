@@ -130,7 +130,7 @@ export const BUDGETS = {
     null,
     'apply_design of a design that needs more than the run budget (10,000,000 steps): refused DESIGN_EVAL_LIMIT',
   ),
-  // Above the 1 s `responsive` ceiling: the 2 s of spec 11 §9 (owner spec), recorded as an exception in PERF1 §3.
+  // Above the 1 s `responsive` ceiling: the 2 s of spec 11 §9, an owner-approved exception (2026-12-01) recorded in PERF1 §3.
   'plant.s3d.check_cold': budget(
     'responsive',
     2000,
