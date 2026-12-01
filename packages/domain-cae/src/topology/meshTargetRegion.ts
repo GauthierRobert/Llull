@@ -12,7 +12,7 @@ import { entityToTriangles } from '@core/geometry/entityTriangles';
 import { closestPointOnTriangle, type Triangle } from '@core/geometry/triangleQueries';
 import { is3D, type CadDocument, type Vec3 } from '@core/model/types';
 import { distance3, dot3, normalize3, cross3, sub3 } from '@lib/vec3';
-import { EDGE_REACH_EDGES, nearestFeatureEdge, onFeatureEdge } from './meshEdgeRegion';
+import { EDGE_REACH_EDGES, featureSegments, nearestFeatureEdge, onFeatureEdge } from './meshEdgeRegion';
 import { medianEdge, type MeshDomain } from './meshDomain';
 import { planarGroup } from './mapping';
 import { pointAt } from './meshMath';
@@ -176,11 +176,20 @@ export function targetMask(
     if (typeof found === 'string') return { error: found };
     found.forEach((element) => selected.add(element));
   }
+  const segments = (target.edgesNear ?? []).length > 0 ? featureSegments(triangles, scale) : [];
+  const edgeLimits = {
+    reach: EDGE_REACH_EDGES * (medianEdge(domain) / lengthFactor),
+    tolerance: Math.max(ON_FACE * scale, (1e-3 * medianEdge(domain)) / lengthFactor),
+    scale,
+  };
   for (const point of target.edgesNear ?? []) {
-    const edge = nearestFeatureEdge(triangles, point, EDGE_REACH_EDGES * (medianEdge(domain) / lengthFactor), scale);
+    const edge = nearestFeatureEdge(segments, point, edgeLimits);
     if (typeof edge === 'string') return { error: edge };
-    for (const element of elements)
-      if (mesh.corners(element).filter((node) => onFeatureEdge(edge, mesh.position(node))).length >= 2) selected.add(element);
+    const found = elements.filter(
+      (element) => mesh.corners(element).filter((node) => onFeatureEdge(edge, mesh.position(node))).length >= 2,
+    );
+    found.forEach((element) => selected.add(element));
+    if (found.length === 0) return { error: `no mesh edge of the part lies on the feature edge nearest to [${point.join(', ')}]` };
   }
   for (const point of target.pointsNear ?? []) {
     const found = pointElements(mesh, point, POINT_REACH_EDGES * (medianEdge(domain) / lengthFactor));

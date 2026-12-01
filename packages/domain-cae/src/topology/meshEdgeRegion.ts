@@ -16,8 +16,6 @@ const FEATURE_ANGLE_DEG = 35;
 /** Largest distance of the point from the nearest feature edge, in median element edges. */
 export const EDGE_REACH_EDGES = 3;
 const VERTEX_UNIT = 1e-6;
-/** Relative distance (to the entity's extent) within which a point lies on an edge. */
-const ON_EDGE = 1e-6;
 /** Relative distance difference below which two edges are equally near. */
 const TIE = 1e-3;
 
@@ -39,10 +37,14 @@ const distanceToLine = (point: Vec3, origin: Vec3, direction: Vec3): number => {
   return distance3(offset, [t * direction[0], t * direction[1], t * direction[2]]);
 };
 
-/** Facet edges shared by two facets at a dihedral angle above the feature threshold. */
-function featureSegments(triangles: readonly Triangle[]): Segment[] {
+/** Facet edges shared by two facets at a dihedral angle above the feature threshold (zero-area facets are skipped). */
+export function featureSegments(triangles: readonly Triangle[], scale: number): Segment[] {
   const owners = new Map<string, { segment: Segment; facets: number[] }>();
+  const degenerate = 1e-12 * scale * scale;
   triangles.forEach((triangle, index) => {
+    const [a, b, c] = triangle;
+    const area = cross3(sub3(b, a), sub3(c, a));
+    if (Math.sqrt(dot3(area, area)) < degenerate) return;
     for (let i = 0; i < 3; i += 1) {
       const p = triangle[i] as Vec3;
       const q = triangle[(i + 1) % 3] as Vec3;
@@ -63,35 +65,69 @@ function featureSegments(triangles: readonly Triangle[]): Segment[] {
     .map(({ segment }) => segment);
 }
 
-/** Segments collinear with `first` and connected to it through shared endpoints. */
-function straightRun(segments: readonly Segment[], first: Segment, tolerance: number): Segment[] {
-  const origin = first[0];
-  const direction = directionOf(first);
-  const collinear = segments.filter((segment) => segment.every((end) => distanceToLine(end, origin, direction) <= tolerance));
-  const run = new Set<Segment>([first]);
-  for (let grew = true; grew; ) {
-    grew = false;
-    const ends = new Set([...run].flatMap((segment) => segment.map((end) => quantizedKey(end, VERTEX_UNIT))));
-    for (const segment of collinear)
-      if (!run.has(segment) && segment.some((end) => ends.has(quantizedKey(end, VERTEX_UNIT)))) {
-        run.add(segment);
-        grew = true;
-      }
+const keyOf = (end: Vec3): string => quantizedKey(end, VERTEX_UNIT);
+
+/** Endpoint key -> indices of the segments that end there. */
+function adjacency(segments: readonly Segment[]): Map<string, number[]> {
+  const byEnd = new Map<string, number[]>();
+  segments.forEach((segment, index) => {
+    for (const end of segment) byEnd.set(keyOf(end), [...(byEnd.get(keyOf(end)) ?? []), index]);
+  });
+  return byEnd;
+}
+
+/** Indices of the segments collinear with `first` and connected to it through shared endpoints. */
+function straightRun(
+  segments: readonly Segment[],
+  byEnd: ReadonlyMap<string, readonly number[]>,
+  first: number,
+  tolerance: number,
+): number[] {
+  const seed = segments[first] as Segment;
+  const [origin, direction] = [seed[0], directionOf(seed)];
+  const run = new Set<number>([first]);
+  const queue = [first];
+  while (queue.length > 0) {
+    const current = segments[queue.shift() as number] as Segment;
+    for (const end of current)
+      for (const next of byEnd.get(keyOf(end)) ?? [])
+        if (!run.has(next) && (segments[next] as Segment).every((point) => distanceToLine(point, origin, direction) <= tolerance)) {
+          run.add(next);
+          queue.push(next);
+        }
   }
   return [...run];
 }
 
-/** Whether a feature segment outside `run` leaves an end of it at a small turning angle (the run is a piece of a curved edge). */
-function continuesSmoothly(segments: readonly Segment[], run: readonly Segment[], tolerance: number): boolean {
-  const direction = directionOf(run[0] as Segment);
+/**
+ * Whether the run is a tessellation chord of a curved edge: a non-collinear feature segment leaves an end of it at a turning angle below the
+ * feature threshold and the run is no longer than twice that segment (a long straight edge running tangentially into a fillet is not curved).
+ */
+function isChord(
+  segments: readonly Segment[],
+  byEnd: ReadonlyMap<string, readonly number[]>,
+  run: readonly number[],
+  line: FeatureLine,
+): boolean {
   const inRun = new Set(run);
   const turnLimit = Math.cos((FEATURE_ANGLE_DEG * Math.PI) / 180);
-  const ends = new Set(run.flatMap((segment) => segment.map((end) => quantizedKey(end, VERTEX_UNIT))));
-  return segments.some((segment) => {
-    if (inRun.has(segment) || !segment.some((end) => ends.has(quantizedKey(end, VERTEX_UNIT)))) return false;
-    const cosine = Math.abs(dot3(directionOf(segment), direction));
-    return cosine > turnLimit && !segment.every((end) => distanceToLine(end, run[0]?.[0] as Vec3, direction) <= tolerance);
-  });
+  const runLength = line.range[1] - line.range[0];
+  return run.some((member) =>
+    (segments[member] as Segment).some((end) =>
+      (byEnd.get(keyOf(end)) ?? []).some((index) => {
+        if (inRun.has(index)) return false;
+        const segment = segments[index] as Segment;
+        const cosine = Math.abs(dot3(directionOf(segment), line.direction));
+        return cosine > turnLimit && runLength <= 2 * distance3(segment[0], segment[1]);
+      }),
+    ),
+  );
+}
+
+interface FeatureLine {
+  readonly origin: Vec3;
+  readonly direction: Vec3;
+  readonly range: [number, number];
 }
 
 export interface FeatureEdge {
@@ -102,33 +138,47 @@ export interface FeatureEdge {
   readonly tolerance: number;
 }
 
+/** The line through the extreme endpoints of the run. */
+function lineOf(segments: readonly Segment[], run: readonly number[], seed: Segment): FeatureLine {
+  const base = directionOf(seed);
+  const ends = run.flatMap((index) => segments[index] as Segment);
+  const along = ends.map((end) => dot3(sub3(end, seed[0]), base));
+  const near = ends[along.indexOf(minOf(along))] as Vec3;
+  const far = ends[along.indexOf(maxOf(along))] as Vec3;
+  const direction = distance3(near, far) > 0 ? normalize3(sub3(far, near)) : base;
+  return { origin: near, direction, range: [0, distance3(near, far)] };
+}
+
 /**
- * The straight feature edge nearest to `point`, or an explanation.
- * @failure no feature edge / farther than `reach` / curved / equally near another edge -> string
+ * The straight feature edge of `segments` nearest to `point`, or an explanation.
+ * @param tolerance distance within which a point lies on the edge line
+ * @failure no feature edge / farther than `reach` / a tessellation chord of a curved edge / equally near two edges -> string
  */
-export function nearestFeatureEdge(triangles: readonly Triangle[], point: Vec3, reach: number, scale: number): FeatureEdge | string {
-  const segments = featureSegments(triangles);
+export function nearestFeatureEdge(
+  segments: readonly Segment[],
+  point: Vec3,
+  limits: { readonly reach: number; readonly tolerance: number; readonly scale: number },
+): FeatureEdge | string {
+  const { reach, tolerance, scale } = limits;
   const distances = segments.map((segment) => distanceToSegment(point, segment));
   const least = distances.reduce((best, value) => Math.min(best, value), Infinity);
   const index = distances.indexOf(least);
-  if (index < 0) return 'the entity has no feature edge (an edge between two facets more than 35 degrees apart)';
+  if (index < 0) return 'the entity has no feature edge (an edge between two faces more than 35 degrees apart)';
   if (least > reach) return `the nearest feature edge is ${least} from [${point.join(', ')}] (limit ${reach})`;
-  const tolerance = ON_EDGE * scale;
-  const run = straightRun(segments, segments[index] as Segment, tolerance);
-  if (continuesSmoothly(segments, run, tolerance))
+  const byEnd = adjacency(segments);
+  const run = straightRun(segments, byEnd, index, tolerance);
+  const line = lineOf(segments, run, segments[index] as Segment);
+  if (isChord(segments, byEnd, run, line))
     return `edgesNear [${point.join(', ')}] is on a curved edge: edgesNear is straight-edge-only on a mesh study (use pointsNear or an entity / box region)`;
   const inRun = new Set(run);
-  const origin = (segments[index] as Segment)[0];
-  const direction = directionOf(segments[index] as Segment);
   const rival = segments.some(
     (segment, other) =>
-      !inRun.has(segment) &&
+      !inRun.has(other) &&
       (distances[other] as number) - least <= TIE * scale &&
-      !segment.every((end) => distanceToLine(end, origin, direction) <= tolerance),
+      !segment.every((end) => distanceToLine(end, line.origin, line.direction) <= tolerance),
   );
-  if (rival) return `edgesNear [${point.join(', ')}] is equally near two feature edges (a corner): move it onto one edge`;
-  const along = run.flatMap((segment) => segment.map((end) => dot3(sub3(end, origin), direction)));
-  return { origin, direction, range: [minOf(along), maxOf(along)], tolerance };
+  if (rival) return `edgesNear [${point.join(', ')}] is equally near two feature edges: move it closer to one`;
+  return { origin: line.origin, direction: line.direction, range: line.range, tolerance };
 }
 
 /** Whether `position` lies on `edge`. */
