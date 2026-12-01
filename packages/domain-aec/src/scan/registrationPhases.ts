@@ -206,7 +206,7 @@ export function registrationReport(
     status: exceeded.length > 0 ? 'unverified' : 'computed',
     provenance: {
       method,
-      algorithmVersion: `${provenance.binary || 'llull-compute'}/register-1`,
+      algorithmVersion: `${provenance.binary || 'llull-compute'}/register-2`,
       device: provenance.device,
       deterministic: provenance.deterministic,
     },

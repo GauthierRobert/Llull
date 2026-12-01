@@ -234,3 +234,40 @@ fn a_pure_shift_along_two_identical_pillars_is_ambiguous() {
 fn a_pure_shift_along_two_identical_pillars_is_ambiguous_for_two_periods_and_three_seeds() {
     assert_shift_ambiguous(&[1.0, 1.2], 1..=3, 20000);
 }
+
+fn shifted(points: &[Vec3], offset: Vec3) -> Vec<Vec3> {
+    points.iter().map(|p| [p[0] + offset[0], p[1] + offset[1], p[2] + offset[2]]).collect()
+}
+
+/// The same asymmetric scene far from the document origin, with the two frames far from each other too (a scanner-local station against a
+/// georeferenced cloud): the pose in the scene's own frame (`S_f⁻¹ F S_m`) is the one found at offset 0, to round-off, and never ambiguous.
+#[test]
+fn the_pose_is_found_far_from_the_document_origin() {
+    let identity = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+    let settings = GlobalSettings { voxel: None, iterations: 5000, seed: 7 };
+    let in_scene = |fixed_offset: Vec3, moving_offset: Vec3| -> (Mat4, bool, usize) {
+        let (fixed, moving) = (shifted(&scene(1), fixed_offset), shifted(&moving_room(0.0), moving_offset));
+        let result = register_global(&fixed, &moving, &settings).unwrap();
+        let (back, to) = (rigid(&identity, &fixed_offset.map(|v| -v)), rigid(&identity, &moving_offset));
+        (linalg::multiply(&back, &linalg::multiply(&result.transform, &to)), result.ambiguous, result.alternatives)
+    };
+    let (near, ambiguous, _) = in_scene([0.0; 3], [0.0; 3]);
+    assert!(!ambiguous);
+    let (rotation, translation) = errors(&near, &truth());
+    assert!(rotation < 2.0 && translation < 0.15, "{rotation} deg, {translation} m");
+    let cases = [
+        ([1e5, -1e5, 0.0], [1e5, -1e5, 0.0]),
+        ([4.6e6, 4.6e6, 0.0], [4.6e6, 4.6e6, 0.0]),
+        ([4.6e6, 4.6e6, 0.0], [0.0; 3]),
+        ([0.0; 3], [100.0, 0.0, 0.0]),
+        ([0.0; 3], [1e3, -1e3, 0.0]),
+    ];
+    for (fixed_offset, moving_offset) in cases {
+        let (found, ambiguous, alternatives) = in_scene(fixed_offset, moving_offset);
+        let (rotation, translation) = errors(&found, &near);
+        assert!(
+            !ambiguous && alternatives == 0 && rotation < 1e-4 && translation < 1e-4,
+            "fixed {fixed_offset:?} moving {moving_offset:?}: {rotation} deg, {translation} m, ambiguous {ambiguous} ({alternatives})"
+        );
+    }
+}

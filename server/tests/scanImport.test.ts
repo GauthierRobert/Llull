@@ -97,6 +97,29 @@ describe('scan_import transport', () => {
     expect(other.ok && other.assetKey).not.toBe(first.assetKey);
   });
 
+  native('rebuilds a cached float asset that has the legacy grid (offset 0, coarse quantum) under the same key', async () => {
+    const source = path.join(work, 'far.csv');
+    writeFileSync(
+      source,
+      ['x,y,z', ...Array.from({ length: 300 }, (_, i) => `${4.6e6 + (i % 17) * 0.5},${4.6e6 + (i % 13) * 0.4},${(i % 7) * 0.3}`)].join(
+        '\n',
+      ),
+    );
+    const first = await runScanImport({ path: source, options }, deps());
+    expect(first.ok).toBe(true);
+    if (!first.ok) return;
+    expect(first.manifest.quantum[0]).toBe(1e-7);
+    expect(first.manifest.offset[0]).toBeGreaterThan(4e6);
+    const file = path.join(store, first.assetKey, 'manifest.json');
+    const legacy = { ...first.manifest, offset: [0, 0, 0], quantum: [0.01, 0.01, 0.01] };
+    writeFileSync(file, JSON.stringify(legacy));
+    const rebuilt = await runScanImport({ path: source, options }, deps());
+    expect(rebuilt).toMatchObject({ ok: true, cached: false, assetKey: first.assetKey });
+    expect(rebuilt.ok && rebuilt.manifest.quantum[0]).toBe(1e-7);
+    expect(await runScanImport({ path: source, options }, deps())).toMatchObject({ ok: true, cached: true });
+    noTempLeft();
+  });
+
   native('refuses a corrupt page (VC-SCN-02) and empty clouds (VC-SCN-03) without leaving an asset', async () => {
     const before = listAssets(store);
     const corrupt = await runScanImport({ path: path.join(DATA, 'e57/bad-crc.e57'), options }, deps());

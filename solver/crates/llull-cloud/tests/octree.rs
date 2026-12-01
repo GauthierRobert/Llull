@@ -119,3 +119,23 @@ fn float_sources_are_stored_within_half_a_quantum_and_corruption_is_detected() {
     assert_eq!(opened.read_node(0).unwrap_err().code, "SCN_ASSET_MISSING");
     assert_eq!(Asset::open(&dir, Some(SHA)).err().unwrap().code, "SCN_ASSET_MISSING");
 }
+
+/// Float sources far from the origin keep their precision: the quantum follows the box, not the distance from the origin (4.6e6 m gave 1 cm).
+#[test]
+fn a_float_cloud_4600_km_from_the_origin_keeps_its_quantum() {
+    let dir = temp_dir("far");
+    let mut cloud = read(&data("e57/bunnyDouble.e57"), &ImportOptions::default()).unwrap();
+    for p in &mut cloud.positions {
+        *p = [p[0] + 4.6e6, p[1] + 4.6e6, p[2]];
+    }
+    cloud.header_bounds = None;
+    let options = ImportOptions::default();
+    asset::write(&asset::build(&cloud, KEY, SHA, "far", &options).unwrap(), &dir).unwrap();
+    let opened = Asset::open(&dir, Some(KEY)).unwrap();
+    assert_eq!(opened.manifest.quantum[0], 1e-7);
+    let points = opened.all_points().unwrap();
+    for (p, r) in points.positions.iter().zip(&points.record_index) {
+        let t = cloud.positions[*r as usize];
+        assert!((0..3).all(|a| (p[a] - t[a]).abs() <= 0.5e-7 + 1e-8), "record {r}");
+    }
+}

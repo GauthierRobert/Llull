@@ -36,17 +36,18 @@ pub fn crc32(bytes: &[u8]) -> u32 {
     !crc
 }
 
-/// Quantum and offset of the asset codes: the source grid when there is one, else 1e-7 m ×10 until the extent fits in 2^30 codes.
+/// Quantum and offset of the asset codes: the source grid when there is one, else the box minimum as offset and 1e-7 m ×10 until the box extent
+/// (not the distance from the origin: a cloud at 4.6e6 m keeps its millimetres) fits in 2^30 codes.
 fn asset_grid(cloud: &RawCloud, bounds: &Bounds) -> (Vec3, Vec3) {
     if let Some(grid) = cloud.grid {
         return (grid.quantum, grid.offset);
     }
-    let extent = (0..3).map(|a| bounds.max[a].abs().max(bounds.min[a].abs()).max(bounds.max[a] - bounds.min[a])).fold(0.0, f64::max);
+    let extent = (0..3).map(|a| bounds.max[a] - bounds.min[a]).fold(0.0, f64::max);
     let mut quantum = 1e-7;
     while extent / quantum >= f64::from(1u32 << 30) {
         quantum *= 10.0;
     }
-    ([quantum; 3], [0.0; 3])
+    ([quantum; 3], bounds.min)
 }
 
 /// Global integer codes of the cloud on the asset grid.

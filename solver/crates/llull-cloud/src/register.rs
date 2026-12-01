@@ -233,8 +233,13 @@ pub(crate) fn exp_rotation(w: &Vec3) -> [[f64; 3]; 3] {
 /// linearised (point-to-plane) update. Stops when |ΔRMS| < 1e-9 m.
 pub fn icp(fixed: &KdTree, moving: &[Vec3], initial: &Mat4, method: IcpMethod, max_iterations: u32, trim_ratio: f64) -> IcpResult {
     let spacing = median_spacing(fixed, 2000);
+    let sum = (0..fixed.len()).fold([0.0; 3], |m, i| {
+        let p = fixed.point(i);
+        [m[0] + p[0], m[1] + p[1], m[2] + p[2]]
+    });
+    let centre = sum.map(|v| v / fixed.len().max(1) as f64);
     let normals = match method {
-        IcpMethod::PointToPlane => pca_normals(fixed, 20, &mean(&(0..fixed.len()).map(|i| *fixed.point(i)).collect::<Vec<_>>())),
+        IcpMethod::PointToPlane => pca_normals(fixed, 20, &centre),
         IcpMethod::PointToPoint => Vec::new(),
     };
     let mut transform = *initial;
@@ -278,7 +283,7 @@ pub fn icp(fixed: &KdTree, moving: &[Vec3], initial: &Mat4, method: IcpMethod, m
                 for &i in &kept {
                     let (p, j) = (moved[i], matches[i].0);
                     let (q, n) = (fixed.point(j), normals[j].0);
-                    let c = cross(&p, &n);
+                    let c = cross(&sub(&p, &centre), &n);
                     let row = [c[0], c[1], c[2], n[0], n[1], n[2]];
                     let e = dot(&sub(&p, q), &n);
                     for a in 0..6 {
@@ -289,7 +294,12 @@ pub fn icp(fixed: &KdTree, moving: &[Vec3], initial: &Mat4, method: IcpMethod, m
                     }
                 }
                 match linalg::solve(ata, atb) {
-                    Some(x) => rigid(&exp_rotation(&[x[0], x[1], x[2]]), &[x[3], x[4], x[5]]),
+                    Some(x) => {
+                        // the small-angle update is about the fixed cloud's centre (a lever arm of 1e5 m from the origin ruins the conditioning)
+                        let r = exp_rotation(&[x[0], x[1], x[2]]);
+                        let turned = linalg::apply(&rigid(&r, &[0.0; 3]), &centre);
+                        rigid(&r, &[x[3] + centre[0] - turned[0], x[4] + centre[1] - turned[1], x[5] + centre[2] - turned[2]])
+                    }
                     None => break,
                 }
             }

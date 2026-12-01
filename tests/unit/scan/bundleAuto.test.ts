@@ -153,7 +153,7 @@ describe('compute_bundle_registration edges "auto"', () => {
       [ids[1], ids[2]],
     ]);
     expect(data.records[0]?.provenance).toMatchObject({
-      algorithmVersion: expect.stringContaining('/bundle-auto-1'),
+      algorithmVersion: expect.stringContaining('/bundle-auto-2'),
       seed: 1,
       thresholds: { minOverlap: 0.15, ransacIterations: 10000, maxCandidatePairs: 45 },
     });

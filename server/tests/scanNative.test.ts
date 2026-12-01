@@ -548,6 +548,32 @@ describe('global registration on llull-compute (FR-SCN-24)', () => {
     },
   );
 
+  native(
+    'registers the same partial room 1e5 m from the document origin with global and global+icp (centred on each cloud, not the origin)',
+    async () => {
+      const offset = [1e5, -1e5, 0];
+      const rooms = await attachRooms(
+        roomCsv(11, (p) => p.map((v, i) => v + offset[i]!)),
+        roomCsv(22, (p) => inverse(p).map((v, i) => v + offset[i]!), partial),
+      );
+      for (const method of ['global', 'global+icp']) {
+        const result = execute(rooms.doc, 'compute_registration', { fixed: rooms.fixed, moving: rooms.moving, method, seed: 1 }, ctx);
+        expect(result.rejected, `${method}: ${result.summary}`).toBeUndefined();
+        const found = (result.data as { record: { transform: number[] } }).record.transform;
+        // in the room's own frame the pose is S^-1 F S: same rotation, translation t_f + R o - o
+        let trace = 0;
+        for (let i = 0; i < 3; i += 1) for (let j = 0; j < 3; j += 1) trace += (found[i * 4 + j] ?? 0) * (rotation[i]?.[j] ?? 0);
+        const rotationDeg = (Math.acos(Math.min(1, Math.max(-1, (trace - 1) / 2))) * 180) / Math.PI;
+        expect(rotationDeg, method).toBeLessThanOrEqual(0.5);
+        for (const axis of [0, 1, 2]) {
+          const turned = [0, 1, 2].reduce((sum, c) => sum + (found[axis * 4 + c] ?? 0) * offset[c]!, 0);
+          const inRoom = (found[axis * 4 + 3] ?? 0) + turned - offset[axis]!;
+          expect(Math.abs(inRoom - (t[axis] ?? 0)), method).toBeLessThanOrEqual(0.05);
+        }
+      }
+    },
+  );
+
   native('refuses global+icp on a room next to its own 180 degree copy as SCN_REG_GLOBAL_AMBIGUOUS, document unchanged', async () => {
     const twin = roomCsv(33, (p) => [12 - p[0]!, -1 - p[1]!, p[2]!])
       .split('\n')

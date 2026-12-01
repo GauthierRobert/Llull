@@ -13,7 +13,6 @@ use crate::bundle::{check_stations, reduced_stations, BundleEdge, BundleSettings
 use crate::cloud::Vec3;
 use crate::error::{CloudError, CloudResult};
 use crate::global::{register_global, GlobalSettings, Rival, MAX_ITERATIONS};
-use crate::linalg::{self, multiply, Mat4};
 use serde::Serialize;
 
 /// Most station pairs one discovery tests (the global registration is the cost: ~seconds per pair).
@@ -158,22 +157,14 @@ fn verdict_of(overlap: f64, ambiguous: bool, d: &DiscoverySettings) -> &'static 
     }
 }
 
-/// `T` found between stations shifted by `-centre` (the global registration rotates about the origin: far from it a fraction of a degree reads
-/// as metres of translation and every pair would look ambiguous), back in the document frame: `U T S`.
-fn unshift(transform: &Mat4, centre: &Vec3) -> Mat4 {
-    let shift = |t: Vec3| linalg::rigid(&[[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]], &t);
-    multiply(&shift(*centre), &multiply(transform, &shift(centre.map(|v| -v))))
-}
-
 /// One pair through the global registration. @failure only a real input error propagates: no match / too few points drop the pair.
 fn test_pair(
     a: usize,
     b: usize,
     bounds_overlap: f64,
-    scene: (&[Vec<Vec3>], &Vec3),
+    stations: &[Vec<Vec3>],
     d: &DiscoverySettings,
 ) -> CloudResult<(PairReport, Option<BundleEdge>)> {
-    let (stations, centre) = scene;
     let mut report = PairReport {
         a,
         b,
@@ -205,7 +196,7 @@ fn test_pair(
             report.rms = Some(found.rms);
             report.alternatives = found.alternatives;
             report.strongest_alternative = found.strongest_alternative;
-            let edge = (report.verdict == "kept").then_some(BundleEdge { a, b, initial: unshift(&found.transform, centre) });
+            let edge = (report.verdict == "kept").then_some(BundleEdge { a, b, initial: found.transform });
             Ok((report, edge))
         }
         Err(error) if error.code == "SCN_REG_GLOBAL_NO_MATCH" => {
@@ -262,14 +253,10 @@ pub fn discover(source: &dyn StationSource, settings: &BundleSettings, d: &Disco
     let tested = check_discovery(count, d)?;
     let bounds = (0..count).map(|i| source.bounds(i)).collect::<CloudResult<Vec<_>>>()?;
     let ranked = ranked_pairs(&bounds);
-    let centre = [0, 1, 2].map(|k| bounds.iter().map(|b| (b.0[k] + b.1[k]) / 2.0).sum::<f64>() / count as f64);
-    let stations: Vec<Vec<Vec3>> = reduced_stations(source, settings)?
-        .iter()
-        .map(|s| s.iter().map(|p| [p[0] - centre[0], p[1] - centre[1], p[2] - centre[2]]).collect())
-        .collect();
+    let stations: Vec<Vec<Vec3>> = reduced_stations(source, settings)?;
     let (mut kept, mut dropped): (Vec<(PairReport, BundleEdge)>, Vec<PairReport>) = (Vec::new(), Vec::new());
     for &(a, b, score) in ranked.iter().take(tested) {
-        match test_pair(a, b, score, (&stations, &centre), d)? {
+        match test_pair(a, b, score, &stations, d)? {
             (report, Some(edge)) => kept.push((report, edge)),
             (report, None) => dropped.push(report),
         }
