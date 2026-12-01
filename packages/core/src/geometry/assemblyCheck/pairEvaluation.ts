@@ -9,6 +9,7 @@
  */
 
 import type { GeometryKernel } from '../kernel';
+import type { PairCheckResult } from '../kernelPorts';
 import { hashText } from '../../lib/hash';
 import { canonicalJson } from '../../lib/canonicalJson';
 import { recipeKey } from '../shapeRecipe';
@@ -26,10 +27,26 @@ interface PairStats {
   reused: number;
   /** Pairs served by the persistent cache. */
   cacheHits: number;
+  /** Pairs the kernel classified inside one `checkPairs` batch (a subset of `evaluated`). */
+  batched: number;
+}
+
+/** One candidate pair handed to `prepare`: the parts and their solid volumes. */
+interface PairBatchItem {
+  readonly a: AssemblyPart;
+  readonly b: AssemblyPart;
+  readonly volumeA: number;
+  readonly volumeB: number;
 }
 
 export interface PairEvaluator {
   readonly stats: PairStats;
+  /**
+   * Classify the pairs that still need the kernel (not in this run, not in the cache) in ONE `kernel.checkPairs` batch, when the kernel has it;
+   * `evaluate` then reads the answers. A kernel without the batch, or one that answers no list, leaves every pair to the per-pair path; a batch
+   * stopped by the deadline leaves its pairs unclassified (`evaluate` answers null, nothing is cached).
+   */
+  prepare(items: readonly PairBatchItem[]): void;
   /** Class of the pair; undefined = no relation; null = the kernel cannot tell. */
   evaluate(a: AssemblyPart, b: AssemblyPart, volumeA: number, volumeB: number): PairClass | null | undefined;
 }
@@ -44,17 +61,52 @@ interface EvaluatorInput {
   readonly salt: string;
 }
 
+/** True when the kernel runs a `checkPairs` batch: the method, and the capability when the kernel describes itself. */
+function batchCapable(kernel: GeometryKernel): boolean {
+  if (kernel.checkPairs === undefined) return false;
+  const capabilities = kernel.info?.().capabilities;
+  return capabilities === undefined || capabilities.includes('checkPairs');
+}
+
+/** The class a batch answer stands for: undefined = clear (no relation within the tolerances). */
+function classOf(answer: PairCheckResult | null): PairClass | null | undefined {
+  if (answer === null) return null;
+  if (answer.kind === 'clear') return undefined;
+  const { pointA, pointB } = answer;
+  if (pointA === undefined || pointB === undefined) return null;
+  return {
+    kind: answer.kind,
+    volume: answer.volume ?? 0,
+    distance: answer.distance ?? 0,
+    penetration: answer.penetration ?? (answer.kind === 'hard' ? Infinity : 0),
+    pointA,
+    pointB,
+  };
+}
+
 const mapPoints = (pair: PairClass, map: (point: PairClass['pointA']) => PairClass['pointA'], swap: boolean): PairClass => {
   const [pointA, pointB] = [map(pair.pointA), map(pair.pointB)];
   return swap ? { ...pair, pointA: pointB, pointB: pointA } : { ...pair, pointA, pointB };
 };
+
+interface PairPlan {
+  readonly key: string;
+  readonly framed: boolean;
+  readonly swapped: boolean;
+  readonly first: AssemblyPart;
+  readonly second: AssemblyPart;
+  readonly volumeFirst: number;
+  readonly volumeSecond: number;
+}
 
 export function createPairEvaluator(input: EvaluatorInput): PairEvaluator {
   const { kernel, tolerances, symmetry, cache } = input;
   const scope = hashText(canonicalJson({ tolerances, kernel: kernel.name ?? null, info: kernel.info?.() ?? null, salt: input.salt }));
   const run = new Map<string, PairEntry>();
   const hashes = new Map<string, string>();
-  const stats: PairStats = { evaluated: 0, depthsRecomputed: 0, reused: 0, cacheHits: 0 };
+  const stats: PairStats = { evaluated: 0, depthsRecomputed: 0, reused: 0, cacheHits: 0, batched: 0 };
+  const batched = new Map<string, PairClass | null | undefined>();
+  const unanswered = new Set<string>();
   const hashOf = (part: AssemblyPart): string => {
     let known = hashes.get(part.id);
     if (known === undefined) {
@@ -63,26 +115,70 @@ export function createPairEvaluator(input: EvaluatorInput): PairEvaluator {
     }
     return known;
   };
+  const planOf = (a: AssemblyPart, b: AssemblyPart, volumeA: number, volumeB: number): PairPlan => {
+    const framed = symmetry && a.frame !== undefined && b.frame !== undefined && a.localKey !== undefined && b.localKey !== undefined;
+    let swapped = false;
+    let key = `${scope}|w|${hashOf(a)}|${hashOf(b)}`;
+    if (framed) {
+      const forward = `${a.localKey}|${b.localKey}|${relativeKey(a.frame as RigidFrame, b.frame as RigidFrame)}`;
+      const backward = `${b.localKey}|${a.localKey}|${relativeKey(b.frame as RigidFrame, a.frame as RigidFrame)}`;
+      swapped = backward < forward;
+      key = `${scope}|i|${swapped ? backward : forward}`;
+    }
+    const [first, second] = swapped ? [b, a] : [a, b];
+    const [volumeFirst, volumeSecond] = swapped ? [volumeB, volumeA] : [volumeA, volumeB];
+    return { key, framed, swapped, first, second, volumeFirst, volumeSecond };
+  };
   return {
     stats,
-    evaluate(a, b, volumeA, volumeB) {
-      const framed = symmetry && a.frame !== undefined && b.frame !== undefined && a.localKey !== undefined && b.localKey !== undefined;
-      let swapped = false;
-      let key = `${scope}|w|${hashOf(a)}|${hashOf(b)}`;
-      if (framed) {
-        const forward = `${a.localKey}|${b.localKey}|${relativeKey(a.frame as RigidFrame, b.frame as RigidFrame)}`;
-        const backward = `${b.localKey}|${a.localKey}|${relativeKey(b.frame as RigidFrame, a.frame as RigidFrame)}`;
-        swapped = backward < forward;
-        key = `${scope}|i|${swapped ? backward : forward}`;
+    prepare(items) {
+      if (!batchCapable(kernel) || items.length === 0) return;
+      const shapeIndex = new Map<string, number>();
+      const shapes: AssemblyPart['shape'][] = [];
+      const indexOf = (part: AssemblyPart): number => {
+        let at = shapeIndex.get(part.id);
+        if (at === undefined) {
+          at = shapes.length;
+          shapeIndex.set(part.id, at);
+          shapes.push(part.shape);
+        }
+        return at;
+      };
+      const queue = new Map<string, { a: number; b: number; volumeA: number; volumeB: number }>();
+      for (const { a, b, volumeA, volumeB } of items) {
+        const plan = planOf(a, b, volumeA, volumeB);
+        if (queue.has(plan.key) || run.has(plan.key) || cache?.peek(plan.key) !== undefined) continue;
+        queue.set(plan.key, { a: indexOf(plan.first), b: indexOf(plan.second), volumeA: plan.volumeFirst, volumeB: plan.volumeSecond });
       }
-      const [first, second] = swapped ? [b, a] : [a, b];
-      const [volumeFirst, volumeSecond] = swapped ? [volumeB, volumeA] : [volumeA, volumeB];
+      if (queue.size === 0) return;
+      const keys = [...queue.keys()];
+      const answers = kernel.checkPairs?.({
+        shapes,
+        pairs: [...queue.values()],
+        tolerances: {
+          epsTouch: tolerances.epsTouch,
+          clearance: tolerances.clearance,
+          containmentRatio: tolerances.containmentRatio,
+          volumeRelative: tolerances.volumeRelative,
+        },
+      });
+      if (answers === null || answers === undefined || answers.length !== keys.length) {
+        if (kernel.lastRefusal?.()?.startsWith('KRN_TIMEOUT') === true) for (const key of keys) unanswered.add(key);
+        return;
+      }
+      keys.forEach((key, at) => batched.set(key, classOf(answers[at] ?? null)));
+    },
+    evaluate(a, b, volumeA, volumeB) {
+      const { key, framed, swapped, first, second, volumeFirst, volumeSecond } = planOf(a, b, volumeA, volumeB);
+      if (unanswered.has(key)) return null;
       const frame = framed ? (first.frame ?? null) : null;
       let computedHere = false;
       const compute = (): PairEntry => {
         computedHere = true;
         stats.evaluated++;
-        const pair = classifyPair(kernel, first, second, volumeFirst, volumeSecond, tolerances);
+        const answered = batched.has(key);
+        if (answered) stats.batched++;
+        const pair = answered ? batched.get(key) : classifyPair(kernel, first, second, volumeFirst, volumeSecond, tolerances);
         return {
           pair: pair === null || pair === undefined || frame === null ? pair : mapPoints(pair, (p) => frameInvert(frame, p), false),
         };

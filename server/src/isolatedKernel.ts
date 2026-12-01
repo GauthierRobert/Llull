@@ -15,6 +15,8 @@ import type {
   ExactMassProperties,
   ImportShapesResult,
   KernelInfo,
+  PairCheckRequest,
+  PairCheckResult,
 } from '@core/geometry/kernelPorts';
 import type { ExchangeWriteRequest, ImportExchangeResult } from '@core/geometry/kernelExchange';
 import type { MeshToBrepResult } from '@core/geometry/kernelMeshBrep';
@@ -268,7 +270,7 @@ export function createIsolatedKernel(options: IsolatedKernelOptions): IsolatedKe
   /** The error text of the latest evaluate or exchange call that answered null, or why its worker was killed (`lastRefusal`). */
   let lastError: string | null = null;
   const track = (op: KernelOperation | TestHook, reply: KernelReply | null): void => {
-    if (op === 'evaluate' || EXCHANGE_OPERATIONS.has(op)) {
+    if (op === 'evaluate' || op === 'checkPairs' || EXCHANGE_OPERATIONS.has(op)) {
       if (reply !== null && reply.result !== null && reply.result !== undefined) lastError = null;
       else lastError = reply?.error ?? lastError;
     }
@@ -286,6 +288,24 @@ export function createIsolatedKernel(options: IsolatedKernelOptions): IsolatedKe
     const reply = exchange(op, pack(handles.map(keyOnlyHandle)));
     if (reply?.error?.startsWith(SHAPE_NOT_CACHED) !== true) return reply?.result ?? null;
     return call(op, pack(handles));
+  };
+
+  /** Batch pair check: shapes travel key-only first; on SHAPE_NOT_CACHED the request is resent with the full recipes. */
+  const checkPairs = (request: PairCheckRequest): ReturnType<NonNullable<GeometryKernel['checkPairs']>> => {
+    const wired = (map: (shape: ShapeHandle) => ShapeHandle): unknown => ({
+      shapes: request.shapes.map(map),
+      pairs: request.pairs.map(({ a, b, volumeA, volumeB }) => [a, b, volumeA, volumeB]),
+      tolerances: request.tolerances,
+      ...(request.threads === undefined ? {} : { threads: request.threads }),
+      ...(request.proximity === undefined ? {} : { proximity: request.proximity }),
+    });
+    lastError = null;
+    const reply = exchange('checkPairs', [wired(keyOnlyHandle)]);
+    track('checkPairs', reply);
+    if (reply?.error?.startsWith(SHAPE_NOT_CACHED) !== true)
+      return Array.isArray(reply?.result) ? (reply.result as (PairCheckResult | null)[]) : null;
+    const resent = call('checkPairs', [wired((shape) => shape)]);
+    return Array.isArray(resent) ? (resent as (PairCheckResult | null)[]) : null;
   };
 
   /** Assembly STEP: parts keep their object identity through the structured clone, so one part stays one product. */
@@ -365,6 +385,7 @@ export function createIsolatedKernel(options: IsolatedKernelOptions): IsolatedKe
     analyze: (shape) => shapeCall('analyze', [shape], false) as ShapeAnalysis | null,
     shapeBounds: (shape) => shapeCall('shapeBounds', [shape], false) as ReturnType<NonNullable<GeometryKernel['shapeBounds']>>,
     massProperties: (shape) => shapeCall('massProperties', [shape], false) as ExactMassProperties | null,
+    checkPairs,
     distance: (a, b, maxDistance) => shapeCall('distance', [a, b], false, [maxDistance]) as ShapeDistance | null,
     loadBlob: (sha256, brep) => void blobs.set(sha256, brep),
     blendReport: (recipe) => call('blendReport', [recipe]) as BlendReport | null,

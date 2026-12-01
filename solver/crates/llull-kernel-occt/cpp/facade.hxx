@@ -172,6 +172,11 @@ void set_deadline_ms(double milliseconds);
 void clear_deadline();
 void request_cancel(int64_t id);
 void set_request_id(int64_t id);
+// Batch pair check (ASC D7, cpp/check_pairs.cxx): `pairs` = (a, b) indices into `shapes`, `volumes` = the two solid volumes of each pair, `tolerances` =
+// [clearance, eps_touch, volume_relative, containment_ratio]; JSON array, one entry per pair: null (cannot tell) or { kind, distance, volume, penetration, pointA, pointB }.
+// `threads` <= 0 = the hardware default (at most 8); a deadline / cancel raises KRN_TIMEOUT.
+rust::String check_pairs_json(const ToolList &shapes, rust::Slice<const int32_t> pairs, rust::Slice<const double> volumes,
+                              rust::Slice<const double> tolerances, int32_t threads, bool proximity);
 // The same shape with every face name prefixed "<prefix>:" (a leaf entity id).
 std::unique_ptr<Shape> prefixed(const Shape &shape, rust::Str prefix);
 

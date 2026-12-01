@@ -45,6 +45,14 @@ rust::String point_distances_json(const Shape &shape, rust::Slice<const double> 
 rust::String mesh_to_brep_json(rust::Slice<const double> positions, rust::Slice<const uint32_t> indices, rust::Slice<const uint32_t> face_group,
                                rust::Slice<const uint8_t> kinds, rust::Slice<const double> params, double tolerance);
 rust::String shape_distance_json(const Shape &a, const Shape &b);
+// The minimum distance of two shapes (BRepExtrema_DistShapeShape) as `shape_distance_json` reads it; false when the extrema search found nothing.
+struct ShapeExtrema {
+  double distance = 0;
+  gp_Pnt point_a;
+  gp_Pnt point_b;
+  bool inside = false;
+};
+bool shape_extrema(const TopoDS_Shape &a, const TopoDS_Shape &b, ShapeExtrema &out);
 
 // STEP assembly (occtStep.ts writeStepAssembly): parts are compounds, occurrences located references to them.
 class StepAssembly {

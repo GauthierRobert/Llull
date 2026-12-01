@@ -292,6 +292,10 @@ export function nativeArgs(
   }
   const handle = (value: unknown): unknown => nativeHandle(value, features, wire);
   if (takesShapeFirst(op)) return [handle(args[0]), ...args.slice(1)];
+  if (op === 'checkPairs' && typeof args[0] === 'object' && args[0] !== null) {
+    const request = args[0] as { readonly shapes?: unknown };
+    return [{ ...request, shapes: Array.isArray(request.shapes) ? request.shapes.map(handle) : request.shapes }];
+  }
   if (op === 'distance') return [handle(args[0]), handle(args[1]), ...args.slice(2)];
   if (op === 'exportStep' && Array.isArray(args[0])) return [args[0].map(handle)];
   if (op === 'exportStepAssembly' && Array.isArray(args[0])) return [wireAssembly(args[0] as StepOccurrence<unknown>[], features, wire)];

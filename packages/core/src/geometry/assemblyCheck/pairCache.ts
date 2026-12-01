@@ -20,6 +20,8 @@ export interface PairEntry {
 }
 
 export interface PairCache {
+  /** The entry of `key` when it is kept (refreshing its recency), without computing. */
+  peek(key: string): PairEntry | undefined;
   /** The entry of `key`, computing and keeping it on a miss. `hit` is true when `compute` did not run. */
   getOrCompute(key: string, compute: () => PairEntry): { readonly entry: PairEntry; readonly hit: boolean };
 }
@@ -30,6 +32,7 @@ const DEFAULT_CAPACITY = 200_000;
 export function createPairCache(capacity: number = DEFAULT_CAPACITY): PairCache {
   const entries = new LruCache<PairEntry>(capacity);
   return {
+    peek: (key) => entries.get(key),
     getOrCompute(key, compute) {
       const known = entries.get(key);
       if (known !== undefined) return { entry: known, hit: true };

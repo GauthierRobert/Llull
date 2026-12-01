@@ -20,6 +20,8 @@ import type {
   ImportShapesOptions,
   ImportShapesResult,
   KernelInfo,
+  PairCheckRequest,
+  PairCheckResult,
 } from './kernelPorts';
 import type { FaceSurface, ShapeHandle } from './kernelTypes';
 
@@ -183,6 +185,14 @@ export interface GeometryKernel {
 
   /** Minimum distance between two shapes, searched up to `maxDistance` (document units; farther pairs may report a larger value). */
   distance?(a: ShapeHandle, b: ShapeHandle, maxDistance: number): ShapeDistance | null;
+
+  /**
+   * Classify many candidate pairs in ONE call (ASC D7): per pair the class `classifyPair` reports (distance, overlap volume, penetration depth, closest
+   * points), computed on a bounded native thread pool; `null` for a pair the kernel cannot tell. The answer list has one entry per pair, in order.
+   * Null (no list) when the kernel cannot run the batch or it was stopped (`lastRefusal` then starts `KRN_TIMEOUT`).
+   * @invariant kernel-optional: callers check `info().capabilities` for 'checkPairs' and keep the per-pair `distance` + `evaluate` + `analyze` path as the fallback
+   */
+  checkPairs?(request: PairCheckRequest): readonly (PairCheckResult | null)[] | null;
 
   /** Why the exact fillet `recipe` fails: OCCT contour statuses, faulty vertices, 4+ edge vertices (BLD M0); null for other recipes or kernels without diagnostics. */
   blendReport?(recipe: ShapeRecipe): BlendReport | null;

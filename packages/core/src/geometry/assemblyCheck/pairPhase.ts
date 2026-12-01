@@ -3,6 +3,8 @@
  * reduction and the pair cache, items and links of every classified pair.
  * @invariant kernel-optional: the mesh phase never needs the kernel; `narrowPhase: 'exact'` needs an exact (native OCC) kernel and reports
  *   not_run (FPR_KERNEL_UNSUPPORTED) on a mesh kernel, `auto` classifies with whatever kernel is installed (mesh-accurate on Manifold)
+ * @invariant kernel-optional: a kernel with `checkPairs` classifies every pair that is neither cached nor repeated in ONE batch; any other kernel (Manifold,
+ *   an older sidecar) takes the per-pair `distance` + `analyze` path, and both give the same classes
  * @invariant pairs are classified in (i < j) order of the part list: deterministic; a scoped run still reports only pairs with a subject part
  */
 
@@ -55,6 +57,8 @@ export interface PairPhaseOutput {
       readonly candidates: number;
       readonly meshCulled: number;
       readonly classified: number;
+      /** Pairs the kernel classified in one `checkPairs` batch (0 without the native batch). */
+      readonly batched: number;
     };
     readonly symmetry: {
       readonly pairsSkipped: number;
@@ -78,7 +82,7 @@ const empty = (input: PairPhaseInput, exactKernel: boolean, candidates: number, 
   touchLinks: [],
   data: {
     pairsChecked: 0,
-    narrowPhase: { mode: input.narrowPhase, exactKernel, candidates, meshCulled: 0, classified: 0 },
+    narrowPhase: { mode: input.narrowPhase, exactKernel, candidates, meshCulled: 0, classified: 0, batched: 0 },
     symmetry: { pairsSkipped: 0, cacheHits: 0, pairsEvaluated: 0, depthsRecomputed: 0 },
   },
 });
@@ -106,6 +110,18 @@ export function runPairPhase(input: PairPhaseInput): PairPhaseOutput {
     cache: input.cache,
     salt: `${input.narrowPhase}:${exactKernel}`,
   });
+  evaluator.prepare(
+    candidates.flatMap(([i, j], index) => {
+      const [a, b] = [parts[i], parts[j]];
+      const [analysisA, analysisB] = [
+        a === undefined ? undefined : input.analyses.get(a.id),
+        b === undefined ? undefined : input.analyses.get(b.id),
+      ];
+      return clear[index] === true || a === undefined || b === undefined || analysisA === undefined || analysisB === undefined
+        ? []
+        : [{ a, b, volumeA: analysisA.volume, volumeB: analysisB.volume }];
+    }),
+  );
   const items: CheckItem[] = [];
   const strongLinks: Array<readonly [string, string]> = [];
   const touchLinks: Array<readonly [string, string]> = [];
@@ -163,6 +179,7 @@ export function runPairPhase(input: PairPhaseInput): PairPhaseOutput {
         candidates: candidates.length,
         meshCulled: clear.filter(Boolean).length,
         classified,
+        batched: stats.batched,
       },
       symmetry: {
         pairsSkipped: stats.reused,

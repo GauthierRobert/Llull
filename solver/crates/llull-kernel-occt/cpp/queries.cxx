@@ -273,17 +273,24 @@ rust::String point_distances_json(const Shape &shape, rust::Slice<const double> 
   return text_of(out);
 }
 
-rust::String shape_distance_json(const Shape &a, const Shape &b) {
+bool shape_extrema(const TopoDS_Shape &a, const TopoDS_Shape &b, ShapeExtrema &out) {
   BRepExtrema_DistShapeShape extrema;
-  extrema.LoadS1(a.shape);
-  extrema.LoadS2(b.shape);
-  if (!extrema.Perform() || !extrema.IsDone() || extrema.NbSolution() < 1) return rust::String("null");
-  const double distance = extrema.Value();
-  const bool inside =
-      extrema.InnerSolution() || (distance > 0 && (contained_in(a.shape, b.shape) || contained_in(b.shape, a.shape)));
+  extrema.LoadS1(a);
+  extrema.LoadS2(b);
+  if (!extrema.Perform() || !extrema.IsDone() || extrema.NbSolution() < 1) return false;
+  out.distance = extrema.Value();
+  out.point_a = extrema.PointOnShape1(1);
+  out.point_b = extrema.PointOnShape2(1);
+  out.inside = extrema.InnerSolution() || (out.distance > 0 && (contained_in(a, b) || contained_in(b, a)));
+  return true;
+}
+
+rust::String shape_distance_json(const Shape &a, const Shape &b) {
+  ShapeExtrema found;
+  if (!shape_extrema(a.shape, b.shape, found)) return rust::String("null");
   JsonWriter out;
-  out.begin_object().key("distance").number(distance).key("pointA").point(extrema.PointOnShape1(1));
-  out.key("pointB").point(extrema.PointOnShape2(1)).key("inside").boolean(inside).end_object();
+  out.begin_object().key("distance").number(found.distance).key("pointA").point(found.point_a);
+  out.key("pointB").point(found.point_b).key("inside").boolean(found.inside).end_object();
   return text_of(out);
 }
 

@@ -10,6 +10,7 @@ pub mod features;
 pub mod features_surface;
 pub mod lru;
 pub mod mesh;
+pub mod pairs;
 pub mod queries;
 pub mod recipe;
 pub mod xde;
@@ -96,6 +97,8 @@ mod mesh_tests;
 #[cfg(test)]
 mod naming_tests;
 #[cfg(test)]
+mod pairs_tests;
+#[cfg(test)]
 mod sewn_solid_tests;
 #[cfg(test)]
 mod test_bridge;
@@ -168,6 +171,14 @@ mod ffi {
         fn tool_list_push(list: Pin<&mut ToolList>, shape: &Shape);
         fn boolean_many(a: &Shape, tools: &ToolList, operation: i32, unify: bool) -> Result<UniquePtr<Shape>>;
         fn tool_list_note(list: &ToolList) -> String;
+        fn check_pairs_json(
+            shapes: &ToolList,
+            pairs: &[i32],
+            volumes: &[f64],
+            tolerances: &[f64],
+            threads: i32,
+            proximity: bool,
+        ) -> Result<String>;
         fn set_deadline_ms(milliseconds: f64);
         fn clear_deadline();
         fn request_cancel(id: i64);
