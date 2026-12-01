@@ -316,7 +316,7 @@ const settingsParams = z.object({
     .enum(['f64', 'mixed'])
     .optional()
     .describe(
-      'Storage of the AMG coarse operators of a MESH study: f64 (the default) or mixed (f32 values, f64 accumulation: about 10-25 % less AMG memory, the same ' +
+      'Storage of the AMG coarse operators of a MESH study: f64 (the default) or mixed (f32 values, f64 accumulation: about 10-25 % less steady-state AMG memory (setup and refresh still upcast to f64 transiently), the same ' +
         'PCG iterations and, for the OC loop, the same compliance to 1e-9; a projected MMA run follows a different trajectory, measured 0.07 to 0.4 % in compliance). ' +
         'Only used with the multigrid solver. Refused on a voxel study.',
     ),
@@ -388,7 +388,7 @@ function mergedProjection(current: TopologyProjection | undefined, input: NonNul
  * @affects doc.analysis.cases[a].topology[studyId].settings / manufacturing (only the given values change; a manufacturing object replaces the old one)
  * @invariant each given value is stored with `defaulted: false` and source `set_topology_settings`; a recorded result reads stale when a solver setting changed
  * @failure unknown study -> TOP_STUDY_NOT_FOUND; a value out of range, nothing to change, projection without the density filter, an extrusion axis
- *   normal to a 2D plane -> TOP_SETUP_INVALID; optimizer oc on a min_volume study -> TOP_OPTIMIZER_MISMATCH; a minimum member size below 2 voxels ->
+ *   normal to a 2D plane, solver / amgPrecision on a voxel study -> TOP_SETUP_INVALID; optimizer oc on a min_volume study -> TOP_OPTIMIZER_MISMATCH; a minimum member size below 2 voxels ->
  *   TOP_MEMBER_SIZE_UNRESOLVED (all unchanged doc)
  */
 export const setTopologySettings = defineCommand({

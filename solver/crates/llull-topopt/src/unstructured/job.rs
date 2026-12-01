@@ -43,7 +43,7 @@
 use super::amg::{AmgPrecision, AmgSettings};
 use super::groups::{Manufacturing, Plane};
 use super::result::{AmgInfo, FilterInfo, ManufacturingInfo, MeshInfo, MeshResultFile};
-use super::spec::{MeshJobFile, PlaneName, PrecisionName, PreconditionerName};
+use super::spec::{MeshJobFile, PlaneName, PreconditionerName};
 use super::{
     AmgCheckpoint, AmgReuse, ElementType, MeshDiscretization, MeshLoadCase, MeshProblem, PreconditionerKind, Role, DEFAULT_RADIUS_EDGES,
     TOP_MESH_DOF_CAP, TOP_MESH_MEMORY_BUDGET,
@@ -347,11 +347,7 @@ pub fn run(folder: &Path, text: &str, out: &mut impl Write) -> Result<Vec<Output
             AxisName::Z => 2,
         }),
     };
-    let precision = match job.amg_precision {
-        Some(PrecisionName::F64) => AmgPrecision::F64,
-        Some(PrecisionName::Mixed) => AmgPrecision::Mixed,
-        None => AmgPrecision::default(),
-    };
+    let precision = job.amg_precision.map_or_else(AmgPrecision::default, AmgPrecision::from);
     let reuse = AmgReuse { enabled: job.amg_reuse.unwrap_or(true), ..AmgReuse::default() };
     let mut disc = MeshDiscretization::new(&problem, settings.radius, warm, settings.pcg_tolerance, settings.pcg_max_iterations)?
         .with_preconditioner(preconditioner)
@@ -359,6 +355,7 @@ pub fn run(folder: &Path, text: &str, out: &mut impl Write) -> Result<Vec<Output
         .with_amg_settings(AmgSettings { precision, ..AmgSettings::default() })
         .with_manufacturing(&manufacturing)?;
     if let (Some(checkpoint), true) = (start.amg.clone(), reuse.enabled) {
+        checkpoint.require_precision(precision.name()).map_err(input)?;
         disc = disc.with_amg_checkpoint(checkpoint);
     }
     let groups = disc.design_groups().map(|g| (g.count(), g.grouped_elements()));
@@ -526,19 +523,7 @@ pub fn run(folder: &Path, text: &str, out: &mut impl Write) -> Result<Vec<Output
             domain_volume: disc.volumes().iter().zip(&problem.roles).filter(|(_, r)| r.in_domain()).fold(0.0, |acc, (v, _)| acc + v),
         },
         filter: FilterInfo { kind: job.settings.filter.kind, radius: settings.radius, defaulted: !radius_given, clipped },
-        amg: {
-            let (builds, refreshes, refresh_failures) = disc.amg_builds();
-            AmgInfo {
-                builds,
-                refreshes,
-                refresh_failures,
-                precision: match disc.amg_precision() {
-                    AmgPrecision::F64 => "f64",
-                    AmgPrecision::Mixed => "mixed",
-                },
-                memory_bytes: disc.amg_memory_bytes(),
-            }
-        },
+        amg: AmgInfo::of(&disc),
         manufacturing: ManufacturingInfo {
             symmetry: manufacturing.planes.iter().map(|p| p.name()).collect::<std::collections::BTreeSet<_>>().into_iter().collect(),
             extrusion: job.settings.extrusion,

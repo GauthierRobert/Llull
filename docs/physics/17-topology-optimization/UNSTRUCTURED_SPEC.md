@@ -511,7 +511,7 @@ diagonals, the Chebyshev bounds, the coarsest dense Cholesky, the outer PCG and 
 built: `P` is rounded to f32 before `R = Pᵀ` and `Pᵀ A P` are formed (in f64), and each coarse level is rounded to f32 before the next level is built from it; a refresh does the same, so a refresh of an unchanged matrix reproduces the build bit for bit.
 The V-cycle is therefore still one fixed, symmetric, positive definite linear operator (test: `xᵀM⁻¹y = yᵀM⁻¹x` to 1e-9) and PCG stays valid. Index arrays are shared (`Arc`) with the f64 pattern and are not duplicated.
 
-**Measured** (release, this 4-CPU box, OC 12 iterations, sensitivity filter r = 1.5, 40 % volume, two runs each; `LLULL_BENCH=1 cargo test --release -p llull-topopt --test unstructured_amg_mixed bench_precision_table -- --nocapture`):
+**Measured** (the saving is steady state: setup and refresh still upcast the transfer operators to f64 transiently, one level at a time; release, this 4-CPU box, OC 12 iterations, sensitivity filter r = 1.5, 40 % volume, two runs each; `LLULL_BENCH=1 cargo test --release -p llull-topopt --test unstructured_amg_mixed bench_precision_table -- --nocapture`):
 
 | Loop, 12 iterations | DOFs   | PCG it f64 / mixed | wall f64 / mixed (s)  | AMG MiB f64 / mixed | final compliance (both) |
 | ------------------- | ------ | ------------------ | --------------------- | ------------------- | ----------------------- |
@@ -545,4 +545,4 @@ transfers smaller, total counts the coarsest factor); refresh of an unchanged ma
 unknown value refused (`NATIVE_JOB_INPUT`); checkpoint chains resume byte for byte (OC C3D10 and MMA); slow tier: both U05 pairs above. TS: `meshStudy.test.ts` (setting stored, carried into the job and the hash, refused on a voxel study, no-op refused, invalid value, load validation), `topologyMeshSolve.test.ts` (job.json key), the fuzz seed
 (`pluginSliceSeeds.ts` carries `amgPrecision: 'mixed'`), the tool-schema snapshot and the generated bindings.
 
-**Left.** The fine matrix (the largest block, 12 B per entry) stays f64 by D4; an f32 fine matrix would need the near-null modes handled separately. The coarsest level of a stalled coarsening factors the f32-rounded matrix. `amgReuse` and `amgPrecision` are not exposed in the CLI help beyond the study setting.
+**Left.** The fine matrix (the largest block, 12 B per entry) stays f64 by D4; an f32 fine matrix would need the near-null modes handled separately. Every matrix at index >= 1, the coarsest included, is rounded to f32 (build and refresh alike). A checkpoint records `precision` (absent = f64) and a resume with another `amgPrecision` is refused (`NATIVE_JOB_INPUT`). An explicit `f64` setting hashes like an absent one. `amgReuse` and `amgPrecision` are not exposed in the CLI help beyond the study setting.

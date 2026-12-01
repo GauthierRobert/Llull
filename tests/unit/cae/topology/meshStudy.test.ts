@@ -148,6 +148,13 @@ describe('settings and regions of a mesh study', () => {
     const plain = buildTopologyMeshJob(model.doc, meshStudyOf(model.doc, model.analysisId, model.studyId), model.mesh);
     expect(plain.ok && 'amgPrecision' in plain.job.settings).toBe(false);
     expect(plain.ok && plain.job.settingsHash).not.toBe(built.ok && built.job.settingsHash);
+    const explicit = execute(model.doc, 'set_topology_settings', { studyId: model.studyId, amgPrecision: 'f64' }, ctx);
+    const explicitJob = buildTopologyMeshJob(
+      explicit.document,
+      meshStudyOf(explicit.document, model.analysisId, model.studyId),
+      model.mesh,
+    );
+    expect(explicitJob.ok && explicitJob.job.settingsHash).toBe(plain.ok && plain.job.settingsHash);
     const same = execute(set.document, 'set_topology_settings', { studyId: model.studyId, amgPrecision: 'mixed' }, ctx);
     expect(same.error?.code).toBe('TOP_SETUP_INVALID');
     const voxel = mbbModel();

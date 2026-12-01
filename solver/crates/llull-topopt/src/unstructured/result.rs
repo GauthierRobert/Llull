@@ -62,6 +62,13 @@ pub(super) struct AmgInfo {
     pub(super) memory_bytes: usize,
 }
 
+impl AmgInfo {
+    pub(super) fn of(disc: &super::MeshDiscretization<'_>) -> AmgInfo {
+        let (builds, refreshes, refresh_failures) = disc.amg_builds();
+        AmgInfo { builds, refreshes, refresh_failures, precision: disc.amg_precision().name(), memory_bytes: disc.amg_memory_bytes() }
+    }
+}
+
 /// `result.json` of a mesh job.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]

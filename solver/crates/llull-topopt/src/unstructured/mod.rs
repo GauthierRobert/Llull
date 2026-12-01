@@ -392,7 +392,9 @@ impl<'a> MeshDiscretization<'a> {
         if self.preconditioner != PreconditionerKind::Amg {
             return None;
         }
-        self.reuse.checkpoint().cloned()
+        let mut checkpoint = self.reuse.checkpoint().cloned()?;
+        checkpoint.precision = self.amg_precision().name().to_string();
+        Some(checkpoint)
     }
 
     /// Full AMG builds, Galerkin-only refreshes and refreshes that failed (and fell back to a build) so far.

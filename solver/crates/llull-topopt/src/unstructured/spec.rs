@@ -1,5 +1,6 @@
 //! The `job.json` shape of a mesh job (camelCase, unknown fields rejected); the contract is documented in [`super::job`].
 
+use super::amg::AmgPrecision;
 use crate::job::{Material, ObjectiveSpec, SettingsSpec};
 use serde::Deserialize;
 
@@ -89,6 +90,15 @@ pub(super) enum PreconditionerName {
 pub(super) enum PrecisionName {
     F64,
     Mixed,
+}
+
+impl From<PrecisionName> for AmgPrecision {
+    fn from(name: PrecisionName) -> AmgPrecision {
+        match name {
+            PrecisionName::F64 => AmgPrecision::F64,
+            PrecisionName::Mixed => AmgPrecision::Mixed,
+        }
+    }
 }
 
 pub(super) fn min_compliance() -> ObjectiveSpec {

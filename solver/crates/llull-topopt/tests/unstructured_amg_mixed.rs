@@ -130,14 +130,23 @@ fn the_memory_accounting_counts_f32_levels() {
     assert!(narrow.memory_bytes() > total, "the coarsest factor and the DOF map are counted");
 }
 
-/// A refresh of an unchanged matrix reproduces the mixed build bit for bit, and after the stiffness changed it preconditions the new matrix.
+/// A refresh of an unchanged matrix reproduces the mixed build bit for bit, and after the stiffness changed it preconditions the new matrix:
+/// with three levels, and with the hierarchy cut at two levels (the coarsest matrix then has more than `coarse_dofs` rows, the stalled-coarsening exit).
 #[test]
 fn a_mixed_refresh_matches_the_build_and_preconditions_the_new_matrix() {
-    let problem = face_cantilever([12, 4, 3], 1.0, ElementType::C3D4, 0.5);
+    let deep = AmgSettings { coarse_dofs: 30, ..MIXED };
+    refresh_matches_build(deep, 3);
+    refresh_matches_build(AmgSettings { max_levels: 2, ..deep }, 1);
+}
+
+fn refresh_matches_build(settings: AmgSettings, min_levels: usize) {
+    let problem = face_cantilever([20, 6, 4], 1.0, ElementType::C3D4, 0.5);
     let mut op = operator(&problem);
     let pattern = FinePattern::new(&op, &problem.nodes).unwrap();
     op.set_scale(simp_scales(&problem));
-    let mut kept = Amg::new(&op, &pattern, MIXED).unwrap();
+    let mut kept = Amg::new(&op, &pattern, settings).unwrap();
+    let sizes = kept.level_sizes();
+    assert!(sizes.len() >= min_levels, "{sizes:?}");
     let forces = &problem.load_cases[0].forces;
     let run = |op: &MeshOperator, amg: &Amg| {
         let mut u = vec![0.0; forces.len()];
@@ -152,8 +161,8 @@ fn a_mixed_refresh_matches_the_build_and_preconditions_the_new_matrix() {
     let other: Vec<f64> = simp_scales(&problem).iter().enumerate().map(|(e, s)| if e % 5 == 0 { 1e-9 + 0.7 } else { *s }).collect();
     op.set_scale(other);
     kept.refresh(&op, &pattern).unwrap();
-    let fresh = Amg::new(&op, &pattern, MIXED).unwrap();
-    assert_eq!(kept.level_sizes(), fresh.level_sizes());
+    let fresh = Amg::new(&op, &pattern, settings).unwrap();
+    assert_eq!(kept.level_sizes(), sizes, "a refresh keeps the aggregates");
     let (it_kept, u_kept) = run(&op, &kept);
     let (it_fresh, u_fresh) = run(&op, &fresh);
     assert!(relative_difference(&u_fresh, &u_kept) < 1e-7);
@@ -161,6 +170,12 @@ fn a_mixed_refresh_matches_the_build_and_preconditions_the_new_matrix() {
     let mut scales = vec![1.0; problem.elements()];
     scales[3] = f64::NAN;
     op.set_scale(scales);
+    assert!(kept.refresh(&op, &pattern).is_err());
+    let mut huge = vec![1.0; problem.elements()];
+    huge[problem.elements() / 2] = 1e300;
+    op.set_scale(huge);
+    // values beyond f32 range overflow when rounded: reported, not carried as infinities
+    assert!(Amg::new(&op, &pattern, settings).is_err());
     assert!(kept.refresh(&op, &pattern).is_err());
 }
 
@@ -254,6 +269,10 @@ fn an_unknown_amg_precision_is_refused() {
 #[test]
 fn a_mixed_checkpoint_resumes_bit_identically() {
     let problem = face_cantilever([5, 3, 1], 1.0, ElementType::C3D10, 0.4);
+    let mut op = operator(&problem);
+    op.set_scale(vec![1.0; problem.elements()]);
+    let levels = Amg::new(&op, &FinePattern::new(&op, &problem.nodes).unwrap(), MIXED).unwrap().level_sizes();
+    assert!(!levels.is_empty(), "the checkpoint mesh has a coarse level: {levels:?}");
     let top = json!({ "amgPrecision": "mixed" });
     let oc = json!({ "filter": { "kind": "sensitivity", "radius": 1.2 }, "changeTol": 0.0 });
     support::checkpoint_equals_whole("mixed-oc", &problem, top.clone(), oc, 6, 2);
@@ -365,5 +384,41 @@ fn bench_precision_table() {
                 amg.memory_bytes() as f64 / 1048576.0
             );
         }
+    }
+}
+
+/// A checkpoint records its `amgPrecision`; resuming it with another value is refused (an f64 run is never continued in mixed mode silently).
+#[test]
+fn a_checkpoint_resumes_only_with_its_own_amg_precision() {
+    let problem = face_cantilever([5, 3, 1], 1.0, ElementType::C3D10, 0.4);
+    let settings = json!({ "maxIterations": 4, "deadlineS": 0, "changeTol": 0.0, "filter": { "kind": "sensitivity", "radius": 1.2 } });
+    for (written, resumed) in [("mixed", "f64"), ("f64", "mixed")] {
+        let dir = folder(&format!("amg-ckpt-{written}"));
+        let mut spec = write_job(&dir, &problem, settings.clone());
+        spec["amgPrecision"] = json!(written);
+        std::fs::write(dir.join("job.json"), spec.to_string()).unwrap();
+        llull_topopt::job::run(&dir, &mut Vec::new()).unwrap();
+        let state: Value = serde_json::from_slice(&std::fs::read(dir.join("state.json")).unwrap()).unwrap();
+        assert_eq!(state["amg"].get("precision").and_then(Value::as_str), if written == "mixed" { Some("mixed") } else { None }, "{state}");
+        std::fs::copy(dir.join("design.f64"), dir.join("start.f64")).unwrap();
+        std::fs::copy(dir.join("displacements.f64"), dir.join("start_u.f64")).unwrap();
+        std::fs::copy(dir.join("state.json"), dir.join("start_state.json")).unwrap();
+        let mut again = write_job(
+            &dir,
+            &problem,
+            json!({ "maxIterations": 2, "startIteration": 1, "changeTol": 0.0, "filter": { "kind": "sensitivity", "radius": 1.2 } }),
+        );
+        again["amgPrecision"] = json!(resumed);
+        again["startDesign"] = json!("start.f64");
+        again["startDisplacements"] = json!("start_u.f64");
+        again["startState"] = json!("start_state.json");
+        std::fs::write(dir.join("job.json"), again.to_string()).unwrap();
+        let error = llull_topopt::job::run(&dir, &mut Vec::new()).err().unwrap();
+        assert_eq!(error.code, "NATIVE_JOB_INPUT");
+        assert!(error.message.contains("amgPrecision"), "{}", error.message);
+        again["amgPrecision"] = json!(written);
+        std::fs::write(dir.join("job.json"), again.to_string()).unwrap();
+        llull_topopt::job::run(&dir, &mut Vec::new()).unwrap();
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

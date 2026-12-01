@@ -144,16 +144,15 @@ impl Hierarchy {
         let (mut a, mut blocks, mut modes) = (fine, blocks, modes);
         let mut levels: Vec<Level> = Vec::new();
         loop {
-            let mut inv_diag: Vec<f64> = a.diagonal().into_iter().map(|d| if d > 0.0 { 1.0 / d } else { 0.0 }).collect();
+            if settings.precision == AmgPrecision::Mixed && !levels.is_empty() {
+                round_f32(&mut a);
+            }
+            let inv_diag: Vec<f64> = a.diagonal().into_iter().map(|d| if d > 0.0 { 1.0 / d } else { 0.0 }).collect();
             if inv_diag.iter().any(|d| !d.is_finite()) || a.values.iter().any(|v| !v.is_finite()) {
                 return Err("the stiffness matrix has a non-finite entry".to_string());
             }
             if a.rows <= settings.coarse_dofs || levels.len() + 1 >= settings.max_levels {
                 return Self::finish(levels, &a, settings);
-            }
-            if settings.precision == AmgPrecision::Mixed && !levels.is_empty() {
-                round_f32(&mut a);
-                inv_diag = a.diagonal().into_iter().map(|d| if d > 0.0 { 1.0 / d } else { 0.0 }).collect();
             }
             let lambda_max = spectral_radius(&a, &inv_diag);
             let (aggregate_of, aggregates) = aggregate(&a, &blocks, settings.theta);
@@ -216,6 +215,9 @@ impl Hierarchy {
             let coarse = product(&restrict, &product(&a, &p));
             drop((p, restrict));
             level.a = Mat::new(std::mem::replace(&mut a, coarse), self.precision, index > 0);
+        }
+        if mixed && !self.levels.is_empty() {
+            round_f32(&mut a);
         }
         if a.values.iter().any(|v| !v.is_finite()) {
             return Err("the stiffness matrix has a non-finite entry".to_string());

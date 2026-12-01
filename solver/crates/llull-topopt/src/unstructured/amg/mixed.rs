@@ -19,6 +19,16 @@ pub enum AmgPrecision {
     Mixed,
 }
 
+impl AmgPrecision {
+    /// The `amgPrecision` job value.
+    pub fn name(self) -> &'static str {
+        match self {
+            AmgPrecision::F64 => "f64",
+            AmgPrecision::Mixed => "mixed",
+        }
+    }
+}
+
 /// Values rounded to f32 (and back to f64): what a mixed hierarchy actually applies.
 pub fn round_f32(a: &mut Csr) {
     a.values.iter_mut().for_each(|v| *v = f64::from(*v as f32));

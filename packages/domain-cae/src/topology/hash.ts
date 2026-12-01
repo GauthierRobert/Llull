@@ -35,7 +35,8 @@ export function topologySettingsHash(settings: TopologySettings): string {
       optimizer,
       // absent when not set, so hashes of earlier studies are unchanged
       ...(solver === undefined ? {} : { solver }),
-      ...(amgPrecision === undefined ? {} : { amgPrecision }),
+      // f64 is the native default: an explicit f64 hashes like an absent value
+      ...(amgPrecision === undefined || amgPrecision === 'f64' ? {} : { amgPrecision }),
       // absent when the study does not project, so hashes of earlier studies are unchanged
       ...(projection === undefined
         ? {}
