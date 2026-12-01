@@ -1253,6 +1253,7 @@ export const DYNAMICS_SEED: PluginSliceSeed = {
           bulkModulusPa: 1.2e9,
           deadVolumeCm3: 300,
           valveProfile: 'vo',
+          leakageLpmPerMPa: 0.3,
           source: { name: 'seed', grade: 'C' },
           id: 'hc',
         },

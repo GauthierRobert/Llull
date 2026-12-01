@@ -1,0 +1,67 @@
+/** Valve-mode fields of add_hydraulic_cylinder (PHY-23 DRV-V1, 13.44): stored, refused when invalid, purity, persistence, hostile files. */
+import { describe, expect, it } from 'vitest';
+import { execute } from '@core/commands/registry';
+import { deserializeDocument, serializeDocument } from '@core/commands/persistence/serialization';
+import { dynamicsProblems } from '@core/commands/persistence/dynamicsValidation';
+import type { CadDocument } from '@core/model/types';
+import { dynamicsOf } from '@dynamics/commands/bodies';
+import { noGravity, runSteps, slider } from './fixtures';
+
+const params = (extra: Record<string, unknown> = {}): Record<string, unknown> => ({
+  joint: 'j_p',
+  boreMm: 50,
+  rodDiameterMm: 22,
+  strokeMm: 200,
+  initialExtensionMm: 20,
+  extendsAlong: 'positive',
+  direction: 'extend',
+  supplyPressurePa: 1e7,
+  orificeAreaMm2: 2,
+  dischargeCoefficient: 0.62,
+  oilDensityKgM3: 850,
+  bulkModulusPa: 1.2e9,
+  deadVolumeCm3: 300,
+  opening: 0.5,
+  source: { name: 'test sheet', grade: 'B' },
+  id: 'hc',
+  ...extra,
+});
+const base = (): CadDocument => runSteps([...slider('p', 10), noGravity]).doc;
+
+type Dynamics = Record<string, Record<string, Record<string, unknown>>>;
+/** Problems the loader names after `mutate` edits the stored cylinder of a saved document built with `extra`. */
+function problemsAfter(extra: Record<string, unknown>, mutate: (cylinder: Record<string, unknown>) => void): string {
+  const text = serializeDocument(execute(base(), 'add_hydraulic_cylinder', params(extra)).document);
+  const dynamics = (JSON.parse(text) as { document: { dynamics: Dynamics } }).document.dynamics;
+  mutate(dynamics['hydraulicCylinders']?.['hc'] ?? {});
+  return dynamicsProblems(dynamics).join(' | ');
+}
+
+describe('leakageLpmPerMPa', () => {
+  it('is stored, pure, absent by default and survives a save and load', () => {
+    const doc = base();
+    const before = JSON.stringify(doc);
+    const result = execute(doc, 'add_hydraulic_cylinder', params({ leakageLpmPerMPa: 0.4 }));
+    expect(JSON.stringify(doc)).toBe(before);
+    expect(result.affected).toEqual(['hc']);
+    expect(dynamicsOf(result.document).hydraulicCylinders?.['hc']?.leakageLpmPerMPa).toBe(0.4);
+    expect(dynamicsOf(deserializeDocument(serializeDocument(result.document))).hydraulicCylinders?.['hc']?.leakageLpmPerMPa).toBe(0.4);
+    const plain = execute(doc, 'add_hydraulic_cylinder', params());
+    expect(dynamicsOf(plain.document).hydraulicCylinders?.['hc']).not.toHaveProperty('leakageLpmPerMPa');
+  });
+
+  it('a negative or non-finite value is refused as invalid params and a hostile file is named', () => {
+    const doc = base();
+    for (const value of [-1, Number.NaN, Number.POSITIVE_INFINITY, '1']) {
+      const result = execute(doc, 'add_hydraulic_cylinder', params({ leakageLpmPerMPa: value }));
+      expect(result.summary).toMatch(/rejected: invalid params/);
+      expect(result.document).toBe(doc);
+      expect(result.affected).toEqual([]);
+    }
+    for (const bad of [-1, null, 'x'])
+      expect(problemsAfter({ leakageLpmPerMPa: 1 }, (c) => void (c['leakageLpmPerMPa'] = bad))).toMatch(
+        /hydraulicCylinders\['hc'\]: leakageLpmPerMPa must be a finite number >= 0/,
+      );
+    expect(problemsAfter({ leakageLpmPerMPa: 1 }, () => undefined)).toBe('');
+  });
+});

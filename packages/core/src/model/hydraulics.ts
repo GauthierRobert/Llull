@@ -36,5 +36,10 @@ export interface HydraulicCylinder {
   readonly valve: HydraulicValve;
   /** Chamber pressure at t = 0, Pa gauge (absent = tank pressure, 0). */
   readonly initialPressurePa?: number;
+  /**
+   * Laminar leakage of the driven chamber to tank (piston seal to the chamber at tank pressure, or external), L/min per MPa of chamber gauge pressure:
+   * Q_leak = C_leak p (absent = 0, no leakage). The loss C_leak p² is booked in the ledger.
+   */
+  readonly leakageLpmPerMPa?: number;
   readonly source?: ParameterSource;
 }

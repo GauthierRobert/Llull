@@ -37,6 +37,8 @@ export const hydraulicCylinderProblem: Check = (cylinder) => {
   if (cylinder['direction'] !== 'extend' && cylinder['direction'] !== 'retract') return "direction must be 'extend' or 'retract'";
   const pressure = cylinder['initialPressurePa'];
   if (pressure !== undefined && !(isFiniteNumber(pressure) && pressure >= 0)) return 'initialPressurePa must be a finite number >= 0';
+  const leakage = cylinder['leakageLpmPerMPa'];
+  if (leakage !== undefined && !(isFiniteNumber(leakage) && leakage >= 0)) return 'leakageLpmPerMPa must be a finite number >= 0';
   const valve = cylinder['valve'];
   if (!isRecord(valve)) return 'valve must be { profile } or { opening }';
   const [profile, opening] = [valve['profile'], valve['opening']];

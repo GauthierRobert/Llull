@@ -15,6 +15,10 @@
  * Energy books: the compression entry is the compression work of the chamber law V p dp / beta at the midpoint volume, V (p1² - p0²) / (2 beta) (it does not telescope when V changes).
  * What is left of the supply after the loss, the piston work and the compression is the cavity loss, booked with the orifice loss so the ledger closes: zero without a void and at
  * onset, and mid · void0 >= 0 at the step that refills a void (the collapse of the void against the rising pressure).
+ * Leakage (laminar, chamber to tank, Q_leak = Cl p): a linear loss at the midpoint pressure, so the step becomes
+ *   u|u| + (k c / D) u = (2 (ps - p0) + k Cl ps + k dV/dt) / D,  D = 2 + k Cl
+ * (the same quadratic, closed form; Cl = 0 is the expression above). Energy: the leakage loss Cl q² dt >= 0 joins the books; at onset it is Cl pbar² dt and the void mass
+ * balance loses Cl pbar dt, so supply = orifice loss + leakage loss + work + compression still closes exactly.
  */
 
 /** Bisections of the onset mean pressure on [0, p0 / 2] (the mean pressure depends on the flow, which depends on it): 2^-60 of the bracket, below rounding. */
@@ -37,6 +41,8 @@ export interface ChamberStepInput {
   /** Void (vapour / air) volume left by an earlier cavitation, m³; 0 when none. */
   readonly voidM3: number;
   readonly dt: number;
+  /** Laminar leakage coefficient of the chamber to tank, m³/s per Pa (Q_leak = Cl p); absent = 0. */
+  readonly leakM3sPerPa?: number;
 }
 
 export interface ChamberStep {
@@ -50,9 +56,13 @@ export interface ChamberStep {
   readonly cavitated: boolean;
   /** Void volume at the end of the step, m³. */
   readonly voidM3: number;
+  /** Mean leakage flow out of the chamber over the step, m³/s (>= 0). */
+  readonly leakFlowM3s: number;
   /** Energy of the step, J. */
   readonly supplyJ: number;
   readonly orificeLossJ: number;
+  /** Energy dissipated by the leakage, Cl q² dt >= 0, J (not part of `orificeLossJ`). */
+  readonly leakageLossJ: number;
   readonly compressionJ: number;
   readonly workJ: number;
 }
@@ -62,11 +72,26 @@ function signedRoot(a: number, r: number): number {
   return r >= 0 ? (-a + Math.sqrt(a * a + 4 * r)) / 2 : -((-a + Math.sqrt(a * a - 4 * r)) / 2);
 }
 
-export function stepChamber(input: ChamberStepInput): ChamberStep {
+/** The closed-form midpoint solve of the step for a linear loss `g` q (leak). */
+function solveMidpoint(input: ChamberStepInput, leak: number): { readonly u: number; readonly mid: number } {
   const { pressurePa: p0, supplyPa, flowCoefficient, bulkModulusPa, volumeM3, volumeRateM3s, voidM3, dt } = input;
   const k = (bulkModulusPa * dt) / volumeM3;
-  const u = signedRoot((k * flowCoefficient) / 2, supplyPa - p0 + (k * (volumeRateM3s + voidM3 / dt)) / 2);
-  const solvedMid = supplyPa - u * Math.abs(u);
+  if (leak === 0) {
+    const u = signedRoot((k * flowCoefficient) / 2, supplyPa - p0 + (k * (volumeRateM3s + voidM3 / dt)) / 2);
+    return { u, mid: supplyPa - u * Math.abs(u) };
+  }
+  const divisor = 2 + k * leak;
+  const u = signedRoot(
+    (k * flowCoefficient) / divisor,
+    (2 * (supplyPa - p0) + k * leak * supplyPa + k * (volumeRateM3s + voidM3 / dt)) / divisor,
+  );
+  return { u, mid: supplyPa - u * Math.abs(u) };
+}
+
+export function stepChamber(input: ChamberStepInput): ChamberStep {
+  const { pressurePa: p0, supplyPa, flowCoefficient, bulkModulusPa, volumeM3, volumeRateM3s, voidM3, dt } = input;
+  const leak = input.leakM3sPerPa === undefined ? 0 : input.leakM3sPerPa;
+  const { u, mid: solvedMid } = solveMidpoint(input, leak);
   const solvedEnd = 2 * solvedMid - p0;
   const cavitating = solvedEnd < 0;
   if (!cavitating)
@@ -76,10 +101,10 @@ export function stepChamber(input: ChamberStepInput): ChamberStep {
     const drop = supplyPa - mid;
     return flowCoefficient * Math.sign(drop) * Math.sqrt(Math.abs(drop));
   };
-  // mid solves f(mid) = mid (rate - Q(mid)) - V p0² / (2 beta dt) = 0 (pbar = p0 tau / 2 dt with tau V p0 / (beta (rate - Q))): f is increasing where the fill is positive,
+  // mid solves f(mid) = mid (rate - Q(mid) + Cl mid) - V p0² / (2 beta dt) = 0 (pbar = p0 tau / 2 dt with tau V p0 / (beta (rate - Q + Cl pbar))): f is increasing where the fill is positive,
   // f(0) < 0, so a fixed bisection on [0, p0 / 2] is exact and deterministic; f(p0 / 2) <= 0 means the pressure does not reach tank within the step (tau = dt, mid = p0 / 2)
   const target = (volumeM3 * p0 * p0) / (2 * bulkModulusPa * dt);
-  const f = (mid: number): number => mid * (rate - flowAt(mid)) - target;
+  const f = (mid: number): number => mid * (rate - flowAt(mid) + leak * mid) - target;
   let [low, high] = [0, p0 / 2];
   if (p0 <= 0) high = 0;
   else if (f(high) > 0)
@@ -90,7 +115,7 @@ export function stepChamber(input: ChamberStepInput): ChamberStep {
     }
   const mid = p0 <= 0 || f(p0 / 2) <= 0 ? high : (low + high) / 2;
   const flowM3s = flowAt(mid);
-  const open = voidM3 + volumeRateM3s * dt - flowM3s * dt - (volumeM3 * p0) / bulkModulusPa;
+  const open = voidM3 + volumeRateM3s * dt - flowM3s * dt + leak * mid * dt - (volumeM3 * p0) / bulkModulusPa;
   return finish(input, { pressurePa: 0, midPressurePa: mid, flowM3s, cavitated: true, voidM3: Math.max(0, open) });
 }
 
@@ -103,6 +128,9 @@ function finish(input: ChamberStepInput, solved: Solved): ChamberStep {
   const workJ = solved.midPressurePa * volumeRateM3s * dt;
   const compressionJ = (volumeM3 * (solved.pressurePa * solved.pressurePa - p0 * p0)) / (2 * bulkModulusPa);
   const orificeJ = (supplyPa - solved.midPressurePa) * solved.flowM3s * dt;
-  const cavityJ = supplyJ - orificeJ - workJ - compressionJ;
-  return { ...solved, supplyJ, orificeLossJ: orificeJ + cavityJ, workJ, compressionJ };
+  const leak = input.leakM3sPerPa === undefined ? 0 : input.leakM3sPerPa;
+  const leakFlowM3s = leak * solved.midPressurePa;
+  const leakageLossJ = leakFlowM3s * solved.midPressurePa * dt;
+  const cavityJ = supplyJ - orificeJ - workJ - compressionJ - leakageLossJ;
+  return { ...solved, leakFlowM3s, supplyJ, orificeLossJ: orificeJ + cavityJ, leakageLossJ, workJ, compressionJ };
 }

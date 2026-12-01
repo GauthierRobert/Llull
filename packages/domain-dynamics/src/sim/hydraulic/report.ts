@@ -23,6 +23,8 @@ interface HydraulicSeries {
   /** Power drawn from the supply, W (negative = returned to it). */
   readonly supplyPowerW: number[];
   readonly orificeLossPowerW: number[];
+  /** Flow lost through the leakage path, m³/s (>= 0). */
+  readonly leakageFlowM3s: number[];
   /** Force times rod speed, W. */
   readonly outputPowerW: number[];
 }
@@ -48,12 +50,14 @@ export interface HydraulicRunData {
     readonly speedMS: number;
     readonly extensionM: number;
   };
-  /** J over the run: supply energy, orifice (throttling) loss, energy stored by compressing the oil, and what is left for the piston (supply - loss - compression). */
+  /** J over the run: supply energy, throttling loss (orifice + leakage), energy stored by compressing the oil, and what is left for the piston (supply - loss - compression). */
   readonly energy: {
     readonly supplyJ: number;
     readonly orificeLossJ: number;
     readonly compressionJ: number;
     readonly pistonWorkJ: number;
+    /** Part of `orificeLossJ` dissipated by the leakage C_leak p² (0 without leakage). */
+    readonly leakageLossJ: number;
   } | null;
   readonly cavitatedSteps: number;
   /** Largest void volume left by cavitation over the samples, m³. */
@@ -86,6 +90,7 @@ function seriesOf(run: HydraulicRuntime, trace: SimulationTrace): HydraulicSerie
     voidM3: slot(HYD_AUX.void),
     supplyPowerW: slot(HYD_AUX.supplyPower),
     orificeLossPowerW: slot(HYD_AUX.lossPower),
+    leakageFlowM3s: slot(HYD_AUX.leakFlow),
     outputPowerW: force.map((value, i) => value * (speed[i] ?? 0)),
   };
 }
@@ -99,7 +104,13 @@ function energyOf(run: HydraulicRuntime, layout: ActuatorBlock['ledgerLayout'], 
   const [supplyJ, orificeLossJ, compressionJ] = [total('hydraulic_input'), total('orifice_loss'), total('fluid_compression')];
   return supplyJ === null || orificeLossJ === null || compressionJ === null
     ? null
-    : { supplyJ, orificeLossJ, compressionJ, pistonWorkJ: supplyJ - orificeLossJ - compressionJ };
+    : {
+        supplyJ,
+        orificeLossJ,
+        compressionJ,
+        pistonWorkJ: supplyJ - orificeLossJ - compressionJ,
+        leakageLossJ: last(trace.aux?.[run.base + HYD_AUX.leakageLossJ] ?? []),
+      };
 }
 
 function warningsOf(run: HydraulicRuntime, data: HydraulicRunData): string[] {

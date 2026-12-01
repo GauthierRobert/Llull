@@ -24,8 +24,12 @@ export const HYD_AUX = {
   speed: 9,
   void: 10,
   maxPressure: 11,
+  leakFlow: 12,
+  leakageLossJ: 13,
 } as const;
-const HYD_AUX_SIZE = 12;
+const HYD_AUX_SIZE = 14;
+/** L/min per MPa to m³/s per Pa. */
+const LPM_PER_MPA = 1e-3 / 60 / 1e6;
 /** Ledger entries per cylinder: supply energy in, orifice loss, compression (stored). */
 const LEDGER_PER_CYLINDER = 3;
 
@@ -57,6 +61,8 @@ export interface HydraulicRuntime {
   readonly capAreaM2: number;
   readonly strokeM: number;
   readonly deadVolumeM3: number;
+  /** Leakage coefficient of the driven chamber to tank, m³/s per Pa. */
+  readonly leakM3sPerPa: number;
   /** Rod extension per unit of the engine's joint coordinate: +1 / -1. */
   readonly extensionSign: number;
   readonly valve:
@@ -125,6 +131,7 @@ function runtimeOf(
     capAreaM2,
     strokeM: cylinder.strokeMm / 1000,
     deadVolumeM3,
+    leakM3sPerPa: cylinder.leakageLpmPerMPa === undefined ? 0 : cylinder.leakageLpmPerMPa * LPM_PER_MPA,
     extensionSign: (cylinder.extendsAlong === 'positive' ? 1 : -1) * context.signOf(cylinder.joint),
     valve,
     omega,
@@ -191,6 +198,7 @@ export function buildHydraulics(dynamics: DynamicsModel, context: HydraulicConte
           volumeRateM3s: volumeRate,
           voidM3: elementAt(aux, at + HYD_AUX.void),
           dt,
+          leakM3sPerPa: run.leakM3sPerPa,
         });
         const force = (extend ? 1 : -1) * run.drivenAreaM2 * step.midPressurePa;
         const slot = joints.indexOf(cylinder.joint);
@@ -199,7 +207,9 @@ export function buildHydraulics(dynamics: DynamicsModel, context: HydraulicConte
         aux[at + HYD_AUX.flow] = step.flowM3s;
         aux[at + HYD_AUX.force] = force;
         aux[at + HYD_AUX.supplyPower] = step.supplyJ / dt;
-        aux[at + HYD_AUX.lossPower] = step.orificeLossJ / dt;
+        aux[at + HYD_AUX.lossPower] = (step.orificeLossJ + step.leakageLossJ) / dt;
+        aux[at + HYD_AUX.leakFlow] = step.leakFlowM3s;
+        aux[at + HYD_AUX.leakageLossJ] = elementAt(aux, at + HYD_AUX.leakageLossJ) + step.leakageLossJ;
         aux[at + HYD_AUX.volume] = volume;
         aux[at + HYD_AUX.opening] = opening;
         aux[at + HYD_AUX.extension] = extension;
@@ -209,7 +219,7 @@ export function buildHydraulics(dynamics: DynamicsModel, context: HydraulicConte
         aux[at + HYD_AUX.void] = step.voidM3;
         aux[at + HYD_AUX.maxPressure] = Math.max(elementAt(aux, at + HYD_AUX.maxPressure), step.pressurePa);
         ledger[i * LEDGER_PER_CYLINDER] = step.supplyJ;
-        ledger[i * LEDGER_PER_CYLINDER + 1] = step.orificeLossJ;
+        ledger[i * LEDGER_PER_CYLINDER + 1] = step.orificeLossJ + step.leakageLossJ;
         ledger[i * LEDGER_PER_CYLINDER + 2] = step.compressionJ;
       });
       return { aux, jointForces, bodyForces: [], ledger };
