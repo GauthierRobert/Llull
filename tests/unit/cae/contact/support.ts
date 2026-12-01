@@ -34,8 +34,8 @@ export interface Blocks {
 }
 
 /** Two stacked cubes, steel (E 210 GPa, nu 0.3), lower bottom fixed, LC1 pressure 10 on the upper top, nlgeom false, one load step. */
-export function blocks(options: { readonly holdUpper?: boolean } = {}): Blocks {
-  let doc = createEmptyDocument();
+export function blocks(options: { readonly holdUpper?: boolean; readonly units?: 'mm' | 'cm' } = {}): Blocks {
+  let doc = options.units === 'cm' ? must(createEmptyDocument(), 'set_units', { units: 'cm' }).doc : createEmptyDocument();
   const lowerBox = must(doc, 'add_box', { size: [1, 1, 1], position: [0, 0, 0], anchor: 'min' });
   const upperBox = must(lowerBox.doc, 'add_box', { size: [1, 1, 1], position: [0, 0, 1], anchor: 'min' });
   const [lower = '', upper = ''] = [lowerBox.affected[0], upperBox.affected[0]];

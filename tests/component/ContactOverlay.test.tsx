@@ -32,7 +32,7 @@ function contactField(params: Record<string, unknown>): Record<string, unknown> 
   return {
     field: params['field'],
     unit: status ? '' : params['field'] === 'cpress' ? 'MPa' : 'mm',
-    levels: status ? [-0.5, 0.5, 1.5, 2.5] : [0, 5, 10],
+    levels: status ? [-0.5, 0.5, 1.5, 2.5, 3.5] : [0, 5, 10],
     min: { value: 0 },
     max: { value: status ? 2 : 10 },
     categories: status
@@ -40,6 +40,7 @@ function contactField(params: Record<string, unknown>): Record<string, unknown> 
           { value: 0, label: 'open' },
           { value: 1, label: 'sticking' },
           { value: 2, label: 'sliding' },
+          { value: 3, label: 'closed' },
         ]
       : null,
     resultSet: { label: 'contact, step s1' },
@@ -179,7 +180,7 @@ describe('contact overlay fields and the joint table', () => {
     expect(mocks.queries).toContain('contact_field');
     const legend = screen.getByTestId('analysis-legend');
     expect(legend.textContent).toContain('Contact status');
-    for (const label of ['open', 'sticking', 'sliding'])
+    for (const label of ['open', 'sticking', 'sliding', 'closed'])
       expect(within(legend).getByTestId(`analysis-legend-category-${label}`)).toBeTruthy();
     expect(within(legend).queryByLabelText('Colour bands')).toBeNull();
     expect(screen.getByTestId('analysis-contact-note')).toBeTruthy();

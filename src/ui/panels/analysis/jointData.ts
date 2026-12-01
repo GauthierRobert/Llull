@@ -98,7 +98,7 @@ export function parseJoints(report: unknown, check: unknown): JointView | null {
   const bolts = [...lastBy(records(report['bolts']), 'pretensionId').values()].map((row): BoltJointRow => {
     const pretensionId = str(row['pretensionId']);
     const fractions = clamp.filter((entry) => str(entry['pretensionId']) === pretensionId && str(entry['stepId']) === str(row['stepId']));
-    const open = separated.some((entry) => str(entry['pretensionId']) === pretensionId);
+    const open = separated.some((entry) => str(entry['pretensionId']) === pretensionId && str(entry['stepId']) === str(row['stepId']));
     const found = named(pretensionId);
     return {
       pretensionId,
