@@ -45,4 +45,19 @@ export const EXCLUDED_FUNCTIONS: Readonly<Record<string, string>> = {
   'domain-cae/src/fatigue/feField.ts:readFatigueField': 'reads artifacts through the in-process FeArtifactPort (already parsed results)',
   'domain-cae/src/thermomech/mappedField.ts:readMappedField':
     'reads artifacts through the in-process FeArtifactPort (already parsed results)',
+  'core/src/commands/exchange/gltfCodec.ts:decodeCompressed':
+    'calls the injected mesh codec port on bufferViews the glTF reader (gltfReaders.ts) already bounded; no parsing of its own',
+  'core/src/lib/dxfRecord.ts:decodeDxfText':
+    'one anchored regex replace over a text the DXF reader (dxf readers in the table) already read; linear, total',
+  'core/src/lib/dxfRecord.ts:decodeTextControls': 'one regex replace over a TEXT value the DXF reader already read; linear, total',
+  'core/src/lib/seriesCodec.ts:decodeSeries':
+    'covered through the twin readers (twinReaders.ts, query_data / bind_data_source) and bounded by maxSamples',
+  'domain-aec/src/plant/stress/commands/paging.ts:decodeCursor':
+    'decodes a cursor string this command issued (hash-checked, null-on-mismatch); not a file',
+  'domain-aero/src/fasteners/partNumber.ts:decodeWithGrammar':
+    'splits a short part-number string by a fixed grammar; tested in tests/unit/aero/fasteners/grammar.test.ts',
+  'domain-cae/src/topology/artifact.ts:decodeField':
+    'decodes the base64 field of an artifact the solver wrote, sized against nx * ny * nz first; null on anything else',
+  'domain-dynamics/src/flight/sitl/px4/mavlink.ts:decodePayload':
+    'fixed-size MAVLink field extraction from a bounded payload; tested in tests/unit/flight/px4Mavlink.test.ts',
 };

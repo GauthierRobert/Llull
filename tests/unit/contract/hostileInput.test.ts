@@ -76,7 +76,7 @@ describe.each(HOSTILE_READERS.map((reader) => [reader.name, reader] as const))('
 const PACKAGES = path.resolve(__dirname, '../../../packages');
 /** Commands that parse an untrusted document or file: the import / load / read verbs and the link commands that read a .llull file. */
 const IMPORTER = /^(import_|load_|read_|link_document$|refresh_link$)/;
-const READER_FUNCTION = /^export (?:async )?function ((?:read|parse)[A-Z0-9]\w*)/gm;
+const READER_FUNCTION = /^export (?:async )?function ((?:read|parse|decode)[A-Z0-9]\w*)/gm;
 /** Binary header readers (`flowFieldHeader(head: Uint8Array, …)`): untrusted bytes too, whatever their verb. */
 const HEADER_FUNCTION = /^export (?:async )?function (\w+Header)\(\w+: Uint8Array/gm;
 
@@ -95,7 +95,7 @@ const HOST_READERS: ReadonlyArray<{ readonly directory: string; readonly reader:
   { directory: path.resolve(PACKAGES, '../src/ui'), reader: /^export (?:async )?function (parse\w*File)\(/gm },
   {
     directory: path.resolve(PACKAGES, '../server/src'),
-    reader: /^export (?:async )?function ((?:read|parse)[A-Z0-9]\w*)\(\w+: (?:Uint8Array|Buffer)\b/gm,
+    reader: /^export (?:async )?function ((?:(?:read|parse|decode)[A-Z0-9]\w*)|\w+ToPng)\(\w+: (?:Uint8Array|Buffer)\b/gm,
   },
 ];
 

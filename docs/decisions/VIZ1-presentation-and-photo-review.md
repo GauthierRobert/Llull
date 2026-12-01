@@ -198,3 +198,24 @@ L1 / L5: `look` is a param of existing commands; `compare_to_photo` is a registe
 image bytes only through `ctx.imageAssets`; JPEG decode in `server/`. L3: both are pure (the diff image write is the port's idempotent cache
 write, as textures). L9: no kernel needed. Determinism: AO and edge detection use fixed loops and no randomness; the native twin is
 bit-identical (RS1 hash-path rule).
+
+## 6. As built — VIZ1-b (`compare_to_photo`)
+
+- **Decoder**: `@lib/pngDecode` (`decodePng`): non-interlaced PNG of every colour type, 1-16 bit (16-bit keeps the high byte), palette + `tRNS`; CRC of every chunk, size
+  checked before any allocation (40 megapixels, 32768 per side), inflate capped at the header's size; interlaced is `PNG_INTERLACED`. Never throws.
+- **Host JPEG**: `server/src/imageAssets/photoImport.ts` uses `jpeg-js` (pure JS, BSD-3-Clause; added to `server/package.json`), applies the EXIF orientation, re-encodes PNG
+  (node zlib). CLI: `compare_to_photo file=PHOTO` (PNG or JPEG) fills `imageKey`; `maskFile=PATH` fills `maskKey`; `--save out.png` copies the diff picture from the store.
+- **Command** (`commands/review/compareToPhoto.ts`, helpers in `review/photo/`): model rendered by `render_view` (reference raster, scratch viewpoint in a copy of the document;
+  `entityIds` filters the copy). Camera `points`: normalised DLT + `levenbergMarquardt` (`model/materialLaws`), error = RMS pixels at the analysis size. Edges: 3 x 3 binomial blur,
+  Sobel, NMS, hysteresis (30 / 12 grey levels per pixel), the same detector on the model render over white and on the photo. Distances: 8-neighbour two-pass transform.
+  Model edges come from the render's outlines (same detector), not from the raster's internal outline buffer (not exported).
+- **Definitions**: recall = model edge pixels with a photo edge within the tolerance; precision = photo edge pixels within the tolerance of the model silhouette that have a model
+  edge within the tolerance; chamfer = model edge pixel to nearest photo edge. Photo foreground = colour farther than 48 (RGB) from the border median, enclosed background-coloured
+  regions of >= 0.05 % of the image count as holes.
+- **Status addition**: besides IoU >= 0.9 and recall >= 0.8, the largest connected silhouette mismatch (pixels farther than the tolerance from the other silhouette) must be
+  under 2 % of the model silhouette (`PHOTO_MATCH_REGION_SHARE`), so a through-opening in a large part is not hidden by a high IoU. All thresholds remain calibration targets.
+- **Known limits**: a cluttered background differing from the border colour reads as foreground (use `maskKey`); blind features inside the silhouette are only seen through edges
+  (precision is reported, not gated); no lens distortion.
+- **Synthetic truth** (480 x 360, perspective 40 deg): camera from 9 exact points recovered to 1e-13 units / 1e-13 deg, reprojection error 3e-14 px; render re-read as photo: chamfer
+  0 / 0 px, recall 1, precision 1, IoU 0.984 (flood foreground) and 1.000 (exact mask); seeded noise (sigma 6 and 10) on cluttered coloured backgrounds: match, IoU 0.92-0.99,
+  recall >= 0.99; opening filled in the model: deviation, worst region inside the projected opening.

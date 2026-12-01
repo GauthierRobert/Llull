@@ -12,6 +12,7 @@ import { setIssueStatus, reviewActPayload } from './issueStatus';
 import { addReviewComment } from './comments';
 import { createClashIssues } from './clashIssues';
 import { checkReview } from './checkReview';
+import { compareToPhoto } from './compareToPhoto';
 import { addMarkup, deleteMarkup } from './markups';
 import { deleteSectionBox, sectionBoxReport, setActiveSectionBox, setSectionBox } from './sectionBoxes';
 import { applyViewpoint, getViewpoint, updateViewpoint } from './viewpointEdit';
@@ -45,4 +46,5 @@ export const reviewCommands = commandCatalog(
   reviewActPayload,
   checkReview,
   createClashIssues,
+  compareToPhoto,
 );
