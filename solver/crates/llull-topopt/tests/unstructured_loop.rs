@@ -201,3 +201,41 @@ fn the_optimised_compliance_is_mesh_independent_with_amg() {
     assert!(medium.abs() < 5.0, "{compliance:?}");
     assert!(fine.abs() < 7.0, "{compliance:?}");
 }
+
+/// VC-TOP-U05 (optimisation level, closed): the plan pair 24 x 8 x 2 (h = 1) against 48 x 16 x 4 (h = 1/2), C3D10, AMG, density filter r = 1.5 with Heaviside
+/// projection (beta 1 -> 16, doubling every 25 iterations, eta 0.5), MMA, 150 iterations, 40 % volume. Measured: compliance 123.269 against 121.142 (-1.7 %),
+/// grey 0.127 and 0.168 (the sensitivity-filter OC pair stays at grey 0.63 / 0.66 and 6.2 %).
+#[test]
+#[ignore = "slow tier: cargo test --release -p llull-topopt -- --ignored (about 14 min)"]
+fn the_projected_mma_design_is_mesh_independent_within_five_percent() {
+    use llull_topopt::projection::Projection;
+    let results: Vec<(f64, f64)> = [(1.0, [24, 8, 2]), (0.5, [48, 16, 4])]
+        .iter()
+        .map(|&(h, cells)| {
+            let problem = face_cantilever(cells, h, ElementType::C3D10, 0.4);
+            let mut loop_settings = settings(1.5, 150, FilterKind::Density);
+            loop_settings.optimizer = Optimizer::Mma;
+            loop_settings.projection = Some(Projection { beta: 16.0, eta: 0.5, beta_start: 1.0, beta_every: 25 });
+            let mut disc =
+                MeshDiscretization::new(&problem, 1.5, Vec::new(), 1e-8, 5_000).unwrap().with_preconditioner(PreconditionerKind::Amg);
+            assert_eq!(disc.filter_clipped(), 0);
+            let outcome = optimise_mesh(
+                &mut disc,
+                &loop_settings,
+                (problem.e0, problem.volume_fraction, problem.objective),
+                Start::default(),
+                &mut |_| {},
+            )
+            .unwrap();
+            println!(
+                "U05 projected MMA h {h}: compliance {:.3}, grey {:.3}, {} iterations",
+                outcome.compliance, outcome.grey, outcome.iterations
+            );
+            (outcome.compliance, outcome.grey)
+        })
+        .collect();
+    let difference = 100.0 * (results[1].0 / results[0].0 - 1.0);
+    println!("U05 projected MMA: {difference:+.2} %");
+    assert!(difference.abs() < 5.0, "{results:?}");
+    assert!(results.iter().all(|r| r.1 < 0.2), "{results:?}");
+}

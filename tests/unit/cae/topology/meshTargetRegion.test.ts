@@ -77,8 +77,46 @@ describe('target regions on a mesh study', () => {
     expect('error' in both || 'error' in first ? 0 : ids(both).length).toBeGreaterThan(ids(first as Uint8Array).length);
   });
 
-  it('refuses an edge selector, a point far from the part and an unknown entity', () => {
-    expect((region(1, { edgesNear: [[0, 0, 0]] }) as { error: string }).error).toContain('edgesNear');
+  it('selects the elements along a straight feature edge and grows by layers', () => {
+    const onEdge = (n: number): boolean => (domain.nodes[3 * n + 1] ?? 1) === 0 && (domain.nodes[3 * n + 2] ?? 1) === 0;
+    const expected = (depth: number): number[] => {
+      let selected = new Set(Array.from({ length: domain.count }, (_, e) => e).filter((e) => corners(e).filter(onEdge).length >= 2));
+      for (let layer = 0; layer < depth; layer += 1) {
+        const nodes = new Set([...selected].flatMap(corners));
+        selected = new Set(
+          Array.from({ length: domain.count }, (_, e) => e).filter((e) => selected.has(e) || corners(e).some((n) => nodes.has(n))),
+        );
+      }
+      return [...selected].sort((a, b) => a - b);
+    };
+    const sizes = [0, 1, 2].map((depth) => {
+      const mask = region(depth, { edgesNear: [[3, 0.1, 0]] });
+      if ('error' in mask) throw new Error(mask.error);
+      expect(ids(mask)).toEqual(expected(depth));
+      return ids(mask).length;
+    });
+    expect(sizes[0]).toBeGreaterThan(0);
+    expect(sizes[1]).toBeGreaterThan(sizes[0] ?? 0);
+    expect(sizes[2]).toBeGreaterThanOrEqual(sizes[1] ?? 0);
+  });
+
+  it('refuses an edge at a corner, a curved edge and an edge too far, by name', () => {
+    expect((region(0, { edgesNear: [[0, 0, 0]] }) as { error: string }).error).toContain('equally near');
+    expect((region(0, { edgesNear: [[3, -50, -50]] }) as { error: string }).error).toContain('limit');
+    const added = execute(model.doc, 'add_cylinder', { radius: 1, height: 4, position: [3, 1, 1] });
+    const cylinderId = added.affected[0] ?? '';
+    const onCylinder: MeshDomain = { ...domain, entityOf: domain.entityOf.map(() => cylinderId) };
+    const out = meshRegionMasks(
+      added.document,
+      onCylinder,
+      1,
+      [{ kind: 'target', target: { entityId: cylinderId, edgesNear: [[4, 1, 3]] }, depthVoxels: 1 }],
+      0,
+    );
+    expect('error' in out && out.error).toContain('curved edge');
+  });
+
+  it('refuses a point far from the part and an unknown entity', () => {
     expect((region(1, { pointsNear: [[500, 500, 500]] }) as { error: string }).error).toContain('nearest node');
     const unknown = meshRegionMasks(
       model.doc,

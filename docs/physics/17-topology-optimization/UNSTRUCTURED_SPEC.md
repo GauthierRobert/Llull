@@ -91,7 +91,7 @@ lists capped per run at `ceil(1.5 · 4/3 π r³ / median filter-member (design-d
 | VC-TOP-U02 | Uniform density (x = 1) cantilever on a structured tet mesh (each hex split into 6 tets): tip deflection converges to Euler–Bernoulli + Timoshenko shear correction as h → 0 (C3D10 within 1 % at 4 elements through the depth). | yes                                        |
 | VC-TOP-U03 | Sensitivities: dc/dx and dV/dx against central finite differences on a 50-element mesh (1e-6 relative), both filters.                                                                                                            | yes                                        |
 | VC-TOP-U04 | Cross-check with the voxel path: 3D MBB / cantilever on the structured tet mesh of the voxel grid (6 tets per voxel) — final compliance within 5 % and volume-weighted IoU ≥ 0.85 of the thresholded fields.                     | yes                                        |
-| VC-TOP-U05 | Mesh independence: same cantilever at two mesh sizes, compliance within 5 %.                                                                                                                                                     | yes                                        |
+| VC-TOP-U05 | Mesh independence: same cantilever at two mesh sizes, compliance within 5 %.                                                                                                                                                     | yes (U6)                                   |
 | VC-TOP-U06 | Determinism: two runs and 1 / 4 / 8 threads produce bit-identical `xPhys` and compliance; resume from a checkpoint is bit for bit (§15.6).                                                                                       | yes                                        |
 | VC-TOP-U07 | Curved domain: a quarter-ring bracket meshed by `field_to_tets`; derived iso-surface is closed (watertight edge test) and lies within one element of the boundary on keep-in faces.                                              | yes                                        |
 | VC-TOP-U08 | End to end with a Netgen mesh (fea_mesh → study → solve → record → report → suggest_rebuild).                                                                                                                                    | no: Netgen (server test, skips without it) |
@@ -344,7 +344,7 @@ members x cap x 24 B: the cap is lowered to fit (rows beyond it clip and `TOP_FI
 edges of a node; `settings.solver` is validated on load (multigrid / jacobi, mesh studies only); the artifact store shape-checks `solver.kind` / `solver.warnings`; `solver.kind` is the
 preconditioner of the final solves, so native reports `jacobi` after a `TOP_SOLVER_FALLBACK` (no native test forces the fallback on a mesh job).
 
-**Left.** (Done in U5, §15: symmetry / extrusion on a mesh, AMG aggregate reuse.) VC-U08 with Netgen; closing U05 at 5 % (non-grey designs); `edgesNear` target regions; a `preconditioner` option on the
+**Left.** (Done in U5, §15: symmetry / extrusion on a mesh, AMG aggregate reuse; done in U6, §16: closing U05, straight `edgesNear`.) VC-U08 with Netgen; a `preconditioner` option on the
 voxel job.
 
 ## 15. As built (U5)
@@ -438,3 +438,19 @@ the tool snapshot (descriptions only). **AMG-default results moved within PCG to
 
 **Left.** The pairing tolerance and the cell size are not job keys; extrusion on a mesh that is not an extruded planar mesh is only approximate; symmetry planes are fixed through the domain box centre (no offset);
 an automatic symmetric re-mesh is not offered; f32 coarse levels; the VC-U08 Netgen check and closing U05 at 5 % are unchanged from §14.
+
+## 16. As built (U6)
+
+**`edgesNear` target regions on mesh studies** (`meshEdgeRegion.ts`, used by `meshTargetRegion.ts`). A feature edge is a display-facet edge between two facets whose normals differ by more
+than 35 degrees (`FEATURE_ANGLE_DEG`); collinear feature segments connected through shared endpoints form one straight edge. The edge nearest to the point is taken when it lies within 3 median
+element edges; the selected elements are those with at least two corner nodes on it (a mesh edge on the feature edge), then `depthLayers` node-sharing layers as for faces. Refused by name
+(`TOP_REGION_OUTSIDE_DOMAIN` through `meshRegionMasks`): no feature edge, nearest edge farther than the limit, a curved edge (a neighbouring feature segment continues it at a turning angle below
+35 degrees: "straight-edge-only"), a point equally near two edges (a corner). The mesh carries no B-rep face map, so only the display facets are used. Tests: `meshTargetRegion.test.ts` (a box edge at
+depth 0 / 1 / 2 against an independent reference; corner, far-point and cylinder-rim refusals).
+
+**VC-TOP-U05 closed at optimisation level.** C3D10, AMG, density filter r = 1.5 with Heaviside projection (beta 1 -> 16, doubling every 25 iterations, eta 0.5), MMA, 150 iterations, 40 %:
+24 x 8 x 2: compliance 123.269, grey 0.127; 48 x 16 x 4: compliance 121.142, grey 0.168: **-1.72 %**, well under 5 %. (A first 100-iteration run to beta 8: 141.678 / 139.498, -1.5 %, grey 0.275 /
+0.299.) The earlier sensitivity-filter OC pair stays grey (0.63 / 0.66) and 6.2 %; the slow-tier test `the_projected_mma_design_is_mesh_independent_within_five_percent` asserts `< 5 %` and grey `< 0.2`
+(about 14 min; the OC test is kept as the record of the grey case). The criterion was not loosened: the design changed (projection + MMA, as §14 prescribed).
+
+**Left.** VC-U08 with Netgen; a `preconditioner` option on the voxel job; `edgesNear` on a curved edge (refused).
