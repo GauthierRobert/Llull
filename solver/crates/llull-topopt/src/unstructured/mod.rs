@@ -233,18 +233,6 @@ impl<'a> MeshDiscretization<'a> {
         tolerance: f64,
         max_iterations: usize,
     ) -> Result<MeshDiscretization<'a>, TopError> {
-        Self::with_neighbour_cap(problem, radius, warm, tolerance, max_iterations, filter::MAX_NEIGHBOURS)
-    }
-
-    /// [`MeshDiscretization::new`] with the filter's neighbour cap set (a job always uses [`filter::MAX_NEIGHBOURS`]).
-    pub fn with_neighbour_cap(
-        problem: &'a MeshProblem,
-        radius: f64,
-        warm: Vec<Vec<f64>>,
-        tolerance: f64,
-        max_iterations: usize,
-        neighbour_cap: usize,
-    ) -> Result<MeshDiscretization<'a>, TopError> {
         problem.check()?;
         let npe = problem.element_type.nodes();
         let dofs = 3 * problem.nodes.len();
@@ -256,7 +244,8 @@ impl<'a> MeshDiscretization<'a> {
             .collect();
         let member: Vec<bool> = problem.roles.iter().map(|r| r.in_domain()).collect();
         let weights: Vec<f64> = operator.volumes().iter().zip(&member).map(|(v, &m)| if m { *v } else { 0.0 }).collect();
-        let filter = MeshFilter::new(&centroids, operator.volumes(), &member, radius, neighbour_cap);
+        let cap = filter::derived_cap(operator.volumes(), &member, radius);
+        let filter = MeshFilter::new(&centroids, operator.volumes(), &member, radius, cap);
         let design = problem
             .roles
             .iter()
@@ -295,6 +284,12 @@ impl<'a> MeshDiscretization<'a> {
         self
     }
 
+    /// The neighbour cap in force.
+    pub fn filter_cap(&self) -> usize {
+        self.filter.cap
+    }
+
+    /// Rows whose filter neighbour list was cut to the cap.
     pub fn filter_clipped(&self) -> usize {
         self.filter.clipped
     }

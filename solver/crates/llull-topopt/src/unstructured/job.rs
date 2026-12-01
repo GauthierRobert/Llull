@@ -311,6 +311,7 @@ pub fn run(folder: &Path, text: &str, out: &mut impl Write) -> Result<Vec<Output
     let mut disc = MeshDiscretization::new(&problem, settings.radius, warm, settings.pcg_tolerance, settings.pcg_max_iterations)?
         .with_preconditioner(preconditioner);
     let clipped = disc.filter_clipped();
+    let filter_cap = disc.filter_cap();
     let loaded_fixed: Vec<usize> = problem
         .load_cases
         .iter()
@@ -368,10 +369,7 @@ pub fn run(folder: &Path, text: &str, out: &mut impl Write) -> Result<Vec<Output
     if clipped > 0 {
         warnings.push(WarningEntry {
             code: "TOP_FILTER_CLIPPED",
-            message: format!(
-                "{clipped} element(s) have more than {} filter neighbours: their radius was reduced locally",
-                super::filter::MAX_NEIGHBOURS
-            ),
+            message: format!("{clipped} element(s) have more than {} filter neighbours: their radius was reduced locally", filter_cap),
         });
     }
     if outcome.status == Status::Checkpoint {
