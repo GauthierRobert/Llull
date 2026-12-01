@@ -1,0 +1,57 @@
+{
+  "id": "tray-load",
+  "title": "Tray load classes",
+  "version": "2026-11-30",
+  "region": "multi",
+  "contexts": [
+    "industrial_hall",
+    "process_plant",
+    "data_centre",
+    "tunnel_rail",
+    "marine_offshore",
+    "office"
+  ],
+  "licence": "facts only (D4); paywalled tables import-only (D9)",
+  "values": {
+    "nema_ve1_classes": {
+      "value": {
+        "8A": [
+          50,
+          8
+        ],
+        "12A": [
+          50,
+          12
+        ],
+        "16A": [
+          50,
+          16
+        ],
+        "20A": [
+          50,
+          20
+        ]
+      },
+      "unit": "lb/ft at span ft",
+      "source": "ELC-S19 (NEMA VE 1, safety factor 1.5)",
+      "grade": "A",
+      "region": "US"
+    },
+    "iec61537_test": {
+      "value": "SWL proven by test; deflection L/100 along, width/20 across; 1.7 x SWL collapse",
+      "unit": "-",
+      "source": "ELC-S20 (IEC 61537 Ed.3)",
+      "grade": "A",
+      "region": "IEC"
+    },
+    "marine_support_spacing_max_m": {
+      "value": 2.0,
+      "unit": "m",
+      "source": "ELC-S21 (IACS UR E16 / DNV)",
+      "grade": "B",
+      "contexts": [
+        "marine_offshore"
+      ]
+    }
+  }
+}

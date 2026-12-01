@@ -1,0 +1,67 @@
+{
+  "id": "firestop",
+  "title": "Penetration and fire damper rules",
+  "version": "2026-11-30",
+  "region": "multi",
+  "contexts": [
+    "all"
+  ],
+  "licence": "facts only (D4); paywalled tables import-only (D9)",
+  "values": {
+    "ibc_damper_rating": {
+      "value": {
+        "lt3h": 1.5,
+        "ge3h": 3
+      },
+      "unit": "h",
+      "source": "SVC-S13 (IBC Table 717.3.2.1)",
+      "grade": "A",
+      "region": "US"
+    },
+    "en13501_3_damper_pattern": {
+      "value": "EI tt (ve ho i<->o) S",
+      "unit": "-",
+      "source": "SVC-S14 (EN 15650 / EN 1366-2 / EN 13501-3)",
+      "grade": "A",
+      "region": "EU"
+    },
+    "en13501_2_pipe_end_codes": {
+      "value": [
+        "U/U",
+        "C/U",
+        "U/C",
+        "C/C"
+      ],
+      "unit": "-",
+      "source": "SVC-S14 (EN 1366-3)",
+      "grade": "A",
+      "region": "EU"
+    },
+    "ul1479_ratings": {
+      "value": [
+        "F",
+        "T",
+        "L",
+        "W"
+      ],
+      "unit": "-",
+      "source": "SVC-S15",
+      "grade": "A",
+      "region": "US"
+    },
+    "annulus_round_mm": {
+      "value": 25,
+      "unit": "mm",
+      "source": "project data (firestop system listing): no code default claimed",
+      "grade": "target",
+      "required": true
+    },
+    "annulus_rect_mm": {
+      "value": 50,
+      "unit": "mm per side",
+      "source": "project data",
+      "grade": "target",
+      "required": true
+    }
+  }
+}

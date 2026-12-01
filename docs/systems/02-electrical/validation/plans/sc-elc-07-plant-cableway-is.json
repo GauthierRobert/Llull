@@ -1,0 +1,91 @@
+{
+  "id": "SC-ELC-07",
+  "status": "UNBUILT - specification scenario; built steps run today, unbuilt steps are skipped by the runner until their milestone. Run with build_project onError \"continue\".",
+  "context": "process_plant",
+  "region": "IEC",
+  "validates": [
+    "VC-ELC-16",
+    "VC-ELC-19"
+  ],
+  "description": "Plant cableway on a pipe rack with a barrier: lv_power and intrinsically_safe partitions; MCC-1 to PM-101 power cable routed 41500 mm (schedule 44.5 m); a shielded 30 mm cable through a 300 mm bend fails 12 x OD (ELC_BEND_RADIUS); IS separation 50 mm (Smart 3D parity).",
+  "units": "mm",
+  "onError": "continue",
+  "unbuilt": [
+    "add_cable",
+    "cable_schedule",
+    "cable_sizing_check",
+    "check_electrical",
+    "convert_cable_tray",
+    "define_space",
+    "electrical_takeoff",
+    "generate_working_spaces",
+    "import_cable_list",
+    "import_containment_spec",
+    "pulling_sheet",
+    "route_cables",
+    "route_containment",
+    "set_design_basis"
+  ],
+  "actions": [
+    {
+      "command": "set_design_basis",
+      "params": {
+        "context": "process_plant",
+        "region": "IEC",
+        "units": "SI",
+        "ruleSets": [
+          "fill-rules",
+          "separation",
+          "pulling"
+        ]
+      }
+    },
+    {
+      "command": "route_containment",
+      "params": {
+        "type": "ladder",
+        "size": [
+          300,
+          100
+        ],
+        "barriers": [
+          150
+        ],
+        "classes": [
+          "lv_power",
+          "intrinsically_safe"
+        ]
+      }
+    },
+    {
+      "command": "route_cables",
+      "params": {
+        "all": true
+      }
+    },
+    {
+      "command": "cable_schedule",
+      "params": {
+        "allowanceMm": 1500
+      }
+    },
+    {
+      "command": "check_electrical",
+      "params": {}
+    }
+  ],
+  "expected": [
+    {
+      "step": 2,
+      "path": "data.cables[tag=C-101].routedLengthMm",
+      "value": 41500,
+      "abs": 0.01
+    },
+    {
+      "step": 3,
+      "path": "data.rows[tag=C-101].scheduleLengthM",
+      "value": 44.5,
+      "abs": 1e-06
+    }
+  ]
+}
