@@ -5,6 +5,8 @@ import { parseDxf } from '@lib/dxfRead';
 import { summarizeIges } from '@lib/iges/summary';
 import { parseRecords } from '@lib/step21/records';
 import { summarizeStep21 } from '@lib/step21/summary';
+import { flattenTree } from '@core/commands/exchange/stepFlatten';
+import type { ImportedExchange } from '@core/geometry/kernelExchange';
 import { DesignError } from '@design/errors';
 import { parseDesign } from '@design/parse';
 import { buildValueExpr } from '@design/valueExpr';
@@ -377,6 +379,67 @@ const wide = (count: number): string =>
     Object.fromEntries(Array.from({ length: count }, (_, k) => [`w${k}.lld`, BOX])),
   );
 
+const IDENTITY = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0];
+const product = (name: string, assembly: boolean, solids: number[]): object => ({ name, assembly, layers: [], solids });
+const solidRecord = {
+  brep: 'b',
+  name: 'part',
+  validAsRead: true,
+  validAfterHeal: true,
+  actions: [],
+  maxToleranceMm: 0,
+  freeEdges: 0,
+  faces: 6,
+  faceted: false,
+};
+const census = { roots: 1, solids: 1, shells: 1, openShells: 0, faces: 6 };
+
+/** The kernel's answer is typed JSON from the sidecar: a garbage text never reaches flattenTree, so the harness drops it here. */
+function treeOf(text: string): ImportedExchange | null {
+  try {
+    const value = JSON.parse(text) as Partial<Record<keyof ImportedExchange, unknown>> | null;
+    return value !== null &&
+      Array.isArray(value.products) &&
+      Array.isArray(value.occurrences) &&
+      Array.isArray(value.roots) &&
+      Array.isArray(value.solids)
+      ? (value as ImportedExchange)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/** A tree of `depth` nested assemblies whose innermost one places one part `uses` times. */
+function productTree(uses: number, depth: number): string {
+  const assemblies = Array.from({ length: depth }, (_, k) => product(`A${k}`, true, []));
+  const chain = Array.from({ length: depth - 1 }, (_, k) => ({ parent: k, product: k + 1, name: `a${k}`, matrix: IDENTITY }));
+  const uses_ = Array.from({ length: uses }, (_, k) => ({ parent: depth - 1, product: depth, name: `u${k}`, matrix: IDENTITY }));
+  return JSON.stringify({
+    solids: [solidRecord],
+    census,
+    skipped: [],
+    products: [...assemblies, product('Part', false, [0])],
+    occurrences: [...chain, ...uses_],
+    roots: [0],
+  });
+}
+
+/** `levels` assemblies each using the next twice, ending in an empty part: 2^levels paths that place nothing. */
+function diamondTree(levels: number): string {
+  return JSON.stringify({
+    solids: [solidRecord],
+    census,
+    skipped: [],
+    products: Array.from({ length: levels + 1 }, (_, k) => product(`D${k}`, k < levels, [])),
+    occurrences: Array.from({ length: levels }, (_, k) => [
+      { parent: k, product: k + 1, name: 'a', matrix: IDENTITY },
+      { parent: k, product: k + 1, name: 'b', matrix: IDENTITY },
+    ]).flat(),
+    roots: [0],
+  });
+}
+
 const created = (result: unknown): boolean => (result as { affected: string[] }).affected.length > 0;
 
 export const EXCHANGE_READERS: readonly HostileReader[] = [
@@ -399,6 +462,27 @@ export const EXCHANGE_READERS: readonly HostileReader[] = [
     extra: stepExtras,
     read: (input) => summarizeStep21(asText(input)),
     accepts: (result) => (result as { products: string[] }).products.length === 3,
+  },
+  {
+    // the kernel parses the Part 21 text natively; what TypeScript walks is the product tree it answers (tessellate_step), as JSON here
+    name: 'step: flattenTree (the product tree tessellate_step places)',
+    covers: ['tessellate_step'],
+    input: 'text',
+    build: (records) => productTree(records, 1),
+    nest: (depth) => productTree(1, depth),
+    extra: [
+      { name: 'doubling diamond of empty assemblies', input: () => diamondTree(40) },
+      {
+        name: 'cyclic tree',
+        input: () =>
+          JSON.stringify({ ...JSON.parse(productTree(2, 2)), occurrences: [{ parent: 0, product: 0, name: 'self', matrix: IDENTITY }] }),
+      },
+    ],
+    read: (input) => {
+      const tree = treeOf(asText(input));
+      return tree === null ? 'not a tree' : flattenTree(tree, 10_000);
+    },
+    accepts: (result) => Array.isArray(result) && result.length === 3,
   },
   {
     name: 'iges: summarizeIges',

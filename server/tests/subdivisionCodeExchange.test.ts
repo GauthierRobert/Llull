@@ -1,9 +1,8 @@
 /**
  * Subdivision solids in generated code. The pure Python port of Catmull-Clark + Bézier patches
  * (codegen/pythonSubdivision.ts) must reproduce the TypeScript patches (any Python 3: LLULL_TEST_PYTHON, python3 or python). With
- * CadQuery available, the exported script builds exact B-spline faces (STEP) and its trace
- * round-trips into an editable subdivision solid (skipped in CI otherwise:
- * LLULL_TEST_CADQUERY_PYTHON=/path/to/venv/bin/python).
+ * CadQuery available, the exported script's trace round-trips into an editable subdivision solid (skipped in CI otherwise:
+ * LLULL_TEST_CADQUERY_PYTHON=/path/to/venv/bin/python); export_step (the native kernel, LC2) writes its exact B-spline faces.
  */
 
 import { spawnSync } from 'node:child_process';
@@ -14,6 +13,7 @@ import { setGeometryKernel, type ShapeTopology } from '@core/geometry/kernel';
 import { cylinderCage } from '@core/geometry/subdivision';
 import { subdivisionPatches } from '@core/geometry/subdivisionPatches';
 import { SUBDIVISION_PY } from '@core/codegen/pythonSubdivision';
+import { exportStepFile } from '@protocol/index';
 import { createNativeTestKernel, nativeKernelBinary } from './kernelTestSupport';
 import { createPythonExchangePort } from '../src/pythonExchange';
 import { BRIDGE_SCRIPT, CADQUERY_PYTHON, findPlainPython, probePython } from './exchangeTestSupport';
@@ -79,7 +79,6 @@ describe.skipIf(
     build123dPython: CADQUERY_PYTHON,
     timeoutMs: 120_000,
     bridgeScript: BRIDGE_SCRIPT,
-    exchangeDir: null,
   });
   let doc: CadDocument;
   let code: string;
@@ -99,14 +98,14 @@ describe.skipIf(
 
   afterAll(() => setGeometryKernel(null));
 
-  it('writes exact B-spline faces to STEP', async () => {
-    const result = await port.runProgram({ language: 'cadquery', source: code, step: true });
-    const step = Buffer.from(result.stepBase64 as string, 'base64').toString('utf8');
-    expect(step).toMatch(/B_SPLINE_SURFACE_WITH_KNOTS/);
+  it('export_step writes exact B-spline faces', async () => {
+    const file = await exportStepFile(() => doc, null, { save: false });
+    if ('error' in file) throw new Error(file.error);
+    expect(Buffer.from(file.stepBase64, 'base64').toString('utf8')).toMatch(/B_SPLINE_SURFACE_WITH_KNOTS/);
   }, 120_000);
 
   it('round-trips into an editable subdivision solid with the same exact volume', async () => {
-    const result = await port.runProgram({ language: 'cadquery', source: code, step: false });
+    const result = await port.runProgram({ language: 'cadquery', source: code });
     const applied = execute(createEmptyDocument(), 'apply_code_trace', { trace: result.trace });
     const [id] = applied.document.order;
     expect(applied.document.entities[id as string]?.kind).toBe('subdivision');

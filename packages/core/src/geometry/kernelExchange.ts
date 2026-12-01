@@ -278,6 +278,8 @@ export interface ImportExchangeOptions {
   readonly maxTolerance: number;
   readonly heal: boolean;
   readonly sew: boolean;
+  /** STEP: keep open shells and loose faces as `sheet` entries (tessellate_step) instead of skipping them. Default false. */
+  readonly sheets?: boolean;
   /** IGES only: the file's own minimum resolution (mm); the sewing tolerance is max(this, 1e-6 x diagonal, precision). */
   readonly fileResolutionMm?: number;
 }

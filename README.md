@@ -1,6 +1,6 @@
 # llull
 
-> Named after Ramon Llull, whose *Ars Magna* mechanized reasoning by combining
+> Named after Ramon Llull, whose _Ars Magna_ mechanized reasoning by combining
 > primitives — exactly what this app does with CAD operations.
 
 A modern **2D + 3D** CAD application for the desktop and the command line — an AutoCAD
@@ -38,16 +38,16 @@ office? Click **Civil site starter** on the empty app for a complete sample site
 
 ## Stack
 
-| Concern        | Choice                                   | Why |
-| -------------- | ---------------------------------------- | --- |
-| UI             | React 19 + TypeScript, in Electron       | Best-in-class 3D ecosystem; Vite bundles the renderer |
-| 3D viewport    | three.js + @react-three/fiber + drei     | Mature, declarative Three.js |
-| State          | Zustand                                  | One store, no boilerplate, easy to drive externally |
-| Schemas        | zod                                      | One schema per command: TS type, tool JSON Schema (`llull describe`) and runtime validation |
-| Geometry kernel| Native OCCT `llull-kernel` (default) / Manifold | Booleans and fillets behind one interface |
-| Tests          | Vitest + Testing Library + Playwright    | Fast, Vite-native |
-| Lint / format  | oxlint + Prettier                        | Consistent, enforced by `npm run check` |
-| Local backend  | Node + Express                           | The desktop app's live document, exchange (STEP / DWG / CadQuery), exports; the `llull` CLI |
+| Concern         | Choice                                          | Why                                                                                         |
+| --------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| UI              | React 19 + TypeScript, in Electron              | Best-in-class 3D ecosystem; Vite bundles the renderer                                       |
+| 3D viewport     | three.js + @react-three/fiber + drei            | Mature, declarative Three.js                                                                |
+| State           | Zustand                                         | One store, no boilerplate, easy to drive externally                                         |
+| Schemas         | zod                                             | One schema per command: TS type, tool JSON Schema (`llull describe`) and runtime validation |
+| Geometry kernel | Native OCCT `llull-kernel` (default) / Manifold | Booleans and fillets behind one interface                                                   |
+| Tests           | Vitest + Testing Library + Playwright           | Fast, Vite-native                                                                           |
+| Lint / format   | oxlint + Prettier                               | Consistent, enforced by `npm run check`                                                     |
+| Local backend   | Node + Express                                  | The desktop app's live document, exchange (STEP / DWG / CadQuery), exports; the `llull` CLI |
 
 ## Architecture in one picture
 
@@ -101,9 +101,9 @@ node server/bin/llull.cjs help     # the CLI (agents: the llull-cli skill)
 `export_code` writes the model as **CadQuery, build123d, OpenSCAD or a FreeCAD macro**.
 Parameters become variables, parameter-driven dimensions stay expressions, and features keep
 their history order. Edited CadQuery/build123d code comes back through the exchange tool
-`import_code` (`llull exec import_code file=part.py`) as an editable feature history. With the Python bridge
-(bundled in the desktop app; otherwise `pip install -r server/python/requirements.txt`), the backend and CLI also
-offer `export_step` (exact B-rep through OpenCascade) and `import_step`. See
+`import_code` (`llull exec import_code file=part.py`) as an editable feature history (needs the Python bridge: bundled in the
+desktop app; otherwise `pip install -r server/python/requirements.txt`). STEP needs no Python: the native exact kernel writes
+`export_step` (exact B-rep) and reads `import_step` (meshes) / `import_step_exact` (exact solids + assembly tree). See
 [docs/CAD_EXCHANGE.md](docs/CAD_EXCHANGE.md).
 
 ## Project layout

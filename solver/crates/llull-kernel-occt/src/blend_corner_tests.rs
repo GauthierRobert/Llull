@@ -1081,7 +1081,7 @@ fn the_cube_of_stars_goes_through_step_the_tessellation_and_a_shell() {
     let (shape, edges, corners) = cube_corner_step();
     let (star, volume) = volume_of_step(&shape, &edges, &corners, 1);
     let text = crate::export_step(&[&star]).unwrap().expect("a STEP text");
-    let options = crate::queries::ImportOptions { precision: 1e-4, max_tolerance: 0.1, heal: true, sew: true };
+    let options = crate::queries::ImportOptions { precision: 1e-4, max_tolerance: 0.1, heal: true, sew: true, sheets: false };
     let imported = crate::queries::import_step(&text, options).unwrap();
     assert_eq!(imported["census"]["solids"], serde_json::json!(1), "{imported}");
     assert_eq!(imported["solids"][0]["faces"], serde_json::json!(66));

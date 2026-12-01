@@ -279,11 +279,9 @@ class TreeReader {
         }
         loose.push_back(piece);
       }
-    if (!loose.empty() && options_.sew) {
-      for (Candidate &sewn : sew_loose(loose, options_.precision, skipped)) candidates.push_back({sewn, "", products_[index].color});
-    } else if (!loose.empty()) {
-      skipped.push_back(std::to_string(loose.size()) + " loose shells / faces in '" + products_[index].name + "' (sew is off)");
-    }
+    std::vector<Candidate> pieces;
+    add_loose(loose, options_, options_.precision, " in '" + products_[index].name + "'", pieces, skipped);
+    for (Candidate &piece : pieces) candidates.push_back({piece, "", products_[index].color});
     for (const Named &named : candidates) {
       JsonWriter report;
       write_report(report, named.candidate, options_);
@@ -300,9 +298,9 @@ class TreeReader {
 
 }  // namespace
 
-rust::String xde_import_json(rust::Str text, double precision, double max_tolerance, bool heal, bool sew) {
+rust::String xde_import_json(rust::Str text, double precision, double max_tolerance, bool heal, bool sew, bool sheets) {
   const std::string content(text.data(), text.size());
-  const Options options{precision, max_tolerance, heal, sew};
+  const Options options{precision, max_tolerance, heal, sew, sheets};
   Interface_Static::SetIVal("read.stepcaf.subshapes.name", 1);
   STEPCAFControl_Reader reader;
   reader.SetColorMode(Standard_True);

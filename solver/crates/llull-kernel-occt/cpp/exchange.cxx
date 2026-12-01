@@ -107,7 +107,7 @@ using namespace import;
 
 rust::String write_brep(const Shape &shape) { return rust::String(brep_text(shape.shape)); }
 
-rust::String import_step_json(rust::Str text, double precision, double max_tolerance, bool heal, bool sew) {
+rust::String import_step_json(rust::Str text, double precision, double max_tolerance, bool heal, bool sew, bool sheets) {
   const std::string content(text.data(), text.size());
   STEPControl_Reader reader;
   std::istringstream stream(content);
@@ -116,12 +116,12 @@ rust::String import_step_json(rust::Str text, double precision, double max_toler
   const int roots = reader.NbRootsForTransfer();
   const int transferred = roots > 0 ? reader.TransferRoots() : 0;
   const TopoDS_Shape shape = transferred > 0 && reader.NbShapes() > 0 ? reader.OneShape() : TopoDS_Shape();
-  return imported_shapes_json(shape, roots, content, precision, max_tolerance, heal, sew);
+  return imported_shapes_json(shape, roots, content, precision, max_tolerance, heal, sew, sheets);
 }
 
 rust::String imported_shapes_json(const TopoDS_Shape &shape, int roots, const std::string &content, double precision, double max_tolerance,
-                                  bool heal, bool sew) {
-  const Options options{precision, max_tolerance, heal, sew};
+                                  bool heal, bool sew, bool sheets) {
+  const Options options{precision, max_tolerance, heal, sew, sheets};
   if (shape.IsNull()) {
     const bool tessellated = content.find("TESSELLATED_") != std::string::npos ||
                              content.find("TRIANGULATED_FACE") != std::string::npos ||
@@ -162,8 +162,8 @@ rust::String imported_shapes_json(const TopoDS_Shape &shape, int roots, const st
   if (tessellated > 0 && solids.Extent() + static_cast<int>(loose_shells.size() + loose_faces.size()) == tessellated)
     return error_json("tessellated_only", "the file holds TESSELLATED_* geometry only (" + std::to_string(tessellated) +
                                               " triangulated pieces, no exact B-rep surfaces)");
-  if (!loose.empty() && options.sew) {
-    for (Candidate &candidate : sew_loose(loose, precision, skipped)) candidates.push_back(candidate);
+  if (!loose.empty() && (options.sew || options.sheets)) {
+    add_loose(loose, options, options.precision, "", candidates, skipped);
   } else if (!loose.empty()) {
     skipped.push_back(std::to_string(loose_shells.size()) + " loose shells and " + std::to_string(loose_faces.size()) +
                       " loose faces (sew is off)");

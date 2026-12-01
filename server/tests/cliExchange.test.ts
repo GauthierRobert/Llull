@@ -1,17 +1,17 @@
 /**
  * Exchange tools over REST and the CLI: `unshapeExchangeResult`, `POST /exchange`, and the CLI (local
- * in-process + `file=`), with a fake Python port. A real CadQuery round trip (export_step →
- * import_step) runs when LLULL_TEST_PYTHON names an interpreter with CadQuery.
+ * in-process + `file=`). STEP runs on the exact kernel (a scripted one here, LC2); a real STEP round trip
+ * (export_step → import_step) runs on the native kernel when it is built.
  */
 
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import express from 'express';
 import request from 'supertest';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import type { CadExchangePort } from '@protocol/index';
 import { shapeToolCallContent } from '@protocol/index';
+import { getGeometryKernel, setGeometryKernel } from '@core/geometry/kernel';
 import { deserializeDocument } from '@core/commands/persistence/serialization';
 import { unshapeExchangeResult } from '../src/exchangeResult';
 import { buildExchangeRouter } from '../src/exchangeRoutes';
@@ -20,17 +20,14 @@ import type { ExchangeOptions } from '../src/pythonExchange';
 import { EXIT_COMMAND_ERROR, EXIT_OK, EXIT_USAGE, runCli, type CliIo } from '../src/cli/main';
 import { withFileContent } from '../src/cli/exchange';
 import { getLiveDoc } from '../src/liveDocument';
-import { requireTool } from '../../tests/requireTool';
+import { FAKE_STEP_TEXT, fakeStepKernel } from './exchangeTestSupport';
+import { createNativeTestKernel, describeNative } from './kernelTestSupport';
 
-const triangle = { positions: [0, 0, 0, 10, 0, 0, 0, 10, 0], name: 'plate', color: '#336699' };
-const fakePort: CadExchangePort = {
-  runProgram: () => Promise.resolve({ trace: null, traced: false, stepBase64: Buffer.from('ISO-10303-21;').toString('base64'), log: '' }),
-  importStep: (stepBase64) =>
-    Buffer.from(stepBase64, 'base64').toString().startsWith('ISO-10303')
-      ? Promise.resolve({ bodies: [triangle] })
-      : Promise.reject(new Error('not a STEP file')),
-};
-const fakeOptions: ExchangeOptions = { port: fakePort, dwg: null, allowCodeExecution: false };
+const fakeOptions: ExchangeOptions = { port: null, files: null, dwg: null, allowCodeExecution: false };
+
+const installed = getGeometryKernel();
+beforeAll(() => setGeometryKernel(fakeStepKernel()));
+afterAll(() => setGeometryKernel(installed));
 
 function capture(exchangeOptions: () => ExchangeOptions = () => fakeOptions): { io: CliIo; out: string[]; err: string[] } {
   const out: string[] = [];
@@ -104,7 +101,7 @@ describe('llull CLI — exchange tools', () => {
     const dir = work();
     const doc = path.join(dir, 'a.llull');
     const step = path.join(dir, 'part.step');
-    writeFileSync(step, 'ISO-10303-21;');
+    writeFileSync(step, FAKE_STEP_TEXT);
     const c = capture();
     expect(await runCli(['import_step', `file=${step}`, '--doc', doc], c.io)).toBe(EXIT_OK);
     expect(c.out[0]).toMatch(/Imported 1 mesh bod/);
@@ -118,7 +115,7 @@ describe('llull CLI — exchange tools', () => {
     await runCli(['add_box', 'size=[1,1,1]', '--doc', doc], capture().io);
     const c = capture();
     expect(await runCli(['export_step', '--save', path.join(dir, 'p.step'), '--doc', doc], c.io)).toBe(EXIT_OK);
-    expect(readFileSync(path.join(dir, 'p.step'), 'utf8')).toBe('ISO-10303-21;');
+    expect(readFileSync(path.join(dir, 'p.step'), 'utf8')).toBe(FAKE_STEP_TEXT);
 
     const list = capture();
     await runCli(['list', 'exchange'], list.io);
@@ -128,9 +125,9 @@ describe('llull CLI — exchange tools', () => {
     expect(described.out[0]).toMatch(/- dwgBase64 \(string\)/);
   });
 
-  it('reports a missing Python bridge, a bad file= and file= on a tool without content', async () => {
-    const noPython = capture(() => ({ port: null, dwg: null, allowCodeExecution: false }));
-    expect(await runCli(['export_step', '--doc', path.join(work(), 'x.llull')], noPython.io)).toBe(EXIT_COMMAND_ERROR);
+  it('reports a missing Python bridge (import_code only), a bad file= and file= on a tool without content', async () => {
+    const noPython = capture(() => ({ port: null, dwg: null, allowCodeExecution: true }));
+    expect(await runCli(['import_code', 'code=x=1', '--doc', path.join(work(), 'x.llull')], noPython.io)).toBe(EXIT_COMMAND_ERROR);
     expect(noPython.out[0]).toMatch(/Python/);
 
     const missing = capture();
@@ -154,21 +151,31 @@ describe('llull CLI — exchange tools', () => {
   });
 });
 
-const realPython = process.env['LLULL_TEST_PYTHON'];
+describeNative('llull CLI — native STEP round trip', () => {
+  let fake: ReturnType<typeof getGeometryKernel>;
+  let native: ReturnType<typeof createNativeTestKernel>;
+  beforeAll(() => {
+    fake = getGeometryKernel();
+    native = createNativeTestKernel();
+    setGeometryKernel(native);
+  });
+  afterAll(() => {
+    setGeometryKernel(fake);
+    native.dispose();
+  });
 
-describe.skipIf(requireTool('python', realPython !== undefined))('llull CLI — real CadQuery STEP round trip', () => {
-  it('exports STEP with CadQuery and imports it back', async () => {
+  it('exports STEP with the exact kernel and imports it back as one named mesh', async () => {
     const dir = work();
-    const real = (): ExchangeOptions => exchangeOptionsWithDwg({ LLULL_PYTHON: realPython });
     const a = path.join(dir, 'a.llull');
-    await runCli(['add_box', 'size=[40,30,10]', '--doc', a], capture(real).io);
-    const exported = capture(real);
+    await runCli(['add_box', 'size=[40,30,10]', '--doc', a], capture().io);
+    await runCli(['set_entity_name', 'id=box-1.1', 'name=plate', '--doc', a], capture().io);
+    const exported = capture();
     expect(await runCli(['export_step', '--save', path.join(dir, 'part.step'), '--doc', a], exported.io)).toBe(EXIT_OK);
     expect(readFileSync(path.join(dir, 'part.step'), 'utf8')).toMatch(/^ISO-10303-21;/);
-    const imported = capture(real);
-    expect(await runCli(['import_step', `file=${path.join(dir, 'part.step')}`, '--doc', path.join(dir, 'b.llull')], imported.io)).toBe(
-      EXIT_OK,
-    );
+    const imported = capture();
+    const b = path.join(dir, 'b.llull');
+    expect(await runCli(['import_step', `file=${path.join(dir, 'part.step')}`, '--doc', b], imported.io)).toBe(EXIT_OK);
     expect(imported.out[0]).toMatch(/Imported 1 mesh bod/);
+    expect(Object.values(deserializeDocument(readFileSync(b, 'utf8')).entities).map((entity) => entity.name)).toEqual(['plate']);
   }, 120_000);
 });

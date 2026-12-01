@@ -50,6 +50,8 @@ export interface ImportShapesOptions {
   readonly maxTolerance: number;
   readonly heal: boolean;
   readonly sew: boolean;
+  /** Keep open shells and loose faces as `sheet` entries (a mesh import: tessellate_step) instead of skipping them. Default false. */
+  readonly sheets?: boolean;
 }
 
 /** One imported solid: its healed B-rep (`BRepTools::Write` text, the blob payload) and its health report. */
@@ -65,6 +67,8 @@ export interface ImportedSolid {
   readonly faces: number;
   /** Every face planar with 3 edges: probably a mesh saved as B-rep. */
   readonly faceted: boolean;
+  /** An open shell or loose faces kept because `sheets` was asked: never a solid, only meshed. */
+  readonly sheet?: boolean;
 }
 
 export interface ImportedShapes {

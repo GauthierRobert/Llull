@@ -1,6 +1,7 @@
 /**
  * HTTP end-to-end tests for the CAD-exchange surface:
  *   GET /export/step, POST /exchange export_step / import_step / import_code (the CLI's --app / --server path).
+ * STEP runs on the exact kernel (LC2): its suites install the native llull-kernel; import_code runs the CadQuery bridge.
  *
  * index.ts reads LLULL_* env at import time, so each scenario loads a fresh module graph
  * (vi.resetModules) with the environment it needs.
@@ -13,12 +14,12 @@ import path from 'node:path';
 import { createNativeTestKernel, nativeKernelBinary } from './kernelTestSupport';
 import request from 'supertest';
 import type { Express } from 'express';
-import { BUILD123D_PYTHON, CADQUERY_PYTHON, parseBuffer, probePython } from './exchangeTestSupport';
+import { CADQUERY_PYTHON, parseBuffer, probePython } from './exchangeTestSupport';
 import { exchangeToolDefinitions } from '../src/cli/exchange';
 import { requireTool } from '../../tests/requireTool';
 
 const hasCadQuery = probePython(CADQUERY_PYTHON).cadquery !== null;
-const hasBuild123d = BUILD123D_PYTHON !== undefined && probePython(BUILD123D_PYTHON).build123d !== null;
+const hasKernel = nativeKernelBinary !== null;
 
 interface LoadedServer {
   app: Express;
@@ -31,7 +32,7 @@ async function loadServer(env: Record<string, string | undefined>): Promise<Load
   vi.resetModules();
   const keys = ['LLULL_PYTHON', 'LLULL_PYTHON_BUILD123D', 'LLULL_ALLOW_CODE_EXECUTION', 'LLULL_EXCHANGE_DIR'];
   for (const key of keys) vi.stubEnv(key, env[key]);
-  vi.stubEnv('LLULL_KERNEL', 'manifold'); // these tests are about the Python bridge: no exact kernel unless a test installs one
+  vi.stubEnv('LLULL_KERNEL', 'manifold'); // no exact kernel unless a test installs one (withNativeKernel)
   const { app } = await import('../src/index');
   const bus = await import('../src/commandBus');
   const live = await import('../src/liveDocument');
@@ -69,69 +70,49 @@ function seedPlateWithHole(server: LoadedServer): void {
   server.applyCommand('set_entity_name', { id: cut.affected[0], name: 'Base plate' });
 }
 
-describe('GET /export/step without Python', () => {
-  it('returns 503 with an explanatory error when LLULL_PYTHON=off', async () => {
+/** Install the native exact kernel in the freshly loaded server graph (its own module instance of the kernel slot). */
+async function withNativeKernel(): Promise<{ dispose: () => void }> {
+  const kernel = createNativeTestKernel();
+  const { setGeometryKernel } = await import('@core/geometry/kernel');
+  setGeometryKernel(kernel);
+  return kernel;
+}
+
+describe('GET /export/step without the exact kernel', () => {
+  it('returns 503 with the kernel refusal, whatever LLULL_PYTHON says', async () => {
+    for (const python of ['off', CADQUERY_PYTHON]) {
+      const server = await loadServer({ LLULL_PYTHON: python });
+      server.applyCommand('add_box', { size: [10, 10, 10] });
+      const res = await request(server.app).get('/export/step');
+      expect(res.status).toBe(503);
+      expect(res.body.error).toMatch(/^export_step: /);
+      expect(res.body.error).not.toMatch(/Python/);
+    }
+  });
+});
+
+describe.skipIf(requireTool('native:llull-kernel', hasKernel))('GET /export/step with the exact kernel (no Python)', () => {
+  it('returns a real STEP file as an attachment, with analytic faces and the entity name', async () => {
     const server = await loadServer({ LLULL_PYTHON: 'off' });
-    server.applyCommand('add_box', { size: [10, 10, 10] });
-    const res = await request(server.app).get('/export/step');
-    expect(res.status).toBe(503);
-    expect(res.body.error).toMatch(/LLULL_PYTHON/);
-  });
-
-  it.skipIf(requireTool('native:llull-kernel', nativeKernelBinary !== null))(
-    'falls back to the exact OCC kernel: a STEP solid with analytic faces',
-    async () => {
-      const server = await loadServer({ LLULL_PYTHON: 'off' });
-      const { setGeometryKernel } = await import('@core/geometry/kernel');
-      setGeometryKernel(createNativeTestKernel());
-      server.applyCommand('add_cylinder', { radius: 2, height: 5 });
-      const res = await request(server.app).get('/export/step?name=part');
+    const kernel = await withNativeKernel();
+    try {
+      seedPlateWithHole(server);
+      const res = await request(server.app).get('/export/step').query({ name: 'plate' }).buffer(true).parse(parseBuffer);
       expect(res.status).toBe(200);
-      expect(res.headers['content-disposition']).toContain('part.step');
-      expect(res.text).toMatch(/^ISO-10303-21;/);
-      expect(res.text).toMatch(/CYLINDRICAL_SURFACE/);
-    },
-    120_000,
-  );
-
-  it('returns a graceful 500 when the configured python cannot start', async () => {
-    const server = await loadServer({ LLULL_PYTHON: '/nonexistent/python-xyz' });
-    server.applyCommand('add_box', { size: [10, 10, 10] });
-    const res = await request(server.app).get('/export/step');
-    expect(res.status).toBe(500);
-    expect(res.body.error).toMatch(/cannot start Python/);
-  });
-});
-
-describe.skipIf(requireTool('python', hasCadQuery))('GET /export/step with CadQuery', () => {
-  it('returns a real STEP file as an attachment', async () => {
-    const server = await loadServer({ LLULL_PYTHON: CADQUERY_PYTHON });
-    seedPlateWithHole(server);
-    const res = await request(server.app).get('/export/step').query({ name: 'plate' }).buffer(true).parse(parseBuffer);
-    expect(res.status).toBe(200);
-    expect(res.headers['content-type']).toBe('model/step');
-    expect(res.headers['content-disposition']).toBe('attachment; filename="plate.step"');
-    const body = res.body as Buffer;
-    expect(Number(res.headers['content-length'])).toBe(body.length);
-    expect(body.subarray(0, 13).toString('utf8')).toBe('ISO-10303-21;');
-    expect(body.toString('utf8')).toContain('Base plate');
-  }, 120_000);
-
-  it('returns 500 with the reason when the model has no solids', async () => {
-    const server = await loadServer({ LLULL_PYTHON: CADQUERY_PYTHON });
-    const res = await request(server.app).get('/export/step');
-    expect(res.status).toBe(500);
-    expect(res.body.error).toMatch(/no 3D solids/);
-  });
-});
-
-describe.skipIf(requireTool('python', hasBuild123d))('GET /export/step with build123d', () => {
-  it('uses LLULL_PYTHON_BUILD123D for language=build123d', async () => {
-    const server = await loadServer({ LLULL_PYTHON: CADQUERY_PYTHON, LLULL_PYTHON_BUILD123D: BUILD123D_PYTHON });
-    seedPlateWithHole(server);
-    const res = await request(server.app).get('/export/step').query({ language: 'build123d' }).buffer(true).parse(parseBuffer);
-    expect(res.status).toBe(200);
-    expect((res.body as Buffer).subarray(0, 13).toString('utf8')).toBe('ISO-10303-21;');
+      expect(res.headers['content-type']).toBe('model/step');
+      expect(res.headers['content-disposition']).toBe('attachment; filename="plate.step"');
+      const body = res.body as Buffer;
+      expect(Number(res.headers['content-length'])).toBe(body.length);
+      expect(body.subarray(0, 13).toString('utf8')).toBe('ISO-10303-21;');
+      expect(body.toString('utf8')).toMatch(/CYLINDRICAL_SURFACE/);
+      expect(body.toString('utf8')).toContain('Base plate');
+      server.reset();
+      const empty = await request(server.app).get('/export/step');
+      expect(empty.status).toBe(500);
+      expect(empty.body.error).toMatch(/^export_step: /);
+    } finally {
+      kernel.dispose();
+    }
   }, 120_000);
 });
 
@@ -151,13 +132,24 @@ function textOf(result: ToolResult): string {
   return [result.summary, result.error?.remediation ?? ''].join('\n');
 }
 
-describe('exchange tools without Python', () => {
-  it('export_step explains how to enable the bridge (isError)', async () => {
+describe('exchange tools without the exact kernel or Python', () => {
+  it('export_step and import_step name the missing exact kernel (isError), never Python', async () => {
     const server = await loadServer({ LLULL_PYTHON: 'off' });
     server.applyCommand('add_box', { size: [10, 10, 10] });
-    const result = await callTool(server.app, 'export_step', {});
+    const exported = await callTool(server.app, 'export_step', {});
+    expect(exported.isError).toBe(true);
+    expect(textOf(exported)).not.toMatch(/Python/);
+    const imported = await callTool(server.app, 'import_step', { stepBase64: Buffer.from('ISO-10303-21;').toString('base64') });
+    expect(imported.isError).toBe(true);
+    expect(textOf(imported)).toMatch(/KRN_NO_EXACT_KERNEL/);
+    expect(Object.keys(server.getLiveDoc().entities)).toHaveLength(1);
+  });
+
+  it('import_code explains how to enable the bridge when LLULL_PYTHON=off', async () => {
+    const server = await loadServer({ LLULL_PYTHON: 'off', LLULL_ALLOW_CODE_EXECUTION: '1' });
+    const result = await callTool(server.app, 'import_code', { code: 'result = 1' });
     expect(result.isError).toBe(true);
-    expect(textOf(result)).toMatch(/Python bridge/);
+    expect(textOf(result)).toMatch(/LLULL_PYTHON/);
   });
 
   it('import_code is refused by default, and the document is untouched', async () => {
@@ -169,8 +161,8 @@ describe('exchange tools without Python', () => {
     expect(Object.keys(server.getLiveDoc().entities)).toHaveLength(1);
   });
 
-  it('import_step with no input reports a clear error when Python is configured but args are missing', async () => {
-    const server = await loadServer({ LLULL_PYTHON: CADQUERY_PYTHON });
+  it('import_step with no input reports a clear error', async () => {
+    const server = await loadServer({ LLULL_PYTHON: 'off' });
     const result = await callTool(server.app, 'import_step', {});
     expect(result.isError).toBe(true);
     expect(textOf(result)).toMatch(/stepBase64 or path/);
@@ -182,12 +174,16 @@ describe('exchange tools without Python', () => {
   });
 });
 
-describe.skipIf(requireTool('python', hasCadQuery))('exchange tools with CadQuery', () => {
+describe.skipIf(requireTool('native:llull-kernel', hasKernel))('STEP exchange tools on the exact kernel (no Python)', () => {
   let server: LoadedServer;
+  let kernel: { dispose: () => void };
 
   beforeAll(async () => {
-    server = await loadServer({ LLULL_PYTHON: CADQUERY_PYTHON, LLULL_ALLOW_CODE_EXECUTION: '1' });
+    server = await loadServer({ LLULL_PYTHON: 'off' });
+    kernel = await withNativeKernel();
   }, 60_000);
+
+  afterAll(() => kernel.dispose());
 
   it('export_step returns stepBase64 in the data and never in the summary', async () => {
     server.reset();
@@ -202,7 +198,7 @@ describe.skipIf(requireTool('python', hasCadQuery))('exchange tools with CadQuer
     expect(result.data?.['fileName']).toBe('plate.step');
   }, 120_000);
 
-  it('import_step adds the STEP solids (named) to the live document', async () => {
+  it('import_step adds the STEP solids (named, coloured meshes) to the live document', async () => {
     server.reset();
     seedPlateWithHole(server);
     const exported = await callTool(server.app, 'export_step', {});
@@ -210,11 +206,20 @@ describe.skipIf(requireTool('python', hasCadQuery))('exchange tools with CadQuer
     server.reset();
     const imported = await callTool(server.app, 'import_step', { stepBase64 });
     expect(imported.isError).toBeFalsy();
-    const entities = Object.values(server.getLiveDoc().entities);
+    const entities = Object.values(server.getLiveDoc().entities) as Array<{ kind: string; name?: string; color?: string }>;
     expect(entities).toHaveLength(1);
     expect(entities[0]?.kind).toBe('mesh');
     expect(entities[0]?.name).toBe('Base plate');
+    expect(entities[0]?.color).toBe('#336699');
   }, 120_000);
+});
+
+describe.skipIf(requireTool('python', hasCadQuery))('import_code with CadQuery', () => {
+  let server: LoadedServer;
+
+  beforeAll(async () => {
+    server = await loadServer({ LLULL_PYTHON: CADQUERY_PYTHON, LLULL_ALLOW_CODE_EXECUTION: '1' });
+  }, 60_000);
 
   it('import_code replaces the live document from exported parametric code', async () => {
     server.reset();
@@ -257,7 +262,7 @@ describe.skipIf(requireTool('python', hasCadQuery))('exchange tools with CadQuer
   }, 120_000);
 });
 
-describe.skipIf(requireTool('python', hasCadQuery))('exchange tools with an exchange directory', () => {
+describe('exchange tools with an exchange directory', () => {
   let server: LoadedServer;
   let exchangeDir: string;
 
@@ -270,26 +275,41 @@ describe.skipIf(requireTool('python', hasCadQuery))('exchange tools with an exch
     await rm(exchangeDir, { recursive: true, force: true });
   });
 
-  it('export_step saves into the directory, import_step reads it back by path', async () => {
-    server.reset();
-    seedPlateWithHole(server);
-    const exported = await callTool(server.app, 'export_step', { name: 'saved' });
-    expect(exported.isError).toBeFalsy();
-    expect(exported.data?.['savedTo']).toBe(path.join(exchangeDir, 'saved.step'));
-    expect((await readFile(path.join(exchangeDir, 'saved.step'), 'utf8')).startsWith('ISO-10303-21')).toBe(true);
-    server.reset();
-    const imported = await callTool(server.app, 'import_step', { path: 'saved.step' });
-    expect(imported.isError).toBeFalsy();
-    expect(Object.values(server.getLiveDoc().entities).map((e) => e.name)).toEqual(['Base plate']);
-  }, 120_000);
+  it.skipIf(requireTool('native:llull-kernel', hasKernel))(
+    'export_step saves into the directory, import_step reads it back by path',
+    async () => {
+      server.reset();
+      const kernel = await withNativeKernel();
+      try {
+        seedPlateWithHole(server);
+        const exported = await callTool(server.app, 'export_step', { name: 'saved' });
+        expect(exported.isError).toBeFalsy();
+        expect(exported.data?.['savedTo']).toBe(path.join(exchangeDir, 'saved.step'));
+        expect((await readFile(path.join(exchangeDir, 'saved.step'), 'utf8')).startsWith('ISO-10303-21')).toBe(true);
+        server.reset();
+        const imported = await callTool(server.app, 'import_step', { path: 'saved.step' });
+        expect(imported.isError).toBeFalsy();
+        expect(Object.values(server.getLiveDoc().entities).map((e) => e.name)).toEqual(['Base plate']);
+      } finally {
+        kernel.dispose();
+        const { setGeometryKernel } = await import('@core/geometry/kernel');
+        setGeometryKernel(null);
+      }
+    },
+    120_000,
+  );
 
-  it('import_code reads a script by path', async () => {
-    server.reset();
-    await writeFile(path.join(exchangeDir, 'raw.py'), 'import cadquery as cq\nresult = cq.Workplane().box(5,5,5)\n');
-    const result = await callTool(server.app, 'import_code', { path: 'raw.py' });
-    expect(result.isError).toBeFalsy();
-    expect(Object.keys(server.getLiveDoc().entities)).toHaveLength(1);
-  }, 120_000);
+  it.skipIf(requireTool('python', hasCadQuery))(
+    'import_code reads a script by path',
+    async () => {
+      server.reset();
+      await writeFile(path.join(exchangeDir, 'raw.py'), 'import cadquery as cq\nresult = cq.Workplane().box(5,5,5)\n');
+      const result = await callTool(server.app, 'import_code', { path: 'raw.py' });
+      expect(result.isError).toBeFalsy();
+      expect(Object.keys(server.getLiveDoc().entities)).toHaveLength(1);
+    },
+    120_000,
+  );
 
   it('rejects path traversal and absolute paths', async () => {
     server.reset();

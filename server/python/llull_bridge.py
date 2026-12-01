@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """
-llull Python bridge — STEP and parametric-code exchange for the llull server.
+llull Python bridge — CadQuery / build123d code import (import_code) for the llull server.
+STEP import and export are native (the exact OCC kernel, docs/decisions/LC2-native-step-exchange.md).
 
 Reads ONE JSON request on stdin, writes ONE JSON response on stdout. Script output
 (print) is redirected to stderr so it can never corrupt the response.
@@ -8,19 +9,15 @@ Reads ONE JSON request on stdin, writes ONE JSON response on stdout. Script outp
 Requests:
   {"op": "probe"}
       -> {"ok": true, "python": "3.x", "cadquery": "2.x" | null, "build123d": "0.x" | null}
-  {"op": "run", "language": "cadquery" | "build123d", "source": "<python>",
-   "step": bool, "tolerance": float}
+  {"op": "run", "language": "cadquery" | "build123d", "source": "<python>", "tolerance": float}
       Executes the script. llull-generated (or llull-runtime) scripts yield their
       LLULL_TRACE; any other script yields its `result` / show_object() shapes as
       tessellated bodies wrapped in an import_mesh trace.
-      -> {"ok": true, "trace": {...}, "traced": bool, "stepBase64"?: "...", "log": "..."}
-  {"op": "import_step", "stepBase64": "...", "tolerance": float}
-      -> {"ok": true, "bodies": [{"name", "color", "positions"}], "log": "..."}
+      -> {"ok": true, "trace": {...}, "traced": bool, "log": "..."}
 
 Errors -> {"ok": false, "error": "...", "log": "..."} (exit code 0; the caller reads ok).
 """
 
-import base64
 import contextlib
 import io
 import json
@@ -115,7 +112,7 @@ def _triangles(shape, tolerance):
     return positions
 
 
-def _bodies_from(obj, tolerance, name="solid", color=None):
+def _bodies_from(obj, tolerance, name="solid"):
     shape = _topods(obj)
     if shape is None:
         return []
@@ -125,10 +122,7 @@ def _bodies_from(obj, tolerance, name="solid", color=None):
         positions = _triangles(solid, tolerance)
         if not positions:
             continue
-        body = {"name": name if len(solids) == 1 else "%s_%d" % (name, index + 1), "positions": positions}
-        if color:
-            body["color"] = color
-        bodies.append(body)
+        bodies.append({"name": name if len(solids) == 1 else "%s_%d" % (name, index + 1), "positions": positions})
     return bodies
 
 
@@ -156,20 +150,6 @@ def _run_script(source, language):
     return namespace, shown
 
 
-def _export_step(model, language, path):
-    if language == "build123d":
-        import build123d as bd
-
-        bd.export_step(model, path)
-        return
-    import cadquery as cq
-
-    if isinstance(model, cq.Assembly):
-        model.save(path, exportType="STEP")
-    else:
-        cq.exporters.export(model, path, exportType="STEP")
-
-
 def op_run(request):
     language = request.get("language", "cadquery")
     if language not in ("cadquery", "build123d"):
@@ -179,9 +159,7 @@ def op_run(request):
 
     trace = namespace.get("LLULL_TRACE")
     traced = isinstance(trace, dict) and isinstance(trace.get("features"), list)
-    if traced:
-        model = namespace["finish"]() if callable(namespace.get("finish")) else namespace.get("result")
-    else:
+    if not traced:
         targets = shown or ([(namespace["result"], "result")] if "result" in namespace else [])
         if not targets:
             raise ValueError("script defines no llull model, no `result` and calls no show_object()")
@@ -191,84 +169,7 @@ def op_run(request):
         if not bodies:
             raise ValueError("the script's result contains no solid geometry")
         trace = {"version": 1, "parameters": [], "features": [{"command": "import_mesh", "ref": "f1", "params": {"bodies": bodies}}]}
-        model = targets[0][0] if len(targets) == 1 else [t[0] for t in targets]
-
-    response = {"ok": True, "trace": trace, "traced": traced}
-    if request.get("step"):
-        if isinstance(model, list):
-            import cadquery as cq
-
-            model = cq.Compound.makeCompound([cq.Shape.cast(_topods(m)) for m in model])
-        step_path = request.get("stepPath")
-        if step_path:
-            # the host reads the file: a whole-plant STEP never travels base64-encoded inside the JSON response
-            _export_step(model, language, step_path)
-            response["stepFile"] = step_path
-        else:
-            with tempfile.TemporaryDirectory(prefix="llull-step-") as workdir:
-                path = os.path.join(workdir, "model.step")
-                _export_step(model, language, path)
-                with open(path, "rb") as handle:
-                    response["stepBase64"] = base64.b64encode(handle.read()).decode("ascii")
-    return response
-
-
-# ---------------------------------------------------------------------------
-# op: import_step
-# ---------------------------------------------------------------------------
-
-
-def _hex(color):
-    try:
-        r, g, b, _a = color.toTuple()
-    except Exception:  # noqa: BLE001 - colour is optional metadata
-        return None
-    return "#%02x%02x%02x" % tuple(max(0, min(255, round(c * 255))) for c in (r, g, b))
-
-
-def _assembly_bodies(path, tolerance):
-    """One body per solid of every assembly node, placed by its accumulated (world) location."""
-    import cadquery as cq
-
-    bodies = []
-
-    def walk(node, parent_location):
-        location = parent_location * node.loc
-        if node.obj is not None and hasattr(node.obj, "moved"):
-            color = _hex(node.color) if node.color is not None else None
-            bodies.extend(_bodies_from(node.obj.moved(location), tolerance, node.name or "solid", color))
-        for child in node.children:
-            walk(child, location)
-
-    walk(cq.Assembly.importStep(path), cq.Location())
-    return bodies
-
-
-def op_import_step(request):
-    tolerance = float(request.get("tolerance", 0.05))
-    data = base64.b64decode(request["stepBase64"])
-    with tempfile.TemporaryDirectory(prefix="llull-import-") as workdir:
-        path = os.path.join(workdir, "input.step")
-        with open(path, "wb") as handle:
-            handle.write(data)
-        bodies = []
-        try:
-            bodies = _assembly_bodies(path, tolerance)
-        except Exception:  # noqa: BLE001 - fall back to a plain shape import
-            bodies = []
-        if not bodies:
-            try:
-                import cadquery as cq
-
-                shape = cq.importers.importStep(path)
-            except ImportError:
-                import build123d as bd
-
-                shape = bd.import_step(path)
-            bodies = _bodies_from(shape, tolerance, "solid")
-    if not bodies:
-        raise ValueError("the STEP file contains no solid geometry")
-    return {"ok": True, "bodies": bodies}
+    return {"ok": True, "trace": trace, "traced": traced}
 
 
 # ---------------------------------------------------------------------------
@@ -289,8 +190,6 @@ def main():
                 }
             elif op == "run":
                 response = op_run(request)
-            elif op == "import_step":
-                response = op_import_step(request)
             else:
                 raise ValueError("unknown op %r" % op)
     except Exception as error:  # noqa: BLE001 - every failure becomes a structured error

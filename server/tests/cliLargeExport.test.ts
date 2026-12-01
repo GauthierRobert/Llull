@@ -4,22 +4,24 @@
  * --save and the full size; with --save the whole file is written.
  */
 
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import type { CadExchangePort } from '@protocol/index';
+import { getGeometryKernel, setGeometryKernel } from '@core/geometry/kernel';
 import type { ExchangeOptions } from '../src/pythonExchange';
 import { EXIT_OK, runCli, type CliIo } from '../src/cli/main';
 import { withoutPayloads, elideLargePayloads } from '../src/cli/saveFiles';
+import { fakeStepKernel } from './exchangeTestSupport';
 
 const big = `ISO-10303-21;\n${'#1 = CARTESIAN_POINT;\n'.repeat(4000)}END-ISO-10303-21;\n`;
 const bigBase64 = Buffer.from(big).toString('base64');
-const port: CadExchangePort = {
-  runProgram: () => Promise.resolve({ trace: null, traced: false, stepBase64: bigBase64, log: '' }),
-  importStep: () => Promise.resolve({ bodies: [] }),
-};
-const options: ExchangeOptions = { port, dwg: null, allowCodeExecution: false };
+const options: ExchangeOptions = { port: null, files: null, dwg: null, allowCodeExecution: false };
+
+// export_step is written by the exact kernel (LC2): a scripted one that answers the large text
+const installed = getGeometryKernel();
+beforeAll(() => setGeometryKernel({ ...fakeStepKernel(), exportStep: () => big }));
+afterAll(() => setGeometryKernel(installed));
 
 function capture(): { io: CliIo; out: string[]; err: string[] } {
   const out: string[] = [];

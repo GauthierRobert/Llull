@@ -62,8 +62,8 @@ Always one call per plan (`llull run plan.json`), not a loop of single calls.
       MOV\_\* warnings in `data.warnings` (read the summary) name what to change. A turntable of a static part: `source={"kind":"still","duration":6}` + `camera={"orbit":{"turns":1}}`.
    4. Encode the keeper at full size: `… format=mp4 quality=standard --save out/robot.mp4` (also `.gif`, `.apng`; `--save out/` keeps every file).
       Without the native encoder the default `mp4` is refused (NATIVE_TOOL_MISSING): use `format=apng`.
-6. **Exchange (Python/CadQuery bundled in the desktop app)**: `llull import_step file=supplier.step --app`,
-   `llull export_step --save out/part.step --app` (exact B-rep), `llull import_dwg file=site.dwg
+6. **Exchange (STEP on the native kernel; `import_code` needs the bundled Python)**: `llull import_step file=supplier.step --app` (meshes;
+   `import_step_exact` keeps exact solids + the assembly), `llull export_step --save out/part.step --app` (exact B-rep), `llull import_dwg file=site.dwg
 target=drawing` (needs a DWG converter). `llull list exchange` shows them all.
    **Export**: `llull export_stl format=binary --save out/part.stl`,
    `llull export_code language=cadquery --save out/`, sheets / `export_nc_files --save out/nc/`.

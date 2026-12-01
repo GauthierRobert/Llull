@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { execute } from '@core/commands/registry';
 import { setGeometryKernel } from '@core/geometry/kernel';
 import { createEmptyDocument, type CadDocument } from '@core/model/types';
-import { exportStepFile, type CadExchangePort } from '@protocol/exchangeTools';
+import { exportStepFile, type ExchangeFilesPort } from '@protocol/exchangeTools';
 import { apply } from '../helpers/commandAssertions';
 import { fakeKernel } from '../helpers/fakeKernel';
 
@@ -96,25 +96,14 @@ describe('per-language placements of a rotated, non-uniformly scaled member', ()
   });
 });
 
-describe('export_step with an array export_code cannot hold', () => {
-  const bridge = (calls: string[]): CadExchangePort => ({
-    runProgram: () => {
-      calls.push('runProgram');
-      return Promise.reject(new Error('the code path must not be taken'));
-    },
-    importStep: () => Promise.reject(new Error('unused')),
-  });
-
-  it('2500 members: the exact kernel writes the STEP (the Python bridge is not asked) and the summary says why', async () => {
+describe('export_step with instance arrays (exact kernel)', () => {
+  it('2500 members: the exact kernel writes the STEP with every member', async () => {
     setGeometryKernel(fakeKernel({ step: 'ISO-10303-21;\nEND-ISO-10303-21;\n' }));
     const doc = arrayOf(one(), { counts: [50, 50, 1], step: [30, 30, 30] });
-    const calls: string[] = [];
-    const file = await exportStepFile(() => doc, bridge(calls), { name: 'part' });
-    expect(calls).toEqual([]);
+    const file = await exportStepFile(() => doc, null, { name: 'part' });
     expect('error' in file, 'error' in file ? file.error : '').toBe(false);
     if ('error' in file) return;
-    expect(file.summary).toContain('leaves out 2500 instance-array member(s)');
-    expect(file.summary).toContain('exact OCC kernel wrote this STEP with every member');
+    expect(file.summary).toContain('exact B-rep via the OCC kernel');
     expect(Buffer.from(file.stepBase64, 'base64').toString()).toContain('ISO-10303-21');
   });
 
@@ -122,34 +111,26 @@ describe('export_step with an array export_code cannot hold', () => {
     setGeometryKernel(fakeKernel({ step: 'ISO-10303-21;\nEND-ISO-10303-21;\n' }));
     const doc = arrayOf(one(), { counts: [101, 100, 1], step: [10, 10, 10] });
     const written: string[] = [];
-    const port: CadExchangePort = {
-      ...bridge([]),
+    const files: ExchangeFilesPort = {
+      readExchangeFile: () => Promise.reject(new Error('unused')),
       writeExchangeFile: (fileName) => {
         written.push(fileName);
         return Promise.resolve(fileName);
       },
     };
-    const file = await exportStepFile(() => doc, port, {});
+    const file = await exportStepFile(() => doc, files, {});
     expect('error' in file && file.error).toContain('EXPORT_ARRAY_BUDGET');
-    expect('error' in file && file.error).not.toContain('LLULL_PYTHON is off');
-    expect('error' in file && file.error).toContain('code leaves out 10100');
+    expect('error' in file && file.unavailable).toBe(false);
     expect(written).toEqual([]);
   });
 
-  it('a document whose only solids are over-limit array members is not "no 3D solids"', async () => {
+  it('a document whose only solids are array members is not "no 3D solids"', async () => {
     setGeometryKernel(fakeKernel({ step: 'ISO-10303-21;\nEND-ISO-10303-21;\n' }));
     const withArray = arrayOf(one(), { counts: [50, 50, 1], step: [30, 30, 30] });
     const { [withArray.order[0] as string]: _source, ...entities } = withArray.entities;
     const doc: CadDocument = { ...withArray, entities, order: [] };
-    const file = await exportStepFile(() => doc, bridge([]), {});
+    const file = await exportStepFile(() => doc, null, {});
     expect('error' in file, 'error' in file ? file.error : '').toBe(false);
-  });
-
-  it('a small array still goes through the code path', async () => {
-    const doc = arrayOf(one(), { counts: [3, 1, 1], step: [100, 0, 0] });
-    const calls: string[] = [];
-    await expect(exportStepFile(() => doc, bridge(calls), {})).rejects.toThrow('code path');
-    expect(calls).toEqual(['runProgram']);
   });
 });
 

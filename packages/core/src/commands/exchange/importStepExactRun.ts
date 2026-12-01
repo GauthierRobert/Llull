@@ -24,9 +24,12 @@ export const refuse = (doc: CadDocument, code: string, remediation: string, why:
   error: commandError(code, remediation, [], paths),
 });
 
-const IMPORT_ERRORS: Readonly<Record<'unreadable' | 'no_solid' | 'tessellated_only' | 'unavailable', readonly [string, string]>> = {
+export const IMPORT_ERRORS: Readonly<Record<'unreadable' | 'no_solid' | 'tessellated_only' | 'unavailable', readonly [string, string]>> = {
   unreadable: ['KRN_STEP_UNREADABLE', 'check the file (size, sha256, truncated?) and that it is an ISO 10303-21 STEP file'],
-  tessellated_only: ['KRN_STEP_TESSELLATED_ONLY', "import it as a mesh with the CLI tool import_step (mode 'mesh')"],
+  tessellated_only: [
+    'KRN_STEP_TESSELLATED_ONLY',
+    'the file holds only triangles (no B-rep): ask the sender for an exact STEP, or a mesh file (STL / 3MF / glTF)',
+  ],
   no_solid: [
     'KRN_STEP_NO_SOLID',
     'retry with sew: true and a larger linear tolerance (set_modeling_tolerance, mm); else import the surfaces separately',
@@ -34,7 +37,7 @@ const IMPORT_ERRORS: Readonly<Record<'unreadable' | 'no_solid' | 'tessellated_on
   unavailable: ['KRN_NO_EXACT_KERNEL', 'run on the desktop backend or with --kernel occt-native'],
 };
 
-function stepText(params: { stepBase64?: string | undefined; text?: string | undefined }): string | null | undefined {
+export function stepText(params: { stepBase64?: string | undefined; text?: string | undefined }): string | null | undefined {
   if (params.text !== undefined) return params.text;
   return params.stepBase64 === undefined ? undefined : base64ToText(params.stepBase64);
 }

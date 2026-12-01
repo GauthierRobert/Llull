@@ -1,6 +1,6 @@
 /**
- * Hardening of the Python exchange: secret-free child environment, symlink-proof exchange
- * directory, and the structured exportStepFile used by both the export_step tool and GET /export/step.
+ * Hardening of the exchange: secret-free Python child environment, symlink-proof exchange
+ * directory (the files port), and the structured exportStepFile used by both the export_step tool and GET /export/step.
  */
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -10,8 +10,11 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createEmptyDocument } from '@core/model/types';
 import { execute } from '@core/commands/registry';
-import { exportStepFile, type CadExchangePort } from '@protocol/index';
-import { bridgeEnvironment, createPythonExchangePort, type PythonExchangeConfig } from '../src/pythonExchange';
+import { getGeometryKernel, setGeometryKernel } from '@core/geometry/kernel';
+import { exportStepFile, type ExchangeFilesPort } from '@protocol/index';
+import { bridgeEnvironment } from '../src/pythonExchange';
+import { createExchangeFilesPort } from '../src/exchangeFiles';
+import { FAKE_STEP_TEXT, fakeStepKernel } from './exchangeTestSupport';
 
 let scratch: string;
 
@@ -73,7 +76,7 @@ describe('bridgeEnvironment', () => {
 describe.skipIf(symlinkSkipReason !== null)('exchange directory symlink confinement', () => {
   let root: string;
   let outside: string;
-  let port: CadExchangePort;
+  let port: ExchangeFilesPort;
 
   beforeAll(async () => {
     root = path.join(scratch, 'exchange');
@@ -83,56 +86,57 @@ describe.skipIf(symlinkSkipReason !== null)('exchange directory symlink confinem
     await writeFile(path.join(outside, 'secret.txt'), 'top secret');
     await symlink(path.join(outside, 'secret.txt'), path.join(root, 'leak.step'));
     await symlink(outside, path.join(root, 'linked-dir'));
-    const config: PythonExchangeConfig = {
-      python: 'python3',
-      build123dPython: 'python3',
-      timeoutMs: 1000,
-      bridgeScript: '/nonexistent.py',
-      exchangeDir: root,
-    };
-    port = createPythonExchangePort(config);
+    const files = createExchangeFilesPort(root);
+    if (files === null) throw new Error('expected a files port');
+    port = files;
   });
 
   it('refuses to read through a symlink that points outside', async () => {
-    await expect(port.readExchangeFile?.('leak.step', 'utf8')).rejects.toThrow(/outside the exchange/);
+    await expect(port.readExchangeFile('leak.step', 'utf8')).rejects.toThrow(/outside the exchange/);
   });
 
   it('refuses to write into a symlinked directory outside', async () => {
-    await expect(port.writeExchangeFile?.('linked-dir/x.step', 'AAAA')).rejects.toThrow(/outside the exchange/);
+    await expect(port.writeExchangeFile('linked-dir/x.step', 'AAAA')).rejects.toThrow(/outside the exchange/);
   });
 
   it('refuses to overwrite a symlink', async () => {
-    await expect(port.writeExchangeFile?.('leak.step', 'AAAA')).rejects.toThrow(/symbolic link/);
+    await expect(port.writeExchangeFile('leak.step', 'AAAA')).rejects.toThrow(/symbolic link/);
     expect(await readFile(path.join(outside, 'secret.txt'), 'utf8')).toBe('top secret');
   });
 
   it('still reads and writes regular files inside', async () => {
-    const written = await port.writeExchangeFile?.('ok.step', Buffer.from('hello').toString('base64'));
+    const written = await port.writeExchangeFile('ok.step', Buffer.from('hello').toString('base64'));
     expect(written).toBe(path.join(root, 'ok.step'));
-    expect(await port.readExchangeFile?.('ok.step', 'utf8')).toBe('hello');
+    expect(await port.readExchangeFile('ok.step', 'utf8')).toBe('hello');
   });
 });
 
 describe('exportStepFile', () => {
-  const fakePort: CadExchangePort = {
-    runProgram: async () => ({ trace: null, traced: true, log: '', stepBase64: 'SVNP' }),
-    importStep: async () => ({ bodies: [] }),
-  };
   const withBox = execute(createEmptyDocument(), 'add_box', { size: [1, 2, 3] }).document;
+  const installed = getGeometryKernel();
+  beforeAll(() => setGeometryKernel(fakeStepKernel()));
+  afterAll(() => setGeometryKernel(installed));
 
-  it('returns the STEP payload with the sanitised export_code base name', async () => {
-    const file = await exportStepFile(() => withBox, fakePort, { name: '../part one' });
+  it('returns the STEP payload with the sanitised base name', async () => {
+    const file = await exportStepFile(() => withBox, null, { name: '../part one' });
     expect('error' in file).toBe(false);
     if ('error' in file) return;
     expect(file.fileName).toBe('part_one.step');
-    expect(file.stepBase64).toBe('SVNP');
+    expect(Buffer.from(file.stepBase64, 'base64').toString()).toBe(FAKE_STEP_TEXT);
     expect(file.summary).toMatch(/1 solid\(s\)/);
   });
 
-  it('reports an unknown language and an empty model as errors', async () => {
-    expect(await exportStepFile(() => withBox, fakePort, { language: 'openscad' })).toEqual({
-      error: expect.stringMatching(/language must be/),
-    });
-    expect(await exportStepFile(() => createEmptyDocument(), fakePort, {})).toEqual({ error: expect.stringMatching(/no 3D solids/) });
+  it('reports an empty model as an error of the model, and a missing kernel as unavailable', async () => {
+    const empty = await exportStepFile(() => createEmptyDocument(), null, {});
+    expect(empty).toEqual({ error: expect.stringMatching(/^export_step: /), unavailable: false });
+    setGeometryKernel(null);
+    try {
+      expect(await exportStepFile(() => withBox, null, {})).toEqual({
+        error: expect.stringMatching(/kernel not available/),
+        unavailable: true,
+      });
+    } finally {
+      setGeometryKernel(fakeStepKernel());
+    }
   });
 });

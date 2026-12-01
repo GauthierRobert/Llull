@@ -207,7 +207,7 @@ ENDSEC;\nEND-ISO-10303-21;\n";
 
 #[test]
 fn refuses_tessellated_only_step_as_tessellated_only() {
-    let options = ImportOptions { precision: 1e-4, max_tolerance: 0.1, heal: true, sew: true };
+    let options = ImportOptions { precision: 1e-4, max_tolerance: 0.1, heal: true, sew: true, sheets: false };
     let imported = import_step(TESSELLATED_STEP, options).unwrap();
     assert_eq!(imported["error"], json!("tessellated_only"), "{imported}");
 }
@@ -215,7 +215,7 @@ fn refuses_tessellated_only_step_as_tessellated_only() {
 #[test]
 fn imports_its_own_step_export() {
     let text = crate::export_step(&[&unit_box()]).unwrap().unwrap();
-    let options = ImportOptions { precision: 0.01, max_tolerance: 1.0, heal: true, sew: true };
+    let options = ImportOptions { precision: 0.01, max_tolerance: 1.0, heal: true, sew: true, sheets: false };
     let imported = import_step(&text, options).unwrap();
     assert_eq!(imported["census"]["solids"], json!(1));
     let solid = &imported["solids"][0];
@@ -223,6 +223,36 @@ fn imports_its_own_step_export() {
     let back = read_brep(solid["brep"].as_str().unwrap()).unwrap().unwrap();
     assert!(close(mass_properties(&back).unwrap().volume, 6.0));
     assert_eq!(import_step("garbage", options).unwrap()["error"], json!("unreadable"));
+}
+
+/// A 10 x 10 square face (an open shell once written): no solid, so the solid import refuses it and the sheet import keeps it.
+fn square_face_step() -> String {
+    let corners = [[0.0, 0.0], [10.0, 0.0], [10.0, 10.0], [0.0, 10.0]];
+    let mut chain = Vec::new();
+    for k in 0..corners.len() {
+        let (a, b) = (corners[k], corners[(k + 1) % corners.len()]);
+        chain.extend([0.0, a[0], a[1], 0.0, b[0], b[1], 0.0]);
+    }
+    let face = crate::features::chain_face(&chain).unwrap().unwrap();
+    crate::export_step(&[&face]).unwrap().unwrap()
+}
+
+#[test]
+fn keeps_an_open_face_as_a_sheet_only_when_asked() {
+    let text = square_face_step();
+    let solids_only = ImportOptions { precision: 0.01, max_tolerance: 1.0, heal: true, sew: true, sheets: false };
+    assert_eq!(import_step(&text, solids_only).unwrap()["error"], json!("no_solid"));
+    for sew in [true, false] {
+        let imported = import_step(&text, ImportOptions { sew, sheets: true, ..solids_only }).unwrap();
+        let sheet = &imported["solids"][0];
+        assert_eq!((sheet["sheet"].clone(), sheet["faces"].clone()), (json!(true), json!(1)), "sew {sew}: {imported}");
+        let back = read_brep(sheet["brep"].as_str().unwrap()).unwrap().unwrap();
+        let mesh = crate::tessellate(&back, 0.1, 0.5).unwrap();
+        assert!(!mesh.closed_solid, "a sheet is not a closed solid");
+    }
+    let tree = crate::xde::import_exchange(&text, ImportOptions { sheets: true, ..solids_only }).unwrap();
+    assert_eq!(tree["solids"][0]["sheet"], json!(true), "{tree}");
+    assert_eq!(crate::xde::import_exchange(&text, solids_only).unwrap()["error"], json!("no_solid"));
 }
 
 /// A tensor B-spline surface of the `faceQuery.bspline` answer, evaluated with Cox-de Boor and checked against `evaluate_face` at the same (u, v): the surface IS the face's.

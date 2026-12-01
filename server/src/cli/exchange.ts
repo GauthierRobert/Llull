@@ -50,6 +50,7 @@ interface FileTarget {
 const FILE_PARAMS: Readonly<Record<string, FileTarget>> = {
   import_step: { key: 'stepBase64', encoding: 'base64' },
   import_step_exact: { key: 'stepBase64', encoding: 'base64' },
+  tessellate_step: { key: 'stepBase64', encoding: 'base64' },
   import_iges: { key: 'igesBase64', encoding: 'base64' },
   import_mesh_file: { key: 'fileKey', encoding: 'meshFile' },
   import_texture: { key: 'fileKey', encoding: 'imageFile' },
