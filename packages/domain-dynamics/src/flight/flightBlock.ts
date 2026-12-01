@@ -143,6 +143,21 @@ export function tiltOf(loop: FlightLoop, body: BodyKinematics): number {
   return Math.acos(Math.min(1, Math.max(-1, dot3(rotate(body.orientation, loop.thrustAxis), loop.up))));
 }
 
+/** Servo angle of `rotor` at t = 0 (its initial angle unless the t = 0 set-point commands one, clamped into the limits), deg; 0 without a servo. */
+export function startTiltDeg(rotor: RotorRuntime, scenario: FlightScenario): number {
+  const { tilt } = rotor.rotor;
+  return tilt === undefined ? 0 : clampTiltDeg(tilt, tiltCommand(scenario.setpoints, rotor.rotor.id, 0, tilt.initialDeg));
+}
+
+/** Current servo angle per controller row (deg, 0 for a fixed rotor): what the mixer is rebuilt from. */
+function controlTilts(loop: FlightLoop, control: NonNullable<FlightLoop['control']>, aux: Float64Array): number[] {
+  const angles = control.runtime.controller.rotorIds.map(() => 0);
+  control.rowOf.forEach((row, i) => {
+    if (row >= 0 && loop.rotors[i]?.rotor.tilt !== undefined) angles[row] = aux[rotorSlot(i, ROTOR.tilt)] ?? 0;
+  });
+  return angles;
+}
+
 function initialAux(loop: FlightLoop): Float64Array {
   const aux = new Float64Array(blockSize(loop));
   aux[SLOT.divergedTime] = -1;
@@ -156,9 +171,7 @@ function initialAux(loop: FlightLoop): Float64Array {
     aux[rotorSlot(i, ROTOR.rpm)] = rpm;
     aux[rotorSlot(i, ROTOR.minJ)] = Infinity;
     aux[rotorSlot(i, ROTOR.maxJ)] = -Infinity;
-    const { tilt } = rotor.rotor;
-    if (tilt !== undefined)
-      aux[rotorSlot(i, ROTOR.tilt)] = clampTiltDeg(tilt, tiltCommand(loop.scenario.setpoints, rotor.rotor.id, 0, tilt.initialDeg));
+    if (rotor.rotor.tilt !== undefined) aux[rotorSlot(i, ROTOR.tilt)] = startTiltDeg(rotor, loop.scenario);
   });
   return aux;
 }
@@ -224,7 +237,13 @@ export function flightBlock(loop: FlightLoop): ActuatorBlock {
       if (body === undefined) return none;
       const control = loop.control;
       if (control !== null && step % loop.stepsPerTick === 0) {
-        const out = controllerUpdate(control.runtime, body, setpointAt(loop.scenario, step * dt), readMemory(aux));
+        const out = controllerUpdate(
+          control.runtime,
+          body,
+          setpointAt(loop.scenario, step * dt),
+          readMemory(aux),
+          controlTilts(loop, control, aux),
+        );
         writeMemory(aux, out.memory);
         aux[SLOT.ticks] = (aux[SLOT.ticks] ?? 0) + 1;
         if (out.saturated) aux[SLOT.saturatedTicks] = (aux[SLOT.saturatedTicks] ?? 0) + 1;

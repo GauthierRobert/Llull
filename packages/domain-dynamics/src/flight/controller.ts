@@ -9,7 +9,8 @@ import type { Quaternion, Vec3 } from '@core/model/vectors';
 import { multiplyQuaternion } from '@lib/quaternion';
 import { add3, cross3, dot3, len3, normalize3OrZero, scale3, sub3, map3 } from '@lib/vec3';
 import type { FlightController, FlightSetpoint, PidGains } from './controlModel';
-import { allocate, type MixerRow } from './mixer';
+import { allocate, assessMixer, effectiveness, type MixerRotor, type MixerRow } from './mixer';
+import { tiltedAxis } from './rotorTilt';
 import { conjugate, quaternionFromBasis, rotate, rotateInverse } from './frames';
 
 /** 3 × 3 body inertia, kg·m², body axes (= world axes at the modelled pose). */
@@ -18,8 +19,13 @@ export type Inertia3 = readonly [Vec3, Vec3, Vec3];
 /** A controller compiled against one run's vehicle. */
 export interface ControllerRuntime {
   readonly controller: FlightController;
-  /** N × 4 mixer, rows in controller.rotorIds order. */
+  /** N × 4 mixer, rows in controller.rotorIds order, built with every rotor at θ = 0 (the one used when no controlled rotor is tilted). */
   readonly mixer: readonly MixerRow[];
+  /** The controlled rotors at θ = 0 (rows in controller.rotorIds order) and, per row, the unit tilt axis (null = a fixed rotor): the mixer is rebuilt from the current angles. */
+  readonly mixerRotors: readonly MixerRotor[];
+  readonly tiltAxes: readonly (Vec3 | null)[];
+  /** The controller gave an explicit mixer: it is flown as given at every tilt (it describes the θ = 0 vehicle). */
+  readonly explicitMixer: boolean;
   /** Unit thrust axis of the vehicle, body axes (mean of the rotor axes). */
   readonly thrustAxis: Vec3;
   /** Rotation taking body +Z onto thrustAxis (the attitude set-point aligns thrustAxis, not body Z, with the thrust vector). */
@@ -140,12 +146,32 @@ function integralBounds(gains: PidGains, maxRate: Vec3): Vec3 {
   return [bound(0), bound(1), bound(2)];
 }
 
-/** One controller update from the measured body state and the active set-point. */
+/**
+ * The mixer for the servo angles `tiltsDeg` (deg, one per controller row; absent / all 0 = the compiled θ = 0 mixer): the pseudo-inverse of the
+ * effectiveness with each tilting rotor's thrust axis, reaction torque and arm direction at its current angle. An explicit mixer, or a tilt
+ * set whose effectiveness no longer commands the four axes (e.g. every rotor tilted to the horizontal), keeps the compiled mixer.
+ */
+export function mixerAt(runtime: ControllerRuntime, tiltsDeg: readonly number[] | undefined): readonly MixerRow[] {
+  if (runtime.explicitMixer || tiltsDeg === undefined || tiltsDeg.every((deg) => deg === 0)) return runtime.mixer;
+  const rotors = runtime.mixerRotors.map((rotor, i) => {
+    const about = runtime.tiltAxes[i];
+    const deg = tiltsDeg[i];
+    return about === null || about === undefined || deg === undefined || deg === 0
+      ? rotor
+      : { ...rotor, axis: tiltedAxis(rotor.axis, about, deg) };
+  });
+  const b = effectiveness(rotors, runtime.thrustAxis);
+  const assessed = assessMixer(b, null);
+  return 'mixer' in assessed ? assessed.mixer : runtime.mixer;
+}
+
+/** One controller update from the measured body state and the active set-point; `tiltsDeg` = current servo angle per controlled rotor (row order), absent = all 0. */
 export function controllerUpdate(
   runtime: ControllerRuntime,
   body: BodyKinematics,
   setpoint: FlightSetpoint,
   memory: ControllerMemory,
+  tiltsDeg?: readonly number[],
 ): ControllerOutput {
   const { controller, period } = runtime;
   const { gains, limits } = controller;
@@ -191,7 +217,12 @@ export function controllerUpdate(
     integralBounds(gains.rate, maxRate),
   );
   const torque = add3(multiply(runtime.inertia, rateLoop.output), cross3(rate, multiply(runtime.inertia, rate)));
-  const allocation = allocate(runtime.mixer, [collective, torque[0], torque[1], torque[2]], runtime.minThrust, runtime.maxThrust);
+  const allocation = allocate(
+    mixerAt(runtime, tiltsDeg),
+    [collective, torque[0], torque[1], torque[2]],
+    runtime.minThrust,
+    runtime.maxThrust,
+  );
   return {
     rpm: allocation.thrusts.map((thrust, i) => {
       const k = runtime.thrustPerRpmSquared[i] ?? 0;
