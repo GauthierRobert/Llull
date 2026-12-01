@@ -96,13 +96,17 @@ describe('searchTools ranking regression table', () => {
     ['take a picture', 'render_view', []],
     ['measure distance between two points', 'measure_distance', []],
     ['simulate a pendulum', 'simulate_motion', []],
-    ['hydraulic', 'size_hydraulic_cylinder', ['pipe_hydraulics']],
+    ['hydraulic', 'add_hydraulic_cylinder', ['size_hydraulic_cylinder']],
     ['pipe hydraulics', 'pipe_hydraulics', []],
-    ['hydraulic cylinder', 'size_hydraulic_cylinder', []],
+    ['hydraulic cylinder', 'add_hydraulic_cylinder', ['size_hydraulic_cylinder']],
   ])('"%s" ranks %s first (and keeps %j in the top 3)', (query, first, alsoTop) => {
     const top = ranked(query);
     expect(top[0]).toBe(first);
     for (const name of alsoTop) expect(top).toContain(name);
+  });
+
+  it('keeps the piping hydraulics tool among the first six answers to "hydraulic" (the drive cylinder family add_ / size_ / set_hydraulic_valve ranks around it)', () => {
+    expect(ranked('hydraulic', 6)).toContain('pipe_hydraulics');
   });
 
   it('keeps fillet_2d among the first six answers to "fillet" (the 3D blend family fillet_edge, probe_fillet, fillet_faces, fillet_full_round ranks around it)', () => {
