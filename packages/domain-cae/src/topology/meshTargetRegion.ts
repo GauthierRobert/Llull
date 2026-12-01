@@ -1,6 +1,6 @@
 /**
  * A `target` keep-in / keep-out region of a mesh study as an element mask (UNSTRUCTURED_SPEC §14): the elements with a face on the planar face
- * a `facesNear` point selects (or a corner at the node a `pointsNear` point selects), plus `depthLayers` layers of elements that share a corner node
+ * a `facesNear` point selects (or a mesh edge on the straight feature edge an `edgesNear` point selects, or a corner at the node a `pointsNear` point selects), plus `depthLayers` layers of elements that share a corner node
  * with the set so far. Only elements of the target's entity count.
  */
 
@@ -12,6 +12,7 @@ import { entityToTriangles } from '@core/geometry/entityTriangles';
 import { closestPointOnTriangle, type Triangle } from '@core/geometry/triangleQueries';
 import { is3D, type CadDocument, type Vec3 } from '@core/model/types';
 import { distance3, dot3, normalize3, cross3, sub3 } from '@lib/vec3';
+import { EDGE_REACH_EDGES, featureSegments, nearestFeatureEdge, onFeatureEdge } from './meshEdgeRegion';
 import { medianEdge, type MeshDomain } from './meshDomain';
 import { planarGroup } from './mapping';
 import { pointAt } from './meshMath';
@@ -139,7 +140,7 @@ function grown(mesh: EntityMesh, current: ReadonlySet<number>): Set<number> {
 /**
  * Element mask (design-domain elements only) of a target region.
  * @param depthLayers element layers added around the face / point elements (0: only the elements with a face on the target)
- * @failure unknown / non-solid / unmeshed entity, edgesNear, a selector that maps to no element -> `{ error }`
+ * @failure unknown / non-solid / unmeshed entity, a curved / ambiguous / too far edge or face, a selector that maps to no element -> `{ error }`
  */
 export function targetMask(
   doc: CadDocument,
@@ -152,8 +153,6 @@ export function targetMask(
   if (entity === undefined || !is3D(entity)) return { error: `'${target.entityId}' is not an existing 3D solid` };
   const elements = domain.entityOf.flatMap((id, element) => (id === target.entityId ? [element] : []));
   if (elements.length === 0) return { error: `'${target.entityId}' has no element in the mesh` };
-  if ((target.edgesNear ?? []).length > 0)
-    return { error: 'edgesNear is not available on a mesh study target region: use facesNear or pointsNear' };
   const per = domain.nodesPerElement;
   const mesh: EntityMesh = {
     elements,
@@ -176,6 +175,21 @@ export function targetMask(
     const found = faceElements(mesh, boundary, triangles, point, scale);
     if (typeof found === 'string') return { error: found };
     found.forEach((element) => selected.add(element));
+  }
+  const segments = (target.edgesNear ?? []).length > 0 ? featureSegments(triangles, scale) : [];
+  const edgeLimits = {
+    reach: EDGE_REACH_EDGES * (medianEdge(domain) / lengthFactor),
+    tolerance: Math.max(ON_FACE * scale, (1e-3 * medianEdge(domain)) / lengthFactor),
+    scale,
+  };
+  for (const point of target.edgesNear ?? []) {
+    const edge = nearestFeatureEdge(segments, point, edgeLimits);
+    if (typeof edge === 'string') return { error: edge };
+    const found = elements.filter(
+      (element) => mesh.corners(element).filter((node) => onFeatureEdge(edge, mesh.position(node))).length >= 2,
+    );
+    found.forEach((element) => selected.add(element));
+    if (found.length === 0) return { error: `no mesh edge of the part lies on the feature edge nearest to [${point.join(', ')}]` };
   }
   for (const point of target.pointsNear ?? []) {
     const found = pointElements(mesh, point, POINT_REACH_EDGES * (medianEdge(domain) / lengthFactor));
