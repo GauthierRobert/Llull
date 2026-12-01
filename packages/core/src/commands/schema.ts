@@ -189,7 +189,7 @@ export function issuePaths(error: z.ZodError): string[] {
 }
 
 /** "path: message (got …)" for the first few issues — fed back to the agent as the summary. */
-export function formatIssues(error: z.ZodError): string {
+export function formatIssues(error: Pick<z.ZodError, 'issues'>): string {
   return error.issues
     .slice(0, 3)
     .map((issue) => {

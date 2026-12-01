@@ -5,6 +5,7 @@
 
 import type { Parameter } from '../../model/types';
 import { evaluateExpression } from '../parametric/expression';
+import { isLiteralWrapper } from '../../lib/literalValue';
 
 /** One failed `=expr` substitution: `path` like `size[0]`, the original `expression`, the `reason`. */
 interface ResolveError {
@@ -32,10 +33,12 @@ export function buildParamEnv(parameters: Readonly<Record<string, Parameter>>): 
 /**
  * Rebuild `value` with every STRING leaf replaced by `mapLeaf(text, path)`; arrays and plain objects are walked recursively, other
  * primitives pass through. `path` is `size[0]` / `a.b` style.
+ * @invariant a `{ $literal }` wrapper (`lib/literalValue`) is data: its content is not walked.
  * @invariant `value` is never mutated; new objects/arrays are always returned.
  */
 export function mapStringLeaves(value: unknown, mapLeaf: (text: string, path: string) => unknown, path = ''): unknown {
   if (typeof value === 'string') return mapLeaf(value, path);
+  if (isLiteralWrapper(value)) return value;
   if (Array.isArray(value)) return value.map((item, i) => mapStringLeaves(item, mapLeaf, path ? `${path}[${i}]` : `[${i}]`));
   if (value !== null && typeof value === 'object') {
     const result: Record<string, unknown> = {};

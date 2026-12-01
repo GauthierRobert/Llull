@@ -39,7 +39,8 @@ export const buildProject = defineCommand({
     'A step may bind its result to an alias with "as"; later steps reference it as "$alias" or "$alias[N]". ' +
     'A param value { "$fromStep": "<alias>", "path": "a.b.0" } is replaced by a copy of the data an EARLIER step bound to that alias returned, ' +
     'read at the dotted path (numeric array indices; path optional = the whole data); an unknown / later alias, a step without data or a missing ' +
-    'path refuses the plan (PLAN_FROM_STEP_UNRESOLVED) and the recorded step stores the resolved value. ' +
+    'path refuses the plan (PLAN_FROM_STEP_UNRESOLVED) and the recorded step stores the resolved value: it is a FROZEN copy (editing the source step or a parameter does not reach it; re-run the plan) ' +
+    'and strings inside it are taken literally, never read as "$alias" or "=expr" (at most 64 KiB of JSON). ' +
     'params values starting with "=" are evaluated as arithmetic expressions against doc.parameters plus $i/$as. ' +
     'onError="abort" (default) rolls the whole document back on the first failing step; "continue" applies what it can. ' +
     'validate=true performs a dry run without changing the document.',

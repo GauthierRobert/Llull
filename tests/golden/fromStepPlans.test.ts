@@ -10,6 +10,8 @@ import { defaultContext } from '@core/commands/context';
 import { createEmptyDocument } from '@core/model/types';
 import { isRecord } from '@lib/isRecord';
 import { normalize, normalizeGeometry } from './normalize';
+import { registerCommands } from '@core/commands/commandTable';
+import { defineCommand, z } from '@core/commands/schema';
 import { fixturePort, KEY_A, opOk } from '../unit/scan/fixturePort';
 
 interface Step {
@@ -93,5 +95,43 @@ describe('synthetic $fromStep plan, golden', () => {
     const replayed = execute(result.document, 'replay_history', {});
     expect(normalizeGeometry(replayed.document)).toEqual(normalizeGeometry(result.document));
     expect(replayed.document.featureHistory.map((step) => step.params)).toEqual(result.document.featureHistory.map((step) => step.params));
+  });
+});
+
+describe('$fromStep keeps bound strings literal, golden', () => {
+  it('records text that looks like $alias / =expr / {placeholder} and replays it unchanged, at top level and in a loop', () => {
+    const labels = defineCommand({
+      name: 'zz_golden_labels',
+      description: 'test only: read-only query answering strings that look like plan instructions',
+      annotations: { readOnly: true },
+      params: z.object({}),
+      run: (doc) => ({ document: doc, summary: 'labels', affected: [], data: { labels: ['=1+1', '$first', '$x{i}'] } }),
+    });
+    registerCommands('test:golden-labels', [labels as never]);
+    const text = (index: number, y: number): Record<string, unknown> => ({
+      command: 'add_text',
+      params: { content: { $fromStep: 'q', path: `labels.${index}` }, position: [0, y, 0], height: 1 },
+    });
+    const actions = [
+      { command: 'zz_golden_labels', params: {}, as: 'q' },
+      { command: 'add_box', params: { size: [1, 1, 1] }, as: 'first' },
+      text(0, 0),
+      text(1, 1),
+      text(2, 2),
+      { repeat: { count: 2 }, actions: [text(0, 3), text(1, 4), text(2, 5)] },
+    ];
+    const result = execute(createEmptyDocument(), 'build_project', { actions });
+    expect((result.data as { failedAt: number | null }).failedAt).toBeNull();
+    const contents = (doc: typeof result.document): unknown[] => doc.order.map((id) => (doc.entities[id] as { content?: unknown }).content);
+    expect(contents(result.document).filter((c) => c !== undefined)).toEqual([
+      '=1+1',
+      '$first',
+      '$x{i}',
+      ...Array(2).fill(['=1+1', '$first', '$x{i}']).flat(),
+    ]);
+    expect(normalize(result.document)).toMatchSnapshot('document');
+    const replayed = execute(result.document, 'replay_history', {});
+    expect(contents(replayed.document)).toEqual(contents(result.document));
+    expect(normalizeGeometry(replayed.document)).toEqual(normalizeGeometry(result.document));
   });
 });

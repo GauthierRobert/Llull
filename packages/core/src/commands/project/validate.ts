@@ -14,7 +14,7 @@ import { REF, evaluateLeafExpression, fillPlaceholders, interpolate, isForEachSt
 import { type ActionItem, type LoopNode } from './types';
 import { mapStringLeaves } from '../history/regenerate';
 import { formatIssues } from '../schema';
-import { fromStepRefs, pathIssue } from './fromStep';
+import { fromStepLocations, fromStepRefs, pathIssue } from './fromStep';
 
 /** Stop collecting after this many issues (a loop body error repeats once per iteration). */
 const MAX_ISSUES = 50;
@@ -59,9 +59,9 @@ function findFromStepIssue(value: unknown, defined: ReadonlySet<string>): string
   return null;
 }
 
-/** Whether a value is only known at run time (alias ref, `=expr`, `{loop}` placeholder, `$fromStep`), so the params cannot be type-checked yet. */
+/** Whether a string leaf is only known at run time (alias ref, `=expr`, `{loop}` placeholder), so the params cannot be type-checked yet. */
 function hasDeferredLeaf(value: unknown): boolean {
-  let deferred = fromStepRefs(value).length > 0;
+  let deferred = false;
   mapStringLeaves(value, (raw) => {
     if (REF.test(raw) || raw.startsWith('=') || raw.includes('{')) deferred = true;
     return raw;
@@ -96,7 +96,10 @@ function validateAction(state: Validation, label: string, raw: ActionItem, vars:
   if (issue) state.issues.push(`${label} (${raw.command}): ${issue}`);
   else if (state.issues.length === issuesBefore && def.paramsValidator && !hasDeferredLeaf(params)) {
     const parsed = def.paramsValidator.safeParse(params);
-    if (!parsed.success) state.issues.push(`${label} (${raw.command}): invalid params — ${formatIssues(parsed.error)}`);
+    // a `$fromStep` is only known at run time: issues under it are dropped, sibling params are still checked
+    const bound = fromStepLocations(params);
+    const issues = parsed.success ? [] : parsed.error.issues.filter((i) => !bound.some((at) => at.every((key, n) => i.path[n] === key)));
+    if (issues.length > 0) state.issues.push(`${label} (${raw.command}): invalid params — ${formatIssues({ issues })}`);
   }
   if (raw.command === 'set_parameter') trackParameter(state, params);
   if (raw.as) {

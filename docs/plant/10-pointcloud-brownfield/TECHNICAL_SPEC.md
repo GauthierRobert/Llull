@@ -365,7 +365,7 @@ in §7. The heavy queries (fits, extraction, slice, registration, deviation, cla
 
 **Plan data binding (TR-SCN-03, core prerequisite shared with other packs).** A `build_project` param value
 `{ "$fromStep": "<alias>", "path": "a.b.0" }` resolves to the `data` of an earlier query step, read at the given path.
-`--validate` checks that the alias is bound by an earlier step. This lets one plan go fit → commit. Built (§13.13).
+`--validate` checks that the alias is bound by an earlier step. This lets one plan go fit → commit. Built (§13.14).
 
 ## 5. Algorithms
 
@@ -660,7 +660,7 @@ is M7 (2 wk, after the MVP).
 
 ## 11. Open questions / decisions needed
 
-1. **Q1 — Plan data binding. Settled (TR-SCN-03, §13.13).** Adopted: `{ "$fromStep", "path" }` in core `build_project` (TR-SCN-03)? It is needed by every
+1. **Q1 — Plan data binding. Settled (TR-SCN-03, §13.14).** Adopted: `{ "$fromStep", "path" }` in core `build_project`. It is needed by every
    pack that has a query-then-commit split (FEA, scan, routing). Owner: core.
 2. **Q2 — Cache format. Settled (RS1).** The cache stays the own `nodes.bin` (lossless int32, read by the synchronous
    port without a decoder). The native `laz` crate can encode, so COPC import / export is no longer blocked; it ships
@@ -747,7 +747,7 @@ Commands: mutating `attach_point_cloud`, `update_point_cloud`, `detach_point_clo
     the CLH-A clash with the GPU prune equals the CPU result byte for byte. Ericson's barycentric closest point lost 3.8e-4 m in f32 on
     the 2 m × 1 cm facets, so the shader projects on the plane (edge-side tests) else takes the nearest edge segment. `llull-compute`
     supports `device: "gpu"` only when built with `--features gpu` (else `SCN_GPU_FALLBACK`, CPU numbers unchanged).
-14. **Built later**: the `$fromStep` plan binding (TR-SCN-03, §13.13),
+14. **Built later**: the `$fromStep` plan binding (TR-SCN-03, §13.14),
     `fit_steel_member` (VC-SCN-23), `commit_slice_geometry`, COPC / E57 export, `llull scan gc`,
     `server/tests/packReplay10scn.test.ts`; left: see §13.10. (`render_view` clouds: built, SCN-M3c.)
 
@@ -941,7 +941,7 @@ unverified }`; `add_steel_member` refuses an `asBuilt.extractionId` that is not 
 Designation rule (`normaliseDesignation`, also used by `findProfile`): upper-case, whitespace, hyphens and underscores removed, so "IPE 300", "ipe-300", "IPE_300" all map to
 `IPE300`. A designation that is still not in the catalogue is refused `SCN_STEEL_PROFILE_UNKNOWN` naming it, document unchanged. `$fromStep` of SC-SCN-05 resolves
 as `extractions.0.extraction` (the plan JSON is corrected from `extractions.0`; `tests/unit/scan/steelCommit.test.ts` walks that exact path). The `$fromStep` binding itself
-(TR-SCN-03, `build_project`) is §13.13: SC-SCN-05 runs as one plan.
+(TR-SCN-03, `build_project`) is §13.14: SC-SCN-05 runs as one plan.
 
 **2. Face-plane axis refinement and tw / tf** (native, `llull-cloud/src/fit/steel_faces.rs`; release build only, like the rest of `steel`). After the best placement the points are
 assigned to the faces (edges of the best outline longer than 20 mm) by nearest edge within a band of 5 % of the smaller section dimension (a band at the noise level truncates the points
@@ -1012,12 +1012,13 @@ multi-station bundle adjustment; the same record-before-element guard for `add_p
 - batch extraction (VC-SCN-22 / 23 in parallel over many seeds), global registration (several stations), `commit_slice_geometry`,
   `llull scan gc`, ZIP64 / streamed archives for packs above 1 GiB.
 
-### 13.13 `$fromStep` plan binding as built (TR-SCN-03)
+### 13.14 `$fromStep` plan binding as built (TR-SCN-03)
 
 - **Form**: a param value `{ "$fromStep": "<alias>", "path": "a.b.0" }` (`path` optional: the whole `data`; dotted, array indices numeric) anywhere inside a step's `params`. `<alias>` is the `as` of an EARLIER step (plain action, or an action inside a loop body); the step's `data` (a query's answer, or a mutating step's data of any size) is kept per alias and a rebound alias takes the newest `data`, one rebound by a step without `data` is no longer readable.
 - **Resolved when the target step runs** (`packages/core/src/commands/project/fromStep.ts`), after `$alias` / `=expr` / `{placeholder}` resolution and before the target command's zod validation: a wrong-typed bound value is that command's normal param refusal. Bound values are deep copies and are NOT re-read for `$alias` / `=expr` strings.
 - **Refusals** `PLAN_FROM_STEP_UNRESOLVED` (step error, `detail.reason` names alias and path; the plan aborts, document unchanged): unknown or later alias, a step without `data`, a missing path segment, an index that is not numeric on an array, a `__proto__` / `constructor` / `prototype` or empty segment, a path over 200 characters or 16 segments.
-- **Replay (L8)**: the RESOLVED params are recorded in the target step (queries are not history steps), so `replay_history` re-creates the document without running the query. A top-level loop is one recorded `build_project` step: `$fromStep` references to aliases bound OUTSIDE the loop are frozen to the data they resolved to (like `$alias` ids); references to aliases bound inside the loop stay and re-resolve on replay. Limitation: a frozen string inside bound data that looks like `$alias` or `=expr` is read as one when the loop re-expands.
+- **Frozen value, literal strings**: the bound value is a snapshot taken when the target step runs. `edit_step_params` or a parameter change on the SOURCE step does not reach it (re-run the plan). Strings inside bound data are data: `$alias`, `=expr` and `{placeholder}` text in it is never resolved. Size bound: 65536 JSON characters and 64 levels per bound value; only arrays and plain objects are copied (a Date, Map, typed array or function in `data` is refused with `detail.reason`).
+- **Replay (L8)**: the RESOLVED params are recorded in the target step (queries are not history steps), so `replay_history` re-creates the document without running the query. A value holding a string that starts with `$` or `=` (or a `{ "$literal" }` object) is recorded as `{ "$literal": value }`; `mapStringLeaves` (plan resolution, `=expr` resolution, id remap, loop freezing) does not enter it and it is unwrapped right before the command's zod validation (`execStep`, `runReplayStep`). A top-level loop is one recorded `build_project` step: `$fromStep` references to aliases bound OUTSIDE the loop are frozen the same way (like `$alias` ids); references to aliases bound inside the loop stay and re-resolve on replay; an outer alias the body reads and also rebinds is seeded from the recorded `bindData` (`{ alias: { "$literal": data } }`, refused when over the size bound), so the first iterations read the outer data.
 - **Validation** (`build_project validate`, `llull run --validate`): the alias must be bound by an earlier step, the path must be well formed; the params are not type-checked (the value is only known at run time).
 - **Plans**: SC-SCN-05 (`validation/plans/sc-scn-05-steel-section.json`) is runnable with a scan port; `tests/golden/fromStepPlans.test.ts` runs it with a scripted native answer (fit -> `extractions.0.extraction` -> commit -> check) plus a synthetic `measure_bounding_box` -> `add_box` plan, both with replay equality. SC-SCN-01 to 04 stay DRAFT for their unbuilt scan commands, not the binding. Tests: `tests/unit/projectFromStep.test.ts`.
 

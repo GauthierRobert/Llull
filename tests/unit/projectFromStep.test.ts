@@ -27,10 +27,28 @@ const probe = defineCommand({
     document: doc,
     summary: 'probe',
     affected: [],
-    data: { n: 7, size: [2, 3, 4], nested: { list: [{ v: 1 }, { v: 9 }], text: 'a' }, extra: { tag: '$p', expr: '=1+1' } },
+    data: {
+      n: 7,
+      size: [2, 3, 4],
+      nested: { list: [{ v: 1 }, { v: 9 }], text: 'a' },
+      extra: { tag: '$p', expr: '=1+1' },
+      labels: ['=1+1', '$a', '$x{i}', { $literal: 'kept' }],
+    },
   }),
 });
-registerCommands('test:from-step', [probe as never]);
+const odd = defineCommand({
+  name: 'zz_from_step_odd',
+  description: 'test only: read-only query answering non-plain values and one oversized string',
+  annotations: { readOnly: true },
+  params: z.object({}),
+  run: (doc) => ({
+    document: doc,
+    summary: 'odd',
+    affected: [],
+    data: { date: new Date(0), map: new Map(), typed: new Uint8Array(2), big: 'a'.repeat(70000), ok: 1 },
+  }),
+});
+registerCommands('test:from-step', [probe as never, odd as never]);
 
 const query = { command: 'zz_from_step_probe', params: {}, as: 'q' };
 const box = (size: unknown, extra: Record<string, unknown> = {}): Record<string, unknown> => ({
@@ -169,5 +187,79 @@ describe('build_project $fromStep', () => {
     expect(bad[0]).toContain('undefined alias "nope"');
     expect(bad[1]).toContain('not allowed');
     expect(plan(run(doc, [box(ref('size', 'b'))], true)).issues?.[0]).toContain('undefined alias "b"');
+  });
+
+  const text = (content: unknown): Record<string, unknown> => ({
+    command: 'add_text',
+    params: { content, position: [0, 0, 0], height: 1 },
+  });
+  const contents = (doc: CadDocument): unknown[] => doc.order.map((id) => (doc.entities[id] as { content?: unknown }).content);
+
+  it.each([0, 1, 2])('bound strings stay literal on replay (labels.%i), at top level', (index) => {
+    const result = run(createEmptyDocument(), [query, text(ref(`labels.${index}`))]);
+    expect(plan(result).failedAt).toBeNull();
+    const live = contents(result.document);
+    expect(live).toEqual([['=1+1', '$a', '$x{i}'][index]]);
+    const replayed = execute(result.document, 'replay_history', {});
+    expect(contents(replayed.document)).toEqual(live);
+  });
+
+  it('bound strings stay literal on replay inside a loop (frozen, never rewritten to ids)', () => {
+    const body = [0, 1, 2].map((i) => text(ref(`labels.${i}`)));
+    const result = run(createEmptyDocument(), [query, { repeat: { count: 1 }, actions: body }]);
+    expect(plan(result).failedAt).toBeNull();
+    expect(contents(result.document)).toEqual(['=1+1', '$a', '$x{i}']);
+    const replayed = execute(result.document, 'replay_history', {});
+    expect(contents(replayed.document)).toEqual(['=1+1', '$a', '$x{i}']);
+  });
+
+  it('treats an alias named like a prototype member as an ordinary alias, in a recorded loop too', () => {
+    const unbound = run(createEmptyDocument(), [{ repeat: { count: 1 }, actions: [box(ref('size', 'toString'))] }]);
+    expect(plan(unbound).steps.at(-1)?.error?.code).toBe('PLAN_FROM_STEP_UNRESOLVED');
+    expect(unbound.document.featureHistory).toEqual([]);
+    const names = ['toString', '__proto__', 'constructor'];
+    const actions = [
+      ...names.map((name) => ({ ...query, as: name })),
+      { repeat: { count: 1 }, actions: names.map((name) => box(ref('size', name))) },
+    ];
+    const result = run(createEmptyDocument(), actions);
+    expect(plan(result).failedAt).toBeNull();
+    expect(result.document.order).toHaveLength(3);
+    expect(JSON.stringify(result.document.featureHistory)).not.toContain('$fromStep');
+    const replayed = execute(result.document, 'replay_history', {});
+    expect(replayed.document.entities).toEqual(result.document.entities);
+  });
+
+  it('an outer alias rebound inside the loop replays: the first read sees the outer data, later ones the rebound data', () => {
+    const rebinding = { repeat: { count: 2 }, actions: [box(ref('size')), query] };
+    const result = run(createEmptyDocument(), [query, rebinding]);
+    expect(plan(result).failedAt).toBeNull();
+    expect(result.document.order).toHaveLength(2);
+    expect(
+      Object.keys((result.document.featureHistory.at(-1)?.params as { actions: { bindData?: object }[] }).actions[0]?.bindData ?? {}),
+    ).toEqual(['q']);
+    const replayed = execute(result.document, 'replay_history', {});
+    expect(replayed.document.order).toEqual(result.document.order);
+    expect(replayed.document.entities).toEqual(result.document.entities);
+  });
+
+  it('bounds the bound value: oversized, non-plain (Date, Map, typed array) values are refused with a reason', () => {
+    const odd = { command: 'zz_from_step_odd', params: {}, as: 'o' };
+    const reasonOf = (path: string): string | undefined =>
+      plan(run(createEmptyDocument(), [odd, box(ref(path, 'o'))])).steps.at(-1)?.error?.detail?.reason;
+    expect(reasonOf('big')).toContain('larger than 65536');
+    expect(reasonOf('date')).toContain('not plain data');
+    expect(reasonOf('map')).toContain('not plain data');
+    expect(reasonOf('typed')).toContain('not plain data');
+    const loop = { repeat: { count: 1 }, actions: [box(ref('ok', 'o')), odd] };
+    const refused = run(createEmptyDocument(), [odd, loop]);
+    expect(plan(refused).steps.at(-1)?.error?.code).toBe('PLAN_FROM_STEP_UNRESOLVED');
+    expect(refused.document.order).toEqual([]);
+  });
+
+  it('validate mode still type-checks sibling params next to a $fromStep', () => {
+    const issues = plan(run(createEmptyDocument(), [query, box(ref('size'), { position: 'nowhere' })], true)).issues ?? [];
+    expect(issues).toHaveLength(1);
+    expect(issues[0]).toContain('position');
   });
 });

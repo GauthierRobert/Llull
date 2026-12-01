@@ -10,6 +10,7 @@ import { runCommand } from '../runCommand';
 import { applyReconcile } from '../../plugins/host';
 import type { ExecutionContext } from '../types';
 import type { CommandDefinition, CommandResult } from '../types';
+import { unwrapLiterals } from '../../lib/literalValue';
 import { buildParamEnv, extendIdMap, remapIds, resolveStepParams } from './regenerate';
 
 /**
@@ -43,7 +44,7 @@ function withoutUnknownKeys(cmd: CommandDefinition<unknown>, params: unknown): u
 }
 
 /**
- * Run `cmd` for a replayed `step`; a throw yields `null` (step skipped). On success the id map
+ * Run `cmd` for a replayed `step`; a recorded `{ $literal }` is unwrapped here, except in a recorded plan (its loop unwraps per step after its own resolution); a throw yields `null` (step skipped). On success the id map
  * is extended by zipping the step's recorded `affected` with the result's.
  *
  * @param scopeIds true ⇒ ids are minted from the step's own scope (history replay); false ⇒ the
@@ -62,7 +63,7 @@ export function runReplayStep(
   replaying = false,
 ): CommandResult | null {
   try {
-    const recorded = withoutUnknownKeys(cmd, params);
+    const recorded = withoutUnknownKeys(cmd, step.name === 'build_project' ? params : unwrapLiterals(params));
     let result: CommandResult;
     const { replaying: _inherited, ...plain } = context;
     const base: ExecutionContext = replaying ? { ...plain, replaying: true } : plain;

@@ -29,6 +29,8 @@ export interface LoopNode {
   actions: ActionItem[];
   /** Recorded in history: ids of outer aliases that the body both reads (before rebinding) and rebinds; seeds the bindings on replay. */
   bind?: Record<string, string[]>;
+  /** Recorded in history: `{ $literal: data }` of outer aliases the body reads with `$fromStep` before rebinding them; seeds `$fromStep` data on replay. */
+  bindData?: Record<string, unknown>;
 }
 
 /** A plan item — a plain action, a legacy single-step loop, or a nestable loop. */

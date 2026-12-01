@@ -8,7 +8,8 @@ import { executeRecorded } from '../history/record';
 import { type StepReport } from './types';
 import type { ResolveMemo } from '../resolveMemo';
 import { resolveExprInParam, recordableParams, STEP_PARAM_COMMANDS } from './resolve';
-import { type StepDataBindings, substituteFromStep } from './fromStep';
+import { type FromStepCache, type StepDataBindings, substituteFromStep } from './fromStep';
+import { unwrapLiterals } from '../../lib/literalValue';
 import { appendAll } from '../../lib/appendAll';
 
 export interface PlanRun {
@@ -137,15 +138,16 @@ export function execStep(
     return report(false, `Param error${label ? ` in ${label}` : ''}: ${resolved.error}`, [], {
       error: planError(PLAN_FIX.unresolvedParam, location),
     });
-  const recorded = substituteFromStep(recordableParams(params, resolved.value, run.current.parameters), run.stepData);
-  const bound = recorded.error === null ? substituteFromStep(resolved.value, run.stepData) : recorded;
+  const cache: FromStepCache = new Map();
+  const recorded = substituteFromStep(recordableParams(params, resolved.value, run.current.parameters), run.stepData, 'recorded', cache);
+  const bound = recorded.error === null ? substituteFromStep(resolved.value, run.stepData, 'executed', cache) : recorded;
   if (recorded.error !== null || bound.error !== null)
     return report(false, `Param error${label ? ` in ${label}` : ''}: ${recorded.error ?? bound.error}`, [], {
       error: planError(PLAN_FIX.fromStepUnresolved, location, [], recorded.error ?? bound.error ?? ''),
     });
   const event = { ordinal: ++run.startedSteps, total: run.totalSteps, command, index };
   run.onStep?.({ phase: 'start', ...event });
-  const given = STEP_PARAM_COMMANDS.has(command) ? recorded.value : bound.value;
+  const given = STEP_PARAM_COMMANDS.has(command) ? recorded.value : unwrapLiterals(bound.value);
   const result = rememberedStep(run, command, given, recorded.value, () => executeRecorded(run.current, command, given, recorded.value));
   // A graceful no-op (no change + nothing affected) is a soft failure for a plan step; a read-only
   // query that answered (mass_properties, inspect_topology, …) is a success that changes nothing.
