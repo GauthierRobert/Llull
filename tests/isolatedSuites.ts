@@ -9,6 +9,8 @@
  */
 export const ISOLATED_SUITES: readonly string[] = [
   'tests/unit/commandContract.test.ts',
+  // installS3dChecker(null): uninstalls the s3d-interop rule checker (module state of view.ts) for the missing-plugin refusal.
+  'tests/unit/plant/interop/s3d/exportConfirm.test.ts',
   'tests/unit/engineInjection.test.ts',
   'tests/unit/historyWithoutRegistry.test.ts',
   'tests/unit/layoutStore.test.ts',

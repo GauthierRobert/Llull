@@ -2,6 +2,8 @@ import { confirmExportControlled, defineCommand, z } from '@core/commands/schema
 import type { CommandResult } from '@core/commands/types';
 import { exportRefusal, report } from '@core/commands/noop';
 import { sha256Hex } from '@lib/sha256';
+import { refuseS3d } from '../../interop/s3d/codes';
+import { s3dProfileView } from '../../interop/s3d/view';
 import { buildGraph, selectRuns } from '../../piping/graph';
 import { getPiping, refuse } from '../../piping/model';
 import { isoIssue, refuseIso } from '../codes';
@@ -11,6 +13,8 @@ import { legacyLines, legacyNetwork } from '../legacyNetwork';
 import { fieldWeldsOf } from '../lineNetwork';
 import type { IsoIssue, PcfLineData, PcfUnit, PcfUnits, PipingNetwork } from '../model';
 import { GENERATED_UNITS, dataOfNetwork, missingSkeyIds, networkOf, summarise } from '../pcf/pcfMap';
+import { s3dUnits } from '../pcf/pcfS3d';
+import { type S3dPcfFile, type S3dPcfOptions, type S3dPcfSource, s3dPcfStage } from '../pcf/pcfS3dExport';
 import { writePcfText } from '../pcf/pcfWrite';
 import { routeNetwork, type RouteNetwork } from '../routeNetwork';
 import { getFabrication } from '../state';
@@ -62,11 +66,70 @@ interface Source {
   readonly route?: RouteNetwork;
 }
 
+interface BuiltSource {
+  readonly entry: Entry;
+  readonly source: Source;
+}
+
+type GraphRuns = ReturnType<typeof selectRuns>['graphRuns'];
+
+/** The lines the S3D stage maps: data, the file stem and the llull catalogue key of each routed part. */
+function s3dSources(built: readonly BuiltSource[], graphRuns: GraphRuns): S3dPcfSource[] {
+  return built.map(({ entry, source }) => ({
+    data: source.data,
+    id: entry.id,
+    stem: source.data.lineId.replace(/[^A-Za-z0-9._-]/g, '_'),
+    catalogueKeys: new Map(
+      graphRuns
+        .filter((run) => entry.kind === 'route' && run.lineId === entry.id)
+        .flatMap((run) => run.derivation.parts.map((part): [string, string] => [part.id, part.catalogueKey])),
+    ),
+  }));
+}
+
+function s3dOptions(
+  params: {
+    readonly includeMaterials?: boolean | undefined;
+    readonly force?: boolean | undefined;
+    readonly forceReason?: string | undefined;
+    readonly confirmExportControlled?: unknown;
+  },
+  wanted: readonly Entry[],
+  stressModelUsed: boolean,
+): S3dPcfOptions {
+  return {
+    includeMaterials: params.includeMaterials ?? true,
+    force: params.force,
+    forceReason: params.forceReason,
+    stressModelUsed,
+    scope: new Set(wanted.flatMap((entry) => [entry.id, entry.key])),
+    confirm: params.confirmExportControlled,
+  };
+}
+
+/** The result fields an S3D file adds: the hand-off flag, the mapping facts, the sidecar, the findings of the file and the L4 self-check. */
+function s3dFileFields(out: S3dPcfFile | undefined): Record<string, unknown> {
+  return out === undefined
+    ? {}
+    : {
+        handoff: true,
+        s3d: {
+          spec: out.line.spec,
+          boreValues: out.line.boreValues,
+          itemCodeCoverage: out.line.itemCodeCoverage,
+          sidecar: out.line.sidecar,
+          findings: out.findings,
+        },
+        selfCheck: out.selfCheck,
+      };
+}
+
 /**
  * @affects none (query: returns the same document; the PCF text is in `data.files[].content`)
  * @invariant one PCF per line, byte-deterministic for the same document; components in flow order (run order then route order for a routed line) with 1-based identifiers;
  *   SKEYs only where confirmed; a legacy pipe gets derived long-radius elbows (flagged); an imported line is written back from its stored data
- * @failure unknown stressModelId or one without operating conditions -> ISO_PARAM_INVALID; unknown line -> ISO_LINE_NOT_FOUND; nothing to export (or a routed line without a run) -> ISO_NO_PIPING; a run that no longer derives -> its RTE_* code (nothing is exported);
+ * @invariant profile s3d: the line as the S3D tables map it (spec, nominal bore, ITEM-CODE on all or none, SKEY, plant offset), plus the sidecar and the re-parse self-check; without profile the output is unchanged
+ * @failure profile s3d without a profile -> S3D_PROFILE_MISSING, error findings -> S3D_EXPORT_BLOCKED (force + forceReason), L0 / L4 error -> S3D_SELFCHECK_FAILED; unknown stressModelId or one without operating conditions -> ISO_PARAM_INVALID; unknown line -> ISO_LINE_NOT_FOUND; nothing to export (or a routed line without a run) -> ISO_NO_PIPING; a run that no longer derives -> its RTE_* code (nothing is exported);
  *   strictSkey with a component lacking a SKEY -> ISO_SKEY_MISSING; export-controlled materials without confirmation -> MAT_EXPORT_CONTROLLED
  */
 export const exportPcf = defineCommand({
@@ -117,11 +180,31 @@ export const exportPcf = defineCommand({
       .describe(
         'Id of a pipe stress model (create_stress_model with set_pipe_operating_conditions): its COMPONENT-ATTRIBUTE1..10 (pipe_stress_pcf_attributes: 1 design pressure bar, 2 max temperature degC, 4 wall mm, 5 / 6 insulation, 7 corrosion allowance, 9 fluid density, 10 hydro pressure; slots without a stored value are not written) are written on the pipe-borne components (PIPE, ELBOW, BEND, TEE, OLET, REDUCER, FLANGE, VALVE, CAP, INSTRUMENT) of the routed / legacy lines the model covers, only on the components of the runs (run-scoped model) or pipes (pipe-scoped model) in its scope: a line with other runs or branch pipes is listed in data.stressAttributes.partial, a line the model does not touch (and an imported line) in notCovered. Values are not converted by units. Support-type attributes are never written (OQ-ISO-01).',
       ),
+    profile: z
+      .enum(['s3d'])
+      .optional()
+      .describe(
+        'Target profile. "s3d" (set_s3d_profile first, plus the spec / size / component mapping tables) writes the Smart 3D hand-off PCF: PIPING-SPEC = the mapped S3D spec, bores as nominal sizes of the profile NPD system (NPS 4, not a converted value), ITEM-CODE = the mapped commodity code on every component or on none, SKEY confirmed or mapped, coordinates moved by the plant offset and rotation, units and strictSkey from the profile (units and strictSkey params are ignored), the sidecar <line>.s3dmap.csv with the short codes, S3D checks and data.files[].s3d / selfCheck. PCF is a hand-off, not a native Smart 3D import. Omit for the plain export.',
+      ),
+    force: z
+      .boolean()
+      .optional()
+      .describe(
+        'With profile s3d: write although error findings exist (needs forceReason). L0 / L4 self-check errors are never forced. Default false.',
+      ),
+    forceReason: z
+      .string()
+      .min(1)
+      .optional()
+      .describe('With profile s3d and force: why the errors are accepted (a reviewer decision), recorded in data.s3d.forceReason.'),
     confirmExportControlled,
   }),
   run: (doc, params, ctx): CommandResult => {
     const refused = exportRefusal(doc, 'export_pcf', 'data', params.confirmExportControlled, ctx);
     if (refused !== null) return refused;
+    const s3d = params.profile === undefined ? null : s3dProfileView(doc);
+    if (params.profile !== undefined && s3d === null)
+      return refuseS3d(doc, 'export_pcf', 'S3D_PROFILE_MISSING', 'the document has no Smart 3D profile', [], ['profile']);
     const stressAttrs = params.stressModelId === undefined ? undefined : stressAttributesOf(doc, params.stressModelId);
     if (stressAttrs?.ok === false)
       return refuseIso(doc, 'export_pcf', 'ISO_PARAM_INVALID', stressAttrs.reason, [params.stressModelId ?? ''], ['stressModelId']);
@@ -234,9 +317,10 @@ export const exportPcf = defineCommand({
       else covered.push(entry.key);
       return { ...source, data: { ...source.data, components: result.components } };
     };
-    const sources = wanted.flatMap((entry) =>
-      sourceOf(entry).map((source) => withStress(withSupports(withFieldWelds(source, entry.id), entry), entry)),
+    const built = wanted.flatMap((entry) =>
+      sourceOf(entry).map((source) => ({ entry, source: withStress(withSupports(withFieldWelds(source, entry.id), entry), entry) })),
     );
+    const sources = built.map((item) => item.source);
     const errors = sources.flatMap((source) => source.network.warnings.filter((warning) => warning.severity === 'error'));
     const firstError = errors[0];
     if (firstError !== undefined)
@@ -248,7 +332,7 @@ export const exportPcf = defineCommand({
         errors.flatMap((error) => error.ids),
         errors.flatMap((error) => error.paths),
       );
-    const effective = sources.map((source) => effectiveUnits(source, params.units));
+    const effective = sources.map((source) => (s3d === null ? effectiveUnits(source, params.units) : s3dUnits(s3d.profile)));
     const conflict = sources.find((source, index) => unitsConflict(source, effective[index] as PcfUnits));
     if (conflict !== undefined)
       return refuseIso(
@@ -259,13 +343,25 @@ export const exportPcf = defineCommand({
         [conflict.data.lineId],
         ['units'],
       );
-    const missingIds = sources.flatMap((source) => missingSkeyIds(source.data.components));
-    if (params.strictSkey === true && missingIds.length > 0)
+    const staged =
+      s3d === null
+        ? null
+        : s3dPcfStage(doc, s3d, s3dSources(built, selection.graphRuns), s3dOptions(params, wanted, stressAttrs?.ok === true));
+    if (staged?.ok === false) return staged.refusal;
+    const stage = staged?.stage;
+    const missingIds = (stage === undefined ? sources.map((source) => source.data) : stage.files.map((file) => file.line.data)).flatMap(
+      (data) => missingSkeyIds(data.components),
+    );
+    if (s3d === null && params.strictSkey === true && missingIds.length > 0)
       return refuseIso(doc, 'export_pcf', 'ISO_SKEY_MISSING', `${missingIds.length} component(s) have no confirmed SKEY`, missingIds, [
         'strictSkey',
       ]);
     const files = sources.map((source, index) => {
-      const written = writePcfText(source.data, { units: effective[index] as PcfUnits, includeMaterials: params.includeMaterials ?? true });
+      const out: S3dPcfFile | undefined = stage?.files[index];
+      const lineData = out?.line.data ?? source.data;
+      const written =
+        out?.written ??
+        writePcfText(source.data, { units: effective[index] as PcfUnits, includeMaterials: params.includeMaterials ?? true });
       const warnings: IsoIssue[] = [
         ...source.network.warnings,
         ...written.truncatedLines.map((line) =>
@@ -278,7 +374,7 @@ export const exportPcf = defineCommand({
           ),
         ),
       ];
-      const summary = summarise(source.data.components);
+      const summary = summarise(lineData.components);
       return {
         name: `${source.data.lineId.replace(/[^A-Za-z0-9._-]/g, '_')}.pcf`,
         content: written.content,
@@ -287,8 +383,8 @@ export const exportPcf = defineCommand({
         countsByType: summary.countsByType,
         source: source.network.source,
         skipped: source.route?.skipped ?? [],
-        missingSkey: missingSkeyIds(source.data.components),
-        supports: source.data.components.flatMap((component) =>
+        missingSkey: missingSkeyIds(lineData.components),
+        supports: lineData.components.flatMap((component) =>
           component.type === 'SUPPORT' && component.coords !== undefined
             ? [
                 {
@@ -307,13 +403,19 @@ export const exportPcf = defineCommand({
                 .filter((end) => piping.lines[end.lineId]?.lineNumber === source.data.lineId)
                 .map((end) => ({ partId: end.partId, position: end.position, dn: end.dn }))
             : networkOpenEnds(source.network),
-        units: effective[index],
+        units: out?.line.units ?? effective[index],
         warnings,
+        ...s3dFileFields(out),
       };
     });
     const components = files.reduce((sum, file) => sum + file.componentCount, 0);
     const reasons = [
       'SKEY and BOLT attributes follow the unconfirmed subset of the PCF reference (docs/plant/05 pcf_keywords.json)',
+      ...(stage?.forced === true
+        ? [
+            `forced past error findings (${stage.forcedRules.map((rule) => `${rule.ruleId} x${rule.count}`).join(', ')}): ${stage.forceReason ?? ''}`,
+          ]
+        : []),
       ...(files.some((file) => file.source === 'legacy')
         ? ['legacy pipe: elbows are derived from the polyline, not placed by a spec']
         : []),
@@ -334,6 +436,9 @@ export const exportPcf = defineCommand({
             ? { modelId: stressAttrs.model.id, attributes: stressAttrs.attributes, covered, partial, notCovered }
             : null,
         reviewRequired: { value: true, reasons },
+        ...(stage === undefined
+          ? {}
+          : { s3d: { findings: stage.findings, forced: stage.forced, forceReason: stage.forceReason, forcedRules: stage.forcedRules } }),
       },
     );
   },

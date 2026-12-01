@@ -1,6 +1,6 @@
 {
   "id": "SC-S3D-04",
-  "status": "UNBUILT - specification scenario. Steps 0-12 are built (02 RTE, 03 EQP, 08 DAT); steps 13-20 need S3D-M1 / S3D-M5.",
+  "status": "BUILT 2026-11-30 (S3D M1-M5): every step runs in tests/unit/plant/interop/s3d/scenarioPlans.test.ts.",
   "validates": ["VC-S3D-13", "VC-S3D-15", "VC-S3D-17", "VC-S3D-18"],
   "description": "S3D handover package of pump P-101 (suction N1 unconnected, discharge N2) and vessel V-101 (N1) in unit U10: equipment, nozzle and hierarchy sheets keyed on Tag, one STEP per tag at the local datum, reference IFC4, manifest and validation report; repeated export byte-identical.",
   "units": "mm",
@@ -14,7 +14,6 @@
     "note": "same fixtures and first eight steps as 02 RTE SC-RTE-01 (pump P-101 to vessel V-101, line 100-P-1001-CS150, 5 pipe pieces, 4 LR elbows, a WN flange + gasket + bolt set at each nozzle); step 4 adds the suction nozzle P-101:N1"
   },
   "kernel": "required for the geometry files; without a kernel steps 19-20 return S3D_EQP_NO_KERNEL warnings and no geometry/*.stp (VC-S3D-13 no-kernel path)",
-  "unbuilt": ["set_s3d_profile", "import_s3d_mapping", "check_s3d_export", "export_s3d_package"],
   "actions": [
     { "command": "import_piping_catalog", "params": { "catalog": "<data/catalog_stub_cs150.json>" } },
     { "command": "import_pipe_spec", "params": { "spec": "<data/spec_cs150.json>" } },

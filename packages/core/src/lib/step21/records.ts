@@ -13,6 +13,16 @@ const HEADER_END = /ENDSEC\s{0,1024};/;
 
 const isSpace = (code: number): boolean => code === 32 || code === 9 || code === 10 || code === 13;
 
+const WHITESPACE = /\s/;
+
+/** `\s` of the regex, by char code (the ASCII blanks without a regex call). */
+const isBlank = (code: number): boolean =>
+  code === 32 ||
+  code === 10 ||
+  code === 9 ||
+  code === 13 ||
+  (code > 126 || code === 11 || code === 12 ? WHITESPACE.test(String.fromCharCode(code)) : false);
+
 /** Index just after the `DATA;` keyword that opens the data section (at the start of a line or after a `;`), or -1. One pass, no backtracking. */
 export function dataSectionStart(text: string): number {
   let from = 0;
@@ -58,33 +68,50 @@ export function parseRecords(text: string): Step21Records {
     let pendingSpace = false;
     let closed = false;
     while (cursor < end) {
-      const char = text[cursor] ?? '';
+      const code = text.charCodeAt(cursor);
       if (inString) {
-        body += char;
-        if (char === "'") {
-          if (text[cursor + 1] === "'") {
-            body += "'";
-            cursor++;
-          } else inString = false;
+        const quote = text.indexOf("'", cursor);
+        if (quote < 0) {
+          body += text.slice(cursor, end);
+          cursor = end;
+          break;
         }
-      } else if (char === "'") {
+        if (text.charCodeAt(quote + 1) === 39) {
+          body += text.slice(cursor, quote + 2);
+          cursor = quote + 2;
+        } else {
+          body += text.slice(cursor, quote + 1);
+          cursor = quote + 1;
+          inString = false;
+        }
+        continue;
+      }
+      if (code === 39) {
         if (pendingSpace && body !== '') body += ' ';
         pendingSpace = false;
         inString = true;
-        body += char;
-      } else if (char === '/' && text[cursor + 1] === '*') {
+        body += "'";
+      } else if (code === 47 && text.charCodeAt(cursor + 1) === 42) {
         const close = text.indexOf('*/', cursor + 2);
         cursor = close < 0 ? end : close + 1;
         pendingSpace = true;
-      } else if (char === ';') {
+      } else if (code === 59) {
         closed = true;
         cursor++;
         break;
-      } else if (/\s/.test(char)) pendingSpace = true;
+      } else if (isBlank(code)) pendingSpace = true;
       else {
+        let stop = cursor + 1;
+        while (stop < end) {
+          const next = text.charCodeAt(stop);
+          if (next === 39 || next === 59 || next === 47 || isBlank(next)) break;
+          stop++;
+        }
         if (pendingSpace && body !== '') body += ' ';
         pendingSpace = false;
-        body += char;
+        body += text.slice(cursor, stop);
+        cursor = stop;
+        continue;
       }
       cursor++;
     }

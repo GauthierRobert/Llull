@@ -9,11 +9,13 @@ export function ifcGuid(seed: string): string {
       words[word] = Math.imul((words[word] as number) ^ (code + word * 31), 0x01000193) >>> 0;
     }
   }
-  let bits = '';
-  for (const word of words) bits += word.toString(2).padStart(32, '0');
-  let guid = GUID_ALPHABET[parseInt(bits.slice(0, 2), 2)] as string;
-  for (let offset = 2; offset < 128; offset += 6) {
-    guid += GUID_ALPHABET[parseInt(bits.slice(offset, offset + 6), 2)] as string;
-  }
+  const bit = (at: number): number => ((words[at >> 5] as number) >>> (31 - (at & 31))) & 1;
+  const group = (from: number, size: number): number => {
+    let value = 0;
+    for (let at = from; at < from + size; at++) value = value * 2 + bit(at);
+    return value;
+  };
+  let guid = GUID_ALPHABET[group(0, 2)] as string;
+  for (let offset = 2; offset < 128; offset += 6) guid += GUID_ALPHABET[group(offset, 6)] as string;
   return guid;
 }

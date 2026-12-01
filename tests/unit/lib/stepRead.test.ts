@@ -6,7 +6,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { MAX_STEP_ERRORS, readStep, stepReferences, stepString } from '@lib/stepRead';
+import { MAX_STEP_ERRORS, readStep, stepFileOfRecords, stepReferences, stepString, type StepFile } from '@lib/stepRead';
 import { PACK, packJson } from '../plant/data/dataFixtures';
 
 const wrap = (data: string, schema = 'IFC4'): string =>
@@ -73,6 +73,72 @@ describe('readStep syntax', () => {
     const empty = readStep('');
     expect(empty.entities.size).toBe(0);
     expect(empty.schema).toBe('');
+  });
+});
+
+const plain = (file: StepFile): Array<{ id: number; type: string; args: unknown }> =>
+  [...file.entities.values()].map(({ id, type, args }) => ({ id, type, args }));
+
+describe('stepFileOfRecords (a writer record list, arguments parsed on first read)', () => {
+  const records = [
+    "IFCPUMP('g #7 (',$,'it''s #8',$,$,#2,*,'T',.ENDSUCTION.)",
+    "IFCPROPERTYSINGLEVALUE('W',$,IFCMASSMEASURE(450.),$)",
+    "IFCRELNESTS('g',$,$,$,#1,(#2,#1))",
+    'IFCCARTESIANPOINTLIST3D(((0.,0.,0.),(1.,0.,0.),(0.,1.,0.)))',
+  ];
+
+  it('holds the entities readStep reads from the joined text; a # inside a string is no reference', () => {
+    const file = stepFileOfRecords('IFC4', records);
+    const text = readStep(wrap(records.map((record, k) => `#${k + 1}=${record};`).join('\n')));
+    expect(file.errors).toEqual([]);
+    expect(file.schema).toBe('IFC4');
+    expect(plain(file)).toEqual(plain(text));
+    expect(file.entities.get(1)?.args).toBe(file.entities.get(1)?.args);
+  });
+
+  const parity = (records: readonly string[]): StepFile => {
+    const file = stepFileOfRecords('IFC4', records);
+    const text = readStep(wrap(records.map((record, k) => `#${k + 1}=${record};`).join('\n')));
+    expect(file.errors).toEqual(text.errors);
+    expect(plain(file)).toEqual(plain(text));
+    return file;
+  };
+
+  it('reports a missing reference (strings skipped or not), an unparsable record and nesting deeper than 64, like readStep', () => {
+    const file = parity([
+      'A(#9,#2)',
+      "B('x',#12,#)",
+      '(C()D())',
+      `E(${'('.repeat(65)}${')'.repeat(65)})`,
+      `F(${'('.repeat(64)}${')'.repeat(64)})`,
+      `G(${'(1.,2.),'.repeat(80)}(0.,0.))`,
+      `H('${'('.repeat(80)}',#1)`,
+      `I('a',${'('.repeat(65)}${')'.repeat(65)})`,
+    ]);
+    expect(file.errors).toEqual([
+      'unparsable statement: #3=(C()D())',
+      '#4 E: nesting deeper than 64',
+      '#8 I: nesting deeper than 64',
+      '#1 A references missing #9',
+      '#2 B references missing #12',
+      '#2 B references missing #0',
+    ]);
+    expect([...file.entities.keys()]).toEqual([1, 2, 5, 6, 7]);
+    expect(file.entities.get(6)?.args).toHaveLength(81);
+  });
+
+  it('reads a malformed reference token exactly as readStep: only a token that starts with # and reads as an integer', () => {
+    parity([
+      'A(#)',
+      'B(a#5)',
+      "C(''#9)",
+      "D('x'''#9,'#7')",
+      'E(#2(1), #3 ,# 4)',
+      'F(#1e0,#-4,#2.0,#2.5,#3x)',
+      "G('a' #6,(#1)#2)",
+      `H(1),(${'('.repeat(65)}${')'.repeat(66)})`,
+      `I(1)),(${'('.repeat(64)}${')'.repeat(64)})`,
+    ]);
   });
 });
 

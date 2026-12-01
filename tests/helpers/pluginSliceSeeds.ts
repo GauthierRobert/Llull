@@ -590,6 +590,20 @@ export const SLICE_SEEDS: Readonly<Record<string, PluginSliceSeed>> = {
     query: { name: 'plant_data_table', params: constant({}) },
     mutate: { name: 'define_plant_hierarchy', params: constant({ nodes: [{ code: 'FZ', kind: 'site', name: 'Fuzz site' }] }) },
   },
+  's3d-interop': {
+    roots: ['plant.s3d'],
+    build: () => {
+      const profiled = execute({ ...createEmptyDocument(), units: 'mm' }, 'set_s3d_profile', {}).document;
+      return execute(profiled, 'import_s3d_mapping', {
+        table: 'section',
+        format: 'csv',
+        mode: 'apply',
+        content: 'llullSection,s3dSection\nHEA200,HEA200\nIPE300,IPE300\n',
+      }).document;
+    },
+    query: { name: 'check_s3d_export', params: constant({ routes: ['steel'] }) },
+    mutate: { name: 'set_s3d_profile', params: constant({ profile: { naming: { maxNameLength: 24 } } }) },
+  },
   'piping-fabrication': {
     roots: ['plant.fabrication'],
     build: () => execute({ ...createEmptyDocument(), units: 'mm' }, 'import_pcf', { text: fixturePcf() }).document,

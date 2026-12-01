@@ -12,6 +12,7 @@ import { pipingPlansBlind } from './pipingPlansBlind';
 import { pipingPlansCap } from './pipingPlansCap';
 import { pipingPlansV1b } from './pipingPlansV1b';
 import { structuresPlans } from './structuresPlans';
+import { s3dPlans } from './s3dPlans';
 import { setSignaturePort } from '@core/commands/signaturePort';
 import { afterAll, beforeAll } from 'vitest';
 import { execute } from '@core/commands/registry';
@@ -42,6 +43,7 @@ describe('golden replay corpus', () =>
     ...pipingPlansCap,
     ...pipingPlansBlind,
     ...structuresPlans,
+    ...s3dPlans,
   }));
 
 describe('loops_polar_pattern parametric regeneration', () => {

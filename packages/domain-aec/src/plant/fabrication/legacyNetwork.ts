@@ -27,13 +27,21 @@ const STANDARD_TOLERANCE_DEG = 1;
 /** Pipe pieces shorter than this are not emitted; a negative length beyond it is a too-short segment (mm). */
 const LENGTH_TOLERANCE_MM = 0.05;
 
-/** The pipe elements of the document by line number (a pipe without one is its own line, keyed by its id), in element order. */
+const linesMemo = new WeakMap<object, { readonly order: readonly string[]; readonly lines: Map<string, PipeElement[]> }>();
+
+/** The pipe elements of the document by line number (a pipe without one is its own line, keyed by its id), in element order; memoised per building, never mutate the result. */
 export function legacyLines(doc: CadDocument): Map<string, PipeElement[]> {
+  const building = getBuilding(doc);
+  const known = linesMemo.get(building.elements);
+  if (known !== undefined && known.order === building.elementOrder) return known.lines;
   const lines = new Map<string, PipeElement[]>();
-  for (const pipe of elementsOf(getBuilding(doc), 'pipe')) {
+  for (const pipe of elementsOf(building, 'pipe')) {
     const key = pipe.line ?? pipe.id;
-    lines.set(key, [...(lines.get(key) ?? []), pipe]);
+    const bucket = lines.get(key);
+    if (bucket === undefined) lines.set(key, [pipe]);
+    else bucket.push(pipe);
   }
+  linesMemo.set(building.elements, { order: building.elementOrder, lines });
   return lines;
 }
 

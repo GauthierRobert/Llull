@@ -1,0 +1,306 @@
+{
+  "status": "warn",
+  "counts": {
+    "error": 0,
+    "warning": 8,
+    "info": 6
+  },
+  "byRoute": {
+    "reference": {
+      "error": 0,
+      "warning": 3,
+      "info": 4
+    },
+    "equipment": {
+      "error": 0,
+      "warning": 8,
+      "info": 2
+    }
+  },
+  "findings": [
+    {
+      "ruleId": "S3D-GEN-11",
+      "code": "S3D_MAP_UNVERIFIED",
+      "severity": "warning",
+      "layer": "L3",
+      "grade": "L",
+      "routes": [
+        "reference",
+        "steel",
+        "piping",
+        "equipment",
+        "pid"
+      ],
+      "unforceable": false,
+      "ids": [],
+      "paths": [
+        "tables.codelist"
+      ],
+      "message": "the codelist table (json import) is unverified: its names were not checked against the Smart 3D catalogue",
+      "fixHint": "import the table from the client catalogue export (import_s3d_mapping with unverified false) or have the names verified"
+    },
+    {
+      "ruleId": "S3D-GEN-11",
+      "code": "S3D_MAP_UNVERIFIED",
+      "severity": "warning",
+      "layer": "L3",
+      "grade": "L",
+      "routes": [
+        "reference",
+        "steel",
+        "piping",
+        "equipment",
+        "pid"
+      ],
+      "unforceable": false,
+      "ids": [],
+      "paths": [
+        "tables.equipment_class"
+      ],
+      "message": "the equipment_class table (json import) is unverified: its names were not checked against the Smart 3D catalogue",
+      "fixHint": "import the table from the client catalogue export (import_s3d_mapping with unverified false) or have the names verified"
+    },
+    {
+      "ruleId": "S3D-GEN-11",
+      "code": "S3D_MAP_UNVERIFIED",
+      "severity": "warning",
+      "layer": "L3",
+      "grade": "L",
+      "routes": [
+        "reference",
+        "steel",
+        "piping",
+        "equipment",
+        "pid"
+      ],
+      "unforceable": false,
+      "ids": [],
+      "paths": [
+        "tables.hierarchy"
+      ],
+      "message": "the hierarchy table (json import) is unverified: its names were not checked against the Smart 3D catalogue",
+      "fixHint": "import the table from the client catalogue export (import_s3d_mapping with unverified false) or have the names verified"
+    },
+    {
+      "ruleId": "S3D-EQP-05",
+      "code": "S3D_EQP_FIELD_DEFAULTED",
+      "severity": "warning",
+      "layer": "L3",
+      "grade": "L",
+      "routes": [
+        "equipment"
+      ],
+      "unforceable": false,
+      "ids": [
+        "P-101:N1"
+      ],
+      "paths": [
+        "nozzles[P-101:N1].endPractice",
+        "nozzles[P-101:N1].scheduleThickness",
+        "nozzles[P-101:N1].endStandard"
+      ],
+      "message": "nozzle P-101:N1: EndPractice, ScheduleThickness, EndStandard are the codelist defaults, llull holds no value for them",
+      "fixHint": "review the codelist default rows (isDefault) of EndPractice, ScheduleThickness and EndStandard: llull does not hold these values"
+    },
+    {
+      "ruleId": "S3D-EQP-05",
+      "code": "S3D_EQP_FIELD_DEFAULTED",
+      "severity": "warning",
+      "layer": "L3",
+      "grade": "L",
+      "routes": [
+        "equipment"
+      ],
+      "unforceable": false,
+      "ids": [
+        "P-101:N2"
+      ],
+      "paths": [
+        "nozzles[P-101:N2].endPractice",
+        "nozzles[P-101:N2].scheduleThickness",
+        "nozzles[P-101:N2].endStandard"
+      ],
+      "message": "nozzle P-101:N2: EndPractice, ScheduleThickness, EndStandard are the codelist defaults, llull holds no value for them",
+      "fixHint": "review the codelist default rows (isDefault) of EndPractice, ScheduleThickness and EndStandard: llull does not hold these values"
+    },
+    {
+      "ruleId": "S3D-EQP-05",
+      "code": "S3D_EQP_FIELD_DEFAULTED",
+      "severity": "warning",
+      "layer": "L3",
+      "grade": "L",
+      "routes": [
+        "equipment"
+      ],
+      "unforceable": false,
+      "ids": [
+        "V-101:N1"
+      ],
+      "paths": [
+        "nozzles[V-101:N1].endPractice",
+        "nozzles[V-101:N1].scheduleThickness",
+        "nozzles[V-101:N1].endStandard"
+      ],
+      "message": "nozzle V-101:N1: EndPractice, ScheduleThickness, EndStandard are the codelist defaults, llull holds no value for them",
+      "fixHint": "review the codelist default rows (isDefault) of EndPractice, ScheduleThickness and EndStandard: llull does not hold these values"
+    },
+    {
+      "ruleId": "S3D-EQP-08",
+      "code": "S3D_EQP_FLOW_UNKNOWN",
+      "severity": "warning",
+      "layer": "L2",
+      "grade": "B",
+      "routes": [
+        "equipment"
+      ],
+      "unforceable": false,
+      "ids": [
+        "P-101:N1"
+      ],
+      "paths": [
+        "nozzles[P-101:N1].flowDirection"
+      ],
+      "message": "nozzle P-101:N1: the flow direction cannot be derived (no connected line, or lines of both directions), written as \"both\"",
+      "fixHint": "route a line to the nozzle (route_pipe from / to the port) so its flow direction follows, or set the FlowDirection in Smart 3D"
+    },
+    {
+      "ruleId": "S3D-EQP-11",
+      "code": "S3D_EQP_NO_KERNEL",
+      "severity": "warning",
+      "layer": "L1",
+      "grade": "L",
+      "routes": [
+        "equipment"
+      ],
+      "unforceable": false,
+      "ids": [
+        "P-101",
+        "V-101"
+      ],
+      "paths": [
+        "equipment/geometry"
+      ],
+      "message": "2 geometry file(s) were not written: P-101 (no geometry kernel); V-101 (no geometry kernel)",
+      "fixHint": "run on the desktop backend or with --kernel occt-native to write the per-tag STEP files; the sheets are complete without them"
+    },
+    {
+      "ruleId": "S3D-REF-09",
+      "code": "S3D_REF_PSET_COMPLEX",
+      "severity": "info",
+      "layer": "L2",
+      "grade": "C",
+      "routes": [
+        "reference"
+      ],
+      "unforceable": false,
+      "ids": [],
+      "paths": [
+        "Pset_llullEquipment.BodyRepresentation"
+      ],
+      "message": "1 property value(s) were simplified to a single label (grade C evidence: unconfirmed target behaviour)",
+      "fixHint": "nothing to fix: the writer joined the values into one label with \"; \" (single-value properties only)"
+    },
+    {
+      "ruleId": "S3D-REF-11",
+      "code": "S3D_REF_NO_STYLE",
+      "severity": "info",
+      "layer": "L2",
+      "grade": "C",
+      "routes": [
+        "reference"
+      ],
+      "unforceable": false,
+      "ids": [
+        "0NDKiqCbJhQMdqoDHiQ2cj",
+        "0QDK$jCLJfrb3qeNbhQ2WQ",
+        "1s0iYWc3wWEhduGzuvigHi",
+        "0P_24QhmkU63A4$$Y29JMA",
+        "2$jQ4RPah5yH1NTxq34CQ3",
+        "1YfkT6qwq1MrhAskeNOsER",
+        "30jQAkPKh4NX5NUL024CJm",
+        "1XfkMpqgp$o5tAtwCMOs88",
+        "31jQH1P4h2on9NUkC14CDT",
+        "1WfkGWrQq4WLpAtX05OqT5",
+        "32jQNKOqh1E1DNV7O04C7A",
+        "1dfkybrAq2xb$Auia4OqMo",
+        "33jQTdQahCFHHNVWd$4C0t",
+        "0O_1_7i0kVgq655vM39JST",
+        "1v0irPcJwXpSJuLIywigN$"
+      ],
+      "paths": [],
+      "message": "15 product(s) have a body without a surface style (colour): P-101 (0NDKiqCbJhQMdqoDHiQ2cj), V-101 (0QDK$jCLJfrb3qeNbhQ2WQ), run-9.1/gasket-1 (1s0iYWc3wWEhduGzuvigHi), run-9.1/flange-1 (0P_24QhmkU63A4$$Y29JMA), run-9.1/pipe-1 (2$jQ4RPah5yH1NTxq34CQ3), ... (grade C evidence: unconfirmed target behaviour)",
+      "fixHint": "nothing to fix: the reference model carries no surface styles; colour the objects in Smart 3D"
+    },
+    {
+      "ruleId": "S3D-REF-12",
+      "code": "S3D_REF_GEOREF_IGNORED",
+      "severity": "info",
+      "layer": "L2",
+      "grade": "C",
+      "routes": [
+        "reference"
+      ],
+      "unforceable": false,
+      "ids": [],
+      "paths": [
+        "IFCSITE"
+      ],
+      "message": "IfcMapConversion is not written; the plant offset 0, 0, 0 m (rotation 0 deg) is in the IfcSite placement (grade C evidence: unconfirmed target behaviour)",
+      "fixHint": "nothing to fix: set the same offset on the Smart 3D side when the file is attached"
+    },
+    {
+      "ruleId": "S3D-REF-13",
+      "code": "S3D_REF_SPATIAL_NAMES",
+      "severity": "info",
+      "layer": "L3",
+      "grade": "C",
+      "routes": [
+        "reference"
+      ],
+      "unforceable": false,
+      "ids": [],
+      "paths": [
+        "IfcSite",
+        "IfcBuilding"
+      ],
+      "message": "IfcSite \"Site\" written as \"Demo plant\"; IfcBuilding \"Untitled project\" written as \"Area 1\" (grade C evidence: unconfirmed target behaviour)",
+      "fixHint": "nothing to fix: the site and building take the Plant and Area names of the first hierarchy table row"
+    },
+    {
+      "ruleId": "S3D-EQP-07",
+      "code": "S3D_EQP_DIR_CONVENTION",
+      "severity": "info",
+      "layer": "L2",
+      "grade": "B",
+      "routes": [
+        "equipment"
+      ],
+      "unforceable": false,
+      "ids": [],
+      "paths": [
+        "profile.equipment.nozzleDirection"
+      ],
+      "message": "nozzle directions are outward unit vectors at the flange face (profile.equipment.nozzleDirection)",
+      "fixHint": "tell the Smart 3D administrator the nozzle direction convention (manifest conventions.nozzleDirection)"
+    },
+    {
+      "ruleId": "S3D-EQP-12",
+      "code": "S3D_EQP_NO_SAT",
+      "severity": "info",
+      "layer": "meta",
+      "grade": "A",
+      "routes": [
+        "equipment"
+      ],
+      "unforceable": false,
+      "ids": [
+        "equipment-1"
+      ],
+      "paths": [
+        "profile.equipment.geometry"
+      ],
+      "message": "1 equipment use Place Imported Shape, which needs an ACIS SAT file: llull writes STEP AP242 and needs an external conversion",
+      "fixHint": "convert the STEP files to ACIS SAT with a licensed converter, or use a catalog / designed equipment class"
+    }
+  ]
+}

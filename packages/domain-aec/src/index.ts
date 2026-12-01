@@ -55,6 +55,7 @@ export { pipeStressPlugin } from './plant/stress/plugin';
 export { plantEquipmentPlugin } from './plant/equipment/plugin';
 export { plantDataPlugin } from './plant/data/plugin';
 export { pidPlugin } from './plant/pid/plugin';
+export { s3dInteropPlugin } from './plant/interop/s3d/plugin';
 export { buildPidDrawing, LAYERS as PID_LAYERS } from './plant/pid/render/pidDrawing';
 export type { PidDrawing, PidGlyph } from './plant/pid/render/pidDrawing';
 export type { PidModel, PidSheet, PidItem } from './plant/pid/model';

@@ -12,6 +12,7 @@ import type { FabricationModel } from './fabrication/model';
 import type { PlantDataModel } from './data/model';
 import type { PidModel } from './pid/model';
 import type { StressSlice } from './stress/model/schema';
+import type { S3dModel } from './interop/s3d/model';
 
 /** Butt weld, flanged, socket weld, screwed, plain end, wafer, lug (02 RTE §3.1). */
 export type EndType = 'BW' | 'FL' | 'SW' | 'SC' | 'PL' | 'WAF' | 'LUG';
@@ -287,6 +288,8 @@ export interface PlantModel {
   readonly pid?: PidModel;
   /** 07 PST: pipe stress models (conditions, load cases, restraints, recorded and approved results). */
   readonly stress?: StressSlice;
+  /** 11 S3D: Smart 3D target profile and project mapping tables (plugin `s3d-interop`). */
+  readonly s3d?: S3dModel;
 }
 
 declare module '@core/model/documentExtensions' {
