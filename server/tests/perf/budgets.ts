@@ -75,6 +75,12 @@ export const BUDGETS = {
   'document.hash.mesh300k': budget('instant', 100, 780, 'state hash after a 300k-triangle mesh entity changed'),
   'document.save.incremental': budget('instant', 100, null, 'autosave text of a 20 000-entity document after one command'),
   'document.regenerate.late_edit': budget('responsive', 200, 1200, 'edit_step_params on the last of 2 000 steps'),
+  'document.query.find_entities_bbox2450': budget(
+    'responsive',
+    200,
+    1914,
+    'find_entities nearPoint over 2 450 kernel-backed extrusions on the native kernel, repeated in the same process (the backend host memoizes evaluate and shapeBounds)',
+  ),
   'document.export.svg20k': budget('responsive', 400, 2100, 'export_svg of 20 000 2D entities'),
   'document.export.dxf20k': budget('responsive', 600, 3600, 'export_dxf of 20 000 2D entities'),
   'mesh.import.stl1m': budget('job', 3000, 6300, 'import_mesh_file of a 1M-triangle binary STL through the mesh asset store (fileKey)'),

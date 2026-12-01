@@ -3,7 +3,7 @@ import type { CadDocument, Entity, Vec3 } from '../../model/types';
 import type { CommandResult, ExecutionContext } from '../types';
 import { defineCommand, vec3, z } from '../schema';
 import { entityBoundsInDoc, mergeBounds } from '../../geometry/bounds';
-import { kernelEntityBounds } from '../../geometry/kernelBounds';
+import { CLOSED_FORM_TIGHT, kernelEntityBounds } from '../../geometry/kernelBounds';
 import type { BoundsSource } from '../../geometry/kernelBounds';
 import { recipeOf } from '../../geometry/shapeRecipe';
 import type { Bounds } from '../../geometry/bounds';
@@ -12,9 +12,6 @@ import { commandError, noop, report } from '../noop';
 import { currentContext } from '../context';
 import { MASS_UNITS, type MassFailure, densityParam, measureTotal, missingEntityResult } from './massMeasure';
 import { analyze, volumeOnlyResult, weightedResult } from './massPropertiesReport';
-
-/** Kinds whose closed-form world box is provably tight at any rotation: sphere, cylinder (half-axis·|n| + r·sqrt(1-n²) per axis) and box (its 8 corners). */
-const CLOSED_FORM_TIGHT: ReadonlySet<Entity['kind']> = new Set(['box', 'cylinder', 'sphere']);
 
 /** World bounds of e and their source: the kernel's tight box of the placed exact shape (TR-ASC-15), else the analytic estimate. */
 function measuredBounds(doc: CadDocument, e: Entity, ctx: ExecutionContext | undefined): { bounds: Bounds; source: BoundsSource } {
