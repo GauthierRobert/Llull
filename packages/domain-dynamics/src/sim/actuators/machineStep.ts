@@ -12,6 +12,7 @@ import { shaftTorqueFor } from './drivetrain';
 import { inductionPoint, voltsPerHertz } from './induction';
 import { pmsmOperatingPoint } from './pmsm';
 import { periodsLost, stepperTorque } from './stepper';
+import { resistanceAt, stepThermal } from './thermal';
 
 export interface StepInput {
   readonly run: DriveRuntime;
@@ -66,7 +67,26 @@ function loopSaturated(input: StepInput): boolean {
   return run.loop !== null && Math.abs(slot(aux, run, AUX.heldTorque)) >= run.loop.torqueLimit * (1 - 1e-12);
 }
 
-function stepDc(input: StepInput, params: Extract<DriveRuntime['machine'], { kind: 'dc' }>['params']): StepOutcome {
+type DcParams = Extract<DriveRuntime['machine'], { kind: 'dc' }>['params'];
+
+/**
+ * The dc step with thermal feedback (TR-DRV-09, spec 13.43): the winding resistance of the step is R(T) at the start-of-step winding temperature
+ * (ambient + the rise kept in `aux`), and the copper loss of the step then advances the two-node network exactly (constant power over the step).
+ * Without a thermal run the datasheet R is used unchanged.
+ */
+function stepDc(input: StepInput, base: DcParams): StepOutcome {
+  const { run, aux, dt } = input;
+  if (run.thermal === null) return stepDcAt(input, base);
+  const { network, ambientC } = run.thermal;
+  const rise: [number, number] = [slot(aux, run, AUX.windingRise), slot(aux, run, AUX.housingRise)];
+  const outcome = stepDcAt(input, { ...base, resistanceOhm: resistanceAt(network, ambientC + rise[0]) });
+  const next = stepThermal(network, rise, outcome.copperJ / dt, dt);
+  aux[run.base + AUX.windingRise] = next[0];
+  aux[run.base + AUX.housingRise] = next[1];
+  return outcome;
+}
+
+function stepDcAt(input: StepInput, params: DcParams): StepOutcome {
   const { run, time, omegaMotor, aux, dt } = input;
   const ke = params.torqueConstant;
   let volts = 0;

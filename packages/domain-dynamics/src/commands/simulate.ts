@@ -97,6 +97,12 @@ export const simulateMotion = defineCommand({
       .max(150)
       .optional()
       .describe('Ambient temperature the recorded winding temperature series starts from, C (as plot_simulation). Default 25.'),
+    thermalFeedback: z
+      .boolean()
+      .optional()
+      .describe(
+        'Close the thermal loop of dc datasheet motors that carry a thermal block (add_motor datasheet.thermal): the winding resistance of every physics step is R(T) = R25 (1 + alpha (T - 25 C)) at the winding temperature the two-node network (starting at `ambientC`) reached at the start of the step, so the current, torque and copper loss follow the heating inside the run (hot resistance lowers the stall current and torque of a voltage-driven motor by about 0.39 % per K of copper). Default false: the datasheet resistance is used all run and the winding temperature series is only a post-run read-out. Motors without a thermal block and the other kinds (pmsm, stepper, induction) are unchanged; the torque constant is not temperature dependent here (no sourced coefficient).',
+      ),
     crankAxis: z
       .string()
       .optional()
