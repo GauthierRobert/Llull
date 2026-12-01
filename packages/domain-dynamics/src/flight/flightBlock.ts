@@ -12,7 +12,7 @@ import { controllerUpdate, type ControllerMemory, type ControllerRuntime } from 
 import { rotate } from './frames';
 import { initialPowerAux, packRpm, POWER_SLOTS, stepPower, type MotorLoad, type PowerRuntime } from './powerBlock';
 import { rotorOutput, validatedRange, type RotorRuntime } from './rotorLaw';
-import { clampTiltDeg, stepTiltDeg, tiltCommand } from './rotorTilt';
+import { clampTiltDeg, hasServoPower, servoPowerW, stepTiltDeg, tiltCommand } from './rotorTilt';
 import { AERO_SLOTS, initialAeroAux, stepAero } from './aeroBlock';
 import { initialThermalAux, stepMotorThermal, thermalOffset, thermalSlotCount } from './motorThermal';
 import { motorPoint } from './powerChain';
@@ -49,9 +49,20 @@ const ROTOR_BASE = 28;
 /** Bits of SLOT.lastSaturated. */
 const CLAMPED = 1;
 const YAW_CUT = 2;
-/** Per rotor: commanded rpm, rpm, thrust N, shaft power W, J, J min, J max, steps outside the validated J range, tilt servo angle deg (0 without a tilt). */
-export const ROTOR = { command: 0, rpm: 1, thrust: 2, power: 3, advanceRatio: 4, minJ: 5, maxJ: 6, outsideSteps: 7, tilt: 8 } as const;
-const ROTOR_SLOTS = 9;
+/** Per rotor: commanded rpm, rpm, thrust N, shaft power W, J, J min, J max, steps outside the validated J range, tilt servo angle deg (0 without a tilt), servo electrical energy J (0 without a servo power model). */
+export const ROTOR = {
+  command: 0,
+  rpm: 1,
+  thrust: 2,
+  power: 3,
+  advanceRatio: 4,
+  minJ: 5,
+  maxJ: 6,
+  outsideSteps: 7,
+  tilt: 8,
+  servoEnergy: 9,
+} as const;
+const ROTOR_SLOTS = 10;
 /** Mixer row of a rotor the controller does not command. */
 export const NOT_CONTROLLED = -1;
 
@@ -258,12 +269,19 @@ export function flightBlock(loop: FlightLoop): ActuatorBlock {
       const moments: Record<string, Vec3> = {};
       let power = 0;
       const loads: MotorLoad[][] = loop.power.map(() => []);
+      const servoBus = loop.power.map(() => 0);
       loop.rotors.forEach((rotor, i) => {
         const command = aux[rotorSlot(i, ROTOR.command)] ?? 0;
         const now = aux[rotorSlot(i, ROTOR.rpm)] ?? 0;
         const rpm = command + (now - command) * midDecay;
         aux[rotorSlot(i, ROTOR.rpm)] = command + (now - command) * endDecay;
         const tiltNow = stepTilt(loop, aux, i, state.time);
+        const servo = rotor.rotor.tilt;
+        if (servo !== undefined && hasServoPower(servo)) {
+          const watts = servoPowerW(servo, tiltNow.rateDegS);
+          aux[rotorSlot(i, ROTOR.servoEnergy)] = (aux[rotorSlot(i, ROTOR.servoEnergy)] ?? 0) + watts * dt;
+          if ((fedBy[i] ?? -1) >= 0) servoBus[fedBy[i] ?? 0] = (servoBus[fedBy[i] ?? 0] ?? 0) + watts;
+        }
         const target = state.bodies?.[rotor.rotor.bodyId];
         if (target === undefined) return;
         const inflow = rotor.rotor.bodyId === loop.vehicleId ? air : airRelative(target, wind);
@@ -307,7 +325,7 @@ export function flightBlock(loop: FlightLoop): ActuatorBlock {
         { forces, moments },
         { inertialOf: (id) => (id === loop.vehicleId ? body : state.bodies?.[id]), gravity: scale3(loop.up, -loop.gravityMps2) },
       );
-      loop.power.forEach((feed, p) => stepPower(feed, aux, powerBase(loop.rotors.length, p), loads[p] ?? [], state.time, dt));
+      loop.power.forEach((feed, p) => stepPower(feed, aux, powerBase(loop.rotors.length, p), loads[p] ?? [], state.time, dt, servoBus[p]));
       aux[SLOT.shaftEnergy] = (aux[SLOT.shaftEnergy] ?? 0) + power * dt;
       if (power > (aux[SLOT.peakPower] ?? 0)) {
         aux[SLOT.peakPower] = power;

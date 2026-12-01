@@ -4,7 +4,7 @@ import type { CommandResult } from '@core/commands/types';
 import { defineCommand, vec3, z } from '@core/commands/schema';
 import { changed, failer } from '@core/commands/noop';
 import { flightOf, type FlightModel } from '../flight/model';
-import { clampTiltDeg, MAX_TILT_CHANNEL, tiltAxisProblem, tiltProblem, type RotorTilt } from '../flight/rotorTilt';
+import { clampTiltDeg, hasServoPower, MAX_TILT_CHANNEL, tiltAxisProblem, tiltProblem, type RotorTilt } from '../flight/rotorTilt';
 
 const format = (value: number): string => value.toPrecision(4);
 
@@ -41,7 +41,7 @@ export const setRotorTilt = defineCommand({
     '`rateDegS`: give either or both (neither = instantaneous). The command comes from run_flight / flight_report set-points (define_flight_scenario `tiltDeg` per rotor id) or, in SITL (sitl_bridge, llull sitl), ' +
     'from servo output `channel` (1-based; ArduPilot PWM 1000..2000 us -> minDeg..maxDeg, PX4 control index channel - 1: -1..1 (default) or 0..1 (`controlRange` unipolar) -> minDeg..maxDeg); the channel must not be one of the rotor motor outputs ' +
     '(outputs 1..N in rotor order). Without a command the angle holds `initialDeg` (default 0 clamped into the limits). run_flight reports finalTiltDeg per rotor and, with detail "series", rotors[id].tiltDeg per sample. ' +
-    "The gyroscopic torque of the servo turning itself, -(θ̇ k) × H, is included. Not modelled: the mass and inertia of the tilting parts do not move with the angle, servo electrical power is not counted. The closed-loop mixer is rebuilt from each controlled rotor's current angle (an explicit `mixer` is flown as given), trim_flight / linearize_flight take `tiltDeg` per rotor (default initialDeg) and the SITL hover PWM uses initialDeg. " +
+    "The gyroscopic torque of the servo turning itself, -(θ̇ k) × H, is included. Not modelled: the mass and inertia of the tilting parts do not move with the angle, servo electrical power is counted only with holdPowerW / energyPerDegJ. The closed-loop mixer is rebuilt from each controlled rotor's current angle (an explicit `mixer` is flown as given), trim_flight / linearize_flight take `tiltDeg` per rotor (default initialDeg) and the SITL hover PWM uses initialDeg. " +
     'Replaces an earlier tilt of the same rotor. Returns the rotor id in affected[0].',
   params: z.object({
     rotor: z.string().describe('Id of the rotor (add_rotor).'),
@@ -77,6 +77,20 @@ export const setRotorTilt = defineCommand({
       .describe(
         'PX4 only: the control of `channel` spans -1..1 ("bipolar", default) or 0..1 ("unipolar"). ArduPilot is always PWM 1000..2000.',
       ),
+    holdPowerW: z
+      .number()
+      .min(0)
+      .optional()
+      .describe(
+        'Electrical power the servo draws while powered (quiescent + holding torque), W (>= 0): datasheet V · I_idle. Part of llull servo power model P = holdPowerW + energyPerDegJ · |θ̇|; absent = the servo is not counted.',
+      ),
+    energyPerDegJ: z
+      .number()
+      .min(0)
+      .optional()
+      .describe(
+        'Electrical energy per degree of travel, J/deg (>= 0): the moving servo draws energyPerDegJ · |θ̇| W on top of holdPowerW; datasheet (V · I_moving − holdPowerW) / slew speed in deg/s. Absent = 0.',
+      ),
   }),
   run: (doc, params): CommandResult => {
     const fail = failer(doc, 'set_rotor_tilt');
@@ -92,6 +106,8 @@ export const setRotorTilt = defineCommand({
       ...(params.timeConstantS === undefined ? {} : { timeConstantS: params.timeConstantS }),
       ...(params.channel === undefined ? {} : { channel: params.channel }),
       ...(params.controlRange === undefined ? {} : { controlRange: params.controlRange }),
+      ...(params.holdPowerW === undefined ? {} : { holdPowerW: params.holdPowerW }),
+      ...(params.energyPerDegJ === undefined ? {} : { energyPerDegJ: params.energyPerDegJ }),
     };
     const tilt: RotorTilt = params.initialDeg === undefined ? { ...seed, initialDeg: clampTiltDeg(seed, 0) } : seed;
     const problem = tiltProblem(tilt);
@@ -112,7 +128,7 @@ export const setRotorTilt = defineCommand({
       `set_rotor_tilt: rotor '${params.rotor}' tilts about [${tilt.axis.join(', ')}] within [${tilt.minDeg}, ${tilt.maxDeg}]° from ${format(tilt.initialDeg)}°, ` +
         `${servo.length === 0 ? 'instantaneous servo' : servo.join(', ')}, ` +
         `${tilt.channel === undefined ? 'no SITL channel (commanded by scenario tiltDeg set-points)' : `SITL channel ${tilt.channel}`}; ` +
-        `mass / inertia of the tilting parts and servo power are not modelled.`,
+        `${hasServoPower(tilt) ? `servo power ${format(tilt.holdPowerW ?? 0)} W + ${format(tilt.energyPerDegJ ?? 0)} J/deg · |θ̇|` : 'servo power not modelled'}; mass / inertia of the tilting parts are not modelled.`,
       [params.rotor],
     );
   },

@@ -110,7 +110,13 @@ export interface MotorLoad {
   readonly rpm: number;
 }
 
-/** Advance the pack by `dt` with the motors at `loads`: bus power, current, state of charge, cut-off. */
+/** The powertrain with `extraW` more auxiliary bus load (tilt servos, 13 FLT-D53). */
+export const withAuxiliary = (powertrain: FlightPowertrain, extraW: number): FlightPowertrain => ({
+  ...powertrain,
+  auxiliaryPowerW: powertrain.auxiliaryPowerW + extraW,
+});
+
+/** Advance the pack by `dt` with the motors at `loads` and `servoPowerW` of tilt servos on the bus: bus power, current, state of charge, cut-off. */
 export function stepPower(
   runtime: PowerRuntime,
   aux: Float64Array,
@@ -118,6 +124,7 @@ export function stepPower(
   loads: readonly MotorLoad[],
   time: number,
   dt: number,
+  servoPowerW: number = 0,
 ): void {
   if (isCutOff(aux, base)) {
     aux[base + POWER.current] = 0;
@@ -126,7 +133,8 @@ export function stepPower(
   const soc = aux[base + POWER.soc] as number;
   const ocv = openCircuitVolts(runtime.pack, soc);
   const motors = loads.map((load) => motorPoint(runtime.motor, load.torqueNm, (load.rpm * 2 * Math.PI) / 60));
-  const { solved, converged } = solveChain(runtime.pack, runtime.powertrain, ocv, motors);
+  const powertrain = servoPowerW === 0 ? runtime.powertrain : withAuxiliary(runtime.powertrain, servoPowerW);
+  const { solved, converged } = solveChain(runtime.pack, powertrain, ocv, motors);
   if (!converged) aux[base + POWER.mapUnsolvedSteps] = (aux[base + POWER.mapUnsolvedSteps] as number) + 1;
   const currentA = solved === null ? 0 : solved.currentA;
   const volts = solved === null ? 0 : solved.terminalV;

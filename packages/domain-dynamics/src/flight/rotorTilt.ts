@@ -30,7 +30,22 @@ export interface RotorTilt {
   readonly channel?: number | undefined;
   /** PX4 control span of the channel: 'bipolar' -1..1 (default), 'unipolar' 0..1; both map linearly onto minDeg..maxDeg. */
   readonly controlRange?: 'bipolar' | 'unipolar' | undefined;
+  /** Electrical power the servo draws whenever it is powered (quiescent + holding torque), W. Absent = 0 (llull's servo power model, see `servoPowerW`). */
+  readonly holdPowerW?: number | undefined;
+  /** Electrical energy per degree of travel, J/deg: the moving servo draws `energyPerDegJ · |θ̇|` W on top of `holdPowerW`. Absent = 0. */
+  readonly energyPerDegJ?: number | undefined;
 }
+
+/**
+ * Electrical power of the servo moving at `rateDegS` (deg/s, signed), W: P = holdPowerW + energyPerDegJ · |θ̇| (llull's choice: a servo at constant load torque
+ * does mechanical work proportional to its travel, so its excess draw over holding is linear in speed; read holdPowerW as V · I_idle and energyPerDegJ as
+ * (V · I_moving − holdPowerW) / slew speed from a datasheet). It is drawn from the powertrain feeding the rotor, at the bus (no converter loss).
+ */
+export const servoPowerW = (tilt: RotorTilt, rateDegS: number): number =>
+  (tilt.holdPowerW === undefined ? 0 : tilt.holdPowerW) + (tilt.energyPerDegJ === undefined ? 0 : tilt.energyPerDegJ * Math.abs(rateDegS));
+
+/** The servo has an electrical power model (either parameter given): its draw is booked. */
+export const hasServoPower = (tilt: RotorTilt): boolean => tilt.holdPowerW !== undefined || tilt.energyPerDegJ !== undefined;
 
 export const clampTiltDeg = (tilt: RotorTilt, deg: number): number => Math.min(tilt.maxDeg, Math.max(tilt.minDeg, deg));
 
@@ -44,6 +59,10 @@ export function tiltProblem(tilt: RotorTilt): string | null {
   if (tilt.timeConstantS !== undefined && !(tilt.timeConstantS > 0)) return 'tilt time constant must be > 0 s';
   if (tilt.channel !== undefined && !(Number.isInteger(tilt.channel) && tilt.channel >= 1 && tilt.channel <= MAX_TILT_CHANNEL))
     return `tilt channel ${tilt.channel} is outside 1..${MAX_TILT_CHANNEL}`;
+  if (tilt.holdPowerW !== undefined && !(Number.isFinite(tilt.holdPowerW) && tilt.holdPowerW >= 0))
+    return `servo hold power ${tilt.holdPowerW} W must be finite and >= 0`;
+  if (tilt.energyPerDegJ !== undefined && !(Number.isFinite(tilt.energyPerDegJ) && tilt.energyPerDegJ >= 0))
+    return `servo energy per degree ${tilt.energyPerDegJ} J/deg must be finite and >= 0`;
   return null;
 }
 

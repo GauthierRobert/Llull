@@ -6,6 +6,7 @@
 
 import type { Quaternion, Vec3 } from '@core/model/vectors';
 import { dot3, len3, sub3, map3 } from '@lib/vec3';
+import { hasServoPower } from './rotorTilt';
 import { hingeSeries } from './hingeSeries';
 import { aeroMetrics, type AeroSurfaceMetrics } from './aeroMetrics';
 import { batteryMetrics, batteryWarnings, type BatteryMetrics } from './batteryMetrics';
@@ -45,6 +46,8 @@ interface RotorMetrics {
   readonly outsideFraction: number;
   /** Tilt servo angle at the end of the run, deg; absent for a fixed rotor. */
   readonly finalTiltDeg?: number;
+  /** Electrical energy the tilt servo drew over the run, J (holdPowerW · t + energyPerDegJ · degrees travelled); present only with a servo power model. */
+  readonly servoEnergyJ?: number;
 }
 
 export interface FlightMetrics {
@@ -194,6 +197,9 @@ export function flightMetrics(run: FlightRun): FlightMetrics {
       validatedRange: range,
       outsideFraction: outside / physicsSteps,
       ...(rotor.rotor.tilt === undefined ? {} : { finalTiltDeg: final(rotorSlot(i, ROTOR.tilt)) }),
+      ...(rotor.rotor.tilt === undefined || !hasServoPower(rotor.rotor.tilt)
+        ? {}
+        : { servoEnergyJ: final(rotorSlot(i, ROTOR.servoEnergy)) }),
     };
     if (outside > 0)
       warnings.push(

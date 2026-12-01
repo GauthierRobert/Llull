@@ -113,6 +113,16 @@ export function validatedRange(runtime: RotorRuntime): readonly [number, number]
 /** Tilt angle of a rotor with no servo run (simulate_motion): its initial angle, 0 for a fixed rotor, deg. */
 export const initialTiltDeg = (runtime: RotorRuntime): number => (runtime.rotor.tilt === undefined ? 0 : runtime.rotor.tilt.initialDeg);
 
+/**
+ * Share of the thrust a rotor puts along the unit direction `along` at servo angle `tiltDeg` against its modelled axis: (a(θ) · along) / (a(0) · along);
+ * 1 for a fixed rotor or θ = 0, 0 when the rotor has no component along `along` at 0 (the ratio is not defined).
+ */
+export function alongRatio(runtime: RotorRuntime, tiltDeg: number, along: Vec3): number {
+  if (runtime.tiltAxis === null || tiltDeg === 0) return 1;
+  const flat = dot3(runtime.axis, along);
+  return flat === 0 ? 0 : dot3(tiltedAxis(runtime.axis, runtime.tiltAxis, tiltDeg), along) / flat;
+}
+
 /** Thrust axis in the body at tilt angle `tiltDeg`: the modelled axis for a fixed rotor or angle 0 (bit-identical to a rotor with no servo). */
 function tiltedRuntimeAxis(runtime: RotorRuntime, tiltDeg: number): Vec3 {
   return runtime.tiltAxis === null || tiltDeg === 0 ? runtime.axis : tiltedAxis(runtime.axis, runtime.tiltAxis, tiltDeg);

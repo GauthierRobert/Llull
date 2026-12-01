@@ -7,13 +7,31 @@ import { constantLoadEndurance } from '../flight/endurance';
 import { flightOf } from '../flight/model';
 import { compilePower, powertrainDefaulted, type MotorLoad } from '../flight/powerBlock';
 import { motorPoint } from '../flight/powerChain';
-import { compileRotor, rotorOutput, staticCoefficients } from '../flight/rotorLaw';
+import { alongRatio, compileRotor, initialTiltDeg, rotorOutput, staticCoefficients, type RotorRuntime } from '../flight/rotorLaw';
+import { meanAxis } from '../flight/flightBlock';
+import { withAuxiliary } from '../flight/powerBlock';
 import { pow } from '@lib/pow';
 import { continuousCurrentAtLimit, steadyWindingC } from '../sim/actuators/thermal';
 
 const format = (value: number): string => (Number.isFinite(value) ? value.toPrecision(4) : String(value));
 
 const AT_REST = { position: [0, 0, 0], orientation: [1, 0, 0, 0], linearVelocity: [0, 0, 0], angularVelocity: [0, 0, 0] } as const;
+
+/** Servo angle of each rotor (given, else initialDeg), or why a given one is not valid (%P stands for the powertrain id). */
+function tiltAngles(
+  flight: ReturnType<typeof flightOf>,
+  powertrainRotorIds: readonly string[],
+  rotors: readonly RotorRuntime[],
+  given: Readonly<Record<string, number>>,
+): number[] | string {
+  for (const [id, angle] of Object.entries(given)) {
+    const tilt = powertrainRotorIds.includes(id) && Object.hasOwn(flight.rotors, id) ? flight.rotors[id]?.tilt : undefined;
+    if (tilt === undefined) return `tiltDeg names '${id}', which is not a rotor with a tilt servo in powertrain '%P'`;
+    if (!(angle >= tilt.minDeg && angle <= tilt.maxDeg))
+      return `tilt ${angle}° of '${id}' is outside its servo limits [${tilt.minDeg}, ${tilt.maxDeg}]°`;
+  }
+  return rotors.map((rotor) => (Object.hasOwn(given, rotor.rotor.id) ? (given[rotor.rotor.id] ?? 0) : initialTiltDeg(rotor)));
+}
 
 /**
  * @affects nothing — read-only; data { rotors[], bus, hover, endurance, capacityOverCurrentS, motorThermal? }
@@ -34,6 +52,7 @@ export const estimateEnduranceCommand = defineCommand({
     'capacityOverCurrentS = initial charge / initial current (the constant-current endurance: the upper bound that ignores sag and the SoC floor; with a Peukert exponent the drain current I·(I/I_rated)^(k-1)). ' +
     'With a motor thermal datasheet, motorThermal { ambientC, maxWindingC, continuousCurrentA, motors[] { id, steadyWindingC (null = thermal runaway) } } ' +
     'gives the steady winding temperature at the hover current (FLT_MOTOR_OVERTEMP in the summary when above the limit). ' +
+    'Tilt servos (set_rotor_tilt): `tiltDeg` per rotor sets the servo angle (default initialDeg) and, with totalThrustN, raises each tilted rotor to T / cos-share so the thrust along the vehicle axis is still the total; a servo with holdPowerW adds that power to the bus (bus.servoHoldPowerW; hover, so no travel term). ' +
     'Read-only; flight_report / run_flight give the same chain in a real flight.',
   params: z.object({
     powertrain: z.string().describe('Id of the powertrain (add_flight_powertrain).'),
@@ -44,6 +63,12 @@ export const estimateEnduranceCommand = defineCommand({
       .optional()
       .describe(
         "Total thrust of the powertrain's rotors, N, shared equally (hover at weight: m·g); each rotor's speed follows from its static Ct.",
+      ),
+    tiltDeg: z
+      .record(z.string(), z.number())
+      .optional()
+      .describe(
+        "Tilt servo angle per rotor id (set_rotor_tilt servos of this powertrain, each inside its limits), deg; unnamed servo rotors sit at initialDeg. With `totalThrustN` the total is the thrust ALONG the powertrain's mean rotor axis at θ = 0 (the weight in a hover), shared equally, so a rotor tilted by θ puts out T = share · (a(0)·t) / (a(θ)·t) (T cos θ carries its share). Without `totalThrustN` the rotor speeds are as given and the tilt only changes the reported direction.",
       ),
     initialSoc: z.number().min(0).max(1).optional().describe("State of charge to start from. Default: the battery's initialSoc."),
   }),
@@ -60,22 +85,38 @@ export const estimateEnduranceCommand = defineCommand({
       return rotor === undefined ? [] : [compileRotor(rotor, [0, 0, 0], 1)];
     });
     if (rotors.length !== powertrain.rotorIds.length) return fail(`powertrain '${powertrain.id}' names a missing rotor`);
-    const feed = compilePower(powertrain, battery, powertrain.rotorIds);
+    const angles = tiltAngles(flight, powertrain.rotorIds, rotors, params.tiltDeg ?? {});
+    if (typeof angles === 'string') return fail(angles.replace('%P', powertrain.id));
+    const along = meanAxis(rotors);
+    const servoHoldW = rotors.reduce((sum, rotor) => (rotor.rotor.tilt === undefined ? sum : sum + (rotor.rotor.tilt.holdPowerW ?? 0)), 0);
+    const baseFeed = compilePower(powertrain, battery, powertrain.rotorIds);
+    const feed = servoHoldW > 0 ? { ...baseFeed, powertrain: withAuxiliary(baseFeed.powertrain, servoHoldW) } : baseFeed;
     const speeds: number[] = [];
-    for (const rotor of rotors) {
+    for (const [index, rotor] of rotors.entries()) {
       if (params.totalThrustN === undefined) {
         speeds.push(params.rpm ?? rotor.rotor.rpm);
         continue;
       }
       const { ct } = staticCoefficients(rotor);
       if (!(ct > 0)) return fail(`rotor '${rotor.rotor.id}' has no static thrust (Ct = 0 at J = 0): give \`rpm\``);
-      const n = Math.sqrt(params.totalThrustN / rotors.length / (ct * rotor.rotor.airDensity * pow(rotor.rotor.diameter, 4)));
+      const ratio = alongRatio(rotor, angles[index] ?? 0, along);
+      if (!(ratio > 1e-6))
+        return fail(
+          `rotor '${rotor.rotor.id}' tilted ${angles[index]}° puts no thrust along the vehicle axis: totalThrustN cannot be shared`,
+        );
+      const n = Math.sqrt(params.totalThrustN / rotors.length / ratio / (ct * rotor.rotor.airDensity * pow(rotor.rotor.diameter, 4)));
       speeds.push(n * 60);
     }
     const rows = rotors.map((rotor, i) => {
       const rpm = speeds[i] ?? 0;
       const output = rotorOutput(rotor, AT_REST, rpm);
-      return { rotor, rpm, output, motor: motorPoint(feed.motor, output.torque, (rpm * 2 * Math.PI) / 60) };
+      return {
+        rotor,
+        rpm,
+        output,
+        tiltDeg: rotor.rotor.tilt === undefined ? undefined : angles[i],
+        motor: motorPoint(feed.motor, output.torque, (rpm * 2 * Math.PI) / 60),
+      };
     });
     const loads: MotorLoad[] = rows.map((row) => ({ torqueNm: row.output.torque, rpm: row.rpm }));
     const result = constantLoadEndurance(feed, loads, params.initialSoc ?? battery.initialSoc);
@@ -103,8 +144,9 @@ export const estimateEnduranceCommand = defineCommand({
     const data = {
       powertrain: powertrain.id,
       battery: battery.id,
-      rotors: rows.map(({ rotor, rpm, output, motor }) => ({
+      rotors: rows.map(({ rotor, rpm, output, motor, tiltDeg }) => ({
         id: rotor.rotor.id,
+        ...(tiltDeg === undefined ? {} : { tiltDeg }),
         rpm,
         thrustN: output.thrust,
         shaftPowerW: output.power,
@@ -114,6 +156,7 @@ export const estimateEnduranceCommand = defineCommand({
       })),
       bus: {
         electricalPowerW: result.initial.busPowerW,
+        ...(servoHoldW > 0 ? { servoHoldPowerW: servoHoldW } : {}),
         currentA: result.initial.currentA,
         terminalV: result.initial.terminalV,
         throttle: result.initial.throttle,
