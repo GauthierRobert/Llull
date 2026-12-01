@@ -110,7 +110,7 @@ export const simulateMotion = defineCommand({
       .enum(['default', 'reference'])
       .optional()
       .describe(
-        'Which rigid-body engine integrates the run: "default" (the host engine, MuJoCo) or "reference" (the independent TypeScript Newton-Euler engine, an engine cross-check, as run_flight). Refused as DRV_NO_REFERENCE_ENGINE (document unchanged, nothing run) when the host has no reference engine. data.engine names the engine that ran. The reference engine reports no energy ledger: with energy true data.ledger is absent and a warning says so. Default "default".',
+        'Which rigid-body engine integrates the run: "default" (the host engine, MuJoCo) or "reference" (the independent TypeScript Newton-Euler engine, an engine cross-check, as run_flight). Refused as DRV_NO_REFERENCE_ENGINE (document unchanged, nothing run) when the host has no reference engine. data.engine names the engine that ran. The reference engine books the same energy ledger (data.ledger, same categories and closure gate): applied and actuator work, friction / transmission / end-stop heat, integrated with the integrator stage weights. Default "default".',
       ),
     crankAxis: z
       .string()

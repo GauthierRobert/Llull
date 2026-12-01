@@ -81,7 +81,7 @@ export function recentreFreeBodies(tree: Tree, y: number[]): void {
     const first = body.coordinate + 3;
     const angles = vec(y, first);
     if (angles.every((angle) => angle === 0)) continue;
-    const kin = freeKinematics(body.chart, body.com0, body.coordinate, y.slice(0, n), y.slice(n), new Array<number>(n).fill(0));
+    const kin = freeKinematics(body.chart, body.com0, body.coordinate, y.slice(0, n), y.slice(n, 2 * n), new Array<number>(n).fill(0));
     const base = matrixOf(quaternionOf(kin.rotation));
     const bodyRates = matVec(transpose3(base), kin.w);
     body.chart.base = base;

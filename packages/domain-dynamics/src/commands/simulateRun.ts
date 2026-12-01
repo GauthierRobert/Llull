@@ -224,10 +224,6 @@ function runWarnings(plan: Plan, outcome: Outcome): string[] {
   const { attempt, halvings, base, driven, flight, residual, tier } = outcome;
   const { timestep, built } = attempt;
   const warnings = [...base.warnings, ...(driven?.warnings ?? []), ...built.notes, ...(flight?.warnings ?? [])];
-  if (params.engine === 'reference' && (params.energy === true || params.detail === 'drives'))
-    warnings.push(
-      'DRV_REFERENCE_NO_LEDGER: the reference engine reports no energy ledger (spec 13.34): data.ledger is absent; run on the default engine for the books',
-    );
   if (halvings > 0)
     warnings.push(
       `timestep halved ${halvings}x by the auto rule: ${resolved.timestep} s failed the loop residual gate or was too coarse for a stop / backlash, ${timestep} s is used`,
