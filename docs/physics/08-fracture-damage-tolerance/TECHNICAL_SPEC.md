@@ -7,19 +7,18 @@ Gap id **FRC** · status: specification · written 2026-10-15 · functional spec
 
 ## 1. Current state in llull
 
-| Area | What exists | Path | Limit for fracture |
-| ---- | ----------- | ---- | ------------------ |
-| Fracture / crack code | None: `grep -ril "crack\|stress.intensity\|paris" packages/` finds only two unrelated civil earthworks files (`packages/domain-aec/src/civil/earthworks/earthworks{Math,Commands}.ts`) | — | Everything is new |
-| Material | `Material { name, density, color, metalness, roughness, finish? }`; 08 MAT adds records; PHY-02 adds `materialModels` | `packages/core/src/model/types.ts` (line 639) | No toughness or da/dN data |
-| FE | (aerospace 05) static linear analysis, Netgen meshing (`llull-mesh`), CalculiX, FRD reader, artifact store, `ctx.feaArtifacts`, idealizations `solid` / `plane_stress` / `shell` | `docs/aerospace/05-fea-cae-handoff/TECHNICAL_SPEC.md` §3 | No crack seam, no plane strain, no singular elements, no J / K extraction |
-| CalculiX | `*CRACK PROPAGATION` (separate deck, S3-shell crack triangulation, K from uncracked stresses with shape factors F = 2/π, 2/π(1.04 + 1.1 s²), 1.12(1 − 0.02 s²), Richard K_eq, Paris-type law with threshold, critical and R corrections, 8 `*USER MATERIAL` constants); `*HCF`; plane-strain elements CPE6/CPE8 | CalculiX manual [R9] (commit fd588701) | No contour / J / interaction integral keyword in the manual: K from FE must be llull post-processing |
-| Fatigue | (PHY-07) load histories, rainflow, `durability` slice | `docs/physics/07-fatigue/TECHNICAL_SPEC.md` §3.2 | Growth reuses histories and counting |
-| Signatures | (09 PLM) `ctx.caller`, `ctx.signatures`, `record_signature` | `docs/aerospace/09-plm-configuration-traceability/TECHNICAL_SPEC.md` TR-PLM-07/16 | Used by the acceptance gate |
+| Area                  | What exists                                                                                                                                                                                                                                                                                                     | Path                                                                              | Limit for fracture                                                                                   |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| Fracture / crack code | None: `grep -ril "crack\|stress.intensity\|paris" packages/` finds only two unrelated civil earthworks files (`packages/domain-aec/src/civil/earthworks/earthworks{Math,Commands}.ts`)                                                                                                                          | —                                                                                 | Everything is new                                                                                    |
+| Material              | `Material { name, density, color, metalness, roughness, finish? }`; 08 MAT adds records; PHY-02 adds `materialModels`                                                                                                                                                                                           | `packages/core/src/model/types.ts` (line 639)                                     | No toughness or da/dN data                                                                           |
+| FE                    | (aerospace 05) static linear analysis, Netgen meshing (`llull-mesh`), CalculiX, FRD reader, artifact store, `ctx.feaArtifacts`, idealizations `solid` / `plane_stress` / `shell`                                                                                                                                | `docs/aerospace/05-fea-cae-handoff/TECHNICAL_SPEC.md` §3                          | No crack seam, no plane strain, no singular elements, no J / K extraction                            |
+| CalculiX              | `*CRACK PROPAGATION` (separate deck, S3-shell crack triangulation, K from uncracked stresses with shape factors F = 2/π, 2/π(1.04 + 1.1 s²), 1.12(1 − 0.02 s²), Richard K_eq, Paris-type law with threshold, critical and R corrections, 8 `*USER MATERIAL` constants); `*HCF`; plane-strain elements CPE6/CPE8 | CalculiX manual [R9] (commit fd588701)                                            | No contour / J / interaction integral keyword in the manual: K from FE must be llull post-processing |
+| Fatigue               | (PHY-07) load histories, rainflow, `durability` slice                                                                                                                                                                                                                                                           | `docs/physics/07-fatigue/TECHNICAL_SPEC.md` §3.2                                  | Growth reuses histories and counting                                                                 |
+| Signatures            | (09 PLM) `ctx.caller`, `ctx.signatures`, `record_signature`                                                                                                                                                                                                                                                     | `docs/aerospace/09-plm-configuration-traceability/TECHNICAL_SPEC.md` TR-PLM-07/16 | Used by the acceptance gate                                                                          |
 
 ## 2. Target architecture
 
 > **Placement erratum (coordinator, 2026-10-15).** `.dependency-cruiser.cjs` rule `plugins-and-kernels-depend-on-core-only` forbids `packages/domain-physics` importing `@cae` (or any other package). Wherever this spec says `@phys` imports or extends `@cae`, read: the plugin registers its analysis type, deck fragments and result readers through the **core analysis extension port** proposed in [`../03-thermal-analysis/TECHNICAL_SPEC.md`](../03-thermal-analysis/TECHNICAL_SPEC.md) §2; fallback: the discipline lives inside the 05 FEA package. Decision pending in [`../README.md`](../README.md) §5.
-
 
 ```
 src/ui (DT table, crack glyphs, acceptance dialog)        server/ (transports: export_crack_growth file write; V1 ccx crack deck run)
@@ -48,20 +47,20 @@ for handbook cracks; V1 crack seam is a 05 mesh-time operation in `llull-mesh` (
 
 **Technical requirements**
 
-| Id | Pri | Requirement |
-| -- | --- | ----------- |
-| TR-FRC-01 | MUST | Plugin `fracture` in `packages/domain-physics`, toolset `durability` (shared with PHY-07); document extension validates the PHY-08 members of `durability`. |
-| TR-FRC-02 | MUST | Growth / toughness data are PHY-02 `MaterialModel` variants (§3.1); `@phys/fracture/models.ts` builds a read-only view converted to SI-mm or US units with basis, provenance, `unverified`. No material storage here. |
-| TR-FRC-10 | MUST | Through-crack K: centre `β = √sec(πa/W)` valid for 2a/W ≤ 0.7 (llull limit, stated as a llull choice, OQ-FRC-05); edge Tada (any a/b < 1 per [R2]) and polynomial (a/b ≤ 0.6). |
-| TR-FRC-11 | MUST | Newman-Raju surface crack (tension) per §5.2, limits 0 < a/t < 1, 0.2 ≤ a/c ≤ 2, c/b < 0.5; results `unverified` with reason `K_SOLUTION_UNCONFIRMED` until OQ-FRC-01 closes. |
-| TR-FRC-20 | MUST (V1) | Interaction integral, 2D domain form, linear elastic isotropic, plane stress / strain, ≥ 3 rings; K from I with E' (§5.4); J = (K_I² + K_II²)/E' reported. |
-| TR-FRC-21 | SHOULD (V1) | CalculiX crack hand-off: map llull Paris-type model to the 8 constants ((da/dN)_ref, ΔK_ref, m, ε, ΔK_th, δ, K_c, w) with C = (da/dN)_ref / ΔK_ref^m [R9]; read back `KEQ`, `DADN`. |
-| TR-FRC-30 | MUST | Constant-amplitude integration with closed-form Paris check (§5.5). |
-| TR-FRC-31 | MUST | Spectrum integration: cycle-by-cycle on the PHY-07 counted (or sequential) cycles; block mode with adaptive Δa/a ≤ 1 % and RK4 in ln a; agreement with VC-FRC-05/07 ≤ 0.1 %. |
-| TR-FRC-32 | MUST | Laws §5.3 with explicit conventions (Walker γ form, NASGRO f source). Rate outside the model's ΔK / R data → `FRC_RATE_EXTRAPOLATED` warning, never silent. |
-| TR-FRC-40 | MUST | Residual strength and critical size §5.6. |
-| TR-FRC-41 | MUST | Threshold / interval §5.7; factors explicit. |
-| TR-FRC-50 | MUST | Agent-first result contract identical in shape to PHY-07 §5.7 (`factors`, `reviewRequired`, `unverified`, `provenance`, `disposition`); dispositions through the 09 signature port, bound to `dtInputHash`. |
+| Id        | Pri         | Requirement                                                                                                                                                                                                           |
+| --------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| TR-FRC-01 | MUST        | Plugin `fracture` in `packages/domain-physics`, toolset `durability` (shared with PHY-07); document extension validates the PHY-08 members of `durability`.                                                           |
+| TR-FRC-02 | MUST        | Growth / toughness data are PHY-02 `MaterialModel` variants (§3.1); `@phys/fracture/models.ts` builds a read-only view converted to SI-mm or US units with basis, provenance, `unverified`. No material storage here. |
+| TR-FRC-10 | MUST        | Through-crack K: centre `β = √sec(πa/W)` valid for 2a/W ≤ 0.7 (llull limit, stated as a llull choice, OQ-FRC-05); edge Tada (any a/b < 1 per [R2]) and polynomial (a/b ≤ 0.6).                                        |
+| TR-FRC-11 | MUST        | Newman-Raju surface crack (tension) per §5.2, limits 0 < a/t < 1, 0.2 ≤ a/c ≤ 2, c/b < 0.5; results `unverified` with reason `K_SOLUTION_UNCONFIRMED` until OQ-FRC-01 closes.                                         |
+| TR-FRC-20 | MUST (V1)   | Interaction integral, 2D domain form, linear elastic isotropic, plane stress / strain, ≥ 3 rings; K from I with E' (§5.4); J = (K_I² + K_II²)/E' reported.                                                            |
+| TR-FRC-21 | SHOULD (V1) | CalculiX crack hand-off: map llull Paris-type model to the 8 constants ((da/dN)\_ref, ΔK_ref, m, ε, ΔK_th, δ, K_c, w) with C = (da/dN)\_ref / ΔK_ref^m [R9]; read back `KEQ`, `DADN`.                                 |
+| TR-FRC-30 | MUST        | Constant-amplitude integration with closed-form Paris check (§5.5).                                                                                                                                                   |
+| TR-FRC-31 | MUST        | Spectrum integration: cycle-by-cycle on the PHY-07 counted (or sequential) cycles; block mode with adaptive Δa/a ≤ 1 % and RK4 in ln a; agreement with VC-FRC-05/07 ≤ 0.1 %.                                          |
+| TR-FRC-32 | MUST        | Laws §5.3 with explicit conventions (Walker γ form, NASGRO f source). Rate outside the model's ΔK / R data → `FRC_RATE_EXTRAPOLATED` warning, never silent.                                                           |
+| TR-FRC-40 | MUST        | Residual strength and critical size §5.6.                                                                                                                                                                             |
+| TR-FRC-41 | MUST        | Threshold / interval §5.7; factors explicit.                                                                                                                                                                          |
+| TR-FRC-50 | MUST        | Agent-first result contract identical in shape to PHY-07 §5.7 (`factors`, `reviewRequired`, `unverified`, `provenance`, `disposition`); dispositions through the 09 signature port, bound to `dtInputHash`.           |
 
 ## 3. Data model
 
@@ -69,26 +68,64 @@ for handbook cracks; V1 crack seam is a 05 mesh-time operation in `llull-mesh` (
 
 ```ts
 interface CrackGrowthConditions {
-  readonly stressRatio?: number | 'per_curve'; readonly environment?: string; readonly temperature?: Quantity;
+  readonly stressRatio?: number | 'per_curve';
+  readonly environment?: string;
+  readonly temperature?: Quantity;
   readonly orientation?: 'L-T' | 'T-L' | 'L-S' | 'T-S' | 'S-L' | 'S-T' | 'isotropic';
-  readonly thickness?: Quantity; readonly testStandard?: string;            // e.g. "ASTM E647-23b" as given by the source
-  readonly dKRange?: { readonly min: number; readonly max: number; readonly unit: string };  // data coverage
+  readonly thickness?: Quantity;
+  readonly testStandard?: string; // e.g. "ASTM E647-23b" as given by the source
+  readonly dKRange?: { readonly min: number; readonly max: number; readonly unit: string }; // data coverage
 }
 type CrackGrowthMaterialModel =
-  | { kind: 'da_dn_paris'; C: number; m: number; units: 'm/cycle|MPa*m^0.5' | 'in/cycle|ksi*in^0.5'; dKth?: number; conditions: CrackGrowthConditions }
-  | { kind: 'da_dn_walker'; C: number; m: number; gamma: number; gammaNegativeR?: number;
-      convention: 'dK_over_(1-R)^(1-gamma)'; units: string; conditions: CrackGrowthConditions }
+  | {
+      kind: 'da_dn_paris';
+      C: number;
+      m: number;
+      units: 'm/cycle|MPa*m^0.5' | 'in/cycle|ksi*in^0.5';
+      dKth?: number;
+      conditions: CrackGrowthConditions;
+    }
+  | {
+      kind: 'da_dn_walker';
+      C: number;
+      m: number;
+      gamma: number;
+      gammaNegativeR?: number;
+      convention: 'dK_over_(1-R)^(1-gamma)';
+      units: string;
+      conditions: CrackGrowthConditions;
+    }
   | { kind: 'da_dn_forman'; C: number; n: number; Kc: number; units: string; conditions: CrackGrowthConditions }
-  | { kind: 'da_dn_nasgro'; C: number; n: number; p: number; q: number;
+  | {
+      kind: 'da_dn_nasgro';
+      C: number;
+      n: number;
+      p: number;
+      q: number;
       threshold: { dK0: number; Cth_pos?: number; Cth_neg?: number; a0?: number } | { dKth: number };
       toughness: { Kc: number } | { KIc: number; Ak: number; Bk: number; t0?: number };
-      closure: { kind: 'newman'; alpha: number; smaxOverSigma0: number } | { kind: 'table'; points: ReadonlyArray<readonly [R: number, f: number]> } | { kind: 'none' };
-      units: string; conditions: CrackGrowthConditions }
-  | { kind: 'da_dn_table'; families: ReadonlyArray<{ stressRatio: number; points: ReadonlyArray<readonly [dK: number, dadN: number]> }>;
-      interpolation: 'log_log'; units: string; conditions: CrackGrowthConditions }
-  | { kind: 'fracture_toughness'; KIc?: Quantity; Kc?: ReadonlyArray<{ thickness: Quantity; value: Quantity }>;
-      state: 'plane_strain' | 'plane_stress' | 'thickness_table'; orientation?: CrackGrowthConditions['orientation'];
-      testStandard?: string };
+      closure:
+        | { kind: 'newman'; alpha: number; smaxOverSigma0: number }
+        | { kind: 'table'; points: ReadonlyArray<readonly [R: number, f: number]> }
+        | { kind: 'none' };
+      units: string;
+      conditions: CrackGrowthConditions;
+    }
+  | {
+      kind: 'da_dn_table';
+      families: ReadonlyArray<{ stressRatio: number; points: ReadonlyArray<readonly [dK: number, dadN: number]> }>;
+      interpolation: 'log_log';
+      units: string;
+      conditions: CrackGrowthConditions;
+    }
+  | {
+      kind: 'fracture_toughness';
+      KIc?: Quantity;
+      Kc?: ReadonlyArray<{ thickness: Quantity; value: Quantity }>;
+      state: 'plane_strain' | 'plane_stress' | 'thickness_table';
+      orientation?: CrackGrowthConditions['orientation'];
+      testStandard?: string;
+    };
 ```
 
 The NASGRO-specific field names (`dK0`, `Cth_pos`, `Ak`, `Bk`, `alpha`, `smaxOverSigma0`) are proposals: the exact
@@ -99,30 +136,46 @@ PHY-02 freezes them (OQ-FRC-02).
 
 ```ts
 export type CrackGeometry =
-  | { kind: 'center_through'; a: Quantity; W: Quantity; t: Quantity }                  // a = half-length, W = full width
+  | { kind: 'center_through'; a: Quantity; W: Quantity; t: Quantity } // a = half-length, W = full width
   | { kind: 'edge_through'; a: Quantity; b: Quantity; t: Quantity; form: 'tada' | 'polynomial' }
-  | { kind: 'surface_semi_elliptical'; a: Quantity; c: Quantity; t: Quantity; b: Quantity; loading?: 'tension' | 'bending' }   // b = half-width (Newman-Raju)
-  | { kind: 'corner_quarter_elliptical'; a: Quantity; c: Quantity; t: Quantity; b: Quantity }   // b = plate WIDTH W (ENG-5: built, tension)
+  | { kind: 'surface_semi_elliptical'; a: Quantity; c: Quantity; t: Quantity; b: Quantity; loading?: 'tension' | 'bending' } // b = half-width (Newman-Raju)
+  | { kind: 'corner_quarter_elliptical'; a: Quantity; c: Quantity; t: Quantity; b: Quantity } // b = plate WIDTH W (ENG-5: built, tension)
   | { kind: 'through_at_hole'; a: Quantity; r: Quantity; W: Quantity; t: Quantity; sides: 1 | 2 } // V1
-  | { kind: 'fe_seam'; analysisId: string; entityId: string; front: readonly Vec3[]; planeNormal: Vec3 };  // V1
+  | { kind: 'fe_seam'; analysisId: string; entityId: string; front: readonly Vec3[]; planeNormal: Vec3 }; // V1
 export interface Crack {
-  readonly id: string; name: string; geometry: CrackGeometry;
-  location?: FeaTargetRef;                       // where it sits on the part (glyph, 05 stress pick-up)
+  readonly id: string;
+  name: string;
+  geometry: CrackGeometry;
+  location?: FeaTargetRef; // where it sits on the part (glyph, 05 stress pick-up)
   referenceStress: { source: 'history' } | { source: 'fe'; analysisId: string; loadCase: string; measure: 'normal_to_crack' };
 }
 export interface CrackGrowthCase {
-  readonly id: string; name: string; crackId: string;
+  readonly id: string;
+  name: string;
+  crackId: string;
   material: { recordId: string; growthModelId: string; toughnessModelId: string; FtyBasis?: string };
-  histories: { historyId: string; scale: number }[];                // PHY-07 histories (stress in MPa or load factors x reference)
+  histories: { historyId: string; scale: number }[]; // PHY-07 histories (stress in MPa or load factors x reference)
   sequence: 'cycle_by_cycle' | 'rainflow_blocks';
-  integration: { maxDaOverA: number };                              // default 0.01, named
-  retardation: 'none';                                              // MVP named default
+  integration: { maxDaOverA: number }; // default 0.01, named
+  retardation: 'none'; // MVP named default
   growth: { aInitial: Quantity; aDetectable?: Quantity; aTarget?: Quantity; cInitial?: Quantity };
-  residualStrengthStress?: Quantity;                                // stress for a_crit (explicit)
-  factors: { scatterThreshold?: { value: number; source: string }; scatterInterval?: { value: number; source: string };
-             profile?: 'none' | 'nasa_std_5019'; marginalBand?: number };
-  dispositions: Record<string, { item: 'threshold' | 'interval' | 'life'; inputHash: string; decision: 'accepted' | 'rejected';
-                                 justification: string; signatureId: string }>;
+  residualStrengthStress?: Quantity; // stress for a_crit (explicit)
+  factors: {
+    scatterThreshold?: { value: number; source: string };
+    scatterInterval?: { value: number; source: string };
+    profile?: 'none' | 'nasa_std_5019';
+    marginalBand?: number;
+  };
+  dispositions: Record<
+    string,
+    {
+      item: 'threshold' | 'interval' | 'life';
+      inputHash: string;
+      decision: 'accepted' | 'rejected';
+      justification: string;
+      signatureId: string;
+    }
+  >;
 }
 // DurabilityModel gains: cracks, crackOrder, crackGrowthCases, crackGrowthCaseOrder
 ```
@@ -135,21 +188,21 @@ V1 adds the 05 idealization member `{ kind: 'plane_strain'; thickness; sourceFac
 
 Plugin `fracture`, toolset `durability`.
 
-| Name | Kind | Params sketch | Tags |
-| ---- | ---- | ------------- | ---- |
-| `define_crack` / `update_crack` / `delete_crack` | mutating | `{ name, geometry, location?, referenceStress? }` | @affects durability.cracks · @invariant dims > 0, a < t for part-through, a < W/2 (centre) · @failure → `FRC_CRACK_INVALID`; delete in use → `FRC_CRACK_IN_USE` |
-| `create_crack_growth_case` / `update_…` / `delete_…` | mutating | `{ name, crackId, material, histories, sequence?, integration?, growth, residualStrengthStress?, factors? }` | @invariant models exist and units consistent · @failure `FRC_MODEL_MISSING`, `FRC_UNITS_MISMATCH` |
-| `set_damage_tolerance_factors` | mutating | `{ caseId, scatterThreshold?, scatterInterval?, profile?, marginalBand? }` | @invariant factors ≥ 1 with source · @failure `FRC_FACTOR_INVALID` |
-| `stress_intensity` | query | `{ crackId \| geometry, stress: {value, unit}, phiDeg? }` → `data { KMPaSqrtM, beta, validity: {inRange, limits, accuracy, source}, unverified, provenance }` | read-only |
-| `crack_growth_rate` | query | `{ material, growthModelId, dK: {value, unit}, R }` → `data { dadNMPerCycle, extrapolated, convention }` | read-only |
-| `compute_crack_growth` | query | `{ caseId, samples?=200 }` → `data { lifeCycles, stopReason: 'fracture'\|'net_section_yield'\|'target'\|'geometry_limit'\|'runout', aFinalM, curve: [{N, aM, KmaxMPaSqrtM}] (bounded), factors, reviewRequired, unverified }` | @failure `FRC_INITIAL_CRITICAL`, `FRC_RESULTS_STALE` |
-| `compute_residual_strength` | query | `{ crackId \| caseId, sizes?[] , stress? }` → `data { curve: [{aM, sigmaKMPa, sigmaNetYieldMPa, residualMPa, governing}], aCriticalM?, governing }` | read-only |
-| `compute_inspection_interval` | query | `{ caseId }` → `data { thresholdCycles?, intervalCycles?, inUnit, aCriticalM, factors, reviewRequired, disposition }` | @failure `FRC_SCATTER_FACTOR_UNSET`, `FRC_DETECTABLE_SIZE_UNSET` |
-| `compute_k_from_fe` (V1) | query | `{ analysisId, crackId, method: 'interaction_integral'\|'j_integral', rings?=4 }` → `data { front: [{s, KI, KII, KIII, J}], ringSpreadPct, state }` | reads `ctx.feaArtifacts` · @failure `FRC_NO_CRACK_SEAM`, `FRC_CONTOUR_SPREAD`, `FRC_RESULTS_STALE` |
-| `check_damage_tolerance` | query | `{ caseId }` → pass / warn / fail items | AF-20 |
-| `dispose_damage_tolerance_result` | mutating, **human gate** | `{ caseId, item, decision, justification, signature }` | @invariant 09 signature verified, bound to `dtInputHash` · @failure `FRC_HUMAN_GATE` |
-| ✱ `export_crack_growth` | transport | `{ caseId, format: 'csv'\|'json', content: 'a_N'\|'K_a'\|'residual', path }` | writes with `--save` only |
-| ✱ `fea_crack_propagation` (V1) | transport | `{ analysisId, crackId }` | writes the ccx crack deck (TR-FRC-21), runs ccx, returns `KEQ`/`DADN` summary (review-only cross-check) |
+| Name                                                 | Kind                     | Params sketch                                                                                                                                                                                                                 | Tags                                                                                                                                                            |
+| ---------------------------------------------------- | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `define_crack` / `update_crack` / `delete_crack`     | mutating                 | `{ name, geometry, location?, referenceStress? }`                                                                                                                                                                             | @affects durability.cracks · @invariant dims > 0, a < t for part-through, a < W/2 (centre) · @failure → `FRC_CRACK_INVALID`; delete in use → `FRC_CRACK_IN_USE` |
+| `create_crack_growth_case` / `update_…` / `delete_…` | mutating                 | `{ name, crackId, material, histories, sequence?, integration?, growth, residualStrengthStress?, factors? }`                                                                                                                  | @invariant models exist and units consistent · @failure `FRC_MODEL_MISSING`, `FRC_UNITS_MISMATCH`                                                               |
+| `set_damage_tolerance_factors`                       | mutating                 | `{ caseId, scatterThreshold?, scatterInterval?, profile?, marginalBand? }`                                                                                                                                                    | @invariant factors ≥ 1 with source · @failure `FRC_FACTOR_INVALID`                                                                                              |
+| `stress_intensity`                                   | query                    | `{ crackId \| geometry, stress: {value, unit}, phiDeg? }` → `data { KMPaSqrtM, beta, validity: {inRange, limits, accuracy, source}, unverified, provenance }`                                                                 | read-only                                                                                                                                                       |
+| `crack_growth_rate`                                  | query                    | `{ material, growthModelId, dK: {value, unit}, R }` → `data { dadNMPerCycle, extrapolated, convention }`                                                                                                                      | read-only                                                                                                                                                       |
+| `compute_crack_growth`                               | query                    | `{ caseId, samples?=200 }` → `data { lifeCycles, stopReason: 'fracture'\|'net_section_yield'\|'target'\|'geometry_limit'\|'runout', aFinalM, curve: [{N, aM, KmaxMPaSqrtM}] (bounded), factors, reviewRequired, unverified }` | @failure `FRC_INITIAL_CRITICAL`, `FRC_RESULTS_STALE`                                                                                                            |
+| `compute_residual_strength`                          | query                    | `{ crackId \| caseId, sizes?[] , stress? }` → `data { curve: [{aM, sigmaKMPa, sigmaNetYieldMPa, residualMPa, governing}], aCriticalM?, governing }`                                                                           | read-only                                                                                                                                                       |
+| `compute_inspection_interval`                        | query                    | `{ caseId }` → `data { thresholdCycles?, intervalCycles?, inUnit, aCriticalM, factors, reviewRequired, disposition }`                                                                                                         | @failure `FRC_SCATTER_FACTOR_UNSET`, `FRC_DETECTABLE_SIZE_UNSET`                                                                                                |
+| `compute_k_from_fe` (V1)                             | query                    | `{ analysisId, crackId, method: 'interaction_integral'\|'j_integral', rings?=4 }` → `data { front: [{s, KI, KII, KIII, J}], ringSpreadPct, state }`                                                                           | reads `ctx.feaArtifacts` · @failure `FRC_NO_CRACK_SEAM`, `FRC_CONTOUR_SPREAD`, `FRC_RESULTS_STALE`                                                              |
+| `check_damage_tolerance`                             | query                    | `{ caseId }` → pass / warn / fail items                                                                                                                                                                                       | AF-20                                                                                                                                                           |
+| `dispose_damage_tolerance_result`                    | mutating, **human gate** | `{ caseId, item, decision, justification, signature }`                                                                                                                                                                        | @invariant 09 signature verified, bound to `dtInputHash` · @failure `FRC_HUMAN_GATE`                                                                            |
+| ✱ `export_crack_growth`                              | transport                | `{ caseId, format: 'csv'\|'json', content: 'a_N'\|'K_a'\|'residual', path }`                                                                                                                                                  | writes with `--save` only                                                                                                                                       |
+| ✱ `fea_crack_propagation` (V1)                       | transport                | `{ analysisId, crackId }`                                                                                                                                                                                                     | writes the ccx crack deck (TR-FRC-21), runs ccx, returns `KEQ`/`DADN` summary (review-only cross-check)                                                         |
 
 ## 5. Algorithms
 
@@ -162,10 +215,10 @@ differ by < 1 % over 0.1 ≤ a/b ≤ 0.6 (generator assertion). Reference: VC-FR
 
 ### 5.2 Newman-Raju surface crack (TR-FRC-11) — transcription to be confirmed (OQ-FRC-01)
 
-K = S √(πa/Q) F(a/c, a/t, c/b, φ), Q = 1 + 1.464 (a/c)^1.65 (a/c ≤ 1) [R5]; F = [M1 + M2 (a/t)² + M3 (a/t)⁴] g f_φ f_w with
+K = S √(πa/Q) F(a/c, a/t, c/b, φ), Q = 1 + 1.464 (a/c)^1.65 (a/c ≤ 1) [R5]; F = [M1 + M2 (a/t)² + M3 (a/t)⁴] g f*φ f_w with
 M1 = 1.13 − 0.09 a/c, M2 = −0.54 + 0.89/(0.2 + a/c), M3 = 0.5 − 1/(0.65 + a/c) + 14 (1 − a/c)^24,
-g = 1 + [0.1 + 0.35 (a/t)²](1 − sin φ)², f_φ = [(a/c)² cos²φ + sin²φ]^¼, f_w = [sec(πc/(2b) √(a/t))]^½. Q, M1 and the
-M2 denominator appear in search extracts of [R5] and FITNET; M3, g, f_φ, f_w are from the implementer's knowledge and
+g = 1 + [0.1 + 0.35 (a/t)²](1 − sin φ)², f*φ = [(a/c)² cos²φ + sin²φ]^¼, f*w = [sec(πc/(2b) √(a/t))]^½. Q, M1 and the
+M2 denominator appear in search extracts of [R5] and FITNET; M3, g, f*φ, f_w are from the implementer's knowledge and
 must be checked against TM-83200 before use as a gate (VC-FRC-04 is grade C). a/c > 1 branch: V1, same check.
 
 As built (ENG-5): `ksolutions` is `fracture/kSolutions.ts`. Both aspect branches are implemented. For a/c > 1: Q = 1 + 1.464 (c/a)^1.65, M1 = √(c/a)(1 + 0.04 c/a),
@@ -180,13 +233,13 @@ the two branches of F join at a/c = 1 to < 0.5 % for all φ and a/t; limits F(a/
 
 ### 5.3 Growth laws (TR-FRC-32)
 
-| Law | da/dN | Notes |
-| --- | ----- | ----- |
-| Paris | C ΔK^m | [R6]; CalculiX writes the same law as (da/dN)_ref (ΔK/ΔK_ref)^m [R9] |
-| Walker | C [ΔK / (1 − R)^(1−γ)]^m | convention stored; py-fatigue writes its intercept with a different exponent grouping (OQ-FRC-04) |
-| Forman | C ΔK^n / [(1 − R) K_c − ΔK] | infinite at K_max = K_c |
-| NASGRO | C [((1 − f)/(1 − R)) ΔK]^n (1 − ΔK_th/ΔK)^p / (1 − K_max/K_crit)^q | [R7]; f = Newman function, table or R; ΔK ≤ ΔK_th → 0; K_max ≥ K_crit → fracture |
-| Table | log-log interpolation in ΔK, linear in R between families | outside the table → `FRC_RATE_EXTRAPOLATED` |
+| Law    | da/dN                                                              | Notes                                                                                             |
+| ------ | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------- |
+| Paris  | C ΔK^m                                                             | [R6]; CalculiX writes the same law as (da/dN)\_ref (ΔK/ΔK_ref)^m [R9]                             |
+| Walker | C [ΔK / (1 − R)^(1−γ)]^m                                           | convention stored; py-fatigue writes its intercept with a different exponent grouping (OQ-FRC-04) |
+| Forman | C ΔK^n / [(1 − R) K_c − ΔK]                                        | infinite at K_max = K_c                                                                           |
+| NASGRO | C [((1 − f)/(1 − R)) ΔK]^n (1 − ΔK_th/ΔK)^p / (1 − K_max/K_crit)^q | [R7]; f = Newman function, table or R; ΔK ≤ ΔK_th → 0; K_max ≥ K_crit → fracture                  |
+| Table  | log-log interpolation in ΔK, linear in R between families          | outside the table → `FRC_RATE_EXTRAPOLATED`                                                       |
 
 Newman closure f (as commonly quoted with the NASGRO equation, grade C): A0 = (0.825 − 0.34α + 0.05α²)
 [cos(π S_max/(2σ0))]^(1/α), A1 = (0.415 − 0.071α) S_max/σ0, A3 = 2A0 + A1 − 1, A2 = 1 − A0 − A1 − A3;
@@ -218,11 +271,12 @@ Thermal strain (ENG-5c, extended by ENG-5 CTE): a thermo_static analysis whose t
 isotropic stiffness. The material may have an isotropic or an in-plane orthotropic CTE (`cte` / `thermalStrain` models of directions 1 and 2;
 direction 3 is required by the deck rules and unused in plane stress), constant or temperature dependent. With eps_th the in-plane thermal strain,
 the Hooke step uses the mechanical strain eps - eps_th, and the divergence of the integrand without q, sigma^aux_ij eps_th_ij,1 (equilibrium and the
-mechanical-strain symmetry of C cancel the rest; valid for ANY eigenstrain field with a constant isotropic C), gives the extra domain term
+mechanical-strain symmetry of C cancel the rest; valid for ANY eigenstrain field when C is constant over the domain and symmetric; isotropy of the stiffness is needed only because the Williams auxiliary fields are the isotropic ones), gives the extra domain term
 I += integral sigma^aux_ij eps_th_ij,1 q dA (Shih, Moran & Nakamura 1986, J with thermal strain; Walters, Paulino & Dodds 2005 for the
 interaction form).
 
 As built (ENG-5 CTE):
+
 - The temperature is taken at the nodes of the stored field (uniform / expression / table / thermal result) and interpolated to each Gauss point by the
   element shape functions, as the solver does; the strain is evaluated at the Gauss-point temperature (`fracture/thermalExpansion.ts`).
 - Table basis: the CTE is the SECANT CTE about the reference, alpha_s(T), eps_th = alpha_s(T) (T - T_ref) per material axis. The table is the same one the
@@ -234,9 +288,10 @@ As built (ENG-5 CTE):
   `set_material_orientation`; the orientation must lie in the model plane and agree across the mesh parts of the material), the Hooke strain and the
   term sigma^aux_ij (d eps_th_ij / dT) T,1 are evaluated in the crack frame.
 - Validity: the auxiliary fields are the isotropic Williams fields, exact for an isotropic C. An orthotropic CTE with an isotropic stiffness stays valid
-  (the derivation above only needs C isotropic). An orthotropic STIFFNESS (directional E / nu / G models, an `elastic_orthotropic` set) would need
+  (the identity above needs C constant and symmetric, not the CTE isotropic). An orthotropic STIFFNESS (directional E / nu / G models, an `elastic_orthotropic` set) would need
   anisotropic auxiliary fields and is refused (`FRC_THERMAL_IN_DOMAIN`, "orthotropic stiffness"; the constitutive-set case by `FEA_MATERIAL_ELASTIC_UNSUPPORTED`).
-- Refused `FRC_THERMAL_IN_DOMAIN`: orthotropic stiffness, an orthotropic CTE with a direction missing (TMC_CTE_ORTHO_INCOMPLETE), material directions out of the
+- E / nu that depend on temperature over the field range (the deck writes an `*ELASTIC` table) make C vary in the domain: the identity misses a dC/dx1 term, so K is refused `FRC_THERMAL_IN_DOMAIN` ("C is not constant in the domain"); E and nu are read at the property temperature only when they are constant over the range.
+- Refused `FRC_THERMAL_IN_DOMAIN`: E / nu depending on temperature, orthotropic stiffness (any material with a thermal strain), an orthotropic CTE with a direction missing (TMC_CTE_ORTHO_INCOMPLETE), material directions out of the
   plane, a rotated part without an orientation, parts of one material with different orientations, a CTE without a usable basis or outside its validity,
   a field that cannot be resolved. `data.thermal` = { alphaPerK, alpha2PerK (secant CTE along axes 1 / 2 at the field extreme farthest from T_ref),
   orthotropic, temperatureDependent, referenceK, minK, maxK }.
@@ -265,7 +320,7 @@ mesh (upper half, roller or symmetry edge, also rotated 90 degrees) gives the fu
 - Constant amplitude: closed form for Paris, β = 1: N = (a0^(1−m/2) − af^(1−m/2)) / (C (m/2 − 1)(Δσ√π)^m) (m ≠ 2;
   m = 2: N = ln(af/a0)/(C π Δσ²)). Reference 776 634.44 cycles (VC-FRC-05).
 - General: adaptive RK4 in u = ln a, dN/du = a / (da/dN); step limited by Δa/a ≤ `maxDaOverA`; cycle-by-cycle summation
-  for spectra (a_{n+1} = a_n + da/dN(ΔK_n, R_n)); K_max checked every cycle against K_c and σ_net against Fty.
+  for spectra (a\_{n+1} = a_n + da/dN(ΔK_n, R_n)); K_max checked every cycle against K_c and σ_net against Fty.
 - Spectra: PHY-07 `sequence: cycle_by_cycle` uses the reversal sequence (pairs of consecutive reversals as half
   cycles); `rainflow_blocks` uses rainflow cycles per block and applies them in the counted order (no retardation).
 - Runout cap 1e8 cycles → `FRC_RUNOUT`.
@@ -301,22 +356,22 @@ in cycles and in the history unit; unset factor → `FRC_SCATTER_FACTOR_UNSET`; 
 
 ### 5.8 Numerical tolerances
 
-| Item | Value |
-| ---- | ----- |
-| Root finding (critical size) | bisection to 1e-12 m |
-| RK4 in ln a | ≤ 0.1 % vs closed form (VC-FRC-05) |
-| Cycle-by-cycle | exact summation in double |
-| Interaction integral ring spread | ≤ 5 % |
+| Item                             | Value                              |
+| -------------------------------- | ---------------------------------- |
+| Root finding (critical size)     | bisection to 1e-12 m               |
+| RK4 in ln a                      | ≤ 0.1 % vs closed form (VC-FRC-05) |
+| Cycle-by-cycle                   | exact summation in double          |
+| Interaction integral ring spread | ≤ 5 %                              |
 
 ## 6. Interop & persistence
 
-| Format | Direction | Notes |
-| ------ | --------- | ----- |
-| a-N / K-a / residual CSV, JSON | out | ✱ `export_crack_growth` |
-| CalculiX crack deck (V1) | out / in | `*CRACK PROPAGATION`, `*USER MATERIAL, CONSTANTS=8`, S3 crack triangulation; `KEQ`, `DADN` read back from FRD [R9] |
-| NASGRO / AFGROW | none | no file-format claims; tabular export only |
-| Licensed models | in | 08 private libraries |
-| Document | persist | `durability.cracks`, `durability.crackGrowthCases`, dispositions with `dtInputHash` |
+| Format                         | Direction | Notes                                                                                                              |
+| ------------------------------ | --------- | ------------------------------------------------------------------------------------------------------------------ |
+| a-N / K-a / residual CSV, JSON | out       | ✱ `export_crack_growth`                                                                                            |
+| CalculiX crack deck (V1)       | out / in  | `*CRACK PROPAGATION`, `*USER MATERIAL, CONSTANTS=8`, S3 crack triangulation; `KEQ`, `DADN` read back from FRD [R9] |
+| NASGRO / AFGROW                | none      | no file-format claims; tabular export only                                                                         |
+| Licensed models                | in        | 08 private libraries                                                                                               |
+| Document                       | persist   | `durability.cracks`, `durability.crackGrowthCases`, dispositions with `dtInputHash`                                |
 
 ## 7. CLI / MCP / UI surfaces
 
@@ -325,28 +380,28 @@ end with `check_damage_tolerance`). MCP: toolset `durability`, prompt `damage_to
 
 ### 7.1 Stable error and check codes (AF-11)
 
-| Code | Severity | When | Ids / path | Remediation |
-| ---- | -------- | ---- | ---------- | ----------- |
-| `FRC_CRACK_INVALID` | error | non-positive dims, a ≥ t, a ≥ W/2 | crack id, param path | correct the geometry |
-| `FRC_CRACK_IN_USE` | error | deleting a crack used by a case | crack, case ids | delete the case first |
-| `FRC_K_SOLUTION_OUT_OF_RANGE` | error | ratio outside the solution's validity | crack id, ratio, limits | use FE K (V1) or another geometry |
-| `FRC_K_SOLUTION_UNCONFIRMED` | warning | Newman-Raju before OQ-FRC-01 closes | crack id | treat as indicative |
-| `FRC_MODEL_MISSING` | error | no growth / toughness model | record id | add a model (PHY-02) |
-| `FRC_MODEL_UNAVAILABLE` | error | private model unresolved / redacted | library id | register the library locally |
-| `FRC_DATA_UNVERIFIED` | warning (not suppressible) | typical / unstated data, unconfirmed profile | model ids | use verified data |
-| `FRC_RATE_EXTRAPOLATED` | warning | ΔK or R outside model data | case id, ΔK | extend data or accept as indicative |
-| `FRC_UNITS_MISMATCH` | error | model units incompatible with case | param path | fix units |
-| `FRC_INITIAL_CRITICAL` | fail | K_max ≥ K_c at a_initial | case id | smaller flaw or redesign |
-| `FRC_RUNOUT` | info | no stop within 1e8 cycles | case id | — |
-| `FRC_SCATTER_FACTOR_UNSET` | error | threshold / interval factor missing | case id | `set_damage_tolerance_factors` with a source |
-| `FRC_DETECTABLE_SIZE_UNSET` | error | interval requested without a_detectable | case id | give the NDE detectable size with source |
-| `FRC_FACTOR_INVALID` | error | factor < 1 or no source | param path | correct |
-| `FRC_NO_CRACK_SEAM` | error | FE K without a seamed mesh | analysis id | add `crackSeams`, re-mesh |
-| `FRC_CONTOUR_SPREAD` | error | ring spread > 5 % | crack id, spread | refine the tip mesh |
-| `FRC_RESULTS_MISSING` / `FRC_RESULTS_STALE` | error | 05 results absent / inputs changed | ids | re-solve / re-run |
-| `FRC_MARGINAL_BAND_UNSET` | warning | no band | case id | owner / company rule |
-| `FRC_DISPOSITION_PENDING` | warning | interval / threshold not accepted | case id | reviewer acceptance |
-| `FRC_HUMAN_GATE` | error | agent or no valid signature on acceptance | case id | qualified reviewer in the desktop app |
+| Code                                        | Severity                   | When                                         | Ids / path              | Remediation                                  |
+| ------------------------------------------- | -------------------------- | -------------------------------------------- | ----------------------- | -------------------------------------------- |
+| `FRC_CRACK_INVALID`                         | error                      | non-positive dims, a ≥ t, a ≥ W/2            | crack id, param path    | correct the geometry                         |
+| `FRC_CRACK_IN_USE`                          | error                      | deleting a crack used by a case              | crack, case ids         | delete the case first                        |
+| `FRC_K_SOLUTION_OUT_OF_RANGE`               | error                      | ratio outside the solution's validity        | crack id, ratio, limits | use FE K (V1) or another geometry            |
+| `FRC_K_SOLUTION_UNCONFIRMED`                | warning                    | Newman-Raju before OQ-FRC-01 closes          | crack id                | treat as indicative                          |
+| `FRC_MODEL_MISSING`                         | error                      | no growth / toughness model                  | record id               | add a model (PHY-02)                         |
+| `FRC_MODEL_UNAVAILABLE`                     | error                      | private model unresolved / redacted          | library id              | register the library locally                 |
+| `FRC_DATA_UNVERIFIED`                       | warning (not suppressible) | typical / unstated data, unconfirmed profile | model ids               | use verified data                            |
+| `FRC_RATE_EXTRAPOLATED`                     | warning                    | ΔK or R outside model data                   | case id, ΔK             | extend data or accept as indicative          |
+| `FRC_UNITS_MISMATCH`                        | error                      | model units incompatible with case           | param path              | fix units                                    |
+| `FRC_INITIAL_CRITICAL`                      | fail                       | K_max ≥ K_c at a_initial                     | case id                 | smaller flaw or redesign                     |
+| `FRC_RUNOUT`                                | info                       | no stop within 1e8 cycles                    | case id                 | —                                            |
+| `FRC_SCATTER_FACTOR_UNSET`                  | error                      | threshold / interval factor missing          | case id                 | `set_damage_tolerance_factors` with a source |
+| `FRC_DETECTABLE_SIZE_UNSET`                 | error                      | interval requested without a_detectable      | case id                 | give the NDE detectable size with source     |
+| `FRC_FACTOR_INVALID`                        | error                      | factor < 1 or no source                      | param path              | correct                                      |
+| `FRC_NO_CRACK_SEAM`                         | error                      | FE K without a seamed mesh                   | analysis id             | add `crackSeams`, re-mesh                    |
+| `FRC_CONTOUR_SPREAD`                        | error                      | ring spread > 5 %                            | crack id, spread        | refine the tip mesh                          |
+| `FRC_RESULTS_MISSING` / `FRC_RESULTS_STALE` | error                      | 05 results absent / inputs changed           | ids                     | re-solve / re-run                            |
+| `FRC_MARGINAL_BAND_UNSET`                   | warning                    | no band                                      | case id                 | owner / company rule                         |
+| `FRC_DISPOSITION_PENDING`                   | warning                    | interval / threshold not accepted            | case id                 | reviewer acceptance                          |
+| `FRC_HUMAN_GATE`                            | error                      | agent or no valid signature on acceptance    | case id                 | qualified reviewer in the desktop app        |
 
 ### 7.2 Agent-first compliance
 
@@ -358,31 +413,31 @@ transport progress), AF-42 (`--dry-run`).
 
 ## 8. Performance & robustness budgets
 
-| Budget | Target |
-| ------ | ------ |
-| Constant-amplitude growth | ≤ 50 ms (adaptive) |
-| Cycle-by-cycle spectrum growth, 1e6 cycles | ≤ 2 s in TS |
-| Interaction integral, 4 rings, 2D | ≤ 0.5 s per tip |
-| Output | curves down-sampled to `samples` points (AF-12) |
+| Budget                                     | Target                                          |
+| ------------------------------------------ | ----------------------------------------------- |
+| Constant-amplitude growth                  | ≤ 50 ms (adaptive)                              |
+| Cycle-by-cycle spectrum growth, 1e6 cycles | ≤ 2 s in TS                                     |
+| Interaction integral, 4 rings, 2D          | ≤ 0.5 s per tip                                 |
+| Output                                     | curves down-sampled to `samples` points (AF-12) |
 
 ## 9. Test strategy
 
-| Layer | Tests | VC |
-| ----- | ----- | -- |
+| Layer                                  | Tests                                                                                                                                                             | VC            |
+| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
 | Unit (`tests/unit/physics/fracture/*`) | K library, validity, laws, closure, integration vs closed form, residual strength, interval, CalculiX constant mapping; every command happy + failure + `is pure` | 01, 02, 04–16 |
-| Integration (05 + ccx, V1) | NAFEMS 2.1 interaction integral; centre-crack plate vs secant | 03, 17 |
-| Golden | `validation/plans/*` once commands exist | 05, 10 |
-| Agent-first | codes, factors, gate, unverified, stale | 20 |
+| Integration (05 + ccx, V1)             | NAFEMS 2.1 interaction integral; centre-crack plate vs secant                                                                                                     | 03, 17        |
+| Golden                                 | `validation/plans/*` once commands exist                                                                                                                          | 05, 10        |
+| Agent-first                            | codes, factors, gate, unverified, stale                                                                                                                           | 20            |
 
 ## 10. Delivery plan
 
-| M | Content | Depends on | Effort |
-| - | ------- | ---------- | ------ |
-| M1 | durability additions, cracks, through-crack K, `stress_intensity`, laws, `crack_growth_rate`, constant-amplitude integration, VC-01, 02, 05–09 | PHY-07 M1, PHY-02 variants §3.1 | 2 w |
-| M2 | spectrum integration (PHY-07 histories), residual strength, intervals, factors, gate, `check_damage_tolerance`, export, VC-10…14, 20 | M1, 09 signatures | 2 w |
-| M3 | Newman-Raju (after OQ-FRC-01), corner / hole cracks (V1 prep), CalculiX constant mapping (VC-15, 16) | M2 | 1.5 w |
-| M4 (V1) | crack seam in 05 meshing, plane strain idealization, interaction integral 2D, VC-03, 17 | aerospace 05 M3 | 3 w |
-| M5 (V1) | 3D front interaction integral, ccx `*CRACK PROPAGATION` cross-check transport, retardation options | M4 | 3 w |
+| M       | Content                                                                                                                                        | Depends on                      | Effort |
+| ------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- | ------ |
+| M1      | durability additions, cracks, through-crack K, `stress_intensity`, laws, `crack_growth_rate`, constant-amplitude integration, VC-01, 02, 05–09 | PHY-07 M1, PHY-02 variants §3.1 | 2 w    |
+| M2      | spectrum integration (PHY-07 histories), residual strength, intervals, factors, gate, `check_damage_tolerance`, export, VC-10…14, 20           | M1, 09 signatures               | 2 w    |
+| M3      | Newman-Raju (after OQ-FRC-01), corner / hole cracks (V1 prep), CalculiX constant mapping (VC-15, 16)                                           | M2                              | 1.5 w  |
+| M4 (V1) | crack seam in 05 meshing, plane strain idealization, interaction integral 2D, VC-03, 17                                                        | aerospace 05 M3                 | 3 w    |
+| M5 (V1) | 3D front interaction integral, ccx `*CRACK PROPAGATION` cross-check transport, retardation options                                             | M4                              | 3 w    |
 
 ## 11. Open questions / decisions needed
 

@@ -26,6 +26,16 @@ describe('compute_k_from_fe: temperature-dependent CTE', () => {
   });
 });
 
+describe('compute_k_from_fe: cooling below the reference', () => {
+  it('reports the CTE from the cold end of the field and keeps K = 0 for a free contraction', () => {
+    const result = compute({ thermal: 'cooled', cteVariable: true, freeExpansion: true, mechanical: false });
+    expect(code(result)).toBeUndefined();
+    expect(Math.abs(KI(result)) / K_REF).toBeLessThan(1e-6);
+    expect(data(result)['thermal']).toMatchObject({ temperatureDependent: true, minK: 278.15, maxK: 278.15 });
+    expect((data(result)['thermal'] as { alphaPerK: number }).alphaPerK).toBeCloseTo(10.25e-6, 12);
+  });
+});
+
 describe('compute_k_from_fe: orthotropic in-plane CTE, isotropic stiffness', () => {
   const options: FeKOptions = { thermal: 'uniform', alphas: ALPHAS, freeExpansion: true, mechanical: false };
 
@@ -74,6 +84,54 @@ describe('compute_k_from_fe: orthotropic in-plane CTE, isotropic stiffness', () 
 });
 
 describe('compute_k_from_fe: thermal refusals', () => {
+  it('refuses E / nu that depend on temperature over the field range (C not constant in the domain)', () => {
+    const result = compute({ thermal: 'uniform', tabulatedE: true, freeExpansion: true, mechanical: false });
+    expect(code(result)).toBe('FRC_THERMAL_IN_DOMAIN');
+    expect(result.summary).toContain('depend on temperature over the field range: C is not constant in the domain');
+    expect(code(compute({ thermal: 'reference', tabulatedE: true }))).toBeUndefined();
+  });
+
+  it('refuses parts of one material with different material directions', () => {
+    const fixture = feK({ thermal: 'uniform', alphas: ALPHAS });
+    const entityId = Object.keys(fixture.doc.entities)[0] ?? '';
+    const box = fixture.doc.entities[entityId];
+    const analysis = fixture.doc.analysis?.cases[fixture.analysisId];
+    if (box === undefined || analysis?.thermomech === undefined) throw new Error('fixture');
+    const doc = { ...fixture.doc, entities: { ...fixture.doc.entities, ghost: { ...box, id: 'ghost' } } };
+    const orientations = { [entityId]: { axis1: [1, 0, 0], axis2: [0, 1, 0] }, ghost: { axis1: [0, 1, 0], axis2: [-1, 0, 0] } } as never;
+    const edited = { ...analysis, thermomech: { ...analysis.thermomech, orientations } };
+    const mesh = {
+      unitSystem: 'N-mm-t-s',
+      nodes: [[1, 0, 0, 0]],
+      blocks: [
+        { type: 'CPS8', entityId, elements: [] },
+        { type: 'CPS8', entityId: 'ghost', elements: [] },
+      ],
+    } as unknown as FeMeshArtifact;
+    const result = thermalStrainOf(doc, edited, mesh, 'steel', null);
+    expect(result).toMatchObject({ code: 'FRC_THERMAL_IN_DOMAIN' });
+    expect(JSON.stringify(result)).toContain('different material directions');
+  });
+
+  it('refuses a non-finite CTE table', () => {
+    const fixture = feK({ thermal: 'uniform', cteVariable: true });
+    const material = fixture.doc.materials['steel'];
+    const analysis = fixture.doc.analysis?.cases[fixture.analysisId];
+    if (material === undefined || analysis === undefined) throw new Error('fixture');
+    const models = (material.propertyModels ?? []).map((model) =>
+      model.property === 'cte' ? ({ ...model, form: { kind: 'constant', value: Number.NaN } } as never) : model,
+    );
+    const doc = { ...fixture.doc, materials: { ...fixture.doc.materials, steel: { ...material, propertyModels: models } } };
+    const mesh = { unitSystem: 'N-mm-t-s', nodes: [[1, 0, 0, 0]], blocks: [] } as unknown as FeMeshArtifact;
+    expect(thermalStrainOf(doc, analysis, mesh, 'steel', null)).toMatchObject({ code: 'FRC_THERMAL_IN_DOMAIN' });
+  });
+
+  it('refuses a directional E on a material with an isotropic CTE too', () => {
+    const result = compute({ thermal: 'uniform', directionalStiffness: true, freeExpansion: true });
+    expect(code(result)).toBe('FRC_THERMAL_IN_DOMAIN');
+    expect(result.summary).toContain('orthotropic stiffness');
+  });
+
   it('refuses an orthotropic stiffness by name', () => {
     const result = compute({ thermal: 'uniform', alphas: ALPHAS, directionalStiffness: true, freeExpansion: true });
     expect(code(result)).toBe('FRC_THERMAL_IN_DOMAIN');

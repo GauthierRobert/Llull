@@ -3,6 +3,7 @@
 import type { AnalysisCase, FeArtifactPort, FeMeshArtifact } from '@core/model/analysis';
 import { isCteRefusal } from '@core/model/materialCte';
 import type { CadDocument } from '@core/model/types';
+import { elasticTable } from '../decks/elastic';
 import { item, type Item } from '../fatigue/items';
 import type { Refusal } from './codes';
 import { providerFor, secantExpansion } from '../thermomech/cte';
@@ -52,7 +53,7 @@ function axisAngleOf(doc: CadDocument, analysis: AnalysisCase, mesh: FeMeshArtif
     const given = Object.hasOwn(setup?.orientations ?? {}, id) ? setup?.orientations?.[id] : undefined;
     if (given === undefined) {
       if ((doc.entities[id]?.rotation ?? []).some((angle) => angle !== 0))
-        return `part '${id}' is rotated and has an orthotropic CTE: give its material directions with set_material_orientation`;
+        return `part '${id}' is rotated and has an orthotropic CTE (TMC_ORIENTATION_REQUIRED): give its material directions with set_material_orientation`;
       angles.push(0);
       continue;
     }
@@ -68,6 +69,13 @@ function axisAngleOf(doc: CadDocument, analysis: AnalysisCase, mesh: FeMeshArtif
   return first;
 }
 
+interface SeriesFound {
+  readonly axes: readonly [AlphaSeries, AlphaSeries];
+  readonly angle: number;
+  readonly unverified: readonly string[];
+  readonly orthotropic: boolean;
+}
+
 /** CTE series of the domain material along material axes 1 and 2 (the same one for an isotropic CTE), or a refusal. */
 function seriesOf(
   doc: CadDocument,
@@ -75,7 +83,7 @@ function seriesOf(
   mesh: FeMeshArtifact,
   group: string,
   limits: { readonly referenceK: number; readonly minK: number; readonly maxK: number },
-): { axes: readonly [AlphaSeries, AlphaSeries]; angle: number; unverified: readonly string[]; orthotropic: boolean } | Refusal {
+): SeriesFound | Refusal {
   const setup = analysis.thermomech;
   if (setup === undefined) return refusal('the analysis has no thermo-mechanical set-up');
   const scale = setup.temperatureScale;
@@ -83,16 +91,29 @@ function seriesOf(
     kelvin: rows.length === 1 ? [] : rows.map((row) => kelvinOf(row[3] ?? Number.NaN, scale)),
     alpha: rows.map((row) => row[index] ?? Number.NaN),
   });
+  if (hasDirectionalStiffness(doc, group))
+    return refusal(
+      `material '${group}' has an orthotropic stiffness (directional E / nu / G): the Williams auxiliary fields are isotropic`,
+    );
+  const checked = (found: SeriesFound): SeriesFound | Refusal => {
+    const bad = found.axes.some(
+      (series) =>
+        series.alpha.some((value) => !Number.isFinite(value)) ||
+        series.kelvin.some((value, i) => !Number.isFinite(value) || (i > 0 && value <= (series.kelvin[i - 1] ?? Number.NaN))),
+    );
+    return bad ? refusal(`the CTE table of '${group}' is not finite and ascending in temperature`) : found;
+  };
   if (isOrthotropicCte(doc.materials[group])) {
-    if (hasDirectionalStiffness(doc, group))
-      return refusal(
-        `material '${group}' has an orthotropic stiffness (directional E / nu / G): the Williams auxiliary fields are isotropic`,
-      );
     const angle = axisAngleOf(doc, analysis, mesh, group);
     if (typeof angle === 'string') return refusal(angle);
     const table = orthotropicExpansion(doc, setup, group, limits.minK, limits.maxK);
     if ('code' in table) return refusal(`the orthotropic CTE of '${group}' is unusable (${table.code}: ${table.reason})`);
-    return { axes: [toSeries(table.rows, 0), toSeries(table.rows, 1)], angle, unverified: table.unverifiedReasons, orthotropic: true };
+    return checked({
+      axes: [toSeries(table.rows, 0), toSeries(table.rows, 1)],
+      angle,
+      unverified: table.unverifiedReasons,
+      orthotropic: true,
+    });
   }
   const provider = providerFor(doc, setup, group, 'material');
   if (isCteRefusal(provider)) return refusal(`the CTE of '${group}' is unusable (${provider.code}: ${provider.reason})`);
@@ -102,13 +123,14 @@ function seriesOf(
     kelvin: table.rows.length === 1 ? [] : table.rows.map((row) => kelvinOf(row[1] ?? Number.NaN, scale)),
     alpha: table.rows.map((row) => row[0]),
   };
-  return { axes: [series, series], angle: 0, unverified: table.unverifiedReasons, orthotropic: false };
+  return checked({ axes: [series, series], angle: 0, unverified: table.unverifiedReasons, orthotropic: false });
 }
 
 /**
  * Temperatures at the mesh nodes and the secant CTE of the domain material, or null when nothing strains it (no thermo-mechanical set-up, no CTE, uniform field at the reference).
  * @invariant plane stress, isotropic stiffness: eps_th = alpha_s,i (T) (T - T_ref) along material axes i = 1, 2 (secant tables exactly as written to the solver deck, linear between rows, evaluated at the Gauss point temperature); isotropic CTE = both axes equal; axis 1 is the document X axis unless the part has a material orientation; nodal temperatures interpolated by the element shape functions, as the solver does
- * @failure orthotropic stiffness, a CTE without a usable basis or outside its validity, an incomplete or out-of-plane orthotropic CTE, parts of one material with different orientations, or a field that cannot be resolved at the mesh nodes -> FRC_THERMAL_IN_DOMAIN
+ * @invariant the orientation check covers every mesh part of the material, not only those inside the rings; E / nu must be constant over the field range (the domain identity needs C constant)
+ * @failure E / nu depending on temperature over the field range, a directional E / nu / G model (orthotropic stiffness), a CTE without a usable basis or outside its validity or with a non-finite / non-ascending table, an incomplete or out-of-plane orthotropic CTE, a rotated part with an orthotropic CTE and no set_material_orientation (TMC_ORIENTATION_REQUIRED), mesh parts of one material with different orientations, or a field that cannot be resolved at the mesh nodes -> FRC_THERMAL_IN_DOMAIN
  */
 export function thermalStrainOf(
   doc: CadDocument,
@@ -127,12 +149,19 @@ export function thermalStrainOf(
   const tolerance = TEMPERATURE_TOLERANCE * Math.max(1, Math.abs(reference));
   if (Math.abs(field.max - reference) <= tolerance && Math.abs(field.min - reference) <= tolerance) return null;
   const [referenceK, minK, maxK] = [kelvinOf(reference, scale), kelvinOf(field.min, scale), kelvinOf(field.max, scale)];
+  const material = doc.materials[group];
+  const stiffness = material === undefined ? null : elasticTable(material, group, referenceK, minK, maxK);
+  if (stiffness !== null && 'code' in stiffness)
+    return refusal(`the elastic constants of '${group}' are unusable over the field range (${stiffness.code}: ${stiffness.message})`);
+  if (stiffness !== null && stiffness.rows.length > 1)
+    return refusal(`E / nu of ${group} depend on temperature over the field range: C is not constant in the domain`);
   const found = seriesOf(doc, analysis, mesh, group, { referenceK, minK, maxK });
   if ('code' in found) return found;
   const temperature = new Map<number, number>();
   mesh.nodes.forEach(([id], index) => temperature.set(id, kelvinOf(field.values[index] ?? reference, scale)));
   const [series1, series2] = found.axes;
-  const fromMax = Math.abs(maxK - referenceK) >= Math.abs(minK - referenceK);
+  const farthest = Math.abs(maxK - referenceK) >= Math.abs(minK - referenceK) ? maxK : minK;
+  const fromMax = farthest > referenceK;
   const at = (series: AlphaSeries): number => series.alpha[fromMax ? series.alpha.length - 1 : 0] ?? Number.NaN;
   const items =
     found.unverified.length === 0

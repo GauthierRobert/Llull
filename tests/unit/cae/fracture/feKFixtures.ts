@@ -41,7 +41,7 @@ export interface FeKOptions {
   /** Give the first support a node set with one node at this distance from the tip. */
   readonly supportRadius?: number;
   /** Make the analysis thermo_static with this temperature field (absent = a static analysis). */
-  readonly thermal?: 'uniform' | 'reference' | 'expression' | 'unset';
+  readonly thermal?: 'uniform' | 'cooled' | 'reference' | 'expression' | 'unset';
   /** thermal only: the steel has no CTE model. */
   readonly noCte?: boolean;
   /** thermal only: three directional (orthotropic) CTE models instead of one isotropic. */
@@ -50,6 +50,8 @@ export interface FeKOptions {
   readonly alphas?: readonly [number, number, number];
   /** thermal only: material direction 1 at this angle (degrees) from +x, through set_material_orientation (default: document axes). */
   readonly materialAngleDeg?: number;
+  /** thermal only: E of the default constitutive set falls from 200 to 180 GPa over 200..600 K (a tabulated *ELASTIC in the deck). */
+  readonly tabulatedE?: boolean;
   /** thermal only: leave an elastic property model on direction 1 (an orthotropic stiffness). */
   readonly directionalStiffness?: boolean;
   /** Analysis type (default static); nonlinear_static states nlgeom false (or true with `nlgeom`). */
@@ -121,8 +123,8 @@ export function feK(options: FeKOptions = {}): FeK {
     doc = execute(doc, 'set_temperature_field', {
       analysisId: bar.analysisId,
       source:
-        options.thermal === 'uniform' || options.thermal === 'reference'
-          ? { kind: 'uniform', value: { value: options.thermal === 'uniform' ? 120 : 20, unit: 'degC' } }
+        options.thermal === 'uniform' || options.thermal === 'reference' || options.thermal === 'cooled'
+          ? { kind: 'uniform', value: { value: { uniform: 120, cooled: 5, reference: 20 }[options.thermal], unit: 'degC' } }
           : { kind: 'expression', expression: '20 + 100 * x', coordinatesUnit: 'mm', temperatureUnit: 'degC' },
       ...(options.noCteBasis === true
         ? {}
@@ -235,13 +237,15 @@ const ALPHA = 12e-6;
 /** In-plane thermal strain tensor [A11, A22, A12] per kelvin of the fixture CTE (material direction 1 at `materialAngleDeg`). */
 function expansionTensor(options: FeKOptions): readonly [number, number, number] {
   const [a1, a2] = options.alphas ?? [ALPHA, ALPHA, ALPHA];
-  const factor = options.cteVariable === true && options.thermal === 'uniform' ? VARIABLE_UNIFORM_FACTOR : 1;
+  const factor = options.cteVariable === true ? (options.thermal === 'cooled' ? COOLED_FACTOR : VARIABLE_UNIFORM_FACTOR) : 1;
   const psi = ((options.materialAngleDeg ?? 0) * Math.PI) / 180;
   const [c2, s2, cs] = [Math.cos(psi) ** 2, Math.sin(psi) ** 2, Math.sin(psi) * Math.cos(psi)];
   return [factor * (a1 * c2 + a2 * s2), factor * (a1 * s2 + a2 * c2), factor * (a1 - a2) * cs];
 }
 /** Secant (about 20 degC, instantaneous basis) of the rising CTE at 120 degC over the constant 12e-6: 11.4e-6 / 12e-6. */
 const VARIABLE_UNIFORM_FACTOR = 11.4e-6 / ALPHA;
+/** Same at 5 degC (a cooling of 15 K): 10.25e-6 / 12e-6. */
+const COOLED_FACTOR = 10.25e-6 / ALPHA;
 /** Dof normal to the (axis-aligned) crack line of the grid: uy when the line is the x axis, else ux. */
 const normalDof = (options: FeKOptions): 'ux' | 'uy' => (Math.abs(Math.sin(options.grid?.angle ?? 0)) < 0.5 ? 'uy' : 'ux');
 const otherDof = (options: FeKOptions): 'ux' | 'uy' => (normalDof(options) === 'uy' ? 'ux' : 'uy');
@@ -249,6 +253,7 @@ const otherDof = (options: FeKOptions): 'ux' | 'uy' => (normalDof(options) === '
 function freeExpansion(options: FeKOptions, x: number, y: number): readonly [number, number] {
   const [a11, a22, a12] = expansionTensor(options);
   if (options.thermal === 'uniform') return [100 * (a11 * x + a12 * y), 100 * (a12 * x + a22 * y)];
+  if (options.thermal === 'cooled') return [-15 * (a11 * x + a12 * y), -15 * (a12 * x + a22 * y)];
   if (options.thermal === 'expression') return [100 * ((a11 * x * x) / 2 - (a22 * y * y) / 2), 100 * (a22 * x * y + a12 * x * x)];
   return [0, 0];
 }
@@ -297,6 +302,41 @@ function withMaterialLaws(doc: CadDocument, options: FeKOptions): CadDocument {
       material: 'steel',
       model: { id: 'E1', property: 'E', unit: 'GPa', form: { kind: 'constant', value: 200 }, direction: '1', ...sourced },
     }).document;
+  if (options.tabulatedE === true && options.thermal !== undefined) {
+    next = execute(next, 'define_property_model', {
+      material: 'steel',
+      model: {
+        id: 'Etab',
+        property: 'E',
+        unit: 'GPa',
+        form: {
+          kind: 'table1d',
+          variable: 'T',
+          interpolation: 'linear',
+          points: [
+            [200, 200],
+            [600, 180],
+          ],
+        },
+        ...sourced,
+        variables: [{ variable: 'T', unit: 'K' }],
+        validity: [{ variable: 'T', unit: 'K', data: [200, 600] }],
+      },
+    }).document;
+    next = execute(next, 'add_material_model', {
+      material: 'steel',
+      id: 'elasticT',
+      model: { kind: 'elastic_isotropic', E: { propertyModelId: 'Etab' }, nu: { value: 0.3, unit: '1' } },
+      validity: [{ variable: 'T', unit: 'K', data: [200, 600] }],
+      basis: 'A',
+      source: SOURCE,
+    }).document;
+    next = execute(next, 'define_constitutive_set', {
+      material: 'steel',
+      set: { id: 'tab', elastic: 'elasticT' },
+      makeDefault: true,
+    }).document;
+  }
   if (options.plastic === true) {
     const validity = [{ variable: 'T', unit: 'K', data: [293, 293] }];
     const add = (id: string, model: Record<string, unknown>, extra: unknown[] = []): void => {
