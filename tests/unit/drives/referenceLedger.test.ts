@@ -98,7 +98,7 @@ describe('ledger of the reference engine', () => {
     const exit = v[v.length - 1] ?? Number.NaN;
     const lost = 0.5 * 0.01 * (1 - exit * exit);
     expect(joules(reference, 'stop:j_s', 'stop')).toBeCloseTo(lost, 6);
-    expect(Math.abs(-exit / 0.57174 - 1)).toBeLessThan(0.03);
+    expect(Math.abs(-exit / 0.57174 - 1)).toBeLessThan(1e-5);
     expect(dataOf(reference).ledger.closureRelative).toBeLessThan(1e-5);
   }, 120_000);
 

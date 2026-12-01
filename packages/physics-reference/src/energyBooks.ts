@@ -54,7 +54,7 @@ export function createEnergyBooks(env: Environment): EnergyBooks {
   ];
   const frictionEntry = env.frictions.map((axis) => (axis.dynamicIndex < 0 ? -1 : index(`friction:${axis.joint}`)));
   const lossEntry = env.losses.map((_, k) => index(elementAt(lossy, k)));
-  const stopEntry = env.stops.map((stop) => (stop.book === undefined ? -1 : index(stop.book.entry)));
+  const stopEntry = env.stops.map((stop) => index(stop.book.entry));
   const dynamicLevel = new Float64Array(env.frictions.length);
   const lossLevel = new Float64Array(env.losses.length);
   const size = HEAT_OFFSET + entries.length;
@@ -95,7 +95,7 @@ export function createEnergyBooks(env: Environment): EnergyBooks {
       const values = entries.map((_, k) => at(acc, HEAT_OFFSET + k));
       env.stops.forEach((stop, i) => {
         const target = stopEntry[i] ?? -1;
-        if (target < 0 || stop.book === undefined) return;
+        if (target < 0) return;
         const depth = Math.max(0, dot(stop.row, q) - stop.limit);
         values[target] = at(values, target) - 0.5 * stop.book.stiffness * depth * depth;
       });

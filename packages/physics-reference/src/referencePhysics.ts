@@ -307,9 +307,10 @@ function* runReference(
             ? loss.ratio * (contact?.lambda[loopRows + loss.row] ?? 0)
             : -loss.stops.reduce((sum, i) => sum + (contact?.stopForce[i] ?? 0) * at(elementAt(env.stops, i).row, loss.coordinate), 0);
         const level = transmissionLossLevel(loss.efficiency, torque, at(qd, axis.coordinate), appliedAt(t0, state, axis.coordinate));
-        if (books !== null) books.lossLevel[k] = Number.isFinite(level) ? level : 0;
+        if (books !== null) books.lossLevel[k] = level;
         lost += level;
       }
+      if (books !== null && !Number.isFinite(lost)) for (const k of axis.losses) books.lossLevel[k] = 0;
       frictionLevels[i] = axis.base + (Number.isFinite(extra) ? Math.max(0, extra) : 0) + (Number.isFinite(lost) ? lost : 0);
     });
   };

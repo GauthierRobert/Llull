@@ -47,7 +47,7 @@ export interface Stop {
   /** Stiffness N·m/rad or N/m and damping of an end stop whose inertia is measured at every step (`inertiaMode: 'per_step'`); `stiffness` / `damping` hold the start-pose values. */
   readonly perStep?: { readonly stiffness: number; readonly damping: number; readonly inertia: number };
   /** Energy book (`energyBooks.ts`): the heat entry of the stop ('stop:<joint>' or 'backlash:<transmission>') and its spring stiffness in force units (N·m/rad or N/m). */
-  readonly book?: { readonly entry: string; readonly stiffness: number };
+  readonly book: { readonly entry: string; readonly stiffness: number };
 }
 
 export interface FrictionAxis {

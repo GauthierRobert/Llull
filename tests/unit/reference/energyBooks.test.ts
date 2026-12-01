@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { SimulationModel, SimulationOptions, SimulationTrace } from '@core/dynamics/physicsEngine';
 import { createReferencePhysics } from '@physics-reference/referencePhysics';
 import { gearedPair, levelledSlider, slider, stopExit, stopPhysics } from './contactFixtures';
-import { pendulum } from './modelFixtures';
+import { body, model, pendulum } from './modelFixtures';
 
 const engine = createReferencePhysics();
 const last = (values: readonly number[] | undefined): number => values?.[values.length - 1] ?? Number.NaN;
@@ -40,6 +40,17 @@ describe('applied work', () => {
     expect(on.jointVelocity).toEqual(off.jointVelocity);
   });
 
+  it('is bit-identical with the books on or off for a state-dependent friction level and for a tumbling free body', () => {
+    const levelled = levelledSlider(0, () => 0.1, 2);
+    const free = model([body('free', { joint: null, initialTwist: { linear: [1, 0.5, 0], angular: [0.3, 2, 0.7] } })]);
+    for (const m of [levelled, free]) {
+      const [on, off] = [run(m, { duration: 0.3 }), run(m, { duration: 0.3, energy: false })];
+      expect(on.jointPosition).toEqual(off.jointPosition);
+      expect(on.bodyPosition).toEqual(off.bodyPosition);
+      expect(on.bodyOrientation).toEqual(off.bodyOrientation);
+    }
+  });
+
   it('a damped pendulum books no work and no heat of its own (damping heat is the plugin side): the energy it loses is c times the integral of v squared', () => {
     const base = pendulum({ speed: 1 });
     const [bodyOne] = base.bodies;
@@ -53,6 +64,7 @@ describe('applied work', () => {
     const total = (trace.energy?.kinetic ?? []).map((k, i) => k + (trace.energy?.potential[i] ?? 0));
     expect((total[0] ?? 0) - last(total)).toBeCloseTo(lost, 6);
     expect(last(trace.energy?.appliedWork)).toBe(0);
+    expect(trace.heat).toBeUndefined();
   });
 });
 

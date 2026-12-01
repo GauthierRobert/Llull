@@ -286,7 +286,15 @@ describe('per-step end-stop inertia: step bound, backlash, reach, failed measure
   });
 
   it('a measurement that fails (the bilateral rows lock the coordinate: zero response) keeps the stop at its start-pose values', () => {
-    const stop = { joint: 'j', row: [1], limit: 0, stiffness: 7, damping: 3, perStep: { stiffness: 700, damping: 30, inertia: 100 } };
+    const stop = {
+      joint: 'j',
+      row: [1],
+      limit: 0,
+      stiffness: 7,
+      damping: 3,
+      perStep: { stiffness: 700, damping: 30, inertia: 100 },
+      book: { entry: 'stop:j', stiffness: 700 },
+    };
     const stats: Record<string, StopInertiaStats> = {};
     expect(measuredStops([stop], () => [0], 1e-3, stats)).toEqual([stop]);
     expect(measuredStops([stop], () => [Number.NaN], 1e-3, stats)).toEqual([stop]);
@@ -329,5 +337,5 @@ describe('a per-step stop entered inside a multi-step chunk (rollback)', () => {
     expect(fine).toBeGreaterThan(0.01);
     expect(Math.abs(peakAt(reference, 0.02) / fine - 1)).toBeLessThan(1e-6);
     expect(Math.abs(peakAt(mujoco, 0.02) / fine - 1)).toBeLessThan(0.02);
-  });
+  }, 120_000);
 });
