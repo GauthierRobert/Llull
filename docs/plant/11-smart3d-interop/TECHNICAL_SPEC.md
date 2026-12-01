@@ -739,6 +739,7 @@ check of OQ-S3D-09; S3D-EQP-14 checks a pack's structure if one is written), the
 - **Geometry**: the equipment is re-evaluated by `evaluateEquipment` with location 0, angle 0 and level elevation 0 (its local datum, nozzles included) and written by `export_step_ap242` on a scratch document; the L0 / L4 check of a
   STEP file is the Part 21 envelope + `FILE_SCHEMA` + record count of `@lib/step21/summary` (OpenCascade writes complex instances `@lib/stepRead` cannot parse); the writer's own validation-property self-check is `export_step_ap242`'s.
   A kernel without a STEP writer skips every tag with `XCH_WRITER_UNAVAILABLE` (S3D-EQP-11 lists reason per tag).
+  With the native `llull-kernel` (OCCT 7.9.2) the Desmet extraction package writes one AP242 file per tank (`T-101` … `T-104`, 202–382 records each); with Manifold only, S3D-EQP-11 lists the four tags.
 - **Manifest** adds `objects` (`<route>/<tag or id>` + sha256: equipment rows, steel members, PCF files), `tables` sorted by kind, and with `previousManifest` a `changeSet` and the S3D-STL-11 create-only note. `unconfirmed` = the open
   questions of the routes written. `timestamp` default `1970-01-01T00:00:00`.
 - **Measured** (dev machine, shared with other runs, synthetic 20 004 objects = 5 000 steel members + 15 000 legacy pipes of 2 000 lines): `check_s3d_export` all routes 11.5 s cold (piping route 8.8 s cold: the legacy line views of S3D-PIP-\*
