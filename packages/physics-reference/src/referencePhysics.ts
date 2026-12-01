@@ -4,15 +4,15 @@
  * adapter and implements the same port, so the same model run on both engines is a cross-check of the dynamics, not of the integrator alone.
  * Supported: revolute / prismatic tree joints, welded bodies, revolute and spherical loops, joint damping / stiffness / armature, point springs,
  * force laws (`loads`, evaluated continuously), speed servos (with gain scheduling), actuator blocks (held over each physics step), rigid
- * transmission couplings (q_b = ratio · q_a as hard rows), end stops (unilateral rows, MuJoCo's direct soft-limit law, events located by
+ * transmission couplings (q_b = ratio · q_a as hard rows, a lossy one also a friction level on its input from the transmitted force), end stops (unilateral rows, MuJoCo's direct soft-limit law, events located by
  * bisection), constant dry joint friction (stick / slip, events located by bisection), loop forces and tree-joint reactions with their peaks.
- * Refused (ReferenceRefusal): free bodies, transmission efficiency and backlash, load-dependent friction levels.
+ * Refused (ReferenceRefusal): free bodies, transmission backlash, load-dependent friction levels.
  */
 
 import { elementAt } from '@lib/elementAt';
 import { maxOf } from '@lib/arrayExtrema';
 import { type PhysicsEngine, type SimulationModel, type SimulationOptions, type SimulationTrace } from '@core/dynamics/physicsEngine';
-import { compileLoops } from './constraints';
+import { compileLoops, constraintCount } from './constraints';
 import { modeKey } from './contacts';
 import {
   type Controls,
@@ -33,6 +33,7 @@ import { type V3, ZERO3, at, add3, dot3, matMul, matVec, quaternionOf, transpose
 import type { Reactions } from './reactions';
 import { createReactionTrace } from './reactionTrace';
 import { compileTree } from './tree';
+import { transmissionLossLevel } from './transmissionLoss';
 
 export const REFERENCE_ENGINE_NAME = 'llull reference engine 1 (Dormand-Prince 5(4), rtol 1e-9)';
 const RTOL = 1e-9;
@@ -115,7 +116,7 @@ function runReference(model: SimulationModel, options: SimulationOptions): Simul
   const steps = Math.round(options.duration / options.timestep);
   const stride = Math.max(1, Math.round(options.sampleInterval / options.timestep));
   // a model with held actuator forces or scheduled servos advances one physics step at a time; otherwise a whole sample interval at once
-  const levelled = env.frictions.some((axis) => axis.dynamicIndex >= 0);
+  const levelled = env.frictions.some((axis) => axis.dynamicIndex >= 0 || axis.losses.length > 0);
   const chunkSteps = block !== undefined || model.servos.length > 0 || levelled ? 1 : wantReactions ? reactionChunk(stride) : stride;
   const dt = options.timestep;
   const limits = (physicsSteps: number): Pick<RunBudget, 'maxEvents' | 'maxSubsteps'> => ({
@@ -226,21 +227,46 @@ function runReference(model: SimulationModel, options: SimulationOptions): Simul
     }
   };
 
-  /** The friction level of every axis for the step starting at t0: constant friction + the joint-physics level at the start-of-step state (the mode read with the levels of the step before, as MuJoCo's written level). */
+  /** The force the loads, held actuators and servos put on a coordinate at the start of a step (what MuJoCo calls applied + actuator). */
+  const appliedAt = (t0: number, state: ReturnType<typeof stateOf>, coordinate: number): number => {
+    const controls = controlsAt(t0)(t0);
+    const servoLoad = servoForces(env, q, qd, controls).reduce(
+      (sum, force, j) => sum + (elementAt(env.servoCoordinates, j) === coordinate ? force : 0),
+      0,
+    );
+    const jointId = elementAt(tree.coordinates, coordinate).jointId;
+    return (model.loads(state).jointForces[jointId] ?? 0) + at(held.jointForce, coordinate) + servoLoad;
+  };
+
+  /**
+   * The friction level of every axis for the step starting at t0: constant friction + the joint-physics level at the start-of-step state
+   * (the mode read with the levels of the step before, as MuJoCo's written level) + the loss of every lossy transmission leaving the axis,
+   * scheduled from the force the coupling transmitted in the solve of the step before (its multiplier times the row coefficient `ratio`).
+   */
   const setFrictionLevels = (t0: number): void => {
+    if (!levelled) return;
     const physics = model.jointPhysics;
-    if (physics === undefined || !levelled) return;
     const state = stateOf(env, t0, q, qd, kinematics(tree, q, qd, zeros(n)));
-    const mode = accelerations(env, t0, q, qd, controlsAt(t0)(t0)).contact?.mode.friction ?? [];
-    const saturated = new Uint8Array(physics.frictionJoints.length);
+    const contact = accelerations(env, t0, q, qd, controlsAt(t0)(t0)).contact;
+    const mode = contact?.mode.friction ?? [];
+    const loopRows = constraintCount(env.loops);
+    const frictionJoints = physics?.frictionJoints ?? [];
+    const saturated = new Uint8Array(frictionJoints.length);
     env.frictions.forEach((axis, i) => {
       if (axis.dynamicIndex >= 0) saturated[axis.dynamicIndex] = at(frictionLevels, i) > 0 && at(mode, i) !== 0 ? 1 : 0;
     });
     const observed = { radialLoad: new Float64Array(saturated.length), bendingMoment: new Float64Array(saturated.length), saturated };
-    const levels = physics.frictionLevel(state, observed);
+    const levels = physics === undefined ? new Float64Array(0) : physics.frictionLevel(state, observed);
     env.frictions.forEach((axis, i) => {
       const extra = axis.dynamicIndex < 0 ? 0 : (levels[axis.dynamicIndex] ?? 0);
-      frictionLevels[i] = axis.base + (Number.isFinite(extra) ? Math.max(0, extra) : 0);
+      let lost = 0;
+      for (const k of axis.losses) {
+        const coupling = elementAt(env.couplings, k);
+        if (coupling.efficiency === undefined) continue;
+        const torque = coupling.ratio * (contact?.lambda[loopRows + k] ?? 0);
+        lost += transmissionLossLevel(coupling.efficiency, torque, at(qd, axis.coordinate), appliedAt(t0, state, axis.coordinate));
+      }
+      frictionLevels[i] = axis.base + (Number.isFinite(extra) ? Math.max(0, extra) : 0) + (Number.isFinite(lost) ? lost : 0);
     });
   };
 

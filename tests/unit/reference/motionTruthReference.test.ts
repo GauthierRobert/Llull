@@ -53,12 +53,11 @@ describe('the cross-check on documents (VC-DRV-31)', () => {
     expect(item.note).toMatch(/MuJoCo .* against llull reference engine/);
   });
 
-  it('a model the reference engine does not model (a gear train) is not_run with the engine reason, never a pass', () => {
+  it('a lossy gear train (efficiency scheduled from the transmitted force) is cross-checked against MuJoCo, not skipped', () => {
     const truth = truthOf(servoSizingDoc({ grade: 'B' }), { duration: 0.2, engines: ['reference'], outputs: ['j_load.finalPosition'] });
     const item = crossCheck(truth);
-    expect(item.status).toBe('not_run');
-    expect(item.note).toMatch(/reference engine: (transmission losses|friction levels|body '.*free)/);
-    expect(truth.verdict).toBe('plausible');
+    expect(item.status).toBe('pass');
+    expect(item.values['worstDifference'] ?? 1).toBeLessThan(1e-6);
   });
 
   it('a base simulation that refuses leaves the cross-check not_run with that reason', () => {

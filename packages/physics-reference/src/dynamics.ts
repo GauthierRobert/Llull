@@ -63,13 +63,14 @@ export function createEnvironment(model: SimulationModel, tree: Tree, loops: rea
     if (found < 0) throw new ReferenceRefusal(`unknown joint '${joint}'`);
     return found;
   };
+  const couplings = compileCouplings(model, tree);
   return {
     model,
     tree,
     loops,
-    couplings: compileCouplings(model, tree),
+    couplings,
     stops: compileStops(model, tree),
-    frictions: compileFrictions(model, tree),
+    frictions: compileFrictions(model, tree, couplings),
     servoCoordinates: model.servos.map((servo) => coordinateOf(servo.joint)),
     springs: (model.springs ?? []).map((spring) => ({ spring, a: bodyIndex(spring.bodyA), b: bodyIndex(spring.bodyB) })),
     bodyStateIndices: (model.bodyStates ?? []).map(bodyIndex),

@@ -13,6 +13,8 @@ export interface Coupling {
   readonly b: number;
   /** q_b per q_a. */
   readonly ratio: number;
+  /** Efficiencies of the coupling (absent = lossless): its loss is a friction level on the input coordinate `a`, scheduled from the transmitted force. */
+  readonly efficiency?: { readonly forward: number; readonly backward: number };
 }
 
 /**
@@ -37,6 +39,8 @@ export interface FrictionAxis {
   readonly base: number;
   /** Index in `jointPhysics.frictionJoints` whose per-step level is added to `base`, -1 for a constant axis. */
   readonly dynamicIndex: number;
+  /** Indices in the environment's couplings that lose power on this axis (the axis is their input coordinate). */
+  readonly losses: readonly number[];
 }
 
 function coordinateOf(tree: Tree, joint: string, owner: string): number {
@@ -53,7 +57,13 @@ export function compileCouplings(model: SimulationModel, tree: Tree): Coupling[]
     ];
     if (a === b) throw new ReferenceRefusal(`transmission '${coupling.id}' couples joint '${coupling.a}' to itself`);
     if (!Number.isFinite(coupling.ratio)) throw new ReferenceRefusal(`transmission '${coupling.id}' has a non-finite ratio`);
-    return { id: coupling.id, a, b, ratio: coupling.ratio };
+    const efficiency = coupling.efficiency;
+    if (
+      efficiency !== undefined &&
+      !(efficiency.forward > 0 && Number.isFinite(efficiency.forward) && Number.isFinite(efficiency.backward))
+    )
+      throw new ReferenceRefusal(`transmission '${coupling.id}' needs a positive forward efficiency and a finite backward efficiency`);
+    return { id: coupling.id, a, b, ratio: coupling.ratio, ...(efficiency === undefined ? {} : { efficiency }) };
   });
 }
 
@@ -76,11 +86,14 @@ export function compileStops(model: SimulationModel, tree: Tree): Stop[] {
 }
 
 /** An axis per joint with constant dry friction or a state-dependent friction level (`jointPhysics.frictionJoints`). */
-export function compileFrictions(model: SimulationModel, tree: Tree): FrictionAxis[] {
+export function compileFrictions(model: SimulationModel, tree: Tree, couplings: readonly Coupling[]): FrictionAxis[] {
   const dynamic = model.jointPhysics?.frictionJoints ?? [];
   dynamic.forEach((joint) => coordinateOf(tree, joint, 'a friction level'));
   return tree.coordinates.flatMap((c, coordinate) => {
     const dynamicIndex = dynamic.indexOf(c.jointId);
-    return c.friction > 0 || dynamicIndex >= 0 ? [{ joint: c.jointId, coordinate, base: c.friction, dynamicIndex }] : [];
+    const losses = couplings.flatMap((coupling, k) => (coupling.a === coordinate && coupling.efficiency !== undefined ? [k] : []));
+    return c.friction > 0 || dynamicIndex >= 0 || losses.length > 0
+      ? [{ joint: c.jointId, coordinate, base: c.friction, dynamicIndex, losses }]
+      : [];
   });
 }

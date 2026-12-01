@@ -341,8 +341,8 @@ describe('refusals of the contact elements', () => {
   it('names what it cannot model', () => {
     const base = pendulum();
     refuses(
-      { ...base, transmissions: [{ id: 't', a: 'hinge', b: 'hinge', ratio: 1, efficiency: { forward: 0.9, backward: 0.9 } }] },
-      /efficiency\) and backlash/,
+      { ...base, transmissions: [{ id: 't', a: 'hinge', b: 'hinge', ratio: 1, backlash: { gap: 0.1, stiffness: 1e4, damping: 1, effectiveInertia: 1 } }] },
+      /backlash is not modelled/,
     );
     refuses({ ...gearedPair({ ratio: 2, inertiaA: 0.1 }), transmissions: [{ id: 't', a: 'ja', b: 'ghost', ratio: 2 }] }, /joint 'ghost'/);
     refuses(
