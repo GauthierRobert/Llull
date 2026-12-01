@@ -8,7 +8,7 @@
 //! Deterministic: ordered voxel keys, a seeded xorshift generator, strict-greater replacement. The result is a COARSE alignment (accuracy of the
 //! order of the voxel) meant to start the ICP.
 
-mod features;
+pub(crate) mod features;
 
 use crate::cloud::Vec3;
 use crate::error::{CloudError, CloudResult};

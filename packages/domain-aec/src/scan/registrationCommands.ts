@@ -19,7 +19,7 @@ const recordParam = z
     fixed: z.string().describe('Fixed cloud id.'),
     moving: z.string().describe('Moving cloud id (gets the transform).'),
     method: z
-      .enum(['targets', 'icp_point_to_point', 'icp_point_to_plane', 'targets+icp', 'global', 'global+icp'])
+      .enum(['targets', 'icp_point_to_point', 'icp_point_to_plane', 'targets+icp', 'global', 'global+icp', 'bundle'])
       .describe('How the record was computed.'),
     transform: z.array(z.number()).length(16).describe('Moving asset frame -> fixed asset frame, row-major, metres.'),
     quality: z
@@ -49,7 +49,7 @@ const recordParam = z
       })
       .describe('Provenance from compute_registration.'),
   })
-  .describe('data.record of compute_registration, unchanged.');
+  .describe('data.record of compute_registration, or one entry of data.records of compute_bundle_registration, unchanged.');
 
 function withCloud(scan: ReturnType<typeof scanOf>, cloud: CloudReference): ReturnType<typeof scanOf> {
   return { ...scan, clouds: { ...scan.clouds, [cloud.id]: cloud } };

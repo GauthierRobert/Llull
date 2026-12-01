@@ -48,7 +48,7 @@ function labelledGlobal(result: Result): Result {
 export const isRefusal = (value: object): value is CommandResult => 'document' in value;
 
 /** The registration record of a document-frame correction `delta` (moving document → fixed document). */
-function recordOf(fixed: CloudReference, moving: CloudReference, delta: Mat4): Mat4 {
+export function recordOf(fixed: CloudReference, moving: CloudReference, delta: Mat4): Mat4 {
   const inverse = invertAffine(fixed.transform);
   return inverse === null ? delta : multiply(inverse, multiply(delta, moving.transform));
 }

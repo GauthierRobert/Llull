@@ -21,7 +21,7 @@ const PLANAR_MASS: f64 = 0.85;
 type Key = (i64, i64, i64);
 
 /// One centroid per occupied voxel, in key order.
-pub(super) fn voxel_downsample(points: &[Vec3], voxel: f64) -> Vec<Vec3> {
+pub(crate) fn voxel_downsample(points: &[Vec3], voxel: f64) -> Vec<Vec3> {
     let mut cells: BTreeMap<Key, (Vec3, usize)> = BTreeMap::new();
     for p in points {
         let key = ((p[0] / voxel).floor() as i64, (p[1] / voxel).floor() as i64, (p[2] / voxel).floor() as i64);
@@ -34,7 +34,7 @@ pub(super) fn voxel_downsample(points: &[Vec3], voxel: f64) -> Vec<Vec3> {
     cells.values().map(|(sum, n)| [sum[0] / *n as f64, sum[1] / *n as f64, sum[2] / *n as f64]).collect()
 }
 
-pub(super) fn diagonal(points: &[Vec3]) -> f64 {
+pub(crate) fn diagonal(points: &[Vec3]) -> f64 {
     let (mut low, mut high) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
     for p in points {
         for k in 0..3 {

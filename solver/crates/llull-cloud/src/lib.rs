@@ -8,6 +8,8 @@
 //! does not depend on the thread count or the platform C library.
 
 pub mod asset;
+pub mod bundle;
+pub mod bundle_op;
 pub mod cloud;
 pub mod compare;
 pub mod compare_op;
