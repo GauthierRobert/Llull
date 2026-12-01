@@ -51,6 +51,7 @@ export const addHydraulicCylinder = defineCommand({
     'Chamber law (compressible, implicit midpoint step): dp/dt = (bulkModulusPa / V) (Q - Q_leak - Q_relief - dV/dt), Q_leak = leakage x p (0 by default), Q_relief = slope x max(0, p - cracking pressure) (0 by default), V = deadVolumeCm3 + driven area x travel of the driven chamber, Q = opening x Cd x orificeAreaMm2 x sqrt(2 |supply - p| / density) in the direction of the pressure difference (back to the supply for an overrunning load); ' +
     'force on the piston = driven area x p, along the extension direction for "extend" and against it for "retract". The pressure never falls below tank: a pull faster than the valve feeds opens a void that the valve refills at tank pressure (HYD_CAVITATION warns, mass is conserved) and rises to the supply at most unless the load overruns (HYD_OVERPRESSURE). ' +
     '`leakageLpmPerMPa` (optional, >= 0) is the laminar leakage of the driven chamber to tank in L/min per MPa of gauge pressure (piston seal leakage to the other chamber, which is at tank pressure, or external leakage): Q_leak = leakage x p; the loss leakage x p² is booked in the ledger entry orifice_loss and reported as data.hydraulics[id].energy.leakageLossJ. ' +
+    '`circuit` "meter_in" (default) puts the valve between the supply and the feeding chamber; "meter_out" connects the supply to the feeding chamber directly (it stays at `supplyPressurePa`) and puts the valve on the RETURN line of the other chamber (the annulus when extending, the cap when retracting), which discharges to tank through it: the outlet chamber pressure p (the simulated state; `initialPressurePa`, leakage and `reliefValve` belong to it) is set by the load, F = supply x A_in - p x A_out along the extension, so an overrunning load raises p and the valve holds it where meter-in would cavitate (data.hydraulics[id].circuit names it; pressure / flow / void series are those of the outlet chamber). `returnDeadVolumeCm3` (meter_out, default `deadVolumeCm3`) is the volume of that outlet chamber at the stroke end where it is smallest, and the step limit omega x dt <= 0.1 uses it. ' +
     '`reliefValve` (optional) is a relief valve of the driven chamber to tank: closed below `crackingPressurePa`, above it a linear flow `flowLpmPerMPa` (L/min per MPa) x (p - cracking pressure); it holds the chamber near the cracking pressure when an overrunning or blocked load pushes it up (the HYD_OVERPRESSURE warning then names it); the loss p x Q_relief is booked in orifice_loss and reported as energy.reliefLossJ. ' +
     'The valve opening (0 closed .. 1 the full `orificeAreaMm2`) is a constant `opening` or a stored profile `valveProfile` (add_motion_profile quantity "opening", unit fraction or %, evaluated at the step midpoint); change it later with set_hydraulic_valve. ' +
     'Every engineering number is required (no defaults): bore, rod, stroke, supply pressure, orifice area and Cd (0.6-0.7 sharp-edged), oil density (mineral oil about 850 kg/m³), bulk modulus (oil in a steel line about 1e9 Pa) and the dead volume of the driven chamber (hose included, at the stroke end where it is smallest). ' +
@@ -71,7 +72,7 @@ export const addHydraulicCylinder = defineCommand({
       .enum(['extend', 'retract'])
       .describe('Chamber the supply feeds through the valve: "extend" = cap side (bore area), "retract" = annulus (bore minus rod).'),
     supplyPressurePa: z.number().positive().describe('Constant supply (pump / accumulator) pressure, Pa gauge: 10 MPa = 1e7.'),
-    orificeAreaMm2: z.number().positive().describe('Flow area of the meter-in valve when fully open, mm².'),
+    orificeAreaMm2: z.number().positive().describe('Flow area of the valve when fully open, mm².'),
     dischargeCoefficient: z.number().positive().max(1).describe('Orifice discharge coefficient Cd (0.6 to 0.7 for a sharp-edged orifice).'),
     oilDensityKgM3: z.number().positive().describe('Fluid density, kg/m³ (mineral oil about 850).'),
     bulkModulusPa: z
@@ -112,6 +113,19 @@ export const addHydraulicCylinder = defineCommand({
       })
       .optional()
       .describe('Relief valve of the driven chamber to tank: flow = flowLpmPerMPa x max(0, p - crackingPressurePa). Default none.'),
+    circuit: z
+      .enum(['meter_in', 'meter_out'])
+      .optional()
+      .describe(
+        'Where the valve sits: "meter_in" (default, on the supply to the feeding chamber) or "meter_out" (on the return line of the other chamber, which discharges to tank through it).',
+      ),
+    returnDeadVolumeCm3: z
+      .number()
+      .positive()
+      .optional()
+      .describe(
+        'meter_out only: volume of the outlet chamber (the one opposite the feeding chamber, hose included) at the stroke end where it is smallest, cm³. Default = deadVolumeCm3.',
+      ),
     initialPressurePa: z.number().min(0).optional().describe('Gauge pressure of the driven chamber at t = 0, Pa. Default 0 (tank).'),
     source: sourceSchema
       .optional()
@@ -166,6 +180,8 @@ export const addHydraulicCylinder = defineCommand({
       ...(params.initialPressurePa === undefined ? {} : { initialPressurePa: params.initialPressurePa }),
       ...(params.leakageLpmPerMPa === undefined ? {} : { leakageLpmPerMPa: params.leakageLpmPerMPa }),
       ...(params.reliefValve === undefined ? {} : { reliefValve: params.reliefValve }),
+      ...(params.circuit === undefined ? {} : { circuit: params.circuit }),
+      ...(params.returnDeadVolumeCm3 === undefined ? {} : { returnDeadVolumeCm3: params.returnDeadVolumeCm3 }),
       ...(params.source === undefined ? {} : { source: toSource(params.source) }),
     };
     const area = (Math.PI / 4) * (params.direction === 'extend' ? params.boreMm ** 2 : params.boreMm ** 2 - params.rodDiameterMm ** 2);

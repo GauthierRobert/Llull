@@ -170,3 +170,73 @@ describe('the relief ledger closes on MuJoCo', () => {
     expect(run.ledger?.closureRelative ?? 1).toBeLessThan(1e-3);
   });
 });
+
+describe.each(engines)('meter-out on %s', (_name, make) => {
+  const ANNULUS = AREA - circleArea(ROD);
+  /** Closed form of the steady state: p = (A_in ps - s F) / A_out in the outlet chamber, v = s c sqrt(p) / A_out along +X; F = loadN against +X, s = +1 extend / -1 retract. */
+  function steady(direction: 'extend' | 'retract', loadN: number): { pressure: number; speed: number } {
+    const [sign, areaIn, areaOut] = direction === 'extend' ? [1, AREA, ANNULUS] : [-1, ANNULUS, AREA];
+    const pressure = (areaIn * SUPPLY - sign * loadN) / areaOut;
+    return { pressure, speed: (sign * flowCoefficient(2) * Math.sqrt(pressure)) / areaOut };
+  }
+  const meterOut = (direction: 'extend' | 'retract', loadN: number, extra: Record<string, unknown> = {}): CadDocument => {
+    const { pressure, speed } = steady(direction, loadN);
+    return rig(
+      { circuit: 'meter_out', direction, initialPressurePa: pressure, initialExtensionMm: direction === 'extend' ? 20 : 300, ...extra },
+      loadN,
+      { initialVelocity: speed },
+    );
+  };
+
+  it.each([
+    ['extend', 5000],
+    ['extend', -4000],
+    ['retract', -5000],
+  ] as const)('%s against %i N settles at the orifice equation of the outlet side within 0.5 % and never cavitates', (direction, loadN) => {
+    const expected = steady(direction, loadN);
+    const run = simulate(meterOut(direction, loadN), make());
+    expect(Math.abs(run.speed / expected.speed - 1)).toBeLessThan(0.005);
+    const data = run.hydraulics['hc'];
+    expect(data?.circuit).toBe('meter_out');
+    expect(Math.abs((data?.final.pressurePa ?? Number.NaN) / expected.pressure - 1)).toBeLessThan(0.005);
+    expect(data?.cavitatedSteps).toBe(0);
+    expect(Math.abs((data?.final.forceN ?? Number.NaN) / loadN - 1)).toBeLessThan(0.005);
+  });
+
+  it('the overrunning load that makes meter-in cavitate is held by meter-out (same valve, same load)', () => {
+    const inDoc = rig({ initialPressurePa: 0 }, -4000);
+    const outDoc = meterOut('extend', -4000);
+    expect(simulate(inDoc, make(), { duration: 0.3 }).hydraulics['hc']?.cavitatedSteps).toBeGreaterThan(0);
+    const out = simulate(outDoc, make(), { duration: 0.3 });
+    expect(out.hydraulics['hc']?.cavitatedSteps).toBe(0);
+    // the outlet chamber holds the load: its pressure is above the supply by the area ratio and the aiding force
+    expect(out.hydraulics['hc']?.final.pressurePa).toBeGreaterThan(SUPPLY);
+  });
+
+  it('a relief valve on the outlet chamber caps the overrunning pressure', () => {
+    const relief = { crackingPressurePa: 1.2e7, flowLpmPerMPa: 20 };
+    const run = simulate(meterOut('extend', -4000, { reliefValve: relief }), make(), { duration: 0.3 });
+    expect(run.hydraulics['hc']?.energy?.reliefLossJ).toBeGreaterThan(0);
+    expect(run.hydraulics['hc']?.final.pressurePa).toBeLessThan(steady('extend', -4000).pressure);
+  });
+});
+
+describe('the meter-out ledger and step budget', () => {
+  it('the ledger closes on MuJoCo for an overrunning load starting from rest (the supply takes oil back: hydraulic_input is the work done through the piston)', () => {
+    const run = simulate(rig({ circuit: 'meter_out' }, -4000), mujoco, { duration: 0.3 });
+    expect(run.ledger?.closure).toBe('pass');
+    expect(run.ledger?.closureRelative ?? 1).toBeLessThan(1e-3);
+    const energy = run.hydraulics['hc']?.energy;
+    expect(energy?.supplyJ).toBeGreaterThan(0);
+    expect(energy?.orificeLossJ).toBeGreaterThan(0);
+  });
+
+  it('the step budget uses the outlet chamber: a small returnDeadVolumeCm3 is refused with a hint naming it', () => {
+    setPhysicsEngine(createReferencePhysics());
+    const result = execute(rig({ circuit: 'meter_out', returnDeadVolumeCm3: 0.5 }, 5000), 'simulate_motion', {
+      duration: 0.1,
+      timestep: 2e-4,
+    });
+    expect(result.summary).toMatch(/DRV_STEP_TOO_COARSE.*returnDeadVolumeCm3/);
+  });
+});

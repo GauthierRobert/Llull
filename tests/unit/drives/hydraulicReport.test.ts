@@ -33,6 +33,8 @@ const runtime = (extra: Partial<HydraulicCylinder> = {}, base: HydraulicCylinder
   cylinder: base,
   base: 0,
   leakM3sPerPa: 0,
+  outletAreaM2: 1.6e-3,
+  returnDeadVolumeM3: 1e-4,
   relief: null,
   drivenAreaM2: 1.9e-3,
   capAreaM2: 1.9e-3,

@@ -10,6 +10,7 @@ import type { HydraulicCylinder } from '@core/model/hydraulics';
 import type { DynamicsModel } from '@core/model/dynamics';
 import { elementAt } from '@lib/elementAt';
 import { HYD_CAVITATION_FLOOR, stepChamber } from './chamber';
+import { circuitGeometry, type CircuitShape } from './circuit';
 
 export const HYD_AUX = {
   pressure: 0,
@@ -54,15 +55,9 @@ export interface HydraulicContext {
 }
 
 /** A cylinder ready to run: SI numbers, resolved valve, where its state lives. */
-export interface HydraulicRuntime {
-  readonly cylinder: HydraulicCylinder;
+export interface HydraulicRuntime extends CircuitShape {
   /** Index of the cylinder's first slot in the merged `aux`. */
   readonly base: number;
-  /** m² the supply pressure acts on: the cap area (extend) or the annulus, bore minus rod (retract). */
-  readonly drivenAreaM2: number;
-  readonly capAreaM2: number;
-  readonly strokeM: number;
-  readonly deadVolumeM3: number;
   /** Leakage coefficient of the driven chamber to tank, m³/s per Pa. */
   readonly leakM3sPerPa: number;
   /** Relief valve of the driven chamber in SI (m³/s per Pa above the cracking pressure), or null. */
@@ -121,12 +116,16 @@ function runtimeOf(
   const capAreaM2 = circleArea(cylinder.boreMm / 1000);
   const drivenAreaM2 = cylinder.direction === 'extend' ? capAreaM2 : capAreaM2 - circleArea(cylinder.rodDiameterMm / 1000);
   const deadVolumeM3 = cylinder.deadVolumeCm3 * 1e-6;
-  const omega = Math.sqrt((cylinder.bulkModulusPa * drivenAreaM2 * drivenAreaM2) / (deadVolumeM3 * mass));
+  const outletAreaM2 = cylinder.direction === 'extend' ? capAreaM2 - circleArea(cylinder.rodDiameterMm / 1000) : capAreaM2;
+  const returnDeadVolumeM3 = (cylinder.returnDeadVolumeCm3 === undefined ? cylinder.deadVolumeCm3 : cylinder.returnDeadVolumeCm3) * 1e-6;
+  const [steppedAreaM2, steppedVolumeM3] =
+    cylinder.circuit === 'meter_out' ? [outletAreaM2, returnDeadVolumeM3] : [drivenAreaM2, deadVolumeM3];
+  const omega = Math.sqrt((cylinder.bulkModulusPa * steppedAreaM2 * steppedAreaM2) / (steppedVolumeM3 * mass));
   if (omega * context.timestep > MAX_CHAMBER_OMEGA_DT)
     return refusal(
       'DRV_STEP_TOO_COARSE',
       `hydraulic cylinder '${cylinder.id}' has a chamber natural frequency of ${(omega / (2 * Math.PI)).toPrecision(4)} Hz at its dead volume on ${mass.toPrecision(4)} kg: ` +
-        `the timestep ${context.timestep} s must satisfy ω·Δt <= ${MAX_CHAMBER_OMEGA_DT} (at most ${(MAX_CHAMBER_OMEGA_DT / omega).toPrecision(3)} s); lower the timestep or raise deadVolumeCm3`,
+        `the timestep ${context.timestep} s must satisfy ω·Δt <= ${MAX_CHAMBER_OMEGA_DT} (at most ${(MAX_CHAMBER_OMEGA_DT / omega).toPrecision(3)} s); lower the timestep or raise ${cylinder.circuit === 'meter_out' ? 'returnDeadVolumeCm3' : 'deadVolumeCm3'}`,
     );
   return {
     cylinder,
@@ -135,6 +134,8 @@ function runtimeOf(
     capAreaM2,
     strokeM: cylinder.strokeMm / 1000,
     deadVolumeM3,
+    outletAreaM2,
+    returnDeadVolumeM3,
     leakM3sPerPa: cylinder.leakageLpmPerMPa === undefined ? 0 : cylinder.leakageLpmPerMPa * LPM_PER_MPA,
     relief:
       cylinder.reliefValve === undefined
@@ -192,30 +193,30 @@ export function buildHydraulics(dynamics: DynamicsModel, context: HydraulicConte
         const rate = run.extensionSign * velocity;
         const inStroke = extension >= 0 && extension <= run.strokeM;
         const held = clamp(extension, 0, run.strokeM);
-        const extend = cylinder.direction === 'extend';
-        const volume = run.deadVolumeM3 + (extend ? run.capAreaM2 * held : run.drivenAreaM2 * (run.strokeM - held));
-        const volumeRate = inStroke ? (extend ? 1 : -1) * run.drivenAreaM2 * rate : 0;
+        const geometry = circuitGeometry(run, held, rate, inStroke);
+        const { volumeM3: volume } = geometry;
         const opening = openingAt(run, state.time);
         const step = stepChamber({
           pressurePa: elementAt(aux, at + HYD_AUX.pressure),
-          supplyPa: cylinder.supplyPressurePa,
+          supplyPa: geometry.chamberSupplyPa,
           flowCoefficient:
             opening * cylinder.dischargeCoefficient * cylinder.orificeAreaMm2 * 1e-6 * Math.sqrt(2 / cylinder.oilDensityKgM3),
           bulkModulusPa: cylinder.bulkModulusPa,
           volumeM3: volume,
-          volumeRateM3s: volumeRate,
+          volumeRateM3s: geometry.volumeRateM3s,
           voidM3: elementAt(aux, at + HYD_AUX.void),
           dt,
           leakM3sPerPa: run.leakM3sPerPa,
           ...(run.relief === null ? {} : { relief: run.relief }),
         });
-        const force = (extend ? 1 : -1) * run.drivenAreaM2 * step.midPressurePa;
+        const force = geometry.forceBaseN + geometry.forceGainM2 * step.midPressurePa;
+        const supplyJ = step.supplyJ + cylinder.supplyPressurePa * geometry.directSupplyFlowM3s * dt;
         const slot = joints.indexOf(cylinder.joint);
         jointForces[slot] = elementAt(jointForces, slot) + run.extensionSign * force;
         aux[at + HYD_AUX.pressure] = step.pressurePa;
         aux[at + HYD_AUX.flow] = step.flowM3s;
         aux[at + HYD_AUX.force] = force;
-        aux[at + HYD_AUX.supplyPower] = step.supplyJ / dt;
+        aux[at + HYD_AUX.supplyPower] = supplyJ / dt;
         aux[at + HYD_AUX.lossPower] = (step.orificeLossJ + step.leakageLossJ + step.reliefLossJ) / dt;
         aux[at + HYD_AUX.leakFlow] = step.leakFlowM3s;
         aux[at + HYD_AUX.leakageLossJ] = elementAt(aux, at + HYD_AUX.leakageLossJ) + step.leakageLossJ;
@@ -229,7 +230,7 @@ export function buildHydraulics(dynamics: DynamicsModel, context: HydraulicConte
         aux[at + HYD_AUX.speed] = rate;
         aux[at + HYD_AUX.void] = step.voidM3;
         aux[at + HYD_AUX.maxPressure] = Math.max(elementAt(aux, at + HYD_AUX.maxPressure), step.pressurePa);
-        ledger[i * LEDGER_PER_CYLINDER] = step.supplyJ;
+        ledger[i * LEDGER_PER_CYLINDER] = supplyJ;
         ledger[i * LEDGER_PER_CYLINDER + 1] = step.orificeLossJ + step.leakageLossJ + step.reliefLossJ;
         ledger[i * LEDGER_PER_CYLINDER + 2] = step.compressionJ;
       });

@@ -51,5 +51,13 @@ export interface HydraulicCylinder {
   readonly leakageLpmPerMPa?: number;
   /** Relief valve of the driven chamber to tank (absent = none: the pressure is limited by the supply and the load only). */
   readonly reliefValve?: HydraulicRelief;
+  /**
+   * 'meter_in' (default): the valve is between the supply and the chamber the supply feeds, the other chamber is open to tank. 'meter_out': the supply is connected to the
+   * feeding chamber directly (it stays at `supplyPressurePa`) and the valve is on the return line of the OTHER chamber, which discharges to tank through it: its pressure is
+   * the state, rises with an overrunning load and holds it. `initialPressurePa`, leakage and the relief valve then belong to that outlet chamber.
+   */
+  readonly circuit?: 'meter_in' | 'meter_out';
+  /** Volume of the chamber opposite the one the supply feeds (hose included) where it is smallest, cm³: used by 'meter_out' (absent = deadVolumeCm3). */
+  readonly returnDeadVolumeCm3?: number;
   readonly source?: ParameterSource;
 }

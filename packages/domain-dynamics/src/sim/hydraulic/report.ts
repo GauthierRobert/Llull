@@ -34,6 +34,8 @@ interface HydraulicSeries {
 export interface HydraulicRunData {
   readonly joint: string;
   readonly direction: 'extend' | 'retract';
+  /** Where the valve sits; for 'meter_out' the pressure, flow and void rows are those of the outlet chamber (the one discharging to tank through the valve). */
+  readonly circuit: 'meter_in' | 'meter_out';
   readonly supplyPressurePa: number;
   readonly valve: string;
   /** Chamber natural frequency at the dead volume on the carried mass, Hz. */
@@ -132,7 +134,7 @@ function warningsOf(run: HydraulicRuntime, data: HydraulicRunData): string[] {
     );
   if (data.peak.pressurePa > 1.01 * run.cylinder.supplyPressurePa)
     warnings.push(
-      `HYD_OVERPRESSURE: the chamber of '${id}' reached ${(data.peak.pressurePa / 1e6).toPrecision(4)} MPa, above the supply ${(run.cylinder.supplyPressurePa / 1e6).toPrecision(4)} MPa: an overrunning load drives oil back through the valve${run.relief === null ? ' (no relief valve is modelled: add reliefValve to limit it)' : ` (the relief valve cracks at ${(run.relief.crackingPa / 1e6).toPrecision(4)} MPa: raise its slope or lower the cracking pressure)`}`,
+      `HYD_OVERPRESSURE: the chamber of '${id}' reached ${(data.peak.pressurePa / 1e6).toPrecision(4)} MPa, above the supply ${(run.cylinder.supplyPressurePa / 1e6).toPrecision(4)} MPa: ${run.cylinder.circuit === 'meter_out' ? 'the outlet chamber is intensified by the area ratio and by an overrunning load' : 'an overrunning load drives oil back through the valve'}${run.relief === null ? ' (no relief valve is modelled: add reliefValve to limit it)' : ` (the relief valve cracks at ${(run.relief.crackingPa / 1e6).toPrecision(4)} MPa: raise its slope or lower the cracking pressure)`}`,
     );
   if (run.cylinder.source === undefined || run.cylinder.source.grade === 'C')
     warnings.push(
@@ -157,6 +159,7 @@ export function hydraulicReport(
     const data: HydraulicRunData = {
       joint: run.cylinder.joint,
       direction: run.cylinder.direction,
+      circuit: run.cylinder.circuit === undefined ? 'meter_in' : run.cylinder.circuit,
       supplyPressurePa: run.cylinder.supplyPressurePa,
       valve: 'profile' in run.cylinder.valve ? `profile ${run.cylinder.valve.profile}` : `opening ${run.cylinder.valve.opening}`,
       chamberNaturalFrequencyHz: run.omega / (2 * Math.PI),

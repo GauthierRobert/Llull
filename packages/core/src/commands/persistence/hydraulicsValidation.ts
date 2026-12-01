@@ -17,6 +17,21 @@ const POSITIVE = [
   'deadVolumeCm3',
 ] as const;
 
+/** Problem of the optional fields (initial pressure, leakage, relief valve, circuit, return volume), or null. */
+const optionalProblem: Check = (cylinder) => {
+  const pressure = cylinder['initialPressurePa'];
+  if (pressure !== undefined && !(isFiniteNumber(pressure) && pressure >= 0)) return 'initialPressurePa must be a finite number >= 0';
+  const leakage = cylinder['leakageLpmPerMPa'];
+  if (leakage !== undefined && !(isFiniteNumber(leakage) && leakage >= 0)) return 'leakageLpmPerMPa must be a finite number >= 0';
+  const relief = cylinder['reliefValve'];
+  if (relief !== undefined && !(isRecord(relief) && isPositive(relief['crackingPressurePa']) && isPositive(relief['flowLpmPerMPa'])))
+    return 'reliefValve must be { crackingPressurePa > 0, flowLpmPerMPa > 0 }';
+  const [circuit, returnVolume] = [cylinder['circuit'], cylinder['returnDeadVolumeCm3']];
+  if (circuit !== undefined && circuit !== 'meter_in' && circuit !== 'meter_out') return "circuit must be 'meter_in' or 'meter_out'";
+  if (returnVolume !== undefined && !isPositive(returnVolume)) return 'returnDeadVolumeCm3 must be a finite number > 0';
+  return null;
+};
+
 /** Problem of a hydraulic cylinder record, or null. */
 export const hydraulicCylinderProblem: Check = (cylinder) => {
   if (typeof cylinder['joint'] !== 'string') return 'joint must be a joint id';
@@ -35,13 +50,8 @@ export const hydraulicCylinderProblem: Check = (cylinder) => {
   if (cylinder['extendsAlong'] !== 'positive' && cylinder['extendsAlong'] !== 'negative')
     return "extendsAlong must be 'positive' or 'negative'";
   if (cylinder['direction'] !== 'extend' && cylinder['direction'] !== 'retract') return "direction must be 'extend' or 'retract'";
-  const pressure = cylinder['initialPressurePa'];
-  if (pressure !== undefined && !(isFiniteNumber(pressure) && pressure >= 0)) return 'initialPressurePa must be a finite number >= 0';
-  const leakage = cylinder['leakageLpmPerMPa'];
-  if (leakage !== undefined && !(isFiniteNumber(leakage) && leakage >= 0)) return 'leakageLpmPerMPa must be a finite number >= 0';
-  const relief = cylinder['reliefValve'];
-  if (relief !== undefined && !(isRecord(relief) && isPositive(relief['crackingPressurePa']) && isPositive(relief['flowLpmPerMPa'])))
-    return 'reliefValve must be { crackingPressurePa > 0, flowLpmPerMPa > 0 }';
+  const optional = optionalProblem(cylinder);
+  if (optional !== null) return optional;
   const valve = cylinder['valve'];
   if (!isRecord(valve)) return 'valve must be { profile } or { opening }';
   const [profile, opening] = [valve['profile'], valve['opening']];

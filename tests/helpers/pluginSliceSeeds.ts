@@ -1255,6 +1255,8 @@ export const DYNAMICS_SEED: PluginSliceSeed = {
           valveProfile: 'vo',
           leakageLpmPerMPa: 0.3,
           reliefValve: { crackingPressurePa: 1.2e7, flowLpmPerMPa: 5 },
+          circuit: 'meter_out',
+          returnDeadVolumeCm3: 120,
           source: { name: 'seed', grade: 'C' },
           id: 'hc',
         },

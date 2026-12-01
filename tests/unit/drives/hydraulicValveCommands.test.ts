@@ -107,3 +107,37 @@ describe('reliefValve', () => {
     expect(problemsAfter({ reliefValve: relief }, () => undefined)).toBe('');
   });
 });
+
+describe('circuit and returnDeadVolumeCm3', () => {
+  it('are stored, pure, absent by default and survive a save and load', () => {
+    const doc = base();
+    const before = JSON.stringify(doc);
+    const result = execute(doc, 'add_hydraulic_cylinder', params({ circuit: 'meter_out', returnDeadVolumeCm3: 80 }));
+    expect(JSON.stringify(doc)).toBe(before);
+    expect(result.affected).toEqual(['hc']);
+    const stored = (document: CadDocument): Record<string, unknown> => ({ ...dynamicsOf(document).hydraulicCylinders?.['hc'] });
+    expect(stored(result.document)).toMatchObject({ circuit: 'meter_out', returnDeadVolumeCm3: 80 });
+    expect(stored(deserializeDocument(serializeDocument(result.document)))).toMatchObject({
+      circuit: 'meter_out',
+      returnDeadVolumeCm3: 80,
+    });
+    const plain = stored(execute(doc, 'add_hydraulic_cylinder', params()).document);
+    expect(plain).not.toHaveProperty('circuit');
+    expect(plain).not.toHaveProperty('returnDeadVolumeCm3');
+  });
+
+  it('an unknown circuit or a non-positive volume is refused as invalid params and a hostile file is named', () => {
+    const doc = base();
+    for (const extra of [{ circuit: 'meter_sideways' }, { returnDeadVolumeCm3: 0 }, { returnDeadVolumeCm3: -3 }]) {
+      const result = execute(doc, 'add_hydraulic_cylinder', params(extra));
+      expect(result.summary).toMatch(/rejected: invalid params/);
+      expect(result.document).toBe(doc);
+      expect(result.affected).toEqual([]);
+    }
+    const mutated = (key: string, value: unknown): string => problemsAfter({ circuit: 'meter_out' }, (c) => void (c[key] = value));
+    expect(mutated('circuit', 'regen')).toMatch(/circuit must be 'meter_in' or 'meter_out'/);
+    expect(mutated('returnDeadVolumeCm3', 0)).toMatch(/returnDeadVolumeCm3 must be a finite number > 0/);
+    expect(mutated('returnDeadVolumeCm3', null)).toMatch(/returnDeadVolumeCm3 must be a finite number > 0/);
+    expect(mutated('circuit', 'meter_in')).toBe('');
+  });
+});
