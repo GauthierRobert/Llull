@@ -68,6 +68,8 @@ describe('photo helpers', () => {
     expect(none.edgeRecall).toBe(0);
     expect(none.edgePrecision).toBe(0);
     expect(none.worstRegion?.shareOfModel).toBe(1);
+    const blank = { mask: new Uint8Array(w * h), edges: new Uint8Array(w * h) };
+    expect(measureAgreement(blank, blank, w, h, 2).silhouetteIoU).toBe(0);
     const empty = measureAgreement({ mask: new Uint8Array(w * h), edges: new Uint8Array(w * h) }, model, w, h, 2);
     expect(empty).toMatchObject({ silhouetteIoU: 0, edgeRecall: 0, modelEdgePixels: 0 });
     const picture = diffImage(new Float32Array(w * h), model, { mask, edges: new Uint8Array(w * h) }, w, h, 2, {

@@ -70,10 +70,15 @@ export function renderModel(
       code: 'PHOTO_MODEL_EMPTY',
       message: result.rejected === true ? result.summary : 'the model has no solid in view from this camera',
     };
-  const bytes = base64ToUint8Array(match[1] ?? '');
+  const bytes = base64ToUint8Array(match[1] as string);
   const decoded = bytes === null ? null : decodePng(bytes);
   if (decoded === null || 'code' in decoded)
     return { code: 'PHOTO_RENDER_UNAVAILABLE', message: 'the render picture could not be read back' };
+  if (decoded.image.width !== width || decoded.image.height !== height)
+    return {
+      code: 'PHOTO_RENDER_UNAVAILABLE',
+      message: `render_view returned ${decoded.image.width} x ${decoded.image.height}, not the ${width} x ${height} asked`,
+    };
   const { position, target, up, fovDeg } = data.camera;
   return { image: decoded.image, camera: { position, target, up, fovDeg: fovDeg ?? null } };
 }

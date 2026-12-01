@@ -9,6 +9,7 @@
  *   - mismatch  = silhouette pixels of one side farther than `tolerancePx` from the other side's silhouette
  */
 
+import { sample } from '../../../lib/sample';
 import { distanceTransform } from './distance';
 import { largestComponent, type PixelBox } from './regions';
 
@@ -33,7 +34,7 @@ export interface Agreement {
 const count = (values: Uint8Array): number => values.reduce((sum, value) => sum + (value === 0 ? 0 : 1), 0);
 
 /** Nearest-rank percentile `q` (0-1) of an ascending-sorted list. */
-const percentile = (sorted: Float32Array, q: number): number => sorted[Math.max(0, Math.ceil(q * sorted.length) - 1)] ?? 0;
+const percentile = (sorted: Float32Array, q: number): number => sample(sorted, Math.max(0, Math.ceil(q * sorted.length) - 1));
 
 /** Intersection over union of two masks; 0 when both are empty. */
 function iou(a: Uint8Array, b: Uint8Array): number {
@@ -56,15 +57,15 @@ export function measureAgreement(model: Raster, photo: Raster, width: number, he
   const mismatch = new Uint8Array(width * height);
   for (let i = 0; i < mismatch.length; i++) {
     if (model.edges[i] !== 0) {
-      modelDistances.push(toPhotoEdges[i] ?? 0);
-      if ((toPhotoEdges[i] ?? 0) <= tolerancePx) found++;
+      modelDistances.push(sample(toPhotoEdges, i));
+      if (sample(toPhotoEdges, i) <= tolerancePx) found++;
     }
-    if (photo.edges[i] !== 0 && (toModelMask[i] ?? 0) <= tolerancePx) {
+    if (photo.edges[i] !== 0 && sample(toModelMask, i) <= tolerancePx) {
       near++;
-      if ((toModelEdges[i] ?? 0) <= tolerancePx) nearMatched++;
+      if (sample(toModelEdges, i) <= tolerancePx) nearMatched++;
     }
-    const modelOnly = model.mask[i] !== 0 && photo.mask[i] === 0 && (toPhotoMask[i] ?? 0) > tolerancePx;
-    const photoOnly = photo.mask[i] !== 0 && model.mask[i] === 0 && (toModelMask[i] ?? 0) > tolerancePx;
+    const modelOnly = model.mask[i] !== 0 && photo.mask[i] === 0 && sample(toPhotoMask, i) > tolerancePx;
+    const photoOnly = photo.mask[i] !== 0 && model.mask[i] === 0 && sample(toModelMask, i) > tolerancePx;
     mismatch[i] = modelOnly || photoOnly ? 1 : 0;
   }
   const sorted = Float32Array.from(modelDistances).sort();
@@ -104,12 +105,12 @@ export function diffImage(
   const toModelEdges = distanceTransform(model.edges, width, height);
   const rgba = new Uint8Array(width * height * 4);
   const paint = (i: number, color: readonly number[]): void => {
-    [rgba[i * 4], rgba[i * 4 + 1], rgba[i * 4 + 2], rgba[i * 4 + 3]] = [color[0] ?? 0, color[1] ?? 0, color[2] ?? 0, 255];
+    [rgba[i * 4], rgba[i * 4 + 1], rgba[i * 4 + 2], rgba[i * 4 + 3]] = [sample(color, 0), sample(color, 1), sample(color, 2), 255];
   };
   for (let i = 0; i < width * height; i++) {
-    const fade = Math.round(255 * 0.45 + (grey[i] ?? 0) * 0.55);
+    const fade = Math.round(255 * 0.45 + sample(grey, i) * 0.55);
     paint(i, [fade, fade, fade]);
-    if (photo.edges[i] !== 0 && (toModelEdges[i] ?? 0) > tolerancePx) paint(i, PHOTO_ONLY_EDGE);
+    if (photo.edges[i] !== 0 && sample(toModelEdges, i) > tolerancePx) paint(i, PHOTO_ONLY_EDGE);
     if (model.edges[i] !== 0) paint(i, MODEL_EDGE);
   }
   if (worst !== null)

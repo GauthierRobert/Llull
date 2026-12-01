@@ -146,6 +146,47 @@ describe('decodePng: modes', () => {
   });
 });
 
+describe('decodePng: wide pixels', () => {
+  it('unfilters 16-bit RGBA (8 bytes per pixel) with Average and Paeth, and 1-bit rows with Paeth', () => {
+    const rows = [0, 1, 2].map((y) => Array.from({ length: 16 }, (_, x) => (x * 41 + y * 17 + 5) & 255));
+    const wide = decoded(png({ width: 2, height: 3, depth: 16, colorType: 6 }, filtered(rows, 8, [3, 4, 4])));
+    rows.forEach((row, y) =>
+      [0, 1].forEach((x) =>
+        expect(Array.from(wide.rgba.subarray((y * 2 + x) * 4, (y * 2 + x) * 4 + 4))).toEqual([
+          row[x * 8],
+          row[x * 8 + 2],
+          row[x * 8 + 4],
+          row[x * 8 + 6],
+        ]),
+      ),
+    );
+    const bits = [
+      [0b10110010, 0b01000000],
+      [0b01101100, 0b10000000],
+      [0b11110000, 0b11000000],
+    ];
+    const one = decoded(png({ width: 10, height: 3, depth: 1, colorType: 0 }, filtered(bits, 1, [4, 3, 4])));
+    bits.forEach((row, y) =>
+      expect(Array.from({ length: 10 }, (_, x) => one.rgba[(y * 10 + x) * 4])).toEqual(
+        Array.from({ length: 10 }, (_, x) => (((row[x >> 3] ?? 0) >> (7 - (x & 7))) & 1) * 255),
+      ),
+    );
+  });
+
+  it('refuses a non-zero compression or filter method in IHDR', () => {
+    const bad = Uint8Array.from(png({ width: 1, height: 1, depth: 8, colorType: 0 }, Uint8Array.from([0, 1])));
+    const withMethod = (index: number): Uint8Array => {
+      const copy = Uint8Array.from(bad);
+      copy[index] = 1;
+      const crc = pngChunk('IHDR', copy.subarray(16, 29)).subarray(21, 25);
+      copy.set(crc, 29);
+      return copy;
+    };
+    expect(refusal(withMethod(26))).toBe('PNG_HEADER');
+    expect(refusal(withMethod(27))).toBe('PNG_HEADER');
+  });
+});
+
 describe('decodePng: hostile input', () => {
   const good = png({ width: 4, height: 4, depth: 8, colorType: 6 }, new Uint8Array(4 * (16 + 1)));
 

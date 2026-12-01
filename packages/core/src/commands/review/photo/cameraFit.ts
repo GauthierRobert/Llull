@@ -4,6 +4,7 @@
  * frame is x right, y down, z forward, so `u = cx + f x / z`, `v = cy + f y / z` (the raster's perspective, `rasterScene.ts`).
  */
 
+import { sample } from '../../../lib/sample';
 import type { Vec3 } from '../../../model/types';
 import { levenbergMarquardt } from '../../../model/materialLaws/levenbergMarquardt';
 import { hypotOf } from '../../../lib/hypotOf';
@@ -34,6 +35,10 @@ export const MIN_PAIRS = 6;
 const DEGENERACY_RATIO = 1e-6;
 
 type Matrix = number[][];
+
+const cell = (a: Matrix, i: number, j: number): number => (a[i] as number[])[j] as number;
+const centredAt = (points: readonly (readonly [number, number])[], k: number): readonly [number, number] =>
+  points[k] as readonly [number, number];
 type Mat3 = readonly [Vec3, Vec3, Vec3];
 
 const invalid = (message: string): CameraFit => ({ code: 'PHOTO_CAMERA_INVALID', message });
@@ -64,7 +69,7 @@ function rodrigues(w: Vec3): Mat3 {
 }
 
 const multiply = (a: Mat3, b: Mat3): Mat3 => {
-  const col = (j: number): Vec3 => [b[0][j] ?? 0, b[1][j] ?? 0, b[2][j] ?? 0];
+  const col = (j: number): Vec3 => [sample(b[0], j), sample(b[1], j), sample(b[2], j)];
   const row = (r: Vec3): Vec3 => [dot(r, col(0)), dot(r, col(1)), dot(r, col(2))];
   return [row(a[0]), row(a[1]), row(a[2])];
 };
@@ -72,9 +77,10 @@ const multiply = (a: Mat3, b: Mat3): Mat3 => {
 /** Collinear or coplanar model points make the DLT rank-deficient. */
 function degenerate(points: readonly Vec3[]): string | null {
   const n = points.length;
-  const mean = [0, 1, 2].map((a) => points.reduce((sum, p) => sum + (p[a] ?? 0), 0) / n) as unknown as Vec3;
+  const average = (a: number): number => points.reduce((sum, p) => sum + sample(p, a), 0) / n;
+  const mean: Vec3 = [average(0), average(1), average(2)];
   const cov = (a: number, b: number): number =>
-    points.reduce((sum, p) => sum + ((p[a] ?? 0) - (mean[a] ?? 0)) * ((p[b] ?? 0) - (mean[b] ?? 0)), 0) / n;
+    points.reduce((sum, p) => sum + (sample(p, a) - sample(mean, a)) * (sample(p, b) - sample(mean, b)), 0) / n;
   const axes = symmetricEigen([cov(0, 0), cov(1, 1), cov(2, 2), cov(0, 1), cov(0, 2), cov(1, 2)]);
   if (axes === null) return 'the model points have no spread';
   const [small, middle, large] = axes.moments;
@@ -91,39 +97,47 @@ function smallestEigenvector(a: Matrix): number[] {
   const v: Matrix = Array.from({ length: n }, (_, i) => Array.from({ length: n }, (_, j) => (i === j ? 1 : 0)));
   for (let sweep = 0; sweep < 60; sweep++) {
     let off = 0;
-    for (let p = 0; p < n; p++) for (let q = p + 1; q < n; q++) off += (a[p]?.[q] ?? 0) ** 2;
+    for (let p = 0; p < n; p++) for (let q = p + 1; q < n; q++) off += cell(a, p, q) ** 2;
     if (off < 1e-26) break;
     for (let p = 0; p < n; p++) for (let q = p + 1; q < n; q++) jacobiRotate(a, v, p, q);
   }
   let best = 0;
-  for (let i = 1; i < n; i++) if ((a[i]?.[i] ?? 0) < (a[best]?.[best] ?? 0)) best = i;
-  return v.map((row) => row[best] ?? 0);
+  for (let i = 1; i < n; i++) if (cell(a, i, i) < cell(a, best, best)) best = i;
+  return v.map((row) => sample(row, best));
 }
 
-/** Start camera from the normalised DLT: rotation rows, translation, focal length; null when the points cannot give one. */
+/**
+ * Start camera from the normalised DLT. The 12 x 12 normal equations `A^T A` stand in for an SVD of `A`: Hartley's normalisation (points centred and scaled)
+ * keeps their conditioning acceptable, and the Levenberg-Marquardt refinement removes the remaining algebraic bias.
+ * Returns rotation rows, translation, focal length; null when the points cannot give one. */
 function dltStart(pairs: readonly PointPair[], centred: readonly (readonly [number, number])[]): { r: Mat3; t: Vec3; f: number } | null {
   const n = pairs.length;
-  const mean = [0, 1, 2].map((a) => pairs.reduce((sum, p) => sum + (p.model[a] ?? 0), 0) / n);
+  const mean = [0, 1, 2].map((a) => pairs.reduce((sum, p) => sum + sample(p.model, a), 0) / n);
   const spread =
-    pairs.reduce((sum, p) => sum + Math.hypot(p.model[0] - (mean[0] ?? 0), p.model[1] - (mean[1] ?? 0), p.model[2] - (mean[2] ?? 0)), 0) /
-    n;
-  const flat = centred.reduce((sum, p) => sum + Math.hypot(p[0], p[1]), 0) / n;
-  if (!(spread > 0) || !(flat > 0)) return null;
+    pairs.reduce(
+      (sum, p) => sum + Math.hypot(p.model[0] - sample(mean, 0), p.model[1] - sample(mean, 1), p.model[2] - sample(mean, 2)),
+      0,
+    ) / n;
+  const centroid = [0, 1].map((a) => centred.reduce((sum, p) => sum + sample(p, a), 0) / n);
+  const [cx, cy] = [sample(centroid, 0), sample(centroid, 1)];
+  const flat = centred.reduce((sum, p) => sum + Math.hypot(p[0] - cx, p[1] - cy), 0) / n;
+  if (!(flat > 0)) return null;
   const [so, si] = [Math.sqrt(3) / spread, Math.SQRT2 / flat];
   const rows: number[][] = [];
   pairs.forEach((pair, k) => {
-    const X = [0, 1, 2].map((a) => ((pair.model[a] ?? 0) - (mean[a] ?? 0)) * so).concat(1);
-    const [u, v] = [(centred[k]?.[0] ?? 0) * si, (centred[k]?.[1] ?? 0) * si];
+    const X = [0, 1, 2].map((a) => (sample(pair.model, a) - sample(mean, a)) * so).concat(1);
+    const [u, v] = [(centredAt(centred, k)[0] - cx) * si, (centredAt(centred, k)[1] - cy) * si];
     rows.push([...X, 0, 0, 0, 0, ...X.map((x) => -u * x)], [0, 0, 0, 0, ...X, ...X.map((x) => -v * x)]);
   });
   const gram: Matrix = Array.from({ length: 12 }, (_, i) =>
-    Array.from({ length: 12 }, (_, j) => rows.reduce((sum, row) => sum + (row[i] ?? 0) * (row[j] ?? 0), 0)),
+    Array.from({ length: 12 }, (_, j) => rows.reduce((sum, row) => sum + sample(row, i) * sample(row, j), 0)),
   );
   const h = smallestEigenvector(gram);
-  // P = Timg^-1 Phat Tobj with Timg = diag(si, si, 1) and Tobj = [so I, -so mean; 0 1]
-  const hat = (i: number, j: number): number => (h[i * 4 + j] ?? 0) / (i < 2 ? si : 1);
+  // P = Timg^-1 Phat Tobj, Timg = [si 0 -si cx; 0 si -si cy; 0 0 1] (Hartley, centroid-centred), Tobj = [so I, -so mean; 0 1]
+  const hat = (i: number, j: number): number =>
+    i < 2 ? sample(h, i * 4 + j) / si + sample(centroid, i) * sample(h, 8 + j) : sample(h, 8 + j);
   const p = (i: number, j: number): number =>
-    j < 3 ? so * hat(i, j) : hat(i, 3) - so * [0, 1, 2].reduce((sum, a) => sum + hat(i, a) * (mean[a] ?? 0), 0);
+    j < 3 ? so * hat(i, j) : hat(i, 3) - so * [0, 1, 2].reduce((sum, a) => sum + hat(i, a) * sample(mean, a), 0);
   const m: Mat3 = [
     [p(0, 0), p(0, 1), p(0, 2)],
     [p(1, 0), p(1, 1), p(1, 2)],
@@ -131,7 +145,7 @@ function dltStart(pairs: readonly PointPair[], centred: readonly (readonly [numb
   ];
   const det = dot(m[0], cross(m[1], m[2]));
   const lambda = Math.sign(det) * hypotOf(m[2]);
-  if (det === 0 || !(lambda !== 0)) return null;
+  if (!(Math.abs(lambda) > 0)) return null;
   const f = (hypotOf(m[0]) + hypotOf(m[1])) / (2 * Math.abs(lambda));
   const r3 = unit([m[2][0] / lambda, m[2][1] / lambda, m[2][2] / lambda]);
   const r1raw: Vec3 = [m[0][0] / (lambda * f), m[0][1] / (lambda * f), m[0][2] / (lambda * f)];
@@ -154,7 +168,7 @@ function reprojection(
   for (const [k, pair] of pairs.entries()) {
     const [x, y, z] = [dot(r[0], pair.model) + t[0], dot(r[1], pair.model) + t[1], dot(r[2], pair.model) + t[2]];
     if (!(z > 1e-9)) return null;
-    out.push((f * x) / z - (centred[k]?.[0] ?? 0), (f * y) / z - (centred[k]?.[1] ?? 0));
+    out.push((f * x) / z - centredAt(centred, k)[0], (f * y) / z - centredAt(centred, k)[1]);
   }
   return out;
 }
@@ -172,9 +186,9 @@ export function fitCamera(pairs: readonly PointPair[], width: number, height: nu
   const start = dltStart(pairs, centred);
   if (start === null) return invalid('the correspondences give no camera (the DLT is singular)');
   const pose = (q: readonly number[]): { r: Mat3; t: Vec3; f: number } => ({
-    r: multiply(rodrigues([q[0] ?? 0, q[1] ?? 0, q[2] ?? 0]), start.r),
-    t: [q[3] ?? 0, q[4] ?? 0, q[5] ?? 0],
-    f: q[6] ?? 1,
+    r: multiply(rodrigues([sample(q, 0), sample(q, 1), sample(q, 2)]), start.r),
+    t: [sample(q, 3), sample(q, 4), sample(q, 5)],
+    f: sample(q, 6),
   });
   const solved = levenbergMarquardt(
     (q) => {
@@ -190,9 +204,10 @@ export function fitCamera(pairs: readonly PointPair[], width: number, height: nu
   if (solved.stop === 'invalid_start')
     return invalid('the DLT start puts a point behind the camera (the pairs are inconsistent or mirrored)');
   const { r, t, f } = pose(solved.params);
-  const residual = reprojection(pairs, centred, r, t, f);
-  if (residual === null) return invalid('a point ends behind the camera');
-  const position: Vec3 = [0, 1, 2].map((j) => -((r[0][j] ?? 0) * t[0] + (r[1][j] ?? 0) * t[1] + (r[2][j] ?? 0) * t[2])) as unknown as Vec3;
+  // the LM only accepts steps whose residuals exist (every point in front of the camera), so this one does too
+  const residual = reprojection(pairs, centred, r, t, f) as number[];
+  const centre = (j: number): number => -(sample(r[0], j) * t[0] + sample(r[1], j) * t[1] + sample(r[2], j) * t[2]);
+  const position: Vec3 = [centre(0), centre(1), centre(2)];
   return {
     position,
     forward: r[2],

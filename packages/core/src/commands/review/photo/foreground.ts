@@ -5,6 +5,7 @@
  * differs from the border colour by more than the threshold reads as foreground: pass `maskKey` then.
  */
 
+import { sample } from '../../../lib/sample';
 import { blur3 } from './imageOps';
 import { labelComponents } from './regions';
 
@@ -22,7 +23,7 @@ export function photoForeground(rgb: Uint8Array, width: number, height: number):
   const count = width * height;
   const channels = [0, 1, 2].map((c) =>
     blur3(
-      Float32Array.from({ length: count }, (_, i) => rgb[i * 3 + c] ?? 0),
+      Float32Array.from({ length: count }, (_, i) => sample(rgb, i * 3 + c)),
       width,
       height,
     ),
@@ -30,11 +31,11 @@ export function photoForeground(rgb: Uint8Array, width: number, height: number):
   const border: number[] = [];
   for (let x = 0; x < width; x++) border.push(x, (height - 1) * width + x);
   for (let y = 1; y < height - 1; y++) border.push(y * width, y * width + width - 1);
-  const background = channels.map((channel) => median(border.map((i) => channel[i] ?? 0)));
+  const background = channels.map((channel) => median(border.map((i) => sample(channel, i))));
   const candidate = new Uint8Array(count);
   const limit = FOREGROUND_COLOR_THRESHOLD * FOREGROUND_COLOR_THRESHOLD;
   for (let i = 0; i < count; i++) {
-    const d = channels.reduce((sum, channel, c) => sum + ((channel[i] ?? 0) - (background[c] ?? 0)) ** 2, 0);
+    const d = channels.reduce((sum, channel, c) => sum + (sample(channel, i) - sample(background, c)) ** 2, 0);
     candidate[i] = d <= limit ? 1 : 0;
   }
   const regions = labelComponents(candidate, width, height);
@@ -44,9 +45,10 @@ export function photoForeground(rgb: Uint8Array, width: number, height: number):
     const touches = box !== undefined && (box.x0 === 0 || box.y0 === 0 || box.x1 === width - 1 || box.y1 === height - 1);
     return touches || area >= count * HOLE_MIN_SHARE;
   });
-  for (let i = 0; i < count; i++) foreground[i] = (regions.labels[i] ?? -1) >= 0 && isBackground[regions.labels[i] ?? 0] === true ? 0 : 1;
+  for (let i = 0; i < count; i++)
+    foreground[i] = sample(regions.labels, i) >= 0 && isBackground[sample(regions.labels, i)] === true ? 0 : 1;
   const specks = labelComponents(foreground, width, height);
   const dropped = specks.areas.map((area) => area < count * SPECK_MAX_SHARE);
-  for (let i = 0; i < count; i++) if (dropped[specks.labels[i] ?? -1] === true) foreground[i] = 0;
+  for (let i = 0; i < count; i++) if (dropped[sample(specks.labels, i)] === true) foreground[i] = 0;
   return foreground;
 }

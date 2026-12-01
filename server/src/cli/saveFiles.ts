@@ -124,8 +124,8 @@ function saveHostedFile(hosted: { path: string; bytes: number; name: string | nu
  * `exportDir`: the folder a hosted file must be in (default: the host's own export folder).
  * @failure no payload in data / several files but target is an existing file -> Error
  */
-export function saveDataFiles(data: unknown, target: string, exportDir?: string): SavedFile[] {
-  return [...saveMainFiles(data, target, exportDir), ...saveObjMaterials(data, target)];
+export function saveDataFiles(data: unknown, target: string, exportDir?: string, tool?: string): SavedFile[] {
+  return [...saveMainFiles(data, target, exportDir, tool), ...saveObjMaterials(data, target)];
 }
 
 /** The MTL library and texture images of an `export_obj` result beside `x.obj`, named as the OBJ's `mtllib` / `map_Kd` lines say (the one place sibling files are written). */
@@ -150,8 +150,8 @@ function saveObjMaterials(data: unknown, target: string): SavedFile[] {
   return saved;
 }
 
-function saveMainFiles(data: unknown, target: string, exportDir?: string): SavedFile[] {
-  const stored = saveStoredImage(data, target);
+function saveMainFiles(data: unknown, target: string, exportDir?: string, tool?: string): SavedFile[] {
+  const stored = tool === 'compare_to_photo' ? saveStoredImage(data, target) : null;
   if (stored !== null) return [stored];
   const render = saveRenderFiles(data, target, exportDir);
   if (render !== null) return render;

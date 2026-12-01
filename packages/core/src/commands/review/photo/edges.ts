@@ -4,6 +4,7 @@
  * give the same edges. The one-pixel image border never holds an edge.
  */
 
+import { sample } from '../../../lib/sample';
 import { blur3 } from './imageOps';
 
 /** Gradient magnitude (grey levels per pixel, 0-255 scale) at or above which an edge pixel is a seed. */
@@ -13,7 +14,7 @@ export const EDGE_LOW_THRESHOLD = 12;
 
 function gradient(grey: Float32Array, width: number, height: number): { mag: Float32Array; gx: Float32Array; gy: Float32Array } {
   const [mag, gx, gy] = [new Float32Array(grey.length), new Float32Array(grey.length), new Float32Array(grey.length)];
-  const g = (x: number, y: number): number => grey[y * width + x] ?? 0;
+  const g = (x: number, y: number): number => sample(grey, y * width + x);
   for (let y = 1; y < height - 1; y++)
     for (let x = 1; x < width - 1; x++) {
       const dx = (g(x + 1, y - 1) + 2 * g(x + 1, y) + g(x + 1, y + 1) - g(x - 1, y - 1) - 2 * g(x - 1, y) - g(x - 1, y + 1)) / 8;
@@ -39,21 +40,21 @@ export function detectEdges(grey: Float32Array, width: number, height: number): 
   for (let y = 1; y < height - 1; y++)
     for (let x = 1; x < width - 1; x++) {
       const i = y * width + x;
-      const m = mag[i] ?? 0;
+      const m = sample(mag, i);
       if (m < EDGE_LOW_THRESHOLD) continue;
-      const step = suppressionOffset(gx[i] ?? 0, gy[i] ?? 0, width);
-      if (m > (mag[i - step] ?? 0) && m >= (mag[i + step] ?? 0)) thin[i] = 1;
+      const step = suppressionOffset(sample(gx, i), sample(gy, i), width);
+      if (m > sample(mag, i - step) && m >= sample(mag, i + step)) thin[i] = 1;
     }
   const edges = new Uint8Array(grey.length);
   const stack = new Int32Array(grey.length);
   let top = 0;
   for (let i = 0; i < thin.length; i++)
-    if (thin[i] === 1 && (mag[i] ?? 0) >= EDGE_HIGH_THRESHOLD) {
+    if (thin[i] === 1 && sample(mag, i) >= EDGE_HIGH_THRESHOLD) {
       edges[i] = 1;
       stack[top++] = i;
     }
   while (top > 0) {
-    const i = stack[--top] ?? 0;
+    const i = sample(stack, --top);
     for (const n of [i - width - 1, i - width, i - width + 1, i - 1, i + 1, i + width - 1, i + width, i + width + 1]) {
       if (n < 0 || n >= thin.length || thin[n] !== 1 || edges[n] === 1) continue;
       edges[n] = 1;

@@ -1,3 +1,4 @@
+import { sample } from '../../../lib/sample';
 /** Connected components of a binary image (4-neighbourhood), for the photo review: foreground clean-up and the worst mismatch region. */
 
 export interface PixelBox {
@@ -23,14 +24,14 @@ export function labelComponents(mask: Uint8Array, width: number, height: number)
   const boxes: PixelBox[] = [];
   const stack = new Int32Array(width * height);
   for (let start = 0; start < mask.length; start++) {
-    if (mask[start] === 0 || (labels[start] ?? 0) >= 0) continue;
+    if (mask[start] === 0 || sample(labels, start) >= 0) continue;
     const label = areas.length;
     let [area, x0, y0, x1, y1] = [0, width, height, 0, 0];
     let top = 0;
     stack[top++] = start;
     labels[start] = label;
     while (top > 0) {
-      const index = stack[--top] ?? 0;
+      const index = sample(stack, --top);
       const [x, y] = [index % width, Math.floor(index / width)];
       area++;
       [x0, y0, x1, y1] = [Math.min(x0, x), Math.min(y0, y), Math.max(x1, x), Math.max(y1, y)];
@@ -41,7 +42,7 @@ export function labelComponents(mask: Uint8Array, width: number, height: number)
         y < height - 1 ? index + width : -1,
       ];
       for (const n of next) {
-        if (n < 0 || mask[n] === 0 || (labels[n] ?? 0) >= 0) continue;
+        if (n < 0 || mask[n] === 0 || sample(labels, n) >= 0) continue;
         labels[n] = label;
         stack[top++] = n;
       }
@@ -56,7 +57,7 @@ export function labelComponents(mask: Uint8Array, width: number, height: number)
 export function largestComponent(mask: Uint8Array, width: number, height: number): { area: number; box: PixelBox } | null {
   const { areas, boxes } = labelComponents(mask, width, height);
   let best = -1;
-  areas.forEach((area, index) => void (best < 0 || area > (areas[best] ?? 0) ? (best = index) : undefined));
+  areas.forEach((area, index) => void (best < 0 || area > sample(areas, best) ? (best = index) : undefined));
   const box = boxes[best];
-  return box === undefined ? null : { area: areas[best] ?? 0, box };
+  return box === undefined ? null : { area: sample(areas, best), box };
 }

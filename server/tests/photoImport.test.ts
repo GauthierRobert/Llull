@@ -158,8 +158,13 @@ describe('compare_to_photo through the CLI', () => {
   it('saveDataFiles copies a stored picture, into a directory under its key prefix, and refuses a key this machine does not hold', () => {
     const key = defaultImageAssetStore().writeImage(encodePng(4, 4, picture(4, 4)));
     const into = path.join(dir, 'pictures');
-    const saved = saveDataFiles({ diff: { imageKey: key } }, `${into}/`);
+    const saved = saveDataFiles({ diff: { imageKey: key } }, `${into}/`, undefined, 'compare_to_photo');
     expect(saved[0]?.path).toBe(path.join(into, `${key.slice(0, 12)}.png`));
-    expect(() => saveDataFiles({ diff: { imageKey: 'f'.repeat(64) } }, path.join(dir, 'x.png'))).toThrow(/not in the image asset store/);
+    expect(() => saveDataFiles({ diff: { imageKey: key } }, path.join(dir, 'other.png'), undefined, 'measure_distance')).toThrow(
+      /no data.svg/,
+    );
+    expect(() => saveDataFiles({ diff: { imageKey: 'f'.repeat(64) } }, path.join(dir, 'x.png'), undefined, 'compare_to_photo')).toThrow(
+      /not in the image asset store/,
+    );
   });
 });

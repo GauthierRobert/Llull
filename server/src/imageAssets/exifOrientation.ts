@@ -1,5 +1,6 @@
 /** EXIF orientation of a JPEG (tag 0x0112 of IFD0) and the pixel transform that makes the picture upright. */
 
+import { sample } from '@lib/sample';
 import { stringFromCharCodes } from '@lib/charCodes';
 
 const APP1 = 0xe1;
@@ -11,7 +12,7 @@ const MAX_IFD_ENTRIES = 256;
 export function exifOrientation(bytes: Uint8Array): number {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   for (let at = 2; at + 4 <= bytes.length && bytes[at] === 0xff; ) {
-    const marker = bytes[at + 1] ?? 0;
+    const marker = sample(bytes, at + 1);
     if (marker === 0xda || marker === 0xd9) break;
     const length = view.getUint16(at + 2);
     const body = at + 4;
@@ -60,7 +61,7 @@ export function orientPixels(
           [height - 1 - y, width - 1 - x],
           [y, width - 1 - x],
         ] as const
-      )[orientation - 1] ?? [x, y];
+      )[orientation - 1] as readonly [number, number];
       out.set(rgba.subarray((y * width + x) * 4, (y * width + x) * 4 + 4), (dy * outWidth + dx) * 4);
     }
   return { width: outWidth, height: outHeight, rgba: out };

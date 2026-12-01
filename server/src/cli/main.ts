@@ -214,12 +214,18 @@ function unknownCommand(name: string): never {
 }
 
 /** Print a result, honouring `--save` (write the payload, keep only metadata) and `--json`. */
-function finish(result: PrintableResult, args: ParsedArgv, io: CliIo, text: (r: PrintableResult) => string = resultText): number {
+function finish(
+  result: PrintableResult,
+  args: ParsedArgv,
+  io: CliIo,
+  text: (r: PrintableResult) => string = resultText,
+  tool?: string,
+): number {
   let printable = result;
   const save = stringFlag(args, 'save');
   if (save !== undefined && !result.isError) {
     try {
-      const saved = saveDataFiles(result.data, save);
+      const saved = saveDataFiles(result.data, save, undefined, tool);
       printable = { ...result, data: withoutPayloads(result.data), saved };
     } catch (error) {
       // The command ran (a local change is already saved): still report it.
@@ -263,7 +269,7 @@ async function runExec(args: ParsedArgv, io: CliIo): Promise<number> {
     }
   }
   const result = isExchange ? await backend.exchange(name, params) : await backend.run(name, sent);
-  return finish(withTimeout(observer, withFailureStatus(name, result)), args, io);
+  return finish(withTimeout(observer, withFailureStatus(name, result)), args, io, undefined, name);
 }
 
 const CAMERA_COMMANDS = new Set(['fit_view', 'set_camera']);

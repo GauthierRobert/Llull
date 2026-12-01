@@ -12,8 +12,8 @@ import { readImageHeader } from '@lib/imageHeader';
 import { exifOrientation, orientPixels } from './exifOrientation';
 
 const SIGNATURE = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-/** jpeg-js memory cap (MB) for one decode. */
-const JPEG_MEMORY_MB = 700;
+/** jpeg-js memory cap (MB) for one decode: measured, a 7000 x 5700 (39.9 MP) JPEG fails at 512 and 768 and decodes at 1024 (RSS about 1.8 GB with the test encoder). */
+const JPEG_MEMORY_MB = 1024;
 
 /** PNG bytes (8-bit RGBA, zlib level 6, no filter) of a `width` x `height` RGBA image. */
 function encodePngNative(width: number, height: number, rgba: Uint8Array): Uint8Array {
@@ -48,10 +48,17 @@ export function photoToPng(bytes: Uint8Array): Uint8Array {
     throw new Error(`the photo is ${header.width} x ${header.height}: over ${PNG_MAX_PIXELS} pixels`);
   let decoded: { width: number; height: number; data: Uint8Array };
   try {
-    decoded = jpeg.decode(bytes, { useTArray: true, formatAsRGBA: true, maxMemoryUsageInMB: JPEG_MEMORY_MB });
+    decoded = jpeg.decode(bytes, {
+      useTArray: true,
+      formatAsRGBA: true,
+      maxResolutionInMP: PNG_MAX_PIXELS / 1e6,
+      maxMemoryUsageInMB: JPEG_MEMORY_MB,
+    });
   } catch (error) {
     throw new Error(`the JPEG cannot be decoded: ${error instanceof Error ? error.message : String(error)}`);
   }
+  if (decoded.width * decoded.height > PNG_MAX_PIXELS)
+    throw new Error(`the JPEG decodes to ${decoded.width} x ${decoded.height}: over ${PNG_MAX_PIXELS} pixels`);
   const upright = orientPixels(decoded.data, decoded.width, decoded.height, exifOrientation(bytes));
   return encodePngNative(upright.width, upright.height, upright.rgba);
 }

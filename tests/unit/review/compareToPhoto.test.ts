@@ -3,6 +3,7 @@ import { execute } from '@core/commands/registry';
 import { defaultContext } from '@core/commands/context';
 import type { ExecutionContext } from '@core/commands/types';
 import type { CadDocument } from '@core/model/types';
+import { perspectiveCamera } from '@core/commands/review/photo/modelRender';
 import { encodePng } from '@lib/png';
 import { decodePng } from '@lib/pngDecode';
 import { createSeededRandom } from '@lib/seededRandom';
@@ -251,6 +252,19 @@ describe('compare_to_photo: camera estimation refusals', () => {
     expect(result.summary).toContain('poor');
   });
 
+  it('image points that give no camera (all on one pixel, huge or overflowing model numbers, random pixels) are refused', () => {
+    const six = pairsOf(CAMERA);
+    const samePixel = six.map((pair) => ({ ...pair, image: [100, 100] }));
+    expect(run(samePixel).error?.code).toBe('PHOTO_CAMERA_INVALID');
+    const scaled = (factor: number): unknown => six.map((pair) => ({ ...pair, model: pair.model.map((v) => v * factor) }));
+    expect(run(scaled(1e150)).error?.code).toBe('PHOTO_CAMERA_INVALID');
+    expect(run(scaled(1e160)).summary).toContain('no spread');
+    const random = createSeededRandom(1);
+    const scattered = six.map((pair) => ({ ...pair, image: [random.next() * PHOTO_WIDTH, random.next() * PHOTO_HEIGHT] }));
+    const result = run(scattered);
+    expect(result.error?.code ?? dataOf(result).status).toMatch(/PHOTO_CAMERA_INVALID|inconclusive/);
+  });
+
   it('mirrored pairs (every picked point behind the camera) are refused', () => {
     const mirrored = pairsOf(CAMERA).map((pair) => ({ ...pair, image: [PHOTO_WIDTH - pair.image[0], PHOTO_HEIGHT - pair.image[1]] }));
     const result = run(mirrored);
@@ -318,5 +332,101 @@ describe('compare_to_photo: refusals', () => {
     expect(execute(empty, 'compare_to_photo', { imageKey: key, camera: VIEWPOINT }, ctx).error?.code).toBe('PHOTO_MODEL_EMPTY');
     const noRender = { ...ctx, registry: (name: string) => (name === 'render_view' ? undefined : ctx.registry(name)) };
     expect(execute(truth, 'compare_to_photo', { imageKey: key, camera: VIEWPOINT }, noRender).error?.code).toBe('PHOTO_RENDER_UNAVAILABLE');
+  });
+});
+
+describe('compare_to_photo: analysis size', () => {
+  const truth = slabDocument(true);
+  const ctx = ctxWithAssets();
+  /** The render of the viewpoint at 350 x 1050, enlarged 2x (nearest) to a 700 x 2100 portrait photo: taller than the render limit of 2000. */
+  const portrait = (): Uint8Array => {
+    const small = renderRgba(truth, 350, 1050);
+    const rgba = new Uint8Array(700 * 2100 * 4);
+    for (let y = 0; y < 2100; y++)
+      for (let x = 0; x < 700; x++)
+        rgba.set(small.rgba.subarray(((y >> 1) * 350 + (x >> 1)) * 4, ((y >> 1) * 350 + (x >> 1)) * 4 + 4), (y * 700 + x) * 4);
+    return photoPng({ width: 700, height: 2100, rgba });
+  };
+
+  it('a portrait photo taller than the render limit is analysed at most 2000 px tall, with the model raster of the same size', () => {
+    const key = ctx.imageAssets.writeImage(portrait());
+    const data = dataOf(execute(truth, 'compare_to_photo', { imageKey: key, camera: VIEWPOINT }, ctx));
+    expect(data.analysis.height).toBeLessThanOrEqual(2000);
+    expect(data.analysis.width).toBe(666);
+    expect(data.analysis.scale).toBeCloseTo(666 / 700, 6);
+    expect(data.silhouetteIoU).toBeGreaterThan(0.95);
+  });
+
+  it('scales picked pixels by the width ratio in x and the height ratio in y', () => {
+    const key = ctx.imageAssets.writeImage(portrait());
+    const pairs = POINTS.map((model) => ({ model, image: project(CAMERA, model, 350, 1050).map((v) => v * 2) as [number, number] }));
+    const data = dataOf(execute(truth, 'compare_to_photo', { imageKey: key, camera: { kind: 'points', pairs } }, ctx));
+    expect(data.camera.reprojectionErrorPx).toBeLessThan(1);
+    expect(data.silhouetteIoU).toBeGreaterThan(0.95);
+  });
+
+  it('reports the reprojection error in photo pixels: the same picks on a half-size analysis give the same error', () => {
+    const big = ctx.imageAssets.writeImage(photoPng(renderRgba(truth, 960, 720)));
+    const noisy = POINTS.map((model, i) => ({
+      model,
+      image: project(CAMERA, model, 960, 720).map((v) => v + (i % 2 === 0 ? 3 : -3)) as [number, number],
+    }));
+    const full = dataOf(execute(truth, 'compare_to_photo', { imageKey: big, camera: { kind: 'points', pairs: noisy }, width: 960 }, ctx));
+    const half = dataOf(execute(truth, 'compare_to_photo', { imageKey: big, camera: { kind: 'points', pairs: noisy }, width: 480 }, ctx));
+    expect(full.camera.reprojectionErrorPx).toBeGreaterThan(1);
+    expect(half.camera.reprojectionErrorPx).toBeCloseTo(full.camera.reprojectionErrorPx ?? 0, 0);
+  });
+
+  it('refuses a photo whose analysis image would be under 64 px, and a width over 2000', () => {
+    const tiny = ctx.imageAssets.writeImage(encodePng(40, 40, new Uint8Array(40 * 40 * 4).fill(255), true));
+    const result = execute(truth, 'compare_to_photo', { imageKey: tiny, camera: VIEWPOINT }, ctx);
+    expect(result.error?.code).toBe('PHOTO_IMAGE_UNSUPPORTED');
+    const strip = ctx.imageAssets.writeImage(encodePng(2000, 100, new Uint8Array(2000 * 100 * 4).fill(255), true));
+    expect(execute(truth, 'compare_to_photo', { imageKey: strip, camera: VIEWPOINT, width: 640 }, ctx).error?.code).toBe(
+      'PHOTO_IMAGE_UNSUPPORTED',
+    );
+    const key = ctx.imageAssets.writeImage(photoPng(renderRgba(truth)));
+    expect(execute(truth, 'compare_to_photo', { imageKey: key, camera: VIEWPOINT, width: 3000 }, ctx).rejected).toBe(true);
+  });
+
+  it('a document without a review section still works with estimated points', () => {
+    const plain: CadDocument = { ...truth };
+    delete (plain as { review?: unknown }).review;
+    const key = ctx.imageAssets.writeImage(photoPng(renderRgba(truth)));
+    const result = execute(plain, 'compare_to_photo', { imageKey: key, camera: { kind: 'points', pairs: pairsOf(CAMERA) } }, ctx);
+    expect(result.rejected).toBeUndefined();
+    expect(dataOf(result).camera.source).toBe('points');
+  });
+});
+
+describe('compare_to_photo: render_view answers it cannot use', () => {
+  const truth = slabDocument(true);
+  const ctx = ctxWithAssets();
+  const key = ctx.imageAssets.writeImage(photoPng(renderRgba(truth)));
+  const withRender = (answer: { rejected?: true; data?: unknown; summary?: string }): ExecutionContext => ({
+    ...ctx,
+    registry: (name: string) =>
+      name === 'render_view'
+        ? ({
+            run: (doc: CadDocument) => ({ document: doc, summary: answer.summary ?? 'render', affected: [], ...answer }),
+          } as unknown as ReturnType<ExecutionContext['registry']>)
+        : ctx.registry(name),
+  });
+  const code = (answer: Parameters<typeof withRender>[0]): string | undefined =>
+    execute(truth, 'compare_to_photo', { imageKey: key, camera: VIEWPOINT }, withRender(answer)).error?.code;
+  const camera = { position: [0, 0, 0], target: [0, 0, 1], up: [0, 1, 0] };
+  const svgOf = (png: Uint8Array): string => `<svg><image href="data:image/png;base64,${Buffer.from(png).toString('base64')}"/></svg>`;
+
+  it('a rejected render is PHOTO_MODEL_EMPTY with its summary; unreadable or wrongly sized pictures are PHOTO_RENDER_UNAVAILABLE', () => {
+    expect(code({ rejected: true, summary: 'render_view rejected: nope' })).toBe('PHOTO_MODEL_EMPTY');
+    expect(code({ data: { svg: '<svg></svg>', camera } })).toBe('PHOTO_MODEL_EMPTY');
+    expect(code({ data: { svg: svgOf(Uint8Array.from([1, 2, 3, 4])), camera } })).toBe('PHOTO_RENDER_UNAVAILABLE');
+    expect(code({ data: { svg: '<svg><image href="data:image/png;base64,!!!!"/></svg>', camera } })).toBe('PHOTO_MODEL_EMPTY');
+    expect(code({ data: { svg: svgOf(encodePng(10, 10, new Uint8Array(400).fill(255))), camera } })).toBe('PHOTO_RENDER_UNAVAILABLE');
+  });
+
+  it('perspectiveCamera falls back to the viewport field of view for an impossible angle', () => {
+    expect(perspectiveCamera([0, 0, 0], [0, 1, 0], [0, 0, 1], 0)).toMatchObject({ fovDeg: 45 });
+    expect(perspectiveCamera([0, 0, 0], [0, 1, 0], [0, 0, 1], 60)).toMatchObject({ fovDeg: 60 });
   });
 });

@@ -1,5 +1,6 @@
 /** compare_to_photo (VIZ1-b): review a model render against a reference photograph in the image asset store. */
 
+import { sample } from '../../lib/sample';
 import { decodePng, type DecodedImage } from '../../lib/pngDecode';
 import { encodePng } from '../../lib/png';
 import type { CadDocument } from '../../model/types';
@@ -22,6 +23,9 @@ export const PHOTO_MATCH_REGION_SHARE = 0.02;
 /** Reprojection error (RMS pixels) above which an estimated camera is poor and the verdict is inconclusive. */
 export const PHOTO_CAMERA_POOR_PX = 5;
 const DEFAULT_WIDTH = 1600;
+/** render_view clamps its size to [64, 2000]: the analysis image stays inside it. */
+const MAX_ANALYSIS_SIDE = 2000;
+const MIN_ANALYSIS_SIDE = 64;
 const KEY = /^[0-9a-f]{64}$/;
 const OPAQUE = 128;
 
@@ -43,8 +47,8 @@ const refuse = (doc: CadDocument, code: string, message: string, paths: readonly
 const maskOf = (image: DecodedImage): Uint8Array => {
   const mask = new Uint8Array(image.width * image.height);
   for (let i = 0; i < mask.length; i++) {
-    const luma = 0.299 * (image.rgba[i * 4] ?? 0) + 0.587 * (image.rgba[i * 4 + 1] ?? 0) + 0.114 * (image.rgba[i * 4 + 2] ?? 0);
-    mask[i] = (image.rgba[i * 4 + 3] ?? 0) >= OPAQUE && luma >= OPAQUE ? 1 : 0;
+    const luma = 0.299 * sample(image.rgba, i * 4) + 0.587 * sample(image.rgba, i * 4 + 1) + 0.114 * sample(image.rgba, i * 4 + 2);
+    mask[i] = sample(image.rgba, i * 4 + 3) >= OPAQUE && luma >= OPAQUE ? 1 : 0;
   }
   return mask;
 };
@@ -55,6 +59,35 @@ const pairParam = z.object({
     .tuple([z.number(), z.number()])
     .describe('Where that point is in the PHOTO: [x, y] pixels of the stored photo, x right, y down, (0, 0) its top-left corner.'),
 });
+
+/** Status, codes and the one-paragraph summary of a measured agreement (the reprojection error is in photo pixels, null for a viewpoint). */
+function verdict(
+  agreement: ReturnType<typeof measureAgreement>,
+  reprojectionErrorPx: number | null,
+  width: number,
+  height: number,
+  imageKey: string,
+): { status: 'match' | 'deviation' | 'inconclusive'; codes: string[]; summary: string } {
+  const poor = reprojectionErrorPx !== null && reprojectionErrorPx > PHOTO_CAMERA_POOR_PX;
+  const agrees =
+    agreement.silhouetteIoU >= PHOTO_MATCH_IOU &&
+    agreement.edgeRecall >= PHOTO_MATCH_EDGE_RECALL &&
+    (agreement.worstRegion?.shareOfModel ?? 0) < PHOTO_MATCH_REGION_SHARE;
+  const status = poor ? 'inconclusive' : agrees ? 'match' : 'deviation';
+  const codes = [...(poor ? ['PHOTO_CAMERA_POOR'] : []), ...(!poor && !agrees ? ['PHOTO_DEVIATION'] : [])];
+  const region = agreement.worstRegion;
+  const summary =
+    `compare_to_photo: ${status}${codes.length > 0 ? ` (${codes.join(', ')})` : ''}; silhouette IoU ${agreement.silhouetteIoU.toFixed(3)}, edge recall ${agreement.edgeRecall.toFixed(3)}, ` +
+    `precision ${agreement.edgePrecision.toFixed(3)}, chamfer mean ${agreement.edgeChamfer.meanPx.toFixed(2)} px / p95 ${agreement.edgeChamfer.p95Px.toFixed(2)} px at ${width} x ${height}` +
+    (reprojectionErrorPx === null
+      ? ''
+      : `; camera reprojection error ${reprojectionErrorPx.toFixed(2)} photo px${poor ? ' (poor: re-pick the points)' : ''}`) +
+    (region === null || status === 'match'
+      ? ''
+      : `; worst region x ${region.box.x0}-${region.box.x1}, y ${region.box.y0}-${region.box.y1} (${region.areaPx} analysis px)`) +
+    `; diff image ${imageKey}. Pixel agreement does not prove dimensions: measure them.`;
+  return { status, codes, summary };
+}
 
 /**
  * @affects nothing — read-only; document returned unchanged, affected:[]; the diff picture is an idempotent write to the image asset store
@@ -71,15 +104,15 @@ export const compareToPhoto = defineCommand({
     'The photo must be in the image asset store (CLI: `file=PHOTO.jpg` or .png stores it, converts a JPEG to PNG and fills imageKey). ' +
     'Camera: { kind: "viewpoint", viewpointId } uses a saved viewpoint (the photo must have been taken from there), or { kind: "points", pairs } estimates the camera from at least 6 ' +
     'pairs { model: [x,y,z], image: [x,y] } (pixels of the photo), not all on one line or plane; it assumes a pinhole camera with the principal point at the image centre and NO lens distortion. ' +
-    'Returns data { camera { position, target, up, fovDeg, reprojectionErrorPx (RMS pixels, null for a viewpoint) }, analysis { width, height, scale }, silhouetteIoU, ' +
+    'Returns data { camera { position, target, up, fovDeg, reprojectionErrorPx (RMS distance in PHOTO pixels, null for a viewpoint) }, analysis { width, height, scale }, silhouetteIoU, ' +
     'edgeChamfer { meanPx, p95Px } (distance from each model edge pixel to the nearest photo edge), edgeRecall (model edges found in the photo within edgeTolerancePx), edgePrecision ' +
-    '(photo edges near the model that the model also draws), worstRegion { box { x0, y0, x1, y1 }, areaPx, shareOfModel } (largest connected silhouette mismatch, in analysis pixels), diff { imageKey } ' +
+    '(photo edges near the model that the model also draws), worstRegion { box { x0, y0, x1, y1 }, areaPx, shareOfModel } (largest connected silhouette mismatch, in analysis pixels: the photo scaled down to at most `width` x 2000), diff { imageKey } ' +
     '(a picture in the image asset store: model edges red, photo-only edges blue, worst region boxed orange; the CLI --save writes it), status, codes[] }. ' +
     'status "match": silhouetteIoU >= 0.9, edgeRecall >= 0.8 and the worst region under 2 % of the model silhouette (calibration targets, not yet measured on real photographs); ' +
-    '"deviation" (code PHOTO_DEVIATION, see worstRegion) otherwise; "inconclusive" when an estimated camera has reprojectionErrorPx > 5 (code PHOTO_CAMERA_POOR: re-pick the points). ' +
+    '"deviation" (code PHOTO_DEVIATION, see worstRegion) otherwise; "inconclusive" when an estimated camera has reprojectionErrorPx > 5 photo pixels (code PHOTO_CAMERA_POOR: re-pick the points). ' +
     "The photo foreground is the pixels far from the border colour (give maskKey, a PNG mask of the photo's size with the object white, for a cluttered background); lighting and colour are not compared. " +
-    'Pixel agreement does NOT prove dimensions: use measure_* and drawing-to-model for sizes. Does not modify the document. ' +
-    'Refusals carry error.code PHOTO_ASSET_UNAVAILABLE, PHOTO_IMAGE_UNSUPPORTED, PHOTO_CAMERA_INVALID, PHOTO_VIEWPOINT_NOT_FOUND, PHOTO_ENTITY_NOT_FOUND, PHOTO_MODEL_EMPTY, PHOTO_MASK_SIZE.',
+    'Pixel agreement does NOT prove dimensions: read sizes from the model with measure_distance, measure_bounding_box and measure_deviation, and compare them with dimensions measured on the part. Does not modify the document. ' +
+    'Refusals carry error.code PHOTO_ASSET_UNAVAILABLE, PHOTO_IMAGE_UNSUPPORTED, PHOTO_CAMERA_INVALID, PHOTO_VIEWPOINT_NOT_FOUND, PHOTO_ENTITY_NOT_FOUND, PHOTO_MODEL_EMPTY, PHOTO_MASK_SIZE, PHOTO_RENDER_UNAVAILABLE.',
   params: z.object({
     imageKey: z
       .string()
@@ -106,9 +139,11 @@ export const compareToPhoto = defineCommand({
       .number()
       .int()
       .min(64)
-      .max(4000)
+      .max(2000)
       .optional()
-      .describe(`Analysis width in pixels (the photo is scaled down to it, never up), default ${DEFAULT_WIDTH}.`),
+      .describe(
+        `Analysis width in pixels (the photo is scaled down to it, never up; the height is also capped at ${MAX_ANALYSIS_SIDE}), default ${DEFAULT_WIDTH}.`,
+      ),
     maskKey: z
       .string()
       .regex(KEY)
@@ -131,7 +166,17 @@ export const compareToPhoto = defineCommand({
     if ('summary' in source) return source;
     const unknown = (params.entityIds ?? []).filter((id) => doc.entities[id] === undefined);
     if (unknown.length > 0) return refuse(doc, 'PHOTO_ENTITY_NOT_FOUND', `no entity ${unknown.join(', ')}`, ['entityIds']);
-    const photo = resizeToWidth(source, Math.min(params.width ?? DEFAULT_WIDTH, source.width));
+    const photo = resizeToWidth(
+      source,
+      Math.floor(source.width * Math.min(1, (params.width ?? DEFAULT_WIDTH) / source.width, MAX_ANALYSIS_SIDE / source.height)),
+    );
+    if (Math.min(photo.width, photo.height) < MIN_ANALYSIS_SIDE)
+      return refuse(
+        doc,
+        'PHOTO_IMAGE_UNSUPPORTED',
+        `the analysis image would be ${photo.width} x ${photo.height}: both sides must be at least ${MIN_ANALYSIS_SIDE} px (photo ${source.width} x ${source.height}, width ${params.width ?? DEFAULT_WIDTH})`,
+        ['width'],
+      );
     const scale = photo.width / source.width;
     let view: Parameters<typeof renderModel>[2];
     let reprojectionErrorPx: number | null = null;
@@ -142,11 +187,11 @@ export const compareToPhoto = defineCommand({
     } else {
       const pairs: PointPair[] = params.camera.pairs.map((pair) => ({
         model: pair.model,
-        image: [pair.image[0] * scale, pair.image[1] * scale],
+        image: [pair.image[0] * scale, (pair.image[1] * photo.height) / source.height],
       }));
       const fit = fitCamera(pairs, photo.width, photo.height);
       if ('code' in fit) return refuse(doc, fit.code, fit.message, ['camera']);
-      reprojectionErrorPx = fit.reprojectionErrorPx;
+      reprojectionErrorPx = fit.reprojectionErrorPx / scale;
       view = { camera: perspectiveCamera(fit.position, fit.forward, fit.up, fit.fovDeg) };
     }
     const model = renderModel(doc, ctx, view, params.entityIds, photo.width, photo.height);
@@ -162,7 +207,7 @@ export const compareToPhoto = defineCommand({
     }
     const { width, height } = photo;
     const modelMask = new Uint8Array(width * height);
-    for (let i = 0; i < modelMask.length; i++) modelMask[i] = (model.image.rgba[i * 4 + 3] ?? 0) >= OPAQUE ? 1 : 0;
+    for (let i = 0; i < modelMask.length; i++) modelMask[i] = sample(model.image.rgba, i * 4 + 3) >= OPAQUE ? 1 : 0;
     if (modelMask.every((value) => value === 0)) return refuse(doc, 'PHOTO_MODEL_EMPTY', 'the model has no solid in view from this camera');
     const photoGrey = greyOf(flattenOverWhite(photo));
     const modelRaster: Raster = { mask: modelMask, edges: detectEdges(greyOf(flattenOverWhite(model.image)), width, height) };
@@ -176,24 +221,8 @@ export const compareToPhoto = defineCommand({
     } catch {
       return refuse(doc, 'PHOTO_ASSET_UNAVAILABLE', 'the image asset store could not write the diff picture');
     }
-    const poor = reprojectionErrorPx !== null && reprojectionErrorPx > PHOTO_CAMERA_POOR_PX;
-    const agrees =
-      agreement.silhouetteIoU >= PHOTO_MATCH_IOU &&
-      agreement.edgeRecall >= PHOTO_MATCH_EDGE_RECALL &&
-      (agreement.worstRegion?.shareOfModel ?? 0) < PHOTO_MATCH_REGION_SHARE;
-    const status = poor ? 'inconclusive' : agrees ? 'match' : 'deviation';
-    const codes = [...(poor ? ['PHOTO_CAMERA_POOR'] : []), ...(!poor && !agrees ? ['PHOTO_DEVIATION'] : [])];
+    const { status, codes, summary } = verdict(agreement, reprojectionErrorPx, width, height, imageKey);
     const region = agreement.worstRegion;
-    const summary =
-      `compare_to_photo: ${status}${codes.length > 0 ? ` (${codes.join(', ')})` : ''}; silhouette IoU ${agreement.silhouetteIoU.toFixed(3)}, edge recall ${agreement.edgeRecall.toFixed(3)}, ` +
-      `precision ${agreement.edgePrecision.toFixed(3)}, chamfer mean ${agreement.edgeChamfer.meanPx.toFixed(2)} px / p95 ${agreement.edgeChamfer.p95Px.toFixed(2)} px at ${width} x ${height}` +
-      (reprojectionErrorPx === null
-        ? ''
-        : `; camera reprojection error ${reprojectionErrorPx.toFixed(2)} px${poor ? ' (poor: re-pick the points)' : ''}`) +
-      (region === null || status === 'match'
-        ? ''
-        : `; worst region x ${region.box.x0}-${region.box.x1}, y ${region.box.y0}-${region.box.y1} (${region.areaPx} px)`) +
-      `; diff image ${imageKey}. Pixel agreement does not prove dimensions: measure them.`;
     return report(doc, summary, {
       camera: { source: params.camera.kind, ...model.camera, reprojectionErrorPx },
       analysis: { width, height, scale },

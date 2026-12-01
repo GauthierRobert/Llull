@@ -1,5 +1,6 @@
 /** Pixel helpers of the photo review: area resampling, flattening over white, grey, the 3 x 3 binomial blur. All pure and deterministic. */
 
+import { sample } from '../../../lib/sample';
 import type { DecodedImage } from '../../../lib/pngDecode';
 
 /** Area-average resample to `width` (aspect kept, rows rounded); returns the image itself when `width` is not smaller. @pure */
@@ -15,9 +16,9 @@ export function resizeToWidth(image: DecodedImage, width: number): DecodedImage 
       const sum = [0, 0, 0, 0];
       for (let yy = y0; yy < Math.min(y1, image.height); yy++)
         for (let xx = x0; xx < Math.min(x1, image.width); xx++)
-          for (let c = 0; c < 4; c++) sum[c] = (sum[c] ?? 0) + (image.rgba[(yy * image.width + xx) * 4 + c] ?? 0);
+          for (let c = 0; c < 4; c++) sum[c] = sample(sum, c) + sample(image.rgba, (yy * image.width + xx) * 4 + c);
       const count = Math.max(1, (Math.min(y1, image.height) - y0) * (Math.min(x1, image.width) - x0));
-      for (let c = 0; c < 4; c++) rgba[(y * width + x) * 4 + c] = Math.round((sum[c] ?? 0) / count);
+      for (let c = 0; c < 4; c++) rgba[(y * width + x) * 4 + c] = Math.round(sample(sum, c) / count);
     }
   }
   return { width, height, rgba };
@@ -27,8 +28,8 @@ export function resizeToWidth(image: DecodedImage, width: number): DecodedImage 
 export function flattenOverWhite(image: DecodedImage): Uint8Array {
   const rgb = new Uint8Array(image.width * image.height * 3);
   for (let i = 0; i < image.width * image.height; i++) {
-    const a = (image.rgba[i * 4 + 3] ?? 255) / 255;
-    for (let c = 0; c < 3; c++) rgb[i * 3 + c] = Math.round((image.rgba[i * 4 + c] ?? 0) * a + 255 * (1 - a));
+    const a = sample(image.rgba, i * 4 + 3) / 255;
+    for (let c = 0; c < 3; c++) rgb[i * 3 + c] = Math.round(sample(image.rgba, i * 4 + c) * a + 255 * (1 - a));
   }
   return rgb;
 }
@@ -36,7 +37,8 @@ export function flattenOverWhite(image: DecodedImage): Uint8Array {
 /** Rec. 601 luma of interleaved RGB, 0-255. @pure */
 export function greyOf(rgb: Uint8Array): Float32Array {
   const grey = new Float32Array(rgb.length / 3);
-  for (let i = 0; i < grey.length; i++) grey[i] = 0.299 * (rgb[i * 3] ?? 0) + 0.587 * (rgb[i * 3 + 1] ?? 0) + 0.114 * (rgb[i * 3 + 2] ?? 0);
+  for (let i = 0; i < grey.length; i++)
+    grey[i] = 0.299 * sample(rgb, i * 3) + 0.587 * sample(rgb, i * 3 + 1) + 0.114 * sample(rgb, i * 3 + 2);
   return grey;
 }
 
@@ -48,7 +50,7 @@ export function blur3(channel: Float32Array, width: number, height: number): Flo
       for (let x = 0; x < width; x++) {
         const [a, b] = horizontal ? [Math.max(0, x - 1), Math.min(width - 1, x + 1)] : [Math.max(0, y - 1), Math.min(height - 1, y + 1)];
         const [p, q] = horizontal ? [y * width + a, y * width + b] : [a * width + x, b * width + x];
-        out[y * width + x] = ((source[p] ?? 0) + 2 * (source[y * width + x] ?? 0) + (source[q] ?? 0)) / 4;
+        out[y * width + x] = (sample(source, p) + 2 * sample(source, y * width + x) + sample(source, q)) / 4;
       }
     return out;
   };

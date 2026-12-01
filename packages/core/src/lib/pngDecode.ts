@@ -1,9 +1,10 @@
 /**
  * PNG decoder (the reader side of `png.ts`): non-interlaced images of every colour type (grey, RGB, palette, grey + alpha, RGBA) at 1-16 bits per
  * sample, to 8-bit RGBA (16-bit samples keep their high byte). Pure, never throws: a hostile file is a named refusal. Sizes are checked against
- * the limits BEFORE anything is allocated, every chunk CRC is verified, and the inflated size is capped at what the header declares.
+ * the limits BEFORE anything is allocated (`tRNS` colour keys of grey / RGB images are ignored: those pixels stay opaque; palette `tRNS` is applied), every chunk CRC is verified, and the inflated size is capped at what the header declares.
  */
 
+import { sample } from './sample';
 import { crc32 } from './crc32';
 import { inflateRaw } from './inflate';
 
@@ -52,7 +53,7 @@ const refuse = (code: PngDecodeCode, message: string): PngRefusal => ({ code, me
 function readHeader(data: Uint8Array, maxPixels: number): Header | PngRefusal {
   if (data.length !== 13) return refuse('PNG_HEADER', 'IHDR is not 13 bytes');
   const view = new DataView(data.buffer, data.byteOffset, 13);
-  const [width, height, depth, colorType] = [view.getUint32(0), view.getUint32(4), data[8] ?? 0, data[9] ?? 0];
+  const [width, height, depth, colorType] = [view.getUint32(0), view.getUint32(4), sample(data, 8), sample(data, 9)];
   if (width === 0 || height === 0) return refuse('PNG_HEADER', 'a side is 0');
   if (width > PNG_MAX_SIDE || height > PNG_MAX_SIDE || width * height > maxPixels)
     return refuse('PNG_TOO_LARGE', `${width} x ${height} exceeds the limit of ${maxPixels} pixels / ${PNG_MAX_SIDE} per side`);
@@ -85,7 +86,7 @@ function readChunks(bytes: Uint8Array, maxPixels: number): Chunks | PngRefusal {
     if (at + 12 > bytes.length) return refuse('PNG_TRUNCATED', 'a chunk header is cut off');
     const length = view.getUint32(at);
     if (length > bytes.length - at - 12) return refuse('PNG_TRUNCATED', 'a chunk runs past the end of the file');
-    const type = String.fromCharCode(bytes[at + 4] ?? 0, bytes[at + 5] ?? 0, bytes[at + 6] ?? 0, bytes[at + 7] ?? 0);
+    const type = String.fromCharCode(sample(bytes, at + 4), sample(bytes, at + 5), sample(bytes, at + 6), sample(bytes, at + 7));
     const body = bytes.subarray(at + 8, at + 8 + length);
     if (crc32(bytes.subarray(at + 4, at + 8 + length)) !== view.getUint32(at + 8 + length))
       return refuse('PNG_CRC', `chunk ${type} fails its CRC`);
@@ -110,7 +111,7 @@ function readChunks(bytes: Uint8Array, maxPixels: number): Chunks | PngRefusal {
 
 /** The scanlines of a zlib stream, sized exactly as the header says. */
 function inflateScanlines(compressed: Uint8Array, expected: number): Uint8Array | PngRefusal {
-  const [cmf, flg] = [compressed[0] ?? 0, compressed[1] ?? 0];
+  const [cmf, flg] = [sample(compressed, 0), sample(compressed, 1)];
   if (compressed.length < 6 || (cmf & 0x0f) !== 8 || ((cmf << 8) | flg) % 31 !== 0 || (flg & 0x20) !== 0)
     return refuse('PNG_DATA', 'the image data is not a zlib stream');
   try {
@@ -119,7 +120,7 @@ function inflateScanlines(compressed: Uint8Array, expected: number): Uint8Array 
       ? raw
       : refuse('PNG_DATA', `the image data inflates to ${raw.length} bytes, the header needs ${expected}`);
   } catch (error) {
-    return refuse('PNG_DATA', error instanceof Error ? error.message : 'the image data does not inflate');
+    return refuse('PNG_DATA', (error as Error).message);
   }
 }
 
@@ -133,16 +134,16 @@ const paeth = (a: number, b: number, c: number): number => {
 function unfilter(raw: Uint8Array, rowBytes: number, rows: number, bpp: number): boolean {
   for (let y = 0; y < rows; y++) {
     const start = y * (rowBytes + 1);
-    const filter = raw[start] ?? 0;
+    const filter = sample(raw, start);
     if (filter > 4) return false;
     const row = start + 1;
     const prior = y === 0 ? -1 : row - rowBytes - 1;
     for (let x = 0; x < rowBytes; x++) {
-      const left = x >= bpp ? (raw[row + x - bpp] ?? 0) : 0;
-      const up = prior >= 0 ? (raw[prior + x] ?? 0) : 0;
-      const upLeft = prior >= 0 && x >= bpp ? (raw[prior + x - bpp] ?? 0) : 0;
-      const predictor = [0, left, up, (left + up) >> 1, paeth(left, up, upLeft)][filter] ?? 0;
-      raw[row + x] = ((raw[row + x] ?? 0) + predictor) & 0xff;
+      const left = x >= bpp ? sample(raw, row + x - bpp) : 0;
+      const up = prior >= 0 ? sample(raw, prior + x) : 0;
+      const upLeft = prior >= 0 && x >= bpp ? sample(raw, prior + x - bpp) : 0;
+      const predictor = sample([0, left, up, (left + up) >> 1, paeth(left, up, upLeft)], filter);
+      raw[row + x] = (sample(raw, row + x) + predictor) & 0xff;
     }
   }
   return true;
@@ -152,13 +153,13 @@ function unfilter(raw: Uint8Array, rowBytes: number, rows: number, bpp: number):
 function rowSamples(raw: Uint8Array, row: number, count: number, depth: number, scale: boolean): Uint8Array {
   if (depth === 8) return raw.subarray(row, row + count);
   const out = new Uint8Array(count);
-  if (depth === 16) for (let i = 0; i < count; i++) out[i] = raw[row + 2 * i] ?? 0;
+  if (depth === 16) for (let i = 0; i < count; i++) out[i] = sample(raw, row + 2 * i);
   else {
     const mask = (1 << depth) - 1;
     const factor = scale ? 255 / mask : 1;
     for (let i = 0; i < count; i++) {
       const shift = 8 - depth * ((i % (8 / depth)) + 1);
-      out[i] = Math.round((((raw[row + Math.floor((i * depth) / 8)] ?? 0) >> shift) & mask) * factor);
+      out[i] = Math.round(((sample(raw, row + Math.floor((i * depth) / 8)) >> shift) & mask) * factor);
     }
   }
   return out;
@@ -166,7 +167,7 @@ function rowSamples(raw: Uint8Array, row: number, count: number, depth: number, 
 
 function toRgba(raw: Uint8Array, chunks: Chunks): DecodedImage {
   const { width, height, depth, colorType } = chunks.header;
-  const channels = CHANNELS[colorType] ?? 1;
+  const channels = CHANNELS[colorType] as number;
   const rowBytes = Math.ceil((width * channels * depth) / 8);
   const rgba = new Uint8Array(width * height * 4);
   for (let y = 0; y < height; y++) {
@@ -175,19 +176,16 @@ function toRgba(raw: Uint8Array, chunks: Chunks): DecodedImage {
       const o = (y * width + x) * 4;
       const i = x * channels;
       if (colorType === 3) {
-        const entry = (s[i] ?? 0) * 3;
-        [rgba[o], rgba[o + 1], rgba[o + 2]] = [
-          chunks.palette?.[entry] ?? 0,
-          chunks.palette?.[entry + 1] ?? 0,
-          chunks.palette?.[entry + 2] ?? 0,
-        ];
-        rgba[o + 3] = chunks.paletteAlpha?.[s[i] ?? 0] ?? 255;
+        const palette = chunks.palette as Uint8Array;
+        const entry = sample(s, i) * 3;
+        [rgba[o], rgba[o + 1], rgba[o + 2]] = [sample(palette, entry), sample(palette, entry + 1), sample(palette, entry + 2)];
+        rgba[o + 3] = chunks.paletteAlpha?.[sample(s, i)] ?? 255;
       } else if (colorType === 0 || colorType === 4) {
-        [rgba[o], rgba[o + 1], rgba[o + 2]] = [s[i] ?? 0, s[i] ?? 0, s[i] ?? 0];
-        rgba[o + 3] = colorType === 4 ? (s[i + 1] ?? 255) : 255;
+        [rgba[o], rgba[o + 1], rgba[o + 2]] = [sample(s, i), sample(s, i), sample(s, i)];
+        rgba[o + 3] = colorType === 4 ? sample(s, i + 1) : 255;
       } else {
-        [rgba[o], rgba[o + 1], rgba[o + 2]] = [s[i] ?? 0, s[i + 1] ?? 0, s[i + 2] ?? 0];
-        rgba[o + 3] = colorType === 6 ? (s[i + 3] ?? 255) : 255;
+        [rgba[o], rgba[o + 1], rgba[o + 2]] = [sample(s, i), sample(s, i + 1), sample(s, i + 2)];
+        rgba[o + 3] = colorType === 6 ? sample(s, i + 3) : 255;
       }
     }
   }
@@ -203,7 +201,7 @@ export function decodePng(bytes: Uint8Array, maxPixels: number = PNG_MAX_PIXELS)
   if ('code' in chunks) return chunks;
   const { width, height, depth, colorType } = chunks.header;
   if (colorType === 3 && chunks.palette === null) return refuse('PNG_DATA', 'a palette image without a PLTE chunk');
-  const channels = CHANNELS[colorType] ?? 1;
+  const channels = CHANNELS[colorType] as number;
   const rowBytes = Math.ceil((width * channels * depth) / 8);
   const raw = inflateScanlines(chunks.compressed, height * (rowBytes + 1));
   if ('code' in raw) return raw;
