@@ -1,0 +1,200 @@
+//! The smoothed-aggregation hierarchy and its symmetric V-cycle (Chebyshev smoother, dense coarse solve).
+//!
+//! Level `l` owns its matrix `A_l`, the smoothed prolongator `P_l` (level `l + 1` to level `l`) and its transpose. `A_{l+1} = P_lᵀ A_l P_l`.
+//! The cycle is `x = S b; x += P A_c⁻¹ Pᵀ (b − A x); x += S (b − A x)` with `S` the same Chebyshev polynomial in `D⁻¹ A` before and after, so
+//! the preconditioner is symmetric positive definite for CG.
+
+use super::aggregate::{aggregate, Blocks};
+use super::csr::{build_csr, product, Csr};
+use super::dense::Cholesky;
+use super::tentative::{tentative, MODES};
+use llull_voxfe::MIN_LEN;
+use rayon::prelude::*;
+
+/// Tunables of the hierarchy (the defaults are the measured ones, UNSTRUCTURED_SPEC §13).
+#[derive(Debug, Clone, Copy)]
+pub struct AmgSettings {
+    /// Strength-of-connection threshold θ.
+    pub theta: f64,
+    /// Chebyshev polynomial degree (matrix products per smoothing: `degree - 1`).
+    pub smoother_degree: usize,
+    /// The smoother targets the eigenvalues of `D⁻¹A` in `[λmax / ratio, λmax]`.
+    pub eigenvalue_ratio: f64,
+    /// Coarsening stops at this many DOFs (dense Cholesky below it).
+    pub coarse_dofs: usize,
+    pub max_levels: usize,
+}
+
+impl Default for AmgSettings {
+    fn default() -> AmgSettings {
+        AmgSettings { theta: 0.02, smoother_degree: 3, eigenvalue_ratio: 10.0, coarse_dofs: 500, max_levels: 12 }
+    }
+}
+
+/// A stalled coarsening may leave at most this many DOFs for the dense solve.
+const COARSE_HARD_LIMIT: usize = 1500;
+
+/// Power iterations of the spectral radius estimate, its safety factor, and the smoothing damping numerator (`ω = 4/3 / ρ`).
+const POWER_ITERATIONS: usize = 12;
+const POWER_SAFETY: f64 = 1.15;
+const PROLONGATOR_DAMPING: f64 = 4.0 / 3.0;
+
+struct Level {
+    a: Csr,
+    inv_diag: Vec<f64>,
+    /// Upper end of the smoothed spectrum of `D⁻¹A`.
+    lambda_max: f64,
+    p: Csr,
+    restrict: Csr,
+}
+
+pub struct Hierarchy {
+    levels: Vec<Level>,
+    coarse: Cholesky,
+    degree: usize,
+    ratio: f64,
+}
+
+fn par_fill(out: &mut [f64], f: impl Fn(usize) -> f64 + Sync) {
+    out.par_iter_mut().with_min_len(MIN_LEN).enumerate().for_each(|(i, v)| *v = f(i));
+}
+
+/// Estimate of `ρ(D⁻¹A)`: power iterations from a fixed start, scaled by a safety factor, never above the Gershgorin bound.
+fn spectral_radius(a: &Csr, inv_diag: &[f64]) -> f64 {
+    let n = a.rows;
+    let gershgorin = (0..n)
+        .into_par_iter()
+        .with_min_len(MIN_LEN)
+        .map(|i| {
+            let (_, values) = a.row(i);
+            inv_diag[i] * values.iter().map(|v| v.abs()).sum::<f64>()
+        })
+        .reduce(|| 0.0, f64::max);
+    let mut v: Vec<f64> =
+        (0..n).map(|i| 1.0 + 0.5 * (((i as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 40) as f64 / (1u64 << 24) as f64 - 0.5)).collect();
+    let mut w = vec![0.0; n];
+    let mut quotient = 0.0;
+    for _ in 0..POWER_ITERATIONS {
+        a.apply(&v, &mut w);
+        let numerator = llull_gpu::reduce::dot(&v, &w);
+        let denominator =
+            llull_gpu::reduce::dot(&v, &v.iter().zip(inv_diag).map(|(v, d)| if *d > 0.0 { v / d } else { 0.0 }).collect::<Vec<f64>>());
+        quotient = numerator / denominator;
+        par_fill(&mut v, |i| w[i] * inv_diag[i]);
+        let norm = llull_gpu::reduce::dot(&v, &v).sqrt();
+        if !(norm > 0.0 && norm.is_finite()) {
+            return gershgorin;
+        }
+        v.par_iter_mut().with_min_len(MIN_LEN).for_each(|x| *x /= norm);
+    }
+    (POWER_SAFETY * quotient).min(gershgorin)
+}
+
+/// `P = (I − ω D⁻¹ A) P_t`.
+fn smooth_prolongator(a: &Csr, inv_diag: &[f64], tentative: &Csr, omega: f64) -> Csr {
+    build_csr(a.rows, tentative.cols, |i, acc| {
+        acc.add_row(1.0, tentative.row(i));
+        let (cols, values) = a.row(i);
+        let factor = -omega * inv_diag[i];
+        for (c, v) in cols.iter().zip(values) {
+            acc.add_row(factor * v, tentative.row(*c as usize));
+        }
+    })
+}
+
+impl Hierarchy {
+    /// Builds the hierarchy of `fine` (free-DOF matrix) with node `blocks` and the fine near-null space `modes` (`rows × MODES`).
+    pub fn build(fine: Csr, blocks: Blocks, modes: Vec<f64>, settings: AmgSettings) -> Result<Hierarchy, String> {
+        let (mut a, mut blocks, mut modes) = (fine, blocks, modes);
+        let mut levels: Vec<Level> = Vec::new();
+        loop {
+            let inv_diag: Vec<f64> = a.diagonal().into_iter().map(|d| if d > 0.0 { 1.0 / d } else { 0.0 }).collect();
+            if inv_diag.iter().any(|d| !d.is_finite()) || a.values.iter().any(|v| !v.is_finite()) {
+                return Err("the stiffness matrix has a non-finite entry".to_string());
+            }
+            if a.rows <= settings.coarse_dofs || levels.len() + 1 >= settings.max_levels {
+                return Self::finish(levels, &a, settings);
+            }
+            let lambda_max = spectral_radius(&a, &inv_diag);
+            let (aggregate_of, aggregates) = aggregate(&a, &blocks, settings.theta);
+            let tent = tentative(&blocks, &aggregate_of, aggregates, &modes);
+            if tent.p.cols == 0 || tent.p.cols * 5 > a.rows * 4 {
+                return Self::finish(levels, &a, settings);
+            }
+            let p = smooth_prolongator(&a, &inv_diag, &tent.p, PROLONGATOR_DAMPING / lambda_max);
+            let restrict = p.transpose();
+            let coarse = product(&restrict, &product(&a, &p));
+            levels.push(Level { a: std::mem::take(&mut a), inv_diag, lambda_max, p, restrict });
+            a = coarse;
+            blocks = tent.coarse_blocks;
+            modes = tent.coarse_modes;
+            debug_assert_eq!(modes.len(), a.rows * MODES);
+        }
+    }
+
+    fn finish(mut levels: Vec<Level>, a: &Csr, settings: AmgSettings) -> Result<Hierarchy, String> {
+        if a.rows > COARSE_HARD_LIMIT {
+            return Err(format!("coarsening stalled at {} DOFs", a.rows));
+        }
+        let n = a.rows;
+        let mut dense = vec![0.0; n * n];
+        for i in 0..n {
+            let (cols, values) = a.row(i);
+            for (c, v) in cols.iter().zip(values) {
+                dense[i * n + *c as usize] = *v;
+            }
+        }
+        let coarse = Cholesky::new(n, dense).ok_or_else(|| "the coarse matrix is not positive definite".to_string())?;
+        levels.shrink_to_fit();
+        Ok(Hierarchy { levels, coarse, degree: settings.smoother_degree, ratio: settings.eigenvalue_ratio })
+    }
+
+    pub fn level_sizes(&self) -> Vec<usize> {
+        self.levels.iter().map(|l| l.a.rows).collect()
+    }
+
+    /// `x = S r`: the Chebyshev iteration for `A d = r` from `d = 0` (`r` is consumed).
+    fn smooth(&self, level: &Level, mut r: Vec<f64>) -> Vec<f64> {
+        let upper = level.lambda_max;
+        let lower = upper / self.ratio;
+        let (theta, delta) = (0.5 * (upper + lower), 0.5 * (upper - lower));
+        let sigma = theta / delta;
+        let mut rho = 1.0 / sigma;
+        let n = r.len();
+        let mut d: Vec<f64> = r.par_iter().zip(&level.inv_diag).map(|(r, w)| r * w / theta).collect();
+        let mut x = d.clone();
+        let mut ad = vec![0.0; n];
+        for _ in 1..self.degree {
+            level.a.apply(&d, &mut ad);
+            r.par_iter_mut().zip(&ad).for_each(|(r, a)| *r -= a);
+            let next = 1.0 / (2.0 * sigma - rho);
+            let (keep, push) = (next * rho, 2.0 * next / delta);
+            d.par_iter_mut().zip(&r).zip(&level.inv_diag).for_each(|((d, r), w)| *d = keep * *d + push * r * w);
+            x.par_iter_mut().zip(&d).for_each(|(x, d)| *x += d);
+            rho = next;
+        }
+        x
+    }
+
+    fn cycle(&self, l: usize, b: &[f64]) -> Vec<f64> {
+        let Some(level) = self.levels.get(l) else { return self.coarse.solve(b) };
+        let mut x = self.smooth(level, b.to_vec());
+        let mut r = vec![0.0; b.len()];
+        level.a.residual(b, &x, &mut r);
+        let mut restricted = vec![0.0; level.restrict.rows];
+        level.restrict.apply(&r, &mut restricted);
+        let correction = self.cycle(l + 1, &restricted);
+        let mut lifted = vec![0.0; b.len()];
+        level.p.apply(&correction, &mut lifted);
+        x.par_iter_mut().zip(&lifted).for_each(|(x, c)| *x += c);
+        level.a.residual(b, &x, &mut r);
+        let fix = self.smooth(level, r);
+        x.par_iter_mut().zip(&fix).for_each(|(x, c)| *x += c);
+        x
+    }
+
+    /// `z = M⁻¹ r` for one V-cycle (rows of the finest matrix).
+    pub fn apply(&self, r: &[f64]) -> Vec<f64> {
+        self.cycle(0, r)
+    }
+}

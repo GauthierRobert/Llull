@@ -40,6 +40,8 @@ pub struct Analysis {
     pub per_case: Vec<f64>,
     /// `Σ_lc w_lc u_eᵀ Ke u_e` per element (unit E).
     pub energy: Vec<f64>,
+    /// `Σ_lc w_lc u_eᵀ f_e` at `xPhys_e = 1` of the cases with gravity (empty without gravity): the sensitivity gains twice this.
+    pub gravity: Vec<f64>,
 }
 
 /// A discretised design domain for the SIMP loop.
@@ -50,9 +52,14 @@ pub trait Discretization {
     /// Volume weight per element (0 outside the volume count): `V = Σ w xPhys / Σ w`.
     fn weights(&self) -> &[f64];
     fn filter(&self) -> &dyn FieldFilter;
-    /// Solves every load case for the element stiffness scales `s_e`, warm-started from the previous call.
-    fn analyse(&mut self, scales: &[f64]) -> Result<Analysis, TopError>;
+    /// Solves every load case for the element stiffness scales `s_e` (of the physical densities `x_phys`, which weigh the body
+    /// forces), warm-started from the previous call.
+    fn analyse(&mut self, scales: &[f64], x_phys: &[f64]) -> Result<Analysis, TopError>;
     /// Per load case the displacements of the last solve (the warm start of a resumed run).
     fn warm(&self) -> &[Vec<f64>];
     fn pcg_iterations(&self) -> usize;
+    /// Solver warnings of the run so far (`solver-fallback: …`).
+    fn warnings(&self) -> Vec<String> {
+        Vec::new()
+    }
 }

@@ -166,7 +166,7 @@ fn roles_are_pinned_and_fixed_solid_is_outside_the_volume() {
     use llull_topopt::discretization::Discretization;
     assert_eq!(disc.weights()[n - 1], 0.0);
     assert!(disc.weights()[0] > 0.0 && disc.weights()[1] > 0.0);
-    assert!(disc.analyse(&vec![1.0; n]).is_ok());
+    assert!(disc.analyse(&vec![1.0; n], &vec![1.0; n]).is_ok());
 }
 
 fn refusal(mutate: impl FnOnce(&Path, &mut Value, &mut MeshProblem)) -> (String, String) {

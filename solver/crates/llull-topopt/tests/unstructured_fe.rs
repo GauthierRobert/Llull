@@ -164,9 +164,11 @@ fn small_problem(kind: ElementType) -> (MeshProblem, TetMesh) {
             name: "tip".into(),
             weight: 1.0,
             forces: mesh.face_load(|p| (p[0] - 1.0).abs() < 1e-9, [0.0, -1.0, 0.0]),
+            gravity: None,
         }],
         e0: E0,
         nu: 0.3,
+        density: 0.0,
         volume_fraction: 0.5,
         objective: Objective::MinCompliance,
     };
@@ -179,7 +181,7 @@ fn design(n: usize) -> Vec<f64> {
 }
 
 fn compliance(disc: &mut MeshDiscretization<'_>, x_phys: &[f64]) -> f64 {
-    disc.analyse(&scales(x_phys)).unwrap().compliance
+    disc.analyse(&scales(x_phys), x_phys).unwrap().compliance
 }
 
 fn central(f: &mut dyn FnMut(&[f64]) -> f64, x: &[f64], index: usize, h: f64) -> f64 {
@@ -205,14 +207,14 @@ fn sensitivities_match_central_finite_differences() {
         let mut disc = MeshDiscretization::new(&problem, 0.9, Vec::new(), 1e-14, 100_000).unwrap();
         let n = disc.elements();
         let x = design(n);
-        let analysis = disc.analyse(&scales(&x)).unwrap();
+        let analysis = disc.analyse(&scales(&x), &x).unwrap();
         let raw: Vec<f64> = (0..n).map(|e| -PENAL * (E0 - EMIN) * x[e].powf(PENAL - 1.0) * analysis.energy[e]).collect();
         let h = 1e-5;
         let numeric: Vec<f64> = (0..n).map(|e| central(&mut |v| compliance(&mut disc, v), &x, e, h)).collect();
         assert_close(&format!("{kind:?} dc/dxPhys (sensitivity filter input)"), &raw, &numeric);
         // density filter: c(x) = c(F x), dc/dx = Fᵀ dc/dx̃, and V(x) = Σ v (F x) / Σ v
         let tilde = disc.filter().density(&x);
-        let analysis = disc.analyse(&scales(&tilde)).unwrap();
+        let analysis = disc.analyse(&scales(&tilde), &tilde).unwrap();
         let raw: Vec<f64> = (0..n).map(|e| -PENAL * (E0 - EMIN) * tilde[e].powf(PENAL - 1.0) * analysis.energy[e]).collect();
         let chained = disc.filter().density_adjoint(&raw);
         let numeric: Vec<f64> = (0..n)

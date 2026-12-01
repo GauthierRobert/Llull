@@ -48,5 +48,5 @@ export const defaultSettings = (voxel: number): TopologySettings => ({
   optimizer: 'oc',
 });
 
-/** DOF count above which a mesh study is refused (provisional, the native `TOP_MESH_DOF_CAP`: keep in step). */
-export const TOP_MESH_DOF_CAP = 1_500_000;
+/** DOF count above which a mesh study is refused (measured, UNSTRUCTURED_SPEC §13; keep in step with solver/crates/llull-topopt/src/unstructured/mod.rs). */
+export const TOP_MESH_DOF_CAP = 500_000;
