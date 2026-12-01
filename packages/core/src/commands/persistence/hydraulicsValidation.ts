@@ -27,7 +27,9 @@ const optionalProblem: Check = (cylinder) => {
   if (relief !== undefined && !(isRecord(relief) && isPositive(relief['crackingPressurePa']) && isPositive(relief['flowLpmPerMPa'])))
     return 'reliefValve must be { crackingPressurePa > 0, flowLpmPerMPa > 0 }';
   const [circuit, returnVolume] = [cylinder['circuit'], cylinder['returnDeadVolumeCm3']];
-  if (circuit !== undefined && circuit !== 'meter_in' && circuit !== 'meter_out') return "circuit must be 'meter_in' or 'meter_out'";
+  if (circuit !== undefined && !['meter_in', 'meter_out', 'regenerative'].includes(String(circuit)))
+    return "circuit must be 'meter_in', 'meter_out' or 'regenerative'";
+  if (circuit === 'regenerative' && cylinder['direction'] !== 'extend') return "circuit 'regenerative' needs direction 'extend'";
   if (returnVolume !== undefined && !isPositive(returnVolume)) return 'returnDeadVolumeCm3 must be a finite number > 0';
   return null;
 };

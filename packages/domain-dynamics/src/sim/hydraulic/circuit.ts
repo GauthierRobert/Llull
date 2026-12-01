@@ -4,6 +4,7 @@
  *   meter_in:  the stepped chamber is the one the supply feeds through the valve (supply ps), F = s A_driven p, s = +1 extend / -1 retract
  *   meter_out: the supply feeds its chamber directly (pressure ps, incompressible: it moves with the piston), the stepped chamber is the OTHER one discharging to tank (supply 0) through the valve,
  *              F = s (A_in ps - A_out p); the oil the supply gives is ps A_in s rate (booked as hydraulic input)
+ *   regenerative (extend only): cap and annulus are one chamber at pressure p fed through the valve (supply ps): volume V_cap + V_ann, dV/dt = (A_cap - A_ann) rate = A_rod rate, F = A_rod p
  */
 
 import type { HydraulicCylinder } from '@core/model/hydraulics';
@@ -41,6 +42,17 @@ export function circuitGeometry(run: CircuitShape, held: number, rate: number, i
   const { cylinder } = run;
   const extend = cylinder.direction === 'extend';
   const sign = extend ? 1 : -1;
+  if (cylinder.circuit === 'regenerative') {
+    const rodAreaM2 = run.capAreaM2 - run.outletAreaM2;
+    return {
+      volumeM3: run.deadVolumeM3 + run.returnDeadVolumeM3 + run.capAreaM2 * held + run.outletAreaM2 * (run.strokeM - held),
+      volumeRateM3s: inStroke ? rodAreaM2 * rate : 0,
+      chamberSupplyPa: cylinder.supplyPressurePa,
+      forceBaseN: 0,
+      forceGainM2: rodAreaM2,
+      directSupplyFlowM3s: 0,
+    };
+  }
   if (cylinder.circuit !== 'meter_out')
     return {
       volumeM3: run.deadVolumeM3 + (extend ? run.capAreaM2 * held : run.drivenAreaM2 * (run.strokeM - held)),

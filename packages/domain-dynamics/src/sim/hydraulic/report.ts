@@ -34,8 +34,8 @@ interface HydraulicSeries {
 export interface HydraulicRunData {
   readonly joint: string;
   readonly direction: 'extend' | 'retract';
-  /** Where the valve sits; for 'meter_out' the pressure, flow and void rows are those of the outlet chamber (the one discharging to tank through the valve). */
-  readonly circuit: 'meter_in' | 'meter_out';
+  /** Where the valve sits; for 'meter_out' the pressure, flow and void rows are those of the outlet chamber (the one discharging to tank through the valve); for 'regenerative' they are those of the joined cap + annulus chamber. */
+  readonly circuit: 'meter_in' | 'meter_out' | 'regenerative';
   readonly supplyPressurePa: number;
   readonly valve: string;
   /** Chamber natural frequency at the dead volume on the carried mass, Hz. */

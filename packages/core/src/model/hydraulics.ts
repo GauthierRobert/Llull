@@ -55,9 +55,11 @@ export interface HydraulicCylinder {
    * 'meter_in' (default): the valve is between the supply and the chamber the supply feeds, the other chamber is open to tank. 'meter_out': the supply is connected to the
    * feeding chamber directly (it stays at `supplyPressurePa`) and the valve is on the return line of the OTHER chamber, which discharges to tank through it: its pressure is
    * the state, rises with an overrunning load and holds it. `initialPressurePa`, leakage and the relief valve then belong to that outlet chamber.
+   * 'regenerative' (direction 'extend' only): the annulus is connected to the cap side, so both chambers share one pressure p and the valve feeds their sum: F = p (A_cap - A_annulus) = p A_rod,
+   * the extension speed is Q / A_rod. `returnDeadVolumeCm3` is then the annulus volume at full extension.
    */
-  readonly circuit?: 'meter_in' | 'meter_out';
-  /** Volume of the chamber opposite the one the supply feeds (hose included) where it is smallest, cm³: used by 'meter_out' (absent = deadVolumeCm3). */
+  readonly circuit?: 'meter_in' | 'meter_out' | 'regenerative';
+  /** Volume of the chamber opposite the one the supply feeds (hose included) where it is smallest, cm³: used by 'meter_out' and 'regenerative' (absent = deadVolumeCm3). */
   readonly returnDeadVolumeCm3?: number;
   readonly source?: ParameterSource;
 }

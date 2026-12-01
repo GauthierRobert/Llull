@@ -135,9 +135,28 @@ describe('circuit and returnDeadVolumeCm3', () => {
       expect(result.affected).toEqual([]);
     }
     const mutated = (key: string, value: unknown): string => problemsAfter({ circuit: 'meter_out' }, (c) => void (c[key] = value));
-    expect(mutated('circuit', 'regen')).toMatch(/circuit must be 'meter_in' or 'meter_out'/);
+    expect(mutated('circuit', 'regen')).toMatch(/circuit must be 'meter_in', 'meter_out' or 'regenerative'/);
     expect(mutated('returnDeadVolumeCm3', 0)).toMatch(/returnDeadVolumeCm3 must be a finite number > 0/);
     expect(mutated('returnDeadVolumeCm3', null)).toMatch(/returnDeadVolumeCm3 must be a finite number > 0/);
     expect(mutated('circuit', 'meter_in')).toBe('');
+  });
+});
+
+describe('the regenerative circuit', () => {
+  it('is stored for an extending cylinder and refused with HYD_MODE_INVALID for a retracting one', () => {
+    const doc = base();
+    const stored = execute(doc, 'add_hydraulic_cylinder', params({ circuit: 'regenerative' }));
+    expect(dynamicsOf(stored.document).hydraulicCylinders?.['hc']?.circuit).toBe('regenerative');
+    const refused = execute(doc, 'add_hydraulic_cylinder', params({ circuit: 'regenerative', direction: 'retract' }));
+    expect(refused.summary).toMatch(/HYD_MODE_INVALID.*extends only/);
+    expect(refused.document).toBe(doc);
+    expect(refused.affected).toEqual([]);
+  });
+
+  it('a hostile file with a regenerative retracting cylinder or an unknown circuit is named', () => {
+    expect(problemsAfter({ circuit: 'regenerative' }, (c) => void (c['direction'] = 'retract'))).toMatch(
+      /circuit 'regenerative' needs direction 'extend'/,
+    );
+    expect(problemsAfter({ circuit: 'regenerative' }, () => undefined)).toBe('');
   });
 });

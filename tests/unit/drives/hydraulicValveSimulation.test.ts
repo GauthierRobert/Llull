@@ -240,3 +240,60 @@ describe('the meter-out ledger and step budget', () => {
     expect(result.summary).toMatch(/DRV_STEP_TOO_COARSE.*returnDeadVolumeCm3/);
   });
 });
+
+describe.each(engines)('regenerative extension on %s', (_name, make) => {
+  const ROD_AREA = circleArea(ROD);
+  const regen = (loadN: number, extra: Record<string, unknown> = {}): CadDocument => {
+    const pressure = loadN / ROD_AREA;
+    const speed = (flowCoefficient(2) * Math.sqrt(SUPPLY - pressure)) / ROD_AREA;
+    return rig({ circuit: 'regenerative', initialPressurePa: pressure, ...extra }, loadN, { initialVelocity: speed });
+  };
+
+  it('settles at v = c sqrt(ps - p) / A_rod with p = F / A_rod within 0.5 % (50 mm / 22 mm, 2 kN: 5.262 MPa, 0.344 m/s)', () => {
+    const loadN = 2000;
+    const pressure = loadN / ROD_AREA;
+    const expected = (flowCoefficient(2) * Math.sqrt(SUPPLY - pressure)) / ROD_AREA;
+    const run = simulate(regen(loadN), make());
+    expect(Math.abs(run.speed / expected - 1)).toBeLessThan(0.005);
+    const data = run.hydraulics['hc'];
+    expect(data?.circuit).toBe('regenerative');
+    expect(Math.abs((data?.final.pressurePa ?? Number.NaN) / pressure - 1)).toBeLessThan(0.005);
+    expect(Math.abs((data?.final.forceN ?? Number.NaN) / loadN - 1)).toBeLessThan(0.005);
+    expect(data?.cavitatedSteps).toBe(0);
+  });
+
+  it('at the same chamber pressure and valve flow it extends A_cap / A_rod times faster than the plain meter-in cylinder', () => {
+    const loadN = 2000;
+    const pressure = loadN / ROD_AREA;
+    const plainLoad = pressure * AREA;
+    const plainSpeed = (flowCoefficient(2) * Math.sqrt(SUPPLY - pressure)) / AREA;
+    const plain = simulate(rig({ initialPressurePa: pressure }, plainLoad, { initialVelocity: plainSpeed }), make());
+    const joined = simulate(regen(loadN), make());
+    expect(Math.abs(joined.speed / plain.speed / (AREA / ROD_AREA) - 1)).toBeLessThan(0.005);
+  });
+
+  it('the ledger closes on MuJoCo from rest (supply = orifice loss + compression + piston work)', () => {
+    const run = simulate(rig({ circuit: 'regenerative' }, 1500), mujoco, { duration: 0.2 });
+    expect(run.ledger?.closure).toBe('pass');
+    expect(run.ledger?.closureRelative ?? 1).toBeLessThan(1e-3);
+  });
+});
+
+describe('the regenerative step budget', () => {
+  it('uses the rod area on the joined volume: a step the cap-area frequency would accept is refused when the rod area and smallest volume give omega dt > 0.1', () => {
+    setPhysicsEngine(createReferencePhysics());
+    // joined volume 3 cm³ + 1 cm³ + A_ann x 0.4 m (633 cm³): omega = sqrt(beta A_rod² / (V m)) on 120 kg
+    const rodArea = circleArea(ROD);
+    const omega = Math.sqrt((1.2e9 * rodArea * rodArea) / ((3e-6 + 1e-6 + (AREA - rodArea) * 0.4) * MASS));
+    const coarse = execute(rig({ circuit: 'regenerative', deadVolumeCm3: 3, returnDeadVolumeCm3: 1 }, 1500), 'simulate_motion', {
+      duration: 0.05,
+      timestep: 0.2 / omega,
+    });
+    expect(coarse.summary).toMatch(/DRV_STEP_TOO_COARSE/);
+    const fine = execute(rig({ circuit: 'regenerative', deadVolumeCm3: 3, returnDeadVolumeCm3: 1 }, 1500), 'simulate_motion', {
+      duration: 0.05,
+      timestep: 0.05 / omega,
+    });
+    expect(fine.summary).not.toMatch(/DRV_STEP_TOO_COARSE/);
+  });
+});

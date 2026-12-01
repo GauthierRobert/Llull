@@ -96,6 +96,20 @@ function resolveValve(dynamics: DynamicsModel, cylinder: HydraulicCylinder): Hyd
   return { kind: 'profile', profile: compiled, scale };
 }
 
+/** Area (m²) the piston force acts on and smallest volume (m³) of the chamber the compressible law steps, for the chamber natural frequency. */
+function steppedChamber(
+  cylinder: HydraulicCylinder,
+  shape: { capAreaM2: number; drivenAreaM2: number; outletAreaM2: number; deadVolumeM3: number; returnDeadVolumeM3: number },
+): readonly [number, number] {
+  if (cylinder.circuit === 'meter_out') return [shape.outletAreaM2, shape.returnDeadVolumeM3];
+  if (cylinder.circuit === 'regenerative')
+    return [
+      shape.capAreaM2 - shape.outletAreaM2,
+      shape.deadVolumeM3 + shape.returnDeadVolumeM3 + shape.outletAreaM2 * (cylinder.strokeMm / 1000),
+    ];
+  return [shape.drivenAreaM2, shape.deadVolumeM3];
+}
+
 function runtimeOf(
   dynamics: DynamicsModel,
   cylinder: HydraulicCylinder,
@@ -118,14 +132,19 @@ function runtimeOf(
   const deadVolumeM3 = cylinder.deadVolumeCm3 * 1e-6;
   const outletAreaM2 = cylinder.direction === 'extend' ? capAreaM2 - circleArea(cylinder.rodDiameterMm / 1000) : capAreaM2;
   const returnDeadVolumeM3 = (cylinder.returnDeadVolumeCm3 === undefined ? cylinder.deadVolumeCm3 : cylinder.returnDeadVolumeCm3) * 1e-6;
-  const [steppedAreaM2, steppedVolumeM3] =
-    cylinder.circuit === 'meter_out' ? [outletAreaM2, returnDeadVolumeM3] : [drivenAreaM2, deadVolumeM3];
+  const [steppedAreaM2, steppedVolumeM3] = steppedChamber(cylinder, {
+    capAreaM2,
+    drivenAreaM2,
+    outletAreaM2,
+    deadVolumeM3,
+    returnDeadVolumeM3,
+  });
   const omega = Math.sqrt((cylinder.bulkModulusPa * steppedAreaM2 * steppedAreaM2) / (steppedVolumeM3 * mass));
   if (omega * context.timestep > MAX_CHAMBER_OMEGA_DT)
     return refusal(
       'DRV_STEP_TOO_COARSE',
       `hydraulic cylinder '${cylinder.id}' has a chamber natural frequency of ${(omega / (2 * Math.PI)).toPrecision(4)} Hz at its dead volume on ${mass.toPrecision(4)} kg: ` +
-        `the timestep ${context.timestep} s must satisfy ω·Δt <= ${MAX_CHAMBER_OMEGA_DT} (at most ${(MAX_CHAMBER_OMEGA_DT / omega).toPrecision(3)} s); lower the timestep or raise ${cylinder.circuit === 'meter_out' ? 'returnDeadVolumeCm3' : 'deadVolumeCm3'}`,
+        `the timestep ${context.timestep} s must satisfy ω·Δt <= ${MAX_CHAMBER_OMEGA_DT} (at most ${(MAX_CHAMBER_OMEGA_DT / omega).toPrecision(3)} s); lower the timestep or raise ${cylinder.circuit === 'meter_out' ? 'returnDeadVolumeCm3' : 'deadVolumeCm3 (or returnDeadVolumeCm3 when regenerative)'}`,
     );
   return {
     cylinder,
