@@ -105,7 +105,7 @@ function classArea(surface: FacetIndex, index: number): number {
 }
 
 /** Whether the coplanar class of `index` is a flat face (much larger than every smooth neighbouring class) rather than one chord strip of a curved face (areas compare across the shared edge, unlike a box diagonal, which a shared extrusion length dominates). */
-export function isFlat(surface: FacetIndex, index: number): boolean {
+function isFlat(surface: FacetIndex, index: number): boolean {
   const members = classOf(surface, index);
   const own = classArea(surface, index);
   let neighbour = 0;
@@ -114,6 +114,38 @@ export function isFlat(surface: FacetIndex, index: number): boolean {
       for (const other of smoothNeighbours(surface, member))
         if (classOf(surface, other) !== members) neighbour = Math.max(neighbour, classArea(surface, other));
   return neighbour > 0 && own > FLAT_RATIO * neighbour;
+}
+
+const turnOf = (surface: FacetIndex, a: number, b: number): number => Math.acos(Math.min(1, cosineOf(surface, a, b)));
+
+/**
+ * Whether the coplanar class of `index` is a flat face tangent to curved neighbours rather than a chord strip: at every smooth joint its turn is at most
+ * 0.75 x the turn of the joint beyond (a uniform chord strip turns the same at both joints, a flat face turns half as much at the first).
+ */
+function isTangentFlat(surface: FacetIndex, index: number): boolean {
+  const members = classOf(surface, index);
+  const inClass = new Set(members);
+  let joints = 0;
+  for (const member of members)
+    if (surface.normals[member] !== null)
+      for (const other of smoothNeighbours(surface, member)) {
+        if (inClass.has(other)) continue;
+        const beyond = new Set(classOf(surface, other));
+        let outward = 0;
+        for (const q of beyond)
+          for (const r of smoothNeighbours(surface, q))
+            if (!beyond.has(r) && !inClass.has(r)) outward = Math.max(outward, turnOf(surface, q, r));
+        if (outward === 0) continue;
+        if (turnOf(surface, member, other) > 0.75 * outward) return false;
+        joints += 1;
+      }
+  return joints > 0;
+}
+
+/** `flat`: much larger than its smooth neighbouring classes; `tangent`: a flat face tangent to curved neighbours that is not larger than them (ambiguous); `strip`: a chord strip. */
+export function faceKind(surface: FacetIndex, index: number): 'flat' | 'tangent' | 'strip' {
+  if (isFlat(surface, index)) return 'flat';
+  return isTangentFlat(surface, index) ? 'tangent' : 'strip';
 }
 
 /** Facets connected to `seed` through shared edges at a neighbouring-normal angle under `SMOOTH_ANGLE_DEG`. */
@@ -186,7 +218,9 @@ export function curvedFaceElements(input: CurvedFaceInput): number[] | string {
     return `facesNear [${point.join(', ')}] is on a face that is the whole surface of the part (a sphere or torus): use an entity or box region`;
   if (distances.some((distance, index) => !group.has(index) && surface.normals[index] !== null && distance - least <= TIE * scale))
     return `facesNear [${point.join(', ')}] is equally near two faces: move it closer to one`;
-  if ([...new Set([...group].map((index) => classOf(surface, index)))].some((members) => isFlat(surface, members[0] as number)))
+  if (
+    [...new Set([...group].map((index) => classOf(surface, index)))].some((members) => faceKind(surface, members[0] as number) !== 'strip')
+  )
     return `facesNear [${point.join(', ')}] is on a curved face that runs tangentially into a flat face: use an entity or box region`;
   const limit = CHORD_EDGES * edge;
   const nearest = groupIndex(

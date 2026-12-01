@@ -16,7 +16,7 @@ import { EDGE_REACH_EDGES, elementsOnChain, featureSegments, nearestFeatureEdge,
 import { medianEdge, type MeshDomain } from './meshDomain';
 import { planarGroup } from './mapping';
 import { pointAt } from './meshMath';
-import { continuesSmoothly, curvedFaceElements, isFlat, facetIndex, type FacetIndex } from './meshCurvedFace';
+import { continuesSmoothly, curvedFaceElements, faceKind, facetIndex, type FacetIndex } from './meshCurvedFace';
 
 /** Relative distance (to the entity's extent) within which a mesh corner lies on a face. */
 const ON_FACE = 1e-6;
@@ -80,8 +80,10 @@ function faceElements(
   const seed = distances.indexOf(nearest);
   if (seed < 0 || nearest === Infinity) return 'the entity has no surface triangle';
   const groupIndices = planarGroup(triangles, seed);
-  if (continuesSmoothly(surface, groupIndices) && !isFlat(surface, seed))
-    return curvedFaceElements({ surface, distances, seed, point, scale, edge, boundary, position: mesh.position });
+  const kind = continuesSmoothly(surface, groupIndices) ? faceKind(surface, seed) : 'flat';
+  if (kind === 'tangent')
+    return `facesNear [${point.join(', ')}] is on a flat face tangent to curved faces that are not smaller than it (a fillet, a small flat between fillets): use an entity or box region`;
+  if (kind === 'strip') return curvedFaceElements({ surface, distances, seed, point, scale, edge, boundary, position: mesh.position });
   const group = groupIndices.map((index) => triangles[index] as Triangle);
   const [a] = triangles[seed] as Triangle;
   const normal = normalOf(triangles[seed] as Triangle);

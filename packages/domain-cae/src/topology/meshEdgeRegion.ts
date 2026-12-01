@@ -4,7 +4,7 @@
 
 // @invariant feature-edge: a straight edge between two display facets whose normals differ by more than FEATURE_ANGLE_DEG; collinear connected segments form one edge
 // @invariant bounded: the nearest feature edge must lie within EDGE_REACH_EDGES median element edges of the point
-// @invariant curved-edge: a tessellation chord of a curved edge selects the chain of feature segments joined at a turning angle below FEATURE_ANGLE_DEG; mesh corners within the chain's own chord error (L x turning angle / 4, plus a margin) are on it, and a corner between 1 x and 2 x of it makes the edge ambiguous
+// @invariant curved-edge: a tessellation chord of a curved edge selects the chain of feature segments joined at a turning angle below FEATURE_ANGLE_DEG; each segment has its own chord error (L / 2) x tan((turn a + turn b) / 4) plus a margin, a turn dropped where the neighbour turns more at its far end (a straight side tangent to an arc); a mesh edge is a corner PAIR within one tolerance of the chain running within FEATURE_ANGLE_DEG of the nearest segment; a pair across the chain or along it between 1 x and 2 x tolerance makes the edge ambiguous (refused)
 // @invariant refusals: a point equally near two different edges (or chains) is refused by name
 import type { Triangle } from '@core/geometry/triangleQueries';
 import type { Vec3 } from '@core/model/types';
@@ -115,16 +115,24 @@ export interface FeatureChain {
   readonly measure: (position: Vec3) => ChainMeasure | null;
 }
 
-/** Feature segments joined to `first` through shared endpoints at a turning angle below the feature threshold, each with its own chord error. */
+interface Joint {
+  readonly next: number;
+  readonly turn: number;
+}
+
+/**
+ * Feature segments joined to `first` through shared endpoints at a turning angle below the feature threshold, each with its own chord error
+ * (L / 2) x tan((a + b) / 4), a and b the turns at its two ends. A turn at an end is dropped when the neighbour there turns at least a third more at its
+ * other end (turn <= 0.75 x that): the segment is then a straight run tangent to the curve (a stadium side), not a chord of it.
+ */
 function smoothChain(
   segments: readonly Segment[],
   byEnd: ReadonlyMap<string, readonly number[]>,
   first: number,
 ): ReadonlyMap<number, number> {
   const limit = Math.cos((FEATURE_ANGLE_DEG * Math.PI) / 180);
-  const sagitta = new Map<number, number>([[first, 0]]);
+  const joints = new Map<number, [Joint[], Joint[]]>([[first, [[], []]]]);
   const queue = [first];
-  const lengthOf = (segment: Segment): number => distance3(segment[0], segment[1]);
   for (let head = 0; head < queue.length; head += 1) {
     const [at, current] = [queue[head] as number, segments[queue[head] as number] as Segment];
     for (let side = 0; side < 2; side += 1) {
@@ -134,12 +142,27 @@ function smoothChain(
         const far = keyOf(candidate[0]) === keyOf(end) ? candidate[1] : candidate[0];
         const cosine = dot3(normalize3(sub3(end, back)), normalize3(sub3(far, end)));
         if (next === at || cosine <= limit) continue;
-        // the shorter segment of a joint owns its chord error (a long straight side tangent to a short arc chord has none)
-        const error = (Math.min(lengthOf(current), lengthOf(candidate)) * Math.acos(Math.min(1, cosine))) / 4;
-        for (const member of [at, next]) sagitta.set(member, Math.max(sagitta.get(member) ?? 0, error));
-        if (!queue.includes(next)) queue.push(next);
+        ((joints.get(at) as [Joint[], Joint[]])[side] as Joint[]).push({ next, turn: Math.acos(Math.min(1, cosine)) });
+        if (!joints.has(next)) {
+          joints.set(next, [[], []]);
+          queue.push(next);
+        }
       }
     }
+  }
+  const turnAt = (member: number, side: number): number =>
+    maxOf([0, ...((joints.get(member) as [Joint[], Joint[]])[side] as Joint[]).map((joint) => joint.turn)]);
+  const sideOf = (member: number, end: Vec3): number => (keyOf((segments[member] as Segment)[0]) === keyOf(end) ? 0 : 1);
+  const sagitta = new Map<number, number>();
+  for (const [member, sides] of joints) {
+    const segment = segments[member] as Segment;
+    const turns = sides.map((list, side) => {
+      const widest = list.reduce<Joint | null>((best, joint) => (best === null || joint.turn > best.turn ? joint : best), null);
+      if (widest === null) return 0;
+      const beyond = turnAt(widest.next, 1 - sideOf(widest.next, segment[side] as Vec3));
+      return beyond > 0 && widest.turn <= 0.75 * beyond ? 0 : widest.turn;
+    });
+    sagitta.set(member, (distance3(segment[0], segment[1]) / 2) * Math.tan(((turns[0] as number) + (turns[1] as number)) / 4));
   }
   return sagitta;
 }

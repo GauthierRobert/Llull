@@ -124,20 +124,37 @@ describe('facesNear on a curved face (a bore)', () => {
   });
 });
 
-/** A block 10 wide, 6 high and `depth` deep whose two top edges are rounded with radius 2 (6 facets each), and a box mesh of it. */
-function filletBlock(depth: number): { readonly ask: (point: V) => Uint8Array | { error: string }; readonly topTruth: () => number[] } {
-  const model = meshModel({ cells: [10, depth, 6], size: [10, depth, 6] });
+interface BlockShape {
+  readonly width: number;
+  readonly height: number;
+  readonly radius: number;
+  readonly facets: number;
+}
+const ROUNDED: BlockShape = { width: 10, height: 6, radius: 2, facets: 6 };
+
+/** A block `width` wide, `height` high and `depth` deep whose two top edges are rounded (`facets` per fillet), and a box mesh of it. */
+function filletBlock(
+  depth: number,
+  { width, height, radius, facets }: BlockShape = ROUNDED,
+): { readonly ask: (point: V) => Uint8Array | { error: string }; readonly topTruth: () => number[] } {
+  const model = meshModel({ cells: [width, 2, height], size: [width, depth, height] });
   const built = meshDomainOf(model.mesh, [model.entityId]);
   if (isMeshRefusal(built)) throw new Error(built.message);
   const domain: MeshDomain = built;
+  const [flat0, flat1] = [radius, width - radius];
   const profile: [number, number][] = [
     [0, 0],
-    [10, 0],
-    [10, 4],
+    [width, 0],
+    [width, height - radius],
   ];
-  for (let k = 1; k <= 6; k += 1) profile.push([8 + 2 * Math.cos((15 * k * Math.PI) / 180), 4 + 2 * Math.sin((15 * k * Math.PI) / 180)]);
-  for (let k = 0; k <= 6; k += 1)
-    profile.push([2 + 2 * Math.cos(((90 + 15 * k) * Math.PI) / 180), 4 + 2 * Math.sin(((90 + 15 * k) * Math.PI) / 180)]);
+  for (let k = 1; k <= facets; k += 1) {
+    const a = ((Math.PI / 2) * k) / facets;
+    profile.push([width - radius + radius * Math.cos(a), height - radius + radius * Math.sin(a)]);
+  }
+  for (let k = 0; k <= facets; k += 1) {
+    const a = Math.PI / 2 + ((Math.PI / 2) * k) / facets;
+    profile.push([radius + radius * Math.cos(a), height - radius + radius * Math.sin(a)]);
+  }
   const triangles: V[][] = profile.flatMap(([ax, az], i) => {
     const [bx, bz] = profile[(i + 1) % profile.length] as [number, number];
     return [
@@ -152,12 +169,12 @@ function filletBlock(depth: number): { readonly ask: (point: V) => Uint8Array | 
         [bx, depth, bz],
       ],
       [
-        [5, 0, 3],
+        [width / 2, 0, height / 2],
         [ax, 0, az],
         [bx, 0, bz],
       ],
       [
-        [5, depth, 3],
+        [width / 2, depth, height / 2],
         [bx, depth, bz],
         [ax, depth, az],
       ],
@@ -186,8 +203,8 @@ function filletBlock(depth: number): { readonly ask: (point: V) => Uint8Array | 
       (e) =>
         [0, 1, 2, 3]
           .map((k) => domain.elements[4 * e + k] ?? 0)
-          .filter((n) => domain.nodes[3 * n + 2] === 6 && (domain.nodes[3 * n] ?? -1) >= 2 && (domain.nodes[3 * n] ?? 99) <= 8).length ===
-        3,
+          .filter((n) => domain.nodes[3 * n + 2] === height && (domain.nodes[3 * n] ?? -1) >= flat0 && (domain.nodes[3 * n] ?? 99) <= flat1)
+          .length === 3,
     );
   return { ask, topTruth };
 }
@@ -202,6 +219,25 @@ describe('a flat face beside a fillet', () => {
       expect(ids(out).length).toBeGreaterThan(0);
     });
   }
+
+  it('refuses a small flat face between fillets that are not smaller than it, by name, however the display is dense', () => {
+    for (const shape of [
+      { width: 10, height: 6, radius: 4.5, facets: 6 },
+      { width: 10, height: 20, radius: 4.5, facets: 6 },
+      { width: 10, height: 6, radius: 4.75, facets: 6 },
+    ]) {
+      const out = filletBlock(4, shape).ask([5, 2, shape.height]);
+      expect('error' in out && out.error).toContain('flat face tangent to curved faces that are not smaller than it');
+    }
+  });
+
+  it('still takes a flat face that is clearly larger than its fillet facets', () => {
+    const shape = { width: 12, height: 6, radius: 4.5, facets: 24 };
+    const block = filletBlock(4, shape);
+    const out = block.ask([6, 2, 6]);
+    if ('error' in out) throw new Error(out.error);
+    expect(ids(out)).toEqual(block.topTruth());
+  });
 
   it('refuses a point on a fillet, which runs tangentially into the flat top, by name', () => {
     const out = filletBlock(4).ask([8 + 2 * Math.cos(Math.PI / 4), 2, 4 + 2 * Math.sin(Math.PI / 4)]);

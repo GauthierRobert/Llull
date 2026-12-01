@@ -6,7 +6,7 @@ import type { FeMeshArtifact } from '@core/model/analysis';
 import type { Triangle } from '@core/geometry/triangleQueries';
 import { meshDomainOf, isMeshRefusal } from '@cae/topology/meshDomain';
 import { meshRegionMasks } from '@cae/topology/meshRegions';
-import { featureSegments, nearestFeatureEdge, type FeatureEdge } from '@cae/topology/meshEdgeRegion';
+import { featureSegments, nearestFeatureEdge, type FeatureChain, type FeatureEdge } from '@cae/topology/meshEdgeRegion';
 
 type V = [number, number, number];
 const HEIGHT = 2;
@@ -128,5 +128,43 @@ describe('noise on a straight edge', () => {
     expect(typeof found === 'string' || 'measure' in found).toBe(false);
     const straight = found as FeatureEdge;
     expect(straight.range[1] - straight.range[0]).toBeGreaterThan(11.9);
+  });
+});
+
+describe('a single chord per rounded corner', () => {
+  /** Hexagon of straight sides 5 whose six corners are arcs of radius 2 and 60 degrees, each shown by ONE chord; the sides are split in `pieces`. */
+  function hexagon(pieces: number): { profile: [number, number][]; arcs: [number, number][] } {
+    const profile: [number, number][] = [];
+    const arcs: [number, number][] = [];
+    const phi = Math.PI / 3;
+    const centre = (k: number): [number, number] => [
+      (2.5 / Math.sin(phi / 2)) * Math.cos(k * phi + phi / 2),
+      (2.5 / Math.sin(phi / 2)) * Math.sin(k * phi + phi / 2),
+    ];
+    const pointOf = (k: number, angle: number): [number, number] => [
+      centre(k)[0] + RADIUS * Math.cos(angle),
+      centre(k)[1] + RADIUS * Math.sin(angle),
+    ];
+    for (let k = 0; k < 6; k += 1) {
+      profile.push(pointOf(k, k * phi), pointOf(k, (k + 1) * phi));
+      for (let t = 0; t <= 100; t += 1) arcs.push(pointOf(k, k * phi + (phi * t) / 100));
+      const [from, to] = [pointOf(k, (k + 1) * phi), pointOf(k + 1, (k + 1) * phi)];
+      for (let piece = 1; piece < pieces; piece += 1)
+        profile.push([from[0] + ((to[0] - from[0]) * piece) / pieces, from[1] + ((to[1] - from[1]) * piece) / pieces]);
+    }
+    return { profile, arcs };
+  }
+
+  it('keeps every point of the true arc within the chord error of its chord (the estimate is the exact sagitta of a symmetric chord)', () => {
+    const { profile, arcs } = hexagon(1);
+    const found = nearestFeatureEdge(featureSegments(prism(profile, HEIGHT), 20), [...(arcs[50] as [number, number]), HEIGHT], {
+      reach: 5,
+      tolerance: 1e-4,
+      scale: 20,
+    });
+    expect(typeof found !== 'string' && 'measure' in found).toBe(true);
+    const chain = found as FeatureChain;
+    const ratios = arcs.map((p) => chain.measure([p[0], p[1], HEIGHT])?.ratio ?? Infinity);
+    expect(Math.max(...ratios)).toBeLessThanOrEqual(1);
   });
 });
