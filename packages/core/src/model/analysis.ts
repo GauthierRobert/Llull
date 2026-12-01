@@ -48,7 +48,21 @@ export type UnitSystem = 'N-mm-t-s' | 'N-m-kg-s' | 'lbf-in-slinch-s';
 export type TemperatureScale = 'degC' | 'K';
 export type LoadCategory = 'limit' | 'ultimate';
 export type Decision = 'accepted' | 'rejected' | 'redesign';
-export type FeElementType = 'C3D4' | 'C3D10' | 'CPS3' | 'CPS6' | 'CPS4' | 'CPS8' | 'S3' | 'S6' | 'S4' | 'S8';
+export type FeElementType =
+  | 'C3D4'
+  | 'C3D10'
+  | 'CPS3'
+  | 'CPS6'
+  | 'CPS4'
+  | 'CPS8'
+  | 'CPE3'
+  | 'CPE6'
+  | 'CPE4'
+  | 'CPE8'
+  | 'S3'
+  | 'S6'
+  | 'S4'
+  | 'S8';
 /** A result probe; axisPoint / axisDirection (document units / any non-zero vector) apply to the cylindrical quantities only. */
 export interface ResultProbe {
   readonly name: string;
@@ -82,12 +96,12 @@ export type ProbeQuantity =
   | 'u_z_rel';
 
 /**
- * How a part is meshed. solid: 3D tets; shell: shell elements on its midsurface (FEA-REST part 3, 05 §5.2); plane_stress: 2D elements on one planar
+ * How a part is meshed. solid: 3D tets; shell: shell elements on its midsurface (FEA-REST part 3, 05 §5.2); plane_stress / plane_strain: 2D elements (CPS* / CPE*) on one planar
  * face lying in z = 0; beam: 05 V2 backlog (refused). Lengths in document units.
  */
 export type Idealization =
   | { readonly kind: 'solid' }
-  | { readonly kind: 'plane_stress'; readonly thickness: number; readonly sourceFacesNear: readonly Vec3[] }
+  | { readonly kind: 'plane_stress' | 'plane_strain'; readonly thickness: number; readonly sourceFacesNear: readonly Vec3[] }
   | {
       readonly kind: 'shell';
       /** Stored resolved (a number) by set_part_idealization; 'auto' (older documents) is resolved from the midsurface at mesh time. */

@@ -120,7 +120,7 @@ export function precheck(
         block.entityId,
       ]);
     const kind = analysis.parts[block.entityId]?.kind;
-    const expected = kind === 'shell' ? 'S' : kind === 'plane_stress' ? 'CPS' : 'C3D';
+    const expected = kind === 'shell' ? 'S' : kind === 'plane_stress' ? 'CPS' : kind === 'plane_strain' ? 'CPE' : 'C3D';
     if (!block.type.startsWith(expected) || (expected === 'S' && block.type.startsWith('C')))
       return refuse(
         'FEA_PART_INVALID',

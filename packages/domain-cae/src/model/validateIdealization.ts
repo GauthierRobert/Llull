@@ -35,12 +35,13 @@ function shellErrors(idealization: Record<string, unknown>, where: string): stri
 /** Errors of one part idealization; the kind itself is checked by the caller. */
 export function idealizationErrors(idealization: Record<string, unknown>, where: string): string[] {
   if (idealization['kind'] === 'shell') return shellErrors(idealization, where);
-  if (idealization['kind'] !== 'plane_stress') return [];
+  const kind = idealization['kind'];
+  if (kind !== 'plane_stress' && kind !== 'plane_strain') return [];
   return [
-    ...(isPositive(idealization['thickness']) ? [] : [`${where}: plane_stress thickness must be a number > 0`]),
+    ...(isPositive(idealization['thickness']) ? [] : [`${where}: ${kind} thickness must be a number > 0`]),
     ...(isPointList(idealization['sourceFacesNear']) && (idealization['sourceFacesNear'] as unknown[]).length > 0
       ? []
-      : [`${where}: plane_stress sourceFacesNear must be a non-empty list of points`]),
+      : [`${where}: ${kind} sourceFacesNear must be a non-empty list of points`]),
   ];
 }
 

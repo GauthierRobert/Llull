@@ -34,8 +34,8 @@ function metric(values: readonly number[], outside: (value: number) => boolean):
   };
 }
 
-const TRIANGLES: ReadonlySet<string> = new Set(['CPS3', 'CPS6', 'S3', 'S6']);
-const QUADS: ReadonlySet<string> = new Set(['CPS4', 'CPS8', 'S4', 'S8']);
+const TRIANGLES: ReadonlySet<string> = new Set(['CPS3', 'CPS6', 'CPE3', 'CPE6', 'S3', 'S6']);
+const QUADS: ReadonlySet<string> = new Set(['CPS4', 'CPS8', 'CPE4', 'CPE8', 'S4', 'S8']);
 const TETS: ReadonlySet<string> = new Set(['C3D4', 'C3D10']);
 
 /**

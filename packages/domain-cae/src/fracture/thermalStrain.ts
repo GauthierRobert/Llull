@@ -10,6 +10,7 @@ import { providerFor, secantExpansion } from '../thermomech/cte';
 import { resolveTemperatureField } from '../thermomech/field';
 import { isOrthotropicCte, orthotropicExpansion } from '../thermomech/orthoCte';
 import { kelvinOf, temperatureIn } from '../thermomech/units';
+import type { PlaneState } from './planeElements';
 import type { AlphaSeries, PlaneThermal } from './thermalExpansion';
 
 const TEMPERATURE_TOLERANCE = 1e-9;
@@ -71,6 +72,8 @@ function axisAngleOf(doc: CadDocument, analysis: AnalysisCase, mesh: FeMeshArtif
 
 interface SeriesFound {
   readonly axes: readonly [AlphaSeries, AlphaSeries];
+  /** Secant CTE along the out-of-plane material axis 3 (the series of the isotropic CTE, direction 3 of an orthotropic one). */
+  readonly axis3: AlphaSeries;
   readonly angle: number;
   readonly unverified: readonly string[];
   readonly orthotropic: boolean;
@@ -96,11 +99,12 @@ function seriesOf(
       `material '${group}' has an orthotropic stiffness (directional E / nu / G): the Williams auxiliary fields are isotropic`,
     );
   const checked = (found: SeriesFound): SeriesFound | Refusal => {
-    const bad = found.axes.some(
-      (series) =>
-        series.alpha.some((value) => !Number.isFinite(value)) ||
-        series.kelvin.some((value, i) => !Number.isFinite(value) || (i > 0 && value <= (series.kelvin[i - 1] ?? Number.NaN))),
-    );
+    const bad =
+      found.axes.some(
+        (series) =>
+          series.alpha.some((value) => !Number.isFinite(value)) ||
+          series.kelvin.some((value, i) => !Number.isFinite(value) || (i > 0 && value <= (series.kelvin[i - 1] ?? Number.NaN))),
+      ) || found.axis3.alpha.some((value) => !Number.isFinite(value));
     return bad ? refusal(`the CTE table of '${group}' is not finite and ascending in temperature`) : found;
   };
   if (isOrthotropicCte(doc.materials[group])) {
@@ -110,6 +114,7 @@ function seriesOf(
     if ('code' in table) return refusal(`the orthotropic CTE of '${group}' is unusable (${table.code}: ${table.reason})`);
     return checked({
       axes: [toSeries(table.rows, 0), toSeries(table.rows, 1)],
+      axis3: toSeries(table.rows, 2),
       angle,
       unverified: table.unverifiedReasons,
       orthotropic: true,
@@ -123,12 +128,12 @@ function seriesOf(
     kelvin: table.rows.length === 1 ? [] : table.rows.map((row) => kelvinOf(row[1] ?? Number.NaN, scale)),
     alpha: table.rows.map((row) => row[0]),
   };
-  return checked({ axes: [series, series], angle: 0, unverified: table.unverifiedReasons, orthotropic: false });
+  return checked({ axes: [series, series], axis3: series, angle: 0, unverified: table.unverifiedReasons, orthotropic: false });
 }
 
 /**
  * Temperatures at the mesh nodes and the secant CTE of the domain material, or null when nothing strains it (no thermo-mechanical set-up, no CTE, uniform field at the reference).
- * @invariant plane stress, isotropic stiffness: eps_th = alpha_s,i (T) (T - T_ref) along material axes i = 1, 2 (secant tables exactly as written to the solver deck, linear between rows, evaluated at the Gauss point temperature); isotropic CTE = both axes equal; axis 1 is the document X axis unless the part has a material orientation; nodal temperatures interpolated by the element shape functions, as the solver does
+ * @invariant isotropic stiffness: eps_th = alpha_s,i (T) (T - T_ref) along material axes i = 1, 2 (secant tables exactly as written to the solver deck, linear between rows, evaluated at the Gauss point temperature); isotropic CTE = both axes equal; axis 1 is the document X axis unless the part has a material orientation; plane strain (`plane.state`): the thermal field also carries the out-of-plane CTE (isotropic: the same; orthotropic: direction 3) and nu, so the in-plane eigenstrain is eps_th + nu alpha_3 (T - T_ref) I; nodal temperatures interpolated by the element shape functions, as the solver does
  * @invariant the orientation check covers every mesh part of the material, not only those inside the rings; E / nu must be constant over the field range (the domain identity needs C constant)
  * @failure E / nu depending on temperature over the field range, a directional E / nu / G model (orthotropic stiffness), a CTE without a usable basis or outside its validity or with a non-finite / non-ascending table, an incomplete or out-of-plane orthotropic CTE, a rotated part with an orthotropic CTE and no set_material_orientation (TMC_ORIENTATION_REQUIRED), mesh parts of one material with different orientations, or a field that cannot be resolved at the mesh nodes -> FRC_THERMAL_IN_DOMAIN
  */
@@ -138,6 +143,7 @@ export function thermalStrainOf(
   mesh: FeMeshArtifact,
   group: string,
   artifacts: FeArtifactPort | null,
+  plane: { readonly state: PlaneState; readonly nu: number } = { state: 'plane_stress', nu: 0 },
 ): ThermalStrain | Refusal | null {
   const setup = analysis.thermomech;
   if (setup === undefined || !hasCte(doc, group)) return null;
@@ -176,7 +182,13 @@ export function thermalStrainOf(
           ),
         ];
   return {
-    thermal: { temperature, referenceK, axisAngle: found.angle, axes: found.axes },
+    thermal: {
+      temperature,
+      referenceK,
+      axisAngle: found.angle,
+      axes: found.axes,
+      ...(plane.state === 'plane_strain' ? { outOfPlane: { series: found.axis3, nu: plane.nu } } : {}),
+    },
     alphaPerK: at(series1),
     alpha2PerK: at(series2),
     orthotropic: found.orthotropic,

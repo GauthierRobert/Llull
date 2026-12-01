@@ -59,7 +59,7 @@ const QUANTITIES = [
   'u_z_rel',
 ];
 const ELEMENT_FAMILIES = ['tet', 'tri', 'quad', 'shell_quad', 'shell_tri', 'hex_dominant'];
-const IDEALIZATION_KINDS = ['solid', 'plane_stress', 'shell', 'beam'];
+const IDEALIZATION_KINDS = ['solid', 'plane_stress', 'plane_strain', 'shell', 'beam'];
 
 const isVec3 = (value: unknown): boolean =>
   Array.isArray(value) && value.length === 3 && value.every((c) => typeof c === 'number' && Number.isFinite(c));

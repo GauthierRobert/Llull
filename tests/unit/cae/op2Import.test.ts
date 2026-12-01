@@ -290,6 +290,17 @@ describe('writeVtu', () => {
     expect(text).toContain('Name="element_id"');
   });
 
+  it('writes plane-strain (CPE) cells with the VTK types of their plane-stress twins', () => {
+    const planar: FeMeshArtifact = {
+      ...mesh,
+      blocks: [
+        { type: 'CPE3', entityId: 'a', elements: [[1, 1, 2, 3]] },
+        { type: 'CPE4', entityId: 'a', elements: [[2, 1, 2, 3, 4]] },
+      ],
+    };
+    expect(writeVtu(planar, null).text).toContain('Name="types" NumberOfComponents="1" format="ascii">5 9');
+  });
+
   it('writes the mesh alone, base64 arrays with a separately encoded length header, quadratic cell types, and drops elements with unknown nodes', () => {
     const plain = writeVtu(mesh, null, 'base64');
     expect(plain.text).not.toContain('<PointData>');

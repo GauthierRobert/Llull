@@ -51,8 +51,8 @@ export const setMeshControls = defineCommand({
       .enum(['tet', 'shell_tri', 'shell_quad'])
       .optional()
       .describe(
-        'Element shape of shell / plane-stress parts: shell_tri (triangles, S3 / S6, CPS3 / CPS6) or shell_quad (all quadrilaterals by subdivision, ' +
-          'S4 / S8, CPS4 / CPS8; needed for composite shells: order 2). Solid parts are always tetrahedra; "tet" (default) meshes 2D parts with triangles.',
+        'Element shape of shell / plane-stress parts: shell_tri (triangles, S3 / S6, CPS3 / CPS6, CPE3 / CPE6) or shell_quad (all quadrilaterals by subdivision, ' +
+          'S4 / S8, CPS4 / CPS8, CPE4 / CPE8; needed for composite shells: order 2). Solid parts are always tetrahedra; "tet" (default) meshes 2D parts with triangles.',
       ),
     optimize: z.enum(['default', 'netgen', 'high_order', 'none']).optional().describe('Mesh optimisation pass; default "default".'),
     bonding: z

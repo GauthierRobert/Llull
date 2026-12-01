@@ -31,7 +31,8 @@ const REMEDIATION: Readonly<Record<string, string>> = {
   FRC_ANALYSIS_NOT_FOUND: 'create the analysis with create_analysis, mesh and solve it (fea_mesh, fea_solve)',
   FRC_RESULTS_STALE: 'the analysis inputs changed after the solve: re-run fea_mesh and fea_solve',
   FRC_RESULTS_MISSING: 'solve the analysis on this machine (fea_solve) so the verified results and a DISP field exist',
-  FRC_MESH_UNSUPPORTED: 'the interaction integral needs a 2D mesh (CPS3, CPS4, CPS6, CPS8) with valid, non-inverted elements',
+  FRC_MESH_UNSUPPORTED:
+    'the interaction integral needs a 2D mesh (CPS3, CPS4, CPS6, CPS8 plane stress or CPE3, CPE4, CPE6, CPE8 plane strain, not mixed) with valid, non-inverted elements',
   FRC_TIP_NOT_FOUND: 'the crack tip must coincide with a mesh node: give its exact coordinates in document units',
   FRC_NO_CRACK_SEAM: 'mesh the crack with duplicated nodes on its two faces (no element across the crack line behind the tip)',
   FRC_MULTI_MATERIAL_DOMAIN: 'reduce rings so the integration domain lies in one material',

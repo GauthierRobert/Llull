@@ -140,6 +140,22 @@ describe('meshQuality over mixed element families', () => {
     expect(quality.inverted).toBe(0);
   });
 
+  it('measures plane-strain (CPE) triangles and quads like their plane-stress twins', () => {
+    const quality = meshQuality(
+      mesh([
+        { type: 'CPE3', entityId: 'b', elements: [[2, 1, 5, 6]] },
+        { type: 'CPE4', entityId: 'a', elements: [[1, 1, 2, 3, 4]] },
+      ]),
+    );
+    expect(Object.keys(quality.metrics).sort()).toEqual([
+      'quad_aspect_ratio',
+      'quad_scaled_jacobian',
+      'quad_skew',
+      'quad_warpage',
+      'tri_min_angle_deg',
+    ]);
+  });
+
   it('counts inverted tetrahedra, inverted quads and zero-area triangles as inverted (the export / solve gate)', () => {
     const quality = meshQuality(
       mesh([

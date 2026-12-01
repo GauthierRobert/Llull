@@ -295,8 +295,7 @@ As built (ENG-5 CTE):
   plane, a rotated part without an orientation, parts of one material with different orientations, a CTE without a usable basis or outside its validity,
   a field that cannot be resolved. `data.thermal` = { alphaPerK, alpha2PerK (secant CTE along axes 1 / 2 at the field extreme farthest from T_ref),
   orthotropic, temperatureDependent, referenceK, minK, maxK }.
-- Plane strain is not built for the thermal term: the mechanical path is plane stress only (CPS elements), and the plane-strain thermal strain
-  ((1 + nu) alpha, out-of-plane restraint) is refused by the integral.
+- Plane strain (CPE elements): the eigenstrain is (1 + nu) alpha dT in plane for an isotropic CTE, alpha_i + nu alpha_3 for an orthotropic one; see "As built (plane strain)" below.
 - Fixtures (CPS8, 10 cells, K_ref = 50 sqrt(pi) MPa sqrt(mm) in the numerics file): constant alpha with a linear gradient and free expansion
   u = alpha G (x^2/2 - y^2/2, x y): |K|/K_ref = 1.1e-4, unchanged from the pin (the term is essential: without it K is ~3e3 times larger). Manufactured
   T-dependent solution: alpha_s(T) = c + d (T - T_ref) with T chosen so that eps_th = F x exactly (harmonic: compatible, stress-free), K = 0 truth:
@@ -306,13 +305,53 @@ As built (ENG-5 CTE):
   to 1e-9. Command-level: uniform free expansion with a rising CTE (secant 11.4e-6 about 20 degC at 120 degC), orthotropic CTE with and without a
   material orientation, K = 0 to 1e-6. Uniform dT has an irreducible 1e-7 K_ref residual from the singular-field quadrature (not roundoff).
   A restrained (non-free) expansion fixture or an exact analytic K for a gradient with a real stress field is not fixtured.
-- Left: plane-strain thermal term (needs plane-strain CPE elements in the mechanical path first), orthotropic stiffness (anisotropic auxiliary fields), temperature-dependent E / nu inside the ring (E and nu are taken at the property temperature), a restrained-expansion analytic K.
+- Left: orthotropic stiffness (anisotropic auxiliary fields), temperature-dependent E / nu inside the ring (E and nu are taken at the property temperature), a restrained-expansion analytic K.
+
+As built (plane strain, ENG-5):
+
+Derivation (isotropic stiffness E, nu; 3D state with total eps_33 = 0, auxiliary eps_33^aux = 0):
+
+- Williams auxiliary fields: the plane-stress formulas with the Kolosov constant kappa = 3 - 4 nu (plane stress: (3 - nu) / (1 + nu)); the in-plane stresses are the same functions of
+  (r, theta), the strains come from the plane-strain compliance eps_ij = (1 + nu)/E [(1 - nu) sigma_ij - nu sigma_kk delta_ij] (`williams.ts`, `hooke`).
+- K <-> J: E' = E / (1 - nu^2), J = (K_I^2 + K_II^2) / E', K = (E'/2) I^(1,mode) (the same domain integral as plane stress).
+- Out-of-plane stress: sigma_33 = nu (sigma_11 + sigma_22) - E alpha_3 dT (the second term only with a thermal strain). It does NOT enter the interaction integral:
+  the interaction strain energy is sigma_ij eps^aux_ij summed over 3D indices, eps^aux_33 = 0 and eps_33 = 0, so only the in-plane contraction remains, the same expression
+  as in plane stress with the plane-strain Hooke law. (sigma_33 is therefore not computed.)
+- Thermal strain: with the mechanical strain eps^m = eps - eps_th (3D) and eps_33 = 0, eps^m_33 = -alpha_3 dT; the in-plane Hooke law of the 3D state is
+  sigma_ij = C^ps_ijkl (eps_kl - eps_th_kl - nu alpha_3 dT delta_kl), with C^ps the plane-strain stiffness (lambda eps_33^m = -lambda alpha_3 dT = -C^ps (nu alpha_3 dT delta)).
+  So the 2D problem is plane-strain elasticity with the in-plane eigenstrain eps*\_ij = eps_th_ij + nu alpha_3 dT delta_ij, and the plane-stress derivation of the
+  thermal domain term holds with eps* (valid for any eigenstrain field when C is constant): I += integral sigma^aux_ij eps*\_ij,1 q dA. Isotropic CTE: eps* = (1 + nu) alpha dT delta
+  (the Shih, Moran & Nakamura 1986 / Walters, Paulino & Dodds 2005 factor); orthotropic in-plane CTE: eps* = R diag(alpha_1, alpha_2) R^T dT + nu alpha_3 dT delta with alpha_3 the CTE of
+  the out-of-plane direction 3 (the material axes lie in the plane). The temperature-dependent case uses the secant tables of every direction, and
+  the rate d eps*/dT = d eps_th/dT + nu d(alpha_s3 (T - T_ref))/dT delta.
+
+Built: an idealization kind `plane_strain` (`set_part_idealization idealization: plane_strain`, the same z = 0 face, thickness and sourceFacesNear as `plane_stress`) writes CPE3 / CPE4 / CPE6 / CPE8
+(`llull-mesh` `shell.rs` prefix `CPE`, the deck's expected prefix `CPE`, boundary dofs 1-2, no pressure, `*SOLID SECTION` thickness as plane stress), read back through the same expanded-node
+mapping (`PLANAR_TYPES`), mesh quality, VTU and singularity screens. `compute_k_from_fe` takes the state from the element family of the 2D blocks (CPS = plane stress, CPE = plane strain;
+one state per mesh, a mesh mixing both is refused `FRC_MESH_UNSUPPORTED`) and reports `data.state`. The thermal strain of a plane-strain analysis adds the out-of-plane CTE (`PlaneThermal.outOfPlane`); the integral
+refuses a thermal model whose state disagrees with the material (`FRC_THERMAL_IN_DOMAIN`), orthotropic stiffness, E / nu depending on temperature, an incomplete orthotropic CTE as in plane stress. Generalised plane strain
+(eps_33 != 0) and axisymmetric elements are not supported and not read (CPE5 / CAX\* blocks are not 2D blocks for this command: `FRC_MESH_UNSUPPORTED`).
+
+Verification (no mesher needed: the mesh is hand-built, the deck is the real writer's, the solve is CalculiX 2.21):
+
+- Exact fields, `tests/unit/cae/fracture/computeKPlaneStrain.test.ts`: mixed-mode Williams (K_I = 1.5, K_II = -0.7, plane strain) on CPS3 / 4 / 6 / 8 shapes to 3 % / 1 % / 1 % / 0.5 % on every ring,
+  Westergaard plane-strain centre crack through the command on CPE3 / 4 / 6 / 8 (CPE8 0.5 %), J = K^2 (1 - nu^2) / E to 1e-9; the plane-stress kappa on the plane-strain field misses K by more than 2 %.
+  Thermal free expansion (eigenstrain (1 + nu) alpha dT, uniform, cooling, rising CTE: K / K_ref < 1e-6; linear gradient < 5e-4; the plane-stress eigenstrain on the same field is more than 1e-2); orthotropic CTE
+  (8e-6, 16e-6 in plane, 30e-6 out of plane; axes at 0 and 30 degrees, uniform and gradient) K / K_ref < 1e-6 / 5e-4.
+- Real solve, `server/tests/feaFracturePlaneStrain.test.ts` (skipped without ccx): single-edge-cracked strip, plane strain, b = 20 mm, a/b = 0.5, length 4 b, 100 MPa end tractions (the NAFEMS R0020 2.1 geometry of
+  validation/sources.md S4, long strip so the stress-controlled closed form applies), CPE8 hand-built mesh with the seam; handbook Tada form (S2, `k_solutions_table.csv`) beta = 2.8266 -> K_I = 50.10 MPa sqrt(m).
+  Cells of 1 mm: 48.79 (-2.61 %); 0.5 mm: 49.43 (-1.33 %): first order in h (quadratic elements without quarter-point tip elements); Richardson extrapolation 50.08 (-0.05 %), inside the 0.5 % of the closed form.
+  K_II / K_I < 1 %, ring spread < 0.01 %. A one-element CalculiX CPE4 under uniform dT confirms the solver's own thermal law: u = (1 + nu) alpha dT L and sigma_zz = -E alpha dT (eps_33 = 0).
+
+Left (plane strain): thermo_static analyses cannot carry 2D parts (`set_part_idealization` and the deck writer accept static / modal / buckling only), so a CalculiX-solved thermal plane-strain K is not run
+end to end (only the solver convention above and the synthetic free-expansion fixtures); generalised plane strain; axisymmetric CAX elements; a plane-strain restrained-expansion analytic K; the `llull-mesh` CPE output is edited
+but not rebuilt here (Netgen not available in this environment: untested).
 
 Symmetric half-models (ENG-5c, mode I only): when a ring reaches a free edge on the crack line ahead of the tip, every node of that edge
 must carry a symmetry support (kind `symmetry` with its nodes on the crack line, or a `displacement` support fixing only the normal dof
 to 0; crack line aligned with x or y). On that line sigma_12 = 0, u_2 = 0 and the mode-I auxiliary field has the same, so the integrand
 flux vanishes there and the half-domain integral is half the full one: K_I = 2 x (E'/2) I_half, K_II = 0 by symmetry (J = K_I^2 / E').
-Another support on the edge, no support or a non-aligned crack line refuse with `FRC_SYMMETRY_UNSUPPORTED`; the result carries the info item `FRC_HALF_MODEL_MODE_I` (mesh the full plate for mixed mode). The ring spread divisor has a floor of 1e-3 E' max|grad u| sqrt(outer radius), so K ~ 0 fixtures are not refused. Thermal strain is plane stress only (see the thermal strain paragraph above). Fixture: half of the Westergaard
+Another support on the edge, no support or a non-aligned crack line refuse with `FRC_SYMMETRY_UNSUPPORTED`; the result carries the info item `FRC_HALF_MODEL_MODE_I` (mesh the full plate for mixed mode). The ring spread divisor has a floor of 1e-3 E' max|grad u| sqrt(outer radius), so K ~ 0 fixtures are not refused. Fixture: half of the Westergaard
 mesh (upper half, roller or symmetry edge, also rotated 90 degrees) gives the full-model K_I to 1e-9.
 
 ### 5.5 Integration (TR-FRC-30/31)

@@ -190,12 +190,15 @@ describe('INP shell deck', () => {
     }
   });
 
-  it('writes plane-stress sections and refuses pressure on them', () => {
+  it.each([
+    ['plane_stress', 'CPS4'],
+    ['plane_strain', 'CPE4'],
+  ] as const)('writes %s sections as %s elements and refuses pressure on them', (idealization, type) => {
     const plate = plateDocument();
     let doc = must(plate.doc, 'set_part_idealization', {
       analysisId: plate.analysisId,
       entityId: plate.plateId,
-      idealization: 'plane_stress',
+      idealization,
       thickness: 2,
       sourceFacesNear: [[50, 25, 0]],
     });
@@ -215,7 +218,7 @@ describe('INP shell deck', () => {
       nodes: NODES.map(([id, x, y]) => [id, x, y, 0]),
       blocks: [
         {
-          type: 'CPS4',
+          type,
           entityId: plate.plateId,
           elements: [
             [1, 1, 2, 5, 4],
@@ -228,6 +231,7 @@ describe('INP shell deck', () => {
       targets: {},
     };
     const text = deckText(doc, plate.analysisId, mesh);
+    expect(text).toContain(`TYPE=${type}`);
     expect(text).toMatch(/\*SOLID SECTION, ELSET=P_\w+, MATERIAL=M_1\n2\n/);
     expect(text).toMatch(/C_\w+, 1, 2\n/);
     const pressed = must(doc, 'add_fea_load', {
@@ -242,6 +246,39 @@ describe('INP shell deck', () => {
     expect(writeInp(pressed, plate.analysisId, { ...mesh, inputHash: analysisInputHash(pressed, plate.analysisId, 'mesh') })).toMatchObject(
       { code: 'FEA_LOAD_INVALID' },
     );
+  });
+});
+
+describe('plane-strain deck guards', () => {
+  it('refuses CPS elements on a plane-strain part and CPE elements on a plane-stress part', () => {
+    const plate = plateDocument();
+    for (const [idealization, wrong] of [
+      ['plane_strain', 'CPS4'],
+      ['plane_stress', 'CPE4'],
+    ] as const) {
+      const doc = must(plate.doc, 'set_part_idealization', {
+        analysisId: plate.analysisId,
+        entityId: plate.plateId,
+        idealization,
+        thickness: 2,
+        sourceFacesNear: [[50, 25, 0]],
+      });
+      const mesh: FeMeshArtifact = {
+        kind: 'fe_mesh',
+        unitSystem: 'N-mm-t-s',
+        mesher: 'test',
+        mesherVersion: '1',
+        inputHash: analysisInputHash(doc, plate.analysisId, 'mesh'),
+        nodes: NODES.map(([id, x, y]) => [id, x, y, 0]),
+        blocks: [{ type: wrong, entityId: plate.plateId, elements: [[1, 1, 2, 5, 4]] }],
+        nodeSets: {},
+        faceSets: {},
+        targets: {},
+      };
+      const refused = writeInp(doc, plate.analysisId, mesh);
+      expect(refused).toMatchObject({ code: 'FEA_PART_INVALID' });
+      expect('message' in refused ? refused.message : '').toContain(`does not fit the ${idealization} idealization`);
+    }
   });
 });
 

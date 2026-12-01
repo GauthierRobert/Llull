@@ -124,8 +124,8 @@ function constraintLines(ctx: DeckContext, constraint: FeaConstraint): string[] 
     return refusal('FEA_TARGET_UNRESOLVED', `constraint '${constraint.id}' (${constraint.name}) has no nodes in the mesh`, [constraint.id]);
   const set = ctx.nset(key);
   const kind = targetKind(ctx, constraint.target.entityId);
-  if (constraint.kind === 'fixed') return [kind === 'shell' ? row(set, 1, 6) : kind === 'plane_stress' ? row(set, 1, 2) : row(set, 1, 3)];
-  if (constraint.kind === 'pinned') return [kind === 'plane_stress' ? row(set, 1, 2) : row(set, 1, 3)];
+  if (constraint.kind === 'fixed') return [kind === 'shell' ? row(set, 1, 6) : kind === 'plane' ? row(set, 1, 2) : row(set, 1, 3)];
+  if (constraint.kind === 'pinned') return [kind === 'plane' ? row(set, 1, 2) : row(set, 1, 3)];
   if (constraint.kind === 'symmetry') {
     const axis = planeAxis(ctx, nodes);
     if (axis === null)
@@ -265,10 +265,12 @@ function addPressure(
 ): DeckRefusal | null {
   const faces = ctx.faces(`L_${id}`);
   const kind = targetKind(ctx, load.target?.entityId);
-  if (kind === 'plane_stress')
-    return refusal('FEA_LOAD_INVALID', `pressure '${id}' (${load.name}) on a plane-stress part is not built: apply a force on the edge`, [
-      id,
-    ]);
+  if (kind === 'plane')
+    return refusal(
+      'FEA_LOAD_INVALID',
+      `pressure '${id}' (${load.name}) on a plane-stress / plane-strain part is not built: apply a force on the edge`,
+      [id],
+    );
   if (faces.length === 0) return refusal('FEA_TARGET_UNRESOLVED', `pressure '${id}' (${load.name}) has no faces in the mesh`, [id]);
   for (const [element, face] of faces) {
     // Shells: label P on the element; the mesher's face 1 = loaded from the top (+normal) side, 2 = from the bottom side. CalculiX 2.21

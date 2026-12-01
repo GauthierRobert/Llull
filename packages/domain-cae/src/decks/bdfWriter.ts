@@ -63,7 +63,7 @@ function eigrl(ctx: DeckContext, track: Rounding): string[] | DeckRefusal {
  * @invariant byte-identical for identical inputs; `$ llull:` lines map Nastran ids to llull names; `warnings` lists the reals the 8-character field rounded
  *   by more than 1e-6 (relative)
  * @failure the INP writer's refusals (stale mesh, units, parts, materials, export gate, no constraint); heat / thermo / nonlinear types ->
- *   FEA_BDF_UNSUPPORTED; element types without a card (CPS*) -> FEA_PART_INVALID; ids above 99 999 999 -> FEA_BDF_ID_TOO_LARGE; a non-finite value -> FEA_BDF_VALUE_INVALID
+ *   FEA_BDF_UNSUPPORTED; element types without a card (CPS* / CPE*) -> FEA_PART_INVALID; ids above 99 999 999 -> FEA_BDF_ID_TOO_LARGE; a non-finite value -> FEA_BDF_VALUE_INVALID
  */
 export function writeBdf(doc: CadDocument, analysisId: string, mesh: FeMeshArtifact, artifacts: FeArtifactPort | null = null): BdfResult {
   const ctx = buildDeckContext(doc, analysisId, mesh, artifacts);

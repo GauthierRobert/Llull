@@ -1,5 +1,5 @@
 /**
- * Shell / plane-stress results (05 §5.7, decision for open question 7). CalculiX expands S* / CPS* elements into 3D volume elements and, by
+ * Shell / plane-stress results (05 §5.7, decision for open question 7). CalculiX expands S* / CPS* / CPE* elements into 3D volume elements and, by
  * default, writes the .frd on the EXPANDED nodes (new node numbers). The expanded nodes are found geometrically, not by number: for every mesh
  * node of a 2D part the nodes at x + (1/2 - offset) t n (top fibre) and x - (1/2 + offset) t n (bottom fibre) are looked up among the .frd node
  * coordinates (n = averaged element normal, within t / 4). The mesh node then carries the mean of both (membrane value: displacement of the
@@ -17,7 +17,20 @@ import { SHELL_OFFSET } from './meshGeometry';
 type Steps = FeResultsArtifact['steps'];
 
 /** Element types of 2D parts (shells and plane stress). */
-export const PLANAR_TYPES: ReadonlySet<string> = new Set(['S3', 'S4', 'S6', 'S8', 'CPS3', 'CPS4', 'CPS6', 'CPS8']);
+export const PLANAR_TYPES: ReadonlySet<string> = new Set([
+  'S3',
+  'S4',
+  'S6',
+  'S8',
+  'CPS3',
+  'CPS4',
+  'CPS6',
+  'CPS8',
+  'CPE3',
+  'CPE4',
+  'CPE6',
+  'CPE8',
+]);
 /** An expanded node matches a fibre point within this fraction of the thickness. */
 const MATCH_FRACTION = 0.25;
 const VALUE_WIDTH = 12;
@@ -55,7 +68,7 @@ function planarNodes(
     const thickness =
       idealization?.kind === 'shell' && typeof idealization.thickness === 'number'
         ? idealization.thickness
-        : idealization?.kind === 'plane_stress'
+        : idealization?.kind === 'plane_stress' || idealization?.kind === 'plane_strain'
           ? idealization.thickness
           : 0;
     const offset = idealization?.kind === 'shell' ? SHELL_OFFSET[idealization.offset] : 0;

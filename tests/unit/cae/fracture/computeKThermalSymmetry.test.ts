@@ -182,7 +182,7 @@ describe('compute_k_from_fe on a symmetric half-model (mode I)', () => {
 });
 
 describe('thermal strain state and spread floor', () => {
-  it('refuses a thermal strain in plane strain', () => {
+  it('refuses a plane-strain thermal model without its out-of-plane CTE', () => {
     const material = { E: 1, nu: 0.3, state: 'plane_strain' as const };
     const model = seamedGrid({ type: 'CPS4', cells: 4, half: 1, displacement: () => [0, 0] });
     const result = interactionIntegral(

@@ -1,7 +1,7 @@
 //! 2D parts (FEA-REST part 3, 05 M6): shell / plane-stress parts meshed on their midsurface.
 //!
 //! Every mid face becomes a planar OCCT face; all faces are fragmented together so touching faces share their edges (conformal), then
-//! Netgen meshes the faces only: triangles (S3 / S6, CPS3 / CPS6) or, with controls.elementFamily "shell_quad", quadrilaterals: a
+//! Netgen meshes the faces only: triangles (S3 / S6, CPS3 / CPS6, CPE3 / CPE6 for a plane-strain part) or, with controls.elementFamily "shell_quad", quadrilaterals: a
 //! quad-dominant mesh whose every element is then split into quads (a quad into 4, a triangle into 3), so the mesh is all quads
 //! (S4 / S8, CPS4 / CPS8). Second order adds straight mid-edge nodes (6-node triangles, 8-node quads). Elements are oriented so their
 //! corner normal follows the face "normal" (the top of the wall).
@@ -164,7 +164,11 @@ fn corner_rows(mesh: &llull_netgen::MeshData, nodes: &mut Nodes, all_quads: bool
 pub fn mesh_midsurface_part(part: &Value, targets: &[&Value], controls: &Value, scale: f64) -> MeshResult<RawMesh> {
     let entity_id = text(part, "entityId")?;
     let geometry = field(part, "geometry")?;
-    let prefix = if geometry.get("element").and_then(Value::as_str) == Some("shell") { "S" } else { "CPS" };
+    let prefix = match geometry.get("element").and_then(Value::as_str) {
+        Some("shell") => "S",
+        Some("plane_strain") => "CPE",
+        _ => "CPS",
+    };
     let thickness = number(geometry, "thickness")? * scale;
     let (shape, normal_of) = build_faces(list(geometry, "faces"), scale)?;
     if normal_of.is_empty() {

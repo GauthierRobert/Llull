@@ -15,10 +15,10 @@ const STRUCTURAL_2D: ReadonlySet<string> = new Set(['static', 'modal', 'buckling
 
 /**
  * @affects doc.analysis.cases[analysisId].parts (adds or re-sets one part; affected: [analysisId])
- * @invariant shell: thickness stored as a number (given, the laminate's, or the single wall thickness of the midsurface); plane_stress: source faces in
- *   z = 0; shell / plane_stress only in static / modal / buckling cases; setting the same idealization again is a no-change success
- * @failure unknown analysis -> FEA_ANALYSIS_NOT_FOUND; missing / 2D entity, or shell / plane_stress in another case type -> FEA_PART_INVALID;
- *   plane_stress without thickness / sourceFacesNear -> FEA_PARAM_INVALID; midsurface / laminate / plane refusals (FEA_MIDSURFACE_*,
+ * @invariant shell: thickness stored as a number (given, the laminate's, or the single wall thickness of the midsurface); plane_stress / plane_strain: source faces in
+ *   z = 0; shell / plane_stress / plane_strain only in static / modal / buckling cases; setting the same idealization again is a no-change success
+ * @failure unknown analysis -> FEA_ANALYSIS_NOT_FOUND; missing / 2D entity, or shell / plane_stress / plane_strain in another case type -> FEA_PART_INVALID;
+ *   plane_stress / plane_strain without thickness / sourceFacesNear -> FEA_PARAM_INVALID; midsurface / laminate / plane refusals (FEA_MIDSURFACE_*,
  *   FEA_KERNEL_OCC_REQUIRED, FEA_COMPOSITE_*, FEA_PLANE_STRESS_NOT_XY)
  * @invariant kernel-optional: face-paired mid-surfaces of solids need the exact kernel (named refusal without); sheet-metal parts and box plates need none
  */
@@ -29,8 +29,8 @@ export const setPartIdealization = defineCommand({
     'Add a 3D solid to an analysis as a meshed part. idealization "solid" (default): 3D tetrahedra. "shell": shell elements on the midsurface ' +
     '(sheet-metal parts and box plates need no kernel; other solids are face-paired on the exact OCC kernel: planar walls <= maxThickness), ' +
     'thickness = the wall thickness found (or give it), offset mid | top | bottom, optional compositePartId (06 CMP part: its laminateSectionId section, or its whole-face plies: ' +
-    'a composite shell section). "plane_stress": 2D elements on the face near sourceFacesNear, which must lie in z = 0, with thickness. Shell ' +
-    'and plane_stress are for static, modal and buckling cases. Constraints and loads still name points on the SOLID: a point on a side face ' +
+    'a composite shell section). "plane_stress": 2D elements on the face near sourceFacesNear, which must lie in z = 0, with thickness. "plane_strain": the same face in z = 0 meshed with CPE elements (plane strain: eps_zz = 0, sigma_zz = nu (sigma_xx + sigma_yy); thickness only sets the slab the solver extrudes, forces are totals over it); the K of a through crack in a thick plate is a plane-strain K (compute_k_from_fe reads the CPE blocks as plane strain). Shell ' +
+    'plane_stress and plane_strain are for static, modal and buckling cases. Constraints and loads still name points on the SOLID: a point on a side face ' +
     'of a plate targets the shell edge there. Preview the midsurface with extract_midsurface. Lengths in document units. The part needs a ' +
     'material (assign_material) before solving, except a composite shell.',
   params: z.object({
@@ -38,12 +38,17 @@ export const setPartIdealization = defineCommand({
     entityId: z
       .string()
       .describe('Id of the 3D solid entity to analyse (box, cylinder, extrusion, boolean result, sheet-metal part, ...).'),
-    idealization: z.enum(['solid', 'plane_stress', 'shell']).optional().describe('solid (default) | shell | plane_stress.'),
+    idealization: z
+      .enum(['solid', 'plane_stress', 'plane_strain', 'shell'])
+      .optional()
+      .describe('solid (default) | shell | plane_stress | plane_strain.'),
     thickness: z
       .number()
       .positive()
       .optional()
-      .describe('Shell: section thickness (default: the wall thickness of the midsurface, or the laminate). plane_stress: required.'),
+      .describe(
+        'Shell: section thickness (default: the wall thickness of the midsurface, or the laminate). plane_stress / plane_strain: required.',
+      ),
     offset: z
       .enum(['mid', 'top', 'bottom'])
       .optional()
@@ -70,7 +75,7 @@ export const setPartIdealization = defineCommand({
     sourceFacesNear: z
       .array(looseVec3('Point on (or near) a planar face of the solid in z = 0, document units.'))
       .optional()
-      .describe('plane_stress: points picking the face(s) that form the 2D domain.'),
+      .describe('plane_stress / plane_strain: points picking the face(s) that form the 2D domain.'),
   }),
   run: (doc, params, ctx): CommandResult => {
     const { analysisId, entityId, idealization: kind = 'solid' } = params;
@@ -92,10 +97,10 @@ export const setPartIdealization = defineCommand({
     const kernel = ctx?.kernel ?? null;
     let resolved: ResolvedIdealization | MidsurfaceRefusal;
     if (kind === 'solid') resolved = { idealization: { kind: 'solid' }, note: 'solid' };
-    else if (kind === 'plane_stress') {
+    else if (kind === 'plane_stress' || kind === 'plane_strain') {
       if (params.thickness === undefined || params.sourceFacesNear === undefined || params.sourceFacesNear.length === 0)
-        return fail('FEA_PARAM_INVALID', 'plane_stress needs thickness and sourceFacesNear', [entityId], ['thickness']);
-      resolved = resolvePlaneStress(doc, entityId, params.thickness, params.sourceFacesNear, kernel);
+        return fail('FEA_PARAM_INVALID', `${kind} needs thickness and sourceFacesNear`, [entityId], ['thickness']);
+      resolved = resolvePlaneStress(doc, entityId, kind, params.thickness, params.sourceFacesNear, kernel);
     } else
       resolved = resolveShell(
         doc,
