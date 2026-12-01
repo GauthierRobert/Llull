@@ -241,7 +241,7 @@ describe('the protocol tools', () => {
     await run(
       'fea_import_results',
       { analysisId: 'an', format: 'frd', path: 'r.frd' },
-      { port: { readExchangeFile: () => Promise.resolve(uint8ArrayToBase64(bytes)) } },
+      { files: { readExchangeFile: () => Promise.resolve(uint8ArrayToBase64(bytes)) } },
     );
     expect(calls).toEqual(['import an op2 12', 'import an frd 12']);
     expect(await run('fea_import_results', { analysisId: 'an', format: 'xml', dataBase64: 'AA==' })).toContain('format must be one of');

@@ -1,11 +1,13 @@
 /**
- * Shared helpers for the Python-bridge test suites: detect a CadQuery / build123d python once.
- * Not a test file (no `.test.ts` suffix).
+ * Shared helpers for the exchange test suites: detect a CadQuery / build123d python once (import_code), a scripted STEP kernel (export_step /
+ * import_step run on the exact kernel, LC2). Not a test file (no `.test.ts` suffix).
  */
 
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import type request from 'supertest';
+import type { GeometryKernel } from '@core/geometry/kernel';
+import { CENSUS, fakeExactKernel, importedSolid } from '../../tests/helpers/fakeExactKernel';
 
 export const BRIDGE_SCRIPT = path.resolve(__dirname, '../python/llull_bridge.py');
 const configuredPython = process.env['LLULL_TEST_CADQUERY_PYTHON'] ?? process.env['LLULL_PYTHON'] ?? 'python3';
@@ -52,3 +54,22 @@ export const parseBuffer: Parameters<request.Test['parse']>[0] = (res, callback)
   res.on('data', (chunk: Buffer) => chunks.push(chunk));
   res.on('end', () => callback(null, Buffer.concat(chunks)));
 };
+
+/** STEP text the fake STEP kernel writes, and the solid it reads back from any text starting with `ISO-10303`. */
+export const FAKE_STEP_TEXT = 'ISO-10303-21;';
+
+/**
+ * A scripted exact kernel for the STEP transports (no native binary): `exportStep` answers `FAKE_STEP_TEXT`, `importShapes` reads one solid named
+ * `plate` (colour `#336699`) from Part 21 text and refuses anything else as unreadable ("not a STEP file").
+ */
+export function fakeStepKernel(): GeometryKernel {
+  const fake = fakeExactKernel();
+  return {
+    ...fake.kernel,
+    exportStep: () => FAKE_STEP_TEXT,
+    importShapes: (_format, text) =>
+      text.startsWith('ISO-10303')
+        ? { solids: [importedSolid({ name: 'plate', color: '#336699' })], census: CENSUS, skipped: [] }
+        : { error: 'unreadable', detail: 'not a STEP file' },
+  };
+}

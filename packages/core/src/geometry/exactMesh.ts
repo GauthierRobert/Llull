@@ -37,7 +37,7 @@ export function withExactMesh(entity: Entity, kernel: GeometryKernel | null | un
 }
 
 /** Largest ratio of the bounding-box diagonal to a linear deflection the native kernel accepts (`NATIVE_TESSELLATION_BUDGET`; the same number as `mesh.rs`). */
-const MAX_DIAGONAL_PER_DEFLECTION = 1e6;
+export const MAX_DIAGONAL_PER_DEFLECTION = 1e6;
 
 /** Smallest `chordTolerance` an export accepts, document units. */
 export const MIN_CHORD_TOLERANCE = 1e-4;

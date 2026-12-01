@@ -8,7 +8,7 @@ export { shapeToolCallContent } from './toolResult';
 export { redactLicensedOutcome } from './redactLicensed';
 export { CONVENTIONS_GUIDE } from './guide';
 
-export type { CadExchangePort, DwgConverterPort, ProgramRun } from './exchangeTools';
+export type { CadExchangePort, DwgConverterPort, ExchangeFilesPort, ProgramRun } from './exchangeTools';
 export { buildExchangeToolDefinitions, applyExchangeToolCall, exportStepFile } from './exchangeTools';
 
 export type {

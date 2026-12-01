@@ -74,8 +74,8 @@ describe.each(HOSTILE_READERS.map((reader) => [reader.name, reader] as const))('
 });
 
 const PACKAGES = path.resolve(__dirname, '../../../packages');
-/** Commands that parse an untrusted document or file: the import / load / read verbs and the link commands that read a .llull file. */
-const IMPORTER = /^(import_|load_|read_|link_document$|refresh_link$)/;
+/** Commands that parse an untrusted document or file: the import / load / read verbs, the link commands that read a .llull file and tessellate_step (a STEP read). */
+const IMPORTER = /^(import_|load_|read_|link_document$|refresh_link$|tessellate_step$)/;
 const READER_FUNCTION = /^export (?:async )?function ((?:read|parse)[A-Z0-9]\w*)/gm;
 /** Binary header readers (`flowFieldHeader(head: Uint8Array, …)`): untrusted bytes too, whatever their verb. */
 const HEADER_FUNCTION = /^export (?:async )?function (\w+Header)\(\w+: Uint8Array/gm;

@@ -21,9 +21,9 @@ npm ci && npm --prefix server ci && npm --prefix desktop ci
 npm --prefix desktop run dist        # installer in desktop/release/
 ```
 
-The installer bundles a relocatable CPython with CadQuery, so STEP import / export and CadQuery code exchange
-work offline with nothing else installed. `import_code` (arbitrary Python) stays off unless the app is launched
-with `LLULL_ALLOW_CODE_EXECUTION=1`.
+STEP import / export runs on the bundled native kernel (`llull-kernel`, LC2). The installer also bundles a relocatable
+CPython with CadQuery for CadQuery / build123d code import, so it works offline with nothing else installed; `import_code`
+(arbitrary Python) stays off unless the app is launched with `LLULL_ALLOW_CODE_EXECUTION=1`.
 
 ## 2. Agents: the CLI
 

@@ -1,6 +1,7 @@
 /** export_step_ap242 (XDE path) / geometric_validation_properties over a scripted XDE kernel (no OpenCascade). */
 import { describe, expect, it } from 'vitest';
 import { execute } from '@core/commands/registry';
+import { exportStepFile } from '@protocol/exchangeTools';
 import { defaultContext } from '@core/commands/context';
 import type { CommandResult, ExecutionContext } from '@core/commands/types';
 import type { GeometryKernel } from '@core/geometry/kernel';
@@ -293,6 +294,17 @@ describe('export_step_ap242: unverified imported bodies (TR-XCH-26)', () => {
     expect(agent.error?.code).toBe('XCH_HUMAN_GATE');
     expect(agent.data).toBeUndefined();
     expect(agent.document).toBe(doc);
+  });
+
+  it('the export_step transport (exportStepFile) is gated the same way and forwards acceptUnverified', async () => {
+    const { doc, id } = flagged();
+    const context = ctxOf(fakeXdeKernel().kernel);
+    const refused = await exportStepFile(() => doc, null, { context });
+    expect('error' in refused && refused.error).toContain('XCH_UNVERIFIED_BODIES');
+    expect('error' in refused && refused.error).toContain(id);
+    expect('error' in refused && refused.unavailable).toBe(false);
+    const agent = await exportStepFile(() => doc, null, { context, acceptUnverified: true });
+    expect('error' in agent && agent.error).toContain('XCH_HUMAN_GATE');
   });
 
   it('exports and asks for review when the signing port verifies the human signature', () => {

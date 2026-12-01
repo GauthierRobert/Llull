@@ -11,7 +11,8 @@ import { mkdtemp, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { DwgConverterPort } from '@protocol/index';
-import { bridgeEnvironment, concurrencyLimiter, confinedPath, exchangeOptionsFromEnv, type ExchangeOptions } from './pythonExchange';
+import { bridgeEnvironment, concurrencyLimiter, exchangeOptionsFromEnv, type ExchangeOptions } from './pythonExchange';
+import { confinedPath } from './exchangeFiles';
 import { exchangeDirOf, positiveInteger } from './env';
 import { createFeaToolsPort } from './fea/transports';
 import { createLibraryStorePort } from './libraries/libraryStore';

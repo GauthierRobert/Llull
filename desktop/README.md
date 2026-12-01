@@ -7,7 +7,7 @@ installable offline app. Rationale: [`docs/decisions/KI6-desktop-app-cli-first.m
 Electron main (src/main.ts: wiring only)
   ├─ utilityProcess: server/dist/index.js on 127.0.0.1:<stable port>, per-launch token
   │     serves the web app (the renderer uses the page origin), /command, /live, /export
-  │     LLULL_PYTHON = resources/python (CadQuery: import_step / export_step;
+  │     LLULL_PYTHON = resources/python (CadQuery: import_code only, STEP is native (LC2);
   │     import_code runs arbitrary Python: only when the app is launched with LLULL_ALLOW_CODE_EXECUTION=1)
   │     LLULL_NATIVE_DIR = resources/native, only when bundled (llull-compute jobs; llull-kernel)
   │     LLULL_KERNEL = occt-native (native OCCT 7.9.2, KI7); without a bundled llull-kernel the backend falls back to Manifold with a warning;
@@ -28,7 +28,7 @@ npm --prefix desktop run typecheck
 ```
 
 Without `npm run prepare:python`, development uses `desktop/build/python` if present, else set
-`LLULL_PYTHON` (STEP/CadQuery tools report the bridge as unavailable otherwise).
+`LLULL_PYTHON` (`import_code` reports the bridge as unavailable otherwise; STEP needs only `llull-kernel`).
 
 ## Package
 

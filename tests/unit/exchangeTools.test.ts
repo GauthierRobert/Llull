@@ -1,7 +1,9 @@
-import { describe, it, expect } from 'vitest';
+import { afterEach, describe, it, expect } from 'vitest';
 import { textOf } from '../helpers/applyToolCall';
 import { type CadDocument, createEmptyDocument } from '@core/model/types';
 import { execute } from '@core/commands/registry';
+import { setGeometryKernel } from '@core/geometry/kernel';
+import type { ImportShapesResult } from '@core/geometry/kernelPorts';
 import {
   applyExchangeToolCall,
   buildExchangeToolDefinitions,
@@ -11,73 +13,60 @@ import {
   type ProgramRun,
 } from '@protocol/exchangeTools';
 import { shapeToolCallContent } from '@protocol/toolResult';
+import { fakeKernel } from '../helpers/fakeKernel';
+import { CENSUS, fakeExactKernel, importedSolid } from '../helpers/fakeExactKernel';
+
+afterEach(() => setGeometryKernel(null));
 
 interface Harness {
   deps: ExchangeDeps;
-  port: CadExchangePort & {
-    runCalls: Array<{ language: string; source: string; step: boolean }>;
-    stepCalls: string[];
-    readCalls: Array<{ path: string; encoding: string }>;
-    written: Array<{ fileName: string; base64: string }>;
-  };
+  port: CadExchangePort & { runCalls: Array<{ language: string; source: string }> };
+  readCalls: Array<{ path: string; encoding: string }>;
+  written: Array<{ fileName: string; base64: string }>;
   state: { doc: CadDocument };
   applied: Array<{ name: string; params: unknown }>;
 }
 
 interface HarnessOptions {
   withFiles?: boolean;
-  withRead?: boolean;
   allowCodeExecution?: boolean;
   run?: ProgramRun | Error;
-  bodies?: unknown[] | Error;
   doc?: CadDocument;
 }
 
+const STEP_TEXT = 'ISO-10303-21;\nEND-ISO-10303-21;\n';
 const TRIANGLE_BODY = { positions: [0, 0, 0, 1, 0, 0, 0, 1, 0], name: 'Tri' };
 
 function makeHarness(options: HarnessOptions = {}): Harness {
   const state = { doc: options.doc ?? createEmptyDocument() };
   const applied: Array<{ name: string; params: unknown }> = [];
   const runCalls: Harness['port']['runCalls'] = [];
-  const stepCalls: string[] = [];
-  const readCalls: Harness['port']['readCalls'] = [];
-  const written: Harness['port']['written'] = [];
+  const readCalls: Harness['readCalls'] = [];
+  const written: Harness['written'] = [];
   const run = options.run ?? { trace: { parameters: [], features: [] }, traced: true, log: '' };
   const port: Harness['port'] = {
     runCalls,
-    stepCalls,
-    readCalls,
-    written,
     runProgram: (request) => {
       runCalls.push(request);
       if (run instanceof Error) return Promise.reject(run);
       return Promise.resolve(run);
     },
-    importStep: (stepBase64) => {
-      stepCalls.push(stepBase64);
-      const bodies = options.bodies ?? [TRIANGLE_BODY];
-      if (bodies instanceof Error) return Promise.reject(bodies);
-      return Promise.resolve({ bodies });
-    },
-    ...(options.withRead === false
-      ? {}
-      : {
-          readExchangeFile: (path: string, encoding: 'base64' | 'utf8') => {
-            readCalls.push({ path, encoding });
-            return Promise.resolve(encoding === 'base64' ? 'U1RFUA==' : 'x = 1\n');
-          },
-        }),
-    ...(options.withFiles === false
-      ? {}
-      : {
-          writeExchangeFile: (fileName: string, base64: string) => {
-            written.push({ fileName, base64 });
-            return Promise.resolve(`/exchange/${fileName}`);
-          },
-        }),
   };
   const deps: ExchangeDeps = {
     port,
+    files:
+      options.withFiles === false
+        ? null
+        : {
+            readExchangeFile: (path, encoding) => {
+              readCalls.push({ path, encoding });
+              return Promise.resolve(encoding === 'base64' ? Buffer.from(STEP_TEXT).toString('base64') : 'x = 1\n');
+            },
+            writeExchangeFile: (fileName, base64) => {
+              written.push({ fileName, base64 });
+              return Promise.resolve(`/exchange/${fileName}`);
+            },
+          },
     getDoc: () => state.doc,
     applyCommand: (name, params): ExchangeCommandResult => {
       applied.push({ name, params });
@@ -88,14 +77,14 @@ function makeHarness(options: HarnessOptions = {}): Harness {
     },
     allowCodeExecution: options.allowCodeExecution ?? true,
   };
-  return { deps, port, state, applied };
+  return { deps, port, readCalls, written, state, applied };
 }
 
 function docWithBox(): CadDocument {
   return execute(createEmptyDocument(), 'add_box', { size: [1, 2, 3] }).document;
 }
 
-const STEP_RUN: ProgramRun = { trace: {}, traced: true, stepBase64: 'U1RFUFNURVA=', log: '' };
+const STEP_BASE64 = Buffer.from(STEP_TEXT).toString('base64');
 
 describe('buildExchangeToolDefinitions', () => {
   it('defines export_step, import_step, import_dwg and import_code with annotations', () => {
@@ -111,6 +100,7 @@ describe('buildExchangeToolDefinitions', () => {
       expect(tool.inputSchema.type).toBe('object');
     }
     expect(byName.import_code?.inputSchema.properties).toHaveProperty('mode');
+    expect(byName.export_step?.inputSchema.properties).not.toHaveProperty('language');
   });
 });
 
@@ -124,145 +114,170 @@ describe('applyExchangeToolCall routing', () => {
     const h = makeHarness();
     expect(await applyExchangeToolCall('add_box', {}, { ...h.deps, port: null })).toBeNull();
   });
-  it.each(['export_step', 'import_step', 'import_code'])(
-    '%s reports how to enable the Python bridge when the port is null',
-    async (tool) => {
-      const h = makeHarness();
-      const result = await applyExchangeToolCall(tool, {}, { ...h.deps, port: null });
-      expect(result?.isError).toBe(true);
-      expect(textOf(result)).toContain('LLULL_PYTHON');
-      expect(textOf(result)).toContain(tool);
-    },
-  );
+  it('import_code reports how to enable the Python bridge when the port is null', async () => {
+    const h = makeHarness();
+    const result = await applyExchangeToolCall('import_code', {}, { ...h.deps, port: null });
+    expect(result?.isError).toBe(true);
+    expect(textOf(result)).toContain('LLULL_PYTHON');
+    expect(textOf(result)).toContain('import_code');
+  });
+  it('STEP needs no Python: export_step and import_step run with the port null', async () => {
+    setGeometryKernel(fakeKernel({ step: STEP_TEXT }));
+    const h = makeHarness({ doc: docWithBox() });
+    const exported = await applyExchangeToolCall('export_step', { save: false }, { ...h.deps, port: null });
+    expect(exported?.isError).toBe(false);
+    setGeometryKernel(fakeExactKernel({ imported: { solids: [importedSolid()], census: CENSUS, skipped: [] } }).kernel);
+    const imported = await applyExchangeToolCall('import_step', { stepBase64: STEP_BASE64 }, { ...h.deps, port: null });
+    expect(imported?.isError).toBe(false);
+  });
 });
 
 describe('export_step', () => {
-  it('runs export_code text through the port and returns the STEP bytes only in structuredContent', async () => {
-    const h = makeHarness({ doc: docWithBox(), run: STEP_RUN });
+  it('writes the STEP with the exact kernel, saves it and returns the bytes only in structuredContent', async () => {
+    setGeometryKernel(fakeKernel({ step: STEP_TEXT }));
+    const h = makeHarness({ doc: docWithBox() });
     const result = await applyExchangeToolCall('export_step', { name: 'my part' }, h.deps);
     expect(result?.isError).toBe(false);
-    expect(h.port.runCalls).toHaveLength(1);
-    expect(h.port.runCalls[0]).toMatchObject({ language: 'cadquery', step: true });
-    expect(h.port.runCalls[0]!.source).toContain('box((1, 2, 3)');
     const text = textOf(result);
-    expect(text).toContain('export_step: 1 solid(s) from history → my_part.step');
+    expect(text).toContain('export_step: 1 solid(s) → my_part.step');
+    expect(text).toContain('exact B-rep via the OCC kernel');
     expect(text).toContain('saved to /exchange/my_part.step');
-    expect(text).not.toContain(STEP_RUN.stepBase64!);
+    expect(text).not.toContain(STEP_BASE64);
     expect(result?.structuredContent).toMatchObject({
       format: 'step',
       fileName: 'my_part.step',
-      language: 'cadquery',
       savedTo: '/exchange/my_part.step',
-      stepBase64: STEP_RUN.stepBase64,
+      stepBase64: STEP_BASE64,
     });
-    expect(h.port.written).toEqual([{ fileName: 'my_part.step', base64: STEP_RUN.stepBase64 }]);
+    expect(h.written).toEqual([{ fileName: 'my_part.step', base64: STEP_BASE64 }]);
+    expect(h.port.runCalls).toEqual([]);
     // Export never changes the document.
     expect(h.applied).toEqual([]);
   });
-  it('uses build123d when asked and defaults the file name', async () => {
-    const h = makeHarness({ doc: docWithBox(), run: STEP_RUN });
-    await applyExchangeToolCall('export_step', { language: 'build123d' }, h.deps);
-    expect(h.port.runCalls[0]).toMatchObject({ language: 'build123d' });
-    expect(h.port.written[0]?.fileName).toBe('model.step');
+  it('defaults the file name and ignores a language argument', async () => {
+    setGeometryKernel(fakeKernel({ step: STEP_TEXT }));
+    const h = makeHarness({ doc: docWithBox() });
+    expect((await applyExchangeToolCall('export_step', { language: 'build123d' }, h.deps))?.isError).toBe(false);
+    expect(h.written[0]?.fileName).toBe('model.step');
   });
   it('does not write a file when save is false and says the data is returned', async () => {
-    const h = makeHarness({ doc: docWithBox(), run: STEP_RUN });
+    setGeometryKernel(fakeKernel({ step: STEP_TEXT }));
+    const h = makeHarness({ doc: docWithBox() });
     const result = await applyExchangeToolCall('export_step', { save: false }, h.deps);
-    expect(h.port.written).toEqual([]);
+    expect(h.written).toEqual([]);
     expect(textOf(result)).toContain('returned as data.stepBase64');
     expect(result?.structuredContent).not.toHaveProperty('savedTo');
     expect(result?.structuredContent).toHaveProperty('stepBase64');
   });
-  it('returns the data without saving when the port cannot write files', async () => {
-    const h = makeHarness({ doc: docWithBox(), run: STEP_RUN, withFiles: false });
+  it('returns the data without saving when the server has no exchange directory', async () => {
+    setGeometryKernel(fakeKernel({ step: STEP_TEXT }));
+    const h = makeHarness({ doc: docWithBox(), withFiles: false });
     const result = await applyExchangeToolCall('export_step', {}, h.deps);
     expect(result?.isError).toBe(false);
     expect(textOf(result)).toContain('returned as data.stepBase64');
   });
-  it('fails when the model has no 3D solids', async () => {
-    const h = makeHarness({ run: STEP_RUN });
-    const result = await applyExchangeToolCall('export_step', {}, h.deps);
-    expect(result?.isError).toBe(true);
-    expect(textOf(result)).toContain('no 3D solids');
-    expect(h.port.runCalls).toEqual([]);
+  it('fails with the kernel command summary when the model has no 3D solids, or there is no kernel', async () => {
+    setGeometryKernel(fakeKernel({ step: STEP_TEXT }));
+    const empty = await applyExchangeToolCall('export_step', {}, makeHarness().deps);
+    expect(empty?.isError).toBe(true);
+    expect(textOf(empty)).toMatch(/^export_step: /);
+    setGeometryKernel(null);
+    const none = await applyExchangeToolCall('export_step', {}, makeHarness({ doc: docWithBox() }).deps);
+    expect(none?.isError).toBe(true);
+    expect(textOf(none)).toContain('geometry kernel not available');
   });
-  it('rejects an unsupported language', async () => {
-    const h = makeHarness({ doc: docWithBox(), run: STEP_RUN });
-    const result = await applyExchangeToolCall('export_step', { language: 'openscad' }, h.deps);
+  it('turns a failed save into an isError result', async () => {
+    setGeometryKernel(fakeKernel({ step: STEP_TEXT }));
+    const h = makeHarness({ doc: docWithBox() });
+    const files = {
+      readExchangeFile: () => Promise.reject(new Error('unused')),
+      writeExchangeFile: () => Promise.reject(new Error('disk full')),
+    };
+    const result = await applyExchangeToolCall('export_step', {}, { ...h.deps, files });
     expect(result?.isError).toBe(true);
-    expect(textOf(result)).toContain('language must be "cadquery" or "build123d"');
-    expect(h.port.runCalls).toEqual([]);
-  });
-  it('fails when the bridge returns no STEP data', async () => {
-    const h = makeHarness({ doc: docWithBox(), run: { trace: {}, traced: true, log: '' } });
-    const result = await applyExchangeToolCall('export_step', {}, h.deps);
-    expect(result?.isError).toBe(true);
-    expect(textOf(result)).toContain('returned no STEP data');
-  });
-  it('turns a port exception into an isError result', async () => {
-    const h = makeHarness({ doc: docWithBox(), run: new Error('cadquery exploded') });
-    const result = await applyExchangeToolCall('export_step', {}, h.deps);
-    expect(result?.isError).toBe(true);
-    expect(textOf(result)).toContain('export_step failed: cadquery exploded');
+    expect(textOf(result)).toContain('export_step failed: disk full');
   });
   it('treats non-object arguments as empty', async () => {
-    const h = makeHarness({ doc: docWithBox(), run: STEP_RUN });
+    setGeometryKernel(fakeKernel({ step: STEP_TEXT }));
+    const h = makeHarness({ doc: docWithBox() });
     expect((await applyExchangeToolCall('export_step', null, h.deps))?.isError).toBe(false);
     expect((await applyExchangeToolCall('export_step', 'x', h.deps))?.isError).toBe(false);
   });
 });
 
 describe('import_step', () => {
-  it('imports inline base64 via import_mesh', async () => {
+  const twoSolids: ImportShapesResult = {
+    solids: [importedSolid({ brep: 'a', name: 'Tri', color: '#112233' }), importedSolid({ brep: 'b', validAfterHeal: false })],
+    census: { ...CENSUS, solids: 2 },
+    skipped: [],
+  };
+  const useKernel = (imported: ImportShapesResult | null = twoSolids): ReturnType<typeof fakeExactKernel> => {
+    const fake = fakeExactKernel({ imported });
+    setGeometryKernel(fake.kernel);
+    return fake;
+  };
+
+  it('meshes the file with tessellate_step and lands the bodies through import_mesh, invalid solids included', async () => {
+    const fake = useKernel();
     const h = makeHarness();
-    const result = await applyExchangeToolCall('import_step', { stepBase64: 'QUJD' }, h.deps);
+    const result = await applyExchangeToolCall('import_step', { stepBase64: STEP_BASE64 }, h.deps);
     expect(result?.isError).toBe(false);
-    expect(h.port.stepCalls).toEqual(['QUJD']);
-    expect(h.applied).toHaveLength(1);
-    expect(h.applied[0]?.name).toBe('import_mesh');
-    expect(h.applied[0]?.params).toEqual({ bodies: [TRIANGLE_BODY] });
-    expect(textOf(result)).toContain('import_step: Imported 1 mesh body');
+    expect(fake.imports.map((call) => call.text)).toEqual([STEP_TEXT]);
+    expect(h.applied.map((call) => call.name)).toEqual(['import_mesh']);
+    const bodies = (h.applied[0]?.params as { bodies: Array<{ name?: string; color?: string }> }).bodies;
+    expect(bodies.map((body) => [body.name, body.color])).toEqual([
+      ['Tri', '#112233'],
+      [undefined, undefined],
+    ]);
+    const text = textOf(result);
+    expect(text).toContain('import_step: Imported 2 mesh bodies');
+    expect(text).toContain('Meshed as read (the solid fails BRepCheck after healing): mesh-1.2.');
+    expect(
+      bodies.every((body) => !('solid' in body)),
+      'import_mesh gets plain bodies',
+    ).toBe(true);
     expect(result?.content.some((c) => c.text.startsWith('Affected entity ids:'))).toBe(true);
-    expect(h.state.doc.order).toHaveLength(1);
+    expect(h.state.doc.order).toHaveLength(2);
   });
-  it('reads the file through readExchangeFile when given a path', async () => {
-    const h = makeHarness();
-    const result = await applyExchangeToolCall('import_step', { path: 'parts/a.step' }, h.deps);
+  it('passes chordTolerance to tessellate_step', async () => {
+    useKernel();
+    const h = makeHarness({ doc: { ...createEmptyDocument(), units: 'm' } });
+    const result = await applyExchangeToolCall('import_step', { stepBase64: STEP_BASE64, chordTolerance: 0.002 }, h.deps);
     expect(result?.isError).toBe(false);
-    expect(h.port.readCalls).toEqual([{ path: 'parts/a.step', encoding: 'base64' }]);
-    expect(h.port.stepCalls).toEqual(['U1RFUA==']);
+    expect(h.state.doc.order).toHaveLength(2);
   });
-  it('prefers inline data over a path', async () => {
+  it('reads the file from the exchange directory when given a path, inline data first', async () => {
+    useKernel();
     const h = makeHarness();
-    await applyExchangeToolCall('import_step', { stepBase64: 'QUJD', path: 'x.step' }, h.deps);
-    expect(h.port.readCalls).toEqual([]);
-    expect(h.port.stepCalls).toEqual(['QUJD']);
+    expect((await applyExchangeToolCall('import_step', { path: 'parts/a.step' }, h.deps))?.isError).toBe(false);
+    expect(h.readCalls).toEqual([{ path: 'parts/a.step', encoding: 'base64' }]);
+    await applyExchangeToolCall('import_step', { stepBase64: STEP_BASE64, path: 'x.step' }, h.deps);
+    expect(h.readCalls).toHaveLength(1);
   });
-  it('errors when neither stepBase64 nor path is given', async () => {
+  it('errors when neither stepBase64 nor path is given, or a path without an exchange directory', async () => {
+    useKernel();
+    const none = makeHarness();
+    expect(textOf(await applyExchangeToolCall('import_step', {}, none.deps))).toContain('import_step failed: provide stepBase64 or path');
+    expect(none.applied).toEqual([]);
+    const noDir = await applyExchangeToolCall('import_step', { path: 'a.step' }, makeHarness({ withFiles: false }).deps);
+    expect(noDir?.isError).toBe(true);
+    expect(textOf(noDir)).toContain('LLULL_EXCHANGE_DIR');
+  });
+  it('reports the coded refusal of tessellate_step and changes nothing', async () => {
+    useKernel({ error: 'unreadable', detail: 'not a STEP file' });
     const h = makeHarness();
-    const result = await applyExchangeToolCall('import_step', {}, h.deps);
+    const result = await applyExchangeToolCall('import_step', { stepBase64: STEP_BASE64 }, h.deps);
     expect(result?.isError).toBe(true);
-    expect(textOf(result)).toContain('import_step failed: provide stepBase64 or path');
+    expect(textOf(result)).toContain('import_step: KRN_STEP_UNREADABLE — not a STEP file');
+    expect(textOf(result)).toContain('Error KRN_STEP_UNREADABLE');
     expect(h.applied).toEqual([]);
-  });
-  it('errors when a path is given but the port has no readExchangeFile', async () => {
-    const h = makeHarness({ withRead: false });
-    const result = await applyExchangeToolCall('import_step', { path: 'a.step' }, h.deps);
-    expect(result?.isError).toBe(true);
-    expect(textOf(result)).toContain('LLULL_EXCHANGE_DIR');
-  });
-  it('reports an error when import_mesh rejects the bodies', async () => {
-    const h = makeHarness({ bodies: [] });
-    const result = await applyExchangeToolCall('import_step', { stepBase64: 'QUJD' }, h.deps);
-    expect(result?.isError).toBe(true);
-    expect(textOf(result)).toContain('import_step: import_mesh: bodies must be a non-empty array');
     expect(h.state.doc.order).toEqual([]);
   });
-  it('turns a port exception into an isError result', async () => {
-    const h = makeHarness({ bodies: new Error('not a STEP file') });
-    const result = await applyExchangeToolCall('import_step', { stepBase64: 'QUJD' }, h.deps);
+  it('needs the exact kernel', async () => {
+    setGeometryKernel(fakeKernel());
+    const result = await applyExchangeToolCall('import_step', { stepBase64: STEP_BASE64 }, makeHarness().deps);
     expect(result?.isError).toBe(true);
-    expect(textOf(result)).toContain('import_step failed: not a STEP file');
+    expect(textOf(result)).toContain('KRN_NO_EXACT_KERNEL');
   });
 });
 
@@ -287,7 +302,7 @@ describe('import_code', () => {
     const h = makeHarness({ run: traced });
     const result = await applyExchangeToolCall('import_code', { code: 'print(1)' }, h.deps);
     expect(result?.isError).toBe(false);
-    expect(h.port.runCalls).toEqual([{ language: 'cadquery', source: 'print(1)', step: false }]);
+    expect(h.port.runCalls).toEqual([{ language: 'cadquery', source: 'print(1)' }]);
     expect(h.applied[0]?.name).toBe('apply_code_trace');
     expect(h.applied[0]?.params).toEqual({ trace: traced.trace, mode: 'replace' });
     const text = textOf(result);
@@ -330,7 +345,7 @@ describe('import_code', () => {
   it('reads the script from the exchange directory by path', async () => {
     const h = makeHarness({ run: traced });
     await applyExchangeToolCall('import_code', { path: 'scripts/model.py' }, h.deps);
-    expect(h.port.readCalls).toEqual([{ path: 'scripts/model.py', encoding: 'utf8' }]);
+    expect(h.readCalls).toEqual([{ path: 'scripts/model.py', encoding: 'utf8' }]);
     expect(h.port.runCalls[0]?.source).toBe('x = 1\n');
   });
   it('errors when neither code nor path is provided', async () => {

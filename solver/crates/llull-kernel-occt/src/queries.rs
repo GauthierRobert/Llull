@@ -62,7 +62,7 @@ mod ffi {
 
         fn read_brep(text: &str) -> Result<UniquePtr<Shape>>;
         fn write_brep(shape: &Shape) -> Result<String>;
-        fn import_step_json(text: &str, precision: f64, max_tolerance: f64, heal: bool, sew: bool) -> Result<String>;
+        fn import_step_json(text: &str, precision: f64, max_tolerance: f64, heal: bool, sew: bool, sheets: bool) -> Result<String>;
     }
 }
 
@@ -271,11 +271,13 @@ pub struct ImportOptions {
     pub max_tolerance: f64,
     pub heal: bool,
     pub sew: bool,
+    /// Keep open shells and loose faces as `sheet: true` entries (a mesh import, `tessellate_step`) instead of skipping them.
+    pub sheets: bool,
 }
 
 /// `importShapes('step', …)`: healed solids with their blob text and report, or `{ error, detail }`.
 pub fn import_step(text: &str, options: ImportOptions) -> OcctResult<Value> {
-    parsed(ffi::import_step_json(text, options.precision, options.max_tolerance, options.heal, options.sew))
+    parsed(ffi::import_step_json(text, options.precision, options.max_tolerance, options.heal, options.sew, options.sheets))
 }
 
 #[cfg(test)]

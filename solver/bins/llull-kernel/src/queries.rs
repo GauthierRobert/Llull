@@ -270,7 +270,7 @@ fn import_shapes(args: &[Value]) -> Reply {
     else {
         return bad("importShapes expects { precision, maxTolerance, heal, sew }");
     };
-    let options = ImportOptions { precision, max_tolerance, heal, sew };
+    let options = ImportOptions { precision, max_tolerance, heal, sew, sheets: flag("sheets").unwrap_or(false) };
     // IGES goes through the XDE reader of the exchange ops (sewing at max(1e-6 x diagonal, precision): no file resolution here)
     answered(if format == Some("iges") { xde::import_iges(text, options, 0.0) } else { queries::import_step(text, options) })
 }
