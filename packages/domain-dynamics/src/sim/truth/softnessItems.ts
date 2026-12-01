@@ -116,12 +116,28 @@ export function inertiaVariationItems(run: RunData, dynamics: DynamicsModel, top
     const transmission = dynamics.transmissions?.[key];
     const backlashPerStep =
       (transmission?.kind === 'gear' || transmission?.kind === 'rack_pinion') && transmission.backlashInertia === 'per_step';
-    if (dynamics.jointPhysics?.[key]?.limits?.inertia === 'per_step' || backlashPerStep)
+    if (dynamics.jointPhysics?.[key]?.limits?.inertia === 'per_step' || backlashPerStep) {
+      const stats = run.stopInertia?.[key];
+      const clamped = stats === undefined ? 0 : stats.clampedSteps;
       return [
-        reviewItem('dynamics', 'DRV_STOP_INERTIA_VARIES', 'pass', [key], 'None.', {
-          note: `stop '${key}' per_step: re-measured each step`,
-        }),
+        clamped === 0
+          ? reviewItem('dynamics', 'DRV_STOP_INERTIA_VARIES', 'pass', [key], 'None.', {
+              note: `stop '${key}' per_step: re-measured each step`,
+            })
+          : reviewItem(
+              'dynamics',
+              'DRV_STOP_INERTIA_VARIES',
+              'warn',
+              [key],
+              'Lower the stop stiffness or the timestep: the measured inertia was raised to the floor 100 · stiffness · timestep² (ω_n·Δt <= 0.1) in some steps, so the stop was stiffer than specified there.',
+              {
+                values: { clampedSteps: clamped },
+                note: `stop '${key}' per_step: re-measured each step, ${clamped} step(s) floored at wn · dt = 0.1`,
+                unverified: true,
+              },
+            ),
       ];
+    }
     const own = stopJoints(dynamics, key);
     const cluster = new Set(own.flatMap((joint) => [...coupledTo(dynamics, joint)]));
     const candidates = new Set([

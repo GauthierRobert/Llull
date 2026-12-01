@@ -403,8 +403,9 @@ export interface SimulationTrace {
   /** Per joint with an end stop (needs `options.energy`): largest penetration (rad or m) and largest stop force (N·m or N) of the run. */
   readonly stops?: Record<string, { readonly peakPenetration: number; readonly peakForce: number }>;
   /**
-   * Per joint with a `per_step` end stop: physics steps whose inertia was measured (a stop out of reach of the step is not measured), steps where the
+   * Per joint with a `per_step` end stop, or per transmission (its id) with a `per_step` backlash: physics steps whose inertia was measured (a stop out of reach of the step is not measured), steps where the
    * measured inertia was raised to the floor `100 · stiffness · dt²` (wn · dt <= 0.1), the smallest and largest inertia applied and the largest wn · dt = sqrt(K / I) dt.
+   * Keys share one namespace with `stops`: a joint id equal to a transmission id would merge their statistics (the plugin keeps document ids unique).
    */
   readonly stopInertia?: Record<
     string,

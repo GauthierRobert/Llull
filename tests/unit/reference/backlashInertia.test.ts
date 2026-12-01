@@ -68,7 +68,7 @@ function geared(mode: 'absent' | 'fixed' | 'per_step', elbowSpeed: number, phi =
   };
 }
 
-const options: SimulationOptions = { duration: 0.6, timestep: 1e-4, sampleInterval: 1e-4 };
+const options: SimulationOptions = { duration: 0.4, timestep: 1e-4, sampleInterval: 1e-4 };
 type Trace = ReturnType<PhysicsEngine['simulate']>;
 
 /** The edge at +GAP/2: entry sample, elbow there, entry speed of L = r q_a - q_b, peak penetration. */
@@ -85,54 +85,58 @@ const SCENARIOS = [
   [PHI, -2],
 ] as const;
 
+/** One simulation per engine, mode and scenario, shared by the tests below. */
+const cache = new Map<string, Trace>();
+function run(engine: 'reference' | 'MuJoCo', mode: 'absent' | 'fixed' | 'per_step', elbowSpeed: number, phi = PHI): Trace {
+  const key = `${engine}/${mode}/${elbowSpeed}/${phi}`;
+  const cached = cache.get(key);
+  if (cached !== undefined) return cached;
+  const trace = (engine === 'reference' ? reference : mujoco).simulate(geared(mode, elbowSpeed, phi), options);
+  cache.set(key, trace);
+  return trace;
+}
+
 describe('per-step backlash inertia (DRV-M3, 13.48)', () => {
   it('the edge inertia at contact of the swinging elbow is 40 % above its start-pose value', () => {
     expect(edgeInertia(PHI + 0.6) / edgeInertia(PHI)).toBeGreaterThan(1.4);
   });
 
-  for (const [name, pick] of [
-    ['reference', () => reference],
-    ['MuJoCo', () => mujoco],
-  ] as const) {
+  for (const name of ['reference', 'MuJoCo'] as const) {
     it(`${name}: per_step peak penetration is v / wn · f(zeta) with wn = sqrt(K / I(q at contact)), I = 1 / (r² / I_a + 1 / I_b); fixed keeps wn = sqrt(K / I0)`, () => {
       const rows = SCENARIOS.map(([phi, elbowSpeed]) => {
-        const perStep = contact(pick().simulate(geared('per_step', elbowSpeed, phi), options));
-        const fixed = contact(pick().simulate(geared('fixed', elbowSpeed, phi), options));
+        const perStep = contact(run(name, 'per_step', elbowSpeed, phi));
+        const fixed = contact(run(name, 'fixed', elbowSpeed, phi));
         return { phi, perStep, fixed, atContact: edgeInertia(phi - perStep.elbow) };
       });
       for (const row of rows) {
         const specified = peak(Math.sqrt(STIFFNESS / row.atContact), row.perStep.entrySpeed);
-        expect(Math.abs(row.perStep.peak / specified - 1)).toBeLessThan(0.1);
-        expect(Math.abs(row.fixed.peak / peak(Math.sqrt(STIFFNESS / edgeInertia(row.phi)), row.fixed.entrySpeed) - 1)).toBeLessThan(0.06);
+        expect(Math.abs(row.perStep.peak / specified - 1)).toBeLessThan(0.02);
+        expect(Math.abs(row.fixed.peak / peak(Math.sqrt(STIFFNESS / edgeInertia(row.phi)), row.fixed.entrySpeed) - 1)).toBeLessThan(0.02);
       }
       const swung = rows[1];
       const wanted = peak(Math.sqrt(STIFFNESS / (swung?.atContact ?? 1)), swung?.perStep.entrySpeed ?? 0);
       expect(Math.abs((swung?.fixed.peak ?? 0) / wanted - 1)).toBeGreaterThan(0.08);
       expect(Math.abs((rows[0]?.fixed.peak ?? 0) / (rows[0]?.perStep.peak ?? 1) - 1)).toBeLessThan(0.01);
-    });
+    }, 120_000);
 
     it(`${name}: data.stopInertia reports the gear edge`, () => {
-      const trace = pick().simulate(geared('per_step', -2), options);
-      const stats = trace.stopInertia?.['gear'];
+      const stats = run(name, 'per_step', -2).stopInertia?.['gear'];
       expect(stats?.steps).toBeGreaterThan(0);
       expect(stats?.minInertia).toBeGreaterThanOrEqual(100 * STIFFNESS * 1e-8 - 1e-12);
       expect(stats?.maxOmegaDt).toBeLessThanOrEqual(0.1 + 1e-9);
-      expect(pick().simulate(geared('fixed', -2), options).stopInertia).toBeUndefined();
-    });
+      expect(run(name, 'fixed', -2).stopInertia).toBeUndefined();
+    }, 120_000);
   }
 
   it('MuJoCo and the reference engine agree on the edge with per_step inertia while the elbow swings', () => {
-    const swing = geared('per_step', -2);
-    const [a, b] = [contact(reference.simulate(swing, options)), contact(mujoco.simulate(swing, options))];
+    const [a, b] = [contact(run('reference', 'per_step', -2)), contact(run('MuJoCo', 'per_step', -2))];
     expect(Math.abs(a.peak / b.peak - 1)).toBeLessThan(0.03);
     expect(Math.abs(a.entrySpeed / b.entrySpeed - 1)).toBeLessThan(0.01);
-  });
+  }, 120_000);
 
-  it('a backlash without inertiaMode and one with "fixed" give bit-identical traces on both engines', () => {
-    for (const engine of [reference, mujoco]) {
-      expect(JSON.stringify(engine.simulate(geared('fixed', -2), options))).toBe(
-        JSON.stringify(engine.simulate(geared('absent', -2), options)),
-      );
+  it('a backlash with inertiaMode "fixed" and one without give the same trace on both engines (the explicit mode does not change the fixed path)', () => {
+    for (const name of ['reference', 'MuJoCo'] as const) {
+      expect(JSON.stringify(run(name, 'fixed', -2))).toBe(JSON.stringify(run(name, 'absent', -2)));
     }
-  });
+  }, 120_000);
 });

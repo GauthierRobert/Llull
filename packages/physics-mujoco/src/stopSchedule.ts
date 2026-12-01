@@ -3,10 +3,10 @@
  * length ratio · q_a − q_b limited to ±gap/2: its unit force is (ratio, −1) on (q_a, q_b)). A joint limit is a direct-form soft row (solref = −K / I, −B / I,
  * acceleration level), so its natural frequency and damping ratio hold only at the inertia I it was written for. At the start of a step in which a
  * per-step stop is within reach of engaging, the constrained effective inertia of each stopped DOF is measured at the start-of-step state,
- * I = 1 / (qacc[dof](F + 1) − qacc[dof](F)): one `mj_forward` plus one acceleration-stage pass per stop (1 + N passes), with every limit row (joint and tendon
+ * I = 1 / (e · (qacc(F + e) − qacc(F))), e the unit pattern of the coordinate (a joint: 1 on its DOF; a backlash edge: (ratio, −1) on the two joints): one `mj_forward` plus one acceleration-stage pass per stop (1 + N passes), with every limit row (joint and tendon
  * limits) and the dry friction disabled through `opt.disableflags` for the passes (an engaged limit or a stuck DOF would read as an inertia up to 10^4
  * times the true one; the reference engine leaves the same rows out), and the warm start restored. I is floored at `100 K dt²` (wn · dt <= 0.1), and
- * `jnt_solref` is rewritten with K / I and B0 / sqrt(I0 I) (the damping ratio of the start pose, I0 = `effectiveInertia`) for the whole step. A measurement that
+ * `jnt_solref` (a joint) or `tendon_solref_lim` (a backlash edge) is rewritten with K / I and B0 / sqrt(I0 I) (the damping ratio of the start pose, I0 = `effectiveInertia`) for the whole step. A measurement that
  * fails keeps the previous solref; a stop out of reach keeps it too (it cannot engage within the step).
  */
 
@@ -22,7 +22,7 @@ const REACH_BAND = 1e-3;
 export interface StopSchedule {
   /** Re-measure and rewrite the limit solref of every per-step stop in reach, at the current state of `data` (the loads of the coming step already applied). */
   update(): void;
-  /** Per joint: steps measured, steps floored, smallest inertia applied, largest wn · dt (absent when the model has no per-step stop). */
+  /** Per joint or transmission id (one namespace): steps measured, steps floored, smallest inertia applied, largest wn · dt (absent when the model has no per-step stop). */
   stats(): SimulationTrace['stopInertia'];
 }
 
@@ -101,19 +101,15 @@ export function createStopSchedule(mujoco: MujocoModule, mjModel: MjModel, data:
     if (active.length === 0) return;
     const flags = mjModel.opt.disableflags;
     const warmstart = Float64Array.from(data.qacc_warmstart);
+    const applied = Float64Array.from(data.qfrc_applied);
     try {
       mjModel.opt.disableflags = flags | DISABLE_LIMIT | DISABLE_FRICTIONLOSS;
       mujoco.mj_forward(mjModel, data);
       const rest = active.map((stop) => sum(stop, (term) => data.qacc[term.dof] ?? 0));
       active.forEach((stop, i) => {
-        const held = stop.terms.map((term) => data.qfrc_applied[term.dof] ?? 0);
-        stop.terms.forEach((term, k) => {
-          data.qfrc_applied[term.dof] = (held[k] ?? 0) + term.coefficient;
-        });
+        data.qfrc_applied.set(applied);
+        for (const term of stop.terms) data.qfrc_applied[term.dof] = (applied[term.dof] ?? 0) + term.coefficient;
         mujoco.mj_forwardSkip(mjModel, data, STAGE_VELOCITY, 1);
-        stop.terms.forEach((term, k) => {
-          data.qfrc_applied[term.dof] = held[k] ?? 0;
-        });
         const response = sum(stop, (term) => data.qacc[term.dof] ?? 0) - (rest[i] ?? 0);
         if (!(response > 0) || !Number.isFinite(response)) return;
         const { stiffness, damping, effectiveInertia, key } = stop;
@@ -129,6 +125,7 @@ export function createStopSchedule(mujoco: MujocoModule, mjModel: MjModel, data:
       });
     } finally {
       mjModel.opt.disableflags = flags;
+      data.qfrc_applied.set(applied);
       data.qacc_warmstart.set(warmstart);
     }
   };
