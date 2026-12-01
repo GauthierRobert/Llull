@@ -385,6 +385,7 @@ describe('render_walkthrough look: presentation', () => {
 
   it('names unknown accent ids and refuses a bad accent colour', () => {
     expect(frames({ look: 'presentation', accentEntityIds: ['ghost'] }).summary).toContain('Ignored 1 unknown accent id(s): ghost');
+    expect(frames({ accentColor: '#112233' }).summary).toContain('apply to look "presentation" only');
     const bad = execute(walk(), 'render_walkthrough', { id: 'wt-3', look: 'presentation', accentColor: 'nope' });
     expect(bad.summary).toContain('invalid params');
   });

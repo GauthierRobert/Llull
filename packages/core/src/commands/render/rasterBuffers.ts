@@ -4,6 +4,7 @@
  * @pure
  */
 
+import { elementAt } from '../../lib/elementAt';
 import type { RasterScene } from '../../model/raster';
 
 export interface Buffers {
@@ -28,13 +29,13 @@ export function edgeKinds(scene: RasterScene, buffers: Buffers): Uint8Array {
   const edge = new Uint8Array(width * height);
   const isLine = (f: number): boolean => f >= 0 && (value(faces, f * 8 + 7) & 2) !== 0;
   const differs = (a: number, b: number): number => {
-    const fa = face[a] ?? -1;
-    const fb = face[b] ?? -1;
+    const fa = elementAt(face, a);
+    const fb = elementAt(face, b);
     if (isLine(fa) || isLine(fb)) return 0;
     if (fa < 0 || fb < 0) return fa !== fb ? EDGE_SILHOUETTE : 0;
     if (fa === fb) return 0;
     if (value(faces, fa * 8 + 6) !== value(faces, fb * 8 + 6)) return EDGE_FEATURE;
-    if (Math.abs(linear(depth[a] ?? 0) - linear(depth[b] ?? 0)) > depthJump) return EDGE_FEATURE;
+    if (Math.abs(linear(elementAt(depth, a)) - linear(elementAt(depth, b))) > depthJump) return EDGE_FEATURE;
     let cos = 0;
     for (let k = 3; k < 6; k += 1) cos += value(faces, fa * 8 + k) * value(faces, fb * 8 + k);
     return cos < creaseCos ? EDGE_FEATURE : 0;

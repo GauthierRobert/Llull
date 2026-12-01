@@ -10,7 +10,7 @@ export interface LookSetup {
   readonly notes: string[];
   /** Fields of `data` (empty for the engineering look). */
   readonly data: { readonly look?: 'presentation'; readonly lookVersion?: string };
-  /** The sentence a frame-composing command appends to its summary ('' for the engineering look): the look and the ignored accent ids. */
+  /** The sentence a frame-composing command appends to its summary: the look (presentation only) and the ignored input (unknown accent ids, accent parameters with the engineering look). */
   readonly summary: string;
   /** True for the presentation look: the figure has no grid or axes unless asked for. */
   readonly figure: boolean;
@@ -27,8 +27,8 @@ export function setupLook(
   options: RenderOptions,
   size: { readonly width: number; readonly height: number },
 ): LookSetup | { readonly code: string; readonly message: string; readonly paths: readonly string[] } {
-  const { request, notes } = resolvePresentation(doc, params, highlightIds);
-  if (request === null) return { notes, data: {}, summary: '', figure: false };
+  const { request, notes, ignored } = resolvePresentation(doc, params, highlightIds);
+  if (request === null) return { notes, data: {}, summary: ignored === '' ? '' : ` ${ignored}`, figure: false };
   if (params.mode === 'vector')
     return { code: 'VIS_RENDER_INVALID', message: 'look "presentation" draws raster mode only (omit mode)', paths: ['look'] };
   options.look = request;
@@ -37,7 +37,6 @@ export function setupLook(
     notes.push(
       `Above ${SUPERSAMPLE_MAX_PIXELS} pixels the render is not supersampled: ambient occlusion and outlines are drawn at the output resolution.`,
     );
-  const ignored = notes.filter((note) => note.startsWith('Ignored')).join(' ');
   return {
     notes,
     data: { look: 'presentation', lookVersion: PRESENTATION_LOOK_VERSION },

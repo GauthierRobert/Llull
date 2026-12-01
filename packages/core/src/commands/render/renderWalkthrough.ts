@@ -100,10 +100,7 @@ export const renderWalkthrough = defineCommand({
     }
     const lookData = presentation.request === null ? {} : { look: 'presentation', lookVersion: PRESENTATION_LOOK_VERSION };
     const base = { id: params.id, frames, fps, durationS, width, height, path: params.path ?? 'linear', files, ...lookData };
-    const summary = `Rendered walkthrough ${params.id} "${walkthrough.name}": ${frames} frame(s) at ${fps} fps, ${width}×${height}${presentation.request === null ? '' : ` (look presentation, ${PRESENTATION_LOOK_VERSION})`}${presentation.notes
-      .filter((n) => n.startsWith('Ignored'))
-      .map((n) => ` ${n}`)
-      .join('')}`;
+    const summary = `Rendered walkthrough ${params.id} "${walkthrough.name}": ${frames} frame(s) at ${fps} fps, ${width}×${height}${presentation.request === null ? '' : ` (look presentation, ${PRESENTATION_LOOK_VERSION})`}${presentation.ignored === '' ? '' : ` ${presentation.ignored}`}`;
     if (run === null)
       return report(doc, `${summary} (reference raster). Save the frames with --save <dir>/.`, {
         ...base,

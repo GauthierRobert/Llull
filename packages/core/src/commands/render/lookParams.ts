@@ -9,10 +9,12 @@ export const lookParams = {
     .optional()
     .describe(
       '"engineering" (default): the technical raster, flat colours as stored, unchanged. ' +
-        `"presentation" (raster mode only, ${PRESENTATION_LOOK_VERSION}): a deterministic figure look for reports and reviews. Parts are drawn in light neutral greys ` +
-        '(except the accent entities and entities with an explicit appearance, which keep their colour), lit by fixed studio lights (key, fill, rim, hemisphere ' +
-        'ambient in camera space), with screen-space ambient occlusion, dark 2-3 px outlines and soft contact shadows on a vertical grey gradient ' +
-        '(a given `background` replaces the gradient). No sun shadows or site sky; with the native renderer it is drawn by the CPU twin. ' +
+        `"presentation" (raster mode only, ${PRESENTATION_LOOK_VERSION}): a deterministic figure look for reports and reviews. Every part is drawn in a light neutral grey, ` +
+        'including colours from a colour profile or review dimming; only the accent entities (accentEntityIds) and entities with an explicit appearance keep their colour. ' +
+        'Fixed studio lights (key, fill, rim, hemisphere ambient in camera space), screen-space ambient occlusion, dark outlines and soft contact shadows. ' +
+        'Outline widths are measured in OUTPUT pixels: 1 px at creases and 1.5 px at silhouettes at the usual 2x supersampling, 2 and 3 px when the image is above ' +
+        'the supersampling limit. The background is a vertical grey gradient where the command draws one (render_view and render_walkthrough: a given `background` ' +
+        'replaces it; render_motion frames stay transparent). No sun shadows or site sky; with the native renderer it is drawn by the CPU twin. ' +
         'Same inputs, same bytes (data.look, data.lookVersion, svgSha256 differ from the engineering picture).',
     ),
   accentEntityIds: z

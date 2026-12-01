@@ -7,6 +7,7 @@
  * @pure
  */
 
+import { elementAt } from '../../lib/elementAt';
 import type { RasterLook, RasterScene } from '../../model/raster';
 import { EDGE_FEATURE, EDGE_SILHOUETTE, type Buffers, edgeKinds, value } from './rasterBuffers';
 
@@ -39,10 +40,10 @@ function depthField(scene: RasterScene, buffers: Buffers): { linear: Float64Arra
   const solid = new Uint8Array(width * height);
   const perspective = scene.projection === 'perspective';
   for (let i = 0; i < width * height; i += 1) {
-    const f = face[i] ?? -1;
+    const f = elementAt(face, i);
     if (f < 0 || (value(scene.faces, f * 8 + 7) & 2) !== 0) continue;
     solid[i] = 1;
-    linear[i] = perspective ? -1 / (depth[i] ?? 1) : (depth[i] ?? 0);
+    linear[i] = perspective ? -1 / elementAt(depth, i) : elementAt(depth, i);
   }
   return { linear, solid };
 }
@@ -59,21 +60,40 @@ function sampleOffsets(look: RasterLook): number[][] {
   return offsets;
 }
 
-/** Depth slope per pixel (x, y) of the pixel's own face: central difference, one-sided at a face boundary, 0 when no neighbour shares the face. */
-function faceSlope(linear: Float64Array, face: Int32Array, i: number, x: number, y: number, w: number, h: number): [number, number] {
-  const d0 = linear[i] ?? 0;
+/** Largest component difference of the unit normals of two faces below which they lie in the same plane direction (1-px face strips of one surface). */
+const SAME_NORMAL = 1e-9;
+
+/** True when faces `a` and `b` are one surface: the same face, or the same owner with the same normal (a surface split into thin strips). */
+function sameSurface(faces: Float64Array, a: number, b: number): boolean {
+  if (a === b) return true;
+  if (a < 0 || b < 0 || value(faces, a * 8 + 6) !== value(faces, b * 8 + 6)) return false;
+  for (let k = 3; k < 6; k += 1) if (Math.abs(value(faces, a * 8 + k) - value(faces, b * 8 + k)) > SAME_NORMAL) return false;
+  return true;
+}
+
+/** Depth slope per pixel (x, y) of the pixel's own surface: central difference, one-sided at a surface boundary, 0 when no neighbour shares the surface. */
+function faceSlope(
+  faces: Float64Array,
+  linear: Float64Array,
+  face: Int32Array,
+  i: number,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+): [number, number] {
+  const d0 = elementAt(linear, i);
+  const own = elementAt(face, i);
+  const same = (offset: number): boolean => sameSurface(faces, own, elementAt(face, i + offset));
   const along = (before: boolean, after: boolean, step: number): number =>
     before && after
-      ? ((linear[i + step] ?? 0) - (linear[i - step] ?? 0)) * 0.5
+      ? (elementAt(linear, i + step) - elementAt(linear, i - step)) * 0.5
       : after
-        ? (linear[i + step] ?? 0) - d0
+        ? elementAt(linear, i + step) - d0
         : before
-          ? d0 - (linear[i - step] ?? 0)
+          ? d0 - elementAt(linear, i - step)
           : 0;
-  return [
-    along(x > 0 && face[i - 1] === face[i], x + 1 < w && face[i + 1] === face[i], 1),
-    along(y > 0 && face[i - w] === face[i], y + 1 < h && face[i + w] === face[i], w),
-  ];
+  return [along(x > 0 && same(-1), x + 1 < w && same(1), 1), along(y > 0 && same(-w), y + 1 < h && same(w), w)];
 }
 
 /** Largest horizon occlusion of the 4 radii along direction `direction` from pixel (x, y), see `rawOcclusion`. */
@@ -87,13 +107,14 @@ function directionOcclusion(
   const { width: w, height: h } = buffers;
   let best = 0;
   for (let step = 0; step < AO_RADIUS_STEPS.length; step += 1) {
-    const [ox = 0, oy = 0, pixels = 0] = offsets[at.direction * AO_RADIUS_STEPS.length + step] ?? [];
+    const offset = elementAt(offsets, at.direction * AO_RADIUS_STEPS.length + step);
+    const [ox, oy, pixels] = [elementAt(offset, 0), elementAt(offset, 1), elementAt(offset, 2)];
     const [qx, qy] = [at.x + ox, at.y + oy];
     if ((ox === 0 && oy === 0) || qx < 0 || qy < 0 || qx >= w || qy >= h) continue;
     const q = qy * w + qx;
     if (solid[q] === 0) continue;
     const run = pixels * at.size;
-    const lifted = at.d0 + at.slope[0] * ox + at.slope[1] * oy - (linear[q] ?? 0) - AO_BIAS * run;
+    const lifted = at.d0 + at.slope[0] * ox + at.slope[1] * oy - elementAt(linear, q) - AO_BIAS * run;
     if (!(lifted > 0)) continue;
     const range = Math.sqrt(lifted * lifted + run * run);
     const ratio = range / at.radius;
@@ -119,9 +140,9 @@ function rawOcclusion(scene: RasterScene, look: RasterLook, buffers: Buffers, li
     for (let x = 0; x < w; x += 1) {
       const i = y * w + x;
       if (solid[i] === 0) continue;
-      const d0 = linear[i] ?? 0;
+      const d0 = elementAt(linear, i);
       const size = perspective ? d0 / look.focal : look.pixelWorld;
-      const slope = faceSlope(linear, face, i, x, y, w, h);
+      const slope = faceSlope(scene.faces, linear, face, i, x, y, w, h);
       let total = 0;
       for (let direction = 0; direction < AO_DIRECTIONS.length; direction += 1)
         total += directionOcclusion(buffers, linear, solid, offsets, { x, y, direction, d0, slope, size, radius: look.aoRadius * size });
@@ -138,7 +159,7 @@ function blurOcclusion(raw: Float32Array, buffers: Buffers, linear: Float64Array
     for (let x = 0; x < w; x += 1) {
       const i = y * w + x;
       if (solid[i] === 0) continue;
-      const d0 = linear[i] ?? 0;
+      const d0 = elementAt(linear, i);
       let [sum, weights] = [0, 0];
       for (let dy = -AO_BLUR_RADIUS; dy <= AO_BLUR_RADIUS; dy += 1) {
         const qy = y + dy;
@@ -147,8 +168,8 @@ function blurOcclusion(raw: Float32Array, buffers: Buffers, linear: Float64Array
           const qx = x + dx;
           if (qx < 0 || qx >= w) continue;
           const q = qy * w + qx;
-          if (solid[q] === 0 || Math.abs((linear[q] ?? 0) - d0) > depthJump) continue;
-          sum += raw[q] ?? 0;
+          if (solid[q] === 0 || Math.abs(elementAt(linear, q) - d0) > depthJump) continue;
+          sum += elementAt(raw, q);
           weights += 1;
         }
       }
@@ -176,7 +197,7 @@ function dilate(kinds: Uint8Array, bit: number, w: number, h: number, width: num
   const out = new Uint8Array(w * h);
   for (let y = 0; y < h; y += 1)
     for (let x = 0; x < w; x += 1) {
-      if (((kinds[y * w + x] ?? 0) & bit) === 0) continue;
+      if ((elementAt(kinds, y * w + x) & bit) === 0) continue;
       for (let py = Math.max(0, y - high); py <= Math.min(h - 1, y + low); py += 1)
         for (let px = Math.max(0, x - high); px <= Math.min(w - 1, x + low); px += 1) out[py * w + px] = 1;
     }
@@ -195,7 +216,7 @@ interface Shadow {
 const shadowAt = (shadow: Shadow, x: number, y: number): number =>
   x < shadow.x0 || y < shadow.y0 || x >= shadow.x0 + shadow.bw || y >= shadow.y0 + shadow.bh
     ? 0
-    : (shadow.sums[(y - shadow.y0) * shadow.bw + (x - shadow.x0)] ?? 0);
+    : elementAt(shadow.sums, (y - shadow.y0) * shadow.bw + (x - shadow.x0));
 
 /** The shadow loops (`loops` records [first, first + count)) rasterised (even-odd scanline coverage) and box-blurred (two prefix-sum passes, exact in integers). */
 function shadowCoverage(scene: RasterScene, look: RasterLook, w: number, h: number): Shadow | null {
@@ -236,24 +257,25 @@ function shadowCoverage(scene: RasterScene, look: RasterLook, w: number, h: numb
       }
       crossings.sort((m, n) => m - n);
       for (let k = 0; k + 1 < crossings.length; k += 2) {
-        const xb = Math.min(w - 1, Math.floor((crossings[k + 1] ?? 0) - 0.5));
-        for (let x = Math.max(0, Math.ceil((crossings[k] ?? 0) - 0.5)); x <= xb; x += 1) mask[(y - y0) * bw + (x - x0)] = 1;
+        const xb = Math.min(w - 1, Math.floor(elementAt(crossings, k + 1) - 0.5));
+        for (let x = Math.max(0, Math.ceil(elementAt(crossings, k) - 0.5)); x <= xb; x += 1) mask[(y - y0) * bw + (x - x0)] = 1;
       }
     }
   }
   const across = new Int32Array(bw * bh);
   const rowPrefix = new Int32Array(bw + 1);
   for (let y = 0; y < bh; y += 1) {
-    for (let x = 0; x < bw; x += 1) rowPrefix[x + 1] = (rowPrefix[x] ?? 0) + (mask[y * bw + x] ?? 0);
-    for (let x = 0; x < bw; x += 1) across[y * bw + x] = (rowPrefix[Math.min(bw, x + r + 1)] ?? 0) - (rowPrefix[Math.max(0, x - r)] ?? 0);
+    for (let x = 0; x < bw; x += 1) rowPrefix[x + 1] = elementAt(rowPrefix, x) + elementAt(mask, y * bw + x);
+    for (let x = 0; x < bw; x += 1)
+      across[y * bw + x] = elementAt(rowPrefix, Math.min(bw, x + r + 1)) - elementAt(rowPrefix, Math.max(0, x - r));
   }
   const column = new Int32Array((bh + 1) * bw);
   for (let y = 0; y < bh; y += 1)
-    for (let x = 0; x < bw; x += 1) column[(y + 1) * bw + x] = (column[y * bw + x] ?? 0) + (across[y * bw + x] ?? 0);
+    for (let x = 0; x < bw; x += 1) column[(y + 1) * bw + x] = elementAt(column, y * bw + x) + elementAt(across, y * bw + x);
   const sums = new Int32Array(bw * bh);
   for (let y = 0; y < bh; y += 1) {
     const [top, bottom] = [Math.max(0, y - r), Math.min(bh, y + r + 1)];
-    for (let x = 0; x < bw; x += 1) sums[y * bw + x] = (column[bottom * bw + x] ?? 0) - (column[top * bw + x] ?? 0);
+    for (let x = 0; x < bw; x += 1) sums[y * bw + x] = elementAt(column, bottom * bw + x) - elementAt(column, top * bw + x);
   }
   return { x0, y0, bw, bh, sums };
 }
@@ -277,7 +299,7 @@ export function presentationPixels(scene: RasterScene, look: RasterLook, buffers
         for (let dx = 0; dx < samples; dx += 1) {
           const [sx, sy] = [x * samples + dx, y * samples + dy];
           const index = sy * w + sx;
-          const f = face[index] ?? -1;
+          const f = elementAt(face, index);
           const line = f >= 0 && (value(faces, f * 8 + 7) & 2) !== 0;
           if (f >= 0 && line) {
             r += value(faces, f * 8);
@@ -291,7 +313,7 @@ export function presentationPixels(scene: RasterScene, look: RasterLook, buffers
             a += 1;
           } else if (f >= 0) {
             const hatch = (value(faces, f * 8 + 7) & 1) !== 0 && (sx + sy) % (6 * samples) < samples ? HATCH_SHADE : 1;
-            const shadeBy = (1 - look.aoStrength * (occlusion[index] ?? 0)) * hatch;
+            const shadeBy = (1 - look.aoStrength * elementAt(occlusion, index)) * hatch;
             r += value(faces, f * 8) * shadeBy;
             g += value(faces, f * 8 + 1) * shadeBy;
             b += value(faces, f * 8 + 2) * shadeBy;

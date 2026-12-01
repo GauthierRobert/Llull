@@ -110,28 +110,42 @@ pub fn check(scene: &Scene) -> Result<(), RasterError> {
         return Err(input_error("a stroke references a face out of range".to_string()));
     }
     match &s.look {
-        Some(look) => check_look(look, loops),
+        Some(look) => check_look(look, s),
         None => Ok(()),
     }
 }
 
-/// The presentation scalars are finite, in range, and the shadow loops exist.
-fn check_look(look: &Look, loops: usize) -> Result<(), RasterError> {
+/// The presentation scalars are finite and in range, the shadow loops exist, and their points are finite.
+fn check_look(look: &Look, scene: &Scene) -> Result<(), RasterError> {
+    let loops = scene.loops.len() / 2;
     let finite = [look.ao_radius, look.ao_strength, look.pixel_world, look.focal, look.shadow_opacity];
     let colours = look.outline_rgb.iter().chain(look.shadow_rgb.iter());
+    let loop_end = look.shadow_first_loop.checked_add(look.shadow_loop_count);
     let bad = look.version != 1
         || finite.iter().any(|v| !v.is_finite() || *v < 0.0)
+        || look.ao_strength > 1.0
+        || look.shadow_opacity > 1.0
         || colours.clone().any(|v| !v.is_finite() || !(0.0..=255.0).contains(v))
         || !(1..=16).contains(&look.edge_width)
         || !(1..=16).contains(&look.silhouette_width)
         || look.shadow_blur > 256
-        || look.shadow_first_loop + look.shadow_loop_count > loops;
+        || loop_end.is_none_or(|end| end > loops)
+        || !shadow_points_finite(look, scene);
     if bad {
         return Err(input_error(
-            "scene look scalars are out of range (version 1, finite, widths 1..16, blur <= 256, shadow loops inside `loops`)".to_string(),
+            "scene look scalars are out of range (version 1, finite, aoStrength and shadowOpacity <= 1, widths 1..16, blur <= 256, shadow loops inside `loops` with finite points)"
+                .to_string(),
         ));
     }
     Ok(())
+}
+
+/// Every point of the shadow loops is finite (the loop records were checked against `points` by `check`).
+fn shadow_points_finite(look: &Look, scene: &Scene) -> bool {
+    scene.loops.chunks_exact(2).skip(look.shadow_first_loop).take(look.shadow_loop_count).all(|record| {
+        let (first, count) = (record[0] as usize, record[1] as usize);
+        scene.points[first * 3..(first + count) * 3].iter().all(|v| v.is_finite())
+    })
 }
 
 /// Reads a scene job folder into a `Scene` and the requested engine.

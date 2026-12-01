@@ -8,6 +8,7 @@
  * @invariant under budget the reference result is returned as is (same object); the document is never changed
  * @invariant plain = none of turntable, isolate, section, cut, overlay, viewpoint, review styling, hide2D, vector mode, projection, fovDeg, title, showLabels, showDimensions, explicit renderer; others get the warning only (`renderer: 'reference'` keeps the reference picture and its svgSha256)
  * @invariant the native raster is never asked for a scene above NATIVE_ROUTE_BUDGET polygons (the summary says so): its scene buffers are about 150 bytes per polygon on the event loop
+ * @invariant look 'presentation' is never routed to the desktop viewport (its app lighting is not the look): native raster (CPU twin) or the warning; a viewport picture never carries data.look / lookVersion
  * @invariant a viewport refusal other than VIEWPORT_PENDING falls through to the next branch (named in the summary, except VIEWPORT_UNAVAILABLE: no app is not a failure); VIEWPORT_PENDING is returned so the host awaits the frame and runs the command again
  */
 
@@ -35,6 +36,7 @@ interface RoutedParams {
   readonly target?: readonly [number, number, number] | undefined;
   readonly zoom?: number | undefined;
   readonly background?: string | undefined;
+  readonly look?: 'engineering' | 'presentation' | undefined;
   readonly mode?: 'raster' | 'vector' | undefined;
   readonly renderer?: 'reference' | 'native' | undefined;
   readonly projection?: 'orthographic' | 'perspective' | undefined;
@@ -136,9 +138,20 @@ function viaViewport(
       };
     return { note: outcome.code === UNAVAILABLE ? '' : `The desktop viewport could not draw it (${outcome.code}: ${outcome.message}).` };
   }
-  const { svgSha256: _digest, rendererVersion: _version, polygonCount, polygonBudget, polygonTotal, ...rest } = data;
+  const {
+    svgSha256: _digest,
+    rendererVersion: _version,
+    look: _look,
+    lookVersion: _lookVersion,
+    polygonCount,
+    polygonBudget,
+    polygonTotal,
+    ...rest
+  } = data;
   void _digest;
   void _version;
+  void _look;
+  void _lookVersion;
   const picture: ViewportPictureData = {
     ...rest,
     svg: pictureSvg(outcome.png, outcome.width, outcome.height),
@@ -189,9 +202,12 @@ export function routeOverBudget<P extends RoutedParams>(
       "Routing to a GPU path needs a plain request (no turntable, isolate, section, cut, overlay, viewpoint, review styling, vector mode, projection, fovDeg, title, labels, dimensions or explicit renderer; renderer 'reference' keeps this picture and its svgSha256).",
     );
   const skipped: string[] = [];
-  const viewport = viaViewport(doc, params, ctx, result, data);
-  if ('result' in viewport) return viewport.result;
-  if (viewport.note !== '') skipped.push(viewport.note);
+  if (params.look === 'presentation') skipped.push('The desktop viewport was not asked: it cannot draw the presentation look.');
+  else {
+    const viewport = viaViewport(doc, params, ctx, result, data);
+    if ('result' in viewport) return viewport.result;
+    if (viewport.note !== '') skipped.push(viewport.note);
+  }
   if ((ctx?.raster ?? null) !== null) {
     if (total > NATIVE_ROUTE_BUDGET) {
       skipped.push(`The native raster was not asked: ${total} polygons are above its limit of ${NATIVE_ROUTE_BUDGET}.`);

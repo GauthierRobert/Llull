@@ -13,6 +13,7 @@ import { defaultContext } from '@core/commands/context';
 import { createEmptyDocument, type CadDocument } from '@core/model/types';
 import type { RasterScene } from '@core/model/raster';
 import { rasterScenePixels } from '@core/commands/render/raster';
+import { EDGE_RINGS, shadowScene } from '../../helpers/presentationShadowScene';
 
 const FILE = path.resolve(__dirname, '../../../solver/crates/llull-raster/tests/fixtures/scene_presentation.json');
 const sha = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
@@ -87,6 +88,7 @@ function cases(): { name: string; scene: RasterScene }[] {
       },
     }),
     one('presentation-unsupersampled', { view: 'top', width: 1100, height: 1100 }),
+    { name: 'presentation-shadow-edges', scene: shadowScene(EDGE_RINGS) },
   ];
 }
 
@@ -107,7 +109,7 @@ describe('presentation raster reference fixtures', () => {
         covered: rgba.filter((_, i) => i % 4 === 3 && rgba[i] !== 0).length,
       };
     });
-    expect(entries.every((entry) => entry.covered > 1000)).toBe(true);
+    expect(entries.every((entry) => entry.covered > (entry.name === 'presentation-shadow-edges' ? 100 : 1000))).toBe(true);
     expect(entries.every((entry) => entry.job.look !== undefined)).toBe(true);
     expect(entries.find((entry) => entry.name === 'presentation-iso')?.job.look?.shadowLoopCount).toBeGreaterThan(0);
     expect(entries.find((entry) => entry.name === 'presentation-no-shadow')?.job.look?.shadowOpacity).toBe(0);

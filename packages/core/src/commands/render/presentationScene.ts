@@ -6,6 +6,7 @@
  */
 
 import type { Vec3 } from '../../model/types';
+import { elementAt } from '../../lib/elementAt';
 import { minOf } from '../../lib/arrayExtrema';
 import type { RasterLook } from '../../model/raster';
 import type { Camera } from './camera';
@@ -40,8 +41,8 @@ function ownerBounds(filled: readonly Polygon3D[]): Box[] {
     const box = byOwner.get(key) ?? { min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] };
     for (const v of polygon.verts) {
       for (let k = 0; k < 3; k += 1) {
-        box.min[k] = Math.min(box.min[k] ?? Infinity, v[k] ?? 0);
-        box.max[k] = Math.max(box.max[k] ?? -Infinity, v[k] ?? 0);
+        box.min[k] = Math.min(elementAt(box.min, k), elementAt(v, k));
+        box.max[k] = Math.max(elementAt(box.max, k), elementAt(v, k));
       }
     }
     byOwner.set(key, box);

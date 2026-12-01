@@ -307,5 +307,11 @@ describe('render_motion draws springs', () => {
     expect(presentation.summary).toContain('Look presentation (presentation/1)');
     expect((presentation.data as { svg: string }).svg).not.toBe((engineering.data as { svg: string }).svg);
     expect(execute(doc, 'render_motion', { ...params, look: 'presentation', accentColor: 'blue' }).summary).toContain('invalid params');
+    const ignored = execute(doc, 'render_motion', { ...params, accentColor: '#112233' });
+    expect(ignored.summary).toContain('apply to look "presentation" only');
+    expect(ignored.data).not.toHaveProperty('look');
+    expect(execute(doc, 'render_motion', { ...params, look: 'presentation', accentEntityIds: ['ghost'] }).summary).toContain(
+      'Ignored 1 unknown accent id(s)',
+    );
   });
 });

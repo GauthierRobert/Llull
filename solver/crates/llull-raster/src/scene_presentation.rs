@@ -58,6 +58,21 @@ fn sample_offsets(look: &Look) -> Vec<(i64, i64, f64)> {
     offsets
 }
 
+/// Largest component difference of two unit normals below which two faces of one owner lie in the same plane direction.
+const SAME_NORMAL: f64 = 1e-9;
+
+/// True when faces `a` and `b` are one surface: the same face, or the same owner with the same normal (a surface split into thin strips).
+fn same_surface(faces: &[f64], a: i32, b: i32) -> bool {
+    if a == b {
+        return true;
+    }
+    if a < 0 || b < 0 {
+        return false;
+    }
+    let (a, b) = (a as usize * 8, b as usize * 8);
+    faces[a + 6] == faces[b + 6] && (3..6).all(|k| (faces[a + k] - faces[b + k]).abs() <= SAME_NORMAL)
+}
+
 /// Raw occlusion of the solid pixels (see `rawOcclusion` in the TypeScript).
 fn raw_occlusion(scene: &Scene, look: &Look, buffers: &SceneBuffers, linear: &[f64], solid: &[u8]) -> Vec<f32> {
     let (w, h) = scene.buffer_size();
@@ -74,8 +89,9 @@ fn raw_occlusion(scene: &Scene, look: &Look, buffers: &SceneBuffers, linear: &[f
             let d0 = linear[i];
             let size = if perspective { d0 / look.focal } else { look.pixel_world };
             let radius = look.ao_radius * size;
-            let (left, right) = (x > 0 && face[i - 1] == face[i], x + 1 < w && face[i + 1] == face[i]);
-            let (up, down) = (y > 0 && face[i - w] == face[i], y + 1 < h && face[i + w] == face[i]);
+            let same = |q: usize| same_surface(&scene.faces, face[i], face[q]);
+            let (left, right) = (x > 0 && same(i - 1), x + 1 < w && same(i + 1));
+            let (up, down) = (y > 0 && same(i - w), y + 1 < h && same(i + w));
             let gx = if left && right {
                 (linear[i + 1] - linear[i - 1]) * 0.5
             } else if right {
@@ -226,10 +242,11 @@ fn shadow_coverage(scene: &Scene, look: &Look, w: usize, h: usize) -> Option<Sha
         return None;
     }
     let r = look.shadow_blur;
-    let x0 = (min_x.floor().max(0.0) as usize).saturating_sub(r + 1);
-    let y0 = (min_y.floor().max(0.0) as usize).saturating_sub(r + 1);
-    let x1 = ((max_x.ceil().max(0.0) as usize) + r + 1).min(w - 1);
-    let y1 = ((max_y.ceil().max(0.0) as usize) + r + 1).min(h - 1);
+    let clamp = |v: f64, limit: usize| v.clamp(0.0, limit as f64) as usize;
+    let x0 = clamp(min_x.floor(), w).saturating_sub(r + 1);
+    let y0 = clamp(min_y.floor(), h).saturating_sub(r + 1);
+    let x1 = (clamp(max_x.ceil(), w) + r + 1).min(w - 1);
+    let y1 = (clamp(max_y.ceil(), h) + r + 1).min(h - 1);
     let (bw, bh) = (x1 - x0 + 1, y1 - y0 + 1);
     let mut mask = vec![0u8; bw * bh];
     let mut crossings: Vec<f64> = Vec::new();

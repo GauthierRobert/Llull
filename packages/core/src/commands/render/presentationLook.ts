@@ -8,6 +8,7 @@
 
 import type { CadDocument, Vec3 } from '../../model/types';
 import { dot3, normalize3 } from '../../lib/vec3';
+import { elementAt } from '../../lib/elementAt';
 import { highlight, tint, unit } from './blinnPhong';
 import type { SurfaceShading } from './types';
 import type { PresentationRequest } from './presentationRequest';
@@ -44,42 +45,42 @@ export interface LookParams {
   readonly contactShadow?: boolean | undefined;
 }
 
-const known = (doc: CadDocument, id: string): boolean =>
-  Object.hasOwn(doc.entities, id) || Object.hasOwn(doc.entities, id.split('#')[0] ?? id);
+/** The entity id of an instance part id (`<entity>#<part>`): everything before the first `#`. */
+const entityIdOf = (id: string): string => id.replace(/#.*/s, '');
+
+const known = (doc: CadDocument, id: string): boolean => Object.hasOwn(doc.entities, id) || Object.hasOwn(doc.entities, entityIdOf(id));
 
 /** Ids whose entity (or material) carries an explicit appearance. */
 function appearanceIds(doc: CadDocument): Set<string> {
   const ids = new Set<string>();
-  for (const id of doc.order) {
-    const entity = Object.hasOwn(doc.entities, id) ? doc.entities[id] : undefined;
-    if (entity === undefined) continue;
+  for (const entity of Object.values(doc.entities)) {
     const material = entity.materialId === undefined ? undefined : doc.materials[entity.materialId];
-    if (entity.appearance !== undefined || material?.appearance !== undefined) ids.add(id);
+    if (entity.appearance !== undefined || material?.appearance !== undefined) ids.add(entity.id);
   }
   return ids;
 }
 
 /**
- * The presentation request of `params` (null for the engineering look) and the summary notes. `highlight` is the review highlight set,
- * the default accent when `accentEntityIds` is omitted.
+ * The presentation request of `params` (null for the engineering look), the summary notes and `ignored`, the notes that report ignored input
+ * (frame-composing commands repeat only those). `highlight` is the review highlight set, the default accent when `accentEntityIds` is omitted.
  * @invariant unknown accent ids are ignored and named in the notes; accent parameters with look engineering are ignored and named
  */
 export function resolvePresentation(
   doc: CadDocument,
   params: LookParams,
   highlightIds: ReadonlySet<string> | null,
-): { readonly request: PresentationRequest | null; readonly notes: string[] } {
+): { readonly request: PresentationRequest | null; readonly notes: string[]; readonly ignored: string } {
   const given = params.accentEntityIds !== undefined || params.accentColor !== undefined || params.contactShadow !== undefined;
-  if (params.look !== 'presentation')
-    return {
-      request: null,
-      notes: given ? ['accentEntityIds / accentColor / contactShadow apply to look "presentation" only; ignored.'] : [],
-    };
+  if (params.look !== 'presentation') {
+    const notes = given ? ['accentEntityIds / accentColor / contactShadow apply to look "presentation" only; ignored.'] : [];
+    return { request: null, notes, ignored: notes.join(' ') };
+  }
   const notes: string[] = [];
   const requested = params.accentEntityIds ?? [...(highlightIds ?? [])];
   const accentIds = new Set(requested.filter((id) => known(doc, id)));
   const unknown = requested.filter((id) => !known(doc, id));
   if (unknown.length > 0) notes.push(`Ignored ${unknown.length} unknown accent id(s): ${unknown.slice(0, 5).join(', ')}.`);
+  const ignored = notes.join(' ');
   const request: PresentationRequest = {
     accentIds,
     accentColor: params.accentColor ?? DEFAULT_ACCENT_COLOR,
@@ -89,27 +90,27 @@ export function resolvePresentation(
   notes.push(
     `Presentation look (${PRESENTATION_LOOK_VERSION}): neutral parts${accentIds.size > 0 ? `, ${accentIds.size} accent entit${accentIds.size === 1 ? 'y' : 'ies'}` : ''}, studio light, ambient occlusion, dark outlines${request.contactShadow ? ', contact shadows' : ''}; no sun shadows or site sky.`,
   );
-  return { request, notes };
+  return { request, notes, ignored };
 }
 
 /** `rgb` (0..255) as a light neutral: luminance kept, chroma cut to `NEUTRAL_CHROMA`, value clamped to the palette range. */
 type Rgb = [number, number, number];
 
-function neutralColour(rgb: readonly number[]): Rgb {
-  const channels = [0, 1, 2].map((k) => (rgb[k] ?? 0) / 255);
-  const [r = 0, g = 0, b = 0] = channels;
+function neutralColour(rgb: Rgb): Rgb {
+  const [r, g, b] = [rgb[0] / 255, rgb[1] / 255, rgb[2] / 255];
   const luma = r * LUMA[0] + g * LUMA[1] + b * LUMA[2];
-  const grey = channels.map((c) => luma + NEUTRAL_CHROMA * (c - luma));
-  const top = Math.max(grey[0] ?? 0, grey[1] ?? 0, grey[2] ?? 0);
+  const grey = (c: number): number => luma + NEUTRAL_CHROMA * (c - luma);
+  const [gr, gg, gb] = [grey(r), grey(g), grey(b)];
+  const top = Math.max(gr, gg, gb);
   const target = Math.min(NEUTRAL_VALUE_MAX, Math.max(NEUTRAL_VALUE_MIN, top));
   const scaled = (c: number): number => (top > 1e-9 ? (c * target) / top : target) * 255;
-  return [scaled(grey[0] ?? 0), scaled(grey[1] ?? 0), scaled(grey[2] ?? 0)];
+  return [scaled(gr), scaled(gg), scaled(gb)];
 }
 
 /** Base colour (0..255) of a face of `owner`: the accent colour, its own colour (explicit appearance) or the neutral mapping of it. */
 export function presentationBase(look: PresentationRequest, owner: string | undefined, rgb: Rgb, accent: Rgb): Rgb {
   const id = owner ?? '';
-  if (look.accentIds.has(id) || look.accentIds.has(id.split('#')[0] ?? id)) return accent;
+  if (look.accentIds.has(id) || look.accentIds.has(entityIdOf(id))) return accent;
   if (look.keepColourIds.has(id)) return rgb;
   return neutralColour(rgb);
 }
@@ -152,17 +153,18 @@ export function studioColour(
   if (shading === undefined) return colour;
   const spec = highlight(facing, toEye, shading, lights.key);
   const metal = unit(shading.metalness);
-  return colour.map((channel, k) => Math.min(255, channel + 255 * spec * tint(metal, base[k] ?? 0)));
+  return colour.map((channel, k) => Math.min(255, channel + 255 * spec * tint(metal, elementAt(base, k))));
 }
 
 /** RGB (`width` x `height` x 3) of the background gradient: top colour at the first row, bottom colour at the last. */
 export function gradientBackdrop(width: number, height: number): Uint8Array {
-  const [top, bottom] = PRESENTATION_BACKGROUND.map((hex) => [1, 3, 5].map((i) => parseInt(hex.substring(i, i + 2), 16)));
+  const channel = (hex: string, c: number): number => parseInt(hex.substring(1 + 2 * c, 3 + 2 * c), 16);
+  const [topHex, bottomHex] = PRESENTATION_BACKGROUND;
   const out = new Uint8Array(width * height * 3);
   for (let y = 0; y < height; y += 1) {
     const t = height > 1 ? y / (height - 1) : 0;
     for (let c = 0; c < 3; c += 1) {
-      const [from = 0, to = 0] = [top?.[c], bottom?.[c]];
+      const [from, to] = [channel(topHex, c), channel(bottomHex, c)];
       const shade = Math.round(from + (to - from) * t);
       for (let x = 0; x < width; x += 1) out[(y * width + x) * 3 + c] = shade;
     }

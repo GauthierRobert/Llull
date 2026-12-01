@@ -96,7 +96,8 @@ equal the digests of this code; the existing `sceneRasterReference` hashes, the 
   and a face is never occluded by its own slope), 8 fixed directions x 4 radii (`0.15, 0.35, 0.65, 1` of the radius), per direction the largest
   `lifted / range * (1 - (range / R)^2)` (quadratic falloff), summed over the directions and scaled by `AO_GAIN = 0.25` (a wall can occlude half of
   the directions at most; capped at 1), then the 5 x 5 depth-aware blur (weight 0 across `scene.depthJump`). Neighbours that are empty or sketch
-  strokes never occlude. `ao = 1 - 0.6 * occlusion`. Measured: a right-angle concave corner reads 0.30 at its foot (spec band 0.2-0.6), a tilted plane
+  strokes never occlude. The slope of a pixel's tangent plane is taken over neighbours of the same surface: the same face, or the same owner with the
+  same normal (components within 1e-9), so a plane split into 1-px face strips has no self-occlusion. `ao = 1 - 0.6 * occlusion`. Measured: a right-angle concave corner reads 0.30 at its foot (spec band 0.2-0.6), a tilted plane
   0, no bleed across a depth jump (tests). The radius is 2.5 % of the shorter side of the supersampled buffer.
 - Outlines: 2 px / 3 px windows in supersampled pixels (`#2b2b2b`), over faces, over background and over the AO; sketch strokes are never outlined.
 - Contact shadow: the footprint ellipse (24-gon, 1.25 x the half extents of each part's footprint, at most 256 parts) on the plane of the lowest drawn
@@ -108,26 +109,41 @@ equal the digests of this code; the existing `sceneRasterReference` hashes, the 
 - Not built: the "Save image" Look selector. `src/ui` has no Save-image dialog yet (nothing to extend); the command parameter is all the UI needs.
 
 **Bit-identity.** AO and outlines use only IEEE basic operations and `sqrt`, a fixed loop order, `floor(x + 0.5)` sample offsets and the
-same table of constants on both sides. Evidence: `scene_presentation.rs` hashes the CPU twin's RGBA of five scenes (iso with accent and shadow,
-front without shadow, perspective, cutaway, unsupersampled 1100 x 1100) against the TypeScript hashes written by `presentationRasterReference.test.ts`
+same table of constants on both sides. Evidence: `scene_presentation.rs` hashes the CPU twin's RGBA of six scenes (iso with accent and shadow,
+front without shadow, perspective, cutaway, unsupersampled 1100 x 1100, and a hand-built scene whose shadow loops are partly and fully off-screen, empty, or have horizontal edges) against the TypeScript hashes written by `presentationRasterReference.test.ts`
 (all equal on the first run and after each tuning change); `visNativeParity.test.ts` repeats it through the real `llull-compute` job runner and
 `raster-serve` (RGBA byte equal, PNG equal in the end-to-end `render_view`).
 
-**Budget (PERF1 row).** `llull-compute raster-serve`, CPU twin, 4 cores shared with other lanes (noisy: medians of 9, the minimum in brackets), scene
-in the request, RGBA reply, ms:
+**Budget (PERF1 row `render.view.presentation1280_warm`, `server/tests/perf/budgets.ts`).** Target: the presentation stage costs at most 1.5 x the
+engineering stage on a populated, supersampled scene (CPU twin). `llull-compute raster-serve`, CPU twin, 4 cores shared with other lanes (noisy:
+medians of 9, the minimum in brackets), scene in the request, RGBA reply, ms. Supersampled means width x height <= `SUPERSAMPLE_MAX_PIXELS`
+(1,200,000): the 800 x 600 rows are supersampled 2 x; the 1600 x 1000 and 2000 x 2000 rows are **not** (AO and outlines run on the output buffer).
 
-| Scene (view)              | Size        | Engineering | Presentation | Ratio  |
-| ------------------------- | ----------- | ----------- | ------------ | ------ |
-| bracket (3 solids), iso   | 800 x 600   | 50 (30)     | 139 (110)    | 2.8    |
-| bracket, iso              | 1600 x 1000 | 45 (36)     | 139 (118)    | 3.1    |
-| plant skid (2 vessels)    | 800 x 600   | 105 (69)    | 135 (116)    | 1.3    |
-| plant skid                | 1600 x 1000 | 105 (83)    | 144 (125)    | 1.4    |
-| plant skid                | 2000 x 2000 | 197 (141)   | 358 (314)    | 1.8    |
+| Scene (view)            | Size        | Supersampled | Engineering | Presentation | Ratio   |
+| ----------------------- | ----------- | ------------ | ----------- | ------------ | ------- |
+| bracket (3 solids), iso | 800 x 600   | yes          | 50 (30)     | 139 (110)    | 2.8     |
+| bracket, iso            | 1600 x 1000 | no           | 45 (36)     | 139 (118)    | 3.1     |
+| plant skid (2 vessels)  | 800 x 600   | yes          | 105 (69)    | 135 (116)    | 1.3     |
+| plant skid              | 1600 x 1000 | no           | 105 (83)    | 144 (125)    | 1.4     |
+| plant skid              | 2000 x 2000 | no           | 197 (141)   | 358 (314)    | 1.8     |
+| 36 parts (PERF1 gate)   | 1280 x 720  | yes          | 77-129      | 156-276      | 2.0-2.1 |
 
-The budget (<= 1.5 x at 1600 x 1000) holds for a populated scene (plant skid 1.4) and is **not met for a nearly empty one**: the engineering stage of
-three solids costs 45 ms there, the presentation stage adds about 95 ms of per-pixel work that does not depend on the scene (AO and blur
-over the covered pixels, the depth / outline arrays). The TypeScript reference is about 8 x slower than the engineering reference (2.3 s vs 0.25 s
-at 800 x 600), as expected for the reference path. Follow-up if a populated scene ever misses the budget: evaluate AO on a 2 x coarser grid.
+The row gates the last scene in ms (300 ms, provisional) and reports its ratio. The 1.5 x target holds for the plant skid (1.3 supersampled, 1.4 not
+supersampled) and is **missed** on the sparse scenes: the bracket (2.8-3.1 x) and the 36-part gate scene (2.0-2.1 x). The cost the presentation stage
+adds depends on the scene: +39 ms on the skid and +94 ms on the bracket at 1600 x 1000 (it is not a fixed 95 ms; the engineering stage of a sparse scene
+is cheap, so the same extra work is a large ratio). No scene was found that meets the target in the PERF1 gate; the ms row bounds the cost, the ratio
+miss is a departure (below). Follow-up: evaluate AO on a 2 x coarser grid.
+
+**The TypeScript reference is the default `render_view` path** (no `renderer`, or no native raster in the host) and draws the presentation look about
+9 x slower than the engineering reference (2.3 s vs 0.25 s at 800 x 600). The budget above is the native CPU twin only.
+
+**Departures from the spec as written.**
+
+- The 1.5 x budget is missed on sparse scenes (bracket 2.8-3.1 x, 36-part gate scene 2.0-2.1 x) on the native CPU twin.
+- The default (TypeScript reference) path costs about 9 x the engineering reference; it is not budgeted, only the native twin is.
+- Unknown accent ids are ignored and named (not refused); `data.renderer.look` is replaced by `data.look` / `data.lookVersion`; the presentation look turns
+  the caption, grid and axes off unless asked for; the GPU path stays engineering-only (CPU twin with a reason).
+- The Save-image Look selector is not built (no Save-image dialog in `src/ui`).
 
 ## 3. (c) `compare_to_photo` — review a render against a reference photo
 

@@ -92,6 +92,12 @@ export const BUDGETS = {
     300,
     "render_view renderer='native' 1280 x 720, 36 parts, on the running raster process",
   ),
+  'render.view.presentation1280_warm': budget(
+    'responsive',
+    300,
+    null,
+    "render_view look 'presentation' renderer='native' (CPU twin) 1280 x 720, 36 parts, 2x supersampled, on the running raster process",
+  ),
   'mesh.import.obj1m': budget('job', 3000, 4400, 'import_mesh_file of a 1M-triangle OBJ through the mesh asset store (fileKey)'),
   'render.realistic.first256': budget(
     'job',
