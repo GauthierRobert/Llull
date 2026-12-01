@@ -23,7 +23,7 @@ import {
 } from './interactionIntegral';
 import { REVIEW_NOTE } from '../fatigue/items';
 import { analysisTypeRefusal, domainChecks, MIN_RINGS } from './domainChecks';
-import { thermalStrainOf } from './thermalStrain';
+import { thermalStrainOf, type ThermalStrain } from './thermalStrain';
 import { isPlaneElementType } from './planeElements';
 import { effectiveModulus, type Material2D } from './williams';
 
@@ -124,13 +124,43 @@ function materialOf(doc: CadDocument, group: string, analysisCase: AnalysisCase)
   return { MPa: { E: elastic.E, nu: elastic.nu }, analysis: { E: elastic.E * perMpa, nu: elastic.nu, state: 'plane_stress' } };
 }
 
+/** Summary tail naming the thermal strain used, empty without one. */
+const thermalSuffix = (thermal: ThermalStrain | null): string =>
+  thermal === null
+    ? ''
+    : `; thermal strain alpha = ${thermal.alphaPerK.toExponential(3)}${thermal.orthotropic ? ` / ${thermal.alpha2PerK.toExponential(3)}` : ''} /K${thermal.temperatureDependent ? ' (temperature dependent, secant)' : ''}, T ${thermal.minK.toPrecision(5)}..${thermal.maxK.toPrecision(5)} K`;
+
+interface ThermalData {
+  readonly alphaPerK: number;
+  readonly alpha2PerK: number;
+  readonly orthotropic: boolean;
+  readonly temperatureDependent: boolean;
+  readonly referenceK: number;
+  readonly minK: number;
+  readonly maxK: number;
+}
+
+/** `data.thermal` of the result, null without a thermal strain. */
+const thermalData = (thermal: ThermalStrain | null): ThermalData | null =>
+  thermal === null
+    ? null
+    : {
+        alphaPerK: thermal.alphaPerK,
+        alpha2PerK: thermal.alpha2PerK,
+        orthotropic: thermal.orthotropic,
+        temperatureDependent: thermal.temperatureDependent,
+        referenceK: thermal.referenceK,
+        minK: thermal.minK,
+        maxK: thermal.maxK,
+      };
+
 /**
- * @affects nothing; read-only, data { front: [{ s, KI, KII, KIII, J }], KIMPaSqrtM, KIIMPaSqrtM, J_NPerM, rings[], ringSpreadPct, halfModel, thermal: { alphaPerK, referenceK, minK, maxK } | null, state: 'plane_stress', material, items, unverified, reviewRequired: true }
+ * @affects nothing; read-only, data { front: [{ s, KI, KII, KIII, J }], KIMPaSqrtM, KIIMPaSqrtM, J_NPerM, rings[], ringSpreadPct, halfModel, thermal: { alphaPerK, alpha2PerK, orthotropic, temperatureDependent, referenceK, minK, maxK } | null, state: 'plane_stress', material, items, unverified, reviewRequired: true }
  * @invariant 2D domain form over rings 1..n (q = 1 within k d0 of the tip, 0 at (k + 2) d0); K from rings 2..n by E' / 2 I with Williams auxiliary fields;
  *   J = (K_I^2 + K_II^2) / E'; stresses recomputed from the nodal displacements; the crack faces must be traction-free and seamed; K_III = 0 (2D)
  * @failure unknown analysis -> FRC_ANALYSIS_NOT_FOUND; stale results -> FRC_RESULTS_STALE; no verified results / DISP field -> FRC_RESULTS_MISSING;
  *   unknown load case / bad params -> FRC_PARAMS_INVALID; no 2D (CPS) block -> FRC_MESH_UNSUPPORTED; tip not a node -> FRC_TIP_NOT_FOUND;
- *   crack not seamed -> FRC_NO_CRACK_SEAM; a ring reaching the free mesh boundary -> FRC_RING_OUTSIDE_MESH; ring domain across materials -> FRC_MULTI_MATERIAL_DOMAIN; analysis type other than static / thermo_static / small-strain elastic nonlinear_static -> FRC_ANALYSIS_TYPE_UNSUPPORTED; a load / support / contact / imposed displacement or temperature on nodes inside rings 2..n, -> FRC_LOAD_IN_DOMAIN; an orthotropic or temperature-dependent CTE, a CTE without a stated basis or a temperature field that cannot be evaluated at the mesh nodes -> FRC_THERMAL_IN_DOMAIN; ring across parts of different plane-stress thickness -> FRC_THICKNESS_VARIES; free edge on the crack line ahead of the tip (symmetric half-model) without a symmetry support on every node, a non-axis-aligned crack line there -> FRC_SYMMETRY_UNSUPPORTED; ring spread above maxSpreadPct -> FRC_CONTOUR_SPREAD (all refusals leave the document unchanged)
+ *   crack not seamed -> FRC_NO_CRACK_SEAM; a ring reaching the free mesh boundary -> FRC_RING_OUTSIDE_MESH; ring domain across materials -> FRC_MULTI_MATERIAL_DOMAIN; analysis type other than static / thermo_static / small-strain elastic nonlinear_static -> FRC_ANALYSIS_TYPE_UNSUPPORTED; a load / support / contact / imposed displacement or temperature on nodes inside rings 2..n, -> FRC_LOAD_IN_DOMAIN; an orthotropic stiffness, an incomplete / out-of-plane orthotropic CTE, E / nu depending on temperature over the field range, a rotated part with an orthotropic CTE and no set_material_orientation, mesh parts of one material with different orientations, a CTE without a stated basis or a temperature field that cannot be evaluated at the mesh nodes -> FRC_THERMAL_IN_DOMAIN; a non-finite K -> FRC_CONTOUR_SPREAD; ring across parts of different plane-stress thickness -> FRC_THICKNESS_VARIES; free edge on the crack line ahead of the tip (symmetric half-model) without a symmetry support on every node, a non-axis-aligned crack line there -> FRC_SYMMETRY_UNSUPPORTED; ring spread above maxSpreadPct -> FRC_CONTOUR_SPREAD (all refusals leave the document unchanged)
  */
 export const computeKFromFe = defineCommand({
   name: 'compute_k_from_fe',
@@ -139,7 +169,9 @@ export const computeKFromFe = defineCommand({
     'Stress intensity factors K_I, K_II (MPa sqrt(m)) and J (N/m) of a 2D crack tip from a SOLVED FE analysis by the interaction integral (domain form, Williams auxiliary fields). ' +
     'The analysis mesh must contain 2D elements (CPS3/4/6/8) whose crack is SEAMED (duplicate nodes on the two crack faces, no element crossing the crack line) with a NODE at the crack tip, ' +
     'traction-free crack faces, one thickness and no load or support inside the integration rings (loads and supports are checked through the mesh node sets and flagged refused FRC_LOAD_IN_DOMAIN naming the rings; body forces / loads without a node set stay unchecked, flagged unverified). ' +
-    'A thermo_static analysis whose temperature field strains a material with an isotropic, temperature-independent CTE (uniform, expression, table or thermal-result field, evaluated at the mesh nodes; secant CTE about the reference) is supported: the integral uses the mechanical strain (total - alpha (T - T_ref)) and adds the thermal domain term; an orthotropic or temperature-dependent CTE, or a field that cannot be evaluated, is refused FRC_THERMAL_IN_DOMAIN. ' +
+    'A thermo_static analysis whose temperature field strains a material is supported (uniform, expression, table or thermal-result field, evaluated at the mesh nodes and interpolated to the Gauss points): ' +
+    'the CTE may be isotropic or orthotropic in plane (directions 1 and 2 of the cte models; axis 1 = document X unless set_material_orientation), constant or temperature dependent (secant CTE about the reference, the same table the solver deck gets); ' +
+    'the integral uses the mechanical strain (total - eps_th) and adds the thermal domain term sigma_aux_ij d(eps_th_ij)/dT dT/dx1 (includes the d alpha / dT part). The stiffness must stay isotropic and constant over the field range: an orthotropic stiffness (directional E / nu / G), E / nu depending on temperature over the field, an incomplete or out-of-plane orthotropic CTE, a rotated part with an orthotropic CTE and no orientation (call set_material_orientation), parts of one material with different orientations, a CTE without a stated basis or a field that cannot be evaluated is refused FRC_THERMAL_IN_DOMAIN. ' +
     'A symmetric half-model is supported for MODE I only: when the free edge on the crack line ahead of the tip carries a symmetry support (kind symmetry, or a displacement support fixing only the normal dof) on every node, K_I is twice the half-domain integral and K_II = 0 by symmetry (data.halfModel true); any other support on that edge, a crack line not aligned with x or y, is refused FRC_SYMMETRY_UNSUPPORTED (an info item FRC_HALF_MODEL_MODE_I records it; mesh the full plate for mixed mode). ' +
     'Only static, thermo_static and small-strain elastic nonlinear_static analyses; E and nu come from the material of the 2D part. ' +
     'Give analysisId, the crack `tip` {x, y} in document units, and `crackAngleDeg` (direction the crack would grow (away from its faces), degrees from +x; ' +
@@ -197,7 +229,7 @@ export const computeKFromFe = defineCommand({
     if (thermal !== null && 'code' in thermal) return fail(thermal.code, thermal.message);
     const angle = ((params.crackAngleDeg ?? DEFAULT_ANGLE_DEG) * Math.PI) / 180;
     const found = interactionIntegral(
-      thermal === null ? plane.model : { ...plane.model, thermalStrain: thermal.strain },
+      thermal === null ? plane.model : { ...plane.model, thermal: thermal.thermal },
       { tip, angle, material },
       rings,
     );
@@ -207,6 +239,11 @@ export const computeKFromFe = defineCommand({
     if (firstRefusal !== undefined) return fail(firstRefusal.code, checks.refusals.map((refusal) => refusal.message).join('; '));
     const { spread, KI, KII } = ringSpread(found);
     const spreadPct = spread * 100;
+    if (!Number.isFinite(KI) || !Number.isFinite(KII) || !Number.isFinite(spreadPct))
+      return fail(
+        'FRC_CONTOUR_SPREAD',
+        'the interaction integral is not finite (check the CTE table, the temperature field and the displacements)',
+      );
     if (spreadPct > maxSpreadPct)
       return fail(
         'FRC_CONTOUR_SPREAD',
@@ -221,7 +258,7 @@ export const computeKFromFe = defineCommand({
     const halfModel = found.some((ring) => ring.half);
     return report(
       doc,
-      `compute_k_from_fe: K_I = ${KIOut.toPrecision(6)}, K_II = ${KIIOut.toPrecision(6)} MPa sqrt(m), J = ${J_NPerM.toPrecision(6)} N/m (plane stress, ${rings} rings, spread ${spreadPct.toPrecision(3)} %, load case ${names[index]}${halfModel ? '; symmetric half-model: K_I = 2 x half, K_II = 0 by symmetry' : ''}${thermal === null ? '' : `; thermal strain alpha = ${thermal.alphaPerK.toPrecision(4)} /K, T ${thermal.minK.toPrecision(5)}..${thermal.maxK.toPrecision(5)} K`}). ${REVIEW_NOTE}`,
+      `compute_k_from_fe: K_I = ${KIOut.toPrecision(6)}, K_II = ${KIIOut.toPrecision(6)} MPa sqrt(m), J = ${J_NPerM.toPrecision(6)} N/m (plane stress, ${rings} rings, spread ${spreadPct.toPrecision(3)} %, load case ${names[index]}${halfModel ? '; symmetric half-model: K_I = 2 x half, K_II = 0 by symmetry' : ''}${thermalSuffix(thermal)}). ${REVIEW_NOTE}`,
       {
         front: [{ s: 0, KI: KIOut, KII: KIIOut, KIII: 0, J: J_NPerM }],
         KIMPaSqrtM: KIOut,
@@ -239,10 +276,7 @@ export const computeKFromFe = defineCommand({
         material: { E: elastic.MPa.E, nu: elastic.MPa.nu, unit: 'MPa' },
         method: 'interaction_integral',
         halfModel,
-        thermal:
-          thermal === null
-            ? null
-            : { alphaPerK: thermal.alphaPerK, referenceK: thermal.referenceK, minK: thermal.minK, maxK: thermal.maxK },
+        thermal: thermalData(thermal),
         items,
         unverified: items.some((entry) => entry.severity !== 'info'),
         reviewRequired: true,

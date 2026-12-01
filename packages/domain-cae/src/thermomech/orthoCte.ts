@@ -56,7 +56,7 @@ interface OrthotropicExpansion {
  * @invariant a direction with a constant CTE repeats its value on the grid of the others
  * @failure a direction missing -> TMC_CTE_ORTHO_INCOMPLETE; TMC_CTE_BASIS_UNKNOWN / TMC_PROPERTY_OUT_OF_RANGE / PHY-01 codes of a direction
  */
-function orthotropicExpansion(
+export function orthotropicExpansion(
   doc: CadDocument,
   setup: ThermoMechSetup,
   materialId: string,
