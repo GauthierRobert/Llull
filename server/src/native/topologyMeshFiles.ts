@@ -55,6 +55,7 @@ export function topologyMeshFiles(
     material: { e0: job.material.youngsModulus, nu: job.material.poisson },
     ...(job.density === undefined ? {} : { density: job.density }),
     preconditioner: settings.solver === 'jacobi' ? 'jacobi' : 'amg',
+    ...(settings.amgPrecision === undefined ? {} : { amgPrecision: settings.amgPrecision }),
     ...(job.manufacturing.symmetry.length === 0 ? {} : { symmetry: job.manufacturing.symmetry }),
     volumeFraction: job.volumeFraction,
     objective:

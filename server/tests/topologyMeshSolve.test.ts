@@ -188,6 +188,26 @@ describe('topology_solve of a mesh study with a fake runner', () => {
     expect(JSON.parse(runner.calls[0]?.files['job.json']?.toString() ?? '{}')).toMatchObject({ preconditioner: 'jacobi' });
   });
 
+  it('passes the AMG precision setting as the job amgPrecision key, and omits it when unset', async () => {
+    const model = stored(meshStudyModel());
+    const set = execute(
+      model.doc,
+      'set_topology_settings',
+      { studyId: model.studyId, amgPrecision: 'mixed' },
+      { ...defaultContext(), feaArtifacts: store },
+    );
+    expect(set.rejected, set.summary).not.toBe(true);
+    const mixed = fakeRunner();
+    await runTopologySolve(model.studyId, { timeoutS: 60 }, hostOf({ ...model, doc: set.document }), { store, runner: mixed });
+    expect(JSON.parse(mixed.calls[0]?.files['job.json']?.toString() ?? '{}')).toMatchObject({
+      preconditioner: 'amg',
+      amgPrecision: 'mixed',
+    });
+    const plain = fakeRunner();
+    await runTopologySolve(model.studyId, { timeoutS: 60 }, hostOf(model), { store, runner: plain });
+    expect(JSON.parse(plain.calls[0]?.files['job.json']?.toString() ?? '{}')).not.toHaveProperty('amgPrecision');
+  });
+
   it('writes the symmetry planes and the extrusion axis into job.json', async () => {
     const model = stored(meshStudyModel());
     const set = execute(

@@ -312,6 +312,14 @@ const settingsParams = z.object({
         'jacobi (cheap per iteration, thousands of iterations on fine meshes). A failed AMG setup falls back to jacobi and the result reports ' +
         'TOP_SOLVER_FALLBACK. Refused on a voxel study.',
     ),
+  amgPrecision: z
+    .enum(['f64', 'mixed'])
+    .optional()
+    .describe(
+      'Storage of the AMG coarse operators of a MESH study: f64 (the default) or mixed (f32 values, f64 accumulation: about 10-25 % less AMG memory, the same ' +
+        'PCG iterations and, for the OC loop, the same compliance to 1e-9; a projected MMA run follows a different trajectory, measured 0.07 to 0.4 % in compliance). ' +
+        'Only used with the multigrid solver. Refused on a voxel study.',
+    ),
   projection: projectionParams,
   manufacturing: manufacturingParams,
 });
@@ -404,7 +412,7 @@ export const setTopologySettings = defineCommand({
     if (found === undefined) return fail('TOP_STUDY_NOT_FOUND', `no topology study '${params.studyId}'`);
     const range = rangeProblem(params);
     if (range !== null) return fail(range.code, range.message);
-    const { studyId, manufacturing, filter, protectLoadSupport, optimizer, projection, solver, ...numbers } = params;
+    const { studyId, manufacturing, filter, protectLoadSupport, optimizer, projection, solver, amgPrecision, ...numbers } = params;
     void studyId;
     const current = found.study.settings;
     const flag = (value: boolean): NamedFlag => ({ value, source: 'set_topology_settings', defaulted: false });
@@ -417,6 +425,12 @@ export const setTopologySettings = defineCommand({
     const nextSolver = solver ?? current.solver;
     if (solver !== undefined && !isMeshStudy(found.study))
       return fail('TOP_SETUP_INVALID', 'solver (the preconditioner) is a mesh-study setting: a voxel study always uses its multigrid');
+    if (amgPrecision !== undefined && !isMeshStudy(found.study))
+      return fail(
+        'TOP_SETUP_INVALID',
+        'amgPrecision (AMG storage) is a mesh-study setting: a voxel study has no AMG hierarchy of this kind',
+      );
+    const nextPrecision = amgPrecision ?? current.amgPrecision;
     const settings: TopologySettings = {
       penal: named('penal', current.penal),
       eminRatio: named('eminRatio', current.eminRatio),
@@ -433,6 +447,7 @@ export const setTopologySettings = defineCommand({
       optimizer: optimizer ?? current.optimizer,
       ...(nextProjection === undefined ? {} : { projection: nextProjection }),
       ...(nextSolver === undefined ? {} : { solver: nextSolver }),
+      ...(nextPrecision === undefined ? {} : { amgPrecision: nextPrecision }),
     };
     const nextManufacturing: ManufacturingConstraints =
       manufacturing === undefined
@@ -456,6 +471,7 @@ export const setTopologySettings = defineCommand({
         ? ''
         : `projection beta ${settings.projection.betaStart.value} -> ${settings.projection.beta.value}`,
       nextSolver === undefined ? '' : `solver ${nextSolver}`,
+      nextPrecision === undefined ? '' : `amgPrecision ${nextPrecision}`,
       nextManufacturing.extrusion === undefined ? '' : `extrusion along ${nextManufacturing.extrusion.axis}`,
       nextManufacturing.minMemberSize === undefined ? '' : `min member ${nextManufacturing.minMemberSize} ${doc.units}`,
     ].filter((text) => text !== '');

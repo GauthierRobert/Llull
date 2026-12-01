@@ -24,7 +24,7 @@
 //!   file. Nodes no element uses carry no stiffness and are held.
 //! - `amgReuse` (default true): the AMG hierarchy of a full build keeps its aggregates and prolongators and later analyses recompute only the Galerkin
 //!   products (§15.3). `state.json` then carries an `amg` key (the scales of the last full build, the staleness reference, the flags) so a resumed run is still
-//!   bit-identical to the uninterrupted one; `false` rebuilds every analysis. `symmetry` (`XY`/`XZ`/`YZ`) and `settings.extrusion` (`x`/`y`/`z`) are the
+//!   bit-identical to the uninterrupted one; `false` rebuilds every analysis. `amgPrecision` (`f64` | `mixed`) is the storage of the AMG coarse operators and prolongators (UNSTRUCTURED_SPEC §18). `symmetry` (`XY`/`XZ`/`YZ`) and `settings.extrusion` (`x`/`y`/`z`) are the
 //!   manufacturing constraints of §15 (refusals `TOP_SYMMETRY_UNPAIRED`, `TOP_EXTRUSION_COLUMN_MIXED`).
 //! - `settings`: the voxel keys, with `filter.radius` in **document length units** (default 1.5 × the median element edge, reported
 //!   as `filter.defaulted`). `device` is accepted but a mesh job always runs the CPU twin (`device: gpu` adds a
@@ -40,9 +40,10 @@
 //! the resume set of the voxel job, and `result.json` (`discretization: "mesh"`, the voxel result keys, `mesh`, `filter` and
 //! `xPhysSha256`). Every output is byte-identical across runs and thread counts.
 
+use super::amg::{AmgPrecision, AmgSettings};
 use super::groups::{Manufacturing, Plane};
 use super::result::{AmgInfo, FilterInfo, ManufacturingInfo, MeshInfo, MeshResultFile};
-use super::spec::{MeshJobFile, PlaneName, PreconditionerName};
+use super::spec::{MeshJobFile, PlaneName, PrecisionName, PreconditionerName};
 use super::{
     AmgCheckpoint, AmgReuse, ElementType, MeshDiscretization, MeshLoadCase, MeshProblem, PreconditionerKind, Role, DEFAULT_RADIUS_EDGES,
     TOP_MESH_DOF_CAP, TOP_MESH_MEMORY_BUDGET,
@@ -346,10 +347,16 @@ pub fn run(folder: &Path, text: &str, out: &mut impl Write) -> Result<Vec<Output
             AxisName::Z => 2,
         }),
     };
+    let precision = match job.amg_precision {
+        Some(PrecisionName::F64) => AmgPrecision::F64,
+        Some(PrecisionName::Mixed) => AmgPrecision::Mixed,
+        None => AmgPrecision::default(),
+    };
     let reuse = AmgReuse { enabled: job.amg_reuse.unwrap_or(true), ..AmgReuse::default() };
     let mut disc = MeshDiscretization::new(&problem, settings.radius, warm, settings.pcg_tolerance, settings.pcg_max_iterations)?
         .with_preconditioner(preconditioner)
         .with_amg_reuse(reuse)
+        .with_amg_settings(AmgSettings { precision, ..AmgSettings::default() })
         .with_manufacturing(&manufacturing)?;
     if let (Some(checkpoint), true) = (start.amg.clone(), reuse.enabled) {
         disc = disc.with_amg_checkpoint(checkpoint);
@@ -521,7 +528,16 @@ pub fn run(folder: &Path, text: &str, out: &mut impl Write) -> Result<Vec<Output
         filter: FilterInfo { kind: job.settings.filter.kind, radius: settings.radius, defaulted: !radius_given, clipped },
         amg: {
             let (builds, refreshes, refresh_failures) = disc.amg_builds();
-            AmgInfo { builds, refreshes, refresh_failures }
+            AmgInfo {
+                builds,
+                refreshes,
+                refresh_failures,
+                precision: match disc.amg_precision() {
+                    AmgPrecision::F64 => "f64",
+                    AmgPrecision::Mixed => "mixed",
+                },
+                memory_bytes: disc.amg_memory_bytes(),
+            }
         },
         manufacturing: ManufacturingInfo {
             symmetry: manufacturing.planes.iter().map(|p| p.name()).collect::<std::collections::BTreeSet<_>>().into_iter().collect(),

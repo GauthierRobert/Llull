@@ -56,6 +56,10 @@ pub(super) struct AmgInfo {
     pub(super) refreshes: usize,
     /// Refreshes that errored and fell back to a full build.
     pub(super) refresh_failures: usize,
+    /// Storage of the coarse levels (`f64` | `mixed`).
+    pub(super) precision: &'static str,
+    /// Bytes held by the last hierarchy of the run (0 with Jacobi).
+    pub(super) memory_bytes: usize,
 }
 
 /// `result.json` of a mesh job.

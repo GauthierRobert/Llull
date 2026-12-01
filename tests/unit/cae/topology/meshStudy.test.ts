@@ -137,6 +137,27 @@ describe('settings and regions of a mesh study', () => {
     expect(refused.summary).toContain('mesh-study');
   });
 
+  it('stores the AMG storage precision of a mesh study, carries it into the job and refuses it on a voxel study', () => {
+    expect(meshStudyOf(model.doc, model.analysisId, model.studyId).settings.amgPrecision).toBeUndefined();
+    const set = execute(model.doc, 'set_topology_settings', { studyId: model.studyId, amgPrecision: 'mixed' }, ctx);
+    expect(set.rejected, set.summary).not.toBe(true);
+    expect(meshStudyOf(set.document, model.analysisId, model.studyId).settings.amgPrecision).toBe('mixed');
+    expect(set.summary).toContain('amgPrecision mixed');
+    const built = buildTopologyMeshJob(set.document, meshStudyOf(set.document, model.analysisId, model.studyId), model.mesh);
+    expect(built.ok && built.job.settings.amgPrecision).toBe('mixed');
+    const plain = buildTopologyMeshJob(model.doc, meshStudyOf(model.doc, model.analysisId, model.studyId), model.mesh);
+    expect(plain.ok && 'amgPrecision' in plain.job.settings).toBe(false);
+    expect(plain.ok && plain.job.settingsHash).not.toBe(built.ok && built.job.settingsHash);
+    const same = execute(set.document, 'set_topology_settings', { studyId: model.studyId, amgPrecision: 'mixed' }, ctx);
+    expect(same.error?.code).toBe('TOP_SETUP_INVALID');
+    const voxel = mbbModel();
+    const refused = execute(voxel.doc, 'set_topology_settings', { studyId: voxel.studyId, amgPrecision: 'mixed' });
+    expect(refused.error?.code).toBe('TOP_SETUP_INVALID');
+    expect(refused.summary).toContain('mesh-study');
+    const invalid = execute(model.doc, 'set_topology_settings', { studyId: model.studyId, amgPrecision: 'f16' }, ctx);
+    expect(invalid.summary).toContain('invalid params');
+  });
+
   it('accepts symmetry and extrusion (enforced natively) and a minimum member size', () => {
     for (const manufacturing of [{ symmetry: ['XY'] }, { symmetry: [], extrusion: { axis: 'z' } }]) {
       const set = execute(model.doc, 'set_topology_settings', { studyId: model.studyId, manufacturing }, ctx);
@@ -263,6 +284,22 @@ describe('persistence of the discretization', () => {
     const cases = (raw['analysis'] as { cases: Record<string, { topology: Record<string, Record<string, unknown>> }> }).cases;
     const only = Object.values(Object.values(cases)[0]?.topology ?? {})[0] as Record<string, unknown>;
     (only['settings'] as Record<string, unknown>)['solver'] = 'jacobi';
+    expect(topologyErrors(raw)[0]).toContain('mesh-study setting');
+  });
+
+  it('validates settings.amgPrecision on load: f64 / mixed, mesh studies only', () => {
+    const setPrecision =
+      (value: unknown) =>
+      (s: Record<string, unknown>): void =>
+        void ((s['settings'] as Record<string, unknown>)['amgPrecision'] = value);
+    expect(mutated(setPrecision('mixed'))).toEqual([]);
+    expect(mutated(setPrecision('f64'))).toEqual([]);
+    expect(mutated(setPrecision('f16'))[0]).toContain('settings.amgPrecision must be f64 or mixed');
+    const voxel = create(meshModel(), { voxel: 1 });
+    const raw = rawOf(voxel.document);
+    const cases = (raw['analysis'] as { cases: Record<string, { topology: Record<string, Record<string, unknown>> }> }).cases;
+    const only = Object.values(Object.values(cases)[0]?.topology ?? {})[0] as Record<string, unknown>;
+    (only['settings'] as Record<string, unknown>)['amgPrecision'] = 'mixed';
     expect(topologyErrors(raw)[0]).toContain('mesh-study setting');
   });
 

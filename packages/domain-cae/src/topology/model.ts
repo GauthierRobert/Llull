@@ -162,6 +162,15 @@ function solverError(study: Record<string, unknown>, settings: unknown): string 
   return mesh ? null : 'settings.solver is a mesh-study setting';
 }
 
+/** `settings.amgPrecision`: absent, `f64` or `mixed`, and only on a mesh study; null when valid. */
+function amgPrecisionError(study: Record<string, unknown>, settings: unknown): string | null {
+  const precision = isRecord(settings) ? settings['amgPrecision'] : undefined;
+  if (precision === undefined) return null;
+  if (precision !== 'f64' && precision !== 'mixed') return 'settings.amgPrecision must be f64 or mixed';
+  const mesh = isRecord(study['discretization']) && study['discretization']['kind'] === 'mesh';
+  return mesh ? null : 'settings.amgPrecision is a mesh-study setting';
+}
+
 function studyErrors(where: string, key: string, study: unknown): string[] {
   const bad = (why: string): string[] => [`${where}: ${why}`];
   if (!isRecord(study) || study['id'] !== key || typeof study['name'] !== 'string' || typeof study['analysisId'] !== 'string')
@@ -179,7 +188,7 @@ function studyErrors(where: string, key: string, study: unknown): string[] {
   }
   if (!isRecord(settings) || !SETTING_KEYS.every((name) => isNamed(settings[name]))) return bad('settings are malformed');
   if (!displacementErrors(study['objective'], study['designDomain'])) return bad('objective.displacementConstraints are malformed');
-  const solver = solverError(study, settings);
+  const solver = solverError(study, settings) ?? amgPrecisionError(study, settings);
   if (solver !== null) return bad(solver);
   const filter = settings['filter'];
   if (!isRecord(filter) || !isNamed(filter['radius']) || (filter['kind'] !== 'sensitivity' && filter['kind'] !== 'density'))

@@ -24,7 +24,7 @@ use crate::discretization::{Analysis, Discretization, FieldFilter};
 use crate::oc::Design;
 use crate::simp::{Objective, TopError};
 use amg::pattern::FinePattern;
-use amg::{Amg, AmgSettings};
+use amg::{Amg, AmgPrecision, AmgSettings};
 use filter::MeshFilter;
 use groups::{DesignGroups, Manufacturing};
 use operator::MeshOperator;
@@ -223,6 +223,7 @@ pub struct MeshDiscretization<'a> {
     groups: Option<DesignGroups>,
     warnings: Vec<String>,
     amg_setup_seconds: f64,
+    amg_memory_bytes: usize,
 }
 
 /// Centroid (mean of the four corner nodes) of every element.
@@ -298,6 +299,7 @@ impl<'a> MeshDiscretization<'a> {
             groups: None,
             warnings: Vec::new(),
             amg_setup_seconds: 0.0,
+            amg_memory_bytes: 0,
         })
     }
 
@@ -351,6 +353,16 @@ impl<'a> MeshDiscretization<'a> {
         self
     }
 
+    /// Storage precision of the AMG coarse levels in force.
+    pub fn amg_precision(&self) -> AmgPrecision {
+        self.amg_settings.precision
+    }
+
+    /// Bytes held by the most recent AMG hierarchy (0 before the first build and with Jacobi).
+    pub fn amg_memory_bytes(&self) -> usize {
+        self.amg_memory_bytes
+    }
+
     /// Wall time spent assembling and building the AMG hierarchies so far (diagnostics; never written to a result).
     pub fn amg_setup_seconds(&self) -> f64 {
         self.amg_setup_seconds
@@ -402,7 +414,10 @@ impl<'a> MeshDiscretization<'a> {
         };
         self.amg_setup_seconds += started.elapsed().as_secs_f64();
         match built {
-            Ok(amg) => Some(amg),
+            Ok(amg) => {
+                self.amg_memory_bytes = amg.memory_bytes();
+                Some(amg)
+            }
             Err(reason) => {
                 self.amg_disabled = true;
                 self.warn(format!("AMG setup failed ({reason}); the rest of the run uses the Jacobi preconditioner"));

@@ -865,7 +865,12 @@ export const SLICE_SEEDS: Readonly<Record<string, PluginSliceSeed>> = {
         },
         contextOf(model.store),
       );
-      return must(regions.doc, 'set_topology_settings', { studyId: model.studyId, solver: 'jacobi' }, contextOf(model.store)).doc;
+      return must(
+        regions.doc,
+        'set_topology_settings',
+        { studyId: model.studyId, solver: 'jacobi', amgPrecision: 'mixed' },
+        contextOf(model.store),
+      ).doc;
     },
     query: { name: 'check_topology', params: (doc) => ({ studyId: studyId(doc) }) },
     mutate: { name: 'set_topology_settings', params: (doc) => ({ studyId: studyId(doc), penal: 3 }) },
