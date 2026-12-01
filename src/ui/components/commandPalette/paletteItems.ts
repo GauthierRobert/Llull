@@ -42,6 +42,8 @@ const TOOLSET_GROUPS = {
   plant_equipment: 'Plant equipment',
   plant_data: 'Plant data',
   plant_interop: 'Plant interop (Smart 3D)',
+  coordination: 'Model coordination (status, To Do, integrity)',
+  electrical: 'Electrical containment and cables',
   pipestress: 'Pipe stress',
   pid: 'P&ID schematics',
   civil: 'Civil / site',

@@ -111,7 +111,7 @@ describe('providers of the sibling gaps', () => {
 });
 
 describe('nozzle_schedule with real 03 EQP nozzles', () => {
-  it('lists the nozzles of both equipment with DN, rating and facing; no line object is connected yet, so no flow direction; none is inferred', () => {
+  it('lists the nozzles of both equipment with DN, rating and facing; the routed line no plant object stands for is named with its flow direction (S3P F-02); none is inferred', () => {
     const { doc, line } = routedPumpToVessel();
     const schedule = report(doc, { kind: 'nozzle_schedule' });
     expect(schedule.method).toBe('model');
@@ -125,8 +125,8 @@ describe('nozzle_schedule with real 03 EQP nozzles', () => {
         rating: 'CL150',
         facing: 'RF',
         inferred: false,
-        flowDirection: null,
-        line: null,
+        flowDirection: 'SOURCE',
+        line: '100-P-1001-CS150',
       }),
       expect.objectContaining({
         key: 'V-101/N1',
@@ -136,8 +136,8 @@ describe('nozzle_schedule with real 03 EQP nozzles', () => {
         rating: 'CL150',
         facing: 'RF',
         inferred: false,
-        flowDirection: null,
-        line: null,
+        flowDirection: 'SINK',
+        line: '100-P-1001-CS150',
       }),
     ]);
     expect(schedule.rows.map((row) => row['equipmentId'])).toEqual([equipmentId(doc, 'P-101'), equipmentId(doc, 'V-101')]);

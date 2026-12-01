@@ -11,7 +11,7 @@ import type { BranchPoint } from '@aec/plant/types';
 import { add3, dot3, len3, scale3, sub3 } from '@lib/vec3';
 import { fail, isFailure, type DerivationFailure } from './deriveTypes';
 import { eccentricOffset, flatPerpendicular } from './eccentric';
-import { unitVector } from './legs';
+import { unitVector } from '../../systems/shared/linearRoute';
 import { getPiping, runPoints } from './model';
 import type { PipeRun } from '@aec/plant/types';
 import type { Env } from './routeEnv';

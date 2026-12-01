@@ -1,23 +1,15 @@
 {
   "id": "SC-S3P-02",
-  "status": "UNBUILT - specification scenario (TECHNICAL_SPEC 4). Built steps run today; unbuilt steps are skipped by the scenario runner until their milestone. Run with build_project onError \"continue\".",
+  "status": "BUILT (S3P-M3): runs through build_project (tests/unit/plant/parity/scS3p02Raceway.test.ts). Run with build_project onError \"continue\".",
   "validates": [
     "VC-S3P-07",
     "VC-S3P-08",
     "VC-S3P-09"
   ],
-  "description": "One ladder tray (300 x 100 loading) from above MCC-1 to above PM-101, one 30 mm power cable with drops: routed length 3500 + 20000 + 15000 + 3000 = 41500 mm, schedule 44.5 m; bend radius 300 < 12 x 30 = 360 (RWY_BEND_RADIUS); then 60 cables of 20 mm: fill 0.6283 + C-101 > 0.40 (RWY_TRAY_FILL).",
+  "description": "One ladder tray (300 x 100 loading) from above MCC-1 to above PM-101, one 30 mm power cable with drops: routed length 3500 + 20000 + 15000 + 3000 = 41500 mm, schedule 44.5 m; bend radius 300 < 12 x 30 = 360 (ELC_BEND_RADIUS); then 60 cables of 20 mm: fill 0.6283 + C-101 > 0.40 (ELC_TRAY_FILL).",
   "units": "mm",
   "onError": "continue",
-  "unbuilt": [
-    "add_cable",
-    "cable_schedule",
-    "check_electrical",
-    "import_cable_list",
-    "import_containment_spec",
-    "route_cables",
-    "route_containment"
-  ],
+  "unbuilt": [],
   "actions": [
     {
       "command": "add_equipment",
@@ -58,9 +50,6 @@
       "params": {
         "spec": {
           "id": "LADDER-300",
-          "trayTypes": [
-            "ladder"
-          ],
           "widthsMm": [
             150,
             300,
@@ -70,7 +59,12 @@
           "loadingDepthMm": 100,
           "horizontalBendRadiusMm": 300,
           "verticalBendRadiusMm": 300,
-          "status": "approved"
+          "status": "approved",
+          "types": [
+            "ladder"
+          ],
+          "fillLimit": 0.4,
+          "fillLimitSource": "project design basis (VC-S3P-07): the tray fill limit is project data"
         }
       }
     },
@@ -661,17 +655,17 @@
     },
     {
       "step": 7,
-      "path": "data.counts.byCode.RWY_BEND_RADIUS",
+      "path": "data.counts.byCode.ELC_BEND_RADIUS",
       "value": 1
     },
     {
       "step": 7,
-      "path": "data.counts.byCode.RWY_TRAY_FILL",
+      "path": "data.counts.byCode.ELC_TRAY_FILL",
       "value": "absent"
     },
     {
       "step": 10,
-      "path": "data.counts.byCode.RWY_TRAY_FILL",
+      "path": "data.counts.byCode.ELC_TRAY_FILL",
       "relation": ">= 1: 60 x pi/4 x 20^2 / 30000 = 0.6283 plus C-101 0.0236 > 0.40"
     }
   ]

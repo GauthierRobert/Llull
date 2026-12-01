@@ -69,6 +69,7 @@ const FILE_PARAMS: Readonly<Record<string, FileTarget>> = {
   register_material_library: { key: 'libraryJson', encoding: 'utf8' },
   import_pcf: { key: 'text', encoding: 'utf8' },
   import_svg: { key: 'text', encoding: 'utf8' },
+  import_cable_list: { key: 'csv', encoding: 'utf8' },
   import_dexpi: { key: 'text', encoding: 'utf8' },
   import_plant_data: { key: 'fileBase64', encoding: 'base64' },
   import_tag_list: { key: 'fileBase64', encoding: 'base64' },

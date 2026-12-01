@@ -56,7 +56,8 @@ describe('MQTT bridge', () => {
 
   it('reads json payloads with t and v', async () => {
     broker = await startFakeBroker();
-    bridge = createMqttBridge({ subscriber: FAST });
+    // The samples carry their own times: pin the clock just after them, or the buffer's age window drops them once the date has passed.
+    bridge = createMqttBridge({ subscriber: FAST, now: () => Date.UTC(2026, 10, 28, 10, 0, 2) });
     bridge.reconcile(docWith({ s: { host: '127.0.0.1', port: broker.port, topics: ['m'], payload: 'json' } }));
     await waitFor(() => broker?.subscribed().length === 1);
     broker.publish('m', '{"t":"2026-11-28T10:00:00Z","v":4}');

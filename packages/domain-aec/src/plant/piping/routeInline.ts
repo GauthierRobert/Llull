@@ -12,7 +12,7 @@ import { fittingEnd, type Join } from './connections';
 import { eccentricOffset, flatLabel, flatPerpendicular } from './eccentric';
 import { fail, isFailure, type DerivationFailure, type DerivedInline } from './deriveTypes';
 import { resolveFlangeSet, type FlangeFace, type FlangeSet } from './flangeSet';
-import { unitVector } from './legs';
+import { unitVector } from '../../systems/shared/linearRoute';
 import { operatorBodies, operatorKind } from './operator';
 import { flangeParts, mintSet, type FlangeSetIds } from './routeEnds';
 import { at, joinOf, partOf, type Env, type Mint, type Slot } from './routeEnv';

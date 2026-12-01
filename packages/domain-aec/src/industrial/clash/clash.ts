@@ -21,7 +21,7 @@ import { externalBodies } from './clashSources';
 import { STAIR_HEADROOM_MM, slabPenetrations, stairPenetrations } from './clashSlabs';
 import { columnsInOpening } from '../../building/geometry/openingColumns';
 
-const CLEARANCE_OBSTACLES: ReadonlySet<BimCategory> = new Set(['equipment', 'member', 'column', 'wall', 'curvedWall', 'stair']);
+export const CLEARANCE_OBSTACLES: ReadonlySet<BimCategory> = new Set(['equipment', 'member', 'column', 'wall', 'curvedWall', 'stair']);
 
 type Solid = { readonly elementId: string; readonly category: BimCategory; readonly box: OrientedBox };
 
@@ -32,7 +32,7 @@ const STAIR_OBSTACLES: ReadonlySet<BimCategory> = new Set(['beam', 'column', 'wa
  * concrete structure (beam / column / wall). Other structure–structure joints are intentional and skipped; a beam against a wall is
  * decided per pair in `connected`.
  */
-function relevant(a: BimCategory, b: BimCategory): boolean {
+export function relevant(a: BimCategory, b: BimCategory): boolean {
   const active = (category: BimCategory): boolean =>
     category === 'pipe' || category === 'tray' || category === 'equipment' || category === 'pipeSupport';
   if (a === 'pipeSupport' && b === 'pipeSupport') return false;
@@ -94,7 +94,7 @@ function hostedBy(building: BuildingModel, part: BuildingElement, host: Building
   return assembly?.category === 'assembly' && assembly.hostId === host.id;
 }
 
-const hostedById = (building: BuildingModel, partId: string, hostId: string): boolean => {
+export const hostedById = (building: BuildingModel, partId: string, hostId: string): boolean => {
   const [part, host] = [building.elements[partId], building.elements[hostId]];
   return part !== undefined && host !== undefined && hostedBy(building, part, host);
 };
@@ -103,7 +103,7 @@ const hostedById = (building: BuildingModel, partId: string, hostId: string): bo
  * Intentional connections: a pipe ending on another pipe (tee / joint) or inside equipment, a support on its pipe / steel, the parts of
  * a platform on the vessel that hosts it (the vessel is tested as its bounding box, whose corners reach past a round shell).
  */
-function connected(
+export function connected(
   doc: CadDocument,
   building: BuildingModel,
   a: BuildingElement,

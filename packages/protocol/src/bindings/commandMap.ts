@@ -9,8 +9,10 @@ import type { CommandMapAnalysis } from './analysis';
 import type { CommandMapAssembly } from './assembly';
 import type { CommandMapBuilding } from './building';
 import type { CommandMapCivil } from './civil';
+import type { CommandMapCoordination } from './coordination';
 import type { CommandMapCore } from './core';
 import type { CommandMapDesign } from './design';
+import type { CommandMapElectrical } from './electrical';
 import type { CommandMapEnvironment } from './environment';
 import type { CommandMapExchange } from './exchange';
 import type { CommandMapFasteners } from './fasteners';
@@ -37,4 +39,4 @@ import type { CommandMapPmi } from './pmi';
 import type { CommandMapReview } from './review';
 import type { CommandMapScan } from './scan';
 
-export interface CommandMap extends CommandMap2d, CommandMap3d, CommandMapAerodynamics, CommandMapAnalysis, CommandMapAssembly, CommandMapBuilding, CommandMapCivil, CommandMapCore, CommandMapDesign, CommandMapEnvironment, CommandMapExchange, CommandMapFasteners, CommandMapFlight, CommandMapFlow, CommandMapFluids, CommandMapFreeform, CommandMapImplicit, CommandMapManufacturing, CommandMapMaterialLab, CommandMapMaterials, CommandMapMeasure, CommandMapMesh, CommandMapParametric, CommandMapPid, CommandMapPipestress, CommandMapPiping, CommandMapPlantData, CommandMapPlantEquipment, CommandMapPlantInterop, CommandMapPlantStructures, CommandMapPlm, CommandMapPmi, CommandMapReview, CommandMapScan {}
+export interface CommandMap extends CommandMap2d, CommandMap3d, CommandMapAerodynamics, CommandMapAnalysis, CommandMapAssembly, CommandMapBuilding, CommandMapCivil, CommandMapCoordination, CommandMapCore, CommandMapDesign, CommandMapElectrical, CommandMapEnvironment, CommandMapExchange, CommandMapFasteners, CommandMapFlight, CommandMapFlow, CommandMapFluids, CommandMapFreeform, CommandMapImplicit, CommandMapManufacturing, CommandMapMaterialLab, CommandMapMaterials, CommandMapMeasure, CommandMapMesh, CommandMapParametric, CommandMapPid, CommandMapPipestress, CommandMapPiping, CommandMapPlantData, CommandMapPlantEquipment, CommandMapPlantInterop, CommandMapPlantStructures, CommandMapPlm, CommandMapPmi, CommandMapReview, CommandMapScan {}

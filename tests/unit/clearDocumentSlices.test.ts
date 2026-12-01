@@ -43,6 +43,7 @@ const SLICE_PROBES: Record<Exclude<OptionalKey, KeptKey>, unknown> = {
   electroOptical: {},
   plm: {},
   plant: {},
+  systems: {},
   scan: {},
   contactSets: { a: {} },
   explodedViews: { a: {} },

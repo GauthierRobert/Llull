@@ -1,7 +1,9 @@
 {
   "_comment": "Plans under docs/**/validation referencing commands that are not registered yet (plan path -> sorted names). Remove entries as commands get built; never add one without a board note. Regenerate: UPDATE_BLOCKED_PLANS=1 npx vitest run tests/unit/contract/validationPlanCommands.test.ts",
   "blocked": {
-    "docs/plant/07-pipe-stress-flexibility/validation/plans/sc-pst-05-springs-nozzles-export.json": ["export_caesar_neutral"],
+    "docs/plant/07-pipe-stress-flexibility/validation/plans/sc-pst-05-springs-nozzles-export.json": [
+      "export_caesar_neutral"
+    ],
     "docs/plant/12-smart3d-parity/validation/plans/sc-s3p-01-hvac-supply.json": [
       "add_air_terminal",
       "add_equipment_port",
@@ -12,15 +14,6 @@
       "insert_duct_component",
       "route_duct",
       "size_ducts"
-    ],
-    "docs/plant/12-smart3d-parity/validation/plans/sc-s3p-02-raceway-cables.json": [
-      "add_cable",
-      "cable_schedule",
-      "check_electrical",
-      "import_cable_list",
-      "import_containment_spec",
-      "route_cables",
-      "route_containment"
     ],
     "docs/plant/12-smart3d-parity/validation/plans/sc-s3p-03-support-assemblies.json": [
       "check_supports",
@@ -48,12 +41,6 @@
       "define_space",
       "space_contents"
     ],
-    "docs/plant/12-smart3d-parity/validation/plans/sc-s3p-07-status-todo.json": ["set_object_status", "todo_list"],
-    "docs/plant/12-smart3d-parity/validation/plans/sc-s3p-08-interference-records.json": [
-      "run_interference_check",
-      "set_interference_aspects",
-      "set_interference_status"
-    ],
     "docs/plant/12-smart3d-parity/validation/plans/sc-s3p-09-volume-drawings.json": [
       "add_key_plan",
       "create_volume_drawings",
@@ -63,16 +50,21 @@
       "refresh_drawings",
       "update_drawings"
     ],
-    "docs/plant/12-smart3d-parity/validation/plans/sc-s3p-10-mirror-copy.json": ["copy_objects_with_relationships", "mirror_objects"],
-    "docs/plant/12-smart3d-parity/validation/plans/sc-s3p-12-unit-all-disciplines.json": [
-      "import_containment_spec",
-      "import_hvac_spec",
-      "route_containment",
-      "route_duct",
-      "todo_list"
+    "docs/plant/12-smart3d-parity/validation/plans/sc-s3p-10-mirror-copy.json": [
+      "copy_objects_with_relationships",
+      "mirror_objects"
     ],
-    "docs/readiness/08-exchange-fidelity/validation/plans/sc-xch-pdf-scale.json": ["export_pdf"],
-    "docs/readiness/08-exchange-fidelity/validation/plans/sc-xch-print-1to50.json": ["load_plot_style", "print_sheet"],
+    "docs/plant/12-smart3d-parity/validation/plans/sc-s3p-12-unit-all-disciplines.json": [
+      "import_hvac_spec",
+      "route_duct"
+    ],
+    "docs/readiness/08-exchange-fidelity/validation/plans/sc-xch-pdf-scale.json": [
+      "export_pdf"
+    ],
+    "docs/readiness/08-exchange-fidelity/validation/plans/sc-xch-print-1to50.json": [
+      "load_plot_style",
+      "print_sheet"
+    ],
     "docs/systems/01-hvac/validation/plans/sc-hvc-01-office-floor.json": [
       "check_hvac",
       "create_hvac_system",
@@ -90,8 +82,15 @@
       "hvac_room_balance",
       "set_design_basis"
     ],
-    "docs/systems/01-hvac/validation/plans/sc-hvc-03-data-hall.json": ["hvac_airflow_from_spaces", "set_design_basis"],
-    "docs/systems/01-hvac/validation/plans/sc-hvc-04-lev-welding-hall.json": ["check_hvac", "set_design_basis", "size_ducts"],
+    "docs/systems/01-hvac/validation/plans/sc-hvc-03-data-hall.json": [
+      "hvac_airflow_from_spaces",
+      "set_design_basis"
+    ],
+    "docs/systems/01-hvac/validation/plans/sc-hvc-04-lev-welding-hall.json": [
+      "check_hvac",
+      "set_design_basis",
+      "size_ducts"
+    ],
     "docs/systems/01-hvac/validation/plans/sc-hvc-05-car-park-jet-fans.json": [
       "hvac_airflow_from_spaces",
       "jet_fan_count",
@@ -111,36 +110,33 @@
       "route_duct",
       "set_design_basis"
     ],
-    "docs/systems/01-hvac/validation/plans/sc-hvc-08-gmp-cleanroom.json": ["hvac_room_balance", "set_design_basis"],
+    "docs/systems/01-hvac/validation/plans/sc-hvc-08-gmp-cleanroom.json": [
+      "hvac_room_balance",
+      "set_design_basis"
+    ],
     "docs/systems/02-electrical/validation/plans/sc-elc-01-office-uk-conduit.json": [
       "cable_sizing_check",
-      "check_electrical",
-      "import_containment_spec",
-      "route_containment",
       "set_design_basis"
     ],
     "docs/systems/02-electrical/validation/plans/sc-elc-02-data-hall-tiers.json": [
-      "check_electrical",
-      "route_containment",
       "set_design_basis"
     ],
-    "docs/systems/02-electrical/validation/plans/sc-elc-03-factory-nec-tray.json": ["check_electrical", "set_design_basis"],
+    "docs/systems/02-electrical/validation/plans/sc-elc-03-factory-nec-tray.json": [
+      "set_design_basis"
+    ],
     "docs/systems/02-electrical/validation/plans/sc-elc-04-tunnel-wall-ladders.json": [
       "define_alignment_frame",
       "pulling_sheet",
       "set_design_basis"
     ],
     "docs/systems/02-electrical/validation/plans/sc-elc-05-ship-tray-transits.json": [
-      "check_electrical",
-      "route_cables",
       "set_design_basis"
     ],
-    "docs/systems/02-electrical/validation/plans/sc-elc-06-substation-duct-bank.json": ["cable_sizing_check", "set_design_basis"],
+    "docs/systems/02-electrical/validation/plans/sc-elc-06-substation-duct-bank.json": [
+      "cable_sizing_check",
+      "set_design_basis"
+    ],
     "docs/systems/02-electrical/validation/plans/sc-elc-07-plant-cableway-is.json": [
-      "cable_schedule",
-      "check_electrical",
-      "route_cables",
-      "route_containment",
       "set_design_basis"
     ],
     "docs/systems/03-services-coordination/validation/plans/sc-svc-01-office-trapeze-firestop.json": [
@@ -176,13 +172,6 @@
       "define_map_conversion",
       "parse_tag",
       "set_design_basis"
-    ],
-    "docs/systems/03-services-coordination/validation/plans/sc-svc-07-mechanical-assembly-coordination.json": [
-      "check_integrity",
-      "run_interference_check",
-      "set_interference_aspects",
-      "set_object_status",
-      "todo_list"
     ],
     "docs/systems/03-services-coordination/validation/plans/sc-svc-08-volume-drawings-mirror.json": [
       "create_volume_drawings",

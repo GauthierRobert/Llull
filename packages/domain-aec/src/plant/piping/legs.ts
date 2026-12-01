@@ -8,19 +8,15 @@ import type { Vec3 } from '@core/model/vectors';
 import type { Slope } from '@aec/plant/types';
 import { add3, cross3, dot3, len3, scale3, sub3 } from '@lib/vec3';
 import { slopedLeg, validSlope } from './slope';
-import { maxOf } from '@lib/arrayExtrema';
-
-export const COMPASS_NAMES = ['+X', '-X', '+Y', '-Y', '+Z', '-Z'] as const;
-export type Compass = (typeof COMPASS_NAMES)[number];
-
-const COMPASS_VECTORS: Readonly<Record<Compass, Vec3>> = {
-  '+X': [1, 0, 0],
-  '-X': [-1, 0, 0],
-  '+Y': [0, 1, 0],
-  '-Y': [0, -1, 0],
-  '+Z': [0, 0, 1],
-  '-Z': [0, 0, -1],
-};
+import {
+  angleBetweenDeg,
+  directionLabel,
+  epsilonFor,
+  keptIndices,
+  legVector,
+  unitVector,
+  type Compass,
+} from '../../systems/shared/linearRoute';
 
 export interface LegInput {
   readonly direction: Compass | Vec3;
@@ -77,52 +73,20 @@ const fail = (
   detail: Readonly<Record<string, unknown>> = {},
 ): PathFailure => ({ ok: false, code, message, paths, detail });
 
-/** Geometric tolerance for coordinates of the given magnitude (02 RTE §5: 1e-6 x max(1, |coordinates|)). */
-export const epsilonFor = (...points: readonly Vec3[]): number => 1e-6 * Math.max(1, maxOf(points.flatMap((p) => p.map(Math.abs))));
-
-export const unitVector = (v: Vec3): Vec3 => {
-  const length = len3(v);
-  return length > 0 ? scale3(v, 1 / length) : [0, 0, 0];
-};
-
-/** Compass name of an axis-aligned unit vector, else the vector itself. */
-export function directionLabel(u: Vec3): Compass | Vec3 {
-  const hit = COMPASS_NAMES.find((name) => {
-    const v = COMPASS_VECTORS[name];
-    return Math.abs(u[0] - v[0]) < 1e-9 && Math.abs(u[1] - v[1]) < 1e-9 && Math.abs(u[2] - v[2]) < 1e-9;
-  });
-  return hit ?? u;
-}
-
-/** Angle between two unit vectors, degrees. */
-export const angleBetweenDeg = (a: Vec3, b: Vec3): number => (Math.acos(Math.max(-1, Math.min(1, dot3(a, b)))) * 180) / Math.PI;
-
-/** Unit vector of a compass name or an arbitrary direction (a zero vector stays zero). */
-export const legVector = (direction: Compass | Vec3): Vec3 =>
-  typeof direction === 'string' ? COMPASS_VECTORS[direction] : unitVector(direction);
-
-/** Collinear legs merge; the merged leg keeps the first slope declared among its parts. */
+/** Collinear legs merge (shared kernel `keptIndices`); the merged leg keeps the first slope declared among its parts. */
 function mergeCollinear(
   points: readonly Vec3[],
   slopes: ReadonlyArray<Slope | null>,
 ): { points: Vec3[]; merged: number; slopes: Array<Slope | null> } {
-  const kept: Vec3[] = [points[0] as Vec3];
+  const kept = keptIndices(points);
   const keptSlopes: Array<Slope | null> = [];
-  let pending: Slope | null = slopes[0] ?? null;
-  for (let i = 1; i < points.length - 1; i++) {
-    const before = unitVector(sub3(points[i] as Vec3, kept.at(-1) as Vec3));
-    const after = unitVector(sub3(points[i + 1] as Vec3, points[i] as Vec3));
-    const straight = len3(cross3(before, after)) < 1e-9 && dot3(before, after) > 0;
-    if (straight) pending = pending ?? slopes[i] ?? null;
-    else {
-      kept.push(points[i] as Vec3);
-      keptSlopes.push(pending);
-      pending = slopes[i] ?? null;
-    }
+  for (let k = 0; k + 1 < kept.length; k++) {
+    let first: Slope | null = null;
+    for (let i = kept[k] as number; i < (kept[k + 1] as number) && first === null; i++) first = slopes[i] ?? null;
+    keptSlopes.push(first);
   }
-  kept.push(points.at(-1) as Vec3);
-  keptSlopes.push(pending);
-  return { points: kept, merged: points.length - kept.length, slopes: keptSlopes };
+  const keptPoints = kept.map((index) => points[index] as Vec3);
+  return { points: keptPoints, merged: points.length - keptPoints.length, slopes: keptSlopes };
 }
 
 /** The sloped leg `i` of the input, or a failure: a slope needs a horizontal direction and a plan length, and no plain length. */

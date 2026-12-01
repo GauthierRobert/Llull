@@ -1,6 +1,6 @@
 {
   "id": "SC-S3P-07",
-  "status": "UNBUILT - specification scenario (TECHNICAL_SPEC 4). Built steps run today; unbuilt steps are skipped by the scenario runner until their milestone. Run with build_project onError \"continue\".",
+  "status": "RUNNABLE: built in S3P-M1 (set_object_status, the object lock guard, todo_list). Run with build_project onError \"continue\".",
   "validates": [
     "VC-S3P-24",
     "VC-S3P-25"
@@ -14,10 +14,7 @@
       "actions[1].params.spec": "../../../02-spec-driven-routing/validation/data/spec_cs150.json"
     }
   },
-  "unbuilt": [
-    "set_object_status",
-    "todo_list"
-  ],
+  "unbuilt": [],
   "actions": [
     {
       "command": "import_piping_catalog",

@@ -9,7 +9,7 @@ import { len3, scale3, sub3 } from '@lib/vec3';
 import { fail, isFailure, type DerivationFailure } from './deriveTypes';
 import { fittingEnd, isJoinFailure, joinFrom } from './connections';
 import { resolveFlangeSet, type FlangeFace, type FlangeSet } from './flangeSet';
-import { angleBetweenDeg, epsilonFor, unitVector } from './legs';
+import { angleBetweenDeg, epsilonFor, unitVector } from '../../systems/shared/linearRoute';
 import { portIdOf, portOfRef } from './ports';
 import { spectacleRow } from './spectacleRow';
 import { at, joinOf, partOf, type EndSetup, type Env, type Mint } from './routeEnv';

@@ -12,19 +12,10 @@
   "units": "mm",
   "onError": "continue",
   "unbuilt": [
-    "add_cable",
-    "cable_schedule",
     "cable_sizing_check",
-    "check_electrical",
-    "convert_cable_tray",
     "define_space",
-    "electrical_takeoff",
     "generate_working_spaces",
-    "import_cable_list",
-    "import_containment_spec",
     "pulling_sheet",
-    "route_cables",
-    "route_containment",
     "set_design_basis"
   ],
   "actions": [

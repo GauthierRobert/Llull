@@ -1777,25 +1777,21 @@
         "B-EL8"
       ],
       "grade": "A",
-      "llull": "absent",
+      "llull": "full",
       "evidence": {
         "commands": [
-          "add_cable_tray"
+          "import_containment_spec",
+          "approve_containment_spec",
+          "route_containment",
+          "convert_cable_tray"
+        ],
+        "tests": [
+          "tests/unit/systems/electrical/specAndRuns.test.ts",
+          "tests/unit/plant/parity/scS3p02Raceway.test.ts"
         ]
       },
-      "gap": "add_cable_tray is a plain U section by points; no spec, no fittings",
-      "priority": "MUST",
-      "closes": {
-        "fr": [
-          "FR-S3P-06",
-          "FR-ELC-01",
-          "FR-ELC-02",
-          "FR-ELC-03"
-        ],
-        "commands": [
-          "import_containment_spec"
-        ]
-      }
+      "gap": null,
+      "priority": "MUST"
     },
     {
       "id": "S3P-ELE-02",
@@ -1807,29 +1803,25 @@
         "B-EL2"
       ],
       "grade": "A",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
-          "add_cable_tray",
-          "check_clashes"
+          "route_containment",
+          "convert_cable_tray",
+          "delete_containment_run",
+          "electrical_takeoff",
+          "check_electrical",
+          "check_clashes",
+          "export_ifc"
         ],
         "tests": [
-          "tests/unit/building"
+          "tests/unit/systems/electrical/specAndRuns.test.ts",
+          "tests/unit/systems/electrical/fittings.test.ts",
+          "tests/unit/systems/electrical/documentIfc.test.ts"
         ]
       },
-      "gap": "no bends, tees, crosses, reducers; no tiers",
-      "priority": "MUST",
-      "closes": {
-        "fr": [
-          "FR-S3P-06",
-          "FR-ELC-01",
-          "FR-ELC-02",
-          "FR-ELC-03"
-        ],
-        "commands": [
-          "route_containment"
-        ]
-      }
+      "gap": null,
+      "priority": "MUST"
     },
     {
       "id": "S3P-ELE-03",
@@ -1840,22 +1832,22 @@
         "B-EL2"
       ],
       "grade": "A",
-      "llull": "absent",
-      "evidence": {},
-      "gap": "tray has a free-text system only",
-      "priority": "MUST",
-      "closes": {
-        "fr": [
-          "FR-S3P-06",
-          "FR-S3P-09",
-          "FR-ELC-01",
-          "FR-ELC-02",
-          "FR-ELC-03",
-          "FR-ELC-06",
-          "FR-ELC-07",
-          "FR-ELC-12"
+      "llull": "full",
+      "evidence": {
+        "commands": [
+          "route_containment",
+          "add_cable",
+          "route_cables",
+          "check_electrical"
+        ],
+        "tests": [
+          "tests/unit/systems/electrical/cablesRouting.test.ts",
+          "tests/unit/systems/electrical/checks.test.ts",
+          "tests/unit/systems/electrical/fittings.test.ts"
         ]
-      }
+      },
+      "gap": null,
+      "priority": "MUST"
     },
     {
       "id": "S3P-ELE-04",
@@ -1867,20 +1859,20 @@
         "B-EL-C"
       ],
       "grade": "A",
-      "llull": "absent",
-      "evidence": {},
-      "gap": "no conduit",
-      "priority": "SHOULD",
-      "closes": {
-        "fr": [
-          "FR-S3P-07",
-          "FR-ELC-01",
-          "FR-ELC-08"
-        ],
+      "llull": "full",
+      "evidence": {
         "commands": [
-          "route_containment"
+          "import_containment_spec",
+          "route_containment",
+          "check_electrical"
+        ],
+        "tests": [
+          "tests/unit/systems/electrical/checks.test.ts",
+          "tests/unit/systems/shared/linearRoute.test.ts"
         ]
-      }
+      },
+      "gap": null,
+      "priority": "SHOULD"
     },
     {
       "id": "S3P-ELE-05",
@@ -1891,23 +1883,20 @@
         "B-EL5"
       ],
       "grade": "A",
-      "llull": "absent",
-      "evidence": {},
-      "gap": "no cable object",
-      "priority": "MUST",
-      "closes": {
-        "fr": [
-          "FR-S3P-08",
-          "FR-ELC-04",
-          "FR-ELC-05",
-          "FR-ELC-11"
-        ],
+      "llull": "full",
+      "evidence": {
         "commands": [
           "import_cable_list",
           "add_cable",
           "route_cables"
+        ],
+        "tests": [
+          "tests/unit/systems/electrical/cablesRouting.test.ts",
+          "tests/unit/plant/parity/scS3p02Raceway.test.ts"
         ]
-      }
+      },
+      "gap": null,
+      "priority": "MUST"
     },
     {
       "id": "S3P-ELE-06",
@@ -1919,21 +1908,19 @@
         "B-EL3"
       ],
       "grade": "A",
-      "llull": "absent",
-      "evidence": {},
-      "gap": "no tray or conduit fill calculation and no max-fill check",
-      "priority": "MUST",
-      "closes": {
-        "fr": [
-          "FR-S3P-09",
-          "FR-ELC-06",
-          "FR-ELC-07",
-          "FR-ELC-12"
-        ],
+      "llull": "full",
+      "evidence": {
         "commands": [
-          "check_electrical"
+          "check_electrical",
+          "electrical_takeoff"
+        ],
+        "tests": [
+          "tests/unit/systems/electrical/checks.test.ts",
+          "tests/unit/plant/parity/scS3p02Raceway.test.ts"
         ]
-      }
+      },
+      "gap": null,
+      "priority": "MUST"
     },
     {
       "id": "S3P-ELE-07",
@@ -1945,9 +1932,19 @@
         "C-N3"
       ],
       "grade": "A",
-      "llull": "absent",
-      "evidence": {},
-      "gap": "no cable schedule",
+      "llull": "partial",
+      "evidence": {
+        "commands": [
+          "cable_schedule",
+          "import_cable_list",
+          "electrical_takeoff"
+        ],
+        "tests": [
+          "tests/unit/systems/electrical/checks.test.ts",
+          "tests/unit/plant/parity/scS3p02Raceway.test.ts"
+        ]
+      },
+      "gap": "one-way: the schedule is written from the llull cable list; no retrieval from, or per-cable correlation status against, an external electrical database",
       "priority": "SHOULD",
       "closes": {
         "fr": [
@@ -1955,9 +1952,6 @@
           "FR-ELC-04",
           "FR-ELC-05",
           "FR-ELC-11"
-        ],
-        "commands": [
-          "cable_schedule"
         ]
       }
     },
@@ -2530,27 +2524,25 @@
         "C-P6"
       ],
       "grade": "A",
-      "llull": "absent",
+      "llull": "full",
       "evidence": {
         "commands": [
+          "todo_list",
           "check_piping",
           "check_equipment",
           "check_plant_data",
+          "check_pid",
           "check_pid_3d",
-          "check_access"
+          "check_access",
+          "check_integrity"
+        ],
+        "tests": [
+          "tests/unit/systems/coordination/todoList.test.ts",
+          "tests/unit/plant/parity/scS3p07StatusTodo.test.ts"
         ]
       },
-      "gap": "every check is separate and read-only; no single list across disciplines",
-      "priority": "MUST",
-      "closes": {
-        "fr": [
-          "FR-S3P-27",
-          "FR-SVC-24"
-        ],
-        "commands": [
-          "todo_list"
-        ]
-      }
+      "gap": null,
+      "priority": "MUST"
     },
     {
       "id": "S3P-MDL-02",
@@ -2563,20 +2555,18 @@
         "C-P6"
       ],
       "grade": "A",
-      "llull": "absent",
-      "evidence": {},
-      "gap": "document load validates plugin slices, but no integrity report / repair over plant references",
-      "priority": "MUST",
-      "closes": {
-        "fr": [
-          "FR-S3P-28",
-          "FR-SVC-25"
-        ],
+      "llull": "full",
+      "evidence": {
         "commands": [
           "check_integrity",
           "repair_integrity"
+        ],
+        "tests": [
+          "tests/unit/systems/coordination/integrity.test.ts"
         ]
-      }
+      },
+      "gap": null,
+      "priority": "MUST"
     },
     {
       "id": "S3P-MDL-03",
@@ -2621,24 +2611,18 @@
         "C-P2"
       ],
       "grade": "A",
-      "llull": "absent",
+      "llull": "full",
       "evidence": {
         "commands": [
-          "set_deliverable_status",
-          "set_lifecycle_state"
+          "set_object_status"
+        ],
+        "tests": [
+          "tests/unit/systems/coordination/status.test.ts",
+          "tests/unit/plant/parity/scS3p07StatusTodo.test.ts"
         ]
       },
-      "gap": "status exists for deliverables (08 DAT) and PLM items, not for plant objects",
-      "priority": "MUST",
-      "closes": {
-        "fr": [
-          "FR-S3P-30",
-          "FR-SVC-23"
-        ],
-        "commands": [
-          "set_object_status"
-        ]
-      }
+      "gap": null,
+      "priority": "MUST"
     },
     {
       "id": "S3P-MDL-05",
@@ -2737,27 +2721,22 @@
         "B-CM-IFC"
       ],
       "grade": "A",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
+          "set_interference_aspects",
+          "run_interference_check",
           "check_clashes"
         ],
         "tests": [
+          "tests/unit/systems/interference/commands.test.ts",
+          "tests/unit/plant/parity/scS3p08Interference.test.ts",
           "tests/unit/plant/piping/insulation.test.ts",
           "tests/unit/plant/equipment/bundlePull.test.ts"
         ]
       },
-      "gap": "insulation and clearance kinds exist but are fixed; no per-aspect Required / Optional setting and no clearance distance per object pair",
-      "priority": "MUST",
-      "closes": {
-        "fr": [
-          "FR-S3P-32",
-          "FR-SVC-21"
-        ],
-        "commands": [
-          "set_interference_aspects"
-        ]
-      }
+      "gap": null,
+      "priority": "MUST"
     },
     {
       "id": "S3P-ICK-03",
@@ -2768,28 +2747,20 @@
         "C-I2"
       ],
       "grade": "A",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
-        "commands": [
-          "create_clash_issues",
-          "set_issue_status"
-        ],
-        "tests": [
-          "tests/unit/review"
-        ]
-      },
-      "gap": "clashes become BCF issues, but a re-run does not reconcile records (kept / resolved / new)",
-      "priority": "MUST",
-      "closes": {
-        "fr": [
-          "FR-S3P-33",
-          "FR-SVC-22"
-        ],
         "commands": [
           "run_interference_check",
           "set_interference_status"
+        ],
+        "tests": [
+          "tests/unit/systems/interference/reconcile.test.ts",
+          "tests/unit/systems/interference/commands.test.ts",
+          "tests/unit/plant/parity/scS3p08Interference.test.ts"
         ]
-      }
+      },
+      "gap": null,
+      "priority": "MUST"
     },
     {
       "id": "S3P-ICK-04",
@@ -2800,16 +2771,17 @@
         "C-I2"
       ],
       "grade": "A",
-      "llull": "absent",
-      "evidence": {},
-      "gap": "clashes only on demand",
-      "priority": "MUST",
-      "closes": {
-        "fr": [
-          "FR-S3P-34",
-          "FR-SVC-21"
+      "llull": "full",
+      "evidence": {
+        "commands": [
+          "set_interference_aspects"
+        ],
+        "tests": [
+          "tests/unit/systems/interference/localCheck.test.ts"
         ]
-      }
+      },
+      "gap": null,
+      "priority": "MUST"
     },
     {
       "id": "S3P-ICK-05",
@@ -2857,23 +2829,18 @@
         "C-I3"
       ],
       "grade": "A",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
-          "check_clashes"
+          "run_interference_check"
         ],
         "tests": [
-          "tests/unit/plant/structures/accessClash.test.ts"
+          "tests/unit/systems/interference/reconcile.test.ts",
+          "tests/unit/plant/parity/scS3p08Interference.test.ts"
         ]
       },
-      "gap": "hits are listed per part pair and kind without a severity rank",
-      "priority": "MUST",
-      "closes": {
-        "fr": [
-          "FR-S3P-32",
-          "FR-SVC-21"
-        ]
-      }
+      "gap": null,
+      "priority": "MUST"
     },
     {
       "id": "S3P-DRW-01",
@@ -3128,23 +3095,19 @@
         "C-D12"
       ],
       "grade": "C",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
           "plant_report"
         ],
         "tests": [
           "tests/unit/plant/data/reports.test.ts",
+          "tests/unit/plant/data/unassignedLines.test.ts",
           "tests/unit/plant/parity/parityClaims.test.ts"
         ]
       },
-      "gap": "findings F-01 / F-02 (SC-S3P-11): the line list is empty until lines are assigned plant objects, and the nozzle schedule names no line for a nozzle a routed line starts from",
-      "priority": "MUST",
-      "closes": {
-        "fr": [
-          "FR-S3P-45"
-        ]
-      }
+      "gap": null,
+      "priority": "MUST"
     },
     {
       "id": "S3P-DRW-11",
@@ -3540,9 +3503,19 @@
         "C-N3"
       ],
       "grade": "B",
-      "llull": "absent",
-      "evidence": {},
-      "gap": "no cable list import",
+      "llull": "partial",
+      "evidence": {
+        "commands": [
+          "import_cable_list",
+          "add_cable",
+          "cable_schedule"
+        ],
+        "tests": [
+          "tests/unit/systems/electrical/cablesRouting.test.ts",
+          "server/tests/cliImportCableList.test.ts"
+        ]
+      },
+      "gap": "cable lists (rows or CSV) import with side-1 / side-2 equipment ends; no instrument data and no correlation status against a Smart Electrical / Instrumentation database",
       "priority": "SHOULD",
       "closes": {
         "fr": [
@@ -3550,9 +3523,6 @@
           "FR-ELC-04",
           "FR-ELC-05",
           "FR-ELC-11"
-        ],
-        "commands": [
-          "import_cable_list"
         ]
       }
     },

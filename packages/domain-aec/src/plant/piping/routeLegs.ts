@@ -7,7 +7,7 @@ import { fail, isFailure, type DerivationFailure, type DerivationWarning, type D
 import type { Join } from './connections';
 import type { ElbowChoice } from './fittings';
 import { stackLeg, defaultMinWeldSpacing, type Interval, type Piece, type Stack, type StackWarning } from './jointStack';
-import { directionLabel } from './legs';
+import { directionLabel } from '../../systems/shared/linearRoute';
 import { isSloped, legFall } from './slope';
 import { oletPart } from './routeBranch';
 import { at, partOf, type Slot } from './routeEnv';

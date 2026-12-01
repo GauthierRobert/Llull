@@ -54,12 +54,15 @@ export interface CommandMapReview {
   render_walkthrough: { id: string; fps?: number | undefined; width?: number | undefined; height?: number | undefined; maxFrames?: number | undefined; background?: string | undefined; path?: "linear" | "smooth" | undefined; renderer?: "reference" | "native" | undefined };
   replay_time_range: { from: string | number; to: string | number; at?: string | number | undefined; speed?: number | undefined };
   review_act_payload: { issueId: string; act?: "set_issue_status" | "delete_review_issue" | undefined; status?: "open" | "in_progress" | "resolved" | "closed" | undefined; reason?: string | undefined; nonce: string };
+  run_interference_check: { scope?: readonly string[] | undefined; toleranceMm?: number | undefined };
   sample_live_values: { at?: string | number | undefined; mapId?: string | undefined; bindingIds?: readonly string[] | undefined };
   save_viewpoint: { name: string; camera?: { projection: "perspective" | "orthographic"; eye: V3; direction: V3; up?: V3 | undefined; fovDeg?: number | undefined; viewHeight?: number | undefined } | undefined; fromDocumentCamera?: boolean | undefined; sectionBoxId?: string | undefined; colourProfileId?: string | undefined; visibility?: { defaultVisible: boolean; exceptions: readonly string[] } | undefined; selection?: readonly string[] | undefined };
   section_box_report: { id: string };
   set_active_colour_profile: { profileId: string | null };
   set_active_section_box: { id: string | null };
   set_fastener: { ids: readonly string[]; fastener: boolean };
+  set_interference_aspects: { aspects?: { physical?: "required" | "optional" | "off" | undefined; insulation?: "required" | "optional" | "off" | undefined; maintenance?: "required" | "optional" | "off" | undefined; operational?: "required" | "optional" | "off" | undefined } | undefined; clearanceMm?: { [key: string]: number } | undefined; localCheck?: boolean | undefined };
+  set_interference_status: { recordId: string; action: "undefined" | "edit" | "none"; reason?: string | undefined };
   set_issue_status: { issueId: string; status: "open" | "in_progress" | "resolved" | "closed"; reason: string; confirmation?: Record<string, unknown> | undefined };
   set_part_grounded: { ids: readonly string[]; grounded: boolean };
   set_review_disposition: { findingKey: string; status: "not_reviewed" | "relevant" | "irrelevant" | "accepted"; comment?: string | undefined; confirmation?: Record<string, unknown> | undefined; inputsHash: string };
