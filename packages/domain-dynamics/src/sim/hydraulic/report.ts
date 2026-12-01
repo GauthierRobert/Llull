@@ -109,15 +109,16 @@ function energyOf(run: HydraulicRuntime, layout: ActuatorBlock['ledgerLayout'], 
     return recorded === undefined ? null : last(recorded);
   };
   const [supplyJ, orificeLossJ, compressionJ] = [total('hydraulic_input'), total('orifice_loss'), total('fluid_compression')];
-  return supplyJ === null || orificeLossJ === null || compressionJ === null
+  const [leakageLossJ, reliefLossJ] = [HYD_AUX.leakageLossJ, HYD_AUX.reliefLossJ].map((offset) => trace.aux?.[run.base + offset]);
+  return supplyJ === null || orificeLossJ === null || compressionJ === null || leakageLossJ === undefined || reliefLossJ === undefined
     ? null
     : {
         supplyJ,
         orificeLossJ,
         compressionJ,
         pistonWorkJ: supplyJ - orificeLossJ - compressionJ,
-        leakageLossJ: last(trace.aux?.[run.base + HYD_AUX.leakageLossJ] ?? []),
-        reliefLossJ: last(trace.aux?.[run.base + HYD_AUX.reliefLossJ] ?? []),
+        leakageLossJ: last(leakageLossJ),
+        reliefLossJ: last(reliefLossJ),
       };
 }
 

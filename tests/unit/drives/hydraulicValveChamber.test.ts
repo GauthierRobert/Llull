@@ -171,3 +171,29 @@ describe('relief valve (to tank, Q_r = Kr max(0, p - pc))', () => {
     expect(cavitating).toBeGreaterThan(200);
   });
 });
+
+describe('the onset residual with the relief valve open at the mean pressure', () => {
+  it('|f(mid)| = 0 with p0 / 2 above the cracking pressure: the bisection root of mid (rate - Q + L) = V p0² / (2 beta dt), so a non-monotone loss term would be caught', () => {
+    const input: ChamberStepInput = {
+      ...base,
+      pressurePa: 2e7,
+      supplyPa: 3e6,
+      flowCoefficient: 1e-9,
+      volumeRateM3s: 0.1,
+      leakM3sPerPa: 1e-12,
+      relief: { crackingPa: 4e6, m3sPerPa: 5e-8 },
+    };
+    const step = stepChamber(input);
+    expect(step.cavitated).toBe(true);
+    expect(step.midPressurePa).toBeGreaterThan(input.relief?.crackingPa ?? Number.NaN);
+    expect(step.midPressurePa).toBeLessThan(input.pressurePa / 2);
+    const mid = step.midPressurePa;
+    const flow = input.flowCoefficient * Math.sign(input.supplyPa - mid) * Math.sqrt(Math.abs(input.supplyPa - mid));
+    const lost = (input.leakM3sPerPa ?? 0) * mid + 5e-8 * (mid - 4e6);
+    const target = (input.volumeM3 * input.pressurePa ** 2) / (2 * input.bulkModulusPa * input.dt);
+    const residual = mid * (input.volumeRateM3s - flow + lost) - target;
+    expect(Math.abs(residual) / target).toBeLessThan(1e-9);
+    expect(step.reliefFlowM3s).toBeCloseTo(5e-8 * (mid - 4e6), 9);
+    expect(closure(step)).toBeLessThan(1e-9);
+  });
+});

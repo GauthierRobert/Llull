@@ -4,7 +4,9 @@ import { execute } from '@core/commands/registry';
 import { deserializeDocument, serializeDocument } from '@core/commands/persistence/serialization';
 import { dynamicsProblems } from '@core/commands/persistence/dynamicsValidation';
 import type { CadDocument } from '@core/model/types';
+import type { DynamicsModel } from '@core/model/dynamics';
 import { dynamicsOf } from '@dynamics/commands/bodies';
+import { buildHydraulics } from '@dynamics/sim/hydraulic/block';
 import { noGravity, runSteps, slider } from './fixtures';
 
 const params = (extra: Record<string, unknown> = {}): Record<string, unknown> => ({
@@ -134,7 +136,8 @@ describe('circuit and returnDeadVolumeCm3', () => {
       expect(result.document).toBe(doc);
       expect(result.affected).toEqual([]);
     }
-    const mutated = (key: string, value: unknown): string => problemsAfter({ circuit: 'meter_out' }, (c) => void (c[key] = value));
+    const mutated = (key: string, value: unknown): string =>
+      problemsAfter({ circuit: 'meter_out', returnDeadVolumeCm3: 80 }, (c) => void (c[key] = value));
     expect(mutated('circuit', 'regen')).toMatch(/circuit must be 'meter_in', 'meter_out' or 'regenerative'/);
     expect(mutated('returnDeadVolumeCm3', 0)).toMatch(/returnDeadVolumeCm3 must be a finite number > 0/);
     expect(mutated('returnDeadVolumeCm3', null)).toMatch(/returnDeadVolumeCm3 must be a finite number > 0/);
@@ -145,18 +148,55 @@ describe('circuit and returnDeadVolumeCm3', () => {
 describe('the regenerative circuit', () => {
   it('is stored for an extending cylinder and refused with HYD_MODE_INVALID for a retracting one', () => {
     const doc = base();
-    const stored = execute(doc, 'add_hydraulic_cylinder', params({ circuit: 'regenerative' }));
+    const stored = execute(doc, 'add_hydraulic_cylinder', params({ circuit: 'regenerative', returnDeadVolumeCm3: 80 }));
     expect(dynamicsOf(stored.document).hydraulicCylinders?.['hc']?.circuit).toBe('regenerative');
-    const refused = execute(doc, 'add_hydraulic_cylinder', params({ circuit: 'regenerative', direction: 'retract' }));
+    const refused = execute(
+      doc,
+      'add_hydraulic_cylinder',
+      params({ circuit: 'regenerative', returnDeadVolumeCm3: 80, direction: 'retract' }),
+    );
     expect(refused.summary).toMatch(/HYD_MODE_INVALID.*extends only/);
     expect(refused.document).toBe(doc);
     expect(refused.affected).toEqual([]);
   });
 
   it('a hostile file with a regenerative retracting cylinder or an unknown circuit is named', () => {
-    expect(problemsAfter({ circuit: 'regenerative' }, (c) => void (c['direction'] = 'retract'))).toMatch(
+    expect(problemsAfter({ circuit: 'regenerative', returnDeadVolumeCm3: 80 }, (c) => void (c['direction'] = 'retract'))).toMatch(
       /circuit 'regenerative' needs direction 'extend'/,
     );
-    expect(problemsAfter({ circuit: 'regenerative' }, () => undefined)).toBe('');
+    expect(problemsAfter({ circuit: 'regenerative', returnDeadVolumeCm3: 80 }, () => undefined)).toBe('');
+  });
+});
+
+describe('returnDeadVolumeCm3 has no default', () => {
+  it.each(['meter_out', 'regenerative'] as const)('%s without it is refused with HYD_MODE_INVALID and the remedy', (circuit) => {
+    const doc = base();
+    const result = execute(doc, 'add_hydraulic_cylinder', params({ circuit }));
+    expect(result.summary).toMatch(/HYD_MODE_INVALID.*needs returnDeadVolumeCm3/);
+    expect(JSON.stringify(result.error)).toMatch(/Give returnDeadVolumeCm3/);
+    expect(result.document).toBe(doc);
+    expect(result.affected).toEqual([]);
+  });
+
+  it('meter_in does not need it, and a file that drops it from a meter_out or regenerative cylinder is named', () => {
+    expect(execute(base(), 'add_hydraulic_cylinder', params({ circuit: 'meter_in' })).affected).toEqual(['hc']);
+    for (const circuit of ['meter_out', 'regenerative'])
+      expect(problemsAfter({ circuit, returnDeadVolumeCm3: 80 }, (c) => void delete c['returnDeadVolumeCm3'])).toMatch(
+        new RegExp(`circuit '${circuit}' needs returnDeadVolumeCm3`),
+      );
+  });
+
+  it('the run refuses a document whose cylinder lacks it (HYD_MODE_INVALID), without a fallback volume', () => {
+    const doc = execute(base(), 'add_hydraulic_cylinder', params({ circuit: 'meter_out', returnDeadVolumeCm3: 80 })).document;
+    const dynamics = dynamicsOf(doc);
+    const cylinder = { ...dynamics.hydraulicCylinders?.['hc'] } as Record<string, unknown>;
+    delete cylinder['returnDeadVolumeCm3'];
+    const built = buildHydraulics({ ...dynamics, hydraulicCylinders: { hc: cylinder } } as unknown as DynamicsModel, {
+      timestep: 1e-4,
+      inertiaOf: () => 100,
+      signOf: () => 1,
+      auxOffset: 0,
+    });
+    expect(built).toMatchObject({ code: 'HYD_MODE_INVALID' });
   });
 });

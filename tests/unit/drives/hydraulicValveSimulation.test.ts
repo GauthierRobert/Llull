@@ -182,7 +182,14 @@ describe.each(engines)('meter-out on %s', (_name, make) => {
   const meterOut = (direction: 'extend' | 'retract', loadN: number, extra: Record<string, unknown> = {}): CadDocument => {
     const { pressure, speed } = steady(direction, loadN);
     return rig(
-      { circuit: 'meter_out', direction, initialPressurePa: pressure, initialExtensionMm: direction === 'extend' ? 20 : 300, ...extra },
+      {
+        circuit: 'meter_out',
+        returnDeadVolumeCm3: 300,
+        direction,
+        initialPressurePa: pressure,
+        initialExtensionMm: direction === 'extend' ? 20 : 300,
+        ...extra,
+      },
       loadN,
       { initialVelocity: speed },
     );
@@ -223,7 +230,7 @@ describe.each(engines)('meter-out on %s', (_name, make) => {
 
 describe('the meter-out ledger and step budget', () => {
   it('the ledger closes on MuJoCo for an overrunning load starting from rest (the supply takes oil back: hydraulic_input is the work done through the piston)', () => {
-    const run = simulate(rig({ circuit: 'meter_out' }, -4000), mujoco, { duration: 0.3 });
+    const run = simulate(rig({ circuit: 'meter_out', returnDeadVolumeCm3: 300 }, -4000), mujoco, { duration: 0.3 });
     expect(run.ledger?.closure).toBe('pass');
     expect(run.ledger?.closureRelative ?? 1).toBeLessThan(1e-3);
     const energy = run.hydraulics['hc']?.energy;
@@ -246,7 +253,9 @@ describe.each(engines)('regenerative extension on %s', (_name, make) => {
   const regen = (loadN: number, extra: Record<string, unknown> = {}): CadDocument => {
     const pressure = loadN / ROD_AREA;
     const speed = (flowCoefficient(2) * Math.sqrt(SUPPLY - pressure)) / ROD_AREA;
-    return rig({ circuit: 'regenerative', initialPressurePa: pressure, ...extra }, loadN, { initialVelocity: speed });
+    return rig({ circuit: 'regenerative', returnDeadVolumeCm3: 300, initialPressurePa: pressure, ...extra }, loadN, {
+      initialVelocity: speed,
+    });
   };
 
   it('settles at v = c sqrt(ps - p) / A_rod with p = F / A_rod within 0.5 % (50 mm / 22 mm, 2 kN: 5.262 MPa, 0.344 m/s)', () => {
@@ -273,7 +282,7 @@ describe.each(engines)('regenerative extension on %s', (_name, make) => {
   });
 
   it('the ledger closes on MuJoCo from rest (supply = orifice loss + compression + piston work)', () => {
-    const run = simulate(rig({ circuit: 'regenerative' }, 1500), mujoco, { duration: 0.2 });
+    const run = simulate(rig({ circuit: 'regenerative', returnDeadVolumeCm3: 300 }, 1500), mujoco, { duration: 0.2 });
     expect(run.ledger?.closure).toBe('pass');
     expect(run.ledger?.closureRelative ?? 1).toBeLessThan(1e-3);
   });

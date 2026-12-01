@@ -31,6 +31,8 @@ const optionalProblem: Check = (cylinder) => {
     return "circuit must be 'meter_in', 'meter_out' or 'regenerative'";
   if (circuit === 'regenerative' && cylinder['direction'] !== 'extend') return "circuit 'regenerative' needs direction 'extend'";
   if (returnVolume !== undefined && !isPositive(returnVolume)) return 'returnDeadVolumeCm3 must be a finite number > 0';
+  if (returnVolume === undefined && (circuit === 'meter_out' || circuit === 'regenerative'))
+    return `circuit '${circuit}' needs returnDeadVolumeCm3 (a finite number > 0)`;
   return null;
 };
 

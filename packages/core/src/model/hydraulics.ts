@@ -59,7 +59,7 @@ export interface HydraulicCylinder {
    * the extension speed is Q / A_rod. `returnDeadVolumeCm3` is then the annulus volume at full extension.
    */
   readonly circuit?: 'meter_in' | 'meter_out' | 'regenerative';
-  /** Volume of the chamber opposite the one the supply feeds (hose included) where it is smallest, cm³: used by 'meter_out' and 'regenerative' (absent = deadVolumeCm3). */
+  /** Volume of the chamber opposite the one the supply feeds (hose included) where it is smallest, cm³: required by 'meter_out' and 'regenerative' (no default), unused by 'meter_in'. */
   readonly returnDeadVolumeCm3?: number;
   readonly source?: ParameterSource;
 }

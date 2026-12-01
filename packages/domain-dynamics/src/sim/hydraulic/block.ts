@@ -40,7 +40,7 @@ const LEDGER_PER_CYLINDER = 3;
 const MAX_CHAMBER_OMEGA_DT = 0.1;
 
 export interface HydraulicRefusal {
-  readonly code: 'HYD_JOINT_INVALID' | 'HYD_PROFILE_INVALID' | 'DRV_STEP_TOO_COARSE';
+  readonly code: 'HYD_JOINT_INVALID' | 'HYD_PROFILE_INVALID' | 'HYD_MODE_INVALID' | 'DRV_STEP_TOO_COARSE';
   readonly error: string;
 }
 
@@ -131,7 +131,10 @@ function runtimeOf(
   const drivenAreaM2 = cylinder.direction === 'extend' ? capAreaM2 : capAreaM2 - circleArea(cylinder.rodDiameterMm / 1000);
   const deadVolumeM3 = cylinder.deadVolumeCm3 * 1e-6;
   const outletAreaM2 = cylinder.direction === 'extend' ? capAreaM2 - circleArea(cylinder.rodDiameterMm / 1000) : capAreaM2;
-  const returnDeadVolumeM3 = (cylinder.returnDeadVolumeCm3 === undefined ? cylinder.deadVolumeCm3 : cylinder.returnDeadVolumeCm3) * 1e-6;
+  if (cylinder.returnDeadVolumeCm3 === undefined && cylinder.circuit !== undefined && cylinder.circuit !== 'meter_in')
+    return refusal('HYD_MODE_INVALID', `hydraulic cylinder '${cylinder.id}': circuit '${cylinder.circuit}' needs returnDeadVolumeCm3`);
+  // meter_in never reads it: NaN would show a use
+  const returnDeadVolumeM3 = (cylinder.returnDeadVolumeCm3 === undefined ? Number.NaN : cylinder.returnDeadVolumeCm3) * 1e-6;
   const [steppedAreaM2, steppedVolumeM3] = steppedChamber(cylinder, {
     capAreaM2,
     drivenAreaM2,
