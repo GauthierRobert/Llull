@@ -8,6 +8,7 @@ import { compileTree } from '@physics-reference/tree';
 import { createReferencePhysics } from '@physics-reference/referencePhysics';
 import { gearedPair, stopExit, stopPhysics, stoppedPendulum } from './contactFixtures';
 import { body, joint, model, pendulum } from './modelFixtures';
+import { timeBudgetMs } from '../../helpers/timeBudget';
 
 const engine = createReferencePhysics();
 const timed = (m: SimulationModel, duration: number, timestep = 1e-3, sampleInterval = 0.05): { trace: SimulationTrace; ms: number } => {
@@ -34,7 +35,7 @@ describe('a friction joint on its own end stop', () => {
     const entry = Math.sqrt(speed * speed - (2 * level * max) / inertia);
     const out = stopExit(stiffness, damping, inertia, entry);
     const rest = max + out.depth - (inertia * out.speed * out.speed) / (2 * level);
-    expect(ms).toBeLessThan(5000);
+    expect(ms).toBeLessThan(timeBudgetMs(5000));
     expect(last(trace.jointPosition['hinge'])).toBeCloseTo(rest, 3);
     expect(last(trace.jointVelocity['hinge'])).toBe(0);
     expect(Math.max(...(trace.jointPosition['hinge'] ?? []))).toBeLessThan(max + 0.02);
@@ -132,14 +133,14 @@ describe('the run budget', () => {
         mass: 3,
         centerOfMass: [0, 0, 0],
         inertia: [1, 1, 1, 0, 0, 0],
-        joint: joint('lift', { kind: 'prismatic', axis: [0, 0, 1] }),
+        joint: joint('lift', { kind: 'prismatic', axis: [0, 0, 1], initialVelocity: -1 }),
       }),
     ]);
     const rigid = {
       ...lift,
-      jointPhysics: stopPhysics([{ joint: 'lift', min: 0, max: 1, stiffness: 3e10, damping: 1e5, effectiveInertia: 3 }]),
+      jointPhysics: stopPhysics([{ joint: 'lift', min: 0, max: 1, stiffness: 3e14, damping: 1e7, effectiveInertia: 3 }]),
     };
-    expect(() => engine.simulate(rigid, { duration: 0.02, timestep: 1e-3, sampleInterval: 0.02 })).toThrow(
+    expect(() => engine.simulate(rigid, { duration: 1, timestep: 1e-3, sampleInterval: 0.01 })).toThrow(
       /more than \d+ integration substeps \(t = /,
     );
   });
@@ -158,7 +159,25 @@ describe('the run budget', () => {
     ).toThrow(/changes contact mode more than 10 times \(t = .*from mode '[01]'\)/);
   });
 
-  it('the real engine refuses a chattering rest on a rigid stop within the first physics step (per-chunk cap) and names the time', () => {
+  it('the real engine refuses an impact on a rigid stop within a physics step (per-chunk cap), in bounded time, and names the time', () => {
+    const lift = model([
+      body('blk', {
+        mass: 3,
+        centerOfMass: [0, 0, 0],
+        inertia: [1, 1, 1, 0, 0, 0],
+        joint: joint('lift', { kind: 'prismatic', axis: [0, 0, 1], initialVelocity: -1 }),
+      }),
+    ]);
+    const rigid = {
+      ...lift,
+      jointPhysics: stopPhysics([{ joint: 'lift', min: 0, max: 1, stiffness: 3e14, damping: 1e7, effectiveInertia: 3 }]),
+    };
+    const start = Date.now();
+    expect(() => engine.simulate(rigid, { duration: 1, timestep: 1e-3, sampleInterval: 1e-3 })).toThrow(/\(t = \d/);
+    expect(Date.now() - start).toBeLessThan(timeBudgetMs(2000));
+  });
+
+  it('a block at rest on a rigid stop (K / I = 1e10, the old chattering scenario) completes', () => {
     const lift = model([
       body('blk', {
         mass: 3,
@@ -171,12 +190,11 @@ describe('the run budget', () => {
       ...lift,
       jointPhysics: stopPhysics([{ joint: 'lift', min: 0, max: 1, stiffness: 3e10, damping: 1e5, effectiveInertia: 3 }]),
     };
-    const start = Date.now();
-    expect(() => engine.simulate(rigid, { duration: 1, timestep: 1e-3, sampleInterval: 1e-3 })).toThrow(/\(t = \d/);
-    expect(Date.now() - start).toBeLessThan(1500);
+    const trace = engine.simulate(rigid, { duration: 0.2, timestep: 1e-3, sampleInterval: 0.05 });
+    expect(Math.abs(trace.jointPosition['lift']?.at(-1) ?? Number.NaN)).toBeLessThan(1e-6);
   });
 
   it('a pendulum without contacts is unaffected', () => {
-    expect(timed(pendulum({ speed: 1 }), 0.2).ms).toBeLessThan(5000);
+    expect(timed(pendulum({ speed: 1 }), 0.2).ms).toBeLessThan(timeBudgetMs(5000));
   });
 });

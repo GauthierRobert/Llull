@@ -56,6 +56,18 @@ describe('DC motor series are bit-identical to the commit before DRV-M4', () => 
     expect(runHash(doc, { duration: 0.3, timestep: 1e-4, sampleRate: 2000 })).toBe(PINNED.voltage);
   });
 
+  it('the same run on a datasheet that carries a thermal block, thermal feedback off or false, hashes to the same value', () => {
+    const thermal = { rthWindingHousingKPerW: 1.9, rthHousingAmbientKPerW: 4.7, tauWindingS: 41.5, tauMotorS: 809, maxWindingC: 155 };
+    const doc = inertiaBench(
+      1.37e-3,
+      { sheet: { ...MAXON_SHEET, thermal }, gearhead: { ratio: 10, efficiency: 0.9, efficiencyBack: 0.8, inertiaKgM2: 1e-6 } },
+      [{ command: 'set_motor_drive', params: { motor: 'm', mode: 'voltage', volts: 24, currentLimitA: 20 } }],
+    );
+    const params = { duration: 0.3, timestep: 1e-4, sampleRate: 2000 };
+    expect(runHash(doc, params)).toBe(PINNED.voltage);
+    expect(runHash(doc, { ...params, thermalFeedback: false })).toBe(PINNED.voltage);
+  });
+
   it('torque mode through the gearhead with a current limit and a bus voltage', () => {
     const doc = inertiaBench(1.37e-3, { sheet: MAXON_SHEET, gearhead: { ratio: 5, efficiency: 0.85 } }, [
       profile('tau', 'torque', 'N*m', 0.2),

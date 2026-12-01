@@ -18,6 +18,7 @@ import { realismOf } from './realismHook';
 import { idealGearWarnings } from '../sim/transmissionReport';
 import { ledgerOf } from '../sim/ledger';
 import { driveReport } from '../sim/driveReport';
+import { DEFAULT_MOTOR_AMBIENT_C } from '../sim/actuators/thermal';
 import { hydraulicReport } from '../sim/hydraulic/report';
 import { dynamicsOf } from './bodies';
 import { openLoopGaps } from './inspect';
@@ -47,6 +48,7 @@ export interface SimulateParams {
   readonly crankAxis?: string | undefined;
   readonly driveSeries?: boolean | undefined;
   readonly ambientC?: number | undefined;
+  readonly thermalFeedback?: boolean | undefined;
 }
 
 type Success = {
@@ -159,7 +161,12 @@ function attemptAt(plan: Plan, step: number): Attempt {
   // the engine samples every whole number of steps: round the cap UP to one so the run never exceeds MAX_SAMPLES
   const capInterval = duration / (MAX_SAMPLES - 1);
   const sampleInterval = capInterval > Math.max(step, interval) ? Math.ceil(capInterval / step - 1e-9) * step : Math.max(step, interval);
-  const model = buildSimulationModel(doc, step, kernel);
+  const model = buildSimulationModel(
+    doc,
+    step,
+    kernel,
+    params.thermalFeedback === true ? (params.ambientC ?? DEFAULT_MOTOR_AMBIENT_C) : undefined,
+  );
   if ('error' in model) return { timestep: step, error: model.error };
   try {
     const options = {

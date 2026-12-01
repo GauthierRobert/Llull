@@ -12,7 +12,7 @@ import { dcParameters } from './dcMotor';
 import type { DriveRuntime, MachineRuntime, ResolvedProfile } from './driveRuntime';
 import { jointTorque } from './drivetrain';
 import { inductionParameters } from './induction';
-import { isDatasheetMotor, ledgerKindsOf, peakJointTorque } from './machine';
+import { isDatasheetMotor, ledgerKindsOf, peakJointTorque, thermalOf } from './machine';
 import { stepMachine } from './machineStep';
 import { pmsmParameters } from './pmsm';
 import { stepperParameters } from './stepper';
@@ -33,6 +33,8 @@ export interface ActuatorContext {
   readonly timestep: number;
   /** kg·m² about the joint (bodies it carries + armature), or undefined when the joint cannot move. */
   readonly inertiaOf: (joint: string) => number | undefined;
+  /** Present = the winding resistance of a dc motor with a thermal sheet follows its temperature (the network runs in the step); the ambient, C. */
+  readonly thermalFeedbackAmbientC?: number;
 }
 
 const MODE_QUANTITY: Readonly<Record<MotorDrive['mode'], readonly string[]>> = {
@@ -152,6 +154,13 @@ function machineOf(motor: DatasheetMotor, drive: MotorDrive): MachineRuntime | A
   }
 }
 
+/** The thermal network a dc motor's winding follows in this run, or null (feedback off, another kind, or no thermal sheet). */
+function thermalFeedbackOf(motor: DatasheetMotor, context: ActuatorContext): DriveRuntime['thermal'] {
+  const ambientC = context.thermalFeedbackAmbientC;
+  const network = ambientC === undefined || motor.kind !== 'dc' ? null : thermalOf(motor);
+  return network === null || ambientC === undefined ? null : { network, ambientC };
+}
+
 /** Runtimes of the document's driven datasheet motors, or why not. */
 function runtimes(dynamics: DynamicsModel, context: ActuatorContext): DriveRuntime[] | ActuatorRefusal {
   const out: DriveRuntime[] = [];
@@ -194,6 +203,7 @@ function runtimes(dynamics: DynamicsModel, context: ActuatorContext): DriveRunti
       constantVolts: drive.volts === undefined ? 0 : drive.volts,
       resolved,
       loop,
+      thermal: thermalFeedbackOf(motor, context),
     });
     ledgerBase += ledgerKindsOf(motor.kind).length;
   }

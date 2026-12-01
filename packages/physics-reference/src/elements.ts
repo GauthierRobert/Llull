@@ -16,14 +16,30 @@ export interface Coupling {
 }
 
 /**
- * One side of an end stop. Depth d = side · (q − bound) (positive = inside the stop); while d > 0 the row obeys d̈ = −stiffness · d − damping · ḋ
+ * A transmission that loses power: a friction level on its input coordinate, scheduled from the force the coupling transmits. The force is read
+ * from the multiplier of its rigid row (`row` >= 0, index in the couplings) or, with backlash, from the rows of its two edges (`stops`).
+ */
+export interface LossSource {
+  readonly id: string;
+  /** Input coordinate. */
+  readonly coordinate: number;
+  readonly ratio: number;
+  readonly efficiency: { readonly forward: number; readonly backward: number };
+  readonly row: number;
+  readonly stops: readonly number[];
+}
+
+/**
+ * One side of an end stop or of a backlash gap. Depth d = row · q − limit (positive = inside the stop; `row` = side · e_joint for a joint stop,
+ * ± (ratio · e_a − e_b) with limit gap / 2 for the edges of a backlash); while d > 0 the row obeys d̈ = −stiffness · d − damping · ḋ
  * (the port's K / I_eff and B / I_eff: MuJoCo's direct solref) with a push-out force that cannot pull.
  */
 export interface Stop {
+  /** Result key: the joint of an end stop, the transmission of a backlash edge. */
   readonly joint: string;
-  readonly coordinate: number;
-  readonly side: 1 | -1;
-  readonly bound: number;
+  /** Dense row over the coordinates. */
+  readonly row: readonly number[];
+  readonly limit: number;
   /** 1/s². */
   readonly stiffness: number;
   /** 1/s. */
@@ -37,6 +53,8 @@ export interface FrictionAxis {
   readonly base: number;
   /** Index in `jointPhysics.frictionJoints` whose per-step level is added to `base`, -1 for a constant axis. */
   readonly dynamicIndex: number;
+  /** Indices in the environment's `losses` of the transmissions that lose power on this axis (the axis is their input coordinate). */
+  readonly losses: readonly number[];
 }
 
 function coordinateOf(tree: Tree, joint: string, owner: string): number {
@@ -45,20 +63,52 @@ function coordinateOf(tree: Tree, joint: string, owner: string): number {
   return found;
 }
 
+/** A backlash edge engages within 1e-6 (SI) of its bound (contacts.ts): the two edges must be further apart than their bands. */
+const BACKLASH_MIN_HALF_GAP = 1e-6;
+
+function checkedTransmission(coupling: SimulationModel['transmissions'][number], tree: Tree): { a: number; b: number } {
+  const [a, b] = [
+    coordinateOf(tree, coupling.a, `transmission '${coupling.id}'`),
+    coordinateOf(tree, coupling.b, `transmission '${coupling.id}'`),
+  ];
+  if (a === b) throw new ReferenceRefusal(`transmission '${coupling.id}' couples joint '${coupling.a}' to itself`);
+  if (!Number.isFinite(coupling.ratio)) throw new ReferenceRefusal(`transmission '${coupling.id}' has a non-finite ratio`);
+  const efficiency = coupling.efficiency;
+  if (efficiency !== undefined && !(efficiency.forward > 0 && Number.isFinite(efficiency.forward) && Number.isFinite(efficiency.backward)))
+    throw new ReferenceRefusal(`transmission '${coupling.id}' needs a positive forward efficiency and a finite backward efficiency`);
+  const gap = coupling.backlash;
+  if (
+    (gap !== undefined &&
+      !(
+        Number.isFinite(gap.gap) &&
+        Number.isFinite(gap.stiffness) &&
+        Number.isFinite(gap.damping) &&
+        Number.isFinite(gap.effectiveInertia)
+      )) ||
+    (gap !== undefined && !(gap.gap >= 2 * BACKLASH_MIN_HALF_GAP && gap.stiffness >= 0 && gap.damping >= 0 && gap.effectiveInertia > 0))
+  )
+    throw new ReferenceRefusal(
+      `backlash of '${coupling.id}' needs a finite gap of at least ${2 * BACKLASH_MIN_HALF_GAP} (the stop band), stiffness and damping >= 0 and a positive effective inertia`,
+    );
+  return { a, b };
+}
+
+/** The rigid rows q_b = ratio · q_a: the transmissions without backlash (a backlashed one acts through its edge rows, see `compileStops`). */
 export function compileCouplings(model: SimulationModel, tree: Tree): Coupling[] {
-  return model.transmissions.map((coupling) => {
-    const [a, b] = [
-      coordinateOf(tree, coupling.a, `transmission '${coupling.id}'`),
-      coordinateOf(tree, coupling.b, `transmission '${coupling.id}'`),
-    ];
-    if (a === b) throw new ReferenceRefusal(`transmission '${coupling.id}' couples joint '${coupling.a}' to itself`);
-    if (!Number.isFinite(coupling.ratio)) throw new ReferenceRefusal(`transmission '${coupling.id}' has a non-finite ratio`);
-    return { id: coupling.id, a, b, ratio: coupling.ratio };
+  return model.transmissions.flatMap((coupling) => {
+    const { a, b } = checkedTransmission(coupling, tree);
+    return coupling.backlash === undefined ? [{ id: coupling.id, a, b, ratio: coupling.ratio }] : [];
   });
 }
 
 export function compileStops(model: SimulationModel, tree: Tree): Stop[] {
-  return (model.jointPhysics?.limits ?? []).flatMap((limit) => {
+  const n = tree.coordinates.length;
+  const dense = (terms: readonly (readonly [number, number])[]): number[] => {
+    const row = new Array<number>(n).fill(0);
+    for (const [coordinate, coefficient] of terms) row[coordinate] = (row[coordinate] ?? 0) + coefficient;
+    return row;
+  };
+  const joints = (model.jointPhysics?.limits ?? []).flatMap((limit) => {
     const coordinate = coordinateOf(tree, limit.joint, 'an end stop');
     const inertia = limit.effectiveInertia;
     if (!(inertia > 0) || !Number.isFinite(inertia))
@@ -69,18 +119,59 @@ export function compileStops(model: SimulationModel, tree: Tree): Stop[] {
     const stiffness = limit.stiffness / inertia;
     const damping = limit.damping / inertia;
     return [
-      ...(Number.isFinite(limit.max) ? [{ joint: limit.joint, coordinate, side: 1 as const, bound: limit.max, stiffness, damping }] : []),
-      ...(Number.isFinite(limit.min) ? [{ joint: limit.joint, coordinate, side: -1 as const, bound: limit.min, stiffness, damping }] : []),
+      ...(Number.isFinite(limit.max) ? [{ joint: limit.joint, row: dense([[coordinate, 1]]), limit: limit.max, stiffness, damping }] : []),
+      ...(Number.isFinite(limit.min)
+        ? [{ joint: limit.joint, row: dense([[coordinate, -1]]), limit: -limit.min, stiffness, damping }]
+        : []),
+    ];
+  });
+  const backlashed = model.transmissions.flatMap((coupling) => {
+    const gap = coupling.backlash;
+    if (gap === undefined) return [];
+    const { a, b } = checkedTransmission(coupling, tree);
+    // tendon length L = ratio · q_a − q_b within ±gap/2 (driven units); each edge is a stop on ±L
+    const edge = (side: 1 | -1): Stop => ({
+      joint: coupling.id,
+      row: dense([
+        [a, side * coupling.ratio],
+        [b, -side],
+      ]),
+      limit: gap.gap / 2,
+      stiffness: gap.stiffness / gap.effectiveInertia,
+      damping: gap.damping / gap.effectiveInertia,
+    });
+    return [edge(1), edge(-1)];
+  });
+  return [...joints, ...backlashed];
+}
+
+/** The transmissions with an efficiency, with where their transmitted force is read. */
+export function compileLosses(model: SimulationModel, tree: Tree, couplings: readonly Coupling[], stops: readonly Stop[]): LossSource[] {
+  return model.transmissions.flatMap((coupling) => {
+    if (coupling.efficiency === undefined) return [];
+    const { a } = checkedTransmission(coupling, tree);
+    return [
+      {
+        id: coupling.id,
+        coordinate: a,
+        ratio: coupling.ratio,
+        efficiency: coupling.efficiency,
+        row: couplings.findIndex((rigid) => rigid.id === coupling.id),
+        stops: stops.flatMap((stop, i) => (coupling.backlash !== undefined && stop.joint === coupling.id ? [i] : [])),
+      },
     ];
   });
 }
 
 /** An axis per joint with constant dry friction or a state-dependent friction level (`jointPhysics.frictionJoints`). */
-export function compileFrictions(model: SimulationModel, tree: Tree): FrictionAxis[] {
+export function compileFrictions(model: SimulationModel, tree: Tree, losses: readonly LossSource[]): FrictionAxis[] {
   const dynamic = model.jointPhysics?.frictionJoints ?? [];
   dynamic.forEach((joint) => coordinateOf(tree, joint, 'a friction level'));
   return tree.coordinates.flatMap((c, coordinate) => {
     const dynamicIndex = dynamic.indexOf(c.jointId);
-    return c.friction > 0 || dynamicIndex >= 0 ? [{ joint: c.jointId, coordinate, base: c.friction, dynamicIndex }] : [];
+    const lossy = losses.flatMap((loss, k) => (loss.coordinate === coordinate ? [k] : []));
+    return c.friction > 0 || dynamicIndex >= 0 || lossy.length > 0
+      ? [{ joint: c.jointId, coordinate, base: c.friction, dynamicIndex, losses: lossy }]
+      : [];
   });
 }

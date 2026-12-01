@@ -30,11 +30,10 @@ import {
   type MjModel,
   type MujocoModule,
 } from './bindings';
+import { REST_SPEED, transmissionLossLevel } from '@core/dynamics/physicsEngine';
 import { jointReaction } from './constraintForces';
 import { lossyInputs, transmissionName } from './mjcf';
 
-/** Speed (rad/s or m/s) below which a joint counts as at rest when the direction of power flow is decided (TR-DRV-15 default `v_tol`). */
-const REST_SPEED = 1e-4;
 /** A friction row at this fraction of its level is saturated (breakaway or slip). */
 const SATURATION = 1 - 1e-5;
 
@@ -304,11 +303,7 @@ export function createConstraintPhysics(
           const torque = rowTorque(data, nv, slot.rowType, slot.rowObject, fd.joint.dof);
           const velocity = data.qvel[fd.joint.dof] ?? 0;
           const applied = (data.qfrc_applied[fd.joint.dof] ?? 0) + (data.qfrc_actuator[fd.joint.dof] ?? 0);
-          // the input drives when the coupling opposes its motion; at rest when the applied torque opposes the coupling and exceeds it
-          const forward =
-            Math.abs(velocity) > REST_SPEED ? torque * velocity < 0 : applied * torque < 0 && Math.abs(applied) > Math.abs(torque);
-          const { forward: etaForward, backward: etaBackward } = slot.efficiency;
-          level.transmissions.push(Math.abs(torque) * (forward ? (1 - etaForward) / etaForward : 1 - etaBackward));
+          level.transmissions.push(transmissionLossLevel(slot.efficiency, torque, velocity, applied));
         }
         mjModel.dof_frictionloss[fd.joint.dof] = fd.constant + level.dynamic + level.transmissions.reduce((sum, value) => sum + value, 0);
       });

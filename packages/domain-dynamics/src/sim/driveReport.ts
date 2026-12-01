@@ -6,7 +6,8 @@ import type { DriveRuntime } from './actuators/block';
 import { electricalTimeConstant, isQuasiStatic } from './actuators/dcMotor';
 import { checkDatasheet } from './actuators/motorData';
 import { isDatasheetMotor, motorCapacity, peakJointTorque, thermalOf } from './actuators/machine';
-import { DEFAULT_MOTOR_AMBIENT_C, windingTemperatureSeries } from './actuators/thermal';
+import { DEFAULT_MOTOR_AMBIENT_C, windingTemperatureSeries, type ThermalParams } from './actuators/thermal';
+import { AUX } from './actuators/controller';
 import { machineWarnings, stepperRunData, type StepperRunData } from './actuators/machineWarnings';
 import { driveSeries, trackingOf, type DriveSeries, type Tracking } from './actuators/series';
 import type { EnergyData } from './energyReport';
@@ -78,11 +79,20 @@ export function unboundedEffort(motor: Motor, peakUsed: number | null): string |
   return null;
 }
 
+/** Winding temperature series: the run's own state (ambient + the rise kept in `aux`) with thermal feedback, else the post-run network on the sampled current. */
+function windingOf(run: DriveRuntime, series: DriveSeries, ambientC: number, network: ThermalParams, trace: SimulationTrace): number[] {
+  const rise = run.thermal === null ? undefined : trace.aux?.[run.base + AUX.windingRise];
+  return rise === undefined
+    ? windingTemperatureSeries(network, series.times, series.currentA, ambientC).windingC
+    : rise.map((value) => ambientC + value);
+}
+
 /** `series` with the winding temperature (thermal network at `ambientC`, motors with thermal data) and the datasheet limits of the motor. */
 function seriesBlock(
   run: DriveRuntime,
   series: DriveSeries,
   ambientC: number,
+  trace: SimulationTrace,
 ): { series: DriveSeries & { windingC?: number[] }; limits: DriveLimits } {
   const motor = run.motor;
   if (!isDatasheetMotor(motor)) return { series, limits: {} };
@@ -90,10 +100,7 @@ function seriesBlock(
   const capacity = motorCapacity(motor);
   const continuous = capacity.continuousCurrentA?.value;
   return {
-    series:
-      network === null
-        ? series
-        : { ...series, windingC: windingTemperatureSeries(network, series.times, series.currentA, ambientC).windingC },
+    series: network === null ? series : { ...series, windingC: windingOf(run, series, ambientC, network, trace) },
     limits: {
       peakTorqueNm: peakJointTorque(motor),
       ...(continuous === undefined ? {} : { continuousTorqueNm: peakJointTorque(motor, continuous) }),
@@ -143,7 +150,7 @@ export function driveReport(
       ...(stepper === null ? {} : { stepper }),
       verified: !unverified,
       sourceGrade: run.motor.source.grade,
-      ...(withSeries ? seriesBlock(run, series, ambientC) : {}),
+      ...(withSeries ? seriesBlock(run, series, ambientC, trace) : {}),
     };
     if (unverified)
       warnings.push(

@@ -224,7 +224,12 @@ function buildBodies(
 }
 
 /** The simulation model of the document's dynamics at integration step `timestep` (s), or the first problem that prevents simulating it. */
-export function buildSimulationModel(doc: CadDocument, timestep: number, kernel?: GeometryKernel | null): BuiltSimulation | BuildRefusal {
+export function buildSimulationModel(
+  doc: CadDocument,
+  timestep: number,
+  kernel?: GeometryKernel | null,
+  thermalFeedbackAmbientC?: number,
+): BuiltSimulation | BuildRefusal {
   const dynamics = doc.dynamics;
   if (dynamics === undefined || Object.keys(dynamics.bodies).length === 0) return { error: 'no rigid bodies (add_rigid_body first)' };
   const metres = toMetres(doc, 1);
@@ -312,7 +317,12 @@ export function buildSimulationModel(doc: CadDocument, timestep: number, kernel?
   });
   if (jointPhysics !== null && 'error' in jointPhysics)
     return { error: `${jointPhysics.code} — ${jointPhysics.error}`, code: jointPhysics.code };
-  const actuators = buildAllActuators(dynamics, { timestep, inertiaOf: ownInertia, signOf });
+  const actuators = buildAllActuators(dynamics, {
+    timestep,
+    inertiaOf: ownInertia,
+    signOf,
+    ...(thermalFeedbackAmbientC === undefined ? {} : { thermalFeedbackAmbientC }),
+  });
   if ('error' in actuators) return actuators;
   const solver = {
     integrator: settings.integrator,
