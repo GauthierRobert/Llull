@@ -41,7 +41,7 @@ export const setRotorTilt = defineCommand({
     '`rateDegS`: give either or both (neither = instantaneous). The command comes from run_flight / flight_report set-points (define_flight_scenario `tiltDeg` per rotor id) or, in SITL (sitl_bridge, llull sitl), ' +
     'from servo output `channel` (1-based; ArduPilot PWM 1000..2000 us -> minDeg..maxDeg, PX4 control index channel - 1: -1..1 (default) or 0..1 (`controlRange` unipolar) -> minDeg..maxDeg); the channel must not be one of the rotor motor outputs ' +
     '(outputs 1..N in rotor order). Without a command the angle holds `initialDeg` (default 0 clamped into the limits). run_flight reports finalTiltDeg per rotor and, with detail "series", rotors[id].tiltDeg per sample. ' +
-    'The gyroscopic torque of the servo turning itself, -(θ̇ k) × H, is included. Not modelled: the mass and inertia of the tilting parts do not move with the angle, servo electrical power is not counted, and the controller mixer / trim_flight / linearize_flight / SITL hover trim use the rotor at θ = 0. ' +
+    "The gyroscopic torque of the servo turning itself, -(θ̇ k) × H, is included. Not modelled: the mass and inertia of the tilting parts do not move with the angle, servo electrical power is not counted. The closed-loop mixer is rebuilt from each controlled rotor's current angle (an explicit `mixer` is flown as given), trim_flight / linearize_flight take `tiltDeg` per rotor (default initialDeg) and the SITL hover PWM uses initialDeg. " +
     'Replaces an earlier tilt of the same rotor. Returns the rotor id in affected[0].',
   params: z.object({
     rotor: z.string().describe('Id of the rotor (add_rotor).'),

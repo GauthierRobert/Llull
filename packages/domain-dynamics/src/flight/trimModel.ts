@@ -16,7 +16,7 @@ import type { Inertia3 } from './controller';
 import { rotate, rotateInverse } from './frames';
 import { thrustPerRpmSquared, type PreparedVehicle } from './flightRun';
 import type { BodyDrag } from './model';
-import { bodyDragForce, rotorOutput, type RotorOutput, type RotorRuntime } from './rotorLaw';
+import { bodyDragForce, initialTiltDeg, rotorOutput, type RotorOutput, type RotorRuntime } from './rotorLaw';
 
 /** Names of the 8 states, in order. */
 export const STATE_NAMES = ['u', 'v', 'w', 'p', 'q', 'r', 'roll', 'pitch'] as const;
@@ -43,6 +43,8 @@ export interface TrimVehicle {
   readonly gravity: Vec3;
   readonly start: Vec3;
   readonly rotors: readonly RotorRuntime[];
+  /** Tilt servo angle of each rotor of `rotors`, deg (0 for a fixed rotor): held fixed, the trim and the linearisation use the thrust axes at these angles. */
+  readonly tiltDeg: readonly number[];
   readonly aero: readonly AeroRuntime[];
   readonly drags: readonly BodyDrag[];
   readonly base: (state: SimulationState) => AppliedLoads;
@@ -81,8 +83,11 @@ const row = (matrix: readonly (readonly number[])[], i: number): [number, number
   return [elementAt(values, 0), elementAt(values, 1), elementAt(values, 2)];
 };
 
-/** The vehicle compiled for evaluation: its rotors, surfaces and drag, and the controls (rotors of the controller, servo surfaces); null for a singular inertia. */
-export function trimVehicle(prepared: PreparedVehicle): TrimVehicle | null {
+/**
+ * The vehicle compiled for evaluation: its rotors, surfaces and drag, and the controls (rotors of the controller, servo surfaces); null for a singular inertia.
+ * `tiltDeg` (rotor id -> servo angle, already validated against the limits) fixes the tilt servos; a rotor not named sits at its `initialDeg`.
+ */
+export function trimVehicle(prepared: PreparedVehicle, tiltDeg: Readonly<Record<string, number>> = {}): TrimVehicle | null {
   const id = prepared.vehicle.id;
   const rotors = (prepared.compiled?.rotors ?? []).filter((rotor) => rotor.rotor.bodyId === id);
   const aero = (prepared.compiled?.aero ?? []).filter(({ surface }) => surface.bodyId === id);
@@ -131,6 +136,7 @@ export function trimVehicle(prepared: PreparedVehicle): TrimVehicle | null {
     gravity: prepared.gravity,
     start: prepared.start,
     rotors,
+    tiltDeg: rotors.map((rotor) => (Object.hasOwn(tiltDeg, rotor.rotor.id) ? (tiltDeg[rotor.rotor.id] ?? 0) : initialTiltDeg(rotor))),
     aero,
     drags: (prepared.compiled?.drags ?? []).filter((drag) => drag.bodyId === id),
     base: prepared.built.model.loads,
@@ -166,7 +172,7 @@ export function wrenchAt(vehicle: TrimVehicle, state: FlightState, values: reado
     angularVelocity: rotate(orientation, state.rates),
   };
   const { rpm, pivot } = controlSettings(vehicle, values);
-  const rotors = vehicle.rotors.map((rotor, i) => rotorOutput(rotor, body, rpm[i]));
+  const rotors = vehicle.rotors.map((rotor, i) => rotorOutput(rotor, body, rpm[i], vehicle.tiltDeg[i]));
   const aero = vehicle.aero.map((surface, i) => aeroOutput(surface, body, pivot[i] ?? 0));
   const base = vehicle.base({ time: 0, jointPosition: {}, jointVelocity: {}, bodies: { [vehicle.vehicleId]: body } });
   let force: Vec3 = add3(base.bodyForces[vehicle.vehicleId] ?? [0, 0, 0], scale3(vehicle.gravity, vehicle.massKg));
