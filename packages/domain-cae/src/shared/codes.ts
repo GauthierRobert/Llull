@@ -15,7 +15,7 @@ const REMEDIATION: Readonly<Record<string, string>> = {
   FEA_UNITS_MISMATCH: 'drop unitSystem (it follows the document unit) or fix the quantity unit',
   FEA_FACTOR_INVALID: 'every factor must be >= 1 and every extra factor needs a non-empty justification',
   FEA_PART_NOT_IN_ANALYSIS: 'add the entity first with set_part_idealization',
-  FEA_PART_INVALID: 'pass the id of an existing 3D solid with idealization solid, shell or plane_stress',
+  FEA_PART_INVALID: 'pass the id of an existing 3D solid with idealization solid, shell, plane_stress or plane_strain',
   FEA_KERNEL_OCC_REQUIRED: 'start the host with the exact OCC kernel (--kernel occt-native); boxes and sheet-metal parts need none',
   FEA_MIDSURFACE_NOT_THIN: 'raise maxThickness to the wall thickness, or keep the solid idealization',
   FEA_MIDSURFACE_NOT_A_PLATE: 'a shell needs one thin side: keep the solid idealization for bars and blocks',

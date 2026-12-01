@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { execute } from '@core/commands/registry';
 import { interactionIntegral, isIntegralFailure } from '@cae/fracture/interactionIntegral';
+import type { PlaneThermal } from '@cae/fracture/thermalExpansion';
 import { planeBlockOf, type PlaneElementType } from '@cae/fracture/planeElements';
 import { effectiveModulus, type Material2D } from '@cae/fracture/williams';
 import { code, data } from './support';
@@ -10,6 +11,7 @@ import { seamedGrid, williamsDisplacement } from './ringFixtures';
 
 const tip = { x: 0, y: 0 };
 const K_REF = 50 * Math.sqrt(Math.PI * 0.001);
+const ALPHA = 12e-6;
 const strain: Material2D = { E: 210000, nu: 0.3, state: 'plane_strain' };
 function compute(options: FeKOptions, params: Record<string, unknown> = {}): ReturnType<typeof execute> {
   const fixture = feK({ state: 'plane_strain', ...options });
@@ -113,14 +115,31 @@ describe('plane-strain thermal eigenstrain (1 + nu) alpha dT', () => {
     expect(result.summary).toContain('plane strain');
   });
 
-  it('the nu alpha dT part is essential: the plane-stress eigenstrain on the plane-strain field leaves K far from 0', () => {
-    const wrong = execute(
-      feK({ ...free, state: 'plane_strain', blockType: 'CPS8' }).doc,
-      'compute_k_from_fe',
-      { analysisId: feK({ ...free, state: 'plane_strain', blockType: 'CPS8' }).analysisId, tip },
-      feK({ ...free, state: 'plane_strain', blockType: 'CPS8' }).ctx,
-    );
-    expect(code(wrong) === undefined ? Math.abs(KI(wrong)) / K_REF : Number.POSITIVE_INFINITY).toBeGreaterThan(1e-2);
+  it('the nu alpha dT part is essential: the eigenstrain eps_th alone (outOfPlane nu = 0) on the plane-strain free-expansion field leaves K far from 0', () => {
+    const constant = { kelvin: [], alpha: [ALPHA] };
+    const [dT, shear] = [100, 0.3];
+    // exact free expansion of eps* = (1 + nu) alpha dT: u = (1 + nu) alpha dT (x, y)
+    const model = seamedGrid({
+      type: 'CPS8',
+      cells: 8,
+      half: 0.5,
+      displacement: (x, y) => [(1 + shear) * ALPHA * dT * x, (1 + shear) * ALPHA * dT * y],
+    });
+    const nodes = [...model.coords.keys()];
+    const thermalOf = (nu: number): PlaneThermal => ({
+      temperature: new Map(nodes.map((id) => [id, 293.15 + dT])),
+      referenceK: 293.15,
+      axisAngle: 0,
+      axes: [constant, constant],
+      outOfPlane: { series: constant, nu },
+    });
+    const kOf = (nu: number): number => {
+      const rings = interactionIntegral({ ...model, thermal: thermalOf(nu) }, { tip: [0, 0], angle: 0, material: strain }, 3);
+      if (isIntegralFailure(rings)) throw new Error(rings.message);
+      return Math.abs(rings[1]?.KI ?? 0);
+    };
+    expect(kOf(0.3) / K_REF).toBeLessThan(1e-4);
+    expect(kOf(0) / K_REF).toBeGreaterThan(1e-2);
   });
 
   it('keeps the mechanical K when the expansion is free', () => {

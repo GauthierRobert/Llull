@@ -9,6 +9,8 @@ import { thermalStrainOf } from '@cae/fracture/thermalStrain';
 import { symmetryRefusal } from '@cae/fracture/symmetry';
 import type { FeMeshArtifact } from '@core/model/analysis';
 
+const PLANE_STRESS = { state: 'plane_stress', nu: 0.3 } as const;
+
 const tip = { x: 0, y: 0 };
 const CONSTANT: AlphaSeries = { kelvin: [], alpha: [12e-6] };
 
@@ -89,8 +91,8 @@ describe('compute_k_from_fe with thermal strain (Shih, Moran, Nakamura 1986 doma
     if (analysis === undefined || setup === undefined) throw new Error('fixture');
     const mesh = { unitSystem: 'N-mm-t-s', nodes: [[1, 0, 0, 0]] } as unknown as FeMeshArtifact;
     const bad = { ...analysis, thermomech: { ...setup, referenceTemperature: { value: 1, unit: 'kg' } } };
-    expect(thermalStrainOf(fixture.doc, bad, mesh, 'steel', null)).toMatchObject({ code: 'FRC_THERMAL_IN_DOMAIN' });
-    expect(thermalStrainOf(fixture.doc, analysis, mesh, 'nobody', null)).toBeNull();
+    expect(thermalStrainOf(fixture.doc, bad, mesh, 'steel', null, PLANE_STRESS)).toMatchObject({ code: 'FRC_THERMAL_IN_DOMAIN' });
+    expect(thermalStrainOf(fixture.doc, analysis, mesh, 'nobody', null, PLANE_STRESS)).toBeNull();
   });
 
   it('refuses a field that cannot be resolved at the mesh nodes, naming the cause', () => {
@@ -107,7 +109,7 @@ describe('compute_k_from_fe with thermal strain (Shih, Moran, Nakamura 1986 doma
     };
     const mesh = { unitSystem: 'N-mm-t-s', nodes: [[1, 0, 0, 0]] } as unknown as FeMeshArtifact;
     const doc = { ...fixture.doc, analysis: { ...fixture.doc.analysis, cases: { [fixture.analysisId]: broken } } } as typeof fixture.doc;
-    const result = thermalStrainOf(doc, broken, mesh, 'steel', null);
+    const result = thermalStrainOf(doc, broken, mesh, 'steel', null, PLANE_STRESS);
     expect(result).toMatchObject({ code: 'FRC_THERMAL_IN_DOMAIN' });
     expect(JSON.stringify(result)).toContain('cannot be evaluated');
   });

@@ -143,7 +143,7 @@ export function thermalStrainOf(
   mesh: FeMeshArtifact,
   group: string,
   artifacts: FeArtifactPort | null,
-  plane: { readonly state: PlaneState; readonly nu: number } = { state: 'plane_stress', nu: 0 },
+  plane: { readonly state: PlaneState; readonly nu: number },
 ): ThermalStrain | Refusal | null {
   const setup = analysis.thermomech;
   if (setup === undefined || !hasCte(doc, group)) return null;

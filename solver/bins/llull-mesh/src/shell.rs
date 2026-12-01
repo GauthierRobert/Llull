@@ -1,9 +1,9 @@
-//! 2D parts (FEA-REST part 3, 05 M6): shell / plane-stress parts meshed on their midsurface.
+//! 2D parts (FEA-REST part 3, 05 M6): shell / plane-stress / plane-strain parts meshed on their midsurface.
 //!
 //! Every mid face becomes a planar OCCT face; all faces are fragmented together so touching faces share their edges (conformal), then
 //! Netgen meshes the faces only: triangles (S3 / S6, CPS3 / CPS6, CPE3 / CPE6 for a plane-strain part) or, with controls.elementFamily "shell_quad", quadrilaterals: a
 //! quad-dominant mesh whose every element is then split into quads (a quad into 4, a triangle into 3), so the mesh is all quads
-//! (S4 / S8, CPS4 / CPS8). Second order adds straight mid-edge nodes (6-node triangles, 8-node quads). Elements are oriented so their
+//! (S4 / S8, CPS4 / CPS8, CPE4 / CPE8). Second order adds straight mid-edge nodes (6-node triangles, 8-node quads). Elements are oriented so their
 //! corner normal follows the face "normal" (the top of the wall).
 //! A facesNear point resolves to the nearest mid face, or to the nearest boundary edge when that edge is as near (a point on a side
 //! wall targets the shell edge there); faces get a pressure side label (1 = +normal side, 2 = below).

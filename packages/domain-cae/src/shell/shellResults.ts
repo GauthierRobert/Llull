@@ -16,7 +16,7 @@ import { SHELL_OFFSET } from './meshGeometry';
 
 type Steps = FeResultsArtifact['steps'];
 
-/** Element types of 2D parts (shells and plane stress). */
+/** Element types of 2D parts (shells, plane stress CPS*, plane strain CPE*). */
 export const PLANAR_TYPES: ReadonlySet<string> = new Set([
   'S3',
   'S4',

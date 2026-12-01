@@ -321,7 +321,7 @@ function settingsOf(study: TopologyStudy, extrusion: WorldAxis | undefined, radi
  * Builds the job of `study` from the document.
  * @failure an asset-backed solid of the domain or of a region that the document holds only as its display mesh -> MESH_ASSET_LOD_ONLY
  * @failure unknown analysis / invalid domain / grid above the cap / unmappable target / no supports or loads / unsupported load or constraint
- *   kind / mixed or missing material / min_volume without mma -> a coded refusal (TOP_*), never a throw
+ *   kind / mixed or missing material / min_volume without mma / a plane_strain design domain of a 2D study -> a coded refusal (TOP_*), never a throw
  */
 export function buildTopologyJob(doc: CadDocument, study: TopologyStudy): TopologyJobResult {
   const domain = domainOf(doc, study);
@@ -335,6 +335,12 @@ export function buildTopologyJob(doc: CadDocument, study: TopologyStudy): Topolo
   const unitSystem = analysisCase.unitSystem;
   const lengthFactor = toMetres(doc, 1) / analysisLengthMetres(unitSystem);
   const idealization = analysisCase.parts[study.designDomain[0] ?? ''];
+  if (study.dimension === 2 && idealization?.kind === 'plane_strain')
+    return refuse(
+      'TOP_DOMAIN_INVALID',
+      'the 2D topology solver is plane stress: a plane_strain design domain is not supported',
+      study.designDomain,
+    );
   const thicknessDoc = idealization?.kind === 'plane_stress' ? idealization.thickness : grid.thickness;
   const thickness = study.dimension === 2 ? thicknessDoc * lengthFactor : 1;
   const voxelAnalysis = voxelOf(study) * lengthFactor;

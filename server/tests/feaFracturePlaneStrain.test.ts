@@ -2,7 +2,7 @@
  * ENG-5 plane strain through the real CalculiX 2.21 (no mesher): a single-edge-cracked strip in plane strain (CPE8, hand-built structured mesh with the crack
  * seamed by duplicate nodes on its two faces) goes through the real deck writer, `runFeaSolve` and `compute_k_from_fe`. Handbook: Tada, Paris & Irwin, uniform tension
  * of a long strip, K = beta sigma sqrt(pi a), beta(a/b = 0.5) = 2.8266 (Tada form) / 2.8291 (polynomial), 0.5 % (docs/physics/08-fracture-damage-tolerance/validation/
- * sources.md S2, k_solutions_table.csv); the plane-strain NAFEMS R0020 2.1 set-up (S4: b = 20 mm, a/b = 0.5, E 207 GPa, nu 0.3, 100 MPa) is the geometry,
+ * sources.md S2, k_solutions_table.csv); the plane-strain NAFEMS R0020 2.1 set-up (S4: b = 20 mm, a/b = 0.5, E 207 GPa, nu 0.3, 100 MPa as a statically equivalent end force with an equal nodal split, not a consistent traction: Saint-Venant at h/b = 2) is the geometry,
  * with the strip made long (h/b = 2) so the stress-controlled closed form applies. Skipped without ccx.
  */
 
@@ -14,6 +14,7 @@ import { defaultContext } from '@core/commands/context';
 import { execute } from '@core/commands/registry';
 import type { FeMeshArtifact } from '@core/model/analysis';
 import { createEmptyDocument, type CadDocument } from '@core/model/types';
+import { writeInp } from '@cae/decks/inpWriter';
 import { analysisInputHash } from '@cae/hash/inputHash';
 import { parseFrd } from '@cae/results/frdReader';
 import { meshSummary } from '@cae/results/summary';
@@ -200,6 +201,9 @@ async function solve(size: number): Promise<{ doc: CadDocument; analysisId: stri
       return { summary: result.summary, affected: result.affected, isError: result.rejected === true, data: result.data };
     },
   };
+  const deck = writeInp(doc, strip.analysisId, strip.mesh);
+  if ('code' in deck) throw new Error(deck.message);
+  expect(deck.text).toContain('TYPE=CPE8');
   const started = Date.now();
   const outcome = await runFeaSolve(strip.analysisId, {}, host, { store, hooks: caeHooks, ccx: createCcxRunner({ ...FEA_TOOL_ENV }) });
   expect(outcome.isError, outcome.summary).toBe(false);
