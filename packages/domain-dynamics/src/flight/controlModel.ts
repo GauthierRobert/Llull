@@ -64,6 +64,8 @@ export interface FlightSetpoint {
   readonly yawDeg: number;
   /** Pivot angle commanded to each named aero surface from t, deg (a surface not named keeps its previous command). */
   readonly pivotDeg?: Readonly<Record<string, number>>;
+  /** Tilt angle commanded to each named rotor with a tilt servo from t, deg (a rotor not named keeps its previous command). */
+  readonly tiltDeg?: Readonly<Record<string, number>>;
 }
 
 /** 1-cosine gust: air velocity (peak/2)(1 - cos(2π(t - startS)/durationS)) for startS <= t <= startS + durationS. */

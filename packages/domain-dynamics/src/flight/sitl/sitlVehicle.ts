@@ -1,6 +1,6 @@
 /**
  * The vehicle a SITL session flies: one free rigid body of the document with its rotors compiled (`prepareVehicle`), the motor mapping from
- * servo PWM to rotor speed, and the hover trim PWM. Document -> compiled data, no stepping (that is `sitlSession`).
+ * servo PWM to rotor speed, the tilt servo channels, and the hover trim PWM. Document -> compiled data, no stepping (that is `sitlSession`).
  */
 
 import type { GeometryKernel } from '@core/geometry/kernel';
@@ -100,6 +100,11 @@ export function compileSitlVehicle(
   const rotors = wanted.flatMap((id) => onBody.filter((rotor) => rotor.rotor.id === id));
   if (rotors.length === 0 || rotors.length !== wanted.length)
     return { error: `rotors ${wanted.join(', ')} are not all on body '${bodyId}'` };
+  const clash = rotors.find((rotor) => rotor.rotor.tilt?.channel !== undefined && rotor.rotor.tilt.channel <= rotors.length);
+  if (clash !== undefined)
+    return {
+      error: `the tilt channel of rotor '${clash.rotor.id}' is one of the ${rotors.length} motor outputs (1..${rotors.length}): set_rotor_tilt a channel above ${rotors.length}`,
+    };
   const inverse = inverseInertia(prepared.inertia);
   if (inverse === null) return { error: `body '${bodyId}' has a singular inertia tensor` };
   const controllers = Object.values(flightOf(doc).controllers ?? {});

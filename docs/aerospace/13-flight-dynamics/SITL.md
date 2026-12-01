@@ -91,7 +91,7 @@ Before the first controls the start timeout (`--start-s`) applies, after it the 
   `HIL_STATE_QUATERNION`: FRD -> NED attitude `w, x, y, z`, body rates, position, NED velocity cm/s, acceleration mG; no airspeed (copter).
 - Sensors are ideal. `--sensor-noise [--noise-seed N]` adds seeded Gaussian noise (accelerometer 0.02 m/s^2, gyro 0.002 rad/s, magnetometer 0.003 gauss, barometer 0.05 hPa; the truth message stays clean).
 - Motors: `controls[i]` of rotor `i` (`--rotors` order) in 0..1, linear in rpm (= PWM 1000..2000 of ArduPilot, same hover trim: output = (PWM - 1000) / 1000, printed at start). Outputs are 0 unless the message's
-  `mode` has the armed flag (128): PX4 itself sends zeros disarmed. Output channels other than the rotors (servos, -1..1) are ignored.
+  `mode` has the armed flag (128): PX4 itself sends zeros disarmed. Output channels other than the rotors are ignored, except the tilt servo channels ("Tilt servos" below).
 - MAVLink: `HEARTBEAT` (PX4 -> llull) is counted and ignored; other ids (e.g. `COMMAND_LONG` asking for `HIL_STATE_QUATERNION` at 200 Hz) are skipped by their length; llull sends no heartbeat or command ack (PX4 needs neither
   to run its lock-step; the truth message is sent every step regardless of the request).
 
@@ -103,6 +103,16 @@ Not run against a real PX4 (no PX4 binary in CI): the check below is the owner's
 Owner check against real PX4: 1. `llull sitl px4 --doc drone.llull.json` (add `--rotors` in PX4 motor order: for a quad X motor 1 front-right, 2 rear-left, 3 front-left, 4 rear-right). 2. Build PX4 SITL without a simulator
 (`make px4_sitl none_iris` or `simulator_mavlink start -c 4560` in the PX4 shell; PX4 retries until llull listens). 3. In the PX4 shell `commander takeoff` (or QGroundControl), expect `sensors` / `ekf2` to start (the sim clock moves), the
 EKF to converge, then a climb and a stable hover; check `listener vehicle_attitude` against the document's start pose and the motor order (a runaway on takeoff is a wrong order or spin direction).
+
+## Tilt servos (FLT-M6d)
+
+A rotor with a tilt servo (`set_rotor_tilt`, spec section 18) turns its thrust axis about the tilt axis by an angle `θ` in `[minDeg, maxDeg]`. In SITL the angle is commanded by the servo output `channel` (1-based; it must be above the motor outputs `1..N`,
+else `compileSitlVehicle` refuses it) and moves as `θ += clamp(e (1 - exp(-Δt / τ)), ±rate Δt)` with `e = cmd - θ` per physics substep (`timeConstantS`, `rateDegS`; either may be absent).
+
+- ArduPilot: `cmd = minDeg + clamp((pwm - 1000) / 1000, 0, 1) (maxDeg - minDeg)` from `pwm[channel - 1]` of the servo packet (1000 µs = `minDeg`, 1500 µs = mid, 2000 µs = `maxDeg`); a PWM below 500 µs (an unused channel reads 0) is no signal and holds the last command.
+- PX4: control `controls[channel - 1]` of `HIL_ACTUATOR_CONTROLS`, bipolar `-1..1` (default) or unipolar `0..1` (`controlRange`), mapped linearly onto `minDeg..maxDeg` (the same as PWM `1000 + 1000 (c + 1) / 2`); read whether or not the vehicle is armed, NaN = mid-range.
+- The first command after a start sets `θ` without slewing; until then (and with no `channel`) the servo holds `initialDeg`. A rotor with no `tilt`, or with a `tilt` at `initialDeg` 0 and no command, flies bit-identically to a fixed rotor (pinned in `tests/unit/flight/sitlTilt.test.ts`).
+- `sitl_bridge` reports `tilts[] { rotor, channel, minDeg, maxDeg, initialDeg }`. The hover PWM is computed with every rotor at `θ = 0`; the tilting nacelle's mass and inertia and the servo power are not modelled.
 
 ## Owner check against real ArduPilot (VIS-HUMAN style, not run in CI)
 

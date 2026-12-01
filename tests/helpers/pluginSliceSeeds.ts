@@ -1013,6 +1013,14 @@ export const SLICE_SEEDS: Readonly<Record<string, PluginSliceSeed>> = {
             wind: { turbulence: { sigmaMps: [1, 1, 0.5], seed: 5 } },
           },
         ],
+        [
+          'set_rotor_tilt',
+          { rotor: 'r-static', axis: [0, 1, 0], minDeg: -30, maxDeg: 100, initialDeg: 5, rateDegS: 90, timeConstantS: 0.05, channel: 6 },
+        ],
+        [
+          'define_flight_scenario',
+          { body: 'frame', durationS: 1, id: 'tilting', setpoints: [{ t: 0 }, { t: 0.5, tiltDeg: { 'r-static': 60 } }] },
+        ],
       ];
       return steps.reduce((doc, [name, params]) => execute(doc, name, params).document, quadDrone());
     },
