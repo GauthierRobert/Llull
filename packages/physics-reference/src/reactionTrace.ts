@@ -22,7 +22,7 @@ export interface ReactionTrace {
 export function createReactionTrace(env: Environment, wanted: boolean): ReactionTrace {
   const loopForce: Record<string, V3[]> = Object.fromEntries(env.loops.map((loop) => [loop.id, []]));
   const jointReaction: Record<string, { force: V3[]; moment: V3[] }> = Object.fromEntries(
-    env.tree.coordinates.map((c) => [c.jointId, { force: [], moment: [] }]),
+    env.tree.coordinates.filter((c) => !c.virtual).map((c) => [c.jointId, { force: [], moment: [] }]),
   );
   const peaks: Record<string, { force: StepPeak; moment: StepPeak | null }> = {};
   const stopPeaks: Record<string, { peakPenetration: number; peakForce: number }> = {};
@@ -41,9 +41,9 @@ export function createReactionTrace(env: Environment, wanted: boolean): Reaction
       if (!wanted) return null;
       const reactions = reactionsOf(env, q, qd, accelerations(env, t, q, qd, controls));
       env.loops.forEach((loop, i) => keep(loop.id, reactions.loops[i] ?? [0, 0, 0], null, t));
-      env.tree.coordinates.forEach((c, i) =>
-        keep(c.jointId, reactions.joints[i]?.force ?? [0, 0, 0], reactions.joints[i]?.moment ?? [0, 0, 0], t),
-      );
+      env.tree.coordinates.forEach((c, i) => {
+        if (!c.virtual) keep(c.jointId, reactions.joints[i]?.force ?? [0, 0, 0], reactions.joints[i]?.moment ?? [0, 0, 0], t);
+      });
       return reactions;
     },
     push(read) {

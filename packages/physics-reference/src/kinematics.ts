@@ -5,6 +5,7 @@
 
 import { elementAt } from '@lib/elementAt';
 import { type M3, type V3, IDENTITY3, ZERO3, add3, at, cross3, dot3, matMul, matVec, rotation, scale3, sub3, transpose3 } from './linalg';
+import { freeKinematics } from './freeBody';
 import type { Tree } from './tree';
 
 export interface BodyKin {
@@ -35,6 +36,15 @@ export function kinematics(tree: Tree, q: ArrayLike<number>, qd: ArrayLike<numbe
   for (const body of tree.bodies) {
     const parent = body.parent < 0 ? WORLD_KIN : elementAt(bodies, body.parent);
     const parentCom = body.parent < 0 ? ZERO3 : elementAt(tree.bodies, body.parent).com0;
+    if (body.chart !== undefined) {
+      const free = freeKinematics(body.chart, body.com0, body.coordinate, q, qd, qdd);
+      free.axes.forEach((axis, k) => {
+        axes[body.coordinate + k] = axis;
+        points[body.coordinate + k] = free.x;
+      });
+      bodies.push({ x: free.x, rotation: free.rotation, v: free.v, w: free.w, a: free.a, alpha: free.alpha });
+      continue;
+    }
     const Rp = parent.rotation;
     if (body.kind === 'fixed') {
       const r = matVec(Rp, sub3(body.com0, parentCom));
