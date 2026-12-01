@@ -299,7 +299,7 @@
 | `add_body_joint` | Connect a rigid body (child) to the ground or to another body (parent), for simulate_motion (physics joint with mass, forces and time; for a kinematic pose bet… |  |
 | `add_cylinder_pressure` | Gas pressure on a piston, for simulate_motion: force = (p - ambient) x bore area pushes the piston toward the crank, applied as the generalised force of the pr… |  |
 | `add_drive_relation` | Couple two kinematic joints (add_joint; poses only, no inertia): driven_value = driver_value * ratio + offset. |  |
-| `add_hydraulic_cylinder` | Add a double-acting hydraulic cylinder, driven one way per record (meter-in through one valve, the other chamber returning to tank), on a PRISMATIC joint, run … |  |
+| `add_hydraulic_cylinder` | Add a double-acting hydraulic cylinder, driven one way per record (circuit `meter_in` default: through one valve with the other chamber returning to tank; or `… |  |
 | `add_instance_array` | Place a Component (create_component) on a 3-D grid as one instance array: nx x ny x nz members at origin + i*step, each with the same rotation and scale, store… |  |
 | `add_joint` | Add a kinematic joint between two InstanceEntity frames to model a mechanism (poses only, no forces; for rigid-body physics with masses and forces use add_body… |  |
 | `add_keyframe` | Key one property of an entity or group at a time (seconds >= 0). |  |

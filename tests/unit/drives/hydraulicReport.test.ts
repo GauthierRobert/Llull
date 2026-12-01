@@ -32,6 +32,10 @@ const unsourced = (): HydraulicCylinder => {
 const runtime = (extra: Partial<HydraulicCylinder> = {}, base: HydraulicCylinder = cylinder(extra)): HydraulicRuntime => ({
   cylinder: base,
   base: 0,
+  leakM3sPerPa: 0,
+  outletAreaM2: 1.6e-3,
+  returnDeadVolumeM3: 1e-4,
+  relief: null,
   drivenAreaM2: 1.9e-3,
   capAreaM2: 1.9e-3,
   strokeM: 0.1,
@@ -73,6 +77,8 @@ describe('hydraulicReport', () => {
         extension: [0, 0.01, 0.02],
         cavitated: [0, 0, 0],
         void: [0, 0, 0],
+        leakageLossJ: [0, 0.5, 0.75],
+        reliefLossJ: [0, 0.25, 0.5],
       }),
       ledger: [
         [0, 5, 10],
@@ -85,9 +91,21 @@ describe('hydraulicReport', () => {
     expect(report.warnings).toEqual([]);
     expect(data?.peak.pressurePa).toBe(6e6);
     expect(data?.final.extensionM).toBe(0.02);
-    expect(data?.energy).toEqual({ supplyJ: 10, orificeLossJ: 2, compressionJ: 1, pistonWorkJ: 7 });
+    expect(data?.energy).toEqual({ supplyJ: 10, orificeLossJ: 2, compressionJ: 1, pistonWorkJ: 7, leakageLossJ: 0.75, reliefLossJ: 0.5 });
     expect(data?.series).toBeUndefined();
     expect(hydraulicReport([runtime()], layout, t, true).cylinders['hc']?.series?.outputPowerW).toEqual([0, 100, 400]);
+  });
+
+  it('a ledger without the aux trace gives no energy block (the loss split is unknown, not 0)', () => {
+    const t = {
+      ...trace({}, false),
+      ledger: [
+        [0, 5, 10],
+        [0, 1, 2],
+        [0, 1, 1],
+      ],
+    } as SimulationTrace;
+    expect(hydraulicReport([runtime()], layout, t, false).cylinders['hc']?.energy).toBeNull();
   });
 
   it('a trace without aux or ledger reads as zeros and no energy', () => {

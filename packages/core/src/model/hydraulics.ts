@@ -9,6 +9,14 @@ import type { ParameterSource } from './drives';
 /** Valve command: a stored profile of quantity 'opening' (spool opening 0..1 against time) or a constant opening. */
 export type HydraulicValve = { readonly profile: string } | { readonly opening: number };
 
+/** Relief valve on the driven chamber (to tank): closed below `crackingPressurePa`, above it a linear flow `flowLpmPerMPa (p - crackingPressurePa)`. */
+interface HydraulicRelief {
+  /** Gauge pressure at which the valve starts to pass oil, Pa (> 0). */
+  readonly crackingPressurePa: number;
+  /** Slope of the flow above the cracking pressure, L/min per MPa (> 0). */
+  readonly flowLpmPerMPa: number;
+}
+
 export interface HydraulicCylinder {
   readonly id: string;
   /** Prismatic dynamics joint the piston moves along. */
@@ -36,5 +44,22 @@ export interface HydraulicCylinder {
   readonly valve: HydraulicValve;
   /** Chamber pressure at t = 0, Pa gauge (absent = tank pressure, 0). */
   readonly initialPressurePa?: number;
+  /**
+   * Laminar leakage of the driven chamber to tank (piston seal to the chamber at tank pressure, or external), L/min per MPa of chamber gauge pressure:
+   * Q_leak = C_leak p (absent = 0, no leakage). The loss C_leak p² is booked in the ledger.
+   */
+  readonly leakageLpmPerMPa?: number;
+  /** Relief valve of the driven chamber to tank (absent = none: the pressure is limited by the supply and the load only). */
+  readonly reliefValve?: HydraulicRelief;
+  /**
+   * 'meter_in' (default): the valve is between the supply and the chamber the supply feeds, the other chamber is open to tank. 'meter_out': the supply is connected to the
+   * feeding chamber directly (it stays at `supplyPressurePa`) and the valve is on the return line of the OTHER chamber, which discharges to tank through it: its pressure is
+   * the state, rises with an overrunning load and holds it. `initialPressurePa`, leakage and the relief valve then belong to that outlet chamber.
+   * 'regenerative' (direction 'extend' only): the annulus is connected to the cap side, so both chambers share one pressure p and the valve feeds their sum: F = p (A_cap - A_annulus) = p A_rod,
+   * the extension speed is Q / A_rod. `returnDeadVolumeCm3` is then the annulus volume at full extension.
+   */
+  readonly circuit?: 'meter_in' | 'meter_out' | 'regenerative';
+  /** Volume of the chamber opposite the one the supply feeds (hose included) where it is smallest, cm³: required by 'meter_out' and 'regenerative' (no default), unused by 'meter_in'. */
+  readonly returnDeadVolumeCm3?: number;
   readonly source?: ParameterSource;
 }

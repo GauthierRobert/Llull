@@ -23,6 +23,10 @@ interface HydraulicSeries {
   /** Power drawn from the supply, W (negative = returned to it). */
   readonly supplyPowerW: number[];
   readonly orificeLossPowerW: number[];
+  /** Flow lost through the leakage path, m³/s (>= 0). */
+  readonly leakageFlowM3s: number[];
+  /** Flow through the relief valve, m³/s (>= 0). */
+  readonly reliefFlowM3s: number[];
   /** Force times rod speed, W. */
   readonly outputPowerW: number[];
 }
@@ -30,6 +34,8 @@ interface HydraulicSeries {
 export interface HydraulicRunData {
   readonly joint: string;
   readonly direction: 'extend' | 'retract';
+  /** Where the valve sits; for 'meter_out' the pressure, flow and void rows are those of the outlet chamber (the one discharging to tank through the valve); for 'regenerative' they are those of the joined cap + annulus chamber. */
+  readonly circuit: 'meter_in' | 'meter_out' | 'regenerative';
   readonly supplyPressurePa: number;
   readonly valve: string;
   /** Chamber natural frequency at the dead volume on the carried mass, Hz. */
@@ -48,12 +54,16 @@ export interface HydraulicRunData {
     readonly speedMS: number;
     readonly extensionM: number;
   };
-  /** J over the run: supply energy, orifice (throttling) loss, energy stored by compressing the oil, and what is left for the piston (supply - loss - compression). */
+  /** J over the run: supply energy, throttling loss (orifice + leakage), energy stored by compressing the oil, and what is left for the piston (supply - loss - compression). */
   readonly energy: {
     readonly supplyJ: number;
     readonly orificeLossJ: number;
     readonly compressionJ: number;
     readonly pistonWorkJ: number;
+    /** Part of `orificeLossJ` dissipated by the leakage C_leak p² (0 without leakage). */
+    readonly leakageLossJ: number;
+    /** Part of `orificeLossJ` dissipated by the relief valve (0 without one). */
+    readonly reliefLossJ: number;
   } | null;
   readonly cavitatedSteps: number;
   /** Largest void volume left by cavitation over the samples, m³. */
@@ -86,6 +96,8 @@ function seriesOf(run: HydraulicRuntime, trace: SimulationTrace): HydraulicSerie
     voidM3: slot(HYD_AUX.void),
     supplyPowerW: slot(HYD_AUX.supplyPower),
     orificeLossPowerW: slot(HYD_AUX.lossPower),
+    leakageFlowM3s: slot(HYD_AUX.leakFlow),
+    reliefFlowM3s: slot(HYD_AUX.reliefFlow),
     outputPowerW: force.map((value, i) => value * (speed[i] ?? 0)),
   };
 }
@@ -97,9 +109,17 @@ function energyOf(run: HydraulicRuntime, layout: ActuatorBlock['ledgerLayout'], 
     return recorded === undefined ? null : last(recorded);
   };
   const [supplyJ, orificeLossJ, compressionJ] = [total('hydraulic_input'), total('orifice_loss'), total('fluid_compression')];
-  return supplyJ === null || orificeLossJ === null || compressionJ === null
+  const [leakageLossJ, reliefLossJ] = [HYD_AUX.leakageLossJ, HYD_AUX.reliefLossJ].map((offset) => trace.aux?.[run.base + offset]);
+  return supplyJ === null || orificeLossJ === null || compressionJ === null || leakageLossJ === undefined || reliefLossJ === undefined
     ? null
-    : { supplyJ, orificeLossJ, compressionJ, pistonWorkJ: supplyJ - orificeLossJ - compressionJ };
+    : {
+        supplyJ,
+        orificeLossJ,
+        compressionJ,
+        pistonWorkJ: supplyJ - orificeLossJ - compressionJ,
+        leakageLossJ: last(leakageLossJ),
+        reliefLossJ: last(reliefLossJ),
+      };
 }
 
 function warningsOf(run: HydraulicRuntime, data: HydraulicRunData): string[] {
@@ -115,7 +135,7 @@ function warningsOf(run: HydraulicRuntime, data: HydraulicRunData): string[] {
     );
   if (data.peak.pressurePa > 1.01 * run.cylinder.supplyPressurePa)
     warnings.push(
-      `HYD_OVERPRESSURE: the chamber of '${id}' reached ${(data.peak.pressurePa / 1e6).toPrecision(4)} MPa, above the supply ${(run.cylinder.supplyPressurePa / 1e6).toPrecision(4)} MPa: an overrunning load drives oil back through the valve (no relief valve is modelled)`,
+      `HYD_OVERPRESSURE: the chamber of '${id}' reached ${(data.peak.pressurePa / 1e6).toPrecision(4)} MPa, above the supply ${(run.cylinder.supplyPressurePa / 1e6).toPrecision(4)} MPa: ${run.cylinder.circuit === 'meter_out' ? 'the outlet chamber is intensified by the area ratio and by an overrunning load' : 'an overrunning load drives oil back through the valve'}${run.relief === null ? ' (no relief valve is modelled: add reliefValve to limit it)' : ` (the relief valve cracks at ${(run.relief.crackingPa / 1e6).toPrecision(4)} MPa: raise its slope or lower the cracking pressure)`}`,
     );
   if (run.cylinder.source === undefined || run.cylinder.source.grade === 'C')
     warnings.push(
@@ -140,6 +160,7 @@ export function hydraulicReport(
     const data: HydraulicRunData = {
       joint: run.cylinder.joint,
       direction: run.cylinder.direction,
+      circuit: run.cylinder.circuit === undefined ? 'meter_in' : run.cylinder.circuit,
       supplyPressurePa: run.cylinder.supplyPressurePa,
       valve: 'profile' in run.cylinder.valve ? `profile ${run.cylinder.valve.profile}` : `opening ${run.cylinder.valve.opening}`,
       chamberNaturalFrequencyHz: run.omega / (2 * Math.PI),
