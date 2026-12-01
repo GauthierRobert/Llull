@@ -60,9 +60,17 @@ export interface HydraulicCylinder {
    * (the same law as external leakage, booked apart: do not count one leak in both); meter_out: the other chamber is the supply side, at `supplyPressurePa`. Not for 'regenerative' (one joined chamber). Absent = 0.
    */
   readonly pistonSealLeakageLpmPerMPa?: number;
-  /** Check valve at the supply (meter_in / regenerative only): no oil flows from the cylinder back to the supply (absent = an overrunning load drives oil back through the valve). */
+  /**
+   * meter_out only: the feeding chamber is a second pressure state (volume `deadVolumeCm3` + its travel, bulk modulus `bulkModulusPa`) fed from the supply through an orifice
+   * (`inletOrificeAreaMm2`, default `orificeAreaMm2`, fully open, same Cd and density) instead of being held at `supplyPressurePa`; the chambers are coupled through the piston and the seal.
+   * The feeding chamber starts at `supplyPressurePa`. Absent / false = the feeding chamber stays at the supply (the earlier result bit for bit). `supplyCheckValve` and `pumpFlowLimitLpm` act on that inlet and need it on meter_out.
+   */
+  readonly inletCompressibility?: boolean;
+  /** Flow area of the supply-to-feeding-chamber orifice when `inletCompressibility`, mm² (> 0; absent = `orificeAreaMm2`). */
+  readonly inletOrificeAreaMm2?: number;
+  /** Check valve at the supply (meter_in / regenerative, or meter_out with `inletCompressibility`): no oil flows from the cylinder back to the supply (absent = an overrunning load drives oil back through the valve). */
   readonly supplyCheckValve?: HydraulicSupplyCheck;
-  /** Pump flow limit, L/min (> 0; meter_in / regenerative only): a fixed-displacement pump with a relief at `supplyPressurePa`, so the flow into the cylinder is at most this (absent = unlimited supply). */
+  /** Pump flow limit, L/min (> 0; meter_in / regenerative, or meter_out with `inletCompressibility`): a fixed-displacement pump with a relief at `supplyPressurePa`, so the flow into the cylinder is at most this (absent = unlimited supply). */
   readonly pumpFlowLimitLpm?: number;
   /** Relief valve of the driven chamber to tank (absent = none: the pressure is limited by the supply and the load only). */
   readonly reliefValve?: HydraulicRelief;

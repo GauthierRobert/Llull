@@ -96,16 +96,23 @@ describe('the circuits that cannot carry them', () => {
   });
 
   it.each(['supplyCheckValve', 'pumpFlowLimitLpm'] as const)(
-    '%s on a meter_out circuit is refused with HYD_MODE_INVALID and named in a file; meter_in and regenerative take it',
+    '%s on a meter_out circuit is refused with HYD_MODE_INVALID without inletCompressibility, and named in a file; meter_in, regenerative and meter_out with it take it',
     (key) => {
       const doc = base();
       const result = execute(doc, 'add_hydraulic_cylinder', params({ circuit: 'meter_out', returnDeadVolumeCm3: 80, [key]: fields[key] }));
-      expect(result.summary).toMatch(/HYD_MODE_INVALID.*meter_in or regenerative/);
+      expect(result.summary).toMatch(/HYD_MODE_INVALID.*set inletCompressibility true/);
       expect(result.document).toBe(doc);
       expect(result.affected).toEqual([]);
       expect(problemsAfter({ circuit: 'meter_out', returnDeadVolumeCm3: 80 }, (c) => void (c[key] = fields[key]))).toMatch(
-        /need circuit 'meter_in' or 'regenerative'/,
+        /need inletCompressibility true/,
       );
+      expect(
+        execute(
+          doc,
+          'add_hydraulic_cylinder',
+          params({ circuit: 'meter_out', returnDeadVolumeCm3: 80, inletCompressibility: true, [key]: fields[key] }),
+        ).affected,
+      ).toEqual(['hc']);
       for (const circuit of ['meter_in', 'regenerative'])
         expect(execute(doc, 'add_hydraulic_cylinder', params({ circuit, returnDeadVolumeCm3: 80, [key]: fields[key] })).affected).toEqual([
           'hc',
