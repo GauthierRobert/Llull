@@ -6,7 +6,7 @@
  * Singularity-free by re-centring: after every accepted integrator step `recentreFreeBodies` folds the three angles into `chart.base`
  * (re-orthonormalised through a unit quaternion), zeroes them and sets their rates to the angular velocity in BODY axes, which is
  * MuJoCo's free-joint convention (world linear, body angular). Inside a step the angles are small, so the chart stays far from its singularity
- * (ry = ±90°), and Dormand-Prince error control acts on three independent angles: no unit-norm constraint to fight.
+ * (ry = ±90°; the position projection of loops, couplings or stuck friction may move them a little after the fold: refolded at once only with loops, else by the next step's fold), and Dormand-Prince error control acts on three independent angles: no unit-norm constraint to fight.
  */
 
 import { type M3, type V3, ZERO3, add3, at, cross3, matMul, matVec, quaternionOf, rotation, scale3, transpose3 } from './linalg';

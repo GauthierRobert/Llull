@@ -74,7 +74,7 @@ export const simulateMotion = defineCommand({
       .enum(['summary', 'series', 'poses', 'drives'])
       .optional()
       .describe(
-        '"summary" (default), "series", "poses" (series + body poses; with `driveSeries` true and datasheet motors also data.drives[id].series, .limits and, with energy, the per-sample ledger data.ledger.entries[].cumulativeJ), or "drives" (everything of "series" + per-sample series of every datasheet motor + the energy ledger).',
+        '"summary" (default), "series", "poses" (series + body poses; with `driveSeries` true and datasheet motors also data.drives[id].series, .limits and, with energy, the per-sample ledger data.ledger.entries[].cumulativeJ), or "drives" (everything of "series" + per-sample series of every datasheet motor + the energy ledger + data.freeBodies[id].track, the per-sample position and orientation of every free body, which check_motion_truth compares against the reference engine).',
       ),
     reactions: z
       .enum(['off', 'peaks', 'series'])
