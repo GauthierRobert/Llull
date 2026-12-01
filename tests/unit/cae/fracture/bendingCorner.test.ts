@@ -66,6 +66,13 @@ describe('Newman-Raju bending multiplier H (a/c > 1)', () => {
     expect(newmanRajuH(1.5, 0.3, 0.7)).toBeCloseTo(newmanRajuH(1.5, 0.3, Math.PI - 0.7), 12);
   });
 
+  it('a/c > 1 corner g1 uses (c/t)^2 = (c/a)^2 (a/t)^2 and a bare 0.08 (NR 1984): a/c = 2, a/t = 0.4, theta = 0 gives g1 = 1.096', () => {
+    const g2AtZero = 1;
+    const fTheta = 1;
+    const m = Math.sqrt(0.5) * (1.08 - 0.015) + 0.375 * 0.25 * 0.16 - 0.25 * 0.25 * 0.0256;
+    expect(newmanRajuCornerF(2, 0.4, 0, 0)).toBeCloseTo(m * 1.096 * g2AtZero * fTheta, 12);
+  });
+
   it('joins the a/c <= 1 branch at a/c = 1 (jump < 1e-8 at every angle and a/t)', () => {
     for (const aOverT of [0, 0.1, 0.3, 0.5, 0.8, 0.95])
       for (let degrees = 0; degrees <= 180; degrees += 15) {
@@ -110,8 +117,8 @@ describe('Newman-Raju corner crack (tension)', () => {
     const x = 0.4;
     const theta = Math.PI / 3;
     const m = Math.sqrt(cOverA) * (1.08 - 0.03 * cOverA) + 0.375 * cOverA ** 2 * x ** 2 - 0.25 * cOverA ** 2 * x ** 4;
-    const g1 = 1 + (0.08 * Math.sqrt(cOverA) + 0.4 * cOverA * x ** 2) * (1 - Math.sin(theta)) ** 3;
-    const g2 = 1 + (0.08 * Math.sqrt(cOverA) + 0.15 * cOverA * x ** 2) * (1 - Math.cos(theta)) ** 3;
+    const g1 = 1 + (0.08 + 0.4 * cOverA ** 2 * x ** 2) * (1 - Math.sin(theta)) ** 3;
+    const g2 = 1 + (0.08 + 0.15 * cOverA ** 2 * x ** 2) * (1 - Math.cos(theta)) ** 3;
     const f = (cOverA ** 2 * Math.sin(theta) ** 2 + Math.cos(theta) ** 2) ** 0.25;
     expect(newmanRajuCornerF(2, x, 0, theta)).toBeCloseTo(m * g1 * g2 * f, 12);
   });
@@ -126,7 +133,7 @@ describe('Newman-Raju corner crack (tension)', () => {
   });
 
   it('a/t -> 0 limit at the depth point (theta = 90 deg, a/c = 2): F = M1 g2 f_theta with g1 = 1, f_theta = sqrt(c/a)', () => {
-    const expected = Math.sqrt(0.5) * (1.08 - 0.015) * (1 + 0.08 * Math.sqrt(0.5)) * Math.sqrt(0.5);
+    const expected = Math.sqrt(0.5) * (1.08 - 0.015) * 1.08 * Math.sqrt(0.5);
     expect(newmanRajuCornerF(2, 0, 0, Math.PI / 2)).toBeCloseTo(expected, 12);
   });
 

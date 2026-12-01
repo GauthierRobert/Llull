@@ -160,10 +160,10 @@ export function newmanRajuCornerF(aOverC: number, aOverT: number, cOverW: number
   const m2 = long ? 0.375 * cOverA ** 2 : -0.44 + 1.06 / (0.3 + aOverC);
   const m3 = long ? -0.25 * cOverA ** 2 : -0.5 + 0.25 * aOverC + 14.8 * pow(1 - aOverC, 15);
   const g1 = long
-    ? 1 + (0.08 * Math.sqrt(cOverA) + 0.4 * cOverA * aOverT ** 2) * powInt(1 - Math.sin(theta), 3)
+    ? 1 + (0.08 + 0.4 * cOverA ** 2 * aOverT ** 2) * powInt(1 - Math.sin(theta), 3)
     : 1 + (0.08 + 0.4 * aOverT ** 2) * powInt(1 - Math.sin(theta), 3);
   const g2 = long
-    ? 1 + (0.08 * Math.sqrt(cOverA) + 0.15 * cOverA * aOverT ** 2) * powInt(1 - Math.cos(theta), 3)
+    ? 1 + (0.08 + 0.15 * cOverA ** 2 * aOverT ** 2) * powInt(1 - Math.cos(theta), 3)
     : 1 + (0.08 + 0.15 * aOverT ** 2) * powInt(1 - Math.cos(theta), 3);
   const fTheta = long
     ? pow(cOverA ** 2 * Math.sin(theta) ** 2 + Math.cos(theta) ** 2, 0.25)
