@@ -8,6 +8,7 @@
 use crate::filter::Filter;
 use crate::oc::Design;
 use crate::simp::TopError;
+use crate::unstructured::groups::DesignGroups;
 
 /// Density / sensitivity filtering over element fields.
 pub trait FieldFilter: Sync {
@@ -58,6 +59,10 @@ pub trait Discretization {
     /// Per load case the displacements of the last solve (the warm start of a resumed run).
     fn warm(&self) -> &[Vec<f64>];
     fn pcg_iterations(&self) -> usize;
+    /// Free elements that share one design variable (symmetry orbits, extrusion columns); `None` = one variable per free element.
+    fn groups(&self) -> Option<&DesignGroups> {
+        None
+    }
     /// Solver warnings of the run so far (`solver-fallback: …`).
     fn warnings(&self) -> Vec<String> {
         Vec::new()

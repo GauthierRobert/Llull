@@ -257,8 +257,10 @@ fn unsupported_requests_are_refused() {
     assert_eq!((code.as_str(), message.contains("exceed the mesh cap of 10")), ("TOP_MESH_TOO_LARGE", true));
     let (_, message) = refusal(|_, json, _| json["mesh"]["elementType"] = json!("C3D8"));
     assert!(message.contains("C3D4 and C3D10 only"), "{message}");
-    let (_, message) = refusal(|_, json, _| json["settings"]["extrusion"] = json!("z"));
-    assert!(message.contains("TOP_MANUFACTURING_UNSUPPORTED"), "{message}");
+    let (code, message) = refusal(|_, json, _| json["symmetry"] = json!(["XY"]));
+    assert_eq!((code.as_str(), message.contains("symmetry plane XY")), ("TOP_SYMMETRY_UNPAIRED", true), "{message}");
+    let (_, message) = refusal(|_, json, _| json["symmetry"] = json!(["AB"]));
+    assert!(message.contains("unknown variant"), "{message}");
     let (_, message) = refusal(|_, json, _| json["fixed"] = json!([100_000]));
     assert!(message.contains("fixed DOF 100000"), "{message}");
     let (_, message) = refusal(|_, json, _| json["loadCases"] = json!([]));

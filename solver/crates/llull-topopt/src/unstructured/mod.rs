@@ -11,6 +11,7 @@
 pub mod amg;
 pub mod filter;
 pub mod gravity;
+pub mod groups;
 pub mod job;
 pub mod ke;
 pub mod operator;
@@ -24,6 +25,7 @@ use crate::simp::{Objective, TopError};
 use amg::pattern::FinePattern;
 use amg::{Amg, AmgSettings};
 use filter::MeshFilter;
+use groups::{DesignGroups, Manufacturing};
 use operator::MeshOperator;
 use rayon::prelude::*;
 
@@ -213,8 +215,18 @@ pub struct MeshDiscretization<'a> {
     amg_disabled: bool,
     /// The AMG fine pattern, built on the first AMG analysis (`Err` = declined for this run).
     pattern: Option<Result<FinePattern, String>>,
+    groups: Option<DesignGroups>,
     warnings: Vec<String>,
     amg_setup_seconds: f64,
+}
+
+/// Centroid (mean of the four corner nodes) of every element.
+fn element_centroids(problem: &MeshProblem) -> Vec<[f64; 3]> {
+    problem
+        .connectivity
+        .par_chunks(problem.element_type.nodes())
+        .map(|conn| std::array::from_fn(|k| conn[..4].iter().map(|&n| problem.nodes[n as usize][k]).sum::<f64>() / 4.0))
+        .collect()
 }
 
 /// Solver warnings kept per run.
@@ -234,14 +246,9 @@ impl<'a> MeshDiscretization<'a> {
         max_iterations: usize,
     ) -> Result<MeshDiscretization<'a>, TopError> {
         problem.check()?;
-        let npe = problem.element_type.nodes();
         let dofs = 3 * problem.nodes.len();
         let operator = MeshOperator::new(problem.element_type, &problem.nodes, problem.connectivity.clone(), problem.nu, &problem.fixed)?;
-        let centroids: Vec<[f64; 3]> = problem
-            .connectivity
-            .par_chunks(npe)
-            .map(|conn| std::array::from_fn(|k| conn[..4].iter().map(|&n| problem.nodes[n as usize][k]).sum::<f64>() / 4.0))
-            .collect();
+        let centroids = element_centroids(problem);
         let member: Vec<bool> = problem.roles.iter().map(|r| r.in_domain()).collect();
         let weights: Vec<f64> = operator.volumes().iter().zip(&member).map(|(v, &m)| if m { *v } else { 0.0 }).collect();
         let wanted = filter::derived_cap(operator.volumes(), &member, radius);
@@ -282,9 +289,25 @@ impl<'a> MeshDiscretization<'a> {
             amg_settings: AmgSettings::default(),
             amg_disabled: false,
             pattern: None,
+            groups: None,
             warnings: Vec::new(),
             amg_setup_seconds: 0.0,
         })
+    }
+
+    /// Applies the manufacturing constraints (symmetry planes, extrusion axis): pairs the mirrored elements / bins the columns and makes
+    /// every orbit / column one design variable ([`groups`]). A mesh that is not mirror-symmetric, or a column that mixes keep-in and
+    /// keep-out elements, is refused with its code.
+    pub fn with_manufacturing(mut self, manufacturing: &Manufacturing) -> Result<Self, TopError> {
+        if !manufacturing.is_empty() {
+            self.groups = groups::build_groups(self.problem, &element_centroids(self.problem), manufacturing)?;
+        }
+        Ok(self)
+    }
+
+    /// Symmetry orbits / extrusion columns of at least two free elements, when any.
+    pub fn design_groups(&self) -> Option<&DesignGroups> {
+        self.groups.as_ref()
     }
 
     /// Selects the preconditioner of the PCG solves (default Jacobi).
@@ -434,6 +457,10 @@ impl Discretization for MeshDiscretization<'_> {
 
     fn pcg_iterations(&self) -> usize {
         self.pcg_iterations
+    }
+
+    fn groups(&self) -> Option<&DesignGroups> {
+        self.groups.as_ref()
     }
 
     fn warnings(&self) -> Vec<String> {

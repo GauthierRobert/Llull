@@ -58,6 +58,19 @@ pub(super) struct MeshJobFile {
     pub(super) dof_cap: Option<usize>,
     pub(super) density: Option<f64>,
     pub(super) preconditioner: Option<PreconditionerName>,
+    /// Mirror planes of the design (`XY`, `XZ`, `YZ`), through the centre of the design-domain bounding box.
+    #[serde(default)]
+    pub(super) symmetry: Vec<PlaneName>,
+}
+
+#[derive(Debug, Clone, Copy, Deserialize)]
+pub(super) enum PlaneName {
+    #[serde(rename = "XY")]
+    Xy,
+    #[serde(rename = "XZ")]
+    Xz,
+    #[serde(rename = "YZ")]
+    Yz,
 }
 
 #[derive(Debug, Clone, Copy, Deserialize)]

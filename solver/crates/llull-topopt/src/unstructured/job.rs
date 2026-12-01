@@ -36,15 +36,16 @@
 //! the resume set of the voxel job, and `result.json` (`discretization: "mesh"`, the voxel result keys, `mesh`, `filter` and
 //! `xPhysSha256`). Every output is byte-identical across runs and thread counts.
 
-use super::result::{FilterInfo, MeshInfo, MeshResultFile};
-use super::spec::{MeshJobFile, PreconditionerName};
+use super::groups::{Manufacturing, Plane};
+use super::result::{FilterInfo, ManufacturingInfo, MeshInfo, MeshResultFile};
+use super::spec::{MeshJobFile, PlaneName, PreconditionerName};
 use super::{
     ElementType, MeshDiscretization, MeshLoadCase, MeshProblem, PreconditionerKind, Role, DEFAULT_RADIUS_EDGES, TOP_MESH_DOF_CAP,
     TOP_MESH_MEMORY_BUDGET,
 };
 use crate::filter::FilterKind;
 use crate::job::{
-    f64_bytes, input, progress_event, read_bytes, read_f64s, state_of, write, ConstraintInfo, DeviceName, FileInfo, FilterName,
+    f64_bytes, input, progress_event, read_bytes, read_f64s, state_of, write, AxisName, ConstraintInfo, DeviceName, FileInfo, FilterName,
     HistoryEntry, MmaStateInfo, ObjectiveInfo, ObjectiveSpec, ProjectionInfo, SettingsSpec, SolverInfo, SolverName, StateFile,
     WarningEntry,
 };
@@ -264,7 +265,6 @@ fn settings_of(s: &SettingsSpec) -> Settings {
             crate::job::OptimizerName::Mma => Optimizer::Mma,
         },
         projection: s.projection.map(|p| Projection { beta: p.beta, eta: p.eta, beta_start: p.beta_start, beta_every: p.beta_every }),
-        extrusion: s.extrusion.map(|_| 0),
         deadline_s: s.deadline_s,
         start_iteration: s.start_iteration,
         ..Settings::default()
@@ -274,9 +274,6 @@ fn settings_of(s: &SettingsSpec) -> Settings {
 /// Runs a mesh job folder (`text` is its `job.json`): streams progress and warnings to `out`, writes the outputs and returns them.
 pub fn run(folder: &Path, text: &str, out: &mut impl Write) -> Result<Vec<Output>, TopError> {
     let job: MeshJobFile = serde_json::from_str(text).map_err(|error| input(format!("job.json: {error}")))?;
-    if job.settings.extrusion.is_some() {
-        return Err(input("extrusion is not supported on a mesh job (TOP_MANUFACTURING_UNSUPPORTED)"));
-    }
     if job.density.is_some_and(|d| !(d.is_finite() && d > 0.0)) {
         return Err(input("density must be finite and > 0"));
     }
@@ -308,8 +305,26 @@ pub fn run(folder: &Path, text: &str, out: &mut impl Write) -> Result<Vec<Output
         (Some(PreconditionerName::Jacobi), _) | (None, SolverName::Jacobi) => PreconditionerKind::Jacobi,
         (Some(PreconditionerName::Amg), _) | (None, SolverName::Multigrid) => PreconditionerKind::Amg,
     };
+    let manufacturing = Manufacturing {
+        planes: job
+            .symmetry
+            .iter()
+            .map(|plane| match plane {
+                PlaneName::Xy => Plane::Xy,
+                PlaneName::Xz => Plane::Xz,
+                PlaneName::Yz => Plane::Yz,
+            })
+            .collect(),
+        extrusion: job.settings.extrusion.map(|axis| match axis {
+            AxisName::X => 0,
+            AxisName::Y => 1,
+            AxisName::Z => 2,
+        }),
+    };
     let mut disc = MeshDiscretization::new(&problem, settings.radius, warm, settings.pcg_tolerance, settings.pcg_max_iterations)?
-        .with_preconditioner(preconditioner);
+        .with_preconditioner(preconditioner)
+        .with_manufacturing(&manufacturing)?;
+    let groups = disc.design_groups().map(|g| (g.count(), g.grouped_elements()));
     let clipped = disc.filter_clipped();
     let filter_cap = disc.filter_cap();
     let loaded_fixed: Vec<usize> = problem
@@ -473,6 +488,12 @@ pub fn run(folder: &Path, text: &str, out: &mut impl Write) -> Result<Vec<Output
             domain_volume: disc.volumes().iter().zip(&problem.roles).filter(|(_, r)| r.in_domain()).fold(0.0, |acc, (v, _)| acc + v),
         },
         filter: FilterInfo { kind: job.settings.filter.kind, radius: settings.radius, defaulted: !radius_given, clipped },
+        manufacturing: ManufacturingInfo {
+            symmetry: manufacturing.planes.iter().map(|p| p.name()).collect::<std::collections::BTreeSet<_>>().into_iter().collect(),
+            extrusion: job.settings.extrusion,
+            groups: groups.map_or(0, |(count, _)| count),
+            grouped_elements: groups.map_or(0, |(_, elements)| elements),
+        },
         settings: resolved,
         x: FileInfo { path: "x.f32", format: "f32le", length: n },
         x_phys: FileInfo { path: "xPhys.f32", format: "f32le", length: n },

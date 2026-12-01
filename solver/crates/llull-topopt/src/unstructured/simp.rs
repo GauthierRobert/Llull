@@ -7,6 +7,7 @@
 //! `maxIterations`, or at the wall-clock deadline (a checkpoint a resumed run continues bit for bit). No extrusion or displacement rows on a mesh. A load case
 //! with gravity adds `2 u_eᵀ f_e` to `dc_e` (the design-dependent body force of [`super::gravity`]).
 
+use super::groups::{DesignGroups, GroupedFilter};
 use crate::discretization::{Discretization, FieldFilter};
 use crate::filter::FilterKind;
 use crate::mma::{Bounds, Mma};
@@ -66,6 +67,10 @@ pub fn validate(settings: &Settings, e0: f64, nu: f64, volume_fraction: f64, obj
     Ok(())
 }
 
+fn seen<'a>(filter: &'a dyn FieldFilter, groups: &'a Option<DesignGroups>, weights: &'a [f64]) -> GroupedFilter<'a> {
+    GroupedFilter::new(filter, groups.as_ref(), weights)
+}
+
 fn product(a: &[f64], b: &[f64]) -> Vec<f64> {
     a.iter().zip(b).map(|(a, b)| a * b).collect()
 }
@@ -85,13 +90,19 @@ pub fn optimise<D: Discretization>(
     let total = sum(&weights);
     let target = volume_fraction * total;
     let emin = settings.emin_ratio * e0;
-    let free: Vec<usize> = (0..n).filter(|&e| design[e] == Design::Free).collect();
-    if free.is_empty() {
+    let free_elements: Vec<usize> = (0..n).filter(|&e| design[e] == Design::Free).collect();
+    if free_elements.is_empty() {
         return Err(TopError {
             code: "NATIVE_JOB_INPUT",
             message: "no design element: every element is fixed, keep-in or keep-out".to_string(),
         });
     }
+    // symmetry orbits / extrusion columns: one variable (its first member) drives every member
+    let groups: Option<DesignGroups> = disc.groups().cloned();
+    let free: Vec<usize> = match &groups {
+        Some(groups) => groups.representatives(&free_elements),
+        None => free_elements,
+    };
     let pin = |values: Vec<f64>| -> Vec<f64> {
         values.into_iter().zip(&design).map(|(v, d)| if let Design::Pinned(p) = d { *p } else { v }).collect()
     };
@@ -117,7 +128,14 @@ pub fn optimise<D: Discretization>(
         Some(values) => pin(values.iter().map(|v| v.clamp(0.0, 1.0)).collect()),
         None => pin(vec![volume_fraction; n]),
     };
-    let mut x_phys = if start.design.is_some() || settings.projection.is_some() { physical(disc.filter(), &x, beta) } else { x.clone() };
+    if let Some(groups) = &groups {
+        groups.consolidate(&mut x, &weights);
+    }
+    let mut x_phys = if start.design.is_some() || settings.projection.is_some() {
+        physical(&seen(disc.filter(), &groups, &weights), &x, beta)
+    } else {
+        x.clone()
+    };
     let rows = 1;
     let mut mma = match settings.optimizer {
         Optimizer::Oc => None,
@@ -150,12 +168,15 @@ pub fn optimise<D: Discretization>(
             objective_scale.get_or_insert(compliance);
             let before = x.clone();
             if collapse_backtrack(mma, &free, &mut x, compliance, accepted_compliance, max_compliance) {
+                if let Some(groups) = &groups {
+                    groups.broadcast(&mut x);
+                }
                 if run_backtracks == 0 {
                     first_backtrack = settings.start_iteration + iterations;
                 }
                 (backtracks, run_backtracks) = (backtracks + 1, run_backtracks + 1);
                 let change = max_abs(&x.iter().zip(&before).map(|(a, b)| a - b).collect::<Vec<f64>>());
-                x_phys = physical(disc.filter(), &x, beta);
+                x_phys = physical(&seen(disc.filter(), &groups, &weights), &x, beta);
                 let row = HistoryRow { it: iterations, compliance, volume: sum(&product(&weights, &x_phys)) / total, change };
                 progress(&row);
                 history.push(row);
@@ -179,7 +200,7 @@ pub fn optimise<D: Discretization>(
             })
             .collect();
         let mut dv: Vec<f64> = (0..n).map(|e| if design[e] == Design::Free { weights[e] } else { 0.0 }).collect();
-        let filter = disc.filter();
+        let filter = seen(disc.filter(), &groups, &weights);
         match settings.filter {
             FilterKind::Sensitivity => dc = filter.sensitivity(&x, &dc),
             FilterKind::Density => {
@@ -197,7 +218,11 @@ pub fn optimise<D: Discretization>(
                 (dc[e], dv[e]) = (0.0, 0.0);
             }
         }
-        let weighted_physical = |v: &[f64]| product(&weights, &physical(filter, v, beta));
+        if let Some(groups) = &groups {
+            groups.reduce_sum(&mut dc);
+            groups.reduce_sum(&mut dv);
+        }
+        let weighted_physical = |v: &[f64]| product(&weights, &physical(&filter, v, beta));
         let next_x = match &mut mma {
             None => oc::update(&x, &dc, &dv, &design, limits, &weighted_physical).x,
             Some(mma) => {
@@ -222,10 +247,13 @@ pub fn optimise<D: Discretization>(
                 for (k, &e) in free.iter().enumerate() {
                     next[e] = step[k];
                 }
+                if let Some(groups) = &groups {
+                    groups.broadcast(&mut next);
+                }
                 next
             }
         };
-        let next_phys = physical(filter, &next_x, beta);
+        let next_phys = physical(&filter, &next_x, beta);
         let change = max_abs(&next_x.iter().zip(&x).map(|(a, b)| a - b).collect::<Vec<f64>>());
         x = next_x;
         x_phys = next_phys;
@@ -244,7 +272,7 @@ pub fn optimise<D: Discretization>(
         {
             level += 1;
             beta = beta_of(level);
-            x_phys = physical(disc.filter(), &x, beta);
+            x_phys = physical(&seen(disc.filter(), &groups, &weights), &x, beta);
         }
         if iterations < settings.max_iterations && settings.deadline_s.is_some_and(|deadline| started.elapsed().as_secs_f64() >= deadline) {
             break Status::Checkpoint;

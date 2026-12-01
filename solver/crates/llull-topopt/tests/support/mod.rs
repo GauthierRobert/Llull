@@ -71,6 +71,31 @@ impl TetMesh {
         self.connectivity.len() / self.kind.nodes()
     }
 
+    /// The mesh plus its mirror image about the plane `coordinate = at` of axis `axis` (C3D4 only; the nodes on the plane are shared, the
+    /// mirrored tetrahedra are re-oriented). The result is mirror-symmetric about that plane when `at` is the max of the input mesh.
+    pub fn mirrored(&self, axis: usize, at: f64) -> TetMesh {
+        assert_eq!(self.kind, ElementType::C3D4);
+        let mut nodes = self.nodes.clone();
+        let mut image: Vec<u32> = Vec::with_capacity(self.nodes.len());
+        for (n, p) in self.nodes.iter().enumerate() {
+            if (p[axis] - at).abs() < 1e-12 {
+                image.push(n as u32);
+            } else {
+                let mut q = *p;
+                q[axis] = 2.0 * at - p[axis];
+                image.push(nodes.len() as u32);
+                nodes.push(q);
+            }
+        }
+        let mut connectivity = self.connectivity.clone();
+        for tet in self.connectivity.chunks(4) {
+            let mut mirror: Vec<u32> = tet.iter().map(|&n| image[n as usize]).collect();
+            mirror.swap(1, 2);
+            connectivity.extend(mirror);
+        }
+        TetMesh { nodes, connectivity, kind: ElementType::C3D4, cells: self.cells, size: self.size }
+    }
+
     pub fn node(&self, i: usize, j: usize, k: usize) -> usize {
         i + (self.cells[0] + 1) * (j + (self.cells[1] + 1) * k)
     }
@@ -195,6 +220,29 @@ pub fn sized_cantilever(cells: [usize; 3], size: [f64; 3], kind: ElementType, vo
             name: "tip".into(),
             weight: 1.0,
             forces: mesh.face_load(|p| (p[0] - length).abs() < 1e-9, [0.0, -1.0, 0.0]),
+            gravity: None,
+        }],
+        e0: 1.0,
+        nu: NU,
+        density: 0.0,
+        volume_fraction,
+        objective: Objective::MinCompliance,
+    }
+}
+
+/// A clamped (x = 0) C3D4 cantilever problem on any C3D4 mesh: `traction` over the free face (x = max), all elements design.
+pub fn clamped_problem(mesh: &TetMesh, traction: [f64; 3], volume_fraction: f64) -> MeshProblem {
+    let length = mesh.nodes.iter().fold(0.0_f64, |m, p| m.max(p[0]));
+    MeshProblem {
+        nodes: mesh.nodes.clone(),
+        connectivity: mesh.connectivity.clone(),
+        element_type: mesh.kind,
+        roles: vec![Role::Design; mesh.elements()],
+        fixed: mesh.fixed_where(|p| p[0] < 1e-9, [true; 3]),
+        load_cases: vec![MeshLoadCase {
+            name: "tip".into(),
+            weight: 1.0,
+            forces: mesh.face_load(|p| (p[0] - length).abs() < 1e-9, traction),
             gravity: None,
         }],
         e0: 1.0,
