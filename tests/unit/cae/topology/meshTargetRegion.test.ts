@@ -1,0 +1,90 @@
+/** Target regions on a mesh study (TOP-U U4): the elements with a face on the target face plus `depthLayers` layers sharing a corner node. */
+import { describe, expect, it } from 'vitest';
+import { meshDomainOf, isMeshRefusal, type MeshDomain } from '@cae/topology/meshDomain';
+import { meshRegionMasks } from '@cae/topology/meshRegions';
+import { meshModel } from './meshSupport';
+
+const model = meshModel({ cells: [6, 1, 1], size: [6, 2, 2] });
+const domain: MeshDomain = (() => {
+  const built = meshDomainOf(model.mesh, [model.entityId]);
+  if (isMeshRefusal(built)) throw new Error(built.message);
+  return built;
+})();
+
+const corners = (element: number): number[] => Array.from({ length: 4 }, (_, k) => domain.elements[4 * element + k] ?? 0);
+const x = (node: number): number => domain.nodes[3 * node] ?? 0;
+const ids = (mask: Uint8Array): number[] => [...mask].flatMap((flag, element) => (flag === 1 ? [element] : []));
+
+/** Independent reference: elements with three corners on the plane x = 0, then node-sharing layers. */
+function reference(depth: number): number[] {
+  let selected = new Set(
+    Array.from({ length: domain.count }, (_, e) => e).filter((e) => corners(e).filter((n) => x(n) === 0).length === 3),
+  );
+  for (let layer = 0; layer < depth; layer += 1) {
+    const nodes = new Set([...selected].flatMap(corners));
+    selected = new Set(
+      Array.from({ length: domain.count }, (_, e) => e).filter((e) => selected.has(e) || corners(e).some((n) => nodes.has(n))),
+    );
+  }
+  return [...selected].sort((a, b) => a - b);
+}
+
+const region = (
+  depth: number,
+  selector: Record<string, readonly (readonly [number, number, number])[]>,
+): Uint8Array | { error: string } => {
+  const out = meshRegionMasks(
+    model.doc,
+    domain,
+    1,
+    [{ kind: 'target', target: { entityId: model.entityId, ...selector }, depthVoxels: 1 }],
+    depth,
+  );
+  if ('error' in out) return { error: out.error };
+  return out.mask;
+};
+
+describe('target regions on a mesh study', () => {
+  it('selects the elements with a face on the target face and grows by element layers', () => {
+    const counts = [0, 1, 2].map((depth) => {
+      const mask = region(depth, { facesNear: [[0, 1, 1]] });
+      if ('error' in mask) throw new Error(mask.error);
+      expect(ids(mask)).toEqual(reference(depth));
+      return ids(mask).length;
+    });
+    expect(counts[0]).toBe(2);
+    expect(counts[1]).toBeGreaterThan(counts[0] ?? 0);
+    expect(counts[2]).toBeGreaterThan(counts[1] ?? 0);
+    // only the elements next to the x = 0 end: two cells deep at most
+    const deep = region(2, { facesNear: [[0, 1, 1]] });
+    expect('error' in deep ? [] : ids(deep).every((e) => corners(e).some((n) => x(n) <= 2))).toBe(true);
+  });
+
+  it('takes the far face and a point selector, and unions several selectors', () => {
+    const far = region(0, { facesNear: [[6, 1, 1]] });
+    expect('error' in far ? [] : ids(far).every((e) => corners(e).filter((n) => x(n) === 6).length === 3)).toBe(true);
+    const point = region(0, { pointsNear: [[0, 0, 0]] });
+    expect('error' in point ? 0 : ids(point).length).toBeGreaterThan(0);
+    const both = region(0, {
+      facesNear: [
+        [0, 1, 1],
+        [6, 1, 1],
+      ],
+    });
+    const first = region(0, { facesNear: [[0, 1, 1]] });
+    expect('error' in both || 'error' in first ? 0 : ids(both).length).toBeGreaterThan(ids(first as Uint8Array).length);
+  });
+
+  it('refuses an edge selector, a point far from the part and an unknown entity', () => {
+    expect((region(1, { edgesNear: [[0, 0, 0]] }) as { error: string }).error).toContain('edgesNear');
+    expect((region(1, { pointsNear: [[500, 500, 500]] }) as { error: string }).error).toContain('nearest node');
+    const unknown = meshRegionMasks(
+      model.doc,
+      domain,
+      1,
+      [{ kind: 'target', target: { entityId: 'nope', facesNear: [[0, 0, 0]] }, depthVoxels: 1 }],
+      1,
+    );
+    expect('error' in unknown && unknown.error).toContain('3D solid');
+  });
+});

@@ -27,7 +27,7 @@ export const discretizationSchema = z
       kind: z
         .literal('mesh')
         .describe(
-          "One design variable per element of the 05 tetrahedral mesh (C3D4 / C3D10) of the analysis: a curved boundary is the mesher's, loads and supports are the 05 sets. 3D only; gravity and inertial loads, symmetry / extrusion, displacement constraints and target regions are not available (use a voxel study for them).",
+          "One design variable per element of the 05 tetrahedral mesh (C3D4 / C3D10) of the analysis: a curved boundary is the mesher's, loads and supports are the 05 sets. 3D only; symmetry / extrusion and displacement constraints are not available (use a voxel study for them); gravity needs optimizer mma.",
         ),
       meshHash: z
         .string()
@@ -40,7 +40,9 @@ export const discretizationSchema = z
         .int()
         .min(1)
         .optional()
-        .describe('Element layers around a target region, at least 1. Default 1. Stored for future target regions: no effect yet.'),
+        .describe(
+          'Element layers added around the elements that have a face on a target region (keep-in / keep-out `target`), at least 1; a layer adds the elements that share a corner node. Default 1.',
+        ),
     }),
   ])
   .describe(
@@ -196,7 +198,7 @@ export function setMeshRegions(doc: CadDocument, study: MeshStudy, ctx: Executio
   if ('document' in resolved) return resolved;
   const { domain, lengthFactor } = resolved;
   const masks = (list: 'keepIn' | 'keepOut'): CommandResult | { readonly mask: Uint8Array } => {
-    const outcome = meshRegionMasks(doc, domain, lengthFactor, study[list]);
+    const outcome = meshRegionMasks(doc, domain, lengthFactor, study[list], study.discretization.depthLayers);
     if ('error' in outcome)
       return fail('TOP_REGION_OUTSIDE_DOMAIN', `${list}[${outcome.index}]: ${outcome.error}`, [study.id], [`${list}.${outcome.index}`]);
     const empty = outcome.counts.indexOf(0);

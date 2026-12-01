@@ -10,7 +10,7 @@ export function studyRules(doc: CadDocument, study: TopologyStudy): string[] {
   const rules: string[] = [];
   if (isMeshStudy(study))
     rules.push(
-      `discretization: one design variable per element of the 05 mesh ${study.discretization.meshHash.slice(0, 12)} (depthLayers ${study.discretization.depthLayers}, stored for target regions: no effect yet); ${settings.filter.kind} filter on element centroids, radius ${settings.filter.radius.value} ${doc.units}`,
+      `discretization: one design variable per element of the 05 mesh ${study.discretization.meshHash.slice(0, 12)} (depthLayers ${study.discretization.depthLayers}, element layers around a target region); ${settings.filter.kind} filter on element centroids, radius ${settings.filter.radius.value} ${doc.units}`,
     );
   if (manufacturing.symmetry.length > 0)
     rules.push(`symmetry: the density field is mirrored across the ${manufacturing.symmetry.join(', ')} plane(s)`);
