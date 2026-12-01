@@ -1,6 +1,6 @@
 /**
  * `llull sitl ardupilot [--doc FILE] [--scenario ID] [--body ID] [--rotors a,b,c,d] [--max-rpm N] [--port 9002] [--ground-z M | --no-ground]
- * [--ground-friction MU] [--rolling C] [--slope-deg D [--downhill-deg D | --downhill-bearing-deg B]] [--wind-ned N,E,D] [--quaternion] [--frames N] [--idle-s S] [--start-s S]`: run the flight model of a document as the physics side of ArduPilot's JSON SITL
+ * [--ground-friction MU] [--rolling C] [--slope-deg D [--downhill-deg D | --downhill-bearing-deg B]] [--wind-ned N,E,D] [--integrator local_rk4|engine] [--quaternion] [--frames N] [--idle-s S] [--start-s S]`: run the flight model of a document as the physics side of ArduPilot's JSON SITL
  * backend (13 FLT M6). Blocks until ArduPilot stops sending (or the frame / timeout limits).
  */
 import {
@@ -20,7 +20,9 @@ import {
   type SitlVehicleOptions,
 } from '@dynamics/index';
 import type { Vec3 } from '@core/model/vectors';
+import { getPhysicsEngine } from '@core/dynamics/physicsEngine';
 import { readDocumentFile } from '../documentFile';
+import { installPhysicsEngine } from '../physicsEngine';
 import { startPx4Bridge } from '../flight/px4Bridge';
 import { startSitlBridge } from '../flight/sitlBridge';
 import { booleanFlag, stringFlag, type ParsedArgv } from './argv';
@@ -58,8 +60,20 @@ function vectorFlag(args: ParsedArgv, name: string): Vec3 | undefined {
   return [x, y, z];
 }
 
+/** `--integrator engine`: the vehicle is a free body in a stepped session of the installed physics engine (MuJoCo); default `local_rk4`. */
+async function integratorOptions(args: ParsedArgv): Promise<SitlSessionOptions> {
+  const integrator = stringFlag(args, 'integrator');
+  if (integrator === undefined || integrator === 'local_rk4') return {};
+  if (integrator !== 'engine') throw new SitlUsageError(`--integrator needs local_rk4 or engine, got '${integrator}'.`);
+  await installPhysicsEngine();
+  const engine = getPhysicsEngine();
+  if (engine?.session === undefined)
+    throw new SitlUsageError('--integrator engine needs the physics engine (MuJoCo), which is not available here.');
+  return { integrator: 'engine', engine };
+}
+
 const USAGE =
-  'usage: llull sitl ardupilot|px4 --doc FILE [--scenario ID] [--body ID] [--rotors r1,r2,..] [--max-rpm N] [--port 9002] [--ground-z M | --no-ground] [--ground-friction MU] [--rolling C] [--slope-deg D] [--downhill-deg D | --downhill-bearing-deg B] [--wind-ned N,E,D] [--quaternion] [--frames N] [--idle-s S] [--start-s S] (px4 only: [--step-us 4000] [--home LAT,LON,ALT_M] [--sensor-noise [--noise-seed N]]; default port 4560, --frames counts lock-steps)';
+  'usage: llull sitl ardupilot|px4 --doc FILE [--scenario ID] [--body ID] [--rotors r1,r2,..] [--max-rpm N] [--port 9002] [--ground-z M | --no-ground] [--ground-friction MU] [--rolling C] [--slope-deg D] [--downhill-deg D | --downhill-bearing-deg B] [--wind-ned N,E,D] [--integrator local_rk4|engine] [--quaternion] [--frames N] [--idle-s S] [--start-s S] (px4 only: [--step-us 4000] [--home LAT,LON,ALT_M] [--sensor-noise [--noise-seed N]]; default port 4560, --frames counts lock-steps)';
 
 interface Compiled {
   readonly vehicle: SitlVehicle;
@@ -160,7 +174,8 @@ export async function sitlCli(args: ParsedArgv, docPath: string, io: SitlIo): Pr
   const px4 = autopilot === 'px4' ? px4Options(args) : null;
   const compiled = compile(args, docPath, io);
   if (compiled === null) return 1;
-  const { vehicle, ground } = compiled;
+  const { vehicle } = compiled;
+  const ground: SitlSessionOptions = { ...compiled.ground, ...(await integratorOptions(args)) };
   const limits = { port, idleTimeoutMs: (idleS ?? 5) * 1000, startTimeoutMs: (startS ?? 120) * 1000 };
   const fail = (error: unknown): null => {
     io.stderr(`llull: sitl: ${error instanceof Error ? error.message : String(error)}`);
@@ -179,6 +194,7 @@ export async function sitlCli(args: ParsedArgv, docPath: string, io: SitlIo): Pr
         `step ${px4.stepUs ?? DEFAULT_PX4_STEP_US} us, sensor noise ${px4.noise === undefined ? 'off' : `seed ${px4.noise.seed}`}; ${compiled.describe} (motor output = (PWM - 1000) / 1000)`,
     );
     const summary = await bridge.done;
+    session.dispose();
     io.stdout(`llull sitl px4: ${summary.steps} lock-steps, ${summary.connections} connections, ${stopLine(summary)}`);
     return 0;
   }
@@ -189,6 +205,7 @@ export async function sitlCli(args: ParsedArgv, docPath: string, io: SitlIo): Pr
     `llull sitl: body '${vehicle.bodyId}', ${rotorList(vehicle, 'servo outputs')}, listening on 127.0.0.1:${bridge.port}; ${compiled.describe}`,
   );
   const summary = await bridge.done;
+  session.dispose();
   io.stdout(`llull sitl: ${summary.frames} frames, ${summary.refused} refused packets, ${stopLine(summary)}`);
   return 0;
 }

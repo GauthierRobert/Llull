@@ -9,14 +9,24 @@ ArduPilot sends one servo packet per frame; llull advances the vehicle by one Ar
 | ------------------------------------------------------------ | ----------------------------------------------------------- |
 | Wire format (servo packet parse / encode, JSON reply)        | `packages/domain-dynamics/src/flight/sitl/ardupilotWire.ts` |
 | Frame conversions (world / body <-> NED / FRD, Euler angles) | `.../sitl/sitlFrames.ts`                                    |
-| Rigid-body RK4 stepper                                       | `.../sitl/rigidBody.ts`                                     |
+| Rigid-body RK4 stepper (`local_rk4`)                         | `.../sitl/rigidBody.ts`                                     |
+| Engine-session body + ground contact (`engine`)              | `.../sitl/sitlEngineBody.ts`                                |
 | Vehicle from the document, PWM -> rpm, hover PWM             | `.../sitl/sitlVehicle.ts`                                   |
 | Lock-step session (PWM in, JSON out)                         | `.../sitl/sitlSession.ts`                                   |
 | UDP loopback loop (the only socket)                          | `server/src/flight/sitlBridge.ts`                           |
 | CLI                                                          | `server/src/cli/sitl.ts` (`llull help sitl`)                |
 
-The session uses the flight laws of `run_flight` (`rotorOutput`, `bodyDragForce`) but its own small RK4 integrator: `PhysicsEngine.simulate`
-runs a whole trace and cannot be stepped one frame at a time (decision `docs/decisions/FLT-M6-sitl-lockstep.md`, which also plans the incremental engine port).
+The session uses the flight laws of `run_flight` (`rotorOutput`, `bodyDragForce`) and one of two integrators, chosen by `integrator` (CLI `--integrator local_rk4|engine`, default `local_rk4`):
+
+- `local_rk4` (default, unchanged output): the bridge's own RK4, four wrench evaluations per physics substep, Coulomb ground inside the step.
+- `engine`: the vehicle is a free body of a stepped `PhysicsEngine.session` (MuJoCo, RK4 at the substep). Per substep the flight wrench (rotors, drag, evaluated at the start state) and the ground contact
+  are held as per-step inputs (`SessionInputs.bodyForces / bodyMoments`). The ground is a one-step velocity-level contact expressed as a force (support removes the normal velocity and 20 % of any penetration per step,
+  Coulomb friction sticks or slides, a supported body is held level), not an engine plane: an impact can sink up to |v| h / 2 for one step before it is pushed out. The frame length must stay constant (the engine timestep is fixed
+  when the session is created: a packet that changes the frame rate is refused). Needs the installed MuJoCo engine; the reference engine refuses free bodies.
+  Measured against `local_rk4` on the reference quad over 1 s of 400 Hz frames: hover 4e-16 m / 6e-16 m/s, climb (+40 us) 0, roll (+-25 us differential for 0.25 s) 4.1e-3 m / 7.5e-3 m/s / 3e-13 rad
+  (the held-wrench integration error under a rotating thrust axis); free fall with no thrust is z = g t^2 / 2 to 1e-9 relative.
+
+The stepped session itself is the core port `PhysicsEngine.session(model, timestep)` (`advance(dt, inputs)`, `state()`, `dispose()`): the same loop as `simulate` run as a generator, so N steps with constant inputs are bit-identical to `simulate` (decision `docs/decisions/FLT-M6-sitl-lockstep.md`).
 
 ## Conventions (stated once, tested in `tests/unit/flight/sitlArdupilot.test.ts`)
 

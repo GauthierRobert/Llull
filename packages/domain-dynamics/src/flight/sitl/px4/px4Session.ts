@@ -60,6 +60,8 @@ export interface Px4Session {
   timeUsec(): number;
   /** Tilt servo angle of every rotor now, deg (0 for a fixed rotor), in rotor order. */
   tiltDeg(): readonly number[];
+  /** Free the engine session of the `engine` integrator (the host calls it when the link ends). */
+  dispose(): void;
 }
 
 export const DEFAULT_PX4_STEP_US = 4000;
@@ -155,5 +157,6 @@ export function createPx4Session(vehicle: SitlVehicle, options: Px4SessionOption
     },
     timeUsec: () => step * stepUs,
     tiltDeg: session.tiltDeg,
+    dispose: session.dispose,
   };
 }
