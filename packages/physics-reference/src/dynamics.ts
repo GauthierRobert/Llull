@@ -305,6 +305,8 @@ export interface Evaluation {
   readonly wrenches: BodyWrenches;
   readonly free: number[];
   readonly target: number[];
+  /** Per coordinate, the force of the loads, held actuators and servos (before damping and joint springs), N·m or N: what the engine's applied work is made of. */
+  readonly drive: number[];
   /** Contact modes and forces; null when the model has no end stops or friction. */
   readonly contact: ContactSolution | null;
 }
@@ -330,15 +332,8 @@ export function accelerations(env: Environment, t: number, q: ArrayLike<number>,
     const coordinate = elementAt(env.servoCoordinates, s);
     servoLoad[coordinate] = at(servoLoad, coordinate) + value;
   });
-  const applied = tree.coordinates.map((c, i) => {
-    return (
-      (loads.jointForces[c.jointId] ?? 0) +
-      at(controls.jointForce, i) +
-      at(servoLoad, i) -
-      c.damping * at(qd, i) -
-      c.stiffness * (at(q, i) - c.springReference)
-    );
-  });
+  const drive = tree.coordinates.map((c, i) => (loads.jointForces[c.jointId] ?? 0) + at(controls.jointForce, i) + at(servoLoad, i));
+  const applied = tree.coordinates.map((c, i) => at(drive, i) - c.damping * at(qd, i) - c.stiffness * (at(q, i) - c.springReference));
   const free = applied.map((value, i) => value - at(bias, i));
   const gamma = env.loops.length > 0 ? evaluateLoops(tree, env.loops, kin).cdd : [];
   // G q̈ = −γ for the loops (γ = Ġ q̇), 0 for the transmission couplings
@@ -355,13 +350,13 @@ export function accelerations(env: Environment, t: number, q: ArrayLike<number>,
       factorOf,
       controls.frictionLevels ?? env.frictions.map((axis) => axis.base),
     );
-    return { qdd: contact.qdd, kin, wrenches, free, target, contact };
+    return { qdd: contact.qdd, kin, wrenches, free, target, drive, contact };
   }
   const factor = factorOf();
   const qdd = factor.inverse(free);
-  if (target.length === 0) return { qdd, kin, wrenches, free, target, contact: null };
+  if (target.length === 0) return { qdd, kin, wrenches, free, target, drive, contact: null };
   const fix = factor.correction(target.map((value) => -value));
-  return { qdd: qdd.map((value, i) => value - at(fix, i)), kin, wrenches, free, target, contact: null };
+  return { qdd: qdd.map((value, i) => value - at(fix, i)), kin, wrenches, free, target, drive, contact: null };
 }
 
 /** Position residual of every loop equation at q. */

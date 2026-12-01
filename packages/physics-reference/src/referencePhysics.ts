@@ -6,6 +6,7 @@
  * force laws (`loads`, evaluated continuously), speed servos (with gain scheduling), actuator blocks (held over each physics step), rigid
  * transmission couplings (q_b = ratio · q_a as hard rows; with backlash two one-sided gap-edge rows; a lossy one also a friction level on its input from the transmitted force), end stops (unilateral rows, MuJoCo's direct soft-limit law, events located by
  * bisection), constant dry joint friction (stick / slip, events located by bisection), loop forces and tree-joint reactions with their peaks.
+ * With `options.energy` it also books the energy the plugin's ledger reads (applied and actuator work, friction / transmission / stop heat: `energyBooks.ts`).
  * Free 6-DOF root bodies (`freeBody.ts`): world linear + body angular velocity as MuJoCo, orientation chart re-centred after every accepted step.
  * Refused (ReferenceRefusal): a free body under another body, loops through a free body, load-dependent friction levels.
  */
@@ -22,6 +23,7 @@ import {
   transmissionLossLevel,
 } from '@core/dynamics/physicsEngine';
 import { compileLoops, constraintCount } from './constraints';
+import { createEnergyBooks } from './energyBooks';
 import { type ContactSolution, modeKey } from './contacts';
 import {
   type Controls,
@@ -165,6 +167,9 @@ function* runReference(
     env.bodyStateIndices.map((i) => [elementAt(tree.bodies, i).id, { linear: [], angular: [] }]),
   );
   const energy = { kinetic: [] as number[], potential: [] as number[] };
+  const books = options.energy === true ? createEnergyBooks(env) : null;
+  const booked = { applied: [] as number[], actuator: [] as number[], heat: (books?.layout ?? []).map(() => [] as number[]) };
+  let accumulators: number[] = new Array<number>(books?.size ?? 0).fill(0);
   const reactions = createReactionTrace(env, wantReactions);
   const hasContacts = env.stops.length > 0 || env.frictions.length > 0;
   const springTrace: Record<string, { length: number[]; velocity: number[]; force: number[] }> = Object.fromEntries(
@@ -221,6 +226,9 @@ function* runReference(
       potentialStart ??= potential;
       energy.kinetic.push(kinetic);
       energy.potential.push(potential - potentialStart);
+      booked.applied.push(at(accumulators, 0));
+      booked.actuator.push(at(accumulators, 1));
+      books?.heat(accumulators, q).forEach((joules, k) => booked.heat[k]?.push(joules));
       for (const state of springStates(env, kin)) {
         const series = springTrace[state.id];
         series?.length.push(state.length);
@@ -290,6 +298,7 @@ function* runReference(
     env.frictions.forEach((axis, i) => {
       const extra = axis.dynamicIndex < 0 ? 0 : (levels[axis.dynamicIndex] ?? 0);
       let lost = 0;
+      if (books !== null && axis.dynamicIndex >= 0) books.dynamicLevel[i] = Number.isFinite(extra) ? Math.max(0, extra) : 0;
       for (const k of axis.losses) {
         const loss = elementAt(env.losses, k);
         // the force the coupling puts on its input: −Σ λ · row[a] over its rigid row, or over the two edge rows of a backlash
@@ -297,7 +306,9 @@ function* runReference(
           loss.row >= 0
             ? loss.ratio * (contact?.lambda[loopRows + loss.row] ?? 0)
             : -loss.stops.reduce((sum, i) => sum + (contact?.stopForce[i] ?? 0) * at(elementAt(env.stops, i).row, loss.coordinate), 0);
-        lost += transmissionLossLevel(loss.efficiency, torque, at(qd, axis.coordinate), appliedAt(t0, state, axis.coordinate));
+        const level = transmissionLossLevel(loss.efficiency, torque, at(qd, axis.coordinate), appliedAt(t0, state, axis.coordinate));
+        if (books !== null) books.lossLevel[k] = Number.isFinite(level) ? level : 0;
+        lost += level;
       }
       frictionLevels[i] = axis.base + (Number.isFinite(extra) ? Math.max(0, extra) : 0) + (Number.isFinite(lost) ? lost : 0);
     });
@@ -333,7 +344,7 @@ function* runReference(
     const span = count * dt;
     setFrictionLevels(t0);
     const controls = controlsAt(t0);
-    const y = [...q, ...qd];
+    const y = [...q, ...qd, ...accumulators];
     const watch = perStepStops && stopsNow === undefined && count > 1;
     const pending: ContactSolution[] = [];
     let engaged = false;
@@ -347,8 +358,9 @@ function* runReference(
     trial = integrate(
       (t, state) => {
         const position = state.slice(0, n);
-        const velocity = state.slice(n);
-        return [...velocity, ...accelerations(env, t, position, velocity, controls(t)).qdd];
+        const velocity = state.slice(n, 2 * n);
+        const evaluation = accelerations(env, t, position, velocity, controls(t));
+        return [...velocity, ...evaluation.qdd, ...(books === null ? [] : books.power(evaluation, velocity, held.jointForce))];
       },
       y,
       t0,
@@ -357,12 +369,13 @@ function* runReference(
       {
         rtol: RTOL,
         atol: ATOL,
+        controlled: 2 * n,
         maxSubsteps: MAX_SUBSTEPS,
         budgets: [budget, { ...limits(count), events: 0, substeps: 0 }],
         ...(hasContacts
           ? {
               mode: (t: number, state: readonly number[]): string => {
-                const contact = accelerations(env, t, state.slice(0, n), state.slice(n), controls(t)).contact;
+                const contact = accelerations(env, t, state.slice(0, n), state.slice(n, 2 * n), controls(t)).contact;
                 return contact === null ? '' : modeKey(contact.mode);
               },
             }
@@ -371,7 +384,7 @@ function* runReference(
           recentreFreeBodies(tree, next);
           if (bilateralRows(env) === 0 && !hasContacts) return;
           const position = next.slice(0, n);
-          const velocity = next.slice(n);
+          const velocity = next.slice(n, 2 * n);
           if (env.loops.length > 0) maxResidual = Math.max(maxResidual, maxOf(loopResidual(env, position).map(Math.abs)));
           const stuck: number[] = [];
           if (hasContacts) {
@@ -410,6 +423,7 @@ function* runReference(
       q[i] = at(y, i);
       qd[i] = at(y, n + i);
     }
+    accumulators = y.slice(2 * n);
     model.servos.forEach((servo, j) => {
       const state = elementAt(servos, j);
       const coordinate = elementAt(env.servoCoordinates, j);
@@ -431,7 +445,14 @@ function* runReference(
   return {
     ...trace,
     ...(env.bodyStateIndices.length > 0 ? { bodyVelocity } : {}),
-    ...(options.energy === true ? { energy, ...((model.springs ?? []).length > 0 ? { springs: springTrace } : {}) } : {}),
+    ...(options.energy === true
+      ? {
+          energy: { ...energy, appliedWork: booked.applied },
+          ...(block === undefined ? {} : { actuatorWork: booked.actuator }),
+          ...(books?.layout == null ? {} : { heat: { layout: books.layout, joules: booked.heat } }),
+          ...((model.springs ?? []).length > 0 ? { springs: springTrace } : {}),
+        }
+      : {}),
     ...(block !== undefined ? { aux: auxTrace, ledger: ledgerTrace } : {}),
     ...(env.loops.length > 0 ? { loopResidual: maxResidual } : {}),
     ...(perStepStops ? { stopInertia: stopStats } : {}),
