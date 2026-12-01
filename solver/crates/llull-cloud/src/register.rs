@@ -237,6 +237,7 @@ pub fn icp(fixed: &KdTree, moving: &[Vec3], initial: &Mat4, method: IcpMethod, m
         IcpMethod::PointToPlane => pca_normals(fixed, 20, &mean(&(0..fixed.len()).map(|i| *fixed.point(i)).collect::<Vec<_>>())),
         IcpMethod::PointToPoint => Vec::new(),
     };
+    let centre = mean(&(0..fixed.len()).map(|i| *fixed.point(i)).collect::<Vec<_>>());
     let mut transform = *initial;
     let mut previous: Option<f64> = None;
     let mut converged = false;
@@ -278,7 +279,7 @@ pub fn icp(fixed: &KdTree, moving: &[Vec3], initial: &Mat4, method: IcpMethod, m
                 for &i in &kept {
                     let (p, j) = (moved[i], matches[i].0);
                     let (q, n) = (fixed.point(j), normals[j].0);
-                    let c = cross(&p, &n);
+                    let c = cross(&sub(&p, &centre), &n);
                     let row = [c[0], c[1], c[2], n[0], n[1], n[2]];
                     let e = dot(&sub(&p, q), &n);
                     for a in 0..6 {
@@ -289,7 +290,12 @@ pub fn icp(fixed: &KdTree, moving: &[Vec3], initial: &Mat4, method: IcpMethod, m
                     }
                 }
                 match linalg::solve(ata, atb) {
-                    Some(x) => rigid(&exp_rotation(&[x[0], x[1], x[2]]), &[x[3], x[4], x[5]]),
+                    Some(x) => {
+                        // the small-angle update is about the fixed cloud's centre (a lever arm of 1e5 m from the origin ruins the conditioning)
+                        let r = exp_rotation(&[x[0], x[1], x[2]]);
+                        let turned = linalg::apply(&rigid(&r, &[0.0; 3]), &centre);
+                        rigid(&r, &[x[3] + centre[0] - turned[0], x[4] + centre[1] - turned[1], x[5] + centre[2] - turned[2]])
+                    }
                     None => break,
                 }
             }

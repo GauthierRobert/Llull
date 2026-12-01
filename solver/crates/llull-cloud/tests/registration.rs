@@ -172,3 +172,25 @@ fn the_op_job_registers_targets_over_assets() {
     std::fs::write(folder.join("job.json"), bad.to_string()).unwrap();
     assert_eq!(llull_cloud::ops::run(&folder, &mut std::io::sink()).unwrap_err().code, "NATIVE_JOB_INPUT");
 }
+
+/// ICP far from the document origin: point-to-plane builds its normal equations from `p × n`, so a lever arm of 1e5 m squares into the conditioning.
+#[test]
+fn icp_is_as_exact_far_from_the_document_origin() {
+    let (source, target, truth) = icp_a();
+    let identity = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+    for offset in [[1e5, -1e5, 0.0], [4.6e6, 4.6e6, 0.0]] {
+        let shift = |points: &[[f64; 3]]| -> Vec<[f64; 3]> {
+            points.iter().map(|p| [p[0] + offset[0], p[1] + offset[1], p[2] + offset[2]]).collect()
+        };
+        let (to, back) = (linalg::rigid(&identity, &offset), linalg::rigid(&identity, &offset.map(|v| -v)));
+        let tree = KdTree::build(&shift(&target));
+        for method in [IcpMethod::PointToPoint, IcpMethod::PointToPlane] {
+            let result = icp(&tree, &shift(&source), &linalg::IDENTITY, method, 200, 0.9);
+            // the pose in the scene's own frame is `S⁻¹ F S`
+            let found = linalg::multiply(&back, &linalg::multiply(&result.transform, &to));
+            let rot = rotation_error_deg(&found, &truth);
+            let tr = linalg::distance(&translation(&found), &translation(&truth));
+            assert!(rot <= 0.05 && tr <= 0.0005, "{method:?} at {offset:?}: {rot} deg, {tr} m, {result:?}");
+        }
+    }
+}

@@ -234,3 +234,23 @@ fn a_pure_shift_along_two_identical_pillars_is_ambiguous() {
 fn a_pure_shift_along_two_identical_pillars_is_ambiguous_for_two_periods_and_three_seeds() {
     assert_shift_ambiguous(&[1.0, 1.2], 1..=3, 20000);
 }
+
+fn shifted(points: &[Vec3], offset: Vec3) -> Vec<Vec3> {
+    points.iter().map(|p| [p[0] + offset[0], p[1] + offset[1], p[2] + offset[2]]).collect()
+}
+
+/// The same asymmetric scene far from the document origin (§13.15 / §13.16): the pose is `S T S⁻¹` (found as `S⁻¹ F S = T`), unambiguous as near the origin.
+#[test]
+fn the_pose_is_found_far_from_the_document_origin() {
+    let identity = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+    for offset in [[0.0, 0.0, 0.0], [1e5, -1e5, 0.0], [4.6e6, 4.6e6, 0.0]] {
+        let (fixed, moving) = (shifted(&scene(1), offset), shifted(&moving_room(0.0), offset));
+        let (to, back) = (rigid(&identity, &offset), rigid(&identity, &offset.map(|v| -v)));
+        let result = register_global(&fixed, &moving, &GlobalSettings { voxel: None, iterations: 5000, seed: 7 }).unwrap();
+        let (rotation, translation) = errors(&linalg::multiply(&back, &linalg::multiply(&result.transform, &to)), &truth());
+        assert!(
+            rotation < 2.0 && translation < 0.15 && !result.ambiguous,
+            "offset {offset:?}: {rotation} deg, {translation} m, {result:?}"
+        );
+    }
+}

@@ -548,6 +548,38 @@ describe('global registration on llull-compute (FR-SCN-24)', () => {
     },
   );
 
+  native(
+    'registers the same partial room 1e5 m from the document origin (global rotates about the fixed cloud, not the origin)',
+    async () => {
+      const offset = [1e5, -1e5, 0];
+      const rooms = await attachRooms(
+        roomCsv(11, (p) => p.map((v, i) => v + offset[i]!)),
+        roomCsv(22, (p) => inverse(p).map((v, i) => v + offset[i]!), partial),
+      );
+      const result = execute(
+        rooms.doc,
+        'compute_registration',
+        { fixed: rooms.fixed, moving: rooms.moving, method: 'global', seed: 1 },
+        ctx,
+      );
+      expect(result.rejected, result.summary).toBeUndefined();
+      const found = (result.data as { record: { transform: number[] } }).record.transform;
+      // x' = R (y' - o) + t + o, measured in the room's own frame: a fraction of a degree is metres at the origin
+      const room = (p: number[]): number[] =>
+        [0, 1, 2].map(
+          (r) => [0, 1, 2].reduce((sum, c) => sum + (found[r * 4 + c] ?? 0) * (p[c]! + offset[c]!), found[r * 4 + 3] ?? 0) - offset[r]!,
+        );
+      for (const p of [
+        [1, 1, 1],
+        [4, 2, 0.5],
+      ]) {
+        const moving = inverse(p);
+        const got = room(moving);
+        for (const axis of [0, 1, 2]) expect(Math.abs(got[axis]! - p[axis]!)).toBeLessThanOrEqual(0.2);
+      }
+    },
+  );
+
   native('refuses global+icp on a room next to its own 180 degree copy as SCN_REG_GLOBAL_AMBIGUOUS, document unchanged', async () => {
     const twin = roomCsv(33, (p) => [12 - p[0]!, -1 - p[1]!, p[2]!])
       .split('\n')

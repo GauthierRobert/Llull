@@ -68,6 +68,7 @@ pub struct Rival {
     /// Overlap of the distinctive moving points at the rival alignment (compare with the chosen one's, same measure).
     pub overlap: f64,
     pub rotation_deg: f64,
+    /// How far the moving cloud's centroid lands from where the chosen alignment puts it (frame independent, unlike the translation of a turn about the origin).
     pub translation_m: f64,
 }
 
@@ -342,8 +343,35 @@ pub fn register_global(fixed: &[Vec3], moving: &[Vec3], settings: &GlobalSetting
     if settings.iterations == 0 || settings.iterations > MAX_ITERATIONS {
         return Err(CloudError::input(format!("params.iterations must be 1 to {MAX_ITERATIONS}")));
     }
-    let (voxel, fixed_cells, moving_cells) = downsample_both(fixed, moving, settings.voxel)?;
-    let (fixed_features, moving_features) = (features(&fixed_cells, voxel), features(&moving_cells, voxel));
+    let centre = box_centre(fixed);
+    let shift = |points: &[Vec3]| -> Vec<Vec3> { points.iter().map(|p| [p[0] - centre[0], p[1] - centre[1], p[2] - centre[2]]).collect() };
+    let (voxel, fixed_cells, moving_cells) = downsample_both(&shift(fixed), &shift(moving), settings.voxel)?;
+    let mut result = register_cells(&fixed_cells, &moving_cells, voxel, settings)?;
+    result.transform = unshift(&result.transform, &centre);
+    Ok(result)
+}
+
+/// Centre of the bounding box of `points` (the origin of an empty cloud).
+fn box_centre(points: &[Vec3]) -> Vec3 {
+    if points.is_empty() {
+        return [0.0; 3];
+    }
+    [0, 1, 2].map(|k| {
+        let (low, high) = points.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), p| (l.min(p[k]), h.max(p[k])));
+        (low + high) / 2.0
+    })
+}
+
+/// `T` found between clouds shifted by `-centre`, back in the document frame: `U T S`. The rotation is solved about the origin: far from it a
+/// fraction of a degree reads as metres of translation, so the solve runs about the fixed cloud's centre.
+fn unshift(transform: &Mat4, centre: &Vec3) -> Mat4 {
+    let shift = |t: Vec3| linalg::rigid(&[[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]], &t);
+    multiply(&shift(*centre), &multiply(transform, &shift(centre.map(|v| -v))))
+}
+
+/// The registration of the voxel cells (already centred on the fixed cloud: the voxel grid is laid on the shifted points, so the cells do not depend on the offset).
+fn register_cells(fixed_cells: &[Vec3], moving_cells: &[Vec3], voxel: f64, settings: &GlobalSettings) -> CloudResult<GlobalResult> {
+    let (fixed_features, moving_features) = (features(fixed_cells, voxel), features(moving_cells, voxel));
     let matches = correspondences(&moving_features, &fixed_features);
     let no_match = |detail: String| {
         CloudError::new(
@@ -376,10 +404,12 @@ pub fn register_global(fixed: &[Vec3], moving: &[Vec3], settings: &GlobalSetting
     let rivals = find_rivals(chosen, &scored, (&moving_features, &fixed_features), &fixed_tree, band, settings);
     let strongest_alternative = rivals.iter().max_by(|a, b| a.core.total_cmp(&b.core)).and_then(|r| {
         let relative = multiply(&invert_affine(&chosen.transform)?, &r.transform);
+        let points = &moving_features.points;
+        let mean = points.iter().fold([0.0; 3], |m, p| [m[0] + p[0], m[1] + p[1], m[2] + p[2]]).map(|v| v / points.len().max(1) as f64);
         Some(Rival {
             overlap: r.core,
             rotation_deg: rotation_angle_deg(&relative),
-            translation_m: norm(&[relative[3], relative[7], relative[11]]),
+            translation_m: distance(&linalg::apply(&chosen.transform, &mean), &linalg::apply(&r.transform, &mean)),
         })
     });
     Ok(GlobalResult {
