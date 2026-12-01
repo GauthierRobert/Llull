@@ -44,6 +44,9 @@ function freeBody(z: number, v: readonly [number, number, number], ground: Simul
     ...(ground === null ? {} : { ground }),
   };
 }
+/** The MJCF of `freeBody(0, [0, 0, 0], null)`, as before the plane. */
+const NO_GROUND_MJCF =
+  '<mujoco model="llull"><compiler angle="radian" inertiafromgeom="false" balanceinertia="true"/><option timestep="0.001" integrator="RK4" gravity="0 0 -9.81"><flag energy="enable"/></option><worldbody><body name="b" pos="0 0 0"><inertial pos="0 0 0" mass="2" fullinertia="0.1 0.1 0.1 0 0 0"/><freejoint/></body></worldbody></mujoco>';
 const flat = (friction: number): SimulationGround => ({ point: [0, 0, 0], normal: [0, 0, 1], friction, timeConstantS: 4 * H });
 
 /** The body's centre of mass and velocity after `steps` steps of H. */
@@ -65,19 +68,24 @@ describe('ground plane in the physics port (MuJoCo)', () => {
   it('a slide decelerates at mu g: v(t) = v0 - mu g t and the stop distance is v0^2 / (2 mu g)', () => {
     const mu = 0.5;
     const mid = run(freeBody(0, [5, 0, 0]), 500);
-    // measured 3.8808 against the closed form 5 - 0.5 g 0.5 = 2.5475 at t = 0.5 s: the first 20 ms are the contact's reference approach
+    // the friction rows' reference is slow (0.1 s): at t = 0.5 s the slide is still at the exponential tail, measured within bound of the closed form 5 - mu g t = 2.5475 m/s
     expect(Math.abs(mid.velocity[0] - (5 - mu * G * 0.5))).toBeLessThan(0.02 * 5);
     const stopped = run(freeBody(0, [5, 0, 0]), 1500);
-    expect(Math.abs(stopped.position[0] - 25 / (2 * mu * G)) / (25 / (2 * mu * G))).toBeLessThan(2e-3);
-    expect(Math.abs(stopped.velocity[0])).toBeLessThan(1e-6);
-    // a sliding body hops by under half a millimetre per m/s (measured 0.34 mm at 1 m/s) (the convex contact's normal boost), never sinks
-    expect(run(freeBody(0, [1, 0, 0]), 100).peakHeight).toBeLessThan(5e-4);
+    expect(Math.abs(stopped.position[0] - 25 / (2 * mu * G)) / (25 / (2 * mu * G))).toBeLessThan(5e-3);
+    expect(Math.abs(stopped.velocity[0])).toBeLessThan(1e-4);
+    // a sliding body hops (the convex contact's normal boost), NOT linearly in the speed; bounds on the measured peaks 1.7 / 12 / 28 um at 1 / 3 / 5 m/s (friction time constant 0.1 s; 0.34 / 3.2 / 8.8 mm with the normal's 4 ms)
+    for (const [speed, bound] of [
+      [1, 5e-6],
+      [3, 2e-5],
+      [5, 5e-5],
+    ] as const)
+      expect(run(freeBody(0, [speed, 0, 0]), 500).peakHeight).toBeLessThan(bound);
   });
 
   it('the friction limit is the same in every tangential direction (elliptic cone): a 45 degree slide stops at the same distance', () => {
     const s = Math.SQRT1_2;
     const stopped = run(freeBody(0, [5 * s, 5 * s, 0]), 1500);
-    expect(Math.abs(Math.hypot(stopped.position[0], stopped.position[1]) - 25 / (2 * 0.5 * G)) / 2.55).toBeLessThan(2e-3);
+    expect(Math.abs(Math.hypot(stopped.position[0], stopped.position[1]) - 25 / (2 * 0.5 * G)) / 2.55).toBeLessThan(5e-3);
     expect(Math.abs(stopped.position[0] - stopped.position[1])).toBeLessThan(1e-9);
   });
 
@@ -102,7 +110,10 @@ describe('ground plane in the physics port (MuJoCo)', () => {
       return { ...flat(mu), normal: [Math.sin(t), 0, Math.cos(t)] };
     };
     const held = run(freeBody(0, [0, 0, 0], slope(20, 0.5)), 2000);
-    expect(Math.hypot(held.position[0], held.position[1])).toBeLessThan(1e-4);
+    // the soft friction rows settle 0.11 mm down the slope, then creep 16 um/s (the cost of the 0.1 s friction reference: 0.063 mm between 2 s and 6 s)
+    expect(Math.hypot(held.position[0], held.position[1])).toBeLessThan(3e-4);
+    const later = run(freeBody(0, [0, 0, 0], slope(20, 0.5)), 6000);
+    expect(Math.abs(later.position[0] - held.position[0])).toBeLessThan(1e-4);
     const mu = 0.2;
     const theta = (20 * Math.PI) / 180;
     const sliding = run(freeBody(0, [0, 0, 0], slope(20, mu)), 1000);
@@ -115,7 +126,17 @@ describe('ground plane in the physics port (MuJoCo)', () => {
   it('refuses a malformed plane by name', () => {
     expect(() => toMjcf(freeBody(0, [0, 0, 0], { ...flat(0.5), normal: [0, 0, 2] }), H)).toThrow(/unit normal/);
     expect(() => toMjcf(freeBody(0, [0, 0, 0], { ...flat(-1) }), H)).toThrow(/friction/);
-    expect(toMjcf(freeBody(0, [0, 0, 0], null), H)).not.toContain('plane');
+    expect(() => toMjcf(freeBody(0, [0, 0, 0], { ...flat(Number.NaN) }), H)).toThrow(/friction/);
+    expect(() => toMjcf(freeBody(0, [0, 0, 0], { ...flat(0.5), point: [0, Number.NaN, 0] }), H)).toThrow(/finite point/);
+    for (const timeConstantS of [Number.NaN, Infinity, -0.02, 1.5 * H])
+      expect(() => toMjcf(freeBody(0, [0, 0, 0], { ...flat(0.5), timeConstantS }), H)).toThrow(/timeConstantS of at least 2 timesteps/);
+    expect(() => toMjcf(freeBody(0, [0, 0, 0], { ...flat(0.5), timeConstantS: 2 * H }), H)).not.toThrow();
+  });
+});
+
+describe('a model without a ground is compiled as before', () => {
+  it('has no geoms, no contact and no cone option', () => {
+    expect(toMjcf(freeBody(0, [0, 0, 0], null), H)).toBe(NO_GROUND_MJCF);
   });
 });
 
@@ -186,7 +207,22 @@ describe('SITL engine integrator on the engine plane', () => {
     const travel = Math.hypot(
       ...(fly(createSitlSession(sliding, { groundFriction: mu, ...planeOptions }), () => stopped, 400).at(-1)?.position ?? []),
     );
-    expect(Math.abs(travel - 9 / (2 * mu * GV)) / (9 / (2 * mu * GV))).toBeLessThan(1e-4);
+    expect(Math.abs(travel - 9 / (2 * mu * GV)) / (9 / (2 * mu * GV))).toBeLessThan(2e-2);
+  }, 120_000);
+
+  it('the accelerometer stays at -g on every frame of a slide at 1, 3 and 6 m/s (the engine contact hops by micrometres, not past the rest height)', () => {
+    for (const speed of [1, 3, 6]) {
+      const session = createSitlSession({ ...vehicle, initialVelocity: [speed, 0, 0] }, { ...planeOptions, groundFriction: 0.6 });
+      const replies = fly(session, () => stopped, 400);
+      const worst = Math.max(...replies.map((reply) => Math.abs((reply.imu.accel_body[2] ?? 0) + GV)));
+      expect(worst).toBeLessThan(1);
+      const stopDistance = (speed * speed) / (2 * 0.6 * GV);
+      // the slow friction reference stretches a low-speed stop (9 % at 1 m/s, 1 % at 3 m/s, none at 6 m/s)
+      expect(Math.abs(Math.hypot(...(replies.at(-1)?.position ?? [])) - stopDistance) / stopDistance).toBeLessThan(
+        speed === 1 ? 0.12 : 0.02,
+      );
+      session.dispose();
+    }
   }, 120_000);
 
   it('rests without drift: 10 s on the plane move the vehicle less than 1e-6 m and the accelerometer reads -g', () => {
@@ -231,7 +267,12 @@ describe('SITL engine integrator on the engine plane', () => {
     });
     expect(() => createSitlSession(vehicle, { ...planeOptions, rollingResistance: 0.02 })).toThrow(/no rolling resistance/);
     const slideAt = (extra: object): Reply[] =>
-      fly(createSitlSession({ ...vehicle, initialVelocity: [2, 0, 0] }, { integrator: 'engine', engine, ...extra }), () => stopped, 100);
+      fly(createSitlSession({ ...vehicle, initialVelocity: [2, 0, 0] }, { integrator: 'engine', engine, ...extra }), () => stopped, 50);
+    // recorded on 0defce17d (before the plane): 50 frames of a 2 m/s slide on the force-input ground
+    const recorded = slideAt({}).at(-1);
+    expect(recorded?.position).toEqual([0, 0.20403132812500088, 0]);
+    expect(recorded?.velocity).toEqual([0, 1.2645012500000146, 0]);
+    expect(recorded?.imu.accel_body).toEqual([-5.8839899999998835, 0, -9.80665]);
     expect(JSON.stringify(slideAt({}))).toBe(JSON.stringify(slideAt({ engineGroundContact: 'inputs' })));
     const local = (extra: object): Reply[] => fly(createSitlSession({ ...vehicle, initialVelocity: [2, 0, 0] }, extra), () => stopped, 100);
     expect(JSON.stringify(local({}))).toBe(JSON.stringify(local({ engineGroundContact: 'plane' })));

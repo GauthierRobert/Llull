@@ -73,6 +73,10 @@ async function integratorOptions(args: ParsedArgv): Promise<SitlSessionOptions> 
   if (contact !== undefined && contact !== 'inputs' && contact !== 'plane')
     throw new SitlUsageError(`--ground-contact needs inputs or plane, got '${contact}'.`);
   if (contact !== undefined && integrator !== 'engine') throw new SitlUsageError('--ground-contact needs --integrator engine.');
+  if (contact === 'plane' && (numberFlag(args, 'rolling', { min: 0 }) ?? 0) !== 0)
+    throw new SitlUsageError("--ground-contact plane has no rolling resistance: drop --rolling or use '--ground-contact inputs'.");
+  if (contact === 'plane' && booleanFlag(args, 'no-ground'))
+    throw new SitlUsageError('--ground-contact plane needs a ground: drop --no-ground.');
   if (integrator !== 'engine') return {};
   await installPhysicsEngine();
   const engine = which === 'reference' ? getReferencePhysicsEngine() : getPhysicsEngine();

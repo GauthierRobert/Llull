@@ -136,7 +136,7 @@ describe('startSitlBridge with the engine integrator', () => {
 });
 
 describe('sitlCli --ground-contact', () => {
-  it('plane runs the bridge on the engine plane (MuJoCo); the reference engine refuses it as an error reply, not a crash; bad uses are usage errors', async () => {
+  it('plane runs the bridge on the engine plane (MuJoCo); bad uses are usage errors', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'llull-sitl-plane-'));
     const file = path.join(dir, 'quad.llull.json');
     writeDocumentFile(file, quadDrone());
@@ -148,8 +148,21 @@ describe('sitlCli --ground-contact', () => {
       ['--integrator=engine', '--ground-contact=spring'],
       ['--ground-contact=plane'],
       ['--integrator=local_rk4', '--ground-contact=plane'],
+      ['--integrator=engine', '--ground-contact=plane', '--rolling=0.02'],
+      ['--integrator=engine', '--ground-contact=plane', '--no-ground'],
     ])
       await expect(sitlCli(parseArgv([...base, ...bad]), file, io)).rejects.toBeInstanceOf(SitlUsageError);
+  });
+});
+
+describe('the engine plane on the reference engine', () => {
+  it('the reference engine refuses the plane: the frame is an error reply naming it, not a crash', () => {
+    const compiled = compileSitlVehicle(quadDrone(), { maxRpm: 8000 }, null);
+    if ('error' in compiled) throw new Error(compiled.error);
+    const session = createSitlSession(compiled, { integrator: 'engine', engine: createReferencePhysics(), engineGroundContact: 'plane' });
+    const reply = session.handlePacket(encodeServoPacket({ frameRate: 400, frameCount: 0, pwm: hoverPwm(compiled) ?? [] }));
+    expect(reply).toEqual({ error: expect.stringMatching(/refused the vehicle.*ground plane/) });
+    session.dispose();
   });
 });
 

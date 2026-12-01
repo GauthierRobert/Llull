@@ -98,7 +98,7 @@ const angularMomentum = (vehicle: SitlVehicle, orientation: Quaternion, rate: Ve
  * The force and moment that make the ground act on the vehicle for the step of `h` s that starts at `state` under `applied`, or null when the
  * body will not reach the plane. The support force removes the normal velocity (and a penetration, `PENETRATION_RECOVERY` per step, at most g h of recovery speed) and never
  * pulls; Coulomb friction stops the tangential slide within one step when it can (stick) and else decelerates it by (μ + C_rr) · support;
- * a supported body also loses its angular rate and the rotor moment (it is held level on the plane, as the local integrator holds it).
+ * a supported body also loses its angular rate and the rotor moment (its rate is zeroed and the rotor moment cancelled, as the local integrator does: a tilted landing stays tilted, it is not levelled).
  */
 export function engineContact(
   vehicle: SitlVehicle,

@@ -56,7 +56,7 @@ export interface SitlSessionOptions {
   /**
    * How the `engine` integrator touches the ground. `inputs` (default): per-step force and moment inputs (works on every engine; supports `rollingResistance`).
    * `plane`: the engine's own ground plane (`SimulationModel.ground`: MuJoCo only, the reference engine refuses it; no `rollingResistance`), a near-rigid
-   * critically damped contact with Coulomb friction; the vehicle is still held level while it rests on it. Ignored by `local_rk4`.
+   * critically damped contact with Coulomb friction; its angular rate is still zeroed and the rotor moment cancelled while it rests on it (a tilted landing stays tilted). Ignored by `local_rk4`.
    */
   readonly engineGroundContact?: 'inputs' | 'plane';
   /** Physics engine of the `engine` integrator (`session` support required); ignored by `local_rk4`. */
@@ -200,12 +200,15 @@ export function createSitlSession(vehicle: SitlVehicle, options: SitlSessionOpti
     const hold = planeHoldMoment(vehicle, ground, before, applied, h);
     body.step(h, hold === null ? applied : { force: applied.force, moment: add3(applied.moment, hold) });
     state = body.state();
-    const free = add3(scale3(applied.force, 1 / vehicle.massKg), vehicle.gravity);
-    // resting on the plane the accelerometer reads what the support gave (dv / h - g); in flight, the rotors and drag
-    specific =
-      hold !== null && heightAbove(ground, state.position) <= PLANE_REST_HEIGHT_M && dot3(free, ground.normal) <= 0
-        ? add3(scale3(add3(state.velocity, scale3(before.velocity, -1)), 1 / h), scale3(vehicle.gravity, -1))
-        : scale3(wrenchAt(state, speeds).force, 1 / vehicle.massKg);
+    if (hold === null || heightAbove(ground, state.position) > PLANE_REST_HEIGHT_M) {
+      specific = scale3(wrenchAt(state, speeds).force, 1 / vehicle.massKg);
+      return;
+    }
+    // resting on the plane the accelerometer reads what the support gave: along the plane the measured acceleration minus gravity (dv / h - g), along the normal -g
+    // (the vehicle does not accelerate into or off the plane; the engine's soft contact jitters its normal velocity by mm/s, which dv / h would read as tens of m/s2)
+    const n = ground.normal;
+    const along = add3(scale3(add3(state.velocity, scale3(before.velocity, -1)), 1 / h), scale3(vehicle.gravity, -1));
+    specific = add3(along, scale3(n, -dot3(along, n) - dot3(vehicle.gravity, n)));
   }
 
   function advanceBy(dt: number, pwm: readonly number[]): string | null {
