@@ -96,6 +96,20 @@ export interface TopologySettings {
   readonly projection?: TopologyProjection;
 }
 
+/**
+ * How a study discretises its design domain: a voxel grid of `voxel` document length units, or the 05 tetrahedral mesh named by `meshHash`
+ * (UNSTRUCTURED_SPEC §3). A study carries exactly one form: `voxel` (no `discretization`, every study written before TOP-U) or `discretization`.
+ */
+export type TopologyDiscretization =
+  | { readonly kind: 'voxel'; readonly voxel: number }
+  | {
+      readonly kind: 'mesh';
+      /** sha256 of the `fe_mesh` artifact the study optimises. */
+      readonly meshHash: string;
+      /** Element layers around a `target` region (keep-in / keep-out), default 1. */
+      readonly depthLayers: number;
+    };
+
 interface TopologyGridSummary {
   readonly nx: number;
   readonly ny: number;
@@ -103,6 +117,18 @@ interface TopologyGridSummary {
   readonly active: number;
   readonly keepIn: number;
   readonly keepOut: number;
+}
+
+/** The `grid` of a mesh study's result: element counts of the 05 mesh (`elements` = every element of the mesh, `active` = design-domain elements). */
+export interface TopologyMeshGridSummary {
+  readonly kind: 'mesh';
+  readonly meshHash: string;
+  readonly elements: number;
+  readonly active: number;
+  readonly keepIn: number;
+  readonly keepOut: number;
+  readonly elementType: 'C3D4' | 'C3D10';
+  readonly dofs: number;
 }
 
 export interface TopologyHistoryRow {
@@ -135,15 +161,16 @@ export interface TopologyResultSummary {
   readonly fieldHash: string;
   readonly inputHash: string;
   readonly settingsHash: string;
-  readonly grid: TopologyGridSummary;
+  /** Voxel studies: the grid; mesh studies: the element counts of the mesh (`kind: 'mesh'`). */
+  readonly grid: TopologyGridSummary | TopologyMeshGridSummary;
   readonly iterations: number;
   readonly status: 'converged' | 'max_iterations';
   readonly compliance: number;
   readonly complianceUnit: string;
   readonly perLoadCase: Readonly<Record<string, number>>;
-  /** Mean xPhys over the active voxels. */
+  /** Mean xPhys over the active voxels (mesh studies: volume-weighted over the design-domain elements). */
   readonly volumeFraction: number;
-  /** Mean 4 x (1 - x) over the active voxels. */
+  /** Mean 4 x (1 - x) over the active voxels (mesh studies: volume-weighted). */
   readonly grey: number;
   readonly thresholdedVolume: number;
   readonly volumeUnit: string;
@@ -171,8 +198,10 @@ export interface TopologyStudy {
   readonly designDomain: readonly string[];
   readonly keepIn: readonly TopologyRegion[];
   readonly keepOut: readonly TopologyRegion[];
-  /** Grid spacing, document length units. */
-  readonly voxel: number;
+  /** Grid spacing, document length units. Voxel studies only: absent on a mesh study (`discretization`). */
+  readonly voxel?: number;
+  /** Mesh studies only (absent = a voxel study with `voxel`). */
+  readonly discretization?: TopologyDiscretization;
   readonly volumeFraction: number;
   readonly objective: TopologyObjective;
   readonly manufacturing: ManufacturingConstraints;
@@ -193,7 +222,7 @@ export interface TopologyArtifactGrid extends TopologyGridSummary {
 }
 
 /**
- * Artifact of one optimisation (JSON; stored by the host under `sha256Hex(canonicalJson(artifact))`).
+ * Artifact of one voxel optimisation (JSON; stored by the host under `sha256Hex(canonicalJson(artifact))`).
  * @invariant `xPhys` is the base64 of the little-endian float32 field, x fastest then y then z (`nx * ny * nz` values, inactive voxels 0)
  */
 export interface FeTopologyArtifact {
@@ -212,4 +241,16 @@ export interface FeTopologyArtifact {
   readonly optimizer?: 'oc' | 'mma';
   readonly constraints?: readonly TopologyConstraint[];
   readonly projection?: { readonly beta: number; readonly eta: number };
+}
+
+/**
+ * Artifact of one optimisation on the 05 tetrahedral mesh `meshHash` (TOP-U): a distinct `kind`, so readers of the voxel `fe_topology` field
+ * (implicit bodies, rebuild) never see it.
+ * @invariant `xPhys` is the base64 of the little-endian float32 density of every element of the mesh in mesh order (blocks in order, elements in
+ *   block order); elements outside the design domain hold 1
+ */
+export interface FeTopologyMeshArtifact extends Omit<FeTopologyArtifact, 'kind' | 'grid'> {
+  readonly kind: 'fe_topology_mesh';
+  readonly meshHash: string;
+  readonly grid: TopologyMeshGridSummary;
 }

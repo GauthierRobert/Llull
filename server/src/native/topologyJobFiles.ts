@@ -24,7 +24,7 @@ function dofCount(job: TopologyJob): number {
 }
 
 /** Where a continued run starts: the design, the warm start, the optimiser state (`state.json` text + `mma.f64`) and the iterations done. */
-interface JobStart {
+export interface JobStart {
   readonly design: Float64Array;
   readonly displacements?: Float64Array;
   readonly state?: string;
@@ -33,7 +33,7 @@ interface JobStart {
 }
 
 /** `state.json` of an earlier run with its MMA file renamed to the one written next to it. */
-function startState(state: string, hasMma: boolean): string {
+export function startState(state: string, hasMma: boolean): string {
   let parsed: unknown;
   try {
     parsed = JSON.parse(state);
@@ -129,6 +129,20 @@ export function topologyJobFiles(
   return files;
 }
 
+/** What a saved run is matched against: the problem hash and the lengths of its design and warm-start files. */
+export interface ResumeKey {
+  readonly inputHash: string;
+  readonly designLength: number;
+  readonly displacementsLength: number;
+}
+
+/** The resume key of a voxel job. */
+export const voxelResumeKey = (job: TopologyJob): ResumeKey => ({
+  inputHash: job.inputHash,
+  designLength: job.grid.nx * job.grid.ny * job.grid.nz,
+  displacementsLength: job.loadCases.length * dofCount(job),
+});
+
 /**
  * What the last run of a study left behind: its design variables (`design.f64`), the last solve's displacements (`displacements.f64`, the warm
  * start that makes a resumed run continue bit for bit), the optimiser state (`state.json`, `mma.f64`), the problem they belong to and the
@@ -163,7 +177,7 @@ function replaceFile(file: string, bytes: Buffer | string | undefined): void {
 }
 
 /** Keeps the state of a run (finished or checkpointed) so the next `resumeFromLast` run continues it (one state per study, overwritten). */
-export function saveResume(directory: string, studyId: string, job: TopologyJob, state: ResumeState): void {
+export function saveResume(directory: string, studyId: string, job: Pick<ResumeKey, 'inputHash'>, state: ResumeState): void {
   const base = resumeBase(directory, studyId);
   mkdirSync(path.dirname(base), { recursive: true });
   const meta: ResumeMeta = { inputHash: job.inputHash, voxels: state.design.length, iterations: state.iterations, history: state.history };
@@ -178,18 +192,18 @@ export function saveResume(directory: string, studyId: string, job: TopologyJob,
  * The saved state when it belongs to the current problem (same inputHash and voxel count: settings may differ, e.g. a raised maxIterations),
  * else null.
  */
-export function loadResume(directory: string, studyId: string, job: TopologyJob): ResumeState | null {
+export function loadResume(directory: string, studyId: string, job: ResumeKey): ResumeState | null {
   const base = resumeBase(directory, studyId);
   if (!existsSync(`${base}.json`) || !existsSync(`${base}.f64`)) return null;
   try {
     const meta: unknown = JSON.parse(readFileSync(`${base}.json`, 'utf8'));
     const bytes = readFileSync(`${base}.f64`);
-    const voxels = job.grid.nx * job.grid.ny * job.grid.nz;
+    const voxels = job.designLength;
     if (!isRecord(meta) || meta['inputHash'] !== job.inputHash || meta['voxels'] !== voxels || bytes.length !== 8 * voxels) return null;
     const iterations = meta['iterations'];
     const history = meta['history'];
     if (typeof iterations !== 'number' || !Array.isArray(history)) return null;
-    const displacements = readDisplacements(`${base}.u.f64`, job.loadCases.length * dofCount(job));
+    const displacements = readDisplacements(`${base}.u.f64`, job.displacementsLength);
     const state = existsSync(`${base}.state.json`) ? readFileSync(`${base}.state.json`, 'utf8') : undefined;
     const mma = existsSync(`${base}.mma.f64`) ? f64Values(readFileSync(`${base}.mma.f64`)) : undefined;
     return {

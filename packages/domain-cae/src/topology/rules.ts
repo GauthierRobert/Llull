@@ -2,11 +2,16 @@
 
 import type { TopologyStudy } from '@core/model/topology';
 import type { CadDocument } from '@core/model/types';
+import { isMeshStudy, voxelOf } from './model';
 
 /** Manufacturing constraints, the minimum member rule and the projection of `study`, in reading order. */
 export function studyRules(doc: CadDocument, study: TopologyStudy): string[] {
   const { manufacturing, settings } = study;
   const rules: string[] = [];
+  if (isMeshStudy(study))
+    rules.push(
+      `discretization: one design variable per element of the 05 mesh ${study.discretization.meshHash.slice(0, 12)} (depthLayers ${study.discretization.depthLayers}, stored for target regions: no effect yet); ${settings.filter.kind} filter on element centroids, radius ${settings.filter.radius.value} ${doc.units}`,
+    );
   if (manufacturing.symmetry.length > 0)
     rules.push(`symmetry: the density field is mirrored across the ${manufacturing.symmetry.join(', ')} plane(s)`);
   if (manufacturing.extrusion !== undefined)
@@ -17,7 +22,7 @@ export function studyRules(doc: CadDocument, study: TopologyStudy): string[] {
     const half = manufacturing.minMemberSize / 2;
     const effective = Math.max(settings.filter.radius.value, half);
     rules.push(
-      `minimum member size ${manufacturing.minMemberSize} ${doc.units}: filter radius >= ${half} ${doc.units} (llull rule rmin >= size / 2; effective radius ${effective} ${doc.units} = ${effective / study.voxel} voxels)`,
+      `minimum member size ${manufacturing.minMemberSize} ${doc.units}: filter radius >= ${half} ${doc.units} (llull rule rmin >= size / 2; effective radius ${effective} ${doc.units}${isMeshStudy(study) ? '' : ` = ${effective / voxelOf(study)} voxels`})`,
     );
   }
   if (settings.projection !== undefined) {

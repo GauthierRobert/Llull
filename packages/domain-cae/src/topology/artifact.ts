@@ -5,6 +5,7 @@
 
 import type {
   FeTopologyArtifact,
+  FeTopologyMeshArtifact,
   TopologyConstraint,
   TopologyHistoryRow,
   TopologyResultSummary,
@@ -97,34 +98,34 @@ function cappedHistory(history: readonly TopologyHistoryRow[]): TopologyHistoryR
   return [...kept.slice(0, HISTORY_ROW_CAP - 1), history[history.length - 1] as TopologyHistoryRow];
 }
 
+/** Field statistics a summary needs besides the solver's report (what differs between a voxel and a mesh study). */
+export interface FieldStats {
+  readonly grid: TopologyResultSummary['grid'];
+  /** Mean density over the design (volume weighted on a mesh). */
+  readonly volumeFraction: number;
+  /** Mean 4 x (1 - x) over the design (volume weighted on a mesh). */
+  readonly grey: number;
+  /** Volume of the design at or above the threshold, document units cubed. */
+  readonly thresholdedVolume: number;
+}
+
 /**
- * Summary of `artifact` for `study`, recomputed from the artifact alone (field statistics) and the document (units, material flags).
- * @invariant compliance, per-load-case values, iterations, status and history are the solver's report; fieldHash binds them to the artifact
- * @failure unknown analysis, or a field that does not decode -> an explanation instead of a summary
+ * The summary of a recorded solver report: statistics of the field plus the solver's compliance, history and constraint rows, the material flags and
+ * the units of the document.
+ * @failure unknown analysis -> an explanation instead of a summary
  */
-export function topologySummary(
+export function assembleSummary(
   doc: CadDocument,
   study: TopologyStudy,
-  artifact: FeTopologyArtifact,
+  artifact: FeTopologyArtifact | FeTopologyMeshArtifact,
   fieldHash: string,
+  stats: FieldStats,
 ): TopologyResultSummary | string {
   const analysisCase = caseOf(doc, study.analysisId);
   if (analysisCase === undefined) return `no analysis '${study.analysisId}'`;
-  const field = decodeField(artifact);
-  if (field === null) return 'the density field of the artifact does not decode';
-  const { grid } = artifact;
-  let sum = 0;
-  let grey = 0;
-  let solid = 0;
-  for (const value of field) {
-    sum += value;
-    grey += 4 * value * (1 - value);
-    if (value >= study.settings.threshold.value) solid += 1;
-  }
-  const voxelVolume = grid.voxel ** 2 * (grid.dimension === 2 ? grid.thickness : grid.voxel);
   const elastic = elasticOf(doc, study);
   const reasons = typeof elastic === 'string' ? [elastic] : elastic.unverifiedReasons;
-  const volumeFraction = sum / Math.max(1, grid.active);
+  const { volumeFraction, thresholdedVolume } = stats;
   // artifacts of earlier binaries carry no constraint report: the volume constraint is what they all ran under
   // the solver's displacement rows are in the analysis length unit; the report states them in document units, like the study's limits
   const lengthFactor = toMetres(doc, 1) / analysisLengthMetres(analysisCase.unitSystem);
@@ -141,20 +142,19 @@ export function topologySummary(
     (row): TopologyConstraint =>
       row.name === 'displacement' ? { ...row, value: row.value / lengthFactor, limit: row.limit / lengthFactor } : row,
   );
-  const thresholdedVolume = solid * voxelVolume;
   const massG = massOf(doc, study, thresholdedVolume);
   return {
     fieldHash,
     inputHash: artifact.inputHash,
     settingsHash: artifact.settingsHash,
-    grid: { nx: grid.nx, ny: grid.ny, nz: grid.nz, active: grid.active, keepIn: grid.keepIn, keepOut: grid.keepOut },
+    grid: stats.grid,
     iterations: artifact.iterations,
     status: artifact.status,
     compliance: artifact.compliance,
     complianceUnit: COMPLIANCE_UNIT[analysisCase.unitSystem],
     perLoadCase: artifact.perLoadCase,
     volumeFraction,
-    grey: grey / Math.max(1, grid.active),
+    grey: stats.grey,
     thresholdedVolume,
     volumeUnit: `${doc.units}^3`,
     ...(massG === null ? {} : { massG }),
@@ -168,4 +168,35 @@ export function topologySummary(
     unverifiedReasons: reasons,
     concept: true,
   };
+}
+
+/**
+ * Summary of a voxel `artifact` for `study`, recomputed from the artifact alone (field statistics) and the document (units, material flags).
+ * @invariant compliance, per-load-case values, iterations, status and history are the solver's report; fieldHash binds them to the artifact
+ * @failure unknown analysis, or a field that does not decode -> an explanation instead of a summary
+ */
+export function topologySummary(
+  doc: CadDocument,
+  study: TopologyStudy,
+  artifact: FeTopologyArtifact,
+  fieldHash: string,
+): TopologyResultSummary | string {
+  const field = decodeField(artifact);
+  if (field === null) return 'the density field of the artifact does not decode';
+  const { grid } = artifact;
+  let sum = 0;
+  let grey = 0;
+  let solid = 0;
+  for (const value of field) {
+    sum += value;
+    grey += 4 * value * (1 - value);
+    if (value >= study.settings.threshold.value) solid += 1;
+  }
+  const voxelVolume = grid.voxel ** 2 * (grid.dimension === 2 ? grid.thickness : grid.voxel);
+  return assembleSummary(doc, study, artifact, fieldHash, {
+    grid: { nx: grid.nx, ny: grid.ny, nz: grid.nz, active: grid.active, keepIn: grid.keepIn, keepOut: grid.keepOut },
+    volumeFraction: sum / Math.max(1, grid.active),
+    grey: grey / Math.max(1, grid.active),
+    thresholdedVolume: solid * voxelVolume,
+  });
 }

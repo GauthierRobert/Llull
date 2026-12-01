@@ -6,6 +6,7 @@ import { entityToTriangles } from '@core/geometry/entityTriangles';
 import type { Triangle } from '@core/geometry/triangles';
 import { is3D, type CadDocument, type Vec3 } from '@core/model/types';
 import { TOPOLOGY_VOXEL_CAP } from './defaults';
+import { voxelOf } from './model';
 import { pow } from '@lib/pow';
 import { appendAll } from '@lib/appendAll';
 
@@ -71,19 +72,20 @@ const roundUp3 = (value: number): number => Number(value.toPrecision(3)) * (Numb
  * @failure voxel count above the cap -> TOP_GRID_TOO_LARGE with the voxel size that would fit
  */
 export function gridOver(
-  study: Pick<TopologyStudy, 'dimension' | 'plane' | 'voxel'>,
+  study: Pick<TopologyStudy, 'dimension' | 'plane' | 'voxel' | 'discretization'>,
   triangles: readonly Triangle[],
 ): TopologyGrid | GridRefusal {
   const { min, max } = extent(triangles);
+  const voxel = voxelOf(study);
   const plane = study.dimension === 2 ? (study.plane ?? 'XY') : undefined;
   const axes: GridAxes = plane === undefined ? [0, 1, 2] : PLANE_AXES[plane];
   const length = (axis: number): number => (max[axis] ?? 0) - (min[axis] ?? 0);
-  const nx = cells(length(axes[0]), study.voxel);
-  const ny = cells(length(axes[1]), study.voxel);
-  const nz = plane === undefined ? cells(length(axes[2]), study.voxel) : 1;
+  const nx = cells(length(axes[0]), voxel);
+  const ny = cells(length(axes[1]), voxel);
+  const nz = plane === undefined ? cells(length(axes[2]), voxel) : 1;
   const count = nx * ny * nz;
   if (count > TOPOLOGY_VOXEL_CAP) {
-    const suggested = roundUp3(study.voxel * pow(count / TOPOLOGY_VOXEL_CAP, 1 / study.dimension));
+    const suggested = roundUp3(voxel * pow(count / TOPOLOGY_VOXEL_CAP, 1 / study.dimension));
     return {
       code: 'TOP_GRID_TOO_LARGE',
       message: `${nx} x ${ny}${plane === undefined ? ` x ${nz}` : ''} = ${count} voxels exceed the cap of ${TOPOLOGY_VOXEL_CAP}; use voxel >= ${suggested}`,
@@ -93,13 +95,13 @@ export function gridOver(
   return {
     dimension: study.dimension,
     ...(plane !== undefined ? { plane } : {}),
-    voxel: study.voxel,
+    voxel,
     axes,
     origin: [min[0] ?? 0, min[1] ?? 0, min[2] ?? 0],
     nx,
     ny,
     nz,
-    thickness: plane === undefined ? study.voxel : length(axes[2]),
+    thickness: plane === undefined ? voxel : length(axes[2]),
     count,
   };
 }

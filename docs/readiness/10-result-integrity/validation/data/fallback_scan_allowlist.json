@@ -575,6 +575,16 @@
       "file": "domain-dynamics/src/flight/sitl/sitlSession.ts",
       "match": "options.rollingResistance ?? DEFAULT_ROLLING_RESISTANCE",
       "reason": "SITL bridge host flag (--rolling): rolling resistance of the ground contact, 0 (a skid vehicle) unless given; named constant, printed on the startup line and reported by sitl_bridge"
+    },
+    {
+      "file": "domain-cae/src/topology/meshCreate.ts",
+      "match": "depthLayers: discretization.depthLayers ?? 1",
+      "reason": "create_topology_study: depthLayers (element layers around a target region) is a described parameter whose default 1 is stated in its description and stored in the study"
+    },
+    {
+      "file": "domain-cae/src/topology/meshJob.ts",
+      "match": "weight: Object.hasOwn(weights, name) ? (weights[name] ?? 1) : 1,",
+      "reason": "objective weight of a load case the study does not list: 1, stated in the loadCaseWeights description and shared with the voxel job"
     }
   ]
 }

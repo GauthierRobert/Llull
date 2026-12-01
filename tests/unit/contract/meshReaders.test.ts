@@ -107,6 +107,7 @@ const AUDIT: Readonly<Record<string, Answer>> = {
   'domain-cae/src/topology/job.ts': {
     host: 'buildTopologyJob is run by the server, not execute: it refuses MESH_ASSET_LOD_ONLY on a display-only body and the server hands it withFullResolution',
   },
+  'domain-cae/src/topology/meshRegions.ts': { commands: ['set_topology_regions', 'compare_to_topology', 'check_topology'] },
   'domain-cae/src/topology/rebuild.ts': { commands: ['suggest_rebuild', 'compare_to_topology'] },
   'domain-cae/src/topology/regions.ts': { commands: ['set_topology_regions'] },
   'domain-cae/src/topology/voxel.ts': { commands: ['create_topology_study'] },

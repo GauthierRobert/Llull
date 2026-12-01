@@ -28,6 +28,7 @@ import type { SliceMutation } from './sliceMutations';
 import { bracket, RULE } from '../unit/aero/sheetmetal/helpers';
 import { durabilityRetardationDoc } from '../unit/cae/fracture/support';
 import { mbbModel } from '../unit/cae/topology/support';
+import { contextOf, meshStudyModel } from '../unit/cae/topology/meshSupport';
 import { blocks, must, pairParams } from '../unit/cae/contact/support';
 import { creepCube, holdFrd, solveCube } from '../unit/cae/creep/support';
 import { amBar } from '../unit/cae/process/support';
@@ -813,7 +814,16 @@ export const SLICE_SEEDS: Readonly<Record<string, PluginSliceSeed>> = {
   },
   topology: {
     roots: ['analysis'],
-    build: () => mbbModel().doc,
+    build: () => {
+      // one box keep-in and one entity keep-out: the regions of a file are part of the slice
+      const model = mbbModel();
+      const boss = must(model.doc, 'add_box', { size: [3, 3, 1], position: [30, 10, 0], anchor: 'min' });
+      return must(boss.doc, 'set_topology_regions', {
+        studyId: model.studyId,
+        keepIn: [{ kind: 'box', min: [0, 0, 0], max: [2, 2, 1] }],
+        keepOut: [{ kind: 'entity', entityId: boss.affected[0] ?? '' }],
+      }).doc;
+    },
     query: { name: 'check_topology', params: (doc) => ({ studyId: studyId(doc) }) },
     mutate: { name: 'set_topology_settings', params: (doc) => ({ studyId: studyId(doc), penal: 3 }) },
   },
@@ -832,6 +842,26 @@ export const SLICE_SEEDS: Readonly<Record<string, PluginSliceSeed>> = {
           ],
         },
       }).doc;
+    },
+    query: { name: 'check_topology', params: (doc) => ({ studyId: studyId(doc) }) },
+    mutate: { name: 'set_topology_settings', params: (doc) => ({ studyId: studyId(doc), penal: 3 }) },
+  },
+  // TOP-U U2: a mesh study (discretization mesh, no `voxel`) on a recorded 05 mesh
+  'topology#mesh': {
+    roots: ['analysis'],
+    build: () => {
+      const model = meshStudyModel();
+      const boss = must(model.doc, 'add_box', { size: [1, 2, 2], position: [3, 0, 0], anchor: 'min' }, contextOf(model.store));
+      return must(
+        boss.doc,
+        'set_topology_regions',
+        {
+          studyId: model.studyId,
+          keepIn: [{ kind: 'box', min: [6, -1, -1], max: [9, 3, 3] }],
+          keepOut: [{ kind: 'entity', entityId: boss.affected[0] ?? '' }],
+        },
+        contextOf(model.store),
+      ).doc;
     },
     query: { name: 'check_topology', params: (doc) => ({ studyId: studyId(doc) }) },
     mutate: { name: 'set_topology_settings', params: (doc) => ({ studyId: studyId(doc), penal: 3 }) },

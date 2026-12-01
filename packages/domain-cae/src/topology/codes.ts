@@ -17,6 +17,13 @@ export const REMEDIATION: Readonly<Record<string, string>> = {
     'the min_volume objective needs optimizer mma (set_topology_settings optimizer=mma); oc handles the volume constraint only',
   TOP_MEMBER_SIZE_UNRESOLVED: 'use a voxel of at most half the minimum member size (re-create the study) or a larger minimum member size',
   TOP_FILTER_TOO_SMALL: 'use a filter radius of at least 1.5 voxels',
+  TOP_MESH_MISSING: 'run fea_mesh on the analysis (set_mesh_controls: tetrahedra), then create the study',
+  TOP_MESH_UNSUPPORTED: 'mesh the domain with C3D4 / C3D10 tetrahedra (set_mesh_controls elementFamily tet) or use a voxel study',
+  TOP_MESH_STALE: 'the analysis was re-meshed: create the study again on the current mesh (create_topology_study discretization mesh)',
+  TOP_MESH_TOO_LARGE: 'use a coarser mesh (set_mesh_controls globalSize) or a voxel study',
+  TOP_MANUFACTURING_UNSUPPORTED: 'use a voxel study for symmetry and extrusion; a mesh study takes minMemberSize only',
+  TOP_MESH_GRADED: 'raise the filter radius or grade the mesh less: the filter spans well under one element in the fine zone',
+  TOP_LOAD_ON_FIXED_DOF: 'move the load off the supported nodes: a force on a fixed dof goes straight into the support and does no work',
   TOP_NOT_CONVERGED: 'raise maxIterations (set_topology_settings) or relax changeTol, then re-run topology_solve',
   TOP_CONSTRAINT_VIOLATED: 'raise maxIterations or relax the limit (maxCompliance / volumeFraction), then re-run topology_solve',
   TOP_GREY_HIGH:

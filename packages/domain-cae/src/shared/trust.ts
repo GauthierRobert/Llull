@@ -5,7 +5,7 @@
 
 import type { AnalysisCase, FeArtifactPort, FeMeshArtifact, FeResultsArtifact, MeshSummary, ResultsSummary } from '@core/model/analysis';
 import type { FeExplicitArtifact } from '@core/model/explicit';
-import type { FeTopologyArtifact } from '@core/model/topology';
+import type { FeTopologyArtifact, FeTopologyMeshArtifact } from '@core/model/topology';
 import type { CadDocument } from '@core/model/types';
 import { canonicalJson } from '@lib/canonicalJson';
 import { artifactHash } from './artifactHash';
@@ -50,7 +50,7 @@ function withoutHeatBalance(summary: ResultsSummary): object {
   return { ...summary, thermal };
 }
 
-type StoredArtifact = FeMeshArtifact | FeResultsArtifact | FeTopologyArtifact | FeExplicitArtifact;
+type StoredArtifact = FeMeshArtifact | FeResultsArtifact | FeTopologyArtifact | FeTopologyMeshArtifact | FeExplicitArtifact;
 
 export type Fetched<T> = { readonly artifact: T } | { readonly code: string; readonly message: string };
 
