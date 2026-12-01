@@ -71,16 +71,21 @@ type DcParams = Extract<DriveRuntime['machine'], { kind: 'dc' }>['params'];
 
 /**
  * A step with thermal feedback (TR-DRV-09, spec 13.43 / 13.47): `advance` runs the kind's law with the winding resistance factor `1 + alpha (T - 25 C)` of
- * the start-of-step winding temperature (ambient + the rise kept in `aux`), then the heat of the step (`heatJ(outcome)`, constant over the step) advances
+ * the start-of-step winding temperature (ambient + the rise kept in `aux`), then the heat of the step (`heatJ(outcome, factor)`, constant over the step) advances
  * the two-node network exactly. Without a thermal run the datasheet resistance is used unchanged (factor 1, nothing stored).
  */
-function withThermal(input: StepInput, advance: (factor: number) => StepOutcome, heatJ: (outcome: StepOutcome) => number): StepOutcome {
+function withThermal(
+  input: StepInput,
+  advance: (factor: number) => StepOutcome,
+  heatJ: (outcome: StepOutcome, factor: number) => number,
+): StepOutcome {
   const { run, aux, dt } = input;
   if (run.thermal === null) return advance(1);
   const { network, ambientC } = run.thermal;
   const rise: [number, number] = [slot(aux, run, AUX.windingRise), slot(aux, run, AUX.housingRise)];
-  const outcome = advance(resistanceAt(network, ambientC + rise[0]) / network.r25);
-  const next = stepThermal(network, rise, heatJ(outcome) / dt, dt);
+  const factor = resistanceAt(network, ambientC + rise[0]) / network.r25;
+  const outcome = advance(factor);
+  const next = stepThermal(network, rise, heatJ(outcome, factor) / dt, dt);
   aux[run.base + AUX.windingRise] = next[0];
   aux[run.base + AUX.housingRise] = next[1];
   return outcome;
@@ -168,12 +173,12 @@ function inductionSupply(input: StepInput, machine: Extract<DriveRuntime['machin
   return [commandedVolts(run, time), machine.frequencyHz === null ? Number.NaN : machine.frequencyHz];
 }
 
-/** The induction step: the stator and rotor resistance of the equivalent circuit are R25 · factor (one winding temperature); stator plus rotor copper loss heats the winding (iron loss does not). */
+/** The induction step: the stator and rotor resistance of the equivalent circuit are R25 · factor (one winding temperature); the winding heat is the network's own 3 (R1 + R2) I2² (the same as the post-run series and size_drive; the magnetising-current copper and the iron loss are booked in the ledger but do not heat the network). */
 function stepInduction(input: StepInput, machine: Extract<DriveRuntime['machine'], { kind: 'induction' }>): StepOutcome {
   return withThermal(
     input,
     (factor) => stepInductionAt(input, machine, { ...machine.params, r1: machine.params.r1 * factor, r2: machine.params.r2 * factor }),
-    (outcome) => outcome.copperJ + (outcome.extraJ[1] ?? 0),
+    (outcome, factor) => 3 * (machine.params.r1 + machine.params.r2) * factor * outcome.current * outcome.current * input.dt,
   );
 }
 
@@ -202,16 +207,11 @@ function stepInductionAt(
 /** Quantise `angle` to a multiple of `increment`. */
 const quantised = (angle: number, increment: number): number => Math.round(angle / increment) * increment;
 
-/** The stepper step: the phase resistance is R25 · factor in the chopper voltage R·I, the copper loss 2 R I² and the L/R roll-off of a sheet without a pull-out curve; the chopper holds the current. */
+/** The stepper step: the phase resistance is R25 · factor in the chopper voltage R·I, the copper loss 2 R I²; the chopper holds the current, so the roll-off (bus / L limited at speed) does not depend on R. */
 function stepStepper(input: StepInput, machine: Extract<DriveRuntime['machine'], { kind: 'stepper' }>): StepOutcome {
   return withThermal(
     input,
-    (factor) =>
-      stepStepperAt(input, machine, {
-        ...machine.params,
-        resistanceOhm: machine.params.resistanceOhm * factor,
-        timeConstantS: machine.params.timeConstantS / factor,
-      }),
+    (factor) => stepStepperAt(input, machine, { ...machine.params, resistanceOhm: machine.params.resistanceOhm * factor }),
     copperOf,
   );
 }

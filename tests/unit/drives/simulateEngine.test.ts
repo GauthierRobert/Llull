@@ -35,6 +35,9 @@ describe('simulate_motion engine', () => {
     expect(Math.max(...a.map((v, k) => Math.abs(v - (b[k] ?? Number.NaN))))).toBeLessThan(1e-6 * speed);
     const [pa, pb] = [seriesOf(viaDefault, 'jointPosition', 'j'), seriesOf(viaReference, 'jointPosition', 'j')];
     expect(Math.max(...pa.map((v, k) => Math.abs(v - (pb[k] ?? Number.NaN))))).toBeLessThan(1e-6);
+    expect(dataOf(viaReference).ledger).toBeUndefined();
+    expect(dataOf(viaReference).warnings.some((w) => w.startsWith('DRV_REFERENCE_NO_LEDGER'))).toBe(true);
+    expect(dataOf(viaDefault).warnings.some((w) => w.startsWith('DRV_REFERENCE_NO_LEDGER'))).toBe(false);
     expect(dataOf(viaReference).drives['m'].final.currentA).toBeCloseTo(dataOf(viaDefault).drives['m'].final.currentA, 6);
   });
 

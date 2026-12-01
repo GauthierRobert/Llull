@@ -33,7 +33,7 @@ export interface ActuatorContext {
   readonly timestep: number;
   /** kg·m² about the joint (bodies it carries + armature), or undefined when the joint cannot move. */
   readonly inertiaOf: (joint: string) => number | undefined;
-  /** Present = the winding resistance of a dc motor with a thermal sheet follows its temperature (the network runs in the step); the ambient, C. */
+  /** Present = the winding resistance of a datasheet motor with a thermal sheet follows its temperature (the network runs in the step); the ambient, C. */
   readonly thermalFeedbackAmbientC?: number;
 }
 
