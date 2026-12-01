@@ -124,7 +124,7 @@ const NATIVE_REFUSALS: ReadonlySet<string> = new Set([
 export function topCode(run: JobRun): string {
   if (run.code === 'NATIVE_TIMEOUT') return 'TOP_SOLVER_TIMEOUT';
   if (run.code === 'NATIVE_TOOL_MISSING') return 'TOP_TOOL_MISSING';
-  return NATIVE_REFUSALS.has(run.code) ? run.code : 'TOP_SOLVER_FAILED';
+  return run.code !== undefined && NATIVE_REFUSALS.has(run.code) ? run.code : 'TOP_SOLVER_FAILED';
 }
 
 export function missingTool(studyId: string): FeaToolResult {
