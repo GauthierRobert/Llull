@@ -24,6 +24,11 @@ export const PLAN_FIX = {
     code: 'PLAN_PARAM_UNRESOLVED',
     remediation: 'Bind the alias with "as" in an earlier step or fix the "=expr"; `llull run plan.json --validate` lists these.',
   },
+  fromStepUnresolved: {
+    code: 'PLAN_FROM_STEP_UNRESOLVED',
+    remediation:
+      'Bind an EARLIER step that returns data with "as", and read it with { "$fromStep": "<alias>", "path": "a.b.0" } (dotted path, numeric array indices); `detail.reason` names the alias and path.',
+  },
   noEffect: { code: 'CMD_NO_EFFECT', remediation: 'The command ran but changed nothing: read `summary` for why and fix its params.' },
   empty: { code: 'PLAN_EMPTY', remediation: 'Give at least one action.' },
   tooLarge: { code: 'PLAN_TOO_LARGE', remediation: 'Split the plan into several runs, or use loops instead of repeated actions.' },
@@ -31,6 +36,6 @@ export const PLAN_FIX = {
 } as const satisfies Record<string, PlanFix>;
 
 /** The error of a plan failure at `location` (`step 4 › iter 2 › step 1`, or `actions` for the whole plan). */
-export function planError(fix: PlanFix, location: string, ids: readonly string[] = []): CommandError {
-  return commandError(fix.code, fix.remediation, ids, [location]);
+export function planError(fix: PlanFix, location: string, ids: readonly string[] = [], reason?: string): CommandError {
+  return commandError(fix.code, fix.remediation, ids, [location], reason === undefined ? undefined : { reason });
 }

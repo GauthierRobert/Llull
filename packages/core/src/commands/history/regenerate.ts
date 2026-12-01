@@ -5,6 +5,7 @@
 
 import type { Parameter } from '../../model/types';
 import { evaluateExpression } from '../parametric/expression';
+import { childPath, isLiteralWrapper } from '../../lib/literalValue';
 
 /** One failed `=expr` substitution: `path` like `size[0]`, the original `expression`, the `reason`. */
 interface ResolveError {
@@ -32,14 +33,21 @@ export function buildParamEnv(parameters: Readonly<Record<string, Parameter>>): 
 /**
  * Rebuild `value` with every STRING leaf replaced by `mapLeaf(text, path)`; arrays and plain objects are walked recursively, other
  * primitives pass through. `path` is `size[0]` / `a.b` style.
+ * @invariant a `{ $literal }` wrapper (`lib/literalValue`) and the subtree at a `skip` path are data: not walked.
  * @invariant `value` is never mutated; new objects/arrays are always returned.
  */
-export function mapStringLeaves(value: unknown, mapLeaf: (text: string, path: string) => unknown, path = ''): unknown {
+export function mapStringLeaves(
+  value: unknown,
+  mapLeaf: (text: string, path: string) => unknown,
+  path = '',
+  skip?: ReadonlySet<string>,
+): unknown {
+  if (skip?.has(path) || isLiteralWrapper(value)) return value;
   if (typeof value === 'string') return mapLeaf(value, path);
-  if (Array.isArray(value)) return value.map((item, i) => mapStringLeaves(item, mapLeaf, path ? `${path}[${i}]` : `[${i}]`));
+  if (Array.isArray(value)) return value.map((item, i) => mapStringLeaves(item, mapLeaf, childPath(path, i), skip));
   if (value !== null && typeof value === 'object') {
     const result: Record<string, unknown> = {};
-    for (const [key, val] of Object.entries(value)) result[key] = mapStringLeaves(val, mapLeaf, path ? `${path}.${key}` : key);
+    for (const [key, val] of Object.entries(value)) result[key] = mapStringLeaves(val, mapLeaf, childPath(path, key), skip);
     return result;
   }
   return value;
@@ -55,16 +63,25 @@ export function stringLeaves(value: unknown): string[] {
   return leaves;
 }
 
-/** Resolve `=expr` strings in a step's params against `env`; `params` is not mutated. @pure */
-export function resolveStepParams(params: unknown, env: Readonly<Record<string, number>>): ResolveResult {
+/** Resolve `=expr` strings in a step's params against `env` (the subtrees at `literalPaths` are data and stay as recorded); `params` is not mutated. @pure */
+export function resolveStepParams(
+  params: unknown,
+  env: Readonly<Record<string, number>>,
+  literalPaths?: ReadonlySet<string>,
+): ResolveResult {
   const errors: ResolveError[] = [];
-  const resolved = mapStringLeaves(params, (text, path) => {
-    if (!text.startsWith('=')) return text;
-    const result = evaluateExpression(text.slice(1), env);
-    if (result.ok) return result.value;
-    errors.push({ path, expression: text, reason: result.error });
-    return text;
-  });
+  const resolved = mapStringLeaves(
+    params,
+    (text, path) => {
+      if (!text.startsWith('=')) return text;
+      const result = evaluateExpression(text.slice(1), env);
+      if (result.ok) return result.value;
+      errors.push({ path, expression: text, reason: result.error });
+      return text;
+    },
+    '',
+    literalPaths,
+  );
   return { resolved, errors };
 }
 
@@ -72,9 +89,9 @@ export function resolveStepParams(params: unknown, env: Readonly<Record<string, 
  * Replace every string in `params` that is a key of `idMap` with its mapped id (stale entity-id
  * references after earlier steps minted new ids). Blind walk: no per-command id-param allowlist.
  */
-export function remapIds(params: unknown, idMap: ReadonlyMap<string, string>): unknown {
+export function remapIds(params: unknown, idMap: ReadonlyMap<string, string>, literalPaths?: ReadonlySet<string>): unknown {
   if (idMap.size === 0) return params;
-  return mapStringLeaves(params, (text) => idMap.get(text) ?? text);
+  return mapStringLeaves(params, (text) => idMap.get(text) ?? text, '', literalPaths);
 }
 
 /** Record `recorded[i] -> replayed[i]` in `idMap` wherever they differ (common prefix only). */
