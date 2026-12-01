@@ -40,9 +40,11 @@ export const SCAN_REMEDIATION: Readonly<Record<string, string>> = {
   SCN_REG_BUNDLE_GRAPH:
     'Give edges between two different, attached stations (each pair once, `initial` a rigid motion) and a fixed station that is one of them; see `llull describe compute_bundle_registration`.',
   SCN_REG_BUNDLE_DISCONNECTED:
-    'Every station must be linked to the fixed station through the edges: add the missing overlapping pairs (a station in no edge cannot be placed).',
+    'Every station must be linked to the fixed station through the edges: add the missing overlapping pairs (a station in no edge cannot be placed). With edges "auto" the message names the groups (positions in `stations`), the kept pairs and the dropped pairs with their verdicts: raise ransacIterations / maxCandidatePairs, lower minOverlap, or add a station that overlaps both groups; to keep the kept pairs, register each as compute_registration (targets / global+icp), add the missing link the same way and run the bundle with explicit edges (auto and explicit edges cannot be mixed).',
+  SCN_REG_BUNDLE_EDGE_DROPPED:
+    'An automatically tested station pair was not used (ambiguous or inconsistent alignment): register that pair with compute_registration targets, or give it as an explicit edge with a checked `initial`.',
   SCN_REG_BUNDLE_LIMIT:
-    'A bundle takes 2 to 64 stations, 1 to 256 edges and at most 200000 points per station after the voxel downsample: split the project, drop weak edges, raise voxelSize, or crop a station above 5 million raw points (set_scan_crop).',
+    'A bundle takes 2 to 64 stations, 1 to 256 edges (automatic edges: 1 to 190 candidate pairs and at most 5 million RANSAC samples over all pairs) and at most 200000 points per station after the voxel downsample: split the project, drop weak edges, raise voxelSize, or crop a station above 5 million raw points (set_scan_crop).',
   SCN_REG_BUNDLE_TOO_FEW_POINTS: 'A station keeps fewer than 30 points at this voxel: lower voxelSize or attach a denser scan.',
   SCN_REG_BUNDLE_NO_OVERLAP:
     'The named edge matches fewer than 30 point pairs at its initial transform: give it a better `initial` (compute_registration method global / targets, or global+icp) or drop the edge.',

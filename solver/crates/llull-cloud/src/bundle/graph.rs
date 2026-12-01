@@ -25,16 +25,22 @@ pub(super) struct Tree {
     pub tree_edges: BTreeSet<usize>,
 }
 
-/// Counts, indices, duplicates and the finite initial transforms. @failure SCN_REG_BUNDLE_LIMIT, SCN_REG_BUNDLE_GRAPH
-pub(super) fn validate(stations: usize, edges: &[BundleEdge], gauge: usize) -> CloudResult<()> {
+/// The station count and the gauge index. @failure SCN_REG_BUNDLE_LIMIT, SCN_REG_BUNDLE_GRAPH
+pub(super) fn validate_stations(stations: usize, gauge: usize) -> CloudResult<()> {
     if !(2..=MAX_STATIONS).contains(&stations) {
         return Err(CloudError::new("SCN_REG_BUNDLE_LIMIT", format!("{stations} stations; a bundle takes 2 to {MAX_STATIONS}")));
     }
-    if edges.is_empty() || edges.len() > MAX_EDGES {
-        return Err(CloudError::new("SCN_REG_BUNDLE_LIMIT", format!("{} edges; a bundle takes 1 to {MAX_EDGES}", edges.len())));
-    }
     if gauge >= stations {
         return Err(CloudError::new("SCN_REG_BUNDLE_GRAPH", format!("the fixed station {gauge} is not one of the {stations} stations")));
+    }
+    Ok(())
+}
+
+/// Counts, indices, duplicates and the finite initial transforms. @failure SCN_REG_BUNDLE_LIMIT, SCN_REG_BUNDLE_GRAPH
+pub(super) fn validate(stations: usize, edges: &[BundleEdge], gauge: usize) -> CloudResult<()> {
+    validate_stations(stations, gauge)?;
+    if edges.is_empty() || edges.len() > MAX_EDGES {
+        return Err(CloudError::new("SCN_REG_BUNDLE_LIMIT", format!("{} edges; a bundle takes 1 to {MAX_EDGES}", edges.len())));
     }
     let mut seen = BTreeSet::new();
     for (index, edge) in edges.iter().enumerate() {

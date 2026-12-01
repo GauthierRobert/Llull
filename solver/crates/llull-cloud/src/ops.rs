@@ -7,7 +7,7 @@
 //! ```
 //!
 //! Every coordinate is metres in the DOCUMENT frame: each cloud's points are mapped by its `toDocument` affine transform before the op,
-//! so results need only a unit conversion. `result.json` holds the op's fields plus `device` and `deterministic`. Kinds: `register_global` ([fixed, moving], coarse FPFH + RANSAC), `register_bundle` (N stations + pairwise edges, joint pose adjustment, `bundle_op`), `register_targets`
+//! so results need only a unit conversion. `result.json` holds the op's fields plus `device` and `deterministic`. Kinds: `register_global` ([fixed, moving], coarse FPFH + RANSAC), `register_bundle` (N stations + pairwise edges, or `edges: "auto"` to discover them with the global registration; joint pose adjustment, `bundle_op` / `bundle_auto`), `register_targets`
 //! (clouds = [fixed, moving]), `icp` ([fixed, moving]), `fit`, `steel` ([cloud]; outlines + region, §5.7), `slice`, `extract_pipes` ([cloud]), `trace` ([cloud]; seedPoint + optional region, §5.6), `deviation`, `clash` ([cloud]).
 //! Errors: `SCN_*` codes of the op, `SCN_ASSET_MISSING`, `SCN_QUERY_LIMIT` (a region above `maxPoints`), `NATIVE_JOB_INPUT`.
 

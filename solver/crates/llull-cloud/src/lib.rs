@@ -9,6 +9,7 @@
 
 pub mod asset;
 pub mod bundle;
+pub mod bundle_auto;
 pub mod bundle_op;
 pub mod cloud;
 pub mod compare;
