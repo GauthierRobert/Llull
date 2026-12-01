@@ -301,6 +301,7 @@ function runSimulation(mujoco: MujocoModule, model: SimulationModel, options: Si
       peaks,
       loopForce: slots.length > 0 ? loopForce : null,
       residual: slots.length > 0 ? residual : null,
+      stopInertia: stopSchedule.stats(),
     });
   } finally {
     data.delete();
@@ -327,6 +328,7 @@ interface TraceParts {
   readonly loopForce: NonNullable<SimulationTrace['loopForce']> | null;
   /** Null when the model has no loops. */
   readonly residual: number | null;
+  readonly stopInertia: SimulationTrace['stopInertia'];
 }
 
 /** The finished trace: the recorded series plus the optional blocks the run was asked for. */
@@ -350,6 +352,7 @@ function finishTrace(options: SimulationOptions, parts: TraceParts): SimulationT
       : { aux: auxTrace, ledger: ledgerTrace, ...(options.energy === true ? { actuatorWork: actuatorWorkTrace } : {}) }),
     ...(wantReactions ? { jointReaction: reaction, reactionPeaks: peaks, ...(loopForce !== null ? { loopForce } : {}) } : {}),
     ...(residual !== null ? { loopResidual: residual } : {}),
+    ...(parts.stopInertia === undefined ? {} : { stopInertia: parts.stopInertia }),
   };
 }
 

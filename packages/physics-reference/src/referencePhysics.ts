@@ -39,6 +39,7 @@ import { type V3, ZERO3, at, add3, dot3, matMul, matVec, quaternionOf, transpose
 import type { Reactions } from './reactions';
 import { createReactionTrace } from './reactionTrace';
 import type { Stop } from './elements';
+import { type StopInertiaStats, scheduledStops, stopsInReach } from './stopSchedule';
 import { compileTree } from './tree';
 
 export const REFERENCE_ENGINE_NAME = 'llull reference engine 1 (Dormand-Prince 5(4), rtol 1e-9)';
@@ -98,20 +99,6 @@ function schedule(env: Environment, q: ArrayLike<number>, servos: ServoState[]):
   });
 }
 
-/** The end stops with the inertia of the coordinate measured at q (`inertiaMode: 'per_step'`); undefined when no stop asks for it. */
-function scheduleStops(env: Environment, q: ArrayLike<number>): Stop[] | undefined {
-  if (!env.stops.some((stop) => stop.perStep !== undefined)) return undefined;
-  const factor = factorize(env, q);
-  return env.stops.map((stop) => {
-    if (stop.perStep === undefined) return stop;
-    const response = factor.inverse(stop.row);
-    const inverse = stop.row.reduce((sum, value, k) => sum + value * at(response, k), 0);
-    return inverse > 0 && Number.isFinite(inverse)
-      ? { ...stop, stiffness: stop.perStep.stiffness * inverse, damping: stop.perStep.damping * Math.sqrt(inverse / stop.perStep.inertia) }
-      : stop;
-  });
-}
-
 function runReference(model: SimulationModel, options: SimulationOptions): SimulationTrace {
   const tree = compileTree(model);
   const env = createEnvironment(model, tree, compileLoops(model, tree));
@@ -138,8 +125,7 @@ function runReference(model: SimulationModel, options: SimulationOptions): Simul
   // a model with held actuator forces or scheduled servos advances one physics step at a time; otherwise a whole sample interval at once
   const levelled = env.frictions.some((axis) => axis.dynamicIndex >= 0 || axis.losses.length > 0);
   const perStepStops = env.stops.some((stop) => stop.perStep !== undefined);
-  const chunkSteps =
-    block !== undefined || model.servos.length > 0 || levelled || perStepStops ? 1 : wantReactions ? reactionChunk(stride) : stride;
+  const chunkSteps = block !== undefined || model.servos.length > 0 || levelled ? 1 : wantReactions ? reactionChunk(stride) : stride;
   const dt = options.timestep;
   const limits = (physicsSteps: number): Pick<RunBudget, 'maxEvents' | 'maxSubsteps'> => ({
     maxEvents: 64 * physicsSteps + 64,
@@ -297,18 +283,27 @@ function runReference(model: SimulationModel, options: SimulationOptions): Simul
     });
   };
 
-  stopsNow = scheduleStops(env, q);
+  const stopStats: Record<string, StopInertiaStats> = {};
+  /** The stops of the step starting at t0 with `span` seconds: measured when one is in reach (the step is then one physics step), else undefined. */
+  const measureStops = (t0: number, span: number): Stop[] | undefined => {
+    if (!perStepStops) return undefined;
+    const { qdd } = accelerations(env, t0, q, qd, controlsAt(t0)(t0));
+    return stopsInReach(env.stops, q, qd, qdd, span) ? scheduledStops(env, q, dt, stopStats) : undefined;
+  };
+  stopsNow = measureStops(0, dt);
   record(0, reactions.read(0, q, qd, controlsAt(0)(0)));
   let previousVelocity = qd.slice();
   let trial = dt;
-  for (let step = 0; step < steps; step += chunkSteps) {
-    const count = Math.min(chunkSteps, steps - step);
+  for (let step = 0; step < steps; ) {
+    // chunks stay on multiples of chunkSteps so the samples stay on the stride after one-step chunks near a stop
+    const planned = Math.min(chunkSteps - (step % chunkSteps), steps - step);
     const t0 = step * dt;
-    const span = count * dt;
     advanceActuators(t0, previousVelocity);
     previousVelocity = qd.slice();
     schedule(env, q, servos);
-    stopsNow = scheduleStops(env, q);
+    stopsNow = measureStops(t0, planned * dt);
+    const count = stopsNow === undefined ? planned : 1;
+    const span = count * dt;
     setFrictionLevels(t0);
     const controls = controlsAt(t0);
     const y = [...q, ...qd];
@@ -375,6 +370,7 @@ function runReference(model: SimulationModel, options: SimulationOptions): Simul
     const tEnd = (step + count) * dt;
     const read = reactions.read(tEnd, q, qd, controls(tEnd));
     if (step + count >= steps || (step + count) % stride === 0) record(tEnd, read);
+    step += count;
   }
   return {
     ...trace,
@@ -382,6 +378,7 @@ function runReference(model: SimulationModel, options: SimulationOptions): Simul
     ...(options.energy === true ? { energy, ...((model.springs ?? []).length > 0 ? { springs: springTrace } : {}) } : {}),
     ...(block !== undefined ? { aux: auxTrace, ledger: ledgerTrace } : {}),
     ...(env.loops.length > 0 ? { loopResidual: maxResidual } : {}),
+    ...(perStepStops ? { stopInertia: stopStats } : {}),
     ...reactions.result(options.energy === true),
   };
 }

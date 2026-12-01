@@ -611,6 +611,7 @@ function mechanismMutations(edit: Edit): SliceMutation[] {
       (dynamics) => void (table(dynamics, 'transmissions')['back'] = { kind: 'gear', id: 'back', driver: 'j2', driven: 'j', ratio: 2 }),
     ),
     edit('joint physics restitution unreachable', set(physics, 'limits', { min: -1, max: 1, stiffness: 1, restitution: 1e-9 })),
+    edit('joint physics limits inertia bogus', set(physics, 'limits', { min: -1, max: 1, stiffness: 1, inertia: 'sideways' })),
     edit('load kind foo', set(load, 'kind', 'foo')),
     edit('load direction short', set(load, 'direction', [1, 2])),
     edit('load profile number', set(load, 'profile', 3)),

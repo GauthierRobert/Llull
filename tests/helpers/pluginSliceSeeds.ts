@@ -1225,7 +1225,7 @@ export const DYNAMICS_SEED: PluginSliceSeed = {
             viscousNmsPerRad: 0.001,
             source: { name: 'seed', grade: 'C' },
           },
-          limits: { min: -2, max: 2, stiffness: 10, restitution: 0.5 },
+          limits: { min: -2, max: 2, stiffness: 10, restitution: 0.5, inertia: 'per_step' },
           armatureKgM2: 1e-6,
         },
       },

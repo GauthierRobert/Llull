@@ -55,7 +55,7 @@ const limitsSchema = z.object({
     .enum(['fixed', 'per_step'])
     .optional()
     .describe(
-      'Inertia the stop is damped for. "fixed" (default): the joint inertia at the start pose for the whole run. "per_step": re-measured at every physics step (constrained effective inertia of the stopped joint), so the stop keeps its stiffness-and-ζ behaviour when the inertia changes with the configuration (slider-crank, arm with moving distal links); costs two extra forward passes per step.',
+      'Inertia the stop is damped for. "fixed" (default): the joint inertia at the start pose for the whole run. "per_step": re-measured at every physics step (constrained effective inertia of the stopped joint), so the stop keeps its stiffness-and-ζ behaviour when the inertia changes with the configuration (slider-crank, arm with moving distal links). Its start value is the LOCKED inertia (rigid carried bodies), so on a chain with free distal joints it differs from "fixed" even at the start pose; the measured inertia is floored at 100 · stiffness · timestep² (ω_n·Δt <= 0.1). Cost: one extra forward pass plus one per stopped joint in each step where a stop is within reach (MuJoCo); the reference engine takes single steps while a stop is in reach. data.stopInertia reports steps measured, steps floored, smallest inertia and largest ω_n·Δt.',
     ),
 });
 
@@ -159,7 +159,7 @@ export const setJointPhysics = defineCommand({
     "use the Nm / Nms/rad names on a revolute joint and the N / Ns/m names on a prismatic one; the model REPLACES the joint's `friction` / `damping` numbers and its `source` " +
     "(grade C = assumed) is carried to the results; a datasheet motor's no-load friction still adds on top. `limits`: end stops min..max (rad or m from the modelled pose) as a " +
     'one-sided spring-damper of `stiffness` with damping from `dampingRatio` or `restitution` on the inertia the joint pushes (reported peak penetration and force in simulate_motion data.stops; ' +
-    'the damping is scaled to the inertia of the joint (bodies it carries, armature and rigidly coupled joints) taken as CONSTANT in the configuration (`inertia` "fixed", the default): exact for a single hinge or a fixed chain, an approximation when the effective inertia changes (use `inertia` "per_step" then), and data.stops reports the start-pose value as as effectiveInertia; the timestep must satisfy ω_n·Δt <= 0.1 with ω_n = sqrt(stiffness / inertia) or simulate_motion refuses with DRV_STEP_TOO_COARSE). `armatureKgM2`: inertia on the joint ' +
+    'the damping is scaled to the inertia of the joint (bodies it carries, armature and rigidly coupled joints) taken as CONSTANT in the configuration (`inertia` "fixed", the default): exact for a single hinge or a fixed chain, an approximation when the effective inertia changes (use `inertia` "per_step" then), and data.stops reports the start-pose value as effectiveInertia; the timestep must satisfy ω_n·Δt <= 0.1 with ω_n = sqrt(stiffness / inertia) or simulate_motion refuses with DRV_STEP_TOO_COARSE). `armatureKgM2`: inertia on the joint ' +
     'coordinate that belongs to no body (a rotor, a flywheel). Returns the joint id in affected[0].',
   params: z.object({
     joint: z.string().describe('Revolute or prismatic joint id.'),

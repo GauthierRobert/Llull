@@ -308,7 +308,8 @@ describe('DRV-M2 leftovers: ledger cause, stop order, stop inertia', () => {
     expect(only(still, 'DRV_STOP_INERTIA_VARIES', 'j_a').status).toBe('pass');
     // a per_step stop follows the inertia, so the warning does not apply
     const followed = truthOf(execute(chain(2, 1, { inertia: 'per_step' }), 'check_motion_truth', { duration: 0.1, timestep: 2e-5 }));
-    expect(itemsOf(followed, 'DRV_STOP_INERTIA_VARIES')).toHaveLength(0);
+    expect(only(followed, 'DRV_STOP_INERTIA_VARIES', 'j_a').status).toBe('pass');
+    expect(only(followed, 'DRV_STOP_INERTIA_VARIES', 'j_a').note).toMatch(/per_step: re-measured each step/);
   }, 300_000);
 });
 

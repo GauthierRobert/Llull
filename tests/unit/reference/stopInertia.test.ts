@@ -4,7 +4,10 @@ import type { PhysicsEngine, SimulationBody, SimulationModel, SimulationOptions 
 import { createMujocoPhysics } from '@physics-mujoco/mujocoPhysics';
 import { createReferencePhysics } from '@physics-reference/referencePhysics';
 import { restitutionOfDamping } from '@lib/stopRestitution';
-import { stopPhysics } from './contactFixtures';
+import { buildSimulationModel } from '@dynamics/sim/simulationModel';
+import { sliderCrank } from '../sliderCrankFixture';
+import { type StopInertiaStats, measuredStops } from '@physics-reference/stopSchedule';
+import { gearedPair, stopPhysics } from './contactFixtures';
 import { body, joint, model } from './modelFixtures';
 
 let mujoco: PhysicsEngine;
@@ -154,5 +157,139 @@ describe('per-step end-stop inertia (DRV-M3)', () => {
     for (const engine of [reference, mujoco]) {
       expect(JSON.stringify(engine.simulate(explicit, options))).toBe(JSON.stringify(engine.simulate(plain, options)));
     }
+  });
+});
+
+describe('per-step end-stop inertia on a closed loop (slider-crank)', () => {
+  const [R, ROD, PISTON, CRANK_INERTIA, K, START_DEG] = [0.0492125, 0.15, 0.4, 0.0001, 200, 15];
+  const start = (START_DEG * Math.PI) / 180;
+  /** Inertia the crank pushes: its own plus the piston reflected through dx/dtheta (the rod is 1 g). */
+  const inertiaAtCrank = (theta: number): number => {
+    const root = Math.sqrt(ROD * ROD - (R * Math.sin(theta)) ** 2);
+    const slope = -R * Math.sin(theta) - (R * R * Math.sin(theta) * Math.cos(theta)) / root;
+    return CRANK_INERTIA + PISTON * slope * slope;
+  };
+  const crankModel = (mode: 'fixed' | 'per_step'): SimulationModel => {
+    const { doc } = sliderCrank({ wrist: 'revolute', crankRpm: 120, crankInertia: CRANK_INERTIA, startDeg: START_DEG, pistonKg: PISTON });
+    const built = buildSimulationModel(doc, 5e-5);
+    if ('error' in built) throw new Error(built.error);
+    const inertia = inertiaAtCrank(start);
+    const damping = 2 * ZETA * Math.sqrt(K * inertia);
+    return {
+      ...built.model,
+      gravity: [0, 0, 0],
+      jointPhysics: stopPhysics([
+        {
+          joint: 'crank_j',
+          min: -10,
+          max: 0.3,
+          stiffness: K,
+          damping,
+          effectiveInertia: inertia,
+          ...(mode === 'per_step' ? { inertiaMode: 'per_step' as const } : {}),
+        },
+      ]),
+    };
+  };
+  const run = { duration: 0.06, timestep: 5e-5, sampleInterval: 5e-5 };
+  const crank = (trace: Trace): { entrySpeed: number; peak: number } => {
+    const q = trace.jointPosition['crank_j'] ?? [];
+    const entry = q.findIndex((value) => value >= 0.3);
+    return { entrySpeed: trace.jointVelocity['crank_j']?.[entry] ?? Number.NaN, peak: Math.max(...q) - 0.3 };
+  };
+
+  it('both engines: per_step peak penetration follows I(theta at contact) of the closed loop, fixed keeps the start-pose frequency', () => {
+    const results = [reference, mujoco].map((engine) => ({
+      perStep: crank(engine.simulate(crankModel('per_step'), run)),
+      fixed: crank(engine.simulate(crankModel('fixed'), run)),
+    }));
+    const atContact = inertiaAtCrank(start + 0.3);
+    expect(atContact / inertiaAtCrank(start)).toBeGreaterThan(1.5);
+    for (const { perStep, fixed } of results) {
+      expect(Math.abs(perStep.peak / peak(Math.sqrt(K / atContact), perStep.entrySpeed) - 1)).toBeLessThan(0.08);
+      expect(Math.abs(fixed.peak / peak(Math.sqrt(K / inertiaAtCrank(start)), fixed.entrySpeed) - 1)).toBeLessThan(0.08);
+    }
+    expect(Math.abs((results[0]?.perStep.peak ?? 0) / (results[1]?.perStep.peak ?? 1) - 1)).toBeLessThan(0.02);
+  });
+});
+
+describe('per-step end-stop inertia: step bound, backlash, reach, failed measurement', () => {
+  const lockedInertia = (phi: number): number => {
+    const h1 = J1 + M1 * (L1 / 2) ** 2;
+    return h1 + J2 + M2 * (L1 * L1 + C2 * C2 + 2 * L1 * C2 * Math.cos(phi));
+  };
+
+  it('at the timestep DRV_STEP_TOO_COARSE admits for the LOCKED inertia the measured (smaller) inertia is floored: wn · dt stays <= 0.1 on both engines', () => {
+    const phi = 0;
+    const locked = lockedInertia(phi);
+    const dt = 0.1 / Math.sqrt(STIFFNESS / locked);
+    expect(inertiaAt(phi)).toBeLessThan(locked / 3);
+    for (const engine of [reference, mujoco]) {
+      const trace = engine.simulate(arm(phi, 'per_step', locked), { duration: 0.4, timestep: dt, sampleInterval: dt });
+      const stats = trace.stopInertia?.['j1'];
+      expect(stats?.clampedSteps).toBeGreaterThan(0);
+      expect(stats?.maxOmegaDt).toBeLessThanOrEqual(0.1 + 1e-9);
+      expect(stats?.minInertia).toBeGreaterThanOrEqual(100 * STIFFNESS * dt * dt * (1 - 1e-12));
+      const result = contact(trace);
+      expect(Math.abs(-result.exitSpeed / result.entrySpeed / restitutionOfDamping(ZETA) - 1)).toBeLessThan(0.03);
+    }
+  });
+
+  it('a stop out of reach is not measured and the run equals the fixed one on both engines (same samples)', () => {
+    const far = (mode: 'fixed' | 'per_step'): SimulationModel => {
+      const plain = arm(0.4, mode, inertiaAt(0.4));
+      return { ...plain, jointPhysics: stopPhysics((plain.jointPhysics?.limits ?? []).map((limit) => ({ ...limit, max: 5 }))) };
+    };
+    const short: SimulationOptions = { duration: 0.1, timestep: 1e-4, sampleInterval: 1e-3 };
+    for (const engine of [reference, mujoco]) {
+      const perStep = engine.simulate(far('per_step'), short);
+      expect(JSON.stringify({ ...perStep, stopInertia: undefined })).toBe(JSON.stringify(engine.simulate(far('fixed'), short)));
+      expect(perStep.stopInertia?.['j1']?.steps ?? 0).toBe(0);
+    }
+  });
+
+  it('MuJoCo and the reference engine measure the same inertia with a backlash edge engaged (tendon limits are left out of the measurement)', () => {
+    const pair = gearedPair({ ratio: 3, inertiaA: 0.04, inertiaB: 0.02, gravity: false });
+    const [drive, ...rest] = pair.bodies;
+    if (drive === undefined || drive.joint === null) throw new Error('fixture');
+    const inertia = 0.04 + 9 * 0.27;
+    const gear: SimulationModel = {
+      ...pair,
+      bodies: [{ ...drive, joint: { ...drive.joint, initialVelocity: 1 } }, ...rest],
+      transmissions: [
+        { id: 'gear', a: 'ja', b: 'jb', ratio: 3, backlash: { gap: 0.02, stiffness: 2e5, damping: 316, effectiveInertia: 0.5 } },
+      ],
+      jointPhysics: stopPhysics([
+        {
+          joint: 'ja',
+          min: -10,
+          max: 0.004,
+          stiffness: 5000,
+          damping: 2 * 0.3 * Math.sqrt(5000 * inertia),
+          effectiveInertia: inertia,
+          inertiaMode: 'per_step',
+        },
+      ]),
+    };
+    const options: SimulationOptions = { duration: 0.06, timestep: 1e-4, sampleInterval: 1e-4 };
+    const [a, b] = [reference.simulate(gear, options), mujoco.simulate(gear, options)];
+    expect(Math.max(...(a.jointPosition['ja'] ?? [])) - 0.004).toBeGreaterThan(0);
+    const [ia, ib] = [a.stopInertia?.['ja']?.minInertia ?? Number.NaN, b.stopInertia?.['ja']?.minInertia ?? Number.NaN];
+    expect(Math.abs(ia / ib - 1)).toBeLessThan(1e-6);
+    expect(Math.abs((a.stopInertia?.['ja']?.steps ?? 0) / (b.stopInertia?.['ja']?.steps ?? 1) - 1)).toBeLessThan(0.05);
+    const diff = Math.max(...(a.jointPosition['ja'] ?? []).map((value, k) => Math.abs(value - (b.jointPosition['ja']?.[k] ?? Number.NaN))));
+    expect(diff).toBeLessThan(2e-3);
+  });
+
+  it('a measurement that fails (the bilateral rows lock the coordinate: zero response) keeps the stop at its start-pose values', () => {
+    const stop = { joint: 'j', row: [1], limit: 0, stiffness: 7, damping: 3, perStep: { stiffness: 700, damping: 30, inertia: 100 } };
+    const stats: Record<string, StopInertiaStats> = {};
+    expect(measuredStops([stop], () => [0], 1e-3, stats)).toEqual([stop]);
+    expect(measuredStops([stop], () => [Number.NaN], 1e-3, stats)).toEqual([stop]);
+    expect(stats).toEqual({});
+    const [measured] = measuredStops([stop], () => [0.5], 1e-3, stats);
+    expect(measured?.stiffness).toBeCloseTo(700 / 2, 12);
+    expect(measured?.damping).toBeCloseTo(30 / Math.sqrt(100 * 2), 12);
+    expect(stats['j']).toEqual({ steps: 1, clampedSteps: 0, minInertia: 2, maxOmegaDt: Math.sqrt(350) * 1e-3 });
   });
 });

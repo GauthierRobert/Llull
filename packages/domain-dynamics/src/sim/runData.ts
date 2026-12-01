@@ -1,6 +1,7 @@
 /** What a `simulate_motion` result carries beyond SimulationData that the drive checks read (sizing, truth, plots), and how to recognise it. */
 
 import { isRecord } from '@lib/isRecord';
+import type { SimulationTrace } from '@core/dynamics/physicsEngine';
 import type { CommandResult } from '@core/commands/types';
 import type { DriveRunData } from './driveReport';
 import type { SimulationData } from './simulationReport';
@@ -10,6 +11,8 @@ export interface RunData extends SimulationData {
   readonly drives?: Record<string, DriveRunData>;
   /** Peak penetration (rad or m) and force of every end stop / backlash row, with the inertia its damping was scaled to. */
   readonly stops?: Record<string, { readonly peakPenetration: number; readonly peakForce: number; readonly effectiveInertia: number }>;
+  /** Per joint with a `per_step` end stop: steps measured, steps floored at wn · dt = 0.1, smallest inertia applied, largest wn · dt (see `SimulationTrace.stopInertia`). */
+  readonly stopInertia?: NonNullable<SimulationTrace['stopInertia']>;
   readonly loops?: {
     readonly count: number;
     readonly ids: string[];

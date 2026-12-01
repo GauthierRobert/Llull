@@ -102,6 +102,7 @@ export const jointPhysicsProblem: Check = (physics) => {
       return 'limits need finite min < max';
     if (!isPositive(limits['stiffness']) || !optional(limits['dampingRatio'], isPositive))
       return 'limits.stiffness and dampingRatio must be > 0';
+    if (!optional(limits['inertia'], (v) => v === 'fixed' || v === 'per_step')) return "limits.inertia must be 'fixed' or 'per_step'";
     if (!optional(limits['restitution'], (v) => isFiniteNumber(v) && v > 0 && v <= 1 && dampingRatioForRestitution(v) !== null))
       return 'limits.restitution must be reachable by a one-sided stop (0.0002 < e <= 1)';
   }

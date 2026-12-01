@@ -113,7 +113,12 @@ function stopJoints(dynamics: DynamicsModel, key: string): string[] {
  */
 export function inertiaVariationItems(run: RunData, dynamics: DynamicsModel, topology: Topology): ReviewItem[] {
   return Object.keys(run.stops ?? {}).flatMap((key): ReviewItem[] => {
-    if (dynamics.jointPhysics?.[key]?.limits?.inertia === 'per_step') return [];
+    if (dynamics.jointPhysics?.[key]?.limits?.inertia === 'per_step')
+      return [
+        reviewItem('dynamics', 'DRV_STOP_INERTIA_VARIES', 'pass', [key], 'None.', {
+          note: `stop '${key}' per_step: re-measured each step`,
+        }),
+      ];
     const own = stopJoints(dynamics, key);
     const cluster = new Set(own.flatMap((joint) => [...coupledTo(dynamics, joint)]));
     const candidates = new Set([
