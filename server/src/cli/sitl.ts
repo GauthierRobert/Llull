@@ -193,8 +193,7 @@ export async function sitlCli(args: ParsedArgv, docPath: string, io: SitlIo): Pr
       `llull sitl px4: body '${vehicle.bodyId}', ${rotorList(vehicle, 'motor outputs')}, listening on 127.0.0.1:${bridge.port} for PX4 (simulator_mavlink -c ${bridge.port}); ` +
         `step ${px4.stepUs ?? DEFAULT_PX4_STEP_US} us, sensor noise ${px4.noise === undefined ? 'off' : `seed ${px4.noise.seed}`}; ${compiled.describe} (motor output = (PWM - 1000) / 1000)`,
     );
-    const summary = await bridge.done;
-    session.dispose();
+    const summary = await bridge.done.finally(() => session.dispose());
     io.stdout(`llull sitl px4: ${summary.steps} lock-steps, ${summary.connections} connections, ${stopLine(summary)}`);
     return 0;
   }
@@ -204,8 +203,7 @@ export async function sitlCli(args: ParsedArgv, docPath: string, io: SitlIo): Pr
   io.stdout(
     `llull sitl: body '${vehicle.bodyId}', ${rotorList(vehicle, 'servo outputs')}, listening on 127.0.0.1:${bridge.port}; ${compiled.describe}`,
   );
-  const summary = await bridge.done;
-  session.dispose();
+  const summary = await bridge.done.finally(() => session.dispose());
   io.stdout(`llull sitl: ${summary.frames} frames, ${summary.refused} refused packets, ${stopLine(summary)}`);
   return 0;
 }

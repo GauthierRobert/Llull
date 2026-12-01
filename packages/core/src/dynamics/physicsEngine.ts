@@ -442,7 +442,8 @@ interface SessionInputs {
 
 /**
  * A model kept alive between calls: the engine state of `simulate` advanced a few steps at a time under per-call inputs (SITL lock-step).
- * @invariant `advance` over N steps with constant inputs equals `simulate` over the same N steps bit for bit (inputs added to `model.loads`)
+ * @invariant `advance` over N steps with constant inputs equals `simulate` over the same N steps bit for bit (inputs added to `model.loads`); for an engine that chunks `simulate` by sample interval (the reference engine) this holds against `simulate` with `sampleInterval` = `timestep`, or for models that already step singly
+ * @invariant the caller must `dispose`: an undisposed session keeps the engine's memory (MuJoCo model and data) alive
  * @invariant `dispose` is idempotent; every other call after it, or after a divergence, throws a PhysicsSessionError
  */
 export interface PhysicsSession {
@@ -526,7 +527,9 @@ export function createSteppedSession(
 ): PhysicsSession {
   let held: SessionInputs = {};
   const generator = run(withInputs(model, () => held));
-  let read = generator.next().value as () => SimulationState;
+  const first = generator.next();
+  if (first.done === true) throw new PhysicsSessionError('SESSION_FAILED', 'the engine ended before the first state');
+  let read = first.value;
   let spent: 'disposed' | 'failed' | null = null;
   const live = (): void => {
     if (spent !== null)
@@ -542,7 +545,11 @@ export function createSteppedSession(
       if (problem !== null) throw problem;
       held = inputs;
       try {
-        for (let i = 0; i < steps; i++) read = generator.next().value as () => SimulationState;
+        for (let i = 0; i < steps; i++) {
+          const next = generator.next();
+          if (next.done === true) throw new PhysicsSessionError('SESSION_FAILED', 'the engine ended its run');
+          read = next.value;
+        }
       } catch (error) {
         spent = 'failed';
         generator.return(undefined);

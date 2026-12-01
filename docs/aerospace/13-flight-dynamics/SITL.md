@@ -20,8 +20,8 @@ The session uses the flight laws of `run_flight` (`rotorOutput`, `bodyDragForce`
 
 - `local_rk4` (default, unchanged output): the bridge's own RK4, four wrench evaluations per physics substep, Coulomb ground inside the step.
 - `engine`: the vehicle is a free body of a stepped `PhysicsEngine.session` (MuJoCo, RK4 at the substep). Per substep the flight wrench (rotors, drag, evaluated at the start state) and the ground contact
-  are held as per-step inputs (`SessionInputs.bodyForces / bodyMoments`). The ground is a one-step velocity-level contact expressed as a force (support removes the normal velocity and 20 % of any penetration per step,
-  Coulomb friction sticks or slides, a supported body is held level), not an engine plane: an impact can sink up to |v| h / 2 for one step before it is pushed out. The frame length must stay constant (the engine timestep is fixed
+  are held as per-step inputs (`SessionInputs.bodyForces / bodyMoments`). The ground is a one-step velocity-level contact expressed as a force (support removes the normal velocity and 20 % of any penetration per step (the recovery speed is capped at g h, so a landing does not rebound: from 0.2 m it stays under 1 mm and ends at rest),
+  Coulomb friction sticks or slides, a supported body is held level), not an engine plane: an impact can sink up to |v| h / 2 for one step before it is pushed out. A lost engine session is an error reply (ArduPilot) or ends the PX4 run; the session then refuses frames until restart, and `dispose` is final. The frame length must stay constant (the engine timestep is fixed
   when the session is created: a packet that changes the frame rate is refused). Needs the installed MuJoCo engine; the reference engine refuses free bodies.
   Measured against `local_rk4` on the reference quad over 1 s of 400 Hz frames: hover 4e-16 m / 6e-16 m/s, climb (+40 us) 0, roll (+-25 us differential for 0.25 s) 4.1e-3 m / 7.5e-3 m/s / 3e-13 rad
   (the held-wrench integration error under a rotating thrust axis); free fall with no thrust is z = g t^2 / 2 to 1e-9 relative.

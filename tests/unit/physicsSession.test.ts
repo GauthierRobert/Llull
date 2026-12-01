@@ -94,6 +94,40 @@ describe.each(engines)('%s physics session', (_name, create, makeModel) => {
     session?.dispose();
   });
 
+  it('adds the inputs to the loads of the model, bit-identical to simulate with the summed force', async () => {
+    const engine = await create();
+    const jointed = makeModel === pendulum;
+    const f1 = [1, 2, 3] as const;
+    const f2 = [0.5, -4, 7] as const;
+    const m1 = [0.1, 0, 0.2] as const;
+    const m2 = [0, 0.3, -0.1] as const;
+    const sum = (a: readonly number[], b: readonly number[]): [number, number, number] => [
+      (a[0] ?? 0) + (b[0] ?? 0),
+      (a[1] ?? 0) + (b[1] ?? 0),
+      (a[2] ?? 0) + (b[2] ?? 0),
+    ];
+    const summed = makeModel(() =>
+      jointed
+        ? { jointForces: { hinge: 0.4 + 0.3 }, bodyForces: {} }
+        : { jointForces: {}, bodyForces: { craft: sum(f1, f2) }, bodyMoments: { craft: sum(m1, m2) } },
+    );
+    const split = makeModel(() =>
+      jointed
+        ? { jointForces: { hinge: 0.4 }, bodyForces: {} }
+        : { jointForces: {}, bodyForces: { craft: [...f1] }, bodyMoments: { craft: [...m1] } },
+    );
+    const trace = engine.simulate(summed, options);
+    const session = engine.session?.(split, DT);
+    session?.advance(steps * DT, jointed ? { jointForces: { hinge: 0.3 } } : { bodyForces: { craft: f2 }, bodyMoments: { craft: m2 } });
+    const state = session?.state();
+    if (jointed) expect(state?.jointPosition['hinge']).toBe(trace.jointPosition['hinge']?.at(-1));
+    else {
+      expect(state?.bodies?.['craft']?.position).toEqual(trace.bodyPosition['craft']?.at(-1));
+      expect(state?.bodies?.['craft']?.orientation).toEqual(trace.bodyOrientation['craft']?.at(-1));
+    }
+    session?.dispose();
+  });
+
   it('a session advanced in several calls equals one call', async () => {
     const engine = await create();
     const a = engine.session?.(makeModel(NO_LOADS), DT);

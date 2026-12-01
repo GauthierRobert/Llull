@@ -79,7 +79,8 @@ const initialState = (vehicle: SitlVehicle): BodyState => ({
 });
 
 export function createSitlSession(vehicle: SitlVehicle, options: SitlSessionOptions = {}): SitlSession {
-  if (options.integrator === 'engine' && options.engine?.session === undefined)
+  const makeSession = options.integrator === 'engine' ? options.engine?.session?.bind(options.engine) : undefined;
+  if (options.integrator === 'engine' && makeSession === undefined)
     throw new Error("integrator 'engine' needs a physics engine with stepped sessions (options.engine)");
   const attitudeKind = options.attitude ?? 'euler';
   const ground = options.groundAltitudeM === undefined ? vehicle.start[2] : options.groundAltitudeM;
@@ -102,6 +103,8 @@ export function createSitlSession(vehicle: SitlVehicle, options: SitlSessionOpti
   let specific: Vec3 = scale3(vehicle.gravity, -1);
   let air: Vec3 = [0, 0, 0];
   let engineBody: { readonly body: EngineBody; readonly stepS: number } | null = null;
+  /** Set once the engine session failed or was disposed: every later frame is refused with it (until `restart` clears a failure). */
+  let engineRefusal: { readonly message: string; readonly final: boolean } | null = null;
 
   const torqueOf =
     (at: BodyState) =>
@@ -153,8 +156,8 @@ export function createSitlSession(vehicle: SitlVehicle, options: SitlSessionOpti
       return Math.abs(engineBody.stepS - h) <= 1e-12 * h
         ? engineBody.body
         : `the frame length changed (${engineBody.stepS} s -> ${h} s): the engine integrator needs a constant frame`;
-    const made = options.engine === undefined ? { error: 'no physics engine' } : createEngineBody(options.engine, vehicle, h);
-    if ('error' in made) return made.error;
+    if (makeSession === undefined) return 'no physics engine';
+    const made = createEngineBody(makeSession, vehicle, h);
     engineBody = { body: made, stepS: h };
     return made;
   }
@@ -179,9 +182,24 @@ export function createSitlSession(vehicle: SitlVehicle, options: SitlSessionOpti
     const substeps = Math.max(1, Math.ceil(dt / maxSubstep - 1e-9));
     const h = dt / substeps;
     const blend = tau > 0 ? 1 - Math.exp(-h / tau) : 1;
+    if (engineRefusal !== null) return engineRefusal.message;
     const engine = options.integrator === 'engine' ? engineFor(h) : null;
     if (typeof engine === 'string') return engine;
     tilts.command(pwm);
+    try {
+      stepSubsteps(engine, substeps, h, blend, target);
+    } catch (error) {
+      if (engine === null) throw error;
+      // the engine session is lost mid-frame (rpm, tilts and the battery are half-advanced): the session refuses every later frame until `restart`
+      engineRefusal = { message: `the physics engine failed: ${error instanceof Error ? error.message : String(error)}`, final: false };
+      releaseEngine();
+      return engineRefusal.message;
+    }
+    time += dt;
+    return null;
+  }
+
+  function stepSubsteps(engine: EngineBody | null, substeps: number, h: number, blend: number, target: readonly number[]): void {
     for (let k = 0; k < substeps; k++) {
       tilts.step(h);
       air = windy ? wind(time + k * h) : air;
@@ -191,8 +209,6 @@ export function createSitlSession(vehicle: SitlVehicle, options: SitlSessionOpti
       if (engine === null) substep(h, speeds);
       else engineSubstep(engine, h, speeds);
     }
-    time += dt;
-    return null;
   }
 
   function stateOf(): JsonState {
@@ -212,13 +228,20 @@ export function createSitlSession(vehicle: SitlVehicle, options: SitlSessionOpti
     };
   }
 
-  function dispose(): void {
+  function releaseEngine(): void {
     engineBody?.body.dispose();
     engineBody = null;
   }
 
+  /** Final for the `engine` integrator (a later frame is refused: the vehicle is not teleported to its start); nothing to do for `local_rk4`. */
+  function dispose(): void {
+    releaseEngine();
+    if (options.integrator === 'engine') engineRefusal = { message: 'the engine session was disposed', final: true };
+  }
+
   function restart(): void {
-    dispose();
+    releaseEngine();
+    if (engineRefusal?.final !== true) engineRefusal = null;
     state = initialState(vehicle);
     rpm = [];
     tilts.reset();

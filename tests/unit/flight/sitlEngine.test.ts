@@ -2,6 +2,8 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { compileSitlVehicle, createSitlSession, hoverPwm, type SitlSession, type SitlVehicle } from '@dynamics/index';
 import { encodeServoPacket } from '@dynamics/flight/sitl/ardupilotWire';
+import { engineContact } from '@dynamics/flight/sitl/sitlEngineBody';
+import { groundPlane } from '@dynamics/flight/sitl/groundContact';
 import type { PhysicsEngine } from '@core/dynamics/physicsEngine';
 import { createMujocoPhysics } from '@physics-mujoco/mujocoPhysics';
 import { createReferencePhysics } from '@physics-reference/referencePhysics';
@@ -128,6 +130,66 @@ describe('SITL engine integrator', () => {
       expect(friction === 0.9 ? travel : 1).toBeLessThan(1e-6 + (friction === 0.9 ? 0 : 1));
       engined.dispose();
     }
+  });
+
+  it('lands from 0.2 m without a rebound and ends at rest on the plane', () => {
+    const session = createSitlSession(vehicle, { integrator: 'engine', engine, groundAltitudeM: vehicle.start[2] - 0.2 });
+    const replies = fly(session, () => [1000, 1000, 1000, 1000], 200);
+    const heights = replies.map((reply) => 0.2 - (reply.position[2] ?? 0));
+    const touch = heights.findIndex((height) => height <= 1e-6);
+    expect(touch).toBeGreaterThan(0);
+    expect(Math.max(...heights.slice(touch))).toBeLessThan(1e-3);
+    expect(Math.abs(heights.at(-1) ?? 1)).toBeLessThan(1e-6);
+    expect(Math.abs(replies.at(-1)?.velocity[2] ?? 1)).toBeLessThan(1e-6);
+    session.dispose();
+  });
+
+  it('a slide is never reversed by the slip force: rolling resistance is capped at the force that stops it, and a pull just above mu g slips', () => {
+    const plane = groundPlane(vehicle.start, vehicle.start[2], undefined);
+    const rest = { position: vehicle.start, orientation: [1, 0, 0, 0] as const, bodyRate: [0, 0, 0] as const };
+    const h = 0.001;
+    const g = Math.abs(vehicle.gravity[2]);
+    const none = { force: [0, 0, 0] as const, moment: [0, 0, 0] as const };
+    // sliding at 1 cm/s with a huge rolling coefficient: the deceleration is the one that stops it in a step (10 m/s2), not (mu + C_rr) g
+    const sliding = engineContact(vehicle, plane, { ...rest, velocity: [0.01, 0, 0] }, none, 0.6, 5, h);
+    expect(sliding?.force[0]).toBeCloseTo(-vehicle.massKg * 10, 6);
+    // at rest, pulled sideways by 1.01 mu g: it slips, and the net acceleration along the pull stays positive and small
+    const pull = { force: [vehicle.massKg * 0.6 * g * 1.01, 0, 0] as const, moment: [0, 0, 0] as const };
+    const slipping = engineContact(vehicle, plane, { ...rest, velocity: [0, 0, 0] }, pull, 0.6, 0, h);
+    const net = ((slipping?.force[0] ?? 0) + pull.force[0]) / vehicle.massKg;
+    expect(net).toBeGreaterThan(0);
+    expect(net).toBeLessThan(0.02 * 0.6 * g + 1e-9);
+  });
+
+  it('a lost engine session is an error reply, not a crash; the session refuses until restart; dispose is final', () => {
+    let broken = false;
+    const failing: PhysicsEngine = {
+      name: 'failing',
+      simulate: engine.simulate,
+      session: (model, timestep) => {
+        const real = engine.session?.(model, timestep);
+        if (real === undefined) throw new Error('no session');
+        return {
+          ...real,
+          advance: (durationS, inputs) => {
+            if (broken) throw new Error('engine blew up');
+            real.advance(durationS, inputs);
+          },
+        };
+      },
+    };
+    const session = createSitlSession(vehicle, { integrator: 'engine', engine: failing, groundAltitudeM: null });
+    const packet = (frameCount: number): Uint8Array => encodeServoPacket({ frameRate: 400, frameCount, pwm: hover });
+    expect('reply' in session.handlePacket(packet(0))).toBe(true);
+    broken = true;
+    expect(session.handlePacket(packet(1))).toEqual({ error: expect.stringContaining('physics engine failed: engine blew up') });
+    expect(session.handlePacket(packet(2))).toEqual({ error: expect.stringContaining('engine blew up') });
+    broken = false;
+    expect(session.handlePacket(packet(3))).toEqual({ error: expect.stringContaining('engine blew up') }); // refused until restart
+    expect('reply' in session.handlePacket(packet(0))).toBe(true); // a lower frame count restarts the vehicle
+    session.dispose();
+    expect(session.handlePacket(packet(5))).toEqual({ error: expect.stringContaining('disposed') });
+    expect(() => session.advance(0.0025, hover)).toThrow(/disposed/);
   });
 
   it('restart returns to the start pose with a new engine session', () => {

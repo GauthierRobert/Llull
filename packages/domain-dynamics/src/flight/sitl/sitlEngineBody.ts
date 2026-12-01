@@ -12,7 +12,7 @@ import { heightAbove, type GroundPlane } from './groundContact';
 import type { BodyState, Wrench } from './rigidBody';
 import type { SitlVehicle } from './sitlVehicle';
 
-/** Share of a penetration the contact removes per step (Baumgarte): the rest of an impact overshoot leaves over the next few steps, without a bounce. */
+/** Share of a penetration the contact removes per step (Baumgarte), capped at g h so a landing does not rebound: the rest of an impact overshoot leaves over the next few steps, without a bounce. */
 const PENETRATION_RECOVERY = 0.2;
 
 export interface EngineBody {
@@ -49,10 +49,9 @@ function modelOf(vehicle: SitlVehicle): SimulationModel {
   };
 }
 
-/** The vehicle in a session of `engine` stepping at `timestep`, or why the engine cannot (no session support). */
-export function createEngineBody(engine: PhysicsEngine, vehicle: SitlVehicle, timestep: number): EngineBody | { readonly error: string } {
-  if (engine.session === undefined) return { error: `the physics engine '${engine.name}' has no stepped session (integrator 'engine')` };
-  const session: PhysicsSession = engine.session(modelOf(vehicle), timestep);
+/** The vehicle in a session made by `makeSession` (an engine's `session`) stepping at `timestep`. */
+export function createEngineBody(makeSession: NonNullable<PhysicsEngine['session']>, vehicle: SitlVehicle, timestep: number): EngineBody {
+  const session: PhysicsSession = makeSession(modelOf(vehicle), timestep);
   const id = vehicle.bodyId;
   return {
     step(h, wrench) {
@@ -79,7 +78,7 @@ const angularMomentum = (vehicle: SitlVehicle, orientation: Quaternion, rate: Ve
 
 /**
  * The force and moment that make the ground act on the vehicle for the step of `h` s that starts at `state` under `applied`, or null when the
- * body will not reach the plane. The support force removes the normal velocity (and a penetration, `PENETRATION_RECOVERY` per step) and never
+ * body will not reach the plane. The support force removes the normal velocity (and a penetration, `PENETRATION_RECOVERY` per step, at most g h of recovery speed) and never
  * pulls; Coulomb friction stops the tangential slide within one step when it can (stick) and else decelerates it by (μ + C_rr) · support;
  * a supported body also loses its angular rate and the rotor moment (it is held level on the plane, as the local integrator holds it).
  */
@@ -98,7 +97,8 @@ export function engineContact(
   const speed = dot3(state.velocity, n);
   const freeNormal = dot3(free, n);
   if (height + speed * h + 0.5 * freeNormal * h * h > 1e-9) return null;
-  const target = Math.max(0, (-PENETRATION_RECOVERY * height) / h);
+  // the recovery speed never exceeds what the support gives back in one step against gravity (g h), so a landing does not rebound
+  const target = Math.min(Math.max(0, (-PENETRATION_RECOVERY * height) / h), Math.max(0, -freeNormal) * h);
   const support = Math.max(0, (target - speed) / h - freeNormal);
   if (!(support > 0)) return null;
   const slide = sub3(state.velocity, scale3(n, speed));
@@ -110,7 +110,7 @@ export function engineContact(
   if (stopSize <= grip) tangential = stop;
   else if (stopSize > 0) {
     const moving = Math.hypot(slide[0], slide[1], slide[2]) > 0;
-    tangential = scale3(stop, ((friction + (moving ? rolling : 0)) * support) / stopSize);
+    tangential = scale3(stop, Math.min(stopSize, (friction + (moving ? rolling : 0)) * support) / stopSize);
   }
   const acceleration = add3(scale3(n, support), tangential);
   const spin = angularMomentum(vehicle, state.orientation, state.bodyRate);
