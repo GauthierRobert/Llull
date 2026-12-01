@@ -17,10 +17,22 @@ export interface SurfaceView {
   readonly max: number;
   readonly resultLabel: string;
   readonly deformationScale: number;
+  /** Discrete values of a categorical field (contact status), else null. */
+  readonly categories: readonly { readonly value: number; readonly label: string }[] | null;
 }
 
 const numbers = (value: unknown): number[] | null =>
   Array.isArray(value) && value.every((n) => typeof n === 'number') ? (value as number[]) : null;
+
+function parseCategories(value: unknown): SurfaceView['categories'] {
+  if (!Array.isArray(value)) return null;
+  const parsed = value.flatMap((entry) =>
+    isRecord(entry) && typeof entry['value'] === 'number' && typeof entry['label'] === 'string'
+      ? [{ value: entry['value'], label: entry['label'] }]
+      : [],
+  );
+  return parsed.length > 0 ? parsed : null;
+}
 
 /** null when the command refused or answered without a surface. */
 export function parseSurface(data: unknown): SurfaceView | null {
@@ -46,5 +58,6 @@ export function parseSurface(data: unknown): SurfaceView | null {
     max,
     resultLabel: isRecord(resultSet) && typeof resultSet['label'] === 'string' ? resultSet['label'] : '',
     deformationScale: typeof data['deformationScale'] === 'number' ? data['deformationScale'] : 0,
+    categories: parseCategories(data['categories']),
   };
 }

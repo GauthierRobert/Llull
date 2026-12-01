@@ -5,7 +5,19 @@ import type { AnalysisCase } from '@core/model/analysis';
 import { useShallow } from 'zustand/react/shallow';
 import { PanelSection, StatusLine } from '@ui/panels/PanelParts';
 import { svgDataUrl } from './analysisData';
-import { fieldsOf, isEigen, isHeat, loadCasesOf, resolvedField, resultParams, timesOf } from './analysisFields';
+import {
+  CONTACT_FIELDS,
+  contactFieldsReason,
+  fieldsOf,
+  isContactField,
+  isEigen,
+  isHeat,
+  loadCasesOf,
+  resolvedField,
+  resultParams,
+  timesOf,
+  type ResultChoice,
+} from './analysisFields';
 import { useAnalysisViewStore } from './analysisViewStore';
 import { PlotDialog } from './PlotDialog';
 import { formatQuantities, formatSignificant } from './quantityFormat';
@@ -20,6 +32,59 @@ function SolveHint({ analysisId }: { analysisId: string }): React.ReactElement {
       Solve with <code>llull fea_mesh analysisId={analysisId}</code> then <code>llull fea_solve analysisId={analysisId}</code> (needs the
       server with CalculiX + llull-mesh).
     </p>
+  );
+}
+
+/** The contour plot of render_fea_results for the chosen solid field. */
+function ResultPlot({
+  analysisCase,
+  choice,
+  view,
+  showMesh,
+}: {
+  analysisCase: AnalysisCase;
+  choice: ResultChoice;
+  view: string;
+  showMesh: boolean;
+}): React.ReactElement {
+  const [full, setFull] = useState(false);
+  const params: Record<string, unknown> = { ...resultParams(analysisCase, choice), view, ...(showMesh ? { showMesh: true } : {}) };
+  const render = useFeaRender(params, analysisCase);
+  const extremes = render.status === 'ready' ? formatQuantities([render.view.min.value, render.view.max.value], render.view.unit) : null;
+  const image = render.status === 'ready' ? svgDataUrl(render.view.svg) : '';
+
+  return (
+    <>
+      {render.status === 'loading' && <StatusLine text="Rendering…" />}
+      {render.status === 'refused' && (
+        <>
+          <StatusLine text={render.summary} testId="analysis-results-summary" />
+          <SolveHint analysisId={analysisCase.id} />
+        </>
+      )}
+      {render.status === 'ready' && extremes !== null && (
+        <figure className="analysis__figure">
+          <img className="analysis__plot" data-testid="analysis-plot" alt={`${render.view.field} contour plot`} src={image} />
+          <figcaption className="analysis__caption" data-testid="analysis-extremes">
+            {render.view.field} · {render.view.resultLabel}
+            <br />
+            min {extremes.texts[0]} · max {extremes.texts[1]} {extremes.unit}
+            {render.view.deformationScale > 0 ? ` · deformation ×${render.view.deformationScale}` : ''}
+          </figcaption>
+          <button type="button" className="btn btn--ghost" data-testid="analysis-open-full" onClick={() => setFull(true)}>
+            Open plot full size
+          </button>
+        </figure>
+      )}
+      {full && render.status === 'ready' && (
+        <PlotDialog
+          src={image}
+          alt={`${render.view.field} contour plot, full size`}
+          label="Analysis results, full size"
+          onClose={() => setFull(false)}
+        />
+      )}
+    </>
   );
 }
 
@@ -60,15 +125,10 @@ export function AnalysisResults({ analysisCase }: AnalysisResultsProps): React.R
   const loadCases = heat || eigen ? [] : loadCasesOf(analysisCase);
   const times = timesOf(analysisCase);
   const field = resolvedField(analysisCase, choice);
+  const contactReason = contactFieldsReason(analysisCase);
   const { loadCase, time, scale, mode } = choice;
   const [view, setView] = useState<string>('iso');
   const [showMesh, setShowMesh] = useState(false);
-  const [full, setFull] = useState(false);
-
-  const params: Record<string, unknown> = { ...resultParams(analysisCase, choice), view, ...(showMesh ? { showMesh: true } : {}) };
-  const render = useFeaRender(params, analysisCase);
-  const extremes = render.status === 'ready' ? formatQuantities([render.view.min.value, render.view.max.value], render.view.unit) : null;
-  const image = render.status === 'ready' ? svgDataUrl(render.view.svg) : '';
 
   return (
     <PanelSection title="Results" hint="Pick the field here: it is painted on the model and drawn in the plot below (server artifacts).">
@@ -81,6 +141,12 @@ export function AnalysisResults({ analysisCase }: AnalysisResultsProps): React.R
                 {name}
               </option>
             ))}
+            {contactReason !== null &&
+              CONTACT_FIELDS.map((name) => (
+                <option key={name} value={name} disabled title={contactReason}>
+                  {name} ({contactReason})
+                </option>
+              ))}
           </select>
         </label>
         <label className="field" htmlFor={`${ids}-view`}>
@@ -156,34 +222,13 @@ export function AnalysisResults({ analysisCase }: AnalysisResultsProps): React.R
           <span>Show mesh edges</span>
         </label>
       </div>
-      {render.status === 'loading' && <StatusLine text="Rendering…" />}
-      {render.status === 'refused' && (
-        <>
-          <StatusLine text={render.summary} testId="analysis-results-summary" />
-          <SolveHint analysisId={analysisCase.id} />
-        </>
-      )}
-      {render.status === 'ready' && extremes !== null && (
-        <figure className="analysis__figure">
-          <img className="analysis__plot" data-testid="analysis-plot" alt={`${render.view.field} contour plot`} src={image} />
-          <figcaption className="analysis__caption" data-testid="analysis-extremes">
-            {render.view.field} · {render.view.resultLabel}
-            <br />
-            min {extremes.texts[0]} · max {extremes.texts[1]} {extremes.unit}
-            {render.view.deformationScale > 0 ? ` · deformation ×${render.view.deformationScale}` : ''}
-          </figcaption>
-          <button type="button" className="btn btn--ghost" data-testid="analysis-open-full" onClick={() => setFull(true)}>
-            Open plot full size
-          </button>
-        </figure>
-      )}
-      {full && render.status === 'ready' && (
-        <PlotDialog
-          src={image}
-          alt={`${render.view.field} contour plot, full size`}
-          label="Analysis results, full size"
-          onClose={() => setFull(false)}
-        />
+      {isContactField(field) ? (
+        <p className="analysis__line" data-testid="analysis-contact-note">
+          Contact fields are painted on the slave faces of the model (legend bottom-left of the 3D view); the plot below is for the solid
+          fields.
+        </p>
+      ) : (
+        <ResultPlot analysisCase={analysisCase} choice={choice} view={view} showMesh={showMesh} />
       )}
     </PanelSection>
   );

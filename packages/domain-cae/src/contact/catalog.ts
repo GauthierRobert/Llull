@@ -1,6 +1,7 @@
 /** The PHY-06 contact and joint commands (plugin `cae`, toolset `analysis`). */
 
 import { commandCatalog } from '@core/commands/schema';
+import { contactField } from './contactField';
 import { boltedJointCheck } from './boltedJointCommand';
 import { hertzContact } from './hertzCommand';
 import { jointFromFastenerStack } from './jointFromStack';
@@ -28,4 +29,5 @@ export const contactCommands = commandCatalog(
   pinBearingReport,
   contactReport,
   checkContact,
+  contactField,
 );

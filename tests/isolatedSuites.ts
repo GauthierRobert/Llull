@@ -44,6 +44,7 @@ export const ISOLATED_SUITES: readonly string[] = [
  */
 export const DOM_ISOLATED_SUITES: readonly string[] = [
   'tests/component/AnalysisOnModel.test.tsx',
+  'tests/component/ContactOverlay.test.tsx',
   'tests/component/AnalysisPanel.test.tsx',
   'tests/component/AnalysisPanelQueries.test.tsx',
   'tests/component/AnalysisRest.test.tsx',

@@ -10,8 +10,25 @@ export const isEigen = (analysisCase: AnalysisCase): boolean => analysisCase.typ
 export const isHeat = (analysisCase: AnalysisCase): boolean =>
   analysisCase.type === 'heat_steady' || analysisCase.type === 'heat_transient';
 
+/** Contact overlay fields of a nonlinear case with contact pairs (contact_field): status (categorical), pressure, slip. */
+export const CONTACT_FIELDS = ['cstatus', 'cpress', 'cslip'] as const;
+
+export const isContactField = (field: string): boolean => (CONTACT_FIELDS as readonly string[]).includes(field);
+
+const hasContactPairs = (analysisCase: AnalysisCase): boolean =>
+  analysisCase.type === 'nonlinear_static' && (analysisCase.contact?.pairOrder.length ?? 0) > 0;
+
+/** Why the contact fields are not offered for a case that has contact pairs; null when they are available or the case has no pairs. */
+export function contactFieldsReason(analysisCase: AnalysisCase): string | null {
+  return hasContactPairs(analysisCase) && analysisCase.results === undefined ? 'Not solved yet: no contact results' : null;
+}
+
 export function fieldsOf(analysisCase: AnalysisCase): readonly string[] {
-  return isHeat(analysisCase) ? THERMAL_FIELDS : isEigen(analysisCase) ? EIGEN_FIELDS : STRUCTURAL_FIELDS;
+  if (isHeat(analysisCase)) return THERMAL_FIELDS;
+  if (isEigen(analysisCase)) return EIGEN_FIELDS;
+  return hasContactPairs(analysisCase) && analysisCase.results !== undefined
+    ? [...STRUCTURAL_FIELDS, ...CONTACT_FIELDS]
+    : STRUCTURAL_FIELDS;
 }
 
 export const loadCasesOf = (analysisCase: AnalysisCase): string[] => [
@@ -34,6 +51,12 @@ export function resolvedField(analysisCase: AnalysisCase, choice: ResultChoice):
   const fields = fieldsOf(analysisCase);
   return choice.field !== null && fields.includes(choice.field) ? choice.field : (fields[0] ?? 'von_mises');
 }
+
+/** contact_field parameters of a contact field (the overlay legend and surface). */
+export const contactFieldParams = (analysisCase: AnalysisCase, field: string): Record<string, unknown> => ({
+  analysisId: analysisCase.id,
+  field,
+});
 
 /** render_fea_results parameters of the chosen result (view / mesh-edge options are added by the caller). */
 export function resultParams(analysisCase: AnalysisCase, choice: ResultChoice): Record<string, unknown> {

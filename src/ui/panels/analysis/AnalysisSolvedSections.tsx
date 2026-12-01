@@ -5,6 +5,7 @@ import type { CadDocument } from '@core/model/types';
 import type { AnalysisCase } from '@core/model/analysis';
 import { eigenOf } from './analysisData';
 import type { SetupItems } from './analysisItems';
+import { AnalysisJoints } from './AnalysisJoints';
 import { AnalysisMargins } from './AnalysisMargins';
 import { AnalysisModes } from './AnalysisModes';
 import { AnalysisProbes } from './AnalysisProbes';
@@ -42,6 +43,7 @@ export function AnalysisSolvedSections({
       )}
       <AnalysisResultSummary analysisCase={analysisCase} />
       {analysisCase.type === 'nonlinear_static' && <NonlinearCurves key={`nonlinear-${analysisCase.id}`} analysisCase={analysisCase} />}
+      <AnalysisJoints key={`joints-${analysisCase.id}`} analysisCase={analysisCase} refreshKey={analysisCase} />
       {(analysisCase.type === 'static' || analysisCase.type === 'thermo_static') && <AnalysisMargins analysisCase={analysisCase} />}
       {Object.keys(analysisCase.probes ?? {}).length > 0 && (
         <AnalysisProbes
