@@ -5,7 +5,7 @@ const LISTED = 8;
 /**
  * `result` annotated with the kernel-backed entities whose box fell back to the mesh / analytic estimate (a kernel refusal or timeout): the ids in the
  * summary (once, first ones) and in `data.boundsFallback` (all of them); a recorded (mutating) command also keeps them in its feature step
- * (`recordExtras.boundsFallback`) so a regeneration that measures differently is detectable. Unchanged when no entity fell back.
+ * (`recordExtras.boundsFallback`) so a regeneration that measures differently is detectable; the recorded list is informational only (replay strips it and re-measures). Unchanged when no entity fell back.
  */
 export function withBoundsFallback(result: CommandResult, ids: readonly string[], recorded: boolean): CommandResult {
   if (ids.length === 0) return result;

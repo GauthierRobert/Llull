@@ -38,7 +38,7 @@ const EDGE_PATTERN = /^(min|max|center)-([xyz])$/;
  */
 export const align = defineCommand({
   name: 'align',
-  annotations: { kernelOptional: true, metadataKeys: true },
+  annotations: { kernelOptional: true, metadataKeys: ['boundsFallback'] },
   description:
     'Move every entity in targetIds so that its bounding-box edge (or center) along the ' +
     'specified axis matches the reference entity\'s. edge values: "min-x", "min-y", "min-z", "max-x", "max-y", "max-z", ' +
@@ -107,7 +107,7 @@ export const align = defineCommand({
  */
 export const distribute = defineCommand({
   name: 'distribute',
-  annotations: { kernelOptional: true, metadataKeys: true },
+  annotations: { kernelOptional: true, metadataKeys: ['boundsFallback'] },
   description:
     'Distribute 2 or more entities evenly along a single axis. mode="equal-spacing" (default): center-to-center step is uniform. ' +
     'mode="equal-gap": gap between AABBs is uniform. ' +
@@ -190,7 +190,7 @@ export const distribute = defineCommand({
  */
 export const stackOn = defineCommand({
   name: 'stack_on',
-  annotations: { kernelOptional: true, metadataKeys: true },
+  annotations: { kernelOptional: true, metadataKeys: ['boundsFallback'] },
   description:
     'Translate movingId so that its bounding-box minimum face along axis exactly meets the ' +
     'bounding-box maximum face of baseId. Default axis is "z" (+Z up, W5A convention). ' +

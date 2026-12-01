@@ -670,7 +670,7 @@ box of a kernel-backed entity (`kernelEntityBounds`), the merge of the exact box
 `source: 'exact' | 'conservative'` (as `measure_bounding_box`). **Fallback is per entity and named:** a kernel-backed entity the kernel refuses or times out
 on is measured on its mesh box and listed in `fallbackIds()`; the first such failure trips a per-run circuit breaker (the rest of the run uses mesh boxes,
 so a sick kernel costs one timeout, not one per part). `withBoundsFallback` (`commands/boundsFallback.ts`) puts the ids in the summary (once) and in
-`data.boundsFallback`, and a mutating command (`align`, `distribute`, `stack_on`; `annotations.metadataKeys` so replay accepts the key) also records them
+`data.boundsFallback`, and a mutating command (`align`, `distribute`, `stack_on`; `annotations.metadataKeys: ['boundsFallback']`, a per-command allow-list so a mistyped key is still rejected; history replay strips unknown keys itself, so the list is informational) also records them
 in its step (`recordExtras.boundsFallback`) so a regeneration that measured differently is detectable. Without a kernel nothing is a fallback (provenance
 already says so). Provenance of these results is the kernel's (`occt-native`) and does not say that individual parts fell back: `data.boundsFallback` does.
 Each changed consumer is `kernelOptional`, tagged `@invariant kernel-optional`, and has the sentence "uses the exact kernel's tight box of curved /
@@ -685,7 +685,7 @@ or a margin):
 | `find_contacts` broad-phase boxes (`inspect/contacts.ts`) | a: gap / pair set | exact (reader) |
 | `find_entities` bbox / nearPoint / overlaps / touching filters (`inspect/query.ts`) | a: membership | exact (reader); an unrotated kernel-backed box that already overlaps passes without the kernel |
 | `section_box_report` (`review/sectionBoxes.ts`) | a: inside / crossing / outside | exact (reader) |
-| instances in all of the above | a | merge of the exact boxes of the expanded children |
+| instances in all of the above | a | merge of the exact boxes of the expanded children; `'conservative'` for a nested instance under a non-uniform parent scale (the expansion uses a geometric-mean scale) |
 | `measure_bounding_box`, `frameOf` | a | exact (M5) |
 | `check_assembly` part boxes | a | already the kernel's lump boxes (`withExactBounds`) |
 | `mass_properties` / `gvp` / precision warning bbox | a | already `resolved.bounds` (exact mass integration), mesh only as the no-kernel fallback |
@@ -707,7 +707,7 @@ or a margin):
   `evaluate` + `shapeBounds`) and runs `find_entities` with `nearPoint` (which needs every exact box). Before the host memo: 1.9 s repeated (about 0.8 ms
   per part, two sidecar round trips each; `IsolatedKernel` blocks the backend synchronously while it runs). Now: cold 3.5 s the first time in a process
   (includes the worker start; about 0.9 ms per part otherwise), repeated 3 to 10 ms (budget 200 ms). `IsolatedKernel` memoizes `evaluate` successes and
-  `shapeBounds` per recipe key (LRU 4096 each; a refusal is not kept; cleared with the worker on restart, kill and dispose). The overlap-type filters of
+  `shapeBounds` per recipe key (a pure memo, bounded LRU of 4096 entries each, the same constant as the in-process wrapper; a refusal is not kept; boxes are frozen; cleared whenever the worker goes away: kill, idle death, failed start; a worker that lost a memoized shape answers 'not cached' and the call is resent with its recipe). The overlap-type filters of
   `find_entities` skip the kernel when the unrotated mesh box of a non-instance already overlaps (that box lies inside the exact one). Boxes, cylinders,
   spheres and meshes without a B-rep never reach the kernel. Machine-dependent; re-measure on the reference workstation.
 - **Left.** Domain plugin consumers above (widen per domain when a gate needs it); a cold whole-document query on a very large kernel-backed assembly is

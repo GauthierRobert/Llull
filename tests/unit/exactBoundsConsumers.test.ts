@@ -89,6 +89,34 @@ describe('createBoundsReader', () => {
     expect(reader.fallbackIds()).toEqual(['ring', 'ring2']);
   });
 
+  it('a nested instance under a non-uniform parent scale is conservative (geometric-mean expansion), exact under a uniform one', () => {
+    const doc = scene([]);
+    const ring = doc.entities['ring']!;
+    const inner = { id: 'inner', name: 'A', entities: { ring }, order: ['ring'] };
+    const nested = {
+      ...ring,
+      id: 'n',
+      kind: 'instance',
+      componentId: 'inner',
+      position: [0, 0, 0],
+      rotation: [0, 0, 0],
+    } as unknown as Entity;
+    const outer = { id: 'outer', name: 'B', entities: { n: nested }, order: ['n'] };
+    const withComponents: CadDocument = { ...doc, components: { ...doc.components, inner: inner as never, outer: outer as never } };
+    const instanceAt = (scale: Vec3): Entity =>
+      ({
+        ...ring,
+        id: 'inst',
+        kind: 'instance',
+        componentId: 'outer',
+        position: [0, 0, 0],
+        rotation: [0, 0, 0],
+        scale,
+      }) as unknown as Entity;
+    expect(createBoundsReader(withComponents, kernel).read(instanceAt([2, 1, 1])).source).toBe('conservative');
+    expect(createBoundsReader(withComponents, kernel).read(instanceAt([2, 2, 2])).source).toBe('exact');
+  });
+
   it('an instance is the merge of the exact boxes of its expanded children', () => {
     const doc = scene([]);
     const ring = doc.entities['ring']!;
@@ -195,6 +223,9 @@ describe('kernel-optional bounds consumers follow the exact box', () => {
     expect(r.summary).toContain('ring2');
     expect((r.data as { boundsFallback: string[] }).boundsFallback).toEqual(['ring2']);
     expect(r.document.featureHistory.at(-1)?.params).toMatchObject({ boundsFallback: ['ring2'] });
+    const typo = execute(doc, 'align', { targetIds: ['ring'], edge: 'max-x', referenceId: 'b0', Edge: 'min-x' }, withKernel);
+    expect(typo.affected).toEqual([]);
+    expect(typo.summary).toContain('unknown param');
     const replayed = execute(doc, 'align', { targetIds: ['ring'], edge: 'max-x', referenceId: 'b0', boundsFallback: ['x'] }, withKernel);
     expect(replayed.affected).toEqual(['ring']);
     const clean = execute(doc, 'align', { targetIds: ['ring'], edge: 'max-x', referenceId: 'b0' }, withKernel);

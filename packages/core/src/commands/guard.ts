@@ -98,9 +98,10 @@ const MAX_KNOWN_LISTED = 14;
 
 /** Rejection for top-level keys the command does not declare (a typo would otherwise be silently dropped); null when every key is known. */
 function unknownParamsRejection(def: CommandDefinition<unknown>, doc: CadDocument, params: object): CommandResult | null {
-  if (def.annotations?.metadataKeys) return null;
+  const tolerated = def.annotations?.metadataKeys;
+  if (tolerated === true) return null;
   const known = Object.keys(def.paramsSchema.properties);
-  const unknown = Object.keys(params).filter((key) => !known.includes(key));
+  const unknown = Object.keys(params).filter((key) => !known.includes(key) && !(Array.isArray(tolerated) && tolerated.includes(key)));
   if (unknown.length === 0) return null;
   const described = unknown.map((key) => {
     const [closest] = similarNames(key, known, 1);

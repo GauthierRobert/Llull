@@ -20,7 +20,7 @@ import type {
 import type { ExchangeWriteRequest, ImportExchangeResult } from '@core/geometry/kernelExchange';
 import type { MeshToBrepResult } from '@core/geometry/kernelMeshBrep';
 import { errorMessage } from '@lib/errorMessage';
-import { handleKey, handleOf, keyOnlyHandle, SHAPE_NOT_CACHED } from '@core/geometry/shapeKernel';
+import { BOUNDS_CAPACITY, handleKey, handleOf, keyOnlyHandle, SHAPE_NOT_CACHED } from '@core/geometry/shapeKernel';
 import { recipeKey } from '@core/geometry/shapeRecipe';
 import { LruCache } from '@lib/lruCache';
 import { unsupportedOp } from '@core/geometry/operandRecipe';
@@ -57,9 +57,6 @@ const timeoutRefusal = (op: string, ms: number, exchange: boolean): string =>
  * Worker bootstrap: hooks death into the shared status word before loading the entry, so even a failed load wakes the server.
  * @invariant exit always writes STATUS_DIED + notifies; the server only clears status via compareExchange
  */
-/** Entries kept per memo (evaluated recipe keys, tight boxes), the capacity of the in-process wrapper's box memo. */
-const MEMO_CAPACITY = 4096;
-
 const BOOTSTRAP = `
 const { workerData } = require('node:worker_threads');
 const status = new Int32Array(workerData.statusBuffer);
@@ -153,13 +150,21 @@ export function createIsolatedKernel(options: IsolatedKernelOptions): IsolatedKe
   /** Every document blob the host loaded, kept to re-send to a worker that was recycled or restarted. */
   const blobs = new Map<string, string>();
   let describedAs: KernelInfo | null = null;
-  /** Recipe keys the worker evaluated successfully and their tight boxes: a repeated whole-document bounds query is one local lookup per part (a refusal is not kept). */
-  const evaluated = new LruCache<true>(MEMO_CAPACITY);
-  const boundsMemo = new LruCache<{ readonly min: Vec3; readonly max: Vec3 }>(MEMO_CAPACITY);
+  /**
+   * Pure memo keyed by recipeKey: recipes the worker evaluated successfully and their tight boxes (a refusal is not kept), so a repeated whole-document
+   * bounds query is one local lookup per part. A hit hands out a key-only-capable handle: a worker that lost the shape answers SHAPE_NOT_CACHED and the
+   * call is resent with the recipe. Bounded LRU (BOUNDS_CAPACITY, 4096 each); cleared whenever the worker goes away (kill, idle death, failed start).
+   */
+  const evaluated = new LruCache<true>(BOUNDS_CAPACITY);
+  const boundsMemo = new LruCache<{ readonly min: Vec3; readonly max: Vec3 }>(BOUNDS_CAPACITY);
 
-  const kill = (): void => {
+  const forgetMemo = (): void => {
     evaluated.clear();
     boundsMemo.clear();
+  };
+
+  const kill = (): void => {
+    forgetMemo();
     if (live === null) return;
     live.port.close();
     void live.worker.terminate();
@@ -186,7 +191,10 @@ export function createIsolatedKernel(options: IsolatedKernelOptions): IsolatedKe
     worker.on('error', () => undefined); // surfaced through the status word, not an event
     worker.unref();
     worker.on('exit', () => {
-      if (live?.worker === worker) live = null; // died while idle: the next call respawns
+      if (live?.worker === worker) {
+        live = null; // died while idle: the next call respawns
+        forgetMemo();
+      }
     });
     return { worker, port: port1, status, ready: false, blobsSent: new Set() };
   };
@@ -197,6 +205,7 @@ export function createIsolatedKernel(options: IsolatedKernelOptions): IsolatedKe
     const outcome = Atomics.wait(status, 0, 0, startTimeoutMs);
     if (outcome === 'timed-out' || Atomics.load(status, 0) !== STATUS_READY) {
       if (live === candidate) live = null;
+      forgetMemo();
       candidate.port.close();
       void candidate.worker.terminate();
       throw outcome === 'timed-out' ? new Error('OCC worker start timed out') : new WorkerDiedOnStartError();
@@ -362,7 +371,10 @@ export function createIsolatedKernel(options: IsolatedKernelOptions): IsolatedKe
         return null;
       }
       const key = recipeKey(recipe);
-      if (evaluated.has(key)) return handleOf(recipe);
+      if (evaluated.get(key) === true) {
+        lastError = null;
+        return handleOf(recipe);
+      }
       if (call('evaluate', [recipe]) === null) return null;
       evaluated.set(key, true);
       return handleOf(recipe);
@@ -381,10 +393,18 @@ export function createIsolatedKernel(options: IsolatedKernelOptions): IsolatedKe
     shapeBounds: (shape) => {
       const key = handleKey(shape);
       const kept = boundsMemo.get(key);
-      if (kept !== undefined) return kept;
+      if (kept !== undefined) {
+        lastError = null;
+        return kept;
+      }
       const box = shapeCall('shapeBounds', [shape], false) as ReturnType<NonNullable<GeometryKernel['shapeBounds']>>;
-      if (box !== null) boundsMemo.set(key, box);
-      return box;
+      if (box === null) return null;
+      const frozen = Object.freeze({
+        min: Object.freeze([...box.min]) as unknown as Vec3,
+        max: Object.freeze([...box.max]) as unknown as Vec3,
+      });
+      boundsMemo.set(key, frozen);
+      return frozen;
     },
     massProperties: (shape) => shapeCall('massProperties', [shape], false) as ExactMassProperties | null,
     distance: (a, b, maxDistance) => shapeCall('distance', [a, b], false, [maxDistance]) as ShapeDistance | null,

@@ -87,9 +87,17 @@ export function createBoundsReader(doc: CadDocument, kernel: GeometryKernel | nu
     const component = Object.hasOwn(doc.components, e.componentId) ? doc.components[e.componentId] : undefined;
     if (component === undefined || component.order.length === 0 || depth >= MAX_NESTING) return meshReading(e);
     const prefix = `expanded::${e.id}::`;
-    const children = expandInstance(e as InstanceEntity, component).map((child) =>
-      readAt({ ...child, id: child.id.startsWith(prefix) ? child.id.slice(prefix.length) : child.id }, `${path}${e.id}/`, depth + 1),
-    );
+    const [sx, sy, sz] = (e as InstanceEntity).scale ?? [1, 1, 1];
+    const uniform = Math.abs(sx) === Math.abs(sy) && Math.abs(sy) === Math.abs(sz);
+    const children = expandInstance(e as InstanceEntity, component).map((child): BoundsReading => {
+      const reading = readAt(
+        { ...child, id: child.id.startsWith(prefix) ? child.id.slice(prefix.length) : child.id },
+        `${path}${e.id}/`,
+        depth + 1,
+      );
+      // a nested instance under a non-uniform scale is expanded with the geometric-mean scale (approximation): never claim 'exact'
+      return child.kind === 'instance' && !uniform ? { ...reading, source: 'conservative' } : reading;
+    });
     const [first, ...rest] = children;
     if (first === undefined) return meshReading(e);
     return {

@@ -166,7 +166,7 @@ function passesMetadata(e: Entity, f: Filters): boolean {
 
 /**
  * The bounding-box, proximity and touching filters. A kernel-backed entity whose unrotated analytic / mesh box already overlaps every overlap-type
- * filter passes without the kernel: that box lies inside its exact box (tessellation and closed forms never exceed the shape), so the exact box
+ * filter passes without the kernel: that box lies inside its exact box (tessellation and closed forms stay within the shape, up to a fitted sweep's `fitTolerance`), so the exact box
  * overlaps too. Rotated (corner estimate, a superset) boxes, instances and the center / containment filters read the reader.
  */
 function passesSpatial(doc: CadDocument, e: Entity, f: Filters): boolean {
