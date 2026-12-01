@@ -16,7 +16,7 @@ import { EDGE_REACH_EDGES, elementsOnChain, featureSegments, nearestFeatureEdge,
 import { medianEdge, type MeshDomain } from './meshDomain';
 import { planarGroup } from './mapping';
 import { pointAt } from './meshMath';
-import { continuesSmoothly, curvedFaceElements, isFlat, surfaceIndex, type SurfaceIndex } from './meshCurvedFace';
+import { continuesSmoothly, curvedFaceElements, isFlat, facetIndex, type FacetIndex } from './meshCurvedFace';
 
 /** Relative distance (to the entity's extent) within which a mesh corner lies on a face. */
 const ON_FACE = 1e-6;
@@ -67,15 +67,18 @@ function boundaryFaces(mesh: EntityMesh): BoundaryFace[] {
 function faceElements(
   mesh: EntityMesh,
   boundary: readonly BoundaryFace[],
-  surface: SurfaceIndex,
+  surface: FacetIndex,
   point: Vec3,
   scale: number,
   edge: number,
 ): number[] | string {
   const { triangles } = surface;
-  const distances = triangles.map((triangle) => distance3(point, closestPointOnTriangle(point, triangle)));
-  const seed = distances.indexOf(distances.reduce((least, value) => Math.min(least, value), Infinity));
-  if (seed < 0) return 'the entity has no surface triangle';
+  const distances = triangles.map((triangle, index) =>
+    surface.normals[index] === null ? Infinity : distance3(point, closestPointOnTriangle(point, triangle)),
+  );
+  const nearest = distances.reduce((least, value) => Math.min(least, value), Infinity);
+  const seed = distances.indexOf(nearest);
+  if (seed < 0 || nearest === Infinity) return 'the entity has no surface triangle';
   const groupIndices = planarGroup(triangles, seed);
   if (continuesSmoothly(surface, groupIndices) && !isFlat(surface, seed))
     return curvedFaceElements({ surface, distances, seed, point, scale, edge, boundary, position: mesh.position });
@@ -146,8 +149,9 @@ export function targetMask(
   const triangles = entityToTriangles(entity, doc);
   const medianLength = medianEdge(domain) / lengthFactor;
   let selected = new Set<number>();
-  const boundary = (target.facesNear ?? []).length > 0 ? boundaryFaces(mesh) : [];
-  const surface = surfaceIndex(triangles, scale);
+  const hasFaces = (target.facesNear ?? []).length > 0;
+  const boundary = hasFaces ? boundaryFaces(mesh) : [];
+  const surface = facetIndex(hasFaces ? triangles : [], scale);
   for (const point of target.facesNear ?? []) {
     const found = faceElements(mesh, boundary, surface, point, scale, medianLength);
     if (typeof found === 'string') return { error: found };
@@ -163,11 +167,11 @@ export function targetMask(
     const edge = nearestFeatureEdge(segments, point, edgeLimits);
     if (typeof edge === 'string') return { error: edge };
     let found: readonly number[];
-    if ('gap' in edge) {
+    if ('measure' in edge) {
       const onChain = elementsOnChain(edge, elements, mesh.corners, mesh.position);
-      if (onChain.marginal)
+      if (onChain.ambiguous)
         return {
-          error: `edgesNear [${point.join(', ')}]: a mesh edge lies ${edge.tolerance} to ${2 * edge.tolerance} from the display chain of the curved edge (the display tessellation is too coarse for this mesh): use an entity or box region`,
+          error: `edgesNear [${point.join(', ')}]: mesh nodes lie within two chord errors of the curved edge but not along it (the display tessellation is too coarse for this mesh): use an entity or box region`,
         };
       found = onChain.found;
     } else {

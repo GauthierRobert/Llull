@@ -4,7 +4,7 @@
  */
 
 // @invariant smooth-group: grown from the facet nearest to the point across facet edges whose neighbouring normals differ by less than SMOOTH_ANGLE_DEG; a fillet / chamfer edge stops it
-// @invariant flat-face: a coplanar group much larger than its smooth neighbours (a flat face beside a fillet) is a flat face: it is not grown past; a curved group that reaches one is refused
+// @invariant flat-face: a coplanar class with much more area than any smooth neighbouring class (a flat face beside a fillet) is a flat face: it is not grown past; a curved group that reaches one is refused
 // @invariant chord-bound: a boundary mesh face belongs to the group when its three corners lie within CHORD_EDGES median element edges of the group and its normal agrees with the nearest facet; a face between CHORD_EDGES and 2 x CHORD_EDGES is ambiguous and refused
 // @invariant refusals: a point farther than FACE_REACH_EDGES median edges, a point equally near two faces, a group that is the whole surface of the part
 import type { Triangle } from '@core/geometry/triangleQueries';
@@ -12,7 +12,7 @@ import { closestPointOnTriangle } from '@core/geometry/triangleQueries';
 import type { Vec3 } from '@core/model/types';
 import { cross3, distance3, dot3, normalize3, sub3 } from '@lib/vec3';
 import { quantizedKey } from '@lib/quantize';
-import { maxOf } from '@lib/arrayExtrema';
+import { maxOf, minOf } from '@lib/arrayExtrema';
 import { boxGrid, boxOfPoints } from './meshGrid';
 
 /** Dihedral angle (degrees) below which a neighbouring facet continues the curved face. */
@@ -24,24 +24,24 @@ const FACE_REACH_EDGES = 3;
 const CHORD_EDGES = 0.25;
 /** Relative (to the part extent) distance difference below which two faces are equally near. */
 const TIE = 1e-3;
-/** A coplanar group whose diagonal exceeds this many times the diagonal of its largest smooth neighbour facet is a flat face. */
+/** A coplanar class whose area exceeds this many times the area of its largest smooth neighbouring class is a flat face. */
 const FLAT_RATIO = 2;
 const VERTEX_UNIT = 1e-6;
 
 /** Facets of a part surface with their unit normals (null: zero area, skipped) and the facets sharing an edge with each. */
-export interface SurfaceIndex {
+export interface FacetIndex {
   readonly triangles: readonly Triangle[];
   readonly normals: readonly (Vec3 | null)[];
   readonly adjacent: readonly (readonly number[])[];
   /** Memo of the coplanar class of each facet. */
   readonly classes: Map<number, readonly number[]>;
-  readonly diagonals: Map<readonly number[], number>;
+  readonly areas: Map<readonly number[], number>;
 }
 
 const normalOf = ([a, b, c]: Triangle): Vec3 => normalize3(cross3(sub3(b, a), sub3(c, a)));
 
 /** Builds the facet adjacency and normals once per target (zero-area facets, like the sphere poles, are left out). */
-export function surfaceIndex(triangles: readonly Triangle[], scale: number): SurfaceIndex {
+export function facetIndex(triangles: readonly Triangle[], scale: number): FacetIndex {
   const degenerate = 1e-12 * scale * scale;
   const normals = triangles.map(([a, b, c]) => {
     const area = cross3(sub3(b, a), sub3(c, a));
@@ -62,26 +62,21 @@ export function surfaceIndex(triangles: readonly Triangle[], scale: number): Sur
   for (const sharing of owners.values())
     for (const a of sharing)
       for (const b of sharing) if (a !== b && !(adjacent[a] as number[]).includes(b)) (adjacent[a] as number[]).push(b);
-  return { triangles, normals, adjacent, classes: new Map(), diagonals: new Map() };
+  return { triangles, normals, adjacent, classes: new Map(), areas: new Map() };
 }
 
-const cosineOf = (surface: SurfaceIndex, a: number, b: number): number => dot3(surface.normals[a] as Vec3, surface.normals[b] as Vec3);
-const smoothNeighbours = (surface: SurfaceIndex, index: number): number[] =>
+const cosineOf = (surface: FacetIndex, a: number, b: number): number => dot3(surface.normals[a] as Vec3, surface.normals[b] as Vec3);
+const smoothNeighbours = (surface: FacetIndex, index: number): number[] =>
   (surface.adjacent[index] ?? []).filter((other) => cosineOf(surface, index, other) > SMOOTH_COSINE);
 
 /** Whether a facet outside `group` shares an edge with it at a dihedral angle below `SMOOTH_ANGLE_DEG`: the group is a piece of a curved face. */
-export function continuesSmoothly(surface: SurfaceIndex, group: readonly number[]): boolean {
+export function continuesSmoothly(surface: FacetIndex, group: readonly number[]): boolean {
   const inGroup = new Set(group);
   return group.some((index) => surface.normals[index] !== null && smoothNeighbours(surface, index).some((other) => !inGroup.has(other)));
 }
 
-const diagonalOf = (points: readonly Vec3[]): number => {
-  const [low, high] = boxOfPoints(points);
-  return distance3(low, high);
-};
-
 /** Coplanar class of `start` (adjacent facets whose normals agree to 1e-9), memoised per facet. */
-function classOf(surface: SurfaceIndex, start: number): readonly number[] {
+function classOf(surface: FacetIndex, start: number): readonly number[] {
   const known = surface.classes.get(start);
   if (known !== undefined) return known;
   const members = [start];
@@ -96,29 +91,33 @@ function classOf(surface: SurfaceIndex, start: number): readonly number[] {
   return members;
 }
 
-function classDiagonal(surface: SurfaceIndex, index: number): number {
+function classArea(surface: FacetIndex, index: number): number {
   const members = classOf(surface, index);
-  const known = surface.diagonals.get(members);
+  const known = surface.areas.get(members);
   if (known !== undefined) return known;
-  const value = diagonalOf(members.flatMap((member) => [...(surface.triangles[member] as Triangle)]));
-  surface.diagonals.set(members, value);
+  const value = members.reduce((sum, member) => {
+    const [a, b, c] = surface.triangles[member] as Triangle;
+    const cross = cross3(sub3(b, a), sub3(c, a));
+    return sum + Math.sqrt(dot3(cross, cross)) / 2;
+  }, 0);
+  surface.areas.set(members, value);
   return value;
 }
 
-/** Whether the coplanar class of `index` is a flat face (much larger than every smooth neighbouring class) rather than one chord strip of a curved face. */
-export function isFlat(surface: SurfaceIndex, index: number): boolean {
+/** Whether the coplanar class of `index` is a flat face (much larger than every smooth neighbouring class) rather than one chord strip of a curved face (areas compare across the shared edge, unlike a box diagonal, which a shared extrusion length dominates). */
+export function isFlat(surface: FacetIndex, index: number): boolean {
   const members = classOf(surface, index);
-  const own = classDiagonal(surface, index);
+  const own = classArea(surface, index);
   let neighbour = 0;
   for (const member of members)
     if (surface.normals[member] !== null)
       for (const other of smoothNeighbours(surface, member))
-        if (classOf(surface, other) !== members) neighbour = Math.max(neighbour, classDiagonal(surface, other));
+        if (classOf(surface, other) !== members) neighbour = Math.max(neighbour, classArea(surface, other));
   return neighbour > 0 && own > FLAT_RATIO * neighbour;
 }
 
 /** Facets connected to `seed` through shared edges at a neighbouring-normal angle under `SMOOTH_ANGLE_DEG`. */
-function smoothGroup(surface: SurfaceIndex, seed: number): Set<number> {
+function smoothGroup(surface: FacetIndex, seed: number): Set<number> {
   const group = new Set<number>([seed]);
   const queue = [seed];
   for (let head = 0; head < queue.length; head += 1)
@@ -135,9 +134,14 @@ interface Nearest {
   readonly triangle: Triangle | null;
 }
 
-/** Grid of cells sized from `reach` over the group facets: the nearest facet within `reach`. */
+/** Grid over the group facets (cells of the reach, or half the longest facet): the nearest facet within `reach`. */
 function groupIndex(group: readonly Triangle[], reach: number): (p: Vec3) => Nearest {
-  const candidates = boxGrid(group, (triangle) => boxOfPoints(triangle), reach, 2 * reach);
+  const longest = maxOf(
+    group.map((triangle) =>
+      maxOf([0, 1, 2].map((k) => maxOf(triangle.map((v) => v[k] as number)) - minOf(triangle.map((v) => v[k] as number)))),
+    ),
+  );
+  const candidates = boxGrid(group, (triangle) => boxOfPoints(triangle), reach, Math.max(2 * reach, longest / 2));
   return (p) => {
     let best: Nearest = { distance: Infinity, triangle: null };
     for (const triangle of candidates(p)) {
@@ -149,7 +153,7 @@ function groupIndex(group: readonly Triangle[], reach: number): (p: Vec3) => Nea
 }
 
 interface CurvedFaceInput {
-  readonly surface: SurfaceIndex;
+  readonly surface: FacetIndex;
   /** Distance of the point to each facet. */
   readonly distances: readonly number[];
   readonly seed: number;
@@ -180,7 +184,7 @@ export function curvedFaceElements(input: CurvedFaceInput): number[] | string {
   const group = smoothGroup(surface, seed);
   if (group.size === surface.normals.filter((normal) => normal !== null).length)
     return `facesNear [${point.join(', ')}] is on a face that is the whole surface of the part (a sphere or torus): use an entity or box region`;
-  if (distances.some((distance, index) => !group.has(index) && distance - least <= TIE * scale))
+  if (distances.some((distance, index) => !group.has(index) && surface.normals[index] !== null && distance - least <= TIE * scale))
     return `facesNear [${point.join(', ')}] is equally near two faces: move it closer to one`;
   if ([...new Set([...group].map((index) => classOf(surface, index)))].some((members) => isFlat(surface, members[0] as number)))
     return `facesNear [${point.join(', ')}] is on a curved face that runs tangentially into a flat face: use an entity or box region`;

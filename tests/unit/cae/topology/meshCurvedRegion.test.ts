@@ -67,9 +67,10 @@ describe('facesNear on a curved face (a bore)', () => {
     const outer = selected(base, { facesNear: [[OUTER, 0, THICK / 2]] });
     expect(outer.every((e) => radius(centroid(base, e)) > OUTER - element)).toBe(true);
     expect(new Set(outer.map((e) => bin(centroid(base, e)))).size).toBe(SECTORS);
-    const cap = selected(plateAt({ displaySegments: 48 }), { facesNear: [[2, 0, 0]] });
+    const aligned = plateAt({ displaySegments: 48 });
+    const cap = selected(aligned, { facesNear: [[2, 0, 0]] });
     expect(cap).toHaveLength(192);
-    expect(cap.every((e) => corners(base, e).filter((n) => nodeAt(base, n)[2] === 0).length >= 3)).toBe(true);
+    expect(cap.every((e) => corners(aligned, e).filter((n) => nodeAt(aligned, n)[2] === 0).length >= 3)).toBe(true);
   });
 
   it('is pure', () => {
@@ -106,27 +107,29 @@ describe('facesNear on a curved face (a bore)', () => {
     expect(selected(plateAt({ displaySegments: 96, slices: 3 }), bore)).toEqual(truth);
   });
 
-  it('selects a large display in a bounded time (100k facets)', () => {
-    const big = plateAt({ displaySegments: 500, slices: 50, sectors: 96, layers: 6 });
-    const start = performance.now();
-    const found = selected(big, bore);
-    const faceMs = performance.now() - start;
-    const rim = selected(big, { edgesNear: [[INNER, 0, THICK]] });
-    expect(found).toHaveLength(96 * 6 * 2);
-    expect(rim).toHaveLength(96);
-    expect(performance.now() - start).toBeLessThan(20_000);
-    expect(faceMs).toBeLessThan(15_000);
+  it('scales near-linearly with the display size (102k facets against 10k)', () => {
+    const [small, big] = [
+      plateAt({ displaySegments: 160, slices: 8, sectors: 96, layers: 6 }),
+      plateAt({ displaySegments: 500, slices: 50, sectors: 96, layers: 6 }),
+    ];
+    const run = (p: Plate): number => {
+      const start = performance.now();
+      expect(selected(p, bore)).toHaveLength(96 * 6 * 2);
+      expect(selected(p, { edgesNear: [[INNER, 0, THICK]] })).toHaveLength(96);
+      return performance.now() - start;
+    };
+    const [smallMs, bigMs] = [run(small), run(big)];
+    // 10 x the facets: a linear or n log n cost stays well inside 40 x; a quadratic one does not
+    expect(bigMs).toBeLessThan(40 * Math.max(smallMs, 20));
   });
 });
 
-describe('a flat face beside a fillet', () => {
-  const model = meshModel({ cells: [10, 2, 6], size: [10, 2, 6] });
-  const domain: MeshDomain = (() => {
-    const built = meshDomainOf(model.mesh, [model.entityId]);
-    if (isMeshRefusal(built)) throw new Error(built.message);
-    return built;
-  })();
-  /** Profile of a block 10 x 6 whose two top edges are rounded with radius 2 (6 facets each), CCW in x-z. */
+/** A block 10 wide, 6 high and `depth` deep whose two top edges are rounded with radius 2 (6 facets each), and a box mesh of it. */
+function filletBlock(depth: number): { readonly ask: (point: V) => Uint8Array | { error: string }; readonly topTruth: () => number[] } {
+  const model = meshModel({ cells: [10, depth, 6], size: [10, depth, 6] });
+  const built = meshDomainOf(model.mesh, [model.entityId]);
+  if (isMeshRefusal(built)) throw new Error(built.message);
+  const domain: MeshDomain = built;
   const profile: [number, number][] = [
     [0, 0],
     [10, 0],
@@ -137,27 +140,26 @@ describe('a flat face beside a fillet', () => {
     profile.push([2 + 2 * Math.cos(((90 + 15 * k) * Math.PI) / 180), 4 + 2 * Math.sin(((90 + 15 * k) * Math.PI) / 180)]);
   const triangles: V[][] = profile.flatMap(([ax, az], i) => {
     const [bx, bz] = profile[(i + 1) % profile.length] as [number, number];
-    const [cx, cz] = [5, 3];
     return [
       [
         [ax, 0, az],
-        [bx, 2, bz],
+        [bx, depth, bz],
         [bx, 0, bz],
       ],
       [
         [ax, 0, az],
-        [ax, 2, az],
-        [bx, 2, bz],
+        [ax, depth, az],
+        [bx, depth, bz],
       ],
       [
-        [cx, 0, cz],
+        [5, 0, 3],
         [ax, 0, az],
         [bx, 0, bz],
       ],
       [
-        [cx, 2, cz],
-        [bx, 2, bz],
-        [ax, 2, az],
+        [5, depth, 3],
+        [bx, depth, bz],
+        [ax, depth, az],
       ],
     ] as V[][];
   });
@@ -178,20 +180,31 @@ describe('a flat face beside a fillet', () => {
     );
     return 'error' in out ? { error: out.error } : out.mask;
   };
+  /** Independent truth: elements with three corners on the top plane z = 6 inside the flat width 2 <= x <= 8. */
+  const topTruth = (): number[] =>
+    Array.from({ length: domain.count }, (_, e) => e).filter(
+      (e) =>
+        [0, 1, 2, 3]
+          .map((k) => domain.elements[4 * e + k] ?? 0)
+          .filter((n) => domain.nodes[3 * n + 2] === 6 && (domain.nodes[3 * n] ?? -1) >= 2 && (domain.nodes[3 * n] ?? 99) <= 8).length ===
+        3,
+    );
+  return { ask, topTruth };
+}
 
-  it('takes the flat top only, not the fillets or the sides', () => {
-    const out = ask([5, 1, 6]);
-    if ('error' in out) throw new Error(out.error);
-    const found = ids(out);
-    expect(found.length).toBeGreaterThan(0);
-    const z = (n: number): number => domain.nodes[3 * n + 2] ?? 0;
-    const x = (n: number): number => domain.nodes[3 * n] ?? 0;
-    const cornersOf = (e: number): number[] => [0, 1, 2, 3].map((k) => domain.elements[4 * e + k] ?? 0);
-    expect(found.every((e) => cornersOf(e).filter((n) => z(n) === 6 && x(n) >= 2 && x(n) <= 8).length === 3)).toBe(true);
-  });
+describe('a flat face beside a fillet', () => {
+  for (const depth of [2, 4, 10]) {
+    it(`takes exactly the flat top of a block ${depth} deep, not the fillets or the sides`, () => {
+      const block = filletBlock(depth);
+      const out = block.ask([5, depth / 2, 6]);
+      if ('error' in out) throw new Error(out.error);
+      expect(ids(out)).toEqual(block.topTruth());
+      expect(ids(out).length).toBeGreaterThan(0);
+    });
+  }
 
   it('refuses a point on a fillet, which runs tangentially into the flat top, by name', () => {
-    const out = ask([8 + 2 * Math.cos(Math.PI / 4), 1, 4 + 2 * Math.sin(Math.PI / 4)]);
+    const out = filletBlock(4).ask([8 + 2 * Math.cos(Math.PI / 4), 2, 4 + 2 * Math.sin(Math.PI / 4)]);
     expect('error' in out && out.error).toContain('runs tangentially into a flat face');
   });
 });
@@ -224,11 +237,20 @@ describe('edgesNear on a curved edge (the rim of a bore)', () => {
     expect(selected(plateAt({ displaySegments: 96 }), rim)).toEqual(truth);
   });
 
-  it('takes only the rim elements on a graded mesh whose median edge is large, not several layers', () => {
-    const graded = plateAt({ grading: [0, 0.01, 0.03, 0.1, 0.4, 1], sectors: 48 });
-    const found = selected(graded, rim);
-    expect(found).toEqual(all(graded).filter((e) => corners(graded, e).filter(onRim(graded, INNER, THICK)).length >= 2));
-    expect(found).toHaveLength(48);
+  it('takes only the rim elements on a graded mesh whose first layer is well off the rim, not several layers', () => {
+    for (const first of [0.02, 0.01]) {
+      const graded = plateAt({ grading: [0, first, 0.03, 0.1, 0.4, 1], sectors: 48 });
+      const found = selected(graded, rim);
+      expect(found).toEqual(all(graded).filter((e) => corners(graded, e).filter(onRim(graded, INNER, THICK)).length >= 2));
+      expect(found).toHaveLength(48);
+    }
+  });
+
+  it('refuses by name a mesh layer closer to the rim than the display tessellation resolves', () => {
+    for (const first of [0.004, 0.002]) {
+      const graded = plateAt({ grading: [0, first, 0.03, 0.1, 0.4, 1], sectors: 48 });
+      expect(refusal(graded, rim)).toContain('mesh nodes lie within two chord errors of the curved edge but not along it');
+    }
   });
 
   it('refuses a point equally near two edges, one too far away, a display chain the mesh does not follow, and a mesh with no edge on it', () => {

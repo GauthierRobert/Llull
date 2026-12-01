@@ -11,13 +11,14 @@ export function boxGrid<T>(
   const cells = new Map<string, { item: T; low: Vec3; high: Vec3 }[]>();
   for (const item of items) {
     const [low, high] = boxOf(item);
+    const entry = { item, low, high };
     for (let i = at(low[0] - reach); i <= at(high[0] + reach); i += 1)
       for (let j = at(low[1] - reach); j <= at(high[1] + reach); j += 1)
         for (let k = at(low[2] - reach); k <= at(high[2] + reach); k += 1) {
           const key = `${i},${j},${k}`;
           const known = cells.get(key);
-          if (known === undefined) cells.set(key, [{ item, low, high }]);
-          else known.push({ item, low, high });
+          if (known === undefined) cells.set(key, [entry]);
+          else known.push(entry);
         }
   }
   const inside = (point: Vec3, { low, high }: { low: Vec3; high: Vec3 }): boolean =>

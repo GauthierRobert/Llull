@@ -20,6 +20,8 @@ export const EDGE_REACH_EDGES = 3;
 const VERTEX_UNIT = 1e-6;
 /** Relative distance difference below which two edges are equally near. */
 const TIE = 1e-3;
+/** Smallest turning angle (radians) between a tight straight run and its neighbour that reads as a curve rather than noise on a straight edge. */
+const MIN_CHORD_TURN = 2e-3;
 
 type Segment = readonly [Vec3, Vec3];
 
@@ -101,41 +103,45 @@ function straightRun(
   return [...run];
 }
 
-export interface FeatureChain {
-  /** Distance of `position` to the chain when within twice `tolerance`, else Infinity. */
-  readonly gap: (position: Vec3) => number;
-  /** Chord error of the chain (estimated from its segment lengths and turning angles) plus a margin. */
-  readonly tolerance: number;
+interface ChainMeasure {
+  /** Distance to the nearest chain segment over that segment's own tolerance (1 = on the chain, up to 2 = ambiguous). */
+  readonly ratio: number;
+  /** Unit direction of that segment. */
+  readonly direction: Vec3;
 }
 
-/** Feature segments joined to `first` through shared endpoints at a turning angle below the feature threshold, and the largest chord error L x angle / 4 at a joint. */
+export interface FeatureChain {
+  /** The nearest chain segment within twice its tolerance of `position`, or null. */
+  readonly measure: (position: Vec3) => ChainMeasure | null;
+}
+
+/** Feature segments joined to `first` through shared endpoints at a turning angle below the feature threshold, each with its own chord error. */
 function smoothChain(
   segments: readonly Segment[],
   byEnd: ReadonlyMap<string, readonly number[]>,
   first: number,
-): { readonly chain: Set<number>; readonly sagitta: number } {
+): ReadonlyMap<number, number> {
   const limit = Math.cos((FEATURE_ANGLE_DEG * Math.PI) / 180);
-  const chain = new Set<number>([first]);
+  const sagitta = new Map<number, number>([[first, 0]]);
   const queue = [first];
-  let sagitta = 0;
+  const lengthOf = (segment: Segment): number => distance3(segment[0], segment[1]);
   for (let head = 0; head < queue.length; head += 1) {
-    const current = segments[queue[head] as number] as Segment;
+    const [at, current] = [queue[head] as number, segments[queue[head] as number] as Segment];
     for (let side = 0; side < 2; side += 1) {
       const [end, back] = [current[side] as Vec3, current[1 - side] as Vec3];
       for (const next of byEnd.get(keyOf(end)) ?? []) {
         const candidate = segments[next] as Segment;
         const far = keyOf(candidate[0]) === keyOf(end) ? candidate[1] : candidate[0];
         const cosine = dot3(normalize3(sub3(end, back)), normalize3(sub3(far, end)));
-        if (next === queue[head] || cosine <= limit) continue;
-        sagitta = Math.max(sagitta, (Math.max(distance3(end, back), distance3(far, end)) * Math.acos(Math.min(1, cosine))) / 4);
-        if (!chain.has(next)) {
-          chain.add(next);
-          queue.push(next);
-        }
+        if (next === at || cosine <= limit) continue;
+        // the shorter segment of a joint owns its chord error (a long straight side tangent to a short arc chord has none)
+        const error = (Math.min(lengthOf(current), lengthOf(candidate)) * Math.acos(Math.min(1, cosine))) / 4;
+        for (const member of [at, next]) sagitta.set(member, Math.max(sagitta.get(member) ?? 0, error));
+        if (!queue.includes(next)) queue.push(next);
       }
     }
   }
-  return { chain, sagitta };
+  return sagitta;
 }
 
 /** The smooth chain through segment `index`, or an explanation when the point is equally near a segment outside it. */
@@ -147,19 +153,23 @@ function curvedChain(
   point: Vec3,
   limits: { readonly tolerance: number; readonly scale: number },
 ): FeatureChain | string {
-  const { chain, sagitta } = smoothChain(segments, byEnd, index);
+  const sagitta = smoothChain(segments, byEnd, index);
   const least = distances[index] as number;
-  if (distances.some((distance, other) => !chain.has(other) && distance - least <= TIE * limits.scale))
+  if (distances.some((distance, other) => !sagitta.has(other) && distance - least <= TIE * limits.scale))
     return `edgesNear [${point.join(', ')}] is equally near two feature edges: move it closer to one`;
-  const members = [...chain].map((member) => segments[member] as Segment);
-  const tolerance = sagitta + limits.tolerance;
-  const longest = maxOf(members.map((segment) => distance3(segment[0], segment[1])));
-  const candidates = boxGrid(members, (segment) => boxOfPoints(segment), 2 * tolerance, Math.max(4 * tolerance, longest / 2));
-  const gap = (position: Vec3): number => {
-    const least = minOf([Infinity, ...candidates(position).map((segment) => distanceToSegment(position, segment))]);
-    return least <= 2 * tolerance ? least : Infinity;
+  const members = [...sagitta].map(([member, error]) => ({ segment: segments[member] as Segment, tolerance: error + limits.tolerance }));
+  const widest = maxOf(members.map((member) => member.tolerance));
+  const longest = maxOf(members.map((member) => distance3(member.segment[0], member.segment[1])));
+  const candidates = boxGrid(members, (member) => boxOfPoints(member.segment), 2 * widest, Math.max(4 * widest, longest / 2));
+  const measure = (position: Vec3): ChainMeasure | null => {
+    let best: ChainMeasure | null = null;
+    for (const { segment, tolerance } of candidates(position)) {
+      const ratio = distanceToSegment(position, segment) / tolerance;
+      if (ratio <= 2 && (best === null || ratio < best.ratio)) best = { ratio, direction: directionOf(segment) };
+    }
+    return best;
   };
-  return { gap, tolerance };
+  return { measure };
 }
 
 /**
@@ -171,6 +181,7 @@ function isChord(
   byEnd: ReadonlyMap<string, readonly number[]>,
   run: readonly number[],
   line: FeatureLine,
+  minTurn = 0,
 ): boolean {
   const inRun = new Set(run);
   const turnLimit = Math.cos((FEATURE_ANGLE_DEG * Math.PI) / 180);
@@ -181,7 +192,7 @@ function isChord(
         if (inRun.has(index)) return false;
         const segment = segments[index] as Segment;
         const cosine = Math.abs(dot3(directionOf(segment), line.direction));
-        return cosine > turnLimit && runLength <= 2 * distance3(segment[0], segment[1]);
+        return cosine > turnLimit && (minTurn === 0 || cosine < Math.cos(minTurn)) && runLength <= 2 * distance3(segment[0], segment[1]);
       }),
     ),
   );
@@ -229,10 +240,17 @@ export function nearestFeatureEdge(
   if (index < 0) return 'the entity has no feature edge (an edge between two faces more than 35 degrees apart)';
   if (least > reach) return `the nearest feature edge is ${least} from [${point.join(', ')}] (limit ${reach})`;
   const byEnd = adjacency(segments);
-  const seedLength = distance3((segments[index] as Segment)[0], (segments[index] as Segment)[1]);
-  const run = straightRun(segments, byEnd, index, Math.min(tolerance, Math.max(1e-6 * scale, 1e-4 * seedLength)));
+  const run = straightRun(segments, byEnd, index, tolerance);
   const line = lineOf(segments, run, segments[index] as Segment);
   if (isChord(segments, byEnd, run, line)) return curvedChain(segments, byEnd, distances, index, point, limits);
+  // a very finely tessellated curve is swallowed by the loose run: a tight run of it is still a chord (turning of at least MIN_CHORD_TURN)
+  const seed = segments[index] as Segment;
+  const tight = Math.min(tolerance, Math.max(1e-6 * scale, 1e-4 * distance3(seed[0], seed[1])));
+  if (tight < tolerance) {
+    const tightRun = straightRun(segments, byEnd, index, tight);
+    if (isChord(segments, byEnd, tightRun, lineOf(segments, tightRun, seed), MIN_CHORD_TURN))
+      return curvedChain(segments, byEnd, distances, index, point, limits);
+  }
   const inRun = new Set(run);
   const rival = segments.some(
     (segment, other) =>
@@ -254,27 +272,39 @@ export function onFeatureEdge(edge: FeatureEdge, position: Vec3): boolean {
   );
 }
 
-/** Elements with at least two corners on `chain`; `marginal` when another has two corners within twice the chord error but not within it (the display chain does not follow the mesh). */
+/**
+ * Elements with a mesh edge along `chain` (two corners within one tolerance of the chain, the corner pair running within the feature angle of the nearest chain
+ * segment). `ambiguous` when another element has such a pair within twice the tolerance, or two corners across the chain that close (a mesh layer the display
+ * tessellation cannot separate from the edge).
+ */
 export function elementsOnChain(
   chain: FeatureChain,
   elements: readonly number[],
   corners: (element: number) => readonly number[],
   position: (node: number) => Vec3,
-): { readonly found: number[]; readonly marginal: boolean } {
-  const known = new Map<number, number>();
-  const gap = (node: number): number => {
-    const cached = known.get(node);
-    if (cached !== undefined) return cached;
-    const value = chain.gap(position(node));
-    known.set(node, value);
-    return value;
+): { readonly found: number[]; readonly ambiguous: boolean } {
+  const known = new Map<number, ChainMeasure | null>();
+  const measureOf = (node: number): ChainMeasure | null => {
+    if (!known.has(node)) known.set(node, chain.measure(position(node)));
+    return known.get(node) ?? null;
   };
+  const limit = Math.cos((FEATURE_ANGLE_DEG * Math.PI) / 180);
   const found: number[] = [];
-  let marginal = false;
+  let ambiguous = false;
   for (const element of elements) {
-    const gaps = corners(element).map(gap);
-    if (gaps.filter((value) => value <= chain.tolerance).length >= 2) found.push(element);
-    else if (gaps.filter((value) => value <= 2 * chain.tolerance).length >= 2) marginal = true;
+    const nodes = corners(element);
+    let state: 'none' | 'band' | 'on' = 'none';
+    for (let i = 0; i < nodes.length; i += 1)
+      for (let j = i + 1; j < nodes.length; j += 1) {
+        const [a, b] = [measureOf(nodes[i] as number), measureOf(nodes[j] as number)];
+        if (a === null || b === null) continue;
+        const along = Math.abs(dot3(normalize3(sub3(position(nodes[j] as number), position(nodes[i] as number))), a.direction)) > limit;
+        if (!along) ambiguous = true;
+        else if (Math.max(a.ratio, b.ratio) <= 1) state = 'on';
+        else if (state === 'none') state = 'band';
+      }
+    if (state === 'on') found.push(element);
+    else if (state === 'band') ambiguous = true;
   }
-  return { found, marginal };
+  return { found, ambiguous };
 }

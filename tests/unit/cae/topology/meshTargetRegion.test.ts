@@ -236,8 +236,8 @@ describe('nearestFeatureEdge', () => {
     expect(edge.range[1] - edge.range[0]).toBeCloseTo(10, 6);
     const circle: [number, number][] = Array.from({ length: 24 }, (_, k) => [Math.cos((k * Math.PI) / 12), Math.sin((k * Math.PI) / 12)]);
     const chain = edgeOf(prism(circle, 4), [0.99, 0.13, 4]) as FeatureChain;
-    expect(chain.gap([Math.cos(Math.PI / 12), Math.sin(Math.PI / 12), 4])).toBeLessThan(1e-9);
-    expect(chain.gap([0, 0, 4])).toBe(Infinity);
+    expect(chain.measure([Math.cos(Math.PI / 12), Math.sin(Math.PI / 12), 4])?.ratio).toBeLessThan(1e-9);
+    expect(chain.measure([0, 0, 4])).toBeNull();
   });
 
   it('names a point equally near two edges and skips zero-area facets', () => {
