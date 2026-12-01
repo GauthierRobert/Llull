@@ -13,7 +13,8 @@ import { rotate } from './frames';
 import { initialPowerAux, isCutOff, packRpm, POWER_SLOTS, stepPower, type MotorLoad, type PowerRuntime } from './powerBlock';
 import { rotorOutput, validatedRange, type RotorRuntime } from './rotorLaw';
 import { elementAt } from '@lib/elementAt';
-import { clampTiltDeg, hasServoPower, servoPowerW, stepTiltDeg, tiltCommand } from './rotorTilt';
+import { clampTiltDeg, hasServoPower, servoNoLoadRateDegS, servoPowerW, stepTiltDeg, tiltCommand } from './rotorTilt';
+import { hingeLoadNm, loadedRateDegS } from './servoTorque';
 import { AERO_SLOTS, initialAeroAux, stepAero } from './aeroBlock';
 import { initialThermalAux, stepMotorThermal, thermalOffset, thermalSlotCount } from './motorThermal';
 import { motorPoint } from './powerChain';
@@ -64,8 +65,12 @@ export const ROTOR = {
   outsideSteps: 7,
   tilt: 8,
   servoEnergy: 9,
+  /** Torque model (FLT-D55), 0 without one: largest |hinge moment| N·m, steps the torque limit reduced the servo rate, mechanical work of the servo J. */
+  peakHinge: 10,
+  saturatedSteps: 11,
+  servoMechanicalEnergy: 12,
 } as const;
-const ROTOR_SLOTS = 10;
+const ROTOR_SLOTS = 13;
 /** Mixer row of a rotor the controller does not command. */
 export const NOT_CONTROLLED = -1;
 
@@ -190,16 +195,42 @@ function initialAux(loop: FlightLoop): Float64Array {
   return aux;
 }
 
-/** Moves the tilt servo of rotor `i` one step toward the scenario's command at `time`; the angle held over the step (mean of its ends), deg; 0 without a servo. */
-function stepTilt(loop: FlightLoop, aux: Float64Array, i: number, time: number): { readonly mean: number; readonly rateDegS: number } {
+/**
+ * Moves the tilt servo of rotor `i` one step toward the scenario's command at `time`; the angle held over the step (mean of its ends), deg; 0 without a servo.
+ * With a torque model (FLT-D55) `hingeLoad(angleDeg)` is the hinge moment at the step's start angle and the lag / rate speed is reduced by `loadedRateDegS`.
+ */
+function stepTilt(
+  loop: FlightLoop,
+  aux: Float64Array,
+  i: number,
+  time: number,
+  hingeLoad: (angleDeg: number) => number,
+): { readonly mean: number; readonly rateDegS: number } {
   const rotor = loop.rotors[i]?.rotor;
   const tilt = rotor?.tilt;
   if (rotor === undefined || tilt === undefined) return { mean: 0, rateDegS: 0 };
   const slot = rotorSlot(i, ROTOR.tilt);
   const before = aux[slot] as number;
-  const after = stepTiltDeg(tilt, before, tiltCommand(loop.scenario.setpoints, rotor.id, time, tilt.initialDeg), loop.timestep);
+  const free = stepTiltDeg(tilt, before, tiltCommand(loop.scenario.setpoints, rotor.id, time, tilt.initialDeg), loop.timestep);
+  if (tilt.stallTorqueNm === undefined) {
+    aux[slot] = free;
+    return { mean: 0.5 * (before + free), rateDegS: (free - before) / loop.timestep };
+  }
+  const load = hingeLoad(before);
+  const { rateDegS, saturated } = loadedRateDegS(tilt.stallTorqueNm, servoNoLoadRateDegS(tilt), load, (free - before) / loop.timestep);
+  const after = clampTiltDeg(tilt, before + rateDegS * loop.timestep);
+  const actual = (after - before) / loop.timestep;
   aux[slot] = after;
-  return { mean: 0.5 * (before + after), rateDegS: (after - before) / loop.timestep };
+  const peakSlot = rotorSlot(i, ROTOR.peakHinge);
+  const stallSlot = rotorSlot(i, ROTOR.saturatedSteps);
+  const workSlot = rotorSlot(i, ROTOR.servoMechanicalEnergy);
+  aux[peakSlot] = Math.max(aux[peakSlot] as number, Math.abs(load));
+  // a servo parked on its hard stop with the load pushing into it is held, not stalled
+  const heldByStop = after === before && rateDegS !== 0;
+  if (saturated && !heldByStop) aux[stallSlot] = (aux[stallSlot] as number) + 1;
+  const work = -load * ((actual * Math.PI) / 180) * loop.timestep;
+  if (work > 0) aux[workSlot] = (aux[workSlot] as number) + work;
+  return { mean: 0.5 * (before + after), rateDegS: actual };
 }
 
 /** Peaks and integrals of the step (midpoint state, held for dt). */
@@ -279,8 +310,14 @@ export function flightBlock(loop: FlightLoop): ActuatorBlock {
         const now = aux[rotorSlot(i, ROTOR.rpm)] ?? 0;
         const rpm = command + (now - command) * midDecay;
         aux[rotorSlot(i, ROTOR.rpm)] = command + (now - command) * endDecay;
-        const tiltNow = stepTilt(loop, aux, i, state.time);
         const servo = rotor.rotor.tilt;
+        const tiltNow = stepTilt(loop, aux, i, state.time, (angleDeg) => {
+          const mount = state.bodies?.[rotor.rotor.bodyId];
+          const bus = fedBy[i];
+          if (mount === undefined || (bus !== undefined && bus >= 0 && isCutOff(aux, powerBase(loop.rotors.length, bus)))) return 0;
+          const flow = rotor.rotor.bodyId === loop.vehicleId ? air : airRelative(mount, wind);
+          return hingeLoadNm(rotor, mount, rpm, angleDeg, rotorOutput(rotor, flow, rpm, angleDeg, 0));
+        });
         if (servo !== undefined && hasServoPower(servo)) {
           const bus = fedBy[i];
           const fedBus = bus !== undefined && bus >= 0;

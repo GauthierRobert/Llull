@@ -6,7 +6,7 @@
 
 import type { Quaternion, Vec3 } from '@core/model/vectors';
 import { dot3, len3, sub3, map3 } from '@lib/vec3';
-import { hasServoPower } from './rotorTilt';
+import { hasServoPower, hasServoTorque } from './rotorTilt';
 import { hingeSeries } from './hingeSeries';
 import { aeroMetrics, type AeroSurfaceMetrics } from './aeroMetrics';
 import { batteryMetrics, batteryWarnings, type BatteryMetrics } from './batteryMetrics';
@@ -48,6 +48,10 @@ interface RotorMetrics {
   readonly finalTiltDeg?: number;
   /** Electrical energy the tilt servo drew over the run, J (holdPowerW · t + energyPerDegJ · degrees travelled); present only with a servo power model. */
   readonly servoEnergyJ?: number;
+  /** Servo torque model (FLT-D55), present only with `stallTorqueNm`: largest |hinge moment| N·m, time the torque limit reduced the servo speed (stall or back-driven) s, mechanical work the servo did J. */
+  readonly peakHingeMomentNm?: number;
+  readonly servoStallTime?: number;
+  readonly servoMechanicalEnergyJ?: number;
 }
 
 export interface FlightMetrics {
@@ -202,7 +206,18 @@ export function flightMetrics(run: FlightRun): FlightMetrics {
       ...(rotor.rotor.tilt === undefined || !hasServoPower(rotor.rotor.tilt)
         ? {}
         : { servoEnergyJ: final(rotorSlot(i, ROTOR.servoEnergy)) }),
+      ...(rotor.rotor.tilt === undefined || !hasServoTorque(rotor.rotor.tilt)
+        ? {}
+        : {
+            peakHingeMomentNm: final(rotorSlot(i, ROTOR.peakHinge)),
+            servoStallTime: final(rotorSlot(i, ROTOR.saturatedSteps)) * loop.timestep,
+            servoMechanicalEnergyJ: final(rotorSlot(i, ROTOR.servoMechanicalEnergy)),
+          }),
     };
+    if (rotor.rotor.tilt !== undefined && hasServoTorque(rotor.rotor.tilt) && final(rotorSlot(i, ROTOR.saturatedSteps)) > 0)
+      warnings.push(
+        `FLT_TILT_SERVO_SATURATED: tilt servo of rotor '${rotor.rotor.id}' could not supply the hinge moment (peak ${final(rotorSlot(i, ROTOR.peakHinge)).toPrecision(3)} N·m against a stall torque of ${(rotor.rotor.tilt.stallTorqueNm ?? 0).toPrecision(3)} N·m) for ${(final(rotorSlot(i, ROTOR.saturatedSteps)) * loop.timestep).toPrecision(3)} s: it ran slower than commanded, stalled or was back-driven`,
+      );
     if (outside > 0)
       warnings.push(
         `FLT_OUTSIDE_VALIDATED_RANGE: rotor '${rotor.rotor.id}' ran at J ${final(rotorSlot(i, ROTOR.minJ)).toPrecision(3)} to ${final(rotorSlot(i, ROTOR.maxJ)).toPrecision(3)}, outside its validated range [${range.map((value) => value.toPrecision(3)).join(', ')}] for ${((100 * outside) / physicsSteps).toPrecision(3)} % of the steps`,
