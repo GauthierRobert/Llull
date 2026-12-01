@@ -462,25 +462,32 @@ endpoints, the tolerance is `max(1e-6 extent, 1e-3 median edge)`, zero-area face
 
 ## 17. As built (curved target regions)
 
-**`facesNear` on a curved face** (`meshCurvedFace.ts`, called by `meshTargetRegion.ts` when the nearest facet's planar group continues smoothly). The group is grown from the facet nearest to the point across facet edges
-whose two facet normals differ by less than 35 degrees (`SMOOTH_ANGLE_DEG`, the existing threshold); a fillet or chamfer edge stops it, so a bore does not run onto its planar caps. The display tessellation's chord
-error is not stored, so the match is bounded through the mesh: a boundary face of the entity's elements (owned by one element) is on the face when all three corners lie within `CHORD_EDGES` = 0.25 median element
-edges of the group's facets AND its normal agrees (angle under 35 degrees, sign ignored) with the facet nearest to its centroid (this keeps the cap faces whose corners all sit on the rim out). A boundary face whose
-worst corner is between 0.25 and 0.5 median edges and whose normal agrees is ambiguous: the whole region is refused (`the display tessellation is too coarse for this mesh`) rather than half selected. Then `depthLayers` node-sharing
-layers are added as for planar faces. Planar faces are untouched (same code path, same results). Distances use a uniform grid over the group's facets.
+**`facesNear` on a curved face** (`meshCurvedFace.ts`, called by `meshTargetRegion.ts`). A `SurfaceIndex` (facet normals, edge adjacency, zero-area facets skipped, coplanar classes) is built once per target. The nearest facet's
+planar group decides the path: not smooth to a neighbour (a box face) or a FLAT face -> the planar path of §14, unchanged. A group is flat when its coplanar class has a diagonal more than 2 x that of every smooth
+neighbouring class (a flat top beside a fillet, or a chord strip stacked in several slices, which has neighbours of the same size, are told apart this way); a flat face is never grown past. Otherwise the smooth
+group is grown from the facet across facet edges whose neighbouring normals differ by less than 35 degrees (`SMOOTH_ANGLE_DEG`); a fillet or chamfer edge stops it, so a bore does not run onto its planar caps.
+The display tessellation's chord error is not stored, so the match is bounded through the mesh: a boundary face of the entity's elements (owned by one element) is on the face when all three corners lie within
+`CHORD_EDGES` = 0.25 median element edges of the group's facets AND its normal agrees (under 35 degrees, sign ignored) with the facet nearest to its centroid (this keeps cap faces whose corners all sit on the rim out).
+A boundary face whose worst corner is between 0.25 and 0.5 median edges, with agreeing normal, is ambiguous: the region is refused (`the display tessellation is too coarse for this mesh`) rather than half selected.
+Then `depthLayers` node-sharing layers are added as for planar faces. Nearest-facet queries use a uniform grid sized from the reach only (`meshGrid.ts`) with a per-facet box test.
 
-Refused by name: a point farther than 3 median element edges from the group ("limit"); a point equally near two faces (another facet outside the group within 1e-3 of the extent of the nearest distance, e.g. on the rim);
-a smooth group that is every facet of the part (a sphere, a torus: "whole surface of the part"; decided: such a keep-in / keep-out has no distinguishing face, so use an entity or box region); no mesh face on it;
-the too-coarse case above. The planar path keeps its old behaviour (no reach limit, no tie refusal).
+Refused by name: a point farther than 3 median element edges from the group ("(limit"); a point equally near two faces (another facet outside the group within 1e-3 of the extent of the nearest distance, e.g. on the
+rim: "equally near two faces"); a smooth group that is every facet of the part (a sphere, a torus: "whole surface of the part"; decided: such a keep-in / keep-out has no distinguishing face, so use an entity or box
+region); a group that reaches a flat face ("runs tangentially into a flat face": a point on a fillet of a filleted plate); no mesh face on it ("no mesh face of the part lies on the curved face nearest to"); the too-coarse
+case above. The planar path keeps its old behaviour (no reach limit, no tie refusal).
 
 **`edgesNear` on a curved edge** (`meshEdgeRegion.ts`). When the nearest feature run is a tessellation chord (the U6 test), the edge is the chain of feature segments joined through shared endpoints at a turning angle
 under 35 degrees (a circle closes on itself; the chain ends at a corner above the threshold; a long straight edge tangent to an arc is part of the chain, so a stadium outline is one edge). A point equally near a
-segment outside the chain is refused ("equally near two feature edges", e.g. mid-height on a bore). The elements are those with at least two corner nodes within `CHORD_EDGES` x median edge of the chain (a box test first); the straight-edge
-path and its tolerance are unchanged (`tolerance` is still used for straight edges, `chordTolerance` for chains). A chain that the mesh does not follow selects nothing and is refused as before.
+segment outside the chain is refused ("equally near two feature edges", e.g. mid-height on a bore). The tolerance comes from the chain itself, not from the median edge: the chord error is estimated as
+(longer segment x turning angle / 4) at the worst joint, plus the straight-edge margin max(1e-6 extent, 1e-3 median edge). The elements are those with at least two corners within it of the chain (grid over the chain's
+segments, distances memoised per node). An element with two corners between one and two times that tolerance (a display chain the mesh does not follow) refuses the edge by name (`the display tessellation is too coarse for this
+mesh`), so no partial ring is returned; no element on it: `no mesh edge of the part lies on the feature edge nearest to`. The straight-edge path and its tolerance are unchanged, except that the collinear run of a straight
+edge is built with min(tolerance, max(1e-6 extent, 1e-4 x the seed segment)) so that a very finely tessellated curve is not swallowed into a "straight" run.
 
-**Measured** (`meshCurvedRegion.test.ts`; plate with a bore, radius 1, outer radius 3, thickness 1, polar mesh 4 x 24 x 2 cells = 1152 tets, median edge 0.635, display bore 48 chords against 24 mesh sectors): bore face 96 elements at depth 0
-(independent truth: three corners on r = 1; all centroids within one median edge of r = 1; all 24 angular bins hit, both z layers), 504 at depth 1; outer cylinder 96; top bore rim 24 elements (full ring, all at z within one edge of the top),
-outer rim 48; planar cap 192 (unchanged path).
+**Measured** (`meshCurvedRegion.test.ts`; plate with a bore, radius 1, outer radius 3, thickness 1, polar mesh 4 x 24 x 2 cells = 1152 tets, median edge 0.635; the display bore is 37 chords, a count the 24 mesh sectors do not
+divide, so the mesh rim nodes lie off the display vertices): bore face 96 elements at depth 0 (independent truth: three corners on r = 1; all centroids within one median edge of r = 1; all 24 angular bins hit), 504 at depth 1;
+outer cylinder 96; top bore rim 24 elements (full ring at the top z); the same selections from a 12-chord and a 96-chord display; a graded mesh (first wall layer 1 % of the wall, median edge large) selects only the rim
+elements; a display of 102 000 facets (500 chords x 50 slices) with a 96-sector mesh selects the bore face and the rim in under 6 s in the test suite (the bound asserted is 20 s).
 
-**Left.** The chord bound is a mesh-relative rule, not the true tessellation tolerance (a mesh much finer than the display tessellation can be refused as too coarse; a mesh much coarser can leak onto a tangent neighbour only through
-the normal test). Curved faces that a seed facet cannot tell apart (two tangent smooth faces, e.g. a cylinder tangent to a plane without an edge) are one group. The mesh carries no B-rep face map.
+**Left.** The chord bound is a mesh-relative rule, not the true tessellation tolerance (a mesh much finer than the display tessellation can be refused as too coarse). Curved faces that a seed facet cannot tell apart
+(two tangent smooth faces, e.g. a cylinder tangent to a plane without an edge) are one group. The flat-face test is a size ratio (2), not a curvature measure. The mesh carries no B-rep face map.

@@ -4,13 +4,14 @@
 
 // @invariant feature-edge: a straight edge between two display facets whose normals differ by more than FEATURE_ANGLE_DEG; collinear connected segments form one edge
 // @invariant bounded: the nearest feature edge must lie within EDGE_REACH_EDGES median element edges of the point
-// @invariant curved-edge: a tessellation chord of a curved edge selects the chain of feature segments joined at a turning angle below FEATURE_ANGLE_DEG; mesh corners within `chordTolerance` of the chain are on it
+// @invariant curved-edge: a tessellation chord of a curved edge selects the chain of feature segments joined at a turning angle below FEATURE_ANGLE_DEG; mesh corners within the chain's own chord error (L x turning angle / 4, plus a margin) are on it, and a corner between 1 x and 2 x of it makes the edge ambiguous
 // @invariant refusals: a point equally near two different edges (or chains) is refused by name
 import type { Triangle } from '@core/geometry/triangleQueries';
 import type { Vec3 } from '@core/model/types';
 import { cross3, distance3, dot3, normalize3, sub3 } from '@lib/vec3';
 import { maxOf, minOf } from '@lib/arrayExtrema';
 import { quantizedKey } from '@lib/quantize';
+import { boxGrid, boxOfPoints } from './meshGrid';
 
 /** Dihedral angle (degrees between facet normals) above which a facet edge is a feature edge. */
 const FEATURE_ANGLE_DEG = 35;
@@ -101,32 +102,40 @@ function straightRun(
 }
 
 export interface FeatureChain {
-  readonly segments: readonly Segment[];
+  /** Distance of `position` to the chain when within twice `tolerance`, else Infinity. */
+  readonly gap: (position: Vec3) => number;
+  /** Chord error of the chain (estimated from its segment lengths and turning angles) plus a margin. */
   readonly tolerance: number;
-  /** Box of the chain grown by `tolerance`: [low, high]. */
-  readonly box: readonly [Vec3, Vec3];
 }
 
-/** Indices of the feature segments joined to `first` through shared endpoints at a turning angle below the feature threshold. */
-function smoothChain(segments: readonly Segment[], byEnd: ReadonlyMap<string, readonly number[]>, first: number): Set<number> {
+/** Feature segments joined to `first` through shared endpoints at a turning angle below the feature threshold, and the largest chord error L x angle / 4 at a joint. */
+function smoothChain(
+  segments: readonly Segment[],
+  byEnd: ReadonlyMap<string, readonly number[]>,
+  first: number,
+): { readonly chain: Set<number>; readonly sagitta: number } {
   const limit = Math.cos((FEATURE_ANGLE_DEG * Math.PI) / 180);
   const chain = new Set<number>([first]);
   const queue = [first];
-  while (queue.length > 0) {
-    const current = segments[queue.shift() as number] as Segment;
+  let sagitta = 0;
+  for (let head = 0; head < queue.length; head += 1) {
+    const current = segments[queue[head] as number] as Segment;
     for (let side = 0; side < 2; side += 1) {
       const [end, back] = [current[side] as Vec3, current[1 - side] as Vec3];
       for (const next of byEnd.get(keyOf(end)) ?? []) {
         const candidate = segments[next] as Segment;
         const far = keyOf(candidate[0]) === keyOf(end) ? candidate[1] : candidate[0];
-        if (!chain.has(next) && dot3(normalize3(sub3(end, back)), normalize3(sub3(far, end))) > limit) {
+        const cosine = dot3(normalize3(sub3(end, back)), normalize3(sub3(far, end)));
+        if (next === queue[head] || cosine <= limit) continue;
+        sagitta = Math.max(sagitta, (Math.max(distance3(end, back), distance3(far, end)) * Math.acos(Math.min(1, cosine))) / 4);
+        if (!chain.has(next)) {
           chain.add(next);
           queue.push(next);
         }
       }
     }
   }
-  return chain;
+  return { chain, sagitta };
 }
 
 /** The smooth chain through segment `index`, or an explanation when the point is equally near a segment outside it. */
@@ -136,20 +145,21 @@ function curvedChain(
   distances: readonly number[],
   index: number,
   point: Vec3,
-  limits: { readonly tolerance: number; readonly chordTolerance?: number; readonly scale: number },
+  limits: { readonly tolerance: number; readonly scale: number },
 ): FeatureChain | string {
-  const chain = smoothChain(segments, byEnd, index);
+  const { chain, sagitta } = smoothChain(segments, byEnd, index);
   const least = distances[index] as number;
   if (distances.some((distance, other) => !chain.has(other) && distance - least <= TIE * limits.scale))
     return `edgesNear [${point.join(', ')}] is equally near two feature edges: move it closer to one`;
   const members = [...chain].map((member) => segments[member] as Segment);
-  const tolerance = limits.chordTolerance ?? limits.tolerance;
-  const ends = members.flat();
-  const bound = (pick: (values: readonly number[]) => number, sign: number): Vec3 => {
-    const [x, y, z] = [0, 1, 2].map((k) => pick(ends.map((end) => end[k] as number)) + sign * tolerance);
-    return [x as number, y as number, z as number];
+  const tolerance = sagitta + limits.tolerance;
+  const longest = maxOf(members.map((segment) => distance3(segment[0], segment[1])));
+  const candidates = boxGrid(members, (segment) => boxOfPoints(segment), 2 * tolerance, Math.max(4 * tolerance, longest / 2));
+  const gap = (position: Vec3): number => {
+    const least = minOf([Infinity, ...candidates(position).map((segment) => distanceToSegment(position, segment))]);
+    return least <= 2 * tolerance ? least : Infinity;
   };
-  return { segments: members, tolerance, box: [bound(minOf, -1), bound(maxOf, 1)] };
+  return { gap, tolerance };
 }
 
 /**
@@ -203,14 +213,14 @@ function lineOf(segments: readonly Segment[], run: readonly number[], seed: Segm
 }
 
 /**
- * The straight feature edge of `segments` nearest to `point`, or an explanation.
- * @param tolerance distance within which a point lies on the edge line
+ * The feature edge of `segments` nearest to `point` (a straight line, or the smooth chain of a curved edge), or an explanation.
+ * @param limits.tolerance distance within which a point lies on a straight edge line; the margin added to the chord error of a curved chain
  * @failure no feature edge / farther than `reach` / equally near two edges -> string
  */
 export function nearestFeatureEdge(
   segments: readonly Segment[],
   point: Vec3,
-  limits: { readonly reach: number; readonly tolerance: number; readonly chordTolerance?: number; readonly scale: number },
+  limits: { readonly reach: number; readonly tolerance: number; readonly scale: number },
 ): FeatureEdge | FeatureChain | string {
   const { reach, tolerance, scale } = limits;
   const distances = segments.map((segment) => distanceToSegment(point, segment));
@@ -219,7 +229,8 @@ export function nearestFeatureEdge(
   if (index < 0) return 'the entity has no feature edge (an edge between two faces more than 35 degrees apart)';
   if (least > reach) return `the nearest feature edge is ${least} from [${point.join(', ')}] (limit ${reach})`;
   const byEnd = adjacency(segments);
-  const run = straightRun(segments, byEnd, index, tolerance);
+  const seedLength = distance3((segments[index] as Segment)[0], (segments[index] as Segment)[1]);
+  const run = straightRun(segments, byEnd, index, Math.min(tolerance, Math.max(1e-6 * scale, 1e-4 * seedLength)));
   const line = lineOf(segments, run, segments[index] as Segment);
   if (isChord(segments, byEnd, run, line)) return curvedChain(segments, byEnd, distances, index, point, limits);
   const inRun = new Set(run);
@@ -233,18 +244,37 @@ export function nearestFeatureEdge(
   return { origin: line.origin, direction: line.direction, range: line.range, tolerance };
 }
 
-/** Whether `position` lies on `edge`. */
-export function onFeatureEdge(edge: FeatureEdge | FeatureChain, position: Vec3): boolean {
-  if ('segments' in edge)
-    return (
-      [0, 1, 2].every(
-        (k) => (position[k] as number) >= (edge.box[0][k] as number) && (position[k] as number) <= (edge.box[1][k] as number),
-      ) && edge.segments.some((segment) => distanceToSegment(position, segment) <= edge.tolerance)
-    );
+/** Whether `position` lies on the straight `edge`. */
+export function onFeatureEdge(edge: FeatureEdge, position: Vec3): boolean {
   const t = dot3(sub3(position, edge.origin), edge.direction);
   return (
     t >= edge.range[0] - edge.tolerance &&
     t <= edge.range[1] + edge.tolerance &&
     distanceToLine(position, edge.origin, edge.direction) <= edge.tolerance
   );
+}
+
+/** Elements with at least two corners on `chain`; `marginal` when another has two corners within twice the chord error but not within it (the display chain does not follow the mesh). */
+export function elementsOnChain(
+  chain: FeatureChain,
+  elements: readonly number[],
+  corners: (element: number) => readonly number[],
+  position: (node: number) => Vec3,
+): { readonly found: number[]; readonly marginal: boolean } {
+  const known = new Map<number, number>();
+  const gap = (node: number): number => {
+    const cached = known.get(node);
+    if (cached !== undefined) return cached;
+    const value = chain.gap(position(node));
+    known.set(node, value);
+    return value;
+  };
+  const found: number[] = [];
+  let marginal = false;
+  for (const element of elements) {
+    const gaps = corners(element).map(gap);
+    if (gaps.filter((value) => value <= chain.tolerance).length >= 2) found.push(element);
+    else if (gaps.filter((value) => value <= 2 * chain.tolerance).length >= 2) marginal = true;
+  }
+  return { found, marginal };
 }

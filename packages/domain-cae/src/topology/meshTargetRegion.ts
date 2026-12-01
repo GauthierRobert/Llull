@@ -1,24 +1,22 @@
 /**
- * A `target` keep-in / keep-out region of a mesh study as an element mask (UNSTRUCTURED_SPEC §14): the elements with a face on the planar face
- * a `facesNear` point selects (or a mesh edge on the straight feature edge an `edgesNear` point selects, or a corner at the node a `pointsNear` point selects), plus `depthLayers` layers of elements that share a corner node
+ * A `target` keep-in / keep-out region of a mesh study as an element mask (UNSTRUCTURED_SPEC §14, §17): the elements with a face on the planar or curved face
+ * a `facesNear` point selects (or a mesh edge on the straight or curved feature edge an `edgesNear` point selects, or a corner at the node a `pointsNear` point selects), plus `depthLayers` layers of elements that share a corner node
  * with the set so far. Only elements of the target's entity count.
  */
 
 // @invariant display-mesh: the target face is read from the stored triangles of the solid (a curved face goes through `curvedFaceElements`, UNSTRUCTURED_SPEC §17)
-// @invariant face-set: a mesh face belongs to the target when it is a boundary face of the entity's elements (owned by one) with all three corners on the planar face nearest to the point
+// @invariant face-set: a mesh face belongs to the target when it is a boundary face of the entity's elements (owned by one) with all three corners on the planar face nearest to the point (a flat face beside a fillet is planar), or on the curved face (`curvedFaceElements`)
 // @invariant layers: a layer adds every element of the entity that shares a corner node with the elements of the layer before
 import type { FeaTarget } from '@core/model/feaTarget';
 import { entityToTriangles } from '@core/geometry/entityTriangles';
 import { closestPointOnTriangle, type Triangle } from '@core/geometry/triangleQueries';
 import { is3D, type CadDocument, type Vec3 } from '@core/model/types';
 import { distance3, dot3, normalize3, cross3, sub3 } from '@lib/vec3';
-import { CHORD_EDGES } from './meshCurvedFace';
-import { EDGE_REACH_EDGES, featureSegments, nearestFeatureEdge, onFeatureEdge } from './meshEdgeRegion';
+import { EDGE_REACH_EDGES, elementsOnChain, featureSegments, nearestFeatureEdge, onFeatureEdge } from './meshEdgeRegion';
 import { medianEdge, type MeshDomain } from './meshDomain';
 import { planarGroup } from './mapping';
 import { pointAt } from './meshMath';
-import { curvedFaceElements, SMOOTH_ANGLE_DEG } from './meshCurvedFace';
-import { quantizedKey } from '@lib/quantize';
+import { continuesSmoothly, curvedFaceElements, isFlat, surfaceIndex, type SurfaceIndex } from './meshCurvedFace';
 
 /** Relative distance (to the entity's extent) within which a mesh corner lies on a face. */
 const ON_FACE = 1e-6;
@@ -38,33 +36,8 @@ interface EntityMesh {
 
 /** Distance of a `pointsNear` point from the nearest node, in median element edges. */
 const POINT_REACH_EDGES = 3;
-const VERTEX_UNIT = 1e-6;
 
 const normalOf = ([a, b, c]: Triangle): Vec3 => normalize3(cross3(sub3(b, a), sub3(c, a)));
-
-/** Whether a facet outside `group` shares an edge with it at a dihedral angle below `SMOOTH_ANGLE_DEG`: the group is a piece of a curved face. */
-function continuesSmoothly(triangles: readonly Triangle[], group: readonly number[]): boolean {
-  const inGroup = new Set(group);
-  const edgeKey = (p: Vec3, q: Vec3): string => {
-    const [kp, kq] = [quantizedKey(p, VERTEX_UNIT), quantizedKey(q, VERTEX_UNIT)];
-    return kp < kq ? `${kp}|${kq}` : `${kq}|${kp}`;
-  };
-  const owners = new Map<string, number[]>();
-  triangles.forEach((triangle, index) => {
-    for (let i = 0; i < 3; i += 1) {
-      const key = edgeKey(triangle[i] as Vec3, triangle[(i + 1) % 3] as Vec3);
-      owners.set(key, [...(owners.get(key) ?? []), index]);
-    }
-  });
-  const limit = Math.cos((SMOOTH_ANGLE_DEG * Math.PI) / 180);
-  for (const index of group) {
-    const triangle = triangles[index] as Triangle;
-    for (let i = 0; i < 3; i += 1)
-      for (const other of owners.get(edgeKey(triangle[i] as Vec3, triangle[(i + 1) % 3] as Vec3)) ?? [])
-        if (!inGroup.has(other) && dot3(normalOf(triangle), normalOf(triangles[other] as Triangle)) > limit) return true;
-  }
-  return false;
-}
 
 const distanceToGroup = (point: Vec3, group: readonly Triangle[]): number =>
   group.reduce((least, triangle) => Math.min(least, distance3(point, closestPointOnTriangle(point, triangle))), Infinity);
@@ -94,17 +67,18 @@ function boundaryFaces(mesh: EntityMesh): BoundaryFace[] {
 function faceElements(
   mesh: EntityMesh,
   boundary: readonly BoundaryFace[],
-  triangles: readonly Triangle[],
+  surface: SurfaceIndex,
   point: Vec3,
   scale: number,
   edge: number,
 ): number[] | string {
+  const { triangles } = surface;
   const distances = triangles.map((triangle) => distance3(point, closestPointOnTriangle(point, triangle)));
   const seed = distances.indexOf(distances.reduce((least, value) => Math.min(least, value), Infinity));
   if (seed < 0) return 'the entity has no surface triangle';
   const groupIndices = planarGroup(triangles, seed);
-  if (continuesSmoothly(triangles, groupIndices))
-    return curvedFaceElements({ triangles, distances, seed, point, scale, edge, boundary, position: mesh.position });
+  if (continuesSmoothly(surface, groupIndices) && !isFlat(surface, seed))
+    return curvedFaceElements({ surface, distances, seed, point, scale, edge, boundary, position: mesh.position });
   const group = groupIndices.map((index) => triangles[index] as Triangle);
   const [a] = triangles[seed] as Triangle;
   const normal = normalOf(triangles[seed] as Triangle);
@@ -141,7 +115,7 @@ function grown(mesh: EntityMesh, current: ReadonlySet<number>): Set<number> {
 /**
  * Element mask (design-domain elements only) of a target region.
  * @param depthLayers element layers added around the face / point elements (0: only the elements with a face on the target)
- * @failure unknown / non-solid / unmeshed entity, an ambiguous / too far edge or face, a selector that maps to no element -> `{ error }`
+ * @failure unknown / non-solid / unmeshed entity, an ambiguous / too far / too coarsely displayed edge or face, a selector that maps to no element -> `{ error }`
  */
 export function targetMask(
   doc: CadDocument,
@@ -173,8 +147,9 @@ export function targetMask(
   const medianLength = medianEdge(domain) / lengthFactor;
   let selected = new Set<number>();
   const boundary = (target.facesNear ?? []).length > 0 ? boundaryFaces(mesh) : [];
+  const surface = surfaceIndex(triangles, scale);
   for (const point of target.facesNear ?? []) {
-    const found = faceElements(mesh, boundary, triangles, point, scale, medianLength);
+    const found = faceElements(mesh, boundary, surface, point, scale, medianLength);
     if (typeof found === 'string') return { error: found };
     found.forEach((element) => selected.add(element));
   }
@@ -182,15 +157,30 @@ export function targetMask(
   const edgeLimits = {
     reach: EDGE_REACH_EDGES * medianLength,
     tolerance: Math.max(ON_FACE * scale, (1e-3 * medianEdge(domain)) / lengthFactor),
-    chordTolerance: CHORD_EDGES * medianLength,
     scale,
   };
   for (const point of target.edgesNear ?? []) {
     const edge = nearestFeatureEdge(segments, point, edgeLimits);
     if (typeof edge === 'string') return { error: edge };
-    const found = elements.filter(
-      (element) => mesh.corners(element).filter((node) => onFeatureEdge(edge, mesh.position(node))).length >= 2,
-    );
+    let found: readonly number[];
+    if ('gap' in edge) {
+      const onChain = elementsOnChain(edge, elements, mesh.corners, mesh.position);
+      if (onChain.marginal)
+        return {
+          error: `edgesNear [${point.join(', ')}]: a mesh edge lies ${edge.tolerance} to ${2 * edge.tolerance} from the display chain of the curved edge (the display tessellation is too coarse for this mesh): use an entity or box region`,
+        };
+      found = onChain.found;
+    } else {
+      const known = new Map<number, boolean>();
+      const onEdge = (node: number): boolean => {
+        const cached = known.get(node);
+        if (cached !== undefined) return cached;
+        const value = onFeatureEdge(edge, mesh.position(node));
+        known.set(node, value);
+        return value;
+      };
+      found = elements.filter((element) => mesh.corners(element).filter(onEdge).length >= 2);
+    }
     found.forEach((element) => selected.add(element));
     if (found.length === 0) return { error: `no mesh edge of the part lies on the feature edge nearest to [${point.join(', ')}]` };
   }

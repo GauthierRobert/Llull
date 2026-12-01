@@ -145,7 +145,7 @@ describe('target regions on a mesh study', () => {
       return 'error' in out ? { error: out.error } : out.mask;
     };
     const side = ask([4, 1, 1]) as { error: string };
-    expect(side.error).toMatch(/no mesh face of the part lies on the curved face|too coarse/);
+    expect(side.error).toContain('the display tessellation is too coarse for this mesh');
     expect((ask([3, 1, 3]) as { error: string }).error ?? '').not.toContain('curved face');
   });
 
@@ -236,7 +236,8 @@ describe('nearestFeatureEdge', () => {
     expect(edge.range[1] - edge.range[0]).toBeCloseTo(10, 6);
     const circle: [number, number][] = Array.from({ length: 24 }, (_, k) => [Math.cos((k * Math.PI) / 12), Math.sin((k * Math.PI) / 12)]);
     const chain = edgeOf(prism(circle, 4), [0.99, 0.13, 4]) as FeatureChain;
-    expect(chain.segments).toHaveLength(24);
+    expect(chain.gap([Math.cos(Math.PI / 12), Math.sin(Math.PI / 12), 4])).toBeLessThan(1e-9);
+    expect(chain.gap([0, 0, 4])).toBe(Infinity);
   });
 
   it('names a point equally near two edges and skips zero-area facets', () => {
