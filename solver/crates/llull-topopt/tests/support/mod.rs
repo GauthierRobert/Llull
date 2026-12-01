@@ -7,6 +7,7 @@ use llull_topopt::unstructured::{ElementType, MeshLoadCase, MeshProblem, Role};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// Mid-side nodes of a tetrahedron as corner pairs (Abaqus / CalculiX order, nodes 5..10).
 pub const MID_SIDE: [(usize, usize); 6] = [(0, 1), (1, 2), (2, 0), (0, 3), (1, 3), (2, 3)];
@@ -152,7 +153,9 @@ impl TetMesh {
 
 /// A fresh job folder.
 pub fn folder(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("llull-topopt-mesh-{name}-{}", std::process::id()));
+    static COUNTER: AtomicUsize = AtomicUsize::new(0);
+    let unique = COUNTER.fetch_add(1, Ordering::Relaxed);
+    let dir = std::env::temp_dir().join(format!("llull-topopt-mesh-{name}-{}-{unique}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     dir

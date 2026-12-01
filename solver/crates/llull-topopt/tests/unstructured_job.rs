@@ -34,11 +34,10 @@ fn result(dir: &Path) -> Value {
     serde_json::from_slice(&std::fs::read(dir.join("result.json")).unwrap()).unwrap()
 }
 
-/// VC-TOP-U06: repeated runs and 1 / 4 / 8 threads give bit-identical designs, compliances and displacements (both element types, OC and MMA).
-#[test]
-fn runs_are_bit_identical_across_repeats_and_thread_counts() {
-    for kind in [ElementType::C3D4, ElementType::C3D10] {
-        for optimizer in [Optimizer::Oc, Optimizer::Mma] {
+/// VC-TOP-U06: repeated runs and different thread counts give bit-identical designs, compliances and displacements.
+fn thread_matrix(kinds: &[ElementType], optimizers: &[Optimizer], threads_list: &[usize]) {
+    for &kind in kinds {
+        for &optimizer in optimizers {
             let problem = face_cantilever([6, 3, 2], 1.0, kind, 0.4);
             let settings = Settings { filter: FilterKind::Density, radius: 1.5, max_iterations: 12, optimizer, ..Settings::default() };
             let signature = |threads: usize| {
@@ -48,11 +47,22 @@ fn runs_are_bit_identical_across_repeats_and_thread_counts() {
                 (bits(&o.x), bits(&o.x_phys), o.compliance.to_bits(), history, bits(&o.displacements.concat()), o.pcg_iterations)
             };
             let reference = signature(1);
-            for threads in [1, 4, 8] {
+            for &threads in threads_list {
                 assert!(signature(threads) == reference, "{kind:?} {optimizer:?}: {threads} threads differ from 1");
             }
         }
     }
+}
+
+#[test]
+fn runs_are_bit_identical_across_repeats_and_thread_counts() {
+    thread_matrix(&[ElementType::C3D4], &[Optimizer::Oc, Optimizer::Mma], &[1, 4]);
+}
+
+#[test]
+#[ignore = "slow tier: cargo test --release -p llull-topopt -- --ignored"]
+fn runs_are_bit_identical_for_1_4_and_8_threads_on_every_element_type() {
+    thread_matrix(&[ElementType::C3D4, ElementType::C3D10], &[Optimizer::Oc, Optimizer::Mma], &[1, 4, 8]);
 }
 
 /// The job outputs (design, fields, result.json including the history) are byte-identical between two runs.
@@ -160,7 +170,10 @@ fn roles_are_pinned_and_fixed_solid_is_outside_the_volume() {
 }
 
 fn refusal(mutate: impl FnOnce(&Path, &mut Value, &mut MeshProblem)) -> (String, String) {
-    let mut problem = face_cantilever([3, 2, 1], 1.0, ElementType::C3D4, 0.4);
+    refusal_on(face_cantilever([3, 2, 1], 1.0, ElementType::C3D4, 0.4), mutate)
+}
+
+fn refusal_on(mut problem: MeshProblem, mutate: impl FnOnce(&Path, &mut Value, &mut MeshProblem)) -> (String, String) {
     let dir = folder("refusal");
     let mut json = write_job(&dir, &problem, json!({ "maxIterations": 2 }));
     mutate(&dir, &mut json, &mut problem);
@@ -201,6 +214,41 @@ fn bad_meshes_are_refused_with_a_named_cause() {
         std::fs::write(dir.join("elements.u32"), connectivity.iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<u8>>()).unwrap();
     });
     assert!(message.contains("names node 9999"), "{message}");
+    // a repeated node index, in either element type
+    let (code, message) = refusal(|dir, _, p| {
+        let mut connectivity = p.connectivity.clone();
+        connectivity[1] = connectivity[0];
+        std::fs::write(dir.join("elements.u32"), connectivity.iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<u8>>()).unwrap();
+    });
+    assert_eq!(code, "NATIVE_JOB_INPUT");
+    assert!(message.contains("element 0 repeats node"), "{message}");
+    // a C3D10 element inverted at a node only (a mid-side node pulled to 20 % of its edge): every Gauss point still sees a positive Jacobian
+    let (code, message) = refusal_on(face_cantilever([2, 1, 1], 1.0, ElementType::C3D10, 0.4), |dir, _, p| {
+        let (a, b) = (p.connectivity[0] as usize, p.connectivity[1] as usize);
+        let mid = p.connectivity[4] as usize;
+        p.nodes[mid] = std::array::from_fn(|k| p.nodes[a][k] + 0.2 * (p.nodes[b][k] - p.nodes[a][k]));
+        let nodes: Vec<u8> = p.nodes.iter().flatten().flat_map(|v| v.to_le_bytes()).collect();
+        std::fs::write(dir.join("nodes.f64"), nodes).unwrap();
+    });
+    assert_eq!(code, "NATIVE_JOB_INPUT");
+    assert!(message.contains("inverted"), "{message}");
+}
+
+/// Sizes are judged from the file metadata: sparse files of absurd length are refused without being read (a read would allocate them).
+#[test]
+fn oversized_meshes_are_refused_before_anything_is_read() {
+    let sparse = |dir: &Path, name: &str, len: u64| {
+        std::fs::OpenOptions::new().create(true).write(true).truncate(true).open(dir.join(name)).unwrap().set_len(len).unwrap()
+    };
+    // 1e9 nodes: over the DOF cap
+    let (code, message) = refusal(|dir, _, _| sparse(dir, "nodes.f64", 24 * 1_000_000_000));
+    assert_eq!(code, "TOP_MESH_TOO_LARGE");
+    assert!(message.contains("DOFs exceed the mesh cap"), "{message}");
+    // 700 000 C3D10 elements (about 1.5 GB of element matrices) on a mesh that passes the DOF cap
+    let (code, message) =
+        refusal_on(face_cantilever([3, 2, 1], 1.0, ElementType::C3D10, 0.4), |dir, _, _| sparse(dir, "elements.u32", 40 * 700_000));
+    assert_eq!(code, "TOP_MESH_TOO_LARGE");
+    assert!(message.contains("element-matrix budget"), "{message}");
 }
 
 #[test]
@@ -215,10 +263,43 @@ fn unsupported_requests_are_refused() {
     assert!(message.contains("fixed DOF 100000"), "{message}");
     let (_, message) = refusal(|_, json, _| json["loadCases"] = json!([]));
     assert!(message.contains("at least one load case"), "{message}");
-    let (_, message) = refusal(|_, json, _| json["loadCases"][0]["loads"] = json!([{ "dof": 1, "value": f64::INFINITY }]));
-    assert!(!message.is_empty());
+    let (code, message) = refusal(|dir, json, p| {
+        let mut forces = vec![0.0f64; 3 * p.nodes.len()];
+        forces[1] = f64::NAN;
+        std::fs::write(dir.join("lc1.f64"), forces.iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<u8>>()).unwrap();
+        json["loadCases"][0]["forces"] = json!("lc1.f64");
+    });
+    assert_eq!((code.as_str(), message.contains("lc1.f64: value 1 is not finite")), ("NATIVE_JOB_INPUT", true), "{message}");
+    let (_, message) = refusal(|dir, json, p| {
+        let start = vec![f64::INFINITY; p.roles.len()];
+        std::fs::write(dir.join("start.f64"), start.iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<u8>>()).unwrap();
+        json["startDesign"] = json!("start.f64");
+    });
+    assert!(message.contains("start.f64: value 0 is not finite"), "{message}");
+    for radius in [1e-9, 1e3] {
+        let (_, message) = refusal(|_, json, _| json["settings"]["filter"] = json!({ "radius": radius }));
+        assert!(message.contains("filter radius"), "{message}");
+    }
     let (_, message) = refusal(|_, json, _| json["fixed"] = json!([]));
     assert!(message.contains("singular") || message.contains("PCG"), "{message}");
     let (_, message) = refusal(|_, json, _| json["volumeFraction"] = json!(1.5));
     assert!(message.contains("volumeFraction"), "{message}");
+}
+
+#[test]
+fn a_load_on_a_fixed_dof_is_reported() {
+    let mut problem = face_cantilever([3, 2, 1], 1.0, ElementType::C3D4, 0.4);
+    let clamped = problem.fixed.iter().position(|&f| f).unwrap();
+    problem.load_cases[0].forces[clamped] = 1.0;
+    let dir = folder("load-on-fixed");
+    job(&dir, &problem, json!({ "maxIterations": 2 })).unwrap();
+    let r = result(&dir);
+    assert!(r["warnings"].as_array().unwrap().iter().any(|w| w["code"] == "TOP_LOAD_ON_FIXED_DOF"), "{r}");
+}
+
+#[test]
+fn a_warm_start_of_the_wrong_shape_is_refused() {
+    let problem = face_cantilever([3, 2, 1], 1.0, ElementType::C3D4, 0.4);
+    let result = MeshDiscretization::new(&problem, 1.0, vec![vec![0.0; 5]], 1e-8, 100);
+    assert!(result.is_err_and(|e| e.message.contains("warm start needs 1 load cases")));
 }

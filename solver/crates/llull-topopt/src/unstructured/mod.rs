@@ -23,6 +23,9 @@ use rayon::prelude::*;
 /// Largest DOF count of a mesh job (provisional, UNSTRUCTURED_SPEC §7; `dofCap` in the job overrides it).
 pub const TOP_MESH_DOF_CAP: usize = 1_500_000;
 
+/// Memory budget of the per-element data (packed f64 element matrix + one f64 result slot per element DOF), UNSTRUCTURED_SPEC §7.
+pub const TOP_MESH_MEMORY_BUDGET: usize = 1 << 30;
+
 /// Filter radius default: this many median element edges.
 pub const DEFAULT_RADIUS_EDGES: f64 = 1.5;
 
@@ -43,6 +46,12 @@ impl ElementType {
 
     pub fn dofs(self) -> usize {
         3 * self.nodes()
+    }
+
+    /// Bytes the operator keeps per element: the packed upper triangle and the mat-vec slot, both f64.
+    pub fn cache_bytes(self) -> usize {
+        let n = self.dofs();
+        8 * (n * (n + 1) / 2) + 8 * n
     }
 
     pub fn name(self) -> &'static str {
@@ -129,6 +138,11 @@ impl MeshProblem {
         if let Some(bad) = self.connectivity.iter().find(|&&n| n as usize >= self.nodes.len()) {
             return Err(input(format!("connectivity names node {bad} but the mesh has {} nodes", self.nodes.len())));
         }
+        for (e, conn) in self.connectivity.chunks(npe).enumerate() {
+            if let Some(i) = (1..npe).find(|&i| conn[..i].contains(&conn[i])) {
+                return Err(input(format!("element {e} repeats node {}", conn[i])));
+            }
+        }
         if self.fixed.len() != dofs || self.load_cases.iter().any(|c| c.forces.len() != dofs) {
             return Err(input(format!("fixed / force arrays must have {dofs} entries (3 per node)")));
         }
@@ -183,6 +197,7 @@ impl<'a> MeshDiscretization<'a> {
     ) -> Result<MeshDiscretization<'a>, TopError> {
         problem.check()?;
         let npe = problem.element_type.nodes();
+        let dofs = 3 * problem.nodes.len();
         let operator = MeshOperator::new(problem.element_type, &problem.nodes, problem.connectivity.clone(), problem.nu, &problem.fixed)?;
         let centroids: Vec<[f64; 3]> = problem
             .connectivity
@@ -201,6 +216,9 @@ impl<'a> MeshDiscretization<'a> {
                 Role::KeepOut => Design::Pinned(0.0),
             })
             .collect();
+        if !warm.is_empty() && (warm.len() != problem.load_cases.len() || warm.iter().any(|u| u.len() != dofs)) {
+            return Err(input(format!("warm start needs {} load cases x {dofs} DOFs", problem.load_cases.len())));
+        }
         let warm = if warm.is_empty() { vec![Vec::new(); problem.load_cases.len()] } else { warm };
         Ok(MeshDiscretization { problem, operator, filter, design, weights, warm, tolerance, max_iterations, pcg_iterations: 0 })
     }

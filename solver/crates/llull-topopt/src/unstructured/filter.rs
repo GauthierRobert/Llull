@@ -93,7 +93,10 @@ impl MeshFilter {
                 for dx in -1..=1 {
                     for dy in -1..=1 {
                         for dz in -1..=1 {
-                            for &j in grid.get(&(cx + dx, cy + dy, cz + dz)).map_or(&[][..], Vec::as_slice) {
+                            for &j in grid
+                                .get(&(cx.saturating_add(dx), cy.saturating_add(dy), cz.saturating_add(dz)))
+                                .map_or(&[][..], Vec::as_slice)
+                            {
                                 let p = centroids[j as usize];
                                 let d = ((c[0] - p[0]).powi(2) + (c[1] - p[1]).powi(2) + (c[2] - p[2]).powi(2)).sqrt();
                                 if d < radius {

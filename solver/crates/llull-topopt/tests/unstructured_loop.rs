@@ -98,6 +98,7 @@ fn iou(voxel_field: &[f32], tets: &[f64], volumes: &[f64]) -> f64 {
 /// VC-TOP-U04: the same MBB half-beam slab (30 x 10 x 1, top88 supports and load, sensitivity filter r = 1.5 voxels) optimised on the voxel path
 /// and on the 6-tetrahedra-per-voxel C3D4 mesh: final compliances within 5 % and volume-weighted IoU of the 0.5-thresholded fields >= 0.85.
 #[test]
+#[ignore = "slow tier: cargo test --release -p llull-topopt -- --ignored"]
 fn the_mesh_loop_reproduces_the_voxel_path_on_the_mbb_slab() {
     let cells = [30, 10, 1];
     let (voxel, field) = run_voxel(cells, 0.5, 1.5, 200, "sensitivity");
@@ -118,6 +119,7 @@ fn the_mesh_loop_reproduces_the_voxel_path_on_the_mbb_slab() {
 /// VC-TOP-U04, same field: the voxel path's final density mapped onto the 6 tetrahedra of each voxel, analysed by the mesh operator. C3D4 is within 5 %
 /// of the H8 voxel compliance; C3D10 (more accurate than the trilinear hexahedron on a one-voxel-thick slab) within 10 %.
 #[test]
+#[ignore = "slow tier: cargo test --release -p llull-topopt -- --ignored"]
 fn the_voxel_field_has_nearly_the_same_compliance_on_the_mesh() {
     let cells = [30, 10, 1];
     let (voxel, field) = run_voxel(cells, 0.5, 1.5, 60, "sensitivity");
@@ -144,6 +146,7 @@ fn smooth_field(mesh: &TetMesh, length: f64, height: f64) -> Vec<f64> {
 /// the two finest give the same compliance within 5 %, and the difference shrinks by at least 3 per halving (the piecewise-constant field and the
 /// quadratic element converge at second order).
 #[test]
+#[ignore = "slow tier: cargo test --release -p llull-topopt -- --ignored"]
 fn the_compliance_of_a_fixed_field_is_mesh_independent() {
     let (length, height) = (6.0, 2.0);
     let compliance: Vec<f64> = [(1.0, [6, 2, 1]), (0.5, [12, 4, 2]), (0.25, [24, 8, 4])]

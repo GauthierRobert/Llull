@@ -25,16 +25,20 @@
 //!   as `filter.defaulted`). `solver` / `device` are accepted but a mesh job always runs the Jacobi-PCG CPU twin (`device: gpu` adds a
 //!   `TOP_GPU_FALLBACK` warning); `extrusion` is refused. `dofCap` overrides `TOP_MESH_DOF_CAP`.
 //! - Refusals (`NATIVE_JOB_INPUT` naming the cause): inverted or zero-volume element, wrong node / element counts, a node index out of
-//!   range, an unsupported element type or mask byte; `TOP_MESH_TOO_LARGE` above the DOF cap.
+//!   range, an unsupported element type or mask byte; `TOP_MESH_TOO_LARGE` above the DOF cap or the element-matrix memory budget (both decided from the file sizes before anything is read),
+//!   a filter radius outside 1e-6 to 1 times the mesh bounding-box diagonal, a non-finite force / start value. Warning `TOP_LOAD_ON_FIXED_DOF` when a load sits on a fixed or unattached DOF.
 //!
 //! # Outputs
 //!
-//! `x.f32` and `xPhys.f32` (per element, mesh order, little-endian f32), `design.f64`, `displacements.f64`, `state.json` (+ `mma.f64`):
+//! `x.f32` and `xPhys.f32` (per element, mesh order, little-endian f32), `design.f64`, `displacements.f64` (the warm start: the displacements of the
+//! last loop solve, which belong to the design one step before the final `x` / `xPhys`, not `u(final xPhys)`), `state.json` (+ `mma.f64`):
 //! the resume set of the voxel job, and `result.json` (`discretization: "mesh"`, the voxel result keys, `mesh`, `filter` and
 //! `xPhysSha256`). Every output is byte-identical across runs and thread counts.
 
 use super::result::{FilterInfo, MeshInfo, MeshResultFile};
-use super::{ElementType, MeshDiscretization, MeshLoadCase, MeshProblem, Role, DEFAULT_RADIUS_EDGES, TOP_MESH_DOF_CAP};
+use super::{
+    ElementType, MeshDiscretization, MeshLoadCase, MeshProblem, Role, DEFAULT_RADIUS_EDGES, TOP_MESH_DOF_CAP, TOP_MESH_MEMORY_BUDGET,
+};
 use crate::filter::FilterKind;
 use crate::job::{
     f64_bytes, input, progress_event, read_bytes, read_f64s, state_of, write, ConstraintInfo, DeviceName, FileInfo, FilterName,
@@ -112,6 +116,38 @@ pub fn is_mesh_job(text: &str) -> bool {
     serde_json::from_str::<serde_json::Value>(text).is_ok_and(|v| v.get("discretization").and_then(|d| d.as_str()) == Some("mesh"))
 }
 
+/// The filter radius must be at least this fraction of the mesh bounding-box diagonal (a smaller one is a cell-key overflow, a larger one is O(n²)).
+const RADIUS_MIN_FRACTION: f64 = 1e-6;
+
+fn bounding_diagonal(nodes: &[[f64; 3]]) -> f64 {
+    let (mut low, mut high) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
+    for p in nodes {
+        for k in 0..3 {
+            low[k] = low[k].min(p[k]);
+            high[k] = high[k].max(p[k]);
+        }
+    }
+    (0..3).map(|k| (high[k] - low[k]).powi(2)).sum::<f64>().sqrt()
+}
+
+/// Length of a job file, read from the metadata only (same path rule as `read_bytes`).
+fn file_len(folder: &Path, name: &str) -> Result<usize, TopError> {
+    if name.contains("..") || Path::new(name).is_absolute() {
+        return Err(input(format!("{name}: file names must stay inside the job folder")));
+    }
+    let path = folder.join(name);
+    std::fs::metadata(&path)
+        .map(|m| usize::try_from(m.len()).unwrap_or(usize::MAX))
+        .map_err(|error| TopError { code: "NATIVE_JOB_IO", message: format!("{}: {error}", path.display()) })
+}
+
+fn finite(name: &str, values: Vec<f64>) -> Result<Vec<f64>, TopError> {
+    match values.iter().position(|v| !v.is_finite()) {
+        Some(i) => Err(input(format!("{name}: value {i} is not finite"))),
+        None => Ok(values),
+    }
+}
+
 fn element_type_of(name: &str) -> Result<ElementType, TopError> {
     match name {
         "C3D4" => Ok(ElementType::C3D4),
@@ -138,9 +174,29 @@ fn problem_of(folder: &Path, job: &MeshJobFile) -> Result<(MeshProblem, Settings
         return Err(input(format!("job version {} is not supported (expected 1)", job.version)));
     }
     let kind = element_type_of(&job.mesh.element_type)?;
+    let npe = kind.nodes();
+    // sizes first: nothing is read (or allocated) for a mesh over the DOF cap or the memory budget
+    let cap = job.dof_cap.unwrap_or(TOP_MESH_DOF_CAP);
+    let declared_dofs = 3 * (file_len(folder, &job.mesh.nodes)? / 24);
+    let declared_elements = file_len(folder, &job.mesh.elements)? / (4 * npe);
+    if declared_dofs > cap {
+        return Err(TopError {
+            code: "TOP_MESH_TOO_LARGE",
+            message: format!("{declared_dofs} DOFs exceed the mesh cap of {cap}; use a coarser mesh or a voxel study"),
+        });
+    }
+    if declared_elements.saturating_mul(kind.cache_bytes()) > TOP_MESH_MEMORY_BUDGET {
+        return Err(TopError {
+            code: "TOP_MESH_TOO_LARGE",
+            message: format!(
+                "{declared_elements} {} elements need more than the {} MiB element-matrix budget; use a coarser mesh or a voxel study",
+                kind.name(),
+                TOP_MESH_MEMORY_BUDGET >> 20
+            ),
+        });
+    }
     let nodes = read_nodes(folder, &job.mesh.nodes)?;
     let raw = read_bytes(folder, &job.mesh.elements)?;
-    let npe = kind.nodes();
     if raw.len() % (4 * npe) != 0 {
         return Err(input(format!(
             "{}: {} bytes is not a whole number of {npe}-node {} elements",
@@ -152,13 +208,6 @@ fn problem_of(folder: &Path, job: &MeshJobFile) -> Result<(MeshProblem, Settings
     let connectivity: Vec<u32> = raw.chunks_exact(4).map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect();
     let elements = connectivity.len() / npe;
     let dofs = 3 * nodes.len();
-    let cap = job.dof_cap.unwrap_or(TOP_MESH_DOF_CAP);
-    if dofs > cap {
-        return Err(TopError {
-            code: "TOP_MESH_TOO_LARGE",
-            message: format!("{dofs} DOFs exceed the mesh cap of {cap}; use a coarser mesh or a voxel study"),
-        });
-    }
     if elements == 0 {
         return Err(input("the mesh has no element"));
     }
@@ -192,7 +241,7 @@ fn problem_of(folder: &Path, job: &MeshJobFile) -> Result<(MeshProblem, Settings
             return Err(input(format!("load case '{}': weight must be ≥ 0", spec.name)));
         }
         let mut forces = match &spec.forces {
-            Some(name) => read_f64s(folder, name, dofs)?,
+            Some(name) => finite(name, read_f64s(folder, name, dofs)?)?,
             None => vec![0.0; dofs],
         };
         for load in &spec.loads {
@@ -224,11 +273,11 @@ fn problem_of(folder: &Path, job: &MeshJobFile) -> Result<(MeshProblem, Settings
     };
     let start = MeshStart {
         design: match &job.start_design {
-            Some(name) => Some(read_f64s(folder, name, elements)?),
+            Some(name) => Some(finite(name, read_f64s(folder, name, elements)?)?),
             None => None,
         },
         displacements: match &job.start_displacements {
-            Some(name) => Some(read_f64s(folder, name, dofs * problem.load_cases.len())?),
+            Some(name) => Some(finite(name, read_f64s(folder, name, dofs * problem.load_cases.len())?)?),
             None => None,
         },
         state: match &job.start_state {
@@ -286,6 +335,15 @@ pub fn run(folder: &Path, text: &str, out: &mut impl Write) -> Result<Vec<Output
         settings.radius = default_radius;
     }
     super::simp::validate(&settings, problem.e0, problem.nu, problem.volume_fraction, problem.objective).map_err(input)?;
+    let diagonal = bounding_diagonal(&problem.nodes);
+    if !(settings.radius >= RADIUS_MIN_FRACTION * diagonal && settings.radius <= diagonal) {
+        return Err(input(format!(
+            "filter radius {} must lie in [{}, {}] (1e-6 to 1 times the {diagonal} bounding-box diagonal of the mesh)",
+            settings.radius,
+            RADIUS_MIN_FRACTION * diagonal,
+            diagonal
+        )));
+    }
     let warm = match &start.displacements {
         Some(values) => {
             let dofs = 3 * problem.nodes.len();
@@ -295,6 +353,11 @@ pub fn run(folder: &Path, text: &str, out: &mut impl Write) -> Result<Vec<Output
     };
     let mut disc = MeshDiscretization::new(&problem, settings.radius, warm, settings.pcg_tolerance, settings.pcg_max_iterations)?;
     let clipped = disc.filter_clipped();
+    let loaded_fixed: Vec<usize> = problem
+        .load_cases
+        .iter()
+        .map(|case| (0..case.forces.len()).filter(|&d| case.forces[d] != 0.0 && !disc.operator().free()[d]).count())
+        .collect();
     let total = settings.max_iterations;
     let begin = Start { design: start.design.as_deref(), displacements: None, state: start.state.as_ref() };
     let (sender, receiver) = std::sync::mpsc::channel::<HistoryRow>();
@@ -328,6 +391,15 @@ pub fn run(folder: &Path, text: &str, out: &mut impl Write) -> Result<Vec<Output
                 message: "GPU not used (mesh jobs run the Jacobi-PCG CPU twin); solved on the CPU".to_string(),
             },
         );
+    }
+    if loaded_fixed.iter().any(|&count| count > 0) {
+        warnings.push(WarningEntry {
+            code: "TOP_LOAD_ON_FIXED_DOF",
+            message: format!(
+                "load cases carry force on {} fixed or unattached DOF(s) (per load case: {loaded_fixed:?}): the reaction takes it and it does no work",
+                loaded_fixed.iter().sum::<usize>()
+            ),
+        });
     }
     if clipped > 0 {
         warnings.push(WarningEntry {

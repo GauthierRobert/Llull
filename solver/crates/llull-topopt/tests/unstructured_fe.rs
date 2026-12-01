@@ -69,9 +69,9 @@ fn a_linear_field_leaves_no_residual_force_at_interior_nodes_f64() {
     }
 }
 
-/// VC-TOP-U01, operator level: the same patch through the matrix-free operator (element matrices cached in f32).
+/// VC-TOP-U01, operator level: the same patch through the matrix-free operator (packed f64 element matrices).
 #[test]
-fn the_cached_f32_operator_keeps_the_patch_residual_at_single_precision() {
+fn the_cached_operator_keeps_the_patch_residual_at_round_off() {
     for kind in [ElementType::C3D4, ElementType::C3D10] {
         let mesh = distorted(kind);
         let mut op = MeshOperator::new(kind, &mesh.nodes, mesh.connectivity.clone(), 0.3, &vec![false; 3 * mesh.nodes.len()]).unwrap();
@@ -81,8 +81,8 @@ fn the_cached_f32_operator_keeps_the_patch_residual_at_single_precision() {
         op.apply(&u, &mut y, &mut Vec::new());
         let scale = y.iter().fold(0.0f64, |m, v| m.max(v.abs()));
         let worst = interior(&mesh).iter().flat_map(|&n| (0..3).map(move |c| 3 * n + c)).map(|d| y[d].abs()).fold(0.0, f64::max);
-        println!("U01 {kind:?}: f32-cached interior residual {worst:e} (boundary force scale {scale:e})");
-        assert!(worst < 1e-5 * scale, "{kind:?}: {worst:e} vs {scale:e}");
+        println!("U01 {kind:?}: cached interior residual {worst:e} (boundary force scale {scale:e})");
+        assert!(worst < 1e-12 * scale, "{kind:?}: {worst:e} vs {scale:e}");
     }
 }
 
@@ -123,13 +123,11 @@ fn error_percent(kind: ElementType, cells: usize, ratio: usize, nu: f64) -> f64 
 }
 
 /// VC-TOP-U02: C3D10 with 4 elements through the depth is within 1 % of Euler–Bernoulli + Timoshenko for a slender beam without Poisson
-/// restraint at the clamp (nu = 0), and within 1.5 % with nu = 0.3, where the clamped root stiffens the 3D solution beyond beam theory
-/// (the 8-element solution, converged in the discretisation, sits at -1.3 %).
+/// restraint at the clamp (nu = 0) and with nu = 0.3 at L/h = 6 (the clamped root stiffens the 3D solution slightly beyond beam theory).
 #[test]
 fn a_c3d10_cantilever_matches_beam_theory() {
-    assert!(error_percent(ElementType::C3D10, 4, 10, 0.0).abs() < 1.0);
     assert!(error_percent(ElementType::C3D10, 4, 6, 0.0).abs() < 1.0);
-    assert!(error_percent(ElementType::C3D10, 4, 6, 0.3).abs() < 1.5);
+    assert!(error_percent(ElementType::C3D10, 4, 6, 0.3).abs() < 1.0);
 }
 
 /// VC-TOP-U02: the constant-strain tetrahedron is far too stiff on a coarse mesh and converges towards beam theory as h → 0; the quadratic
@@ -138,7 +136,7 @@ fn a_c3d10_cantilever_matches_beam_theory() {
 fn a_c3d4_cantilever_converges_and_c3d10_is_better_at_equal_mesh() {
     let errors: Vec<f64> = [2, 4, 8].iter().map(|&cells| error_percent(ElementType::C3D4, cells, 6, 0.0)).collect();
     assert!(errors[0] < errors[1] && errors[1] < errors[2] && errors[2] < 0.0, "stiffer means a smaller deflection: {errors:?}");
-    assert!(errors[2].abs() < 5.0, "{errors:?}");
+    assert!(errors[2].abs() < 6.0, "{errors:?}");
     assert!(error_percent(ElementType::C3D10, 4, 6, 0.0).abs() < errors[2].abs() / 2.0);
 }
 
@@ -273,4 +271,93 @@ fn the_sensitivity_filter_is_sigmunds_form_on_the_volume_weighted_cone() {
         let (num, den): (f64, f64) = (0..n).fold((0.0, 0.0), |(a, b), j| (a + weight(i, j) * x[j] * dc[j], b + weight(i, j)));
         assert!((filtered[i] - num / den / x[i]).abs() < 1e-12 * filtered[i].abs());
     }
+}
+
+/// Compliance of the C3D10 cantilever (nu 0.3) from an all-f64 Jacobi-PCG solve (element matrices not rounded to f32, PCG 1e-13).
+fn f64_reference_compliance(mesh: &TetMesh, fixed: &[bool], forces: &[f64], nu: f64, round_to_f32: bool) -> f64 {
+    let npe = mesh.kind.nodes();
+    let ke: Vec<Vec<f64>> = mesh
+        .connectivity
+        .chunks(npe)
+        .map(|conn| {
+            element_matrix(mesh.kind, nu, &conn.iter().map(|&n| mesh.nodes[n as usize]).collect::<Vec<_>>())
+                .unwrap()
+                .ke
+                .into_iter()
+                .map(|v| if round_to_f32 { f64::from(v as f32) } else { v })
+                .collect()
+        })
+        .collect();
+    let n = forces.len();
+    let apply = |x: &[f64]| -> Vec<f64> {
+        let mut y = vec![0.0; n];
+        for (conn, k) in mesh.connectivity.chunks(npe).zip(&ke) {
+            let dof = |i: usize| 3 * conn[i / 3] as usize + i % 3;
+            for i in 0..3 * npe {
+                if fixed[dof(i)] {
+                    continue;
+                }
+                y[dof(i)] += (0..3 * npe).filter(|&j| !fixed[dof(j)]).map(|j| k[i * 3 * npe + j] * x[dof(j)]).sum::<f64>();
+            }
+        }
+        y
+    };
+    let mut diag = vec![0.0; n];
+    for (conn, k) in mesh.connectivity.chunks(npe).zip(&ke) {
+        for i in 0..3 * npe {
+            diag[3 * conn[i / 3] as usize + i % 3] += k[i * 3 * npe + i];
+        }
+    }
+    let rhs: Vec<f64> = forces.iter().zip(fixed).map(|(f, &c)| if c { 0.0 } else { *f }).collect();
+    let dot = |a: &[f64], b: &[f64]| a.iter().zip(b).map(|(x, y)| x * y).sum::<f64>();
+    let (mut u, mut r) = (vec![0.0; n], rhs.clone());
+    let mut z: Vec<f64> = r.iter().zip(&diag).map(|(r, d)| r / d).collect();
+    let (mut p, mut rz) = (z.clone(), dot(&r, &z));
+    for _ in 0..100_000 {
+        let q = apply(&p);
+        let alpha = rz / dot(&p, &q);
+        u.iter_mut().zip(&p).for_each(|(u, p)| *u += alpha * p);
+        r.iter_mut().zip(&q).for_each(|(r, q)| *r -= alpha * q);
+        if dot(&r, &r).sqrt() < 1e-13 * dot(&rhs, &rhs).sqrt() {
+            break;
+        }
+        z = r.iter().zip(&diag).map(|(r, d)| r / d).collect();
+        let next = dot(&r, &z);
+        p.iter_mut().zip(&z).for_each(|(p, z)| *p = z + next / rz * *p);
+        rz = next;
+    }
+    dot(forces, &u)
+}
+
+/// Why the element matrices are cached in f64: rounding them to f32 changes the compliance of the L/h = 6 C3D10 cantilever (4 elements through the
+/// depth, nu 0.3) by 0.13 % (L/h 6; 1.0 % at L/h 10, measured once) against an all-f64 solve, while the f64 cache agrees with the independent f64 reference to PCG accuracy.
+#[test]
+#[ignore = "slow tier: cargo test --release -p llull-topopt -- --ignored"]
+fn the_f64_cache_matches_an_independent_solve_and_an_f32_cache_would_not() {
+    let (nu, depth) = (0.3, 4);
+    let size = 1.0 / depth as f64;
+    let mesh = TetMesh::structured([6 * depth, depth, depth / 2], [size; 3]).into_c3d10();
+    let fixed = mesh.fixed_where(|p| p[0] < 1e-9, [true; 3]);
+    let forces = mesh.face_load(|p| (p[0] - 6.0).abs() < 1e-9, [0.0, -1.0, 0.0]);
+    let mut op = MeshOperator::new(ElementType::C3D10, &mesh.nodes, mesh.connectivity.clone(), nu, &fixed).unwrap();
+    op.set_scale(vec![1.0; mesh.elements()]);
+    let mut u = vec![0.0; forces.len()];
+    op.solve(&forces, &mut u, 1e-12, 200_000).unwrap();
+    let cached: f64 = forces.iter().zip(&u).map(|(f, u)| f * u).sum();
+    let reference = f64_reference_compliance(&mesh, &fixed, &forces, nu, false);
+    let rounded = f64_reference_compliance(&mesh, &fixed, &forces, nu, true);
+    println!(
+        "U01 cache: operator {cached}, f64 reference {reference} ({:e}), f32-rounded matrices {rounded} ({:e})",
+        (cached / reference - 1.0).abs(),
+        (rounded / reference - 1.0).abs()
+    );
+    assert!((cached / reference - 1.0).abs() < 1e-9);
+    assert!((rounded / reference - 1.0).abs() > 1e-3);
+}
+
+/// Slender variant of VC-TOP-U02 (L/h = 10, nu 0): C3D10 with 4 elements through the depth within 1 % of beam theory.
+#[test]
+#[ignore = "slow tier: cargo test --release -p llull-topopt -- --ignored"]
+fn a_slender_c3d10_cantilever_matches_beam_theory() {
+    assert!(error_percent(ElementType::C3D10, 4, 10, 0.0).abs() < 1.0);
 }

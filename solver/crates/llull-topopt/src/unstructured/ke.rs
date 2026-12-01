@@ -129,11 +129,23 @@ pub fn element_matrix(kind: ElementType, nu: f64, coords: &[[f64; 3]]) -> Result
         ElementType::C3D4 => vec![[0.25; 4]],
         ElementType::C3D10 => (0..4).map(|big| std::array::from_fn(|a| if a == big { GAUSS_B } else { GAUSS_A })).collect(),
     };
+    if kind == ElementType::C3D10 {
+        // the Jacobian must also be positive at the 10 nodes: a mid-side node pushed towards a corner inverts the element there
+        // while the Gauss points (all inside) can still see a positive determinant
+        let corners = (0..4).map(|big| std::array::from_fn(|a| if a == big { 1.0 } else { 0.0 }));
+        let mids = MID_SIDE.iter().map(|&(a, b)| std::array::from_fn(|k| if k == a || k == b { 0.5 } else { 0.0 }));
+        for l in corners.chain(mids) {
+            let det = determinant(&jacobian(&natural_gradients(kind, l), coords));
+            if !(det.is_finite() && det > 0.0) {
+                return Err(InvertedElement { determinant: det });
+            }
+        }
+    }
     for l in points {
         let natural = natural_gradients(kind, l);
         let j = jacobian(&natural, coords);
         let det = determinant(&j);
-        if det.is_nan() || det <= 0.0 {
+        if !(det.is_finite() && det > 0.0) {
             return Err(InvertedElement { determinant: det });
         }
         let weight = match kind {
@@ -242,6 +254,18 @@ mod tests {
             assert!(eig[..6].iter().all(|v| v.abs() < 1e-12 * scale), "{kind:?} rigid modes {:?}", &eig[..8]);
             assert!(eig[6] > 1e-3 * scale, "{kind:?} seventh eigenvalue {} of {scale}", eig[6]);
         }
+    }
+
+    /// A mid-side node pulled to 20 % of its edge inverts the element at the corner while every Gauss point is still positive.
+    #[test]
+    fn a_c3d10_inverted_at_a_node_only_is_refused() {
+        let mut xs = coords(ElementType::C3D10);
+        let (a, b) = (xs[0], xs[1]);
+        xs[4] = std::array::from_fn(|k| a[k] + 0.2 * (b[k] - a[k]));
+        let error = element_matrix(ElementType::C3D10, 0.3, &xs).unwrap_err();
+        assert!(error.determinant <= 0.0, "{error:?}");
+        xs[0][0] = f64::NAN;
+        assert!(element_matrix(ElementType::C3D10, 0.3, &xs).is_err());
     }
 
     #[test]

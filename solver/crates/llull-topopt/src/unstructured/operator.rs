@@ -1,6 +1,7 @@
 //! Matrix-free element-by-element operator on a tetrahedral mesh (UNSTRUCTURED_SPEC D4) and its Jacobi PCG.
 //!
-//! The unit-E element matrices are cached packed-symmetric (upper triangle, row-major) in f32; the mat-vec accumulates in f64.
+//! The unit-E element matrices are cached packed-symmetric (upper triangle, row-major) in f64: an f32 cache moved the compliance of a slender
+//! C3D10 cantilever by 1 % (UNSTRUCTURED_SPEC §11), because rounding breaks the near-null bending modes of the stiffness.
 //! `y = K x` runs in two parallel passes: every element writes `s_e Ke x_e` into its own slot, then every node sums the slots of
 //! its incident elements in ascending element order (a CSR gather built once). No two threads add into the same word and the
 //! summation order is fixed, so the result is bit-identical for any thread count.
@@ -12,12 +13,15 @@ use llull_gpu::reduce::dot;
 use llull_voxfe::MIN_LEN;
 use rayon::prelude::*;
 
+/// Largest element DOF count (C3D10): size of the stack buffers of one element.
+const MAX_ELEMENT_DOFS: usize = 30;
+
 /// The mesh operator: connectivity, packed element matrices, per-element scales and the free-DOF mask.
 pub struct MeshOperator {
     kind: ElementType,
     connectivity: Vec<u32>,
-    /// `elements × stride` packed upper triangles of the unit-E element matrices (f32).
-    ke: Vec<f32>,
+    /// `elements × stride` packed upper triangles of the unit-E element matrices.
+    ke: Vec<f64>,
     scale: Vec<f64>,
     /// DOF-length: false = fixed or not attached to any element.
     free: Vec<bool>,
@@ -40,7 +44,7 @@ impl MeshOperator {
         let elements = connectivity.len() / npe;
         let stride = packed_len(edofs);
         let row_start: Vec<usize> = (0..edofs).map(|i| i * edofs - i * i.saturating_sub(1) / 2).collect();
-        let mut ke = vec![0.0f32; elements * stride];
+        let mut ke = vec![0.0f64; elements * stride];
         let mut volumes = vec![0.0f64; elements];
         let faults: Vec<Option<InvertedElement>> = ke
             .par_chunks_mut(stride)
@@ -53,7 +57,7 @@ impl MeshOperator {
                         *volume = m.volume;
                         for i in 0..edofs {
                             for j in i..edofs {
-                                packed[row_start[i] + j - i] = m.ke[i * edofs + j] as f32;
+                                packed[row_start[i] + j - i] = m.ke[i * edofs + j];
                             }
                         }
                         None
@@ -131,15 +135,15 @@ impl MeshOperator {
     }
 
     /// `out = Ke x` for one element's packed matrix (fixed loop order).
-    fn local_product(&self, packed: &[f32], x: &[f64], out: &mut [f64]) {
+    fn local_product(&self, packed: &[f64], x: &[f64], out: &mut [f64]) {
         let n = self.kind.dofs();
         out.fill(0.0);
         for i in 0..n {
             let row = &packed[self.row_start[i]..self.row_start[i] + n - i];
             let xi = x[i];
-            let mut acc = f64::from(row[0]) * xi;
+            let mut acc = row[0] * xi;
             for j in i + 1..n {
-                let a = f64::from(row[j - i]);
+                let a = row[j - i];
                 acc += a * x[j];
                 out[j] += a * xi;
             }
@@ -160,7 +164,7 @@ impl MeshOperator {
         scratch.resize(self.elements() * edofs, 0.0);
         scratch.par_chunks_mut(edofs).zip(self.ke.par_chunks(stride)).zip(&self.scale).enumerate().for_each(
             |(element, ((out, packed), &s))| {
-                let mut local = [0.0; 30];
+                let mut local = [0.0; MAX_ELEMENT_DOFS];
                 self.gather_element(element, x, &mut local[..edofs]);
                 self.local_product(packed, &local[..edofs], out);
                 out.iter_mut().for_each(|v| *v *= s);
@@ -192,7 +196,7 @@ impl MeshOperator {
                 let packed = &self.ke[element * stride..(element + 1) * stride];
                 for (c, value) in out.iter_mut().enumerate() {
                     let i = 3 * local + c;
-                    *value += self.scale[element] * f64::from(packed[self.row_start[i]]);
+                    *value += self.scale[element] * packed[self.row_start[i]];
                 }
             }
             for (c, value) in out.iter_mut().enumerate() {
@@ -211,7 +215,7 @@ impl MeshOperator {
             .par_chunks(stride)
             .enumerate()
             .map(|(element, packed)| {
-                let (mut local, mut product) = ([0.0; 30], [0.0; 30]);
+                let (mut local, mut product) = ([0.0; MAX_ELEMENT_DOFS], [0.0; MAX_ELEMENT_DOFS]);
                 self.gather_element(element, u, &mut local[..edofs]);
                 self.local_product(packed, &local[..edofs], &mut product[..edofs]);
                 local[..edofs].iter().zip(&product[..edofs]).fold(0.0, |acc, (a, b)| acc + a * b)
