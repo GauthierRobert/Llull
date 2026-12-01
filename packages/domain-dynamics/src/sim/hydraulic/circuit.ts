@@ -71,3 +71,19 @@ export function circuitGeometry(run: CircuitShape, held: number, rate: number, i
     directSupplyFlowM3s: inStroke ? sign * run.drivenAreaM2 * rate : 0,
   };
 }
+
+/** The feeding chamber of a meter_out cylinder with `inletCompressibility`: a second stepped chamber, volume `deadVolume` + the travel of its piston side, rate `s A_in rate`; the force it adds is `s A_in p`. */
+export function inletGeometry(
+  run: CircuitShape,
+  held: number,
+  rate: number,
+  inStroke: boolean,
+): { readonly volumeM3: number; readonly volumeRateM3s: number; readonly forceGainM2: number } {
+  const extend = run.cylinder.direction === 'extend';
+  const sign = extend ? 1 : -1;
+  return {
+    volumeM3: run.deadVolumeM3 + (extend ? run.capAreaM2 * held : run.drivenAreaM2 * (run.strokeM - held)),
+    volumeRateM3s: inStroke ? sign * run.drivenAreaM2 * rate : 0,
+    forceGainM2: sign * run.drivenAreaM2,
+  };
+}

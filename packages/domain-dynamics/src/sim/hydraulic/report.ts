@@ -29,6 +29,10 @@ interface HydraulicSeries {
   readonly reliefFlowM3s: number[];
   /** Flow into the chamber through the piston seal, m³/s (negative = out); only with `pistonSealLeakageLpmPerMPa` > 0. */
   readonly sealFlowM3s?: number[];
+  /** Pressure of the feeding chamber, Pa; only with `inletCompressibility`. */
+  readonly inletPressurePa?: number[];
+  /** Flow into the feeding chamber from the supply, m³/s (negative = back to the supply); only with `inletCompressibility`. */
+  readonly inletFlowM3s?: number[];
   /** Force times rod speed, W. */
   readonly outputPowerW: number[];
 }
@@ -71,6 +75,15 @@ export interface HydraulicRunData {
     /** Part of `orificeLossJ`: the pump's surplus flow over its relief, only present when the cylinder has `pumpFlowLimitLpm`. */
     readonly pumpReliefLossJ?: number;
   } | null;
+  /** The feeding chamber of a meter_out cylinder with `inletCompressibility` (the pressure / flow / void rows above stay those of the outlet chamber); absent otherwise. */
+  readonly inlet?: {
+    readonly peakPressurePa: number;
+    readonly finalPressurePa: number;
+    readonly peakFlowM3s: number;
+    /** Largest void left by cavitation of the feeding chamber, m³. */
+    readonly peakVoidM3: number;
+  };
+  /** Steps in which a chamber cavitated (either chamber with `inletCompressibility`). */
   readonly cavitatedSteps: number;
   /** Largest void volume left by cavitation over the samples, m³. */
   readonly peakVoidM3: number;
@@ -105,6 +118,7 @@ function seriesOf(run: HydraulicRuntime, trace: SimulationTrace): HydraulicSerie
     leakageFlowM3s: slot(HYD_AUX.leakFlow),
     reliefFlowM3s: slot(HYD_AUX.reliefFlow),
     ...(run.sealM3sPerPa > 0 ? { sealFlowM3s: slot(HYD_AUX.sealFlow) } : {}),
+    ...(run.inletCoefficient === null ? {} : { inletPressurePa: slot(HYD_AUX.inletPressure), inletFlowM3s: slot(HYD_AUX.inletFlow) }),
     outputPowerW: force.map((value, i) => value * (speed[i] ?? 0)),
   };
 }
@@ -141,7 +155,7 @@ function warningsOf(run: HydraulicRuntime, data: HydraulicRunData): string[] {
   const warnings: string[] = [];
   if (data.cavitatedSteps > 0)
     warnings.push(
-      `HYD_CAVITATION: the chamber of '${id}' fell to tank pressure in ${data.cavitatedSteps} step(s): the load pulls the piston faster than the valve feeds it (the oil column cannot pull); the pressure was held at 0 gauge while a void of up to ${(data.peakVoidM3 * 1e6).toPrecision(3)} cm³ refilled through the valve. Slow the load, open the valve, or add a counterbalance / make-up path: the motion while the void is open is not physical`,
+      `HYD_CAVITATION: ${run.inletCoefficient === null ? 'the chamber' : 'a chamber (the outlet or the feeding one)'} of '${id}' fell to tank pressure in ${data.cavitatedSteps} step(s): the load pulls the piston faster than the valve feeds it (the oil column cannot pull); the pressure was held at 0 gauge while a void of up to ${(data.peakVoidM3 * 1e6).toPrecision(3)} cm³ refilled through the valve. Slow the load, open the valve, or add a counterbalance / make-up path: the motion while the void is open is not physical`,
     );
   if (data.strokeOvertravelM > 1e-9)
     warnings.push(
@@ -193,6 +207,16 @@ export function hydraulicReport(
         extensionM: last(series.extensionM),
       },
       energy: energyOf(run, layout, trace),
+      ...(run.inletCoefficient === null
+        ? {}
+        : {
+            inlet: {
+              peakPressurePa: last(slot(HYD_AUX.inletMaxPressure)),
+              finalPressurePa: last(slot(HYD_AUX.inletPressure)),
+              peakFlowM3s: peak(slot(HYD_AUX.inletFlow)),
+              peakVoidM3: maxOf([0, ...slot(HYD_AUX.inletVoid)]),
+            },
+          }),
       cavitatedSteps: cavitated,
       peakVoidM3: maxOf([0, ...slot(HYD_AUX.void)]),
       strokeOvertravelM: overtravel,
