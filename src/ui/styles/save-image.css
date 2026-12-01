@@ -1,0 +1,35 @@
+/* ---- Save image dialog (VIZ1) ---------------------------------------------- */
+
+.save-image {
+  width: min(460px, 100%);
+}
+
+.save-image__body {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+}
+
+.save-image__field {
+  display: grid;
+  gap: var(--space-1);
+  font-size: var(--text-sm);
+}
+
+.save-image__size {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-3);
+}
+
+.save-image__hint,
+.save-image__status {
+  font-size: var(--text-sm);
+  color: var(--fg-muted);
+}
+
+.save-image__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}

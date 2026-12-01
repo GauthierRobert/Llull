@@ -9,6 +9,7 @@ import { Icon } from '@ui/components/Icon';
 import { ThemeToggle } from '@ui/components/ThemeToggle';
 import { ProjectIO } from '@ui/components/ProjectIO';
 import { ModelExport } from '@ui/components/ModelExport';
+import { SaveImageDialog } from '@ui/components/SaveImageDialog';
 import { ImageUnderlayImport } from '@ui/components/ImageUnderlayImport';
 import { ExchangeImport } from '@ui/components/ExchangeImport';
 import { desktopBridge } from '@ui/desktopBridge';
@@ -51,6 +52,7 @@ export function MoreMenu(): React.ReactElement {
         <ExchangeImport />
         <span className="more-menu__title">Export</span>
         <ModelExport />
+        <SaveImageDialog />
         <span className="more-menu__title">View</span>
         <ThemeToggle />
         <InspectorToggle />
