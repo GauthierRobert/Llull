@@ -51,6 +51,7 @@ const REMEDIATION: Readonly<Record<TrimCode, string>> = {
   FLT_DIVERGED: 'Fix the physics model (inspect_dynamics).',
   FLT_MODEL_INVALID: 'Fix the physics model (inspect_dynamics) and try again.',
   FLT_NO_ENGINE: 'Wait for the physics engine and try again.',
+  FLT_NO_REFERENCE_ENGINE: 'Use engine "default".',
   FLT_TRIM_NOT_CONVERGED:
     'Check the condition is flyable: the rotors / surfaces must be able to balance the weight and drag at this speed and flight-path angle (more thrust, a different airspeed, a servo surface to trim the pitch); try freeFlightPath for a glide.',
   FLT_TRIM_SATURATED:

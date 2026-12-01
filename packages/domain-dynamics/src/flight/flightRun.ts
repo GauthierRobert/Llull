@@ -48,7 +48,8 @@ type FlightRefusalCode =
   | 'FLT_RUN_TOO_LONG'
   | 'FLT_DIVERGED'
   | 'FLT_MODEL_INVALID'
-  | 'FLT_NO_ENGINE';
+  | 'FLT_NO_ENGINE'
+  | 'FLT_NO_REFERENCE_ENGINE';
 
 export interface FlightRefusal {
   readonly code: FlightRefusalCode;

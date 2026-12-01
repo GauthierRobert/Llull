@@ -10,7 +10,7 @@ import { HEARTBEAT, HIL_ACTUATOR_CONTROLS, HIL_SENSOR, SIM_LINK_SPECS } from '@d
 import { startPx4Bridge } from '../src/flight/px4Bridge';
 import { writeDocumentFile } from '../src/documentFile';
 import { parseArgv } from '../src/cli/argv';
-import { sitlCli } from '../src/cli/sitl';
+import { SitlUsageError, sitlCli } from '../src/cli/sitl';
 import { createMujocoPhysics } from '@physics-mujoco/mujocoPhysics';
 import { createReferencePhysics } from '@physics-reference/referencePhysics';
 import { quadDrone } from '../../tests/unit/flight/flightFixture';
@@ -195,6 +195,37 @@ describe('sitlCli px4', () => {
     expect(out.join('\n')).toContain('listening on 127.0.0.1');
     expect(out.join('\n')).toContain('sensor noise seed 2');
     expect(out.join('\n')).toContain('3 lock-steps, 1 connections, ended by max-steps');
+  });
+
+  it('--engine reference serves the lock-step on the reference engine; --engine without --integrator engine is a usage error', async () => {
+    const file = path.join(dir, 'quad3.llull.json');
+    writeDocumentFile(file, quadDrone());
+    await expect(sitlCli(parseArgv(['sitl', 'px4', '--max-rpm=8000', '--engine=reference']), file, io)).rejects.toBeInstanceOf(
+      SitlUsageError,
+    );
+    const probe = net.createServer();
+    await new Promise<void>((resolve) => probe.listen(0, '127.0.0.1', resolve));
+    const port = (probe.address() as net.AddressInfo).port;
+    await new Promise<void>((resolve) => probe.close(() => resolve()));
+    out.length = 0;
+    const run = sitlCli(
+      parseArgv([
+        'sitl',
+        'px4',
+        `--port=${port}`,
+        '--max-rpm=8000',
+        '--frames=2',
+        '--start-s=10',
+        '--integrator=engine',
+        '--engine=reference',
+      ]),
+      file,
+      io,
+    );
+    while (!out.some((line) => line.includes('listening'))) await new Promise((r) => setTimeout(r, 10));
+    expect((await fakePx4(port, 2)).length).toBeGreaterThan(2);
+    expect(await run).toBe(0);
+    expect(out.join('\n')).toContain('2 lock-steps');
   });
 
   it('exits 1 with the reason for a document without rotors and when the port is taken', async () => {
