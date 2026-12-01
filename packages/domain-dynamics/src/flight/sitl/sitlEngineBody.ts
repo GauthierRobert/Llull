@@ -1,10 +1,11 @@
 /**
  * The SITL vehicle as one free body of a physics-engine session (`integrator: 'engine'`): the engine integrates position, attitude and rates,
  * the flight laws and the ground are applied as a world force and moment held for each physics step (what `rigidBody.stepBody` does with four
- * evaluations of the wrench). Ground contact is expressed as per-step inputs too (`engineContact`): the engine has no plane to rest on here.
+ * evaluations of the wrench). The ground is either per-step inputs (`engineContact`: the default, works on every engine) or the engine's own plane
+ * (`SimulationModel.ground`, `engineGround`): the engine resolves support and Coulomb friction, the session only holds the vehicle level on it.
  */
 
-import type { PhysicsEngine, PhysicsSession, SimulationModel } from '@core/dynamics/physicsEngine';
+import type { PhysicsEngine, PhysicsSession, SimulationGround, SimulationModel } from '@core/dynamics/physicsEngine';
 import type { Quaternion, Vec3 } from '@core/model/vectors';
 import { add3, dot3, scale3, sub3 } from '@lib/vec3';
 import { rotate, rotateInverse } from '../frames';
@@ -24,7 +25,7 @@ export interface EngineBody {
 
 const NO_LOADS: SimulationModel['loads'] = () => ({ jointForces: {}, bodyForces: {}, bodyMoments: {} });
 
-function modelOf(vehicle: SitlVehicle): SimulationModel {
+function modelOf(vehicle: SitlVehicle, ground: SimulationGround | undefined): SimulationModel {
   const i = vehicle.inertia;
   return {
     gravity: vehicle.gravity,
@@ -46,12 +47,29 @@ function modelOf(vehicle: SitlVehicle): SimulationModel {
     servos: [],
     loads: NO_LOADS,
     bodyStates: [vehicle.bodyId],
+    ...(ground === undefined ? {} : { ground }),
   };
 }
 
-/** The vehicle in a session made by `makeSession` (an engine's `session`) stepping at `timestep`. */
-export function createEngineBody(makeSession: NonNullable<PhysicsEngine['session']>, vehicle: SitlVehicle, timestep: number): EngineBody {
-  const session: PhysicsSession = makeSession(modelOf(vehicle), timestep);
+/** Contact time constant of the engine plane, in physics steps: the stiffest the contact solver keeps stable is 2; 4 leaves a landing at 3 m/s a few mm of dynamic sag. */
+const PLANE_TIME_CONSTANT_STEPS = 4;
+
+/** The engine plane of `plane` for steps of `timestep` s with Coulomb coefficient `friction`. */
+export const engineGround = (plane: GroundPlane, friction: number, timestep: number): SimulationGround => ({
+  point: plane.point,
+  normal: plane.normal,
+  friction,
+  timeConstantS: PLANE_TIME_CONSTANT_STEPS * timestep,
+});
+
+/** The vehicle in a session made by `makeSession` (an engine's `session`) stepping at `timestep`; `ground` = the engine's plane (absent: the ground is per-step inputs). */
+export function createEngineBody(
+  makeSession: NonNullable<PhysicsEngine['session']>,
+  vehicle: SitlVehicle,
+  timestep: number,
+  ground?: SimulationGround,
+): EngineBody {
+  const session: PhysicsSession = makeSession(modelOf(vehicle, ground), timestep);
   const id = vehicle.bodyId;
   return {
     step(h, wrench) {
@@ -115,4 +133,19 @@ export function engineContact(
   const acceleration = add3(scale3(n, support), tangential);
   const spin = angularMomentum(vehicle, state.orientation, state.bodyRate);
   return { force: scale3(acceleration, vehicle.massKg), moment: sub3(scale3(spin, -1 / h), applied.moment) };
+}
+
+/** Height (m) of the centre of mass above the engine plane under which the vehicle counts as resting on it (the soft contact sags micrometres; a landing is dynamic above this). */
+export const PLANE_REST_HEIGHT_M = 1e-4;
+
+/**
+ * The moment that holds the vehicle level on the engine plane for the step of `h` s that starts at `state` under `applied`, or null when it is
+ * not resting on it (above `PLANE_REST_HEIGHT_M`, or its net force leaves the plane: a take-off is free to tilt). The engine's point contact gives
+ * the support and the friction; like the local integrator, a supported vehicle loses its angular rate and the rotor moment.
+ */
+export function planeHoldMoment(vehicle: SitlVehicle, plane: GroundPlane, state: BodyState, applied: Wrench, h: number): Vec3 | null {
+  if (heightAbove(plane, state.position) > PLANE_REST_HEIGHT_M) return null;
+  const free = add3(scale3(applied.force, 1 / vehicle.massKg), vehicle.gravity);
+  if (dot3(free, plane.normal) > 0) return null;
+  return sub3(scale3(angularMomentum(vehicle, state.orientation, state.bodyRate), -1 / h), applied.moment);
 }

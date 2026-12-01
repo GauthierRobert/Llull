@@ -1,12 +1,19 @@
 /**
  * Engine-neutral `SimulationModel` → MuJoCo MJCF XML. Every body frame sits at its centre of mass with world-aligned axes (so a child's
  * `pos` is the difference of centres of mass) and carries its full inertia tensor; joints are placed at their anchors in that frame. The
- * model has no geoms: no contacts, pure multibody dynamics. Loop-closing joints are `connect` equalities (a hinge outside the tree).
+ * model has no geoms (pure multibody dynamics) unless it has a `ground`: then one plane and a point geom at the centre of mass of every free body. Loop-closing joints are `connect` equalities (a hinge outside the tree).
  */
 
 import { sub3 } from '@lib/vec3';
 import { escapeXml } from '@lib/escapeXml';
-import type { SimulationBody, SimulationLoop, SimulationModel, SimulationSpring, TransmissionCoupling } from '@core/dynamics/physicsEngine';
+import type {
+  SimulationBody,
+  SimulationGround,
+  SimulationLoop,
+  SimulationModel,
+  SimulationSpring,
+  TransmissionCoupling,
+} from '@core/dynamics/physicsEngine';
 import type { Vec3 } from '@core/model/vectors';
 
 const ZERO: Vec3 = [0, 0, 0];
@@ -109,6 +116,38 @@ function loopXml(loop: SimulationLoop, centers: ReadonlyMap<string, Vec3>, model
  */
 const FRICTION_IMPEDANCE = '0.9999 0.9999 0.001';
 
+/** m: radius of the point geom of a free body on the ground; the plane sits this far below, so the centre of mass rests on `ground.point` and friction acts 1 µm off the centre of mass. */
+const POINT_RADIUS_M = 1e-6;
+
+/** Default contact time constant, s (MuJoCo's own default). */
+const GROUND_TIME_CONSTANT_S = 0.02;
+
+/**
+ * Contact attributes of the plane and of every point geom. MuJoCo mixes the parameters of the two geoms of a contact (friction: the larger of each
+ * component, solref / solimp: the average), so both carry the same values. Near-rigid impedance: static sag (1 - d) / d · g / k, below a micrometre.
+ */
+function contactAttributes(ground: SimulationGround): string {
+  const reference = `${ground.timeConstantS ?? GROUND_TIME_CONSTANT_S} 1`;
+  return `friction="${ground.friction} 0 0" condim="3" solref="${reference}" solimp="${FRICTION_IMPEDANCE}" mass="0"`;
+}
+
+function groundXml(ground: SimulationGround): string {
+  if (
+    !(ground.friction >= 0) ||
+    !ground.normal.every(Number.isFinite) ||
+    Math.abs(Math.hypot(ground.normal[0], ground.normal[1], ground.normal[2]) - 1) > 1e-6
+  )
+    throw new Error('the ground plane needs a unit normal and a friction coefficient >= 0');
+  const lowered = ground.point.map((value, axis) => value - POINT_RADIUS_M * (ground.normal[axis] ?? 0));
+  return (
+    `<geom name="llull:ground" type="plane" size="0 0 1" pos="${numbers(lowered)}" zaxis="${numbers(ground.normal)}" contype="0" conaffinity="1" ` +
+    `${contactAttributes(ground)}/>`
+  );
+}
+
+const pointGeomXml = (ground: SimulationGround): string =>
+  `<geom type="sphere" size="${POINT_RADIUS_M}" contype="1" conaffinity="0" ${contactAttributes(ground)}/>`;
+
 function bodyXml(
   body: SimulationBody,
   parentCenter: Vec3,
@@ -116,6 +155,7 @@ function bodyXml(
   timestep: number,
   sites: ReadonlyMap<string, string>,
   physics: JointAttributes,
+  ground: SimulationGround | undefined,
 ): string {
   const { joint } = body;
   const jointXml =
@@ -123,9 +163,9 @@ function bodyXml(
       ? `<joint name="${escapeXml(joint.id)}" type="${joint.kind === 'revolute' ? 'hinge' : 'slide'}" pos="${numbers(sub3(joint.anchor, body.centerOfMass))}" axis="${numbers(joint.axis)}" damping="${joint.damping}" frictionloss="${joint.friction}"${joint.armature !== undefined && joint.armature > 0 ? ` armature="${joint.armature}"` : ''}${joint.stiffness !== undefined && joint.stiffness > 0 ? ` stiffness="${joint.stiffness}" springref="${joint.springReference ?? 0}"` : ''}${physics.limit.get(joint.id) ?? ''}${joint.friction > 0 || physics.dynamicFriction.has(joint.id) ? ` solreffriction="${2 * timestep} 1" solimpfriction="${FRICTION_IMPEDANCE}"` : ''}/>`
       : body.fixed
         ? ''
-        : '<freejoint/>';
+        : `<freejoint/>${ground === undefined ? '' : pointGeomXml(ground)}`;
   const children = (childrenOf.get(body.id) ?? [])
-    .map((child) => bodyXml(child, body.centerOfMass, childrenOf, timestep, sites, physics))
+    .map((child) => bodyXml(child, body.centerOfMass, childrenOf, timestep, sites, physics, ground))
     .join('');
   return (
     `<body name="${escapeXml(body.id)}" pos="${numbers(sub3(body.centerOfMass, parentCenter))}">` +
@@ -192,7 +232,7 @@ export function toMjcf(model: SimulationModel, timestep: number): string {
   const springs = model.springs ?? [];
   const sites = springSites(springs, centers);
   const roots = (childrenOf.get(null) ?? [])
-    .map((body) => bodyXml(body, ZERO, childrenOf, timestep, sites, jointAttributes(model)))
+    .map((body) => bodyXml(body, ZERO, childrenOf, timestep, sites, jointAttributes(model), model.ground))
     .join('');
   const tendons = springs
     .map(
@@ -221,8 +261,8 @@ export function toMjcf(model: SimulationModel, timestep: number): string {
   const jacobian = model.loops.length > 0 || needsDenseJacobian(model) ? ' jacobian="dense"' : '';
   return (
     '<mujoco model="llull"><compiler angle="radian" inertiafromgeom="false" balanceinertia="true"/>' +
-    `<option timestep="${timestep}" integrator="${integrator}"${jacobian} gravity="${numbers(model.gravity)}">${flags}</option>` +
-    `<worldbody>${sites.get('world') ?? ''}${roots}</worldbody>${equalities === '' && loops === '' ? '' : `<equality>${equalities}${loops}</equality>`}` +
+    `<option timestep="${timestep}" integrator="${integrator}"${jacobian} gravity="${numbers(model.gravity)}"${model.ground === undefined ? '' : ` cone="elliptic"`}>${flags}</option>` +
+    `<worldbody>${sites.get('world') ?? ''}${model.ground === undefined ? '' : groundXml(model.ground)}${roots}</worldbody>${equalities === '' && loops === '' ? '' : `<equality>${equalities}${loops}</equality>`}` +
     `${tendons === '' && backlash === '' ? '' : `<tendon>${tendons}${backlash}</tendon>`}${servos === '' ? '' : `<actuator>${servos}</actuator>`}</mujoco>`
   );
 }

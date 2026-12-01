@@ -8,7 +8,7 @@
  * bisection), constant dry joint friction (stick / slip, events located by bisection), loop forces and tree-joint reactions with their peaks.
  * With `options.energy` it also books the energy the plugin's ledger reads (applied and actuator work, friction / transmission / stop heat: `energyBooks.ts`).
  * Free 6-DOF root bodies (`freeBody.ts`): world linear + body angular velocity as MuJoCo, orientation chart re-centred after every accepted step.
- * Refused (ReferenceRefusal): a free body under another body, loops through a free body, load-dependent friction levels.
+ * Refused (ReferenceRefusal): a free body under another body, loops through a free body, load-dependent friction levels, a ground plane (`model.ground`).
  */
 
 import { elementAt } from '@lib/elementAt';

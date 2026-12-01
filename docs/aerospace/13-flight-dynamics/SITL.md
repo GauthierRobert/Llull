@@ -26,6 +26,10 @@ The session uses the flight laws of `run_flight` (`rotorOutput`, `bodyDragForce`
   Measured against `local_rk4` on the reference quad over 1 s of 400 Hz frames: hover 4e-16 m / 6e-16 m/s, climb (+40 us) 0, roll (+-25 us differential for 0.25 s) 4.1e-3 m / 7.5e-3 m/s / 3e-13 rad
   (the held-wrench integration error under a rotating thrust axis); free fall with no thrust is z = g t^2 / 2 to 1e-9 relative.
 
+- `--ground-contact plane` (option `engineGroundContact: 'plane'`, with `engine`, default `inputs`): the ground is the engine's own plane (`SimulationModel.ground`, spec 23 section 13.50) instead of per-step inputs: MuJoCo only (the reference engine refuses it by name; the frame is then an error reply),
+  no `--rolling` (Coulomb only, refused up front), contact time constant 4 physics steps. The vehicle is still held level while it rests on the plane. Measured on the reference quad (mu 0.6, 1 ms substeps): the slide from 3 m/s stops at 0.76480 m against the closed form v0^2 / (2 mu g) = 0.76479 m,
+  at rest 1.1e-8 m after 10 s (accelerometer -g), a 0.2 m landing peaks 1.4 mm into the plane and ends at rest (the soft contact; the inputs path stays on the plane), a slope holds below atan(mu) and slides above it. The speed at 0.25 s is 0.037 m/s below 3 - mu g t (the contact's reference approach).
+
 The stepped session itself is the core port `PhysicsEngine.session(model, timestep)` (`advance(dt, inputs)`, `state()`, `dispose()`): the same loop as `simulate` run as a generator, so N steps with constant inputs are bit-identical to `simulate` (decision `docs/decisions/FLT-M6-sitl-lockstep.md`).
 
 ## Conventions (stated once, tested in `tests/unit/flight/sitlArdupilot.test.ts`)

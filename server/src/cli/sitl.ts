@@ -1,6 +1,6 @@
 /**
  * `llull sitl ardupilot [--doc FILE] [--scenario ID] [--body ID] [--rotors a,b,c,d] [--max-rpm N] [--port 9002] [--ground-z M | --no-ground]
- * [--ground-friction MU] [--rolling C] [--slope-deg D [--downhill-deg D | --downhill-bearing-deg B]] [--wind-ned N,E,D] [--integrator local_rk4|engine [--engine mujoco|reference]] [--quaternion] [--frames N] [--idle-s S] [--start-s S]`: run the flight model of a document as the physics side of ArduPilot's JSON SITL
+ * [--ground-friction MU] [--rolling C] [--slope-deg D [--downhill-deg D | --downhill-bearing-deg B]] [--wind-ned N,E,D] [--integrator local_rk4|engine [--engine mujoco|reference] [--ground-contact inputs|plane]] [--quaternion] [--frames N] [--idle-s S] [--start-s S]`: run the flight model of a document as the physics side of ArduPilot's JSON SITL
  * backend (13 FLT M6). Blocks until ArduPilot stops sending (or the frame / timeout limits).
  */
 import {
@@ -60,7 +60,7 @@ function vectorFlag(args: ParsedArgv, name: string): Vec3 | undefined {
   return [x, y, z];
 }
 
-/** `--integrator engine`: the vehicle is a free body in a stepped session of the installed physics engine (`--engine mujoco`, default, or `reference`); default integrator `local_rk4`. */
+/** `--integrator engine`: the vehicle is a free body in a stepped session of the installed physics engine (`--engine mujoco`, default, or `reference`; `--ground-contact plane` uses the engine's own ground plane, MuJoCo only); default integrator `local_rk4`. */
 async function integratorOptions(args: ParsedArgv): Promise<SitlSessionOptions> {
   const integrator = stringFlag(args, 'integrator');
   const which = stringFlag(args, 'engine');
@@ -69,16 +69,20 @@ async function integratorOptions(args: ParsedArgv): Promise<SitlSessionOptions> 
   if (integrator !== undefined && integrator !== 'local_rk4' && integrator !== 'engine')
     throw new SitlUsageError(`--integrator needs local_rk4 or engine, got '${integrator}'.`);
   if (which !== undefined && integrator !== 'engine') throw new SitlUsageError('--engine needs --integrator engine.');
+  const contact = stringFlag(args, 'ground-contact');
+  if (contact !== undefined && contact !== 'inputs' && contact !== 'plane')
+    throw new SitlUsageError(`--ground-contact needs inputs or plane, got '${contact}'.`);
+  if (contact !== undefined && integrator !== 'engine') throw new SitlUsageError('--ground-contact needs --integrator engine.');
   if (integrator !== 'engine') return {};
   await installPhysicsEngine();
   const engine = which === 'reference' ? getReferencePhysicsEngine() : getPhysicsEngine();
   const name = which === 'reference' ? 'reference engine' : 'physics engine (MuJoCo)';
   if (engine?.session === undefined) throw new SitlUsageError(`--integrator engine needs the ${name}, which is not available here.`);
-  return { integrator: 'engine', engine };
+  return { integrator: 'engine', engine, ...(contact === undefined ? {} : { engineGroundContact: contact }) };
 }
 
 const USAGE =
-  'usage: llull sitl ardupilot|px4 --doc FILE [--scenario ID] [--body ID] [--rotors r1,r2,..] [--max-rpm N] [--port 9002] [--ground-z M | --no-ground] [--ground-friction MU] [--rolling C] [--slope-deg D] [--downhill-deg D | --downhill-bearing-deg B] [--wind-ned N,E,D] [--integrator local_rk4|engine [--engine mujoco|reference]] [--quaternion] [--frames N] [--idle-s S] [--start-s S] (px4 only: [--step-us 4000] [--home LAT,LON,ALT_M] [--sensor-noise [--noise-seed N]]; default port 4560, --frames counts lock-steps)';
+  'usage: llull sitl ardupilot|px4 --doc FILE [--scenario ID] [--body ID] [--rotors r1,r2,..] [--max-rpm N] [--port 9002] [--ground-z M | --no-ground] [--ground-friction MU] [--rolling C] [--slope-deg D] [--downhill-deg D | --downhill-bearing-deg B] [--wind-ned N,E,D] [--integrator local_rk4|engine [--engine mujoco|reference] [--ground-contact inputs|plane]] [--quaternion] [--frames N] [--idle-s S] [--start-s S] (px4 only: [--step-us 4000] [--home LAT,LON,ALT_M] [--sensor-noise [--noise-seed N]]; default port 4560, --frames counts lock-steps)';
 
 interface Compiled {
   readonly vehicle: SitlVehicle;

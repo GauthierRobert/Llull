@@ -19,9 +19,10 @@ import {
   groundPlane,
   heightAbove,
   resolveContact,
+  type GroundPlane,
   type GroundSlope,
 } from './groundContact';
-import { createEngineBody, engineContact, type EngineBody } from './sitlEngineBody';
+import { createEngineBody, engineContact, engineGround, planeHoldMoment, PLANE_REST_HEIGHT_M, type EngineBody } from './sitlEngineBody';
 import { type BodyState, kinematicsOf, stepBody, type Wrench } from './rigidBody';
 import { encodeJsonState, parseServoPacket, type JsonState } from './ardupilotWire';
 import { bodyToFrd, eulerFromNedQuaternion, nedFrame } from './sitlFrames';
@@ -52,6 +53,12 @@ export interface SitlSessionOptions {
    * stepped session of `engine` (the wrench of the flight laws and the ground contact are held per physics step); the frame length must stay constant.
    */
   readonly integrator?: 'local_rk4' | 'engine';
+  /**
+   * How the `engine` integrator touches the ground. `inputs` (default): per-step force and moment inputs (works on every engine; supports `rollingResistance`).
+   * `plane`: the engine's own ground plane (`SimulationModel.ground`: MuJoCo only, the reference engine refuses it; no `rollingResistance`), a near-rigid
+   * critically damped contact with Coulomb friction; the vehicle is still held level while it rests on it. Ignored by `local_rk4`.
+   */
+  readonly engineGroundContact?: 'inputs' | 'plane';
   /** Physics engine of the `engine` integrator (`session` support required); ignored by `local_rk4`. */
   readonly engine?: PhysicsEngine;
 }
@@ -82,6 +89,9 @@ export function createSitlSession(vehicle: SitlVehicle, options: SitlSessionOpti
   const makeSession = options.integrator === 'engine' ? options.engine?.session?.bind(options.engine) : undefined;
   if (options.integrator === 'engine' && makeSession === undefined)
     throw new Error("integrator 'engine' needs a physics engine with stepped sessions (options.engine)");
+  const enginePlane = options.integrator === 'engine' && options.engineGroundContact === 'plane';
+  if (enginePlane && (options.rollingResistance ?? DEFAULT_ROLLING_RESISTANCE) !== 0)
+    throw new Error("engineGroundContact 'plane' has no rolling resistance (the engine's contact is Coulomb only): use 'inputs'");
   const attitudeKind = options.attitude ?? 'euler';
   const ground = options.groundAltitudeM === undefined ? vehicle.start[2] : options.groundAltitudeM;
   const plane = ground === null ? null : groundPlane(vehicle.start, ground, options.groundSlope);
@@ -157,15 +167,23 @@ export function createSitlSession(vehicle: SitlVehicle, options: SitlSessionOpti
         ? engineBody.body
         : `the frame length changed (${engineBody.stepS} s -> ${h} s): the engine integrator needs a constant frame`;
     if (makeSession === undefined) return 'no physics engine';
-    const made = createEngineBody(makeSession, vehicle, h);
-    engineBody = { body: made, stepS: h };
-    return made;
+    try {
+      const made = createEngineBody(makeSession, vehicle, h, enginePlane && plane !== null ? engineGround(plane, friction, h) : undefined);
+      engineBody = { body: made, stepS: h };
+      return made;
+    } catch (error) {
+      return `the physics engine refused the vehicle: ${error instanceof Error ? error.message : String(error)}`;
+    }
   }
 
   /** One physics step of `h` s in the engine session: flight wrench plus the ground contact, held for the step. */
   function engineSubstep(body: EngineBody, h: number, speeds: readonly number[]): void {
     const applied = wrenchAt(state, speeds);
     const before = state;
+    if (enginePlane && plane !== null) {
+      planeSubstep(body, h, speeds, applied, plane);
+      return;
+    }
     const contact = plane === null ? null : engineContact(vehicle, plane, state, applied, friction, rolling, h);
     body.step(h, contact === null ? applied : { force: add3(applied.force, contact.force), moment: add3(applied.moment, contact.moment) });
     state = body.state();
@@ -174,6 +192,20 @@ export function createSitlSession(vehicle: SitlVehicle, options: SitlSessionOpti
       contact === null
         ? scale3(wrenchAt(state, speeds).force, 1 / vehicle.massKg)
         : add3(scale3(add3(state.velocity, scale3(before.velocity, -1)), 1 / h), scale3(vehicle.gravity, -1));
+  }
+
+  /** One step on the engine's plane: the engine holds the support and friction, the session holds the attitude (a moment) while the vehicle rests on it. */
+  function planeSubstep(body: EngineBody, h: number, speeds: readonly number[], applied: Wrench, ground: GroundPlane): void {
+    const before = state;
+    const hold = planeHoldMoment(vehicle, ground, before, applied, h);
+    body.step(h, hold === null ? applied : { force: applied.force, moment: add3(applied.moment, hold) });
+    state = body.state();
+    const free = add3(scale3(applied.force, 1 / vehicle.massKg), vehicle.gravity);
+    // resting on the plane the accelerometer reads what the support gave (dv / h - g); in flight, the rotors and drag
+    specific =
+      hold !== null && heightAbove(ground, state.position) <= PLANE_REST_HEIGHT_M && dot3(free, ground.normal) <= 0
+        ? add3(scale3(add3(state.velocity, scale3(before.velocity, -1)), 1 / h), scale3(vehicle.gravity, -1))
+        : scale3(wrenchAt(state, speeds).force, 1 / vehicle.massKg);
   }
 
   function advanceBy(dt: number, pwm: readonly number[]): string | null {
