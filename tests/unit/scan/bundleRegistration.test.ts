@@ -1,7 +1,7 @@
 /**
  * compute_bundle_registration (plant 10 §13.15, FR-SCN-25): the plugin's op building (stations, edges, initial transforms in document metres),
  * records, gates, refusals and purity, on a port whose native answer is scripted (the numerics: llull-cloud tests/bundle.rs, and end to end
- * in server/tests/scanNative.test.ts).
+ * in server/tests/scanNativeBundle.test.ts).
  */
 import { describe, expect, it } from 'vitest';
 import { execute } from '@core/commands/registry';
@@ -46,6 +46,7 @@ const bundleAnswer =
           rmsAfter: 0.0016,
           stationPoints: [100, 100, 100],
           stationSpacing: [0.05, 0.05, 0.05],
+          weakStations: [],
           ...extra,
         })
       : opOk({});
@@ -176,6 +177,49 @@ describe('compute_bundle_registration', () => {
     expect(JSON.stringify(data.warnings)).toContain('SCN_REGISTRATION_UNVERIFIED');
   });
 
+  it('composes F . initial . M^-1 and the record F^-1 . pose . M with a ROTATED fixed cloud', () => {
+    const rotZ90 = [0, -1, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+    const pair = {
+      poses: [IDENTITY, shift(0.5)],
+      edges: [{ a: 0, b: 1, pairs: 900, overlap: 0.5, rmsBefore: 0.03, rmsAfter: 0.002 }],
+      cycles: [],
+      stationPoints: [100, 100],
+      stationSpacing: [0.05, 0.05],
+    };
+    const { ctx, ops } = scripted(bundleAnswer(pair));
+    const start: CadDocument = { ...createEmptyDocument(), units: 'm' };
+    const a = execute(start, 'attach_point_cloud', { assetKey: KEY_A, transform: rotZ90 }, ctx);
+    const b = execute(a.document, 'attach_point_cloud', { assetKey: KEY_B, transform: shift(2) }, ctx);
+    const [fixed, moving] = [a.affected[0] ?? '', b.affected[0] ?? ''];
+    const result = execute(b.document, 'compute_bundle_registration', { edges: [{ fixed, moving, initial: shift(1) }] }, ctx);
+    expect(result.rejected, result.summary).toBeUndefined();
+    // rot . T(1) . T(-2) = rot . T(-1): translation (0, -1, 0)
+    const sent = (ops[0]?.params['edges'] as { initial: number[] }[])[0]?.initial ?? [];
+    [0, -1, 0, 0, 1, 0, 0, -1, 0, 0, 1, 0, 0, 0, 0, 1].forEach((value, i) => expect(sent[i]).toBeCloseTo(value, 12));
+    // record = rot^-1 . T(0.5) . T(2) = rot^-1 . T(2.5)
+    const record = (result.data as Data).records[0];
+    [0, 1, 0, 0, -1, 0, 0, -2.5, 0, 0, 1, 0, 0, 0, 0, 1].forEach((value, i) => expect(record?.transform[i]).toBeCloseTo(value, 12));
+    const applied = execute(b.document, 'apply_registration', { record });
+    expect(applied.rejected, applied.summary).toBeUndefined();
+    expect(applied.document.scan?.clouds[moving]?.transform[3]).toBeCloseTo(2.5, 12);
+    expect(applied.document.scan?.clouds[moving]?.transform[7]).toBeCloseTo(0, 12);
+  });
+
+  it('marks a weakly constrained station unverified and refuses a non-rigid initial transform up front', () => {
+    const weak = scripted(bundleAnswer({ weakStations: [2] }));
+    const { doc, ids } = threeStations(weak.ctx);
+    const data = execute(doc, 'compute_bundle_registration', { edges: loop(ids) }, weak.ctx).data as Data;
+    expect(data.records.map((r) => r.status)).toEqual(['computed', 'unverified']);
+    expect(JSON.stringify(data.warnings)).toContain('weakly constrained');
+    const { ctx, ops } = scripted(bundleAnswer());
+    const d = threeStations(ctx);
+    const scaled = [2, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+    const refused = execute(d.doc, 'compute_bundle_registration', { edges: [{ fixed: d.ids[0], moving: d.ids[1], initial: scaled }] }, ctx);
+    expect(refused.error?.code).toBe('SCN_REG_BUNDLE_GRAPH');
+    expect(refused.document).toBe(d.doc);
+    expect(ops).toHaveLength(0);
+  });
+
   it('refuses a bundle that did not converge or whose edge overlaps under 10 %, with the records in data', () => {
     for (const extra of [
       { converged: false },
@@ -223,7 +267,10 @@ describe('compute_bundle_registration', () => {
       { edges: [] },
       { edges: loop(ids), voxelSize: 0 },
       { edges: loop(ids), maxPointsPerStation: 0.5 },
+      { edges: loop(ids), maxPointsPerStation: 29 },
+      { edges: loop(ids), maxPointsPerStation: 200001 },
       { edges: loop(ids), maxIterations: 0 },
+      { edges: loop(ids), maxIterations: 201 },
     ])
       expect(execute(doc, 'compute_bundle_registration', bad, ctx).rejected).toBe(true);
   });

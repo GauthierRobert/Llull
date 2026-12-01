@@ -1,11 +1,12 @@
 //! The joint Levenberg–Marquardt step: stacked point-to-plane residuals of every edge, a left-multiplied increment `exp(ξ) T` per station
 //! (ω about the shifted origin, then v), the gauge station removed from the unknowns, Huber IRLS weights.
 //! Linearisation: with `x = T_b p`, `y = T_a q`, `n_w = R_a n`, `r = n_w · (x − y)` and the normal held fixed,
-//! `∂r/∂ω_b = x × n_w`, `∂r/∂v_b = n_w`, `∂r/∂ω_a = −(y × n_w)`, `∂r/∂v_a = −n_w`.
+//! `∂r/∂ω_b = x × n_w`, `∂r/∂v_b = n_w`, `∂r/∂ω_a = −(x × n_w)`, `∂r/∂v_a = −n_w` (`J_a = −J_b`: `y` is replaced by `x`, equal at the
+//! solution, so the cost is invariant to a common rigid motion and the result does not depend on which station is the gauge).
 
 use super::pairs::{edge_cost, huber, relative, EdgePairs};
 use super::{BundleEdge, LM_DOWN, LM_INITIAL, LM_MAX_TRIES, LM_UP};
-use crate::linalg::{self, apply, cross, multiply, rotate, solve, Mat4};
+use crate::linalg::{self, apply, cross, jacobi_eigen, multiply, rotate, solve, Mat4};
 use crate::register::exp_rotation;
 
 /// The unknown slot of a station (None for the gauge).
@@ -61,9 +62,8 @@ fn assemble(
             let r = super::pairs::residual(&m, pair);
             let w = huber(r, set.threshold).1;
             let n = rotate(ta, &pair.n);
-            let (x, y) = (apply(tb, &pair.p), apply(ta, &pair.q));
-            let (cb, ca) = (cross(&x, &n), cross(&y, &n));
-            let j = [-ca[0], -ca[1], -ca[2], -n[0], -n[1], -n[2], cb[0], cb[1], cb[2], n[0], n[1], n[2]];
+            let c = cross(&apply(tb, &pair.p), &n);
+            let j = [-c[0], -c[1], -c[2], -n[0], -n[1], -n[2], c[0], c[1], c[2], n[0], n[1], n[2]];
             accumulate(&mut h, &mut g, [slot[edge.a], slot[edge.b]], &j, w * r, w);
         }
     }
@@ -125,4 +125,29 @@ pub(super) fn lm_step(problem: &Problem, poses: &[Mat4], lambda: &mut f64, cost:
         *lambda *= LM_UP;
     }
     Step { poses: poses.to_vec(), cost, size: 0.0, accepted: false }
+}
+
+/// Per station: the smallest eigenvalue of its 6 x 6 block of the normal matrix after scaling to unit diagonal (1 = well constrained in every
+/// direction, near 0 = a direction no correspondence constrains, e.g. sliding along a plane); the gauge reports 1.
+pub(super) fn conditioning(problem: &Problem, poses: &[Mat4]) -> Vec<f64> {
+    let (h, _) = assemble(problem.edges, problem.pairs, poses, problem.slot, problem.unknowns);
+    problem
+        .slot
+        .iter()
+        .map(|u| {
+            let Some(u) = u else { return 1.0 };
+            let scale: Vec<f64> = (0..6).map(|k| h[u * 6 + k][u * 6 + k].max(0.0).sqrt()).collect();
+            let block: [[f64; 6]; 6] = std::array::from_fn(|r| {
+                std::array::from_fn(|c| {
+                    let d = scale[r] * scale[c];
+                    if d > 0.0 {
+                        h[u * 6 + r][u * 6 + c] / d
+                    } else {
+                        0.0
+                    }
+                })
+            });
+            jacobi_eigen(block).0[0].max(0.0)
+        })
+        .collect()
 }

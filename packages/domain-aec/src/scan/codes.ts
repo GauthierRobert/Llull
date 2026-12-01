@@ -38,11 +38,11 @@ export const SCAN_REMEDIATION: Readonly<Record<string, string>> = {
   SCN_REG_GLOBAL_AMBIGUOUS:
     'Two different alignments explain the clouds equally (a symmetric scene or repeated structure; heavy noise can also look like this): register with targets or give ICP an initial transform; never accept the coarse result.',
   SCN_REG_BUNDLE_GRAPH:
-    'Give edges between two different, attached stations (each pair once) and a fixed station that is one of them; see `llull describe compute_bundle_registration`.',
+    'Give edges between two different, attached stations (each pair once, `initial` a rigid motion) and a fixed station that is one of them; see `llull describe compute_bundle_registration`.',
   SCN_REG_BUNDLE_DISCONNECTED:
     'Every station must be linked to the fixed station through the edges: add the missing overlapping pairs (a station in no edge cannot be placed).',
   SCN_REG_BUNDLE_LIMIT:
-    'A bundle takes 2 to 64 stations, 1 to 256 edges and at most 200000 points per station after the voxel downsample: split the project, drop weak edges, or raise voxelSize.',
+    'A bundle takes 2 to 64 stations, 1 to 256 edges and at most 200000 points per station after the voxel downsample: split the project, drop weak edges, raise voxelSize, or crop a station above 5 million raw points (set_scan_crop).',
   SCN_REG_BUNDLE_TOO_FEW_POINTS: 'A station keeps fewer than 30 points at this voxel: lower voxelSize or attach a denser scan.',
   SCN_REG_BUNDLE_NO_OVERLAP:
     'The named edge matches fewer than 30 point pairs at its initial transform: give it a better `initial` (compute_registration method global / targets, or global+icp) or drop the edge.',

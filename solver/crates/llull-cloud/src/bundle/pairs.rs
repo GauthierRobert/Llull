@@ -23,10 +23,6 @@ impl Station {
         let normals = pca_normals(&tree, 20, &viewpoint).into_iter().map(|(n, _)| n).collect();
         Station { points, tree, normals }
     }
-
-    pub(super) fn spacing(&self) -> f64 {
-        crate::kdtree::median_spacing(&self.tree, 2000)
-    }
 }
 
 /// One correspondence: `p` of station b, `q` and unit normal `n` of station a (each in its own frame).

@@ -5,7 +5,9 @@ mod common;
 
 use common::temp_dir;
 use llull_cloud::asset;
-use llull_cloud::bundle::{register_bundle, BundleEdge, BundleResult, BundleSettings, MAX_EDGES, MAX_STATIONS};
+use llull_cloud::bundle::{
+    check_graph, register_bundle, BundleEdge, BundleResult, BundleSettings, MAX_EDGES, MAX_ITERATIONS, MAX_STATIONS,
+};
 use llull_cloud::cloud::Vec3;
 use llull_cloud::kdtree::Rng;
 use llull_cloud::linalg::{self, invert_affine, multiply, rigid, rotation_angle_deg, Mat4};
@@ -151,7 +153,7 @@ fn the_gauge_station_stays_fixed_and_the_choice_of_gauge_only_moves_the_frame() 
     assert_eq!(second.fixed, 2);
     for (a, b) in [(0, 1), (1, 3), (0, 3)] {
         let d = error(&relative(&second.poses, a, b), &relative(&first.poses, a, b));
-        assert!(d.0 < 0.05 && d.1 < 0.01, "relative pose {a}-{b} differs by {d:?}");
+        assert!(d.0 < 1e-3 && d.1 < 1e-4, "relative pose {a}-{b} differs by {d:?}");
     }
 }
 
@@ -284,4 +286,116 @@ fn the_op_job_adjusts_station_assets() {
         "NATIVE_JOB_INPUT"
     );
     assert_eq!(run_job("register_bundle", serde_json::json!({})).unwrap_err().code, "NATIVE_JOB_INPUT");
+    // a station above the raw load cap is a named bundle limit (crop it), not a generic query limit; bad settings are refused before any read
+    let capped = run_job(
+        "register_bundle",
+        serde_json::json!({ "edges": [{ "a": 0, "b": 1 }, { "a": 1, "b": 2 }, { "a": 2, "b": 3 }], "maxLoadPoints": 100 }),
+    )
+    .unwrap_err();
+    assert_eq!(capped.code, "SCN_REG_BUNDLE_LIMIT");
+    assert!(capped.message.contains("crop"), "{}", capped.message);
+    assert_eq!(
+        run_job(
+            "register_bundle",
+            serde_json::json!({ "edges": [{ "a": 0, "b": 1 }, { "a": 1, "b": 2 }, { "a": 2, "b": 3 }], "maxIterations": 0 })
+        )
+        .unwrap_err()
+        .code,
+        "SCN_REG_BUNDLE_LIMIT"
+    );
+}
+
+#[test]
+fn the_misclosure_does_not_depend_on_where_the_coordinates_start() {
+    let (clouds, truth) = scene();
+    let edges = edges_of(&truth, &LOOP, 5);
+    let near = register_bundle(&clouds, &edges, &settings()).unwrap();
+    // the same project in UTM-like coordinates: every station placed 4.6e6 m away, edges conjugated by the translation
+    let offset = [4.6e6, 1.0e5, -2.0e3];
+    let there = rigid(&[[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]], &offset);
+    let back = invert_affine(&there).unwrap();
+    let far_clouds: Vec<Vec<Vec3>> = clouds.iter().map(|c| c.iter().map(|p| linalg::apply(&there, p)).collect()).collect();
+    let far_edges: Vec<BundleEdge> =
+        edges.iter().map(|e| BundleEdge { initial: multiply(&there, &multiply(&e.initial, &back)), ..e.clone() }).collect();
+    let far = register_bundle(&far_clouds, &far_edges, &settings()).unwrap();
+    let (n, f) = (&near.cycles[0], &far.cycles[0]);
+    eprintln!(
+        "misclosure near {:.5} deg {:.5} m, far {:.5} deg {:.5} m",
+        n.rotation_deg_before, n.translation_m_before, f.rotation_deg_before, f.translation_m_before
+    );
+    assert!((n.rotation_deg_before - f.rotation_deg_before).abs() < 1e-6, "{n:?} {f:?}");
+    assert!((n.translation_m_before - f.translation_m_before).abs() < 1e-3, "{n:?} {f:?}");
+    assert!(f.translation_m_before < 1.0, "the misclosure is measured at the scene, not at the origin: {f:?}");
+}
+
+#[test]
+fn a_non_rigid_initial_transform_is_refused_before_any_work() {
+    let (clouds, truth) = scene();
+    let mut scaled = edges_of(&truth, &LOOP, 5);
+    scaled[1].initial[0] *= 1.5;
+    assert_eq!(code(register_bundle(&clouds, &scaled, &settings())), "SCN_REG_BUNDLE_GRAPH");
+    let mut mirrored = edges_of(&truth, &LOOP, 5);
+    mirrored[2].initial[0] = -mirrored[2].initial[0];
+    mirrored[2].initial[1] = -mirrored[2].initial[1];
+    mirrored[2].initial[2] = -mirrored[2].initial[2];
+    assert_eq!(code(register_bundle(&clouds, &mirrored, &settings())), "SCN_REG_BUNDLE_GRAPH");
+    let mut skewed = edges_of(&truth, &LOOP, 5);
+    skewed[0].initial[12] = 1.0;
+    assert_eq!(code(register_bundle(&clouds, &skewed, &settings())), "SCN_REG_BUNDLE_GRAPH");
+}
+
+#[test]
+fn the_settings_are_checked_with_the_graph_before_any_point_is_read() {
+    let edges = vec![edge(0, 1)];
+    assert!(check_graph(2, &edges, &settings()).is_ok());
+    let bad = |s: BundleSettings| check_graph(2, &edges, &s).err().map(|e| e.code);
+    assert_eq!(bad(BundleSettings { max_points_per_station: 5, ..settings() }), Some("SCN_REG_BUNDLE_LIMIT"));
+    assert_eq!(bad(BundleSettings { max_iterations: 0, ..settings() }), Some("SCN_REG_BUNDLE_LIMIT"));
+    assert_eq!(bad(BundleSettings { max_iterations: MAX_ITERATIONS + 1, ..settings() }), Some("SCN_REG_BUNDLE_LIMIT"));
+    assert_eq!(bad(BundleSettings { voxel: Some(f64::NAN), ..settings() }), Some("NATIVE_JOB_INPUT"));
+    assert_eq!(check_graph(3, &edges, &settings()).err().map(|e| e.code), Some("SCN_REG_BUNDLE_DISCONNECTED"));
+}
+
+#[test]
+fn the_spacing_is_the_raw_stations_and_a_good_scene_is_fully_constrained() {
+    let (result, _, _) = run();
+    // 30000-point cap and ~0.08 m voxel: the raw spacing is far below the voxel
+    for (k, spacing) in result.station_spacing.iter().enumerate() {
+        assert!(*spacing > 0.005 && *spacing < result.voxel / 1.5, "station {k}: raw spacing {spacing} against voxel {}", result.voxel);
+    }
+    assert!(result.weak_stations.is_empty() && !result.stalled, "{:?}", result.station_conditioning);
+    assert!(result.station_conditioning.iter().all(|c| *c > 0.01), "{:?}", result.station_conditioning);
+}
+
+#[test]
+fn a_misregistered_station_ends_above_twice_its_raw_spacing() {
+    let (mut clouds, truth) = scene();
+    // station 2 is a 4 % scaled copy: no rigid motion fits it, the RMS stays well above 2 x the raw spacing
+    clouds[2] = clouds[2].iter().map(|p| [p[0] * 1.04, p[1] * 1.04, p[2] * 1.04]).collect();
+    let edges = edges_of(&truth, &LOOP, 5);
+    let result = register_bundle(&clouds, &edges, &settings()).unwrap();
+    let gated = |k: usize| {
+        let worst = result.edges.iter().filter(|e| e.a == k || e.b == k).map(|e| e.rms_after).fold(0.0, f64::max);
+        worst > 2.0 * result.station_spacing[k]
+    };
+    eprintln!("spacing {:?}, edges {:?}", result.station_spacing, result.edges.iter().map(|e| (e.a, e.b, e.rms_after)).collect::<Vec<_>>());
+    assert!(gated(2), "the scaled station must exceed 2 x its raw spacing");
+    let (clean, _, _) = run();
+    assert!((0..4)
+        .all(|k| clean.edges.iter().filter(|e| e.a == k || e.b == k).map(|e| e.rms_after).fold(0.0, f64::max)
+            <= 2.0 * clean.station_spacing[k]));
+}
+
+#[test]
+fn the_iteration_cap_is_not_convergence_and_a_planar_pair_is_weak() {
+    let (clouds, truth) = scene();
+    let edges = edges_of(&truth, &LOOP, 5);
+    let capped = register_bundle(&clouds, &edges, &BundleSettings { max_iterations: 1, ..settings() }).unwrap();
+    assert!(!capped.converged && capped.iterations == 1, "{capped:?}");
+    // two stations that share only the floor plane: sliding in x, y and turning about z are free
+    let mut rng = Rng::new(3);
+    let floor = |rng: &mut Rng| -> Vec<Vec3> { (0..4000).map(|_| [rng.unit() * 6.0, rng.unit() * 6.0, 0.0]).collect() };
+    let planar = register_bundle(&[floor(&mut rng), floor(&mut rng)], &[edge(0, 1)], &settings()).unwrap();
+    assert_eq!(planar.weak_stations, vec![1], "{:?}", planar.station_conditioning);
+    assert_eq!(planar.station_conditioning[0], 1.0);
 }

@@ -6,6 +6,19 @@ use crate::error::{CloudError, CloudResult};
 use crate::linalg::{self, invert_affine, multiply, norm, rotation_angle_deg, Mat4};
 use std::collections::{BTreeSet, VecDeque};
 
+/// Orthonormal rotation (within 1e-6), determinant +1, bottom row [0 0 0 1], all finite.
+fn is_rigid(m: &Mat4) -> bool {
+    if m.iter().any(|v| !v.is_finite()) || m[12..] != [0.0, 0.0, 0.0, 1.0] {
+        return false;
+    }
+    let r = |i: usize, j: usize| m[i * 4 + j];
+    let gram = |i: usize, j: usize| (0..3).map(|k| r(i, k) * r(j, k)).sum::<f64>();
+    let orthonormal = (0..3).all(|i| (0..3).all(|j| (gram(i, j) - f64::from(u8::from(i == j))).abs() < 1e-6));
+    let det = r(0, 0) * (r(1, 1) * r(2, 2) - r(1, 2) * r(2, 1)) - r(0, 1) * (r(1, 0) * r(2, 2) - r(1, 2) * r(2, 0))
+        + r(0, 2) * (r(1, 0) * r(2, 1) - r(1, 1) * r(2, 0));
+    orthonormal && det > 0.0
+}
+
 pub(super) struct Tree {
     /// Per station: the station it was reached from and the edge used (None for the gauge).
     pub parent: Vec<Option<(usize, usize)>>,
@@ -34,11 +47,8 @@ pub(super) fn validate(stations: usize, edges: &[BundleEdge], gauge: usize) -> C
         if !seen.insert((edge.a.min(edge.b), edge.a.max(edge.b))) {
             return Err(CloudError::new("SCN_REG_BUNDLE_GRAPH", format!("edge {index} repeats the pair {} - {}", edge.a, edge.b)));
         }
-        if edge.initial.iter().any(|v| !v.is_finite()) || invert_affine(&edge.initial).is_none() {
-            return Err(CloudError::new(
-                "SCN_REG_BUNDLE_GRAPH",
-                format!("edge {index}: the initial transform is not finite and invertible"),
-            ));
+        if !is_rigid(&edge.initial) {
+            return Err(CloudError::new("SCN_REG_BUNDLE_GRAPH", format!("edge {index}: the initial transform is not a rigid motion")));
         }
     }
     Ok(())

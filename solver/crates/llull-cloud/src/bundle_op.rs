@@ -2,7 +2,8 @@
 //! `params.edges` = `[{ a, b, initial? }]` (indices into `clouds`; `initial` = 16 numbers mapping b's document frame onto a's, default as placed),
 //! `params.fixed` (gauge station, default 0), optional `voxelSize`, `maxPointsPerStation`, `maxIterations`.
 
-use crate::bundle::{register_bundle, BundleEdge, BundleSettings, DEFAULT_POINTS_PER_STATION};
+use crate::bundle::{check_graph, register_bundle_from, BundleEdge, BundleSettings, StationSource, DEFAULT_POINTS_PER_STATION};
+use crate::cloud::Vec3;
 use crate::error::{CloudError, CloudResult};
 use crate::linalg::{self, Mat4};
 use crate::ops::{optional, param, PlacedCloud, Region};
@@ -38,8 +39,52 @@ pub fn run(clouds: &[PlacedCloud], p: &Value, max_points: usize) -> CloudResult<
         max_iterations: optional(p, "maxIterations", 30)?,
         fixed: optional(p, "fixed", 0)?,
     };
-    // Refuse a bad graph before reading any point.
-    crate::bundle::check_graph(clouds.len(), &edges, settings.fixed)?;
-    let stations = clouds.iter().map(|c| c.points(&Region::All, max_points)).collect::<CloudResult<Vec<_>>>()?;
-    Ok(serde_json::to_value(register_bundle(&stations, &edges, &settings)?).unwrap_or(Value::Null))
+    // Refuse a bad graph or setting before reading any point.
+    check_graph(clouds.len(), &edges, &settings)?;
+    let source = PlacedStations { clouds, max_points };
+    Ok(serde_json::to_value(register_bundle_from(&source, &edges, &settings)?).unwrap_or(Value::Null))
+}
+
+/// The placed clouds as a station source: bounds from the manifests, one station read at a time.
+struct PlacedStations<'a> {
+    clouds: &'a [PlacedCloud],
+    max_points: usize,
+}
+
+impl StationSource for PlacedStations<'_> {
+    fn count(&self) -> usize {
+        self.clouds.len()
+    }
+
+    fn bounds(&self, i: usize) -> CloudResult<(Vec3, Vec3)> {
+        let cloud = &self.clouds[i];
+        let (a, b) = (cloud.asset.manifest.bounds.min, cloud.asset.manifest.bounds.max);
+        let (mut low, mut high) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
+        for corner in 0..8 {
+            let c = [
+                if corner & 1 != 0 { b[0] } else { a[0] },
+                if corner & 2 != 0 { b[1] } else { a[1] },
+                if corner & 4 != 0 { b[2] } else { a[2] },
+            ];
+            let p = linalg::apply(&cloud.to_document, &c);
+            for k in 0..3 {
+                low[k] = low[k].min(p[k]);
+                high[k] = high[k].max(p[k]);
+            }
+        }
+        Ok((low, high))
+    }
+
+    fn load(&self, i: usize) -> CloudResult<Vec<Vec3>> {
+        self.clouds[i].points(&Region::All, self.max_points).map_err(|e| {
+            if e.code == "SCN_QUERY_LIMIT" {
+                CloudError::new(
+                    "SCN_REG_BUNDLE_LIMIT",
+                    format!("station {i} holds more than {} raw points (maxLoadPoints); crop it first", self.max_points),
+                )
+            } else {
+                e
+            }
+        })
+    }
 }

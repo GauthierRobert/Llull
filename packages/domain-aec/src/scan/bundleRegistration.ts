@@ -13,7 +13,7 @@ import { report } from '@core/commands/noop';
 import { cloudAccess, isAccess } from './access';
 import { refuseScan } from './codes';
 import { isSuccess, runOp } from './compute';
-import { invertAffine, multiply } from './mat4';
+import { invertAffine, isRigid, multiply } from './mat4';
 import { fromM, toM } from './model';
 import { recordOf } from './registrationPhases';
 import { cloudIdParam } from './schemas';
@@ -120,6 +120,7 @@ function recordsOf(
   const poses = result['poses'] as readonly Mat4[];
   const measured = result['edges'] as readonly EdgeResult[];
   const spacing = result['stationSpacing'] as readonly number[];
+  const weakStations = result['weakStations'] as readonly number[];
   const fixedCloud = clouds.get(graph.ids[gauge] ?? '');
   return graph.ids.flatMap((id, station) => {
     const moving = clouds.get(id);
@@ -129,6 +130,13 @@ function recordsOf(
     const rms = Math.sqrt(incident.reduce((sum, edge) => sum + edge.rmsAfter ** 2, 0) / incident.length);
     const overlap = minOf(incident.map((edge) => edge.overlap));
     const limit = RMS_SPACING_FACTOR * (spacing[station] ?? Number.POSITIVE_INFINITY);
+    const weak = weakStations.includes(station);
+    const reason =
+      rms > limit
+        ? 'bundle RMS above 2 x the raw point spacing'
+        : weak
+          ? 'weakly constrained (a planar-only link leaves a direction free)'
+          : null;
     const record: Omit<RegistrationRecord, 'id'> = {
       fixed: fixedCloud.id,
       moving: id,
@@ -140,7 +148,7 @@ function recordsOf(
         iterations: result['iterations'] as number,
         converged: result['converged'] === true && overlap >= MIN_OVERLAP,
       },
-      status: rms > limit ? 'unverified' : 'computed',
+      status: reason === null ? 'computed' : 'unverified',
       provenance: {
         method: 'bundle',
         algorithmVersion: `${provenance.binary || 'llull-compute'}/bundle-1`,
@@ -148,7 +156,7 @@ function recordsOf(
         deterministic: provenance.deterministic,
       },
     };
-    return [{ id, record, exceeded: rms > limit ? `${id}: bundle RMS above 2 x the point spacing` : null }];
+    return [{ id, record, exceeded: reason === null ? null : `${id}: ${reason}` }];
   });
 }
 
@@ -157,11 +165,12 @@ const wellFormed = (result: Readonly<Record<string, unknown>>, stations: number)
   result['poses'].length === stations &&
   Array.isArray(result['edges']) &&
   Array.isArray(result['cycles']) &&
-  Array.isArray(result['stationSpacing']);
+  Array.isArray(result['stationSpacing']) &&
+  Array.isArray(result['weakStations']);
 
 /**
  * @failure SCN_CLOUD_NOT_FOUND / SCN_ASSET_*; same cloud in an edge -> SCN_REG_SAME_CLOUD; fixed not a station / repeated pair / bad index ->
- *   SCN_REG_BUNDLE_GRAPH; stations not linked to the fixed one -> SCN_REG_BUNDLE_DISCONNECTED; > 64 stations, > 256 edges or the point cap ->
+ *   SCN_REG_BUNDLE_GRAPH; stations not linked to the fixed one -> SCN_REG_BUNDLE_DISCONNECTED; > 64 stations, > 256 edges or the point cap or a station over 5 million raw points ->
  *   SCN_REG_BUNDLE_LIMIT; a thin station -> SCN_REG_BUNDLE_TOO_FEW_POINTS; an edge without overlap -> SCN_REG_BUNDLE_NO_OVERLAP; not converged or an
  *   edge overlap < 10 % -> SCN_REG_NOT_CONVERGED (data.records present, never applied); no binary -> NATIVE_TOOL_MISSING
  * @invariant read-only: the document is returned unchanged; each record moves one station onto the fixed one, which never moves (gauge)
@@ -177,9 +186,9 @@ export const computeBundleRegistration = defineCommand({
     'never moves: pick the one already registered to the model. Returns data.records, one record per other station (method "bundle", moving = the ' +
     'station, fixed = the gauge) for apply_registration, per-edge RMS before / after, and for every independent loop the misclosure of the supplied ' +
     'transforms around it (degrees, document units) plus the closing edge\'s RMS before / after. A record is "unverified" when a station\'s RMS is above 2 x ' +
-    'the point spacing; the whole bundle is refused (SCN_REG_NOT_CONVERGED, records in data, never applied) when it did not converge or an edge ' +
+    'its RAW point spacing (median nearest-neighbour distance of the full-resolution station) or when the station is weakly constrained (a planar-only link leaves a direction free: data.weakStations); the whole bundle is refused (SCN_REG_NOT_CONVERGED, records in data, never applied) when it did not converge or an edge ' +
     'overlaps under 10 %. Correspondences are searched within 20 voxels, so a start further off needs compute_registration method global first ' +
-    '(SCN_REG_BUNDLE_NO_OVERLAP). Caps: 2 to 64 stations, 1 to 256 edges, 200000 points per station. Disconnected edge graph: SCN_REG_BUNDLE_DISCONNECTED. ' +
+    '(SCN_REG_BUNDLE_NO_OVERLAP). Each station is read and downsampled one at a time. Caps: 2 to 64 stations, 1 to 256 edges, 200000 downsampled points per station, 5 million raw points per station (a larger one is refused SCN_REG_BUNDLE_LIMIT: crop it first with set_scan_crop). `initial` must be a rigid motion. Disconnected edge graph: SCN_REG_BUNDLE_DISCONNECTED. ' +
     'Numerics run in the native llull-compute (deterministic, no randomness).',
   annotations: { readOnly: true },
   params: z.object({
@@ -195,16 +204,33 @@ export const computeBundleRegistration = defineCommand({
     maxPointsPerStation: z
       .number()
       .int()
-      .positive()
+      .min(30)
+      .max(200000)
       .optional()
       .describe('Points kept per station after the downsample, 30 to 200000 (default 30000).'),
-    maxIterations: z.number().int().positive().optional().describe('Outer iteration cap, correspondences re-found each time (default 30).'),
+    maxIterations: z
+      .number()
+      .int()
+      .positive()
+      .max(200)
+      .optional()
+      .describe('Outer iteration cap, 1 to 200, correspondences re-found each time (default 30).'),
   }),
   run: (doc, params, ctx): CommandResult => {
     const { edges, voxelSize, maxPointsPerStation, maxIterations } = params;
     const same = edges.find((edge) => edge.fixed === edge.moving);
     if (same !== undefined)
       return refuseScan(doc, COMMAND, 'SCN_REG_SAME_CLOUD', 'an edge joins a cloud to itself', [same.fixed], ['edges']);
+    const skewed = edges.find((edge) => edge.initial !== undefined && !isRigid(edge.initial));
+    if (skewed !== undefined)
+      return refuseScan(
+        doc,
+        COMMAND,
+        'SCN_REG_BUNDLE_GRAPH',
+        `the initial transform of ${skewed.fixed} - ${skewed.moving} is not a rigid motion`,
+        [skewed.fixed, skewed.moving],
+        ['edges'],
+      );
     const access = accessAll(doc, edges, ctx);
     if ('document' in access) return access;
     const graph = graphOf(edges, access.clouds);
