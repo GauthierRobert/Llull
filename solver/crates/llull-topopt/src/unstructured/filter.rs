@@ -14,10 +14,20 @@ use std::collections::HashMap;
 pub const MIN_NEIGHBOURS: usize = 64;
 /// Upper bound of the per-run neighbour cap (1024 entries of 12 B per row, matrix and transpose: about 24 KB per element at the bound).
 pub const MAX_NEIGHBOURS: usize = 1024;
+/// Bytes of one filter entry: a column index and a weight (12 B), kept in the matrix and in its transpose.
+const ENTRY_BYTES: usize = 24;
+/// Memory the filter matrix and its transpose may take (refused / the cap lowered beyond it).
+pub const FILTER_MEMORY_BUDGET: usize = 2 << 30;
 /// Safety factor over the neighbours the filter sphere holds at the median element volume.
 const CAP_MARGIN: f64 = 1.5;
 
-/// Neighbour cap of a run: `ceil(1.5 · (4/3)π r³ / median design-element volume)` clamped to [`MIN_NEIGHBOURS`, `MAX_NEIGHBOURS`].
+/// The neighbour cap lowered so that `members` rows of at most that many entries fit in `budget` bytes; `None` when even [`MIN_NEIGHBOURS`] do not fit.
+pub fn fitted_cap(wanted: usize, members: usize, budget: usize) -> Option<usize> {
+    let fit = budget / (members.max(1) * ENTRY_BYTES);
+    (fit >= MIN_NEIGHBOURS).then_some(wanted.min(fit))
+}
+
+/// Neighbour cap of a run: `ceil(1.5 · (4/3)π r³ / median filter-member (design-domain) element volume)` clamped to [`MIN_NEIGHBOURS`, `MAX_NEIGHBOURS`].
 pub fn derived_cap(volumes: &[f64], member: &[bool], radius: f64) -> usize {
     let mut design: Vec<f64> = volumes.iter().zip(member).filter(|&(_, &m)| m).map(|(&v, _)| v).collect();
     if design.is_empty() {
@@ -178,6 +188,15 @@ impl FieldFilter for MeshFilter {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_cap_is_lowered_to_the_memory_budget_or_refused() {
+        assert_eq!(fitted_cap(1024, 1000, FILTER_MEMORY_BUDGET), Some(1024));
+        // 1e6 members x 24 B x 100 entries = 2.4 GB > 2 GiB: lowered to the 89 entries that fit
+        assert_eq!(fitted_cap(100, 1_000_000, FILTER_MEMORY_BUDGET), Some(89));
+        assert_eq!(fitted_cap(1024, 100_000_000, FILTER_MEMORY_BUDGET), None);
+        assert_eq!(fitted_cap(1024, 0, 24 * MIN_NEIGHBOURS), Some(MIN_NEIGHBOURS));
+    }
 
     #[test]
     fn the_cap_follows_the_radius_and_is_clamped() {

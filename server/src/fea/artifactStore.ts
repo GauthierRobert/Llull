@@ -112,6 +112,18 @@ class VerifiedArtifacts {
   }
 }
 
+/** `solver`, when present: an object whose optional `kind` is multigrid / jacobi and whose optional `warnings` are `{ code, message }` strings. */
+function isSolverShape(solver: unknown): boolean {
+  if (solver === undefined) return true;
+  if (!isRecord(solver)) return false;
+  const { kind, warnings } = solver;
+  return (
+    (kind === undefined || kind === 'multigrid' || kind === 'jacobi') &&
+    (warnings === undefined ||
+      (Array.isArray(warnings) && warnings.every((w) => isRecord(w) && typeof w['code'] === 'string' && typeof w['message'] === 'string')))
+  );
+}
+
 /** A mesh-study artifact reads `grid.elements` and `xPhys` and names its mesh: refuse a file without them. */
 function isTopologyMeshShape(value: Record<string, unknown>): boolean {
   const grid = value['grid'];
@@ -120,7 +132,8 @@ function isTopologyMeshShape(value: Record<string, unknown>): boolean {
     typeof value['xPhys'] === 'string' &&
     isRecord(grid) &&
     grid['kind'] === 'mesh' &&
-    Number.isInteger(grid['elements'])
+    Number.isInteger(grid['elements']) &&
+    isSolverShape(value['solver'])
   );
 }
 

@@ -145,7 +145,7 @@ export interface TopologySolverInfo {
   readonly version: string;
   readonly device: 'cpu' | 'gpu';
   readonly deterministic: boolean;
-  /** Preconditioner the native mesh job actually used (a failed AMG setup falls back to `jacobi`). */
+  /** Preconditioner of the final solves of the native mesh job: `jacobi` when requested, or after a `TOP_SOLVER_FALLBACK` (a failed AMG setup or solve). */
   readonly kind?: 'multigrid' | 'jacobi';
   /** Native warnings about the linear solver or the optimiser (`TOP_SOLVER_FALLBACK`, `TOP_OC_GRAVITY`). */
   readonly warnings?: readonly { readonly code: string; readonly message: string }[];

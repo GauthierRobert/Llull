@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { meshDomainOf, isMeshRefusal, type MeshDomain } from '@cae/topology/meshDomain';
 import { meshRegionMasks } from '@cae/topology/meshRegions';
+import { execute } from '@core/commands/registry';
 import { meshModel } from './meshSupport';
 
 const model = meshModel({ cells: [6, 1, 1], size: [6, 2, 2] });
@@ -87,5 +88,25 @@ describe('target regions on a mesh study', () => {
       1,
     );
     expect('error' in unknown && unknown.error).toContain('3D solid');
+  });
+
+  it('refuses facesNear on a curved face (a bore), by name, and still takes the flat cap of the same part', () => {
+    const added = execute(model.doc, 'add_cylinder', { radius: 1, height: 4, position: [3, 1, 1] });
+    const cylinderId = added.affected[0] ?? '';
+    const onCylinder: MeshDomain = { ...domain, entityOf: domain.entityOf.map(() => cylinderId) };
+    const ask = (point: [number, number, number]): { error: string } | Uint8Array => {
+      const out = meshRegionMasks(
+        added.document,
+        onCylinder,
+        1,
+        [{ kind: 'target', target: { entityId: cylinderId, facesNear: [point] }, depthVoxels: 1 }],
+        0,
+      );
+      return 'error' in out ? { error: out.error } : out.mask;
+    };
+    const side = ask([4, 1, 1]) as { error: string };
+    expect(side.error).toContain('curved face');
+    expect(side.error).toContain('planar-only');
+    expect((ask([3, 1, 3]) as { error: string }).error ?? '').not.toContain('curved face');
   });
 });

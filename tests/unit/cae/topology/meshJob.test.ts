@@ -6,6 +6,7 @@ import { analysisInputHash, buildTopologyMeshJob, meshSummary, type TopologyMesh
 import { topologyInputHash } from '@cae/topology/hash';
 import { constrainedComponents, pressureForces } from '@cae/topology/meshLoads';
 import { meshDomainOf, isMeshRefusal, medianEdge } from '@cae/topology/meshDomain';
+import { withInertialLoad } from '../inertialInject';
 import { contextOf, meshStudyModel, meshStudyOf } from './meshSupport';
 
 type Model = ReturnType<typeof meshStudyModel>;
@@ -196,6 +197,19 @@ describe('buildTopologyMeshJob', () => {
     const forced = jobOf(meshStudyModel());
     expect(forced.density).toBeUndefined();
     expect(forced.loadCases[0]?.gravity).toBeUndefined();
+  });
+
+  it('reads a linear inertial load as the opposite acceleration and refuses a rotation field', () => {
+    const base = meshStudyModel();
+    const mma = execute(base.doc, 'set_topology_settings', { studyId: base.studyId, optimizer: 'mma' }, contextOf(base.store)).document;
+    const linear = jobOf({ ...base, doc: withInertialLoad(mma, base.analysisId, { vector: [0, 0, 9810] }) });
+    expect(linear.loadCases[0]?.gravity).toEqual([0, 0, -9810]);
+    expect(linear.density).toBeCloseTo(1e-9, 20);
+    const spinning = { ...base, doc: withInertialLoad(mma, base.analysisId, { vector: [0, 0, 0], angularVelocity: [0, 0, 10] }) };
+    const built = buildTopologyMeshJob(spinning.doc, meshStudyOf(spinning.doc, base.analysisId, base.studyId), base.mesh);
+    expect(built.ok).toBe(false);
+    expect(!built.ok && built.code).toBe('TOP_SETUP_INVALID');
+    expect(!built.ok && built.message).toContain('model it as forces');
   });
 
   it('refuses gravity on a material without density', () => {

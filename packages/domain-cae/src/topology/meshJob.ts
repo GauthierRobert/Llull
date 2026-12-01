@@ -122,7 +122,7 @@ function loadCasesOfStudy(
     if (acc.centrifugal.length > 0 || acc.angular.length > 0)
       return refuse(
         'TOP_SETUP_INVALID',
-        `load case '${name}' has a centrifugal or angular-rate inertial load: the mesh optimiser takes a uniform acceleration (gravity or a linear inertial load), not a rotation field; use a voxel study or model it as forces`,
+        `load case '${name}' has a centrifugal or angular-rate inertial load: the mesh optimiser takes a uniform acceleration (gravity or a linear inertial load), not a rotation field; model it as forces (the voxel job refuses inertial loads too)`,
         [ctx.analysisId],
       );
     const acceleration = acc.gravity.some((value) => value !== 0) ? pointAt(acc.gravity, 0) : null;

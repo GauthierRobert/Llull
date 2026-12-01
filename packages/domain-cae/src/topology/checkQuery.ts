@@ -18,6 +18,7 @@ import { studyIdSchema } from './schemas';
 import { trustedTopology } from './trust';
 import { topologyDocument } from './guard';
 import { appendAll } from '@lib/appendAll';
+import { isRecord } from '@lib/isRecord';
 
 const entry = (code: string, severity: Item['severity'], message: string, ids: readonly string[] = []): Item =>
   item(code, severity, message, REMEDIATION[code] ?? 'see the command description', ids);
@@ -53,6 +54,17 @@ function setupItems(doc: CadDocument, study: TopologyStudy, port: FeArtifactPort
       ),
     );
   return items;
+}
+
+/** The `{ code, message }` warnings of a recorded solver report; anything else in the field is ignored (the store shape-checks it, a hand-edited artifact may not be). */
+function solverWarnings(solver: unknown): { readonly code: string; readonly message: string }[] {
+  const warnings = isRecord(solver) ? solver['warnings'] : undefined;
+  if (!Array.isArray(warnings)) return [];
+  return warnings.flatMap((warning: unknown) =>
+    isRecord(warning) && typeof warning['code'] === 'string' && typeof warning['message'] === 'string'
+      ? [{ code: warning['code'], message: warning['message'] }]
+      : [],
+  );
 }
 
 /**
@@ -101,7 +113,7 @@ export const checkTopology = defineCommand({
       );
     const summary = trusted.summary;
     if (summary !== null && trusted.artifact !== null && trusted.field !== null) {
-      for (const warning of trusted.artifact.solver.warnings ?? []) items.push(entry(warning.code, 'warning', warning.message, [studyId]));
+      for (const warning of solverWarnings(trusted.artifact.solver)) items.push(entry(warning.code, 'warning', warning.message, [studyId]));
       if (summary.status === 'max_iterations')
         items.push(
           entry(

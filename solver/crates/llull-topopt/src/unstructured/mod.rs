@@ -244,7 +244,16 @@ impl<'a> MeshDiscretization<'a> {
             .collect();
         let member: Vec<bool> = problem.roles.iter().map(|r| r.in_domain()).collect();
         let weights: Vec<f64> = operator.volumes().iter().zip(&member).map(|(v, &m)| if m { *v } else { 0.0 }).collect();
-        let cap = filter::derived_cap(operator.volumes(), &member, radius);
+        let wanted = filter::derived_cap(operator.volumes(), &member, radius);
+        let members = member.iter().filter(|&&m| m).count();
+        let cap = filter::fitted_cap(wanted, members, filter::FILTER_MEMORY_BUDGET).ok_or_else(|| TopError {
+            code: "TOP_MESH_TOO_LARGE",
+            message: format!(
+                "the filter of {members} elements needs at least {} neighbours each (radius {radius}) and exceeds its {} MiB budget; use a coarser mesh or a smaller radius",
+                filter::MIN_NEIGHBOURS,
+                filter::FILTER_MEMORY_BUDGET >> 20
+            ),
+        })?;
         let filter = MeshFilter::new(&centroids, operator.volumes(), &member, radius, cap);
         let design = problem
             .roles
@@ -282,6 +291,11 @@ impl<'a> MeshDiscretization<'a> {
     pub fn with_preconditioner(mut self, preconditioner: PreconditionerKind) -> Self {
         self.preconditioner = preconditioner;
         self
+    }
+
+    /// Whether a failed AMG setup or solve switched the run to Jacobi.
+    pub fn amg_disabled(&self) -> bool {
+        self.amg_disabled
     }
 
     /// The neighbour cap in force.

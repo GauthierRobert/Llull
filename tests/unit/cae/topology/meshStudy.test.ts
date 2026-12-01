@@ -243,6 +243,23 @@ describe('persistence of the discretization', () => {
     expect(topologyErrors(rawOf(voxel.document))).toEqual([]);
   });
 
+  it('validates settings.solver on load: multigrid / jacobi, mesh studies only', () => {
+    const setSolver =
+      (value: unknown) =>
+      (s: Record<string, unknown>): void =>
+        void ((s['settings'] as Record<string, unknown>)['solver'] = value);
+    expect(mutated(setSolver('jacobi'))).toEqual([]);
+    expect(mutated(setSolver('multigrid'))).toEqual([]);
+    expect(mutated(setSolver('cg'))[0]).toContain('settings.solver must be multigrid or jacobi');
+    expect(mutated(setSolver(3))[0]).toContain('settings.solver must be');
+    const voxel = create(meshModel(), { voxel: 1 });
+    const raw = rawOf(voxel.document);
+    const cases = (raw['analysis'] as { cases: Record<string, { topology: Record<string, Record<string, unknown>> }> }).cases;
+    const only = Object.values(Object.values(cases)[0]?.topology ?? {})[0] as Record<string, unknown>;
+    (only['settings'] as Record<string, unknown>)['solver'] = 'jacobi';
+    expect(topologyErrors(raw)[0]).toContain('mesh-study setting');
+  });
+
   it('enforces exactly one discretization form and a consistent mesh study', () => {
     expect(mutated((s) => void (s['voxel'] = 1))[0]).toContain('either voxel or discretization');
     expect(mutated((s) => void delete s['discretization'])[0]).toContain('voxel must be > 0');
