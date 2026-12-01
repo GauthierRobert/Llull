@@ -81,7 +81,7 @@ function freeBodyDeviation(
       orientation: { value: rotationAngle(body.finalOrientation, counterpart.finalOrientation), timeS: endTime },
     };
   if (track.position.length !== other.position.length || track.orientation.length !== other.orientation.length) return null;
-  if (otherTimes.length !== times.length || otherTimes.some((t, k) => t !== times[k])) return null;
+  if (otherTimes.length !== times.length || otherTimes.some((t, k) => !(Math.abs(t - (times[k] ?? Number.NaN)) <= 1e-9))) return null;
   let position: Extreme = { value: 0, timeS: 0 };
   let orientation: Extreme = { value: 0, timeS: 0 };
   track.position.forEach((p, k) => {
