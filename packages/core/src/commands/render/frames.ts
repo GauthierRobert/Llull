@@ -19,6 +19,8 @@ import type { RenderLight } from './camera';
 import { renderDocument } from './scene';
 import { viewpointView } from './viewSetup';
 import { skyBackdrop } from './skyRaster';
+import { gradientBackdrop } from './presentationLook';
+import type { PresentationRequest } from './presentationRequest';
 
 export const FRAME_BACKGROUND = '#1a1a2e';
 
@@ -46,6 +48,8 @@ export interface FrameExtras {
   readonly memberView?: RenderOptions['memberView'];
   /** Static extent the site ground plane is fitted to in every frame (animation: the motion bounds); absent = each frame's own faces. */
   readonly groundBounds?: { readonly min: Vec3; readonly max: Vec3 };
+  /** Presentation look of the frames (no sun shadows or site sky); `gradient` draws the grey gradient behind them instead of the flat background. */
+  readonly look?: { readonly request: PresentationRequest; readonly gradient: boolean };
 }
 
 /** `light` with the ground plane fitted to `groundBounds` when given. */
@@ -76,14 +80,22 @@ export function renderCameraRgba(
     caption: false,
     background: null,
     pixels: capture,
-    ...(site === null ? {} : { light: lit as RenderLight }),
+    ...(site === null || extras.look !== undefined ? {} : { light: lit as RenderLight }),
+    ...(extras.look === undefined ? {} : { look: extras.look.request }),
     ...(extras.shading === undefined ? {} : { shading: extras.shading }),
     ...(extras.colorOverrides === undefined ? {} : { colorOverrides: extras.colorOverrides }),
     ...(extras.memberView === undefined ? {} : { memberView: extras.memberView }),
   });
   const source: Uint8Array = drawn ?? new Uint8Array(width * height * 4);
   const out = new Uint8Array(width * height * 4);
-  const backdrop = sky === undefined ? null : skyBackdrop(sky, view.camera, width, height);
+  const backdrop =
+    extras.look !== undefined
+      ? extras.look.gradient
+        ? gradientBackdrop(width, height)
+        : null
+      : sky === undefined
+        ? null
+        : skyBackdrop(sky, view.camera, width, height);
   for (let i = 0; i < width * height; i += 1) {
     const alpha = (source[i * 4 + 3] ?? 0) / 255;
     for (let c = 0; c < 3; c += 1)

@@ -6,13 +6,13 @@ import { boundsCenter, boundsRadius } from '../../geometry/bounds';
 import type { PreDepthPolygon, Polygon3D, RenderOptions, RenderViewData } from './types';
 import { type ViewName, cameraForView, cameraBasis, projectPoint } from './camera';
 import { tessellateEntity } from './polygons';
-import { DEFAULT_BACKGROUND, buildSvg } from './svg';
+import { buildSvg } from './svg';
+import { backgroundOf, rasterSettingsOf, sunOf } from './rasterOptions';
 import { appendAnnotationText, dimensionStrokes } from './annotations';
 import { makeProjector } from './camera';
 import { MAX_POLYGONS, applyBudget, type EntityPolygons } from './budget';
 import { cutEntityPolygons, unitPlanes } from './clip';
 import { splitForDepth } from './depthSplit';
-import { withSunPlan } from './sunShadows';
 import { expandInstance } from '../../geometry/instanceExpansion';
 import { eachArrayMemberInstance } from '../../geometry/instanceArrayScene';
 import { orderedEntities } from '../entity/entityOps';
@@ -102,7 +102,7 @@ export function renderDocument(
   const cutIds = cut?.entityIds ? new Set(cut.entityIds) : null;
   const tolerance = Math.max(radius, 1e-6) * 1e-6;
   const worldPerPx = orthoHalf / ((Math.min(width, height) / 2) * 0.9);
-  const backgroundOption = options.background === undefined ? DEFAULT_BACKGROUND : options.background;
+  const backgroundOption = backgroundOf(options);
   const cutEntityIds: string[] = [];
   const items: EntityPolygons[] = [];
   const polygonCap = options.mode !== 'vector' ? Math.max(budget, RASTER_BUDGET) : budget;
@@ -158,9 +158,9 @@ export function renderDocument(
   // Underlays are never capped by MAX_POLYGONS: they are one <image> each, painted first.
   const drawables = orderedEntities(doc).flatMap((e) => drawableEntities(doc, e));
   const underlays = drawables.filter((d): d is ImageEntity => d.kind === 'image');
-  const rasterSettings = raster ? { radius, ...(options.pixels !== undefined ? { pixels: options.pixels } : {}) } : null;
+  const rasterSettings = rasterSettingsOf(options, raster, radius);
   const caption = options.caption !== false;
-  const sun = raster ? withSunPlan(options.light, polygons) : { light: options.light, report: undefined };
+  const sun = sunOf(options, raster, polygons);
   const svg = buildSvg(
     polygons,
     underlays,

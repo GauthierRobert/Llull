@@ -239,6 +239,34 @@ describe('routeOverBudget (stubbed reference result)', { timeout: 120_000 }, () 
     expect(requests).toEqual([]);
   });
 
+  it("look 'presentation' is never routed to the desktop viewport: native raster carries it, a viewport picture carries no look", () => {
+    const { port, requests } = viewport('ok');
+    const withLook = (): CommandResult => {
+      const base = stub(500_000);
+      return { ...base, data: { ...(base.data as object), look: 'presentation', lookVersion: 'presentation/1' } };
+    };
+    const ctx = { ...defaultContext(), viewportCapture: port, raster: raster().port };
+    const drawn = (): CommandResult => {
+      const full = withLook();
+      return { ...full, data: { ...(full.data as object), simplifiedEntityIds: [] } };
+    };
+    const routed = routeOverBudget(small, { look: 'presentation' }, ctx, withLook(), drawn);
+    expect(requests).toEqual([]);
+    expect(routed.summary).toContain('desktop viewport was not asked');
+    expect((routed.data as Data)['routedTo']).toBe('raster');
+    expect((routed.data as Data)['look']).toBe('presentation');
+    const warned = routeOverBudget(small, { look: 'presentation' }, { ...defaultContext(), viewportCapture: port }, withLook(), () =>
+      withLook(),
+    );
+    expect(requests).toEqual([]);
+    expect((warned.data as Data)['routedTo']).toBeUndefined();
+    expect(warned.summary).toContain('RENDER_BUDGET_EXCEEDED');
+    const picture = routeOverBudget(small, {}, { ...defaultContext(), viewportCapture: port }, withLook(), () => withLook());
+    expect((picture.data as Data)['routedTo']).toBe('viewport');
+    expect('look' in (picture.data as Data)).toBe(false);
+    expect('lookVersion' in (picture.data as Data)).toBe(false);
+  });
+
   it('the reference render is memoized for the pending run and the re-run of a resolve', () => {
     const memo = createResolveMemo();
     const ctx = { ...defaultContext(), resolveMemo: memo };

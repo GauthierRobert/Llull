@@ -1,7 +1,8 @@
 /**
  * PERF1 gate, native render: `render_view renderer='native'` at 1280 × 720 of a 36-part scene (boxes, cylinders, spheres; 2× supersampling)
  * through the persistent `llull-compute raster-serve` (budgets.ts `render.*`): the first frame of a host (process start included) and a
- * warm frame. The per-frame job runner (the path before PERF1 §5 row 10) and the reference TypeScript raster are measured, not gated.
+ * warm frame; and the presentation look (VIZ1-a, `look: 'presentation'`, CPU twin) of the same scene, gated in ms (its ratio to the engineering
+ * CPU twin is reported: 2.1 x measured, over the 1.5 x target of VIZ1 §2.6). The per-frame job runner (the path before PERF1 §5 row 10) and the reference TypeScript rasters are measured, not gated.
  * Skipped without llull-compute.
  */
 import { afterAll, describe, expect, it } from 'vitest';
@@ -68,5 +69,34 @@ describe.skipIf(requireTool('native:llull-compute', BINARY !== null))('native re
     lines.push(`measured: per-frame job runner ${(await medianMs(() => render(job))).toFixed(0)} ms (the path before PERF1 §5 row 10)`);
     const reference = await medianMs(() => execute(doc, 'render_view', { width: 1280, height: 720 }));
     lines.push(`measured: reference TypeScript raster ${reference.toFixed(0)} ms`);
+  });
+});
+
+/** The same port, always asking for the CPU twin (the presentation look is drawn there; the engineering twin is the fair comparison). */
+const cpuOnly = (port: RasterPort): RasterPort => ({ render: (scene, _engine, options) => port.render(scene, 'cpu', options) });
+
+/** VIZ1 §2.6: the presentation look on the CPU twin, 2x supersampled; the ratio to the engineering CPU twin is reported (target 1.5 x, not met on this scene). */
+describe.skipIf(requireTool('native:llull-compute', BINARY !== null))('native presentation look budget (VIZ1-a, PERF1)', () => {
+  const doc = scene();
+  const render = (raster: RasterPort, look: Record<string, unknown>): void => {
+    const result = execute(doc, 'render_view', { ...VIEW, ...look }, { ...defaultContext(), raster });
+    expect(result.error, result.summary).toBeUndefined();
+  };
+
+  it('render.view.presentation1280_warm: a presentation frame on the running raster process (CPU twin)', async () => {
+    const persistent = createPersistentRasterPort(BINARY ?? '');
+    const port = cpuOnly(persistent);
+    try {
+      render(port, {});
+      render(port, { look: 'presentation' });
+      const engineering = await medianMs(() => render(port, {}), 9);
+      const presentation = await medianMs(() => render(port, { look: 'presentation' }), 9);
+      expectWithinBudget('render.view.presentation1280_warm', presentation);
+      lines.push(
+        `measured: engineering CPU twin ${engineering.toFixed(0)} ms, presentation ${presentation.toFixed(0)} ms (${(presentation / engineering).toFixed(2)} x)`,
+      );
+    } finally {
+      persistent.close();
+    }
   });
 });

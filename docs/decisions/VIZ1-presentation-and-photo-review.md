@@ -1,6 +1,6 @@
 # VIZ1 — presentation look on the deterministic raster, and review against a reference photo
 
-Status: specification · written 2026-11-30 · origin: teardown comparison 2026-11-02 (PHY-22 OQ-MOV-05) · board task **VIZ1**
+Status: (b) built 2026-12-01 (VIZ1-a, see 2.6), (c) specification · written 2026-11-30 · origin: teardown comparison 2026-11-02 (PHY-22 OQ-MOV-05) · board task **VIZ1**
 
 ## 1. Scope
 
@@ -63,6 +63,87 @@ has GTAO + outlines).
 Golden digests of three scenes (bracket, plant skid, 2D-plus-3D sheet) in presentation look; TS vs native twin byte equality (cargo +
 server native test); AO unit tests (flat plane → no occlusion; a concave corner → occlusion in [0.2, 0.6]; depth jump → no bleed across the
 silhouette); accent applied only to the named ids; `look` default leaves every existing digest unchanged (contract test).
+
+### 2.6 As built (VIZ1-a, 2026-12-01)
+
+Built on `lane/viz1a`. Files: `commands/render/{presentationLook,presentationScene,presentationPixels,lookParams,rasterBuffers,blinnPhong}.ts`
+(prepare stage, scene scalars, per-pixel stage, shared params, shared z-buffer / outline rule, shared Blinn-Phong), `model/raster.ts`
+(`RasterScene.look?: RasterLook`), native twin `solver/crates/llull-raster/src/scene_presentation.rs` (+ `Look` in `scene.rs`, `edge_kinds` in
+`scene_cpu.rs`). Tests: `tests/unit/render/presentationLook.test.ts`, `tests/golden/presentationLook.test.ts`,
+`tests/unit/native/presentationRasterReference.test.ts` (writes `llull-raster/tests/fixtures/scene_presentation.json`),
+`solver/crates/llull-raster/tests/scene_presentation.rs`, `server/tests/visNativeParity.test.ts` (real binary, job runner and persistent process).
+
+**Contract.** `look`, `accentEntityIds`, `accentColor`, `contactShadow` are shared params (`lookParams.ts`) of `render_view`, `render_walkthrough`
+and `render_motion`. Default (`look` omitted or `"engineering"`) is byte-identical to before: the engineering digests of the three golden scenes
+(bracket `b0e5ce59…`, plant skid `a86557d3…`, 2D + 3D sheet `dc630f20…`) were computed on the parent commit `3b3e4ba3e` in a separate worktree and
+equal the digests of this code; the existing `sceneRasterReference` hashes, the golden corpus and the render suites pass unchanged. The scene
+`job.json` gains an optional `look` object (`version: 1`); a job without it runs as before, and `raster-serve` carries it in its JSON header
+(shadow footprints travel as extra `loops` / `points` records that no fill references, so no new buffer and no protocol change).
+
+**Departures from 2.1-2.4 (what the code does instead, and why).**
+
+- Unknown `accentEntityIds` are ignored and named in the summary (the review `highlightEntityIds` behaviour), not refused; a bad `accentColor`
+  or `look` value is refused by the schema (`invalid params`); `look: "presentation"` with `mode: "vector"` is refused (`VIS_RENDER_INVALID`).
+  Accent parameters with the engineering look are ignored and named.
+- `data.look: 'presentation'` and `data.lookVersion: 'presentation/1'` (`PRESENTATION_LOOK_VERSION`) instead of `data.renderer.look` (`renderer`
+  is a string, `"reference"` / `"native"`). The digest differs from the engineering one by the PNG, and the SVG root carries `data-look="presentation"`.
+- Presentation turns the caption, ground grid and axis triad off unless `showGrid` / `showAxes` is passed (a figure look). A given `background`
+  replaces the gradient (`#f4f5f7` to `#c5cad3`). The gradient is an SVG `linearGradient` in `render_view`; `render_walkthrough` frames are
+  composited over the same gradient when no `background` is given; `render_motion` frames stay transparent over the sheet.
+- Palette: Rec. 709 luminance, chroma cut to 15 %, the value (largest channel) scaled into [0.55, 0.85]; the explicit-appearance exception is an
+  entity with `appearance` or a material with `appearance`. 2D strokes keep their colour. Cut caps keep the lighten-and-hatch rule of the engineering look.
+- AO is horizon based on the tangent plane of the pixel's own face (central depth slope of the same face, so a tilted plane gives exactly 0
+  and a face is never occluded by its own slope), 8 fixed directions x 4 radii (`0.15, 0.35, 0.65, 1` of the radius), per direction the largest
+  `lifted / range * (1 - (range / R)^2)` (quadratic falloff), summed over the directions and scaled by `AO_GAIN = 0.25` (a wall can occlude half of
+  the directions at most; capped at 1), then the 5 x 5 depth-aware blur (weight 0 across `scene.depthJump`). Neighbours that are empty or sketch
+  strokes never occlude. The slope of a pixel's tangent plane is taken over neighbours of the same surface: the same face, or the same owner with the
+  same normal (components within 1e-9), so a plane split into 1-px face strips has no self-occlusion. `ao = 1 - 0.6 * occlusion`. Measured: a right-angle concave corner reads 0.30 at its foot (spec band 0.2-0.6), a tilted plane
+  0, no bleed across a depth jump (tests). The radius is 2.5 % of the shorter side of the supersampled buffer.
+- Outlines: 2 px / 3 px windows in supersampled pixels (`#2b2b2b`), over faces, over background and over the AO; sketch strokes are never outlined.
+- Contact shadow: the footprint ellipse (24-gon, 1.25 x the half extents of each part's footprint, at most 256 parts) on the plane of the lowest drawn
+  point, opacity 0.25, box-blurred by half the AO radius, drawn only where no face is (the raster has no ground plane, faces are always over it).
+- The GPU path stays engineering-only: `llull-compute` answers a `gpu` request for a presentation scene with the CPU twin and the reason
+  `CpuFallback` ("the presentation look is drawn by the native CPU twin"); `render_view renderer: "native"` asks for `cpu` directly and says so.
+- Above `SUPERSAMPLE_MAX_PIXELS` (1,200,000 output pixels, so 1600 x 1000 is already past it) the render is not supersampled: AO and outlines run on
+  the output buffer (widths 2 / 3 px of it) and the summary says so.
+- Not built: the "Save image" Look selector. `src/ui` has no Save-image dialog yet (nothing to extend); the command parameter is all the UI needs.
+
+**Bit-identity.** AO and outlines use only IEEE basic operations and `sqrt`, a fixed loop order, `floor(x + 0.5)` sample offsets and the
+same table of constants on both sides. Evidence: `scene_presentation.rs` hashes the CPU twin's RGBA of six scenes (iso with accent and shadow,
+front without shadow, perspective, cutaway, unsupersampled 1100 x 1100, and a hand-built scene whose shadow loops are partly and fully off-screen, empty, or have horizontal edges) against the TypeScript hashes written by `presentationRasterReference.test.ts`
+(all equal on the first run and after each tuning change); `visNativeParity.test.ts` repeats it through the real `llull-compute` job runner and
+`raster-serve` (RGBA byte equal, PNG equal in the end-to-end `render_view`).
+
+**Budget (PERF1 row `render.view.presentation1280_warm`, `server/tests/perf/budgets.ts`).** Target: the presentation stage costs at most 1.5 x the
+engineering stage on a populated, supersampled scene (CPU twin). `llull-compute raster-serve`, CPU twin, 4 cores shared with other lanes (noisy:
+medians of 9, the minimum in brackets), scene in the request, RGBA reply, ms. Supersampled means width x height <= `SUPERSAMPLE_MAX_PIXELS`
+(1,200,000): the 800 x 600 rows are supersampled 2 x; the 1600 x 1000 and 2000 x 2000 rows are **not** (AO and outlines run on the output buffer).
+
+| Scene (view)            | Size        | Supersampled | Engineering | Presentation | Ratio   |
+| ----------------------- | ----------- | ------------ | ----------- | ------------ | ------- |
+| bracket (3 solids), iso | 800 x 600   | yes          | 50 (30)     | 139 (110)    | 2.8     |
+| bracket, iso            | 1600 x 1000 | no           | 45 (36)     | 139 (118)    | 3.1     |
+| plant skid (2 vessels)  | 800 x 600   | yes          | 105 (69)    | 135 (116)    | 1.3     |
+| plant skid              | 1600 x 1000 | no           | 105 (83)    | 144 (125)    | 1.4     |
+| plant skid              | 2000 x 2000 | no           | 197 (141)   | 358 (314)    | 1.8     |
+| 36 parts (PERF1 gate)   | 1280 x 720  | yes          | 77-129      | 156-276      | 2.0-2.1 |
+
+The row gates the last scene in ms (300 ms, provisional) and reports its ratio. The 1.5 x target holds for the plant skid (1.3 supersampled, 1.4 not
+supersampled) and is **missed** on the sparse scenes: the bracket (2.8-3.1 x) and the 36-part gate scene (2.0-2.1 x). The cost the presentation stage
+adds depends on the scene: +39 ms on the skid and +94 ms on the bracket at 1600 x 1000 (it is not a fixed 95 ms; the engineering stage of a sparse scene
+is cheap, so the same extra work is a large ratio). No scene was found that meets the target in the PERF1 gate; the ms row bounds the cost, the ratio
+miss is a departure (below). Follow-up: evaluate AO on a 2 x coarser grid.
+
+**The TypeScript reference is the default `render_view` path** (no `renderer`, or no native raster in the host) and draws the presentation look about
+9 x slower than the engineering reference (2.3 s vs 0.25 s at 800 x 600). The budget above is the native CPU twin only.
+
+**Departures from the spec as written.**
+
+- The 1.5 x budget is missed on sparse scenes (bracket 2.8-3.1 x, 36-part gate scene 2.0-2.1 x) on the native CPU twin.
+- The default (TypeScript reference) path costs about 9 x the engineering reference; it is not budgeted, only the native twin is.
+- Unknown accent ids are ignored and named (not refused); `data.renderer.look` is replaced by `data.look` / `data.lookVersion`; the presentation look turns
+  the caption, grid and axes off unless asked for; the GPU path stays engineering-only (CPU twin with a reason).
+- The Save-image Look selector is not built (no Save-image dialog in `src/ui`).
 
 ## 3. (c) `compare_to_photo` — review a render against a reference photo
 

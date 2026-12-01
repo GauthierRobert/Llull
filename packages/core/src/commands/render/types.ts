@@ -4,6 +4,7 @@ import type { Camera, RenderLight, ViewName } from './camera';
 import type { OverlayKind, OverlayStats } from '../../model/renderOverlay';
 import type { RasterScene } from '../../model/raster';
 import type { SunShadowReport } from './shadowTypes';
+import type { PresentationRequest } from './presentationRequest';
 
 /** The `data` payload of render_view. */
 export interface RenderViewData {
@@ -64,6 +65,9 @@ export interface RenderViewData {
   colourProfileId?: string;
   sectionBoxId?: string;
   shading?: 'flat' | 'review';
+  /** Look of the raster picture: absent = engineering; `lookVersion` names the presentation pixels (VIZ1-a). */
+  look?: 'presentation';
+  lookVersion?: string;
   /** Why the view frustum was not applied to visibleEntityIds (degenerate camera); absent when it was applied or not applicable. */
   frustumSkipped?: string;
 }
@@ -106,6 +110,8 @@ export interface RenderOptions {
   view?: { readonly camera: Camera; readonly orthoHalf: number };
   /** Key light replacing the default one (the site-context sun); absent = the default light. */
   light?: RenderLight;
+  /** Presentation look of the raster (VIZ1-a): neutral parts, studio light, ambient occlusion, dark outlines; absent = the engineering look. */
+  look?: PresentationRequest;
   /** Replaces the reference per-pixel stage of raster mode (a host's native raster, `ctx.raster`). */
   pixels?: PixelStage;
   /** Entity id -> material class surface (metalness, roughness): the entity's faces get the Blinn-Phong highlight in raster mode. */
