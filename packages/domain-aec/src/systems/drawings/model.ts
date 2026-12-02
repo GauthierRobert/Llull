@@ -38,6 +38,8 @@ export interface Graphic {
   /** Pipes of DN at or above this are drawn as outline (double line), smaller ones single line. */
   readonly doubleLineFromDn?: number | undefined;
   readonly hidden?: boolean | undefined;
+  /** Draw the parts of the object that lie behind another drawn object dashed (default: removed). */
+  readonly showHidden?: boolean | undefined;
   readonly centreLine?: boolean | undefined;
   readonly colour?: Colour | undefined;
 }

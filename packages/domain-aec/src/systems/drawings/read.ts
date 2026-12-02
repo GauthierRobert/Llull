@@ -17,6 +17,7 @@ import { isInlineTemplate, templateFields, type Properties } from './fields';
 import type { Member } from './member';
 import { drawingObjects, type DrawingObject } from './objects';
 import { reportTables, type ReportTable } from './reports';
+import { entitiesInView } from './outlines';
 import { projectionOf, rectOf, type Projection, type Rect } from './project';
 import { footprintHitsPolygon, viewParts, viewRect } from './views';
 import {
@@ -82,6 +83,23 @@ export interface DrawingRead {
 export interface Missing {
   readonly missing: string;
   readonly code: 'DRW_SOURCE_MISSING' | 'DRW_STYLE_UNKNOWN';
+}
+
+const entityDigests = new WeakMap<object, string>();
+
+/** Digest of what shapes the drawn outlines of an object: the stored records of its entities (shape parameters, position, recipe), cached per entity record (an unchanged entity keeps its identity across commands). */
+function shapeDigest(doc: CadDocument, entityIds: readonly string[]): string {
+  const parts = entityIds.map((id) => {
+    const entity = own(doc.entities, id);
+    if (entity === undefined) return id;
+    if (entity.kind === 'instance') return sha256Hex(canonicalJson([entity, own(doc.components, entity.componentId) ?? null]));
+    const known = entityDigests.get(entity);
+    if (known !== undefined) return known;
+    const made = sha256Hex(canonicalJson(entity));
+    entityDigests.set(entity, made);
+    return made;
+  });
+  return sha256Hex(parts.join('|'));
 }
 
 const round3 = (value: number): number => Math.round(value * 1000) / 1000 + 0;
@@ -237,6 +255,7 @@ export function collectDrawing(doc: CadDocument, record: DrawingRecord, catalog:
       const data = {
         id: member.object.id,
         kind: member.object.kind,
+        shape: shapeDigest(doc, entitiesInView(doc, member.object.entityIds, view.spec, window)),
         parts: parts.map((part) => projected(view.projection, part)),
         properties: Object.fromEntries(Object.entries(member.properties).filter(([key]) => used.has(key))),
       };

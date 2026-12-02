@@ -21,7 +21,8 @@ function agree(doc: CadDocument): void {
   for (const record of Object.values(doc.systems?.drawings?.drawings ?? {})) {
     const exported = data<Exported>(doc, 'export_volume_drawing', { drawingId: record.id });
     expect(!out.has(record.name), `${record.name}: refresh`).toBe(exported.upToDate);
-    expect(exported.matchesRecord, `${record.name}: matchesRecord`).toBe(exported.upToDate);
+    // never a false "up to date": a sheet that is current draws the stored bytes (a depth-only move may flag a sheet whose picture is identical)
+    if (exported.upToDate) expect(exported.matchesRecord, `${record.name}: matchesRecord`).toBe(true);
   }
 }
 
@@ -75,6 +76,78 @@ describe('refresh, export and update agree after every kind of change', () => {
     const updated = apply(renamed, 'update_drawings', {});
     agree(updated);
     expect(data<Refresh>(updated, 'refresh_drawings', {}).outOfDate).toEqual([]);
+  });
+});
+
+/** A shape change that keeps every box: a boss inside the envelope of P-101 (a new entity of the same element). */
+function withBoss(doc: CadDocument): CadDocument {
+  const body = doc.entities['equipment-1:body'] as CadDocument['entities'][string];
+  const element = doc.building?.elements['equipment-1'] as NonNullable<CadDocument['building']>['elements'][string];
+  return {
+    ...doc,
+    entities: {
+      ...doc.entities,
+      'equipment-1:boss': { ...body, id: 'equipment-1:boss', position: [100, 50, 300], size: [200, 150, 100] } as never,
+    },
+    building: {
+      ...doc.building!,
+      elements: { ...doc.building!.elements, 'equipment-1': { ...element, entityIds: [...element.entityIds, 'equipment-1:boss'] } },
+    },
+  } as CadDocument;
+}
+
+describe('a shape change that keeps the boxes is seen', () => {
+  const made = (): { doc: CadDocument; id: string } => {
+    const result = create(styled(), { volume: 'AREA-A', viewStyle: 'equip', views: ['plan'] });
+    return { doc: result.doc, id: result.rows[0]?.id as string };
+  };
+
+  it('marks the drawing out of date, and the export differs from the record', () => {
+    const { doc, id } = made();
+    const changed = withBoss(doc);
+    expect(data<Refresh>(changed, 'refresh_drawings', {}).outOfDate.map((row) => row.name)).toEqual(['AREA-A plan']);
+    expect(data<Exported>(changed, 'export_volume_drawing', { drawingId: id })).toMatchObject({ upToDate: false, matchesRecord: false });
+    agree(changed);
+    expect(drawingOf(apply(changed, 'update_drawings', {}), id).clouds).toHaveLength(1);
+  });
+
+  it('leaves a drawing that does not show the object alone', () => {
+    const { doc } = made();
+    const other = create(doc, { volume: 'AREA-B', viewStyle: 'equip' }).doc;
+    expect(data<Refresh>(withBoss(other), 'refresh_drawings', {}).outOfDate.map((row) => row.name)).toEqual(['AREA-A plan']);
+  });
+});
+
+describe('inter-object hidden lines', () => {
+  /** A tall block in front of (south of) a pump, seen from the south: the pump lies behind it. */
+  const hiding = (extra: Record<string, unknown>): { svg: string; dxf: string } => {
+    let doc = apply(scene(), 'add_equipment', { name: 'Wall', mark: 'W-1', location: [0, -800], size: [3000, 200, 3000], weight: 1 });
+    doc = apply(doc, 'define_view_style', { id: 'h', rules: [{ filter: { kinds: ['equipment'] }, graphic: { outline: true, ...extra } }] });
+    const made = create(doc, { volume: 'AREA-A', viewStyle: 'h', views: [{ view: 'elevation', direction: 'south' }] });
+    const out = data<{ files: Array<{ content: string }> }>(made.doc, 'export_volume_drawing', {
+      drawingId: made.rows[0]?.id,
+      formats: ['svg', 'dxf'],
+    });
+    return { svg: out.files[0]?.content as string, dxf: out.files[1]?.content as string };
+  };
+
+  it('removes the parts of an object behind another by default and draws them dashed with showHidden', () => {
+    const removed = hiding({});
+    const dashed = hiding({ showHidden: true });
+    expect(removed.dxf).not.toContain('DRW-EQUIPMENT-HIDDEN');
+    expect(dashed.dxf).toContain('DRW-EQUIPMENT-HIDDEN');
+    expect(dashed.svg).toContain('class="hidden"');
+    expect(removed.svg).not.toContain('class="hidden"');
+    expect(dashed.svg).toBe(hiding({ showHidden: true }).svg);
+  });
+
+  it('moving the occluder makes the sheet out of date even though the occluded object did not change', () => {
+    let doc = apply(scene(), 'add_equipment', { name: 'Wall', mark: 'W-1', location: [0, -800], size: [3000, 200, 3000], weight: 1 });
+    doc = apply(doc, 'define_view_style', { id: 'h', rules: [{ filter: { kinds: ['equipment'] }, graphic: { outline: true } }] });
+    const made = create(doc, { volume: 'AREA-A', viewStyle: 'h', views: [{ view: 'elevation', direction: 'south' }] }).doc;
+    const moved = apply(made, 'move_building_element', { elementIds: ['equipment-4'], delta: [5000, 0] });
+    expect(data<Refresh>(moved, 'refresh_drawings', {}).outOfDate).toHaveLength(1);
+    agree(moved);
   });
 });
 

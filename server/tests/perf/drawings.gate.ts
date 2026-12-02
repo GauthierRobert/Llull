@@ -1,6 +1,7 @@
 /** PERF1 gate, gap 12 S3P-M7: `refresh_drawings` on 200 drawings, content hash only (S3P TECHNICAL_SPEC §9; budgets.ts `plant.drawings.refresh200`). */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { execute } from '@core/commands/registry';
+import { deserializeDocument, serializeDocument } from '@core/commands/persistence/serialization';
 import type { CadDocument } from '@core/model/types';
 import { apply } from '../../../tests/helpers/commandAssertions';
 import { styled } from '../../../tests/unit/systems/drawings/fixtures';
@@ -24,9 +25,13 @@ beforeAll(() => {
 }, 300_000);
 
 describe('drawings performance budgets (PERF1)', () => {
-  it('plant.drawings.refresh200: refresh_drawings of 200 drawings', async () => {
-    const result = execute(doc, 'refresh_drawings', {});
+  it('plant.drawings.refresh200: refresh_drawings of 200 drawings, cold (document just loaded: no cached tessellation or digests) and warm', async () => {
+    const loaded = deserializeDocument(serializeDocument(doc));
+    const started = performance.now();
+    const result = execute(loaded, 'refresh_drawings', {});
+    const cold = performance.now() - started;
     expect(result.data).toMatchObject({ checked: 200, outOfDate: [] });
-    expectWithinBudget('plant.drawings.refresh200', await medianMs(() => execute(doc, 'refresh_drawings', {}), 3));
+    expectWithinBudget('plant.drawings.refresh200', cold);
+    expectWithinBudget('plant.drawings.refresh200', await medianMs(() => execute(loaded, 'refresh_drawings', {}), 3));
   });
 });

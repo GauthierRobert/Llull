@@ -30,6 +30,7 @@ const ruleSchema = z.object({
     single: z.boolean().optional(),
     doubleLineFromDn: finite.positive().optional(),
     hidden: z.boolean().optional(),
+    showHidden: z.boolean().optional(),
     centreLine: z.boolean().optional(),
     colour: z.enum(COLOURS).optional(),
   }),

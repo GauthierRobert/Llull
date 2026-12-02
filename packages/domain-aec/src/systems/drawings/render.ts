@@ -13,7 +13,9 @@ import { dimensionPrimitives, gridPrimitives, memberTexts, paperPoint, type Draw
 import type { Graphic, ViewSpec } from './model';
 import type { DrawPrimitive, Stroke } from './primitives';
 import { cutPart, fitScale, rectOf, type Rect } from './project';
-import { outlineSegments } from './outlines';
+import type { Triangle } from '@core/geometry/triangles';
+import { buildOccluders, splitEdge, type Occluders } from './occlusion';
+import { outlineEdges, viewTriangles } from './outlines';
 import type { DrawingRead, ViewRead } from './read';
 import type { Member } from './member';
 import { areaOf, cloudPrimitive, frameAndTitle, keyPlanPrimitives, label, line, rect, tablePrimitives, type Area } from './sheet';
@@ -85,20 +87,42 @@ function centreline(
   return [line(layer, stroke, [a[0] - dir[0] * extend, a[1] - dir[1] * extend], [b[0] + dir[0] * extend, b[1] + dir[1] * extend], shade)];
 }
 
-function bodyPrimitives(doc: CadDocument, read: DrawingRead, frame: ViewFrame, member: Member, parts: readonly Extent[]): DrawPrimitive[] {
+/** What a view knows about the bodies in it: each shown member's triangles and the occluder index over all of them. */
+interface Tracing {
+  readonly triangles: ReadonlyMap<string, readonly Triangle[]>;
+  readonly occluders: Occluders;
+}
+
+function tracingOf(doc: CadDocument, read: DrawingRead, view: ViewRead): Tracing {
+  const triangles = new Map<string, readonly Triangle[]>();
+  for (const { member } of view.seen)
+    if (member.object.entityIds.length > 0)
+      triangles.set(member.object.id, viewTriangles(doc, member.object.entityIds, view.spec, read.window));
+  const owners = [...triangles.entries()].map(([owner, list]) => ({ owner, triangles: list }));
+  return { triangles, occluders: buildOccluders(owners, view.projection, view.rect) };
+}
+
+function bodyPrimitives(frame: ViewFrame, member: Member, parts: readonly Extent[], tracing: Tracing): DrawPrimitive[] {
   const graphic = member.rules[0]?.graphic ?? {};
   const stroke = strokeOf(graphic);
   const layer = layerOf(member.object.kind, graphic);
   const colour = graphic.colour ?? 'black';
   const single = isSingle(member, graphic);
   const out: DrawPrimitive[] = [];
-  const traced =
-    !single && member.object.entityIds.length > 0 ? outlineSegments(doc, member.object.entityIds, frame.spec, read.window, frame.rect) : [];
-  for (const [from, to] of traced)
-    out.push(line(layer, stroke, paperPoint(frame, from[0], from[1]), paperPoint(frame, to[0], to[1]), colour));
+  const own = tracing.triangles.get(member.object.id);
+  const edges = !single && own !== undefined ? outlineEdges(own, frame.projection, frame.rect) : [];
+  const dashedLayer = `DRW-${member.object.kind.toUpperCase()}-HIDDEN`;
+  for (const edge of edges) {
+    const { visible, hidden } = splitEdge(edge, member.object.id, tracing.occluders);
+    for (const [from, to] of visible)
+      out.push(line(layer, stroke, paperPoint(frame, from[0], from[1]), paperPoint(frame, to[0], to[1]), colour));
+    if (graphic.showHidden === true)
+      for (const [from, to] of hidden)
+        out.push(line(dashedLayer, 'hidden', paperPoint(frame, from[0], from[1]), paperPoint(frame, to[0], to[1]), colour));
+  }
   for (const part of parts) {
     if (single) appendAll(out, centreline(frame, part, layer, stroke, colour, 0));
-    else if (traced.length === 0) {
+    else if (own === undefined || own.length === 0) {
       const r = rectOf(frame.projection, part);
       const [a, b] = [paperPoint(frame, r.u0, r.v0), paperPoint(frame, r.u1, r.v1)];
       out.push({ t: 'poly', layer, stroke, colour, closed: true, points: [a, [b[0], a[1]], b, [a[0], b[1]]] });
@@ -208,7 +232,8 @@ export function renderDrawing(doc: CadDocument, read: DrawingRead): Rendered {
     const seen = view.seen;
     primitives.push(rect('DRW-VIEW', 'thin', origin[0], origin[1], origin[0] + paperW, origin[1] + paperH));
     appendAll(primitives, gridPrimitives(read, frame));
-    for (const { member, parts } of seen) appendAll(primitives, bodyPrimitives(doc, read, frame, member, parts));
+    const tracing = tracingOf(doc, read, view);
+    for (const { member, parts } of seen) appendAll(primitives, bodyPrimitives(frame, member, parts, tracing));
     const texts = memberTexts(read, frame, seen);
     const dimensions = dimensionPrimitives(read, frame, seen);
     appendAll(primitives, [...cloudsIn(read, frame), ...texts.primitives, ...dimensions.primitives]);

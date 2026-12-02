@@ -45,6 +45,12 @@ export const graphicSchema = z
       .describe('Pipes of DN at or above this are drawn as outline (double line), smaller ones single line.')
       .optional(),
     hidden: z.boolean().describe('Dashed hidden-line style.').optional(),
+    showHidden: z
+      .boolean()
+      .describe(
+        'Draw the parts of the object hidden behind another drawn object dashed (layer DRW-<KIND>-HIDDEN); default they are removed.',
+      )
+      .optional(),
     centreLine: z.boolean().describe('Add a chain-dotted centre line along each body.').optional(),
     colour: z.enum(COLOURS).describe('Line colour (default black).').optional(),
   })
