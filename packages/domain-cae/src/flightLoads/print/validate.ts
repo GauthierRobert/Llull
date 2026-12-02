@@ -34,33 +34,48 @@ function couponErrors(id: string, coupon: unknown): string[] {
       : [`${where}.skinFraction must be a number in [0, 1)`]),
     ...(isPositiveNumber(coupon['modulusMpa']) ? [] : [`${where}.modulusMpa must be a number > 0`]),
     ...(coupon['utsMpa'] === undefined || isPositiveNumber(coupon['utsMpa']) ? [] : [`${where}.utsMpa must be a number > 0`]),
-    ...pairedErrors(coupon['shear'], 'plane', 'modulusMpa', where, (v) => isPositiveNumber(v), 'a number > 0'),
-    ...pairedErrors(coupon['poisson'], 'pair', 'value', where, (v) => typeof v === 'number' && v > -1 && v < 1, 'a number in (-1, 1)'),
+    ...shearErrors(coupon['shear'], where),
+    ...poissonErrors(coupon['poisson'], coupon['direction'], where),
     ...sourceErrors(coupon['source'], where),
   ];
 }
 
-/** Errors of an optional `{ <pairKey>: xy | xz, <valueKey>: number }` member of a coupon (`shear` or `poisson`). */
-function pairedErrors(
-  member: unknown,
-  pairKey: string,
-  valueKey: string,
-  where: string,
-  valid: (value: unknown) => boolean,
-  expected: string,
-): string[] {
+function shearErrors(member: unknown, where: string): string[] {
   if (member === undefined) return [];
-  const at = `${where}.${pairKey === 'plane' ? 'shear' : 'poisson'}`;
+  if (!isRecord(member)) return [`${where}.shear: must be a record`];
+  return isPositiveNumber(member['modulusMpa']) ? [] : [`${where}.shear.modulusMpa must be a number > 0`];
+}
+
+/** A Poisson ratio is valid on a coupon pulled in the build plane only (a pull along z measures nu31, not nu13). */
+function poissonErrors(member: unknown, direction: unknown, where: string): string[] {
+  if (member === undefined) return [];
+  const at = `${where}.poisson`;
   if (!isRecord(member)) return [`${at}: must be a record`];
   return [
-    ...(member[pairKey] === 'xy' || member[pairKey] === 'xz' ? [] : [`${at}.${pairKey} must be xy or xz`]),
-    ...(valid(member[valueKey]) ? [] : [`${at}.${valueKey} must be ${expected}`]),
+    ...(member['pair'] === 'xy' || member['pair'] === 'xz' ? [] : [`${at}.pair must be xy or xz`]),
+    ...(typeof member['value'] === 'number' && member['value'] > -1 && member['value'] < 1
+      ? []
+      : [`${at}.value must be a number in (-1, 1)`]),
+    ...(direction === 'xy' ? [] : [`${at}: a Poisson ratio needs a coupon pulled in the build plane (direction xy)`]),
   ];
 }
 
 const textList = (value: unknown): boolean => Array.isArray(value) && value.every((item) => text(item));
 
-const MEASURED_KEYS = ['shearXy', 'shearXz', 'poissonXy', 'poissonXz'];
+/** Errors of `exponent.couponIds`: a list of ids of recorded coupons, each once. */
+function couponIdsErrors(ids: unknown, at: string, coupons: unknown): string[] {
+  if (ids === undefined) return [];
+  if (!textList(ids)) return [`${at}.exponent.couponIds must be a list of coupon ids`];
+  const list = ids as string[];
+  return [
+    ...(new Set(list).size === list.length ? [] : [`${at}.exponent.couponIds lists an id twice`]),
+    ...list
+      .filter((id) => !(isRecord(coupons) && Object.hasOwn(coupons, id)))
+      .map((id) => `${at}.exponent.couponIds names '${id}', which is not a recorded coupon`),
+  ];
+}
+
+const MEASURED_KEYS = ['shearXz', 'poissonXy', 'poissonXz'];
 
 /** Errors of `print.measured`: known keys only, each a recorded coupon id (`coupons` = the coupon bag, when it is a record). */
 function measuredErrors(measured: unknown, at: string, coupons: unknown): string[] {
@@ -102,8 +117,7 @@ function printErrorsOf(entityId: string, print: unknown, where: string, coupons:
   if (!isRecord(exponent) || !isPositiveNumber(exponent['value']) || (exponent['basis'] !== 'given' && exponent['basis'] !== 'fit'))
     errors.push(`${at}.exponent needs value > 0 and basis given | fit`);
   else appendAll(errors, sourceErrors(exponent['source'], `${at}.exponent`));
-  if (isRecord(exponent) && exponent['couponIds'] !== undefined && !textList(exponent['couponIds']))
-    errors.push(`${at}.exponent.couponIds must be a list of coupon ids`);
+  if (isRecord(exponent)) appendAll(errors, couponIdsErrors(exponent['couponIds'], at, coupons));
   appendAll(errors, measuredErrors(print['measured'], at, coupons));
   return errors;
 }

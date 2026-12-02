@@ -7,7 +7,7 @@ import { is3D } from '@core/model/types';
 import type { CadDocument } from '@core/model/types';
 import { toMetres } from '@core/model/units';
 import { ROOM_TEMPERATURE_K, elasticConstants, isElasticRefusal } from '../../decks/elastic';
-import { resolveMeasured, unmeasuredItems } from './measured';
+import { measuredIds, resolveMeasured, unmeasuredItems } from './measured';
 import { homogenise, isStable, skinEstimate, type HomogenisedPart, type SkinEstimate } from './homogenize';
 
 export interface PrintedProperties {
@@ -18,6 +18,8 @@ export interface PrintedProperties {
   readonly nuSource: string;
   /** Why the result is not verified: unmeasured shear and Poisson ratios, the first-order skin, the exponent and material flags. */
   readonly unverifiedReasons: readonly string[];
+  /** Skin-fraction mismatches of measured coupons against the part (the values are used unscaled): the caller raises review. */
+  readonly warnings: readonly string[];
   readonly wallDocUnits: number;
   readonly topBottomDocUnits: number;
 }
@@ -61,7 +63,12 @@ export function printedProperties(doc: CadDocument, entityId: string, print: Pri
   if (!isStable(part))
     return {
       code: 'FLL_PRINT_STIFFNESS',
-      message: `the orthotropic constants of '${entityId}' are not positive definite (E_xy ${part.E1.toPrecision(5)}, E_z ${part.E3.toPrecision(5)} MPa with nu ${elastic.nu}): the coupon moduli differ too much for that Poisson ratio`,
+      message:
+        `the orthotropic constants of '${entityId}' are not positive definite (E_xy ${part.E1.toPrecision(5)}, E_z ${part.E3.toPrecision(5)} MPa with nu12 ${part.nu12}, nu13 = nu23 ${part.nu13}): ` +
+        `the coupon moduli differ too much for those Poisson ratios` +
+        (measuredIds(print.measured).length === 0
+          ? ` (from ${elastic.source})`
+          : `; measured on coupon(s) ${[...new Set(measuredIds(print.measured))].join(', ')} where named in measured, the rest from ${elastic.source}`),
     };
   const unmeasured = unmeasuredItems(print.measured, elastic.nu, elastic.source);
   return {
@@ -71,8 +78,9 @@ export function printedProperties(doc: CadDocument, entityId: string, print: Pri
     nuSource: elastic.source,
     wallDocUnits: wall,
     topBottomDocUnits: topBottom,
+    warnings: measured.warnings,
     unverifiedReasons: [
-      ...(unmeasured.length === 0 ? [] : [`not coupon-measured: ${unmeasured.join('; ')}`]),
+      `not coupon-measured: ${unmeasured.join('; ')}`,
       ...measured.notes.map((note) => `${note}; no sourced law of G or nu with infill density or skin exists`),
       'skin fraction is a first-order estimate (walls and top / bottom layers per unit area, no corner overlap) and skin and core are mixed in parallel; along the build direction the top / bottom layers and the core act in series, which is softer, so the parallel E_z is non-conservative (an upper estimate)',
       `the infill exponent is ${print.exponent.basis === 'fit' ? 'fitted from coupons' : 'given'} for pattern ${print.infill.pattern}: valid near the infill densities it comes from`,

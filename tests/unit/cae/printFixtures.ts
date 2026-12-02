@@ -66,21 +66,19 @@ export function recordCoupon(
   });
 }
 
-/** The bar printed with measured shear / Poisson coupons (`g-xy`, `g-xz`, gyroid at the BAR_PRINT density 0.4). */
+/** Coupon ids of `withMeasuredCoupons`: nu12 = 0.35 (`g-nu12`), nu13 = 0.25 (`g-nu13`), both pulled in the plane, and G13 = 400 MPa (`g-g13`, pulled along z). */
+export const MEASURED = { shearXz: 'g-g13', poissonXy: 'g-nu12', poissonXz: 'g-nu13' };
+
+/** `doc` with the three measured coupons (gyroid at the BAR_PRINT density 0.4, skin fraction 0.5 = the bar's). */
+export function withMeasuredCoupons(doc: CadDocument): CadDocument {
+  const nu12 = recordCoupon(doc, 'g-nu12', 0.4, 'xy', 800, 'gyroid', 0.5, { poisson: { pair: 'xy', value: 0.35 } });
+  const nu13 = recordCoupon(nu12, 'g-nu13', 0.4, 'xy', 800, 'gyroid', 0.5, { poisson: { pair: 'xz', value: 0.25 } });
+  return recordCoupon(nu13, 'g-g13', 0.4, 'z', 500, 'gyroid', 0.5, { shear: { modulus: { value: 400, unit: 'MPa' } } });
+}
+
+/** The bar printed with measured Poisson / shear coupons, plus an unused coupon `spare`. */
 export function measuredPrintedBar(): CadDocument {
   const bar = barDocument();
-  const inPlane = recordCoupon(bar.doc, 'g-xy', 0.4, 'xy', 800, 'gyroid', 0.5, {
-    shear: { plane: 'xy', modulus: { value: 700, unit: 'MPa' } },
-    poisson: { pair: 'xy', value: 0.35 },
-  });
-  const coupons = recordCoupon(inPlane, 'g-xz', 0.4, 'z', 500, 'gyroid', 0.5, {
-    shear: { plane: 'xz', modulus: { value: 400, unit: 'MPa' } },
-    poisson: { pair: 'xz', value: 0.25 },
-  });
-  return mustRun(coupons, 'set_print_idealization', {
-    analysisId: bar.analysisId,
-    entityId: bar.boxId,
-    ...BAR_PRINT,
-    measured: { shearXy: 'g-xy', shearXz: 'g-xz', poissonXy: 'g-xy', poissonXz: 'g-xz' },
-  });
+  const coupons = recordCoupon(withMeasuredCoupons(bar.doc), 'spare', 0.1, 'z', 300);
+  return mustRun(coupons, 'set_print_idealization', { analysisId: bar.analysisId, entityId: bar.boxId, ...BAR_PRINT, measured: MEASURED });
 }

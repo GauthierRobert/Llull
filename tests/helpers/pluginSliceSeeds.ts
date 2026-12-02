@@ -1073,7 +1073,26 @@ export const SLICE_SEEDS: Readonly<Record<string, PluginSliceSeed>> = {
       name: 'fit_print_infill_exponent',
       params: () => ({ pattern: 'gyroid', direction: 'xy', solidModulus: { value: 2000, unit: 'MPa' } }),
     },
-    mutate: { name: 'remove_print_coupon', params: constant({ id: 'g-xz' }) },
+    mutate: {
+      name: 'record_print_coupon',
+      params: constant({
+        id: 'g-g13',
+        pattern: 'gyroid',
+        skinFraction: 0.5,
+        infillDensity: 0.4,
+        direction: 'z',
+        modulus: { value: 500, unit: 'MPa' },
+        shear: { modulus: { value: 200, unit: 'MPa' } },
+        source: { citation: 'fuzz' },
+        replace: true,
+      }),
+    },
+  },
+  // the same slice, removing the one coupon no part depends on
+  'cae#printed-removal': {
+    roots: ['analysis'],
+    build: measuredPrintedBar,
+    mutate: { name: 'remove_print_coupon', params: constant({ id: 'spare' }) },
   },
   // ENG-5: Willenborg retardation, a bending surface crack and a corner crack in the durability slice
   'cae#durability': {

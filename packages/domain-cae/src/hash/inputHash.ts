@@ -7,6 +7,7 @@ import { geometryKey } from '@core/geometry/shapeRecipe';
 import { canonicalJson } from '@lib/canonicalJson';
 import { sha256Hex } from '@lib/sha256';
 import { caseOf } from '../shared/access';
+import { measuredCouponRecords } from '../flightLoads/print/measured';
 import { keyedTargets } from './targets';
 import { laminateOf } from '../shell/laminate';
 import { sheetMetalPartOf } from '../shell/sheetMetalMid';
@@ -171,7 +172,9 @@ const fullInputs = (doc: CadDocument, analysisCase: AnalysisCase): Record<string
     ? { pretension: analysisCase.pretension.order.map((id) => withoutBoltName(analysisCase.pretension?.bolts[id])) }
     : {}),
   ...laminateInputs(doc, analysisCase),
-  ...(analysisCase.printed !== undefined ? { printed: analysisCase.printed } : {}),
+  ...(analysisCase.printed !== undefined
+    ? { printed: analysisCase.printed, printedCoupons: measuredCouponRecords(doc, analysisCase.printed) }
+    : {}),
   ...(analysisCase.dynamics !== undefined ? { dynamics: analysisCase.dynamics, spectrum: baseSpectrum(doc, analysisCase) } : {}),
 });
 

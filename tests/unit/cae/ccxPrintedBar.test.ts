@@ -14,24 +14,29 @@ import { writeInp } from '@cae/decks/inpWriter';
 import { parseFrd } from '@cae/results/frdReader';
 import { requireTool } from '../../requireTool';
 import { X0_NODES, X2_NODES, barDocument, barMesh } from './deckFixtures';
-import { BAR_PRINT, recordCoupon } from './printFixtures';
+import { BAR_PRINT, MEASURED, withMeasuredCoupons } from './printFixtures';
 import type { CommandResult } from '@core/commands/types';
 import type { CadDocument } from '@core/model/types';
 
 const CCX = process.env['LLULL_CCX'] ?? 'ccx';
 const hasCcx = spawnSync(CCX, ['-v']).error === undefined;
 
-/** Mean axial stress (MPa) of the printed bar pulled along x with build direction `layerAxis` (and the written deck). */
-function pulled(layerAxis: readonly number[]): { stress: number[]; deck: string } {
-  const solved = pulledRows(layerAxis);
-  return { stress: solved.stress.map((row) => row[0] ?? NaN), deck: solved.deck };
-}
-
-function pulledRows(layerAxis: readonly number[]): { stress: number[][]; deck: string } {
+/** Solved bar pulled along x (end displacement 0.002 mm) with build direction `layerAxis`; `base` = the bar document, `extra` = more set_print_idealization params (measured coupons). */
+function pull(
+  layerAxis: readonly number[],
+  base: (doc: CadDocument) => CadDocument = (doc) => doc,
+  extra: Record<string, unknown> = {},
+): Solved {
   const bar = barDocument();
-  const printed = execute(bar.doc, 'set_print_idealization', { analysisId: bar.analysisId, entityId: bar.boxId, ...BAR_PRINT, layerAxis });
+  const printed = execute(base(bar.doc), 'set_print_idealization', {
+    analysisId: bar.analysisId,
+    entityId: bar.boxId,
+    ...BAR_PRINT,
+    layerAxis,
+    ...extra,
+  });
   if (printed.rejected === true) throw new Error(printed.summary);
-  const pull = execute(printed.document, 'add_fea_constraint', {
+  const pulled = execute(printed.document, 'add_fea_constraint', {
     analysisId: bar.analysisId,
     name: 'pull',
     kind: 'displacement',
@@ -42,18 +47,27 @@ function pulledRows(layerAxis: readonly number[]): { stress: number[][]; deck: s
     [`C_${bar.constraints['x0']}`]: X0_NODES,
     [`C_${bar.constraints['nodeA']}`]: [1],
     [`C_${bar.constraints['nodeB']}`]: [3],
-    [`C_${pull.affected[0]}`]: X2_NODES,
+    [`C_${pulled.affected[0]}`]: X2_NODES,
   };
-  return solveDeck(pull.document, bar.analysisId, bar.boxId, sets);
+  return solveDeck(pulled.document, bar.analysisId, bar.boxId, sets);
+}
+
+/** Mean axial stress (MPa) of the printed bar pulled along x with build direction `layerAxis` (and the written deck). */
+function pulled(layerAxis: readonly number[]): { stress: number[]; deck: string } {
+  const solved = pull(layerAxis);
+  return { stress: solved.stress.map((row) => row[0] ?? NaN), deck: solved.deck };
+}
+
+interface Solved {
+  /** Stress rows of the FRD (sxx, syy, szz, sxy, syz, szx), one per node. */
+  stress: number[][];
+  /** Displacement rows [ux, uy, uz] by node id. */
+  disp: Record<string, number[]>;
+  deck: string;
 }
 
 /** Writes the deck of `doc` on the bar mesh with the node `sets`, solves it with ccx and returns the stress rows of the FRD (sxx, syy, szz, sxy, syz, szx) and the deck. */
-function solveDeck(
-  doc: CadDocument,
-  analysisId: string,
-  boxId: string,
-  sets: Record<string, number[]>,
-): { stress: number[][]; deck: string } {
+function solveDeck(doc: CadDocument, analysisId: string, boxId: string, sets: Record<string, number[]>): Solved {
   const mesh = barMesh(doc, analysisId, boxId, sets);
   const written = writeInp(doc, analysisId, mesh);
   if (!('text' in written)) throw new Error(`${written.code}: ${written.message}`);
@@ -64,7 +78,8 @@ function solveDeck(
     if (ran.status !== 0) throw new Error(`ccx failed: ${ran.stdout}\n${ran.stderr}`);
     const steps = parseFrd(readFileSync(join(dir, 'job.frd'), 'utf8'));
     const values = Object.values(steps[0]?.fields['STRESS']?.values ?? {});
-    return { stress: values.map((row) => [...row]), deck: written.text };
+    const disp = Object.fromEntries(Object.entries(steps[0]?.fields['DISP']?.values ?? {}).map(([node, row]) => [node, [...row]]));
+    return { stress: values.map((row) => [...row]), disp, deck: written.text };
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -85,25 +100,15 @@ describe.skipIf(requireTool('calculix', hasCcx))('CalculiX on the printed-bar de
     expect(along.deck).toContain('ORIENTATION=OR_PRT_');
   });
 
-  it('a bar sheared in the xy plane gives the measured shear modulus: G12 for build axis z, G13 = G23 for build axis x (ux = gamma y on every node)', () => {
-    const measured = (layerAxis: readonly number[]): number[][] => {
+  it('a bar sheared in the xy plane gives the measured G13 for build axis x and the derived G12 = E_xy / (2 (1 + nu12)) for build axis z (ux = gamma y on every node)', () => {
+    const sheared = (layerAxis: readonly number[]): number[][] => {
       const bar = barDocument({ supports: false });
-      const coupons = recordCoupon(
-        recordCoupon(bar.doc, 'g-xy', 0.4, 'xy', 800, 'gyroid', 0.5, { shear: { plane: 'xy', modulus: { value: 700, unit: 'MPa' } } }),
-        'g-xz',
-        0.4,
-        'z',
-        500,
-        'gyroid',
-        0.5,
-        { shear: { plane: 'xz', modulus: { value: 400, unit: 'MPa' } } },
-      );
-      const printed = execute(coupons, 'set_print_idealization', {
+      const printed = execute(withMeasuredCoupons(bar.doc), 'set_print_idealization', {
         analysisId: bar.analysisId,
         entityId: bar.boxId,
         ...BAR_PRINT,
         layerAxis,
-        measured: { shearXy: 'g-xy', shearXz: 'g-xz' },
+        measured: MEASURED,
       });
       if (printed.rejected === true) throw new Error(printed.summary);
       const fix = (doc: CadDocument, name: string, y: number, ux: number): CommandResult =>
@@ -119,10 +124,26 @@ describe.skipIf(requireTool('calculix', hasCcx))('CalculiX on the printed-bar de
       const sets = { [`C_${low.affected[0]}`]: [1, 2, 5, 6], [`C_${high.affected[0]}`]: [3, 4, 7, 8] };
       return solveDeck(high.document, bar.analysisId, bar.boxId, sets).stress;
     };
-    const inPlane = measured([0, 0, 1]);
-    const through = measured([1, 0, 0]);
+    const inPlane = sheared([0, 0, 1]);
+    const through = sheared([1, 0, 0]);
+    const g12 = (2000 * factor) / (2 * 1.35);
     expect(inPlane).toHaveLength(8);
-    for (const row of inPlane) expect(Math.abs((row[3] ?? 0) / (700 * 0.002) - 1)).toBeLessThan(1e-5);
+    expect(through).toHaveLength(8);
+    for (const row of inPlane) expect(Math.abs((row[3] ?? 0) / (g12 * 0.002) - 1)).toBeLessThan(1e-5);
     for (const row of through) expect(Math.abs((row[3] ?? 0) / (400 * 0.002) - 1)).toBeLessThan(1e-5);
+    for (const row of [...inPlane, ...through]) for (const normal of row.slice(0, 3)) expect(Math.abs(normal)).toBeLessThan(1e-3);
+  });
+
+  it('a flat-printed bar pulled in the plane contracts by nu12 across the layers and nu13 along the build direction (eps_3 = -nu13 sigma_1 / E_1)', () => {
+    const solved = pull([0, 0, 1], withMeasuredCoupons, { measured: MEASURED });
+    const strain = 0.001;
+    const sigma1 = 2000 * factor * strain;
+    for (const row of solved.stress) expect(Math.abs((row[0] ?? 0) / sigma1 - 1)).toBeLessThan(1e-5);
+    // nodes 1 (origin), 3 (y = 1), 5 (z = 1): the field is linear, so the displacement of a unit-distance node is the strain
+    const ey = (solved.disp['3']?.[1] ?? NaN) / 1;
+    const ez = (solved.disp['5']?.[2] ?? NaN) / 1;
+    expect(Math.abs(ey / (-0.35 * strain) - 1)).toBeLessThan(1e-4);
+    expect(Math.abs(ez / (-0.25 * strain) - 1)).toBeLessThan(1e-4);
+    expect(Math.abs(ez / -((0.25 * sigma1) / (2000 * factor)) - 1)).toBeLessThan(1e-4);
   });
 });

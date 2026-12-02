@@ -10,6 +10,7 @@ import { analysisOf, caseOf, withCase } from '../../shared/access';
 import { analysisIdSchema, quantitySchema } from '../../shared/schemas';
 import { refuseFll } from '../codes';
 import { cleanSource, fitCoupons, sourceSchema, toMpa } from './couponCommands';
+import { appendAll } from '@lib/appendAll';
 import { measuredIds } from './measured';
 import { isPrintedRefusal, printedProperties } from './properties';
 import { PRINT_CASE_TYPES } from './validate';
@@ -22,7 +23,6 @@ const SOLID_MISMATCH = 0.1;
 const cleanMeasured = (measured: { [K in keyof PrintMeasured]?: string | undefined } | undefined): PrintMeasured | undefined => {
   if (measured === undefined) return undefined;
   const clean: PrintMeasured = {
-    ...(measured.shearXy === undefined ? {} : { shearXy: measured.shearXy }),
     ...(measured.shearXz === undefined ? {} : { shearXz: measured.shearXz }),
     ...(measured.poissonXy === undefined ? {} : { poissonXy: measured.poissonXy }),
     ...(measured.poissonXz === undefined ? {} : { poissonXz: measured.poissonXz }),
@@ -48,9 +48,10 @@ export const setPrintIdealization = defineCommand({
     'coupons pulled in the build plane and along the build direction; required, there are no typical values) and the infill exponent m of E_core = E_solid x density^m: infillExponent { value, source } ' +
     'or { fitDirection: "xy" | "z" } to fit it from the coupons recorded with record_print_coupon for that infill pattern (fit_print_infill_exponent previews it); no default exponent exists. ' +
     'The skin fraction f is measured on the part triangles (first order); direction modulus = coupon modulus x (f + (1 - f) density^m), directions 1 and 2 in the build plane, 3 along layerAxis; ' +
-    "Poisson ratios (nu12 = nu13 = nu23) and density come from the material of the part (density x (f + (1 - f) density)); shear is not measured unless measured { shearXy, shearXz, poissonXy, poissonXz } names coupon ids (record_print_coupon shear / poisson, at the part's own pattern and density, used as measured: no sourced law with infill density exists): G12 = E_xy / (2 (1 + nu12)), G13 = G23 = E_z / (2 (1 + nu13)) (flagged) otherwise. Skin and core are mixed in parallel, which over-estimates E_z (series along the build direction is softer). The deck writes " +
+    "Density comes from the material of the part (density x (f + (1 - f) density)); Poisson ratios nu12 and nu13 = nu23 come from that material unless measured { shearXz, poissonXy, poissonXz } names coupon ids (record_print_coupon shear / poisson, at the part's own pattern and density, used as measured: no sourced law with infill density exists; a Poisson coupon must be pulled in the build plane). " +
+    'G12 = E_xy / (2 (1 + nu12)) always (one in-plane modulus, the build plane is transversely isotropic); G13 = G23 = shearXz when measured, else E_z / (2 (1 + nu13)) (flagged). A coupon whose skin fraction differs from the part gives a warning and reviewRequired. Skin and core are mixed in parallel, which over-estimates E_z (series along the build direction is softer). The deck writes ' +
     '*ELASTIC, TYPE=ENGINEERING CONSTANTS and *ORIENTATION (layerAxis is the material direction 3). Strengths are reported unhomogenised. clear: true removes the idealization. ' +
-    'Returns data { skinFraction, volume, effective { E_xy, E_z, nu, G_xy, G_z (MPa), densityRatio, coreFactor }, exponent, ratio E_z / E_xy, strengths, unverified, unverifiedReasons, warnings }.',
+    'Returns data { skinFraction, volume, effective { E_xy, E_z, nu (nu12), nu13 (= nu23), G_xy, G_z (MPa), densityRatio, coreFactor }, exponent, measured (the coupon ids or null), ratio E_z / E_xy, strengths, unverified, reviewRequired, unverifiedReasons, warnings }.',
   params: z.object({
     analysisId: analysisIdSchema.describe('Id of a static, modal or buckling analysis.'),
     entityId: z.string().describe('Id of a solid part of the analysis (set_part_idealization, solid idealization).'),
@@ -99,14 +100,13 @@ export const setPrintIdealization = defineCommand({
       .describe('The infill exponent: { value, source } or { fitDirection }. No default.'),
     measured: z
       .object({
-        shearXy: z.string().optional().describe('Id of a recorded coupon carrying shear { plane: "xy" }: in-plane G12.'),
-        shearXz: z.string().optional().describe('Id of a recorded coupon carrying shear { plane: "xz" }: G13 = G23.'),
-        poissonXy: z.string().optional().describe('Id of a recorded coupon carrying poisson { pair: "xy" }: nu12.'),
-        poissonXz: z.string().optional().describe('Id of a recorded coupon carrying poisson { pair: "xz" }: nu13 = nu23.'),
+        shearXz: z.string().optional().describe('Id of a recorded coupon carrying shear { modulus }: through-build G13 = G23.'),
+        poissonXy: z.string().optional().describe('Id of a recorded coupon (direction xy) carrying poisson { pair: "xy" }: nu12.'),
+        poissonXz: z.string().optional().describe('Id of a recorded coupon (direction xy) carrying poisson { pair: "xz" }: nu13 = nu23.'),
       })
       .optional()
       .describe(
-        "Measured shear / Poisson coupons (record_print_coupon shear / poisson) that replace the isotropic-like assumptions, by coupon id. Each coupon must have the part's infill pattern AND density (else FLL_PRINT_COUPON_MISMATCH): no sourced law of G or nu with infill density or skin exists, so the values apply as measured. A named coupon cannot be removed while this idealization exists.",
+        "Measured shear / Poisson coupons (record_print_coupon shear / poisson) that replace the isotropic-like assumptions, by coupon id. Each coupon must have the part's infill pattern AND density (else FLL_PRINT_COUPON_MISMATCH): no sourced law of G or nu with infill density or skin exists, so the values apply as measured. When the coupon skin fraction differs from the part's by more than 0.01 the result carries a warning with both fractions and the ratio of their E factors, and reviewRequired is true (no refusal). A named coupon cannot be removed while this idealization exists; replacing it makes the results stale.",
       ),
   }),
   run: (doc, params): CommandResult => {
@@ -208,6 +208,7 @@ export const setPrintIdealization = defineCommand({
     const solved = printedProperties(doc, entityId, print);
     if (isPrintedRefusal(solved)) return fail(solved.code, solved.message);
     const { part, skin } = solved;
+    appendAll(warnings, solved.warnings);
     if (skin.fraction >= 1)
       warnings.push('the skin fills the part (fraction 1): the infill has no effect, the part is solid at the coupon moduli');
     const effective = {
@@ -223,7 +224,8 @@ export const setPrintIdealization = defineCommand({
     const result = changed(
       withCase(doc, { ...found, printed: { ...rest, [entityId]: print } }),
       `${NAME}: '${entityId}' of '${analysisId}' is a printed part (${infill.pattern} ${infill.density}, ${walls} walls, build direction [${print.layerAxis.map((c) => +c.toFixed(6)).join(', ')}]): ` +
-        `skin fraction ${skin.fraction.toPrecision(4)}, E_xy ${part.E1.toPrecision(5)} MPa, E_z ${part.E3.toPrecision(5)} MPa, density x ${part.densityRatio.toPrecision(4)}, exponent ${exponent.value.toPrecision(5)} (${exponent.basis}); UNVERIFIED (${measuredIds(print.measured).length === 0 ? 'shear / Poisson not measured' : `${measuredIds(print.measured).length} of 4 shear / Poisson values measured on coupons; see unverifiedReasons`}).`,
+        `skin fraction ${skin.fraction.toPrecision(4)}, E_xy ${part.E1.toPrecision(5)} MPa, E_z ${part.E3.toPrecision(5)} MPa, density x ${part.densityRatio.toPrecision(4)}, exponent ${exponent.value.toPrecision(5)} (${exponent.basis}); UNVERIFIED (${measuredIds(print.measured).length === 0 ? 'shear / Poisson not measured' : `${measuredIds(print.measured).length} of 3 shear / Poisson values measured on coupons; see unverifiedReasons`}).` +
+        `${solved.warnings.length === 0 ? '' : ` REVIEW REQUIRED: ${solved.warnings.join('; ')}.`}`,
       [analysisId],
     );
     return {
@@ -240,6 +242,7 @@ export const setPrintIdealization = defineCommand({
         fit: fitData,
         strengths: { uts_xyMpa: uts_xy, uts_zMpa: uts_z, homogenised: false },
         unverified: true,
+        reviewRequired: solved.warnings.length > 0,
         unverifiedReasons: solved.unverifiedReasons,
         warnings,
       },
