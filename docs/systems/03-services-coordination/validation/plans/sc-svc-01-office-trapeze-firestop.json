@@ -25,7 +25,6 @@
     "mirror_objects",
     "object_relationships",
     "parse_tag",
-    "place_trapeze",
     "refresh_drawings",
     "request_provision",
     "retag_objects",
@@ -54,8 +53,8 @@
         "strut": "P1000",
         "spanMm": 914.4,
         "services": [
-          "<pipe A at 228.6>",
-          "<pipe B at 685.8>"
+          { "runId": "<pipe A run>", "alongMm": "<crossing>", "loadN": 1334.47 },
+          { "runId": "<pipe B run>", "alongMm": "<crossing>", "loadN": 1334.47 }
         ]
       }
     },
@@ -85,9 +84,9 @@
   "expected": [
     {
       "step": 2,
-      "path": "data.supports[0].stressPsi",
-      "value": 13366.3,
-      "abs": 0.5
+      "path": "data.supports[0].stressMpa",
+      "value": 92.158,
+      "abs": 0.01
     },
     {
       "step": 3,

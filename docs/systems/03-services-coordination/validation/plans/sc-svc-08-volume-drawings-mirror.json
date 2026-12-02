@@ -23,7 +23,6 @@
     "mirror_objects",
     "object_relationships",
     "parse_tag",
-    "place_trapeze",
     "refresh_drawings",
     "request_provision",
     "retag_objects",

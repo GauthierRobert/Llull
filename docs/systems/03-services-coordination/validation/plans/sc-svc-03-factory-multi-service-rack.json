@@ -24,7 +24,6 @@
     "mirror_objects",
     "object_relationships",
     "parse_tag",
-    "place_trapeze",
     "refresh_drawings",
     "request_provision",
     "retag_objects",
@@ -51,7 +50,13 @@
       "command": "place_trapeze",
       "params": {
         "strut": "MQ-41-L",
-        "spanMm": 900
+        "spanMm": 900,
+        "services": [{ "runId": "<carrier pipe run>", "alongMm": "<crossing>", "loadN": 0 }],
+        "firstOffsetMm": 450,
+        "pointLoads": [
+          { "positionMm": 200, "loadN": 2000, "label": "duct" },
+          { "positionMm": 600, "loadN": 1000, "label": "tray" }
+        ]
       }
     },
     {
@@ -62,7 +67,7 @@
   "expected": [
     {
       "step": 2,
-      "path": "data.supports[0].utilisation",
+      "path": "data.supports[0].strutUtilisation",
       "value": 0.959,
       "abs": 0.001
     }
