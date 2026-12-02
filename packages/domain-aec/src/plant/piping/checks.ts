@@ -6,6 +6,7 @@
  *   and the weld spacing are parameters or named defaults and every result names the one it used.
  */
 
+import { tapIssues } from './tap/tapChecks';
 import type { CadDocument } from '@core/model/types';
 import type { Vec3 } from '@core/model/vectors';
 import type { PipeRun, PipingModel } from '@aec/plant/types';
@@ -310,6 +311,9 @@ export function checkPipingModel(doc: CadDocument, options: CheckOptions = {}): 
         out.add('RTE_DISCONNECTED_PORT', 'info', [port.id], `port ${port.id} (DN${port.spec.dn} ${port.spec.endType}) has no run`, {
           tag: port.tag,
         });
+  if (options.lineIds === undefined)
+    for (const issue of tapIssues(doc))
+      out.add(issue.code, 'warning', [issue.tieInId], issue.message, issue.detail, [`tieIns.${issue.tieInId}.tap`]);
   lineIssues(out, piping, lineIds, graph, derived);
   const issues = options.include === undefined ? out.issues : out.issues.filter((issue) => options.include?.includes(issue.code));
   const byCode: Record<string, number> = {};

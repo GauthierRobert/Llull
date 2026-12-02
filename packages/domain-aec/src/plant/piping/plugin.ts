@@ -8,6 +8,7 @@
 import type { CadPlugin } from '@core/plugins/plugin';
 import { commandCatalog } from '@core/commands/schema';
 import { addTieInPoint } from './commands/tieIn';
+import { addPipeTap } from './commands/addPipeTap';
 import { createPipeline } from './commands/pipeline';
 import { autoRoutePipe, routeProblem } from './commands/autoRoute';
 import { autoRouteLines, routeLinesOrder } from './commands/autoRouteLines';
@@ -36,6 +37,7 @@ export const pipingPlugin: CadPlugin = {
   toolset: 'piping',
   commands: commandCatalog(
     addTieInPoint,
+    addPipeTap,
     createPipeline,
     setPipingSettings,
     updatePipeline,

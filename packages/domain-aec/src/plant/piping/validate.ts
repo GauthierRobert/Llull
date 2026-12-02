@@ -1,6 +1,7 @@
 /** Value errors of a raw `plant.piping` record (persistence refuses a file whose errors are non-empty). */
 
 import { MAX_MITRE_JOINTS, MAX_MITRE_RADIUS_MM, MIN_MITRE_JOINTS } from './mitreBounds';
+import { MAX_TAP_ID_LENGTH, MAX_TAP_OFFSET_MM, MAX_TAP_STUB_MM, TAP_PURPOSES } from './tap/tapBounds';
 import { isRecord } from '@lib/isRecord';
 import { templateProblem } from './lineNumber';
 import { validSlope } from './slope';
@@ -125,6 +126,44 @@ function settingsErrors(raw: Record<string, unknown>): string[] {
 const isFlatDirection = (value: unknown, type: unknown): boolean =>
   type === 'reducerEccentric' && isVec3(value) && value.some((v) => v !== 0);
 
+/** Errors of a tie-in's `tap` record: the same bounds as add_pipe_tap (tap/tapBounds.ts). */
+function tapErrors(path: string, raw: unknown): string[] {
+  if (raw === undefined) return [];
+  if (!isRecord(raw)) return [`${path} must be { purpose, host, surface, stubMm }`];
+  const errors: string[] = [];
+  if (!(TAP_PURPOSES as readonly unknown[]).includes(raw['purpose'])) errors.push(`${path}.purpose must be ${TAP_PURPOSES.join(' | ')}`);
+  if (!isVec3(raw['surface'])) errors.push(`${path}.surface must be a point [x, y, z]`);
+  if (!(isPositiveNumber(raw['stubMm']) && (raw['stubMm'] as number) <= MAX_TAP_STUB_MM))
+    errors.push(`${path}.stubMm must be > 0 and at most ${MAX_TAP_STUB_MM}`);
+  const host = raw['host'];
+  const idOk = (value: unknown): boolean => typeof value === 'string' && value.length > 0 && value.length <= MAX_TAP_ID_LENGTH;
+  const offsetOk = (value: unknown): boolean =>
+    value === undefined || (typeof value === 'number' && value >= 0 && value <= MAX_TAP_OFFSET_MM);
+  const directionOk = (value: unknown): boolean => value === undefined || isVec3(value);
+  const kind = isRecord(host) ? host['kind'] : undefined;
+  const valid =
+    isRecord(host) &&
+    ((kind === 'part' && idOk(host['runId']) && idOk(host['partId']) && offsetOk(host['atMm']) && directionOk(host['direction'])) ||
+      (kind === 'nozzle' &&
+        idOk(host['equipmentId']) &&
+        idOk(host['nozzleId']) &&
+        offsetOk(host['atMm']) &&
+        directionOk(host['direction'])) ||
+      (kind === 'shell' &&
+        idOk(host['equipmentId']) &&
+        typeof host['orientationDeg'] === 'number' &&
+        Number.isFinite(host['orientationDeg']) &&
+        (host['elevationMm'] === undefined) !== (host['stationMm'] === undefined) &&
+        [host['elevationMm'], host['stationMm']].every(
+          (value) => value === undefined || (typeof value === 'number' && Number.isFinite(value)),
+        )));
+  if (!valid)
+    errors.push(
+      `${path}.host must be a part { runId, partId }, a nozzle { equipmentId, nozzleId } or a shell { equipmentId, orientationDeg, elevationMm | stationMm }`,
+    );
+  return errors;
+}
+
 /** Errors of a run's `mitre` record: the same bounds as route_pipe (mitreBounds.ts). */
 function mitreErrors(path: string, raw: unknown): string[] {
   if (raw === undefined) return [];
@@ -242,7 +281,7 @@ export function pipingErrors(raw: unknown): string[] {
         isVec3(port['position']) &&
         isVec3(port['direction']) &&
         typeof port['dn'] === 'number'
-        ? []
+        ? tapErrors(`plant.piping.tieIns.${id}.tap`, tieIn['tap'])
         : [`plant.piping.tieIns.${id} needs a tag and a port with position, direction and dn`];
     }),
     ...tableErrors(raw, 'lines', 'lineOrder', (id, line) =>

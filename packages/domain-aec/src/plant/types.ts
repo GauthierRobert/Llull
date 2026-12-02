@@ -30,11 +30,34 @@ export interface PortSpec {
   readonly facing?: 'RF' | 'FF' | 'RTJ';
 }
 
+/** What a tap sits on (S3P-M11, FR-S3P-21): a derived part of a run, the neck of an equipment nozzle, or the shell of an equipment; stored as ids and parameters, the surface is re-derived. */
+export type TapHost =
+  | { readonly kind: 'part'; readonly runId: string; readonly partId: string; readonly atMm?: number; readonly direction?: Vec3 }
+  | { readonly kind: 'nozzle'; readonly equipmentId: string; readonly nozzleId: string; readonly atMm?: number; readonly direction?: Vec3 }
+  | {
+      readonly kind: 'shell';
+      readonly equipmentId: string;
+      readonly elevationMm?: number;
+      readonly stationMm?: number;
+      readonly orientationDeg: number;
+    };
+
+/** A tap (drain, vent, instrument connection): a tie-in whose port stands on the surface of its host, with its own size and end type. */
+export interface PipeTap {
+  readonly purpose: 'drain' | 'vent' | 'instrument';
+  readonly host: TapHost;
+  /** The point of the host surface the tap stands on when it was made (world, document units) and the stub length from it to the port face. */
+  readonly surface: Vec3;
+  readonly stubMm: number;
+}
+
 export interface TieInPoint {
   readonly id: string;
   readonly tag: string;
   readonly kind: 'tie_in' | 'battery_limit';
   readonly port: PortSpec;
+  /** Set on a tie-in made by add_pipe_tap. */
+  readonly tap?: PipeTap;
 }
 
 /**
