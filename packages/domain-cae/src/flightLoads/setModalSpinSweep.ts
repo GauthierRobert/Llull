@@ -1,0 +1,104 @@
+/** set_modal_spin_sweep: natural frequencies of a spinning structure at a list of speeds (14 FLL-D25, centrifugal stiffening about the rotation axis). */
+
+import { defineCommand, looseVec3, z } from '@core/commands/schema';
+import { changed } from '@core/commands/noop';
+import type { CommandResult } from '@core/commands/types';
+import { SPIN_SWEEP_MAX_SPEEDS, type SpinSweep } from '@core/model/spinSweep';
+import { caseOf, withCase } from '../shared/access';
+import { analysisIdSchema } from '../shared/schemas';
+import { refuseSpin } from './spinCodes';
+import { rotorSpinAxis } from './spinRotor';
+
+const NAME = 'set_modal_spin_sweep';
+
+const finiteVector = (value: readonly number[] | undefined): value is [number, number, number] =>
+  value !== undefined && value.length === 3 && value.every((component) => Number.isFinite(component));
+
+/**
+ * @affects doc.analysis.cases[analysisId].spinSweep (part of the analysis input hash: a recorded mesh stays valid, results become stale)
+ * @invariant modal cases only; the rotation axis and point come from rotorId (the rotor's thrust axis through its hub) or from axis + point, never both; rpm strictly increasing,
+ *   all above 0, 1 to SPIN_SWEEP_MAX_SPEEDS values; the unspun point (0 rpm) is always solved first and is not stored; clear true removes the sweep (the plain modal case)
+ * @failure unknown analysis -> FEA_ANALYSIS_NOT_FOUND; non-modal -> FLL_NOT_MODAL; both or neither of rotorId and axis + point -> FLL_SPIN_SOURCE; zero / non-finite axis or point -> FLL_SPIN_AXIS;
+ *   empty, non-positive, non-finite or non-increasing rpm -> FLL_SPIN_RPM; more than the cap -> FLL_SPIN_TOO_MANY; unknown rotor -> FLL_SPIN_ROTOR_UNKNOWN (unchanged doc)
+ */
+export const setModalSpinSweep = defineCommand({
+  name: NAME,
+  description:
+    'Make a MODAL analysis solve the natural frequencies of a SPINNING structure at several speeds (14 FLL, Campbell diagram with centrifugal stiffening): ' +
+    'the structure turns about a fixed axis, and for each speed CalculiX runs a static step with the centrifugal load (*DLOAD CENTRIF, omega squared, point, axis) and then a ' +
+    '*FREQUENCY step about that stressed state (stress stiffening, and the centrifugal softening of in-plane modes). The unspun point (0 rpm) is always solved first ' +
+    'and is the plain modal result, so analysis_report data.eigen.modes stays the unspun case and data.eigen.spin lists the frequencies per speed (unspun first, then the swept rpm in ' +
+    'order, the n-th lowest mode at each speed, not tracked by shape). The axis is the thrust axis through the hub of rotorId (add_rotor, document units), or axis + point. ' +
+    'Needs supports (add_fea_constraint) and a material density; loads are ignored. Gyroscopic splitting (CORIOLIS complex frequencies) is NOT computed. The BDF export refuses a sweep. ' +
+    `rpm: 1 to ${SPIN_SWEEP_MAX_SPEEDS} strictly increasing speeds above 0 (rev/min; the cap bounds the deck and solve time, one step pair per speed). check_rotor_resonance reads a solved sweep and draws piecewise-linear Campbell lines. ` +
+    'Results are stale until re-solved. clear true removes the sweep.',
+  params: z.object({
+    analysisId: analysisIdSchema.describe('Id of a MODAL analysis (create_analysis analysisType modal).'),
+    rotorId: z
+      .string()
+      .optional()
+      .describe('Flight-model rotor (add_rotor) whose thrust axis through its hub is the rotation axis. Give this OR axis + point.'),
+    axis: looseVec3(
+      'Rotation axis direction [x, y, z] in document axes, non-zero (normalized by the deck). With point; not with rotorId.',
+    ).optional(),
+    point: looseVec3('A point [x, y, z] on the rotation axis, in document length units. With axis; not with rotorId.').optional(),
+    rpm: z
+      .array(z.number())
+      .optional()
+      .describe(
+        `Rotor speeds to solve, rev/min: strictly increasing, each above 0, 1 to ${SPIN_SWEEP_MAX_SPEEDS} values (e.g. spanning the operating band). 0 rpm is always solved and is not listed. Required unless clear is true.`,
+      ),
+    clear: z.boolean().optional().describe('true removes the spin sweep of the analysis (other fields ignored). Default false.'),
+  }),
+  run: (doc, params, ctx): CommandResult => {
+    const { analysisId } = params;
+    const fail = (code: string, message: string, paths: readonly string[] = []): CommandResult =>
+      refuseSpin(doc, NAME, code, message, [analysisId], paths);
+    const found = caseOf(doc, analysisId);
+    if (found === undefined) return fail('FEA_ANALYSIS_NOT_FOUND', `no analysis '${analysisId}'`, ['analysisId']);
+    if (found.type !== 'modal') return fail('FLL_NOT_MODAL', `analysis '${analysisId}' is ${found.type}, not modal`, ['analysisId']);
+    const { spinSweep: _previous, ...rest } = found;
+    void _previous;
+    if (params.clear === true)
+      return changed(
+        withCase(doc, rest),
+        `${NAME}: cleared the spin sweep of '${analysisId}' (plain modal case). Results are stale until re-solved.`,
+        [analysisId],
+      );
+    const byAxis = params.axis !== undefined || params.point !== undefined;
+    if ((params.rotorId !== undefined) === byAxis)
+      return fail('FLL_SPIN_SOURCE', 'give either rotorId or axis together with point, not both and not neither', [
+        'rotorId',
+        'axis',
+        'point',
+      ]);
+    const speeds = params.rpm ?? [];
+    if (speeds.length === 0) return fail('FLL_SPIN_RPM', 'rpm is empty: give the speeds to solve, rev/min', ['rpm']);
+    if (speeds.length > SPIN_SWEEP_MAX_SPEEDS)
+      return fail('FLL_SPIN_TOO_MANY', `${speeds.length} speeds given, at most ${SPIN_SWEEP_MAX_SPEEDS} are solved`, ['rpm']);
+    const bad = speeds.findIndex(
+      (speed, index) => !(Number.isFinite(speed) && speed > 0 && (index === 0 || speed > (speeds[index - 1] ?? 0))),
+    );
+    if (bad >= 0)
+      return fail('FLL_SPIN_RPM', `rpm[${bad}] = ${speeds[bad] ?? Number.NaN} is not above 0 and above the speed before it`, ['rpm']);
+    let source: { axis: readonly number[]; point: readonly number[]; rotorId?: string };
+    if (params.rotorId !== undefined) {
+      const rotor = rotorSpinAxis(doc, params.rotorId, ctx);
+      if (typeof rotor === 'string') return fail('FLL_SPIN_ROTOR_UNKNOWN', rotor, ['rotorId']);
+      source = { ...rotor, rotorId: params.rotorId };
+    } else source = { axis: params.axis ?? [], point: params.point ?? [] };
+    if (!finiteVector(source.axis) || !finiteVector(source.point) || source.axis.every((component) => component === 0))
+      return fail('FLL_SPIN_AXIS', 'axis must be a finite non-zero [x, y, z] and point a finite [x, y, z]', ['axis', 'point']);
+    const spinSweep: SpinSweep = {
+      axis: source.axis,
+      point: source.point,
+      ...(source.rotorId === undefined ? {} : { rotorId: source.rotorId }),
+      rpm: [...speeds],
+    };
+    return changed(
+      withCase(doc, { ...rest, spinSweep }),
+      `${NAME}: '${analysisId}' sweeps ${speeds.length} speed(s) ${speeds[0]}..${speeds[speeds.length - 1]} rpm (plus the unspun point) about axis [${spinSweep.axis.join(', ')}] through [${spinSweep.point.join(', ')}]${spinSweep.rotorId === undefined ? '' : ` (rotor '${spinSweep.rotorId}')`}. No gyroscopic splitting. Results are stale until re-solved.`,
+      [analysisId],
+    );
+  },
+});

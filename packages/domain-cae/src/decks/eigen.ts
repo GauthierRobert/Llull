@@ -14,7 +14,7 @@ const modesOf = (ctx: DeckContext): number => Math.max(1, Math.round(ctx.analysi
 const FREE_FREE_LOWER_BOUND_HZ = -1;
 
 /** Data line of `*FREQUENCY`: `n`, or `n, [min], [max]` for a band (cycles/time = Hz); a supportless case without a stated minimum gets a small negative one. */
-function frequencyLine(ctx: DeckContext): string {
+export function frequencyLine(ctx: DeckContext): string {
   const band = ctx.analysis.frequencyRangeHz;
   const free = ctx.analysis.constraintOrder.length === 0;
   if (band === undefined && !free) return num(modesOf(ctx));

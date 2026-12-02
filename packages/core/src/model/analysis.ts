@@ -14,6 +14,7 @@ import type { Quantity } from './quantity';
 import type { Amplitude, CavityRadiation, TemperatureLimit, ThermalBcRecord, ThermalContact, ThermalStep } from './thermalBc';
 import type { PrintCoupon, PrintIdealization } from './printIdealization';
 import type { FeMeshAdequacy } from './meshAdequacy';
+import type { SpinSweep } from './spinSweep';
 import type { FeTopologyArtifact, FeTopologyMeshArtifact, TopologyStudy } from './topology';
 import type { CaseDynamics, DynamicSummary, DynamicsLibrary, NodalRmsField } from './structuralDynamics';
 import type { ExplicitSpec, FeExplicitArtifact } from './explicit';
@@ -468,6 +469,8 @@ export interface AnalysisCase extends CaseStudies<MeshControls> {
   readonly modes?: number;
   /** modal only: restrict the extracted modes to this frequency range in Hz (`*FREQUENCY` data line `modes, min, max`); absent = the lowest `modes`. */
   readonly frequencyRangeHz?: { readonly min?: number; readonly max?: number };
+  /** modal only (14 FLL-D25, `set_modal_spin_sweep`): natural frequencies at each speed of a spinning structure, in the input hash; absent = the plain modal case. */
+  readonly spinSweep?: SpinSweep;
   readonly factors: FactorSet;
   readonly parts: Readonly<Record<EntityId, Idealization>>;
   readonly constraints: Readonly<Record<string, FeaConstraint>>;

@@ -30,6 +30,14 @@ export interface ModalReport {
   readonly rigidBodyHz: number;
   /** Reader notes of the `.dat` (a mass table that was printed but could not be read). */
   readonly warnings: readonly string[];
+  /** Spin sweep (14 FLL-D25): the frequencies of every step in step order, the unspun point (0 rpm) first; absent without a sweep or when the `.dat` holds another number of tables. */
+  readonly spin?: readonly SpinPoint[];
+}
+
+interface SpinPoint {
+  readonly rpm: number;
+  /** Natural frequencies at that speed, Hz, in solver (ascending) order: the n-th lowest, not tracked by mode shape. */
+  readonly frequenciesHz: readonly number[];
 }
 
 export interface BucklingReport {
@@ -113,6 +121,8 @@ export function eigenReport(analysis: AnalysisCase, results: FeResultsArtifact):
       ...(share !== undefined ? { fractionOfModelMass: share } : {}),
     };
   });
+  const spin = spinPoints(analysis, results);
+  const warnings = [...(results.dat?.warnings ?? []), ...(typeof spin === 'string' ? [spin] : [])];
   return {
     kind: 'modal',
     modes,
@@ -120,8 +130,22 @@ export function eigenReport(analysis: AnalysisCase, results: FeResultsArtifact):
     massUnit: MASS_UNITS[analysis.unitSystem],
     rigidBodyModes: modes.filter((mode) => mode.frequencyHz <= threshold).length,
     rigidBodyHz: threshold,
-    warnings: results.dat?.warnings ?? [],
+    warnings,
+    ...(Array.isArray(spin) ? { spin } : {}),
   };
+}
+
+/** Eigenvalue tables of a spin sweep per step (unspun first), or a warning text when their number is not 1 + the swept speeds. */
+function spinPoints(analysis: AnalysisCase, results: FeResultsArtifact): readonly SpinPoint[] | string | null {
+  const sweep = analysis.spinSweep;
+  if (sweep === undefined) return null;
+  const tables = (results.dat?.tables ?? []).filter((table) => table.title.startsWith('eigenvalues'));
+  if (tables.length !== sweep.rpm.length + 1)
+    return `spin sweep: the .dat holds ${tables.length} eigenvalue table(s), the sweep needs ${sweep.rpm.length + 1} (unspun + ${sweep.rpm.length} speeds): re-solve`;
+  return tables.map((table, index) => ({
+    rpm: index === 0 ? 0 : (sweep.rpm[index - 1] ?? 0),
+    frequenciesHz: table.rows.map((row) => row[3] ?? Number.NaN),
+  }));
 }
 
 /** One-sentence reading of a report for command summaries: rigid-body modes, mass participation, critical buckling load. */

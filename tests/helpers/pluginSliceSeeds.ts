@@ -769,6 +769,37 @@ export const SLICE_SEEDS: Readonly<Record<string, PluginSliceSeed>> = {
     build: planOf(plans, 'fea_modal_cantilever'),
     mutate: { name: 'create_analysis', params: constant({ name: 'fuzz analysis', analysisType: 'static' }) },
   },
+  // 14 FLL-D25: a modal case with a spin sweep; the targeted edits break its speeds, axis, point and rotor id (load validation must name them)
+  'cae#spin': {
+    roots: ['analysis'],
+    build: () => {
+      const doc = planOf(plans, 'fea_modal_cantilever')();
+      return must(doc, 'set_modal_spin_sweep', { analysisId: analysisId(doc), axis: [0, 0, 1], point: [0, 0, 0], rpm: [1000, 2000, 3000] })
+        .doc;
+    },
+    extraMutations: [
+      ['rpm := [2000, 1000]', { rpm: [2000, 1000] }],
+      ['rpm := []', { rpm: [] }],
+      ['rpm := [0, 1000]', { rpm: [0, 1000] }],
+      ['rpm := 100 speeds', { rpm: Array.from({ length: 100 }, (_, index) => index + 1) }],
+      ['axis := [0, 0, 0]', { axis: [0, 0, 0] }],
+      ['point := [1, 2]', { point: [1, 2] }],
+      ['rotorId := 5', { rotorId: 5 }],
+    ].map(
+      ([label, patch]): SliceMutation => ({
+        kind: 'dangling-reference',
+        path: 'analysis.cases.*.spinSweep',
+        label: `targeted:spinSweep ${String(label)} @ analysis.cases.*.spinSweep`,
+        apply: (raw) => {
+          const copy = structuredClone(raw);
+          const cases = (copy['analysis'] as { cases: Record<string, Record<string, unknown>> }).cases;
+          for (const analysisCase of Object.values(cases))
+            if (analysisCase['spinSweep'] !== undefined) Object.assign(analysisCase['spinSweep'] as object, patch);
+          return copy;
+        },
+      }),
+    ),
+  },
   // FEA-BL: a beam part (section, axis, 1-axis); the targeted edit turns the 1-axis onto the axis, which a load must refuse
   'cae#beam': {
     roots: ['analysis'],

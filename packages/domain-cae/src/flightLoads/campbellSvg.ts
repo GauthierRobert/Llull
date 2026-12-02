@@ -5,7 +5,12 @@ import { pow } from '@lib/pow';
 import { maxOf } from '@lib/arrayExtrema';
 
 export interface CampbellInput {
-  readonly modes: readonly { readonly mode: number; readonly frequencyHz: number }[];
+  readonly modes: readonly {
+    readonly mode: number;
+    readonly frequencyHz: number;
+    /** Speed-dependent mode line (spin sweep) as points (rpm, Hz); absent = a horizontal line at `frequencyHz`. */
+    readonly curve?: readonly { readonly rpm: number; readonly hz: number }[];
+  }[];
   readonly harmonics: readonly { readonly label: string; readonly harmonic: number }[];
   readonly bands: readonly { readonly rotorId: string; readonly lowRpm: number; readonly highRpm: number }[];
   readonly crossings: readonly { readonly rpm: number; readonly frequencyHz: number }[];
@@ -66,7 +71,18 @@ export function campbellSvg(input: CampbellInput, title: string): string {
     `<text x="${LEFT + plotWidth / 2}" y="${HEIGHT - 14}" text-anchor="middle">rotor speed, rpm</text>`,
     `<text x="16" y="${TOP + plotHeight / 2}" text-anchor="middle" transform="rotate(-90 16 ${TOP + plotHeight / 2})">frequency, Hz</text>`,
   );
-  for (const mode of input.modes.filter((entry) => entry.frequencyHz > 0 && entry.frequencyHz <= frequencyMax))
+  for (const mode of input.modes.filter((entry) => entry.curve !== undefined && entry.frequencyHz > 0)) {
+    const points = (mode.curve ?? []).filter((point) => point.rpm <= rpmMax);
+    const last = points[points.length - 1];
+    out.push(
+      `<polyline fill="none" points="${points.map((point) => `${fixed(x(point.rpm))},${fixed(Math.max(TOP, y(point.hz)))}`).join(' ')}" stroke="#1b7f3b" stroke-width="1.5"/>`,
+    );
+    if (last !== undefined)
+      out.push(
+        `<text x="${LEFT + plotWidth + 4}" y="${fixed(Math.max(TOP, y(last.hz)) + 4)}" fill="#1b7f3b">mode ${mode.mode} ${Number(mode.frequencyHz.toPrecision(5))} Hz (unspun)</text>`,
+      );
+  }
+  for (const mode of input.modes.filter((entry) => entry.curve === undefined && entry.frequencyHz > 0 && entry.frequencyHz <= frequencyMax))
     out.push(
       `<line x1="${LEFT}" y1="${fixed(y(mode.frequencyHz))}" x2="${LEFT + plotWidth}" y2="${fixed(y(mode.frequencyHz))}" stroke="#1b7f3b" stroke-width="1.5"/>`,
       `<text x="${LEFT + plotWidth + 4}" y="${fixed(y(mode.frequencyHz) + 4)}" fill="#1b7f3b">mode ${mode.mode} ${Number(mode.frequencyHz.toPrecision(5))} Hz</text>`,

@@ -79,6 +79,12 @@ export function writeBdf(doc: CadDocument, analysisId: string, mesh: FeMeshArtif
       'the BDF writer has no separate buckling preload: SOL 105 scales its static subcase; clear it with set_buckling_preload',
       [analysisId],
     );
+  if (analysis.spinSweep !== undefined)
+    return refusal(
+      'FEA_BDF_UNSUPPORTED',
+      'the BDF writer has no spin sweep (CENTRIF preload + perturbation frequencies): export the deck as inp or run the plain modal case',
+      [analysisId],
+    );
   const beam = Object.entries(analysis.parts).find(([, idealization]) => idealization.kind === 'beam');
   if (beam !== undefined)
     return refusal(

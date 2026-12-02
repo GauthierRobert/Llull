@@ -70,6 +70,10 @@ export function modalDat(
   return `${lines.join('\n')}\n`;
 }
 
+/** `.dat` of a spin sweep: one eigenvalue table per step, the unspun step first (CalculiX prints the table of every `*FREQUENCY` step). */
+export const spinModalDat = (frequenciesPerStep: readonly (readonly number[])[]): string =>
+  frequenciesPerStep.map((frequencies) => modalDat(frequencies)).join('');
+
 /** Buckling `.dat` text: one factor per mode. */
 export const bucklingDat = (factors: readonly number[]): string =>
   [
@@ -104,6 +108,8 @@ export interface EigenOptions {
   /** Fine structured mesh (768 tets, about 3 edges across the thinnest side) instead of the 6-tet bar. */
   readonly fine?: boolean;
   readonly dat?: string;
+  /** modal: speeds (rpm) of a spin sweep about z through the origin, set before the results are recorded (14 FLL-D25). */
+  readonly spinRpm?: readonly number[];
 }
 
 /** A modal / buckling bar with its mesh recorded; the results too when `options.dat` is given. */
@@ -145,6 +151,13 @@ export function eigenCase(options: EigenOptions): EigenCase {
     doc = load.document;
     sets[`L_${load.affected[0]}`] = nodes.filter((node) => node[1] === 2).map((node) => node[0]);
   }
+  if (options.spinRpm !== undefined)
+    doc = mustRunWith(
+      doc,
+      'set_modal_spin_sweep',
+      { analysisId: bar.analysisId, axis: [0, 0, 1], point: [0, 0, 0], rpm: [...options.spinRpm] },
+      defaultContext(),
+    );
   const mesh: FeMeshArtifact = {
     kind: 'fe_mesh',
     unitSystem: 'N-mm-t-s',

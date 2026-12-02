@@ -11,6 +11,7 @@ import type { MaterialCardWriter } from './constitutive';
 import { appendAll } from '@lib/appendAll';
 import { commentText, idLines, linesText, row, textLines } from './format';
 import { bucklingSteps, modalStep } from './eigen';
+import { spinSweepSteps } from './spinSweep';
 import { mechanicalMaterialLines, staticStep } from './mechanical';
 import { printedMaterialLines } from '../flightLoads/print/deck';
 import { inertialUnsupported } from '../flightLoads/inertialSupport';
@@ -284,7 +285,9 @@ function stepsOf(ctx: DeckContext, disciplines: DisciplineTable, heat: boolean):
             : analysis.type === 'am_build_distortion'
               ? amSteps(ctx)
               : analysis.type === 'modal'
-                ? modalStep(ctx)
+                ? analysis.spinSweep === undefined
+                  ? modalStep(ctx)
+                  : spinSweepSteps(ctx)
                 : analysis.type === 'buckling'
                   ? bucklingSteps(ctx)
                   : analysis.type === 'coupled_temperature_displacement'

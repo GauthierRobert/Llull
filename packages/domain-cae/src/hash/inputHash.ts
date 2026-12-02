@@ -135,6 +135,10 @@ const fullInputs = (doc: CadDocument, analysisCase: AnalysisCase): Record<string
   modes: analysisCase.modes ?? null,
   ...(analysisCase.frequencyRangeHz !== undefined ? { frequencyRangeHz: analysisCase.frequencyRangeHz } : {}),
   ...(analysisCase.preloadLoadCase !== undefined ? { preloadLoadCase: analysisCase.preloadLoadCase } : {}),
+  // the rotor id is provenance (where axis and point were read from): it never changes the solution
+  ...(analysisCase.spinSweep !== undefined
+    ? { spinSweep: { axis: analysisCase.spinSweep.axis, point: analysisCase.spinSweep.point, rpm: analysisCase.spinSweep.rpm } }
+    : {}),
   factors: analysisCase.factors,
   materials: materialsUsed(doc, analysisCase),
   constraints: analysisCase.constraintOrder.map((id) => analysisCase.constraints[id]),
