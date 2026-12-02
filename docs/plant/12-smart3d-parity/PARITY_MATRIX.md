@@ -14,7 +14,7 @@ Regenerate with `UPDATE_S3P_MATRIX=1 npx vitest run tests/unit/plant/parity/smar
 | HVA HVAC | HVAC task | 7 | 6 | 1 | 0 | 0 | 93 % |
 | ELE Electrical raceway | Electrical task (cableway, cable tray, conduit, cables) | 8 | 6 | 1 | 1 | 0 | 81 % |
 | SPC Space management | Space Management task | 6 | 5 | 1 | 0 | 0 | 92 % |
-| CRD Grids and coordinates | Grids task, PinPoint | 6 | 3 | 3 | 0 | 0 | 75 % |
+| CRD Grids and coordinates | Grids task, PinPoint | 6 | 4 | 2 | 0 | 0 | 83 % |
 | REF Reference data | Catalog task, bulkload, specs, rules, codelists, symbols | 8 | 4 | 4 | 0 | 0 | 75 % |
 | MDL Model integrity and status | To Do List, Database Integrity, status / approval, relationships | 7 | 6 | 1 | 0 | 0 | 93 % |
 | ICK Interference | Interference Checking (Database Detect, Local Detect) | 6 | 6 | 0 | 0 | 1 | 100 % |
@@ -108,7 +108,7 @@ Regenerate with `UPDATE_S3P_MATRIX=1 npx vitest run tests/unit/plant/parity/smar
 | S3P-SPC-05 | Maintenance clearance around equipment | Maintenance aspect on parts | B-CM-IFC (A) | full | `attach_space`, `run_interference_check`, `check_clashes`, `systems/spaces/contentsAttach.test.ts`, `plant/parity/scS3p06Spaces.test.ts`, `plant/equipment/bundlePull.test.ts` | — | — | SHOULD |
 | S3P-SPC-06 | Operator reachability from grade | Not a Smart 3D check (access is a review task) | B-ST14 (C) | full | `check_reachability`, `access_graph`, `plant/structures/reachability.test.ts` | — | — | COULD |
 | S3P-CRD-01 | Rectangular grids with lines and labels | Grid Wizard, grid planes, elevation planes | B-GR (A) | full | `add_grid_system`, `add_grid_line`, `building` | — | — | MUST |
-| S3P-CRD-02 | Named coordinate systems (E / N / EL) and active system | Place Coordinate System (3 points); Grids or Ship type; PinPoint active system | B-GR, B-CM-PP (A) | partial | `define_coordinate_system`, `set_active_coordinate_system`, `coordinates_in_frame`, `list_coordinate_systems`, `systems/coordinates/coordinates.test.ts`, `systems/coordinates/frames.test.ts` | named local systems (origin, rotation, axis names) with conversion both ways and an active system (set_active_coordinate_system) that define_space, add_elevation_plane, add_radial_grid and coordinates_in_frame read their inputs in; the other placement commands (equipment, routing, supports) still take world coordinates | FR-S3P-25, FR-SVC-17 | MUST |
+| S3P-CRD-02 | Named coordinate systems (E / N / EL) and active system | Place Coordinate System (3 points); Grids or Ship type; PinPoint active system | B-GR, B-CM-PP (A) | full | `define_coordinate_system`, `set_active_coordinate_system`, `coordinates_in_frame`, `route_pipe`, `route_duct`, `route_containment`, `list_coordinate_systems`, `systems/coordinates/coordinates.test.ts`, `systems/coordinates/frames.test.ts`, `systems/coordinates/routeFrames.test.ts` | — | FR-S3P-25, FR-SVC-17 | MUST |
 | S3P-CRD-03 | Elevation planes | Place Elevation Planes | B-GR (A) | full | `add_elevation_plane`, `add_level`, `systems/coordinates/coordinates.test.ts` | — | — | SHOULD |
 | S3P-CRD-04 | Radial grids | Place Radial Grids (cylinders and radial planes) | B-GR (A) | full | `add_radial_grid`, `grid_point`, `systems/coordinates/coordinates.test.ts` | — | — | SHOULD |
 | S3P-CRD-05 | Grid import / export to XML and Excel | Grids import and export to XML and Excel | B-GR (A) | partial | `export_ifc`, `export_building_dxf`, `building` | grids go out in IFC / DXF only; no grid table round trip | FR-S3P-26, FR-SVC-18 | COULD |

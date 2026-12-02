@@ -78,6 +78,8 @@ const REMEDIATION: Readonly<Record<string, string>> = {
     'Move the branch point onto a straight pipe piece: clear of elbows, flange sets, valves and other tees (an olet needs the branch radius to each pipe end).',
   RTE_BRANCH_NO_TABLE_ROW:
     'Extend the spec branch table for this header x branch size (edit_pipe_spec), or pick a branch size the table has (resolve_branch lists them).',
+  RTE_FRAME_UNSUPPORTED:
+    'Pass frame "world", an axis-aligned frame (rotation a multiple of 90 degrees, map scale 1; not an alignment) or clear the active frame with set_active_coordinate_system; a ship label needs a ship frame.',
   RTE_UNITS_UNSUPPORTED: 'Route in a mm document (plant lengths, ODs and the lattice are in mm until unit conversion lands): set_units mm.',
   RTE_PORT_DIRECTION:
     'Start the first leg along the start port direction and arrive along the end port direction (within the angle tolerance); auto-routing needs ports facing +X, -X, +Y, -Y, +Z or -Z.',

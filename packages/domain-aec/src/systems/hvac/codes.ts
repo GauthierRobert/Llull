@@ -37,6 +37,8 @@ const REMEDIATION: Readonly<Record<string, string>> = {
   HVC_LOOP: 'Duct networks are trees: a run cannot branch from itself or from a run downstream of it.',
   HVC_SIZING_INVALID:
     'equal_friction needs targetPaPerM > 0, velocity maxVelocityMs > 0, transport_velocity minVelocityMs > 0 (values from the design basis or the project).',
+  HVC_FRAME_UNSUPPORTED:
+    'Pass frame "world", an axis-aligned frame (rotation a multiple of 90 degrees, map scale 1; not an alignment) or clear the active frame with set_active_coordinate_system; a ship label needs a ship frame.',
   HVC_UNITS_UNSUPPORTED: 'HVAC works in a mm document: set_units mm.',
   PRT_EQUIPMENT_UNKNOWN: 'Name existing equipment by its mark (or element id): add_equipment / add_vessel first.',
   PRT_DUPLICATE: 'Port marks are unique per equipment (nozzles included): choose another mark.',

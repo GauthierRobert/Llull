@@ -462,7 +462,7 @@ Decisions and deviations:
   spaces store host + offset only and are recomputed from the host (they follow moves); membership by centroid / overlap / inside over building-element
   boxes and every registered clash source (prisms test their bounding box, conservative). Attached maintenance / operation spaces join the interference
   check as the `maintenance` / `operational` aspect (`systems/interference/spaceHits.ts`). Coordinates: named local systems (origin, rotation about Z,
-  axis names), ship / alignment / map frames (systems 03 §7), `set_active_coordinate_system` (read by `define_space`, `add_elevation_plane`, `add_radial_grid`, `coordinates_in_frame`; other placement commands still take world coordinates: S3P-CRD-02 partial), elevation planes and radial grids with `grid_point`. Membership tests each solid box of an
+  axis names), ship / alignment / map frames (systems 03 §7), `set_active_coordinate_system` (read by `define_space`, `add_elevation_plane`, `add_radial_grid`, `coordinates_in_frame`, the plant equipment placements and `route_pipe` / `route_duct` / `route_containment` for axis-aligned frames: S3P-CRD-02 full), elevation planes and radial grids with `grid_point`. Membership tests each solid box of an
   object (an L-shaped run does not claim the inside corner of its extent); a hazardous zone attached to its source checks that source; attaching an existing
   box space keeps it where it stands (prisms refused). Plan SC-S3P-06's
   last row corrected to the true box centre (z 600). Not built (SVC-M1 / M5): space purposes of the generic space model, rooms as space providers.
