@@ -3,7 +3,7 @@
  * masks, nodal loads, gravity and fixed dofs; `llull-compute topopt` runs the SIMP loop (progress per iteration) and writes `field.bin` /
  * `design.f64` / `displacements.f64` / `state.json` / `result.json`; the field becomes an `fe_topology` artifact in the store and
  * `record_topology_result` recomputes and records its summary. The job gets a wall-clock deadline below the hard timeout: when it is reached the
- * job checkpoints, the transport keeps the state and answers TOP_SOLVER_TIMEOUT with `resumable: true` (`resumeFromLast` continues bit for bit).
+ * job checkpoints, the transport keeps the state and answers TOP_SOLVER_TIMEOUT with `resumable: true` (`resumeFromLast` continues bit for bit with unchanged solver settings; a checkpoint is matched on the inputHash only, so a resume under another preconditioner continues to the PCG tolerance, not bit for bit).
  * Without the binary the tool refuses with TOP_TOOL_MISSING (+ NATIVE_TOOL_MISSING install hint): there is no TypeScript fallback.
  * The document is only ever changed by `record_topology_result`.
  */

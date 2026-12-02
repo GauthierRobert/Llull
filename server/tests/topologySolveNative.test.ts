@@ -143,6 +143,10 @@ describe('topology_solve with the real llull-compute', () => {
       // the same OC trajectory as the multigrid default (94 iterations, 203.1826): only the PCG preconditioner differs
       expect(Math.abs((summary?.compliance ?? 0) - 203.182593257) / 203.182593257).toBeLessThan(1e-6);
       expect(summary?.iterations).toBe(94);
+      // the native job echoes the preconditioner it was given: proof the setting reached it (a dropped setting would read multigrid)
+      expect(summary?.solver.kind).toBe('jacobi');
+      const plain = await solveWith({}, {});
+      expect(studyOf(plain.doc, plain.model.analysisId, plain.model.studyId).result?.solver.kind).toBe('multigrid');
     },
     300_000,
   );

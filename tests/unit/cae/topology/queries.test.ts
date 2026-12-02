@@ -175,6 +175,42 @@ describe('suggest_rebuild on a 3D field', () => {
   });
 });
 
+describe('voxel artifact solver provenance', () => {
+  it('carries the native solver kind and warnings like the mesh artifact, and omits them when the native result has none', () => {
+    const job = jobOf(mbbModel());
+    const output = {
+      compliance: 1,
+      perLoadCase: { LC1: 1 },
+      iterations: 1,
+      status: 'converged' as const,
+      history: [],
+      device: 'cpu' as const,
+      deterministic: true,
+      version: 't',
+    };
+    const field = fieldBytes(Float32Array.from({ length: 1200 }, () => 1));
+    const warned = buildTopologyArtifact(
+      job,
+      field,
+      { ...output, solverKind: 'jacobi', solverWarnings: [{ code: 'TOP_SOLVER_FALLBACK', message: 'redone with jacobi' }] },
+      'topopt',
+    ) as FeTopologyArtifact;
+    expect(warned.solver).toMatchObject({ kind: 'jacobi', warnings: [{ code: 'TOP_SOLVER_FALLBACK' }] });
+    const bare = buildTopologyArtifact(job, field, output, 'topopt') as FeTopologyArtifact;
+    expect(bare.solver).not.toHaveProperty('kind');
+    expect(bare.solver).not.toHaveProperty('warnings');
+  });
+
+  it('an explicit multigrid hashes like an unset solver (the native default): it does not stale a recorded result', () => {
+    const model = mbbModel();
+    const plain = jobOf(model);
+    const explicit = execute(model.doc, 'set_topology_settings', { studyId: model.studyId, solver: 'multigrid' });
+    const jacobi = execute(model.doc, 'set_topology_settings', { studyId: model.studyId, solver: 'jacobi' });
+    expect(jobOf({ ...model, doc: explicit.document }).settingsHash).toBe(plain.settingsHash);
+    expect(jobOf({ ...model, doc: jacobi.document }).settingsHash).not.toBe(plain.settingsHash);
+  });
+});
+
 describe('compare_to_topology', () => {
   const model = mbbModel();
   const job = jobOf(model);

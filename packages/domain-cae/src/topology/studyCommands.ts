@@ -309,8 +309,8 @@ const settingsParams = z.object({
     .optional()
     .describe(
       'Linear-solver preconditioner of the PCG solves: multigrid (the default: smoothed-aggregation AMG on a mesh study, geometric multigrid on a voxel study; a few dozen ' +
-        'iterations whatever the size) or jacobi (cheap per iteration, thousands of iterations on fine meshes / grids). A failed multigrid setup falls back to jacobi and ' +
-        'the result reports TOP_SOLVER_FALLBACK.',
+        'iterations whatever the size) or jacobi (cheap per iteration, thousands of iterations on fine meshes / grids). A multigrid setup or solve that breaks down is redone ' +
+        'with jacobi and the result reports TOP_SOLVER_FALLBACK (on a voxel study result.solver.kind stays the requested preconditioner). Default multigrid (an explicit multigrid does not stale a result).',
     ),
   amgPrecision: z
     .enum(['f64', 'mixed'])
