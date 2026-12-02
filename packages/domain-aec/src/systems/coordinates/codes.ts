@@ -10,6 +10,8 @@ const REMEDIATION: Readonly<Record<string, string>> = {
     'Pass the id or name of a frame: a system (define_coordinate_system), ship frames (define_ship_frames), an alignment (define_alignment_frame) or "map" (define_map_conversion, or set_site_crs); list_coordinate_systems lists them.',
   CRD_FRAME_INVALID:
     'Ship frames need exactly one of spacingMm and spacingTable (first row fromFrame 0, then increasing, spacing > 0); an alignment frame needs line / arc segments with length > 0, radius > 0 and either its own geometry or a civilAlignment, not both.',
+  CRD_ACTIVE_UNSUPPORTED:
+    'The active frame is a ship, alignment or map frame, which this command cannot read its values in: pass system (a coordinate system id / name) or "world", or clear it with set_active_coordinate_system.',
   CRD_ALIGNMENT_UNKNOWN:
     'Pass the id of an alignment made by add_alignment (civil), or define the geometry here with start, azimuthDeg and segments.',
   CRD_MAP_INVALID:

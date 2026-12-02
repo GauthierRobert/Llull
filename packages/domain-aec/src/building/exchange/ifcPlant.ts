@@ -37,7 +37,7 @@ export interface ExportProxy {
 }
 
 export interface ExportWarning {
-  readonly code: 'DAT_IFC_MAPPING_MISSING' | 'DAT_IFC_SCOPE_OMITTED' | 'EQP_IFC_PART_SKIPPED';
+  readonly code: 'DAT_IFC_MAPPING_MISSING' | 'DAT_IFC_SCOPE_OMITTED' | 'EQP_IFC_PART_SKIPPED' | 'IFC_MAP_HEIGHT_SCALE';
   readonly id: string;
   readonly message: string;
 }

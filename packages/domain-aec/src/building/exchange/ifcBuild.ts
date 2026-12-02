@@ -104,7 +104,7 @@ export function buildIfc(
   const xAxis = writer.add('IFCDIRECTION((1.,0.,0.))');
   const worldAxes = writer.add(`IFCAXIS2PLACEMENT3D(${origin},${zAxis},${xAxis})`);
   const modelContext = writer.add(`IFCGEOMETRICREPRESENTATIONCONTEXT($,'Model',3,1.E-05,${worldAxes},$)`);
-  writeMapConversion(writer, doc, modelContext);
+  writeMapConversion(writer, doc, modelContext, run.warnings);
   const body = writer.add(`IFCGEOMETRICREPRESENTATIONSUBCONTEXT('Body','Model',*,*,*,*,${modelContext},$,.MODEL_VIEW.,$)`);
   const context: Context = { writer, guid: (seed) => globalIdFor(building.uid, seed), mm: (value) => value * factor, body, zAxis, xAxis };
   const units = [

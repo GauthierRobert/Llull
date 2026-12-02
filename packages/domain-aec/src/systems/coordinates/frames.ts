@@ -9,7 +9,7 @@ import { ownValues } from '../shared/own';
 import { alignmentFromWorld, alignmentToWorld } from './alignmentFrame';
 import { labelled, toLocal, toWorld } from './frame';
 import { effectiveMapConversion, fromMap, toMap } from './mapConversion';
-import { MAP_FRAME, findNamed, getCoordinates, type AlignmentFrame, type CoordinatesSlice, type ShipFrames } from './model';
+import { MAP_FRAME, WORLD_FRAME, findNamed, getCoordinates, type AlignmentFrame, type CoordinatesSlice, type ShipFrames } from './model';
 import { framePosition, nearestFrame, frameNumberOfLabel, shipFromWorld, shipToWorld } from './shipFrames';
 
 export type FrameKind = 'local' | 'ship' | 'alignment' | 'map';
@@ -155,14 +155,11 @@ export function resolveFrame(doc: CadDocument, reference: string): ResolvedFrame
   return reference === MAP_FRAME ? mapFrame(doc) : undefined;
 }
 
-/** True when `name` is the name of any frame (system, ship, alignment) or the reserved "map". */
+/** True when `name` cannot name a new frame: the reserved "map" / "world", or the name or the id of any frame (system, ship, alignment): references match ids first. */
 export function frameNameTaken(slice: CoordinatesSlice, name: string): boolean {
-  return (
-    name === MAP_FRAME ||
-    [...Object.values(slice.systems), ...Object.values(slice.ships ?? {}), ...Object.values(slice.alignments ?? {})].some(
-      (frame) => frame.name === name,
-    )
-  );
+  if (name === MAP_FRAME || name === WORLD_FRAME) return true;
+  const frames = [...Object.values(slice.systems), ...Object.values(slice.ships ?? {}), ...Object.values(slice.alignments ?? {})];
+  return frames.some((frame) => frame.name === name || frame.id === name);
 }
 
 /** Every frame of the document in definition order (systems, ships, alignments, map). */

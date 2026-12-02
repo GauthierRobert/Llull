@@ -11,6 +11,8 @@ const REMEDIATION: Readonly<Record<string, string>> = {
   SPC_NAME_DUPLICATE: 'Space names are unique: choose another name.',
   SPC_HAZARD_MISSING:
     'A hazardous space needs hazard { zone 0|1|2, gasGroup IIA|IIB|IIC, tClass T1..T6 } (IEC 60079-10-1 classification); other kinds take no hazard.',
+  SPC_FRAME_UNSUPPORTED:
+    'A box / prism cannot be given in an alignment frame (station / offset): pass frame "world", a coordinate system, ship frames or "map", or clear the active frame with set_active_coordinate_system.',
   SPC_FRAME_UNKNOWN:
     'Pass the id or name of a coordinate system, ship frames or "map" (list_coordinate_systems lists them; not an alignment frame), "world", or omit frame.',
   SPC_SPACE_UNKNOWN: 'Pass the id or name of a space made by define_space or attach_space.',

@@ -35,7 +35,7 @@ export const defineAlignmentFrame = defineCommand({
     'Or `civilAlignment`: the id of a civil alignment (add_alignment), whose geometry is read live (stations outside its extent have no position). Station and offset are in mm, offset positive to the RIGHT of travel. ' +
     'Use it with coordinates_in_frame frame <name>: world points -> station / offset (null before the start), stationOffset [[station, offset, z?]] -> world. Mm documents only. Returns data.alignment { id, name, start, startStation, azimuthDeg, segments, lengthMm }.',
   params: z.object({
-    name: z.string().min(1).describe('Unique frame name (unique among all frames), e.g. "TUN-1". "map" is reserved.'),
+    name: z.string().min(1).describe('Unique frame name (unique among all frames), e.g. "TUN-1". "map" and "world" are reserved.'),
     start: vec2('World [x, y] of the start station, mm (default [0, 0]).').optional(),
     startStation: z.number().describe('Station of the start point, mm (default 0).').optional(),
     azimuthDeg: z.number().describe('Heading at the start, degrees clockwise from world +Y (default 0).').optional(),

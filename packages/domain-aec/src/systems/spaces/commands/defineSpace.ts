@@ -63,13 +63,13 @@ function worldShape(
 /**
  * @affects systems.spaces.spaces[new id]
  * @invariant a frame is applied once: the stored shape is in world mm (a box in a rotated frame becomes a prism); ids are step-scoped (`space-<step>.<k>`)
- * @failure non-mm document -> SPC_UNITS_UNSUPPORTED; both / neither of box and prism -> SPC_SHAPE_INVALID; zero extent / area -> SPC_EMPTY_VOLUME; unknown parent -> SPC_PARENT_UNKNOWN; duplicate name -> SPC_NAME_DUPLICATE; hazardous without hazard (or hazard on another kind) -> SPC_HAZARD_MISSING; unknown frame -> SPC_FRAME_UNKNOWN
+ * @failure non-mm document -> SPC_UNITS_UNSUPPORTED; both / neither of box and prism -> SPC_SHAPE_INVALID; zero extent / area -> SPC_EMPTY_VOLUME; unknown parent -> SPC_PARENT_UNKNOWN; duplicate name -> SPC_NAME_DUPLICATE; hazardous without hazard (or hazard on another kind) -> SPC_HAZARD_MISSING; unknown frame -> SPC_FRAME_UNKNOWN; an alignment frame (explicit or active) -> SPC_FRAME_UNSUPPORTED
  */
 export const defineSpace = defineCommand({
   name: 'define_space',
   description:
     `Define a named space (volume): kind ${SPACE_KINDS.join(' | ')}; a box { min [x, y, z], max [x, y, z] } or an extruded polygon prism { polygon [[x, y], ...], zMin, zMax } in mm; ` +
-    'optional parentId (an existing space, for a hierarchy: area > zone), hazard (required for kind hazardous) and frame (id or name of a coordinate system, ship frames or "map": the shape is given in that frame and converted once to world; a box in a rotated frame becomes a prism; alignment frames are refused; "world" forces world). ' +
+    'optional parentId (an existing space, for a hierarchy: area > zone), hazard (required for kind hazardous) and frame (id or name of a coordinate system, ship frames or "map": the shape is given in that frame and converted once to world; a box in a rotated frame becomes a prism; alignment frames, also as the active frame, are refused (SPC_FRAME_UNSUPPORTED); "world" forces world). ' +
     'Without `frame` the box / prism is read in the ACTIVE coordinate system (set_active_coordinate_system) when one is set, else world. ' +
     'Query members with space_contents, check with check_spaces / check_hazardous_areas. Mm documents only. Returns data.space { id, name, kind, centre, min, max } (world extent).',
   params: z.object({
@@ -123,10 +123,10 @@ export const defineSpace = defineCommand({
     if ('error' in input) return fail('SPC_FRAME_UNKNOWN', input.error, frameRef === undefined ? [] : [frameRef], ['frame']);
     if (input.frame !== null && !input.frame.affine)
       return fail(
-        'SPC_FRAME_UNKNOWN',
-        `frame ${input.frame.name} is an alignment: a box / prism cannot be given in station / offset coordinates`,
+        'SPC_FRAME_UNSUPPORTED',
+        `${input.source === 'active' ? 'the active frame' : 'frame'} ${input.frame.name} is an alignment frame: a box / prism cannot be given in station / offset coordinates; pass frame "world" or a coordinate system, ship frames or "map"${input.source === 'active' ? ' (or clear the active frame)' : ''}`,
         [],
-        ['frame'],
+        input.source === 'active' ? [] : ['frame'],
       );
     const shape = worldShape(box, prism, input.frame);
     if (typeof shape === 'string') return fail('SPC_EMPTY_VOLUME', shape, [], [box === undefined ? 'prism' : 'box']);

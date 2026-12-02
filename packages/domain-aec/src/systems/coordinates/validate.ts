@@ -47,6 +47,7 @@ const sliceSchema = z.object({
       spacing: z
         .array(z.object({ fromFrame: finite, spacingMm: finite.positive() }))
         .min(1)
+        .max(1000)
         .refine(
           (rows) =>
             rows[0]?.fromFrame === 0 && rows.every((row, index) => index === 0 || row.fromFrame > (rows[index - 1]?.fromFrame ?? 0)),
@@ -63,12 +64,14 @@ const sliceSchema = z.object({
       start: point2,
       startStation: finite,
       azimuthDeg: finite,
-      segments: z.array(
-        z.union([
-          z.object({ kind: z.literal('line'), length: finite.positive() }),
-          z.object({ kind: z.literal('arc'), length: finite.positive(), radius: finite.positive(), turn: z.enum(['left', 'right']) }),
-        ]),
-      ),
+      segments: z
+        .array(
+          z.union([
+            z.object({ kind: z.literal('line'), length: finite.positive() }),
+            z.object({ kind: z.literal('arc'), length: finite.positive(), radius: finite.positive(), turn: z.enum(['left', 'right']) }),
+          ]),
+        )
+        .max(10000),
       civilAlignment: z.string().optional(),
     }),
   ).optional(),

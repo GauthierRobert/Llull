@@ -40,9 +40,27 @@ function frameInputs(
   return inputs;
 }
 
+interface Inputs {
+  readonly points: readonly unknown[] | undefined;
+  readonly objectIds: readonly unknown[] | undefined;
+  readonly stationOffset: readonly unknown[] | undefined;
+  readonly frameOffsets: readonly unknown[] | undefined;
+}
+
+/** Why the input mix is invalid, or null. */
+function inputProblem(inputs: Inputs, toWorldFlag: boolean, inverse: boolean): string | null {
+  const count = (list: readonly unknown[] | undefined): number => (list ?? []).length;
+  if (count(inputs.stationOffset) + count(inputs.frameOffsets) > 0 && count(inputs.points) > 0 && !toWorldFlag)
+    return 'stationOffset / frameOffsets convert frame -> world, points are world mm: give points with toWorld true (frame coordinates) or in a separate call';
+  if (count(inputs.points) + count(inputs.objectIds) + count(inputs.stationOffset) + count(inputs.frameOffsets) === 0)
+    return 'give points, objectIds, stationOffset or frameOffsets';
+  if (inverse && count(inputs.objectIds) > 0) return 'objectIds are world positions: they cannot be combined with toWorld';
+  return null;
+}
+
 /**
  * @invariant pure query; world -> frame and frame -> world are inverse (round trip <= 1e-9 mm; map metres); an object's position is its placement point (equipment: plan location at the level elevation); the frame is `frame`, else `system`, else the active one (set_active_coordinate_system); stationOffset / frameOffsets imply frame -> world
- * @failure non-mm document -> CRD_UNITS_UNSUPPORTED; unknown system -> CRD_SYSTEM_UNKNOWN; unknown frame, or none named and none active -> CRD_FRAME_UNKNOWN; no input, objectIds with toWorld, frame and system naming two frames, an input kind the frame does not take -> CRD_INPUT_INVALID; unknown object -> CRD_OBJECT_UNKNOWN; a point with no position in the frame (before the start of an alignment) -> a row with null fields, counted in the summary
+ * @failure non-mm document -> CRD_UNITS_UNSUPPORTED; unknown system -> CRD_SYSTEM_UNKNOWN; unknown frame, or none named and none active -> CRD_FRAME_UNKNOWN; no input, objectIds with toWorld, frame and system naming two frames, an input kind the frame does not take, stationOffset / frameOffsets mixed with points without toWorld -> CRD_INPUT_INVALID; unknown object -> CRD_OBJECT_UNKNOWN; a point with no position in the frame (before the start of an alignment) -> a row with null fields, counted in the summary
  */
 export const coordinatesInFrame = defineCommand({
   name: 'coordinates_in_frame',
@@ -50,7 +68,7 @@ export const coordinatesInFrame = defineCommand({
     'Convert positions between the world frame (mm) and a frame: a coordinate system (define_coordinate_system), ship frames (define_ship_frames), an alignment (define_alignment_frame) or "map" (define_map_conversion / site CRS). ' +
     'Name it with `frame` (id or name; `system` is the older alias; neither = the active frame of set_active_coordinate_system). Default (toWorld false): world -> frame for `points` [[x, y, z], ...] mm and / or `objectIds` (equipment tags or building element ids: ' +
     'their placement point). With toWorld true: frame -> world for `points` in the frame coordinates (local x, y, z; ship x, y, z mm; alignment station, offset, z mm; map E, N, H metres). Shortcuts that imply frame -> world: ' +
-    '`stationOffset` [[station, offset, z?]] (alignment frames) and `frameOffsets` [{ frame: "Fr50", offsetMm, y, z }] (ship frames). ' +
+    '`stationOffset` [[station, offset, z?]] (alignment frames) and `frameOffsets` [{ frame: "Fr50", offsetMm, y, z }] (ship frames); they cannot be mixed with `points` unless toWorld is true. ' +
     'data.points = [{ input, local | world, ...per frame }]: local systems add labelled { E, N, EL }; ship frames add frame ("Fr50"), frameNumber, offsetMm (from the nearest frame); alignments add station, offset (+ right), elevation (null fields before the start); ' +
     'map adds map [E, N, H]. data.frame { id, name, kind }.',
   annotations: { readOnly: true },
@@ -101,10 +119,8 @@ export const coordinatesInFrame = defineCommand({
     if (frame === null) return fail('CRD_FRAME_UNKNOWN', 'name a frame (frame), or set one with set_active_coordinate_system');
     const direct = (stationOffset ?? []).length + (frameOffsets ?? []).length > 0;
     const inverse = toWorldFlag === true || direct;
-    if ((points ?? []).length + (objectIds ?? []).length + (stationOffset ?? []).length + (frameOffsets ?? []).length === 0)
-      return fail('CRD_INPUT_INVALID', 'give points, objectIds, stationOffset or frameOffsets');
-    if (inverse && (objectIds ?? []).length > 0)
-      return fail('CRD_INPUT_INVALID', 'objectIds are world positions: they cannot be combined with toWorld');
+    const problem = inputProblem({ points, objectIds, stationOffset, frameOffsets }, toWorldFlag === true, inverse);
+    if (problem !== null) return fail('CRD_INPUT_INVALID', problem);
     const rows: Row[] = [];
     let missing = 0;
     if (inverse) {

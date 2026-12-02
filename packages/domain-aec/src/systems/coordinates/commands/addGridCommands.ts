@@ -11,15 +11,18 @@ const systemParam = z
   .string()
   .min(1)
   .describe(
-    'Id or name of a coordinate system the values are given in (default: the active system when it is a coordinate system, else the world frame; "world" forces the world frame).',
+    'Id or name of a coordinate system the values are given in (default: the active system when it is a coordinate system, else the world frame; "world" forces the world frame; with an active ship / alignment / map frame and no system the command is refused, CRD_ACTIVE_UNSUPPORTED).',
   )
   .optional();
+
+const activeBlocked = (frame: string): string =>
+  `the active frame is ${frame}: elevation planes and radial grids are stored in a coordinate system; pass system (a coordinate system id / name) or "world"`;
 
 const distinct = (values: readonly (number | string)[]): boolean => new Set(values).size === values.length;
 
 /**
  * @affects systems.coordinates.planes[new id]
- * @failure non-mm document -> CRD_UNITS_UNSUPPORTED; duplicate name -> CRD_NAME_DUPLICATE; unknown system -> CRD_SYSTEM_UNKNOWN
+ * @failure non-mm document -> CRD_UNITS_UNSUPPORTED; duplicate name -> CRD_NAME_DUPLICATE; unknown system -> CRD_SYSTEM_UNKNOWN; an active ship / alignment / map frame without system -> CRD_ACTIVE_UNSUPPORTED
  */
 export const addElevationPlane = defineCommand({
   name: 'add_elevation_plane',
@@ -38,7 +41,8 @@ export const addElevationPlane = defineCommand({
     const coordinates = getCoordinates(doc);
     if (Object.values(coordinates.planes).some((plane) => plane.name === name))
       return fail('CRD_NAME_DUPLICATE', `an elevation plane "${name}" exists`);
-    const { system: frame, viaActive, unknown } = systemInput(coordinates, system);
+    const { system: frame, viaActive, unknown, blockedBy } = systemInput(coordinates, system);
+    if (blockedBy !== undefined) return fail('CRD_ACTIVE_UNSUPPORTED', activeBlocked(blockedBy));
     if (unknown) return fail('CRD_SYSTEM_UNKNOWN', `no coordinate system "${system}"`, [system as string]);
     const plane: ElevationPlane = { id: nextId('plane'), name, elevationMm, ...(frame === undefined ? {} : { system: frame.id }) };
     return {
@@ -57,7 +61,7 @@ export const addElevationPlane = defineCommand({
 /**
  * @affects systems.coordinates.grids[new id]
  * @invariant angles are counter-clockwise from the +X axis of `system` (world when absent); labels, when given, are one per angle
- * @failure non-mm document -> CRD_UNITS_UNSUPPORTED; duplicate name -> CRD_NAME_DUPLICATE; unknown system -> CRD_SYSTEM_UNKNOWN; empty / duplicate angles or radii, radius <= 0, label count mismatch -> CRD_GRID_INVALID
+ * @failure non-mm document -> CRD_UNITS_UNSUPPORTED; duplicate name -> CRD_NAME_DUPLICATE; unknown system -> CRD_SYSTEM_UNKNOWN; an active ship / alignment / map frame without system -> CRD_ACTIVE_UNSUPPORTED; empty / duplicate angles or radii, radius <= 0, label count mismatch -> CRD_GRID_INVALID
  */
 export const addRadialGrid = defineCommand({
   name: 'add_radial_grid',
@@ -82,7 +86,8 @@ export const addRadialGrid = defineCommand({
     const coordinates = getCoordinates(doc);
     if (Object.values(coordinates.grids).some((grid) => grid.name === name))
       return fail('CRD_NAME_DUPLICATE', `a radial grid "${name}" exists`);
-    const { system: frame, viaActive, unknown } = systemInput(coordinates, system);
+    const { system: frame, viaActive, unknown, blockedBy } = systemInput(coordinates, system);
+    if (blockedBy !== undefined) return fail('CRD_ACTIVE_UNSUPPORTED', activeBlocked(blockedBy));
     if (unknown) return fail('CRD_SYSTEM_UNKNOWN', `no coordinate system "${system}"`, [system as string]);
     const normalised = anglesDeg.map((angle) => Math.round((((angle % 360) + 360) % 360) * 1e9) / 1e9);
     const problem =

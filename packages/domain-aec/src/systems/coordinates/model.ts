@@ -141,3 +141,6 @@ export function findNamed<T extends { readonly id: string; readonly name: string
 
 /** Reserved frame name / id of the map conversion. */
 export const MAP_FRAME = 'map';
+
+/** `frame: "world"` on a command bypasses the active frame; a frame cannot take this name. */
+export const WORLD_FRAME = 'world';
