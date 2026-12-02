@@ -154,7 +154,7 @@ function loadItem(doc: CadDocument, load: FeaLoad, unitSystem: UnitSystem, fallb
     glyph: load.kind === 'inertial' ? 'gravity' : load.kind,
     points: targetPoints(doc, load.target, fallback),
     direction: load.vector === undefined ? (load.kind === 'gravity' ? [0, 0, -1] : null) : unit3(load.vector),
-    label: value === '' ? load.name : value,
+    label: `${value === '' ? load.name : value}${load.kind === 'force' && load.referencePoint !== undefined ? ` @ [${load.referencePoint.join(', ')}]` : ''}`,
     entityIds: targetEntities(load.target),
   };
 }

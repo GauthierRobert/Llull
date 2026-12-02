@@ -8,7 +8,7 @@ import type { Vec3 } from '@core/model/vectors';
 import { jacobiRotate } from '@lib/symmetricEigen';
 import { cross3, len3, sub3 } from '@lib/vec3';
 import type { DeckContext } from './context';
-import { maxOf } from '@lib/arrayExtrema';
+import { maxOf, minOf } from '@lib/arrayExtrema';
 
 /** Corner positions (0-based) of the four tetrahedron faces in CalculiX numbering (S1 = 1-2-3, S2 = 1-4-2, S3 = 2-4-3, S4 = 3-4-1). */
 export const TET_FACES: readonly (readonly [number, number, number])[] = [
@@ -102,6 +102,21 @@ function eigenSymmetric(matrix: Matrix3): { values: number[]; vectors: number[][
   return { values: [at(a, 0, 0), at(a, 1, 1), at(a, 2, 2)], vectors: [0, 1, 2].map((j) => [at(v, 0, j), at(v, 1, j), at(v, 2, j)]) };
 }
 
+/** `A = sum(|d|^2 I - d d^T)` of the offsets `d` of a node patch from its centroid (the inertia-like matrix of unit point weights). */
+function patchInertia(offsets: readonly Vec3[]): Matrix3 {
+  const inertia: Matrix3 = [
+    [0, 0, 0],
+    [0, 0, 0],
+    [0, 0, 0],
+  ];
+  for (const d of offsets) {
+    const square = dot(d, d);
+    for (let i = 0; i < 3; i++)
+      for (let j = 0; j < 3; j++) put(inertia, i, j, at(inertia, i, j) + (i === j ? square : 0) - (d[i] ?? 0) * (d[j] ?? 0));
+  }
+  return inertia;
+}
+
 export type MomentForces = { readonly forces: ReadonlyMap<number, Vec3> } | { readonly refusal: string };
 
 /**
@@ -120,17 +135,7 @@ export function momentForces(mesh: FeMeshArtifact, nodes: readonly number[], mom
   const mean = (axis: 0 | 1 | 2): number => points.reduce((sum, entry) => sum + entry.point[axis], 0) / points.length;
   const centre: Vec3 = [mean(0), mean(1), mean(2)];
   const offsets = points.map((entry) => sub3(entry.point, centre));
-  const inertia: Matrix3 = [
-    [0, 0, 0],
-    [0, 0, 0],
-    [0, 0, 0],
-  ];
-  for (const d of offsets) {
-    const square = dot(d, d);
-    for (let i = 0; i < 3; i++)
-      for (let j = 0; j < 3; j++) put(inertia, i, j, at(inertia, i, j) + (i === j ? square : 0) - (d[i] ?? 0) * (d[j] ?? 0));
-  }
-  const { values, vectors } = eigenSymmetric(inertia);
+  const { values, vectors } = eigenSymmetric(patchInertia(offsets));
   const largest = maxOf(values);
   const omega = [0, 0, 0];
   values.forEach((value, index) => {
@@ -158,20 +163,32 @@ export function momentForces(mesh: FeMeshArtifact, nodes: readonly number[], mom
   return { forces };
 }
 
+/** Lowest over largest eigenvalue of `patchInertia` of `points` about their centroid: 0 for collinear points (and for fewer than 3). */
+function spanRatio(points: readonly Vec3[]): number {
+  if (points.length < 3) return 0;
+  const mean = (axis: 0 | 1 | 2): number => points.reduce((sum, p) => sum + p[axis], 0) / points.length;
+  const centre: Vec3 = [mean(0), mean(1), mean(2)];
+  const { values } = eigenSymmetric(patchInertia(points.map((point) => sub3(point, centre))));
+  const largest = maxOf(values);
+  return largest > 0 ? minOf(values) / largest : 0;
+}
+
 /**
  * Nodal forces of a remote force: `force` acting at `point` (analysis length units), carried by `nodes` as a unit-weight RBE3 carries it: `F / n` at every
  * node plus the couple `(point - c) x F` (`momentForces`, `c` = centroid of the nodes). Resultant F; moment about any point equal to that of F at `point`.
- * @failure no node of `nodes` in the mesh, or nodes that cannot carry the offset moment (collinear, about their line) -> `{ refusal }`
+ * Like an RBE3 (whose reference node must be held in all six dofs), the target needs at least 3 nodes that are not collinear, whatever the offset.
+ * @failure fewer than 3 nodes of `nodes` in the mesh, or collinear ones -> `{ refusal }`
  */
 export function remoteForceForces(mesh: FeMeshArtifact, nodes: readonly number[], force: Vec3, point: Vec3): MomentForces {
   const position = new Map<number, Vec3>(mesh.nodes.map((node) => [node[0], [node[1], node[2], node[3]]]));
   const placed = nodes.filter((id) => position.has(id));
-  if (placed.length === 0) return { refusal: 'a remote force needs at least 1 node on its target, found 0' };
-  const centre = placed.reduce<Vec3>(
-    (sum, id) => {
-      const at = position.get(id) ?? [0, 0, 0];
-      return [sum[0] + at[0] / placed.length, sum[1] + at[1] / placed.length, sum[2] + at[2] / placed.length];
-    },
+  const points = placed.map((id): Vec3 => position.get(id) ?? [0, 0, 0]);
+  if (!(spanRatio(points) > RANK_TOLERANCE))
+    return {
+      refusal: `a remote force is carried like an RBE3: it needs at least 3 target nodes that are not collinear (found ${placed.length}${placed.length >= 3 ? ', collinear' : ''}); put it on a face or on non-collinear points`,
+    };
+  const centre = points.reduce<Vec3>(
+    (sum, at) => [sum[0] + at[0] / placed.length, sum[1] + at[1] / placed.length, sum[2] + at[2] / placed.length],
     [0, 0, 0],
   );
   const offsetMoment = cross3(sub3(point, centre), force);

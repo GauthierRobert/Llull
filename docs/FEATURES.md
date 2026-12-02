@@ -658,7 +658,7 @@
 | `update_crack` | Change the name and / or the geometry of a crack (the whole geometry object is replaced). |  |
 | `update_fatigue_case` | Change a fatigue case: any field of create_fatigue_case (omitted fields keep their value; `factors` merges like set_fatigue_factors). |  |
 | `update_fea_constraint` | Change an existing constraint: rename it, replace its dofs (displacement only) or its target. |  |
-| `update_fea_load` | Change an existing load: name, loadCase, category, target, vector, magnitude, distribution or referencePoint. |  |
+| `update_fea_load` | Change an existing load: name, loadCase, category, target, vector, magnitude, distribution or referencePoint (clearReferencePoint removes it). |  |
 | `update_load_history` | Change fields of a load history (name, unit, data, repeats, source); omitted fields keep their value. |  |
 | `update_thermal_bc` | Change a thermal BC: name, value+unit, filmCoefficient, filmTable, sinkTemperature, emissivity, mode, entityId, target, amplitude or source. |  |
 | `update_thermal_contact` | Change a thermal contact of a heat_* analysis (id = affected[0] of add_thermal_contact): give any of name, master, slave, conductance; fields you omit keep the… |  |

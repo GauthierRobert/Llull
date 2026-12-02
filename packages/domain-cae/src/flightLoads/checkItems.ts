@@ -99,7 +99,7 @@ export function flightLoadItems(
         item(
           'FLL_RELIEF_RESIDUAL',
           'error',
-          `load case '${balance.loadCase}' is not balanced: the supports would carry a net force ${number(balance.residualForce)} (${number((100 * balance.residualForce) / Math.max(balance.appliedForce, 1e-300))} % of the applied ${number(balance.appliedForce)}) and moment ${number(balance.residualMoment)} (${number((100 * balance.residualMoment) / Math.max(balance.appliedMoment, 1e-300))} % of ${number(balance.appliedMoment)}), above ${RELIEF_TOLERANCE * 100} % (computed from the loads, a force acting at the mean of its target points)`,
+          `load case '${balance.loadCase}' is not balanced: the supports would carry a net force ${number(balance.residualForce)} (${number((100 * balance.residualForce) / Math.max(balance.appliedForce, 1e-300))} % of the applied ${number(balance.appliedForce)}) and moment ${number(balance.residualMoment)} (${number((100 * balance.residualMoment) / Math.max(balance.appliedMoment, 1e-300))} % of ${number(balance.appliedMoment)}), above ${RELIEF_TOLERANCE * 100} % (computed from the loads, a force acting at its referencePoint, else at the mean of its target points)`,
           [analysis.id],
         ),
       );

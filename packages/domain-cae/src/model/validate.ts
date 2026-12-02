@@ -229,6 +229,10 @@ function checkCase(scope: Scope, id: string, analysisCase: Record<string, unknow
       errors.push(`${where}: load '${lid}' flightSource needs scenario (text | null), timeS (number | null) and designHash (text | null)`);
     for (const field of ['angularVelocity', 'angularAccel', 'referencePoint'])
       if (load[field] !== undefined && !isVec3(load[field])) errors.push(`${where}: load '${lid}' ${field} must be three finite numbers`);
+    if (load['referencePoint'] !== undefined && (load['kind'] === 'pressure' || load['kind'] === 'gravity'))
+      errors.push(`${where}: load '${lid}' is a ${String(load['kind'])}: it takes no referencePoint`);
+    if (load['kind'] === 'force' && load['referencePoint'] !== undefined && load['distribution'] === 'per_node')
+      errors.push(`${where}: load '${lid}' is a remote force (referencePoint): its distribution must be total`);
   });
   checkMesh(scope, analysisCase['mesh'], where);
   const probes = analysisCase['probes'];

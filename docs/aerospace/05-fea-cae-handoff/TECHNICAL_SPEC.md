@@ -520,6 +520,7 @@ Check items from `check_analysis` use the same codes with a severity.
 | `FEA_UNITS_MISMATCH` | error | explicit `unitSystem` disagrees with the document unit, or a `{value, unit}` has the wrong dimension | param path | drop `unitSystem` or fix the unit |
 | `FEA_UNDERCONSTRAINED` | warning | < 6 independent restrained DOFs per connected part | part id | add constraints |
 | `FEA_POINT_LOAD_SINGULAR` | warning | force on a single node / re-entrant sharp edge | load id | distribute over a face; singular zone excluded from MS |
+| `FEA_REMOTE_LOAD_FIXED_ARM` | warning | remote force (referencePoint) in a buckling case or an NLGEOM nonlinear_static case: fixed nodal forces, the lever arm does not rotate and the offset adds no load stiffness | load id | model the fitting when that matters |
 | `FEA_KERNEL_OCC_REQUIRED` | error | midsurface, defeature or face targeting on Manifold | command | `--kernel occt` (desktop default) |
 | `FEA_MIDSURFACE_COVERAGE` | error | shell export with coverage < 0.98 | entity id, unpaired face indices | fix geometry or use solid idealization |
 | `FEA_TOOL_MISSING` | error | `llull-mesh` missing or its Netgen / OCCT libraries do not load, or ccx not found | tool name | install hint (desktop bundle / `LLULL_MESH_BIN` / `LLULL_CCX`) (AF-41) |
@@ -1003,14 +1004,19 @@ FUNCTIONAL_SPEC V1 "distributed couplings (RBE3-style) for remote loads": `add_f
 the point the force acts at; refused with `distribution: 'per_node'` (FEA_LOAD_INVALID); `referencePoint` is now checked as a finite Vec3 at load for every load kind.
 
 - **Distribution.** A unit-weight RBE3: `F / n` on each target node plus the couple `(P - c) x F` (`c` = mean target node position) by the moment path
-  (`loadDistribution.remoteForceForces` → `momentForces`). Resultant F; moment about any point equal to that of F at P. Collinear target nodes that cannot carry the offset
-  moment about their line are refused (FEA_LOAD_INVALID). Not area-weighted (an RBE3 with unit weights is not); without `referencePoint` a force keeps the area-consistent split.
+  (`loadDistribution.remoteForceForces` → `momentForces`). Resultant F; moment about any point equal to that of F at P. Like an RBE3 (its reference node must be held in all six dofs), the
+  target needs at least 3 nodes that are not collinear whatever the offset (rank of sum(|d|² I - d dᵀ)); fewer or collinear nodes are refused (FEA_LOAD_INVALID) by both writers, and
+  `add_fea_load` already asks for a face, an edge or three points. Not area-weighted (an RBE3 with unit weights is not); without `referencePoint` a force keeps the area-consistent split.
 - **CalculiX.** Plain `*CLOAD` lines, no `*DISTRIBUTING COUPLING`: the ccx manual (2.11, `*DISTRIBUTING COUPLING`) defines it as one equation per direction
   `sum w_i u_i - (sum w) u_ref = 0`, which hands each node `w_i / sum w` of a force applied at the reference node (translational only, coordinates immaterial, "not more than
   maybe 50 nodes": a dense constraint row). With unit weights that is exactly `F / n` per node, so the nodal loads are the same load without the constraint row and without the node
   limit; the offset moment, which the keyword cannot carry, is the existing couple. The earlier deviation for moments (§13, part 1) stands for the same reason: the couple is the
   unit-weight RBE3 distribution.
 - **Nastran BDF.** A reference GRID at P, an RBE3 over the target nodes and a FORCE card on that GRID (the moment's RBE3 writer, `card: 'FORCE'`).
+- **Commands and files.** `update_fea_load clearReferencePoint: true` turns a remote force back into a force on its target. A file with a `referencePoint` on a pressure or
+  gravity load, or on a `per_node` force, is refused at load. `check_analysis` warns FEA_REMOTE_LOAD_FIXED_ARM for a remote force in a buckling case or an NLGEOM
+  nonlinear_static case: the nodal forces are fixed, so the lever arm does not turn with the structure and the offset adds no load stiffness (a real fitting or a rigid
+  coupling would). The setup view and the result plots label the force with its point (`@ [x, y, z]`); the arrow is still drawn at the target.
 - **Other consumers.** The 14 FLL relief balance takes the force at P; the voxel topology job refuses a remote force (TOP_SETUP_INVALID) and the compliance rebuild names it;
   mesh topology studies and the solved-reaction check read the deck's nodal forces (`caseLoads`), so they include it.
 - **Verified on CalculiX 2.21** (`server/tests/feaRemoteForce.test.ts`, hand-built C3D10 cantilever 100 x 10 x 10 mm, 20 x 2 x 2 hexes split in 6 tets, clamped at x = 0,

@@ -36,7 +36,7 @@ const loadFieldsSchema = {
   target: feaTargetSchema
     .optional()
     .describe(
-      'force / pressure / moment: the faces (edges, points for force) the load acts on. A moment needs a face, an edge or at least three points. Not for gravity.',
+      'force / pressure / moment: the faces (edges, points for force) the load acts on. A moment or a remote force (referencePoint) needs a face, an edge or at least three points (the deck refuses collinear target nodes). Not for gravity.',
     ),
   vector: vec3(
     `force / gravity: direction and magnitude [x, y, z]; moment: the moment vector [mx, my, mz] by the right-hand rule in force x length of the unit system (N-mm-t-s: N.mm, N-m-kg-s: N.m, lbf-in-slinch-s: lbf.in) (${UNITS_NOTE}). Not for pressure.`,
@@ -78,13 +78,16 @@ function problemOf(doc: CadDocument, analysisCase: AnalysisCase, load: FeaLoad):
     (load.vector === undefined || !load.vector.every(Number.isFinite) || load.vector.every((c) => c === 0))
   )
     return invalid(`${load.kind} needs a non-zero finite vector`);
+  const remote = load.kind === 'force' && load.referencePoint !== undefined;
   if (
-    load.kind === 'moment' &&
+    (load.kind === 'moment' || remote) &&
     (load.target.facesNear?.length ?? 0) === 0 &&
     (load.target.edgesNear?.length ?? 0) === 0 &&
     (load.target.pointsNear?.length ?? 0) < 3
   )
-    return invalid('a moment needs a face (facesNear), an edge (edgesNear) or at least three pointsNear: it is carried by several nodes');
+    return invalid(
+      `a ${remote ? 'remote force' : 'moment'} needs a face (facesNear), an edge (edgesNear) or at least three pointsNear: it is carried by several nodes`,
+    );
   if (load.referencePoint !== undefined && !load.referencePoint.every(Number.isFinite)) return invalid('referencePoint must be finite');
   if (load.kind === 'force' && load.referencePoint !== undefined && load.distribution === 'per_node')
     return invalid('a remote force (referencePoint) is spread over the target as one total force: use distribution "total"');
@@ -164,7 +167,7 @@ export const addFeaLoad = defineCommand({
 export const updateFeaLoad = defineCommand({
   name: 'update_fea_load',
   description:
-    'Change an existing load: name, loadCase, category, target, vector, magnitude, distribution or referencePoint. Only the given fields change; the kind ' +
+    'Change an existing load: name, loadCase, category, target, vector, magnitude, distribution or referencePoint (clearReferencePoint removes it). Only the given fields change; the kind ' +
     'cannot change (delete and add instead); a field the kind does not use is refused. The result is validated like add_fea_load.',
   params: z.object({
     analysisId: analysisIdSchema,
@@ -173,8 +176,12 @@ export const updateFeaLoad = defineCommand({
     loadCase: z.string().optional().describe('New load case name: 1-40 letters, digits or underscores.'),
     category: z.enum(['limit', 'ultimate']).optional().describe('New category.'),
     ...loadFieldsSchema,
+    clearReferencePoint: z
+      .boolean()
+      .optional()
+      .describe('true removes the referencePoint: a remote force becomes a force on its target again (not together with referencePoint).'),
   }),
-  run: (doc, { analysisId, loadId, name, loadCase, category, ...fields }): CommandResult => {
+  run: (doc, { analysisId, loadId, name, loadCase, category, clearReferencePoint, ...fields }): CommandResult => {
     const fail = (
       code: string,
       message: string,
@@ -190,8 +197,11 @@ export const updateFeaLoad = defineCommand({
     const unused = irrelevantParams(existing.kind, fields);
     if (unused.length > 0)
       return fail('FEA_LOAD_INVALID', `${unused.join(', ')} do not apply to a ${existing.kind} load`, undefined, unused);
+    if (clearReferencePoint === true && fields.referencePoint !== undefined)
+      return fail('FEA_LOAD_INVALID', 'give referencePoint or clearReferencePoint, not both', undefined, ['clearReferencePoint']);
+    const { referencePoint: _cleared, ...kept } = existing;
     const updated: FeaLoad = {
-      ...existing,
+      ...(clearReferencePoint === true ? kept : existing),
       ...(name !== undefined ? { name } : {}),
       ...(loadCase !== undefined ? { loadCase } : {}),
       ...(category !== undefined ? { category } : {}),

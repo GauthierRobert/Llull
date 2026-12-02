@@ -31,6 +31,8 @@ const REMEDIATION: Readonly<Record<string, string>> = {
   FEA_PROPERTY_INVALID: 'correct the value: E > 0 and -1 < nu < 0.5',
   FEA_NO_CONSTRAINTS: 'add a support with add_fea_constraint (fixed / pinned / symmetry / displacement)',
   FEA_NO_LOADS: 'add a load with add_fea_load, or a displacement constraint with a non-zero value',
+  FEA_REMOTE_LOAD_FIXED_ARM:
+    'a remote force is written as fixed nodal forces: model the fitting (or a stiff link) when large rotations or the load stiffness of the offset matter',
   FEA_POINT_LOAD_SINGULAR: 'put the load on a face (facesNear) so it is distributed; peak stress at a point load is not meaningful',
   FEA_TARGET_UNRESOLVED: 'move the target points onto the intended topology and re-run fea_mesh',
   FEA_CONSTRAINT_INVALID: 'solid parts have translational dofs only (ux, uy, uz); a symmetry target must be an axis-aligned plane',

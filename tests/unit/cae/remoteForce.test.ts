@@ -6,6 +6,8 @@ import type { Vec3 } from '@core/model/vectors';
 import { remoteForceForces } from '@cae/decks/loadDistribution';
 import { writeInp } from '@cae/decks/inpWriter';
 import { writeBdf } from '@cae/decks/bdfWriter';
+import { buildDeckContext } from '@cae/decks/context';
+import { caseLoads } from '@cae/decks/mechanical';
 import { analysisErrors } from '@cae/model/validate';
 import { reliefAssessment } from '@cae/flightLoads/rigidBalance';
 import { serializeDocument } from '@core/commands/persistence/serialization';
@@ -51,6 +53,8 @@ const expectVec = (actual: Vec3, expected: Vec3, digits = 9): void =>
 describe('remote force: add_fea_load / update_fea_load', () => {
   const { doc, analysisId, boxId } = barDocument();
   const target = { entityId: boxId, facesNear: [[2, 0.5, 0.5]] };
+  const added = (): typeof doc =>
+    mustRun(doc, 'add_fea_load', { analysisId, name: 'lug', kind: 'force', vector: FORCE, target, referencePoint: POINT });
 
   it('stores a force with its referencePoint and names the point in the summary', () => {
     const added = execute(doc, 'add_fea_load', { analysisId, name: 'lug', kind: 'force', vector: FORCE, target, referencePoint: POINT });
@@ -63,7 +67,7 @@ describe('remote force: add_fea_load / update_fea_load', () => {
     expect(added.summary).toContain('force [0, 0, 100] acting at [5, 0.5, 0.5]');
   });
 
-  it('refuses a remote force spread per node, and a non-finite point, without changing the document', () => {
+  it('refuses a remote force spread per node without changing the document', () => {
     const before = JSON.stringify(doc);
     const perNode = execute(doc, 'add_fea_load', {
       analysisId,
@@ -88,6 +92,47 @@ describe('remote force: add_fea_load / update_fea_load', () => {
     expect(caseIn(updated.document, analysisId).loads[loadId]?.referencePoint).toEqual(POINT);
   });
 
+  it('a remote force needs a face, an edge or three points; update_fea_load can clear the point', () => {
+    const single = execute(doc, 'add_fea_load', {
+      analysisId,
+      name: 'lug',
+      kind: 'force',
+      vector: FORCE,
+      referencePoint: POINT,
+      target: { entityId: boxId, pointsNear: [[2, 0, 0]] },
+    });
+    expect(single.error?.code).toBe('FEA_LOAD_INVALID');
+    expect(single.summary).toContain('remote force needs a face');
+    const added = execute(doc, 'add_fea_load', { analysisId, name: 'lug', kind: 'force', vector: FORCE, target, referencePoint: POINT });
+    const loadId = added.affected[0] ?? '';
+    const both = execute(added.document, 'update_fea_load', { analysisId, loadId, referencePoint: POINT, clearReferencePoint: true });
+    expect(both.error?.code).toBe('FEA_LOAD_INVALID');
+    const cleared = execute(added.document, 'update_fea_load', { analysisId, loadId, clearReferencePoint: true });
+    expect(cleared.error, cleared.summary).toBeUndefined();
+    expect(caseIn(cleared.document, analysisId).loads[loadId]).not.toHaveProperty('referencePoint');
+    expect(cleared.summary).not.toContain('acting at');
+  });
+
+  it('check_analysis warns that a remote force is a fixed arm in a buckling case', () => {
+    const buckling = barDocument({ analysisType: 'buckling' });
+    const loaded = mustRun(buckling.doc, 'add_fea_load', {
+      analysisId: buckling.analysisId,
+      name: 'lug',
+      kind: 'force',
+      vector: FORCE,
+      referencePoint: POINT,
+      target: { entityId: buckling.boxId, facesNear: [[2, 0.5, 0.5]] },
+    });
+    const codes = (execute(loaded, 'check_analysis', { analysisId: buckling.analysisId }).data as { items: { code: string }[] }).items.map(
+      (entry) => entry.code,
+    );
+    expect(codes).toContain('FEA_REMOTE_LOAD_FIXED_ARM');
+    const plain = (execute(added(), 'check_analysis', { analysisId }).data as { items: { code: string }[] }).items.map(
+      (entry) => entry.code,
+    );
+    expect(plain).not.toContain('FEA_REMOTE_LOAD_FIXED_ARM');
+  });
+
   it('a saved file with a malformed referencePoint is refused at load', () => {
     const added = mustRun(doc, 'add_fea_load', { analysisId, name: 'lug', kind: 'force', vector: FORCE, target, referencePoint: POINT });
     const raw = (JSON.parse(serializeDocument(added)) as { document: Record<string, unknown> }).document;
@@ -98,6 +143,12 @@ describe('remote force: add_fea_load / update_fea_load', () => {
     expect(load['referencePoint']).toEqual(POINT);
     load['referencePoint'] = [5, 'x', 0.5];
     expect(analysisErrors(edited).join(' ')).toContain('referencePoint must be three finite numbers');
+    load['referencePoint'] = POINT;
+    load['distribution'] = 'per_node';
+    expect(analysisErrors(edited).join(' ')).toContain('its distribution must be total');
+    load['distribution'] = 'total';
+    load['kind'] = 'pressure';
+    expect(analysisErrors(edited).join(' ')).toContain('takes no referencePoint');
   });
 });
 
@@ -112,14 +163,25 @@ describe('remoteForceForces: a unit-weight RBE3', () => {
     expectVec(moment, cross(POINT, FORCE));
   });
 
-  it('with the point on the centroid it is an equal split; collinear nodes refuse an offset moment about their line', () => {
+  it('with the point on the centroid it is an equal split; fewer than 3 nodes or collinear nodes are refused, whatever the offset (like an RBE3)', () => {
     const centred = remoteForceForces(mesh, X2_NODES, FORCE, [2, 0.5, 0.5]);
     if ('refusal' in centred) throw new Error(centred.refusal);
     for (const value of centred.forces.values()) expectVec(value, [0, 0, 25]);
-    // nodes 2 and 4 lie on the line x = 2, z = 0 (along y); the offset moment (3, 0, 0) x (0, 0, 100) = (0, -300, 0) is about that line
-    const line = remoteForceForces(mesh, [2, 4], FORCE, [5, 0.5, 0]);
-    expect('refusal' in line && line.refusal).toContain('offset moment');
-    expect(remoteForceForces(mesh, [99], FORCE, POINT)).toEqual({ refusal: 'a remote force needs at least 1 node on its target, found 0' });
+    for (const [nodes, point] of [
+      [
+        [2, 4],
+        [5, 0.5, 0],
+      ],
+      [
+        [2, 4],
+        [2, 0.5, 0],
+      ],
+      [[2], [2, 0, 0]],
+      [[99], POINT],
+    ] as const) {
+      const refused = remoteForceForces(mesh, nodes, FORCE, point as Vec3);
+      expect('refusal' in refused && refused.refusal).toContain('at least 3 target nodes that are not collinear');
+    }
   });
 });
 
@@ -152,9 +214,33 @@ describe('remote force in the decks', () => {
     expectVec(moment, cross(POINT, FORCE));
   });
 
-  it('CalculiX: refuses collinear target nodes that cannot carry the offset moment', () => {
-    const line = barMesh(doc, bar.analysisId, bar.boxId, sets([2, 4]));
-    expect(writeInp(doc, bar.analysisId, line)).toMatchObject({ code: 'FEA_LOAD_INVALID' });
+  it('CalculiX and the Nastran BDF refuse a target of 1 or 2 nodes, even with the point on it (an RBE3 cannot hold it)', () => {
+    for (const nodes of [[2, 4], [2]]) {
+      const thin = barMesh(doc, bar.analysisId, bar.boxId, sets(nodes));
+      expect(writeInp(doc, bar.analysisId, thin)).toMatchObject({ code: 'FEA_LOAD_INVALID' });
+      expect(writeBdf(doc, bar.analysisId, thin)).toMatchObject({ code: 'FEA_LOAD_INVALID' });
+    }
+  });
+
+  it('scales the point to the analysis length unit (document in cm, analysis in mm) and the load by the step factor', () => {
+    const inCm = mustRun(doc, 'set_units', { units: 'cm' });
+    const written = writeInp(inCm, bar.analysisId, barMesh(inCm, bar.analysisId, bar.boxId, sets()));
+    if (!('text' in written)) throw new Error(JSON.stringify(written));
+    const { force, moment } = resultant(cloads(written.text));
+    expectVec(force, FORCE);
+    expectVec(moment, cross([50, 5, 5], FORCE));
+    const ctx = buildDeckContext(doc, bar.analysisId, mesh);
+    if (ctx === null) throw new Error('no deck context');
+    const acc = caseLoads(ctx, 'LC1', { scale: () => 2, parameters: '', boundary: false });
+    if ('code' in acc) throw new Error(acc.message);
+    const doubled = new Map<number, Vec3>();
+    for (const [node, dof, value] of acc.forces.values()) {
+      const entry: [number, number, number] = [...(doubled.get(node) ?? [0, 0, 0])] as [number, number, number];
+      entry[dof - 1] = value;
+      doubled.set(node, entry);
+    }
+    expectVec(resultant(doubled).force, [0, 0, 200]);
+    expectVec(resultant(doubled).moment, cross(POINT, [0, 0, 200]));
   });
 
   it('Nastran BDF: a FORCE on a reference GRID at the point, held by an RBE3 over the target nodes; no FORCE on the target nodes', () => {

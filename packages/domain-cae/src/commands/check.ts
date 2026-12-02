@@ -102,6 +102,16 @@ function setupItems(analysis: AnalysisCase): CheckItem[] {
       items.push(
         item('FEA_POINT_LOAD_SINGULAR', 'warning', `force '${id}' (${load.name}) acts on edges / points: stress near it is singular`, [id]),
       );
+    const rotates = analysis.type === 'buckling' || (analysis.type === 'nonlinear_static' && analysis.nonlinear?.nlgeom === true);
+    if (load?.kind === 'force' && load.referencePoint !== undefined && rotates)
+      items.push(
+        item(
+          'FEA_REMOTE_LOAD_FIXED_ARM',
+          'warning',
+          `force '${id}' (${load.name}) acts at a referencePoint as fixed nodal forces: ${analysis.type === 'buckling' ? 'the buckling analysis misses the load stiffness of the offset' : 'under NLGEOM its lever arm does not turn with the structure'}`,
+          [id],
+        ),
+      );
   }
   return items;
 }
