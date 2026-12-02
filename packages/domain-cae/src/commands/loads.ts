@@ -199,6 +199,8 @@ export const updateFeaLoad = defineCommand({
       return fail('FEA_LOAD_INVALID', `${unused.join(', ')} do not apply to a ${existing.kind} load`, undefined, unused);
     if (clearReferencePoint === true && fields.referencePoint !== undefined)
       return fail('FEA_LOAD_INVALID', 'give referencePoint or clearReferencePoint, not both', undefined, ['clearReferencePoint']);
+    if (clearReferencePoint === true && existing.referencePoint === undefined)
+      return fail('FEA_LOAD_INVALID', `'${loadId}' has no referencePoint to clear`, undefined, ['clearReferencePoint']);
     const { referencePoint: _cleared, ...kept } = existing;
     const updated: FeaLoad = {
       ...(clearReferencePoint === true ? kept : existing),

@@ -111,6 +111,9 @@ describe('remote force: add_fea_load / update_fea_load', () => {
     expect(cleared.error, cleared.summary).toBeUndefined();
     expect(caseIn(cleared.document, analysisId).loads[loadId]).not.toHaveProperty('referencePoint');
     expect(cleared.summary).not.toContain('acting at');
+    const again = execute(cleared.document, 'update_fea_load', { analysisId, loadId, clearReferencePoint: true });
+    expect(again.error?.code).toBe('FEA_LOAD_INVALID');
+    expect(again.document).toBe(cleared.document);
   });
 
   it('check_analysis warns that a remote force is a fixed arm in a buckling case', () => {
