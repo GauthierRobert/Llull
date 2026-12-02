@@ -120,14 +120,14 @@ function shapeProblem(spec: HvacSpec, shape: DuctShape): string | null {
 /**
  * @affects systems.hvac.runs[new id] (+ systems.hvac.systems[systemId] when new) + derived read-only bodies per segment and elbow
  * @invariant legs measure corner to corner; every turn gets the spec elbow of the run shape; runs form a tree per system (a run starts on a port, a point or an existing run), so HVC_LOOP cannot arise
- * @failure unknown spec -> HVC_SPEC_UNKNOWN; shape / size not in the spec -> HVC_ROUTE_INVALID / HVC_SIZE_NOT_IN_SPEC; turn, branch or shape change without a spec row -> HVC_NO_FITTING; non-hvac port, first leg off the port direction, end off the `to` port -> HVC_PORT_MISMATCH; zero leg, leg shorter than its elbow tangents, bad start -> HVC_ROUTE_INVALID; non-mm document -> HVC_UNITS_UNSUPPORTED
+ * @failure unknown spec -> HVC_SPEC_UNKNOWN; shape / size not in the spec -> HVC_ROUTE_INVALID / HVC_SIZE_NOT_IN_SPEC; a covering row the spec lacks or a lining that fills the duct -> HVC_COVERING_INVALID; turn, branch or shape change without a spec row -> HVC_NO_FITTING; non-hvac port, first leg off the port direction, end off the `to` port -> HVC_PORT_MISMATCH; zero leg, leg shorter than its elbow tangents, bad start -> HVC_ROUTE_INVALID; non-mm document -> HVC_UNITS_UNSUPPORTED
  */
 export const routeDuct = defineCommand({
   name: 'route_duct',
   description:
     'Route an HVAC duct run (round, rect or flat_oval) of a system along compass legs; every turn gets the spec elbow (elbow90 / elbow45 / elbow row of the shape; HVC_NO_FITTING without). ' +
     'from = { portId: "<equipment mark>:<port mark>" } of an HVAC service port (add_equipment_port), { point, direction? }, or { run, atMm } on another run of the system: a branch with the spec tee / takeoff (interior) or an in-line continuation (atMm = the run length; shape change needs a transition row). ' +
-    'size = "auto" (size_ducts picks it from the terminal flows) or a spec size { diameterMm } | { widthMm, depthMm } | { majorMm, minorMm }. to = { portId } ends the run on a port. A new systemId creates the system (systemType, standard air; create_hvac_system for altitude / temperature). Document must be in mm.',
+    'size = "auto" (size_ducts picks it from the terminal flows) or a spec size { diameterMm } | { widthMm, depthMm } | { majorMm, minorMm }. to = { portId } ends the run on a port. insulationId / liningId put a covering row of the spec on the run (see set_duct_covering). A new systemId creates the system (systemType, standard air; create_hvac_system for altitude / temperature). Document must be in mm.',
   params: z.object({
     systemId: z.string().describe('Air system id, e.g. "SA-1" (created when new).'),
     systemType: z.enum(SYSTEM_TYPES).describe('Type of a system created by this command; default supply.').optional(),
@@ -158,6 +158,14 @@ export const routeDuct = defineCommand({
     to: z
       .object({ portId: z.string().describe('HVAC service port the run ends on.') })
       .describe('Port the run ends on.')
+      .optional(),
+    insulationId: z
+      .string()
+      .describe('Id of an insulation row of the spec (spec.coverings): the outer envelope grows by its thickness.')
+      .optional(),
+    liningId: z
+      .string()
+      .describe('Id of a lining row of the spec (spec.coverings): the free section shrinks by its thickness on every side.')
       .optional(),
   }),
   run: (doc, params): CommandResult => {
@@ -199,6 +207,8 @@ export const routeDuct = defineCommand({
       from: start.from,
       legs,
       entityIds: [],
+      ...(params.insulationId === undefined ? {} : { insulationId: params.insulationId }),
+      ...(params.liningId === undefined ? {} : { liningId: params.liningId }),
     };
     const geometry = ductGeometry(run, spec);
     if (!geometry.ok) return fail(geometry.code, geometry.reason, [], ['legs']);

@@ -6,7 +6,9 @@ import { sliceSchemaErrors } from '@core/plugins/sliceSchema';
 import { COMPASS_NAMES } from '../shared/linearRoute';
 import { orderErrors } from '../shared/orderErrors';
 import { hvacSpecSchema } from './spec/specSchema';
-import { COMPONENT_TYPES, DUCT_SHAPES, SIZING_METHODS, SYSTEM_TYPES, TERMINAL_TYPES } from './model';
+import type { HvacSpec } from './model';
+import { AIRFLOW_BASES, COMPONENT_TYPES, DUCT_SHAPES, SIZING_METHODS, SYSTEM_TYPES, TERMINAL_TYPES } from './model';
+import { coveringProblem } from './flow/covering';
 
 const point = z.tuple([z.number().finite(), z.number().finite(), z.number().finite()]);
 const record = <T extends z.ZodType>(value: T): z.ZodRecord<z.ZodString, T> => z.record(z.string(), value);
@@ -36,9 +38,34 @@ const runSchema = z.object({
     z.object({ kind: z.literal('run'), runId: z.string(), atMm: positive }),
   ]),
   toPortId: z.string().optional(),
+  insulationId: z.string().optional(),
+  liningId: z.string().optional(),
   legs: z.array(z.object({ direction: z.union([z.enum(COMPASS_NAMES), point]), length: positive })).min(1),
   entityIds: z.array(z.string()),
   broken: z.object({ code: z.string(), reason: z.string() }).optional(),
+});
+
+const curvePoints = z.array(z.tuple([z.number().finite().nonnegative(), z.number().finite().nonnegative()])).min(2);
+
+const fanSchema = z
+  .object({
+    curve: curvePoints,
+    powerCurve: curvePoints.optional(),
+    efficiency: z.number().positive().max(1).optional(),
+    source: z.string().optional(),
+  })
+  .strict();
+
+const requirementSchema = z.object({
+  id: z.string(),
+  systemId: z.string(),
+  spaceId: z.string(),
+  basis: z.enum(AIRFLOW_BASES),
+  values: record(z.number().finite()),
+  areaM2: positive,
+  volumeM3: positive,
+  flowM3s: positive,
+  shares: record(positive).optional(),
 });
 
 const sliceSchema = z.object({
@@ -65,6 +92,7 @@ const sliceSchema = z.object({
       lengthMm: positive,
       loss: lossSchema.optional(),
       fireRatingMin: z.number().nonnegative().optional(),
+      fan: fanSchema.optional(),
     }),
   ),
   componentOrder: z.array(z.string()),
@@ -89,6 +117,7 @@ const sliceSchema = z.object({
       minVelocityMs: positive.optional(),
     }),
   ),
+  requirements: record(requirementSchema).optional(),
 });
 
 type Slice = z.infer<typeof sliceSchema>;
@@ -120,6 +149,11 @@ function runErrors(slice: Slice, root: string): string[] {
       errors.push(`${root}.runs.${run.id}.systemId: system ${run.systemId} does not exist`);
     if (run.section !== 'auto' && run.section.shape !== run.shape)
       errors.push(`${root}.runs.${run.id}.section: shape differs from the run shape`);
+    const spec = own(slice.specs, run.specId) as HvacSpec | undefined;
+    const insulation = spec === undefined ? null : coveringProblem({ insulationId: run.insulationId }, spec, 'auto');
+    if (insulation !== null) errors.push(`${root}.runs.${run.id}.insulationId: ${insulation}`);
+    const lining = spec === undefined ? null : coveringProblem({ liningId: run.liningId }, spec, run.section);
+    if (lining !== null) errors.push(`${root}.runs.${run.id}.liningId: ${lining}`);
     if (run.from.kind === 'run') {
       const parent = own(slice.runs, run.from.runId);
       if (parent === undefined) errors.push(`${root}.runs.${run.id}.from.runId: run ${run.from.runId} does not exist`);
@@ -152,6 +186,17 @@ function referenceErrors(slice: Slice): string[] {
     if (run === undefined) errors.push(`${root}.components.${component.id}.runId: run ${component.runId} does not exist`);
     else if (component.atMm > runLength(run) + 1e-6)
       errors.push(`${root}.components.${component.id}.atMm: beyond the end of run ${run.id}`);
+  }
+  for (const component of Object.values(slice.components))
+    if ((component.type === 'fan') !== (component.fan !== undefined))
+      errors.push(`${root}.components.${component.id}.fan: exactly the fan components carry fan data`);
+  for (const [key, requirement] of Object.entries(slice.requirements ?? {})) {
+    if (key !== `${requirement.systemId}/${requirement.spaceId}` || key !== requirement.id)
+      errors.push(`${root}.requirements.${key}.id: must be <systemId>/<spaceId>`);
+    if (own(slice.systems, requirement.systemId) === undefined)
+      errors.push(`${root}.requirements.${key}.systemId: system ${requirement.systemId} does not exist`);
+    for (const terminalId of Object.keys(requirement.shares ?? {}))
+      if (own(slice.terminals, terminalId) === undefined) errors.push(`${root}.requirements.${key}.shares.${terminalId}: no such terminal`);
   }
   for (const terminal of Object.values(slice.terminals)) {
     const run = own(slice.runs, terminal.runId);

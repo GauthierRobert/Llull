@@ -11,11 +11,8 @@
   "onError": "continue",
   "unbuilt": [
     "find_penetrations",
-    "hvac_airflow_from_spaces",
-    "hvac_fan_point",
     "hvac_leakage",
     "hvac_room_balance",
-    "jet_fan_count",
     "set_design_basis"
   ],
   "unbuiltParams": {
@@ -91,9 +88,12 @@
     {
       "command": "hvac_airflow_from_spaces",
       "params": {
-        "systemId": "SA-OR",
         "basis": "air_changes",
-        "ach": 22
+        "spaces": [
+          "OR-1"
+        ],
+        "ach": 22,
+        "systemId": "SA-OR"
       }
     },
     {
@@ -104,7 +104,7 @@
   "expected": [
     {
       "step": 3,
-      "path": "data.spaces[name=OR-1].supplyM3s",
+      "path": "data.spaces[name=OR-1].flowM3s",
       "value": 0.55,
       "abs": 0.0001,
       "source": "VC-HVC-08 supplyUkM3s"

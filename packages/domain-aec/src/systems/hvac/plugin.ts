@@ -1,6 +1,7 @@
 /**
  * HVAC plugin (systems 01 HVC, gap 12 S3P-M4), toolset `hvac`, slice `doc.systems.hvac`: specs, air systems, duct runs with spec elbows / tees / transitions
- * (derived read-only bodies), inline components and terminals, sizing, path pressure drops, checks, takeoff, clash bodies, IFC and a To Do provider.
+ * (derived read-only bodies), inline components (dampers .. fans) and terminals, duct insulation / lining, airflow from spaces, sizing, path pressure drops, fan point,
+ * jet-fan count, checks, takeoff, clash bodies (physical + insulation envelope), IFC and a To Do provider.
  */
 
 import { commandCatalog } from '@core/commands/schema';
@@ -12,6 +13,9 @@ import { checkHvac } from './checks/checkHvac';
 import { hvacClashBodies } from './clashBodies';
 import { addAirTerminal, insertDuctComponent } from './commands/components';
 import { hvacPressureDrop, sizeDucts } from './commands/sizeDucts';
+import { hvacAirflowFromSpaces } from './commands/airflow';
+import { setDuctCovering } from './commands/covering';
+import { hvacFanPoint, jetFanCount } from './commands/fan';
 import { hvacTakeoff } from './commands/takeoff';
 import { hvacDerivationGuard, hvacDocument } from './document';
 import { routeDuct } from './route/routeDuct';
@@ -33,6 +37,10 @@ export const hvacPlugin: CadPlugin = {
     hvacPressureDrop,
     checkHvac,
     hvacTakeoff,
+    setDuctCovering,
+    hvacAirflowFromSpaces,
+    hvacFanPoint,
+    jetFanCount,
   ),
   guards: [hvacDerivationGuard],
   document: hvacDocument,

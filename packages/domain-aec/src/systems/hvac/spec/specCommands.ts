@@ -12,7 +12,7 @@ import { parseHvacSpec } from './specSchema';
 const SPEC_FIELDS =
   'spec = { id, shapes: ["round"|"rect"|"flat_oval"], roundSizesMm, rectWidthsMm + rectDepthsMm, flatOvalSizes: [{ majorMm, minorMm }], ' +
   'gauges?: [{ maxSizeMm, thicknessMm, label? }] (sheet by largest dimension), roughnessMm (wall roughness, galvanised 0.09), aspectRatioMax?, ' +
-  'maxVelocityMs? with maxVelocitySource, materials?, fittings: [{ type: "elbow"|"elbow90"|"elbow45"|"tee"|"takeoff"|"transition"|"end_cap", shape: "round"|"rect"|"flat_oval"|"any", ' +
+  'maxVelocityMs? with maxVelocitySource, materials?, coverings?: [{ id, kind: "insulation"|"lining", material, thicknessMm, roughnessMm? (lining only: wall roughness of the lined duct), source? }] (rows set_duct_covering / route_duct refer to by id), fittings: [{ type: "elbow"|"elbow90"|"elbow45"|"tee"|"takeoff"|"transition"|"end_cap", shape: "round"|"rect"|"flat_oval"|"any", ' +
   'radiusFactor? (centreline radius / duct size; absent = mitred), vanes?, lossCoefficient? (C x velocity pressure; never defaulted), source?, velocityReference?: "upstream" (default) | "branch" (the C of a tee / take-off row refers to the branch duct velocity, as ASHRAE DFDB Cb) }], status?: "draft"|"approved" }';
 
 function storeSpec(doc: CadDocument, command: string, raw: unknown, replace: boolean): CommandResult {
@@ -47,7 +47,7 @@ function storeSpec(doc: CadDocument, command: string, raw: unknown, replace: boo
   });
   return {
     document: next,
-    summary: `Stored HVAC spec ${spec.id} (${spec.shapes.join(', ')}; ${sizeCount(spec)} size(s), ${spec.fittings.length} fitting row(s), roughness ${spec.roughnessMm} mm; ${spec.status}).`,
+    summary: `Stored HVAC spec ${spec.id} (${spec.shapes.join(', ')}; ${sizeCount(spec)} size(s), ${spec.fittings.length} fitting row(s)${spec.coverings === undefined ? '' : `, ${spec.coverings.length} covering row(s)`}, roughness ${spec.roughnessMm} mm; ${spec.status}).`,
     affected: [spec.id],
     data: { specId: spec.id, status: spec.status },
   };
@@ -96,6 +96,10 @@ export const createHvacSpec = defineCommand({
     maxVelocitySource: z.string().describe('Source of maxVelocityMs.').optional(),
     materials: z.array(z.string()).describe('Materials (galvanised steel, ...).').optional(),
     fittings: z.array(z.record(z.string(), z.unknown())).describe('Fitting rows (see import_hvac_spec).').optional(),
+    coverings: z
+      .array(z.record(z.string(), z.unknown()))
+      .describe('Insulation / lining rows [{ id, kind: "insulation"|"lining", material, thicknessMm, roughnessMm? (lining), source? }].')
+      .optional(),
     status: z.enum(['draft', 'approved']).describe('Spec status; default draft.').optional(),
     replace: z.boolean().describe('Overwrite a spec with the same id. Default false.').optional(),
   }),

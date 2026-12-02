@@ -444,6 +444,9 @@ Decisions and deviations:
   what the closed forms give: the index path is the leg-1 side take-off (spec tee C 0.5 x pv of the 450 main, 11.9 Pa) — the end diffuser's longer path runs at
   falling flows without a branch loss. Equipment service ports (`add_equipment_port`, TR-S3P-06) are built for the four non-piping disciplines; only
   `route_duct` reads them so far (S3P-EQP-05 partial).
+  HVAC follow-ups (2026-12-02, systems 01 HVC §11): duct insulation / lining on runs (spec `coverings`, `set_duct_covering`; free section in flow, sizing and drop;
+  `insulation` envelope clash bodies, takeoff areas, IfcCovering), `hvac_airflow_from_spaces` (five bases, assigned to terminals, re-derived), `hvac_fan_point`
+  (fan component, IfcFan), `jet_fan_count`.
 - **Supports (M5)**: TR-S3P-05 as data — a placed support stores its run, distance along the run, template (or `byRule`) and an optional forced member;
   the template (by rule), the steel (`findBearingMember` of 02 RTE, hanger reach above, rest reach below), the catalogue row of every slot at the pipe DN and the
   rod / leg length are re-derived whenever pipes, steel or supports change (`reconcile` rebuilds the bodies). Rod = steel underside - structure part - (CL +

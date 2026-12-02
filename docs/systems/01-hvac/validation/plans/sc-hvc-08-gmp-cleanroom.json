@@ -11,11 +11,8 @@
   "onError": "continue",
   "unbuilt": [
     "find_penetrations",
-    "hvac_airflow_from_spaces",
-    "hvac_fan_point",
     "hvac_leakage",
     "hvac_room_balance",
-    "jet_fan_count",
     "set_design_basis"
   ],
   "actions": [

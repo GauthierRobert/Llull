@@ -7,6 +7,8 @@ import type { CadDocument } from '@core/model/types';
 import type { CommandResult } from '@core/commands/types';
 import { nextId } from '@lib/id';
 import { refuse } from '../codes';
+import { fanInput, toFanData } from '../fan/fanInput';
+import { fanProblem } from '../fan/operatingPoint';
 import { sectionSize } from '../flow/section';
 import {
   COMPONENT_TYPES,
@@ -82,12 +84,12 @@ const lossParams = {
 /**
  * @affects systems.hvac.components[new id], the run's derived bodies
  * @invariant the component sits on a straight stretch of the run, its loss is a model (coefficient or rated) or absent (HVC_LOSS_UNKNOWN in check_hvac), never a default
- * @failure unknown run -> HVC_RUN_UNKNOWN; position off the leg, at an elbow or at an end -> HVC_POSITION_INVALID; both / partial loss forms -> HVC_LOSS_INVALID
+ * @failure unknown run -> HVC_RUN_UNKNOWN; position off the leg, at an elbow or at an end -> HVC_POSITION_INVALID; both / partial loss forms -> HVC_LOSS_INVALID; fan without valid fan data, fan data on another type, or a fan with a loss -> HVC_FAN_INVALID
  */
 export const insertDuctComponent = defineCommand({
   name: 'insert_duct_component',
   description:
-    'Insert an inline HVAC component on a duct run at { leg, distance }: volume_damper, fire_damper, smoke_damper, fire_smoke_damper, silencer, vav, filter or coil, with its loss as lossCoefficient (C x velocity pressure) or ratedPressureDropPa at ratedFlowM3s. ' +
+    'Insert an inline HVAC component on a duct run at { leg, distance }: volume_damper, fire_damper, smoke_damper, fire_smoke_damper, silencer, vav, filter, coil or fan (fan = its curve; used by hvac_fan_point, exported as IfcFan, no path loss), with its loss as lossCoefficient (C x velocity pressure) or ratedPressureDropPa at ratedFlowM3s. ' +
     'lengthMm is its length along the duct (display; default the duct size). Fire dampers carry fireRatingMin. hvac_pressure_drop adds the loss to every path through it.',
   params: z.object({
     runId: z.string().describe('Duct run id.'),
@@ -95,6 +97,9 @@ export const insertDuctComponent = defineCommand({
     type: z.enum(COMPONENT_TYPES).describe('Component type.'),
     lengthMm: z.number().describe('Length along the duct, mm (> 0).').optional(),
     fireRatingMin: z.number().describe('Fire rating of a fire / smoke damper, minutes.').optional(),
+    fan: fanInput
+      .optional()
+      .describe('Required for type "fan", refused otherwise: the fan curve (hvac_fan_point fanId uses it); a fan carries no loss value.'),
     ...lossParams,
   }),
   run: (doc, params): CommandResult => {
@@ -112,6 +117,13 @@ export const insertDuctComponent = defineCommand({
       );
     const loss = lossOf(params);
     if (typeof loss === 'string') return fail('HVC_LOSS_INVALID', loss, [], ['lossCoefficient']);
+    if ((params.type === 'fan') !== (params.fan !== undefined))
+      return fail('HVC_FAN_INVALID', 'a fan needs fan data, and only a fan takes it', [], ['fan']);
+    const fan = params.fan === undefined ? undefined : toFanData(params.fan);
+    const fanIssue = fan === undefined ? null : fanProblem(fan);
+    if (fanIssue !== null) return fail('HVC_FAN_INVALID', fanIssue, [], ['fan']);
+    if (fan !== undefined && loss !== undefined)
+      return fail('HVC_FAN_INVALID', 'a fan carries no loss value (its rise is the fan point)', [], ['lossCoefficient']);
     if (params.lengthMm !== undefined && !(params.lengthMm > 0))
       return fail('HVC_POSITION_INVALID', 'lengthMm must be > 0', [], ['lengthMm']);
     const drawn = displaySection(run, spec);
@@ -123,6 +135,7 @@ export const insertDuctComponent = defineCommand({
       lengthMm: params.lengthMm ?? (drawn === null ? 1 : maxOf(sectionSize(drawn))),
       ...(loss === undefined ? {} : { loss }),
       ...(params.fireRatingMin === undefined ? {} : { fireRatingMin: params.fireRatingMin }),
+      ...(fan === undefined ? {} : { fan }),
     };
     const hvac = getHvac(doc);
     const next = withDuctEntities(
@@ -135,7 +148,7 @@ export const insertDuctComponent = defineCommand({
     );
     return {
       document: next,
-      summary: `Inserted ${params.type} ${component.id} on ${run.id} at ${+atMm.toFixed(3)} mm (${loss === undefined ? 'no loss model: HVC_LOSS_UNKNOWN' : loss.kind === 'coefficient' ? `C = ${loss.c}` : `${loss.dpPa} Pa at ${loss.atM3s} m3/s`}).`,
+      summary: `Inserted ${params.type} ${component.id} on ${run.id} at ${+atMm.toFixed(3)} mm (${fan !== undefined ? `fan curve of ${fan.curve.length} points` : loss === undefined ? 'no loss model: HVC_LOSS_UNKNOWN' : loss.kind === 'coefficient' ? `C = ${loss.c}` : `${loss.dpPa} Pa at ${loss.atM3s} m3/s`}).`,
       affected: [component.id, run.id, ...(own(getHvac(next).runs, run.id)?.entityIds ?? [])],
       data: { componentId: component.id, atMm },
     };

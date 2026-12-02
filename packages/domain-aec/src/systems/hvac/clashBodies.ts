@@ -1,4 +1,8 @@
-/** Clash bodies of sized duct runs for `check_clashes` / the interference check: one oriented box per straight segment, elbow chord and inline component (kind `solid`, group = run id). */
+/**
+ * Clash bodies of sized duct runs for `check_clashes` / the interference check: one oriented box per straight segment, elbow chord and inline component (kind
+ * `solid` = the `physical` aspect = the sheet, group = run id); an insulated run adds one `envelope` box per segment and elbow chord grown by the insulation
+ * thickness (the `insulation` aspect of the interference plugin).
+ */
 
 import type { CadDocument } from '@core/model/types';
 import type { Vec3 } from '@core/model/vectors';
@@ -7,6 +11,7 @@ import type { OrientedBox } from '../../industrial/clash/clashBoxes';
 import type { ExternalBody } from '../../industrial/clash/clashSources';
 import { sweepFrame } from '../../shared/mesh';
 import { resolveServicePort } from '../ports/model';
+import { coveringRows, outerSize } from './flow/covering';
 import { sectionSize } from './flow/section';
 import { getHvac } from './model';
 import { buildNetwork, type RunNode } from './network/network';
@@ -29,7 +34,8 @@ function startConnections(doc: CadDocument, node: RunNode, parent: RunNode | und
   if (from.kind !== 'run' || parent === undefined) return [];
   const leg = pointAlong(parent.geometry, from.atMm).leg;
   const elbow = parent.geometry.elbows.find((candidate) => Math.abs(candidate.atMm - from.atMm) < 1e-6);
-  return [`${parent.run.id}/seg-${leg}`, ...(elbow === undefined ? [] : [`${parent.run.id}/elbow-${elbow.index}`])];
+  const ids = [`${parent.run.id}/seg-${leg}`, ...(elbow === undefined ? [] : [`${parent.run.id}/elbow-${elbow.index}`])];
+  return [...ids, ...ids.map((id) => id.replace('/', '/ins-'))];
 }
 
 export function hvacClashBodies(doc: CadDocument): readonly ExternalBody[] {
@@ -42,6 +48,10 @@ export function hvacClashBodies(doc: CadDocument): readonly ExternalBody[] {
       const { run, geometry } = node;
       if (run.section === 'auto') continue;
       const [width, height] = sectionSize(run.section);
+      const covering = coveringRows(run, node.spec);
+      const insulation = typeof covering === 'string' ? undefined : covering.insulation;
+      const insulationMm = insulation === undefined ? 0 : insulation.thicknessMm;
+      const [envelopeWidth, envelopeHeight] = outerSize(run.section, insulationMm);
       const parent = node.parent === undefined ? undefined : network.nodes.get(node.parent.runId);
       const first = startConnections(doc, node, parent);
       const endPort = run.toPortId === undefined ? null : resolveServicePort(doc, run.toPortId);
@@ -50,14 +60,25 @@ export function hvacClashBodies(doc: CadDocument): readonly ExternalBody[] {
         const box = boxBetween(a, b, width * scale, height * scale);
         if (box !== null) bodies.push({ id, kind: 'solid', box, group: run.id, connectedTo });
       };
-      for (const segment of geometry.segments)
+      const envelope = (id: string, a: Vec3, b: Vec3, connectedTo: string[]): void => {
+        const box = insulationMm > 0 ? boxBetween(a, b, envelopeWidth, envelopeHeight) : null;
+        if (box !== null) bodies.push({ id, kind: 'envelope', box, group: run.id, connectedTo });
+      };
+      for (const segment of geometry.segments) {
+        envelope(`${run.id}/ins-seg-${segment.leg}`, segment.bodyFrom, segment.bodyTo, [
+          ...(segment.leg === 0 ? first : []),
+          ...(segment.leg === last && endPort !== null ? [endPort.equipmentId] : []),
+        ]);
         push(`${run.id}/seg-${segment.leg}`, segment.bodyFrom, segment.bodyTo, [
           ...(segment.leg === 0 ? first : []),
           ...(segment.leg === last && endPort !== null ? [endPort.equipmentId] : []),
         ]);
+      }
       for (const elbow of geometry.elbows)
-        for (let k = 0; k + 1 < elbow.arc.length; k++)
+        for (let k = 0; k + 1 < elbow.arc.length; k++) {
+          envelope(`${run.id}/ins-elbow-${elbow.index}#${k}`, elbow.arc[k] as Vec3, elbow.arc[k + 1] as Vec3, []);
           push(`${run.id}/elbow-${elbow.index}#${k}`, elbow.arc[k] as Vec3, elbow.arc[k + 1] as Vec3, []);
+        }
       for (const component of node.components) {
         const at = pointAlong(geometry, component.atMm);
         const half = scale3(at.direction, component.lengthMm / 2);
