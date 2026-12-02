@@ -9,13 +9,14 @@
 import type { CadDocument } from '@core/model/types';
 import type { Vec3 } from '@core/model/vectors';
 import { pointInPolygon } from '@lib/polygon';
-import { dot3, hypot3, scale3, sub3 } from '@lib/vec3';
+import { cross3, dot3, hypot3, scale3, sub3 } from '@lib/vec3';
 import type { SpatialIndexPort } from '@core/geometry/spatialIndex';
 import type { OrientedBox } from '../../industrial/clash/clashBoxes';
 import { CLASH_BVH_THRESHOLD, solidIndex } from '../../industrial/clash/clashBroadPhase';
-import { MIN_THROUGH_MM, planFootprint, pointAt, segmentInBox, segmentInPolygon, segmentInSlab } from './geometry';
+import { maxOf, minOf } from '@lib/arrayExtrema';
+import { MIN_THROUGH_MM, planFootprint, sectionOutline, pointAt, segmentInBox, segmentInPolygon, segmentInSlab } from './geometry';
 import { collectHosts, type Host } from './hosts';
-import { getPenetrations, provisionsOf, type HostKind, type Provision, type ServiceKind } from './model';
+import { getPenetrations, isFrozen, provisionsOf, type HostKind, type Provision, type ServiceKind } from './model';
 import { collectServiceSegments, type ServiceSegment } from './sources';
 
 export type CrossingStatus = 'unopened' | 'provided' | 'opened';
@@ -46,6 +47,10 @@ export interface Crossing {
   readonly insulationMm: number;
   readonly status: CrossingStatus;
   readonly provisionId?: string;
+  /** Ids of the clash bodies of the service that make up this crossing (solid and insulation envelope pieces). */
+  readonly bodyIds: readonly string[];
+  /** Whether the crossing is no longer a clash: opened, or covered by an approved / built provision whose snapshot still contains it. */
+  readonly exempt: boolean;
 }
 
 interface Hit {
@@ -91,6 +96,7 @@ interface Cluster {
   readonly first: Hit;
   bare: [number, number] | null;
   outer: [number, number] | null;
+  readonly bodyIds: string[];
 }
 
 const maxPair = (current: [number, number] | null, hit: Hit): [number, number] => [
@@ -104,7 +110,8 @@ function addHit(clusters: Cluster[], hit: Hit): void {
     const reach = Math.max(size, 3 * Math.max(candidate.first.segment.halfU, candidate.first.segment.halfV));
     return hypot3(sub3(hit.mid, candidate.first.mid)) <= reach;
   });
-  const target = cluster ?? { first: hit, bare: null, outer: null };
+  const target = cluster ?? { first: hit, bare: null, outer: null, bodyIds: [] };
+  if (!target.bodyIds.includes(hit.segment.bodyId)) target.bodyIds.push(hit.segment.bodyId);
   if (hit.segment.body === 'solid') target.bare = maxPair(target.bare, hit);
   else target.outer = maxPair(target.outer, hit);
   if (cluster === undefined) clusters.push(target);
@@ -130,21 +137,19 @@ function alreadyOpen(host: Host, crossing: Pick<Crossing, 'entry' | 'exit' | 'u'
     const { wall, holes } = host.wall;
     const length = Math.hypot(wall.end[0] - wall.start[0], wall.end[1] - wall.start[1]);
     const unit: Vec3 = [(wall.end[0] - wall.start[0]) / length, (wall.end[1] - wall.start[1]) / length, 0];
-    const along = dot3(sub3(crossing.point, [wall.start[0], wall.start[1], 0]), unit);
-    const reach = Math.max(crossing.outerHalf[0], crossing.outerHalf[1]);
-    const zs = [crossing.entry[2], crossing.exit[2]];
+    const outline = [crossing.entry, crossing.exit].flatMap((end) =>
+      sectionOutline(end, crossing.u, crossing.v, crossing.shape, crossing.outerHalf[0], crossing.outerHalf[1], 0, false),
+    );
+    const alongs = outline.map((point) => dot3(sub3(point, [wall.start[0], wall.start[1], 0]), unit));
+    const zs = outline.map((point) => point[2]);
     return holes.some(
-      (hole) =>
-        along - reach >= hole.along[0] &&
-        along + reach <= hole.along[1] &&
-        Math.min(zs[0] as number, zs[1] as number) - reach >= hole.z[0] &&
-        Math.max(zs[0] as number, zs[1] as number) + reach <= hole.z[1],
+      (hole) => minOf(alongs) >= hole.along[0] - 1e-6 && maxOf(alongs) <= hole.along[1] + 1e-6 && minOf(zs) >= hole.z[0] - 1e-6 && maxOf(zs) <= hole.z[1] + 1e-6,
     );
   }
   return false;
 }
 
-function crossingOf(cluster: Cluster, host: Host, ordinal: number): Omit<Crossing, 'status' | 'provisionId'> {
+function crossingOf(cluster: Cluster, host: Host, ordinal: number): Omit<Crossing, 'status' | 'provisionId' | 'exempt'> {
   const { first } = cluster;
   const { segment } = first;
   const bare = cluster.bare ?? maxPair(null, first);
@@ -171,17 +176,33 @@ function crossingOf(cluster: Cluster, host: Host, ordinal: number): Omit<Crossin
     bareHalf: bare,
     outerHalf: outer,
     insulationMm: Math.max(0, outer[0] - bare[0], outer[1] - bare[1]),
+    bodyIds: cluster.bodyIds,
   };
 }
 
-/** Greedy nearest matching of provisions to crossings of the same service and host; a provision is matched at most once. */
-export function matchProvisions(
-  crossings: readonly Pick<Crossing, 'key' | 'sourceId' | 'hostId' | 'point'>[],
-  provisions: readonly Provision[],
-): Map<string, Provision> {
+/** Whether the snapshot of `provision` still contains the crossing: the service (outer size) lies inside the void across its axis, and the host thickness along the axis lies within the void length. */
+export function covers(provision: Provision, crossing: Pick<Crossing, 'point' | 'outerHalf' | 'thicknessMm'>): boolean {
+  const delta = sub3(crossing.point, provision.point);
+  if (Math.abs(dot3(delta, provision.axis)) + crossing.thicknessMm / 2 > provision.sleeveLengthMm / 2 + 1e-3) return false;
+  const perpendicular = sub3(delta, scale3(provision.axis, dot3(delta, provision.axis)));
+  if (provision.shape === 'round') return hypot3(perpendicular) + crossing.outerHalf[0] <= provision.sizeMm[0] / 2 + 1e-3;
+  const height = cross3(provision.axis, provision.uAxis);
+  return (
+    Math.abs(dot3(perpendicular, provision.uAxis)) + crossing.outerHalf[0] <= provision.sizeMm[0] / 2 + 1e-3 &&
+    Math.abs(dot3(perpendicular, height)) + crossing.outerHalf[1] <= provision.sizeMm[1] / 2 + 1e-3
+  );
+}
+
+type Matchable = Pick<Crossing, 'key' | 'sourceId' | 'hostId' | 'point' | 'outerHalf' | 'thicknessMm'>;
+
+/**
+ * Greedy nearest matching of provisions to crossings of the same service and host; a provision is matched at most once, and a frozen provision (built / realized)
+ * only to a crossing its snapshot still contains.
+ */
+export function matchProvisions(crossings: readonly Matchable[], provisions: readonly Provision[]): Map<string, Provision> {
   const pairs = crossings.flatMap((crossing) =>
     provisions
-      .filter((provision) => provision.sourceId === crossing.sourceId && provision.hostId === crossing.hostId)
+      .filter((provision) => provision.sourceId === crossing.sourceId && provision.hostId === crossing.hostId && (!isFrozen(provision) || covers(provision, crossing)))
       .map((provision) => ({ crossing, provision, distance: hypot3(sub3(crossing.point, provision.point)) })),
   );
   pairs.sort((x, y) => x.distance - y.distance || (x.crossing.key < y.crossing.key ? -1 : x.crossing.key > y.crossing.key ? 1 : 0));
@@ -226,12 +247,10 @@ export function findCrossings(doc: CadDocument, spatialIndex?: SpatialIndexPort 
   const matched = matchProvisions(base, provisions);
   const crossings = base.map(({ host, ...crossing }): Crossing => {
     const provision = matched.get(crossing.key);
-    const status: CrossingStatus = alreadyOpen(host, crossing)
-      ? 'opened'
-      : provision !== undefined && provision.status !== 'rejected'
-        ? 'provided'
-        : 'unopened';
-    return { ...crossing, status, ...(provision === undefined ? {} : { provisionId: provision.id }) };
+    const open = alreadyOpen(host, crossing);
+    const status: CrossingStatus = open ? 'opened' : provision !== undefined && provision.status !== 'rejected' ? 'provided' : 'unopened';
+    const exempt = open || (provision !== undefined && (provision.status === 'approved' || provision.status === 'built') && covers(provision, crossing));
+    return { ...crossing, status, exempt, ...(provision === undefined ? {} : { provisionId: provision.id }) };
   });
   const used = new Set([...matched.values()].map((provision) => provision.id));
   return { crossings, orphans: provisions.filter((provision) => !used.has(provision.id)) };

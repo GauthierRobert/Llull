@@ -19,13 +19,19 @@ const provisionSchema = z.object({
   clearanceMm: finite.min(0),
   point: point3,
   axis: point3,
+  uAxis: point3,
   shape: z.enum(['round', 'rect']),
   sizeMm: z.tuple([finite.positive(), finite.positive()]),
   sleeveLengthMm: finite.min(0),
   requiredRatingMin: finite.positive().optional(),
   firestop: z.object({ product: z.string(), ratingMin: finite.positive() }).optional(),
   realized: z
-    .object({ kind: z.enum(['slab_opening', 'record']), hostId: z.string(), openingIndex: z.number().int().min(0).optional() })
+    .object({
+      kind: z.enum(['slab_opening', 'wall_opening', 'record']),
+      hostId: z.string(),
+      outline: z.array(z.tuple([finite, finite])).min(3).optional(),
+      elementId: z.string().optional(),
+    })
     .optional(),
   note: z.string().optional(),
 });

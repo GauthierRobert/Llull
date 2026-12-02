@@ -1,7 +1,8 @@
 /**
- * Clash exemption of covered crossings (FR-SVC-14): a service whose EVERY crossing with a host is opened or provided no longer clashes with that host. Registered with the clash code
- * (`industrial/clash/clashSources`); only evaluated when the document has provisions or the host has an opening, never for a document without crossings.
- * @invariant pure; the keys are `<service run id>|<host element id>`
+ * Clash exemption of covered crossings (FR-SVC-14): only the clash bodies that make up a crossing that is `opened`, or covered by an approved / built provision whose snapshot
+ * still contains it, no longer clash with that host. Registered with the clash code (`industrial/clash/clashSources`); a requested provision exempts nothing, and a service
+ * crossing the host somewhere else keeps its clashes.
+ * @invariant pure; the keys are `<clash body id>|<host element id>`
  */
 
 import type { CadDocument } from '@core/model/types';
@@ -9,10 +10,8 @@ import { findCrossings } from './crossings';
 
 export function coveredCrossingPairs(doc: CadDocument): ReadonlySet<string> {
   if (doc.units !== 'mm') return new Set();
-  const byPair = new Map<string, boolean>();
-  for (const crossing of findCrossings(doc).crossings) {
-    const key = `${crossing.sourceId}|${crossing.hostId}`;
-    byPair.set(key, (byPair.get(key) ?? true) && crossing.status !== 'unopened');
-  }
-  return new Set([...byPair].filter(([, covered]) => covered).map(([key]) => key));
+  const pairs = new Set<string>();
+  for (const crossing of findCrossings(doc).crossings)
+    if (crossing.exempt) for (const bodyId of crossing.bodyIds) pairs.add(`${bodyId}|${crossing.hostId}`);
+  return pairs;
 }

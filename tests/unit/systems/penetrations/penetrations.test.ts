@@ -216,17 +216,13 @@ describe('create_openings_from_provisions', () => {
     const result = ok(approved, 'create_openings_from_provisions', {});
     const slab = result.document.building?.elements[slabId];
     expect(slab?.category === 'slab' ? slab.openings?.length : 0).toBe(1);
-    expect(getPenetrations(result.document).provisions[id]?.realized).toMatchObject({
-      kind: 'slab_opening',
-      hostId: slabId,
-      openingIndex: 0,
-    });
+    expect(getPenetrations(result.document).provisions[id]?.realized).toMatchObject({ kind: 'slab_opening', hostId: slabId });
     expect(data<Found>(result.document, 'find_penetrations', {}).crossings[0]?.status).toBe('opened');
     expect(data<Check>(result.document, 'check_penetrations', {}).clean).toBe(true);
     expectRefusal(result.document, 'create_openings_from_provisions', {}, 'PEN_NOT_APPROVED');
   });
 
-  it('records a wall realization without cutting the wall, and refuses unapproved provisions', () => {
+  it('cuts a wall opening (window-type, material void) for a wall provision, and refuses unapproved provisions', () => {
     let doc = apply(slabDocument(), 'draw_walls', {
       points: [
         [5000, -2000],
@@ -248,8 +244,9 @@ describe('create_openings_from_provisions', () => {
     expectRefusal(requested, 'create_openings_from_provisions', { provisionIds: [id] }, 'PEN_NOT_APPROVED');
     expectRefusal(requested, 'create_openings_from_provisions', { provisionIds: ['nope'] }, 'PEN_PROVISION_UNKNOWN');
     const cut = ok(requested, 'create_openings_from_provisions', { provisionIds: [id], includeRequested: true });
-    expect(getPenetrations(cut.document).provisions[id]?.realized?.kind).toBe('record');
-    expect(cut.summary).toContain('recorded 1 other realization');
+    expect(getPenetrations(cut.document).provisions[id]?.realized?.kind).toBe('wall_opening');
+    expect(Object.values(cut.document.building?.elements ?? {}).filter((element) => element.category === 'window')).toHaveLength(1);
+    expect(data<Found>(cut.document, 'find_penetrations', {}).crossings[0]?.status).toBe('opened');
   });
 
   it('refuses with PEN_OPENING_REFUSED when the slab cannot take the opening (service at the slab edge)', () => {

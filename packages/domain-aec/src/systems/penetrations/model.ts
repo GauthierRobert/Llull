@@ -6,7 +6,7 @@
 
 import { ownValues } from '../shared/own';
 import type { CadDocument } from '@core/model/types';
-import type { Vec3 } from '@core/model/vectors';
+import type { Vec2, Vec3 } from '@core/model/vectors';
 
 export const PROVISION_TYPES = ['opening', 'sleeve'] as const;
 export type ProvisionType = (typeof PROVISION_TYPES)[number];
@@ -23,11 +23,15 @@ export interface Firestop {
   readonly ratingMin: number;
 }
 
-/** What a provision was last cut as: a real slab opening, or a record the host honours (walls, gratings, members). */
+/**
+ * What a provision was cut as: a real slab opening (`outline` = the plan polygon cut, the stable key to find it again), a real wall opening (the door / window element
+ * `elementId` that cuts the wall), or a record the host honours (gratings, members). A realized provision is frozen: its snapshot is never re-derived.
+ */
 export interface Realization {
-  readonly kind: 'slab_opening' | 'record';
+  readonly kind: 'slab_opening' | 'wall_opening' | 'record';
   readonly hostId: string;
-  readonly openingIndex?: number;
+  readonly outline?: readonly Vec2[];
+  readonly elementId?: string;
 }
 
 export interface Provision {
@@ -44,6 +48,8 @@ export interface Provision {
   /** Last derived crossing snapshot (re-derived by `reconcile` when the service or host moves). */
   readonly point: Vec3;
   readonly axis: Vec3;
+  /** Unit section axis of a rect void (width direction); the height direction is axis x uAxis. */
+  readonly uAxis: Vec3;
   readonly shape: 'round' | 'rect';
   /** Void size: round = inner diameter in `sizeMm[0]` (and [1]), rect = width x height. OD + 2 x insulation + 2 x clearance. */
   readonly sizeMm: readonly [number, number];
@@ -71,3 +77,6 @@ export const withPenetrations = (doc: CadDocument, penetrations: PenetrationsSli
 });
 
 export const provisionsOf = (slice: PenetrationsSlice): Provision[] => ownValues(slice.provisions, slice.order);
+
+/** A frozen provision keeps the snapshot of the crossing it was built / cut for (never re-derived): it holds only while that snapshot still contains the crossing. */
+export const isFrozen = (provision: Provision): boolean => provision.realized !== undefined || provision.status === 'built';

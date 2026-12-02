@@ -3,6 +3,7 @@ import { assignFirestop } from './commands/assignFirestop';
 import { checkPenetrations } from './commands/checkPenetrations';
 import { createOpeningsFromProvisions } from './commands/createOpenings';
 import { findPenetrations } from './commands/findPenetrations';
+import { removeProvision } from './commands/removeProvision';
 import { requestProvision } from './commands/requestProvision';
 import { setProvisionStatus } from './commands/setProvisionStatus';
 
@@ -14,4 +15,5 @@ export const penetrationsCatalog = commandCatalog(
   createOpeningsFromProvisions,
   assignFirestop,
   checkPenetrations,
+  removeProvision,
 );

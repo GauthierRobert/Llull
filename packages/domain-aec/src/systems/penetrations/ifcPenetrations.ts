@@ -1,7 +1,7 @@
 /**
  * IFC4 penetrations (FR-S3P-18 / §7.1): per provision that is not rejected and still has its crossing, an IfcOpeningElement (extruded along the service axis through the host) related to
  * the host product by IfcRelVoidsElement; a sleeve provision adds an IfcPipeSegment (PredefinedType USERDEFINED, ObjectType SLEEVE: hollow section, 3 mm wall around the inner size)
- * filling the opening (IfcRelFillsElement), contained in the building. Pset_llullPenetration carries status, type, service, size and firestop.
+ * filling the opening (IfcRelFillsElement), contained in the building. The void of a sleeve is the sleeve outer size (inner + 3 mm wall). A provision not yet approved (status requested) is NOT a void: it exports as an IfcBuildingElementProxy PROVISIONFORVOID with the same body. Pset_llullPenetration carries status, type, service, size and firestop.
  * @invariant pure; same document -> same entities in provision order; a provision whose host has no product is skipped
  */
 
@@ -33,12 +33,12 @@ function profileOf(context: Context, provision: Provision, hollow: boolean): str
   if (provision.shape === 'round')
     return hollow
       ? writer.add(`IFCCIRCLEHOLLOWPROFILEDEF(.AREA.,$,${position},${ifcReal(width / 2 + SLEEVE_WALL_MM)},${ifcReal(SLEEVE_WALL_MM)})`)
-      : circleProfile(context, width / 2);
+      : circleProfile(context, width / 2 + (provision.type === 'sleeve' ? SLEEVE_WALL_MM : 0));
   return hollow
     ? writer.add(
         `IFCRECTANGLEHOLLOWPROFILEDEF(.AREA.,$,${position},${ifcReal(width + 2 * SLEEVE_WALL_MM)},${ifcReal(height + 2 * SLEEVE_WALL_MM)},${ifcReal(SLEEVE_WALL_MM)},$,$)`,
       )
-    : rectangleProfile(context, [0, 0], width, height);
+    : rectangleProfile(context, [0, 0], width + (provision.type === 'sleeve' ? 2 * SLEEVE_WALL_MM : 0), height + (provision.type === 'sleeve' ? 2 * SLEEVE_WALL_MM : 0));
 }
 
 /** Writes the openings and sleeves; returns how many products (openings + sleeves) were written. */
@@ -58,6 +58,7 @@ export function writePenetrations(
     [...matched].map(([key, provision]) => [provision.id, found.crossings.find((crossing) => crossing.key === key)]),
   );
   const sleeves: string[] = [];
+  const proxies: string[] = [];
   let count = 0;
   for (const provision of provisions) {
     const crossing = crossingOf.get(provision.id);
@@ -71,10 +72,14 @@ export function writePenetrations(
     const depth = crossing.thicknessMm + 2 * MARGIN_MM;
     const local = framePlacement(context, buildingPlacement, start, crossing.axis, crossing.u);
     const solid = shape(context, [extrusion(context, profileOf(context, provision, false), context.mm(depth))]);
+    const voided = provision.status === 'approved' || provision.status === 'built';
     const opening = writer.add(
-      `IFCOPENINGELEMENT('${context.guid(`${provision.id}:opening`)}',$,${ifcString(`Opening ${provision.sourceId}`)},$,$,${local},${solid},$,.OPENING.)`,
+      voided
+        ? `IFCOPENINGELEMENT('${context.guid(`${provision.id}:opening`)}',$,${ifcString(`Opening ${provision.sourceId}`)},$,$,${local},${solid},$,.OPENING.)`
+        : `IFCBUILDINGELEMENTPROXY('${context.guid(`${provision.id}:opening`)}',$,${ifcString(`Provision ${provision.sourceId}`)},$,$,${local},${solid},${ifcString(provision.id)},.PROVISIONFORVOID.)`,
     );
-    writer.add(`IFCRELVOIDSELEMENT('${context.guid(`${provision.id}:voids`)}',$,$,$,${host},${opening})`);
+    if (voided) writer.add(`IFCRELVOIDSELEMENT('${context.guid(`${provision.id}:voids`)}',$,$,$,${host},${opening})`);
+    else proxies.push(opening);
     count += 1;
     const properties = [
       `IFCPROPERTYSINGLEVALUE('Status',$,IFCLABEL(${ifcString(provision.status)}),$)`,
@@ -94,7 +99,7 @@ export function writePenetrations(
           ]),
     ];
     addPropertySet(context, { id: provision.id, ref: opening }, 'Pset_llullPenetration', properties);
-    if (provision.type !== 'sleeve') continue;
+    if (provision.type !== 'sleeve' || !voided) continue;
     const sleeveShape = shape(context, [extrusion(context, profileOf(context, provision, true), context.mm(depth))]);
     const sleeve = writer.add(
       `IFCPIPESEGMENT('${context.guid(`${provision.id}:sleeve`)}',$,${ifcString(`Sleeve ${provision.sourceId}`)},$,${ifcString('SLEEVE')},${local},${sleeveShape},${ifcString(provision.id)},.USERDEFINED.)`,
@@ -104,7 +109,8 @@ export function writePenetrations(
     sleeves.push(sleeve);
     count += 1;
   }
-  if (sleeves.length > 0)
-    writer.add(`IFCRELCONTAINEDINSPATIALSTRUCTURE('${context.guid('rel:contains:sleeves')}',$,$,$,(${sleeves.join(',')}),${buildingRef})`);
+  const contained = [...sleeves, ...proxies];
+  if (contained.length > 0)
+    writer.add(`IFCRELCONTAINEDINSPATIALSTRUCTURE('${context.guid('rel:contains:sleeves')}',$,$,$,(${contained.join(',')}),${buildingRef})`);
   return count;
 }

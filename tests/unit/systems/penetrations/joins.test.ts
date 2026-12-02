@@ -64,7 +64,7 @@ describe('services of every plugin', () => {
 });
 
 describe('clash exemption', () => {
-  it('a duct through a wall clashes until its crossing is provided, then no longer', () => {
+  it('a duct through a wall clashes until its provision is approved (a request exempts nothing)', () => {
     const doc = apply(mainDoc({ diameterMm: 400 }), 'draw_walls', {
       points: [
         [3500, -2000],
@@ -75,21 +75,32 @@ describe('clash exemption', () => {
     });
     const clashes = (d: typeof doc): number => (data<{ clashes: unknown[] }>(d, 'check_clashes', {}).clashes ?? []).length;
     expect(clashes(doc)).toBeGreaterThan(0);
-    expect(clashes(apply(doc, 'request_provision', {}))).toBe(0);
+    const requested = apply(doc, 'request_provision', {});
+    expect(clashes(requested)).toBe(clashes(doc));
+    const ids = getPenetrations(requested).order;
+    expect(clashes(apply(requested, 'set_provision_status', { provisionIds: ids, status: 'approved' }))).toBe(0);
   });
 });
 
 describe('IFC, integrity and To Do List', () => {
   it('exports IfcOpeningElement + IfcRelVoidsElement and a sleeve IfcPipeSegment (USERDEFINED, SLEEVE)', () => {
     const { doc } = pipeThroughSlab();
-    const sleeve = apply(doc, 'request_provision', { type: 'sleeve' });
+    const requestedSleeve = apply(doc, 'request_provision', { type: 'sleeve' });
+    const proxy = data<{ ifc: string }>(requestedSleeve, 'export_ifc', {}).ifc;
+    expect(proxy).toContain('.PROVISIONFORVOID.');
+    expect(proxy).not.toContain('IFCOPENINGELEMENT');
+    expect(proxy).not.toContain('IFCRELVOIDSELEMENT');
+    const sleeve = apply(requestedSleeve, 'set_provision_status', { provisionIds: getPenetrations(requestedSleeve).order, status: 'approved' });
     const ifc = data<{ ifc: string }>(sleeve, 'export_ifc', {}).ifc;
     expect(ifc).toContain('IFCOPENINGELEMENT');
     expect(ifc).toContain('IFCRELVOIDSELEMENT');
     expect(ifc).toMatch(/IFCPIPESEGMENT\('[^']+',\$,'Sleeve [^']+',\$,'SLEEVE'.*\.USERDEFINED\.\)/);
     expect(ifc).toContain('IFCRELFILLSELEMENT');
     expect(ifc).toContain('Pset_llullPenetration');
-    const opening = apply(doc, 'request_provision', { type: 'opening' });
+    const opening = apply(apply(doc, 'request_provision', { type: 'opening' }), 'set_provision_status', {
+      provisionIds: getPenetrations(apply(doc, 'request_provision', { type: 'opening' })).order,
+      status: 'approved',
+    });
     const plain = data<{ ifc: string }>(opening, 'export_ifc', {}).ifc;
     expect(plain).toContain('IFCOPENINGELEMENT');
     expect(plain).not.toContain("'SLEEVE'");
@@ -97,26 +108,28 @@ describe('IFC, integrity and To Do List', () => {
     expect(data<{ ifc: string }>(rejected, 'export_ifc', {}).ifc).not.toContain('IFCOPENINGELEMENT');
   });
 
-  it('check_integrity reports a provision whose host was deleted', () => {
-    const { doc, slabId } = pipeThroughSlab();
+  it('deleting the host or the service drops its provisions (cascade) and says so', () => {
+    const { doc, slabId, pipeId } = pipeThroughSlab();
     const requested = apply(doc, 'request_provision', {});
-    const deleted = apply(requested, 'delete_building_element', { elementIds: [slabId] });
-    const integrity = data<{ findings: Array<{ code: string; objectIds: string[] }> }>(deleted, 'check_integrity', {});
-    expect(
-      integrity.findings.some(
-        (finding) => finding.code === 'INT_DANGLING_HOST' && finding.objectIds[0] === getPenetrations(deleted).order[0],
-      ),
-    ).toBe(true);
+    const byHost = execute(requested, 'delete_building_element', { elementIds: [slabId] });
+    expect(getPenetrations(byHost.document).order).toEqual([]);
+    expect(byHost.summary).toContain('Dropped 1 provision');
+    expect(getPenetrations(apply(requested, 'delete_building_element', { elementIds: [pipeId] })).order).toEqual([]);
+    expect(data<{ findings: unknown[] }>(byHost.document, 'check_integrity', {}).findings).toEqual([]);
   });
 
-  it('reports a stale slab opening when the pipe leaves the opening that was cut for it', () => {
+  it('a cut slab opening is frozen: moving the pipe leaves the provision stale (not dragged along) and remove_provision clears the finding', () => {
     const { doc, pipeId } = pipeThroughSlab();
     const requested = apply(doc, 'request_provision', {});
-    const approved = apply(requested, 'set_provision_status', { provisionIds: getPenetrations(requested).order, status: 'approved' });
+    const id = getPenetrations(requested).order[0] as string;
+    const approved = apply(requested, 'set_provision_status', { provisionIds: [id], status: 'approved' });
     const cut = ok(approved, 'create_openings_from_provisions', {}).document;
+    const before = getPenetrations(cut).provisions[id]?.point;
     const moved = apply(cut, 'move_building_element', { elementIds: [pipeId], delta: [400, 0] });
-    const check = data<{ findings: Array<{ code: string }> }>(moved, 'check_penetrations', {});
-    expect(check.findings.map((finding) => finding.code)).toEqual(['SVC_PROVISION_STALE']);
-    expect(execute(moved, 'todo_list', { disciplines: ['penetrations'] }).summary).toBeTruthy();
+    expect(getPenetrations(moved).provisions[id]?.point).toEqual(before);
+    const check = data<{ findings: Array<{ code: string; fixCommand: string }> }>(moved, 'check_penetrations', {});
+    expect(check.findings.map((finding) => finding.code).sort()).toEqual(['SVC_PROVISION_STALE', 'SVC_UNOPENED_CROSSING']);
+    const fixed = apply(moved, check.findings.find((finding) => finding.code === 'SVC_PROVISION_STALE')?.fixCommand as string, { provisionIds: [id] });
+    expect(data<{ findings: Array<{ code: string }> }>(fixed, 'check_penetrations', {}).findings.map((finding) => finding.code)).toEqual(['SVC_UNOPENED_CROSSING']);
   });
 });

@@ -1,25 +1,16 @@
 /** `request_provision` (FR-SVC-15): ask for an opening or a sleeve at crossings of a service with a host, sized from OD + 2 x insulation + 2 x clearance and linked to the crossing. */
 
-import type { CadDocument } from '@core/model/types';
 import { defineCommand, z } from '@core/commands/schema';
 import type { CommandResult } from '@core/commands/types';
 import { nextId } from '@lib/id';
 import { getBuilding } from '../../../building/model';
-import { getPiping } from '../../../plant/piping/model';
-import { getElectrical } from '../../electrical/model';
-import { getHvac } from '../../hvac/model';
+import { serviceOrElementExists } from '../exists';
 import { own } from '../../shared/own';
 import { refusePenetrations } from '../codes';
 import { findCrossings, type Crossing } from '../crossings';
 import { PROVISION_TYPES, getPenetrations, withPenetrations, type Provision } from '../model';
 import { provisionSnapshot } from '../sizing';
 import { provisionRow } from './rows';
-
-const knownSource = (doc: CadDocument, id: string): boolean =>
-  own(getPiping(doc).runs, id) !== undefined ||
-  own(getHvac(doc).runs, id) !== undefined ||
-  own(getElectrical(doc).runs, id) !== undefined ||
-  own(getBuilding(doc).elements, id) !== undefined;
 
 /**
  * @affects systems.penetrations.provisions (one new provision per unopened crossing selected; a crossing whose provision was rejected gets that provision re-requested in place, same id)
@@ -68,7 +59,7 @@ export const requestProvision = defineCommand({
     const ids = [params.crossing?.runId, params.crossing?.ductId, params.crossing?.trayId].filter((id): id is string => id !== undefined);
     if (ids.length > 1) return fail('PEN_SOURCE_UNKNOWN', 'give exactly one of crossing.runId, ductId, trayId', ids, ['crossing']);
     const sourceId = ids[0];
-    if (sourceId !== undefined && !knownSource(doc, sourceId))
+    if (sourceId !== undefined && !serviceOrElementExists(doc, sourceId))
       return fail('PEN_SOURCE_UNKNOWN', `no service run ${sourceId}`, [sourceId], ['crossing']);
     if (params.host !== undefined && own(getBuilding(doc).elements, params.host) === undefined)
       return fail('PEN_HOST_UNKNOWN', `no host element ${params.host}`, [params.host], ['host']);

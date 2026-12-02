@@ -36,19 +36,29 @@ export function findingsOf(report: CrossingReport, provisions: readonly Provisio
         fixCommand: 'request_provision',
       });
   const matched = matchProvisions(report.crossings, provisions);
-  const byProvision = new Map(
-    [...matched].map(([key, provision]) => [provision.id, report.crossings.find((crossing) => crossing.key === key) as Crossing]),
-  );
+  const byProvision = new Map([...matched].map(([key, provision]) => [provision.id, report.crossings.find((crossing) => crossing.key === key) as Crossing]));
   for (const provision of provisions) {
     const crossing = byProvision.get(provision.id);
     if (crossing === undefined) {
-      found.push({
-        code: 'SVC_PROVISION_ORPHAN',
-        severity: 'warning',
-        objectIds: [provision.id, provision.sourceId, provision.hostId],
-        message: `provision ${provision.id} (${provision.type}) no longer has a crossing: ${provision.sourceId} does not cross ${provision.hostId}`,
-        fixCommand: 'set_provision_status',
-      });
+      if (provision.status === 'rejected') continue;
+      const moved = report.crossings.some((candidate) => candidate.sourceId === provision.sourceId && candidate.hostId === provision.hostId);
+      found.push(
+        moved
+          ? {
+              code: 'SVC_PROVISION_STALE',
+              severity: 'warning',
+              objectIds: [provision.id, provision.sourceId, provision.hostId],
+              message: `provision ${provision.id} (${provision.type}, ${provision.status}) was ${provision.realized === undefined ? 'built' : 'cut'} for a position ${provision.sourceId} has left: its frozen void no longer holds the service (remove_provision, then request_provision again)`,
+              fixCommand: 'remove_provision',
+            }
+          : {
+              code: 'SVC_PROVISION_ORPHAN',
+              severity: 'warning',
+              objectIds: [provision.id, provision.sourceId, provision.hostId],
+              message: `provision ${provision.id} (${provision.type}) no longer has a crossing: ${provision.sourceId} does not cross ${provision.hostId}`,
+              fixCommand: 'remove_provision',
+            },
+      );
       continue;
     }
     if (provision.requiredRatingMin !== undefined && (provision.firestop?.ratingMin ?? 0) < provision.requiredRatingMin)
@@ -58,14 +68,6 @@ export function findingsOf(report: CrossingReport, provisions: readonly Provisio
         objectIds: [provision.id, provision.hostId],
         message: `provision ${provision.id} through ${crossing.hostKind} ${crossing.hostMark} needs a firestop rated ${provision.requiredRatingMin} min, ${provision.firestop === undefined ? 'none is assigned' : `${provision.firestop.product} gives ${provision.firestop.ratingMin} min`}`,
         fixCommand: 'assign_firestop',
-      });
-    if (provision.realized?.kind === 'slab_opening' && crossing.status === 'provided')
-      found.push({
-        code: 'SVC_PROVISION_STALE',
-        severity: 'warning',
-        objectIds: [provision.id, provision.hostId],
-        message: `the slab opening cut for provision ${provision.id} no longer holds ${crossing.sourceId} (it moved): delete_slab_opening and create_openings_from_provisions again`,
-        fixCommand: 'create_openings_from_provisions',
       });
   }
   return found;
