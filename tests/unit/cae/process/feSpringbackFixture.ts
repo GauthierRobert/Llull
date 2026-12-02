@@ -64,7 +64,12 @@ export interface BentOptions {
    * A punch stroke instead of the rotation: a displacement step on a punch part, contact pairs strip-punch and strip-die (surface_to_surface), each active in the
    * form step and, as stated, in the release step.
    */
-  readonly tools?: { readonly punchActiveInRelease: boolean; readonly dieActiveInRelease: boolean };
+  readonly tools?: {
+    readonly punchActiveInRelease: boolean;
+    readonly dieActiveInRelease: boolean;
+    /** What pushes the punch: a displacement step (default), a case-level non-zero displacement constraint (the form step is then a load step), or nothing (the strip rotation of the default form step). */
+    readonly drive?: 'displacement' | 'constraint' | 'rotation' | 'load';
+  };
 }
 
 /** The nonlinear bar of the nonlinear fixtures with a rotation step and a release step, a hand-built mesh and results (DISP of every node at the end of each step), recorded through the commands. */
@@ -82,14 +87,34 @@ export function bentStrip(options: BentOptions): BentStrip {
     return box.id;
   };
   const [punch, die] = options.tools === undefined ? ['', ''] : [toolId(10), toolId(20)];
+  const drive = options.tools?.drive ?? 'displacement';
+  if (drive === 'constraint')
+    doc = step(doc, 'add_fea_constraint', {
+      analysisId: base.analysisId,
+      name: 'punch held down',
+      kind: 'displacement',
+      dofs: { uy: -1 },
+      target: { entityId: punch, facesNear: [[10.5, 0.5, 0.5]] },
+    }).doc;
+  if (drive === 'load')
+    doc = step(doc, 'add_fea_load', {
+      analysisId: base.analysisId,
+      name: 'punch pressure',
+      kind: 'pressure',
+      loadCase: 'PUNCH',
+      magnitude: 1,
+      target: { entityId: punch, facesNear: [[10.5, 0.5, 0.5]] },
+    }).doc;
   const form = step(doc, 'add_analysis_step', {
     analysisId: base.analysisId,
     name: 'bend',
-    multipliers: {},
+    multipliers: drive === 'load' ? { PUNCH: 1 } : {},
     control: options.formControl ??
-      (options.tools === undefined
+      (options.tools === undefined || drive === 'rotation'
         ? undefined
-        : { kind: 'displacement', target: { entityId: punch, facesNear: [[10.5, 0.5, 0.5]] }, dof: 'uy', value: -1, ...increments }) ?? {
+        : drive === 'constraint' || drive === 'load'
+          ? { kind: 'load', ...increments }
+          : { kind: 'displacement', target: { entityId: punch, facesNear: [[10.5, 0.5, 0.5]] }, dof: 'uy', value: -1, ...increments }) ?? {
         kind: 'rotation',
         target: { entityId: base.boxId, facesNear: [[2, 0.5, 0.5]] },
         axisPoint: [0, 0, 0],
@@ -101,7 +126,7 @@ export function bentStrip(options: BentOptions): BentStrip {
   const release = step(form.doc, 'add_analysis_step', {
     analysisId: base.analysisId,
     name: 'release',
-    multipliers: {},
+    multipliers: drive === 'load' ? { PUNCH: 0 } : {},
     control: options.releaseControl ?? { kind: 'load', ...increments },
   });
   doc = release.doc;
@@ -138,7 +163,9 @@ export function bentStrip(options: BentOptions): BentStrip {
       [`C_${base.constraints['x0']}`]: column(0),
       [`C_${base.constraints['nodeA']}`]: [ids(0, 0, 0)],
       [`C_${base.constraints['nodeB']}`]: [ids(0, 2, 0)],
-      ...(options.formControl === undefined && options.tools === undefined ? { [`S_${form.id}`]: column(COLUMNS - 1) } : {}),
+      ...(options.formControl === undefined && (options.tools === undefined || drive === 'rotation')
+        ? { [`S_${form.id}`]: column(COLUMNS - 1) }
+        : {}),
     },
     faceSets: {},
     targets: {},

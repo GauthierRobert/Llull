@@ -44,6 +44,15 @@ export function fibreNodes(mesh: FeMeshArtifact, from: Vec3, to: Vec3, tolerance
   return { nodes: found.map((entry) => entry.node) };
 }
 
+/** Entity ids of the parts that own at least one fibre node (the formed parts). */
+export function fibreParts(mesh: FeMeshArtifact, fibre: Fibre): Set<string> {
+  const on = new Set(fibre.nodes);
+  const parts = new Set<string>();
+  for (const block of mesh.blocks)
+    if (block.elements.some((element) => element.slice(1).some((node) => on.has(node)))) parts.add(block.entityId);
+  return parts;
+}
+
 /**
  * The fibre nodes at their deformed positions (mesh position + the DISP of `step`), fitted by a circle.
  * @failure a node without DISP in the stored increment -> `missing` lists it; non-finite -> `fit` null; collinear -> `fit` 'straight'

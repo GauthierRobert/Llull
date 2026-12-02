@@ -3,7 +3,7 @@
 import { defineCommand, vec3, z } from '@core/commands/schema';
 import { report } from '@core/commands/noop';
 import type { CommandResult, ExecutionContext } from '@core/commands/types';
-import type { AnalysisCase, NonlinearSettings } from '@core/model/analysis';
+import type { NonlinearSettings } from '@core/model/analysis';
 import type { Vec3 } from '@core/model/vectors';
 import { toMetres } from '@core/model/units';
 import { analysisLengthMetres } from '../shared/defaults';
@@ -14,7 +14,7 @@ import { isRefusal, nonlinearCase } from '../nonlinear/settings';
 import { stepOfLoadCase } from '../results/fields';
 import { isMaterialFailure, poissonSchema, recordSchema, resolveMaterial, sourcedQuantity, stressStateSchema } from './bendMaterial';
 import { refusePrc } from './codes';
-import { fibreNodes, fitDeformed, MIN_FIBRE_NODES } from './feSpringback';
+import { fibreNodes, fibreParts, fitDeformed, MIN_FIBRE_NODES } from './feSpringback';
 import { springbackData } from './feSpringbackData';
 import { toolContact } from './feSpringbackContact';
 
@@ -38,7 +38,6 @@ interface InputProblem {
 
 /** The first problem of the steps, fibre, plane normal and thickness of a request, or null. */
 function inputProblem(
-  analysis: AnalysisCase,
   nonlinear: NonlinearSettings,
   params: {
     readonly formStep: string;
@@ -70,8 +69,6 @@ function inputProblem(
       message: `releaseStep '${releaseStep}' must be load control with every load-case multiplier 0 at its end (the rotation / punch drive is gone, only the constraints and the remaining contact may hold the strip)`,
       path: 'releaseStep',
     };
-  const contact = toolContact(analysis, formStep, releaseStep).problem;
-  if (contact !== null) return { message: contact, path: 'releaseStep' };
   const span = Math.hypot(fibre.to[0] - fibre.from[0], fibre.to[1] - fibre.from[1], fibre.to[2] - fibre.from[2]);
   if (![...fibre.from, ...fibre.to, fibre.tolerance].every(Number.isFinite) || !(span > 0) || !(fibre.tolerance > 0))
     return { message: 'fibre needs finite from != to and a tolerance > 0', path: 'fibre' };
@@ -101,13 +98,13 @@ export const feSpringbackReport = defineCommand({
   name: 'fe_springback_report',
   description:
     'Reads the springback of a bent strip from a SOLVED nonlinear_static case with a form step (for example add_analysis_step control.kind "rotation" of one end of a clamped plane-strain strip) and a ' +
-    'later release step (the drive removed: a step of another control kind, so the end is free), or a punch stroke (a displacement-control step on the punch part, with contact pairs strip-punch / strip-die from add_contact_pair) released by a load step in which the tool contact pairs are removed (their activeSteps leave the release step out: *MODEL CHANGE, TYPE=CONTACT PAIR, REMOVE; the punch drive is dropped by the step, the strip held only by its constraints). The fibre is a straight segment { from, to, tolerance } of the UNDEFORMED mesh (document units; use the ' +
+    'later release step (the drive removed: a step of another control kind, so the end is free), or a punch stroke (a displacement-control step on the punch part, with contact pairs strip-punch / strip-die from add_contact_pair) released by a load step in which the tool contact pairs are removed (their activeSteps leave the release step out: *MODEL CHANGE, TYPE=CONTACT PAIR, REMOVE; the punch drive is dropped by the step, so give the punch its own home constraint, e.g. a fixed top face: the drive overrides its uy during the stroke and the punch returns home in the release; the strip is then held by the case constraints and by any contact pair left active). The fibre is a straight segment { from, to, tolerance } of the UNDEFORMED mesh (document units; use the ' +
     'mid-surface of the strip): the mesh nodes within tolerance of it, ordered along it (at least 5). At the end of formStep and of releaseStep their deformed positions (mesh + stored displacement) are fitted ' +
     'by a least-squares circle in the plane normal to planeNormal (default: the rotation axis of the form step). Returns data { formed, released: { radius (mm), centre, angleDeg (angle the fibre turns ' +
     'through about the centre: for a fibre clamped at one end this is the end rotation), residualRms, residualRelative, nodes }, springbackDeg = formed.angleDeg - released.angleDeg, radiusRatio = ' +
     'formed.radius / released.radius, items[] (PRC_* codes) }. closedForm { thickness_mm, E + yield (value, unit, source) or a material record, nu, stressState } adds the elastic-perfectly plastic ' +
     'pure-bending moment-curvature closed form evaluated at the curvature of the fitted fibre (springback_calc takes the INSIDE radius; here R_i := formed.radius of the fibre, so give the mid-surface fibre): releasedRadius, releasedAngleDeg and the relative ' +
-    'difference of the FE released radius (plane strain uses E/(1 - nu^2) and 2Y/sqrt(3); the FE yield is the 3D yield). The release step must be load control with every multiplier 0 at its end, must not leave a contact pair of a driven part (the punch) active (refused otherwise; a pair of a fixed die left active is reported as PRC_FE_SPRINGBACK_CONTACT_KEPT), and have a stored increment (outputIncrements all or last_per_step). A fully elastic release (straight fibre) gives radius null, angle 0 and PRC_FE_SPRINGBACK_RELEASED_STRAIGHT; a closedForm.stressState that does not match the plane_stress / plane_strain parts is a warning (solid parts are not judged). Data lengths (fibre segment included) are mm. ' +
+    'difference of the FE released radius (plane strain uses E/(1 - nu^2) and 2Y/sqrt(3); the FE yield is the 3D yield). The release step must be load control with every multiplier 0 at its end, must not leave a contact pair of a driven part (a part the form pushes or holds: displacement / rotation target, non-zero displacement constraint, loaded part; the formed strip itself excepted) active (refused otherwise; a pair of an undriven part such as a fixed die or a mandrel left active is reported as PRC_FE_SPRINGBACK_CONTACT_KEPT), and have a stored increment (outputIncrements all or last_per_step). A fully elastic release (straight fibre) gives radius null, angle 0 and PRC_FE_SPRINGBACK_RELEASED_STRAIGHT; a closedForm.stressState that does not match the plane_stress / plane_strain parts is a warning (solid parts are not judged). Data lengths (fibre segment included) are mm. ' +
     'Computed by llull, not approved; review required. Next: compare with a test coupon, springback_compensation for the tool values, or refine the mesh.',
   annotations: { readOnly: true, idempotent: true },
   params: z.object({
@@ -120,7 +117,7 @@ export const feSpringbackReport = defineCommand({
     releaseStep: z
       .string()
       .describe(
-        'Id of the release step: a later load-control step (the rotation / punch drive is dropped, the case constraints hold alone; the contact pairs of the driven part must be inactive in it, see add_contact_pair activeSteps). Its last increment is the released state.',
+        'Id of the release step: a later load-control step (the rotation / punch drive is dropped, the case constraints and any pair left active hold the strip; the contact pairs of the driven part must be inactive in it, see add_contact_pair activeSteps). Its last increment is the released state.',
       ),
     fibre: z
       .object({
@@ -163,9 +160,7 @@ export const feSpringbackReport = defineCommand({
     const nonlinear = analysis.nonlinear;
     const { formStep, releaseStep, fibre } = params;
     const problem =
-      nonlinear === undefined
-        ? { message: `analysis '${analysis.id}' has no steps`, path: 'formStep' }
-        : inputProblem(analysis, nonlinear, params);
+      nonlinear === undefined ? { message: `analysis '${analysis.id}' has no steps`, path: 'formStep' } : inputProblem(nonlinear, params);
     if (nonlinear === undefined || problem !== null) return invalid(problem?.message ?? '', problem?.path ?? 'formStep');
     const [formAt, releaseAt] = [nonlinear.stepOrder.indexOf(formStep), nonlinear.stepOrder.indexOf(releaseStep)];
     const plane = normalOf(nonlinear, formStep, params.planeNormal);
@@ -219,6 +214,8 @@ export const feSpringbackReport = defineCommand({
         `the fibre selects ${nodes.nodes.length} mesh node(s), at least ${MIN_FIBRE_NODES} are needed: move the segment onto a line of nodes or raise the tolerance`,
         'fibre',
       );
+    const contact = toolContact(analysis, nonlinear, formStep, releaseStep, fibreParts(mesh, nodes));
+    if (contact.problem !== null) return invalid(contact.problem, 'releaseStep');
     const formed = fitDeformed(mesh, nodes, formSet, plane.normal);
     const released = fitDeformed(mesh, nodes, releaseSet, plane.normal);
     if (formed.fit === null || formed.fit === 'straight' || released.fit === null) {
@@ -245,7 +242,7 @@ export const feSpringbackReport = defineCommand({
       steps: { formStep, releaseStep },
       fibre: { nodes: nodes.nodes.length, ...fibre },
       plane,
-      contact: toolContact(analysis, formStep, releaseStep),
+      contact,
     });
     return report(doc, `${COMMAND}: ${built.summary}`, built.data);
   },

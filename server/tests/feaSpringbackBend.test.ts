@@ -2,9 +2,10 @@
  * PHY-16 PRC-b: FE springback of a 3-point air bend through the real CalculiX 2.21 (no mesher, hand-built C3D10 tets). Half model (symmetry plane x = 0) of a 2 mm strip of an
  * elastic-perfectly plastic metal on a rounded die, formed by a rounded punch driven by a displacement control (strip <-> punch and strip <-> die are contact pairs), then
  * released: the release step removes both pairs (`*MODEL CHANGE, TYPE=CONTACT PAIR, REMOVE` from the pairs' activeSteps) and, being a load step, drops the punch drive (the
- * deck restates the constraints, the punch returns to its fixed top). The strip is held only by the symmetry plane (ux), the slab faces (uz, plane strain) and one mid-plane
- * line over the die apex (uy: the 3-2-1 hold). fe_springback_report fits circles to the mid-surface fibre at the punch contact zone at the end of both steps. The closed form is
- * the pure-bending moment-curvature one of springback.ts: a 3-point bend is NOT pure bending (the moment falls linearly from the punch to the dies), see the logged table.
+ * deck restates the constraints, the punch returns to its fixed top). The strip is supported by the symmetry plane (ux), the slab faces (uz, plane strain), the die contact and a pinned mid-plane
+ * line over the die apex (uy): that pin acts during the stroke too, so the forming support is pin + die (over-constrained there); in the release it is the only uy hold (3-2-1). fe_springback_report fits circles to the mid-surface fibre at the punch contact zone at the end of both steps. The closed form is
+ * the pure-bending moment-curvature one of springback.ts; a 3-point bend is NOT pure bending. Measured at the 8 mm stroke only, cause of the gap not isolated, no mesh convergence
+ * (see TECHNICAL_SPEC 13.5.1). The tolerances asserted below are regression pins of this configuration, not VC-PRC-11 limits.
  * Material values are test inputs, not a material claim. Skipped without ccx.
  */
 
@@ -18,6 +19,10 @@ import type { FeMeshArtifact } from '@core/model/analysis';
 import type { Vec3 } from '@core/model/vectors';
 import { createEmptyDocument, type CadDocument } from '@core/model/types';
 import { analysisInputHash } from '@cae/hash/inputHash';
+import { writeInp } from '@cae/decks/inpWriter';
+import { caseOf } from '@cae/shared/access';
+import { trustedRecord } from '@cae/shared/trust';
+import { stepOfLoadCase } from '@cae/results/fields';
 import { meshSummary } from '@cae/results/summary';
 import type { FeaHost } from '@protocol/index';
 import { createFeArtifactStore, type FeArtifactStore } from '../src/fea/artifactStore';
@@ -41,7 +46,7 @@ const PUNCH_RADIUS = 31;
 const PUNCH_HALF_WIDTH = 14;
 const DIE_RADIUS = 6;
 const DIE_HALF_WIDTH = 4;
-/** Punch stroke (mm): 5 and 12 were run too (see the report in the task); the bend centre curvature is the same from 8 mm on. */
+/** Punch stroke (mm). Strokes 5 and 12 were run once by hand (see TECHNICAL_SPEC 13.5.1), they are not in the suite. */
 const STROKE = 8;
 /** Penalty slope (MPa/mm): 1e7 did not converge in CalculiX (code 201 after 18 increments); 3e6 and 1e6 converge with the same formed state. */
 const SLOPE = 1e6;
@@ -69,7 +74,7 @@ interface Solved {
 }
 
 /** Builds the case, the mesh and solves it with the real ccx. */
-async function solveBend(): Promise<Solved> {
+async function solveBend(keepPairs = false): Promise<Solved> {
   let current = createEmptyDocument();
   const step = (name: string, params: Record<string, unknown>): string[] => {
     const result = execute(current, name, params, ctx());
@@ -142,7 +147,7 @@ async function solveBend(): Promise<Solved> {
       behaviour: { kind: 'linear', slope: SLOPE },
       slave: { entityId: strip, facesNear: [[2, T / 2, 0.5]] },
       master: { entityId: punch, facesNear: [[2, T / 2, 0.5]] },
-      activeSteps: [formStep],
+      ...(keepPairs ? {} : { activeSteps: [formStep] }),
     })[1] ?? '',
     step('add_contact_pair', {
       analysisId,
@@ -150,7 +155,7 @@ async function solveBend(): Promise<Solved> {
       behaviour: { kind: 'linear', slope: SLOPE },
       slave: { entityId: strip, facesNear: [[HALF_SPAN, -T / 2, 0.5]] },
       master: { entityId: die, facesNear: [[HALF_SPAN, -T / 2, 0.5]] },
-      activeSteps: [formStep],
+      ...(keepPairs ? {} : { activeSteps: [formStep] }),
     })[1] ?? '',
   ];
 
@@ -259,8 +264,20 @@ const report = (solved: Solved, reach: number): ReportData => {
   return result.data as unknown as ReportData;
 };
 
+/** uy of the strip centre node (0, 0, 0) at the end of solver step `step` (1 form, 2 release), straight from the stored results. */
+function centreUy(solved: Solved, step: number): number {
+  const analysis = caseOf(solved.doc, solved.analysisId);
+  if (analysis === undefined) throw new Error('no case');
+  const trust = trustedRecord(solved.doc, analysis, store);
+  const node = trust.meshArtifact?.nodes.find((entry) => entry[1] === 0 && entry[2] === 0 && entry[3] === 0)?.[0];
+  const values = trust.resultsArtifact === null ? undefined : stepOfLoadCase(trust.resultsArtifact, step - 1)?.fields['DISP']?.values;
+  const uy = node === undefined ? undefined : values?.[String(node)]?.[1];
+  if (uy === undefined) throw new Error('no centre displacement');
+  return uy;
+}
+
 describe.skipIf(requireTools([['calculix', HAS_CCX]]))('FE springback of a 3-point air bend (real CalculiX, contact)', () => {
-  it('forms with a punch stroke, removes the tool contact, and the released radius at the bend follows the pure-bending closed form within 5 % at the hinge', async () => {
+  it('forms with a punch stroke, releases it by removing the tool contact, and pins the measured gap to the pure-bending closed form (regression pins, not VC limits)', async () => {
     const solved = await solveBend();
     const rows = [2, 3, 6, 12].map((reach) => ({ reach, data: report(solved, reach) }));
     for (const { reach, data } of rows) {
@@ -280,8 +297,27 @@ describe.skipIf(requireTools([['calculix', HAS_CCX]]))('FE springback of a 3-poi
     expect(hinge.released.radius).toBeGreaterThan(1.05 * hinge.formed.radius);
     expect(hinge.springbackDeg).toBeGreaterThan(0.5);
     expect(rows.every((row) => row.data.formed.residualRelative < 1e-3 && row.data.released.residualRelative < 1e-3)).toBe(true);
-    // measured (ccx 2.21): -3.7 % at the 3 mm hinge fibre, -8.2 % over 12 mm (moment gradient: the closed form is pure bending)
+    // measured (ccx 2.21, stroke 8 mm only): -3.7 % at the 3 mm fibre, -8.2 % over 12 mm; regression pins of this configuration, the cause is not isolated
     expect(Math.abs(hinge.closedForm.radiusDifference)).toBeLessThan(0.05);
     expect(Math.abs(wide.closedForm.radiusDifference)).toBeLessThan(0.12);
+  }, 900_000);
+
+  it('control run: the removed pairs are written as *MODEL CHANGE REMOVE, and keeping them changes nothing because the released strip is clear of the tools', async () => {
+    const [removed, kept] = [await solveBend(false), await solveBend(true)];
+    const deckOf = (solved: Solved): string => {
+      const analysis = caseOf(solved.doc, solved.analysisId);
+      const mesh = analysis === undefined ? null : trustedRecord(solved.doc, analysis, store).meshArtifact;
+      const written = mesh === null ? null : writeInp(solved.doc, solved.analysisId, mesh);
+      if (written === null || !('text' in written)) throw new Error('no deck');
+      return written.text;
+    };
+    expect(deckOf(removed).split('*STEP')[2]).toContain('*MODEL CHANGE, TYPE=CONTACT PAIR, REMOVE\nCPS_1, CPM_1\nCPS_2, CPM_2\n');
+    expect(deckOf(kept)).not.toContain('*MODEL CHANGE');
+    const [freed, held] = [centreUy(removed, 2), centreUy(kept, 2)];
+    console.warn(
+      `air bend centre uy after release: pairs removed ${freed.toFixed(4)} mm, pairs kept ${held.toFixed(4)} mm (formed ${centreUy(removed, 1).toFixed(4)} mm)`,
+    );
+    // observed: identical to the printed precision (the contact opens by itself once the punch drive is gone and the pin holds the strip): REMOVE guarantees the free state, it does not change it here
+    expect(Math.abs(freed - held)).toBeLessThan(1e-3);
   }, 900_000);
 });

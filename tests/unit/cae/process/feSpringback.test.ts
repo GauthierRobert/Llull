@@ -305,6 +305,37 @@ describe('fe_springback_report', () => {
     refusedWith(refused, punch.doc, 'PRC_FE_SPRINGBACK_INPUT_INVALID');
     expect(refused.summary).toContain('still active in releaseStep');
     expect(refused.summary).toContain('strip-punch');
+    const loaded = bentStrip({
+      formedRadius: 4,
+      releasedRadius: 6.8,
+      tools: { punchActiveInRelease: true, dieActiveInRelease: false, drive: 'load' },
+    });
+    refusedWith(ask(loaded, { planeNormal: [0, 0, 1] }), loaded.doc, 'PRC_FE_SPRINGBACK_INPUT_INVALID');
+    const unloaded = bentStrip({
+      formedRadius: 4,
+      releasedRadius: 6.8,
+      tools: { punchActiveInRelease: false, dieActiveInRelease: false, drive: 'load' },
+    });
+    expect(dataOf(ask(unloaded, { planeNormal: [0, 0, 1] })).items).toEqual([]);
+  });
+
+  it('judges a rotated strip by its other side: a die or mandrel kept in the release is a warning, a punch held by a constraint is refused', () => {
+    const rotated = bentStrip({
+      formedRadius: 4,
+      releasedRadius: 6.8,
+      tools: { punchActiveInRelease: false, dieActiveInRelease: true, drive: 'rotation' },
+    });
+    const warned = dataOf(ask(rotated));
+    expect(warned.items.map((item: Item) => item.code)).toEqual(['PRC_FE_SPRINGBACK_CONTACT_KEPT']);
+    expect((warned as unknown as { toolContact: { removed: unknown[] } }).toolContact.removed).toHaveLength(1);
+    const held = bentStrip({
+      formedRadius: 4,
+      releasedRadius: 6.8,
+      tools: { punchActiveInRelease: true, dieActiveInRelease: false, drive: 'constraint' },
+    });
+    const refused = ask(held, { planeNormal: [0, 0, 1] });
+    refusedWith(refused, held.doc, 'PRC_FE_SPRINGBACK_INPUT_INVALID');
+    expect(refused.summary).toContain('strip-punch');
   });
 
   it('is pure and deterministic', () => {

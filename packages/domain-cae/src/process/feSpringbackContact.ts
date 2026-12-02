@@ -1,6 +1,7 @@
 /** Tool-contact rule of fe_springback_report (PHY-16 §5.2): the release of a punch stroke removes the contact pairs of the driven tool. */
 
-import type { AnalysisCase } from '@core/model/analysis';
+import type { AnalysisCase, NonlinearSettings } from '@core/model/analysis';
+import { multiplierHistory } from '../nonlinear/history';
 import type { ContactPair } from '@core/model/contact';
 
 interface PairRef {
@@ -13,7 +14,7 @@ interface PairRef {
 export interface ToolContact {
   /** Pairs active in the form step and switched off (`*MODEL CHANGE, TYPE=CONTACT PAIR, REMOVE`) by the release step. */
   readonly removed: readonly PairRef[];
-  /** Pairs active in the form step and still active in the release step (the strip is then supported by them). */
+  /** Pairs active in the release step (kept from the form or added there): the released shape is supported by them. */
   readonly kept: readonly PairRef[];
   /** Message when a pair of a driven part is still active in the release step, else null. */
   readonly problem: string | null;
@@ -24,26 +25,32 @@ const ref = (pair: ContactPair): PairRef => ({ id: pair.id, name: pair.name, sla
 const activeIn = (pair: ContactPair, stepId: string): boolean => pair.activeSteps === undefined || pair.activeSteps.includes(stepId);
 
 /**
- * Contact of the form -> release transition: a driven part is the target of a displacement / rotation step up to the form step (the punch of a stroke,
- * the end face of a rotation); a pair of a driven part still active in the release step is a problem (the tool would still push on or hold the strip).
+ * Contact of the form -> release transition. A driven part is one the form pushes or holds: the target of a displacement / rotation step up to the form step, an entity with a
+ * non-zero displacement constraint, an entity carrying a load whose multiplier is non-zero at the end of the form step. The formed parts (the ones that own the fibre nodes) are not
+ * driven tools: a pair of theirs is judged only through its other side. A pair active in the release step (kept from the form or added there) with a driven part is a problem
+ * (the tool would still push on or hold the strip); every pair active in the release step is listed as kept.
  * @invariant a case without contact pairs gives empty lists and no problem
  */
-export function toolContact(analysis: AnalysisCase, formStep: string, releaseStep: string): ToolContact {
-  const nonlinear = analysis.nonlinear;
-  const pairs = (analysis.contact?.pairOrder ?? []).flatMap((id) => {
-    const pair = analysis.contact?.pairs[id];
-    return pair === undefined ? [] : [pair];
-  });
-  const upToForm = nonlinear === undefined ? [] : nonlinear.stepOrder.slice(0, nonlinear.stepOrder.indexOf(formStep) + 1);
-  const driven = new Set(
-    upToForm.flatMap((id) => {
-      const control = nonlinear?.steps[id]?.control;
-      return control?.kind === 'displacement' || control?.kind === 'rotation' ? [control.target.entityId] : [];
-    }),
-  );
-  const formed = pairs.filter((pair) => activeIn(pair, formStep));
-  const removed = formed.filter((pair) => !activeIn(pair, releaseStep)).map(ref);
-  const kept = formed.filter((pair) => activeIn(pair, releaseStep));
+export function toolContact(
+  analysis: AnalysisCase,
+  nonlinear: NonlinearSettings,
+  formStep: string,
+  releaseStep: string,
+  formedParts: ReadonlySet<string>,
+): ToolContact {
+  const pairs = Object.values(analysis.contact?.pairs ?? {});
+  const upToForm = nonlinear.stepOrder.slice(0, nonlinear.stepOrder.indexOf(formStep) + 1);
+  const driven = new Set<string>();
+  for (const { id, control } of Object.values(nonlinear.steps))
+    if (upToForm.includes(id) && (control.kind === 'displacement' || control.kind === 'rotation')) driven.add(control.target.entityId);
+  for (const constraint of Object.values(analysis.constraints))
+    if (Object.values(constraint.dofs ?? {}).some((value) => value !== 0)) driven.add(constraint.target.entityId);
+  const atForm = multiplierHistory(nonlinear).find((entry) => entry.stepId === formStep)?.end ?? {};
+  for (const load of Object.values(analysis.loads))
+    if (load.target !== undefined && (atForm[load.loadCase] ?? 0) !== 0) driven.add(load.target.entityId);
+  for (const part of formedParts) driven.delete(part);
+  const removed = pairs.filter((pair) => activeIn(pair, formStep) && !activeIn(pair, releaseStep)).map(ref);
+  const kept = pairs.filter((pair) => activeIn(pair, releaseStep));
   const stuck = kept.find((pair) => driven.has(pair.slave.entityId) || driven.has(pair.master.entityId));
   return {
     removed,
