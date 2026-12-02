@@ -105,9 +105,11 @@ function airBendComparison(
       severity: 'warning',
       message: `formed radius ${round(formed.radius)} mm is above the first-yield radius of the beam: nothing to release in the air-bend closed form`,
     });
-  const releasedRadius = solution.released.radius;
-  const releasedAngleDeg = solution.released.angleRad * RAD_TO_DEG;
-  const nearElastic = formed.radius / releasedRadius < NEAR_ELASTIC_CURVATURE_RATIO;
+  const closed = solution.released === 'straight' ? null : solution.released;
+  const releasedRadius = closed === null ? null : closed.radius;
+  const releasedAngleDeg = closed === null ? 0 : closed.angleRad * RAD_TO_DEG;
+  const closedCurvature = releasedRadius === null ? 0 : 1 / releasedRadius;
+  const nearElastic = releasedRadius === null || formed.radius / releasedRadius < NEAR_ELASTIC_CURVATURE_RATIO;
   return outcome(
     {
       ...base,
@@ -117,12 +119,12 @@ function airBendComparison(
       plasticMomentFraction: round(solution.peakMoment / (row.effectiveYield * thickness * thickness * 0.25)),
       loadedRadius: round(solution.loaded.radius),
       loadedAngleDeg: round(solution.loaded.angleRad * RAD_TO_DEG),
-      releasedRadius: round(releasedRadius),
+      releasedRadius: releasedRadius === null ? null : round(releasedRadius),
       releasedAngleDeg: round(releasedAngleDeg),
-      closedFormRatio: round(formed.radius / releasedRadius),
+      closedFormRatio: releasedRadius === null ? null : round(formed.radius / releasedRadius),
       springbackDeg: round(solution.loaded.angleRad * RAD_TO_DEG - releasedAngleDeg),
-      radiusDifference: released.radius === null ? null : round(released.radius / releasedRadius - 1),
-      curvatureDifference: round((released.radius === null ? 0 : 1 / released.radius) - 1 / releasedRadius),
+      radiusDifference: releasedRadius === null || released.radius === null ? null : round(released.radius / releasedRadius - 1),
+      curvatureDifference: round((released.radius === null ? 0 : 1 / released.radius) - closedCurvature),
       angleDifferenceDeg: round(released.angleDeg - releasedAngleDeg),
       note: 'moment-curvature law integrated along the fibre under the linear 3-point moment M(x) = M0 (1 - x/a) (small-rotation statics); peak curvature calibrated to the fitted formed radius of the fibre; moment per unit width in N, curvature in 1/mm (curvatureDifference = FE released - closed form)',
     },
@@ -131,7 +133,10 @@ function airBendComparison(
       ? {
           code: 'PRC_FE_SPRINGBACK_AIR_BEND_NEAR_ELASTIC',
           severity: 'warning',
-          message: `the closed-form released curvature is ${round((formed.radius / releasedRadius) * 100)} % of the loaded one (below ${NEAR_ELASTIC_CURVATURE_RATIO * 100} %): the fibre is nearly straight after release and radiusDifference is not meaningful, read curvatureDifference`,
+          message:
+            releasedRadius === null
+              ? 'the closed-form release is straight (no section of the fibre is plastic): released radius null, read curvatureDifference'
+              : `the closed-form released curvature is ${round((formed.radius / releasedRadius) * 100)} % of the loaded one (below ${NEAR_ELASTIC_CURVATURE_RATIO * 100} %): the fibre is nearly straight after release and radiusDifference is not meaningful, read curvatureDifference`,
         }
       : null,
   );

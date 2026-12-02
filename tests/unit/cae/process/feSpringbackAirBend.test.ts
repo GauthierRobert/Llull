@@ -84,4 +84,14 @@ describe('closedForm.airBend', () => {
     const outcome = airBendFromFits(AIR, strip.mesh, repeated, 1, material, { formed: arc, released: { ...arc, radius: 700 }, mm: 1 });
     expect(outcome.refusal?.code).toBe('PRC_FE_SPRINGBACK_AIR_BEND_INPUT_INVALID');
   });
+
+  it('a fibre outside the plastic zone has a straight closed-form release: released null, NEAR_ELASTIC, curvature difference still defined', () => {
+    const strip = bentStrip({ formedRadius: 600, releasedRadius: 900 });
+    const data = ask(strip, FORWARD, { ...MATERIAL, airBend: { ...AIR, fibreStartFromPunch_mm: 12 } });
+    expect(data.closedFormAirBend['regime']).toBe('plastic');
+    expect(data.closedFormAirBend['releasedRadius']).toBeNull();
+    expect(data.closedFormAirBend['radiusDifference']).toBeNull();
+    expect(data.closedFormAirBend['curvatureDifference']).toBeCloseTo(1 / 900, 9);
+    expect(data.items.map((item) => item.code)).toContain('PRC_FE_SPRINGBACK_AIR_BEND_NEAR_ELASTIC');
+  });
 });

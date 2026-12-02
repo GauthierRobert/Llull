@@ -24,9 +24,18 @@ const section = (patch: Partial<AirBendSection> = {}): AirBendSection => ({
   offsets: offsets(0, 6, 13),
   ...patch,
 });
-const solved = (result: ReturnType<typeof solveAirBend>): Extract<ReturnType<typeof solveAirBend>, { kind: 'solved' }> => {
+type Solved = Extract<ReturnType<typeof solveAirBend>, { kind: 'solved' }>;
+const solvedRaw = (result: ReturnType<typeof solveAirBend>): Solved => {
   if (result.kind !== 'solved') throw new Error(`expected solved, got ${result.kind}`);
   return result;
+};
+/** A solved result whose released fibre is an arc. */
+const solved = (
+  result: ReturnType<typeof solveAirBend>,
+): Omit<Solved, 'released'> & { released: Exclude<Solved['released'], 'straight'> } => {
+  const found = solvedRaw(result);
+  if (found.released === 'straight') throw new Error('released fibre is straight');
+  return { ...found, released: found.released };
 };
 
 describe('bendingMoment', () => {
@@ -103,7 +112,7 @@ describe('solveAirBend', () => {
     expect(solveAirBend(section(), -3).kind).toBe('fit_failed');
   });
 
-  it('hardening places the curvature the EPP beam cannot: a small tangent modulus recovers the local form on the suite fibre (R 17.9 mm over [0, 3])', () => {
+  it('hardening places the curvature the EPP beam cannot: a small tangent modulus recovers the local form on the hinge fibre (R 17.9 mm over [0, 3]: R_f within 0.5 %, springback curvature within 2 %), not on the wide one (next test)', () => {
     const { E: Ep, Y: Yp } = effectiveProperties(70000, 300, 0.33, 'plane_strain');
     const tangent = effectiveTangent(70000, 100, 0.33, 'plane_strain');
     const base = { E: Ep, Y: Yp, offsets: offsets(0, 3, 7) };
@@ -111,9 +120,28 @@ describe('solveAirBend', () => {
     expect(solveAirBend(section({ ...base, tangent: 0 }), radius).kind).toBe('unreachable');
     const air = solved(solveAirBend(section({ ...base, tangent }), radius));
     const local = formedRadius(radius, T, Ep, Yp, tangent);
-    expect(Math.abs(air.released.radius / local - 1)).toBeLessThan(0.02);
+    expect(Math.abs(air.released.radius / local - 1)).toBeLessThan(0.005);
+    // springback curvature 1/R - 1/R_f, air against local
+    expect((1 / radius - 1 / air.released.radius) / (1 / radius - 1 / local)).toBeCloseTo(1, 1);
     expect(air.peakMoment / (Yp * T * T * 0.25)).toBeGreaterThan(1);
     expect(1 / air.peakCurvature).toBeLessThan(radius);
+  });
+
+  it('the wide fibre [0, 12] (R 50.63 mm) keeps a moment-gradient gap against the local form that falls with the tangent modulus: air R_f below local by 5.6 / 5.0 / 3.2 / 1.4 % at E_t 50 / 100 / 500 / 2000 MPa', () => {
+    const { E: Ep, Y: Yp } = effectiveProperties(70000, 300, 0.33, 'plane_strain');
+    const gaps = [50, 100, 500, 2000].map((modulus) => {
+      const tangent = effectiveTangent(70000, modulus, 0.33, 'plane_strain');
+      const air = solved(solveAirBend(section({ E: Ep, Y: Yp, tangent, offsets: offsets(0, 12, 25) }), 50.63));
+      return air.released.radius / formedRadius(50.63, T, Ep, Yp, tangent) - 1;
+    });
+    [-0.056, -0.05, -0.032, -0.014].forEach((expected, i) => expect(gaps[i]).toBeCloseTo(expected, 2));
+    expect(gaps[1]).toBeLessThan(-0.02);
+    expect(gaps.every((gap, i) => i === 0 || gap > (gaps[i - 1] ?? 0))).toBe(true);
+  });
+
+  it('a fibre wholly outside the plastic zone ([12, 20], EPP, R 350 mm) releases exactly straight: radius null on the record', () => {
+    const result = solvedRaw(solveAirBend(section({ offsets: offsets(12, 20, 17) }), 350));
+    expect(result.released).toBe('straight');
   });
 
   it('with hardening the only limit is the punch-line radius T/2 of the curvature bracket', () => {
@@ -125,9 +153,10 @@ describe('solveAirBend', () => {
     }
   });
 
-  it('the elastic-perfectly plastic tightest radius varies by under 4 % over 4..61 fibre nodes (the circle fit weights the nodes; 80.9 .. 83.5 mm, was 78.0 .. 81.2 mm with a uniform first interval)', () => {
+  it('the elastic-perfectly plastic tightest radius varies by under 4 % over 4..61 fibre nodes (plane strain, the circle fit weights the nodes; 78.62 .. 81.18 mm, spread 3.3 %)', () => {
+    const { E: Ep, Y: Yp } = effectiveProperties(70000, 300, 0.33, 'plane_strain');
     const tightest = [4, 7, 13, 31, 61].map((count) => {
-      const result = solveAirBend(section({ offsets: offsets(0, 3, count) }), 1);
+      const result = solveAirBend(section({ E: Ep, Y: Yp, offsets: offsets(0, 3, count) }), 1);
       if (result.kind !== 'unreachable') throw new Error(result.kind);
       return result.tightestRadius;
     });

@@ -37,7 +37,7 @@ export type AirBendSolution =
       readonly peakCurvature: number;
       readonly peakMoment: number;
       readonly loaded: AirBendShape;
-      readonly released: AirBendShape;
+      readonly released: AirBendShape | 'straight';
     }
   | { readonly kind: 'elastic' }
   | { readonly kind: 'unreachable'; readonly tightestRadius: number }
@@ -116,13 +116,14 @@ function profileFor(section: AirBendSection, grid: Float64Array, peak: number): 
   const { thickness: T, E, Y, tangent, punchToSupport } = section;
   const peakMoment = bendingMoment(peak, T, E, Y, tangent);
   const stiffness = (E * (T * T * T)) / 12;
+  const yieldCurvature = (2 * Y) / (E * T);
   const loaded = new Float64Array(grid.length);
   const released = new Float64Array(grid.length);
   grid.forEach((at, index) => {
     const moment = peakMoment * (1 - at / punchToSupport);
     const k = curvatureForMoment(moment, peak, section);
     loaded[index] = k;
-    released[index] = Math.max(0, k - moment / stiffness);
+    released[index] = k <= yieldCurvature ? 0 : Math.max(0, k - moment / stiffness);
   });
   return { loaded, released, peakMoment };
 }
@@ -136,7 +137,8 @@ const fitShape = (points: readonly Vec3[]): AirBendShape | 'straight' | null => 
  * The air-bend closed form calibrated to a measured loaded fibre: the peak curvature at the punch line is the one whose loaded fibre (same node offsets) has the
  * circle-fit radius `loadedRadius` (the fitted formed radius of the FE run), then the released fibre is fitted the same way.
  * @invariant bisection over the peak curvature in (k_y, 2/T]; elastic when `loadedRadius` is above the radius at first yield; unreachable below the one at R = T/2
- * @failure a collinear (fully sprung back) closed-form release -> `fit_failed`; fewer than 3 offsets, non-increasing offsets, offsets outside [0, a], non-positive section values -> `fit_failed` (the command refuses these earlier)
+ * @invariant a closed-form release with no plastic section (every released curvature exactly 0) is `'straight'`
+ * @failure fewer than 3 offsets, non-increasing offsets, offsets outside [0, a], non-positive section values -> `fit_failed` (the command refuses these earlier)
  */
 export function solveAirBend(section: AirBendSection, loadedRadius: number): AirBendSolution {
   const { offsets, thickness: T, E, Y, punchToSupport } = section;
@@ -173,13 +175,7 @@ export function solveAirBend(section: AirBendSection, loadedRadius: number): Air
   const profile = profileFor(section, grid, peak);
   const loaded = fitShape(trace(rebased, grid, profile.loaded));
   const released = fitShape(trace(rebased, grid, profile.released));
-  if (
-    loaded === null ||
-    loaded === 'straight' ||
-    released === null ||
-    released === 'straight' ||
-    Math.abs(loaded.radius - loadedRadius) > RADIUS_MATCH * loadedRadius
-  )
+  if (loaded === null || loaded === 'straight' || released === null || Math.abs(loaded.radius - loadedRadius) > RADIUS_MATCH * loadedRadius)
     return { kind: 'fit_failed' };
   return { kind: 'solved', peakCurvature: peak, peakMoment: profile.peakMoment, loaded, released };
 }
