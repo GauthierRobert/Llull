@@ -69,3 +69,14 @@ describe('check_foundations reads equipment foundations', () => {
     expect(execute(pumpDoc(), 'check_foundations', {}).summary).toContain('check_foundations failed');
   });
 });
+
+describe('check_foundations with an unresolvable frame level', () => {
+  it('answers the equipment rows alone when the portal frame level cannot be resolved', () => {
+    const result = execute(foundedPumpDoc(), 'check_foundations', { levelId: 'no-such-level' });
+    expect(result.rejected).toBeUndefined();
+    expect(result.summary).toContain('no portal frame on the level');
+    const rows = (result.data as { rows: Row[] }).rows;
+    expect(rows.map((row) => row.check)).toEqual(['equipment soil bearing', 'equipment mass ratio']);
+    expect(execute(pumpDoc(), 'check_foundations', { levelId: 'no-such-level' }).summary).toContain('check_foundations failed');
+  });
+});
