@@ -152,3 +152,32 @@ describe('gratings, members and sleeve bodies', () => {
     expect(Object.keys(approved.entities).filter((key) => key.endsWith('/sleeve'))).toHaveLength(1);
   });
 });
+
+describe('the penetration spool on a pipe run (S3P-PIP-22)', () => {
+  it('an approved sleeve is a non-pressure part of its run at the crossing, in the takeoff, re-derived from the provision and absent from the PCF', async () => {
+    const { insulatedLineThroughSlab } = await import('./fixtures');
+    const { deriveRun } = await import('@aec/plant/piping/routeParts');
+    const { doc, runId } = insulatedLineThroughSlab(30);
+    const run = doc.plant?.piping?.runs[runId];
+    const plain = deriveRun(doc, run as NonNullable<typeof run>);
+    if (!plain.ok) throw new Error('run does not derive');
+    const requested = apply(doc, 'request_provision', { type: 'sleeve', clearanceMm: 25 });
+    expect(deriveRun(requested, run as NonNullable<typeof run>)).toMatchObject({ ok: true, parts: plain.parts });
+    const approved = apply(requested, 'set_provision_status', { provisionIds: getPenetrations(requested).order, status: 'approved' });
+    const derived = deriveRun(approved, run as NonNullable<typeof run>);
+    if (!derived.ok) throw new Error('run does not derive');
+    const sleeve = derived.parts.find((part) => part.kind === 'sleeve');
+    expect(sleeve).toMatchObject({ id: `${runId}/sleeve-1`, typeKey: 'penetrationSleeve', ports: [] });
+    expect(sleeve?.dims['innerSizeMm']).toBeCloseTo(224.3, 6);
+    expect(sleeve?.dims['length']).toBeCloseTo(200, 3);
+    expect(derived.parts.filter((part) => part.kind !== 'sleeve')).toEqual(plain.parts);
+    const takeoff = JSON.stringify(data(approved, 'piping_takeoff', {}));
+    expect(takeoff).toContain('penetrationSleeve');
+    expect(JSON.stringify(data(requested, 'piping_takeoff', {}))).not.toContain('penetrationSleeve');
+    const pcf = JSON.stringify(data(approved, 'export_pcf', { lineIds: [run?.lineId] }));
+    expect(pcf).toContain('penetration sleeve');
+    const removed = apply(approved, 'remove_provision', { provisionIds: getPenetrations(approved).order });
+    const after = deriveRun(removed, run as NonNullable<typeof run>);
+    expect(after.ok && after.parts.some((part) => part.kind === 'sleeve')).toBe(false);
+  });
+});

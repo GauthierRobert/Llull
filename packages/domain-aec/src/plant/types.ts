@@ -224,7 +224,7 @@ export interface RoutedPart {
   /** `${runId}/${kind}-${k}`, k counted per kind from 1 in route order. */
   readonly id: string;
   readonly runId: string;
-  readonly kind: 'pipe' | 'elbow' | 'tee' | 'olet' | 'stubIn' | 'reducer' | 'flange' | 'gasket' | 'boltSet' | 'valve' | 'inline' | 'cap';
+  readonly kind: 'pipe' | 'elbow' | 'tee' | 'olet' | 'stubIn' | 'reducer' | 'flange' | 'gasket' | 'boltSet' | 'valve' | 'inline' | 'cap' | 'sleeve';
   /** `<spec>/<component id>/<size>`, e.g. `CS150/E90-LR/4`. */
   readonly catalogueKey: string;
   /** Takeoff key: PSC component type plus bend radius, e.g. `elbow90LR`, `flangeWeldNeck`. */

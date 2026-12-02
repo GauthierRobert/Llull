@@ -108,6 +108,8 @@ function typeOf(part: RoutedPart): PcfComponentType | { readonly skip: string } 
       return 'VALVE';
     case 'cap':
       return 'CAP';
+    case 'sleeve':
+      return { skip: 'a penetration sleeve is not piping material: it encloses the pipe at a wall or deck, has no PCF component and is listed in piping_takeoff / the MTO only' };
     case 'stubIn':
       return { skip: 'a stub-in has no PCF component: the branch pipe is welded to the header' };
     case 'inline':

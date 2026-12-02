@@ -16,6 +16,7 @@ import { centrelineLength } from './fittings';
 import { defaultMinWeldSpacing } from './jointStack';
 import { epsilonFor, unitVector } from '../../systems/shared/linearRoute';
 import { getPiping, runPoints } from './model';
+import { provisionsOf } from '../../systems/penetrations/model';
 import { shiftedBranchRun } from './branchShift';
 import { legShifts } from './legShifts';
 import { derivedBranch, layoutBranches, teeSlot } from './routeBranch';
@@ -213,6 +214,37 @@ function assemble(c: RunCtx, pipe: PipeInfo, dnStart: number, dnEnd: number): Ru
   };
 }
 
+/**
+ * The penetration spool (S3P-PIP-22): every approved / built sleeve provision of `run` is a non-pressure part at its crossing station (`<run>/sleeve-<k>`, typeKey `penetrationSleeve`, no ports: it
+ * encloses the pipe, it is not in line), re-derived from the provision snapshot, so it follows the provision (and the BOM / takeoff / MTO read it like any part).
+ */
+function withSleeves(doc: CadDocument, run: PipeRun, derived: Derived): Derived {
+  if (isFailure(derived) || doc.systems?.penetrations === undefined) return derived;
+  const sleeves = provisionsOf(doc.systems.penetrations).filter(
+    (provision) => provision.type === 'sleeve' && provision.sourceId === run.id && (provision.status === 'approved' || provision.status === 'built'),
+  );
+  if (sleeves.length === 0) return derived;
+  const parts: RoutedPart[] = sleeves.map((provision, index) => ({
+    id: `${run.id}/sleeve-${index + 1}`,
+    runId: run.id,
+    kind: 'sleeve',
+    catalogueKey: `sleeve/${provision.id}`,
+    typeKey: 'penetrationSleeve',
+    dn: derived.dn.start,
+    ports: [],
+    centre: provision.point,
+    componentId: provision.id,
+    dims: {
+      innerSizeMm: provision.sizeMm[0],
+      ...(provision.shape === 'round' ? { outsideDiameter: provision.sizeMm[0] + 6 } : { innerHeightMm: provision.sizeMm[1], outsideWidth: provision.sizeMm[0] + 6, outsideHeight: provision.sizeMm[1] + 6 }),
+      wall: 3,
+      length: provision.sleeveLengthMm,
+    },
+    unverified: false,
+  }));
+  return { ...derived, parts: [...derived.parts, ...parts] };
+}
+
 function derive(doc: CadDocument, run: PipeRun, path: readonly string[]): Derived {
   const env = makeEnv(doc, run);
   if (isFailure(env)) return env;
@@ -242,5 +274,5 @@ function derive(doc: CadDocument, run: PipeRun, path: readonly string[]): Derive
   }
   const endFailed = addEndParts(ctx);
   if (endFailed !== undefined) return endFailed;
-  return assemble(ctx, pipe, dnStart, dnEnd);
+  return withSleeves(doc, run, assemble(ctx, pipe, dnStart, dnEnd));
 }
