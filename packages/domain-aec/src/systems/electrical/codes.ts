@@ -22,6 +22,8 @@ const REMEDIATION: Readonly<Record<string, string>> = {
   ELC_FRAME_UNSUPPORTED:
     'Pass frame "world", an axis-aligned frame (rotation a multiple of 90 degrees, map scale 1; not an alignment) or clear the active frame with set_active_coordinate_system; a ship label needs a ship frame.',
   ELC_UNITS_UNSUPPORTED: 'Electrical containment works in a mm document: set_units mm.',
+  ELC_MARKER_INVALID: 'Give atEnds true, an intervalMm > 0, or atTrayEntries true so at least one kind of marker is placed.',
+  ELC_CABLE_UNROUTED: 'Route the cables first: route_cables { cableIds | all }.',
   ELC_IMPORT_INVALID: 'Give rows (array of cable objects) or csv text with a header line: tag, odMm, bendFactor, segregation, from, to.',
 };
 

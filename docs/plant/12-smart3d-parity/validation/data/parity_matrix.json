@@ -1986,9 +1986,18 @@
         "C-R3"
       ],
       "grade": "A",
-      "llull": "absent",
-      "evidence": {},
-      "gap": "no cable markers",
+      "llull": "full",
+      "evidence": {
+        "commands": [
+          "marker_schedule",
+          "place_cable_markers",
+          "remove_cable_markers"
+        ],
+        "tests": [
+          "tests/unit/systems/electrical/markers.test.ts"
+        ]
+      },
+      "gap": null,
       "priority": "COULD",
       "closes": {
         "fr": [

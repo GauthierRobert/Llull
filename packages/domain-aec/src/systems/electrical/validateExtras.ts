@@ -1,0 +1,83 @@
+/** Load-time schema of the optional parts of `doc.systems.electrical`: cable marker specs and derived markers, instruments, imported reference data. Bounds are the command bounds (MAX_ELECTRICAL_RECORDS). */
+
+import { z } from '@core/commands/schema';
+import { orderErrors } from '../shared/orderErrors';
+import { MARKER_KINDS, MAX_ELECTRICAL_RECORDS } from './model';
+
+const finite = z.number().finite();
+const point = z.tuple([finite, finite, finite]);
+const record = <T extends z.ZodType>(value: T): z.ZodRecord<z.ZodString, T> => z.record(z.string(), value);
+const side = z.enum(['from', 'to']);
+
+const referenceRows = z.array(z.object({ tag: z.string().min(1), attributes: record(z.string()) })).max(MAX_ELECTRICAL_RECORDS);
+
+export const extraShape = {
+  markerSpecs: record(z.object({ atEnds: z.boolean(), intervalMm: finite.positive().optional(), atTrayEntries: z.boolean() })).optional(),
+  markers: record(
+    z.object({
+      id: z.string(),
+      cableId: z.string(),
+      kind: z.enum(MARKER_KINDS),
+      side: side.optional(),
+      ordinal: z.number().int().positive(),
+      point,
+      distanceMm: finite.nonnegative(),
+      runId: z.string().optional(),
+    }),
+  ).optional(),
+  markerOrder: z.array(z.string()).max(MAX_ELECTRICAL_RECORDS).optional(),
+  instruments: record(
+    z.object({
+      id: z.string(),
+      tag: z.string().min(1),
+      loop: z.string().optional(),
+      type: z.string().optional(),
+      signal: z.string().optional(),
+      equipmentId: z.string().optional(),
+      lineId: z.string().optional(),
+      cableId: z.string().optional(),
+      side: side.optional(),
+    }),
+  ).optional(),
+  instrumentOrder: z.array(z.string()).max(MAX_ELECTRICAL_RECORDS).optional(),
+  reference: z.object({ source: z.string(), cables: referenceRows, instruments: referenceRows }).optional(),
+};
+
+interface Extras {
+  readonly cables: Readonly<Record<string, unknown>>;
+  readonly markerSpecs?: Readonly<Record<string, unknown>> | undefined;
+  readonly markers?: Readonly<Record<string, { readonly id: string; readonly cableId: string }>> | undefined;
+  readonly markerOrder?: readonly string[] | undefined;
+  readonly instruments?:
+    | Readonly<
+        Record<
+          string,
+          { readonly id: string; readonly tag: string; readonly cableId?: string | undefined; readonly side?: string | undefined }
+        >
+      >
+    | undefined;
+  readonly instrumentOrder?: readonly string[] | undefined;
+}
+
+/** Reference errors of the optional parts: order lists, ids of cables, unique instrument tags, a side only with a cable. */
+export function extraErrors(slice: Extras, root: string): string[] {
+  const errors = [
+    ...orderErrors(root, 'marker', slice.markers ?? {}, slice.markerOrder ?? []),
+    ...orderErrors(root, 'instrument', slice.instruments ?? {}, slice.instrumentOrder ?? []),
+  ];
+  for (const id of Object.keys(slice.markerSpecs ?? {}))
+    if (!Object.hasOwn(slice.cables, id)) errors.push(`${root}.markerSpecs.${id}: no such cable`);
+  for (const marker of Object.values(slice.markers ?? {}))
+    if (!Object.hasOwn(slice.cables, marker.cableId))
+      errors.push(`${root}.markers.${marker.id}.cableId: cable ${marker.cableId} does not exist`);
+  const tags = new Set<string>();
+  for (const instrument of Object.values(slice.instruments ?? {})) {
+    if (tags.has(instrument.tag)) errors.push(`${root}.instruments.${instrument.id}.tag: ${instrument.tag} is used twice`);
+    tags.add(instrument.tag);
+    if (instrument.cableId !== undefined && !Object.hasOwn(slice.cables, instrument.cableId))
+      errors.push(`${root}.instruments.${instrument.id}.cableId: cable ${instrument.cableId} does not exist`);
+    if ((instrument.side === undefined) !== (instrument.cableId === undefined))
+      errors.push(`${root}.instruments.${instrument.id}.side: side and cableId go together`);
+  }
+  return errors;
+}
