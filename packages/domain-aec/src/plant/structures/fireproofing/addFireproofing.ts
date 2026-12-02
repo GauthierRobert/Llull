@@ -37,8 +37,14 @@ export const addFireproofing = defineCommand({
     memberIds: z.array(z.string()).max(10000).describe('Steel member element ids and / or vessel equipment ids to protect.').optional(),
     rule: z
       .object({
-        profileFamily: z.enum(PROFILE_FAMILIES).describe('Select members of this section family (IPE, HEA, HEB, UPN, C, SHS, RHS, CHS, L, FL, RD).').optional(),
-        memberType: z.enum([...MEMBER_ROLES] as [string, ...string[]]).describe('Select members of this role (column, beam, brace, ...).').optional(),
+        profileFamily: z
+          .enum(PROFILE_FAMILIES)
+          .describe('Select members of this section family (IPE, HEA, HEB, UPN, C, SHS, RHS, CHS, L, FL, RD).')
+          .optional(),
+        memberType: z
+          .enum([...MEMBER_ROLES] as [string, ...string[]])
+          .describe('Select members of this role (column, beam, brace, ...).')
+          .optional(),
       })
       .describe('Selection rule; every given key must match (family AND role).')
       .optional(),

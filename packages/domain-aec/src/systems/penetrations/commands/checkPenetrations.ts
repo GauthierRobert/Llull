@@ -22,7 +22,8 @@ export const checkPenetrations = defineCommand({
     'data.findings[] { code, severity, objectIds, message, fixCommand }, data.counts { total, byCode, bySeverity }, data.clean. The same findings appear in todo_list. Mm documents only.',
   params: z.object({}),
   run: (doc, _params, ctx): CommandResult => {
-    if (doc.units !== 'mm') return refusePenetrations(doc, 'check_penetrations', 'PEN_UNITS_UNSUPPORTED', `the document unit is ${doc.units}`);
+    if (doc.units !== 'mm')
+      return refusePenetrations(doc, 'check_penetrations', 'PEN_UNITS_UNSUPPORTED', `the document unit is ${doc.units}`);
     const provisions = provisionsOf(getPenetrations(doc));
     const findings = findingsOf(findCrossings(doc, ctx?.spatialIndex), provisions);
     const bySeverity: Record<string, number> = {};

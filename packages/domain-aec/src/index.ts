@@ -63,6 +63,7 @@ export { servicePortsPlugin } from './systems/ports/plugin';
 export { hvacPlugin } from './systems/hvac/plugin';
 export { supportsPlugin } from './systems/supports/plugin';
 export { spacesPlugin } from './systems/spaces/plugin';
+export { steelConnectionsPlugin } from './industrial/connections/assembly/plugin';
 export { penetrationsPlugin } from './systems/penetrations/plugin';
 export { fireproofingPlugin } from './plant/structures/fireproofing/plugin';
 export { coordinatesPlugin } from './systems/coordinates/plugin';

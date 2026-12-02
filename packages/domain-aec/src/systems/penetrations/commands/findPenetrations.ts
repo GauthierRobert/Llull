@@ -30,7 +30,8 @@ export const findPenetrations = defineCommand({
     statuses: z.array(z.enum(STATUSES)).describe('Only crossings in these states.').optional(),
   }),
   run: (doc, params, ctx): CommandResult => {
-    if (doc.units !== 'mm') return refusePenetrations(doc, 'find_penetrations', 'PEN_UNITS_UNSUPPORTED', `the document unit is ${doc.units}`);
+    if (doc.units !== 'mm')
+      return refusePenetrations(doc, 'find_penetrations', 'PEN_UNITS_UNSUPPORTED', `the document unit is ${doc.units}`);
     const found = findCrossings(doc, ctx?.spatialIndex);
     const wanted = found.crossings.filter(
       (crossing: Crossing) =>
@@ -55,7 +56,9 @@ export const findPenetrations = defineCommand({
       doc,
       wanted.length === 0
         ? 'Penetrations: no service crosses a host.'
-        : `Penetrations: ${wanted.length} crossing(s), ${unopened} unopened (SVC_UNOPENED_CROSSING)${unopened > 0 ? ' - request_provision' : ''}; ${Object.entries(counts.byStatus)
+        : `Penetrations: ${wanted.length} crossing(s), ${unopened} unopened (SVC_UNOPENED_CROSSING)${unopened > 0 ? ' - request_provision' : ''}; ${Object.entries(
+            counts.byStatus,
+          )
             .map(([status, n]) => `${n} ${status}`)
             .join(', ')}.`,
       {

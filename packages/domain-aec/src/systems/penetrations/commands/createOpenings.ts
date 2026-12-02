@@ -34,12 +34,17 @@ export const createOpeningsFromProvisions = defineCommand({
     const unknown = (params.provisionIds ?? []).filter((id) => own(slice.provisions, id) === undefined);
     if (unknown.length > 0) return fail('PEN_PROVISION_UNKNOWN', `no provision ${unknown.join(', ')}`, unknown, ['provisionIds']);
     const cuttable = (provision: Provision): boolean =>
-      provision.realized === undefined && (provision.status === 'approved' || (params.includeRequested === true && provision.status === 'requested'));
-    const chosen = provisionsOf(slice).filter((provision) => (params.provisionIds === undefined || params.provisionIds.includes(provision.id)) && cuttable(provision));
+      provision.realized === undefined &&
+      (provision.status === 'approved' || (params.includeRequested === true && provision.status === 'requested'));
+    const chosen = provisionsOf(slice).filter(
+      (provision) => (params.provisionIds === undefined || params.provisionIds.includes(provision.id)) && cuttable(provision),
+    );
     if (chosen.length === 0) return fail('PEN_NOT_APPROVED', 'no approved, unrealized provision to cut', params.provisionIds ?? []);
     const found = findCrossings(doc, ctx?.spatialIndex);
     const matched = matchProvisions(found.crossings, chosen);
-    const crossingOf = new Map([...matched].map(([key, provision]) => [provision.id, found.crossings.find((crossing) => crossing.key === key)]));
+    const crossingOf = new Map(
+      [...matched].map(([key, provision]) => [provision.id, found.crossings.find((crossing) => crossing.key === key)]),
+    );
     let current: CadDocument = doc;
     const realized = new Map<string, NonNullable<Provision['realized']>>();
     const refused: string[] = [];
@@ -53,7 +58,17 @@ export const createOpeningsFromProvisions = defineCommand({
         realized.set(provision.id, { kind: 'record', hostId: provision.hostId });
         continue;
       }
-      const outline = planFootprint(crossing.entry, crossing.exit, crossing.u, crossing.v, provision.shape, provision.sizeMm[0] / 2, provision.sizeMm[1] / 2, 0, true);
+      const outline = planFootprint(
+        crossing.entry,
+        crossing.exit,
+        crossing.u,
+        crossing.v,
+        provision.shape,
+        provision.sizeMm[0] / 2,
+        provision.sizeMm[1] / 2,
+        0,
+        true,
+      );
       const result = execute(current, 'add_slab_opening', { slabId: provision.hostId, boundary: outline }, ctx);
       const index = (result.data as { openingIndex?: number } | undefined)?.openingIndex;
       if (result.rejected === true || index === undefined) {
@@ -63,7 +78,12 @@ export const createOpeningsFromProvisions = defineCommand({
       current = result.document;
       realized.set(provision.id, { kind: 'slab_opening', hostId: provision.hostId, openingIndex: index });
     }
-    if (realized.size === 0) return fail('PEN_OPENING_REFUSED', refused.join('; '), chosen.map((provision) => provision.id));
+    if (realized.size === 0)
+      return fail(
+        'PEN_OPENING_REFUSED',
+        refused.join('; '),
+        chosen.map((provision) => provision.id),
+      );
     const base = getPenetrations(current);
     const provisions = { ...base.provisions };
     for (const [id, realization] of realized) {

@@ -6,6 +6,7 @@ import type { BuildingModel, WallElement } from '@aec/building/types';
 import { getBuilding, orderedElements } from '../../building/model';
 import { elementBoxes, boxExtent, type OrientedBox } from '../../industrial/clash/clashBoxes';
 import { findGratingType } from '../../plant/structures/grating/gratingTypes';
+import { maxOf, minOf } from '@lib/arrayExtrema';
 import type { HostKind } from './model';
 
 /** A rectangle cut in a wall (door / window): along the wall from its start, and elevation range. */
@@ -21,7 +22,12 @@ export interface Host {
   /** Oriented box (walls, members). */
   readonly box?: OrientedBox;
   /** Plate (slabs, gratings): plan polygon between two elevations. */
-  readonly plate?: { readonly polygon: readonly Vec2[]; readonly zBottom: number; readonly zTop: number; readonly openings: readonly (readonly Vec2[])[] };
+  readonly plate?: {
+    readonly polygon: readonly Vec2[];
+    readonly zBottom: number;
+    readonly zTop: number;
+    readonly openings: readonly (readonly Vec2[])[];
+  };
   readonly wall?: { readonly wall: WallElement; readonly holes: readonly WallHole[] };
   readonly extent: { readonly min: Vec3; readonly max: Vec3 };
 }
@@ -58,7 +64,15 @@ function wallHost(building: BuildingModel, wall: WallElement): Host | null {
   return { id: wall.id, kind: 'wall', mark: wall.mark, box, wall: { wall, holes }, extent: boxExtent(box) };
 }
 
-function plateHost(id: string, kind: 'slab' | 'grating', mark: string, polygon: readonly Vec2[], zBottom: number, zTop: number, openings: readonly (readonly Vec2[])[]): Host {
+function plateHost(
+  id: string,
+  kind: 'slab' | 'grating',
+  mark: string,
+  polygon: readonly Vec2[],
+  zBottom: number,
+  zTop: number,
+  openings: readonly (readonly Vec2[])[],
+): Host {
   const xs = polygon.map((point) => point[0]);
   const ys = polygon.map((point) => point[1]);
   return {
@@ -66,7 +80,7 @@ function plateHost(id: string, kind: 'slab' | 'grating', mark: string, polygon: 
     kind,
     mark,
     plate: { polygon, zBottom, zTop, openings },
-    extent: { min: [Math.min(...xs), Math.min(...ys), zBottom], max: [Math.max(...xs), Math.max(...ys), zTop] },
+    extent: { min: [minOf(xs), minOf(ys), zBottom], max: [maxOf(xs), maxOf(ys), zTop] },
   };
 }
 

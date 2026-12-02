@@ -9,11 +9,6 @@
       "add_compressor",
       "add_equipment_foundation"
     ],
-    "docs/plant/12-smart3d-parity/validation/plans/sc-s3p-05-structure-fireproofing-penetrations.json": [
-      "add_fireproofing",
-      "find_penetrations",
-      "fireproofing_takeoff"
-    ],
     "docs/plant/12-smart3d-parity/validation/plans/sc-s3p-09-volume-drawings.json": [
       "add_key_plan",
       "create_volume_drawings",
@@ -86,8 +81,6 @@
       "set_design_basis"
     ],
     "docs/systems/03-services-coordination/validation/plans/sc-svc-01-office-trapeze-firestop.json": [
-      "check_penetrations",
-      "find_penetrations",
       "seismic_bracing",
       "set_design_basis"
     ],

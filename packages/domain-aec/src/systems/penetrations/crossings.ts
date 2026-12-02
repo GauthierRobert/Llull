@@ -113,7 +113,17 @@ function addHit(clusters: Cluster[], hit: Hit): void {
 /** Whether the host already holds an opening around the (insulated) service. */
 function alreadyOpen(host: Host, crossing: Pick<Crossing, 'entry' | 'exit' | 'u' | 'v' | 'shape' | 'outerHalf' | 'point'>): boolean {
   if (host.plate !== undefined) {
-    const outline = planFootprint(crossing.entry, crossing.exit, crossing.u, crossing.v, crossing.shape, crossing.outerHalf[0], crossing.outerHalf[1], 0, false);
+    const outline = planFootprint(
+      crossing.entry,
+      crossing.exit,
+      crossing.u,
+      crossing.v,
+      crossing.shape,
+      crossing.outerHalf[0],
+      crossing.outerHalf[1],
+      0,
+      false,
+    );
     return host.plate.openings.some((opening) => outline.every((point) => pointInPolygon(point, opening)));
   }
   if (host.wall !== undefined) {
@@ -127,8 +137,8 @@ function alreadyOpen(host: Host, crossing: Pick<Crossing, 'entry' | 'exit' | 'u'
       (hole) =>
         along - reach >= hole.along[0] &&
         along + reach <= hole.along[1] &&
-        Math.min(...zs) - reach >= hole.z[0] &&
-        Math.max(...zs) + reach <= hole.z[1],
+        Math.min(zs[0] as number, zs[1] as number) - reach >= hole.z[0] &&
+        Math.max(zs[0] as number, zs[1] as number) + reach <= hole.z[1],
     );
   }
   return false;
@@ -138,7 +148,8 @@ function crossingOf(cluster: Cluster, host: Host, ordinal: number): Omit<Crossin
   const { first } = cluster;
   const { segment } = first;
   const bare = cluster.bare ?? maxPair(null, first);
-  const outer: [number, number] = cluster.outer === null ? bare : [Math.max(cluster.outer[0], bare[0]), Math.max(cluster.outer[1], bare[1])];
+  const outer: [number, number] =
+    cluster.outer === null ? bare : [Math.max(cluster.outer[0], bare[0]), Math.max(cluster.outer[1], bare[1])];
   const delta = sub3(segment.b, segment.a);
   const axis = scale3(delta, 1 / (hypot3(delta) || 1));
   return {
@@ -164,7 +175,10 @@ function crossingOf(cluster: Cluster, host: Host, ordinal: number): Omit<Crossin
 }
 
 /** Greedy nearest matching of provisions to crossings of the same service and host; a provision is matched at most once. */
-export function matchProvisions(crossings: readonly Pick<Crossing, 'key' | 'sourceId' | 'hostId' | 'point'>[], provisions: readonly Provision[]): Map<string, Provision> {
+export function matchProvisions(
+  crossings: readonly Pick<Crossing, 'key' | 'sourceId' | 'hostId' | 'point'>[],
+  provisions: readonly Provision[],
+): Map<string, Provision> {
   const pairs = crossings.flatMap((crossing) =>
     provisions
       .filter((provision) => provision.sourceId === crossing.sourceId && provision.hostId === crossing.hostId)
@@ -206,7 +220,9 @@ export function findCrossings(doc: CadDocument, spatialIndex?: SpatialIndexPort 
       addHit(entry.list, hit);
     }
   }
-  const base = [...clusters.values()].flatMap(({ host, list }) => list.map((cluster, ordinal) => ({ host, ...crossingOf(cluster, host, ordinal) })));
+  const base = [...clusters.values()].flatMap(({ host, list }) =>
+    list.map((cluster, ordinal) => ({ host, ...crossingOf(cluster, host, ordinal) })),
+  );
   const matched = matchProvisions(base, provisions);
   const crossings = base.map(({ host, ...crossing }): Crossing => {
     const provision = matched.get(crossing.key);

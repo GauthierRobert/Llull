@@ -665,6 +665,71 @@
       "file": "domain-aec/src/systems/coordinates/validate.ts",
       "match": "row.fromFrame > (rows[index - 1]?.fromFrame ?? 0)",
       "reason": "ship spacing order check on load: the previous row always exists for index > 0; the fallback only satisfies the index type"
+    },
+    {
+      "file": "domain-aec/src/industrial/connections/assembly/addAssemblyConnections.ts",
+      "match": "const tolerance = params.toleranceMm ?? 25;",
+      "reason": "add_assembly_connections: omitted toleranceMm = the 25 mm autoconnect tolerance stated in the param description, not an engineering result input"
+    },
+    {
+      "file": "domain-aec/src/industrial/connections/assembly/connectMembers.ts",
+      "match": "const [gapMm, tolerance] = [params.gapMm ?? 0, params.toleranceMm ?? 50];",
+      "reason": "connect_members: omitted gapMm = 0 (flush) and toleranceMm = the 50 mm autoconnect tolerance, both stated in the param descriptions"
+    },
+    {
+      "file": "domain-aec/src/industrial/connections/assembly/rows.ts",
+      "match": "...(connection.frameType === undefined ? {} : { frameType: connection.frameType, gapMm: connection.gapMm ?? 0 }),",
+      "reason": "steel connection listing / totals: a frame connection has no detail, 0 adds nothing to a sum or to the shown gap; never used in a check"
+    },
+    {
+      "file": "domain-aec/src/industrial/connections/assembly/rows.ts",
+      "match": "bolts: connections.reduce((sum, connection) => sum + (connection.detail?.boltCount ?? 0), 0),",
+      "reason": "steel connection listing / totals: a frame connection has no detail, 0 adds nothing to a sum or to the shown gap; never used in a check"
+    },
+    {
+      "file": "domain-aec/src/industrial/connections/assembly/rows.ts",
+      "match": "connections.reduce((sum, connection) => sum + (connection.detail?.weldLengthMm ?? 0), 0),",
+      "reason": "steel connection listing / totals: a frame connection has no detail, 0 adds nothing to a sum or to the shown gap; never used in a check"
+    },
+    {
+      "file": "domain-aec/src/industrial/connections/assembly/rows.ts",
+      "match": "connections.reduce((sum, connection) => sum + (connection.detail?.massKg ?? 0), 0),",
+      "reason": "steel connection listing / totals: a frame connection has no detail, 0 adds nothing to a sum or to the shown gap; never used in a check"
+    },
+    {
+      "file": "domain-aec/src/industrial/connections/assembly/rows.ts",
+      "match": "connections.reduce((sum, connection) => sum + (connection.detail?.copeRemovedKg ?? 0), 0),",
+      "reason": "steel connection listing / totals: a frame connection has no detail, 0 adds nothing to a sum or to the shown gap; never used in a check"
+    },
+    {
+      "file": "domain-aec/src/industrial/connections/assembly/splitMember.ts",
+      "match": "const raw = [...(params.at ?? []), ...(params.atNodes === true ? nodeDistances(geos, geo, params.toleranceMm ?? 25) : [])];",
+      "reason": "split_member: omitted at = no distance cut, omitted toleranceMm = the 25 mm node tolerance stated in the param description"
+    },
+    {
+      "file": "domain-aec/src/plant/structures/fireproofing/addFireproofing.ts",
+      "match": "zoneTopMm: z.number().finite().describe('Highest protected elevation, world z in mm (grade = 0); absent = the whole host.').optional(),",
+      "reason": "schema of the optional zoneTopMm (absent = the whole host): a type, not a default"
+    },
+    {
+      "file": "domain-aec/src/plant/structures/fireproofing/measure.ts",
+      "match": "const base = level?.elevation ?? 0;",
+      "reason": "fireproofing of a vessel skirt: a level that cannot be read puts the zone check at grade 0; the host is still measured by its own heights"
+    },
+    {
+      "file": "domain-aec/src/systems/penetrations/commands/requestProvision.ts",
+      "match": "const clearanceMm = params.clearanceMm ?? 25;",
+      "reason": "request_provision: omitted clearanceMm = the 25 mm annulus stated in the param description; the size is reported in data"
+    },
+    {
+      "file": "domain-aec/src/systems/penetrations/crossings.ts",
+      "match": "const axis = scale3(delta, 1 / (hypot3(delta) || 1));",
+      "reason": "crossing axis of a zero-length segment: guarded division, such a segment never reaches a crossing (through-length is checked first)"
+    },
+    {
+      "file": "domain-aec/src/systems/penetrations/findings.ts",
+      "match": "if (provision.requiredRatingMin !== undefined && (provision.firestop?.ratingMin ?? 0) < provision.requiredRatingMin)",
+      "reason": "check_penetrations: a provision without firestop has rating 0 min, compared with its required rating"
     }
   ]
 }

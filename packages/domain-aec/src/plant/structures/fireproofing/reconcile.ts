@@ -21,5 +21,9 @@ export function reconcileFireproofing(
     records: Object.fromEntries(Object.entries(slice.records).filter(([id]) => !gone.has(id))),
     order: slice.order.filter((id) => !gone.has(id)),
   });
-  return { document, notes: [`Dropped ${orphans.length} fireproofing record(s) of deleted hosts (${orphans.join(', ')}).`], affected: orphans };
+  return {
+    document,
+    notes: [`Dropped ${orphans.length} fireproofing record(s) of deleted hosts (${orphans.join(', ')}).`],
+    affected: orphans,
+  };
 }

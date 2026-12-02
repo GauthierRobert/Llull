@@ -20,7 +20,13 @@ export const assignFirestop = defineCommand({
     provisionIds: z.array(z.string()).min(1).max(10000).describe('Provision ids.'),
     product: z.string().min(1).max(100).describe('Firestop product / system name, e.g. "Intumescent collar FS-120".'),
     ratingMin: z.number().finite().positive().max(1000).describe('Fire resistance of the seal, minutes.'),
-    requiredRatingMin: z.number().finite().positive().max(1000).describe('Fire resistance the host demands, minutes (stored on the provisions).').optional(),
+    requiredRatingMin: z
+      .number()
+      .finite()
+      .positive()
+      .max(1000)
+      .describe('Fire resistance the host demands, minutes (stored on the provisions).')
+      .optional(),
   }),
   run: (doc, params): CommandResult => {
     const fail = (code: string, message: string, ids: readonly string[] = []): CommandResult =>

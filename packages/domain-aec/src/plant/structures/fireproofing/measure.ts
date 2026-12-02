@@ -42,13 +42,12 @@ const HOLLOW: ReadonlySet<SteelProfile['shape']> = new Set(['SHS', 'RHS', 'CHS']
 /** Cross-section and outer perimeter of the protection of one section, mm2 / mm. */
 export function sectionProtection(profile: SteelProfile, type: FireproofingType, t: number): { area: number; outer: number } {
   const [h, b] = [profile.h, profile.b];
-  const boxArea = (h + 2 * t) * (b + 2 * t) - (HOLLOW.has(profile.shape) ? (profile.shape === 'CHS' ? (Math.PI * h * h) / 4 : h * b) : profile.area);
+  const boxArea =
+    (h + 2 * t) * (b + 2 * t) - (HOLLOW.has(profile.shape) ? (profile.shape === 'CHS' ? (Math.PI * h * h) / 4 : h * b) : profile.area);
   const boxOuter = 2 * (h + 2 * t + b + 2 * t);
   if (type === 'box') return { area: boxArea, outer: boxOuter };
   const contourArea = profile.perimeter * t + Math.PI * t * t;
-  return contourArea < boxArea
-    ? { area: contourArea, outer: profile.perimeter + 2 * Math.PI * t }
-    : { area: boxArea, outer: boxOuter };
+  return contourArea < boxArea ? { area: contourArea, outer: profile.perimeter + 2 * Math.PI * t } : { area: boxArea, outer: boxOuter };
 }
 
 /** Fraction of an axis from z `a` to `b` that lies at or below `top` (1 without a zone). */
@@ -111,7 +110,13 @@ function supportMeasure(doc: CadDocument, equipment: EquipmentElement, record: F
     const { outer } = skirtRadii(geometry, support.thickness);
     const fraction = zoneFraction(base, base + support.height, record.zoneTopMm);
     const area = Math.PI * ((outer + t) * (outer + t) - outer * outer);
-    return finish(record, { hostKind: 'skirt', mark: equipment.mark, lengthMm: support.height }, support.height * fraction, area, 2 * Math.PI * (outer + t));
+    return finish(
+      record,
+      { hostKind: 'skirt', mark: equipment.mark, lengthMm: support.height },
+      support.height * fraction,
+      area,
+      2 * Math.PI * (outer + t),
+    );
   }
   if (support.type === 'legs') {
     const w = support.legWidth;

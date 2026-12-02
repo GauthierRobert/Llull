@@ -12,7 +12,8 @@ import { getFireproofing, withFireproofing } from './model';
 export const removeFireproofing = defineCommand({
   name: 'remove_fireproofing',
   annotations: { destructive: true },
-  description: 'Remove fireproofing records (add_fireproofing), by record id (ids) and / or by protected host id (hostIds). Nothing is removed unless every id names a record or a protected host.',
+  description:
+    'Remove fireproofing records (add_fireproofing), by record id (ids) and / or by protected host id (hostIds). Nothing is removed unless every id names a record or a protected host.',
   params: z.object({
     ids: z.array(z.string()).describe('Fireproofing record ids.').optional(),
     hostIds: z.array(z.string()).describe('Member / vessel ids whose protection is removed.').optional(),
@@ -23,13 +24,21 @@ export const removeFireproofing = defineCommand({
     const wanted = [...(params.ids ?? []), ...(params.hostIds ?? [])];
     const doomed = new Set(
       records.flatMap((record) =>
-        record !== undefined && ((params.ids ?? []).includes(record.id) || (params.hostIds ?? []).includes(record.hostId)) ? [record.id] : [],
+        record !== undefined && ((params.ids ?? []).includes(record.id) || (params.hostIds ?? []).includes(record.hostId))
+          ? [record.id]
+          : [],
       ),
     );
     const known = new Set(records.flatMap((record) => (record === undefined ? [] : [record.id, record.hostId])));
     const unknown = wanted.filter((id) => !known.has(id));
     if (wanted.length === 0 || unknown.length > 0)
-      return refuseFireproofing(doc, 'remove_fireproofing', 'FPR_RECORD_UNKNOWN', wanted.length === 0 ? 'give ids or hostIds' : `no fireproofing record / host ${unknown.join(', ')}`, unknown);
+      return refuseFireproofing(
+        doc,
+        'remove_fireproofing',
+        'FPR_RECORD_UNKNOWN',
+        wanted.length === 0 ? 'give ids or hostIds' : `no fireproofing record / host ${unknown.join(', ')}`,
+        unknown,
+      );
     const next = withFireproofing(doc, {
       ...slice,
       records: Object.fromEntries(Object.entries(slice.records).filter(([id]) => !doomed.has(id))),

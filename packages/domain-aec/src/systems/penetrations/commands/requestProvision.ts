@@ -45,8 +45,20 @@ export const requestProvision = defineCommand({
       .optional(),
     host: z.string().describe('Only crossings with this host element id.').optional(),
     type: z.enum(PROVISION_TYPES).describe('"opening" (default) or "sleeve".').optional(),
-    clearanceMm: z.number().finite().min(0).max(500).describe('Annulus per side between the service (with insulation) and the void, mm. Default 25.').optional(),
-    requiredRatingMin: z.number().finite().positive().max(1000).describe('Fire resistance the host demands of the seal, minutes.').optional(),
+    clearanceMm: z
+      .number()
+      .finite()
+      .min(0)
+      .max(500)
+      .describe('Annulus per side between the service (with insulation) and the void, mm. Default 25.')
+      .optional(),
+    requiredRatingMin: z
+      .number()
+      .finite()
+      .positive()
+      .max(1000)
+      .describe('Fire resistance the host demands of the seal, minutes.')
+      .optional(),
     note: z.string().max(500).describe('Remark stored on the provisions.').optional(),
   }),
   run: (doc, params, ctx): CommandResult => {
@@ -56,7 +68,8 @@ export const requestProvision = defineCommand({
     const ids = [params.crossing?.runId, params.crossing?.ductId, params.crossing?.trayId].filter((id): id is string => id !== undefined);
     if (ids.length > 1) return fail('PEN_SOURCE_UNKNOWN', 'give exactly one of crossing.runId, ductId, trayId', ids, ['crossing']);
     const sourceId = ids[0];
-    if (sourceId !== undefined && !knownSource(doc, sourceId)) return fail('PEN_SOURCE_UNKNOWN', `no service run ${sourceId}`, [sourceId], ['crossing']);
+    if (sourceId !== undefined && !knownSource(doc, sourceId))
+      return fail('PEN_SOURCE_UNKNOWN', `no service run ${sourceId}`, [sourceId], ['crossing']);
     if (params.host !== undefined && own(getBuilding(doc).elements, params.host) === undefined)
       return fail('PEN_HOST_UNKNOWN', `no host element ${params.host}`, [params.host], ['host']);
     const found = findCrossings(doc, ctx?.spatialIndex);
@@ -67,7 +80,8 @@ export const requestProvision = defineCommand({
         (params.host === undefined || crossing.hostId === params.host) &&
         (params.crossing?.ordinal === undefined || crossing.ordinal === params.crossing.ordinal),
     );
-    if (wanted.length === 0) return fail('PEN_NO_CROSSING', 'no unopened crossing matches', [...ids, ...(params.host === undefined ? [] : [params.host])]);
+    if (wanted.length === 0)
+      return fail('PEN_NO_CROSSING', 'no unopened crossing matches', [...ids, ...(params.host === undefined ? [] : [params.host])]);
     const slice = getPenetrations(doc);
     const clearanceMm = params.clearanceMm ?? 25;
     const type = params.type ?? 'opening';

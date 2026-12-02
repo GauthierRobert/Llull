@@ -41,9 +41,7 @@ export function provisionRow(provision: Provision): Record<string, unknown> {
     crossingKey: provision.crossingKey,
     clearanceMm: provision.clearanceMm,
     shape: provision.shape,
-    ...(round2
-      ? { innerDiameterMm: provision.sizeMm[0] }
-      : { innerWidthMm: provision.sizeMm[0], innerHeightMm: provision.sizeMm[1] }),
+    ...(round2 ? { innerDiameterMm: provision.sizeMm[0] } : { innerWidthMm: provision.sizeMm[0], innerHeightMm: provision.sizeMm[1] }),
     sizeMm: [...provision.sizeMm],
     sleeveLengthMm: provision.sleeveLengthMm,
     point: vec(provision.point),

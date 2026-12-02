@@ -32,13 +32,21 @@ export const fireproofingTakeoff = defineCommand({
     condition: z.enum(FIREPROOFING_CONDITIONS).describe('Only "add" or only "retain" protection.').optional(),
   }),
   run: (doc, params): CommandResult => {
-    if (doc.units !== 'mm') return refuseFireproofing(doc, 'fireproofing_takeoff', 'FPR_UNITS_UNSUPPORTED', `the document unit is ${doc.units}`);
+    if (doc.units !== 'mm')
+      return refuseFireproofing(doc, 'fireproofing_takeoff', 'FPR_UNITS_UNSUPPORTED', `the document unit is ${doc.units}`);
     const records = fireproofingRecords(getFireproofing(doc));
     const unknown = [
       ...(params.ids ?? []).filter((id) => !records.some((record) => record.id === id)),
       ...(params.hostIds ?? []).filter((id) => !records.some((record) => record.hostId === id)),
     ];
-    if (unknown.length > 0) return refuseFireproofing(doc, 'fireproofing_takeoff', 'FPR_RECORD_UNKNOWN', `no fireproofing record / host ${unknown.join(', ')}`, unknown);
+    if (unknown.length > 0)
+      return refuseFireproofing(
+        doc,
+        'fireproofing_takeoff',
+        'FPR_RECORD_UNKNOWN',
+        `no fireproofing record / host ${unknown.join(', ')}`,
+        unknown,
+      );
     const wanted = records.filter(
       (record) =>
         (params.ids === undefined || params.ids.includes(record.id)) &&

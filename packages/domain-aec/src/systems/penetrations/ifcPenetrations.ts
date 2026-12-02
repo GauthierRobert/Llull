@@ -7,7 +7,18 @@
 
 import type { CadDocument } from '@core/model/types';
 import type { Vec3 } from '@core/model/vectors';
-import { addPropertySet, circleProfile, extrusion, framePlacement, ifcReal, ifcString, point2, rectangleProfile, shape, type Context } from '../../building/exchange/ifcStep';
+import {
+  addPropertySet,
+  circleProfile,
+  extrusion,
+  framePlacement,
+  ifcReal,
+  ifcString,
+  point2,
+  rectangleProfile,
+  shape,
+  type Context,
+} from '../../building/exchange/ifcStep';
 import { findCrossings, matchProvisions } from './crossings';
 import { getPenetrations, provisionsOf, type Provision } from './model';
 
@@ -24,18 +35,28 @@ function profileOf(context: Context, provision: Provision, hollow: boolean): str
       ? writer.add(`IFCCIRCLEHOLLOWPROFILEDEF(.AREA.,$,${position},${ifcReal(width / 2 + SLEEVE_WALL_MM)},${ifcReal(SLEEVE_WALL_MM)})`)
       : circleProfile(context, width / 2);
   return hollow
-    ? writer.add(`IFCRECTANGLEHOLLOWPROFILEDEF(.AREA.,$,${position},${ifcReal(width + 2 * SLEEVE_WALL_MM)},${ifcReal(height + 2 * SLEEVE_WALL_MM)},${ifcReal(SLEEVE_WALL_MM)},$,$)`)
+    ? writer.add(
+        `IFCRECTANGLEHOLLOWPROFILEDEF(.AREA.,$,${position},${ifcReal(width + 2 * SLEEVE_WALL_MM)},${ifcReal(height + 2 * SLEEVE_WALL_MM)},${ifcReal(SLEEVE_WALL_MM)},$,$)`,
+      )
     : rectangleProfile(context, [0, 0], width, height);
 }
 
 /** Writes the openings and sleeves; returns how many products (openings + sleeves) were written. */
-export function writePenetrations(context: Context, doc: CadDocument, buildingPlacement: string, buildingRef: string, productRefs: ReadonlyMap<string, string>): number {
+export function writePenetrations(
+  context: Context,
+  doc: CadDocument,
+  buildingPlacement: string,
+  buildingRef: string,
+  productRefs: ReadonlyMap<string, string>,
+): number {
   const provisions = provisionsOf(getPenetrations(doc)).filter((provision) => provision.status !== 'rejected');
   if (doc.units !== 'mm' || provisions.length === 0) return 0;
   const { writer } = context;
   const found = findCrossings(doc);
   const matched = matchProvisions(found.crossings, provisions);
-  const crossingOf = new Map([...matched].map(([key, provision]) => [provision.id, found.crossings.find((crossing) => crossing.key === key)]));
+  const crossingOf = new Map(
+    [...matched].map(([key, provision]) => [provision.id, found.crossings.find((crossing) => crossing.key === key)]),
+  );
   const sleeves: string[] = [];
   let count = 0;
   for (const provision of provisions) {
@@ -62,7 +83,9 @@ export function writePenetrations(context: Context, doc: CadDocument, buildingPl
       `IFCPROPERTYSINGLEVALUE('InnerWidthMm',$,IFCLENGTHMEASURE(${ifcReal(provision.sizeMm[0])}),$)`,
       `IFCPROPERTYSINGLEVALUE('InnerHeightMm',$,IFCLENGTHMEASURE(${ifcReal(provision.sizeMm[1])}),$)`,
       `IFCPROPERTYSINGLEVALUE('ClearanceMm',$,IFCLENGTHMEASURE(${ifcReal(provision.clearanceMm)}),$)`,
-      ...(provision.requiredRatingMin === undefined ? [] : [`IFCPROPERTYSINGLEVALUE('RequiredFireRatingMin',$,IFCREAL(${ifcReal(provision.requiredRatingMin)}),$)`]),
+      ...(provision.requiredRatingMin === undefined
+        ? []
+        : [`IFCPROPERTYSINGLEVALUE('RequiredFireRatingMin',$,IFCREAL(${ifcReal(provision.requiredRatingMin)}),$)`]),
       ...(provision.firestop === undefined
         ? []
         : [

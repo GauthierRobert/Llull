@@ -614,19 +614,25 @@
         "A-S46"
       ],
       "grade": "C",
-      "llull": "absent",
-      "evidence": {},
-      "gap": "no penetration object; a pipe crossing a slab is a clash, not a sleeve",
+      "llull": "partial",
+      "evidence": {
+        "commands": [
+          "request_provision",
+          "create_openings_from_provisions",
+          "assign_firestop"
+        ],
+        "tests": [
+          "tests/unit/systems/penetrations/penetrations.test.ts",
+          "tests/unit/systems/penetrations/joins.test.ts",
+          "tests/unit/plant/parity/scS3p05Structures.test.ts"
+        ]
+      },
+      "gap": "the sleeve is a provision (opening + IfcPipeSegment SLEEVE in IFC, firestop, status workflow) linked to the crossing, not a spool component inserted in the pipe run and its piping BOM",
       "priority": "SHOULD",
       "closes": {
         "fr": [
           "FR-S3P-18",
-          "FR-SVC-14",
-          "FR-SVC-15",
-          "FR-SVC-16"
-        ],
-        "commands": [
-          "request_provision"
+          "FR-SVC-15"
         ]
       }
     },
@@ -1218,13 +1224,15 @@
       "evidence": {
         "commands": [
           "add_steel_member",
-          "move_building_element"
+          "move_building_element",
+          "connect_members"
         ],
         "tests": [
-          "tests/unit/building"
+          "tests/unit/building",
+          "tests/unit/plant/structures/connections.test.ts"
         ]
       },
-      "gap": "members frame into each other by end snapping; no frame-connection object with offsets and no autoconnect rule",
+      "gap": "frame connections axis_along / flush / gap / seated and autoconnect by tolerance are applied once and recorded; no align type, no rule table by member type, the offset is not re-evaluated when the support moves",
       "priority": "SHOULD",
       "closes": {
         "fr": [
@@ -1246,20 +1254,20 @@
       "evidence": {
         "commands": [
           "add_base_plates",
-          "add_moment_connections"
+          "add_moment_connections",
+          "add_assembly_connections",
+          "steel_connection_takeoff"
         ],
         "tests": [
-          "tests/unit/building"
+          "tests/unit/building",
+          "tests/unit/plant/structures/connections.test.ts"
         ]
       },
-      "gap": "base plates and portal moment end plates only; no shear clip / fin plate / gusset / splice connection and no cutback / cope",
+      "gap": "shear clip / fin plate / gusset / splice with cope are records with derived plate, angle, bolt, weld and cope quantities from an indicative rule table (not a design check, not StructAssemblyConnections.xls), without solids (no mesh, clash or drawing)",
       "priority": "SHOULD",
       "closes": {
         "fr": [
           "FR-S3P-48"
-        ],
-        "commands": [
-          "add_assembly_connections"
         ]
       }
     },
@@ -1274,7 +1282,7 @@
       "grade": "A",
       "llull": "absent",
       "evidence": {},
-      "gap": "rolled and cold-formed sections only",
+      "gap": "rolled and cold-formed sections only (S3P-M9 later step: a built-up member needs a plate-section profile model, not built)",
       "priority": "COULD",
       "closes": {
         "fr": [
@@ -1341,13 +1349,18 @@
         "commands": [
           "add_slab_opening",
           "add_equipment_openings",
-          "update_opening"
+          "update_opening",
+          "request_provision",
+          "create_openings_from_provisions"
         ],
         "tests": [
-          "tests/unit/building"
+          "tests/unit/building",
+          "tests/unit/systems/penetrations/penetrations.test.ts",
+          "tests/unit/systems/penetrations/joins.test.ts",
+          "tests/unit/plant/parity/scS3p05Structures.test.ts"
         ]
       },
-      "gap": "no opening in a member web or a wall for services; slab openings only",
+      "gap": "slab openings are real geometry (cut from approved provisions); a wall, grating or member web gets a realization record that the crossing check honours, the host mesh is not cut",
       "priority": "SHOULD",
       "closes": {
         "fr": [
@@ -1367,22 +1380,24 @@
         "B-HM1"
       ],
       "grade": "B",
-      "llull": "absent",
-      "evidence": {},
-      "gap": "crossings are reported as clashes only",
-      "priority": "MUST",
-      "closes": {
-        "fr": [
-          "FR-S3P-18",
-          "FR-SVC-14",
-          "FR-SVC-15",
-          "FR-SVC-16"
-        ],
+      "llull": "full",
+      "evidence": {
         "commands": [
+          "find_penetrations",
           "request_provision",
-          "find_penetrations"
+          "set_provision_status",
+          "create_openings_from_provisions",
+          "assign_firestop",
+          "check_penetrations"
+        ],
+        "tests": [
+          "tests/unit/systems/penetrations/penetrations.test.ts",
+          "tests/unit/systems/penetrations/joins.test.ts",
+          "tests/unit/plant/parity/scS3p05Structures.test.ts"
         ]
-      }
+      },
+      "gap": null,
+      "priority": "MUST"
     },
     {
       "id": "S3P-STR-10",
@@ -1467,19 +1482,20 @@
         "B-ST16"
       ],
       "grade": "A",
-      "llull": "absent",
-      "evidence": {},
-      "gap": "no fireproofing object, quantity or added weight",
-      "priority": "SHOULD",
-      "closes": {
-        "fr": [
-          "FR-S3P-17"
-        ],
+      "llull": "full",
+      "evidence": {
         "commands": [
           "add_fireproofing",
-          "fireproofing_takeoff"
+          "fireproofing_takeoff",
+          "remove_fireproofing"
+        ],
+        "tests": [
+          "tests/unit/plant/structures/fireproofing.test.ts",
+          "tests/unit/plant/parity/scS3p05Structures.test.ts"
         ]
-      }
+      },
+      "gap": null,
+      "priority": "SHOULD"
     },
     {
       "id": "S3P-STR-14",
@@ -1520,9 +1536,16 @@
         "B-ST9"
       ],
       "grade": "A",
-      "llull": "absent",
-      "evidence": {},
-      "gap": "no member split at a node",
+      "llull": "partial",
+      "evidence": {
+        "commands": [
+          "split_member"
+        ],
+        "tests": [
+          "tests/unit/plant/structures/connections.test.ts"
+        ]
+      },
+      "gap": "splits the named member at distances or where other members end on it; the first / second / both / none choice for the supporting member and a rule table are not offered",
       "priority": "COULD",
       "closes": {
         "fr": [

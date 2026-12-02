@@ -39,9 +39,14 @@ export const setProvisionStatus = defineCommand({
     const current = (id: string): Provision => own(slice.provisions, id) as Provision;
     const blocked = ids.filter((id) => !ALLOWED[current(id).status].includes(params.status));
     if (blocked.length > 0)
-      return fail('PEN_STATUS_TRANSITION', `${blocked.map((id) => `${id} is ${current(id).status}`).join(', ')}: cannot go to ${params.status}`, blocked);
+      return fail(
+        'PEN_STATUS_TRANSITION',
+        `${blocked.map((id) => `${id} is ${current(id).status}`).join(', ')}: cannot go to ${params.status}`,
+        blocked,
+      );
     const provisions = { ...slice.provisions };
-    for (const id of ids) provisions[id] = { ...current(id), status: params.status, ...(params.note === undefined ? {} : { note: params.note }) };
+    for (const id of ids)
+      provisions[id] = { ...current(id), status: params.status, ...(params.note === undefined ? {} : { note: params.note }) };
     return {
       document: withPenetrations(doc, { ...slice, provisions }),
       summary: `Set ${ids.length} provision(s) to ${params.status} (${ids.join(', ')}).`,
