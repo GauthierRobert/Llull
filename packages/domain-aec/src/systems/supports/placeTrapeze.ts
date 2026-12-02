@@ -1,11 +1,10 @@
 /** `place_trapeze` (S3P-HSP-05, FR-SVC-09 / 11, TR-SVC-05): one support carrying several pipe runs on a catalogue strut, hung on two rods or standing on two posts. */
 
-import { own } from '../shared/own';
 import { defineCommand, z } from '@core/commands/schema';
 import type { CommandResult } from '@core/commands/types';
 import { nextFreeId, nextId } from '@lib/id';
 import { collectSteelBars } from '../../industrial/steelDesign/steelMemberBars';
-import { getPiping } from '../../plant/piping/model';
+import { CARRIER_KINDS } from './carriers';
 import { refuse } from './codes';
 import { withSupportEntities } from './entities';
 import { tributarySpans, type LoadOptions } from './loads';
@@ -21,13 +20,13 @@ const contentsSchema = z
 /**
  * @affects systems.supports.trapezes[new id] + its derived read-only body
  * @invariant strut axis, service stations, strut level, rod / post lengths and the chosen rods are re-derived from the runs, the strut row and the steel / reference whenever they change; the strut weight adds to the rod tensions only
- * @failure non-mm document -> HSP_UNITS_UNSUPPORTED; unknown run or pipe -> HSP_LINE_UNKNOWN; no strut row -> HSP_TRAPEZE_STRUT; services not horizontal, parallel and apart -> HSP_TRAPEZE_GEOMETRY; a service or load outside the span -> HSP_TRAPEZE_SPAN; memberId with reference -> HSP_REFERENCE_INVALID; no steel -> HSP_NO_STEEL; reference unknown / wrong side -> HSP_REFERENCE_UNKNOWN / HSP_REFERENCE_SIDE
+ * @failure non-mm document -> HSP_UNITS_UNSUPPORTED; unknown run (of its kind), pipe or position -> HSP_LINE_UNKNOWN; unsized duct -> HSP_TRAPEZE_GEOMETRY; kgPerM on a non-tray -> HSP_POSITION_INVALID; no strut row -> HSP_TRAPEZE_STRUT; services not horizontal, parallel and apart -> HSP_TRAPEZE_GEOMETRY; a service or load outside the span -> HSP_TRAPEZE_SPAN; memberId with reference -> HSP_REFERENCE_INVALID; no steel -> HSP_NO_STEEL; reference unknown / wrong side -> HSP_REFERENCE_UNKNOWN / HSP_REFERENCE_SIDE
  */
 export const placeTrapeze = defineCommand({
   name: 'place_trapeze',
   description:
-    'Place a trapeze: ONE support carrying SEVERAL pipe runs on a catalogue strut (import_support_catalog row of type `strut` with sectionModulusMm3, inertiaMm4, elasticModulusMpa, allowableStressMpa and / or allowableMomentNm, weightKgPerM, heightMm). ' +
-    'services[] = pipes it carries { runId (a pipe run id), alongMm (distance from the run start; for the 2nd+ service a hint: the strut crosses the pipe where its axis meets it), loadN? (a recorded load replacing the tributary weight) }; ' +
+    'Place a trapeze: ONE support carrying SEVERAL services (pipes, HVAC ducts, electrical trays) on a catalogue strut (import_support_catalog row of type `strut` with sectionModulusMm3, inertiaMm4, elasticModulusMpa, allowableStressMpa and / or allowableMomentNm, weightKgPerM, heightMm). ' +
+    'services[] = what it carries { kind (pipe default | duct = an HVAC duct run, sized | tray = an electrical containment run), runId (a run id of that kind), alongMm (distance from the run start; for the 2nd+ service a hint: the strut crosses the pipe where its axis meets it), loadN? (a recorded load replacing the derived weight: pipe tributary weight, duct sheet + insulation, tray kgPerM + cables), kgPerM? (tray only: its own kg/m, the electrical model has none) }; ' +
     'the strut is horizontal across the first service, its top under the lowest pipe surface, spanMm between the two rods (mounting "hung", from steel above or a reference) or posts ("posted", standing on steel / a reference below). ' +
     'Services are centred on the span unless firstOffsetMm gives the distance from the left rod to the first service (the one lowest along the strut axis); pointLoads[] = { positionMm from the left rod, loadN, label? } carry ducts, trays or equipment not modelled as pipes. ' +
     'memberId or reference (elevation / plane / level / slab, see place_supports) names the structure; else the nearest member in reach. Rods are the smallest connectorType (default rod / post) row that carries the tension within its maxPipeDn size limit, or connectorDiameter fixes one; structureType (e.g. beam_clamp) shortens them. ' +
@@ -41,14 +40,33 @@ export const placeTrapeze = defineCommand({
     services: z
       .array(
         z.object({
-          runId: z.string().describe('Pipe run id carried by the trapeze.'),
+          kind: z
+            .enum(CARRIER_KINDS)
+            .describe(
+              'What the run is: "pipe" (default, a piping run), "duct" (an HVAC duct run, must be sized) or "tray" (an electrical containment run).',
+            )
+            .optional(),
+          runId: z
+            .string()
+            .describe('Run id of the service: a pipe run, a duct run (systems/hvac) or a containment run (systems/electrical) by `kind`.'),
           alongMm: z.number().describe('Distance from the run start along its centreline, mm (on a horizontal leg).'),
-          loadN: z.number().describe('Recorded load of this service on the trapeze, N (default: tributary weight).').optional(),
+          loadN: z
+            .number()
+            .describe(
+              'Recorded load of this service on the trapeze, N (default: derived weight: pipe tributary weight, duct sheet + insulation, tray kgPerM + cables).',
+            )
+            .optional(),
+          kgPerM: z
+            .number()
+            .describe(
+              'Tray only: its own mass per metre, kg/m (the electrical model has no tray mass; cables add their kgPerM). Without it, and without loadN, a tray load is unknown.',
+            )
+            .optional(),
         }),
       )
       .max(MAX_TRAPEZE_LOADS)
       .describe(
-        `The pipes the trapeze carries (at least one); all on horizontal legs, parallel. At most ${MAX_TRAPEZE_LOADS} services + pointLoads together.`,
+        `The services the trapeze carries (pipes, ducts, trays; at least one); all on horizontal legs, parallel; the first one fixes the strut axis. At most ${MAX_TRAPEZE_LOADS} services + pointLoads together.`,
       ),
     mounting: z
       .enum(MOUNTINGS)
@@ -100,11 +118,11 @@ export const placeTrapeze = defineCommand({
     if (params.services.length === 0) return fail('HSP_TRAPEZE_GEOMETRY', 'a trapeze carries at least one service', ['services']);
     if (params.services.length + (params.pointLoads ?? []).length > MAX_TRAPEZE_LOADS)
       return fail('HSP_TRAPEZE_GEOMETRY', `services + pointLoads exceed ${MAX_TRAPEZE_LOADS}`, ['services']);
-    const unknown = params.services.findIndex((service) => own(getPiping(doc).runs, service.runId) === undefined);
-    if (unknown >= 0)
-      return fail('HSP_LINE_UNKNOWN', `services[${unknown}]: no pipe run ${params.services[unknown]?.runId ?? ''}`, [
-        `services.${unknown}.runId`,
-      ]);
+    const stray = params.services.findIndex(
+      (service) => service.kgPerM !== undefined && (service.kind !== 'tray' || !(service.kgPerM >= 0)),
+    );
+    if (stray >= 0)
+      return fail('HSP_POSITION_INVALID', `services[${stray}]: kgPerM is for trays only and must be >= 0`, [`services.${stray}.kgPerM`]);
     const badLoad = (params.pointLoads ?? []).findIndex(
       (item) => !(item.loadN >= 0) || !(item.positionMm >= 0 && item.positionMm <= params.spanMm),
     );
@@ -125,6 +143,8 @@ export const placeTrapeze = defineCommand({
       spanMm: params.spanMm,
       mounting: params.mounting ?? 'hung',
       services: params.services.map((service) => ({
+        ...(service.kind === undefined || service.kind === 'pipe' ? {} : { kind: service.kind }),
+        ...(service.kgPerM === undefined ? {} : { kgPerM: service.kgPerM }),
         runId: service.runId,
         alongMm: service.alongMm,
         ...(service.loadN === undefined ? {} : { loadN: service.loadN }),

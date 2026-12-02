@@ -90,11 +90,14 @@ export interface PlacedSupport {
   readonly byRule: boolean;
 }
 
-/** One pipe carried by a trapeze: the run point it sits at, and an optional recorded load replacing the tributary weight, N. */
+/** One service carried by a trapeze: the run point it sits at (a pipe run, an HVAC duct run or an electrical containment run by `kind`, default pipe), and an optional recorded load replacing the derived weight, N. */
 export interface TrapezeService {
+  readonly kind?: 'pipe' | 'duct' | 'tray';
   readonly runId: string;
   readonly alongMm: number;
   readonly loadN?: number;
+  /** Tray only: its own mass per metre, kg/m (the electrical model has none); cables on the leg add their `kgPerM`. */
+  readonly kgPerM?: number;
 }
 
 /** A load on the strut that is not a modelled pipe (a duct, a tray, equipment), at `positionMm` from the left rod, N. */

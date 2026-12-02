@@ -759,7 +759,7 @@
         "A-H4"
       ],
       "grade": "B",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
           "place_trapeze",
@@ -769,18 +769,13 @@
         ],
         "tests": [
           "tests/unit/systems/supports/strut.test.ts",
-          "tests/unit/systems/supports/trapezeReaders.test.ts"
+          "tests/unit/systems/supports/carriers.test.ts",
+          "tests/unit/systems/supports/trapezeReaders.test.ts",
+          "tests/unit/systems/supports/svcPlans.test.ts"
         ]
       },
-      "gap": "several pipes on one strut (rods or posts, steel or reference, statics and rod selection); ducts and cable trays enter only as recorded point loads, no tiers and no modelled duct / tray carrier",
-      "priority": "SHOULD",
-      "closes": {
-        "fr": [
-          "FR-S3P-11",
-          "FR-SVC-09",
-          "FR-SVC-10"
-        ]
-      }
+      "gap": null,
+      "priority": "SHOULD"
     },
     {
       "id": "S3P-HSP-06",
