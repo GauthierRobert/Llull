@@ -10,7 +10,7 @@ import { fromKelvin, kelvinOf } from '../thermomech/units';
 import { caseTemperatureRange } from '../thermal/material';
 import { appendAll } from '@lib/appendAll';
 import { commentText, linesText, num, row, textLines } from './format';
-import { consistentWeights, momentForces } from './loadDistribution';
+import { consistentWeights, momentForces, remoteForceForces } from './loadDistribution';
 import { targetKind } from '../shell/shellDeck';
 import { inertialContribution, inertialDloadLines, type InertialTerms } from './inertialBodyForce';
 import { hypotOf } from '@lib/hypotOf';
@@ -229,6 +229,7 @@ function addForce(ctx: DeckContext, acc: LoadAccumulator, id: string, load: FeaL
   const key = `L_${id}`;
   const nodes = nodesOfSet(ctx, key);
   if (nodes.length === 0) return refusal('FEA_TARGET_UNRESOLVED', `force '${id}' (${load.name}) has no nodes in the mesh`, [id]);
+  if (load.referencePoint !== undefined) return addRemoteForce(ctx, acc, { id, load, nodes, vector, point: load.referencePoint }, factor);
   const weights = load.distribution === 'per_node' ? null : consistentWeights(ctx, key);
   const shares: [number, number][] =
     weights !== null
@@ -238,6 +239,34 @@ function addForce(ctx: DeckContext, acc: LoadAccumulator, id: string, load: FeaL
     vector.forEach((component, axis) => {
       const mapKey = `${node}:${axis + 1}`;
       acc.forces.set(mapKey, [node, axis + 1, (acc.forces.get(mapKey)?.[2] ?? 0) + component * share * factor]);
+    });
+  return null;
+}
+
+interface RemoteForce {
+  readonly id: string;
+  readonly load: FeaLoad;
+  readonly nodes: readonly number[];
+  readonly vector: Vector;
+  /** Document length units. */
+  readonly point: Vector;
+}
+
+/** A force acting at `referencePoint`: the unit-weight RBE3 nodal forces of `loadDistribution.remoteForceForces` (no reference node, no constraint). */
+function addRemoteForce(ctx: DeckContext, acc: LoadAccumulator, remote: RemoteForce, factor: number): DeckRefusal | null {
+  const { id, load, nodes, vector, point } = remote;
+  const scale = ctx.lengthToAnalysis;
+  const carried = remoteForceForces(
+    ctx.mesh,
+    nodes,
+    [vector[0], vector[1], vector[2]],
+    [point[0] * scale, point[1] * scale, point[2] * scale],
+  );
+  if ('refusal' in carried) return refusal('FEA_LOAD_INVALID', `force '${id}' (${load.name}): ${carried.refusal}`, [id]);
+  for (const [node, force] of carried.forces)
+    force.forEach((component, axis) => {
+      const mapKey = `${node}:${axis + 1}`;
+      acc.forces.set(mapKey, [node, axis + 1, (acc.forces.get(mapKey)?.[2] ?? 0) + component * factor]);
     });
   return null;
 }
@@ -346,7 +375,7 @@ export function caseLoads(ctx: DeckContext, loadCase?: string, options?: StepLoa
  * Mechanical `*BOUNDARY, OP=NEW` / `*CLOAD, OP=NEW` / `*DLOAD, OP=NEW` lines for one step.
  * Force: the vector is the TOTAL load, consistent with the face integration when the target has faces (a linear face gives each corner A / 3, a quadratic face its
  * mid-edge nodes A / 3) and split equally over the target nodes otherwise (edges, points), or applied at every node (`'per_node'`); moment: a statically equivalent nodal force
- * couple on the target nodes (`loadDistribution.momentForces`); contributions to one node and dof are summed. Pressure: `P<face>` per (element, face) of the target's face set,
+ * couple on the target nodes (`loadDistribution.momentForces`); a force with a `referencePoint` (remote force): the unit-weight RBE3 nodal forces (`remoteForceForces`); contributions to one node and dof are summed. Pressure: `P<face>` per (element, face) of the target's face set,
  * positive into the material. Gravity: acceleration vector on every element (`GRAV`, magnitude and unit direction). All of them
  * are restated with `OP=NEW` in each step, so load cases do not accumulate.
  * @param loadCase only the loads of this load case; without it every load of the case is written (thermo_static uses a single step)

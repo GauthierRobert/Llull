@@ -23,7 +23,7 @@ interface LoadFields {
 }
 
 const RELEVANT: Readonly<Record<LoadKind, readonly (keyof LoadFields)[]>> = {
-  force: ['target', 'vector', 'distribution'],
+  force: ['target', 'vector', 'distribution', 'referencePoint'],
   pressure: ['target', 'magnitude'],
   gravity: ['vector'],
   moment: ['target', 'vector', 'referencePoint'],
@@ -50,7 +50,9 @@ const loadFieldsSchema = {
     .optional()
     .describe('force only: "total" (default) spreads the vector over the target; "per_node" applies it at every target node.'),
   referencePoint: vec3(
-    'moment only: point [x, y, z] in document units the moment acts about; the Nastran BDF export puts an RBE3 reference node there. Default: the centroid of the target nodes. The CalculiX deck applies a pure couple, which has no reference point, so it ignores this.',
+    'force: point [x, y, z] in document units the force acts at (a remote force, e.g. a load applied through a fitting that is not modelled): the target carries it like a unit-weight RBE3, ' +
+      'F / n at each target node plus the couple (point - target centroid) x F; not with distribution "per_node". ' +
+      'moment: point the moment acts about; the Nastran BDF export puts the RBE3 reference node there (default: the centroid of the target nodes); the CalculiX deck applies a pure couple, which has no reference point.',
   ).optional(),
 };
 
@@ -84,6 +86,8 @@ function problemOf(doc: CadDocument, analysisCase: AnalysisCase, load: FeaLoad):
   )
     return invalid('a moment needs a face (facesNear), an edge (edgesNear) or at least three pointsNear: it is carried by several nodes');
   if (load.referencePoint !== undefined && !load.referencePoint.every(Number.isFinite)) return invalid('referencePoint must be finite');
+  if (load.kind === 'force' && load.referencePoint !== undefined && load.distribution === 'per_node')
+    return invalid('a remote force (referencePoint) is spread over the target as one total force: use distribution "total"');
   if (load.kind === 'pressure' && (load.magnitude === undefined || !Number.isFinite(load.magnitude) || load.magnitude === 0))
     return invalid('pressure needs a non-zero finite magnitude');
   return null;
@@ -91,7 +95,8 @@ function problemOf(doc: CadDocument, analysisCase: AnalysisCase, load: FeaLoad):
 
 const summarize = (load: FeaLoad): string => {
   const value = load.kind === 'pressure' ? `p=${load.magnitude}` : `[${(load.vector ?? []).join(', ')}]`;
-  return `${load.kind} ${value}, case '${load.loadCase}' (${load.category})`;
+  const remote = load.kind === 'force' && load.referencePoint !== undefined ? ` acting at [${load.referencePoint.join(', ')}]` : '';
+  return `${load.kind} ${value}${remote}, case '${load.loadCase}' (${load.category})`;
 };
 
 /**
@@ -106,7 +111,7 @@ export const addFeaLoad = defineCommand({
     '"total" spreads it, "per_node" applies it at each node), pressure (magnitude normal to the target faces, positive = into the ' +
     'material) or gravity (acceleration vector, no target). Magnitudes are in the unit system of the analysis (see describe_analysis, ' +
     'case.unitSystem; N-mm-t-s: N, MPa and gravity 9810 mm/s^2). loadCase groups loads solved together; category limit | ultimate ' +
-    'drives later margin factors. A moment (kind moment, vector = [mx, my, mz], optional referencePoint) is applied in the CalculiX deck as a statically equivalent couple of nodal forces on the target face / edge nodes (no rigid coupling) and in the Nastran BDF export as a MOMENT on an RBE3 reference node. The target is given as points near the topology (see add_fea_constraint).',
+    'drives later margin factors. A force with a referencePoint is a remote force: it acts at that point and the target carries it like a unit-weight RBE3 (CalculiX: statically equivalent nodal forces; Nastran BDF: FORCE on an RBE3 reference node at the point). A moment (kind moment, vector = [mx, my, mz], optional referencePoint) is applied in the CalculiX deck as a statically equivalent couple of nodal forces on the target face / edge nodes (no rigid coupling) and in the Nastran BDF export as a MOMENT on an RBE3 reference node. The target is given as points near the topology (see add_fea_constraint).',
   params: z.object({
     analysisId: analysisIdSchema,
     name: z.string().min(1).describe('Display name, e.g. "tip load".'),
@@ -159,7 +164,7 @@ export const addFeaLoad = defineCommand({
 export const updateFeaLoad = defineCommand({
   name: 'update_fea_load',
   description:
-    'Change an existing load: name, loadCase, category, target, vector, magnitude or distribution. Only the given fields change; the kind ' +
+    'Change an existing load: name, loadCase, category, target, vector, magnitude, distribution or referencePoint. Only the given fields change; the kind ' +
     'cannot change (delete and add instead); a field the kind does not use is refused. The result is validated like add_fea_load.',
   params: z.object({
     analysisId: analysisIdSchema,

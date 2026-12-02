@@ -227,7 +227,7 @@ function checkCase(scope: Scope, id: string, analysisCase: Record<string, unknow
     if (load['vector'] !== undefined && !isVec3(load['vector'])) errors.push(`${where}: load '${lid}' vector must be three finite numbers`);
     if (load['flightSource'] !== undefined && !flightSourceOk(load['flightSource']))
       errors.push(`${where}: load '${lid}' flightSource needs scenario (text | null), timeS (number | null) and designHash (text | null)`);
-    for (const field of ['angularVelocity', 'angularAccel'])
+    for (const field of ['angularVelocity', 'angularAccel', 'referencePoint'])
       if (load[field] !== undefined && !isVec3(load[field])) errors.push(`${where}: load '${lid}' ${field} must be three finite numbers`);
   });
   checkMesh(scope, analysisCase['mesh'], where);

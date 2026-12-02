@@ -3,7 +3,7 @@
 import type { FeaConstraint, FeaLoad } from '@core/model/analysis';
 import type { Vec3 } from '@core/model/vectors';
 import type { DeckContext, DeckRefusal } from '../context';
-import { consistentWeights, momentForces } from '../loadDistribution';
+import { consistentWeights, momentForces, remoteForceForces } from '../loadDistribution';
 import { planeAxis } from '../mechanical';
 import { cardLines } from './fields';
 import { failed, integer, real, refusal, type Rounding } from './model';
@@ -112,28 +112,33 @@ interface MomentLoad {
   readonly load: FeaLoad;
   readonly vector: Vec3;
   readonly nodes: readonly number[];
+  /** MOMENT (a moment about the reference grid) or FORCE (a remote force acting at it). */
+  readonly card: 'MOMENT' | 'FORCE';
 }
 
-/** One moment: a reference GRID held to the target nodes by an RBE3 (into `out.rigid`) and its MOMENT card (into `out.loads`); the refusal or null. */
+/** One moment or remote force: a reference GRID held to the target nodes by an RBE3 (into `out.rigid`) and its MOMENT / FORCE card (into `out.loads`); the refusal or null. */
 function momentCards(
   ctx: DeckContext,
   moment: MomentLoad,
   deck: { position: ReadonlyMap<number, Vec3>; ids: FreeIds; out: LoadCards; sidText: string; track: Rounding },
 ): DeckRefusal | null {
-  const { id, load, vector, nodes } = moment;
+  const { id, load, vector, nodes, card } = moment;
   const { position, ids, out, sidText, track } = deck;
-  if (nodes.length < 3)
+  const label = card === 'MOMENT' ? 'moment' : 'remote force';
+  if (card === 'MOMENT' && nodes.length < 3)
     return refusal('FEA_LOAD_INVALID', `moment '${id}' (${load.name}) needs at least 3 non-collinear target nodes for its RBE3`, [id]);
-  const carried = momentForces(ctx.mesh, nodes, vector);
+  const scale = ctx.lengthToAnalysis;
+  const point: Vec3 | null =
+    load.referencePoint === undefined
+      ? null
+      : [load.referencePoint[0] * scale, load.referencePoint[1] * scale, load.referencePoint[2] * scale];
+  const carried =
+    card === 'FORCE' && point !== null ? remoteForceForces(ctx.mesh, nodes, vector, point) : momentForces(ctx.mesh, nodes, vector);
   if ('refusal' in carried)
-    return refusal('FEA_LOAD_INVALID', `moment '${id}' (${load.name}) cannot be held by an RBE3: ${carried.refusal}`, [id]);
+    return refusal('FEA_LOAD_INVALID', `${label} '${id}' (${load.name}) cannot be held by an RBE3: ${carried.refusal}`, [id]);
   const centre: Vec3 =
-    load.referencePoint !== undefined
-      ? [
-          load.referencePoint[0] * ctx.lengthToAnalysis,
-          load.referencePoint[1] * ctx.lengthToAnalysis,
-          load.referencePoint[2] * ctx.lengthToAnalysis,
-        ]
+    point !== null
+      ? point
       : nodes.reduce<Vec3>(
           (sum, node) => {
             const at = position.get(node) ?? [0, 0, 0];
@@ -159,21 +164,22 @@ function momentCards(
     sidText,
     String(grid),
     '',
-    real(magnitude, 'moment', track),
-    ...direction.map((component) => real(component, 'moment direction', track)),
+    real(magnitude, label, track),
+    ...direction.map((component) => real(component, `${label} direction`, track)),
   ];
   const badField = fields.find(failed);
   if (badField !== undefined) return badField as DeckRefusal;
-  appendAll(out.loads, cardLines('MOMENT', fields as string[]));
-  out.comments.push(`$ llull: moment '${id}' on reference grid ${grid} (RBE3 ${element} over ${nodes.length} nodes)`);
+  appendAll(out.loads, cardLines(card, fields as string[]));
+  out.comments.push(`$ llull: ${label} '${id}' on reference grid ${grid} (RBE3 ${element} over ${nodes.length} nodes)`);
   return null;
 }
 
 /**
  * Loads of one load case under `sid`: forces split like the INP writer (area-consistent over faces, else equal over the target nodes, or `per_node`),
  * pressure as PLOAD4 (+ into the material, the Nastran solid convention), gravity as one GRAV, and each moment as a MOMENT on a reference GRID held to
- * the target nodes by an RBE3 (at `referencePoint`, else the centroid of the target nodes).
- * @failure target without nodes / faces -> FEA_TARGET_UNRESOLVED; a moment on fewer than 3 nodes, or on nodes that cannot carry it (collinear about their line) -> FEA_LOAD_INVALID; pressure on a non-tetrahedron element or a bad face -> FEA_LOAD_INVALID; id overflow -> FEA_BDF_ID_TOO_LARGE
+ * the target nodes by an RBE3 (at `referencePoint`, else the centroid of the target nodes); a force with a `referencePoint` (remote force) is a FORCE on such a
+ * reference GRID at that point.
+ * @failure target without nodes / faces -> FEA_TARGET_UNRESOLVED; a moment on fewer than 3 nodes, or a moment / remote force on nodes that cannot carry it (collinear about their line) -> FEA_LOAD_INVALID; pressure on a non-tetrahedron element or a bad face -> FEA_LOAD_INVALID; id overflow -> FEA_BDF_ID_TOO_LARGE
  */
 export function loadCards(ctx: DeckContext, loadCase: string, sid: number, ids: FreeIds, track: Rounding): LoadCards | DeckRefusal {
   const forces = new Map<number, Vec3>();
@@ -202,12 +208,17 @@ export function loadCards(ctx: DeckContext, loadCase: string, sid: number, ids: 
       load.vector.forEach((component, axis) => void (gravity[axis] = (gravity[axis] ?? 0) + component));
     else if (load.kind === 'force' && load.vector !== undefined) {
       if (nodes.length === 0) return refusal('FEA_TARGET_UNRESOLVED', `force '${id}' (${load.name}) has no nodes in the mesh`, [id]);
+      if (load.referencePoint !== undefined) {
+        const refused = momentCards(ctx, { id, load, vector: load.vector, nodes, card: 'FORCE' }, { position, ids, out, sidText, track });
+        if (refused !== null) return refused;
+        continue;
+      }
       const weights = load.distribution === 'per_node' ? null : consistentWeights(ctx, key);
       const shares: [number, number][] =
         weights !== null ? [...weights] : nodes.map((node) => [node, load.distribution === 'per_node' ? 1 : 1 / nodes.length]);
       for (const [node, share] of shares) add(forces, node, [load.vector[0] * share, load.vector[1] * share, load.vector[2] * share]);
     } else if (load.kind === 'moment' && load.vector !== undefined) {
-      const refused = momentCards(ctx, { id, load, vector: load.vector, nodes }, { position, ids, out, sidText, track });
+      const refused = momentCards(ctx, { id, load, vector: load.vector, nodes, card: 'MOMENT' }, { position, ids, out, sidText, track });
       if (refused !== null) return refused;
     } else if (load.kind === 'pressure' && load.magnitude !== undefined) {
       const faces = ctx.faces(key);

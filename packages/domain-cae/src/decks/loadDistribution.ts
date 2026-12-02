@@ -157,3 +157,31 @@ export function momentForces(mesh: FeMeshArtifact, nodes: readonly number[], mom
     };
   return { forces };
 }
+
+/**
+ * Nodal forces of a remote force: `force` acting at `point` (analysis length units), carried by `nodes` as a unit-weight RBE3 carries it: `F / n` at every
+ * node plus the couple `(point - c) x F` (`momentForces`, `c` = centroid of the nodes). Resultant F; moment about any point equal to that of F at `point`.
+ * @failure no node of `nodes` in the mesh, or nodes that cannot carry the offset moment (collinear, about their line) -> `{ refusal }`
+ */
+export function remoteForceForces(mesh: FeMeshArtifact, nodes: readonly number[], force: Vec3, point: Vec3): MomentForces {
+  const position = new Map<number, Vec3>(mesh.nodes.map((node) => [node[0], [node[1], node[2], node[3]]]));
+  const placed = nodes.filter((id) => position.has(id));
+  if (placed.length === 0) return { refusal: 'a remote force needs at least 1 node on its target, found 0' };
+  const centre = placed.reduce<Vec3>(
+    (sum, id) => {
+      const at = position.get(id) ?? [0, 0, 0];
+      return [sum[0] + at[0] / placed.length, sum[1] + at[1] / placed.length, sum[2] + at[2] / placed.length];
+    },
+    [0, 0, 0],
+  );
+  const offsetMoment = cross3(sub3(point, centre), force);
+  const couple = len3(offsetMoment) === 0 ? { forces: new Map<number, Vec3>() } : momentForces(mesh, placed, offsetMoment);
+  if ('refusal' in couple)
+    return { refusal: `the offset moment (referencePoint - target centroid) x F cannot be carried: ${couple.refusal}` };
+  const forces = new Map<number, Vec3>();
+  for (const id of placed) {
+    const turn = couple.forces.get(id) ?? [0, 0, 0];
+    forces.set(id, [force[0] / placed.length + turn[0], force[1] / placed.length + turn[1], force[2] / placed.length + turn[2]]);
+  }
+  return { forces };
+}
