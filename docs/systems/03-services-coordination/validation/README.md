@@ -40,11 +40,11 @@ marked `required` (inputs, never defaults), anything requiring a licensed table 
 | -- | ----- | ------ | -------- | -------- | ----- | ------ | ----------- | ---- | ------ |
 | VC-SVC-01 | ASCE 7-16 Fp with bounds (rooftop welded piping) | FR-SVC-12 | all | MUST | A | yes | VC-SVC-01 | plans/sc-svc-01-office-trapeze-firestop.json | unbuilt |
 | VC-SVC-02 | Eurocode 8 Sa / Fa (formula grade B; identity at base) | FR-SVC-12 | all | SHOULD | B | no | VC-SVC-02 | — | unbuilt |
-| VC-SVC-03 | Strut catalogue back-calculation and point-load rule | FR-SVC-08 | all | MUST | A | yes | VC-SVC-03 | — | unbuilt |
-| VC-SVC-04 | Symmetric trapeze: stress, deflection, rods | FR-SVC-09, FR-SVC-11 | all | MUST | closed form | yes | VC-SVC-04 | plans/sc-svc-01-office-trapeze-firestop.json | unbuilt |
-| VC-SVC-05 | Unsymmetric multi-service trapeze (SI) | FR-SVC-09, FR-SVC-11 | all | MUST | closed form | yes | VC-SVC-05 | plans/sc-svc-03-factory-multi-service-rack.json | unbuilt |
+| VC-SVC-03 | Strut catalogue back-calculation and point-load rule | FR-SVC-08 | all | MUST | A | yes | VC-SVC-03 | — | built |
+| VC-SVC-04 | Symmetric trapeze: stress, deflection, rods | FR-SVC-09, FR-SVC-11 | all | MUST | closed form | yes | VC-SVC-04 | plans/sc-svc-01-office-trapeze-firestop.json | built |
+| VC-SVC-05 | Unsymmetric multi-service trapeze (SI) | FR-SVC-09, FR-SVC-11 | all | MUST | closed form | yes | VC-SVC-05 | plans/sc-svc-03-factory-multi-service-rack.json | built |
 | VC-SVC-06 | Support count from span tables | FR-SVC-10 | all | MUST | A | yes | VC-SVC-06 | plans/sc-svc-03-factory-multi-service-rack.json | unbuilt |
-| VC-SVC-07 | Hanger rod selection by load and size limit | FR-SVC-08, FR-SVC-11 | all | MUST | A | yes | VC-SVC-07 | plans/sc-svc-03-factory-multi-service-rack.json | unbuilt |
+| VC-SVC-07 | Hanger rod selection by load and size limit | FR-SVC-08, FR-SVC-11 | all | MUST | A | yes | VC-SVC-07 | plans/sc-svc-03-factory-multi-service-rack.json | built |
 | VC-SVC-08 | NEC 110.26 working space | FR-SVC-05 | data_centre, office, industrial_hall, process_plant | MUST | A | yes | VC-SVC-08 | plans/sc-svc-02-data-hall-working-space.json | unbuilt |
 | VC-SVC-09 | ISO 14644-1 class limits | FR-SVC-06 | laboratory_cleanroom, healthcare | SHOULD | A | yes | VC-SVC-09 | — | unbuilt |
 | VC-SVC-10 | IfcMapConversion forward / inverse | FR-SVC-17 | all | MUST | closed form | yes | VC-SVC-10 | plans/sc-svc-06-plant-map-tags-workpacks.json | unbuilt |

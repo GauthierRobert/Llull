@@ -8,6 +8,7 @@ import { nextFreeId, nextId } from '@lib/id';
 import { collectSteelBars } from '../../industrial/steelDesign/steelMemberBars';
 import { refuse } from './codes';
 import { getSupports, withSupports, type PlacedSupport } from './model';
+import { referenceSchema } from './reference';
 import { pipeAt, runStations, runsOf } from './pipeData';
 import { resolveSupport, type ResolvedSupport } from './resolve';
 import { withSupportEntities } from './entities';
@@ -63,15 +64,16 @@ const rowOf = (resolved: ResolvedSupport): Record<string, unknown> => ({
   point: resolved.pipe.point,
   assemblyId: resolved.assembly.id,
   restraint: resolved.assembly.restraint,
-  memberId: resolved.bearing.memberId,
+  ...(resolved.bearing.memberId === undefined ? {} : { memberId: resolved.bearing.memberId }),
+  bearsOn: resolved.bearing.label,
   steelLevelMm: resolved.bearing.steelLevelMm,
   ...(resolved.assembly.restraint === 'hanger' ? { rodLengthMm: resolved.connectorLengthMm } : { legLengthMm: resolved.connectorLengthMm }),
 });
 
 /**
  * @affects systems.supports.supports[new ids] + their derived read-only bodies
- * @invariant the assembly (byRule), the steel (unless memberId) and the rod / leg length are re-derived whenever the pipe or the steel changes; points without steel in reach are skipped and reported
- * @failure unknown line / run -> HSP_LINE_UNKNOWN; unknown template -> HSP_ASSEMBLY_UNKNOWN; neither spacing nor at, bad points -> HSP_POSITION_INVALID; no point could be supported -> the first skip code (HSP_NO_STEEL, HSP_NO_COMPONENT_FOR_SIZE, HSP_NO_RULE_MATCH); non-mm document -> HSP_UNITS_UNSUPPORTED
+ * @invariant the assembly (byRule), the steel (unless memberId or reference) and the rod / leg length are re-derived whenever the pipe or the steel changes; points without steel in reach are skipped and reported
+ * @failure unknown line / run -> HSP_LINE_UNKNOWN; unknown template -> HSP_ASSEMBLY_UNKNOWN; neither spacing nor at, bad points -> HSP_POSITION_INVALID; memberId with reference -> HSP_REFERENCE_INVALID; unknown / wrong-side / not-over-slab reference -> HSP_REFERENCE_UNKNOWN / HSP_REFERENCE_SIDE; no point could be supported -> the first skip code (HSP_NO_STEEL, HSP_NO_COMPONENT_FOR_SIZE, HSP_NO_RULE_MATCH); non-mm document -> HSP_UNITS_UNSUPPORTED
  */
 export const placeSupports = defineCommand({
   name: 'place_supports',
@@ -79,6 +81,7 @@ export const placeSupports = defineCommand({
     'Place support assemblies on a pipeline (line number, line id or run id): every `spacing` mm along each run (horizontal legs, one OD clear of elbows) or at [{ runId?, leg, distance }]. ' +
     'assemblyId = a template (define_support_assembly) or "byRule": the first template whose rule matches the pipe DN, insulation, design temperature and distance to steel and whose components exist at the size (re-selected when those change). ' +
     'Hangers hang from the nearest member above (rod length = steel underside - beam clamp - (CL + OD/2 + insulation + clamp)); rests / guides / anchors bear on the nearest member below; memberId forces one. ' +
+    'reference replaces the steel with a plane (elevation, coordinates plane, building level or slab; see its schema): the rod / leg length is re-derived from the pipe and the plane, a plane on the wrong side is refused (HSP_REFERENCE_SIDE, HSP_REFERENCE_UNKNOWN). ' +
     'data.supports[] = { id, mark, alongMm, assemblyId, memberId, rodLengthMm | legLengthMm }, data.skipped[] = points without steel / component / rule. Next: support_loads, check_supports, support_bom, export_support_drawing.',
   params: z.object({
     line: z.string().describe('Pipeline line number (100-P-1001-CS150), line id or pipe run id.'),
@@ -95,6 +98,7 @@ export const placeSupports = defineCommand({
       .describe('Explicit support points.')
       .optional(),
     memberId: z.string().describe('Steel member (id or mark) every support bears on, instead of the nearest in reach.').optional(),
+    reference: referenceSchema.optional(),
   }),
   run: (doc, params): CommandResult => {
     const fail = (code: string, reason: string, paths: string[] = []): CommandResult =>
@@ -106,6 +110,8 @@ export const placeSupports = defineCommand({
     const byRule = params.assemblyId === 'byRule';
     if (!byRule && own(supports.assemblies, params.assemblyId) === undefined)
       return fail('HSP_ASSEMBLY_UNKNOWN', `no assembly ${params.assemblyId}`, ['assemblyId']);
+    if (params.reference !== undefined && params.memberId !== undefined)
+      return fail('HSP_REFERENCE_INVALID', 'give memberId or reference, not both', ['reference']);
     if ((params.spacing === undefined) === (params.at === undefined))
       return fail('HSP_POSITION_INVALID', 'give spacing or at (one of them)', ['spacing']);
     if (params.spacing !== undefined && !(params.spacing > 0)) return fail('HSP_POSITION_INVALID', 'spacing must be > 0', ['spacing']);
@@ -140,6 +146,7 @@ export const placeSupports = defineCommand({
         byRule,
         ...(byRule ? {} : { assemblyId: params.assemblyId }),
         ...(params.memberId === undefined ? {} : { memberId: params.memberId }),
+        ...(params.reference === undefined ? {} : { reference: params.reference }),
       };
       const outcome = resolveSupport(doc, support, bars);
       if (!outcome.ok) {
@@ -167,7 +174,7 @@ export const placeSupports = defineCommand({
     );
     return {
       document: next,
-      summary: `Placed ${placed.length} support(s) on ${params.line} (${byRule ? 'by rule' : params.assemblyId}): ${resolved.map((item) => `${item.support.mark} ${item.assembly.id} on ${item.bearing.memberMark}, ${item.assembly.restraint === 'hanger' ? 'rod' : 'leg'} ${+item.connectorLengthMm.toFixed(3)} mm`).join('; ')}${skipped.length === 0 ? '' : `; skipped ${skipped.length} point(s)`}.`,
+      summary: `Placed ${placed.length} support(s) on ${params.line} (${byRule ? 'by rule' : params.assemblyId}): ${resolved.map((item) => `${item.support.mark} ${item.assembly.id} on ${item.bearing.memberMark ?? item.bearing.label}, ${item.assembly.restraint === 'hanger' ? 'rod' : 'leg'} ${+item.connectorLengthMm.toFixed(3)} mm`).join('; ')}${skipped.length === 0 ? '' : `; skipped ${skipped.length} point(s)`}.`,
       affected: [
         ...placed.map((support) => support.id),
         ...placed.map((support) => `${support.id}/body`).filter((id) => next.entities[id] !== undefined),

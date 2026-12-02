@@ -99,11 +99,23 @@ No core change: plugins in `packages/domain-aec/src/systems/` (SYS1 O1 extension
 
 | Area | Plugin (toolset), folder | Commands | Tests |
 | ---- | ------------------------ | -------- | ----- |
-| Supports (part of SVC-M3, pipes only) | `supports` (`supports`), `systems/supports/` | `import_support_catalog`, `define_support_assembly`, `place_supports` (fixed template or `byRule`, by spacing or points, nearest / named steel), `support_loads` (tributary weight or recorded stress reactions), `check_supports` (HSP_OVERLOADED, HSP_UNVERIFIED_RATING, HSP_LOAD_UNKNOWN, unresolved supports), `support_bom`, `export_support_drawing` (SVG / DXF) | `tests/unit/systems/supports/`, SC-S3P-03 |
+| Supports (part of SVC-M3, pipes only) | `supports` (`supports`), `systems/supports/` | `import_support_catalog` (rows may carry strut section properties: `sectionModulusMm3`, `inertiaMm4`, `elasticModulusMpa`, `allowableStressMpa` / `allowableMomentNm`, `weightKgPerM`, rod / post `maxPipeDn`), `define_support_assembly`, `place_supports` (fixed template or `byRule`, by spacing or points, nearest / named steel, or `reference` = elevation / coordinates plane / building level / slab), `place_trapeze` (one support, several pipes on a catalogue strut: hung on 2 rods from steel or a reference, or standing on 2 posts; services centred or at `firstOffsetMm`, recorded `pointLoads` for ducts / trays), `support_loads` (tributary weight or recorded stress reactions; a trapeze service counts as a support of its run), `check_supports` (HSP_OVERLOADED, HSP_UNVERIFIED_RATING, HSP_LOAD_UNKNOWN, HSP_TRAPEZE_OVERSTRESS, HSP_TRAPEZE_DEFLECTION, HSP_ROD_UNDERSIZED, HSP_TRAPEZE_SECTION_MISSING, unresolved supports with HSP_REFERENCE_UNKNOWN / HSP_REFERENCE_SIDE / HSP_TRAPEZE_GEOMETRY / HSP_TRAPEZE_SPAN), `support_bom`, `export_support_drawing` (SVG / DXF; trapezes get a front view) | `tests/unit/systems/supports/` (strut: VC-SVC-03, 04, 05, 07; reference; trapezeReaders), SC-S3P-03 |
 | Spaces (part of SVC-M1, SVC-M7 hazardous) | `spaces` (`spaces`), `systems/spaces/` | `define_space`, `attach_space`, `delete_space`, `space_contents`, `check_spaces`, `set_ex_rating`, `check_hazardous_areas`; attached maintenance / operation spaces in the interference check | `tests/unit/systems/spaces/`, SC-S3P-06 |
 | Frames and grids (part of SVC-M5) | `coordinates` (`coordinates`), `systems/coordinates/` | `define_coordinate_system`, `coordinates_in_frame`, `list_coordinate_systems`, `add_elevation_plane`, `add_radial_grid`, `grid_point` (local frames only) | `tests/unit/systems/coordinates/` |
 
-Not built: design basis and rule sets (SVC-M0 / M1), space purposes and rooms as space providers, working-space generator, trapezes and multi-service
-supports, supports of ducts and containment, seismic bracing, map / ship / alignment frames, tagging grammars, penetrations (SVC-M4), drawings (SVC-M6),
+Not built: design basis and rule sets (SVC-M0 / M1), space purposes and rooms as space providers, working-space generator, trapeze tiers and trapezes carrying
+ducts / trays as modelled services (they enter as recorded `pointLoads`), supports of ducts and containment, span tables (VC-SVC-06), seismic bracing, map / ship / alignment frames, tagging grammars, penetrations (SVC-M4), drawings (SVC-M6),
 copy / mirror and work packaging (SVC-M7). The plans SC-SVC-01..08 keep these steps unbuilt; their built commands are no longer listed as unbuilt
 (`unbuiltParams` names the `purposes` and `frame` params the built commands do not take).
+
+Trapeze model (as built): the strut axis is horizontal across the first service (`left normal` of its direction); the strut crosses every later service where its axis
+meets the pipe (its `alongMm` is a hint), the strut top sits under the lowest pipe surface (insulation included) and the rods / posts bear on the member, reference or
+slab at each end (a rod measures from the strut underside to the structure part). Statics: simply supported beam on the two rods, point loads = service loads (tributary
+weight, a recorded stress reaction, or the service's own `loadN`) + `pointLoads`; reactions by moments, M at the loads, stress = M / S, deflection by superposition
+(span / deflection, limit `deflectionLimit`, default 240), rod tension = reaction + half the strut weight (the strut weight is not in M or the deflection, as VC-SVC-04
+has it). The rod is the smallest `connectorType` row (default `rod` / `post`) whose `ratedLoadN` covers the tension within its `maxPipeDn`, or `connectorDiameter` fixes
+one. Finding codes keep the plugin's `HSP_` prefix: `HSP_TRAPEZE_OVERSTRESS` = SVC_SUPPORT_OVERSTRESS, `HSP_TRAPEZE_DEFLECTION` = SVC_SUPPORT_DEFLECTION,
+`HSP_ROD_UNDERSIZED` = SVC_ROD_UNDERSIZED (the services plugin renames when it replaces this one). Supports by reference: `reference` replaces `memberId`; planes are
+read from `systems/coordinates` (world elevation of an elevation plane), `building` levels and slabs (underside for hangers, top for rests; the support point must
+be over the slab and outside its openings); the rod / leg length is always re-derived. Plans SC-SVC-01 / 03: `place_trapeze` params corrected to the built schema
+(`services[{ runId, alongMm, loadN? }]`, `firstOffsetMm`, `pointLoads`), their expected rows read `stressMpa` (92.158 MPa = 13 366.3 psi) and `strutUtilisation`.

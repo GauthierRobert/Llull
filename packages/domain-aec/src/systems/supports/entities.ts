@@ -10,10 +10,11 @@ import type { Vec3 } from '@core/model/vectors';
 import { collectSteelBars } from '../../industrial/steelDesign/steelMemberBars';
 import { ensureLayerIds } from '../../shared/derived';
 import { sweepMesh } from '../../shared/mesh';
-import { getSupports, type PlacedSupport } from './model';
+import { getSupports, type PlacedSupport, type PlacedTrapeze } from './model';
 import { resolveSupport, type ResolvedSupport } from './resolve';
+import { resolveTrapeze } from './resolveTrapeze';
+import { SUPPORT_LAYER_ID, mergeMeshes, trapezeBody } from './trapezeBodies';
 
-const SUPPORT_LAYER_ID = 'layer-pipe-supports';
 const LAYER_COLORS: ReadonlyMap<string, string> = new Map([[SUPPORT_LAYER_ID, '#b5651d']]);
 /** Display: rod / leg section, part wall and minimum part height, mm. */
 const CONNECTOR_MM = 20;
@@ -29,18 +30,6 @@ const square = (half: number): Vec2[] => [
 
 function stack(z0: number, z1: number, point: Vec3, half: number): MeshData | null {
   return z1 > z0 ? sweepMesh(square(half), [], [point[0], point[1], z0], [point[0], point[1], z1], 0, 1) : null;
-}
-
-function merge(meshes: readonly (MeshData | null)[]): MeshData {
-  const positions: number[] = [];
-  const indices: number[] = [];
-  for (const mesh of meshes) {
-    if (mesh === null) continue;
-    const offset = positions.length / 3;
-    for (const value of mesh.positions) positions.push(value);
-    for (const index of mesh.indices) indices.push(index + offset);
-  }
-  return { positions, indices };
 }
 
 /** Vertical extents [bottom, top] of the pipe part, connector and structure part of a resolved support, absolute mm. */
@@ -77,7 +66,7 @@ function bodyOf(resolved: ResolvedSupport): MeshSolidEntity {
   const parts = supportStack(resolved);
   const point = resolved.pipe.point;
   const half = resolved.pipe.odMm / 2 + resolved.pipe.insulationMm + PART_MM;
-  const mesh = merge([
+  const mesh = mergeMeshes([
     stack(...parts.pipe, point, half),
     stack(...parts.connector, point, CONNECTOR_MM / 2),
     stack(...parts.structure, point, half),
@@ -95,8 +84,8 @@ function bodyOf(resolved: ResolvedSupport): MeshSolidEntity {
   };
 }
 
-/** Support body ids are `<support id>/body` with support ids minted as `hsup-...`. */
-const isSupportBody = (id: string): boolean => id.startsWith('hsup-') && id.endsWith('/body');
+/** Support body ids are `<support id>/body` with support ids minted as `hsup-...` (trapezes: `htrp-...`). */
+const isSupportBody = (id: string): boolean => (id.startsWith('hsup-') || id.startsWith('htrp-')) && id.endsWith('/body');
 
 /** Ids of the support bodies present in `doc`. */
 export const supportEntityIds = (doc: Pick<CadDocument, 'entities'>): Set<string> =>
@@ -111,6 +100,10 @@ export function withSupportEntities(doc: CadDocument): CadDocument {
     const resolved = resolveSupport(doc, own(supports.supports, id) as PlacedSupport, bars);
     return resolved.ok ? [bodyOf(resolved)] : [];
   });
+  for (const id of supports.trapezeOrder) {
+    const resolved = resolveTrapeze(doc, own(supports.trapezes, id) as PlacedTrapeze, bars);
+    if (resolved.ok) bodies.push(trapezeBody(resolved));
+  }
   const unchanged = bodies.length === stale.size && bodies.every((body) => JSON.stringify(doc.entities[body.id]) === JSON.stringify(body));
   if (unchanged) return doc;
   const entities: Record<string, Entity> = {};

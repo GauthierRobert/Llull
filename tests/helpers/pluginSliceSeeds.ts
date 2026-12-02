@@ -14,6 +14,7 @@ import { cableParams as electricalCableParams, routedDoc as electricalRoutedDoc 
 import { coordinatesDoc, spacesDoc } from '../unit/systems/spaces/seedDocs';
 import { ahuDoc, mainDoc as hvacMainDoc, onlyRun as hvacOnlyRun } from '../unit/systems/hvac/fixtures';
 import { HANGERS, supportScene } from '../unit/systems/supports/fixtures';
+import { STRUT_CATALOG } from '../unit/systems/supports/trapezeFixtures';
 import { FEED_PUMP, runSteps } from '../unit/plant/pid/authoringFixtures';
 import { runPlan } from '../golden/runPlan';
 import { plans, type GoldenAction } from '../golden/plans';
@@ -708,7 +709,16 @@ export const SLICE_SEEDS: Readonly<Record<string, PluginSliceSeed>> = {
   },
   supports: {
     roots: ['systems.supports'],
-    build: () => execute(supportScene(), 'place_supports', HANGERS).document,
+    build: () => {
+      const hung = execute(supportScene(), 'place_supports', HANGERS).document;
+      const catalog = execute(hung, 'import_support_catalog', { catalog: STRUT_CATALOG }).document;
+      return execute(catalog, 'place_trapeze', {
+        strut: 'P1000',
+        spanMm: 500,
+        services: [{ runId: Object.keys(hung.plant?.piping?.runs ?? {})[0], alongMm: 5600 }],
+        reference: { kind: 'elevation', elevationMm: 5000 },
+      }).document;
+    },
     query: { name: 'check_supports', params: constant({}) },
     mutate: {
       name: 'define_support_assembly',

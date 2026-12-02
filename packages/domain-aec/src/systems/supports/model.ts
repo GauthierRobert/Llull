@@ -20,6 +20,20 @@ export interface SupportComponent {
   /** Where the rating comes from; absent = unverified (check_supports HSP_UNVERIFIED_RATING). */
   readonly source?: string;
   readonly massKg?: number;
+  /** Strut section (TR-SVC-05): section modulus S, mm3 (strut rows; bending stress = M / S). */
+  readonly sectionModulusMm3?: number;
+  /** Strut second moment of area I, mm4 (deflection). */
+  readonly inertiaMm4?: number;
+  /** Strut elastic modulus E, MPa (deflection). */
+  readonly elasticModulusMpa?: number;
+  /** Allowable bending stress, MPa (utilisation = sigma / allowable). */
+  readonly allowableStressMpa?: number;
+  /** Permissible bending moment, N m (utilisation = M / permissible); used with or instead of the allowable stress. */
+  readonly allowableMomentNm?: number;
+  /** Strut weight per metre, kg/m (half of its span weight adds to each rod). */
+  readonly weightKgPerM?: number;
+  /** Largest pipe DN a rod / post row may carry (a size limit of the catalogue, e.g. 3/8 in rods up to NPS 4). */
+  readonly maxPipeDn?: number;
 }
 
 export interface SupportCatalog {
@@ -55,7 +69,14 @@ export interface AssemblyTemplate {
   readonly rule?: SelectionRule;
 }
 
-/** A support on a pipe run: where it is, the steel it hangs from / rests on, and either a fixed template or `byRule` (re-selected on every read). */
+/** What a support bears on when there is no steel member (S3P-HSP-01, "by reference"): a plane its rod / leg length is measured to. */
+export type SupportReference =
+  | { readonly kind: 'elevation'; readonly elevationMm: number }
+  | { readonly kind: 'plane'; readonly plane: string }
+  | { readonly kind: 'level'; readonly levelId: string }
+  | { readonly kind: 'slab'; readonly slabId: string };
+
+/** A support on a pipe run: where it is, the steel it hangs from / rests on (or the reference it is measured to), and either a fixed template or `byRule` (re-selected on every read). */
 export interface PlacedSupport {
   readonly id: string;
   readonly mark: string;
@@ -63,8 +84,51 @@ export interface PlacedSupport {
   /** Distance from the run start along its centreline (corner to corner), mm. */
   readonly alongMm: number;
   readonly memberId?: string;
+  /** Replaces the steel: an elevation, a named elevation plane, a building level or a slab. Never together with `memberId`. */
+  readonly reference?: SupportReference;
   readonly assemblyId?: string;
   readonly byRule: boolean;
+}
+
+/** One pipe carried by a trapeze: the run point it sits at, and an optional recorded load replacing the tributary weight, N. */
+export interface TrapezeService {
+  readonly runId: string;
+  readonly alongMm: number;
+  readonly loadN?: number;
+}
+
+/** A load on the strut that is not a modelled pipe (a duct, a tray, equipment), at `positionMm` from the left rod, N. */
+export interface TrapezePointLoad {
+  readonly positionMm: number;
+  readonly loadN: number;
+  readonly label?: string;
+}
+
+export const MOUNTINGS = ['hung', 'posted'] as const;
+export type Mounting = (typeof MOUNTINGS)[number];
+
+/**
+ * A support carrying several pipes (S3P-HSP-05, FR-SVC-09): a strut of catalogue type `strut` across the services on two rods (hung from steel or a reference)
+ * or two posts (standing on one). The strut axis, its position and the service stations are re-derived from the runs; only the intent is stored.
+ */
+export interface PlacedTrapeze {
+  readonly id: string;
+  readonly mark: string;
+  readonly strut: string;
+  /** Distance between the two rods / posts, mm. */
+  readonly spanMm: number;
+  readonly mounting: Mounting;
+  readonly services: readonly TrapezeService[];
+  readonly pointLoads: readonly TrapezePointLoad[];
+  /** Distance from the left rod to the first service along the strut, mm; absent = the services centred on the span. */
+  readonly firstOffsetMm?: number;
+  /** Catalogue type of the rods / posts (default rod / post) and the diameter; absent diameter = the smallest row that carries the load. */
+  readonly connectorType?: string;
+  readonly connectorDiameter?: string;
+  /** Catalogue type of the part joining a rod / post to the structure (beam clamp, base plate); its height shortens the rod. */
+  readonly structureType?: string;
+  readonly memberId?: string;
+  readonly reference?: SupportReference;
 }
 
 export interface SupportsSlice {
@@ -75,6 +139,9 @@ export interface SupportsSlice {
   readonly assemblyOrder: readonly string[];
   readonly supports: Readonly<Record<string, PlacedSupport>>;
   readonly supportOrder: readonly string[];
+  /** Absent in files saved before trapezes (read as empty by `getSupports`). */
+  readonly trapezes: Readonly<Record<string, PlacedTrapeze>>;
+  readonly trapezeOrder: readonly string[];
 }
 
 export const EMPTY_SUPPORTS: SupportsSlice = {
@@ -85,8 +152,15 @@ export const EMPTY_SUPPORTS: SupportsSlice = {
   assemblyOrder: [],
   supports: {},
   supportOrder: [],
+  trapezes: {},
+  trapezeOrder: [],
 };
 
-export const getSupports = (doc: Pick<CadDocument, 'systems'>): SupportsSlice => doc.systems?.supports ?? EMPTY_SUPPORTS;
+/** The slice of `doc`; a file saved before trapezes reads them as empty. */
+export function getSupports(doc: Pick<CadDocument, 'systems'>): SupportsSlice {
+  const saved = doc.systems?.supports;
+  if (saved === undefined) return EMPTY_SUPPORTS;
+  return saved.trapezes === undefined ? { ...saved, trapezes: {}, trapezeOrder: [] } : saved;
+}
 
 export const withSupports = (doc: CadDocument, supports: SupportsSlice): CadDocument => ({ ...doc, systems: { ...doc.systems, supports } });

@@ -95,7 +95,6 @@
     "docs/systems/03-services-coordination/validation/plans/sc-svc-01-office-trapeze-firestop.json": [
       "check_penetrations",
       "find_penetrations",
-      "place_trapeze",
       "seismic_bracing",
       "set_design_basis"
     ],
@@ -104,7 +103,6 @@
       "set_design_basis"
     ],
     "docs/systems/03-services-coordination/validation/plans/sc-svc-03-factory-multi-service-rack.json": [
-      "place_trapeze",
       "set_design_basis"
     ],
     "docs/systems/03-services-coordination/validation/plans/sc-svc-04-ship-frames-compartments.json": [
