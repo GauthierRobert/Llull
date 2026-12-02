@@ -3,7 +3,7 @@
 Rendered from `validation/data/parity_matrix.json` by `tests/unit/plant/parity/smart3dParity.test.ts` (baseline 2026-11-30).
 Regenerate with `UPDATE_S3P_MATRIX=1 npx vitest run tests/unit/plant/parity/smart3dParity.test.ts`. Do not edit by hand.
 
-**149 capabilities, 140 in scope. Parity score 75 %** (full = 1, partial = 0.5, absent = 0; out of scope excluded).
+**149 capabilities, 140 in scope. Parity score 76 %** (full = 1, partial = 0.5, absent = 0; out of scope excluded).
 
 | Module | S3D task | In scope | Full | Partial | Absent | Out of scope | Score |
 | ------ | -------- | -------- | ---- | ------- | ------ | ------------ | ----- |
