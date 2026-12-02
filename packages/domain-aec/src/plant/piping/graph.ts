@@ -146,6 +146,7 @@ export function buildGraph(doc: CadDocument, runs: readonly GraphRun[]): RunGrap
   const records: PortRecord[] = [];
   for (const { runId, lineId, derivation } of runs)
     for (const part of derivation.parts) {
+      if (part.kind === 'sleeve') continue;
       parts.set(part.id, { part, runId, lineId });
       part.ports.forEach((port, index) => records.push({ owner: part.id, index, port, external: false }));
     }

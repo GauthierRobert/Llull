@@ -12,6 +12,8 @@ import type { ExecutionContext } from '@core/commands/types';
 import { scene as interferenceScene } from '../unit/systems/interference/fixtures';
 import { cableParams as electricalCableParams, routedDoc as electricalRoutedDoc } from '../unit/systems/electrical/fixtures';
 import { coordinatesDoc, spacesDoc } from '../unit/systems/spaces/seedDocs';
+import { fireproofingDoc, steelConnectionsDoc } from '../unit/plant/structures/seedDocs';
+import { penetrationsSeedDocument } from '../unit/systems/penetrations/fixtures';
 import { GALV_SPEC, ahuDoc, mainDoc as hvacMainDoc, onlyRun as hvacOnlyRun } from '../unit/systems/hvac/fixtures';
 import { HANGERS, supportScene } from '../unit/systems/supports/fixtures';
 import { STRUT_CATALOG } from '../unit/systems/supports/trapezeFixtures';
@@ -127,6 +129,26 @@ function hvacSharesMutation(variant: string, edit: (shares: Record<string, unkno
     },
   };
 }
+
+/** Clones the first fireproofing record under a new key (and id) with the same host: a double self-weight the loader must refuse. */
+const fireproofingCloneMutation: SliceMutation = {
+  kind: 'duplicate-id',
+  path: 'plant.fireproofing.records.<clone>',
+  label: 'targeted:clones a record under a new key with the same hostId @ plant.fireproofing.records',
+  apply: (raw) => {
+    const copy = structuredClone(raw);
+    const slice = ((copy['plant'] as Record<string, unknown> | undefined)?.['fireproofing'] ?? {}) as {
+      records?: Record<string, Record<string, unknown>>;
+      order?: string[];
+    };
+    const [first] = Object.values(slice.records ?? {});
+    if (first !== undefined && slice.records !== undefined && slice.order !== undefined) {
+      slice.records['fp-clone'] = { ...first, id: 'fp-clone' };
+      slice.order.push('fp-clone');
+    }
+    return copy;
+  },
+};
 
 function winderInputsMutation(
   variant: string,
@@ -701,6 +723,25 @@ export const SLICE_SEEDS: Readonly<Record<string, PluginSliceSeed>> = {
       name: 'define_space',
       params: constant({ name: 'FUZZ-SPACE', kind: 'zone', box: { min: [0, 0, 0], max: [1000, 1000, 1000] } }),
     },
+  },
+  fireproofing: {
+    roots: ['plant.fireproofing'],
+    extraMutations: [fireproofingCloneMutation],
+    build: fireproofingDoc,
+    query: { name: 'fireproofing_takeoff', params: constant({}) },
+    mutate: { name: 'add_fireproofing', params: constant({ rule: { profileFamily: 'IPE' }, type: 'box', thicknessMm: 10 }) },
+  },
+  penetrations: {
+    roots: ['systems.penetrations'],
+    build: penetrationsSeedDocument,
+    query: { name: 'check_penetrations', params: constant({}) },
+    mutate: { name: 'request_provision', params: constant({ type: 'sleeve', clearanceMm: 10 }) },
+  },
+  steelConnections: {
+    roots: ['plant.steelConnections'],
+    build: steelConnectionsDoc,
+    query: { name: 'steel_connection_takeoff', params: constant({}) },
+    mutate: { name: 'add_assembly_connections', params: constant({ kind: 'fin_plate', toleranceMm: 400 }) },
   },
   coordinates: {
     roots: ['systems.coordinates'],

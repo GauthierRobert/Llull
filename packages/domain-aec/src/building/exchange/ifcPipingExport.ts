@@ -330,6 +330,7 @@ export function exportPipingProducts(
     const line = piping.lines[lineId];
     if (line === undefined) continue;
     for (const part of derivation.parts) {
+      if (part.kind === 'sleeve') continue;
       const kind = classOf(part);
       const solids = productRevolutions(part, line).map((entity) => solidOf(context, entity));
       if (kind === null || solids.length === 0) {

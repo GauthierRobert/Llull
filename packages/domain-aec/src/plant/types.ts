@@ -13,6 +13,8 @@ import type { PlantDataModel } from './data/model';
 import type { PidModel } from './pid/model';
 import type { StressSlice } from './stress/model/schema';
 import type { S3dModel } from './interop/s3d/model';
+import type { FireproofingSlice } from './structures/fireproofing/model';
+import type { SteelConnectionsSlice } from '../industrial/connections/assembly/model';
 
 /** Butt weld, flanged, socket weld, screwed, plain end, wafer, lug (02 RTE §3.1). */
 export type EndType = 'BW' | 'FL' | 'SW' | 'SC' | 'PL' | 'WAF' | 'LUG';
@@ -222,7 +224,20 @@ export interface RoutedPart {
   /** `${runId}/${kind}-${k}`, k counted per kind from 1 in route order. */
   readonly id: string;
   readonly runId: string;
-  readonly kind: 'pipe' | 'elbow' | 'tee' | 'olet' | 'stubIn' | 'reducer' | 'flange' | 'gasket' | 'boltSet' | 'valve' | 'inline' | 'cap';
+  readonly kind:
+    | 'pipe'
+    | 'elbow'
+    | 'tee'
+    | 'olet'
+    | 'stubIn'
+    | 'reducer'
+    | 'flange'
+    | 'gasket'
+    | 'boltSet'
+    | 'valve'
+    | 'inline'
+    | 'cap'
+    | 'sleeve';
   /** `<spec>/<component id>/<size>`, e.g. `CS150/E90-LR/4`. */
   readonly catalogueKey: string;
   /** Takeoff key: PSC component type plus bend radius, e.g. `elbow90LR`, `flangeWeldNeck`. */
@@ -290,6 +305,10 @@ export interface PlantModel {
   readonly stress?: StressSlice;
   /** 11 S3D: Smart 3D target profile and project mapping tables (plugin `s3d-interop`). */
   readonly s3d?: S3dModel;
+  /** 17 S3P-M9: passive fire protection records on steel members and vessel supports (plugin `fireproofing`). */
+  readonly fireproofing?: FireproofingSlice;
+  /** 48 S3P-M9: steel frame / assembly connections by rule (plugin `steelConnections`). */
+  readonly steelConnections?: SteelConnectionsSlice;
 }
 
 declare module '@core/model/documentExtensions' {

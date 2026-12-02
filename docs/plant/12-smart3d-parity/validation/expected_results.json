@@ -571,7 +571,7 @@
         "formula": "OD 114.3 + 2 x insulation 0 + 2 x clearance 25",
         "unopenedBefore": 1,
         "unopenedAfter": 0,
-        "code": "STR_UNOPENED_CROSSING"
+        "code": "SVC_UNOPENED_CROSSING"
       },
       "tolerance": "1e-6 mm",
       "source": "TECHNICAL_SPEC 4.4 closed form",

@@ -3,6 +3,7 @@
  * / beam / brace) that decides which check applies.
  */
 
+import { fireproofingKgPerMetre } from '../../plant/structures/fireproofing/selfWeight';
 import type { CadDocument, Vec3 } from '@core/model/types';
 import type { BaseFixity, BuildingModel, JointFixity, MemberRole } from '@aec/building/types';
 import { fromMm } from '@core/model/units';
@@ -40,6 +41,8 @@ export interface SteelBar {
   readonly baseFixity: BaseFixity;
   /** Fixity of the column's base plate, undefined without a plate. */
   readonly plateFixity: BaseFixity | undefined;
+  /** Fireproofing mass per metre of axis, kg/m (0 / absent without protection): part of the self-weight. */
+  readonly fireproofingKgPerM?: number;
 }
 
 /** Document-unit → mm conversion and level elevations of a building. */
@@ -84,6 +87,10 @@ function classify(
   const skip = (reason: string): { kind: BarKind; reason: string } => ({ kind: 'skipped', reason });
   if (profile === null) return skip(`profile '${profileName}' is not in the steel catalogue (list_steel_profiles)`);
   if (!(length > 1)) return skip('member length is zero');
+  if (profile.taper !== undefined)
+    return skip(
+      `STL_TAPERED_UNSUPPORTED: ${profile.name} is a tapered built-up member; the steel design checks use one constant section, so it is not analysed (mass, takeoff and fireproofing are exact)`,
+    );
   const pointer = POINTER[role];
   if (pointer !== undefined) {
     return skip(`role '${role}' carries roof, wind or crane loads that check_steel_members does not derive — use ${pointer}`);
@@ -108,6 +115,7 @@ export function collectSteelBars(doc: CadDocument): SteelBar[] {
   for (const element of Object.values(building.elements)) {
     if (element.category === 'plate') plateFixities.set(element.memberId, element.fixity ?? 'pinned');
   }
+  const fireproofing = fireproofingKgPerMetre(doc);
   for (const element of elementsOf(building, 'member')) {
     const base = elevationMm(element.levelId);
     const point = (value: readonly number[]): Vec3 => [toMm(value[0] ?? 0), toMm(value[1] ?? 0), base + toMm(value[2] ?? 0)];
@@ -138,13 +146,15 @@ export function collectSteelBars(doc: CadDocument): SteelBar[] {
       endJoint: element.endJoint ?? 'pinned',
       baseFixity: element.baseFixity ?? plateFixities.get(element.id) ?? 'pinned',
       plateFixity: plateFixities.get(element.id),
+      ...(fireproofing.has(element.id) ? { fireproofingKgPerM: fireproofing.get(element.id) as number } : {}),
     });
   }
   return bars;
 }
 
 /** Self weight of a profile, kN/m. */
-export const selfWeightPerMetre = (profile: SteelProfile): number => weightKnPerMetre(profile.massPerMetre);
+export const selfWeightPerMetre = (profile: SteelProfile, fireproofingKgPerM = 0): number =>
+  weightKnPerMetre(profile.massPerMetre + fireproofingKgPerM);
 
 /** Top of steel of a horizontal beam (axis mid-height + half the section depth), mm. */
 export const topOfSteel = (bar: SteelBar): number => (bar.start[2] + bar.end[2]) / 2 + (bar.profile?.h ?? 0) / 2;

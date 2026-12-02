@@ -171,10 +171,44 @@ function statusFindings(doc: CadDocument): IntegrityFinding[] {
     }));
 }
 
-/** Every dangling reference of the document in a deterministic order: piping, plant data, building hosts, statuses. */
+/** Provisions and fireproofing records whose host (or, for a provision, service) no longer exists; reported only (the owner commands re-link or remove them). */
+function structureFindings(doc: CadDocument): IntegrityFinding[] {
+  const elements = getBuilding(doc).elements;
+  const found: IntegrityFinding[] = [];
+  const slice = doc.systems?.penetrations;
+  for (const id of slice?.order ?? []) {
+    const provision = slice?.provisions[id];
+    if (provision === undefined) continue;
+    const sourceExists =
+      own(getPiping(doc).runs, provision.sourceId) !== undefined ||
+      own(doc.systems?.hvac?.runs ?? {}, provision.sourceId) !== undefined ||
+      own(doc.systems?.electrical?.runs ?? {}, provision.sourceId) !== undefined ||
+      own(elements, provision.sourceId) !== undefined;
+    if (own(elements, provision.hostId) === undefined || !sourceExists)
+      found.push({
+        code: 'INT_DANGLING_HOST',
+        objectIds: [id],
+        message: `provision ${id} refers to ${own(elements, provision.hostId) === undefined ? `host ${provision.hostId}` : `service ${provision.sourceId}`}, which does not exist (set_provision_status rejected, or request it again)`,
+      });
+  }
+  const fireproofing = doc.plant?.fireproofing;
+  for (const id of fireproofing?.order ?? []) {
+    const record = fireproofing?.records[id];
+    if (record !== undefined && own(elements, record.hostId) === undefined)
+      found.push({
+        code: 'INT_DANGLING_HOST',
+        objectIds: [id],
+        message: `fireproofing ${id} protects ${record.hostId}, which does not exist (remove_fireproofing)`,
+      });
+  }
+  return found;
+}
+
+/** Every dangling reference of the document in a deterministic order: piping, plant data, building hosts, statuses, provisions and fireproofing. */
 export const integrityFindings = (doc: CadDocument): IntegrityFinding[] => [
   ...pipingFindings(doc),
   ...plantFindings(doc),
   ...buildingFindings(doc),
   ...statusFindings(doc),
+  ...structureFindings(doc),
 ];

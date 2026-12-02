@@ -32,7 +32,7 @@ export interface BeamLoads {
 /** Beam with its self weight as the first line piece. */
 export function createBeamLoads(bar: SteelBar): BeamLoads {
   const lengthM = bar.length / 1000;
-  const weight = bar.profile ? selfWeightPerMetre(bar.profile) : 0;
+  const weight = bar.profile ? selfWeightPerMetre(bar.profile, bar.fireproofingKgPerM) : 0;
   const bins = Math.max(1, Math.ceil(lengthM / BIN_WIDTH));
   return {
     bar,

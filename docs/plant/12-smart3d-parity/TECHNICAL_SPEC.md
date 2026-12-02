@@ -184,7 +184,7 @@ Params are given as the zod shape (all lengths in document units, plant document
 | `add_equipment_port`                        | `equipment`, `mark`, `discipline`, `location`, size                                                     | HVAC / cableway / conduit / foundation port                        |
 | `add_equipment_foundation`                  | `equipment`, `type block | pedestal | octagon`, `edgeMm`, `heightMm`, `boltInsetMm`, `groutMm`           | anchor bolts from base; `EQF_MASS_RATIO` warning (rotating)        |
 | `add_fireproofing` / `fireproofing_takeoff` | `memberIds` or rule `{ profileFamily?, memberType? }`, `type box | contour`, `thicknessMm`, `zoneTopMm`, `condition add | retain` | area, volume, mass; joins self-weight                              |
-| `request_provision` / `find_penetrations`     | `crossing { runId | ductId | trayId }`, `host`, `type opening | sleeve`, `clearanceMm`, `fireSeal?`     | size = OD + 2 × insulation + 2 × clearance; `STR_UNOPENED_CROSSING` finding |
+| `request_provision` / `find_penetrations`     | `crossing { runId | ductId | trayId }`, `host`, `type opening | sleeve`, `clearanceMm`, `fireSeal?`     | size = OD + 2 × insulation + 2 × clearance; `SVC_UNOPENED_CROSSING` finding |
 | `add_assembly_connections`                  | `memberIds`, `rule`                                                                                    | shear clip / fin plate / gusset / splice, cutbacks                 |
 | `export_analysis_model` (ro)                | `format "llull-sam-1"`                                                                                 | §7.2                                                               |
 | `add_pipe_tap`                              | `on { runPart | nozzle | equipment shell }`, `dn`, `purpose drain | vent | instrument`, `endType`       | a tie-in that `route_pipe` can start from                          |
@@ -291,7 +291,7 @@ direction reflected, valve operator direction reflected, nozzles reflected, tag 
 | `HSP_OVERLOADED`           | error    | `check_supports` | utilisation > 1                                                    |
 | `HSP_UNVERIFIED_RATING`    | warning  | `check_supports` | rated load without source                                          |
 | `EQF_MASS_RATIO`           | warning  | `add_equipment_foundation`, `check_equipment` | block mass < ratio × machine mass (rotating)  |
-| `STR_UNOPENED_CROSSING`    | error    | `find_penetrations`, To Do List | a run / duct / tray crosses a slab, wall or grating without an opening |
+| `SVC_UNOPENED_CROSSING`    | error    | `find_penetrations`, `check_penetrations`, To Do List | a run / duct / tray crosses a slab, wall, grating or member without an opening, sleeve or provision (the generic systems-pack code; supersedes the `STR_` sketch) |
 | `SPC_KEEP_OUT_VIOLATED`    | error    | `check_spaces`           | object inside a keep-out space                                      |
 | `SPC_ESCAPE_OBSTRUCTED`    | error    | `check_spaces`           | escape space intersected                                            |
 | `SPC_HAZARD_RATING`        | warning  | `check_hazardous_areas`  | equipment in a zone without a suitable rating                       |
@@ -398,7 +398,7 @@ checked and committed by a TS command).
 [../09-plant-visualization-review/TECHNICAL_SPEC.md](../09-plant-visualization-review/TECHNICAL_SPEC.md) (BVH, review) ·
 [../11-smart3d-interop/TECHNICAL_SPEC.md](../11-smart3d-interop/TECHNICAL_SPEC.md) (file routes).
 
-## 13. As built (S3P-M1..M3, 2026-12-01; S3P-M4..M6, 2026-12-02)
+## 13. As built (S3P-M1..M3, 2026-12-01; S3P-M4..M6 and M9, 2026-12-02)
 
 Parity score 54 % → 63 % after M1..M3 → 75 % after M4..M6 (PARITY_MATRIX.md; the FUNCTIONAL_SPEC KPI asked ≥ 74 % after the MUST items). Every command lives in a plugin of `packages/domain-aec/src/systems/` (slice `doc.systems`, one optional sub-record per
 area, SYS-2); **no core change**: SYS1 O1 was not needed for these milestones (the lock guard uses `CadPlugin.guards`, the To Do providers are a registry inside
@@ -413,6 +413,7 @@ domain-aec, the local check is the interference plugin's `DocumentExtension.reco
 | S3P-M4 | `hvac` (`hvac`), `systems/hvac/` + `servicePorts` (`plant_equipment`), `systems/ports/` + `systems/shared/friction.ts` | see [systems 01 HVC §11](../../systems/01-hvac/TECHNICAL_SPEC.md); `add_equipment_port` | SC-S3P-01 (`scS3p01Hvac.test.ts`), VC-S3P-01..05 (`tests/unit/systems/hvac/`) |
 | S3P-M5 | `supports` (`supports`), `systems/supports/` | `import_support_catalog`, `define_support_assembly`, `place_supports`, `support_loads`, `check_supports`, `support_bom`, `export_support_drawing` | SC-S3P-03 (`scS3p03Supports.test.ts`), VC-S3P-10..14 (`tests/unit/systems/supports/`) |
 | S3P-M6 | `spaces` (`spaces`), `systems/spaces/`; `coordinates` (`coordinates`), `systems/coordinates/` | `define_space`, `attach_space`, `delete_space`, `space_contents`, `check_spaces`, `set_ex_rating`, `check_hazardous_areas`; `define_coordinate_system`, `define_ship_frames`, `define_alignment_frame`, `define_map_conversion`, `set_active_coordinate_system`, `coordinates_in_frame`, `list_coordinate_systems`, `add_elevation_plane`, `add_radial_grid`, `grid_point` | SC-S3P-06 (`scS3p06Spaces.test.ts`), VC-S3P-20, 22 (`tests/unit/systems/spaces/`, `tests/unit/systems/coordinates/`) |
+| S3P-M9 | `fireproofing` (`plant_structures`), `plant/structures/fireproofing/`; `penetrations` (`coordination`), `systems/penetrations/`; `steelConnections` (`building`), `industrial/connections/assembly/` | `add_fireproofing`, `fireproofing_takeoff`, `remove_fireproofing`; `find_penetrations`, `request_provision`, `set_provision_status`, `create_openings_from_provisions`, `assign_firestop`, `check_penetrations`; `connect_members`, `add_assembly_connections`, `split_member`, `steel_connection_takeoff` | SC-S3P-05 (`scS3p05Structures.test.ts`), VC-S3P-17..19, 39 (`tests/unit/plant/structures/fireproofing.test.ts`, `connections.test.ts`, `tests/unit/systems/penetrations/`) |
 
 Decisions and deviations:
 
@@ -466,4 +467,35 @@ Decisions and deviations:
   object (an L-shaped run does not claim the inside corner of its extent); a hazardous zone attached to its source checks that source; attaching an existing
   box space keeps it where it stands (prisms refused). Plan SC-S3P-06's
   last row corrected to the true box centre (z 600). Not built (SVC-M1 / M5): space purposes of the generic space model, rooms as space providers.
-
+- **Fireproofing, penetrations, steel connections (M9)**: three plugins, no core change. *Fireproofing* (`doc.plant.fireproofing`): one record per host (steel member, or the
+  skirt / legs of a parametric vessel; a duplicate host is refused on load); quantities are never stored, they are derived from the host on every read, so a moved / resized
+  host re-derives them (TR-S3P-07) and `reconcile` drops a record whose host was deleted. Box cross-section = (h + 2t)(b + 2t) minus the section (steel area; gross outline for
+  hollow sections); contour = rounded offset of the outline: area = P t + (nc pi / 4 - nr) t2 with nc convex and nr re-entrant right-angle corners (I / H: (2 pi - 4) t2), outer
+  = P + (nc pi / 2 - 2 nr) t; a contour that would bridge the flange notch (2 t >= h - 2 tf), exceed the box or fill a leg is measured as the box and says `fallback "box"`; density 2400 kg/m3
+  (VC-S3P-17: IPE300 6 m, 50 mm box: 94624.2 mm2, 0.5677 m3, 1362.6 kg); `zoneTopMm` = highest protected world z (a rule skips members entirely above it and lists them;
+  explicit ids above it are refused); `insideSkirt` adds the inside face of a skirt (API 2218). The mass joins `quantity_takeoff` (`fireproofing.<type>-<condition>.m3 | m2 | kg`) and
+  the member self-weight of the steel design checks (`SteelBar.fireproofingKgPerM`), IFC gets an IfcCovering (WRAPPING). `split_member` repeats the record on the new pieces.
+  *Penetrations* (`doc.systems.penetrations`): crossings are re-derived on every read, never stored: service centreline segments (the clash bodies of pipe runs, duct runs and
+  containment runs, insulation envelopes included, plus legacy pipe / tray elements) against slabs, walls, gratings (plates) and steel members (boxes), broad phase = the clash
+  BVH (`solidIndex`); a crossing is `opened` (the host already has a slab opening or a wall door / window around it), `provided` (a non-rejected provision is linked) or `unopened`.
+  **Codes are the generic systems-pack ones** (`SVC_UNOPENED_CROSSING`, `SVC_FIRESTOP_RATING`, `SVC_PROVISION_ORPHAN`, plus `SVC_PROVISION_STALE`); the plan's `STR_UNOPENED_CROSSING` was renamed;
+  refusals are `PEN_*`. A provision stores its source, host and the snapshot of its crossing. An UNFROZEN provision (requested / approved, not cut) follows its crossing through `reconcile`
+  (nearest crossing of the same service and host); a FROZEN one (built, or cut into a host) keeps its snapshot, holds only while that snapshot still contains the crossing
+  (across the void and along its length) and is otherwise stale (`SVC_PROVISION_STALE`), never dragged along. Provisions of a deleted service or host are dropped, a cut slab opening is
+  found again by its outline polygon (not an index) and `realized` is released when it is gone; `remove_provision` clears orphan and stale findings. Size = OD + 2 x insulation + 2 x clearance (per side, default 25:
+  DN100 gives 164.3 mm). `create_openings_from_provisions` cuts approved provisions: slabs through `add_slab_opening`, walls through `add_window` (material void: the wall mesh is cut and the opening
+  moves with its wall), gratings through a plan opening of the panel mesh, I-section members through a web hole in the member frame (round or rectangular, the service within about 30 degrees of the web normal, the void inside the web; the hole moves with the member; the member mesh is the two flanges plus the web as a plate with the hole in its outline, the clash body the flanges plus web pieces around the hole), other sections (hollow) through a record. Clash exemption (`registerClashExemptions`, honoured by `check_clashes` and the interference run; the local check does not apply
+  it): exact `<clash body>|<host>` pairs of crossings that are `opened`, or covered by an APPROVED / BUILT provision whose snapshot still contains them; a requested provision exempts nothing.
+  To Do List provider `check_penetrations`; integrity; IFC: an approved / built provision is an IfcOpeningElement + IfcRelVoidsElement (extruded along the service axis; the void of a sleeve is
+  its outer size), a sleeve adds an IfcPipeSegment (USERDEFINED, SLEEVE, hollow, 3 mm wall) filling it, a requested provision is an IfcBuildingElementProxy PROVISIONFORVOID; approved / built sleeves
+  also derive a hollow body (`<provision id>/sleeve`: read-only, omitted from saved files, re-derived on load) and, on a spec-driven pipe run, a non-pressure PART of that run (`<run>/sleeve-<k>`, typeKey `penetrationSleeve`, no ports: it encloses the pipe; in the run derivation, piping_takeoff and the MTO, listed as skipped in the PCF, no isometric symbol). Plan SC-S3P-05 corrected: steps 15 / 16 use `request_provision` (find_penetrations is
+  read-only) and the code is `SVC_UNOPENED_CROSSING`; its `unbuilt` list is gone. *Steel connections* (`doc.plant.steelConnections`): a record stores INPUTS (kind, member end, support, frame type,
+  gap, bolt size, cope on / off) in one slot per member end and kind family (a frame and an assembly connection of the same end coexist); nodes, copes, plate / angle / bolt / weld quantities and bodies
+  are derived on read from the members now (an upsized beam re-derives its clip). `connect_members` (frame connections): autoconnect by tolerance, types `axis_along` / `flush` / `gap` / `seated` / `align`,
+  moves through `update_steel_member`, and the end is RE-EVALUATED whenever its support moves or is resized (a member moved by itself is not pulled back; `remove_steel_connection` detaches).
+  `add_assembly_connections` picks by rule (brace -> gusset, collinear end to end -> splice made once by the lower-id partner, else shear clip; fin plate on request) from an indicative rule table
+  (not a design check) and copes a flush supported I beam; quantities join `quantity_takeoff` (`steelConnection.<kind>.ea | kg`, bolts); the plates / angles are derived bodies (`<connection id>/body`: display mesh,
+  clash source with the two members exempt, IfcPlate). `split_member` splits at distances or nodes and carries fireproofing and connection records; `split_members_at_nodes` splits a selection or all by rule.
+  Built-up sections: `WI<h>x<b>x<tw>x<tf>` (welded I / H), `CAN<D>x<t>` (fabricated can) and the tapered `WIT<h1>-<h2>x<b>x<tw>x<tf>` (web depth linear from start to end) and `CONE<D1>-<D2>x<t>` are catalogue-free designations of `findProfile`;
+  a tapered profile carries its end sections and the MEAN section (area, perimeter and the enclosing box are linear in a linear taper, so mass, takeoff and fireproofing are exact), the member mesh is lofted between the end sections, IFC writes an
+  IfcExtrudedAreaSolidTapered, clash boxes use the larger end, and the steel design refuses a tapered member (`STL_TAPERED_UNSUPPORTED`: it uses one constant section). Not built: connection plates in volume drawings (lane of the drawings plugin).

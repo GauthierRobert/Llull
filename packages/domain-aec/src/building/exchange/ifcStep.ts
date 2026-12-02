@@ -92,6 +92,13 @@ export function extrusion(context: Context, profile: string, depth: number, x = 
   );
 }
 
+/** Extrusion whose section changes linearly from `profile` to `endProfile` over `depth` (IfcExtrudedAreaSolidTapered). */
+export function taperedExtrusion(context: Context, profile: string, endProfile: string, depth: number): string {
+  return context.writer.add(
+    `IFCEXTRUDEDAREASOLIDTAPERED(${profile},${axis3(context, point3(context, 0, 0, 0))},${context.zAxis},${ifcReal(depth)},${endProfile})`,
+  );
+}
+
 export function rectangleProfile(context: Context, center: Vec2, xDim: number, yDim: number): string {
   const position = context.writer.add(`IFCAXIS2PLACEMENT2D(${point2(context, center)},$)`);
   return context.writer.add(`IFCRECTANGLEPROFILEDEF(.AREA.,$,${position},${ifcReal(xDim)},${ifcReal(yDim)})`);

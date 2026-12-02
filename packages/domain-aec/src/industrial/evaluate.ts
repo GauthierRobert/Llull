@@ -1,6 +1,6 @@
 /** Evaluation of industrial elements: steel members, footings, cladding panels, equipment, pipes, cable trays. */
 
-import type { CadDocument, Entity, SphereEntity, Vec2, Vec3 } from '@core/model/types';
+import type { CadDocument, Entity, MeshData, SphereEntity, Vec2, Vec3 } from '@core/model/types';
 import type {
   BuildingLevel,
   CableTrayElement,
@@ -13,10 +13,12 @@ import type {
 } from '@aec/building/types';
 import { fromMm, toMm } from '@core/model/units';
 import { base, colorForMaterial, MEMBER_LAYER, meshEntity, orientedBox } from '../building/evaluate/entities';
-import { prismMesh, sweepMesh } from '../shared/mesh';
+import { prismMesh, sweepFrame, sweepMesh, sweepTaperedMesh } from '../shared/mesh';
+import { memberHolesFor, type MemberHole } from '../steel/hostOpenings';
+import { appendAll } from '@lib/appendAll';
 import { circlePolygon } from '@lib/arc';
-import { findProfile, profileOutline } from '../steel/profiles';
-import { cross3, dot3, normalize3OrZero, sub3 } from '@lib/vec3';
+import { findProfile, profileOutline, type SteelProfile } from '../steel/profiles';
+import { add3, cross3, dot3, normalize3OrZero, scale3, sub3 } from '@lib/vec3';
 import { shapeOf } from './equipment/equipmentShape';
 import { evaluateNozzles } from '../plant/equipment/evaluate/evaluateNozzles';
 import { evaluateParametricEquipment } from '../plant/equipment/evaluate/evaluateEquipment';
@@ -31,11 +33,83 @@ export function atLevel(level: BuildingLevel, point: Vec3): Vec3 {
   return [point[0], point[1], level.elevation + point[2]];
 }
 
+const concatMeshes = (meshes: ReadonlyArray<MeshData | null>): MeshData | null => {
+  if (meshes.some((mesh) => mesh === null)) return null;
+  const positions: number[] = [];
+  const indices: number[] = [];
+  for (const mesh of meshes as MeshData[]) {
+    const offset = positions.length / 3;
+    appendAll(positions, mesh.positions);
+    for (const index of mesh.indices) indices.push(index + offset);
+  }
+  return { positions, indices };
+};
+
+/** An I member with web holes (S3P-STR-08): two flange sweeps and the web as a plate with the holes cut in it (no boolean: the hole is part of the web outline). */
+function meshWithWebHoles(
+  profile: SteelProfile,
+  holes: ReadonlyArray<MemberHole>,
+  from: Vec3,
+  to: Vec3,
+  roll: number,
+  factor: number,
+): MeshData | null {
+  const frame = sweepFrame(from, to, roll);
+  if (!frame) return null;
+  const { h, b, tw, tf } = profile;
+  const flange = (centre: number): MeshData | null =>
+    sweepMesh(
+      [
+        [-b / 2, centre - tf / 2],
+        [b / 2, centre - tf / 2],
+        [b / 2, centre + tf / 2],
+        [-b / 2, centre + tf / 2],
+      ],
+      [],
+      from,
+      to,
+      roll,
+      factor,
+    );
+  const reach = (h / 2 - tf) * factor;
+  const outer: Vec2[] = [
+    [-reach, 0],
+    [reach, 0],
+    [reach, frame.length],
+    [-reach, frame.length],
+  ];
+  const cut = holes.map((hole): Vec2[] => {
+    const [cx, cy] = [hole.acrossMm * factor, hole.alongMm * factor];
+    const [hw, hh] = [(hole.heightMm / 2) * factor, (hole.widthMm / 2) * factor];
+    if (hole.round) return circlePolygon([cx, cy], hh, 24).reverse();
+    return [
+      [cx - hw, cy - hh],
+      [cx - hw, cy + hh],
+      [cx + hw, cy + hh],
+      [cx + hw, cy - hh],
+    ];
+  });
+  const web = prismMesh(
+    outer,
+    cut,
+    ([x, y], side): Vec3 =>
+      add3(add3(add3(from, scale3(frame.v, x)), scale3(frame.d, y)), scale3(frame.u, (side === 0 ? -tw / 2 : tw / 2) * factor)),
+  );
+  return concatMeshes([flange(h / 2 - tf / 2), flange(-(h / 2 - tf / 2)), web]);
+}
+
 export function evaluateMember(doc: CadDocument, member: SteelMemberElement, level: BuildingLevel): Entity[] {
   const profile = findProfile(member.profile);
   if (!profile) return [];
-  const { outer, holes } = profileOutline(profile);
-  const mesh = sweepMesh(outer, holes, atLevel(level, member.start), atLevel(level, member.end), member.roll, fromMm(doc, 1));
+  const [from, to] = [atLevel(level, member.start), atLevel(level, member.end)];
+  const holes = profile.shape === 'I' && profile.taper === undefined ? memberHolesFor(doc, member) : [];
+  const mesh =
+    holes.length > 0
+      ? (meshWithWebHoles(profile, holes, from, to, member.roll, fromMm(doc, 1)) ??
+        sweepMesh(profileOutline(profile).outer, profileOutline(profile).holes, from, to, member.roll, fromMm(doc, 1)))
+      : profile.taper === undefined
+        ? sweepMesh(profileOutline(profile).outer, profileOutline(profile).holes, from, to, member.roll, fromMm(doc, 1))
+        : sweepTaperedMesh(profileOutline(profile.taper.start), profileOutline(profile.taper.end), from, to, member.roll, fromMm(doc, 1));
   if (!mesh) return [];
   return [
     meshEntity(

@@ -1,6 +1,6 @@
 /**
- * Memo of derivation results (02 RTE §13.7). A derivation reads only `plant.piping.{runs, lines, tieIns}`, `plant.spec`, `plant.catalog` and `building` (nozzle
- * ports) of the document, never `entities`, `layers`, `units` or the run order, so results are keyed on those six slices plus the run object: the memo keeps
+ * Memo of derivation results (02 RTE §13.7). A derivation reads only `plant.piping.{runs, lines, tieIns}`, `plant.spec`, `plant.catalog`, `systems.penetrations` (sleeve
+ * parts) and `building` (nozzle ports) of the document, never `entities`, `layers`, `units` or the run order, so results are keyed on those seven slices plus the run object: the memo keeps
  * hitting across the documents a command builds step by step (`withRunEntities` makes a new document per run but leaves the slices alone), and retention is
  * bounded by the slices alive, not by every document. Results are deep-frozen copies, so no caller can alter what the next one reads.
  * @invariant a stored value is immutable and shares nothing with the document
@@ -30,6 +30,7 @@ const slicesOf = (doc: CadDocument): readonly object[] => {
     piping?.tieIns ?? ABSENT,
     plant?.spec ?? ABSENT,
     plant?.catalog ?? ABSENT,
+    doc.systems?.penetrations ?? ABSENT,
     doc.building ?? ABSENT,
   ];
 };

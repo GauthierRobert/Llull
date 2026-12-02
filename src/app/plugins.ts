@@ -24,6 +24,9 @@ import {
   scanPlugin,
   pipeStressPlugin,
   structuresPlugin,
+  fireproofingPlugin,
+  penetrationsPlugin,
+  steelConnectionsPlugin,
 } from '@aec/index';
 import {
   caePlugin,
@@ -59,6 +62,9 @@ export function installDefaultPlugins(): void {
   installPlugin(pipingFabricationPlugin);
   installPlugin(pipingCatalogPlugin);
   installPlugin(structuresPlugin);
+  installPlugin(steelConnectionsPlugin);
+  installPlugin(fireproofingPlugin);
+  installPlugin(penetrationsPlugin);
   installPlugin(pipeStressPlugin);
   installPlugin(plantEquipmentPlugin);
   installPlugin(plantDataPlugin);
