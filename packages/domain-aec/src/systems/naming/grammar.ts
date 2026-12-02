@@ -122,7 +122,8 @@ function candidates(segment: Segment, text: string, position: number): number[] 
   if (segment.kind === 'enum')
     return [...new Set(segment.values.filter((value) => rest.startsWith(value)).map((value) => value.length))].sort((a, b) => b - a);
   if (segment.kind === 'number') {
-    const run = /^\d*/.exec(rest)?.[0].length ?? 0;
+    const digits = /^\d*/.exec(rest);
+    const run = digits === null ? 0 : digits[0].length;
     if (segment.width !== undefined) return run >= segment.width ? [segment.width] : [];
     return Array.from({ length: run }, (_, index) => run - index);
   }

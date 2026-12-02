@@ -93,11 +93,13 @@ function numbered(doc: Parameters<TagTarget['list']>[0], resolved: readonly Reso
   if (sequence === undefined)
     return { code: 'NAM_GRAMMAR_UNKNOWN', message: `grammar ${grammar.id} has no number segment to count`, paths: ['grammar'] };
   const tags: string[] = [];
+  const first = params.start === undefined ? 1 : params.start;
+  const increment = params.step === undefined ? 1 : params.step;
   for (const [order, item] of resolved.entries()) {
     const written = formatTag(grammar, {
       ...(grammarId === rule?.grammar ? rule?.values : {}),
       ...params.values,
-      [sequence.name]: (params.start ?? 1) + order * (params.step ?? 1),
+      [sequence.name]: first + order * increment,
     });
     if (!written.ok) return { code: 'NAM_VALUES_INVALID', message: written.message, ids: [item.id], paths: ['values'] };
     tags.push(written.tag);
@@ -187,7 +189,7 @@ export const retagObjects = defineCommand({
   run: (doc, params, ctx): CommandResult => {
     const fail = (problem: Problem): CommandResult =>
       refuseNaming(doc, 'retag_objects', problem.code, problem.message, problem.ids ?? [], problem.paths ?? [], problem.detail);
-    if ((params.renames?.length ?? 0) === 0 && (params.objects?.length ?? 0) === 0)
+    if ((params.renames === undefined || params.renames.length === 0) && (params.objects === undefined || params.objects.length === 0))
       return fail({ code: 'NAM_NOTHING_TO_DO', message: 'give renames, or objects with a grammar' });
     if (params.renames !== undefined && params.objects !== undefined)
       return fail({ code: 'NAM_NOTHING_TO_DO', message: 'give renames or objects, not both', paths: ['objects'] });

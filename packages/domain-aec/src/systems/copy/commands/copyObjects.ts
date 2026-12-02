@@ -46,7 +46,7 @@ export const copyObjectsWithRelationships = defineCommand({
     const given = params.offset ?? [0, 0, 0];
     const offset = (given as readonly number[]).length === 2 ? [given[0], given[1], 0] : given;
     const centre = params.rotationCentre ?? [0, 0];
-    const rotation = ((params.rotationDeg ?? 0) * Math.PI) / 180;
+    const rotation = ((params.rotationDeg === undefined ? 0 : params.rotationDeg) * Math.PI) / 180;
     if (!finite3(offset) || centre.length !== 2 || !centre.every(Number.isFinite) || !Number.isFinite(rotation))
       return refuseCopy(
         doc,

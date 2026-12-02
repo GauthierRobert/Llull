@@ -28,7 +28,7 @@ export function flipPlan(template: EquipmentTemplate): FlipPlan {
     case 'block':
       return {};
     case 'vessel':
-      if ((template.platformClips?.length ?? 0) > 0) return { reason: 'platform clips sit at fixed angles of the shell (a handed layout)' };
+      if (template.platformClips !== undefined && template.platformClips.length > 0) return { reason: 'platform clips sit at fixed angles of the shell (a handed layout)' };
       return { flip: vertical(template) ? 'x' : 'y' };
     case 'exchanger':
       return { flip: vertical(template) ? 'x' : 'y' };

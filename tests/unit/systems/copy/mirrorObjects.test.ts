@@ -5,6 +5,7 @@ import { getPiping } from '@aec/plant/piping/model';
 import { apply, data, expectRefusal, ok } from '../../../helpers/commandAssertions';
 import { valveScene } from '../../plant/piping/rteFixtures';
 import { assemblyDoc } from '../../plant/equipment/s3pFixtures';
+import { bemParams, mmDocument, pumpParams, separatorParams, tankParams } from '../../plant/equipment/equipmentFixtures';
 
 interface Mirrored {
   created: Array<{ kind: string; from: string; id: string; tag?: string }>;
@@ -53,6 +54,45 @@ describe('mirror_objects on routed equipment', () => {
     );
     expect(copy?.broken).toBeUndefined();
   });
+});
+
+describe('mirror behaviour per template', () => {
+  const nozzle = (equipment: string, location: Record<string, unknown>, projection: number): Record<string, unknown> => ({
+    equipment,
+    mark: 'N9',
+    dn: 100,
+    rating: 'CL150',
+    facing: 'RF',
+    location,
+    projection,
+  });
+  const cases: Array<[string, string, Record<string, unknown>, Record<string, unknown>]> = [
+    ['add_vessel', 'V-101', separatorParams, { on: 'shell', elevation: 1500, orientationDeg: 70 }],
+    ['add_heat_exchanger', 'E-301', bemParams, { on: 'shell', station: 1000, orientationDeg: 40 }],
+    ['add_storage_tank', 'T-401', tankParams, { on: 'shell', elevation: 1000, orientationDeg: 130 }],
+    ['add_pump', 'P-101', pumpParams, { on: 'free', position: [100, 200, 300], direction: [0, 1, 0] }],
+  ];
+  for (const [command, tag, params, location] of cases)
+    it(`${command} ${tag}: mirrored or listed, never mirrored wrongly (every nozzle port is the reflection)`, () => {
+      let doc = apply(mmDocument(), command, params);
+      doc = apply(doc, 'add_nozzle', nozzle(tag, location, command === 'add_storage_tank' ? 10100 : 800));
+      const result = ok(doc, 'mirror_objects', {
+        objectIds: [tag],
+        plane: { point: [7000, 0, 0], normal: [1, 0, 0] },
+        tagMap: { [tag]: `${tag}M` },
+      });
+      const source = ports(doc, tag);
+      const image = ports(result.document, `${tag}M`);
+      for (const [id, port] of Object.entries(source)) {
+        const mirroredId = id.replace(tag, `${tag}M`);
+        expect(rounded(image[mirroredId]?.position)).toEqual(
+          [14000 - port.position[0], port.position[1], port.position[2]].map((value) => Math.round(value * 1e6) / 1e6 + 0),
+        );
+        expect(rounded(image[mirroredId]?.direction)).toEqual(
+          [-port.direction[0], port.direction[1], port.direction[2]].map((value) => Math.round(value * 1e6) / 1e6 + 0),
+        );
+      }
+    });
 });
 
 describe('mirror behaviour', () => {

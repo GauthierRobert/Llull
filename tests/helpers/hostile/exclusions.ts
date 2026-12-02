@@ -11,6 +11,8 @@ export const EXCLUDED_COMMANDS: Readonly<Record<string, string>> = {
 };
 
 export const EXCLUDED_FUNCTIONS: Readonly<Record<string, string>> = {
+  'domain-aec/src/systems/naming/grammar.ts:parseTag':
+    'reads one tag of at most 256 characters under a step budget (total: an error with the position, never a throw); tested in tests/unit/systems/naming/grammar.test.ts incl. a pathological grammar',
   'core/src/geometry/twinValues.ts:readAt':
     'reads a value from series arrays that decodeSeries / the parsers already validated (finite, ascending), not external input; tested in tests/unit/twin',
   'core/src/lib/solarPosition.ts:parseIsoWithOffset':

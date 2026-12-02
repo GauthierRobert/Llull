@@ -742,6 +742,28 @@ export const SLICE_SEEDS: Readonly<Record<string, PluginSliceSeed>> = {
       params: constant({ name: 'FUZZ-SPACE', kind: 'zone', box: { min: [0, 0, 0], max: [1000, 1000, 1000] } }),
     },
   },
+  naming: {
+    roots: ['systems.naming'],
+    build: () =>
+      execute(createEmptyDocument(), 'define_tag_grammar', { class: 'duct', builtin: 'duct', values: { system: 'SA' } }).document,
+    query: { name: 'parse_tag', params: constant({ tag: 'D-SA-001', grammar: 'duct' }) },
+    mutate: { name: 'define_tag_grammar', params: constant({ class: 'support', builtin: 'support' }) },
+  },
+  copy: {
+    roots: ['systems.copy'],
+    build: () => {
+      const base = execute(createEmptyDocument(), 'add_equipment', {
+        name: 'Pump',
+        mark: 'P-1',
+        location: [0, 0],
+        size: [1000, 500, 800],
+        weight: 100,
+      }).document;
+      return execute(base, 'copy_objects_with_relationships', { objectIds: ['P-1'], offset: [0, 4000], linked: true }).document;
+    },
+    query: { name: 'object_relationships', params: constant({ objectId: 'P-1', depth: 2 }) },
+    mutate: { name: 'release_copy_links', params: constant({}) },
+  },
   fireproofing: {
     roots: ['plant.fireproofing'],
     extraMutations: [fireproofingCloneMutation],

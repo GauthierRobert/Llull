@@ -35,6 +35,7 @@ export function patternProblem(pattern: string): string | null {
   } catch {
     return `"${pattern}" is not a regular expression`;
   }
-  if ((new RegExp(`${pattern}|`).exec('')?.length ?? 1) > 1) return `"${pattern}" must not contain capture groups (write (?:...))`;
+  const groups = new RegExp(`${pattern}|`).exec('');
+  if (groups !== null && groups.length > 1) return `"${pattern}" must not contain capture groups (write (?:...))`;
   return null;
 }

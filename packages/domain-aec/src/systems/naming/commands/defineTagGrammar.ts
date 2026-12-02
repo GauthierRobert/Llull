@@ -109,7 +109,7 @@ function exampleOf(grammar: TagGrammar, rule: NamingRule | undefined): string {
   const values: Record<string, string | number> = { ...rule?.values };
   for (const segment of grammar.segments) {
     if (segment.kind === 'literal' || segment.name in values) continue;
-    values[segment.name] = segment.kind === 'enum' ? (segment.values[0] as string) : segment.kind === 'number' ? (segment.min ?? 1) : 'AAA';
+    values[segment.name] = segment.kind === 'enum' ? (segment.values[0] as string) : segment.kind === 'number' ? (segment.min === undefined ? 1 : segment.min) : 'AAA';
   }
   const formatted = formatTag(grammar, values);
   return formatted.ok

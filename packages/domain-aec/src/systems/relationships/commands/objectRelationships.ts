@@ -71,7 +71,7 @@ export const objectRelationships = defineCommand({
     const graph = params.includeContents === true ? relationGraphWithDynamic(doc, graphKey(doc, params.objectId)) : relationGraph(doc);
     const node = findNode(graph, params.objectId);
     if ('code' in node) return refuseRelationships(doc, 'object_relationships', node.code, node.message, [], ['objectId']);
-    const depth = params.depth ?? 1;
+    const depth = params.depth === undefined ? 1 : params.depth;
     const relations = params.relations === undefined ? undefined : new Set(params.relations);
     const limit = params.limit ?? DEFAULT_LIMIT;
     const side = params.direction ?? 'both';

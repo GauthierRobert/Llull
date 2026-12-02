@@ -203,6 +203,13 @@ describe('linked copies', () => {
     expect(still?.category === 'equipment' ? still.plant?.nozzles.length : 0).toBe(2);
   });
 
+  it('release_copy_links is pure', () => {
+    const linked = apply(withNozzle, 'copy_objects_with_relationships', { objectIds: ['P-1'], offset: [0, 4000], linked: true });
+    const before = JSON.stringify(linked);
+    execute(linked, 'release_copy_links', {});
+    expect(JSON.stringify(linked)).toBe(before);
+  });
+
   it('deleting the source releases the link; release refuses unknown replicas and answers when there is none', () => {
     const linked = apply(withNozzle, 'copy_objects_with_relationships', { objectIds: ['P-1'], offset: [0, 4000], linked: true });
     const source = Object.keys(linked.building?.elements ?? {})[0] as string;
