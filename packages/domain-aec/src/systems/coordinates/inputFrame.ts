@@ -10,7 +10,17 @@ import { findNamed, getCoordinates, type CoordinateSystem, type CoordinatesSlice
 export const WORLD_FRAME = 'world';
 
 /** Commands that read their coordinate inputs in the active frame (kept in step with the commands that call `inputFrame`; contract-tested). */
-export const ACTIVE_FRAME_COMMANDS: readonly string[] = ['coordinates_in_frame', 'define_space', 'add_elevation_plane', 'add_radial_grid'];
+export const ACTIVE_FRAME_COMMANDS: readonly string[] = [
+  'coordinates_in_frame',
+  'define_space',
+  'add_elevation_plane',
+  'add_radial_grid',
+  'add_vessel',
+  'add_process_column',
+  'add_heat_exchanger',
+  'add_storage_tank',
+  'add_pump',
+];
 
 export interface InputFrame {
   /** The frame the coordinates are read in; null = world. */

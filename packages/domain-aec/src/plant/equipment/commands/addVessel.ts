@@ -10,6 +10,7 @@ import { refuse } from '../model';
 import { PLANT_EQUIPMENT_SCHEMA, type PlantEquipmentData, type VesselTemplate } from '../plantData';
 import { equipmentPorts } from '../geometry/ports';
 import { vesselDatum } from '../geometry/vesselFrame';
+import { frameParam, placeAt, placementNote, type FramePlacement } from './frameInput';
 import { angleConventionParam, planRotationRadians } from './angles';
 import { withLegacyFields } from './legacySync';
 import {
@@ -35,6 +36,7 @@ export const vesselShape = {
     .optional()
     .describe('Plan rotation of the equipment frame about +Z in degrees, read with angleConvention. Default 0.'),
   angleConvention: angleConventionParam,
+  frame: frameParam,
   levelId: levelIdParam,
   insideDiameter: z.number().positive().describe('Inside diameter of the shell, document units.'),
   tangentLength: z.number().positive().describe('Tangent-to-tangent length of the cylindrical shell, document units (heads excluded).'),
@@ -62,6 +64,7 @@ export type CreatedVessel =
       readonly template: VesselTemplate;
       readonly defaulted: string[];
       readonly notes: readonly string[];
+      readonly placed: FramePlacement | null;
     }
   | { readonly ok: false; readonly result: CommandResult };
 
@@ -94,6 +97,13 @@ export function createVessel(
     ...(design === undefined ? {} : { design }),
     nozzles: [],
   };
+  const at = placeAt(
+    doc,
+    params.frame,
+    toVec2(params.location),
+    planRotationRadians(params.planRotationDeg ?? 0, params.angleConvention ?? 'north_cw'),
+  );
+  if (typeof at === 'string') return fail('EQP_PARAM_INVALID', at, 'frame');
   const element: EquipmentElement = {
     id: nextElementId(building, 'equipment'),
     category: 'equipment',
@@ -101,15 +111,22 @@ export function createVessel(
     entityIds: [],
     levelId,
     name: params.name?.trim() || tag,
-    location: toVec2(params.location),
-    angle: planRotationRadians(params.planRotationDeg ?? 0, params.angleConvention ?? 'north_cw'),
+    location: at.location,
+    angle: at.angle,
     size: [1, 1, 1],
     clearance: params.clearance ?? fromMm(doc, 800),
     weight: 0,
     plant,
   };
   const derived = withLegacyFields(doc, element);
-  return { ok: true, element: derived.element, template: built.template, defaulted: built.defaulted, notes: derived.notes };
+  return {
+    ok: true,
+    element: derived.element,
+    template: built.template,
+    defaulted: built.defaulted,
+    notes: derived.notes,
+    placed: at.placement,
+  };
 }
 
 /** `data` of a created vessel: ids, tangent elevations, defaults, weight, size and port ids. */
@@ -136,6 +153,7 @@ export function vesselData(
     shape: element.shape ?? 'box',
     ports: equipmentPorts(building, element).map((port) => port.id),
     angleConvention: convention,
+    ...(created.placed === null ? {} : { inputFrame: created.placed }),
   };
 }
 
@@ -168,7 +186,7 @@ export const addVessel = defineCommand({
       withElement(resolution.building, element),
       [element.id],
       `add_vessel: ${element.mark} "${element.name}" (${element.id}) ${template.orientation} vessel ID ${template.insideDiameter} x ${template.tangentLength} T/T, ` +
-        `${template.support.type} support, ${element.weight.toFixed(1)} kg operating${defaulted.length > 0 ? `; defaults: ${defaulted.join(', ')}` : ''}.`,
+        `${template.support.type} support, ${element.weight.toFixed(1)} kg operating${defaulted.length > 0 ? `; defaults: ${defaulted.join(', ')}` : ''}.${placementNote(created.placed)}`,
       vesselData(resolution.building, created, params.angleConvention ?? 'north_cw'),
     );
   },
