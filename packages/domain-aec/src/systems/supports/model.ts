@@ -104,6 +104,9 @@ export interface TrapezePointLoad {
   readonly label?: string;
 }
 
+/** Most services + point loads one trapeze holds (the slice validator and `place_trapeze` agree on it). */
+export const MAX_TRAPEZE_LOADS = 200;
+
 export const MOUNTINGS = ['hung', 'posted'] as const;
 export type Mounting = (typeof MOUNTINGS)[number];
 
@@ -122,6 +125,8 @@ export interface PlacedTrapeze {
   readonly pointLoads: readonly TrapezePointLoad[];
   /** Distance from the left rod to the first service along the strut, mm; absent = the services centred on the span. */
   readonly firstOffsetMm?: number;
+  /** Strut length beyond each rod / post, mm (absent = 0: the cut length is the span). It carries no load: services and point loads stay within the span. */
+  readonly overhangMm?: number;
   /** Catalogue type of the rods / posts (default rod / post) and the diameter; absent diameter = the smallest row that carries the load. */
   readonly connectorType?: string;
   readonly connectorDiameter?: string;
