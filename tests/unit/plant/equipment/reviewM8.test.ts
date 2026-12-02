@@ -303,3 +303,76 @@ describe('the new equipment commands are pure', () => {
       expect(result.document).not.toBe(doc);
     });
 });
+
+describe('imported shape body is the real surface', () => {
+  const triangle = (): CadDocument =>
+    execute(createEmptyDocument(), 'import_mesh', {
+      bodies: [
+        {
+          name: 'T',
+          positions: [1000, 2000, 0, 3000, 2000, 0, 3000, 3000, 1500, 1000, 3000, 1500, 2000, 2500, 700],
+          indices: [0, 1, 2, 0, 2, 3, 0, 4, 1],
+        },
+      ],
+    }).document;
+
+  it('stores the welded triangles in the equipment frame and draws them at the world place, even after a move', () => {
+    const doc = triangle();
+    const id = Object.keys(doc.entities)[0] as string;
+    const made = run(doc, 'add_equipment_from_shape', { tag: 'V-9', shape: id });
+    const template = made.document.building?.elements['equipment-1'];
+    const stored =
+      template?.category === 'equipment' && template.plant?.template.kind === 'assembly' ? template.plant.template.mesh : undefined;
+    // centre [2000, 2500], level 0: vertex (1000, 2000, 0) -> (-1000, -500, 0); five welded vertices
+    expect(stored?.positions.slice(0, 3)).toEqual([-1000, -500, 0]);
+    expect(stored?.positions).toHaveLength(15);
+    const moved = step(made.document, 'move_building_element', { elementIds: ['equipment-1'], delta: [100, 0] });
+    const body = moved.entities['equipment-1:mesh'];
+    if (body?.kind !== 'mesh') throw new Error('mesh expected');
+    expect(body.mesh.positions.slice(0, 3)).toEqual([1100, 2000, 0]);
+  });
+
+  it('IFC: a tessellated body for the shape and extruded circles for cylinder parts, no skipped-part warning', () => {
+    const doc = triangle();
+    const id = Object.keys(doc.entities)[0] as string;
+    let built = step(doc, 'add_equipment_from_shape', { tag: 'V-9', shape: id });
+    built = step(built, 'add_air_cooler', {
+      tag: 'E-1',
+      location: [9000, 9000],
+      bays: 1,
+      tubeLengthMm: 6000,
+      bundleWidthMm: 2000,
+      fansPerBay: 2,
+      fanDiameterMm: 2000,
+      elevationMm: 3000,
+      headers: { inletDn: 200, outletDn: 150 },
+    });
+    const result = run(built, 'export_ifc', { schema: 'IFC4X3_ADD2' });
+    const ifc = String(at(result.data, 'ifc'));
+    expect(ifc).toContain('IFCTRIANGULATEDFACESET');
+    expect(ifc).toContain('IFCCIRCLEPROFILEDEF');
+    expect(JSON.stringify(at(result.data, 'warnings'))).not.toContain('EQP_IFC_PART_SKIPPED');
+  });
+
+  it('a shape with more than 20000 triangles keeps the bounding box body (named); an invalid stored mesh is refused on load', () => {
+    const positions: number[] = [];
+    for (let k = 0; k < 20001; k++) positions.push(k, 0, 0, k + 0.5, 1, 0, k, 1, 1);
+    const big = execute(createEmptyDocument(), 'import_mesh', { bodies: [{ positions }] }).document;
+    const id = Object.keys(big.entities)[0] as string;
+    const result = run(big, 'add_equipment_from_shape', { tag: 'V-1', shape: id });
+    expect(at(result.data, 'bodyKind')).toBe('envelope');
+    expect(result.document.entities['equipment-1:body']).toBeDefined();
+    const made = run(triangle(), 'add_equipment_from_shape', { tag: 'V-2', shape: Object.keys(triangle().entities)[0] as string });
+    const equipment = made.document.building?.elements['equipment-1'];
+    const plant = equipment?.category === 'equipment' ? equipment.plant : undefined;
+    const template = plant?.template as unknown as Record<string, unknown>;
+    const bad = plantDataErrors('e', { ...plant, template: { ...template, mesh: { positions: [0, 0, 0], indices: [0, 1, 2] } } }).join(
+      '\n',
+    );
+    expect(bad).toContain('mesh.indices');
+    expect(plantDataErrors('e', { ...plant, template: { ...template, mesh: { positions: [0, 'x', 0], indices: [] } } }).join()).toContain(
+      'mesh.positions',
+    );
+    expect(plantDataErrors('e', { ...plant, template: { ...template, mesh: 4 } }).join()).toContain('mesh needs');
+  });
+});

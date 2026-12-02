@@ -14,7 +14,7 @@
 import { revolutionAxisIndex } from '@core/geometry/revolution';
 import { segmentPoint } from '@core/geometry/curveSegments';
 import type { CurveSegment } from '@core/model/curve';
-import type { BoxEntity, Entity, ExtrusionEntity, RevolutionEntity, Vec3 } from '@core/model/types';
+import type { BoxEntity, CylinderEntity, Entity, ExtrusionEntity, MeshSolidEntity, RevolutionEntity, Vec3 } from '@core/model/types';
 import type { Vec2 } from '@core/model/vectors';
 import { applyEulerXYZ } from '@lib/eulerRotation';
 import { cross3, normalize3OrZero, map3 } from '@lib/vec3';
@@ -28,7 +28,7 @@ import { equipmentPorts } from '../../plant/equipment/geometry/ports';
 import { addNamedPset, type PlantIfcRun } from './ifcPlant';
 import { ratedPressureProperties } from './ifcNozzleRating';
 import { addPort, nest, type Flow, type Port, type PortState } from './ifcPorts';
-import { type Context, direction, ifcReal, ifcString, point3, rectangleProfile } from './ifcStep';
+import { type Context, circleProfile, direction, ifcReal, ifcString, point3, rectangleProfile } from './ifcStep';
 
 export interface EquipmentBody {
   /** Solids of the body (IfcRevolvedAreaSolid, IfcExtrudedAreaSolid) in the frame of the product placement. */
@@ -155,6 +155,33 @@ function boxSolid(context: Context, frame: Frame, entity: BoxEntity): string {
   );
 }
 
+/** A vertical cylinder part of an assembly: a circle profile extruded along the entity axis (centred on its position). */
+function cylinderSolid(context: Context, frame: Frame, entity: CylinderEntity): string {
+  const height = context.mm(entity.height);
+  const xAxis = frame.axis([1, 0, 0], entity.rotation);
+  const zAxis = frame.axis([0, 0, 1], entity.rotation);
+  const centre = frame.point(entity.position);
+  const base: Vec3 = [centre[0] - (zAxis[0] * height) / 2, centre[1] - (zAxis[1] * height) / 2, centre[2] - (zAxis[2] * height) / 2];
+  return context.writer.add(
+    `IFCEXTRUDEDAREASOLID(${circleProfile(context, context.mm(entity.radius))},${placement3(context, base, zAxis, xAxis)},${direction(context, [0, 0, 1])},${ifcReal(height)})`,
+  );
+}
+
+/** A world-space triangle mesh (imported vendor body) as an IfcTriangulatedFaceSet in the equipment frame (vertex numbers are 1-based in the file). */
+function meshItem(context: Context, frame: Frame, entity: MeshSolidEntity): string {
+  const { positions, indices } = entity.mesh;
+  const points: string[] = [];
+  for (let k = 0; k + 2 < positions.length; k += 3) {
+    const local = frame.point([positions[k] as number, positions[k + 1] as number, positions[k + 2] as number]);
+    points.push(`(${ifcReal(local[0])},${ifcReal(local[1])},${ifcReal(local[2])})`);
+  }
+  const faces: string[] = [];
+  for (let k = 0; k + 2 < indices.length; k += 3)
+    faces.push(`(${(indices[k] as number) + 1},${(indices[k + 1] as number) + 1},${(indices[k + 2] as number) + 1})`);
+  const list = context.writer.add(`IFCCARTESIANPOINTLIST3D((${points.join(',')}))`);
+  return context.writer.add(`IFCTRIANGULATEDFACESET(${list},$,$,(${faces.join(',')}),$)`);
+}
+
 /** A planar extrusion (kettle weir plate): the profile in mm in the entity frame (exact arcs, like the revolved parts), extruded along the entity +Z. */
 function extrudedSolid(context: Context, frame: Frame, entity: ExtrusionEntity, x3: boolean): string {
   const xAxis = frame.axis([1, 0, 0], entity.rotation);
@@ -179,6 +206,8 @@ export function bodyOfEntities(
   for (const entity of entities) {
     if (entity.kind === 'revolution') solids.push(revolvedSolid(context, frame, entity, x3));
     else if (entity.kind === 'box') solids.push(boxSolid(context, frame, entity));
+    else if (entity.kind === 'cylinder') solids.push(cylinderSolid(context, frame, entity));
+    else if (entity.kind === 'mesh') solids.push(meshItem(context, frame, entity));
     else if (entity.kind === 'extrusion') solids.push(extrudedSolid(context, frame, entity, x3));
     else skipped.push({ part: entity.id, kind: entity.kind });
   }

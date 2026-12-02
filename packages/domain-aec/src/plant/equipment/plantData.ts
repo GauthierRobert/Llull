@@ -278,6 +278,8 @@ export type AssemblyType = (typeof ASSEMBLY_TYPES)[number];
 
 /** One body of an assembly in the equipment frame (origin = middle of the plan bounding box, floor at z = 0): a box [length, width, height] or a vertical cylinder [D, D, height], centred on `center`. */
 export interface AssemblyPart {
+  /** The part is only the bounding envelope of the template `mesh`: it gives the size, it is not drawn. */
+  readonly envelope?: true;
   readonly part: string;
   readonly label: string;
   readonly shape: 'box' | 'cylinder';
@@ -290,8 +292,16 @@ export interface AssemblyPart {
  * stored in the frame, the nozzles are free locations. `parameters` keeps the inputs (mm / counts) the layout was built from; `weightKg` is the vendor or
  * given weight (absent: 0 until set), `rotating` marks machines the foundation mass ratio applies to.
  */
+/** Welded surface of an imported shape in the equipment frame, document units. */
+export interface AssemblyMesh {
+  readonly positions: readonly number[];
+  readonly indices: readonly number[];
+}
+
 export interface AssemblyTemplate {
   readonly kind: 'assembly';
+  /** The real surface of an imported shape (the read-only body); absent: the parts are the body. */
+  readonly mesh?: AssemblyMesh;
   readonly type: AssemblyType;
   readonly parts: readonly AssemblyPart[];
   readonly parameters: Readonly<Record<string, string | number | boolean>>;

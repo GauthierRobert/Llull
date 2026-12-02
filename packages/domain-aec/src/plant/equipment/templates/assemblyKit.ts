@@ -11,10 +11,11 @@ import { fromMm } from '@core/model/units';
 import { isNozzleIssue, nozzleRecord } from '../commands/nozzleParams';
 import type { VesselIssue } from '../commands/vesselParams';
 import { nozzleProblem } from '../geometry/nozzleChecks';
-import type { AssemblyPart, AssemblyTemplate, AssemblyType, NozzleFacing, NozzleKind, NozzleRecord } from '../plantData';
+import type { AssemblyMesh, AssemblyPart, AssemblyTemplate, AssemblyType, NozzleFacing, NozzleKind, NozzleRecord } from '../plantData';
 
 /** A body in mm, any plan origin. */
 export interface RawPart {
+  readonly envelope?: true;
   readonly part: string;
   readonly label: string;
   readonly shape: 'box' | 'cylinder';
@@ -43,6 +44,8 @@ export interface AssemblyInput {
   readonly weightKg?: number | undefined;
   readonly children?: readonly string[] | undefined;
   readonly sourceEntityId?: string | undefined;
+  /** Surface of an imported shape in the frame, document units (already relative to the frame origin). */
+  readonly mesh?: AssemblyMesh | undefined;
   readonly defaulted: readonly string[];
   /** true: z is kept as authored (0 = the level elevation) instead of moving the lowest part to the floor. */
   readonly keepElevation?: boolean;
@@ -76,6 +79,7 @@ export function buildAssembly(
   const shift = (point: Vec3): Vec3 => [(point[0] - ox) * unit, (point[1] - oy) * unit, (point[2] - oz) * unit];
   const parts = input.parts.map(
     (part): AssemblyPart => ({
+      ...(part.envelope === true ? { envelope: true as const } : {}),
       part: part.part,
       label: part.label,
       shape: part.shape,
@@ -92,6 +96,7 @@ export function buildAssembly(
     ...(input.weightKg === undefined ? {} : { weightKg: input.weightKg }),
     ...(input.children === undefined ? {} : { children: input.children }),
     ...(input.sourceEntityId === undefined ? {} : { sourceEntityId: input.sourceEntityId }),
+    ...(input.mesh === undefined ? {} : { mesh: input.mesh }),
     defaulted: [...input.defaulted],
   };
   const defaulted: string[] = [];

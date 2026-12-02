@@ -317,7 +317,12 @@ describe('add_equipment_from_shape', () => {
       [800, 300],
     ]);
     expect(result.document.entities[meshId(doc)]).toBe(doc.entities[meshId(doc)]);
-    expect(result.document.entities['equipment-1:body']).toMatchObject({ kind: 'box', size: [2000, 1000, 1500] });
+    const body = result.document.entities['equipment-1:mesh'];
+    if (body?.kind !== 'mesh') throw new Error('mesh body expected');
+    expect(body.mesh.positions).toContain(1000);
+    expect(body.mesh.indices).toHaveLength(9);
+    expect(result.document.entities['equipment-1:envelope']).toBeUndefined();
+    expect(out(result)['bodyKind']).toBe('mesh');
     // the foundation reads the foundation port of the imported equipment
     const founded = run(result.document, 'add_equipment_foundation', { equipment: 'V-9', type: 'block', edgeMm: 100, heightMm: 500 });
     expect(out(founded)['anchorSource']).toBe('port');

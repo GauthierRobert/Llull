@@ -10,6 +10,7 @@ function partErrors(part: unknown, at: string): string[] {
   if (!isRecord(part)) return [`${at} must be an object`];
   const errors: string[] = [];
   if (typeof part['part'] !== 'string' || part['part'] === '') errors.push(`${at}.part must be a non-empty string`);
+  if (part['envelope'] !== undefined && part['envelope'] !== true) errors.push(`${at}.envelope must be true when given`);
   if (typeof part['label'] !== 'string') errors.push(`${at}.label must be a string`);
   if (part['shape'] !== 'box' && part['shape'] !== 'cylinder') errors.push(`${at}.shape must be box or cylinder`);
   if (!isVec3(part['center'])) errors.push(`${at}.center must be [x, y, z]`);
@@ -19,6 +20,23 @@ function partErrors(part: unknown, at: string): string[] {
   return errors;
 }
 
+/** Most triangles a stored body mesh may hold (a hostile file cannot make regeneration unbounded). */
+const MAX_MESH_TRIANGLES = 20000;
+
+function meshErrors(mesh: unknown, at: string): string[] {
+  if (!isRecord(mesh) || !Array.isArray(mesh['positions']) || !Array.isArray(mesh['indices']))
+    return [`${at} needs positions and indices arrays`];
+  const { positions, indices } = mesh;
+  if (positions.length % 3 !== 0 || !positions.every((value) => isFiniteNumber(value)))
+    return [`${at}.positions must be a multiple of 3 finite numbers`];
+  if (indices.length % 3 !== 0 || indices.length > 3 * MAX_MESH_TRIANGLES)
+    return [`${at}.indices must be triangles, at most ${MAX_MESH_TRIANGLES}`];
+  const count = positions.length / 3;
+  return indices.every((index) => Number.isInteger(index) && index >= 0 && index < count)
+    ? []
+    : [`${at}.indices must be vertex numbers of the positions`];
+}
+
 export function assemblyErrors(template: Record<string, unknown>, at: string): string[] {
   const errors: string[] = [];
   if (!ASSEMBLY_TYPES.some((type) => type === template['type'])) errors.push(`${at}.type must be one of ${ASSEMBLY_TYPES.join(', ')}`);
@@ -26,6 +44,8 @@ export function assemblyErrors(template: Record<string, unknown>, at: string): s
   if (!Array.isArray(parts)) errors.push(`${at}.parts must be an array`);
   else if (parts.length === 0) errors.push(`${at}.parts must not be empty`);
   else parts.forEach((part, index) => appendAll(errors, partErrors(part, `${at}.parts.${index}`)));
+  const mesh = template['mesh'];
+  if (mesh !== undefined) appendAll(errors, meshErrors(mesh, `${at}.mesh`));
   const parameters = template['parameters'];
   if (!isRecord(parameters)) errors.push(`${at}.parameters must be an object`);
   else

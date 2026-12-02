@@ -1,5 +1,6 @@
 import { defineCommand, looseVec3, z } from '@core/commands/schema';
 import type { CommandResult } from '@core/commands/types';
+import { entityToTriangles } from '@core/geometry/entityTriangles';
 import { entityBoundsInDoc } from '@core/geometry/bounds';
 import { is3D } from '@core/model/types';
 import { toMm } from '@core/model/units';
@@ -10,6 +11,7 @@ import { refuse } from '../model';
 import { findEquipment } from '../commands/equipmentRef';
 import { levelContext, placementShape } from '../commands/newEquipment';
 import { boxPart, type RawNozzle } from './assemblyKit';
+import { MAX_BODY_TRIANGLES, frameMesh } from './shapeMesh';
 import { commitAssembly } from './assemblyCommit';
 
 const portSchema = z.object({
@@ -37,16 +39,16 @@ const portSchema = z.object({
 
 /**
  * @affects creates 1 equipment element (plant template 'assembly', type imported) with one derived envelope box of the source shape, its piping nozzles and service ports (systems.ports)
- * @invariant the source entity is read, never changed; the equipment frame has its origin at the middle of the plan bounding box of the source at the level elevation with the world axes; the body is the bounding-box ENVELOPE of the shape (clash, reports, IFC use it), not its surface; ports are stored in the frame and follow the equipment
+ * @invariant the source entity is read, never changed; the equipment frame has its origin at the middle of the plan bounding box of the source at the level elevation with the world axes; the body is the welded surface of the shape (read-only; at most 20000 triangles, else the bounding-box envelope), the size / clash box is its bounding box; ports are stored in the frame and follow the equipment
  * @failure unknown / 2D / building-derived shape entity (EQP_SHAPE_UNKNOWN), duplicate tag or port mark, a piping port without size.dn, a port that add_equipment_port / add_nozzle refuses -> coded refusal with the param path; nothing is changed on refusal
  */
 export const addEquipmentFromShape = defineCommand({
   name: 'add_equipment_from_shape',
   description:
     'Turn an imported vendor body into tagged equipment: shape = the id of an existing 3D entity (a mesh from import_mesh / a STEP import / any solid; list ids with find_entities). The equipment takes the ' +
-    'bounding box of the shape as its read-only envelope body (clash, equipment list, weights, IFC), keeps the source entity untouched and gets the ports you give: ports [{ mark, discipline, position, direction, size }] with ' +
+    'surface of the shape (its tessellation, up to 20000 triangles, welded and stored in the equipment frame) as its read-only body (render, IFC IfcTriangulatedFaceSet) and its bounding box as the size for clash, equipment list and floor loads; a shape without a mesh or with more triangles falls back to the box body (data.bodyKind "envelope"). The source entity stays untouched and gets the ports you give: ports [{ mark, discipline, position, direction, size }] with ' +
     'discipline piping (a flange nozzle, size.dn and optional size.rating, listed by equipment_ports as "<tag>:<mark>"), hvac / cableway / conduit / foundation (service ports of add_equipment_port; hvac and conduit need a size section; a foundation ' +
-    'port may give boltHoles). Positions are in the equipment frame: origin = middle of the shape plan bounding box at the level elevation, axes as the world. The body is the bounding box, not the surface: hide or keep the source entity as the visual. ' +
+    'port may give boltHoles). Positions are in the equipment frame: origin = middle of the shape plan bounding box at the level elevation, axes as the world. The source entity is still drawn: hide it (or keep it as the visual). ' +
     'weightKg is the vendor weight (none is assumed); rotating marks machines for the mass ratio of add_equipment_foundation. Refusals: EQP_SHAPE_UNKNOWN, EQP_TAG_DUPLICATE, EQP_NOZZLE_MARK_DUPLICATE, EQP_PARAM_INVALID, PRT_* ' +
     '(a service port refused). Returns elementId, tag, shape, boundsMm, ports (all port ids), servicePorts, weightKg, size.',
   params: z.object({
@@ -100,6 +102,11 @@ export const addEquipmentFromShape = defineCommand({
       (params.ports ?? []).flatMap((port) => (port.discipline === 'piping' && port.size?.rating !== undefined ? [port.size.rating] : [])),
     );
     if (ratings.size > 1) return fail('EQP_PARAM_INVALID', 'all piping ports of one shape share one rating', 'ports');
+    const mesh = frameMesh(entityToTriangles(source, doc), (vertex) => [
+      vertex[0] - centre[0],
+      vertex[1] - centre[1],
+      vertex[2] - elevation,
+    ]);
     const result = commitAssembly(
       doc,
       'add_equipment_from_shape',
@@ -114,14 +121,18 @@ export const addEquipmentFromShape = defineCommand({
       {
         type: 'imported',
         parts: [
-          boxPart(
-            'body',
-            `Imported body ${params.shape}`,
-            [0, 0, toMm(doc, (min[2] + max[2]) / 2 - elevation)],
-            [size[0] as number, size[1] as number, size[2] as number],
-          ),
+          {
+            ...boxPart(
+              mesh === null ? 'body' : 'envelope',
+              `Imported body ${params.shape}`,
+              [0, 0, toMm(doc, (min[2] + max[2]) / 2 - elevation)],
+              [size[0] as number, size[1] as number, size[2] as number],
+            ),
+            ...(mesh === null ? {} : { envelope: true as const }),
+          },
         ],
         nozzles: piping,
+        ...(mesh === null ? {} : { mesh }),
         parameters: { sourceEntity: params.shape, lengthMm: size[0] as number, widthMm: size[1] as number, heightMm: size[2] as number },
         rotating: params.rotating ?? false,
         rating: [...ratings][0] ?? 'CL150',
@@ -131,8 +142,13 @@ export const addEquipmentFromShape = defineCommand({
         keepElevation: true,
       },
       ({ tag }) =>
-        `${tag} equipment from shape ${params.shape}, envelope ${size.map((value) => +value.toFixed(3)).join(' x ')} mm, ${piping.length} nozzle(s)`,
-      { shape: params.shape, boundsMm: { min: min.map((value) => toMm(doc, value)), max: max.map((value) => toMm(doc, value)) } },
+        `${tag} equipment from shape ${params.shape}, envelope ${size.map((value) => +value.toFixed(3)).join(' x ')} mm, body ${mesh === null ? 'the bounding box (no mesh or more than ' + MAX_BODY_TRIANGLES + ' triangles)' : `the shape surface (${mesh.indices.length / 3} triangles)`}, ${piping.length} nozzle(s)`,
+      {
+        shape: params.shape,
+        bodyKind: mesh === null ? 'envelope' : 'mesh',
+        triangles: mesh === null ? 0 : mesh.indices.length / 3,
+        boundsMm: { min: min.map((value) => toMm(doc, value)), max: max.map((value) => toMm(doc, value)) },
+      },
     );
     if (result.rejected === true) return result;
     const element = findEquipment(getBuilding(result.document), params.tag.trim());
