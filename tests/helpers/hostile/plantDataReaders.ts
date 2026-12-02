@@ -180,6 +180,17 @@ export const PLANT_DATA_READERS: readonly HostileReader[] = [
     maxRecords: 1 << 13,
   },
   {
+    name: 'plant data: import_select_list (execute, CSV text)',
+    covers: ['import_select_list'],
+    input: 'text',
+    build: (records) => repeated('Code,Label,Flag\n', (k) => `C${k},"label, ${k}",A\n`, '', records),
+    extra: csvExtras,
+    read: (input) => execute(libraryDoc(), 'import_select_list', { id: 'FluidCode', csv: asText(input), mode: 'bulkload' }),
+    accepts: (result) => (result as { summary: string }).summary.startsWith('import_select_list'),
+    skipLinear: 'refuses more than 6000 rows by design (DAT_SELECT_LIST_INVALID)',
+    budgetMs: 20_000,
+  },
+  {
     name: 'plant data: ifc_summary (execute)',
     covers: ['ifc_summary'],
     input: 'text',

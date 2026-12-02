@@ -9,6 +9,7 @@ import { objectByRef } from '../registry';
 import { fieldNames } from '../tagFormat';
 import { provenanceSchema, refuse, valueSchema, type Refusal } from './params';
 import { retagObjects } from './retag';
+import { NO_SELECT_LISTS } from '../selectLists';
 
 const MAX_REPORTED = 50;
 
@@ -87,7 +88,7 @@ export const setPlantProperties = defineCommand({
         bad('DAT_PROPERTY_READONLY', `${edit.property} of ${object.tag} is read-only`, `${path}.property`, [object.id]);
         continue;
       }
-      const coerced = coerceValue(definition, edit.value);
+      const coerced = coerceValue(definition, edit.value, data.selectLists ?? NO_SELECT_LISTS);
       if (!coerced.ok) {
         bad(coerced.code, `${object.tag}: ${coerced.message}`, `${path}.value`, [object.id]);
         continue;

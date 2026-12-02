@@ -5,6 +5,7 @@
  */
 
 import type { CadDocument } from '@core/model/types';
+import type { SelectLists } from './selectLists';
 
 export const HIERARCHY_KINDS = ['site', 'plant', 'area', 'unit', 'system'] as const;
 export type HierarchyKind = (typeof HIERARCHY_KINDS)[number];
@@ -50,6 +51,8 @@ export interface PropertyDefinition {
   readonly readOnly?: boolean | undefined;
   readonly derivedFrom?: 'geometry' | 'tag' | 'hierarchy' | undefined;
   readonly default?: PlantValue | undefined;
+  /** Id of a project select list (`import_select_list`): a text value must be one of its codes (validated on assignment). Only on text properties, never with `pattern`. */
+  readonly selectList?: string | undefined;
 }
 
 export interface IfcMapping {
@@ -211,6 +214,8 @@ export interface PlantDataModel {
   readonly reports?: Readonly<Record<string, ReportDefinition>>;
   /** Deliverable revisions by deliverable id (M6); absent until the first set_deliverable_status. Carried across a history replay (input state, not a recipe step). */
   readonly deliverables?: Readonly<Record<string, Deliverable>>;
+  /** Project select lists by id (S3P-REF-04); absent until the first import_select_list. */
+  readonly selectLists?: SelectLists;
 }
 
 export const DEFAULT_BATTERY_LIMIT_PATTERN = '^(BL|TI)-';

@@ -18,6 +18,7 @@ import {
 } from './model';
 import { definitionProblem } from './properties';
 import { parseTagFormat } from './tagFormat';
+import { selectListErrors } from './selectLists';
 import { objectErrors, isScalar, orderErrors } from './validateObjects';
 
 const TAG_SCOPES = ['plant', 'site', 'project'];
@@ -246,7 +247,7 @@ export function plantDataErrors(raw: unknown): string[] {
   if (!isRecord(raw)) return ['plant.data must be an object'];
   if (raw['version'] !== 1) return ['plant.data.version must be 1'];
   const structural = [...settingsErrors(raw['settings']), ...hierarchyErrors(raw), ...classErrors(raw)];
-  const reports = [...reportErrors(raw['reports']), ...deliverableErrors(raw['deliverables'])];
+  const reports = [...reportErrors(raw['reports']), ...deliverableErrors(raw['deliverables']), ...selectListErrors(raw['selectLists'])];
   if (structural.length > 0 || reports.length > 0) return [...structural, ...reports];
   const data = raw as unknown as PlantDataModel;
   const resolution = data.classOrder.flatMap((name) => {

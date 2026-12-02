@@ -41,6 +41,12 @@ const propertyDefinitionSchema = z.object({
     ),
   enumValues: z.array(z.string()).optional().describe('Allowed values of an enum property.'),
   pattern: z.string().optional().describe('Regular expression a text value must match entirely, e.g. "[A-Z]{1,3}".'),
+  selectList: z
+    .string()
+    .optional()
+    .describe(
+      'Id of a project select list (import_select_list): a text property whose values must be codes of that list, checked on every assignment. Not with pattern.',
+    ),
   required: z.boolean().optional().describe('true: check_plant_data reports an object whose value is empty.'),
   readOnly: z.boolean().optional().describe('true: set_plant_properties and imports never change it.'),
   default: scalarSchema.optional().describe('Value a new object gets when none is given.'),
