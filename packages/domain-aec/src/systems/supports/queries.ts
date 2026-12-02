@@ -130,6 +130,7 @@ export const checkSupports = defineCommand({
     insulationDensityKgM3: z.number().describe('Insulation density, kg/m3.').optional(),
     deflectionLimit: z
       .number()
+      .positive()
       .describe(
         'Strut deflection limit of the trapezes as span / deflection (default 240 = L/240): HSP_TRAPEZE_DEFLECTION when the strut is more flexible.',
       )
@@ -222,7 +223,7 @@ export const checkSupports = defineCommand({
 export const supportBom = defineCommand({
   name: 'support_bom',
   description:
-    'Bill of materials of the placed supports of a line (or all): data.rows[] = { id, mark, assemblyId, components (count), items: [{ role, type, diameter?, catalogId, quantity, lengthMm? }] } and data.totals[] by component type (count, rod / leg length); a trapeze row (type "trapeze", strut) lists the strut (span as length), its two rods / posts (picked by load, cut lengths) and structure parts.',
+    'Bill of materials of the placed supports of a line (or all): data.rows[] = { id, mark, assemblyId, components (count), items: [{ role, type, diameter?, catalogId, quantity, lengthMm? }] } and data.totals[] by component type (count, rod / leg length); a trapeze row (type "trapeze", strut) lists the strut (strutCutLengthMm = span + 2 x overhangMm, default overhang 0), its two rods / posts (picked by load, cut lengths) and structure parts.',
   annotations: { readOnly: true },
   params: z.object({
     line: z.string().describe('Line number, line id or run id (default every support).').optional(),

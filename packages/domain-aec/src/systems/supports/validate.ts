@@ -5,7 +5,7 @@ import { z } from '@core/commands/schema';
 import { sliceSchemaErrors } from '@core/plugins/sliceSchema';
 import { orderErrors } from '../shared/orderErrors';
 import { catalogSchema, ruleSchema } from './catalogCommands';
-import { MOUNTINGS, RESTRAINTS, SLOT_ROLES } from './model';
+import { MAX_TRAPEZE_LOADS, MOUNTINGS, RESTRAINTS, SLOT_ROLES } from './model';
 import { referenceSchema } from './reference';
 
 const record = <T extends z.ZodType>(value: T): z.ZodRecord<z.ZodString, T> => z.record(z.string(), value);
@@ -23,6 +23,7 @@ const trapezeSchema = z.object({
     z.object({ positionMm: z.number().finite(), loadN: z.number().nonnegative().finite(), label: z.string().optional() }),
   ),
   firstOffsetMm: z.number().finite().optional(),
+  overhangMm: z.number().nonnegative().finite().optional(),
   connectorType: z.string().optional(),
   connectorDiameter: z.string().optional(),
   structureType: z.string().optional(),
@@ -60,8 +61,6 @@ const sliceSchema = z.object({
   trapezeOrder: z.array(z.string()).optional(),
 });
 
-const MAX_LOADS = 200;
-
 type Slice = z.infer<typeof sliceSchema>;
 
 function referenceErrors(slice: Slice): string[] {
@@ -83,7 +82,8 @@ function referenceErrors(slice: Slice): string[] {
     if (!/^htrp-/.test(trapeze.id)) errors.push(`${root}.trapezes.${trapeze.id}: trapeze ids start with htrp-`);
     if (trapeze.memberId !== undefined && trapeze.reference !== undefined)
       errors.push(`${root}.trapezes.${trapeze.id}: memberId and reference are exclusive`);
-    if (trapeze.services.length + trapeze.pointLoads.length > MAX_LOADS) errors.push(`${root}.trapezes.${trapeze.id}: too many loads`);
+    if (trapeze.services.length + trapeze.pointLoads.length > MAX_TRAPEZE_LOADS)
+      errors.push(`${root}.trapezes.${trapeze.id}: too many loads`);
   }
   return errors;
 }

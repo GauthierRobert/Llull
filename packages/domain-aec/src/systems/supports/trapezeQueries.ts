@@ -63,19 +63,31 @@ export function checkTrapezes(
   return { findings, rows };
 }
 
+/** Strut cut length, mm: the span plus the overhang at each end (0 unless `overhangMm` was given). */
+export const strutCutMm = (trapeze: PlacedTrapeze): number =>
+  trapeze.spanMm + 2 * (trapeze.overhangMm === undefined ? 0 : trapeze.overhangMm);
+
 /** The `support_bom` rows of the trapezes: the strut (its span as length), the two rods / posts with their cut lengths and the structure parts. */
 export function trapezeBomRows(
   doc: CadDocument,
   list: readonly (ResolvedTrapeze | UnresolvedTrapeze)[],
   spans: ReadonlyMap<string, number>,
   options: LoadOptions,
-): Array<{ id: string; mark: string; type: 'trapeze'; strut: string; components: number; items: Array<Record<string, unknown>> }> {
+): Array<{
+  id: string;
+  mark: string;
+  type: 'trapeze';
+  strut: string;
+  strutCutLengthMm: number;
+  components: number;
+  items: Array<Record<string, unknown>>;
+}> {
   return list.flatMap((item) => {
     if (!item.ok) return [];
     const analysis: TrapezeAnalysis = analyseTrapeze(doc, item, spans, options);
     const connector = analysis.connector ?? undefined;
     const items: Array<Record<string, unknown>> = [
-      { role: 'strut', type: item.strut.row.type, catalogId: item.strut.catalogId, quantity: 1, lengthMm: item.trapeze.spanMm },
+      { role: 'strut', type: item.strut.row.type, catalogId: item.strut.catalogId, quantity: 1, lengthMm: strutCutMm(item.trapeze) },
       ...item.rods.flatMap((rod) => [
         {
           role: 'connector',
@@ -96,6 +108,7 @@ export function trapezeBomRows(
         mark: item.trapeze.mark,
         type: 'trapeze' as const,
         strut: item.trapeze.strut,
+        strutCutLengthMm: strutCutMm(item.trapeze),
         components: items.length,
         items,
       },

@@ -86,7 +86,9 @@ export function referenceLevel(
       const plane = findNamed(coordinates.planes, coordinates.planeOrder, reference.plane);
       if (plane === undefined) return `no elevation plane ${reference.plane}`;
       const frame = plane.system === undefined ? undefined : own(coordinates.systems, plane.system);
-      return { levelMm: plane.elevationMm + (frame?.origin[2] ?? 0), label: `plane ${plane.name}` };
+      const stored: unknown = Reflect.get(plane, 'worldElevationMm');
+      const worldMm = typeof stored === 'number' && Number.isFinite(stored) ? stored : plane.elevationMm + (frame?.origin[2] ?? 0);
+      return { levelMm: worldMm, label: `plane ${plane.name}` };
     }
     case 'level': {
       const building = getBuilding(doc);

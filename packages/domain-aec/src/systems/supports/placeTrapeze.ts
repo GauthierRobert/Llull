@@ -9,7 +9,7 @@ import { getPiping } from '../../plant/piping/model';
 import { refuse } from './codes';
 import { withSupportEntities } from './entities';
 import { tributarySpans, type LoadOptions } from './loads';
-import { MOUNTINGS, getSupports, withSupports, type PlacedTrapeze } from './model';
+import { MAX_TRAPEZE_LOADS, MOUNTINGS, getSupports, withSupports, type PlacedTrapeze } from './model';
 import { referenceSchema } from './reference';
 import { resolveTrapeze, catalogRows } from './resolveTrapeze';
 import { analyseTrapeze, trapezeRow } from './trapezeAnalysis';
@@ -46,7 +46,10 @@ export const placeTrapeze = defineCommand({
           loadN: z.number().describe('Recorded load of this service on the trapeze, N (default: tributary weight).').optional(),
         }),
       )
-      .describe('The pipes the trapeze carries (at least one); all on horizontal legs, parallel.'),
+      .max(MAX_TRAPEZE_LOADS)
+      .describe(
+        `The pipes the trapeze carries (at least one); all on horizontal legs, parallel. At most ${MAX_TRAPEZE_LOADS} services + pointLoads together.`,
+      ),
     mounting: z
       .enum(MOUNTINGS)
       .describe('"hung" (rods from the structure above, default) or "posted" (posts on the structure below).')
@@ -59,11 +62,19 @@ export const placeTrapeze = defineCommand({
           label: z.string().describe('What it is (duct, tray ...).').optional(),
         }),
       )
+      .max(MAX_TRAPEZE_LOADS)
       .describe('Other loads on the strut (ducts, trays, equipment) as recorded point loads.')
       .optional(),
     firstOffsetMm: z
       .number()
       .describe('Distance from the left rod to the first service along the strut, mm (default: services centred).')
+      .optional(),
+    overhangMm: z
+      .number()
+      .min(0)
+      .describe(
+        'Strut length beyond each rod / post, mm (default 0: the strut is cut to the span). The overhang carries no load; it lengthens the BOM cut length, body and drawing.',
+      )
       .optional(),
     connectorType: z.string().describe('Catalogue type of the rods / posts (default "rod" hung, "post" posted).').optional(),
     connectorDiameter: z
@@ -87,6 +98,8 @@ export const placeTrapeze = defineCommand({
     if (doc.units !== 'mm') return fail('HSP_UNITS_UNSUPPORTED', 'the document is not in mm');
     if (!(params.spanMm > 0)) return fail('HSP_TRAPEZE_SPAN', 'spanMm must be > 0', ['spanMm']);
     if (params.services.length === 0) return fail('HSP_TRAPEZE_GEOMETRY', 'a trapeze carries at least one service', ['services']);
+    if (params.services.length + (params.pointLoads ?? []).length > MAX_TRAPEZE_LOADS)
+      return fail('HSP_TRAPEZE_GEOMETRY', `services + pointLoads exceed ${MAX_TRAPEZE_LOADS}`, ['services']);
     const unknown = params.services.findIndex((service) => own(getPiping(doc).runs, service.runId) === undefined);
     if (unknown >= 0)
       return fail('HSP_LINE_UNKNOWN', `services[${unknown}]: no pipe run ${params.services[unknown]?.runId ?? ''}`, [
@@ -122,6 +135,7 @@ export const placeTrapeze = defineCommand({
         ...(item.label === undefined ? {} : { label: item.label }),
       })),
       ...(params.firstOffsetMm === undefined ? {} : { firstOffsetMm: params.firstOffsetMm }),
+      ...(params.overhangMm === undefined || params.overhangMm === 0 ? {} : { overhangMm: params.overhangMm }),
       ...(params.connectorType === undefined ? {} : { connectorType: params.connectorType }),
       ...(params.connectorDiameter === undefined ? {} : { connectorDiameter: params.connectorDiameter }),
       ...(params.structureType === undefined ? {} : { structureType: params.structureType }),

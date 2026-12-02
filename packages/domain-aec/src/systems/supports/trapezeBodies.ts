@@ -44,9 +44,10 @@ function column(xy: readonly [number, number], [z0, z1]: [number, number], width
 export function strutEnds(resolved: ResolvedTrapeze): [Vec3, Vec3] {
   const [left, right] = resolved.rods;
   const z = (resolved.topMm + resolved.bottomMm) / 2;
+  const over = resolved.trapeze.overhangMm === undefined ? 0 : resolved.trapeze.overhangMm;
   return [
-    [left.xy[0], left.xy[1], z],
-    [right.xy[0], right.xy[1], z],
+    [left.xy[0] - resolved.axis[0] * over, left.xy[1] - resolved.axis[1] * over, z],
+    [right.xy[0] + resolved.axis[0] * over, right.xy[1] + resolved.axis[1] * over, z],
   ];
 }
 
