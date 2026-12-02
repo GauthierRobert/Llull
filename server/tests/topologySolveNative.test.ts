@@ -134,6 +134,20 @@ describe('topology_solve with the real llull-compute', () => {
   };
 
   native(
+    'a voxel study with solver jacobi carries it into the native job and reaches the multigrid optimum (UNSTRUCTURED_SPEC: preconditioner option on the voxel job)',
+    async () => {
+      const { result, doc, model } = await solveWith({ solver: 'jacobi' }, {});
+      expect(result.isError, result.summary).toBe(false);
+      const summary = studyOf(doc, model.analysisId, model.studyId).result;
+      expect(summary?.status).toBe('converged');
+      // the same OC trajectory as the multigrid default (94 iterations, 203.1826): only the PCG preconditioner differs
+      expect(Math.abs((summary?.compliance ?? 0) - 203.182593257) / 203.182593257).toBeLessThan(1e-6);
+      expect(summary?.iterations).toBe(94);
+    },
+    300_000,
+  );
+
+  native(
     'solves the MBB benchmark with MMA close to the OC optimum and records the optimizer and the volume constraint (TOP-V1)',
     async () => {
       const { result, doc, model } = await solveWith({ optimizer: 'mma' }, {});

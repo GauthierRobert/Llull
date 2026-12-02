@@ -81,6 +81,8 @@ export interface TopologyJob {
     readonly filter: { readonly kind: 'sensitivity' | 'density'; readonly radiusVoxels: number };
     readonly threshold: number;
     readonly optimizer: 'oc' | 'mma';
+    /** PCG preconditioner; absent = the native default (geometric multigrid). */
+    readonly solver?: 'multigrid' | 'jacobi';
     readonly projection?: { readonly beta: number; readonly eta: number; readonly betaStart: number; readonly betaEvery: number };
     /** GRID axis (x = i, y = j, z = k) the design is uniform along. */
     readonly extrusion?: WorldAxis;
@@ -306,6 +308,7 @@ function settingsOf(study: TopologyStudy, extrusion: WorldAxis | undefined, radi
     filter: { kind: settings.filter.kind, radiusVoxels },
     threshold: settings.threshold.value,
     optimizer: settings.optimizer,
+    ...(settings.solver === undefined ? {} : { solver: settings.solver }),
     ...(projection === undefined
       ? {}
       : {

@@ -116,6 +116,7 @@ export function topologyJobFiles(
       maxIterations: Math.max(1, settings.maxIterations - (start?.iterationsDone ?? 0)),
       filter: { kind: settings.filter.kind, radius: settings.filter.radiusVoxels },
       optimizer: settings.optimizer,
+      ...(settings.solver === undefined ? {} : { solver: settings.solver }),
       ...(settings.projection === undefined ? {} : { projection: settings.projection }),
       ...(settings.extrusion === undefined ? {} : { extrusion: settings.extrusion }),
       ...(deadlineS === undefined ? {} : { deadlineS }),
