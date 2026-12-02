@@ -8,13 +8,28 @@ import { lineCopy, runCopy } from './behaviours/piping';
 import { spaceCopy } from './behaviours/spaces';
 import { exRatingCopy, fireproofingCopy, provisionCopy, steelConnectionCopy } from './behaviours/structure';
 import { supportCopy, trapezeCopy } from './behaviours/supports';
+import { copyDocument } from './links';
 import { registerCopyBehaviour } from './registry';
+import { getCopy } from './model';
+import { registerRelationshipProvider } from '../relationships/registry';
+import { ownValues } from '../shared/own';
 
 export const copyPlugin: CadPlugin = {
   name: 'copy',
   toolset: 'coordination',
   commands: copyCatalog,
+  document: copyDocument,
   onInstall: () => {
+    registerRelationshipProvider({
+      name: 'copyLinks',
+      nodes: () => [],
+      edges: (doc) =>
+        ownValues(getCopy(doc).links, getCopy(doc).linkOrder).map((link) => ({
+          child: link.replicaId,
+          parent: link.sourceId,
+          relation: 'replicaOf',
+        })),
+    });
     for (const behaviour of [
       equipmentCopy,
       elementsCopy,

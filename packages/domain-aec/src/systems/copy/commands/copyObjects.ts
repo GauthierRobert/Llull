@@ -3,7 +3,10 @@
 import { defineCommand, looseVec2, looseVec3, z } from '@core/commands/schema';
 import type { CommandResult } from '@core/commands/types';
 import { refuseCopy } from '../codes';
+import { getBuilding } from '../../../building/model';
 import { runCopy } from '../engine';
+import { signatureOf } from '../links';
+import { getCopy, withCopy } from '../model';
 import { copyTransform } from '../transform';
 import { MAX_MAP_ENTRIES, objectIdsParam, refusal, resultOf, specMapParam, tagMapParam } from './shared';
 
@@ -41,7 +44,7 @@ export const copyObjectsWithRelationships = defineCommand({
   }),
   run: (doc, params, ctx): CommandResult => {
     const given = params.offset ?? [0, 0, 0];
-    const offset = given.length === 2 ? [given[0] as number, given[1] as number, 0] : given;
+    const offset = (given as readonly number[]).length === 2 ? [given[0], given[1], 0] : given;
     const centre = params.rotationCentre ?? [0, 0];
     const rotation = ((params.rotationDeg ?? 0) * Math.PI) / 180;
     if (!finite3(offset) || centre.length !== 2 || !centre.every(Number.isFinite) || !Number.isFinite(rotation))
@@ -74,6 +77,31 @@ export const copyObjectsWithRelationships = defineCommand({
       request: { tagMap: params.tagMap ?? {}, specMap: params.specMap ?? {}, behaviours: {}, fallback: 'skip' },
     });
     if (!run.ok) return refusal(doc, 'copy_objects_with_relationships', run);
-    return resultOf('copy_objects_with_relationships', run.document, run);
+    if (params.linked !== true) return resultOf('copy_objects_with_relationships', run.document, run, { links: [] });
+    const equipment = run.created.filter((item) => item.kind === 'equipment');
+    if (equipment.length === 0)
+      return refuseCopy(
+        doc,
+        'copy_objects_with_relationships',
+        'CPY_LINK_INVALID',
+        'linked copies follow equipment: no equipment was copied',
+        [],
+        ['linked'],
+      );
+    const slice = getCopy(run.document);
+    const added = equipment.flatMap((item) => {
+      const source = getBuilding(doc).elements[item.from];
+      return source?.category === 'equipment'
+        ? [{ id: item.id, sourceId: item.from, replicaId: item.id, flip: run.flips.get(item.id) ?? null, signature: signatureOf(source) }]
+        : [];
+    });
+    const linked = withCopy(run.document, {
+      ...slice,
+      links: { ...slice.links, ...Object.fromEntries(added.map((link) => [link.id, link])) },
+      linkOrder: [...slice.linkOrder, ...added.map((link) => link.id)],
+    });
+    return resultOf('copy_objects_with_relationships', linked, run, {
+      links: added.map((link) => ({ replicaId: link.replicaId, sourceId: link.sourceId })),
+    });
   },
 });

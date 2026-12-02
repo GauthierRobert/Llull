@@ -90,7 +90,8 @@ function edges(doc: CadDocument): RelationEdge[] {
   for (const trapeze of ownValues(supports.trapezes, supports.trapezeOrder)) {
     for (const service of trapeze.services) out.push({ child: trapeze.id, parent: service.runId, relation: 'carries' });
     const resolved = trapeze.memberId === undefined && trapeze.reference === undefined ? resolveTrapeze(doc, trapeze, bars) : undefined;
-    const members = trapeze.memberId === undefined ? (resolved?.ok === true ? resolved.rods.map((rod) => rod.bearing.memberId) : []) : [trapeze.memberId];
+    const members =
+      trapeze.memberId === undefined ? (resolved?.ok === true ? resolved.rods.map((rod) => rod.bearing.memberId) : []) : [trapeze.memberId];
     for (const member of new Set(members)) if (member !== undefined) out.push({ child: trapeze.id, parent: member, relation: 'bearsOn' });
     if (trapeze.reference?.kind === 'slab') out.push({ child: trapeze.id, parent: trapeze.reference.slabId, relation: 'bearsOn' });
   }

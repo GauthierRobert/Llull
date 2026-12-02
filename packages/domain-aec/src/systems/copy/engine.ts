@@ -42,6 +42,7 @@ export interface CopyRun {
   readonly newTags: readonly string[];
   readonly openConnections: readonly OpenConnection[];
   readonly mapped: ReadonlyMap<string, string>;
+  readonly flips: ReadonlyMap<string, 'x' | 'y' | null>;
   readonly set: readonly ObjectKey[];
 }
 
@@ -193,6 +194,7 @@ export function runCopy(input: CopyInput): CopyRun | CopyFailure {
     newTags: session.newTags,
     openConnections: openConnections(doc, set),
     mapped: session.mapped,
+    flips: session.flips,
     set,
   };
 }
