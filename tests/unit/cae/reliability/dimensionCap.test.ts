@@ -2,7 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { serializeDocument } from '@core/commands/persistence/serialization';
 import { execute } from '@core/commands/registry';
 import { createEmptyDocument, type CadDocument } from '@core/model/types';
-import { MAX_RANDOM_VARIABLES, reliabilityErrors, reliabilityOf } from '@cae/reliability/model';
+import { MAX_EXPRESSION_LENGTH, MAX_RANDOM_VARIABLES } from '@cae/reliability/limits';
+import { reliabilityErrors, reliabilityOf } from '@cae/reliability/model';
+import { isStudyFailure } from '@cae/reliability/context';
+import { reliabilityResult } from '@cae/reliability/resultHash';
+import { massModel } from './responses.support';
 import { code, data, modelDoc, normal, type Json } from './support';
 
 /** g = R - 200 - Σ 0.01 v_i² over `count` variables: curved, so SORM differs from FORM. */
@@ -69,5 +73,58 @@ describe('PRB-DIM-CAP: at most MAX_RANDOM_VARIABLES random variables', () => {
       expect(loaded.summary).toContain('random variables');
     }
     expect(reliabilityErrors(raw)).toEqual([]);
+  });
+});
+
+describe('PRB-DIM-CAP review: the other unbounded paths', () => {
+  it('refuses a response-backed study whose worst-case evaluations exceed 20000, before running it (run and re-run behind an acceptance)', () => {
+    const { doc } = massModel();
+    // FORM at 1000 iterations: 1 + 6 + 1000 x 17 = 17007 evaluations, plus 5000 Monte Carlo samples
+    const params = { limitState: 'mass_budget', methods: ['form', 'mc'], maxIterations: 1000, samples: 5000, seed: 1 };
+    const refused = execute(doc, 'run_reliability_study', params);
+    expect(code(refused)).toBe('PRB_BUDGET_EXCEEDED');
+    expect(refused.summary).toContain('22007 registry evaluations');
+    expect(refused.document).toBe(doc);
+    const rerun = reliabilityResult(
+      doc,
+      'mass_budget',
+      { methods: ['form', 'mc'], sampling: 'lhs', maxIterations: 1000, tolerance: 1e-8 },
+      1,
+      5000,
+      undefined,
+    );
+    expect(isStudyFailure(rerun) ? rerun.code : 'ran').toBe('PRB_BUDGET_EXCEEDED');
+    const fits = execute(doc, 'run_reliability_study', { limitState: 'mass_budget', methods: ['form', 'sorm'], maxIterations: 1000 });
+    expect(fits.error, fits.summary).toBeUndefined();
+  });
+
+  it('an expression-only limit state has no evaluation budget beyond the sample caps', () => {
+    const result = execute(quadraticModel(5), 'run_reliability_study', { limitState: 'g', methods: ['form', 'sorm'], maxIterations: 1000 });
+    expect(result.error).toBeUndefined();
+  });
+
+  it('response_surface_study refuses a quadratic too large to fit and sample', () => {
+    const doc = quadraticModel(30);
+    const refused = execute(doc, 'response_surface_study', { limitState: 'g', points: 1500, seed: 1 });
+    expect(code(refused)).toBe('PRB_BUDGET_EXCEEDED');
+    expect(refused.summary).toContain('496 terms');
+    expect(refused.document).toBe(doc);
+    const small = execute(quadraticModel(4), 'response_surface_study', { limitState: 'g', points: 60, seed: 1 });
+    expect(small.error, small.summary).toBeUndefined();
+  });
+
+  it('define_limit_state and load refuse an expression longer than MAX_EXPRESSION_LENGTH', () => {
+    const doc = quadraticModel(2);
+    const long = `R - 200${' + 0'.repeat(MAX_EXPRESSION_LENGTH / 4)}`;
+    const refused = execute(doc, 'define_limit_state', { name: 'h', expression: long, unit: 'MPa' });
+    expect(code(refused)).toBe('PRB_EXPRESSION_INVALID');
+    expect(refused.document).toBe(doc);
+    expect(
+      execute(doc, 'define_limit_state', { name: 'h', expression: long.slice(0, MAX_EXPRESSION_LENGTH), unit: 'MPa' }).error,
+    ).toBeUndefined();
+    const raw = rawSlice(doc);
+    const slice = raw['probabilistic'] as { limitStates: Record<string, Json> };
+    const edited = { ...raw, probabilistic: { ...slice, limitStates: { g: { ...slice.limitStates['g'], expression: long } } } };
+    expect(reliabilityErrors(edited)).toEqual(["limit state 'g' is malformed"]);
   });
 });

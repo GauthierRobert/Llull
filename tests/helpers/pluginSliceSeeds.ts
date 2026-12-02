@@ -164,6 +164,20 @@ function reliabilityDimensionMutation(
   };
 }
 
+/** PRB-DIM-CAP: every limit-state expression padded past MAX_EXPRESSION_LENGTH (each evaluation parses it). */
+const longLimitStateMutation: SliceMutation = {
+  kind: 'long-string',
+  path: 'probabilistic.limitStates.<name>.expression',
+  label: 'targeted:expression x 20000 chars @ probabilistic.limitStates.<name>.expression',
+  apply: (raw) => {
+    const copy = structuredClone(raw);
+    const slice = copy['probabilistic'] as { limitStates: Record<string, Record<string, unknown>> };
+    for (const limitState of Object.values(slice.limitStates))
+      limitState['expression'] = `${String(limitState['expression'])}${' + 0'.repeat(5_000)}`;
+    return copy;
+  },
+};
+
 const constant = (params: Record<string, unknown>) => (): Record<string, unknown> => params;
 const first = (record: object | undefined): string => Object.keys(record ?? {})[0] ?? 'missing';
 
@@ -743,6 +757,7 @@ export const SLICE_SEEDS: Readonly<Record<string, PluginSliceSeed>> = {
       reliabilityDimensionMutation('variableOrder x1500 duplicates', 1_500, { order: 'duplicate', used: false }),
       reliabilityDimensionMutation('1500 distinct variables used by g', 1_500, { order: 'distinct', used: true }),
       reliabilityDimensionMutation('1500 variables outside variableOrder', 1_500, { order: 'unchanged', used: false }),
+      longLimitStateMutation,
     ],
     mutate: {
       name: 'define_random_variable',

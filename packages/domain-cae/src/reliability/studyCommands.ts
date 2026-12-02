@@ -9,7 +9,7 @@ import { refuseReliability } from './codes';
 import { isStudyFailure, studyContext, type StudyContext } from './context';
 import { reliabilityOf } from './model';
 import { MAX_RESPONSE_EVALUATIONS } from './responseEval';
-import { runMethods } from './methodRuns';
+import { responseBudgetIssue, runMethods } from './methodRuns';
 import { limitStateModelHash } from './modelHash';
 import { isSampledStudy, normalizeStudy, studyDigest } from './resultHash';
 import { maxIterationsSchema, resultMethodsSchema, samplingSchema, toleranceSchema } from './studySchema';
@@ -134,7 +134,7 @@ const DEFAULT_METHODS = ['form', 'mc', 'fosm'] as const;
 /**
  * @affects nothing; read-only, data { form?, sorm?, monteCarlo?, fosm?, comparison { pf per method, formInsideMonteCarloInterval? }, items, reviewRequired: true }
  * @invariant FORM / SORM / FOSM are deterministic; Monte Carlo is deterministic for its seed; PRB_FORM_MC_DISAGREE when the Pf of the requested FORM (SORM when only SORM is requested) lies outside the Wilson 95 % interval
- * @failure unknown limit state, no random variable, mc without seed, samples above 2e6 -> PRB_* refusal (unchanged doc)
+ * @failure unknown limit state, no random variable, mc without seed, samples above 2e6, a limit state reading a response whose study may exceed 20000 registry evaluations -> PRB_* refusal (unchanged doc)
  */
 export const runReliabilityStudy = defineCommand({
   name: 'run_reliability_study',
@@ -181,6 +181,8 @@ export const runReliabilityStudy = defineCommand({
             `the limit state reads a response: ${samples} samples exceed ${MAX_RESPONSE_EVALUATIONS} registry evaluations`,
             'samples',
           );
+        const responseBudget = responseBudgetIssue(context, study, samples);
+        if (responseBudget !== null) return precheck('PRB_BUDGET_EXCEEDED', responseBudget, 'maxIterations');
         const items: unknown[] = [];
         const seed = params.seed ?? 0;
         const runs = runMethods(context, study, seed, samples);

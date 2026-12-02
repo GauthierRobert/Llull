@@ -2,6 +2,8 @@
 
 import type { StudyContext } from './context';
 import { importanceStudy } from './importanceStudy';
+import { formEvaluationBound, sormEvaluations } from './form';
+import { MAX_RESPONSE_EVALUATIONS } from './responseEval';
 import { formStudy, fosmStudy, monteCarloStudy } from './studies';
 import type { ResultStudy } from './types';
 
@@ -60,4 +62,29 @@ export function runMethods(context: StudyContext, study: ResultStudy, seed: numb
     pf['fosm'] = fosm.pf;
   }
   return { pf, beta, data, compared, interval };
+}
+
+/**
+ * Most g evaluations `runMethods` makes for `study` on a limit state of `dimension` variables (FORM at its worst case: every iteration halves the step
+ * MAX_HALVINGS times). The budget of a limit state that reads a response, where each evaluation runs registry commands.
+ */
+function evaluationBound(study: ResultStudy, dimension: number, samples: number): number {
+  const methods = new Set(study.methods);
+  const form = formEvaluationBound(dimension, study.maxIterations ?? DEFAULT_FORM_ITERATIONS);
+  return (
+    (methods.has('form') || methods.has('sorm') ? form : 0) +
+    (methods.has('sorm') ? sormEvaluations(dimension) : 0) +
+    (methods.has('mc') ? samples : 0) +
+    (methods.has('is') ? form + samples : 0) +
+    (methods.has('fosm') ? 1 + 2 * dimension : 0)
+  );
+}
+
+/** Why `study` on a limit state that reads a response could exceed MAX_RESPONSE_EVALUATIONS registry evaluations, or null (also null for an expression-only limit state). */
+export function responseBudgetIssue(context: StudyContext, study: ResultStudy, samples: number): string | null {
+  if (!context.usesResponses) return null;
+  const bound = evaluationBound(study, context.variables.length, samples);
+  return bound > MAX_RESPONSE_EVALUATIONS
+    ? `the limit state reads a response: ${study.methods.join(' + ')} over ${context.variables.length} variable(s) may need ${bound} registry evaluations (FORM counted at maxIterations with every step halved), more than ${MAX_RESPONSE_EVALUATIONS}: lower maxIterations or samples, drop sorm, or bind fewer variables`
+    : null;
 }

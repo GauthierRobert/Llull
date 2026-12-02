@@ -8,6 +8,13 @@ export const FD_STEP_U = 1e-6;
 const HESSIAN_STEP = 1e-3;
 const MAX_HALVINGS = 10;
 
+/** Most g evaluations of `runForm`: g(0), the first gradient, then per iteration one step, MAX_HALVINGS halvings and a gradient. */
+export const formEvaluationBound = (dimension: number, maxIterations: number): number =>
+  1 + 2 * dimension + maxIterations * (1 + MAX_HALVINGS + 2 * dimension);
+
+/** g evaluations of `runSorm`: the gradient and the 4-point Hessian stencil of every (i, j) pair. */
+export const sormEvaluations = (dimension: number): number => 2 * dimension + 4 * dimension * dimension;
+
 export interface FormOptions {
   readonly maxIterations: number;
   /** Stop when the largest change of a u component is below this. */

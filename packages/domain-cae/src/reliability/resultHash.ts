@@ -5,7 +5,7 @@ import type { CadDocument } from '@core/model/types';
 import { canonicalJson } from '@lib/canonicalJson';
 import { sha256Hex } from '@lib/sha256';
 import { isStudyFailure, studyContext, type StudyFailure } from './context';
-import { DEFAULT_FORM_ITERATIONS, DEFAULT_FORM_TOLERANCE, runMethods, type MethodStudies } from './methodRuns';
+import { DEFAULT_FORM_ITERATIONS, DEFAULT_FORM_TOLERANCE, responseBudgetIssue, runMethods, type MethodStudies } from './methodRuns';
 import { limitStateModelHash } from './modelHash';
 import { MAX_RESPONSE_EVALUATIONS } from './responseEval';
 import { RESULT_METHODS } from './studySchema';
@@ -124,6 +124,8 @@ export function reliabilityResult(
       message: `the limit state reads a response: ${samples} samples exceed ${MAX_RESPONSE_EVALUATIONS} evaluations`,
       ids: [limitState],
     };
+  const responseBudget = responseBudgetIssue(context, study, samples);
+  if (responseBudget !== null) return { code: 'PRB_BUDGET_EXCEEDED', message: responseBudget, ids: [limitState] };
   const modelHash = limitStateModelHash(doc, limitState) ?? '';
   const runs = runMethods(context, study, seed, samples);
   return { resultHash: studyDigest(modelHash, study, seed, samples, runs), modelHash, runs };

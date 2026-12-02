@@ -8,12 +8,7 @@ import { isReservedKey } from '@lib/reservedKey';
 import { distributionIssue } from './distributions';
 import { cholesky } from '@lib/denseLinalg';
 import { isValidResultStudy } from './studySchema';
-
-/**
- * Most random variables a probabilistic model holds: the FORM / SORM u space has this many dimensions at most
- * (SORM evaluates g 4 n² times; n = 100 runs in about 2 s on an expression-only limit state).
- */
-export const MAX_RANDOM_VARIABLES = 100;
+import { MAX_EXPRESSION_LENGTH, MAX_RANDOM_VARIABLES } from './limits';
 
 const EMPTY: ReliabilityModel = { variables: {}, variableOrder: [], limitStates: {}, limitStateOrder: [] };
 
@@ -150,6 +145,7 @@ export function reliabilityErrors(raw: Record<string, unknown>): string[] {
       limitState['name'] !== name ||
       !isString(limitState['id']) ||
       !isString(limitState['expression']) ||
+      limitState['expression'].length > MAX_EXPRESSION_LENGTH ||
       !isString(limitState['unit']) ||
       !isTarget(limitState['targetBeta']) ||
       !isTarget(limitState['targetPf'])

@@ -10,7 +10,8 @@ import { deriveMaterialDistribution } from './materialBinding';
 import { refuseReliability } from './codes';
 import { cholesky } from '@lib/denseLinalg';
 import type { LimitState, RandomVariable } from '@cae/reliability/types';
-import { limitStateOf, MAX_RANDOM_VARIABLES, reliabilityOf, variableOf, withReliability } from './model';
+import { limitStateOf, reliabilityOf, variableOf, withReliability } from './model';
+import { MAX_EXPRESSION_LENGTH, MAX_RANDOM_VARIABLES } from './limits';
 
 const IDENTIFIER = /^[A-Za-z_]\w*$/;
 
@@ -263,7 +264,11 @@ export const defineLimitState = defineCommand({
     'there is no default target. Returns the limit state id (ls-<step>.<k>) in affected[0].',
   params: z.object({
     name: z.string().describe('Name of the limit state (letters, digits, underscores), used by the reliability and propagation commands.'),
-    expression: z.string().describe('g(x) as an expression over random variables and parameters. g < 0 means failure.'),
+    expression: z
+      .string()
+      .describe(
+        `g(x) as an expression over random variables and parameters, at most ${MAX_EXPRESSION_LENGTH} characters. g < 0 means failure.`,
+      ),
     unit: z.string().describe("Unit of g, e.g. 'MPa'."),
     targetBeta: targetSchema('Required reliability index (> 0)').optional().describe('Required beta, if the owner or a rule sets one.'),
     targetPf: targetSchema('Allowed failure probability in (0, 1)').optional().describe('Allowed Pf, if the owner or a rule sets one.'),
@@ -272,6 +277,12 @@ export const defineLimitState = defineCommand({
     const fail = (code: string, message: string, paths: string[]): CommandResult =>
       refuseReliability(doc, 'define_limit_state', code, message, [params.name], paths);
     if (!IDENTIFIER.test(params.name)) return fail('PRB_PARAMS_INVALID', `name '${params.name}' is not an identifier`, ['name']);
+    if (params.expression.length > MAX_EXPRESSION_LENGTH)
+      return fail(
+        'PRB_EXPRESSION_INVALID',
+        `the expression has ${params.expression.length} characters (at most ${MAX_EXPRESSION_LENGTH})`,
+        ['expression'],
+      );
     const syntax = expressionSyntaxError(params.expression);
     if (syntax !== null) return fail('PRB_EXPRESSION_INVALID', syntax, ['expression']);
     const model = reliabilityOf(doc);
