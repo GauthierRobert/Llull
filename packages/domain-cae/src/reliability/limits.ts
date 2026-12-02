@@ -5,3 +5,6 @@ export const MAX_RANDOM_VARIABLES = 100;
 
 /** Longest limit-state expression (characters): one evaluation parses it, so the SORM cost grows with its length. */
 export const MAX_EXPRESSION_LENGTH = 4_000;
+
+/** Most limit states a model holds: check_probabilistic runs FORM on every one of them. */
+export const MAX_LIMIT_STATES = 20;

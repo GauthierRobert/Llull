@@ -11,7 +11,7 @@ import { refuseReliability } from './codes';
 import { cholesky } from '@lib/denseLinalg';
 import type { LimitState, RandomVariable } from '@cae/reliability/types';
 import { limitStateOf, reliabilityOf, variableOf, withReliability } from './model';
-import { MAX_EXPRESSION_LENGTH, MAX_RANDOM_VARIABLES } from './limits';
+import { MAX_EXPRESSION_LENGTH, MAX_LIMIT_STATES, MAX_RANDOM_VARIABLES } from './limits';
 
 const IDENTIFIER = /^[A-Za-z_]\w*$/;
 
@@ -253,7 +253,7 @@ export const setCorrelation = defineCommand({
 /**
  * @affects doc.reliability.limitStates (adds or replaces the limit state called `name`; affected: [limit state id])
  * @invariant expression parses; every symbol is a random variable, a response, a document parameter or pi / tau; failure is g < 0
- * @failure bad name / expression / unknown symbol / bad target -> PRB_PARAMS_INVALID / PRB_EXPRESSION_INVALID / PRB_TARGET_INVALID (unchanged doc)
+ * @failure bad name / expression / unknown symbol / bad target, a new limit state beyond MAX_LIMIT_STATES -> PRB_PARAMS_INVALID / PRB_EXPRESSION_INVALID / PRB_TARGET_INVALID / PRB_MODEL_TOO_LARGE (unchanged doc)
  */
 export const defineLimitState = defineCommand({
   name: 'define_limit_state',
@@ -303,6 +303,13 @@ export const defineLimitState = defineCommand({
       (targetPf !== undefined && (!(targetPf.value > 0 && targetPf.value < 1) || targetPf.source.trim() === ''))
     )
       return fail('PRB_TARGET_INVALID', 'targetBeta needs value > 0, targetPf a value in (0, 1), both a source', ['targetBeta']);
+    const replaced = limitStateOf(doc, params.name) !== undefined;
+    if (!replaced && model.limitStateOrder.length >= MAX_LIMIT_STATES)
+      return fail(
+        'PRB_MODEL_TOO_LARGE',
+        `the model already holds ${model.limitStateOrder.length} limit states (at most ${MAX_LIMIT_STATES}); replace or delete one first`,
+        ['name'],
+      );
     const id = nextId('ls');
     const limitState: LimitState = {
       id,
@@ -312,7 +319,6 @@ export const defineLimitState = defineCommand({
       ...(targetBeta === undefined ? {} : { targetBeta }),
       ...(targetPf === undefined ? {} : { targetPf }),
     };
-    const replaced = limitStateOf(doc, params.name) !== undefined;
     const next = withReliability(doc, {
       ...model,
       limitStates: { ...model.limitStates, [params.name]: limitState },

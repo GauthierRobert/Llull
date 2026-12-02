@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { serializeDocument } from '@core/commands/persistence/serialization';
 import { execute } from '@core/commands/registry';
 import { createEmptyDocument, type CadDocument } from '@core/model/types';
-import { MAX_EXPRESSION_LENGTH, MAX_RANDOM_VARIABLES } from '@cae/reliability/limits';
+import { MAX_EXPRESSION_LENGTH, MAX_LIMIT_STATES, MAX_RANDOM_VARIABLES } from '@cae/reliability/limits';
 import { reliabilityErrors, reliabilityOf } from '@cae/reliability/model';
 import { isStudyFailure } from '@cae/reliability/context';
 import { reliabilityResult } from '@cae/reliability/resultHash';
@@ -126,5 +126,37 @@ describe('PRB-DIM-CAP review: the other unbounded paths', () => {
     const slice = raw['probabilistic'] as { limitStates: Record<string, Json> };
     const edited = { ...raw, probabilistic: { ...slice, limitStates: { g: { ...slice.limitStates['g'], expression: long } } } };
     expect(reliabilityErrors(edited)).toEqual(["limit state 'g' is malformed"]);
+  });
+
+  it('check_probabilistic budgets a response-backed FORM before running it (error item, no evaluation)', () => {
+    const { doc } = massModel();
+    const fits = execute(doc, 'check_probabilistic', { limitState: 'mass_budget' });
+    expect(JSON.stringify(fits.data)).not.toContain('PRB_BUDGET_EXCEEDED');
+    // FORM (1 + 6 + 100 x 17 = 1707) + 19 000 Monte Carlo samples > 20 000
+    const over = execute(doc, 'check_probabilistic', { limitState: 'mass_budget', seed: 1, samples: 19_000 });
+    expect(JSON.stringify(over.data)).toContain('PRB_BUDGET_EXCEEDED');
+    expect(JSON.stringify(over.data)).toContain('20707 registry evaluations');
+  });
+
+  it('define_limit_state refuses a new limit state beyond MAX_LIMIT_STATES; load refuses more', () => {
+    let doc = quadraticModel(2);
+    for (let i = 1; i < MAX_LIMIT_STATES; i++)
+      doc = execute(doc, 'define_limit_state', { name: `h${i}`, expression: 'R - 100', unit: 'MPa' }).document;
+    expect(reliabilityOf(doc).limitStateOrder).toHaveLength(MAX_LIMIT_STATES);
+    const refused = execute(doc, 'define_limit_state', { name: 'extra', expression: 'R - 100', unit: 'MPa' });
+    expect(code(refused)).toBe('PRB_MODEL_TOO_LARGE');
+    expect(refused.document).toBe(doc);
+    expect(execute(doc, 'define_limit_state', { name: 'h1', expression: 'R - 90', unit: 'MPa' }).error).toBeUndefined();
+    const raw = rawSlice(doc);
+    const slice = raw['probabilistic'] as { limitStates: Record<string, Json>; limitStateOrder: string[] };
+    const more = {
+      ...raw,
+      probabilistic: {
+        ...slice,
+        limitStates: { ...slice.limitStates, extra: { ...slice.limitStates['g'], name: 'extra' } },
+        limitStateOrder: [...slice.limitStateOrder, 'extra'],
+      },
+    };
+    expect(reliabilityErrors(more)).toEqual([`probabilistic holds ${MAX_LIMIT_STATES + 1} limit states (at most ${MAX_LIMIT_STATES})`]);
   });
 });

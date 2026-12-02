@@ -147,7 +147,8 @@ export const runReliabilityStudy = defineCommand({
     'fail; exact for linear g in normal variables: (muR - muS) / sqrt(sR^2 + sS^2); gradients by central differences); data.monteCarlo and data.fosm as in propagate_uncertainty; data.resultHash = the result hash accept_reliability_result takes for exactly this study, ' +
     'data.resultStudy = { methods, sampling?, maxIterations?, tolerance? (the options the methods read), seed, samples (the values the signed payload carries, 0 / the default when unsampled) } to pass to it with the hash; ' +
     'comparison { pf: { method: Pf }, formInsideMonteCarloInterval } and the item PRB_FORM_MC_DISAGREE when the FORM Pf falls outside the Monte Carlo ' +
-    `Wilson 95 % interval (report the Monte Carlo value, consider SORM). For several limit states or the distribution of g itself use propagate_uncertainty. ${REVIEW_NOTE}`,
+    `Wilson 95 % interval (report the Monte Carlo value, consider SORM). For several limit states or the distribution of g itself use propagate_uncertainty. ` +
+    `A limit state that reads a response shares one budget of ${MAX_RESPONSE_EVALUATIONS} registry evaluations across all methods, counted at the worst case before running (FORM 1 + 2n + maxIterations x (11 + 2n), SORM 2n + 4n², mc / is samples, FOSM 2n + 1): above it the run is refused PRB_BUDGET_EXCEEDED. ${REVIEW_NOTE}`,
   params: z.object({
     limitState: z.string().describe('Name of a limit state (define_limit_state).'),
     methods: resultMethodsSchema
@@ -182,7 +183,15 @@ export const runReliabilityStudy = defineCommand({
             'samples',
           );
         const responseBudget = responseBudgetIssue(context, study, samples);
-        if (responseBudget !== null) return precheck('PRB_BUDGET_EXCEEDED', responseBudget, 'maxIterations');
+        if (responseBudget !== null)
+          return refuseReliability(
+            doc,
+            'run_reliability_study',
+            'PRB_BUDGET_EXCEEDED',
+            responseBudget,
+            [params.limitState],
+            ['maxIterations', 'samples', 'methods'],
+          );
         const items: unknown[] = [];
         const seed = params.seed ?? 0;
         const runs = runMethods(context, study, seed, samples);

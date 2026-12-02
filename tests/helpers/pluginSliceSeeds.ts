@@ -178,6 +178,26 @@ const longLimitStateMutation: SliceMutation = {
   },
 };
 
+/** PRB-DIM-CAP: the first limit state copied 1 500 times (check_probabilistic without a name runs FORM on every one). */
+const manyLimitStatesMutation: SliceMutation = {
+  kind: 'long-array',
+  path: 'probabilistic.limitStateOrder',
+  label: 'targeted:limit states x1500 @ probabilistic.limitStateOrder',
+  apply: (raw) => {
+    const copy = structuredClone(raw);
+    const slice = copy['probabilistic'] as { limitStates: Record<string, Record<string, unknown>>; limitStateOrder: string[] };
+    const [first] = slice.limitStateOrder;
+    const template = first === undefined ? undefined : slice.limitStates[first];
+    if (first === undefined || template === undefined) return copy;
+    for (let i = 0; i < 1_500; i++) {
+      const name = `g${i}`;
+      slice.limitStates[name] = { ...template, name, id: `ls-fuzz.${i}` };
+      slice.limitStateOrder.push(name);
+    }
+    return copy;
+  },
+};
+
 const constant = (params: Record<string, unknown>) => (): Record<string, unknown> => params;
 const first = (record: object | undefined): string => Object.keys(record ?? {})[0] ?? 'missing';
 
@@ -752,12 +772,13 @@ export const SLICE_SEEDS: Readonly<Record<string, PluginSliceSeed>> = {
     roots: ['probabilistic'],
     build: reliabilityAccepted,
     ctx: reliabilityContext,
-    query: { name: 'check_probabilistic', params: constant({ limitState: 'g' }) },
+    query: { name: 'check_probabilistic', params: constant({}) },
     extraMutations: [
       reliabilityDimensionMutation('variableOrder x1500 duplicates', 1_500, { order: 'duplicate', used: false }),
       reliabilityDimensionMutation('1500 distinct variables used by g', 1_500, { order: 'distinct', used: true }),
       reliabilityDimensionMutation('1500 variables outside variableOrder', 1_500, { order: 'unchanged', used: false }),
       longLimitStateMutation,
+      manyLimitStatesMutation,
     ],
     mutate: {
       name: 'define_random_variable',

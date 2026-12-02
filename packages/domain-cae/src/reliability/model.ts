@@ -8,7 +8,7 @@ import { isReservedKey } from '@lib/reservedKey';
 import { distributionIssue } from './distributions';
 import { cholesky } from '@lib/denseLinalg';
 import { isValidResultStudy } from './studySchema';
-import { MAX_EXPRESSION_LENGTH, MAX_RANDOM_VARIABLES } from './limits';
+import { MAX_EXPRESSION_LENGTH, MAX_LIMIT_STATES, MAX_RANDOM_VARIABLES } from './limits';
 
 const EMPTY: ReliabilityModel = { variables: {}, variableOrder: [], limitStates: {}, limitStateOrder: [] };
 
@@ -138,6 +138,8 @@ export function reliabilityErrors(raw: Record<string, unknown>): string[] {
   const variableCount = Math.max(Object.keys(variables).length, variableOrder.length);
   if (variableCount > MAX_RANDOM_VARIABLES)
     return [`probabilistic holds ${variableCount} random variables (at most ${MAX_RANDOM_VARIABLES})`];
+  const limitStateCount = Math.max(Object.keys(limitStates).length, limitStateOrder.length);
+  if (limitStateCount > MAX_LIMIT_STATES) return [`probabilistic holds ${limitStateCount} limit states (at most ${MAX_LIMIT_STATES})`];
   const errors = Object.entries(variables).flatMap(([name, variable]) => variableErrors(name, variable));
   for (const [name, limitState] of Object.entries(limitStates))
     if (

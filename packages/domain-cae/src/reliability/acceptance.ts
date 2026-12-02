@@ -57,7 +57,8 @@ export function verifyAcceptance(
   if (study === null)
     return { valid: false, code: 'PRB_RESULT_STALE', reason: 'the recorded study has options out of range: it is not re-run' };
   const now = reliabilityResult(doc, limitState, study, recorded.seed, recorded.samples, ctx);
-  return !isStudyFailure(now) && now.resultHash === recorded.resultHash
+  if (isStudyFailure(now)) return { valid: false, code: 'PRB_RESULT_STALE', reason: `the accepted study cannot be re-run: ${now.message}` };
+  return now.resultHash === recorded.resultHash
     ? { valid: true }
     : {
         valid: false,

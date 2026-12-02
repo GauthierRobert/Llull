@@ -10,7 +10,7 @@ import { isStudyFailure, studyContext } from './context';
 import { momentsOf } from './distributions';
 import { limitStateModelHash } from './modelHash';
 import { reliabilityOf } from './model';
-import { DEFAULT_FORM_ITERATIONS, DEFAULT_FORM_TOLERANCE } from './methodRuns';
+import { DEFAULT_FORM_ITERATIONS, DEFAULT_FORM_TOLERANCE, responseBudgetIssue } from './methodRuns';
 import { DEFAULT_STUDY, defaultStudyDigest } from './resultHash';
 import { MAX_RESPONSE_EVALUATIONS } from './responseEval';
 import { formStudy, monteCarloStudy } from './studies';
@@ -148,6 +148,11 @@ export const checkProbabilistic = defineCommand({
       const context = studyContext(doc, name, ctx);
       if (isStudyFailure(context)) {
         items.push(item(context.code, 'error', context.message, 'fix the limit state or its variables', context.ids));
+        continue;
+      }
+      const budget = responseBudgetIssue(context, { methods: params.seed === undefined ? ['form'] : ['form', 'mc'] }, samples);
+      if (budget !== null) {
+        items.push(item('PRB_BUDGET_EXCEEDED', 'error', budget, 'fewer samples or bound variables', [name]));
         continue;
       }
       const form = formStudy(context, false, DEFAULT_FORM_ITERATIONS, DEFAULT_FORM_TOLERANCE);
