@@ -156,7 +156,7 @@ function collect(analysis: AnalysisCase, loadCase: string, mass: MassProperties,
 
 /**
  * Gross body load of a case (a sum of magnitudes, never a net that cancels): M (|g - a| + |alpha| R_alpha + omega^2 R_omega), R the radius of gyration about
- * the axis through the centre of mass plus the offset |s| of the reference point, and |I alpha| + |omega x I omega| for the moment. The same kind of scale as
+ * the axis through the centre of mass plus the distance of the reference point off that axis (|s - (s.u)u|: a reference far along the axis does not inflate it), and |I alpha| + |omega x I omega| for the moment. The same kind of scale as
  * the post-solve reaction check (sum rho |field| V, which this bounds above), so a spin about the centre of mass, whose net is 0, has a scale.
  */
 function grossBody(mass: MassProperties, wrench: CaseWrench, s: Vec3): { readonly force: number; readonly moment: number } {
@@ -164,7 +164,7 @@ function grossBody(mass: MassProperties, wrench: CaseWrench, s: Vec3): { readonl
     const length = hypot3(axis);
     if (length === 0) return 0;
     const unit = scale3(axis, 1 / length);
-    return Math.sqrt(Math.max(0, dot3(unit, applyInertia(mass.inertia, unit))) / mass.mass) + hypot3(s);
+    return Math.sqrt(Math.max(0, dot3(unit, applyInertia(mass.inertia, unit))) / mass.mass) + hypot3(sub3(s, scale3(unit, dot3(s, unit))));
   };
   const [alpha, omega] = [hypot3(wrench.alpha), hypot3(wrench.omega)];
   const force =

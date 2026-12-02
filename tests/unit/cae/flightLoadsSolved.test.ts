@@ -273,7 +273,7 @@ describe('post-solve reaction check (FLL_RELIEF_REACTION)', () => {
     expect(solvedRelief(doc, unsupported, meshOf(doc), resultsOf(doc, []), new Map(), [0, 0, 0])).toBeNull();
   });
 
-  it('the pre-solve balance uses a gross scale too: a spin about an axis 1e-5 mm off the centre of mass is balanced (2e-5 of the gross load), 1e-3 mm off is not', () => {
+  it('the pre-solve balance uses a gross scale too: a spin about an axis 1e-5 mm off the centre of mass is balanced (2e-5 of the gross load), 1e-3 mm off is not, also with the reference 1000 mm along the axis', () => {
     const supported = execute(bar.doc, 'set_free_body_support', {
       analysisId: bar.analysisId,
       entityId: bar.boxId,
@@ -283,17 +283,20 @@ describe('post-solve reaction check (FLL_RELIEF_REACTION)', () => {
         [0, 1, 0],
       ],
     }).document;
-    const spin = (offset: number): string[] => {
+    const spin = (offset: number, along = 0): string[] => {
       const doc = execute(supported, 'export_flight_loads', {
         analysisId: bar.analysisId,
         state: { linearAccel: [0, 0, 0], angularVelocity: [0, 0, 3000], angularAccel: [0, 0, 0] },
-        referencePoint: [offset, 0, 0],
+        referencePoint: [offset, 0, along],
       }).document;
       return flightLoadItems(doc, caseOf(doc)).map((entry) => entry.code);
     };
     expect(spin(0)).toEqual([]);
     expect(spin(1e-5)).toEqual([]);
     expect(spin(1e-3)).toEqual(['FLL_RELIEF_RESIDUAL']);
+    // a reference far along the spin axis does not inflate the scale (only its distance off the axis counts)
+    expect(spin(1e-3, 1000)).toEqual(['FLL_RELIEF_RESIDUAL']);
+    expect(spin(0, 1000)).toEqual([]);
   });
 
   it('allows no lumping for a rotation term the deck omits as negligible (1e-8 rad/s^2 of flight noise next to 1 g), and some for a real one', () => {
