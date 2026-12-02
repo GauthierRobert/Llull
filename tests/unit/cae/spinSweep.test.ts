@@ -645,7 +645,7 @@ describe('check_rotor_resonance: tracking cautions, covered failures, driven rot
     status: string;
     reviewRequired: boolean;
     warnings: { code: string; remediation: string }[];
-    sweep: { drivenRotors: string[]; notDriven: { rotorId: string; reason: string }[] } | null;
+    sweep: { drivenRotors: string[]; notDriven: { rotorId: string; reason: string }[]; tolerances: unknown } | null;
   }
   type Setup = { doc: CadDocument; ctx: ReturnType<typeof eigenCase>['ctx']; analysisId: string };
   const reportOf = (setup: Setup, params: Record<string, unknown>, doc: CadDocument = setup.doc): Report =>
