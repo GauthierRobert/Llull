@@ -963,21 +963,23 @@
         "A-E3"
       ],
       "grade": "A",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
           "add_equipment",
           "add_nozzle",
           "add_equipment_from_shape",
+          "add_designed_equipment",
           "equipment_ports"
         ],
         "tests": [
           "tests/unit/plant/equipment/nozzles.test.ts",
           "tests/unit/plant/equipment/templatesS3p.test.ts",
-          "tests/unit/plant/equipment/reviewM8.test.ts"
+          "tests/unit/plant/equipment/reviewM8.test.ts",
+          "tests/unit/plant/equipment/designedEquipment.test.ts"
         ]
       },
-      "gap": "an imported vendor body (mesh, STEP body or solid) becomes tagged equipment with its real surface (welded mesh up to 20000 triangles, IfcTriangulatedFaceSet), piping nozzles and service ports; designed equipment composed by the user from several shapes (Place Shape + Place Nozzle) is not built: free equipment is one box / cylinder block",
+      "gap": null,
       "priority": "SHOULD",
       "closes": {
         "fr": [

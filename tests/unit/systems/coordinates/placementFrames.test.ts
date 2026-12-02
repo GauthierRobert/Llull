@@ -91,6 +91,7 @@ describe('equipment placement in a frame', () => {
       'add_compressor',
       'add_filter_vessel',
       'add_skid',
+      'add_designed_equipment',
       'route_pipe',
       'route_duct',
       'route_containment',

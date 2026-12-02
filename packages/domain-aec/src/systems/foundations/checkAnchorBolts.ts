@@ -36,7 +36,7 @@ export const checkAnchorBolts = defineCommand({
     '(Ase = ISO 898-1 stress area from the diameter and the thread pitch, coarse pitch of M10..M64 when threadPitchMm is omitted), concrete breakout in tension of the bolt group (kc 10, projected area of 3 hef beyond the outer bolts clipped ' +
     'to the concrete), pull-out phi 0.70 x 8 Abrg fc when headBearingAreaMm2 is given, concrete breakout in shear toward the nearest concrete edge (any direction) per bolt, and the tension / shear interaction (limit 1.2 when both exceed 0.2). ' +
     'Where the equipment stands on legs (vessel / exchanger support legs) basePlates sizes one plate per leg: bearing side from phi 0.65 x 0.85 fc (rounded up to 10 mm, at least leg width + 50) and cantilever thickness ' +
-    "(AISC Design Guide 1) from plate.yieldMpa; plate.legAllowableMpa adds the leg width that carries the leg load in compression. The clauses are listed as sources G3..G5 of the S3P pack (grade B, recalled, licensed text not held): the answer is `unverified` true and `reviewRequired` true " +
+    '(AISC Design Guide 1) from plate.yieldMpa; plate.legAllowableMpa adds the leg width that carries the leg load in compression. The clauses are listed as sources G3..G5 of the S3P pack (grade B, recalled, licensed text not held): the answer is `unverified` true and `reviewRequired` true ' +
     '(source and approximations are in the data); it is not an anchor design to ETA / EN 1992-4. Returns status (fail / pass_with_review), bolts[{ x, y, tensionKn, shearKn }], capacities, utilisation, findings[], basePlates[], source, approximations[].',
   params: z.object({
     equipment: z.string().min(1).describe('Equipment tag or element id with a foundation (add_equipment_foundation).'),

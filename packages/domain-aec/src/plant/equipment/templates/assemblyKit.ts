@@ -19,9 +19,15 @@ export interface RawPart {
   readonly axis?: 'x';
   readonly part: string;
   readonly label: string;
-  readonly shape: 'box' | 'cylinder';
+  readonly shape: 'box' | 'cylinder' | 'cone' | 'dish' | 'mesh';
   readonly center: Vec3;
   readonly size: Vec3;
+  readonly rotationDeg?: Vec3;
+  readonly topRadius?: number;
+  /** mm, relative to `center`. */
+  readonly mesh?: AssemblyMesh;
+  /** mm, designer frame. */
+  readonly bounds?: { readonly min: Vec3; readonly max: Vec3 };
 }
 
 /** A free nozzle in mm: `position` is the flange face centre, `direction` points away from the equipment. */
@@ -59,9 +65,15 @@ const issue = (code: string, message: string, path: string): VesselIssue => ({ c
 
 /** Plan bounding box middle [x, y] and lowest z of `parts`, mm. */
 function origin(parts: readonly RawPart[]): Vec3 {
-  const low = (axis: 0 | 1 | 2): number => minOf(parts.map((part) => part.center[axis] - part.size[axis] / 2));
-  const high = (axis: 0 | 1 | 2): number => maxOf(parts.map((part) => part.center[axis] + part.size[axis] / 2));
+  const low = (axis: 0 | 1 | 2): number => minOf(parts.map((part) => part.bounds?.min[axis] ?? part.center[axis] - part.size[axis] / 2));
+  const high = (axis: 0 | 1 | 2): number => maxOf(parts.map((part) => part.bounds?.max[axis] ?? part.center[axis] + part.size[axis] / 2));
   return [(low(0) + high(0)) / 2, (low(1) + high(1)) / 2, low(2)];
+}
+
+/** The frame origin the builder moves `parts` to (designer frame, mm): plan middle of the bounds, floor at the lowest z (kept at 0 with `keepElevation`). */
+export function assemblyOrigin(parts: readonly RawPart[], keepElevation = false): Vec3 {
+  const [ox, oy, lowest] = origin(parts);
+  return [ox, oy, keepElevation ? 0 : lowest];
 }
 
 /**
@@ -74,8 +86,7 @@ export function buildAssembly(
   input: AssemblyInput,
 ): { template: AssemblyTemplate; nozzles: NozzleRecord[] } | VesselIssue {
   if (input.parts.length === 0) return issue('EQP_PARAM_INVALID', 'an assembly needs at least one part', 'parts');
-  const [ox, oy, lowest] = origin(input.parts);
-  const oz = input.keepElevation === true ? 0 : lowest;
+  const [ox, oy, oz] = assemblyOrigin(input.parts, input.keepElevation === true);
   const unit = fromMm(doc, 1);
   const shift = (point: Vec3): Vec3 => [(point[0] - ox) * unit, (point[1] - oy) * unit, (point[2] - oz) * unit];
   const parts = input.parts.map(
@@ -87,6 +98,12 @@ export function buildAssembly(
       shape: part.shape,
       center: shift(part.center),
       size: [part.size[0] * unit, part.size[1] * unit, part.size[2] * unit],
+      ...(part.rotationDeg === undefined ? {} : { rotationDeg: part.rotationDeg }),
+      ...(part.topRadius === undefined ? {} : { topRadius: part.topRadius * unit }),
+      ...(part.mesh === undefined
+        ? {}
+        : { mesh: { positions: part.mesh.positions.map((value) => value * unit), indices: part.mesh.indices } }),
+      ...(part.bounds === undefined ? {} : { bounds: { min: shift(part.bounds.min), max: shift(part.bounds.max) } }),
     }),
   );
   const template: AssemblyTemplate = {

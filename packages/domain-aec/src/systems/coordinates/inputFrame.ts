@@ -22,6 +22,7 @@ export const ACTIVE_FRAME_COMMANDS: readonly string[] = [
   'add_compressor',
   'add_filter_vessel',
   'add_skid',
+  'add_designed_equipment',
   'route_pipe',
   'route_duct',
   'route_containment',

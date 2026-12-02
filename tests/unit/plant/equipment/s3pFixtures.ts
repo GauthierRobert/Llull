@@ -58,6 +58,16 @@ export function assemblyDoc(): CadDocument {
   doc = step(doc, 'add_equipment', { name: 'Pump', mark: 'P-1', location: [0, 0], size: [1200, 600, 800], weight: 650 });
   doc = step(doc, 'add_equipment', { name: 'Motor', mark: 'M-1', location: [1500, 0], size: [800, 600, 700], weight: 400 });
   doc = step(doc, 'add_skid', { tag: 'SK-1', children: ['P-1', 'M-1'], weightKg: 800 });
+  doc = step(doc, 'add_designed_equipment', {
+    tag: 'D-1',
+    location: [0, 30000],
+    parts: [
+      { shape: 'cylinder', position: [0, 0, 1000], diameterMm: 1000, heightMm: 2000 },
+      { shape: 'dish', position: [0, 0, 2000], diameterMm: 1000, depthMm: 250 },
+      { shape: 'cone', position: [0, 0, 0], bottomDiameterMm: 1400, topDiameterMm: 1000, heightMm: 300, rotationDeg: [0, 0, 45] },
+    ],
+    ports: [{ mark: 'N1', discipline: 'piping', position: [500, 0, 1000], direction: [1, 0, 0], size: { dn: 100 } }],
+  });
   doc = step(doc, 'add_box', { size: [1000, 1000, 1000], position: [20000, 0, 0] });
   const shape = doc.order[doc.order.length - 1] as string;
   return step(doc, 'add_equipment_from_shape', {

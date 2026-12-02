@@ -6,13 +6,15 @@ import { isRecord } from '@lib/isRecord';
 import { isVec3 } from '@lib/vec3';
 import { ASSEMBLY_TYPES } from './plantData';
 
+const SHAPES: readonly string[] = ['box', 'cylinder', 'cone', 'dish', 'mesh'];
+
 function partErrors(part: unknown, at: string): string[] {
   if (!isRecord(part)) return [`${at} must be an object`];
   const errors: string[] = [];
   if (typeof part['part'] !== 'string' || part['part'] === '') errors.push(`${at}.part must be a non-empty string`);
   if (part['envelope'] !== undefined && part['envelope'] !== true) errors.push(`${at}.envelope must be true when given`);
   if (typeof part['label'] !== 'string') errors.push(`${at}.label must be a string`);
-  if (part['shape'] !== 'box' && part['shape'] !== 'cylinder') errors.push(`${at}.shape must be box or cylinder`);
+  if (!SHAPES.includes(String(part['shape']))) errors.push(`${at}.shape must be one of ${SHAPES.join(', ')}`);
   if (!isVec3(part['center'])) errors.push(`${at}.center must be [x, y, z]`);
   const size = part['size'];
   if (!isVec3(size) || !size.every((value) => isPositiveNumber(value))) errors.push(`${at}.size must be three numbers > 0`);
@@ -20,6 +22,20 @@ function partErrors(part: unknown, at: string): string[] {
     errors.push(`${at}.size: a cylinder is round (vertical: size[0] = size[1]; axis x: size[1] = size[2])`);
   if (part['axis'] !== undefined && !(part['axis'] === 'x' && part['shape'] === 'cylinder'))
     errors.push(`${at}.axis must be "x" on a cylinder`);
+  if (part['rotationDeg'] !== undefined && !(isVec3(part['rotationDeg']) && part['rotationDeg'].every((value) => isFiniteNumber(value))))
+    errors.push(`${at}.rotationDeg must be three finite numbers`);
+  const top = part['topRadius'];
+  if (top !== undefined && !(part['shape'] === 'cone' && isFiniteNumber(top) && top >= 0))
+    errors.push(`${at}.topRadius must be a number >= 0 on a cone`);
+  if (part['shape'] === 'mesh') appendAll(errors, meshErrors(part['mesh'], `${at}.mesh`));
+  else if (part['mesh'] !== undefined) errors.push(`${at}.mesh belongs to a mesh part`);
+  const bounds = part['bounds'];
+  if (bounds !== undefined) {
+    const [low, high] = isRecord(bounds) ? [bounds['min'], bounds['max']] : [undefined, undefined];
+    const sound =
+      isVec3(low) && isVec3(high) && low.every((value, axis) => isFiniteNumber(value) && isFiniteNumber(high[axis]) && value <= high[axis]);
+    if (!sound) errors.push(`${at}.bounds must be { min, max } with finite min <= max`);
+  }
   return errors;
 }
 

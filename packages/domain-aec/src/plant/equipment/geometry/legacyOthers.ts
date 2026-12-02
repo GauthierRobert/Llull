@@ -84,8 +84,8 @@ export function pumpLegacy(template: PumpTemplate): LegacyFields {
 /** Bounding box [length, width, top] of the parts of an assembly (frame origin = plan middle, floor z = 0). */
 export function assemblyExtent(parts: AssemblyTemplate['parts']): Vec3 {
   const spread = (axis: 0 | 1 | 2): [number, number] => {
-    const lows = parts.map((part) => part.center[axis] - part.size[axis] / 2);
-    const highs = parts.map((part) => part.center[axis] + part.size[axis] / 2);
+    const lows = parts.map((part) => part.bounds?.min[axis] ?? part.center[axis] - part.size[axis] / 2);
+    const highs = parts.map((part) => part.bounds?.max[axis] ?? part.center[axis] + part.size[axis] / 2);
     return parts.length === 0 ? [0, 0] : [minOf(lows), maxOf(highs)];
   };
   const [x, y, z] = [spread(0), spread(1), spread(2)];

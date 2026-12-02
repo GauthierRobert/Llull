@@ -1,82 +1,17 @@
-import { defineCommand, looseVec3, z } from '@core/commands/schema';
+import { defineCommand, z } from '@core/commands/schema';
 import type { CommandResult } from '@core/commands/types';
 import { entityToTriangles } from '@core/geometry/entityTriangles';
-import { execute } from '@core/commands/registry';
 import { entityBoundsInDoc } from '@core/geometry/bounds';
 import { is3D } from '@core/model/types';
 import { toMm } from '@core/model/units';
 import { getBuilding } from '../../../building/model';
-import { PORT_DISCIPLINES, getServicePorts, withServicePorts } from '../../../systems/ports/model';
-import { makeServicePort } from '../../../systems/ports/addEquipmentPort';
 import { refuse } from '../model';
 import { findEquipment } from '../commands/equipmentRef';
 import { levelContext, placementShape } from '../commands/newEquipment';
-import { boxPart, type RawNozzle } from './assemblyKit';
+import { boxPart } from './assemblyKit';
+import { addServicePorts, isDerivedEntity, pipingPorts, portSchema } from './designedPorts';
 import { MAX_BODY_TRIANGLES, frameMesh } from './shapeMesh';
 import { commitAssembly } from './assemblyCommit';
-
-const portSchema = z.object({
-  mark: z.string().min(1).describe('Port mark, unique on the equipment (e.g. "N1", "H1").'),
-  discipline: z
-    .enum(['piping', ...PORT_DISCIPLINES])
-    .describe('piping: a flange nozzle (needs size.dn). hvac / cableway / conduit / foundation: a service port (add_equipment_port).'),
-  position: looseVec3(
-    'Connection point [x, y, z] in the equipment frame (origin = middle of the shape plan bounding box at the level elevation, axes as the world), document units.',
-  ),
-  direction: looseVec3('Direction away from the equipment [dx, dy, dz].'),
-  size: z
-    .object({
-      dn: z.number().int().positive().optional().describe('Piping: nozzle DN.'),
-      rating: z.string().min(1).optional().describe('Piping: flange rating (CL150, PN16 ...). Default CL150.'),
-      shape: z.enum(['round', 'rect']).optional().describe('hvac / conduit: section shape.'),
-      diameterMm: z.number().optional().describe('Round section diameter, mm.'),
-      widthMm: z.number().optional().describe('Rectangular section width, mm.'),
-      depthMm: z.number().optional().describe('Rectangular section depth, mm.'),
-    })
-    .optional()
-    .describe('Size of the connection: DN for piping, the section for hvac / conduit ports.'),
-  boltHoles: z.array(z.array(z.number())).optional().describe('Foundation port: anchor bolt holes [x, y] in the equipment frame.'),
-});
-
-type PortInput = z.infer<typeof portSchema>;
-
-/**
- * True when a plugin derives the entity: the registry's derivation guards refuse to delete derived geometry ("... derived geometry ... read-only"), and `execute` is a pure
- * probe (the result document is dropped). Exact for every installed plugin: no id or tag convention is read.
- */
-function isDerivedEntity(doc: Parameters<typeof execute>[0], id: string): boolean {
-  const probe = execute(doc, 'delete_entities', { ids: [id] });
-  return probe.rejected === true && /\b(derived|generated)\b/i.test(probe.summary);
-}
-
-/** The piping ports of `ports` as raw nozzles (mm) and their one rating, or the refusal with its param path. */
-function pipingPorts(
-  doc: Parameters<typeof toMm>[0],
-  ports: readonly PortInput[],
-): { piping: RawNozzle[]; ratings: Set<string> } | { error: string; code: string; path: string } {
-  const marks = ports.map((port) => port.mark);
-  const twin = marks.find((mark, index) => marks.indexOf(mark) !== index);
-  if (twin !== undefined) return { code: 'EQP_NOZZLE_MARK_DUPLICATE', error: `port mark ${twin} is used twice`, path: 'ports' };
-  const piping: RawNozzle[] = [];
-  for (const [index, port] of ports.entries()) {
-    if (port.discipline !== 'piping') continue;
-    if (port.size?.dn === undefined)
-      return { code: 'EQP_PARAM_INVALID', error: `piping port ${port.mark} needs size.dn`, path: `ports.${index}.size.dn` };
-    piping.push({
-      mark: port.mark,
-      service: 'imported',
-      dn: port.size.dn,
-      position: port.position.map((value) => toMm(doc, value)) as [number, number, number],
-      direction: port.direction as [number, number, number],
-    });
-  }
-  const ratings = new Set(
-    ports.flatMap((port) => (port.discipline === 'piping' && port.size?.rating !== undefined ? [port.size.rating] : [])),
-  );
-  return ratings.size > 1
-    ? { code: 'EQP_PARAM_INVALID', error: 'all piping ports of one shape share one rating', path: 'ports' }
-    : { piping, ratings };
-}
 
 /**
  * @affects creates 1 equipment element (plant template 'assembly', type imported) with one derived envelope box of the source shape, its piping nozzles and service ports (systems.ports)
@@ -127,7 +62,11 @@ export const addEquipmentFromShape = defineCommand({
     const centre: [number, number] = [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2];
     // a document without levels gets its default level (elevation 0) from the commit
     const elevation = level === undefined ? 0 : level.elevation;
-    const collected = pipingPorts(doc, params.ports ?? []);
+    const collected = pipingPorts(
+      params.ports ?? [],
+      (position) => position.map((value) => toMm(doc, value)) as [number, number, number],
+      'imported',
+    );
     if ('error' in collected) return fail(collected.code, collected.error, collected.path);
     const { piping, ratings } = collected;
     const mesh = frameMesh(entityToTriangles(source, doc), (vertex) => [
@@ -181,31 +120,9 @@ export const addEquipmentFromShape = defineCommand({
     if (result.rejected === true) return result;
     const element = findEquipment(getBuilding(result.document), params.tag.trim());
     if (element === undefined) return fail('EQP_PARAM_INVALID', 'the equipment was not created', 'tag');
-    let next = result.document;
-    const serviceIds: string[] = [];
-    const recordIds: string[] = [];
-    for (const [index, port] of (params.ports ?? []).entries()) {
-      if (port.discipline === 'piping') continue;
-      const made = makeServicePort(next, element, {
-        mark: port.mark,
-        discipline: port.discipline,
-        location: { position: port.position, direction: port.direction },
-        shape: port.size?.shape,
-        diameterMm: port.size?.diameterMm,
-        widthMm: port.size?.widthMm,
-        depthMm: port.size?.depthMm,
-        boltHoles: port.boltHoles,
-      });
-      if ('code' in made) return fail(made.code, `port ${port.mark}: ${made.reason}`, `ports.${index}.${made.path}`);
-      const slice = getServicePorts(next);
-      next = withServicePorts(next, {
-        ...slice,
-        ports: { ...slice.ports, [made.port.id]: made.port },
-        order: [...slice.order, made.port.id],
-      });
-      serviceIds.push(`${element.mark}:${made.port.mark}`);
-      recordIds.push(made.port.id);
-    }
+    const added = addServicePorts(result.document, element, params.ports ?? [], (position) => [...position]);
+    if ('code' in added) return fail(added.code, added.error, added.path);
+    const { document: next, ids: serviceIds, recordIds } = added;
     const data = result.data as { ports?: string[] } | undefined;
     return {
       ...result,

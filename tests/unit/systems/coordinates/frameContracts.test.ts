@@ -166,6 +166,11 @@ describe('every ACTIVE_FRAME_COMMANDS entry under every frame kind: a conversion
       nozzles: { suctionDn: 200, dischargeDn: 150 },
     },
     add_filter_vessel: { ...separatorParams, tag: 'F-9' },
+    add_designed_equipment: {
+      tag: 'D-9',
+      location: [2000, 3000],
+      parts: [{ shape: 'cylinder', position: [0, 0, 1000], diameterMm: 1000, heightMm: 2000 }],
+    },
     add_skid: { tag: 'SK-9', location: [2000, 3000], lengthMm: 3000, widthMm: 2000 },
     route_pipe: pipeCall,
     route_duct: ductCall,

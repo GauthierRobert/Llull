@@ -207,8 +207,8 @@ export function pumpCog(template: PumpTemplate, weightKg: number, nozzleLumps: r
  */
 export function assemblyCog(template: AssemblyTemplate, weightKg: number, nozzleLumps: readonly CogPart[]): VesselCog {
   const middle = (axis: 0 | 1 | 2): number => {
-    const lows = template.parts.map((part) => part.center[axis] - part.size[axis] / 2);
-    const highs = template.parts.map((part) => part.center[axis] + part.size[axis] / 2);
+    const lows = template.parts.map((part) => part.bounds?.min[axis] ?? part.center[axis] - part.size[axis] / 2);
+    const highs = template.parts.map((part) => part.bounds?.max[axis] ?? part.center[axis] + part.size[axis] / 2);
     return template.parts.length === 0 ? 0 : (minOf(lows) + maxOf(highs)) / 2;
   };
   const set: CogPart = { part: template.type, kg: weightKg, at: [middle(0), middle(1), middle(2)] };

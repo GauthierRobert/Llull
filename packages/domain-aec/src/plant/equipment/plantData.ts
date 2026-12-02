@@ -273,7 +273,7 @@ export interface PumpTemplate {
   readonly defaulted: readonly string[];
 }
 
-export const ASSEMBLY_TYPES = ['air_cooler', 'fired_heater', 'compressor', 'skid', 'imported'] as const;
+export const ASSEMBLY_TYPES = ['air_cooler', 'fired_heater', 'compressor', 'skid', 'imported', 'designed'] as const;
 export type AssemblyType = (typeof ASSEMBLY_TYPES)[number];
 
 /** One body of an assembly in the equipment frame (origin = middle of the plan bounding box, floor at z = 0): a box [length, width, height] or a vertical cylinder [D, D, height], centred on `center`. */
@@ -282,11 +282,21 @@ export interface AssemblyPart {
   readonly envelope?: true;
   readonly part: string;
   readonly label: string;
-  readonly shape: 'box' | 'cylinder';
+  readonly shape: 'box' | 'cylinder' | 'cone' | 'dish' | 'mesh';
   /** Cylinder only: 'x' = lying along the equipment X with size [length, D, D]; absent = vertical with size [D, D, height]. */
   readonly axis?: 'x';
+  /** Origin of the part: its centre (box, cylinder, mesh) or the centre of its base circle (cone, dish: axis +Z from it). */
   readonly center: Vec3;
+  /** Box [l, w, h]; cylinder [D, D, h]; cone [2 x bottom radius, same, h]; dish [D, D, depth]; mesh: the size of its bounding box. */
   readonly size: Vec3;
+  /** Designed parts: rotation about the part origin, degrees [rx, ry, rz], applied before the plan rotation of the equipment (same convention as entity rotations). */
+  readonly rotationDeg?: Vec3;
+  /** Cone only: radius of the top circle (0 = a pointed cone); the bottom radius is size[0] / 2. */
+  readonly topRadius?: number;
+  /** Mesh part: welded triangles relative to `center`, in the part's unrotated frame. */
+  readonly mesh?: AssemblyMesh;
+  /** Axis-aligned bounds of the rotated part in the equipment frame; absent = centre +- size / 2. */
+  readonly bounds?: { readonly min: Vec3; readonly max: Vec3 };
 }
 
 /**

@@ -2,6 +2,7 @@
 
 import { commandCatalog } from '@core/commands/schema';
 import { addAirCooler } from './templates/addAirCooler';
+import { addDesignedEquipment } from './templates/addDesignedEquipment';
 import { addCompressor } from './templates/addCompressor';
 import { addEquipmentFromShape } from './templates/addEquipmentFromShape';
 import { addFilterVessel } from './templates/addFilterVessel';
@@ -38,6 +39,7 @@ export const equipmentCatalog = commandCatalog(
   addFilterVessel,
   addSkid,
   addEquipmentFromShape,
+  addDesignedEquipment,
   addNozzle,
   updateNozzle,
   deleteNozzle,
