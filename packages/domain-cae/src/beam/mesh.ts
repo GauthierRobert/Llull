@@ -59,7 +59,7 @@ type PointKind = 'face' | 'edge' | 'point';
 /**
  * Edge target on a rectangular section: the nearest edge of the part. Distance to the nearest long edge = hypot(halfU - |pu|, halfV - |pv|) in section
  * coordinates; to the nearest end-face edge = hypot(axial distance to the nearer end, distance to the section outline). The nearer one wins (a long edge: every
- * node, an end edge: the end node); a gap within the end tolerance is ambiguous.
+ * node, an end edge: the end node); a gap within the end tolerance (capped at END_FRACTION of the smaller half side, so a slender bar keeps its end edges) is ambiguous.
  */
 function edgeHit(line: BeamLine, at: { readonly s: number; readonly lateralVector: Vec3; readonly end: number }): Hit | 'ambiguous' | null {
   const { s, lateralVector, end } = at;
@@ -72,7 +72,7 @@ function edgeHit(line: BeamLine, at: { readonly s: number; readonly lateralVecto
   const alongEnd = Math.max(0, Math.min(s, line.length - s));
   const endDistance = Math.hypot(alongEnd, outline);
   const longDistance = Math.hypot(halfU - pu, halfV - pv);
-  if (Math.abs(longDistance - endDistance) <= end) return 'ambiguous';
+  if (Math.abs(longDistance - endDistance) <= Math.min(end, END_FRACTION * Math.min(halfU, halfV))) return 'ambiguous';
   if (longDistance < endDistance) return { line, indices: line.nodes.map((_, index) => index), distance: longDistance };
   const index = s < line.length - s ? 0 : line.nodes.length - 1;
   return { line, indices: [index], distance: endDistance };
@@ -126,7 +126,7 @@ function resolveTarget(
       const found = own.map((line) => hitOf(line, point, kind));
       if (found.includes('ambiguous'))
         return {
-          ambiguous: `the edgesNear point (${given.join(', ')}) is as near an end-face edge as a long edge (within ${END_FRACTION} of the length): move it onto the intended edge`,
+          ambiguous: `the edgesNear point (${given.join(', ')}) is as near an end-face edge as a long edge (within ${END_FRACTION} of the length or of the smaller half side): move it onto the intended edge`,
         };
       const hits = found.flatMap((hit) => (hit === null || hit === 'ambiguous' ? [] : [hit])).sort((a, b) => a.distance - b.distance);
       const best = hits[0];
@@ -134,7 +134,9 @@ function resolveTarget(
         return kind === 'face'
           ? `the facesNear point (${given.join(', ')}) is not on an end face of the beam (within ${END_FRACTION} of its length of an end): loads and supports of a beam sit on its end faces, edges or points`
           : kind === 'edge'
-            ? `the edgesNear point (${given.join(', ')}) is not on the beam, or is on a round section away from its ends (a round section has no long edge: use pointsNear, or the end rim)`
+            ? own.some((line) => line.half === null)
+              ? `the edgesNear point (${given.join(', ')}) is not on the beam, or is on its round section away from the ends (a round section has no long edge: use pointsNear, or the end rim)`
+              : `the edgesNear point (${given.join(', ')}) is not on the beam (farther from its section than the reach of a target)`
             : `the ${field} point (${given.join(', ')}) is not on the beam`;
       for (const index of best.indices) nodes.add(best.line.nodes[index] as number);
       residual = Math.max(residual, best.distance);

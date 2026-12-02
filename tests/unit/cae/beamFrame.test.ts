@@ -126,11 +126,36 @@ describe('edge, point and probe targets of a beam', () => {
       name: 't',
       kind: 'force',
       vector: [0, 0, 1],
-      target: { entityId: barId, edgesNear: [[0.05, 10, 20]] },
+      target: { entityId: barId, edgesNear: [[0.003, 10, 20]] },
     });
     const asked = meshRequest(tie, analysisId);
     if ('code' in asked) throw new Error(asked.message);
     expect(buildBeamMesh(tie, asked)).toMatchObject({ code: 'FEA_TARGET_AMBIGUOUS' });
+  });
+});
+
+describe('edge target of a slender bar', () => {
+  it('keeps its end-face edges: the tie band is capped by the section, not only the length (6000 x 10 x 10)', () => {
+    const bar = barDocument({}, 'modal');
+    const slender = withEntity(bar.doc, bar.barId, { size: [6000, 10, 10], position: [3000, 5, 5] });
+    const request = (point: readonly [number, number, number]): ReturnType<typeof buildBeamMesh> => {
+      const loaded = must(slender, 'add_fea_load', {
+        analysisId: bar.analysisId,
+        name: 'e',
+        kind: 'force',
+        vector: [0, 0, 1],
+        target: { entityId: bar.barId, edgesNear: [point] },
+      });
+      const asked = meshRequest(loaded, bar.analysisId);
+      if ('code' in asked) throw new Error(asked.message);
+      return buildBeamMesh(loaded, asked);
+    };
+    const endEdge = request([0, 5, 10]);
+    if ('code' in endEdge) throw new Error(endEdge.message);
+    expect(Object.entries(endEdge.mesh.nodeSets).find(([key]) => key.startsWith('L_'))?.[1]).toEqual([1]);
+    const outside = request([3000, 30, 30]);
+    expect(outside).toMatchObject({ code: 'FEA_TARGET_UNRESOLVED' });
+    expect('message' in outside ? outside.message : '').not.toContain('round section');
   });
 });
 
