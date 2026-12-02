@@ -67,22 +67,22 @@ function secantRoot(input: CalibrationInput): { readonly root: number } | Calibr
 
 /**
  * The secant root lies beyond `bound`, which is 0 or already solved. The root is bracketed inside the bounds only when a solved reading overshoots the target AND
- * a point inside the bounds undershoots it (a solved reading, or the origin when min < 0 < max): then the response is not monotone (no scale is asked twice);
+ * a point inside the bounds undershoots it (a solved reading, or the origin when min <= 0 <= max): then the response is not monotone (no scale is asked twice);
  * otherwise the measurement is out of reach of the bounds (a linear response with its root outside them included).
  */
 function beyondBound(input: CalibrationInput, bound: number): CalibrationStep {
   const { trials, target, bounds } = input;
   const overshoot = trials.find((trial) => (trial.value - target) * target > 0);
-  const undershoot = trials.some((trial) => (trial.value - target) * target < 0) || (bounds.min < 0 && bounds.max > 0);
+  const undershoot = trials.some((trial) => (trial.value - target) * target < 0) || (bounds.min <= 0 && bounds.max >= 0);
   if (bound !== 0 && overshoot !== undefined && undershoot)
     return refuse(
       'PRC_CALIBRATION_NOT_CONVERGED',
       `non-monotone response: the reading ${sig(overshoot.value)} at scale ${sig(overshoot.scale)} overshoots the measured ${sig(target)} while the secant points beyond ${sig(bound)}; the root is inside the bounds but the response is not near-linear in the strain scale`,
     );
-  const last = trials[trials.length - 1] as CalibrationTrial;
+  const atBound = trials.find((trial) => trial.scale === bound);
   return refuse(
     'PRC_CALIBRATION_OUT_OF_BOUNDS',
-    `the measured value ${sig(target)} needs a strain scale beyond ${sig(bound)} (${bound === 0 ? 'no strain, no distortion' : `reading ${sig(last.value)} at that bound`}): widen the bounds only if they are physical, else the model does not reproduce the measurement`,
+    `the measured value ${sig(target)} needs a strain scale beyond ${sig(bound)} (${atBound === undefined ? 'no strain, no distortion' : `reading ${sig(atBound.value)} at that bound`}): widen the bounds only if they are physical, else the model does not reproduce the measurement`,
   );
 }
 

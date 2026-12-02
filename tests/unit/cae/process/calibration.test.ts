@@ -105,6 +105,31 @@ describe('calibrationStep', () => {
     expect(end).toMatchObject({ kind: 'refused', code: 'PRC_CALIBRATION_OUT_OF_BOUNDS' });
   });
 
+  it('with 0 as a bound the origin still undershoots: a reading past the target at a solved bound is non-monotone; the message quotes the bound reading', () => {
+    const bounds = { min: 0, max: 0.01 };
+    const nonMonotone = calibrationStep({
+      ...base,
+      target: 1,
+      bounds,
+      trials: [
+        { scale: 0.01, value: 1.2 },
+        { scale: 0.006, value: 1.5 },
+      ],
+    });
+    expect(nonMonotone).toMatchObject({ kind: 'refused', code: 'PRC_CALIBRATION_NOT_CONVERGED' });
+    const short = calibrationStep({
+      ...base,
+      target: 1,
+      bounds,
+      trials: [
+        { scale: 0.01, value: 0.5 },
+        { scale: 0.006, value: 0.2 },
+      ],
+    });
+    expect(short).toMatchObject({ kind: 'refused', code: 'PRC_CALIBRATION_OUT_OF_BOUNDS' });
+    expect(short.kind === 'refused' && short.message).toContain('reading 0.5 at that bound');
+  });
+
   it('refuses at once, with no solve at the origin, a root beyond a bound equal to zero', () => {
     const step = calibrationStep({ ...base, target: -0.02, bounds: { min: 0, max: 0.01 }, trials: [{ scale: 0.005, value: 0.04 }] });
     expect(step).toMatchObject({ kind: 'refused', code: 'PRC_CALIBRATION_OUT_OF_BOUNDS' });
