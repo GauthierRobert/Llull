@@ -9,7 +9,6 @@ import {
   type NamedDefault,
   type SolidMesh,
   commitMesh,
-  contextOf,
   engineOutcome,
   isCommandResult,
   isStoreFailure,
@@ -73,8 +72,8 @@ export interface MeshOpSpec {
 }
 
 /** Run `spec` on entity `spec.id`; returns the new document (source rewritten in place or kept) and the data conventions. */
-export function runMeshOp(doc: CadDocument, ctx: ExecutionContext | undefined, spec: MeshOpSpec): CommandResult {
-  const assets = contextOf(ctx).meshAssets;
+export function runMeshOp(doc: CadDocument, ctx: ExecutionContext, spec: MeshOpSpec): CommandResult {
+  const assets = ctx.meshAssets;
   const prepared = prepareSolidMesh(doc, ctx, spec.id, {
     outward: spec.requireClosed,
     ...(spec.weldTolerance !== undefined ? { weldTolerance: spec.weldTolerance } : {}),
@@ -87,7 +86,7 @@ export function runMeshOp(doc: CadDocument, ctx: ExecutionContext | undefined, s
   const problem = spec.precheck?.(loaded, before) ?? null;
   if (problem !== null)
     return meshRejection(doc, spec.command, problem.code, problem.message, [spec.id], problem.path !== undefined ? [problem.path] : []);
-  const engine = resolveMeshEngine(contextOf(ctx).meshProcessing);
+  const engine = resolveMeshEngine(ctx.meshProcessing);
   const first = engineOutcome(
     doc,
     spec.command,

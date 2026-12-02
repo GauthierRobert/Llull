@@ -5,6 +5,7 @@
 
 import { isRecord } from '@lib/isRecord';
 import type { SteelProfile } from '../steel/profiles';
+import { isFiniteNumber } from '@lib/isFiniteNumber';
 
 export interface PlateMeasure {
   readonly mm: number;
@@ -110,8 +111,7 @@ export function axisRefinementOf(raw: unknown): AxisRefinementData | null {
     raw['residual'],
     raw['reason'],
   ];
-  const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
-  if (!finite(deltaDeg) || !finite(faces) || !finite(facePoints) || !finite(residual)) return null;
+  if (!isFiniteNumber(deltaDeg) || !isFiniteNumber(faces) || !isFiniteNumber(facePoints) || !isFiniteNumber(residual)) return null;
   if (reason !== null && reason !== undefined && typeof reason !== 'string') return null;
   return { applied: raw['applied'], deltaDeg, faces, facePoints, residual, reason: reason ?? null };
 }

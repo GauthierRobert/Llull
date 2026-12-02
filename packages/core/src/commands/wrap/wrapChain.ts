@@ -30,7 +30,7 @@ const sketchPoints = (chains: ReadonlyArray<ReadonlyArray<Parameters<typeof samp
 
 export interface ChainWrap {
   readonly doc: CadDocument;
-  readonly ctx: ExecutionContext | undefined;
+  readonly ctx: ExecutionContext;
   readonly params: {
     readonly id: string;
     readonly entityIds: readonly string[];

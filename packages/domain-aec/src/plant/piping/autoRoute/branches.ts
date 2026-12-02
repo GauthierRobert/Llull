@@ -9,7 +9,9 @@ import type { Vec3 } from '@core/model/vectors';
 import { sub3 } from '@lib/vec3';
 import type { PipeRun } from '@aec/plant/types';
 import { deriveRun } from '../routeParts';
-import { addBranch } from '../commands/addBranch';
+import type { addBranch } from '../commands/addBranch';
+import { execute } from '@core/commands/registry';
+import type { ExecutionContext } from '@core/commands/types';
 import { getPiping } from '../model';
 import type { LineOutcome } from './lines';
 
@@ -88,6 +90,7 @@ export function applyBranches(
   doc: CadDocument,
   branches: readonly BranchRequest[],
   headers: readonly LineOutcome[],
+  ctx?: ExecutionContext,
 ): { document: CadDocument; outcomes: BranchOutcome[] } {
   let current = doc;
   const outcomes: BranchOutcome[] = [];
@@ -121,6 +124,7 @@ export function applyBranches(
       at: 'distance' in at ? { leg: at.leg, distance: at.distance } : at,
       dn,
       lineId: branch.lineId,
+      frame: 'world',
       ...(branch.angleToleranceDeg === undefined ? {} : { angleToleranceDeg: branch.angleToleranceDeg }),
       ...(branch.to === undefined ? {} : { to: branch.to }),
       ...(branch.legs === undefined ? {} : { legs: branch.legs }),
@@ -128,16 +132,7 @@ export function applyBranches(
     };
     const clamp =
       found?.clamped === true ? ' (nearTo was clamped to the straight pipe: it lies beyond the header end or on a fitting)' : '';
-    const valid = addBranch.paramsValidator?.safeParse(built);
-    if (valid !== undefined && !valid.success) {
-      outcomes.push(
-        failedWith(
-          `invalid branch params: ${valid.error.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`).join('; ')}${clamp}`,
-        ),
-      );
-      continue;
-    }
-    const result = addBranch.run(current, built);
+    const result = execute(current, 'add_branch', built, ctx);
     const data = (result.data ?? {}) as Record<string, unknown>;
     if (result.rejected === true) {
       outcomes.push(

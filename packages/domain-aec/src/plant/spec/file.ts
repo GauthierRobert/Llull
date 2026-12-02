@@ -18,6 +18,7 @@ import {
   type PipeSpec,
   type SpecComponent,
 } from './types';
+import { round6 } from '@lib/compactNumber';
 
 export const SPEC_FORMAT = 'llull-pipe-spec';
 export const SPEC_ID_PATTERN = /^[A-Za-z0-9._-]{1,64}$/;
@@ -203,7 +204,6 @@ const fileSchema = z
   })
   .catchall(z.unknown());
 
-const round6 = (value: number): number => Math.round(value * 1e6) / 1e6;
 const zodPath = (path: readonly PropertyKey[]): string => path.map(String).join('.');
 const invalid = (path: string, message: string): SpecIssue => ({ code: 'PSC_SPEC_INVALID', path, message });
 

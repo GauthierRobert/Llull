@@ -10,6 +10,7 @@ import { baseReactions } from '@aec/industrial/frames/frameModelSolve';
 import { anchorBoltResistance, boltResistance } from '@aec/industrial/steelDesign/steelBolts';
 import { mapElements } from './elementEdits';
 import { expectNoOp } from '../../helpers/expectNoOp';
+import { defaultContext } from '@core/commands/context';
 
 const HALL = { span: 24000, length: 30000 };
 
@@ -19,7 +20,7 @@ function hall(params: Record<string, unknown> = {}, units?: 'm'): CadDocument {
 }
 
 function rowsOf(doc: CadDocument, params: Record<string, unknown> = {}): FoundationRow[] {
-  const result = foundationCheck.run(doc, params);
+  const result = foundationCheck.run(doc, params, defaultContext());
   return (result.data as { rows: FoundationRow[] }).rows;
 }
 
@@ -30,7 +31,7 @@ describe('check_foundations', () => {
   it('checks footings and base plates of the default hall (read-only)', () => {
     const doc = hall();
     const snapshot = JSON.stringify(doc);
-    const result = foundationCheck.run(doc, {});
+    const result = foundationCheck.run(doc, {}, defaultContext());
     expect(JSON.stringify(doc)).toBe(snapshot);
     expectNoOp(result, doc);
     const data = result.data as { rows: FoundationRow[]; csv: string; maxUtilisation: number; failures: string[] };
@@ -67,7 +68,7 @@ describe('check_foundations', () => {
   });
   it('fails a small footing on soil bearing and lists it', () => {
     const doc = mapElements(hall(), (element) => (element.category === 'footing' ? { ...element, width: 300, length: 300 } : element));
-    const result = foundationCheck.run(doc, {});
+    const result = foundationCheck.run(doc, {}, defaultContext());
     const data = result.data as { failures: string[]; maxUtilisation: number };
     expect(data.maxUtilisation).toBeGreaterThan(1);
     expect(data.failures.length).toBeGreaterThan(0);
@@ -88,16 +89,16 @@ describe('check_foundations', () => {
   it('is a no-op for bad input, unknown level or no footings', () => {
     const doc = hall();
     for (const params of [{ soilBearing: 0 }, { soilBearing: Number.NaN }, { snowLoad: -1 }, { levelId: 'nope' }]) {
-      const result = foundationCheck.run(doc, params);
+      const result = foundationCheck.run(doc, params, defaultContext());
       expectNoOp(result, doc);
       expect(result.data).toBeUndefined();
       expect(result.summary).toContain('check_foundations failed');
     }
-    const empty = foundationCheck.run(createEmptyDocument(), {});
+    const empty = foundationCheck.run(createEmptyDocument(), {}, defaultContext());
     expect(empty.data).toBeUndefined();
     expect(empty.summary).toContain('check_foundations failed');
     const bare = hall({ footings: false, basePlates: false });
-    expect(foundationCheck.run(bare, {}).summary).toContain('no portal frame column');
+    expect(foundationCheck.run(bare, {}, defaultContext()).summary).toContain('no portal frame column');
   });
   it('shares the thrust through a tie when tied and uses pad friction otherwise', () => {
     const doc = hall();
@@ -107,17 +108,17 @@ describe('check_foundations', () => {
     expect(maxOf(tied, 'sliding')).toBeLessThan(maxOf(untied, 'sliding'));
     expect(tied.some((row) => row.check.startsWith('thrust tie force'))).toBe(true);
     expect(untied.some((row) => row.check.startsWith('thrust tie force'))).toBe(false);
-    const summary = foundationCheck.run(doc, {}).summary;
+    const summary = foundationCheck.run(doc, {}, defaultContext()).summary;
     expect(summary).toContain('thrust taken by a tie');
     expect(summary).toMatch(/\d+ footing\(s\) not checked/);
-    expect(foundationCheck.run(doc, { thrustTie: false }).summary).toContain('pad friction');
+    expect(foundationCheck.run(doc, { thrustTie: false }, defaultContext()).summary).toContain('pad friction');
     const weakTie = rowsOf(doc, { tieCapacity: 1 }).filter((row) => row.check.startsWith('thrust'));
     expect(weakTie[0]?.utilisation).toBeGreaterThan(1);
   });
   it('defaults thrustTie to false without a ground slab and rejects bad tie params', () => {
     const doc = hall({ floorSlab: false });
-    expect(foundationCheck.run(doc, {}).summary).toContain('pad friction');
-    expect(foundationCheck.run(doc, { thrustTie: true }).summary).toContain('thrust taken by a tie');
+    expect(foundationCheck.run(doc, {}, defaultContext()).summary).toContain('pad friction');
+    expect(foundationCheck.run(doc, { thrustTie: true }, defaultContext()).summary).toContain('thrust taken by a tie');
     for (const params of [{ tieCapacity: 0 }, { thrustTie: 'yes' }] as Record<string, unknown>[]) {
       const result = execute(doc, 'check_foundations', params);
       expect(result.data).toBeUndefined();
@@ -202,7 +203,11 @@ describe('consolidation settlement (clayLayer)', () => {
     expect(soft.check).toMatch(/elastic [\d.]+ mm \+ consolidation [\d.]+ mm/);
     expect(soft.limit).toBe(25);
     expect(valueOf(CLAY)).toBeGreaterThan(plain);
-    const failing = foundationCheck.run(hall(), { clayLayer: { topDepth: 0.5, thickness: 10, compressionIndex: 2, voidRatio: 1.5 } });
+    const failing = foundationCheck.run(
+      hall(),
+      { clayLayer: { topDepth: 0.5, thickness: 10, compressionIndex: 2, voidRatio: 1.5 } },
+      defaultContext(),
+    );
     expect((failing.data as { failures: string[] }).failures.length).toBeGreaterThan(0);
     expect(failing.summary).toMatch(/settlement/);
   });
@@ -269,7 +274,7 @@ describe('consolidation settlement (clayLayer)', () => {
       { topDepth: 1, thickness: 2, voidRatio: 1 },
     ];
     for (const clayLayer of bad) {
-      const result = foundationCheck.run(doc, { clayLayer: clayLayer as ClayLayer });
+      const result = foundationCheck.run(doc, { clayLayer: clayLayer as ClayLayer }, defaultContext());
       expectNoOp(result, doc);
       expect(result.data).toBeUndefined();
       expect(result.summary).toContain('clayLayer');

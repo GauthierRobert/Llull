@@ -9,7 +9,6 @@ import type { CadDocument, Vec3 } from '../../model/types';
 import type { FaceOpParams } from '../../model/faceOps';
 import type { GeometryKernel, ShapeHandle, ShapeTopology } from '../../geometry/kernel';
 import type { CommandResult, ExecutionContext } from '../types';
-import { currentContext } from '../context';
 import { kernelUnavailable } from '../kernelRefusal';
 import { commandError, noop } from '../noop';
 import { commitKernelResult, evaluateRecipe } from '../kernelShape';
@@ -47,13 +46,13 @@ export interface FaceOpRequest {
 }
 
 /** @failure missing / non-solid target, no kernel, kernel without face operations, bad pick, `build` refusal, kernel refusal -> no-op */
-export function runFaceOp(doc: CadDocument, ctx: ExecutionContext | undefined, request: FaceOpRequest): CommandResult {
+export function runFaceOp(doc: CadDocument, ctx: ExecutionContext, request: FaceOpRequest): CommandResult {
   const { command, id } = request;
   const fail = (why: string): CommandResult => noop(doc, `${command}: ${why}; document unchanged.`);
   const validation = validateSolidTarget(doc, command, id);
   if ('summary' in validation) return validation;
   const { entity } = validation;
-  const kernel = (ctx ?? currentContext()).kernel;
+  const kernel = ctx.kernel;
   if (!kernel) return noop(doc, kernelUnavailable(command));
   if (!kernel.supports('faceOp')) return fail(`face operations need the exact B-rep of ${OCC_KERNEL_HINT}`);
   const source = operandRecipe(kernel, entity);

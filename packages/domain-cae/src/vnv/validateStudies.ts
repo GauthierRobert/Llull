@@ -5,17 +5,16 @@ import { isRecord } from '@lib/isRecord';
 import { ACCEPTABLE_CODES } from './studyException';
 import { kindProblem, levelBounds, REFINEMENTS } from './studyKinds';
 import { appendAll } from '@lib/appendAll';
+import { isFiniteNumber, isPositiveNumber } from '@lib/isFiniteNumber';
 
 const HASH = /^[0-9a-f]{64}$/;
 const RESERVED = ['__proto__', 'constructor', 'prototype'];
 const QUANTITY_KINDS = ['probe', 'field_max', 'frequency', 'buckling_factor'];
 
-const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
-const positive = (value: unknown): value is number => finite(value) && value > 0;
 const text = (value: unknown): value is string => typeof value === 'string' && value !== '';
 
 function namedProblem(value: unknown, where: string): string[] {
-  return isRecord(value) && positive(value['value']) && text(value['source']) && typeof value['defaulted'] === 'boolean'
+  return isRecord(value) && isPositiveNumber(value['value']) && text(value['source']) && typeof value['defaulted'] === 'boolean'
     ? []
     : [`${where} must be { value > 0, source, defaulted }`];
 }
@@ -43,15 +42,15 @@ function levelProblems(level: unknown, index: number, previousH: number, where: 
   const controls = level['controls'];
   if (
     !isRecord(controls) ||
-    !positive(controls['globalSize']) ||
+    !isPositiveNumber(controls['globalSize']) ||
     (controls['order'] !== 1 && controls['order'] !== 2) ||
     !Array.isArray(controls['refinements'])
   )
     problems.push(`${here}.controls is malformed`);
   if (!Number.isInteger(level['elements']) || (level['elements'] as number) <= 0)
     problems.push(`${here}.elements must be a positive integer`);
-  if (!positive(level['h']) || level['h'] <= previousH) problems.push(`${here}.h must be > 0 and larger than the finer level's`);
-  if (!finite(level['value'])) problems.push(`${here}.value must be finite`);
+  if (!isPositiveNumber(level['h']) || level['h'] <= previousH) problems.push(`${here}.h must be > 0 and larger than the finer level's`);
+  if (!isFiniteNumber(level['value'])) problems.push(`${here}.value must be finite`);
   for (const key of ['meshHash', 'resultsHash', 'inputHash'])
     if (typeof level[key] !== 'string' || !HASH.test(level[key])) problems.push(`${here}.${key} must be a sha256 hex hash`);
   for (const key of ['solver', 'solverVersion', 'mesher', 'mesherVersion'])
@@ -86,10 +85,11 @@ function studyProblems(study: unknown, id: string, analysisId: string, where: st
   if (!text(study['unit'])) problems.push(`${where}.unit must be text`);
   const refinement = study['refinement'];
   if (!REFINEMENTS.some((kind) => kind === refinement)) problems.push(`${where}.refinement must be one of ${REFINEMENTS.join(', ')}`);
-  if (!(finite(study['ratio']) && study['ratio'] > 1)) problems.push(`${where}.ratio must be > 1`);
+  if (!(isFiniteNumber(study['ratio']) && study['ratio'] > 1)) problems.push(`${where}.ratio must be > 1`);
   const measure = study['measure'];
   if (refinement === 'h') {
-    if (!isRecord(measure) || !positive(measure['value']) || measure['dimension'] !== 3) problems.push(`${where}.measure is malformed`);
+    if (!isRecord(measure) || !isPositiveNumber(measure['value']) || measure['dimension'] !== 3)
+      problems.push(`${where}.measure is malformed`);
   } else if (measure !== undefined) problems.push(`${where}.measure is only for an 'h' study`);
   appendAll(problems, namedProblem(study['safetyFactor'], `${where}.safetyFactor`));
   if (study['formalOrder'] !== undefined) appendAll(problems, namedProblem(study['formalOrder'], `${where}.formalOrder`));
@@ -102,7 +102,7 @@ function studyProblems(study: unknown, id: string, analysisId: string, where: st
     let previousH = 0;
     levels.forEach((level, index) => {
       appendAll(problems, levelProblems(level, index, previousH, where));
-      if (isRecord(level) && positive(level['h'])) previousH = level['h'];
+      if (isRecord(level) && isPositiveNumber(level['h'])) previousH = level['h'];
     });
     const mixed = kindProblem(
       String(refinement),

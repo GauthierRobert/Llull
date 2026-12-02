@@ -2,7 +2,7 @@
  * Express entry: middleware + route mounting only (L1, L6).
  *   GET /health            liveness + active kernel (`kernel`), { active, requested, fallbackReason } (`kernelStatus`), autosave; Host allowlist; `insecure: true` when token-less
  *   /live /command /undo /redo   `liveRoutes.ts`      /export/step   `exportRoutes.ts`
- *   POST /import/dwg       `importRoutes.ts` (DWG -> DXF converter, then import_dxf)
+ *   POST /import/dwg       `importRoutes.ts` (binary upload of the import_dwg tool: DWG -> DXF converter, then import_dxf)
  *   GET /assets/image/:key  `imageAssetRoutes.ts` (texture bytes of the image asset store)
  *   POST /assets/file       `fileAssetRoutes.ts` (raw file -> mesh asset store, returns the `fileKey`)
  *   GET /assets/mesh-tiles/:key/:file  `meshTileRoutes.ts` (manifest + tiles of a streamed linked document)
@@ -21,6 +21,7 @@ import express from 'express';
 import cors from 'cors';
 import { exchangeOptionsWithDwg } from './dwgConvert';
 import { buildImportRouter } from './importRoutes';
+import { buildVaultRouter } from './plm/vault/vaultRoutes';
 import { buildExchangeRouter } from './exchangeRoutes';
 import { getActiveKernelName, getKernelStatus } from './geometryKernel';
 import { getAutosaveStatus } from './liveDocument';
@@ -114,8 +115,9 @@ app.use(buildPreviewRouter(restLimiter));
 app.use(buildSigningRouter(restLimiter));
 app.use(buildCrashRouter(restLimiter));
 app.use('/export', restLimiter, buildExportRouter());
-app.use('/import', buildImportRouter(restLimiter));
+app.use('/import', buildImportRouter(restLimiter, exchange));
 app.use(buildExchangeRouter(restLimiter, exchange));
+app.use(buildVaultRouter(restLimiter));
 // Desktop: serve the built renderer (`LLULL_STATIC_DIR`) from the same origin as the API.
 const staticDir = process.env['LLULL_STATIC_DIR'];
 if (staticDir !== undefined && staticDir !== '') {

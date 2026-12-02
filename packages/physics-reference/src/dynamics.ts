@@ -15,21 +15,10 @@ import {
   compileStops,
 } from './elements';
 import { type BodyWrenches, generalizedForce, kinematics, type Kin, WORLD_KIN } from './kinematics';
-import {
-  type V3,
-  ZERO3,
-  add3,
-  at,
-  choleskySolve,
-  cholesky,
-  cross3,
-  dot3,
-  matVec,
-  quaternionOf,
-  scale3,
-  semiDefiniteSolver,
-  sub3,
-} from './linalg';
+import { type V3, ZERO3, at, choleskySolve, quaternionOf, semiDefiniteSolver } from './linalg';
+import { add3, cross3, dot3, scale3, sub3 } from '@lib/vec3';
+import { applyMat3 } from '@lib/axisRotation';
+import { cholesky } from '@lib/denseLinalg';
 import { ReferenceRefusal, type Tree } from './tree';
 
 /** Forces held constant over one physics step (the actuator block) and the servo set-points of the instant. */
@@ -145,7 +134,7 @@ export function springStates(env: Environment, kin: Kin): SpringState[] {
       { index: b, point: spring.pointB },
     ].map(({ index, point }) => {
       const body = index < 0 ? WORLD_KIN : elementAt(kin.bodies, index);
-      const arm = matVec(body.rotation, sub3(point, index < 0 ? ZERO3 : elementAt(tree.bodies, index).com0));
+      const arm = applyMat3(body.rotation, sub3(point, index < 0 ? ZERO3 : elementAt(tree.bodies, index).com0));
       return { arm, position: add3(body.x, arm), velocity: add3(body.v, cross3(body.w, arm)) };
     });
     const ea = elementAt(ends, 0);
@@ -251,7 +240,7 @@ const couplingRows = (env: Environment): number[][] =>
 /** Constraint operators of the configuration `q`; the mass matrix and the loop Jacobian are computed once, then any extra rows are added. */
 function factorization(env: Environment, q: ArrayLike<number>): (extra?: readonly (readonly number[])[]) => Factor {
   const mass = massMatrix(env, q);
-  const l = cholesky(mass);
+  const l = cholesky(mass, 0);
   if (l === null) throw new ReferenceRefusal('the mass matrix is not positive definite (a moving body without mass or inertia)');
   const n = mass.length;
   const base = bilateralJacobian(env, q);

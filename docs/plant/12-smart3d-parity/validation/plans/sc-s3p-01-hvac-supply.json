@@ -1,30 +1,14 @@
 {
   "id": "SC-S3P-01",
-  "status": "UNBUILT - specification scenario (TECHNICAL_SPEC 4). Built steps run today; unbuilt steps are skipped by the scenario runner until their milestone. Run with build_project onError \"continue\".",
+  "status": "BUILT (S3P-M4, 2026-12-02): runs green in tests/unit/plant/parity/scS3p01Hvac.test.ts (codes HVC_* of systems 01 HVC supersede the HVA_* sketch).",
   "validates": [
     "VC-S3P-03",
     "VC-S3P-04",
     "VC-S3P-05"
   ],
-  "description": "Supply main from AHU-101:SA1, three diffusers (1.0 m3/s at the unit), equal-friction sizing at 1.0 Pa/m: the first segment carries 1.0 m3/s and sizes to 450 (exact 441.51); pressure drop of the critical path; takeoff, check and IFC.",
+  "description": "Supply main from AHU-101:SA1, three diffusers (1.0 m3/s at the unit), equal-friction sizing at 1.0 Pa/m: the first segment carries 1.0 m3/s and sizes to 450 (exact 441.51); pressure drop of every path and the index path (the leg-1 take-off, whose branch loss outweighs the longer but slower end path); takeoff, check and IFC.",
   "units": "mm",
   "onError": "continue",
-  "unbuilt": [
-    "add_air_terminal",
-    "add_equipment_port",
-    "check_hvac",
-    "hvac_pressure_drop",
-    "hvac_takeoff",
-    "import_hvac_spec",
-    "insert_duct_component",
-    "route_duct",
-    "size_ducts"
-  ],
-  "unbuiltParams": {
-    "export_ifc": [
-      "hvac kinds (TR-S3P-19)"
-    ]
-  },
   "actions": [
     {
       "command": "add_equipment",
@@ -92,6 +76,43 @@
             900,
             1000
           ],
+          "rectWidthsMm": [
+            200,
+            250,
+            300,
+            400,
+            500,
+            600,
+            800,
+            1000,
+            1200
+          ],
+          "rectDepthsMm": [
+            150,
+            200,
+            250,
+            300,
+            400,
+            500,
+            600
+          ],
+          "gauges": [
+            {
+              "maxSizeMm": 450,
+              "thicknessMm": 0.6,
+              "label": "0.6 mm"
+            },
+            {
+              "maxSizeMm": 1000,
+              "thicknessMm": 0.8,
+              "label": "0.8 mm"
+            },
+            {
+              "maxSizeMm": 2000,
+              "thicknessMm": 1.0,
+              "label": "1.0 mm"
+            }
+          ],
           "roughnessMm": 0.09,
           "fittings": [
             {
@@ -157,7 +178,8 @@
         "runId": "$main",
         "port": "end",
         "type": "diffuser",
-        "designFlowM3s": 0.4
+        "designFlowM3s": 0.4,
+        "pressureDropPa": 25
       }
     },
     {
@@ -169,7 +191,8 @@
           "distance": 2000
         },
         "type": "diffuser",
-        "designFlowM3s": 0.3
+        "designFlowM3s": 0.3,
+        "pressureDropPa": 25
       }
     },
     {
@@ -181,7 +204,8 @@
           "distance": 2000
         },
         "type": "diffuser",
-        "designFlowM3s": 0.3
+        "designFlowM3s": 0.3,
+        "pressureDropPa": 25
       }
     },
     {
@@ -237,11 +261,11 @@
     {
       "step": 9,
       "path": "data.criticalPath.terminal",
-      "relation": "the farthest diffuser (end of leg 2)"
+      "relation": "the index path is the path with the largest total; here the side take-off on leg 1 (6 m at 1.0 m3/s + elbow + damper + spec tee C 0.5 x pv of the 450 main) beats the end diffuser (12 m at falling flows + two elbows, no branch loss)"
     },
     {
       "step": 10,
-      "path": "data.counts.byCode.HVA_OPEN_END",
+      "path": "data.counts.byCode.HVC_OPEN_END",
       "value": 0
     },
     {

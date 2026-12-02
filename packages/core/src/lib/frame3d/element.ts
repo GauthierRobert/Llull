@@ -1,5 +1,6 @@
 import type { FrameElement, FramePoint } from './types';
 import { powInt } from '../powInt';
+import { cross3 } from '../vec3';
 
 /** |cos| above which a reference direction counts as parallel to the element axis. */
 const PARALLEL = 0.999999;
@@ -52,10 +53,6 @@ export function localStiffness(element: FrameElement, length: number): Float64Ar
   return k;
 }
 
-function cross(a: FramePoint, b: FramePoint): FramePoint {
-  return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-}
-
 function unit(v: FramePoint): FramePoint | null {
   const n = Math.hypot(v[0], v[1], v[2]);
   return n > 0 ? [v[0] / n, v[1] / n, v[2] / n] : null;
@@ -71,9 +68,9 @@ export function localAxes(p: FramePoint, q: FramePoint, up?: FramePoint): { leng
   let reference: FramePoint = preferred ?? [0, 0, 1];
   const parallel = (r: FramePoint): number => Math.abs(r[0] * x[0] + r[1] * x[1] + r[2] * x[2]);
   if (parallel(reference) > PARALLEL) reference = parallel([0, 0, 1]) <= PARALLEL ? [0, 0, 1] : [1, 0, 0];
-  const y = unit(cross(reference, x));
+  const y = unit(cross3(reference, x));
   if (!y) return null;
-  const z = cross(x, y);
+  const z = cross3(x, y);
   return { length, rotation: Float64Array.from([...x, ...y, ...z]) };
 }
 

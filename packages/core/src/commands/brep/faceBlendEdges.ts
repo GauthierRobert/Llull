@@ -25,7 +25,7 @@ export type SizeLaw = NonNullable<EdgeLawInput['law']>;
 
 export interface EdgeBlendRequest {
   readonly doc: CadDocument;
-  readonly ctx: ExecutionContext | undefined;
+  readonly ctx: ExecutionContext;
   readonly id: string;
   readonly profile: ProfileInput | undefined;
   readonly size: { readonly start: number; readonly end: number | undefined; readonly law: SizeLaw | undefined; readonly chord: boolean };

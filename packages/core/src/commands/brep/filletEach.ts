@@ -9,7 +9,6 @@ import { round6 } from '../../lib/compactNumber';
 import type { CadDocument, EdgeRadius, Entity, ShapeRecipe, Vec3 } from '../../model/types';
 import type { GeometryKernel, ShapeHandle, ShapeTopology } from '../../geometry/kernel';
 import type { CommandResult, ExecutionContext } from '../types';
-import { currentContext } from '../context';
 import { kernelUnavailable } from '../kernelRefusal';
 import { noop } from '../noop';
 import { selectEdges } from './edgeSelection';
@@ -241,7 +240,7 @@ interface FilletTarget {
 }
 
 /** Phase 1: the profile, the target solid, the kernel and its shape and topology, and the request with its recorded edge names resolved. */
-function openTarget(doc: CadDocument, ctx: ExecutionContext | undefined, request: FilletRequest): FilletTarget | CommandResult {
+function openTarget(doc: CadDocument, ctx: ExecutionContext, request: FilletRequest): FilletTarget | CommandResult {
   const profile = resolveProfile(request.profile);
   if (isProfileRefusal(profile)) return refuseFillet(doc, request, profile);
   if (request.edges !== undefined && (request.edgeIndices.length > 0 || request.edgesNear.length > 0 || request.radius !== undefined))
@@ -250,7 +249,7 @@ function openTarget(doc: CadDocument, ctx: ExecutionContext | undefined, request
   const validation = validateSolidTarget(doc, 'fillet_edge', request.id);
   if ('summary' in validation) return validation;
   const { entity } = validation;
-  const kernel = (ctx ?? currentContext()).kernel;
+  const kernel = ctx.kernel;
   if (!kernel) return noop(doc, kernelUnavailable('fillet_edge'));
   const source = operandRecipe(kernel, entity);
   const shape = kernel.evaluate(source);
@@ -335,7 +334,7 @@ interface FilletOutcome {
 }
 
 /** Phase 5: the kink check, the profile / corner notes, the creases and the recorded names added to the committed result. */
-function finishFillet(doc: CadDocument, ctx: ExecutionContext | undefined, outcome: FilletOutcome): CommandResult {
+function finishFillet(doc: CadDocument, ctx: ExecutionContext, outcome: FilletOutcome): CommandResult {
   const { request, target, blend, sizedPlanned, modified, committed } = outcome;
   const { kernel, source, shape, topology } = target;
   const { plan, corners, cornerRecord, profiled } = blend;
@@ -394,7 +393,7 @@ function finishFillet(doc: CadDocument, ctx: ExecutionContext | undefined, outco
  *   face adjacency, kernel refusal -> unchanged doc; bad law -> BLD_LAW_INVALID; open law on a closed edge -> BLD_LAW_NOT_PERIODIC; tangent faces
  *   in chord mode -> BLD_CHORD_UNDEFINED
  */
-export function filletEach(doc: CadDocument, ctx: ExecutionContext | undefined, request: FilletRequest): CommandResult {
+export function filletEach(doc: CadDocument, ctx: ExecutionContext, request: FilletRequest): CommandResult {
   const target = openTarget(doc, ctx, request);
   if ('summary' in target) return target;
   const sized = planEdges(doc, request, target);

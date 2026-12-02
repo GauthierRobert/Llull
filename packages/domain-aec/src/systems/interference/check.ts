@@ -4,6 +4,7 @@ import type { CadDocument } from '@core/model/types';
 import type { SpatialIndexPort } from '@core/geometry/spatialIndex';
 import { allOverlapHits } from './clashHits';
 import { distanceHits } from './clearance';
+import { spaceHits } from './spaceHits';
 import { zoneHits } from './zones';
 import { type InterferenceRecord, type InterferenceSlice, type SEVERITIES } from './model';
 import { reconcileRecords, type Reconciled } from './reconcile';
@@ -29,6 +30,7 @@ export function currentHits(
   const hits = [
     ...allOverlapHits(doc, toleranceMm, spatialIndex),
     ...zoneHits(doc, toleranceMm),
+    ...spaceHits(doc, toleranceMm),
     ...distanceHits(doc, slice.clearanceMm, toleranceMm, scope, spatialIndex),
   ];
   const ranked = rankHits(hits, slice.aspects);

@@ -16,6 +16,11 @@ import {
   coordinationPlugin,
   interferencePlugin,
   electricalPlugin,
+  servicePortsPlugin,
+  hvacPlugin,
+  supportsPlugin,
+  spacesPlugin,
+  coordinatesPlugin,
   scanPlugin,
   pipeStressPlugin,
   structuresPlugin,
@@ -62,6 +67,11 @@ export function installDefaultPlugins(): void {
   installPlugin(coordinationPlugin);
   installPlugin(interferencePlugin);
   installPlugin(electricalPlugin);
+  installPlugin(servicePortsPlugin);
+  installPlugin(hvacPlugin);
+  installPlugin(supportsPlugin);
+  installPlugin(spacesPlugin);
+  installPlugin(coordinatesPlugin);
   installPlugin(plantDisplayPlugin);
   installPlugin(caePlugin);
   installPlugin(topologyPlugin);

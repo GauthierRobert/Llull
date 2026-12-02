@@ -15,7 +15,6 @@ import type { CommandResult } from '../types';
 import { keepSourceParam } from './levelSetCommands';
 import {
   commitMesh,
-  contextOf,
   isLoadFailure,
   isStoreFailure,
   loadSolidMesh,
@@ -161,12 +160,11 @@ export const meshToBrep = defineCommand({
     keepSource: keepSourceParam,
   }),
   run: (doc, { id, mode, fitTolerance, featureAngleDeg, maxFaces, keepSource }, ctx): CommandResult => {
-    const context = contextOf(ctx);
-    const kernel = context.kernel;
+    const kernel = ctx.kernel;
     const reject = (code: string, message: string, path?: string): CommandResult =>
       meshRejection(doc, 'mesh_to_brep', code, message, [id], path === undefined ? [] : [path]);
     if (kernel === null) return reject('MESH_KERNEL_UNSUPPORTED', 'no geometry kernel is installed');
-    const loaded = loadSolidMesh(doc, id, undefined, context.meshAssets);
+    const loaded = loadSolidMesh(doc, id, undefined, ctx.meshAssets);
     if (isLoadFailure(loaded)) return meshRejection(doc, 'mesh_to_brep', loaded.code, loaded.message, loaded.ids);
     const before = measureMesh(loaded.mesh);
     if (!before.closed)
@@ -206,7 +204,7 @@ export const meshToBrep = defineCommand({
     const result = evaluateRecipe(kernel, recipe);
     if (typeof result === 'string')
       return reject('MESH_BREP_SEW_FAILED', `the kernel ${result === 'refused' ? 'refused' : 'built an empty'} solid from the mesh`);
-    const stored = storeMesh(result.mesh, context.meshAssets);
+    const stored = storeMesh(result.mesh, ctx.meshAssets);
     if (isStoreFailure(stored)) return reject(stored.code, stored.message);
     const committed = commitMesh(
       working,

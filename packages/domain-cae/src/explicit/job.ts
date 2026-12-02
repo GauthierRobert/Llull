@@ -16,6 +16,7 @@ import { jobHeating, type JobHeating } from './heating';
 import { explicitMaterial, type ExplicitMaterial } from './laws';
 import { feaTetMesh, structuredHexMesh, type ExplicitMesh } from './mesh';
 import { explicitCase, supportedUnits } from './model';
+import { scale3 } from '@lib/vec3';
 
 interface ExplicitJobWall {
   readonly name: string;
@@ -68,8 +69,6 @@ export interface ExplicitJob {
 export type ExplicitJobResult =
   | { readonly ok: true; readonly job: ExplicitJob }
   | { readonly ok: false; readonly code: string; readonly message: string; readonly ids: readonly string[] };
-
-const scaled = (vector: Vec3, factor: number): Vec3 => [vector[0] * factor, vector[1] * factor, vector[2] * factor];
 
 const refuse = (code: string, message: string, ids: readonly string[]): ExplicitJobResult => ({ ok: false, code, message, ids });
 
@@ -138,7 +137,7 @@ export function buildExplicitJob(doc: CadDocument, analysisId: string, meshArtif
     const wall = spec.rigidWalls[id];
     if (wall === undefined) return [];
     const length = Math.hypot(wall.normal[0], wall.normal[1], wall.normal[2]);
-    return [{ name: wall.name, point: scaled(wall.point, lengthToAnalysis), normal: scaled(wall.normal, 1 / length) }];
+    return [{ name: wall.name, point: scale3(wall.point, lengthToAnalysis), normal: scale3(wall.normal, 1 / length) }];
   });
   return {
     ok: true,

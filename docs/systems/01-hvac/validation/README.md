@@ -29,7 +29,7 @@ marked `required` (inputs, never defaults), anything requiring a licensed table 
 | SC-HVC-02 | `healthcare` | UK | Operating theatre 6 x 5 x 3 m at 22 ach (HTM 03-01), anteroom positive, corridor neutral, AIIR negative at -2.5 Pa with 12 ach: room balance reproduce… | VC-HVC-08 |
 | SC-HVC-03 | `data_centre` | US | Data hall row of 10 racks at 5 kW, delta T 20 F: 790 cfm per rack (3.16 W / dT), CRAH supply sized by velocity; N+1 CRAH count; units entered in cfm a… | VC-HVC-07 |
 | SC-HVC-04 | `industrial_hall` | EU | Welding-fume LEV branch 0.5 m3/s at a minimum transport velocity of 18 m/s: transport sizing rounds DOWN to 160 mm (24.9 m/s); comfort equal friction … | VC-HVC-10 |
-| SC-HVC-05 | `car_park` | UK | Car park 2500 m2 x 2.6 m: 6 ach normal (4.5139 m3/s) and 10 ach fire (7.5231 m3/s); jet-fan count ceil(9000 / (1200 x 0.8)) = 10.… | VC-HVC-11, VC-HVC-15 |
+| SC-HVC-05 | `car_park` | UK | Car park 50 x 50 x 2.6 m (6500 m3): 6 ach normal (10.8333 m3/s) and 10 ach fire (18.0556 m3/s); jet-fan count ceil(9000 / (1200 x 0.8)) = 10.… | VC-HVC-11, VC-HVC-15 |
 | SC-HVC-06 | `process_plant` | IEC | Analyser house at 1500 m altitude: air density 1.0048 kg/m3 (84.556 kPa) used in every pressure drop; pressurised room >= 25 Pa (NFPA 496 rule set, gr… | VC-HVC-12 |
 | SC-HVC-07 | `marine_offshore` | IEC | Ship accommodation supply anchored in ship frames (frame 40..60, 700 mm spacing): the duct crosses an A-60 bulkhead space boundary at frame 50; check_… | VC-HVC-16, VC-HVC-17 |
 | SC-HVC-08 | `laboratory_cleanroom` | EU | GMP suite grade B / C / D / corridor at 30 / 20 / 10 / 0 Pa (10 Pa steps), UDAF 4 m2 at 0.45 m/s = 1.8 m3/s.… | VC-HVC-09 |

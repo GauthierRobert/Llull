@@ -1,11 +1,7 @@
 {
   "id": "SC-S3P-02",
   "status": "BUILT (S3P-M3): runs through build_project (tests/unit/plant/parity/scS3p02Raceway.test.ts). Run with build_project onError \"continue\".",
-  "validates": [
-    "VC-S3P-07",
-    "VC-S3P-08",
-    "VC-S3P-09"
-  ],
+  "validates": ["VC-S3P-07", "VC-S3P-08", "VC-S3P-09"],
   "description": "One ladder tray (300 x 100 loading) from above MCC-1 to above PM-101, one 30 mm power cable with drops: routed length 3500 + 20000 + 15000 + 3000 = 41500 mm, schedule 44.5 m; bend radius 300 < 12 x 30 = 360 (ELC_BEND_RADIUS); then 60 cables of 20 mm: fill 0.6283 + C-101 > 0.40 (ELC_TRAY_FILL).",
   "units": "mm",
   "onError": "continue",
@@ -13,56 +9,23 @@
   "actions": [
     {
       "command": "add_equipment",
-      "params": {
-        "name": "MCC",
-        "mark": "MCC-1",
-        "location": [
-          0,
-          0
-        ],
-        "size": [
-          2000,
-          600,
-          2200
-        ],
-        "weight": 900
-      }
+      "params": { "name": "MCC", "mark": "MCC-1", "location": [0, 0], "size": [2000, 600, 2200], "weight": 900 }
     },
     {
       "command": "add_equipment",
-      "params": {
-        "name": "Pump motor",
-        "mark": "PM-101",
-        "location": [
-          20000,
-          15000
-        ],
-        "size": [
-          800,
-          400,
-          600
-        ],
-        "weight": 300
-      }
+      "params": { "name": "Pump motor", "mark": "PM-101", "location": [20000, 15000], "size": [800, 400, 600], "weight": 300 }
     },
     {
       "command": "import_containment_spec",
       "params": {
         "spec": {
           "id": "LADDER-300",
-          "widthsMm": [
-            150,
-            300,
-            450,
-            600
-          ],
+          "widthsMm": [150, 300, 450, 600],
           "loadingDepthMm": 100,
           "horizontalBendRadiusMm": 300,
           "verticalBendRadiusMm": 300,
           "status": "approved",
-          "types": [
-            "ladder"
-          ],
+          "types": ["ladder"],
           "fillLimit": 0.4,
           "fillLimitSource": "project design basis (VC-S3P-07): the tray fill limit is project data"
         }
@@ -75,594 +38,107 @@
         "type": "ladder",
         "widthMm": 300,
         "segregation": "lv_power",
-        "from": {
-          "point": [
-            0,
-            0,
-            4000
-          ],
-          "direction": [
-            1,
-            0,
-            0
-          ]
-        },
+        "from": { "point": [0, 0, 4000], "direction": [1, 0, 0] },
         "legs": [
-          {
-            "direction": "+X",
-            "length": 20000
-          },
-          {
-            "direction": "+Y",
-            "length": 15000
-          }
+          { "direction": "+X", "length": 20000 },
+          { "direction": "+Y", "length": 15000 }
         ]
       },
       "as": "tray"
-    },
-    {
-      "command": "add_cable",
-      "params": {
-        "tag": "C-101",
-        "odMm": 30,
-        "bendFactor": 12,
-        "segregation": "lv_power",
-        "from": {
-          "equipment": "MCC-1",
-          "point": [
-            0,
-            0,
-            500
-          ]
-        },
-        "to": {
-          "equipment": "PM-101",
-          "point": [
-            20000,
-            15000,
-            1000
-          ]
-        }
-      }
-    },
-    {
-      "command": "route_cables",
-      "params": {
-        "all": true
-      }
-    },
-    {
-      "command": "cable_schedule",
-      "params": {
-        "allowanceMm": 1500
-      }
-    },
-    {
-      "command": "check_electrical",
-      "params": {}
     },
     {
       "command": "import_cable_list",
       "params": {
         "rows": [
           {
-            "tag": "C-201",
-            "odMm": 20,
-            "bendFactor": 8,
+            "tag": "C-101",
+            "odMm": 30,
+            "bendFactor": 12,
             "segregation": "lv_power",
-            "from": "MCC-1",
-            "to": "PM-101"
-          },
-          {
-            "tag": "C-202",
-            "odMm": 20,
-            "bendFactor": 8,
-            "segregation": "lv_power",
-            "from": "MCC-1",
-            "to": "PM-101"
-          },
-          {
-            "tag": "C-203",
-            "odMm": 20,
-            "bendFactor": 8,
-            "segregation": "lv_power",
-            "from": "MCC-1",
-            "to": "PM-101"
-          },
-          {
-            "tag": "C-204",
-            "odMm": 20,
-            "bendFactor": 8,
-            "segregation": "lv_power",
-            "from": "MCC-1",
-            "to": "PM-101"
-          },
-          {
-            "tag": "C-205",
-            "odMm": 20,
-            "bendFactor": 8,
-            "segregation": "lv_power",
-            "from": "MCC-1",
-            "to": "PM-101"
-          },
-          {
-            "tag": "C-206",
-            "odMm": 20,
-            "bendFactor": 8,
-            "segregation": "lv_power",
-            "from": "MCC-1",
-            "to": "PM-101"
-          },
-          {
-            "tag": "C-207",
-            "odMm": 20,
-            "bendFactor": 8,
-            "segregation": "lv_power",
-            "from": "MCC-1",
-            "to": "PM-101"
-          },
-          {
-            "tag": "C-208",
-            "odMm": 20,
-            "bendFactor": 8,
-            "segregation": "lv_power",
-            "from": "MCC-1",
-            "to": "PM-101"
-          },
-          {
-            "tag": "C-209",
-            "odMm": 20,
-            "bendFactor": 8,
-            "segregation": "lv_power",
-            "from": "MCC-1",
-            "to": "PM-101"
-          },
-          {
-            "tag": "C-210",
-            "odMm": 20,
-            "bendFactor": 8,
-            "segregation": "lv_power",
-            "from": "MCC-1",
-            "to": "PM-101"
-          },
-          {
-            "tag": "C-211",
-            "odMm": 20,
-            "bendFactor": 8,
-            "segregation": "lv_power",
-            "from": "MCC-1",
-            "to": "PM-101"
-          },
-          {
-            "tag": "C-212",
-            "odMm": 20,
-            "bendFactor": 8,
-            "segregation": "lv_power",
-            "from": "MCC-1",
-            "to": "PM-101"
-          },
-          {
-            "tag": "C-213",
-            "odMm": 20,
-            "bendFactor": 8,
-            "segregation": "lv_power",
-            "from": "MCC-1",
-            "to": "PM-101"
-          },
-          {
-            "tag": "C-214",
-            "odMm": 20,
-            "bendFactor": 8,
-            "segregation": "lv_power",
-            "from": "MCC-1",
-            "to": "PM-101"
-          },
-          {
-            "tag": "C-215",
-            "odMm": 20,
-            "bendFactor": 8,
-            "segregation": "lv_power",
-            "from": "MCC-1",
-            "to": "PM-101"
-          },
-          {
-            "tag": "C-216",
-            "odMm": 20,
-            "bendFactor": 8,
-            "segregation": "lv_power",
-            "from": "MCC-1",
-            "to": "PM-101"
-          },
-          {
-            "tag": "C-217",
-            "odMm": 20,
-            "bendFactor": 8,
-            "segregation": "lv_power",
-            "from": "MCC-1",
-            "to": "PM-101"
-          },
-          {
-            "tag": "C-218",
-            "odMm": 20,
-            "bendFactor": 8,
-            "segregation": "lv_power",
-            "from": "MCC-1",
-            "to": "PM-101"
-          },
-          {
-            "tag": "C-219",
-            "odMm": 20,
-            "bendFactor": 8,
-            "segregation": "lv_power",
-            "from": "MCC-1",
-            "to": "PM-101"
-          },
-          {
-            "tag": "C-220",
-            "odMm": 20,
-            "bendFactor": 8,
-            "segregation": "lv_power",
-            "from": "MCC-1",
-            "to": "PM-101"
-          },
-          {
-            "tag": "C-221",
-            "odMm": 20,
-            "bendFactor": 8,
-            "segregation": "lv_power",
-            "from": "MCC-1",
-            "to": "PM-101"
-          },
-          {
-            "tag": "C-222",
-            "odMm": 20,
-            "bendFactor": 8,
-            "segregation": "lv_power",
-            "from": "MCC-1",
-            "to": "PM-101"
-          },
-          {
-            "tag": "C-223",
-            "odMm": 20,
-            "bendFactor": 8,
-            "segregation": "lv_power",
-            "from": "MCC-1",
-            "to": "PM-101"
-          },
-          {
-            "tag": "C-224",
-            "odMm": 20,
-            "bendFactor": 8,
-            "segregation": "lv_power",
-            "from": "MCC-1",
-            "to": "PM-101"
-          },
-          {
-            "tag": "C-225",
-            "odMm": 20,
-            "bendFactor": 8,
-            "segregation": "lv_power",
-            "from": "MCC-1",
-            "to": "PM-101"
-          },
-          {
-            "tag": "C-226",
-            "odMm": 20,
-            "bendFactor": 8,
-            "segregation": "lv_power",
-            "from": "MCC-1",
-            "to": "PM-101"
-          },
-          {
-            "tag": "C-227",
-            "odMm": 20,
-            "bendFactor": 8,
-            "segregation": "lv_power",
-            "from": "MCC-1",
-            "to": "PM-101"
-          },
-          {
-            "tag": "C-228",
-            "odMm": 20,
-            "bendFactor": 8,
-            "segregation": "lv_power",
-            "from": "MCC-1",
-            "to": "PM-101"
-          },
-          {
-            "tag": "C-229",
-            "odMm": 20,
-            "bendFactor": 8,
-            "segregation": "lv_power",
-            "from": "MCC-1",
-            "to": "PM-101"
-          },
-          {
-            "tag": "C-230",
-            "odMm": 20,
-            "bendFactor": 8,
-            "segregation": "lv_power",
-            "from": "MCC-1",
-            "to": "PM-101"
-          },
-          {
-            "tag": "C-231",
-            "odMm": 20,
-            "bendFactor": 8,
-            "segregation": "lv_power",
-            "from": "MCC-1",
-            "to": "PM-101"
-          },
-          {
-            "tag": "C-232",
-            "odMm": 20,
-            "bendFactor": 8,
-            "segregation": "lv_power",
-            "from": "MCC-1",
-            "to": "PM-101"
-          },
-          {
-            "tag": "C-233",
-            "odMm": 20,
-            "bendFactor": 8,
-            "segregation": "lv_power",
-            "from": "MCC-1",
-            "to": "PM-101"
-          },
-          {
-            "tag": "C-234",
-            "odMm": 20,
-            "bendFactor": 8,
-            "segregation": "lv_power",
-            "from": "MCC-1",
-            "to": "PM-101"
-          },
-          {
-            "tag": "C-235",
-            "odMm": 20,
-            "bendFactor": 8,
-            "segregation": "lv_power",
-            "from": "MCC-1",
-            "to": "PM-101"
-          },
-          {
-            "tag": "C-236",
-            "odMm": 20,
-            "bendFactor": 8,
-            "segregation": "lv_power",
-            "from": "MCC-1",
-            "to": "PM-101"
-          },
-          {
-            "tag": "C-237",
-            "odMm": 20,
-            "bendFactor": 8,
-            "segregation": "lv_power",
-            "from": "MCC-1",
-            "to": "PM-101"
-          },
-          {
-            "tag": "C-238",
-            "odMm": 20,
-            "bendFactor": 8,
-            "segregation": "lv_power",
-            "from": "MCC-1",
-            "to": "PM-101"
-          },
-          {
-            "tag": "C-239",
-            "odMm": 20,
-            "bendFactor": 8,
-            "segregation": "lv_power",
-            "from": "MCC-1",
-            "to": "PM-101"
-          },
-          {
-            "tag": "C-240",
-            "odMm": 20,
-            "bendFactor": 8,
-            "segregation": "lv_power",
-            "from": "MCC-1",
-            "to": "PM-101"
-          },
-          {
-            "tag": "C-241",
-            "odMm": 20,
-            "bendFactor": 8,
-            "segregation": "lv_power",
-            "from": "MCC-1",
-            "to": "PM-101"
-          },
-          {
-            "tag": "C-242",
-            "odMm": 20,
-            "bendFactor": 8,
-            "segregation": "lv_power",
-            "from": "MCC-1",
-            "to": "PM-101"
-          },
-          {
-            "tag": "C-243",
-            "odMm": 20,
-            "bendFactor": 8,
-            "segregation": "lv_power",
-            "from": "MCC-1",
-            "to": "PM-101"
-          },
-          {
-            "tag": "C-244",
-            "odMm": 20,
-            "bendFactor": 8,
-            "segregation": "lv_power",
-            "from": "MCC-1",
-            "to": "PM-101"
-          },
-          {
-            "tag": "C-245",
-            "odMm": 20,
-            "bendFactor": 8,
-            "segregation": "lv_power",
-            "from": "MCC-1",
-            "to": "PM-101"
-          },
-          {
-            "tag": "C-246",
-            "odMm": 20,
-            "bendFactor": 8,
-            "segregation": "lv_power",
-            "from": "MCC-1",
-            "to": "PM-101"
-          },
-          {
-            "tag": "C-247",
-            "odMm": 20,
-            "bendFactor": 8,
-            "segregation": "lv_power",
-            "from": "MCC-1",
-            "to": "PM-101"
-          },
-          {
-            "tag": "C-248",
-            "odMm": 20,
-            "bendFactor": 8,
-            "segregation": "lv_power",
-            "from": "MCC-1",
-            "to": "PM-101"
-          },
-          {
-            "tag": "C-249",
-            "odMm": 20,
-            "bendFactor": 8,
-            "segregation": "lv_power",
-            "from": "MCC-1",
-            "to": "PM-101"
-          },
-          {
-            "tag": "C-250",
-            "odMm": 20,
-            "bendFactor": 8,
-            "segregation": "lv_power",
-            "from": "MCC-1",
-            "to": "PM-101"
-          },
-          {
-            "tag": "C-251",
-            "odMm": 20,
-            "bendFactor": 8,
-            "segregation": "lv_power",
-            "from": "MCC-1",
-            "to": "PM-101"
-          },
-          {
-            "tag": "C-252",
-            "odMm": 20,
-            "bendFactor": 8,
-            "segregation": "lv_power",
-            "from": "MCC-1",
-            "to": "PM-101"
-          },
-          {
-            "tag": "C-253",
-            "odMm": 20,
-            "bendFactor": 8,
-            "segregation": "lv_power",
-            "from": "MCC-1",
-            "to": "PM-101"
-          },
-          {
-            "tag": "C-254",
-            "odMm": 20,
-            "bendFactor": 8,
-            "segregation": "lv_power",
-            "from": "MCC-1",
-            "to": "PM-101"
-          },
-          {
-            "tag": "C-255",
-            "odMm": 20,
-            "bendFactor": 8,
-            "segregation": "lv_power",
-            "from": "MCC-1",
-            "to": "PM-101"
-          },
-          {
-            "tag": "C-256",
-            "odMm": 20,
-            "bendFactor": 8,
-            "segregation": "lv_power",
-            "from": "MCC-1",
-            "to": "PM-101"
-          },
-          {
-            "tag": "C-257",
-            "odMm": 20,
-            "bendFactor": 8,
-            "segregation": "lv_power",
-            "from": "MCC-1",
-            "to": "PM-101"
-          },
-          {
-            "tag": "C-258",
-            "odMm": 20,
-            "bendFactor": 8,
-            "segregation": "lv_power",
-            "from": "MCC-1",
-            "to": "PM-101"
-          },
-          {
-            "tag": "C-259",
-            "odMm": 20,
-            "bendFactor": 8,
-            "segregation": "lv_power",
-            "from": "MCC-1",
-            "to": "PM-101"
-          },
-          {
-            "tag": "C-260",
-            "odMm": 20,
-            "bendFactor": 8,
-            "segregation": "lv_power",
-            "from": "MCC-1",
-            "to": "PM-101"
+            "from": { "equipment": "MCC-1", "point": [0, 0, 500] },
+            "to": { "equipment": "PM-101", "point": [20000, 15000, 1000] }
           }
         ]
       }
     },
+    { "command": "route_cables", "params": { "all": true } },
+    { "command": "cable_schedule", "params": { "allowanceMm": 1500 } },
+    { "command": "check_electrical", "params": {} },
     {
-      "command": "route_cables",
+      "command": "import_cable_list",
       "params": {
-        "all": true
+        "rows": [
+          { "tag": "C-201", "odMm": 20, "bendFactor": 8, "segregation": "lv_power", "from": "MCC-1", "to": "PM-101" },
+          { "tag": "C-202", "odMm": 20, "bendFactor": 8, "segregation": "lv_power", "from": "MCC-1", "to": "PM-101" },
+          { "tag": "C-203", "odMm": 20, "bendFactor": 8, "segregation": "lv_power", "from": "MCC-1", "to": "PM-101" },
+          { "tag": "C-204", "odMm": 20, "bendFactor": 8, "segregation": "lv_power", "from": "MCC-1", "to": "PM-101" },
+          { "tag": "C-205", "odMm": 20, "bendFactor": 8, "segregation": "lv_power", "from": "MCC-1", "to": "PM-101" },
+          { "tag": "C-206", "odMm": 20, "bendFactor": 8, "segregation": "lv_power", "from": "MCC-1", "to": "PM-101" },
+          { "tag": "C-207", "odMm": 20, "bendFactor": 8, "segregation": "lv_power", "from": "MCC-1", "to": "PM-101" },
+          { "tag": "C-208", "odMm": 20, "bendFactor": 8, "segregation": "lv_power", "from": "MCC-1", "to": "PM-101" },
+          { "tag": "C-209", "odMm": 20, "bendFactor": 8, "segregation": "lv_power", "from": "MCC-1", "to": "PM-101" },
+          { "tag": "C-210", "odMm": 20, "bendFactor": 8, "segregation": "lv_power", "from": "MCC-1", "to": "PM-101" },
+          { "tag": "C-211", "odMm": 20, "bendFactor": 8, "segregation": "lv_power", "from": "MCC-1", "to": "PM-101" },
+          { "tag": "C-212", "odMm": 20, "bendFactor": 8, "segregation": "lv_power", "from": "MCC-1", "to": "PM-101" },
+          { "tag": "C-213", "odMm": 20, "bendFactor": 8, "segregation": "lv_power", "from": "MCC-1", "to": "PM-101" },
+          { "tag": "C-214", "odMm": 20, "bendFactor": 8, "segregation": "lv_power", "from": "MCC-1", "to": "PM-101" },
+          { "tag": "C-215", "odMm": 20, "bendFactor": 8, "segregation": "lv_power", "from": "MCC-1", "to": "PM-101" },
+          { "tag": "C-216", "odMm": 20, "bendFactor": 8, "segregation": "lv_power", "from": "MCC-1", "to": "PM-101" },
+          { "tag": "C-217", "odMm": 20, "bendFactor": 8, "segregation": "lv_power", "from": "MCC-1", "to": "PM-101" },
+          { "tag": "C-218", "odMm": 20, "bendFactor": 8, "segregation": "lv_power", "from": "MCC-1", "to": "PM-101" },
+          { "tag": "C-219", "odMm": 20, "bendFactor": 8, "segregation": "lv_power", "from": "MCC-1", "to": "PM-101" },
+          { "tag": "C-220", "odMm": 20, "bendFactor": 8, "segregation": "lv_power", "from": "MCC-1", "to": "PM-101" },
+          { "tag": "C-221", "odMm": 20, "bendFactor": 8, "segregation": "lv_power", "from": "MCC-1", "to": "PM-101" },
+          { "tag": "C-222", "odMm": 20, "bendFactor": 8, "segregation": "lv_power", "from": "MCC-1", "to": "PM-101" },
+          { "tag": "C-223", "odMm": 20, "bendFactor": 8, "segregation": "lv_power", "from": "MCC-1", "to": "PM-101" },
+          { "tag": "C-224", "odMm": 20, "bendFactor": 8, "segregation": "lv_power", "from": "MCC-1", "to": "PM-101" },
+          { "tag": "C-225", "odMm": 20, "bendFactor": 8, "segregation": "lv_power", "from": "MCC-1", "to": "PM-101" },
+          { "tag": "C-226", "odMm": 20, "bendFactor": 8, "segregation": "lv_power", "from": "MCC-1", "to": "PM-101" },
+          { "tag": "C-227", "odMm": 20, "bendFactor": 8, "segregation": "lv_power", "from": "MCC-1", "to": "PM-101" },
+          { "tag": "C-228", "odMm": 20, "bendFactor": 8, "segregation": "lv_power", "from": "MCC-1", "to": "PM-101" },
+          { "tag": "C-229", "odMm": 20, "bendFactor": 8, "segregation": "lv_power", "from": "MCC-1", "to": "PM-101" },
+          { "tag": "C-230", "odMm": 20, "bendFactor": 8, "segregation": "lv_power", "from": "MCC-1", "to": "PM-101" },
+          { "tag": "C-231", "odMm": 20, "bendFactor": 8, "segregation": "lv_power", "from": "MCC-1", "to": "PM-101" },
+          { "tag": "C-232", "odMm": 20, "bendFactor": 8, "segregation": "lv_power", "from": "MCC-1", "to": "PM-101" },
+          { "tag": "C-233", "odMm": 20, "bendFactor": 8, "segregation": "lv_power", "from": "MCC-1", "to": "PM-101" },
+          { "tag": "C-234", "odMm": 20, "bendFactor": 8, "segregation": "lv_power", "from": "MCC-1", "to": "PM-101" },
+          { "tag": "C-235", "odMm": 20, "bendFactor": 8, "segregation": "lv_power", "from": "MCC-1", "to": "PM-101" },
+          { "tag": "C-236", "odMm": 20, "bendFactor": 8, "segregation": "lv_power", "from": "MCC-1", "to": "PM-101" },
+          { "tag": "C-237", "odMm": 20, "bendFactor": 8, "segregation": "lv_power", "from": "MCC-1", "to": "PM-101" },
+          { "tag": "C-238", "odMm": 20, "bendFactor": 8, "segregation": "lv_power", "from": "MCC-1", "to": "PM-101" },
+          { "tag": "C-239", "odMm": 20, "bendFactor": 8, "segregation": "lv_power", "from": "MCC-1", "to": "PM-101" },
+          { "tag": "C-240", "odMm": 20, "bendFactor": 8, "segregation": "lv_power", "from": "MCC-1", "to": "PM-101" },
+          { "tag": "C-241", "odMm": 20, "bendFactor": 8, "segregation": "lv_power", "from": "MCC-1", "to": "PM-101" },
+          { "tag": "C-242", "odMm": 20, "bendFactor": 8, "segregation": "lv_power", "from": "MCC-1", "to": "PM-101" },
+          { "tag": "C-243", "odMm": 20, "bendFactor": 8, "segregation": "lv_power", "from": "MCC-1", "to": "PM-101" },
+          { "tag": "C-244", "odMm": 20, "bendFactor": 8, "segregation": "lv_power", "from": "MCC-1", "to": "PM-101" },
+          { "tag": "C-245", "odMm": 20, "bendFactor": 8, "segregation": "lv_power", "from": "MCC-1", "to": "PM-101" },
+          { "tag": "C-246", "odMm": 20, "bendFactor": 8, "segregation": "lv_power", "from": "MCC-1", "to": "PM-101" },
+          { "tag": "C-247", "odMm": 20, "bendFactor": 8, "segregation": "lv_power", "from": "MCC-1", "to": "PM-101" },
+          { "tag": "C-248", "odMm": 20, "bendFactor": 8, "segregation": "lv_power", "from": "MCC-1", "to": "PM-101" },
+          { "tag": "C-249", "odMm": 20, "bendFactor": 8, "segregation": "lv_power", "from": "MCC-1", "to": "PM-101" },
+          { "tag": "C-250", "odMm": 20, "bendFactor": 8, "segregation": "lv_power", "from": "MCC-1", "to": "PM-101" },
+          { "tag": "C-251", "odMm": 20, "bendFactor": 8, "segregation": "lv_power", "from": "MCC-1", "to": "PM-101" },
+          { "tag": "C-252", "odMm": 20, "bendFactor": 8, "segregation": "lv_power", "from": "MCC-1", "to": "PM-101" },
+          { "tag": "C-253", "odMm": 20, "bendFactor": 8, "segregation": "lv_power", "from": "MCC-1", "to": "PM-101" },
+          { "tag": "C-254", "odMm": 20, "bendFactor": 8, "segregation": "lv_power", "from": "MCC-1", "to": "PM-101" },
+          { "tag": "C-255", "odMm": 20, "bendFactor": 8, "segregation": "lv_power", "from": "MCC-1", "to": "PM-101" },
+          { "tag": "C-256", "odMm": 20, "bendFactor": 8, "segregation": "lv_power", "from": "MCC-1", "to": "PM-101" },
+          { "tag": "C-257", "odMm": 20, "bendFactor": 8, "segregation": "lv_power", "from": "MCC-1", "to": "PM-101" },
+          { "tag": "C-258", "odMm": 20, "bendFactor": 8, "segregation": "lv_power", "from": "MCC-1", "to": "PM-101" },
+          { "tag": "C-259", "odMm": 20, "bendFactor": 8, "segregation": "lv_power", "from": "MCC-1", "to": "PM-101" },
+          { "tag": "C-260", "odMm": 20, "bendFactor": 8, "segregation": "lv_power", "from": "MCC-1", "to": "PM-101" }
+        ]
       }
     },
-    {
-      "command": "check_electrical",
-      "params": {}
-    }
+    { "command": "route_cables", "params": { "all": true } },
+    { "command": "check_electrical", "params": {} }
   ],
   "expected": [
-    {
-      "step": 5,
-      "path": "data.cables[tag=C-101].routedLengthMm",
-      "value": 41500,
-      "abs": 0.01,
-      "source": "derive_expected.py VC-S3P-09"
-    },
-    {
-      "step": 6,
-      "path": "data.rows[tag=C-101].scheduleLengthM",
-      "value": 44.5,
-      "abs": 1e-06
-    },
-    {
-      "step": 7,
-      "path": "data.counts.byCode.ELC_BEND_RADIUS",
-      "value": 1
-    },
-    {
-      "step": 7,
-      "path": "data.counts.byCode.ELC_TRAY_FILL",
-      "value": "absent"
-    },
+    { "step": 5, "path": "data.cables[tag=C-101].routedLengthMm", "value": 41500, "abs": 0.01, "source": "derive_expected.py VC-S3P-09" },
+    { "step": 6, "path": "data.rows[tag=C-101].scheduleLengthM", "value": 44.5, "abs": 1e-6 },
+    { "step": 7, "path": "data.counts.byCode.ELC_BEND_RADIUS", "value": 1 },
+    { "step": 7, "path": "data.counts.byCode.ELC_TRAY_FILL", "value": "absent" },
     {
       "step": 10,
       "path": "data.counts.byCode.ELC_TRAY_FILL",

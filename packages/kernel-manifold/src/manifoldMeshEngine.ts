@@ -23,6 +23,8 @@ import type {
 import { orientOutward } from '@core/geometry/meshVolume';
 import { MANIFOLD_VERSION, loadManifoldModule } from './manifoldModule';
 import { pow } from '@lib/pow';
+import { tupleExtent } from '@lib/extent';
+import { vec3At } from '@lib/vec3';
 
 interface RawMesh {
   readonly numProp: number;
@@ -74,15 +76,8 @@ function cellCount(min: Vec3, max: Vec3, edge: number): number {
 }
 
 function boundsOf(positions: ReadonlyArray<number>, margin: number): { min: Vec3; max: Vec3 } {
-  const min: [number, number, number] = [Infinity, Infinity, Infinity];
-  const max: [number, number, number] = [-Infinity, -Infinity, -Infinity];
-  for (let i = 0; i + 2 < positions.length; i += 3) {
-    for (let axis = 0; axis < 3; axis++) {
-      const value = positions[i + axis] as number;
-      if (value < (min[axis] as number)) min[axis] = value;
-      if (value > (max[axis] as number)) max[axis] = value;
-    }
-  }
+  const extent = tupleExtent(positions, 3);
+  const [min, max] = [vec3At(extent.min, 0), vec3At(extent.max, 0)];
   return { min: [min[0] - margin, min[1] - margin, min[2] - margin], max: [max[0] + margin, max[1] + margin, max[2] + margin] };
 }
 

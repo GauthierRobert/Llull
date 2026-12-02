@@ -3,7 +3,7 @@
 import type { CadDocument } from '@core/model/types';
 import type { PlmModel, PlmPolicy, Revision } from '@plm/types';
 import type { ExecutionContext } from '@core/commands/types';
-import { getCommand } from '@core/commands/registry';
+import { execute } from '@core/commands/registry';
 
 export const DEFAULT_POLICY: PlmPolicy = {
   requireChangeOrder: true,
@@ -22,10 +22,12 @@ export const revisionText = (plm: PlmModel, label: string = plm.item.currentRevi
 
 /** The release-scope hash and canonical text of `doc`, through the registered `document_content_hash` query. */
 export function scopeOf(doc: CadDocument, ctx?: ExecutionContext): { readonly sha256: string; readonly canonicalJson: string } {
-  const lookup = ctx?.registry ?? getCommand;
-  const run = lookup('document_content_hash')?.run;
-  if (run === undefined) throw new Error('document_content_hash is not registered');
-  const data = run(doc, { includeCanonical: true }, ctx).data as { sha256: string; canonicalJson: string };
+  const params = { includeCanonical: true };
+  // Outside a command (the load-time integrity check) the query runs through `execute`, in the ambient context.
+  const result =
+    ctx === undefined ? execute(doc, 'document_content_hash', params) : ctx.registry('document_content_hash')?.run(doc, params, ctx);
+  if (result === undefined) throw new Error('document_content_hash is not registered');
+  const data = result.data as { sha256: string; canonicalJson: string };
   return { sha256: data.sha256, canonicalJson: data.canonicalJson };
 }
 
@@ -33,7 +35,7 @@ export function scopeOf(doc: CadDocument, ctx?: ExecutionContext): { readonly sh
 export const scopeHash = (doc: CadDocument, ctx?: ExecutionContext): string => scopeOf(doc, ctx).sha256;
 
 /** Whether the definition changed since the current revision's last iteration checkpoint (derived, never stored). */
-export function isDirty(doc: CadDocument, plm: PlmModel, ctx?: ExecutionContext): boolean {
+export function isDirty(doc: CadDocument, plm: PlmModel, ctx: ExecutionContext): boolean {
   const last = currentRevisionOf(plm)?.iterations.at(-1);
   return last === undefined || last.contentHash !== scopeHash(doc, ctx);
 }

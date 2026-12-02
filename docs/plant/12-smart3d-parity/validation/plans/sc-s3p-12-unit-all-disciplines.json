@@ -15,9 +15,7 @@
   },
   "unbuilt": [
     "import_containment_spec",
-    "import_hvac_spec",
-    "route_containment",
-    "route_duct"
+    "route_containment"
   ],
   "unbuiltParams": {
     "export_ifc": [

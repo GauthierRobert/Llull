@@ -4,6 +4,7 @@ import { createEmptyDocument } from '@core/model/types';
 import { addResultProbe } from '@cae/commands/probes';
 import { expectNoOp, expectPure } from '../../helpers/expectNoOp';
 import { caseIn, modelWithAnalysis, run } from './helpers';
+import { defaultContext } from '@core/commands/context';
 
 const empty = createEmptyDocument();
 
@@ -305,6 +306,10 @@ describe('result probes', () => {
       'invalid params',
     );
     // the schema forbids NaN, so exercise the run-level check directly
-    expectRefused(addResultProbe.run(doc, { analysisId, name: 'p', point: [0, 0, Infinity], quantity: 'u_mag' }), doc, 'FEA_PROBE_INVALID');
+    expectRefused(
+      addResultProbe.run(doc, { analysisId, name: 'p', point: [0, 0, Infinity], quantity: 'u_mag' }, defaultContext()),
+      doc,
+      'FEA_PROBE_INVALID',
+    );
   });
 });

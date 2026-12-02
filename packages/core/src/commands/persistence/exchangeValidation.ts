@@ -3,14 +3,13 @@
 import { isRecord } from '../../lib/isRecord';
 import { isFiniteNumber } from '../../lib/isFiniteNumber';
 import { isReservedKey } from '../../lib/reservedKey';
+import { isVec3 } from '../../lib/vec3';
 
 const FORMATS: ReadonlySet<unknown> = new Set(['step', 'iges']);
 const UNITS: ReadonlySet<unknown> = new Set(['mm', 'cm', 'm', 'in', 'ft', 'unknown']);
 const REASONS: ReadonlySet<unknown> = new Set(['import_gvp_red', 'import_gvp_not_checkable', 'verify_skipped', 'non_rigid_occurrence']);
 const BANDS: ReadonlySet<unknown> = new Set(['green', 'yellow', 'red', 'not-checkable']);
 const MAX_EMBEDDED = 4096;
-
-const isVec3 = (value: unknown): boolean => Array.isArray(value) && value.length === 3 && value.every(isFiniteNumber);
 
 function embeddedProblem(entry: unknown): string | null {
   if (!isRecord(entry)) return 'embeddedGvp entries must be objects';

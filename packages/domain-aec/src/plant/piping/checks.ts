@@ -17,6 +17,7 @@ import { defaultMinWeldSpacing } from './jointStack';
 import { getPiping } from './model';
 import { operatorClashFindings } from './operatorChecks';
 import { invertFindings, slopeFindings } from './slopeChecks';
+import { round6 } from '@lib/compactNumber';
 
 export type Severity = 'error' | 'warning' | 'info';
 
@@ -100,8 +101,6 @@ const REPORTED_WARNINGS: ReadonlySet<string> = new Set(['RTE_FITTING_TO_FITTING'
 const remediationOf = (code: string): string =>
   REMEDIATION[code] ?? 'Re-route the run (route_pipe / edit_route) or fix the spec; delete_pipe_run clears it.';
 
-const round = (value: number): number => Math.round(value * 1e6) / 1e6;
-
 interface Collector {
   readonly issues: Issue[];
   add(
@@ -144,9 +143,9 @@ function weldSpacingIssues(out: Collector, run: PipeRun, derivation: RunDerivati
       'RTE_WELD_SPACING',
       'warning',
       [part.id, run.id],
-      `pipe piece ${part.id} is ${round(cut)} mm, shorter than the weld spacing ${minimum} mm`,
+      `pipe piece ${part.id} is ${round6(cut)} mm, shorter than the weld spacing ${minimum} mm`,
       {
-        cutLengthMm: round(cut),
+        cutLengthMm: round6(cut),
         minWeldSpacingMm: minimum,
         source: override === undefined ? 'project default (BS 2633 4t / common 50 mm), defaulted: true' : 'check_piping minWeldSpacing',
         wallMm: wall,
@@ -188,10 +187,10 @@ function runIssues(out: Collector, doc: CadDocument, run: PipeRun, derivation: R
       'RTE_VALVE_OPERATOR_HEIGHT',
       'warning',
       [placed.id],
-      `handwheel of ${placed.type} ${placed.id}${placed.tag === undefined ? '' : ` "${placed.tag}"`} is ${round(height)} mm above ${level.id ?? 'the datum z = 0'}, over the limit ${limit} mm`,
+      `handwheel of ${placed.type} ${placed.id}${placed.tag === undefined ? '' : ` "${placed.tag}"`} is ${round6(height)} mm above ${level.id ?? 'the datum z = 0'}, over the limit ${limit} mm`,
       {
-        handwheelCentre: wheel.map(round),
-        heightMm: round(height),
+        handwheelCentre: wheel.map(round6),
+        heightMm: round6(height),
         limitMm: limit,
         referenceLevel: level,
         stemHeightMm: stemHeight,
@@ -283,7 +282,7 @@ export function checkPipingModel(doc: CadDocument, options: CheckOptions = {}): 
       'RTE_VALVE_OPERATOR_CLASH',
       'warning',
       [clash.valveId, clash.other],
-      `the ${clash.operatorKind} of valve ${clash.valveId} (${clash.operatorBody}) ${clash.kind === 'insulation' ? 'runs into the insulation of' : 'clashes with'} ${clash.other} by ${round(clash.depthMm)} mm`,
+      `the ${clash.operatorKind} of valve ${clash.valveId} (${clash.operatorBody}) ${clash.kind === 'insulation' ? 'runs into the insulation of' : 'clashes with'} ${clash.other} by ${round6(clash.depthMm)} mm`,
       { ...clash, toleranceMm: clashTolerance },
       [`runs.${clash.runId}.inline`],
     );
@@ -293,7 +292,7 @@ export function checkPipingModel(doc: CadDocument, options: CheckOptions = {}): 
       'RTE_OPEN_END',
       'warning',
       [open.partId, open.runId],
-      `${open.partId} port ${open.portIndex} (DN${open.dn} ${open.endType}) at [${open.position.map(round).join(', ')}] connects to nothing`,
+      `${open.partId} port ${open.portIndex} (DN${open.dn} ${open.endType}) at [${open.position.map(round6).join(', ')}] connects to nothing`,
       { position: open.position, direction: open.direction, dn: open.dn, endType: open.endType, portIndex: open.portIndex },
       [`runs.${open.runId}`],
     );

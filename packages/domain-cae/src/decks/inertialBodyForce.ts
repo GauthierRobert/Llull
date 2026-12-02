@@ -4,7 +4,7 @@ import type { FeaLoad } from '@core/model/analysis';
 import type { Vec3 } from '@core/model/vectors';
 import { ALL_ELEMENTS, type DeckContext, type DeckRefusal } from './context';
 import { num, row } from './format';
-import { map3 } from '@lib/vec3';
+import { map3, cross3 } from '@lib/vec3';
 
 /** Rotation terms of the inertial loads of one step (the linear acceleration goes into the gravity field of the step). */
 export interface InertialTerms {
@@ -15,7 +15,6 @@ export interface InertialTerms {
 }
 
 const component = (values: readonly number[], index: number): number => values[index] ?? 0;
-const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 
 /**
  * Field acceleration to add to the gravity field for an inertial load scaled by `factor`: `-a` (body force -rho a); the rotation terms are
@@ -129,7 +128,7 @@ export function inertialDloadLines(
     for (const [elementId, centroid] of centroids) {
       const field: [number, number, number] = [component(gravity, 0), component(gravity, 1), component(gravity, 2)];
       for (const { alpha, point } of significantAngular) {
-        const moment = cross(alpha, [centroid[0] - point[0], centroid[1] - point[1], centroid[2] - point[2]]);
+        const moment = cross3(alpha, [centroid[0] - point[0], centroid[1] - point[1], centroid[2] - point[2]]);
         field[0] -= moment[0];
         field[1] -= moment[1];
         field[2] -= moment[2];

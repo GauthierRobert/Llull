@@ -5,7 +5,6 @@
 
 import type { CommandResult } from '../types';
 import { confirmExportControlled, defineCommand, z } from '../schema';
-import { currentContext } from '../context';
 import { getCommand } from '../commandTable';
 import { omittedArrayMembers, undecodableArrayMembers } from '../../codegen/arrayMembers';
 import { buildFeatureProgram } from '../../codegen/featureProgram';
@@ -51,7 +50,7 @@ export const exportCode = defineCommand({
     const { language, name } = params;
     const refused = exportRefusal(doc, 'export_code', 'code', params.confirmExportControlled, ctx);
     if (refused !== null) return refused;
-    const program = buildFeatureProgram(doc, getCommand, (ctx ?? currentContext()).kernel, language !== 'freecad');
+    const program = buildFeatureProgram(doc, getCommand, ctx.kernel, language !== 'freecad');
     const text =
       language === 'openscad' ? emitOpenScad(program) : language === 'freecad' ? emitFreeCad(program) : emitPython(program, language);
     const base = safeFileName(name, 'model');

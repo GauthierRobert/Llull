@@ -21,7 +21,7 @@ import { inFolder, textFile, type PackageFile } from './layout';
 
 export interface RouteInput {
   readonly doc: CadDocument;
-  readonly ctx: ExecutionContext | undefined;
+  readonly ctx: ExecutionContext;
   readonly lookup: CommandLookup;
   readonly s3d: S3dModel;
   readonly stem: string;

@@ -76,7 +76,9 @@ describe('rotorMountMoment', () => {
 describe('rotorSpins', () => {
   it('names the missing dynamics plugin and a document without rotors', () => {
     const doc = createEmptyDocument();
-    expect(rotorSpins(doc, undefined)).toBe('inspect_dynamics is not registered (the dynamics plugin is not installed)');
+    expect(rotorSpins(doc, { ...defaultContext(), registry: () => undefined })).toBe(
+      'inspect_dynamics is not registered (the dynamics plugin is not installed)',
+    );
     expect(rotorSpins(doc, defaultContext())).toBe('the document has no flight rotors (add_rotor)');
   });
 });

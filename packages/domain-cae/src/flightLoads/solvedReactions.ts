@@ -2,8 +2,8 @@
  * Post-solve cross-check of a free-body (inertial-relief) case (14 FLL-M2b): with a 3-2-1 support the solved reactions must be near zero,
  * since they carry only the residual of the loads. CalculiX prints RF = reaction + the external load of the node, so the deck's own nodal
  * loads at the support nodes (concentrated forces, the consistent share of the body force: integral N_i det J over the real element,
- * `tetShares.ts`) are subtracted before the comparison. The RF convention and the totals layout are not yet confirmed on a CalculiX run
- * (ccxFlightRelief), so check_analysis reports a failure as a warning.
+ * `tetShares.ts`) are subtracted before the comparison. The RF convention (same sign as the external load) and the totals layout are
+ * confirmed on CalculiX 2.21 (ccxFlightRelief), so check_analysis reports a failure as an error.
  */
 
 import type { AnalysisCase, FeMeshArtifact, FeResultsArtifact } from '@core/model/analysis';
@@ -13,6 +13,7 @@ import { buildDeckContext, loadCasesOf, type DeckContext } from '../decks/contex
 import { caseLoads, supportReactionSet, type LoadAccumulator } from '../decks/mechanical';
 import { densityToAnalysis } from '../decks/units';
 import { bodyForceShares } from './tetShares';
+import { add3, cross3, dot3, hypot3, scale3, sub3 } from '@lib/vec3';
 
 /**
  * Solved reaction (force and moment about the centre of mass) above which a free-body case is flagged, relative to the applied load of the
@@ -58,12 +59,6 @@ interface Touching {
   readonly element: readonly number[];
 }
 
-const add = (a: Vec3, b: Vec3): Vec3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
-const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-const scale = (a: Vec3, k: number): Vec3 => [a[0] * k, a[1] * k, a[2] * k];
-const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const norm = (a: Vec3): number => Math.hypot(a[0], a[1], a[2]);
 const ZERO: Vec3 = [0, 0, 0];
 
 /** The free-body supports with nodes in the mesh: their node set, held dofs (0 = x) and mean node position. */
@@ -74,8 +69,8 @@ function supportsOf(ctx: DeckContext, coordinates: ReadonlyMap<number, Vec3>): S
     const nodes = Object.hasOwn(ctx.mesh.nodeSets, `C_${id}`) ? (ctx.mesh.nodeSets[`C_${id}`] ?? []) : [];
     if (constraint?.freeBody !== true || nodes.length === 0) continue;
     const held = Object.keys(constraint.dofs ?? {}).flatMap((dof) => DOF_AXIS[dof] ?? []);
-    const point = scale(
-      nodes.reduce<Vec3>((sum, node) => add(sum, coordinates.get(node) ?? ZERO), ZERO),
+    const point = scale3(
+      nodes.reduce<Vec3>((sum, node) => add3(sum, coordinates.get(node) ?? ZERO), ZERO),
       1 / nodes.length,
     );
     supports.push({ id, nodes, held, point });
@@ -96,10 +91,10 @@ function touchingElements(mesh: FeMeshArtifact, nodes: ReadonlySet<number>): Tou
 function fieldAt(acc: LoadAccumulator, point: Vec3): Vec3 {
   const uniform = (axis: number): number => acc.gravity[axis] ?? 0;
   let field: Vec3 = [uniform(0), uniform(1), uniform(2)];
-  for (const { alpha, point: origin } of acc.angular) field = sub(field, cross(alpha, sub(point, origin)));
+  for (const { alpha, point: origin } of acc.angular) field = sub3(field, cross3(alpha, sub3(point, origin)));
   for (const { omegaSquared, point: onAxis, axis } of acc.centrifugal) {
-    const r = sub(point, onAxis);
-    field = add(field, scale(sub(r, scale(axis, dot(r, axis))), omegaSquared));
+    const r = sub3(point, onAxis);
+    field = add3(field, scale3(sub3(r, scale3(axis, dot3(r, axis))), omegaSquared));
   }
   return field;
 }
@@ -120,9 +115,9 @@ function bodyLoadAt(
     const material = ctx.materialOf(entityId);
     if (material === null) return `part '${entityId}' has no material`;
     // the deck's per-element field is taken at the mean of the element nodes (inertialBodyForce elementCentroids)
-    const centroid = scale(nodes.reduce<Vec3>(add, ZERO), 1 / nodes.length);
+    const centroid = scale3(nodes.reduce<Vec3>(add3, ZERO), 1 / nodes.length);
     const density = densityToAnalysis(material.density, ctx.doc.units, ctx.unitSystem);
-    total = add(total, scale(fieldAt(acc, centroid), density * share));
+    total = add3(total, scale3(fieldAt(acc, centroid), density * share));
   }
   return total;
 }
@@ -163,9 +158,9 @@ function supportReaction(
     const body = bodyLoadAt(ctx, acc, touching, coordinates, node);
     if (typeof body === 'string') return body;
     const nodal = (dof: number): number => acc.forces.get(`${node}:${dof}`)?.[2] ?? 0;
-    external = add(external, add(body, [nodal(1), nodal(2), nodal(3)]));
+    external = add3(external, add3(body, [nodal(1), nodal(2), nodal(3)]));
   }
-  const reaction = sub(printed, external);
+  const reaction = sub3(printed, external);
   const held = (axis: 0 | 1 | 2): number => (support.held.includes(axis) ? reaction[axis] : 0);
   return [held(0), held(1), held(2)];
 }
@@ -199,7 +194,7 @@ export function solvedRelief(
   const coordinates = new Map(mesh.nodes.map((node): [number, Vec3] => [node[0], [node[1], node[2], node[3]]]));
   const supports = supportsOf(ctx, coordinates);
   if (supports.length === 0) return null;
-  const spread = supports.reduce((far, p) => supports.reduce((most, q) => Math.max(most, norm(sub(p.point, q.point))), far), 0);
+  const spread = supports.reduce((far, p) => supports.reduce((most, q) => Math.max(most, hypot3(sub3(p.point, q.point))), far), 0);
   const cases: SolvedReliefCase[] = [];
   const unassessed: string[] = [];
   loadCasesOf(analysis).forEach(({ name }, index) => {
@@ -246,8 +241,8 @@ function assessCase(
   for (const support of supports) {
     const reaction = supportReaction(ctx, acc, results, time, support, coordinates);
     if (typeof reaction === 'string') return reaction;
-    force = add(force, reaction);
-    moment = add(moment, cross(sub(support.point, centre), reaction));
+    force = add3(force, reaction);
+    moment = add3(moment, cross3(sub3(support.point, centre), reaction));
   }
-  return { force: norm(force), moment: norm(moment) };
+  return { force: hypot3(force), moment: hypot3(moment) };
 }

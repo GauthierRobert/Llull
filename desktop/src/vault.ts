@@ -1,15 +1,15 @@
 /**
  * File > Vault (09 PLM M3): check the open document in to, or a managed item out of, this machine's vault. Electron-free: the dialogs and the live
- * document are injected. The vault itself (objects, refs, locks, audit) is `server/src/plm/vault`; the document changes only through commands inside
- * `checkIn` (`checkpoint_iteration`, `externalize_snapshots`) and reaches the app through `load_document`.
+ * document are injected. The vault itself (objects, refs, locks, audit) is `server/src/plm/vault`. Check-in runs in the backend (`POST
+ * /vault/check-in`: its `checkpoint_iteration` / `externalize_snapshots` are `plm` plugin commands, and only the backend installs plugins); the
+ * checked-in document reaches the app through `load_document`. This process runs no command.
  */
 
 import { existsSync, readdirSync } from 'node:fs';
 import path from 'node:path';
-import { serializeDocument } from '@core/commands/persistence/serialization';
-import type { CadDocument } from '@core/model/types';
 import type { LockHolder } from '@server/plm/vault/locks';
-import { VaultError, checkIn, checkOut, initVault, readRefs } from '@server/plm/vault/vault';
+import { VaultError, checkOut, initVault } from '@server/plm/vault/vault';
+import type { VaultCheckInAnswer } from '@server/plm/vault/vaultRoutes';
 
 export interface VaultDeps {
   /** The vault folder (created on first use). */
@@ -17,8 +17,8 @@ export interface VaultDeps {
   /** This launch's identity for locks: two launches of the app on one vault are two holders. */
   readonly holder: LockHolder;
   readonly now?: () => Date;
-  /** The live document of the app. */
-  readonly currentDocument: () => Promise<CadDocument>;
+  /** Check the app's live document in to the vault at `dir` for `holder` (the backend's `POST /vault/check-in`). */
+  readonly checkIn: (dir: string, holder: LockHolder) => Promise<VaultCheckInAnswer>;
   /** Replace the live document with `json` (a serialized document): `load_document`. */
   readonly loadDocument: (json: string) => Promise<void>;
 }
@@ -47,16 +47,12 @@ function describe(error: unknown): string {
  */
 export async function vaultCheckIn(deps: VaultDeps): Promise<string> {
   try {
-    const vault = initVault(deps.dir);
-    const document = await deps.currentDocument();
-    const partNumber = document.plm?.item.partNumber;
-    if (partNumber === undefined) return 'Only a managed item can be checked in (set_item_identity makes the document one).';
-    if (readRefs(vault, partNumber)?.head == null) checkOut(vault, partNumber, deps.holder, clock(deps));
-    const done = checkIn(vault, document, deps.holder, clock(deps));
-    await deps.loadDocument(serializeDocument(done.document));
-    return `${partNumber} rev ${done.revision} iteration ${done.iteration} checked in (head ${done.head.slice(0, 12)}…). The lock is released.`;
+    const answer = await deps.checkIn(deps.dir, deps.holder);
+    if (answer.json !== undefined) await deps.loadDocument(answer.json);
+    return answer.message;
   } catch (error) {
-    return describe(error);
+    if (error instanceof VaultError) return describe(error);
+    return `Check-in failed: ${error instanceof Error ? error.message : String(error)}`;
   }
 }
 

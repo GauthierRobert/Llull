@@ -6,7 +6,6 @@ import type { DocumentLink } from '../../model/documentLink';
 import type { CommandResult } from '../types';
 import { defineCommand, z } from '../schema';
 import { changed } from '../noop';
-import { currentContext } from '../context';
 import { UNIT_SCALE } from '../../geometry/instanceExpansion';
 import { refuseLink } from './refusal';
 import { isLinkSource, openLinkSource } from './source';
@@ -63,11 +62,10 @@ export const refreshLink = defineCommand({
     const changedIds = Object.keys(after).filter(
       (id) => Object.hasOwn(before, id) && !sameEntity(before[id] as Entity, after[id] as Entity),
     );
-    const context = ctx ?? currentContext();
-    const triangles = snapshotTriangleCount(snapshot.components, link.componentId, context.meshAssets);
+    const triangles = snapshotTriangleCount(snapshot.components, link.componentId, ctx.meshAssets);
     const overLimit = linkLimitProblem(triangles);
     if (overLimit !== null) return refuseLink(doc, COMMAND, 'LINK_LIMIT', overLimit, { ids: [link.id] });
-    const tiled = tileSnapshot(snapshot.components, link.componentId, triangles, context.meshTiles, context.meshAssets);
+    const tiled = tileSnapshot(snapshot.components, link.componentId, triangles, ctx.meshTiles, ctx.meshAssets);
     const components = Object.fromEntries(Object.entries(doc.components).filter(([, component]) => component.linkId !== link.id));
     const instance = doc.entities[link.instanceId] as InstanceEntity;
     const ratio = MM_PER_UNIT[source.document.units] / MM_PER_UNIT[link.source.units];

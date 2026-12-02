@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { execute } from '@core/commands/registry';
-import { serverContext } from '../src/fea/context';
+import { serverContext } from '../src/serverContext';
 import { hostVersion } from '../src/hostVersion';
 import { boxKernel, exposedDocument } from '../../tests/unit/vibroacoustics/boxKernel';
 

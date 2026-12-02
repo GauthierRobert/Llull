@@ -9,7 +9,8 @@ import { lineGeometries, lineGeometryOf } from './lineGeometry';
 import { propertyReader } from './propertyColumns';
 import { isUnverified } from './scope';
 import { unassignedLines } from './unassignedLines';
-import { columnOf, round6, type ReportColumn, type ReportRow, type ReportTable } from './types';
+import { columnOf, type ReportColumn, type ReportRow, type ReportTable } from './types';
+import { round6 } from '@lib/compactNumber';
 
 const CONDITIONS: ReadonlyArray<readonly [string, string]> = [
   ['DesignPressure', 'Design pressure'],

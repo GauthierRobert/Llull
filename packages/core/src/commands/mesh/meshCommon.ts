@@ -21,9 +21,8 @@ import { meshDiagonal, weldMesh } from '../../geometry/mesh/weld';
 import { orientOutward } from '../../geometry/meshVolume';
 import { nextId } from '../../lib/id';
 import { referenceLossSuffix, withEntity, withoutEntities } from '../entity/entityOps';
-import { currentContext } from '../context';
 import { tableRejection } from '../noop';
-import type { CommandResult, ExecutionContext } from '../types';
+import type { CommandResult } from '../types';
 import { DEFAULT_MESH_COLOR } from '../exchange/importMesh';
 
 /** Remediation text per stable code (07 MSH TECHNICAL §7.1). */
@@ -240,9 +239,6 @@ export function withConventions(
     defaults: context.defaults ?? [],
   };
 }
-
-/** The context a command runs in (its own `ctx` or the process defaults). */
-export const contextOf = (ctx: ExecutionContext | undefined): ExecutionContext => ctx ?? currentContext();
 
 export interface StoredMesh {
   /** Inline triangles: the whole mesh, or the display level of detail of an asset-backed one. */

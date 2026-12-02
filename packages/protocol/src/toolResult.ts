@@ -1,6 +1,6 @@
 /**
  * Tool result shaping. `shapeToolCallContent` is the single place a result's text blocks are assembled: the `llull`
- * CLI prints them (text mode) and the exchange / FE / library tool handlers answer with them.
+ * CLI prints them (text mode). Tool handlers answer the command-bus shape; shaping is a printing concern only.
  */
 
 import type { CommandError } from '@core/commands/types';

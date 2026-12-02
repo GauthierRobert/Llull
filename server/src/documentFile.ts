@@ -3,13 +3,13 @@
  * Format = `serializeDocument` / `deserializeDocument`.
  */
 
-import { createHash } from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import { serializeDocument, deserializeDocument } from '@core/commands/persistence/serialization';
 import { getGeometryKernel } from '@core/geometry/kernel';
 import { type CadDocument, createEmptyDocument } from '@core/model/types';
 import { writeFileKeepingBackup } from './writeFileAtomic';
+import { sha256Hex } from './sha256';
 
 /** The document stored at `docPath`; an empty document when the file does not exist yet. */
 export function readDocumentFile(docPath: string): CadDocument {
@@ -41,7 +41,7 @@ export function stampOf(docPath: string): FileStamp | null {
   const stat = statOf(docPath);
   if (stat === null) return null;
   try {
-    return { ...stat, sha256: stat.size <= HASH_LIMIT_BYTES ? createHash('sha256').update(fs.readFileSync(docPath)).digest('hex') : null };
+    return { ...stat, sha256: stat.size <= HASH_LIMIT_BYTES ? sha256Hex(fs.readFileSync(docPath)) : null };
   } catch {
     return null;
   }
@@ -90,7 +90,5 @@ export function writeDocumentFile(docPath: string, doc: CadDocument, expected?: 
   // The hash is of the bytes just written (never read back: a large document is hashed once, not re-read).
   const stat = statOf(docPath);
   const size = Buffer.byteLength(text, 'utf8');
-  return stat === null
-    ? null
-    : { mtimeMs: stat.mtimeMs, size, sha256: size <= HASH_LIMIT_BYTES ? createHash('sha256').update(text, 'utf8').digest('hex') : null };
+  return stat === null ? null : { mtimeMs: stat.mtimeMs, size, sha256: size <= HASH_LIMIT_BYTES ? sha256Hex(text) : null };
 }

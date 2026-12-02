@@ -181,7 +181,9 @@ describe('tees and crosses', () => {
     const [hostRun, branch] = getElectrical(doc).runOrder.map((id) => getElectrical(doc).runs[id]!);
     expect(branch?.start).toEqual([4000, 0, 4000]);
     expect(hostRun?.id).toBe(hostId(doc));
-    const withCable = apply(doc, 'add_cable', { ...cableParams('T-1', 20, 8), from: [4000, 5000, 500], to: [10000, 0, 500] });
+    const withCable = apply(doc, 'import_cable_list', {
+      rows: [{ ...cableParams('T-1', 20, 8), from: [4000, 5000, 500], to: [10000, 0, 500] }],
+    });
     const route = data<{ cables: Array<{ routedLengthMm: number; edgeIds: string[] }> }>(withCable, 'route_cables', { all: true })
       .cables[0]!;
     expect(route.routedLengthMm).toBeCloseTo(3500 + 5000 + 6000 + 3500, 6);
@@ -307,8 +309,8 @@ describe('tees and crosses', () => {
             { direction: '+X', length: 5000, widthMm: 150 },
           ],
         }),
-        'add_cable',
-        cableParams('P-1'),
+        'import_cable_list',
+        { rows: [cableParams('P-1')] },
       ),
     );
     const loaded = deserializeDocument(serializeDocument(full));
@@ -341,7 +343,7 @@ describe('ELC_OPEN_END', () => {
     const joined = tee(host(scene(), { from: { point: [0, 0, 4000] } }));
     expect(open(joined).map((finding) => finding.ids[0])).toEqual([hostId(joined), getElectrical(joined).runOrder[1]]);
     const cabled = apply(
-      apply(away, 'add_cable', { ...cableParams('O-1'), from: [0, 8000, 500], to: [10000, 8000, 500] }),
+      apply(away, 'import_cable_list', { rows: [{ ...cableParams('O-1'), from: [0, 8000, 500], to: [10000, 8000, 500] }] }),
       'route_cables',
       { all: true },
     );

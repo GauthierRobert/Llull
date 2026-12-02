@@ -33,7 +33,7 @@ export function ConfirmDialog({ title, message, confirmLabel, onConfirm, onCance
         <button ref={cancelRef} type="button" className="btn btn--ghost" onClick={onCancel}>
           Cancel
         </button>
-        <button type="button" className="btn btn--primary" onClick={onConfirm}>
+        <button type="button" className="btn btn--destructive" onClick={onConfirm}>
           {confirmLabel}
         </button>
       </div>

@@ -1,11 +1,13 @@
 // HTML overlay palette of the 2D modify tools, with a numeric input for distance / radius; state via callbacks.
 
 import React, { useRef, useEffect } from 'react';
-import { type IconName, Icon } from '@ui/components/Icon';
+import { Icon } from '@ui/components/Icon';
 import { NumberField } from '@ui/components/NumberField';
 import type { ModifyToolKind } from '@ui/store';
 import { enterEscapeKeys } from '../enterEscapeKeys';
 import type { ModifyToolPhase } from './useModifyTool';
+import { MODIFY_TOOL_SPECS } from './modifyToolSpecs';
+import { MODIFY_TOOL_KEYS } from '@ui/hooks/shortcuts';
 
 interface ModifyToolsProps {
   activeTool: ModifyToolKind;
@@ -15,22 +17,6 @@ interface ModifyToolsProps {
   onSetValue: (v: number) => void;
   onCommitValue: () => void;
 }
-
-interface ToolButton {
-  tool: ModifyToolKind;
-  label: string;
-  hint: string;
-  icon: IconName;
-}
-
-const TOOL_BUTTONS: ToolButton[] = [
-  { tool: 'offset', label: 'Offset', hint: 'O', icon: 'modifyOffset' },
-  { tool: 'fillet', label: 'Fillet', hint: 'F', icon: 'modifyFillet' },
-  { tool: 'chamfer', label: 'Chamfer', hint: 'K', icon: 'modifyChamfer' },
-  { tool: 'trim', label: 'Trim', hint: 'T', icon: 'modifyTrim' },
-  { tool: 'extend', label: 'Extend', hint: 'X', icon: 'modifyExtend' },
-  { tool: 'explode', label: 'Explode', hint: 'E', icon: 'modifyExplode' },
-];
 
 function phaseHint(tool: ModifyToolKind, phase: ModifyToolPhase): string | null {
   if (phase === 'idle' || tool === 'none') return null;
@@ -91,14 +77,14 @@ export function ModifyTools({
   return (
     <>
       <div className="vp-tool-palette vp-tool-palette--modify" role="toolbar" aria-label="2D modify tools">
-        {TOOL_BUTTONS.map(({ tool, label, hint: kbHint, icon }) => (
+        {MODIFY_TOOL_SPECS.map(({ tool, label, hint: description, icon }) => (
           <button
             key={tool}
             type="button"
             className={`draw-tool-btn${activeTool === tool ? ' draw-tool-btn--active' : ''}`}
             onClick={() => onToggleTool(tool)}
             aria-pressed={activeTool === tool}
-            title={`${label} (${kbHint})`}
+            title={`${label} (${MODIFY_TOOL_KEYS[tool] ?? ''}): ${description}`}
             aria-label={label}
           >
             <Icon name={icon} size={16} />

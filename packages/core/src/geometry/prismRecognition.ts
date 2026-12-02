@@ -6,7 +6,7 @@
 
 import type { Vec2, Vec3 } from '../model/types';
 import { applyMat3, eulerFromMat, matFromAxis, matFromEulerXYZ, type Mat3 } from '../lib/axisRotation';
-import { polygonArea, signedArea } from '../lib/polygon';
+import { polygonArea, signedArea, pointInPolygon } from '../lib/polygon';
 import { quantizedKey } from '../lib/quantize';
 import { cross3, sub3 } from '../lib/vec3';
 import { signedMeshVolume } from './meshVolume';
@@ -115,15 +115,6 @@ function withoutCollinear(points: readonly Vec2[], tolerance: number): Vec2[] {
   return result;
 }
 
-function inside(point: Vec2, polygon: readonly Vec2[]): boolean {
-  let hit = false;
-  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
-    const [a, b] = [polygon[i], polygon[j]] as [Vec2, Vec2];
-    if (a[1] > point[1] !== b[1] > point[1] && point[0] < ((b[0] - a[0]) * (point[1] - a[1])) / (b[1] - a[1]) + a[0]) hit = !hit;
-  }
-  return hit;
-}
-
 /** The section of `tris` along `axis`, or the reason that axis fails. */
 function sectionAlong(tris: readonly Triangle[], axis: Vec3, size: number): PrismResult {
   const matrix = matFromEulerXYZ(eulerFromMat(matFromAxis(axis)));
@@ -169,8 +160,8 @@ function sectionAlong(tris: readonly Triangle[], axis: Vec3, size: number): Pris
   const holes = ranked.slice(1);
   for (const hole of holes) {
     const probe = hole[0] as Vec2;
-    if (!inside(probe, outerRaw)) return { reason: 'the section has several separate regions (more than one body)' };
-    if (holes.some((other) => other !== hole && inside(probe, other))) return { reason: 'the section has islands inside holes' };
+    if (!pointInPolygon(probe, outerRaw)) return { reason: 'the section has several separate regions (more than one body)' };
+    if (holes.some((other) => other !== hole && pointInPolygon(probe, other))) return { reason: 'the section has islands inside holes' };
   }
   const outer = signedArea(outerRaw) < 0 ? [...outerRaw].reverse() : outerRaw;
   const expected = (polygonArea(outer) - holes.reduce((sum, hole) => sum + polygonArea(hole), 0)) * depth;

@@ -3,6 +3,7 @@
 
 import type { SectionBox, SectionPlane } from '@core/model/review';
 import type { Vec3 } from '@core/model/vectors';
+import { dot3 } from '@lib/vec3';
 
 /** A three.js clipping plane: a point is kept while `normal . p + constant >= 0` (render space). */
 export interface ClipPlaneSpec {
@@ -15,8 +16,6 @@ export type FaceSign = -1 | 1;
 
 /** Smallest side a drag may leave (document units). */
 const MIN_SECTION_SIZE = 1e-3;
-
-const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
 /** Turn about +Z (the box rotates about its centre). */
 function rotateZ(v: Vec3, angle: number): Vec3 {
@@ -43,7 +42,7 @@ export function sectionHalfSpaces(box: SectionBox): readonly SectionPlane[] {
     const half = (form.max[axis] - form.min[axis]) / 2;
     for (const sign of [-1, 1] as const) {
       const normal = rotateZ(unitAxis(axis, sign), form.rotation);
-      faces.push({ normal, offset: dot(normal, centre) + half });
+      faces.push({ normal, offset: dot3(normal, centre) + half });
     }
   }
   return faces;
@@ -53,7 +52,7 @@ export function sectionHalfSpaces(box: SectionBox): readonly SectionPlane[] {
 export function sectionClipPlanes(box: SectionBox, renderOrigin: Vec3): ClipPlaneSpec[] {
   return sectionHalfSpaces(box).map(({ normal, offset }) => ({
     normal: [-normal[0], -normal[1], -normal[2]],
-    constant: offset - dot(normal, renderOrigin),
+    constant: offset - dot3(normal, renderOrigin),
   }));
 }
 

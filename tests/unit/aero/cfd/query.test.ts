@@ -1,17 +1,15 @@
 /**
  * 12 CFD M3a result queries, pure side (@aero): params (CFD_PARAM_INVALID), rakes, the trust / staleness ladder of `flowQueryInput`
  * (CFD_CASE_NOT_FOUND, CFD_NO_RESULT, CFD_RESULT_MISSING, CFD_RESULT_HASH_MISMATCH, CFD_RESULT_STALE), the job (frame, field hash, named
- * defaults), the answer parsers / file cross-checks, the field header, the reports, and the protocol schemas pinned to the plugin's.
+ * defaults), the answer parsers / file cross-checks, the field header, and the reports.
  */
 import { describe, expect, it } from 'vitest';
 import { defaultContext } from '@core/commands/context';
 import { execute } from '@core/commands/registry';
-import { toParamsSchema } from '@core/commands/schema';
 import type { CfdResultArtifact } from '@core/model/cfdResult';
 import { flowQueryInput, parseFlowQuery, type FlowQueryInput, type FlowQueryRequest } from '@aero/cfd/queryInput';
 import { FIELD_HEADER_BYTES, flowFieldHeader, flowQueryReport, parseFlowQueryAnswer } from '@aero/cfd/queryOutput';
-import { cfdProbeParams, cfdSliceParams, cfdStreamlinesParams, rakeSeeds } from '@aero/cfd/queryParams';
-import { buildNativeToolDefinitions } from '@protocol/nativeTools';
+import { rakeSeeds } from '@aero/cfd/queryParams';
 import { canonicalJson } from '@lib/canonicalJson';
 import { sha256Hex } from '@lib/sha256';
 import { FIELD_SHA, recordedSphere } from './resultFixtures';
@@ -353,15 +351,5 @@ describe('field header', () => {
     const cell = header(2, 2, 2, 0);
     new DataView(cell.buffer).setFloat64(20, Number.NaN, true);
     expect(check(cell)).toContain('cell size');
-  });
-});
-
-describe('protocol schemas', () => {
-  it('publishes exactly the plugin schemas of the three queries', () => {
-    const tools = new Map(buildNativeToolDefinitions().map((tool) => [tool.name, tool]));
-    expect(tools.get('cfd_probe')?.inputSchema).toEqual(toParamsSchema(cfdProbeParams));
-    expect(tools.get('cfd_slice')?.inputSchema).toEqual(toParamsSchema(cfdSliceParams));
-    expect(tools.get('cfd_streamlines')?.inputSchema).toEqual(toParamsSchema(cfdStreamlinesParams));
-    expect(tools.get('cfd_stop')?.inputSchema.required).toEqual(['caseId']);
   });
 });

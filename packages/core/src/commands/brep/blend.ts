@@ -6,7 +6,6 @@
 import { type Entity, is3D } from '../../model/types';
 import type { CommandResult } from '../types';
 import { defineCommand, z } from '../schema';
-import { currentContext } from '../context';
 import { kernelUnavailable } from '../kernelRefusal';
 import { noop, failer } from '../noop';
 import { blendRejection } from './blendCodes';
@@ -62,7 +61,7 @@ export const blendUnion = defineCommand({
       if (entity.kind === 'instance') return fail(`entity '${id}' is a component instance; run explode_instance first`);
       operands.push(entity);
     }
-    const kernel = (ctx ?? currentContext()).kernel;
+    const kernel = ctx.kernel;
     if (!kernel) return noop(doc, kernelUnavailable('blend_union'));
     if (!kernel.supports('blend')) return fail(`this kernel cannot fillet joints; use ${OCC_KERNEL_HINT}, or boolean op union`);
     const given = joints ?? [];

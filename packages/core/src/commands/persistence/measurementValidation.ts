@@ -3,20 +3,19 @@
 import { isRecord } from '../../lib/isRecord';
 import { isReservedKey } from '../../lib/reservedKey';
 import { MAX_LABEL_LENGTH, MAX_MEASUREMENTS, MEASUREMENT_ARITY, MEASUREMENT_KINDS, type MeasurementKind } from '../../model/measurements';
+import { isVec3 } from '../../lib/vec3';
 
 const ENTRY_KEYS: readonly string[] = ['id', 'kind', 'refs', 'label'];
 const ID = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/;
 
 const isKind = (value: unknown): value is MeasurementKind => MEASUREMENT_KINDS.some((kind) => kind === value);
-const isFiniteVec3 = (value: unknown): boolean =>
-  Array.isArray(value) && value.length === 3 && value.every((n) => typeof n === 'number' && Number.isFinite(n));
 
 function refProblem(at: string, ref: unknown): string | null {
   if (!isRecord(ref)) return `${at} must be an object`;
   const keys = Object.keys(ref);
   if (keys.length === 1 && keys[0] === 'entityId')
     return typeof ref['entityId'] === 'string' && ref['entityId'] !== '' ? null : `${at}.entityId must be a non-empty string`;
-  if (keys.length === 1 && keys[0] === 'point') return isFiniteVec3(ref['point']) ? null : `${at}.point must be 3 finite numbers`;
+  if (keys.length === 1 && keys[0] === 'point') return isVec3(ref['point']) ? null : `${at}.point must be 3 finite numbers`;
   return `${at} must be exactly {entityId} or {point}`;
 }
 

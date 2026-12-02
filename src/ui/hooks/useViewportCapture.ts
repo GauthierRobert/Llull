@@ -11,15 +11,12 @@ import { useEffect } from 'react';
 import type { ViewportCaptureRequest } from '@core/model/viewportCapture';
 import { uint8ArrayToBase64 } from '@lib/base64';
 import { isRecord } from '@lib/isRecord';
-import { pow } from '@lib/pow';
 import { documentHash } from '@protocol/liveSync';
 import { SERVER_BASE, hasApiToken, serverAuthHeaders, ticketStreamUrl } from '@ui/serverConfig';
 import { useStore } from '@ui/store';
 import { createCaptureQueue } from '@ui/viewport/3d/capture/captureQueue';
 import { captureFrame } from '@ui/viewport/3d/capture/captureRegistry';
-
-const RETRY_BASE_MS = 1000;
-const RETRY_MAX_MS = 30000;
+import { createReconnectBackoff } from './reconnectBackoff';
 const STALE_AFTER_MS = 5000;
 
 interface CaptureEvent {
@@ -101,29 +98,16 @@ async function answer(event: CaptureEvent, signal: AbortSignal): Promise<void> {
 export function useViewportCapture(): void {
   useEffect(() => {
     let source: EventSource | null = null;
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    let attempt = 0;
     let disposed = false;
+    const backoff = createReconnectBackoff(() => connect());
     const queue = createCaptureQueue();
     const inflight = new Map<string, AbortController>();
-
-    const retry = (): void => {
-      if (disposed || timer !== null) return;
-      const delay = Math.min(RETRY_BASE_MS * pow(2, attempt), RETRY_MAX_MS);
-      attempt += 1;
-      timer = setTimeout(() => {
-        timer = null;
-        connect();
-      }, delay);
-    };
 
     const open = (url: string): void => {
       if (disposed) return;
       const es = new EventSource(url);
       source = es;
-      es.onopen = () => {
-        attempt = 0;
-      };
+      es.onopen = () => backoff.reset();
       es.addEventListener('capture', (e: Event) => {
         const event = parseEvent((e as MessageEvent<string>).data);
         if (event === null) return;
@@ -144,20 +128,20 @@ export function useViewportCapture(): void {
       });
       es.onerror = () => {
         es.close();
-        retry();
+        backoff.schedule();
       };
     };
 
     const connect = (): void => {
       // a ticket is single-use: every (re)connect mints a fresh one; without a token the backend answers 401 unless it was launched insecure
       if (!hasApiToken()) return open(`${SERVER_BASE}/viewport/stream`);
-      ticketStreamUrl('/viewport/stream').then(open, () => retry());
+      ticketStreamUrl('/viewport/stream').then(open, () => backoff.schedule());
     };
 
     connect();
     return () => {
       disposed = true;
-      if (timer !== null) clearTimeout(timer);
+      backoff.dispose();
       for (const cancel of inflight.values()) cancel.abort();
       source?.close();
     };

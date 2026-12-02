@@ -18,7 +18,7 @@ process.env['LLULL_IMAGE_CACHE'] = CACHE;
 import { app } from '../src/index';
 import { EXIT_COMMAND_ERROR, EXIT_OK, runCli, type CliIo } from '../src/cli/main';
 import { withFileContent } from '../src/cli/exchange';
-import { serverContext } from '../src/fea/context';
+import { serverContext } from '../src/serverContext';
 import { createImageAssetStore, defaultImageAssetStore, imageCacheDir, isImageAssetKey } from '../src/imageAssets/store';
 
 const sha = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex');

@@ -6,7 +6,7 @@ import { compileProfile, isProfileRefusal } from '@core/geometry/motionProfile';
 import type { MotorDrive } from '@core/model/drives';
 import type { DynamicsModel } from '@core/model/dynamics';
 import { transmissionRatio, type Transmission } from '@core/model/transmissions';
-import { simulateMotion } from './simulate';
+import { execute } from '@core/commands/registry';
 import { runDataOf, type RunData } from '../sim/runData';
 import { maxOf } from '@lib/arrayExtrema';
 
@@ -50,8 +50,9 @@ export function runSizing(
   options: SizingRunOptions,
   ctx: ExecutionContext | undefined,
 ): { readonly result: CommandResult; readonly data: RunData | null } {
-  const result = simulateMotion.run(
+  const result = execute(
     doc,
+    'simulate_motion',
     {
       duration: options.duration,
       sampleRate: options.sampleRate ?? SIZING_SAMPLE_RATE,

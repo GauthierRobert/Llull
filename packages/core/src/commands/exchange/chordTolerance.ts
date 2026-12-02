@@ -1,6 +1,5 @@
 /** The `chordTolerance` parameter of the fabrication exports (STL, 3MF, OBJ) and the kernel tessellation it selects. */
 
-import { currentContext } from '../context';
 import { chordOptions, MIN_CHORD_TOLERANCE, PREVIOUS_DISPLAY_TOLERANCE } from '../../geometry/exactMesh';
 import type { ExactTessellation, TessellationReport } from '../../geometry/entityTriangles';
 import type { ExecutionContext } from '../types';
@@ -27,9 +26,9 @@ export interface ExportTessellation extends ExactTessellation {
 }
 
 /** The kernel and deflections a fabrication export re-tessellates with (`chordTolerance` default = `PREVIOUS_DISPLAY_TOLERANCE`). */
-export function exportTessellation(ctx: ExecutionContext | undefined, chordTolerance: number | undefined): ExportTessellation {
+export function exportTessellation(ctx: ExecutionContext, chordTolerance: number | undefined): ExportTessellation {
   const tolerance = chordTolerance ?? PREVIOUS_DISPLAY_TOLERANCE.linearDeflection;
-  return { kernel: (ctx ?? currentContext()).kernel, options: chordOptions(tolerance), chordTolerance: tolerance };
+  return { kernel: ctx.kernel, options: chordOptions(tolerance), chordTolerance: tolerance };
 }
 
 /** The summary report of a collected selection. */

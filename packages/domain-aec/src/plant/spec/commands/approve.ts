@@ -6,7 +6,6 @@ import type { CommandResult, ExecutionContext } from '@core/commands/types';
 import type { CadDocument } from '@core/model/types';
 import { humanGate } from '@core/model/humanGate';
 import { withDocumentUid } from '@core/model/documentUid';
-import { isRecord } from '@lib/isRecord';
 import { stepStamp } from '@lib/replaySurvivors';
 import { sha256Hex } from '@lib/sha256';
 import { elementsOf, getBuilding } from '../../../building/model';
@@ -16,11 +15,9 @@ import { checkSpec } from '../checks/run';
 import { canonicalSpecText } from '../file';
 import { findSpec, getSpecModel, specRevisions, withSpecModel } from '../store';
 import type { PipeSpec, SpecApproval } from '../types';
+import { isRecordedConfirmation } from '@lib/withoutConfirmations';
 
 /** The recorded form of a confirmation (`withoutConfirmations`): exactly { verified: true }. */
-const isRecorded = (confirmation: unknown): boolean =>
-  isRecord(confirmation) && Object.keys(confirmation).length === 1 && confirmation['verified'] === true;
-
 /**
  * True for a REPLAYED recorded step whose spec revision has no ledger entry at all: the replay seed dropped it (its step was suppressed or deleted) or
  * the spec is gone, so nothing is re-applied (SIG-REPLAY). An entry for other content is still the gate's refusal.
@@ -32,7 +29,7 @@ function replayedWithoutApproval(
   specId: string,
   spec: PipeSpec | undefined,
 ): boolean {
-  if (ctx?.replaying !== true || !isRecorded(confirmation)) return false;
+  if (ctx?.replaying !== true || !isRecordedConfirmation(confirmation)) return false;
   return (
     spec === undefined || !(getSpecModel(doc).approvals ?? []).some((entry) => entry.specId === specId && entry.revision === spec.revision)
   );
@@ -113,7 +110,7 @@ export const approvePipeSpec = defineCommand({
       );
     const contentSha256 = sha256Hex(canonicalSpecText(spec));
     const recorded =
-      ctx?.replaying === true && isRecorded(confirmation)
+      ctx?.replaying === true && isRecordedConfirmation(confirmation)
         ? getSpecModel(doc).approvals?.find(
             (entry) => entry.specId === specId && entry.revision === spec.revision && entry.contentSha256 === contentSha256,
           )

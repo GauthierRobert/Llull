@@ -151,7 +151,7 @@ describe('export_ifc: containment and cables', () => {
       systems: { ...doc.systems, electrical: { ...electrical, runs: { [runId]: { ...electrical.runs[runId]!, specId: 'GONE' } } } },
     };
     expect(exported(broken).electrical.brokenRuns).toEqual([runId]);
-    const unrouted = apply(trayDoc(), 'add_cable', cableParams('Z-1'));
+    const unrouted = apply(trayDoc(), 'import_cable_list', { rows: [cableParams('Z-1')] });
     expect(exported(unrouted).electrical.cableCount).toBe(0);
     expect(exported(apply(routedDoc(), 'set_units', { units: 'm' })).electrical.segmentCount).toBe(0);
   });

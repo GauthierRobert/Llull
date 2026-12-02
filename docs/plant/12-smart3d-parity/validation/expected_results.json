@@ -3,7 +3,7 @@
   "gap": "S3P",
   "baselineDate": "2026-11-30",
   "generatedBy": "hand-written index; closed-form values copied from data/expected_closed_forms.json (derive_expected.py), recomputed by tests/unit/plant/parity/smart3dParity.test.ts. No value was produced by running Smart 3D.",
-  "status": "VC-S3P-40 and VC-S3P-44 are built and run in npm run check; every other case is unbuilt (TECHNICAL_SPEC 4)",
+  "status": "VC-S3P-40 and VC-S3P-44 run in npm run check from the start; S3P-M4..M6 (2026-12-02) built VC-S3P-01..05, 10..14, 20 and 22 (status built, test named per case); the cases of M1..M3 run in their suites (TECHNICAL_SPEC 13) and keep their specification status here; the rest are unbuilt",
   "cases": [
     {
       "id": "VC-S3P-01",
@@ -35,8 +35,8 @@
       "grade": "A",
       "gating": true,
       "closedForm": "hvac/VC-S3P-01",
-      "test": "tests/unit/plant/hvac/sizing.test.ts",
-      "status": "unbuilt"
+      "test": "tests/unit/systems/hvac/flow.test.ts",
+      "status": "built"
     },
     {
       "id": "VC-S3P-02",
@@ -73,8 +73,8 @@
       "grade": "closed form",
       "gating": true,
       "closedForm": "hvac/VC-S3P-02",
-      "test": "tests/unit/plant/hvac/sizing.test.ts",
-      "status": "unbuilt"
+      "test": "tests/unit/systems/hvac/flow.test.ts",
+      "status": "built"
     },
     {
       "id": "VC-S3P-03",
@@ -116,8 +116,8 @@
       "gating": true,
       "closedForm": "hvac/VC-S3P-03",
       "plan": "plans/sc-s3p-01-hvac-supply.json",
-      "test": "tests/unit/plant/hvac/sizeDucts.test.ts",
-      "status": "unbuilt"
+      "test": "tests/unit/systems/hvac/sizingPressure.test.ts",
+      "status": "built"
     },
     {
       "id": "VC-S3P-04",
@@ -143,8 +143,8 @@
       "gating": true,
       "closedForm": "hvac/VC-S3P-04",
       "plan": "plans/sc-s3p-01-hvac-supply.json",
-      "test": "tests/unit/plant/hvac/pressureDrop.test.ts",
-      "status": "unbuilt"
+      "test": "tests/unit/systems/hvac/sizingPressure.test.ts",
+      "status": "built"
     },
     {
       "id": "VC-S3P-05",
@@ -177,8 +177,8 @@
       "gating": true,
       "closedForm": "hvac/VC-S3P-05",
       "plan": "plans/sc-s3p-01-hvac-supply.json",
-      "test": "tests/unit/plant/hvac/routeDuct.test.ts",
-      "status": "unbuilt"
+      "test": "tests/unit/systems/hvac/checkTakeoffIfc.test.ts",
+      "status": "built"
     },
     {
       "id": "VC-S3P-06",
@@ -329,8 +329,8 @@
       "gating": true,
       "closedForm": "supports/VC-S3P-10",
       "plan": "plans/sc-s3p-03-support-assemblies.json",
-      "test": "tests/unit/plant/supports/loads.test.ts",
-      "status": "unbuilt"
+      "test": "tests/unit/systems/supports/supports.test.ts",
+      "status": "built"
     },
     {
       "id": "VC-S3P-11",
@@ -352,8 +352,8 @@
       "gating": true,
       "closedForm": "supports/VC-S3P-11",
       "plan": "plans/sc-s3p-03-support-assemblies.json",
-      "test": "tests/unit/plant/supports/placeAssembly.test.ts",
-      "status": "unbuilt"
+      "test": "tests/unit/systems/supports/supports.test.ts",
+      "status": "built"
     },
     {
       "id": "VC-S3P-12",
@@ -375,8 +375,8 @@
       "grade": "closed form",
       "gating": true,
       "closedForm": "supports/VC-S3P-12",
-      "test": "tests/unit/plant/supports/loads.test.ts",
-      "status": "unbuilt"
+      "test": "tests/unit/systems/supports/supports.test.ts",
+      "status": "built"
     },
     {
       "id": "VC-S3P-13",
@@ -399,8 +399,8 @@
       "closedForm": "supports/VC-S3P-13",
       "plan": "plans/sc-s3p-03-support-assemblies.json",
       "errorCode": "HSP_OVERLOADED",
-      "test": "tests/unit/plant/supports/capacity.test.ts",
-      "status": "unbuilt"
+      "test": "tests/unit/systems/supports/supports.test.ts",
+      "status": "built"
     },
     {
       "id": "VC-S3P-14",
@@ -421,8 +421,8 @@
       "grade": "closed form",
       "gating": true,
       "plan": "plans/sc-s3p-03-support-assemblies.json",
-      "test": "tests/unit/plant/supports/deliverables.test.ts",
-      "status": "unbuilt"
+      "test": "tests/unit/plant/parity/scS3p03Supports.test.ts",
+      "status": "built"
     },
     {
       "id": "VC-S3P-15",
@@ -622,8 +622,8 @@
       "grade": "closed form",
       "gating": true,
       "plan": "plans/sc-s3p-06-spaces.json",
-      "test": "tests/unit/plant/spaces/spaces.test.ts",
-      "status": "unbuilt"
+      "test": "tests/unit/plant/parity/scS3p06Spaces.test.ts",
+      "status": "built"
     },
     {
       "id": "VC-S3P-21",
@@ -716,8 +716,8 @@
       "grade": "closed form",
       "gating": true,
       "closedForm": "geometry/VC-S3P-22",
-      "test": "tests/unit/plant/model/coordinates.test.ts",
-      "status": "unbuilt"
+      "test": "tests/unit/systems/coordinates/coordinates.test.ts",
+      "status": "built"
     },
     {
       "id": "VC-S3P-23",

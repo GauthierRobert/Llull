@@ -64,6 +64,7 @@ export const addStorageTank = defineCommand({
         notes: created.notes,
       },
       params.angleConvention ?? 'north_cw',
+      created.placed,
     );
   },
 });

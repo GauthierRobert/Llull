@@ -9,7 +9,7 @@ import { rotatedEntityBounds } from '@core/geometry/rotatedBounds';
 import { useStore, useViewportStore } from '@ui/store';
 import { dispatchTyped } from '@ui/store/typedDispatch';
 import type { CommandName, CommandParams } from '@protocol/typedCommands';
-import { isEntityOnLockedLayer } from '@ui/viewport/entityVisibility';
+import { isEntityOnLockedLayer, isEntityVisible } from '@ui/viewport/entityVisibility';
 
 /**
  * Selected ids whose layer is not locked (a locked layer can still hold a stale selection). Instance-array member refs
@@ -127,9 +127,17 @@ export function isolateSelection(): void {
   useViewportStore.getState().isolateEntities(selection, order);
 }
 
-/** Ctrl A: selects every entity that is not hidden in the viewport. */
+/** Ctrl A: selects every entity the user can see and pick (document layer visible + unlocked, not hidden in the viewport). */
 export function selectAllVisible(): void {
   const { document, select } = useStore.getState();
-  const hidden = useViewportStore.getState().hiddenEntityIds;
-  select(document.order.filter((id) => !hidden.has(id)));
+  const { hiddenEntityIds, hiddenLayerIds } = useViewportStore.getState();
+  const { entities, layers } = document;
+  select(
+    document.order.filter((id) => {
+      const entity = entities[id];
+      return (
+        entity !== undefined && isEntityVisible(entity, layers, hiddenLayerIds, hiddenEntityIds) && !isEntityOnLockedLayer(entity, layers)
+      );
+    }),
+  );
 }

@@ -600,8 +600,9 @@ overlay, the Flow panel, nested grid boxes, `gridStudy`, AA-pattern storage, `he
   340 MB); the bundle hash covers the field hash, so a query reads the field of exactly the recorded result. M2 bundles without a field
   are not read (no backward compatibility).
 - **Queries are host transports, not registry commands** (as §4 lists them): they run a native job, which a pure command cannot. Their
-  params are zod schemas of the plugin (`packages/domain-aero/src/cfd/queryParams.ts`); the protocol, which may not import a plugin,
-  publishes the same JSON Schema in `packages/protocol/src/cfdTools.ts`, pinned equal by `tests/unit/aero/cfd/query.test.ts`.
+  params are zod schemas of the plugin (`packages/domain-aero/src/cfd/queryParams.ts`); the protocol may not import a plugin, so the
+  host declares the tools from those same objects (`server/src/cfd/cfdToolDefinitions.ts`, `defineHostTool`) and injects them into the
+  catalog (`buildHostToolDefinitions(cfdToolDefinitions())`): one schema, no copy.
   `flowQueryInput` (pure, @aero) refuses unless the recorded result is **trusted** (recorded with its bundle; the bundle in this machine's
   store, hashing to the recorded hash; the recorded summary equal to the one recomputed from it: `CFD_RESULT_MISSING` /
   `CFD_RESULT_HASH_MISMATCH`) and **current** (`CFD_RESULT_STALE` when the case or the flow surface changed). Unlike `cfd_report`, which

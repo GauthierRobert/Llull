@@ -2,7 +2,6 @@
 
 import type { Vec3 } from '../../model/types';
 import type { CommandResult } from '../types';
-import { currentContext } from '../context';
 import { exportAssetRefusal } from '../mesh/meshCommon';
 import { exportRefusal, report } from '../noop';
 import { confirmExportControlled, defineCommand, z } from '../schema';
@@ -135,7 +134,7 @@ export const exportObj = defineCommand({
     // One comment line only: a newline in the label would inject arbitrary OBJ records.
     const unitLabel = (units ?? doc.units).replace(/[\r\n\u2028\u2029]+/g, ' ').trim() || doc.units;
     const used = exportTessellation(ctx, params.chordTolerance);
-    const { meshAssets } = ctx ?? currentContext();
+    const { meshAssets } = ctx;
     const expansion = expandInstanceArrays(doc, chosen.ids, 'export_obj', meshAssets);
     if (!isExpansion(expansion)) return expansion;
     const collected = collectExportParts(expansion.doc, expansion.entityIds, meshAssets, used);
@@ -145,7 +144,7 @@ export const exportObj = defineCommand({
     if (unreadable !== null) return unreadable;
     const tris = collected.parts.flatMap((part) => part.tris);
     const triangleCount = tris.length;
-    const materials = buildObjMaterials(expansion.doc, collected.parts, mtlName, (ctx ?? currentContext()).imageAssets);
+    const materials = buildObjMaterials(expansion.doc, collected.parts, mtlName, ctx.imageAssets);
     const text = buildObjText(collected.parts, `# llull OBJ export — units: ${unitLabel}`, mtlName, upAxis, materials);
     const { mtl, textureFiles } = materials;
     const summary =

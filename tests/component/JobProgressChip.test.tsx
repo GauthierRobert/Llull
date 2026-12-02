@@ -166,7 +166,7 @@ describe('a cancelled dispatch', () => {
       await Promise.resolve();
       await Promise.resolve();
     });
-    expect(results).toEqual([{ summary: "Command 'add_box' finished before the cancel.", changed: true }]);
+    expect(results).toEqual([{ summary: "Command 'add_box' finished before the cancel.", changed: true, outcome: 'ok' }]);
     expect(useStore.getState().lastSummary).toBe("Command 'add_box' finished before the cancel.");
   });
 

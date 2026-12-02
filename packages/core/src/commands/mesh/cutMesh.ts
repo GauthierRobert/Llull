@@ -11,7 +11,6 @@ import { keepSourceParam } from './levelSetCommands';
 import {
   addMeshEntity,
   commitMesh,
-  contextOf,
   engineOutcome,
   isCommandResult,
   isLoadFailure,
@@ -59,7 +58,7 @@ export const cutMesh = defineCommand({
   run: (doc, { id, plane, keep, cap, keepSource }, ctx): CommandResult => {
     const reject = (code: string, message: string, path?: string): CommandResult =>
       meshRejection(doc, 'cut_mesh', code, message, [id], path === undefined ? [] : [path]);
-    const assets = contextOf(ctx).meshAssets;
+    const assets = ctx.meshAssets;
     const loaded = loadSolidMesh(doc, id, undefined, assets);
     if (isLoadFailure(loaded)) return meshRejection(doc, 'cut_mesh', loaded.code, loaded.message, loaded.ids);
     if (!(Math.hypot(plane.normal[0], plane.normal[1], plane.normal[2]) > 0))
@@ -71,7 +70,7 @@ export const cutMesh = defineCommand({
     const capped = cap ?? closed;
     const input: MeshData = closed ? outwardMesh(loaded.mesh) : loaded.mesh;
     const sides: Array<1 | -1> = (keep ?? 'positive') === 'positive' ? [1] : keep === 'negative' ? [-1] : [1, -1];
-    const engine = resolveMeshEngine(contextOf(ctx).meshProcessing);
+    const engine = resolveMeshEngine(ctx.meshProcessing);
     const results: Array<{ side: 1 | -1; mesh: MeshData; report: Readonly<Record<string, unknown>>; provenance: MeshProvenance }> = [];
     for (const side of sides) {
       const outcome = engineOutcome(

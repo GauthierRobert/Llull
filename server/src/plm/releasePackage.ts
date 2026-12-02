@@ -13,7 +13,7 @@ import type { ObjectStorePort } from '@core/commands/types';
 import { type CadDocument, createEmptyDocument } from '@core/model/types';
 import type { SignatureRecord } from '@plm/index';
 import { jcsJson } from '@lib/jcs';
-import { serverContext } from '../fea/context';
+import { serverContext } from '../serverContext';
 import { isRecord } from '@lib/isRecord';
 
 interface PackageMember {

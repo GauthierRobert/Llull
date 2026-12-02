@@ -37,14 +37,17 @@ const CHECKS = [
 
 type CheckCommand = (typeof CHECKS)[number]['command'];
 
-/** Multi-storey / rack check: its loads come from the model (slabs, equipment, pipes), not the form. */
-/** The load form is shared by every check; each command receives only the keys it declares (the registry rejects unknown params). */
+/**
+ * The load form is shared by every check; each command receives only the keys it declares (the registry rejects unknown params).
+ * `deadLoad` (frames, bracing, foundations) is the whole roof including purlins; `roofDeadLoad` (purlins) is the build-up they carry,
+ * their own self-weight added by the command: two quantities, two fields.
+ */
 function declaredLoads(command: string, loads: Record<string, number>): Record<string, number> {
   const declared = getCommand(command)?.paramsSchema.properties ?? {};
-  const named = command === 'check_purlins' ? { ...loads, roofDeadLoad: loads['deadLoad'] ?? 0 } : loads;
-  return Object.fromEntries(Object.entries(named).filter(([key]) => key in declared));
+  return Object.fromEntries(Object.entries(loads).filter(([key]) => key in declared));
 }
 
+/** Multi-storey / rack check: its loads come from the model (slabs, equipment, pipes), not the form. */
 const loadsFromModel: ReadonlySet<CheckCommand> = new Set(['check_steel_members', 'check_pipe_supports']);
 
 function MemberRow({ row }: { row: ReportRow }): React.ReactElement {
@@ -106,6 +109,7 @@ export function StructuralSection(): React.ReactElement {
   const building = useStore((s) => s.document.building);
   const dispatch = useStore((s) => s.dispatch);
   const [deadLoad, setDeadLoad] = useState('0.5');
+  const [purlinBuildUp, setPurlinBuildUp] = useState('0.3');
   const [snowLoad, setSnowLoad] = useState('0.8');
   const [windPressure, setWindPressure] = useState('0');
   const [computed, setReport] = useState<Report | null>(null);
@@ -115,7 +119,12 @@ export function StructuralSection(): React.ReactElement {
     setMarks(report === null ? [] : toUtilisationMarks(report.all, building));
   }, [report, building, setMarks]);
   useEffect(() => () => setMarks([]), [setMarks]);
-  const loads = { deadLoad: Number(deadLoad), snowLoad: Number(snowLoad), windPressure: Number(windPressure) };
+  const loads = {
+    deadLoad: Number(deadLoad),
+    roofDeadLoad: Number(purlinBuildUp),
+    snowLoad: Number(snowLoad),
+    windPressure: Number(windPressure),
+  };
 
   const runCheck = (command: CheckCommand): void => {
     const result = runQuery(command, loadsFromModel.has(command) ? {} : declaredLoads(command, loads));
@@ -137,7 +146,20 @@ export function StructuralSection(): React.ReactElement {
       testId="building-structure"
     >
       <div className="building-inline-form">
-        <LabeledInput label="Roof dead load (kN/m²)" title="Roof dead load, kN/m²" type="number" value={deadLoad} onChange={setDeadLoad} />
+        <LabeledInput
+          label="Roof dead load (kN/m²)"
+          title="Whole roof dead load incl. purlins and services, kN/m² (frames, bracing, foundations)"
+          type="number"
+          value={deadLoad}
+          onChange={setDeadLoad}
+        />
+        <LabeledInput
+          label="Purlin build-up (kN/m²)"
+          title="Sheeting, insulation and services carried by the purlins, kN/m²; purlin self-weight is added (purlin check and design)"
+          type="number"
+          value={purlinBuildUp}
+          onChange={setPurlinBuildUp}
+        />
         <LabeledInput label="Snow load (kN/m²)" title="Snow load, kN/m²" type="number" value={snowLoad} onChange={setSnowLoad} />
         <LabeledInput
           label="Wind pressure qp (kN/m²)"
@@ -166,7 +188,7 @@ export function StructuralSection(): React.ReactElement {
         <button
           type="button"
           className="btn btn--ghost btn--sm"
-          onClick={() => dispatch('design_portal_frames', loads)}
+          onClick={() => dispatch('design_portal_frames', declaredLoads('design_portal_frames', loads))}
           data-testid="frame-design"
         >
           Design frames
@@ -174,9 +196,7 @@ export function StructuralSection(): React.ReactElement {
         <button
           type="button"
           className="btn btn--ghost btn--sm"
-          onClick={() =>
-            dispatch('design_purlins', { roofDeadLoad: loads.deadLoad, snowLoad: loads.snowLoad, windPressure: loads.windPressure })
-          }
+          onClick={() => dispatch('design_purlins', declaredLoads('design_purlins', loads))}
           data-testid="purlin-design"
         >
           Design purlins
@@ -184,7 +204,7 @@ export function StructuralSection(): React.ReactElement {
         <button
           type="button"
           className="btn btn--ghost btn--sm"
-          onClick={() => dispatch('design_footings', loads)}
+          onClick={() => dispatch('design_footings', declaredLoads('design_footings', loads))}
           data-testid="footing-design"
         >
           Design footings

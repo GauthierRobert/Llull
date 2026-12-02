@@ -13,7 +13,7 @@ import type { Vec3 } from '../../model/vectors';
 import { EditMesh, normalOf } from './editMesh';
 import { type SphereRegion, insideRegion } from './region';
 import { SurfaceIndex } from './surfaceIndex';
-import { hypot3 } from '../../lib/vec3';
+import { hypot3, distance3, dot3 } from '../../lib/vec3';
 import { minOf } from '../../lib/arrayExtrema';
 
 export interface RemeshParams {
@@ -59,8 +59,6 @@ const HIGH = 4 / 3;
 const LOW = 4 / 5;
 const KEY = 67_108_864;
 const edgeKey = (a: number, b: number): number => (a < b ? a * KEY + b : b * KEY + a);
-const dist = (a: Vec3, b: Vec3): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
-const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
 /** 4 sqrt(3) area / sum of squared edges: 1 for an equilateral triangle, 0 for a sliver. */
 function quality(a: Vec3, b: Vec3, c: Vec3): number {
@@ -80,7 +78,7 @@ function quality(a: Vec3, b: Vec3, c: Vec3): number {
 /** A replacement triangle is acceptable when it keeps the orientation and is not a sliver (or is no worse than what it replaces). */
 const QUALITY_FLOOR = 0.15;
 function acceptable(before: readonly [Vec3, Vec3, Vec3], after: readonly [Vec3, Vec3, Vec3]): boolean {
-  if (dot(normalOf(...before), normalOf(...after)) <= 0) return false;
+  if (dot3(normalOf(...before), normalOf(...after)) <= 0) return false;
   const q = quality(...after);
   return q >= QUALITY_FLOOR || q >= quality(...before);
 }
@@ -112,7 +110,7 @@ function sizingField(reference: MeshData, params: RemeshParams): number[] {
         (positions[a * 3 + 2] as number) - (positions[b * 3 + 2] as number),
       );
       if (length === 0) continue;
-      const angle = Math.acos(Math.max(-1, Math.min(1, dot(unit(a), unit(b)))));
+      const angle = Math.acos(Math.max(-1, Math.min(1, dot3(unit(a), unit(b)))));
       kappa[a] = Math.max(kappa[a] as number, angle / length);
       kappa[b] = Math.max(kappa[b] as number, angle / length);
     }
@@ -152,7 +150,7 @@ class Remesher {
         if (shared.length !== 2) continue;
         const [n1, n2] = [this.mesh.faceNormal(shared[0] as number), this.mesh.faceNormal(shared[1] as number)];
         const l = Math.hypot(n1[0], n1[1], n1[2]) * Math.hypot(n2[0], n2[1], n2[2]);
-        if (l > 0 && dot(n1, n2) / l < cosFeature) this.feature.add(edgeKey(a, b));
+        if (l > 0 && dot3(n1, n2) / l < cosFeature) this.feature.add(edgeKey(a, b));
       }
   }
 
@@ -197,7 +195,7 @@ class Remesher {
     const [p, pa, pb] = [this.mesh.p(v), this.mesh.p(a), this.mesh.p(b)];
     const u: Vec3 = [pa[0] - p[0], pa[1] - p[1], pa[2] - p[2]];
     const w: Vec3 = [pb[0] - p[0], pb[1] - p[1], pb[2] - p[2]];
-    const cosine = dot(u, w) / (Math.hypot(u[0], u[1], u[2]) * Math.hypot(w[0], w[1], w[2]) || 1);
+    const cosine = dot3(u, w) / (Math.hypot(u[0], u[1], u[2]) * Math.hypot(w[0], w[1], w[2]) || 1);
     return Math.PI - Math.acos(Math.max(-1, Math.min(1, cosine))) > this.params.featureAngleRad ? 'fixed' : 'slide';
   }
 
@@ -230,20 +228,20 @@ class Remesher {
       }
       if (this.mesh.facesOnEdge(a, b).length === 0) continue;
       if (!this.movable(a) || !this.movable(b)) continue;
-      const length = dist(this.mesh.p(a), this.mesh.p(b));
+      const length = distance3(this.mesh.p(a), this.mesh.p(b));
       if (length <= HIGH * this.edgeTarget(a, b)) continue;
       const wasFeature = this.feature.has(edgeKey(a, b));
       const [pa, pb] = [this.mesh.p(a), this.mesh.p(b)];
       let at: Vec3 = [(pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2, (pa[2] + pb[2]) / 2];
       if (this.params.project && !wasFeature && !this.mesh.isBoundaryEdge(a, b)) at = this.reference.closest(at).point;
-      const crowded = this.mesh.facesOnEdge(a, b).some((f) => dist(this.mesh.p(this.mesh.opposite(f, a, b)), at) < 0.1 * length);
+      const crowded = this.mesh.facesOnEdge(a, b).some((f) => distance3(this.mesh.p(this.mesh.opposite(f, a, b)), at) < 0.1 * length);
       if (crowded) {
         if (this.flipIfValid(a, b)) {
           this.flips++;
           continue;
         }
         at = [(pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2, (pa[2] + pb[2]) / 2];
-        if (this.mesh.facesOnEdge(a, b).some((f) => dist(this.mesh.p(this.mesh.opposite(f, a, b)), at) < 1e-3 * length)) continue;
+        if (this.mesh.facesOnEdge(a, b).some((f) => distance3(this.mesh.p(this.mesh.opposite(f, a, b)), at) < 1e-3 * length)) continue;
       }
       const m = this.mesh.split(a, b, at);
       if (wasFeature) {
@@ -267,7 +265,7 @@ class Remesher {
     if (common.length !== apexes.length || common.some((w, i) => w !== apexes[i])) return false;
     if (!mesh.isBoundaryEdge(r, k) && mesh.isBoundaryVertex(r) && mesh.isBoundaryVertex(k)) return false;
     if (shared.length === 2 && new Set([...ringR, ...ringK]).size - 2 <= 3) return false;
-    for (const w of ringR) if (w !== k && dist(at, mesh.p(w)) > HIGH * this.edgeTarget(w, k)) return false;
+    for (const w of ringR) if (w !== k && distance3(at, mesh.p(w)) > HIGH * this.edgeTarget(w, k)) return false;
     for (const owner of [r, k]) {
       for (const f of mesh.vFaces[owner] as Set<number>) {
         if (shared.includes(f)) continue;
@@ -284,7 +282,7 @@ class Remesher {
     for (const [a, b] of this.allEdges()) {
       const mesh = this.mesh;
       if (mesh.vAlive[a] !== true || mesh.vAlive[b] !== true || mesh.facesOnEdge(a, b).length === 0) continue;
-      if (dist(mesh.p(a), mesh.p(b)) >= LOW * this.edgeTarget(a, b)) continue;
+      if (distance3(mesh.p(a), mesh.p(b)) >= LOW * this.edgeTarget(a, b)) continue;
       const constrained = this.isConstrainedEdge(a, b);
       for (const [r, k] of [
         [b, a],
@@ -334,7 +332,7 @@ class Remesher {
           [pa, pc, pd],
           [pc, pb, pd],
         ];
-    if (dist(pc, pd) > HIGH * this.edgeTarget(c, d) && dist(pc, pd) > dist(pa, pb)) return false;
+    if (distance3(pc, pd) > HIGH * this.edgeTarget(c, d) && distance3(pc, pd) > distance3(pa, pb)) return false;
     const floor = Math.min(QUALITY_FLOOR, minOf(oldFaces.map((o) => quality(...o))));
     if (!quad.every((t) => acceptable(reference, t) && quality(...t) >= floor)) return false;
     return mesh.flip(a, b);
@@ -391,7 +389,7 @@ class Remesher {
         if (weight <= 0) continue;
         const u: Vec3 = [q[0] / weight - p[0], q[1] / weight - p[1], q[2] / weight - p[2]];
         const n = this.vertexNormal(v);
-        const along = dot(u, n);
+        const along = dot3(u, n);
         moves.set(v, [p[0] + 0.5 * (u[0] - along * n[0]), p[1] + 0.5 * (u[1] - along * n[1]), p[2] + 0.5 * (u[2] - along * n[2])]);
       } else {
         const line = this.lineNeighbours(v);
@@ -426,7 +424,7 @@ class Remesher {
     let inBand = 0;
     const edges = this.allEdges();
     for (const [a, b] of edges) {
-      const l = dist(this.mesh.p(a), this.mesh.p(b));
+      const l = distance3(this.mesh.p(a), this.mesh.p(b));
       lengths.push(l);
       const target = this.edgeTarget(a, b);
       if (l >= LOW * target * 0.999 && l <= HIGH * target * 1.001) inBand++;

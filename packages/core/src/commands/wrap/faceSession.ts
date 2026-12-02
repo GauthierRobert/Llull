@@ -16,7 +16,6 @@ import { buildChart } from '../../geometry/faceChart';
 import { freeformChartOf } from './freeformSession';
 import { dot3 } from '../../lib/vec3';
 import { is3D } from '../../model/types';
-import { currentContext } from '../context';
 import { kernelUnavailable } from '../kernelRefusal';
 import { commandError, noop, rejection } from '../noop';
 import { pickFaces } from '../brep/faceReferences';
@@ -58,9 +57,9 @@ export const isRejection = <T extends object>(value: T | CommandResult): value i
 export function exactKernel(
   doc: CadDocument,
   command: string,
-  ctx: ExecutionContext | undefined,
+  ctx: ExecutionContext,
 ): { kernel: GeometryKernel; query: FaceQueryPort } | CommandResult {
-  const kernel = (ctx ?? currentContext()).kernel;
+  const kernel = ctx.kernel;
   if (kernel === null) return noop(doc, kernelUnavailable(command));
   if (kernel.faceQuery === undefined)
     return rejection(
@@ -81,7 +80,7 @@ export const defaultFitTolerance = (diagonal: number): number => Math.max(DEFAUL
  * The solid `id` opened for exact face work.
  * @failure unknown id / not a solid / no exact kernel / unbuildable solid -> a coded rejection
  */
-export function openSolid(doc: CadDocument, ctx: ExecutionContext | undefined, command: string, id: string): SolidSession | CommandResult {
+export function openSolid(doc: CadDocument, ctx: ExecutionContext, command: string, id: string): SolidSession | CommandResult {
   const fail = (code: string, message: string, paths: string[] = [], ids: string[] = []): CommandResult =>
     wrapRejection(doc, command, code, message, ids, paths);
   const entity = doc.entities[id];
@@ -102,7 +101,7 @@ export function openSolid(doc: CadDocument, ctx: ExecutionContext | undefined, c
 /** See the module comment. */
 export function openFace(
   doc: CadDocument,
-  ctx: ExecutionContext | undefined,
+  ctx: ExecutionContext,
   command: string,
   id: string,
   ref: FaceRefInput,

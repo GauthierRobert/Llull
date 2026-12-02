@@ -28,7 +28,7 @@ export const fooThing = defineCommand({
   run: (doc, { id, amount, offset = [0, 0, 0] }, ctx): CommandResult => {
     const target = doc.entities[id];
     if (!target) return { document: doc, summary: `No entity ${id}.`, affected: [] };
-    // build NEW doc; ids via nextId(prefix) from @lib/id; kernel via ctx?.kernel
+    // build NEW doc; ids via nextId(prefix) from @lib/id; kernel via ctx.kernel
   },
 });
 ```
@@ -48,14 +48,14 @@ interface CommandDefinition<P> {
   readonly description: string;       // shown to humans + AI
   readonly paramsSchema: ParamsSchema; // DERIVED by defineCommand — never hand-written
   readonly paramsValidator?: ZodType;  // set by defineCommand; execute validates with it
-  readonly run: (doc: CadDocument, params: P, ctx?: ExecutionContext) => CommandResult;
+  readonly run: (doc: CadDocument, params: P, ctx: ExecutionContext) => CommandResult; // ctx always passed
   readonly annotations?: CommandAnnotations;
 }
 
 interface CommandAnnotations {
-  readonly readOnly?: boolean;        // readOnlyHint; same doc back, affected [], data
-  readonly destructive?: boolean;     // destructiveHint
-  readonly idempotent?: boolean;      // idempotentHint
+  readonly readOnly?: boolean;        // same doc back (execute refuses CMD_READONLY_MUTATED), affected [], data
+  readonly destructive?: boolean;     // tool annotation `destructive`
+  readonly idempotent?: boolean;      // tool annotation `idempotent`
   readonly metaHistory?: boolean;     // execute appends no FeatureStep (history edits,
                                       // load_document, set_parameter/delete_parameter)
   readonly requiresKernel?: boolean;  // execute/replay refuse while ctx.kernel is null
@@ -75,7 +75,7 @@ interface ParamSpec {                 // description written FOR an agent; assum
 ```ts
 defineCommand<S extends z.ZodObject>(spec: {
   name: string; description: string; params: S; annotations?: CommandAnnotations;
-  run: (doc: CadDocument, params: z.output<S>, ctx?: ExecutionContext) => CommandResult;
+  run: (doc: CadDocument, params: z.output<S>, ctx: ExecutionContext) => CommandResult;
 }): CommandDefinition<z.output<S>>
 // paramsSchema = toParamsSchema(params); paramsValidator = z.looseObject(params.shape)
 // (unknown keys preserved so recorded/legacy params still run).
@@ -106,7 +106,7 @@ currentContext(): ExecutionContext    // innermost running execute's ctx, else d
 runInContext<T>(ctx, fn: () => T): T
 ```
 
-- Commands read the kernel from `ctx?.kernel` only; never `getGeometryKernel()` or a concrete
+- Commands read the kernel from `ctx.kernel` only; never `getGeometryKernel()` or a concrete
   kernel. A command that runs other commands uses `ctx.registry` / `execute(..., ctx)`.
 - `setGeometryKernel(k)` (`@core/geometry/kernel`) is called ONLY by composition roots
   (`src/main.tsx`, `server/src/geometryKernel.ts`) and tests.
@@ -117,8 +117,8 @@ runInContext<T>(ctx, fn: () => T): T
 listCommands(): ReadonlyArray<CommandDefinition<unknown>>   // core + installed plugins
 getCommand(name: string): CommandDefinition<unknown> | undefined
 execute(doc, commandName, params, ctx = currentContext()): CommandResult
-toToolSchemas(): Array<{ name; description; input_schema: ParamsSchema;
-                         annotations?: { readOnlyHint?; destructiveHint?; idempotentHint? } }>
+toToolSchemas(): ToolDefinition[]   // { name; description; inputSchema: ParamsSchema;
+                                    //   annotations?: { readOnly?; destructive?; idempotent? } } — host tools share the shape
 ```
 
 `execute` pipeline (every command is wrapped by `guardCommand` at registration):
@@ -128,6 +128,7 @@ toToolSchemas(): Array<{ name; description; input_schema: ParamsSchema;
 4. `paramsValidator.safeParse` fails ⇒ no-op, `<name> rejected: invalid params — <path>: <msg> (got …)`.
 5. `run` throws ⇒ no-op, `<name> failed: <reason>; document unchanged.`
 6. Derivation guards (plugin `guards`) / corrupt entities (NaN, bad position) ⇒ no-op rejection.
+6b. `readOnly` command returned a different document ⇒ change discarded, rejected `CMD_READONLY_MUTATED`.
 7. Mutating (not `readOnly`/`metaHistory`, not nested in a step) and doc changed ⇒ append
    `FeatureStep { id: 'step-<n>', name, params, suppressed: false, affected }`, bump `nextStepNumber`.
 
@@ -200,6 +201,6 @@ No id-counter reset exists; tests rely on step-scoped determinism.
 - UI: `store.dispatch(name, params)` → with the backend connected (desktop app) `POST /command` (server `execute`, result arrives on
   `/live`) or, while the backend is unreachable, local `execute` → swap doc → undo snapshot (no outbox: LC1 step 6).
 - CLI (`server/src/cli` + `packages/protocol`): `llull list / describe` read the registry (`listCommands` / `getCommand` → `paramsSchema`, `cli/catalog.ts`), `llull search` reads
-  `toToolSchemas()` (`buildCommandTools()`);
+  `toToolSchemas()` (plus the host tools, same `ToolDefinition` shape);
   `llull exec` / `run` call `execute` in-process on a document file, or `POST /command` on the local backend, which runs
   `execute` on the shared live document and broadcasts a `command` event.

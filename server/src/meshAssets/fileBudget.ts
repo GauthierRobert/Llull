@@ -6,11 +6,11 @@
  * Uploads in flight are reserved against the budget, so two concurrent uploads cannot both squeeze under it.
  */
 
-import { createHash } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { positiveInteger } from '../env';
 import { fileAssetPath } from './store';
+import { sha256Hex } from '../sha256';
 
 export const DEFAULT_FILE_ASSET_BUDGET_BYTES = 2 * 1024 * 1024 * 1024;
 
@@ -73,7 +73,7 @@ async function writeAtomically(target: string, bytes: Uint8Array): Promise<void>
 
 /** Store `bytes` under their sha256 in the files folder of the store at `dir`, within `budgetBytes`. */
 export async function putFileWithinBudget(dir: string, bytes: Uint8Array, budgetBytes: number): Promise<BudgetedPut> {
-  const key = createHash('sha256').update(bytes).digest('hex');
+  const key = sha256Hex(bytes);
   const target = fileAssetPath(dir, key);
   if (await exists(target)) return { kind: 'existing', key };
   const reserved = reservedByDir.get(dir) ?? 0;

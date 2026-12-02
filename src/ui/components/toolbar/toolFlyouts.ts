@@ -1,7 +1,7 @@
 // What each tool group of the command bar offers: sections of tools, built from the draw tools, the solid presets and the
 // command tools. Picking one arms a tool, drops a solid, starts a drag-handle session or opens a command form.
 
-import { type ModifyToolKind, useToolStore } from '@ui/store';
+import { useToolStore } from '@ui/store';
 import type { IconName } from '@ui/components/Icon';
 import { createSolid } from '@ui/actions/createSolid';
 import { DRAW_TOOL_KEYS, MODIFY_TOOL_KEYS } from '@ui/hooks/shortcuts';
@@ -16,6 +16,7 @@ import {
   openCommandTool,
 } from './commandTools';
 import { DRAW_TOOLS } from './drawTools';
+import { MODIFY_TOOL_SPECS } from '@ui/viewport/2d/modifyToolSpecs';
 import { SOLID_PRESETS } from './solidPresets';
 import type { DockTrayItem } from './DockTray';
 
@@ -67,21 +68,12 @@ function commandSections(sections: readonly CommandToolSection[], close: () => v
   }));
 }
 
-const SKETCH_EDIT_TOOLS: ReadonlyArray<{ tool: Exclude<ModifyToolKind, 'none'>; label: string; icon: IconName; hint: string }> = [
-  { tool: 'offset', label: 'Offset', icon: 'modifyOffset', hint: 'copy a shape at a distance from itself' },
-  { tool: 'fillet', label: 'Round corner', icon: 'modifyFillet', hint: 'round a corner of a polyline' },
-  { tool: 'chamfer', label: 'Cut corner', icon: 'modifyChamfer', hint: 'bevel a corner of a polyline' },
-  { tool: 'trim', label: 'Trim', icon: 'modifyTrim', hint: 'cut a line back to another line' },
-  { tool: 'extend', label: 'Extend', icon: 'modifyExtend', hint: 'lengthen a line up to another line' },
-  { tool: 'explode', label: 'Explode', icon: 'modifyExplode', hint: 'split a polyline into separate lines' },
-];
-
 function sketchEditSection(close: () => void): FlyoutSection {
   const { modifyTool, setModifyTool } = useToolStore.getState();
   return {
     id: 'sketch-edit',
     label: 'Edit a sketch',
-    items: SKETCH_EDIT_TOOLS.map((spec) => ({
+    items: MODIFY_TOOL_SPECS.map((spec) => ({
       id: `sketch-${spec.tool}`,
       label: spec.label,
       icon: spec.icon,

@@ -2,6 +2,8 @@ import { defineCommand, vec3, z } from '@core/commands/schema';
 import type { CommandResult } from '@core/commands/types';
 import { changed } from '@core/commands/noop';
 import type { Vec3 } from '@core/model/vectors';
+import type { CadDocument } from '@core/model/types';
+import type { RouteBasis } from '../../../systems/coordinates/routeFrame';
 import type { BranchPoint, PipeRun } from '@aec/plant/types';
 import { add3, scale3, sub3 } from '@lib/vec3';
 import { nextId } from '@lib/id';
@@ -12,6 +14,8 @@ import { getPiping, locateOnRun, refuse, runPoints } from '../model';
 import { refuseDerivation, rederive, withRuns } from '../runUpdate';
 import { createSpecLookup, isMiss } from '../specLookup';
 import { takeoffOf } from '../takeoff';
+import { FRAME_PARAM_DESCRIPTION, frameBasis, frameData, frameSentence, pointIn } from './frameInputs';
+import { framePipeParams } from './routeFrame';
 import { isResolved, legsInput, portOrPoint, resolveEndpoint, viaInput, type ResolvedEndpoint } from './routeInput';
 
 const pieceRows = (runId: string, derivation: RunDerivation): Array<Record<string, unknown>> =>
@@ -50,13 +54,33 @@ function branchRun(
   };
 }
 
+/** The params of a branch read in the frame they name (or the active one) in world, with the frame basis; a refusal result when the frame cannot carry them. */
+function framedBranch<
+  P extends { readonly at: { point: readonly number[] } | { leg: number; distance: number }; readonly frame?: string | undefined },
+>(doc: CadDocument, given: P): { readonly basis: RouteBasis | null; readonly params: P } | CommandResult {
+  const framing = frameBasis(doc, 'add_branch', given.frame);
+  if ('document' in framing) return framing;
+  const { basis } = framing;
+  if (basis === null) return { basis, params: given };
+  const refuseFrame = (reason: string): CommandResult =>
+    refuse(doc, 'add_branch', 'RTE_FRAME_UNSUPPORTED', reason, [], given.frame === undefined ? [] : ['frame']);
+  const path = framePipeParams(basis, given as unknown as Parameters<typeof framePipeParams>[1]);
+  if (typeof path === 'string') return refuseFrame(path);
+  const world = 'point' in given.at ? pointIn(basis, given.at.point) : undefined;
+  if (typeof world === 'string') return refuseFrame(`at.point: ${world}`);
+  return {
+    basis,
+    params: { ...given, ...path, at: world === undefined ? given.at : { point: [world[0], world[1], world[2]] } } as unknown as P,
+  };
+}
+
 /**
  * @affects adds 1 branch point to the header run (run.branches) and creates 1 branch run (its start references the branch point); derives the
  *   branch fitting (tee, reducing tee, olet, stub-in) from the header spec's branch table and re-derives the header
  * @invariant the fitting comes from the branch table of the header line's spec for (header size at the point, branch size), reported in data.fitting;
  *   a tee splits the header leg (header cuts C each side), an olet leaves it whole, the branch pipe starts M (tee) / A (olet) from the header axis
  * @failure unknown run / line / port, port in use or of another size, no branch-table cell, branch not perpendicular to the header, point not on the
- *   centreline, branch inside a fitting, missing spec row -> RTE_* refusal, document unchanged
+ *   centreline, branch inside a fitting, missing spec row -> RTE_* refusal, document unchanged; a frame read in a non-mm document -> RTE_UNITS_UNSUPPORTED, an alignment / off-axis / scaled frame or a point it cannot place -> RTE_FRAME_UNSUPPORTED
  */
 export const addBranch = defineCommand({
   name: 'add_branch',
@@ -72,7 +96,7 @@ export const addBranch = defineCommand({
     'branch run id (affected[0]) and the branch point id (affected[1]); data = { branchRunId, branchId, headerRunId, fitting (tee, reducingTee, weldolet ' +
     '..., stubIn), fittingCode (T, RT, W, S, TH, SI, SIR), partId, headerDn, branchDn, leg, distance, position (the branch centre on the header axis, shifted when the point lies downstream of an eccentric reducer), storedPosition (the same point on the stored run line), direction, branchStartMm, ' +
     'branchStartSource, runCentreToEndMm, reviewRequired, pipePieces (header and branch cuts), legs, warnings, unverified }. A stub-in reports ' +
-    'RTE_STUB_IN_REVIEW in check_piping (reinforcement is checked outside llull). Refusals: RTE_UNITS_UNSUPPORTED, RTE_UNKNOWN_RUN, RTE_UNKNOWN_LINE, ' +
+    'RTE_STUB_IN_REVIEW in check_piping (reinforcement is checked outside llull). Refusals: RTE_UNITS_UNSUPPORTED, RTE_FRAME_UNSUPPORTED, RTE_UNKNOWN_RUN, RTE_UNKNOWN_LINE, ' +
     'RTE_UNKNOWN_PORT, RTE_PORT_IN_USE, RTE_SIZE_MISMATCH, RTE_BRANCH_NO_TABLE_ROW, RTE_BRANCH_ON_FITTING (also an olet or stub-in whose footprint overlaps another one on the same header leg), RTE_NO_FITTING_FOR_ANGLE (not ' +
     'perpendicular), RTE_NO_CONNECTION_RULE, RTE_SPEC_NO_COMPONENT, RTE_SEGMENT_TOO_SHORT, RTE_CLOSING_LEG_IMPOSSIBLE, RTE_ZERO_LEG. Next: ' +
     'piping_takeoff, piping_connectivity, check_piping.',
@@ -92,6 +116,12 @@ export const addBranch = defineCommand({
     legs: legsInput,
     via: viaInput,
     lineId: z.string().optional().describe('Line of the branch run (default: the header line).'),
+    frame: z
+      .string()
+      .describe(
+        `${FRAME_PARAM_DESCRIPTION} Read in the frame: at.point, the \`to\` point and its direction, via points and the leg directions (compass names and vectors). at { leg, distance } is frame independent.`,
+      )
+      .optional(),
     angleToleranceDeg: z
       .number()
       .positive()
@@ -101,7 +131,7 @@ export const addBranch = defineCommand({
         'Overrides the spec angle tolerance for the perpendicular check, the port directions and the branch elbows, degrees, 22.5 at most. Stored on the branch run: the override also holds when the header is re-derived or edited.',
       ),
   }),
-  run: (doc, params): CommandResult => {
+  run: (doc, given): CommandResult => {
     if (doc.units !== 'mm')
       return refuse(
         doc,
@@ -109,6 +139,9 @@ export const addBranch = defineCommand({
         'RTE_UNITS_UNSUPPORTED',
         `plant lengths and catalogue dimensions are mm; this document is in ${doc.units}`,
       );
+    const framing = framedBranch(doc, given);
+    if ('document' in framing) return framing;
+    const { basis, params } = framing;
     const piping = getPiping(doc);
     const header = piping.runs[params.runId];
     if (header === undefined) return refuse(doc, 'add_branch', 'RTE_UNKNOWN_RUN', `no pipe run "${params.runId}"`, [], ['runId']);
@@ -190,12 +223,13 @@ export const addBranch = defineCommand({
         `add_branch: ${fit.typeKey} (table cell ${fit.fittingCode}) DN${fit.headerDn} x DN${params.dn} on run ${header.id} leg ${where.leg} at ${+where.distance.toFixed(4)} mm; ` +
           `branch run ${branchRunId} starts ${+fit.branchStartMm.toFixed(4)} mm from the header axis (${fit.branchStartSource}); ` +
           `header pieces ${JSON.stringify(headerDerived.legs[where.leg]?.cutLengthsMm.map((cut) => +cut.toFixed(4)))}, branch pieces ${JSON.stringify(branchDerived.legs.flatMap((leg) => leg.cutLengthsMm.map((cut) => +cut.toFixed(4))))}; ` +
-          `${warnings.length} warning(s)${reasons.length > 0 ? `; unverified: ${reasons.join('; ')}` : ''}${fit.reviewRequired ? '; RTE_STUB_IN_REVIEW: reinforcement needs a review' : ''}.`,
+          `${warnings.length} warning(s)${reasons.length > 0 ? `; unverified: ${reasons.join('; ')}` : ''}${fit.reviewRequired ? '; RTE_STUB_IN_REVIEW: reinforcement needs a review' : ''}.${frameSentence(basis)}`,
         [branchRunId, branchId],
       ),
       data: {
         branchRunId,
         branchId,
+        ...frameData(basis),
         headerRunId: header.id,
         fitting: fit.typeKey,
         fittingCode: fit.fittingCode,

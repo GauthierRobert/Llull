@@ -3,6 +3,7 @@ import { createEmptyDocument, type CadDocument } from '@core/model/types';
 import { execute } from '@core/commands/registry';
 import { exportAnchorPlan as anchorPlan } from '@aec/industrial/anchorPlan/anchorPlanExport';
 import { expectNoOp } from '../../helpers/expectNoOp';
+import { defaultContext } from '@core/commands/context';
 
 interface AnchorData {
   svg: string;
@@ -28,7 +29,7 @@ describe('export_anchor_plan', () => {
   it('draws every bolt and lists every plate in the schedule', () => {
     const doc = hall();
     const before = JSON.stringify(doc);
-    const result = anchorPlan.run(doc, {});
+    const result = anchorPlan.run(doc, {}, defaultContext());
     const data = result.data as AnchorData;
     const building = doc.building;
     const plates = Object.values(building?.elements ?? {}).filter((e) => e.category === 'plate');
@@ -46,15 +47,15 @@ describe('export_anchor_plan', () => {
   });
   it('warns when a requested scale does not fit, not when auto-fitted', () => {
     const doc = hall();
-    const auto = anchorPlan.run(doc, {});
+    const auto = anchorPlan.run(doc, {}, defaultContext());
     expect((auto.data as { fits: boolean }).fits).toBe(true);
     expect(auto.summary).not.toMatch(/WARNING/);
-    const tooBig = anchorPlan.run(doc, { scale: 5 });
+    const tooBig = anchorPlan.run(doc, { scale: 5 }, defaultContext());
     expect((tooBig.data as { fits: boolean }).fits).toBe(false);
     expect(tooBig.summary).toMatch(/WARNING: the plan is larger than the paper at this scale/);
   });
   it('gives schedule rows grid refs and dimensions the grid spacing', () => {
-    const data = anchorPlan.run(hall(), {}).data as AnchorData;
+    const data = anchorPlan.run(hall(), {}, defaultContext()).data as AnchorData;
     const all = texts(data.svg);
     expect(all.some((text) => /^[A-Z]\/\d+$/.test(text))).toBe(true);
     for (const s of ['A/1', '4xM24', '300', 'Anchor bolt schedule (mm)']) expect(all).toContain(s);
@@ -67,15 +68,15 @@ describe('export_anchor_plan', () => {
   it('honours embedment, scale, paper and level params', () => {
     const doc = hall();
     const levelId = doc.building?.levelOrder[0] ?? '';
-    const data = anchorPlan.run(doc, { levelId, scale: 200, paper: 'A2', embedment: 450 }).data as AnchorData;
+    const data = anchorPlan.run(doc, { levelId, scale: 200, paper: 'A2', embedment: 450 }, defaultContext()).data as AnchorData;
     expect(data.scale).toBe(200);
     expect(data.levelId).toBe(levelId);
     expect(data.filename).toContain('A2_1-200');
     expect(texts(data.svg)).toContain('450');
   });
   it('gives the same bolts and dimensions in metre documents', () => {
-    const mm = anchorPlan.run(hall(), { scale: 100, paper: 'A1' }).data as AnchorData;
-    const metre = anchorPlan.run(hall('m'), { scale: 100, paper: 'A1' }).data as AnchorData;
+    const mm = anchorPlan.run(hall(), { scale: 100, paper: 'A1' }, defaultContext()).data as AnchorData;
+    const metre = anchorPlan.run(hall('m'), { scale: 100, paper: 'A1' }, defaultContext()).data as AnchorData;
     expect(metre.boltCount).toBe(mm.boltCount);
     expect(metre.plates).toBe(mm.plates);
     const numeric = (svg: string): string[] => texts(svg).filter((t) => /^\d+$/.test(t));
@@ -91,7 +92,7 @@ describe('export_anchor_plan', () => {
       if (elements[id]?.category === 'footing' || elements[id]?.category === 'grid') delete elements[id];
     }
     const bare = { ...doc, building: { ...building, elements, elementOrder: order } };
-    const result = anchorPlan.run(bare, { paper: 'A4' });
+    const result = anchorPlan.run(bare, { paper: 'A4' }, defaultContext());
     const data = result.data as AnchorData;
     expect(data.boltCount).toBeGreaterThan(0);
     expect(texts(data.svg).some((text) => text.startsWith('A/') || text.startsWith('-/'))).toBe(true);
@@ -104,11 +105,11 @@ describe('export_anchor_plan', () => {
       many.building.elements[id] = { ...first, id, mark: `BPX${index}` };
       many.building.elementOrder = [...many.building.elementOrder, id];
     }
-    const big = anchorPlan.run(many as CadDocument, { paper: 'A4' });
+    const big = anchorPlan.run(many as CadDocument, { paper: 'A4' }, defaultContext());
     expect(texts((big.data as AnchorData).svg).some((text) => text.includes('not shown'))).toBe(true);
   });
   it('signs the grid offset of off-grid plates in the schedule and labels', () => {
-    const data = anchorPlan.run(hall(), {}).data as AnchorData;
+    const data = anchorPlan.run(hall(), {}, defaultContext()).data as AnchorData;
     const all = texts(data.svg);
     const offGrid = all.filter((text) => /^[A-Z]+[+-]\d+\/\d+$/.test(text));
     expect(offGrid.length).toBeGreaterThan(0);
@@ -117,7 +118,7 @@ describe('export_anchor_plan', () => {
     expect(all).toContain('A/1');
   });
   it('places grid dimensions outside the plate labels', () => {
-    const data = anchorPlan.run(hall(), {}).data as AnchorData;
+    const data = anchorPlan.run(hall(), {}, defaultContext()).data as AnchorData;
     const group = (id: string): string => new RegExp(`<g id="${id}">([\\s\\S]*?)</g>`).exec(data.svg)?.[1] ?? '';
     const labelYs = [...group('plate-labels').matchAll(/<text [^>]*y="([\d.-]+)"/g)].map((m) => Number(m[1]));
     const dimYs = [...group('grid-dimensions').matchAll(/<line [^>]*y1="([\d.-]+)"[^>]*y2="([\d.-]+)" class="dim"/g)].flatMap((m) => [
@@ -142,15 +143,15 @@ describe('export_anchor_plan', () => {
       if (element.category === 'plate') elements[id] = { ...element, boltCount: 5 };
     }
     const odd = { ...doc, building: { ...building, elements } };
-    const withOdd = anchorPlan.run(odd, {}).data as AnchorData;
+    const withOdd = anchorPlan.run(odd, {}, defaultContext()).data as AnchorData;
     const dims = (svg: string): number => svg.match(/class="dim"/g)?.length ?? 0;
-    const baseline = anchorPlan.run(hall(), {}).data as AnchorData;
+    const baseline = anchorPlan.run(hall(), {}, defaultContext()).data as AnchorData;
     expect(dims(withOdd.svg)).toBe(dims(baseline.svg));
     expect(withOdd.boltCount).toBe(withOdd.svg.match(/<circle /g)?.length);
   });
   it('is a graceful no-op without plates', () => {
     const doc = createEmptyDocument();
-    const result = anchorPlan.run(doc, {});
+    const result = anchorPlan.run(doc, {}, defaultContext());
     expectNoOp(result, doc);
     expect(result.data).toBeUndefined();
     expect(result.summary).toContain('failed');

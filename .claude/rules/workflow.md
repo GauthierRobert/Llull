@@ -29,16 +29,16 @@ answer it (add the test, or state why none is needed / why the snapshot diff is 
 
 ## W3 — Testing strategy
 
-| Dir                    | Covers                                                                                            |
-| ---------------------- | ------------------------------------------------------------------------------------------------- |
-| `tests/unit/`          | command layer + plugins (`building/**`); coverage gate 90/85/90/90                                |
-| `tests/unit/contract/` | schema derivation, `toToolSchemas()` snapshot, ctx, plugins, guards, persistence, live sync       |
-| `tests/golden/`        | `build_project` plans → id-normalized snapshots + replay equality; one plan per regression        |
-| `tests/integration/`   | `store.dispatch` end-to-end (undo, live sync, local fallback)                                     |
-| `tests/component/`     | panels & param-gathering (Testing Library), never geometry math                                   |
-| `server/tests/`        | server + CLI (`npm --prefix server test`)                                                         |
-| `tests/e2e/`           | LEGACY browser Playwright (`npm run test:e2e`), being retargeted to Electron (LC1): do not extend |
-| `desktop/tests/`       | desktop app without Electron: real backend, File ops, CLI `--app` (`npm --prefix desktop test`)   |
+| Dir                    | Covers                                                                                          |
+| ---------------------- | ----------------------------------------------------------------------------------------------- |
+| `tests/unit/`          | command layer + plugins (`building/**`); coverage gate 90/85/90/90                              |
+| `tests/unit/contract/` | schema derivation, `toToolSchemas()` snapshot, ctx, plugins, guards, persistence, live sync     |
+| `tests/golden/`        | `build_project` plans → id-normalized snapshots + replay equality; one plan per regression      |
+| `tests/integration/`   | `store.dispatch` end-to-end (undo, live sync, local fallback)                                   |
+| `tests/component/`     | panels & param-gathering (Testing Library), never geometry math                                 |
+| `server/tests/`        | server + CLI (`npm --prefix server test`)                                                       |
+| `tests/e2e/`           | the desktop app in Electron with its backend (Playwright `_electron`, `npm run test:e2e`)       |
+| `desktop/tests/`       | desktop app without Electron: real backend, File ops, CLI `--app` (`npm --prefix desktop test`) |
 
 `tests/unit` + `tests/golden` run in node with one shared module graph per worker (vitest project `node`); a suite that
 mocks modules, stubs globals, uses the DOM or registers test commands goes in `tests/isolatedSuites.ts` (contract-tested).

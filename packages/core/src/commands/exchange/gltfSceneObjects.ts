@@ -2,15 +2,15 @@
 
 import type { CameraFields, LightFields } from '../../model/sceneKinds';
 import type { Vec3 } from '../../model/types';
-import { type Json, isRecord, listAt, recordAt } from './gltfJson';
+import { type Json, listAt, recordAt } from './gltfJson';
 import { IMPORT_SENSOR_HEIGHT, LUMENS_PER_WATT } from './sceneObjects';
 import { type Mat4, decompose } from './gltfMath';
 import { linearHex } from './colorSpace';
 import type { MaterialWarning, PlannedObject } from './importPlan';
+import { isFiniteNumber } from '../../lib/isFiniteNumber';
+import { isRecord } from '../../lib/isRecord';
 
 const KHR_LIGHTS = 'KHR_lights_punctual';
-
-const finite = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
 
 /** Position and Euler XYZ of `world` (a sheared / mirrored / degenerate matrix keeps only the translation). */
 function placement(world: Mat4): { position: Vec3; rotation: Vec3 } {
@@ -21,9 +21,11 @@ function placement(world: Mat4): { position: Vec3; rotation: Vec3 } {
 
 function lightFields(light: Json, where: string, warnings: MaterialWarning[]): LightFields | null {
   const color =
-    Array.isArray(light['color']) && light['color'].length === 3 && light['color'].every(finite) ? (light['color'] as number[]) : [1, 1, 1];
+    Array.isArray(light['color']) && light['color'].length === 3 && light['color'].every(isFiniteNumber)
+      ? (light['color'] as number[])
+      : [1, 1, 1];
   const lightColor = linearHex(color[0] ?? 1, color[1] ?? 1, color[2] ?? 1);
-  const intensity = finite(light['intensity']) && light['intensity'] >= 0 ? light['intensity'] : 1;
+  const intensity = isFiniteNumber(light['intensity']) && light['intensity'] >= 0 ? light['intensity'] : 1;
   const base = { intensity, lightColor, radius: 0, castShadows: true };
   switch (light['type']) {
     case 'directional':
@@ -33,8 +35,8 @@ function lightFields(light: Json, where: string, warnings: MaterialWarning[]): L
     case 'spot': {
       const spot = recordAt(light, 'spot', where) ?? {};
       const outer =
-        finite(spot['outerConeAngle']) && spot['outerConeAngle'] > 0 ? Math.min(spot['outerConeAngle'], Math.PI / 4) : Math.PI / 4;
-      const inner = finite(spot['innerConeAngle']) ? Math.max(0, Math.min(spot['innerConeAngle'], outer)) : 0;
+        isFiniteNumber(spot['outerConeAngle']) && spot['outerConeAngle'] > 0 ? Math.min(spot['outerConeAngle'], Math.PI / 4) : Math.PI / 4;
+      const inner = isFiniteNumber(spot['innerConeAngle']) ? Math.max(0, Math.min(spot['innerConeAngle'], outer)) : 0;
       return {
         ...base,
         lightType: 'spot',
@@ -52,11 +54,11 @@ function lightFields(light: Json, where: string, warnings: MaterialWarning[]): L
 function cameraFields(camera: Json, where: string, warnings: MaterialWarning[], focusDistance: number): CameraFields | null {
   const perspective = recordAt(camera, 'perspective', where);
   const yfov = perspective?.['yfov'];
-  if (camera['type'] !== 'perspective' || perspective === undefined || !finite(yfov) || yfov <= 0 || yfov >= Math.PI) {
+  if (camera['type'] !== 'perspective' || perspective === undefined || !isFiniteNumber(yfov) || yfov <= 0 || yfov >= Math.PI) {
     warnings.push({ code: 'GLTF_OBJECT_SKIPPED', message: `${where}: only perspective cameras are imported` });
     return null;
   }
-  const aspect = finite(perspective['aspectRatio']) && perspective['aspectRatio'] > 0 ? perspective['aspectRatio'] : 1.5;
+  const aspect = isFiniteNumber(perspective['aspectRatio']) && perspective['aspectRatio'] > 0 ? perspective['aspectRatio'] : 1.5;
   return {
     focalLength: IMPORT_SENSOR_HEIGHT / (2 * Math.tan(yfov / 2)),
     sensorWidth: IMPORT_SENSOR_HEIGHT * aspect,

@@ -18,7 +18,7 @@ import { MAX_IMPORT_BODIES, MAX_IMPORT_BYTES, MAX_IMPORT_TRIANGLES } from '../li
 import { newEntity } from '../entity/newEntity';
 import type { CommandResult } from '../types';
 import { importUnitScale, scaleAndWeld } from './importPipeline';
-import { contextOf, isStoreFailure, meshRejection, namedDefault, storeMesh, withConventions } from './meshCommon';
+import { isStoreFailure, meshRejection, namedDefault, storeMesh, withConventions } from './meshCommon';
 
 /**
  * @affects creates 1 mesh entity per body (STL solid blocks, OBJ file, PLY file, 3MF build items), welded and indexed, in body order
@@ -81,7 +81,7 @@ export const importMeshFile = defineCommand({
     if ([params.fileKey, params.base64, params.text].filter((v) => v !== undefined).length !== 1) {
       return reject('MESH_PARAM_INVALID', 'give exactly one of fileKey, base64 or text', ['fileKey', 'base64', 'text']);
     }
-    const assets = contextOf(ctx).meshAssets;
+    const assets = ctx.meshAssets;
     let bytes: Uint8Array | null;
     if (params.fileKey !== undefined) {
       if (assets === undefined || assets === null)

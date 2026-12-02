@@ -77,10 +77,12 @@ describe('Aerodynamics tab', () => {
     resetStore();
     useLayoutStore.setState({ sidebarTab: 'layers', sidebarOpen: true, pinnedTabs: [] });
   });
-  it('waits behind More panels until the document has solids, then joins the rail', () => {
+  it('waits behind More panels while the document only has plain solids, then joins the rail with the first aero definition', () => {
     render(<Sidebar />);
     expect(screen.queryByRole('tab', { name: /^Aerodynamics/ })).toBeNull();
     act(() => void localDispatch('add_box', { size: [1, 1, 1] }));
+    expect(screen.queryByRole('tab', { name: /^Aerodynamics/ })).toBeNull();
+    act(() => void localDispatch('airfoil_from_naca', { designation: '2412' }));
     expect(screen.getByRole('tab', { name: /^Aerodynamics/ })).toBeDefined();
   });
 });

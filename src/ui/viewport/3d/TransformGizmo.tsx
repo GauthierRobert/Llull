@@ -2,7 +2,9 @@
  * Gizmo for the sole selected 3D entity. TransformControls drives a sibling scene-graph <group>; on drag END the
  * delta vs the pre-drag baseline is dispatched as move_entities | rotate_entity | scale_entity (never mutated, R1).
  * The group syncs FROM the entity only on entity/render-origin change, so the gizmo owns it mid-drag (no feedback loop).
- * Scale = mean of the 3 axes vs the pre-drag mean, reset to 1 after commit (geometry carries size).
+ * While dragging, the drawn entity follows the target (useGizmoLivePreview); Escape cancels the drag (pre-drag pose, nothing
+ * dispatched, selection kept). Scale is held uniform (scale_entity is uniform): the dragged axis's factor applies to all three,
+ * so what is shown is what commits; reset to 1 after commit (geometry carries size).
  * Translate snapping polls `snap3d` in useFrame, kept in a ref and applied at drag end; React state changes only when
  * the indicator does, and nothing invalidates while idle (demand frameloop).
  */
@@ -19,15 +21,25 @@ import { type Snap3DType, type SnapPoint3D, collectSnapCandidates3D, snap3d } fr
 import { SnapIndicator3D } from './SnapIndicator3D';
 import { scanSnapFor } from './scan/scanSnap';
 import { useScanViewStore } from '@ui/store/scanViewStore';
-import { gizmoDragCommit, snapBackHint } from './gizmoCommit';
+import { gizmoDragCommit, snapBackHint, uniformScaleFactor } from './gizmoCommit';
 import { useDirectEditStore } from '@ui/store/directEditStore';
 import { useFaceEditStore } from '@ui/store/faceEditStore';
+import { useEscapeLayer } from '@ui/hooks/useEscapeLayer';
+import { useGizmoLivePreview } from './useGizmoLivePreview';
 
-// 'dragging-changed' is not in Object3DEventMap.
+// 'dragging-changed' / 'objectChange' are not in Object3DEventMap; `pointerUp` (ends a drag) is a public field typed private.
 type DraggingDispatcher = {
   addEventListener(type: 'dragging-changed', cb: (event: { value: boolean }) => void): void;
   removeEventListener(type: 'dragging-changed', cb: (event: { value: boolean }) => void): void;
+  addEventListener(type: 'objectChange', cb: () => void): void;
+  removeEventListener(type: 'objectChange', cb: () => void): void;
+  pointerUp(pointer: { button: number }): void;
+  /** Back to the pose at drag start. */
+  reset(): unknown;
 };
+
+const gizmoControls = (controls: TransformControlsImpl | null): DraggingDispatcher | null =>
+  controls as unknown as DraggingDispatcher | null;
 
 const SNAP3D_TOLERANCE = 0.8;
 
@@ -69,6 +81,9 @@ export function TransformGizmo({
 
   const controlsRef = useRef<TransformControlsImpl>(null);
   const isDraggingRef = useRef(false);
+  const cancelledRef = useRef(false);
+  const [dragging, setDragging] = useState(false);
+  const preview = useGizmoLivePreview(targetRef);
 
   // Rebuilt on selection change and at drag start.
   const snapCandidatesRef = useRef<ReadonlyArray<SnapPoint3D>>([]);
@@ -140,24 +155,35 @@ export function TransformGizmo({
 
   const handleDraggingChanged = useCallback(
     (event: { value: boolean }) => {
-      const dragging = event.value;
-      onDraggingChanged(dragging);
-      isDraggingRef.current = dragging;
+      const nowDragging = event.value;
+      onDraggingChanged(nowDragging);
+      setDragging(nowDragging);
+      isDraggingRef.current = nowDragging;
       const target = targetRef.current;
 
-      if (dragging) {
+      if (nowDragging) {
         if (!target) return;
+        cancelledRef.current = false;
         preDragPos.current.copy(target.position);
         preDragRot.current.copy(target.rotation);
         preDragScale.current.copy(target.scale);
         snapCandidatesRef.current = collectSnapCandidates3D(useStore.getState().document, selectedId);
         activeSnapRef.current = null;
+        if (selectedId) preview.begin(selectedId, target);
         return;
       }
 
       showIndicator({ ...indicatorRef.current, type: 'none' });
 
-      if (!selectedId || !target) return;
+      if (cancelledRef.current) {
+        cancelledRef.current = false;
+        preview.restore();
+        return;
+      }
+      if (!selectedId || !target) {
+        preview.restore();
+        return;
+      }
 
       const rawEnd = target.position.clone();
       let snapApplied = false;
@@ -174,22 +200,52 @@ export function TransformGizmo({
         { position: preDragPos.current, rotation: preDragRot.current, scale: preDragScale.current },
         { position: target.position, rotation: target.rotation, scale: target.scale },
       );
-      if (commit !== null) dispatch(commit.name, commit.params);
-      else if (mode === 'translate') {
-        const hint = snapBackHint(preDragPos.current, rawEnd, false, snapApplied, SNAP3D_GRID_STEP, useStore.getState().document.units);
-        if (hint !== null) useStore.getState().setStatusMessage(hint);
+      if (commit !== null) {
+        const generation = preview.hold();
+        dispatch(commit.name, commit.params, {
+          onResult: ({ changed }) => {
+            if (!changed) preview.restore(generation);
+          },
+        });
+      } else {
+        preview.restore();
+        if (mode === 'translate') {
+          const hint = snapBackHint(preDragPos.current, rawEnd, false, snapApplied, SNAP3D_GRID_STEP, useStore.getState().document.units);
+          if (hint !== null) useStore.getState().setStatusMessage(hint);
+        }
       }
       if (mode === 'scale') target.scale.set(1, 1, 1);
     },
-    [selectedId, mode, dispatch, onDraggingChanged, snap3dEnabled, showIndicator],
+    [selectedId, mode, dispatch, onDraggingChanged, snap3dEnabled, showIndicator, preview],
   );
 
+  // scale_entity is uniform: the dragged axis drives all three, so the gizmo (and the preview) show what commits.
+  const holdUniformScale = useCallback(() => {
+    const target = targetRef.current;
+    if (mode !== 'scale' || !isDraggingRef.current || !target) return;
+    target.scale.setScalar(uniformScaleFactor(target.scale));
+  }, [mode]);
+
   useEffect(() => {
-    const controls = controlsRef.current as (DraggingDispatcher & TransformControlsImpl) | null;
+    const controls = gizmoControls(controlsRef.current);
     if (!controls) return;
     controls.addEventListener('dragging-changed', handleDraggingChanged);
-    return () => controls.removeEventListener('dragging-changed', handleDraggingChanged);
-  }, [handleDraggingChanged]);
+    controls.addEventListener('objectChange', holdUniformScale);
+    return () => {
+      controls.removeEventListener('dragging-changed', handleDraggingChanged);
+      controls.removeEventListener('objectChange', holdUniformScale);
+    };
+  }, [handleDraggingChanged, holdUniformScale]);
+
+  // Escape mid-drag: back to the pre-drag pose, end the drag, commit nothing (the selection stays: the layer consumes the key).
+  const cancelDrag = useCallback(() => {
+    const controls = gizmoControls(controlsRef.current);
+    if (!controls) return;
+    cancelledRef.current = true;
+    controls.reset();
+    controls.pointerUp({ button: 0 });
+  }, []);
+  useEscapeLayer(dragging, cancelDrag);
 
   // Generated building geometry is edited through its element (Building panel), not the gizmo.
   if (!entity || editingCage || editingFaces || onLockedLayer || entity.tags?.includes('bim') === true) return null;

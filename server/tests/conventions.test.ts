@@ -1,8 +1,7 @@
 /** The conventions guide (`llull guide`), and the invariant that the command tools are exactly the registry commands. */
 
 import { describe, it, expect } from 'vitest';
-import { listCommands } from '@core/commands/registry';
-import { buildCommandTools } from '@protocol/index';
+import { listCommands, toToolSchemas } from '@core/commands/registry';
 import { CONVENTIONS_GUIDE } from '@protocol/guide';
 
 describe('conventions guide', () => {
@@ -26,8 +25,8 @@ describe('conventions guide', () => {
 });
 
 describe('tool-count invariant', () => {
-  it('buildCommandTools() names are exactly listCommands() names (no resource or retired bridge tools)', () => {
-    const toolNames = buildCommandTools().map((t) => t.name);
+  it('toToolSchemas() names are exactly listCommands() names (no resource or retired bridge tools)', () => {
+    const toolNames = toToolSchemas().map((t) => t.name);
     expect(toolNames).toEqual(listCommands().map((c) => c.name));
     // the retired conventions resource tool, not a domain command that sets conventions (set_pid_conventions)
     expect(toolNames.filter((name) => /^(get_|read_)?conventions$/.test(name))).toEqual([]);

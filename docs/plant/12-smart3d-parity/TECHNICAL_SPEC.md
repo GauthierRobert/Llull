@@ -1,6 +1,6 @@
 # Gap 12 S3P — Smart 3D capability parity: technical specification
 
-Gap id: **S3P** · Status: S3P-M1..M3 built 2026-12-01 (§13), M4..M11 specification · Written 2026-11-30 · Companions:
+Gap id: **S3P** · Status: S3P-M1..M3 built 2026-12-01, S3P-M4..M6 built 2026-12-02 (§13), M7..M11 specification · Written 2026-11-30 · Companions:
 [FUNCTIONAL_SPEC.md](FUNCTIONAL_SPEC.md) (`FR-S3P-nn`) · [GAP_ANALYSIS.md](GAP_ANALYSIS.md) · [PARITY_MATRIX.md](PARITY_MATRIX.md) ·
 [validation/README.md](validation/README.md) (`VC-S3P-nn`).
 
@@ -153,7 +153,7 @@ Params are given as the zod shape (all lengths in document units, plant document
 | `import_containment_spec`        | `spec` (tray types, widths, side heights, bend radii, fittings; conduit trade sizes, inner diameters, bend radius) | spec id                                                                              |
 | `route_containment`              | `specId`, `type`, `widthMm`, `segregation`, `from`, `legs[]` / `points[]`, `tier?`, `barriers?`                     | tray run id with bends / tees / crosses / reducers; `RWY_NO_FITTING`                 |
 | `route_containment`               | `specId`, `tradeSize`, `from`, `legs[]`, `pullPoints?`                                                              | conduit id; bends from spec                                                          |
-| `import_cable_list` / `add_cable` | CSV (`tag, od, bendFactor, segregation, from, to`) / one cable                                                 | cable ids; `RWY_CABLE_END_UNKNOWN`                                                    |
+| `import_cable_list`               | CSV (`tag, od, bendFactor, segregation, from, to`) or typed rows (one row = one cable)                         | cable ids; `RWY_CABLE_END_UNKNOWN`                                                    |
 | `route_cables`                | `cableIds?` or `all`                                                                                               | per cable: segments, length; `RWY_UNROUTABLE` (no path accepting its class)          |
 | `cable_schedule` (ro)         | `allowanceMm?`                                                                                                     | rows: tag, from, to, routed length, schedule length (routed + 2 × allowance)          |
 | `check_electrical` (ro)          | —                                                                                                                  | `RWY_TRAY_FILL`, `RWY_CONDUIT_FILL`, `RWY_BEND_RADIUS`, `RWY_CONDUIT_BENDS`, `RWY_SEGREGATION`, `RWY_UNROUTED` |
@@ -398,9 +398,9 @@ checked and committed by a TS command).
 [../09-plant-visualization-review/TECHNICAL_SPEC.md](../09-plant-visualization-review/TECHNICAL_SPEC.md) (BVH, review) ·
 [../11-smart3d-interop/TECHNICAL_SPEC.md](../11-smart3d-interop/TECHNICAL_SPEC.md) (file routes).
 
-## 13. As built (S3P-M1..M3, 2026-12-01)
+## 13. As built (S3P-M1..M3, 2026-12-01; S3P-M4..M6, 2026-12-02)
 
-Parity score 54 % → 63 % (PARITY_MATRIX.md). Every command lives in a plugin of `packages/domain-aec/src/systems/` (slice `doc.systems`, one optional sub-record per
+Parity score 54 % → 63 % after M1..M3 → 75 % after M4..M6 (PARITY_MATRIX.md; the FUNCTIONAL_SPEC KPI asked ≥ 74 % after the MUST items). Every command lives in a plugin of `packages/domain-aec/src/systems/` (slice `doc.systems`, one optional sub-record per
 area, SYS-2); **no core change**: SYS1 O1 was not needed for these milestones (the lock guard uses `CadPlugin.guards`, the To Do providers are a registry inside
 domain-aec, the local check is the interference plugin's `DocumentExtension.reconcile`). Moving them to core extension points stays the SVC-M0 decision.
 
@@ -410,6 +410,9 @@ domain-aec, the local check is the interference plugin's `DocumentExtension.reco
 | S3P-M1 | plant data reports | F-01 (line list lists every pipeline), F-02 (nozzle schedule names the line routed from a nozzle) | SC-S3P-11 rows are claims now; S3P-DRW-10 full |
 | S3P-M2 | `interference` (`review`), `systems/interference/` | `set_interference_aspects`, `run_interference_check`, `set_interference_status`; local check (opt-in `localCheck`) | SC-S3P-08 (`scS3p08Interference.test.ts`), VC-S3P-28..30 (`tests/unit/systems/interference/`) |
 | S3P-M3 | `electrical` (`electrical`), `systems/electrical/` + kernel `systems/shared/linearRoute.ts` | see [systems 02 ELC §10](../../systems/02-electrical/TECHNICAL_SPEC.md) | SC-S3P-02 (`scS3p02Raceway.test.ts`), VC-S3P-06..09 (`tests/unit/systems/electrical/`) |
+| S3P-M4 | `hvac` (`hvac`), `systems/hvac/` + `servicePorts` (`plant_equipment`), `systems/ports/` + `systems/shared/friction.ts` | see [systems 01 HVC §11](../../systems/01-hvac/TECHNICAL_SPEC.md); `add_equipment_port` | SC-S3P-01 (`scS3p01Hvac.test.ts`), VC-S3P-01..05 (`tests/unit/systems/hvac/`) |
+| S3P-M5 | `supports` (`supports`), `systems/supports/` | `import_support_catalog`, `define_support_assembly`, `place_supports`, `support_loads`, `check_supports`, `support_bom`, `export_support_drawing` | SC-S3P-03 (`scS3p03Supports.test.ts`), VC-S3P-10..14 (`tests/unit/systems/supports/`) |
+| S3P-M6 | `spaces` (`spaces`), `systems/spaces/`; `coordinates` (`coordinates`), `systems/coordinates/` | `define_space`, `attach_space`, `delete_space`, `space_contents`, `check_spaces`, `set_ex_rating`, `check_hazardous_areas`; `define_coordinate_system`, `define_ship_frames`, `define_alignment_frame`, `define_map_conversion`, `set_active_coordinate_system`, `coordinates_in_frame`, `list_coordinate_systems`, `add_elevation_plane`, `add_radial_grid`, `grid_point` | SC-S3P-06 (`scS3p06Spaces.test.ts`), VC-S3P-20, 22 (`tests/unit/systems/spaces/`, `tests/unit/systems/coordinates/`) |
 
 Decisions and deviations:
 
@@ -436,4 +439,31 @@ Decisions and deviations:
   instance arrays are left to the full run, and the local check never resolves a record.
 - **Raceway / kernel**: see systems 02 ELC §10. Not built in M3: pulling, span load, sizing, Ex, distance separation rules, cable markers, `via` constraints,
   `plant_report` / colour-rule reach of the new kinds (VC-S3P-42 with SC-S3P-12).
+- **HVAC (M4)**: see systems 01 HVC §11. Codes are the generic `HVC_*` of pack 01 (supersede the `HVA_*` sketch of §6 / §8; plan SC-S3P-01 updated). Plan corrections:
+  SC-S3P-01's spec declared `rect` without rect sizes (added with gauges); the diffusers carry a 25 Pa drop so every path is complete; its relation now reads
+  what the closed forms give: the index path is the leg-1 side take-off (spec tee C 0.5 x pv of the 450 main, 11.9 Pa) — the end diffuser's longer path runs at
+  falling flows without a branch loss. Equipment service ports (`add_equipment_port`, TR-S3P-06) are built for the four non-piping disciplines; only
+  `route_duct` reads them so far (S3P-EQP-05 partial).
+  HVAC follow-ups (2026-12-02, systems 01 HVC §11): duct insulation / lining on runs (spec `coverings`, `set_duct_covering`; free section in flow, sizing and drop;
+  `insulation` envelope clash bodies, takeoff areas, IfcCovering), `hvac_airflow_from_spaces` (five bases, assigned to terminals, re-derived), `hvac_fan_point`
+  (fan component, IfcFan), `jet_fan_count`.
+- **Supports (M5)**: TR-S3P-05 as data — a placed support stores its run, distance along the run, template (or `byRule`) and an optional forced member;
+  the template (by rule), the steel (`findBearingMember` of 02 RTE, hanger reach above, rest reach below), the catalogue row of every slot at the pipe DN and the
+  rod / leg length are re-derived whenever pipes, steel or supports change (`reconcile` rebuilds the bodies). Rod = steel underside - structure part - (CL +
+  OD/2 + insulation + pipe part); leg = (CL - OD/2 - insulation - pipe part) - (steel top + structure part). Tributary length = half the distance to each
+  neighbouring support that still resolves; a run end on a port counts as a support, a free end is carried in full by the last support. Catalogue rows in
+  pipe and structure slots must give their build height (`heightMm`); `support_loads source=weight` must name its contents. `support_loads source=stress` reads the reactions recorded by
+  `record_pipe_stress_results` through an explicit support map (stress models support their own `pipeSupport` elements). `check_supports` loads at the
+  hydrotest weight (water) unless `contents` is given. Follow-ups built (SVC-M3 part): supports by reference (`reference` = elevation, coordinates plane, building level or slab
+  instead of a member; `HSP_REFERENCE_UNKNOWN` / `HSP_REFERENCE_SIDE`) and `place_trapeze` (several pipes on one strut, rods or posts, simply supported beam
+  statics; pipes, HVAC ducts and electrical trays on one strut, systems 03 §7). Not built: seismic bracing (SVC-M3). Plan SC-S3P-03 corrected to realise its description: CL 4200 on a 12 m +Y leg, three IPE300 beams with underside EL 5000 (axis 5150), so the
+  4 m spacing gives three hangers (the +X leg points have no steel and are reported as skipped); `ruleSet` dropped (the plan names its template).
+- **Spaces and coordinates (M6)**: spaces are boxes or extruded polygons with kinds, a hierarchy and an optional hazard (zone, gas group, T-class); attached
+  spaces store host + offset only and are recomputed from the host (they follow moves); membership by centroid / overlap / inside over building-element
+  boxes and every registered clash source (prisms test their bounding box, conservative). Attached maintenance / operation spaces join the interference
+  check as the `maintenance` / `operational` aspect (`systems/interference/spaceHits.ts`). Coordinates: named local systems (origin, rotation about Z,
+  axis names), ship / alignment / map frames (systems 03 §7), `set_active_coordinate_system` (read by `define_space`, `add_elevation_plane`, `add_radial_grid`, `coordinates_in_frame`, the plant equipment placements and `route_pipe` / `route_duct` / `route_containment` for axis-aligned frames: S3P-CRD-02 full), elevation planes and radial grids with `grid_point`. Membership tests each solid box of an
+  object (an L-shaped run does not claim the inside corner of its extent); a hazardous zone attached to its source checks that source; attaching an existing
+  box space keeps it where it stands (prisms refused). Plan SC-S3P-06's
+  last row corrected to the true box centre (z 600). Not built (SVC-M1 / M5): space purposes of the generic space model, rooms as space providers.
 

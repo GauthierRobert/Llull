@@ -17,7 +17,12 @@ export function applyToolCall(
   };
 }
 
-/** Text of a shaped tool result (all content blocks joined), or '' for a null result. */
-export function textOf(result: { content: Array<{ text: string }> } | null): string {
-  return result === null ? '' : result.content.map((c) => c.text).join('\n');
+/** A host tool's answer (exchange / FE / library handlers): the command-bus shape, shaped to text only when printed. */
+type ToolOutcome = Parameters<typeof shapeToolCallContent>[0];
+
+/** Text of a tool result as the CLI prints it (all content blocks joined), or '' for a null result. */
+export function textOf(result: { content: Array<{ text: string }> } | ToolOutcome | null): string {
+  if (result === null) return '';
+  const shaped = 'content' in result ? result : shapeToolCallContent(result);
+  return shaped.content.map((c) => c.text).join('\n');
 }

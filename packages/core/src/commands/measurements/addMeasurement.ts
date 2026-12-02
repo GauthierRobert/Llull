@@ -1,7 +1,7 @@
 /**
  * add_measurement (EN7): store a measurement whose value is re-read from the referenced geometry.
  * @affects doc.measurements; affected: []
- * @invariant the value is never stored (list_measurements / measurement_report re-read it), so moving a referenced entity updates it
+ * @invariant the value is never stored (list_measurements re-reads it), so moving a referenced entity updates it
  * @invariant ids: a new measurement gets a step-scoped `msr-<step>.<k>` id
  * @invariant on history replay a ref whose entity is gone is stored as dangling instead of refused
  * @failure wrong number of refs for the kind -> MSR_REFS; unknown entity -> MSR_REF_UNKNOWN; refs not measurable now -> MSR_INVALID; too many -> MSR_LIMIT; document unchanged
@@ -33,7 +33,7 @@ function stored(doc: CadDocument, measurement: Measurement, reading: Measurement
 export const addMeasurement = defineCommand({
   name: 'add_measurement',
   description:
-    'Store a persistent measurement. Its value is never stored: list_measurements / measurement_report re-read it from the referenced geometry, so it follows the entities ' +
+    'Store a persistent measurement. Its value is never stored: list_measurements re-reads it from the referenced geometry, so it follows the entities ' +
     'when they move or change (a deleted entity makes it "dangling", never an error). `refs` are {entityId} (a plain entity id; instance-array member refs like arr-1#3 are not accepted: detach_array_instances first or use a {point}) or {point:[x,y,z]}. Kinds: "distance" (2 refs: entity centres and / or points; ' +
     'document units), "angle" (3 locations vertex, arm1, arm2, or 2 refs that are line entities; degrees), "area" (1 closed 2D shape, region or surface sheet; units²), ' +
     '"perimeter" (1 line, polyline, rectangle, circle, arc or region; units), "radius" (1 circle, arc, sphere or cylinder), "point" (1 location; value = distance from the origin, vector = [x,y,z]). ' +

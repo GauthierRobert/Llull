@@ -61,7 +61,7 @@ describe('units in every schema (TR-FTR-01)', () => {
   it.each(names)('%s states a unit for every numeric parameter', (name) => {
     const schema = toToolSchemas().find((entry) => entry.name === name);
     expect(schema).toBeDefined();
-    const numeric = Object.entries(schema?.input_schema.properties ?? {}).flatMap(([key, spec]) => numericParams(spec, key));
+    const numeric = Object.entries(schema?.inputSchema.properties ?? {}).flatMap(([key, spec]) => numericParams(spec, key));
     for (const { path, description } of numeric)
       expect(
         UNIT_WORDS.some((word) => description.toLowerCase().includes(word.toLowerCase())),

@@ -2,7 +2,9 @@
 import { describe, expect, it } from 'vitest';
 import { SimulationDivergedError, type ActuatorBlock, type SimulationModel, type SimulationTrace } from '@core/dynamics/physicsEngine';
 import { integrate } from '@physics-reference/dormandPrince';
-import { cholesky, matMul, quaternionOf, rotation, semiDefiniteSolver, transpose3 } from '@physics-reference/linalg';
+import { quaternionOf, rotation, semiDefiniteSolver, transpose3 } from '@physics-reference/linalg';
+import { mulMat3 } from '@lib/axisRotation';
+import { cholesky } from '@lib/denseLinalg';
 import { createReferencePhysics } from '@physics-reference/referencePhysics';
 import { body, joint, model, pendulum } from './modelFixtures';
 
@@ -104,16 +106,19 @@ describe('linear algebra helpers', () => {
     expect(quaternionOf(rotation([0, 0, 1], Math.PI))[3]).toBeCloseTo(1, 9);
     expect(quaternionOf(rotation([0, 0, 1], 1))[0]).toBeCloseTo(Math.cos(0.5), 12);
     const turn = rotation([0.6, 0, 0.8], 0.7);
-    const product = matMul(turn, transpose3(turn));
+    const product = mulMat3(turn, transpose3(turn));
     [1, 0, 0, 0, 1, 0, 0, 0, 1].forEach((value, i) => expect(product[i]).toBeCloseTo(value, 12));
   });
 
   it('cholesky rejects an indefinite matrix; the semidefinite solver drops dependent rows and keeps consistent right-hand sides exact', () => {
     expect(
-      cholesky([
-        [1, 2],
-        [2, 1],
-      ]),
+      cholesky(
+        [
+          [1, 2],
+          [2, 1],
+        ],
+        0,
+      ),
     ).toBeNull();
     const solve = semiDefiniteSolver([
       [2, 2, 0],

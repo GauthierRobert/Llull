@@ -10,12 +10,11 @@ export interface CommandMapMeasure {
   delete_measurement: { ids: readonly string[] };
   find_contacts: { entityIds?: readonly string[] | undefined; tolerance?: { value: number; unit: "mm" | "cm" | "m" | "in" | "ft" } | undefined; nearMissFactor?: number | undefined };
   geometric_validation_properties: { entityIds?: readonly string[] | undefined; includeAssemblies?: boolean | undefined };
-  list_measurements: { ids?: readonly string[] | undefined };
+  list_measurements: { ids?: readonly string[] | undefined; format?: "csv" | "json" | "markdown" | undefined };
   mass_properties: { entityId: string; density?: number | { value: number; unit: string } | undefined; massUnit?: "g" | "kg" | "lb" | undefined; frame?: "document" | "entity" | undefined; about?: V3 | undefined; surfaceModel?: "level_mesh" | "limit_patches" | undefined; purpose?: "general" | "weight-and-balance" | undefined };
   measure_angle: { points?: readonly [V3, V3, V3] | undefined; lineId1?: string | undefined; lineId2?: string | undefined };
   measure_area: { entityId?: string | undefined; points?: readonly (V2)[] | undefined };
   measure_bounding_box: { entityId?: string | undefined; useSelection?: boolean | undefined };
   measure_distance: { point1?: V3 | undefined; point2?: V3 | undefined; entityId1?: string | undefined; entityId2?: string | undefined };
   measure_perimeter: { entityId: string };
-  measurement_report: { format?: "csv" | "json" | "markdown" | undefined; ids?: readonly string[] | undefined };
 }

@@ -3,7 +3,6 @@
 import type { CommandResult } from '../types';
 import { defineCommand, z } from '../schema';
 import { changed, commandError, noop } from '../noop';
-import { currentContext } from '../context';
 import { LINEAR_TOLERANCE_RANGE_MM, modelingToleranceOf } from '../../model/kernelSettings';
 import { kernelStampOf } from '../persistence/kernelStamp';
 import type { DocumentKernelSettings } from '../../model/types';
@@ -56,7 +55,7 @@ export const setModelingTolerance = defineCommand({
         error: commandError('KRN_TOLERANCE_OUT_OF_RANGE', 'pass values inside the stated ranges (millimetres / radians)', [], bad),
       };
     }
-    const stamp = kernelStampOf((ctx ?? currentContext()).kernel);
+    const stamp = kernelStampOf(ctx.kernel);
     const kernel = doc.kernelSettings?.kernel ?? stamp?.kernel ?? 'manifold';
     const kernelSettings: DocumentKernelSettings = { ...doc.kernelSettings, kernel, modelingTolerance: next };
     return changed(

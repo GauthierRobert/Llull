@@ -59,12 +59,7 @@ export function actPayload(
 export type ActGate = { readonly refusal: CommandResult } | { readonly signer: string };
 
 /** Clear a human-only act: the verified signer, or the `PLM_HUMAN_GATE` refusal (no port, no / bad / foreign signature, untrusted key). */
-export function humanAct(
-  doc: CadDocument,
-  command: string,
-  params: Readonly<Record<string, unknown>>,
-  ctx: ExecutionContext | undefined,
-): ActGate {
+export function humanAct(doc: CadDocument, command: string, params: Readonly<Record<string, unknown>>, ctx: ExecutionContext): ActGate {
   const { act, ids, details } = actParts(doc, command, params, ctx);
   const outcome = humanGate(ctx?.humanSignature ?? null, act, ids, params['confirmation'], details);
   if (outcome.cleared) return { signer: outcome.signer };

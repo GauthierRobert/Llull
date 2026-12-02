@@ -15,7 +15,7 @@ the math pure in `packages/core/src` (`commands/measure*.ts`, `lib/`) and unit-t
 - Math is pure + tested: `.claude/rules/workflow.md` (W3)
 
 ## The query contract (differs from mutating commands)
-A query is a `defineCommand` with `annotations: { readOnly: true }` (tool-schema `readOnlyHint`; no
+A query is a `defineCommand` with `annotations: { readOnly: true }` (tool annotation `readOnly`; no
 feature step). It returns the SAME document, `affected: []`, a factual `summary` with units
 ("distance = 42.0 mm"), and the structured value in `CommandResult.data`. The `summary` is for humans/AI to read; `data` is for an
 agent to consume programmatically. NEVER mutate the document in a query.
@@ -28,7 +28,7 @@ agent to consume programmatically. NEVER mutate the document in a query.
 
 - Pure geometry math lives in `packages/core/src`; the command just gathers params, calls it,
   and packages `summary` + `data`. Unit-test the math exhaustively (it feeds the gate).
-- Exact-solid queries need the geometry kernel: read `ctx?.kernel` and declare
+- Exact-solid queries need the geometry kernel: read `ctx.kernel` and declare
   `requiresKernel` (architecture L9); otherwise use bounding-box / mesh math behind the same
   query contract.
 

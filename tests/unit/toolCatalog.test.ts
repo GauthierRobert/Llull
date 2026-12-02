@@ -1,12 +1,12 @@
 /** The CLI tool catalog (`@protocol`): command tools from the registry, tool search (`llull search`), toolsets, guide text. */
 import { describe, it, expect } from 'vitest';
 import { createEmptyDocument } from '@core/model/types';
-import { listCommands } from '@core/commands/registry';
+import { listCommands, toToolSchemas } from '@core/commands/registry';
 import {
   buildAllTools,
-  buildCommandTools,
   buildExchangeToolDefinitions,
   buildFeaToolDefinitions,
+  buildHostToolDefinitions,
   buildLibraryToolDefinitions,
   buildNativeToolDefinitions,
   searchTools,
@@ -16,17 +16,19 @@ import {
   TOOLSETS,
 } from '@protocol/index';
 import { CONVENTIONS_GUIDE } from '@protocol/conventions';
+import { cfdToolDefinitions } from '@server/cfd/cfdToolDefinitions';
 import { applyToolCall } from '../helpers/applyToolCall';
 import { expectPure } from '../helpers/expectNoOp';
 
-describe('buildCommandTools()', () => {
-  it('one tool per command, in registry order', () => {
-    const tools = buildCommandTools();
+describe('toToolSchemas()', () => {
+  it('one tool per command, in registry order, in the one ToolDefinition shape', () => {
+    const tools = toToolSchemas();
     expect(tools.map((t) => t.name)).toEqual(listCommands().map((c) => c.name));
     for (const tool of tools) {
       expect(tool.description.length).toBeGreaterThan(0);
       expect(tool.inputSchema.type).toBe('object');
       expect('input_schema' in tool).toBe(false);
+      for (const key of Object.keys(tool.annotations ?? {})) expect(['readOnly', 'destructive', 'idempotent']).toContain(key);
     }
   });
 });
@@ -160,7 +162,17 @@ const allToolNames = [
   ...buildFeaToolDefinitions().map((tool) => tool.name),
   ...buildLibraryToolDefinitions().map((tool) => tool.name),
   ...buildNativeToolDefinitions().map((tool) => tool.name),
+  ...cfdToolDefinitions().map((tool) => tool.name),
 ];
+
+describe('buildHostToolDefinitions', () => {
+  it('is the one host-tool list: exchange + FE + library + native + the host-defined ones, and buildAllTools adds the registry commands', () => {
+    const host = buildHostToolDefinitions(cfdToolDefinitions()).map((tool) => tool.name);
+    expect(host).toEqual(allToolNames.slice(listCommands().length));
+    expect(buildAllTools(cfdToolDefinitions()).map((tool) => tool.name)).toEqual(allToolNames);
+    expect(buildHostToolDefinitions().map((tool) => tool.name)).not.toContain('cfd_probe');
+  });
+});
 
 describe('TOOLSETS', () => {
   it('assigns every tool to exactly one toolset', () => {
@@ -204,7 +216,7 @@ describe('TOOLSETS', () => {
 
 describe('backticked names in the conventions guide', () => {
   it('mentions only real tools and parameters (or document fields)', () => {
-    const tools = buildAllTools();
+    const tools = buildAllTools(cfdToolDefinitions());
     const known = new Set<string>(tools.map((tool) => tool.name));
     for (const tool of tools) {
       const schema = tool.inputSchema as { properties?: Record<string, unknown> };

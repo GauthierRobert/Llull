@@ -57,7 +57,6 @@ export const checkTimestepConvergence = defineCommand({
     const fail = failer(doc, NAME);
     if (ctx?.physics === null || ctx?.physics === undefined)
       return fail('no physics engine is loaded yet (MuJoCo loads at startup; retry in a moment)');
-    const context = ctx;
     const engineName = ctx.physics.name;
     const dynamics = dynamicsOf(doc);
     const crank = crankOf(dynamics);
@@ -70,7 +69,7 @@ export const checkTimestepConvergence = defineCommand({
     if (rpm === undefined) return fail('give `rpm` (no calibrated speed and no initial crank speed to default to)');
     const gate = params.gate ?? solverSettingsOf(dynamics).timestepSensitivityGate;
     const cycles = params.cycles ?? 2;
-    const base = runOperatingPoint(doc, { mode: 'governed', rpm, cycles }, context);
+    const base = runOperatingPoint(doc, { mode: 'governed', rpm, cycles }, ctx);
     const items: ReviewItem[] = [];
     let data: Record<string, unknown> = {};
     if ('error' in base) {
@@ -80,7 +79,7 @@ export const checkTimestepConvergence = defineCommand({
         }),
       );
     } else {
-      const fine = runOperatingPoint(doc, { mode: 'governed', rpm, cycles, timestepS: base.timestepS / 2 }, context);
+      const fine = runOperatingPoint(doc, { mode: 'governed', rpm, cycles, timestepS: base.timestepS / 2 }, ctx);
       if ('error' in fine)
         items.push(
           reviewItem('dynamics', 'FPR_TIMESTEP_SENSITIVE', 'not_run', [crank], `The run at half the timestep failed: ${fine.error}`, {

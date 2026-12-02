@@ -11,7 +11,7 @@ import { sha256Hex } from './sha256';
 import { emptyHistory, historySummary, recordChange, stepHistory, type History, type HistoryDirection } from '@protocol/history';
 import type { LiveCommandSource } from '@protocol/liveSync';
 import type { CommandResponseBody } from '@protocol/restProtocol';
-import { runHostCommand, runHostCommandResolved, type HostRun } from './plm/hostRun';
+import { runHostCommand, runHostCommandResolved, type HostRun } from './hostRun';
 import type { JobProgress } from './native/deferredRun';
 
 const MAX_IDEMPOTENCY_ENTRIES = 1000; // commandId -> result LRU

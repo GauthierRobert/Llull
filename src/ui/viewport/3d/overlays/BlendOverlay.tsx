@@ -1,13 +1,13 @@
 // Review overlay of the blends of the selected solids (06 BLD M5, presentation only): the contact lines, junctions, corner patches and chamfer legs that
 // `check_blends` measured, drawn from `blend_overlay` (a read-only host query, re-run when the solid changes) and coloured by their status.
 
-import React, { useEffect, useMemo } from 'react';
-import { useShallow } from 'zustand/react/shallow';
-import { is3D, type Entity } from '@core/model/types';
+import React, { useMemo } from 'react';
+import type { Entity } from '@core/model/types';
 import { useStore } from '@ui/store';
 import { useBlendOverlayStore } from '@ui/store/blendOverlayStore';
 import { useHostQuery } from '@ui/panels/analysis/useHostQuery';
 import { Segments } from './Segments';
+import { SelectedSolidsOverlay, useOverlayStatusLines } from './SelectedSolidsOverlay';
 import { OVERLAY_STATUSES, junctionMarkers, lineSegments, parseBlendOverlay, statusLine } from './blendOverlayGeometry';
 
 /** Solids drawn at once. */
@@ -33,10 +33,8 @@ function BlendSolid({ entity }: { entity: Entity }): React.ReactElement | null {
           : statusLine(entity.id, view),
     [query, view, entity.id],
   );
-  useEffect(() => {
-    setStatus(entity.id, line === null ? [] : [line]);
-    return () => setStatus(entity.id, []);
-  }, [entity.id, line, setStatus]);
+  const lines = useMemo(() => (line === null ? [] : [line]), [line]);
+  useOverlayStatusLines(setStatus, entity.id, lines);
   const parts = useMemo(
     () =>
       view === null
@@ -85,22 +83,5 @@ function BlendSolid({ entity }: { entity: Entity }): React.ReactElement | null {
 
 export function BlendOverlay(): React.ReactElement | null {
   const enabled = useBlendOverlayStore((s) => s.enabled);
-  const drawn = useStore(
-    useShallow((s) =>
-      s.document.selection
-        .flatMap((id) => {
-          const entity = s.document.entities[id];
-          return entity !== undefined && is3D(entity) && entity.kind !== 'instance' ? [entity] : [];
-        })
-        .slice(0, MAX_BLEND_OVERLAYS),
-    ),
-  );
-  if (!enabled) return null;
-  return (
-    <group name="blend-overlay">
-      {drawn.map((entity) => (
-        <BlendSolid key={entity.id} entity={entity} />
-      ))}
-    </group>
-  );
+  return <SelectedSolidsOverlay enabled={enabled} limit={MAX_BLEND_OVERLAYS} name="blend-overlay" Item={BlendSolid} />;
 }

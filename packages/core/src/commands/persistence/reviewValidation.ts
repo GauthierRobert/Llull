@@ -5,8 +5,7 @@ import { ISSUE_PRIORITIES, ISSUE_STATUSES, ISSUE_TRANSITIONS, MARKUP_SHAPES, PRO
 import { isRecord } from '../../lib/isRecord';
 import { isStringArray } from '../../lib/isStringArray';
 import { isReservedKey } from '../../lib/reservedKey';
-
-const isVec3 = (value: unknown): boolean => Array.isArray(value) && value.length === 3 && value.every((n) => Number.isFinite(n));
+import { isVec3 } from '../../lib/vec3';
 
 const isOneOf = (list: readonly string[], value: unknown): boolean => typeof value === 'string' && list.includes(value);
 

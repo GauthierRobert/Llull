@@ -72,6 +72,21 @@ describe('SSE backpressure and cap', () => {
     expect(liveSubscriberCount()).toBe(before);
   });
 
+  it('ends a stream whose opening snapshot cannot be written (no silent, unsubscribed stream)', () => {
+    const dead = {
+      write: vi.fn(() => {
+        throw new Error('socket gone');
+      }),
+      end: vi.fn(),
+      destroy: vi.fn(),
+      writableLength: 0,
+    } as unknown as Response;
+    const before = liveSubscriberCount();
+    subscribeLive(dead)();
+    expect(dead.end).toHaveBeenCalled();
+    expect(liveSubscriberCount()).toBe(before);
+  });
+
   it('GET /live answers 503 at the subscriber cap', async () => {
     const unsubscribers = Array.from({ length: MAX_LIVE_SUBSCRIBERS }, () => subscribeLive(fakeResponse(0)));
     const res = await request(app).get('/live');

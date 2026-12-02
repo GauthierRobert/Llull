@@ -13,14 +13,13 @@ import { cutMeshByPlane } from './planeCut';
 import { faceNormal, shellOfQuads } from './quadCage';
 import { SurfaceIndex } from './surfaceIndex';
 import { appendAll } from '../../lib/appendAll';
+import { dot3, sub3 } from '../../lib/vec3';
 
 const at = (positions: ReadonlyArray<number>, index: number): Vec3 => [
   positions[3 * index] as number,
   positions[3 * index + 1] as number,
   positions[3 * index + 2] as number,
 ];
-const sub = (p: Vec3, q: Vec3): Vec3 => [p[0] - q[0], p[1] - q[1], p[2] - q[2]];
-const dot = (p: Vec3, q: Vec3): number => p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
 
 type Edge = readonly [number, number];
 
@@ -94,7 +93,7 @@ export function rimLoop(source: MeshData, loop: ReadonlyArray<number>, axis: num
   let length = 0;
   points.forEach((p, k) => {
     starts.push(length);
-    const d = sub(points[(k + 1) % points.length] as Vec3, p);
+    const d = sub3(points[(k + 1) % points.length] as Vec3, p);
     length += Math.hypot(d[0], d[1], d[2]);
   });
   const rim: RimLoop = { points, starts, length, corners: [] };
@@ -113,10 +112,10 @@ export function rimLoop(source: MeshData, loop: ReadonlyArray<number>, axis: num
   const turns = points
     .map((q, k) => {
       const arc = starts[k] as number;
-      const incoming = sub(q, rimPointAt(rim, arc - reach));
-      const outgoing = sub(rimPointAt(rim, arc + reach), q);
+      const incoming = sub3(q, rimPointAt(rim, arc - reach));
+      const outgoing = sub3(rimPointAt(rim, arc + reach), q);
       const norms = Math.hypot(incoming[0], incoming[1], incoming[2]) * Math.hypot(outgoing[0], outgoing[1], outgoing[2]);
-      return { arc, k, cosine: norms > 0 ? dot(incoming, outgoing) / norms : 1 };
+      return { arc, k, cosine: norms > 0 ? dot3(incoming, outgoing) / norms : 1 };
     })
     .filter((t) => t.cosine < cosine)
     .sort((x, y) => x.cosine - y.cosine);
@@ -129,7 +128,7 @@ export function meanEdge(positions: ReadonlyArray<number>, quads: ReadonlyArray<
   let sum = 0;
   for (let f = 0; f < quads.length / 4; f++)
     for (let k = 0; k < 4; k++) {
-      const d = sub(at(positions, quads[4 * f + k] as number), at(positions, quads[4 * f + ((k + 1) % 4)] as number));
+      const d = sub3(at(positions, quads[4 * f + k] as number), at(positions, quads[4 * f + ((k + 1) % 4)] as number));
       sum += Math.hypot(d[0], d[1], d[2]);
     }
   return quads.length === 0 ? 0 : sum / quads.length;
@@ -307,7 +306,7 @@ export function snapQuadBoundary(
       continue;
     const before = faceNormal(positions, quads, f);
     const after = faceNormal(moved, quads, f);
-    if (!(dot(before, after) > 0)) return problem('shape', `snapping the boundary onto the source folds or collapses quad ${f}`);
+    if (!(dot3(before, after) > 0)) return problem('shape', `snapping the boundary onto the source folds or collapses quad ${f}`);
   }
   return { positions: moved, loops: quadLoops.length, worstMove };
 }
@@ -324,10 +323,10 @@ export function orientQuadsToSource(source: MeshData, positions: ReadonlyArray<n
     const face = index.closest(centre).face;
     if (face < 0) continue;
     const [p, q, r] = [0, 1, 2].map((k) => at(source.positions, source.indices[3 * face + k] as number)) as [Vec3, Vec3, Vec3];
-    const [u, v] = [sub(q, p), sub(r, p)];
+    const [u, v] = [sub3(q, p), sub3(r, p)];
     const normal: Vec3 = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
     const s = shell[f] as number;
-    vote[s] = (vote[s] as number) + Math.sign(dot(faceNormal(positions, quads, f), normal));
+    vote[s] = (vote[s] as number) + Math.sign(dot3(faceNormal(positions, quads, f), normal));
   }
   const out: number[] = [];
   for (let f = 0; f < quads.length / 4; f++) {

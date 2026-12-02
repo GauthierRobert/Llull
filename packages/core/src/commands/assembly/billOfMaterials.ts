@@ -78,12 +78,7 @@ interface WeightedInstance {
   readonly weight: number;
 }
 
-function rowMass(
-  doc: CadDocument,
-  partRef: PartRef | undefined,
-  entries: readonly WeightedInstance[],
-  ctx: ExecutionContext | undefined,
-): RowMass {
+function rowMass(doc: CadDocument, partRef: PartRef | undefined, entries: readonly WeightedInstance[], ctx: ExecutionContext): RowMass {
   const masses = entries.map(({ instance }) => instanceMass(doc, instance, ctx));
   const failed = masses.find((m) => m.massKg === null);
   const quantity = entries.reduce((sum, { weight }) => sum + weight, 0);

@@ -1,0 +1,8 @@
+# Plant coordinates (S3P-M6 VC-S3P-22): a system rotated 30 degrees about [100000, 50000], an elevation plane and a radial grid point
+design coordinates units=mm
+define_coordinate_system unit name="UNIT-100" origin=[100000,50000,0] rotationDegCcw=30 axisNames=["E","N","EL"]
+add_elevation_plane tos name="TOS-100" elevationMm=5000
+add_radial_grid ring name="TANK-RING" centre=[0,0] anglesDeg=[0,90,180,270] radiiMm=[5000,10000]
+check coordinates_in_frame system="UNIT-100" points=[[101000,50000,3000]] path=points.0.local.0 expect ~= 866.0254 ± 0.001%
+check coordinates_in_frame system="UNIT-100" points=[[101000,50000,3000]] path=points.0.local.1 expect ~= -500 ± 0.001%
+check grid_point grid="TANK-RING" angleDeg=90 radiusMm=10000 elevation="TOS-100" path=point.2 expect == 5000

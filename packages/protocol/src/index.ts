@@ -3,7 +3,6 @@
  * helpers used only inside one module stay private to it. Transports (HTTP routes, the CLI) belong in `server/`.
  */
 
-export { buildCommandTools } from './tools';
 export { shapeToolCallContent } from './toolResult';
 export { redactLicensedOutcome } from './redactLicensed';
 export { CONVENTIONS_GUIDE } from './guide';
@@ -26,7 +25,7 @@ export { buildFeaToolDefinitions, FEA_SOLVE_THREADS, FEA_SOLVE_TIMEOUT_S } from 
 export { buildLibraryToolDefinitions, type MaterialLibraryStorePort, type LibraryRegistration } from './libraryTools';
 export { buildNativeToolDefinitions, nativeLinesForwardedKeys } from './nativeTools';
 
-export { buildAllTools, searchTools } from './discovery';
+export { buildAllTools, buildHostToolDefinitions, searchTools } from './discovery';
 
 export type { ToolsetName } from './toolsets';
 export { TOOLSET_NAMES, TOOLSETS, TOOLSET_SEE_ALSO, isToolsetName, toolsetOf } from './toolsets';

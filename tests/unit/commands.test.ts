@@ -121,7 +121,7 @@ describe('command layer', () => {
     expect(schemas).toHaveLength(listCommands().length);
     for (const s of schemas) {
       expect(s.name).toBeTruthy();
-      expect(s.input_schema.type).toBe('object');
+      expect(s.inputSchema.type).toBe('object');
     }
   });
 
@@ -479,7 +479,7 @@ describe('render_view', () => {
     const bad = execute(doc, 'render_view', { mode: 'vector', view: 'diagonal' });
     expectNoOp(bad, doc, 'render_view rejected: invalid params');
     expect(bad.data).toBeUndefined();
-    expect(toToolSchemas().find((s) => s.name === 'render_view')?.input_schema.required).toEqual([]);
+    expect(toToolSchemas().find((s) => s.name === 'render_view')?.inputSchema.required).toEqual([]);
   });
 
   it.each<[string, Array<[string, object]>, string, string, number?]>([
@@ -1265,7 +1265,7 @@ describe('export_stl', () => {
     expect(named.startsWith('solid my_part')).toBe(true);
     expect(named.endsWith('endsolid my_part')).toBe(true);
     const schema = toToolSchemas().find((s) => s.name === 'export_stl');
-    expect(schema?.annotations?.readOnlyHint).toBe(true);
+    expect(schema?.annotations?.readOnly).toBe(true);
   });
 
   it.each<[string, object]>([
@@ -1422,8 +1422,8 @@ describe('recipes', () => {
     expect(Object.keys(loaded.recipes)).toEqual(['r']);
     expect(loaded.recipes['r']!.steps).toHaveLength(1);
     const schemas = toToolSchemas();
-    expect(schemas.find((s) => s.name === 'save_recipe')?.annotations?.idempotentHint).toBe(true);
-    expect(schemas.find((s) => s.name === 'instantiate_recipe')?.annotations?.idempotentHint).toBeUndefined();
+    expect(schemas.find((s) => s.name === 'save_recipe')?.annotations?.idempotent).toBe(true);
+    expect(schemas.find((s) => s.name === 'instantiate_recipe')?.annotations?.idempotent).toBeUndefined();
   });
 });
 
@@ -1542,7 +1542,7 @@ describe('clear_document', () => {
     expectNoOp(execute(e, 'clear_document', {}), e, 'already empty');
     const schema = toToolSchemas().find((s) => s.name === 'clear_document');
     expect(schema!.description).toBeTruthy();
-    expect(schema!.annotations?.destructiveHint).toBe(true);
+    expect(schema!.annotations?.destructive).toBe(true);
   });
 });
 
@@ -1585,8 +1585,8 @@ describe('set_camera', () => {
 
   it('tool schema is idempotent with an optional target', () => {
     const schema = toToolSchemas().find((s) => s.name === 'set_camera')!;
-    expect(schema.annotations?.idempotentHint).toBe(true);
-    expect(schema.input_schema.required ?? []).not.toContain('target');
+    expect(schema.annotations?.idempotent).toBe(true);
+    expect(schema.inputSchema.required ?? []).not.toContain('target');
   });
 });
 
@@ -1649,7 +1649,7 @@ describe('fit_view', () => {
   });
 
   it('tool schema lists every direction', () => {
-    const dir = toToolSchemas().find((s) => s.name === 'fit_view')!.input_schema.properties['direction'];
+    const dir = toToolSchemas().find((s) => s.name === 'fit_view')!.inputSchema.properties['direction'];
     expect(dir!.enum).toEqual(expect.arrayContaining(['front', 'back', 'left', 'right', 'top', 'bottom', 'iso', 'current']));
   });
 });
@@ -1667,11 +1667,11 @@ describe('export_obj / export_gltf', () => {
     return { data, view: new DataView(b.buffer, b.byteOffset, b.byteLength) };
   };
 
-  it.each(['export_obj', 'export_gltf'])('%s is read-only, pure, and flagged readOnlyHint', (name) => {
+  it.each(['export_obj', 'export_gltf'])('%s is read-only, pure, and flagged readOnly', (name) => {
     const r = execute(boxDoc2, name, {});
     expectNoOp(r, boxDoc2);
     expectPure(boxDoc2, () => [execute(boxDoc2, name, {}), execute(boxDoc2, name, { binary: true })]);
-    expect(toToolSchemas().find((s) => s.name === name)?.annotations?.readOnlyHint).toBe(true);
+    expect(toToolSchemas().find((s) => s.name === name)?.annotations?.readOnly).toBe(true);
   });
 
   it.each([
@@ -2160,7 +2160,7 @@ describe('guardCommand contract', () => {
     expect(execute(doc, 'add_box', { size: [1, 1, 1], position: [1] }).summary).toContain('malformed position');
     expect(first(execute(doc, 'add_box', { size: [1, 1, 1], position: [2, 3] })).position).toEqual([2, 3, 0]);
     const schema = toToolSchemas().find((t) => t.name === 'add_box')!;
-    expect(schema.input_schema.properties['position']!.description).toContain('[x, y] is accepted and placed at z=0');
+    expect(schema.inputSchema.properties['position']!.description).toContain('[x, y] is accepted and placed at z=0');
   });
 
   it('a throwing command yields the no-op path and warns with the command name', () => {

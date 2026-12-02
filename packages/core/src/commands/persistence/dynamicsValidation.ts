@@ -2,7 +2,7 @@
 
 import { isRecord } from '../../lib/isRecord';
 import { isStringArray } from '../../lib/isStringArray';
-import { isFiniteNumber } from '../../lib/isFiniteNumber';
+import { isFiniteNumber, isNonNegativeNumber, isPositiveNumber } from '../../lib/isFiniteNumber';
 import { isReservedKey } from '../../lib/reservedKey';
 import { inductionMotorProblem, pmsmMotorProblem, stepperMotorProblem } from './machinesValidation';
 import { dcMotorProblem, driveProblem, driveReferenceProblems, profileProblem } from './drivesValidation';
@@ -13,10 +13,8 @@ import { jointPhysicsProblem, loadScheduleProblem, transmissionProblem, transmis
 import { appendAll } from '../../lib/appendAll';
 import { inertiaProblem } from '../../lib/inertiaProblem';
 import type { Symmetric3 } from '../../lib/symmetricEigen';
+import { isVec3 } from '../../lib/vec3';
 
-const isVec3 = (value: unknown): boolean => Array.isArray(value) && value.length === 3 && value.every(isFiniteNumber);
-const isNonNegative = (value: unknown): boolean => isFiniteNumber(value) && value >= 0;
-const isPositive = (value: unknown): boolean => isFiniteNumber(value) && value > 0;
 const isOptional = (value: unknown, check: (v: unknown) => boolean): boolean => value === undefined || check(value);
 const isInertia = (value: unknown): boolean => Array.isArray(value) && value.length === 6 && value.every(isFiniteNumber);
 
@@ -27,7 +25,7 @@ const bodyProblem: Check = (body) =>
     ? 'entityIds must be a non-empty string array'
     : typeof body['fixed'] !== 'boolean'
       ? 'fixed must be a boolean'
-      : !isOptional(body['density'], isPositive) || !isOptional(body['massKg'], isPositive)
+      : !isOptional(body['density'], isPositiveNumber) || !isOptional(body['massKg'], isPositiveNumber)
         ? 'density / massKg must be positive numbers'
         : !isOptional(body['inertiaKgM2'], isInertia)
           ? 'inertiaKgM2 must be 6 finite numbers [Ixx, Iyy, Izz, Ixy, Ixz, Iyz]'
@@ -42,9 +40,9 @@ const jointProblem: Check = (joint) =>
       ? 'parent and child must be strings'
       : !isVec3(joint['anchor']) || !isVec3(joint['axis']) || !isOptional(joint['anchorOnChild'], isVec3)
         ? 'anchor, axis and anchorOnChild must be [x, y, z] finite numbers'
-        : !isNonNegative(joint['damping']) || !isNonNegative(joint['friction']) || !isFiniteNumber(joint['initialVelocity'])
+        : !isNonNegativeNumber(joint['damping']) || !isNonNegativeNumber(joint['friction']) || !isFiniteNumber(joint['initialVelocity'])
           ? 'damping, friction must be >= 0 and initialVelocity finite'
-          : !isOptional(joint['stiffness'], isNonNegative) || !isOptional(joint['springReference'], isFiniteNumber)
+          : !isOptional(joint['stiffness'], isNonNegativeNumber) || !isOptional(joint['springReference'], isFiniteNumber)
             ? 'stiffness must be >= 0 and springReference finite'
             : joint['kind'] === 'spherical' &&
                 (joint['damping'] !== 0 || joint['friction'] !== 0 || joint['initialVelocity'] !== 0 || joint['stiffness'] !== undefined)
@@ -61,9 +59,11 @@ const motorProblem: Check = (motor) => {
   if (motor['kind'] === 'torque_curve')
     return isCurve(motor['curve']) && isFiniteNumber(motor['throttle']) ? null : 'torque_curve needs curve [[rpm, N·m], …] and throttle';
   if (motor['kind'] === 'speed')
-    return isFiniteNumber(motor['rpm']) && isPositive(motor['maxTorque']) ? null : 'speed needs rpm and maxTorque > 0';
+    return isFiniteNumber(motor['rpm']) && isPositiveNumber(motor['maxTorque']) ? null : 'speed needs rpm and maxTorque > 0';
   if (motor['kind'] === 'linear_speed')
-    return isFiniteNumber(motor['speedMps']) && isPositive(motor['maxForceN']) ? null : 'linear_speed needs speedMps and maxForceN > 0';
+    return isFiniteNumber(motor['speedMps']) && isPositiveNumber(motor['maxForceN'])
+      ? null
+      : 'linear_speed needs speedMps and maxForceN > 0';
   if (motor['kind'] === 'dc') return dcMotorProblem(motor);
   if (motor['kind'] === 'pmsm') return pmsmMotorProblem(motor);
   if (motor['kind'] === 'stepper') return stepperMotorProblem(motor);
@@ -74,9 +74,9 @@ const motorProblem: Check = (motor) => {
 const propellerProblem: Check = (propeller) =>
   typeof propeller['joint'] !== 'string'
     ? 'joint must be a string'
-    : !isPositive(propeller['diameter']) || !isPositive(propeller['airDensity'])
+    : !isPositiveNumber(propeller['diameter']) || !isPositiveNumber(propeller['airDensity'])
       ? 'diameter and airDensity must be positive'
-      : !isNonNegative(propeller['thrustCoefficient']) || !isNonNegative(propeller['powerCoefficient'])
+      : !isNonNegativeNumber(propeller['thrustCoefficient']) || !isNonNegativeNumber(propeller['powerCoefficient'])
         ? 'thrust / power coefficients must be >= 0'
         : !isVec3(propeller['thrustDirection'])
           ? 'thrustDirection must be [x, y, z]'
@@ -96,7 +96,10 @@ const wiebeProblem = (model: Record<string, unknown>): string | null => {
   if (!isRecord(heat) || (heat['kind'] !== 'per_cycle_J' && heat['kind'] !== 'target_imep_Pa') || !isFiniteNumber(heat['value']))
     return 'wiebe needs heat { kind: per_cycle_J | target_imep_Pa, value }';
   const keys = ['startDeg', 'durationDeg', 'a', 'm', 'compressionIndex', 'expansionIndex', 'intakePressurePa'];
-  return allFinite(model, keys) && isPositive(model['durationDeg']) && isPositive(model['a']) && isGreaterThanMinusOne(model['m'])
+  return allFinite(model, keys) &&
+    isPositiveNumber(model['durationDeg']) &&
+    isPositiveNumber(model['a']) &&
+    isGreaterThanMinusOne(model['m'])
     ? null
     : 'wiebe needs finite startDeg, durationDeg > 0, a > 0, m > -1, compressionIndex, expansionIndex, intakePressurePa';
 };
@@ -105,8 +108,8 @@ const singleZoneProblem = (model: Record<string, unknown>): string | null => {
   const [burn, woschni, heat] = [model['burn'], model['woschni'], model['heat']];
   if (
     !isRecord(burn) ||
-    !isPositive(burn['durationDeg']) ||
-    !isPositive(burn['a']) ||
+    !isPositiveNumber(burn['durationDeg']) ||
+    !isPositiveNumber(burn['a']) ||
     !allFinite(burn, ['rpmExponent']) ||
     !isGreaterThanMinusOne(burn['m'])
   )
@@ -115,27 +118,27 @@ const singleZoneProblem = (model: Record<string, unknown>): string | null => {
   if (
     !isRecord(woschni) ||
     !allFinite(woschni, ['c3', 'tempExponent']) ||
-    !['c1', 'c2Closed', 'c2Exchange', 'wallTempK'].every((key) => isPositive(woschni[key])) ||
-    !isNonNegative(woschni['c3'])
+    !['c1', 'c2Closed', 'c2Exchange', 'wallTempK'].every((key) => isPositiveNumber(woschni[key])) ||
+    !isNonNegativeNumber(woschni['c3'])
   )
     return 'single_zone woschni needs c1, c2Closed, c2Exchange, wallTempK > 0 and c3 >= 0, tempExponent';
-  if (!isPositive(model['intakePressurePa']) || !isPositive(model['intakeTempK']))
+  if (!isPositiveNumber(model['intakePressurePa']) || !isPositiveNumber(model['intakeTempK']))
     return 'single_zone needs intakePressurePa and intakeTempK > 0';
   const calibrated = model['calibratedRpm'];
-  if (calibrated !== undefined && (!Array.isArray(calibrated) || !calibrated.every((rpm) => isPositive(rpm))))
+  if (calibrated !== undefined && (!Array.isArray(calibrated) || !calibrated.every((rpm) => isPositiveNumber(rpm))))
     return 'single_zone calibratedRpm must be an array of finite numbers > 0';
   const heatOk =
     isRecord(heat) &&
-    (heat['kind'] === 'per_cycle_J' ? isPositive(heat['value']) : heat['kind'] === 'table_vs_rpm' && isPoints(heat['points'], 1));
+    (heat['kind'] === 'per_cycle_J' ? isPositiveNumber(heat['value']) : heat['kind'] === 'table_vs_rpm' && isPoints(heat['points'], 1));
   return heatOk ? null : 'single_zone heat must be per_cycle_J { value > 0 } or table_vs_rpm { points }';
 };
 
 const cylinderProblem: Check = (cylinder) => {
   if (typeof cylinder['piston'] !== 'string' || typeof cylinder['crank'] !== 'string') return 'piston and crank must be joint ids';
   const ratio = cylinder['compressionRatio'];
-  if (!isPositive(cylinder['boreMm']) || !isFiniteNumber(ratio) || ratio <= 1) return 'boreMm must be > 0 and compressionRatio > 1';
+  if (!isPositiveNumber(cylinder['boreMm']) || !isFiniteNumber(ratio) || ratio <= 1) return 'boreMm must be > 0 and compressionRatio > 1';
   if (cylinder['cycle'] !== 'four_stroke' && cylinder['cycle'] !== 'two_stroke') return "cycle must be 'four_stroke' or 'two_stroke'";
-  if (!isFiniteNumber(cylinder['firingOffsetDeg']) || !isPositive(cylinder['ambientPressurePa']))
+  if (!isFiniteNumber(cylinder['firingOffsetDeg']) || !isPositiveNumber(cylinder['ambientPressurePa']))
     return 'firingOffsetDeg finite, ambientPressurePa > 0';
   if (cylinder['tdcCrankAngleRad'] !== null && !isFiniteNumber(cylinder['tdcCrankAngleRad']))
     return 'tdcCrankAngleRad must be a number or null';
@@ -152,7 +155,7 @@ const springProblem: Check = (spring) =>
     ? 'bodyA and bodyB must be two different body ids (or ground)'
     : !isVec3(spring['pointA']) || !isVec3(spring['pointB'])
       ? 'pointA and pointB must be [x, y, z] finite numbers'
-      : !isPositive(spring['stiffness']) || !isNonNegative(spring['damping']) || !isNonNegative(spring['freeLengthM'])
+      : !isPositiveNumber(spring['stiffness']) || !isNonNegativeNumber(spring['damping']) || !isNonNegativeNumber(spring['freeLengthM'])
         ? 'stiffness must be > 0, damping and freeLengthM >= 0'
         : null;
 
@@ -167,7 +170,7 @@ const solverProblem = (solver: unknown): string | null => {
   if (!isFiniteNumber(steps) || steps < 2 || steps > 1000) return 'loopTimeConstantSteps must be in 2..1000';
   if (!isFiniteNumber(impedance) || impedance <= 0 || impedance > 0.9999) return 'loopImpedance must be in (0, 0.9999]';
   const [pass, fail] = [solver['loopResidualPassM'], solver['loopResidualFailM']];
-  if (!isPositive(pass) || !isPositive(fail) || !isPositive(solver['timestepSensitivityGate']))
+  if (!isPositiveNumber(pass) || !isPositiveNumber(fail) || !isPositiveNumber(solver['timestepSensitivityGate']))
     return 'loopResidualPassM, loopResidualFailM, timestepSensitivityGate must be > 0';
   return (pass as number) <= (fail as number) ? null : 'loopResidualPassM must not exceed loopResidualFailM';
 };

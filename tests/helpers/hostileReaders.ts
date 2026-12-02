@@ -3,6 +3,7 @@ import type { HostileReader } from './hostile/types';
 import { BCF_READERS } from './hostile/bcfReaders';
 import { AEC_READERS } from './hostile/aecReaders';
 import { ELECTRICAL_READERS } from './hostile/electricalReaders';
+import { SERVICES_READERS } from './hostile/servicesReaders';
 import { DEXPI20_READERS } from './hostile/dexpi20Readers';
 import { AERO_READERS } from './hostile/aeroReaders';
 import { CAE_READERS } from './hostile/caeReaders';
@@ -41,6 +42,7 @@ export const HOSTILE_READERS: readonly HostileReader[] = [
   ...AERO_READERS,
   ...AEC_READERS,
   ...ELECTRICAL_READERS,
+  ...SERVICES_READERS,
   ...DEXPI20_READERS,
   ...PLANT_DATA_READERS,
   ...STEEL_S3D_READERS,

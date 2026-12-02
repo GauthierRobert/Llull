@@ -15,7 +15,7 @@ import { makeFakeRes, parseSseFrame } from './sseTestHelpers';
 import { applyCommand, canUndo, _resetHistory } from '../src/commandBus';
 import { getLiveDoc, getLiveSnapshot, _resetLiveDoc, subscribeLive } from '../src/liveDocument';
 import { createLibraryProvider, createLibraryStorePort } from '../src/libraries/libraryStore';
-import { serverContext } from '../src/fea/context';
+import { serverContext } from '../src/serverContext';
 import { takesFileParam, withFileContent } from '../src/cli/exchange';
 
 const SENTINEL = 123.456789;
@@ -86,7 +86,7 @@ describe('library store', () => {
   it('register_material_library copies the file into LLULL_LIBRARIES_DIR and the provider reads it back', async () => {
     const result = await register(JSON.stringify(file), 'private');
     expect(result?.isError).toBe(false);
-    expect(result?.structuredContent).toMatchObject({
+    expect(result?.data).toMatchObject({
       libraryId: 'mmpds',
       version: '2024',
       sha256,

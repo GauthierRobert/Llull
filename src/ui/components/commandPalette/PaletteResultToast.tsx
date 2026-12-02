@@ -1,5 +1,6 @@
-// Palette closes on run, so the command `summary` toasts here until dismissed / timed out (paused on hover / focus);
-// the live region stays mounted so each result is announced.
+// Result toast: palette runs (the palette closes on run) and every refused / failed command from any surface. A done result times
+// out (paused on hover / focus); a refusal or failure stays until dismissed or superseded. The live region stays mounted so each
+// result is announced.
 
 import React, { useEffect, useState } from 'react';
 import { usePaletteStore } from '@ui/store';
@@ -15,25 +16,30 @@ function ResultCard({ result }: { result: PaletteResult }): React.ReactElement {
   const dismissResult = usePaletteStore((s) => s.dismissResult);
   const [paused, setPaused] = useState(false);
 
+  const persistent = result.outcome !== 'ok';
+
   useEffect(() => {
-    if (paused) return;
+    if (paused || persistent) return;
     const timer = window.setTimeout(dismissResult, TOAST_MS);
     return () => window.clearTimeout(timer);
-  }, [paused, dismissResult]);
+  }, [paused, persistent, dismissResult]);
 
   return (
     <div
-      className={`palette-toast${result.failed ? ' palette-toast--failed' : ''}`}
+      className={`palette-toast palette-toast--${result.outcome}`}
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
       onFocus={() => setPaused(true)}
       onBlur={() => setPaused(false)}
     >
       <span className="palette-toast__icon" aria-hidden="true">
-        <Icon name={result.failed ? 'info' : 'check'} size={14} />
+        <Icon name={persistent ? 'info' : 'check'} size={14} />
       </span>
       <span className="palette-toast__text">
-        <strong className="palette-toast__title">{humanizeName(result.commandName)}</strong>
+        <strong className="palette-toast__title">
+          {humanizeName(result.commandName)}
+          {result.outcome === 'ok' ? '' : result.outcome === 'refused' ? ' — not applied' : ' — failed'}
+        </strong>
         <span className="palette-toast__summary">{result.summary}</span>
       </span>
       <IconButton icon="close" size={12} label="Dismiss result" title="Dismiss" onClick={dismissResult} />

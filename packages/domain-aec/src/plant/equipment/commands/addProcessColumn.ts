@@ -7,6 +7,7 @@ import { getBuilding, withElement } from '../../../building/model';
 import { refuse } from '../model';
 import type { TraySpec } from '../plantData';
 import { vesselShape } from './addVessel';
+import { placementNote, type FramePlacement } from './frameInput';
 import { inConvention, platformClipsSchema, resolveClips, trayOverflow, trayRows, traysSchema } from './columnParams';
 
 /**
@@ -49,6 +50,7 @@ export const addProcessColumn = defineCommand({
     const element = typeof elementId === 'string' ? added.document.building?.elements[elementId] : undefined;
     if (added.rejected === true || element?.category !== 'equipment' || element.plant?.template.kind !== 'vessel')
       return { ...added, summary: `add_process_column: ${added.summary}` };
+    const placed = (data?.['inputFrame'] as FramePlacement | undefined) ?? null;
     const traySpec: TraySpec | undefined =
       trays === undefined
         ? undefined
@@ -69,7 +71,7 @@ export const addProcessColumn = defineCommand({
       added.document,
       withElement(getBuilding(added.document), next),
       [next.id],
-      `add_process_column: ${next.mark} (${next.id}) vertical column, ${rows.length} tray(s)${rows.length > 0 ? ` from ${rows[0]?.elevation} to ${rows[rows.length - 1]?.elevation}` : ''}, ${clips.length} platform clip(s).`,
+      `add_process_column: ${next.mark} (${next.id}) vertical column, ${rows.length} tray(s)${rows.length > 0 ? ` from ${rows[0]?.elevation} to ${rows[rows.length - 1]?.elevation}` : ''}, ${clips.length} platform clip(s).${placementNote(placed)}`,
       { ...data, trays: rows, clips: clips.map((clip) => inConvention(clip, convention)) },
     );
   },

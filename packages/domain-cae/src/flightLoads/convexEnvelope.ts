@@ -8,13 +8,10 @@
 
 import type { Vec3 } from '@core/model/vectors';
 import { maxOf, minOf } from '@lib/arrayExtrema';
+import { cross3, dot3, hypot3, sub3 } from '@lib/vec3';
 
-const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const norm = (a: Vec3): number => Math.hypot(a[0], a[1], a[2]);
 const unit = (a: Vec3): Vec3 => {
-  const length = norm(a);
+  const length = hypot3(a);
   return length > 0 ? [a[0] / length, a[1] / length, a[2] / length] : [0, 0, 0];
 };
 
@@ -76,7 +73,7 @@ function planarHull(
   scale: number,
 ): number[] {
   const [origin, e1, e2] = frame;
-  const flat = points.map((p, index): Flat => ({ index, x: dot(sub(p, origin), e1), y: dot(sub(p, origin), e2) }));
+  const flat = points.map((p, index): Flat => ({ index, x: dot3(sub3(p, origin), e1), y: dot3(sub3(p, origin), e2) }));
   const of = (index: number): Flat => flat[index] ?? { index, x: 0, y: 0 };
   const [a, b, c] = [of(seed[0]), of(seed[1]), of(seed[2])];
   // e2 = normal x e1 is the part of (seed 3 - seed 1) across e1, so the seed triangle is counter-clockwise in (e1, e2)
@@ -98,27 +95,27 @@ function planarHull(
 
 /** Face through the points a, b, c (indices) with the normal (b - a) x (c - a), unit. */
 function planeFace(at: (index: number) => Vec3, a: number, b: number, c: number): Face {
-  const normal = unit(cross(sub(at(b), at(a)), sub(at(c), at(a))));
-  return { corners: [a, b, c], normal, offset: dot(normal, at(a)) };
+  const normal = unit(cross3(sub3(at(b), at(a)), sub3(at(c), at(a))));
+  return { corners: [a, b, c], normal, offset: dot3(normal, at(a)) };
 }
 
 /** Face through a, b, c oriented away from `inside`. */
 function outwardFace(at: (index: number) => Vec3, [a, b, c]: readonly [number, number, number], inside: Vec3): Face {
   const face = planeFace(at, a, b, c);
-  return dot(face.normal, inside) > face.offset ? planeFace(at, a, c, b) : face;
+  return dot3(face.normal, inside) > face.offset ? planeFace(at, a, c, b) : face;
 }
 
 /** Distance from p to the triangle a b c (the plane when p projects inside it, else the nearest edge). */
 function triangleDistance(p: Vec3, a: Vec3, b: Vec3, c: Vec3, normal: Vec3): number {
-  const height = dot(sub(p, a), normal);
-  const q = sub(p, [normal[0] * height, normal[1] * height, normal[2] * height]);
-  const left = (from: Vec3, to: Vec3): boolean => dot(cross(sub(to, from), sub(q, from)), normal) >= 0;
+  const height = dot3(sub3(p, a), normal);
+  const q = sub3(p, [normal[0] * height, normal[1] * height, normal[2] * height]);
+  const left = (from: Vec3, to: Vec3): boolean => dot3(cross3(sub3(to, from), sub3(q, from)), normal) >= 0;
   if (left(a, b) && left(b, c) && left(c, a)) return Math.abs(height);
   const segment = (from: Vec3, to: Vec3): number => {
-    const edge = sub(to, from);
-    const length2 = dot(edge, edge);
-    const t = length2 > 0 ? Math.min(1, Math.max(0, dot(sub(p, from), edge) / length2)) : 0;
-    return norm(sub(p, [from[0] + t * edge[0], from[1] + t * edge[1], from[2] + t * edge[2]]));
+    const edge = sub3(to, from);
+    const length2 = dot3(edge, edge);
+    const t = length2 > 0 ? Math.min(1, Math.max(0, dot3(sub3(p, from), edge) / length2)) : 0;
+    return hypot3(sub3(p, [from[0] + t * edge[0], from[1] + t * edge[1], from[2] + t * edge[2]]));
   };
   return Math.min(segment(a, b), segment(b, c), segment(c, a));
 }
@@ -127,7 +124,7 @@ function triangleDistance(p: Vec3, a: Vec3, b: Vec3, c: Vec3, normal: Vec3): num
 function hullDistance(at: (index: number) => Vec3, faces: readonly Face[], p: Vec3): number {
   let distance = Infinity;
   for (const face of faces)
-    if (dot(face.normal, p) - face.offset > 0)
+    if (dot3(face.normal, p) - face.offset > 0)
       distance = Math.min(distance, triangleDistance(p, at(face.corners[0]), at(face.corners[1]), at(face.corners[2]), face.normal));
   return Number.isFinite(distance) ? distance : 0;
 }
@@ -152,15 +149,15 @@ function seedOf(
   | { readonly seed: readonly [number, number, number, number] }
   | { readonly flat: readonly number[]; readonly u: Vec3; readonly normal: Vec3 } {
   const first = indices[0] ?? 0;
-  const i0 = farthest(indices, (index) => norm(sub(at(index), at(first))));
-  const i1 = farthest(indices, (index) => norm(sub(at(index), at(i0))));
-  if (!(norm(sub(at(i1), at(i0))) > limits.point)) return { flat: [i0], u: [0, 0, 0], normal: [0, 0, 0] };
-  const u = unit(sub(at(i1), at(i0)));
-  const offLine = (index: number): number => norm(cross(sub(at(index), at(i0)), u));
+  const i0 = farthest(indices, (index) => hypot3(sub3(at(index), at(first))));
+  const i1 = farthest(indices, (index) => hypot3(sub3(at(index), at(i0))));
+  if (!(hypot3(sub3(at(i1), at(i0))) > limits.point)) return { flat: [i0], u: [0, 0, 0], normal: [0, 0, 0] };
+  const u = unit(sub3(at(i1), at(i0)));
+  const offLine = (index: number): number => hypot3(cross3(sub3(at(index), at(i0)), u));
   const i2 = farthest(indices, offLine);
   if (!(offLine(i2) > limits.line)) return { flat: [i0, i1], u, normal: [0, 0, 0] };
-  const normal = unit(cross(u, sub(at(i2), at(i0))));
-  const height = (index: number): number => dot(sub(at(index), at(i0)), normal);
+  const normal = unit(cross3(u, sub3(at(i2), at(i0))));
+  const height = (index: number): number => dot3(sub3(at(index), at(i0)), normal);
   const spread = maxOf(indices.map(height)) - minOf(indices.map(height));
   if (!(spread > limits.plane)) return { flat: [i0, i1, i2], u, normal };
   const i3 = farthest(indices, (index) => Math.abs(height(index)));
@@ -186,11 +183,11 @@ function spatialHull(
     outwardFace(at, [i0, i2, i3], centre),
     outwardFace(at, [i1, i2, i3], centre),
   ];
-  const order = [...indices].sort((p, q) => norm(sub(at(q), centre)) - norm(sub(at(p), centre)) || p - q);
+  const order = [...indices].sort((p, q) => hypot3(sub3(at(q), centre)) - hypot3(sub3(at(p), centre)) || p - q);
   for (const index of order) {
     const p = at(index);
     if (!(hullDistance(at, faces, p) > eps)) continue;
-    const visibleSet = new Set(faces.filter((face) => dot(face.normal, p) - face.offset > 0));
+    const visibleSet = new Set(faces.filter((face) => dot3(face.normal, p) - face.offset > 0));
     const edges = new Set([...visibleSet].flatMap(({ corners: [x, y, z] }) => [`${x}:${y}`, `${y}:${z}`, `${z}:${x}`]));
     const horizon = [...edges].map((edge) => edge.split(':').map(Number) as [number, number]).filter(([x, y]) => !edges.has(`${y}:${x}`));
     faces = [...faces.filter((face) => !visibleSet.has(face)), ...horizon.map(([from, to]) => planeFace(at, from, to, index))];
@@ -245,11 +242,11 @@ export function convexEnvelopeIndices(points: readonly Vec3[], tolerance: number
   if ('seed' in seed) return pruned(at, spatialHull(at, all, seed.seed, eps), 1e-9 * diagonal);
   if (seed.flat.length === 1) return [...seed.flat];
   if (seed.flat.length === 2) {
-    const along = (index: number): number => dot(at(index), seed.u);
+    const along = (index: number): number => dot3(at(index), seed.u);
     return [farthest(all, (index) => -along(index)), farthest(all, along)].sort((p, q) => p - q);
   }
   const spanning = (k: number): number => seed.flat[k] ?? 0;
   const [i0, i1, i2] = [spanning(0), spanning(1), spanning(2)];
-  const frame: [Vec3, Vec3, Vec3] = [at(i0), seed.u, cross(seed.normal, seed.u)];
+  const frame: [Vec3, Vec3, Vec3] = [at(i0), seed.u, cross3(seed.normal, seed.u)];
   return [...new Set(planarHull(points, [i0, i1, i2], frame, flatEps, diagonal))].sort((p, q) => p - q);
 }

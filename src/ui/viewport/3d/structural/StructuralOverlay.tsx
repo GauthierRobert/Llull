@@ -29,15 +29,8 @@ function MemberHull({ bounds, color }: { bounds: Bounds; color: string }): React
     [color],
   );
   const edge = useDisposable(() => new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.95, depthTest: false }), [color]);
-  const box = useMemo(() => new THREE.BoxGeometry(sx, sy, sz), [sx, sy, sz]);
-  const edges = useMemo(() => new THREE.EdgesGeometry(box), [box]);
-  useEffect(
-    () => () => {
-      box.dispose();
-      edges.dispose();
-    },
-    [box, edges],
-  );
+  const box = useDisposable(() => new THREE.BoxGeometry(sx, sy, sz), [sx, sy, sz]);
+  const edges = useDisposable(() => new THREE.EdgesGeometry(box), [box]);
   const centre = boundsCenter(bounds);
   return (
     <group position={centre}>

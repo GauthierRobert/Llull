@@ -5,6 +5,11 @@
 import type { CoordinationSlice } from './coordination/model';
 import type { InterferenceSlice } from './interference/model';
 import type { ElectricalSlice } from './electrical/model';
+import type { SpacesSlice } from './spaces/model';
+import type { CoordinatesSlice } from './coordinates/model';
+import type { HvacSlice } from './hvac/model';
+import type { ServicePortsSlice } from './ports/model';
+import type { SupportsSlice } from './supports/model';
 
 export interface SystemsModel {
   /** Object status, approval and locks (plugin `coordination`, gap 12 S3P-M1, FR-S3P-30 / FR-SVC-23). */
@@ -13,6 +18,16 @@ export interface SystemsModel {
   readonly interference?: InterferenceSlice;
   /** Containment specs, runs, cables and cable paths (plugin `electrical`, systems 02 ELC, gap 12 S3P-M3). */
   readonly electrical?: ElectricalSlice;
+  /** Named volumes, attached spaces and Ex ratings (plugin `spaces`, gap 12 S3P-M6, FR-S3P-22..24). */
+  readonly spaces?: SpacesSlice;
+  /** Local coordinate systems, elevation planes and radial grids (plugin `coordinates`, gap 12 S3P-M6, FR-S3P-25, 26). */
+  readonly coordinates?: CoordinatesSlice;
+  /** HVAC specs, systems, duct runs, components and terminals (plugin `hvac`, systems 01 HVC, gap 12 S3P-M4). */
+  readonly hvac?: HvacSlice;
+  /** Non-piping service ports on equipment: HVAC, cableway, conduit, foundation (plugin `servicePorts`, gap 12 FR-S3P-16). */
+  readonly ports?: ServicePortsSlice;
+  /** Support catalogues, assembly templates and placed supports (plugin `supports`, systems 03 SVC, gap 12 S3P-M5). */
+  readonly supports?: SupportsSlice;
 }
 
 declare module '@core/model/documentExtensions' {

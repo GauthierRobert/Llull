@@ -10,7 +10,8 @@ import type { Appearance, ColorChannel, ScalarChannel } from '../../model/appear
 import type { MaterialSpec, MaterialWarning, UvAffine } from './importPlan';
 import { appendAll } from '../../lib/appendAll';
 import { linearHex } from './colorSpace';
-import { type Json, indexOf, isRecord, listAt, numbersOf, recordAt } from './gltfJson';
+import { type Json, indexOf, listAt, numbersOf, recordAt } from './gltfJson';
+import { isRecord } from '../../lib/isRecord';
 
 const unit = (x: unknown, fallback: number): number =>
   typeof x === 'number' && Number.isFinite(x) ? Math.max(0, Math.min(1, x)) : fallback;

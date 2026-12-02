@@ -14,6 +14,7 @@ import type { Attachment, ElementComponent, FeElement, Layout, LayoutFailure } f
 import { arcOf, sectionAt, vertexArcs, type Section, type SectionStep } from './sections';
 import type { SourcePipe } from './sources';
 import { appendAll } from '@lib/appendAll';
+import { cross3, dot3, hypot3, lerp3, sub3 } from '@lib/vec3';
 
 export interface LayoutComponent {
   readonly key: string;
@@ -57,15 +58,10 @@ const MERGE_MM = 1;
 const END_CLEARANCE_MM = 1;
 const JUNCTION = 'junction:';
 
-const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const length = (a: Vec3): number => Math.hypot(a[0], a[1], a[2]);
 const unit = (a: Vec3): Vec3 => {
-  const l = length(a);
+  const l = hypot3(a);
   return [a[0] / l, a[1] / l, a[2] / l];
 };
-const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const lerp = (a: Vec3, b: Vec3, t: number): Vec3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 
 const fail = (code: string, message: string, ids: readonly string[], paths: readonly string[] = []): LayoutFailure => ({
   ok: false,
@@ -89,10 +85,10 @@ function piecesOf(pipe: SourcePipe, set: RuleSet, steps: readonly SectionStep[],
   }
   const corners = new Map<number, Corner>();
   for (let i = 1; i < pts.length - 1; i++) {
-    const incoming = unit(sub(pts[i] as Vec3, pts[i - 1] as Vec3));
-    const outgoing = unit(sub(pts[i + 1] as Vec3, pts[i] as Vec3));
+    const incoming = unit(sub3(pts[i] as Vec3, pts[i - 1] as Vec3));
+    const outgoing = unit(sub3(pts[i + 1] as Vec3, pts[i] as Vec3));
     const radius = vertexRadius(i);
-    if (radius <= 0 || dot(incoming, outgoing) > 1 - 1e-12) continue;
+    if (radius <= 0 || dot3(incoming, outgoing) > 1 - 1e-12) continue;
     const geometry = bendChords(pts[i] as Vec3, incoming, outgoing, radius);
     if (geometry === null)
       return fail('PST_BEND_TOO_TIGHT', `pipe ${pipe.id}: the turn at point ${i} is a reversal or the radius ${radius} mm is invalid`, [
@@ -107,7 +103,7 @@ function piecesOf(pipe: SourcePipe, set: RuleSet, steps: readonly SectionStep[],
       chords: geometry.points as Vec3[],
       tangent: geometry.tangentLength,
       section,
-      bend: { radiusMm: radius, k: sif.k, ii: sif.ii, io: sif.io, normal: unit(cross(incoming, outgoing)) },
+      bend: { radiusMm: radius, k: sif.k, ii: sif.ii, io: sif.io, normal: unit(cross3(incoming, outgoing)) },
     });
   }
   const pieces: Piece[] = [];
@@ -115,7 +111,7 @@ function piecesOf(pipe: SourcePipe, set: RuleSet, steps: readonly SectionStep[],
   for (let leg = 0; leg < pts.length - 1; leg++) {
     const startCorner = corners.get(leg);
     const endCorner = corners.get(leg + 1);
-    const room = length(sub(pts[leg + 1] as Vec3, pts[leg] as Vec3)) - (startCorner?.tangent ?? 0) - (endCorner?.tangent ?? 0);
+    const room = hypot3(sub3(pts[leg + 1] as Vec3, pts[leg] as Vec3)) - (startCorner?.tangent ?? 0) - (endCorner?.tangent ?? 0);
     if (room < -1e-6)
       return fail(
         'PST_BEND_TOO_TIGHT',
@@ -147,10 +143,10 @@ function piecesOf(pipe: SourcePipe, set: RuleSet, steps: readonly SectionStep[],
 function nearest(pieces: readonly Piece[], point: Vec3): { piece: Piece; t: number; distance: number } | null {
   let best: { piece: Piece; t: number; distance: number } | null = null;
   for (const piece of pieces) {
-    const d = sub(piece.q, piece.p);
-    const l2 = dot(d, d);
-    const t = l2 === 0 ? 0 : Math.max(0, Math.min(1, dot(sub(point, piece.p), d) / l2));
-    const distance = length(sub(point, lerp(piece.p, piece.q, t)));
+    const d = sub3(piece.q, piece.p);
+    const l2 = dot3(d, d);
+    const t = l2 === 0 ? 0 : Math.max(0, Math.min(1, dot3(sub3(point, piece.p), d) / l2));
+    const distance = hypot3(sub3(point, lerp3(piece.p, piece.q, t)));
     if (best === null || distance < best.distance - 1e-9) best = { piece, t, distance };
   }
   return best;
@@ -208,7 +204,7 @@ function junctionAttachments(pipes: readonly SourcePipe[], allPieces: ReadonlyMa
         [1, other.points[other.points.length - 1] as Vec3],
       ];
       for (const [index, end] of ends) {
-        if (length(sub(end, ownStart)) < MERGE_MM || length(sub(end, ownEnd)) < MERGE_MM) continue;
+        if (hypot3(sub3(end, ownStart)) < MERGE_MM || hypot3(sub3(end, ownEnd)) < MERGE_MM) continue;
         const hit = nearest(own, end);
         if (hit === null || hit.distance >= MERGE_MM) continue;
         if (hit.piece.kind === 'chord')
@@ -235,7 +231,7 @@ export function buildLayout(input: LayoutInput): Layout | LayoutFailure {
   const mergeable: number[] = [];
   const nodeAt = (point: Vec3, merge: boolean): number => {
     if (merge) {
-      const found = mergeable.find((index) => length(sub(nodes[index] as Vec3, point)) < MERGE_MM);
+      const found = mergeable.find((index) => hypot3(sub3(nodes[index] as Vec3, point)) < MERGE_MM);
       if (found !== undefined) return found;
     }
     nodes.push(point);
@@ -271,7 +267,7 @@ export function buildLayout(input: LayoutInput): Layout | LayoutFailure {
         [attachment.pipeId],
         [attachment.key],
       );
-    const span = length(sub(hit.piece.q, hit.piece.p));
+    const span = hypot3(sub3(hit.piece.q, hit.piece.p));
     if (hit.piece.kind === 'straight' && hit.t * span > END_CLEARANCE_MM && (1 - hit.t) * span > END_CLEARANCE_MM) {
       const existing = hit.piece.cuts.find((cut) => Math.abs(cut.t - hit.t) * span <= END_CLEARANCE_MM);
       if (existing === undefined) hit.piece.cuts.push({ t: hit.t, keys: [attachment.key] });
@@ -293,11 +289,11 @@ export function buildLayout(input: LayoutInput): Layout | LayoutFailure {
     let previous = -1;
     let first = -1;
     pieces.forEach((piece, pieceIndex) => {
-      const axis = unit(sub(piece.q, piece.p));
+      const axis = unit(sub3(piece.q, piece.p));
       const start = previous >= 0 ? previous : nodeAt(piece.p, true);
       if (pieceIndex === 0) first = start;
       const cuts = [...piece.cuts].sort((a, b) => a.t - b.t);
-      const span = length(sub(piece.q, piece.p));
+      const span = hypot3(sub3(piece.q, piece.p));
       const last = pieceIndex === pieces.length - 1;
       let end = -1;
       const stops: { t: number; keys: string[] }[] = [{ t: 0, keys: piece.startKeys }, ...cuts, { t: 1, keys: piece.endKeys }];
@@ -308,14 +304,14 @@ export function buildLayout(input: LayoutInput): Layout | LayoutFailure {
         const parts =
           piece.kind === 'straight' ? Math.max(1, Math.ceil(((stop.t - before.t) * span) / options.maxElementLengthMm - 1e-9)) : 1;
         const tAt = (part: number): number => before.t + ((stop.t - before.t) * part) / parts;
-        const inner = Array.from({ length: parts - 1 }, (_, part) => nodeAt(lerp(piece.p, piece.q, tAt(part + 1)), false));
+        const inner = Array.from({ length: parts - 1 }, (_, part) => nodeAt(lerp3(piece.p, piece.q, tAt(part + 1)), false));
         const junction = stop.keys.some((key) => key.startsWith(JUNCTION));
-        const to = s === stops.length - 1 ? (end = nodeAt(piece.q, last)) : nodeAt(lerp(piece.p, piece.q, stop.t), junction);
+        const to = s === stops.length - 1 ? (end = nodeAt(piece.q, last)) : nodeAt(lerp3(piece.p, piece.q, stop.t), junction);
         let a = from;
         let part = 0;
         for (const b of [...inner, to]) {
           const section =
-            piece.bendSection ?? sectionAt(steps, arcOf(pipe.points, lerp(piece.p, piece.q, (tAt(part) + tAt(part + 1)) / 2)));
+            piece.bendSection ?? sectionAt(steps, arcOf(pipe.points, lerp3(piece.p, piece.q, (tAt(part) + tAt(part + 1)) / 2)));
           part++;
           elements.push({
             id: `E${elements.length + 1}`,

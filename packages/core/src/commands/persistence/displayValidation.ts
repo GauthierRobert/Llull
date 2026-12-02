@@ -4,6 +4,8 @@ import { awaitsApproval, hasSchemeRules, profileProblems } from '../../geometry/
 import type { ColourProfile } from '../../model/display';
 import { isRecord } from '../../lib/isRecord';
 import { isReservedKey } from '../../lib/reservedKey';
+import { isVec3 } from '../../lib/vec3';
+import { isPositiveNumber } from '../../lib/isFiniteNumber';
 
 const isPropertyValue = (value: unknown): boolean => ['string', 'number', 'boolean'].includes(typeof value);
 
@@ -106,9 +108,6 @@ function materialClassProblems(display: Record<string, unknown>): string[] {
   return problems;
 }
 
-const isVec3 = (value: unknown): boolean =>
-  Array.isArray(value) && value.length === 3 && value.every((n) => typeof n === 'number' && Number.isFinite(n));
-const positive = (value: unknown): boolean => typeof value === 'number' && Number.isFinite(value) && value > 0;
 const REASONS = ['valve', 'flange', 'bend', 'interval'];
 
 function pipeMarkerProblems(display: Record<string, unknown>): string[] {
@@ -127,8 +126,8 @@ function pipeMarkerProblems(display: Record<string, unknown>): string[] {
       typeof marker['atMm'] === 'number' &&
       marker['atMm'] >= 0 &&
       REASONS.includes(marker['reason'] as string) &&
-      positive(marker['fieldLengthMm']) &&
-      positive(marker['letterHeightMm']) &&
+      isPositiveNumber(marker['fieldLengthMm']) &&
+      isPositiveNumber(marker['letterHeightMm']) &&
       typeof marker['bandInterpolated'] === 'boolean' &&
       typeof marker['bidirectional'] === 'boolean' &&
       (marker['letters'] === undefined || typeof marker['letters'] === 'string') &&

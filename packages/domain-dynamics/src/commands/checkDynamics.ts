@@ -6,7 +6,7 @@ import { defineCommand, z } from '@core/commands/schema';
 import { report } from '@core/commands/noop';
 import { type ReviewItem, type ReviewResult, reviewItem, reviewResult, reviewSummary } from '@core/model/reviewEnvelope';
 import { dynamicsOf } from './bodies';
-import { simulateMotion } from './simulate';
+import { execute } from '@core/commands/registry';
 import { staticChecks } from './dynamicsStaticChecks';
 import {
   type SimulationRun,
@@ -124,8 +124,9 @@ export function dynamicsCheck(
     };
     const first =
       shared ??
-      simulateMotion.run(
+      execute(
         doc,
+        'simulate_motion',
         { ...common, detail: 'series', energy: true, ...(params.timestep !== undefined ? { timestep: params.timestep } : {}) },
         ctx,
       );
@@ -136,7 +137,7 @@ export function dynamicsCheck(
       // refine as far as the finest allowed step allows; only a run already at (within 25 % of) that floor has nothing to compare with
       const half = Math.max(run.timestep / 2, MIN_TIMESTEP);
       const atFloor = run.timestep <= MIN_TIMESTEP * 1.25;
-      const second = atFloor ? null : simulateMotion.run(doc, { ...common, detail: 'series', energy: true, timestep: half }, ctx);
+      const second = atFloor ? null : execute(doc, 'simulate_motion', { ...common, detail: 'series', energy: true, timestep: half }, ctx);
       const fine = second === null ? null : asRun(second.data);
       appendAll(items, [
         ...loopDriftItem(run),

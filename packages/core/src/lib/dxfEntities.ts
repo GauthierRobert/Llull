@@ -1,7 +1,7 @@
 /** DXF entity records read into world-space primitive shapes (one reader per entity type; the block-insert walk lives in dxfRead). */
 
 import type { Vec3 } from '../model/vectors';
-import { positiveSweep, toRadians } from './angle';
+import { positiveSweep, toRadians, wrapAngle } from './angle';
 import { arcPolyline } from './arc';
 import { type DxfRecord, codeNumber, codeValue, decodeDxfText, decodeTextControls, point } from './dxfRecord';
 import { llullXdata, readHatch, readSpline } from './dxfReadShapes';
@@ -169,6 +169,18 @@ export function polylineShape(record: DxfRecord, world: World): ShapeResult {
   return points.length >= 2 ? { kind: 'polyline', points, closed: (flags & 1) === 1, mark: null } : null;
 }
 
+const TURN = 2 * Math.PI;
+
+/**
+ * ARC angles as stored: ordinary angles (|start| <= 2π, |end − start| <= 2π) are kept bit for bit; runaway ones (whole extra turns, or
+ * magnitudes like 1e20) become start in [0, 2π) and end = start + a sweep in (0, 2π], the same arc as the DXF reads it.
+ */
+function arcAngles(start: number, end: number): readonly [number, number] {
+  if (Math.abs(start) <= TURN && Math.abs(end - start) <= TURN) return [start, end];
+  const from = wrapAngle(start);
+  return [from, from + positiveSweep(wrapAngle(end - start))];
+}
+
 /** ARC and CIRCLE: an arc / circle when the transform keeps circles round, else a polyline. */
 export function arcShape(record: DxfRecord, world: World, transform: Transform): ShapeResult {
   const local = point(record);
@@ -177,6 +189,7 @@ export function arcShape(record: DxfRecord, world: World, transform: Transform):
   let start = record.type === 'ARC' ? toRadians(codeNumber(record, 50, 0)) : 0;
   let end = record.type === 'ARC' ? toRadians(codeNumber(record, 51, 360)) : 0;
   if (mirrored(record)) [start, end] = [Math.PI - end, Math.PI - start];
+  [start, end] = arcAngles(start, end);
   const center = world(local);
   if (transform.scale === null) {
     const points = arcPoints(ocs(record, local), radius, start, record.type === 'ARC' ? end : Math.PI * 2).map((p) => transform.apply(p));

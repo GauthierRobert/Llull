@@ -10,7 +10,6 @@ import type { PlaneFrame, SketchLink } from '../../model/sketchPlanes';
 import type { ShapeEdge } from '../../geometry/kernel';
 import type { CommandResult, ExecutionContext } from '../types';
 import { defineCommand, vec3, z } from '../schema';
-import { currentContext } from '../context';
 import { changed, noop } from '../noop';
 import { nextId } from '../../lib/id';
 import { dot3, lerp3, sub3 } from '../../lib/vec3';
@@ -66,7 +65,7 @@ interface ProjectRequest {
   readonly frozen: readonly Vec2[][] | undefined;
 }
 
-function project(doc: CadDocument, ctx: ExecutionContext | undefined, request: ProjectRequest): CommandResult {
+function project(doc: CadDocument, ctx: ExecutionContext, request: ProjectRequest): CommandResult {
   const fail = (why: string): CommandResult => noop(doc, `project_edges_to_sketch: ${why}; document unchanged.`);
   const plane = doc.sketchPlanes?.[request.plane];
   if (plane === undefined) return fail(`no sketch plane '${request.plane}'`);
@@ -86,7 +85,7 @@ function project(doc: CadDocument, ctx: ExecutionContext | undefined, request: P
   }
   const validation = validateSolidTarget(doc, 'project_edges_to_sketch', request.id);
   if ('summary' in validation) return validation;
-  const kernel = (ctx ?? currentContext()).kernel;
+  const kernel = ctx.kernel;
   if (!kernel) return noop(doc, kernelUnavailable('project_edges_to_sketch'));
   const shape = kernel.evaluate(operandRecipe(kernel, validation.entity));
   const topology = shape === null ? null : kernel.topology(shape);
@@ -179,7 +178,7 @@ export const breakSketchLink = defineCommand({
       mode: step.params['mode'] ?? 'project',
       frozen: link.mode === 'intersect' ? [frozen.flat()] : frozen,
     };
-    const edited = execute(doc, 'edit_step_params', { stepId: step.id, params }, ctx ?? currentContext());
+    const edited = execute(doc, 'edit_step_params', { stepId: step.id, params }, ctx);
     if (edited.document === doc) return edited;
     const remaining = Object.fromEntries(
       Object.entries(edited.document.sketchLinks ?? {}).filter(([key]) => !(step.affected ?? []).includes(key)),

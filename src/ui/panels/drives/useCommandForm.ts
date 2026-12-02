@@ -1,7 +1,7 @@
 // Dispatch of a form: the command's own refusal text is shown as the error, its summary as the status. The form never builds an entity.
 
 import { useState } from 'react';
-import { useStore } from '@ui/store';
+import { useDispatchThen } from '@ui/hooks/useDispatchThen';
 import type { FormResult } from './driveForms';
 
 export interface CommandForm {
@@ -12,7 +12,7 @@ export interface CommandForm {
 }
 
 export function useCommandForm(): CommandForm {
-  const dispatch = useStore((state) => state.dispatch);
+  const dispatchThen = useDispatchThen();
   const [error, setError] = useState('');
   const [status, setStatus] = useState('');
   const submit = (command: string, built: FormResult, onDone?: () => void): void => {
@@ -22,13 +22,19 @@ export function useCommandForm(): CommandForm {
       return;
     }
     setError('');
-    void dispatch(command, built.params, {
-      onResult: ({ summary, changed }) => {
-        setError(changed ? '' : summary);
-        setStatus(changed ? summary : '');
-        if (changed) onDone?.();
+    // only while mounted: a form closed before the answer arrives is not updated
+    dispatchThen(
+      command,
+      built.params,
+      (summary) => {
+        setStatus(summary);
+        onDone?.();
       },
-    });
+      (summary) => {
+        setError(summary);
+        setStatus('');
+      },
+    );
   };
   return { error, status, submit };
 }

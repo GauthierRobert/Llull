@@ -1,6 +1,6 @@
 /**
  * The agent modeling conventions guide an agent should read BEFORE modeling, printed by `llull guide`.
- * Not a registry command: the `buildCommandTools().length === listCommands().length` invariant must hold.
+ * Not a registry command: the `toToolSchemas().length === listCommands().length` invariant must hold.
  */
 
 export const CONVENTIONS_GUIDE: string = `# llull CAD — Agent Modeling Conventions

@@ -1,7 +1,7 @@
 import type { CadDocument, FeatureStep, Recipe } from '../../model/types';
 import { isReservedKey } from '../../lib/reservedKey';
 import { kernelRefusal } from '../kernelRefusal';
-import { currentContext, runInContext } from '../context';
+import { runInContext } from '../context';
 import type { ExecutionContext } from '../types';
 import type { CommandResult } from '../types';
 import { defineCommand, z } from '../schema';
@@ -103,10 +103,9 @@ export const instantiateRecipe = defineCommand({
       ),
   }),
   run: (doc, params, ctx): CommandResult => {
-    const context = ctx ?? currentContext();
-    if (context.recipeDepth >= MAX_PROJECT_DEPTH)
+    if (ctx.recipeDepth >= MAX_PROJECT_DEPTH)
       return noop(doc, `instantiate_recipe failed: nesting depth exceeds MAX_PROJECT_DEPTH (${MAX_PROJECT_DEPTH}).`);
-    const nested = { ...context, recipeDepth: context.recipeDepth + 1 };
+    const nested = { ...ctx, recipeDepth: ctx.recipeDepth + 1 };
     return runInContext(nested, () => instantiateRecipeOnce(doc, params.name, nested));
   },
 });

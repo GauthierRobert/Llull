@@ -62,12 +62,12 @@ describe('FE tool dispatch', () => {
 
   it('routes calls to the port, passes timeoutS and turns throws into error results', async () => {
     const deps = { ...host, fea: fake };
-    expect((await applyExchangeToolCall('fea_mesh', { analysisId: 'a' }, deps))?.content[0]?.text).toBe('meshed a');
+    expect((await applyExchangeToolCall('fea_mesh', { analysisId: 'a' }, deps))?.summary).toBe('meshed a');
     await applyExchangeToolCall('fea_solve', { analysisId: 'a', timeoutS: 30 }, deps);
     expect(calls).toEqual(['solve a 30']);
     const failed = await applyExchangeToolCall('fea_export', { analysisId: 'a' }, deps);
     expect(failed).toMatchObject({ isError: true });
-    expect(failed?.content[0]?.text).toContain('no deck for a');
+    expect(failed?.summary).toContain('no deck for a');
   });
 
   it('routes am_calibrate_inherent_strain with its params (analysisId and timeoutS taken out) and refuses a missing analysisId', async () => {
@@ -88,16 +88,16 @@ describe('FE tool dispatch', () => {
     expect(calls).toEqual([`study a ${JSON.stringify({ quantity, levels: 4, ratio: 1.5, timeoutS: 30 })}`]);
     const noQuantity = await applyExchangeToolCall('run_convergence_study', { analysisId: 'a' }, deps);
     expect(noQuantity?.isError).toBe(true);
-    expect(noQuantity?.content[0]?.text).toContain('quantity is required');
+    expect(noQuantity?.summary).toContain('run_convergence_study CMD_INVALID_PARAMS: invalid params — quantity:');
     const badNumber = await applyExchangeToolCall('run_convergence_study', { analysisId: 'a', quantity, levels: 'three' }, deps);
-    expect(badNumber?.content[0]?.text).toContain('levels must be a finite number');
+    expect(badNumber?.error).toMatchObject({ code: 'CMD_INVALID_PARAMS', paths: ['levels'] });
     expect(calls).toHaveLength(1);
   });
 
   it('refuses a missing analysisId or port and ignores other tools', async () => {
     expect((await applyExchangeToolCall('fea_mesh', {}, { ...host, fea: fake }))?.isError).toBe(true);
     const noPort = await applyExchangeToolCall('fea_mesh', { analysisId: 'a' }, host);
-    expect(noPort?.content[0]?.text).toContain('FEA_TOOL_MISSING');
+    expect(noPort?.summary).toContain('FEA_TOOL_MISSING');
     expect(await applyExchangeToolCall('add_box', {}, { ...host, fea: fake })).toBeNull();
   });
 });

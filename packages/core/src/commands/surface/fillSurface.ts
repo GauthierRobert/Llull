@@ -7,7 +7,6 @@ import { constrainPatch, fillLoop, type FillNeighbour } from '../../lib/nurbs/fi
 import type { NurbsCurveData } from '../../lib/nurbs/types';
 import { placedSurface } from '../../geometry/nurbsSurface';
 import { resolveSurfaceAnalysis } from '../../geometry/surfaceAnalysis/port';
-import { currentContext } from '../context';
 import { chainCurves, maxCurveDeviation, sizeOfCurves, worldCurves } from './curveInputs';
 import { refuseSrf } from './shared';
 import { commitSurface, isRefusal, sig, surfaceEntityOf, surfaceStyleFields } from './surfaceShared';
@@ -112,7 +111,7 @@ export const fillSurface = defineCommand({
     if (typeof patch === 'string')
       return refuseSrf(doc, 'fill_surface', 'SRF_FILL_UNSUPPORTED', patch, boundaryIds, ['params.boundaryIds']);
     const deviation = maxCurveDeviation(patch, loop.curves);
-    const engine = resolveSurfaceAnalysis((ctx ?? currentContext()).surfaceAnalysis);
+    const engine = resolveSurfaceAnalysis(ctx.surfaceAnalysis);
     const tolerances = { g0: 1e-4 * size, g1AngleRad: 0.01, g2Rel: 0.1, g2Abs: 1e-9, g3Rel: 0.1, g3Abs: 1e-6 / size ** 2 };
     const boundaries = constraints.map((constraint, index) => {
       const joint = engine.continuity(

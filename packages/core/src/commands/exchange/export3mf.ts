@@ -1,7 +1,6 @@
 /** export_3mf: read-only export of the 3D bodies as a 3MF package (document returned unchanged, output in `data`). */
 
 import type { CommandResult, ExportFilePort } from '../types';
-import { currentContext } from '../context';
 import { exportAssetRefusal } from '../mesh/meshCommon';
 import { confirmExportControlled, defineCommand, z } from '../schema';
 import { codedRejection, exportRefusal, noop, report } from '../noop';
@@ -162,7 +161,7 @@ export const export3mf = defineCommand({
     const chosen = exportSelection(doc, 'export_3mf', params.entityIds, params.useSelection, '3d', 'entityIds');
     if (selectionRefused(chosen)) return chosen;
     const used = exportTessellation(ctx, params.chordTolerance);
-    const { meshAssets } = ctx ?? currentContext();
+    const { meshAssets } = ctx;
     const expansion = expandInstanceArrays(doc, chosen.ids, 'export_3mf', meshAssets);
     if (!isExpansion(expansion)) return expansion;
     const collected = collectExportParts(expansion.doc, expansion.entityIds, meshAssets, used);

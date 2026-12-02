@@ -44,6 +44,10 @@ const TOOLSET_GROUPS = {
   plant_interop: 'Plant interop (Smart 3D)',
   coordination: 'Model coordination (status, To Do, integrity)',
   electrical: 'Electrical containment and cables',
+  hvac: 'HVAC ductwork and air systems',
+  supports: 'Pipe support assemblies',
+  spaces: 'Spaces (keep-out, maintenance, hazardous areas)',
+  coordinates: 'Coordinate systems and grids',
   pipestress: 'Pipe stress',
   pid: 'P&ID schematics',
   civil: 'Civil / site',
@@ -269,7 +273,14 @@ export function allPaletteItems(): PaletteItem[] {
   return [...appActions(), ...commands.map(commandItem)];
 }
 
-/** Empty query: suggestions for the selection, recents (group 'Recent'), then catalog order; else best score first, ties in catalog order. */
+/** Typed-query score bonuses (a label prefix hit scores 120 per token): enough to break a tie, not to beat a clearly better match. */
+const SUGGESTED_BONUS = 40;
+const RECENT_BONUS = 20;
+
+/**
+ * Empty query: suggestions for the selection, recents (group 'Recent'), then catalog order; else best score first (suggested and
+ * recent items get a bonus), ties in catalog order.
+ */
 export function searchPaletteItems(
   items: readonly PaletteItem[],
   query: string,
@@ -290,8 +301,16 @@ export function searchPaletteItems(
     const pinnedSet = new Set([...suggestedSet, ...recent.map((item) => item.id)]);
     return [...suggested, ...recent, ...items.filter((item) => !pinnedSet.has(item.id))];
   }
+  // A match that fits the selection (or was used lately) outranks an equal one that does not: "fillet" with a box selected is the
+  // solid fillet, not the 2D one.
+  const suggested = new Set(suggestedIds);
+  const recent = new Set(recentIds);
+  const bonus = (id: string): number => (suggested.has(id) ? SUGGESTED_BONUS : 0) + (recent.has(id) ? RECENT_BONUS : 0);
   return items
-    .map((item, index) => ({ item, index, score: fuzzyScore(query, item.label, item.keywords) }))
+    .map((item, index) => {
+      const score = fuzzyScore(query, item.label, item.keywords);
+      return { item, index, score: score > 0 ? score + bonus(item.id) : 0 };
+    })
     .filter((entry) => entry.score > 0)
     .sort((a, b) => b.score - a.score || a.index - b.index)
     .map((entry) => entry.item);

@@ -61,9 +61,11 @@ pub enum StressLifeCurve {
         n_d: f64,
         tested_life_range: Option<LifeRange>,
     },
-    /// Points `[N, S]` of the first R family.
+    /// Points `[N, S]` (S in MPa) of the fully reversed family (host `tableCurve`), with that family's run-out.
     SnTable {
         points: Vec<[f64; 2]>,
+        #[serde(default)]
+        runout_cycles: Option<f64>,
     },
 }
 
@@ -77,7 +79,7 @@ fn outside_range(cycles: f64, range: Option<LifeRange>) -> bool {
     range.is_some_and(|r| cycles > r.max_cycles || cycles < r.min_cycles)
 }
 
-fn table_life(points: &[[f64; 2]], amplitude: f64) -> Option<CurveLife> {
+fn table_life(points: &[[f64; 2]], runout_cycles: Option<f64>, amplitude: f64) -> Option<CurveLife> {
     if points.len() < 2 {
         return None;
     }
@@ -92,8 +94,13 @@ fn table_life(points: &[[f64; 2]], amplitude: f64) -> Option<CurveLife> {
             std::cmp::Ordering::Equal
         }
     });
+    let highest = sorted[0][1];
+    let lowest = sorted[sorted.len() - 1][1];
+    if amplitude < lowest && runout_cycles.is_some() {
+        return Some(CurveLife { cycles: f64::INFINITY, extrapolated: false });
+    }
     let x = log10(amplitude);
-    let mut segment = sorted.len() - 2;
+    let mut segment = if amplitude > highest { 0 } else { sorted.len() - 2 };
     for i in 0..sorted.len() - 1 {
         if amplitude <= sorted[i][1] && amplitude >= sorted[i + 1][1] {
             segment = i;
@@ -104,8 +111,7 @@ fn table_life(points: &[[f64; 2]], amplitude: f64) -> Option<CurveLife> {
     let [n1, s1] = sorted[segment + 1];
     let slope = (log10(n1) - log10(n0)) / (log10(s1) - log10(s0));
     let cycles = pow(10.0, log10(n0) + slope * (x - log10(s0)));
-    let inside = amplitude <= sorted[0][1] && amplitude >= sorted[sorted.len() - 1][1];
-    Some(CurveLife { cycles, extrapolated: !inside })
+    Some(CurveLife { cycles, extrapolated: amplitude > highest || amplitude < lowest })
 }
 
 /// Cycles to failure at a fully reversed equivalent amplitude (MPa); `None` = a malformed curve.
@@ -143,7 +149,7 @@ pub fn stress_life(curve: &StressLifeCurve, amplitude: f64) -> Option<CurveLife>
             let cycles = n_d * exp(log(amplitude / s_d) * -exponent);
             Some(CurveLife { cycles, extrapolated: outside_range(cycles, *tested_life_range) })
         }
-        StressLifeCurve::SnTable { points } => table_life(points, amplitude),
+        StressLifeCurve::SnTable { points, runout_cycles } => table_life(points, *runout_cycles, amplitude),
     }
 }
 
@@ -361,10 +367,23 @@ mod tests {
         assert_eq!(stress_life(&cutoff, 50.0).unwrap().cycles, f64::INFINITY);
         // exp(ln(2) * -3) instead of 2 ** -3: equal to round-off (the TS formula is the same, so native stays bit-identical).
         assert!((stress_life(&cutoff, 200.0).unwrap().cycles / (2e6 / 8.0) - 1.0).abs() < 1e-14);
-        let table = StressLifeCurve::SnTable { points: vec![[1e3, 400.0], [1e6, 100.0]] };
+        let table = StressLifeCurve::SnTable { points: vec![[1e3, 400.0], [1e6, 100.0]], runout_cycles: None };
         assert!(!stress_life(&table, 200.0).unwrap().extrapolated);
         assert!(stress_life(&table, 50.0).unwrap().extrapolated);
-        assert!(stress_life(&StressLifeCurve::SnTable { points: vec![] }, 50.0).is_none());
+        assert!(stress_life(&StressLifeCurve::SnTable { points: vec![], runout_cycles: None }, 50.0).is_none());
+    }
+
+    #[test]
+    fn table_extrapolates_the_end_segments_and_honours_run_out() {
+        let points = vec![[1e3, 500.0], [1e4, 450.0], [1e7, 150.0]];
+        let table = StressLifeCurve::SnTable { points: points.clone(), runout_cycles: None };
+        // above the table: the first (500 -> 450) segment continued, not the low-stress one
+        let above = stress_life(&table, 550.0).unwrap();
+        let expected = pow(10.0, 3.0 + (1.0 / (log10(450.0) - log10(500.0))) * (log10(550.0) - log10(500.0)));
+        assert!(above.extrapolated && (above.cycles / expected - 1.0).abs() < 1e-12 && above.cycles < 200.0);
+        assert!(stress_life(&table, 100.0).unwrap().cycles.is_finite());
+        let with_run_out = StressLifeCurve::SnTable { points, runout_cycles: Some(1e7) };
+        assert_eq!(stress_life(&with_run_out, 100.0).unwrap().cycles, f64::INFINITY);
     }
 
     #[test]

@@ -95,6 +95,7 @@ Ids `AF-nn`. Each pack maps its own FR/TR to these where relevant and adds a VC 
 | `CMD_RESERVED_ID` | guard | an id param is a JavaScript property name |
 | `CMD_KERNEL_UNAVAILABLE` | `execute` | `requiresKernel` command with no kernel |
 | `CMD_STEP_COUNTER_INVALID` | `execute` | corrupt `nextStepNumber` |
+| `CMD_READONLY_MUTATED` | `execute` | a `readOnly` command returned a changed document (a defect); the change is discarded |
 | `CMD_THREW` | guard | the command threw (internal error) |
 | `CMD_DERIVED_GEOMETRY` | guard | edit of plugin-derived geometry refused |
 | `CMD_CORRUPT_RESULT` | guard | NaN / malformed position in a result; `ids` = the entity |
