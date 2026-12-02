@@ -30,7 +30,7 @@ export interface FeaConvergenceDeps {
  * A host over a private copy of the document: commands run through `execute` against the store, nothing reaches the real document; the
  * caller's cancellation and progress sink pass through, so a level's native job stops with the study and reports its progress.
  */
-function levelHost(initial: CadDocument, store: FeArtifactStore, caller: FeaHost): FeaHost {
+export function levelHost(initial: CadDocument, store: FeArtifactStore, caller: FeaHost): FeaHost {
   let current = initial;
   return {
     getDoc: () => current,

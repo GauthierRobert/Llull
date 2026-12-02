@@ -28,6 +28,10 @@ const fake: FeaToolsPort = {
     return Promise.resolve(ok(`studied ${id}`));
   },
   importResults: (id) => Promise.resolve(ok(`results imported ${id}`)),
+  calibrateInherentStrain: (id, options) => {
+    calls.push(`calibrate ${id} ${JSON.stringify(options)}`);
+    return Promise.resolve(ok(`calibrated ${id}`));
+  },
 };
 const host = { port: null, allowCodeExecution: false, getDoc: createEmptyDocument, applyCommand: (): FeaToolResult => ok('') };
 
@@ -41,11 +45,19 @@ describe('FE tool dispatch', () => {
       'fea_import_results',
       'fea_import_field',
       'run_convergence_study',
+      'am_calibrate_inherent_strain',
     ]);
     for (const tool of tools.slice(0, 3)) expect(tool.inputSchema.required).toEqual(['analysisId']);
     expect(tools[3]?.inputSchema.required).toEqual(['analysisId', 'format']);
     expect(tools[4]?.inputSchema.required).toEqual(['analysisId', 'coordinatesUnit', 'temperatureUnit']);
     expect(tools[5]?.inputSchema.required).toEqual(['analysisId', 'quantity']);
+    // the calibration tool's schema is the plugin command's own, without the loop state
+    const calibrate = tools[6];
+    expect(calibrate?.inputSchema.required).toEqual(expect.arrayContaining(['analysisId', 'measured', 'fit', 'bounds']));
+    expect(Object.keys(calibrate?.inputSchema.properties ?? {})).toEqual(
+      expect.arrayContaining(['timeoutS', 'ratios', 'phase', 'tolerance']),
+    );
+    expect(calibrate?.inputSchema.properties).not.toHaveProperty('trials');
   });
 
   it('routes calls to the port, passes timeoutS and turns throws into error results', async () => {
@@ -56,6 +68,16 @@ describe('FE tool dispatch', () => {
     const failed = await applyExchangeToolCall('fea_export', { analysisId: 'a' }, deps);
     expect(failed).toMatchObject({ isError: true });
     expect(failed?.content[0]?.text).toContain('no deck for a');
+  });
+
+  it('routes am_calibrate_inherent_strain with its params (analysisId and timeoutS taken out) and refuses a missing analysisId', async () => {
+    calls.length = 0;
+    const deps = { ...host, fea: fake };
+    const bounds = { min: 0, max: 0.01 };
+    await applyExchangeToolCall('am_calibrate_inherent_strain', { analysisId: 'a', fit: 'scalar', bounds, timeoutS: 30 }, deps);
+    expect(calls).toEqual([`calibrate a ${JSON.stringify({ params: { fit: 'scalar', bounds }, timeoutS: 30 })}`]);
+    const missing = await applyExchangeToolCall('am_calibrate_inherent_strain', { fit: 'scalar' }, deps);
+    expect(missing).toMatchObject({ isError: true });
   });
 
   it('routes run_convergence_study with its parsed options and refuses a malformed quantity or number', async () => {

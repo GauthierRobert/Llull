@@ -7,6 +7,7 @@ import { positiveInteger } from '../env';
 import { defaultFeArtifactStore } from './artifactStore';
 import { caeHooks } from './caeHooks';
 import { createCcxRunner } from './ccxProcess';
+import { runAmCalibration } from './feaCalibrate';
 import { runConvergenceStudy } from './feaConvergence';
 import { runFeaExport } from './feaExport';
 import { runFeaImportField } from './feaImportField';
@@ -56,6 +57,7 @@ export function createFeaToolsPort(env: NodeJS.ProcessEnv = process.env): FeaToo
     solve,
     convergenceStudy: (analysisId, options, host) =>
       runConvergenceStudy(analysisId, options, host, { store, hooks: caeHooks, mesh, solve }),
+    calibrateInherentStrain: (analysisId, options, host) => runAmCalibration(analysisId, options, host, { store, solve }),
     exportDeck: (analysisId, host, options) => Promise.resolve(runFeaExport(analysisId, host, { store, hooks: caeHooks }, options)),
     importResults: (analysisId, file, host) => Promise.resolve(runFeaImportResults(analysisId, file, host, { store, hooks: caeHooks })),
     importField: (analysisId, table, host) => Promise.resolve(runFeaImportField(analysisId, table, host, { store, hooks: caeHooks })),

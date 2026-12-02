@@ -209,6 +209,7 @@ describe('the protocol tools', () => {
     },
     importField: () => Promise.reject(new Error('unused')),
     convergenceStudy: () => Promise.reject(new Error('unused')),
+    calibrateInherentStrain: () => Promise.reject(new Error('unused')),
     importResults: (id, file) => {
       calls.push(`import ${id} ${file.format} ${file.bytes.byteLength}`);
       return Promise.resolve({ summary: 'ok', affected: [], isError: false });

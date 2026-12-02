@@ -59,7 +59,7 @@ const REVIEW_CORE_TOOLS = words(
 );
 
 const ANALYSIS_CORE_TOOLS = words(
-  'check_prototype check_assembly check_mechanism check_motion_clearance check_dynamics engine_quick_check compare_to_reference check_timestep_convergence fea_mesh fea_solve fea_export fea_import_field fea_import_results run_convergence_study',
+  'check_prototype check_assembly check_mechanism check_motion_clearance check_dynamics engine_quick_check compare_to_reference check_timestep_convergence fea_mesh fea_solve fea_export fea_import_field fea_import_results run_convergence_study am_calibrate_inherent_strain',
 );
 
 /** Core part-modelling features (07 FTR §4.1); the sheet-metal plugin adds its commands to the same toolset. */

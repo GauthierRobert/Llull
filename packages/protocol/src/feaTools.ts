@@ -8,9 +8,12 @@
  *   fea_import_results  an external CalculiX .frd or Nastran .op2 of the current mesh -> results artifact -> record_fea_results
  *   fea_import_field  a CSV `x,y,z,T` -> table artifact -> set_temperature_field (PHY-04 TR-TMC-14)
  *   run_convergence_study  fea_mesh + fea_solve of one analysis at 3 to 6 mesh sizes -> record_convergence_study (PHY-00 VNV-M3)
+ *   am_calibrate_inherent_strain  set_inherent_strain trial -> fea_solve -> process_report probe, looped on a private copy of the document until
+ *     am_calibration_step reports the fitted strain; nothing is stored (PHY-16 PRC-b)
  */
 import { base64ToUint8Array } from '@lib/base64';
 import { errorMessage } from '@lib/errorMessage';
+import { getCommand } from '@core/commands/registry';
 import { isRecord } from '@lib/isRecord';
 import { nonEmptyString } from '@lib/nonEmptyString';
 import type { CadDocument } from '@core/model/types';
@@ -89,6 +92,12 @@ export interface FeaSolveOptions {
 const FEA_SOLVER_METHODS = ['direct', 'iterative'] as const;
 type FeaSolverMethod = (typeof FEA_SOLVER_METHODS)[number];
 
+/** Options of `am_calibrate_inherent_strain`: the `am_calibration_step` params but analysisId and trials (the plugin command validates them), and the solver limit. */
+export interface AmCalibrationOptions {
+  readonly params: Readonly<Record<string, unknown>>;
+  readonly timeoutS?: number;
+}
+
 /** Port to the FE transports (implemented in `server/`). Failures are results (`isError`, summary starts `<tool> <CODE>`), not throws. */
 export interface FeaToolsPort {
   mesh(analysisId: string, host: FeaHost): Promise<FeaToolResult>;
@@ -101,6 +110,7 @@ export interface FeaToolsPort {
   importResults(analysisId: string, file: ResultsFileInput, host: FeaHost): Promise<FeaToolResult>;
   importField(analysisId: string, table: FieldTableInput, host: FeaHost): Promise<FeaToolResult>;
   convergenceStudy(analysisId: string, options: ConvergenceStudyOptions, host: FeaHost): Promise<FeaToolResult>;
+  calibrateInherentStrain(analysisId: string, options: AmCalibrationOptions, host: FeaHost): Promise<FeaToolResult>;
 }
 
 /** Bounds of the solver wall-clock limit (seconds): schema `minimum` / `maximum`, enforced again by the transport. */
@@ -110,7 +120,43 @@ export const FEA_SOLVE_THREADS = { min: 1, max: 256 } as const;
 
 const ANALYSIS_ID = { type: 'string' as const, description: 'Id of the analysis case (create_analysis).' };
 
-const FEA_TOOL_NAMES = ['fea_mesh', 'fea_solve', 'fea_export', 'fea_import_field', 'fea_import_results', 'run_convergence_study'] as const;
+const FEA_TOOL_NAMES = [
+  'fea_mesh',
+  'fea_solve',
+  'fea_export',
+  'fea_import_field',
+  'fea_import_results',
+  'run_convergence_study',
+  'am_calibrate_inherent_strain',
+] as const;
+
+/** Input schema of `am_calibrate_inherent_strain`: the `am_calibration_step` params without the loop state (`trials`), plus the solver limit; never a copy. */
+function calibrationInputSchema(): ToolDefinition['inputSchema'] {
+  const step = getCommand('am_calibration_step')?.paramsSchema;
+  const properties = Object.fromEntries(Object.entries(step?.properties ?? {}).filter(([key]) => key !== 'trials'));
+  return {
+    type: 'object',
+    properties: {
+      ...properties,
+      timeoutS: {
+        type: 'number',
+        minimum: FEA_SOLVE_TIMEOUT_S.min,
+        maximum: FEA_SOLVE_TIMEOUT_S.max,
+        description: `Solver wall-clock limit per solve in seconds (default 600); values outside ${FEA_SOLVE_TIMEOUT_S.min} to ${FEA_SOLVE_TIMEOUT_S.max} are clamped.`,
+      },
+    },
+    required: (step?.required ?? ['analysisId']).filter((key) => key !== 'trials'),
+  };
+}
+
+const AM_CALIBRATE_DESCRIPTION =
+  'Calibrate the inherent strain of an additive-build coupon (am_build_distortion, PHY-16 §5.3) against ONE measured distortion: loops, in a private copy of the document, ' +
+  'set_inherent_strain with a trial strain scale s (epsilon* = s x ratios) -> fea_solve -> the probe reading of process_report -> the next scale of am_calibration_step ' +
+  '(secant: distortion is linear in the strain, so 2 to 3 solves; at most 6), until the reading matches the measured value within tolerance. The case must already be ' +
+  'meshed (fea_mesh) and carry the probe (add_result_probe), the build set-up and release steps. Returns the fitted strain, the residual, the iterations and the history with ' +
+  'unverified / reviewRequired, and data.store: the set_inherent_strain call (calibrated true, source = the measurement) to make yourself; NOTHING is stored in the document. ' +
+  "fit 'scalar' only: 'orthotropic_xy' has two unknowns and is refused (PRC_CALIBRATION_UNDERDETERMINED; give ratios instead). Refused: root outside the bounds " +
+  '(PRC_CALIBRATION_OUT_OF_BOUNDS), a probe that does not respond (PRC_CALIBRATION_NO_SENSITIVITY), no convergence (PRC_CALIBRATION_NOT_CONVERGED), a failed solve (its 05 code). Needs ccx on the server.';
 
 export function buildFeaToolDefinitions(): ToolDefinition[] {
   return [
@@ -286,6 +332,12 @@ export function buildFeaToolDefinitions(): ToolDefinition[] {
       },
       annotations: { idempotentHint: true },
     },
+    {
+      name: 'am_calibrate_inherent_strain',
+      description: AM_CALIBRATE_DESCRIPTION,
+      inputSchema: calibrationInputSchema(),
+      annotations: { idempotentHint: true },
+    },
   ];
 }
 
@@ -405,6 +457,12 @@ export async function applyFeaToolCall(toolName: string, rawArgs: unknown, deps:
       return typeof options === 'string'
         ? failure(`${toolName}: ${options}.`)
         : shapeToolCallContent(await deps.fea.convergenceStudy(analysisId, options, deps));
+    }
+    if (toolName === 'am_calibrate_inherent_strain') {
+      const params = Object.fromEntries(Object.entries(args).filter(([key]) => key !== 'analysisId' && key !== 'timeoutS'));
+      return shapeToolCallContent(
+        await deps.fea.calibrateInherentStrain(analysisId, { params, ...(timeoutS === undefined ? {} : { timeoutS }) }, deps),
+      );
     }
     const result =
       toolName === 'fea_mesh'

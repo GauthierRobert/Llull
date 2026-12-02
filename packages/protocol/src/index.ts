@@ -12,6 +12,7 @@ export type { CadExchangePort, DwgConverterPort, ExchangeFilesPort, ProgramRun }
 export { buildExchangeToolDefinitions, applyExchangeToolCall, exportStepFile } from './exchangeTools';
 
 export type {
+  AmCalibrationOptions,
   ConvergenceStudyOptions,
   FeaSolveOptions,
   FeaToolsPort,
