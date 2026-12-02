@@ -12,6 +12,7 @@ import type { PortRef } from '@aec/plant/types';
 import type { CadDocument } from '@core/model/types';
 import { getCoordination } from '../model';
 import { objectExists } from '../resolve';
+import { providerFindings } from './providers';
 
 export const INTEGRITY_CODES = [
   'INT_DANGLING_PORT',
@@ -171,10 +172,11 @@ function statusFindings(doc: CadDocument): IntegrityFinding[] {
     }));
 }
 
-/** Every dangling reference of the document in a deterministic order: piping, plant data, building hosts, statuses. */
+/** Every dangling reference of the document in a deterministic order: piping, plant data, building hosts, statuses, plugin providers. */
 export const integrityFindings = (doc: CadDocument): IntegrityFinding[] => [
   ...pipingFindings(doc),
   ...plantFindings(doc),
   ...buildingFindings(doc),
   ...statusFindings(doc),
+  ...providerFindings(doc),
 ];

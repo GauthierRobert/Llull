@@ -11,6 +11,7 @@ import { setSignaturePort } from '@core/commands/signaturePort';
 import type { ExecutionContext } from '@core/commands/types';
 import { scene as interferenceScene } from '../unit/systems/interference/fixtures';
 import { cableParams as electricalCableParams, routedDoc as electricalRoutedDoc } from '../unit/systems/electrical/fixtures';
+import { drawingsDoc } from '../unit/systems/drawings/seedDocs';
 import { coordinatesDoc, spacesDoc } from '../unit/systems/spaces/seedDocs';
 import { GALV_SPEC, ahuDoc, mainDoc as hvacMainDoc, onlyRun as hvacOnlyRun } from '../unit/systems/hvac/fixtures';
 import { HANGERS, supportScene } from '../unit/systems/supports/fixtures';
@@ -701,6 +702,12 @@ export const SLICE_SEEDS: Readonly<Record<string, PluginSliceSeed>> = {
       name: 'define_space',
       params: constant({ name: 'FUZZ-SPACE', kind: 'zone', box: { min: [0, 0, 0], max: [1000, 1000, 1000] } }),
     },
+  },
+  drawings: {
+    roots: ['systems.drawings'],
+    build: drawingsDoc,
+    query: { name: 'refresh_drawings', params: constant({}) },
+    mutate: { name: 'define_label_rule', params: constant({ id: 'fuzz', template: '{tag} {name}' }) },
   },
   coordinates: {
     roots: ['systems.coordinates'],

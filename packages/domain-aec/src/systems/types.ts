@@ -10,6 +10,7 @@ import type { CoordinatesSlice } from './coordinates/model';
 import type { HvacSlice } from './hvac/model';
 import type { ServicePortsSlice } from './ports/model';
 import type { SupportsSlice } from './supports/model';
+import type { DrawingsSlice } from './drawings/model';
 
 export interface SystemsModel {
   /** Object status, approval and locks (plugin `coordination`, gap 12 S3P-M1, FR-S3P-30 / FR-SVC-23). */
@@ -28,6 +29,8 @@ export interface SystemsModel {
   readonly ports?: ServicePortsSlice;
   /** Support catalogues, assembly templates and placed supports (plugin `supports`, systems 03 SVC, gap 12 S3P-M5). */
   readonly supports?: SupportsSlice;
+  /** View styles, label rules and drawings by volume / query (plugin `drawings`, systems 03 SVC FR-SVC-26, gap 12 S3P-M7). */
+  readonly drawings?: DrawingsSlice;
 }
 
 declare module '@core/model/documentExtensions' {

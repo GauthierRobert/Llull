@@ -1,6 +1,6 @@
 # Gap 12 S3P — Smart 3D capability parity: technical specification
 
-Gap id: **S3P** · Status: S3P-M1..M3 built 2026-12-01, S3P-M4..M6 built 2026-12-02 (§13), M7..M11 specification · Written 2026-11-30 · Companions:
+Gap id: **S3P** · Status: S3P-M1..M3 built 2026-12-01, S3P-M4..M7 built 2026-12-02 (§13), M8..M11 specification · Written 2026-11-30 · Companions:
 [FUNCTIONAL_SPEC.md](FUNCTIONAL_SPEC.md) (`FR-S3P-nn`) · [GAP_ANALYSIS.md](GAP_ANALYSIS.md) · [PARITY_MATRIX.md](PARITY_MATRIX.md) ·
 [validation/README.md](validation/README.md) (`VC-S3P-nn`).
 
@@ -413,6 +413,7 @@ domain-aec, the local check is the interference plugin's `DocumentExtension.reco
 | S3P-M4 | `hvac` (`hvac`), `systems/hvac/` + `servicePorts` (`plant_equipment`), `systems/ports/` + `systems/shared/friction.ts` | see [systems 01 HVC §11](../../systems/01-hvac/TECHNICAL_SPEC.md); `add_equipment_port` | SC-S3P-01 (`scS3p01Hvac.test.ts`), VC-S3P-01..05 (`tests/unit/systems/hvac/`) |
 | S3P-M5 | `supports` (`supports`), `systems/supports/` | `import_support_catalog`, `define_support_assembly`, `place_supports`, `support_loads`, `check_supports`, `support_bom`, `export_support_drawing` | SC-S3P-03 (`scS3p03Supports.test.ts`), VC-S3P-10..14 (`tests/unit/systems/supports/`) |
 | S3P-M6 | `spaces` (`spaces`), `systems/spaces/`; `coordinates` (`coordinates`), `systems/coordinates/` | `define_space`, `attach_space`, `delete_space`, `space_contents`, `check_spaces`, `set_ex_rating`, `check_hazardous_areas`; `define_coordinate_system`, `define_ship_frames`, `define_alignment_frame`, `define_map_conversion`, `set_active_coordinate_system`, `coordinates_in_frame`, `list_coordinate_systems`, `add_elevation_plane`, `add_radial_grid`, `grid_point` | SC-S3P-06 (`scS3p06Spaces.test.ts`), VC-S3P-20, 22 (`tests/unit/systems/spaces/`, `tests/unit/systems/coordinates/`) |
+| S3P-M7 | `drawings` (`drawings`), `systems/drawings/` | `define_view_style`, `define_label_rule`, `list_view_styles`, `create_volume_drawings`, `create_drawings_by_query`, `refresh_drawings`, `update_drawings`, `add_key_plan`, `set_drawing_template`, `export_volume_drawing`, `delete_drawings` | SC-S3P-09 (`scS3p09Drawings.test.ts`), VC-S3P-31..33 (`tests/unit/systems/drawings/`) |
 
 Decisions and deviations:
 
@@ -466,4 +467,17 @@ Decisions and deviations:
   object (an L-shaped run does not claim the inside corner of its extent); a hazardous zone attached to its source checks that source; attaching an existing
   box space keeps it where it stands (prisms refused). Plan SC-S3P-06's
   last row corrected to the true box centre (z 600). Not built (SVC-M1 / M5): space purposes of the generic space model, rooms as space providers.
-
+- **Drawings (M7)**: the plugin `drawings` (slice `doc.systems.drawings`: view styles, label rules, drawing records) reads the objects of `spaceObjects` (building elements and every clash-source run) classified
+  into kinds `pipe_run`, `duct_run`, `tray_run`, `support`, `equipment` and the building categories. A view style is a list of rules (filter kinds + equal properties, graphic outline / single / `doubleLineFromDn` / hidden /
+  centre line / colour, labels = label-rule ids or inline `{field}` templates, dimension `to` grid | equipment_centres and `elevations`): the first matching rule gives the graphic, every matching rule adds its
+  labels; objects no rule matches are not drawn. Label fields are a closed list (`list_view_styles`): `DRW_LABEL_UNKNOWN_FIELD` / `DRW_LABEL_SYNTAX` refuse a template; a style with a delivered id (piping_plan, equipment_plan,
+  structural_framing_plan, hvac_plan, cable_tray_plan, support_side, support_end) replaces it in the document. A drawing is one sheet per volume (or per query object, window = object extent + margin) with plan / section
+  (cutAt) / elevation / detail views at one standard scale, bodies drawn as the clipped boxes of the clash bodies (single line = centreline), labels, `CL EL` / `TOP EL` texts, grid lines and x / y dimensions, key plan, BOM and nozzle schedule
+  tables, border + title block. The record stores `contentHash` = sha256 of the canonical JSON of what the style reads (parts clipped to the window, only the properties the templates read, the resolved style / templates, grids, key
+  plan, tables), `svgHash`, `revision`, revision `clouds` and per-object stamps (hash + clipped bounds). `refresh_drawings` recomputes the content hash only (200 drawings under 2 s); `update_drawings` regenerates the
+  out-of-date ones with revision + 1 and clouds = old and new bounds of each added / removed / changed object grown by 200 mm, overlapping ones merged (so P-101 and its pipe leg give one cloud); unchanged records stay the same
+  object. `add_key_plan` / `set_drawing_template` (border / paper over a set, S3P-DRW-11) edit only drawings that are up to date. The sheet is SVG (and DXF R12 with layers per kind and line style, `DRW-REV` for clouds)
+  from one primitive list, byte-deterministic; nothing is stored but hashes (`export_volume_drawing` redraws from the document and says whether it still matches the record). Cross-cutting: To Do provider `refresh_drawings`
+  (`SVC_DRAWING_OUT_OF_DATE` with fix `update_drawings`, `DRW_SOURCE_MISSING`), integrity (`INT_DANGLING_HOST` for a drawing whose volume / object is gone, via the new `registerIntegrityProvider`), slice fuzz seed. Not built:
+  scheduled batch update, other embedded reports, true silhouettes (bodies are the boxes of the clash bodies), `object_relationships` (M10: the drawing -> volume reference is `source.spaceId`). Plan SC-S3P-09 corrected: P-101 is a legacy
+  block (moved with `move_building_element`), the key plan names its drawing, the pipe rule adds `elevations`, the no-op update is asserted by its summary, the run has two levels (+2500, +4000), not +3000.

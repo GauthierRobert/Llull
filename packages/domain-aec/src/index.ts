@@ -64,6 +64,7 @@ export { hvacPlugin } from './systems/hvac/plugin';
 export { supportsPlugin } from './systems/supports/plugin';
 export { spacesPlugin } from './systems/spaces/plugin';
 export { coordinatesPlugin } from './systems/coordinates/plugin';
+export { drawingsPlugin } from './systems/drawings/plugin';
 export { buildPidDrawing, LAYERS as PID_LAYERS } from './plant/pid/render/pidDrawing';
 export type { PidDrawing, PidGlyph } from './plant/pid/render/pidDrawing';
 export type { PidModel, PidSheet, PidItem } from './plant/pid/model';
