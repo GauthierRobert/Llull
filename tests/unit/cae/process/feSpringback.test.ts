@@ -371,7 +371,7 @@ describe('fe_springback_report', () => {
     );
   });
 
-  it('air bend: an elastic formed fibre is a warning with null released values; a fibre tighter than the beam reaches, or bad geometry, is refused', () => {
+  it('air bend: an elastic formed fibre and a fibre tighter than the beam reaches are warnings with null released values; bad geometry is refused', () => {
     const air = { punchToSupport_mm: 30, fibreStartFromPunch_mm: 0 };
     const elastic = bentStrip({ formedRadius: 2000, releasedRadius: 2100 });
     const data = dataOf(ask(elastic, { closedForm: { ...MATERIAL, airBend: air } }));
@@ -379,7 +379,12 @@ describe('fe_springback_report', () => {
     expect(data.closedFormAirBend.releasedRadius).toBeNull();
     expect(data.items.map((item) => item.code)).toContain('PRC_FE_SPRINGBACK_AIR_BEND_ELASTIC');
     const tight = bentStrip({ formedRadius: 4, releasedRadius: 6.8 });
-    refusedWith(ask(tight, { closedForm: { ...MATERIAL, airBend: air } }), tight.doc, 'PRC_FE_SPRINGBACK_AIR_BEND_UNREACHABLE');
+    const unreachable = dataOf(ask(tight, { closedForm: { ...MATERIAL, airBend: air } }));
+    expect(unreachable.closedFormAirBend.regime).toBe('unreachable');
+    expect(unreachable.closedFormAirBend.releasedRadius).toBeNull();
+    expect(unreachable.closedForm.regime).toBe('plastic');
+    expect(unreachable.formed.radius).toBeCloseTo(4, 9);
+    expect(unreachable.items.map((item) => item.code)).toContain('PRC_FE_SPRINGBACK_AIR_BEND_UNREACHABLE');
     for (const bad of [
       { punchToSupport_mm: 1, fibreStartFromPunch_mm: 0 },
       { punchToSupport_mm: 0, fibreStartFromPunch_mm: 0 },

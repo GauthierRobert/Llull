@@ -101,8 +101,8 @@ function inputProblem(
  *   undeformed mesh, the circle is least-squares on the geometric residual (3 or more nodes, here at least 5); closedForm takes the formed fitted radius as R_i
  * @failure unknown case -> FEA_ANALYSIS_NOT_FOUND; other type -> NLS_CASE_NOT_NONLINEAR; unknown / misordered steps, bad fibre, no plane normal, bad thickness -> PRC_FE_SPRINGBACK_INPUT_INVALID;
  *   material inputs -> PRC_MATERIAL_INPUT_MISSING / PRC_UNIT_INVALID / PRC_POISSON_MISSING; unsolved case or step without stored increment -> PRC_RESULTS_MISSING; straight or non-finite fibre ->
- *   PRC_FE_SPRINGBACK_FIT_FAILED; closedForm.airBend invalid -> PRC_FE_SPRINGBACK_AIR_BEND_INPUT_INVALID, formed fibre tighter than the beam reaches ->
- *   PRC_FE_SPRINGBACK_AIR_BEND_UNREACHABLE (refusals, unchanged doc)
+ *   PRC_FE_SPRINGBACK_FIT_FAILED; closedForm.airBend invalid -> PRC_FE_SPRINGBACK_AIR_BEND_INPUT_INVALID (refusals, unchanged doc); a formed fibre tighter than the beam reaches is a
+ *   warning item PRC_FE_SPRINGBACK_AIR_BEND_UNREACHABLE, not a refusal
  */
 export const feSpringbackReport = defineCommand({
   name: 'fe_springback_report',
@@ -168,12 +168,12 @@ export const feSpringbackReport = defineCommand({
             fibreStartFromPunch_mm: z
               .number()
               .describe(
-                'Distance in mm along the strip from the punch line to the FIRST fibre node (0 when the fibre starts on the symmetry plane), >= 0; the whole fibre must lie within punchToSupport_mm.',
+                'Distance in mm along the strip from the punch line to the FIRST fibre node, i.e. fibre.from, which must be the end nearer the punch line (0 when the fibre starts on the symmetry plane), >= 0; the whole fibre must lie within punchToSupport_mm.',
               ),
           })
           .optional()
           .describe(
-            'Also evaluate the 3-point air-bend closed form (fibre-averaged): the loaded moment is linear from the punch line (M0) to zero at the support, M(x) = M0 (1 - x/a); each section follows the same moment-curvature law as the local form, the curvature is integrated along the fibre, M0 is calibrated so the closed-form loaded fibre has the fitted formed radius, then the moment is elastically removed and the released fibre is circle-fitted like the FE one. Returned as data.closedFormAirBend (the local closedForm is unchanged). Refused when the fibre is tighter than the beam can bend (a hinge at the punch line: start the fibre away from it), or when the geometry is invalid. Small-rotation statics.',
+            'Also evaluate the 3-point air-bend closed form (fibre-averaged): the loaded moment is linear from the punch line (M0) to zero at the support, M(x) = M0 (1 - x/a); each section follows the same moment-curvature law as the local form, the curvature is integrated along the fibre, M0 is calibrated so the closed-form loaded fibre has the fitted formed radius, then the moment is elastically removed and the released fibre is circle-fitted like the FE one. Returned as data.closedFormAirBend (the local closedForm is unchanged). Offsets run from fibre.from, so fibre.from MUST be the end nearer the punch line (a fibre given support -> punch mirrors the moment; this is not detected). A fibre tighter than the beam can bend under that moment (typically an elastic-perfectly plastic strip with a hinge at the punch line: give closedForm.tangentModulus) is NOT refused: regime "unreachable", tightestRadius, warning PRC_FE_SPRINGBACK_AIR_BEND_UNREACHABLE, released values null, the FE fits and the local closedForm are still returned. A closed-form release below 5 % of the loaded curvature warns PRC_FE_SPRINGBACK_AIR_BEND_NEAR_ELASTIC (read curvatureDifference). Invalid geometry is the only refusal (PRC_FE_SPRINGBACK_AIR_BEND_INPUT_INVALID). Small-rotation statics.',
           ),
       })
       .optional()

@@ -66,7 +66,9 @@ const REMEDIATION: Readonly<Record<string, string>> = {
   PRC_FE_SPRINGBACK_AIR_BEND_INPUT_INVALID:
     'closedForm.airBend { punchToSupport_mm > 0, fibreStartFromPunch_mm >= 0 }: the distance of the support (die contact) from the punch line along the strip and of the first fibre node from the punch line; the whole fibre (start + its length) must lie within the punch-to-support distance',
   PRC_FE_SPRINGBACK_AIR_BEND_UNREACHABLE:
-    'the formed fibre is tighter than the elastic-plastic beam can bend under a linear moment (the moment is capped at the plastic moment, so a hinge at the punch line concentrates the rotation beyond it): move the fibre away from the punch line (fibre.from beyond the hinge, fibreStartFromPunch_mm to match) or use the local closedForm',
+    'the formed fibre is tighter than the beam can bend under the linear 3-point moment (the report still carries the FE fits and the local closedForm; closedFormAirBend has released null): elastic-perfectly plastic (no tangent modulus) -> the point-load beam cannot concentrate curvature, give closedForm.tangentModulus (a measured hardening) or use the local form; with hardening -> the punch-line radius would be below T/2 (beam theory not valid)',
+  PRC_FE_SPRINGBACK_AIR_BEND_NEAR_ELASTIC:
+    'the closed-form released curvature is below 5 % of the loaded one (nearly full springback): radiusDifference is not meaningful, read closedFormAirBend.curvatureDifference',
   PRC_FE_SPRINGBACK_AIR_BEND_ELASTIC:
     'the fitted formed radius of the fibre is above the radius at which the beam first yields under the linear moment: the air-bend closed form has no plastic bend to release (result null); this is the elastic limit, not an error',
   PRC_CALIBRATION_INPUT_INVALID:

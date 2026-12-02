@@ -278,6 +278,7 @@ interface AirBendData {
   readonly releasedRadius: number | null;
   readonly radiusDifference: number | null;
   readonly plasticMomentFraction: number;
+  readonly tightestRadius?: number;
 }
 
 const closedForm = {
@@ -310,13 +311,9 @@ const report = (solved: Solved, reach: number): ReportData => {
 };
 
 /** The air-bend closed form of the fibre [from, to] (punch line at x = 0, support at x = HALF_SPAN), or the refusal code. */
-function airBendOf(
-  solved: Solved,
-  from: number,
-  to: number,
-): { readonly fe: ReportData; readonly air: AirBendData } | { readonly refused: string; readonly message: string } {
+function airBendOf(solved: Solved, from: number, to: number): { readonly fe: ReportData; readonly air: AirBendData } {
   const result = ask(solved, from, to, { punchToSupport_mm: HALF_SPAN, fibreStartFromPunch_mm: from });
-  if (result.rejected === true) return { refused: result.error?.code ?? 'rejected', message: result.summary };
+  expect(result.rejected, result.summary).not.toBe(true);
   const data = result.data as unknown as ReportData & { closedFormAirBend: AirBendData };
   return { fe: data, air: data.closedFormAirBend };
 }
@@ -357,10 +354,12 @@ describe.skipIf(requireTools([['calculix', HAS_CCX]]))('FE springback of a 3-poi
     // measured (ccx 2.21, stroke 8 mm only): -3.7 % at the 3 mm fibre, -8.2 % over 12 mm; regression pins of this configuration, the cause is not isolated
     expect(Math.abs(hinge.closedForm.radiusDifference)).toBeLessThan(0.04);
     expect(Math.abs(wide.closedForm.radiusDifference)).toBeLessThan(0.09);
-    // the fibre-averaged air-bend closed form cannot reach these hinge fibres (formed R 17.9 / 50.6 mm against a tightest 78.9 / 161.4 mm of the beam): named refusal, not a number
+    // the elastic-perfectly plastic air-bend closed form cannot place the hinge curvature of these fibres (formed R 17.9 / 50.6 mm against a tightest ~80 / ~160 mm): regime unreachable, no number
     for (const reach of [3, 12]) {
-      const air = airBendOf(solved, 0, reach);
-      expect('refused' in air && air.refused, JSON.stringify(air)).toBe('PRC_FE_SPRINGBACK_AIR_BEND_UNREACHABLE');
+      const { air, fe } = airBendOf(solved, 0, reach);
+      expect(air.regime).toBe('unreachable');
+      expect(air.releasedRadius).toBeNull();
+      expect(air.tightestRadius ?? 0).toBeGreaterThan(fe.formed.radius);
     }
   }, 900_000);
 
@@ -377,25 +376,27 @@ describe.skipIf(requireTools([['calculix', HAS_CCX]]))('FE springback of a 3-poi
         [6, 14],
       ];
       const configurations: BendOptions[] = [{ stroke: 5 }, { stroke: 8 }, { stroke: 12 }, { stroke: 8, friction: 0.1 }];
+      const gaps = new Map<string, number>();
       for (const configuration of configurations) {
         const solved = await solveBendOnce(configuration);
         for (const [from, to] of fibres) {
-          const result = airBendOf(solved, from, to);
+          const { fe, air } = airBendOf(solved, from, to);
           const label = `stroke ${configuration.stroke} mu ${configuration.friction ?? 0} fibre [${from}, ${to}]`;
-          if ('refused' in result) {
-            const fe = ask(solved, from, to).data as unknown as ReportData;
-            log(
-              `air bend sweep ${label}: formed R ${fe.formed.radius.toFixed(2)} released R ${fe.released.radius.toFixed(2)}; local gap ${(fe.closedForm.radiusDifference * 100).toFixed(2)} %; air-bend ${result.refused}: ${result.message}`,
-            );
-            continue;
-          }
-          const { fe, air } = result;
+          gaps.set(label, fe.closedForm.radiusDifference);
           log(
             `air bend sweep ${label}: formed R ${fe.formed.radius.toFixed(2)} released R ${fe.released.radius.toFixed(2)}; local gap ${(fe.closedForm.radiusDifference * 100).toFixed(2)} %; ` +
-              `air-bend ${air.regime} R_f ${air.releasedRadius?.toFixed(2)} gap ${((air.radiusDifference ?? Number.NaN) * 100).toFixed(2)} % (M0/Mp ${air.plasticMomentFraction})`,
+              (air.regime === 'plastic'
+                ? `air-bend plastic R_f ${air.releasedRadius?.toFixed(2)} gap ${((air.radiusDifference ?? Number.NaN) * 100).toFixed(2)} % (M0/Mp ${air.plasticMomentFraction})`
+                : `air-bend ${air.regime}${air.tightestRadius === undefined ? '' : ` (tightest ${air.tightestRadius} mm)`}`),
           );
         }
       }
+      const gap = (label: string): number => gaps.get(label) ?? Number.NaN;
+      // loose, signed: the 8 mm stroke undershoots the local form (negative), the 5 mm hinge fibres overshoot (positive), friction (mu 0.1) shrinks the 8 mm gap
+      expect(gap('stroke 8 mu 0 fibre [0, 12]')).toBeLessThan(-0.03);
+      expect(gap('stroke 5 mu 0 fibre [0, 3]')).toBeGreaterThan(0);
+      for (const fibre of ['[0, 3]', '[0, 6]', '[0, 12]'])
+        expect(Math.abs(gap(`stroke 8 mu 0.1 fibre ${fibre}`))).toBeLessThan(Math.abs(gap(`stroke 8 mu 0 fibre ${fibre}`)));
     },
     3_600_000,
   );

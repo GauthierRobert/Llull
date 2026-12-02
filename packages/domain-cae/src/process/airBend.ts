@@ -37,7 +37,7 @@ export type AirBendSolution =
       readonly peakCurvature: number;
       readonly peakMoment: number;
       readonly loaded: AirBendShape;
-      readonly released: AirBendShape | 'straight';
+      readonly released: AirBendShape;
     }
   | { readonly kind: 'elastic' }
   | { readonly kind: 'unreachable'; readonly tightestRadius: number }
@@ -68,13 +68,13 @@ function curvatureForMoment(moment: number, upper: number, section: AirBendSecti
 }
 
 /** Positions (z = 0) of the fibre nodes for a curvature profile sampled on the sub-step grid: trapezoid on the angle, midpoint on the position. */
-function trace(offsets: readonly number[], curvature: Float64Array): Vec3[] {
+function trace(offsets: readonly number[], grid: Float64Array, curvature: Float64Array): Vec3[] {
   const points: Vec3[] = [[0, 0, 0]];
   let [theta, x, y] = [0, 0, 0];
   let index = 0;
   for (let i = 1; i < offsets.length; i += 1) {
-    const h = (valueAt(offsets, i) - valueAt(offsets, i - 1)) / SUBSTEPS;
     for (let j = 0; j < SUBSTEPS; j += 1) {
+      const h = valueAt(grid, index + 1) - valueAt(grid, index);
       const next = theta + (h * (valueAt(curvature, index) + valueAt(curvature, index + 1))) / 2;
       const mid = (theta + next) / 2;
       x += h * Math.cos(mid);
@@ -88,12 +88,19 @@ function trace(offsets: readonly number[], curvature: Float64Array): Vec3[] {
   return points;
 }
 
-/** The sub-step grid (distance from the punch line): every node interval cut in SUBSTEPS, the interval ends repeated as the next start. */
+/**
+ * The sub-step grid (distance from the punch line): every node interval cut in SUBSTEPS, the interval ends repeated as the next start. The interval that starts at
+ * the punch line is graded (x = x0 + dx t^2): the elastic-perfectly plastic curvature k ~ x^-1/2 there is integrable but a uniform trapezoid is mesh dependent (the
+ * substitution makes the integrand constant).
+ */
 function gridOf(offsets: readonly number[]): Float64Array {
   const grid = new Float64Array((offsets.length - 1) * (SUBSTEPS + 1));
   for (let i = 1; i < offsets.length; i += 1) {
     const [from, to] = [valueAt(offsets, i - 1), valueAt(offsets, i)];
-    for (let j = 0; j <= SUBSTEPS; j += 1) grid[(i - 1) * (SUBSTEPS + 1) + j] = from + ((to - from) * j) / SUBSTEPS;
+    for (let j = 0; j <= SUBSTEPS; j += 1) {
+      const t = j / SUBSTEPS;
+      grid[(i - 1) * (SUBSTEPS + 1) + j] = from + (to - from) * (from === 0 ? t * t : t);
+    }
   }
   return grid;
 }
@@ -129,7 +136,7 @@ const fitShape = (points: readonly Vec3[]): AirBendShape | 'straight' | null => 
  * The air-bend closed form calibrated to a measured loaded fibre: the peak curvature at the punch line is the one whose loaded fibre (same node offsets) has the
  * circle-fit radius `loadedRadius` (the fitted formed radius of the FE run), then the released fibre is fitted the same way.
  * @invariant bisection over the peak curvature in (k_y, 2/T]; elastic when `loadedRadius` is above the radius at first yield; unreachable below the one at R = T/2
- * @failure fewer than 3 offsets, non-increasing offsets, offsets outside [0, a], non-positive section values -> `fit_failed` (the command refuses these earlier)
+ * @failure a collinear (fully sprung back) closed-form release -> `fit_failed`; fewer than 3 offsets, non-increasing offsets, offsets outside [0, a], non-positive section values -> `fit_failed` (the command refuses these earlier)
  */
 export function solveAirBend(section: AirBendSection, loadedRadius: number): AirBendSolution {
   const { offsets, thickness: T, E, Y, punchToSupport } = section;
@@ -145,7 +152,7 @@ export function solveAirBend(section: AirBendSection, loadedRadius: number): Air
   const rebased = offsets.map((value) => value - valueAt(offsets, 0));
   const grid = gridOf(offsets);
   const loadedRadiusAt = (peak: number): number | null => {
-    const fit = fitShape(trace(rebased, profileFor(section, grid, peak).loaded));
+    const fit = fitShape(trace(rebased, grid, profileFor(section, grid, peak).loaded));
     return fit === null || fit === 'straight' ? null : fit.radius;
   };
   const lowPeak = ((2 * Y) / (E * T)) * (1 + YIELD_MARGIN);
@@ -164,9 +171,15 @@ export function solveAirBend(section: AirBendSection, loadedRadius: number): Air
   }
   const peak = 0.5 * (lo + hi);
   const profile = profileFor(section, grid, peak);
-  const loaded = fitShape(trace(rebased, profile.loaded));
-  const released = fitShape(trace(rebased, profile.released));
-  if (loaded === null || loaded === 'straight' || released === null || Math.abs(loaded.radius - loadedRadius) > RADIUS_MATCH * loadedRadius)
+  const loaded = fitShape(trace(rebased, grid, profile.loaded));
+  const released = fitShape(trace(rebased, grid, profile.released));
+  if (
+    loaded === null ||
+    loaded === 'straight' ||
+    released === null ||
+    released === 'straight' ||
+    Math.abs(loaded.radius - loadedRadius) > RADIUS_MATCH * loadedRadius
+  )
     return { kind: 'fit_failed' };
   return { kind: 'solved', peakCurvature: peak, peakMoment: profile.peakMoment, loaded, released };
 }
