@@ -197,8 +197,8 @@ export const routePipe = defineCommand({
       .string()
       .describe(
         'Coordinate frame the points and compass directions are given in: a frame id / name (define_coordinate_system, define_ship_frames, "map") or "world". Default: the active frame of set_active_coordinate_system, else world. ' +
-          'Only axis-aligned frames (rotation a multiple of 90 degrees; ship signs allowed; map scale 1) are accepted: "+X" then means the frame X axis in world, vectors are rotated the same way, lengths stay mm, slope fall stays physical (descends in world), flat top / bottom stay world +Z / -Z. ' +
-          'Alignment and off-axis frames are refused (RTE_FRAME_UNSUPPORTED).',
+          'Only axis-aligned frames (rotation a multiple of 90 degrees; ship signs allowed; map scale 1) are accepted: "+X" then means the frame X axis in world, vectors are rotated the same way, lengths stay mm, slope fall stays physical (descends in world, also in a frame with z down); from.onRun.at.point and via / to points are read in the frame, { leg, distance } is frame independent, flat top / bottom stay world +Z / -Z. ' +
+          'Alignment and off-axis frames are refused (RTE_FRAME_UNSUPPORTED). In the map frame points are map metres while leg lengths stay mm.',
       )
       .optional(),
     inline: z

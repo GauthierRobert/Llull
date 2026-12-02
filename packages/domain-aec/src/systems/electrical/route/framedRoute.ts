@@ -16,7 +16,9 @@ export function framedRoute<P extends FramedShape>(
 ): { readonly params: P; readonly start: Vec3 | undefined } | string {
   const { point, direction } = params.from;
   let start: Vec3 | undefined;
+  if (direction !== undefined && direction.length !== 3) return 'from.direction must be [dx, dy, dz]';
   if (point !== undefined) {
+    if (point.length !== 3) return 'from.point must be [x, y, z]';
     const world = routePoint(basis, [point[0] as number, point[1] as number, point[2] as number]);
     if (typeof world === 'string') return world;
     start = world;

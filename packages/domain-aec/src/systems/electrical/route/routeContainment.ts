@@ -140,7 +140,7 @@ const routeParams = z.object({
   frame: z
     .string()
     .describe(
-      'Coordinate frame from.point and the compass / vector directions (from.direction, legs) are given in: a frame id / name (define_coordinate_system, define_ship_frames, "map") or "world". Default: the active frame of set_active_coordinate_system, else world. Only axis-aligned frames (rotation a multiple of 90 degrees; ship signs allowed; map scale 1) are accepted; lengths stay mm; alignment and off-axis frames are refused (ELC_FRAME_UNSUPPORTED).',
+      'Coordinate frame from.point and the compass / vector directions (from.direction, legs) are given in: a frame id / name (define_coordinate_system, define_ship_frames, "map") or "world". Default: the active frame of set_active_coordinate_system, else world. Only axis-aligned frames (rotation a multiple of 90 degrees; ship signs allowed; map scale 1) are accepted; lengths stay mm; tiers stack along world +Z whatever the frame; alignment and off-axis frames are refused (ELC_FRAME_UNSUPPORTED). In the map frame points are map metres while leg lengths stay mm.',
     )
     .optional(),
 });
@@ -161,11 +161,13 @@ export const routeContainment = defineCommand({
     'tiers = { count, pitchMm } adds runs above the first at the pitch (horizontal runs only). Derived bodies are read-only and show in render_view and check_clashes. Document must be in mm.',
   params: routeParams,
   run: (doc, given): CommandResult => {
+    if (doc.units !== 'mm') return refuse(doc, 'route_containment', 'ELC_UNITS_UNSUPPORTED', 'the document is not in mm');
+    const paths = given.frame === undefined ? [] : ['frame'];
     const frame = routeFrame(doc, given.frame);
-    if ('error' in frame) return refuse(doc, 'route_containment', 'ELC_FRAME_UNSUPPORTED', frame.error, [], ['frame']);
+    if ('error' in frame) return refuse(doc, 'route_containment', 'ELC_FRAME_UNSUPPORTED', frame.error, [], paths);
     if (frame.basis === null) return routePlain(doc, given);
     const framed = framedRoute(frame.basis, given);
-    if (typeof framed === 'string') return refuse(doc, 'route_containment', 'ELC_FRAME_UNSUPPORTED', framed, [], ['frame']);
+    if (typeof framed === 'string') return refuse(doc, 'route_containment', 'ELC_FRAME_UNSUPPORTED', framed, [], paths);
     const result = routePlain(doc, framed.params);
     if (result.rejected === true) return result;
     return {
