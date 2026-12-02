@@ -12,13 +12,6 @@ const STATE: Readonly<Record<ReportFinding['code'], ProviderFinding['state']>> =
   CWP_QUANTITY_STALE: 'out_of_date',
 };
 
-const FIX: Readonly<Record<ReportFinding['code'], string>> = {
-  CWP_UNASSIGNED: 'assign_work_package',
-  CWP_DOUBLE_ASSIGNED: 'assign_work_package',
-  CWP_MEMBER_MISSING: 'assign_work_package',
-  CWP_QUANTITY_STALE: 'check_piping',
-};
-
 export const constructionTodoProvider: TodoProvider = {
   name: 'work_package_report',
   discipline: 'construction',
@@ -31,6 +24,6 @@ export const constructionTodoProvider: TodoProvider = {
           state: STATE[finding.code],
           objectIds: [...finding.packageIds, ...finding.objectIds],
           message: finding.message,
-          fixCommand: FIX[finding.code],
+          fixCommand: finding.fixCommand,
         })),
 };

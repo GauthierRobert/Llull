@@ -21,7 +21,7 @@ export const setDisciplineOwner = defineCommand({
     'Returns data = { owners [{ objectId, from, to }] } (from / to null = nobody); affected = the canonical object ids. Next: set_active_discipline; todo_list shows INT_DANGLING_HOST for the owner of a deleted object.',
   params: z.object({
     objectIds: z
-      .array(z.string())
+      .array(z.string().max(512))
       .min(1)
       .max(1000)
       .describe(

@@ -94,6 +94,10 @@ const REMEDIATION: Readonly<Record<string, string>> = {
   RTE_RATING_MISMATCH: 'Use a spec whose flange rating equals the port rating, or fix the nozzle / tie-in rating.',
   RTE_FACING_MISMATCH: 'Use a spec whose flange facing equals the port facing, or fix the nozzle / tie-in facing.',
   RTE_END_TYPE_MISMATCH: 'Join ends of the same type (BW-BW, FL-FL) or add the connection rule to the spec.',
+  RTE_TAP_STALE:
+    'Re-seat the tap on its host surface with update_pipe_tap { tapId } (delete_pipe_run the runs that start at it first), or remove it with delete_pipe_tap.',
+  RTE_TAP_HOST_MISSING:
+    'Put the tap on a host that exists with update_pipe_tap { tapId, on } (delete_pipe_run the runs that start at it first), or remove it with delete_pipe_tap.',
 };
 
 /** Codes of derivation warnings that `check_piping` reports as issues (weld spacing is recomputed per piece, so it is not among them). */

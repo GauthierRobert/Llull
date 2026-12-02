@@ -36,6 +36,11 @@ const REMEDIATION: Readonly<Record<string, string>> = {
     'The spec joins BW-BW (butt weld), SW to plain-end pipe (socket weld), SC-SC (threaded) and FL-FL ends: use a port or fitting whose end type the pipe of the spec takes (BE pipe: BW; PE pipe: SW; THD pipe: SC), or change the spec.',
   RTE_MITRE_INVALID:
     'Give turn "mitre" with mitreJoints (1 to 20 cuts) and a radiusMm (or a spec bendRadiusD); each cut may deflect at most 45 degrees (turn / cuts), the radius is at least one outside diameter, and the pipe must be butt-weld; do not combine it with bendRadius or a branch start.',
+  RTE_TAP_UNKNOWN: 'Pass the tie-in id of a tap made by add_pipe_tap (affected[0] / data.tapId); plain tie-ins are not taps.',
+  RTE_TAP_HOST_UNKNOWN:
+    'Name an existing part ("<runId>/<kind>-<k>", piping_takeoff lists them), equipment nozzle "<tag>:<mark>" or equipment (tag or element id).',
+  RTE_TAP_HOST_INVALID:
+    'A tap goes on a pipe piece, a fitting or a valve body, a nozzle neck or a parametric equipment shell: not on a flange, gasket, bolt set, olet, stub-in or sleeve; give a direction across the axis, an offset inside the part and exactly one of elevationMm / stationMm.',
   RTE_NO_FITTING_FOR_ANGLE:
     'Turn by an angle the spec lists (data.anglesDeg, 90 / 45) within the tolerance, or pass angleToleranceDeg; a reversal needs two turns.',
   RTE_SEGMENT_TOO_SHORT:

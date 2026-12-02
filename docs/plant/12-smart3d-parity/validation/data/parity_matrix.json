@@ -258,6 +258,8 @@
       "evidence": {
         "commands": [
           "add_pipe_tap",
+          "update_pipe_tap",
+          "delete_pipe_tap",
           "route_pipe",
           "check_piping"
         ],

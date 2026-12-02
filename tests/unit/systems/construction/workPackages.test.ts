@@ -274,6 +274,29 @@ describe('work_package_report', () => {
     expect(report(moved).packages[0]?.quantities['pipeLengthM']).not.toBe(before);
   });
 
+  it('leaves an unrouted cable out of the sums and flags it CWP_QUANTITY_STALE with the command that fixes it', () => {
+    const cable = apply(s.doc, 'import_cable_list', {
+      rows: [
+        {
+          tag: 'C-102',
+          odMm: 20,
+          bendFactor: 12,
+          segregation: 'lv_power',
+          from: { equipment: 'MCC-1', point: [30000, 0, 500] },
+          to: { equipment: 'PM-101', point: [50000, 15000, 1000] },
+        },
+      ],
+    });
+    const ids = Object.keys(cable.systems?.electrical?.cables ?? {});
+    const doc = define(cable, { id: 'IWP-S', kind: 'iwp', members: { objectIds: [ids.at(-1) as string] } });
+    const stale = report(doc).findings.filter((finding) => finding.code === 'CWP_QUANTITY_STALE');
+    expect(stale.map((finding) => finding.objectIds[0])).toEqual([ids.at(-1)]);
+    const todo = data<{ rows: Array<{ code: string; fixCommand?: string }> }>(doc, 'todo_list', { disciplines: ['construction'] });
+    expect(todo.rows.filter((row) => row.code === 'CWP_QUANTITY_STALE').map((row) => row.fixCommand)).toEqual(['route_cables']);
+    const fixed = apply(doc, 'route_cables', { all: true });
+    expect(report(fixed).findings.filter((finding) => finding.code === 'CWP_QUANTITY_STALE')).toEqual([]);
+  });
+
   it('refuses an unknown package, answers on an empty document and never throws on hostile input', () => {
     expectRefusal(s.doc, 'work_package_report', { packageId: 'nothing' }, 'CWP_UNKNOWN', 'packageId');
     expectRefusal(s.doc, 'work_package_report', { packageId: 'constructor' }, 'CMD_RESERVED_ID');

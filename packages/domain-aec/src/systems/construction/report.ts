@@ -20,6 +20,8 @@ export interface ReportFinding {
   readonly objectIds: readonly string[];
   readonly packageIds: readonly string[];
   readonly message: string;
+  /** The command that clears the finding (assign_work_package for the partition ones; the repair of a stale object by its kind). */
+  readonly fixCommand: string;
 }
 
 export interface PackageRow {
@@ -39,6 +41,11 @@ export interface WorkPackageReport {
   /** Quantities summed over the IWPs against the whole document: equal exactly when every installable object is in exactly one IWP. */
   readonly partition: { readonly iwpSum: Quantities; readonly documentTotal: Quantities; readonly equal: boolean; readonly iwps: number };
   readonly findings: readonly ReportFinding[];
+}
+
+/** The command that makes a stale installable measurable: size the duct, route the cable, else re-route the pipe run. */
+function staleFix(kind: string): string {
+  return kind === 'ductRun' ? 'size_ducts' : kind === 'cable' ? 'route_cables' : 'edit_route';
 }
 
 interface Resolved {
@@ -147,6 +154,7 @@ export function workPackageReport(doc: CadDocument, onlyId?: string): WorkPackag
         objectIds: missing,
         packageIds: [pkg.id],
         message: `package ${pkg.id} names ${join(missing)}, which no longer exist${missing.length === 1 ? 's' : ''}`,
+        fixCommand: 'assign_work_package',
       });
     const objects = new Set<string>();
     for (const below of subtree(slice, pkg)) for (const id of own_.get(below.id)?.objects ?? []) objects.add(id);
@@ -166,13 +174,20 @@ export function workPackageReport(doc: CadDocument, onlyId?: string): WorkPackag
   const unassigned = [...items.keys()].filter((id) => !holders.has(id));
   const doubled = [...holders].filter(([, packageIds]) => packageIds.length > 1);
   for (const id of unassigned)
-    findings.push({ code: 'CWP_UNASSIGNED', objectIds: [id], packageIds: [], message: `${items.get(id)?.label ?? id} is in no IWP` });
+    findings.push({
+      code: 'CWP_UNASSIGNED',
+      objectIds: [id],
+      packageIds: [],
+      message: `${items.get(id)?.label ?? id} is in no IWP`,
+      fixCommand: 'assign_work_package',
+    });
   for (const [id, packageIds] of doubled)
     findings.push({
       code: 'CWP_DOUBLE_ASSIGNED',
       objectIds: [id],
       packageIds,
       message: `${items.get(id)?.label ?? id} is in ${packageIds.length} IWPs (${packageIds.join(', ')})`,
+      fixCommand: 'assign_work_package',
     });
   for (const [id, item] of items)
     if (item.stale !== undefined && holders.has(id))
@@ -181,6 +196,7 @@ export function workPackageReport(doc: CadDocument, onlyId?: string): WorkPackag
         objectIds: [id],
         packageIds: holders.get(id) ?? [],
         message: `${item.label}: ${item.stale}`,
+        fixCommand: staleFix(item.kind),
       });
   const documentTotal = sumOf(items.keys(), items);
   const iwpSum = iwps.reduce((total, pkg) => addQuantities(total, sumOf(own_.get(pkg.id)?.objects ?? [], items)), ZERO_QUANTITIES);

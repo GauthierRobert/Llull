@@ -289,10 +289,76 @@ describe('a tap follows its host (check_piping)', () => {
     expect(issue?.message).toContain('no longer exists');
   });
 
-  it('shows in the To Do List through check_piping', () => {
+  it('shows in the To Do List through check_piping with update_pipe_tap as the fix', () => {
     const gone = apply(tapped, 'delete_pipe_run', { runId: scene.runId });
-    const todo = data<{ rows: Array<{ code: string }> }>(gone, 'todo_list', { disciplines: ['piping'] });
-    expect(todo.rows.map((row) => row.code)).toContain('RTE_TAP_HOST_MISSING');
+    const todo = data<{ rows: Array<{ code: string; fixCommand?: string }> }>(gone, 'todo_list', { disciplines: ['piping'] });
+    expect(todo.rows.find((row) => row.code === 'RTE_TAP_HOST_MISSING')?.fixCommand).toBe('update_pipe_tap');
+  });
+
+  it('is repaired by update_pipe_tap: re-seated after the host moved, moved to a new host when the old one is gone (the finding clears)', () => {
+    const moved = apply(tapped, 'update_equipment_parameters', { equipment: 'V-101', set: { location: [7500, 3000] } });
+    expect(codes(moved)).toContain('RTE_TAP_STALE');
+    const tapId = piping(moved).tieInOrder.at(-1) as string;
+    const seated = ok(moved, 'update_pipe_tap', { tapId });
+    expect(seated.affected).toEqual([tapId]);
+    expect(codes(seated.document)).toEqual([]);
+    expect(ok(seated.document, 'update_pipe_tap', { tapId }).affected).toEqual([]);
+    const gone = apply(tapped, 'delete_pipe_run', { runId: scene.runId });
+    expect(codes(gone)).toEqual(['RTE_TAP_HOST_MISSING']);
+    const fixed = apply(gone, 'update_pipe_tap', {
+      tapId: piping(gone).tieInOrder.at(-1),
+      on: { equipmentShell: { equipment: 'V-101', elevationMm: 2000, orientationDeg: 90 } },
+    });
+    expect(codes(fixed)).toEqual([]);
+    const removed = ok(gone, 'delete_pipe_tap', { tapId });
+    expect(removed.affected).toEqual([tapId]);
+    expect(codes(removed.document)).toEqual([]);
+    expect(piping(removed.document).tieInOrder).not.toContain(tapId);
+  });
+
+  it('edits the fields of a tap, refuses a tap a run uses, a tie-in that is no tap, an unknown id and a duplicate tag', () => {
+    const tapId = piping(tapped).tieInOrder.at(-1) as string;
+    const edited = ok(tapped, 'update_pipe_tap', {
+      tapId,
+      dn: 25,
+      endType: 'FL',
+      rating: 'CL150',
+      facing: 'RF',
+      purpose: 'vent',
+      stubMm: 200,
+      tag: 'VT-1',
+    });
+    expect(piping(edited.document).tieIns[tapId]).toMatchObject({
+      tag: 'VT-1',
+      port: { dn: 25, endType: 'FL', rating: 'CL150', facing: 'RF' },
+      tap: { purpose: 'vent', stubMm: 200 },
+    });
+    const before = JSON.stringify(tapped);
+    execute(tapped, 'update_pipe_tap', { tapId, dn: 25 });
+    expect(JSON.stringify(tapped)).toBe(before);
+    const second = apply(tapped, 'add_pipe_tap', {
+      on: { runPart: { partId: partId('pipe-2') } },
+      dn: 20,
+      purpose: 'drain',
+      endType: 'SW',
+    });
+    const secondId = piping(second).tieInOrder.at(-1) as string;
+    expectRefusal(second, 'update_pipe_tap', { tapId: secondId, tag: 'DRAIN-1' }, 'RTE_DUPLICATE_TAG', 'tag');
+    expectRefusal(tapped, 'update_pipe_tap', { tapId: 'nothing' }, 'RTE_TAP_UNKNOWN', 'tapId');
+    expectRefusal(tapped, 'delete_pipe_tap', { tapId: 'nothing' }, 'RTE_TAP_UNKNOWN');
+    expectRefusal(tapped, 'update_pipe_tap', { tapId, on: { runPart: { partId: partId('pipe-99') } } }, 'RTE_TAP_HOST_UNKNOWN');
+    const plainTie = apply(tapped, 'add_tie_in_point', { tag: 'TP-9', position: [0, 0, 0], direction: [1, 0, 0], dn: 100, endType: 'BW' });
+    expectRefusal(plainTie, 'update_pipe_tap', { tapId: piping(plainTie).tieInOrder.at(-1) }, 'RTE_TAP_UNKNOWN');
+  });
+
+  it('refuses to move or delete a tap a run starts at', () => {
+    const line = apply(scene.doc, 'create_pipeline', { service: 'DR', sequence: '9003', spec: 'CS150', dn: 50 });
+    const lineId = piping(line).lineOrder.at(-1) as string;
+    const made = ok(line, 'add_pipe_tap', { on: { runPart: { partId: partId('pipe-2') } }, dn: 50, purpose: 'drain', endType: 'BW' });
+    const tapId = (made.data as unknown as Tap).tapId;
+    const routed = apply(made.document, 'route_pipe', { lineId, from: { portId: tapId }, legs: [{ direction: '+Z', length: 600 }] });
+    expectRefusal(routed, 'update_pipe_tap', { tapId, dn: 50, stubMm: 300 }, 'RTE_PORT_IN_USE', 'tapId');
+    expectRefusal(routed, 'delete_pipe_tap', { tapId }, 'RTE_PORT_IN_USE');
   });
 
   it('survives save and load and is validated at load with the command bounds', () => {

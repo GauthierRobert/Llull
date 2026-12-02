@@ -37,7 +37,7 @@ export function tapIssues(doc: CadDocument): TapIssue[] {
       found.push({
         code: 'RTE_TAP_STALE',
         tieInId: id,
-        message: `tap ${tieIn.tag} (${id}) stands ${+drift.toFixed(3)} mm from where its host surface is now: re-create it with add_pipe_tap (delete the tie-in's runs first)`,
+        message: `tap ${tieIn.tag} (${id}) stands ${+drift.toFixed(3)} mm from where its host surface is now: re-seat it with update_pipe_tap`,
         detail: { driftMm: drift, stored: tieIn.tap.surface, now: now.point, host: tieIn.tap.host },
       });
   }
