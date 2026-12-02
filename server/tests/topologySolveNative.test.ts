@@ -68,7 +68,7 @@ describe('topology_solve with the real llull-compute', () => {
       const last = artifact.history.at(-1)?.compliance ?? 0;
       expect(Math.abs(last - 203.19245764) / 203.19245764).toBeLessThan(1e-6);
       expect(Math.abs(artifact.compliance - 203.182593257) / 203.182593257).toBeLessThan(1e-6);
-      expect(first.study.result).toMatchObject({ fieldHash: first.hash, iterations: 94, solver: { job: 'topopt' } });
+      expect(first.study.result).toMatchObject({ fieldHash: first.hash, iterations: 94, solver: { job: 'topopt', kind: 'multigrid' } });
       expect(first.study.result?.volumeFraction).toBeCloseTo(0.4999701, 6);
       expect(lines).toHaveLength(94);
       expect(lines[0]).toContain('iteration 1/300');
@@ -145,8 +145,6 @@ describe('topology_solve with the real llull-compute', () => {
       expect(summary?.iterations).toBe(94);
       // the native job echoes the preconditioner it was given: proof the setting reached it (a dropped setting would read multigrid)
       expect(summary?.solver.kind).toBe('jacobi');
-      const plain = await solveWith({}, {});
-      expect(studyOf(plain.doc, plain.model.analysisId, plain.model.studyId).result?.solver.kind).toBe('multigrid');
     },
     300_000,
   );

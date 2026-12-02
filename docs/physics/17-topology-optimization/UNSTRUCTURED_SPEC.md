@@ -335,7 +335,7 @@ only, part of `settingsHash` only when set; core `TopologySettings.solver?`). Th
 
 **Deviations.** Core `model/topology.ts` got three optional fields (above); `TopologySettings.solver` is new rather than read from an existing setting. (2026-12-02: the solver
 setting is offered on voxel studies too: `set_topology_settings solver` and load validation accept it, the voxel job carries `settings.solver` only when set (an unset study's
-job and settingsHash are unchanged, native default multigrid), and the host writes it into the native `topopt` job, which already parsed it; `amgPrecision` stays mesh-only.)
+job and settingsHash are unchanged, native default multigrid), and the host writes it into the native `topopt` job, which already parsed it; `amgPrecision` stays mesh-only; voxel results record `solver.kind` (the requested preconditioner) and the native solver warnings. An explicit `multigrid` now hashes like an unset solver, so a mesh study saved with an explicit `solver: multigrid` and a recorded result reads `stale` once when reopened (the safe direction; a re-solve clears it; unset and jacobi studies are unaffected).)
 
 **Filter memory.** The filter and its transpose take up to 24 B per neighbour entry (about 24 KB per element at cap 1024). `FILTER_MEMORY_BUDGET` (2 GiB) bounds
 members x cap x 24 B: the cap is lowered to fit (rows beyond it clip and `TOP_FILTER_CLIPPED` warns), and when even 64 neighbours do not fit the job refuses with
