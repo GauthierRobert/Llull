@@ -1,6 +1,6 @@
 /** Resolves a limit state of the document into what a study needs: its random variables, the Nataf transform and the g(x) evaluator. */
 
-import { evaluateExpression, extractReferences, isBuiltinConstant } from '@lib/expression';
+import { compileExpression, extractReferences, isBuiltinConstant } from '@lib/expression';
 import type { ExecutionContext } from '@core/commands/types';
 import type { CadDocument } from '@core/model/types';
 import { item, type Item } from '../fatigue/items';
@@ -91,6 +91,7 @@ export function studyContext(doc: CadDocument, limitStateName: string, ctx?: Exe
   const slots = variables.map(
     (variable) => [variable.name, variable.binding.kind === 'parameter' ? variable.binding.parameter : null] as const,
   );
+  const evaluateLimitState = compileExpression(limitState.expression);
   const evaluate = (x: readonly number[]): number => {
     slots.forEach(([name, parameter], i) => {
       env[name] = x[i] ?? 0;
@@ -106,7 +107,7 @@ export function studyContext(doc: CadDocument, limitStateName: string, ctx?: Exe
         env[name] = value.value;
       }
     }
-    const result = evaluateExpression(limitState.expression, env);
+    const result = evaluateLimitState(env);
     return result.ok ? result.value : Number.NaN;
   };
   const unsourced = variables.filter((variable) => variable.citation === undefined).map((variable) => variable.name);

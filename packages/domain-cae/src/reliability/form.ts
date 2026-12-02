@@ -130,14 +130,8 @@ export function runSorm(g: (u: number[]) => number, form: FormResult): SormResul
     }),
   );
   const basis = basisEndingWith(form.alpha);
-  const rotated = basis.map((row) =>
-    basis.map((column) =>
-      dot(
-        row,
-        hessian.map((hRow) => dot(hRow, column)),
-      ),
-    ),
-  );
+  const hessianColumns = basis.map((column) => hessian.map((hRow) => dot(hRow, column)));
+  const rotated = basis.map((row) => hessianColumns.map((hColumn) => dot(row, hColumn)));
   const block = rotated.slice(0, n - 1).map((row) => row.slice(0, n - 1).map((value) => value / length));
   const curvatures = n > 1 ? symmetricEigenvalues(block) : [];
   if (curvatures.some((kappa) => 1 + form.beta * kappa <= 0)) return { curvatures, pf: null };

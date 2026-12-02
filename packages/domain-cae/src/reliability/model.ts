@@ -9,6 +9,12 @@ import { distributionIssue } from './distributions';
 import { cholesky } from '@lib/denseLinalg';
 import { isValidResultStudy } from './studySchema';
 
+/**
+ * Most random variables a probabilistic model holds: the FORM / SORM u space has this many dimensions at most
+ * (SORM evaluates g 4 n² times; n = 100 runs in about 2 s on an expression-only limit state).
+ */
+export const MAX_RANDOM_VARIABLES = 100;
+
 const EMPTY: ReliabilityModel = { variables: {}, variableOrder: [], limitStates: {}, limitStateOrder: [] };
 
 export const reliabilityOf = (doc: CadDocument): ReliabilityModel => doc.probabilistic ?? EMPTY;
@@ -134,6 +140,9 @@ export function reliabilityErrors(raw: Record<string, unknown>): string[] {
   const { variables, limitStates, variableOrder, limitStateOrder } = slice;
   if (!isRecord(variables) || !Array.isArray(variableOrder)) return ['probabilistic.variables / variableOrder are malformed'];
   if (!isRecord(limitStates) || !Array.isArray(limitStateOrder)) return ['probabilistic.limitStates / limitStateOrder are malformed'];
+  const variableCount = Math.max(Object.keys(variables).length, variableOrder.length);
+  if (variableCount > MAX_RANDOM_VARIABLES)
+    return [`probabilistic holds ${variableCount} random variables (at most ${MAX_RANDOM_VARIABLES})`];
   const errors = Object.entries(variables).flatMap(([name, variable]) => variableErrors(name, variable));
   for (const [name, limitState] of Object.entries(limitStates))
     if (

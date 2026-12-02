@@ -10,7 +10,7 @@ import { deriveMaterialDistribution } from './materialBinding';
 import { refuseReliability } from './codes';
 import { cholesky } from '@lib/denseLinalg';
 import type { LimitState, RandomVariable } from '@cae/reliability/types';
-import { limitStateOf, reliabilityOf, variableOf, withReliability } from './model';
+import { limitStateOf, MAX_RANDOM_VARIABLES, reliabilityOf, variableOf, withReliability } from './model';
 
 const IDENTIFIER = /^[A-Za-z_]\w*$/;
 
@@ -29,7 +29,7 @@ const targetSchema = (what: string): z.ZodObject<{ value: z.ZodNumber; source: z
 /**
  * @affects doc.reliability.variables (adds or replaces the variable called `name`; affected: [variable id])
  * @invariant distribution parameters valid (sd > 0, lognormal mean > 0, min < max); a parameter binding names an existing document parameter
- * @failure bad name, name of a document parameter, response or built-in constant, invalid distribution, unknown parameter -> PRB_DISTRIBUTION_INVALID / PRB_PARAMS_INVALID / PRB_BINDING_UNRESOLVED (unchanged doc)
+ * @failure bad name, name of a document parameter, response or built-in constant, invalid distribution, unknown parameter, a new variable beyond MAX_RANDOM_VARIABLES -> PRB_DISTRIBUTION_INVALID / PRB_PARAMS_INVALID / PRB_BINDING_UNRESOLVED / PRB_MODEL_TOO_LARGE (unchanged doc)
  */
 export const defineRandomVariable = defineCommand({
   name: 'define_random_variable',
@@ -40,6 +40,7 @@ export const defineRandomVariable = defineCommand({
     '(a symbol used only in expressions, default), { kind: "parameter", parameter } (links the variable to an existing document parameter) or { kind: "materialProperty", material, property, at?, modelId?, measurementCoverage? } ' +
     '(the scatter of a PHY-01 property model: with no `distribution` it is derived from the model uncertainty band, sd = half-width / Φ⁻¹((1 + coverage) / 2); a fit-error band is refused PRB_SCATTER_KIND_UNSUITABLE; ' +
     'a density binding also drives geometry-backed responses by scaling the material density, other properties are usable as symbols in limit-state expressions). ' +
+    `A model holds at most ${MAX_RANDOM_VARIABLES} random variables (PRB_MODEL_TOO_LARGE). ` +
     'Returns the variable id (rv-<step>.<k>) in affected[0]. Next: define_limit_state, then propagate_uncertainty / run_reliability_study.',
   params: z.object({
     name: z
@@ -125,6 +126,13 @@ export const defineRandomVariable = defineCommand({
     if (binding.kind === 'parameter' && !Object.hasOwn(doc.parameters, binding.parameter))
       return fail('PRB_BINDING_UNRESOLVED', `no document parameter '${binding.parameter}'`, ['binding', 'parameter']);
     const model = reliabilityOf(doc);
+    const replaced = variableOf(doc, params.name) !== undefined;
+    if (!replaced && model.variableOrder.length >= MAX_RANDOM_VARIABLES)
+      return fail(
+        'PRB_MODEL_TOO_LARGE',
+        `the model already holds ${model.variableOrder.length} random variables (at most ${MAX_RANDOM_VARIABLES}); replace or delete one first`,
+        ['name'],
+      );
     const id = nextId('rv');
     const variable: RandomVariable = {
       id,
@@ -135,7 +143,6 @@ export const defineRandomVariable = defineCommand({
       ...(derived === null ? {} : { derivedFrom: derived.derivedFrom }),
       ...(citation === undefined ? {} : { citation }),
     };
-    const replaced = variableOf(doc, params.name) !== undefined;
     const next = withReliability(doc, {
       ...model,
       variables: { ...model.variables, [params.name]: variable },

@@ -130,6 +130,40 @@ function winderInputsMutation(
   };
 }
 
+/** PRB-DIM-CAP: `count` copies of the first random variable (`R0`, `R1`, …), optionally named by the order and used by every limit state. */
+function reliabilityDimensionMutation(
+  variant: string,
+  count: number,
+  edit: { order: 'duplicate' | 'distinct' | 'unchanged'; used: boolean },
+): SliceMutation {
+  return {
+    kind: 'long-array',
+    path: 'probabilistic.variableOrder',
+    label: `targeted:${variant} @ probabilistic.variableOrder`,
+    apply: (raw) => {
+      const copy = structuredClone(raw);
+      const slice = copy['probabilistic'] as {
+        variables: Record<string, Record<string, unknown>>;
+        variableOrder: string[];
+        limitStates: Record<string, Record<string, unknown>>;
+      };
+      const [first] = slice.variableOrder;
+      const template = first === undefined ? undefined : slice.variables[first];
+      if (first === undefined || template === undefined) return copy;
+      const names = Array.from({ length: count }, (_, i) => `R${i}`);
+      if (edit.order === 'duplicate') slice.variableOrder = Array.from({ length: count }, () => first);
+      else {
+        for (const name of names) slice.variables[name] = { ...template, name, id: `rv-fuzz.${name}` };
+        if (edit.order === 'distinct') slice.variableOrder = [...slice.variableOrder, ...names];
+      }
+      if (edit.used)
+        for (const limitState of Object.values(slice.limitStates))
+          limitState['expression'] = `${String(limitState['expression'])} + 0 * (${names.join(' + ')})`;
+      return copy;
+    },
+  };
+}
+
 const constant = (params: Record<string, unknown>) => (): Record<string, unknown> => params;
 const first = (record: object | undefined): string => Object.keys(record ?? {})[0] ?? 'missing';
 
@@ -705,6 +739,11 @@ export const SLICE_SEEDS: Readonly<Record<string, PluginSliceSeed>> = {
     build: reliabilityAccepted,
     ctx: reliabilityContext,
     query: { name: 'check_probabilistic', params: constant({ limitState: 'g' }) },
+    extraMutations: [
+      reliabilityDimensionMutation('variableOrder x1500 duplicates', 1_500, { order: 'duplicate', used: false }),
+      reliabilityDimensionMutation('1500 distinct variables used by g', 1_500, { order: 'distinct', used: true }),
+      reliabilityDimensionMutation('1500 variables outside variableOrder', 1_500, { order: 'unchanged', used: false }),
+    ],
     mutate: {
       name: 'define_random_variable',
       params: constant({ name: 'S', unit: 'MPa', distribution: { kind: 'normal', mean: 210, sd: 40 }, citation: { text: 'fuzz' } }),
