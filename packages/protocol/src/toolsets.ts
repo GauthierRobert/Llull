@@ -33,6 +33,10 @@ export const TOOLSET_NAMES = [
   'plant_interop',
   'coordination',
   'electrical',
+  'hvac',
+  'supports',
+  'spaces',
+  'coordinates',
   'pipestress',
   'pid',
   'civil',
@@ -195,6 +199,22 @@ export const TOOLSETS: Readonly<Record<ToolsetName, readonly string[]>> = {
   /** Cable containment and cabling (systems 02 ELC, gap 12 S3P-M3): specs, runs, tiers, cables, routing, checks, schedules, contributed by the electrical plugin. */
   get electrical(): readonly string[] {
     return pluginToolNames('electrical');
+  },
+  /** HVAC air distribution (systems 01 HVC, gap 12 S3P-M4): specs, systems, ducts, components, terminals, sizing, pressure drop, checks, takeoff, contributed by the hvac plugin. */
+  get hvac(): readonly string[] {
+    return pluginToolNames('hvac');
+  },
+  /** Designed pipe supports (systems 03 SVC, gap 12 S3P-M5): catalogues, assemblies, rule placement, loads, capacity, BOM, drawings, contributed by the supports plugin. */
+  get supports(): readonly string[] {
+    return pluginToolNames('supports');
+  },
+  /** Spaces (gap 12 S3P-M6): named volumes, attached maintenance / escape spaces, keep-out and Ex-rating checks, contributed by the spaces plugin. */
+  get spaces(): readonly string[] {
+    return pluginToolNames('spaces');
+  },
+  /** Coordinate systems, elevation planes and radial grids (gap 12 S3P-M6), contributed by the coordinates plugin. */
+  get coordinates(): readonly string[] {
+    return pluginToolNames('coordinates');
   },
   /** Pipe stress and flexibility (07 PST): closed-form quick checks, contributed by the pipeStress plugin. */
   get pipestress(): readonly string[] {

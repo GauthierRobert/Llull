@@ -11,8 +11,7 @@
   "unbuilt": [
     "add_air_cooler",
     "add_compressor",
-    "add_equipment_foundation",
-    "add_equipment_port"
+    "add_equipment_foundation"
   ],
   "unbuiltParams": {
     "equipment_ports": [

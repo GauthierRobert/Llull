@@ -5,6 +5,7 @@ import { globalIdFor } from './ifcSeeds';
 import { type Context, StepWriter, ifcString, placement } from './ifcStep';
 import { type PipingIfc, exportPipingProducts } from './ifcPipingExport';
 import { type ElectricalIfc, exportElectricalProducts } from '../../systems/electrical/exchange/ifcElectrical';
+import { type HvacIfc, exportHvacProducts } from '../../systems/hvac/exchange/ifcHvac';
 import { plantIfcView } from '../../plant/data/view';
 import { type IfcOmitted, type IfcScope, omittedMessage, omittedOf, omittedTotal } from './ifcScope';
 import { exportLevels } from './ifcLevels';
@@ -38,6 +39,8 @@ export interface IfcExport {
   readonly piping: Omit<PipingIfc, 'products'>;
   /** Cable containment and cables (systems 02 ELC): carrier segments, fittings, cable segments, systems and cable-in-carrier connections. */
   readonly electrical: Omit<ElectricalIfc, 'products'>;
+  /** HVAC ductwork (systems 01 HVC): duct segments, fittings, dampers and other components, air terminals with ports, systems. */
+  readonly hvac: Omit<HvacIfc, 'products'>;
   readonly schema: IfcSchema;
   /** Entity counts of the classes the plant data touches (plant 08 DAT), zeros included. */
   readonly counts: Record<string, number>;
@@ -173,6 +176,8 @@ export function buildIfc(
   }
   const electrical = exportElectricalProducts(context, doc, buildingPlacement, buildingRef);
   productCount += electrical.productCount;
+  const hvac = exportHvacProducts(context, doc, buildingPlacement, buildingRef);
+  productCount += hvac.productCount;
   if (storeys.length > 0) {
     writer.add(`IFCRELAGGREGATES('${context.guid('rel:building-storeys')}',$,$,$,${buildingRef},(${storeys.join(',')}))`);
   }
@@ -190,6 +195,8 @@ export function buildIfc(
   void products;
   const { products: electricalProducts, ...electricalSummary } = electrical;
   void electricalProducts;
+  const { products: hvacProducts, ...hvacSummary } = hvac;
+  void hvacProducts;
   return {
     filename: `${name}.ifc`,
     ifc,
@@ -198,6 +205,7 @@ export function buildIfc(
     elementCount: levels.elementCount,
     piping: pipingSummary,
     electrical: electricalSummary,
+    hvac: hvacSummary,
     schema,
     counts: entityCounts(context),
     predefinedTypes: predefinedTypeCounts(run),

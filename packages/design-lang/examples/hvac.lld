@@ -1,0 +1,14 @@
+# HVAC supply main (S3P-M4 SC-S3P-01): AHU port, 12 m round main with a volume damper and three diffusers, sized by equal friction at 1 Pa/m (Ø450, exact 441.51 mm)
+design hvac units=mm
+add_equipment ahu name="Air handling unit" mark="AHU-101" location=[0,0] size=[3000,1500,2000] weight=1800
+add_equipment_port sa1 equipment="AHU-101" mark="SA1" discipline="hvac" location={"position":[1500,0,1500],"direction":[1,0,0]} shape="round" diameterMm=400
+import_hvac_spec galv spec={"id":"GALV-LP","shapes":["round"],"roundSizesMm":[300,350,400,450,500,560],"roughnessMm":0.09,"fittings":[{"type":"elbow90","shape":"round","radiusFactor":1.5,"lossCoefficient":0.22,"source":"project data"},{"type":"tee","shape":"round","lossCoefficient":0.5,"source":"project data"}],"status":"approved"}
+route_duct main systemId="SA-1" specId="GALV-LP" shape="round" size="auto" from={"portId":"AHU-101:SA1"} legs=[{"direction":"+X","length":4000},{"direction":"+Y","length":4000},{"direction":"+Z","length":4000}]
+insert_duct_component damper runId=main[0] at={"leg":0,"distance":1000} type="volume_damper" lossCoefficient=0.2 lossSource="maker data"
+add_air_terminal d1 runId=main[0] port="end" type="diffuser" designFlowM3s=0.4 pressureDropPa=25
+add_air_terminal d2 runId=main[0] at={"leg":1,"distance":2000} type="diffuser" designFlowM3s=0.3 pressureDropPa=25
+add_air_terminal d3 runId=main[0] at={"leg":2,"distance":2000} type="diffuser" designFlowM3s=0.3 pressureDropPa=25
+size_ducts sizing systemId="SA-1" method="equal_friction" targetPaPerM=1
+check hvac_takeoff systemId="SA-1" path=totalSheetM2 expect ~= 16.9646 ± 0.01%
+check check_hvac systemId="SA-1" path=counts.byCode.HVC_OPEN_END expect == 0
+check hvac_takeoff systemId="SA-1" path=counts.elbows expect == 2

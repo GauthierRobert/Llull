@@ -1,0 +1,116 @@
+/** `add_elevation_plane` and `add_radial_grid` (FR-S3P-26): named horizontal planes and radial grids next to the rectangular grid. */
+
+import { defineCommand, vec2, z } from '@core/commands/schema';
+import type { CommandResult } from '@core/commands/types';
+import { nextId } from '@lib/id';
+import { refuseCoordinates } from '../codes';
+import { findNamed, getCoordinates, withCoordinates, type ElevationPlane, type RadialGrid } from '../model';
+
+const systemParam = z
+  .string()
+  .min(1)
+  .describe('Id or name of a coordinate system the values are given in (default: the world frame).')
+  .optional();
+
+const distinct = (values: readonly (number | string)[]): boolean => new Set(values).size === values.length;
+
+/**
+ * @affects systems.coordinates.planes[new id]
+ * @failure non-mm document -> CRD_UNITS_UNSUPPORTED; duplicate name -> CRD_NAME_DUPLICATE; unknown system -> CRD_SYSTEM_UNKNOWN
+ */
+export const addElevationPlane = defineCommand({
+  name: 'add_elevation_plane',
+  description:
+    'Add a named elevation plane (a horizontal reference level such as "TOS-PIPERACK") at elevationMm. With `system` the elevation is measured from the origin height of that coordinate system, ' +
+    'otherwise it is a world elevation. grid_point can place a point on the plane. Mm documents only. Returns data.plane { id, name, elevationMm, worldElevationMm }.',
+  params: z.object({
+    name: z.string().min(1).describe('Unique plane name.'),
+    elevationMm: z.number().describe('Elevation in mm (world, or above the origin height of `system`).'),
+    system: systemParam,
+  }),
+  run: (doc, { name, elevationMm, system }): CommandResult => {
+    const fail = (code: string, message: string, ids: readonly string[] = []): CommandResult =>
+      refuseCoordinates(doc, 'add_elevation_plane', code, message, ids);
+    if (doc.units !== 'mm') return fail('CRD_UNITS_UNSUPPORTED', `the document unit is ${doc.units}`);
+    const coordinates = getCoordinates(doc);
+    if (Object.values(coordinates.planes).some((plane) => plane.name === name))
+      return fail('CRD_NAME_DUPLICATE', `an elevation plane "${name}" exists`);
+    const frame = system === undefined ? undefined : findNamed(coordinates.systems, coordinates.systemOrder, system);
+    if (system !== undefined && frame === undefined) return fail('CRD_SYSTEM_UNKNOWN', `no coordinate system "${system}"`, [system]);
+    const plane: ElevationPlane = { id: nextId('plane'), name, elevationMm, ...(frame === undefined ? {} : { system: frame.id }) };
+    return {
+      document: withCoordinates(doc, {
+        ...coordinates,
+        planes: { ...coordinates.planes, [plane.id]: plane },
+        planeOrder: [...coordinates.planeOrder, plane.id],
+      }),
+      summary: `Added elevation plane ${name} (${plane.id}) at ${elevationMm} mm${frame === undefined ? '' : ` in ${frame.name}`}.`,
+      affected: [plane.id],
+      data: { plane: { ...plane, worldElevationMm: elevationMm + (frame?.origin[2] ?? 0) } },
+    };
+  },
+});
+
+/**
+ * @affects systems.coordinates.grids[new id]
+ * @invariant angles are counter-clockwise from the +X axis of `system` (world when absent); labels, when given, are one per angle
+ * @failure non-mm document -> CRD_UNITS_UNSUPPORTED; duplicate name -> CRD_NAME_DUPLICATE; unknown system -> CRD_SYSTEM_UNKNOWN; empty / duplicate angles or radii, radius <= 0, label count mismatch -> CRD_GRID_INVALID
+ */
+export const addRadialGrid = defineCommand({
+  name: 'add_radial_grid',
+  description:
+    'Add a named radial grid: a centre [x, y] (mm), grid lines at anglesDeg (degrees counter-clockwise from the +X axis of `system`, world when omitted), concentric circles at radiiMm (> 0), ' +
+    'optional labels (one per angle, e.g. ["A", "B"]). grid_point returns the world point at the intersection of a line and a circle. Mm documents only. Returns data.grid { id, name, ... }.',
+  params: z.object({
+    name: z.string().min(1).describe('Unique grid name.'),
+    centre: vec2('Grid centre [x, y], mm (in `system` when given, else world).'),
+    anglesDeg: z
+      .array(z.number())
+      .max(720)
+      .describe('Angles of the radial lines, degrees counter-clockwise from +X (distinct modulo 360).'),
+    radiiMm: z.array(z.number()).max(720).describe('Radii of the concentric circles, mm (> 0, distinct).'),
+    labels: z.array(z.string().min(1)).max(720).describe('One label per angle, in the same order (e.g. "A", "B"; distinct).').optional(),
+    system: systemParam,
+  }),
+  run: (doc, { name, centre, anglesDeg, radiiMm, labels, system }): CommandResult => {
+    const fail = (code: string, message: string, ids: readonly string[] = []): CommandResult =>
+      refuseCoordinates(doc, 'add_radial_grid', code, message, ids);
+    if (doc.units !== 'mm') return fail('CRD_UNITS_UNSUPPORTED', `the document unit is ${doc.units}`);
+    const coordinates = getCoordinates(doc);
+    if (Object.values(coordinates.grids).some((grid) => grid.name === name))
+      return fail('CRD_NAME_DUPLICATE', `a radial grid "${name}" exists`);
+    const frame = system === undefined ? undefined : findNamed(coordinates.systems, coordinates.systemOrder, system);
+    if (system !== undefined && frame === undefined) return fail('CRD_SYSTEM_UNKNOWN', `no coordinate system "${system}"`, [system]);
+    const normalised = anglesDeg.map((angle) => Math.round((((angle % 360) + 360) % 360) * 1e9) / 1e9);
+    const problem =
+      anglesDeg.length === 0 || radiiMm.length === 0
+        ? 'give at least one angle and one radius'
+        : radiiMm.some((radius) => radius <= 0)
+          ? 'radii must be > 0'
+          : !distinct(normalised) || !distinct(radiiMm)
+            ? 'angles (modulo 360) and radii must be distinct'
+            : labels !== undefined && (labels.length !== anglesDeg.length || !distinct(labels))
+              ? 'labels must be distinct and one per angle'
+              : undefined;
+    if (problem !== undefined) return fail('CRD_GRID_INVALID', problem);
+    const grid: RadialGrid = {
+      id: nextId('rgrid'),
+      name,
+      centre,
+      anglesDeg,
+      radiiMm,
+      ...(labels === undefined ? {} : { labels }),
+      ...(frame === undefined ? {} : { system: frame.id }),
+    };
+    return {
+      document: withCoordinates(doc, {
+        ...coordinates,
+        grids: { ...coordinates.grids, [grid.id]: grid },
+        gridOrder: [...coordinates.gridOrder, grid.id],
+      }),
+      summary: `Added radial grid ${name} (${grid.id}): ${anglesDeg.length} line(s), ${radiiMm.length} circle(s) around [${centre.join(', ')}] mm.`,
+      affected: [grid.id],
+      data: { grid },
+    };
+  },
+});
