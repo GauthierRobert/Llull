@@ -1953,19 +1953,23 @@
         "C-N3"
       ],
       "grade": "A",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
           "cable_schedule",
+          "correlate_electrical",
+          "electrical_takeoff",
           "import_cable_list",
-          "electrical_takeoff"
+          "import_electrical_reference",
+          "update_from_electrical_reference"
         ],
         "tests": [
+          "tests/unit/plant/parity/scS3p02Raceway.test.ts",
           "tests/unit/systems/electrical/checks.test.ts",
-          "tests/unit/plant/parity/scS3p02Raceway.test.ts"
+          "tests/unit/systems/electrical/correlation.test.ts"
         ]
       },
-      "gap": "one-way: the schedule is written from the llull cable list; no retrieval from, or per-cable correlation status against, an external electrical database",
+      "gap": null,
       "priority": "SHOULD",
       "closes": {
         "fr": [
@@ -3571,18 +3575,22 @@
         "C-N3"
       ],
       "grade": "B",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
+          "cable_schedule",
+          "correlate_electrical",
           "import_cable_list",
-          "cable_schedule"
+          "import_electrical_reference",
+          "import_instruments"
         ],
         "tests": [
+          "server/tests/cliImportCableList.test.ts",
           "tests/unit/systems/electrical/cablesRouting.test.ts",
-          "server/tests/cliImportCableList.test.ts"
+          "tests/unit/systems/electrical/correlation.test.ts"
         ]
       },
-      "gap": "cable lists (rows or CSV) import with side-1 / side-2 equipment ends; no instrument data and no correlation status against a Smart Electrical / Instrumentation database",
+      "gap": null,
       "priority": "SHOULD",
       "closes": {
         "fr": [

@@ -24,6 +24,12 @@ const REMEDIATION: Readonly<Record<string, string>> = {
   ELC_UNITS_UNSUPPORTED: 'Electrical containment works in a mm document: set_units mm.',
   ELC_MARKER_INVALID: 'Give atEnds true, an intervalMm > 0, or atTrayEntries true so at least one kind of marker is placed.',
   ELC_CABLE_UNROUTED: 'Route the cables first: route_cables { cableIds | all }.',
+  ELC_REFERENCE_INVALID:
+    'Give a CSV whose first line holds a tag column (cable tag / instrument tag) and the attribute columns of the export; tags must be unique and non-empty.',
+  ELC_REFERENCE_MISSING: 'Import the external export first: import_electrical_reference { kind, csv }.',
+  ELC_INSTRUMENT_INVALID:
+    'Give tag; equipment / line / cable must exist (equipment mark, line number, cable tag); cable needs side from | to and that cable end must be on the instrument equipment.',
+  ELC_INSTRUMENT_DUPLICATE: 'Instrument tags are unique: choose another tag.',
   ELC_IMPORT_INVALID: 'Give rows (array of cable objects) or csv text with a header line: tag, odMm, bendFactor, segregation, from, to.',
 };
 
