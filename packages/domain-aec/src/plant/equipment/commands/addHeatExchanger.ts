@@ -69,6 +69,7 @@ export const addHeatExchanger = defineCommand({
         notes: created.notes,
       },
       params.angleConvention ?? 'north_cw',
+      created.placed,
     );
   },
 });
