@@ -20,6 +20,8 @@ function reconcile(previous: CadDocument, next: CadDocument): { document: CadDoc
     doc.plant?.spec,
     doc.building,
     doc.systems?.coordinates,
+    doc.systems?.hvac,
+    doc.systems?.electrical,
   ];
   const [before, after] = [inputs(previous), inputs(next)];
   if (before.every((value, k) => value === after[k])) return quiet;

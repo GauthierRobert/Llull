@@ -6,6 +6,7 @@
  * @invariant pure; mm, kg, N
  */
 
+import { maxOf } from '@lib/arrayExtrema';
 import { own, ownValues } from '../shared/own';
 import type { CadDocument } from '@core/model/types';
 import type { Vec3 } from '@core/model/vectors';
@@ -15,6 +16,7 @@ import { largestDimension, sectionSize } from '../hvac/flow/section';
 import { getHvac, type DuctSection } from '../hvac/model';
 import { ductGeometry, pointAlong } from '../hvac/route/geometry';
 import { getElectrical } from '../electrical/model';
+import { buildGraph } from '../electrical/graph/containmentGraph';
 import { runGeometry } from '../electrical/route/runGeometry';
 import { sectionOf } from '../electrical/route/entities';
 import { getPiping } from '../../plant/piping/model';
@@ -45,7 +47,17 @@ export interface Carrier {
   readonly dn: number;
   readonly pipe?: PipeAt;
   /** A duct: its sheet section, the spec gauge row thickness for it (absent = no row) and its insulation thickness, mm. */
-  readonly duct?: { readonly section: DuctSection; readonly gaugeMm?: number; readonly insulationMm: number };
+  readonly duct?: {
+    readonly section: DuctSection;
+    readonly gaugeMm?: number;
+    readonly insulationMm: number;
+    /** Sheet density, kg/m3, and the note when it is an assumption (no or unknown spec material). */
+    readonly densityKgM3: number;
+    readonly densityNote?: string;
+    /** Lining row id (its mass is not counted: rows carry no density) and the number of inline components on the run (no mass in the model). */
+    readonly liningId?: string;
+    readonly components: number;
+  };
   /** A tray: the service's own mass per metre (absent = unknown), the kg/m of the cables routed over the leg and the tag of the first cable without a mass. */
   readonly tray?: { readonly selfKgPerM?: number; readonly cableKgPerM: number; readonly unweighedCable?: string };
   readonly lengthMm: number;
@@ -76,6 +88,32 @@ function alongPolyline(line: Polyline, atMm: number): { point: Vec3; direction: 
     start += length;
   }
   return null;
+}
+
+const STEEL_KG_M3 = 7850;
+/** Sheet densities, kg/m3, by material name (handbook values: carbon / galvanized steel 7850, stainless 8000, aluminium 2700, copper 8960). */
+const SHEET_DENSITIES: ReadonlyArray<readonly [RegExp, number]> = [
+  [/alumin/i, 2700],
+  [/stainless/i, 8000],
+  [/copper/i, 8960],
+  [/steel|galvan|iron/i, STEEL_KG_M3],
+];
+
+/** The sheet density of a spec's materials (the heaviest named one), or the steel value with the reason it is assumed. */
+export function sheetDensity(materials: readonly string[]): { densityKgM3: number; note?: string } {
+  const known = materials.flatMap((name) => {
+    const hit = SHEET_DENSITIES.find(([pattern]) => pattern.test(name));
+    return hit === undefined ? [] : [hit[1]];
+  });
+  if (known.length === 0)
+    return {
+      densityKgM3: STEEL_KG_M3,
+      note:
+        materials.length === 0
+          ? 'spec names no material: steel 7850 kg/m3 assumed'
+          : `spec material ${materials.join(', ')} has no known density: steel 7850 kg/m3 assumed`,
+    };
+  return { densityKgM3: maxOf(known) };
 }
 
 const horizontalOf = (direction: Vec3): boolean => Math.abs(direction[2]) <= HORIZONTAL_DZ;
@@ -120,6 +158,8 @@ function ductCarrier(doc: CadDocument, runId: string, alongMm: number): Carrier 
   const [width, height] = outerSize(run.section, insulationMm);
   const gauge = spec.gauges.find((row) => row.maxSizeMm >= largestDimension(run.section as DuctSection) - 1e-9);
   const [sizeWidth, sizeHeight] = sectionSize(run.section);
+  const sheet = sheetDensity(spec.materials);
+  const components = ownValues(hvac.components, Object.keys(hvac.components)).filter((component) => component.runId === runId).length;
   return {
     kind: 'duct',
     ...at,
@@ -128,7 +168,15 @@ function ductCarrier(doc: CadDocument, runId: string, alongMm: number): Carrier 
     halfDepthMm: height / 2,
     label: `duct ${sizeWidth}x${sizeHeight}`,
     dn: 0,
-    duct: { section: run.section, ...(gauge === undefined ? {} : { gaugeMm: gauge.thicknessMm }), insulationMm },
+    duct: {
+      section: run.section,
+      ...(gauge === undefined ? {} : { gaugeMm: gauge.thicknessMm }),
+      insulationMm,
+      densityKgM3: sheet.densityKgM3,
+      ...(sheet.note === undefined ? {} : { densityNote: sheet.note }),
+      ...(run.liningId === undefined ? {} : { liningId: run.liningId }),
+      components,
+    },
     lengthMm: geometry.lengthMm,
     endsHeld: [run.from.kind !== 'point', run.toPortId !== undefined],
   };
@@ -147,8 +195,15 @@ function trayCarrier(doc: CadDocument, runId: string, alongMm: number, selfKgPer
   const section = sectionOf(run, spec, at.leg);
   if (section === null)
     return { code: 'HSP_TRAPEZE_GEOMETRY', reason: `containment run ${runId}: spec ${spec.id} gives no section for leg ${at.leg}` };
+  const here = buildGraph(electrical).edges.filter(
+    (edge) =>
+      edge.runId === runId &&
+      edge.leg === at.leg &&
+      len3(sub3(edge.from, at.point)) + len3(sub3(at.point, edge.to)) <= edge.lengthMm + 1e-6,
+  );
+  const hereIds = new Set(here.map((edge) => edge.id));
   const cables = ownValues(electrical.cables, electrical.cableOrder).filter((cable) =>
-    own(electrical.paths, cable.id)?.edgeIds.some((edge) => edge.startsWith(`${runId}/s${at.leg}/`)),
+    own(electrical.paths, cable.id)?.edgeIds.some((edge) => hereIds.has(edge)),
   );
   const unweighed = cables.find((cable) => cable.kgPerM === undefined);
   return {

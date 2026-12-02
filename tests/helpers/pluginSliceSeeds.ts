@@ -15,6 +15,7 @@ import { coordinatesDoc, spacesDoc } from '../unit/systems/spaces/seedDocs';
 import { GALV_SPEC, ahuDoc, mainDoc as hvacMainDoc, onlyRun as hvacOnlyRun } from '../unit/systems/hvac/fixtures';
 import { HANGERS, supportScene } from '../unit/systems/supports/fixtures';
 import { STRUT_CATALOG } from '../unit/systems/supports/trapezeFixtures';
+import { TRAY_SPEC } from '../unit/systems/supports/ductTrayFixtures';
 import { FEED_PUMP, runSteps } from '../unit/plant/pid/authoringFixtures';
 import { runPlan } from '../golden/runPlan';
 import { plans, type GoldenAction } from '../golden/plans';
@@ -535,6 +536,40 @@ function withLedgers(doc: CadDocument): CadDocument {
   return { ...doc, analysis } as CadDocument;
 }
 
+/** A trapeze carrying a modelled duct and a ladder tray (S3P-HSP-05), added to the pipe scene. */
+function ductTrayTrapeze(doc: CadDocument): CadDocument {
+  let next = execute(doc, 'import_hvac_spec', { spec: GALV_SPEC }).document;
+  next = execute(next, 'route_duct', {
+    systemId: 'SA-1',
+    specId: GALV_SPEC.id,
+    shape: 'rect',
+    size: { widthMm: 400, depthMm: 300 },
+    from: { point: [0, 6000, 3000], direction: [1, 0, 0] },
+    legs: [{ direction: '+X', length: 4000 }],
+  }).document;
+  next = execute(next, 'import_containment_spec', { spec: TRAY_SPEC }).document;
+  next = execute(next, 'route_containment', {
+    specId: TRAY_SPEC.id,
+    type: 'ladder',
+    widthMm: 300,
+    segregation: 'lv_power',
+    from: { point: [0, 6600, 3000], direction: [1, 0, 0] },
+    legs: [{ direction: '+X', length: 4000 }],
+  }).document;
+  const [ductId] = Object.keys(next.systems?.hvac?.runs ?? {});
+  const [trayId] = Object.keys(next.systems?.electrical?.runs ?? {});
+  return execute(next, 'place_trapeze', {
+    strut: 'P1000',
+    spanMm: 900,
+    firstOffsetMm: 200,
+    services: [
+      { kind: 'duct', runId: ductId, alongMm: 2000, loadN: 100 },
+      { kind: 'tray', runId: trayId, alongMm: 2000, loadN: 100 },
+    ],
+    reference: { kind: 'elevation', elevationMm: 5000 },
+  }).document;
+}
+
 export const SLICE_SEEDS: Readonly<Record<string, PluginSliceSeed>> = {
   'physics-environment': {
     roots: ['spaceEnvironment'],
@@ -782,12 +817,13 @@ export const SLICE_SEEDS: Readonly<Record<string, PluginSliceSeed>> = {
     build: () => {
       const hung = execute(supportScene(), 'place_supports', HANGERS).document;
       const catalog = execute(hung, 'import_support_catalog', { catalog: STRUT_CATALOG }).document;
-      return execute(catalog, 'place_trapeze', {
+      const pipeTrapeze = execute(catalog, 'place_trapeze', {
         strut: 'P1000',
         spanMm: 500,
         services: [{ runId: Object.keys(hung.plant?.piping?.runs ?? {})[0], alongMm: 5600 }],
         reference: { kind: 'elevation', elevationMm: 5000 },
       }).document;
+      return ductTrayTrapeze(pipeTrapeze);
     },
     query: { name: 'check_supports', params: constant({}) },
     mutate: {

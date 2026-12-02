@@ -8,7 +8,7 @@
 
 import { maxOf } from '@lib/arrayExtrema';
 import type { CadDocument } from '@core/model/types';
-import { GRAVITY, STEEL_DENSITY, pipeWeightLoad, recordedLoad, serviceKey, type LoadOptions } from './loads';
+import { GRAVITY, pipeWeightLoad, recordedLoad, serviceKey, type LoadOptions } from './loads';
 import { kindOf, type Carrier } from './carriers';
 import { sectionArea, sectionPerimeter } from '../hvac/flow/section';
 import { outerSize } from '../hvac/flow/covering';
@@ -54,13 +54,13 @@ export interface TrapezeAnalysis {
   readonly rods: readonly RodCheck[];
 }
 
-/** Load of a duct or tray over `spanM` (null with a note when a mass is unknown): sheet + insulation of a duct, own mass + cables of a tray. Flanges, hangers and contents are not counted. */
+/** Load of a duct or tray over `spanM` (null with a note when a mass is unknown): sheet (spec material density) + insulation of a duct, own mass + cables of a tray. Flanges, hangers and contents are not counted. */
 function carrierLoad(carrier: Carrier, spanM: number, insulationDensityKgM3: number | undefined): { loadN: number | null; note?: string } {
   const unknown = (note: string): { loadN: null; note: string } => ({ loadN: null, note });
   if (carrier.duct !== undefined) {
-    const { section, gaugeMm, insulationMm } = carrier.duct;
+    const { section, gaugeMm, insulationMm, densityKgM3, densityNote, liningId, components } = carrier.duct;
     if (gaugeMm === undefined) return unknown('the spec has no gauge row for this duct size');
-    let kgPerM = (sectionPerimeter(section) / 1000) * (gaugeMm / 1000) * STEEL_DENSITY;
+    let kgPerM = (sectionPerimeter(section) / 1000) * (gaugeMm / 1000) * densityKgM3;
     if (insulationMm > 0) {
       if (insulationDensityKgM3 === undefined) return unknown('insulated duct: give insulationDensityKgM3');
       const [width, height] = outerSize(section, insulationMm);
@@ -72,7 +72,14 @@ function carrierLoad(carrier: Carrier, spanM: number, insulationDensityKgM3: num
             : { shape: 'flat_oval', majorMm: width, minorMm: height };
       kgPerM += ((sectionArea(grown) - sectionArea(section)) / 1e6) * insulationDensityKgM3;
     }
-    return { loadN: kgPerM * spanM * GRAVITY };
+    const notes = [
+      ...(densityNote === undefined ? [] : [densityNote]),
+      ...(liningId === undefined ? [] : [`lining ${liningId} mass not counted (the covering row has no density)`]),
+      ...(components === 0
+        ? []
+        : [`${components} inline component(s) on the run (dampers, silencers) not counted: the model carries no mass for them`]),
+    ];
+    return { loadN: kgPerM * spanM * GRAVITY, ...(notes.length === 0 ? {} : { note: notes.join('; ') }) };
   }
   const tray = carrier.tray;
   if (tray === undefined) return unknown('no mass data');
