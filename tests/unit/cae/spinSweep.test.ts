@@ -13,7 +13,7 @@ import { curveHz, sweepBandMargin, sweepCrossings, type ModeCurve } from '@cae/f
 import { analysisErrors } from '@cae/model/validate';
 import { spinSweepErrors } from '@cae/model/validateSpinSweep';
 import { eigenReport } from '@cae/results/eigenReport';
-import { modeCurves } from '@cae/flightLoads/sweepData';
+import { drivenRotors, modeCurves, trackingCautions } from '@cae/flightLoads/sweepData';
 import { parseDat } from '@cae/results/datReader';
 import { writeInp } from '@cae/decks/inpWriter';
 import { writeBdf } from '@cae/decks/bdfWriter';
@@ -570,6 +570,75 @@ const rotorParams = (id: string, hub: number[], axis: number[]): Record<string, 
   rpm: 3000,
 });
 
+describe('tracking cautions of three lines', () => {
+  const eigen = {
+    kind: 'modal',
+    modes: [1, 2, 3].map((mode) => ({ mode, frequencyHz: 30 })),
+    spin: [
+      { rpm: 0, frequenciesHz: [30, 40, 50] },
+      { rpm: 1500, frequenciesHz: [20, 24, 32] },
+      { rpm: 3000, frequenciesHz: [44, 60, 70] },
+    ],
+  } as unknown as Parameters<typeof trackingCautions>[0];
+
+  it('a third line that changes position hides nothing: tracked A 20 -> 60, B 32 -> 44, C 24 -> 70 cross the 1P ray (25 -> 50 Hz) at 2000 and 2308 rpm, and all three sorted lines are flagged', () => {
+    const cautions = trackingCautions(eigen, 1, { low: 2000, high: 3000 });
+    expect([...cautions.keys()]).toEqual([1, 2, 3]);
+    expect(cautions.get(2)).toContain('sorted modes 1..3');
+    // the sorted line 2 (24 -> 60) crosses the ray at 1636 rpm, outside the band: its visible margins pass a 5 % requirement without the flag
+    const curve = { rpm: [0, 1500, 3000], hz: [40, 24, 60] };
+    expect(sweepCrossings(curve, 1, 2000, 3000)).toEqual([]);
+  });
+
+  it('wide gaps stay unflagged by design (gap above one excitation frequency), and a ray outside the lines at an end flags nothing', () => {
+    const wide = {
+      ...eigen,
+      spin: [
+        { rpm: 0, frequenciesHz: [30, 40, 50] },
+        { rpm: 1500, frequenciesHz: [10, 80, 90] },
+        { rpm: 3000, frequenciesHz: [10, 20, 200] },
+      ],
+    } as typeof eigen;
+    expect(trackingCautions(wide, 1, { low: 2000, high: 3000 }).size).toBe(0);
+    expect(trackingCautions(eigen, 1, { low: 0, high: 1000 }).size).toBe(0);
+    expect(trackingCautions(eigen, 1, null).size).toBe(0);
+  });
+
+  it('end to end: the three-line fixture is unknown for every row, not pass, at a 5 % requirement', () => {
+    const modal = eigenCase({
+      type: 'modal',
+      spinRpm: [1500, 3000],
+      dat: spinModalDat([
+        [30, 40, 50],
+        [20, 24, 32],
+        [44, 60, 70],
+      ]),
+    });
+    let doc = mustRun(modal.recorded, 'add_rigid_body', {
+      entityIds: [modal.bar.boxId],
+      id: 'frame',
+      massKg: 1,
+      inertiaKgM2: [0.01, 0.01, 0.01, 0, 0, 0],
+    });
+    doc = mustRun(doc, 'add_rotor', rotorParams('r1', [0, 0, 0], [0, 0, 1]));
+    const result = execute(
+      doc,
+      'check_rotor_resonance',
+      {
+        analysisId: modal.bar.analysisId,
+        rpmBand: [2000, 3000],
+        harmonics: [1],
+        marginThresholdPct: 5,
+        marginSource: 'test requirement',
+        plot: false,
+      },
+      modal.ctx,
+    );
+    const rows = (result.data as { rows: { status: string }[] }).rows;
+    expect(rows.map((row) => row.status)).toEqual(['unknown', 'unknown', 'unknown']);
+  });
+});
+
 describe('check_rotor_resonance: tracking cautions, covered failures, driven rotors, moved rotor', () => {
   interface Report {
     rows: { mode: number; status: string; reason: string | null; minMarginPct: number | null }[];
@@ -607,7 +676,7 @@ describe('check_rotor_resonance: tracking cautions, covered failures, driven rot
   it('a ray between two adjacent sorted modes at both ends of a segment is unknown, not a silent pass (12 % / 20 % margins would pass 10 %)', () => {
     const data = reportOf(counterExample(), { rpmBand: [1500, 3000], harmonics: [1], marginThresholdPct: 10, ...REQUIREMENT });
     expect(data.rows.map((row) => row.status)).toEqual(['unknown', 'unknown']);
-    expect(data.rows[0]?.reason).toContain('may have swapped');
+    expect(data.rows[0]?.reason).toContain('could cross it unseen');
     expect(data.rows[0]?.minMarginPct).toBeCloseTo(12, 9);
     expect(data.rows[1]?.minMarginPct).toBeCloseTo(20, 9);
     expect(data.status).toBe('unknown');
@@ -640,6 +709,42 @@ describe('check_rotor_resonance: tracking cautions, covered failures, driven rot
     expect(data.sweep?.notDriven.map((entry) => entry.rotorId)).toEqual(['r2', 'r3']);
     expect(data.sweep?.notDriven.find((entry) => entry.rotorId === 'r2')?.reason).toContain('hub is not on the sweep axis line');
     expect(data.sweep?.notDriven.find((entry) => entry.rotorId === 'r3')?.reason).toContain('not parallel');
+    expect(data.sweep?.tolerances).toEqual({
+      parallelDeg: 1,
+      onAxis: { value: 0.001, unit: 'rotor diameter (hub distance from the axis line)' },
+      ambiguityGap: 1,
+      defaulted: true,
+      source: 'llull heuristic',
+    });
+  });
+
+  it('a rotor the sweep does not drive is unknown with that reason and the report needs review (its unswept 4P crossing at 1500 rpm lies outside the band, which used to read pass)', () => {
+    const base = swept();
+    const band = { rotors: ['r1', 'r2'], rpmBand: [1600, 2500], harmonics: [4], marginThresholdPct: 5, ...REQUIREMENT };
+    const data = reportOf(base, band);
+    const rows = (rotorId: string): { status: string; reason: string | null }[] =>
+      (data as unknown as { rows: { rotorId: string; status: string; reason: string | null }[] }).rows.filter(
+        (row) => row.rotorId === rotorId,
+      );
+    expect(rows('r2').every((row) => row.status === 'unknown' && row.reason?.includes('is not driven by the spin sweep'))).toBe(true);
+    expect(rows('r1').find((row) => row.status === 'fail')).toBeDefined();
+    expect(data.reviewRequired).toBe(true);
+    const onlyR2 = reportOf(base, { ...band, rotors: ['r2'] });
+    expect(onlyR2.status).toBe('unknown');
+    expect(onlyR2.reviewRequired).toBe(true);
+  });
+
+  it('the on-axis tolerance is an absolute distance (0.001 rotor diameters): a rounded point drives the rotor, a point far along the axis does not hide a hub that is off the line', () => {
+    const { doc, ctx } = swept();
+    const rotors = ['r1', 'r2'];
+    const sweepAt = (point: [number, number, number]): ReturnType<typeof drivenRotors> =>
+      drivenRotors(doc, { axis: [0, 0, 1], point, rpm: [100] }, rotors, ctx);
+    // r1 hub (0, 0, 0), r2 hub (100, 0, 0), rotor diameter 0.254 m = 254 mm: tolerance 0.254 mm
+    expect([...sweepAt([0.0044, 0, 45.2]).driven]).toEqual(['r1']);
+    expect([...sweepAt([0, 0, 1e6]).driven]).toEqual(['r1']);
+    expect(sweepAt([0, 0, 1e6]).notDriven.map((entry) => entry.rotorId)).toEqual(['r2']);
+    expect([...sweepAt([100.2, 0, 7]).driven]).toEqual(['r2']);
+    expect(sweepAt([0.3, 0, 0]).notDriven.map((entry) => entry.rotorId)).toContain('r1');
   });
 
   it('warns and requires review when the rotor of the sweep was edited after it (FLL_SPIN_ROTOR_MOVED), or is gone', () => {
@@ -656,7 +761,9 @@ describe('check_rotor_resonance: tracking cautions, covered failures, driven rot
     const data = reportOf(base, params, moved);
     expect(data.warnings.map((warning) => warning.code)).toEqual(['FLL_SPIN_ROTOR_MOVED']);
     expect(data.warnings[0]?.remediation).toContain('set_modal_spin_sweep again');
-    expect(data.status).toBe('pass');
+    // the frequencies belong to the old axis: the swept rows are unknown with the warning as the reason, never pass
+    expect(data.rows.every((row) => row.status === 'unknown' && row.reason?.includes('FLL_SPIN_ROTOR_MOVED'))).toBe(true);
+    expect(data.status).toBe('unknown');
     expect(data.reviewRequired).toBe(true);
     const gone = { ...base.doc, flight: { ...flight, rotors: { r2: flight.rotors['r2'] } } } as CadDocument;
     expect(reportOf(base, { rpmBand: [100, 500], harmonics: [1] }, gone).warnings.map((warning) => warning.code)).toEqual([

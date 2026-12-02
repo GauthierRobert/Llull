@@ -48,6 +48,6 @@ export function rowFigures(
     minMarginPct: margin?.minMarginPct ?? null,
     minMarginAtRpm: margin?.atRpm ?? null,
     atOperating: operatingRpm.map(at),
-    coverage: null,
+    coverage: caution,
   };
 }
