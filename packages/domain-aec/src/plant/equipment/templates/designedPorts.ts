@@ -3,6 +3,7 @@
 import { looseVec3, z } from '@core/commands/schema';
 import type { CadDocument } from '@core/model/types';
 import { execute } from '@core/commands/registry';
+import type { ExecutionContext } from '@core/commands/types';
 import type { EquipmentElement } from '@aec/building/types';
 import { PORT_DISCIPLINES, getServicePorts, withServicePorts } from '../../../systems/ports/model';
 import { makeServicePort } from '../../../systems/ports/addEquipmentPort';
@@ -28,18 +29,23 @@ export const portSchema = z.object({
     })
     .optional()
     .describe('Size of the connection: DN for piping, the section for hvac / conduit ports.'),
-  boltHoles: z.array(z.array(z.number())).optional().describe('Foundation port: anchor bolt holes [x, y] in the equipment frame.'),
+  boltHoles: z
+    .array(z.array(z.number()))
+    .optional()
+    .describe('Foundation port: anchor bolt holes [x, y] in the equipment frame, always in mm.'),
 });
 
 export type PortInput = z.infer<typeof portSchema>;
 
 /**
- * True when a plugin derives the entity: the registry's derivation guards refuse to delete derived geometry ("... derived geometry ... read-only"), and `execute` is a pure
- * probe (the result document is dropped). Exact for every installed plugin: no id or tag convention is read.
+ * True when a plugin derives the entity: the registry's derivation guards refuse to delete derived geometry with the code `CMD_DERIVED_GEOMETRY` (a plain guard
+ * refusal) or a plugin's own `*_DERIVED_READ_ONLY`. The probe runs as a replay (`replaying`), so a lock on the derived body (`S3P_OBJECT_LOCKED`, locked layer) cannot
+ * mask the answer and replaying the history decides as the original run did. `execute` is a pure probe: its document is dropped.
  */
-export function isDerivedEntity(doc: CadDocument, id: string): boolean {
-  const probe = execute(doc, 'delete_entities', { ids: [id] });
-  return probe.rejected === true && /\b(derived|generated)\b/i.test(probe.summary);
+export function isDerivedEntity(doc: CadDocument, id: string, ctx: ExecutionContext): boolean {
+  const probe = execute(doc, 'delete_entities', { ids: [id] }, { ...ctx, replaying: true });
+  const code = probe.error?.code ?? '';
+  return probe.rejected === true && (code === 'CMD_DERIVED_GEOMETRY' || /_DERIVED_READ_ONLY$/.test(code));
 }
 
 /** The piping ports of `ports` as raw nozzles (mm, positions through `place`) and their one rating, or the refusal with its param path. */
@@ -78,6 +84,7 @@ export function addServicePorts(
   element: EquipmentElement,
   ports: readonly PortInput[],
   place: (position: readonly number[]) => number[],
+  placeHole: (hole: readonly number[]) => number[] = (hole) => [...hole],
 ): { document: CadDocument; ids: string[]; recordIds: string[] } | { code: string; error: string; path: string } {
   let next = doc;
   const ids: string[] = [];
@@ -92,7 +99,7 @@ export function addServicePorts(
       diameterMm: port.size?.diameterMm,
       widthMm: port.size?.widthMm,
       depthMm: port.size?.depthMm,
-      boltHoles: port.boltHoles,
+      boltHoles: port.boltHoles?.map((hole) => placeHole(hole)),
     });
     if ('code' in made) return { code: made.code, error: `port ${port.mark}: ${made.reason}`, path: `ports.${index}.${made.path}` };
     const slice = getServicePorts(next);

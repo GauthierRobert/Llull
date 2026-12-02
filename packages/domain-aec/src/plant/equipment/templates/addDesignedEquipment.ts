@@ -1,10 +1,10 @@
 import { defineCommand, looseVec3, z } from '@core/commands/schema';
-import type { CommandResult } from '@core/commands/types';
+import type { CommandResult, ExecutionContext } from '@core/commands/types';
 import { entityBoundsInDoc } from '@core/geometry/bounds';
 import { entityToTriangles } from '@core/geometry/entityTriangles';
 import { is3D, type CadDocument } from '@core/model/types';
 import type { Vec3 } from '@core/model/vectors';
-import { toMm } from '@core/model/units';
+import { fromMm, toMm } from '@core/model/units';
 import { applyEulerXYZ } from '@lib/eulerRotation';
 import { maxOf, minOf } from '@lib/arrayExtrema';
 import { getBuilding } from '../../../building/model';
@@ -50,7 +50,13 @@ type PartInput = z.infer<typeof partSchema>;
 type Failure = { readonly code: string; readonly error: string; readonly path: string };
 
 /** The part as a raw part (mm, design frame) with its rotated bounds, or the refusal. */
-function rawPart(doc: CadDocument, input: PartInput, index: number, budget: { triangles: number }): RawPart | Failure {
+function rawPart(
+  doc: CadDocument,
+  ctx: ExecutionContext,
+  input: PartInput,
+  index: number,
+  budget: { triangles: number },
+): RawPart | Failure {
   const at = `parts.${index}`;
   const missing = (field: string): Failure => ({
     code: 'EQP_PARAM_INVALID',
@@ -118,7 +124,7 @@ function rawPart(doc: CadDocument, input: PartInput, index: number, budget: { tr
     case 'mesh': {
       if (input.source === undefined) return missing('source');
       const source = Object.hasOwn(doc.entities, input.source) ? doc.entities[input.source] : undefined;
-      if (source === undefined || !is3D(source) || isDerivedEntity(doc, source.id))
+      if (source === undefined || !is3D(source) || isDerivedEntity(doc, source.id, ctx))
         return {
           code: 'EQP_SHAPE_UNKNOWN',
           error: `${input.source} is not an imported 3D body (2D shapes and derived geometry are refused)`,
@@ -195,13 +201,13 @@ export const addDesignedEquipment = defineCommand({
       .describe('Connection ports: piping nozzles and service ports, positions in the design frame, mm.'),
     rotating: z.boolean().optional().describe('True for rotating machinery (the foundation mass ratio check applies). Default false.'),
   }),
-  run: (doc, params): CommandResult => {
+  run: (doc, params, ctx): CommandResult => {
     const fail = (code: string, message: string, path: string): CommandResult =>
       refuse(doc, 'add_designed_equipment', code, message, [], [path]);
     const budget = { triangles: 0 };
     const parts: RawPart[] = [];
     for (const [index, input] of params.parts.entries()) {
-      const made = rawPart(doc, input, index, budget);
+      const made = rawPart(doc, ctx, input, index, budget);
       if ('code' in made) return fail(made.code, made.error, made.path);
       parts.push(made);
     }
@@ -234,11 +240,13 @@ export const addDesignedEquipment = defineCommand({
     if (result.rejected === true) return result;
     const element = findEquipment(getBuilding(result.document), params.tag.trim());
     if (element === undefined) return fail('EQP_PARAM_INVALID', 'the equipment was not created', 'tag');
-    const added = addServicePorts(result.document, element, params.ports ?? [], (position) => [
-      (position[0] as number) - origin[0],
-      (position[1] as number) - origin[1],
-      (position[2] as number) - origin[2],
-    ]);
+    const added = addServicePorts(
+      result.document,
+      element,
+      params.ports ?? [],
+      (position) => [0, 1, 2].map((axis) => fromMm(doc, (position[axis] as number) - (origin[axis] as number))),
+      (hole) => [(hole[0] as number) - origin[0], (hole[1] as number) - origin[1]],
+    );
     if ('code' in added) return fail(added.code, added.error, added.path);
     const data = result.data as { ports?: string[] };
     return {

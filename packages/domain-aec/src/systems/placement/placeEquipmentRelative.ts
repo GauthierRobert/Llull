@@ -78,7 +78,7 @@ function referenceOf(
 
 /**
  * @affects systems.placement.constraints[equipment id] (one per equipment; a second call replaces it); the equipment location and everything derived from it (ports, bodies, foundation, attached runs)
- * @invariant the constraint stores the reference by id (rename-stable) and the offsets; whenever the reference moves, the equipment follows (reconcile); constraints are evaluated in creation order, so a chain created in order settles in one step; moving the equipment itself does not change the constraint (it snaps back when the reference next moves)
+ * @invariant the constraint stores the reference by id (rename-stable) and the offsets; whenever the reference moves, the equipment follows (reconcile); constraints are evaluated in dependency order (a reference before the equipment that reads it), so a chain settles whatever the order of creation; moving the equipment itself does not change the constraint (it snaps back when the reference next moves)
  * @failure unknown equipment -> EPC_EQUIPMENT_UNKNOWN; unknown / unresolvable reference -> EPC_REFERENCE_UNKNOWN; not exactly one reference kind -> EPC_REFERENCE_INVALID; a reference that depends on this equipment -> EPC_CYCLE
  */
 export const placeEquipmentRelative = defineCommand({
@@ -88,7 +88,7 @@ export const placeEquipmentRelative = defineCommand({
     'equipment (another equipment centre) or port "<tag>:<mark>" (a nozzle or service port face; alongPortMm moves the equipment along the port direction, e.g. a pump 1500 mm in front of a vessel nozzle). ' +
     'offsetMm [dx, dy] is added in world axes. The equipment centre goes to the reference point + offsets (plan only; its elevation and rotation are unchanged). The constraint is stored (one per equipment; a ' +
     'second call replaces it) and re-evaluated whenever the reference moves, so the equipment, its ports, its foundation and the runs attached to it follow; a deleted reference releases the constraint. ' +
-    'Chains work in creation order; a cycle is refused (EPC_CYCLE). Moving the equipment by hand does not change the constraint. Returns elementId, constraintId, reference, target [x, y], moved [dx, dy], replaced.',
+    'Chains settle in dependency order whatever the order they were created in; a cycle is refused (EPC_CYCLE). Moving the equipment by hand does not change the constraint. Returns elementId, constraintId, reference, target [x, y], moved [dx, dy], replaced.',
   params: z.object({
     equipment: z.string().min(1).describe('Tag or element id of the equipment to place.'),
     reference: referenceSchema.describe('What it is placed relative to (exactly one of grid, member, equipment, port).'),

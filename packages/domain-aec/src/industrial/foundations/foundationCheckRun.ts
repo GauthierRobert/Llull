@@ -8,6 +8,8 @@ import { checkFoundations } from './foundationAssessment';
 import { defaultThrustTie } from './foundationThrust';
 import { round } from '../../shared/numeric';
 import { equipmentFoundationLoads } from '../../systems/foundations/loads';
+import { degenerateFoundations } from '../../systems/foundations/size';
+import { refusedFields } from '../common/utilisation';
 import { DEFAULT_TIE_CAPACITY, MAX_UTILISATION, type FoundationRow } from './foundationModel';
 import { LIMIT_COLUMNS, checkTable, failureSummary, limitCells, refusedEntries } from '../reports/checkReport';
 
@@ -28,6 +30,10 @@ const foundationCheckParams = z.object({
  * soilBearingKpa, else `soilBearing`), and for rotating equipment with a known weight the mass ratio against its minimum (utilisation = minimum / ratio).
  */
 function equipmentRows(doc: CadDocument, soilBearing: number): FoundationRow[] {
+  return [...equipmentBaseRows(doc, soilBearing), ...degenerateRows(doc)];
+}
+
+function equipmentBaseRows(doc: CadDocument, soilBearing: number): FoundationRow[] {
   return equipmentFoundationLoads(doc).flatMap((load): FoundationRow[] => {
     const limit = load.allowableKpa ?? soilBearing;
     const common = { column: load.tag, footing: load.foundationId, elementId: load.foundationId };
@@ -42,7 +48,20 @@ function equipmentRows(doc: CadDocument, soilBearing: number): FoundationRow[] {
         combination: 'machine + foundation + grout (SLS)',
       },
     ];
-    if (load.rotating && load.massRatio !== null && load.minimumRatio !== null && load.massRatio > 0)
+    if (load.rotating && (load.massRatio === null || load.massRatio <= 0))
+      rows.push({
+        ...common,
+        check: 'equipment mass ratio',
+        value: 0,
+        limit: load.minimumRatio === null ? 0 : load.minimumRatio,
+        unit: '-',
+        combination: 'concrete mass / machine weight',
+        ...refusedFields({
+          code: 'EQF_WEIGHT_UNKNOWN',
+          message: `${load.tag} is rotating equipment without a weight: the mass ratio cannot be judged`,
+        }),
+      });
+    else if (load.rotating && load.massRatio !== null && load.minimumRatio !== null)
       rows.push({
         ...common,
         check: 'equipment mass ratio',
@@ -54,6 +73,23 @@ function equipmentRows(doc: CadDocument, soilBearing: number): FoundationRow[] {
       });
     return rows;
   });
+}
+
+/** Refused rows of the foundations that no longer have valid concrete (the equipment shrank or its bolt pattern changed): the record stays, nothing can be checked. */
+function degenerateRows(doc: CadDocument): FoundationRow[] {
+  return degenerateFoundations(doc).map(
+    (entry): FoundationRow => ({
+      column: entry.tag,
+      footing: `efnd-${entry.id}`,
+      elementId: `efnd-${entry.id}`,
+      check: 'equipment foundation',
+      value: 0,
+      limit: 0,
+      unit: '-',
+      combination: 'concrete plan',
+      ...refusedFields({ code: 'EQF_DEGENERATE', message: `${entry.tag}: ${entry.problem}` }),
+    }),
+  );
 }
 
 /** The answer when the document has equipment foundations but no analysable portal frame: only the equipment rows. */

@@ -46,8 +46,8 @@ function meshErrors(mesh: unknown, at: string): string[] {
   if (!isRecord(mesh) || !Array.isArray(mesh['positions']) || !Array.isArray(mesh['indices']))
     return [`${at} needs positions and indices arrays`];
   const { positions, indices } = mesh;
-  if (positions.length % 3 !== 0 || !positions.every((value) => isFiniteNumber(value)))
-    return [`${at}.positions must be a multiple of 3 finite numbers`];
+  if (positions.length % 3 !== 0 || positions.length > 9 * MAX_MESH_TRIANGLES || !positions.every((value) => isFiniteNumber(value)))
+    return [`${at}.positions must be a multiple of 3 finite numbers, at most ${9 * MAX_MESH_TRIANGLES} (3 vertices per triangle)`];
   if (indices.length % 3 !== 0 || indices.length > 3 * MAX_MESH_TRIANGLES)
     return [`${at}.indices must be triangles, at most ${MAX_MESH_TRIANGLES}`];
   const count = positions.length / 3;
@@ -63,6 +63,12 @@ export function assemblyErrors(template: Record<string, unknown>, at: string): s
   if (!Array.isArray(parts)) errors.push(`${at}.parts must be an array`);
   else if (parts.length === 0) errors.push(`${at}.parts must not be empty`);
   else parts.forEach((part, index) => appendAll(errors, partErrors(part, `${at}.parts.${index}`)));
+  const meshes = [template['mesh'], ...(Array.isArray(parts) ? parts.map((part) => (isRecord(part) ? part['mesh'] : undefined)) : [])];
+  const triangles = meshes.reduce<number>(
+    (sum, mesh) => sum + (isRecord(mesh) && Array.isArray(mesh['indices']) ? mesh['indices'].length / 3 : 0),
+    0,
+  );
+  if (triangles > MAX_MESH_TRIANGLES) errors.push(`${at}: the meshes hold ${triangles} triangles together, at most ${MAX_MESH_TRIANGLES}`);
   const mesh = template['mesh'];
   if (mesh !== undefined) appendAll(errors, meshErrors(mesh, `${at}.mesh`));
   const parameters = template['parameters'];

@@ -1088,7 +1088,7 @@
 | `add_skid` | Create a box skid (equipment element with a tag) that carries child equipment: children = tags of existing equipment (a pump and its driver, a compressor set .… |  |
 | `add_storage_tank` | Create a parametric API 650 vertical atmospheric storage tank (equipment element with a tag): flat bottom, a shell of stacked courses, a cone / dome / flat fix… |  |
 | `add_vessel` | Create a parametric pressure vessel (equipment element with a tag): cylindrical shell with two formed heads (ellipsoidal 2:1, torispherical by standard or radi… |  |
-| `check_anchor_bolts` | Anchor bolt design check of the foundation of an equipment (add_equipment_foundation first): the bolt pattern is the foundation port boltHoles or the footprint… | read-only |
+| `check_anchor_bolts` | Anchor bolt design check of the foundation of an equipment (add_equipment_foundation first), with FACTORED loads (the machine weight relieves the tension at 0.… | read-only |
 | `check_equipment` | Query: design review of parametric equipment - vessels, exchangers, tanks, pumps (all, or the listed tags / ids): ASME VIII-1 shell and head under-thickness (E… | read-only |
 | `delete_nozzle` | Delete a nozzle of an equipment by mark. |  |
 | `equipment_cog` | Query: centre of gravity of a parametric vessel, heat exchanger, storage tank or pump (tag or id) for the empty, operating and hydrotest states, with the mass … | read-only |

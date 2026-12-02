@@ -22,7 +22,7 @@ describe('check_anchor_bolts', () => {
     expect(stressAreaMm2(16, undefined)).toBeCloseTo(as16, 9);
     const result = check(foundedPumpDoc(), { loads: { momentXKnm: 10 } });
     expect(result.rejected).toBeUndefined();
-    const weightN = 650 * 9.80665;
+    const weightN = 0.9 * 650 * 9.80665;
     const expectedTension = (10e6 * 225) / (4 * 225 * 225) - weightN / 4;
     expect(Number(at(result.data, 'bolts[0].tensionKn'))).toBeCloseTo(expectedTension / 1000, 3);
     expect(Number(at(result.data, 'capacities.steelTensionKn'))).toBeCloseTo((0.75 * as16 * 800) / 1000, 3);

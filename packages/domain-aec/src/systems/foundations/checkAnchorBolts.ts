@@ -7,7 +7,19 @@ import { toMm } from '@core/model/units';
 import { maxOf, minOf } from '@lib/arrayExtrema';
 import { powInt } from '@lib/powInt';
 import { findEquipment } from '../ports/model';
-import { ANCHOR_SOURCE, basePlateOf, basicBreakoutN, boltDemands, groupBreakoutN, shearBreakoutN, stressAreaMm2 } from './anchorMath';
+import {
+  ANCHOR_SOURCE,
+  basePlateOf,
+  basicBreakoutN,
+  boltDemands,
+  edgeDistance,
+  groupBreakoutN,
+  pryoutFactor,
+  shearBreakoutN,
+  sideFaceBlowoutN,
+  steelStrengthMpa,
+  stressAreaMm2,
+} from './anchorMath';
 import { refuse } from './codes';
 import { getFoundations } from './model';
 import { sizeOrProblem } from './size';
@@ -30,11 +42,11 @@ export const checkAnchorBolts = defineCommand({
   name: 'check_anchor_bolts',
   annotations: { readOnly: true, idempotent: true },
   description:
-    'Anchor bolt design check of the foundation of an equipment (add_equipment_foundation first): the bolt pattern is the foundation port boltHoles or the footprint corners; demand per bolt ' +
+    'Anchor bolt design check of the foundation of an equipment (add_equipment_foundation first), with FACTORED loads (the machine weight relieves the tension at 0.9 D; uplift, moments and horizontal force are taken as given, already factored; moments are taken about the centroid of the bolts): the bolt pattern is the foundation port boltHoles or the footprint corners; demand per bolt ' +
     'from the machine weight (shared equally, relieves tension), loads.upliftKn (shared), loads.momentXKnm / momentYKnm (overturning about X / Y, elastic pattern, either sense) and loads.horizontalKn (shared; ' +
     'friction under the plate is not credited). Capacities (ACI 318M-14 chapter 17, cast-in headed bolts, cracked concrete, no supplementary reinforcement): steel tension phi 0.75 Ase futa and shear phi 0.65 x 0.6 Ase futa ' +
     '(Ase = ISO 898-1 stress area from the diameter and the thread pitch, coarse pitch of M10..M64 when threadPitchMm is omitted), concrete breakout in tension of the bolt group (kc 10, projected area of 3 hef beyond the outer bolts clipped ' +
-    'to the concrete), pull-out phi 0.70 x 8 Abrg fc when headBearingAreaMm2 is given, concrete breakout in shear toward the nearest concrete edge (any direction) per bolt, and the tension / shear interaction (limit 1.2 when both exceed 0.2). ' +
+    'to the concrete), pull-out phi 0.70 x 8 Abrg fc when headBearingAreaMm2 is given, concrete breakout in shear toward the nearest concrete edge (any direction) per bolt, side-face blowout (17.4.4, with headBearingAreaMm2), group pry-out (17.5.3), steel strength capped at min(1.9 fya, 860 MPa) (17.4.1.2; give bolt.yieldStrengthMpa for the 1.9 fya cap), steel shear x 0.80 on a grout pad (17.5.1.3), and the tension / shear interaction (limit 1.2 when both exceed 0.2). Edge distances and breakout areas use the real outline of the concrete (rectangle or octagon); embedmentMm must not exceed the concrete height (EQF_PARAM_INVALID). ' +
     'Where the equipment stands on legs (vessel / exchanger support legs) basePlates sizes one plate per leg: bearing side from phi 0.65 x 0.85 fc (rounded up to 10 mm, at least leg width + 50) and cantilever thickness ' +
     '(AISC Design Guide 1) from plate.yieldMpa; plate.legAllowableMpa adds the leg width that carries the leg load in compression. The clauses are listed as sources G3..G5 of the S3P pack (grade B, recalled, licensed text not held): the answer is `unverified` true and `reviewRequired` true ' +
     '(source and approximations are in the data); it is not an anchor design to ETA / EN 1992-4. Returns status (fail / pass_with_review), bolts[{ x, y, tensionKn, shearKn }], capacities, utilisation, findings[], basePlates[], source, approximations[].',
@@ -47,6 +59,13 @@ export const checkAnchorBolts = defineCommand({
           .number()
           .positive()
           .describe('Ultimate tensile strength futa of the bolt steel, MPa (e.g. 400 for 4.6, 800 for 8.8). No default.'),
+        yieldStrengthMpa: z
+          .number()
+          .positive()
+          .optional()
+          .describe(
+            'Yield strength fya of the bolt steel, MPa: applies the cap futa <= 1.9 fya (17.4.1.2). Without it only the 860 MPa cap applies (named in the answer).',
+          ),
         threadPitchMm: z
           .number()
           .positive()
@@ -99,37 +118,46 @@ export const checkAnchorBolts = defineCommand({
       ]);
     const given = params.loads ?? {};
     const loads = {
-      weightN: sized.machineKg * 9.80665,
+      weightN: 0.9 * sized.machineKg * 9.80665,
       upliftN: (given.upliftKn ?? 0) * 1000,
       horizontalN: (given.horizontalKn ?? 0) * 1000,
       momentXNmm: (given.momentXKnm ?? 0) * 1e6,
       momentYNmm: (given.momentYKnm ?? 0) * 1e6,
     };
+    if (params.embedmentMm > sized.record.heightMm)
+      return fail('EQF_PARAM_INVALID', `embedmentMm ${params.embedmentMm} exceeds the concrete height ${sized.record.heightMm} mm`, [
+        'embedmentMm',
+      ]);
     const demands = boltDemands(sized.anchorBolts, loads);
     const n = demands.length;
-    const [futa, hef, fc, d] = [params.bolt.ultimateStrengthMpa, params.embedmentMm, params.concreteStrengthMpa, params.bolt.diameterMm];
+    const [hef, fc, d] = [params.embedmentMm, params.concreteStrengthMpa, params.bolt.diameterMm];
+    const futa = steelStrengthMpa(params.bolt.ultimateStrengthMpa, params.bolt.yieldStrengthMpa);
+    const grouted = sized.record.groutMm > 0;
     const steelTension = 0.75 * area * futa;
-    const steelShear = 0.65 * 0.6 * area * futa;
+    const steelShear = 0.65 * 0.6 * area * futa * (grouted ? 0.8 : 1);
+    const outline = sized.outline as ReadonlyArray<readonly [number, number]>;
     const maxTension = maxOf(demands.map((demand) => demand.tensionN));
     const groupTension = demands.reduce((sum, demand) => sum + demand.tensionN, 0);
     const tensioned = demands.filter((demand) => demand.tensionN > 0).map((demand): [number, number] => [demand.x, demand.y]);
-    const breakoutTension =
-      tensioned.length === 0 ? Infinity : 0.7 * groupBreakoutN(tensioned, hef, [sized.blockMm[0], sized.blockMm[1]], fc);
+    const breakoutTension = tensioned.length === 0 ? Infinity : 0.7 * groupBreakoutN(tensioned, hef, outline, fc);
     const pullout = params.bolt.headBearingAreaMm2 === undefined ? Infinity : 0.7 * 8 * params.bolt.headBearingAreaMm2 * fc;
-    const edge = minOf(
-      sized.anchorBolts.map((bolt) => Math.min(sized.blockMm[0] / 2 - Math.abs(bolt[0]), sized.blockMm[1] / 2 - Math.abs(bolt[1]))),
-    );
-    const breakoutShear = 0.7 * shearBreakoutN(d, hef, Math.max(edge, 1), fc);
+    const edge = Math.max(minOf(sized.anchorBolts.map((bolt) => edgeDistance(bolt, outline))), 1);
+    const sideFace = params.bolt.headBearingAreaMm2 === undefined ? null : sideFaceBlowoutN(hef, edge, params.bolt.headBearingAreaMm2, fc);
+    const sideFaceCapacity = sideFace === null ? Infinity : 0.7 * sideFace;
+    const breakoutShear = 0.7 * shearBreakoutN(d, hef, edge, fc, sized.record.heightMm);
     const shear = maxOf(demands.map((demand) => demand.shearN));
+    const pryout = 0.7 * pryoutFactor(hef) * groupBreakoutN(sized.anchorBolts, hef, outline, fc);
     const util = {
       steelTension: maxTension / steelTension,
       steelShear: shear / steelShear,
       breakoutTension: groupTension / breakoutTension,
       pullout: maxTension / pullout,
+      sideFaceBlowout: maxTension / sideFaceCapacity,
       breakoutShear: shear / breakoutShear,
+      pryout: (n * shear) / pryout,
     };
-    const tensionRatio = Math.max(util.steelTension, util.breakoutTension, util.pullout);
-    const shearRatio = Math.max(util.steelShear, util.breakoutShear);
+    const tensionRatio = Math.max(util.steelTension, util.breakoutTension, util.pullout, util.sideFaceBlowout);
+    const shearRatio = Math.max(util.steelShear, util.breakoutShear, util.pryout);
     const interaction = tensionRatio > 0.2 && shearRatio > 0.2 ? tensionRatio + shearRatio : Math.max(tensionRatio, shearRatio);
     const limit = tensionRatio > 0.2 && shearRatio > 0.2 ? 1.2 : 1;
     const ids = [element.id];
@@ -141,7 +169,9 @@ export const checkAnchorBolts = defineCommand({
     over('EQF_ANCHOR_SHEAR', util.steelShear, 'anchor steel shear');
     over('EQF_ANCHOR_BREAKOUT_TENSION', util.breakoutTension, 'concrete breakout in tension (bolt group)');
     over('EQF_ANCHOR_PULLOUT', util.pullout, 'pull-out');
+    over('EQF_ANCHOR_SIDEFACE', util.sideFaceBlowout, 'side-face blowout');
     over('EQF_ANCHOR_BREAKOUT_SHEAR', util.breakoutShear, 'concrete breakout in shear');
+    over('EQF_ANCHOR_PRYOUT', util.pryout, 'pry-out');
     if (interaction > limit)
       findings.push({
         code: 'EQF_ANCHOR_INTERACTION',
@@ -157,7 +187,7 @@ export const checkAnchorBolts = defineCommand({
       legs === null || plateSteel === undefined
         ? []
         : Array.from({ length: legs.count }, (_unused, k) => {
-            const loadN = loads.weightN / legs.count;
+            const loadN = (sized.machineKg * 9.80665) / legs.count;
             const plate = basePlateOf(loadN, toMm(doc, legs.legWidth), fc, plateSteel.yieldMpa);
             const allowable = plateSteel.legAllowableMpa;
             return {
@@ -171,9 +201,14 @@ export const checkAnchorBolts = defineCommand({
             };
           });
     const notes = [
-      'cracked concrete, no supplementary reinforcement, no edge / eccentricity / thickness modification factors beyond the projected-area ratio',
-      'shear breakout toward the nearest concrete edge in any direction, per bolt, single-anchor ratio AVc / AVco = 1',
-      'friction under the base plate and grout are not credited; the moments act in either sense on each axis',
+      'factored loads: the machine weight relieves the tension at 0.9 D, every other load is taken as given (already factored)',
+      "cracked concrete, no supplementary reinforcement; no eccentricity, edge-effect (psi_ed,N) or thickness (hef' of 17.4.2.3) modification beyond the projected-area ratio",
+      'the 1.9 fya cap of futa is applied only when bolt.yieldStrengthMpa is given; the 860 MPa cap always',
+      'shear: the governing edge is the nearest edge of the concrete outline in any direction, AVc / AVco from the member thickness only (3 c1 available along the edge)',
+      ...(params.bolt.headBearingAreaMm2 === undefined
+        ? ['pull-out and side-face blowout (17.4.4) are not checked without bolt.headBearingAreaMm2']
+        : []),
+      'friction under the base plate and grout are not credited (a grout pad reduces the steel shear to 0.80); the moments act in either sense on each axis about the bolt centroid',
       'the base plate sizing treats each leg as carrying weight / legs with the leg width as the loaded area',
     ];
     const status = findings.length > 0 ? 'fail' : 'pass_with_review';
@@ -196,6 +231,10 @@ export const checkAnchorBolts = defineCommand({
           breakoutTensionGroupKn: Number.isFinite(breakoutTension) ? round(breakoutTension / 1000) : null,
           pulloutKn: Number.isFinite(pullout) ? round(pullout / 1000) : null,
           breakoutShearKn: round(breakoutShear / 1000),
+          pryoutKn: round(pryout / 1000),
+          sideFaceBlowoutKn: Number.isFinite(sideFaceCapacity) ? round(sideFaceCapacity / 1000) : null,
+          steelStrengthMpa: futa,
+          edgeDistanceMm: round(edge),
           basicBreakoutKn: round(basicBreakoutN(fc, hef) / 1000),
           stressAreaMm2: round(area),
         },
