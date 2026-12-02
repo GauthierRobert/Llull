@@ -11,6 +11,7 @@ const REMEDIATION: Readonly<Record<string, string>> = {
     "Raise heightMm or edgeMm (more concrete) or lower minMassRatio only on the engineer's instruction: rotating equipment wants a block heavier than minMassRatio x the machine.",
   EQF_WEIGHT_UNKNOWN:
     'Give the equipment a weight (weightKg of its add_* command, update_equipment): the mass ratio cannot be judged without it.',
+  EQF_NO_FOUNDATION: 'Add the foundation first: add_equipment_foundation for this equipment.',
   EQF_BEARING: 'Enlarge the plan (edgeMm) or give a lower load: the bearing pressure exceeds soilBearingKpa.',
 };
 

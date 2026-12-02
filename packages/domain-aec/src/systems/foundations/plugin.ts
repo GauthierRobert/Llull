@@ -7,13 +7,14 @@ import { commandCatalog } from '@core/commands/schema';
 import type { CadPlugin } from '@core/plugins/plugin';
 import { registerClashSource } from '../../industrial/clash/clashSources';
 import { addEquipmentFoundation } from './addEquipmentFoundation';
+import { checkAnchorBolts } from './checkAnchorBolts';
 import { foundationClashBodies } from './clashBodies';
 import { foundationsDerivationGuard, foundationsDocument } from './document';
 
 export const equipmentFoundationsPlugin: CadPlugin = {
   name: 'equipmentFoundations',
   toolset: 'plant_equipment',
-  commands: commandCatalog(addEquipmentFoundation),
+  commands: commandCatalog(addEquipmentFoundation, checkAnchorBolts),
   guards: [foundationsDerivationGuard],
   document: foundationsDocument,
   onInstall: () => registerClashSource(foundationClashBodies),
