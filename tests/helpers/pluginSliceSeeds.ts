@@ -130,6 +130,26 @@ function hvacSharesMutation(variant: string, edit: (shares: Record<string, unkno
   };
 }
 
+/** Clones the first fireproofing record under a new key (and id) with the same host: a double self-weight the loader must refuse. */
+const fireproofingCloneMutation: SliceMutation = {
+  kind: 'duplicate-id',
+  path: 'plant.fireproofing.records.<clone>',
+  label: 'targeted:clones a record under a new key with the same hostId @ plant.fireproofing.records',
+  apply: (raw) => {
+    const copy = structuredClone(raw);
+    const slice = ((copy['plant'] as Record<string, unknown> | undefined)?.['fireproofing'] ?? {}) as {
+      records?: Record<string, Record<string, unknown>>;
+      order?: string[];
+    };
+    const [first] = Object.values(slice.records ?? {});
+    if (first !== undefined && slice.records !== undefined && slice.order !== undefined) {
+      slice.records['fp-clone'] = { ...first, id: 'fp-clone' };
+      slice.order.push('fp-clone');
+    }
+    return copy;
+  },
+};
+
 function winderInputsMutation(
   variant: string,
   edit: (winder: Record<string, unknown>, plates: number) => Record<string, unknown>,
@@ -706,6 +726,7 @@ export const SLICE_SEEDS: Readonly<Record<string, PluginSliceSeed>> = {
   },
   fireproofing: {
     roots: ['plant.fireproofing'],
+    extraMutations: [fireproofingCloneMutation],
     build: fireproofingDoc,
     query: { name: 'fireproofing_takeoff', params: constant({}) },
     mutate: { name: 'add_fireproofing', params: constant({ rule: { profileFamily: 'IPE' }, type: 'box', thicknessMm: 10 }) },

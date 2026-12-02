@@ -51,7 +51,7 @@ describe('add_fireproofing', () => {
     });
   });
 
-  it('is pure and a contour is thinner than the box (outline perimeter x t + pi t2)', () => {
+  it('is pure and a contour is thinner than the box (an I section: outline perimeter x t + (2 pi - 4) t2, 8 convex and 4 re-entrant corners)', () => {
     const { doc, beam } = steelDocument();
     const before = JSON.stringify(doc);
     const box = data<Takeoff>(
@@ -65,7 +65,7 @@ describe('add_fireproofing', () => {
       {},
     );
     expect(JSON.stringify(doc)).toBe(before);
-    expect(contour.members[0]?.areaMm2).toBeCloseTo(1185.8 * 25 + Math.PI * 625, 1);
+    expect(contour.members[0]?.areaMm2).toBeCloseTo(1185.8 * 25 + (2 * Math.PI - 4) * 625, 1);
     expect(contour.members[0]?.areaMm2).toBeLessThan(box.members[0]?.areaMm2 as number);
   });
 
@@ -198,5 +198,80 @@ describe('fireproofing joins', () => {
     expect(fireproofingErrors(undefined)).toEqual([]);
     expect(fireproofingErrors({ version: 1, records: {}, order: ['x'] }).length).toBeGreaterThan(0);
     expect(fireproofingErrors({ version: 3 }).length).toBeGreaterThan(0);
+  });
+});
+
+describe('review regressions', () => {
+  it('remove_fireproofing validates ids against records and hostIds against hosts, refusing a host id in ids', () => {
+    const { doc, beam } = steelDocument();
+    const wrapped = apply(doc, 'add_fireproofing', { memberIds: [beam], type: 'box', thicknessMm: 50 });
+    expectRefusal(wrapped, 'remove_fireproofing', { ids: [beam] }, 'FPR_RECORD_UNKNOWN', 'ids');
+    expectRefusal(wrapped, 'remove_fireproofing', { hostIds: [getFireproofing(wrapped).order[0] as string] }, 'FPR_RECORD_UNKNOWN', 'hostIds');
+    expect(getFireproofing(wrapped).order).toHaveLength(1);
+  });
+
+  it('refuses a duplicate host record on load and keeps one record per host through add_fireproofing', () => {
+    const { doc, beam } = steelDocument();
+    const slice = getFireproofing(apply(doc, 'add_fireproofing', { memberIds: [beam], type: 'box', thicknessMm: 50 }));
+    const [id] = slice.order as [string];
+    const cloned = { ...slice, records: { ...slice.records, clone: { ...slice.records[id], id: 'clone' } }, order: [...slice.order, 'clone'] };
+    expect(fireproofingErrors(cloned).join(' ')).toContain('already has record');
+  });
+
+  it('a rule with a zone skips members entirely above it and lists them; explicit ids above the zone are refused; an empty rule is refused', () => {
+    const { doc, beam, column } = steelDocument();
+    const result = ok(doc, 'add_fireproofing', { rule: { profileFamily: 'IPE' }, type: 'contour', thicknessMm: 25, zoneTopMm: 5000 });
+    expect((result.data as { skipped: string[] }).skipped).toEqual([beam]);
+    expect(Object.values(getFireproofing(result.document).records).map((record) => record.hostId)).toEqual([column]);
+    expect(result.summary).toContain('skipped 1 rule-selected');
+    expectRefusal(doc, 'add_fireproofing', { memberIds: [beam], type: 'box', thicknessMm: 20, zoneTopMm: 5000 }, 'FPR_ZONE_EMPTY');
+    expectRefusal(doc, 'add_fireproofing', { rule: { profileFamily: 'IPE' }, type: 'box', thicknessMm: 20, zoneTopMm: -5 }, 'FPR_ZONE_EMPTY');
+    expectRefusal(doc, 'add_fireproofing', { rule: {}, type: 'box', thicknessMm: 20 }, 'FPR_NO_TARGET', 'rule');
+  });
+
+  it('a contour that would bridge the flange notch is measured as the box and says so; other shapes use their corner count', () => {
+    const { doc, beam } = steelDocument();
+    const rows = (params: Record<string, unknown>): Array<{ areaMm2: number; fallback: string | null }> =>
+      data<{ members: Array<{ areaMm2: number; fallback: string | null }> }>(apply(doc, 'add_fireproofing', { memberIds: [beam], ...params }), 'fireproofing_takeoff', {}).members;
+    const bridged = rows({ type: 'contour', thicknessMm: 150 });
+    const box = rows({ type: 'box', thicknessMm: 150 });
+    expect(bridged[0]).toMatchObject({ fallback: 'box', areaMm2: box[0]?.areaMm2 });
+    expect(rows({ type: 'contour', thicknessMm: 25 })[0]?.fallback).toBeNull();
+    const tube = apply(apply(doc, 'add_steel_member', { profile: 'CHS114.3x5', start: [0, 5000, 0], end: [0, 5000, 3000], role: 'column' }), 'add_fireproofing', {
+      memberIds: [doc.building?.elementOrder.at(-1) ?? 'x'],
+      type: 'contour',
+      thicknessMm: 20,
+    });
+    expect(Object.keys(getFireproofing(tube).records)).toHaveLength(1);
+  });
+
+  it('protects the inside of a skirt on request (API 2218) and makes the leg contour-to-box fallback explicit', () => {
+    const doc = pumpToVessel();
+    const vessel = Object.values(doc.building?.elements ?? {}).find((element) => element.category === 'equipment' && element.plant?.template.kind === 'vessel');
+    const outside = data<Takeoff>(apply(doc, 'add_fireproofing', { memberIds: [vessel?.id], type: 'contour', thicknessMm: 40 }), 'fireproofing_takeoff', {}).members[0] as Measure;
+    const inside = data<Takeoff>(apply(doc, 'add_fireproofing', { memberIds: [vessel?.id], type: 'contour', thicknessMm: 40, insideSkirt: true }), 'fireproofing_takeoff', {})
+      .members[0] as Measure & { insideSkirt: boolean };
+    expect(inside.insideSkirt).toBe(true);
+    expect(inside.areaMm2).toBeGreaterThan(outside.areaMm2);
+    expect(inside.surfaceAreaMm2).toBeGreaterThan(outside.surfaceAreaMm2);
+    const legsDoc = apply(createEmptyDocument(), 'set_units', { units: 'mm' });
+    const legged = apply(legsDoc, 'add_vessel', {
+      tag: 'V-9',
+      name: 'Legged drum',
+      orientation: 'vertical',
+      location: [0, 0],
+      insideDiameter: 1000,
+      tangentLength: 2000,
+      heads: { top: { type: 'ellipsoidal', ratio: 2 }, bottom: { type: 'ellipsoidal', ratio: 2 } },
+      shellThickness: 8,
+      headThickness: 8,
+      support: { type: 'legs', count: 4, height: 1500, legWidth: 100 },
+    });
+    const legId = Object.values(legged.building?.elements ?? {}).find((element) => element.category === 'equipment')?.id;
+    const thin = data<Takeoff>(apply(legged, 'add_fireproofing', { memberIds: [legId], type: 'contour', thicknessMm: 20 }), 'fireproofing_takeoff', {}).members[0] as Measure & { fallback: string | null };
+    const wide = data<Takeoff>(apply(legged, 'add_fireproofing', { memberIds: [legId], type: 'contour', thicknessMm: 60 }), 'fireproofing_takeoff', {}).members[0] as Measure & { fallback: string | null };
+    expect(thin).toMatchObject({ hostKind: 'legs', fallback: null });
+    expect(wide).toMatchObject({ hostKind: 'legs', fallback: 'box' });
+    expect(wide.areaMm2).toBeCloseTo(4 * ((100 + 120) * (100 + 120) - 100 * 100), 3);
   });
 });

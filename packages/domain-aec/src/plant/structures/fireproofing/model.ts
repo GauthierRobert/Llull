@@ -24,6 +24,8 @@ export interface FireproofingRecord {
   /** `add`: new protection; `retain`: existing protection that stays (counted separately, still weighs). */
   readonly condition: FireproofingCondition;
   readonly densityKgM3: number;
+  /** Vessel skirts only: also protect the inside face of the skirt (API 2218 inside protection when the skirt openings exceed 610 mm). */
+  readonly insideSkirt?: boolean;
 }
 
 export interface FireproofingSlice {

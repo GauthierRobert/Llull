@@ -3,11 +3,11 @@
 import { defineCommand, z } from '@core/commands/schema';
 import type { CommandResult } from '@core/commands/types';
 import { refuseFireproofing } from './codes';
-import { getFireproofing, withFireproofing } from './model';
+import { fireproofingRecords, getFireproofing, withFireproofing } from './model';
 
 /**
  * @affects plant.fireproofing.records (removed)
- * @failure no id matches a record or a protected host -> FPR_RECORD_UNKNOWN (nothing removed)
+ * @failure an id that is not a record id, a hostId that is not a protected host, or nothing given -> FPR_RECORD_UNKNOWN (nothing removed; ids and hostIds are validated separately)
  */
 export const removeFireproofing = defineCommand({
   name: 'remove_fireproofing',
@@ -20,25 +20,22 @@ export const removeFireproofing = defineCommand({
   }),
   run: (doc, params): CommandResult => {
     const slice = getFireproofing(doc);
-    const records = slice.order.flatMap((id) => (Object.hasOwn(slice.records, id) ? [slice.records[id]] : []));
-    const wanted = [...(params.ids ?? []), ...(params.hostIds ?? [])];
-    const doomed = new Set(
-      records.flatMap((record) =>
-        record !== undefined && ((params.ids ?? []).includes(record.id) || (params.hostIds ?? []).includes(record.hostId))
-          ? [record.id]
-          : [],
-      ),
-    );
-    const known = new Set(records.flatMap((record) => (record === undefined ? [] : [record.id, record.hostId])));
-    const unknown = wanted.filter((id) => !known.has(id));
-    if (wanted.length === 0 || unknown.length > 0)
+    const records = fireproofingRecords(slice);
+    const recordIds = new Set(records.map((record) => record.id));
+    const hostIds = new Set(records.map((record) => record.hostId));
+    const unknown = [...(params.ids ?? []).filter((id) => !recordIds.has(id)), ...(params.hostIds ?? []).filter((id) => !hostIds.has(id))];
+    if ((params.ids ?? []).length + (params.hostIds ?? []).length === 0 || unknown.length > 0)
       return refuseFireproofing(
         doc,
         'remove_fireproofing',
         'FPR_RECORD_UNKNOWN',
-        wanted.length === 0 ? 'give ids or hostIds' : `no fireproofing record / host ${unknown.join(', ')}`,
+        unknown.length > 0 ? `no fireproofing record (ids) / protected host (hostIds): ${unknown.join(', ')}` : 'give ids or hostIds',
         unknown,
+        unknown.length > 0 ? [(params.ids ?? []).some((id) => unknown.includes(id)) ? 'ids' : 'hostIds'] : ['ids'],
       );
+    const doomed = new Set(
+      records.filter((record) => (params.ids ?? []).includes(record.id) || (params.hostIds ?? []).includes(record.hostId)).map((record) => record.id),
+    );
     const next = withFireproofing(doc, {
       ...slice,
       records: Object.fromEntries(Object.entries(slice.records).filter(([id]) => !doomed.has(id))),
