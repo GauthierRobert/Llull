@@ -760,6 +760,11 @@
       "file": "domain-aec/src/industrial/connections/assembly/splitMember.ts",
       "match": "...(params.atNodes === true ? nodeDistances(geos, geo, params.toleranceMm ?? 25) : []),",
       "reason": "split_member / split_members_at_nodes: omitted at = no distance cut, omitted toleranceMm = the 25 mm node tolerance stated in the param description"
+    },
+    {
+      "file": "domain-aec/src/industrial/clash/clashPlant.ts",
+      "match": "boxKey: `${solid.elementId}#${solid.boxIndex ?? 0}`,",
+      "reason": "box key of a building solid in the clash exemption (<element id>#<box index>): the first box when the caller passes no index (accessory clashes); an identifier, not an engineering input"
     }
   ]
 }
