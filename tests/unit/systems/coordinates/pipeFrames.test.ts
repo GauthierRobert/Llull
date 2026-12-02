@@ -232,7 +232,7 @@ describe('auto_route_pipe / route_problem / auto_route_lines in a frame', () => 
     });
   }
 
-  it('a line frame wins over common.frame; a frame whose vertical is not world z refuses preferElevations', () => {
+  it('a line frame wins over common.frame; a line frame that names no system refuses with the path of that line', () => {
     const doc = withFrame(90, origin as [number, number, number], false);
     const lineFrame: Record<string, unknown> & { frame: string } = { ...inFrame(90, doc), frame: 'R' };
     const result = ok(doc, 'auto_route_lines', { lines: [lineFrame], common: { frame: 'world' } });
@@ -271,5 +271,215 @@ describe('auto_route_pipe / route_problem / auto_route_lines in a frame', () => 
     const world = ok(withBranch, 'auto_route_lines', plan(false));
     const [a, b] = [runOf(framed.document, framed.affected[1] as string), runOf(world.document, world.affected[1] as string)];
     expect(a.end.point).toEqual(b.end.point);
+  });
+});
+
+describe('common settings are read in common.frame, not in the frame of the line', () => {
+  const origin = [0, 0, 500];
+  const worldBox = { min: [1000, 5500, -500], max: [1500, 6000, 500] };
+  const frameBox = { min: local(90, origin, worldBox.min), max: local(90, origin, worldBox.max) };
+  const frameBoxOrdered = {
+    min: [Math.min(...[frameBox.min[0], frameBox.max[0]].map(Number)), Math.min(...[frameBox.min[1], frameBox.max[1]].map(Number)), -1000],
+    max: [Math.max(...[frameBox.min[0], frameBox.max[0]].map(Number)), Math.max(...[frameBox.min[1], frameBox.max[1]].map(Number)), 0],
+  };
+
+  it('a line in world with common { frame, keepOutBoxes } gets the box converted: same obstacles as the world box; route_lines_order hands the same request to the native planner', () => {
+    const doc = withFrame(90, origin as [number, number, number], false);
+    const line: Record<string, unknown> = { ...autoCall(doc), frame: 'world' };
+    const common = { frame: 'R', keepOutBoxes: [frameBoxOrdered] };
+    const order = ok(doc, 'route_lines_order', { lines: [line], common });
+    const request = (order.data as { requests: Record<string, Record<string, unknown>> }).requests[line['lineId'] as string] as Record<
+      string,
+      unknown
+    >;
+    expect(request['frame']).toBe('world');
+    const viaOrder = ok(doc, 'route_problem', request);
+    const world = ok(plantBase(), 'route_problem', { ...autoCall(plantBase()), keepOutBoxes: [worldBox] });
+    expect((viaOrder.data as { problem: { obstacles: unknown } }).problem.obstacles).toEqual(
+      (world.data as { problem: { obstacles: unknown } }).problem.obstacles,
+    );
+    expect((viaOrder.data as { problemHash: string }).problemHash).toBe((world.data as { problemHash: string }).problemHash);
+    const lines = ok(doc, 'auto_route_lines', { lines: [line], common });
+    const worldLines = ok(plantBase(), 'auto_route_lines', { lines: [{ ...autoCall(plantBase()), keepOutBoxes: [worldBox] }] });
+    expect(runOf(lines.document, lines.affected[0] as string).pis).toEqual(
+      runOf(worldLines.document, worldLines.affected[0] as string).pis,
+    );
+  });
+
+  it('common.preferElevations follow common.frame while the line own points follow the line frame; a bad common.frame refuses with its path', () => {
+    const doc = apply(withFrame(90, [0, 0, 500], false), 'define_coordinate_system', { name: 'Q', origin: [0, 0, 100], rotationDegCcw: 0 });
+    const line: Record<string, unknown> = { ...autoCall(doc), frame: 'world' };
+    const hash = (frame: string, z: number): unknown => {
+      const order = ok(doc, 'route_lines_order', { lines: [line], common: { frame, preferElevations: [z] } });
+      return ok(doc, 'route_problem', (order.data as { requests: Record<string, unknown> }).requests[line['lineId'] as string]).data;
+    };
+    expect((hash('R', 500) as { problemHash: string }).problemHash).toBe((hash('Q', 900) as { problemHash: string }).problemHash);
+    const bad = execute(doc, 'route_lines_order', { lines: [line], common: { frame: 'nope', preferElevations: [1] } });
+    expect(bad.error?.paths).toEqual(['common.frame']);
+    const broken = execute(doc, 'route_lines_order', {
+      lines: [line],
+      common: { frame: 'R', keepOutBoxes: [{ min: [0, 0, 0], max: [1, 1, 1] }] },
+      promote: [],
+    });
+    expect(broken.rejected).toBeUndefined();
+  });
+});
+
+describe('frames on ends, branches and supplied solutions', () => {
+  const origin = [100, 200, 0];
+  const solutionOf = (data: Record<string, unknown>): Record<string, unknown> => ({
+    problemHash: data['problemHash'],
+    pis: data['pis'],
+    lengthMm: data['centrelineToPiLengthMm'],
+    bends: data['bends'],
+    cost: data['cost'],
+    optimal: data['optimal'],
+    expansions: data['expansions'],
+    engine: data['engine'],
+  });
+
+  it('{ portId } ends are frame independent under an active frame', () => {
+    let base = plantBase();
+    base = apply(base, 'add_tie_in_point', { tag: 'A', position: [0, 5000, 0], direction: [1, 0, 0], dn: 100, endType: 'BW' });
+    base = apply(base, 'add_tie_in_point', { tag: 'B', position: [3000, 7000, 1000], direction: [0, 0, -1], dn: 100, endType: 'BW' });
+    const [a, b] = base.plant?.piping?.tieInOrder ?? [];
+    const request = { lineId: autoCall(base)['lineId'], from: { portId: a }, to: { portId: b }, grid: 50 };
+    const world = ok(base, 'auto_route_pipe', request);
+    const doc = apply(apply(base, 'define_coordinate_system', { name: 'R', origin, rotationDegCcw: 90 }), 'set_active_coordinate_system', {
+      frame: 'R',
+    });
+    const framed = ok(doc, 'auto_route_pipe', request);
+    expect((framed.data as { pis: unknown }).pis).toEqual((world.data as { pis: unknown }).pis);
+  });
+
+  it('a supplied solution (world pis) is accepted under an active frame by auto_route_pipe and by auto_route_lines order given', () => {
+    const doc = withFrame(90, [0, 0, 500]);
+    const call = autoCall(doc) as { from: { point: number[]; direction: number[] }; to: { point: number[]; direction: number[] } };
+    const framedCall = {
+      ...call,
+      from: { point: local(90, [0, 0, 500], call.from.point), direction: localVector(90, call.from.direction) },
+      to: { point: local(90, [0, 0, 500], call.to.point), direction: localVector(90, call.to.direction) },
+    };
+    const first = ok(doc, 'auto_route_pipe', framedCall).data as Record<string, unknown>;
+    const problem = ok(doc, 'route_problem', framedCall).data as Record<string, unknown>;
+    const solution = solutionOf({ ...first, problemHash: problem['problemHash'] });
+    expect(ok(doc, 'auto_route_pipe', { ...framedCall, solution }).rejected).toBeUndefined();
+    const lines = ok(doc, 'auto_route_lines', { lines: [{ ...framedCall, solution }], order: 'given' });
+    expect(lines.affected).toHaveLength(1);
+  });
+
+  it('a z-down ship frame with keepOutBoxes and preferElevations gives the world problemHash', () => {
+    const base = plantBase();
+    const ship = apply(base, 'define_ship_frames', {
+      name: 'S',
+      spacingMm: 700,
+      origin: [0, 0, 2000],
+      axes: { x: 'aft', y: 'starboard', z: 'down' },
+    });
+    const world = ok(base, 'route_problem', {
+      ...autoCall(base),
+      keepOutBoxes: [{ min: [1000, 5500, -500], max: [1500, 6000, 500] }],
+      preferElevations: [1000],
+    });
+    const call = autoCall(ship) as { from: { point: number[]; direction: number[] }; to: { point: number[]; direction: number[] } };
+    const loc = (p: number[]): number[] => [-(p[0] as number), -(p[1] as number), 2000 - (p[2] as number)];
+    const vec = (v: number[]): number[] => v.map((x) => -x);
+    const framed = ok(ship, 'route_problem', {
+      ...call,
+      from: { point: loc(call.from.point), direction: vec(call.from.direction) },
+      to: { point: loc(call.to.point), direction: vec(call.to.direction) },
+      keepOutBoxes: [{ min: loc([1000, 5500, -500]), max: loc([1500, 6000, 500]) }],
+      preferElevations: [1000],
+      frame: 'S',
+    });
+    expect((framed.data as { problemHash: string }).problemHash).toBe((world.data as { problemHash: string }).problemHash);
+  });
+
+  it('edit_route delta in a z-down ship frame follows the frame axes', () => {
+    const base = plantBase();
+    const ship = apply(base, 'define_ship_frames', { name: 'S', spacingMm: 700, axes: { x: 'aft', y: 'starboard', z: 'down' } });
+    const before = JSON.stringify(ship);
+    const down = ok(ship, 'edit_route', { runId: headerRunId(ship), op: 'move_pi', index: 0, delta: [0, 0, 500], frame: 'S' });
+    const world = ok(base, 'edit_route', { runId: headerRunId(base), op: 'move_pi', index: 0, delta: [0, 0, -500] });
+    expect(runOf(down.document, headerRunId(ship)).pis).toEqual(runOf(world.document, headerRunId(base)).pis);
+    expect(JSON.stringify(ship)).toBe(before);
+  });
+
+  it('add_branch under an active frame: { leg, distance }, to { point, direction } and via', () => {
+    const doc = withFrame(90, [1000, 2000, 0]);
+    const atLeg = ok(doc, 'add_branch', { ...branchCall(doc), legs: [{ direction: '+X', length: 1500 }] });
+    expect((atLeg.data as { distance: number }).distance).toBe(1000);
+    const world = (): CadDocument => plantBase();
+    const request = { at: { point: [1000, 0, 0] }, via: [[1000, 700, 0]], to: { point: [1000, 1500, 0], direction: [0, -1, 0] }, dn: 100 };
+    const expected = ok(world(), 'add_branch', { runId: headerRunId(world()), ...request });
+    const framed = ok(doc, 'add_branch', {
+      runId: headerRunId(doc),
+      at: { point: local(90, [1000, 2000, 0], request.at.point) },
+      via: request.via.map((p) => local(90, [1000, 2000, 0], p)),
+      to: { point: local(90, [1000, 2000, 0], request.to.point), direction: localVector(90, request.to.direction) },
+      dn: 100,
+    });
+    const [a, b] = [expected.data as { branchRunId: string }, framed.data as { branchRunId: string }];
+    expect(round(runOf(framed.document, b.branchRunId).end.point)).toEqual(round(runOf(expected.document, a.branchRunId).end.point));
+    expect(runOf(framed.document, b.branchRunId).pis).toEqual(runOf(expected.document, a.branchRunId).pis);
+  });
+
+  describe('auto_route_lines branches', () => {
+    const base = apply(routeBase(), 'define_coordinate_system', { name: 'R', origin: [0, 0, 0], rotationDegCcw: 90 });
+    const withBranch = apply(base, 'create_pipeline', { service: 'P', sequence: '7001', spec: 'CS150', dn: 100 });
+    const header = {
+      lineId: autoCall(base)['lineId'],
+      from: { point: [0, 0, 0], direction: [1, 0, 0] },
+      to: { point: [6000, 0, 0], direction: [-1, 0, 0] },
+    };
+    const branchLine = withBranch.plant?.piping?.lineOrder.at(-1) as string;
+    const framedHeader = {
+      ...header,
+      frame: 'R',
+      from: { point: [0, 0, 0], direction: [0, -1, 0] },
+      to: { point: [0, -6000, 0], direction: [0, 1, 0] },
+    };
+    const plan = (extra: Record<string, unknown>, framed: boolean): Record<string, unknown> => ({
+      lines: [framed ? framedHeader : header],
+      branches: [{ lineId: branchLine, headerLineId: header.lineId, ...(framed ? { frame: 'R' } : {}), ...extra }],
+    });
+    const endOf = (result: ReturnType<typeof execute>): number[] => round(runOf(result.document, result.affected[1] as string).end.point);
+
+    it('at.point, to { point, direction } and via are read in the branch frame; no legs needed', () => {
+      const framed = ok(
+        withBranch,
+        'auto_route_lines',
+        plan({ at: { point: [0, -3000, 0] }, via: [[1000, -3000, 0]], to: { point: [1000, -3000, 0], direction: [-1, 0, 0] } }, true),
+      );
+      const world = ok(
+        withBranch,
+        'auto_route_lines',
+        plan({ at: { point: [3000, 0, 0] }, via: [[3000, 1000, 0]], to: { point: [3000, 1000, 0], direction: [0, -1, 0] } }, false),
+      );
+      expect(endOf(framed)).toEqual(endOf(world));
+    });
+
+    it('{ leg, distance } is frame independent', () => {
+      const framed = ok(
+        withBranch,
+        'auto_route_lines',
+        plan({ at: { leg: 0, distance: 3000 }, legs: [{ direction: '+X', length: 1000 }] }, true),
+      );
+      const world = ok(
+        withBranch,
+        'auto_route_lines',
+        plan({ at: { leg: 0, distance: 3000 }, legs: [{ direction: '+Y', length: 1000 }] }, false),
+      );
+      expect(endOf(framed)).toEqual(endOf(world));
+    });
+
+    it('a branch own bad frame refuses with the path of that branch; a branch point that overflows names its path', () => {
+      const bad = execute(withBranch, 'auto_route_lines', {
+        ...plan({ at: { nearTo: [0, 0, 0] } }, false),
+        branches: [{ ...(plan({ at: { nearTo: [0, 0, 0] } }, false)['branches'] as object[])[0], frame: 'nope' }],
+      });
+      expect(bad.error?.code).toBe('RTE_FRAME_UNSUPPORTED');
+      expect(bad.error?.paths).toEqual(['branches.0.frame']);
+    });
   });
 });

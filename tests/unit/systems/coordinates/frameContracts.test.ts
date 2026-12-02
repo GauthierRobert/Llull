@@ -2,8 +2,11 @@
 import { describe, expect, it } from 'vitest';
 import { execute } from '@core/commands/registry';
 import { deserializeDocument, serializeDocument } from '@core/commands/persistence/serialization';
+import type { Vec3 } from '@core/model/vectors';
 import { createEmptyDocument, type CadDocument } from '@core/model/types';
 import { ACTIVE_FRAME_COMMANDS } from '@aec/systems/coordinates/inputFrame';
+import { boxIn, frameRequest, frameSettings, pointIn } from '@aec/plant/piping/commands/frameInputs';
+import type { RouteBasis } from '@aec/systems/coordinates/routeFrame';
 import { coordinatesErrors } from '@aec/systems/coordinates/validate';
 import { getCoordinates } from '@aec/systems/coordinates/model';
 import { apply, expectRefusal } from '../../../helpers/commandAssertions';
@@ -44,6 +47,48 @@ describe('params match the slice schema (edges survive a save / load)', () => {
     const result = execute(createEmptyDocument(), name, params);
     expect(result.rejected, result.summary).toBeUndefined();
     roundTrips(result.document);
+  });
+
+  it('frame-read points: a huge coordinate under a 90 degree frame is stored finite and round-trips, a non-finite world point is refused', () => {
+    const doc = apply(plantBase(), 'define_coordinate_system', { name: 'R', origin: [0, 0, 0], rotationDegCcw: 90 });
+    const huge = execute(doc, 'add_tie_in_point', { ...tieCall, position: [1e303, 0, 0], frame: 'R' });
+    expect(huge.rejected, huge.summary).toBeUndefined();
+    const port = huge.document.plant?.piping?.tieIns[huge.affected[0] as string]?.port.position as readonly number[];
+    expect(port.every(Number.isFinite)).toBe(true);
+    expect(() => deserializeDocument(serializeDocument(huge.document))).not.toThrow();
+    const overflow = {
+      name: 'X',
+      source: 'explicit',
+      input: { frame: { name: 'X', toWorld: () => [Infinity, 0, 0] }, source: 'explicit' },
+    };
+    expect(pointIn(overflow as unknown as RouteBasis, [1, 2, 3])).toContain('not a finite point');
+  });
+
+  it('a frame that cannot place a point gives its reason through every converter, never a partial request', () => {
+    const place = (point: readonly number[]): number[] | null => ((point[0] as number) > 10 ? null : [...point]);
+    const stub = {
+      name: 'X',
+      source: 'explicit',
+      columns: [
+        [1, 0, 0],
+        [0, 1, 0],
+        [0, 0, 1],
+      ],
+      input: { frame: { name: 'X', toWorld: place }, source: 'explicit' },
+    } as unknown as RouteBasis;
+    const bad: Vec3 = [99, 0, 0];
+    const good: Vec3 = [1, 0, 0];
+    expect(pointIn(stub, bad)).toContain('no world position');
+    expect(boxIn(stub, { min: bad, max: good })).toContain('no world position');
+    expect(boxIn(stub, { min: good, max: bad })).toContain('no world position');
+    expect(frameSettings(stub, { keepOutBoxes: [{ min: good, max: bad }] })).toContain('keepOutBoxes.0');
+    const end = (point: Vec3): { point: Vec3; direction: Vec3 } => ({ point, direction: [1, 0, 0] });
+    const request = { lineId: 'L', grid: 50 };
+    expect(frameRequest(stub, { ...request, from: end(bad), to: end(good) })).toContain('from:');
+    expect(frameRequest(stub, { ...request, from: end(good), to: end(bad) })).toContain('to:');
+    expect(frameRequest(stub, { ...request, from: end(good), to: end(good), preferElevations: [1] })).toMatchObject({
+      preferElevations: [1],
+    });
   });
 
   it('refuses what the schema would refuse on load: epsg 0, scale 0, over-long tables', () => {

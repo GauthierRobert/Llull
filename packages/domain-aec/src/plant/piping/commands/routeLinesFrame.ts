@@ -7,7 +7,7 @@ import { refuse } from '../model';
 import type { Compass } from '@aec/systems/shared/linearRoute';
 import type { RouteRequest } from '../autoRoute/problem';
 import type { RouteBasis } from '../../../systems/coordinates/routeFrame';
-import { frameBasis, frameRequest, pointIn } from './frameInputs';
+import { frameBasis, frameRequest, frameSettings, pointIn } from './frameInputs';
 import { framePipeParams } from './routeFrame';
 
 type LineLike = RouteRequest & { readonly frame?: string | undefined };
@@ -21,7 +21,10 @@ interface BranchLike {
 }
 
 /** What was read in a frame: the line (or branch line) id and the frame. */
-export interface FrameUse {
+/** `lineId` of the use that is the `common` settings. */
+const COMMON = '(common)';
+
+interface FrameUse {
   readonly lineId: string;
   readonly frame: string;
   readonly source: 'explicit' | 'active';
@@ -38,8 +41,9 @@ function atIn(basis: RouteBasis, at: At): At | string {
 }
 
 /**
- * The lines with the `common` settings merged under each line's own, and every point read in the frame of the line (its `frame`, else `common.frame`, else
- * the active frame) converted to world; a refusal result when a frame cannot carry them. Returned lines have no `frame`.
+ * The lines with the `common` settings merged under each line's own, every point read in a frame converted to world, and no `frame` left. The common
+ * settings (keepOutBoxes, preferElevations) are read in `common.frame` (else the active frame), once; a line's own points in its `frame` (else `common.frame`,
+ * else the active frame). A refusal result when a frame cannot carry them.
  */
 export function worldLines<L extends LineLike>(
   doc: CadDocument,
@@ -47,23 +51,34 @@ export function worldLines<L extends LineLike>(
   lines: readonly L[],
   common: Partial<LineLike> | undefined,
 ): { readonly lines: L[]; readonly uses: FrameUse[] } | CommandResult {
-  const out: L[] = [];
   const uses: FrameUse[] = [];
+  let shared: Partial<LineLike> = { ...common };
+  const needsFrame = common?.keepOutBoxes !== undefined || common?.preferElevations !== undefined;
+  const sharedFraming = needsFrame ? frameBasis(doc, command, common?.frame, 'common.frame') : { basis: null };
+  if ('document' in sharedFraming) return sharedFraming;
+  if (sharedFraming.basis !== null) {
+    const world = frameSettings(sharedFraming.basis, shared);
+    if (typeof world === 'string') return fail(doc, command, world, 'common');
+    shared = world;
+    uses.push({ lineId: COMMON, frame: sharedFraming.basis.name, source: sharedFraming.basis.source });
+  }
+  const out: L[] = [];
   for (const [index, line] of lines.entries()) {
-    const merged = { ...common, ...Object.fromEntries(Object.entries(line).filter(([, value]) => value !== undefined)) } as unknown as L;
     const explicit = line.frame ?? common?.frame;
     const framing = frameBasis(doc, command, explicit, line.frame === undefined ? 'common.frame' : `lines.${index}.frame`);
     if ('document' in framing) return framing;
-    const { frame: dropped, ...rest } = merged as L & { frame?: string | undefined };
+    const { frame: dropped, ...own } = line;
     void dropped;
-    if (framing.basis === null) {
-      out.push(rest as unknown as L);
-      continue;
+    let ownWorld: Omit<L, 'frame'> = own;
+    if (framing.basis !== null) {
+      const world = frameRequest(framing.basis, own as unknown as RouteRequest);
+      if (typeof world === 'string') return fail(doc, command, world, `lines.${index}`);
+      ownWorld = world as unknown as Omit<L, 'frame'>;
+      uses.push({ lineId: line.lineId, frame: framing.basis.name, source: framing.basis.source });
     }
-    const world = frameRequest(framing.basis, rest as unknown as RouteRequest);
-    if (typeof world === 'string') return fail(doc, command, world, `lines.${index}`);
-    out.push(world as unknown as L);
-    uses.push({ lineId: line.lineId, frame: framing.basis.name, source: framing.basis.source });
+    const { frame: unused, ...settings } = shared;
+    void unused;
+    out.push({ ...settings, ...Object.fromEntries(Object.entries(ownWorld).filter(([, value]) => value !== undefined)) } as unknown as L);
   }
   return { lines: out, uses };
 }

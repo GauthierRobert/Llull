@@ -12,7 +12,7 @@ export const END_TYPES = ['BW', 'FL', 'SW', 'SC', 'PL', 'WAF', 'LUG'] as const;
 /**
  * @affects creates 1 tie-in point in plant.piping (no geometry)
  * @invariant direction stored normalised; tags unique
- * @failure zero direction -> RTE_INVALID_PORT; tag already used -> RTE_DUPLICATE_TAG
+ * @failure zero direction -> RTE_INVALID_PORT; tag already used -> RTE_DUPLICATE_TAG; a frame read in a non-mm document -> RTE_UNITS_UNSUPPORTED, an alignment / off-axis / scaled frame or a point it cannot place -> RTE_FRAME_UNSUPPORTED
  */
 export const addTieInPoint = defineCommand({
   name: 'add_tie_in_point',
@@ -20,7 +20,7 @@ export const addTieInPoint = defineCommand({
     'Add a piping connection point (tie-in or battery limit) that runs start or end at: position (world, or in the active / given frame), outward face direction (pointing from ' +
     'the connection face toward the pipe), nominal size DN and end type. Lengths in document units (mm in plant documents). Returns the tie-in ' +
     'id (affected[0]) to pass as { portId } to route_pipe / route_problem / auto_route_pipe. Equipment nozzles (add_nozzle) are ports too: "<tag>:<mark>". ' +
-    'Refusals: RTE_INVALID_PORT, RTE_DUPLICATE_TAG. Next: create_pipeline, then route_pipe (compass legs) or auto_route_pipe.',
+    'Refusals: RTE_INVALID_PORT, RTE_DUPLICATE_TAG, RTE_UNITS_UNSUPPORTED (a frame in a non-mm document), RTE_FRAME_UNSUPPORTED. Next: create_pipeline, then route_pipe (compass legs) or auto_route_pipe.',
   params: z.object({
     tag: z.string().min(1).describe('Unique tag, e.g. "TP-1".'),
     position: vec3('Position [x, y, z] of the connection face centre (read in the frame; world by default).'),

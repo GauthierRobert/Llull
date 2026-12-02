@@ -17,7 +17,7 @@ const built = (doc: CadDocument, command: string, request: RouteRequest): BuiltP
 /**
  * @affects none (query)
  * @failure unknown line / port / keep-out, port in use, size mismatch, non-axis port, missing elbow or flange-set length, ports off one
- *   lattice, blocked stub -> RTE_* refusal
+ *   lattice, blocked stub -> RTE_* refusal; a frame read in a non-mm document -> RTE_UNITS_UNSUPPORTED; an alignment / off-axis / scaled frame or a point it cannot place -> RTE_FRAME_UNSUPPORTED
  */
 export const routeProblem = defineCommand({
   name: 'route_problem',
@@ -27,7 +27,7 @@ export const routeProblem = defineCommand({
     '(3D entities, the clash bodies of existing runs, keep-outs). The elbow centre-to-end and the flange sets of flanged ports come from the line spec (catalogue rows, ' +
     'not formulas). Ports are tie-in ids, equipment nozzles "<tag>:<mark>" or run ends. data = { problem, problemHash, defaults, elbowCentreToEnd, ' +
     'flangeSetLengths, portOwners, unverified, unverifiedReasons }; the native router (llull auto_route, llull-compute route) solves it and auto_route_pipe ' +
-    'checks the solution against the same hash. Refusals: RTE_UNITS_UNSUPPORTED (non-mm document), RTE_UNKNOWN_LINE, RTE_UNKNOWN_PORT, RTE_PORT_IN_USE, ' +
+    'checks the solution against the same hash. Refusals: RTE_UNITS_UNSUPPORTED (non-mm document), RTE_FRAME_UNSUPPORTED, RTE_UNKNOWN_LINE, RTE_UNKNOWN_PORT, RTE_PORT_IN_USE, ' +
     'RTE_SIZE_MISMATCH, RTE_PORT_DIRECTION, RTE_RATING_MISMATCH, RTE_FACING_MISMATCH, RTE_SPEC_UNKNOWN, RTE_SPEC_NO_COMPONENT, RTE_UNKNOWN_KEEPOUT, ' +
     'RTE_AUTOROUTE_NO_PATH. Next: auto_route_pipe (or llull auto_route for large boxes).',
   annotations: { readOnly: true },
@@ -52,7 +52,7 @@ export const routeProblem = defineCommand({
 /**
  * @affects creates 1 pipe run (plant.piping) + its derived, read-only part entities (`<runId>/<kind>-<k>`, layers P-PIPE / P-FITT / P-FLNG)
  * @invariant a supplied solution is committed only when checkSolution accepts it against the problem rebuilt from this document
- * @failure problem refusals (route_problem); RTE_AUTOROUTE_SOLUTION_INVALID; RTE_AUTOROUTE_NO_PATH; RTE_AUTOROUTE_BUDGET; a route whose parts do not derive
+ * @failure problem refusals (route_problem); RTE_AUTOROUTE_SOLUTION_INVALID; RTE_AUTOROUTE_NO_PATH; RTE_AUTOROUTE_BUDGET; a route whose parts do not derive; RTE_UNITS_UNSUPPORTED / RTE_FRAME_UNSUPPORTED as route_problem
  */
 export const autoRoutePipe = defineCommand({
   name: 'auto_route_pipe',

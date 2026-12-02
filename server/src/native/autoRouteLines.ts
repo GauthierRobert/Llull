@@ -141,6 +141,8 @@ export async function runAutoRouteLines(
     if (planning.isError || order === undefined) return { ...planning, summary: `${TOOL}: ${planning.summary}` };
     if (tried.has(order.join('\n'))) break;
     tried.add(order.join('\n'));
+    // With a frame read, route_lines_order hands back each line already in world (common merged, frame "world"): the plan and the commit read the same problem.
+    const worldRequests = isRecord(planning.data) && isRecord(planning.data['requests']) ? planning.data['requests'] : {};
     const scratch = scratchHost(base);
     const planned: Planned[] = [];
     const failed: Pass['failed'][number][] = [];
@@ -153,7 +155,7 @@ export async function runAutoRouteLines(
           `the plan of ${lines.length} line(s) exceeded transactionTimeoutS (${window ?? DEFAULT_LINES_TIMEOUT_S} s); nothing was committed`,
         );
       const routed = await routeLine(
-        { ...common, ...line },
+        isRecord(worldRequests[lineId]) ? { ...line, ...worldRequests[lineId] } : { ...common, ...line },
         { ...options, timeoutS: Math.min(options.timeoutS ?? DEFAULT_AUTO_ROUTE_TIMEOUT_S, left) },
         scratch,
         deps,

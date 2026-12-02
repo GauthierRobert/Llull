@@ -38,18 +38,21 @@ export const frameSentence = (basis: RouteBasis | null): string =>
 export const frameData = (basis: RouteBasis | null): { readonly inputFrame?: { frame: string; source: 'explicit' | 'active' } } =>
   basis === null ? {} : { inputFrame: { frame: basis.name, source: basis.source } };
 
-/** A result with the frame sentence appended to its summary (unchanged in world or when refused). */
-export function withFrameSentence(result: CommandResult, basis: RouteBasis | null): CommandResult {
-  return basis === null || result.rejected === true ? result : { ...result, summary: `${result.summary}${frameSentence(basis)}` };
-}
+/** Removes the 1e-12 mm noise of a rotated frame (90 degree frames carry cos / sin round-off): whole nanometres; a value too large to scale stays as is. */
+const snapped = (value: number): number => {
+  const scaled = Math.round(value * 1e6) / 1e6 + 0;
+  return Number.isFinite(scaled) ? scaled : value;
+};
 
-/** Removes the 1e-12 mm noise of a rotated frame (90 degree frames carry cos / sin round-off): whole nanometres. */
-const snapped = (value: number): number => Math.round(value * 1e6) / 1e6 + 0;
-
-/** World point of a frame point (snapped to 1e-6 mm in a frame, as the frames are exact for axis-aligned rotations); a string is the refusal reason. */
+/**
+ * World point of a frame point: snapped to 1e-6 mm when a basis is set (the single snapping place of every frame-read point), unchanged in world.
+ * A string is the refusal reason: a coordinate that is not finite in world (the frame offset overflows), or a point the frame cannot place.
+ */
 export function pointIn(basis: RouteBasis | null, point: readonly number[]): Vec3 | string {
   const world = routePoint(basis, [point[0] as number, point[1] as number, point[2] as number]);
-  return basis === null || typeof world === 'string' ? world : [snapped(world[0]), snapped(world[1]), snapped(world[2])];
+  if (basis === null || typeof world === 'string') return world;
+  const out: Vec3 = [snapped(world[0]), snapped(world[1]), snapped(world[2])];
+  return out.every(Number.isFinite) ? out : `[${point.join(', ')}] is not a finite point in world (frame ${basis.name} offset overflows)`;
 }
 
 /** World vector of a frame direction / displacement vector (rotated, not translated). */
@@ -70,12 +73,34 @@ export function boxIn(
   };
 }
 
-/** World elevation of a frame elevation z; the frame vertical must be the world vertical (else a string reason). */
+/** World elevation of a frame elevation z (frames only rotate about +Z or flip axis signs, so the frame vertical is the world vertical); a string is the refusal reason. */
 function elevationIn(basis: RouteBasis, z: number): number | string {
-  if ((basis.columns[2] as Vec3)[2] === 0)
-    return `frame ${basis.name} has no vertical z axis: elevations cannot be converted; pass frame "world"`;
   const world = pointIn(basis, [0, 0, z]);
   return typeof world === 'string' ? world : world[2];
+}
+
+/** The `keepOutBoxes` and `preferElevations` of a settings object read in a frame, in world; a string is the refusal reason. */
+export function frameSettings<S extends Pick<RouteRequest, 'keepOutBoxes' | 'preferElevations'>>(
+  basis: RouteBasis,
+  settings: S,
+): S | string {
+  const boxes: { min: Vec3; max: Vec3 }[] = [];
+  for (const [index, box] of (settings.keepOutBoxes ?? []).entries()) {
+    const world = boxIn(basis, box);
+    if (typeof world === 'string') return `keepOutBoxes.${index}: ${world}`;
+    boxes.push(world);
+  }
+  const elevations: number[] = [];
+  for (const elevation of settings.preferElevations ?? []) {
+    const world = elevationIn(basis, elevation);
+    if (typeof world === 'string') return world;
+    elevations.push(world);
+  }
+  return {
+    ...settings,
+    ...(settings.keepOutBoxes === undefined ? {} : { keepOutBoxes: boxes }),
+    ...(settings.preferElevations === undefined ? {} : { preferElevations: elevations }),
+  };
 }
 
 /** A routing request read in a frame, in world: ends (points + directions), keep-out boxes and preferred elevations converted; a string is the refusal reason. */
@@ -91,25 +116,9 @@ export function frameRequest(basis: RouteBasis, request: RouteRequest): RouteReq
     if (typeof point === 'string') return `${side}: ${point}`;
     ends[side] = { point, direction: vectorIn(basis, end.direction) };
   }
-  const boxes: { min: Vec3; max: Vec3 }[] = [];
-  for (const [index, box] of (request.keepOutBoxes ?? []).entries()) {
-    const world = boxIn(basis, box);
-    if (typeof world === 'string') return `keepOutBoxes.${index}: ${world}`;
-    boxes.push(world);
-  }
-  const elevations: number[] = [];
-  for (const elevation of request.preferElevations ?? []) {
-    const world = elevationIn(basis, elevation);
-    if (typeof world === 'string') return world;
-    elevations.push(world);
-  }
-  return {
-    ...request,
-    from: ends.from as RouteRequest['from'],
-    to: ends.to as RouteRequest['to'],
-    ...(request.keepOutBoxes === undefined ? {} : { keepOutBoxes: boxes }),
-    ...(request.preferElevations === undefined ? {} : { preferElevations: elevations }),
-  };
+  const settings = frameSettings(basis, request);
+  if (typeof settings === 'string') return settings;
+  return { ...settings, from: ends.from as RouteRequest['from'], to: ends.to as RouteRequest['to'] };
 }
 
 /** A routing request in world, with its basis (after the mm check); a refusal result when the frame cannot carry it. */

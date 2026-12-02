@@ -80,7 +80,7 @@ function framedBranch<
  * @invariant the fitting comes from the branch table of the header line's spec for (header size at the point, branch size), reported in data.fitting;
  *   a tee splits the header leg (header cuts C each side), an olet leaves it whole, the branch pipe starts M (tee) / A (olet) from the header axis
  * @failure unknown run / line / port, port in use or of another size, no branch-table cell, branch not perpendicular to the header, point not on the
- *   centreline, branch inside a fitting, missing spec row -> RTE_* refusal, document unchanged
+ *   centreline, branch inside a fitting, missing spec row -> RTE_* refusal, document unchanged; a frame read in a non-mm document -> RTE_UNITS_UNSUPPORTED, an alignment / off-axis / scaled frame or a point it cannot place -> RTE_FRAME_UNSUPPORTED
  */
 export const addBranch = defineCommand({
   name: 'add_branch',
@@ -96,7 +96,7 @@ export const addBranch = defineCommand({
     'branch run id (affected[0]) and the branch point id (affected[1]); data = { branchRunId, branchId, headerRunId, fitting (tee, reducingTee, weldolet ' +
     '..., stubIn), fittingCode (T, RT, W, S, TH, SI, SIR), partId, headerDn, branchDn, leg, distance, position (the branch centre on the header axis, shifted when the point lies downstream of an eccentric reducer), storedPosition (the same point on the stored run line), direction, branchStartMm, ' +
     'branchStartSource, runCentreToEndMm, reviewRequired, pipePieces (header and branch cuts), legs, warnings, unverified }. A stub-in reports ' +
-    'RTE_STUB_IN_REVIEW in check_piping (reinforcement is checked outside llull). Refusals: RTE_UNITS_UNSUPPORTED, RTE_UNKNOWN_RUN, RTE_UNKNOWN_LINE, ' +
+    'RTE_STUB_IN_REVIEW in check_piping (reinforcement is checked outside llull). Refusals: RTE_UNITS_UNSUPPORTED, RTE_FRAME_UNSUPPORTED, RTE_UNKNOWN_RUN, RTE_UNKNOWN_LINE, ' +
     'RTE_UNKNOWN_PORT, RTE_PORT_IN_USE, RTE_SIZE_MISMATCH, RTE_BRANCH_NO_TABLE_ROW, RTE_BRANCH_ON_FITTING (also an olet or stub-in whose footprint overlaps another one on the same header leg), RTE_NO_FITTING_FOR_ANGLE (not ' +
     'perpendicular), RTE_NO_CONNECTION_RULE, RTE_SPEC_NO_COMPONENT, RTE_SEGMENT_TOO_SHORT, RTE_CLOSING_LEG_IMPOSSIBLE, RTE_ZERO_LEG. Next: ' +
     'piping_takeoff, piping_connectivity, check_piping.',

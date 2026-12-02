@@ -121,7 +121,7 @@ function portDirectionProblem(run: PipeRun, toleranceDeg: number): { message: st
  *   point; a connected end never moves); components keep the distance from the end of their leg that did not move; collinear points merge
  * @failure unknown run -> RTE_UNKNOWN_RUN; bad op parameters or an index out of range -> RTE_EDIT_INVALID; a move no leg can absorb, a connected end ->
  *   RTE_STRETCH_FAILED; a vanishing leg -> RTE_ZERO_LEG; a first / last leg off its port -> RTE_PORT_DIRECTION; a run, branch or continuation that no
- *   longer derives -> its RTE_* code (angle with no spec elbow, leg too short, component does not fit ...); document unchanged
+ *   longer derives -> its RTE_* code (angle with no spec elbow, leg too short, component does not fit ...); document unchanged; a frame read in a non-mm document -> RTE_UNITS_UNSUPPORTED, an alignment / off-axis / scaled frame or a point it cannot place -> RTE_FRAME_UNSUPPORTED
  */
 export const editRoute = defineCommand({
   name: 'edit_route',
@@ -140,7 +140,7 @@ export const editRoute = defineCommand({
     'stretched with it; if one cannot follow the edit is refused. Works on a run broken by a moved port: the ends then follow their ports as part of ' +
     'the edit. Returns the run id (affected[0]) and the stretched dependents; data = { runId, op, pis, legs (index, direction, lengthMm, cutLengthsMm, ' +
     'dropMm / slopeDeg on sloped legs), legChanges, remapped, dependents, pipePieces, totalPipeMm, centrelineLengthMm, warnings, unverified }. Refusals: ' +
-    'RTE_UNITS_UNSUPPORTED, RTE_UNKNOWN_RUN, RTE_EDIT_INVALID, RTE_STRETCH_FAILED, RTE_ZERO_LEG, RTE_PORT_DIRECTION and any derivation code ' +
+    'RTE_UNITS_UNSUPPORTED, RTE_FRAME_UNSUPPORTED, RTE_UNKNOWN_RUN, RTE_EDIT_INVALID, RTE_STRETCH_FAILED, RTE_ZERO_LEG, RTE_PORT_DIRECTION and any derivation code ' +
     '(RTE_NO_FITTING_FOR_ANGLE, RTE_SEGMENT_TOO_SHORT, RTE_INLINE_DOES_NOT_FIT, RTE_BRANCH_ON_FITTING ...). Next: piping_takeoff, check_piping.',
   params: z.object({
     runId: z.string().describe('Pipe run id (affected[0] of route_pipe / auto_route_pipe / add_branch).'),

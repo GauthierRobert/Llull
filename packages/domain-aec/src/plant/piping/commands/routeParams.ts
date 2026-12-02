@@ -49,7 +49,7 @@ export const routeSettingsShape = {
     .array(z.number())
     .optional()
     .describe(
-      'Preferred centreline elevations z (e.g. rack levels), mm, read in the frame (a frame whose vertical axis is not the world vertical is refused): horizontal pipe elsewhere pays elevationPenalty.',
+      'Preferred centreline elevations z (e.g. rack levels), mm, read in the frame (frames only rotate about +Z or flip axis signs, so z stays vertical): horizontal pipe elsewhere pays elevationPenalty.',
     ),
   elevationPenalty: z
     .number()

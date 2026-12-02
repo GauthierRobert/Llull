@@ -5,7 +5,8 @@ import type { Compass } from '@aec/systems/shared/linearRoute';
 import type { CadDocument } from '@core/model/types';
 import type { CommandResult } from '@core/commands/types';
 import { refuse } from '../model';
-import { routeDirection, routeFrame, routeNote, routePoint, type RouteBasis } from '../../../systems/coordinates/routeFrame';
+import { pointIn } from './frameInputs';
+import { routeDirection, routeFrame, routeNote, type RouteBasis } from '../../../systems/coordinates/routeFrame';
 
 interface Directed {
   readonly direction: Compass | readonly number[];
@@ -32,16 +33,16 @@ interface BranchStart {
 function branchStart(basis: RouteBasis, end: { onRun: BranchStart }): object | string {
   const { at } = end.onRun;
   if (!('point' in at)) return end;
-  const world = routePoint(basis, [at.point[0] as number, at.point[1] as number, at.point[2] as number]);
+  const world = pointIn(basis, at.point);
   return typeof world === 'string' ? world : { ...end, onRun: { ...end.onRun, at: { ...at, point: world } } };
 }
 
 /** An open `{ point, direction? }` end converted; ports and `onRun` starts pass through. A string is the refusal reason. */
-export function endpoint(basis: RouteBasis, end: object): object | string {
+function endpoint(basis: RouteBasis, end: object): object | string {
   if ('onRun' in end) return branchStart(basis, end as { onRun: BranchStart });
   if (!('point' in end)) return end;
   const { point, direction, ...rest } = end as { point: readonly number[]; direction?: readonly number[] | undefined };
-  const world = routePoint(basis, [point[0] as number, point[1] as number, point[2] as number]);
+  const world = pointIn(basis, point);
   if (typeof world === 'string') return world;
   return { ...rest, point: world, ...(direction === undefined ? {} : { direction: routeDirection(basis, vec(direction)) }) };
 }
@@ -54,7 +55,7 @@ export function framePipeParams<P extends FramedShape>(basis: RouteBasis, params
   if (typeof to === 'string') return to;
   const via: Vec3[] = [];
   for (const point of params.via ?? []) {
-    const world = routePoint(basis, [point[0] as number, point[1] as number, point[2] as number]);
+    const world = pointIn(basis, point);
     if (typeof world === 'string') return world;
     via.push(world);
   }
