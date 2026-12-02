@@ -17,7 +17,7 @@ import { CLASH_BVH_THRESHOLD, solidIndex } from './clashBroadPhase';
 import type { SpatialIndexPort } from '@core/geometry/spatialIndex';
 import { type MemberClashStats, memberClashes } from './clashArrays';
 import { externalClashes } from './clashPlant';
-import { externalBodies } from './clashSources';
+import { clashExemptor, externalBodies } from './clashSources';
 import { STAIR_HEADROOM_MM, slabPenetrations, stairPenetrations } from './clashSlabs';
 import { columnsInOpening } from '../../building/geometry/openingColumns';
 
@@ -228,7 +228,10 @@ export function findClashes(
     }
   }
   const rank = { hard: 0, insulation: 1, clearance: 2 } as const;
-  return [...found.values()].sort((x, y) => (x.kind === y.kind ? y.depth - x.depth : rank[x.kind] - rank[y.kind]));
+  const exempt = clashExemptor(doc);
+  return [...found.values()]
+    .filter((clash) => !exempt(clash.a, clash.b))
+    .sort((x, y) => (x.kind === y.kind ? y.depth - x.depth : rank[x.kind] - rank[y.kind]));
 }
 
 /**

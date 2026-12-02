@@ -18,6 +18,8 @@ export interface LevelsResult {
   readonly elementCount: number;
   readonly byMaterial: Map<string, string[]>;
   readonly plantContained: Map<string, string[]>;
+  /** Element id -> STEP reference of its first product (hosts of coverings and openings). */
+  readonly productRefs: ReadonlyMap<string, string>;
   /** Elements left out by the scope, by reason (zeros without a scope). */
   readonly omittedElements: ReturnType<typeof emptyOmitted>['elements'];
 }
@@ -34,6 +36,7 @@ export function exportLevels(
   const plantContained = new Map<string, string[]>();
   const storeys: string[] = [];
   const byMaterial = new Map<string, string[]>();
+  const productRefs = new Map<string, string>();
   const omittedElements = emptyOmitted().elements;
   const assemblies = new Map(elementsOf(building, 'assembly').map((assembly) => [assembly.id, assembly]));
   let productCount = 0;
@@ -66,7 +69,10 @@ export function exportLevels(
       const systemPath = s3dPath === undefined ? null : (plant.run.options.s3d?.systemPath(s3dPath) ?? null);
       if (systemPath !== null) addSystemPath(context, element.id, exportedProducts, systemPath);
       const first = exportedProducts[0];
-      if (first !== undefined) productOf.set(element.id, first.ref);
+      if (first !== undefined) {
+        productOf.set(element.id, first.ref);
+        productRefs.set(element.id, first.ref);
+      }
       const assemblyId = 'assemblyId' in element ? element.assemblyId : undefined;
       for (const exported of exportedProducts) {
         if (exported.container !== undefined) appendTo(plantContained, exported.container, [exported.ref]);
@@ -102,5 +108,5 @@ export function exportLevels(
       writer.add(`IFCRELAGGREGATES('${context.guid(`rel:spaces:${level.id}`)}',$,$,$,${storey},(${spaces.join(',')}))`);
     }
   }
-  return { storeys, productCount, elementCount, byMaterial, plantContained, omittedElements };
+  return { storeys, productCount, elementCount, byMaterial, plantContained, productRefs, omittedElements };
 }

@@ -13,6 +13,7 @@ import type { PlantDataModel } from './data/model';
 import type { PidModel } from './pid/model';
 import type { StressSlice } from './stress/model/schema';
 import type { S3dModel } from './interop/s3d/model';
+import type { FireproofingSlice } from './structures/fireproofing/model';
 
 /** Butt weld, flanged, socket weld, screwed, plain end, wafer, lug (02 RTE §3.1). */
 export type EndType = 'BW' | 'FL' | 'SW' | 'SC' | 'PL' | 'WAF' | 'LUG';
@@ -290,6 +291,8 @@ export interface PlantModel {
   readonly stress?: StressSlice;
   /** 11 S3D: Smart 3D target profile and project mapping tables (plugin `s3d-interop`). */
   readonly s3d?: S3dModel;
+  /** 17 S3P-M9: passive fire protection records on steel members and vessel supports (plugin `fireproofing`). */
+  readonly fireproofing?: FireproofingSlice;
 }
 
 declare module '@core/model/documentExtensions' {

@@ -37,3 +37,21 @@ export function registerClashSource(source: ClashSource): void {
 export function externalBodies(doc: CadDocument): ExternalBody[] {
   return [...sources].flatMap((source) => [...source(doc)]);
 }
+
+/** Pairs `<service group>|<building element id>` that must not be reported as clashes (a crossing that is opened or provided: penetrations plugin). */
+export type ClashExemptions = (doc: CadDocument) => ReadonlySet<string>;
+
+const exemptions = new Set<ClashExemptions>();
+
+/** Registers `exemptions` (idempotent). */
+export function registerClashExemptions(source: ClashExemptions): void {
+  exemptions.add(source);
+}
+
+/** Whether a clash between `a` and `b` (element ids or body ids such as `run-4/pipe-2`) is exempt: either side's service group paired with the other side's element. */
+export function clashExemptor(doc: CadDocument): (a: string, b: string) => boolean {
+  const pairs = new Set([...exemptions].flatMap((source) => [...source(doc)]));
+  if (pairs.size === 0) return () => false;
+  const group = (id: string): string => id.split('/')[0] as string;
+  return (a, b) => pairs.has(`${group(a)}|${b}`) || pairs.has(`${group(b)}|${a}`);
+}
