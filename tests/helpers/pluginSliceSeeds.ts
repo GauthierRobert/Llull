@@ -43,7 +43,7 @@ import { barModel } from '../unit/cae/explicit/support';
 import { barDocument, supportsAndLoad } from '../unit/cae/beamFixtures';
 import { dropVehicle, levelDrop } from '../unit/cae/explicit/dropCaseFixture';
 import { implicitAnalysis } from '../unit/cae/fieldMeshFixtures';
-import { BAR_PRINT, printedBar, recordCoupon } from '../unit/cae/printFixtures';
+import { BAR_PRINT, measuredPrintedBar, printedBar, recordCoupon } from '../unit/cae/printFixtures';
 import { dtStudyBar, orderStudyBar, recordKind } from '../unit/cae/vnv/kindFixtures';
 import { recordedStudy, studyBar } from '../unit/cae/vnv/studyFixtures';
 import { fixturePort, KEY_A } from '../unit/scan/fixturePort';
@@ -1064,6 +1064,16 @@ export const SLICE_SEEDS: Readonly<Record<string, PluginSliceSeed>> = {
         entityId: Object.keys(doc.analysis?.cases[analysisId(doc)]?.parts ?? {})[0] ?? 'missing',
       }),
     },
+  },
+  // 14 FLL-M3: a printed part with measured shear / Poisson coupons (ids stored on the part, resolved from the coupon bag)
+  'cae#printed-measured': {
+    roots: ['analysis'],
+    build: measuredPrintedBar,
+    query: {
+      name: 'fit_print_infill_exponent',
+      params: () => ({ pattern: 'gyroid', direction: 'xy', solidModulus: { value: 2000, unit: 'MPa' } }),
+    },
+    mutate: { name: 'remove_print_coupon', params: constant({ id: 'g-xz' }) },
   },
   // ENG-5: Willenborg retardation, a bending surface crack and a corner crack in the durability slice
   'cae#durability': {

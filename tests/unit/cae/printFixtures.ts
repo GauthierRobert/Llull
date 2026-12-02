@@ -52,8 +52,10 @@ export function recordCoupon(
   modulusMpa: number,
   pattern = 'gyroid',
   skinFraction = 0,
+  extra: Record<string, unknown> = {},
 ): CadDocument {
   return mustRun(doc, 'record_print_coupon', {
+    ...extra,
     id,
     pattern,
     skinFraction,
@@ -61,5 +63,24 @@ export function recordCoupon(
     direction,
     modulus: { value: modulusMpa, unit: 'MPa' },
     source: COUPON_SOURCE,
+  });
+}
+
+/** The bar printed with measured shear / Poisson coupons (`g-xy`, `g-xz`, gyroid at the BAR_PRINT density 0.4). */
+export function measuredPrintedBar(): CadDocument {
+  const bar = barDocument();
+  const inPlane = recordCoupon(bar.doc, 'g-xy', 0.4, 'xy', 800, 'gyroid', 0.5, {
+    shear: { plane: 'xy', modulus: { value: 700, unit: 'MPa' } },
+    poisson: { pair: 'xy', value: 0.35 },
+  });
+  const coupons = recordCoupon(inPlane, 'g-xz', 0.4, 'z', 500, 'gyroid', 0.5, {
+    shear: { plane: 'xz', modulus: { value: 400, unit: 'MPa' } },
+    poisson: { pair: 'xz', value: 0.25 },
+  });
+  return mustRun(coupons, 'set_print_idealization', {
+    analysisId: bar.analysisId,
+    entityId: bar.boxId,
+    ...BAR_PRINT,
+    measured: { shearXy: 'g-xy', shearXz: 'g-xz', poissonXy: 'g-xy', poissonXz: 'g-xz' },
   });
 }

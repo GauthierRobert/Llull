@@ -57,6 +57,11 @@ const FLL_REMEDIATION: Readonly<Record<string, string>> = {
   FLL_PRINT_FIT_POINTS:
     'record at least 2 coupons of that pattern and direction at distinct infill densities (record_print_coupon), densities in (0, 1] and moduli > 0',
   FLL_PRINT_COUPON_EXISTS: 'choose another id, or pass replace: true to overwrite the recorded coupon',
+  FLL_PRINT_COUPON_NOT_FOUND: 'list the recorded coupons (describe_analysis) and give an existing coupon id',
+  FLL_PRINT_COUPON_IN_USE:
+    'clear the listed printed parts (set_print_idealization clear: true) or set them again without this coupon (a given exponent with its source, other measured coupons), then remove it',
+  FLL_PRINT_COUPON_MISMATCH:
+    "name a recorded coupon that carries the shear / Poisson value of that slot and was made at the part's own infill pattern and density (record_print_coupon with shear / poisson): no sourced law of G or nu with infill density exists, llull does not scale them",
   FLL_PRINT_GEOMETRY: 'give a closed 3D solid part: the skin fraction is measured on its triangles',
   FLL_PRINT_STIFFNESS:
     'the coupon moduli are too far apart for the material Poisson ratio (the orthotropic stiffness is not positive definite): check the coupon values and units',

@@ -34,11 +34,48 @@ function couponErrors(id: string, coupon: unknown): string[] {
       : [`${where}.skinFraction must be a number in [0, 1)`]),
     ...(isPositiveNumber(coupon['modulusMpa']) ? [] : [`${where}.modulusMpa must be a number > 0`]),
     ...(coupon['utsMpa'] === undefined || isPositiveNumber(coupon['utsMpa']) ? [] : [`${where}.utsMpa must be a number > 0`]),
+    ...pairedErrors(coupon['shear'], 'plane', 'modulusMpa', where, (v) => isPositiveNumber(v), 'a number > 0'),
+    ...pairedErrors(coupon['poisson'], 'pair', 'value', where, (v) => typeof v === 'number' && v > -1 && v < 1, 'a number in (-1, 1)'),
     ...sourceErrors(coupon['source'], where),
   ];
 }
 
-function printErrorsOf(entityId: string, print: unknown, where: string): string[] {
+/** Errors of an optional `{ <pairKey>: xy | xz, <valueKey>: number }` member of a coupon (`shear` or `poisson`). */
+function pairedErrors(
+  member: unknown,
+  pairKey: string,
+  valueKey: string,
+  where: string,
+  valid: (value: unknown) => boolean,
+  expected: string,
+): string[] {
+  if (member === undefined) return [];
+  const at = `${where}.${pairKey === 'plane' ? 'shear' : 'poisson'}`;
+  if (!isRecord(member)) return [`${at}: must be a record`];
+  return [
+    ...(member[pairKey] === 'xy' || member[pairKey] === 'xz' ? [] : [`${at}.${pairKey} must be xy or xz`]),
+    ...(valid(member[valueKey]) ? [] : [`${at}.${valueKey} must be ${expected}`]),
+  ];
+}
+
+const textList = (value: unknown): boolean => Array.isArray(value) && value.every((item) => text(item));
+
+const MEASURED_KEYS = ['shearXy', 'shearXz', 'poissonXy', 'poissonXz'];
+
+/** Errors of `print.measured`: known keys only, each a recorded coupon id (`coupons` = the coupon bag, when it is a record). */
+function measuredErrors(measured: unknown, at: string, coupons: unknown): string[] {
+  if (measured === undefined) return [];
+  if (!isRecord(measured)) return [`${at}.measured: must be a record`];
+  return Object.entries(measured).flatMap(([key, id]) => {
+    if (!MEASURED_KEYS.includes(key)) return [`${at}.measured.${key}: unknown key (${MEASURED_KEYS.join(', ')})`];
+    if (!text(id)) return [`${at}.measured.${key} must be a coupon id`];
+    return isRecord(coupons) && Object.hasOwn(coupons, id as string)
+      ? []
+      : [`${at}.measured.${key} names '${String(id)}', which is not a recorded coupon`];
+  });
+}
+
+function printErrorsOf(entityId: string, print: unknown, where: string, coupons: unknown): string[] {
   const at = `${where}.printed.${entityId}`;
   if (!isRecord(print)) return [`${at}: must be a record`];
   const errors: string[] = [];
@@ -65,6 +102,9 @@ function printErrorsOf(entityId: string, print: unknown, where: string): string[
   if (!isRecord(exponent) || !isPositiveNumber(exponent['value']) || (exponent['basis'] !== 'given' && exponent['basis'] !== 'fit'))
     errors.push(`${at}.exponent needs value > 0 and basis given | fit`);
   else appendAll(errors, sourceErrors(exponent['source'], `${at}.exponent`));
+  if (isRecord(exponent) && exponent['couponIds'] !== undefined && !textList(exponent['couponIds']))
+    errors.push(`${at}.exponent.couponIds must be a list of coupon ids`);
+  appendAll(errors, measuredErrors(print['measured'], at, coupons));
   return errors;
 }
 
@@ -108,7 +148,7 @@ export function printErrors(raw: Record<string, unknown>): string[] {
       const part = Object.hasOwn(parts, entityId) ? parts[entityId] : undefined;
       if (!isRecord(part) || part['kind'] !== 'solid')
         errors.push(`${where}: printed names '${entityId}', which is not a solid part of the case`);
-      appendAll(errors, printErrorsOf(entityId, print, where));
+      appendAll(errors, printErrorsOf(entityId, print, where, analysis['printCoupons']));
     }
   }
   return errors;

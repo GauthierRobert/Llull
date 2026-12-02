@@ -7,6 +7,7 @@ import { is3D } from '@core/model/types';
 import type { CadDocument } from '@core/model/types';
 import { toMetres } from '@core/model/units';
 import { ROOM_TEMPERATURE_K, elasticConstants, isElasticRefusal } from '../../decks/elastic';
+import { resolveMeasured, unmeasuredItems } from './measured';
 import { homogenise, isStable, skinEstimate, type HomogenisedPart, type SkinEstimate } from './homogenize';
 
 export interface PrintedProperties {
@@ -31,7 +32,7 @@ export const isPrintedRefusal = (value: PrintedProperties | PrintedRefusal): val
 /**
  * Homogenised orthotropic properties of `entityId` printed as `print`: skin fraction from the entity triangles, Poisson ratio from the entity material.
  * @invariant deterministic; read at 20 degC (printed idealization is for static / modal / buckling cases)
- * @failure an asset-backed part held only as its display mesh -> MESH_ASSET_LOD_ONLY (the host hands the deck a full-resolution document); no 3D solid / no closed geometry -> FLL_PRINT_GEOMETRY; no material or no elastic constants -> the elastic refusal code; unstable constants -> FLL_PRINT_STIFFNESS
+ * @failure an asset-backed part held only as its display mesh -> MESH_ASSET_LOD_ONLY (the host hands the deck a full-resolution document); no 3D solid / no closed geometry -> FLL_PRINT_GEOMETRY; no material or no elastic constants -> the elastic refusal code; a measured-coupon id that is gone, lacks the value or is at another pattern / density -> FLL_PRINT_COUPON_MISMATCH; unstable constants -> FLL_PRINT_STIFFNESS
  */
 export function printedProperties(doc: CadDocument, entityId: string, print: PrintIdealization): PrintedProperties | PrintedRefusal {
   const entity = Object.hasOwn(doc.entities, entityId) ? doc.entities[entityId] : undefined;
@@ -54,12 +55,15 @@ export function printedProperties(doc: CadDocument, entityId: string, print: Pri
       code: 'FLL_PRINT_GEOMETRY',
       message: `'${entityId}' has no closed geometry to measure the skin on (no triangles or zero volume)`,
     };
-  const part = homogenise(print, elastic.nu, skin.fraction);
+  const measured = resolveMeasured(doc, print, skin.fraction);
+  if (typeof measured === 'string') return { code: 'FLL_PRINT_COUPON_MISMATCH', message: `part '${entityId}': ${measured}` };
+  const part = homogenise(print, elastic.nu, skin.fraction, measured.constants);
   if (!isStable(part))
     return {
       code: 'FLL_PRINT_STIFFNESS',
       message: `the orthotropic constants of '${entityId}' are not positive definite (E_xy ${part.E1.toPrecision(5)}, E_z ${part.E3.toPrecision(5)} MPa with nu ${elastic.nu}): the coupon moduli differ too much for that Poisson ratio`,
     };
+  const unmeasured = unmeasuredItems(print.measured, elastic.nu, elastic.source);
   return {
     part,
     skin,
@@ -68,7 +72,8 @@ export function printedProperties(doc: CadDocument, entityId: string, print: Pri
     wallDocUnits: wall,
     topBottomDocUnits: topBottom,
     unverifiedReasons: [
-      `shear moduli and Poisson ratios are not coupon-measured: nu12 = nu13 = nu23 = ${elastic.nu} from ${elastic.source}, G12 = E_xy / (2 (1 + nu)), G13 = G23 = E_z / (2 (1 + nu)) (the through-build shear uses the build-direction modulus)`,
+      ...(unmeasured.length === 0 ? [] : [`not coupon-measured: ${unmeasured.join('; ')}`]),
+      ...measured.notes.map((note) => `${note}; no sourced law of G or nu with infill density or skin exists`),
       'skin fraction is a first-order estimate (walls and top / bottom layers per unit area, no corner overlap) and skin and core are mixed in parallel; along the build direction the top / bottom layers and the core act in series, which is softer, so the parallel E_z is non-conservative (an upper estimate)',
       `the infill exponent is ${print.exponent.basis === 'fit' ? 'fitted from coupons' : 'given'} for pattern ${print.infill.pattern}: valid near the infill densities it comes from`,
       'strengths are the solid coupon values and are not homogenised with infill density',
