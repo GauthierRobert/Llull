@@ -133,14 +133,18 @@ describe('tray cable mass across a junction cut', () => {
       firstOffsetMm: 450,
       services: [{ kind: 'tray', runId: s.tray, alongMm: 5000, kgPerM: 20 }],
     });
-    doc = apply(doc, 'add_cable', {
-      tag: 'C-1',
-      odMm: 30,
-      bendFactor: 12,
-      segregation: 'lv_power',
-      kgPerM: 3,
-      from: { point: [0, 400, 3000] },
-      to: { point: [10000, 400, 3000] },
+    doc = apply(doc, 'import_cable_list', {
+      rows: [
+        {
+          tag: 'C-1',
+          odMm: 30,
+          bendFactor: 12,
+          segregation: 'lv_power',
+          kgPerM: 3,
+          from: { point: [0, 400, 3000] },
+          to: { point: [10000, 400, 3000] },
+        },
+      ],
     });
     return apply(doc, 'route_cables', { all: true });
   };

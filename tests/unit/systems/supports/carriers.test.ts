@@ -118,24 +118,32 @@ describe('derived loads', () => {
       { kind: 'tray', runId: s.tray, alongMm: 5000, kgPerM: 20 },
     ]);
     expect(loadsOf(withMass).trapezes[0]?.services[1]?.loadN).toBeCloseTo(20 * 10 * 9.80665, 6);
-    let cabled = apply(withMass, 'add_cable', {
-      tag: 'C-1',
-      odMm: 30,
-      bendFactor: 12,
-      segregation: 'lv_power',
-      kgPerM: 3,
-      from: { point: [0, 400, 3000] },
-      to: { point: [10000, 400, 3000] },
+    let cabled = apply(withMass, 'import_cable_list', {
+      rows: [
+        {
+          tag: 'C-1',
+          odMm: 30,
+          bendFactor: 12,
+          segregation: 'lv_power',
+          kgPerM: 3,
+          from: { point: [0, 400, 3000] },
+          to: { point: [10000, 400, 3000] },
+        },
+      ],
     });
     cabled = apply(cabled, 'route_cables', { all: true });
     expect(loadsOf(cabled).trapezes[0]?.services[1]?.loadN).toBeCloseTo(23 * 10 * 9.80665, 6);
-    const unweighed = apply(withMass, 'add_cable', {
-      tag: 'C-2',
-      odMm: 30,
-      bendFactor: 12,
-      segregation: 'lv_power',
-      from: { point: [0, 400, 3000] },
-      to: { point: [10000, 400, 3000] },
+    const unweighed = apply(withMass, 'import_cable_list', {
+      rows: [
+        {
+          tag: 'C-2',
+          odMm: 30,
+          bendFactor: 12,
+          segregation: 'lv_power',
+          from: { point: [0, 400, 3000] },
+          to: { point: [10000, 400, 3000] },
+        },
+      ],
     });
     const routed = apply(unweighed, 'route_cables', { all: true });
     expect(loadsOf(routed).trapezes[0]?.services[1]?.note).toContain('C-2');
