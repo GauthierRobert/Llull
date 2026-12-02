@@ -12,7 +12,7 @@ const isVec3 = (value: unknown): value is Vec3 =>
  * The rotation axis and a point on it of rotor `rotorId`: the rotor's thrust axis through its hub (document units).
  * @failure inspect_dynamics unregistered, no such rotor, or a rotor record without a finite hub / non-zero axis -> text
  */
-export function rotorSpinAxis(doc: CadDocument, rotorId: string, ctx: ExecutionContext | undefined): { axis: Vec3; point: Vec3 } | string {
+export function rotorSpinAxis(doc: CadDocument, rotorId: string, ctx: ExecutionContext): { axis: Vec3; point: Vec3 } | string {
   const inspect = ctx?.registry('inspect_dynamics');
   if (inspect === undefined) return 'inspect_dynamics is not registered (the dynamics plugin is not installed)';
   const result = inspect.run(doc, { mobility: false }, ctx);
