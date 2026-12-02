@@ -10,7 +10,7 @@ import { pow } from '@lib/pow';
 export const ANCHOR_SOURCE =
   'ACI 318M-14 chapter 17: Nsa = Ase futa (17.4.1.2, phi 0.75), Nb = kc sqrt(fc) hef^1.5 with kc 10 cast-in (17.4.2.2.1), group Ncbg = ANc / ANco Nb with ANco = 9 hef^2 (17.4.2.1, phi 0.70 condition B, cracked psi 1), ' +
   'Npn = 8 Abrg fc (17.4.3.4), Vsa = 0.6 Ase futa (17.5.1.2b, phi 0.65), Vb = 0.6 (le / da)^0.2 sqrt(da) sqrt(fc) c1^1.5 (17.7.2.2.1, phi 0.70), interaction 1.2 (17.8.3); ISO 898-1 stress area ' +
-  'As = pi / 4 (d - 0.9382 p)^2; bearing phi 0.65 x 0.85 fc (ACI 318-19 22.8.3.2), plate thickness t = l sqrt(2 fp / (0.9 Fy)) (AISC DG1 3rd ed. 3.1.2). Not in validation/sources.md: grade B, unverified';
+  'As = pi / 4 (d - 0.9382 p)^2; bearing phi 0.65 x 0.85 fc (ACI 318-19 22.8.3.2), plate thickness t = l sqrt(2 fp / (0.9 Fy)) (AISC DG1 3rd ed. 3.1.2). Sources G3, G4, G5 of docs/plant/12-smart3d-parity/validation/sources.md: grade B, unverified';
 
 /** ISO 261 coarse thread pitch of the common bolt diameters, mm. */
 const COARSE_PITCH: ReadonlyMap<number, number> = new Map([

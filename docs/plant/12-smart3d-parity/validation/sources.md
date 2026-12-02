@@ -253,6 +253,9 @@ forms (H, E, S, F, G ids below) and llull's own laws. Pages are mostly Smart 3D 
 | F2 | Concrete density 2400 kg/m3 | project default, named input | target |
 | G1 | Plane reflection, rotation about Z, mitre segment geometry (2 R tan(alpha / 2n)) | closed forms of VC-S3P-21..23 | closed form |
 | G2 | ACI 351.3R (foundations for dynamic equipment) rule of thumb: block mass at least 3 x machine mass | default of the EQF_MASS_RATIO finding (project setting) | B |
+| G3 | ACI 318M-14 chapter 17 (anchoring to concrete), cast-in headed bolts: 17.4.1.2 steel tension Nsa = Ase,N futa; 17.4.2.2.1 basic breakout Nb = kc lambda_a sqrt(fc) hef^1.5 with kc = 10; 17.4.2.1 group breakout Ncbg = ANc / ANco x Nb with ANco = 9 hef^2 (cracked, psi_c,N = 1, no edge / eccentricity factors); 17.4.3.4 pull-out Npn = 8 Abrg fc; 17.5.1.2b steel shear Vsa = 0.6 Ase,V futa; 17.7.2.2.1 basic shear breakout Vb = 0.6 (le / da)^0.2 sqrt(da) lambda_a sqrt(fc) c1^1.5 with le = min(hef, 8 da); 17.8.3 interaction Nua / (phi Nn) + Vua / (phi Vn) <= 1.2 when both ratios exceed 0.2; 17.3.3 strength reduction phi 0.75 (steel tension, ductile), 0.65 (steel shear, ductile), 0.70 (concrete breakout and pull-out, condition B) | `check_anchor_bolts` capacities (anchorMath.ts) | B (the published clauses and equations as recalled; the licensed text is not in the pack, so every result is `unverified`, review required) |
+| G4 | ISO 898-1 tensile stress area As = pi / 4 ((d2 + d3) / 2)^2 = pi / 4 (d - 0.9382 p)^2; ISO 261 coarse pitch of M10..M64 | stress area of the anchor bolt | A |
+| G5 | ACI 318-19 22.8.3.2 bearing strength phi 0.65 x 0.85 fc A1 (sqrt(A2 / A1) taken as 1); AISC Design Guide 1 (3rd ed.) 3.1.2 base plate cantilever thickness tp = l sqrt(2 fp / (0.9 Fy)) with l = max(m, n), m = (N - 0.95 d) / 2, n = (B - 0.8 bf) / 2 | `check_anchor_bolts` base plate sizing | B (as recalled, unverified) |
 
 ## llull evidence
 

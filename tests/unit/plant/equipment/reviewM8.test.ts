@@ -174,6 +174,18 @@ describe('derived sources, frames, heaters', () => {
     }
   });
 
+  it('a user entity whose id has a colon or a slash is accepted, a user entity on a locked layer too (only derived geometry is refused)', () => {
+    const base = step(createEmptyDocument(), 'add_box', { size: [1000, 1000, 1000], position: [0, 0, 0] });
+    const original = base.order[base.order.length - 1] as string;
+    for (const id of ['user:thing', 'my/part']) {
+      const entity = { ...base.entities[original], id } as CadDocument['entities'][string];
+      const doc = { ...base, entities: { [id]: entity }, order: [id] } as CadDocument;
+      expect(run(doc, 'add_equipment_from_shape', { tag: 'U-1', shape: id }).rejected, id).toBeUndefined();
+    }
+    const locked = step(base, 'update_layer', { id: 'layer-default', locked: true });
+    expect(run(locked, 'add_equipment_from_shape', { tag: 'U-2', shape: original }).rejected).toBeUndefined();
+  });
+
   it('a skid derived from its children reads location in the active frame', () => {
     let doc = apply(mmDocument(), 'define_coordinate_system', { name: 'PLANT', origin: [1000, 2000, 0], rotationDegCcw: 90 });
     doc = apply(doc, 'set_active_coordinate_system', { frame: 'PLANT' });

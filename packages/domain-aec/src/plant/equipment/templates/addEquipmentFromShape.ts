@@ -1,6 +1,7 @@
 import { defineCommand, looseVec3, z } from '@core/commands/schema';
 import type { CommandResult } from '@core/commands/types';
 import { entityToTriangles } from '@core/geometry/entityTriangles';
+import { execute } from '@core/commands/registry';
 import { entityBoundsInDoc } from '@core/geometry/bounds';
 import { is3D } from '@core/model/types';
 import { toMm } from '@core/model/units';
@@ -39,6 +40,15 @@ const portSchema = z.object({
 
 type PortInput = z.infer<typeof portSchema>;
 
+/**
+ * True when a plugin derives the entity: the registry's derivation guards refuse to delete derived geometry ("... derived geometry ... read-only"), and `execute` is a pure
+ * probe (the result document is dropped). Exact for every installed plugin: no id or tag convention is read.
+ */
+function isDerivedEntity(doc: Parameters<typeof execute>[0], id: string): boolean {
+  const probe = execute(doc, 'delete_entities', { ids: [id] });
+  return probe.rejected === true && /\b(derived|generated)\b/i.test(probe.summary);
+}
+
 /** The piping ports of `ports` as raw nozzles (mm) and their one rating, or the refusal with its param path. */
 function pipingPorts(
   doc: Parameters<typeof toMm>[0],
@@ -71,6 +81,7 @@ function pipingPorts(
 /**
  * @affects creates 1 equipment element (plant template 'assembly', type imported) with one derived envelope box of the source shape, its piping nozzles and service ports (systems.ports)
  * @invariant the source entity is read, never changed; the equipment frame has its origin at the middle of the plan bounding box of the source at the level elevation with the world axes; the body is the welded surface of the shape (read-only; at most 20000 triangles, else the bounding-box envelope), the size / clash box is its bounding box; ports are stored in the frame and follow the equipment
+ * @invariant a plugin-derived entity is recognised by asking the registry (a delete probe refused as derived or generated geometry), never by its id or tags
  * @invariant display-mesh: the body is the source entity's stored display mesh, welded and frozen at creation (no exact re-tessellation), so it is a display body, not a measurement
  * @failure unknown / 2D / building-derived shape entity (EQP_SHAPE_UNKNOWN), duplicate tag or port mark, a piping port without size.dn, a port that add_equipment_port / add_nozzle refuses -> coded refusal with the param path; nothing is changed on refusal
  */
@@ -99,10 +110,10 @@ export const addEquipmentFromShape = defineCommand({
       refuse(doc, 'add_equipment_from_shape', code, message, ids, [path]);
     const source = Object.hasOwn(doc.entities, params.shape) ? doc.entities[params.shape] : undefined;
     if (source === undefined) return fail('EQP_SHAPE_UNKNOWN', `no entity ${params.shape}`, 'shape');
-    if (!is3D(source) || /[/:]/.test(source.id) || source.tags?.some((tag) => tag.startsWith('element:')) === true)
+    if (!is3D(source) || isDerivedEntity(doc, source.id))
       return fail(
         'EQP_SHAPE_UNKNOWN',
-        `${params.shape} is not an imported 3D body (2D shapes and geometry another command derives, such as building, support, foundation or route bodies, are refused)`,
+        `${params.shape} is not an imported 3D body (2D shapes and geometry another command derives, such as building, support, foundation or route bodies, is refused)`,
         'shape',
         [source.id],
       );
