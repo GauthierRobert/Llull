@@ -6,6 +6,7 @@ import { type Context, StepWriter, ifcString, placement } from './ifcStep';
 import { type PipingIfc, exportPipingProducts } from './ifcPipingExport';
 import { type ElectricalIfc, exportElectricalProducts } from '../../systems/electrical/exchange/ifcElectrical';
 import { type HvacIfc, exportHvacProducts } from '../../systems/hvac/exchange/ifcHvac';
+import { exportFoundationProducts } from '../../systems/foundations/ifcFoundation';
 import { plantIfcView } from '../../plant/data/view';
 import { type IfcOmitted, type IfcScope, omittedMessage, omittedOf, omittedTotal } from './ifcScope';
 import { exportLevels } from './ifcLevels';
@@ -180,6 +181,7 @@ export function buildIfc(
   productCount += electrical.productCount;
   const hvac = exportHvacProducts(context, doc, buildingPlacement, buildingRef);
   productCount += hvac.productCount;
+  productCount += exportFoundationProducts(context, doc, buildingPlacement, buildingRef).productCount;
   if (storeys.length > 0) {
     writer.add(`IFCRELAGGREGATES('${context.guid('rel:building-storeys')}',$,$,$,${buildingRef},(${storeys.join(',')}))`);
   }

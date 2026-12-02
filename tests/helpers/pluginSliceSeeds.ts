@@ -13,6 +13,7 @@ import { scene as interferenceScene } from '../unit/systems/interference/fixture
 import { cableParams as electricalCableParams, routedDoc as electricalRoutedDoc } from '../unit/systems/electrical/fixtures';
 import { coordinatesDoc, spacesDoc } from '../unit/systems/spaces/seedDocs';
 import { GALV_SPEC, ahuDoc, mainDoc as hvacMainDoc, onlyRun as hvacOnlyRun } from '../unit/systems/hvac/fixtures';
+import { foundedPumpDoc } from '../unit/plant/equipment/s3pFixtures';
 import { HANGERS, supportScene } from '../unit/systems/supports/fixtures';
 import { STRUT_CATALOG } from '../unit/systems/supports/trapezeFixtures';
 import { TRAY_SPEC } from '../unit/systems/supports/ductTrayFixtures';
@@ -731,6 +732,12 @@ export const SLICE_SEEDS: Readonly<Record<string, PluginSliceSeed>> = {
         location: { position: [0, 0, 0], direction: [0, 0, 1] },
       }),
     },
+  },
+  equipmentFoundations: {
+    roots: ['systems.foundations'],
+    build: foundedPumpDoc,
+    query: { name: 'quantity_takeoff', params: constant({}) },
+    mutate: { name: 'add_equipment_foundation', params: constant({ equipment: 'P-101', type: 'octagon', edgeMm: 100, heightMm: 500 }) },
   },
   hvac: {
     roots: ['systems.hvac'],

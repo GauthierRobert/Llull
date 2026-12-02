@@ -665,6 +665,16 @@
       "file": "domain-aec/src/systems/coordinates/validate.ts",
       "match": "row.fromFrame > (rows[index - 1]?.fromFrame ?? 0)",
       "reason": "ship spacing order check on load: the previous row always exists for index > 0; the fallback only satisfies the index type"
+    },
+    {
+      "file": "domain-aec/src/plant/equipment/templates/addSkid.ts",
+      "match": "planRotationRadians(params.planRotationDeg ?? 0,",
+      "reason": "add_skid: an omitted plan rotation is 0 = the skid axes along the world axes, stated in the param description of planRotationDeg; a placement, not an engineering input"
+    },
+    {
+      "file": "domain-aec/src/systems/foundations/addEquipmentFoundation.ts",
+      "match": "groutMm: params.groutMm ?? 0,",
+      "reason": "add_equipment_foundation: an omitted grout thickness means no grout pad (0), stated in the param description; the volume and body follow it"
     }
   ]
 }

@@ -60,6 +60,7 @@ export { coordinationPlugin } from './systems/coordination/plugin';
 export { interferencePlugin } from './systems/interference/plugin';
 export { electricalPlugin } from './systems/electrical/plugin';
 export { servicePortsPlugin } from './systems/ports/plugin';
+export { equipmentFoundationsPlugin } from './systems/foundations/plugin';
 export { hvacPlugin } from './systems/hvac/plugin';
 export { supportsPlugin } from './systems/supports/plugin';
 export { spacesPlugin } from './systems/spaces/plugin';

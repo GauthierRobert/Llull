@@ -22,6 +22,7 @@ import {
 import { netConcreteVolumes } from './netConcrete';
 import { routeLength } from '../../industrial/piping/routeSupport';
 import { addAccessTakeoff } from '../../plant/structures/quantities/accessTakeoff';
+import { addFoundationTakeoff } from '../../systems/foundations/takeoff';
 
 /**
  * Bill of quantities grouped by category × material × unit. `net` (default) measures concrete columns and beams once where they
@@ -166,6 +167,7 @@ export function computeTakeoff(doc: CadDocument, measure: 'net' | 'gross' = 'net
     }
   }
   addAccessTakeoff(doc, building, takeoff);
+  addFoundationTakeoff(doc, takeoff);
   return takeoff.result();
 }
 
