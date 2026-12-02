@@ -48,3 +48,37 @@ export const trayCall = {
     { direction: '+Y', length: 2000 },
   ],
 };
+
+const lastRunId = (doc: CadDocument): string => doc.plant?.piping?.runOrder.at(-1) as string;
+
+/** routeBase plus one world-routed header run (0,0,0) -> +X 3000 -> +Y 2000: the run add_branch / edit_route work on. */
+export function plantBase(): CadDocument {
+  const doc = routeBase();
+  return apply(doc, 'route_pipe', pipeCall(doc));
+}
+
+export const headerRunId = lastRunId;
+
+export const branchCall = (doc: CadDocument): Record<string, unknown> => ({
+  runId: lastRunId(doc),
+  at: { leg: 0, distance: 1000 },
+  dn: 100,
+  legs: [{ direction: '+Y', length: 1500 }],
+});
+
+export const editCall = (doc: CadDocument): Record<string, unknown> => ({
+  runId: lastRunId(doc),
+  op: 'move_pi',
+  index: 0,
+  delta: [0, 500, 0],
+});
+
+export const tieCall = { tag: 'FRAME-T1', position: [1000, 1000, 0], direction: [1, 0, 0], dn: 100, endType: 'BW' };
+
+/** Open ends 5 m off the header: from (0, 5000, 0) leaving +X, to (3000, 7000, 1000) entered travelling +Z. */
+export const autoCall = (doc: CadDocument): Record<string, unknown> => ({
+  lineId: doc.plant?.piping?.lineOrder.at(-1) as string,
+  from: { point: [0, 5000, 0], direction: [1, 0, 0] },
+  to: { point: [3000, 7000, 1000], direction: [0, 0, -1] },
+  grid: 50,
+});

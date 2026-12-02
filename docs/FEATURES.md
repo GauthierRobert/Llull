@@ -972,7 +972,7 @@
 | `add_field_weld` | Add a field weld on a pipe of a line: a site weld (WS, welded on site) or a field-fit weld (WF, cut to length on site with an allowance). |  |
 | `add_pipe_run` | Route a pipe through 3D points [[x, y, z], …] (z above the level) with a service / fluid name (compressed air, cooling water, steam, gas…) and line-list data: … |  |
 | `add_pipe_support` | Place supports on an existing pipe (add_pipe_run) or on a spec-driven run (route_pipe: pass `runId`, the support follows the run centreline of piping_takeoff.l… |  |
-| `add_tie_in_point` | Add a piping connection point (tie-in or battery limit) that runs start or end at: world position, outward face direction (pointing from the connection face to… |  |
+| `add_tie_in_point` | Add a piping connection point (tie-in or battery limit) that runs start or end at: position (world, or in the active / given frame), outward face direction (po… |  |
 | `approve_pipe_spec` | Approve a draft piping spec revision: a HUMAN act that an agent cannot perform (a qualified reviewer approves the spec). |  |
 | `assign_pipe_spec` | Bind pipe element(s) made by add_pipe_run to a piping spec: the pipe gets the spec revision, the nominal size, the outside diameter, wall and schedule that the… |  |
 | `auto_route_lines` | Route several pipe lines automatically in one transaction, in an automatic order, each routed run an obstacle for the next. |  |

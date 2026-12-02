@@ -17,6 +17,8 @@ import { branchStructureError } from '../autoRoute/branchRequests';
 import { applyBranches, type BranchRequest } from '../autoRoute/branches';
 import { refuse } from '../model';
 import { legsInput, portOrPoint, viaInput } from './routeInput';
+import { FRAME_PARAM_DESCRIPTION } from './frameInputs';
+import { usesNote, worldBranches, worldLines } from './routeLinesFrame';
 import { routeParamsShape, routeSettingsShape, routeSolutionSchema } from './routeParams';
 
 /** Most lines one transaction takes (each is searched and derived in turn). */
@@ -86,6 +88,12 @@ const branchSchema = z.object({
   to: portOrPoint.optional().describe('Branch end: a free port of the branch size or an open point, as add_branch to.'),
   legs: legsInput,
   via: viaInput,
+  frame: z
+    .string()
+    .describe(
+      `${FRAME_PARAM_DESCRIPTION} Read in the frame: at.point, at.nearTo, the \`to\` point and direction, via points and leg directions (default: common.frame, else the active frame).`,
+    )
+    .optional(),
 });
 
 const branchesField = z
@@ -141,14 +149,23 @@ export const routeLinesOrder = defineCommand({
     common: common.optional(),
     promote: z.array(z.string()).optional().describe('Line ids moved to the front, the latest promoted first.'),
   }),
-  run: (doc, params): CommandResult => {
+  run: (doc, given): CommandResult => {
+    const framed = worldLines(doc, 'route_lines_order', given.lines, given.common);
+    if ('document' in framed) return framed;
+    const params = { ...given, lines: framed.lines, common: undefined };
     const requests = params.lines.map((line) => requestOf(line, params.common));
     const order = routingOrder(doc, requests, params.promote ?? []);
-    return report(doc, `route_lines_order: ${order.map((index) => (requests[index] as RouteRequest).lineId).join(', ')}`, {
-      order: order.map((index) => (requests[index] as RouteRequest).lineId),
-      rule: ORDER_RULE,
-      lines: requests.map((request) => ({ lineId: request.lineId, ...lineMetrics(doc, request) })),
-    });
+    const note = usesNote(framed.uses);
+    return report(
+      doc,
+      `route_lines_order: ${order.map((index) => (requests[index] as RouteRequest).lineId).join(', ')}${note === '' ? '' : `.${note}`}`,
+      {
+        ...(framed.uses.length === 0 ? {} : { inputFrames: framed.uses }),
+        order: order.map((index) => (requests[index] as RouteRequest).lineId),
+        rule: ORDER_RULE,
+        lines: requests.map((request) => ({ lineId: request.lineId, ...lineMetrics(doc, request) })),
+      },
+    );
   },
 });
 
@@ -199,7 +216,18 @@ export const autoRouteLines = defineCommand({
       .optional()
       .describe(`Default in-process search cap per first-move candidate (maximum ${TS_MAX_EXPANSIONS}).`),
   }),
-  run: (doc, params, ctx): CommandResult => {
+  run: (doc, given, ctx): CommandResult => {
+    const framedLines = worldLines(doc, 'auto_route_lines', given.lines, given.common);
+    if ('document' in framedLines) return framedLines;
+    const framedBranches = worldBranches(doc, 'auto_route_lines', given.branches ?? [], given.common?.frame);
+    if ('document' in framedBranches) return framedBranches;
+    const uses = [...framedLines.uses, ...framedBranches.uses];
+    const params = {
+      ...given,
+      lines: framedLines.lines,
+      common: undefined,
+      ...(given.branches === undefined ? {} : { branches: framedBranches.branches }),
+    };
     const mode = params.order ?? 'auto';
     const twice = duplicate(params.lines);
     if (twice >= 0)
@@ -323,10 +351,10 @@ export const autoRouteLines = defineCommand({
           (branches.length > 0
             ? `; branches: ${placed.outcomes.map((o) => (o.runId === undefined ? `${o.lineId} ${o.status}` : `${o.lineId} ${o.runId} on ${o.headerRunId} (${o.fitting})`)).join(', ')}`
             : '') +
-          `: ${best.outcomes.flatMap((o) => (o.solution === undefined ? [] : [`${o.runId} ${o.solution.bends} bend(s) ${o.solution.lengthMm} mm`])).join(', ')}.`,
+          `: ${best.outcomes.flatMap((o) => (o.solution === undefined ? [] : [`${o.runId} ${o.solution.bends} bend(s) ${o.solution.lengthMm} mm`])).join(', ')}.${usesNote(uses)}`,
         affected,
       ),
-      data: branches.length > 0 ? branchData : data,
+      data: { ...(branches.length > 0 ? branchData : data), ...(uses.length === 0 ? {} : { inputFrames: uses }) },
     };
   },
 });

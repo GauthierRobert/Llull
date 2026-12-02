@@ -7,7 +7,21 @@ import { ACTIVE_FRAME_COMMANDS } from '@aec/systems/coordinates/inputFrame';
 import { coordinatesErrors } from '@aec/systems/coordinates/validate';
 import { getCoordinates } from '@aec/systems/coordinates/model';
 import { apply, expectRefusal } from '../../../helpers/commandAssertions';
-import { columnBase, separatorParams, pumpParams, tankParams, bemParams, ductCall, pipeCall, routeBase, trayCall } from './frameFixtures';
+import {
+  autoCall,
+  bemParams,
+  branchCall,
+  columnBase,
+  ductCall,
+  editCall,
+  pipeCall,
+  plantBase,
+  pumpParams,
+  separatorParams,
+  tankParams,
+  tieCall,
+  trayCall,
+} from './frameFixtures';
 
 const roundTrips = (doc: CadDocument): void => {
   expect(coordinatesErrors(getCoordinates(doc))).toEqual([]);
@@ -60,7 +74,7 @@ describe('params match the slice schema (edges survive a save / load)', () => {
 
 describe('every ACTIVE_FRAME_COMMANDS entry under every frame kind: a conversion with a note, or a named refusal, never silent world', () => {
   const frames = (): Record<string, CadDocument> => {
-    const base = routeBase();
+    const base = plantBase();
     return {
       local: apply(base, 'define_coordinate_system', { name: 'F', origin: [1000, 2000, 1000], rotationDegCcw: 30 }),
       ship: apply(base, 'define_ship_frames', { name: 'F', spacingMm: 700, origin: [1000, 2000, 1000] }),
@@ -81,7 +95,15 @@ describe('every ACTIVE_FRAME_COMMANDS entry under every frame kind: a conversion
     route_pipe: pipeCall,
     route_duct: ductCall,
     route_containment: trayCall,
+    add_branch: branchCall,
+    edit_route: editCall,
+    add_tie_in_point: tieCall,
+    route_problem: autoCall,
+    auto_route_pipe: autoCall,
+    route_lines_order: (doc) => ({ lines: [autoCall(doc)] }),
+    auto_route_lines: (doc) => ({ lines: [autoCall(doc)] }),
   };
+  const LINES_COMMANDS = ['route_lines_order', 'auto_route_lines'];
   const callOf = (name: string, doc: CadDocument): Record<string, unknown> => {
     const call = calls[name];
     return typeof call === 'function' ? call(doc) : (call as Record<string, unknown>);
@@ -103,7 +125,11 @@ describe('every ACTIVE_FRAME_COMMANDS entry under every frame kind: a conversion
         // the world-bypassing form never refuses because of the frame
         const bypass = execute(doc, name, {
           ...callOf(name, doc),
-          ...(name === 'add_elevation_plane' || name === 'add_radial_grid' ? { system: 'world' } : { frame: 'world' }),
+          ...(name === 'add_elevation_plane' || name === 'add_radial_grid'
+            ? { system: 'world' }
+            : LINES_COMMANDS.includes(name)
+              ? { common: { frame: 'world' } }
+              : { frame: 'world' }),
         });
         expect(bypass.rejected, `${name} bypass: ${bypass.summary}`).toBeUndefined();
         expect(bypass.summary).not.toContain('active system');

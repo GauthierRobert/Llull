@@ -177,6 +177,7 @@ function composeOnce(original: CadDocument, input: ComposeInput, ctx: ExecutionC
       direction: port.direction,
       dn: port.dn,
       endType: 'FL',
+      frame: 'world',
     });
     if (made.rejected === true) return made;
     const id = made.affected[0] as string;
@@ -265,6 +266,7 @@ function composeOnce(original: CadDocument, input: ComposeInput, ctx: ExecutionC
       dn: planned.dn,
       ...(to === undefined ? {} : { to }),
       legs,
+      frame: 'world',
     });
     if (branched.rejected === true) return branched;
     const branchRun = branched.affected[0] as string;

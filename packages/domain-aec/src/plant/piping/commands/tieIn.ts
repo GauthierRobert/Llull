@@ -5,6 +5,7 @@ import type { TieInPoint } from '@aec/plant/types';
 import { nextId } from '@lib/id';
 import { getPiping, refuse, withPiping } from '../model';
 import { map3 } from '@lib/vec3';
+import { FRAME_PARAM_DESCRIPTION, frameBasis, frameData, frameSentence, pointIn, vectorIn } from './frameInputs';
 
 export const END_TYPES = ['BW', 'FL', 'SW', 'SC', 'PL', 'WAF', 'LUG'] as const;
 
@@ -16,14 +17,16 @@ export const END_TYPES = ['BW', 'FL', 'SW', 'SC', 'PL', 'WAF', 'LUG'] as const;
 export const addTieInPoint = defineCommand({
   name: 'add_tie_in_point',
   description:
-    'Add a piping connection point (tie-in or battery limit) that runs start or end at: world position, outward face direction (pointing from ' +
+    'Add a piping connection point (tie-in or battery limit) that runs start or end at: position (world, or in the active / given frame), outward face direction (pointing from ' +
     'the connection face toward the pipe), nominal size DN and end type. Lengths in document units (mm in plant documents). Returns the tie-in ' +
     'id (affected[0]) to pass as { portId } to route_pipe / route_problem / auto_route_pipe. Equipment nozzles (add_nozzle) are ports too: "<tag>:<mark>". ' +
     'Refusals: RTE_INVALID_PORT, RTE_DUPLICATE_TAG. Next: create_pipeline, then route_pipe (compass legs) or auto_route_pipe.',
   params: z.object({
     tag: z.string().min(1).describe('Unique tag, e.g. "TP-1".'),
-    position: vec3('World position [x, y, z] of the connection face centre.'),
-    direction: vec3('Outward face direction [dx, dy, dz] (toward the pipe); normalised. Auto-routing needs an axis direction.'),
+    position: vec3('Position [x, y, z] of the connection face centre (read in the frame; world by default).'),
+    direction: vec3(
+      'Outward face direction [dx, dy, dz] (toward the pipe); normalised. Auto-routing needs an axis direction. Read in the frame (rotated to world).',
+    ),
     dn: z.number().int().positive().describe('Nominal size DN (e.g. 100).'),
     endType: z
       .enum(END_TYPES)
@@ -32,9 +35,21 @@ export const addTieInPoint = defineCommand({
       ),
     rating: z.string().optional().describe("Pressure rating, e.g. 'CL150' or 'PN16'."),
     facing: z.enum(['RF', 'FF', 'RTJ']).optional().describe('Flange facing (flanged ends).'),
+    frame: z
+      .string()
+      .describe(`${FRAME_PARAM_DESCRIPTION} Read in the frame: position (a point) and direction (a vector). The stored tie-in is world.`)
+      .optional(),
     kind: z.enum(['tie_in', 'battery_limit']).optional().describe("Point kind (default 'tie_in')."),
   }),
-  run: (doc, { tag, position, direction, dn, endType, rating, facing, kind = 'tie_in' }): CommandResult => {
+  run: (doc, { tag, position: given, direction: givenDirection, dn, endType, rating, facing, kind = 'tie_in', frame }): CommandResult => {
+    const framing = frameBasis(doc, 'add_tie_in_point', frame);
+    if ('document' in framing) return framing;
+    const { basis } = framing;
+    const placed = pointIn(basis, given);
+    if (typeof placed === 'string')
+      return refuse(doc, 'add_tie_in_point', 'RTE_FRAME_UNSUPPORTED', placed, [], frame === undefined ? [] : ['frame']);
+    const position = placed;
+    const direction = vectorIn(basis, givenDirection);
     const piping = getPiping(doc);
     const length = Math.hypot(direction[0], direction[1], direction[2]);
     if (!(length > 1e-12)) return refuse(doc, 'add_tie_in_point', 'RTE_INVALID_PORT', 'the direction is zero', [], ['direction']);
@@ -57,10 +72,11 @@ export const addTieInPoint = defineCommand({
       },
     };
     const next = withPiping(doc, { ...piping, tieIns: { ...piping.tieIns, [id]: tieIn }, tieInOrder: [...piping.tieInOrder, id] });
-    return changed(
+    const result = changed(
       next,
-      `add_tie_in_point: ${kind} ${id} "${tag}" DN${dn} ${endType} at [${position.join(', ')}] facing [${unit.map((v) => +v.toFixed(6)).join(', ')}].`,
+      `add_tie_in_point: ${kind} ${id} "${tag}" DN${dn} ${endType} at [${position.join(', ')}] facing [${unit.map((v) => +v.toFixed(6)).join(', ')}].${frameSentence(basis)}`,
       [id],
     );
+    return basis === null ? result : { ...result, data: frameData(basis) };
   },
 });
