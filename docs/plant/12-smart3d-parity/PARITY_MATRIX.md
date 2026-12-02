@@ -8,7 +8,7 @@ Regenerate with `UPDATE_S3P_MATRIX=1 npx vitest run tests/unit/plant/parity/smar
 | Module | S3D task | In scope | Full | Partial | Absent | Out of scope | Score |
 | ------ | -------- | -------- | ---- | ------- | ------ | ------------ | ----- |
 | PIP Piping | Piping task | 23 | 18 | 3 | 2 | 0 | 85 % |
-| HSP Hangers and supports | Hangers & Supports task | 10 | 8 | 1 | 1 | 0 | 85 % |
+| HSP Hangers and supports | Hangers & Supports task | 10 | 9 | 0 | 1 | 0 | 90 % |
 | EQP Equipment | Equipment task (+ Equipment foundations in Structure) | 10 | 5 | 3 | 2 | 0 | 65 % |
 | STR Structure and access | Structure task (members, connections, slabs, walls, openings, stairs, ladders, handrails, fireproofing, analysis) | 17 | 9 | 4 | 4 | 0 | 65 % |
 | HVA HVAC | HVAC task | 7 | 6 | 1 | 0 | 0 | 93 % |
@@ -53,7 +53,7 @@ Regenerate with `UPDATE_S3P_MATRIX=1 npx vitest run tests/unit/plant/parity/smar
 | S3P-HSP-02 | Support assemblies from catalogued components | Assembly = beam clamps, rods, pipe clamps; Data-Driven Assemblies with U/L/T/I/Box frames, attachments by part number or rule | A-H6, A-H7, A-H8, A-H9 (A) | full | `import_support_catalog`, `define_support_assembly`, `place_supports`, `systems/supports/supports.test.ts`, `plant/parity/scS3p03Supports.test.ts` | — | — | MUST |
 | S3P-HSP-03 | Assembly selection rule (pipe OD, distance to steel) with automatic swap | Assembly Selection Rule filters types by OD and distance; rule-placed supports swap when inputs change | A-H1, A-H2, A-H5 (A) | full | `define_support_assembly`, `place_supports`, `systems/supports/supports.test.ts` | — | — | MUST |
 | S3P-HSP-04 | Designed supports built from parts and steel inside the support | Design checkbox: container support built with Place Part, Place Linear Member, Trim Member | A-H3, A-H11 (B) | absent | — | no container support with its own steel | FR-S3P-10, FR-SVC-08, FR-SVC-09 | SHOULD |
-| S3P-HSP-05 | Multi-route and combined pipe + tray supports | Supports spanning several pipes or pipe + cable tray | A-H4 (B) | partial | `place_trapeze`, `check_supports`, `support_bom`, `export_support_drawing`, `systems/supports/strut.test.ts`, `systems/supports/trapezeReaders.test.ts` | several pipes on one strut (rods or posts, steel or reference, statics and rod selection); ducts and cable trays enter only as recorded point loads, no tiers and no modelled duct / tray carrier | FR-S3P-11, FR-SVC-09, FR-SVC-10 | SHOULD |
+| S3P-HSP-05 | Multi-route and combined pipe + tray supports | Supports spanning several pipes or pipe + cable tray | A-H4 (B) | full | `place_trapeze`, `check_supports`, `support_bom`, `export_support_drawing`, `systems/supports/strut.test.ts`, `systems/supports/carriers.test.ts`, `systems/supports/trapezeReaders.test.ts`, `systems/supports/svcPlans.test.ts` | — | — | SHOULD |
 | S3P-HSP-06 | Automatic placement by span | Not found in Smart 3D (C) | A-H5 (C) | full | `add_pipe_support`, `check_pipe_supports`, `plant/piping/runSupports.test.ts` | — | — | COULD |
 | S3P-HSP-07 | Support loads and component capacity | Stress link is PCF to CAESAR II one way; no load-driven sizing found | A-H14 (C) | full | `support_loads`, `check_supports`, `check_pipe_supports`, `systems/supports/queries.test.ts`, `plant/parity/scS3p03Supports.test.ts` | — | — | MUST |
 | S3P-HSP-08 | Spring hangers | Spring cans in support assemblies | A-H7 (B) | full | `import_spring_table`, `select_spring_hangers`, `plant/stress/m5bSprings.test.ts` | — | — | MUST |

@@ -13,6 +13,7 @@ import { getStress } from '../../plant/stress/model/store';
 import { getSupports } from './model';
 import { collectSteelBars } from '../../industrial/steelDesign/steelMemberBars';
 import { resolveSupport, type ResolvedSupport } from './resolve';
+import { kindOf } from './carriers';
 import { resolveTrapeze } from './resolveTrapeze';
 import { runStations, type PipeAt } from './pipeData';
 import { getPiping } from '../../plant/piping/model';
@@ -52,37 +53,47 @@ export const serviceKey = (trapezeId: string, index: number): string => `${trape
 export function tributarySpans(doc: CadDocument): Map<string, number> {
   const supports = getSupports(doc);
   const bars = collectSteelBars(doc);
-  const byRun = new Map<string, Array<{ key: string; alongMm: number }>>();
-  const add = (runId: string, key: string, alongMm: number): void => {
-    byRun.set(runId, [...(byRun.get(runId) ?? []), { key, alongMm }]);
+  interface Station {
+    readonly key: string;
+    readonly alongMm: number;
+  }
+  interface RunStations {
+    readonly lengthMm: number;
+    readonly held: readonly [boolean, boolean];
+    readonly stations: Station[];
+  }
+  const byRun = new Map<string, RunStations>();
+  const add = (runKey: string, lengthMm: number, held: readonly [boolean, boolean], station: Station): void => {
+    const known = byRun.get(runKey);
+    if (known === undefined) byRun.set(runKey, { lengthMm, held, stations: [station] });
+    else known.stations.push(station);
   };
-  for (const support of ownValues(supports.supports, supports.supportOrder))
-    if (resolveSupport(doc, support, bars).ok) add(support.runId, support.id, support.alongMm);
+  for (const support of ownValues(supports.supports, supports.supportOrder)) {
+    const run = own(getPiping(doc).runs, support.runId);
+    if (run !== undefined && resolveSupport(doc, support, bars).ok)
+      add(`pipe:${support.runId}`, runStations(run).lengthMm, [run.start.ref !== undefined, run.end.ref !== undefined], {
+        key: support.id,
+        alongMm: support.alongMm,
+      });
+  }
   for (const trapeze of ownValues(supports.trapezes, supports.trapezeOrder)) {
     const resolved = resolveTrapeze(doc, trapeze, bars);
-    if (resolved.ok) for (const item of resolved.services) add(item.service.runId, serviceKey(trapeze.id, item.index), item.alongMm);
+    if (resolved.ok)
+      for (const item of resolved.services)
+        add(`${kindOf(item.service)}:${item.service.runId}`, item.carrier.lengthMm, item.carrier.endsHeld, {
+          key: serviceKey(trapeze.id, item.index),
+          alongMm: item.alongMm,
+        });
   }
   const spans = new Map<string, number>();
-  for (const [runId, list] of byRun) {
-    const run = own(getPiping(doc).runs, runId);
-    if (run === undefined) continue;
-    const length = runStations(run).lengthMm;
-    const sorted = [...list].sort((a, b) => a.alongMm - b.alongMm);
+  for (const { lengthMm: length, held, stations } of byRun.values()) {
+    const sorted = [...stations].sort((a, b) => a.alongMm - b.alongMm);
     sorted.forEach((support, k) => {
       const previous = sorted[k - 1];
       const next = sorted[k + 1];
-      const before =
-        previous !== undefined
-          ? (support.alongMm - previous.alongMm) / 2
-          : run.start.ref !== undefined
-            ? support.alongMm / 2
-            : support.alongMm;
+      const before = previous !== undefined ? (support.alongMm - previous.alongMm) / 2 : held[0] ? support.alongMm / 2 : support.alongMm;
       const after =
-        next !== undefined
-          ? (next.alongMm - support.alongMm) / 2
-          : run.end.ref !== undefined
-            ? (length - support.alongMm) / 2
-            : length - support.alongMm;
+        next !== undefined ? (next.alongMm - support.alongMm) / 2 : held[1] ? (length - support.alongMm) / 2 : length - support.alongMm;
       spans.set(support.key, (before + after) / 1000);
     });
   }

@@ -8,7 +8,11 @@
 
 import { maxOf } from '@lib/arrayExtrema';
 import type { CadDocument } from '@core/model/types';
-import { GRAVITY, pipeWeightLoad, recordedLoad, serviceKey, type LoadOptions } from './loads';
+import { GRAVITY, STEEL_DENSITY, pipeWeightLoad, recordedLoad, serviceKey, type LoadOptions } from './loads';
+import { kindOf, type Carrier } from './carriers';
+import { sectionArea, sectionPerimeter } from '../hvac/flow/section';
+import { outerSize } from '../hvac/flow/covering';
+import type { DuctSection } from '../hvac/model';
 import { catalogRows, type ResolvedTrapeze } from './resolveTrapeze';
 import { checkStrut, pickConnector, simpleBeam, type BeamLoad, type BeamResult, type ConnectorPick, type StrutCheck } from './strut';
 
@@ -17,6 +21,9 @@ export const DEFAULT_DEFLECTION_LIMIT = 240;
 
 export interface ServiceLoad {
   readonly index: number;
+  readonly kind: 'pipe' | 'duct' | 'tray';
+  /** "DN100", "duct 600x300", "tray 300". */
+  readonly label: string;
   readonly runId: string;
   readonly alongMm: number;
   readonly xMm: number;
@@ -47,6 +54,34 @@ export interface TrapezeAnalysis {
   readonly rods: readonly RodCheck[];
 }
 
+/** Load of a duct or tray over `spanM` (null with a note when a mass is unknown): sheet + insulation of a duct, own mass + cables of a tray. Flanges, hangers and contents are not counted. */
+function carrierLoad(carrier: Carrier, spanM: number, insulationDensityKgM3: number | undefined): { loadN: number | null; note?: string } {
+  const unknown = (note: string): { loadN: null; note: string } => ({ loadN: null, note });
+  if (carrier.duct !== undefined) {
+    const { section, gaugeMm, insulationMm } = carrier.duct;
+    if (gaugeMm === undefined) return unknown('the spec has no gauge row for this duct size');
+    let kgPerM = (sectionPerimeter(section) / 1000) * (gaugeMm / 1000) * STEEL_DENSITY;
+    if (insulationMm > 0) {
+      if (insulationDensityKgM3 === undefined) return unknown('insulated duct: give insulationDensityKgM3');
+      const [width, height] = outerSize(section, insulationMm);
+      const grown: DuctSection =
+        section.shape === 'round'
+          ? { shape: 'round', diameterMm: width }
+          : section.shape === 'rect'
+            ? { shape: 'rect', widthMm: width, depthMm: height }
+            : { shape: 'flat_oval', majorMm: width, minorMm: height };
+      kgPerM += ((sectionArea(grown) - sectionArea(section)) / 1e6) * insulationDensityKgM3;
+    }
+    return { loadN: kgPerM * spanM * GRAVITY };
+  }
+  const tray = carrier.tray;
+  if (tray === undefined) return unknown('no mass data');
+  if (tray.selfKgPerM === undefined)
+    return unknown('tray mass unknown (the electrical model has none): give kgPerM on the service or its loadN');
+  if (tray.unweighedCable !== undefined) return unknown(`cable ${tray.unweighedCable} on the tray has no kgPerM`);
+  return { loadN: (tray.selfKgPerM + tray.cableKgPerM) * spanM * GRAVITY };
+}
+
 function serviceLoads(
   doc: CadDocument,
   resolved: ResolvedTrapeze,
@@ -57,14 +92,25 @@ function serviceLoads(
   return resolved.services.map((item) => {
     const tributary = spans.get(serviceKey(trapeze.id, item.index));
     const spanM = tributary === undefined ? 0 : tributary;
-    const base = { index: item.index, runId: item.service.runId, alongMm: item.alongMm, xMm: item.xMm, spanM };
+    const base = {
+      index: item.index,
+      kind: kindOf(item.service),
+      label: item.carrier.label,
+      runId: item.service.runId,
+      alongMm: item.alongMm,
+      xMm: item.xMm,
+      spanM,
+    };
     if (item.service.loadN !== undefined) return { ...base, loadN: item.service.loadN, recorded: true };
     const mapped =
       options.stressSupportIds?.[serviceKey(trapeze.id, item.index)] ?? options.stressSupportIds?.[serviceKey(trapeze.mark, item.index)];
+    const { carrier } = item;
     const load =
-      options.source === 'weight'
-        ? pipeWeightLoad(item.pipe, spanM, options.contents, options.insulationDensityKgM3)
-        : recordedLoad(doc, item.pipe, spanM, options.modelId as string, mapped, options.caseName);
+      carrier.pipe === undefined
+        ? carrierLoad(carrier, spanM, options.insulationDensityKgM3)
+        : options.source === 'weight'
+          ? pipeWeightLoad(carrier.pipe, spanM, options.contents, options.insulationDensityKgM3)
+          : recordedLoad(doc, carrier.pipe, spanM, options.modelId as string, mapped, options.caseName);
     return { ...base, loadN: load.loadN, recorded: false, ...(load.note === undefined ? {} : { note: load.note }) };
   });
 }

@@ -456,7 +456,7 @@ Decisions and deviations:
   `record_pipe_stress_results` through an explicit support map (stress models support their own `pipeSupport` elements). `check_supports` loads at the
   hydrotest weight (water) unless `contents` is given. Follow-ups built (SVC-M3 part): supports by reference (`reference` = elevation, coordinates plane, building level or slab
   instead of a member; `HSP_REFERENCE_UNKNOWN` / `HSP_REFERENCE_SIDE`) and `place_trapeze` (several pipes on one strut, rods or posts, simply supported beam
-  statics; systems 03 §7). Not built: seismic bracing (SVC-M3). Plan SC-S3P-03 corrected to realise its description: CL 4200 on a 12 m +Y leg, three IPE300 beams with underside EL 5000 (axis 5150), so the
+  statics; pipes, HVAC ducts and electrical trays on one strut, systems 03 §7). Not built: seismic bracing (SVC-M3). Plan SC-S3P-03 corrected to realise its description: CL 4200 on a 12 m +Y leg, three IPE300 beams with underside EL 5000 (axis 5150), so the
   4 m spacing gives three hangers (the +X leg points have no steel and are reported as skipped); `ruleSet` dropped (the plan names its template).
 - **Spaces and coordinates (M6)**: spaces are boxes or extruded polygons with kinds, a hierarchy and an optional hazard (zone, gas group, T-class); attached
   spaces store host + offset only and are recomputed from the host (they follow moves); membership by centroid / overlap / inside over building-element

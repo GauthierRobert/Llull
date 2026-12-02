@@ -1186,7 +1186,7 @@
 | `export_support_drawing` | Support drawings: one A3 sheet per support (supportId = id or mark, or every support of a line, or all) with a side view and an end view of pipe, pipe part, ro… | read-only |
 | `import_support_catalog` | Store a pipe-support component catalogue: catalog = { id, title?, components: [{ type (pipe_clamp, u_bolt, shoe, guide, wear_pad, trunnion, dummy_leg, rod, tur… |  |
 | `place_supports` | Place support assemblies on a pipeline (line number, line id or run id): every `spacing` mm along each run (horizontal legs, one OD clear of elbows) or at [{ r… |  |
-| `place_trapeze` | Place a trapeze: ONE support carrying SEVERAL pipe runs on a catalogue strut (import_support_catalog row of type `strut` with sectionModulusMm3, inertiaMm4, el… |  |
+| `place_trapeze` | Place a trapeze: ONE support carrying SEVERAL services (pipes, HVAC ducts, electrical trays) on a catalogue strut (import_support_catalog row of type `strut` w… |  |
 | `support_bom` | Bill of materials of the placed supports of a line (or all): data.rows[] = { id, mark, assemblyId, components (count), items: [{ role, type, diameter?, catalog… | read-only |
 | `support_loads` | Loads on the placed supports of a line (or all): source "weight" = (pipe steel + contents + insulation) per m x tributary length (half the distance to each nei… | read-only |
 

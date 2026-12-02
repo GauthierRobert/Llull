@@ -8,7 +8,6 @@ import { maxOf, minOf } from '@lib/arrayExtrema';
 import { appendAll } from '@lib/appendAll';
 import { SCALES, SHEET, VIEW_HEIGHT, n, rect, type Primitive } from './sheet';
 import type { ResolvedTrapeze } from './resolveTrapeze';
-import { radiusOf } from './resolveTrapeze';
 import { rodStack } from './trapezeBodies';
 import type { TrapezeAnalysis } from './trapezeAnalysis';
 
@@ -23,7 +22,7 @@ export function trapezeSheet(resolved: ResolvedTrapeze, analysis: TrapezeAnalysi
     resolved.topMm,
     resolved.bottomMm,
     ...stacks.flatMap((stack) => [...stack.connector, ...stack.structure]),
-    ...resolved.services.map((item) => item.pipe.point[2] + radiusOf(item.pipe)),
+    ...resolved.services.map((item) => item.carrier.point[2] + item.carrier.halfDepthMm),
   ];
   const [low, high] = [minOf(levels), maxOf(levels)];
   const scale =
@@ -47,12 +46,23 @@ export function trapezeSheet(resolved: ResolvedTrapeze, analysis: TrapezeAnalysi
     });
   }
   for (const item of resolved.services) {
-    out.push({ kind: 'circle', c: [x(item.xMm), y(item.pipe.point[2])], r: radiusOf(item.pipe) / scale });
+    const { carrier } = item;
+    if (carrier.kind === 'pipe') out.push({ kind: 'circle', c: [x(item.xMm), y(carrier.point[2])], r: carrier.halfWidthMm / scale });
+    else
+      appendAll(
+        out,
+        rect(
+          x(item.xMm - carrier.halfWidthMm),
+          y(carrier.point[2] - carrier.halfDepthMm),
+          x(item.xMm + carrier.halfWidthMm),
+          y(carrier.point[2] + carrier.halfDepthMm),
+        ),
+      );
     out.push({
       kind: 'text',
-      at: [x(item.xMm) - 8, y(item.pipe.point[2]) - 1],
+      at: [x(item.xMm) - 8, y(item.carrier.point[2]) - 1],
       size: 3,
-      text: `${item.index + 1}: x ${n(item.xMm)}  DN${item.pipe.dn}`,
+      text: `${item.index + 1}: x ${n(item.xMm)}  ${item.carrier.label}`,
     });
   }
   out.push({

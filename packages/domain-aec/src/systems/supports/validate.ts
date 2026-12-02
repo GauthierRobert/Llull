@@ -17,7 +17,15 @@ const trapezeSchema = z.object({
   spanMm: z.number().positive().finite(),
   mounting: z.enum(MOUNTINGS),
   services: z
-    .array(z.object({ runId: z.string(), alongMm: z.number().nonnegative().finite(), loadN: z.number().nonnegative().finite().optional() }))
+    .array(
+      z.object({
+        kind: z.enum(['pipe', 'duct', 'tray']).optional(),
+        runId: z.string(),
+        alongMm: z.number().nonnegative().finite(),
+        loadN: z.number().nonnegative().finite().optional(),
+        kgPerM: z.number().nonnegative().finite().optional(),
+      }),
+    )
     .min(1),
   pointLoads: z.array(
     z.object({ positionMm: z.number().finite(), loadN: z.number().nonnegative().finite(), label: z.string().optional() }),

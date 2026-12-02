@@ -12,8 +12,7 @@ import type { CadDocument } from '@core/model/types';
 import type { Vec3 } from '@core/model/vectors';
 import type { SteelBar } from '../../industrial/steelDesign/steelMemberBars';
 import { getSupports, type PlacedTrapeze, type SupportComponent, type TrapezeService } from './model';
-import { getPiping } from '../../plant/piping/model';
-import { pipeAt, type PipeAt } from './pipeData';
+import { carrierAt, type Carrier } from './carriers';
 import { memberBearing, planeBearing, type SupportBearing, type UnresolvedSupport } from './resolve';
 import type { CatalogRow } from './strut';
 
@@ -25,8 +24,9 @@ const PARALLEL = 1e-6;
 export interface ResolvedService {
   readonly index: number;
   readonly service: TrapezeService;
-  readonly pipe: PipeAt;
-  /** Distance along the run where the strut crosses the pipe, mm. */
+  /** The pipe, duct or tray this service is, read where the strut crosses it. */
+  readonly carrier: Carrier;
+  /** Distance along the run where the strut crosses it, mm. */
   readonly alongMm: number;
   /** Position along the strut from the left rod, mm. */
   readonly xMm: number;
@@ -52,7 +52,7 @@ export interface ResolvedTrapeze {
   readonly bottomMm: number;
   readonly services: readonly ResolvedService[];
   readonly rods: readonly [ResolvedRod, ResolvedRod];
-  /** Largest pipe DN on the strut (the size limit of the rod rows). */
+  /** Largest pipe DN on the strut (0 without pipes) (the size limit of the rod rows). */
   readonly maxDn: number;
 }
 
@@ -80,50 +80,50 @@ const fail = (trapeze: PlacedTrapeze, code: UnresolvedTrapeze['code'], reason: s
   reason,
 });
 
-/** Pipes of every service, the strut axis across the first one, and where each pipe is crossed (offset along the strut from the first service, mm). */
+/** The carriers of every service, the strut axis across the first one, and where each is crossed (offset along the strut from the first service, mm). */
 function crossServices(
   doc: CadDocument,
   trapeze: PlacedTrapeze,
-): { stations: Array<{ pipe: PipeAt; alongMm: number; s: number }>; axis: readonly [number, number]; origin: Vec3 } | UnresolvedTrapeze {
-  const crossed: Array<{ pipe: PipeAt; alongMm: number }> = [];
-  let first: PipeAt | undefined;
+):
+  | { stations: Array<{ carrier: Carrier; alongMm: number; s: number }>; axis: readonly [number, number]; origin: Vec3 }
+  | UnresolvedTrapeze {
+  const crossed: Array<{ carrier: Carrier; alongMm: number }> = [];
+  let first: Carrier | undefined;
   let axis: readonly [number, number] = [0, 1];
   for (const [index, service] of trapeze.services.entries()) {
-    const run = own(getPiping(doc).runs, service.runId);
-    if (run === undefined) return fail(trapeze, 'HSP_LINE_UNKNOWN', `service ${index + 1}: run ${service.runId} no longer exists`);
-    let pipe = pipeAt(doc, run, service.alongMm);
-    if (typeof pipe === 'string') return fail(trapeze, 'HSP_LINE_UNKNOWN', `service ${index + 1}: ${pipe}`);
+    let carrier = carrierAt(doc, service, service.alongMm);
+    if ('code' in carrier) return fail(trapeze, carrier.code, `service ${index + 1}: ${carrier.reason}`);
     let alongMm = service.alongMm;
     if (first === undefined) {
-      if (!pipe.horizontal) return fail(trapeze, 'HSP_TRAPEZE_GEOMETRY', `service 1 (run ${service.runId}) is not on a horizontal leg`);
-      first = pipe;
-      axis = [-pipe.direction[1], pipe.direction[0]];
+      if (!carrier.horizontal) return fail(trapeze, 'HSP_TRAPEZE_GEOMETRY', `service 1 (run ${service.runId}) is not on a horizontal leg`);
+      first = carrier;
+      axis = [-carrier.direction[1], carrier.direction[0]];
     } else {
-      const along = pipe.direction[0] * first.direction[0] + pipe.direction[1] * first.direction[1];
-      const cross = pipe.direction[0] * first.direction[1] - pipe.direction[1] * first.direction[0];
-      if (!pipe.horizontal || Math.abs(cross) > PARALLEL)
+      const along = carrier.direction[0] * first.direction[0] + carrier.direction[1] * first.direction[1];
+      const cross = carrier.direction[0] * first.direction[1] - carrier.direction[1] * first.direction[0];
+      if (!carrier.horizontal || Math.abs(cross) > PARALLEL)
         return fail(
           trapeze,
           'HSP_TRAPEZE_GEOMETRY',
           `service ${index + 1} (run ${service.runId}) is not horizontal and parallel to service 1`,
         );
-      const lateral = (pipe.point[0] - first.point[0]) * first.direction[0] + (pipe.point[1] - first.point[1]) * first.direction[1];
+      const lateral = (carrier.point[0] - first.point[0]) * first.direction[0] + (carrier.point[1] - first.point[1]) * first.direction[1];
       alongMm = service.alongMm - lateral / along;
-      const meeting = pipeAt(doc, run, alongMm);
-      if (typeof meeting === 'string' || !meeting.horizontal || meeting.leg !== pipe.leg)
+      const meeting = carrierAt(doc, service, alongMm);
+      if ('code' in meeting || !meeting.horizontal || meeting.leg !== carrier.leg)
         return fail(
           trapeze,
           'HSP_TRAPEZE_GEOMETRY',
           `the strut does not cross service ${index + 1} (run ${service.runId}) on the leg of its alongMm`,
         );
-      pipe = meeting;
+      carrier = meeting;
     }
-    crossed.push({ pipe, alongMm });
+    crossed.push({ carrier, alongMm });
   }
-  const base = (first as PipeAt).point;
+  const base = (first as Carrier).point;
   const stations = crossed.map((item) => ({
     ...item,
-    s: (item.pipe.point[0] - base[0]) * axis[0] + (item.pipe.point[1] - base[1]) * axis[1],
+    s: (item.carrier.point[0] - base[0]) * axis[0] + (item.carrier.point[1] - base[1]) * axis[1],
   }));
   return { stations, axis, origin: base };
 }
@@ -171,7 +171,7 @@ export function resolveTrapeze(doc: CadDocument, trapeze: PlacedTrapeze, bars: r
   const services: ResolvedService[] = stations.map((station, index) => ({
     index,
     service: trapeze.services[index] as TrapezeService,
-    pipe: station.pipe,
+    carrier: station.carrier,
     alongMm: station.alongMm,
     xMm: station.s - leftS,
   }));
@@ -186,11 +186,11 @@ export function resolveTrapeze(doc: CadDocument, trapeze: PlacedTrapeze, bars: r
   if (load !== undefined)
     return fail(trapeze, 'HSP_TRAPEZE_SPAN', `point load at ${load.positionMm} mm is outside the ${trapeze.spanMm} mm span`);
   const touching = services.find((a) =>
-    services.some((b) => b.index > a.index && Math.abs(b.xMm - a.xMm) < radiusOf(a.pipe) + radiusOf(b.pipe)),
+    services.some((b) => b.index > a.index && Math.abs(b.xMm - a.xMm) < a.carrier.halfWidthMm + b.carrier.halfWidthMm),
   );
   if (touching !== undefined)
-    return fail(trapeze, 'HSP_TRAPEZE_GEOMETRY', `service ${touching.index + 1} overlaps another pipe on the strut`);
-  const topMm = minOf(services.map((item) => item.pipe.point[2] - radiusOf(item.pipe)));
+    return fail(trapeze, 'HSP_TRAPEZE_GEOMETRY', `service ${touching.index + 1} overlaps another service on the strut`);
+  const topMm = minOf(services.map((item) => item.carrier.point[2] - item.carrier.halfDepthMm));
   const bottomMm = topMm - (strut.row.heightMm ?? DEFAULT_STRUT_MM);
   const structureMm = partHeight(structure);
   const xyAt = (x: number): [number, number] => [origin[0] + axis[0] * (leftS + x), origin[1] + axis[1] * (leftS + x)];
@@ -208,12 +208,10 @@ export function resolveTrapeze(doc: CadDocument, trapeze: PlacedTrapeze, bars: r
     bottomMm,
     services,
     rods: [left, right],
-    maxDn: maxOf(services.map((item) => item.pipe.dn)),
+    maxDn: maxOf(services.map((item) => item.carrier.dn)),
   };
 }
 
 /** Build height of a catalogue part along the load path, mm (0 for no part or a row without `heightMm`). */
 export const partHeight = (entry: CatalogRow | undefined): number =>
   entry === undefined || entry.row.heightMm === undefined ? 0 : entry.row.heightMm;
-
-export const radiusOf = (pipe: PipeAt): number => pipe.odMm / 2 + pipe.insulationMm;
