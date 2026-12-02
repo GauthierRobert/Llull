@@ -10,7 +10,18 @@ import type { ResolvedFrame } from '../../coordinates/frames';
 import { frameNote, inputFrame } from '../../coordinates/inputFrame';
 import { refuseSpaces } from '../codes';
 import { spaceSummary, volumeOf, type Volume } from '../volume';
-import { GAS_GROUPS, SPACE_KINDS, T_CLASSES, findSpace, getSpaces, withSpaces, type Hazard, type Space, type SpaceShape } from '../model';
+import {
+  GAS_GROUPS,
+  MAX_PATH_POINTS,
+  SPACE_KINDS,
+  T_CLASSES,
+  findSpace,
+  getSpaces,
+  withSpaces,
+  type Hazard,
+  type Space,
+  type SpaceShape,
+} from '../model';
 
 const MIN_AREA_MM2 = 1e-6;
 
@@ -85,7 +96,7 @@ export const defineSpace = defineCommand({
       .optional(),
     prism: z
       .object({
-        polygon: z.array(vec2('Vertex [x, y], mm.')).min(3).max(10000).describe('Plan polygon, 3+ vertices, not self-crossing.'),
+        polygon: z.array(vec2('Vertex [x, y], mm.')).min(3).max(MAX_PATH_POINTS).describe('Plan polygon, 3+ vertices, not self-crossing.'),
         zMin: z.number().describe('Bottom of the prism, mm.'),
         zMax: z.number().describe('Top of the prism, mm (> zMin).'),
       })

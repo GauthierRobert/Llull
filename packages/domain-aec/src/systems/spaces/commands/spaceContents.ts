@@ -8,7 +8,7 @@ import { objectIsMember, spaceObjects } from '../objects';
 import { spaceSummary, volumeOf } from '../volume';
 
 /**
- * @invariant pure query; objects are building elements and clash-source runs (pipe runs, containment, ducts: one object per run), each tested box by box (the AABB of every solid box); centroid = volume-weighted centre of the boxes in the space, overlap = one box intersects with positive volume, inside = every box fully in the space; a prism is tested by point-in-polygon in plan and its overlap is conservative (AABB of the prism)
+ * @invariant pure query; objects are building elements and clash-source runs (pipe runs, containment, ducts: one object per run), each tested box by box (the AABB of every solid box); centroid = volume-weighted centre of the boxes in the space, overlap = one box intersects with positive volume, inside = every box fully in the space; a prism, rotated box or path corridor is tested exactly in plan against its convex pieces (not by bounding box)
  * @failure non-mm document -> SPC_UNITS_UNSUPPORTED; unknown space -> SPC_SPACE_UNKNOWN; attached to a deleted object -> SPC_HOST_MISSING
  */
 export const spaceContents = defineCommand({
@@ -16,7 +16,7 @@ export const spaceContents = defineCommand({
   description:
     'List the objects in a space (id or name) by rule: centroid (the centre of the object extent is inside), overlap (the extents intersect with positive volume), inside (fully inside). ' +
     'Objects are building elements (equipment, members, pipes, trays, walls ...) and routed runs (pipe, containment, duct runs); kinds optionally keeps only those categories (e.g. ["equipment"], "run" for routed runs). ' +
-    'Extents are axis-aligned boxes. data.objects = [{ id, tag, kind }] sorted by tag, data.space = { id, name, kind, centre, min, max }.',
+    'Object extents are axis-aligned boxes; the space footprint (prism, corridor) is tested exactly. data.objects = [{ id, tag, kind }] sorted by tag, data.space = { id, name, kind, centre, min, max }.',
   annotations: { readOnly: true },
   params: z.object({
     spaceId: z.string().min(1).describe('Id or name of the space.'),

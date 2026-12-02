@@ -9,6 +9,7 @@ import { maxOf, minOf } from '@lib/arrayExtrema';
 import { pointInPolygon } from '@lib/polygon';
 import { placementOf } from '../coordinates/placement';
 import type { Space } from './model';
+import { corridorPieces, coveredBy, penetrationDepth, pieceContains, polygonPieces, rectangleOf, type Piece } from './pieces';
 
 export const EPSILON_MM = 1e-6;
 
@@ -21,6 +22,8 @@ export interface Extent {
 /** The world volume of a space: its extent and, for a prism, the plan polygon. */
 export interface Volume extends Extent {
   readonly polygon?: readonly Vec2[];
+  /** Convex plan pieces whose union is the footprint (a path corridor, the triangles of a prism, a rotated box); absent for an axis-aligned box. */
+  readonly pieces?: readonly Piece[];
 }
 
 export const centreOf = (extent: Extent): Vec3 => [
@@ -34,10 +37,21 @@ function shapeVolume(space: Space): Volume | null {
   const shape = space.shape;
   if (shape === undefined) return null;
   if ('box' in shape) return shape.box;
+  if ('path' in shape) {
+    const { polyline, width, zMin, zMax } = shape.path;
+    const pieces = corridorPieces(polyline, width);
+    const points = pieces.flat();
+    return {
+      min: [minOf(points.map((p) => p[0])), minOf(points.map((p) => p[1])), zMin],
+      max: [maxOf(points.map((p) => p[0])), maxOf(points.map((p) => p[1])), zMax],
+      pieces,
+    };
+  }
   const { polygon, zMin, zMax } = shape.prism;
   const xs = polygon.map((p) => p[0]);
   const ys = polygon.map((p) => p[1]);
-  return { min: [minOf(xs), minOf(ys), zMin], max: [maxOf(xs), maxOf(ys), zMax], polygon };
+  const pieces = polygonPieces(polygon);
+  return { min: [minOf(xs), minOf(ys), zMin], max: [maxOf(xs), maxOf(ys), zMax], polygon, ...(pieces.length === 0 ? {} : { pieces }) };
 }
 
 /** Volume of an attached space from the current placement of its host (a box on the axes, a prism when the host is turned off-axis); null when the host is gone. */
@@ -61,7 +75,7 @@ function attachedVolume(doc: CadDocument, space: Space): Volume | null {
   const ys = corners.map((p) => p[1]);
   const extent: Extent = { min: [minOf(xs), minOf(ys), zMin], max: [maxOf(xs), maxOf(ys), zMin + dz] };
   const onAxes = Math.abs(sin * cos) < 1e-12;
-  return onAxes ? extent : { ...extent, polygon: corners };
+  return onAxes ? extent : { ...extent, polygon: corners, pieces: [corners] };
 }
 
 /** The current world volume of `space`; null when it is attached to an object that no longer exists. */
@@ -73,6 +87,7 @@ const insideZ = (volume: Volume, z: number): boolean => z >= volume.min[2] - EPS
 /** True when the point lies in the volume (boundary included for boxes). */
 export function containsPoint(volume: Volume, point: Vec3): boolean {
   if (!insideZ(volume, point[2])) return false;
+  if (volume.pieces !== undefined) return volume.pieces.some((piece) => pieceContains(piece, [point[0], point[1]]));
   if (volume.polygon !== undefined) return pointInPolygon([point[0], point[1]], volume.polygon);
   return (
     point[0] >= volume.min[0] - EPSILON_MM &&
@@ -82,23 +97,26 @@ export function containsPoint(volume: Volume, point: Vec3): boolean {
   );
 }
 
-/** Positive-volume overlap of the extents (prisms: conservative, by their AABB). */
-export const overlaps = (volume: Volume, extent: Extent, minDepthMm: number = EPSILON_MM): boolean =>
-  [0, 1, 2].every(
-    (axis) =>
-      Math.min(volume.max[axis] as number, extent.max[axis] as number) - Math.max(volume.min[axis] as number, extent.min[axis] as number) >
-      minDepthMm,
-  );
+/** Positive-volume overlap of the extents; a footprint made of convex pieces is tested exactly (penetration depth of a piece into the extent rectangle > minDepth). */
+export function overlaps(volume: Volume, extent: Extent, minDepthMm: number = EPSILON_MM): boolean {
+  const depth = (axis: number): number =>
+    Math.min(volume.max[axis] as number, extent.max[axis] as number) - Math.max(volume.min[axis] as number, extent.min[axis] as number);
+  if (depth(2) <= minDepthMm) return false;
+  if (volume.pieces === undefined) return depth(0) > minDepthMm && depth(1) > minDepthMm;
+  const rectangle = rectangleOf(extent.min, extent.max);
+  return volume.pieces.some((piece) => penetrationDepth(piece, rectangle) > minDepthMm);
+}
 
-/** The extent lies fully in the volume (prisms: footprint corners in the polygon and z range). */
+/** The extent lies fully in the volume (a footprint of convex pieces: the extent rectangle minus the union of the pieces has no area; else footprint corners in the polygon). */
 export function containsExtent(volume: Volume, extent: Extent): boolean {
-  if (volume.polygon === undefined)
+  if (volume.polygon === undefined && volume.pieces === undefined)
     return [0, 1, 2].every(
       (axis) =>
         (extent.min[axis] as number) >= (volume.min[axis] as number) - EPSILON_MM &&
         (extent.max[axis] as number) <= (volume.max[axis] as number) + EPSILON_MM,
     );
   if (extent.min[2] < volume.min[2] - EPSILON_MM || extent.max[2] > volume.max[2] + EPSILON_MM) return false;
+  if (volume.pieces !== undefined) return coveredBy(rectangleOf(extent.min, extent.max), volume.pieces);
   const [x0, y0, x1, y1] = [extent.min[0], extent.min[1], extent.max[0], extent.max[1]];
   return [
     [x0, y0],

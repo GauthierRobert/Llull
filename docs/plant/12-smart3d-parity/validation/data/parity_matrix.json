@@ -2009,17 +2009,20 @@
         "B-SM2"
       ],
       "grade": "A",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
-          "define_space"
+          "define_space",
+          "define_space_along_path",
+          "define_space_from_selection"
         ],
         "tests": [
+          "tests/unit/plant/parity/scS3p06Spaces.test.ts",
           "tests/unit/systems/spaces/defineSpace.test.ts",
-          "tests/unit/plant/parity/scS3p06Spaces.test.ts"
+          "tests/unit/systems/spaces/pathSelection.test.ts"
         ]
       },
-      "gap": "spaces as boxes (two points) or extruded polygons (four or more points), in a hierarchy; no space from a selection's bounds or along a path",
+      "gap": null,
       "priority": "MUST",
       "closes": {
         "fr": [
