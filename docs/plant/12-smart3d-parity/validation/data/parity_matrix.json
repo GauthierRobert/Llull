@@ -929,7 +929,7 @@
         "A-E7"
       ],
       "grade": "B",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
           "add_air_cooler",
@@ -940,10 +940,11 @@
         ],
         "tests": [
           "tests/unit/plant/equipment/templatesS3p.test.ts",
+          "tests/unit/plant/equipment/reviewM8.test.ts",
           "tests/unit/plant/parity/scS3p04Equipment.test.ts"
         ]
       },
-      "gap": "envelope templates (boxes and cylinders with free-location nozzles, one given vendor weight), not vendor sheets per type: no tube count / coil / casing model, a skid references its children (it does not move or re-elevate them), filter internals are not modelled",
+      "gap": null,
       "priority": "SHOULD",
       "closes": {
         "fr": [
@@ -972,10 +973,11 @@
         ],
         "tests": [
           "tests/unit/plant/equipment/nozzles.test.ts",
-          "tests/unit/plant/equipment/templatesS3p.test.ts"
+          "tests/unit/plant/equipment/templatesS3p.test.ts",
+          "tests/unit/plant/equipment/reviewM8.test.ts"
         ]
       },
-      "gap": "an imported vendor body (mesh, STEP body or solid) becomes tagged equipment with piping nozzles and service ports, but its body is the bounding-box envelope of the shape (the source entity stays as the visual); no composed multi-shape equipment",
+      "gap": "an imported vendor body (mesh, STEP body or solid) becomes tagged equipment with its real surface (welded mesh up to 20000 triangles, IfcTriangulatedFaceSet), piping nozzles and service ports; designed equipment composed by the user from several shapes (Place Shape + Place Nozzle) is not built: free equipment is one box / cylinder block",
       "priority": "SHOULD",
       "closes": {
         "fr": [
@@ -1054,18 +1056,22 @@
         "B-ST15"
       ],
       "grade": "A",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
           "add_footing",
-          "add_equipment_foundation"
+          "add_equipment_foundation",
+          "check_anchor_bolts",
+          "check_foundations"
         ],
         "tests": [
           "tests/unit/plant/equipment/foundation.test.ts",
+          "tests/unit/plant/equipment/anchorBolts.test.ts",
+          "tests/unit/plant/equipment/foundationChecks.test.ts",
           "tests/unit/plant/parity/scS3p04Equipment.test.ts"
         ]
       },
-      "gap": "block / pedestal / octagon foundation from the footprint, foundation-port bolt holes, grout, mass ratio and takeoff; no base plate or leg sizing, no anchor bolt design, and the vertical loads are reported (data.loads) but check_foundations reads portal-frame columns only",
+      "gap": null,
       "priority": "MUST",
       "closes": {
         "fr": [
@@ -1154,17 +1160,20 @@
         "A-E11"
       ],
       "grade": "B",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
           "add_equipment",
-          "move_building_element"
+          "move_building_element",
+          "place_equipment_relative",
+          "release_placement_constraint"
         ],
         "tests": [
-          "tests/unit/plant/equipment/reviseEquipment.test.ts"
+          "tests/unit/plant/equipment/reviseEquipment.test.ts",
+          "tests/unit/plant/equipment/placement.test.ts"
         ]
       },
-      "gap": "placement by coordinates only; no mate / offset constraint to grid, steel or another equipment",
+      "gap": null,
       "priority": "COULD",
       "closes": {
         "fr": [

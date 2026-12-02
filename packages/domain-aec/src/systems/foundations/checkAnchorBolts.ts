@@ -152,13 +152,14 @@ export const checkAnchorBolts = defineCommand({
     const template = element.plant?.template;
     const legs =
       (template?.kind === 'vessel' || template?.kind === 'exchanger') && template.support.type === 'legs' ? template.support : null;
+    const plateSteel = params.plate;
     const basePlates =
-      legs === null || params.plate === undefined
+      legs === null || plateSteel === undefined
         ? []
         : Array.from({ length: legs.count }, (_unused, k) => {
             const loadN = loads.weightN / legs.count;
-            const plate = basePlateOf(loadN, toMm(doc, legs.legWidth), fc, params.plate?.yieldMpa ?? 0);
-            const allowable = params.plate?.legAllowableMpa;
+            const plate = basePlateOf(loadN, toMm(doc, legs.legWidth), fc, plateSteel.yieldMpa);
+            const allowable = plateSteel.legAllowableMpa;
             return {
               leg: k + 1,
               loadKn: round(loadN / 1000),

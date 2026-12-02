@@ -162,11 +162,7 @@ describe('route_containment on equipment service ports', () => {
 
   it('lifecycle: a moved run end is open again, deleted equipment leaves the end open, a rename keeps the port (record id)', () => {
     const open = (doc: CadDocument): number => check(doc).findings.filter((finding) => finding.code === 'ELC_OPEN_END').length;
-    const base = apply(
-      scene(),
-      'route_containment',
-      ladder({ from: { port: 'MCC-1:E3' }, legs: [{ direction: '+X', length: 3000 }] }),
-    );
+    const base = apply(scene(), 'route_containment', ladder({ from: { port: 'MCC-1:E3' }, legs: [{ direction: '+X', length: 3000 }] }));
     // the start is on the port; only the far end is free
     expect(open(base)).toBe(1);
     const moved = apply(base, 'move_building_element', { elementIds: ['equipment-1'], delta: [0, 5000] });

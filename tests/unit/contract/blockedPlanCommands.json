@@ -1,9 +1,7 @@
 {
   "_comment": "Plans under docs/**/validation referencing commands that are not registered yet (plan path -> sorted names). Remove entries as commands get built; never add one without a board note. Regenerate: UPDATE_BLOCKED_PLANS=1 npx vitest run tests/unit/contract/validationPlanCommands.test.ts",
   "blocked": {
-    "docs/plant/07-pipe-stress-flexibility/validation/plans/sc-pst-05-springs-nozzles-export.json": [
-      "export_caesar_neutral"
-    ],
+    "docs/plant/07-pipe-stress-flexibility/validation/plans/sc-pst-05-springs-nozzles-export.json": ["export_caesar_neutral"],
     "docs/plant/12-smart3d-parity/validation/plans/sc-s3p-05-structure-fireproofing-penetrations.json": [
       "add_fireproofing",
       "find_penetrations",
@@ -17,69 +15,24 @@
       "refresh_drawings",
       "update_drawings"
     ],
-    "docs/plant/12-smart3d-parity/validation/plans/sc-s3p-10-mirror-copy.json": [
-      "copy_objects_with_relationships",
-      "mirror_objects"
-    ],
-    "docs/readiness/08-exchange-fidelity/validation/plans/sc-xch-pdf-scale.json": [
-      "export_pdf"
-    ],
-    "docs/readiness/08-exchange-fidelity/validation/plans/sc-xch-print-1to50.json": [
-      "load_plot_style",
-      "print_sheet"
-    ],
-    "docs/systems/01-hvac/validation/plans/sc-hvc-01-office-floor.json": [
-      "hvac_leakage",
-      "set_design_basis"
-    ],
-    "docs/systems/01-hvac/validation/plans/sc-hvc-02-hospital-theatre-cascade.json": [
-      "hvac_room_balance",
-      "set_design_basis"
-    ],
-    "docs/systems/01-hvac/validation/plans/sc-hvc-03-data-hall.json": [
-      "set_design_basis"
-    ],
-    "docs/systems/01-hvac/validation/plans/sc-hvc-04-lev-welding-hall.json": [
-      "set_design_basis"
-    ],
-    "docs/systems/01-hvac/validation/plans/sc-hvc-05-car-park-jet-fans.json": [
-      "set_design_basis"
-    ],
-    "docs/systems/01-hvac/validation/plans/sc-hvc-06-analyser-house-1500m.json": [
-      "hvac_room_balance",
-      "set_design_basis"
-    ],
-    "docs/systems/01-hvac/validation/plans/sc-hvc-07-ship-accommodation.json": [
-      "set_design_basis"
-    ],
-    "docs/systems/01-hvac/validation/plans/sc-hvc-08-gmp-cleanroom.json": [
-      "hvac_room_balance",
-      "set_design_basis"
-    ],
-    "docs/systems/02-electrical/validation/plans/sc-elc-01-office-uk-conduit.json": [
-      "cable_sizing_check",
-      "set_design_basis"
-    ],
-    "docs/systems/02-electrical/validation/plans/sc-elc-02-data-hall-tiers.json": [
-      "set_design_basis"
-    ],
-    "docs/systems/02-electrical/validation/plans/sc-elc-03-factory-nec-tray.json": [
-      "set_design_basis"
-    ],
-    "docs/systems/02-electrical/validation/plans/sc-elc-04-tunnel-wall-ladders.json": [
-      "pulling_sheet",
-      "set_design_basis"
-    ],
-    "docs/systems/02-electrical/validation/plans/sc-elc-05-ship-tray-transits.json": [
-      "set_design_basis"
-    ],
-    "docs/systems/02-electrical/validation/plans/sc-elc-06-substation-duct-bank.json": [
-      "cable_sizing_check",
-      "set_design_basis"
-    ],
-    "docs/systems/02-electrical/validation/plans/sc-elc-07-plant-cableway-is.json": [
-      "set_design_basis"
-    ],
+    "docs/plant/12-smart3d-parity/validation/plans/sc-s3p-10-mirror-copy.json": ["copy_objects_with_relationships", "mirror_objects"],
+    "docs/readiness/08-exchange-fidelity/validation/plans/sc-xch-pdf-scale.json": ["export_pdf"],
+    "docs/readiness/08-exchange-fidelity/validation/plans/sc-xch-print-1to50.json": ["load_plot_style", "print_sheet"],
+    "docs/systems/01-hvac/validation/plans/sc-hvc-01-office-floor.json": ["hvac_leakage", "set_design_basis"],
+    "docs/systems/01-hvac/validation/plans/sc-hvc-02-hospital-theatre-cascade.json": ["hvac_room_balance", "set_design_basis"],
+    "docs/systems/01-hvac/validation/plans/sc-hvc-03-data-hall.json": ["set_design_basis"],
+    "docs/systems/01-hvac/validation/plans/sc-hvc-04-lev-welding-hall.json": ["set_design_basis"],
+    "docs/systems/01-hvac/validation/plans/sc-hvc-05-car-park-jet-fans.json": ["set_design_basis"],
+    "docs/systems/01-hvac/validation/plans/sc-hvc-06-analyser-house-1500m.json": ["hvac_room_balance", "set_design_basis"],
+    "docs/systems/01-hvac/validation/plans/sc-hvc-07-ship-accommodation.json": ["set_design_basis"],
+    "docs/systems/01-hvac/validation/plans/sc-hvc-08-gmp-cleanroom.json": ["hvac_room_balance", "set_design_basis"],
+    "docs/systems/02-electrical/validation/plans/sc-elc-01-office-uk-conduit.json": ["cable_sizing_check", "set_design_basis"],
+    "docs/systems/02-electrical/validation/plans/sc-elc-02-data-hall-tiers.json": ["set_design_basis"],
+    "docs/systems/02-electrical/validation/plans/sc-elc-03-factory-nec-tray.json": ["set_design_basis"],
+    "docs/systems/02-electrical/validation/plans/sc-elc-04-tunnel-wall-ladders.json": ["pulling_sheet", "set_design_basis"],
+    "docs/systems/02-electrical/validation/plans/sc-elc-05-ship-tray-transits.json": ["set_design_basis"],
+    "docs/systems/02-electrical/validation/plans/sc-elc-06-substation-duct-bank.json": ["cable_sizing_check", "set_design_basis"],
+    "docs/systems/02-electrical/validation/plans/sc-elc-07-plant-cableway-is.json": ["set_design_basis"],
     "docs/systems/03-services-coordination/validation/plans/sc-svc-01-office-trapeze-firestop.json": [
       "check_penetrations",
       "find_penetrations",
@@ -90,19 +43,10 @@
       "generate_working_spaces",
       "set_design_basis"
     ],
-    "docs/systems/03-services-coordination/validation/plans/sc-svc-03-factory-multi-service-rack.json": [
-      "set_design_basis"
-    ],
-    "docs/systems/03-services-coordination/validation/plans/sc-svc-04-ship-frames-compartments.json": [
-      "set_design_basis"
-    ],
-    "docs/systems/03-services-coordination/validation/plans/sc-svc-05-tunnel-chainage.json": [
-      "set_design_basis"
-    ],
-    "docs/systems/03-services-coordination/validation/plans/sc-svc-06-plant-map-tags-workpacks.json": [
-      "parse_tag",
-      "set_design_basis"
-    ],
+    "docs/systems/03-services-coordination/validation/plans/sc-svc-03-factory-multi-service-rack.json": ["set_design_basis"],
+    "docs/systems/03-services-coordination/validation/plans/sc-svc-04-ship-frames-compartments.json": ["set_design_basis"],
+    "docs/systems/03-services-coordination/validation/plans/sc-svc-05-tunnel-chainage.json": ["set_design_basis"],
+    "docs/systems/03-services-coordination/validation/plans/sc-svc-06-plant-map-tags-workpacks.json": ["parse_tag", "set_design_basis"],
     "docs/systems/03-services-coordination/validation/plans/sc-svc-08-volume-drawings-mirror.json": [
       "create_volume_drawings",
       "mirror_objects",

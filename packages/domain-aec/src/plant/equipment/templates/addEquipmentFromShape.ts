@@ -40,6 +40,7 @@ const portSchema = z.object({
 /**
  * @affects creates 1 equipment element (plant template 'assembly', type imported) with one derived envelope box of the source shape, its piping nozzles and service ports (systems.ports)
  * @invariant the source entity is read, never changed; the equipment frame has its origin at the middle of the plan bounding box of the source at the level elevation with the world axes; the body is the welded surface of the shape (read-only; at most 20000 triangles, else the bounding-box envelope), the size / clash box is its bounding box; ports are stored in the frame and follow the equipment
+ * @invariant display-mesh: the body is the source entity's stored display mesh, welded and frozen at creation (no exact re-tessellation), so it is a display body, not a measurement
  * @failure unknown / 2D / building-derived shape entity (EQP_SHAPE_UNKNOWN), duplicate tag or port mark, a piping port without size.dn, a port that add_equipment_port / add_nozzle refuses -> coded refusal with the param path; nothing is changed on refusal
  */
 export const addEquipmentFromShape = defineCommand({

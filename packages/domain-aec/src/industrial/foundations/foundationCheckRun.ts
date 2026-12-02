@@ -58,20 +58,21 @@ function equipmentRows(doc: CadDocument, soilBearing: number): FoundationRow[] {
 
 /** The answer when the document has equipment foundations but no analysable portal frame: only the equipment rows. */
 function equipmentReport(doc: CadDocument, rows: FoundationRow[], soilBearing: number): CommandResult {
-  const { csv, failures, refused, worst } = checkTable(rows, ['Column', 'Footing', ...LIMIT_COLUMNS], (row, status) => [
-    row.column,
-    row.footing,
-    ...limitCells(row, status),
-  ]);
+  const {
+    csv,
+    failures,
+    refused,
+    worst: worstRow,
+  } = checkTable(rows, ['Column', 'Footing', ...LIMIT_COLUMNS], (row, status) => [row.column, row.footing, ...limitCells(row, status)]);
   return report(
     doc,
     `Checked ${rows.length} equipment foundation row(s) (no portal frame on the level; soil ${soilBearing} kPa unless a foundation records its own): ` +
-      (worst ? `max utilisation ${round(worst.utilisation)} (${worst.column} ${worst.check}); ` : '') +
+      (worstRow ? `max utilisation ${round(worstRow.utilisation)} (${worstRow.column} ${worstRow.check}); ` : '') +
       failureSummary(failures, (row) => `${row.column} ${row.check}`, 'all OK.', refused),
     {
       rows,
       csv,
-      maxUtilisation: worst?.utilisation ?? 0,
+      maxUtilisation: worstRow?.utilisation ?? 0,
       failures: [...new Set(failures.map((row) => row.elementId))],
       refused: refusedEntries(rows, (row) => `${row.column} ${row.check}`),
       defaulted: [],
