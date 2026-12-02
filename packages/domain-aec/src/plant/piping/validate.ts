@@ -1,5 +1,6 @@
 /** Value errors of a raw `plant.piping` record (persistence refuses a file whose errors are non-empty). */
 
+import { MAX_MITRE_JOINTS, MAX_MITRE_RADIUS_MM, MIN_MITRE_JOINTS } from './mitreBounds';
 import { isRecord } from '@lib/isRecord';
 import { templateProblem } from './lineNumber';
 import { validSlope } from './slope';
@@ -124,6 +125,19 @@ function settingsErrors(raw: Record<string, unknown>): string[] {
 const isFlatDirection = (value: unknown, type: unknown): boolean =>
   type === 'reducerEccentric' && isVec3(value) && value.some((v) => v !== 0);
 
+/** Errors of a run's `mitre` record: the same bounds as route_pipe (mitreBounds.ts). */
+function mitreErrors(path: string, raw: unknown): string[] {
+  if (raw === undefined) return [];
+  if (!isRecord(raw)) return [`${path}.mitre must be { joints, radiusMm? }`];
+  const errors: string[] = [];
+  if (!Number.isInteger(raw['joints']) || (raw['joints'] as number) < MIN_MITRE_JOINTS || (raw['joints'] as number) > MAX_MITRE_JOINTS)
+    errors.push(`${path}.mitre.joints must be an integer ${MIN_MITRE_JOINTS} to ${MAX_MITRE_JOINTS}`);
+  if (raw['radiusMm'] !== undefined && !(isPositiveNumber(raw['radiusMm']) && (raw['radiusMm'] as number) <= MAX_MITRE_RADIUS_MM))
+    errors.push(`${path}.mitre.radiusMm must be a positive radius (mm) of at most ${MAX_MITRE_RADIUS_MM}`);
+  if (Object.keys(raw).some((key) => key !== 'joints' && key !== 'radiusMm')) errors.push(`${path}.mitre has unknown members`);
+  return errors;
+}
+
 /** Errors of the M2 members of a run: its own size, the inline components and the branch points. */
 function runSizeErrors(id: string, run: Record<string, unknown>, runs: Record<string, unknown>): string[] {
   const path = `plant.piping.runs.${id}`;
@@ -131,6 +145,7 @@ function runSizeErrors(id: string, run: Record<string, unknown>, runs: Record<st
   if (run['dn'] !== undefined && !isPositiveNumber(run['dn'])) errors.push(`${path}.dn must be a positive size`);
   if (run['bendRadiusMm'] !== undefined && !isPositiveNumber(run['bendRadiusMm']))
     errors.push(`${path}.bendRadiusMm must be a positive radius (mm)`);
+  errors.push(...mitreErrors(path, run['mitre']));
   const inline = run['inline'];
   if (inline !== undefined && !Array.isArray(inline)) errors.push(`${path}.inline must be a list`);
   else

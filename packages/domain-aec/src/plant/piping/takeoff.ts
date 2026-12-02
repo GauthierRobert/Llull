@@ -35,8 +35,11 @@ export interface Takeoff {
     readonly angleDeg?: number;
     /** Elbows: arc radius of the centreline (a trimmed elbow's is the 90 degree elbow's; a bend's the bend radius), mm. */
     readonly radiusMm?: number;
-    /** Pipe bends: length of pipe in the arc (R x turn), mm: pipe to cut for the bend, not counted in totalPipeMm. */
+    /** Pipe bends: length of pipe in the arc (R x turn), mm: pipe to cut for the bend, not counted in totalPipeMm. Mitres: the sum of the segments. */
     readonly developedLengthMm?: number;
+    /** Mitred bends: the cuts (each a shop weld, counted in counts.mitreWelds) and the segment lengths along the centreline (end, interior ..., end), mm. */
+    readonly mitreJoints?: number;
+    readonly segmentLengthsMm?: readonly number[];
     readonly studs?: number;
     readonly unverified: boolean;
   }>;
@@ -174,6 +177,16 @@ const JOINT_KEYS: Readonly<Record<Joint['kind'], string>> = {
 
 /** Round to micrometres so sums of cut lengths do not print float noise. */
 
+/** The mitre members of a part row: the cuts and the segment lengths (end, interior ..., end) from the part dimensions. */
+function mitreRow(part: RoutedPart): { mitreJoints: number; segmentLengthsMm: number[] } {
+  const joints = part.dims['mitreJoints'] ?? 1;
+  const [end, interior] = [part.dims['segmentEnd'] ?? 0, part.dims['segmentInterior'] ?? 0];
+  return {
+    mitreJoints: joints,
+    segmentLengthsMm: [round6(end), ...Array.from({ length: joints - 1 }, () => round6(interior)), round6(end)],
+  };
+}
+
 export function takeoffOf(runs: readonly TakeoffRun[]): Takeoff {
   const counts: Record<string, number> = {};
   for (const key of ['pipePieces', 'buttWelds', 'branchWelds', 'socketWelds', 'threadedJoints', 'flangedJoints', 'fittingToFitting'])
@@ -203,6 +216,7 @@ export function takeoffOf(runs: readonly TakeoffRun[]): Takeoff {
           catalogueKey: part.catalogueKey,
         });
       } else bump(counts, part.typeKey);
+      if (part.dims['mitreWelds'] !== undefined) counts['mitreWelds'] = (counts['mitreWelds'] ?? 0) + part.dims['mitreWelds'];
       studs += part.studs ?? 0;
       parts.push({
         id: part.id,
@@ -214,6 +228,7 @@ export function takeoffOf(runs: readonly TakeoffRun[]): Takeoff {
         ...(part.angleDeg === undefined ? {} : { angleDeg: round6(part.angleDeg) }),
         ...(part.kind === 'elbow' && part.radius !== undefined ? { radiusMm: round6(part.radius) } : {}),
         ...(part.dims['developedLength'] === undefined ? {} : { developedLengthMm: round6(part.dims['developedLength']) }),
+        ...(part.dims['mitreJoints'] === undefined ? {} : mitreRow(part)),
         ...(part.studs === undefined ? {} : { studs: part.studs }),
         unverified: part.unverified,
       });

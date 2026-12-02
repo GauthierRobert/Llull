@@ -183,6 +183,11 @@ export interface PipeRun {
   /** Pipe bends: the centreline radius (mm) of the bend a turn no spec angle fits becomes (butt-weld pipe); absent = the spec's trimmed elbow or bendRadiusD. */
   readonly bendRadiusMm?: number;
   /**
+   * Mitred turns (S3P-M11, FR-S3P-20): every turn of the run is a mitred bend of `joints` cuts (`joints` + 1 straight segments welded to each other) on the effective
+   * radius `radiusMm` (absent = the spec bendRadiusD x the pipe OD). Butt-weld pipe only; each such turn raises RTE_NONSTANDARD_FITTING.
+   */
+  readonly mitre?: { readonly joints: number; readonly radiusMm?: number };
+  /**
    * Set when the run no longer derives (a port was moved or removed, a nozzle was resized, ...): its display entities are dropped until a
    * command makes it derivable again. `piping_takeoff` lists such runs. A moved port is first followed by orthogonal stretch (02 M3);
    * `RTE_STRETCH_FAILED` is the mark when the stretch is not possible.

@@ -7,6 +7,7 @@
  */
 
 import { angleBetweenDeg } from '../../systems/shared/linearRoute';
+import { MAX_MITRE_DEFLECTION_DEG } from './mitreBounds';
 import { isMiss, type CatalogueRow, type SpecLookup, type SpecMiss } from './specLookup';
 
 export interface ElbowChoice {
@@ -22,14 +23,16 @@ export interface ElbowChoice {
   readonly centreToEnd: number;
   /** Centreline arc radius tangent to both ports: c / tan(turn / 2). */
   readonly radius: number;
-  /** `standard`: a catalogue elbow at a spec angle; `trimmed`: the 90 degree elbow cut to the turn; `bend`: pipe bent to a radius. */
-  readonly kind: 'standard' | 'trimmed' | 'bend';
-  /** Bends: where the radius came from. */
-  readonly radiusSource?: 'run bendRadius' | 'spec bendRadiusD x OD';
+  /** `standard`: a catalogue elbow at a spec angle; `trimmed`: the 90 degree elbow cut to the turn; `bend`: pipe bent to a radius; `mitre`: straight segments cut and welded (S3P-M11). */
+  readonly kind: 'standard' | 'trimmed' | 'bend' | 'mitre';
+  /** Mitres: the number of cuts (segments = cuts + 1). */
+  readonly mitreJoints?: number;
+  /** Bends and mitres: where the radius came from. */
+  readonly radiusSource?: 'run bendRadius' | 'spec bendRadiusD x OD' | 'run mitre radiusMm';
 }
 
 export interface FittingFailure {
-  readonly code: 'RTE_NO_FITTING_FOR_ANGLE';
+  readonly code: 'RTE_NO_FITTING_FOR_ANGLE' | 'RTE_MITRE_INVALID';
   readonly message: string;
   readonly detail: Readonly<Record<string, unknown>>;
 }
@@ -38,6 +41,8 @@ export interface FittingFailure {
 export interface BendOptions {
   readonly radiusMm?: number | undefined;
   readonly pipeOd: number;
+  /** The run's mitred turns: every turn is a mitre of `joints` cuts on `radiusMm` (absent: the spec bendRadiusD x OD). */
+  readonly mitre?: { readonly joints: number; readonly radiusMm?: number | undefined } | undefined;
 }
 
 /** Turn angle between two unit leg directions, degrees in [0, 180]. */
@@ -51,7 +56,7 @@ const round9 = (value: number): number => Math.round(value * 1e9) / 1e9;
 const tanHalf = (turnDeg: number): number => Math.tan((turnDeg * Math.PI) / 360);
 
 /** The made-to-measure elbow for `turnDeg` with tangent radius `radius`: tangent length R tan(turn / 2). */
-const madeToTurn = (kind: 'trimmed' | 'bend', row: CatalogueRow, turnDeg: number, radius: number): ElbowChoice => ({
+const madeToTurn = (kind: 'trimmed' | 'bend' | 'mitre', row: CatalogueRow, turnDeg: number, radius: number): ElbowChoice => ({
   nominalDeg: turnDeg,
   turnDeg,
   deviationDeg: 0,
@@ -60,6 +65,58 @@ const madeToTurn = (kind: 'trimmed' | 'bend', row: CatalogueRow, turnDeg: number
   radius,
   kind,
 });
+
+/** Segment lengths of a mitred bend of `joints` cuts turning `turnDeg` on the centreline radius `radius`: the two end segments R tan(h) and the interior ones 2 R tan(h), h = turn / (2 joints). */
+export function mitreSegments(
+  joints: number,
+  turnDeg: number,
+  radius: number,
+): { halfCutDeg: number; end: number; interior: number; developed: number } {
+  const halfCutDeg = turnDeg / (2 * joints);
+  const end = radius * Math.tan((halfCutDeg * Math.PI) / 180);
+  return { halfCutDeg, end, interior: 2 * end, developed: 2 * end * joints };
+}
+
+/**
+ * The mitred bend of a turn: `joints` cuts on the effective radius (the run's, else the spec bendRadiusD x OD), butt-weld pipe only; the tangent length is R tan(turn / 2)
+ * as for a bend, the pipe in the segments is 2 R tan(turn / (2 joints)) x joints.
+ * @failure no radius, a cut deflecting more than the limit, a radius below one outside diameter, non butt-weld pipe -> RTE_MITRE_INVALID; no pipe row -> the SpecMiss
+ */
+function mitredTurn(
+  lookup: SpecLookup,
+  dn: number,
+  turnDeg: number,
+  bend: BendOptions & { readonly mitre: NonNullable<BendOptions['mitre']> },
+): ElbowChoice | FittingFailure | SpecMiss {
+  const { joints } = bend.mitre;
+  const rule = lookup.elbowAngles();
+  const fromRun = bend.mitre.radiusMm;
+  const radius = fromRun ?? (rule.bendRadiusD === undefined ? undefined : bend.pipeOd * rule.bendRadiusD);
+  const invalid = (message: string, extra: Record<string, unknown> = {}): FittingFailure => ({
+    code: 'RTE_MITRE_INVALID',
+    message,
+    detail: { angleDeg: turnDeg, joints, radiusMm: radius ?? null, maxDeflectionDeg: MAX_MITRE_DEFLECTION_DEG, ...extra },
+  });
+  if (radius === undefined)
+    return invalid('a mitred turn needs radiusMm on the run or a bendRadiusD (pipe outside diameters) in the spec: no radius is assumed');
+  if (radius < bend.pipeOd) return invalid(`the mitre radius ${+radius.toFixed(2)} mm is below one outside diameter (${bend.pipeOd} mm)`);
+  const deflection = turnDeg / joints;
+  if (deflection > MAX_MITRE_DEFLECTION_DEG + 1e-9)
+    return invalid(
+      `${joints} cut(s) turn ${+turnDeg.toFixed(4)} deg with ${+deflection.toFixed(4)} deg per cut, over the ${MAX_MITRE_DEFLECTION_DEG} deg limit: use more cuts`,
+      { deflectionDeg: deflection },
+    );
+  const pipe = lookup.pipe(dn);
+  if (isMiss(pipe)) return pipe;
+  if ((pipe.pipeEnd ?? 'BW') !== 'BW')
+    return invalid('a mitred turn is cut from butt-weld pipe; this spec pipe has plain or threaded ends');
+  return {
+    ...madeToTurn('bend', pipe, turnDeg, radius),
+    kind: 'mitre',
+    mitreJoints: joints,
+    radiusSource: fromRun === undefined ? 'spec bendRadiusD x OD' : 'run mitre radiusMm',
+  };
+}
 
 /** A trimmed elbow or pipe bend for a turn no spec angle fits; null when neither is available. */
 function madeToMeasure(lookup: SpecLookup, dn: number, turnDeg: number, bend: BendOptions | undefined): ElbowChoice | SpecMiss | null {
@@ -130,6 +187,7 @@ export function chooseElbow(
     detail,
   });
   if (turnDeg >= 180 - toleranceDeg) return unfitted('a reversal needs two turns');
+  if (bend?.mitre !== undefined) return mitredTurn(lookup, dn, turnDeg, { ...bend, mitre: bend.mitre });
   if (nearest === null || Math.abs(turnDeg - nearest) > toleranceDeg)
     return madeToMeasure(lookup, dn, turnDeg, bend) ?? unfitted(hint(lookup, turnDeg));
   const types = elbowTypes(nearest);
@@ -175,5 +233,11 @@ export const arcLength = (radius: number, turnDeg: number): number => radius * (
 /** Run centreline length: sum of the legs minus 2 t per elbow (t = R tan(turn / 2), the tangent length: c for a butt-weld elbow) plus its arc (02 RTE §5.2). */
 export function centrelineLength(legLengths: readonly number[], elbows: readonly ElbowChoice[]): number {
   const straight = legLengths.reduce((sum, length) => sum + length, 0);
-  return elbows.reduce((sum, elbow) => sum - 2 * elbow.radius * tanHalf(elbow.turnDeg) + arcLength(elbow.radius, elbow.turnDeg), straight);
+  return elbows.reduce((sum, elbow) => {
+    const curve =
+      elbow.kind === 'mitre'
+        ? mitreSegments(elbow.mitreJoints ?? 1, elbow.turnDeg, elbow.radius).developed
+        : arcLength(elbow.radius, elbow.turnDeg);
+    return sum - 2 * elbow.radius * tanHalf(elbow.turnDeg) + curve;
+  }, straight);
 }

@@ -91,7 +91,7 @@ function typeOf(part: RoutedPart): PcfComponentType | { readonly skip: string } 
     case 'pipe':
       return 'PIPE';
     case 'elbow':
-      return part.typeKey === 'pipeBend' ? 'BEND' : 'ELBOW';
+      return part.typeKey === 'pipeBend' || part.typeKey === 'pipeMitre' ? 'BEND' : 'ELBOW';
     case 'tee':
       return 'TEE';
     case 'olet':
@@ -124,16 +124,22 @@ function typeOf(part: RoutedPart): PcfComponentType | { readonly skip: string } 
   }
 }
 
-const itemCode = (part: RoutedPart): string => part.catalogueKey.replaceAll('/', '-');
+/** A mitred bend is made from the pipe row but is not the pipe: its item code carries the cuts, so the material list describes it apart from the pipe. */
+const itemCode = (part: RoutedPart): string =>
+  `${part.catalogueKey.replaceAll('/', '-')}${part.dims['mitreJoints'] === undefined ? '' : `-MITRE${part.dims['mitreJoints']}`}`;
 
 function description(part: RoutedPart): string {
   const size = part.dn2 === undefined ? `DN${bore(part.dn)}` : `DN${bore(part.dn)} x DN${bore(part.dn2)}`;
   const od = part.dims['outsideDiameter'];
   const wall = part.dims['wall'];
   const pipe = part.kind === 'pipe' && od !== undefined && wall !== undefined ? `, OD ${od} x ${wall} wall` : '';
+  const mitre =
+    part.dims['mitreJoints'] === undefined
+      ? ''
+      : `, mitred bend: ${part.dims['mitreJoints']} cut(s) (shop welds), R ${+(part.radius ?? 0).toFixed(3)} mm, segments ${(part.dims['segmentEnd'] ?? 0).toFixed(3)} / ${(part.dims['segmentInterior'] ?? 0).toFixed(3)} mm, developed ${(part.dims['developedLength'] ?? 0).toFixed(3)} mm`;
   const studs =
     part.kind === 'boltSet' ? `, ${part.studs ?? part.dims['boltCount'] ?? '?'} x ${part.dims['boltDiameter'] ?? '?'} mm studs` : '';
-  return `${part.typeKey} ${size}${pipe}${studs} (llull catalogue row ${part.catalogueKey})`;
+  return `${part.typeKey} ${size}${pipe}${studs}${mitre} (llull catalogue row ${part.catalogueKey})`;
 }
 
 /** The geometry of one component: its end points, centre and branch as the PCF record of its type carries them. */

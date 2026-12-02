@@ -8,7 +8,7 @@ import type { Vec3 } from '@core/model/vectors';
 import type { RoutedPart } from '@aec/plant/types';
 import { fittingEnd, type Join } from './connections';
 import { fail, isFailure, type DerivationFailure, type DerivationWarning, type DerivedTurn } from './deriveTypes';
-import { chooseElbow, turnAngleDeg, withTangentLength, type ElbowChoice } from './fittings';
+import { chooseElbow, mitreSegments, turnAngleDeg, withTangentLength, type ElbowChoice } from './fittings';
 import { joinOf, type Env } from './routeEnv';
 import { dnAfter } from './runSizes';
 import { isMiss } from './specLookup';
@@ -21,15 +21,42 @@ export interface Turns {
   readonly warnings: DerivationWarning[];
 }
 
-/** Takeoff key of the fitting: the row type plus radius (`elbow90LR`), `elbow90LRTrimmed` for a trimmed elbow, `pipeBend` for a bend. */
+/** Takeoff key of the fitting: the row type plus radius (`elbow90LR`), `elbow90LRTrimmed` for a trimmed elbow, `pipeBend` for a bend, `pipeMitre` for a mitred bend. */
 export const turnTypeKey = (choice: ElbowChoice): string =>
-  choice.kind === 'bend' ? 'pipeBend' : `${choice.row.type}${choice.row.radius ?? ''}${choice.kind === 'trimmed' ? 'Trimmed' : ''}`;
+  choice.kind === 'bend'
+    ? 'pipeBend'
+    : choice.kind === 'mitre'
+      ? 'pipeMitre'
+      : `${choice.row.type}${choice.row.radius ?? ''}${choice.kind === 'trimmed' ? 'Trimmed' : ''}`;
+
+/** Segment lengths along the centreline of a mitred turn: end, interior ..., end (mm). */
+export function mitreSegmentLengths(choice: ElbowChoice): number[] {
+  const joints = choice.mitreJoints ?? 1;
+  const { end, interior } = mitreSegments(joints, choice.turnDeg, choice.radius);
+  return [end, ...Array.from({ length: joints - 1 }, () => interior), end];
+}
 
 /** The fields of the part a turn gives that depend on how the fitting is made (type key, the dimensions of a bend). */
 export function turnPartFields(choice: ElbowChoice, outsideDiameter: number): Pick<RoutedPart, 'typeKey' | 'dims'> {
   const dims = { outsideDiameter, centreToEnd: choice.centreToEnd };
   if (choice.kind === 'standard') return { typeKey: turnTypeKey(choice), dims };
   const arc = (choice.radius * choice.turnDeg * Math.PI) / 180;
+  if (choice.kind === 'mitre') {
+    const joints = choice.mitreJoints ?? 1;
+    const { end, interior, developed } = mitreSegments(joints, choice.turnDeg, choice.radius);
+    return {
+      typeKey: turnTypeKey(choice),
+      dims: {
+        ...dims,
+        bendRadius: choice.radius,
+        mitreJoints: joints,
+        mitreWelds: joints,
+        segmentEnd: end,
+        segmentInterior: interior,
+        developedLength: developed,
+      },
+    };
+  }
   return {
     typeKey: turnTypeKey(choice),
     dims: choice.kind === 'bend' ? { ...dims, bendRadius: choice.radius, developedLength: arc } : { ...dims, bendRadius: choice.radius },
@@ -37,6 +64,26 @@ export function turnPartFields(choice: ElbowChoice, outsideDiameter: number): Pi
 }
 
 function nonStandard(runId: string, index: number, choice: ElbowChoice): DerivationWarning {
+  if (choice.kind === 'mitre') {
+    const segments = mitreSegmentLengths(choice);
+    return {
+      code: 'RTE_NONSTANDARD_FITTING',
+      ids: [`${runId}/elbow-${index}`, runId],
+      message: `leg ${index}: the turn is a mitred bend of ${choice.mitreJoints} cut(s) turning ${+choice.turnDeg.toFixed(4)} deg on R ${+choice.radius.toFixed(3)} mm (${segments.length} segments, tangent ${+choice.centreToEnd.toFixed(3)} mm): the pressure design of mitres is code-specific, a qualified reviewer accepts it`,
+      detail: {
+        leg: index,
+        kind: 'mitre',
+        turnDeg: choice.turnDeg,
+        radiusMm: choice.radius,
+        tangentMm: choice.centreToEnd,
+        radiusSource: choice.radiusSource,
+        mitreJoints: choice.mitreJoints,
+        cutDeflectionDeg: choice.turnDeg / (choice.mitreJoints ?? 1),
+        segmentLengthsMm: segments,
+        developedLengthMm: segments.reduce((sum, length) => sum + length, 0),
+      },
+    };
+  }
   const how =
     choice.kind === 'trimmed'
       ? `a ${choice.row.key} 90 degree elbow cut to ${+choice.turnDeg.toFixed(4)} deg (R ${+choice.radius.toFixed(3)} mm, tangent ${+choice.centreToEnd.toFixed(3)} mm)`
@@ -70,17 +117,17 @@ export function chooseTurns(env: Env, points: readonly Vec3[], dirs: readonly Ve
     const dn = dnAfter(run, line.dn, i - 1, Number.POSITIVE_INFINITY);
     const pipe = env.pipeAt(dn);
     if (isFailure(pipe)) return pipe;
-    const found = chooseElbow(lookup, dn, turnDeg, tolerance.valueDeg, { radiusMm: run.bendRadiusMm, pipeOd: pipe.od });
+    const found = chooseElbow(lookup, dn, turnDeg, tolerance.valueDeg, { radiusMm: run.bendRadiusMm, pipeOd: pipe.od, mitre: run.mitre });
     if (isMiss(found)) return fail(found.miss, found.detail, [...found.ids, run.id], [`legs.${i}`], { pi: i - 1 });
     if ('code' in found) return fail(found.code, found.message, [run.id], [`legs.${i}`], { ...found.detail, pi: i - 1 });
     // A pipe bend is the pipe itself: butt-weld ends (the choice is only made for butt-weld pipe).
-    const end = found.kind === 'bend' ? 'BW' : fittingEnd(found.row);
+    const end = found.kind === 'bend' || found.kind === 'mitre' ? 'BW' : fittingEnd(found.row);
     const join = joinOf(env, end, dn, found.row.dims, found.row.key, [run.id, found.row.key], [`legs.${i}`]);
     if (isFailure(join)) return join;
     // A socket-weld elbow bends up to the socket bottom (centre-to-end less the socket depth), not up to the mouth the pipe meets.
     const depth = join.joint === 'socketWeld' ? found.row.dims['socketDepth'] : undefined;
     const choice = depth !== undefined && depth < found.centreToEnd ? withTangentLength(found, found.centreToEnd - depth) : found;
-    if (choice.kind === 'bend' && choice.radius < pipe.od)
+    if ((choice.kind === 'bend' || choice.kind === 'mitre') && choice.radius < pipe.od)
       return fail(
         'RTE_NO_FITTING_FOR_ANGLE',
         `the pipe bend at point ${i - 1} would have a radius of ${+choice.radius.toFixed(2)} mm, below one outside diameter (${pipe.od} mm): a pipe cannot be bent that tight`,
@@ -103,6 +150,7 @@ export function chooseTurns(env: Env, points: readonly Vec3[], dirs: readonly Ve
       catalogueKey: choice.row.key,
       typeKey: turnTypeKey(choice),
       kind: choice.kind,
+      ...(choice.kind === 'mitre' ? { mitreJoints: choice.mitreJoints ?? 1, segmentLengthsMm: mitreSegmentLengths(choice) } : {}),
     });
   }
   return turns;

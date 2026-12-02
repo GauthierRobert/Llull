@@ -34,6 +34,8 @@ const REMEDIATION: Readonly<Record<string, string>> = {
   RTE_SPEC_AMBIGUOUS: 'Give one of the matching spec components a lower priority (edit_pipe_spec).',
   RTE_NO_CONNECTION_RULE:
     'The spec joins BW-BW (butt weld), SW to plain-end pipe (socket weld), SC-SC (threaded) and FL-FL ends: use a port or fitting whose end type the pipe of the spec takes (BE pipe: BW; PE pipe: SW; THD pipe: SC), or change the spec.',
+  RTE_MITRE_INVALID:
+    'Give turn "mitre" with mitreJoints (1 to 20 cuts) and a radiusMm (or a spec bendRadiusD); each cut may deflect at most 45 degrees (turn / cuts), the radius is at least one outside diameter, and the pipe must be butt-weld; do not combine it with bendRadius or a branch start.',
   RTE_NO_FITTING_FOR_ANGLE:
     'Turn by an angle the spec lists (data.anglesDeg, 90 / 45) within the tolerance, or pass angleToleranceDeg; a reversal needs two turns.',
   RTE_SEGMENT_TOO_SHORT:
