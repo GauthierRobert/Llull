@@ -6,6 +6,7 @@ import type { CommandResult } from '@core/commands/types';
 import { SPIN_SWEEP_MAX_SPEEDS, type SpinSweep } from '@core/model/spinSweep';
 import { caseOf, withCase } from '../shared/access';
 import { analysisIdSchema } from '../shared/schemas';
+import { spinSweepProblem } from '../decks/spinSweep';
 import { refuseSpin } from './spinCodes';
 import { rotorSpinAxis } from './spinRotor';
 
@@ -18,7 +19,7 @@ const finiteVector = (value: readonly number[] | undefined): value is [number, n
  * @affects doc.analysis.cases[analysisId].spinSweep (part of the analysis input hash: a recorded mesh stays valid, results become stale)
  * @invariant modal cases only; the rotation axis and point come from rotorId (the rotor's thrust axis through its hub) or from axis + point, never both; rpm strictly increasing,
  *   all above 0, 1 to SPIN_SWEEP_MAX_SPEEDS values; the unspun point (0 rpm) is always solved first and is not stored; clear true removes the sweep (the plain modal case)
- * @failure unknown analysis -> FEA_ANALYSIS_NOT_FOUND; non-modal -> FLL_NOT_MODAL; both or neither of rotorId and axis + point -> FLL_SPIN_SOURCE; zero / non-finite axis or point -> FLL_SPIN_AXIS;
+ * @failure a minimum in frequencyRangeHz -> FLL_SPIN_BAND; a non-zero prescribed displacement -> FLL_SPIN_DISPLACEMENT; unknown analysis -> FEA_ANALYSIS_NOT_FOUND; non-modal -> FLL_NOT_MODAL; both or neither of rotorId and axis + point -> FLL_SPIN_SOURCE; zero / non-finite axis or point -> FLL_SPIN_AXIS;
  *   empty, non-positive, non-finite or non-increasing rpm -> FLL_SPIN_RPM; more than the cap -> FLL_SPIN_TOO_MANY; unknown rotor -> FLL_SPIN_ROTOR_UNKNOWN (unchanged doc)
  */
 export const setModalSpinSweep = defineCommand({
@@ -29,7 +30,7 @@ export const setModalSpinSweep = defineCommand({
     '*FREQUENCY step about that stressed state (stress stiffening, and the centrifugal softening of in-plane modes). The unspun point (0 rpm) is always solved first ' +
     'and is the plain modal result, so analysis_report data.eigen.modes stays the unspun case and data.eigen.spin lists the frequencies per speed (unspun first, then the swept rpm in ' +
     'order, the n-th lowest mode at each speed, not tracked by shape). The axis is the thrust axis through the hub of rotorId (add_rotor, document units), or axis + point. ' +
-    'Needs supports (add_fea_constraint) and a material density; loads are ignored. Gyroscopic splitting (CORIOLIS complex frequencies) is NOT computed. The BDF export refuses a sweep. ' +
+    'Needs supports (add_fea_constraint) and a material density; loads of the case are NOT applied in the sweep (the summary names them) and a non-zero prescribed displacement is refused (FLL_SPIN_DISPLACEMENT); a minimum in frequencyRangeHz is refused (FLL_SPIN_BAND, the modes that stiffen across it would shift the mode positions). Gyroscopic splitting (CORIOLIS complex frequencies) is NOT computed. The BDF export refuses a sweep. ' +
     `rpm: 1 to ${SPIN_SWEEP_MAX_SPEEDS} strictly increasing speeds above 0 (rev/min; the cap bounds the deck and solve time, one step pair per speed). check_rotor_resonance reads a solved sweep and draws piecewise-linear Campbell lines. ` +
     'Results are stale until re-solved. clear true removes the sweep.',
   params: z.object({
@@ -65,6 +66,8 @@ export const setModalSpinSweep = defineCommand({
         `${NAME}: cleared the spin sweep of '${analysisId}' (plain modal case). Results are stale until re-solved.`,
         [analysisId],
       );
+    const problem = spinSweepProblem(found);
+    if (problem !== null) return fail(problem.code, problem.message, ['analysisId']);
     const byAxis = params.axis !== undefined || params.point !== undefined;
     if ((params.rotorId !== undefined) === byAxis)
       return fail('FLL_SPIN_SOURCE', 'give either rotorId or axis together with point, not both and not neither', [
@@ -97,7 +100,7 @@ export const setModalSpinSweep = defineCommand({
     };
     return changed(
       withCase(doc, { ...rest, spinSweep }),
-      `${NAME}: '${analysisId}' sweeps ${speeds.length} speed(s) ${speeds[0]}..${speeds[speeds.length - 1]} rpm (plus the unspun point) about axis [${spinSweep.axis.join(', ')}] through [${spinSweep.point.join(', ')}]${spinSweep.rotorId === undefined ? '' : ` (rotor '${spinSweep.rotorId}')`}. No gyroscopic splitting. Results are stale until re-solved.`,
+      `${NAME}: '${analysisId}' sweeps ${speeds.length} speed(s) ${speeds[0]}..${speeds[speeds.length - 1]} rpm (plus the unspun point) about axis [${spinSweep.axis.join(', ')}] through [${spinSweep.point.join(', ')}]${spinSweep.rotorId === undefined ? '' : ` (rotor '${spinSweep.rotorId}')`}. No gyroscopic splitting.${found.loadOrder.length === 0 ? '' : ` The loads of the case are NOT applied in the sweep (centrifugal preload only): ${found.loadOrder.map((id) => found.loads[id]?.name ?? id).join(', ')}.`} Results are stale until re-solved.`,
       [analysisId],
     );
   },

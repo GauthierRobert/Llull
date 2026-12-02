@@ -54,6 +54,10 @@ const REMEDIATION: Readonly<Record<string, string>> = {
   FEA_PROBE_NOT_FOUND: 'list probes with describe_analysis',
   FEA_PROBE_INVALID: 'give a finite point [x, y, z] in document units and a supported quantity',
   TMC_REFERENCE_TEMPERATURE_MISSING: 'pass referenceTemperature { value, unit } (the stress-free temperature; there is no default)',
+  FLL_SPIN_BAND:
+    'a spin sweep needs the lowest modes at every speed: drop the minimum of frequencyRangeHz (create_analysis frequencyRangeHz { max } only), or clear the sweep (set_modal_spin_sweep clear true)',
+  FLL_SPIN_DISPLACEMENT:
+    'a spin sweep preloads the structure by the centrifugal load only: remove the non-zero prescribed displacement (delete_analysis_item) or set it to 0, or clear the sweep',
   THM_UNITS_MISMATCH: 'give { value, unit } with a temperature unit (degC, K, degF)',
 };
 

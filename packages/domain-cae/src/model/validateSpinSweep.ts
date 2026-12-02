@@ -19,6 +19,9 @@ export function spinSweepErrors(analysisCase: Record<string, unknown>, where: st
   if (!isRecord(sweep)) return [`${where}: spinSweep must be a record`];
   const errors: string[] = [];
   if (analysisCase['type'] !== 'modal') errors.push(`${where}: only modal cases carry a spinSweep`);
+  const band = analysisCase['frequencyRangeHz'];
+  if (isRecord(band) && band['min'] !== undefined)
+    errors.push(`${where}: a spinSweep cannot be combined with a frequencyRangeHz minimum (the spun tables would shift mode positions)`);
   const { axis, point, rpm, rotorId } = sweep;
   if (!isVector(axis) || axis.every((component) => component === 0))
     errors.push(`${where}: spinSweep.axis must be a finite non-zero [x, y, z]`);

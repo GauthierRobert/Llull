@@ -81,6 +81,11 @@ async function solveCase(name: string, hub: number, sweep: boolean): Promise<Eig
   const eigen = dataOf(json)['eigen'];
   if (!isRecord(eigen) || !Array.isArray(eigen['modes'])) throw new Error(String(json['summary']));
   const modes = (eigen['modes'] as Record<string, unknown>[]).map((mode) => Number(mode['frequencyHz']));
+  // the .frd holds the unspun modes only (a spun step must not write its static or mode sets): mode 5 of 4 is refused, mode 4 is read
+  const last = await session.cli('fea_result_field', `analysisId=${analysisId}`, 'field=u_mag', 'mode=4');
+  const beyond = await session.cli('fea_result_field', `analysisId=${analysisId}`, 'field=u_mag', 'mode=5');
+  expect(last.code, String(last.json['summary'])).toBe(0);
+  expect(beyond.code).not.toBe(0);
   const spin = Array.isArray(eigen['spin']) ? (eigen['spin'] as Eigen['spin']) : [];
   return { modes, spin };
 }

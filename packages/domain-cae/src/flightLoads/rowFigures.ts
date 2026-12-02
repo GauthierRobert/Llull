@@ -24,6 +24,7 @@ export function rowFigures(
   band: { readonly low: number; readonly high: number } | null,
   operatingRpm: readonly number[],
   curve: ModeCurve | null,
+  caution: string | null = null,
 ): RowFigures {
   const at = (rpm: number): { rpm: number; excitationHz: number; marginPct: number | null } => {
     const hz = curve === null ? frequencyHz : curveHz(curve, rpm);
@@ -37,7 +38,7 @@ export function rowFigures(
       minMarginPct: margin?.minMarginPct ?? null,
       minMarginAtRpm: margin?.atRpm ?? null,
       atOperating: operatingRpm.map(at),
-      coverage: margin?.coverage ?? null,
+      coverage: margin?.coverage ?? caution,
     };
   }
   const margin = band === null ? null : bandMargin(frequencyHz, harmonic, band.low, band.high);

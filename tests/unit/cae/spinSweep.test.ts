@@ -13,6 +13,7 @@ import { curveHz, sweepBandMargin, sweepCrossings, type ModeCurve } from '@cae/f
 import { analysisErrors } from '@cae/model/validate';
 import { spinSweepErrors } from '@cae/model/validateSpinSweep';
 import { eigenReport } from '@cae/results/eigenReport';
+import { modeCurves } from '@cae/flightLoads/sweepData';
 import { parseDat } from '@cae/results/datReader';
 import { writeInp } from '@cae/decks/inpWriter';
 import { writeBdf } from '@cae/decks/bdfWriter';
@@ -207,6 +208,10 @@ describe('spin sweep validation on load', () => {
     expect(errors({ ...good, axis: [1, 'x', 0] })).toContain('spinSweep.axis');
     expect(errors({ ...good, point: [0, 0] })).toContain('spinSweep.point');
     expect(errors({ ...good, rotorId: '' })).toContain('spinSweep.rotorId');
+    expect(spinSweepErrors({ type: 'modal', spinSweep: good, frequencyRangeHz: { min: 70 } }, where).join()).toContain(
+      'frequencyRangeHz minimum',
+    );
+    expect(spinSweepErrors({ type: 'modal', spinSweep: good, frequencyRangeHz: { max: 900 } }, where)).toEqual([]);
     expect(errors({ ...good, rotorId: 3 })).toContain('spinSweep.rotorId');
     expect(errors({ ...good, rpm: [] })).toContain('spinSweep.rpm must hold');
     expect(errors({ ...good, rpm: 'fast' })).toContain('spinSweep.rpm must hold');
@@ -249,6 +254,7 @@ describe('spin sweep deck', () => {
     expect(steps).toContain(`EALL, CENTRIF, ${Number((omega * omega).toPrecision(12))}, 0, 0, 0, 0, 0, 1`);
     expect(steps.indexOf('*NODE FILE')).toBeLessThan(steps.indexOf('CENTRIF'));
     expect(steps.match(/^\*NODE FILE$/gm)).toHaveLength(1);
+    expect(steps.match(/^\*NODE FILE, FREQUENCY=0$/gm)).toHaveLength(4);
     expect(steps.match(/^\*BOUNDARY$/gm)).toHaveLength(3);
   });
 
@@ -319,6 +325,46 @@ describe('eigenvalue tables per step', () => {
   });
 });
 
+function swept(
+  dat = spinModalDat(STEPS),
+  sweepRotor = false,
+): { doc: CadDocument; ctx: ReturnType<typeof eigenCase>['ctx']; analysisId: string } {
+  const modal = eigenCase({ type: 'modal', spinRpm: RPM, dat });
+  let doc = mustRun(modal.recorded, 'add_rigid_body', {
+    entityIds: [modal.bar.boxId],
+    id: 'frame',
+    massKg: 1,
+    inertiaKgM2: [0.01, 0.01, 0.01, 0, 0, 0],
+  });
+  for (const [id, x] of [
+    ['r1', 0],
+    ['r2', 100],
+  ] as const)
+    doc = mustRun(doc, 'add_rotor', {
+      id,
+      body: 'frame',
+      hub: [x, 0, 0],
+      axis: [0, 0, 1],
+      spin: 'ccw',
+      diameter: 0.254,
+      thrustCoefficient: 0.1,
+      powerCoefficient: 0.05,
+      source: 'test',
+      rpm: 3000,
+    });
+  const stored = doc.analysis?.cases[modal.bar.analysisId];
+  if (sweepRotor && stored?.spinSweep !== undefined && doc.analysis !== undefined)
+    // the rotor id is provenance, not part of the input hash: the recorded results stay valid
+    doc = {
+      ...doc,
+      analysis: {
+        ...doc.analysis,
+        cases: { ...doc.analysis.cases, [stored.id]: { ...stored, spinSweep: { ...stored.spinSweep, rotorId: 'r1' } } },
+      },
+    };
+  return { doc, ctx: modal.ctx, analysisId: modal.bar.analysisId };
+}
+
 describe('check_rotor_resonance on a solved sweep', () => {
   interface Row {
     rotorId: string;
@@ -340,45 +386,6 @@ describe('check_rotor_resonance on a solved sweep', () => {
     crossings: Row[];
   }
 
-  function swept(
-    dat = spinModalDat(STEPS),
-    sweepRotor = false,
-  ): { doc: CadDocument; ctx: ReturnType<typeof eigenCase>['ctx']; analysisId: string } {
-    const modal = eigenCase({ type: 'modal', spinRpm: RPM, dat });
-    let doc = mustRun(modal.recorded, 'add_rigid_body', {
-      entityIds: [modal.bar.boxId],
-      id: 'frame',
-      massKg: 1,
-      inertiaKgM2: [0.01, 0.01, 0.01, 0, 0, 0],
-    });
-    for (const [id, x] of [
-      ['r1', 100],
-      ['r2', -100],
-    ] as const)
-      doc = mustRun(doc, 'add_rotor', {
-        id,
-        body: 'frame',
-        hub: [x, 0, 0],
-        axis: [0, 0, 1],
-        spin: 'ccw',
-        diameter: 0.254,
-        thrustCoefficient: 0.1,
-        powerCoefficient: 0.05,
-        source: 'test',
-        rpm: 3000,
-      });
-    const stored = doc.analysis?.cases[modal.bar.analysisId];
-    if (sweepRotor && stored?.spinSweep !== undefined && doc.analysis !== undefined)
-      // the rotor id is provenance, not part of the input hash: the recorded results stay valid
-      doc = {
-        ...doc,
-        analysis: {
-          ...doc.analysis,
-          cases: { ...doc.analysis.cases, [stored.id]: { ...stored, spinSweep: { ...stored.spinSweep, rotorId: 'r1' } } },
-        },
-      };
-    return { doc, ctx: modal.ctx, analysisId: modal.bar.analysisId };
-  }
   const row = (data: Data, rotorId: string, harmonic: number, mode: number): Row => {
     const found = data.rows.find((entry) => entry.rotorId === rotorId && entry.harmonic === harmonic && entry.mode === mode);
     if (found === undefined) throw new Error(`no row ${rotorId} ${harmonic}P mode ${mode}`);
@@ -401,7 +408,7 @@ describe('check_rotor_resonance on a solved sweep', () => {
     expect(mode1.frequencyHz).toBe(100);
     expect(mode1.atOperating[0]?.marginPct).toBe(0);
     expect(mode1.atOperating[1]?.marginPct).toBeCloseTo((Math.abs(145 - 200) / 200) * 100, 9);
-    expect(data.sweep).toEqual({ rotorId: null, rpm: [0, ...RPM], drivenRotors: ['r1'] });
+    expect(data.sweep).toMatchObject({ rotorId: null, rpm: [0, ...RPM], drivenRotors: ['r1'] });
     expect(data.note).toContain('piecewise linear');
     expect(data.svg).toContain('<polyline');
     expect(data.svg).toContain('<circle');
@@ -486,5 +493,174 @@ describe('Campbell SVG with swept lines', () => {
     expect(svg.match(/<polyline/g)).toHaveLength(1);
     expect(svg).toContain('mode 2 50 Hz');
     expect(svg).toContain('(unspun)');
+  });
+});
+
+describe('spin sweep guards and cautions', () => {
+  const withBand = (source: CadDocument, analysisId: string, patch: Record<string, unknown>): CadDocument => {
+    const stored = source.analysis?.cases[analysisId];
+    if (stored === undefined || source.analysis === undefined) throw new Error('no case');
+    return { ...source, analysis: { ...source.analysis, cases: { ...source.analysis.cases, [analysisId]: { ...stored, ...patch } } } };
+  };
+  const sweepParams = (analysisId: string): Record<string, unknown> => ({ analysisId, axis: [0, 0, 1], point: [0, 0, 0], rpm: [100] });
+
+  it('refuses a frequency band minimum with a sweep (FLL_SPIN_BAND), in the command and in the deck; a band maximum is fine', () => {
+    const modal = eigenCase({ type: 'modal' });
+    const id = modal.bar.analysisId;
+    const banded = withBand(modal.recorded, id, { frequencyRangeHz: { min: 70 } });
+    const result = execute(banded, 'set_modal_spin_sweep', sweepParams(id));
+    expect(result.error?.code).toBe('FLL_SPIN_BAND');
+    expect(result.error?.remediation).toContain('minimum of frequencyRangeHz');
+    expectNoOp(result, banded);
+    const swept = eigenCase({ type: 'modal', spinRpm: [100] });
+    const written = writeInp(withBand(swept.recorded, id, { frequencyRangeHz: { min: 70 } }), id, swept.mesh);
+    expect('code' in written && written.code).toBe('FLL_SPIN_BAND');
+    expect(
+      execute(withBand(modal.recorded, id, { frequencyRangeHz: { max: 900 } }), 'set_modal_spin_sweep', sweepParams(id)).error,
+    ).toBeUndefined();
+  });
+
+  it('the curves of results solved under a band minimum are refused: a mode stiffening across it would shift every later position', () => {
+    const modal = eigenCase({ type: 'modal', spinRpm: RPM, dat: spinModalDat(STEPS) });
+    const analysis = modal.recorded.analysis?.cases[modal.bar.analysisId];
+    if (analysis === undefined || modal.results === null) throw new Error('no case');
+    const report = eigenReport(analysis, modal.results);
+    if (report?.kind !== 'modal') throw new Error('not modal');
+    expect(modeCurves(analysis, report, report.modes)).toBeInstanceOf(Map);
+    expect(modeCurves({ ...analysis, frequencyRangeHz: { min: 70 } }, report, report.modes)).toContain('shifts every later mode position');
+  });
+
+  it('names the loads a sweep does not apply (summary and deck comment) and refuses non-zero prescribed displacements (FLL_SPIN_DISPLACEMENT)', () => {
+    const loaded = eigenCase({ type: 'modal', load: true });
+    const id = loaded.bar.analysisId;
+    const set = execute(loaded.recorded, 'set_modal_spin_sweep', sweepParams(id));
+    expect(set.summary).toContain('NOT applied in the sweep (centrifugal preload only): P');
+    const withSweep = eigenCase({ type: 'modal', load: true, spinRpm: [100] });
+    const written = writeInp(withSweep.recorded, withSweep.bar.analysisId, withSweep.mesh);
+    if (!('text' in written)) throw new Error(JSON.stringify(written));
+    expect(written.text).toContain('** loads of the case are not written');
+    const displacement = (dofs: Record<string, number>): CadDocument =>
+      mustRun(loaded.recorded, 'add_fea_constraint', {
+        analysisId: id,
+        name: 'push',
+        kind: 'displacement',
+        dofs,
+        target: { entityId: loaded.bar.boxId, facesNear: [[2, 0.5, 0.5]] },
+      });
+    const displaced = displacement({ ux: 0.5 });
+    const refused = execute(displaced, 'set_modal_spin_sweep', sweepParams(id));
+    expect(refused.error?.code).toBe('FLL_SPIN_DISPLACEMENT');
+    expectNoOp(refused, displaced);
+    expect(execute(displacement({ ux: 0 }), 'set_modal_spin_sweep', sweepParams(id)).error).toBeUndefined();
+    const later = eigenCase({ type: 'modal', spinRpm: [100], support: 'none' });
+    expect(later.recorded.analysis?.cases[later.bar.analysisId]?.spinSweep).toBeDefined();
+  });
+});
+
+const rotorParams = (id: string, hub: number[], axis: number[]): Record<string, unknown> => ({
+  id,
+  body: 'frame',
+  hub,
+  axis,
+  spin: 'ccw',
+  diameter: 0.254,
+  thrustCoefficient: 0.1,
+  powerCoefficient: 0.05,
+  source: 'test',
+  rpm: 3000,
+});
+
+describe('check_rotor_resonance: tracking cautions, covered failures, driven rotors, moved rotor', () => {
+  interface Report {
+    rows: { mode: number; status: string; reason: string | null; minMarginPct: number | null }[];
+    status: string;
+    reviewRequired: boolean;
+    warnings: { code: string; remediation: string }[];
+    sweep: { drivenRotors: string[]; notDriven: { rotorId: string; reason: string }[] } | null;
+  }
+  type Setup = { doc: CadDocument; ctx: ReturnType<typeof eigenCase>['ctx']; analysisId: string };
+  const reportOf = (setup: Setup, params: Record<string, unknown>, doc: CadDocument = setup.doc): Report =>
+    execute(doc, 'check_rotor_resonance', { analysisId: setup.analysisId, plot: false, ...params }, setup.ctx).data as Report;
+  const REQUIREMENT = { marginSource: 'test requirement' };
+
+  function counterExample(): Setup {
+    // sorted tables of tracked A 20 -> 60 Hz and B 32 -> 44 Hz over 1500 -> 3000 rpm; the 1P ray is 25 -> 50 Hz
+    const modal = eigenCase({
+      type: 'modal',
+      spinRpm: [1500, 3000],
+      dat: spinModalDat([
+        [20, 32],
+        [20, 32],
+        [44, 60],
+      ]),
+    });
+    let doc = mustRun(modal.recorded, 'add_rigid_body', {
+      entityIds: [modal.bar.boxId],
+      id: 'frame',
+      massKg: 1,
+      inertiaKgM2: [0.01, 0.01, 0.01, 0, 0, 0],
+    });
+    doc = mustRun(doc, 'add_rotor', rotorParams('r1', [0, 0, 0], [0, 0, 1]));
+    return { doc, ctx: modal.ctx, analysisId: modal.bar.analysisId };
+  }
+
+  it('a ray between two adjacent sorted modes at both ends of a segment is unknown, not a silent pass (12 % / 20 % margins would pass 10 %)', () => {
+    const data = reportOf(counterExample(), { rpmBand: [1500, 3000], harmonics: [1], marginThresholdPct: 10, ...REQUIREMENT });
+    expect(data.rows.map((row) => row.status)).toEqual(['unknown', 'unknown']);
+    expect(data.rows[0]?.reason).toContain('may have swapped');
+    expect(data.rows[0]?.minMarginPct).toBeCloseTo(12, 9);
+    expect(data.rows[1]?.minMarginPct).toBeCloseTo(20, 9);
+    expect(data.status).toBe('unknown');
+    expect(data.reviewRequired).toBe(true);
+  });
+
+  it('a margin below the requirement still fails when a caution stands; modes far from the ray pass', () => {
+    const failed = reportOf(counterExample(), { rpmBand: [1500, 3000], harmonics: [1], marginThresholdPct: 15, ...REQUIREMENT });
+    expect(failed.rows[0]?.status).toBe('fail');
+    expect(failed.rows[0]?.reason).toContain('margin below 15 %; ');
+    expect(failed.status).toBe('fail');
+    const far = swept();
+    const passed = reportOf(far, { rotors: ['r1'], rpmBand: [1200, 2400], harmonics: [4], marginThresholdPct: 10, ...REQUIREMENT });
+    expect(passed.rows.find((row) => row.mode === 2)?.status).toBe('pass');
+  });
+
+  it('a crossing in the covered part of a band that runs above the swept range is a fail (margin 0), keeping the coverage reason', () => {
+    const data = reportOf(swept(), { rotors: ['r1'], rpmBand: [1000, 5000], harmonics: [4], marginThresholdPct: 10, ...REQUIREMENT });
+    const mode1 = data.rows.find((row) => row.mode === 1);
+    expect(mode1?.status).toBe('fail');
+    expect(mode1?.reason).toContain('above the swept range');
+  });
+
+  it('a sweep by axis drives the rotors on that axis only: a hub off the line or a tilted axis stays unswept and is listed with the reason', () => {
+    const base = swept();
+    let doc = mustRun(base.doc, 'add_rotor', rotorParams('r3', [0, 0, 40], [1, 0, 0]));
+    doc = mustRun(doc, 'add_rotor', rotorParams('r4', [0, 0, 80], [0, 0, 1]));
+    const data = reportOf(base, { rpmBand: [1000, 3000], harmonics: [4] }, doc);
+    expect(data.sweep?.drivenRotors).toEqual(['r1', 'r4']);
+    expect(data.sweep?.notDriven.map((entry) => entry.rotorId)).toEqual(['r2', 'r3']);
+    expect(data.sweep?.notDriven.find((entry) => entry.rotorId === 'r2')?.reason).toContain('hub is not on the sweep axis line');
+    expect(data.sweep?.notDriven.find((entry) => entry.rotorId === 'r3')?.reason).toContain('not parallel');
+  });
+
+  it('warns and requires review when the rotor of the sweep was edited after it (FLL_SPIN_ROTOR_MOVED), or is gone', () => {
+    const base = swept(undefined, true);
+    const params = { rotors: ['r1'], rpmBand: [100, 500], harmonics: [1], bladeCount: 2, marginThresholdPct: 5, ...REQUIREMENT };
+    const quiet = reportOf(base, params);
+    expect(quiet.warnings).toEqual([]);
+    expect(quiet.status).toBe('pass');
+    expect(quiet.reviewRequired).toBe(false);
+    const flight = base.doc.flight;
+    const r1 = flight?.rotors['r1'];
+    if (flight === undefined || r1 === undefined) throw new Error('no rotor');
+    const moved = { ...base.doc, flight: { ...flight, rotors: { ...flight.rotors, r1: { ...r1, hub: [5, 0, 0] } } } } as CadDocument;
+    const data = reportOf(base, params, moved);
+    expect(data.warnings.map((warning) => warning.code)).toEqual(['FLL_SPIN_ROTOR_MOVED']);
+    expect(data.warnings[0]?.remediation).toContain('set_modal_spin_sweep again');
+    expect(data.status).toBe('pass');
+    expect(data.reviewRequired).toBe(true);
+    const gone = { ...base.doc, flight: { ...flight, rotors: { r2: flight.rotors['r2'] } } } as CadDocument;
+    expect(reportOf(base, { rpmBand: [100, 500], harmonics: [1] }, gone).warnings.map((warning) => warning.code)).toEqual([
+      'FLL_SPIN_ROTOR_MOVED',
+    ]);
   });
 });

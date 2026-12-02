@@ -974,7 +974,13 @@ export const SLICE_SEEDS: Readonly<Record<string, PluginSliceSeed>> = {
   'cae#spin': {
     roots: ['analysis'],
     build: () => {
-      const doc = planOf(plans, 'fea_modal_cantilever')();
+      const planned = planOf(plans, 'fea_modal_cantilever')();
+      const stored = planned.analysis?.cases[analysisId(planned)];
+      if (stored === undefined || planned.analysis === undefined) throw new Error('no modal case');
+      // the plan's frequency band minimum is refused with a sweep (FLL_SPIN_BAND): the sweep seed keeps the lowest modes
+      const { frequencyRangeHz: _band, ...open } = stored;
+      void _band;
+      const doc = { ...planned, analysis: { ...planned.analysis, cases: { ...planned.analysis.cases, [stored.id]: open } } };
       return must(doc, 'set_modal_spin_sweep', { analysisId: analysisId(doc), axis: [0, 0, 1], point: [0, 0, 0], rpm: [1000, 2000, 3000] })
         .doc;
     },

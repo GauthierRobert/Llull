@@ -1,18 +1,40 @@
 /** Modal deck of a spinning structure (14 FLL-D25): the unspun `*FREQUENCY` step, then one `*STATIC` (CENTRIF) + `*STEP, PERTURBATION` `*FREQUENCY` pair per speed. */
 
+import type { AnalysisCase } from '@core/model/analysis';
 import { boundaryData } from './mechanical';
 import { ALL_ELEMENTS, type DeckContext, type DeckRefusal, type DeckSections } from './context';
 import { frequencyLine } from './eigen';
 import { appendAll } from '@lib/appendAll';
 import { hypotOf } from '@lib/hypotOf';
-import { linesText, num, row } from './format';
+import { commentText, linesText, num, row } from './format';
 
 const refuse = (code: string, message: string, ids: readonly string[]): DeckRefusal => ({ code, message, ids });
 
 /**
+ * What a spin sweep cannot be solved with: a minimum in `frequencyRangeHz` (a mode that stiffens across it enters the spun tables and shifts every later mode position of the Campbell lines),
+ * or a non-zero prescribed displacement (it would become a preload of the centrifugal static step).
+ */
+export function spinSweepProblem(analysis: AnalysisCase): { readonly code: string; readonly message: string } | null {
+  if (analysis.frequencyRangeHz?.min !== undefined)
+    return {
+      code: 'FLL_SPIN_BAND',
+      message: `frequencyRangeHz.min = ${analysis.frequencyRangeHz.min} Hz with a spin sweep: the modes that stiffen across it would shift the mode positions of the spun tables`,
+    };
+  for (const id of analysis.constraintOrder) {
+    const constraint = analysis.constraints[id];
+    if (constraint?.kind === 'displacement' && Object.values(constraint.dofs ?? {}).some((value) => value !== 0))
+      return {
+        code: 'FLL_SPIN_DISPLACEMENT',
+        message: `constraint '${id}' prescribes a non-zero displacement: the centrifugal static step of a spin sweep would take it as a preload`,
+      };
+  }
+  return null;
+}
+
+/**
  * Steps of a modal case with a `spinSweep`.
  * @invariant step 1 is the plain modal step (constraints, eigenvectors in the `.frd`), so its `.dat` table and mode sets are the unspun case; every speed then adds
- *   `*STEP[, NLGEOM]` `*STATIC` with `*DLOAD EALL, CENTRIF, omega^2, point, axis` and `*STEP, PERTURBATION` `*FREQUENCY` (no `.frd` output), eigenvalue tables in step order;
+ *   `*STEP[, NLGEOM]` `*STATIC` with `*DLOAD EALL, CENTRIF, omega^2, point, axis` and `*STEP, PERTURBATION` `*FREQUENCY` (`*NODE FILE, FREQUENCY=0` in every spun step: step 1's `*NODE FILE U` stays active in later steps, measured, and would write the static and spun mode sets into the `.frd`; with FREQUENCY=0 the `.frd` holds the unspun modes only and the `.dat` tables are unchanged), eigenvalue tables in step order;
  *   measured with ccx 2.21: each pair restarts from the undeformed state (loads of steps before a perturbation step are not accumulated), so the pairs are independent;
  *   NLGEOM is written unless a part is a beam (ccx 2.21 stops with `meanrotmpc: MPC has wrong number of terms` on NLGEOM with expanded beams; the linear static step gives the same stress stiffening)
  * @failure no constraint (the static step would be singular) -> FEA_NO_CONSTRAINTS; unresolved constraint target -> FEA_TARGET_UNRESOLVED; zero axis -> FEA_PARAM_INVALID
@@ -26,6 +48,8 @@ export function spinSweepSteps(ctx: DeckContext): DeckSections {
       `spin sweep of '${ctx.analysisId}': the preload step needs supports (add_fea_constraint); a free-spinning structure is not built`,
       [ctx.analysisId],
     );
+  const problem = spinSweepProblem(ctx.analysis);
+  if (problem !== null) return refuse(problem.code, `spin sweep of '${ctx.analysisId}': ${problem.message}`, [ctx.analysisId]);
   const boundary = boundaryData(ctx);
   if (!Array.isArray(boundary)) return boundary;
   const length = hypotOf([...sweep.axis]);
@@ -34,7 +58,19 @@ export function spinSweepSteps(ctx: DeckContext): DeckSections {
   const point = sweep.point.map((component) => component * ctx.lengthToAnalysis);
   const beam = Object.values(ctx.analysis.parts).some((idealization) => idealization.kind === 'beam');
   const frequency = frequencyLine(ctx);
-  const lines = ['** modal analysis, unspun (no rotation)', '*STEP', '*FREQUENCY', frequency, '*BOUNDARY'];
+  const ignored = ctx.analysis.loadOrder.map((id) => ctx.analysis.loads[id]?.name ?? id);
+  const lines = [
+    ...(ignored.length === 0
+      ? []
+      : [
+          `** loads of the case are not written (the preload of a spin sweep is the centrifugal load only): ${commentText(ignored.join(', '), 200)}`,
+        ]),
+    '** modal analysis, unspun (no rotation)',
+    '*STEP',
+    '*FREQUENCY',
+    frequency,
+    '*BOUNDARY',
+  ];
   appendAll(lines, boundary);
   lines.push('*NODE FILE', 'U', '*END STEP');
   for (const rpm of sweep.rpm) {
@@ -46,8 +82,8 @@ export function spinSweepSteps(ctx: DeckContext): DeckSections {
       '*BOUNDARY',
     );
     appendAll(lines, boundary);
-    lines.push('*DLOAD', `${ALL_ELEMENTS}, CENTRIF, ${row(omega * omega, ...point, ...axis)}`, '*END STEP');
-    lines.push('*STEP, PERTURBATION', '*FREQUENCY', frequency, '*END STEP');
+    lines.push('*NODE FILE, FREQUENCY=0', 'U', '*DLOAD', `${ALL_ELEMENTS}, CENTRIF, ${row(omega * omega, ...point, ...axis)}`, '*END STEP');
+    lines.push('*STEP, PERTURBATION', '*FREQUENCY', frequency, '*NODE FILE, FREQUENCY=0', 'U', '*END STEP');
   }
   return { text: linesText(lines) };
 }

@@ -10,7 +10,7 @@ import { eigenReport } from '../results/eigenReport';
 import { crossingRpm, excitationHz } from './campbellMath';
 import { rowFigures } from './rowFigures';
 import { refuseSpin } from './spinCodes';
-import { modeCurves, sweepReport, sweptLine } from './sweepData';
+import { drivenRotors, modeCurves, sweepReport, trackingCautions } from './sweepData';
 import { CAMPBELL_WIDTH, campbellSvg } from './campbellSvg';
 import { refuseFll } from './codes';
 import { rotorsOfFlightModel, trimmedRpm } from './rotorSource';
@@ -36,16 +36,20 @@ interface Row {
   reason: string | null;
 }
 
-/** Status of one row: unknown without a band or without a caller-given margin requirement, else pass / fail against it. */
+/**
+ * Status of one row: unknown without a band or without a caller-given margin requirement; fail whenever the smallest margin (of the covered part of the band) is below it; else unknown while a
+ * caution stands (band not covered by the sweep, sorted modes that may hide a crossing), else pass.
+ */
 function statusOf(
   minMargin: number | null,
   threshold: number | undefined,
-  coverage: string | null,
+  caution: string | null,
 ): { status: Status; reason: string | null } {
-  if (coverage !== null) return { status: 'unknown', reason: coverage };
-  if (minMargin === null) return { status: 'unknown', reason: 'no rpm band for this rotor (give rpmBand or a controller / rotor speed)' };
+  if (minMargin === null)
+    return { status: 'unknown', reason: caution ?? 'no rpm band for this rotor (give rpmBand or a controller / rotor speed)' };
   if (threshold === undefined) return { status: 'unknown', reason: 'no margin requirement given (marginThresholdPct + marginSource)' };
-  return minMargin >= threshold ? { status: 'pass', reason: null } : { status: 'fail', reason: `margin below ${threshold} %` };
+  if (minMargin < threshold) return { status: 'fail', reason: `margin below ${threshold} %${caution === null ? '' : `; ${caution}`}` };
+  return caution === null ? { status: 'pass', reason: null } : { status: 'unknown', reason: caution };
 }
 
 /** The first inconsistent pair of inputs: a margin requirement without its source (or the reverse), an rpm band with low above high. */
@@ -83,7 +87,7 @@ export const checkRotorResonance = defineCommand({
     'harmonic k (default [1, 2, B]: 1 and 2 per rev plus the blade count B when known, blade passing; pass harmonics for others such as 2B or coaxial orders) and each elastic mode, the crossing speed rpm = 60 f / k when it ' +
     'lies inside the rotor rpm band, and the margin |f_mode - f_exc| / f_exc x 100 % with f_exc = k rpm / 60, at the operating speeds and as the smallest value over ' +
     'the band (0 at a crossing). Reads the stored modal frequencies only (create_analysis modal, solved; unsolved or stale results are refused); rigid-body modes (about 0 Hz) are skipped; ' +
-    'frequencies are taken as constant with rpm (no centrifugal stiffening or gyroscopic split: the Campbell mode lines are horizontal) UNLESS the analysis carries a spin sweep (set_modal_spin_sweep, solved): then the mode lines are piecewise linear between the swept speeds (0 and the swept rpm; centrifugal stiffening, still no gyroscopic split), the crossings are the roots of f(rpm) - k rpm / 60 per segment (exact at the sweep points, rows then carry crossingsRpm[]), a band above the last swept speed is not extrapolated (status unknown), and data.sweep names the swept speeds and the rotors the sweep drives (the named rotor, or all when it was given by axis). The rpm band is the caller rpmBand, else the ' +
+    'frequencies are taken as constant with rpm (no centrifugal stiffening or gyroscopic split: the Campbell mode lines are horizontal) UNLESS the analysis carries a spin sweep (set_modal_spin_sweep, solved): then the mode lines are piecewise linear between the swept speeds (0 and the swept rpm; centrifugal stiffening, still no gyroscopic split), the crossings are the roots of f(rpm) - k rpm / 60 per segment (exact at the sweep points, rows then carry crossingsRpm[]), a band above the last swept speed is not extrapolated (status unknown), and data.sweep names the swept speeds, the rotors the sweep drives (the named rotor; for a sweep given by axis + point the rotors whose axis is parallel within 1 degree and whose hub is on the axis line) and notDriven[] with the reason (those keep the unswept constant frequencies). The stored frequencies are sorted, not tracked by mode shape: a row is status unknown, with the reason, where on a sweep segment the harmonic ray lies between two adjacent sorted modes at both ends and their gap is at most one excitation frequency (a swapped pair could cross the ray unseen); a row whose covered margin is below the requirement still fails. data.warnings[] { code, message, remediation } lists FLL_SPIN_ROTOR_MOVED when the rotor record no longer holds the axis and hub the sweep was set with (reviewRequired). The rpm band is the caller rpmBand, else the ' +
     'minRpm..maxRpm of the flight controller commanding the rotor (scenario picks it), else the rotor own constant rpm; the operating speeds are the caller operatingRpm, else the ' +
     'trimmed speed of scenario (trim_flight at airspeedMps / flightPathDeg), else the rotor own rpm when above 0. The blade count is the rotor own bladeCount (add_rotor), else the caller bladeCount ' +
     '(all rotors) or bladeCounts (per rotor id; a value that disagrees with a stored count is refused, FLL_BLADE_COUNT_CONFLICT), else the blade-passing harmonic is listed as unassessed. The required margin is NEVER defaulted: give marginThresholdPct and ' +
@@ -182,7 +186,7 @@ export const checkRotorResonance = defineCommand({
         `the modal results hold no elastic mode (frequency above the rigid-body threshold ${eigen.rigidBodyHz} Hz)`,
       );
     const sweep = analysis.spinSweep;
-    const swept = modeCurves(sweep, eigen, modes);
+    const swept = modeCurves(analysis, eigen, modes);
     if (typeof swept === 'string')
       return refuseSpin(doc, NAME, 'FLL_SPIN_RESULTS_MISSING', `analysis '${params.analysisId}' has a spin sweep but ${swept}`, [
         params.analysisId,
@@ -200,6 +204,12 @@ export const checkRotorResonance = defineCommand({
       );
     const rotors = records.filter((rotor) => params.rotors === undefined || params.rotors.includes(rotor.id));
     if (rotors.length === 0) return fail('FLL_NO_ROTORS', 'no rotor selected: nothing to check');
+    const driven = drivenRotors(
+      doc,
+      sweep,
+      rotors.map((rotor) => rotor.id),
+      ctx,
+    );
     const conflicts = rotors.flatMap((rotor) => {
       const given = params.bladeCounts?.[rotor.id] ?? params.bladeCount;
       return rotor.bladeCount !== null && given !== undefined && given !== rotor.bladeCount
@@ -265,10 +275,12 @@ export const checkRotorResonance = defineCommand({
             'blade count not stated (add_rotor bladeCount, or bladeCount / bladeCounts here): the blade-passing harmonic is not checked',
         });
       const orders = [...new Set([...baseHarmonics, ...(blades === null ? [] : [blades])])].sort((a, b) => a - b);
-      for (const harmonic of orders)
+      const isDriven = driven.driven.has(rotor.id);
+      for (const harmonic of orders) {
+        const cautions = trackingCautions(eigen, harmonic, isDriven ? band : null);
         for (const mode of modes) {
-          const swept = sweptLine(sweep, curves, rotor.id, mode.mode);
-          const figures = rowFigures(mode.frequencyHz, harmonic, band, operating.rpms, swept);
+          const swept = isDriven ? (curves.get(mode.mode) ?? null) : null;
+          const figures = rowFigures(mode.frequencyHz, harmonic, band, operating.rpms, swept, cautions.get(mode.mode) ?? null);
           rows.push({
             rotorId: rotor.id,
             harmonic,
@@ -283,6 +295,7 @@ export const checkRotorResonance = defineCommand({
             ...statusOf(figures.minMarginPct, threshold, figures.coverage),
           });
         }
+      }
       return {
         rotorId: rotor.id,
         bandRpm: band === null ? null : [band.low, band.high],
@@ -302,7 +315,7 @@ export const checkRotorResonance = defineCommand({
         : rows.length === 0 || rows.some((row) => row.status === 'unknown') || unassessed.length > 0
           ? 'unknown'
           : 'pass';
-    const reviewRequired = status !== 'pass' || trust.resultsArtifact?.binding === 'imported-unbound';
+    const reviewRequired = status !== 'pass' || driven.warnings.length > 0 || trust.resultsArtifact?.binding === 'imported-unbound';
     const svg =
       params.plot === false || bands.length === 0
         ? null
@@ -339,6 +352,7 @@ export const checkRotorResonance = defineCommand({
       ...sweepReport(
         sweep,
         rotors.map((rotor) => rotor.id),
+        driven,
       ),
       svg,
       width: svg === null ? null : CAMPBELL_WIDTH,
