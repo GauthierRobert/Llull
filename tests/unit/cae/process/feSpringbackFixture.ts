@@ -5,6 +5,7 @@ import type { ExecutionContext } from '@core/commands/types';
 import type { FeMeshArtifact, FeResultsArtifact } from '@core/model/analysis';
 import type { CadDocument } from '@core/model/types';
 import { analysisInputHash } from '@cae/hash/inputHash';
+import { caseOf, withCase } from '@cae/shared/access';
 import { meshSummary, resultsSummary } from '@cae/results/summary';
 import { hashOf, mustRun, portOf } from '../deckFixtures';
 import { nonlinearBar, step } from '../nonlinear/support';
@@ -55,6 +56,10 @@ export interface BentOptions {
   readonly formControl?: Record<string, unknown>;
   /** Node whose displacement is missing from the release increment. */
   readonly dropNode?: number;
+  /** Document length unit (default mm, the unit of the analysis). */
+  readonly units?: 'cm';
+  /** Idealization of the strip part. */
+  readonly partKind?: 'plane_strain' | 'plane_stress';
 }
 
 /** The nonlinear bar of the nonlinear fixtures with a rotation step and a release step, a hand-built mesh and results (DISP of every node at the end of each step), recorded through the commands. */
@@ -86,6 +91,13 @@ export function bentStrip(options: BentOptions): BentStrip {
     control: options.releaseControl ?? { kind: 'load', ...increments },
   });
   doc = release.doc;
+  const analysis = caseOf(doc, base.analysisId);
+  if (options.partKind !== undefined && analysis !== undefined)
+    doc = withCase(doc, {
+      ...analysis,
+      parts: { ...analysis.parts, [base.boxId]: { kind: options.partKind, thickness: 1 } },
+    } as typeof analysis);
+  if (options.units !== undefined) doc = { ...doc, units: options.units };
   const mesh: FeMeshArtifact = {
     kind: 'fe_mesh',
     unitSystem: 'N-mm-t-s',

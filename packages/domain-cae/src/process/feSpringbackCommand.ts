@@ -51,6 +51,14 @@ function inputProblem(
   if (!nonlinear.stepOrder.includes(releaseStep)) return { message: `no step '${releaseStep}'`, path: 'releaseStep' };
   if (nonlinear.stepOrder.indexOf(releaseStep) <= nonlinear.stepOrder.indexOf(formStep))
     return { message: `releaseStep '${releaseStep}' must come after formStep '${formStep}'`, path: 'releaseStep' };
+  for (const between of nonlinear.stepOrder.slice(nonlinear.stepOrder.indexOf(formStep) + 1, nonlinear.stepOrder.indexOf(releaseStep))) {
+    const kind = nonlinear.steps[between]?.control.kind;
+    if (kind === 'rotation' || kind === 'displacement')
+      return {
+        message: `step '${between}' between formStep and releaseStep is a ${kind} drive: the formed state would not be the one released`,
+        path: 'releaseStep',
+      };
+  }
   const control = nonlinear.steps[releaseStep]?.control;
   if (control?.kind === 'rotation')
     return { message: `releaseStep '${releaseStep}' still prescribes a rotation: it is a drive, not a release`, path: 'releaseStep' };

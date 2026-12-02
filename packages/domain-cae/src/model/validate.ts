@@ -199,12 +199,14 @@ function checkNonlinear(scope: Scope, analysisCase: Record<string, unknown>, whe
       scope.errors.push(`${where}.constitutiveSets: '${entityId}' is invalid`);
 }
 
-/** A nonlinear_static case takes solid, plane_stress and plane_strain parts: a shell part is an error. */
+/** A nonlinear_static case takes solid, plane_stress and plane_strain parts: any other idealization (shell, beam) is an error. */
 function nonlinearShellErrors(analysisCase: Record<string, unknown>, parts: unknown, where: string): string[] {
   if (analysisCase['type'] !== 'nonlinear_static' || !isRecord(parts)) return [];
   return Object.entries(parts).flatMap(([entityId, idealization]) =>
-    isRecord(idealization) && idealization['kind'] === 'shell'
-      ? [`${where}: part '${entityId}' is a shell: nonlinear_static cases take solid, plane_stress and plane_strain parts`]
+    isRecord(idealization) && !['solid', 'plane_stress', 'plane_strain'].includes(String(idealization['kind']))
+      ? [
+          `${where}: part '${entityId}' is a ${String(idealization['kind'])} part: nonlinear_static cases take solid, plane_stress and plane_strain parts`,
+        ]
       : [],
   );
 }

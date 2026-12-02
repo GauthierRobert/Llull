@@ -32,9 +32,12 @@ const fitRow = (fit: Fit, mm: number, nodes: number): Record<string, unknown> =>
         nodes: fit.points,
       };
 
-/** The stress state the FE idealization corresponds to: plane_strain when a part is plane strain, else uniaxial. */
-const expectedState = (analysis: AnalysisCase): BendMaterial['stressState'] =>
-  Object.values(analysis.parts).some((part) => part.kind === 'plane_strain') ? 'plane_strain' : 'uniaxial';
+/** The stress state a plane idealization corresponds to (plane_strain parts: plane_strain, plane_stress: uniaxial); null when no part is planar (a solid is not judged). */
+function expectedState(analysis: AnalysisCase): BendMaterial['stressState'] | null {
+  const kinds = Object.values(analysis.parts).map((part) => part.kind);
+  if (kinds.includes('plane_strain')) return 'plane_strain';
+  return kinds.includes('plane_stress') ? 'uniaxial' : null;
+}
 
 /** Warnings: small displacements, a fibre that is no circle, a straight released fibre, an elastic closed form, a stress state that does not match the parts. */
 function fitItems(analysis: AnalysisCase, formed: ArcFit, released: Fit, closed: ClosedFormRow | null): Item[] {
@@ -55,10 +58,11 @@ function fitItems(analysis: AnalysisCase, formed: ArcFit, released: Fit, closed:
     warn('PRC_FE_SPRINGBACK_RELEASED_STRAIGHT', 'the released fibre is straight: the bend sprang fully back (radius null, angle 0)');
   if (closed !== null && closed.regime === 'elastic')
     warn('PRC_BEND_ELASTIC', `u ${round(closed.u)} >= 0.5: the closed form does not yield (R >= ${round(closed.elasticLimitRadius)} mm)`);
-  if (closed !== null && closed.stressState !== expectedState(analysis))
+  const expected = expectedState(analysis);
+  if (closed !== null && expected !== null && closed.stressState !== expected)
     warn(
       'PRC_FE_SPRINGBACK_STATE_MISMATCH',
-      `closedForm.stressState is ${closed.stressState} but the parts of the case call for ${expectedState(analysis)} (plane_strain parts: plane_strain; solid and plane_stress parts: uniaxial)`,
+      `closedForm.stressState is ${closed.stressState} but the plane parts of the case call for ${expected} (plane_strain parts: plane_strain; plane_stress parts: uniaxial)`,
     );
   return items;
 }

@@ -9,6 +9,9 @@ import { nonlinearValueProblems } from '@cae/nonlinear/shape';
 import { rotationBoundaryLines, rotationDisplacement } from '@cae/nonlinear/rotationDeck';
 import type { DeckContext } from '@cae/decks/context';
 import { analysisErrors } from '@cae/model/validate';
+import { buildDeckContext } from '@cae/decks/context';
+import { nonlinearSteps } from '@cae/nonlinear/deck';
+import { checkNonlinearItems } from '@cae/nonlinear/check';
 import { X2_NODES, barMesh, mustRun } from '../deckFixtures';
 import { nonlinearBar, step } from './support';
 import { INCREMENTS, rotatedBar, type Rotated } from './rotationFixture';
@@ -288,20 +291,60 @@ describe('plane targets and the rest of the review fixes', () => {
     expect(lines.map((line) => line.slice(0, 7))).toEqual(['7, 1, 1', '7, 2, 2']);
   });
 
-  it('refuses a rotation next to an imperfection and a shell part of a nonlinear case at load', () => {
+  it('refuses, in the deck and in check_analysis, a solid rotation about x once the part became plane_strain', () => {
+    const { doc, analysisId, slab } = planeDoc();
+    const solid = mustRun(doc, 'set_part_idealization', { analysisId, entityId: slab });
+    const stepped = execute(solid, 'add_analysis_step', {
+      analysisId,
+      name: 'bend',
+      multipliers: {},
+      control: rotationOf(slab, [1, 0, 0]),
+    });
+    expect(stepped.rejected, stepped.summary).not.toBe(true);
+    const planar = mustRun(stepped.document, 'set_part_idealization', {
+      analysisId,
+      entityId: slab,
+      idealization: 'plane_strain',
+      thickness: 1,
+      sourceFacesNear: [[1, 0.5, 0]],
+    });
+    const ctx = buildDeckContext(planar, analysisId, barMesh(planar, analysisId, slab, {}));
+    if (ctx === null) throw new Error('no deck context');
+    const written = nonlinearSteps(ctx);
+    expect(written).toMatchObject({ code: 'NLS_CONTROL_INVALID' });
+    expect('message' in written && written.message).toContain('axis parallel to z');
+    const items = checkNonlinearItems(planar, caseOf(planar, analysisId)!);
+    expect(items.some((entry) => entry.code === 'NLS_CONTROL_INVALID' && entry.message.includes('parallel to z'))).toBe(true);
+  });
+
+  it('refuses a rotation next to an imperfection and a shell or beam part of a nonlinear case at load', () => {
     const bar = rotatedBar();
     const base = caseOf(bar.doc, bar.analysisId);
     if (base?.nonlinear === undefined) throw new Error('no nonlinear slice');
+    const imperfection = {
+      id: 'imp',
+      fromAnalysisId: 'bk',
+      sourceResultsHash: 'a'.repeat(64),
+      amplitudeSource: 'test input',
+      modes: [{ mode: 1, amplitude: 0.5, factor: 4.5 }],
+    };
     const withImperfection = withCase(bar.doc, {
       ...base,
-      nonlinear: { ...base.nonlinear, imperfections: { i: {} }, imperfectionOrder: ['i'] },
+      nonlinear: { ...base.nonlinear, imperfections: { imp: imperfection }, imperfectionOrder: ['imp'] },
     } as unknown as typeof base);
-    const written = writeInp(withImperfection, bar.analysisId, barMesh(withImperfection, bar.analysisId, bar.boxId, bar.sets));
-    expect(written).toMatchObject({ code: expect.stringMatching(/^NLS_/) });
+    const ctx = buildDeckContext(withImperfection, bar.analysisId, barMesh(withImperfection, bar.analysisId, bar.boxId, bar.sets));
+    if (ctx === null) throw new Error('no deck context');
+    const written = nonlinearSteps(ctx);
+    expect(written).toMatchObject({ code: 'NLS_CONTROL_INVALID' });
+    expect('message' in written && written.message).toContain('cannot be combined with an imperfection');
+    const items = checkNonlinearItems(withImperfection, caseOf(withImperfection, bar.analysisId)!);
+    expect(items.some((entry) => entry.code === 'NLS_CONTROL_INVALID' && entry.message.includes('imperfection'))).toBe(true);
     const shell = JSON.parse(JSON.stringify(bar.doc)) as { analysis: { cases: Record<string, { parts: Record<string, unknown> }> } };
     const parts = shell.analysis.cases[bar.analysisId]?.parts;
     if (parts === undefined) throw new Error('no parts');
     parts[bar.boxId] = { kind: 'shell', thickness: 1, offset: 0 };
     expect(analysisErrors(shell as unknown as Record<string, unknown>).some((error) => error.includes('is a shell'))).toBe(true);
+    parts[bar.boxId] = { kind: 'beam' };
+    expect(analysisErrors(shell as unknown as Record<string, unknown>).some((error) => error.includes('is a beam part'))).toBe(true);
   });
 });

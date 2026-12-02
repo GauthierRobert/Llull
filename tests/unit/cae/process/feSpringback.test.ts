@@ -124,7 +124,7 @@ describe('fe_springback_report', () => {
     expect(data.closedForm.effectiveE).toBeCloseTo(E, 6);
     expect(data.closedForm.inputs.nu.value).toBe(0.3);
     refusedWith(ask(strip, { closedForm: { ...MATERIAL, stressState: 'plane_strain' } }), strip.doc, 'PRC_POISSON_MISSING');
-    expect(data.items.map((item: Item) => item.code)).toEqual(['PRC_FE_SPRINGBACK_STATE_MISMATCH']);
+    expect(data.items).toEqual([]);
   });
 
   it('warns PRC_BEND_ELASTIC when the closed form does not yield', () => {
@@ -239,13 +239,48 @@ describe('fe_springback_report', () => {
   });
 
   it('reports the fibre segment in mm whatever the document unit', () => {
-    const strip = bentStrip({ formedRadius: 4, releasedRadius: 6.8 });
-    const data = dataOf(ask(strip));
+    const data = dataOf(ask(bentStrip({ formedRadius: 4, releasedRadius: 6.8 })));
     expect(data.fibre).toMatchObject({ from: [0, 0.5, 0], to: [2, 0.5, 0], tolerance: 1e-6 });
-    const cm = { ...strip, doc: { ...strip.doc, units: 'cm' } } as BentStrip;
-    const inCm = ask(cm, { fibre: { from: [0, 0.05, 0], to: [0.2, 0.05, 0], tolerance: 1e-7 } });
-    if (inCm.rejected === true) expect(inCm.error?.code).toMatch(/^FEA_|^PRC_/);
-    else expect(dataOf(inCm).fibre).toMatchObject({ from: [0, 0.5, 0], to: [2, 0.5, 0] });
+    const cm = bentStrip({ formedRadius: 4, releasedRadius: 6.8, units: 'cm' });
+    const inCm = dataOf(ask(cm, { fibre: { from: [0, 0.05, 0], to: [0.2, 0.05, 0], tolerance: 1e-7 } }));
+    expect(inCm.fibre.from).toEqual([0, 0.5, 0]);
+    expect(inCm.fibre.to.map((value) => Number(value.toFixed(9)))).toEqual([2, 0.5, 0]);
+    expect(inCm.fibre.tolerance).toBeCloseTo(1e-6, 12);
+    expect(inCm.formed.radius).toBeCloseTo(4, 9);
+  });
+
+  it('judges the closed-form stress state against plane parts only', () => {
+    const plane = { ...MATERIAL, stressState: 'plane_strain', nu: { value: 0.3, source: SOURCE } };
+    const solid = dataOf(ask(bentStrip({ formedRadius: 4, releasedRadius: 6.8 }), { closedForm: plane }));
+    expect(solid.items).toEqual([]);
+    const strain = bentStrip({ formedRadius: 4, releasedRadius: 6.8, partKind: 'plane_strain' });
+    expect(dataOf(ask(strain, { closedForm: plane })).items).toEqual([]);
+    expect(dataOf(ask(strain, { closedForm: MATERIAL })).items.map((item: Item) => item.code)).toEqual([
+      'PRC_FE_SPRINGBACK_STATE_MISMATCH',
+    ]);
+    const stress = bentStrip({ formedRadius: 4, releasedRadius: 6.8, partKind: 'plane_stress' });
+    expect(dataOf(ask(stress, { closedForm: MATERIAL })).items).toEqual([]);
+    expect(dataOf(ask(stress, { closedForm: plane })).items.map((item: Item) => item.code)).toEqual(['PRC_FE_SPRINGBACK_STATE_MISMATCH']);
+  });
+
+  it('refuses a drive step between the form and the release step', () => {
+    const strip = bentStrip({ formedRadius: 4, releasedRadius: 6.8 });
+    const nonlinear = strip.doc.analysis?.cases[strip.analysisId]?.nonlinear;
+    const formControl = nonlinear?.steps[strip.formStep]?.control;
+    if (formControl === undefined) throw new Error('no form control');
+    const between = execute(strip.doc, 'add_analysis_step', {
+      analysisId: strip.analysisId,
+      name: 'more',
+      multipliers: {},
+      control: formControl,
+    });
+    expect(between.rejected, between.summary).not.toBe(true);
+    const doc = execute(between.document, 'delete_analysis_step', { analysisId: strip.analysisId, stepId: strip.releaseStep }).document;
+    const reAdded = execute(doc, 'add_analysis_step', { analysisId: strip.analysisId, name: 'release', multipliers: {}, control: LOAD });
+    const rotated = { ...strip, doc: reAdded.document, releaseStep: reAdded.affected[0] ?? '' };
+    // form, a second rotation step, then the release: the second rotation sits strictly between formStep (the first) and releaseStep
+    refusedWith(ask(rotated), rotated.doc, 'PRC_FE_SPRINGBACK_INPUT_INVALID');
+    expect(ask(rotated).summary).toContain('between formStep and releaseStep');
   });
 
   it('is pure and deterministic', () => {
