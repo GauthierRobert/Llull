@@ -3,7 +3,11 @@
 import type { CadPlugin } from '@core/plugins/plugin';
 import { copyCatalog } from './catalog';
 import { equipmentCopy } from './behaviours/equipment';
+import { elementsCopy } from './behaviours/elements';
 import { lineCopy, runCopy } from './behaviours/piping';
+import { spaceCopy } from './behaviours/spaces';
+import { exRatingCopy, fireproofingCopy, provisionCopy, steelConnectionCopy } from './behaviours/structure';
+import { supportCopy, trapezeCopy } from './behaviours/supports';
 import { registerCopyBehaviour } from './registry';
 
 export const copyPlugin: CadPlugin = {
@@ -11,6 +15,19 @@ export const copyPlugin: CadPlugin = {
   toolset: 'coordination',
   commands: copyCatalog,
   onInstall: () => {
-    for (const behaviour of [equipmentCopy, lineCopy, runCopy]) registerCopyBehaviour(behaviour);
+    for (const behaviour of [
+      equipmentCopy,
+      elementsCopy,
+      lineCopy,
+      runCopy,
+      supportCopy,
+      trapezeCopy,
+      steelConnectionCopy,
+      fireproofingCopy,
+      spaceCopy,
+      exRatingCopy,
+      provisionCopy,
+    ])
+      registerCopyBehaviour(behaviour);
   },
 };

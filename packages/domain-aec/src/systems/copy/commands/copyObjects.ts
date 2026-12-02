@@ -40,7 +40,8 @@ export const copyObjectsWithRelationships = defineCommand({
     linked: z.boolean().optional().describe('true: copied equipment follows its source (linked copy); other objects are copied once.'),
   }),
   run: (doc, params, ctx): CommandResult => {
-    const offset = params.offset ?? [0, 0, 0];
+    const given = params.offset ?? [0, 0, 0];
+    const offset = given.length === 2 ? [given[0] as number, given[1] as number, 0] : given;
     const centre = params.rotationCentre ?? [0, 0];
     const rotation = ((params.rotationDeg ?? 0) * Math.PI) / 180;
     if (!finite3(offset) || centre.length !== 2 || !centre.every(Number.isFinite) || !Number.isFinite(rotation))
