@@ -590,16 +590,38 @@ describe('tracking cautions of three lines', () => {
     expect(sweepCrossings(curve, 1, 2000, 3000)).toEqual([]);
   });
 
-  it('wide gaps stay unflagged by design (gap above one excitation frequency), and a ray outside the lines at an end flags nothing', () => {
-    const wide = {
-      ...eigen,
-      spin: [
-        { rpm: 0, frequenciesHz: [30, 40, 50] },
-        { rpm: 1500, frequenciesHz: [10, 80, 90] },
-        { rpm: 3000, frequenciesHz: [10, 20, 200] },
-      ],
-    } as typeof eigen;
-    expect(trackingCautions(wide, 1, { low: 2000, high: 3000 }).size).toBe(0);
+  const withSpin = (spin: { rpm: number; frequenciesHz: number[] }[]): typeof eigen =>
+    ({ kind: 'modal', modes: [1, 2, 3].map((mode) => ({ mode, frequencyHz: 30 })), spin }) as unknown as typeof eigen;
+
+  it('the two-line example is flagged (R_up 40 against 2 x 28)', () => {
+    const two = withSpin([
+      { rpm: 0, frequenciesHz: [20, 32] },
+      { rpm: 1500, frequenciesHz: [20, 32] },
+      { rpm: 3000, frequenciesHz: [44, 60] },
+    ]);
+    expect([...trackingCautions(two, 1, { low: 1500, high: 3000 }).keys()]).toEqual([1, 2]);
+  });
+
+  it('flat, separated lines under a growing blade-passing ray stay clear (4P 100 -> 200 Hz, lines 90 -> 95 and 260 -> 265 Hz: R_up 175 against 2 x 5)', () => {
+    const flat = withSpin([
+      { rpm: 0, frequenciesHz: [90, 260] },
+      { rpm: 1500, frequenciesHz: [90, 260] },
+      { rpm: 3000, frequenciesHz: [95, 265] },
+    ]);
+    expect(trackingCautions(flat, 4, { low: 1500, high: 3000 }).size).toBe(0);
+  });
+
+  it('the measured blade stays clear: [72.66, 134.48, 425.83] -> [86.63, 135.82, 439.9] Hz under rays through every gap', () => {
+    const blade = withSpin([
+      { rpm: 0, frequenciesHz: [67.5, 134.05, 420.57] },
+      { rpm: 1500, frequenciesHz: [72.66, 134.48, 425.83] },
+      { rpm: 3000, frequenciesHz: [86.63, 135.82, 439.9] },
+    ]);
+    // 1P is 25 -> 50 Hz (below all lines), 2P 50 -> 100 (below / inside mode 1 only at the end), 4P 100 -> 200 (between modes 1 and 2), 8P 200 -> 400 (between modes 2 and 3)
+    for (const harmonic of [1, 2, 4, 8, 12]) expect(trackingCautions(blade, harmonic, { low: 1500, high: 3000 }).size).toBe(0);
+  });
+
+  it('a ray outside the lines at an end, a band that misses the segment, and no band flag nothing', () => {
     expect(trackingCautions(eigen, 1, { low: 0, high: 1000 }).size).toBe(0);
     expect(trackingCautions(eigen, 1, null).size).toBe(0);
   });
@@ -712,7 +734,7 @@ describe('check_rotor_resonance: tracking cautions, covered failures, driven rot
     expect(data.sweep?.tolerances).toEqual({
       parallelDeg: 1,
       onAxis: { value: 0.001, unit: 'rotor diameter (hub distance from the axis line)' },
-      ambiguityGap: 1,
+      swapReach: 2,
       defaulted: true,
       source: 'llull heuristic',
     });
@@ -732,6 +754,22 @@ describe('check_rotor_resonance: tracking cautions, covered failures, driven rot
     const onlyR2 = reportOf(base, { ...band, rotors: ['r2'] });
     expect(onlyR2.status).toBe('unknown');
     expect(onlyR2.reviewRequired).toBe(true);
+  });
+
+  it('the on-axis tolerance follows the document unit: in a metre document a rotor 0.2 mm off the line is driven, 1 mm off is not (0.254 mm allowance)', () => {
+    const { doc, ctx } = swept();
+    const metres = { ...doc, units: 'm' } as CadDocument;
+    const driven = (offsetMetres: number): string[] => [
+      ...drivenRotors(metres, { axis: [0, 0, 1], point: [offsetMetres, 0, 0], rpm: [100] }, ['r1'], ctx).driven,
+    ];
+    expect(driven(0.0002)).toEqual(['r1']);
+    expect(driven(0.001)).toEqual([]);
+    const inches = { ...doc, units: 'in' } as CadDocument;
+    const drivenIn = (offsetInches: number): string[] => [
+      ...drivenRotors(inches, { axis: [0, 0, 1], point: [offsetInches, 0, 0], rpm: [100] }, ['r1'], ctx).driven,
+    ];
+    expect(drivenIn(0.009)).toEqual(['r1']);
+    expect(drivenIn(0.011)).toEqual([]);
   });
 
   it('the on-axis tolerance is an absolute distance (0.001 rotor diameters): a rounded point drives the rotor, a point far along the axis does not hide a hub that is off the line', () => {

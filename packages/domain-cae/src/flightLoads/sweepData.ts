@@ -10,13 +10,14 @@ import type { ModalReport } from '../results/eigenReport';
 import type { ModeCurve } from './campbellSweep';
 import { spinRemediation } from './spinCodes';
 import { rotorSpinAxis } from './spinRotor';
+import { maxOf } from '@lib/arrayExtrema';
 
 /** llull heuristics, not engineering defaults (reported in data.sweep.tolerances): a rotor axis is parallel to the sweep axis within 1 degree (sin 1 deg), and its hub is on the axis line within this fraction of the rotor diameter. */
 const PARALLEL_DEGREES = 1;
 const PARALLEL_SINE = Math.sin((PARALLEL_DEGREES * Math.PI) / 180);
 const ON_AXIS_OF_DIAMETER = 1e-3;
-/** llull heuristic: the excitation ray lies between two adjacent sorted lines at both ends of a segment and their gap is at most this multiple of the excitation frequency at the closer end. */
-const AMBIGUITY_GAP = 1;
+/** llull heuristic: a hidden crossing pair is credible when the change it needs (rise of one line, fall of another) is at most this multiple of the largest sorted-line change on the segment. */
+const SWAP_REACH = 2;
 /** Stored axis / point against the rotor record now: equal within this relative tolerance (the record is the same numbers unless edited). */
 const SAME_RELATIVE = 1e-9;
 
@@ -30,7 +31,7 @@ export interface SweepWarning {
 export interface SweepTolerances {
   readonly parallelDeg: number;
   readonly onAxis: { readonly value: number; readonly unit: string };
-  readonly ambiguityGap: number;
+  readonly swapReach: number;
   readonly defaulted: true;
   readonly source: string;
 }
@@ -38,7 +39,7 @@ export interface SweepTolerances {
 const SWEEP_TOLERANCES: SweepTolerances = {
   parallelDeg: PARALLEL_DEGREES,
   onAxis: { value: ON_AXIS_OF_DIAMETER, unit: 'rotor diameter (hub distance from the axis line)' },
-  ambiguityGap: AMBIGUITY_GAP,
+  swapReach: SWAP_REACH,
   defaulted: true,
   source: 'llull heuristic',
 };
@@ -139,30 +140,35 @@ export function modeCurves(analysis: AnalysisCase, eigen: ModalReport, modes: Mo
 }
 
 /**
- * Modes whose sorted line may hide a crossing of harmonic `harmonic` inside a segment of the sweep within the band [low, high]. Let n_s and n_e be the number of sorted lines below the
- * excitation ray at the segment start and end (N lines in all). When 0 < n_s < N and 0 < n_e < N the ray runs through the cloud of lines at both ends, but the sorted lines change position
- * only through sorting: physical lines that swapped order inside the segment cross the ray unseen. Sorted lines min(n_s, n_e) .. max(n_s, n_e) + 1 (1-based) are flagged when the gap of the pair
- * that brackets the ray at either end (f_above - f_below) / e is at most AMBIGUITY_GAP (the closer end decides). Wider gaps stay unflagged by design (the threshold is reported in data.sweep.tolerances).
- * Counter-examples: tracked A 20 -> 60 Hz and B 32 -> 44 Hz cross the ray 25 -> 50 Hz at 2000 and 2308 rpm while the sorted lines 20 -> 44 and 32 -> 60 never change sign; with a third line C 24 -> 70
- * the sorted tables are [20, 24, 32] -> [44, 60, 70], the ray is between sorted lines 2 and 3 at the start and 1 and 2 at the end, and lines 1 .. 3 are flagged. Returns mode number -> reason.
+ * Modes whose sorted line may hide a crossing of harmonic `harmonic` inside a segment of the sweep within the band [low, high]. With S (start) and E (end) the sorted frequencies of the segment
+ * ends, N lines in all, and n_s, n_e the number of lines below the excitation ray at the start and at the end, the ray runs through the cloud when 0 < n_s, n_e < N. The sorted lines change position
+ * only through sorting, so physical lines that swapped order inside the segment cross the ray unseen. A hidden pair needs one line that rises from below the ray at the start to above it at the end,
+ * by at least R_up = E_(n_e+1) - S_(n_s), and one that falls from above to below, by at least R_down = S_(n_s+1) - E_(n_e) (1-based sorted lines). The pair is credible when both are at most
+ * SWAP_REACH x the largest sorted-line change |E_i - S_i| on the segment: then sorted lines min(n_s, n_e) .. max(n_s, n_e) + 1 are flagged. Lines that stay separated and move little (R far above the
+ * largest change) are not flagged, so a clean design is not made unknown by a growing blade-passing ray. The threshold is reported in data.sweep.tolerances.
+ * Counter-examples (flagged): tracked A 20 -> 60 Hz and B 32 -> 44 Hz cross the ray 25 -> 50 Hz at 2000 and 2308 rpm while the sorted lines 20 -> 44 and 32 -> 60 never change sign (R_up 40, largest change 28);
+ * with a third line C 24 -> 70 the sorted tables are [20, 24, 32] -> [44, 60, 70] (n_s 2, n_e 1, R_up 36, largest change 38) and lines 1 .. 3 are flagged. Cleared: flat lines 90 -> 95 and 260 -> 265 Hz under
+ * a 100 -> 200 Hz ray (R_up 175 against 2 x 5). Returns mode number -> reason.
  */
 export function trackingCautions(eigen: ModalReport, harmonic: number, band: { low: number; high: number } | null): Map<number, string> {
   const cautions = new Map<number, string>();
   const spin = eigen.spin;
   if (spin === undefined || band === null) return cautions;
-  const below = (hz: readonly number[], ray: number): number => hz.filter((value) => value < ray).length;
-  const gapAt = (hz: readonly number[], ray: number, count: number): number =>
-    ((hz[count] ?? Number.NaN) - (hz[count - 1] ?? Number.NaN)) / ray;
   for (let index = 0; index + 1 < spin.length; index += 1) {
     const [start, end] = [spin[index], spin[index + 1]];
     if (start === undefined || end === undefined || end.rpm <= band.low || start.rpm >= band.high) continue;
-    const [rayStart, rayEnd] = [(harmonic * start.rpm) / 60, (harmonic * end.rpm) / 60];
-    const [countStart, countEnd] = [below(start.frequenciesHz, rayStart), below(end.frequenciesHz, rayEnd)];
     const lines = Math.min(start.frequenciesHz.length, end.frequenciesHz.length);
+    const [from, to] = [start.frequenciesHz.slice(0, lines), end.frequenciesHz.slice(0, lines)];
+    const [rayStart, rayEnd] = [(harmonic * start.rpm) / 60, (harmonic * end.rpm) / 60];
+    const [countStart, countEnd] = [from.filter((value) => value < rayStart).length, to.filter((value) => value < rayEnd).length];
     if (countStart === 0 || countEnd === 0 || countStart >= lines || countEnd >= lines) continue;
-    if (Math.min(gapAt(start.frequenciesHz, rayStart, countStart), gapAt(end.frequenciesHz, rayEnd, countEnd)) > AMBIGUITY_GAP) continue;
+    // 0-based arrays: S_(n_s) = from[countStart - 1], S_(n_s+1) = from[countStart], E_(n_e) = to[countEnd - 1], E_(n_e+1) = to[countEnd]
+    const rise = (to[countEnd] ?? Number.NaN) - (from[countStart - 1] ?? Number.NaN);
+    const fall = (from[countStart] ?? Number.NaN) - (to[countEnd - 1] ?? Number.NaN);
+    const largest = maxOf(from.map((value, position) => Math.abs((to[position] ?? Number.NaN) - value)));
+    if (!(rise <= SWAP_REACH * largest && fall <= SWAP_REACH * largest)) continue;
     const [first, last] = [Math.min(countStart, countEnd), Math.max(countStart, countEnd) + 1];
-    const reason = `the ${harmonic}P ray runs through the sorted modes ${first}..${last} on ${start.rpm}..${end.rpm} rpm (below ${countStart} of ${lines} sorted lines at the start, ${countEnd} at the end) and physical lines that swapped order there could cross it unseen (frequencies are sorted, not tracked by mode shape)`;
+    const reason = `the ${harmonic}P ray runs through the sorted modes ${first}..${last} on ${start.rpm}..${end.rpm} rpm (below ${countStart} of ${lines} sorted lines at the start, ${countEnd} at the end; a swap needs a rise of ${Number(rise.toPrecision(4))} Hz, the largest sorted change is ${Number(largest.toPrecision(4))} Hz) and physical lines that swapped order there could cross it unseen (frequencies are sorted, not tracked by mode shape)`;
     for (let position = first; position <= last; position += 1) {
       const mode = eigen.modes[position - 1];
       if (mode !== undefined && !cautions.has(mode.mode)) cautions.set(mode.mode, reason);
