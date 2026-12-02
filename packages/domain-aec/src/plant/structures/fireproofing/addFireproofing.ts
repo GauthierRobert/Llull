@@ -18,7 +18,7 @@ import {
   type FireproofingRecord,
 } from './model';
 
-const PROFILE_FAMILIES = ['IPE', 'HEA', 'HEB', 'UPN', 'C', 'SHS', 'RHS', 'CHS', 'L', 'FL', 'RD'] as const;
+const PROFILE_FAMILIES = ['IPE', 'HEA', 'HEB', 'UPN', 'C', 'SHS', 'RHS', 'CHS', 'L', 'FL', 'RD', 'WI', 'CAN'] as const;
 
 /**
  * @affects plant.fireproofing.records (new record per host, or the existing record of a host replaced in place: same id)

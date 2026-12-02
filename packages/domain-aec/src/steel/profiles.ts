@@ -13,7 +13,7 @@ type ProfileShape = 'I' | 'U' | 'C' | 'SHS' | 'RHS' | 'CHS' | 'L' | 'FL' | 'RD';
 
 export interface SteelProfile {
   readonly name: string;
-  readonly family: 'IPE' | 'HEA' | 'HEB' | 'UPN' | 'C' | 'SHS' | 'RHS' | 'CHS' | 'L' | 'FL' | 'RD';
+  readonly family: 'IPE' | 'HEA' | 'HEB' | 'UPN' | 'C' | 'SHS' | 'RHS' | 'CHS' | 'L' | 'FL' | 'RD' | 'WI' | 'CAN';
   readonly shape: ProfileShape;
   /** Overall depth (outside diameter for CHS), mm. */
   readonly h: number;
@@ -174,7 +174,41 @@ const BY_NAME = new Map(STEEL_PROFILES.map((profile) => [normaliseDesignation(pr
  * @failure non-string / unknown name -> undefined
  */
 export function findProfile(name: unknown): SteelProfile | undefined {
-  return typeof name === 'string' ? BY_NAME.get(normaliseDesignation(name)) : undefined;
+  if (typeof name !== 'string') return undefined;
+  return BY_NAME.get(normaliseDesignation(name)) ?? builtUpProfile(name);
+}
+
+/** Largest dimension of a built-up section, mm (a limit of the designation parser, not of fabrication). */
+const BUILT_UP_MAX_MM = 3000;
+const BUILT_UP = /^(WI)(\d+(?:\.\d+)?)X(\d+(?:\.\d+)?)X(\d+(?:\.\d+)?)X(\d+(?:\.\d+)?)$|^(CAN)(\d+(?:\.\d+)?)X(\d+(?:\.\d+)?)$/;
+const builtUpCache = new Map<string, SteelProfile | null>();
+
+/**
+ * Built-up (plate) sections designated by their plates (S3P-STR-05): `WI<h>x<b>x<tw>x<tf>` = welded I / H (depth h over the flanges, flange width b, web tw, flange tf, mm) and
+ * `CAN<D>x<t>` = a fabricated can (rolled plate tube, outside diameter D, wall t, mm). Constant section along the member; sharp corners, no weld metal. Tapered webs and cones need a
+ * varying section and are not modelled. Invalid plates (a web taller than the section allows, a web wider than the flange, a wall thicker than the radius) are unknown (undefined).
+ */
+function builtUpProfile(name: string): SteelProfile | undefined {
+  const key = normaliseDesignation(name);
+  if (builtUpCache.has(key)) return builtUpCache.get(key) ?? undefined;
+  const match = BUILT_UP.exec(key);
+  let profile: SteelProfile | null = null;
+  if (match !== null && match[1] === 'WI') {
+    const [h, b, tw, tf] = [match[2], match[3], match[4], match[5]].map(Number) as [number, number, number, number];
+    const valid = [h, b, tw, tf].every((value) => value > 0 && value <= BUILT_UP_MAX_MM) && h > 2 * tf + 10 && tw < b && 2 * tf < h;
+    if (valid) {
+      const area = 2 * b * tf + (h - 2 * tf) * tw;
+      profile = { name: `WI${h}x${b}x${tw}x${tf}`, family: 'WI', shape: 'I', h, b, tw, tf, lip: 0, massPerMetre: area * STEEL_DENSITY_KG_PER_MM2_M, area, perimeter: 2 * h + 4 * b - 2 * tw };
+    }
+  } else if (match !== null && match[6] === 'CAN') {
+    const [d, t] = [match[7], match[8]].map(Number) as [number, number];
+    if (d > 0 && d <= BUILT_UP_MAX_MM && t > 0 && 2 * t < d) {
+      const area = (Math.PI / 4) * (d * d - (d - 2 * t) * (d - 2 * t));
+      profile = { name: `CAN${d}x${t}`, family: 'CAN', shape: 'CHS', h: d, b: d, tw: t, tf: t, lip: 0, massPerMetre: area * STEEL_DENSITY_KG_PER_MM2_M, area, perimeter: Math.PI * d };
+    }
+  }
+  builtUpCache.set(key, profile);
+  return profile ?? undefined;
 }
 
 interface ProfileOutline {

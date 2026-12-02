@@ -49,7 +49,11 @@ export const addSteelMember = defineCommand({
     'analyses rigidly connected beams and columns as planar moment frames. Refused if an identical member (section, role, roll, end ' +
     'points in either direction) already exists on the level.',
   params: z.object({
-    profile: z.string().describe('Catalogue section name (list_steel_profiles).'),
+    profile: z
+      .string()
+      .describe(
+        'Catalogue section name (list_steel_profiles) or a BUILT-UP plate section: "WI<h>x<b>x<tw>x<tf>" = welded I / H (depth over flanges, flange width, web and flange thickness, mm, e.g. WI800x300x10x20) or "CAN<D>x<t>" = fabricated can tube (outside diameter, wall, mm, e.g. CAN600x12). Constant section; no tapered webs or cones.',
+      ),
     start: looseVec3('Axis start [x, y, z], z relative to the level; [x, y] means z = 0.'),
     end: looseVec3('Axis end [x, y, z]; [x, y] means z = 0.'),
     role: z
