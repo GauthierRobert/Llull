@@ -38,7 +38,11 @@ export function toolContact(
   releaseStep: string,
   formedParts: ReadonlySet<string>,
 ): ToolContact {
-  const pairs = Object.values(analysis.contact?.pairs ?? {});
+  const contact = analysis.contact;
+  const pairs = (contact?.pairOrder ?? []).flatMap((pairId) => {
+    const pair = contact !== undefined && Object.hasOwn(contact.pairs, pairId) ? contact.pairs[pairId] : undefined;
+    return pair === undefined ? [] : [pair];
+  });
   const upToForm = nonlinear.stepOrder.slice(0, nonlinear.stepOrder.indexOf(formStep) + 1);
   const driven = new Set<string>();
   for (const { id, control } of Object.values(nonlinear.steps))

@@ -74,6 +74,16 @@ interface Solved {
 }
 
 /** Builds the case, the mesh and solves it with the real ccx. */
+const solvedBends = new Map<boolean, Promise<Solved>>();
+/** One solve per configuration for the whole file (each is a ~100 s CalculiX run). */
+function solveBendOnce(keepPairs = false): Promise<Solved> {
+  const known = solvedBends.get(keepPairs);
+  if (known !== undefined) return known;
+  const started = solveBend(keepPairs);
+  solvedBends.set(keepPairs, started);
+  return started;
+}
+
 async function solveBend(keepPairs = false): Promise<Solved> {
   let current = createEmptyDocument();
   const step = (name: string, params: Record<string, unknown>): string[] => {
@@ -278,7 +288,7 @@ function centreUy(solved: Solved, step: number): number {
 
 describe.skipIf(requireTools([['calculix', HAS_CCX]]))('FE springback of a 3-point air bend (real CalculiX, contact)', () => {
   it('forms with a punch stroke, releases it by removing the tool contact, and pins the measured gap to the pure-bending closed form (regression pins, not VC limits)', async () => {
-    const solved = await solveBend();
+    const solved = await solveBendOnce();
     const rows = [2, 3, 6, 12].map((reach) => ({ reach, data: report(solved, reach) }));
     for (const { reach, data } of rows) {
       const { formed, released, closedForm } = data;
@@ -303,7 +313,7 @@ describe.skipIf(requireTools([['calculix', HAS_CCX]]))('FE springback of a 3-poi
   }, 900_000);
 
   it('control run: the removed pairs are written as *MODEL CHANGE REMOVE, and keeping them changes nothing because the released strip is clear of the tools', async () => {
-    const [removed, kept] = [await solveBend(false), await solveBend(true)];
+    const [removed, kept] = [await solveBendOnce(false), await solveBendOnce(true)];
     const deckOf = (solved: Solved): string => {
       const analysis = caseOf(solved.doc, solved.analysisId);
       const mesh = analysis === undefined ? null : trustedRecord(solved.doc, analysis, store).meshArtifact;
