@@ -69,6 +69,8 @@ const REMEDIATION: Readonly<Record<string, string>> = {
     'the probe reads (almost) nothing whatever the strain: move it to where the coupon distorts (a node that exists from the start), check the phase and that the case builds a part',
   PRC_CALIBRATION_NOT_CONVERGED:
     'the response is not near-linear in the strain scale (large deflection, PRC_LARGE_DEFLECTION): use a smaller coupon or a stiffer plate, or raise the tolerance knowingly',
+  PRC_CALIBRATION_INTERNAL:
+    'a contract break between the calibration loop and am_calibration_step (not your input): report it with the summary',
   PRC_RESULTS_MISSING: 'run fea_mesh then fea_solve on this case first',
 };
 

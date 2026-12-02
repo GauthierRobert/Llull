@@ -32,16 +32,17 @@ interface Trial {
 
 const aborted = (host: FeaHost): boolean => host.signal?.aborted === true;
 
-const codeOf = (result: CommandResult | FeaToolResult): string => {
+/** The code a result carries: the command's `error.code`, a transport's `data.code`, else `fallback` (the documented code of the step that failed). */
+const codeOf = (result: CommandResult | FeaToolResult, fallback: string): string => {
   const error = 'error' in result ? result.error : undefined;
   if (error !== undefined) return error.code;
-  return isRecord(result.data) && typeof result.data['code'] === 'string' ? result.data['code'] : 'unknown';
+  return isRecord(result.data) && typeof result.data['code'] === 'string' ? result.data['code'] : fallback;
 };
 
 /** The probe reading of `phase` in the solved copy (process_report, which re-verifies the results against their artifact), or a failure. */
 function readProbe(host: FeaHost, deps: FeaCalibrateDeps, analysisId: string, probeId: string, phase: string): number | FeaToolResult {
   const report = execute(host.getDoc(), 'process_report', { analysisId }, { ...defaultContext(), feaArtifacts: deps.store });
-  if (report.rejected === true) return feaFailure(TOOL, codeOf(report), report.summary, [analysisId]);
+  if (report.rejected === true) return feaFailure(TOOL, codeOf(report, 'PRC_RESULTS_MISSING'), report.summary, [analysisId]);
   const data = isRecord(report.data) ? report.data : {};
   const phases = Array.isArray(data['phases']) ? data['phases'] : [];
   const row = phases.find((entry): entry is Record<string, unknown> => isRecord(entry) && entry['name'] === phase);
@@ -71,7 +72,7 @@ export async function runAmCalibration(
   for (let round = 0; round < LOOP_GUARD; round++) {
     if (aborted(host)) return feaFailure(TOOL, 'PRC_CALIBRATION_CANCELLED', 'cancelled by its caller; nothing was stored', [analysisId]);
     const step = execute(sandbox.getDoc(), 'am_calibration_step', { ...options.params, analysisId, trials }, defaultContext());
-    if (step.rejected === true) return feaFailure(TOOL, codeOf(step), step.summary, [analysisId]);
+    if (step.rejected === true) return feaFailure(TOOL, codeOf(step, 'PRC_CALIBRATION_INTERNAL'), step.summary, [analysisId]);
     const data = isRecord(step.data) ? step.data : {};
     if (data['action'] === 'done')
       return {
@@ -85,7 +86,7 @@ export async function runAmCalibration(
     const probeId = data['probeId'];
     const phase = data['phase'];
     if (typeof scale !== 'number' || typeof probeId !== 'string' || typeof phase !== 'string')
-      return feaFailure(TOOL, 'PRC_CALIBRATION_NOT_CONVERGED', `am_calibration_step answered neither done nor a solve: ${step.summary}`, [
+      return feaFailure(TOOL, 'PRC_CALIBRATION_INTERNAL', `am_calibration_step answered neither done nor a solve: ${step.summary}`, [
         analysisId,
       ]);
     host.onProgress?.(`${TOOL} ${analysisId} solve ${trials.length + 1}: scale ${scale}`);
@@ -97,14 +98,15 @@ export async function runAmCalibration(
       source: `calibration trial ${trials.length + 1} (scratch copy, not stored)`,
       calibrated: false,
     });
-    if (applied.isError) return feaFailure(TOOL, codeOf(applied), applied.summary, [analysisId]);
+    if (applied.isError) return feaFailure(TOOL, codeOf(applied, 'PRC_INHERENT_STRAIN_INVALID'), applied.summary, [analysisId]);
     const solved = await deps.solve(analysisId, options.timeoutS === undefined ? {} : { timeoutS: options.timeoutS }, sandbox);
     if (aborted(host))
       return feaFailure(TOOL, 'PRC_CALIBRATION_CANCELLED', 'cancelled by its caller during a solve; nothing was stored', [analysisId]);
-    if (solved.isError) return feaFailure(TOOL, codeOf(solved), `solve ${trials.length + 1} failed: ${solved.summary}`, [analysisId]);
+    if (solved.isError)
+      return feaFailure(TOOL, codeOf(solved, 'FEA_SOLVER_FAILED'), `solve ${trials.length + 1} failed: ${solved.summary}`, [analysisId]);
     const value = readProbe(sandbox, deps, analysisId, probeId, phase);
     if (typeof value !== 'number') return value;
     trials.push({ scale, value });
   }
-  return feaFailure(TOOL, 'PRC_CALIBRATION_NOT_CONVERGED', `no end after ${LOOP_GUARD} rounds`, [analysisId]);
+  return feaFailure(TOOL, 'PRC_CALIBRATION_INTERNAL', `no end after ${LOOP_GUARD} rounds`, [analysisId]);
 }

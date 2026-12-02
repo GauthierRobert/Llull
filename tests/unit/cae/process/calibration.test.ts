@@ -83,6 +83,18 @@ describe('calibrationStep', () => {
     }
   });
 
+  it('never asks a scale twice on a non-monotone response and says so (root bracketed inside the bounds)', () => {
+    const table = new Map([
+      [0.005, 0.4],
+      [0.01, 1.2],
+      [0.00875, 1.5],
+    ]);
+    const { trials, end } = drive((s) => table.get(Number(s.toPrecision(6))) ?? Number.NaN, { ...base, target: 1 });
+    expect(trials.map((t) => t.scale)).toEqual([0.005, 0.01, 0.00875]);
+    expect(end).toMatchObject({ kind: 'refused', code: 'PRC_CALIBRATION_NOT_CONVERGED' });
+    expect(end.kind === 'refused' && end.message).toContain('non-monotone');
+  });
+
   it('refuses at once, with no solve at the origin, a root beyond a bound equal to zero', () => {
     const step = calibrationStep({ ...base, target: -0.02, bounds: { min: 0, max: 0.01 }, trials: [{ scale: 0.005, value: 0.04 }] });
     expect(step).toMatchObject({ kind: 'refused', code: 'PRC_CALIBRATION_OUT_OF_BOUNDS' });

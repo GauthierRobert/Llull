@@ -66,6 +66,25 @@ function secantRoot(input: CalibrationInput): { readonly root: number } | Calibr
 }
 
 /**
+ * The secant root lies beyond `bound`, which is 0 or already solved: a solved reading on the far side of the target from the origin brackets the root inside the
+ * bounds (the response is not monotone: no scale is asked twice), else the measurement is out of reach of the bounds.
+ */
+function beyondBound(input: CalibrationInput, bound: number): CalibrationStep {
+  const { trials, target } = input;
+  const overshoot = trials.find((trial) => (trial.value - target) * target > 0);
+  if (bound !== 0 && overshoot !== undefined)
+    return refuse(
+      'PRC_CALIBRATION_NOT_CONVERGED',
+      `non-monotone response: the reading ${sig(overshoot.value)} at scale ${sig(overshoot.scale)} overshoots the measured ${sig(target)} while the secant points beyond ${sig(bound)}; the root is inside the bounds but the response is not near-linear in the strain scale`,
+    );
+  const last = trials[trials.length - 1] as CalibrationTrial;
+  return refuse(
+    'PRC_CALIBRATION_OUT_OF_BOUNDS',
+    `the measured value ${sig(target)} needs a strain scale beyond ${sig(bound)} (${bound === 0 ? 'no strain, no distortion' : `reading ${sig(last.value)} at that bound`}): widen the bounds only if they are physical, else the model does not reproduce the measurement`,
+  );
+}
+
+/**
  * The next action of the fit given the solves so far.
  * @invariant deterministic; done when the last trial's relative residual <= tolerance; a root beyond the bounds is solved once AT the bound before it is
  *   refused as outside; never more than MAX_CALIBRATION_SOLVES solves
@@ -87,14 +106,10 @@ export function calibrationStep(input: CalibrationInput): CalibrationStep {
   const { root } = secant;
   if (root < bounds.min || root > bounds.max) {
     const bound = root < bounds.min ? bounds.min : bounds.max;
-    if (last.scale === bound || bound === 0)
-      return refuse(
-        'PRC_CALIBRATION_OUT_OF_BOUNDS',
-        `the measured value ${sig(target)} needs a strain scale beyond ${sig(bound)} (${bound === 0 ? 'no strain, no distortion' : `reading ${sig(last.value)} at that bound`}): widen the bounds only if they are physical, else the model does not reproduce the measurement`,
-      );
+    if (bound === 0 || trials.some((trial) => trial.scale === bound)) return beyondBound(input, bound);
     return { kind: 'solve', scale: bound, iteration: trials.length + 1 };
   }
-  if (Math.abs(root - last.scale) <= MIN_PROGRESS * Math.max(Math.abs(bounds.min), Math.abs(bounds.max)))
+  if (trials.some((trial) => Math.abs(root - trial.scale) <= MIN_PROGRESS * Math.max(Math.abs(bounds.min), Math.abs(bounds.max))))
     return refuse(
       'PRC_CALIBRATION_NOT_CONVERGED',
       `the secant made no progress at scale ${sig(last.scale)} with a relative residual of ${sig(relative)}`,

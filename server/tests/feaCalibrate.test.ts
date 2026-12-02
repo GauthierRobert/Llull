@@ -150,6 +150,21 @@ describe('am_calibrate_inherent_strain host loop (fake solve)', () => {
     expect(solves).toEqual([0.005, -0.01]);
   });
 
+  it('a non-monotone response asks no scale twice: 3 solves, then PRC_CALIBRATION_NOT_CONVERGED', async () => {
+    const table = new Map([
+      [0.005, 0.4],
+      [0.01, 1.2],
+      [0.00875, 1.5],
+    ]);
+    const { result, solves } = await run(
+      (exx) => table.get(Number(exx.toPrecision(6))) ?? Number.NaN,
+      input({ measured: { probe: probeId, value: 1, unit: 'mm', source: 's' } }),
+    );
+    expect(solves).toEqual([0.005, 0.01, 0.00875]);
+    expect(dataOf(result).code).toBe('PRC_CALIBRATION_NOT_CONVERGED');
+    expect(result.summary).toContain('non-monotone');
+  });
+
   it('refuses orthotropic_xy before any solve', async () => {
     const { result, solves } = await run((exx) => -8 * exx, input({ fit: 'orthotropic_xy' }));
     expect(dataOf(result).code).toBe('PRC_CALIBRATION_UNDERDETERMINED');
