@@ -122,7 +122,7 @@ describe('solveAirBend', () => {
     const local = formedRadius(radius, T, Ep, Yp, tangent);
     expect(Math.abs(air.released.radius / local - 1)).toBeLessThan(0.005);
     // springback curvature 1/R - 1/R_f, air against local
-    expect((1 / radius - 1 / air.released.radius) / (1 / radius - 1 / local)).toBeCloseTo(1, 1);
+    expect(Math.abs((1 / radius - 1 / air.released.radius) / (1 / radius - 1 / local) - 1)).toBeLessThan(0.02);
     expect(air.peakMoment / (Yp * T * T * 0.25)).toBeGreaterThan(1);
     expect(1 / air.peakCurvature).toBeLessThan(radius);
   });
