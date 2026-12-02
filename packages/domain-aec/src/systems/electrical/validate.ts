@@ -30,6 +30,8 @@ const runSchema = z.object({
   classes: z.array(z.enum(SEGREGATION_CLASSES)).min(1),
   tierOf: z.string().optional(),
   tier: z.number().optional(),
+  fromPortId: z.string().optional(),
+  toPortId: z.string().optional(),
   entityIds: z.array(z.string()),
   broken: z.object({ code: z.string(), reason: z.string() }).optional(),
 });

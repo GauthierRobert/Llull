@@ -7,6 +7,7 @@ import type { Vec3 } from '@core/model/vectors';
 import { nextId } from '@lib/id';
 import { len3 } from '@lib/vec3';
 import { resolvePortId } from '../../../plant/piping/ports';
+import { resolveServicePort } from '../../ports/model';
 import { angleBetweenDeg, COMPASS_NAMES, legVector, unitVector } from '../../shared/linearRoute';
 import { refuse } from '../codes';
 import { routeData, routeFrame, routeNote } from '../../coordinates/routeFrame';
@@ -125,10 +126,24 @@ const routeParams = z.object({
         .optional(),
       port: z
         .string()
-        .describe('Port id instead of point: "<equipment tag>:<nozzle mark>" (equipment_ports), a tie-in id or "<pipe run>:start|end".')
+        .describe(
+          'Port id instead of point: "<equipment tag>:<nozzle mark>" (equipment_ports), "<equipment tag>:<port mark>" of a cableway (tray / ladder / basket / trunking) or conduit (conduit) service port (add_equipment_port; the run leaves along its direction), a tie-in id or "<pipe run>:start|end".',
+        )
         .optional(),
     })
     .describe('Where the run starts: a point (with an optional direction) or a port.'),
+  to: z
+    .object({
+      port: z
+        .string()
+        .describe(
+          'Service port "<equipment tag>:<port mark>" of discipline cableway (tray, ladder, basket, trunking) or conduit (conduit) the run ends on.',
+        ),
+    })
+    .describe(
+      'Ends the run on an equipment cableway / conduit port: the last corner must be at the port position (ELC_PORT_MISMATCH otherwise).',
+    )
+    .optional(),
   legs: z.array(legSchema).describe('Legs from the start, in order; collinear legs are not merged.'),
   tiers: z
     .object({
@@ -178,12 +193,26 @@ export const routeContainment = defineCommand({
   },
 });
 
-/** The start point and direction of `from`, or the reason it cannot be read. */
+/** The service port a containment run of `type` may use: cableway for tray-like types, conduit for conduit; a reason string when it cannot. */
+function containmentPort(doc: CadDocument, portId: string, type: ContainmentType): ReturnType<typeof resolveServicePort> | string {
+  const port = resolveServicePort(doc, portId);
+  if (port === null) return null;
+  const wanted = type === 'conduit' ? 'conduit' : 'cableway';
+  return port.discipline === wanted
+    ? port
+    : `port ${port.id} is a ${port.discipline} port: a ${type} run uses a ${wanted} port (add_equipment_port)`;
+}
+
+/** The start point and direction of `from`, or the reason it cannot be read; `portId` names the service port it starts on. */
 function startOf(
   doc: CadDocument,
   from: { point?: readonly number[] | undefined; direction?: readonly number[] | undefined; port?: string | undefined },
-): { point: Vec3; direction?: Vec3 } | string {
+  type: ContainmentType,
+): { point: Vec3; direction?: Vec3; portId?: string } | string {
   if (from.port !== undefined) {
+    const service = containmentPort(doc, from.port, type);
+    if (typeof service === 'string') return service;
+    if (service !== null) return { point: service.position, direction: service.direction, portId: service.id };
     const resolved = resolvePortId(doc, from.port);
     return resolved.ok ? { point: resolved.port.spec.position, direction: resolved.port.spec.direction } : resolved.message;
   }
@@ -196,6 +225,29 @@ function startOf(
     point: [point[0] as number, point[1] as number, point[2] as number],
     ...(direction === undefined ? {} : { direction: direction as Vec3 }),
   };
+}
+
+/** Distance (mm) within which the end of a run counts as on its service port. */
+const PORT_TOLERANCE_MM = 1e-3;
+
+/** The service port a run ends on (checked against its last corner), null when `to` is absent, or the refusal. */
+function endPort(
+  doc: CadDocument,
+  to: { port: string } | undefined,
+  type: ContainmentType,
+  end: Vec3,
+): { id: string } | null | { code: string; reason: string } {
+  if (to === undefined) return null;
+  const port = containmentPort(doc, to.port, type);
+  if (typeof port === 'string') return { code: 'ELC_PORT_MISMATCH', reason: port };
+  if (port === null)
+    return { code: 'ELC_PORT_MISMATCH', reason: `no service port ${to.port} (add_equipment_port discipline cableway or conduit)` };
+  if (len3([port.position[0] - end[0], port.position[1] - end[1], port.position[2] - end[2]]) > PORT_TOLERANCE_MM)
+    return {
+      code: 'ELC_PORT_MISMATCH',
+      reason: `the run ends at ${JSON.stringify(end)}, not on port ${port.id} at ${JSON.stringify(port.position)}`,
+    };
+  return { id: port.id };
 }
 
 const routePlain = (doc: CadDocument, params: RouteParams): CommandResult => {
@@ -215,7 +267,7 @@ const routePlain = (doc: CadDocument, params: RouteParams): CommandResult => {
   if (legProblem !== null) return fail('ELC_ROUTE_INVALID', legProblem, [], ['legs']);
   const hosted = params.from.run !== undefined ? hostStart(getElectrical(doc), params.from.run, params.from.at ?? Number.NaN) : null;
   if (typeof hosted === 'string') return fail('ELC_ROUTE_INVALID', hosted, [], ['from']);
-  const start = hosted === null ? startOf(doc, params.from) : { point: hosted.point };
+  const start: ReturnType<typeof startOf> = hosted === null ? startOf(doc, params.from, params.type) : { point: hosted.point };
   if (typeof start === 'string') return fail('ELC_ROUTE_INVALID', start, [], ['from']);
   const legs = runLegsOf(params.legs);
   const first = legs[0];
@@ -241,18 +293,24 @@ const routePlain = (doc: CadDocument, params: RouteParams): CommandResult => {
     legs,
     barriers: checked.barriers,
     classes: checked.classes,
+    ...('portId' in start && start.portId !== undefined ? { fromPortId: start.portId } : {}),
     entityIds: [],
   };
   const geometry = runGeometry(base, spec);
   if (!geometry.ok) return fail(geometry.code, geometry.reason, [], ['legs']);
+  const ended = endPort(doc, params.to, params.type, geometry.points.at(-1) as Vec3);
+  if (ended !== null && 'code' in ended) return fail(ended.code, ended.reason, [], ['to']);
   if (count > 1 && geometry.points.some((point, k) => k > 0 && point[2] !== (geometry.points[0] as Vec3)[2]))
     return fail('ELC_TIERS_UNSUPPORTED', 'a vertical leg cannot be stacked in tiers', [], ['tiers']);
+  const { fromPortId: ignoredFrom, toPortId: ignoredTo, ...tierBase } = base;
+  void ignoredFrom;
+  void ignoredTo;
   const runs = Array.from(
     { length: count },
     (_, k): ContainmentRun =>
       k === 0
-        ? { ...base, ...(params.tiers === undefined ? {} : { tier: 0 }) }
-        : { ...base, id: nextId('crun'), start: [base.start[0], base.start[1], base.start[2] + k * pitch], tierOf: base.id, tier: k },
+        ? { ...base, ...(ended === null ? {} : { toPortId: ended.id }), ...(params.tiers === undefined ? {} : { tier: 0 }) }
+        : { ...tierBase, id: nextId('crun'), start: [base.start[0], base.start[1], base.start[2] + k * pitch], tierOf: base.id, tier: k },
   );
   const electrical = getElectrical(doc);
   let next: CadDocument = withElectrical(doc, {

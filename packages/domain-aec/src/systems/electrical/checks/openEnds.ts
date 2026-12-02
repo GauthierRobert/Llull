@@ -79,7 +79,9 @@ export function openEndFindings(doc: CadDocument, electrical: ElectricalSlice, g
     const key = pointKey(end.point);
     const others = runsAt.get(key);
     const joined = others !== undefined && [...others].some((id) => id !== end.runId);
-    if (joined || attached.has(key) || touchingSegments(index, end).length > 0 || above(equipment, end.point)) continue;
+    const run = electrical.runs[end.runId];
+    const onPort = (end.end === 'start' ? run?.fromPortId : run?.toPortId) !== undefined;
+    if (joined || onPort || attached.has(key) || touchingSegments(index, end).length > 0 || above(equipment, end.point)) continue;
     findings.push({
       code: 'ELC_OPEN_END',
       severity: 'warning',
