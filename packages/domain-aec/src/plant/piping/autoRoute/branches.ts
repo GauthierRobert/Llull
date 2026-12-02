@@ -124,6 +124,7 @@ export function applyBranches(
       at: 'distance' in at ? { leg: at.leg, distance: at.distance } : at,
       dn,
       lineId: branch.lineId,
+      frame: 'world',
       ...(branch.angleToleranceDeg === undefined ? {} : { angleToleranceDeg: branch.angleToleranceDeg }),
       ...(branch.to === undefined ? {} : { to: branch.to }),
       ...(branch.legs === undefined ? {} : { legs: branch.legs }),

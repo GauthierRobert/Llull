@@ -20,6 +20,13 @@ export const ACTIVE_FRAME_COMMANDS: readonly string[] = [
   'route_pipe',
   'route_duct',
   'route_containment',
+  'add_branch',
+  'edit_route',
+  'add_tie_in_point',
+  'route_problem',
+  'auto_route_pipe',
+  'route_lines_order',
+  'auto_route_lines',
 ];
 
 export interface InputFrame {

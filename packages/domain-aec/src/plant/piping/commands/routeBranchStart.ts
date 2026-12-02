@@ -73,6 +73,7 @@ export function branchFromRun(
       at: onRun.at,
       dn: lineDn,
       lineId: params.lineId,
+      frame: 'world',
       ...(params.to === undefined ? {} : { to: params.to }),
       ...(params.legs === undefined ? {} : { legs: params.legs }),
       ...(params.via === undefined ? {} : { via: params.via }),

@@ -7,6 +7,7 @@ import { buildRouteProblem, type BuiltProblem, type RouteRequest } from '../auto
 import { routeOne, TS_MAX_EXPANSIONS } from '../autoRoute/routeOne';
 import { refuse } from '../model';
 import { routeParamsShape, routeSolutionSchema } from './routeParams';
+import { frameData, framedRequest, frameSentence } from './frameInputs';
 
 const built = (doc: CadDocument, command: string, request: RouteRequest): BuiltProblem | CommandResult => {
   const result = buildRouteProblem(doc, request);
@@ -31,7 +32,10 @@ export const routeProblem = defineCommand({
     'RTE_AUTOROUTE_NO_PATH. Next: auto_route_pipe (or llull auto_route for large boxes).',
   annotations: { readOnly: true },
   params: z.object(routeParamsShape),
-  run: (doc, params): CommandResult => {
+  run: (doc, given): CommandResult => {
+    const framing = framedRequest(doc, 'route_problem', given);
+    if ('document' in framing) return framing;
+    const { basis, request: params } = framing;
     const result = built(doc, 'route_problem', params);
     if (!('ok' in result)) return result;
     const { problem, problemHash, info } = result;
@@ -39,8 +43,8 @@ export const routeProblem = defineCommand({
     return report(
       doc,
       `route_problem: line ${params.lineId}, ${size.join(' x ')} cells of ${problem.cellUm / 1000} mm, ${problem.obstacles.length} obstacle box(es), ` +
-        `minimum leg ${problem.minLegCells} cell(s); problemHash ${problemHash.slice(0, 12)}…`,
-      { problem, problemHash, ...info, tsMaxExpansions: TS_MAX_EXPANSIONS },
+        `minimum leg ${problem.minLegCells} cell(s); problemHash ${problemHash.slice(0, 12)}…${frameSentence(basis)}`,
+      { problem, problemHash, ...info, tsMaxExpansions: TS_MAX_EXPANSIONS, ...frameData(basis) },
     );
   },
 });
@@ -71,7 +75,10 @@ export const autoRoutePipe = defineCommand({
       .describe(`In-process search cap per first-move candidate (default and maximum ${TS_MAX_EXPANSIONS}).`),
     solution: routeSolutionSchema.optional(),
   }),
-  run: (doc, params): CommandResult => {
+  run: (doc, given): CommandResult => {
+    const framing = framedRequest(doc, 'auto_route_pipe', given);
+    if ('document' in framing) return framing;
+    const { basis, request: params } = framing;
     const routed = routeOne(doc, params, { runId: nextId('run'), maxExpansions: params.maxExpansions, solution: params.solution });
     if (!routed.ok) return refuse(doc, 'auto_route_pipe', routed.code, routed.message, [...routed.ids], [...routed.paths], routed.detail);
     const { solution } = routed;
@@ -80,11 +87,12 @@ export const autoRoutePipe = defineCommand({
         routed.document,
         `auto_route_pipe: run ${routed.runId} on line ${routed.line.lineNumber}: ${solution.bends} bend(s), ${solution.lengthMm} mm centreline-to-PI, ` +
           `cost ${solution.cost} µm (${solution.engine}, ${solution.expansions} expansions${solution.optimal ? ', optimal' : ''}); ` +
-          `${routed.parts} part(s), ${routed.totalPipeMm.toFixed(3)} mm of pipe${routed.unverified ? `; unverified (${routed.unverifiedReasons.join('; ')})` : ''}.`,
+          `${routed.parts} part(s), ${routed.totalPipeMm.toFixed(3)} mm of pipe${routed.unverified ? `; unverified (${routed.unverifiedReasons.join('; ')})` : ''}.${frameSentence(basis)}`,
         [routed.runId],
       ),
       data: {
         runId: routed.runId,
+        ...frameData(basis),
         pis: solution.pis,
         centrelineToPiLengthMm: solution.lengthMm,
         bends: solution.bends,

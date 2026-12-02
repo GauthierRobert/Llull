@@ -12,7 +12,7 @@ interface Directed {
 }
 
 interface FramedShape {
-  readonly from: object;
+  readonly from?: object | undefined;
   readonly to?: object | undefined;
   readonly legs?: readonly Directed[] | undefined;
   readonly via?: readonly (readonly number[])[] | undefined;
@@ -37,7 +37,7 @@ function branchStart(basis: RouteBasis, end: { onRun: BranchStart }): object | s
 }
 
 /** An open `{ point, direction? }` end converted; ports and `onRun` starts pass through. A string is the refusal reason. */
-function endpoint(basis: RouteBasis, end: object): object | string {
+export function endpoint(basis: RouteBasis, end: object): object | string {
   if ('onRun' in end) return branchStart(basis, end as { onRun: BranchStart });
   if (!('point' in end)) return end;
   const { point, direction, ...rest } = end as { point: readonly number[]; direction?: readonly number[] | undefined };
@@ -48,7 +48,7 @@ function endpoint(basis: RouteBasis, end: object): object | string {
 
 /** The params with start / end / via points and every direction (legs, open-end directions, stem and flat directions) in world axes; a string is the refusal reason. */
 export function framePipeParams<P extends FramedShape>(basis: RouteBasis, params: P): P | string {
-  const from = endpoint(basis, params.from);
+  const from = params.from === undefined ? undefined : endpoint(basis, params.from);
   if (typeof from === 'string') return from;
   const to = params.to === undefined ? undefined : endpoint(basis, params.to);
   if (typeof to === 'string') return to;
@@ -60,7 +60,7 @@ export function framePipeParams<P extends FramedShape>(basis: RouteBasis, params
   }
   return {
     ...params,
-    from,
+    ...(from === undefined ? {} : { from }),
     ...(to === undefined ? {} : { to }),
     ...(params.legs === undefined ? {} : { legs: params.legs.map((leg) => ({ ...leg, direction: routeDirection(basis, leg.direction) })) }),
     ...(params.via === undefined ? {} : { via }),
