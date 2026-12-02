@@ -8,9 +8,9 @@ import { maxOf, minOf } from '@lib/arrayExtrema';
 import { pow } from '@lib/pow';
 
 export const ANCHOR_SOURCE =
-  'ACI 318M-14 chapter 17: Nsa = Ase futa with futa <= min(1.9 fya, 860 MPa) (17.4.1.2, phi 0.75); Nb = kc sqrt(fc) hef^1.5, kc 10 cast-in (17.4.2.2.1); group Ncbg = ANc / ANco Nb, ANco = 9 hef^2, ANc clipped to the concrete (17.4.2.1, phi 0.70 condition B, cracked, psi 1); ' +
-  'Npn = 8 Abrg fc (17.4.3.4); side-face blowout Nsb = 13 ca1 sqrt(Abrg) sqrt(fc) when hef > 2.5 ca1 (17.4.4); Vsa = 0.6 Ase futa, x 0.80 on a grout pad (17.5.1.2b, 17.5.1.3, phi 0.65); ' +
-  'Vb = min(0.6 (le / da)^0.2 sqrt(da) sqrt(fc) c1^1.5, 3.7 sqrt(fc) c1^1.5) (17.5.2.2), AVc / AVco with AVco = 4.5 c1^2 and the member thickness (17.5.2.1, phi 0.70); pry-out Vcp = kcp Ncbg, kcp 1 (hef < 65 mm) or 2 (17.5.3); ' +
+  'ACI 318M-14 chapter 17: Nsa = Ase futa with futa <= min(1.9 fya, 860 MPa) (17.4.1.2, phi 0.75); Nb = kc sqrt(fc) hef^1.5, kc 10 cast-in (17.4.2.2.1); group Ncbg = ANc / ANco psi_ed,N Nb, ANco = 9 hef^2, ANc clipped to the concrete (17.4.2.1, 17.4.2.5, phi 0.70 condition B, cracked); ' +
+  'Npn = 8 Abrg fc (17.4.3.4); side-face blowout Nsb = 13 ca1 sqrt(Abrg) sqrt(fc) when hef > 2.5 ca1, x (1 + ca2 / ca1) / 4 for ca2 < 3 ca1, group x (1 + s / 6 ca1) (17.4.4.1, 17.4.4.2); Vsa = 0.6 Ase futa, x 0.80 on a grout pad (17.5.1.2b, 17.5.1.3, phi 0.65); ' +
+  'Vb = min(0.6 (le / da)^0.2 sqrt(da) sqrt(fc) c1^1.5, 3.7 sqrt(fc) c1^1.5) (17.5.2.2), AVc / AVco with AVco = 4.5 c1^2, psi_ed,V (17.5.2.1, 17.5.2.6, phi 0.70); pry-out Vcp = kcp Ncbg, kcp 1 (hef < 65 mm) or 2 (17.5.3); ' +
   'interaction 1.2 (17.6.3); ISO 898-1 stress area As = pi / 4 (d - 0.9382 p)^2; bearing phi 0.65 x 0.85 fc (ACI 318-19 22.8.3.2), plate thickness t = l sqrt(2 fp / (0.9 Fy)) (AISC DG1 3rd ed. 3.1.2). Sources G3, G4, G5 of docs/plant/12-smart3d-parity/validation/sources.md: grade B, unverified';
 
 /** ISO 261 coarse thread pitch of the common bolt diameters, mm. */
@@ -41,24 +41,38 @@ export interface BoltDemand {
   readonly shearN: number;
 }
 
+/** The four senses of the overturning moments: tension appears on either side of each axis, each combination is a load state of its own (17.3: no merging of senses). */
+export const MOMENT_SENSES: ReadonlyArray<readonly [1 | -1, 1 | -1]> = [
+  [1, 1],
+  [1, -1],
+  [-1, 1],
+  [-1, -1],
+];
+
 /**
- * Tension and shear per bolt: elastic pattern about the CENTROID of the bolts, the dead load shared equally against the overturning tension, uplift shared equally, horizontal force shared equally.
- * @invariant moments act in either sense (the worst of both is taken per axis), tension never below 0; friction under the plate is not credited
+ * Tension and shear per bolt for one sense of the moments: elastic pattern about the CENTROID (cx, cy) of the bolts. The net vertical force N = uplift - 0.9 W acts at the
+ * equipment origin: shared equally plus its eccentricity moment N (px - cx), N (py - cy) about the centroid; the user's moments |Mx|, |My| act in the senses given;
+ * the horizontal force is shared equally.
+ * @invariant tension never below 0; friction under the plate is not credited
  */
 export function boltDemands(
   bolts: ReadonlyArray<readonly [number, number]>,
   loads: { weightN: number; upliftN: number; horizontalN: number; momentXNmm: number; momentYNmm: number },
+  sense: readonly [1 | -1, 1 | -1] = [1, 1],
 ): BoltDemand[] {
   const n = bolts.length;
   const [cx, cy] = [bolts.reduce((sum, bolt) => sum + bolt[0], 0) / n, bolts.reduce((sum, bolt) => sum + bolt[1], 0) / n];
   const sumX2 = bolts.reduce((sum, bolt) => sum + (bolt[0] - cx) * (bolt[0] - cx), 0);
   const sumY2 = bolts.reduce((sum, bolt) => sum + (bolt[1] - cy) * (bolt[1] - cy), 0);
-  return bolts.map(([x, y]) => {
-    const overturning =
-      (sumY2 > 1e-9 ? (Math.abs(loads.momentXNmm) * Math.abs(y - cy)) / sumY2 : 0) +
-      (sumX2 > 1e-9 ? (Math.abs(loads.momentYNmm) * Math.abs(x - cx)) / sumX2 : 0);
-    return { x, y, tensionN: Math.max(0, overturning + loads.upliftN / n - loads.weightN / n), shearN: loads.horizontalN / n };
-  });
+  const net = loads.upliftN - loads.weightN;
+  const momentX = sense[0] * Math.abs(loads.momentXNmm) + net * (0 - cy);
+  const momentY = sense[1] * Math.abs(loads.momentYNmm) + net * (0 - cx);
+  return bolts.map(([x, y]) => ({
+    x,
+    y,
+    tensionN: Math.max(0, net / n + (sumY2 > 1e-9 ? (momentX * (y - cy)) / sumY2 : 0) + (sumX2 > 1e-9 ? (momentY * (x - cx)) / sumX2 : 0)),
+    shearN: loads.horizontalN / n,
+  }));
 }
 
 type Point = readonly [number, number];
@@ -98,21 +112,54 @@ const cross = (p: Point, q: Point, sp: number, sc: number): Point => {
   return [p[0] + t * (q[0] - p[0]), p[1] + t * (q[1] - p[1])];
 };
 
-/** Distance from `point` to the nearest edge of the convex counter-clockwise `outline` (negative outside), mm. */
-export function edgeDistance(point: Point, outline: readonly Point[]): number {
-  return minOf(
-    outline.map((a, k) => {
-      const b = outline[(k + 1) % outline.length] as Point;
-      return ((b[0] - a[0]) * (point[1] - a[1]) - (b[1] - a[1]) * (point[0] - a[0])) / Math.hypot(b[0] - a[0], b[1] - a[1]);
-    }),
+interface EdgeDistance {
+  readonly distance: number;
+  readonly direction: Point;
+}
+
+/** Distance from `point` to every edge of the convex counter-clockwise `outline` (negative outside) with the unit direction of the edge, mm. */
+export function edgeDistances(point: Point, outline: readonly Point[]): EdgeDistance[] {
+  return outline.map((a, k) => {
+    const b = outline[(k + 1) % outline.length] as Point;
+    const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    return {
+      distance: ((b[0] - a[0]) * (point[1] - a[1]) - (b[1] - a[1]) * (point[0] - a[0])) / length,
+      direction: [(b[0] - a[0]) / length, (b[1] - a[1]) / length],
+    };
+  });
+}
+
+/** Distance from `point` to the nearest edge of the outline (negative outside), mm. */
+export const edgeDistance = (point: Point, outline: readonly Point[]): number =>
+  minOf(edgeDistances(point, outline).map((edge) => edge.distance));
+
+/** ca2: the nearest edge that is not parallel to the edge at index `edge` of `distances`, mm (Infinity when every edge is parallel to it). */
+function perpendicularDistance(distances: readonly EdgeDistance[], edge: number): number {
+  const reference = (distances[edge] as EdgeDistance).direction;
+  const others = distances.filter(
+    (candidate) => Math.abs(candidate.direction[0] * reference[1] - candidate.direction[1] * reference[0]) > 1e-6,
   );
+  return others.length === 0 ? Infinity : minOf(others.map((candidate) => candidate.distance));
+}
+
+/** The nearest edge distance ca1 of `point` and the distance ca2 to the nearest edge that is not parallel to it, mm. */
+export function edgePair(point: Point, outline: readonly Point[]): { ca1: number; ca2: number } {
+  const distances = edgeDistances(point, outline);
+  const ca1 = minOf(distances.map((edge) => edge.distance));
+  return {
+    ca1,
+    ca2: perpendicularDistance(
+      distances,
+      distances.findIndex((edge) => edge.distance === ca1),
+    ),
+  };
 }
 
 /** Basic concrete breakout strength of one cast-in anchor in tension, N (kc 10, lambda 1). */
 export const basicBreakoutN = (fcMpa: number, embedmentMm: number): number => 10 * Math.sqrt(fcMpa) * pow(embedmentMm, 1.5);
 
 /**
- * Group breakout strength: the projected area of the bolts (1.5 hef beyond the outer bolts each way) clipped to the real concrete outline, over 9 hef^2 per anchor, times Nb.
+ * Group breakout strength: the projected area of the bolts (1.5 hef beyond the outer bolts each way) clipped to the real concrete outline, over 9 hef^2 per anchor, times psi_ed,N = 0.7 + 0.3 ca,min / (1.5 hef) (17.4.2.5, at most 1) and Nb.
  * `kcp` x this is the pry-out strength of the same group (17.5.3).
  */
 export function groupBreakoutN(bolts: readonly Point[], embedmentMm: number, outline: readonly Point[], fcMpa: number): number {
@@ -131,28 +178,81 @@ export function groupBreakoutN(bolts: readonly Point[], embedmentMm: number, out
     ),
   );
   const single = 9 * embedmentMm * embedmentMm;
-  return (Math.min(area, bolts.length * single) / single) * basicBreakoutN(fcMpa, embedmentMm);
+  const edge = minOf(bolts.map((bolt) => edgeDistance(bolt, outline)));
+  const psiEdge = Math.min(1, 0.7 + (0.3 * edge) / (1.5 * embedmentMm));
+  return (Math.min(area, bolts.length * single) / single) * psiEdge * basicBreakoutN(fcMpa, embedmentMm);
 }
 
 /** Pry-out factor kcp (17.5.3). */
 export const pryoutFactor = (embedmentMm: number): number => (embedmentMm < 65 ? 1 : 2);
 
-/** Side-face blowout strength of one headed anchor close to an edge ca1 (17.4.4), N; null when hef <= 2.5 ca1 (not applicable). */
-export function sideFaceBlowoutN(embedmentMm: number, edgeMm: number, headAreaMm2: number, fcMpa: number): number | null {
-  return embedmentMm > 2.5 * edgeMm ? 13 * edgeMm * Math.sqrt(headAreaMm2) * Math.sqrt(fcMpa) : null;
+/**
+ * Side-face blowout of the tensioned bolts (17.4.4): per bolt the nearest edge ca1 (every edge at that distance counts), Nsb = 13 ca1 sqrt(Abrg) sqrt(fc) when hef > 2.5 ca1,
+ * times (1 + ca2 / ca1) / 4 when the perpendicular edge is nearer than 3 ca1 (17.4.4.1); bolts along one edge closer than 6 ca1 act as a group, Nsbg = (1 + s / (6 ca1)) Nsb against
+ * the sum of their tensions (17.4.4.2). phi 0.70. Returns the worst utilisation and the strength per bolt of the governing group; utilisation 0 when no bolt is near an edge.
+ */
+export function sideFaceCheck(
+  bolts: ReadonlyArray<{ readonly x: number; readonly y: number; readonly tensionN: number }>,
+  outline: readonly Point[],
+  embedmentMm: number,
+  headAreaMm2: number,
+  fcMpa: number,
+): { utilisation: number; capacityPerBoltN: number | null } {
+  const groups = new Map<string, { ca1: number; corner: number; tension: number; peak: number; along: number[]; count: number }>();
+  for (const bolt of bolts) {
+    const distances = edgeDistances([bolt.x, bolt.y], outline);
+    const nearest = minOf(distances.map((edge) => edge.distance));
+    distances.forEach((edge, index) => {
+      if (edge.distance > nearest + 1e-6 || !(embedmentMm > 2.5 * edge.distance)) return;
+      const ca2 = perpendicularDistance(distances, index);
+      const corner = ca2 < 3 * edge.distance ? (1 + ca2 / edge.distance) / 4 : 1;
+      const key = `${index}:${Math.round(edge.distance * 1e3)}`;
+      const along = bolt.x * edge.direction[0] + bolt.y * edge.direction[1];
+      const group = groups.get(key) ?? { ca1: edge.distance, corner: 1, tension: 0, peak: 0, along: [], count: 0 };
+      groups.set(key, {
+        ca1: edge.distance,
+        corner: Math.min(group.corner, corner),
+        tension: group.tension + bolt.tensionN,
+        peak: Math.max(group.peak, bolt.tensionN),
+        along: [...group.along, along],
+        count: group.count + 1,
+      });
+    });
+  }
+  let worst = { utilisation: 0, capacityPerBoltN: null as number | null };
+  for (const group of groups.values()) {
+    const nsb = 13 * group.ca1 * Math.sqrt(headAreaMm2) * Math.sqrt(fcMpa) * group.corner;
+    const spacing = maxOf(group.along) - minOf(group.along);
+    const factor = group.count > 1 && spacing < 6 * group.ca1 ? 1 + spacing / (6 * group.ca1) : 1;
+    const capacity = 0.7 * nsb * (group.count > 1 && spacing < 6 * group.ca1 ? factor : 1);
+    const utilisation = group.count > 1 && spacing < 6 * group.ca1 ? group.tension / capacity : group.peak / (0.7 * nsb);
+    if (utilisation >= worst.utilisation)
+      worst = { utilisation, capacityPerBoltN: group.count > 1 && spacing < 6 * group.ca1 ? capacity / group.count : 0.7 * nsb };
+  }
+  return worst;
 }
 
 /**
- * Basic concrete breakout strength of one anchor in shear toward an edge at c1 (17.5.2.2): the smaller of the two forms (le = min(hef, 8 da)), times AVc / AVco
- * with AVco = 4.5 c1^2 and AVc limited by the member thickness (width 3 c1 assumed available along the edge).
+ * Concrete breakout strength of one anchor in shear toward an edge at c1 (17.5.2): Vb is the smaller of the two forms (le = min(hef, 8 da)); times AVc / AVco with
+ * AVco = 4.5 c1^2 and AVc = (min(ca2, 1.5 c1) + 1.5 c1) min(1.5 c1, ha), and psi_ed,V = 0.7 + 0.3 ca2 / (1.5 c1) when ca2 < 1.5 c1 (17.5.2.6). ca2 is the perpendicular edge distance.
  */
-export function shearBreakoutN(diameterMm: number, embedmentMm: number, edgeMm: number, fcMpa: number, thicknessMm: number): number {
+export function shearBreakoutN(
+  diameterMm: number,
+  embedmentMm: number,
+  edgeMm: number,
+  perpendicularMm: number,
+  fcMpa: number,
+  thicknessMm: number,
+): number {
   const le = Math.min(embedmentMm, 8 * diameterMm);
   const vb = Math.min(
     0.6 * pow(le / diameterMm, 0.2) * Math.sqrt(diameterMm) * Math.sqrt(fcMpa) * pow(edgeMm, 1.5),
     3.7 * Math.sqrt(fcMpa) * pow(edgeMm, 1.5),
   );
-  return vb * (Math.min(1.5 * edgeMm, thicknessMm) / (1.5 * edgeMm));
+  const reach = 1.5 * edgeMm;
+  const area = ((Math.min(perpendicularMm, reach) + reach) * Math.min(reach, thicknessMm)) / (4.5 * edgeMm * edgeMm);
+  const psi = perpendicularMm >= reach ? 1 : 0.7 + (0.3 * perpendicularMm) / reach;
+  return vb * area * psi;
 }
 
 /** Ultimate strength used for steel capacities: futa <= min(1.9 fya, 860 MPa) (17.4.1.2); the 1.9 fya cap needs the yield strength. */

@@ -13,20 +13,30 @@ import { placementErrors } from './validate';
 
 const TOLERANCE = 1e-9;
 
-/** Constraint ids with every constraint after the one whose equipment it reads (depth-first over equipment / port references). */
-function dependencyOrder(slice: ReturnType<typeof getPlacement>): string[] {
+/**
+ * Constraint ids with every constraint after the one whose equipment it reads (depth-first over equipment / port references); `cyclic` are the constraints that close a
+ * reference cycle (a back-edge): they are released, never iterated.
+ */
+function dependencyOrder(slice: ReturnType<typeof getPlacement>): { ordered: string[]; cyclic: string[] } {
   const ordered: string[] = [];
+  const cyclic: string[] = [];
   const seen = new Set<string>();
+  const onStack = new Set<string>();
   const visit = (id: string): void => {
     if (seen.has(id)) return;
     seen.add(id);
+    onStack.add(id);
     const constraint = Object.hasOwn(slice.constraints, id) ? slice.constraints[id] : undefined;
-    if (constraint !== undefined && (constraint.reference.kind === 'equipment' || constraint.reference.kind === 'port'))
-      visit(constraint.reference.equipmentId);
-    if (constraint !== undefined) ordered.push(id);
+    if (constraint !== undefined && (constraint.reference.kind === 'equipment' || constraint.reference.kind === 'port')) {
+      const next = constraint.reference.equipmentId;
+      if (onStack.has(next)) cyclic.push(id);
+      else visit(next);
+    }
+    onStack.delete(id);
+    if (constraint !== undefined && !cyclic.includes(id)) ordered.push(id);
   };
   for (const id of slice.constraintOrder) visit(id);
-  return ordered;
+  return { ordered, cyclic };
 }
 
 /**
@@ -51,7 +61,12 @@ function reconcile(previous: CadDocument, next: CadDocument): { document: CadDoc
   // dependency order (a reference is placed before the equipment that reads it), repeated until nothing moves: the order of creation does not matter
   for (let pass = 0; pass <= slice.constraintOrder.length; pass++) {
     let moved = false;
-    for (const id of dependencyOrder(getPlacement(doc)).filter((candidate) => !released.includes(candidate))) {
+    const { ordered, cyclic } = dependencyOrder(getPlacement(doc));
+    for (const id of cyclic.filter((candidate) => !released.includes(candidate))) {
+      released.push(id);
+      notes.push(`placement: released the constraint of ${id}, its reference chain is a cycle`);
+    }
+    for (const id of ordered.filter((candidate) => !released.includes(candidate))) {
       const constraint = getPlacement(doc).constraints[id];
       const element = findEquipment(doc, id);
       if (constraint === undefined || element === undefined) {

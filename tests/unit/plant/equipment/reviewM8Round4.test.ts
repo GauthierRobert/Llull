@@ -165,7 +165,7 @@ describe('anchor bolt geometry and caps', () => {
       { weightN: 0, upliftN: 0, horizontalN: 0, momentXNmm: 0, momentYNmm: 3e7 },
     );
     expect(offset.map((bolt) => bolt.tensionN)).toEqual(centred.map((bolt) => bolt.tensionN));
-    expect(offset[0]?.tensionN).toBeCloseTo((3e7 * 150) / (4 * 150 * 150), 6);
+    expect(Math.max(...offset.map((bolt) => bolt.tensionN))).toBeCloseTo((3e7 * 150) / (4 * 150 * 150), 6);
   });
 
   it('the breakout area is clipped against the real concrete edges (convex clip, polygon area)', () => {
@@ -248,11 +248,11 @@ describe('anchor bolt geometry and caps', () => {
     expect(steelStrengthMpa(1200, undefined)).toBe(860);
     expect(steelStrengthMpa(800, 400)).toBe(760);
     expect(steelStrengthMpa(400, 400)).toBe(400);
-    const capped = shearBreakoutN(60, 400, 200, 30, 10_000);
+    const capped = shearBreakoutN(60, 400, 200, 1e9, 30, 10_000);
     expect(capped).toBeCloseTo(3.7 * Math.sqrt(30) * pow(200, 1.5), 6);
-    const uncapped = shearBreakoutN(10, 300, 200, 30, 10_000);
+    const uncapped = shearBreakoutN(10, 300, 200, 1e9, 30, 10_000);
     expect(uncapped).toBeLessThan(3.7 * Math.sqrt(30) * pow(200, 1.5));
-    expect(shearBreakoutN(10, 300, 200, 30, 150)).toBeCloseTo(uncapped * 0.5, 6);
+    expect(shearBreakoutN(10, 300, 200, 1e9, 30, 150)).toBeCloseTo(uncapped * 0.5, 6);
     const plain = anchor(foundedPumpDoc(), { loads: { horizontalKn: 10 } });
     const strong = anchor(foundedPumpDoc(), { bolt: { diameterMm: 24, ultimateStrengthMpa: 1200 }, loads: { horizontalKn: 10 } });
     expect(at(strong.data, 'capacities.steelStrengthMpa')).toBe(860);
@@ -274,7 +274,10 @@ describe('anchor bolt geometry and caps', () => {
     expect(Number(at(huge.data, 'capacities.pryoutKn'))).toBeGreaterThan(0);
     // side-face blowout: head area given and the bolts close to the edge (c1 = 225, hef 600 > 2.5 c1)
     const side = anchor(foundedPumpDoc(), { embedmentMm: 600, bolt: { ...BOLT, headBearingAreaMm2: 800 }, loads: { momentXKnm: 300 } });
-    expect(Number(at(side.data, 'capacities.sideFaceBlowoutKn'))).toBeCloseTo((0.7 * 13 * 225 * Math.sqrt(800) * Math.sqrt(30)) / 1000, 2);
+    expect(Number(at(side.data, 'capacities.sideFaceBlowoutKn'))).toBeCloseTo(
+      (((0.7 * 13 * 225 * Math.sqrt(800) * Math.sqrt(30) * (1 + 225 / 225)) / 4) * (1 + 1050 / (6 * 225))) / 2 / 1000,
+      2,
+    );
     const without = anchor(foundedPumpDoc(), { embedmentMm: 600 });
     expect(at(without.data, 'capacities.sideFaceBlowoutKn')).toBeNull();
     expect(JSON.stringify(at(without.data, 'approximations'))).toContain('side-face blowout');

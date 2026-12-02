@@ -129,6 +129,24 @@ function hvacSharesMutation(variant: string, edit: (shares: Record<string, unkno
   };
 }
 
+/** A mutation of the placement slice of the seed: `edit` receives its constraints (a deep copy). */
+function placementMutation(
+  variant: string,
+  edit: (constraints: Record<string, Record<string, unknown>>, order: string[]) => void,
+): SliceMutation {
+  return {
+    kind: 'dangling-reference',
+    path: 'systems.placement.constraints',
+    label: `targeted:${variant} @ systems.placement.constraints`,
+    apply: (raw) => {
+      const copy = structuredClone(raw);
+      const slice = (copy['systems'] as Record<string, Record<string, unknown>> | undefined)?.['placement'];
+      if (slice !== undefined) edit(slice['constraints'] as Record<string, Record<string, unknown>>, slice['constraintOrder'] as string[]);
+      return copy;
+    },
+  };
+}
+
 function winderInputsMutation(
   variant: string,
   edit: (winder: Record<string, unknown>, plates: number) => Record<string, unknown>,
@@ -754,6 +772,21 @@ export const SLICE_SEEDS: Readonly<Record<string, PluginSliceSeed>> = {
   },
   equipmentPlacement: {
     roots: ['systems.placement'],
+    extraMutations: [
+      placementMutation('self reference', (constraints) => {
+        const record = constraints['equipment-2'];
+        if (record !== undefined) record['reference'] = { kind: 'equipment', equipmentId: 'equipment-2' };
+      }),
+      placementMutation('two-cycle', (constraints, order) => {
+        constraints['equipment-1'] = {
+          id: 'equipment-1',
+          reference: { kind: 'equipment', equipmentId: 'equipment-2' },
+          offsetMm: [1000, 0],
+          alongPortMm: 0,
+        };
+        order.push('equipment-1');
+      }),
+    ],
     build: placementDoc,
     query: { name: 'equipment_ports', params: constant({}) },
     mutate: {
