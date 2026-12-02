@@ -11,7 +11,6 @@
     "copy_objects_with_relationships",
     "create_volume_drawings",
     "define_view_style",
-    "define_work_package",
     "egress_check",
     "generate_working_spaces",
     "mirror_objects",
@@ -21,8 +20,7 @@
     "retag_objects",
     "seismic_bracing",
     "set_design_basis",
-    "update_drawings",
-    "work_package_report"
+    "update_drawings"
   ],
   "actions": [
     {
