@@ -52,6 +52,7 @@ const DEFORM = [
 ];
 
 const AUDIT: Readonly<Record<string, Answer>> = {
+  'domain-aec/src/plant/equipment/templates/addEquipmentFromShape.ts': { commands: ['add_equipment_from_shape'] },
   'core/src/codegen/featureProgram.ts': { commands: ['export_code'] },
   'core/src/codegen/skinLowering.ts': { commands: ['export_code'] },
   'core/src/commands/link/snapshot.ts': {

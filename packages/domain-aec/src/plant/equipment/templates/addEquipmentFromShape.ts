@@ -83,6 +83,7 @@ export const addEquipmentFromShape = defineCommand({
     'port may give boltHoles). Positions are in the equipment frame: origin = middle of the shape plan bounding box at the level elevation, axes as the world. The source entity is still drawn: hide it (or keep it as the visual). ' +
     'weightKg is the vendor weight (none is assumed); rotating marks machines for the mass ratio of add_equipment_foundation. Refusals: EQP_SHAPE_UNKNOWN, EQP_TAG_DUPLICATE, EQP_NOZZLE_MARK_DUPLICATE, EQP_PARAM_INVALID, PRT_* ' +
     '(a service port refused). Returns elementId, tag, shape, boundsMm, ports (all port ids), servicePorts, weightKg, size.',
+  annotations: { readsMeshTriangles: true },
   params: z.object({
     tag: placementShape.tag,
     name: placementShape.name,
