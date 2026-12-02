@@ -11,6 +11,8 @@ import type { DerivedBranch, RunDerivation } from '../deriveTypes';
 import { buildPath, type PathOk } from '../legs';
 import { angleBetweenDeg, legVector, unitVector } from '@aec/systems/shared/linearRoute';
 import { getPiping, locateOnRun, refuse, runPoints } from '../model';
+import { branchAngles } from '../routeBranch';
+import { dnAfter } from '../runSizes';
 import { refuseDerivation, rederive, withRuns } from '../runUpdate';
 import { createSpecLookup, isMiss } from '../specLookup';
 import { takeoffOf } from '../takeoff';
@@ -191,15 +193,20 @@ export const addBranch = defineCommand({
       );
     const tolerance = params.angleToleranceDeg ?? header.angleToleranceDeg ?? lookup.elbowAngles().toleranceDeg;
     const angle = angleBetweenDeg(direction, along);
-    if (Math.abs(angle - 90) > tolerance)
+    // The table cell decides the angle (a lateral leaves at 45 degrees); a pair without a cell is judged as perpendicular and refused by the derivation below.
+    const cell = lookup.branch(dnAfter(header, headerLine.dn, where.leg, where.distance), params.dn);
+    const angles = isMiss(cell) ? [90] : branchAngles(cell.fitting);
+    if (!angles.some((expected) => Math.abs(angle - expected) <= tolerance))
       return refuse(
         doc,
         'add_branch',
         'RTE_NO_FITTING_FOR_ANGLE',
-        `the branch leaves ${+angle.toFixed(4)} deg from the header axis; tees and olets take branches perpendicular within ${tolerance} deg`,
+        angles.length === 1 && angles[0] === 90
+          ? `the branch leaves ${+angle.toFixed(4)} deg from the header axis; tees and olets take branches perpendicular within ${tolerance} deg`
+          : `the branch leaves ${+angle.toFixed(4)} deg from the header axis; ${isMiss(cell) ? '' : cell.fittingName} takes branches at ${angles.join(' or ')} deg within ${tolerance} deg`,
         [header.id],
         ['legs.0.direction'],
-        { angleDeg: angle, anglesDeg: [90], toleranceDeg: tolerance },
+        { angleDeg: angle, anglesDeg: angles, toleranceDeg: tolerance },
       );
     const path = buildPath({ point: position, direction }, target?.end, params.legs ?? [], (params.via ?? []) as Vec3[], tolerance);
     if (!path.ok) return refuse(doc, 'add_branch', path.code, path.message, [header.id], path.paths, path.detail);

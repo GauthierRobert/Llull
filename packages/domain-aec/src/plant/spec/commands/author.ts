@@ -24,7 +24,7 @@ export const importPipeSpec = defineCommand({
     'Import a piping spec file into the document as a draft. The file is { format: "llull-pipe-spec", schemaVersion: 1, id, revision?, title?, service?, dimensionalStandard (ASME | EN | ISO | company: required, no default), ' +
     'rating { system, class | pn, materialGroup }, materials?, corrosionAllowance { value, unit: mm | in } (required), millTolerance?, designLimits { minTemperatureC, maxTemperatureC }?, ' +
     'sizeRange { fromNps, toNps } or { fromDn, toDn }, catalogs: [catalogue ids searched in order], components: [{ id, type, fromNps/toNps or fromDn/toDn, catalogRef, ends?, facing?, class?, radius?, schedule? | scheduleFromPipe?, wallMm?, priority?, ' +
-    'branchFromNps/branchToNps? (olets, reducing tees), commodityCode? }], branchTable { cells: { "<header NPS>": { "<branch NPS>": T | RT | W | S | TH | SI | SIR } } }, status? }. ' +
+    'branchFromNps/branchToNps? (olets, reducing tees), commodityCode? }], branchTable { cells: { "<header NPS>": { "<branch NPS>": T | RT | W | S | TH | SI | SIR | LAT | HC | SIP } } }, status? }. ' +
     'The spec is always stored as draft: approval is a separate human-gated act. Importing identical content changes nothing; different content under an existing id needs replace:true (a draft is overwritten, an approved spec gets a new revision). ' +
     'Next: check_pipe_spec to validate it, resolve_spec_component / resolve_branch to use it, export_pipe_spec for the canonical file.',
   params: z.object({
@@ -95,7 +95,7 @@ function orphanedPipes(doc: CadDocument, edited: PipeSpec): string[] {
 export const editPipeSpec = defineCommand({
   name: 'edit_pipe_spec',
   description:
-    'Edit a piping spec with ordered operations, all or nothing: addComponent, updateComponent (members to change; null removes one), removeComponent, setSizeRange, setBranchCell (header, branch, fitting T | RT | W | S | TH | SI | SIR), ' +
+    'Edit a piping spec with ordered operations, all or nothing: addComponent, updateComponent (members to change; null removes one), removeComponent, setSizeRange, setBranchCell (header, branch, fitting T | RT | W | S | TH | SI | SIR | LAT | HC | SIP), ' +
     'clearBranchCell, setInsulationRow (code, dnMax, tempMaxC, thicknessMm, material, conductivityWmK?: adds or replaces a row of the insulation table that create_pipeline insulation "fromSpec" reads), removeInsulationRow (code, dnMax, tempMaxC), setHeader (title, service, dimensionalStandard, rating, materials, corrosionAllowance, millTolerance, designLimits, catalogs, elbowAngles, provenance). ' +
     'Component sizes are fromNps / toNps (inch designation) or fromDn / toDn. A draft spec is edited in place; editing an approved spec creates a new draft revision. ' +
     'Pipe lines that took their insulation thickness from the table read it again (their line number, parts and clash envelope follow). The result is validated like an import (PSC_SPEC_INVALID with the path, e.g. ops.2.id; an unknown insulation row to remove is refused the same way); removing the pipe component that a bound pipe element needs is refused (PSC_SPEC_IN_USE). ' +

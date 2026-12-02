@@ -22,11 +22,13 @@ import { isMiss, type CatalogueRow } from './specLookup';
 export interface BranchFit {
   readonly point: BranchPoint;
   readonly kind: DerivedBranch['kind'];
-  /** Branch-table cell (T, RT, W, S, TH, SI, SIR). */
+  /** Branch-table cell (T, RT, W, S, TH, SI, SIR, LAT, HC, SIP). */
   readonly fittingCode: string;
   readonly typeKey: string;
   /** The fitting's catalogue row; null for a stub-in. */
   readonly row: CatalogueRow | null;
+  /** SIP: the reinforcing pad row round the stub-in, else null. */
+  readonly pad: CatalogueRow | null;
   readonly partId: string;
   readonly headerDn: number;
   readonly branchDn: number;
@@ -55,7 +57,10 @@ export interface BranchFit {
   readonly reviewRequired: boolean;
 }
 
-const OLETS: ReadonlySet<string> = new Set(['W', 'S', 'TH']);
+const OLETS: ReadonlySet<string> = new Set(['W', 'S', 'TH', 'HC']);
+
+/** Angles (degrees, to the header axis) a branch of a table cell may leave at: a lateral leaves at 45 degrees along or against the header flow, everything else perpendicular. */
+export const branchAngles = (fitting: string): readonly number[] => (fitting === 'LAT' ? [45, 135] : [90]);
 
 interface Dimension {
   readonly value: number;
@@ -77,7 +82,7 @@ function teeDimensions(row: CatalogueRow): { run: number; branch: Dimension } | 
   const m = row.dims['centreToEndBranch'];
   if (m !== undefined && m > 0) return { run, branch: { value: m, source: `${row.key} centreToEndBranch (M)` } };
   if (row.type === 'tee') return { run, branch: { value: run, source: `${row.key} centreToEndRun (equal tee: M = C, ASME B16.9)` } };
-  return `reducing tee row ${row.key} has no centreToEndBranch (M) (${row.source})`;
+  return `${row.type === 'lateral' ? 'lateral' : 'reducing tee'} row ${row.key} has no centreToEndBranch (M) (${row.source})`;
 }
 
 /**
@@ -115,21 +120,24 @@ export function layoutBranches(env: Env): BranchFit[] | DerivationFailure {
     if (!(len3(direction) > 0))
       return fail('RTE_INVALID_PORT', `branch run ${branchRun.id} has no start direction`, [branchRun.id], ['branches']);
     const headerAxis = unitVector(sub3(to, from));
-    const angle = (Math.acos(Math.max(-1, Math.min(1, dot3(direction, headerAxis)))) * 180) / Math.PI;
-    // The same rule as add_branch: the branch run's own tolerance when the user gave one, else the header's (run or spec).
-    const tolerance = branchRun.angleToleranceDeg ?? env.tolerance.valueDeg;
-    if (Math.abs(angle - 90) > tolerance)
-      return fail(
-        'RTE_NO_FITTING_FOR_ANGLE',
-        `branch ${point.id} leaves ${+angle.toFixed(4)} deg from the axis of leg ${point.leg} of run ${run.id}; tees and olets take branches perpendicular within ${tolerance} deg`,
-        [run.id, point.id, branchRun.id],
-        ['branches'],
-        { angleDeg: angle, anglesDeg: [90], toleranceDeg: tolerance, branch: point.id },
-      );
     const headerDn = dnAfter(run, line.dn, point.leg, point.distance);
     const branchDn = startDn(branchRun, branchLine.dn);
     const choice = lookup.branch(headerDn, branchDn);
     if (isMiss(choice)) return fail(choice.miss, choice.detail, [...choice.ids, point.id], ['branches'], { headerDn, branchDn });
+    const angle = (Math.acos(Math.max(-1, Math.min(1, dot3(direction, headerAxis)))) * 180) / Math.PI;
+    // The same rule as add_branch: the branch run's own tolerance when the user gave one, else the header's (run or spec).
+    const tolerance = branchRun.angleToleranceDeg ?? env.tolerance.valueDeg;
+    const angles = branchAngles(choice.fitting);
+    if (!angles.some((expected) => Math.abs(angle - expected) <= tolerance))
+      return fail(
+        'RTE_NO_FITTING_FOR_ANGLE',
+        angles.length === 1 && angles[0] === 90
+          ? `branch ${point.id} leaves ${+angle.toFixed(4)} deg from the axis of leg ${point.leg} of run ${run.id}; tees and olets take branches perpendicular within ${tolerance} deg`
+          : `branch ${point.id} leaves ${+angle.toFixed(4)} deg from the axis of leg ${point.leg} of run ${run.id}; ${choice.fittingName} (table cell ${choice.fitting}) takes branches at ${angles.join(' or ')} deg within ${tolerance} deg`,
+        [run.id, point.id, branchRun.id],
+        ['branches'],
+        { angleDeg: angle, anglesDeg: angles, toleranceDeg: tolerance, branch: point.id },
+      );
     const [headerPipe, branchPipe] = [env.pipeAt(headerDn), env.pipeAt(branchDn)];
     if (isFailure(headerPipe)) return headerPipe;
     if (isFailure(branchPipe)) return branchPipe;
@@ -139,6 +147,7 @@ export function layoutBranches(env: Env): BranchFit[] | DerivationFailure {
       kind,
       fittingCode: choice.fitting,
       row: choice.row,
+      pad: choice.pad,
       headerDn,
       branchDn,
       headerOd: headerPipe.od,
@@ -149,14 +158,15 @@ export function layoutBranches(env: Env): BranchFit[] | DerivationFailure {
       reviewRequired: kind === 'stubIn',
     };
     const partId = `${run.id}/${kind}-${(counters[kind] = (counters[kind] ?? 0) + 1)}`;
-    const typeKey = choice.row === null ? 'stubIn' : `${choice.row.type}${choice.row.radius ?? ''}`;
+    const typeKey = choice.row === null ? (choice.pad === null ? 'stubIn' : 'stubInPad') : `${choice.row.type}${choice.row.radius ?? ''}`;
     if (choice.row === null) {
       fits.push({
         ...base,
         typeKey,
         partId,
         branchStart: headerPipe.od / 2,
-        branchStartSource: 'header outside radius (stub-in)',
+        branchStartSource:
+          choice.pad === null ? 'header outside radius (stub-in)' : `header outside radius (stub-in with pad ${choice.pad.key})`,
         runHalf: null,
         outletEnd: 'BW',
         join: null,
@@ -279,11 +289,12 @@ export function oletPart(env: Env, fit: BranchFit, onPart: string): { part: Rout
           id: fit.partId,
           runId: env.run.id,
           kind: 'stubIn',
-          catalogueKey: `${env.lookup.id}/stubIn/${fit.headerDn}x${fit.branchDn}`,
-          typeKey: 'stubIn',
+          catalogueKey: fit.pad === null ? `${env.lookup.id}/stubIn/${fit.headerDn}x${fit.branchDn}` : fit.pad.key,
+          typeKey: fit.typeKey,
           ports,
           unverified: true,
           ...extra,
+          ...(fit.pad === null ? {} : { dims: { ...fit.pad.dims, outsideDiameter: fit.headerOd, branchOutsideDiameter: fit.branchOd } }),
         }
       : partOf(env.run.id, fit.partId, 'olet', fit.row, ports, extra);
   return { part, joint: { kind: 'branchWeld', parts: [fit.partId, onPart], position: base, gapMm: 0 } };
