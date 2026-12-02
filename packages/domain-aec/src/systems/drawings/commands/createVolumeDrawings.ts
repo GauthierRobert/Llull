@@ -47,7 +47,7 @@ export const createVolumeDrawings = defineCommand({
       .describe('Embedded tables: bom, nozzle_schedule, line_list, equipment_list, support_bom, cable_schedule.')
       .optional(),
   }),
-  run: (doc, params): CommandResult => {
+  run: (doc, params, ctx): CommandResult => {
     const refused = unitsRefusal(doc, 'create_volume_drawings');
     if (refused !== null) return refused;
     const views = params.views === undefined ? undefined : normaliseViews(params.views);
@@ -78,14 +78,21 @@ export const createVolumeDrawings = defineCommand({
       seen.add(space.id);
       items.push({ source: { kind: 'volume', spaceId: space.id }, base: space.name });
     }
-    return createDrawings(doc, 'create_volume_drawings', items, {
-      viewStyle: params.viewStyle,
-      views,
-      paper: params.paper ?? 'A1',
-      scale: params.scale,
-      border: params.border ?? 'frame',
-      reports: params.reports ?? [],
-      margin: 0,
-    });
+    return createDrawings(
+      doc,
+      'create_volume_drawings',
+      items,
+      {
+        viewStyle: params.viewStyle,
+        views,
+        paper: params.paper ?? 'A1',
+        scale: params.scale,
+        border: params.border ?? 'frame',
+        reports: params.reports ?? [],
+        margin: 0,
+      },
+      undefined,
+      ctx?.hiddenLines,
+    );
   },
 });

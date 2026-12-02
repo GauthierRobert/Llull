@@ -3,6 +3,7 @@
  * stored (it is a pure function of the document), only its hash.
  */
 
+import type { HiddenLinePort } from '@core/geometry/drawingTracePort';
 import type { CadDocument } from '@core/model/types';
 import { sha256Hex } from '@lib/sha256';
 import type { DrawLabel } from './annotate';
@@ -18,15 +19,20 @@ export interface Generated {
 }
 
 /** Draws `record` as it stands in `doc`. */
-export function generate(doc: CadDocument, record: DrawingRecord, catalog: DrawingCatalog): Generated | Missing {
+export function generate(
+  doc: CadDocument,
+  record: DrawingRecord,
+  catalog: DrawingCatalog,
+  port?: HiddenLinePort | null,
+): Generated | Missing {
   const read = collectDrawing(doc, record, catalog);
   if (isMissing(read)) return read;
-  return draw(doc, read);
+  return draw(doc, read, port);
 }
 
 /** Draws an already read drawing (used again with a record that carries new clouds / revision: neither is part of the hash). */
-export function draw(doc: CadDocument, read: DrawingRead): Generated {
-  const rendered = renderDrawing(doc, read);
+export function draw(doc: CadDocument, read: DrawingRead, port?: HiddenLinePort | null): Generated {
+  const rendered = renderDrawing(doc, read, port);
   return { read, rendered, svg: svgOf(rendered.primitives as readonly DrawPrimitive[], rendered.width, rendered.height, rendered.title) };
 }
 

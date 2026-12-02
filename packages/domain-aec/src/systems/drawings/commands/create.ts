@@ -1,6 +1,7 @@
 /** Shared body of the two creation commands: validate the style and views, then generate, stamp and store one record per source. */
 
 import type { CommandResult } from '@core/commands/types';
+import type { HiddenLinePort } from '@core/geometry/drawingTracePort';
 import type { PaperSize } from '@core/model/sheet';
 import type { CadDocument } from '@core/model/types';
 import { nextId } from '@lib/id';
@@ -43,6 +44,7 @@ export function createDrawings(
   items: readonly NewDrawing[],
   params: CreateParams,
   catalog?: DrawingCatalog,
+  port?: HiddenLinePort | null,
 ): CommandResult {
   const slice = getDrawings(doc);
   const style = resolveStyle(slice, params.viewStyle);
@@ -75,7 +77,7 @@ export function createDrawings(
       clouds: [],
       objects: {},
     };
-    const generated = generate(doc, blank, built);
+    const generated = generate(doc, blank, built, port);
     if (isMissing(generated)) return refuseDrawings(doc, command, generated.code, generated.missing, [item.base]);
     const record = stamp(blank, generated);
     records.push(record);

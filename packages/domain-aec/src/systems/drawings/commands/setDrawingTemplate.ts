@@ -25,7 +25,7 @@ export const setDrawingTemplate = defineCommand({
     border: borderSchema.describe('frame = border and title block, none = views only.').optional(),
     paper: paperSchema.describe('Paper size A0..A4.').optional(),
   }),
-  run: (doc, { drawingIds, border, paper }): CommandResult => {
+  run: (doc, { drawingIds, border, paper }, ctx): CommandResult => {
     const refused = unitsRefusal(doc, 'set_drawing_template');
     if (refused !== null) return refused;
     if (border === undefined && paper === undefined)
@@ -52,6 +52,7 @@ export const setDrawingTemplate = defineCommand({
           [record, { ...record, ...(border === undefined ? {} : { border }), ...(paper === undefined ? {} : { paper }) }] as const,
       ),
       catalog,
+      ctx?.hiddenLines,
     );
     if (next === null) return refuseDrawings(doc, 'set_drawing_template', 'DRW_SOURCE_MISSING', 'a drawing source is gone', []);
     const stored = getDrawings(next);

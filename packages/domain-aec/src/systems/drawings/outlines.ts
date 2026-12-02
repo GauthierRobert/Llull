@@ -9,6 +9,7 @@ import type { CadDocument } from '@core/model/types';
 import type { Vec2 } from '@core/model/vectors';
 import { pointInPolygon } from '@lib/polygon';
 import type { Volume } from '../spaces/volume';
+import type { HiddenLineBody, HiddenLineBodyLines, HiddenLinePort, HiddenLineView } from '@core/geometry/drawingTracePort';
 import { entityMesh } from './meshes';
 import type { ViewSpec } from './model';
 import { buildOccluders, splitEdge } from './occlusion';
@@ -307,56 +308,46 @@ export interface MemberLines {
   readonly produced: number;
 }
 
-/**
- * Traces the bodies of `members` in a view: cut to the view, edges extracted, hidden lines removed against the front faces of every other body (hidden pieces are kept for members in
- * `wantHidden`), in a prism volume clipped to its polygon in plan.
- * @invariant entities are read through `entitiesInView`, the same list the content hash digests
- */
-export function traceView(
-  doc: CadDocument,
-  members: ReadonlyArray<{ readonly id: string; readonly entityIds: readonly string[] }>,
-  spec: ViewSpec,
-  window: Volume,
-  rect: Rect,
-  wantHidden: ReadonlySet<string>,
-): Map<string, MemberLines> {
-  const projection = projectionOf(spec);
-  const { low, high, viewerPlane } = depthBounds(spec, projection, window);
-  const bodies: Array<{ member: string; edges: number[] }> = [];
-  const frontPieces: Float64Array[] = [];
-  const frontOwner: number[] = [];
+/** Snaps to 1/1000 (half up), the precision of every trace path, so the native and the TypeScript trace write the same digits. */
+const snap = (value: number): number => Math.floor(value * 1000 + 0.5) / 1000;
+
+/** The TypeScript trace of `bodies` in `view` (the twin of `llull-compute hlr`; same lines after snapping). */
+export function traceLocal(view: HiddenLineView, bodies: readonly HiddenLineBody[]): HiddenLineBodyLines[] {
+  const { depthAxis, low, high, viewerPlane } = view;
   const lift = (x: number, y: number, z: number): [number, number, number] => {
     const p = [x, y, z] as const;
-    return [
-      projection.uSign * p[projection.uAxis],
-      p[projection.vAxis],
-      x * projection.viewer[0] + y * projection.viewer[1] + z * projection.viewer[2],
-    ];
+    return [view.uSign * p[view.uAxis], p[view.vAxis], x * view.viewer[0] + y * view.viewer[1] + z * view.viewer[2]];
   };
-  for (const member of members) {
-    for (const id of entitiesInView(doc, member.entityIds, spec, window)) {
-      const mesh = entityMesh(doc, id);
-      if (mesh === null) continue;
-      const cuts: number[] = [];
-      let tris: ArrayLike<number> = mesh.positions;
-      if (mesh.min[projection.depthAxis] < low || mesh.max[projection.depthAxis] > high) {
-        const clipped: number[] = [];
-        clipTriangles(mesh.positions, projection.depthAxis, low, high, viewerPlane, clipped, cuts);
-        tris = clipped;
-      }
-      const found = extract(tris, cuts, projection.viewer);
-      const owner = bodies.length;
-      bodies.push({ member: member.id, edges: found.edges });
-      const uvd = new Float64Array(found.front.length);
-      for (let c = 0; c < found.front.length / 3; c += 1) {
-        const l = lift(found.front[c * 3] as number, found.front[c * 3 + 1] as number, found.front[c * 3 + 2] as number);
-        uvd[c * 3] = l[0];
-        uvd[c * 3 + 1] = l[1];
-        uvd[c * 3 + 2] = l[2];
-      }
-      frontPieces.push(uvd);
-      for (let t = 0; t < found.front.length / 9; t += 1) frontOwner.push(owner);
+  const rect: Rect = { u0: view.rect[0], v0: view.rect[1], u1: view.rect[2], v1: view.rect[3] };
+  const extracted: Extracted[] = [];
+  const frontPieces: Float64Array[] = [];
+  const frontOwner: number[] = [];
+  for (const body of bodies) {
+    let [dmin, dmax] = [Infinity, -Infinity];
+    for (let k = depthAxis; k < body.positions.length; k += 3) {
+      const value = body.positions[k] as number;
+      if (value < dmin) dmin = value;
+      if (value > dmax) dmax = value;
     }
+    const cuts: number[] = [];
+    let tris: ArrayLike<number> = body.positions;
+    if (dmin < low || dmax > high) {
+      const clipped: number[] = [];
+      clipTriangles(body.positions, depthAxis, low, high, viewerPlane, clipped, cuts);
+      tris = clipped;
+    }
+    const found = extract(tris, cuts, view.viewer);
+    const owner = extracted.length;
+    extracted.push(found);
+    const uvd = new Float64Array(found.front.length);
+    for (let c = 0; c < found.front.length / 3; c += 1) {
+      const l = lift(found.front[c * 3] as number, found.front[c * 3 + 1] as number, found.front[c * 3 + 2] as number);
+      uvd[c * 3] = l[0];
+      uvd[c * 3 + 1] = l[1];
+      uvd[c * 3 + 2] = l[2];
+    }
+    frontPieces.push(uvd);
+    for (let t = 0; t < found.front.length / 9; t += 1) frontOwner.push(owner);
   }
   const merged = new Float64Array(frontPieces.reduce((sum, piece) => sum + piece.length, 0));
   let cursor = 0;
@@ -366,13 +357,10 @@ export function traceView(
   }
   const occluders = buildOccluders(merged, Int32Array.from(frontOwner), rect);
   const stamp = new Int32Array(occluders.triangles);
-  const out = new Map<string, { visible: number[]; hidden: number[]; produced: number }>();
   let mark = 0;
-  bodies.forEach(({ member, edges }, owner) => {
-    const lines = out.get(member) ?? { visible: [], hidden: [], produced: 0 };
-    out.set(member, lines);
-    const visible: number[] = [];
-    const hidden: number[] | null = wantHidden.has(member) ? [] : null;
+  return extracted.map(({ edges }, owner) => {
+    const [visible, hidden]: [number[], number[]] = [[], []];
+    let produced = 0;
     for (let e = 0; e < edges.length; e += 6) {
       const [a, b] = [
         lift(edges[e] as number, edges[e + 1] as number, edges[e + 2] as number),
@@ -381,18 +369,66 @@ export function traceView(
       const range = clipParams(a[0], a[1], b[0], b[1], rect);
       if (range === null) continue;
       const at = (t: number): [number, number, number] => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
-      lines.produced += 1;
+      produced += 1;
       mark += 1;
-      splitEdge(occluders, stamp, mark, at(range[0]), at(range[1]), owner, visible, hidden);
+      splitEdge(occluders, stamp, mark, at(range[0]), at(range[1]), owner, visible, bodies[owner]?.wantHidden === true ? hidden : null);
     }
-    const polygon = window.polygon;
+    return { visible: Float64Array.from(visible, snap), hidden: Float64Array.from(hidden, snap), produced };
+  });
+}
+
+/**
+ * Traces the bodies of `members` in a view: cut to the view, edges extracted, hidden lines removed against the front faces of every other body (hidden pieces are kept for members in
+ * `wantHidden`), by the native tracer `port` when the host has one (else, or when it fails, in TypeScript), in a prism volume clipped to its polygon in plan.
+ * @invariant entities are read through `entitiesInView`, the same list the content hash digests; both paths give the same lines after snapping
+ */
+export function traceView(
+  doc: CadDocument,
+  members: ReadonlyArray<{ readonly id: string; readonly entityIds: readonly string[] }>,
+  spec: ViewSpec,
+  window: Volume,
+  rect: Rect,
+  wantHidden: ReadonlySet<string>,
+  port: HiddenLinePort | null | undefined = undefined,
+): Map<string, MemberLines> {
+  const projection = projectionOf(spec);
+  const { low, high, viewerPlane } = depthBounds(spec, projection, window);
+  const view: HiddenLineView = {
+    viewer: projection.viewer,
+    uAxis: projection.uAxis,
+    uSign: projection.uSign,
+    vAxis: projection.vAxis,
+    depthAxis: projection.depthAxis,
+    rect: [rect.u0, rect.v0, rect.u1, rect.v1],
+    low,
+    high,
+    viewerPlane,
+  };
+  const owners: string[] = [];
+  const bodies: HiddenLineBody[] = [];
+  for (const member of members)
+    for (const id of entitiesInView(doc, member.entityIds, spec, window)) {
+      const mesh = entityMesh(doc, id);
+      if (mesh === null) continue;
+      owners.push(member.id);
+      bodies.push({ positions: mesh.positions, wantHidden: wantHidden.has(member.id) });
+    }
+  const native = port?.trace(view, bodies);
+  const traced = native?.ok === true && native.bodies.length === bodies.length ? native.bodies : traceLocal(view, bodies);
+  const out = new Map<string, { visible: number[]; hidden: number[]; produced: number }>();
+  const polygon = window.polygon;
+  traced.forEach((body, index) => {
+    const member = owners[index] as string;
+    const lines = out.get(member) ?? { visible: [], hidden: [], produced: 0 };
+    out.set(member, lines);
+    lines.produced += body.produced;
     for (const [from, into] of [
-      [visible, lines.visible],
-      [hidden ?? [], lines.hidden],
+      [body.visible, lines.visible],
+      [body.hidden, lines.hidden],
     ] as const) {
       if (polygon !== undefined && projection.depthAxis === 2)
-        for (let k = 0; k < from.length; k += 4) insidePolygon(from.slice(k, k + 4), polygon, into as number[]);
-      else appendTo(into as number[], from);
+        for (let k = 0; k < from.length; k += 4) insidePolygon(Array.from(from.subarray(k, k + 4)), polygon, into);
+      else for (let k = 0; k < from.length; k += 1) into.push(from[k] as number);
     }
   });
   return out;

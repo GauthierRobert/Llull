@@ -1,5 +1,6 @@
 /** Editing the layout of drawings that are up to date (key plan, border, paper): the record is changed and regenerated in place; revision and clouds stay. */
 
+import type { HiddenLinePort } from '@core/geometry/drawingTracePort';
 import type { CommandResult } from '@core/commands/types';
 import type { CadDocument } from '@core/model/types';
 import { refuseDrawings } from '../codes';
@@ -37,11 +38,12 @@ export function restamped(
   doc: CadDocument,
   edits: ReadonlyArray<readonly [DrawingRecord, DrawingRecord]>,
   catalog: DrawingCatalog,
+  port?: HiddenLinePort | null,
 ): CadDocument | null {
   const slice = getDrawings(doc);
   const drawings = { ...slice.drawings };
   for (const [, next] of edits) {
-    const generated = generate(doc, next, catalog);
+    const generated = generate(doc, next, catalog, port);
     if (isMissing(generated)) return null;
     drawings[next.id] = stamp(next, generated);
   }

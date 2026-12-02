@@ -42,7 +42,7 @@ export const createDrawingsByQuery = defineCommand({
       .describe('Embedded tables: bom, nozzle_schedule, line_list, equipment_list, support_bom, cable_schedule.')
       .optional(),
   }),
-  run: (doc, params): CommandResult => {
+  run: (doc, params, ctx): CommandResult => {
     const refused = unitsRefusal(doc, 'create_drawings_by_query');
     if (refused !== null) return refused;
     const views = params.views === undefined ? undefined : normaliseViews(params.views);
@@ -87,6 +87,7 @@ export const createDrawingsByQuery = defineCommand({
         margin: params.margin ?? DEFAULT_MARGIN_MM,
       },
       catalog,
+      ctx?.hiddenLines,
     );
   },
 });

@@ -26,7 +26,7 @@ export const updateDrawings = defineCommand({
     volumes: z.array(z.string().min(1)).describe('Batch filter: only drawings made for these drawing volumes (ids or names).').optional(),
     viewStyles: z.array(z.string().min(1)).describe('Batch filter: only drawings that use these view styles.').optional(),
   }),
-  run: (doc, { drawingIds, volumes, viewStyles }): CommandResult => {
+  run: (doc, { drawingIds, volumes, viewStyles }, ctx): CommandResult => {
     const refused = unitsRefusal(doc, 'update_drawings');
     if (refused !== null) return refused;
     const selected = selectDrawings(doc, drawingIds);
@@ -76,7 +76,7 @@ export const updateDrawings = defineCommand({
       }
       const clouds = cloudsFor(record.objects, state.read.stamps, state.changed);
       const next: DrawingRecord = { ...record, revision: record.revision + 1, clouds };
-      const stamped = stamp(next, draw(doc, { ...state.read, record: next }));
+      const stamped = stamp(next, draw(doc, { ...state.read, record: next }, ctx?.hiddenLines));
       replaced[record.id] = stamped;
       regenerated.push({
         id: record.id,

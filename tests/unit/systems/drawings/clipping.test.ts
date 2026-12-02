@@ -176,3 +176,19 @@ describe('a drawing of one object', () => {
     expect(execute(made, 'check_integrity', {}).data).toMatchObject({ findings: [] });
   });
 });
+
+describe('a body that yields no edges', () => {
+  it('is drawn as its clipped box instead of vanishing', () => {
+    const doc = styleOf(scene());
+    const body = doc.entities['equipment-1:body'] as CadDocument['entities'][string];
+    const flat = { ...doc, entities: { ...doc.entities, 'equipment-1:body': { ...body, size: [0, 0, 0] } as never } } as CadDocument;
+    const made = apply(flat, 'create_drawings_by_query', {
+      query: { kind: 'equipment', properties: { tag: 'P-101' } },
+      viewStyle: 's',
+      margin: 100,
+    });
+    const id = made.systems?.drawings?.drawingOrder[0] as string;
+    expect(Object.keys(made.systems?.drawings?.drawings[id]?.objects ?? {})).toEqual(['equipment-1']);
+    expect(layerEntities(exportOf(made, id).files[0]?.content as string, 'DRW-EQUIPMENT')).toBeGreaterThan(0);
+  });
+});

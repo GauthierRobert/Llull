@@ -49,7 +49,7 @@ export const exportVolumeDrawing = defineCommand({
         [params.drawingId],
         ['drawingId'],
       );
-    const generated = generate(doc, record, buildCatalog(doc));
+    const generated = generate(doc, record, buildCatalog(doc), ctx?.hiddenLines);
     if (isMissing(generated))
       return refuseDrawings(doc, 'export_volume_drawing', generated.code, `${record.name}: ${generated.missing}`, [record.id]);
     const files = (params.formats ?? ['svg'])

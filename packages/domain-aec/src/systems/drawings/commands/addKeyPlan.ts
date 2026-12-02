@@ -24,7 +24,7 @@ export const addKeyPlan = defineCommand({
     drawingId: z.string().min(1).describe('Id or name of the drawing, e.g. "AREA-A plan".'),
     volumes: z.array(z.string().min(1)).min(1).max(MAX_KEY_PLAN).describe('Ids or names of the drawing volumes to show.'),
   }),
-  run: (doc, { drawingId, volumes }): CommandResult => {
+  run: (doc, { drawingId, volumes }, ctx): CommandResult => {
     const refused = unitsRefusal(doc, 'add_key_plan');
     if (refused !== null) return refused;
     const record = findDrawing(getDrawings(doc), drawingId);
@@ -48,7 +48,7 @@ export const addKeyPlan = defineCommand({
     const catalog = buildCatalog(doc);
     const blocked = currentRefusal(doc, 'add_key_plan', [record], catalog);
     if (blocked !== null) return blocked;
-    const next = restamped(doc, [[record, { ...record, keyPlan: ids }]], catalog);
+    const next = restamped(doc, [[record, { ...record, keyPlan: ids }]], catalog, ctx?.hiddenLines);
     if (next === null) return refuseDrawings(doc, 'add_key_plan', 'DRW_SOURCE_MISSING', `${record.name}: its source is gone`, [record.id]);
     const stored = getDrawings(next).drawings[record.id];
     return {

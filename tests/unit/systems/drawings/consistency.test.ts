@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { execute } from '@core/commands/registry';
 import { deserializeDocument, serializeDocument } from '@core/commands/persistence/serialization';
-import type { CadDocument } from '@core/model/types';
+import { createEmptyDocument, type CadDocument } from '@core/model/types';
 import { apply, data } from '../../../helpers/commandAssertions';
 import { create, drawingOf, scene, styled } from './fixtures';
 import { drawingsDoc } from './seedDocs';
@@ -148,6 +148,40 @@ describe('inter-object hidden lines', () => {
     const moved = apply(made, 'move_building_element', { elementIds: ['equipment-4'], delta: [5000, 0] });
     expect(data<Refresh>(moved, 'refresh_drawings', {}).outOfDate).toHaveLength(1);
     agree(moved);
+  });
+});
+
+describe('a multi-entity object with a detail window larger than the volume', () => {
+  const pumpWithNozzle = (): CadDocument => {
+    let doc = apply(createEmptyDocument(), 'add_equipment', {
+      name: 'Pump',
+      mark: 'P-1',
+      location: [0, 0],
+      size: [1200, 600, 800],
+      weight: 650,
+    });
+    doc = apply(doc, 'add_nozzle', {
+      equipment: 'P-1',
+      mark: 'N1',
+      dn: 100,
+      rating: 'CL150',
+      facing: 'RF',
+      location: { on: 'free', position: [1100, 0, 400], direction: [1, 0, 0] },
+      projection: 500,
+    });
+    doc = apply(doc, 'define_space', { name: 'V', kind: 'drawing_volume', box: { min: [-1000, -1000, 0], max: [1000, 1000, 2000] } });
+    doc = apply(doc, 'define_view_style', { id: 's', rules: [{ filter: { kinds: ['equipment'] }, graphic: { outline: true } }] });
+    return create(doc, { volume: 'V', viewStyle: 's', views: ['plan', { view: 'detail', window: { min: [0, -1000], max: [3000, 1000] } }] })
+      .doc;
+  };
+  const mutations: Array<[string, (doc: CadDocument) => CadDocument]> = [
+    ['update_nozzle', (doc) => apply(doc, 'update_nozzle', { equipment: 'P-1', mark: 'N1', projection: 900 })],
+    ['delete_nozzle', (doc) => apply(doc, 'delete_nozzle', { equipment: 'P-1', mark: 'N1' })],
+    ['move the pump', (doc) => apply(doc, 'move_building_element', { elementIds: ['equipment-1'], delta: [100, 0] })],
+  ];
+
+  it.each(mutations)('%s: refresh, export and update agree', (_name, mutate) => {
+    agree(mutate(pumpWithNozzle()));
   });
 });
 

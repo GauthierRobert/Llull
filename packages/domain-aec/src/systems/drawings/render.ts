@@ -3,6 +3,7 @@
  * dimensions of the view style, revision clouds of the record, key plan, report tables, frame and title block. Pure and byte-deterministic.
  */
 
+import type { HiddenLinePort } from '@core/geometry/drawingTracePort';
 import type { CadDocument } from '@core/model/types';
 import { PAPER_MM } from '@core/model/sheet';
 import type { Vec2 } from '@core/model/vectors';
@@ -83,14 +84,14 @@ function centreline(
 }
 
 /** The traced lines of every member with bodies in a view (hidden pieces kept for rules that show them). */
-function tracingOf(doc: CadDocument, read: DrawingRead, view: ViewRead): Map<string, MemberLines> {
+function tracingOf(doc: CadDocument, read: DrawingRead, view: ViewRead, port: HiddenLinePort | null | undefined): Map<string, MemberLines> {
   const members = view.seen
     .filter(({ member }) => member.object.entityIds.length > 0)
     .map(({ member }) => ({ id: member.object.id, entityIds: member.object.entityIds }));
   const wantHidden = new Set(
     view.seen.filter(({ member }) => member.rules[0]?.graphic.showHidden === true).map(({ member }) => member.object.id),
   );
-  return traceView(doc, members, view.spec, read.window, view.rect, wantHidden);
+  return traceView(doc, members, view.spec, read.window, view.rect, wantHidden, port);
 }
 
 function bodyPrimitives(
@@ -192,7 +193,7 @@ function panelPrimitives(read: DrawingRead, area: Area): DrawPrimitive[] {
   return out;
 }
 
-export function renderDrawing(doc: CadDocument, read: DrawingRead): Rendered {
+export function renderDrawing(doc: CadDocument, read: DrawingRead, port?: HiddenLinePort | null): Rendered {
   const { record } = read;
   const [width, height] = PAPER_MM[record.paper];
   const framed = record.border === 'frame';
@@ -234,7 +235,7 @@ export function renderDrawing(doc: CadDocument, read: DrawingRead): Rendered {
     const seen = view.seen;
     primitives.push(rect('DRW-VIEW', 'thin', origin[0], origin[1], origin[0] + paperW, origin[1] + paperH));
     appendAll(primitives, gridPrimitives(read, frame));
-    const tracing = tracingOf(doc, read, view);
+    const tracing = tracingOf(doc, read, view, port);
     for (const { member, parts } of seen) appendAll(primitives, bodyPrimitives(frame, member, parts, tracing));
     const texts = memberTexts(read, frame, seen);
     const dimensions = dimensionPrimitives(read, frame, seen);
