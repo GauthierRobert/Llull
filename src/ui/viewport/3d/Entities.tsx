@@ -222,7 +222,11 @@ export function Entities(): React.ReactElement {
 
   // Active exploded view: drawn positions are shifted here (render transform only; the document placements are untouched).
   const { explodedViews, activeExplodedView } = document;
-  const explodeOffsets = useMemo(() => activeExplodeOffsets(explodedViews, activeExplodedView), [explodedViews, activeExplodedView]);
+  const explodeScalePreview = useViewportStore((s) => s.explodeScalePreview);
+  const explodeOffsets = useMemo(
+    () => activeExplodeOffsets(explodedViews, activeExplodedView, explodeScalePreview ?? undefined),
+    [explodedViews, activeExplodedView, explodeScalePreview],
+  );
 
   // Linked documents: a hidden link draws nothing; a tiled link is drawn by LinkTileSets instead of its members.
   const linkByInstance = useMemo(() => linksByInstance(document.links), [document.links]);

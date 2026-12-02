@@ -8,6 +8,7 @@ import { ImplicitPreviewControl, ImplicitPreviewNote } from './implicitPreview/I
 import { WrapOverlayControl, WrapOverlayPopover } from './overlays/WrapOverlayControl';
 import { BlendOverlayControl, BlendOverlayPopover } from './overlays/BlendOverlayControl';
 import { RealismControl } from './RealismControl';
+import { ExplodeControl, ExplodePopover } from './ExplodeControl';
 import { NavigationModeControl } from './navigation/NavigationModeControl';
 import { NumberField } from '@ui/components/NumberField';
 import { type SurfaceMapChoice, useSurfaceOverlayStore } from '@ui/store/surfaceOverlayStore';
@@ -313,6 +314,7 @@ export function ViewportControls(): React.ReactElement {
         <NavigationModeControl />
         <Divider />
         <SectionToggle />
+        <ExplodeControl />
         <Snap3DToggle />
         <Divider />
         <QualityControl />
@@ -326,6 +328,7 @@ export function ViewportControls(): React.ReactElement {
         <AnimationTransportControls />
       </div>
       <SectionPopover />
+      <ExplodePopover />
       <DeformOverlayPopover />
       <ImplicitPreviewNote />
       <WrapOverlayPopover />

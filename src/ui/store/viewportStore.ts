@@ -37,6 +37,8 @@ interface ViewportStoreState {
   qualityOverride: QualityOverride;
   /** 3D object snapping during gizmo translate drags. */
   snap3dEnabled: boolean;
+  /** Exploded-view scale shown while the Distance slider is dragged (render-only; null = the document's scale). */
+  explodeScalePreview: number | null;
   /** Play/pause of `trigger:'auto'` animations. */
   animationPlaying: boolean;
   /** `trigger:'click'` animations toggled ON (a click on a target flips them). */
@@ -58,6 +60,7 @@ interface ViewportStoreState {
   toggleLayerVisibility(layerId: string): void;
   toggleLineweight(): void;
   toggleSnap3d(): void;
+  setExplodeScalePreview(scale: number | null): void;
   setQualityOverride(quality: QualityOverride): void;
   toggleAnimationPlaying(): void;
   setAnimationPlaying(playing: boolean): void;
@@ -74,6 +77,7 @@ export const useViewportStore = create<ViewportStoreState>()((set) => ({
   hiddenEntityIds: new Set<EntityId>(),
   hiddenLayerIds: new Set<string>(),
   snap3dEnabled: true,
+  explodeScalePreview: null,
   showLineweight: true,
   qualityOverride: 'auto',
   animationPlaying: false,
@@ -91,6 +95,7 @@ export const useViewportStore = create<ViewportStoreState>()((set) => ({
   toggleLayerVisibility: (layerId) => set((state) => ({ hiddenLayerIds: toggledInSet(state.hiddenLayerIds, layerId) })),
   toggleLineweight: () => set((state) => ({ showLineweight: !state.showLineweight })),
   toggleSnap3d: () => set((state) => ({ snap3dEnabled: !state.snap3dEnabled })),
+  setExplodeScalePreview: (explodeScalePreview) => set({ explodeScalePreview }),
   setQualityOverride: (qualityOverride) => set({ qualityOverride }),
   toggleAnimationPlaying: () => set((state) => ({ animationPlaying: !state.animationPlaying })),
   setAnimationPlaying: (animationPlaying) => set({ animationPlaying }),

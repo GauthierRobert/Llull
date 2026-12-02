@@ -19,6 +19,7 @@ export function resetViewportStores(extra: Partial<ReturnType<typeof useViewport
     displayMode: 'shaded',
     clipPlane: { enabled: false, axis: 'y', offset: 0, flipped: false },
     hiddenEntityIds: new Set(),
+    explodeScalePreview: null,
     ...extra,
   });
 }
