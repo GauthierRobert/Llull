@@ -3420,18 +3420,20 @@
         "C-N1"
       ],
       "grade": "A",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
+          "check_pid_3d",
           "link_pid_item",
-          "check_pid_3d"
+          "update_from_pid"
         ],
         "tests": [
           "tests/unit/plant/pid/pid3dRules.test.ts",
-          "tests/unit/plant/pid/pid3dScenario.test.ts"
+          "tests/unit/plant/pid/pid3dScenario.test.ts",
+          "tests/unit/plant/pid/updateFromPid.test.ts"
         ]
       },
-      "gap": "the comparison exists; no command pulls P&ID values into the 3D object (Update)",
+      "gap": null,
       "priority": "SHOULD",
       "closes": {
         "fr": [
