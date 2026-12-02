@@ -10,10 +10,14 @@ import { defaultContext } from '@core/commands/context';
 import { setSignaturePort } from '@core/commands/signaturePort';
 import type { ExecutionContext } from '@core/commands/types';
 import { scene as interferenceScene } from '../unit/systems/interference/fixtures';
-import { cableParams as electricalCableParams, routedDoc as electricalRoutedDoc } from '../unit/systems/electrical/fixtures';
+import {
+  cableParams as electricalCableParams,
+  portRunDoc as electricalPortRunDoc,
+  routedDoc as electricalRoutedDoc,
+} from '../unit/systems/electrical/fixtures';
 import { coordinatesDoc, spacesDoc } from '../unit/systems/spaces/seedDocs';
 import { GALV_SPEC, ahuDoc, mainDoc as hvacMainDoc, onlyRun as hvacOnlyRun } from '../unit/systems/hvac/fixtures';
-import { foundedPumpDoc } from '../unit/plant/equipment/s3pFixtures';
+import { assemblyDoc, foundedPumpDoc } from '../unit/plant/equipment/s3pFixtures';
 import { HANGERS, supportScene } from '../unit/systems/supports/fixtures';
 import { STRUT_CATALOG } from '../unit/systems/supports/trapezeFixtures';
 import { TRAY_SPEC } from '../unit/systems/supports/ductTrayFixtures';
@@ -690,7 +694,7 @@ export const SLICE_SEEDS: Readonly<Record<string, PluginSliceSeed>> = {
   },
   electrical: {
     roots: ['systems.electrical'],
-    build: electricalRoutedDoc,
+    build: () => electricalPortRunDoc(),
     query: { name: 'check_electrical', params: constant({}) },
     mutate: { name: 'import_cable_list', params: constant({ rows: [electricalCableParams('FUZZ-1', 12, 6)] }) },
   },
@@ -730,6 +734,25 @@ export const SLICE_SEEDS: Readonly<Record<string, PluginSliceSeed>> = {
         mark: 'FZ1',
         discipline: 'conduit',
         location: { position: [0, 0, 0], direction: [0, 0, 1] },
+      }),
+    },
+  },
+  'plant-equipment': {
+    roots: ['building'],
+    build: assemblyDoc,
+    query: { name: 'equipment_ports', params: constant({}) },
+    mutate: {
+      name: 'add_air_cooler',
+      params: constant({
+        tag: 'FUZZ-E',
+        location: [30000, 30000],
+        bays: 1,
+        tubeLengthMm: 6000,
+        bundleWidthMm: 2000,
+        fansPerBay: 2,
+        fanDiameterMm: 2000,
+        elevationMm: 3000,
+        headers: { inletDn: 200, outletDn: 150 },
       }),
     },
   },

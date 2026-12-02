@@ -39,3 +39,42 @@ export function at(root: unknown, path: string): unknown {
   }
   return value;
 }
+
+/** An air cooler, a skid carrying a pump and a motor, and equipment from a shape with ports of every discipline (the `plant-equipment` slice seed). */
+export function assemblyDoc(): CadDocument {
+  let doc = createEmptyDocument();
+  doc = step(doc, 'add_air_cooler', {
+    tag: 'E-1',
+    location: [0, 12000],
+    bays: 2,
+    tubeLengthMm: 9000,
+    bundleWidthMm: 3000,
+    fansPerBay: 2,
+    fanDiameterMm: 3600,
+    elevationMm: 8000,
+    headers: { inletDn: 200, outletDn: 150 },
+    weightKg: 40000,
+  });
+  doc = step(doc, 'add_equipment', { name: 'Pump', mark: 'P-1', location: [0, 0], size: [1200, 600, 800], weight: 650 });
+  doc = step(doc, 'add_equipment', { name: 'Motor', mark: 'M-1', location: [1500, 0], size: [800, 600, 700], weight: 400 });
+  doc = step(doc, 'add_skid', { tag: 'SK-1', children: ['P-1', 'M-1'], weightKg: 800 });
+  doc = step(doc, 'add_box', { size: [1000, 1000, 1000], position: [20000, 0, 0] });
+  const shape = doc.order[doc.order.length - 1] as string;
+  return step(doc, 'add_equipment_from_shape', {
+    tag: 'V-9',
+    shape,
+    ports: [
+      { mark: 'N1', discipline: 'piping', position: [0, 0, 1000], direction: [0, 0, 1], size: { dn: 100 } },
+      {
+        mark: 'F1',
+        discipline: 'foundation',
+        position: [0, 0, 0],
+        direction: [0, 0, -1],
+        boltHoles: [
+          [-400, -400],
+          [400, 400],
+        ],
+      },
+    ],
+  });
+}
