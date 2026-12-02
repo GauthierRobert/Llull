@@ -5,6 +5,7 @@ import type { CommandResult } from '@core/commands/types';
 import { refuseDrawings } from '../codes';
 import { LABEL_FIELDS, templateFields, templateProblem } from '../fields';
 import { getDrawings, withDrawings } from '../model';
+import { MAX_ID_LENGTH, MAX_TEMPLATE_LENGTH } from '../limits';
 
 export const RULE_ID = /^[A-Za-z0-9_.-]+$/;
 
@@ -20,8 +21,8 @@ export const defineLabelRule = defineCommand({
     '(cl = centreline levels of the horizontal runs in the view, "+2500"; top / bottom = highest / lowest level; lineNumber, dn, spec, service on pipe runs; system, type on ducts and trays; name, weight on equipment). ' +
     'An object that lacks a field of the template gets no label from it. Use the id in the label of a define_view_style rule. An unknown field is refused (DRW_LABEL_UNKNOWN_FIELD). Returns data.rule { id, template, fields }.',
   params: z.object({
-    id: z.string().regex(RULE_ID).max(60).describe('Rule id: letters, digits, "_", "-", ".", e.g. "line".'),
-    template: z.string().min(1).max(120).describe('Template, e.g. "{lineNumber}" or "CL EL {cl}".'),
+    id: z.string().regex(RULE_ID).max(MAX_ID_LENGTH).describe('Rule id: letters, digits, "_", "-", ".", e.g. "line".'),
+    template: z.string().min(1).max(MAX_TEMPLATE_LENGTH).describe('Template, e.g. "{lineNumber}" or "CL EL {cl}".'),
   }),
   run: (doc, { id, template }): CommandResult => {
     const problem = templateProblem(template);

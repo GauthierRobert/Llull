@@ -92,4 +92,16 @@ describe('SC-S3P-09 volume drawings', () => {
     expect(svg).toContain('CL150');
     expect(svg).toContain('100-P-1001-CS150 DN100');
   });
+
+  it('the DN that decides single or double line is hashed even when no label names it', () => {
+    const doc = docAfter(STEP.create + 1);
+    const piping = doc.plant?.piping;
+    const lineId = Object.keys(piping?.lines ?? {})[0] as string;
+    const smaller = {
+      ...doc,
+      plant: { ...doc.plant, piping: { ...piping, lines: { ...piping?.lines, [lineId]: { ...piping?.lines[lineId], dn: 50 } } } },
+    } as unknown as CadDocument;
+    const out = (execute(smaller, 'refresh_drawings', {}).data as { outOfDate: Array<{ name: string }> }).outOfDate.map((row) => row.name);
+    expect(out).toEqual(['AREA-A plan', 'AREA-B plan']);
+  });
 });

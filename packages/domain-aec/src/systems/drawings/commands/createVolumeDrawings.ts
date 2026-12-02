@@ -8,6 +8,7 @@ import { findSpace, getSpaces } from '../../spaces/model';
 import { volumeOf } from '../../spaces/volume';
 import { createDrawings, type NewDrawing } from './create';
 import { normaliseViews, unitsRefusal } from './shared';
+import { MAX_KEY_PLAN, MAX_VIEWS } from '../limits';
 
 /**
  * @affects systems.drawings.drawings[new ids] (`drawing-<step>.<k>`)
@@ -20,14 +21,19 @@ export const createVolumeDrawings = defineCommand({
     'Create one drawing per drawing volume (a space of kind drawing_volume, id or name; one or several): plan / section / elevation / detail views of EVERY discipline inside the volume (piping, equipment, steel and building, HVAC, cable trays, supports; objects overlapping the volume, drawn clipped to it) ' +
     'with the labels, elevations and dimensions of the view style (define_view_style, or a delivered style such as piping_plan; list_view_styles), a border and title block. ' +
     'Views default to the style defaultViews (plan); a view is "plan" | "section" | "elevation" | "detail" or { view, direction north|south|east|west, cutAt, window }; a section removes the model nearer than cutAt (default the middle of the volume); a detail enlarges a plan window. ' +
-    'reports adds embedded tables: bom, nozzle_schedule. The drawing is named "<volume> <views>" (e.g. "AREA-A plan"), stores its content hash, svg hash and revision, and goes out of date when the model inside changes (refresh_drawings, update_drawings). ' +
+    'reports adds embedded tables: bom, nozzle_schedule, line_list, equipment_list, support_bom, cable_schedule. The drawing is named "<volume> <views>" (e.g. "AREA-A plan"), stores its content hash, svg hash and revision, and goes out of date when the model inside changes (refresh_drawings, update_drawings). ' +
     'Export it with export_volume_drawing. Returns data.drawings = [{ id, name, source, views, scale, revision, contentHash, svgSha256, objects, labels, keyPlanVolumes, fits }].',
   params: z.object({
     volume: z
-      .union([z.string().min(1), z.array(z.string().min(1)).min(1).max(500)])
+      .union([z.string().min(1), z.array(z.string().min(1)).min(1).max(MAX_KEY_PLAN)])
       .describe('Id or name of a drawing_volume space, or a list of them: one drawing each.'),
     viewStyle: z.string().min(1).describe('View style id: one made by define_view_style or a delivered one.'),
-    views: z.array(viewInputSchema).min(1).max(4).describe('Views of the sheet (default: the style default views, plan).').optional(),
+    views: z
+      .array(viewInputSchema)
+      .min(1)
+      .max(MAX_VIEWS)
+      .describe('Views of the sheet (default: the style default views, plan).')
+      .optional(),
     paper: paperSchema.describe('Paper size, landscape ISO A0..A4 (default A1).').optional(),
     scale: z
       .number()
@@ -37,7 +43,9 @@ export const createVolumeDrawings = defineCommand({
       .describe('Scale denominator, 50 = 1:50 (default: the smallest standard scale that fits).')
       .optional(),
     border: borderSchema.describe('frame = border and title block (default), none = views only.').optional(),
-    reports: reportsSchema.describe('Embedded tables: bom, nozzle_schedule.').optional(),
+    reports: reportsSchema
+      .describe('Embedded tables: bom, nozzle_schedule, line_list, equipment_list, support_bom, cable_schedule.')
+      .optional(),
   }),
   run: (doc, params): CommandResult => {
     const refused = unitsRefusal(doc, 'create_volume_drawings');
@@ -46,7 +54,8 @@ export const createVolumeDrawings = defineCommand({
     if (typeof views === 'string') return refuseDrawings(doc, 'create_volume_drawings', 'DRW_VIEW_INVALID', views, [], ['views']);
     const spaces = getSpaces(doc);
     const items: NewDrawing[] = [];
-    for (const reference of [...new Set(typeof params.volume === 'string' ? [params.volume] : params.volume)]) {
+    const seen = new Set<string>();
+    for (const reference of typeof params.volume === 'string' ? [params.volume] : params.volume) {
       const space = findSpace(spaces, reference);
       if (space?.kind !== 'drawing_volume')
         return refuseDrawings(
@@ -65,6 +74,8 @@ export const createVolumeDrawings = defineCommand({
           `${space.name} is attached to an object that no longer exists`,
           [space.id],
         );
+      if (seen.has(space.id)) continue;
+      seen.add(space.id);
       items.push({ source: { kind: 'volume', spaceId: space.id }, base: space.name });
     }
     return createDrawings(doc, 'create_volume_drawings', items, {

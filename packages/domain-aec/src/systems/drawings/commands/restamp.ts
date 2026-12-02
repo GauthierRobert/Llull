@@ -19,7 +19,7 @@ export function currentRefusal(
   for (const record of records) {
     const state = stateOf(doc, record, catalog);
     if (state.state === 'source_missing')
-      return refuseDrawings(doc, command, 'DRW_SOURCE_MISSING', `${record.name}: ${state.missing.missing}`, [record.id]);
+      return refuseDrawings(doc, command, state.missing.code, `${record.name}: ${state.missing.missing}`, [record.id]);
     if (state.state === 'out_of_date')
       return refuseDrawings(
         doc,

@@ -3,7 +3,7 @@
 import type { Vec2 } from '@core/model/vectors';
 import { maxOf, minOf } from '@lib/arrayExtrema';
 import type { DrawPrimitive, Stroke } from './primitives';
-import type { KeyPlanVolume, TableRow } from './read';
+import type { KeyPlanVolume } from './read';
 
 export const line = (layer: string, stroke: Stroke, a: Vec2, b: Vec2, colour: DrawPrimitive['colour'] = 'black'): DrawPrimitive => ({
   t: 'line',
@@ -88,22 +88,20 @@ const MAX_ROWS = 25;
 export function tablePrimitives(
   title: string,
   columns: readonly string[],
-  rows: readonly TableRow[],
+  rows: readonly (readonly string[])[],
   x: number,
   top: number,
 ): { out: DrawPrimitive[]; used: number } {
   const shown = rows.slice(0, MAX_ROWS);
-  const widths = columns.map(
-    (column, at) => Math.max(column.length, maxOf([0, ...shown.map((row) => (row.cells[at] ?? '').length)])) * CHAR + 2,
-  );
+  const widths = columns.map((column, at) => Math.max(column.length, maxOf([0, ...shown.map((row) => (row[at] ?? '').length)])) * CHAR + 2);
   const total = widths.reduce((sum, width) => sum + width, 0);
   const out: DrawPrimitive[] = [label('DRW-TABLE', [x, top - 3], 2.8, title)];
   let y = top - 6;
-  const all = [{ cells: columns }, ...shown];
+  const all = [columns, ...shown];
   all.forEach((row) => {
     let cursor = x;
     out.push(rect('DRW-TABLE', 'thin', x, y - 3.6, x + total, y));
-    row.cells.forEach((cell, at) => {
+    row.forEach((cell, at) => {
       out.push(label('DRW-TABLE', [cursor + 1, y - 2.6], 2, cell));
       cursor += widths[at] ?? 0;
     });

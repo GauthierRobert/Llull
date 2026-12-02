@@ -2876,7 +2876,8 @@
         "tests": [
           "tests/unit/systems/drawings/volumeDrawings.test.ts",
           "tests/unit/systems/drawings/disciplines.test.ts",
-          "tests/unit/plant/parity/scS3p09Drawings.test.ts"
+          "tests/unit/plant/parity/scS3p09Drawings.test.ts",
+          "tests/unit/systems/drawings/coverage.test.ts"
         ]
       },
       "gap": null,
@@ -2966,18 +2967,21 @@
         "C-D1"
       ],
       "grade": "A",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
           "refresh_drawings",
-          "update_drawings"
+          "update_drawings",
+          "delete_drawings"
         ],
         "tests": [
           "tests/unit/systems/drawings/refreshUpdate.test.ts",
-          "tests/unit/plant/parity/scS3p09Drawings.test.ts"
+          "tests/unit/plant/parity/scS3p09Drawings.test.ts",
+          "tests/unit/systems/drawings/consistency.test.ts",
+          "tests/unit/systems/drawings/coverage.test.ts"
         ]
       },
-      "gap": "update runs on demand (update_drawings, also from the To Do List fix); no scheduled batch update; a drawing whose source is gone is skipped and keeps its record",
+      "gap": null,
       "priority": "MUST",
       "closes": {
         "fr": [
@@ -2996,7 +3000,7 @@
         "C-D17"
       ],
       "grade": "B",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
           "add_key_plan",
@@ -3004,10 +3008,12 @@
         ],
         "tests": [
           "tests/unit/systems/drawings/volumeDrawings.test.ts",
-          "tests/unit/plant/parity/scS3p09Drawings.test.ts"
+          "tests/unit/plant/parity/scS3p09Drawings.test.ts",
+          "tests/unit/systems/drawings/coverage.test.ts",
+          "tests/unit/systems/drawings/consistency.test.ts"
         ]
       },
-      "gap": "key plan, section / elevation / detail views and embedded BOM and nozzle schedule tables; no other report embedded, a detail is a plan window only",
+      "gap": null,
       "priority": "SHOULD",
       "closes": {
         "fr": [

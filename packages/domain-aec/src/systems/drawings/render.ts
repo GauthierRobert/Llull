@@ -8,14 +8,14 @@ import { PAPER_MM } from '@core/model/sheet';
 import type { Vec2 } from '@core/model/vectors';
 import { appendAll } from '@lib/appendAll';
 import { maxOf } from '@lib/arrayExtrema';
-import { own } from '../shared/own';
-import { getSpaces } from '../spaces/model';
 import type { Extent } from '../spaces/volume';
 import { dimensionPrimitives, gridPrimitives, memberTexts, paperPoint, type DrawLabel, type ViewFrame } from './annotate';
 import type { Graphic, ViewSpec } from './model';
 import type { DrawPrimitive, Stroke } from './primitives';
-import { cutPart, fitScale, projectionOf, rectOf, type Projection, type Rect } from './project';
-import type { DrawingRead, Member } from './read';
+import { cutPart, fitScale, rectOf, type Rect } from './project';
+import { outlineSegments } from './outlines';
+import type { DrawingRead, ViewRead } from './read';
+import type { Member } from './member';
 import { areaOf, cloudPrimitive, frameAndTitle, keyPlanPrimitives, label, line, rect, tablePrimitives, type Area } from './sheet';
 
 export interface ViewSummary {
@@ -41,34 +41,6 @@ const PANEL = 105;
 
 const viewName = (spec: ViewSpec): string =>
   spec.view === 'plan' || spec.view === 'detail' ? spec.view : `${spec.view} ${spec.direction ?? 'south'}`;
-
-/** World rect of a view and the cut of a section. */
-function viewRect(read: DrawingRead, spec: ViewSpec, projection: Projection): Rect {
-  if (spec.view === 'detail' && spec.window !== undefined)
-    return { u0: spec.window.min[0], u1: spec.window.max[0], v0: spec.window.min[1], v1: spec.window.max[1] };
-  return rectOf(projection, read.window);
-}
-
-/** The parts of `member` seen in the view: window-clipped, cut for a section, inside the detail window. */
-function viewParts(read: DrawingRead, spec: ViewSpec, projection: Projection, member: Member): Extent[] {
-  let parts: Extent[] = [...member.parts];
-  if (spec.view === 'section') {
-    const axis = projection.depthAxis;
-    const cutAt = spec.cutAt ?? (read.window.min[axis] + read.window.max[axis]) / 2;
-    parts = parts.flatMap((part) => cutPart(projection, part, cutAt) ?? []);
-  }
-  if (spec.view === 'detail' && spec.window !== undefined) {
-    const { min, max } = spec.window;
-    parts = parts.flatMap((part): Extent[] => {
-      const clipped: Extent = {
-        min: [Math.max(part.min[0], min[0]), Math.max(part.min[1], min[1]), part.min[2]],
-        max: [Math.min(part.max[0], max[0]), Math.min(part.max[1], max[1]), part.max[2]],
-      };
-      return clipped.max[0] >= clipped.min[0] && clipped.max[1] >= clipped.min[1] ? [clipped] : [];
-    });
-  }
-  return parts;
-}
 
 function strokeOf(graphic: Graphic): Stroke {
   return graphic.hidden === true ? 'hidden' : 'visible';
@@ -113,16 +85,20 @@ function centreline(
   return [line(layer, stroke, [a[0] - dir[0] * extend, a[1] - dir[1] * extend], [b[0] + dir[0] * extend, b[1] + dir[1] * extend], shade)];
 }
 
-function bodyPrimitives(frame: ViewFrame, member: Member, parts: readonly Extent[]): DrawPrimitive[] {
+function bodyPrimitives(doc: CadDocument, read: DrawingRead, frame: ViewFrame, member: Member, parts: readonly Extent[]): DrawPrimitive[] {
   const graphic = member.rules[0]?.graphic ?? {};
   const stroke = strokeOf(graphic);
   const layer = layerOf(member.object.kind, graphic);
   const colour = graphic.colour ?? 'black';
   const single = isSingle(member, graphic);
   const out: DrawPrimitive[] = [];
+  const traced =
+    !single && member.object.entityIds.length > 0 ? outlineSegments(doc, member.object.entityIds, frame.spec, read.window, frame.rect) : [];
+  for (const [from, to] of traced)
+    out.push(line(layer, stroke, paperPoint(frame, from[0], from[1]), paperPoint(frame, to[0], to[1]), colour));
   for (const part of parts) {
     if (single) appendAll(out, centreline(frame, part, layer, stroke, colour, 0));
-    else {
+    else if (traced.length === 0) {
       const r = rectOf(frame.projection, part);
       const [a, b] = [paperPoint(frame, r.u0, r.v0), paperPoint(frame, r.u1, r.v1)];
       out.push({ t: 'poly', layer, stroke, colour, closed: true, points: [a, [b[0], a[1]], b, [a[0], b[1]]] });
@@ -138,7 +114,16 @@ const clamp = (value: number, low: number, high: number): number => Math.min(Mat
 function cloudsIn(read: DrawingRead, frame: ViewFrame): DrawPrimitive[] {
   const out: DrawPrimitive[] = [];
   for (const cloud of read.record.clouds) {
-    const r = rectOf(frame.projection, cloud);
+    const cut =
+      frame.spec.view === 'section'
+        ? cutPart(
+            frame.projection,
+            cloud,
+            frame.spec.cutAt ?? (read.window.min[frame.projection.depthAxis] + read.window.max[frame.projection.depthAxis]) / 2,
+          )
+        : cloud;
+    if (cut === null) continue;
+    const r = rectOf(frame.projection, cut);
     if (r.u1 < frame.rect.u0 || r.u0 > frame.rect.u1 || r.v1 < frame.rect.v0 || r.v0 > frame.rect.v1) continue;
     const [a, b] = [
       paperPoint(frame, clamp(r.u0, frame.rect.u0, frame.rect.u1), clamp(r.v0, frame.rect.v0, frame.rect.v1)),
@@ -173,13 +158,11 @@ function panelPrimitives(read: DrawingRead, area: Area): DrawPrimitive[] {
     appendAll(out, keyPlanPrimitives(read.keyPlan, current, { x0: x, y0: top - 70, x1: x + PANEL - 10, y1: top - 8 }));
     top -= 80;
   }
-  if (read.record.reports.includes('bom')) {
-    const table = tablePrimitives('BILL OF MATERIALS', ['KIND', 'DESCRIPTION', 'QTY', 'TAGS'], read.bom, x, top);
-    appendAll(out, table.out);
-    top -= table.used;
+  for (const table of read.tables) {
+    const drawn = tablePrimitives(table.title, table.columns, table.rows, x, top);
+    appendAll(out, drawn.out);
+    top -= drawn.used;
   }
-  if (read.record.reports.includes('nozzle_schedule'))
-    appendAll(out, tablePrimitives('NOZZLE SCHEDULE', ['TAG', 'NOZZLE', 'DN', 'RATING', 'FACING'], read.nozzles, x, top).out);
   return out;
 }
 
@@ -188,14 +171,14 @@ export function renderDrawing(doc: CadDocument, read: DrawingRead): Rendered {
   const [width, height] = PAPER_MM[record.paper];
   const framed = record.border === 'frame';
   const full = areaOf(width, height, framed);
-  const hasPanel = read.keyPlan.length > 0 || record.reports.length > 0;
+  const hasPanel = read.keyPlan.length > 0 || read.tables.length > 0;
   const area: Area = hasPanel ? { ...full, x1: full.x1 - PANEL } : full;
   const cells = layoutCells(record.views, area);
   const inner = (cell: Cell): { width: number; height: number } => ({
     width: cell.x1 - cell.x0 - 8,
     height: cell.y1 - cell.y0 - CAPTION - 8,
   });
-  const rects = cells.map((cell) => viewRect(read, cell.spec, projectionOf(cell.spec)));
+  const rects = read.views.map((view) => view.rect);
   const needsCommon = cells.filter((cell) => cell.spec.view !== 'detail');
   const common =
     record.scale ??
@@ -212,7 +195,8 @@ export function renderDrawing(doc: CadDocument, read: DrawingRead): Rendered {
   let fits = true;
   cells.forEach((cell, index) => {
     const spec = cell.spec;
-    const projection = projectionOf(spec);
+    const view = read.views[index] as ViewRead;
+    const projection = view.projection;
     const rectOfView = rects[index] as Rect;
     const room = inner(cell);
     const scale = spec.view === 'detail' ? fitScale(rectOfView.u1 - rectOfView.u0, rectOfView.v1 - rectOfView.v0, room) : common;
@@ -221,12 +205,10 @@ export function renderDrawing(doc: CadDocument, read: DrawingRead): Rendered {
     const origin: Vec2 = [cell.x0 + 4 + (room.width - paperW) / 2, cell.y0 + CAPTION + 4 + (room.height - paperH) / 2];
     const name = viewName(spec);
     const frame: ViewFrame = { name, rect: rectOfView, scale, origin, projection, spec };
-    const seen = read.members
-      .map((member) => ({ member, parts: viewParts(read, spec, projection, member) }))
-      .filter((entry) => entry.parts.length > 0);
+    const seen = view.seen;
     primitives.push(rect('DRW-VIEW', 'thin', origin[0], origin[1], origin[0] + paperW, origin[1] + paperH));
     appendAll(primitives, gridPrimitives(read, frame));
-    for (const { member, parts } of seen) appendAll(primitives, bodyPrimitives(frame, member, parts));
+    for (const { member, parts } of seen) appendAll(primitives, bodyPrimitives(doc, read, frame, member, parts));
     const texts = memberTexts(read, frame, seen);
     const dimensions = dimensionPrimitives(read, frame, seen);
     appendAll(primitives, [...cloudsIn(read, frame), ...texts.primitives, ...dimensions.primitives]);
@@ -235,22 +217,18 @@ export function renderDrawing(doc: CadDocument, read: DrawingRead): Rendered {
     summaries.push({ view: name, scale, drawnObjects: seen.length });
   });
   appendAll(primitives, panelPrimitives(read, area));
-  const source =
-    record.source.kind === 'volume'
-      ? (own(getSpaces(doc).spaces, record.source.spaceId)?.name ?? record.source.spaceId)
-      : record.source.objectTag;
   const title = `${record.name} rev ${record.revision}`;
   if (framed)
     appendAll(
       primitives,
       frameAndTitle(width, height, [
         [
-          ['PROJECT', doc.building?.project.name.trim() || 'llull'],
+          ['PROJECT', read.project],
           ['DRAWING', record.name],
           ['STYLE', record.viewStyle],
         ],
         [
-          ['SOURCE', source],
+          ['SOURCE', read.sourceName],
           ['VIEWS', record.views.map(viewName).join(', ')],
           ['SCALE', record.views.length === 1 && record.views[0]?.view !== 'detail' ? `1:${common}` : `1:${common} (as noted)`],
         ],

@@ -8,7 +8,7 @@ import { isRecord } from '@lib/isRecord';
 import { registerIntegrityProvider } from '../coordination/integrity/providers';
 import { registerTodoProvider } from '../coordination/todoProviders';
 import { drawingsCatalog } from './catalog';
-import { drawingFindings } from './findings';
+import { dangling } from './findings';
 import { drawingsTodoProvider } from './todoProvider';
 import { drawingsErrors } from './validate';
 
@@ -29,9 +29,11 @@ export const drawingsPlugin: CadPlugin = {
   onInstall: () => {
     registerTodoProvider(drawingsTodoProvider);
     registerIntegrityProvider('drawings', (doc) =>
-      drawingFindings(doc)
-        .filter((finding) => finding.code === 'DRW_SOURCE_MISSING')
-        .map((finding) => ({ code: 'INT_DANGLING_HOST' as const, objectIds: [finding.drawingId], message: finding.message })),
+      dangling(doc).map((record) => ({
+        code: 'INT_DANGLING_HOST' as const,
+        objectIds: [record.id],
+        message: `drawing ${record.name} (${record.id}): its ${record.source.kind === 'volume' ? 'volume' : 'object'} no longer exists (delete_drawings removes it)`,
+      })),
     );
   },
 };

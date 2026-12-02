@@ -8,6 +8,7 @@ import { getDrawings, withDrawings, type StyleRule } from '../model';
 import { ruleSchema, viewInputSchema } from '../schemas';
 import { RULE_ID } from './defineLabelRule';
 import { normaliseViews } from './shared';
+import { MAX_ID_LENGTH, MAX_RULES, MAX_VIEWS } from '../limits';
 
 /**
  * @affects systems.drawings.viewStyles[id] (created or replaced)
@@ -22,12 +23,12 @@ export const defineViewStyle = defineCommand({
     'label (a label rule id from define_label_rule, an inline template such as "{tag}", or a list of them) and dimension { to grid | equipment_centres (x / y dimensions of each object to the nearest grid line / other equipment centre), elevations (CL EL / TOP EL texts) }. ' +
     'Objects no rule matches are not drawn. defaultViews (plan / section / elevation / detail) are used by create_*_drawings when they give no views. A style with the id of a delivered one (list_view_styles) replaces it in this document. Returns data.style { id, rules }.',
   params: z.object({
-    id: z.string().regex(RULE_ID).max(60).describe('Style id, e.g. "piping_plan_a1".'),
-    rules: z.array(ruleSchema).min(1).max(40).describe('Rules in priority order.'),
+    id: z.string().regex(RULE_ID).max(MAX_ID_LENGTH).describe('Style id, e.g. "piping_plan_a1".'),
+    rules: z.array(ruleSchema).min(1).max(MAX_RULES).describe('Rules in priority order.'),
     defaultViews: z
       .array(viewInputSchema)
       .min(1)
-      .max(4)
+      .max(MAX_VIEWS)
       .describe('Views of a drawing made with this style when none are given (default: plan).')
       .optional(),
   }),

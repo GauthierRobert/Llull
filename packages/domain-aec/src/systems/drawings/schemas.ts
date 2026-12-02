@@ -3,6 +3,7 @@
 import { vec2, z } from '@core/commands/schema';
 import { PAPER_SIZES } from '@core/model/sheet';
 import { BORDERS, COLOURS, DIMENSION_TARGETS, DIRECTIONS, REPORTS, VIEW_KINDS } from './model';
+import { MAX_KIND_LENGTH, MAX_KINDS, MAX_LABELS, MAX_TEMPLATE_LENGTH } from './limits';
 
 export const scalarSchema = z.union([z.string(), z.number().finite(), z.boolean()]);
 
@@ -68,9 +69,12 @@ export const ruleSchema = z.object({
   filter: z
     .object({
       kinds: z
-        .array(z.string().min(1))
+        .array(z.string().min(1).max(MAX_KIND_LENGTH))
         .min(1)
-        .describe('Object kinds: pipe_run, duct_run, tray_run, support, equipment, member, column, beam, wall, slab ...'),
+        .max(MAX_KINDS)
+        .describe(
+          'Object kinds: pipe_run, duct_run, tray_run, support, equipment, member, column, beam, wall, slab, plate, footing, panel, door, window, grating, railing, ladder, steelStair, assembly ... (any building category; list_view_styles lists them)',
+        ),
       properties: z
         .record(z.string(), scalarSchema)
         .describe('Keep only objects whose property (see label fields) equals the value.')
@@ -79,7 +83,7 @@ export const ruleSchema = z.object({
     .describe('Which objects the rule applies to.'),
   graphic: graphicSchema.optional(),
   label: z
-    .union([z.string().min(1), z.array(z.string().min(1))])
+    .union([z.string().min(1).max(MAX_TEMPLATE_LENGTH), z.array(z.string().min(1).max(MAX_TEMPLATE_LENGTH)).max(MAX_LABELS)])
     .describe('Label rule id(s) or inline template(s) such as "{tag}" or "EL {cl}".')
     .optional(),
   dimension: dimensionSchema.optional(),

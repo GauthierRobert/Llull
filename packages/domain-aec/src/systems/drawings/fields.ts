@@ -3,6 +3,8 @@
  * prints nothing for that object. Pure.
  */
 
+import { MAX_TEMPLATE_LENGTH } from './limits';
+
 export const LABEL_FIELDS = [
   'id',
   'tag',
@@ -24,7 +26,7 @@ export const LABEL_FIELDS = [
 export type LabelField = (typeof LABEL_FIELDS)[number];
 
 const FIELD_SET: ReadonlySet<string> = new Set(LABEL_FIELDS);
-const MAX_TEMPLATE = 120;
+const MAX_TEMPLATE = MAX_TEMPLATE_LENGTH;
 
 export type Properties = Readonly<Record<string, string | number>>;
 

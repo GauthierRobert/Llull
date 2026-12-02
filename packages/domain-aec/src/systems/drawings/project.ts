@@ -1,6 +1,6 @@
 /** View projections of a drawing (plan, section / elevation from a side, detail): world mm -> (u, v), parts clipped to a window and to a section cut. Pure. */
 
-import type { Vec2 } from '@core/model/vectors';
+import type { Vec2, Vec3 } from '@core/model/vectors';
 import type { Extent } from '../spaces/volume';
 import type { Direction, ViewSpec } from './model';
 
@@ -13,21 +13,23 @@ export interface Projection {
   readonly depthAxis: 0 | 1 | 2;
   /** Sign of the depth side kept by a cut (the model nearer to the viewer than the cut is removed). */
   readonly keep: 1 | -1;
+  /** Unit vector from the model to the viewer. */
+  readonly viewer: Vec3;
 }
 
 /** Plan: east right, north up. South: looking north, east right; north: mirrored x; east: y right; west: -y right (as the piping GA). */
 export function projectionOf(view: Pick<ViewSpec, 'view' | 'direction'>): Projection {
-  if (view.view === 'plan' || view.view === 'detail') return { uAxis: 0, uSign: 1, vAxis: 1, depthAxis: 2, keep: 1 };
+  if (view.view === 'plan' || view.view === 'detail') return { uAxis: 0, uSign: 1, vAxis: 1, depthAxis: 2, keep: 1, viewer: [0, 0, 1] };
   const direction: Direction = view.direction ?? 'south';
   switch (direction) {
     case 'south':
-      return { uAxis: 0, uSign: 1, vAxis: 2, depthAxis: 1, keep: 1 };
+      return { uAxis: 0, uSign: 1, vAxis: 2, depthAxis: 1, keep: 1, viewer: [0, -1, 0] };
     case 'north':
-      return { uAxis: 0, uSign: -1, vAxis: 2, depthAxis: 1, keep: -1 };
+      return { uAxis: 0, uSign: -1, vAxis: 2, depthAxis: 1, keep: -1, viewer: [0, 1, 0] };
     case 'east':
-      return { uAxis: 1, uSign: 1, vAxis: 2, depthAxis: 0, keep: -1 };
+      return { uAxis: 1, uSign: 1, vAxis: 2, depthAxis: 0, keep: -1, viewer: [1, 0, 0] };
     case 'west':
-      return { uAxis: 1, uSign: -1, vAxis: 2, depthAxis: 0, keep: 1 };
+      return { uAxis: 1, uSign: -1, vAxis: 2, depthAxis: 0, keep: 1, viewer: [-1, 0, 0] };
   }
 }
 

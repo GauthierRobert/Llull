@@ -41,7 +41,7 @@ export const refreshDrawings = defineCommand({
       if (state.state === 'out_of_date')
         outOfDate.push({ id: record.id, name: record.name, volume: sourceOf(doc, record), changedObjects: state.changed });
       if (state.state === 'source_missing')
-        sourceMissing.push({ id: record.id, name: record.name, code: 'DRW_SOURCE_MISSING', reason: state.missing.missing });
+        sourceMissing.push({ id: record.id, name: record.name, code: state.missing.code, reason: state.missing.missing });
       return { id: record.id, name: record.name, state: state.state, revision: record.revision };
     });
     const upToDate = rows.filter((row) => row.state === 'current').length;

@@ -5,16 +5,29 @@
  */
 
 import type { CadDocument } from '@core/model/types';
+import { appendAll } from '@lib/appendAll';
+import { maxOf, minOf } from '@lib/arrayExtrema';
 import { canonicalJson } from '@lib/canonicalJson';
 import { sha256Hex } from '@lib/sha256';
 import { getBuilding } from '../../building/model';
 import { own } from '../shared/own';
 import { getSpaces } from '../spaces/model';
-import { objectIsMember } from '../spaces/objects';
 import { overlaps, volumeOf, type Extent, type Volume } from '../spaces/volume';
 import { isInlineTemplate, templateFields, type Properties } from './fields';
-import { drawingObjects, type DrawingObject, type NozzleRow } from './objects';
-import { getDrawings, type DimensionTarget, type DrawingRecord, type DrawingsSlice, type StyleRule, type ViewStyle } from './model';
+import type { Member } from './member';
+import { drawingObjects, type DrawingObject } from './objects';
+import { reportTables, type ReportTable } from './reports';
+import { projectionOf, rectOf, type Projection, type Rect } from './project';
+import { footprintHitsPolygon, viewParts, viewRect } from './views';
+import {
+  getDrawings,
+  type ViewSpec,
+  type DimensionTarget,
+  type DrawingRecord,
+  type DrawingsSlice,
+  type StyleRule,
+  type ViewStyle,
+} from './model';
 import { resolveStyle } from './styles';
 
 export interface GridLine {
@@ -29,16 +42,6 @@ export interface DrawingCatalog {
   readonly grids: readonly GridLine[];
 }
 
-export interface Member {
-  readonly object: DrawingObject;
-  /** Parts clipped to the window. */
-  readonly parts: readonly Extent[];
-  /** Object properties plus the window-local `cl` (centreline levels of the straight horizontal parts), `top`, `bottom`. */
-  readonly properties: Properties;
-  /** Matching rules, in style order. */
-  readonly rules: readonly StyleRule[];
-}
-
 export interface KeyPlanVolume {
   readonly id: string;
   readonly name: string;
@@ -46,8 +49,13 @@ export interface KeyPlanVolume {
   readonly max: readonly [number, number, number];
 }
 
-export interface TableRow {
-  readonly cells: readonly string[];
+/** One view of the drawing with what it shows. */
+export interface ViewRead {
+  readonly spec: ViewSpec;
+  readonly projection: Projection;
+  readonly rect: Rect;
+  /** Members with at least one part in the view, with those parts. */
+  readonly seen: ReadonlyArray<{ readonly member: Member; readonly parts: readonly Extent[] }>;
 }
 
 export interface DrawingRead {
@@ -59,8 +67,13 @@ export interface DrawingRead {
   readonly templates: Readonly<Record<string, string | undefined>>;
   readonly grids: readonly GridLine[];
   readonly keyPlan: readonly KeyPlanVolume[];
-  readonly bom: readonly TableRow[];
-  readonly nozzles: readonly TableRow[];
+  /** Key plan volume ids of the record that no longer exist. */
+  readonly keyPlanDropped: readonly string[];
+  readonly tables: readonly ReportTable[];
+  readonly views: readonly ViewRead[];
+  /** Title block inputs: project name and the name of the volume / object. */
+  readonly project: string;
+  readonly sourceName: string;
   readonly contentHash: string;
   /** Per drawn object: hash of its data and its clipped bounds. */
   readonly stamps: Readonly<Record<string, { hash: string; min: [number, number, number]; max: [number, number, number] }>>;
@@ -158,32 +171,12 @@ const wantsTarget = (style: ViewStyle, target: DimensionTarget): boolean => styl
 
 function usedFields(member: Pick<Member, 'rules'>, templates: Readonly<Record<string, string | undefined>>): Set<string> {
   const fields = new Set<string>(['kind']);
+  if (member.rules[0]?.graphic.doubleLineFromDn !== undefined) fields.add('dn');
   for (const rule of member.rules) {
     for (const reference of rule.label ?? []) for (const field of templateFields(templates[reference] ?? '')) fields.add(field);
     if (rule.dimension?.elevations === true) fields.add(rule.filter.kinds.some((kind) => kind.endsWith('_run')) ? 'cl' : 'top');
   }
   return fields;
-}
-
-const nozzleRow = (tag: string, row: NozzleRow): TableRow => ({
-  cells: [tag, row.mark, row.dn === null ? '-' : String(row.dn), row.rating, row.facing],
-});
-
-/** Rows of the BOM (object kind + description, quantity, tags) and the nozzle schedule of the drawn members. */
-function reportRows(members: readonly Member[]): { bom: TableRow[]; nozzles: TableRow[] } {
-  const groups = new Map<string, { kind: string; description: string; tags: string[] }>();
-  for (const member of members) {
-    const description = String(member.properties['description'] ?? member.object.tag);
-    const key = `${member.object.kind}\u0000${description}`;
-    const group = groups.get(key) ?? { kind: member.object.kind, description, tags: [] };
-    group.tags.push(member.object.tag);
-    groups.set(key, group);
-  }
-  const bom = [...groups.values()]
-    .sort((a, b) => (a.kind + a.description < b.kind + b.description ? -1 : 1))
-    .map((group) => ({ cells: [group.kind, group.description, String(group.tags.length), group.tags.join(' ')] }));
-  const nozzles = members.flatMap((member) => member.object.nozzles.map((row) => nozzleRow(member.object.tag, row)));
-  return { bom, nozzles };
 }
 
 function keyPlanOf(doc: CadDocument, record: DrawingRecord): KeyPlanVolume[] {
@@ -206,49 +199,83 @@ export function collectDrawing(doc: CadDocument, record: DrawingRecord, catalog:
   const members: Member[] = [];
   for (const object of catalog.objects) {
     const rules = style.rules.filter((rule) => matches(rule, object));
-    if (rules.length === 0 || !objectIsMember(window, object, 'overlap')) continue;
-    const parts = object.parts.filter((part) => overlaps(window, part)).map((part) => clipPart(part, window));
+    if (rules.length === 0) continue;
+    const polygon = window.polygon;
+    const parts = object.parts
+      .filter((part) => overlaps(window, part) && (polygon === undefined || footprintHitsPolygon(part, polygon)))
+      .map((part) => clipPart(part, window));
     if (parts.length > 0) members.push({ object, parts, properties: windowProperties(object, parts), rules });
   }
   const grids = wantsTarget(style, 'grid')
     ? catalog.grids.filter((grid) => grid.at >= window.min[grid.axis === 'x' ? 0 : 1] && grid.at <= window.max[grid.axis === 'x' ? 0 : 1])
     : [];
   const keyPlan = keyPlanOf(doc, record);
-  const { bom, nozzles } = reportRows(members);
-  const stamps: Record<string, { hash: string; min: [number, number, number]; max: [number, number, number] }> = {};
-  const memberData = members.map((member) => {
-    const used = usedFields(member, templates);
-    const data = {
-      id: member.object.id,
-      kind: member.object.kind,
-      parts: member.parts.map((part) => [part.min.map(round3), part.max.map(round3)]),
-      properties: Object.fromEntries(Object.entries(member.properties).filter(([key]) => used.has(key))),
-    };
-    const all = member.parts;
-    const bound = (pick: (part: Extent) => readonly number[], op: (...values: number[]) => number, axis: number): number =>
-      round3(op(...all.map((part) => pick(part)[axis] as number)));
-    stamps[member.object.id] = {
-      hash: sha256Hex(canonicalJson(data)),
-      min: [bound((p) => p.min, Math.min, 0), bound((p) => p.min, Math.min, 1), bound((p) => p.min, Math.min, 2)],
-      max: [bound((p) => p.max, Math.max, 0), bound((p) => p.max, Math.max, 1), bound((p) => p.max, Math.max, 2)],
-    };
-    return data;
+  const tables = reportTables(doc, members, record.reports);
+  const views: ViewRead[] = record.views.map((spec) => {
+    const projection = projectionOf(spec);
+    const seen = members.flatMap((member) => {
+      const parts = viewParts(window, spec, member.parts);
+      return parts.length === 0 ? [] : [{ member, parts }];
+    });
+    return { spec, projection, rect: viewRect(window, spec, projection), seen };
   });
+  const projected = (projection: Projection, extent: Extent): number[] => {
+    const r = rectOf(projection, extent);
+    return [r.u0, r.v0, r.u1, r.v1].map(round3);
+  };
+  const perObject = new Map<string, { data: unknown[]; parts: Extent[] }>();
+  const viewData = views.map((view) => ({
+    spec: view.spec,
+    rect: [view.rect.u0, view.rect.v0, view.rect.u1, view.rect.v1].map(round3),
+    centres: wantsTarget(style, 'equipment_centres')
+      ? members
+          .filter((member) => member.object.kind === 'equipment')
+          .map((member) => ({ id: member.object.id, parts: member.parts.map((part) => projected(view.projection, part)) }))
+      : [],
+    members: view.seen.map(({ member, parts }) => {
+      const used = usedFields(member, templates);
+      const data = {
+        id: member.object.id,
+        kind: member.object.kind,
+        parts: parts.map((part) => projected(view.projection, part)),
+        properties: Object.fromEntries(Object.entries(member.properties).filter(([key]) => used.has(key))),
+      };
+      const entry = perObject.get(member.object.id) ?? { data: [], parts: [] };
+      entry.data.push(data);
+      appendAll(entry.parts, parts);
+      perObject.set(member.object.id, entry);
+      return data;
+    }),
+  }));
+  const stamps: Record<string, { hash: string; min: [number, number, number]; max: [number, number, number] }> = {};
+  for (const [id, entry] of perObject) {
+    const at = (pick: 'min' | 'max', axis: 0 | 1 | 2): number =>
+      round3((pick === 'min' ? minOf : maxOf)(entry.parts.map((part) => part[pick][axis])));
+    stamps[id] = {
+      hash: sha256Hex(canonicalJson(entry.data)),
+      min: [at('min', 0), at('min', 1), at('min', 2)],
+      max: [at('max', 0), at('max', 1), at('max', 2)],
+    };
+  }
+  const project = doc.building?.project.name.trim() || 'llull';
+  const sourceName =
+    record.source.kind === 'volume'
+      ? (own(getSpaces(doc).spaces, record.source.spaceId)?.name ?? record.source.spaceId)
+      : record.source.objectTag;
   const context = {
-    v: 1,
+    v: 2,
     source: record.source.kind,
+    sourceName,
+    project,
     style: { id: style.id, rules: style.rules, templates },
-    views: record.views,
     paper: record.paper,
     scale: record.scale ?? null,
     border: record.border,
-    reports: record.reports,
     window: { min: window.min, max: window.max, polygon: window.polygon ?? null },
-    members: memberData,
+    views: viewData,
     grids,
     keyPlan,
-    bom: record.reports.includes('bom') ? bom : [],
-    nozzles: record.reports.includes('nozzle_schedule') ? nozzles : [],
+    tables,
   };
   return {
     record,
@@ -258,8 +285,11 @@ export function collectDrawing(doc: CadDocument, record: DrawingRecord, catalog:
     templates,
     grids,
     keyPlan,
-    bom,
-    nozzles,
+    keyPlanDropped: (record.keyPlan ?? []).filter((id) => !keyPlan.some((volume) => volume.id === id)),
+    tables,
+    views,
+    project,
+    sourceName,
     stamps,
     contentHash: sha256Hex(canonicalJson(context)),
   };

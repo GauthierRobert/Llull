@@ -6,6 +6,7 @@ import type { CommandResult } from '@core/commands/types';
 import { sourceName, viewLabel, labelTexts, type Generated } from '../generate';
 import { refuseDrawings } from '../codes';
 import type { DrawingRecord, ViewSpec } from '../model';
+import { viewProblem } from '../views';
 import type { viewInputSchema } from '../schemas';
 
 type ViewInput = z.infer<typeof viewInputSchema>;
@@ -15,11 +16,9 @@ export function normaliseViews(inputs: readonly ViewInput[]): ViewSpec[] | strin
   const views: ViewSpec[] = [];
   for (const input of inputs) {
     const spec: ViewSpec = typeof input === 'string' ? { view: input } : input;
+    const problem = viewProblem(spec);
+    if (problem !== null) return problem;
     const window = spec.window;
-    if (spec.view === 'detail') {
-      if (window === undefined || !(window.min[0] < window.max[0] && window.min[1] < window.max[1]))
-        return 'a detail view needs window { min [x, y], max [x, y] } with min below max on both axes';
-    } else if (window !== undefined) return `a ${spec.view} view takes no window`;
     views.push({
       view: spec.view,
       ...(spec.direction === undefined ? {} : { direction: spec.direction }),

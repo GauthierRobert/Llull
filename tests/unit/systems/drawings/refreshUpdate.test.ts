@@ -176,28 +176,14 @@ describe('refresh_drawings / update_drawings', () => {
       { code: 'SVC_DRAWING_OUT_OF_DATE', state: 'out_of_date', fixCommand: 'update_drawings', objectIds: [ids[0]] },
     ]);
     const gone = apply(doc, 'delete_space', { spaceId: 'AREA-B' });
-    expect(todo(gone)).toMatchObject([{ code: 'DRW_SOURCE_MISSING', state: 'inconsistent', objectIds: [ids[1]] }]);
+    expect(todo(gone)).toEqual([]);
+    const listed = data<{ rows: Array<{ code: string; objectIds: string[] }> }>(gone, 'todo_list', {}).rows.filter((row) =>
+      row.objectIds.includes(ids[1] as string),
+    );
+    expect(listed).toMatchObject([{ code: 'INT_DANGLING_HOST' }]);
     const integrity = data<{ findings: Array<{ code: string; objectIds: string[]; repairable: boolean }> }>(gone, 'check_integrity', {});
     expect(integrity.findings).toMatchObject([{ code: 'INT_DANGLING_HOST', objectIds: [ids[1]], repairable: false }]);
     expect(data<{ findings: unknown[] }>(doc, 'check_integrity', {}).findings).toEqual([]);
     expect(data<{ total: number }>({ ...gone, units: 'in' }, 'todo_list', { disciplines: ['drawings'] }).total).toBe(0);
   });
-
-  it('refreshes 200 drawings by hash only within the 2 s budget (PERF §9)', () => {
-    let doc = styled();
-    for (let index = 0; index < 200; index += 1) {
-      const x = index * 100;
-      doc = apply(doc, 'define_space', {
-        name: `VOL-${index}`,
-        kind: 'drawing_volume',
-        box: { min: [x, -1000, 0], max: [x + 5000, 5000, 6000] },
-      });
-    }
-    const volumes = Array.from({ length: 200 }, (_, index) => `VOL-${index}`);
-    doc = create(doc, { volume: volumes, viewStyle: 'equip', paper: 'A3' }).doc;
-    const started = performance.now();
-    const list = refresh(doc);
-    expect(performance.now() - started).toBeLessThan(2000);
-    expect(list).toMatchObject({ checked: 200, outOfDate: [] });
-  }, 120_000);
 });

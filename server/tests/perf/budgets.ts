@@ -150,6 +150,13 @@ export const BUDGETS = {
     'first check_s3d_export (all routes, L0-L3) of a 20 000-object plant just loaded: 5 000 members, 15 000 pipes in 2 000 lines',
   ),
   'plant.s3d.check': budget('responsive', 400, 400, 'check_s3d_export again on that document, same process'),
+  // Spec S3P TECHNICAL_SPEC 9: refresh_drawings on 200 drawings, content hash only.
+  'plant.drawings.refresh200': budget(
+    'job',
+    2000,
+    null,
+    'refresh_drawings of 200 volume drawings over a pump / drum scene (content hashes only, no svg)',
+  ),
 } as const satisfies Record<string, Budget>;
 
 export type BudgetId = keyof typeof BUDGETS;

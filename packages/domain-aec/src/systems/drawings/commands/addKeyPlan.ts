@@ -8,6 +8,7 @@ import { buildCatalog } from '../read';
 import { findSpace, getSpaces } from '../../spaces/model';
 import { currentRefusal, restamped } from './restamp';
 import { unitsRefusal } from './shared';
+import { MAX_KEY_PLAN } from '../limits';
 
 /**
  * @affects systems.drawings.drawings[drawingId].keyPlan (replaced), content hash and svg hash re-stamped
@@ -21,7 +22,7 @@ export const addKeyPlan = defineCommand({
     'Replaces the previous key plan of the drawing. The drawing must be up to date (update_drawings first). Returns data.drawing { id, name, keyPlanVolumes, svgSha256 }.',
   params: z.object({
     drawingId: z.string().min(1).describe('Id or name of the drawing, e.g. "AREA-A plan".'),
-    volumes: z.array(z.string().min(1)).min(1).max(500).describe('Ids or names of the drawing volumes to show.'),
+    volumes: z.array(z.string().min(1)).min(1).max(MAX_KEY_PLAN).describe('Ids or names of the drawing volumes to show.'),
   }),
   run: (doc, { drawingId, volumes }): CommandResult => {
     const refused = unitsRefusal(doc, 'add_key_plan');

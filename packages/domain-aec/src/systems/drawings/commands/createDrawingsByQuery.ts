@@ -7,6 +7,7 @@ import { borderSchema, paperSchema, reportsSchema, scalarSchema, viewInputSchema
 import { buildCatalog } from '../read';
 import { createDrawings, type NewDrawing } from './create';
 import { normaliseViews, unitsRefusal } from './shared';
+import { MAX_VIEWS } from '../limits';
 
 const DEFAULT_MARGIN_MM = 1000;
 
@@ -32,12 +33,14 @@ export const createDrawingsByQuery = defineCommand({
       })
       .describe('Which objects get a drawing.'),
     viewStyle: z.string().min(1).describe('View style id (defined or delivered).'),
-    views: z.array(viewInputSchema).min(1).max(4).describe('Views of the sheet (default: the style default views).').optional(),
+    views: z.array(viewInputSchema).min(1).max(MAX_VIEWS).describe('Views of the sheet (default: the style default views).').optional(),
     margin: z.number().finite().min(0).max(1e6).describe('Margin around the object, mm (default 1000).').optional(),
     paper: paperSchema.describe('Paper size (default A3).').optional(),
     scale: z.number().finite().min(1).max(1e6).describe('Scale denominator (default: the smallest standard scale that fits).').optional(),
     border: borderSchema.describe('frame (default) or none.').optional(),
-    reports: reportsSchema.describe('Embedded tables: bom, nozzle_schedule.').optional(),
+    reports: reportsSchema
+      .describe('Embedded tables: bom, nozzle_schedule, line_list, equipment_list, support_bom, cable_schedule.')
+      .optional(),
   }),
   run: (doc, params): CommandResult => {
     const refused = unitsRefusal(doc, 'create_drawings_by_query');

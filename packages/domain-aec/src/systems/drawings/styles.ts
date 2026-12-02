@@ -34,7 +34,8 @@ const STYLES: readonly ViewStyle[] = [
     defaultViews: PLAN,
     rules: [
       rule(['member', 'beam'], { graphic: { outline: true }, label: ['{tag}'], dimension: { to: 'grid', elevations: true } }),
-      rule(['column'], { graphic: { outline: true }, label: ['{tag}'] }),
+      rule(['column', 'footing', 'plate', 'slab'], { graphic: { outline: true }, label: ['{tag}'] }),
+      rule(['grating', 'railing', 'ladder', 'steelStair', 'radialStair', 'assembly'], { graphic: { outline: true }, label: ['{tag}'] }),
     ],
   },
   {

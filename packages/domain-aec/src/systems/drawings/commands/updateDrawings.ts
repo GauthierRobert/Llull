@@ -6,7 +6,7 @@ import { refuseDrawings } from '../codes';
 import { draw, stamp } from '../generate';
 import { getDrawings, withDrawings, type DrawingRecord } from '../model';
 import { buildCatalog } from '../read';
-import { selectDrawings } from './selectDrawings';
+import { filterDrawings, selectDrawings } from './selectDrawings';
 import { cloudsFor, sourceOf, stateOf } from './state';
 import { unitsRefusal } from './shared';
 
@@ -19,10 +19,14 @@ export const updateDrawings = defineCommand({
   name: 'update_drawings',
   description:
     'Regenerate the out-of-date drawings (see refresh_drawings) and only those: each gets revision + 1, new content / svg hashes and revision clouds (red scalloped outlines) around the projected bounds of the objects that were added, removed or moved or changed (overlapping clouds are merged). ' +
-    'Up-to-date drawings are not touched and stay byte-identical. drawingIds (ids or names) limits the update (default every drawing). A drawing whose volume or object is gone is skipped (listed in data.skipped). ' +
-    'data = { regenerated: [{ id, name, volume, revision, revisionClouds, changedObjects, svgSha256 }], skipped: [{ id, name, reason }], unchanged }.',
-  params: z.object({ drawingIds: z.array(z.string().min(1)).describe('Drawing ids or names to update (default all).').optional() }),
-  run: (doc, { drawingIds }): CommandResult => {
+    'Up-to-date drawings are not touched and stay byte-identical. This is the batch update: with no drawingIds every drawing is checked and every out-of-date one regenerated in one command; drawingIds (ids or names), volumes (drawings of those drawing volumes) and viewStyles narrow the batch. A drawing whose volume or object is gone is skipped (listed in data.skipped). ' +
+    'data = { regenerated: [{ id, name, volume, revision, revisionClouds, changedObjects, droppedKeyPlanVolumes (key plan volumes that no longer exist), svgSha256 }], skipped: [{ id, name, reason }], unchanged }.',
+  params: z.object({
+    drawingIds: z.array(z.string().min(1)).describe('Drawing ids or names to update (default all).').optional(),
+    volumes: z.array(z.string().min(1)).describe('Batch filter: only drawings made for these drawing volumes (ids or names).').optional(),
+    viewStyles: z.array(z.string().min(1)).describe('Batch filter: only drawings that use these view styles.').optional(),
+  }),
+  run: (doc, { drawingIds, volumes, viewStyles }): CommandResult => {
     const refused = unitsRefusal(doc, 'update_drawings');
     if (refused !== null) return refused;
     const selected = selectDrawings(doc, drawingIds);
@@ -36,14 +40,15 @@ export const updateDrawings = defineCommand({
         ['drawingIds'],
       );
     const catalog = buildCatalog(doc);
+    const targets = filterDrawings(doc, selected.drawings, volumes, viewStyles);
     const replaced: Record<string, DrawingRecord> = {};
     const regenerated: Record<string, unknown>[] = [];
     const skipped: Record<string, unknown>[] = [];
     let unchanged = 0;
-    for (const record of selected.drawings) {
+    for (const record of targets) {
       const state = stateOf(doc, record, catalog);
       if (state.state === 'source_missing') {
-        skipped.push({ id: record.id, name: record.name, code: 'DRW_SOURCE_MISSING', reason: state.missing.missing });
+        skipped.push({ id: record.id, name: record.name, code: state.missing.code, reason: state.missing.missing });
         continue;
       }
       if (state.state === 'current') {
@@ -61,6 +66,7 @@ export const updateDrawings = defineCommand({
         revision: stamped.revision,
         revisionClouds: clouds.length,
         changedObjects: state.changed,
+        droppedKeyPlanVolumes: state.read.keyPlanDropped,
         svgSha256: stamped.svgHash,
       });
     }

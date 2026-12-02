@@ -8,7 +8,8 @@ import { renderTemplate } from './fields';
 import type { DimensionRule, ViewSpec } from './model';
 import type { DrawPrimitive } from './primitives';
 import { centreOf, rectOf, type Projection, type Rect } from './project';
-import type { DrawingRead, Member } from './read';
+import type { DrawingRead } from './read';
+import type { Member } from './member';
 import { label, line } from './sheet';
 
 export interface DrawLabel {
