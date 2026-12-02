@@ -27,10 +27,13 @@ const provisionSchema = z.object({
   firestop: z.object({ product: z.string(), ratingMin: finite.positive() }).optional(),
   realized: z
     .object({
-      kind: z.enum(['slab_opening', 'wall_opening', 'record']),
+      kind: z.enum(['slab_opening', 'wall_opening', 'grating_opening', 'member_opening', 'record']),
       hostId: z.string(),
       outline: z.array(z.tuple([finite, finite])).min(3).optional(),
       elementId: z.string().optional(),
+      hole: z
+        .object({ alongMm: finite, acrossMm: finite, widthMm: finite.positive(), heightMm: finite.positive(), round: z.boolean() })
+        .optional(),
     })
     .optional(),
   note: z.string().optional(),

@@ -8,6 +8,9 @@ import type { CadDocument, Entity } from '@core/model/types';
 import type { DerivationGuard } from '@core/commands/derivation';
 import type { CadPlugin, DocumentExtension } from '@core/plugins/plugin';
 import { isRecord } from '@lib/isRecord';
+import { getBuilding } from '../../building/model';
+import { regenerateBuilding } from '../../building/evaluate/evaluateElements';
+import { allHostOpeningsKey } from '../../steel/hostOpenings';
 import { registerClashExemptions } from '../../industrial/clash/clashSources';
 import { registerTodoProvider } from '../coordination/todoProviders';
 import { penetrationsCatalog } from './catalog';
@@ -21,7 +24,11 @@ const rawSlice = (raw: Record<string, unknown>): unknown => (isRecord(raw['syste
 
 /** Provisions follow / drop with their crossing, then the sleeve bodies are rebuilt when anything they depend on changed. */
 function reconcilePenetrations(previous: CadDocument, next: CadDocument): { document: CadDocument; notes: readonly string[]; affected: readonly string[] } {
-  const first = reconcileProvisions(previous, next);
+  const reconciled = reconcileProvisions(previous, next);
+  const first =
+    allHostOpeningsKey(previous) === allHostOpeningsKey(reconciled.document)
+      ? reconciled
+      : { ...reconciled, document: regenerateBuilding(reconciled.document, getBuilding(reconciled.document)) };
   const quiet = first.document === next && sleeveEntityIds(next).size === 0 && next.systems?.penetrations === undefined;
   if (quiet) return { document: next, notes: [], affected: [] };
   if (previous.systems?.penetrations === first.document.systems?.penetrations && first.document === next) return first;

@@ -101,7 +101,7 @@ describe('realization is keyed by the cut outline, not an index', () => {
 });
 
 describe('gratings, members and sleeve bodies', () => {
-  it('finds a pipe through a grating panel (host kind grating) and records its provision without cutting the grating', async () => {
+  it('finds a pipe through a grating panel (host kind grating) and cuts the panel opening (host kind grating)', async () => {
     const { gratedFrame } = await import('../../plant/structures/accessFixtures');
     const { doc: frame, ids: panels } = gratedFrame();
     const grating = frame.building?.elements[panels[0] as string];
@@ -118,7 +118,7 @@ describe('gratings, members and sleeve bodies', () => {
     const requested = apply(doc, 'request_provision', { host: grating.id });
     const ids = getPenetrations(requested).order;
     const cut = ok(apply(requested, 'set_provision_status', { provisionIds: ids, status: 'approved' }), 'create_openings_from_provisions', {}).document;
-    expect(getPenetrations(cut).provisions[ids[0] as string]?.realized?.kind).toBe('record');
+    expect(getPenetrations(cut).provisions[ids[0] as string]?.realized?.kind).toBe('grating_opening');
   });
 
   it('derives a read-only hollow sleeve body for an approved sleeve, follows the service until cut, is guarded and re-derived on load', async () => {

@@ -30,7 +30,7 @@ const sameOutline = (a: readonly Vec2[], b: readonly Vec2[]): boolean =>
 /** Whether the opening a provision was cut as still exists in its host. */
 function realizationHolds(doc: CadDocument, provision: Provision): boolean {
   const { realized } = provision;
-  if (realized === undefined || realized.kind === 'record') return true;
+  if (realized === undefined || realized.kind === 'record' || realized.kind === 'member_opening' || realized.kind === 'grating_opening') return true;
   const elements = getBuilding(doc).elements;
   if (realized.kind === 'wall_opening') return realized.elementId !== undefined && Object.hasOwn(elements, realized.elementId);
   const slab = elements[realized.hostId];

@@ -5,9 +5,10 @@ import type { BuildingElement, BuildingLevel, BuildingModel } from '@aec/buildin
 import { fromMm } from '@core/model/units';
 import { sweepFrame } from '../../shared/mesh';
 import { distance } from '@lib/polygon';
-import { cross3, dot3, scale3, sub3 } from '@lib/vec3';
+import { add3, cross3, dot3, scale3, sub3 } from '@lib/vec3';
 import { midpoint } from '../../shared/vec3';
-import { envelopeDepth, envelopeWidth, findProfile } from '../../steel/profiles';
+import { envelopeDepth, envelopeWidth, findProfile, type SteelProfile } from '../../steel/profiles';
+import { memberHolesOf, type MemberHole } from '../../steel/hostOpenings';
 import { atLevel } from '../evaluate';
 import { arcPoints, curvedWallArc, curvedWallBand } from '../../building/geometry/curvedWallGeometry';
 import { stairBlocks, stairPoint } from '../../building/geometry/stairGeometry';
@@ -73,23 +74,63 @@ function polylineBoxes(level: BuildingLevel, points: ReadonlyArray<Vec3>, halfWi
   return boxes;
 }
 
+/** The enclosing oriented box of a steel member (the larger end section of a tapered one), or null without a level / section / axis. */
+export function memberFullBox(doc: CadDocument, building: BuildingModel, member: Extract<BuildingElement, { category: 'member' }>): OrientedBox | null {
+  const level = building.levels[member.levelId];
+  const profile = findProfile(member.profile);
+  if (!level || !profile) return null;
+  const [start, end] = [atLevel(level, member.start), atLevel(level, member.end)];
+  const frame = sweepFrame(start, end, member.roll);
+  if (!frame) return null;
+  return {
+    center: midpoint(start, end),
+    axes: [frame.u, frame.v, frame.d],
+    half: [fromMm(doc, envelopeWidth(profile)) / 2, fromMm(doc, envelopeDepth(profile)) / 2, frame.length / 2],
+  };
+}
+
+/** Boxes of an I member with web holes: the two flanges, and the web in pieces around every hole (the clash body honours the void). */
+function webHoleBoxes(doc: CadDocument, full: OrientedBox, profile: SteelProfile, holes: ReadonlyArray<MemberHole>): OrientedBox[] {
+  const f = fromMm(doc, 1);
+  const [u, v, d] = full.axes;
+  const length = full.half[2] * 2;
+  const origin = sub3(full.center, scale3(d, full.half[2]));
+  const piece = (alongA: number, alongB: number, acrossA: number, acrossB: number, halfU: number): OrientedBox => ({
+    center: add3(add3(origin, scale3(d, (alongA + alongB) / 2)), scale3(v, (acrossA + acrossB) / 2)),
+    axes: [u, v, d],
+    half: [halfU, (acrossB - acrossA) / 2, (alongB - alongA) / 2],
+  });
+  const web = (profile.h / 2 - profile.tf) * f;
+  const tw = profile.tw * f;
+  const [bf, tf] = [profile.b * f, profile.tf * f];
+  const boxes: OrientedBox[] = [
+    piece(0, length, web, web + tf, bf / 2),
+    piece(0, length, -web - tf, -web, bf / 2),
+  ];
+  const spans = [...holes]
+    .map((hole) => ({ a: (hole.alongMm - hole.widthMm / 2) * f, b: (hole.alongMm + hole.widthMm / 2) * f, lo: (hole.acrossMm - hole.heightMm / 2) * f, hi: (hole.acrossMm + hole.heightMm / 2) * f }))
+    .sort((x, y) => x.a - y.a);
+  let cursor = 0;
+  for (const span of spans) {
+    if (span.a > cursor) boxes.push(piece(cursor, span.a, -web, web, tw / 2));
+    if (span.hi < web) boxes.push(piece(span.a, span.b, span.hi, web, tw / 2));
+    if (span.lo > -web) boxes.push(piece(span.a, span.b, -web, span.lo, tw / 2));
+    cursor = Math.max(cursor, span.b);
+  }
+  if (cursor < length) boxes.push(piece(cursor, length, -web, web, tw / 2));
+  return boxes;
+}
+
 /** Oriented boxes of an element's solid parts (empty for categories not checked). */
 export function elementBoxes(doc: CadDocument, building: BuildingModel, element: BuildingElement): OrientedBox[] {
   const level = 'levelId' in element ? building.levels[element.levelId] : undefined;
   switch (element.category) {
     case 'member': {
+      const full = memberFullBox(doc, building, element);
       const profile = findProfile(element.profile);
-      if (!level || !profile) return [];
-      const [start, end] = [atLevel(level, element.start), atLevel(level, element.end)];
-      const frame = sweepFrame(start, end, element.roll);
-      if (!frame) return [];
-      return [
-        {
-          center: midpoint(start, end),
-          axes: [frame.u, frame.v, frame.d],
-          half: [fromMm(doc, envelopeWidth(profile)) / 2, fromMm(doc, envelopeDepth(profile)) / 2, frame.length / 2],
-        },
-      ];
+      const holes = memberHolesOf(doc, element.id);
+      if (full === null || profile === undefined || holes.length === 0 || profile.shape !== 'I' || profile.taper !== undefined) return full === null ? [] : [full];
+      return webHoleBoxes(doc, full, profile, holes);
     }
     case 'pipe':
       return level ? polylineBoxes(level, element.points, element.diameter / 2, element.diameter / 2) : [];

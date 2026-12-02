@@ -4,7 +4,8 @@ import type { CadDocument } from '@core/model/types';
 import type { Vec2, Vec3 } from '@core/model/vectors';
 import type { BuildingModel, WallElement } from '@aec/building/types';
 import { getBuilding, orderedElements } from '../../building/model';
-import { elementBoxes, boxExtent, type OrientedBox } from '../../industrial/clash/clashBoxes';
+import { boxExtent, memberFullBox, type OrientedBox } from '../../industrial/clash/clashBoxes';
+import { gratingHolesOf, memberHolesOf, type MemberHole } from '../../steel/hostOpenings';
 import { findGratingType } from '../../plant/structures/grating/gratingTypes';
 import { maxOf, minOf } from '@lib/arrayExtrema';
 import type { HostKind } from './model';
@@ -29,6 +30,8 @@ export interface Host {
     readonly openings: readonly (readonly Vec2[])[];
   };
   readonly wall?: { readonly wall: WallElement; readonly holes: readonly WallHole[] };
+  /** Steel members: the web holes already cut (member frame), see `steel/hostOpenings`. */
+  readonly memberHoles?: readonly MemberHole[];
   readonly extent: { readonly min: Vec3; readonly max: Vec3 };
 }
 
@@ -102,10 +105,10 @@ export function collectHosts(doc: CadDocument): Host[] {
       if (level === undefined) continue;
       const depth = findGratingType(element.gratingType)?.barDepthMm ?? DEFAULT_GRATING_DEPTH_MM;
       const top = level.elevation + element.topOffset;
-      hosts.push(plateHost(element.id, 'grating', element.mark, element.boundary, top - depth, top, []));
+      hosts.push(plateHost(element.id, 'grating', element.mark, element.boundary, top - depth, top, gratingHolesOf(doc, element.id)));
     } else if (element.category === 'member') {
-      const box = elementBoxes(doc, building, element)[0];
-      if (box !== undefined) hosts.push({ id: element.id, kind: 'member', mark: element.mark, box, extent: boxExtent(box) });
+      const box = memberFullBox(doc, building, element);
+      if (box !== null) hosts.push({ id: element.id, kind: 'member', mark: element.mark, box, memberHoles: memberHolesOf(doc, element.id), extent: boxExtent(box) });
     }
   }
   return hosts;

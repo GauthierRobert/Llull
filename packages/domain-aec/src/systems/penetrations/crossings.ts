@@ -146,6 +146,21 @@ function alreadyOpen(host: Host, crossing: Pick<Crossing, 'entry' | 'exit' | 'u'
       (hole) => minOf(alongs) >= hole.along[0] - 1e-6 && maxOf(alongs) <= hole.along[1] + 1e-6 && minOf(zs) >= hole.z[0] - 1e-6 && maxOf(zs) <= hole.z[1] + 1e-6,
     );
   }
+  if (host.memberHoles !== undefined && host.box !== undefined && host.memberHoles.length > 0) {
+    const { box } = host;
+    const origin = sub3(box.center, scale3(box.axes[2], box.half[2]));
+    const outline = [crossing.entry, crossing.exit].flatMap((end) =>
+      sectionOutline(end, crossing.u, crossing.v, crossing.shape, crossing.outerHalf[0], crossing.outerHalf[1], 0, false),
+    );
+    const local = outline.map((point) => ({ along: dot3(sub3(point, origin), box.axes[2]), across: dot3(sub3(point, box.center), box.axes[1]) }));
+    return host.memberHoles.some((hole) =>
+      local.every((p) =>
+        hole.round
+          ? Math.hypot(p.along - hole.alongMm, p.across - hole.acrossMm) <= hole.widthMm / 2 + 1e-6
+          : Math.abs(p.along - hole.alongMm) <= hole.widthMm / 2 + 1e-6 && Math.abs(p.across - hole.acrossMm) <= hole.heightMm / 2 + 1e-6,
+      ),
+    );
+  }
   return false;
 }
 

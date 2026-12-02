@@ -20,6 +20,7 @@ import { regenerateOwned } from '../../shared/derived';
 import { memoizedEvaluation } from '../../shared/evaluationMemo';
 import { elementAffected, orderedElements } from '../model';
 import { openingsOf } from '../geometry/wallGeometry';
+import { hostOpeningsKey } from '../../steel/hostOpenings';
 import {
   type EvaluationContext,
   evaluateBeam,
@@ -143,6 +144,9 @@ function evaluationInputs(context: EvaluationContext, element: BuildingElement):
     }
     case 'pipeSupport':
       return [element, carrierOfSupport(context.doc, building, element) ?? null, building.levels[element.levelId]];
+    case 'member':
+    case 'grating':
+      return [element, building.levels[element.levelId], hostOpeningsKey(context.doc, element.id)];
     default:
       return [element, building.levels[element.levelId]];
   }

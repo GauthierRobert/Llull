@@ -24,14 +24,18 @@ export interface Firestop {
 }
 
 /**
- * What a provision was cut as: a real slab opening (`outline` = the plan polygon cut, the stable key to find it again), a real wall opening (the door / window element
- * `elementId` that cuts the wall), or a record the host honours (gratings, members). A realized provision is frozen: its snapshot is never re-derived.
+ * What a provision was cut as: a real slab or grating opening (`outline` = the plan polygon cut, the stable key to find it again), a real wall opening (the window-type element
+ * `elementId` that cuts the wall), a web hole of a member (`hole`, in the member frame: re-derived with the member), or a record for hosts that cannot be cut (hollow sections). A realized provision is frozen: its snapshot is never re-derived.
  */
 export interface Realization {
-  readonly kind: 'slab_opening' | 'wall_opening' | 'record';
+  readonly kind: 'slab_opening' | 'wall_opening' | 'grating_opening' | 'member_opening' | 'record';
   readonly hostId: string;
+  /** Slab / grating: the plan polygon cut. */
   readonly outline?: readonly Vec2[];
+  /** Wall: the window-type element that cuts it. */
   readonly elementId?: string;
+  /** Member web hole in the member frame (distance along the axis from its start, offset across the web from the axis, size along / across, round or rectangular), mm: it moves with the member. */
+  readonly hole?: { readonly alongMm: number; readonly acrossMm: number; readonly widthMm: number; readonly heightMm: number; readonly round: boolean };
 }
 
 export interface Provision {
