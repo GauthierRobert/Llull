@@ -15,6 +15,7 @@ const CIVIL_COLORS: Readonly<Record<CivilObject['category'], string>> = {
   alignment: '#40c4ff',
   manhole: '#e040fb',
   pipe: '#18ffff',
+  trench: '#c47a3d',
 };
 
 function entityCentre(doc: CadDocument, entityIds: readonly string[]): Vec3 | null {

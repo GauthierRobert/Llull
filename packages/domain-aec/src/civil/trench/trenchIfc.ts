@@ -1,0 +1,88 @@
+/**
+ * IFC4 trenches (FR-S3P-49 / TECHNICAL_SPEC §7.1): one IfcBuildingElementProxy per trench (ObjectType TRENCH, the documented proxy for IfcEarthworksCut, which IFC4 does not have),
+ * contained in the building, whose body is one extruded box per chord of the path (top width x mean depth, bottom following the invert). Pset_llullTrench carries the
+ * section, inverts, ground, cover and the quantities (excavation, backfill, concrete) in mm / m3.
+ * @invariant pure; same document -> same entities in civil order
+ */
+
+import type { CadDocument } from '@core/model/types';
+import type { Vec3 } from '@core/model/vectors';
+import { sub3 } from '@lib/vec3';
+import { toMm } from '@core/model/units';
+import {
+  addPropertySet,
+  direction,
+  framePlacement,
+  ifcReal,
+  ifcString,
+  point3,
+  rectangleProfile,
+  shape,
+  type Context,
+} from '../../building/exchange/ifcStep';
+import { civilObjectsOf, getCivil } from '../model';
+import { trenchQuantities, trenchStations } from './geometry';
+
+const labelOf = (name: string, value: string): string => `IFCPROPERTYSINGLEVALUE('${name}',$,IFCLABEL(${ifcString(value)}),$)`;
+const lengthOf = (name: string, value: number): string => `IFCPROPERTYSINGLEVALUE('${name}',$,IFCLENGTHMEASURE(${ifcReal(value)}),$)`;
+const volumeOf = (name: string, value: number): string => `IFCPROPERTYSINGLEVALUE('${name}',$,IFCVOLUMEMEASURE(${ifcReal(value)}),$)`;
+
+/** Writes the trenches; returns how many products were written. */
+export function writeTrenches(context: Context, doc: CadDocument, buildingPlacement: string, buildingRef: string): number {
+  const trenches = civilObjectsOf(getCivil(doc), 'trench');
+  if (trenches.length === 0) return 0;
+  const { writer } = context;
+  const refs: string[] = [];
+  for (const trench of trenches) {
+    const stations = trenchStations(trench);
+    const items: string[] = [];
+    for (let k = 0; k + 1 < stations.length; k++) {
+      const [from, to] = [stations[k], stations[k + 1]];
+      if (from === undefined || to === undefined) continue;
+      const [a, b]: [Vec3, Vec3] = [
+        [toMm(doc, from.point[0]), toMm(doc, from.point[1]), toMm(doc, from.invert)],
+        [toMm(doc, to.point[0]), toMm(doc, to.point[1]), toMm(doc, to.invert)],
+      ];
+      const axis = sub3(b, a);
+      const length = Math.hypot(axis[0], axis[1], axis[2]);
+      if (!(length > 0)) continue;
+      const along: Vec3 = [axis[0] / length, axis[1] / length, axis[2] / length];
+      const side: Vec3 = [-along[1], along[0], 0];
+      const sideLength = Math.hypot(side[0], side[1]);
+      if (!(sideLength > 1e-12)) continue;
+      const depth = toMm(doc, (from.depth + to.depth) / 2);
+      const width = toMm(doc, 2 * Math.max(from.topHalfWidth, to.topHalfWidth));
+      const profile = rectangleProfile(context, [0, depth / 2], width, depth);
+      const axes = writer.add(
+        `IFCAXIS2PLACEMENT3D(${point3(context, a[0], a[1], a[2])},${direction(context, along)},${direction(context, [side[0] / sideLength, side[1] / sideLength, 0])})`,
+      );
+      items.push(writer.add(`IFCEXTRUDEDAREASOLID(${profile},${axes},${context.zAxis},${ifcReal(length)})`));
+    }
+    if (items.length === 0) continue;
+    const placement = framePlacement(context, buildingPlacement, [0, 0, 0], [0, 0, 1], [1, 0, 0]);
+    const product = writer.add(
+      `IFCBUILDINGELEMENTPROXY('${context.guid(`${trench.id}:trench`)}',$,${ifcString(trench.name)},$,${ifcString('TRENCH')},${placement},${shape(context, items)},${ifcString(trench.id)},.USERDEFINED.)`,
+    );
+    refs.push(product);
+    const q = trenchQuantities(trench);
+    const scale = toMm(doc, 1);
+    addPropertySet(context, { id: trench.id, ref: product }, 'Pset_llullTrench', [
+      labelOf('Section', trench.section.type),
+      lengthOf('BottomWidthMm', trench.section.bottomWidth * scale),
+      `IFCPROPERTYSINGLEVALUE('SideSlope',$,IFCREAL(${ifcReal(trench.section.sideSlope)}),$)`,
+      lengthOf('StartInvertMm', trench.startInvert * scale),
+      lengthOf('EndInvertMm', trench.endInvert * scale),
+      lengthOf('GroundElevationMm', trench.groundElevation * scale),
+      lengthOf('LengthMm', q.length * scale),
+      volumeOf('ExcavationMm3', q.excavation * scale ** 3),
+      volumeOf('BackfillMm3', q.backfill * scale ** 3),
+      volumeOf('ConcreteMm3', q.concrete * scale ** 3),
+      ...(q.startCover === null || q.endCover === null
+        ? []
+        : [lengthOf('StartCoverMm', q.startCover * scale), lengthOf('EndCoverMm', q.endCover * scale)]),
+    ]);
+  }
+  if (refs.length > 0)
+    writer.add(`IFCRELCONTAINEDINSPATIALSTRUCTURE('${context.guid('rel:contains:trenches')}',$,$,$,(${refs.join(',')}),${buildingRef})`);
+  return refs.length;
+}

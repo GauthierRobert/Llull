@@ -12,6 +12,7 @@ import { validateHorizontal } from './alignment/alignmentGeometry';
 import { validateProfile } from './alignment/profileGeometry';
 import { MAX_SURFACE_POINTS } from './model';
 import { isStringArray } from '@lib/isStringArray';
+import { trenchChecks } from './trench/trenchValidate';
 
 type Check = (object: Record<string, unknown>) => string | null;
 
@@ -157,6 +158,7 @@ const CHECKS: Readonly<Record<(typeof CIVIL_CATEGORIES)[number], readonly Check[
     (o) => demand(isPositiveNumber(o['diameter']) && isPositiveNumber(o['manningN']), 'bad diameter / n'),
     (o) => demand(isFiniteNumber(o['invertFrom']) && isFiniteNumber(o['invertTo']), 'bad inverts'),
   ],
+  trench: trenchChecks,
 };
 
 function pointTotalErrors(objects: Record<string, unknown>): string[] {

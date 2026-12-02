@@ -8,6 +8,7 @@ import { type ElectricalIfc, exportElectricalProducts } from '../../systems/elec
 import { type HvacIfc, exportHvacProducts } from '../../systems/hvac/exchange/ifcHvac';
 import { writeConnectionPlates } from '../../industrial/connections/assembly/ifcConnections';
 import { writePenetrations } from '../../systems/penetrations/ifcPenetrations';
+import { writeTrenches } from '../../civil/trench/trenchIfc';
 import { writeFireproofing } from '../../plant/structures/fireproofing/ifcFireproofing';
 import { plantIfcView } from '../../plant/data/view';
 import { type IfcOmitted, type IfcScope, omittedMessage, omittedOf, omittedTotal } from './ifcScope';
@@ -186,6 +187,7 @@ export function buildIfc(
   productCount += writeFireproofing(context, doc, levels.productRefs);
   productCount += writeConnectionPlates(context, doc, buildingPlacement, buildingRef);
   productCount += writePenetrations(context, doc, buildingPlacement, buildingRef, levels.productRefs);
+  productCount += writeTrenches(context, doc, buildingPlacement, buildingRef);
   if (storeys.length > 0) {
     writer.add(`IFCRELAGGREGATES('${context.guid('rel:building-storeys')}',$,$,$,${buildingRef},(${storeys.join(',')}))`);
   }

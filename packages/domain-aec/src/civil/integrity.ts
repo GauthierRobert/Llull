@@ -38,6 +38,7 @@ export function referencesOf(object: CivilObject): string[] {
       return [object.fromId, object.toId];
     case 'pointGroup':
     case 'manhole':
+    case 'trench':
       return [];
   }
 }

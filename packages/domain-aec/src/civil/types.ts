@@ -5,7 +5,7 @@
 
 import type { Vec2, Vec3 } from '@core/model/vectors';
 
-export const CIVIL_CATEGORIES = ['pointGroup', 'surface', 'platform', 'alignment', 'manhole', 'pipe'] as const;
+export const CIVIL_CATEGORIES = ['pointGroup', 'surface', 'platform', 'alignment', 'manhole', 'pipe', 'trench'] as const;
 
 export type CivilCategory = (typeof CIVIL_CATEGORIES)[number];
 
@@ -144,7 +144,46 @@ export interface PipeObject extends CivilObjectBase {
   readonly invertTo: number;
 }
 
-export type CivilObject = PointGroupObject | SurfaceObject | PlatformObject | AlignmentObject | ManholeObject | PipeObject;
+/** Cross-section of a trench: a rectangle, or a trapezoid whose sides lean out by `sideSlope` (horizontal per 1 vertical) from the bottom width. */
+export interface TrenchSection {
+  readonly type: 'rectangular' | 'trapezoidal';
+  /** Width of the trench bottom. */
+  readonly bottomWidth: number;
+  /** Side slope, horizontal per 1 vertical; 0 for a rectangular section, > 0 for a trapezoidal one. */
+  readonly sideSlope: number;
+}
+
+/**
+ * Trench (S3P-M11, FR-S3P-49): an excavation along a plan path (tangents with circular curves, as an alignment) with a cross-section, the elevation of the trench
+ * bottom at its start and end (linear between) under a level ground, the pipe / conduit / duct bank it carries, and its bedding and concrete.
+ */
+export interface TrenchObject extends CivilObjectBase {
+  readonly category: 'trench';
+  /** Points of intersection in plan (start, interior PIs, end). */
+  readonly points: readonly Vec2[];
+  /** Circular curve radius per interior PI (0 = no curve). Length = points.length - 2. */
+  readonly radii: readonly number[];
+  readonly section: TrenchSection;
+  /** Elevation of the trench bottom (the excavation invert) at the start / end of the path. */
+  readonly startInvert: number;
+  readonly endInvert: number;
+  /** Elevation of the level ground the trench is cut from. */
+  readonly groundElevation: number;
+  /** Outside size of the pipe, conduit or duct bank carried (centred on the trench, resting on the bedding). */
+  readonly carrier?: { readonly width: number; readonly height: number };
+  /** Bedding thickness under the carrier. */
+  readonly bedding?: number;
+  /** The bedding layer is concrete (default sand / granular). */
+  readonly concreteBed?: boolean;
+  /** Concrete surround thickness on every side of the carrier (needs `carrier`). */
+  readonly surround?: number;
+  /** Required cover (ground to the top of the carrier or its surround); a lesser cover is a finding. */
+  readonly minCover?: number;
+  /** Ids of the runs / elements placed in the trench (pipe, duct, containment run ids, building elements): they never clash with it. */
+  readonly contains?: readonly string[];
+}
+
+export type CivilObject = PointGroupObject | SurfaceObject | PlatformObject | AlignmentObject | ManholeObject | PipeObject | TrenchObject;
 
 /** 2D similarity (Helmert) between local site coordinates and the projected grid. */
 export interface SiteCalibration {
