@@ -21,6 +21,7 @@ describe('set_part_idealization beam', () => {
     expect(caseOf(result.document, analysisId).parts[barId]).toEqual({
       kind: 'beam',
       section: { kind: 'rect', width: 20, height: 10 },
+      sectionFrom: 'geometry',
       axis: [1, 0, 0],
       orientation: [0, 0, 1],
     });
@@ -38,6 +39,7 @@ describe('set_part_idealization beam', () => {
     expect(caseOf(swapped, analysisId).parts[barId]).toEqual({
       kind: 'beam',
       section: { kind: 'rect', width: 10, height: 20 },
+      sectionFrom: 'geometry',
       axis: [-1, 0, 0],
       orientation: [0, 1, 0],
     });
@@ -66,31 +68,32 @@ describe('set_part_idealization beam', () => {
     const part = caseOf(doc, analysisId).parts[barId];
     expect(part).toMatchObject({ kind: 'beam', section: { kind: 'circ', diameter: 10 } });
     expect(part?.kind === 'beam' ? Math.abs(part.axis[0]) : 0).toBeCloseTo(1, 9);
-    const stocky = execute(doc, 'add_cylinder', { radius: 5, height: 50, axis: [0, 0, 1], position: [0, 0, 0] });
+    const empty = barDocument(null);
+    const stocky = execute(empty.doc, 'add_cylinder', { radius: 5, height: 50, axis: [0, 0, 1], position: [0, 0, 0] });
     const id = stocky.affected[0] ?? '';
     const next = execute(stocky.document, 'set_part_idealization', {
-      analysisId,
+      analysisId: empty.analysisId,
       entityId: id,
       idealization: 'beam',
       beamOrientation: [1, 0, 0],
     });
     expect(next.summary).toContain('beam theory is questionable');
     const parallel = execute(stocky.document, 'set_part_idealization', {
-      analysisId,
+      analysisId: empty.analysisId,
       entityId: id,
       idealization: 'beam',
       beamOrientation: [0, 0, 1],
     });
     expect(code(parallel)).toBe('FEA_BEAM_ORIENTATION_INVALID');
     const reversed = execute(stocky.document, 'set_part_idealization', {
-      analysisId,
+      analysisId: empty.analysisId,
       entityId: id,
       idealization: 'beam',
       beamAxis: [0, 0, -1],
     });
-    expect(caseOf(reversed.document, analysisId).parts[id]).toMatchObject({ axis: [0, 0, -1] });
+    expect(caseOf(reversed.document, empty.analysisId).parts[id]).toMatchObject({ axis: [0, 0, -1] });
     const crooked = execute(stocky.document, 'set_part_idealization', {
-      analysisId,
+      analysisId: empty.analysisId,
       entityId: id,
       idealization: 'beam',
       beamAxis: [1, 0, 0],
@@ -138,7 +141,10 @@ describe('set_part_idealization beam', () => {
       entityId: other.affected[0],
       idealization: 'beam',
     });
-    expect(bothBeams.rejected).not.toBe(true);
+    expect(code(bothBeams)).toBe('FEA_BEAM_MULTIPLE_UNSUPPORTED');
+    expect(bothBeams.document).toBe(other.document);
+    const again = execute(beam.doc, 'set_part_idealization', { analysisId: beam.analysisId, entityId: beam.barId, idealization: 'beam' });
+    expect(again.rejected).not.toBe(true);
     const nonlinear = barDocument(null, 'nonlinear_static');
     expect(
       code(
@@ -227,7 +233,13 @@ describe('beam sections and load-time validation', () => {
   });
 
   it('validates stored beams (file data)', () => {
-    const good = { kind: 'beam', section: { kind: 'rect', width: 2, height: 1 }, axis: [1, 0, 0], orientation: [0, 0, 1] };
+    const good = {
+      kind: 'beam',
+      sectionFrom: 'given',
+      section: { kind: 'rect', width: 2, height: 1 },
+      axis: [1, 0, 0],
+      orientation: [0, 0, 1],
+    };
     expect(idealizationErrors(good, 'p')).toEqual([]);
     expect(idealizationErrors({ ...good, section: { kind: 'pipe', outerDiameter: 4, wallThickness: 1 } }, 'p')).toEqual([]);
     expect(idealizationErrors({ ...good, section: 'I' }, 'p')[0]).toContain('beam section must be');
@@ -238,6 +250,8 @@ describe('beam sections and load-time validation', () => {
       'p: beam section wallThickness must be below the outer radius',
     ]);
     expect(idealizationErrors({ ...good, axis: [2, 0, 0], orientation: 'z' }, 'p')).toHaveLength(2);
+    expect(idealizationErrors({ ...good, sectionFrom: 'auto' }, 'p')).toEqual(['p: beam sectionFrom must be geometry or given']);
+    expect(idealizationErrors({ ...good, orientation: [1, 0, 0] }, 'p')).toEqual(['p: beam orientation must be normal to the axis']);
     const { doc, barId, analysisId } = barDocument();
     const raw = JSON.parse(JSON.stringify(doc)) as Record<string, unknown>;
     expect(analysisErrors(raw)).toEqual([]);

@@ -2,6 +2,7 @@
 
 import { commentText, linesText, row } from '../decks/format';
 import type { DeckContext, DeckSections } from '../decks/context';
+import { beamFrameOf } from './geometry';
 import { sectionCard, sectionText } from './section';
 
 /**
@@ -11,13 +12,21 @@ import { sectionCard, sectionText } from './section';
 export function beamSectionCards(ctx: DeckContext, entityId: string): DeckSections | null {
   const idealization = ctx.analysis.parts[entityId];
   if (idealization?.kind !== 'beam') return null;
-  const card = sectionCard(idealization.section, ctx.lengthToAnalysis);
+  const entity = Object.hasOwn(ctx.doc.entities, entityId) ? ctx.doc.entities[entityId] : undefined;
+  const frame = entity === undefined ? null : beamFrameOf(entity, idealization);
+  if (frame === null || 'code' in frame)
+    return {
+      code: frame === null ? 'FEA_PART_INVALID' : frame.code,
+      message: frame === null ? `beam part '${entityId}' has no entity` : frame.message,
+      ids: [entityId],
+    };
+  const card = sectionCard(frame.section, ctx.lengthToAnalysis);
   return {
     text: linesText([
-      `** beam '${commentText(entityId, 80)}': ${sectionText(idealization.section)} (document units); data lines: dimensions, local 1-axis direction`,
+      `** beam '${commentText(entityId, 80)}': ${sectionText(frame.section)} (document units); data lines: dimensions, local 1-axis direction`,
       `*BEAM SECTION, ELSET=${ctx.elset(entityId)}, MATERIAL=${ctx.materialName(entityId)}, SECTION=${card.name}`,
       row(...card.values),
-      row(...idealization.orientation),
+      row(...frame.orientation),
     ]),
   };
 }

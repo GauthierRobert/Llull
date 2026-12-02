@@ -50,6 +50,15 @@ function beamErrors(idealization: Record<string, unknown>, where: string): strin
     if (typeof outer === 'number' && typeof wall === 'number' && !(wall < outer / 2))
       errors.push(`${where}: beam section wallThickness must be below the outer radius`);
   }
+  if (idealization['sectionFrom'] !== 'geometry' && idealization['sectionFrom'] !== 'given')
+    errors.push(`${where}: beam sectionFrom must be geometry or given`);
+  const [axis, orientation] = [idealization['axis'], idealization['orientation']];
+  if (
+    isVec3(axis) &&
+    isVec3(orientation) &&
+    Math.abs(axis[0] * orientation[0] + axis[1] * orientation[1] + axis[2] * orientation[2]) > 1e-6
+  )
+    errors.push(`${where}: beam orientation must be normal to the axis`);
   for (const name of ['axis', 'orientation']) {
     const vector = idealization[name];
     if (!isVec3(vector) || !(Math.abs(Math.hypot(vector[0], vector[1], vector[2]) - 1) < 1e-6))

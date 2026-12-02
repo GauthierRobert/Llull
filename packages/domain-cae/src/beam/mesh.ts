@@ -6,21 +6,23 @@
 import type { FeMeshArtifact } from '@core/model/analysis';
 import type { CadDocument } from '@core/model/types';
 import type { Vec3 } from '@core/model/vectors';
-import { add3, dot3, len3, scale3, sub3 } from '@lib/vec3';
+import { add3, cross3, dot3, len3, scale3, sub3 } from '@lib/vec3';
 import type { KeyedTarget } from '../hash/targets';
 import type { MeshRequest } from '../hash/meshRequest';
-import { isBeamRefusal, beamPrismOf, type BeamRefusal } from './geometry';
-import { sectionReach } from './section';
+import { beamFrameOf, isBeamRefusal } from './geometry';
+import { sectionReach, type BeamRefusal } from './section';
 
 const BEAM_MESHER = 'llull-beam';
 const BEAM_MESHER_VERSION = '1';
 
 /** Most elements one beam part may get (a guard against a size typo). */
 const MAX_ELEMENTS_PER_PART = 5000;
-/** A point is on an end face when its axial distance to the end is within this fraction of the length. */
+/** A point is on an end face when its axial distance to the end is within this fraction of the length (named default, reported in the refusal text). */
 const END_FRACTION = 1e-3;
-/** A point is inside the section reach when its lateral distance is within this factor of it. */
+/** A point is inside the section reach when its lateral distance is within this factor of it (named default). */
 const REACH_FACTOR = 1.001;
+/** A point is on a long edge (section corner) when it is within this fraction of the smaller half side of both sides (named default). */
+const EDGE_FRACTION = 1e-3;
 
 /** Rounding noise of a rotated axis (below 1e-12 of the length) written as an exact 0. */
 const snap = (value: number, length: number): number => (Math.abs(value) < 1e-12 * length ? 0 : value);
@@ -29,6 +31,11 @@ interface BeamLine {
   readonly entityId: string;
   readonly start: Vec3;
   readonly axis: Vec3;
+  /** Section local 1-axis and 2-axis (axis x 1-axis), unit. */
+  readonly u: Vec3;
+  readonly v: Vec3;
+  /** Half sides of a rectangular section (analysis units), null for a round one (no long edges). */
+  readonly half: readonly [number, number] | null;
   /** Analysis units. */
   readonly length: number;
   readonly reach: number;
@@ -44,40 +51,48 @@ export function isBeamCase(doc: CadDocument, analysisId: string): boolean {
 
 interface Hit {
   readonly line: BeamLine;
-  readonly index: number;
+  /** Station indices of the nodes the point selects (one node, or every node for a point on a long edge). */
+  readonly indices: readonly number[];
   readonly distance: number;
 }
 
-/** Axial and lateral coordinates of `point` on `line`, analysis units. */
-function coordinatesOn(line: BeamLine, point: Vec3): { readonly s: number; readonly lateral: number } {
+type PointKind = 'face' | 'edge' | 'point';
+
+/** The nodes of `line` one point of a target selects (faces: an end node only; edges: a long edge of a rectangular section selects the whole line); null when none. */
+function hitOf(line: BeamLine, point: Vec3, kind: PointKind): Hit | null {
   const offset = sub3(point, line.start);
   const s = dot3(offset, line.axis);
-  return { s, lateral: len3(sub3(offset, scale3(line.axis, s))) };
-}
-
-/** The node of `line` for one point of a target kind (faces: an end node only), or null when the point is not on the beam. */
-function hitOf(line: BeamLine, point: Vec3, kind: 'face' | 'any'): Hit | null {
-  const { s, lateral } = coordinatesOn(line, point);
-  if (lateral > line.reach * REACH_FACTOR + END_FRACTION * line.length) return null;
+  const lateralVector = sub3(offset, scale3(line.axis, s));
+  if (len3(lateralVector) > line.reach * REACH_FACTOR + END_FRACTION * line.length) return null;
   const last = line.nodes.length - 1;
   const step = line.length / last;
   const end = END_FRACTION * line.length;
-  if (kind === 'face') {
-    if (Math.abs(s) <= end) return { line, index: 0, distance: Math.abs(s) };
-    return Math.abs(s - line.length) <= end ? { line, index: last, distance: Math.abs(s - line.length) } : null;
+  const atStart = Math.abs(s) <= end;
+  const atEnd = Math.abs(s - line.length) <= end;
+  const stationPoint = (index: number): Vec3 => add3(line.start, scale3(line.axis, index * step));
+  if (atStart || atEnd) {
+    const index = atStart ? 0 : last;
+    return { line, indices: [index], distance: len3(sub3(point, stationPoint(index))) };
   }
-  if (s < -end || s > line.length + end) return null;
+  if (kind === 'face' || s < 0 || s > line.length) return null;
+  if (kind === 'edge' && line.half !== null) {
+    const [halfU, halfV] = line.half;
+    const tolerance = EDGE_FRACTION * Math.min(halfU, halfV);
+    const du = Math.abs(Math.abs(dot3(lateralVector, line.u)) - halfU);
+    const dv = Math.abs(Math.abs(dot3(lateralVector, line.v)) - halfV);
+    if (du <= tolerance && dv <= tolerance) return { line, indices: line.nodes.map((_, index) => index), distance: Math.hypot(du, dv) };
+  }
   const index = Math.min(last, Math.max(0, Math.round(s / step)));
-  return { line, index, distance: Math.abs(s - index * step) };
+  return { line, indices: [index], distance: len3(sub3(point, stationPoint(index))) };
 }
 
-const KIND_OF: readonly ['facesNear' | 'edgesNear' | 'pointsNear', 'face' | 'any'][] = [
+const KIND_OF: readonly ['facesNear' | 'edgesNear' | 'pointsNear', PointKind][] = [
   ['facesNear', 'face'],
-  ['edgesNear', 'any'],
-  ['pointsNear', 'any'],
+  ['edgesNear', 'edge'],
+  ['pointsNear', 'point'],
 ];
 
-/** Nodes of `target`: the beam node of each of its points; null with a reason when one point finds none. */
+/** Nodes of `target`: the beam nodes of each of its points; a reason when one point finds none. */
 function resolveTarget(
   lines: readonly BeamLine[],
   target: KeyedTarget,
@@ -96,10 +111,9 @@ function resolveTarget(
       const best = hits[0];
       if (best === undefined)
         return kind === 'face'
-          ? `the facesNear point (${given.join(', ')}) is not on an end face of the beam: loads and supports of a beam sit on its end faces, edges or points`
+          ? `the facesNear point (${given.join(', ')}) is not on an end face of the beam (within ${END_FRACTION} of its length of an end): loads and supports of a beam sit on its end faces, edges or points`
           : `the ${field} point (${given.join(', ')}) is not on the beam`;
-      const node = best.line.nodes[best.index] ?? 0;
-      nodes.add(node);
+      for (const index of best.indices) nodes.add(best.line.nodes[index] as number);
       residual = Math.max(residual, best.distance);
     }
   }
@@ -110,7 +124,7 @@ function resolveTarget(
  * Beam mesh of every part of the case (all parts are beams, see `isBeamCase`): element size from `controls.globalSize` (ceil(length / size) elements, at
  * least 1), order 1 -> B31, order 2 -> B32 (circular and pipe sections are always B32). Targets: `C_`, `L_`, `P_`, `N_`, `S_` keys resolve to the nearest beam nodes; refinements (`R_`) are ignored and said so.
  * @invariant deterministic; node and element ids run from 1 over the parts in analysis order; no face sets
- * @failure a part that is no longer a prism along its stored axis -> FEA_BEAM_AXIS_INVALID / FEA_BEAM_NOT_PRISM; more than 5000 elements in a part ->
+ * @failure more than one beam part -> FEA_BEAM_MULTIPLE_UNSUPPORTED; a part that no longer fits its stored axis / 1-axis -> FEA_BEAM_AXIS_INVALID / FEA_BEAM_ORIENTATION_INVALID / FEA_BEAM_NOT_PRISM; more than 5000 elements in a part ->
  *   FEA_MESH_TOO_LARGE; a target that finds no beam node -> FEA_TARGET_UNRESOLVED
  */
 export function buildBeamMesh(
@@ -124,14 +138,18 @@ export function buildBeamMesh(
   const blocks: FeMeshArtifact['blocks'][number][] = [];
   const lines: BeamLine[] = [];
   let elementId = 0;
+  if (request.entityIds.length > 1)
+    return {
+      code: 'FEA_BEAM_MULTIPLE_UNSUPPORTED',
+      message: `analysis '${request.analysisId}' has ${request.entityIds.length} beam parts (${request.entityIds.join(', ')}): beam parts are not connected (no shared nodes, no joints), so one beam part per analysis`,
+    };
   for (const entityId of request.entityIds) {
     const part = doc.analysis?.cases[request.analysisId]?.parts[entityId];
     const entity = Object.hasOwn(doc.entities, entityId) ? doc.entities[entityId] : undefined;
     if (part?.kind !== 'beam' || entity === undefined)
       return { code: 'FEA_PART_INVALID', message: `'${entityId}' is not a beam part of '${request.analysisId}'` };
-    const prism = beamPrismOf(entity, part.axis);
-    if (isBeamRefusal(prism))
-      return { code: prism.code, message: `${prism.message} (the part changed since set_part_idealization: set it again)` };
+    const prism = beamFrameOf(entity, part);
+    if (isBeamRefusal(prism)) return prism;
     const count = Math.max(1, Math.ceil(prism.length / request.controls.globalSize - 1e-9));
     if (count > MAX_ELEMENTS_PER_PART)
       return {
@@ -139,10 +157,10 @@ export function buildBeamMesh(
         message: `beam '${entityId}' would get ${count} elements at globalSize ${request.controls.globalSize} (cap ${MAX_ELEMENTS_PER_PART}): raise globalSize`,
       };
     // CalculiX 2.21 expands a circular / pipe section from quadratic elements only (B31 is refused for CIRC and PIPE).
-    const quadratic = order === 2 || part.section.kind !== 'rect';
-    if (order === 1 && part.section.kind !== 'rect')
+    const quadratic = order === 2 || prism.section.kind !== 'rect';
+    if (order === 1 && prism.section.kind !== 'rect')
       warnings.push(
-        `beam '${entityId}': ${part.section.kind} sections need quadratic elements in CalculiX, mesh order 1 is written as B32`,
+        `beam '${entityId}': ${prism.section.kind} sections need quadratic elements in CalculiX, mesh order 1 is written as B32`,
       );
     const perElement = quadratic ? 2 : 1;
     const total = count * perElement + 1;
@@ -164,7 +182,10 @@ export function buildBeamMesh(
       start,
       axis: prism.axis,
       length,
-      reach: sectionReach(part.section) * scale,
+      u: prism.orientation,
+      v: cross3(prism.axis, prism.orientation),
+      half: prism.section.kind === 'rect' ? [(prism.section.width / 2) * scale, (prism.section.height / 2) * scale] : null,
+      reach: sectionReach(prism.section) * scale,
       nodes: Array.from({ length: total }, (_, k) => first + k),
     });
   }

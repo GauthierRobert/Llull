@@ -38,8 +38,8 @@ export const setPartIdealization = defineCommand({
     'a composite shell section). "plane_stress": 2D elements on the face near sourceFacesNear, which must lie in z = 0, with thickness. "plane_strain": the same face in z = 0 meshed with CPE elements (plane strain: eps_zz = 0, sigma_zz = nu (sigma_xx + sigma_yy); thickness only sets the slab the solver extrudes, forces are totals over it); the K of a through crack in a thick plate is a plane-strain K (compute_k_from_fe reads the CPE blocks as plane strain). Shell ' +
     'plane_stress and plane_strain are for static, modal and buckling cases. "beam": a straight prism (a box along its longest side or beamAxis, or a cylinder) meshed as a line of B32 (mesh order 2) / B31 (order 1) elements, ' +
     'element size = globalSize; axis, length and section come from the geometry (box: rectangular, cylinder: circular) unless beamSection is given (rect | circ | pipe); ' +
-    'beamOrientation = the direction of the section local 1-axis (the rectangle width). Beams are for static and modal cases, all parts of the analysis must be beams (not mixed with solids or shells); ' +
-    'constraints and loads sit on the beam END faces (facesNear), edges or points and map to the nearest beam nodes (fixed = 3 translations + 3 rotations); pressure is not built. ' +
+    'beamOrientation = the direction of the section local 1-axis (the rectangle width). Beams are for static, modal and buckling cases (not nonlinear), ONE beam part per analysis (parts are not connected) and no solid or shell parts next to it; ' +
+    'constraints and loads sit on the beam END faces (facesNear), edges or points and map to the nearest beam nodes (fixed = 3 translations + 3 rotations; an edgesNear point on a long edge of a rectangular section selects the whole line); pressure and remote forces are not built. ' +
     'Results are displacements of the axis (peak section stress in STRESS). Constraints and loads still name points on the SOLID: a point on a side face ' +
     'of a plate targets the shell edge there. Preview the midsurface with extract_midsurface. Lengths in document units. The part needs a ' +
     'material (assign_material) before solving, except a composite shell.',
@@ -139,6 +139,16 @@ export const setPartIdealization = defineCommand({
         ['idealization'],
       );
     const others = Object.entries(analysisCase.parts).filter(([id]) => id !== entityId);
+    if (kind === 'beam' && others.some(([, other]) => other.kind === 'beam'))
+      return fail(
+        'FEA_BEAM_MULTIPLE_UNSUPPORTED',
+        `'${analysisId}' already has the beam part ${others
+          .filter(([, other]) => other.kind === 'beam')
+          .map(([id]) => id)
+          .join(', ')}: beam parts are not connected (no shared nodes, no joints), so one beam part per analysis`,
+        [entityId],
+        ['entityId'],
+      );
     if (others.some(([, other]) => (other.kind === 'beam') !== (kind === 'beam')))
       return fail(
         'FEA_BEAM_MIXED_UNSUPPORTED',

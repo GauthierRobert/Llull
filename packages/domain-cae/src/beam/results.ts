@@ -1,38 +1,48 @@
 /**
  * Beam results (05 §13.x). CalculiX expands every B31 / B32 beam into 3D volume elements (C3D8I / C3D20) and writes the .frd on the EXPANDED nodes only
  * (new node numbers; the beam nodes themselves are not in it). The expanded nodes of one beam node are found geometrically: the .frd nodes whose
- * undeformed position is in the section plane of the beam node (axial offset ~ 0) and within the section's reach of the axis. The mesh node then
+ * undeformed position is in the section plane of the beam node and inside the real section outline (in the section 1 / 2 axes), nearest beam node over all parts. The mesh node then
  * carries the mean over them for every field (for displacements: the axis translation; the section rotation averages out) and, for STRESS, the
  * stress tensor of the expanded node with the largest von Mises (the peak section stress). Rotations and section forces are not read back.
  */
 
-import type { FeMeshArtifact, FeResultsArtifact } from '@core/model/analysis';
+import type { BeamSection, FeMeshArtifact, FeResultsArtifact } from '@core/model/analysis';
 import type { CadDocument } from '@core/model/types';
 import type { Vec3 } from '@core/model/vectors';
-import { dot3, len3, normalize3, scale3, sub3 } from '@lib/vec3';
+import { cross3, dot3, len3, normalize3, sub3 } from '@lib/vec3';
 import { buildDeckContext } from '../decks/context';
 import { vonMises } from '../results/fields';
 import { parseFrdNodes } from '../shell/shellResults';
-import { sectionReach } from './section';
+import { beamFrameOf } from './geometry';
 
 type Steps = FeResultsArtifact['steps'];
 
-/** Lateral reach factor and axial tolerances (see below): the .frd writes 6 significant digits. */
-const REACH_FACTOR = 1.001;
-const AXIAL_REL = 1e-3;
 /** Element types of beam blocks. */
 const BEAM_TYPES: ReadonlySet<string> = new Set(['B31', 'B32']);
+/** The .frd writes coordinates with 6 significant digits: a printed value is within this relative error of the true one (with margin). */
+const FRD_RELATIVE_ERROR = 1e-5;
+/** An expanded node lies on a beam node's section plane within this fraction of the station spacing (plus the print error). */
+const STATION_FRACTION = 1e-3;
+/** An expanded node lies in the section within this fraction of the section size outside its outline (plus the print error). */
+const SECTION_FRACTION = 1e-3;
 
 interface BeamNodes {
   readonly ids: readonly number[];
   readonly start: Vec3;
   readonly axis: Vec3;
-  readonly length: number;
-  readonly reach: number;
+  readonly u: Vec3;
+  readonly v: Vec3;
+  readonly section: BeamSection;
   readonly step: number;
+  /** Positions of `ids` (analysis units). */
+  readonly at: ReadonlyMap<number, Vec3>;
 }
 
-function beamNodesOf(doc: CadDocument, analysisId: string, mesh: FeMeshArtifact): BeamNodes[] {
+function beamNodesOf(
+  doc: CadDocument,
+  analysisId: string,
+  mesh: FeMeshArtifact,
+): BeamNodes[] | { readonly code: string; readonly message: string } {
   if (!mesh.blocks.some((block) => BEAM_TYPES.has(block.type))) return [];
   const ctx = buildDeckContext(doc, analysisId, mesh);
   if (ctx === null) return [];
@@ -40,46 +50,70 @@ function beamNodesOf(doc: CadDocument, analysisId: string, mesh: FeMeshArtifact)
   const parts: BeamNodes[] = [];
   for (const block of mesh.blocks) {
     const idealization = ctx.analysis.parts[block.entityId];
-    if (!BEAM_TYPES.has(block.type) || idealization?.kind !== 'beam') continue;
+    const entity = Object.hasOwn(doc.entities, block.entityId) ? doc.entities[block.entityId] : undefined;
+    if (!BEAM_TYPES.has(block.type) || idealization?.kind !== 'beam' || entity === undefined) continue;
+    const frame = beamFrameOf(entity, idealization);
+    if ('code' in frame) return { code: 'FEA_BEAM_RESULTS_UNMAPPED', message: frame.message };
     const ids = [...new Set(block.elements.flatMap((element) => element.slice(1)))].sort((a, b) => a - b);
     const first = at.get(ids.at(0) as number);
     const last = at.get(ids.at(-1) as number);
     if (first === undefined || last === undefined || ids.length < 2) continue;
-    const length = len3(sub3(last, first));
+    const scale = ctx.lengthToAnalysis;
+    const section: BeamSection =
+      frame.section.kind === 'rect'
+        ? { kind: 'rect', width: frame.section.width * scale, height: frame.section.height * scale }
+        : frame.section.kind === 'circ'
+          ? { kind: 'circ', diameter: frame.section.diameter * scale }
+          : { kind: 'pipe', outerDiameter: frame.section.outerDiameter * scale, wallThickness: frame.section.wallThickness * scale };
     parts.push({
       ids,
       start: first,
       axis: normalize3(sub3(last, first)),
-      length,
-      reach: sectionReach(idealization.section) * ctx.lengthToAnalysis,
-      step: length / (ids.length - 1),
+      u: frame.orientation,
+      v: cross3(normalize3(sub3(last, first)), frame.orientation),
+      section,
+      step: len3(sub3(last, first)) / (ids.length - 1),
+      at: new Map(ids.map((id) => [id, at.get(id) ?? first])),
     });
   }
   return parts;
 }
 
-/** Expanded .frd node ids of every beam node: nodes in its section plane within the section reach, each used once. */
+/** Half sizes of the region CalculiX 2.21 expands a section to (a pipe: the square of its outer diameter, a circle: its radius on every side). */
+function halfSizes(section: BeamSection): readonly [number, number] {
+  if (section.kind === 'rect') return [section.width / 2, section.height / 2];
+  const radius = (section.kind === 'circ' ? section.diameter : section.outerDiameter) / 2;
+  return [radius, radius];
+}
+
+/**
+ * The expanded .frd node ids of every beam node: each .frd node that is not a mesh node goes to the beam node (of any part) it sits on, i.e. in the
+ * section plane of a station (axial offset within `STATION_FRACTION` of the spacing) and inside the real section outline in the 1 / 2 axes of that part
+ * (a pipe: its outer square); where two parts claim a node the nearer station wins. Tolerances add the .frd print error (6 digits, relative to the coordinate).
+ */
 function sectionNodes(parts: readonly BeamNodes[], mesh: FeMeshArtifact, frdNodes: ReadonlyMap<number, Vec3>): Map<number, number[]> {
   const meshIds = new Set(mesh.nodes.map(([id]) => id));
   const found = new Map<number, number[]>();
-  const taken = new Set<number>();
-  for (const part of parts) {
-    const stations = new Map<number, number[]>();
-    for (const [id, point] of frdNodes) {
-      if (meshIds.has(id) || taken.has(id)) continue;
+  for (const [id, point] of frdNodes) {
+    if (meshIds.has(id)) continue;
+    const printError = FRD_RELATIVE_ERROR * Math.max(Math.abs(point[0]), Math.abs(point[1]), Math.abs(point[2]));
+    let best: { readonly node: number; readonly distance: number } | null = null;
+    for (const part of parts) {
       const offset = sub3(point, part.start);
       const s = dot3(offset, part.axis);
-      if (len3(sub3(offset, scale3(part.axis, s))) > part.reach * REACH_FACTOR) continue;
       const station = Math.round(s / part.step);
-      if (Math.abs(s - station * part.step) > AXIAL_REL * part.step) continue;
-      stations.set(station, [...(stations.get(station) ?? []), id]);
+      const node = part.ids[station];
+      const at = node === undefined ? undefined : part.at.get(node);
+      if (node === undefined || at === undefined || Math.abs(s - station * part.step) > STATION_FRACTION * part.step + printError) continue;
+      const [halfU, halfV] = halfSizes(part.section);
+      const slack = SECTION_FRACTION * Math.max(halfU, halfV) + printError;
+      const du = Math.abs(dot3(offset, part.u));
+      const dv = Math.abs(dot3(offset, part.v));
+      if (du > halfU + slack || dv > halfV + slack) continue;
+      const distance = len3(sub3(point, at));
+      if (best === null || distance < best.distance) best = { node, distance };
     }
-    part.ids.forEach((node, station) => {
-      const section = stations.get(station);
-      if (section === undefined) return;
-      for (const id of section) taken.add(id);
-      found.set(node, section);
-    });
+    if (best !== null) found.set(best.node, [...(found.get(best.node) ?? []), id]);
   }
   return found;
 }
@@ -97,6 +131,7 @@ export function mapBeamResults(
   frdText: string,
 ): { readonly steps: Steps } | { readonly code: string; readonly message: string } {
   const parts = beamNodesOf(doc, analysisId, mesh);
+  if ('code' in parts) return parts;
   if (parts.length === 0) return { steps };
   const sections = sectionNodes(parts, mesh, parseFrdNodes(frdText));
   const ownDisplacement = steps[0]?.fields['DISP']?.values ?? {};

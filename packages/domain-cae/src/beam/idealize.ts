@@ -4,8 +4,8 @@ import type { BeamSection, Idealization } from '@core/model/analysis';
 import type { Entity } from '@core/model/types';
 import type { Vec3 } from '@core/model/vectors';
 import { significantNumber } from '@lib/compactNumber';
-import { beamPrismOf, isBeamRefusal, normalToAxis, type BeamRefusal } from './geometry';
-import { sectionDepth, sectionOfRequest, sectionText, type BeamSectionRequest } from './section';
+import { beamPrismOf, isBeamRefusal, normalToAxis } from './geometry';
+import { MIN_SLENDERNESS, sectionDepth, sectionOfRequest, sectionText, type BeamRefusal, type BeamSectionRequest } from './section';
 
 export interface BeamRequest {
   readonly section?: BeamSectionRequest | undefined;
@@ -13,9 +13,10 @@ export interface BeamRequest {
   readonly orientation?: Vec3 | undefined;
 }
 
-/** A beam shorter than this many section depths is a block, not a beam: refused. */
-const MIN_SLENDERNESS = 2;
-/** Below this length / depth the shear deformation of the section is no longer small (a warning). */
+/**
+ * Named default (reported in the warning and §13.x): below this length / depth the shear deformation is no longer small. The shear share of a rectangular
+ * cantilever tip deflection is delta_s / delta_b = E h^2 / (4 k G L^2) (Timoshenko), 0.78 (h / L)^2 for nu 0.3 and k = 5 / 6: under 1 % from L / h = 10, 20 % at 2.
+ */
 const SLENDER_WARNING = 10;
 /** An explicit section differing from the geometry-derived one by more than this (relative, any dimension) is reported. */
 const SECTION_OVERRIDE_REL = 0.01;
@@ -52,13 +53,19 @@ export function resolveBeam(
   if (!(prism.length >= MIN_SLENDERNESS * depth))
     return {
       code: 'FEA_BEAM_NOT_SLENDER',
-      message: `'${entity.id}': length ${text(prism.length)} is under ${MIN_SLENDERNESS} section depths (${text(depth)}): not a beam, keep it solid`,
+      message: `'${entity.id}': length ${text(prism.length)} is under ${MIN_SLENDERNESS} section depths (${text(depth)}): not a beam, keep it solid (named default: below ${MIN_SLENDERNESS} depths the end regions cover the part)`,
     };
-  const idealization: Idealization = { kind: 'beam', section, axis: prism.axis, orientation };
+  const idealization: Idealization = {
+    kind: 'beam',
+    section,
+    sectionFrom: explicit === null ? 'geometry' : 'given',
+    axis: prism.axis,
+    orientation,
+  };
   const notes: string[] = [];
   if (prism.length < SLENDER_WARNING * depth)
     notes.push(
-      `WARNING length / depth = ${text(prism.length / depth)} < ${SLENDER_WARNING}: beam theory is questionable (shear deformation is not small)`,
+      `WARNING length / depth = ${text(prism.length / depth)} < ${SLENDER_WARNING} (named default): shear deformation is over about 1 % of the deflection for a rectangle (E h^2 / (4 k G L^2)), beam theory is questionable`,
     );
   if (explicit !== null && explicit.kind === prism.section.kind) {
     const geometry = dimensions(prism.section);

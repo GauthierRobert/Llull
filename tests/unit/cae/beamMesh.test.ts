@@ -10,7 +10,7 @@ import { writeInp } from '@cae/decks/inpWriter';
 import { meshRequest, type MeshRequest } from '@cae/hash/meshRequest';
 import { meshSummary } from '@cae/results/summary';
 import { writeVtu } from '@cae/results/vtuWriter';
-import { barDocument, beamMeshOf, must, supportsAndLoad, type Bar } from './beamFixtures';
+import { barDocument, beamMeshOf, frdNodes, must, supportsAndLoad, type Bar } from './beamFixtures';
 
 const ready = (beam: Record<string, unknown> | null = {}, geometry: 'box' | 'cylinder' = 'box', analysisType = 'static'): Bar => {
   const bar = barDocument(beam, analysisType, geometry);
@@ -210,6 +210,16 @@ describe('beam deck', () => {
       target: { entityId: barId, facesNear: [[100, 5, 10]] },
     });
     expect(solve(pressure)).toContain('FEA_LOAD_INVALID: pressure');
+    const remote = must(doc, 'add_fea_load', {
+      analysisId,
+      name: 'remote',
+      kind: 'force',
+      vector: [0, 1, 0],
+      referencePoint: [100, 5, 40],
+      target: { entityId: barId, facesNear: [[100, 5, 10]] },
+    });
+    expect(solve(remote)).toContain('FEA_LOAD_INVALID: force');
+    expect(solve(remote)).toContain('remote force (referencePoint) is not built for beam parts');
     const symmetry = must(doc, 'add_fea_constraint', {
       analysisId,
       name: 'sym',
@@ -261,19 +271,40 @@ function supportsAndLoadCylinder(bar: Bar): Bar {
   return { ...bar, doc: must(doc, 'set_mesh_controls', { analysisId: bar.analysisId, globalSize: 50, order: 2 }) };
 }
 
-/** `.frd` node block text of `nodes` (id, x, y, z) in CalculiX's fixed columns. */
-function frdNodes(nodes: readonly (readonly [number, number, number, number])[]): string {
-  const cell = (value: number): string =>
-    (value < 0 ? '-' : ' ') +
-    Math.abs(value)
-      .toExponential(5)
-      .replace(/e([+-])(\d+)/, (_m, sign: string, digits: string) => `E${sign}${digits.padStart(2, '0')}`);
-  return [
-    `    2C${' '.repeat(25)}${nodes.length}                                     1`,
-    ...nodes.map(([id, x, y, z]) => ` -1${String(id).padStart(10)}${cell(x)}${cell(y)}${cell(z)}`),
-    ' -3',
-  ].join('\n');
-}
+describe('beam line load', () => {
+  it('spreads an edge force with the consistent shape-function shares of the line (B32 1/6, 4/6, 1/6; B31 1/2, 1/2)', () => {
+    const { doc, analysisId, barId } = ready();
+    const edge = must(doc, 'add_fea_load', {
+      analysisId,
+      name: 'edge',
+      kind: 'force',
+      vector: [0, 0, 6],
+      target: { entityId: barId, edgesNear: [[40, 10, 20]] },
+    });
+    const { mesh } = beamMeshOf(edge, analysisId);
+    const written = writeInp(edge, analysisId, mesh);
+    const text = 'text' in written ? written.text : written.message;
+    expect(text).toContain('1, 3, 0.25\n2, 3, 1\n3, 3, 0.5\n');
+    const linear = must(edge, 'set_mesh_controls', { analysisId, order: 1 });
+    const linearWritten = writeInp(linear, analysisId, beamMeshOf(linear, analysisId).mesh);
+    expect('text' in linearWritten ? linearWritten.text : '').toContain('1, 3, 0.75\n2, 3, 1.5\n');
+    const partial = must(doc, 'add_fea_load', {
+      analysisId,
+      name: 'partial',
+      kind: 'force',
+      vector: [0, 0, 8],
+      target: {
+        entityId: barId,
+        pointsNear: [
+          [0, 5, 10],
+          [100, 5, 10],
+        ],
+      },
+    });
+    const split = writeInp(partial, analysisId, beamMeshOf(partial, analysisId).mesh);
+    expect('text' in split ? split.text : '').toContain('1, 3, 4\n');
+  });
+});
 
 describe('beam results', () => {
   it('maps the expanded section nodes back to the beam nodes: mean displacement, peak von Mises stress', () => {

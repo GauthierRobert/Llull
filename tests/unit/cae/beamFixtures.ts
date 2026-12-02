@@ -76,3 +76,17 @@ export function beamMeshOf(doc: CadDocument, analysisId: string): { mesh: FeMesh
   if ('code' in built) throw new Error(`${built.code}: ${built.message}`);
   return built;
 }
+
+/** `.frd` node block text of `nodes` (id, x, y, z) in CalculiX's fixed columns. */
+export function frdNodes(nodes: readonly (readonly [number, number, number, number])[]): string {
+  const cell = (value: number): string =>
+    (value < 0 ? '-' : ' ') +
+    Math.abs(value)
+      .toExponential(5)
+      .replace(/e([+-])(\d+)/, (_m, sign: string, digits: string) => `E${sign}${digits.padStart(2, '0')}`);
+  return [
+    `    2C${' '.repeat(25)}${nodes.length}                                     1`,
+    ...nodes.map(([id, x, y, z]) => ` -1${String(id).padStart(10)}${cell(x)}${cell(y)}${cell(z)}`),
+    ' -3',
+  ].join('\n');
+}

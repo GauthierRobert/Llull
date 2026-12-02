@@ -10,6 +10,7 @@ import { fromKelvin, kelvinOf } from '../thermomech/units';
 import { caseTemperatureRange } from '../thermal/material';
 import { appendAll } from '@lib/appendAll';
 import { commentText, linesText, num, row, textLines } from './format';
+import { beamLineWeights } from '../beam/lineLoad';
 import { consistentWeights, momentForces, remoteForceForces } from './loadDistribution';
 import { targetKind } from '../shell/shellDeck';
 import { inertialContribution, inertialDloadLines, type InertialTerms } from './inertialBodyForce';
@@ -236,8 +237,14 @@ function addForce(ctx: DeckContext, acc: LoadAccumulator, id: string, load: FeaL
   const key = `L_${id}`;
   const nodes = nodesOfSet(ctx, key);
   if (nodes.length === 0) return refusal('FEA_TARGET_UNRESOLVED', `force '${id}' (${load.name}) has no nodes in the mesh`, [id]);
+  if (load.referencePoint !== undefined && targetKind(ctx, load.target?.entityId) === 'beam')
+    return refusal(
+      'FEA_LOAD_INVALID',
+      `force '${id}' (${load.name}): a remote force (referencePoint) is not built for beam parts: move the force to the end node`,
+      [id],
+    );
   if (load.referencePoint !== undefined) return addRemoteForce(ctx, acc, { id, load, nodes, vector, point: load.referencePoint }, factor);
-  const weights = load.distribution === 'per_node' ? null : consistentWeights(ctx, key);
+  const weights = load.distribution === 'per_node' ? null : (consistentWeights(ctx, key) ?? beamLineWeights(ctx.mesh, nodes));
   const shares: [number, number][] =
     weights !== null
       ? [...weights]

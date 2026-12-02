@@ -26,7 +26,15 @@ const ELEMENTS = 16;
 
 type Step = Record<string, unknown>;
 
-function plan(name: string, geometry: Step, entity: Step, analysis: Record<string, unknown>, order: 1 | 2, extra: Step[]): Step[] {
+function plan(
+  name: string,
+  geometry: Step,
+  entity: Step,
+  analysis: Record<string, unknown>,
+  order: 1 | 2,
+  extra: Step[],
+  length = LENGTH,
+): Step[] {
   return [
     { command: 'set_units', params: { units: 'mm' } },
     geometry,
@@ -46,7 +54,7 @@ function plan(name: string, geometry: Step, entity: Step, analysis: Record<strin
     { command: 'create_analysis', params: { name, ...analysis }, as: 'an' },
     { command: 'set_part_idealization', params: { analysisId: '$an', entityId: '$bar', idealization: 'beam', ...entity } },
     ...extra,
-    { command: 'set_mesh_controls', params: { analysisId: '$an', globalSize: LENGTH / ELEMENTS, order } },
+    { command: 'set_mesh_controls', params: { analysisId: '$an', globalSize: length / ELEMENTS, order } },
   ];
 }
 
@@ -246,4 +254,144 @@ describe.skipIf(READY)('beam parts solved by CalculiX', () => {
     const hollow = (Math.PI * (outer ** 4 - (outer - 2 * wall) ** 4)) / 64;
     expect(note('pipe', await tipValue(pipe.session, pipe.analysisId), exact(hollow))).toBeLessThan(0.03);
   }, 240_000);
+
+  it('a beam 20 m from the origin maps its results (the .frd keeps 6 significant digits), within 2 % of hand_check cantilever', async () => {
+    const offset = 20000;
+    const farBox: Step = {
+      command: 'add_box',
+      params: { size: [LENGTH, NARROW, WIDE], position: [offset, 0, 0], anchor: 'min' },
+      as: 'bar',
+    };
+    const tip = [offset + LENGTH, NARROW / 2, WIDE / 2];
+    const { session, analysisId } = await run(
+      'far',
+      plan('far', farBox, {}, { analysisType: 'static' }, 2, [
+        clamp([offset, NARROW / 2, WIDE / 2]),
+        {
+          command: 'add_fea_load',
+          params: { analysisId: '$an', name: 'tip', kind: 'force', vector: [0, -1000, 0], target: { entityId: '$bar', facesNear: [tip] } },
+        },
+        probeAt('u_y', tip),
+      ]),
+    );
+    const value = await tipValue(session, analysisId);
+    const check = await handCheck(
+      session,
+      'cantilever',
+      { P_N: 1000, L_mm: LENGTH, E_MPa: E, b_mm: WIDE, h_mm: NARROW, nu: NU },
+      { quantity: 'tip_deflection_timoshenko_mm', value },
+      0.02,
+    );
+    expect(check.within, `${value} mm, ${(check.difference * 100).toFixed(2)} % off`).toBe(true);
+  }, 120_000);
+
+  it('turning the part about its axis after idealizing re-reads the section: 4 times stiffer in y, within 2 % of hand_check', async () => {
+    const centred: Step = {
+      command: 'add_box',
+      params: { size: [LENGTH, NARROW, WIDE], position: [LENGTH / 2, NARROW / 2, WIDE / 2] },
+      as: 'bar',
+    };
+    const tip = [LENGTH, NARROW / 2, WIDE / 2];
+    const { session, analysisId } = await run(
+      'turned',
+      plan('turned', centred, {}, { analysisType: 'static' }, 2, [
+        { command: 'rotate_entity', params: { id: '$bar', delta: [Math.PI / 2, 0, 0] } },
+        clamp([0, NARROW / 2, WIDE / 2]),
+        {
+          command: 'add_fea_load',
+          params: { analysisId: '$an', name: 'tip', kind: 'force', vector: [0, -1000, 0], target: { entityId: '$bar', facesNear: [tip] } },
+        },
+        probeAt('u_y', tip),
+      ]),
+    );
+    const value = await tipValue(session, analysisId);
+    const check = await handCheck(
+      session,
+      'cantilever',
+      { P_N: 1000, L_mm: LENGTH, E_MPa: E, b_mm: NARROW, h_mm: WIDE, nu: NU },
+      { quantity: 'tip_deflection_timoshenko_mm', value },
+      0.02,
+    );
+    expect(check.within, `${value} mm, ${(check.difference * 100).toFixed(2)} % off`).toBe(true);
+  }, 120_000);
+
+  it('a force on a long edge is a line load: tip deflection P L^3 / (8 E I) + shear, within 2 %', async () => {
+    const { session, analysisId } = await run(
+      'edge',
+      plan('edge', box(), {}, { analysisType: 'static' }, 2, [
+        rootClamp(),
+        {
+          command: 'add_fea_load',
+          params: {
+            analysisId: '$an',
+            name: 'line',
+            kind: 'force',
+            vector: [0, -1000, 0],
+            target: { entityId: '$bar', edgesNear: [[LENGTH / 2, NARROW, WIDE]] },
+          },
+        },
+        probeAt('u_y'),
+      ]),
+    );
+    const inertia = (WIDE * NARROW ** 3) / 12;
+    const area = WIDE * NARROW;
+    const exact = (1000 * LENGTH ** 3) / (8 * E * inertia) + (1000 * LENGTH) / (2 * (5 / 6) * (E / (2 * (1 + NU))) * area);
+    expect(note('edge line load', await tipValue(session, analysisId), exact)).toBeLessThan(0.02);
+  }, 120_000);
+
+  it('self weight (gravity on beam elements): tip deflection w L^4 / (8 E I) within 3 %', async () => {
+    const { session, analysisId } = await run(
+      'gravity',
+      plan('gravity', box(), {}, { analysisType: 'static' }, 2, [
+        rootClamp(),
+        { command: 'add_fea_load', params: { analysisId: '$an', name: 'g', kind: 'gravity', vector: [0, -9810, 0] } },
+        probeAt('u_y'),
+      ]),
+    );
+    const inertia = (WIDE * NARROW ** 3) / 12;
+    const weight = 7.8e-9 * WIDE * NARROW * 9810;
+    expect(note('self weight', await tipValue(session, analysisId), (weight * LENGTH ** 4) / (8 * E * inertia))).toBeLessThan(0.03);
+  }, 120_000);
+
+  for (const order of [2, 1] as const)
+    it(`B3${order} fixed-free column buckles at pi^2 E I / (4 L^2) within 2 % (hand_check euler_column)`, async () => {
+      const length = 300;
+      const side = 10;
+      const column: Step = { command: 'add_box', params: { size: [length, side, side], position: [0, 0, 0], anchor: 'min' }, as: 'bar' };
+      const { session, analysisId } = await run(
+        `buckling-${order}`,
+        plan(
+          'buckling',
+          column,
+          {},
+          { analysisType: 'buckling', modes: 1 },
+          order,
+          [
+            clamp([0, side / 2, side / 2]),
+            {
+              command: 'add_fea_load',
+              params: {
+                analysisId: '$an',
+                name: 'P',
+                kind: 'force',
+                vector: [-1000, 0, 0],
+                target: { entityId: '$bar', facesNear: [[length, side / 2, side / 2]] },
+              },
+            },
+          ],
+          length,
+        ),
+      );
+      const { json } = await session.cli('analysis_report', `analysisId=${analysisId}`);
+      const results = dataOf(json)['results'];
+      const factor = ((isRecord(results) ? results['bucklingFactors'] : []) as number[])[0] ?? Number.NaN;
+      const check = await handCheck(
+        session,
+        'euler_column',
+        { L_mm: length, E_MPa: E, b_mm: side, h_mm: side, K: 2 },
+        { quantity: 'critical_load_N', value: factor * 1000 },
+        0.02,
+      );
+      expect(check.within, `factor ${factor}, ${(check.difference * 100).toFixed(2)} % off`).toBe(true);
+    }, 120_000);
 });

@@ -3,7 +3,11 @@
 import type { BeamSection } from '@core/model/analysis';
 import { significantNumber } from '@lib/compactNumber';
 import { hypotOf } from '@lib/hypotOf';
-import type { BeamRefusal } from './geometry';
+
+export interface BeamRefusal {
+  readonly code: string;
+  readonly message: string;
+}
 
 /** The flat section parameters of `set_part_idealization` (each optional; which are needed depends on `kind`). */
 export interface BeamSectionRequest {
@@ -14,6 +18,9 @@ export interface BeamSectionRequest {
   readonly outerDiameter?: number | undefined;
   readonly wallThickness?: number | undefined;
 }
+
+/** Named default (AF-31, llull's choice, reported in the refusal and §13.x): a beam shorter than this many section depths is a block, not a beam: refused (the St Venant end regions, about one depth each, would cover it). */
+export const MIN_SLENDERNESS = 2;
 
 const text = (value: number): string => significantNumber(value, 6);
 

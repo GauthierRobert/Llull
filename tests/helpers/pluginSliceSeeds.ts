@@ -35,6 +35,7 @@ import { blocks, must, pairParams } from '../unit/cae/contact/support';
 import { creepCube, holdFrd, solveCube } from '../unit/cae/creep/support';
 import { amBar } from '../unit/cae/process/support';
 import { barModel } from '../unit/cae/explicit/support';
+import { barDocument, supportsAndLoad } from '../unit/cae/beamFixtures';
 import { dropVehicle, levelDrop } from '../unit/cae/explicit/dropCaseFixture';
 import { implicitAnalysis } from '../unit/cae/fieldMeshFixtures';
 import { BAR_PRINT, printedBar, recordCoupon } from '../unit/cae/printFixtures';
@@ -766,6 +767,29 @@ export const SLICE_SEEDS: Readonly<Record<string, PluginSliceSeed>> = {
   cae: {
     roots: ['analysis'],
     build: planOf(plans, 'fea_modal_cantilever'),
+    mutate: { name: 'create_analysis', params: constant({ name: 'fuzz analysis', analysisType: 'static' }) },
+  },
+  // FEA-BL: a beam part (section, axis, 1-axis); the targeted edit turns the 1-axis onto the axis, which a load must refuse
+  'cae#beam': {
+    roots: ['analysis'],
+    build: () => {
+      const bar = barDocument();
+      return supportsAndLoad(bar.doc, bar.analysisId, bar.barId);
+    },
+    extraMutations: [
+      {
+        kind: 'dangling-reference',
+        path: 'analysis.cases.*.parts.*.orientation',
+        label: 'targeted:beam orientation := axis @ analysis.cases.*.parts.*',
+        apply: (raw) => {
+          const copy = structuredClone(raw);
+          const cases = (copy['analysis'] as { cases: Record<string, { parts: Record<string, Record<string, unknown>> }> }).cases;
+          for (const analysisCase of Object.values(cases))
+            for (const part of Object.values(analysisCase.parts)) if (part['kind'] === 'beam') part['orientation'] = part['axis'];
+          return copy;
+        },
+      },
+    ],
     mutate: { name: 'create_analysis', params: constant({ name: 'fuzz analysis', analysisType: 'static' }) },
   },
   // PHY-18 PRB-b: an accepted reliability result with its study (methods, maxIterations, tolerance), seed and samples

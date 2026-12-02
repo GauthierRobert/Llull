@@ -4,16 +4,12 @@
  */
 
 import { entityLocalToWorld } from '@core/geometry/entityFrame';
-import type { BeamSection } from '@core/model/analysis';
+import type { BeamSection, Idealization } from '@core/model/analysis';
 import type { Entity } from '@core/model/types';
 import type { Vec3 } from '@core/model/vectors';
 import { applyEulerXYZ } from '@lib/eulerRotation';
+import { MIN_SLENDERNESS, sectionDepth, type BeamRefusal } from './section';
 import { add3, dot3, len3, normalize3, ORIGIN, scale3, sub3 } from '@lib/vec3';
-
-export interface BeamRefusal {
-  readonly code: string;
-  readonly message: string;
-}
 
 /** The geometry of a part as a beam: `end = start + length * axis`. Lengths in document units, world frame. */
 export interface BeamPrism {
@@ -35,8 +31,9 @@ const TIE_REL = 1e-9;
 
 const TINY = 1e-12;
 
-/** `-0` components written as 0 (stored and printed vectors stay free of negative zeros). */
-const clean = (vector: Vec3): Vec3 => [vector[0] === 0 ? 0 : vector[0], vector[1] === 0 ? 0 : vector[1], vector[2] === 0 ? 0 : vector[2]];
+/** Rounding noise (below 1e-12) and `-0` written as 0: stored and printed vectors stay free of both. */
+const clean = (vector: Vec3): Vec3 => [snapUnit(vector[0]), snapUnit(vector[1]), snapUnit(vector[2])];
+const snapUnit = (value: number): number => (Math.abs(value) < 1e-12 ? 0 : value);
 
 /** One side of a box: its local axis index, the world direction of that axis and its size. */
 interface Side {
@@ -152,4 +149,48 @@ export function beamPrismOf(entity: Entity, axisHint?: Vec3, orientationHint?: V
 export function normalToAxis(axis: Vec3, orientation: Vec3): Vec3 | null {
   const normal = sub3(orientation, scale3(axis, dot3(orientation, axis)));
   return len3(normal) < 1e-9 * Math.max(1, len3(orientation)) ? null : clean(normalize3(normal));
+}
+
+/** A beam part as `set_part_idealization` stored it. */
+type BeamPart = Extract<Idealization, { readonly kind: 'beam' }>;
+
+/** The stored axis may differ from the current one by at most this angle (cosine of 89 degrees: normal within 1 degree) for an explicit orientation. */
+const NORMAL_SIN = Math.sin((1 * Math.PI) / 180);
+
+/** Axis, start, length, section and 1-axis of a beam part as the part's entity is NOW (see `beamFrameOf`). */
+export interface BeamFrame {
+  readonly start: Vec3;
+  readonly axis: Vec3;
+  readonly length: number;
+  readonly section: BeamSection;
+  readonly orientation: Vec3;
+}
+
+/**
+ * The frame of `part` on `entity` as it is now. `sectionFrom: 'geometry'`: axis, length, section and 1-axis are re-read from the entity (the stored axis and
+ * 1-axis pick the side), so a resized or turned part follows; `'given'`: the stored section is kept and the stored 1-axis must still be normal to the axis.
+ * @failure the entity no longer fits the stored axis / orientation -> FEA_BEAM_AXIS_INVALID / FEA_BEAM_ORIENTATION_INVALID / FEA_BEAM_NOT_PRISM (named, "set it again")
+ */
+export function beamFrameOf(entity: Entity, part: BeamPart): BeamFrame | BeamRefusal {
+  const again = (refusal: BeamRefusal): BeamRefusal => ({
+    code: refusal.code,
+    message: `${refusal.message} (the part changed since set_part_idealization: set it again)`,
+  });
+  const fromGeometry = part.sectionFrom === 'geometry';
+  const prism = beamPrismOf(entity, part.axis, fromGeometry ? part.orientation : undefined);
+  if (isBeamRefusal(prism)) return again(prism);
+  const depth = sectionDepth(fromGeometry ? prism.section : part.section);
+  if (!(prism.length >= MIN_SLENDERNESS * depth))
+    return again({
+      code: 'FEA_BEAM_NOT_SLENDER',
+      message: `'${entity.id}': length ${prism.length} along the stored axis is under ${MIN_SLENDERNESS} section depths (${depth})`,
+    });
+  if (fromGeometry) return prism;
+  const orientation = Math.abs(dot3(prism.axis, part.orientation)) > NORMAL_SIN ? null : normalToAxis(prism.axis, part.orientation);
+  if (orientation === null)
+    return again({
+      code: 'FEA_BEAM_ORIENTATION_INVALID',
+      message: `the section 1-axis of '${entity.id}' is no longer normal to its beam axis`,
+    });
+  return { start: prism.start, axis: prism.axis, length: prism.length, section: part.section, orientation };
 }
