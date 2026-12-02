@@ -472,7 +472,7 @@
       "plan": "plans/sc-s3p-04-equipment-foundation.json",
       "errorCode": "EQF_MASS_RATIO",
       "test": "tests/unit/plant/equipment/foundation.test.ts",
-      "status": "unbuilt"
+      "status": "built"
     },
     {
       "id": "VC-S3P-16",
@@ -501,7 +501,7 @@
       "gating": true,
       "plan": "plans/sc-s3p-04-equipment-foundation.json",
       "test": "tests/unit/plant/equipment/templatesS3p.test.ts",
-      "status": "unbuilt"
+      "status": "built"
     },
     {
       "id": "VC-S3P-17",

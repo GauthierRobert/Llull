@@ -933,21 +933,28 @@
         "A-E7"
       ],
       "grade": "B",
-      "llull": "absent",
-      "evidence": {},
-      "gap": "only box / cylinder blocks for these types",
-      "priority": "SHOULD",
-      "closes": {
-        "fr": [
-          "FR-S3P-14"
-        ],
+      "llull": "full",
+      "evidence": {
         "commands": [
           "add_air_cooler",
           "add_fired_heater",
           "add_compressor",
           "add_filter_vessel",
           "add_skid"
+        ],
+        "tests": [
+          "tests/unit/plant/equipment/templatesS3p.test.ts",
+          "tests/unit/plant/equipment/reviewM8.test.ts",
+          "tests/unit/plant/parity/scS3p04Equipment.test.ts"
         ]
+      },
+      "gap": null,
+      "priority": "SHOULD",
+      "closes": {
+        "fr": [
+          "FR-S3P-14"
+        ],
+        "commands": []
       }
     },
     {
@@ -960,25 +967,29 @@
         "A-E3"
       ],
       "grade": "A",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
           "add_equipment",
-          "add_nozzle"
+          "add_nozzle",
+          "add_equipment_from_shape",
+          "add_designed_equipment",
+          "equipment_ports"
         ],
         "tests": [
-          "tests/unit/plant/equipment/nozzles.test.ts"
+          "tests/unit/plant/equipment/nozzles.test.ts",
+          "tests/unit/plant/equipment/templatesS3p.test.ts",
+          "tests/unit/plant/equipment/reviewM8.test.ts",
+          "tests/unit/plant/equipment/designedEquipment.test.ts"
         ]
       },
-      "gap": "a free equipment is one box / cylinder; no composed shapes and no imported vendor body",
+      "gap": null,
       "priority": "SHOULD",
       "closes": {
         "fr": [
           "FR-S3P-16"
         ],
-        "commands": [
-          "add_equipment_from_shape"
-        ]
+        "commands": []
       }
     },
     {
@@ -1016,17 +1027,22 @@
         "B-HV10"
       ],
       "grade": "A",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
           "add_equipment_port",
-          "route_duct"
+          "equipment_ports",
+          "route_duct",
+          "route_containment",
+          "add_equipment_foundation"
         ],
         "tests": [
-          "tests/unit/systems/hvac/commands.test.ts"
+          "tests/unit/systems/hvac/commands.test.ts",
+          "tests/unit/systems/electrical/containmentPorts.test.ts",
+          "tests/unit/plant/equipment/foundation.test.ts"
         ]
       },
-      "gap": "HVAC, cableway, conduit and foundation ports on equipment (follow the equipment); route_duct starts from HVAC ports, route_containment does not read cableway / conduit ports yet and no foundation uses its port (S3P-M8)",
+      "gap": null,
       "priority": "MUST",
       "closes": {
         "fr": [
@@ -1046,21 +1062,28 @@
         "B-ST15"
       ],
       "grade": "A",
-      "llull": "absent",
+      "llull": "full",
       "evidence": {
         "commands": [
-          "add_footing"
+          "add_footing",
+          "add_equipment_foundation",
+          "check_anchor_bolts",
+          "check_foundations"
+        ],
+        "tests": [
+          "tests/unit/plant/equipment/foundation.test.ts",
+          "tests/unit/plant/equipment/anchorBolts.test.ts",
+          "tests/unit/plant/equipment/foundationChecks.test.ts",
+          "tests/unit/plant/parity/scS3p04Equipment.test.ts"
         ]
       },
-      "gap": "add_footing places a pad under a point; nothing reads the equipment footprint, weight or bolt pattern",
+      "gap": null,
       "priority": "MUST",
       "closes": {
         "fr": [
           "FR-S3P-15"
         ],
-        "commands": [
-          "add_equipment_foundation"
-        ]
+        "commands": []
       }
     },
     {
@@ -1143,17 +1166,20 @@
         "A-E11"
       ],
       "grade": "B",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
           "add_equipment",
-          "move_building_element"
+          "move_building_element",
+          "place_equipment_relative",
+          "release_placement_constraint"
         ],
         "tests": [
-          "tests/unit/plant/equipment/reviseEquipment.test.ts"
+          "tests/unit/plant/equipment/reviseEquipment.test.ts",
+          "tests/unit/plant/equipment/placement.test.ts"
         ]
       },
-      "gap": "placement by coordinates only; no mate / offset constraint to grid, steel or another equipment",
+      "gap": null,
       "priority": "COULD",
       "closes": {
         "fr": [

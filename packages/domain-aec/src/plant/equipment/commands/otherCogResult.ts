@@ -6,7 +6,7 @@ import { STEEL_DENSITY_KG_PER_M3 } from '@aec/steel/profiles';
 import type { EquipmentElement } from '@aec/building/types';
 import { resolveExchanger } from '../geometry/exchangerFrame';
 import { exchangerWallOf, neckMassParts, tankWallOf } from '../geometry/nozzleMass';
-import { exchangerCog, pumpCog, tankCog } from '../geometry/otherCog';
+import { assemblyCog, exchangerCog, pumpCog, tankCog } from '../geometry/otherCog';
 import { nozzleLumpsOf, type CogPart, type VesselCog } from '../geometry/vesselCog';
 import type { NozzleRecord } from '../plantData';
 
@@ -52,6 +52,19 @@ export function otherEquipmentCog(
       warnings: [],
       notIncluded: ['rim angle, stiffeners, roof framing', 'appurtenances, insulation'],
     };
+  if (template.kind === 'assembly') {
+    if (template.weightKg === undefined)
+      return { missing: `${element.mark} has no weightKg: a ${template.type} has no generic weight (give the vendor weight)` };
+    return {
+      cog: assemblyCog(
+        template,
+        template.weightKg,
+        lumps(() => 0, STEEL_DENSITY_KG_PER_M3),
+      ),
+      warnings: [],
+      notIncluded: ['the given weight is one lump at the centre of the envelope', 'process fluid, oil, insulation'],
+    };
+  }
   if (template.kind === 'pump') {
     if (template.weightKg === undefined)
       return {

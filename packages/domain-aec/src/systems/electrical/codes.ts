@@ -10,6 +10,8 @@ const REMEDIATION: Readonly<Record<string, string>> = {
     'Add horizontalBendRadiusMm / verticalBendRadiusMm (or a conduit size bendRadiusMm) and the "bend" fitting to the spec (reducer, tee, cross likewise), or route without a turn. A run turns only inside itself: continue it with route_containment from { run, end, legs } so the spec bend is placed; runs may meet collinear, as a tee (3 ends) or a cross (4).',
   ELC_ROUTE_INVALID:
     'Give a start point, legs with a direction (+X.. or a vector) and a length > 0, a type and size the spec lists, and one class per partition (barriers + 1).',
+  ELC_PORT_MISMATCH:
+    'Start from a cableway (tray / ladder / basket / trunking) or conduit service port of the equipment (add_equipment_port) and leave along its direction; a run ending on a port (to) must end exactly on its position.',
   ELC_TIERS_UNSUPPORTED: 'Tiers are offset along +Z: route tiered runs with horizontal legs only.',
   ELC_CONVERT_NO_SIZE: 'The legacy tray width is not a width of the spec: add it to widthsMm of the spec or pick another spec.',
   ELC_CABLE_END_UNKNOWN: 'Name existing equipment (its mark) or give an explicit point [x, y, z].',

@@ -765,6 +765,41 @@
       "file": "domain-aec/src/industrial/clash/clashPlant.ts",
       "match": "boxKey: `${solid.elementId}#${solid.boxIndex ?? 0}`,",
       "reason": "box key of a building solid in the clash exemption (<element id>#<box index>): the first box when the caller passes no index (accessory clashes); an identifier, not an engineering input"
+    },
+    {
+      "file": "domain-aec/src/plant/equipment/templates/addSkid.ts",
+      "match": "planRotationRadians(params.planRotationDeg ?? 0,",
+      "reason": "add_skid: an omitted plan rotation is 0 = the skid axes along the world axes, stated in the param description of planRotationDeg; a placement, not an engineering input"
+    },
+    {
+      "file": "domain-aec/src/systems/foundations/addEquipmentFoundation.ts",
+      "match": "groutMm: params.groutMm ?? 0,",
+      "reason": "add_equipment_foundation: an omitted grout thickness means no grout pad (0), stated in the param description; the volume and body follow it"
+    },
+    {
+      "file": "domain-aec/src/systems/foundations/checkAnchorBolts.ts",
+      "match": "given.upliftKn ?? 0",
+      "reason": "check_anchor_bolts: an omitted extra uplift is 0 (no extra load), stated in the param description and the summary names that no loads were given"
+    },
+    {
+      "file": "domain-aec/src/systems/foundations/checkAnchorBolts.ts",
+      "match": "given.horizontalKn ?? 0",
+      "reason": "check_anchor_bolts: an omitted horizontal force is 0, stated in the param description"
+    },
+    {
+      "file": "domain-aec/src/systems/foundations/checkAnchorBolts.ts",
+      "match": "given.momentXKnm ?? 0",
+      "reason": "check_anchor_bolts: an omitted overturning moment is 0, stated in the param description"
+    },
+    {
+      "file": "domain-aec/src/systems/foundations/checkAnchorBolts.ts",
+      "match": "given.momentYKnm ?? 0",
+      "reason": "check_anchor_bolts: an omitted overturning moment is 0, stated in the param description"
+    },
+    {
+      "file": "domain-aec/src/systems/placement/placeEquipmentRelative.ts",
+      "match": "alongPortMm: params.alongPortMm ?? 0,",
+      "reason": "place_equipment_relative: an omitted alongPortMm is 0 = on the port point, stated in the param description"
     }
   ]
 }

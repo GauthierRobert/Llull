@@ -10,11 +10,12 @@ import { defaultContext } from '@core/commands/context';
 import { setSignaturePort } from '@core/commands/signaturePort';
 import type { ExecutionContext } from '@core/commands/types';
 import { scene as interferenceScene } from '../unit/systems/interference/fixtures';
-import { cableParams as electricalCableParams, routedDoc as electricalRoutedDoc } from '../unit/systems/electrical/fixtures';
+import { cableParams as electricalCableParams, portRunDoc as electricalPortRunDoc } from '../unit/systems/electrical/fixtures';
 import { coordinatesDoc, spacesDoc } from '../unit/systems/spaces/seedDocs';
 import { fireproofingDoc, steelConnectionsDoc } from '../unit/plant/structures/seedDocs';
 import { penetrationsSeedDocument } from '../unit/systems/penetrations/fixtures';
 import { GALV_SPEC, ahuDoc, mainDoc as hvacMainDoc, onlyRun as hvacOnlyRun } from '../unit/systems/hvac/fixtures';
+import { assemblyDoc, foundedPumpDoc, placementDoc } from '../unit/plant/equipment/s3pFixtures';
 import { HANGERS, supportScene } from '../unit/systems/supports/fixtures';
 import { STRUT_CATALOG } from '../unit/systems/supports/trapezeFixtures';
 import { TRAY_SPEC } from '../unit/systems/supports/ductTrayFixtures';
@@ -149,6 +150,23 @@ const fireproofingCloneMutation: SliceMutation = {
     return copy;
   },
 };
+/** A mutation of the placement slice of the seed: `edit` receives its constraints (a deep copy). */
+function placementMutation(
+  variant: string,
+  edit: (constraints: Record<string, Record<string, unknown>>, order: string[]) => void,
+): SliceMutation {
+  return {
+    kind: 'dangling-reference',
+    path: 'systems.placement.constraints',
+    label: `targeted:${variant} @ systems.placement.constraints`,
+    apply: (raw) => {
+      const copy = structuredClone(raw);
+      const slice = (copy['systems'] as Record<string, Record<string, unknown>> | undefined)?.['placement'];
+      if (slice !== undefined) edit(slice['constraints'] as Record<string, Record<string, unknown>>, slice['constraintOrder'] as string[]);
+      return copy;
+    },
+  };
+}
 
 function winderInputsMutation(
   variant: string,
@@ -711,7 +729,7 @@ export const SLICE_SEEDS: Readonly<Record<string, PluginSliceSeed>> = {
   },
   electrical: {
     roots: ['systems.electrical'],
-    build: electricalRoutedDoc,
+    build: () => electricalPortRunDoc(),
     query: { name: 'check_electrical', params: constant({}) },
     mutate: { name: 'import_cable_list', params: constant({ rows: [electricalCableParams('FUZZ-1', 12, 6)] }) },
   },
@@ -772,6 +790,55 @@ export const SLICE_SEEDS: Readonly<Record<string, PluginSliceSeed>> = {
         location: { position: [0, 0, 0], direction: [0, 0, 1] },
       }),
     },
+  },
+  'plant-equipment': {
+    roots: ['building'],
+    build: assemblyDoc,
+    query: { name: 'equipment_ports', params: constant({}) },
+    mutate: {
+      name: 'add_air_cooler',
+      params: constant({
+        tag: 'FUZZ-E',
+        location: [30000, 30000],
+        bays: 1,
+        tubeLengthMm: 6000,
+        bundleWidthMm: 2000,
+        fansPerBay: 2,
+        fanDiameterMm: 2000,
+        elevationMm: 3000,
+        headers: { inletDn: 200, outletDn: 150 },
+      }),
+    },
+  },
+  equipmentPlacement: {
+    roots: ['systems.placement'],
+    extraMutations: [
+      placementMutation('self reference', (constraints) => {
+        const record = constraints['equipment-2'];
+        if (record !== undefined) record['reference'] = { kind: 'equipment', equipmentId: 'equipment-2' };
+      }),
+      placementMutation('two-cycle', (constraints, order) => {
+        constraints['equipment-1'] = {
+          id: 'equipment-1',
+          reference: { kind: 'equipment', equipmentId: 'equipment-2' },
+          offsetMm: [1000, 0],
+          alongPortMm: 0,
+        };
+        order.push('equipment-1');
+      }),
+    ],
+    build: placementDoc,
+    query: { name: 'equipment_ports', params: constant({}) },
+    mutate: {
+      name: 'place_equipment_relative',
+      params: constant({ equipment: 'A-1', reference: { equipment: 'B-1' }, offsetMm: [-3000, 0] }),
+    },
+  },
+  equipmentFoundations: {
+    roots: ['systems.foundations'],
+    build: foundedPumpDoc,
+    query: { name: 'quantity_takeoff', params: constant({}) },
+    mutate: { name: 'add_equipment_foundation', params: constant({ equipment: 'P-101', type: 'octagon', edgeMm: 100, heightMm: 500 }) },
   },
   hvac: {
     roots: ['systems.hvac'],

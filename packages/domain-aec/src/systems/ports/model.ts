@@ -29,6 +29,8 @@ export interface ServicePort {
   /** Unit vector away from the equipment, equipment frame. */
   readonly direction: Vec3;
   readonly section?: PortSection;
+  /** Foundation port: anchor bolt holes [x, y] in the equipment frame, mm. */
+  readonly boltHoles?: ReadonlyArray<readonly [number, number]>;
 }
 
 export interface ServicePortsSlice {
@@ -57,6 +59,7 @@ export interface WorldServicePort {
   readonly position: Vec3;
   readonly direction: Vec3;
   readonly section?: PortSection;
+  readonly boltHoles?: ReadonlyArray<readonly [number, number]>;
 }
 
 /** The equipment element whose mark or id is `key`, or undefined. */
@@ -86,6 +89,7 @@ export function worldPort(doc: CadDocument, port: ServicePort): WorldServicePort
     position: toWorld(element, level, port.position),
     direction: directionToWorld(element, port.direction),
     ...(port.section === undefined ? {} : { section: port.section }),
+    ...(port.boltHoles === undefined ? {} : { boltHoles: port.boltHoles }),
   };
 }
 

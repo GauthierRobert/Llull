@@ -177,6 +177,12 @@ function bodyProblem(template: EquipmentTemplate, nozzle: NozzleRecord): NozzleI
       'a pump takes its nozzles from the envelope; extra nozzles use location { on: "free", position, direction }',
       'location.on',
     );
+  if (template.kind === 'assembly')
+    return issue(
+      'EQP_PARAM_INVALID',
+      `a ${template.type} assembly has no shell or head: give location { on: "free", position, direction }`,
+      'location.on',
+    );
   if (template.kind !== 'vessel' || nozzle.location.on === 'channel')
     return issue(
       'EQP_PARAM_INVALID',

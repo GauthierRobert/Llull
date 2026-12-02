@@ -4,11 +4,6 @@
     "docs/plant/07-pipe-stress-flexibility/validation/plans/sc-pst-05-springs-nozzles-export.json": [
       "export_caesar_neutral"
     ],
-    "docs/plant/12-smart3d-parity/validation/plans/sc-s3p-04-equipment-foundation.json": [
-      "add_air_cooler",
-      "add_compressor",
-      "add_equipment_foundation"
-    ],
     "docs/plant/12-smart3d-parity/validation/plans/sc-s3p-09-volume-drawings.json": [
       "add_key_plan",
       "create_volume_drawings",

@@ -17,6 +17,8 @@ import {
   interferencePlugin,
   electricalPlugin,
   servicePortsPlugin,
+  equipmentFoundationsPlugin,
+  equipmentPlacementPlugin,
   hvacPlugin,
   supportsPlugin,
   spacesPlugin,
@@ -58,6 +60,8 @@ export function installDefaultPlugins(): void {
   installPlugin(buildingPlugin);
   installPlugin(industrialPlugin);
   installPlugin(civilPlugin);
+  // placement before piping: the runs attached to moved equipment re-route after it has followed its reference
+  installPlugin(equipmentPlacementPlugin);
   installPlugin(pipingPlugin);
   installPlugin(pipingFabricationPlugin);
   installPlugin(pipingCatalogPlugin);
@@ -74,6 +78,7 @@ export function installDefaultPlugins(): void {
   installPlugin(interferencePlugin);
   installPlugin(electricalPlugin);
   installPlugin(servicePortsPlugin);
+  installPlugin(equipmentFoundationsPlugin);
   installPlugin(hvacPlugin);
   installPlugin(supportsPlugin);
   installPlugin(spacesPlugin);

@@ -51,6 +51,8 @@ export function designOf(plant: PlantEquipmentData, mm: number): Obj {
         api610Type: template.api610Type ?? null,
         rating: template.envelope.rating,
       };
+    case 'assembly':
+      return { type: template.type, rotating: template.rotating, weightKg: template.weightKg ?? null, ...template.parameters };
     case 'block':
       return {};
   }

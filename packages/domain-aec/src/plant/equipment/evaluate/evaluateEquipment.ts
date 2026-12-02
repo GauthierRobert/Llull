@@ -3,6 +3,7 @@
 import type { Entity } from '@core/model/types';
 import type { BuildingLevel, EquipmentElement } from '@aec/building/types';
 import type { BlockTemplate, EquipmentTemplate } from '../plantData';
+import { evaluateAssembly } from './evaluateAssembly';
 import { evaluateExchanger } from './evaluateExchanger';
 import { evaluatePump } from './evaluatePump';
 import { evaluateTank } from './evaluateTank';
@@ -22,5 +23,7 @@ export function evaluateParametricEquipment(
       return evaluateTank(element, level, template);
     case 'pump':
       return evaluatePump(element, level, template);
+    case 'assembly':
+      return evaluateAssembly(element, level, template);
   }
 }
