@@ -62,9 +62,9 @@ export function installDefaultPlugins(): void {
   installPlugin(pipingFabricationPlugin);
   installPlugin(pipingCatalogPlugin);
   installPlugin(structuresPlugin);
+  installPlugin(steelConnectionsPlugin);
   installPlugin(fireproofingPlugin);
   installPlugin(penetrationsPlugin);
-  installPlugin(steelConnectionsPlugin);
   installPlugin(pipeStressPlugin);
   installPlugin(plantEquipmentPlugin);
   installPlugin(plantDataPlugin);

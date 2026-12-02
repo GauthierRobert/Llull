@@ -105,9 +105,16 @@ export function writePenetrations(
     ];
     addPropertySet(context, { id: provision.id, ref: opening }, 'Pset_llullPenetration', properties);
     if (provision.type !== 'sleeve' || !voided) continue;
-    const sleeveShape = shape(context, [extrusion(context, profileOf(context, provision, true), context.mm(depth))]);
+    const half = provision.sleeveLengthMm / 2;
+    const sleeveStart: Vec3 = [
+      provision.point[0] - provision.axis[0] * half,
+      provision.point[1] - provision.axis[1] * half,
+      provision.point[2] - provision.axis[2] * half,
+    ];
+    const sleeveLocal = framePlacement(context, buildingPlacement, sleeveStart, provision.axis, provision.uAxis);
+    const sleeveShape = shape(context, [extrusion(context, profileOf(context, provision, true), context.mm(provision.sleeveLengthMm))]);
     const sleeve = writer.add(
-      `IFCPIPESEGMENT('${context.guid(`${provision.id}:sleeve`)}',$,${ifcString(`Sleeve ${provision.sourceId}`)},$,${ifcString('SLEEVE')},${local},${sleeveShape},${ifcString(provision.id)},.USERDEFINED.)`,
+      `IFCPIPESEGMENT('${context.guid(`${provision.id}:sleeve`)}',$,${ifcString(`Sleeve ${provision.sourceId}`)},$,${ifcString('SLEEVE')},${sleeveLocal},${sleeveShape},${ifcString(provision.id)},.USERDEFINED.)`,
     );
     writer.add(`IFCRELFILLSELEMENT('${context.guid(`${provision.id}:fills`)}',$,$,$,${opening},${sleeve})`);
     addPropertySet(context, { id: `${provision.id}:sleeve`, ref: sleeve }, 'Pset_llullPenetration', properties);

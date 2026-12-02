@@ -146,7 +146,7 @@ function evaluationInputs(context: EvaluationContext, element: BuildingElement):
       return [element, carrierOfSupport(context.doc, building, element) ?? null, building.levels[element.levelId]];
     case 'member':
     case 'grating':
-      return [element, building.levels[element.levelId], hostOpeningsKey(context.doc, element.id)];
+      return [element, building.levels[element.levelId], hostOpeningsKey(context.doc, element)];
     default:
       return [element, building.levels[element.levelId]];
   }

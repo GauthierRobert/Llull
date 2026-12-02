@@ -56,3 +56,44 @@ export function insulatedLineThroughSlab(thickness: number): { doc: CadDocument;
   const slabId = Object.values(routed.building?.elements ?? {}).find((element) => element.category === 'slab')?.id ?? '';
   return { doc: routed, runId, slabId };
 }
+
+/** A 3 m IPE300-type beam at x 0..6000 (z 3800) with a horizontal DN100 pipe through its web at x = 3000. */
+export function beamWithWebPipe(profile = 'IPE400'): { doc: CadDocument; beam: string } {
+  let doc = apply(createEmptyDocument(), 'set_units', { units: 'mm' });
+  doc = apply(doc, 'add_steel_member', { profile, start: [0, 0, 3800], end: [6000, 0, 3800] });
+  const beam = doc.building?.elementOrder[0] as string;
+  doc = apply(doc, 'add_pipe_run', {
+    points: [
+      [3000, -1000, 3800],
+      [3000, 1000, 3800],
+    ],
+    dn: 100,
+  });
+  return { doc, beam };
+}
+
+/** Request, approve and cut every crossing of `doc`. */
+export function cutAll(doc: CadDocument): CadDocument {
+  const requested = apply(doc, 'request_provision', {});
+  const approved = apply(requested, 'set_provision_status', { provisionIds: requested.systems?.penetrations?.order as string[], status: 'approved' });
+  return apply(approved, 'create_openings_from_provisions', {});
+}
+
+/** Seed of the penetrations slice: a sleeve provision on a slab and a cut web hole in a beam. */
+export function penetrationsSeedDocument(): CadDocument {
+  const { doc: slabbed } = pipeThroughSlab();
+  const withBeam = apply(slabbed, 'add_steel_member', { profile: 'IPE400', start: [4000, 0, 3800], end: [10000, 0, 3800] });
+  const piped = apply(withBeam, 'add_pipe_run', {
+    points: [
+      [7000, -1000, 3800],
+      [7000, 1000, 3800],
+    ],
+    dn: 100,
+  });
+  const sleeve = apply(piped, 'request_provision', { type: 'sleeve', requiredRatingMin: 60, host: slabbed.building?.elementOrder.find((id) => id.startsWith('slab')) as string });
+  const beam = piped.building?.elementOrder.find((id) => piped.building?.elements[id]?.category === 'member') as string;
+  const second = apply(sleeve, 'request_provision', { host: beam });
+  const ids = (second.systems?.penetrations?.order ?? []).filter((id) => second.systems?.penetrations?.provisions[id]?.hostId === beam);
+  const approved = apply(second, 'set_provision_status', { provisionIds: ids, status: 'approved' });
+  return apply(approved, 'create_openings_from_provisions', { provisionIds: ids });
+}

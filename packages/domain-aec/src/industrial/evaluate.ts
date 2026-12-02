@@ -14,7 +14,7 @@ import type {
 import { fromMm, toMm } from '@core/model/units';
 import { base, colorForMaterial, MEMBER_LAYER, meshEntity, orientedBox } from '../building/evaluate/entities';
 import { prismMesh, sweepFrame, sweepMesh, sweepTaperedMesh } from '../shared/mesh';
-import { memberHolesOf, type MemberHole } from '../steel/hostOpenings';
+import { memberHolesFor, type MemberHole } from '../steel/hostOpenings';
 import { appendAll } from '@lib/appendAll';
 import { circlePolygon } from '@lib/arc';
 import { findProfile, profileOutline, type SteelProfile } from '../steel/profiles';
@@ -102,10 +102,10 @@ export function evaluateMember(doc: CadDocument, member: SteelMemberElement, lev
   const profile = findProfile(member.profile);
   if (!profile) return [];
   const [from, to] = [atLevel(level, member.start), atLevel(level, member.end)];
-  const holes = profile.shape === 'I' && profile.taper === undefined ? memberHolesOf(doc, member.id) : [];
+  const holes = profile.shape === 'I' && profile.taper === undefined ? memberHolesFor(doc, member) : [];
   const mesh =
     holes.length > 0
-      ? meshWithWebHoles(profile, holes, from, to, member.roll, fromMm(doc, 1))
+      ? (meshWithWebHoles(profile, holes, from, to, member.roll, fromMm(doc, 1)) ?? sweepMesh(profileOutline(profile).outer, profileOutline(profile).holes, from, to, member.roll, fromMm(doc, 1)))
       : profile.taper === undefined
         ? sweepMesh(profileOutline(profile).outer, profileOutline(profile).holes, from, to, member.roll, fromMm(doc, 1))
         : sweepTaperedMesh(profileOutline(profile.taper.start), profileOutline(profile.taper.end), from, to, member.roll, fromMm(doc, 1));

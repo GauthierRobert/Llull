@@ -7,6 +7,7 @@ import type { Vec2 } from '@core/model/types';
 import { circlePolygon } from '@lib/arc';
 import { round } from '../shared/numeric';
 import { bisect } from '@lib/bisect';
+import { LruCache } from '@lib/lruCache';
 import { maxOf, minOf } from '@lib/arrayExtrema';
 
 type ProfileShape = 'I' | 'U' | 'C' | 'SHS' | 'RHS' | 'CHS' | 'L' | 'FL' | 'RD';
@@ -190,10 +191,24 @@ export const envelopeDepth = (profile: SteelProfile): number =>
 export const envelopeWidth = (profile: SteelProfile): number =>
   profile.taper === undefined ? profile.b : Math.max(profile.taper.start.b, profile.taper.end.b);
 
+const trim = (value: number): string => String(Number(value.toFixed(3)));
+
+/**
+ * The designation of the part of a tapered member between fractions `from` and `to` (0..1 of its length): the same taper cut to that piece (WIT / CONE with the interpolated end
+ * depths / diameters), or the profile's own name when it is not tapered.
+ */
+export function taperedPieceDesignation(profile: SteelProfile, from: number, to: number): string {
+  const { taper } = profile;
+  if (taper === undefined) return profile.name;
+  const at = (fraction: number): number => taper.start.h + (taper.end.h - taper.start.h) * fraction;
+  const [a, z] = [trim(at(from)), trim(at(to))];
+  return profile.family === 'CAN' ? `CONE${a}-${z}x${trim(taper.start.tw)}` : `WIT${a}-${z}x${trim(taper.start.b)}x${trim(taper.start.tw)}x${trim(taper.start.tf)}`;
+}
+
 /** Largest dimension of a built-up section, mm (a limit of the designation parser, not of fabrication). */
 const BUILT_UP_MAX_MM = 3000;
 const BUILT_UP = /^(WI)(\d+(?:\.\d+)?)X(\d+(?:\.\d+)?)X(\d+(?:\.\d+)?)X(\d+(?:\.\d+)?)$|^(CAN)(\d+(?:\.\d+)?)X(\d+(?:\.\d+)?)$/;
-const builtUpCache = new Map<string, SteelProfile | null>();
+const builtUpCache = new LruCache<SteelProfile>(512);
 
 const TAPERED =
   /^(?:(WIT)(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)X(\d+(?:\.\d+)?)X(\d+(?:\.\d+)?)X(\d+(?:\.\d+)?)|(CONE)(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)X(\d+(?:\.\d+)?))$/;
@@ -205,7 +220,8 @@ const TAPERED =
  */
 function taperedProfile(name: string): SteelProfile | undefined {
   const key = name.replace(/[\s_]+/g, '').toUpperCase();
-  if (builtUpCache.has(key)) return builtUpCache.get(key) ?? undefined;
+  const cached = builtUpCache.get(key);
+  if (cached !== undefined) return cached;
   const match = TAPERED.exec(key);
   let profile: SteelProfile | null = null;
   if (match !== null && match[1] === 'WIT') {
@@ -249,7 +265,7 @@ function taperedProfile(name: string): SteelProfile | undefined {
       };
     }
   }
-  builtUpCache.set(key, profile);
+  if (profile !== null) builtUpCache.set(key, profile);
   return profile ?? undefined;
 }
 
@@ -260,7 +276,8 @@ function taperedProfile(name: string): SteelProfile | undefined {
  */
 function builtUpProfile(name: string): SteelProfile | undefined {
   const key = normaliseDesignation(name);
-  if (builtUpCache.has(key)) return builtUpCache.get(key) ?? undefined;
+  const cached = builtUpCache.get(key);
+  if (cached !== undefined) return cached;
   const match = BUILT_UP.exec(key);
   let profile: SteelProfile | null = null;
   if (match !== null && match[1] === 'WI') {
@@ -301,7 +318,7 @@ function builtUpProfile(name: string): SteelProfile | undefined {
       };
     }
   }
-  builtUpCache.set(key, profile);
+  if (profile !== null) builtUpCache.set(key, profile);
   return profile ?? undefined;
 }
 

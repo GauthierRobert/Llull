@@ -65,6 +65,14 @@ export function findingsOf(report: CrossingReport, provisions: readonly Provisio
       );
       continue;
     }
+    if ((provision.realized?.kind === 'member_opening' || provision.realized?.kind === 'grating_opening') && crossing.status !== 'opened')
+      found.push({
+        code: 'SVC_PROVISION_STALE',
+        severity: 'warning',
+        objectIds: [provision.id, provision.sourceId, provision.hostId],
+        message: `the ${provision.realized.kind === 'member_opening' ? 'web hole' : 'grating opening'} cut for provision ${provision.id} no longer holds ${provision.sourceId} (the host or the service moved): remove_provision, then request_provision again`,
+        fixCommand: 'remove_provision',
+      });
     if (provision.requiredRatingMin !== undefined && (provision.firestop?.ratingMin ?? 0) < provision.requiredRatingMin)
       found.push({
         code: 'SVC_FIRESTOP_RATING',

@@ -13,7 +13,7 @@ import { scene as interferenceScene } from '../unit/systems/interference/fixture
 import { cableParams as electricalCableParams, routedDoc as electricalRoutedDoc } from '../unit/systems/electrical/fixtures';
 import { coordinatesDoc, spacesDoc } from '../unit/systems/spaces/seedDocs';
 import { fireproofingDoc, steelConnectionsDoc } from '../unit/plant/structures/seedDocs';
-import { pipeThroughSlab } from '../unit/systems/penetrations/fixtures';
+import { penetrationsSeedDocument } from '../unit/systems/penetrations/fixtures';
 import { GALV_SPEC, ahuDoc, mainDoc as hvacMainDoc, onlyRun as hvacOnlyRun } from '../unit/systems/hvac/fixtures';
 import { HANGERS, supportScene } from '../unit/systems/supports/fixtures';
 import { STRUT_CATALOG } from '../unit/systems/supports/trapezeFixtures';
@@ -733,7 +733,7 @@ export const SLICE_SEEDS: Readonly<Record<string, PluginSliceSeed>> = {
   },
   penetrations: {
     roots: ['systems.penetrations'],
-    build: () => execute(pipeThroughSlab().doc, 'request_provision', { type: 'sleeve', requiredRatingMin: 60 }).document,
+    build: penetrationsSeedDocument,
     query: { name: 'check_penetrations', params: constant({}) },
     mutate: { name: 'request_provision', params: constant({ type: 'sleeve', clearanceMm: 10 }) },
   },

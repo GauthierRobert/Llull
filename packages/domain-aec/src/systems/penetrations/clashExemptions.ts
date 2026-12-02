@@ -11,7 +11,12 @@ import { findCrossings } from './crossings';
 export function coveredCrossingPairs(doc: CadDocument): ReadonlySet<string> {
   if (doc.units !== 'mm') return new Set();
   const pairs = new Set<string>();
-  for (const crossing of findCrossings(doc).crossings)
-    if (crossing.exempt) for (const bodyId of crossing.bodyIds) pairs.add(`${bodyId}|${crossing.hostId}`);
+  for (const crossing of findCrossings(doc).crossings) {
+    if (!crossing.exempt) continue;
+    for (const bodyId of crossing.bodyIds) {
+      pairs.add(`${bodyId}|${crossing.hostId}`);
+      if (bodyId.startsWith(`${crossing.sourceId}#`)) pairs.add(`${crossing.sourceId}|${crossing.hostId}`);
+    }
+  }
   return pairs;
 }

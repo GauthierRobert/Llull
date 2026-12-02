@@ -4,8 +4,10 @@ import { execute } from '@core/commands/registry';
 import type { CadDocument } from '@core/model/types';
 import type { ExecutionContext } from '@core/commands/types';
 import type { Vec3 } from '@core/model/vectors';
+import { getPenetrations, withPenetrations } from '../../../systems/penetrations/model';
 import { getFireproofing, recordOfHost } from '../../../plant/structures/fireproofing/model';
 import { getSteelConnections, steelConnectionsOf, withSteelConnections } from './model';
+import { taperedPieceDesignation } from '../../../steel/profiles';
 import { closestOnAxis, endPoint, memberGeos, type MemberGeo } from './nodes';
 
 const lerp = (a: Vec3, b: Vec3, t: number): Vec3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
@@ -29,6 +31,9 @@ export function splitMemberAt(
 ): SplitOutcome | string {
   const { member } = geo;
   const points: Vec3[] = [member.start, ...cuts.map((distance) => lerp(member.start, member.end, distance / geo.length)), member.end];
+  const bounds = [0, ...cuts, geo.length];
+  const designation = (piece: number): string =>
+    taperedPieceDesignation(geo.profile, (bounds[piece] as number) / geo.length, (bounds[piece + 1] as number) / geo.length);
   let current = doc;
   const ids: string[] = [];
   for (let index = 1; index < points.length - 1; index++) {
@@ -37,7 +42,7 @@ export function splitMemberAt(
       current,
       'add_steel_member',
       {
-        profile: member.profile,
+        profile: designation(index),
         start: points[index],
         end: points[index + 1],
         role: member.role,
@@ -54,10 +59,11 @@ export function splitMemberAt(
     current = result.document;
     ids.push(id);
   }
+  current = rebaseMemberHoles(current, member.id, [member.id, ...ids], bounds);
   const shorten = execute(
     current,
     'update_steel_member',
-    { memberId: member.id, end: points[1], ...(member.role === 'beam' && member.endJoint !== undefined ? { endJoint: 'pinned' } : {}) },
+    { memberId: member.id, end: points[1], ...(geo.profile.taper === undefined ? {} : { profile: designation(0) }), ...(member.role === 'beam' && member.endJoint !== undefined ? { endJoint: 'pinned' } : {}) },
     ctx,
   );
   if (shorten.rejected === true || shorten.affected.length === 0) return shorten.summary;
@@ -120,4 +126,28 @@ function closestPiece(pieces: readonly string[], geos: ReadonlyMap<string, Membe
     if (best === undefined || distance < best.distance - 1e-9) best = { id, distance };
   }
   return best?.id;
+}
+
+/**
+ * Web holes of the split member move to the piece that holds them (alongMm re-based onto the piece start, the provision's host becomes the piece); a hole that straddles a cut is released
+ * (the provision stays, without its cut).
+ */
+function rebaseMemberHoles(doc: CadDocument, memberId: string, pieces: readonly string[], bounds: readonly number[]): CadDocument {
+  const slice = getPenetrations(doc);
+  const updated = { ...slice.provisions };
+  let changed = false;
+  for (const [id, provision] of Object.entries(slice.provisions)) {
+    const { realized } = provision;
+    if (realized?.kind !== 'member_opening' || realized.hostId !== memberId || realized.hole === undefined) continue;
+    const [low, high] = [realized.hole.alongMm - realized.hole.widthMm / 2, realized.hole.alongMm + realized.hole.widthMm / 2];
+    const piece = pieces.findIndex((_, index) => low >= (bounds[index] as number) - 1e-6 && high <= (bounds[index + 1] as number) + 1e-6);
+    const { realized: released, ...rest } = provision;
+    void released;
+    changed = true;
+    updated[id] =
+      piece < 0
+        ? rest
+        : { ...provision, hostId: pieces[piece] as string, realized: { ...realized, hostId: pieces[piece] as string, hole: { ...realized.hole, alongMm: realized.hole.alongMm - (bounds[piece] as number) } } };
+  }
+  return changed ? withPenetrations(doc, { ...slice, provisions: updated }) : doc;
 }

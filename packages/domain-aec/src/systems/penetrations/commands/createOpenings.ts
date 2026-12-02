@@ -217,11 +217,20 @@ export const createOpeningsFromProvisions = defineCommand({
       if (provision !== undefined) provisions[id] = { ...provision, realized: realization };
     }
     const ids = [...realized.keys()];
-    const slabs = [...realized.values()].filter((realization) => realization.kind === 'slab_opening').length;
+    const perKind: Record<string, number> = {};
+    for (const realization of realized.values()) perKind[realization.kind] = (perKind[realization.kind] ?? 0) + 1;
+    const labels: Record<string, string> = {
+      slab_opening: 'slab opening(s)',
+      wall_opening: 'wall opening(s)',
+      grating_opening: 'grating opening(s)',
+      member_opening: 'member web hole(s)',
+      record: 'record(s) (no cut: hollow section)',
+    };
+    const hosts = [...new Set([...realized.values()].filter((realization) => realization.kind !== 'record').map((realization) => realization.hostId))];
     return {
       document: withPenetrations(current, { ...base, provisions }),
-      summary: `Cut ${slabs} slab opening(s) and recorded ${ids.length - slabs} other realization(s) for ${ids.join(', ')}${refused.length > 0 ? `; not cut: ${refused.join('; ')}` : ''}.`,
-      affected: ids,
+      summary: `Cut ${Object.entries(perKind).map(([kind, n]) => `${n} ${labels[kind]}`).join(', ')} for ${ids.join(', ')}${refused.length > 0 ? `; not cut: ${refused.join('; ')}` : ''}.`,
+      affected: [...ids, ...hosts],
       data: { realized: ids.map((id) => provisionRow(own(provisions, id) as Provision)), refused },
     };
   },
