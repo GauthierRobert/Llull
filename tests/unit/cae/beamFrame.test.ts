@@ -117,7 +117,20 @@ describe('edge, point and probe targets of a beam', () => {
     expect(nodesOf({ edgesNear: [[100, 10, 12]] })).toEqual([9]);
     expect(nodesOf({ edgesNear: [[40, 9.9, 19.9]] })).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
     expect(nodesOf({ edgesNear: [[50, 10, 10]] })).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    expect(nodesOf({ edgesNear: [[1, 10, 10]] })).toEqual([1]);
+    expect(nodesOf({ edgesNear: [[99, 10, 10]] })).toEqual([9]);
+    expect(nodesOf({ edgesNear: [[0.5, 10, 20]] })).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
     expect(nodesOf({ pointsNear: [[40, 10, 20]] })).toEqual([4]);
+    const tie = must(doc, 'add_fea_load', {
+      analysisId,
+      name: 't',
+      kind: 'force',
+      vector: [0, 0, 1],
+      target: { entityId: barId, edgesNear: [[0.05, 10, 20]] },
+    });
+    const asked = meshRequest(tie, analysisId);
+    if ('code' in asked) throw new Error(asked.message);
+    expect(buildBeamMesh(tie, asked)).toMatchObject({ code: 'FEA_TARGET_AMBIGUOUS' });
   });
 });
 

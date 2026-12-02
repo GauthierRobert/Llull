@@ -56,8 +56,30 @@ interface Hit {
 
 type PointKind = 'face' | 'edge' | 'point';
 
+/**
+ * Edge target on a rectangular section: the nearest edge of the part. Distance to the nearest long edge = hypot(halfU - |pu|, halfV - |pv|) in section
+ * coordinates; to the nearest end-face edge = hypot(axial distance to the nearer end, distance to the section outline). The nearer one wins (a long edge: every
+ * node, an end edge: the end node); a gap within the end tolerance is ambiguous.
+ */
+function edgeHit(line: BeamLine, at: { readonly s: number; readonly lateralVector: Vec3; readonly end: number }): Hit | 'ambiguous' | null {
+  const { s, lateralVector, end } = at;
+  if (line.half === null || s < -end || s > line.length + end) return null;
+  const [halfU, halfV] = line.half;
+  const pu = Math.abs(dot3(lateralVector, line.u));
+  const pv = Math.abs(dot3(lateralVector, line.v));
+  const inside = halfU - pu >= 0 && halfV - pv >= 0;
+  const outline = inside ? Math.min(halfU - pu, halfV - pv) : Math.hypot(Math.max(pu - halfU, 0), Math.max(pv - halfV, 0));
+  const alongEnd = Math.max(0, Math.min(s, line.length - s));
+  const endDistance = Math.hypot(alongEnd, outline);
+  const longDistance = Math.hypot(halfU - pu, halfV - pv);
+  if (Math.abs(longDistance - endDistance) <= end) return 'ambiguous';
+  if (longDistance < endDistance) return { line, indices: line.nodes.map((_, index) => index), distance: longDistance };
+  const index = s < line.length - s ? 0 : line.nodes.length - 1;
+  return { line, indices: [index], distance: endDistance };
+}
+
 /** The nodes of `line` one point of a target selects (faces: an end node only; edges away from the ends: the whole line of a rectangular section); null when none. */
-function hitOf(line: BeamLine, point: Vec3, kind: PointKind): Hit | null {
+function hitOf(line: BeamLine, point: Vec3, kind: PointKind): Hit | 'ambiguous' | null {
   const offset = sub3(point, line.start);
   const s = dot3(offset, line.axis);
   const lateralVector = sub3(offset, scale3(line.axis, s));
@@ -68,18 +90,14 @@ function hitOf(line: BeamLine, point: Vec3, kind: PointKind): Hit | null {
   const atStart = Math.abs(s) <= end;
   const atEnd = Math.abs(s - line.length) <= end;
   const stationPoint = (index: number): Vec3 => add3(line.start, scale3(line.axis, index * step));
+  if (kind === 'edge' && line.half !== null) return edgeHit(line, { s, lateralVector, end });
   if (atStart || atEnd) {
     const index = atStart ? 0 : last;
     return { line, indices: [index], distance: len3(sub3(point, stationPoint(index))) };
   }
   if (kind === 'face' || s < 0 || s > line.length) return null;
-  if (kind === 'edge') {
-    // Away from the end faces the nearest edge of a rectangular section is always a long edge: the whole line (a round section has none: refused by the caller).
-    if (line.half === null) return null;
-    const [halfU, halfV] = line.half;
-    const distance = Math.hypot(Math.abs(dot3(lateralVector, line.u)) - halfU, Math.abs(dot3(lateralVector, line.v)) - halfV);
-    return { line, indices: line.nodes.map((_, index) => index), distance };
-  }
+  // a round section has no long edge: away from its ends an edge target is refused by the caller
+  if (kind === 'edge') return null;
   const index = Math.min(last, Math.max(0, Math.round(s / step)));
   return { line, indices: [index], distance: len3(sub3(point, stationPoint(index))) };
 }
@@ -95,7 +113,7 @@ function resolveTarget(
   lines: readonly BeamLine[],
   target: KeyedTarget,
   scale: number,
-): { readonly nodes: number[]; readonly residual: number } | string {
+): { readonly nodes: number[]; readonly residual: number } | string | { readonly ambiguous: string } {
   const own = lines.filter((line) => target.entityId === null || line.entityId === target.entityId);
   if (own.length === 0) return `its entity '${target.entityId ?? ''}' is not a beam part of the analysis`;
   if (target.intersectPlane !== undefined)
@@ -105,7 +123,12 @@ function resolveTarget(
   for (const [field, kind] of KIND_OF) {
     for (const given of target[field] ?? []) {
       const point: Vec3 = [given[0] * scale, given[1] * scale, given[2] * scale];
-      const hits = own.flatMap((line) => hitOf(line, point, kind) ?? []).sort((a, b) => a.distance - b.distance);
+      const found = own.map((line) => hitOf(line, point, kind));
+      if (found.includes('ambiguous'))
+        return {
+          ambiguous: `the edgesNear point (${given.join(', ')}) is as near an end-face edge as a long edge (within ${END_FRACTION} of the length): move it onto the intended edge`,
+        };
+      const hits = found.flatMap((hit) => (hit === null || hit === 'ambiguous' ? [] : [hit])).sort((a, b) => a.distance - b.distance);
       const best = hits[0];
       if (best === undefined)
         return kind === 'face'
@@ -125,7 +148,7 @@ function resolveTarget(
  * least 1), order 1 -> B31, order 2 -> B32 (circular and pipe sections are always B32). Targets: `C_`, `L_`, `P_`, `N_`, `S_` keys resolve to the nearest beam nodes; refinements (`R_`) are ignored and said so.
  * @invariant deterministic; node and element ids run from 1 over the parts in analysis order; no face sets
  * @failure more than one beam part -> FEA_BEAM_MULTIPLE_UNSUPPORTED; a part that no longer fits its stored axis / 1-axis -> FEA_BEAM_AXIS_INVALID / FEA_BEAM_ORIENTATION_INVALID / FEA_BEAM_NOT_PRISM; more than 5000 elements in a part ->
- *   FEA_MESH_TOO_LARGE; a target that finds no beam node -> FEA_TARGET_UNRESOLVED
+ *   FEA_MESH_TOO_LARGE; a target that finds no beam node -> FEA_TARGET_UNRESOLVED; an edge point as near an end edge as a long edge -> FEA_TARGET_AMBIGUOUS
  */
 export function buildBeamMesh(
   doc: CadDocument,
@@ -196,6 +219,8 @@ export function buildBeamMesh(
     const found = resolveTarget(lines, target, scale);
     if (typeof found === 'string')
       return { code: 'FEA_TARGET_UNRESOLVED', message: `target '${target.key}' (${target.entityId ?? 'probe'}): ${found}` };
+    if ('ambiguous' in found)
+      return { code: 'FEA_TARGET_AMBIGUOUS', message: `target '${target.key}' (${target.entityId ?? 'probe'}): ${found.ambiguous}` };
     nodeSets[target.key] = found.nodes;
     targets[target.key] = { residual: found.residual };
   }

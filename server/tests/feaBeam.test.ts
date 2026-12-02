@@ -343,6 +343,33 @@ describe.skipIf(READY)('beam parts solved by CalculiX', () => {
       expect(note('edge line load', await tipValue(session, analysisId), exact)).toBeLessThan(0.02);
     }, 120_000);
 
+  it('a root support given 1 mm inside the end (edgesNear on the top face) is the end edge, not the whole member: cantilever deflection within 2 %', async () => {
+    const tip = [LENGTH, NARROW / 2, WIDE / 2];
+    const { session, analysisId } = await run(
+      'rootedge',
+      plan('rootedge', box(), {}, { analysisType: 'static' }, 2, [
+        {
+          command: 'add_fea_constraint',
+          params: { analysisId: '$an', name: 'fix', kind: 'fixed', target: { entityId: '$bar', edgesNear: [[1, NARROW, WIDE / 2]] } },
+        },
+        {
+          command: 'add_fea_load',
+          params: { analysisId: '$an', name: 'tip', kind: 'force', vector: [0, -1000, 0], target: { entityId: '$bar', facesNear: [tip] } },
+        },
+        probeAt('u_y', tip),
+      ]),
+    );
+    const value = await tipValue(session, analysisId);
+    const check = await handCheck(
+      session,
+      'cantilever',
+      { P_N: 1000, L_mm: LENGTH, E_MPa: E, b_mm: WIDE, h_mm: NARROW, nu: NU },
+      { quantity: 'tip_deflection_timoshenko_mm', value },
+      0.02,
+    );
+    expect(check.within, `${value} mm, ${(check.difference * 100).toFixed(2)} % off`).toBe(true);
+  }, 120_000);
+
   it('self weight (gravity on beam elements): tip deflection w L^4 / (8 E I) within 3 %', async () => {
     const { session, analysisId } = await run(
       'gravity',

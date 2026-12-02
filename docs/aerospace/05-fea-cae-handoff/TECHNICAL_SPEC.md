@@ -1037,7 +1037,7 @@ the point the force acts at; refused with `distribution: 'per_node'` (FEA_LOAD_I
 
 FUNCTIONAL_SPEC FR-FEA-04 "`beam` is V2", V2 row "beams (CBAR/B32)": `set_part_idealization idealization: 'beam'` (MVP). The idealization is stored resolved:
 `{ kind: 'beam', section, sectionFrom, axis, orientation }` (`sectionFrom`: `geometry` = section and 1-axis re-read from the part at mesh time, `given` = `beamSection` was passed and is kept; `section`: `rect {width, height}` | `circ {diameter}` | `pipe {outerDiameter, wallThickness}`, document units; `axis`: world unit
-vector start to end; `orientation`: world unit vector of the section local 1-axis, the `rect` width direction). The old placeholder `section: string` is gone (nothing used it).
+vector start to end; `orientation`: unit vector of the section local 1-axis, the `rect` width direction: a WORLD vector for `sectionFrom: geometry`, a vector in the part's LOCAL frame for `given`, so a given section turns with its part). The old placeholder `section: string` is gone (nothing used it).
 
 - **What is a beam.** A box (axis = its longest side, or the side `beamAxis` names; two equal longest sides need `beamAxis`) or a cylinder (its axis). Axis, start and length are
   re-read from the entity at mesh time (a moved part moves its beam; one turned off its stored axis by more than 1 degree is FEA_BEAM_AXIS_INVALID). The section is read from the
@@ -1055,9 +1055,11 @@ vector start to end; `orientation`: world unit vector of the section local 1-axi
 - **Mesh (no Netgen).** `fea_mesh` of an all-beam case does not start the mesher: `@cae/beam/mesh` builds a structured line along the axis, `ceil(length / globalSize)`
   elements (at least 1, at most 5000 per part), B32 (order 2, mid nodes) or B31 (order 1); circ / pipe sections are always B32 (ccx refuses B31 for them), said in the summary.
   Mesher `llull-beam` 1. Node ids from 1 along the parts, no face sets. Targets resolve to beam nodes: `facesNear` only on an END face (axial distance within 1e-3 L of an
-  end) to the end node; `edgesNear`: a point on an end-face edge gives the end node; away from the end faces the nearest edge of a rectangular section is always a long edge, so ANY edgesNear point
-  inside the section reach gives EVERY node of the line (the load or support is spread along the edge, as for solids; no tolerance on the corner: 6-digit coordinates of far or turned
-  parts and given sections work); on a round section (circ / pipe) there is no long edge, so an edgesNear point away from the ends is refused (FEA_TARGET_UNRESOLVED, use `pointsNear`
+  end) to the end node; `edgesNear`: the NEAREST EDGE of a rectangular section decides. Distance to the nearest long edge = hypot(halfU - |pu|, halfV - |pv|) in section coordinates; to the nearest end-face
+  edge = hypot(axial distance to the nearer end, distance to the section outline). The nearer one wins: a long edge gives EVERY node of the line (the load or support is spread along
+  the edge, as for solids), an end-face edge its end node; a gap within the end tolerance (1e-3 of the length) is FEA_TARGET_AMBIGUOUS (move the point). No tolerance on the corner, so
+  6-digit coordinates of far or turned parts and given sections work, and a point 1 mm inside the root on the top face is the root edge, not the whole member. **A fixed support on a
+  long-edge target clamps all 6 dofs on every node: the whole member is fixed, it is not "resting on a wall".** On a round section (circ / pipe) there is no long edge: an edgesNear point within the end tolerance of an end gives the end node, away from the ends it is refused (FEA_TARGET_UNRESOLVED, use `pointsNear`
   or the end rim); `pointsNear` and probes (`P_`, `N_`) the nearest node by
   Euclidean distance (the point must be within the section reach of the axis); a force or moment on the whole line is split with the consistent shape-function shares (B32 L/6, 4L/6, L/6; B31 L/2),
   every other node target equally;
