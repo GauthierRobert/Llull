@@ -136,7 +136,7 @@ describe('per-client live stream cap', () => {
     }
   });
 
-  it('does not cap proxied streams (all clients share the proxy IP)', async () => {
+  it('a forwarded header does not escape the cap (loopback-only backend, no proxy: LC1)', async () => {
     process.env['LLULL_LIVE_MAX_PER_CLIENT'] = '1';
     const server = app.listen(0);
     const { port } = server.address() as { port: number };
@@ -145,7 +145,7 @@ describe('per-client live stream cap', () => {
     try {
       const first = await fetch(`http://127.0.0.1:${port}/live`, { headers: proxied, signal: controller.signal });
       const second = await fetch(`http://127.0.0.1:${port}/live`, { headers: proxied, signal: controller.signal });
-      expect([first.status, second.status]).toEqual([200, 200]);
+      expect([first.status, second.status]).toEqual([200, 429]);
     } finally {
       delete process.env['LLULL_LIVE_MAX_PER_CLIENT'];
       controller.abort();

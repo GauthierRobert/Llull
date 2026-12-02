@@ -12,6 +12,7 @@ import { createBeamLoads } from '@aec/industrial/steelDesign/steelBeamLoads';
 import { collectSteelBars } from '@aec/industrial/steelDesign/steelMemberBars';
 import { analyseSimpleBeam } from '@aec/industrial/steelDesign/steelBeamAnalysis';
 import { analysedRow, skippedRow } from '@aec/industrial/steelDesign/steelMemberRows';
+import { defaultContext } from '@core/commands/context';
 
 const IPE300 = (findProfile('IPE300')?.massPerMetre ?? 0) * G * 1e-3; // kN/m
 const HEB200 = (findProfile('HEB200')?.massPerMetre ?? 0) * G * 1e-3; // kN/m
@@ -348,7 +349,7 @@ describe('selection and results', () => {
     const heavy = check(squareBay({ equipmentKg: 900000 }));
     expect(heavy.ok).toBe(false);
     expect(heavy.totals.failing).toBeGreaterThan(0);
-    const result = checkSteelMembers.run(squareBay({ equipmentKg: 900000 }), {});
+    const result = checkSteelMembers.run(squareBay({ equipmentKg: 900000 }), {}, defaultContext());
     expect(result.summary).toContain('failure(s)');
   });
   it('restricts the report to a level but analyses the whole model', () => {
@@ -362,7 +363,7 @@ describe('selection and results', () => {
     expect(rowOf(ground, 'SC1').forces['NEd']).toBe(rowOf(all, 'SC1').forces['NEd']);
   });
   it('writes a CSV with one line per member', () => {
-    const result = checkSteelMembers.run(squareBay(), {});
+    const result = checkSteelMembers.run(squareBay(), {}, defaultContext());
     const csv = (result.data as { csv: string }).csv;
     expect(csv.trim().split('\n')).toHaveLength(9);
     expect(csv.startsWith('Mark,Role,Profile')).toBe(true);
@@ -428,7 +429,7 @@ describe('members that cannot be analysed', () => {
     expect(unknown.detail).toContain('not in the steel catalogue');
     expect(rowOf(data, 'RF1').detail).toContain('check_portal_frames');
     expect(rowOf(data, 'PU1').detail).toContain('check_purlins');
-    const result = checkSteelMembers.run(doc, {});
+    const result = checkSteelMembers.run(doc, {}, defaultContext());
     expect(result.summary).toContain('not analysed: ');
   });
   it('refuses sloping beams, inclined columns, horizontal braces and zero-length members', () => {

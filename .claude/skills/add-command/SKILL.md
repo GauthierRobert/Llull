@@ -33,7 +33,7 @@ Copy the skeleton in `.claude/context/command-layer.md` (Command skeleton).
 - No `<X>Params` interface, no `paramsSchema` literal — both are derived from `params`.
 - `execute` rejects schema-invalid params for you. `run` still checks semantics → unchanged doc,
   `affected: []`, explanatory summary. Never throw, never mutate.
-- Ids: `nextId(prefix)` from `@lib/id` (step-scoped automatically). Kernel: `ctx?.kernel` only,
+- Ids: `nextId(prefix)` from `@lib/id` (step-scoped automatically). Kernel: `ctx.kernel` only,
   plus `annotations: { requiresKernel: true }` — or kernel-optional (architecture L9: exact path with a
   kernel, clean fallback without, both tested). Queries: `annotations: { readOnly: true }`, value in `data`.
 - Structured doc-comment tags (`@affects @invariant @failure` only).

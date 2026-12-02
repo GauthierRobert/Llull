@@ -25,10 +25,7 @@ export function SignedActHost(): React.ReactElement | null {
             .dispatch(
               command,
               { ...params, ...stamped, confirmation },
-              {
-                onResult: ({ summary, changed }) =>
-                  usePaletteStore.getState().showResult({ commandName: command, summary, failed: !changed }),
-              },
+              { onResult: ({ summary, outcome }) => usePaletteStore.getState().showResult({ commandName: command, summary, outcome }) },
             ),
       }}
     />

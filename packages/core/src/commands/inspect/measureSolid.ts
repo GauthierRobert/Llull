@@ -9,13 +9,12 @@ import { recipeOf } from '../../geometry/shapeRecipe';
 import type { Bounds } from '../../geometry/bounds';
 import { formatLength } from '../../model/units';
 import { commandError, noop, report } from '../noop';
-import { currentContext } from '../context';
 import { MASS_UNITS, type MassFailure, densityParam, measureTotal, missingEntityResult } from './massMeasure';
 import { analyze, volumeOnlyResult, weightedResult } from './massPropertiesReport';
 
 /** World bounds of e and their source: the kernel's tight box of the placed exact shape (TR-ASC-15), else the analytic estimate. */
-function measuredBounds(doc: CadDocument, e: Entity, ctx: ExecutionContext | undefined): { bounds: Bounds; source: BoundsSource } {
-  const kernel = (ctx ?? currentContext()).kernel;
+function measuredBounds(doc: CadDocument, e: Entity, ctx: ExecutionContext): { bounds: Bounds; source: BoundsSource } {
+  const kernel = ctx.kernel;
   const exact = kernelEntityBounds(e, kernel);
   if (exact !== null) return { bounds: exact, source: 'exact' };
   if (e.kind === 'mesh' && e.brep !== undefined) {

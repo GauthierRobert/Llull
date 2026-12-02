@@ -15,7 +15,6 @@ import { len3 } from '../../lib/vec3';
 import { placedSurface, surfacePoleExtent } from '../../geometry/nurbsSurface';
 import { resolveSurfaceAnalysis } from '../../geometry/surfaceAnalysis/port';
 import type { ContinuityOrder, ContinuityTolerances, SurfaceAnalysisEngine } from '../../geometry/surfaceAnalysis/types';
-import { currentContext } from '../context';
 import { refuseSrf } from './shared';
 import { sig, sigVec } from './surfaceShared';
 import { maxOf } from '../../lib/arrayExtrema';
@@ -233,7 +232,7 @@ export const checkSurfaceQuality = defineCommand({
       g3Rel: tolerances.g3Rel.value,
       g3Abs: 1e-6 / size ** 2,
     };
-    const engine = resolveSurfaceAnalysis((ctx ?? currentContext()).surfaceAnalysis);
+    const engine = resolveSurfaceAnalysis(ctx.surfaceAnalysis);
     const findings: Finding[] = [];
     sheets.forEach((entity, index) =>
       appendAll(findings, knotFindings(entity, placed[index] as NurbsSurfaceData, engine, tol, require, samples, unit)),

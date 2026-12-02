@@ -4,10 +4,8 @@
  */
 
 import type { CfdResultArtifact } from '@core/model/cfdResult';
-import type { Vec3 } from '@core/model/types';
 import type { CfdCase, CfdResultSummary } from '@aero/cfd/types';
-
-const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+import { dot3 } from '@lib/vec3';
 
 /** The wgpu backend named in an adapter string such as `NVIDIA … (Vulkan, DiscreteGpu)`. */
 export function backendOf(adapter: string | undefined): 'vulkan' | 'metal' | 'dx12' | 'cpu' {
@@ -24,7 +22,7 @@ export function cfdSummary(cfdCase: CfdCase, artifact: CfdResultArtifact, result
   const q = flow.dynamicPressurePa;
   const qArea = q * cfdCase.reference.areaM2;
   const qAreaLength = qArea * cfdCase.reference.lengthM;
-  const drag = dot(forces.totalN, forces.dragAxis);
+  const drag = dot3(forces.totalN, forces.dragAxis);
   return {
     caseId: cfdCase.id,
     resultsHash,
@@ -36,8 +34,8 @@ export function cfdSummary(cfdCase: CfdCase, artifact: CfdResultArtifact, result
       totalN: forces.totalN,
       momentNm: forces.momentNm,
       cd: drag / qArea,
-      cl: dot(forces.totalN, forces.liftAxis) / qArea,
-      cs: dot(forces.totalN, forces.sideAxis) / qArea,
+      cl: dot3(forces.totalN, forces.liftAxis) / qArea,
+      cs: dot3(forces.totalN, forces.sideAxis) / qArea,
       cm: [forces.momentNm[0] / qAreaLength, forces.momentNm[1] / qAreaLength, forces.momentNm[2] / qAreaLength],
       cdAM2: drag / q,
     },

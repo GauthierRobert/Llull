@@ -9,9 +9,12 @@ export function computeDelta(prev: Xyz, next: Xyz): [number, number, number] {
   return [next.x - prev.x, next.y - prev.y, next.z - prev.z];
 }
 
-/** Mean of the three axes. */
-export function computeScaleFactor(scale: Xyz): number {
-  return (scale.x + scale.y + scale.z) / 3;
+/**
+ * The uniform factor a scale drag stands for: the axis that moved furthest from 1 (the dragged handle; all three for the centre
+ * handle). scale_entity is uniform, so the gizmo is held uniform to it while dragging and commits exactly what it shows.
+ */
+export function uniformScaleFactor(scale: Xyz): number {
+  return [scale.x, scale.y, scale.z].reduce((best, axis) => (Math.abs(axis - 1) > Math.abs(best - 1) ? axis : best), 1);
 }
 
 /** Deltas below this length are drags that did not move anything. */
@@ -53,8 +56,8 @@ export function gizmoDragCommit(mode: GizmoMode, id: string, start: GizmoTransfo
     const delta = computeDelta(start.rotation, end.rotation);
     return isNegligible(delta) ? null : { name: 'rotate_entity', params: { id, delta } };
   }
-  const previous = computeScaleFactor(start.scale);
-  const next = computeScaleFactor(end.scale);
+  const previous = uniformScaleFactor(start.scale);
+  const next = uniformScaleFactor(end.scale);
   const factor = previous > 0 ? next / previous : next;
   if (Math.abs(factor - 1) < MIN_DELTA || factor <= 0) return null;
   return { name: 'scale_entity', params: { id, factor } };

@@ -48,31 +48,6 @@ const dot = (p: ArrayLike<number>, q: ArrayLike<number>): number => {
   return sum;
 };
 
-/** Solves a small dense system by Gaussian elimination with partial pivoting; null when singular. */
-export function gaussSolve(m: number[][], r: number[]): number[] | null {
-  const n = r.length;
-  for (let c = 0; c < n; c++) {
-    let pivot = c;
-    for (let i = c + 1; i < n; i++)
-      if (Math.abs((m[i] as number[])[c] as number) > Math.abs((m[pivot] as number[])[c] as number)) pivot = i;
-    if (Math.abs((m[pivot] as number[])[c] as number) < 1e-300) return null;
-    [m[c], m[pivot]] = [m[pivot] as number[], m[c] as number[]];
-    [r[c], r[pivot]] = [r[pivot] as number, r[c] as number];
-    for (let i = c + 1; i < n; i++) {
-      const factor = ((m[i] as number[])[c] as number) / ((m[c] as number[])[c] as number);
-      for (let k = c; k < n; k++) (m[i] as number[])[k] = ((m[i] as number[])[k] as number) - factor * ((m[c] as number[])[k] as number);
-      r[i] = (r[i] as number) - factor * (r[c] as number);
-    }
-  }
-  const x = new Array<number>(n).fill(0);
-  for (let i = n - 1; i >= 0; i--) {
-    let sum = r[i] as number;
-    for (let k = i + 1; k < n; k++) sum -= ((m[i] as number[])[k] as number) * (x[k] as number);
-    x[i] = sum / ((m[i] as number[])[i] as number);
-  }
-  return x;
-}
-
 const rowDot = (row: SparseRow, x: ArrayLike<number>): number => {
   let sum = 0;
   for (const [k, c] of row) sum += c * (x[k] as number);

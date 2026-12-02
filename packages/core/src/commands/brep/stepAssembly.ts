@@ -7,12 +7,13 @@
  * instance, extra solids of the parent part for a nested one - never the surrounding component.
  */
 
-import { type CadDocument, type Component, type Entity, type InstanceEntity, type Vec3, is3D } from '../../model/types';
+import { type CadDocument, type Component, type Entity, type InstanceEntity, is3D } from '../../model/types';
 import type { GeometryKernel, ShapeHandle, StepAssemblyPart, StepOccurrence } from '../../geometry/kernel';
 import { exactOrMesh, exactRecipe } from '../kernelShape';
 import type { AssemblyStepLabels, NestedOccurrence } from './stepAssemblyLabels';
 import { MAX_INSTANCE_DEPTH, type StepEntry, instanceSolids, stepLabels } from './stepTargets';
 import { appendAll } from '../../lib/appendAll';
+import { scale3 } from '../../lib/vec3';
 
 export interface StepAssemblyPlan {
   readonly occurrences: StepOccurrence[];
@@ -37,8 +38,6 @@ function uniformScale(instance: InstanceEntity): number | null {
 
 /** One significant-digit rounding for every scale factor, so cache keys and scale recipes agree (3 x 0.1 = 0.3). */
 const roundFactor = (factor: number): number => Number(factor.toPrecision(12));
-
-const scalePosition = (position: Vec3, factor: number): Vec3 => [position[0] * factor, position[1] * factor, position[2] * factor];
 
 const factorText = (factor: number): string => String(Number(factor.toFixed(4)));
 
@@ -137,7 +136,7 @@ export function planStepAssembly(
       const label = twins.length > 1 ? `${use.base} ${twins.indexOf(use) + 1}` : use.base;
       if (use.shared === null) appendAll(baked, instanceSolids(doc, use.child, label, path.length));
       else {
-        nested.push({ part: use.shared.part, position: scalePosition(use.child.position, factor), rotation: use.child.rotation });
+        nested.push({ part: use.shared.part, position: scale3(use.child.position, factor), rotation: use.child.rotation });
         nestedLabels.push({ name: label, part: use.shared.index });
       }
     }

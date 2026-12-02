@@ -5,6 +5,7 @@ import { fromMm, toMm } from '@core/model/units';
 import type { BuildingModel, SteelMemberElement } from '@aec/building/types';
 import { findProfile } from '../../../steel/profiles';
 import { maxOf, minOf } from '@lib/arrayExtrema';
+import { polygonArea } from '@lib/polygon';
 
 /** A member top may be this far below the grating underside, mm. */
 const SUPPORT_GAP_MM = 10;
@@ -109,14 +110,6 @@ export function clip(ring: Ring, value: (point: Vec2) => number, limit: number, 
   return result;
 }
 
-const ringArea = (ring: Ring): number =>
-  Math.abs(
-    ring.reduce((sum, p, i) => {
-      const q = ring[(i + 1) % ring.length] as Vec2;
-      return sum + (p[0] * q[1] - q[0] * p[1]);
-    }, 0) / 2,
-  );
-
 /** The members on one support line (collinear within 5 mm along the bars): together they carry the panel edge. */
 export interface SupportGroup {
   /** Mean position of the axes along the bars. */
@@ -205,7 +198,7 @@ export function splitPanels(region: Ring, direction: Vec2, candidates: ReadonlyA
   for (let index = 0; index + 1 < lines.length; index++) {
     const [a, b] = [lines[index], lines[index + 1]] as [SupportGroup, SupportGroup];
     const strip = clip(clip(region, along, Math.max(a.sMm, sMin), 'above'), along, Math.min(b.sMm, sMax), 'below');
-    if (strip.length < 3 || ringArea(strip) <= 1) continue;
+    if (strip.length < 3 || polygonArea(strip) <= 1) continue;
     const [from, to] = acrossExtent(strip, direction);
     const carriers = [a, b].map((group) =>
       groupOf(group.members.filter((line) => Math.min(line.pMax, to) - Math.max(line.pMin, from) > OVERLAP_MM)),

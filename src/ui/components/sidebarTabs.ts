@@ -1,7 +1,7 @@
 /** Document-browser tabs (rail order): tab id, label, icon, rail section. Read by the Sidebar and the palette. */
 
 import { getCommand } from '@core/commands/registry';
-import { is3D, type CadDocument } from '@core/model/types';
+import type { CadDocument } from '@core/model/types';
 import type { SidebarTab } from '@ui/store';
 import type { IconName } from '@ui/components/Icon';
 
@@ -173,7 +173,9 @@ export const SIDEBAR_TAB_COUNTS: Readonly<Record<SidebarTab, (doc: CadDocument) 
   manufacturing: (doc) => Object.keys(doc.sheetMetal?.parts ?? {}).length,
   fasteners: (doc) => Object.keys(doc.fasteners?.stacks ?? {}).length,
   analysis: (doc) => doc.analysis?.caseOrder.length ?? 0,
-  aero: (doc) => Object.values(doc.entities).filter((entity) => is3D(entity) && entity.kind !== 'image').length,
+  // aero studies are queries on any solid: the tab joins the rail once the document holds aero definitions (airfoils, wings, bodies)
+  aero: (doc) =>
+    Object.keys(doc.aero?.airfoils ?? {}).length + Object.keys(doc.aero?.wings ?? {}).length + Object.keys(doc.aero?.bodies ?? {}).length,
   flow: (doc) => Object.keys(doc.cfd?.cases ?? {}).length,
   flight: (doc) => Object.keys(doc.flight?.scenarios ?? {}).length,
   pipestress: (doc) => Object.keys(doc.plant?.stress?.models ?? {}).length,

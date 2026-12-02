@@ -1,5 +1,5 @@
 /**
- * Building / industrial / civil commands folded into a more general one or renamed: old name -> rewrite onto the replacement, applied to
+ * Building / industrial / civil / electrical commands folded into a more general one or renamed: old name -> rewrite onto the replacement, applied to
  * saved feature-history and recipe steps on load.
  */
 
@@ -15,4 +15,5 @@ export const aecRetiredCommands: Readonly<Record<string, RetiredCommandRewrite>>
   update_pipe: renamed('update_drainage_pipe'),
   export_dxf: renamed('export_building_dxf'),
   export_long_section: renamed('export_road_long_section'),
+  add_cable: (params) => ({ name: 'import_cable_list', params: { rows: [params] } }),
 };

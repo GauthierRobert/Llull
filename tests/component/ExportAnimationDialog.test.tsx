@@ -9,6 +9,7 @@ import { TimelineDock } from '@ui/components/TimelineDock';
 import { renderAnimation, videoFileOf } from '@ui/services/animationExport';
 import { animationParams, defaultAnimationForm, videoLengthOf } from '@ui/services/animationExportModel';
 import { useStore } from '@ui/store';
+import type { DispatchOptions } from '@ui/store/storeTypes';
 import { useAnimationExportStore } from '@ui/store/animationExportStore';
 import { useDynamicsPlaybackStore } from '@ui/store/dynamicsPlaybackStore';
 
@@ -35,20 +36,21 @@ const PIXEL = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQD
 const TEXT_WARNING = { code: 'MOV_OVERLAY_TEXT_SKIPPED', message: 'the time label needs a font' };
 
 /** Answers like render_animation does (same `data` shape, asserted against the real command below) without rendering frames. */
-function cannedRender(
-  params: Record<string, unknown>,
-  options: { onResult?: (r: { summary: string; changed: boolean }) => void } | undefined,
-): void {
+function cannedRender(params: Record<string, unknown>, options: DispatchOptions | undefined): void {
   const format = params['format'];
   if (format === 'mp4') {
-    options?.onResult?.({ summary: 'render_animation refused: NATIVE_TOOL_MISSING — no video encoder (ffmpeg) found', changed: false });
+    options?.onResult?.({
+      summary: 'render_animation refused: NATIVE_TOOL_MISSING — no video encoder (ffmpeg) found',
+      changed: false,
+      outcome: 'refused',
+    });
     return;
   }
   const fileName = format === 'frames' ? 'sheet.png' : `animation.${String(format)}`;
   useStore.setState({
     lastMeasure: { command: 'render_animation', data: { files: [{ fileName, base64: PIXEL }], warnings: [TEXT_WARNING] } },
   });
-  options?.onResult?.({ summary: 'rendered', changed: false });
+  options?.onResult?.({ summary: 'rendered', changed: false, outcome: 'ok' });
 }
 
 beforeEach(() => {
@@ -266,7 +268,7 @@ function deferRender(): { finish: (files: Array<{ fileName: string; base64: stri
       dispatched.push({ name, params: params as Record<string, unknown> });
       pending = () => {
         useStore.setState({ lastMeasure: { command: 'render_animation', data: { files, warnings: [] } } });
-        options?.onResult?.({ summary: 'ok', changed: false });
+        options?.onResult?.({ summary: 'ok', changed: false, outcome: 'ok' });
       };
     },
   });

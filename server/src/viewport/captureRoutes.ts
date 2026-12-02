@@ -12,8 +12,8 @@ import { base64ToUint8Array } from '@lib/base64';
 import { pngHeader } from '@lib/pngHeader';
 import { guardMutation, guardRead, isInsecureNoToken } from '../security';
 import { answerFrame, pendingRequest, registerRenderer, type CaptureAnswer } from './captureBroker';
+import { openSseStream, writeSseEvent, writeSseFrame } from '../sseStream';
 
-const KEEPALIVE_MS = 25_000;
 const BYTES_PER_PIXEL = 4;
 /** Base64 grows 4/3; the rest is the JSON around it. */
 const BODY_SLACK_BYTES = 4096;
@@ -64,20 +64,12 @@ export function buildViewportRouter(restLimiter: RequestHandler): Router {
   const mutationGuard = guardMutation();
 
   router.get('/viewport/stream', restLimiter, streamNeedsToken, readGuard, (req, res) => {
-    res.setHeader('Content-Type', 'text/event-stream');
-    res.setHeader('Cache-Control', 'no-cache');
-    res.setHeader('Connection', 'keep-alive');
-    res.flushHeaders();
-    res.write(':connected\n\n');
-    const leave = registerRenderer((message) =>
-      res.write(`event: ${message.type}\ndata: ${JSON.stringify(message.type === 'capture' ? message.event : { id: message.id })}\n\n`),
+    let leave = (): void => undefined;
+    openSseStream(req, res, () => leave());
+    writeSseFrame(res, ':connected\n\n');
+    leave = registerRenderer((message) =>
+      writeSseEvent(res, message.type, message.type === 'capture' ? message.event : { id: message.id }),
     );
-    const keepalive = setInterval(() => res.write(':keepalive\n\n'), KEEPALIVE_MS);
-    req.on('close', () => {
-      clearInterval(keepalive);
-      leave();
-      res.end();
-    });
   });
 
   router.post('/viewport/frame/:id', restLimiter, mutationGuard, frameBody, (req, res) => {
@@ -93,7 +85,8 @@ export function buildViewportRouter(restLimiter: RequestHandler): Router {
           code: 'VIEWPORT_CAPTURE_FAILED',
         });
     }
-    res.status(answer !== null && answerFrame(id, answer) ? 200 : 404).json({ ok: true });
+    if (answer !== null && answerFrame(id, answer)) return void res.status(200).json({ ok: true });
+    res.status(404).json({ error: 'No capture is waiting under that id.' });
   });
 
   return router;

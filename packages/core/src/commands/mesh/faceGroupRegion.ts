@@ -76,7 +76,7 @@ const idList = (ids: ReadonlyArray<string>): string =>
  */
 export function faceGroupSelection(
   doc: CadDocument,
-  ctx: ExecutionContext | undefined,
+  ctx: ExecutionContext,
   command: string,
   id: string,
   loaded: SolidMesh,

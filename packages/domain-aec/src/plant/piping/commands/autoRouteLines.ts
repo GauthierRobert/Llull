@@ -199,7 +199,7 @@ export const autoRouteLines = defineCommand({
       .optional()
       .describe(`Default in-process search cap per first-move candidate (maximum ${TS_MAX_EXPANSIONS}).`),
   }),
-  run: (doc, params): CommandResult => {
+  run: (doc, params, ctx): CommandResult => {
     const mode = params.order ?? 'auto';
     const twice = duplicate(params.lines);
     if (twice >= 0)
@@ -297,7 +297,7 @@ export const autoRouteLines = defineCommand({
         data,
       );
     }
-    const placed = applyBranches(best.document, branches, best.outcomes);
+    const placed = applyBranches(best.document, branches, best.outcomes, ctx);
     const unreached = placed.outcomes.filter((outcome) => outcome.status !== 'routed');
     const branchData = { ...data, branches: placed.outcomes.map((outcome) => ({ ...outcome })) };
     if (unreached.length > 0 && params.partial !== true)

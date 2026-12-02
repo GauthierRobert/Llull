@@ -5,6 +5,7 @@ import { convertValue, isUnitFailure } from '@lib/quantity';
 import type { CrackGeometry, LoadHistory } from '@core/model/durability';
 import { historyProblem } from '../fatigue/historyData';
 import { solvedGeometry } from '../fracture/kSolutions';
+import { isFiniteNumber } from '@lib/isFiniteNumber';
 
 type Raw = Record<string, unknown>;
 
@@ -31,12 +32,11 @@ interface Scope {
 }
 
 const oneOf = (list: readonly string[], value: unknown): boolean => typeof value === 'string' && list.includes(value);
-const isNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
 const isText = (value: unknown): value is string => typeof value === 'string';
 const isFilled = (value: unknown): value is string => typeof value === 'string' && value.trim() !== '';
 
 function isQuantity(value: unknown): value is { value: number; unit: string } {
-  return isRecord(value) && isNumber(value['value']) && isText(value['unit']);
+  return isRecord(value) && isFiniteNumber(value['value']) && isText(value['unit']);
 }
 
 /** Pushes `${path}: ${message}` when `ok` is false. */
@@ -110,7 +110,7 @@ function checkHistory(scope: Scope, where: string, history: Raw): void {
   if (data['form'] === 'series') {
     dataOk = expect(
       scope,
-      Array.isArray(data['values']) && data['values'].every(isNumber),
+      Array.isArray(data['values']) && data['values'].every(isFiniteNumber),
       `${where}.data.values`,
       'must be a list of finite numbers',
     );
@@ -119,7 +119,7 @@ function checkHistory(scope: Scope, where: string, history: Raw): void {
     dataOk = expect(scope, Array.isArray(rows), `${where}.data.rows`, 'must be a list');
     if (Array.isArray(rows))
       rows.forEach((row, index) => {
-        const rowOk = isRecord(row) && isNumber(row['max']) && isNumber(row['min']) && isNumber(row['cycles']);
+        const rowOk = isRecord(row) && isFiniteNumber(row['max']) && isFiniteNumber(row['min']) && isFiniteNumber(row['cycles']);
         if (!expect(scope, rowOk, `${where}.data.rows[${index}]`, 'needs finite max, min and cycles')) dataOk = false;
       });
   } else expect(scope, false, `${where}.data.form`, 'must be series or blocks');
@@ -133,18 +133,18 @@ function checkHistory(scope: Scope, where: string, history: Raw): void {
 
 function checkFactors(scope: Scope, where: string, factors: unknown): void {
   if (!expect(scope, isRecord(factors), where, 'expected a factors record') || !isRecord(factors)) return;
-  expect(scope, isNumber(factors['damageLimit']) && factors['damageLimit'] > 0, `${where}.damageLimit`, 'must be a number > 0');
+  expect(scope, isFiniteNumber(factors['damageLimit']) && factors['damageLimit'] > 0, `${where}.damageLimit`, 'must be a number > 0');
   expect(scope, oneOf(COMPRESSIVE, factors['compressiveMean']), `${where}.compressiveMean`, 'must be no_benefit or formula');
   const scatter = factors['scatter'];
   if (scatter !== undefined)
     expect(
       scope,
-      isRecord(scatter) && isNumber(scatter['value']) && scatter['value'] >= 1 && isFilled(scatter['source']),
+      isRecord(scatter) && isFiniteNumber(scatter['value']) && scatter['value'] >= 1 && isFilled(scatter['source']),
       `${where}.scatter`,
       'needs value >= 1 and a non-empty source',
     );
   const band = factors['marginalBand'];
-  if (band !== undefined) expect(scope, isNumber(band) && band >= 0, `${where}.marginalBand`, 'must be a number >= 0');
+  if (band !== undefined) expect(scope, isFiniteNumber(band) && band >= 0, `${where}.marginalBand`, 'must be a number >= 0');
   const modifiers = factors['modifiers'];
   if (!expect(scope, Array.isArray(modifiers), `${where}.modifiers`, 'must be a list') || !Array.isArray(modifiers)) return;
   modifiers.forEach((entry, index) =>
@@ -152,7 +152,7 @@ function checkFactors(scope: Scope, where: string, factors: unknown): void {
       scope,
       isRecord(entry) &&
         oneOf(MODIFIER_NAMES, entry['name']) &&
-        isNumber(entry['value']) &&
+        isFiniteNumber(entry['value']) &&
         entry['value'] > 0 &&
         isFilled(entry['justification']),
       `${where}.modifiers[${index}]`,
@@ -167,7 +167,7 @@ function checkMapping(scope: Scope, where: string, mapping: unknown, histories: 
   mapping.forEach((entry, index) => {
     const path = `${where}[${index}]`;
     if (!expect(scope, isRecord(entry), path, 'expected { historyId, scale }') || !isRecord(entry)) return;
-    expect(scope, isNumber(entry['scale']), `${path}.scale`, 'must be a finite number');
+    expect(scope, isFiniteNumber(entry['scale']), `${path}.scale`, 'must be a finite number');
     if (entry['loadCase'] !== undefined) expect(scope, isText(entry['loadCase']), `${path}.loadCase`, 'must be text');
     const id = entry['historyId'];
     if (expect(scope, isText(id), `${path}.historyId`, 'must be a history id'))
@@ -191,14 +191,14 @@ function checkMeasureAndMean(scope: Scope, where: string, fatigueCase: Raw): voi
   const mean = fatigueCase['meanStress'];
   expect(
     scope,
-    oneOf(MEAN_MODELS, mean) || (isRecord(mean) && isNumber(mean['walker'])),
+    oneOf(MEAN_MODELS, mean) || (isRecord(mean) && isFiniteNumber(mean['walker'])),
     `${where}.meanStress`,
     'must be none, goodman, gerber, soderberg, morrow, swt or { walker }',
   );
   const locations = fatigueCase['locations'];
   expect(
     scope,
-    isRecord(locations) && locations['mode'] === 'hotspots' && isNumber(locations['count']) && locations['count'] >= 1,
+    isRecord(locations) && locations['mode'] === 'hotspots' && isFiniteNumber(locations['count']) && locations['count'] >= 1,
     `${where}.locations`,
     'needs mode hotspots and count >= 1',
   );
@@ -207,9 +207,9 @@ function checkMeasureAndMean(scope: Scope, where: string, fatigueCase: Raw): voi
     expect(
       scope,
       isRecord(notch) &&
-        isNumber(notch['kt']) &&
+        isFiniteNumber(notch['kt']) &&
         notch['kt'] >= 1 &&
-        isNumber(notch['q']) &&
+        isFiniteNumber(notch['q']) &&
         notch['q'] >= 0 &&
         notch['q'] <= 1 &&
         typeof notch['feIncludesKt'] === 'boolean',
@@ -248,17 +248,17 @@ function checkFatigueCase(scope: Scope, where: string, fatigueCase: Raw): void {
     isRecord(counting) &&
     oneOf(COUNTING_METHODS, counting['method']) &&
     oneOf(RESIDUES, counting['residue']) &&
-    (counting['gate'] === undefined || (isNumber(counting['gate']) && counting['gate'] >= 0));
+    (counting['gate'] === undefined || (isFiniteNumber(counting['gate']) && counting['gate'] >= 0));
   expect(scope, countingOk, `${where}.counting`, 'needs a rainflow method, a residue rule and an optional gate >= 0');
   const life = fatigueCase['requiredLife'];
   if (expect(scope, isRecord(life), `${where}.requiredLife`, 'expected { value, unit }') && isRecord(life)) {
-    expect(scope, isNumber(life['value']) && life['value'] > 0, `${where}.requiredLife.value`, 'must be a number > 0');
+    expect(scope, isFiniteNumber(life['value']) && life['value'] > 0, `${where}.requiredLife.value`, 'must be a number > 0');
     if (expect(scope, oneOf(LIFE_UNITS, life['unit']), `${where}.requiredLife.unit`, 'must be cycles, blocks, flights or hours')) {
       const perUnit = life['blocksPerUnit'];
       const needed = life['unit'] === 'flights' || life['unit'] === 'hours';
       expect(
         scope,
-        perUnit === undefined ? !needed : isNumber(perUnit) && perUnit > 0,
+        perUnit === undefined ? !needed : isFiniteNumber(perUnit) && perUnit > 0,
         `${where}.requiredLife.blocksPerUnit`,
         needed ? 'must be a number > 0 for flights and hours' : 'must be a number > 0 when present',
       );
@@ -315,10 +315,10 @@ function checkRetardation(scope: Scope, where: string, retardation: unknown): vo
   if (!isRecord(retardation)) return;
   if (kind === 'wheeler') {
     const exponent = retardation['exponent'];
-    expect(scope, isNumber(exponent) && exponent > 0, `${where}.exponent`, 'must be a number > 0');
+    expect(scope, isFiniteNumber(exponent) && exponent > 0, `${where}.exponent`, 'must be a number > 0');
   } else {
     const ratio = retardation['shutOffRatio'];
-    expect(scope, ratio === undefined || (isNumber(ratio) && ratio > 1), `${where}.shutOffRatio`, 'must be a number > 1');
+    expect(scope, ratio === undefined || (isFiniteNumber(ratio) && ratio > 1), `${where}.shutOffRatio`, 'must be a number > 1');
   }
   expect(
     scope,
@@ -341,13 +341,13 @@ function checkGrowthFactors(scope: Scope, where: string, factors: unknown): void
     if (factor !== undefined)
       expect(
         scope,
-        isRecord(factor) && isNumber(factor['value']) && factor['value'] >= 1 && isFilled(factor['source']),
+        isRecord(factor) && isFiniteNumber(factor['value']) && factor['value'] >= 1 && isFilled(factor['source']),
         `${where}.${name}`,
         'needs value >= 1 and a non-empty source',
       );
   }
   const band = factors['marginalBand'];
-  if (band !== undefined) expect(scope, isNumber(band) && band >= 0, `${where}.marginalBand`, 'must be a number >= 0');
+  if (band !== undefined) expect(scope, isFiniteNumber(band) && band >= 0, `${where}.marginalBand`, 'must be a number >= 0');
 }
 
 function checkGrowthCase(scope: Scope, where: string, growthCase: Raw): void {
@@ -368,7 +368,7 @@ function checkGrowthCase(scope: Scope, where: string, growthCase: Raw): void {
   expect(scope, oneOf(SEQUENCES, growthCase['sequence']), `${where}.sequence`, 'must be cycle_by_cycle or rainflow_blocks');
   const integration = growthCase['integration'];
   const step = isRecord(integration) ? integration['maxDaOverA'] : undefined;
-  expect(scope, isNumber(step) && step > 0 && step <= 0.5, `${where}.integration.maxDaOverA`, 'must be a number in (0, 0.5]');
+  expect(scope, isFiniteNumber(step) && step > 0 && step <= 0.5, `${where}.integration.maxDaOverA`, 'must be a number in (0, 0.5]');
   const growth = growthCase['growth'];
   if (expect(scope, isRecord(growth), `${where}.growth`, 'expected { aInitial, ... }') && isRecord(growth)) {
     checkLength(scope, `${where}.growth.aInitial`, growth['aInitial'], 'm');

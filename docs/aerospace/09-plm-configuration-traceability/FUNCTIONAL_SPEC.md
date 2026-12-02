@@ -211,7 +211,7 @@ the owner which human role must act.
 Same commands as tools of the `plm` toolset (a view, `@mcp/toolsets`): `plm_status` → `resolve_effectivity` →
 `plm_diff`; draft ECR/ECO; `revise_item` + model commands; `check_model`, `mass_properties`, `check_release_readiness`;
 `submit_for_review` returns "awaiting human approval (signature required)". After a human releases, the agent can call
-`verify_release` and `fai_report_skeleton`. `release_item` and `record_signature` are annotated `destructiveHint`.
+`verify_release` and `fai_report_skeleton`. `release_item` and `record_signature` are annotated `destructive`.
 
 ### 6.3 UI — review and approval surface (the human gates)
 

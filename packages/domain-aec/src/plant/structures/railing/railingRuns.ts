@@ -2,18 +2,16 @@
 
 import type { Vec3 } from '@core/model/types';
 import type { RailRun } from './railingLayout';
+import { hypot3, sub3 } from '@lib/vec3';
 
 const COLLINEAR = 1e-9;
 
-const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-const length = (v: Vec3): number => Math.hypot(v[0], v[1], v[2]);
-
 function continues(run: RailRun, next: RailRun): boolean {
-  const gap = length(sub(next.from, run.to));
-  const [a, b] = [sub(run.to, run.from), sub(next.to, next.from)];
-  const [la, lb] = [length(a), length(b)];
+  const gap = hypot3(sub3(next.from, run.to));
+  const [a, b] = [sub3(run.to, run.from), sub3(next.to, next.from)];
+  const [la, lb] = [hypot3(a), hypot3(b)];
   if (la === 0 || lb === 0 || gap > COLLINEAR * Math.max(1, la, lb)) return false;
-  const cross = length([a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]);
+  const cross = hypot3([a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]);
   const dot = a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
   return dot > 0 && cross <= COLLINEAR * la * lb;
 }
@@ -47,13 +45,13 @@ export function railChains(runs: ReadonlyArray<RailRun>): RailChain[] {
   for (const run of joinStraightRuns(runs)) {
     const chain = chains[chains.length - 1];
     const end = chain?.[chain.length - 1];
-    const scale = Math.max(1, length(sub(run.to, run.from)));
-    if (chain !== undefined && end !== undefined && length(sub(run.from, end)) <= COLLINEAR * scale) chain.push(run.to);
+    const scale = Math.max(1, hypot3(sub3(run.to, run.from)));
+    if (chain !== undefined && end !== undefined && hypot3(sub3(run.from, end)) <= COLLINEAR * scale) chain.push(run.to);
     else chains.push([run.from, run.to]);
   }
   return chains.map((points) => {
     const [first, last] = [points[0] as Vec3, points[points.length - 1] as Vec3];
-    const closed = points.length >= 4 && length(sub(first, last)) <= COLLINEAR * Math.max(1, length(sub(points[1] as Vec3, first)));
+    const closed = points.length >= 4 && hypot3(sub3(first, last)) <= COLLINEAR * Math.max(1, hypot3(sub3(points[1] as Vec3, first)));
     return { points: closed ? [...points.slice(0, -1), first] : points, closed };
   });
 }

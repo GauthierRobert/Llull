@@ -4,11 +4,10 @@ import { chamferNodes } from '../../geometry/blend/blendInfo';
 import { hasFillet } from '../../geometry/blend/continuity';
 import { entityLocalToWorld } from '../../geometry/entityFrame';
 import { is3D, type CadDocument, type Vec3 } from '../../model/types';
-import { currentContext } from '../context';
 import { report, tableRejection } from '../noop';
 import { defineCommand, z } from '../schema';
 import type { CommandResult } from '../types';
-import { checkBlends } from './checkBlends';
+import { execute } from '../execute';
 
 const refuse = tableRejection({
   SRF_ENTITY_NOT_FOUND: 'pass the id of a solid (a filleted solid draws its contacts; any other solid answers status "not_run")',
@@ -99,13 +98,14 @@ const emptyAnswer = (doc: CadDocument, summary: string, reason: string): Command
 
 /**
  * @affects none (read-only); data = { status, lines [{ role: contact | junction | corner | chamfer, edge, face, blend, profile, status: pass | warn | fail | not_run, angleRad, gap, deviation, points[] }], counts, blendsWithoutLines, findings [{ code, severity, face, edge, message }], firstFailure, notRunReason?, unit }
- * @invariant the readings are check_blends' own: checkBlends.run is called in-process on purpose (read-only, same tolerances, and it answers a missing kernel itself with notRunReason), never re-measured here; a line's status is the worst severity of the findings that name its edge and of the findings of its blend face alone (radius law; a face-level warn marks every line of the face); counts sum to lines.length (a line whose edge the kernel cannot sample is a "not_run" line with empty points); blend faces with no contact row are counted apart in blendsWithoutLines
+ * @invariant the readings are check_blends' own: check_blends is composed through execute (read-only, same tolerances; it answers a missing kernel itself with notRunReason), never re-measured here; a line's status is the worst severity of the findings that name its edge and of the findings of its blend face alone (radius law; a face-level warn marks every line of the face); counts sum to lines.length (a line whose edge the kernel cannot sample is a "not_run" line with empty points); blend faces with no contact row are counted apart in blendsWithoutLines
  * @invariant placement: points are the kernel's edge samples (kernel-local, the brep is before position / rotation) moved by the entity placement (rotation about the origin, then position, the rule of the viewport): world coordinates
+ * @invariant kernel-optional: with a kernel the edges are sampled exactly; without one the answer is status "not_run" (check_blends' own reason)
  * @failure unknown id or not a solid -> SRF_ENTITY_NOT_FOUND; a solid without a blend, or no exact kernel -> status "not_run" with notRunReason (no error)
  */
 export const blendOverlay = defineCommand({
   name: 'blend_overlay',
-  annotations: { readOnly: true, idempotent: true },
+  annotations: { kernelOptional: true, readOnly: true, idempotent: true },
   description:
     'Geometry to DRAW the check_blends readings of one solid for review, in world coordinates (document units): data.lines [{ role: "contact" | "junction" | "corner" | "chamfer", edge, face, blend, profile ("star" | "patch" for a corner patch), ' +
     'status: "pass" | "warn" | "fail" | "not_run", angleRad (largest angle between the outward normals on the line), gap, deviation (chamfer legs), points[] }], data.counts {pass, warn, fail, not_run} (they sum to the number of lines), data.blendsWithoutLines (blend faces with no contact to draw), data.findings (the first 20 warnings and failures of check_blends) and ' +
@@ -123,9 +123,8 @@ export const blendOverlay = defineCommand({
     if (recipe === undefined || !(hasFillet(recipe) || chamferNodes(recipe).length > 0))
       return emptyAnswer(doc, `blend_overlay: '${params.id}' has no blend; nothing to draw.`, 'no filleted or chamfered solid to check');
     const count = params.samples ?? 11;
-    const context = ctx ?? currentContext();
-    const data = checkBlends.run(doc, { ids: [params.id], samples: count }, context).data as Checked | undefined;
-    const kernel = context.kernel;
+    const data = execute(doc, 'check_blends', { ids: [params.id], samples: count }, ctx).data as Checked | undefined;
+    const kernel = ctx.kernel;
     const query = kernel?.faceQuery;
     const shape = kernel === null || kernel === undefined ? null : kernel.evaluate(recipe);
     if (data === undefined || kernel === null || kernel === undefined || query === undefined || shape === null) {

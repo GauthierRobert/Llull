@@ -1,6 +1,7 @@
 /** 3-2-1 statically determinate support (14 FLL): which global dofs to hold at three points so exactly the six rigid-body motions are removed. */
 
 import type { Vec3 } from '@core/model/vectors';
+import { cross3, distance3 } from '@lib/vec3';
 
 type SupportDof = 'ux' | 'uy' | 'uz';
 type RestraintRow = readonly [number, number, number, number, number, number];
@@ -28,11 +29,8 @@ export interface SupportPattern {
   readonly conditioning: number;
 }
 
-const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const distance = (p: Vec3, q: Vec3): number => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
-
 /** Row of the restraint matrix for holding `dof` at the scaled relative position `r`: [e, r x e]. */
-const restraintRow = (r: Vec3, dof: SupportDof): RestraintRow => [...UNIT[dof], ...cross(r, UNIT[dof])];
+const restraintRow = (r: Vec3, dof: SupportDof): RestraintRow => [...UNIT[dof], ...cross3(r, UNIT[dof])];
 
 /** Smallest pivot magnitude of a square matrix by complete-pivoting elimination (0 when singular). */
 function smallestPivot(rows: readonly RestraintRow[]): number {
@@ -77,7 +75,7 @@ function smallestPivot(rows: readonly RestraintRow[]): number {
  */
 export function bestSupportPattern(points: readonly [Vec3, Vec3, Vec3]): SupportPattern | null {
   const [p1, p2, p3] = points;
-  const spread = Math.max(distance(p1, p2), distance(p1, p3), distance(p2, p3));
+  const spread = Math.max(distance3(p1, p2), distance3(p1, p3), distance3(p2, p3));
   if (!(spread > 0 && Number.isFinite(spread))) return null;
   const centre: Vec3 = [(p1[0] + p2[0] + p3[0]) / 3, (p1[1] + p2[1] + p3[1]) / 3, (p1[2] + p2[2] + p3[2]) / 3];
   const relative = (p: Vec3): Vec3 => [(p[0] - centre[0]) / spread, (p[1] - centre[1]) / spread, (p[2] - centre[2]) / spread];

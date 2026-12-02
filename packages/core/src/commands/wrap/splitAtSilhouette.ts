@@ -6,12 +6,12 @@ import { nextId } from '../../lib/id';
 import { withEntity } from '../entity/entityOps';
 import { newEntity } from '../entity/newEntity';
 import { defineCommand, vec3, z } from '../schema';
+import { execute } from '../execute';
 import type { CommandResult } from '../types';
 import { wrapRejection } from './codes';
 import { isRejection, openSolid } from './faceSession';
 import { FREEFORM_GRID } from './freeformSilhouette';
 import { silhouettes } from './silhouette';
-import { splitFaceByCurves } from './splitFaceByCurves';
 
 /**
  * @affects creates one \`nurbs_curve\` (with \`onFace\`) per silhouette piece, then replaces the solid by the split result (a new mesh entity with the exact recipe) like split_face_by_curves; the curves stay
@@ -99,8 +99,9 @@ export const splitAtSilhouette = defineCommand({
       ids.push(id);
       pieces.push({ id, face: piece.face, kind: piece.kind, length: piece.length, deviation: piece.deviation });
     }
-    const split = splitFaceByCurves.run(
+    const split = execute(
       working,
+      'split_face_by_curves',
       { id: params.id, curveIds: ids, ...(params.tolerance === undefined ? {} : { tolerance: params.tolerance }) },
       ctx,
     );

@@ -1,10 +1,25 @@
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { expect, test } from './electronApp';
 import { applyTool, downloadText, elementRows, openBuilding, scheduleCsv, status } from './buildingHelpers';
 
 /**
  * End-to-end: an industrial (factory builder) workflow in the real app, covering
  * docs/INDUSTRIAL_PLAN.md I1–I10.
  */
+
+/**
+ * Clicks a structural check until its summary says `expected`. The check reads the window's document: right after a change the backend has
+ * answered but its live event may not have reached the window yet, and the panel drops a report once the building it checked changes.
+ */
+async function runCheck(page: Page, testId: string, expected: string | RegExp): Promise<void> {
+  await expect(async () => {
+    await page.getByTestId(testId).click();
+    await expect(page.getByTestId('frame-check-summary')).toContainText(expected, { timeout: 5_000 });
+  }).toPass({ timeout: 60_000 });
+}
+
+/** The 24 × 30 m crane hall of I38, without cladding. */
+const CRANE_HALL = { span: '24000', length: '30000', cladding: 'false', craneRailHeight: '6000' };
 
 /** A 24 × 36 m portal-frame hall with a 10 t crane, generated from the panel form. */
 async function hall(page: Page): Promise<void> {
@@ -34,6 +49,7 @@ test.describe('industrial workflow', () => {
     await applyTool(page, 'footing', { underColumns: 'false', x: '12000', y: '18000' });
     await expect(status(page)).toContainText('Added 1 pad footing');
     await applyTool(page, 'member', { profile: 'HEB300', z1: '9000', z2: '9000' });
+    await expect(status(page)).toContainText(/Added beam SB\d+/);
     const mark = /Added beam (SB\d+)/.exec((await status(page).textContent()) ?? '')?.[1] ?? '';
     const row = page.getByRole('button', { name: `Select Steel ${mark}`, exact: true });
     await row.click();
@@ -141,42 +157,34 @@ test.describe('industrial workflow', () => {
   test('I18–I19 — frame check, automatic design, welds', async ({ page }) => {
     await openBuilding(page);
     await applyTool(page, 'hall', { span: '24000', length: '30000', cladding: 'false' });
-    await page.getByTestId('frame-check').click();
-    await expect(page.getByTestId('frame-check-summary')).toContainText('Checked 6 frame(s)');
+    await runCheck(page, 'frame-check', 'Checked 6 frame(s)');
     await expect(page.getByTestId('frame-check-summary')).toContainText('failure(s)');
     await page.getByTestId('frame-design').click();
     await expect(status(page)).toContainText('Designed 6 frame(s)');
-    await page.getByTestId('frame-check').click();
-    await expect(page.getByTestId('frame-check-summary')).toContainText('all OK');
+    await runCheck(page, 'frame-check', 'all OK');
     const schedule = await scheduleCsv(page, 'connection');
     expect(schedule.text.split('\n')[1]).toMatch(/,a9 flanges \/ a6 web · \d+\.\d m$/);
   });
   test('I20–I23 — wind and crane combinations, buckling, sway stability, deflections', async ({ page }) => {
     await windyCraneHall(page);
-    await page.getByTestId('frame-check').click();
     const summary = page.getByTestId('frame-check-summary');
-    await expect(summary).toContainText('66 ULS combination(s)');
+    await runCheck(page, 'frame-check', '66 ULS combination(s)');
     await expect(summary).toContainText('qp = 0.7 kN/m²');
     await expect(summary).toContainText('min αcr');
     await expect(page.getByTestId('frame-check-row').filter({ hasText: 'deflection' }).first()).toBeVisible();
     await page.getByTestId('frame-design').click();
     await expect(status(page)).toContainText('Designed 6 frame(s) for 66 ULS combination(s)');
-    await page.getByTestId('frame-check').click();
-    await expect(summary).toContainText('all OK');
+    await runCheck(page, 'frame-check', 'all OK');
   });
   test('I24–I27 — bracing, foundations and crane runway checks', async ({ page }) => {
     await windyCraneHall(page);
     const summary = page.getByTestId('frame-check-summary');
-    await page.getByTestId('bracing-check').click();
-    await expect(summary).toContainText('Bracing check (qp 0.7 kN/m²');
+    await runCheck(page, 'bracing-check', 'Bracing check (qp 0.7 kN/m²');
     await expect(summary).toContainText('all OK');
-    await page.getByTestId('purlin-check').click();
-    await expect(summary).toContainText('Purlin check (qp');
+    await runCheck(page, 'purlin-check', 'Purlin check (qp');
     await expect(summary).toContainText('all OK');
-    await page.getByTestId('foundation-check').click();
-    await expect(summary).toContainText('Checked 12 footing(s)');
-    await page.getByTestId('runway-check').click();
-    await expect(summary).toContainText('crane runway beam(s)');
+    await runCheck(page, 'foundation-check', 'Checked 12 footing(s)');
+    await runCheck(page, 'runway-check', 'crane runway beam(s)');
     await expect(summary).toContainText('all OK');
     await page.getByTestId('frame-check-row').first().click();
     await expect(page.getByTestId('frame-check-row').first()).toContainText('CB');
@@ -201,8 +209,7 @@ test.describe('industrial workflow', () => {
     // The first Design frames sizes the hall twice (pinned, then fixed bases): ~30 s on its own.
     test.setTimeout(120_000);
     await openBuilding(page);
-    const hallFields = { span: '24000', length: '30000', cladding: 'false', craneRailHeight: '6000' };
-    await applyTool(page, 'hall', hallFields);
+    await applyTool(page, 'hall', CRANE_HALL);
     await page.getByLabel('Wind pressure qp (kN/m²)').fill('0.7');
     await page.getByTestId('frame-design').click();
     await expect(status(page)).toContainText('Designed 6 frame(s)');
@@ -213,19 +220,20 @@ test.describe('industrial workflow', () => {
     expect(Number(fixedTonnes)).toBeLessThan(0.75 * Number(pinnedTonnes));
     await expect(page.getByTestId('takeoff-member.HEB500.kg')).toHaveCount(0);
     await expect(page.getByTestId('takeoff-member.HEA400.kg')).toBeVisible();
+  });
+  test('I38 — a hall generated with fixed bases designs and checks', async ({ page }) => {
+    test.setTimeout(120_000);
     await openBuilding(page);
-    await applyTool(page, 'hall', { ...hallFields, columnBase: 'fixed' });
+    await applyTool(page, 'hall', { ...CRANE_HALL, columnBase: 'fixed' });
     await expect(status(page)).toContainText('fixed column bases');
     await page.getByLabel('Wind pressure qp (kN/m²)').fill('0.7');
     await page.getByTestId('frame-design').click();
     await expect(status(page)).toContainText('fixed bases: plate');
     await expect(page.getByTestId('takeoff-member.HEB500.kg')).toHaveCount(0);
     await expect(page.getByTestId('takeoff-member.HEA400.kg')).toBeVisible();
-    await page.getByTestId('frame-check').click();
-    await expect(page.getByTestId('frame-check-summary')).toContainText('all OK');
-    await page.getByTestId('foundation-check').click();
+    await runCheck(page, 'frame-check', 'all OK');
     // Moment bases need wider pads than the generated ones: the check reports the eccentric pressure.
-    await expect(page.getByTestId('frame-check-summary')).toContainText('overturning EQU');
+    await runCheck(page, 'foundation-check', 'overturning EQU');
   });
   test('I39 — a monopitch hall is generated, designed and checked', async ({ page }) => {
     await openBuilding(page);
@@ -236,14 +244,11 @@ test.describe('industrial workflow', () => {
     await page.getByLabel('Wind pressure qp (kN/m²)').fill('0.5');
     await page.getByTestId('frame-design').click();
     await expect(status(page)).toContainText('Designed 6 frame(s)');
-    await page.getByTestId('frame-check').click();
     const summary = page.getByTestId('frame-check-summary');
+    await runCheck(page, 'frame-check', 'all OK');
+    await runCheck(page, 'purlin-check', 'Purlin check (qp 0.5 kN/m²');
     await expect(summary).toContainText('all OK');
-    await page.getByTestId('purlin-check').click();
-    await expect(summary).toContainText('Purlin check (qp 0.5 kN/m²');
-    await expect(summary).toContainText('all OK');
-    await page.getByTestId('bracing-check').click();
-    await expect(summary).toContainText('all OK');
+    await runCheck(page, 'bracing-check', 'all OK');
   });
   test('full design workflow — fixed-base crane hall passes every check', async ({ page }) => {
     await openBuilding(page);

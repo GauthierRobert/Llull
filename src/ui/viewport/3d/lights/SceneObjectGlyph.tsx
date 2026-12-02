@@ -1,7 +1,8 @@
 // Shared drawing of a light / camera entity: line glyph (screen-constant size unless real-size), an invisible pick volume, and the
 // selection click. Sits at the entity's position and rotation; the actual three.js light (LightObject) is a child.
 
-import { useEffect, useMemo, useRef } from 'react';
+import { useMemo, useRef } from 'react';
+import { useDisposable } from '@ui/viewport/useDisposable';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { BaseEntity } from '@core/model/types';
@@ -44,22 +45,19 @@ export function SceneObjectGlyph({
   children,
 }: SceneObjectGlyphProps): React.ReactElement {
   const scaleRef = useRef<THREE.Group>(null);
-  const geometry = useMemo(() => {
+  const geometry = useDisposable(() => {
     const created = new THREE.BufferGeometry();
     created.setAttribute('position', new THREE.Float32BufferAttribute(positions.slice(), 3));
     return created;
   }, [positions]);
   const environment = useStore((s) => s.document.appearance?.environment);
   const background = environmentLook(environment, useViewportPalette().background).background;
-  const material = useMemo(
+  const material = useDisposable(
     () =>
       new THREE.LineBasicMaterial({ color: selected ? SELECTION_COLOR : glyphInk(color, background), depthTest: false, transparent: true }),
     [color, selected, background],
   );
-  const pickMaterial = useMemo(() => new THREE.MeshBasicMaterial({ visible: false, side: THREE.DoubleSide }), []);
-  useEffect(() => () => geometry.dispose(), [geometry]);
-  useEffect(() => () => material.dispose(), [material]);
-  useEffect(() => () => pickMaterial.dispose(), [pickMaterial]);
+  const pickMaterial = useDisposable(() => new THREE.MeshBasicMaterial({ visible: false, side: THREE.DoubleSide }), []);
   const lines = useMemo(() => {
     const object = new THREE.LineSegments(geometry, material);
     object.renderOrder = RENDER_ORDER;

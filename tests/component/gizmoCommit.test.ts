@@ -25,6 +25,8 @@ describe('gizmoDragCommit', () => {
       params: { id: 'b', factor: 2 },
     });
     expect(gizmoDragCommit('scale', 'b', rest, moved({}))).toBeNull();
+    // a single-axis drag commits that axis's factor (what the uniform-held gizmo showed), never the mean of the three
+    expect(gizmoDragCommit('scale', 'b', rest, moved({ scale: { x: 1, y: 3, z: 1 } }))?.params).toEqual({ id: 'b', factor: 3 });
     expect(gizmoDragCommit('scale', 'b', rest, moved({ scale: { x: 0, y: 0, z: 0 } }))).toBeNull();
   });
 });

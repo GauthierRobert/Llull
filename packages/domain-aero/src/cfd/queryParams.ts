@@ -1,11 +1,12 @@
 /**
  * Params of the result-query transports `cfd_probe`, `cfd_slice`, `cfd_streamlines` (12 CFD M3a, TECHNICAL_SPEC §4 / §5.5): one zod schema
- * per transport (validation here; `@protocol/cfdTools` publishes the same JSON Schema, pinned by a test), and the streamline rakes. Points,
+ * per transport (defined once here; the server's `cfd/cfdToolDefinitions.ts` publishes them as host tools), and the streamline rakes. Points,
  * normals and rake geometry are WORLD metres (like the case's probes); the job converts to the case frame of the stored field.
  */
 
 import { vec3, z } from '@core/commands/schema';
 import type { Vec3 } from '@core/model/types';
+import { lerp3 } from '@lib/vec3';
 
 /** Named caps (the native job refuses above them too: `llull_flow_core::query`). */
 export const CFD_QUERY_LIMITS = { maxProbes: 10_000, maxSeeds: 4096, maxSteps: 20_000, maxSliceSamples: 512 } as const;
@@ -102,13 +103,11 @@ export type CfdSliceParams = z.infer<typeof cfdSliceParams>;
 export type CfdStreamlinesParams = z.infer<typeof cfdStreamlinesParams>;
 type Rake = CfdStreamlinesParams['rake'];
 
-const lerp = (a: Vec3, b: Vec3, t: number): Vec3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
-
 /** Seeds of a rake (world metres), or why it has none: a plane over the seed cap. */
 export function rakeSeeds(rake: Rake): Vec3[] | string {
   switch (rake.kind) {
     case 'line':
-      return [...Array(rake.count).keys()].map((k) => (rake.count === 1 ? rake.start : lerp(rake.start, rake.end, k / (rake.count - 1))));
+      return [...Array(rake.count).keys()].map((k) => (rake.count === 1 ? rake.start : lerp3(rake.start, rake.end, k / (rake.count - 1))));
     case 'plane': {
       if (rake.nu * rake.nv > CFD_QUERY_LIMITS.maxSeeds)
         return `a plane rake of ${rake.nu} x ${rake.nv} seeds exceeds ${CFD_QUERY_LIMITS.maxSeeds}`;

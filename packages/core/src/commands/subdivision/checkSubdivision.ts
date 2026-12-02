@@ -3,7 +3,6 @@ import type { GeometryKernel } from '../../geometry/kernel';
 import { recipeOf } from '../../geometry/shapeRecipe';
 import type { CommandResult } from '../types';
 import { defineCommand, z } from '../schema';
-import { currentContext } from '../context';
 import { report } from '../noop';
 import { edgeSharpnessMap } from '../../geometry/subd/sharpness';
 import { symmetryDeviation } from '../../geometry/subd/symmetry';
@@ -184,7 +183,7 @@ export const checkSubdivision = defineCommand({
     appendAll(findings, [...extraordinary.findings, ...sharpnessBudgetFindings(entity)]);
     const euler = entity.vertices.length - topology.edges.length + entity.faces.length;
     const components = componentCount(entity.vertices.length, topology);
-    const kernel = (ctx ?? currentContext()).kernel;
+    const kernel = ctx.kernel;
     const patches = open || params.exactSeams !== true ? null : limitPatches(kernel, entity);
     appendAll(findings, patchSeamFindings(entity, patches, limits.patchSeamGap, limits.patchSeamAngleRad, doc.units));
     const status = findings.some((f) => f.severity === 'fail') ? 'fail' : findings.some((f) => f.severity === 'warn') ? 'warn' : 'pass';

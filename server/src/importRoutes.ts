@@ -1,43 +1,58 @@
 /**
- * POST /import/dwg: DWG -> ASCII DXF (`dwgConvert.ts`), then `import_dxf` / `import_survey_dxf` on the command bus.
- * Body: raw `application/octet-stream` bytes (params in the query string) or JSON
- * `{ base64, target, ...params }`. `target` = drawing (default) | survey.
- * Query/body params: sourceUnit, layers (comma list / array), and for survey: name, sources,
- * keepZeroElevation. 400 bad magic/body, 413 too big, 503 no converter, 504 timeout.
+ * POST /import/dwg: the binary upload transport of the `import_dwg` exchange tool (one pipeline: the tool converts with `dwgConvert.ts` and
+ * runs import_dxf / import_survey_dxf on the command bus). Body: raw `application/octet-stream` bytes (params in the query string) or JSON
+ * `{ base64, target, ...params }`; the params are the tool's (target, sourceUnit, layers, name, sources, keepZeroElevation; query-string
+ * lists and booleans are typed by the tool's schema). 400 bad magic / body / params, 413 too big, 422 failed conversion, 503 no converter,
+ * 504 timeout.
  */
 
 import express, { Router, type RequestHandler } from 'express';
 import { errorMessage } from '@lib/errorMessage';
 import { isRecord } from '@lib/isRecord';
-import { applyCommand } from './commandBus';
-import { convertDwgLimited, dwgConfigFromEnv, DwgConvertError } from './dwgConvert';
-import { guardMutation } from './security';
+import { buildExchangeToolDefinitions, type DwgConverterPort } from '@protocol/index';
 import type { DwgImportResponseBody, ErrorResponseBody } from '@protocol/restProtocol';
+import type { ParamsSchema } from '@core/commands/types';
+import { convertDwgLimited, dwgConfigFromEnv, DwgConvertError } from './dwgConvert';
+import { runLiveExchangeTool } from './liveExchange';
+import type { ExchangeOptions } from './pythonExchange';
+import { guardMutation } from './security';
 
-const LIST_KEYS = new Set(['layers', 'sources']);
-const BOOLEAN_KEYS = new Set(['keepZeroElevation']);
-const DRAWING_KEYS = ['sourceUnit', 'layers'];
-const SURVEY_KEYS = ['name', 'layers', 'sources', 'sourceUnit', 'keepZeroElevation'];
+const TOOL = 'import_dwg';
+/** Content params of the tool: the route's body is the content, a path in the exchange directory is not an HTTP input. */
+const CONTENT_KEYS: ReadonlySet<string> = new Set(['dwgBase64', 'path']);
 
-/** Lists: comma string or array; booleans: "true"/"1". */
-function coerce(key: string, value: unknown): unknown {
-  if (LIST_KEYS.has(key)) {
-    const items = Array.isArray(value) ? value : typeof value === 'string' ? value.split(',') : [];
-    return items.map((item) => String(item).trim()).filter((item) => item !== '');
-  }
-  if (BOOLEAN_KEYS.has(key)) return value === true || value === 'true' || value === '1';
-  return value;
+function toolSchema(): ParamsSchema {
+  const schema = buildExchangeToolDefinitions().find((tool) => tool.name === TOOL)?.inputSchema;
+  if (schema === undefined) throw new Error(`${TOOL} is not an exchange tool (wiring bug)`);
+  return schema;
 }
 
-function commandParams(target: 'drawing' | 'survey', source: Record<string, unknown>, text: string): Record<string, unknown> {
-  const params: Record<string, unknown> = { text };
-  for (const key of target === 'survey' ? SURVEY_KEYS : DRAWING_KEYS) {
-    if (source[key] !== undefined && source[key] !== '') params[key] = coerce(key, source[key]);
+/** The tool's params out of a query string or JSON body: a string list is split on commas, a string boolean is "true" / "1"; '' is absent. */
+function toolParams(source: Readonly<Record<string, unknown>>): Record<string, unknown> {
+  const params: Record<string, unknown> = {};
+  for (const [key, spec] of Object.entries(toolSchema().properties)) {
+    const value = source[key];
+    if (CONTENT_KEYS.has(key) || value === undefined || value === '') continue;
+    if (spec.type === 'array' && typeof value === 'string')
+      params[key] = value
+        .split(',')
+        .map((item) => item.trim())
+        .filter((item) => item !== '');
+    else if (spec.type === 'boolean' && typeof value === 'string') params[key] = value === 'true' || value === '1';
+    else params[key] = value;
   }
   return params;
 }
 
-export function buildImportRouter(restLimiter: RequestHandler): Router {
+/** The upload's bytes and params, or null for a body that is neither. */
+function uploadOf(body: unknown, query: Readonly<Record<string, unknown>>): { bytes: Buffer; source: Record<string, unknown> } | null {
+  if (Buffer.isBuffer(body)) return { bytes: body, source: { ...query } };
+  if (isRecord(body) && typeof body['base64'] === 'string')
+    return { bytes: Buffer.from(body['base64'], 'base64'), source: { ...query, ...body } };
+  return null;
+}
+
+export function buildImportRouter(restLimiter: RequestHandler, exchange: ExchangeOptions): Router {
   const router = Router();
   const limit = (): number => dwgConfigFromEnv().maxBytes;
   // Body parsers are built per request so LLULL_DWG_MAX_BYTES is honoured; JSON gets +33% for base64.
@@ -45,29 +60,40 @@ export function buildImportRouter(restLimiter: RequestHandler): Router {
   const json: RequestHandler = (req, res, next) => express.json({ limit: Math.ceil(limit() * 1.4) + 4096 })(req, res, next);
 
   router.post('/dwg', restLimiter, guardMutation(), raw, json, (req, res) => {
-    const body: unknown = req.body;
-    let bytes: Buffer;
-    let source: Record<string, unknown>;
-    if (Buffer.isBuffer(body)) {
-      bytes = body;
-      source = req.query;
-    } else if (isRecord(body) && typeof body['base64'] === 'string') {
-      bytes = Buffer.from(body['base64'], 'base64');
-      source = { ...req.query, ...body };
-    } else {
+    const upload = uploadOf(req.body as unknown, req.query);
+    if (upload === null)
       return void res.status(400).json({ error: 'Send the DWG as application/octet-stream bytes or JSON { "base64": "..." }.' });
-    }
-    const target = source['target'] ?? 'drawing';
-    if (target !== 'drawing' && target !== 'survey') return void res.status(400).json({ error: 'target must be "drawing" or "survey".' });
-    convertDwgLimited(bytes)
-      .then((text) => {
-        const command = target === 'survey' ? 'import_survey_dxf' : 'import_dxf';
-        const result = applyCommand(command, commandParams(target, source, text), undefined, 'rest');
-        res.status(200).json({ ...result, command, dxfBytes: Buffer.byteLength(text) } satisfies DwgImportResponseBody);
+    // The converter as the tool's port: the route keeps its HTTP status (413 / 422 / 503 / 504) and the DXF size.
+    // Any converter failure keeps an HTTP status: its own for a DwgConvertError, 500 for a spawn / IO error.
+    let conversionError: { status: number; message: string } | null = null;
+    let dxfBytes = 0;
+    const dwg: DwgConverterPort = {
+      convertDwg: async (dwgBase64) => {
+        try {
+          const text = await convertDwgLimited(Buffer.from(dwgBase64, 'base64'));
+          dxfBytes = Buffer.byteLength(text);
+          return text;
+        } catch (error) {
+          conversionError =
+            error instanceof DwgConvertError
+              ? { status: error.status, message: error.message }
+              : { status: 500, message: errorMessage(error) };
+          throw error;
+        }
+      },
+    };
+    const params: Record<string, unknown> = { ...toolParams(upload.source), dwgBase64: upload.bytes.toString('base64') };
+    runLiveExchangeTool(TOOL, params, { ...exchange, dwg }, 'rest')
+      .then((outcome) => {
+        const failed: { status: number; message: string } | null = conversionError;
+        if (failed !== null) return void res.status(failed.status).json({ error: failed.message } satisfies ErrorResponseBody);
+        if (outcome === null) throw new Error(`${TOOL} is not an exchange tool (wiring bug)`);
+        if (outcome.error?.code === 'CMD_INVALID_PARAMS')
+          return void res.status(400).json({ error: outcome.summary } satisfies ErrorResponseBody);
+        const command = params['target'] === 'survey' ? 'import_survey_dxf' : 'import_dxf';
+        res.status(200).json({ ...outcome, command, dxfBytes } satisfies DwgImportResponseBody);
       })
-      .catch((error: unknown) =>
-        res.status(error instanceof DwgConvertError ? error.status : 500).json({ error: errorMessage(error) } satisfies ErrorResponseBody),
-      );
+      .catch((error: unknown) => res.status(500).json({ error: errorMessage(error) } satisfies ErrorResponseBody));
   });
 
   return router;

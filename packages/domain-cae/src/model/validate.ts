@@ -14,6 +14,7 @@ import { creepErrors } from '../creep/validate';
 import { amErrors } from '../process/validate';
 import { pretensionErrors } from '../contact/pretensionValidate';
 import { appendAll } from '@lib/appendAll';
+import { isVec3 } from '@lib/vec3';
 
 const TYPES = [
   'static',
@@ -61,8 +62,6 @@ const QUANTITIES = [
 const ELEMENT_FAMILIES = ['tet', 'tri', 'quad', 'shell_quad', 'shell_tri', 'hex_dominant'];
 const IDEALIZATION_KINDS = ['solid', 'plane_stress', 'plane_strain', 'shell', 'beam'];
 
-const isVec3 = (value: unknown): boolean =>
-  Array.isArray(value) && value.length === 3 && value.every((c) => typeof c === 'number' && Number.isFinite(c));
 const oneOf = (list: readonly string[], value: unknown): boolean => typeof value === 'string' && list.includes(value);
 
 /** Paths of every non-finite number below `value`. */
@@ -240,7 +239,7 @@ function checkCase(scope: Scope, id: string, analysisCase: Record<string, unknow
       else if (
         (probe['axisPoint'] !== undefined && !isVec3(probe['axisPoint'])) ||
         (probe['axisDirection'] !== undefined &&
-          !(isVec3(probe['axisDirection']) && (probe['axisDirection'] as number[]).some((c) => c !== 0)))
+          !(isVec3(probe['axisDirection']) && (probe['axisDirection'] as readonly number[]).some((c) => c !== 0)))
       )
         errors.push(`${where}: probe '${pid}' has a malformed axis`);
   const heat = analysisCase['type'] === 'heat_steady' || analysisCase['type'] === 'heat_transient';

@@ -21,6 +21,7 @@ import { type PairTravel, type SubstepPrefetch, prefetchSubsteps, substepCount, 
 import type { GeometryQueryEngine } from '@core/geometry/geometryQueries';
 import { pow } from '@lib/pow';
 import { maxOf } from '@lib/arrayExtrema';
+import { scale3 } from '@lib/vec3';
 
 /** Most contact intervals per pair whose overlap volume is computed with the kernel. */
 const MAX_CLASSIFIED = 12;
@@ -207,8 +208,6 @@ interface PairReport {
     readonly penetrationEstimateMm: number | null;
   }>;
 }
-
-const mmPoint = (p: Vec3, k: number): Vec3 => [p[0] * k, p[1] * k, p[2] * k];
 
 function volumeAt(plan: MotionPlan, a: MotionPart, b: MotionPart, u: number): { volume: number; depth: number } | null {
   const poses: Record<string, BodyPoseAt> = {};
@@ -436,7 +435,7 @@ export interface MotionOutcome {
 }
 
 const momentWitness = (moment: Moment, points: readonly Vec3[], mmPerUnit: number): NonNullable<CheckItem['witness']> => ({
-  pointsMm: points.map((p) => mmPoint(p, mmPerUnit)),
+  pointsMm: points.map((p) => scale3(p, mmPerUnit)),
   timeS: moment.timeS,
   ...(moment.crankDeg === null ? {} : { crankDeg: moment.crankDeg }),
 });
@@ -537,7 +536,7 @@ export function runMotion(plan: MotionPlan, budget: Budget): MotionOutcome {
       minClearanceMm: best === null ? null : best.distance * mmPerUnit,
       timeS: best?.moment.timeS ?? null,
       crankDeg: best?.moment.crankDeg ?? null,
-      witnessMm: best === null ? null : [mmPoint(best.witness[0], mmPerUnit), mmPoint(best.witness[1], mmPerUnit)],
+      witnessMm: best === null ? null : [scale3(best.witness[0], mmPerUnit), scale3(best.witness[1], mmPerUnit)],
       status,
       collisions: intervals
         .slice(0, MAX_REPORTED_INTERVALS)

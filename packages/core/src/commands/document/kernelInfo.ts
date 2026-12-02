@@ -3,7 +3,6 @@
 import type { CommandResult } from '../types';
 import { defineCommand, z } from '../schema';
 import { report } from '../noop';
-import { currentContext } from '../context';
 import { DEFAULT_MODELING_TOLERANCE, modelingToleranceOf } from '../../model/kernelSettings';
 import { kernelMismatch, kernelStampOf } from '../persistence/kernelStamp';
 import { resolveFieldEngine } from '../../geometry/field/engine';
@@ -61,7 +60,7 @@ export const kernelInfo = defineCommand({
   annotations: { readOnly: true, idempotent: true },
   params: z.object({}),
   run: (doc, _params, ctx): CommandResult => {
-    const kernel = (ctx ?? currentContext()).kernel;
+    const kernel = ctx.kernel;
     const info = kernel?.info?.();
     const stamp = kernelStampOf(kernel);
     const active = stamp?.kernel ?? (kernel?.name === 'occt' || kernel?.name === 'manifold' ? kernel.name : null);

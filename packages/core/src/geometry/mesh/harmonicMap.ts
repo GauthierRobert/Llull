@@ -12,7 +12,7 @@ import { biCgStab } from '../../lib/biCgStab';
 import { conjugateGradient } from '../../lib/conjugateGradient';
 import type { MeshData } from '../../model/types';
 import type { Vec3 } from '../../model/vectors';
-import { hypot3 } from '../../lib/vec3';
+import { hypot3, cross3, dot3, sub3 } from '../../lib/vec3';
 
 export interface HarmonicMap {
   /** Parameters (u, v) in [0, 1] of every vertex of the region, by mesh vertex index. */
@@ -59,10 +59,6 @@ const MIN_BOUNDARY_VERTICES = 4;
 
 /** Iterations per coordinate a region of `n` interior vertices is given: the system is solved in about 1.5 sqrt(n) of them, with a margin. */
 export const iterationBudget = (n: number): number => Math.min(4 * n, ITERATION_CAP, 400 + Math.ceil(12 * Math.sqrt(n)));
-
-const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 
 const notDisk = (message: string): HarmonicRefusal => ({ code: 'MESH_FIT_NOT_DISK', message });
 
@@ -175,8 +171,8 @@ function pickCorners(loop: ReadonlyArray<number>, point: (v: number) => Vec3, ar
   const window = Math.max(1, Math.round(n / 32));
   const turning = loop.map((v, i) => {
     const [before, here, ahead] = [point(loop[(i + n - (window % n)) % n] as number), point(v), point(loop[(i + window) % n] as number)];
-    const [a, b] = [sub(here, before), sub(ahead, here)];
-    return Math.atan2(hypot3(cross(a, b)), dot(a, b));
+    const [a, b] = [sub3(here, before), sub3(ahead, here)];
+    return Math.atan2(hypot3(cross3(a, b)), dot3(a, b));
   });
   const apart = (i: number, j: number): number => {
     const d = Math.abs((arc[i] as number) - (arc[j] as number));
@@ -240,11 +236,11 @@ function cotangentWeights(mesh: MeshData, faces: ReadonlyArray<number>): Map<num
     const ids = [0, 1, 2].map((k) => mesh.indices[3 * f + k] as number);
     for (let k = 0; k < 3; k++) {
       const [apex, a, b] = [ids[k] as number, ids[(k + 1) % 3] as number, ids[(k + 2) % 3] as number];
-      const [ea, eb] = [sub(point(a), point(apex)), sub(point(b), point(apex))];
-      const area2 = hypot3(cross(ea, eb));
+      const [ea, eb] = [sub3(point(a), point(apex)), sub3(point(b), point(apex))];
+      const area2 = hypot3(cross3(ea, eb));
       if (!(area2 > 0)) continue;
       const key = Math.min(a, b) * vertexCount + Math.max(a, b);
-      weights.set(key, (weights.get(key) ?? 0) + dot(ea, eb) / area2 / 2);
+      weights.set(key, (weights.get(key) ?? 0) + dot3(ea, eb) / area2 / 2);
     }
   }
   return weights;
@@ -259,11 +255,11 @@ function meanValueWeights(mesh: MeshData, faces: ReadonlyArray<number>): Map<num
     const ids = [0, 1, 2].map((k) => mesh.indices[3 * f + k] as number);
     for (let k = 0; k < 3; k++) {
       const [apex, a, b] = [ids[k] as number, ids[(k + 1) % 3] as number, ids[(k + 2) % 3] as number];
-      const [ea, eb] = [sub(point(a), point(apex)), sub(point(b), point(apex))];
-      const [la, lb, area2] = [Math.hypot(ea[0], ea[1], ea[2]), Math.hypot(eb[0], eb[1], eb[2]), hypot3(cross(ea, eb))];
+      const [ea, eb] = [sub3(point(a), point(apex)), sub3(point(b), point(apex))];
+      const [la, lb, area2] = [Math.hypot(ea[0], ea[1], ea[2]), Math.hypot(eb[0], eb[1], eb[2]), hypot3(cross3(ea, eb))];
       if (!(area2 > 0)) continue;
       // tan(theta / 2) = |ea x eb| / (|ea| |eb| + ea . eb)
-      const half = area2 / (la * lb + dot(ea, eb));
+      const half = area2 / (la * lb + dot3(ea, eb));
       for (const [other, length] of [
         [a, la],
         [b, lb],
@@ -411,7 +407,7 @@ export function harmonicMap(mesh: MeshData, faces: ReadonlyArray<number>, option
   if ('code' in topology) return topology;
   const point = pointOf(mesh);
   const { loop } = topology;
-  const lengths = loop.map((v, i) => hypot3(sub(point(loop[(i + 1) % loop.length] as number), point(v))));
+  const lengths = loop.map((v, i) => hypot3(sub3(point(loop[(i + 1) % loop.length] as number), point(v))));
   const perimeter = lengths.reduce((sum, length) => sum + length, 0);
   if (!(perimeter > 0)) return notDisk('the boundary loop of the region has no length');
   const arc: number[] = [];
@@ -494,7 +490,7 @@ export function parameterStretch(
     const [du1, dv1, du2, dv2] = [b[0] - a[0], b[1] - a[1], c[0] - a[0], c[1] - a[1]];
     const det = du1 * dv2 - du2 * dv1;
     if (!(Math.abs(det) > 1e-18)) continue;
-    const [e1, e2] = [sub(point(ib), point(ia)), sub(point(ic), point(ia))];
+    const [e1, e2] = [sub3(point(ib), point(ia)), sub3(point(ic), point(ia))];
     // P = e1 s + e2 t with (s, t) the barycentric inverse of the parameter triangle: dP/du = (e1 dv2 - e2 dv1) / det, dP/dv = (e2 du1 - e1 du2) / det
     const pu: Vec3 = [
       ((e1[0] as number) * dv2 - (e2[0] as number) * dv1) / det,

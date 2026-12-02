@@ -8,6 +8,7 @@ import { stringFields } from '@ui/resultData';
 import { embeddedPng } from '@ui/svgPicture';
 import { Icon } from './Icon';
 import { ModalDialog } from './ModalDialog';
+import { NumberField } from './NumberField';
 
 type ImageLook = 'presentation' | 'engineering';
 type ImageView = 'iso' | 'front' | 'back' | 'left' | 'right' | 'top' | 'bottom';
@@ -117,25 +118,11 @@ function SaveImageForm({ onClose }: { onClose: () => void }): React.ReactElement
         <div className="save-image__size">
           <label className="save-image__field">
             Width (px)
-            <input
-              type="number"
-              min={64}
-              max={2000}
-              value={width}
-              aria-label="Width (px)"
-              onChange={(e) => setWidth(Number(e.target.value))}
-            />
+            <NumberField min={64} max={2000} value={width} aria-label="Width (px)" onValueChange={setWidth} />
           </label>
           <label className="save-image__field">
             Height (px)
-            <input
-              type="number"
-              min={64}
-              max={2000}
-              value={height}
-              aria-label="Height (px)"
-              onChange={(e) => setHeight(Number(e.target.value))}
-            />
+            <NumberField min={64} max={2000} value={height} aria-label="Height (px)" onValueChange={setHeight} />
           </label>
         </div>
         <label className="save-image__field">

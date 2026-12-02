@@ -9,16 +9,7 @@ import { meshDiagonal } from '../../geometry/mesh/weld';
 import { defineCommand, z } from '../schema';
 import { report } from '../noop';
 import type { CommandResult, ExecutionContext } from '../types';
-import {
-  contextOf,
-  engineOutcome,
-  isCommandResult,
-  isLoadFailure,
-  loadSolidMesh,
-  meshRejection,
-  namedDefault,
-  withConventions,
-} from './meshCommon';
+import { engineOutcome, isCommandResult, isLoadFailure, loadSolidMesh, meshRejection, namedDefault, withConventions } from './meshCommon';
 
 /** Fit tolerance as a fraction of the bounding-box diagonal (named default). */
 const TOLERANCE_FRACTION = 0.001;
@@ -27,13 +18,13 @@ const DEFAULT_FEATURE_ANGLE_DEG = 30;
 /** Segment `mesh` through the installed engines; the engine's refusal (a coded rejection) or the segmentation with its provenance. */
 export function runSegmentation(
   doc: CadDocument,
-  ctx: ExecutionContext | undefined,
+  ctx: ExecutionContext,
   command: string,
   id: string,
   mesh: MeshData,
   params: { featureAngleDeg: number; fitTolerance: number; kinds: PrimitiveKind[] },
 ): { segmentation: Segmentation; provenance: MeshProvenance } | CommandResult {
-  const engine = resolveMeshEngine(contextOf(ctx).meshProcessing);
+  const engine = resolveMeshEngine(ctx.meshProcessing);
   const outcome = engineOutcome(
     doc,
     command,
@@ -97,7 +88,7 @@ export const segmentMesh = defineCommand({
     maxListed: z.number().int().min(0).optional().describe('Longest group / adjacency list returned; totals are exact. Default 50.'),
   }),
   run: (doc, { id, featureAngleDeg, fitTolerance, kinds, maxListed }, ctx): CommandResult => {
-    const loaded = loadSolidMesh(doc, id, undefined, contextOf(ctx).meshAssets);
+    const loaded = loadSolidMesh(doc, id, undefined, ctx.meshAssets);
     if (isLoadFailure(loaded)) return meshRejection(doc, 'segment_mesh', loaded.code, loaded.message, loaded.ids);
     const tolerance = fitTolerance ?? TOLERANCE_FRACTION * meshDiagonal(loaded.mesh.positions);
     const angle = featureAngleDeg ?? DEFAULT_FEATURE_ANGLE_DEG;

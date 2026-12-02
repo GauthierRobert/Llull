@@ -8,6 +8,7 @@ import { classifyAgainstSection } from '@core/geometry/sectionBox';
 import { apply, data, expectRefusal, ok } from '../../helpers/commandAssertions';
 import { expectPure } from '../../helpers/expectNoOp';
 import { renderView } from '@core/commands/render/renderView';
+import { defaultContext } from '@core/commands/context';
 
 /** Three 1000 mm boxes in a row along x (a at 0, b at 3000, c at 6000), named a / b / c. */
 function scene(): CadDocument {
@@ -411,7 +412,7 @@ describe('VIS-M4b review follow-ups', () => {
   it('refuses a 12-frame 1920x1080 strip and runs render_view with a profile and no context', () => {
     expectRefusal(scene(), 'render_view', { turntable: { frames: 12 }, width: 1920, height: 1080 }, 'VIS_RENDER_BUDGET', 'width');
     const doc = withProfile(scene());
-    const result = renderView.run(doc, { colourProfileId: 'by-name', mode: 'vector', width: 100, height: 100 } as never, undefined);
+    const result = renderView.run(doc, { colourProfileId: 'by-name', mode: 'vector', width: 100, height: 100 } as never, defaultContext());
     expect((result.data as { legend: { count: number }[] }).legend[0]?.count).toBe(1);
   });
 });

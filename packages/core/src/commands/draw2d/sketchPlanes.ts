@@ -9,7 +9,6 @@ import { is2D } from '../../model/types';
 import type { PlaneFrame, SketchPlane, SketchPlaneBase } from '../../model/sketchPlanes';
 import type { CommandResult, ExecutionContext } from '../types';
 import { defineCommand, vec2, vec3, z } from '../schema';
-import { currentContext } from '../context';
 import { changed, noop } from '../noop';
 import { nextId } from '../../lib/id';
 import { add3, cross3, dot3, normalize3, scale3, sub3 } from '../../lib/vec3';
@@ -63,12 +62,12 @@ type FacePick = {
 
 function faceFrame(
   doc: CadDocument,
-  ctx: ExecutionContext | undefined,
+  ctx: ExecutionContext,
   face: FacePick,
 ): { readonly frame: PlaneFrame; readonly name: string | null } | { readonly problem: string; readonly code?: string } {
   const validation = validateSolidTarget(doc, 'create_sketch_plane', face.id);
   if ('summary' in validation) return { problem: validation.summary };
-  const kernel = (ctx ?? currentContext()).kernel;
+  const kernel = ctx.kernel;
   if (!kernel) return { problem: kernelUnavailable('create_sketch_plane') };
   const shape = kernel.evaluate(operandRecipe(kernel, validation.entity));
   if (shape === null) return { problem: `kernel could not build '${face.id}'` };

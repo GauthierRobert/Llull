@@ -12,7 +12,6 @@ import type { ImportedShapes, ImportShapesResult } from '../../geometry/kernelPo
 import type { ImportedExchange, ImportExchangeResult } from '../../geometry/kernelExchange';
 import { defineCommand, z } from '../schema';
 import { codedRejection, report } from '../noop';
-import { currentContext } from '../context';
 import { makeBlob } from '../../model/blobs';
 import { MM_PER_UNIT } from '../../model/units';
 import { modelingToleranceOf } from '../../model/kernelSettings';
@@ -61,7 +60,7 @@ interface Read {
 }
 
 /** The file through the product-tree reader when the kernel has one (names, colours, placements), else the flat solid list; or the coded refusal. */
-function readFile(doc: CadDocument, params: Params, ctx: ExecutionContext | undefined): Read | CommandResult {
+function readFile(doc: CadDocument, params: Params, ctx: ExecutionContext): Read | CommandResult {
   if ((params.stepBase64 === undefined) === (params.text === undefined))
     return refuse(
       doc,
@@ -69,7 +68,7 @@ function readFile(doc: CadDocument, params: Params, ctx: ExecutionContext | unde
       'pass the file as stepBase64 (base64) or text (Part 21 / IGES), not both',
       'give exactly one of stepBase64 or text',
     );
-  const kernel = (ctx ?? currentContext()).kernel;
+  const kernel = ctx.kernel;
   if (kernel?.importShapes === undefined || kernel.loadBlob === undefined)
     return refuse(doc, ...IMPORT_ERRORS.unavailable, 'the active kernel has no exact STEP reader (kernel_info shows it)');
   const text = stepText(params);

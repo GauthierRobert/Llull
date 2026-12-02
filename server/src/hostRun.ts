@@ -10,9 +10,9 @@ import type { CadDocument } from '@core/model/types';
 import { type CommandRun, runCommandOutcome } from '@protocol/commandOutcome';
 import { fillHostParams } from '@protocol/hostParams';
 import { withoutConfirmations } from '@lib/withoutConfirmations';
-import { serverContext } from '../fea/context';
-import { resolveDeferred, type Refusal, type ResolveOptions } from '../native/deferredRun';
-import { type AuditLog, appendSafely, auditDir, createAuditLog, paramsHash } from './auditChain';
+import { serverContext } from './serverContext';
+import { resolveDeferred, type Refusal, type ResolveOptions } from './native/deferredRun';
+import { type AuditLog, appendSafely, auditDir, createAuditLog, paramsHash } from './plm/auditChain';
 
 function hostUser(env: NodeJS.ProcessEnv): string {
   const configured = env['LLULL_USER'];

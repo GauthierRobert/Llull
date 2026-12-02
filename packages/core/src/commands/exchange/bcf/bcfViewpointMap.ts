@@ -8,12 +8,12 @@ import { canonicalJson } from '../../../lib/canonicalJson';
 import { nameUuid } from '../../../lib/nameUuid';
 import { documentProjection } from '../../../plugins/host';
 import type { BcfComponentRef, BcfVisualization } from './bcfVisualizationRead';
+import { hypot3 } from '../../../lib/vec3';
 
 /** The model invariant (|direction| = |up| = 1 ± 1e-6, |direction·up| ≤ 1e-6): a BCF camera inside it is stored as written, so a round trip keeps its digits. */
 function withinTolerance({ direction, up }: ViewpointCamera): boolean {
-  const length = (v: Vec3): number => Math.hypot(v[0], v[1], v[2]);
   const along = direction[0] * up[0] + direction[1] * up[1] + direction[2] * up[2];
-  return Math.abs(length(direction) - 1) <= 1e-6 && Math.abs(length(up) - 1) <= 1e-6 && Math.abs(along) <= 1e-6;
+  return Math.abs(hypot3(direction) - 1) <= 1e-6 && Math.abs(hypot3(up) - 1) <= 1e-6 && Math.abs(along) <= 1e-6;
 }
 
 export interface MappedViewpoint {

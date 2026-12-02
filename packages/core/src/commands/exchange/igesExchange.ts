@@ -8,7 +8,6 @@ import type { CadDocument } from '../../model/types';
 import type { CommandResult } from '../types';
 import type { GeometryKernel } from '../../geometry/kernel';
 import { confirmExportControlled, defineCommand, z } from '../schema';
-import { currentContext } from '../context';
 import { kernelUnavailable } from '../kernelRefusal';
 import { changed, commandError, exportRefusal, noop, rejection, report } from '../noop';
 import { base64ToText } from '../../lib/base64';
@@ -91,7 +90,7 @@ export const importIges = defineCommand({
     if ((params.text === undefined) === (params.igesBase64 === undefined))
       return refuse('CMD_INVALID_PARAMS', 'pass the file as text or igesBase64, not both', 'give exactly one of text or igesBase64');
     const text = params.text ?? base64ToText(params.igesBase64 ?? '');
-    const kernel = (ctx ?? currentContext()).kernel;
+    const kernel = ctx.kernel;
     if (kernel?.importExchange === undefined || kernel.loadBlob === undefined)
       return refuse(
         'KRN_NO_EXACT_KERNEL',
@@ -260,7 +259,7 @@ export const exportIges = defineCommand({
   run: (doc, { entityIds, useSelection, mode, acceptUnverified, confirmExportControlled: confirmation }, ctx): CommandResult => {
     const refused = exportRefusal(doc, 'export_iges', 'step', confirmation, ctx);
     if (refused !== null) return refused;
-    const kernel = (ctx ?? currentContext()).kernel;
+    const kernel = ctx.kernel;
     if (!kernel) return noop(doc, kernelUnavailable('export_iges'));
     const fail = (code: string, why: string, remediation: string): CommandResult =>
       rejection(doc, `export_iges: ${code} — ${why}; nothing was exported; no-op.`, commandError(code, remediation));

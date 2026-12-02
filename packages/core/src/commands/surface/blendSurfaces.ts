@@ -10,7 +10,6 @@ import type { NurbsSurfaceData } from '../../lib/nurbs/surfaceTypes';
 import { placedSurface, surfacePoleExtent } from '../../geometry/nurbsSurface';
 import { resolveSurfaceAnalysis } from '../../geometry/surfaceAnalysis/port';
 import type { ContinuityJoint } from '../../geometry/surfaceAnalysis/types';
-import { currentContext } from '../context';
 import { refuseSrf } from './shared';
 import { commitSurface, isRefusal, sig, surfaceEntityOf, surfaceStyleFields } from './surfaceShared';
 import { maxOf } from '../../lib/arrayExtrema';
@@ -105,7 +104,7 @@ export const blendSurfaces = defineCommand({
     ]);
     const size = Math.max(maxOf(extent), 1e-9);
     const tolerances = { g0: 1e-5 * size, g1AngleRad: 0.01, g2Rel: 0.1, g2Abs: 1e-9, g3Rel: 0.1, g3Abs: 1e-6 / size ** 2 };
-    const engine = resolveSurfaceAnalysis((ctx ?? currentContext()).surfaceAnalysis);
+    const engine = resolveSurfaceAnalysis(ctx.surfaceAnalysis);
     const jointA = engine.continuity(
       { type: 'surface', surface: surfaceA, side: sideA },
       { type: 'surface', surface: built.surface, side: 'v0' },

@@ -10,14 +10,17 @@ import { DEFAULT_EXPLICIT_TIMEOUT_S } from '../src/native/explicitRun';
 import { NATIVE_EXPANSIONS_CEILING, NATIVE_MAX_EXPANSIONS } from '../src/native/autoRoute';
 import { DEFAULT_AUTO_ROUTE_TIMEOUT_S } from '../src/native/autoRouteLines';
 import { DEFAULT_IMPORT_TIMEOUT_S } from '../src/scan/scanImport';
+import { cfdToolDefinitions } from '../src/cfd/cfdToolDefinitions';
 
 const tools = buildNativeToolDefinitions();
 const named = (name: string): ReturnType<typeof buildNativeToolDefinitions>[number] | undefined => tools.find((tool) => tool.name === name);
 
 describe('native tool definitions (@protocol)', () => {
-  it('declares exactly the tools the server runs', () => {
-    for (const { name } of tools) expect(isNativeTool(name) || isScanTool(name) || isMeshHostTool(name), name).toBe(true);
-    expect(tools).toHaveLength(20);
+  it('declares exactly the tools the server runs (the six flow queries the server defines itself, `cfdToolDefinitions`)', () => {
+    for (const { name } of [...tools, ...cfdToolDefinitions()])
+      expect(isNativeTool(name) || isScanTool(name) || isMeshHostTool(name), name).toBe(true);
+    expect(tools).toHaveLength(14);
+    expect(cfdToolDefinitions()).toHaveLength(6);
   });
 
   it('files each tool in a toolset (analysis for the FE / solver transports)', () => {

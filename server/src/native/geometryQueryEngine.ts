@@ -8,7 +8,6 @@
  */
 
 import { spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -28,6 +27,7 @@ import { isRecord } from '@lib/isRecord';
 import { errorMessage } from '@lib/errorMessage';
 import { f64Bytes, f64Values } from './computeJob';
 import { nativeBinaryPath } from './nativeBinary';
+import { sha256Hex } from '../sha256';
 
 /** Named guard: the largest batches the limits admit finish far below this on a desktop CPU, process start included. */
 const BATCH_TIMEOUT_MS = 10 * 60_000;
@@ -159,8 +159,7 @@ function runJob(binary: string, env: NodeJS.ProcessEnv, files: Files, integratio
     if (integration !== undefined && reportedIntegration(folder) !== integration)
       throw new GeomqFailure('NATIVE_PROTOCOL', `llull-compute geomq did not run the '${integration}' view-factor integration`);
     const bytes = readFileSync(path.join(folder, 'result.f64'));
-    if (createHash('sha256').update(bytes).digest('hex') !== sha)
-      throw new GeomqFailure('NATIVE_PROTOCOL', 'result.f64 does not match the hash llull-compute reported');
+    if (sha256Hex(bytes) !== sha) throw new GeomqFailure('NATIVE_PROTOCOL', 'result.f64 does not match the hash llull-compute reported');
     return f64Values(bytes);
   } finally {
     try {

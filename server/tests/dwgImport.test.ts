@@ -111,6 +111,21 @@ describe('POST /import/dwg', () => {
     expect(res.status).toBe(503);
   }, 60_000);
 
+  it('answers 500 (not a 200 isError) when the converter fails with an error of its own', async () => {
+    vi.doMock('../src/dwgConvert', async (importOriginal) => ({
+      ...(await importOriginal<typeof import('../src/dwgConvert')>()),
+      convertDwgLimited: () => Promise.reject(new Error('EIO: spawn failed')),
+    }));
+    try {
+      const { app } = await load({ LLULL_DWG2DXF: okScript });
+      const res = await request(app).post('/import/dwg').set('Content-Type', 'application/octet-stream').send(DWG);
+      expect(res.status).toBe(500);
+      expect(res.body.error).toContain('EIO: spawn failed');
+    } finally {
+      vi.doUnmock('../src/dwgConvert');
+    }
+  }, 60_000);
+
   it('answers 400 for bytes without the AC10xx header', async () => {
     const { app } = await load({ LLULL_DWG2DXF: okScript });
     const res = await request(app)
@@ -125,6 +140,8 @@ describe('POST /import/dwg', () => {
     const { app } = await load({ LLULL_DWG2DXF: okScript });
     const bad = await request(app).post('/import/dwg?target=nope').set('Content-Type', 'application/octet-stream').send(DWG);
     expect(bad.status).toBe(400);
+    // the import_dwg tool's own validation (one pipeline with POST /exchange and the CLI)
+    expect(bad.body.error).toContain('import_dwg CMD_INVALID_PARAMS: invalid params — target:');
     const empty = await request(app).post('/import/dwg').send({});
     expect(empty.status).toBe(400);
   }, 60_000);

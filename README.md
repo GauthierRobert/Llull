@@ -72,7 +72,7 @@ npm --prefix desktop run build && npm --prefix desktop start   # the desktop app
 node server/bin/llull.cjs help                # the CLI (agents: `llull ... --app` drives the open app)
 npm run check        # typecheck + arch + deadcode + lint + format check + test (run before every commit)
 npm run dev          # renderer dev server (http://localhost:5173) for UI work
-npm run test:e2e     # Playwright tests of the UI renderer (starts the dev server)
+npm run test:e2e     # Playwright drives the built desktop app in Electron (Linux without a display: xvfb-run -a)
 ```
 
 ## Desktop app

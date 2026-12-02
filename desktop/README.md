@@ -25,6 +25,7 @@ npm --prefix desktop run build    # renderer bundle + server bundle + main proce
 npm --prefix desktop start        # Electron; LLULL_PYTHON=python3 to use a system CadQuery
 npm --prefix desktop test         # Electron-free: real backend + File ops + CLI --app
 npm --prefix desktop run typecheck
+npm run test:e2e                  # repo root: Playwright drives this app in Electron (tests/e2e; xvfb-run -a without a display)
 ```
 
 Without `npm run prepare:python`, development uses `desktop/build/python` if present, else set

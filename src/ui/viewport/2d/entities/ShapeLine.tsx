@@ -2,6 +2,7 @@
 // and its lineweight a screen-width line (three's fat lines); both come from the entity / layer style, never from the geometry.
 
 import { useEffect, useMemo } from 'react';
+import { useDisposable } from '@ui/viewport/useDisposable';
 import * as THREE from 'three';
 import { useThree } from '@react-three/fiber';
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
@@ -61,10 +62,8 @@ function PlainLine({
   linewidth: number;
   anchor: Vec3;
 }): React.ReactElement {
-  const geometry = useMemo(() => positionsGeometry(local), [local]);
-  const material = useMemo(() => new THREE.LineBasicMaterial({ color: stroke, linewidth }), [stroke, linewidth]);
-  useEffect(() => () => geometry.dispose(), [geometry]);
-  useEffect(() => () => material.dispose(), [material]);
+  const geometry = useDisposable(() => positionsGeometry(local), [local]);
+  const material = useDisposable(() => new THREE.LineBasicMaterial({ color: stroke, linewidth }), [stroke, linewidth]);
   // Wrapper only: geometry and material are owned and disposed above.
   const object = useMemo(
     () => (asSegments ? new THREE.LineSegments(geometry, material) : new THREE.Line(geometry, material)),

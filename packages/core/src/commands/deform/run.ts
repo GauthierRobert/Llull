@@ -24,7 +24,7 @@ import { appendAll } from '../../lib/appendAll';
  * Run a deformation request against the document: one body, or each body of `ids` in turn.
  * @invariant all-or-nothing: the first refused body leaves the whole document unchanged and names that body
  */
-export function runDeform(doc: CadDocument, ctx: ExecutionContext | undefined, request: DeformRequest): CommandResult {
+export function runDeform(doc: CadDocument, ctx: ExecutionContext, request: DeformRequest): CommandResult {
   const { command, ids } = request;
   if (ids.length === 0)
     return defRejection(doc, command, 'DEF_ENTITY_NOT_FOUND', 'give id or ids: the body(ies) to deform', [], ['params.id']);
@@ -71,7 +71,7 @@ function buildWithFallback(
   return { built, fallback };
 }
 
-function deformOne(doc: CadDocument, ctx: ExecutionContext | undefined, request: DeformRequest, id: string): CommandResult {
+function deformOne(doc: CadDocument, ctx: ExecutionContext, request: DeformRequest, id: string): CommandResult {
   const { command, keepSource = false } = request;
   const sheet = doc.entities[id];
   if (sheet?.kind === 'nurbs_curve' || sheet?.kind === 'nurbs_surface') return deformSheet(doc, request, sheet);

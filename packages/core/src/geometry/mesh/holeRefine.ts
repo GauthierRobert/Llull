@@ -9,7 +9,7 @@
 import type { Vec3 } from '../../model/vectors';
 import type { EditMesh } from './editMesh';
 import { normalOf } from './editMesh';
-import { hypot3 } from '../../lib/vec3';
+import { hypot3, distance3, dot3 } from '../../lib/vec3';
 import { hypotOf } from '../../lib/hypotOf';
 
 /** Liepa's density factor alpha (default sqrt 2): larger inserts more vertices. */
@@ -19,15 +19,12 @@ const MAX_NEW_VERTICES = 4000;
 
 export type Fairing = 'none' | 'tangent' | 'curvature';
 
-const dist = (a: Vec3, b: Vec3): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
-const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-
 function cornerAngle(mesh: EditMesh, apex: number, a: number, b: number): number {
   const [p, pa, pb] = [mesh.p(apex), mesh.p(a), mesh.p(b)];
   const u: Vec3 = [pa[0] - p[0], pa[1] - p[1], pa[2] - p[2]];
   const v: Vec3 = [pb[0] - p[0], pb[1] - p[1], pb[2] - p[2]];
   const l = Math.hypot(u[0], u[1], u[2]) * Math.hypot(v[0], v[1], v[2]);
-  return l > 0 ? Math.acos(Math.max(-1, Math.min(1, dot(u, v) / l))) : 0;
+  return l > 0 ? Math.acos(Math.max(-1, Math.min(1, dot3(u, v) / l))) : 0;
 }
 
 /** Swap interior patch edges while the opposite angles sum above pi (Delaunay) and the swap keeps both normals on the old side. */
@@ -46,7 +43,7 @@ function relaxEdges(mesh: EditMesh, patch: Set<number>, edges: Array<[number, nu
     const flipFirst = mesh.hasDirected(shared[0] as number, a, b);
     const n1 = flipFirst ? normalOf(pa, pd, pc) : normalOf(pa, pc, pd);
     const n2 = flipFirst ? normalOf(pd, pb, pc) : normalOf(pc, pb, pd);
-    if (dot(n1, reference) <= 0 || dot(n2, reference) <= 0) continue;
+    if (dot3(n1, reference) <= 0 || dot3(n2, reference) <= 0) continue;
     mesh.flip(a, b);
     queue.push([a, c], [c, b], [b, d], [d, a]);
   }
@@ -64,7 +61,7 @@ export function refinePatch(mesh: EditMesh, patchFaces: Set<number>, sigma: Map<
       const centre: Vec3 = [(pa[0] + pb[0] + pc[0]) / 3, (pa[1] + pb[1] + pc[1]) / 3, (pa[2] + pb[2] + pc[2]) / 3];
       const [sa, sb, sc] = [sigma.get(a) as number, sigma.get(b) as number, sigma.get(c) as number];
       const sigmaCentre = (sa + sb + sc) / 3;
-      const needed = (p: Vec3, s: number): boolean => alpha * dist(centre, p) > sigmaCentre && alpha * dist(centre, p) > s;
+      const needed = (p: Vec3, s: number): boolean => alpha * distance3(centre, p) > sigmaCentre && alpha * distance3(centre, p) > s;
       if (!(needed(pa, sa) && needed(pb, sb) && needed(pc, sc))) continue;
       const v = mesh.addVertex(centre);
       sigma.set(v, sigmaCentre);
@@ -109,7 +106,7 @@ const cot = (apex: Vec3, a: Vec3, b: Vec3): number => {
   const u: Vec3 = [a[0] - apex[0], a[1] - apex[1], a[2] - apex[2]];
   const v: Vec3 = [b[0] - apex[0], b[1] - apex[1], b[2] - apex[2]];
   const area2 = hypot3(normalOf(apex, a, b));
-  return area2 > 1e-300 ? dot(u, v) / area2 : 0;
+  return area2 > 1e-300 ? dot3(u, v) / area2 : 0;
 };
 
 function buildSystem(mesh: EditMesh, free: ReadonlyArray<number>, thinPlate: boolean): FairSystem {

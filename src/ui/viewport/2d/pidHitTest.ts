@@ -3,6 +3,7 @@
 import type { PidGlyph } from '@aec/index';
 import type { DrawingPrimitive } from '@core/model/drawing';
 import type { Vec2 } from '@core/model/vectors';
+import { pointInPolygon } from '@lib/polygon';
 
 const ARC_SAMPLES = 16;
 
@@ -23,16 +24,6 @@ function distanceToPath(p: Vec2, points: readonly Vec2[], closed: boolean): numb
   return best;
 }
 
-function insidePolygon(p: Vec2, points: readonly Vec2[]): boolean {
-  let inside = false;
-  for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
-    const a = points[i] as Vec2;
-    const b = points[j] as Vec2;
-    if (a[1] > p[1] !== b[1] > p[1] && p[0] < ((b[0] - a[0]) * (p[1] - a[1])) / (b[1] - a[1]) + a[0]) inside = !inside;
-  }
-  return inside;
-}
-
 /** Distance from `p` to the drawn line of `primitive`; inside a polygon / circle it is half of `interiorDistance` (an outline hit still wins). Text is not hit. */
 export function distanceToPrimitive(p: Vec2, primitive: DrawingPrimitive, interiorDistance: number): number {
   switch (primitive.type) {
@@ -42,7 +33,7 @@ export function distanceToPrimitive(p: Vec2, primitive: DrawingPrimitive, interi
       return distanceToPath(p, primitive.points, false);
     case 'polygon': {
       const edge = distanceToPath(p, primitive.points, true);
-      return edge > interiorDistance && insidePolygon(p, primitive.points) ? interiorDistance * 0.5 : edge;
+      return edge > interiorDistance && pointInPolygon(p, primitive.points) ? interiorDistance * 0.5 : edge;
     }
     case 'circle': {
       const fromCentre = Math.hypot(p[0] - primitive.center[0], p[1] - primitive.center[1]);

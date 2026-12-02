@@ -9,7 +9,9 @@
  * (ry = ±90°; the position projection of loops, couplings or stuck friction may move them a little after the fold: refolded at once only with loops, else by the next step's fold), and Dormand-Prince error control acts on three independent angles: no unit-norm constraint to fight.
  */
 
-import { type M3, type V3, ZERO3, add3, at, cross3, matMul, matVec, quaternionOf, rotation, scale3, transpose3 } from './linalg';
+import { type M3, type V3, ZERO3, at, quaternionOf, rotation, transpose3 } from './linalg';
+import { add3, cross3, scale3 } from '@lib/vec3';
+import { applyMat3, mulMat3 } from '@lib/axisRotation';
 import type { FreeChart, Tree } from './tree';
 
 const BODY_AXES: readonly V3[] = [
@@ -46,12 +48,12 @@ export function freeKinematics(
   const axes: V3[] = [...BODY_AXES];
   BODY_AXES.forEach((body, i) => {
     const c = first + 3 + i;
-    const axis = matVec(turned, body);
+    const axis = applyMat3(turned, body);
     axes.push(axis);
     const spin = scale3(axis, at(qd, c));
     alpha = add3(add3(alpha, scale3(axis, at(qdd, c))), cross3(w, spin));
     w = add3(w, spin);
-    turned = matMul(rotation(axis, at(q, c)), turned);
+    turned = mulMat3(rotation(axis, at(q, c)), turned);
   });
   return { x: add3(com0, vec(q, first)), rotation: turned, v: vec(qd, first), w, a: vec(qdd, first), alpha, axes };
 }
@@ -83,7 +85,7 @@ export function recentreFreeBodies(tree: Tree, y: number[]): void {
     if (angles.every((angle) => angle === 0)) continue;
     const kin = freeKinematics(body.chart, body.com0, body.coordinate, y.slice(0, n), y.slice(n, 2 * n), new Array<number>(n).fill(0));
     const base = matrixOf(quaternionOf(kin.rotation));
-    const bodyRates = matVec(transpose3(base), kin.w);
+    const bodyRates = applyMat3(transpose3(base), kin.w);
     body.chart.base = base;
     bodyRates.forEach((rate, i) => {
       y[first + i] = 0;

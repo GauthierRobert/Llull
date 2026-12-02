@@ -14,6 +14,7 @@ import { reuseUnchanged } from './reuseUnchanged';
 import { execute } from '@core/commands/registry';
 import { isSelectableRef } from '@core/geometry/instanceArrays';
 import { withFailureTracking } from '@ui/report/failureStore';
+import { withResultFeedback } from './resultFeedbackStore';
 import { preserveOfflineEdits } from './offlineEdits';
 import { refreshBackendKernelStatus } from '@ui/services/backendKernel';
 
@@ -63,7 +64,7 @@ export const useStore = create<CadStoreState>()((set, get) => {
         runSelection(params as Parameters<typeof runSelection>[0]);
         return;
       }
-      const options = withFailureTracking(name, params, callerOptions);
+      const options = withResultFeedback(name, withFailureTracking(name, params, callerOptions));
       if (isLocalMode(get())) runLocally(set, get, name, params, options);
       else postDispatch(set, get, name, params, options);
     },

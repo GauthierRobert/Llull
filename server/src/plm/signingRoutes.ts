@@ -24,7 +24,7 @@ import { isRecord } from '@lib/isRecord';
 import { getLiveDoc } from '../liveDocument';
 import { guardMutation, guardRead } from '../security';
 import { appendSafely, paramsHash } from './auditChain';
-import { auditLogOf } from './hostRun';
+import { auditLogOf } from '../hostRun';
 import { createKeyStore } from './keyStore';
 import { clearFailures, lockedForMs, recordFailure } from './signingLock';
 import { probeGatePayload } from './gateProbe';

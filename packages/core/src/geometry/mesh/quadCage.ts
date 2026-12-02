@@ -8,6 +8,7 @@ import { SurfaceIndex } from './surfaceIndex';
 import type { Vec3 } from '../../model/vectors';
 import { hypotOf } from '../../lib/hypotOf';
 import { maxOf } from '../../lib/arrayExtrema';
+import { dot3, hypot3, sub3 } from '../../lib/vec3';
 
 const at = (positions: ReadonlyArray<number>, index: number): Vec3 => [
   positions[3 * index] as number,
@@ -93,10 +94,6 @@ export function faceNormal(positions: ReadonlyArray<number>, quads: ReadonlyArra
   return length === 0 ? [0, 0, 0] : [x / length, y / length, z / length];
 }
 
-const sub = (p: Vec3, q: Vec3): Vec3 => [p[0] - q[0], p[1] - q[1], p[2] - q[2]];
-const dot = (p: Vec3, q: Vec3): number => p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
-const norm = (p: Vec3): number => Math.hypot(p[0], p[1], p[2]);
-
 /** Cage edges whose two quads meet at more than `angleRad` (angle between the quad normals, Newell's method), as `[a, b]` with a < b. */
 function turnedCageEdges(positions: ReadonlyArray<number>, quads: ReadonlyArray<number>, angleRad: number): Array<[number, number]> {
   const faces = new Map<string, number>();
@@ -112,7 +109,7 @@ function turnedCageEdges(positions: ReadonlyArray<number>, quads: ReadonlyArray<
         faces.set(key, f);
         continue;
       }
-      if (dot(faceNormal(positions, quads, other), faceNormal(positions, quads, f)) < cosine) turned.push(a < b ? [a, b] : [b, a]);
+      if (dot3(faceNormal(positions, quads, other), faceNormal(positions, quads, f)) < cosine) turned.push(a < b ? [a, b] : [b, a]);
     }
   }
   return turned;
@@ -127,9 +124,9 @@ function sharpSegments(source: MeshData, angleRad: number): Segment[] {
   const cosine = Math.cos(angleRad);
   const triangleNormal = (t: number): Vec3 => {
     const [p, q, r] = [0, 1, 2].map((k) => at(source.positions, source.indices[3 * t + k] as number)) as [Vec3, Vec3, Vec3];
-    const [u, v] = [sub(q, p), sub(r, p)];
+    const [u, v] = [sub3(q, p), sub3(r, p)];
     const n: Vec3 = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
-    const length = norm(n);
+    const length = hypot3(n);
     return length === 0 ? [0, 0, 0] : [n[0] / length, n[1] / length, n[2] / length];
   };
   for (let t = 0; t < source.indices.length / 3; t++) {
@@ -141,16 +138,16 @@ function sharpSegments(source: MeshData, angleRad: number): Segment[] {
         owner.set(key, t);
         continue;
       }
-      if (dot(triangleNormal(other), triangleNormal(t)) < cosine) segments.push([at(source.positions, a), at(source.positions, b)]);
+      if (dot3(triangleNormal(other), triangleNormal(t)) < cosine) segments.push([at(source.positions, a), at(source.positions, b)]);
     }
   }
   return segments;
 }
 
 function distanceToSegment(point: Vec3, [a, b]: Segment): number {
-  const [ab, ap] = [sub(b, a), sub(point, a)];
-  const length2 = dot(ab, ab);
-  const s = length2 === 0 ? 0 : Math.min(1, Math.max(0, dot(ap, ab) / length2));
+  const [ab, ap] = [sub3(b, a), sub3(point, a)];
+  const length2 = dot3(ab, ab);
+  const s = length2 === 0 ? 0 : Math.min(1, Math.max(0, dot3(ap, ab) / length2));
   return Math.hypot(ap[0] - s * ab[0], ap[1] - s * ab[1], ap[2] - s * ab[2]);
 }
 
@@ -190,7 +187,7 @@ function segmentGrid(segments: ReadonlyArray<Segment>, cell: number): (point: Ve
   const cellOf = (p: Vec3): [number, number, number] => [Math.floor(p[0] / cell), Math.floor(p[1] / cell), Math.floor(p[2] / cell)];
   for (const segment of segments) {
     const [a, b] = segment;
-    const steps = Math.min(MAX_SEGMENT_STEPS, Math.max(1, Math.ceil(norm(sub(b, a)) / (cell / 2))));
+    const steps = Math.min(MAX_SEGMENT_STEPS, Math.max(1, Math.ceil(hypot3(sub3(b, a)) / (cell / 2))));
     for (let s = 0; s <= steps; s++) {
       const u = s / steps;
       const id = key(...cellOf([a[0] + u * (b[0] - a[0]), a[1] + u * (b[1] - a[1]), a[2] + u * (b[2] - a[2])]));
@@ -226,23 +223,23 @@ export function hardEdgeCreases(
   if (turned.length === 0) return [];
   const segments = sharpSegments(source, angleRad);
   if (segments.length === 0) return [];
-  const lengths = turned.map(([a, b]) => norm(sub(at(positions, a), at(positions, b)))).sort((p, q) => p - q);
+  const lengths = turned.map(([a, b]) => hypot3(sub3(at(positions, a), at(positions, b)))).sort((p, q) => p - q);
   const cell = Math.max(lengths[Math.floor(lengths.length / 2)] as number, diagonalOf(source.positions) * MIN_CELL_FRACTION);
   const near = segmentGrid(segments, cell);
   const follows = (point: Vec3, direction: Vec3, length: number, tolerance: number): boolean =>
     near(point).some((segment) => {
-      const along = sub(segment[1], segment[0]);
-      const alongLength = norm(along);
+      const along = sub3(segment[1], segment[0]);
+      const alongLength = hypot3(along);
       return (
         alongLength > 0 &&
-        Math.abs(dot(along, direction)) >= PARALLEL_COSINE * alongLength * length &&
+        Math.abs(dot3(along, direction)) >= PARALLEL_COSINE * alongLength * length &&
         distanceToSegment(point, segment) <= tolerance
       );
     });
   const creases = turned.filter(([a, b]) => {
     const [p, q] = [at(positions, a), at(positions, b)];
-    const direction = sub(q, p);
-    const length = norm(direction);
+    const direction = sub3(q, p);
+    const length = hypot3(direction);
     const tolerance = Math.min(FOLLOW_FRACTION * length, cell / 2);
     return (
       length > 0 &&
@@ -257,7 +254,7 @@ export function hardEdgeCreases(
 /** Triangles (three indices each) of the quads, every quad split along its shorter diagonal. */
 export function triangulateQuads(positions: ReadonlyArray<number>, quads: ReadonlyArray<number>): number[] {
   const triangles: number[] = [];
-  const distance = (i: number, j: number): number => norm(sub(at(positions, i), at(positions, j)));
+  const distance = (i: number, j: number): number => hypot3(sub3(at(positions, i), at(positions, j)));
   for (let f = 0; f < quads.length / 4; f++) {
     const [a, b, c, d] = quadAt(quads, f);
     if (distance(a, c) <= distance(b, d)) triangles.push(a, b, c, a, c, d);
@@ -313,7 +310,8 @@ export function offSourceProblem(positions: ReadonlyArray<number>, quads: Readon
   const longest = new Array<number>(positions.length / 3).fill(0);
   for (let f = 0; f < quads.length / 4; f++) {
     const corners = quadAt(quads, f);
-    const edge = (k: number): number => norm(sub(at(positions, corners[k % 4] as number), at(positions, corners[(k + 1) % 4] as number)));
+    const edge = (k: number): number =>
+      hypot3(sub3(at(positions, corners[k % 4] as number), at(positions, corners[(k + 1) % 4] as number)));
     // the two edges of the quad that do NOT touch the corner: its own edges grow with its offset (a vertex pulled to the middle of a sphere has edges as
     // long as its distance)
     corners.forEach((v, k) => {

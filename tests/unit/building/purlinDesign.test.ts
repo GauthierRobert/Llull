@@ -10,6 +10,7 @@ import { membersOf, mapElements, withoutElements } from './elementEdits';
 import { expectNoOp } from '../../helpers/expectNoOp';
 import { effectiveModulusRatio } from '@aec/industrial/purlins/purlinSection';
 import { checkPurlins } from '@aec/industrial/purlins/purlinCheckRun';
+import { defaultContext } from '@core/commands/context';
 
 const hall = (params: Record<string, unknown> = {}): CadDocument => portalHall({ span: 24000, length: 30000, ...params });
 
@@ -164,7 +165,7 @@ function hall2(params: Record<string, unknown> = {}, base = createEmptyDocument(
 }
 
 function check(doc: CadDocument, params: Record<string, unknown> = {}): PurlinData {
-  return checkPurlins.run(doc, params).data as PurlinData;
+  return checkPurlins.run(doc, params, defaultContext()).data as PurlinData;
 }
 
 const withoutRoles = (doc: CadDocument, roles: readonly string[]): CadDocument =>
@@ -208,7 +209,7 @@ describe('check_purlins', () => {
   it('checks the default hall without touching the document', () => {
     const doc = hall2();
     const snapshot = JSON.stringify(doc);
-    const result = checkPurlins.run(doc, {});
+    const result = checkPurlins.run(doc, {}, defaultContext());
     expect(JSON.stringify(doc)).toBe(snapshot);
     expectNoOp(result, doc);
     expect(checkPurlins.annotations).toEqual({ readOnly: true, idempotent: true });
@@ -266,7 +267,7 @@ describe('check_purlins', () => {
     const light = check(hall2({ purlinProfile: 'C150x65x2.0' }), { windPressure: 1 });
     expect(light.failures.length).toBeGreaterThan(0);
     expect(light.maxUtilisation).toBeGreaterThan(1);
-    const result = checkPurlins.run(hall2({ purlinProfile: 'C150x65x2.0' }), { windPressure: 1 });
+    const result = checkPurlins.run(hall2({ purlinProfile: 'C150x65x2.0' }), { windPressure: 1 }, defaultContext());
     expect(result.summary).toMatch(/failure\(s\): PU\d+ purlin/);
     const heavy = check(hall2({ purlinProfile: 'C300x90x3.0' }), { windPressure: 1 });
     expect(Math.max(...purlinsOf(heavy).map((row) => row.utilisation))).toBeLessThan(
@@ -339,7 +340,7 @@ describe('check_purlins', () => {
     expect(purlinsOf(data)).toHaveLength(80);
   });
   it('skips members with an unknown profile and says so', () => {
-    const result = checkPurlins.run(withProfile(hall2(), 'rail', 'NOPE'), {});
+    const result = checkPurlins.run(withProfile(hall2(), 'rail', 'NOPE'), {}, defaultContext());
     expect(result.summary).toContain('Not checked: SR1');
     expect((result.data as PurlinData).rows.some((row) => row.kind === 'rail')).toBe(false);
   });
@@ -351,19 +352,19 @@ describe('check_purlins', () => {
       { roofDeadLoad: -0.1 },
       { windPressure: '1' as unknown as number },
     ]) {
-      const result = checkPurlins.run(doc, bad);
+      const result = checkPurlins.run(doc, bad, defaultContext());
       expectNoOp(result, doc);
       expect(result.data).toBeUndefined();
       expect(result.summary).toContain('check_purlins failed');
     }
-    const level = checkPurlins.run(doc, { levelId: 'nope' });
+    const level = checkPurlins.run(doc, { levelId: 'nope' }, defaultContext());
     expect(level.summary).toContain("no level 'nope'");
     expect(level.data).toBeUndefined();
-    const empty = checkPurlins.run(createEmptyDocument(), {});
+    const empty = checkPurlins.run(createEmptyDocument(), {}, defaultContext());
     expect(empty.document).toBeDefined();
     expect(empty.data).toBeUndefined();
     expect(empty.summary).toContain('no level');
-    const stripped = checkPurlins.run(withoutRoles(doc, ['purlin']), {});
+    const stripped = checkPurlins.run(withoutRoles(doc, ['purlin']), {}, defaultContext());
     expect(stripped.data).toBeUndefined();
     expect(stripped.summary).toContain('no purlins');
   });

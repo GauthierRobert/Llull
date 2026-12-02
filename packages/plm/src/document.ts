@@ -9,6 +9,7 @@ import { REVISION_LABEL } from './schemes';
 import { isSealed } from './records';
 import { membersHash } from './structure';
 import { appendAll } from '@lib/appendAll';
+import { isPositiveNumber } from '@lib/isFiniteNumber';
 
 export const PART_NUMBER = /^[A-Z0-9][A-Z0-9._\-/]{0,63}$/i;
 
@@ -88,7 +89,6 @@ function baselineErrors(raw: unknown): string[] {
 }
 
 const isTexts = (value: unknown): boolean => Array.isArray(value) && value.every((item) => typeof item === 'string');
-const isCount = (value: unknown): boolean => typeof value === 'number' && Number.isFinite(value) && value > 0;
 
 /** The shape of one as-built record, MBOM or result set (what the commands read without re-checking), as error strings. */
 function shapeErrors(kind: 'asBuilt' | 'mbom' | 'faiResults', at: string, record: Record<string, unknown>): string[] {
@@ -117,7 +117,7 @@ function shapeErrors(kind: 'asBuilt' | 'mbom' | 'faiResults', at: string, record
         (l) =>
           isText(l['partNumber']) &&
           isText(l['revision']) &&
-          isCount(l['quantity']) &&
+          isPositiveNumber(l['quantity']) &&
           ['ebom', 'ebom-quantity', 'manufacturing'].includes(String(l['origin'])),
       ) &&
       omitted !== null &&

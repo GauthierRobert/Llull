@@ -18,8 +18,10 @@ import {
   type LiveSnapshotEvent,
   documentHash,
 } from '@protocol/liveSync';
+import { isSnapshotOnlyCommand } from '@protocol/liveSnapshotOnly';
 import { isTestRun, positiveInteger } from './env';
 import { logLiveCommand, rebaseCommandLog } from './liveCommandLog';
+import { sseFrame, writeSseEvent, writeSseFrame } from './sseStream';
 
 /** Where the per-document recovery slots live (A-08). The desktop puts them in its user-data folder. */
 const RECOVERY_DIR = process.env['LLULL_RECOVERY_DIR'] ?? path.resolve(__dirname, '..', '.recovery');
@@ -138,36 +140,6 @@ const _subscribers = new Set<Response>();
 export const MAX_LIVE_SUBSCRIBERS = 64; // further `GET /live` get 503
 /** `LLULL_LIVE_MAX_PER_CLIENT` (default 8): concurrent `GET /live` per client IP; more get 429. */
 export const liveMaxPerClient = (): number => positiveInteger(process.env['LLULL_LIVE_MAX_PER_CLIENT'], 8);
-/** A subscriber whose unsent buffer exceeds this is dropped (it resyncs via `/live/snapshot`). */
-const MAX_SSE_BACKLOG_BYTES = 8 * 1024 * 1024;
-
-/** One named SSE event; false when the connection is dead or too slow. */
-function writeSseEvent(res: Response, eventType: string, payload: unknown): boolean {
-  try {
-    return writeSseFrame(res, sseFrame(eventType, payload));
-  } catch {
-    return false;
-  }
-}
-
-function sseFrame(eventType: string, payload: unknown): string {
-  return `event: ${eventType}\ndata: ${JSON.stringify(payload)}\n\n`;
-}
-
-/** Write an already-serialized frame (one `JSON.stringify` shared by every subscriber). */
-function writeSseFrame(res: Response, frame: string): boolean {
-  try {
-    if (res.writableLength > MAX_SSE_BACKLOG_BYTES) {
-      res.destroy();
-      return false;
-    }
-    res.write(frame);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 function broadcast(eventType: 'snapshot' | 'command' | 'progress' | 'status' | 'document', payload: unknown): void {
   if (_subscribers.size === 0) return;
   let frame: string;
@@ -208,6 +180,7 @@ export function setLiveDoc(next: CadDocument, command?: LiveCommand): void {
 }
 
 function publishLiveDoc(next: CadDocument, command?: LiveCommand): void {
+  const prior = _liveDoc; // the clients' live base: what they would re-run the command on
   _liveDoc = next;
   _seq += 1;
   if (AUTOSAVE_ENABLED) recoverySession.schedule(next);
@@ -228,6 +201,7 @@ function publishLiveDoc(next: CadDocument, command?: LiveCommand): void {
     ...(_historyFlags?.() ?? {}),
     ...(command.source !== undefined ? { source: command.source } : {}),
     ...(command.commandId !== undefined ? { commandId: command.commandId } : {}),
+    ...(isSnapshotOnlyCommand(prior, command.name, command.params) ? { snapshotOnly: true as const } : {}),
   };
   broadcast('command', event);
 }
@@ -245,15 +219,23 @@ export function publishDocumentPath(): void {
   broadcast('document', { epoch: _epoch, path: recoverySession.current().path });
 }
 
-/** Register an SSE `Response` and send it the opening snapshot; returns the unsubscribe function. */
+/**
+ * Register an SSE `Response` and send it the opening snapshot; returns the unsubscribe function.
+ * @failure the opening snapshot cannot be written -> not subscribed and the stream is ended (a client never sits on a silent stream; it reconnects)
+ */
 export function subscribeLive(res: Response): () => void {
-  _subscribers.add(res);
-  if (!writeSseEvent(res, 'snapshot', getLiveSnapshot())) _subscribers.delete(res);
-  else {
-    if (!_autosaveStatus.ok) writeSseEvent(res, 'status', { epoch: _epoch, autosave: _autosaveStatus });
-    const documentPath = recoverySession.current().path;
-    if (documentPath !== null) writeSseEvent(res, 'document', { epoch: _epoch, path: documentPath });
+  if (!writeSseEvent(res, 'snapshot', getLiveSnapshot())) {
+    try {
+      res.end();
+    } catch {
+      // already destroyed
+    }
+    return (): void => undefined;
   }
+  _subscribers.add(res);
+  if (!_autosaveStatus.ok) writeSseEvent(res, 'status', { epoch: _epoch, autosave: _autosaveStatus });
+  const documentPath = recoverySession.current().path;
+  if (documentPath !== null) writeSseEvent(res, 'document', { epoch: _epoch, path: documentPath });
   return (): void => void _subscribers.delete(res);
 }
 

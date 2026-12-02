@@ -1,7 +1,7 @@
 /** Load-time checks of `dimensionStyles`, `activeDimensionStyleId` and every dimension's `styleId` (renderers read them unguarded). */
 
 import { isRecord } from '../../lib/isRecord';
-import { isFiniteNumber } from '../../lib/isFiniteNumber';
+import { isPositiveNumber, isNonNegativeNumber } from '../../lib/isFiniteNumber';
 import { isHexColor } from '../../lib/isHexColor';
 import { DECIMAL_SEPARATORS, DIMENSION_ARROW_STYLES, MAX_DIMENSION_AFFIX_LENGTH } from '../../model/dimensionStyle';
 import { MAX_DISPLAY_PRECISION } from '../limits';
@@ -9,18 +9,16 @@ import { MAX_DISPLAY_PRECISION } from '../limits';
 const ARROWS: ReadonlySet<unknown> = new Set(DIMENSION_ARROW_STYLES);
 const SEPARATORS: ReadonlySet<unknown> = new Set(DECIMAL_SEPARATORS);
 
-const positive = (value: unknown): boolean => isFiniteNumber(value) && value > 0;
-const nonNegative = (value: unknown): boolean => isFiniteNumber(value) && value >= 0;
 const decimals = (value: unknown): boolean =>
   typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= MAX_DISPLAY_PRECISION;
 const affix = (value: unknown): boolean => typeof value === 'string' && value.length <= MAX_DIMENSION_AFFIX_LENGTH;
 
 const FIELD_CHECKS: ReadonlyArray<readonly [string, (value: unknown) => boolean, string]> = [
-  ['textHeight', positive, 'a finite number > 0'],
-  ['arrowSize', positive, 'a finite number > 0'],
+  ['textHeight', isPositiveNumber, 'a finite number > 0'],
+  ['arrowSize', isPositiveNumber, 'a finite number > 0'],
   ['arrowStyle', (value) => ARROWS.has(value), DIMENSION_ARROW_STYLES.join(' | ')],
-  ['extensionGap', nonNegative, 'a finite number >= 0'],
-  ['extensionBeyond', nonNegative, 'a finite number >= 0'],
+  ['extensionGap', isNonNegativeNumber, 'a finite number >= 0'],
+  ['extensionBeyond', isNonNegativeNumber, 'a finite number >= 0'],
   ['precision', decimals, `an integer 0..${MAX_DISPLAY_PRECISION}`],
   ['angularPrecision', decimals, `an integer 0..${MAX_DISPLAY_PRECISION}`],
   ['decimalSeparator', (value) => SEPARATORS.has(value), "'.' | ','"],

@@ -58,9 +58,9 @@ describe('entityBounds — per kind', () => {
     ['empty polyline', () => raw({ kind: 'polyline', points: [], closed: false, position: [7, 8, 9] }), [7, 8, 9], [7, 8, 9]],
     ['circle', () => only('draw_arc', { center: [2, 2], radius: 3 }), [-1, -1, 0], [5, 5, 0]],
     [
-      'arc (conservative)',
+      'arc (the swept quarter only)',
       () => only('draw_arc', { center: [0, 0], radius: 2, startAngle: 0, endAngle: Math.PI / 2 }),
-      [-2, -2, 0],
+      [0, 0, 0],
       [2, 2, 0],
     ],
     ['rectangle', () => only('draw_rectangle', { width: 4, height: 2, position: [1, 1, 0] }), [1, 1, 0], [5, 3, 0]],

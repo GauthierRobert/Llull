@@ -6,6 +6,7 @@ import { defineCommand, tolerant, z } from '@core/commands/schema';
 import type { CadDocument } from '@core/model/types';
 import type { CommandResult, ParamItemSpec } from '@core/commands/types';
 import { noop } from '@core/commands/noop';
+import { defaultContext } from '@core/commands/context';
 
 /** Minimal valid-looking value of a JSON-Schema-like spec (required keys only); the schema parse decides whether it is accepted. */
 function sampleValue(spec: ParamItemSpec): unknown {
@@ -79,7 +80,7 @@ describe('parsed params reach run (FR-INT-01)', () => {
         return noop(doc, 'probe');
       },
     });
-    guardCommand(probe as never).run(createEmptyDocument(), { a: '  x ' });
+    guardCommand(probe as never).run(createEmptyDocument(), { a: '  x ' }, defaultContext());
     expect(seen).toEqual({ a: 'x', b: 7 });
   });
 
@@ -95,9 +96,9 @@ describe('parsed params reach run (FR-INT-01)', () => {
       },
     });
     const guarded = guardCommand(probe as never);
-    guarded.run(createEmptyDocument(), { family: 'hea' });
+    guarded.run(createEmptyDocument(), { family: 'hea' }, defaultContext());
     expect(seen).toBe('hea');
-    guarded.run(createEmptyDocument(), { family: 3 });
+    guarded.run(createEmptyDocument(), { family: 3 }, defaultContext());
     expect(seen).toBe(3);
   });
 
@@ -167,7 +168,7 @@ describe('parsed params reach run (FR-INT-01)', () => {
           return noop(document, 'spy');
         },
       });
-      spy.run(doc, input);
+      spy.run(doc, input, defaultContext());
       expect(seen, command.name).toEqual(parsed.data);
       stripped.push(...strippedUndeclared(padded, parsed.data, command.paramsSchema).map((path) => command.name + ':' + path));
       checked += 1;

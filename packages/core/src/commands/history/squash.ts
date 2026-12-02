@@ -10,7 +10,6 @@ import { isRecord } from '../../lib/isRecord';
 import { stepKeyOf } from '../../lib/id';
 import { stepKeysOf } from '../../model/mergedStepKeys';
 import { wrapAtPaths } from '../../lib/literalValue';
-import { currentContext } from '../context';
 import { defineCommand, z } from '../schema';
 import { kernelRefusal } from '../kernelRefusal';
 import { changed, noop } from '../noop';
@@ -70,11 +69,10 @@ export const squashSteps = defineCommand({
       ...(label === undefined ? (first.label === undefined ? {} : { label: first.label }) : { label }),
     };
     const next = [...history.slice(0, from), merged, ...history.slice(to + 1)];
-    const context = ctx ?? currentContext();
-    const refused = kernelRefusal(doc, next, context);
+    const refused = kernelRefusal(doc, next, ctx);
     if (refused !== null) return noop(doc, `${COMMAND}: ${refused}`);
     const failures: string[] = [];
-    const replayed = replayHistory(doc, next, context.registry, [], (event) => {
+    const replayed = replayHistory(doc, next, ctx.registry, [], (event) => {
       if (event.failure !== null) failures.push(`${event.step.id} (${event.step.name}): ${event.failure}`);
     });
     if (failures.length > 0) return noop(doc, `${COMMAND}: replaying the merged history fails — ${failures[0]}. History unchanged.`);

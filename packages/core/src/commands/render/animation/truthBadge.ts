@@ -22,12 +22,7 @@ export interface TruthOutcome {
 const VERDICTS: readonly TruthVerdict[] = ['trusted', 'plausible', 'not_trusted'];
 
 /** Runs check_motion_truth (level quick) once on `doc` over `durationS`; a check that cannot run (no command, no engine, a refusal) is `not_run` with the reason. */
-export function truthOf(
-  doc: CadDocument,
-  durationS: number,
-  timestep: number | undefined,
-  ctx: ExecutionContext | undefined,
-): TruthOutcome {
+export function truthOf(doc: CadDocument, durationS: number, timestep: number | undefined, ctx: ExecutionContext): TruthOutcome {
   const check = ctx?.registry('check_motion_truth');
   if (check === undefined)
     return {

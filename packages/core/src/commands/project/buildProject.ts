@@ -6,7 +6,7 @@
 
 import type { CommandResult } from '../types';
 import { defineCommand, z } from '../schema';
-import { currentContext, runInContext } from '../context';
+import { runInContext } from '../context';
 import { MAX_PROJECT_DEPTH } from '../limits';
 import { type BuildProjectParams } from './types';
 import { rejectPlan } from './resolve';
@@ -64,16 +64,13 @@ export const buildProject = defineCommand({
   // Plan files carry descriptive top-level keys (id, status, expected, notes, …); every step's own params stay strict.
   annotations: { metaHistory: true, metadataKeys: true, layerManagement: true },
   run: (doc, params, ctx): CommandResult => {
-    const context = ctx ?? currentContext();
-    if (context.projectDepth >= MAX_PROJECT_DEPTH)
+    if (ctx.projectDepth >= MAX_PROJECT_DEPTH)
       return rejectPlan(
         doc,
         { ok: false, validated: params.validate === true, stepCount: 0, steps: [], failedAt: null },
         `build_project: nesting depth exceeds MAX_PROJECT_DEPTH (${MAX_PROJECT_DEPTH}).`,
         planError(PLAN_FIX.tooDeep, 'actions'),
       );
-    return runInContext({ ...context, projectDepth: context.projectDepth + 1 }, () =>
-      runProject(doc, params as unknown as BuildProjectParams),
-    );
+    return runInContext({ ...ctx, projectDepth: ctx.projectDepth + 1 }, () => runProject(doc, params as unknown as BuildProjectParams));
   },
 });

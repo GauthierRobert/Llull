@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { createEmptyDocument } from '@core/model/types';
 import { listCommands, toToolSchemas, execute } from '@core/commands/registry';
-import { buildCommandTools } from '@protocol/tools';
 import { xyz } from '../helpers/xy';
 
 // Helpers
@@ -10,12 +9,6 @@ function findSchema(name: string): ReturnType<typeof toToolSchemas>[number] {
   const schema = toToolSchemas().find((s) => s.name === name);
   if (!schema) throw new Error(`toToolSchemas: command '${name}' not found`);
   return schema;
-}
-
-function findTool(name: string): ReturnType<typeof buildCommandTools>[number] {
-  const tool = buildCommandTools().find((t) => t.name === name);
-  if (!tool) throw new Error(`buildCommandTools: tool '${name}' not found`);
-  return tool;
 }
 
 function findCommand(name: string): ReturnType<typeof listCommands>[number] {
@@ -89,38 +82,38 @@ describe('CommandDefinition.annotations — unannotated command', () => {
 // 2. toToolSchemas() — annotations surfaced as tool-schema hint names
 
 describe('toToolSchemas() — annotations on readOnly command', () => {
-  it('measure_distance schema has annotations.readOnlyHint === true', () => {
+  it('measure_distance schema has annotations.readOnly === true', () => {
     const schema = findSchema('measure_distance');
-    expect(schema.annotations?.readOnlyHint).toBe(true);
+    expect(schema.annotations?.readOnly).toBe(true);
   });
-  it('measure_distance schema does not have destructiveHint', () => {
+  it('measure_distance schema does not have destructive', () => {
     const schema = findSchema('measure_distance');
-    expect(schema.annotations?.destructiveHint).toBeUndefined();
+    expect(schema.annotations?.destructive).toBeUndefined();
   });
-  it('describe_scene schema has annotations.readOnlyHint === true', () => {
-    expect(findSchema('describe_scene').annotations?.readOnlyHint).toBe(true);
+  it('describe_scene schema has annotations.readOnly === true', () => {
+    expect(findSchema('describe_scene').annotations?.readOnly).toBe(true);
   });
 });
 
 describe('toToolSchemas() — annotations on destructive command', () => {
-  it('delete_entities schema has annotations.destructiveHint === true', () => {
+  it('delete_entities schema has annotations.destructive === true', () => {
     const schema = findSchema('delete_entities');
-    expect(schema.annotations?.destructiveHint).toBe(true);
+    expect(schema.annotations?.destructive).toBe(true);
   });
-  it('delete_entities schema does not have readOnlyHint', () => {
-    expect(findSchema('delete_entities').annotations?.readOnlyHint).toBeUndefined();
+  it('delete_entities schema does not have readOnly', () => {
+    expect(findSchema('delete_entities').annotations?.readOnly).toBeUndefined();
   });
-  it('delete_layer schema has annotations.destructiveHint === true', () => {
-    expect(findSchema('delete_layer').annotations?.destructiveHint).toBe(true);
+  it('delete_layer schema has annotations.destructive === true', () => {
+    expect(findSchema('delete_layer').annotations?.destructive).toBe(true);
   });
 });
 
 describe('toToolSchemas() — annotations on idempotent command', () => {
-  it('set_units schema has annotations.idempotentHint === true', () => {
-    expect(findSchema('set_units').annotations?.idempotentHint).toBe(true);
+  it('set_units schema has annotations.idempotent === true', () => {
+    expect(findSchema('set_units').annotations?.idempotent).toBe(true);
   });
-  it('set_entity_name schema has annotations.idempotentHint === true', () => {
-    expect(findSchema('set_entity_name').annotations?.idempotentHint).toBe(true);
+  it('set_entity_name schema has annotations.idempotent === true', () => {
+    expect(findSchema('set_entity_name').annotations?.idempotent).toBe(true);
   });
 });
 
@@ -135,38 +128,38 @@ describe('toToolSchemas() — no annotations on plain command', () => {
   });
 });
 
-// 3. buildCommandTools() — mirrors toToolSchemas() annotations
+// 3. toToolSchemas() — more annotated commands (plain flag names, no MCP *Hint)
 
-describe('buildCommandTools() — annotations on readOnly command', () => {
-  it('measure_distance tool has annotations.readOnlyHint === true', () => {
-    expect(findTool('measure_distance').annotations?.readOnlyHint).toBe(true);
+describe('toToolSchemas() — more annotations on readOnly command', () => {
+  it('measure_distance tool has annotations.readOnly === true', () => {
+    expect(findSchema('measure_distance').annotations?.readOnly).toBe(true);
   });
-  it('check_model tool has annotations.readOnlyHint === true', () => {
-    expect(findTool('check_model').annotations?.readOnlyHint).toBe(true);
+  it('check_model tool has annotations.readOnly === true', () => {
+    expect(findSchema('check_model').annotations?.readOnly).toBe(true);
   });
 });
 
-describe('buildCommandTools() — annotations on destructive command', () => {
-  it('delete_entities tool has annotations.destructiveHint === true', () => {
-    expect(findTool('delete_entities').annotations?.destructiveHint).toBe(true);
+describe('toToolSchemas() — more annotations on destructive command', () => {
+  it('delete_entities tool has annotations.destructive === true', () => {
+    expect(findSchema('delete_entities').annotations?.destructive).toBe(true);
   });
-  it('delete_parameter tool has annotations.destructiveHint === true', () => {
-    expect(findTool('delete_parameter').annotations?.destructiveHint).toBe(true);
-  });
-});
-
-describe('buildCommandTools() — annotations on idempotent command', () => {
-  it('set_units tool has annotations.idempotentHint === true', () => {
-    expect(findTool('set_units').annotations?.idempotentHint).toBe(true);
-  });
-  it('update_layer tool has annotations.idempotentHint === true', () => {
-    expect(findTool('update_layer').annotations?.idempotentHint).toBe(true);
+  it('delete_parameter tool has annotations.destructive === true', () => {
+    expect(findSchema('delete_parameter').annotations?.destructive).toBe(true);
   });
 });
 
-describe('buildCommandTools() — no annotations on plain command', () => {
+describe('toToolSchemas() — more annotations on idempotent command', () => {
+  it('set_units tool has annotations.idempotent === true', () => {
+    expect(findSchema('set_units').annotations?.idempotent).toBe(true);
+  });
+  it('update_layer tool has annotations.idempotent === true', () => {
+    expect(findSchema('update_layer').annotations?.idempotent).toBe(true);
+  });
+});
+
+describe('toToolSchemas() — tool shape of a plain command', () => {
   it('add_box tool has no annotations field', () => {
-    expect(findTool('add_box').annotations).toBeUndefined();
+    expect(findSchema('add_box').annotations).toBeUndefined();
   });
 });
 
@@ -239,13 +232,13 @@ describe('annotations invariant', () => {
     for (const cmd of listCommands()) {
       const schema = schemas.find((s) => s.name === cmd.name)!;
       if (cmd.annotations?.readOnly) {
-        expect(schema.annotations?.readOnlyHint).toBe(true);
+        expect(schema.annotations?.readOnly).toBe(true);
       }
       if (cmd.annotations?.destructive) {
-        expect(schema.annotations?.destructiveHint).toBe(true);
+        expect(schema.annotations?.destructive).toBe(true);
       }
       if (cmd.annotations?.idempotent) {
-        expect(schema.annotations?.idempotentHint).toBe(true);
+        expect(schema.annotations?.idempotent).toBe(true);
       }
     }
   });

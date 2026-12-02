@@ -19,7 +19,7 @@ import { caseOf } from '../shared/access';
 import { trustedRecord } from '../shared/trust';
 import { damageSetupOf, isEvaluationFailure, type DamageSetup, type Failure } from './evaluate';
 import { measureSpecOf, nodeSeries, type MeasureSpec, type Tensor } from './feStress';
-import { toMpa } from './lifeMath';
+import { tableCurve, toMpa } from './lifeMath';
 import { countCycles, type CountingMethod, type ResidueRule } from './rainflow';
 import { fatigueCaseOf, historyOf } from './store';
 import { appendAll } from '@lib/appendAll';
@@ -91,7 +91,7 @@ function jobDamageOf(damage: DamageSetup): Record<string, unknown> {
         }
       : curve.kind === 'sn_power_law'
         ? { kind: curve.kind, sD: toMpa(curve.sD), k: curve.k, k2: curve.k2 ?? null, nD: curve.nD, testedLifeRange: range }
-        : { kind: curve.kind, points: curve.families[0]?.points ?? [] };
+        : { kind: curve.kind, ...(tableCurve(curve) ?? { points: [], runoutCycles: null }) };
   return {
     method: 'stress_life',
     curve: resolved,

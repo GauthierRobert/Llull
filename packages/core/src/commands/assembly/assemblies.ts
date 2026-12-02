@@ -15,7 +15,6 @@ import { entityOfKind } from '../entity/entityOfKind';
 import { changed, codedRejection, noop } from '../noop';
 import { isSelectableRef } from '../../geometry/instanceArrays';
 import { carryKeyTracks, keyTrackReport } from './componentKeyTracks';
-import { currentContext } from '../context';
 import { isStoreFailure, meshRejection, storeMesh } from '../mesh/meshCommon';
 import { EXTRUSION_COLOR } from '../solids/shared';
 import { ORIGIN } from '../../lib/vec3';
@@ -223,7 +222,7 @@ export const explodeInstance = defineCommand({
     const component = doc.components[entity.componentId];
     if (!component) return noop(doc, `explode_instance: component "${entity.componentId}" referenced by instance "${id}" not found.`);
     const prefix = `expanded::${id}::`;
-    const assets = (ctx ?? currentContext()).meshAssets;
+    const assets = ctx.meshAssets;
     const bakedEntities: Entity[] = [];
     for (const baked of expandInstance(entity, component)) {
       const source = component.entities[baked.id.slice(prefix.length)];

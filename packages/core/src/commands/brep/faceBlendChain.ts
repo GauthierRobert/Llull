@@ -9,7 +9,7 @@
  */
 
 import { evaluateExpression } from '../../lib/expression';
-import { distance3 } from '../../lib/vec3';
+import { distance3, dot3 } from '../../lib/vec3';
 import type { Vec3 } from '../../model/types';
 import { DEFAULT_LAW_SAMPLES, MAX_LAW_SAMPLES, MIN_LAW_SAMPLES, sampleExpression } from '../../geometry/blend/law';
 import type { EdgeLawInput } from './filletSpec';
@@ -58,8 +58,6 @@ interface End {
   readonly into: Vec3;
 }
 
-const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-
 /** The two ends of each seed with the direction they leave along the edge, or null when the kernel cannot sample one. */
 function endsOf(context: ChainContext, seeds: readonly number[]): End[] | null {
   const ends: End[] = [];
@@ -102,7 +100,7 @@ export function planChain(
         problem: `edge ${end.edge} is closed: a size over a chain needs the blend to be one edge or a chain of several`,
         path: startPath,
       };
-    const angle = Math.acos(Math.max(-1, Math.min(1, -dot(end.into, other.into))));
+    const angle = Math.acos(Math.max(-1, Math.min(1, -dot3(end.into, other.into))));
     if (angle > JOINT_TANGENT_RAD)
       return {
         problem: `edges ${end.edge} and ${other.edge} meet at ${end.point.map((c) => c.toFixed(4)).join(', ')} with a bend of ${angle.toPrecision(3)} rad (more than ${JOINT_TANGENT_RAD}): they are not one tangent chain, so one law cannot run over them`,

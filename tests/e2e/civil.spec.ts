@@ -1,7 +1,7 @@
-import { expect, test } from '@playwright/test';
+import { expect, startApp, test } from './electronApp';
 import { captureDownloads, downloadText } from './buildingHelpers';
 
-/** End-to-end: a civil / site workflow in the real app (offline / local mode). */
+/** End-to-end: a civil / site workflow in the real app (desktop app). */
 
 function survey(): string {
   const lines = ['P,E,N,Z,D'];
@@ -16,8 +16,7 @@ function survey(): string {
 
 test('survey -> terrain -> LandXML in the Civil / Site panel', async ({ page }) => {
   await captureDownloads(page);
-  await page.addInitScript(() => window.localStorage.clear());
-  await page.goto('/');
+  await startApp(page);
   await page.getByRole('button', { name: 'Show browser panel' }).click();
   if (await page.getByRole('tab', { name: /site/i }).isVisible()) await page.getByRole('tab', { name: /site/i }).click();
   else {

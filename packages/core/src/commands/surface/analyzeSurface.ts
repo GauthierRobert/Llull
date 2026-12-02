@@ -10,7 +10,6 @@ import { placedSurface } from '../../geometry/nurbsSurface';
 import { resolveSurfaceAnalysis } from '../../geometry/surfaceAnalysis/port';
 import { refuseSrf } from './shared';
 import { analysisTarget, isRefusal, sig, sigVec, surfaceEntityOf } from './surfaceShared';
-import { currentContext } from '../context';
 
 /** Samples listed one by one in `data.samples` (larger grids only report the statistics and the extremes). */
 const MAX_LISTED_SAMPLES = 2_500;
@@ -67,7 +66,7 @@ export const analyzeSurfaceCurvature = defineCommand({
         for (let j = 0; j < (nv as number); j++)
           parameters.push([u0 + ((u1 - u0) * i) / ((nu as number) - 1), v0 + ((v1 - v0) * j) / ((nv as number) - 1)] as const);
     }
-    const engine = resolveSurfaceAnalysis((ctx ?? currentContext()).surfaceAnalysis);
+    const engine = resolveSurfaceAnalysis(ctx.surfaceAnalysis);
     const rows = engine.curvature(surface, parameters);
     const live = rows.filter((row) => !row.degenerate);
     const extreme = (pick: (row: (typeof rows)[number]) => number, sign: 1 | -1): (typeof rows)[number] | null =>
@@ -166,7 +165,7 @@ export const analyzeDraft = defineCommand({
       return invalid(`minDraftDeg must be within -90..90 (got ${minDraftDeg})`, 'minDraftDeg');
     if (!(Number.isInteger(grid) && grid >= 2 && grid <= MAX_GRID))
       return invalid(`grid must be an integer in 2..${MAX_GRID} (got ${grid})`, 'grid');
-    const engine = resolveSurfaceAnalysis((ctx ?? currentContext()).surfaceAnalysis);
+    const engine = resolveSurfaceAnalysis(ctx.surfaceAnalysis);
     const solid = target.shape;
     if (solid.type === 'points') return invalid('a point cloud has no faces', 'id');
     const shape =

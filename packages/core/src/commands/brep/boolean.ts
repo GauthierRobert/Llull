@@ -10,7 +10,6 @@ import type { CommandResult } from '../types';
 import { defineCommand, z } from '../schema';
 import type { BooleanOp, ShapeRecipe } from '../../model/types';
 import type { GeometryKernel } from '../../geometry/kernel';
-import { currentContext } from '../context';
 import type { ExecutionContext } from '../types';
 import { kernelUnavailable } from '../kernelRefusal';
 import { commitKernelResult, evaluateRecipe } from '../kernelShape';
@@ -100,7 +99,7 @@ function runBoolean(
   a: string,
   tools: readonly string[],
   engine: BooleanEngine,
-  ctx: ExecutionContext | undefined,
+  ctx: ExecutionContext,
 ): CommandResult {
   if (tools.includes(a)) return noop(doc, `${opName}: operands a and b must be different ids (got '${a}').`);
   const repeated = tools.find((id, i) => tools.indexOf(id) !== i);
@@ -146,8 +145,7 @@ function runBoolean(
       `${opName}: instance '${instanced}' is built on imported-mesh triangles that the mesh engine would combine, and it takes solids: run explode_instance first, or pass engine "kernel".`,
     );
   if (viaMesh) {
-    const context = ctx ?? currentContext();
-    const result = meshBoolean(doc, opName, op, a, tools, context.meshProcessing ?? null, context.meshAssets);
+    const result = meshBoolean(doc, opName, op, a, tools, ctx.meshProcessing ?? null, ctx.meshAssets);
     return !bySize || result.affected.length === 0
       ? result
       : {
@@ -155,7 +153,7 @@ function runBoolean(
           summary: `${result.summary} (engine "auto": the operands are built on ${scanTotal} imported-mesh triangles ('${largest.id}' ${largest.triangles}), above the exact kernel's ${KERNEL_MESH_LEAF_CAP}, so the mesh engine ran)`,
         };
   }
-  const kernel = (ctx ?? currentContext()).kernel;
+  const kernel = ctx.kernel;
   if (!kernel) return noop(doc, kernelUnavailable(opName));
   const recipes = [entA, ...toolEntities].map((operand) => recipeOfPart(doc, kernel, operand));
   const [recipeA, ...toolRecipes] = recipes as ShapeRecipe[];

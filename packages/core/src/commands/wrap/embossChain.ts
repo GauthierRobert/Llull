@@ -41,7 +41,7 @@ export interface ChainParams {
 
 export interface ChainEmboss {
   readonly doc: CadDocument;
-  readonly ctx: ExecutionContext | undefined;
+  readonly ctx: ExecutionContext;
   readonly command: string;
   readonly params: ChainParams;
   /** Volume of a kernel shape (exact mass properties). */

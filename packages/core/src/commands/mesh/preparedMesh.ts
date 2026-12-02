@@ -7,7 +7,7 @@
 
 import type { CadDocument, MeshData } from '../../model/types';
 import type { ExecutionContext } from '../types';
-import { type LoadFailure, type SolidMesh, contextOf, isLoadFailure, loadSolidMesh, measureMesh, outwardMesh } from './meshCommon';
+import { type LoadFailure, type SolidMesh, isLoadFailure, loadSolidMesh, measureMesh, outwardMesh } from './meshCommon';
 
 export interface PreparedMesh {
   readonly loaded: SolidMesh;
@@ -19,21 +19,20 @@ export interface PreparedMesh {
 /** Load, measure and (with `outward`) orient entity `id`; a refusal as the `LoadFailure` of `loadSolidMesh`. */
 export function prepareSolidMesh(
   doc: CadDocument,
-  ctx: ExecutionContext | undefined,
+  ctx: ExecutionContext,
   id: string,
   options: { readonly weldTolerance?: number; readonly outward: boolean },
 ): PreparedMesh | LoadFailure {
-  const context = contextOf(ctx);
   const compute = (): PreparedMesh | LoadFailure => {
-    const loaded = loadSolidMesh(doc, id, options.weldTolerance, context.meshAssets);
+    const loaded = loadSolidMesh(doc, id, options.weldTolerance, ctx.meshAssets);
     if (isLoadFailure(loaded)) return loaded;
     const before = measureMesh(loaded.mesh);
     return { loaded, before, input: options.outward && before.closed ? outwardMesh(loaded.mesh) : loaded.mesh };
   };
   const entity = doc.entities[id];
-  if (context.resolveMemo === null || context.resolveMemo === undefined || entity === undefined) return compute();
+  if (ctx.resolveMemo === null || ctx.resolveMemo === undefined || entity === undefined) return compute();
   const tag = `prepared|${options.weldTolerance ?? 'default'}|${options.outward}`;
-  return context.resolveMemo.once(entity, tag, compute, (value) =>
+  return ctx.resolveMemo.once(entity, tag, compute, (value) =>
     'code' in value
       ? 1
       : value.loaded.mesh.positions.length +

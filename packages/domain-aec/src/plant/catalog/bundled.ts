@@ -13,6 +13,7 @@ import { FLANGES_B16_5, FLANGES_EN_1092 } from './data/flanges';
 import { GASKETS_B16_20, VALVES_B16_10 } from './data/gasketsValves';
 import { RATING_BAR_B16_5_G11, RATING_PSI_B16_5_G11 } from './data/ratings';
 import type { PipeRow } from './data/rowTypes';
+import { round6 } from '@lib/compactNumber';
 
 export const BUNDLED_CATALOG_ID = 'llull-open-piping';
 export const BUNDLED_CATALOG_VERSION = '1.0.0';
@@ -20,7 +21,6 @@ export const BUNDLED_RATING_TABLE_ID = 'asme-b16.5-group-1.1';
 const MM_PER_INCH = 25.4;
 const PACK = 'docs/plant/01-piping-specs-catalog/validation/data';
 
-const round6 = (value: number): number => Math.round(value * 1e6) / 1e6;
 const mmDim = (value: number, verified: boolean, provenance: Provenance): Dim => ({ value, unit: 'mm', verified, provenance });
 const nps = (key: string | number): NominalSize => parseNps(key) as NominalSize;
 

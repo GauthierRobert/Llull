@@ -269,7 +269,7 @@ The agent edits the same document the UI does because it is calling the same
 - **Integration tests** exercise `store.dispatch` end-to-end (command → store → undo,
   sync, local fallback).
 - **Component tests** (Testing Library) cover panels and param-gathering, not
-  geometry math. **E2E tests** (Playwright) drive the real app.
+  geometry math. **E2E tests** (Playwright `_electron`) drive the built desktop app with its backend.
 
 Files are kept small (at most 500 lines of code each, enforced by oxlint) so that a
 change touches, and an agent reads, only what it needs.

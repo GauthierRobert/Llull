@@ -1,47 +1,16 @@
 /**
- * The exchange tools (export_step, import_step, import_dwg, import_code) live in `@protocol` and
- * return shaped tool results (`shapeToolCallContent`). REST (`POST /exchange`) and the CLI want the command
- * bus shape `{ summary, affected, isError, data }`; this recovers it from `structuredContent`,
- * which carries the full data and every affected id.
+ * The host-tool runner: the exchange tools (export_step, import_step, import_dwg, import_code), the FE and library tools (`@protocol`) and
+ * the native transports, with the host's ports. Every handler answers the command-bus shape `{ summary, affected, isError, data?, error? }`;
+ * this adds `changed`. REST (`POST /exchange`) and the CLI (`--doc`) call it.
  */
 
-import type { ShapedToolResult } from '@protocol/toolResult';
-import { applyExchangeToolCall, type ExchangeDeps } from '@protocol/exchangeTools';
+import { applyExchangeToolCall, type ExchangeCommandResult, type ExchangeDeps } from '@protocol/exchangeTools';
 import type { CadDocument } from '@core/model/types';
 import type { CommandOutcome } from '@protocol/restProtocol';
-import type { ExchangeCommandResult } from '@protocol/exchangeTools';
 import type { ExchangeOptions } from './pythonExchange';
-import { isRecord } from '@lib/isRecord';
 import { runNativeTool } from './native/tools';
 import type { JobEvent } from './native/jobEvent';
-import { serverContext } from './fea/context';
-
-const AFFECTED_LINE = /^Affected entity ids: (.+)$/;
-
-export function unshapeExchangeResult(shaped: ShapedToolResult): ExchangeCommandResult {
-  const summary = shaped.content[0]?.text ?? '';
-  const structured = shaped.structuredContent;
-  const fromStructure =
-    isRecord(structured) && Array.isArray(structured['affected'])
-      ? structured['affected'].filter((id): id is string => typeof id === 'string')
-      : null;
-  const fromText = shaped.content
-    .map((block) => AFFECTED_LINE.exec(block.text)?.[1])
-    .find((ids) => ids !== undefined)
-    ?.split(', ');
-  const affected = fromStructure ?? fromText ?? [];
-  let data: unknown;
-  if (structured !== undefined) {
-    const rest = Object.fromEntries(Object.entries(structured).filter(([key]) => key !== 'affected'));
-    data = 'data' in rest && Object.keys(rest).length === 1 ? rest['data'] : rest;
-  }
-  return {
-    summary,
-    affected,
-    isError: shaped.isError,
-    ...(data !== undefined && !(isRecord(data) && Object.keys(data).length === 0) ? { data } : {}),
-  };
-}
+import { serverContext } from './serverContext';
 
 /** The dependencies of the exchange tools: the configured ports + the host document. */
 function exchangeDepsOf(exchange: ExchangeOptions, host: ExchangeHost): ExchangeDeps {
@@ -88,7 +57,7 @@ export async function runExchangeTool(
   const native = await runNativeTool(name, params, host);
   if (native !== null) return native;
   const before = host.getDoc();
-  const shaped = await applyExchangeToolCall(name, params, exchangeDepsOf(exchange, host));
-  if (shaped === null) return null;
-  return { ...unshapeExchangeResult(shaped), changed: host.getDoc() !== before };
+  const result = await applyExchangeToolCall(name, params, exchangeDepsOf(exchange, host));
+  if (result === null) return null;
+  return { ...result, changed: host.getDoc() !== before };
 }

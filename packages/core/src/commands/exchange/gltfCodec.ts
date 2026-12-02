@@ -6,8 +6,9 @@
 
 import type { DracoMesh, DracoRequest, MeshCodecPort, MeshoptRequest } from '../../geometry/meshCodec';
 import type { GltfBuffers } from './gltfContainer';
-import { GltfError, type Json, indexOf, isRecord, listAt, recordAt } from './gltfJson';
+import { GltfError, type Json, indexOf, listAt, recordAt } from './gltfJson';
 import { nonNegative } from './gltfAccessors';
+import { isRecord } from '../../lib/isRecord';
 
 /** The ratified name (KHR_) and the earlier one (EXT_) of the same extension. */
 const MESHOPT_NAMES = ['KHR_meshopt_compression', 'EXT_meshopt_compression'] as const;

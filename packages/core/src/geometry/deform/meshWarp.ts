@@ -14,6 +14,7 @@ import { edgeActive, featureEdgeLength } from './influence';
 import { type WeldedMesh, meshDiagonal, weldMesh } from '../mesh/weld';
 import { appendAll } from '../../lib/appendAll';
 import { maxOf, minOf } from '../../lib/arrayExtrema';
+import { distance3, sub3 } from '../../lib/vec3';
 
 /** Triangles above which the mesh path refuses (01 DEF §5.7). */
 export const MAX_WARP_TRIANGLES = 4_000_000;
@@ -107,8 +108,6 @@ const at = (positions: ReadonlyArray<number>, vertex: number): Vec3 => [
   positions[vertex * 3 + 2] as number,
 ];
 
-const distance = (a: Vec3, b: Vec3): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
-
 /** One splitting pass: every edge `decide` accepts gets a vertex; triangles are re-cut (1, 2 or 3 split edges). Returns whether anything split. */
 export function splitPass(soup: Soup, decide: EdgeSplit): boolean {
   const { positions, indices } = soup;
@@ -162,7 +161,7 @@ export function splitPass(soup: Soup, decide: EdgeSplit): boolean {
       const second = m[(r + 1) % 3] as number;
       nextIndices.push(first, b as number, second);
       const [pa, pc, pf, ps] = [at(positions, a as number), at(positions, c as number), at(positions, first), at(positions, second)];
-      if (distance(pf, pc) <= distance(pa, ps)) nextIndices.push(a as number, first, c as number, first, second, c as number);
+      if (distance3(pf, pc) <= distance3(pa, ps)) nextIndices.push(a as number, first, c as number, first, second, c as number);
       else nextIndices.push(a as number, first, second, a as number, second, c as number);
     }
   }
@@ -200,7 +199,7 @@ function chordRule(
   };
   return (low, high) => {
     const [p, q] = [at(positions, low), at(positions, high)];
-    if (!active(p, q) || distance(p, q) < tolerance / 64) return null;
+    if (!active(p, q) || distance3(p, q) < tolerance / 64) return null;
     const [fp, fq] = [image(low), image(high)];
     for (const t of CHORD_SAMPLES) {
       const onEdge = point([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t]);
@@ -211,7 +210,7 @@ function chordRule(
       );
       if (deviation > tolerance) {
         tally.worst = Math.max(tally.worst, deviation);
-        tally.slope = Math.max(tally.slope, deviation / distance(p, q));
+        tally.slope = Math.max(tally.slope, deviation / distance3(p, q));
         return 0.5;
       }
     }
@@ -223,7 +222,7 @@ function chordRule(
 function featureRule(positions: ReadonlyArray<number>, limit: number, near: (p: Vec3, q: Vec3, margin: number) => boolean): EdgeSplit {
   return (low, high) => {
     const [p, q] = [at(positions, low), at(positions, high)];
-    const length = distance(p, q);
+    const length = distance3(p, q);
     return length > limit && near(p, q, length) ? 0.5 : null;
   };
 }
@@ -326,11 +325,11 @@ function carryAttributes(attributes: ReadonlyArray<ReadonlyArray<number>>, welde
     }
     for (let s = 0; s < welded.remap.length; s++) {
       const w = welded.remap[s] as number;
-      if (w < 0 || distance(at(attribute, s), at(out, w)) <= limit) continue;
+      if (w < 0 || distance3(at(attribute, s), at(out, w)) <= limit) continue;
       return {
         ok: false,
         code: 'DEF_APPROX_TOLERANCE',
-        message: `the inner deformation collapses distinct points onto one position (vertex ${s} of the input mesh shares a position with vertex ${welded.origin[w]} but its rest point in input space ${index} is ${distance(at(attribute, s), at(out, w)).toPrecision(3)} away): a fold, a seam or a taper to a point, so the composed determinant is not defined there`,
+        message: `the inner deformation collapses distinct points onto one position (vertex ${s} of the input mesh shares a position with vertex ${welded.origin[w]} but its rest point in input space ${index} is ${distance3(at(attribute, s), at(out, w)).toPrecision(3)} away): a fold, a seam or a taper to a point, so the composed determinant is not defined there`,
       };
     }
     carried.push(out);
@@ -453,13 +452,11 @@ export function estimateWarp(source: MeshData, node: DeformNode, tolerance: numb
     const heights = corners.map((p) => toLocal(warp.frame, p)[2]);
     if (node.region.infinite !== true && (maxOf(heights) <= start || minOf(heights) >= end)) continue;
     const [a, b, c] = corners as [Vec3, Vec3, Vec3];
-    const [u, w] = [sub(b, a), sub(c, a)];
+    const [u, w] = [sub3(b, a), sub3(c, a)];
     area += 0.5 * Math.hypot(u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]);
   }
   return { edgeLength, triangles: Math.max((2.3 * area) / (edgeLength * edgeLength), count) };
 }
-
-const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 
 function flipped(indices: ReadonlyArray<number>): number[] {
   const out = [...indices];

@@ -18,17 +18,17 @@ import {
 } from '../model';
 import { INLINE_HALF, INLINE_HALF_HEIGHT, actuatorSymbol, connectorSymbol, instrumentSymbol } from './piping';
 import type { PidSymbol, Shape, ShapeStyle, SymbolFamily } from './shapes';
+import { isFiniteNumber } from '@lib/isFiniteNumber';
 
 /** Limits of an untrusted definition (sheet millimetres, symbol frame). */
 export const SYMBOL_LIMITS = { shapes: 64, points: 200, text: 24, coordinate: 1000, textHeight: 100, name: 64 } as const;
 
 const STYLES: readonly string[] = ['visible', 'thin', 'hidden'];
-const isNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
 const isPoint = (value: unknown): value is Vec2 =>
   Array.isArray(value) &&
   value.length === 2 &&
-  isNumber(value[0]) &&
-  isNumber(value[1]) &&
+  isFiniteNumber(value[0]) &&
+  isFiniteNumber(value[1]) &&
   Math.abs(value[0]) <= SYMBOL_LIMITS.coordinate &&
   Math.abs(value[1]) <= SYMBOL_LIMITS.coordinate;
 
@@ -92,10 +92,12 @@ function shapeProblem(raw: unknown): string | null {
     }
     case 'circle':
       if (!isPoint(raw['c'])) return 'a circle needs c: [x, y] of finite numbers within the limit';
-      return isNumber(raw['r']) && raw['r'] > 0 && raw['r'] <= SYMBOL_LIMITS.coordinate ? null : 'a circle needs r > 0 within the limit';
+      return isFiniteNumber(raw['r']) && raw['r'] > 0 && raw['r'] <= SYMBOL_LIMITS.coordinate
+        ? null
+        : 'a circle needs r > 0 within the limit';
     case 'text': {
       if (!isPoint(raw['at'])) return 'a text needs at: [x, y]';
-      if (!(isNumber(raw['h']) && raw['h'] > 0 && raw['h'] <= SYMBOL_LIMITS.textHeight))
+      if (!(isFiniteNumber(raw['h']) && raw['h'] > 0 && raw['h'] <= SYMBOL_LIMITS.textHeight))
         return `a text needs a height h in (0, ${SYMBOL_LIMITS.textHeight}] mm`;
       const content = raw['s'];
       if (typeof content !== 'string' || content === '' || content.length > SYMBOL_LIMITS.text)

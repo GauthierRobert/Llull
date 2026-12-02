@@ -4,7 +4,7 @@
  */
 
 import { HOLE_KINDS, THREAD_FAMILIES, type HoleExtent } from '../model/features';
-import { isFiniteNumber } from '../lib/isFiniteNumber';
+import { isFiniteNumber, isPositiveNumber } from '../lib/isFiniteNumber';
 import { isRecord } from '../lib/isRecord';
 import { isVec3 } from '../lib/vec3';
 import type { FeatureRecipe } from './featureLowering';
@@ -42,8 +42,7 @@ export function featureKeyText(node: FeatureRecipe, sourceKey: string): string {
 }
 
 const isPoint2 = (value: unknown): boolean => Array.isArray(value) && value.length === 2 && value.every(isFiniteNumber);
-const positive = (value: unknown): boolean => isFiniteNumber(value) && value > 0;
-const optionalPositive = (value: unknown): boolean => value === undefined || positive(value);
+const optionalPositive = (value: unknown): boolean => value === undefined || isPositiveNumber(value);
 
 function holeError(node: Record<string, unknown>): string | null {
   const { points, hole, extent } = node;
@@ -51,7 +50,10 @@ function holeError(node: Record<string, unknown>): string | null {
     return 'feature hole: points must be a non-empty list of finite [u, v]';
   if (!isRecord(hole) || !(HOLE_KINDS as readonly unknown[]).includes(hole['kind']))
     return `feature hole: unknown hole kind '${String(isRecord(hole) ? hole['kind'] : hole)}'`;
-  if (![hole['diameter']].every(positive) || !['cboreDiameter', 'cboreDepth', 'cskDiameter'].every((key) => optionalPositive(hole[key])))
+  if (
+    ![hole['diameter']].every(isPositiveNumber) ||
+    !['cboreDiameter', 'cboreDepth', 'cskDiameter'].every((key) => optionalPositive(hole[key]))
+  )
     return 'feature hole: diameters and depths must be > 0';
   const angle = hole['cskAngle'];
   if (angle !== undefined && !(isFiniteNumber(angle) && angle > 0 && angle < 180))
@@ -61,16 +63,16 @@ function holeError(node: Record<string, unknown>): string | null {
     const valid =
       isRecord(thread) && typeof thread['designation'] === 'string' && (THREAD_FAMILIES as readonly unknown[]).includes(thread['family']);
     if (!valid) return 'feature hole: thread needs a designation and a known family';
-    if (thread['modelled'] === true && !(positive(thread['pitch']) && positive(thread['majorDiameter'])))
+    if (thread['modelled'] === true && !(isPositiveNumber(thread['pitch']) && isPositiveNumber(thread['majorDiameter'])))
       return 'feature hole: a modelled thread needs pitch and majorDiameter > 0';
   }
   if (!isRecord(extent)) return 'feature hole: extent is required';
   if (extent['kind'] === 'through_all') return null;
   if (extent['kind'] === 'up_to_next' || extent['kind'] === 'up_to_face')
-    return positive(extent['depth']) ? null : `feature hole: ${extent['kind']} depth must be > 0`;
+    return isPositiveNumber(extent['depth']) ? null : `feature hole: ${extent['kind']} depth must be > 0`;
   if (extent['kind'] !== 'blind') return `feature hole: unknown extent '${String(extent['kind'])}'`;
   const tip = extent['drillPointAngle'];
-  if (!positive(extent['depth'])) return 'feature hole: blind depth must be > 0';
+  if (!isPositiveNumber(extent['depth'])) return 'feature hole: blind depth must be > 0';
   return tip === undefined || (isFiniteNumber(tip) && tip > 0 && tip < 180)
     ? null
     : 'feature hole: drillPointAngle must be in (0, 180) degrees';
@@ -83,7 +85,7 @@ function ribError(node: Record<string, unknown>): string | null {
   if (!isRecord(rib)) return 'feature rib: rib is required';
   const { path, thickness, height, symmetric } = rib;
   if (!Array.isArray(path) || path.length < 2 || !path.every(isPoint2)) return 'feature rib: path needs >= 2 finite [u, v] points';
-  if (!positive(thickness) || !positive(height)) return 'feature rib: thickness and height must be > 0';
+  if (!isPositiveNumber(thickness) || !isPositiveNumber(height)) return 'feature rib: thickness and height must be > 0';
   return typeof symmetric === 'boolean' ? null : 'feature rib: symmetric must be a boolean';
 }
 
@@ -94,7 +96,7 @@ function pocketError(node: Record<string, unknown>): string | null {
   if (!isLoop(outline)) return 'feature pocket: outline needs >= 3 finite [u, v] vertices';
   if (islands !== undefined && !(Array.isArray(islands) && islands.every(isLoop)))
     return 'feature pocket: every island needs >= 3 finite [u, v] vertices';
-  if (depth !== 'through' && !positive(depth)) return "feature pocket: depth must be > 0 or 'through'";
+  if (depth !== 'through' && !isPositiveNumber(depth)) return "feature pocket: depth must be > 0 or 'through'";
   if (!isFiniteNumber(cornerRadius) || cornerRadius < 0) return 'feature pocket: cornerRadius must be >= 0';
   if (!isFiniteNumber(floorFillet) || floorFillet < 0 || floorFillet > cornerRadius)
     return 'feature pocket: floorFillet must be in [0, cornerRadius]';

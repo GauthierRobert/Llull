@@ -1543,8 +1543,8 @@
     },
     {
       "file": "domain-cae/src/fatigue/lifeMath.ts",
-      "hits": 2,
-      "reason": "recorded at the INT-14 scan extension: 2 numeric ?? / || default(s); not line-reviewed, tracked by INT-FB-013"
+      "hits": 1,
+      "reason": "recorded at the INT-14 scan extension: 1 numeric ?? / || default(s); not line-reviewed, tracked by INT-FB-013"
     },
     {
       "file": "domain-cae/src/fatigue/rainflow.ts",

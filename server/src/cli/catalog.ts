@@ -6,6 +6,7 @@ import { suggestCommandNames } from '@core/commands/project/unknownCommandHint';
 import { paramsLines } from './describeSchema';
 import type { ToolDefinition } from '@protocol/tools';
 import { exchangeTool, exchangeToolDefinitions } from './exchange';
+import { cfdToolDefinitions } from '../cfd/cfdToolDefinitions';
 import { TOOLSET_NAMES, searchTools, toolsetOf, type ToolsetName } from '@protocol/index';
 
 const SHORT_DESCRIPTION_CHARS = 110;
@@ -79,7 +80,7 @@ export function listCatalog(toolset?: ToolsetName): CatalogEntry[] {
 
 /** Tools matching `query` (`searchTools` ranking over the full tool catalog). */
 export function searchCatalog(query: string, limit: number): CatalogEntry[] {
-  return searchTools(query, limit * 2)
+  return searchTools(query, limit * 2, cfdToolDefinitions())
     .map((hit) => toolNamed(hit.name))
     .filter((tool): tool is CatalogTool => tool !== undefined)
     .slice(0, limit)

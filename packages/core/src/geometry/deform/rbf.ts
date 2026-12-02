@@ -10,15 +10,13 @@ import type { DeformLaw } from '../../model/deform';
 import type { Vec3 } from '../../model/vectors';
 import { curveDerivatives, curveDomain } from '../../lib/nurbs/evaluate';
 import type { NurbsCurveData } from '../../lib/nurbs/types';
-import { len3 } from '../../lib/vec3';
+import { len3, distance3 } from '../../lib/vec3';
 import { appendAll } from '../../lib/appendAll';
 
 export type RbfLaw = Extract<DeformLaw, { kind: 'rbf' }>;
 
 /** Most constraints (dense solve of size n + 4). */
 export const MAX_RBF_CENTRES = 400;
-
-const distance = (a: Vec3, b: Vec3): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
 /** Length scale of the field: a sixth of the diagonal of the box of its centres (the displacement varies over about that distance). */
 export function rbfFeatureSize(law: RbfLaw): number {
@@ -159,10 +157,10 @@ export function fitRbf(requested: ReadonlyArray<RbfConstraint>, smoothing: numbe
   const constraints: RbfConstraint[] = [];
   for (const candidate of requested) {
     const twin = constraints.find(
-      (known) => distance(known.at, candidate.at) <= 1e-9 * (1 + Math.abs(known.at[0]) + Math.abs(known.at[1]) + Math.abs(known.at[2])),
+      (known) => distance3(known.at, candidate.at) <= 1e-9 * (1 + Math.abs(known.at[0]) + Math.abs(known.at[1]) + Math.abs(known.at[2])),
     );
     if (twin === undefined) constraints.push(candidate);
-    else if (distance(twin.delta, candidate.delta) > 1e-9 * (1 + distance(twin.delta, [0, 0, 0]))) return null;
+    else if (distance3(twin.delta, candidate.delta) > 1e-9 * (1 + distance3(twin.delta, [0, 0, 0]))) return null;
   }
   const n = constraints.length;
   if (n < 1 || n > MAX_RBF_CENTRES) return null;
@@ -173,7 +171,7 @@ export function fitRbf(requested: ReadonlyArray<RbfConstraint>, smoothing: numbe
     const [ci, di] = [(constraints[i] as RbfConstraint).at, (constraints[i] as RbfConstraint).delta];
     for (let j = 0; j < n; j++) {
       // r * r * r, as in rbfMap: `r ** 3` is not bit-identical across V8 versions (Node 22 vs 24, the Electron renderer), the products are
-      const r = distance(ci, (constraints[j] as RbfConstraint).at);
+      const r = distance3(ci, (constraints[j] as RbfConstraint).at);
       (matrix[i] as number[])[j] = r * r * r + (i === j ? smoothing : 0);
     }
     const tail = [1, ci[0], ci[1], ci[2]];

@@ -7,7 +7,7 @@ Implementation detail loads on demand: `rules/commands.md` (packages/tests), `ru
 
 ## L1 — One command layer, two callers
 
-A command is a pure function `(doc, params, ctx?) => { document, summary, affected }` — the ONLY
+A command is a pure function `(doc, params, ctx) => { document, summary, affected }` — the ONLY
 unit of change. UI: `store.dispatch(name, params)` → `POST /command` (backend connected — the desktop app) or local `execute`
 (no backend). CLI: agent (Claude Code, scripts) → `execute` in-process on a file, or the backend's `POST /command`. `execute(doc, name, params, ctx?)`
 (`@core/commands/registry`) validates `params` against the zod schema first; invalid ⇒ unchanged

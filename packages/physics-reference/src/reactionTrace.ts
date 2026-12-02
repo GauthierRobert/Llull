@@ -6,8 +6,7 @@ import { type Controls, type Environment, accelerations } from './dynamics';
 import { type Reactions, reactionsOf } from './reactions';
 import type { V3 } from './linalg';
 import { elementAt } from '@lib/elementAt';
-
-const norm = (v: V3): number => Math.hypot(v[0], v[1], v[2]);
+import { hypot3 } from '@lib/vec3';
 
 export interface ReactionTrace {
   /** Reactions of the state (q, qd) at t, tracked for the peaks; null when the run does not record them. */
@@ -29,7 +28,7 @@ export function createReactionTrace(env: Environment, wanted: boolean): Reaction
   // the two edges of a backlash share one result key, hence one peak record
   const peakOfStop = env.stops.map((stop) => (stopPeaks[stop.joint] ??= { peakPenetration: 0, peakForce: 0 }));
   const keep = (id: string, force: V3, moment: V3 | null, timeS: number): void => {
-    const [f, m] = [norm(force), moment === null ? 0 : norm(moment)];
+    const [f, m] = [hypot3(force), moment === null ? 0 : hypot3(moment)];
     const held = peaks[id];
     peaks[id] = {
       force: held === undefined || f > held.force.value ? { value: f, timeS } : held.force,

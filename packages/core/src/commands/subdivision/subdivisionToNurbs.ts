@@ -1,7 +1,6 @@
 import type { CadDocument, Entity, SubdivisionEntity } from '../../model/types';
 import type { CommandResult } from '../types';
 import { defineCommand, z } from '../schema';
-import { currentContext } from '../context';
 import { changed } from '../noop';
 import { newEntity } from '../entity/newEntity';
 import { withEntities, withoutEntities } from '../entity/entityOps';
@@ -242,7 +241,7 @@ export const subdivisionToNurbs = defineCommand({
       dirRejection(doc, COMMAND, code, message, [entity.id], path);
     const flat = entity.faces.findIndex((face) => faceArea(entity.vertices, face) < 1e-12);
     if (flat >= 0) return reject('DIR_CONVERT_DEGENERATE', `face ${entity.elementIds.faces[flat]} has zero area`, ['params.id']);
-    const kernel = (ctx ?? currentContext()).kernel;
+    const kernel = ctx.kernel;
     const solid = output === 'solid';
     if (solid && isOpenCage(buildTopology(entity.vertices.length, entity.faces)))
       return reject('DIR_CAGE_OPEN', 'an open cage has no solid: convert to sheets, or close it with fill_cage_hole first', [

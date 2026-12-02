@@ -125,15 +125,15 @@ describe('fea_import_field', () => {
       deps,
     );
     expect(noDoc?.isError).toBe(true);
-    expect(noDoc?.content[0]?.text).toContain('fea_import_field failed');
+    expect(noDoc?.summary).toContain('fea_import_field failed');
     const noSource = await applyExchangeToolCall('fea_import_field', { analysisId, coordinatesUnit: 'mm', temperatureUnit: 'degC' }, deps);
-    expect(noSource?.content[0]?.text).toContain('provide csv');
+    expect(noSource?.summary).toContain('provide csv');
     const path1 = await applyExchangeToolCall(
       'fea_import_field',
       { analysisId, path: 'a.csv', coordinatesUnit: 'mm', temperatureUnit: 'degC' },
       deps,
     );
-    expect(path1?.content[0]?.text).toContain('exchange directory');
+    expect(path1?.summary).toContain('exchange directory');
     expect(applied).toEqual([]);
   });
 });

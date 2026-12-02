@@ -91,9 +91,9 @@ describe('buildExchangeToolDefinitions', () => {
     const tools = buildExchangeToolDefinitions();
     expect(tools.map((t) => t.name)).toEqual(['export_step', 'import_step', 'import_dwg', 'import_code']);
     const byName = Object.fromEntries(tools.map((t) => [t.name, t]));
-    expect(byName.export_step?.annotations).toEqual({ idempotentHint: true });
+    expect(byName.export_step?.annotations).toEqual({ idempotent: true });
     expect(byName.import_step?.annotations).toBeUndefined();
-    expect(byName.import_code?.annotations).toEqual({ destructiveHint: true });
+    expect(byName.import_code?.annotations).toEqual({ destructive: true });
     for (const tool of tools) {
       expect(tool.name).toMatch(/^[a-z][a-z0-9_]*$/);
       expect(tool.description.length).toBeGreaterThan(20);
@@ -133,7 +133,7 @@ describe('applyExchangeToolCall routing', () => {
 });
 
 describe('export_step', () => {
-  it('writes the STEP with the exact kernel, saves it and returns the bytes only in structuredContent', async () => {
+  it('writes the STEP with the exact kernel, saves it and returns the bytes in data, never in the summary', async () => {
     setGeometryKernel(fakeKernel({ step: STEP_TEXT }));
     const h = makeHarness({ doc: docWithBox() });
     const result = await applyExchangeToolCall('export_step', { name: 'my part' }, h.deps);
@@ -142,8 +142,8 @@ describe('export_step', () => {
     expect(text).toContain('export_step: 1 solid(s) → my_part.step');
     expect(text).toContain('exact B-rep via the OCC kernel');
     expect(text).toContain('saved to /exchange/my_part.step');
-    expect(text).not.toContain(STEP_BASE64);
-    expect(result?.structuredContent).toMatchObject({
+    expect(result?.summary).not.toContain(STEP_BASE64);
+    expect(result?.data).toMatchObject({
       format: 'step',
       fileName: 'my_part.step',
       savedTo: '/exchange/my_part.step',
@@ -166,8 +166,8 @@ describe('export_step', () => {
     const result = await applyExchangeToolCall('export_step', { save: false }, h.deps);
     expect(h.written).toEqual([]);
     expect(textOf(result)).toContain('returned as data.stepBase64');
-    expect(result?.structuredContent).not.toHaveProperty('savedTo');
-    expect(result?.structuredContent).toHaveProperty('stepBase64');
+    expect(result?.data).not.toHaveProperty('savedTo');
+    expect(result?.data).toHaveProperty('stepBase64');
   });
   it('returns the data without saving when the server has no exchange directory', async () => {
     setGeometryKernel(fakeKernel({ step: STEP_TEXT }));
@@ -236,7 +236,8 @@ describe('import_step', () => {
       bodies.every((body) => !('solid' in body)),
       'import_mesh gets plain bodies',
     ).toBe(true);
-    expect(result?.content.some((c) => c.text.startsWith('Affected entity ids:'))).toBe(true);
+    expect(result?.affected).toHaveLength(2);
+    expect(text).toContain('Affected entity ids:');
     expect(h.state.doc.order).toHaveLength(2);
   });
   it('passes chordTolerance to tessellate_step', async () => {
@@ -333,7 +334,9 @@ describe('import_code', () => {
     const h = makeHarness({ run: traced });
     const result = await applyExchangeToolCall('import_code', { code: 'x', mode: 'merge' }, h.deps);
     expect(result?.isError).toBe(true);
-    expect(textOf(result)).toContain('mode must be "replace" or "append" (got "merge")');
+    expect(textOf(result)).toContain('import_code CMD_INVALID_PARAMS: invalid params — mode:');
+    expect(textOf(result)).toContain('(got "merge")');
+    expect(result?.error).toMatchObject({ code: 'CMD_INVALID_PARAMS', paths: ['mode'] });
     expect(h.port.runCalls).toHaveLength(0);
     expect(h.applied).toHaveLength(0);
   });
@@ -358,7 +361,8 @@ describe('import_code', () => {
     const h = makeHarness({ run: traced });
     const result = await applyExchangeToolCall('import_code', { code: 'x', language: 'openscad' }, h.deps);
     expect(result?.isError).toBe(true);
-    expect(textOf(result)).toContain('language must be "cadquery" or "build123d"');
+    expect(textOf(result)).toContain('import_code CMD_INVALID_PARAMS: invalid params — language:');
+    expect(textOf(result)).toContain('"cadquery"|"build123d"');
     expect(h.port.runCalls).toEqual([]);
   });
   it('is an error when the trace produces no solids, and the document is unchanged', async () => {

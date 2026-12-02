@@ -15,6 +15,7 @@ import { turnPartFields } from './routeTurns';
 import type { RunCtx } from './routeRunCtx';
 import { dnAfter } from './runSizes';
 import { appendAll } from '@lib/appendAll';
+import { round6 } from '@lib/compactNumber';
 
 const BRANCH_KINDS: ReadonlySet<string> = new Set(['olet', 'stubIn']);
 
@@ -40,8 +41,7 @@ interface LegWalk {
 /** Plan length, drop and slope angle of a sloped leg, rounded to micrometres / micro-degrees (float noise out of the answers). */
 function slopeFields(u: Vec3, length: number): Pick<DerivedLeg, 'planLengthMm' | 'dropMm' | 'slopeDeg'> {
   const fall = legFall(u, length);
-  const round = (value: number): number => Math.round(value * 1e6) / 1e6;
-  return { planLengthMm: round(fall.planLengthMm), dropMm: round(fall.dropMm), slopeDeg: round(fall.slopeDeg) };
+  return { planLengthMm: round6(fall.planLengthMm), dropMm: round6(fall.dropMm), slopeDeg: round6(fall.slopeDeg) };
 }
 
 /** The kind, root gap and engagement of the joint between the pipe and interval `side` (a butt weld of gap `side.gap` unless the interval has a join). */

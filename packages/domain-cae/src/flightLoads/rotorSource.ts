@@ -2,6 +2,8 @@
 
 import type { CommandResult, ExecutionContext } from '@core/commands/types';
 import type { CadDocument } from '@core/model/types';
+import { isRecord } from '@lib/isRecord';
+import { isFiniteNumber } from '@lib/isFiniteNumber';
 
 export interface RotorRecord {
   readonly id: string;
@@ -13,18 +15,11 @@ export interface RotorRecord {
   readonly bladeCount: number | null;
 }
 
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
-const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
-
 /**
  * The rotors of the flight slice with the speed band of their controller (the one of `scenario` when given, else the first listing the rotor).
  * @failure inspect_dynamics unregistered or no flight slice -> text; unknown scenario -> text
  */
-export function rotorsOfFlightModel(
-  doc: CadDocument,
-  scenario: string | undefined,
-  ctx: ExecutionContext | undefined,
-): RotorRecord[] | string {
+export function rotorsOfFlightModel(doc: CadDocument, scenario: string | undefined, ctx: ExecutionContext): RotorRecord[] | string {
   const inspect = ctx?.registry('inspect_dynamics');
   if (inspect === undefined) return 'inspect_dynamics is not registered (the dynamics plugin is not installed)';
   const result = inspect.run(doc, { mobility: false }, ctx);
@@ -52,12 +47,12 @@ export function rotorsOfFlightModel(
       const blades = rotor['bladeCount'];
       return {
         id,
-        rpm: finite(rotor['rpm']) ? Math.abs(rotor['rpm']) : 0,
+        rpm: isFiniteNumber(rotor['rpm']) ? Math.abs(rotor['rpm']) : 0,
         controllerBand:
-          controller !== undefined && finite(low) && finite(high) && high > 0 && low <= high
+          controller !== undefined && isFiniteNumber(low) && isFiniteNumber(high) && high > 0 && low <= high
             ? { controllerId: String(controller['id']), lowRpm: low, highRpm: high }
             : null,
-        bladeCount: finite(blades) && Number.isInteger(blades) && blades >= 1 ? blades : null,
+        bladeCount: isFiniteNumber(blades) && Number.isInteger(blades) && blades >= 1 ? blades : null,
       };
     });
 }
@@ -69,7 +64,7 @@ export function rotorsOfFlightModel(
 export function trimmedRpm(
   doc: CadDocument,
   condition: { scenario: string; airspeedMps?: number | undefined; flightPathDeg?: number | undefined },
-  ctx: ExecutionContext | undefined,
+  ctx: ExecutionContext,
 ): Record<string, number> | string {
   const trim = ctx?.registry('trim_flight');
   if (trim === undefined) return 'trim_flight is not registered (the dynamics plugin is not installed)';
@@ -83,7 +78,7 @@ export function trimmedRpm(
   if (result.rejected === true || controls === null) return result.summary;
   const speeds: Record<string, number> = {};
   for (const control of controls)
-    if (isRecord(control) && control['kind'] === 'rotor_rpm' && control['unit'] === 'rpm' && finite(control['value']))
+    if (isRecord(control) && control['kind'] === 'rotor_rpm' && control['unit'] === 'rpm' && isFiniteNumber(control['value']))
       speeds[String(control['id'])] = control['value'];
   return speeds;
 }

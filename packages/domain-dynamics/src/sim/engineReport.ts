@@ -10,7 +10,6 @@ import type { Vec3 } from '@core/model/vectors';
 import { cylinderState, type CylinderRuntime } from './cylinderLoads';
 import { cycleLength } from './pressureCurve';
 import type { SimulationTrace } from '@core/dynamics/physicsEngine';
-import type { Quaternion } from '@core/model/vectors';
 import { childForceSeries, peakOf, withStepPeak, type Peak } from './reactions';
 import { inertiaAboutAxis } from './simulationModel';
 import type { BodyMassDistribution } from '@core/geometry/bodyMassProperties';
@@ -19,6 +18,7 @@ import type { Topology } from './topology';
 import { elementAt } from '@lib/elementAt';
 import { dot3, scale3 } from '@lib/vec3';
 import { maxOf, minOf } from '@lib/arrayExtrema';
+import { rotate } from '../flight/frames';
 
 /** Cycle-energy closure gate, 0.5 % (named, FR-FPR-16). */
 const ENERGY_CLOSURE_GATE = 0.005;
@@ -109,12 +109,6 @@ function lerpAt(xs: readonly number[], ys: readonly number[], x: number): number
   const span = elementAt(xs, hi) - elementAt(xs, lo);
   const fraction = span > 0 ? (x - elementAt(xs, lo)) / span : 0;
   return elementAt(ys, lo) * (1 - fraction) + elementAt(ys, hi) * fraction;
-}
-
-function rotate(q: Quaternion, v: Vec3): Vec3 {
-  const [w, x, y, z] = q;
-  const t: Vec3 = [2 * (y * v[2] - z * v[1]), 2 * (z * v[0] - x * v[2]), 2 * (x * v[1] - y * v[0])];
-  return [v[0] + w * t[0] + (y * t[2] - z * t[1]), v[1] + w * t[1] + (z * t[0] - x * t[2]), v[2] + w * t[2] + (x * t[1] - y * t[0])];
 }
 
 /** Cycle angle (deg) of `runtime` at each recorded sample of the trace; null when the trace has no crank series. */

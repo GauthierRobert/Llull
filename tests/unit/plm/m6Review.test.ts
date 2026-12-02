@@ -16,6 +16,7 @@ import { checkRecords, loadSchema } from '../../helpers/expressSchema';
 import { T, APPROVALS, inReview } from './fixtures';
 import { baselinedAssembly } from './m6Fixtures';
 import { run } from './scenarioRunner';
+import { defaultContext } from '@core/commands/context';
 
 const exportStep = (doc: CadDocument, params: Record<string, unknown> = {}): string =>
   (run(doc, 'export_step_pdm', { organization: { id: 'O-1', name: 'Org' }, ...params }).data as { step: string }).step;
@@ -145,7 +146,7 @@ describe('ids that are Object.prototype members are not entries', () => {
   const code = (command: string, params: Record<string, unknown>): string | undefined =>
     command === 'record_as_built'
       ? run(doc, command, params).error?.code
-      : (getCommand(command)?.run(doc, params, undefined) as { error?: { code: string } } | undefined)?.error?.code;
+      : (getCommand(command)?.run(doc, params, defaultContext()) as { error?: { code: string } } | undefined)?.error?.code;
   it.each(['constructor', 'toString', '__proto__', 'hasOwnProperty'])('%s', (id) => {
     // CMD_RESERVED_ID is the engine's own refusal of such ids; either way nothing is found.
     const calls: [string, Record<string, unknown>, string][] = [

@@ -15,12 +15,14 @@
 import type { Vec3 } from '../../model/types';
 import type { BezierPatch } from '../subdivisionPatches';
 import type { Cage } from '../subdivision';
-import { DENSE_MAX_UNKNOWNS, type Sample, type SparseRow, gaussSolve, solveDense, solveSparse } from './g1Linear';
+import { DENSE_MAX_UNKNOWNS, type Sample, type SparseRow, solveDense, solveSparse } from './g1Linear';
+import { solveDense as solveSquare } from '../../lib/denseLinalg';
 import { surfaceEvaluator } from './limit';
 import { edgeKey } from './edgeKey';
 import { buildTopology } from './topology';
 import { maxOf } from '../../lib/arrayExtrema';
 import { hypotOf } from '../../lib/hypotOf';
+import { sub3 } from '../../lib/vec3';
 
 /** Pole indices (i * 4 + j) of side `k` of a patch: the boundary poles `b[m]` and the row next to them `r[m]`, m = 0..3 along the side (directed v_k -> v_k+1). */
 function sidePoles(k: number): { b: number[]; r: number[] } {
@@ -69,7 +71,6 @@ export interface ExactG1 {
 }
 
 const dot = (p: readonly number[], q: readonly number[]): number => p.reduce((sum, v, i) => sum + v * (q[i] as number), 0);
-const sub = (p: Vec3, q: Vec3): Vec3 => [p[0] - q[0], p[1] - q[1], p[2] - q[2]];
 
 export interface SolveOptions {
   /** Work budget of a group's solve (see `solveDense` / `solveSparse`). */
@@ -164,9 +165,9 @@ function assemble(
     const owner = free.has(f) ? f : g;
     const boundary = P.b.map((i) => pole(f, i));
     const scaled = (v: Vec3): Vec3 => [3 * v[0], 3 * v[1], 3 * v[2]];
-    const C = P.r.map((i, m) => scaled(sub(pole(f, i), boundary[m] as Vec3)));
-    const D = P.r.map((_, m) => scaled(sub(pole(g, Q.r[3 - m] as number), pole(g, Q.b[3 - m] as number))));
-    const T = [0, 1, 2].map((m) => scaled(sub(boundary[m + 1] as Vec3, boundary[m] as Vec3)));
+    const C = P.r.map((i, m) => scaled(sub3(pole(f, i), boundary[m] as Vec3)));
+    const D = P.r.map((_, m) => scaled(sub3(pole(g, Q.r[3 - m] as number), pole(g, Q.b[3 - m] as number))));
+    const T = [0, 1, 2].map((m) => scaled(sub3(boundary[m + 1] as Vec3, boundary[m] as Vec3)));
     const [C0, C3, D0, D3, T0, T2] = [C[0], C[3], D[0], D[3], T[0], T[2]] as [Vec3, Vec3, Vec3, Vec3, Vec3, Vec3];
     // a, beta0, beta1 from the end conditions D0 + a C0 = beta0 T0 and D3 + a C3 = beta1 T2 (least squares, 6 equations, 3 unknowns)
     const columns: number[][] = [
@@ -175,7 +176,7 @@ function assemble(
       [0, 0, 0, -T2[0], -T2[1], -T2[2]],
     ];
     const target = [...D0, ...D3].map((v) => -v);
-    const unknown = gaussSolve(
+    const unknown = solveSquare(
       columns.map((u) => columns.map((w) => dot(u, w))),
       columns.map((u) => dot(u, target)),
     );

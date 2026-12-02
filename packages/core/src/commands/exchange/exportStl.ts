@@ -3,7 +3,6 @@
 import type { Vec3 } from '../../model/types';
 import { exportRefusal, report } from '../noop';
 import type { CommandResult } from '../types';
-import { currentContext } from '../context';
 import { exportAssetRefusal } from '../mesh/meshCommon';
 import { confirmExportControlled, defineCommand, z } from '../schema';
 import { uint8ArrayToBase64 } from '../../lib/base64';
@@ -151,7 +150,7 @@ export const exportStl = defineCommand({
     if (selectionRefused(chosen)) return chosen;
     const fmt: 'ascii' | 'binary' = params.format === 'binary' ? 'binary' : 'ascii';
     const used = exportTessellation(ctx, params.chordTolerance);
-    const { meshAssets } = ctx ?? currentContext();
+    const { meshAssets } = ctx;
     const expansion = expandInstanceArrays(doc, chosen.ids, 'export_stl', meshAssets);
     if (!isExpansion(expansion)) return expansion;
     const collected = collectExportParts(expansion.doc, expansion.entityIds, meshAssets, used);

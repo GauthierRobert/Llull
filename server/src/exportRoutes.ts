@@ -5,7 +5,7 @@ import { errorMessage } from '@lib/errorMessage';
 import { getLiveDoc } from './liveDocument';
 import { safeFileName } from '@lib/safeFileName';
 import { guardRead } from './security';
-import { serverContext } from './fea/context';
+import { serverContext } from './serverContext';
 
 function sendDownload(res: Response, fileName: string, contentType: string, body: string | Buffer): void {
   res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
@@ -18,11 +18,11 @@ function sendDownload(res: Response, fileName: string, contentType: string, body
 /** Human gates of the STEP export: export-controlled content (TR-MAT-51) and unverified imported bodies (XCH). */
 const GATE_CODES: ReadonlySet<string> = new Set(['MAT_EXPORT_CONTROLLED', 'MAT_HUMAN_GATE', 'XCH_UNVERIFIED_BODIES', 'XCH_HUMAN_GATE']);
 
-/** 403 with the gate's code and message when the export gate refused (export-controlled content, TR-MAT-51); else the route's own status. */
-function gateRefusal(res: Response, text: string): boolean {
-  const code = [...GATE_CODES].find((known) => text.includes(known));
-  if (code !== undefined) res.status(403).json({ error: text, code });
-  return code !== undefined;
+/** 403 with the gate's code and message when the export gate refused (its structured error code, never the summary text); else false. */
+function gateRefusal(res: Response, error: string, code: string | undefined): boolean {
+  if (code === undefined || !GATE_CODES.has(code)) return false;
+  res.status(403).json({ error, code });
+  return true;
 }
 
 export function buildExportRouter(): Router {
@@ -34,7 +34,7 @@ export function buildExportRouter(): Router {
     exportStepFile(getLiveDoc, null, { name: safeFileName(req.query['name'], 'model'), save: false, context: serverContext() })
       .then((file) => {
         if ('error' in file) {
-          if (!gateRefusal(res, file.error)) res.status(file.unavailable ? 503 : 500).json({ error: file.error });
+          if (!gateRefusal(res, file.error, file.reason?.code)) res.status(file.unavailable ? 503 : 500).json({ error: file.error });
         } else sendDownload(res, file.fileName, 'model/step', Buffer.from(file.stepBase64, 'base64'));
       })
       .catch((error: unknown) => void res.status(500).json({ error: `export_step failed: ${errorMessage(error)}` }));

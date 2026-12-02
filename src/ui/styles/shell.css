@@ -520,6 +520,25 @@ button.rail-more__item:hover {
   animation: none;
 }
 
+/* A refusal or failure does not fade: it keeps its tone until the next result replaces it. */
+.status-bar-bottom .status-summary--refused,
+.status-bar-bottom .status-summary--failed {
+  animation: none;
+  padding: 1px 8px;
+  border-radius: var(--radius-sm);
+  font-weight: var(--weight-medium);
+}
+
+.status-bar-bottom .status-summary--refused {
+  color: var(--warning);
+  background: var(--warning-soft);
+}
+
+.status-bar-bottom .status-summary--failed {
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+
 @keyframes status-fade {
   0%,
   70% {

@@ -8,6 +8,7 @@
 import type { MeshData } from '../../model/types';
 import type { Vec3 } from '../../model/vectors';
 import { SurfaceIndex } from './surfaceIndex';
+import { isFiniteNumber } from '../../lib/isFiniteNumber';
 
 export interface DeviationSummary {
   /** Largest distance from a sample of `a` to the surface of `b`. */
@@ -104,8 +105,6 @@ export function symmetricDeviation(
   };
 }
 
-const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
-
 /** True when `value` has the shape of a `DeviationSummary` (finite numbers, ten histogram bins, a worst sample with a point): the check for a summary an engine hands back as parsed JSON. */
 export function isDeviationSummary(value: unknown): value is DeviationSummary {
   if (typeof value !== 'object' || value === null) return false;
@@ -116,15 +115,15 @@ export function isDeviationSummary(value: unknown): value is DeviationSummary {
     worst !== null &&
     Array.isArray((worst as Record<string, unknown>)['point']) &&
     ((worst as Record<string, unknown>)['point'] as unknown[]).length === 3 &&
-    ((worst as Record<string, unknown>)['point'] as unknown[]).every(finite) &&
+    ((worst as Record<string, unknown>)['point'] as unknown[]).every(isFiniteNumber) &&
     ['a', 'b'].includes((worst as Record<string, unknown>)['mesh'] as string) &&
-    finite((worst as Record<string, unknown>)['distance']);
+    isFiniteNumber((worst as Record<string, unknown>)['distance']);
   return (
-    ['forwardMax', 'backwardMax', 'hausdorff', 'mean', 'rms'].every((key) => finite(v[key])) &&
-    finite(v['samples']) &&
+    ['forwardMax', 'backwardMax', 'hausdorff', 'mean', 'rms'].every((key) => isFiniteNumber(v[key])) &&
+    isFiniteNumber(v['samples']) &&
     Array.isArray(v['histogram']) &&
     v['histogram'].length === 10 &&
-    v['histogram'].every(finite) &&
+    v['histogram'].every(isFiniteNumber) &&
     worstOk
   );
 }

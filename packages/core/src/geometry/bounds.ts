@@ -1,4 +1,4 @@
-import type { CadDocument, DimensionEntity, Entity, InstanceEntity, TextEntity, Vec3 } from '../model/types';
+import type { ArcEntity, CadDocument, DimensionEntity, Entity, InstanceEntity, TextEntity, Vec3 } from '../model/types';
 import { resolveDimensionTargets } from './dimensionRefs';
 import { instanceToWorld } from './instanceTransform';
 import { pointsExtent, tupleExtent } from '../lib/extent';
@@ -12,6 +12,7 @@ import { revolutionAxisIndex } from './revolution';
 import { applyEulerXYZ, isZeroRotation } from '../lib/eulerRotation';
 import { maxOf, minOf } from '../lib/arrayExtrema';
 import { appendAll } from '../lib/appendAll';
+import { positiveSweep } from '../lib/angle';
 
 /** World-space axis-aligned bounding box. */
 export interface Bounds {
@@ -102,6 +103,37 @@ function arcExtent(rMin: number, rMax: number, angle: number): [[number, number]
   ];
 }
 
+const QUARTER_TURN = Math.PI / 2;
+/** Unit-circle point of the quarter turn k (exact 0 / ±1, no cos/sin rounding). */
+const QUARTER_POINTS: readonly (readonly [number, number])[] = [
+  [1, 0],
+  [0, 1],
+  [-1, 0],
+  [0, -1],
+];
+
+/**
+ * Local AABB of an arc over its swept angle (CCW from startAngle, `positiveSweep`): the two end points plus every quarter-turn extreme
+ * strictly inside the sweep; a full turn (or a non-finite angle) is the center ± radius box.
+ */
+function arcLocalBounds(e: ArcEntity): Bounds {
+  const sweep = positiveSweep(e.endAngle - e.startAngle);
+  const [cx, cy] = e.center;
+  if (!(sweep < 2 * Math.PI) || !Number.isFinite(e.startAngle))
+    return bounds([cx - e.radius, cy - e.radius, 0], [cx + e.radius, cy + e.radius, 0]);
+  const end = e.startAngle + sweep;
+  const points: (readonly [number, number])[] = [
+    [Math.cos(e.startAngle), Math.sin(e.startAngle)],
+    [Math.cos(end), Math.sin(end)],
+  ];
+  for (let k = Math.floor(e.startAngle / QUARTER_TURN) + 1; k * QUARTER_TURN < end; k++)
+    points.push(QUARTER_POINTS[((k % 4) + 4) % 4] ?? [1, 0]);
+  const snap = (n: number): number => (Math.abs(n) < 1e-12 ? 0 : n);
+  const xs = points.map(([x]) => snap(x));
+  const ys = points.map(([, y]) => snap(y));
+  return bounds([cx + e.radius * minOf(xs), cy + e.radius * minOf(ys), 0], [cx + e.radius * maxOf(xs), cy + e.radius * maxOf(ys), 0]);
+}
+
 /**
  * AABB of one entity in its own frame (before `rotation` / `position`), matching how the viewport places each kind. Mesh positions are
  * world-space, so their local bounds are relative to `position`.
@@ -164,8 +196,8 @@ export function localBounds(e: Entity): Bounds {
       return bounds([minX, minY, 0], [maxX, maxY, 0]);
     }
     case 'arc':
+      return arcLocalBounds(e);
     case 'circle':
-      // Conservative: full center±radius box (arcs are not angle-trimmed here).
       return bounds([e.center[0] - e.radius, e.center[1] - e.radius, 0], [e.center[0] + e.radius, e.center[1] + e.radius, 0]);
     case 'rectangle':
     case 'image':

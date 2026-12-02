@@ -8,7 +8,7 @@ import { RAD_PER_S_PER_RPM } from '../sim/forceLaws';
 import { timeSeriesSvg, type PlotPanel, type PlotSeries } from '@lib/timeSeriesSvg';
 import type { SimulationData } from '../sim/simulationReport';
 import type { ReactionsData } from '../sim/reactions';
-import { simulateMotion } from './simulate';
+import { execute } from '@core/commands/registry';
 import { dynamicsOf } from './bodies';
 import { DRIVE_CHART_QUANTITIES, DRIVE_PANEL_QUANTITIES, driveChart, drivePanels, isDriveChart, isDrivePanel } from './plotDrives';
 import { stackCharts } from '../sim/driveCharts';
@@ -166,8 +166,9 @@ export const plotSimulation = defineCommand({
     const unknown = (params.joints ?? []).filter((id) => !known.has(id));
     if (unknown.length > 0) return fail(`unknown joint or motor id(s): ${unknown.join(', ')}`);
     const sampleRate = params.sampleRate ?? Math.max(MIN_SAMPLE_RATE, DEFAULT_POINTS / duration);
-    const run = simulateMotion.run(
+    const run = execute(
       doc,
+      'simulate_motion',
       {
         duration,
         sampleRate,

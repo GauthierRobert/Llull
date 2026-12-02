@@ -29,7 +29,7 @@ export function kernelVolume(
   return session.kernel.analyze?.(shape)?.volume ?? null;
 }
 
-function handOffToChain(call: EmbossCall, ctx: ExecutionContext | undefined, prepared: PreparedOutlines, preview: boolean): CommandResult {
+function handOffToChain(call: EmbossCall, ctx: ExecutionContext, prepared: PreparedOutlines, preview: boolean): CommandResult {
   const { doc, command, params, session, resolved, fail, engrave, scribe, depth, tolerance } = call;
   if (engrave || params.grid !== undefined)
     return fail('WRP_PARAM_INVALID', 'chain works with emboss, deboss and scribe, not with engrave or a grid', ['chain']);
@@ -94,7 +94,7 @@ function buildSolid(
  */
 export function runEmboss(
   doc: CadDocument,
-  ctx: ExecutionContext | undefined,
+  ctx: ExecutionContext,
   command: string,
   params: EmbossRequest,
   options: { readonly preview?: boolean } = {},
