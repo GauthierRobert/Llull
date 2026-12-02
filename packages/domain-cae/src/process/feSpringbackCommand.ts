@@ -23,6 +23,7 @@ import {
 } from './bendMaterial';
 import { refusePrc } from './codes';
 import { fibreNodes, fibreParts, fitDeformed, MIN_FIBRE_NODES } from './feSpringback';
+import { airBendFromFits } from './feSpringbackAirBend';
 import { springbackData } from './feSpringbackData';
 import { toolContact } from './feSpringbackContact';
 
@@ -100,7 +101,8 @@ function inputProblem(
  *   undeformed mesh, the circle is least-squares on the geometric residual (3 or more nodes, here at least 5); closedForm takes the formed fitted radius as R_i
  * @failure unknown case -> FEA_ANALYSIS_NOT_FOUND; other type -> NLS_CASE_NOT_NONLINEAR; unknown / misordered steps, bad fibre, no plane normal, bad thickness -> PRC_FE_SPRINGBACK_INPUT_INVALID;
  *   material inputs -> PRC_MATERIAL_INPUT_MISSING / PRC_UNIT_INVALID / PRC_POISSON_MISSING; unsolved case or step without stored increment -> PRC_RESULTS_MISSING; straight or non-finite fibre ->
- *   PRC_FE_SPRINGBACK_FIT_FAILED (refusals, unchanged doc)
+ *   PRC_FE_SPRINGBACK_FIT_FAILED; closedForm.airBend invalid -> PRC_FE_SPRINGBACK_AIR_BEND_INPUT_INVALID, formed fibre tighter than the beam reaches ->
+ *   PRC_FE_SPRINGBACK_AIR_BEND_UNREACHABLE (refusals, unchanged doc)
  */
 export const feSpringbackReport = defineCommand({
   name: 'fe_springback_report',
@@ -156,6 +158,23 @@ export const feSpringbackReport = defineCommand({
         tangentModulus: tangentModulusSchema,
         nu: poissonSchema.optional(),
         stressState: stressStateSchema,
+        airBend: z
+          .object({
+            punchToSupport_mm: z
+              .number()
+              .describe(
+                'Distance in mm along the strip from the punch line (the symmetry plane under the punch) to the support (die contact apex), > 0.',
+              ),
+            fibreStartFromPunch_mm: z
+              .number()
+              .describe(
+                'Distance in mm along the strip from the punch line to the FIRST fibre node (0 when the fibre starts on the symmetry plane), >= 0; the whole fibre must lie within punchToSupport_mm.',
+              ),
+          })
+          .optional()
+          .describe(
+            'Also evaluate the 3-point air-bend closed form (fibre-averaged): the loaded moment is linear from the punch line (M0) to zero at the support, M(x) = M0 (1 - x/a); each section follows the same moment-curvature law as the local form, the curvature is integrated along the fibre, M0 is calibrated so the closed-form loaded fibre has the fitted formed radius, then the moment is elastically removed and the released fibre is circle-fitted like the FE one. Returned as data.closedFormAirBend (the local closedForm is unchanged). Refused when the fibre is tighter than the beam can bend (a hinge at the punch line: start the fibre away from it), or when the geometry is invalid. Small-rotation statics.',
+          ),
       })
       .optional()
       .describe('Also evaluate the pure-bending closed form (springback_calc) at the formed radius and compare.'),
@@ -246,6 +265,13 @@ export const feSpringbackReport = defineCommand({
         [analysis.id],
       );
     }
+    const thickness = request?.thickness_mm;
+    const airBend =
+      request?.airBend === undefined || material === null || thickness === undefined
+        ? null
+        : airBendFromFits(request.airBend, mesh, nodes, thickness, material, { formed: formed.fit, released: released.fit, mm });
+    if (airBend?.refusal != null)
+      return refusePrc(doc, COMMAND, airBend.refusal.code, airBend.refusal.message, [analysis.id], ['closedForm.airBend']);
     const built = springbackData({
       analysis,
       mm,
@@ -258,6 +284,7 @@ export const feSpringbackReport = defineCommand({
       fibre: { nodes: nodes.nodes.length, ...fibre },
       plane,
       contact,
+      airBend,
     });
     return report(doc, `${COMMAND}: ${built.summary}`, built.data);
   },

@@ -41,6 +41,19 @@ export const loadingParameter = (Ri: number, T: number, E: number, Y: number): n
 export const gardinerRatio = (u: number, tangentRatio = 0): number => (1 - tangentRatio) * (4 * u * u * u - 3 * u + 1);
 
 /**
+ * Bending moment per unit width (N, with E, Y, E_t' in MPa and T in mm) of a rectangular section at curvature `k` (1/mm): elastic E' I k up to k_y = 2Y/(E T), then
+ * M = (1 - r) M_ep + (2/3) E_t' k h^3, M_ep = (3/2)(Y T^2/6)(1 - (k_y/k)^2/3), h = T/2.
+ * @invariant continuous at k_y and strictly increasing in k (so it is invertible by bisection); `tangent` 0 is the elastic-perfectly plastic moment
+ */
+export function bendingMoment(k: number, T: number, E: number, Y: number, tangent = 0): number {
+  const ky = (2 * Y) / (E * T);
+  if (k <= ky) return ((E * (T * T * T)) / 12) * k;
+  const yieldMoment = (Y * T * T) / 6;
+  const elasticPlastic = yieldMoment * 1.5 * (1 - (ky / k) ** 2 / 3);
+  return tangent === 0 ? elasticPlastic : (1 - tangent / E) * elasticPlastic + (tangent * k * (T * T * T)) / 12;
+}
+
+/**
  * Formed radius from the moment-curvature path; `Infinity` when the bend does not yield (k_i <= k_y) or unloads past straight. `tangent` is E_t' (MPa, same
  * stress state as E and Y, 0 <= E_t' < E'): linear isotropic hardening, M = (1 - r) Y h^2 (1 - (k_y/k)^2/3) + (2/3) E_t' k h^3, h = T/2, r = E_t'/E'.
  */
@@ -48,10 +61,7 @@ export function formedRadius(Ri: number, T: number, E: number, Y: number, tangen
   const ki = 1 / Ri;
   const ky = (2 * Y) / (E * T);
   if (ki <= ky) return Infinity;
-  const yieldMoment = (Y * T * T) / 6;
-  const elasticPlastic = yieldMoment * 1.5 * (1 - (ky / ki) ** 2 / 3);
-  const moment = tangent === 0 ? elasticPlastic : (1 - tangent / E) * elasticPlastic + (tangent * ki * (T * T * T)) / 12;
-  const unloading = moment / ((E * (T * T * T)) / 12);
+  const unloading = bendingMoment(ki, T, E, Y, tangent) / ((E * (T * T * T)) / 12);
   const kf = ki - unloading;
   return kf <= 0 ? Infinity : 1 / kf;
 }

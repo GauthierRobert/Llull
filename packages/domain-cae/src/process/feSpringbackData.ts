@@ -6,6 +6,7 @@ import type { ArcFit } from './arcFit';
 import type { BendMaterial } from './bendMaterial';
 import { ARC_RESIDUAL_LIMIT, closedFormFor, type ClosedFormRow } from './feSpringback';
 import { methodOf, provenanceOf, REVIEW_REASON, reviewReasonOf } from './springbackRows';
+import type { AirBendOutcome } from './feSpringbackAirBend';
 import type { ToolContact } from './feSpringbackContact';
 
 const RAD_TO_DEG = 180 / Math.PI;
@@ -107,6 +108,8 @@ export interface DataInput {
   readonly fibre: { readonly nodes: number; readonly from: Vec3; readonly to: Vec3; readonly tolerance: number };
   readonly plane: { readonly normal: Vec3; readonly source: string };
   readonly contact: ToolContact;
+  /** The air-bend closed form (without a refusal), or null when not requested. */
+  readonly airBend?: AirBendOutcome | null;
 }
 
 /**
@@ -129,6 +132,7 @@ export function springbackData(input: DataInput): { readonly data: Record<string
       severity: 'warning',
       message: `contact pair(s) ${input.contact.kept.map((pair) => `'${pair.id}' (${pair.name})`).join(', ')} stay active in the release step: the released shape is supported by them, not free`,
     });
+  if (input.airBend?.item != null) items.push(input.airBend.item);
   const closedForm = closed === null || material === null ? null : closedFormRecord(closed, material, releasedRadius);
   const [formedRow, releasedRow] = [fitRow(formed, mm, fibre.nodes), fitRow(released, mm, fibre.nodes)];
   const unverified = material?.unverified === true;
@@ -156,6 +160,7 @@ export function springbackData(input: DataInput): { readonly data: Record<string
     springbackDeg,
     radiusRatio: releasedRadius === null ? null : round(formedRadius / releasedRadius),
     closedForm,
+    ...(input.airBend == null ? {} : { closedFormAirBend: input.airBend.record }),
     items,
     unverified,
     unverifiedReasons: material?.unverifiedReasons ?? [],
@@ -167,10 +172,16 @@ export function springbackData(input: DataInput): { readonly data: Record<string
     closedForm === null || closedForm['releasedRadius'] === null
       ? ''
       : `; closed form R_f ${String(closedForm['releasedRadius'])} mm${typeof difference === 'number' ? ` (FE ${round(difference * 100)} %)` : ''}`;
+  const airRadius = input.airBend?.record['releasedRadius'];
+  const airDifference = input.airBend?.record['radiusDifference'];
+  const airText =
+    typeof airRadius === 'number'
+      ? `; air-bend closed form R_f ${airRadius} mm${typeof airDifference === 'number' ? ` (FE ${round(airDifference * 100)} %)` : ''}`
+      : '';
   const releasedText =
     releasedRow['radius'] === null ? 'straight' : `R ${String(releasedRow['radius'])} mm at ${String(releasedRow['angleDeg'])} deg`;
   return {
     data,
-    summary: `'${analysis.id}' ${fibre.nodes} fibre nodes: formed R ${String(formedRow['radius'])} mm at ${String(formedRow['angleDeg'])} deg -> released ${releasedText} (springback ${springbackDeg} deg)${closedText}; ${input.contact.removed.length} tool contact pair(s) removed in the release; ${items.length} item(s).${unverified ? ' Unverified inputs.' : ''} Not approved: review required.`,
+    summary: `'${analysis.id}' ${fibre.nodes} fibre nodes: formed R ${String(formedRow['radius'])} mm at ${String(formedRow['angleDeg'])} deg -> released ${releasedText} (springback ${springbackDeg} deg)${closedText}${airText}; ${input.contact.removed.length} tool contact pair(s) removed in the release; ${items.length} item(s).${unverified ? ' Unverified inputs.' : ''} Not approved: review required.`,
   };
 }

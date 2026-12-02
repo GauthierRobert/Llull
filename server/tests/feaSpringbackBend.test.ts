@@ -10,7 +10,7 @@
  */
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { appendFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { defaultContext } from '@core/commands/context';
@@ -52,6 +52,13 @@ const STROKE = 8;
 const SLOPE = 1e6;
 const INCREMENTS = { initialIncrement: 0.02, minIncrement: 1e-6, maxIncrement: 0.05, maxIncrements: 2000 };
 
+/** Prints a measured row (and appends it to the file named by LLULL_BEND_SWEEP_OUT, for a run whose console is not shown). */
+function log(line: string): void {
+  console.warn(line);
+  const out = process.env['LLULL_BEND_SWEEP_OUT'];
+  if (out !== undefined) appendFileSync(out, `${line}\n`);
+}
+
 /** Offset of the circle of radius r below its apex at horizontal distance x: r - sqrt(r^2 - x^2). */
 const sag = (r: number, x: number): number => r - Math.sqrt(r * r - x * x);
 
@@ -74,17 +81,30 @@ interface Solved {
 }
 
 /** Builds the case, the mesh and solves it with the real ccx. */
-const solvedBends = new Map<boolean, Promise<Solved>>();
+const solvedBends = new Map<string, Promise<Solved>>();
+
+interface BendOptions {
+  /** Keep both tool pairs active in the release step (control run). */
+  readonly keepPairs?: boolean;
+  /** Punch stroke (mm). */
+  readonly stroke?: number;
+  /** Coulomb coefficient of both tool pairs (a TEST value of the sweep, not a material default); absent = frictionless. */
+  readonly friction?: number;
+}
+
 /** One solve per configuration for the whole file (each is a ~100 s CalculiX run). */
-function solveBendOnce(keepPairs = false): Promise<Solved> {
-  const known = solvedBends.get(keepPairs);
+function solveBendOnce(options: BendOptions = {}): Promise<Solved> {
+  const key = `${options.keepPairs === true}|${options.stroke ?? STROKE}|${options.friction ?? 0}`;
+  const known = solvedBends.get(key);
   if (known !== undefined) return known;
-  const started = solveBend(keepPairs);
-  solvedBends.set(keepPairs, started);
+  const started = solveBend(options);
+  solvedBends.set(key, started);
   return started;
 }
 
-async function solveBend(keepPairs = false): Promise<Solved> {
+async function solveBend(options: BendOptions): Promise<Solved> {
+  const { keepPairs = false, stroke = STROKE, friction } = options;
+  const frictionParams = friction === undefined ? {} : { friction: { mu: friction } };
   let current = createEmptyDocument();
   const step = (name: string, params: Record<string, unknown>): string[] => {
     const result = execute(current, name, params, ctx());
@@ -139,7 +159,7 @@ async function solveBend(keepPairs = false): Promise<Solved> {
       kind: 'displacement',
       target: { entityId: punch, facesNear: [[5, T / 2 + 8, 0.5]] },
       dof: 'uy',
-      value: -STROKE,
+      value: -stroke,
       ...INCREMENTS,
     },
   });
@@ -157,6 +177,7 @@ async function solveBend(keepPairs = false): Promise<Solved> {
       behaviour: { kind: 'linear', slope: SLOPE },
       slave: { entityId: strip, facesNear: [[2, T / 2, 0.5]] },
       master: { entityId: punch, facesNear: [[2, T / 2, 0.5]] },
+      ...frictionParams,
       ...(keepPairs ? {} : { activeSteps: [formStep] }),
     })[1] ?? '',
     step('add_contact_pair', {
@@ -165,6 +186,7 @@ async function solveBend(keepPairs = false): Promise<Solved> {
       behaviour: { kind: 'linear', slope: SLOPE },
       slave: { entityId: strip, facesNear: [[HALF_SPAN, -T / 2, 0.5]] },
       master: { entityId: die, facesNear: [[HALF_SPAN, -T / 2, 0.5]] },
+      ...frictionParams,
       ...(keepPairs ? {} : { activeSteps: [formStep] }),
     })[1] ?? '',
   ];
@@ -250,8 +272,24 @@ interface ReportData {
   };
 }
 
-const report = (solved: Solved, reach: number): ReportData => {
-  const result = execute(
+interface AirBendData {
+  readonly regime: string;
+  readonly loadedRadius: number;
+  readonly releasedRadius: number | null;
+  readonly radiusDifference: number | null;
+  readonly plasticMomentFraction: number;
+}
+
+const closedForm = {
+  thickness_mm: T,
+  E: { value: E_GPA, unit: 'GPa', source: SOURCE.citation },
+  yield: { value: YIELD_MPA, unit: 'MPa', source: SOURCE.citation },
+  nu: { value: NU, source: SOURCE.citation },
+  stressState: 'plane_strain',
+};
+
+const ask = (solved: Solved, from: number, to: number, airBend?: Record<string, number>): ReturnType<typeof execute> =>
+  execute(
     solved.doc,
     'fe_springback_report',
     {
@@ -259,20 +297,29 @@ const report = (solved: Solved, reach: number): ReportData => {
       formStep: solved.formStep,
       releaseStep: solved.releaseStep,
       planeNormal: [0, 0, 1],
-      fibre: { from: [0, 0, 0], to: [reach, 0, 0], tolerance: 1e-6 },
-      closedForm: {
-        thickness_mm: T,
-        E: { value: E_GPA, unit: 'GPa', source: SOURCE.citation },
-        yield: { value: YIELD_MPA, unit: 'MPa', source: SOURCE.citation },
-        nu: { value: NU, source: SOURCE.citation },
-        stressState: 'plane_strain',
-      },
+      fibre: { from: [from, 0, 0], to: [to, 0, 0], tolerance: 1e-6 },
+      closedForm: airBend === undefined ? closedForm : { ...closedForm, airBend },
     },
     ctx(),
   );
+
+const report = (solved: Solved, reach: number): ReportData => {
+  const result = ask(solved, 0, reach);
   expect(result.rejected, result.summary).not.toBe(true);
   return result.data as unknown as ReportData;
 };
+
+/** The air-bend closed form of the fibre [from, to] (punch line at x = 0, support at x = HALF_SPAN), or the refusal code. */
+function airBendOf(
+  solved: Solved,
+  from: number,
+  to: number,
+): { readonly fe: ReportData; readonly air: AirBendData } | { readonly refused: string; readonly message: string } {
+  const result = ask(solved, from, to, { punchToSupport_mm: HALF_SPAN, fibreStartFromPunch_mm: from });
+  if (result.rejected === true) return { refused: result.error?.code ?? 'rejected', message: result.summary };
+  const data = result.data as unknown as ReportData & { closedFormAirBend: AirBendData };
+  return { fe: data, air: data.closedFormAirBend };
+}
 
 /** uy of the strip centre node (0, 0, 0) at the end of solver step `step` (1 form, 2 release), straight from the stored results. */
 function centreUy(solved: Solved, step: number): number {
@@ -308,12 +355,53 @@ describe.skipIf(requireTools([['calculix', HAS_CCX]]))('FE springback of a 3-poi
     expect(hinge.springbackDeg).toBeGreaterThan(0.5);
     expect(rows.every((row) => row.data.formed.residualRelative < 1e-3 && row.data.released.residualRelative < 1e-3)).toBe(true);
     // measured (ccx 2.21, stroke 8 mm only): -3.7 % at the 3 mm fibre, -8.2 % over 12 mm; regression pins of this configuration, the cause is not isolated
-    expect(Math.abs(hinge.closedForm.radiusDifference)).toBeLessThan(0.05);
-    expect(Math.abs(wide.closedForm.radiusDifference)).toBeLessThan(0.12);
+    expect(Math.abs(hinge.closedForm.radiusDifference)).toBeLessThan(0.04);
+    expect(Math.abs(wide.closedForm.radiusDifference)).toBeLessThan(0.09);
+    // the fibre-averaged air-bend closed form cannot reach these hinge fibres (formed R 17.9 / 50.6 mm against a tightest 78.9 / 161.4 mm of the beam): named refusal, not a number
+    for (const reach of [3, 12]) {
+      const air = airBendOf(solved, 0, reach);
+      expect('refused' in air && air.refused, JSON.stringify(air)).toBe('PRC_FE_SPRINGBACK_AIR_BEND_UNREACHABLE');
+    }
   }, 900_000);
 
+  it.skipIf(process.env['LLULL_BEND_SWEEP'] === undefined)(
+    'sweep (opt-in, LLULL_BEND_SWEEP=1): stroke 5 / 8 / 12 and friction 0.1 against the local and the air-bend closed forms',
+    async () => {
+      const fibres: [number, number][] = [
+        [0, 2],
+        [0, 3],
+        [0, 6],
+        [0, 12],
+        [3, 9],
+        [4, 12],
+        [6, 14],
+      ];
+      const configurations: BendOptions[] = [{ stroke: 5 }, { stroke: 8 }, { stroke: 12 }, { stroke: 8, friction: 0.1 }];
+      for (const configuration of configurations) {
+        const solved = await solveBendOnce(configuration);
+        for (const [from, to] of fibres) {
+          const result = airBendOf(solved, from, to);
+          const label = `stroke ${configuration.stroke} mu ${configuration.friction ?? 0} fibre [${from}, ${to}]`;
+          if ('refused' in result) {
+            const fe = ask(solved, from, to).data as unknown as ReportData;
+            log(
+              `air bend sweep ${label}: formed R ${fe.formed.radius.toFixed(2)} released R ${fe.released.radius.toFixed(2)}; local gap ${(fe.closedForm.radiusDifference * 100).toFixed(2)} %; air-bend ${result.refused}: ${result.message}`,
+            );
+            continue;
+          }
+          const { fe, air } = result;
+          log(
+            `air bend sweep ${label}: formed R ${fe.formed.radius.toFixed(2)} released R ${fe.released.radius.toFixed(2)}; local gap ${(fe.closedForm.radiusDifference * 100).toFixed(2)} %; ` +
+              `air-bend ${air.regime} R_f ${air.releasedRadius?.toFixed(2)} gap ${((air.radiusDifference ?? Number.NaN) * 100).toFixed(2)} % (M0/Mp ${air.plasticMomentFraction})`,
+          );
+        }
+      }
+    },
+    3_600_000,
+  );
+
   it('control run: the removed pairs are written as *MODEL CHANGE REMOVE, and keeping them changes nothing because the released strip is clear of the tools', async () => {
-    const [removed, kept] = [await solveBendOnce(false), await solveBendOnce(true)];
+    const [removed, kept] = [await solveBendOnce(), await solveBendOnce({ keepPairs: true })];
     const deckOf = (solved: Solved): string => {
       const analysis = caseOf(solved.doc, solved.analysisId);
       const mesh = analysis === undefined ? null : trustedRecord(solved.doc, analysis, store).meshArtifact;

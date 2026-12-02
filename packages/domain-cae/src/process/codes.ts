@@ -63,6 +63,12 @@ const REMEDIATION: Readonly<Record<string, string>> = {
     'a contact pair stays active in the release step (for example the die): the released shape rests on it; remove it in the release (update_contact_pair activeSteps without the release step) to read the free springback',
   PRC_FE_SPRINGBACK_STATE_MISMATCH:
     'give closedForm.stressState plane_strain for plane_strain parts and uniaxial for solid / plane_stress parts, or justify the difference',
+  PRC_FE_SPRINGBACK_AIR_BEND_INPUT_INVALID:
+    'closedForm.airBend { punchToSupport_mm > 0, fibreStartFromPunch_mm >= 0 }: the distance of the support (die contact) from the punch line along the strip and of the first fibre node from the punch line; the whole fibre (start + its length) must lie within the punch-to-support distance',
+  PRC_FE_SPRINGBACK_AIR_BEND_UNREACHABLE:
+    'the formed fibre is tighter than the elastic-plastic beam can bend under a linear moment (the moment is capped at the plastic moment, so a hinge at the punch line concentrates the rotation beyond it): move the fibre away from the punch line (fibre.from beyond the hinge, fibreStartFromPunch_mm to match) or use the local closedForm',
+  PRC_FE_SPRINGBACK_AIR_BEND_ELASTIC:
+    'the fitted formed radius of the fibre is above the radius at which the beam first yields under the linear moment: the air-bend closed form has no plastic bend to release (result null); this is the elastic limit, not an error',
   PRC_CALIBRATION_INPUT_INVALID:
     "measured { probe: a u_x / u_y / u_z / u_mag probe of the case, value: finite and non-zero, unit: a length unit, source: non-blank }; bounds { min < max } keeping |scale x ratio| < 0.1; ratios finite and not all zero; tolerance in (0, 0.5]; phase 'build' or a release step; at most 6 finite trials with distinct non-zero scales",
   PRC_CALIBRATION_UNDERDETERMINED:

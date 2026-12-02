@@ -48,6 +48,17 @@ interface Closed {
   readonly effectiveE: number;
   readonly inputs: { readonly E: { readonly source: string }; readonly nu: { readonly value: number } };
 }
+interface AirBend {
+  readonly model: string;
+  readonly regime: string;
+  readonly loadedRadius: number;
+  readonly loadedAngleDeg: number;
+  readonly releasedRadius: number | null;
+  readonly releasedAngleDeg: number;
+  readonly radiusDifference: number | null;
+  readonly peakMoment: number;
+  readonly plasticMomentFraction: number;
+}
 interface Data {
   readonly lengthUnit: string;
   readonly fibre: { readonly nodes: number; readonly from: number[]; readonly to: number[]; readonly tolerance: number };
@@ -58,6 +69,7 @@ interface Data {
   readonly radiusRatio: number | null;
   /** null without a closedForm request. */
   readonly closedForm: Closed;
+  readonly closedFormAirBend: AirBend;
   readonly items: Item[];
   readonly reviewRequired: boolean;
   readonly unverified: boolean;
@@ -336,6 +348,45 @@ describe('fe_springback_report', () => {
     const refused = ask(held, { planeNormal: [0, 0, 1] });
     refusedWith(refused, held.doc, 'PRC_FE_SPRINGBACK_INPUT_INVALID');
     expect(refused.summary).toContain('strip-punch');
+  });
+
+  it('adds the air-bend closed form (fibre-averaged) as data.closedFormAirBend and leaves the local closedForm unchanged', () => {
+    const strip = bentStrip({ formedRadius: 300, releasedRadius: 700 });
+    const local = dataOf(ask(strip, { closedForm: MATERIAL }));
+    const both = dataOf(ask(strip, { closedForm: { ...MATERIAL, airBend: { punchToSupport_mm: 30, fibreStartFromPunch_mm: 0 } } }));
+    expect(both.closedForm).toEqual(local.closedForm);
+    expect('closedFormAirBend' in local).toBe(false);
+    const air = both.closedFormAirBend;
+    expect(air.regime).toBe('plastic');
+    expect(air.model).toBe('three_point_air_bend_fibre_averaged');
+    expect(Math.abs(air.loadedRadius / 300 - 1)).toBeLessThan(1e-6);
+    expect(air.releasedRadius).toBeGreaterThan(300);
+    expect(air.releasedAngleDeg).toBeLessThan(air.loadedAngleDeg);
+    expect(air.radiusDifference).toBeCloseTo(700 / (air.releasedRadius ?? 1) - 1, 9);
+    expect(air.peakMoment).toBeGreaterThan(0);
+    expect(air.plasticMomentFraction).toBeGreaterThan(0.6);
+    expect(air.plasticMomentFraction).toBeLessThan(1);
+    expect(ask(strip, { closedForm: { ...MATERIAL, airBend: { punchToSupport_mm: 30, fibreStartFromPunch_mm: 0 } } }).summary).toContain(
+      'air-bend closed form R_f',
+    );
+  });
+
+  it('air bend: an elastic formed fibre is a warning with null released values; a fibre tighter than the beam reaches, or bad geometry, is refused', () => {
+    const air = { punchToSupport_mm: 30, fibreStartFromPunch_mm: 0 };
+    const elastic = bentStrip({ formedRadius: 2000, releasedRadius: 2100 });
+    const data = dataOf(ask(elastic, { closedForm: { ...MATERIAL, airBend: air } }));
+    expect(data.closedFormAirBend.regime).toBe('elastic');
+    expect(data.closedFormAirBend.releasedRadius).toBeNull();
+    expect(data.items.map((item) => item.code)).toContain('PRC_FE_SPRINGBACK_AIR_BEND_ELASTIC');
+    const tight = bentStrip({ formedRadius: 4, releasedRadius: 6.8 });
+    refusedWith(ask(tight, { closedForm: { ...MATERIAL, airBend: air } }), tight.doc, 'PRC_FE_SPRINGBACK_AIR_BEND_UNREACHABLE');
+    for (const bad of [
+      { punchToSupport_mm: 1, fibreStartFromPunch_mm: 0 },
+      { punchToSupport_mm: 0, fibreStartFromPunch_mm: 0 },
+      { punchToSupport_mm: 30, fibreStartFromPunch_mm: -1 },
+      { punchToSupport_mm: 30, fibreStartFromPunch_mm: 29 },
+    ])
+      refusedWith(ask(tight, { closedForm: { ...MATERIAL, airBend: bad } }), tight.doc, 'PRC_FE_SPRINGBACK_AIR_BEND_INPUT_INVALID');
   });
 
   it('is pure and deterministic', () => {
