@@ -10,7 +10,8 @@ import { canonicalJson } from '@lib/canonicalJson';
 import { sha256Hex } from '@lib/sha256';
 import { stepStamp } from '@lib/replaySurvivors';
 import { isRecordedConfirmation } from '@lib/withoutConfirmations';
-import { isStudyFailure } from './context';
+import { isStudyFailure, type StudyContext } from './context';
+import { responseEvaluations } from './methodRuns';
 import { refuseReliability } from './codes';
 import { limitStateOf, reliabilityOf, withReliability } from './model';
 import { DEFAULT_STUDY, isSampledStudy, normalizeStudy, reliabilityResult, sameStudy } from './resultHash';
@@ -257,3 +258,9 @@ export const acceptReliabilityResult = defineCommand({
     );
   },
 });
+
+/** Worst-case registry evaluations of re-running a stored acceptance on its limit state (0 for an expression-only limit state or a study out of range, which is not re-run). */
+export function acceptanceResponseEvaluations(context: StudyContext, recorded: Acceptance): number {
+  const study = recordedStudy(recorded);
+  return study === null ? 0 : responseEvaluations(context, study, recorded.samples);
+}

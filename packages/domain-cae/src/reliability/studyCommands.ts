@@ -32,7 +32,7 @@ const iterationsParam = maxIterationsSchema.optional().describe('Maximum HL-RF i
 const toleranceParam = toleranceSchema.optional().describe('FORM stops when no u component changes by more than this (default 1e-8).');
 
 /** Why the total sampling work (samples x limit states, samples x variables) is over budget, or null. */
-const budgetIssue = (samples: number, limitStates: number, variables: number): string | null =>
+export const budgetIssue = (samples: number, limitStates: number, variables: number): string | null =>
   samples * limitStates > MAX_SAMPLES
     ? `${samples} samples x ${limitStates} limit state(s) exceed the total cap of ${MAX_SAMPLES} evaluations`
     : samples * Math.max(variables, 1) > MAX_SAMPLE_VALUES

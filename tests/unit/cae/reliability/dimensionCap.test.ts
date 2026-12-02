@@ -159,4 +159,24 @@ describe('PRB-DIM-CAP review: the other unbounded paths', () => {
     };
     expect(reliabilityErrors(more)).toEqual([`probabilistic holds ${MAX_LIMIT_STATES + 1} limit states (at most ${MAX_LIMIT_STATES})`]);
   });
+
+  it('check_probabilistic keeps ONE response budget over all its limit states: the later ones are skipped by name', () => {
+    let { doc } = massModel();
+    const names = Array.from({ length: 11 }, (_, k) => `mass_${k}`);
+    for (const name of names) doc = execute(doc, 'define_limit_state', { name, expression: '23 - mass', unit: 'g' }).document;
+    // each FORM is bounded at 1 + 6 + 100 x 17 = 1707 evaluations: 11 fit (18777), the 12th would reach 20484
+    const checked = execute(doc, 'check_probabilistic', {});
+    const items = (checked.data as { items: { code: string; ids: string[]; message: string }[] }).items;
+    const over = items.filter((entry) => entry.code === 'PRB_BUDGET_EXCEEDED');
+    expect(over.map((entry) => entry.ids)).toEqual([['mass_10']]);
+    expect(over[0]?.message).toContain('already use 18777');
+  });
+
+  it('check_probabilistic refuses samples x limit states above the sampling cap before running', () => {
+    let doc = quadraticModel(2);
+    doc = execute(doc, 'define_limit_state', { name: 'h', expression: 'R - 100', unit: 'MPa' }).document;
+    const refused = execute(doc, 'check_probabilistic', { seed: 1, samples: 1_500_000 });
+    expect(code(refused)).toBe('PRB_BUDGET_EXCEEDED');
+    expect(refused.document).toBe(doc);
+  });
 });

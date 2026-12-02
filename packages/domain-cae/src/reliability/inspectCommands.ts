@@ -4,13 +4,14 @@ import { defineCommand, z } from '@core/commands/schema';
 import { report } from '@core/commands/noop';
 import type { CommandResult } from '@core/commands/types';
 import { item, REVIEW_NOTE, statusOfItems, type Item } from '../fatigue/items';
-import { verifyAcceptance } from './acceptance';
+import { acceptanceResponseEvaluations, verifyAcceptance } from './acceptance';
 import { refuseReliability } from './codes';
 import { isStudyFailure, studyContext } from './context';
 import { momentsOf } from './distributions';
 import { limitStateModelHash } from './modelHash';
 import { reliabilityOf } from './model';
-import { DEFAULT_FORM_ITERATIONS, DEFAULT_FORM_TOLERANCE, responseBudgetIssue } from './methodRuns';
+import { DEFAULT_FORM_ITERATIONS, DEFAULT_FORM_TOLERANCE, responseEvaluations } from './methodRuns';
+import { budgetIssue } from './studyCommands';
 import { DEFAULT_STUDY, defaultStudyDigest } from './resultHash';
 import { MAX_RESPONSE_EVALUATIONS } from './responseEval';
 import { formStudy, monteCarloStudy } from './studies';
@@ -94,7 +95,7 @@ export const describeProbabilisticModel = defineCommand({
 /**
  * @affects nothing; read-only, data { status, items, limitStates { name: { beta, pfForm, accepted } }, reviewRequired: true }
  * @invariant FORM always (deterministic); Monte Carlo only with a seed; acceptances are re-verified through the signing port (PRB_RESULT_STALE when the model changed)
- * @failure unknown limit state / no limit state -> PRB_LIMIT_STATE_NOT_FOUND / PRB_MODEL_EMPTY refusal (unchanged doc); a limit state that cannot be studied is an error item
+ * @failure unknown limit state / no limit state -> PRB_LIMIT_STATE_NOT_FOUND / PRB_MODEL_EMPTY refusal (unchanged doc); samples x limit states above the sampling cap -> PRB_BUDGET_EXCEEDED refusal; a limit state that cannot be studied, or whose response evaluations would take the check past 20000 in total, is an error item
  */
 export const checkProbabilistic = defineCommand({
   name: 'check_probabilistic',
@@ -142,7 +143,10 @@ export const checkProbabilistic = defineCommand({
       return refuseReliability(doc, 'check_probabilistic', 'PRB_MODEL_EMPTY', 'the document has no limit state', [], []);
     const covLimit = params.mcPfCovLimit ?? DEFAULT_MC_COV_LIMIT;
     const samples = params.samples ?? DEFAULT_SAMPLES;
+    const sampleBudget = params.seed === undefined ? null : budgetIssue(samples, names.length, model.variableOrder.length);
+    if (sampleBudget !== null) return refuseReliability(doc, 'check_probabilistic', 'PRB_BUDGET_EXCEEDED', sampleBudget, [], ['samples']);
     const items: Item[] = [];
+    let spent = 0;
     const summaries: Record<string, unknown> = {};
     for (const name of names) {
       const context = studyContext(doc, name, ctx);
@@ -150,47 +154,46 @@ export const checkProbabilistic = defineCommand({
         items.push(item(context.code, 'error', context.message, 'fix the limit state or its variables', context.ids));
         continue;
       }
-      const budget = responseBudgetIssue(context, { methods: params.seed === undefined ? ['form'] : ['form', 'mc'] }, samples);
-      if (budget !== null) {
-        items.push(item('PRB_BUDGET_EXCEEDED', 'error', budget, 'fewer samples or bound variables', [name]));
+      const accepted = model.acceptances?.[name];
+      const needed =
+        responseEvaluations(context, { methods: params.seed === undefined ? ['form'] : ['form', 'mc'] }, samples) +
+        (accepted === undefined ? 0 : acceptanceResponseEvaluations(context, accepted));
+      if (spent + needed > MAX_RESPONSE_EVALUATIONS) {
+        items.push(
+          item(
+            'PRB_BUDGET_EXCEEDED',
+            'error',
+            `'${name}' reads a response: its FORM${params.seed === undefined ? '' : ' + Monte Carlo'}${accepted === undefined ? '' : ' + the re-run of its acceptance'} may need ${needed} registry evaluations and earlier limit states of this check already use ${spent} (at most ${MAX_RESPONSE_EVALUATIONS} in one check): it is not checked`,
+            'check the limit states one by one (limitState), fewer samples or bound variables',
+            [name],
+          ),
+        );
         continue;
       }
+      spent += needed;
       const form = formStudy(context, false, DEFAULT_FORM_ITERATIONS, DEFAULT_FORM_TOLERANCE);
       let resultHash: string | null = null;
       appendAll(items, (form.data['items'] as Item[] | undefined) ?? []);
       if (params.seed !== undefined) {
-        if (context.usesResponses && samples > MAX_RESPONSE_EVALUATIONS)
+        const study = monteCarloStudy(context, 'lhs', samples, params.seed);
+        resultHash = defaultStudyDigest(limitStateModelHash(doc, name) ?? '', params.seed, samples, form.beta, form.pf, study.pf);
+        const mc = study.data;
+        const standardError = typeof mc['standardError'] === 'number' ? mc['standardError'] : Number.NaN;
+        appendAll(
+          items,
+          (mc['items'] as Item[]).filter((i) => i.code === 'PRB_PF_BELOW_RESOLUTION' || i.code === 'PRB_RESPONSE_FAILED'),
+        );
+        if (study.pf > 0 && standardError / study.pf > covLimit)
           items.push(
             item(
-              'PRB_BUDGET_EXCEEDED',
-              'error',
-              `'${name}' reads a response: ${samples} samples exceed ${MAX_RESPONSE_EVALUATIONS} evaluations`,
-              'fewer samples',
+              'PRB_MC_NOT_CONVERGED',
+              'warning',
+              `coefficient of variation of the Pf estimate is ${(standardError / study.pf).toPrecision(3)} (> ${covLimit})`,
+              'more samples',
               [name],
             ),
           );
-        else {
-          const study = monteCarloStudy(context, 'lhs', samples, params.seed);
-          resultHash = defaultStudyDigest(limitStateModelHash(doc, name) ?? '', params.seed, samples, form.beta, form.pf, study.pf);
-          const mc = study.data;
-          const standardError = typeof mc['standardError'] === 'number' ? mc['standardError'] : Number.NaN;
-          appendAll(
-            items,
-            (mc['items'] as Item[]).filter((i) => i.code === 'PRB_PF_BELOW_RESOLUTION' || i.code === 'PRB_RESPONSE_FAILED'),
-          );
-          if (study.pf > 0 && standardError / study.pf > covLimit)
-            items.push(
-              item(
-                'PRB_MC_NOT_CONVERGED',
-                'warning',
-                `coefficient of variation of the Pf estimate is ${(standardError / study.pf).toPrecision(3)} (> ${covLimit})`,
-                'more samples',
-                [name],
-              ),
-            );
-        }
       }
-      const accepted = model.acceptances?.[name];
       if (accepted !== undefined) {
         const check = verifyAcceptance(ctx?.humanSignature, doc, name, accepted, ctx);
         items.push(

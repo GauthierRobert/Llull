@@ -12,7 +12,7 @@ const REMEDIATION: Readonly<Record<string, string>> = {
   PRB_LIMIT_STATE_NOT_FOUND: 'define it with define_limit_state',
   PRB_MODEL_EMPTY: 'define random variables (define_random_variable) and a limit state (define_limit_state) that uses them',
   PRB_BUDGET_EXCEEDED: 'use fewer samples (cap 2000000), Latin hypercube sampling, or FORM',
-  PRB_MODEL_TOO_LARGE: `a probabilistic model holds at most ${MAX_RANDOM_VARIABLES} random variables and ${MAX_LIMIT_STATES} limit states: delete unused ones (delete_random_variable) or merge scatter sources`,
+  PRB_MODEL_TOO_LARGE: `a probabilistic model holds at most ${MAX_RANDOM_VARIABLES} random variables (delete unused ones: delete_random_variable) and ${MAX_LIMIT_STATES} limit states (replace one by name with define_limit_state, or delete_step the step that defined it)`,
   PRB_PARAMS_INVALID: 'follow the command description (sampling methods need an integer seed)',
   PRB_RESPONSE_NOT_QUERY: 'name a registered read-only (query) command and a JSON pointer to a number in its data',
   PRB_RESPONSE_NOT_FOUND: 'define it with define_response or pass { command, params, pointer }',

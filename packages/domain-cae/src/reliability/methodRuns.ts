@@ -88,3 +88,7 @@ export function responseBudgetIssue(context: StudyContext, study: ResultStudy, s
     ? `the limit state reads a response: ${study.methods.join(' + ')} over ${context.variables.length} variable(s) may need ${bound} registry evaluations (FORM counted at maxIterations with every step halved), more than ${MAX_RESPONSE_EVALUATIONS}: lower maxIterations or samples, drop sorm, or bind fewer variables`
     : null;
 }
+
+/** Worst-case registry evaluations of `study` on the limit state: `evaluationBound`, or 0 when it reads no response (expression-only). */
+export const responseEvaluations = (context: StudyContext, study: ResultStudy, samples: number): number =>
+  context.usesResponses ? evaluationBound(study, context.variables.length, samples) : 0;

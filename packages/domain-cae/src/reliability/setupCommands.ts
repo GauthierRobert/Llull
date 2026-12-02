@@ -307,7 +307,7 @@ export const defineLimitState = defineCommand({
     if (!replaced && model.limitStateOrder.length >= MAX_LIMIT_STATES)
       return fail(
         'PRB_MODEL_TOO_LARGE',
-        `the model already holds ${model.limitStateOrder.length} limit states (at most ${MAX_LIMIT_STATES}); replace or delete one first`,
+        `the model already holds ${model.limitStateOrder.length} limit states (at most ${MAX_LIMIT_STATES}); replace one (define_limit_state with its name) or remove the step that defined it (delete_step)`,
         ['name'],
       );
     const id = nextId('ls');
