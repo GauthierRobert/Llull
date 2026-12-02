@@ -49,8 +49,9 @@ describe('calibrationStep', () => {
     expect(end).toMatchObject({ kind: 'refused', code: 'PRC_CALIBRATION_OUT_OF_BOUNDS' });
   });
 
-  it('refuses a negative root when the bounds start at zero', () => {
-    const { end } = drive((s) => 8 * s, { ...base, target: -0.02, bounds: { min: 0, max: 0.01 } });
+  it('refuses a negative root when the bounds start at zero after one solve', () => {
+    const { trials, end } = drive((s) => 8 * s, { ...base, target: -0.02, bounds: { min: 0, max: 0.01 } });
+    expect(trials).toHaveLength(1);
     expect(end).toMatchObject({ kind: 'refused', code: 'PRC_CALIBRATION_OUT_OF_BOUNDS' });
   });
 
@@ -59,18 +60,32 @@ describe('calibrationStep', () => {
     expect(end).toMatchObject({ kind: 'refused', code: 'PRC_CALIBRATION_NO_SENSITIVITY' });
   });
 
-  it('refuses after the solve cap and when the secant stalls', () => {
+  it('refuses after the solve cap and when the secant makes no progress', () => {
     const wobble = drive((s) => 8 * s * (1 + 0.5 * Math.sin(1e4 * s)), { ...base, tolerance: 1e-9 });
     expect(wobble.end).toMatchObject({ kind: 'refused', code: 'PRC_CALIBRATION_NOT_CONVERGED' });
     expect(wobble.trials.length).toBeLessThanOrEqual(MAX_CALIBRATION_SOLVES);
-    const stall = calibrationStep({
-      ...base,
-      trials: [
-        { scale: 0.005, value: 0.01 },
-        { scale: 0.005, value: 0.01 },
-      ],
-    });
-    expect(stall).toMatchObject({ kind: 'refused', code: 'PRC_CALIBRATION_NO_SENSITIVITY' });
+    const stall = calibrationStep({ ...base, tolerance: 1e-15, trials: [{ scale: 0.005, value: 0.02 - 1e-15 }] });
+    expect(stall).toMatchObject({ kind: 'refused', code: 'PRC_CALIBRATION_NOT_CONVERGED' });
+  });
+
+  it('keeps every solved scale inside bounds that exclude zero (the midpoint first)', () => {
+    for (const bounds of [
+      { min: -0.005, max: -0.003 },
+      { min: 0.003, max: 0.005 },
+    ]) {
+      const { trials, end } = drive((s) => 8 * s, { ...base, target: 0.032, bounds });
+      expect(trials[0]?.scale).toBeCloseTo((bounds.min + bounds.max) / 2, 12);
+      for (const trial of trials) {
+        expect(trial.scale).toBeGreaterThanOrEqual(bounds.min);
+        expect(trial.scale).toBeLessThanOrEqual(bounds.max);
+      }
+      expect(end.kind).toBe(bounds.min > 0 ? 'done' : 'refused');
+    }
+  });
+
+  it('refuses at once, with no solve at the origin, a root beyond a bound equal to zero', () => {
+    const step = calibrationStep({ ...base, target: -0.02, bounds: { min: 0, max: 0.01 }, trials: [{ scale: 0.005, value: 0.04 }] });
+    expect(step).toMatchObject({ kind: 'refused', code: 'PRC_CALIBRATION_OUT_OF_BOUNDS' });
   });
 });
 
@@ -171,11 +186,12 @@ describe('am_calibration_step', () => {
       params(fixture, {
         trials: [
           { scale: 0.01, value: 0.0001 },
-          { scale: 0.01, value: 0.0001 },
+          { scale: 0.01, value: 0.0002 },
         ],
       }),
-      'PRC_CALIBRATION_NO_SENSITIVITY',
+      'PRC_CALIBRATION_INPUT_INVALID',
     );
+    refuse(fixture.doc, params(fixture, { trials: [{ scale: 0, value: 0.0001 }] }), 'PRC_CALIBRATION_INPUT_INVALID');
     refuse(
       fixture.doc,
       params(fixture, { trials: [{ scale: 0.01, value: 0.001 }], bounds: { min: 0, max: 0.01 } }),

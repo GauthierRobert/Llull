@@ -133,7 +133,9 @@ const FEA_TOOL_NAMES = [
 /** Input schema of `am_calibrate_inherent_strain`: the `am_calibration_step` params without the loop state (`trials`), plus the solver limit; never a copy. */
 function calibrationInputSchema(): ToolDefinition['inputSchema'] {
   const step = getCommand('am_calibration_step')?.paramsSchema;
-  const properties = Object.fromEntries(Object.entries(step?.properties ?? {}).filter(([key]) => key !== 'trials'));
+  if (step === undefined)
+    throw new Error('am_calibrate_inherent_strain: am_calibration_step is not registered (install the cae plugin first)');
+  const properties = Object.fromEntries(Object.entries(step.properties).filter(([key]) => key !== 'trials'));
   return {
     type: 'object',
     properties: {
@@ -142,10 +144,10 @@ function calibrationInputSchema(): ToolDefinition['inputSchema'] {
         type: 'number',
         minimum: FEA_SOLVE_TIMEOUT_S.min,
         maximum: FEA_SOLVE_TIMEOUT_S.max,
-        description: `Solver wall-clock limit per solve in seconds (default 600); values outside ${FEA_SOLVE_TIMEOUT_S.min} to ${FEA_SOLVE_TIMEOUT_S.max} are clamped.`,
+        description: `Solver wall-clock limit PER SOLVE in seconds (default 600); the loop runs up to 6 solves; values outside ${FEA_SOLVE_TIMEOUT_S.min} to ${FEA_SOLVE_TIMEOUT_S.max} are clamped.`,
       },
     },
-    required: (step?.required ?? ['analysisId']).filter((key) => key !== 'trials'),
+    required: step.required.filter((key) => key !== 'trials'),
   };
 }
 
@@ -336,7 +338,7 @@ export function buildFeaToolDefinitions(): ToolDefinition[] {
       name: 'am_calibrate_inherent_strain',
       description: AM_CALIBRATE_DESCRIPTION,
       inputSchema: calibrationInputSchema(),
-      annotations: { idempotentHint: true },
+      annotations: { idempotentHint: true, readOnlyHint: true },
     },
   ];
 }

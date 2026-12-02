@@ -60,7 +60,7 @@ const REMEDIATION: Readonly<Record<string, string>> = {
   PRC_FE_SPRINGBACK_STATE_MISMATCH:
     'give closedForm.stressState plane_strain for plane_strain parts and uniaxial for solid / plane_stress parts, or justify the difference',
   PRC_CALIBRATION_INPUT_INVALID:
-    "measured { probe: a u_x / u_y / u_z / u_mag probe of the case, value: finite and non-zero, unit: a length unit, source: non-blank }; bounds { min < max } keeping |scale x ratio| < 0.1; ratios finite and not all zero; tolerance in (0, 0.5]; phase 'build' or a release step; at most 6 finite trials",
+    "measured { probe: a u_x / u_y / u_z / u_mag probe of the case, value: finite and non-zero, unit: a length unit, source: non-blank }; bounds { min < max } keeping |scale x ratio| < 0.1; ratios finite and not all zero; tolerance in (0, 0.5]; phase 'build' or a release step; at most 6 finite trials with distinct non-zero scales",
   PRC_CALIBRATION_UNDERDETERMINED:
     'orthotropic_xy has two unknowns and one measurement: use fit scalar with ratios { exx, eyy, ezz } of a known direction, or calibrate exx and eyy on two coupons built along different axes',
   PRC_CALIBRATION_OUT_OF_BOUNDS:

@@ -11,12 +11,12 @@ import { significantNumber } from '@lib/compactNumber';
 export const MAX_CALIBRATION_SOLVES = 6;
 /** Relative residual |u - measured| / |measured| a fit must reach unless the caller names another tolerance. */
 export const DEFAULT_CALIBRATION_TOLERANCE = 1e-3;
-/** The strain magnitude `set_inherent_strain` accepts (a larger one is a unit mistake). */
-export const CALIBRATION_STRAIN_LIMIT = 0.1;
 /** First trial = this fraction of the bound of larger magnitude (inside the bounds, away from the origin where the secant has no slope). */
 const FIRST_TRIAL_FRACTION = 0.5;
 /** A slope below this share of measured / largest |bound| cannot reach the measurement inside the bounds: the probe does not respond. */
 const MIN_RESPONSE = 1e-6;
+/** A secant step below this share of the largest |bound| is no progress (the scale cannot move at the precision of the reading). */
+const MIN_PROGRESS = 1e-12;
 
 export interface CalibrationTrial {
   readonly scale: number;
@@ -42,8 +42,9 @@ export type CalibrationStep =
 const sig = (value: number): string => significantNumber(value, 6);
 const refuse = (code: CalibrationCode, message: string): CalibrationStep => ({ kind: 'refused', code, message });
 
-/** The scale of the first solve. */
+/** The scale of the first solve: half the bound of larger magnitude when 0 is inside the bounds, else their midpoint (always inside). */
 function firstScale(bounds: CalibrationInput['bounds']): number {
+  if (bounds.min >= 0 || bounds.max <= 0) return (bounds.min + bounds.max) / 2;
   const larger = Math.abs(bounds.max) >= Math.abs(bounds.min) ? bounds.max : bounds.min;
   return larger * FIRST_TRIAL_FRACTION;
 }
@@ -86,14 +87,17 @@ export function calibrationStep(input: CalibrationInput): CalibrationStep {
   const { root } = secant;
   if (root < bounds.min || root > bounds.max) {
     const bound = root < bounds.min ? bounds.min : bounds.max;
-    if (last.scale === bound)
+    if (last.scale === bound || bound === 0)
       return refuse(
         'PRC_CALIBRATION_OUT_OF_BOUNDS',
-        `the measured value ${sig(target)} needs a strain scale beyond ${sig(bound)} (reading ${sig(last.value)} at that bound): widen the bounds only if they are physical, else the model does not reproduce the measurement`,
+        `the measured value ${sig(target)} needs a strain scale beyond ${sig(bound)} (${bound === 0 ? 'no strain, no distortion' : `reading ${sig(last.value)} at that bound`}): widen the bounds only if they are physical, else the model does not reproduce the measurement`,
       );
     return { kind: 'solve', scale: bound, iteration: trials.length + 1 };
   }
-  if (root === last.scale)
-    return refuse('PRC_CALIBRATION_NOT_CONVERGED', `the secant stalled at scale ${sig(root)} with a relative residual of ${sig(relative)}`);
+  if (Math.abs(root - last.scale) <= MIN_PROGRESS * Math.max(Math.abs(bounds.min), Math.abs(bounds.max)))
+    return refuse(
+      'PRC_CALIBRATION_NOT_CONVERGED',
+      `the secant made no progress at scale ${sig(last.scale)} with a relative residual of ${sig(relative)}`,
+    );
   return { kind: 'solve', scale: root, iteration: trials.length + 1 };
 }

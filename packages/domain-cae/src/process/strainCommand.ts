@@ -9,16 +9,15 @@ import { withCase } from '../shared/access';
 import { analysisIdSchema } from '../shared/schemas';
 import { amCase, amSettings, isRefusal } from './access';
 import { refusePrc } from './codes';
+import { INHERENT_STRAIN_LIMIT } from './strainLimit';
 
-/** An inherent strain beyond this magnitude is a unit mistake (real values are 1e-4 .. 1e-2). */
-const STRAIN_LIMIT = 0.1;
 const sig = (value: number): string => significantNumber(value, 6);
 
 const strainSchema = (axis: string): z.ZodNumber =>
   z
     .number()
     .describe(
-      `Inherent strain along the build-frame ${axis} axis, dimensionless, |value| < ${STRAIN_LIMIT}; negative = shrinkage of the cooling layer.`,
+      `Inherent strain along the build-frame ${axis} axis, dimensionless, |value| < ${INHERENT_STRAIN_LIMIT}; negative = shrinkage of the cooling layer.`,
     );
 
 /**
@@ -71,13 +70,13 @@ export const setInherentStrain = defineCommand({
         ['source'],
       );
     const values = { exx: params.exx, eyy: params.eyy, ezz: params.ezz };
-    const bad = Object.entries(values).find(([, value]) => !Number.isFinite(value) || Math.abs(value) >= STRAIN_LIMIT);
+    const bad = Object.entries(values).find(([, value]) => !Number.isFinite(value) || Math.abs(value) >= INHERENT_STRAIN_LIMIT);
     if (bad !== undefined)
       return refusePrc(
         doc,
         command,
         'PRC_INHERENT_STRAIN_INVALID',
-        `${bad[0]} ${bad[1]} is not a finite strain below ${STRAIN_LIMIT} in magnitude`,
+        `${bad[0]} ${bad[1]} is not a finite strain below ${INHERENT_STRAIN_LIMIT} in magnitude`,
         [analysis.id],
         [bad[0]],
       );

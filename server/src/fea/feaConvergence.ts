@@ -37,7 +37,12 @@ export function levelHost(initial: CadDocument, store: FeArtifactStore, caller: 
     applyCommand: (name, params): FeaToolResult => {
       const result = execute(current, name, params, { ...defaultContext(), feaArtifacts: store });
       if (result.rejected !== true) current = result.document;
-      return { summary: result.summary, affected: result.affected, isError: result.rejected === true };
+      return {
+        summary: result.summary,
+        affected: result.affected,
+        isError: result.rejected === true,
+        ...(result.error !== undefined ? { data: { code: result.error.code } } : {}),
+      };
     },
     ...(caller.signal !== undefined ? { signal: caller.signal } : {}),
     ...(caller.onProgress !== undefined ? { onProgress: caller.onProgress } : {}),

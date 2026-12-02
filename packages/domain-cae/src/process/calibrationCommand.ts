@@ -8,15 +8,12 @@ import { significantNumber } from '@lib/compactNumber';
 import { lengthUnitName } from '../decks/units';
 import { analysisIdSchema } from '../shared/schemas';
 import { amCase, amSettings, isRefusal } from './access';
-import {
-  calibrationStep,
-  CALIBRATION_STRAIN_LIMIT,
-  DEFAULT_CALIBRATION_TOLERANCE,
-  MAX_CALIBRATION_SOLVES,
-  type CalibrationTrial,
-} from './calibration';
+import { calibrationStep, DEFAULT_CALIBRATION_TOLERANCE, MAX_CALIBRATION_SOLVES, type CalibrationTrial } from './calibration';
 import { refusePrc } from './codes';
-import { REVIEW_REASON } from './springbackRows';
+import { INHERENT_STRAIN_LIMIT } from './strainLimit';
+
+const REVIEW_REASON =
+  'Computed by llull, not approved: a one-parameter secant fit of the inherent strain to one probe of one coupon, valid for this mesh and layer lumping only. A qualified person must review it before it drives a build.';
 
 const COMMAND = 'am_calibration_step';
 const DISPLACEMENT_PROBES: readonly string[] = ['u_x', 'u_y', 'u_z', 'u_mag'];
@@ -80,7 +77,7 @@ export const amCalibrationStep = defineCommand({
         max: z.number().describe('Highest strain scale tried (dimensionless), above min.'),
       })
       .describe(
-        `Explicit range of the strain scale s; the fitted strain must stay below ${CALIBRATION_STRAIN_LIMIT} in magnitude. A root outside is refused, never extrapolated.`,
+        `Explicit range of the strain scale s; the fitted strain must stay below ${INHERENT_STRAIN_LIMIT} in magnitude. A root outside is refused, never extrapolated.`,
       ),
     ratios: z
       .object({ exx: ratioSchema('x'), eyy: ratioSchema('y'), ezz: ratioSchema('z (build direction)') })
@@ -141,9 +138,9 @@ export const amCalibrationStep = defineCommand({
     const largest = Math.max(Math.abs(ratios.exx), Math.abs(ratios.eyy), Math.abs(ratios.ezz));
     if (!Number.isFinite(largest) || largest === 0) return invalid('ratios must be finite and not all zero', 'ratios');
     const reach = Math.max(Math.abs(bounds.min), Math.abs(bounds.max)) * largest;
-    if (!Number.isFinite(bounds.min) || !Number.isFinite(bounds.max) || bounds.min >= bounds.max || reach >= CALIBRATION_STRAIN_LIMIT)
+    if (!Number.isFinite(bounds.min) || !Number.isFinite(bounds.max) || bounds.min >= bounds.max || reach >= INHERENT_STRAIN_LIMIT)
       return invalid(
-        `bounds must be finite with min < max and keep the strain below ${CALIBRATION_STRAIN_LIMIT} (largest ${reach})`,
+        `bounds must be finite with min < max and keep the strain below ${INHERENT_STRAIN_LIMIT} (largest ${reach})`,
         'bounds',
       );
     const tolerance = params.tolerance ?? DEFAULT_CALIBRATION_TOLERANCE;
@@ -154,6 +151,8 @@ export const amCalibrationStep = defineCommand({
     const trials: readonly CalibrationTrial[] = params.trials ?? [];
     if (trials.some((trial) => !Number.isFinite(trial.scale) || !Number.isFinite(trial.value)))
       return invalid('trials must hold finite scales and values', 'trials');
+    if (trials.some((trial, index) => trial.scale === 0 || trials.findIndex((other) => other.scale === trial.scale) !== index))
+      return invalid('trials must hold distinct non-zero scales (the origin, no strain, is implicit: it reads 0)', 'trials');
 
     const step = calibrationStep({ target, bounds, tolerance, trials });
     if (step.kind === 'refused') return refusePrc(doc, COMMAND, step.code, step.message, [analysis.id], ['trials']);

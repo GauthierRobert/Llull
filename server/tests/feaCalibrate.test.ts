@@ -1,7 +1,7 @@
 /**
  * am_calibrate_inherent_strain host loop (PHY-16 PRC-b) with a FAKE solve: the fake plays fea_solve by recording, in the private copy, a results artifact whose
  * probe reading follows a chosen response of the strain (linear, mildly nonlinear), so the loop, the stop rule, the refusals and the "live document untouched" law
- * are proven without CalculiX. A real run needs the Netgen mesher for fea_mesh (the bar of feaAmBuild.test.ts), which is not installed here: see that test.
+ * are proven without CalculiX. The real CalculiX run at the end needs no Netgen (the mesh is hand-built); only `fea_mesh` of a real part (feaAmBuild.test.ts) does.
  */
 
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -57,7 +57,7 @@ interface Run {
 async function run(
   response: (exx: number) => number,
   params: Record<string, unknown>,
-  options: { solve?: FeaCalibrateDeps['solve']; signal?: AbortSignal } = {},
+  options: { solve?: FeaCalibrateDeps['solve']; signal?: AbortSignal; frd?: (text: string) => string } = {},
 ): Promise<Run> {
   const solves: number[] = [];
   const liveCommands: string[] = [];
@@ -83,10 +83,12 @@ async function run(
       solver: 'CalculiX',
       solverVersion: '2.21',
       steps: parseFrd(
-        amFrd(mesh, [
-          { step: 7, time: 7, szz: 100, uz },
-          { step: 8, time: 8, szz: 50, uz },
-        ]),
+        (options.frd ?? ((text: string) => text))(
+          amFrd(mesh, [
+            { step: 7, time: 7, szz: 100, uz },
+            { step: 8, time: 8, szz: 50, uz },
+          ]),
+        ),
       ),
     };
     const hash = store.put(results);
@@ -173,6 +175,36 @@ describe('am_calibrate_inherent_strain host loop (fake solve)', () => {
     const cancelled = await run((exx) => -8 * exx, input(), { signal: controller.signal });
     expect(dataOf(cancelled.result).code).toBe('PRC_CALIBRATION_CANCELLED');
     expect(cancelled.solves).toEqual([]);
+  });
+
+  it('names a probe whose node has no reading in the phase, and keeps the code of a refused set_inherent_strain', async () => {
+    const dropProbeNode = (text: string): string => {
+      let inDisp = false;
+      return text
+        .split('\n')
+        .filter((line) => {
+          if (line.startsWith(' -4  ')) inDisp = line.includes('DISP');
+          return !(inDisp && line.startsWith(' -1') && Number(line.slice(3, 13)) === 30);
+        })
+        .join('\n');
+    };
+    const silent = await run((exx) => -8 * exx, input(), { frd: dropProbeNode });
+    expect(dataOf(silent.result).code).toBe('PRC_RESULTS_MISSING');
+    expect(silent.result.summary).toContain('has no reading in phase');
+    const copy = levelHost(doc, store, { getDoc: () => doc, applyCommand: () => fail('LIVE_TOUCHED') });
+    const refused = copy.applyCommand('set_inherent_strain', { analysisId, exx: 0.5, eyy: 0, ezz: 0, source: 's', calibrated: false });
+    expect(refused.isError).toBe(true);
+    expect(dataOf(refused).code).toBe('PRC_INHERENT_STRAIN_INVALID');
+  });
+
+  it('is cancelled when the caller aborts during a solve', async () => {
+    const controller = new AbortController();
+    const aborting: FeaCalibrateDeps['solve'] = () => {
+      controller.abort();
+      return Promise.resolve(fail('FEA_SOLVER_FAILED'));
+    };
+    const { result } = await run(() => 0, input(), { solve: aborting, signal: controller.signal });
+    expect(dataOf(result).code).toBe('PRC_CALIBRATION_CANCELLED');
   });
 
   it('answers a bad input with the plugin command refusal (bad probe) and an unknown case', async () => {

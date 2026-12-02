@@ -30,10 +30,12 @@ interface Trial {
   readonly value: number;
 }
 
+const aborted = (host: FeaHost): boolean => host.signal?.aborted === true;
+
 const codeOf = (result: CommandResult | FeaToolResult): string => {
   const error = 'error' in result ? result.error : undefined;
   if (error !== undefined) return error.code;
-  return isRecord(result.data) && typeof result.data['code'] === 'string' ? result.data['code'] : 'PRC_CALIBRATION_FAILED';
+  return isRecord(result.data) && typeof result.data['code'] === 'string' ? result.data['code'] : 'unknown';
 };
 
 /** The probe reading of `phase` in the solved copy (process_report, which re-verifies the results against their artifact), or a failure. */
@@ -46,14 +48,12 @@ function readProbe(host: FeaHost, deps: FeaCalibrateDeps, analysisId: string, pr
   const probes = row !== undefined && Array.isArray(row['probes']) ? row['probes'] : [];
   const probe = probes.find((entry): entry is Record<string, unknown> => isRecord(entry) && entry['probeId'] === probeId);
   const value = probe?.['value'];
-  if (typeof value !== 'number' || !Number.isFinite(value))
-    return feaFailure(
-      TOOL,
-      'PRC_RESULTS_MISSING',
-      `the solve left no reading of probe '${probeId}' in phase '${phase}' (state ${String(data['state'])}); run fea_mesh first and check the probe and the phase`,
-      [analysisId],
-    );
-  return value;
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  const why =
+    probe !== undefined
+      ? `probe '${probeId}' has no reading in phase '${phase}': its node is removed or inactive in that phase (move the probe to a node that exists from the start, or choose another phase)`
+      : `the solve left no reading of probe '${probeId}' in phase '${phase}' (state ${String(data['state'])}); run fea_mesh first and check the probe and the phase`;
+  return feaFailure(TOOL, 'PRC_RESULTS_MISSING', why, [analysisId]);
 }
 
 /**
@@ -69,8 +69,7 @@ export async function runAmCalibration(
   const sandbox = levelHost(host.getDoc(), deps.store, host);
   const trials: Trial[] = [];
   for (let round = 0; round < LOOP_GUARD; round++) {
-    if (host.signal?.aborted === true)
-      return feaFailure(TOOL, 'PRC_CALIBRATION_CANCELLED', 'cancelled by its caller; nothing was stored', [analysisId]);
+    if (aborted(host)) return feaFailure(TOOL, 'PRC_CALIBRATION_CANCELLED', 'cancelled by its caller; nothing was stored', [analysisId]);
     const step = execute(sandbox.getDoc(), 'am_calibration_step', { ...options.params, analysisId, trials }, defaultContext());
     if (step.rejected === true) return feaFailure(TOOL, codeOf(step), step.summary, [analysisId]);
     const data = isRecord(step.data) ? step.data : {};
@@ -86,7 +85,7 @@ export async function runAmCalibration(
     const probeId = data['probeId'];
     const phase = data['phase'];
     if (typeof scale !== 'number' || typeof probeId !== 'string' || typeof phase !== 'string')
-      return feaFailure(TOOL, 'PRC_CALIBRATION_FAILED', `am_calibration_step answered neither done nor a solve: ${step.summary}`, [
+      return feaFailure(TOOL, 'PRC_CALIBRATION_NOT_CONVERGED', `am_calibration_step answered neither done nor a solve: ${step.summary}`, [
         analysisId,
       ]);
     host.onProgress?.(`${TOOL} ${analysisId} solve ${trials.length + 1}: scale ${scale}`);
@@ -100,6 +99,8 @@ export async function runAmCalibration(
     });
     if (applied.isError) return feaFailure(TOOL, codeOf(applied), applied.summary, [analysisId]);
     const solved = await deps.solve(analysisId, options.timeoutS === undefined ? {} : { timeoutS: options.timeoutS }, sandbox);
+    if (aborted(host))
+      return feaFailure(TOOL, 'PRC_CALIBRATION_CANCELLED', 'cancelled by its caller during a solve; nothing was stored', [analysisId]);
     if (solved.isError) return feaFailure(TOOL, codeOf(solved), `solve ${trials.length + 1} failed: ${solved.summary}`, [analysisId]);
     const value = readProbe(sandbox, deps, analysisId, probeId, phase);
     if (typeof value !== 'number') return value;
