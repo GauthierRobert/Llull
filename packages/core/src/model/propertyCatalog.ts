@@ -49,6 +49,12 @@ const PROPERTY_CATALOG: readonly PropertyCatalogEntry[] = [
   row('nu', '1', "Poisson's ratio"),
   row('Ftu', 'Pa', 'ultimate tensile strength', { strength: true }),
   row('Fty', 'Pa', 'tensile yield strength', { strength: true }),
+  row(
+    'Et',
+    'Pa',
+    'tangent (hardening) modulus beyond yield of the linear isotropic hardening law sigma = Y + Et (eps - Y/E), 0 <= Et < E',
+    { ownerPack: 'PHY-16' },
+  ),
   row('Fcy', 'Pa', 'compressive yield strength', { strength: true }),
   row('Fsu', 'Pa', 'ultimate shear strength', { strength: true }),
   row('Fbru', 'Pa', 'ultimate bearing strength', { strength: true }),

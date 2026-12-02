@@ -646,8 +646,8 @@
 | `set_topology_settings` | Change the optimizer settings of a topology study; only the values you give change, each is stored as chosen (not a default). |  |
 | `shield_absorption` | Absorption loss of a conducting sheet: A = 8.686 t / delta dB with the skin depth delta = sqrt(rho / (pi f mu0 mur)). | read-only |
 | `shock_response_spectrum` | Shock response spectrum (maximax, positive and negative absolute acceleration in the input unit, e.g. | read-only |
-| `springback_calc` | Predicts the formed radius and angle of a sheet bend after the tool is removed, for an elastic-perfectly plastic sheet in pure bending (no hardening, no thinni… | read-only |
-| `springback_compensation` | Press-brake compensation: the tool (inside) radius and the tool bend angle that give a TARGET formed bend after springback, for an elastic-perfectly plastic sh… | read-only |
+| `springback_calc` | Predicts the formed radius and angle of a sheet bend after the tool is removed, for a sheet in pure bending: elastic-perfectly plastic by default, or with opt-… | read-only |
+| `springback_compensation` | Press-brake compensation: the tool (inside) radius and the tool bend angle that give a TARGET formed bend after springback, for a sheet in pure bending (the mo… | read-only |
 | `stackup_at_temperature` | Worst-case and RSS gap of a one-dimensional dimension chain at operating temperatures, every contributor expanding with its own CTE. | read-only |
 | `stress_intensity` | Mode-I stress intensity factor K = beta sigma sqrt(pi a) for a crack (crackId from define_crack, OR an inline `geometry`) under a remote tensile `stress` { val… | read-only |
 | `suggest_rebuild` | Closed 2D loops that outline the optimized layout of a solved topology study, ready for the rebuild: model the outer loop with extrude_profile (profile = its p… | read-only |

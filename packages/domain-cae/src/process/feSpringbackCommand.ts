@@ -12,7 +12,15 @@ import { trustedRecord } from '../shared/trust';
 import { multiplierHistory } from '../nonlinear/history';
 import { isRefusal, nonlinearCase } from '../nonlinear/settings';
 import { stepOfLoadCase } from '../results/fields';
-import { isMaterialFailure, poissonSchema, recordSchema, resolveMaterial, sourcedQuantity, stressStateSchema } from './bendMaterial';
+import {
+  isMaterialFailure,
+  poissonSchema,
+  recordSchema,
+  resolveMaterial,
+  sourcedQuantity,
+  stressStateSchema,
+  tangentModulusSchema,
+} from './bendMaterial';
 import { refusePrc } from './codes';
 import { fibreNodes, fibreParts, fitDeformed, MIN_FIBRE_NODES } from './feSpringback';
 import { springbackData } from './feSpringbackData';
@@ -102,8 +110,8 @@ export const feSpringbackReport = defineCommand({
     'mid-surface of the strip): the mesh nodes within tolerance of it, ordered along it (at least 5). At the end of formStep and of releaseStep their deformed positions (mesh + stored displacement) are fitted ' +
     'by a least-squares circle in the plane normal to planeNormal (default: the rotation axis of the form step). Returns data { formed, released: { radius (mm), centre, angleDeg (angle the fibre turns ' +
     'through about the centre: for a fibre clamped at one end this is the end rotation), residualRms, residualRelative, nodes }, springbackDeg = formed.angleDeg - released.angleDeg, radiusRatio = ' +
-    'formed.radius / released.radius, items[] (PRC_* codes) }. closedForm { thickness_mm, E + yield (value, unit, source) or a material record, nu, stressState } adds the elastic-perfectly plastic ' +
-    'pure-bending moment-curvature closed form evaluated at the curvature of the fitted fibre (springback_calc takes the INSIDE radius; here R_i := formed.radius of the fibre, so give the mid-surface fibre): releasedRadius, releasedAngleDeg and the relative ' +
+    "formed.radius / released.radius, items[] (PRC_* codes) }. closedForm { thickness_mm, E + yield (value, unit, source) or a material record, nu, stressState } adds the pure-bending moment-curvature closed form (elastic-perfectly plastic; with closedForm.tangentModulus or material.tangentProperty, linear isotropic hardening sigma = Y + E_t (eps - Y/E), R_i/R_f = (1 - r)(4u^3 - 3u + 1), r = E_t/E, plane strain E_t' from 4H/3: set the FE material to the same law, e.g. isotropic linear modulusKind tangent) " +
+    'evaluated at the curvature of the fitted fibre (springback_calc takes the INSIDE radius; here R_i := formed.radius of the fibre, so give the mid-surface fibre): releasedRadius, releasedAngleDeg and the relative ' +
     'difference of the FE released radius (plane strain uses E/(1 - nu^2) and 2Y/sqrt(3); the FE yield is the 3D yield). The release step must be load control with every multiplier 0 at its end, must not leave a contact pair of a driven part (a part the form pushes or holds: displacement / rotation target, non-zero displacement constraint, loaded part; the formed strip itself excepted) active (refused otherwise; a pair of an undriven part such as a fixed die or a mandrel left active is reported as PRC_FE_SPRINGBACK_CONTACT_KEPT), and have a stored increment (outputIncrements all or last_per_step). A fully elastic release (straight fibre) gives radius null, angle 0 and PRC_FE_SPRINGBACK_RELEASED_STRAIGHT; a closedForm.stressState that does not match the plane_stress / plane_strain parts is a warning (solid parts are not judged). Data lengths (fibre segment included) are mm. ' +
     'Computed by llull, not approved; review required. Next: compare with a test coupon, springback_compensation for the tool values, or refine the mesh.',
   annotations: { readOnly: true, idempotent: true },
@@ -145,6 +153,7 @@ export const feSpringbackReport = defineCommand({
         material: recordSchema
           .optional()
           .describe('Alternative to E and yield: read E and the named yield property from this material record.'),
+        tangentModulus: tangentModulusSchema,
         nu: poissonSchema.optional(),
         stressState: stressStateSchema,
       })
@@ -172,7 +181,13 @@ export const feSpringbackReport = defineCommand({
         : resolveMaterial(
             doc,
             ctx,
-            { E: request.E, yield: request.yield, nu: request.nu, ...(request.material === undefined ? {} : { record: request.material }) },
+            {
+              E: request.E,
+              yield: request.yield,
+              nu: request.nu,
+              tangentModulus: request.tangentModulus,
+              ...(request.material === undefined ? {} : { record: request.material }),
+            },
             request.stressState,
           );
     if (material !== null && isMaterialFailure(material))

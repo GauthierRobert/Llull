@@ -14,7 +14,7 @@ import {
 import { refusePrc } from './codes';
 import { isBendsRefusal, sheetBendsOf } from './sheetBends';
 import { materialEcho } from './springbackCommand';
-import { compensationRow, geometryProblem, METHOD, PROVENANCE, REVIEW_REASON } from './springbackRows';
+import { compensationRow, geometryProblem, methodOf, provenanceOf, reviewReasonOf } from './springbackRows';
 
 interface Target {
   readonly bendId?: string;
@@ -34,12 +34,12 @@ interface Target {
 export const springbackCompensation = defineCommand({
   name: 'springback_compensation',
   description:
-    'Press-brake compensation: the tool (inside) radius and the tool bend angle that give a TARGET formed bend after springback, for an elastic-perfectly plastic sheet in pure ' +
-    'bending (the model of springback_calc; no hardening or thinning). Give a sheet-metal part id (every bend of its flat_pattern is a target: its inside radius and angle, keyed ' +
+    'Press-brake compensation: the tool (inside) radius and the tool bend angle that give a TARGET formed bend after springback, for a sheet in pure ' +
+    'bending (the model of springback_calc: elastic-perfectly plastic, or linear isotropic hardening when material.tangentModulus / material.tangentProperty is given; no thinning). Give a sheet-metal part id (every bend of its flat_pattern is a target: its inside radius and angle, keyed ' +
     'by bend id) and / or explicit targets [{ formedRadius_mm, formedAngle_deg }]. material carries E and yield each with unit and source (or recordId + yieldProperty of a material ' +
-    'record) and thickness_mm (required for targets; for a part it defaults to the 07 rule thickness). Lengths mm, angles degrees. Returns data.rows[] { bendId?, toolRadius, toolAngleDeg, ' +
+    'record), optionally tangentModulus (or tangentProperty) and thickness_mm (required for targets; for a part it defaults to the 07 rule thickness). Lengths mm, angles degrees. Returns data.rows[] { bendId?, toolRadius, toolAngleDeg, ' +
     'overbendDeg = toolAngleDeg - target angle, regime, sensitivity (kappa = |d ln R_f / d ln Y| at the solved tool u: 1 % error of Y changes R_f by kappa %; no threshold, you judge), formedRadius / formedAngleDeg (forward check) }, inputs with sources, warnings, unverified, reviewRequired. Hems and sharp bends are left out (PRC_BEND_OUTSIDE_MODEL warning); a target with no tool radius has ' +
-    'null tool values and PRC_TARGET_UNREACHABLE. The result is computed by llull, not approved: review it before it drives tooling. Next: check_process, or the FE route for hardening materials.',
+    'null tool values and PRC_TARGET_UNREACHABLE. The result is computed by llull, not approved: review it before it drives tooling. Next: check_process, or the FE route (fe_springback_report) for other hardening laws.',
   annotations: { readOnly: true, idempotent: true },
   params: z.object({
     id: z
@@ -142,13 +142,13 @@ export const springbackCompensation = defineCommand({
       lengthUnit: 'mm',
       angleUnit: 'deg',
       inputs: materialEcho(material),
-      method: METHOD,
+      method: methodOf(material),
       warnings,
       unverified: material.unverified,
       unverifiedReasons: material.unverifiedReasons,
       reviewRequired: true,
-      reviewReason: REVIEW_REASON,
-      provenance: PROVENANCE,
+      reviewReason: reviewReasonOf(material),
+      provenance: provenanceOf(material),
     };
     const first = rows[0];
     const lead =

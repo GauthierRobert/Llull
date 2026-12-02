@@ -5,7 +5,7 @@ import type { Vec3 } from '@core/model/vectors';
 import { nodeCoordinates, type ResultStep } from '../results/fields';
 import { fitArc, type ArcFit } from './arcFit';
 import type { BendMaterial } from './bendMaterial';
-import { effectiveProperties, elasticLimitRadius, formedRadius, gardinerRatio, loadingParameter } from './springback';
+import { effectiveProperties, effectiveTangent, elasticLimitRadius, formedRadius, gardinerRatio, loadingParameter } from './springback';
 
 /** Fewest nodes of a fibre that fit a circle with a meaningful residual. */
 export const MIN_FIBRE_NODES = 5;
@@ -79,6 +79,8 @@ export interface ClosedFormRow {
   readonly stressState: BendMaterial['stressState'];
   readonly effectiveE: number;
   readonly effectiveYield: number;
+  /** E_t' (MPa) in the stress state of the bend; 0 for the elastic-perfectly plastic closed form. */
+  readonly effectiveTangent: number;
   readonly u: number;
   readonly regime: 'plastic' | 'elastic';
   readonly elasticLimitRadius: number;
@@ -89,27 +91,25 @@ export interface ClosedFormRow {
 
 /**
  * The closed form of springback.ts for a bend whose fibre curvature radius `radius` (mm) and angle `angleDeg` were formed (the fitted values): R_i := radius,
- * R_f = formedRadius(R_i, T, E', Y'), R_i / R_f = 4u^3 - 3u + 1, and the angle from the unchanged fibre length, theta_f R_f = theta_i R_i.
+ * R_f = formedRadius(R_i, T, E', Y', E_t'), R_i / R_f = (1 - E_t'/E')(4u^3 - 3u + 1), and the angle from the unchanged fibre length, theta_f R_f = theta_i R_i.
  * @invariant elastic (u >= 1/2) gives null released values
  */
 export function closedFormFor(radius: number, angleDeg: number, thickness: number, material: BendMaterial): ClosedFormRow {
-  const { E, Y } = effectiveProperties(
-    material.E.value,
-    material.Y.value,
-    material.nu === null ? null : material.nu.value,
-    material.stressState,
-  );
+  const nu = material.nu === null ? null : material.nu.value;
+  const { E, Y } = effectiveProperties(material.E.value, material.Y.value, nu, material.stressState);
+  const Et = material.tangent === null ? 0 : effectiveTangent(material.E.value, material.tangent.value, nu, material.stressState);
   const u = loadingParameter(radius, thickness, E, Y);
-  const released = formedRadius(radius, thickness, E, Y);
+  const released = formedRadius(radius, thickness, E, Y, Et);
   const elastic = !Number.isFinite(released);
   return {
     stressState: material.stressState,
     effectiveE: E,
     effectiveYield: Y,
+    effectiveTangent: Et,
     u,
     regime: elastic ? 'elastic' : 'plastic',
     elasticLimitRadius: elasticLimitRadius(E, thickness, Y),
-    closedFormRatio: elastic ? null : gardinerRatio(u),
+    closedFormRatio: elastic ? null : gardinerRatio(u, Et / E),
     releasedRadius: elastic ? null : released,
     releasedAngleDeg: elastic ? null : (angleDeg * radius) / released,
   };

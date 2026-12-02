@@ -5,7 +5,7 @@ import type { Vec3 } from '@core/model/vectors';
 import type { ArcFit } from './arcFit';
 import type { BendMaterial } from './bendMaterial';
 import { ARC_RESIDUAL_LIMIT, closedFormFor, type ClosedFormRow } from './feSpringback';
-import { PROVENANCE, REVIEW_REASON } from './springbackRows';
+import { methodOf, provenanceOf, REVIEW_REASON, reviewReasonOf } from './springbackRows';
 import type { ToolContact } from './feSpringbackContact';
 
 const RAD_TO_DEG = 180 / Math.PI;
@@ -70,8 +70,10 @@ function fitItems(analysis: AnalysisCase, formed: ArcFit, released: Fit, closed:
 
 /** The `closedForm` record of the data: the closed-form row rounded, the inputs with their sources, the FE released radius against it. */
 function closedFormRecord(closed: ClosedFormRow, material: BendMaterial, releasedRadius: number | null): Record<string, unknown> {
+  const { effectiveTangent, ...elasticPlastic } = closed;
   return {
-    ...closed,
+    ...elasticPlastic,
+    ...(material.tangent === null ? {} : { effectiveTangent: round(effectiveTangent) }),
     u: round(closed.u),
     effectiveE: round(closed.effectiveE),
     effectiveYield: round(closed.effectiveYield),
@@ -80,8 +82,14 @@ function closedFormRecord(closed: ClosedFormRow, material: BendMaterial, release
     releasedRadius: roundOrNull(closed.releasedRadius),
     releasedAngleDeg: roundOrNull(closed.releasedAngleDeg),
     radiusDifference: closed.releasedRadius === null || releasedRadius === null ? null : round(releasedRadius / closed.releasedRadius - 1),
-    inputs: { E: material.E, yield: material.Y, ...(material.nu === null ? {} : { nu: material.nu }) },
-    formula: PROVENANCE.formulas.closedForm,
+    inputs: {
+      E: material.E,
+      yield: material.Y,
+      ...(material.nu === null ? {} : { nu: material.nu }),
+      ...(material.tangent === null ? {} : { tangentModulus: material.tangent }),
+    },
+    ...(material.tangent === null ? {} : { method: methodOf(material) }),
+    formula: provenanceOf(material).formulas['closedForm'],
     note: 'moment-curvature closed form at the curvature of the fitted fibre (springback_calc takes the inside radius; R_i here is the fitted formed radius)',
   };
 }
@@ -152,7 +160,7 @@ export function springbackData(input: DataInput): { readonly data: Record<string
     unverified,
     unverifiedReasons: material?.unverifiedReasons ?? [],
     reviewRequired: true,
-    reviewReason: REVIEW_REASON,
+    reviewReason: material === null ? REVIEW_REASON : reviewReasonOf(material),
   };
   const difference = closedForm?.['radiusDifference'];
   const closedText =

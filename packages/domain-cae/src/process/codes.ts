@@ -30,6 +30,8 @@ const REMEDIATION: Readonly<Record<string, string>> = {
   PRC_MATERIAL_INPUT_MISSING:
     'give E and the yield each as { value, unit, source } (a positive stress with a non-blank source) or a material record { recordId, yieldProperty } whose property models hold E and that yield strength',
   PRC_POISSON_MISSING: 'give nu as { value, source } with value in (-1, 0.5), or a record with a nu model, for stressState plane_strain',
+  PRC_TANGENT_MODULUS_INVALID:
+    'tangentModulus { value, unit, source } (or the record tangentProperty) must be a stress with 0 <= E_t < E, given once: E_t = E is a fully elastic sheet, E_t > E is not hardening; omit it for the elastic-perfectly plastic model',
   PRC_UNIT_INVALID: "use a stress unit such as 'MPa', 'GPa', 'Pa' or 'psi' for E and the yield",
   PRC_GEOMETRY_INVALID: 'thickness_mm and insideRadius_mm must be positive and angle_deg in (0, 180] (millimetres and degrees)',
   PRC_NO_BENDS: 'give the id of a sheet-metal part with at least one bend (add_sheet_metal_base, add_flange), or explicit targets',
