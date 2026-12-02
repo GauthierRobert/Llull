@@ -20,7 +20,22 @@ export interface EntityMesh {
 
 type EntityRecord = CadDocument['entities'][string];
 
-const cache = new WeakMap<object, EntityMesh | null>();
+/** Triangles the cache keeps (about 290 MB of positions): older entity records are dropped first, so undo history cannot pin every generation of a big body. */
+const CACHE_TRIANGLES = 4_000_000;
+const cache = new Map<object, EntityMesh | null>();
+let cachedTriangles = 0;
+
+const triangleCount = (mesh: EntityMesh | null): number => (mesh === null ? 0 : mesh.triangles);
+
+function remember(entity: object, mesh: EntityMesh | null): void {
+  cache.set(entity, mesh);
+  cachedTriangles += triangleCount(mesh);
+  for (const [oldest, held] of cache) {
+    if (cachedTriangles <= CACHE_TRIANGLES || cache.size <= 1) break;
+    cache.delete(oldest);
+    cachedTriangles -= triangleCount(held);
+  }
+}
 
 function build(doc: CadDocument, entity: EntityRecord): EntityMesh | null {
   const triangles = entityToTriangles(entity, doc);
@@ -45,8 +60,13 @@ export function entityMesh(doc: CadDocument, id: string): EntityMesh | null {
   const entity = own(doc.entities, id);
   if (entity === undefined) return null;
   if (entity.kind === 'instance') return build(doc, entity);
-  if (cache.has(entity)) return cache.get(entity) ?? null;
+  if (cache.has(entity)) {
+    const held = cache.get(entity) ?? null;
+    cache.delete(entity);
+    cache.set(entity, held);
+    return held;
+  }
   const made = build(doc, entity);
-  cache.set(entity, made);
+  remember(entity, made);
   return made;
 }

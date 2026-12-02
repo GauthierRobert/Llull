@@ -18,6 +18,9 @@ import { isRecord } from '@lib/isRecord';
 import { f64Bytes, f64Values, readOutputSync, runComputeSync, withJobFolderSync } from './computeJob';
 import { nativeBinaryPath } from './nativeBinary';
 
+/** Wire version of the job and the result (`llull_hlr::ALGORITHM`): an answer of another version is a stale binary and is refused. */
+export const HIDDEN_LINE_ALGORITHM = 'llull-hlr/2 weld-i64 grid-occluders snap-1000';
+
 /** Named guard: a trace of a 2.5M-triangle sheet takes seconds; the process is stopped after this. */
 const PROCESS_TIMEOUT_MS = 10 * 60_000;
 const MAX_EVENT_BYTES = 4 * 1024 * 1024;
@@ -37,6 +40,7 @@ export function hiddenLineJobFiles(view: HiddenLineView, bodies: readonly Hidden
   return {
     'job.json': JSON.stringify({
       version: 1,
+      algorithm: HIDDEN_LINE_ALGORITHM,
       view: { ...view, viewer: [...view.viewer], rect: [...view.rect] },
       bodies: bodies.map((body) => ({ triangles: body.positions.length / 9, wantHidden: body.wantHidden })),
     }),
@@ -48,6 +52,8 @@ export function hiddenLineJobFiles(view: HiddenLineView, bodies: readonly Hidden
 export function parseHiddenLineCounts(text: string): Array<{ visible: number; hidden: number; produced: number }> {
   const value: unknown = JSON.parse(text);
   if (!isRecord(value) || !Array.isArray(value['bodies'])) throw new Error('result.json has no bodies');
+  if (value['algorithm'] !== HIDDEN_LINE_ALGORITHM)
+    throw new Error(`result.json is of algorithm ${String(value['algorithm'])}, expected ${HIDDEN_LINE_ALGORITHM}`);
   return value['bodies'].map((entry: unknown) => {
     if (!isRecord(entry)) throw new Error('result.json body is not an object');
     const count = (key: string): number => {

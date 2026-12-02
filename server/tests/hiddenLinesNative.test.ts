@@ -89,6 +89,20 @@ function pumpScene(): CadDocument {
   return apply(doc, 'define_space', { name: 'V', kind: 'drawing_volume', box: { min: [-5000, -2000, 0], max: [3000, 2000, 2000] } });
 }
 
+/** The pump scene at site coordinates (12 km east, 3 km north): beyond the 32-bit range of a 1/1000 mm grid. */
+function siteScene(): CadDocument {
+  const base = pumpScene();
+  const moved = apply(base, 'move_building_element', {
+    elementIds: Object.keys(base.building?.elements ?? {}).filter((id) => id.startsWith('equipment')),
+    delta: [12_000_000, 3_000_000],
+  });
+  return apply(moved, 'define_space', {
+    name: 'SITE',
+    kind: 'drawing_volume',
+    box: { min: [12_000_000 - 5000, 3_000_000 - 2000, 0], max: [12_000_000 + 3000, 3_000_000 + 2000, 2000] },
+  });
+}
+
 const SCENES: Array<[string, () => CadDocument, string, unknown[]]> = [
   ['plan with cut drum, pump and nozzle', pumpScene, 'V', ['plan']],
   ['south elevation, hidden lines shown', pumpScene, 'V', [{ view: 'elevation', direction: 'south' }]],
@@ -102,6 +116,7 @@ const SCENES: Array<[string, () => CadDocument, string, unknown[]]> = [
       { view: 'detail', window: { min: [-4000, -1000], max: [1000, 1000] } },
     ],
   ],
+  ['site coordinates (12 km, 3 km), plan and elevation', siteScene, 'SITE', ['plan', { view: 'elevation', direction: 'south' }]],
   ['equipment of the scene, plan and elevation', scene, 'AREA-A', ['plan', { view: 'elevation', direction: 'north' }]],
   ['vessels and a piped rack', () => vesselRack(1), 'ALL', ['plan', { view: 'elevation', direction: 'south' }]],
 ];
@@ -150,15 +165,43 @@ describe('the transport', () => {
   });
 
   it('checks result.json field by field', () => {
-    expect(parseHiddenLineCounts('{"bodies":[{"visible":8,"hidden":0,"produced":2}]}')).toEqual([{ visible: 8, hidden: 0, produced: 2 }]);
-    expect(() => parseHiddenLineCounts('{"bodies":[{"visible":-1,"hidden":0,"produced":2}]}')).toThrow('not a count');
-    expect(() => parseHiddenLineCounts('{}')).toThrow('no bodies');
+    expect(
+      parseHiddenLineCounts(
+        '{"algorithm":"llull-hlr/2 weld-i64 grid-occluders snap-1000","bodies":[{"visible":8,"hidden":0,"produced":2}]}',
+      ),
+    ).toEqual([{ visible: 8, hidden: 0, produced: 2 }]);
+    expect(() =>
+      parseHiddenLineCounts(
+        '{"algorithm":"llull-hlr/2 weld-i64 grid-occluders snap-1000","bodies":[{"visible":-1,"hidden":0,"produced":2}]}',
+      ),
+    ).toThrow('not a count');
+    expect(() => parseHiddenLineCounts('{"algorithm":"llull-hlr/2 weld-i64 grid-occluders snap-1000"}')).toThrow('no bodies');
   });
 
   it('a port that fails leaves the drawing to the TypeScript trace (same sheet)', () => {
     const failing: HiddenLinePort = { trace: () => ({ ok: false, code: 'NATIVE_PROTOCOL', message: 'boom' }) };
     const doc = styled(pumpScene(), { outline: true });
     expect(sheet(doc, 'V', ['plan'], failing).svg).toBe(sheet(doc, 'V', ['plan'], null).svg);
+  });
+
+  it('an answer of another algorithm version, an odd length or a non-finite value is refused (the sheet falls back to TypeScript)', () => {
+    expect(() => parseHiddenLineCounts('{"algorithm":"llull-hlr/1","bodies":[]}')).toThrow('expected');
+    const wrong: HiddenLinePort = {
+      trace: (_v, bodies) => ({
+        ok: true,
+        bodies: bodies.map(() => ({ visible: Float64Array.of(1, 2, 3), hidden: new Float64Array(0), produced: 1 })),
+      }),
+    };
+    const nan: HiddenLinePort = {
+      trace: (_v, bodies) => ({
+        ok: true,
+        bodies: bodies.map(() => ({ visible: Float64Array.of(1, 2, 3, Number.NaN), hidden: new Float64Array(0), produced: 1 })),
+      }),
+    };
+    const doc = styled(pumpScene(), { outline: true });
+    const reference = sheet(doc, 'V', ['plan'], null).svg;
+    expect(sheet(doc, 'V', ['plan'], wrong).svg).toBe(reference);
+    expect(sheet(doc, 'V', ['plan'], nan).svg).toBe(reference);
   });
 
   it('a missing binary is a failure, not a throw', () => {

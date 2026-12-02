@@ -63,8 +63,9 @@ struct Extracted {
     front: Vec<f64>,
 }
 
-fn round_half_up(value: f64) -> i32 {
-    (value * GRID + 0.5).floor() as i32
+/// Exact integer of the 1/1000 grid (JavaScript `Math.round` semantics); exact in a double up to 2^53, so site coordinates in mm weld.
+fn round_half_up(value: f64) -> i64 {
+    (value * GRID + 0.5).floor() as i64
 }
 
 /// Silhouette, boundary and crease edges of `tris` for `viewer`, then the cut segments.
@@ -72,7 +73,7 @@ fn extract(tris: &[f64], cuts: &[f64], viewer: [f64; 3]) -> Extracted {
     let triangles = tris.len() / 9;
     // weld on the 1/1000 mm grid (ids in first-seen order)
     let mut ids = vec![0u32; triangles * 3];
-    let mut table: HashMap<(i32, i32, i32), u32> = HashMap::with_capacity(triangles * 2);
+    let mut table: HashMap<(i64, i64, i64), u32> = HashMap::with_capacity(triangles * 2);
     let mut coords: Vec<[f64; 3]> = Vec::new();
     for c in 0..triangles * 3 {
         let (px, py, pz) = (tris[c * 3], tris[c * 3 + 1], tris[c * 3 + 2]);
@@ -233,22 +234,24 @@ pub fn trace(view: &View, bodies: &[Body]) -> Vec<Lines> {
     extracted
         .par_iter()
         .enumerate()
-        .map(|(index, found)| {
-            let mut scratch = Scratch::new(occluders.triangles());
-            let mut sink = Sink { visible: Vec::new(), hidden: bodies[index].want_hidden.then(Vec::new) };
-            let mut produced = 0u32;
-            for edge in found.edges.chunks_exact(6) {
-                let (a, b) = (lift(view, edge[0], edge[1], edge[2]), lift(view, edge[3], edge[4], edge[5]));
-                let Some((t0, t1)) = clip_params([a[0], a[1]], [b[0], b[1]], view.rect) else { continue };
-                let at = |t: f64| [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
-                produced += 1;
-                occluders.split_edge(&mut scratch, at(t0), at(t1), index as u32, &mut sink);
-            }
-            Lines {
-                visible: sink.visible.into_iter().map(snap).collect(),
-                hidden: sink.hidden.unwrap_or_default().into_iter().map(snap).collect(),
-                produced,
-            }
-        })
+        .map_init(
+            || Scratch::new(occluders.triangles()),
+            |scratch, (index, found)| {
+                let mut sink = Sink { visible: Vec::new(), hidden: bodies[index].want_hidden.then(Vec::new) };
+                let mut produced = 0u32;
+                for edge in found.edges.chunks_exact(6) {
+                    let (a, b) = (lift(view, edge[0], edge[1], edge[2]), lift(view, edge[3], edge[4], edge[5]));
+                    let Some((t0, t1)) = clip_params([a[0], a[1]], [b[0], b[1]], view.rect) else { continue };
+                    let at = |t: f64| [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+                    produced += 1;
+                    occluders.split_edge(scratch, at(t0), at(t1), index as u32, &mut sink);
+                }
+                Lines {
+                    visible: sink.visible.into_iter().map(snap).collect(),
+                    hidden: sink.hidden.unwrap_or_default().into_iter().map(snap).collect(),
+                    produced,
+                }
+            },
+        )
         .collect()
 }

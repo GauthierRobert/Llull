@@ -114,20 +114,23 @@ interface Extracted {
   front: Float64Array;
 }
 
-/** Welds the corners of `tris` on the 1 / 1000 mm grid: vertex id per corner and the unique coordinates. */
+/** Hash of an exact integer held in a double (up to 2^53): both 32-bit halves, so site coordinates in mm weld like any other. */
+const foldHash = (value: number): number => Math.imul(value | 0, 73856093) ^ Math.imul(Math.floor(value / 4294967296) | 0, 19349663);
+
+/** Welds the corners of `tris` on the 1 / 1000 mm grid (exact: `Math.round(p * 1000)` is an integer below 2^53): vertex id per corner and the unique coordinates. */
 function weld(tris: ArrayLike<number>): { ids: Int32Array; x: Float64Array; y: Float64Array; z: Float64Array; count: number } {
   const corners = tris.length / 3;
   let size = 16;
   while (size < corners * 2) size *= 2;
   const table = new Int32Array(size);
-  const [qx, qy, qz] = [new Int32Array(corners), new Int32Array(corners), new Int32Array(corners)];
+  const [qx, qy, qz] = [new Float64Array(corners), new Float64Array(corners), new Float64Array(corners)];
   const [x, y, z] = [new Float64Array(corners), new Float64Array(corners), new Float64Array(corners)];
   const ids = new Int32Array(corners);
   let count = 0;
   for (let c = 0; c < corners; c += 1) {
     const [px, py, pz] = [tris[c * 3] as number, tris[c * 3 + 1] as number, tris[c * 3 + 2] as number];
     const [ix, iy, iz] = [Math.round(px * GRID), Math.round(py * GRID), Math.round(pz * GRID)];
-    let slot = (Math.imul(ix, 73856093) ^ Math.imul(iy, 19349663) ^ Math.imul(iz, 83492791)) & (size - 1);
+    let slot = (foldHash(ix) ^ Math.imul(foldHash(iy), 83492791) ^ Math.imul(foldHash(iz), 2654435761)) & (size - 1);
     for (;;) {
       const held = table[slot] as number;
       if (held === 0) {
@@ -308,6 +311,15 @@ export interface MemberLines {
   readonly produced: number;
 }
 
+/** Whether a native answer is usable: one entry per body, whole pieces (4 numbers) and finite values. */
+function validAnswer(answer: readonly HiddenLineBodyLines[], bodies: number): boolean {
+  const sound = (values: Float64Array): boolean => values.length % 4 === 0 && values.every(Number.isFinite);
+  return (
+    answer.length === bodies &&
+    answer.every((lines) => sound(lines.visible) && sound(lines.hidden) && Number.isInteger(lines.produced) && lines.produced >= 0)
+  );
+}
+
 /** Snaps to 1/1000 (half up), the precision of every trace path, so the native and the TypeScript trace write the same digits. */
 const snap = (value: number): number => Math.floor(value * 1000 + 0.5) / 1000;
 
@@ -322,7 +334,8 @@ export function traceLocal(view: HiddenLineView, bodies: readonly HiddenLineBody
   const extracted: Extracted[] = [];
   const frontPieces: Float64Array[] = [];
   const frontOwner: number[] = [];
-  for (const body of bodies) {
+  for (const given of bodies) {
+    const body = given.positions.every(Number.isFinite) ? given : { ...given, positions: new Float64Array(0) };
     let [dmin, dmax] = [Infinity, -Infinity];
     for (let k = depthAxis; k < body.positions.length; k += 3) {
       const value = body.positions[k] as number;
@@ -406,15 +419,16 @@ export function traceView(
   };
   const owners: string[] = [];
   const bodies: HiddenLineBody[] = [];
+  const finite = (values: Float64Array): boolean => values.every(Number.isFinite);
   for (const member of members)
     for (const id of entitiesInView(doc, member.entityIds, spec, window)) {
       const mesh = entityMesh(doc, id);
-      if (mesh === null) continue;
+      if (mesh === null || !finite(mesh.positions)) continue;
       owners.push(member.id);
       bodies.push({ positions: mesh.positions, wantHidden: wantHidden.has(member.id) });
     }
   const native = port?.trace(view, bodies);
-  const traced = native?.ok === true && native.bodies.length === bodies.length ? native.bodies : traceLocal(view, bodies);
+  const traced = native?.ok === true && validAnswer(native.bodies, bodies.length) ? native.bodies : traceLocal(view, bodies);
   const out = new Map<string, { visible: number[]; hidden: number[]; produced: number }>();
   const polygon = window.polygon;
   traced.forEach((body, index) => {

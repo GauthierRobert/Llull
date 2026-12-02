@@ -3,6 +3,10 @@
 use llull_hlr::trace::trace;
 use llull_hlr::{snap, Body, View};
 
+fn shifted(positions: &[f64], by: [f64; 3]) -> Vec<f64> {
+    positions.chunks_exact(3).flat_map(|p| [p[0] + by[0], p[1] + by[1], p[2] + by[2]]).collect()
+}
+
 /// Two triangles per face of the box [x0, x1] x [y0, y1] x [z0, z1], outward normals.
 fn cuboid(min: [f64; 3], max: [f64; 3]) -> Vec<f64> {
     let c = |x: usize, y: usize, z: usize| {
@@ -126,6 +130,7 @@ fn a_job_folder_round_trips_and_a_bad_one_is_refused() {
     std::fs::write(folder.join("positions.f64"), bytes).unwrap();
     let job = serde_json::json!({
         "version": 1,
+        "algorithm": llull_hlr::ALGORITHM,
         "view": { "viewer": [0, 0, 1], "uAxis": 0, "uSign": 1, "vAxis": 1, "depthAxis": 2, "rect": [0, 0, 100, 100], "low": -10, "high": 100, "viewerPlane": 100 },
         "bodies": [{ "triangles": 12, "wantHidden": false }]
     });
@@ -137,5 +142,53 @@ fn a_job_folder_round_trips_and_a_bad_one_is_refused() {
     assert!(result["bodies"][0]["visible"].as_u64().unwrap() >= 16);
     std::fs::write(folder.join("positions.f64"), [0u8; 8]).unwrap();
     assert_eq!(llull_hlr::run(&folder, &mut sink).unwrap_err().code, "HLR_INPUT");
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+#[test]
+fn a_translated_body_draws_the_same_pieces_shifted_even_at_site_coordinates() {
+    let front = cuboid([0.0, 0.0, 0.0], [60.0, 10.0, 60.0]);
+    let back = cuboid([20.0, 50.0, 10.0], [40.0, 60.0, 30.0]);
+    let reference = trace(
+        &south([-100.0, -100.0, 200.0, 200.0], -1000.0, 1000.0),
+        &[Body { positions: &front, want_hidden: false }, Body { positions: &back, want_hidden: true }],
+    );
+    for offset in [2_200_000.0, 12_000_000.0, 500_000_000.0] {
+        let by = [offset, 3.0 * offset, 0.0];
+        let (f, b) = (shifted(&front, by), shifted(&back, by));
+        let rect = [by[0] - 100.0, -100.0, by[0] + 200.0, 200.0];
+        let moved = trace(
+            &south(rect, by[1] - 1000.0, by[1] + 1000.0),
+            &[Body { positions: &f, want_hidden: false }, Body { positions: &b, want_hidden: true }],
+        );
+        for (a, m) in reference.iter().zip(&moved) {
+            assert_eq!(a.produced, m.produced, "offset {offset}");
+            assert_eq!(a.visible.len(), m.visible.len(), "offset {offset}");
+            assert_eq!(a.hidden.len(), m.hidden.len(), "offset {offset}");
+            for (pa, pm) in a.visible.chunks_exact(2).zip(m.visible.chunks_exact(2)) {
+                assert!((pa[0] + by[0] - pm[0]).abs() < 2e-3 && (pa[1] - pm[1]).abs() < 2e-3, "offset {offset}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_non_finite_input_is_refused() {
+    let folder = std::env::temp_dir().join(format!("llull-hlr-nan-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let mut cube = cuboid([0.0, 0.0, 0.0], [1.0, 1.0, 1.0]);
+    cube[4] = f64::INFINITY;
+    std::fs::write(folder.join("positions.f64"), cube.iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<u8>>()).unwrap();
+    let job = serde_json::json!({
+        "version": 1,
+        "algorithm": llull_hlr::ALGORITHM,
+        "view": { "viewer": [0, 0, 1], "uAxis": 0, "uSign": 1, "vAxis": 1, "depthAxis": 2, "rect": [0, 0, 1, 1], "low": -1, "high": 1, "viewerPlane": 1 },
+        "bodies": [{ "triangles": 12, "wantHidden": false }]
+    });
+    std::fs::write(folder.join("job.json"), job.to_string()).unwrap();
+    assert_eq!(llull_hlr::run(&folder, &mut Vec::new()).unwrap_err().code, "HLR_INPUT");
+    let stale = job.to_string().replace(llull_hlr::ALGORITHM, "llull-hlr/1");
+    std::fs::write(folder.join("job.json"), stale).unwrap();
+    assert_eq!(llull_hlr::run(&folder, &mut Vec::new()).unwrap_err().code, "HLR_INPUT");
     let _ = std::fs::remove_dir_all(&folder);
 }

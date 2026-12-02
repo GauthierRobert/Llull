@@ -1,4 +1,4 @@
-//! `llull-compute hlr <job-folder>`: the hidden-line trace of a drawing view (gap 12 S3P-M7; contract in `core/src/geometry/hiddenLines.ts`).
+//! `llull-compute hlr <job-folder>`: the hidden-line trace of a drawing view (gap 12 S3P-M7; contract in `packages/core/src/geometry/drawingTracePort.ts`).
 //!
 //! In: `job.json` `{ version: 1, view, bodies: [{ triangles, wantHidden }] }` and `positions.f64` (the world triangles of every body one after the other, 9 numbers per
 //! triangle, little endian). `view` = `{ viewer, uAxis, uSign, vAxis, depthAxis, rect: [u0, v0, u1, v1], low, high, viewerPlane }`: the sheet reads `u = uSign * p[uAxis]`
@@ -7,6 +7,9 @@
 //! `{ bodies: [{ visible, hidden, produced }] }` (counts of numbers). The algorithm is the TypeScript one of `outlines.ts` / `occlusion.ts` step for step (welded on a
 //! 1/1000 grid, edges in first-seen order, a grid of cells over the front-facing triangles of every body), so both give the same lines; bodies and edges run in parallel and
 //! are collected in order, so the output does not depend on the thread count.
+
+/// Wire version of the job and the result: the host refuses an answer of another version (a stale binary).
+pub const ALGORITHM: &str = "llull-hlr/2 weld-i64 grid-occluders snap-1000";
 
 pub mod occlusion;
 pub mod trace;
@@ -53,6 +56,7 @@ struct BodyHeader {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct JobFile {
     version: u32,
+    algorithm: String,
     view: View,
     bodies: Vec<BodyHeader>,
 }
@@ -92,8 +96,8 @@ pub fn run(folder: &Path, out: &mut dyn Write) -> Result<Vec<Output>, HlrError> 
     let _ = emit(&mut &mut *out, &Event::Progress { step: 0, total: 1, message: "read", detail: None });
     let text = std::fs::read_to_string(folder.join("job.json")).map_err(|error| input_error(format!("job.json: {error}")))?;
     let job: JobFile = serde_json::from_str(&text).map_err(|error| input_error(format!("job.json: {error}")))?;
-    if job.version != 1 {
-        return Err(input_error(format!("unsupported job version {}", job.version)));
+    if job.version != 1 || job.algorithm != ALGORITHM {
+        return Err(input_error(format!("unsupported job version {} / algorithm {}", job.version, job.algorithm)));
     }
     let positions = bytes_f64(
         &std::fs::read(folder.join("positions.f64")).map_err(|error| input_error(format!("positions.f64: {error}")))?,
@@ -102,6 +106,9 @@ pub fn run(folder: &Path, out: &mut dyn Write) -> Result<Vec<Output>, HlrError> 
     let expected: usize = job.bodies.iter().map(|b| b.triangles * 9).sum();
     if positions.len() != expected {
         return Err(input_error(format!("positions.f64 holds {} numbers, the bodies need {expected}", positions.len())));
+    }
+    if positions.iter().any(|v| !v.is_finite()) {
+        return Err(input_error("positions.f64 holds a value that is not finite"));
     }
     if job.view.u_axis > 2 || job.view.v_axis > 2 || job.view.depth_axis > 2 {
         return Err(input_error("axes must be 0, 1 or 2"));
@@ -127,7 +134,11 @@ pub fn run(folder: &Path, out: &mut dyn Write) -> Result<Vec<Output>, HlrError> 
     for (name, bytes) in [
         ("visible.f64", f64_bytes(&visible)),
         ("hidden.f64", f64_bytes(&hidden)),
-        ("result.json", serde_json::to_vec(&serde_json::json!({ "bodies": counts })).map_err(|error| input_error(error.to_string()))?),
+        (
+            "result.json",
+            serde_json::to_vec(&serde_json::json!({ "algorithm": ALGORITHM, "bodies": counts }))
+                .map_err(|error| input_error(error.to_string()))?,
+        ),
     ] {
         std::fs::write(folder.join(name), &bytes).map_err(|error| input_error(format!("{name}: {error}")))?;
         outputs.push(Output { path: name.to_string(), sha256: llull_protocol::sha256_hex(&bytes) });
