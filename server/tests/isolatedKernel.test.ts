@@ -188,3 +188,77 @@ describe('kernel worker proxy (fixture workers)', () => {
     kernel.dispose();
   }, 60_000);
 });
+
+describe('host memo of evaluate and shapeBounds (counting fixture worker)', () => {
+  afterAll(() => rmSync(path.join(os.tmpdir(), `llull-counting-worker-${process.pid}`), { force: true }));
+  const counting = (): IsolatedKernel => {
+    const kernel = createIsolatedKernel({
+      entry: path.join(__dirname, 'fixtures', 'countingWorker.cjs'),
+      execArgv: [],
+      testHooks: true,
+      callTimeoutMs: 1_000,
+      killGraceMs: 200,
+    });
+    kernels.push(kernel);
+    return kernel;
+  };
+  type Counts = { evaluate: number; shapeBounds: number; tessellate: number };
+  const countsOf = (kernel: IsolatedKernel): Counts => kernel.topology(handleOf(leaf(box(99)))) as unknown as Counts;
+  const delta = (kernel: IsolatedKernel, run: () => void): Counts => {
+    const before = countsOf(kernel);
+    run();
+    const after = countsOf(kernel);
+    return {
+      evaluate: after.evaluate - before.evaluate,
+      shapeBounds: after.shapeBounds - before.shapeBounds,
+      tessellate: after.tessellate - before.tessellate,
+    };
+  };
+
+  it('a second evaluate and shapeBounds of the same recipe make no round trip, and a hit hands out a frozen box', () => {
+    const kernel = counting();
+    const first = delta(kernel, () => {
+      const handle = kernel.evaluate(leaf(box(2)))!;
+      expect(kernel.shapeBounds!(handle)).toEqual({ min: [0, 0, 0], max: [1, 1, 1] });
+    });
+    expect(first).toMatchObject({ evaluate: 1, shapeBounds: 1 });
+    const second = delta(kernel, () => {
+      const handle = kernel.evaluate(leaf(box(2)))!;
+      const hit = kernel.shapeBounds!(handle)!;
+      expect(Object.isFrozen(hit) && Object.isFrozen(hit.min) && Object.isFrozen(hit.max)).toBe(true);
+    });
+    expect(second).toMatchObject({ evaluate: 0, shapeBounds: 0 });
+  }, 60_000);
+
+  it('a refused evaluate is not memoised and is retried', () => {
+    const kernel = counting();
+    const calls = delta(kernel, () => {
+      expect(kernel.evaluate(leaf(box(-1)))).toBeNull();
+      expect(kernel.evaluate(leaf(box(-1)))).toBeNull();
+    });
+    expect(calls.evaluate).toBe(2);
+  }, 60_000);
+
+  it('the next call reaches the worker after an abort and after a hang-timeout recycle; a handle from before still tessellates', () => {
+    const kernel = counting();
+    const handle = kernel.evaluate(leaf(box(3)))!;
+    expect(kernel.shapeBounds!(handle)).not.toBeNull();
+    kernel.forceFailure('__abort');
+    const afterAbort = delta(kernel, () => {
+      const again = kernel.evaluate(leaf(box(3)))!;
+      expect(kernel.shapeBounds!(again)).not.toBeNull();
+    });
+    expect(afterAbort).toMatchObject({ evaluate: 1, shapeBounds: 1 });
+    kernel.forceFailure('__hang');
+    expect(kernel.crashCount()).toBe(2);
+    const afterHang = delta(kernel, () => {
+      const again = kernel.evaluate(leaf(box(3)))!;
+      expect(kernel.shapeBounds!(again)).not.toBeNull();
+    });
+    expect(afterHang).toMatchObject({ evaluate: 1, shapeBounds: 1 });
+    // a handle taken before the restarts: the new worker never evaluated it, so the key-only call is answered 'not cached' and resent with the recipe
+    const stale = kernel.evaluate(leaf(box(4)))!;
+    kernel.forceFailure('__abort');
+    expect(kernel.tessellate(stale)).toEqual({ positions: [0, 0, 0], indices: [] });
+  }, 120_000);
+});

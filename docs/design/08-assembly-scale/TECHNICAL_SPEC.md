@@ -484,8 +484,8 @@ Not built then: `BatchedMesh` for unique parts (not used by the plant renderer e
 
 ### 13.6 As built (M3) (2026-11-21)
 
-Scope: §4.3, §5.3 steps 1-5 and 7 (TS side), TR-ASC-07, 08, 10, 11 and the TS half of 09 (symmetry), D2, D3. Not built: the native batch
-`check_pairs` thread pool (D7, step 6): the port it replaces is already in place, see below. Code: `packages/core/src/geometry/assemblyCheck/`
+Scope: §4.3, §5.3 steps 1-5 and 7 (TS side), TR-ASC-07, 08, 10, 11 and the TS half of 09 (symmetry), D2, D3. The native batch
+`check_pairs` thread pool (D7, step 6) followed, see "Built after" below. Code: `packages/core/src/geometry/assemblyCheck/`
 (`broadPhase`, `obb`, `meshNarrowPhase`, `pairPhase`, `pairEvaluation`, `pairCache`, `rigidFrame`, `partFrames`, `connectionMembers`,
 `connectionLinks`), `commands/inspect/{checkAssembly,assemblyCheckRun}.ts`, `commands/review/connections.ts`, `model/prototype.ts`.
 
@@ -534,8 +534,27 @@ layerId | groupId`, optional `detect`), commands `add_connection_group` (`CONN_R
 - **Budgets (§8), measured here with Manifold on boxes (about 10 mm, 9.5 mm pitch, neighbours overlap), not asserted:** 175 parts, 1,527 pairs
   1.0 s; 2,450 parts, 27,155 pairs 10.2 s cold; the same with a warm cache after one part moved 1.0 s (27,144 hits); a 2,000-copy polar
   instance ring (25,384 pairs) 1.1 s with symmetry (9 evaluated) against 10.9 s with `symmetry: 'off'`. The reference machine and the native kernel will differ.
-- **Left.** Native batch `check_pairs` (thread pool, D7) and `BRepExtrema_ShapeProximity`; OBBs from the kernel / reused from instance masters;
-  FR-ASC-13 incremental re-check beyond the cache; a Connections panel (UI lane); symmetry for P vs
+- **Built after (native batch `check_pairs`, D7, 2026-12-01).** Sidecar op `checkPairs` (capability `checkPairs`; `cpp/check_pairs.cxx`, `src/pairs.rs`, `bins/llull-kernel/src/pairs.rs`),
+  port `GeometryKernel.checkPairs?(request)` (kernel-optional, L9). ONE request carries the shape handles, the candidate pairs `[a, b, volumeA, volumeB]` and the
+  tolerances; the answer is one entry per pair, in order: `null` (cannot tell) or `{ kind: clear | touch | clearance | hard | containment, distance, volume, penetration, pointA, pointB }`,
+  the classes of `classifyPair`. Per pair: box distance above clearance + epsTouch is `clear`; else `BRepExtrema_ShapeProximity` on the display meshes the parts already
+  carry (a coarse mesh of the frozen copy otherwise) with tolerance `threshold + 2 x (deflectionA + deflectionB)`: no sub-shape within reach is `clear` (skipped when one box lies in the
+  other, since containment has no surface contact, and when a part has no complete mesh); else `BRepExtrema_DistShapeShape` (the exact distance, closest points, "inside") and, for a pair that touches or
+  nests, `BRepAlgoAPI_Common` + `analyze` for the overlap volume and the penetration estimate. Bounded pool (`threads` 1..64, default hardware, at most 8): workers take pairs
+  from an atomic counter and write slot `i`; every shape they read is a frozen deep copy made before they start and each Common runs on private deep copies, so the answers are
+  bit-identical for every thread count and with or without the pre-filter (tests, 1 vs 4 vs 1000 threads). Every worker has its own deadline indicator (also handed to Common and the extrema search, and polled while the shapes are frozen): a request `deadlineMs` / `{"cancel": id}` leaves the
+  unfinished pairs `{ kind: "pending" }` and the reply carries the list AND `KRN_TIMEOUT: stage=check_pairs fraction=<done>`; finished pairs keep their answers, the process stays alive. A part nested in another is never
+  `clear` by the pre-filter: the box exemption is followed by the exact `contained_in` test (the box of a curved part is its pole hull; frozen boxes use `bounds_of`). Hostile requests answer `NATIVE_BAD_REQUEST` (bad index, negative / non-finite tolerance or volume, `threads` over 64, over 100,000
+  shapes / 1,000,000 pairs). TS: `pairEvaluation.prepare` sends every pair that is neither cached nor a repeat of its symmetry class in ONE call before the classification loop, `evaluate`
+  reads the answers (same cache keys, same frame mapping); a kernel without the method or the capability (Manifold, an older sidecar), or a batch that answers no list, keeps the per-pair path;
+  requests go in chunks of 2,000 pairs, each with its own deadline; a `pending` pair (and every later chunk) is `not_run` (`FPR_KERNEL_UNSUPPORTED`), not retried per pair and not cached, while the answered pairs are cached. `data.narrowPhase.batched` counts the pairs classified in the batch.
+  Tests: `solver/crates/llull-kernel-occt/src/pairs_tests.rs` (classes on known boxes: overlap volume 200 and depth 2, touching faces, 1.0 apart, containment; agreement with `shape_distance` + `boolean` + `analyze`; thread
+  determinism; deadline; hostile), `bins/llull-kernel/src/pairs.rs`, `server/tests/nativeKernelCheckPairs.test.ts` (real sidecar: 220 mixed box / cylinder / sphere pairs equal the per-pair `classifyPair` loop,
+  1 vs 4 threads, deadline, `check_assembly` end to end), `tests/unit/checkPairsBatch.test.ts` (routing with a fake kernel, fallbacks, cache, symmetry).
+  **Measured (4 cores, 220 pairs of 48 mixed solids, display meshes present, three runs):** per-pair loop 760-900 ms; batch 1 thread 870-900 ms (the work is OCCT-bound, one round trip per pair was never the cost); 4 threads 400-415 ms
+  (1.8-2.2x); default threads 350-360 ms. The speed-up is the pool; the pre-filter saves about 5 to 15 % when meshes exist and costs about 300 ms of meshing when they do not (it meshes the frozen copy at 0.5 % of the diagonal).
+- **Left.** Peak memory of one deep copy per part per batch (frozen shapes and meshes); the proximity BVH is rebuilt per pair; OBBs from the kernel / reused from instance masters; a persistent per-process frozen-shape cache across batches (each batch re-freezes the shapes it names); Common without
+  the deep copy once non-destructive mode is shown thread-safe on shared shapes (no gain measured); FR-ASC-13 incremental re-check beyond the cache; a Connections panel (UI lane); symmetry for P vs
   an outside part Q; a cheaper rotation-invariant penetration depth than the per-pair recompute.
 
 ### 13.7 As built (M6a) `capture_viewport` (2026-11-21)
@@ -660,9 +679,58 @@ The prototype (a571923f) was cherry-picked onto the M1a / M5 tree (one spec conf
   vertices as a 5th build element (`("loft", label, sections, ruled, polygons)`): the CadQuery / build123d helper `_polygon_loft` mirrors the native
   construction (planar polygon face when coplanar, else `BRepFill.Face` between the two edges, caps, sewing, validity), falling back to ThruSections; FreeCAD
   ignores the vertices (Part.makeLoft of the chains) and OpenSCAD exports the mesh. Executed against real CadQuery in `sweepLoftCodeExecution.integration.test.ts`.
-- **Left.** (1) FreeCAD export keeps ThruSections sides. (2) `coupling: 'vertices'` is not on this path. (3) Only
-  `measure_bounding_box` uses exact bounds (and `frameOf` through it); the other bounds consumers (§4.5 says "every") keep `entityBoundsInDoc`; widen later.
-  (4) Whole-document cost at 2,450 parts is unmeasured (one `evaluate` + one `shapeBounds` per kernel-backed entity on a cold cache).
+- **Left.** (1) FreeCAD export keeps ThruSections sides. (2) `coupling: 'vertices'` is not on this path. (3) and (4): see 13.11a.
+
+#### 13.11a As built (exact bounds for every correctness consumer, 2026-12-01)
+
+`createBoundsReader(doc, kernel)` (`geometry/kernelBounds.ts`) reads the world box of an entity for a correctness-relevant consumer: the kernel's tight
+box of a kernel-backed entity (`kernelEntityBounds`), the merge of the exact boxes of an instance's expanded children (`expandInstance`, the walk of
+`find_contacts`, nested up to 8 levels), else `entityBoundsInDoc` (mesh / analytic, short of a curved surface by its chord error). Each reading carries
+`source: 'exact' | 'conservative'` (as `measure_bounding_box`). **Fallback is per entity and named:** a kernel-backed entity the kernel refuses or times out
+on is measured on its mesh box and listed in `fallbackIds()`; the first such failure trips a per-run circuit breaker (the rest of the run uses mesh boxes,
+so a sick kernel costs one timeout, not one per part). `withBoundsFallback` (`commands/boundsFallback.ts`) puts the ids in the summary (once) and in
+`data.boundsFallback`, and a mutating command (`align`, `distribute`, `stack_on`; `annotations.metadataKeys: ['boundsFallback']`, a per-command allow-list so a mistyped key is still rejected; history replay strips unknown keys itself, so the list is informational) also records them
+in its step (`recordExtras.boundsFallback`) so a regeneration that measured differently is detectable. Without a kernel nothing is a fallback (provenance
+already says so). Provenance of these results is the kernel's (`occt-native`) and does not say that individual parts fell back: `data.boundsFallback` does.
+Each changed consumer is `kernelOptional`, tagged `@invariant kernel-optional`, and has the sentence "uses the exact kernel's tight box of curved /
+kernel-backed solids when available, else the tessellated box (short by the chord error)" in its description.
+
+Inventory of the consumers of `entityBoundsInDoc` (class a = a chord error or a loose rotated-corner estimate can change a result; class b = presentation
+or a margin):
+
+| Consumer | Class | Now |
+| --- | --- | --- |
+| `align`, `distribute`, `stack_on` (`edit/place.ts`) | a: the placement is the bound | exact (reader) |
+| `find_contacts` broad-phase boxes (`inspect/contacts.ts`) | a: gap / pair set | exact (reader) |
+| `find_entities` bbox / nearPoint / overlaps / touching filters (`inspect/query.ts`) | a: membership | exact (reader); an unrotated kernel-backed box that already overlaps passes without the kernel |
+| `section_box_report` (`review/sectionBoxes.ts`) | a: inside / crossing / outside | exact (reader) |
+| instances in all of the above | a | merge of the exact boxes of the expanded children; `'conservative'` for a nested instance under a non-uniform parent scale (the expansion uses a geometric-mean scale) |
+| `measure_bounding_box`, `frameOf` | a | exact (M5) |
+| `check_assembly` part boxes | a | already the kernel's lump boxes (`withExactBounds`) |
+| `mass_properties` / `gvp` / precision warning bbox | a | already `resolved.bounds` (exact mass integration), mesh only as the no-kernel fallback |
+| `transform` pivot `center` | b | mesh, deliberately: a pivot that depended on the kernel would make a replay without it place the part differently (replay stability); the shift is at most the chord error |
+| `check_model` centre, `measure_distance` / angle entity centres, `measurementReading` | b: a centre moves by at most the chord error, no pass / fail depends on it | mesh |
+| `clashFraming`, `renderPlan`, `viewVisibility`, `scene` summary, UI `fitBounds` / `entityFocus` / `findingLocations` / overlays | b: framing, culling, label placement, display | mesh |
+| `render/labels.ts` (label key points, `entityBounds`), `closedFormVolume.ts` (`entityBounds` for a revolution profile crossing its axis) | b: label anchor; a volume flagged as a bounding-box `approximation` in its own result | mesh |
+| `cae` `pretensionRules.ts` (which side of the bolt section a part lies on) | a, kept on mesh: it is a pass / refusal on the side of the section plane, but it runs inside the FEA set-up where a kernel result would make the same deck differ with and without a kernel; the parts it separates are far apart relative to a chord error. Revisit with the CAE contact work | mesh |
+| other domain plugins (`cae` target / mesh request / stack and pin geometry, `aero` flow surface and case, `dynamics` simulation model, `aec` piping obstacles) | b: margins and search volumes (sized with a margin of several chord errors), not tolerances | mesh |
+
+- **Tests.** `tests/unit/exactBoundsConsumers.test.ts` (a fake kernel whose exact box differs from the analytic one: each consumer follows it; the no-kernel
+  path keeps the analytic box with `source: 'conservative'`; a refusal on one part: mesh box for it, exact for the other, named in summary, `data` and the
+  recorded step, replay accepts the key; the circuit breaker; an instance merges its children; `find_entities` without a spatial filter does not consult
+  the kernel and carries `provenance.kernel: 'none'`),
+  `server/tests/exactBoundsConsumersNative.test.ts` (the real sidecar on a cylinder union: the tessellated box is short of r = 50; `align`, `find_entities`,
+  `find_contacts` follow the exact box).
+- **Whole-document cost (measured, real sidecar, this container, release kernel).** No 2,450-part assembly fixture exists; the PERF1 scenario
+  `document.query.find_entities_bbox2450` (`server/tests/perf/assembly.gate.ts`) builds 2,450 distinct extrusions (distinct recipes: every box a cold
+  `evaluate` + `shapeBounds`) and runs `find_entities` with `nearPoint` (which needs every exact box). Before the host memo: 1.9 s repeated (about 0.8 ms
+  per part, two sidecar round trips each; `IsolatedKernel` blocks the backend synchronously while it runs). Now: cold 3.5 s the first time in a process
+  (includes the worker start; about 0.9 ms per part otherwise), repeated 3 to 10 ms (budget 200 ms). `IsolatedKernel` memoizes `evaluate` successes and
+  `shapeBounds` per recipe key (a pure memo, bounded LRU of 4096 entries each, the same constant as the in-process wrapper; a refusal is not kept; boxes are frozen; cleared whenever the worker goes away: kill, idle death, failed start; a worker that lost a memoized shape answers 'not cached' and the call is resent with its recipe). The overlap-type filters of
+  `find_entities` skip the kernel when the unrotated mesh box of a non-instance already overlaps (that box lies inside the exact one). Boxes, cylinders,
+  spheres and meshes without a B-rep never reach the kernel. Machine-dependent; re-measure on the reference workstation.
+- **Left.** Domain plugin consumers above (widen per domain when a gate needs it); a cold whole-document query on a very large kernel-backed assembly is
+  still linear in the part count (one round trip each). FreeCAD export and `coupling: 'vertices'` as before.
 
 ### 13.12 As built (M2 renderer leftovers) (2026-11-22)
 

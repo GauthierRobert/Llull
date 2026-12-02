@@ -7,7 +7,7 @@ import type { CommandResult } from '@core/commands/types';
 import { defineCommand, z } from '@core/commands/schema';
 import { refuseScan } from './codes';
 import { cloudAccess, isAccess } from './access';
-import { type Registration, icpStage, isRefusal, registrationReport, targetStage } from './registrationPhases';
+import { type Registration, globalStage, icpStage, isRefusal, registrationReport, targetStage } from './registrationPhases';
 import { cloudIdParam, mat4Param, regionParam } from './schemas';
 import { resolveRegion } from './region';
 
@@ -36,16 +36,42 @@ export const computeRegistration = defineCommand({
     '"icp_point_to_point" / "icp_point_to_plane": trimmed ICP from `initial` (a record transform, moving -> fixed asset frames) or the current ' +
     'placement; "targets+icp": targets then ICP. Quality gates (named defaults): target RMS <= 3 mm, ICP RMS <= 2 x point spacing, else the ' +
     'record is "unverified". Non-convergence or < 10 % overlap is refused (SCN_REG_NOT_CONVERGED, record in data, never applied). Rotations ' +
-    'above ~30 degrees need targets first. Numerics run in the native llull-compute (deterministic, seeded).',
+    'above ~30 degrees need targets first or method "global": targets-free coarse registration (voxel downsample, sign-invariant FPFH features, ' +
+    'mutual + ratio-tested matches, seeded RANSAC with Horn, accuracy of the order of the voxel, no initial transform or targets needed). "global" ' +
+    'alone returns an unverified record (coarse); "global+icp" refines it with trimmed point-to-point ICP. A featureless, too-little-overlap or ' +
+    'symmetric or repeated-structure pair (a twin room, identical pillars or bays: another pose that fits as well) is refused by name (SCN_REG_GLOBAL_NO_MATCH, SCN_REG_GLOBAL_AMBIGUOUS, never applied); poses closer than 1.5 voxels and 3 degrees count as one, so use a smaller voxelSize or targets for repeats finer than that; noise above about 0.3 voxel on narrow repeats (a pillar a few voxels wide) can hide the rival, so judge such pairs with targets. Numerics run in the native llull-compute (deterministic, seeded).',
   annotations: { readOnly: true },
   params: z.object({
     fixed: cloudIdParam,
     moving: cloudIdParam,
-    method: z.enum(['targets', 'icp_point_to_point', 'icp_point_to_plane', 'targets+icp']).describe('Registration method.'),
+    method: z
+      .enum(['targets', 'icp_point_to_point', 'icp_point_to_plane', 'targets+icp', 'global', 'global+icp'])
+      .describe('Registration method.'),
     targets: z.array(targetParam).optional().describe('Target pairs for "targets" / "targets+icp".'),
     initial: mat4Param.optional(),
     region: regionParam.optional(),
     maxIterations: z.number().int().positive().optional().describe('ICP iteration cap (default 100).'),
+    voxelSize: z
+      .number()
+      .positive()
+      .optional()
+      .describe(
+        'global / global+icp: feature voxel edge in document units (default: scene diagonal / 60, grown to keep <= 6000 feature points per cloud).',
+      ),
+    seed: z
+      .number()
+      .int()
+      .min(0)
+      .max(4294967295)
+      .optional()
+      .describe('global / global+icp: RANSAC seed (default 1; the answer is deterministic for a seed).'),
+    ransacIterations: z
+      .number()
+      .int()
+      .positive()
+      .max(1000000)
+      .optional()
+      .describe('global / global+icp: RANSAC samples, 1 to 1000000 (default 20000).'),
     trimRatio: z.number().optional().describe('ICP trimming: fraction of the closest pairs kept, (0, 1] (default 0.9).'),
   }),
   run: (doc, params, ctx): CommandResult => {
@@ -57,6 +83,9 @@ export const computeRegistration = defineCommand({
       initial,
       region = { kind: 'all' as const },
       maxIterations = 100,
+      voxelSize,
+      seed = 1,
+      ransacIterations = 20000,
       trimRatio = 0.9,
     } = params;
     const command = 'compute_registration';
@@ -83,7 +112,12 @@ export const computeRegistration = defineCommand({
       if (isRefusal(staged)) return staged;
       registered = staged;
     }
-    if (method !== 'targets') {
+    if (method === 'global' || method === 'global+icp') {
+      const staged = globalStage(doc, port, [fixed, moving], { region: resolved.region, voxelSize, seed, iterations: ransacIterations });
+      if (isRefusal(staged)) return staged;
+      registered = staged;
+    }
+    if (method !== 'targets' && method !== 'global') {
       const staged = icpStage(doc, port, fixed, moving, { method, initial, maxIterations, trimRatio, region: resolved.region }, registered);
       if (isRefusal(staged)) return staged;
       registered = staged;

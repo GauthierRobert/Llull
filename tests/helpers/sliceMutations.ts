@@ -611,6 +611,7 @@ function mechanismMutations(edit: Edit): SliceMutation[] {
       (dynamics) => void (table(dynamics, 'transmissions')['back'] = { kind: 'gear', id: 'back', driver: 'j2', driven: 'j', ratio: 2 }),
     ),
     edit('joint physics restitution unreachable', set(physics, 'limits', { min: -1, max: 1, stiffness: 1, restitution: 1e-9 })),
+    edit('joint physics limits inertia bogus', set(physics, 'limits', { min: -1, max: 1, stiffness: 1, inertia: 'sideways' })),
     edit('load kind foo', set(load, 'kind', 'foo')),
     edit('load direction short', set(load, 'direction', [1, 2])),
     edit('load profile number', set(load, 'profile', 3)),
@@ -665,6 +666,15 @@ function hydraulicMutations(edit: Edit): SliceMutation[] {
     edit('hydraulic valve profile not an opening', set('valve', { profile: 'tq' })),
     edit('hydraulic source grade Z', set('source', { name: 's', grade: 'Z' })),
     edit('hydraulic id mismatch', set('id', 'other')),
+    edit('hydraulic inlet compressibility string', set('inletCompressibility', 'yes')),
+    edit('hydraulic inlet orifice zero', set('inletOrificeAreaMm2', 0)),
+    edit('hydraulic inlet orifice null', set('inletOrificeAreaMm2', null)),
+    edit('hydraulic inlet compressibility on meter_in', set('circuit', 'meter_in')),
+    edit('hydraulic inlet fields deleted (check / pump limit on meter_out)', (dynamics) => {
+      delete cylinder(dynamics)['inletCompressibility'];
+      delete cylinder(dynamics)['inletOrificeAreaMm2'];
+    }),
+    edit('hydraulic inlet orifice without the field', set('inletCompressibility', false)),
     edit('hydraulic opening profile quantity foo', (dynamics) => void (profile(dynamics)['quantity'] = 'foo')),
     edit('hydraulic opening profile unit rpm', (dynamics) => void (profile(dynamics)['unit'] = 'rpm')),
   ];

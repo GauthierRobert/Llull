@@ -77,6 +77,13 @@ export interface TransmissionCoupling {
     readonly damping: number;
     /** kg·m² or kg at the driven joint: the engine divides K and B by it where its constraint law is an acceleration law. */
     readonly effectiveInertia: number;
+    /**
+     * `fixed` (absent): K / I and B / I use `effectiveInertia` for the whole run. `per_step`: the two gap edges are per-step stops (see
+     * `JointPhysicsBlock.limits[].inertiaMode`) on the coordinate L = ratio · q_a − q_b: at the start of each physics step in which an edge is within reach
+     * the engine measures I = 1 / (e Mc⁻¹ eᵀ), e = (ratio, −1) on (q_a, q_b), with the stops and the dry friction excluded, and applies K / I and B / sqrt(effectiveInertia · I)
+     * (floored at `100 · stiffness · dt²`). `effectiveInertia` is the start-pose value and the fallback of a failed measurement.
+     */
+    readonly inertiaMode?: 'fixed' | 'per_step';
   };
 }
 
@@ -119,8 +126,18 @@ export interface JointPhysicsBlock {
     readonly max: number;
     readonly stiffness: number;
     readonly damping: number;
-    /** kg·m² or kg of the joint coordinate (see `TransmissionCoupling.backlash.effectiveInertia`). */
+    /** kg·m² or kg of the joint coordinate (see `TransmissionCoupling.backlash.effectiveInertia`); with `inertiaMode: 'per_step'` the value at the start pose. */
     readonly effectiveInertia: number;
+    /**
+     * `fixed` (absent): K / I and B / I use `effectiveInertia` for the whole run. `per_step`: at the start of every physics step the engine measures
+     * the constrained effective inertia of the stopped coordinate at the start-of-step state, I = 1 / (e Mc⁻¹ eᵀ) (Mc⁻¹ = inverse mass matrix projected on
+     * the loops / couplings, stops and friction excluded). The damping RATIO stays the one `damping` has at `effectiveInertia` (ζ = damping / (2 sqrt(stiffness ·
+     * effectiveInertia))), so over that step the acceleration-level law uses K / I and 2 ζ sqrt(K / I) (= damping / sqrt(effectiveInertia · I)): the stop keeps
+     * ωn = sqrt(K / I) and ζ of the configuration it is in. `effectiveInertia` stays the fallback of a step whose measurement fails.
+     * The measured I is floored at `100 · stiffness · dt²` (wn · dt <= 0.1; `DRV_STEP_TOO_COARSE` is checked on the locked inertia, the larger one). A step in which no per-step stop
+     * is within reach of engaging may skip the measurement (the stop cannot act, results are identical). Both engines freeze the value over the step.
+     */
+    readonly inertiaMode?: 'fixed' | 'per_step';
   }[];
 }
 
@@ -292,6 +309,24 @@ interface SimulationSolver {
   readonly loopImpedance: number;
 }
 
+/**
+ * An infinite plane the free bodies (no joint, not fixed) rest on, touching it at their centre of mass: a unilateral normal contact plus Coulomb
+ * friction (one coefficient, static = kinetic, on the support force; an elliptic cone, so the limit is the same in every tangential direction).
+ * The contact never pulls and is not rigid: its approach is a critically damped soft constraint of time constant `timeConstantS` (no rebound).
+ * Jointed and welded bodies do not touch it. An engine that does not model it refuses a model that has one, by name.
+ * @invariant a body at rest on a flat plane under gravity alone stays at rest (no bounce); a slide decelerates at friction · g (MuJoCo: exponential below ~0.5 m/s, a 1 m/s stop +9 %; a sliding body hops tens of micrometres at 1-5 m/s, and a held one creeps about 16 µm/s on a slope below the friction angle)
+ */
+export interface SimulationGround {
+  /** A point of the plane, world m. */
+  readonly point: Vec3;
+  /** Unit normal, pointing away from the ground (up). */
+  readonly normal: Vec3;
+  /** Coulomb coefficient, >= 0. */
+  readonly friction: number;
+  /** s: time constant of the contact (MuJoCo solref, damping ratio 1); at least 2 timesteps. Absent = 0.02. */
+  readonly timeConstantS?: number;
+}
+
 export interface SimulationModel {
   readonly gravity: Vec3;
   readonly bodies: readonly SimulationBody[];
@@ -300,6 +335,8 @@ export interface SimulationModel {
   readonly loops: readonly SimulationLoop[];
   readonly solver: SimulationSolver;
   readonly servos: readonly SimulationServo[];
+  /** Ground plane for the free bodies; absent = no contact. */
+  readonly ground?: SimulationGround;
   /** Point springs; absent = none. */
   readonly springs?: readonly SimulationSpring[];
   /** Actuators with state (datasheet motors and their controllers); absent = none. */
@@ -385,6 +422,21 @@ export interface SimulationTrace {
   };
   /** Per joint with an end stop (needs `options.energy`): largest penetration (rad or m) and largest stop force (N·m or N) of the run. */
   readonly stops?: Record<string, { readonly peakPenetration: number; readonly peakForce: number }>;
+  /**
+   * Per joint with a `per_step` end stop, or per transmission (its id) with a `per_step` backlash: physics steps whose inertia was measured (a stop out of reach of the step is not measured), steps where the
+   * measured inertia was raised to the floor `100 · stiffness · dt²` (wn · dt <= 0.1), the smallest and largest inertia applied and the largest wn · dt = sqrt(K / I) dt.
+   * Keys share one namespace with `stops`: a joint id equal to a transmission id would merge their statistics (the commands keep ids unique and load validation rejects a transmission id that repeats another dynamics id).
+   */
+  readonly stopInertia?: Record<
+    string,
+    {
+      readonly steps: number;
+      readonly clampedSteps: number;
+      readonly minInertia: number;
+      readonly maxInertia: number;
+      readonly maxOmegaDt: number;
+    }
+  >;
   /** m: largest loop-constraint violation over every integration step (present when the model has loops). */
   readonly loopResidual?: number;
 }
@@ -403,11 +455,145 @@ export class SimulationDivergedError extends Error {
   }
 }
 
+/**
+ * What the caller applies to the model for the physics steps of one `PhysicsSession.advance`, added to what `model.loads` returns at every
+ * step (ids not in the model are refused by name; absent = none).
+ */
+interface SessionInputs {
+  /** N·m or N along joint ids. */
+  readonly jointForces?: Readonly<Record<string, number>>;
+  /** World force at body centres of mass, N. */
+  readonly bodyForces?: Readonly<Record<string, Vec3>>;
+  /** World moment about body centres of mass, N·m. */
+  readonly bodyMoments?: Readonly<Record<string, Vec3>>;
+}
+
+/**
+ * A model kept alive between calls: the engine state of `simulate` advanced a few steps at a time under per-call inputs (SITL lock-step).
+ * @invariant `advance` over N steps with constant inputs equals `simulate` over the same N steps bit for bit (inputs added to `model.loads`); for an engine that chunks `simulate` by sample interval (the reference engine) this holds against `simulate` with `sampleInterval` = `timestep`, or for models that already step singly
+ * @invariant the caller must `dispose`: an undisposed session keeps the engine's memory (MuJoCo model and data) alive
+ * @invariant `dispose` is idempotent; every other call after it, or after a divergence, throws a PhysicsSessionError
+ */
+export interface PhysicsSession {
+  /** Integrate `durationS` seconds: a whole number of the session timestep (|durationS - n · timestep| <= 1e-9 · timestep), n >= 1. The inputs are held for all n steps. */
+  advance(durationS: number, inputs?: SessionInputs): void;
+  /** State now (time since the session started, joint coordinates from the start pose, body kinematics for `model.bodyStates`). */
+  state(): SimulationState;
+  dispose(): void;
+}
+
+/** Why a session call was refused: `code` tells a bad input from a spent session, never the message text. */
+export class PhysicsSessionError extends Error {
+  constructor(
+    readonly code: 'INPUT_NOT_FINITE' | 'INPUT_UNKNOWN_ID' | 'STEP_NOT_MULTIPLE' | 'SESSION_DISPOSED' | 'SESSION_FAILED',
+    message: string,
+  ) {
+    super(`${code}: ${message}`);
+    this.name = 'PhysicsSessionError';
+  }
+}
+
 export interface PhysicsEngine {
   /** Engine name and version, reported with every result (e.g. "MuJoCo 4.0.0"). */
   readonly name: string;
   /** Deterministic: the same model and options give the same trace. Throws on a model the engine rejects. */
   simulate(model: SimulationModel, options: SimulationOptions): SimulationTrace;
+  /** A session of `model` stepping at `timestep` s (same physics as `simulate`); absent = the engine cannot be stepped. */
+  session?(model: SimulationModel, timestep: number): PhysicsSession;
+}
+
+/** The first problem of `inputs` against `model` (a non-finite number or an unknown id, named), or null. */
+function inputsProblem(model: SimulationModel, inputs: SessionInputs): PhysicsSessionError | null {
+  const bodies = new Set(model.bodies.map((body) => body.id));
+  const joints = new Set(model.bodies.flatMap((body) => (body.joint === null ? [] : [body.joint.id])));
+  const tables: [string, Readonly<Record<string, number | Vec3>> | undefined, Set<string>][] = [
+    ['jointForces', inputs.jointForces, joints],
+    ['bodyForces', inputs.bodyForces, bodies],
+    ['bodyMoments', inputs.bodyMoments, bodies],
+  ];
+  for (const [table, values, ids] of tables)
+    for (const [id, value] of Object.entries(values ?? {})) {
+      if (!ids.has(id))
+        return new PhysicsSessionError(
+          'INPUT_UNKNOWN_ID',
+          `${table} names '${id}', which is not a ${table === 'jointForces' ? 'joint' : 'body'} of the model`,
+        );
+      const numbers = typeof value === 'number' ? [value] : value;
+      if (!numbers.every(Number.isFinite)) return new PhysicsSessionError('INPUT_NOT_FINITE', `${table}['${id}'] is not finite`);
+    }
+  return null;
+}
+
+/** `model` with `inputs()` added to its loads (the base loads returned untouched while the inputs are empty, so a session stays bit-identical to `simulate`). */
+function withInputs(model: SimulationModel, inputs: () => SessionInputs): SimulationModel {
+  const add = (a: Vec3 | undefined, b: Vec3): Vec3 => (a === undefined ? b : [a[0] + b[0], a[1] + b[1], a[2] + b[2]]);
+  return {
+    ...model,
+    loads: (state) => {
+      const base = model.loads(state);
+      const held = inputs();
+      if (held.jointForces === undefined && held.bodyForces === undefined && held.bodyMoments === undefined) return base;
+      const jointForces = { ...base.jointForces };
+      for (const [id, force] of Object.entries(held.jointForces ?? {})) jointForces[id] = (jointForces[id] ?? 0) + force;
+      const bodyForces = { ...base.bodyForces };
+      for (const [id, force] of Object.entries(held.bodyForces ?? {})) bodyForces[id] = add(bodyForces[id], force);
+      const bodyMoments = { ...base.bodyMoments };
+      for (const [id, moment] of Object.entries(held.bodyMoments ?? {})) bodyMoments[id] = add(bodyMoments[id], moment);
+      return { jointForces, bodyForces, bodyMoments };
+    },
+  };
+}
+
+/**
+ * A session over an engine's step generator: `run(model)` is the engine's `simulate` loop as a generator that, after set-up and after every
+ * physics step, yields a reader of the current state (its `finally` frees the engine's memory when the session closes it).
+ */
+export function createSteppedSession(
+  model: SimulationModel,
+  timestep: number,
+  run: (model: SimulationModel) => Generator<() => SimulationState, unknown, undefined>,
+): PhysicsSession {
+  let held: SessionInputs = {};
+  const generator = run(withInputs(model, () => held));
+  const first = generator.next();
+  if (first.done === true) throw new PhysicsSessionError('SESSION_FAILED', 'the engine ended before the first state');
+  let read = first.value;
+  let spent: 'disposed' | 'failed' | null = null;
+  const live = (): void => {
+    if (spent !== null)
+      throw new PhysicsSessionError(spent === 'disposed' ? 'SESSION_DISPOSED' : 'SESSION_FAILED', `the physics session is ${spent}`);
+  };
+  return {
+    advance(durationS, inputs = {}) {
+      live();
+      const steps = Math.round(durationS / timestep);
+      if (!(steps >= 1) || !(Math.abs(durationS - steps * timestep) <= 1e-9 * timestep))
+        throw new PhysicsSessionError('STEP_NOT_MULTIPLE', `advance ${durationS} s is not a whole number of ${timestep} s steps`);
+      const problem = inputsProblem(model, inputs);
+      if (problem !== null) throw problem;
+      held = inputs;
+      try {
+        for (let i = 0; i < steps; i++) {
+          const next = generator.next();
+          if (next.done === true) throw new PhysicsSessionError('SESSION_FAILED', 'the engine ended its run');
+          read = next.value;
+        }
+      } catch (error) {
+        spent = 'failed';
+        generator.return(undefined);
+        throw error;
+      }
+    },
+    state() {
+      live();
+      return read();
+    },
+    dispose() {
+      if (spent === 'disposed') return;
+      spent = 'disposed';
+      generator.return(undefined);
+    },
+  };
 }
 
 let installed: PhysicsEngine | null = null;
@@ -432,4 +618,23 @@ export function setReferencePhysicsEngine(engine: PhysicsEngine | null): void {
 /** The installed reference engine, or null (the cross-check then reports NATIVE_TOOL_MISSING). */
 export function getReferencePhysicsEngine(): PhysicsEngine | null {
   return installedReference;
+}
+
+/** Input speed (rad/s or m/s) below which the direction of power flow is read from the applied force instead of the velocity. */
+export const REST_SPEED = 1e-4;
+
+/**
+ * `torque` is the force the coupling puts on the input joint (the previous solve's multiplier times the row coefficient), `applied` the force
+ * the loads, held actuators and servos put on it.
+ * Forward (the coupling opposes the motion; at rest the applied force opposes the coupling and exceeds it): level = |T| (1 − ηf) / ηf.
+ * Back-driven: level = |T| (1 − ηb), so ηb ≤ 0 holds the joint.
+ */
+export function transmissionLossLevel(
+  efficiency: { readonly forward: number; readonly backward: number },
+  torque: number,
+  velocity: number,
+  applied: number,
+): number {
+  const forward = Math.abs(velocity) > REST_SPEED ? torque * velocity < 0 : applied * torque < 0 && Math.abs(applied) > Math.abs(torque);
+  return Math.abs(torque) * (forward ? (1 - efficiency.forward) / efficiency.forward : 1 - efficiency.backward);
 }

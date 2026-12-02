@@ -35,8 +35,11 @@ export const AUX = {
   lostTime: 17,
   /** induction: supply frequency of the step, Hz. */
   frequency: 18,
+  /** thermal feedback: winding and housing temperature rise above the ambient, K. */
+  windingRise: 19,
+  housingRise: 20,
 } as const;
-export const AUX_SIZE = 19;
+export const AUX_SIZE = 21;
 
 export interface LoopGains {
   /** N·m per rad/s (or N per m/s). */

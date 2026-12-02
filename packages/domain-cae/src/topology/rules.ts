@@ -2,22 +2,33 @@
 
 import type { TopologyStudy } from '@core/model/topology';
 import type { CadDocument } from '@core/model/types';
+import { isMeshStudy, voxelOf } from './model';
 
 /** Manufacturing constraints, the minimum member rule and the projection of `study`, in reading order. */
 export function studyRules(doc: CadDocument, study: TopologyStudy): string[] {
   const { manufacturing, settings } = study;
   const rules: string[] = [];
+  if (isMeshStudy(study))
+    rules.push(
+      `discretization: one design variable per element of the 05 mesh ${study.discretization.meshHash.slice(0, 12)} (depthLayers ${study.discretization.depthLayers}, element layers around a target region); ${settings.filter.kind} filter on element centroids, radius ${settings.filter.radius.value} ${doc.units}`,
+    );
   if (manufacturing.symmetry.length > 0)
-    rules.push(`symmetry: the density field is mirrored across the ${manufacturing.symmetry.join(', ')} plane(s)`);
+    rules.push(
+      isMeshStudy(study)
+        ? `symmetry: elements mirrored across the ${manufacturing.symmetry.join(', ')} plane(s) (through the centre of the design-domain box) share one design variable (mirrored-element pairing within 0.25 of the local edge)`
+        : `symmetry: the density field is mirrored across the ${manufacturing.symmetry.join(', ')} plane(s)`,
+    );
   if (manufacturing.extrusion !== undefined)
     rules.push(
-      `extrusion: the design is uniform along world axis ${manufacturing.extrusion.axis} (one design variable per column of voxels)`,
+      isMeshStudy(study)
+        ? `extrusion: the design is uniform along world axis ${manufacturing.extrusion.axis} (approximate: one design variable per column of element centroids binned on the normal plane in cells of the median element size)`
+        : `extrusion: the design is uniform along world axis ${manufacturing.extrusion.axis} (one design variable per column of voxels)`,
     );
   if (manufacturing.minMemberSize !== undefined) {
     const half = manufacturing.minMemberSize / 2;
     const effective = Math.max(settings.filter.radius.value, half);
     rules.push(
-      `minimum member size ${manufacturing.minMemberSize} ${doc.units}: filter radius >= ${half} ${doc.units} (llull rule rmin >= size / 2; effective radius ${effective} ${doc.units} = ${effective / study.voxel} voxels)`,
+      `minimum member size ${manufacturing.minMemberSize} ${doc.units}: filter radius >= ${half} ${doc.units} (llull rule rmin >= size / 2; effective radius ${effective} ${doc.units}${isMeshStudy(study) ? '' : ` = ${effective / voxelOf(study)} voxels`})`,
     );
   }
   if (settings.projection !== undefined) {

@@ -100,6 +100,7 @@ export function buildJointPhysics(dynamics: DynamicsModel, context: JointPhysics
       stiffness,
       damping: 2 * zeta * Math.sqrt(stiffness * inertia),
       effectiveInertia: inertia,
+      ...(physics.limits.inertia === 'per_step' ? { inertiaMode: 'per_step' as const } : {}),
     });
   }
   if (dynamicFriction.length === 0 && limits.length === 0) return null;

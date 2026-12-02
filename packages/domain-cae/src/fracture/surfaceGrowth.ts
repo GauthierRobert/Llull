@@ -1,7 +1,7 @@
 /** Two-degree-of-freedom growth of a semi-elliptical surface crack (PHY-08 TR-FRC-34): depth a at phi 90 deg, half length c at phi 0, one growth law at both points. */
 
 import { RUNOUT_CYCLES, type CurvePoint, type GrowthLife, type StopReason } from './growthTypes';
-import { surfaceBeta, surfaceRangeProblem, type SolvedGeometry } from './kSolutions';
+import { surfaceBeta, surfaceProblemOf, type SolvedGeometry } from './kSolutions';
 import { growthPerBlock, type GrowthSetup } from './setup';
 import { pow } from '@lib/pow';
 
@@ -32,7 +32,7 @@ function surfaceKmax(geometry: Surface, front: Front, sigmaPeak: number): number
 /** First stop reached at `front`, or null. */
 function violation(setup: GrowthSetup, geometry: Surface, front: Front): StopReason | null {
   if (setup.aTarget !== null && front.a >= setup.aTarget) return 'target';
-  if (surfaceRangeProblem(front.a, front.c, geometry.t, geometry.b) !== null) return 'geometry_limit';
+  if (surfaceProblemOf(geometry, front.a, front.c) !== null) return 'geometry_limit';
   return surfaceKmax(geometry, front, setup.residualStress ?? setup.sigmaPeak) >= setup.kc ? 'fracture' : null;
 }
 
@@ -91,7 +91,7 @@ export function surfaceLife(setup: GrowthSetup, geometry: Surface, samples: numb
     if (!Number.isFinite(span))
       return { ...result('arrest', front, blocks), lifeBlocks: Number.POSITIVE_INFINITY, lifeCycles: Number.POSITIVE_INFINITY };
     const halfway: Front = { a: front.a + (first.da * span) / 2, c: front.c + (first.dc * span) / 2 };
-    const slope = surfaceRangeProblem(halfway.a, halfway.c, geometry.t, geometry.b) === null ? ratesAt(setup, geometry, halfway) : first;
+    const slope = surfaceProblemOf(geometry, halfway.a, halfway.c) === null ? ratesAt(setup, geometry, halfway) : first;
     const advance = (fraction: number): Front => ({ a: front.a + slope.da * span * fraction, c: front.c + slope.dc * span * fraction });
     const runoutAt =
       (blocks + span) * setup.cyclesPerBlock >= RUNOUT_CYCLES ? (RUNOUT_CYCLES / setup.cyclesPerBlock - blocks) / span : Infinity;

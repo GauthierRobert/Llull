@@ -22,6 +22,8 @@ import { buildTurntableSvg, buildIsolateSvg, buildSectionSvg } from './multiPass
 import { is2D } from '../../model/types';
 import { reviewRejection } from '../review/reviewModel';
 import { prepareView, viewParams } from './viewRequest';
+import { lookParams } from './lookParams';
+import { setupLook } from './lookSetup';
 import { applyReviewStyle, resolveReviewStyle, reviewParams, sectionBoxCut } from './reviewStyle';
 import { computeSceneSnapshot } from '../inspect/scene';
 import { reviewData } from './reviewData';
@@ -232,6 +234,7 @@ const renderViewParams = z.object({
     ),
   ...overlayOptionsParams,
   ...viewParams,
+  ...lookParams,
   ...reviewParams,
   dataTime: dataTimeParam,
 });
@@ -262,6 +265,8 @@ function renderOnce(doc: CadDocument, params: RenderViewParams, ctx: ExecutionCo
   const reviewed = resolveReviewStyle(doc, params);
   if ('code' in reviewed) return reviewRejection(doc, 'render_view', reviewed.code, reviewed.message, [], reviewed.paths);
   const { style } = reviewed;
+  const presentation = setupLook(doc, params, style.highlight, options, { width, height });
+  if ('code' in presentation) return reviewRejection(doc, 'render_view', presentation.code, presentation.message, [], presentation.paths);
   const styled = applyReviewStyle(unstyled, style, ctx, options.background ?? undefined);
   const scene = styled.scene;
   const shading = surfaceShadingOf(scene, ctx);
@@ -281,11 +286,18 @@ function renderOnce(doc: CadDocument, params: RenderViewParams, ctx: ExecutionCo
   ]
     .filter((n) => n !== '')
     .join(' ');
-  const reviewNotes = [styled.summary, ...style.notes, ...(style.box === null ? [] : [`Section box ${style.box.id} applied.`])].filter(
-    (n) => n !== '',
-  );
+  const reviewNotes = [
+    ...presentation.notes,
+    styled.summary,
+    ...style.notes,
+    ...(style.box === null ? [] : [`Section box ${style.box.id} applied.`]),
+  ].filter((n) => n !== '');
   const withNotes = (text: string): string => [text, notes, ...reviewNotes].filter((n) => n !== '').join(' ');
-  const withReview = (data: RenderViewData): RenderViewData => ({ ...data, ...reviewData(styled, style, data, !params.turntable) });
+  const withReview = (data: RenderViewData): RenderViewData => ({
+    ...data,
+    ...presentation.data,
+    ...reviewData(styled, style, data, !params.turntable),
+  });
   const decorate = (svg: string): string => {
     const captions = [
       params.title === undefined
@@ -321,8 +333,8 @@ function renderOnce(doc: CadDocument, params: RenderViewParams, ctx: ExecutionCo
   }
   svg = composeOverlays(svg, base, scene, {
     showDimensions: !perspective && params.showDimensions === true,
-    showAxes: !perspective && params.showAxes !== false,
-    showGrid: !perspective && params.showGrid !== false,
+    showAxes: !perspective && (params.showAxes ?? !presentation.figure),
+    showGrid: !perspective && (params.showGrid ?? !presentation.figure),
     showLabels: !perspective && params.showLabels === true,
   });
   const kinds = requestedKinds;
@@ -379,6 +391,7 @@ export const renderView = defineCommand({
     'OVER BUDGET (the polygon budget decimated or skipped entities): a PLAIN request (none of turntable, isolate, section, cut, overlay, viewpointId, camera, colourProfileId / sectionBoxId / review shading, hide2D, mode "vector", projection, fovDeg, title, showLabels, showDimensions or an explicit renderer) is drawn by the open desktop viewport when the host has one (`--app`: all geometry, perspective, app lighting; data.routedTo "viewport"), else by the native GPU raster when the scene has at most 1,000,000 polygons (data.routedTo "raster"; provisional limit), else the best effort stays with the warning RENDER_BUDGET_EXCEEDED and data.drawnShare (share of polygons drawn) in data.warnings. A routed picture is not a reference: data.deterministic false, no svgSha256; the summary says how it differs. Pass renderer "reference" to keep the TypeScript raster (svgSha256) and only the warning. ' +
     'Camera entity: `camera` (an add_camera id) renders a perspective view from that camera (data.cameraId; unknown id SCENE_CAMERA_NOT_FOUND, another kind SCENE_NOT_A_CAMERA). ' +
     'Lights (add_light) do not change this render: it stays the deterministic technical raster; lights and cameras are not drawn or framed, and are used by the viewport and by render_realistic (the path-traced illustration). ' +
+    'Look: `look` "presentation" (raster mode) draws a deterministic figure look for reports and reviews: light neutral parts with one accent colour (`accentEntityIds`, `accentColor`), studio lighting, ambient occlusion, dark outlines, contact shadows (`contactShadow`) and a grey gradient background; default "engineering" is the technical picture, unchanged (data.look and data.lookVersion name the presentation look; the native renderer draws it on the CPU twin). ' +
     'Does NOT modify the document; `affected` is always [].',
   params: renderViewParams,
   run: (doc, params, ctx): CommandResult => {

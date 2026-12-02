@@ -12,6 +12,7 @@ import { linearize } from '../flight/linearModel';
 import { aeroWarnings, linearDamping } from './flightLinearDamping';
 import { powerLimitText, trimPowertrains } from '../flight/trimPower';
 import { flightOf } from '../flight/model';
+import { tiltAnglesProblem } from './flightTilt';
 import { rotateInverse } from '../flight/frames';
 import { bodyVelocity, solveTrim, trimAccelerations, TRIM_TOLERANCE, type TrimCondition, type TrimState } from '../flight/trimSolve';
 import {
@@ -51,6 +52,7 @@ const REMEDIATION: Readonly<Record<TrimCode, string>> = {
   FLT_DIVERGED: 'Fix the physics model (inspect_dynamics).',
   FLT_MODEL_INVALID: 'Fix the physics model (inspect_dynamics) and try again.',
   FLT_NO_ENGINE: 'Wait for the physics engine and try again.',
+  FLT_NO_REFERENCE_ENGINE: 'Use engine "default".',
   FLT_TRIM_NOT_CONVERGED:
     'Check the condition is flyable: the rotors / surfaces must be able to balance the weight and drag at this speed and flight-path angle (more thrust, a different airspeed, a servo surface to trim the pitch); try freeFlightPath for a glide.',
   FLT_TRIM_SATURATED:
@@ -85,6 +87,12 @@ const conditionSchema = {
     .optional()
     .describe(
       'Solve the flight-path angle too: a glider (no thrust) or a vehicle whose thrust is fixed settles on the path it can hold. Default false.',
+    ),
+  tiltDeg: z
+    .record(z.string(), z.number())
+    .optional()
+    .describe(
+      'Tilt servo angle held during the trim, deg, keyed by rotor id (rotors with a tilt servo, set_rotor_tilt, on the scenario body; each inside its servo limits): the trim balances the vehicle with those thrust axes (thrust T splits into T cos θ along the modelled axis and T sin θ across it). A rotor not named sits at its initialDeg (run_flight instead starts at the t = 0 of the scenario: `tiltDeg` set-point, if any; the trim ignores set-points, so name the angles you want). Servo angles are fixed inputs here, not controls.',
     ),
 };
 
@@ -137,7 +145,13 @@ function powerAtTrim(
 function trimmed(
   doc: CadDocument,
   command: string,
-  params: { scenario: string; airspeedMps?: number | undefined; flightPathDeg?: number | undefined; freeFlightPath?: boolean | undefined },
+  params: {
+    scenario: string;
+    airspeedMps?: number | undefined;
+    flightPathDeg?: number | undefined;
+    freeFlightPath?: boolean | undefined;
+    tiltDeg?: Record<string, number> | undefined;
+  },
   ctx: ExecutionContext | undefined,
 ): Trimmed | CommandResult {
   const flight = flightOf(doc);
@@ -154,7 +168,9 @@ function trimmed(
   if ('code' in prepared) return reject(doc, command, prepared.code, prepared.message, prepared.ids);
   const problem = trimProblem(prepared);
   if (problem !== null) return reject(doc, command, 'FLT_TRIM_UNSUPPORTED', problem, [scenario.bodyId]);
-  const vehicle = trimVehicle(prepared);
+  const tiltProblem = tiltAnglesProblem(flight, scenario.bodyId, params.tiltDeg ?? {});
+  if (tiltProblem !== null) return reject(doc, command, 'FLT_MODEL_INVALID', `tiltDeg: ${tiltProblem}`, [scenario.id]);
+  const vehicle = trimVehicle(prepared, params.tiltDeg);
   if (vehicle === null)
     return reject(doc, command, 'FLT_MODEL_INVALID', `body '${scenario.bodyId}' has a singular inertia tensor`, [scenario.bodyId]);
   const condition: TrimCondition = {
@@ -273,6 +289,7 @@ function trimData(trim: Trimmed): Record<string, unknown> {
         shaftPowerW: output.power,
         advanceRatio: output.advanceRatio,
         outsideValidatedRange: output.outsideRange,
+        ...(rotor.rotor.tilt === undefined ? {} : { tiltDeg: elementAt(vehicle.tiltDeg, i) }),
       };
     }),
     totalShaftPowerW: wrench.rotors.reduce((sum, output) => sum + output.power, 0),
@@ -323,7 +340,7 @@ const summaryOf = (trim: Trimmed): string => {
  * @invariant kernel-optional: body mass properties are exact with a kernel, mesh integration otherwise (as run_flight)
  * @failure unknown scenario, non-free or multi-body vehicle, a mixer run_flight refuses, an aero surface not travelling along +x (FLT_TRIM_UNSUPPORTED),
  *          no balance within the control limits or a powertrain that cannot hold the trimmed point (FLT_TRIM_SATURATED), a stalled iteration
- *          (FLT_TRIM_NOT_CONVERGED) -> rejected with the code
+ *          (FLT_TRIM_NOT_CONVERGED), a `tiltDeg` naming a rotor without a servo / on another body / outside its limits (FLT_MODEL_INVALID) -> rejected with the code
  */
 export const trimFlightCommand = defineCommand({
   name: 'trim_flight',
@@ -341,7 +358,7 @@ export const trimFlightCommand = defineCommand({
     'limits, limitMargin = share of the range to the nearest limit, atLimit), per rotor thrust N / shaft power W / advance ratio, per surface alpha / CL / CD / lift / drag, ' +
     'the residual force N and moment N·m, iterations, powertrains[] (bus power W, pack current A, terminal V, throttle, motor current / voltage, limit). Refusals: FLT_TRIM_SATURATED ' +
     '(error.detail.reason "controls": a control would pass its limit, untrimmable there; "powertrain": the balance exists but a powertrain cannot hold it, detail.powertrains), FLT_TRIM_NOT_CONVERGED, ' +
-    'FLT_TRIM_UNSUPPORTED, plus the run_flight vehicle refusals (unknown scenario, non-free body, mixer). Next: linearize_flight for A, B and the modes.',
+    'FLT_TRIM_UNSUPPORTED, FLT_MODEL_INVALID (a bad tiltDeg), plus the run_flight vehicle refusals (unknown scenario, non-free body, mixer). Next: linearize_flight for A, B and the modes. Tilting rotors (set_rotor_tilt) are held at `tiltDeg` (default initialDeg) and their thrust axes follow.',
   params: z.object(conditionSchema),
   run: (doc, params, ctx): CommandResult => {
     const result = trimmed(doc, 'trim_flight', params, ctx);

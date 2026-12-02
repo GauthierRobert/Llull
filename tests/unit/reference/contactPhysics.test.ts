@@ -2,10 +2,14 @@
 import { describe, expect, it } from 'vitest';
 import type { SimulationModel, SimulationTrace } from '@core/dynamics/physicsEngine';
 import { createReferencePhysics } from '@physics-reference/referencePhysics';
-import { gearedPair, slider, stopExit, stopPhysics, stoppedPendulum } from './contactFixtures';
+import { solveContacts } from '@physics-reference/contacts';
+import { compileStops } from '@physics-reference/elements';
+import { compileTree } from '@physics-reference/tree';
+import { gearedPair, levelledSlider, slider, stopExit, stopPhysics, stoppedPendulum } from './contactFixtures';
 import { body, joint, model, pendulum } from './modelFixtures';
 
 const engine = createReferencePhysics();
+const compileStopsOf = (m: SimulationModel): ReturnType<typeof compileStops> => compileStops(m, compileTree(m));
 const run = (m: SimulationModel, duration: number, timestep = 1e-3, sampleInterval = duration): SimulationTrace =>
   engine.simulate(m, { duration, timestep, sampleInterval });
 const last = (series: number[] | undefined): number => {
@@ -115,6 +119,79 @@ describe('dry joint friction (stick / slip)', () => {
     const trace = run(start, 4, 1e-3, 0.5);
     expect(last(trace.jointPosition['slide'])).toBeCloseTo(-(amplitude - 9 * ((2 * level) / k)) - amplitude, 8);
     expect(last(trace.jointVelocity['slide'])).toBe(0);
+  });
+});
+
+describe('state-dependent friction levels (joint physics frictionLevel)', () => {
+  const withLevel = (m: SimulationModel, level: (speed: number) => number): SimulationModel => ({
+    ...m,
+    jointPhysics: {
+      frictionJoints: ['slide'],
+      restLatch: [true],
+      needsLoad: false,
+      frictionLevel: (state) => Float64Array.of(level(state.jointVelocity['slide'] ?? 0)),
+      limits: [],
+    },
+  });
+
+  it('a constant level behaves as constant dry friction: the block stops after m v² / 2F', () => {
+    const [mass, level, speed] = [2, 4, 3];
+    const trace = run(
+      withLevel(slider({ mass, friction: 0, speed }), () => level),
+      3,
+      1e-3,
+      0.5,
+    );
+    expect(last(trace.jointPosition['slide'])).toBeCloseTo((mass * speed * speed) / (2 * level), 3);
+    expect(last(trace.jointVelocity['slide'])).toBe(0);
+  });
+
+  it('the level adds to the constant friction of the joint', () => {
+    const [mass, speed] = [2, 3];
+    const trace = run(
+      withLevel(slider({ mass, friction: 1, speed }), () => 3),
+      3,
+      1e-3,
+      0.5,
+    );
+    expect(last(trace.jointPosition['slide'])).toBeCloseTo((mass * speed * speed) / (2 * 4), 3);
+  });
+
+  it('a speed-dependent level a + b v decelerates as v = (v0 + a/b) exp(-b t / m) - a/b and stops where that reaches zero', () => {
+    const [mass, a, b, speed] = [2, 1, 2, 3];
+    const trace = run(
+      withLevel(slider({ mass, friction: 0, speed }), (v) => a + b * Math.abs(v)),
+      2.5,
+      1e-3,
+      0.25,
+    );
+    const tStop = (mass / b) * Math.log(1 + (b * speed) / a);
+    const stop = (mass / b) * (speed + a / b) * (1 - Math.exp((-b * tStop) / mass)) - (a / b) * tStop;
+    expect(tStop).toBeLessThan(2.5);
+    expect(last(trace.jointPosition['slide'])).toBeCloseTo(stop, 2);
+    expect(last(trace.jointVelocity['slide'])).toBe(0);
+    const early = trace.jointVelocity['slide']?.[1] ?? Number.NaN;
+    expect(early).toBeCloseTo((speed + a / b) * Math.exp((-b * 0.25) / mass) - a / b, 2);
+  });
+
+  it('stiction: a load between the kinetic and the static level stays at rest, one above the static level breaks away', () => {
+    const stiction = (speed: number, saturated: boolean): number => (Math.abs(speed) < 1e-4 && !saturated ? 0.5 : 0.4);
+    const held = run(levelledSlider(0.45, stiction), 1, 1e-3, 0.25);
+    expect(last(held.jointPosition['slide'])).toBe(0);
+    expect(last(held.jointVelocity['slide'])).toBe(0);
+    const broken = run(levelledSlider(0.55, stiction), 1, 1e-3, 0.25);
+    const incline = Math.atan(0.55);
+    expect(last(broken.jointPosition['slide'])).toBeCloseTo(0.5 * 9.81 * (Math.sin(incline) - 0.4 * Math.cos(incline)), 1);
+  });
+
+  it('a level that is negative or not finite counts as zero, and a level of an unknown joint is refused', () => {
+    const free = run(
+      withLevel(slider({ friction: 0, speed: 1 }), () => Number.NaN),
+      0.5,
+    );
+    expect(last(free.jointVelocity['slide'])).toBeCloseTo(1, 9);
+    const bad = { ...slider({ friction: 0 }), jointPhysics: { ...stopPhysics([]), frictionJoints: ['ghost'] } };
+    expect(() => run(bad, 0.01)).toThrow(/joint 'ghost'/);
   });
 });
 
@@ -260,6 +337,52 @@ describe('reactions', () => {
   });
 });
 
+describe('a stiff, critically damped stop (K / I 1e8, B / I 2e4)', () => {
+  const [mass, stiffness, damping, v] = [2, 2e8, 4e4, 0.01];
+  const wn = 1e4;
+  const block = {
+    ...slider({ mass, friction: 0, speed: v }),
+    jointPhysics: stopPhysics([{ joint: 'slide', min: -10, max: 0, stiffness, damping, effectiveInertia: mass }]),
+  };
+
+  it('a block reaching the bound leaves it at v e^-2 (closed form, 1e-6) and penetrates v / wn e^-1 at most', () => {
+    const trace = engine.simulate(block, { duration: 0.02, timestep: 1e-4, sampleInterval: 1e-3, energy: true });
+    expect(last(trace.jointVelocity['slide'])).toBeCloseTo(-v * Math.exp(-2), 6);
+    expect(trace.stops?.['slide']?.peakPenetration).toBeCloseTo((v / wn) * Math.exp(-1), 8);
+  });
+
+  it('exerts no force before the bound: with d < 0 and the joint closing the row is released (no approach damping)', () => {
+    const stop = compileStopsOf(block);
+    const solver = (
+      extra: readonly (readonly number[])[],
+    ): {
+      solve(load: readonly number[], target: readonly number[]): { qdd: number[]; lambda: number[]; dropped: number[]; free: number[] };
+    } => ({
+      solve: (load: readonly number[], target: readonly number[]) => {
+        const free = (load[0] ?? 0) / mass;
+        if (extra.length === 0) return { qdd: [free], lambda: [], dropped: [], free: [free] };
+        const lambda = (free - (target[0] ?? 0)) * mass;
+        return { qdd: [((load[0] ?? 0) - lambda) / mass], lambda: [lambda], dropped: [], free: [free] };
+      },
+    });
+    const outside = solveContacts({ stops: stop, frictions: [] }, 1, [-1e-7], [v], [0], [], solver, []);
+    expect(outside.stopForce[0]).toBe(0);
+    expect(outside.mode.stops[0]).toBe(false);
+  });
+});
+
+describe('rest on an end stop', () => {
+  it('a block pushed into a stop by its weight comes to rest on it and stays there for a second (no chattering refusal), within 1e-6 m of the bound', () => {
+    const resting = {
+      ...slider({ friction: 0, incline: 0.5 }),
+      jointPhysics: stopPhysics([{ joint: 'slide', min: -10, max: 0.05, stiffness: 1e5, damping: 300, effectiveInertia: 2 }]),
+    };
+    const trace = run(resting, 1, 1e-3, 0.25);
+    expect(last(trace.jointPosition['slide'])).toBeCloseTo(0.05, 6);
+    expect(Math.abs(last(trace.jointVelocity['slide']))).toBeLessThan(1e-6);
+  });
+});
+
 describe('refusals of the contact elements', () => {
   const refuses = (m: SimulationModel, text: RegExp): void => expect(() => run(m, 0.01)).toThrow(text);
   const stop = (over: object): NonNullable<SimulationModel['jointPhysics']> =>
@@ -268,8 +391,11 @@ describe('refusals of the contact elements', () => {
   it('names what it cannot model', () => {
     const base = pendulum();
     refuses(
-      { ...base, transmissions: [{ id: 't', a: 'hinge', b: 'hinge', ratio: 1, efficiency: { forward: 0.9, backward: 0.9 } }] },
-      /efficiency\) and backlash/,
+      {
+        ...gearedPair({ ratio: 2, inertiaA: 0.1 }),
+        transmissions: [{ id: 't', a: 'ja', b: 'jb', ratio: 2, efficiency: { forward: 0, backward: 0.9 } }],
+      },
+      /positive forward efficiency/,
     );
     refuses({ ...gearedPair({ ratio: 2, inertiaA: 0.1 }), transmissions: [{ id: 't', a: 'ja', b: 'ghost', ratio: 2 }] }, /joint 'ghost'/);
     refuses(

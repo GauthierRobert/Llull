@@ -47,3 +47,6 @@ export const defaultSettings = (voxel: number): TopologySettings => ({
   protectLoadSupport: { value: true, source: 'llull choice (false reproduces top88)', defaulted: true },
   optimizer: 'oc',
 });
+
+/** DOF count above which a mesh study is refused (measured, UNSTRUCTURED_SPEC §13; keep in step with solver/crates/llull-topopt/src/unstructured/mod.rs). */
+export const TOP_MESH_DOF_CAP = 500_000;

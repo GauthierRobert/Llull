@@ -10,7 +10,9 @@ import { withoutConfirmations } from '../../lib/withoutConfirmations';
 import type { FeatureStep } from '../../model/types';
 import { currentContext, runInContext } from '../context';
 import { MAX_LOOP_ITERATIONS, MAX_PROJECT_STEPS } from '../limits';
-import { execStep, failStep, type PlanRun } from './exec';
+import { bindAlias, execStep, failStep, type PlanRun } from './exec';
+import { copyStepDataBindings, freezeFromStep, outerDataReadBeforeRebind, type StepDataBindings } from './fromStep';
+import { unwrapLiterals } from '../../lib/literalValue';
 import { PLAN_FIX } from './planErrors';
 import { isLoopNode, resolveLoopHeader } from './loopHeader';
 import { buildEnv, budgetFailure, interpolate, isPlanAction, REF, resolveRef } from './resolve';
@@ -51,7 +53,7 @@ function runItem(run: PlanRun, index: number, item: ActionItem, path: string, va
   }
   const r = execStep(run, index, item.command, item.params ?? {}, run.bindings, env, path, path);
   if (r.ok) {
-    if (alias) run.bindings[alias] = r.affected;
+    if (alias) bindAlias(run, alias, r);
     return false;
   }
   return run.onError === 'abort';
@@ -73,6 +75,8 @@ function runLoopNode(run: PlanRun, index: number, node: LoopNode, path: string, 
   run.loopIterations += header.values.length;
   for (const [alias, ids] of Object.entries(node.bind ?? {}))
     if (Array.isArray(ids) && ids.every((id) => typeof id === 'string')) run.bindings[alias] ??= ids;
+  for (const [alias, wrapped] of Object.entries(node.bindData ?? {}))
+    if (!Object.hasOwn(run.stepData, alias)) run.stepData[alias] = unwrapLiterals(wrapped);
   for (let k = 0; k < header.values.length; k++) {
     const scope = { ...vars, [header.variable]: header.values[k] as number };
     if (runBody(run, index, node.actions, `${path} › iter ${k}`, scope)) return true;
@@ -90,10 +94,15 @@ function innerAliases(items: readonly unknown[], into = new Set<string>()): Set<
   return into;
 }
 
-/** The loop with `$alias` refs to aliases bound BEFORE it replaced by their ids (replay has no aliases); outer aliases the body rebinds are seeded via `bind`. */
-function freezeOuterRefs(node: LoopNode, bindings: Record<string, string[]>): LoopNode {
+/** The loop with `$alias` refs (and `$fromStep` refs, as the data they resolve to) to aliases bound BEFORE it replaced by their ids (replay has no aliases); outer aliases the body rebinds are seeded via `bind`. */
+function freezeOuterRefs(
+  node: LoopNode,
+  bindings: Record<string, string[]>,
+  stepData: StepDataBindings,
+  bindData: Record<string, unknown>,
+): LoopNode {
   const inner = innerAliases(node.actions);
-  const frozen = mapStringLeaves(node, (text) => {
+  const frozen = mapStringLeaves(freezeFromStep(node, inner, stepData), (text) => {
     const m = REF.exec(text);
     const name = m?.[1];
     if (name === undefined || inner.has(name) || bindings[name] === undefined) return text;
@@ -101,7 +110,8 @@ function freezeOuterRefs(node: LoopNode, bindings: Record<string, string[]>): Lo
     return ref.error === null ? ref.value : text;
   }) as LoopNode;
   const rebound = Object.entries(bindings).filter(([name]) => inner.has(name));
-  return rebound.length > 0 ? { ...frozen, bind: Object.fromEntries(rebound) } : frozen;
+  const withBind = rebound.length > 0 ? { ...frozen, bind: Object.fromEntries(rebound) } : frozen;
+  return Object.keys(bindData).length > 0 ? { ...withBind, bindData } : withBind;
 }
 
 /**
@@ -119,13 +129,16 @@ export function runLoopItem(run: PlanRun, index: number, node: LoopNode): boolea
   const stepContext = { ...context, ids: stepIdSource(stepKey), stepKey };
   const firstAffected = run.allAffected.length;
   const outerBindings = { ...run.bindings };
+  const outerData = copyStepDataBindings(run.stepData);
+  const outerRead = outerDataReadBeforeRebind(node.actions, innerAliases(node.actions), outerData);
+  if (outerRead.error !== null) return failStep(run, index, 'loop', `${path}: ${outerRead.error}`, PLAN_FIX.fromStepUnresolved, path);
   const abort = runInContext(stepContext, () => runLoopNode(run, index, node, path, {}));
   if (run.current !== before) {
     const step: FeatureStep = {
       id: `step-${stepKey}`,
       name: 'build_project',
       params: withoutConfirmations({
-        actions: [freezeOuterRefs(node, outerBindings)],
+        actions: [freezeOuterRefs(node, outerBindings, outerData, outerRead.bindData)],
         ...(run.onError === 'continue' ? { onError: 'continue' } : {}),
       }),
       suppressed: false,

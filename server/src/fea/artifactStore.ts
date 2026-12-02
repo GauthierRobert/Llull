@@ -16,7 +16,7 @@ import { homedir } from 'node:os';
 import path from 'node:path';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import type { FeArtifactPort, FeMeshArtifact, FeResultsArtifact, FeTableArtifact } from '@core/model/analysis';
-import type { FeTopologyArtifact } from '@core/model/topology';
+import type { FeTopologyArtifact, FeTopologyMeshArtifact } from '@core/model/topology';
 import type { FeExplicitArtifact } from '@core/model/explicit';
 import type { CfdResultArtifact } from '@core/model/cfdResult';
 import { canonicalJson } from '@lib/canonicalJson';
@@ -24,7 +24,14 @@ import { sha256Hex } from '../sha256';
 import { nonNegativeInteger } from '../env';
 import { isRecord } from '@lib/isRecord';
 
-type FeArtifact = FeMeshArtifact | FeResultsArtifact | FeTableArtifact | FeTopologyArtifact | FeExplicitArtifact | CfdResultArtifact;
+type FeArtifact =
+  | FeMeshArtifact
+  | FeResultsArtifact
+  | FeTableArtifact
+  | FeTopologyArtifact
+  | FeTopologyMeshArtifact
+  | FeExplicitArtifact
+  | CfdResultArtifact;
 
 export interface FeArtifactStore extends FeArtifactPort {
   /** Stores `artifact` and returns its hash (idempotent). */
@@ -105,7 +112,33 @@ class VerifiedArtifacts {
   }
 }
 
+/** `solver`, when present: an object whose optional `kind` is multigrid / jacobi and whose optional `warnings` are `{ code, message }` strings. */
+function isSolverShape(solver: unknown): boolean {
+  if (solver === undefined) return true;
+  if (!isRecord(solver)) return false;
+  const { kind, warnings } = solver;
+  return (
+    (kind === undefined || kind === 'multigrid' || kind === 'jacobi') &&
+    (warnings === undefined ||
+      (Array.isArray(warnings) && warnings.every((w) => isRecord(w) && typeof w['code'] === 'string' && typeof w['message'] === 'string')))
+  );
+}
+
+/** A mesh-study artifact reads `grid.elements` and `xPhys` and names its mesh: refuse a file without them. */
+function isTopologyMeshShape(value: Record<string, unknown>): boolean {
+  const grid = value['grid'];
+  return (
+    typeof value['meshHash'] === 'string' &&
+    typeof value['xPhys'] === 'string' &&
+    isRecord(grid) &&
+    grid['kind'] === 'mesh' &&
+    Number.isInteger(grid['elements']) &&
+    isSolverShape(value['solver'])
+  );
+}
+
 export function isArtifact(value: unknown): value is FeArtifact {
+  if (isRecord(value) && value['kind'] === 'fe_topology_mesh') return isTopologyMeshShape(value);
   return (
     isRecord(value) &&
     (value['kind'] === 'fe_mesh' ||

@@ -48,7 +48,7 @@ const unverifiedItem = (setup: GrowthSetup): Item[] => {
 
 /**
  * @affects nothing; read-only, data { lifeCycles, lifeBlocks, stopReason, aFinalM, aCriticalM, aNetYieldM, curve[{N, aM, KmaxMPaSqrtM}], items, unverified, reviewRequired: true }
- * @invariant without retardation and for through cracks the result is the unchanged block integral; with Wheeler, da/dN = Cp (da/dN)_CA, Cp = (r_p,i / (a_ol + r_p,ol - a))^m inside the overload zone; surface cracks use 2-DOF (a, c) midpoint steps; constant amplitude with Y = 1 reproduces N = (a0^(1-m/2) - af^(1-m/2)) / (C (m/2 - 1) (ds sqrt(pi))^m); stops at the first of target, K = Kc, net-section yield, K-solution limit, 1e8 cycles
+ * @invariant without retardation and for through cracks the result is the unchanged block integral; with Wheeler, da/dN = Cp (da/dN)_CA, Cp = (r_p,i / (a_ol + r_p,ol - a))^m inside the overload zone; with Willenborg, da/dN from the effective K_max - K_red, K_min - K_red inside it; surface cracks use 2-DOF (a, c) midpoint steps; constant amplitude with Y = 1 reproduces N = (a0^(1-m/2) - af^(1-m/2)) / (C (m/2 - 1) (ds sqrt(pi))^m); stops at the first of target, K = Kc, net-section yield, K-solution limit, 1e8 cycles
  * @failure unknown case -> FRC_CASE_NOT_FOUND; unresolved crack / models / histories -> their FRC_* code; aInitial beyond the K-solution limit -> FRC_K_SOLUTION_OUT_OF_RANGE;
  *   K >= Kc at aInitial -> life 0 with item FRC_INITIAL_CRITICAL (unchanged doc)
  */
@@ -139,7 +139,12 @@ export const computeCrackGrowth = defineCommand({
         aFinalM: life.aFinalM,
         cInitialM: setup.c0,
         cFinalM: life.cFinalM ?? null,
-        retardation: setup.wheeler === null ? 'none' : { kind: 'wheeler', ...setup.wheeler },
+        retardation:
+          setup.wheeler !== null
+            ? { kind: 'wheeler', ...setup.wheeler }
+            : setup.willenborg !== null
+              ? { kind: 'willenborg', ...setup.willenborg }
+              : 'none',
         aCriticalM: setup.c0 === null ? critical.fracture : null,
         aNetYieldM: critical.netYield,
         KcMPaSqrtM: setup.kc,

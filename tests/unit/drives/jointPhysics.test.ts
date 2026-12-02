@@ -192,6 +192,20 @@ describe('end stops (VC-DRV-20)', () => {
     expect(dataOf(run).ledger?.closureRelative).toBeLessThan(1e-3);
   });
 
+  it('inertia "per_step" is stored, reaches the engine, and on a single hinge (constant inertia) reproduces the fixed-inertia run', () => {
+    const options = { duration: 0.05, timestep: 1e-5, sampleRate: 1000, detail: 'series' };
+    const fixed = execute(stop(), 'simulate_motion', options);
+    const doc = stop({ inertia: 'per_step' });
+    expect(doc.dynamics?.jointPhysics?.['j_s']?.limits?.inertia).toBe('per_step');
+    const perStep = seriesOf(execute(doc, 'simulate_motion', options), 'jointVelocity', 'j_s');
+    const reference = seriesOf(fixed, 'jointVelocity', 'j_s');
+    expect(perStep.length).toBe(reference.length);
+    perStep.forEach((value, k) => expect(value).toBeCloseTo(reference[k] ?? Number.NaN, 4));
+    expect(
+      execute(stop(), 'set_joint_physics', { joint: 'j_s', limits: { min: -1, max: 1, stiffness: 100, inertia: 'sideways' } }).summary,
+    ).toMatch(/rejected: invalid params/);
+  });
+
   it('restitution replaces the damping ratio (e 0.5717 is zeta 0.2) and an impact on the lower stop mirrors it', () => {
     const byRestitution = execute(stop({ dampingRatio: undefined, restitution: 0.5717 }), 'simulate_motion', {
       duration: 0.2,

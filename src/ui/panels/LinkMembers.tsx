@@ -14,8 +14,9 @@ export function LinkMembers({ link }: { link: DocumentLink }): React.ReactElemen
   const component = useStore((s) => s.document.components[link.componentId]);
   if (component === undefined || component.order.length === 0) return null;
   const hidden = new Set(link.overrides.hiddenEntityIds ?? []);
-  // Tiles merge many source entities into shared vertex buffers (no member id channel on the wire): hiding one member cannot be drawn.
-  const tiled = link.tiles !== undefined;
+  // A tiled link hides members through the tiles' per-vertex member id channel; a tile set built before the channel has none (re-link or
+  // refresh the document to rebuild it), so hiding one member cannot be drawn there.
+  const tiled = link.tiles !== undefined && link.tiles.memberChannel !== true;
   const shown = component.order.slice(0, LINK_MEMBER_LIST_LIMIT);
   const toggle = (id: string): void => {
     const next = hidden.has(id) ? [...hidden].filter((other) => other !== id) : [...hidden, id];
@@ -26,7 +27,7 @@ export function LinkMembers({ link }: { link: DocumentLink }): React.ReactElemen
       <summary>{`Members (${component.order.length}${hidden.size > 0 && !tiled ? `, ${hidden.size} hidden` : ''})`}</summary>
       {tiled && (
         <p className="panel__hint" data-testid={`link-members-tiled-${link.id}`}>
-          {`Per-member hiding is not available on tiled links (${component.order.length} members).`}
+          {`Per-member hiding needs a rebuilt tile set: refresh this link (${component.order.length} members).`}
         </p>
       )}
       <ul className="panel__list" aria-label={`Members of ${link.name}`}>

@@ -164,6 +164,28 @@ fn meshes_a_midsurface_into_oriented_quad_shells() {
     assert_eq!(ids(&quadratic["nodeSets"]["E"]).into_iter().collect::<HashSet<_>>(), on_edge);
 }
 
+#[test]
+fn meshes_plane_stress_and_plane_strain_parts_into_cps_and_cpe_elements() {
+    let request = |element: &str, order: i64| {
+        json!({
+            "op": "mesh",
+            "lengthScale": 1.0,
+            "parts": [{ "entityId": "plate", "geometry": { "kind": "midsurface", "element": element, "thickness": 1.0,
+                "faces": [{ "outer": [[0, 0, 0], [20, 0, 0], [20, 10, 0], [0, 10, 0]], "normal": [0, 0, 1] }] } }],
+            "targets": [],
+            "controls": { "order": order, "elementFamily": "shell_quad", "globalSize": 2.5, "refinements": [] }
+        })
+    };
+    for (element, linear, quadratic) in [("plane_stress", "CPS4", "CPS8"), ("plane_strain", "CPE4", "CPE8")] {
+        let first = run(&request(element, 1));
+        assert_eq!(first["ok"], true, "{first}");
+        assert_eq!(first["blocks"][0]["type"], linear);
+        let second = run(&request(element, 2));
+        assert_eq!(second["ok"], true, "{second}");
+        assert_eq!(second["blocks"][0]["type"], quadratic);
+    }
+}
+
 /// Element and node counts within 25 % of the reference counts for the same request (the previous mesher, measured 2026-10-22;
 /// docs/decisions/NG1-netgen-mesher.md).
 fn assert_counts_near(response: &Value, reference_elements: usize, reference_nodes: usize) {

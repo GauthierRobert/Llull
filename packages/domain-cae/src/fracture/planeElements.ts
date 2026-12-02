@@ -1,10 +1,20 @@
-/** Isoparametric 2D elements (CPS3 / CPS4 / CPS6 / CPS8, Abaqus / CalculiX node order): shape functions and quadrature for the domain integrals. */
+/**
+ * Isoparametric 2D elements (CPS3 / CPS4 / CPS6 / CPS8 plane stress and CPE3 / CPE4 / CPE6 / CPE8 plane strain, Abaqus / CalculiX node order): shape
+ * functions and quadrature for the domain integrals. A CPE element has the shape functions of the CPS element of the same number; the type name only carries the state.
+ */
 
 export type PlaneElementType = 'CPS3' | 'CPS4' | 'CPS6' | 'CPS8';
+export type PlaneState = 'plane_stress' | 'plane_strain';
 
 const PLANE_ELEMENT_TYPES: readonly PlaneElementType[] = ['CPS3', 'CPS4', 'CPS6', 'CPS8'];
 
-export const isPlaneElementType = (type: string): type is PlaneElementType => (PLANE_ELEMENT_TYPES as readonly string[]).includes(type);
+/** Shape (CPS family name) and state of a mesh block type (CPS* = plane stress, CPE* = plane strain), or null for any other element type. */
+export function planeBlockOf(type: string): { readonly shape: PlaneElementType; readonly state: PlaneState } | null {
+  const family = type.slice(0, 3);
+  const shape = PLANE_ELEMENT_TYPES.find((known) => known.slice(3) === type.slice(3));
+  if (shape === undefined || (family !== 'CPS' && family !== 'CPE')) return null;
+  return { shape, state: family === 'CPE' ? 'plane_strain' : 'plane_stress' };
+}
 
 /** Nodes per element (corner nodes first). */
 const NODE_COUNT: Readonly<Record<PlaneElementType, number>> = { CPS3: 3, CPS4: 4, CPS6: 6, CPS8: 8 };

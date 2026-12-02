@@ -5,6 +5,7 @@ import { clearScanCrop, setScanCrop } from './cropCommands';
 import { describePointCloud, measureCloud, nearestCloudPoint, queryCloudPoints } from './queryCommands';
 import { attachPointCloud, detachPointCloud, updatePointCloud } from './referenceCommands';
 import { acceptRegistration, applyRegistration, markRegistrationSupplied } from './registrationCommands';
+import { computeBundleRegistration } from './bundleRegistration';
 import { computeRegistration } from './registrationQuery';
 import { extractPipes, fitPrimitive } from './fitCommands';
 import { fitSteelMember } from './steelFitCommand';
@@ -26,6 +27,7 @@ export const scanCommands = commandCatalog(
   nearestCloudPoint,
   measureCloud,
   computeRegistration,
+  computeBundleRegistration,
   applyRegistration,
   markRegistrationSupplied,
   acceptRegistration,

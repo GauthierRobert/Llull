@@ -252,6 +252,50 @@ describe('backlash (VC-DRV-16)', () => {
     expect(ledger.closureRelative).toBeLessThan(1e-3);
   });
 
+  it('backlashInertia "per_step" is stored, reaches the engine, reports data.stopInertia[<id>], and on constant inertia reproduces the fixed run', () => {
+    const options = { duration: 1.2, timestep: 1e-5, sampleRate: 1000, detail: 'series', energy: true };
+    const fixed = execute(bench({ meshStiffnessNmPerRad: 2000 }), 'simulate_motion', options);
+    const doc = bench({ meshStiffnessNmPerRad: 2000, backlashInertia: 'per_step' });
+    expect(doc.dynamics?.transmissions?.['g']).toMatchObject({ backlashInertia: 'per_step' });
+    const perStep = execute(doc, 'simulate_motion', options);
+    const stats = (perStep.data as { stopInertia?: Record<string, { steps: number; minInertia: number; maxInertia: number }> })
+      .stopInertia?.['g'];
+    expect(stats?.steps).toBeGreaterThan(0);
+    // the reflected inertia of the bench, 1 / (1 / 1e-4 + 1 / 1e-3)
+    expect(Math.abs((stats?.minInertia ?? 0) / (1 / (1 / 1e-4 + 1 / 1e-3)) - 1)).toBeLessThan(1e-3);
+    expect((fixed.data as { stopInertia?: unknown }).stopInertia).toBeUndefined();
+    const peak = (run: ReturnType<typeof execute>): number =>
+      (run.data as { stops: Record<string, { peakPenetration: number }> }).stops['g']?.peakPenetration ?? Number.NaN;
+    expect(Math.abs(peak(perStep) / peak(fixed) - 1)).toBeLessThan(0.01);
+    expect(
+      execute(doc, 'add_transmission', { kind: 'gear', driver: 'j_in', driven: 'j_out', ratio: 1, backlashInertia: 'x' }).summary,
+    ).toMatch(/rejected: invalid params/);
+  }, 120_000);
+
+  it('rack_pinion backlashInertia "per_step" is stored and measured by the engine (a 1 mm gap is inside the reach band)', () => {
+    const doc = runSteps([
+      ...spinner('p', 1e-3),
+      ...slider('r', 1),
+      noGravity,
+      {
+        command: 'add_transmission',
+        params: {
+          kind: 'rack_pinion',
+          pinion: 'j_p',
+          rack: 'j_r',
+          pitchRadiusMm: 20,
+          backlashMm: 1,
+          backlashInertia: 'per_step',
+          id: 'rp',
+        },
+      },
+    ]).doc;
+    expect(doc.dynamics?.transmissions?.['rp']).toMatchObject({ kind: 'rack_pinion', backlashInertia: 'per_step' });
+    const run = execute(doc, 'simulate_motion', { duration: 0.02, timestep: 1e-5, sampleRate: 1000 });
+    const stats = (run.data as { stopInertia?: Record<string, { steps: number }> }).stopInertia?.['rp'];
+    expect(stats?.steps).toBeGreaterThan(0);
+  });
+
   it('a default mesh stiffness is a 100 Hz mode at the reflected inertia and is reported; a too coarse step is refused', () => {
     const run = execute(bench({}), 'simulate_motion', { duration: 0.05, timestep: 2e-5, sampleRate: 1000 });
     expect((run.data as { warnings: string[] }).warnings.some((w) => w.startsWith('DRV_MESH_STIFFNESS_ASSUMED'))).toBe(true);

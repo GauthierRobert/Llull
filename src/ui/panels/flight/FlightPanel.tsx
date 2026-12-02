@@ -8,6 +8,7 @@ import { classNames } from '@ui/classNames';
 import { useStore } from '@ui/store';
 import { useFlightViewStore } from '@ui/store/flightViewStore';
 import { FormError, ListRow, PanelEmpty, PanelHeader, PanelSection, StatusLine } from '@ui/panels/PanelParts';
+import { FlightRotors } from './FlightRotors';
 import { FlightResult } from './FlightResult';
 import { useFlightRun } from './useFlightRun';
 
@@ -37,6 +38,7 @@ export function FlightPanel({ className }: { className?: string }): React.ReactE
   return (
     <aside className={classNames('panel', className)} aria-label="Flight" data-testid="flight-panel">
       <PanelHeader title="Flight" count={ids.length} countLabel={`${ids.length} flight scenarios`} />
+      <FlightRotors />
       {scenario === undefined || selectedId === null ? (
         <PanelEmpty
           icon="aero"

@@ -4,7 +4,8 @@ import { currentContext } from '../context';
 import { computeSceneSnapshot } from '../inspect/scene';
 import { MAX_PROJECT_ACTIONS, MAX_PROJECT_STEPS } from '../limits';
 import { type ActionItem, type BuildProjectParams } from './types';
-import { execStep, failStep, type PlanRun } from './exec';
+import { bindAlias, execStep, failStep, type PlanRun } from './exec';
+import { newStepDataBindings } from './fromStep';
 import { runLoopItem } from './loop';
 import { isLoopNode } from './loopHeader';
 import { validatePlan } from './validate';
@@ -71,7 +72,7 @@ function runAction(run: PlanRun, raw: ActionItem, index: number): boolean {
   const env = buildEnv(run.current, {});
   const r = execStep(run, index, raw.command, raw.params ?? {}, run.bindings, env);
   if (r.ok) {
-    if (raw.as) run.bindings[raw.as] = r.affected;
+    if (raw.as) bindAlias(run, raw.as, r);
     return false;
   }
   return run.onError === 'abort';
@@ -110,6 +111,7 @@ export function runProject(doc: CadDocument, { actions, onError = 'abort', valid
     current: doc,
     // No prototype: an `as` such as "__proto__" or "constructor" is an ordinary alias.
     bindings: Object.create(null) as Record<string, string[]>,
+    stepData: newStepDataBindings(),
     steps: [],
     allAffected: [],
     onError,

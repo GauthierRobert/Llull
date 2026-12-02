@@ -10,7 +10,7 @@ import { countCycles, reversalsOf, type Cycle } from '../fatigue/rainflow';
 import { strengthMpa } from '../fatigue/curves';
 import { crackOf, historyOf } from '../fatigue/store';
 import { growthRate, rateModelOf, type RateModel } from './growthLaws';
-import { solvedGeometry, surfaceRangeProblem, type SolvedGeometry } from './kSolutions';
+import { solvedGeometry, surfaceProblemOf, type SolvedGeometry } from './kSolutions';
 import { maxOf } from '@lib/arrayExtrema';
 
 export interface Failure {
@@ -35,6 +35,12 @@ export interface WheelerSetup {
   readonly alpha: number;
 }
 
+/** Willenborg retardation in SI: the plastic-zone constraint alpha and the generalized-Willenborg shut-off overload ratio (null = plain Willenborg, phi = 1). */
+export interface WillenborgSetup {
+  readonly alpha: number;
+  readonly shutOffRatio: number | null;
+}
+
 export interface GrowthSetup {
   readonly crack: Crack;
   readonly geometry: SolvedGeometry;
@@ -51,6 +57,7 @@ export interface GrowthSetup {
   /** Initial half surface length [m] of a surface crack, else null. */
   readonly c0: number | null;
   readonly wheeler: WheelerSetup | null;
+  readonly willenborg: WillenborgSetup | null;
   readonly aDetectable: number | null;
   readonly aTarget: number | null;
   readonly residualStress: number | null;
@@ -137,20 +144,30 @@ function blockOf(doc: CadDocument, growthCase: CrackGrowthCase): BlockCycle[] | 
     : block;
 }
 
-/** Wheeler constants of the case, null without retardation, or the named refusal (FRC_RETARDATION_INVALID). */
-function wheelerOf(growthCase: CrackGrowthCase, geometry: SolvedGeometry, fty: number | null): WheelerSetup | null | Failure {
+/** Retardation constants of the case (null without retardation), or the named refusal (FRC_RETARDATION_INVALID). */
+function retardationOf(
+  growthCase: CrackGrowthCase,
+  geometry: SolvedGeometry,
+  fty: number | null,
+): { wheeler: WheelerSetup | null; willenborg: WillenborgSetup | null } | Failure {
   const input = growthCase.retardation;
-  if (input === undefined) return null;
+  if (input === undefined) return { wheeler: null, willenborg: null };
   const refuse = (message: string): Failure => ({ code: 'FRC_RETARDATION_INVALID', message, ids: [growthCase.id] });
-  if (input.kind !== 'wheeler') return refuse('only kind wheeler is built');
-  if (!(Number.isFinite(input.exponent) && input.exponent > 0)) return refuse('the Wheeler exponent must be a number > 0 (no default)');
-  if (input.source.trim() === '') return refuse('the Wheeler exponent needs a source (test data, handbook, company rule); no default');
+  if (input.kind === 'wheeler' && !(Number.isFinite(input.exponent) && input.exponent > 0))
+    return refuse('the Wheeler exponent must be a number > 0 (no default)');
+  if (input.source.trim() === '')
+    return refuse(`the ${input.kind} retardation needs a source (test data, handbook, company rule); no default`);
+  if (input.kind === 'willenborg' && input.shutOffRatio !== undefined && !(Number.isFinite(input.shutOffRatio) && input.shutOffRatio > 1))
+    return refuse('the Willenborg shutOffRatio must be a number > 1 (the overload ratio K_ol / K_max that arrests growth)');
   if (growthCase.sequence !== 'cycle_by_cycle')
     return refuse('retardation needs sequence cycle_by_cycle (rainflow counting discards the load order)');
   if (geometry.kind === 'surface_semi_elliptical')
-    return refuse('retardation is built for through cracks (centre, edge), not surface cracks');
+    return refuse('retardation is built for through cracks (centre, edge), not surface or corner cracks');
   if (fty === null) return refuse('the plastic-zone size needs the yield strength Fty on the material record (set_material_property Fty)');
-  return { exponent: input.exponent, alpha: input.plasticZone === 'plane_stress' ? 1 : 3 };
+  const alpha = input.plasticZone === 'plane_stress' ? 1 : 3;
+  return input.kind === 'wheeler'
+    ? { wheeler: { exponent: input.exponent, alpha }, willenborg: null }
+    : { wheeler: null, willenborg: { alpha, shutOffRatio: input.shutOffRatio ?? null } };
 }
 
 /**
@@ -207,13 +224,13 @@ export function resolveGrowth(doc: CadDocument, growthCase: CrackGrowthCase): Gr
         message: 'a surface crack needs growth.cInitial (half surface length) > 0 as a length',
         ids: [growthCase.id],
       };
-    const problem = surfaceRangeProblem(a0, c0, geometry.t, geometry.b);
+    const problem = surfaceProblemOf(geometry, a0, c0);
     if (problem !== null) return { code: 'FRC_K_SOLUTION_OUT_OF_RANGE', message: `initial size: ${problem}`, ids: [crack.id] };
     sized = { ...geometry, a: a0, c: c0 };
   }
   const fty = strengthMpa(doc, recordId, 'Fty');
-  const wheeler = wheelerOf(growthCase, sized, fty);
-  if (isFailure(wheeler)) return wheeler;
+  const retardation = retardationOf(growthCase, sized, fty);
+  if (isFailure(retardation)) return retardation;
   const sigmaPeak = maxOf(block.map((cycle) => cycle.sMax));
   return {
     crack,
@@ -227,7 +244,8 @@ export function resolveGrowth(doc: CadDocument, growthCase: CrackGrowthCase): Gr
     sigmaPeak,
     a0,
     c0,
-    wheeler,
+    wheeler: retardation.wheeler,
+    willenborg: retardation.willenborg,
     aDetectable,
     aTarget,
     residualStress: residual === null || isUnitFailure(residual) ? null : residual.value,

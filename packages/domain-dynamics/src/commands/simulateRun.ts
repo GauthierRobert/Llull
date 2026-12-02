@@ -18,6 +18,7 @@ import { realismOf } from './realismHook';
 import { idealGearWarnings } from '../sim/transmissionReport';
 import { ledgerOf } from '../sim/ledger';
 import { driveReport } from '../sim/driveReport';
+import { DEFAULT_MOTOR_AMBIENT_C } from '../sim/actuators/thermal';
 import { hydraulicReport } from '../sim/hydraulic/report';
 import { dynamicsOf } from './bodies';
 import { openLoopGaps } from './inspect';
@@ -47,6 +48,8 @@ export interface SimulateParams {
   readonly crankAxis?: string | undefined;
   readonly driveSeries?: boolean | undefined;
   readonly ambientC?: number | undefined;
+  readonly thermalFeedback?: boolean | undefined;
+  readonly engine?: 'default' | 'reference' | undefined;
 }
 
 type Success = {
@@ -159,7 +162,12 @@ function attemptAt(plan: Plan, step: number): Attempt {
   // the engine samples every whole number of steps: round the cap UP to one so the run never exceeds MAX_SAMPLES
   const capInterval = duration / (MAX_SAMPLES - 1);
   const sampleInterval = capInterval > Math.max(step, interval) ? Math.ceil(capInterval / step - 1e-9) * step : Math.max(step, interval);
-  const model = buildSimulationModel(doc, step, kernel);
+  const model = buildSimulationModel(
+    doc,
+    step,
+    kernel,
+    params.thermalFeedback === true ? (params.ambientC ?? DEFAULT_MOTOR_AMBIENT_C) : undefined,
+  );
   if ('error' in model) return { timestep: step, error: model.error };
   try {
     const options = {
@@ -293,6 +301,7 @@ function reportRun(plan: Plan, attempt: Success, halvings: number): CommandResul
     detail: params.detail === 'drives' ? 'series' : (params.detail ?? 'summary'),
     metresPerUnit: metres,
     drives: built.drives,
+    orientation: params.detail === 'drives',
   });
   const hasDrives = Object.keys(dynamics.drives ?? {}).length > 0;
   const driven =
@@ -358,6 +367,7 @@ function reportRun(plan: Plan, attempt: Success, halvings: number): CommandResul
     ...(flight === null ? {} : { flight: flight.data }),
     ...(ledger === null ? {} : { ledger }),
     ...(trace.stops === undefined ? {} : { stops: stopsData(trace.stops, built) }),
+    ...(trace.stopInertia === undefined ? {} : { stopInertia: trace.stopInertia }),
     ...(reactions !== null ? { reactions } : {}),
     ...(engineReport !== null ? { engineReport: { ...engineReport, ...(realism !== null ? { realism } : {}) } } : {}),
   };
@@ -368,7 +378,16 @@ function reportRun(plan: Plan, attempt: Success, halvings: number): CommandResul
 
 export function runSimulation(doc: CadDocument, params: SimulateParams, ctx: ExecutionContext | undefined): CommandResult {
   const fail = failer(doc, 'simulate_motion');
-  const engine = ctx?.physics ?? null;
+  if (params.engine === 'reference' && (ctx?.physicsReference ?? null) === null) {
+    const message =
+      'no reference engine is installed in this host (omit engine to run on the host engine, or use the llull CLI / desktop app)';
+    return rejection(
+      doc,
+      `simulate_motion: DRV_NO_REFERENCE_ENGINE — ${message}; no-op.`,
+      commandError('DRV_NO_REFERENCE_ENGINE', message, []),
+    );
+  }
+  const engine = (params.engine === 'reference' ? ctx?.physicsReference : ctx?.physics) ?? null;
   const kernel = ctx?.kernel ?? null;
   if (engine === null) return fail('no physics engine is loaded yet (MuJoCo loads at startup; retry in a moment)');
   const dynamics = dynamicsOf(doc);

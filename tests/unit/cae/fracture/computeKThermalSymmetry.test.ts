@@ -3,12 +3,16 @@ import { execute } from '@core/commands/registry';
 import { code, data, relative } from './support';
 import { feK, type FeKOptions } from './feKFixtures';
 import { interactionIntegral, isIntegralFailure } from '@cae/fracture/interactionIntegral';
+import type { AlphaSeries, PlaneThermal } from '@cae/fracture/thermalExpansion';
 import { seamedGrid } from './ringFixtures';
 import { thermalStrainOf } from '@cae/fracture/thermalStrain';
 import { symmetryRefusal } from '@cae/fracture/symmetry';
 import type { FeMeshArtifact } from '@core/model/analysis';
 
+const PLANE_STRESS = { state: 'plane_stress', nu: 0.3 } as const;
+
 const tip = { x: 0, y: 0 };
+const CONSTANT: AlphaSeries = { kelvin: [], alpha: [12e-6] };
 
 function compute(options: FeKOptions, params: Record<string, unknown> = {}): ReturnType<typeof execute> {
   const fixture = feK(options);
@@ -42,9 +46,10 @@ describe('compute_k_from_fe with thermal strain (Shih, Moran, Nakamura 1986 doma
         half: 0.5,
         displacement: (x, y) => [alphaG * ((x * x) / 2 - (y * y) / 2), alphaG * x * y],
       });
-      const thermalStrain = new Map([...model.coords].map(([id, [x]]) => [id, alphaG * x] as const));
+      const temperature = new Map([...model.coords].map(([id, [x]]) => [id, 293.15 + 100 * x] as const));
+      const thermal: PlaneThermal = { temperature, referenceK: 293.15, axisAngle: 0, axes: [CONSTANT, CONSTANT] };
       const setup = { tip: [0, 0] as const, angle: 0, material };
-      const [without, withTerm] = [interactionIntegral(model, setup, 4), interactionIntegral({ ...model, thermalStrain }, setup, 4)];
+      const [without, withTerm] = [interactionIntegral(model, setup, 4), interactionIntegral({ ...model, thermal }, setup, 4)];
       if (isIntegralFailure(without) || isIntegralFailure(withTerm)) throw new Error('integral failed');
       return { without: Math.abs(without[1]?.KI ?? 0), withTerm: Math.abs(withTerm[1]?.KI ?? Number.NaN) };
     };
@@ -86,8 +91,8 @@ describe('compute_k_from_fe with thermal strain (Shih, Moran, Nakamura 1986 doma
     if (analysis === undefined || setup === undefined) throw new Error('fixture');
     const mesh = { unitSystem: 'N-mm-t-s', nodes: [[1, 0, 0, 0]] } as unknown as FeMeshArtifact;
     const bad = { ...analysis, thermomech: { ...setup, referenceTemperature: { value: 1, unit: 'kg' } } };
-    expect(thermalStrainOf(fixture.doc, bad, mesh, 'steel', null)).toMatchObject({ code: 'FRC_THERMAL_IN_DOMAIN' });
-    expect(thermalStrainOf(fixture.doc, analysis, mesh, 'nobody', null)).toBeNull();
+    expect(thermalStrainOf(fixture.doc, bad, mesh, 'steel', null, PLANE_STRESS)).toMatchObject({ code: 'FRC_THERMAL_IN_DOMAIN' });
+    expect(thermalStrainOf(fixture.doc, analysis, mesh, 'nobody', null, PLANE_STRESS)).toBeNull();
   });
 
   it('refuses a field that cannot be resolved at the mesh nodes, naming the cause', () => {
@@ -104,7 +109,7 @@ describe('compute_k_from_fe with thermal strain (Shih, Moran, Nakamura 1986 doma
     };
     const mesh = { unitSystem: 'N-mm-t-s', nodes: [[1, 0, 0, 0]] } as unknown as FeMeshArtifact;
     const doc = { ...fixture.doc, analysis: { ...fixture.doc.analysis, cases: { [fixture.analysisId]: broken } } } as typeof fixture.doc;
-    const result = thermalStrainOf(doc, broken, mesh, 'steel', null);
+    const result = thermalStrainOf(doc, broken, mesh, 'steel', null, PLANE_STRESS);
     expect(result).toMatchObject({ code: 'FRC_THERMAL_IN_DOMAIN' });
     expect(JSON.stringify(result)).toContain('cannot be evaluated');
   });
@@ -179,10 +184,14 @@ describe('compute_k_from_fe on a symmetric half-model (mode I)', () => {
 });
 
 describe('thermal strain state and spread floor', () => {
-  it('refuses a thermal strain in plane strain', () => {
+  it('refuses a plane-strain thermal model without its out-of-plane CTE', () => {
     const material = { E: 1, nu: 0.3, state: 'plane_strain' as const };
     const model = seamedGrid({ type: 'CPS4', cells: 4, half: 1, displacement: () => [0, 0] });
-    const result = interactionIntegral({ ...model, thermalStrain: new Map() }, { tip: [0, 0], angle: 0, material }, 3);
+    const result = interactionIntegral(
+      { ...model, thermal: { temperature: new Map(), referenceK: 293, axisAngle: 0, axes: [CONSTANT, CONSTANT] } },
+      { tip: [0, 0], angle: 0, material },
+      3,
+    );
     expect(isIntegralFailure(result) && result.code).toBe('FRC_THERMAL_IN_DOMAIN');
   });
 

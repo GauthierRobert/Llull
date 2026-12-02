@@ -102,10 +102,11 @@ export interface CommandAnnotations {
   readonly metaHistory?: boolean;
   /**
    * Top-level keys the schema does not declare are tolerated as descriptive metadata instead of rejected with CMD_UNKNOWN_PARAM
-   * (`build_project`: plan files carry id / status / expected / notes …). Validation strips them; `run` never sees them. Not emitted in
+   * (`build_project`: plan files carry id / status / expected / notes …); a list names the only keys tolerated (keys a command records through
+   * `recordExtras` that a fresh execute of the recorded params must accept, e.g. `align` `boundsFallback`). Validation strips them; `run` never sees them. Not emitted in
    * tool schemas.
    */
-  readonly metadataKeys?: boolean;
+  readonly metadataKeys?: boolean | readonly string[];
   /**
    * Exempt from the locked-layer guard of `execute` (FR-INT-08): layer management itself (update_layer, delete_layer, set_entity_layer, which keeps its own rule), document-wide
    * replacement (load_document, clear_document) and build_project, whose nested steps are each guarded. Not emitted in tool schemas.

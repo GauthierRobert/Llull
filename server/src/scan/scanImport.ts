@@ -12,7 +12,7 @@ import type { CloudManifest } from '@core/model/pointCloud';
 import { isRecord } from '@lib/isRecord';
 import { withJobFolder, type ComputeRunner } from '../native/computeJob';
 import { nativeInstallHint } from '../native/nativeBinary';
-import { assetDir, assetKey, DEFAULT_IMPORT_OPTIONS, hasAsset, importerVersion, type ImportOptions } from './scanStore';
+import { assetDir, assetKey, DEFAULT_IMPORT_OPTIONS, hasAsset, hasLegacyGrid, importerVersion, type ImportOptions } from './scanStore';
 
 export const DEFAULT_IMPORT_TIMEOUT_S = 3600;
 
@@ -112,7 +112,8 @@ export async function runScanImport(params: ScanImportParams, deps: ScanDeps): P
   const key = assetKey(sourceSha256, importerVersion(await deps.runner.version()), params.options);
   const target = assetDir(deps.store, key);
   const cachedManifest = hasAsset(deps.store, key) ? readManifest(target) : null;
-  if (cachedManifest !== null && cachedManifest.assetKey === key)
+  const stale = cachedManifest !== null && hasLegacyGrid(cachedManifest);
+  if (cachedManifest !== null && cachedManifest.assetKey === key && !stale)
     return {
       ok: true,
       cached: true,
@@ -145,6 +146,7 @@ export async function runScanImport(params: ScanImportParams, deps: ScanDeps): P
     const manifest = readManifest(output);
     if (manifest === null || manifest.assetKey !== key)
       return fail('NATIVE_PROTOCOL', 'the import did not write a manifest for the expected asset key');
+    if (stale) rmSync(target, { recursive: true, force: true });
     if (hasAsset(deps.store, key)) rmSync(output, { recursive: true, force: true });
     else renameSync(output, target);
     return { ok: true, cached: false, sourceSha256, assetKey: key, manifest, elapsedMs: Date.now() - started, warnings: run.warnings };

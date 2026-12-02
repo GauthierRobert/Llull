@@ -347,6 +347,20 @@ describe('directions, signs and the named warnings', () => {
     expect(Math.max(...series.flowM3s)).toBeLessThanOrEqual(limit * (1 + 1e-9));
   });
 
+  it('the energy ledger closes through a cavitation cycle (compression is the state function, the cavity loss rides with the orifice loss)', () => {
+    const doc = rig({ orificeAreaMm2: 0.05, initialPressurePa: 0, strokeMm: 1000 }, { loadN: -4000 });
+    const run = simulate(doc, mujoco, { duration: 0.1, timestep: 1e-4, sampleRate: 1000 });
+    expect(run.hydraulics['hc']?.cavitatedSteps).toBeGreaterThan(100);
+    // measured 4.1e-10 (VC-DRV-28 gate 1e-3): the cavity loss rides with the orifice loss and the onset books close exactly
+    expect(run.ledger?.closureRelative ?? 1).toBeLessThan(1e-9);
+  });
+
+  it('a held load that never pulls the chamber to tank does not warn HYD_CAVITATION', () => {
+    const run = simulate(rig({ orificeAreaMm2: 0.2 }), createReferencePhysics(), { duration: 0.3, timestep: 1e-4, sampleRate: 500 });
+    expect(run.hydraulics['hc']?.cavitatedSteps).toBe(0);
+    expect(run.warnings.join('|')).not.toMatch(/HYD_CAVITATION/);
+  });
+
   it('a stroke overrun warns HYD_STROKE_EXCEEDED with the travel past the end', () => {
     const doc = rig({ strokeMm: 25, orificeAreaMm2: 1 });
     const run = simulate(doc, createReferencePhysics(), { duration: 0.6, timestep: 2e-4, sampleRate: 200 });

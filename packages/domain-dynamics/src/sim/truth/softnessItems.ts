@@ -1,7 +1,8 @@
 /**
  * Softness of the constraint model in check_motion_truth (PHY-23 TR-DRV-23 (c)): how far an end stop or a backlash row gave way against its travel / gap, and
  * whether the inertia its stiffness and damping were scaled to (static in the configuration, spec 13.15 item 4) can differ from the one the run met.
- * DRV-M2 leftover, decision (spec 13.18): the per-step solref rewrite for a configuration-dependent J_eff is NOT built; this check flags the variation instead.
+ * A stop or backlash with `inertia` / `backlashInertia` "per_step" (spec 13.45, 13.48) is re-measured by the engine every step; every other one keeps the start-pose
+ * inertia (spec 13.18) and this check flags the variation instead.
  */
 
 import type { CheckThreshold } from '@core/model/checkResult';
@@ -110,9 +111,39 @@ function stopJoints(dynamics: DynamicsModel, key: string): string[] {
  * DRV_STOP_INERTIA_VARIES: a stop or backlash row whose joint carries other moving joints (or sits in a closed loop) was damped for the inertia at the start
  * configuration; when the joints below it moved during the run the effective inertia was different and the stop's peak force and restitution are approximate.
  * An item per such row: `warn` when a joint below it travelled more than 0.5 deg / 1 mm, `pass` when it stayed put. No item for a stop that carries nothing.
+ * A per-step row is not flagged for variation: `pass` when the engine measured it, `pass` noting the start-pose inertia when it was never in reach, `warn` when
+ * some measurements were raised to the floor 100 · stiffness · timestep² (`stopInertia[key].clampedSteps`).
  */
 export function inertiaVariationItems(run: RunData, dynamics: DynamicsModel, topology: Topology): ReviewItem[] {
   return Object.keys(run.stops ?? {}).flatMap((key): ReviewItem[] => {
+    const transmission = dynamics.transmissions?.[key];
+    const backlashPerStep =
+      (transmission?.kind === 'gear' || transmission?.kind === 'rack_pinion') && transmission.backlashInertia === 'per_step';
+    if (dynamics.jointPhysics?.[key]?.limits?.inertia === 'per_step' || backlashPerStep) {
+      const stats = run.stopInertia?.[key];
+      const clamped = stats === undefined ? 0 : stats.clampedSteps;
+      return [
+        clamped === 0
+          ? reviewItem('dynamics', 'DRV_STOP_INERTIA_VARIES', 'pass', [key], 'None.', {
+              note:
+                stats === undefined || stats.steps === 0
+                  ? `stop '${key}' per_step: never in reach, start-pose inertia used`
+                  : `stop '${key}' per_step: re-measured each step`,
+            })
+          : reviewItem(
+              'dynamics',
+              'DRV_STOP_INERTIA_VARIES',
+              'warn',
+              [key],
+              'Lower the stop stiffness or the timestep: the measured inertia was raised to the floor 100 · stiffness · timestep² (ω_n·Δt <= 0.1) in some steps, so the stop was stiffer than specified there.',
+              {
+                values: { clampedSteps: clamped },
+                note: `stop '${key}' per_step: re-measured each step, ${clamped} step(s) floored at wn · dt = 0.1`,
+                unverified: true,
+              },
+            ),
+      ];
+    }
     const own = stopJoints(dynamics, key);
     const cluster = new Set(own.flatMap((joint) => [...coupledTo(dynamics, joint)]));
     const candidates = new Set([
@@ -135,7 +166,7 @@ export function inertiaVariationItems(run: RunData, dynamics: DynamicsModel, top
         [key, ...moved],
         status === 'pass'
           ? 'None.'
-          : 'Hold the joints below the stop still during contact, or treat its peak force and restitution as approximate: the stop was damped for the inertia at the start configuration (per-step rewrite not built, spec 13.18).',
+          : 'Set `inertia: "per_step"` in the limits of set_joint_physics (or `backlashInertia: "per_step"` on the transmission; the stop is re-measured at every step), or hold the joints below the stop still during contact: the stop was damped for the inertia at the start configuration, so its stiffness and peak force are approximate.',
         {
           values: { jointsBelow: others.length, jointsMoved: moved.length, largestTravel: Math.max(0, maxOf(others.map(travel))) },
           note: `stop '${key}' acts on ${own.map((id) => `'${id}'`).join(', ')}; ${others.length} other joint(s) ${topology.loops.length > 0 ? 'of a closed-loop mechanism ' : 'below it '}change its effective inertia with the configuration; ${moved.length} of them moved during the run (${moved.join(', ') || 'none'})`,

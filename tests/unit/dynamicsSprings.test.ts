@@ -296,4 +296,22 @@ describe('render_motion draws springs', () => {
     const plain = execute(build(hangingMass({}).slice(0, 3)), 'render_motion', { frames: 2, duration: 0.1 });
     expect((plain.data as { svg: string }).svg).not.toContain('#7cfc9a');
   });
+
+  it('takes the presentation look (VIZ1-a): data.look, a different picture, and the default stays the engineering look', () => {
+    const doc = build(hangingMass({}));
+    const params = { frames: 2, duration: 0.1, width: 200, height: 160, view: 'front' };
+    const engineering = execute(doc, 'render_motion', params);
+    const presentation = execute(doc, 'render_motion', { ...params, look: 'presentation' });
+    expect(engineering.data).not.toHaveProperty('look');
+    expect(presentation.data).toMatchObject({ look: 'presentation', lookVersion: 'presentation/1' });
+    expect(presentation.summary).toContain('Look presentation (presentation/1)');
+    expect((presentation.data as { svg: string }).svg).not.toBe((engineering.data as { svg: string }).svg);
+    expect(execute(doc, 'render_motion', { ...params, look: 'presentation', accentColor: 'blue' }).summary).toContain('invalid params');
+    const ignored = execute(doc, 'render_motion', { ...params, accentColor: '#112233' });
+    expect(ignored.summary).toContain('apply to look "presentation" only');
+    expect(ignored.data).not.toHaveProperty('look');
+    expect(execute(doc, 'render_motion', { ...params, look: 'presentation', accentEntityIds: ['ghost'] }).summary).toContain(
+      'Ignored 1 unknown accent id(s)',
+    );
+  });
 });

@@ -9,6 +9,7 @@ import { runSimulation } from './simulateRun';
  * @invariant deterministic: same document + params → same data; a model without loops or cylinders returns exactly the legacy data
  * @failure no bodies, invalid model, no physics engine installed, engine error or divergence -> no-op with the reason;
  *          FPR_LOOP_PRISMATIC / FPR_SPHERICAL_TREE (topology), FPR_LOOP_OPEN (a loop is open at the start pose) -> rejected, nothing run
+ * @invariant `engine` "reference" integrates on ctx.physicsReference; data.engine names the engine that ran; refused as DRV_NO_REFERENCE_ENGINE when the host has none
  * @invariant kernel-optional: body mass properties (buildSimulationModel) are exact with a kernel, mesh integration otherwise
  */
 export const simulateMotion = defineCommand({
@@ -73,7 +74,7 @@ export const simulateMotion = defineCommand({
       .enum(['summary', 'series', 'poses', 'drives'])
       .optional()
       .describe(
-        '"summary" (default), "series", "poses" (series + body poses; with `driveSeries` true and datasheet motors also data.drives[id].series, .limits and, with energy, the per-sample ledger data.ledger.entries[].cumulativeJ), or "drives" (everything of "series" + per-sample series of every datasheet motor + the energy ledger).',
+        '"summary" (default), "series", "poses" (series + body poses; with `driveSeries` true and datasheet motors also data.drives[id].series, .limits and, with energy, the per-sample ledger data.ledger.entries[].cumulativeJ), or "drives" (everything of "series" + per-sample series of every datasheet motor + the energy ledger + data.freeBodies[id].track, the per-sample position and orientation of every free body, which check_motion_truth compares against the reference engine).',
       ),
     reactions: z
       .enum(['off', 'peaks', 'series'])
@@ -96,7 +97,21 @@ export const simulateMotion = defineCommand({
       .min(-60)
       .max(150)
       .optional()
-      .describe('Ambient temperature the recorded winding temperature series starts from, C (as plot_simulation). Default 25.'),
+      .describe(
+        'Ambient temperature the recorded winding temperature series starts from, C (as plot_simulation); with thermalFeedback also the start temperature of the winding R(T) network inside the run. Default 25.',
+      ),
+    thermalFeedback: z
+      .boolean()
+      .optional()
+      .describe(
+        'Close the thermal loop of datasheet motors (dc, pmsm, stepper, induction) that carry a thermal block (add_motor datasheet.thermal): the winding resistance of every physics step is R(T) = R25 (1 + alpha (T - 25 C)) at the winding temperature the two-node network (starting at `ambientC`) reached at the start of the step, so the current, torque and copper loss follow the heating inside the run (hot resistance lowers the stall current and torque of a voltage-driven motor by about 0.39 % per K of copper). Default false: the datasheet resistance is used all run and the winding temperature series is only a post-run read-out. Motors without a thermal block are unchanged. Per kind: dc (terminal resistance), pmsm (phase resistance in the dq voltage equations and the copper loss), stepper (phase resistance: the chopper holds the set current, so voltage and copper loss follow R(T); the speed roll-off does not depend on R under the chopper and is not rescaled) and induction (stator and rotor resistance of the equivalent circuit, one winding temperature; the rotor bars take the same copper coefficient; the winding heat is 3 (R1 + R2) I2^2, as the post-run series and size_drive). The torque constant / flux linkage / holding torque are not temperature dependent here (no sourced coefficient).',
+      ),
+    engine: z
+      .enum(['default', 'reference'])
+      .optional()
+      .describe(
+        'Which rigid-body engine integrates the run: "default" (the host engine, MuJoCo) or "reference" (the independent TypeScript Newton-Euler engine, an engine cross-check, as run_flight). Refused as DRV_NO_REFERENCE_ENGINE (document unchanged, nothing run) when the host has no reference engine. data.engine names the engine that ran. The reference engine books the same energy ledger (data.ledger, same categories and closure gate): applied and actuator work, friction / transmission / end-stop heat, integrated with the integrator stage weights. Default "default".',
+      ),
     crankAxis: z
       .string()
       .optional()

@@ -14,6 +14,8 @@ import { REF, evaluateLeafExpression, fillPlaceholders, interpolate, isForEachSt
 import { type ActionItem, type LoopNode } from './types';
 import { mapStringLeaves } from '../history/regenerate';
 import { formatIssues } from '../schema';
+import { unwrapLiterals } from '../../lib/literalValue';
+import { fromStepLocations, fromStepRefs, pathIssue } from './fromStep';
 
 /** Stop collecting after this many issues (a loop body error repeats once per iteration). */
 const MAX_ISSUES = 50;
@@ -46,6 +48,16 @@ function findParamIssue(value: unknown, defined: ReadonlySet<string>, env: Recor
     return raw;
   });
   return first;
+}
+
+/** First `$fromStep` problem: the alias is not bound by an earlier step, or the path can never resolve. */
+function findFromStepIssue(value: unknown, defined: ReadonlySet<string>): string | null {
+  for (const ref of fromStepRefs(value)) {
+    if (!defined.has(ref.alias)) return `$fromStep references undefined alias "${ref.alias}" (bind it with "as" in an earlier step)`;
+    const issue = pathIssue(ref.path);
+    if (issue !== null) return `$fromStep "${ref.alias}": ${issue}`;
+  }
+  return null;
 }
 
 /** Whether a string leaf is only known at run time (alias ref, `=expr`, `{loop}` placeholder), so the params cannot be type-checked yet. */
@@ -81,11 +93,14 @@ function validateAction(state: Validation, label: string, raw: ActionItem, vars:
     if (!(req in params)) state.issues.push(`${label} (${raw.command}): missing required param "${req}"`);
   }
   const env = { ...state.parameters, ...vars };
-  const issue = findParamIssue(params, state.defined, env);
+  const issue = findParamIssue(params, state.defined, env) ?? findFromStepIssue(params, state.defined);
   if (issue) state.issues.push(`${label} (${raw.command}): ${issue}`);
   else if (state.issues.length === issuesBefore && def.paramsValidator && !hasDeferredLeaf(params)) {
-    const parsed = def.paramsValidator.safeParse(params);
-    if (!parsed.success) state.issues.push(`${label} (${raw.command}): invalid params — ${formatIssues(parsed.error)}`);
+    const parsed = def.paramsValidator.safeParse(unwrapLiterals(params));
+    // a `$fromStep` is only known at run time: issues under it are dropped, sibling params are still checked
+    const bound = fromStepLocations(params);
+    const issues = parsed.success ? [] : parsed.error.issues.filter((i) => !bound.some((at) => at.every((key, n) => i.path[n] === key)));
+    if (issues.length > 0) state.issues.push(`${label} (${raw.command}): invalid params — ${formatIssues({ issues })}`);
   }
   if (raw.command === 'set_parameter') trackParameter(state, params);
   if (raw.as) {

@@ -80,6 +80,8 @@ export function topologyDensityInput(doc: CadDocument, studyId: string): Sampled
   if (result === undefined || result.verified === false)
     return missing(`topology study '${studyId}' has no verified result: run the study (topology_solve) and record it first`, [studyId]);
   const artifact = store()?.get(result.fieldHash) ?? null;
+  if (artifact !== null && artifact.kind === 'fe_topology_mesh')
+    return missing(`topology_density reads voxel studies only: study '${studyId}' is a mesh study`, [studyId]);
   if (artifact === null || artifact.kind !== 'fe_topology')
     return missing(`the artifact store holds no density field ${result.fieldHash.slice(0, 12)} of study '${studyId}'`, [studyId]);
   const decoded = decodeDensity(artifact);

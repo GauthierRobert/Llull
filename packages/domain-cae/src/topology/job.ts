@@ -14,6 +14,7 @@ import { analysisLengthMetres } from '../shared/defaults';
 import { caseOf } from '../shared/access';
 import { stressPerMpa } from '../decks/units';
 import { displacementRows, type JobDisplacement } from './displacementJob';
+import { voxelOf } from './model';
 import { topologyInputHash, topologySettingsHash } from './hash';
 import { forceLoad, gravityPerVoxel, pressureLoad } from './loads';
 import { dofComponents, isMappingFailure, mapTarget, nodeSets, type MappedTarget } from './mapping';
@@ -320,7 +321,7 @@ function settingsOf(study: TopologyStudy, extrusion: WorldAxis | undefined, radi
  * Builds the job of `study` from the document.
  * @failure an asset-backed solid of the domain or of a region that the document holds only as its display mesh -> MESH_ASSET_LOD_ONLY
  * @failure unknown analysis / invalid domain / grid above the cap / unmappable target / no supports or loads / unsupported load or constraint
- *   kind / mixed or missing material / min_volume without mma -> a coded refusal (TOP_*), never a throw
+ *   kind / mixed or missing material / min_volume without mma / a plane_strain design domain of a 2D study -> a coded refusal (TOP_*), never a throw
  */
 export function buildTopologyJob(doc: CadDocument, study: TopologyStudy): TopologyJobResult {
   const domain = domainOf(doc, study);
@@ -334,9 +335,15 @@ export function buildTopologyJob(doc: CadDocument, study: TopologyStudy): Topolo
   const unitSystem = analysisCase.unitSystem;
   const lengthFactor = toMetres(doc, 1) / analysisLengthMetres(unitSystem);
   const idealization = analysisCase.parts[study.designDomain[0] ?? ''];
+  if (study.dimension === 2 && idealization?.kind === 'plane_strain')
+    return refuse(
+      'TOP_DOMAIN_INVALID',
+      'the 2D topology solver is plane stress: a plane_strain design domain is not supported',
+      study.designDomain,
+    );
   const thicknessDoc = idealization?.kind === 'plane_stress' ? idealization.thickness : grid.thickness;
   const thickness = study.dimension === 2 ? thicknessDoc * lengthFactor : 1;
-  const voxelAnalysis = study.voxel * lengthFactor;
+  const voxelAnalysis = voxelOf(study) * lengthFactor;
   const voxelVolume = study.dimension === 3 ? powInt(voxelAnalysis, 3) : voxelAnalysis ** 2 * thickness;
 
   const sets = nodeSets(grid, active);
@@ -367,7 +374,7 @@ export function buildTopologyJob(doc: CadDocument, study: TopologyStudy): Topolo
   if ('ok' in displacement) return displacement;
   const minMemberSize = study.manufacturing.minMemberSize;
   const radiusDoc = minMemberSize === undefined ? settings.filter.radius.value : Math.max(settings.filter.radius.value, minMemberSize / 2);
-  const radiusVoxels = radiusDoc / study.voxel;
+  const radiusVoxels = radiusDoc / voxelOf(study);
   return {
     ok: true,
     job: {

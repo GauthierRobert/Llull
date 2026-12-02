@@ -7,7 +7,7 @@
 //! ```
 //!
 //! Every coordinate is metres in the DOCUMENT frame: each cloud's points are mapped by its `toDocument` affine transform before the op,
-//! so results need only a unit conversion. `result.json` holds the op's fields plus `device` and `deterministic`. Kinds: `register_targets`
+//! so results need only a unit conversion. `result.json` holds the op's fields plus `device` and `deterministic`. Kinds: `register_global` ([fixed, moving], coarse FPFH + RANSAC), `register_bundle` (N stations + pairwise edges, or `edges: "auto"` to discover them with the global registration; joint pose adjustment, `bundle_op` / `bundle_auto`), `register_targets`
 //! (clouds = [fixed, moving]), `icp` ([fixed, moving]), `fit`, `steel` ([cloud]; outlines + region, §5.7), `slice`, `extract_pipes` ([cloud]), `trace` ([cloud]; seedPoint + optional region, §5.6), `deviation`, `clash` ([cloud]).
 //! Errors: `SCN_*` codes of the op, `SCN_ASSET_MISSING`, `SCN_QUERY_LIMIT` (a region above `maxPoints`), `NATIVE_JOB_INPUT`.
 
@@ -15,6 +15,7 @@ use crate::cloud::Vec3;
 use crate::error::{CloudError, CloudResult};
 use crate::fit::trace::{trace, TraceSettings};
 use crate::fit::{self, FitSettings};
+use crate::global::{register_global, GlobalSettings};
 use crate::job::read_json;
 use crate::kdtree::KdTree;
 use crate::linalg::{self, Mat4};
@@ -172,6 +173,28 @@ fn run_kind(job: &OpJob, warnings: &mut Vec<(String, String)>) -> CloudResult<Va
             let moving = KdTree::build(&clouds[1].points(&Region::All, max_points)?);
             let result = register_targets(&fixed, &moving, &pairs)?;
             Ok(serde_json::to_value(result).unwrap_or(Value::Null))
+        }
+        "register_global" => {
+            let clouds = open(&job.clouds, 2)?;
+            let region: Region = optional(p, "region", Region::All)?;
+            let settings = GlobalSettings {
+                voxel: optional(p, "voxelSize", None)?,
+                iterations: optional(p, "iterations", 20000)?,
+                seed: optional(p, "seed", 1)?,
+            };
+            let fixed = clouds[0].points(&region, max_points)?;
+            let moving = clouds[1].points(&region, max_points)?;
+            if fixed.len() < 100 || moving.len() < 100 {
+                return Err(CloudError::new(
+                    "SCN_REG_GLOBAL_TOO_FEW_POINTS",
+                    format!("global registration needs points in both clouds ({} fixed, {} moving)", fixed.len(), moving.len()),
+                ));
+            }
+            Ok(serde_json::to_value(register_global(&fixed, &moving, &settings)?).unwrap_or(Value::Null))
+        }
+        "register_bundle" => {
+            let clouds = open(&job.clouds, job.clouds.len())?;
+            crate::bundle_op::run(&clouds, p, max_points)
         }
         "icp" => {
             let clouds = open(&job.clouds, 2)?;

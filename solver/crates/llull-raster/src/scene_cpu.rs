@@ -166,43 +166,51 @@ pub fn draw_strokes(scene: &Scene, buffers: &mut SceneBuffers) {
     }
 }
 
-/// Outline mask: crease, depth jump (linear depth), owner change, silhouette; strokes never outline.
-fn outline(scene: &Scene, buffers: &SceneBuffers) -> Vec<u8> {
+/// Outline kinds bit flags of `edge_kinds`: a crease / depth / entity break, and a coverage break (the silhouette).
+pub(crate) const EDGE_FEATURE: u8 = 1;
+pub(crate) const EDGE_SILHOUETTE: u8 = 2;
+
+/// Per pixel, the outline kinds of the breaks toward its right and lower neighbours (0 = none); strokes never outline.
+pub(crate) fn edge_kinds(scene: &Scene, buffers: &SceneBuffers) -> Vec<u8> {
     let (w, h) = scene.buffer_size();
     let faces = &scene.faces;
     let linear = |z: f32| if scene.projection == Projection::Perspective { -1.0 / f64::from(z) } else { f64::from(z) };
     let is_line = |f: i32| f >= 0 && (faces[f as usize * 8 + 7] as i64) & 2 != 0;
-    let differs = |a: usize, b: usize| -> bool {
+    let differs = |a: usize, b: usize| -> u8 {
         let (fa, fb) = (buffers.face[a], buffers.face[b]);
         if is_line(fa) || is_line(fb) {
-            return false;
+            return 0;
         }
         if fa < 0 || fb < 0 {
-            return fa != fb;
+            return if fa != fb { EDGE_SILHOUETTE } else { 0 };
         }
         if fa == fb {
-            return false;
+            return 0;
         }
         let (fa, fb) = (fa as usize, fb as usize);
         if faces[fa * 8 + 6] != faces[fb * 8 + 6] {
-            return true;
+            return EDGE_FEATURE;
         }
         if (linear(buffers.depth[a]) - linear(buffers.depth[b])).abs() > scene.depth_jump {
-            return true;
+            return EDGE_FEATURE;
         }
         let mut cos = 0.0;
         for k in 3..6 {
             cos += faces[fa * 8 + k] * faces[fb * 8 + k];
         }
-        cos < scene.crease_cos
+        if cos < scene.crease_cos {
+            EDGE_FEATURE
+        } else {
+            0
+        }
     };
     let mut edge = vec![0u8; w * h];
     edge.par_chunks_mut(w).enumerate().for_each(|(y, row)| {
         for (x, cell) in row.iter_mut().enumerate() {
             let index = y * w + x;
-            if (x + 1 < w && differs(index, index + 1)) || (y + 1 < h && differs(index, index + w)) {
-                *cell = 1;
-            }
+            let right = if x + 1 < w { differs(index, index + 1) } else { 0 };
+            let below = if y + 1 < h { differs(index, index + w) } else { 0 };
+            *cell = right | below;
         }
     });
     edge
@@ -212,7 +220,7 @@ fn outline(scene: &Scene, buffers: &SceneBuffers) -> Vec<u8> {
 pub fn resolve(scene: &Scene, buffers: &SceneBuffers) -> Vec<u8> {
     let (width, samples) = (scene.width, scene.samples);
     let (w, _) = scene.buffer_size();
-    let edges = outline(scene, buffers);
+    let edges = edge_kinds(scene, buffers);
     let faces = &scene.faces;
     let mut rgba = vec![0u8; scene.width * scene.height * 4];
     rgba.par_chunks_mut(width * 4).enumerate().for_each(|(y, row)| {
@@ -223,7 +231,7 @@ pub fn resolve(scene: &Scene, buffers: &SceneBuffers) -> Vec<u8> {
                     let (sx, sy) = (x * samples + dx, y * samples + dy);
                     let index = sy * w + sx;
                     let f = buffers.face[index];
-                    let edge = edges[index] == 1;
+                    let edge = edges[index] != 0;
                     if f < 0 && !edge {
                         continue;
                     }
@@ -260,5 +268,8 @@ pub fn resolve(scene: &Scene, buffers: &SceneBuffers) -> Vec<u8> {
 pub fn raster_pixels(scene: &Scene) -> Vec<u8> {
     let mut buffers = fill_all(scene);
     draw_strokes(scene, &mut buffers);
-    resolve(scene, &buffers)
+    match &scene.look {
+        Some(look) => crate::scene_presentation::resolve(scene, look, &buffers),
+        None => resolve(scene, &buffers),
+    }
 }

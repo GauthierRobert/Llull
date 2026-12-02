@@ -17,10 +17,11 @@ import { analysisIdSchema } from '../shared/schemas';
 import { caseOf } from '../shared/access';
 import { refuseTopology } from './codes';
 import { COMPLIANCE_UNIT, defaultProjection, defaultSettings, MIN_MEMBER_VOXELS } from './defaults';
-import { findStudy, withStudy, withoutStudy } from './model';
+import { findStudy, isMeshStudy, voxelOf, withStudy, withoutStudy } from './model';
 import { badWeight, displacementProblem, objectiveSchema, regionSchema, studyIdSchema, toObjective, toRegion } from './schemas';
 import { regionMasks } from './regions';
 import { domainTriangles, gridOver, insideMask, isGridRefusal } from './voxel';
+import { createMeshStudy, discretizationSchema, setMeshRegions, voxelInput } from './meshCreate';
 
 const planeSchema = z.enum(['XY', 'XZ', 'YZ']);
 const PLANE_NORMAL = { XY: 'z', XZ: 'y', YZ: 'x' } as const;
@@ -45,6 +46,9 @@ export const createTopologyStudy = defineCommand({
     'plane-stress layout on the grid of one plane (default XY) across the thickness of the domain; a 3D study uses voxels. The objective is ' +
     'min_compliance (default) or min_volume under a compliance limit (optimizer mma). Every setting starts at a named default (see the summary; ' +
     'change them with set_topology_settings: optimizer, projection, manufacturing constraints). Refuses non-solids and grids above the voxel cap. ' +
+    'An unstructured study (discretization { kind: "mesh" }) optimises one density per element of the analysis\'s current 05 tetrahedral mesh instead ' +
+    '(3D, C3D4 / C3D10; run fea_mesh first; TOP_MESH_MISSING / TOP_MESH_UNSUPPORTED / TOP_MESH_STALE; symmetry and extrusion are enforced ' +
+    'in the solve (see set_topology_settings); no displacement constraints; gravity needs optimizer mma; give `discretization` instead of `voxel`). ' +
     'Next: set_topology_regions to protect bosses and interfaces, then run the topology_solve transport (it stores the result with ' +
     'record_topology_result), then topology_report, suggest_rebuild, compare_to_topology and check_topology.',
   params: z.object({
@@ -59,13 +63,19 @@ export const createTopologyStudy = defineCommand({
     plane: planeSchema
       .optional()
       .describe('2D only: the grid plane, XY (default), XZ or YZ. The out-of-plane extent of the domain is the thickness.'),
-    voxel: z.number().describe('Grid spacing in document length units, > 0. Smaller voxels resolve thinner members and cost more time.'),
+    voxel: z
+      .number()
+      .optional()
+      .describe(
+        'Grid spacing in document length units, > 0 (voxel studies; give this or `discretization`). Smaller voxels resolve thinner members and cost more time.',
+      ),
+    discretization: discretizationSchema.optional(),
     volumeFraction: z
       .number()
       .describe('Share of the design domain voxels that may stay solid, in (0, 1). 0.7 = 30 % lighter. Also the uniform start design.'),
     objective: objectiveSchema.optional().describe('Objective; default min_compliance with every load case weighing 1.'),
   }),
-  run: (doc, params): CommandResult => {
+  run: (doc, params, ctx): CommandResult => {
     const fail = (code: string, message: string, ids: readonly string[] = [], paths: readonly string[] = []): CommandResult =>
       refuseTopology(doc, 'create_topology_study', code, message, ids, paths);
     const analysisCase = caseOf(doc, params.analysisId);
@@ -73,8 +83,9 @@ export const createTopologyStudy = defineCommand({
       return fail('TOP_ANALYSIS_MISSING', `no analysis '${params.analysisId}'`, [params.analysisId], ['analysisId']);
     if (!(params.volumeFraction > 0 && params.volumeFraction < 1))
       return fail('TOP_VOLUME_FRACTION_INVALID', `volumeFraction ${params.volumeFraction} is not in (0, 1)`, [], ['volumeFraction']);
-    if (!(params.voxel > 0) || !Number.isFinite(params.voxel))
-      return fail('TOP_SETUP_INVALID', `voxel ${params.voxel} must be > 0`, [], ['voxel']);
+    const { discretization } = params;
+    const spacing = voxelInput(params);
+    if ('message' in spacing) return fail('TOP_SETUP_INVALID', spacing.message, [], ['voxel']);
     if (params.plane !== undefined && params.dimension === 3)
       return fail('TOP_SETUP_INVALID', 'plane applies to 2D studies only', [], ['plane']);
     const objectiveInput = params.objective ?? { kind: 'min_compliance' as const };
@@ -95,10 +106,14 @@ export const createTopologyStudy = defineCommand({
         notParts,
         ['designDomain'],
       );
+    const objective = toObjective(objectiveInput, COMPLIANCE_UNIT[analysisCase.unitSystem]);
+    if (spacing.kind === 'mesh' && discretization?.kind === 'mesh')
+      return createMeshStudy({ doc, ctx, params, discretization, analysisCase, objective, fail });
+    if (spacing.kind === 'mesh')
+      return fail('TOP_SETUP_INVALID', 'a mesh study needs discretization { kind: "mesh" }', [], ['discretization']);
     const triangles = domainTriangles(doc, params.designDomain);
     if (!Array.isArray(triangles)) return fail(triangles.code, triangles.message, triangles.ids, ['designDomain']);
-    const objective = toObjective(objectiveInput, COMPLIANCE_UNIT[analysisCase.unitSystem]);
-    const defaults = defaultSettings(params.voxel);
+    const defaults = defaultSettings(spacing.voxel);
     const study: TopologyStudy = {
       id: nextId('ts'),
       name: params.name,
@@ -108,7 +123,7 @@ export const createTopologyStudy = defineCommand({
       designDomain: params.designDomain,
       keepIn: [],
       keepOut: [],
-      voxel: params.voxel,
+      voxel: spacing.voxel,
       volumeFraction: params.volumeFraction,
       objective,
       manufacturing: { symmetry: [] },
@@ -123,7 +138,7 @@ export const createTopologyStudy = defineCommand({
         : 'objective min_compliance';
     return changed(
       withStudy(doc, study),
-      `create_topology_study: ${study.id} '${study.name}' — ${study.dimension}D${study.plane === undefined ? '' : ` ${study.plane}`} grid ${size} = ${grid.count} voxels of ${study.voxel} ${doc.units}, volume fraction ${study.volumeFraction}, ${goal}; settings at named defaults (penal 3, move 0.2, filter ${study.settings.filter.kind} radius ${study.settings.filter.radius.value} ${doc.units}, changeTol 0.01, max 300 iterations; protectLoadSupport true); next: set_topology_regions, then topology_solve.`,
+      `create_topology_study: ${study.id} '${study.name}' — ${study.dimension}D${study.plane === undefined ? '' : ` ${study.plane}`} grid ${size} = ${grid.count} voxels of ${voxelOf(study)} ${doc.units}, volume fraction ${study.volumeFraction}, ${goal}; settings at named defaults (penal 3, move 0.2, filter ${study.settings.filter.kind} radius ${study.settings.filter.radius.value} ${doc.units}, changeTol 0.01, max 300 iterations; protectLoadSupport true); next: set_topology_regions, then topology_solve.`,
       [study.id],
     );
   },
@@ -141,7 +156,7 @@ export const setTopologyRegions = defineCommand({
   description:
     'Set the regions of a topology study that must stay solid (keepIn: interfaces, bolt bosses, loaded faces) or must stay empty (keepOut: ' +
     'clearances, routing). Each list you give REPLACES the existing one; omit a list to keep it. A region is a box (world coordinates), another solid ' +
-    '(entity) or the voxel layers next to a face / edge / point of a part (target, depthVoxels). Refused when a region does not touch the design ' +
+    '(entity) or the voxel layers next to a face / edge / point of a part (target, depthVoxels). On a mesh study box / entity regions are selected by element centroid, and a target region is the elements with a face (or an edge) on the selector: facesNear takes a flat face (a flat face beside a fillet is only the flat face) or a CURVED face (bore, cylinder, cone: the facets joined at under 35 degrees; refused when the point is over 3 median element edges away, equally near two faces, on the whole surface of the part (a sphere), on a curved face that runs tangentially into a flat one, when the display tessellation is too coarse for the mesh, or when no mesh face lies on it: use an entity or box region then); edgesNear takes a straight feature edge (between faces more than 35 degrees apart) or a CURVED edge (the whole smooth outline, e.g. the circle of a bore, or all of a stadium outline from a point on its arc; same refusals); pointsNear (the elements at the nearest node), then discretization.depthLayers layers of elements sharing a corner node. Refused when a region does not touch the design ' +
     'domain (TOP_REGION_OUTSIDE_DOMAIN), when keep-in and keep-out overlap, or when the keep-in volume alone reaches the volume budget ' +
     '(TOP_KEEPIN_EXCEEDS_BUDGET: raise volumeFraction or shrink the keep-in regions). Load and support layers are protected automatically ' +
     '(settings.protectLoadSupport), you do not add them here. A recorded result becomes stale.',
@@ -150,7 +165,7 @@ export const setTopologyRegions = defineCommand({
     keepIn: z.array(regionSchema).optional().describe('Regions that stay solid (replaces the existing keepIn list; [] clears it).'),
     keepOut: z.array(regionSchema).optional().describe('Regions that stay empty (replaces the existing keepOut list; [] clears it).'),
   }),
-  run: (doc, params): CommandResult => {
+  run: (doc, params, ctx): CommandResult => {
     const fail = (code: string, message: string, ids: readonly string[] = [], paths: readonly string[] = []): CommandResult =>
       refuseTopology(doc, 'set_topology_regions', code, message, ids, paths);
     const found = findStudy(doc, params.studyId);
@@ -162,6 +177,7 @@ export const setTopologyRegions = defineCommand({
       keepIn: params.keepIn === undefined ? found.study.keepIn : params.keepIn.map(toRegion),
       keepOut: params.keepOut === undefined ? found.study.keepOut : params.keepOut.map(toRegion),
     };
+    if (isMeshStudy(study)) return setMeshRegions(doc, study, ctx, fail);
     const triangles = domainTriangles(doc, study.designDomain);
     if (!Array.isArray(triangles)) return fail(triangles.code, triangles.message, triangles.ids);
     const grid = gridOver(study, triangles);
@@ -288,6 +304,22 @@ const settingsParams = z.object({
       'oc (optimality criteria, default: one volume constraint, non-positive sensitivities) or mma (method of moving asymptotes: min_volume, ' +
         'gravity, several constraints).',
     ),
+  solver: z
+    .enum(['multigrid', 'jacobi'])
+    .optional()
+    .describe(
+      'Linear-solver preconditioner of a MESH study: multigrid (smoothed-aggregation AMG, the default: a few dozen iterations whatever the mesh) or ' +
+        'jacobi (cheap per iteration, thousands of iterations on fine meshes). A failed AMG setup falls back to jacobi and the result reports ' +
+        'TOP_SOLVER_FALLBACK. Refused on a voxel study.',
+    ),
+  amgPrecision: z
+    .enum(['f64', 'mixed'])
+    .optional()
+    .describe(
+      'Storage of the AMG coarse operators of a MESH study: f64 (the default) or mixed (f32 values, f64 accumulation: about 10-25 % less steady-state AMG memory (setup and refresh still upcast to f64 transiently), the same ' +
+        'PCG iterations and, for the OC loop, the same compliance to 1e-9; a projected MMA run follows a different trajectory, measured 0.07 to 0.4 % in compliance). ' +
+        'Only used with the multigrid solver. Refused on a voxel study.',
+    ),
   projection: projectionParams,
   manufacturing: manufacturingParams,
 });
@@ -331,9 +363,12 @@ function consistencyProblem(study: TopologyStudy, settings: TopologySettings, ma
   if (manufacturing.extrusion !== undefined && study.plane !== undefined && PLANE_NORMAL[study.plane] === manufacturing.extrusion.axis)
     return problem(`extrusion axis ${manufacturing.extrusion.axis} is the normal of the ${study.plane} plane of this 2D study`);
   const minMember = manufacturing.minMemberSize;
-  if (minMember !== undefined && !(minMember >= MIN_MEMBER_VOXELS * study.voxel && Number.isFinite(minMember)))
+  if (minMember !== undefined && isMeshStudy(study) && !(minMember > 0 && Number.isFinite(minMember)))
+    return problem(`minimum member size ${minMember} must be > 0`);
+  const grid = MIN_MEMBER_VOXELS * voxelOf(study);
+  if (minMember !== undefined && !isMeshStudy(study) && !(minMember >= grid && Number.isFinite(minMember)))
     return problem(
-      `minimum member size ${minMember} is below ${MIN_MEMBER_VOXELS} voxels (${MIN_MEMBER_VOXELS * study.voxel}): the grid cannot resolve it`,
+      `minimum member size ${minMember} is below ${MIN_MEMBER_VOXELS} voxels (${grid}): the grid cannot resolve it`,
       'TOP_MEMBER_SIZE_UNRESOLVED',
     );
   return null;
@@ -353,7 +388,7 @@ function mergedProjection(current: TopologyProjection | undefined, input: NonNul
  * @affects doc.analysis.cases[a].topology[studyId].settings / manufacturing (only the given values change; a manufacturing object replaces the old one)
  * @invariant each given value is stored with `defaulted: false` and source `set_topology_settings`; a recorded result reads stale when a solver setting changed
  * @failure unknown study -> TOP_STUDY_NOT_FOUND; a value out of range, nothing to change, projection without the density filter, an extrusion axis
- *   normal to a 2D plane -> TOP_SETUP_INVALID; optimizer oc on a min_volume study -> TOP_OPTIMIZER_MISMATCH; a minimum member size below 2 voxels ->
+ *   normal to a 2D plane, solver / amgPrecision on a voxel study -> TOP_SETUP_INVALID; optimizer oc on a min_volume study -> TOP_OPTIMIZER_MISMATCH; a minimum member size below 2 voxels ->
  *   TOP_MEMBER_SIZE_UNRESOLVED (all unchanged doc)
  */
 export const setTopologySettings = defineCommand({
@@ -363,7 +398,10 @@ export const setTopologySettings = defineCommand({
     '[1, 5], eminRatio (0, 1), move (0, 1], changeTol > 0, maxIterations 1..10000, filter radius > 0 in document length units, threshold and greyLimit ' +
     '(0, 1). filter.kind sensitivity is the classic top88 filter (default); density gives smoother boundaries and allows a Heaviside projection ' +
     '(projection: crisp 0/1 layouts; null removes it). optimizer oc (default) or mma (needed by min_volume and advised with gravity). ' +
-    'manufacturing: symmetry planes (mirrored derived geometry), extrusion (design uniform along a world axis), minMemberSize (raises the filter ' +
+    'manufacturing: symmetry planes (voxel study: mirrored derived geometry; mesh study: enforced in the solve, orbits of mirrored elements share ' +
+    'one design variable, planes through the centre of the design-domain box, TOP_SYMMETRY_UNPAIRED: llull meshes are generally not mirror-symmetric and an asymmetric load, support or region (protectLoadSupport keeps their elements) also refuses, so use a voxel study for symmetry), ' +
+    'extrusion (design uniform along a world axis; voxel: one variable per voxel column; mesh: approximate columns binned by element size, ' +
+    'TOP_EXTRUSION_COLUMN_MIXED when a column holds keep-in and keep-out elements), minMemberSize (raises the filter ' +
     'radius to half of it; at least 2 voxels, else TOP_MEMBER_SIZE_UNRESOLVED). protectLoadSupport false reproduces the Andreassen top88 benchmark. ' +
     'A recorded result becomes stale when a solver setting (anything but greyLimit) changes.',
   params: settingsParams,
@@ -374,7 +412,7 @@ export const setTopologySettings = defineCommand({
     if (found === undefined) return fail('TOP_STUDY_NOT_FOUND', `no topology study '${params.studyId}'`);
     const range = rangeProblem(params);
     if (range !== null) return fail(range.code, range.message);
-    const { studyId, manufacturing, filter, protectLoadSupport, optimizer, projection, ...numbers } = params;
+    const { studyId, manufacturing, filter, protectLoadSupport, optimizer, projection, solver, amgPrecision, ...numbers } = params;
     void studyId;
     const current = found.study.settings;
     const flag = (value: boolean): NamedFlag => ({ value, source: 'set_topology_settings', defaulted: false });
@@ -384,6 +422,15 @@ export const setTopologySettings = defineCommand({
     };
     const nextProjection =
       projection === undefined ? current.projection : projection === null ? undefined : mergedProjection(current.projection, projection);
+    const nextSolver = solver ?? current.solver;
+    if (solver !== undefined && !isMeshStudy(found.study))
+      return fail('TOP_SETUP_INVALID', 'solver (the preconditioner) is a mesh-study setting: a voxel study always uses its multigrid');
+    if (amgPrecision !== undefined && !isMeshStudy(found.study))
+      return fail(
+        'TOP_SETUP_INVALID',
+        'amgPrecision (AMG storage) is a mesh-study setting: a voxel study has no AMG hierarchy of this kind',
+      );
+    const nextPrecision = amgPrecision ?? current.amgPrecision;
     const settings: TopologySettings = {
       penal: named('penal', current.penal),
       eminRatio: named('eminRatio', current.eminRatio),
@@ -399,6 +446,8 @@ export const setTopologySettings = defineCommand({
       protectLoadSupport: protectLoadSupport === undefined ? current.protectLoadSupport : flag(protectLoadSupport),
       optimizer: optimizer ?? current.optimizer,
       ...(nextProjection === undefined ? {} : { projection: nextProjection }),
+      ...(nextSolver === undefined ? {} : { solver: nextSolver }),
+      ...(nextPrecision === undefined ? {} : { amgPrecision: nextPrecision }),
     };
     const nextManufacturing: ManufacturingConstraints =
       manufacturing === undefined
@@ -414,13 +463,15 @@ export const setTopologySettings = defineCommand({
     if (JSON.stringify(study) === JSON.stringify(found.study))
       return fail('TOP_SETUP_INVALID', 'nothing to change: give at least one setting that differs');
     const warning =
-      settings.filter.radius.value < study.voxel
-        ? `; warning TOP_FILTER_TOO_SMALL: radius ${settings.filter.radius.value} is below 1 voxel (${study.voxel})`
+      !isMeshStudy(study) && settings.filter.radius.value < voxelOf(study)
+        ? `; warning TOP_FILTER_TOO_SMALL: radius ${settings.filter.radius.value} is below 1 voxel (${voxelOf(study)})`
         : '';
     const extras = [
       settings.projection === undefined
         ? ''
         : `projection beta ${settings.projection.betaStart.value} -> ${settings.projection.beta.value}`,
+      nextSolver === undefined ? '' : `solver ${nextSolver}`,
+      nextPrecision === undefined ? '' : `amgPrecision ${nextPrecision}`,
       nextManufacturing.extrusion === undefined ? '' : `extrusion along ${nextManufacturing.extrusion.axis}`,
       nextManufacturing.minMemberSize === undefined ? '' : `min member ${nextManufacturing.minMemberSize} ${doc.units}`,
     ].filter((text) => text !== '');

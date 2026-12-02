@@ -1,6 +1,6 @@
 /**
  * `ctx.meshTiles` host transport (RV1 RV-M5, wire contract RV1 §5d): a `MeshTilePort` that writes one job folder (job.json, positions.f32,
- * indices.u32, colors.u32), runs `llull-compute meshtiles <folder>` and reads `result.json` back as the `MeshTileSetRef`. The tiles themselves
+ * indices.u32, colors.u32, members.u32 when given), runs `llull-compute meshtiles <folder>` and reads `result.json` back as the `MeshTileSetRef`. The tiles themselves
  * land in this machine's tile store, content-addressed (`<store>/<key>/manifest.json` + `<id>.bin`, written atomically by the job; the same
  * input is a cache hit), served by `GET /assets/mesh-tiles/...` (`meshTileRoutes.ts`). Installed by the CLI and the backend only when the
  * binary exists. Environment: LLULL_TILE_CACHE (store, default ~/.llull/cache/tiles), LLULL_COMPUTE / LLULL_NATIVE_DIR, LLULL_NATIVE_KEEP=1.
@@ -41,12 +41,14 @@ const bytesOf = (view: ArrayBufferView): Buffer => Buffer.from(view.buffer, view
 
 /** The files of one job folder. */
 export function meshTileJobFiles(input: MeshTileBuildInput, store: string): Record<string, Buffer | string> {
-  return {
+  const files: Record<string, Buffer | string> = {
     'job.json': JSON.stringify({ version: 1, maxTrianglesPerTile: input.maxTrianglesPerTile ?? DEFAULT_TILE_TRIANGLES, store }),
     'positions.f32': bytesOf(input.positions),
     'indices.u32': bytesOf(input.indices),
     'colors.u32': bytesOf(input.colors),
   };
+  if (input.members !== undefined) files['members.u32'] = bytesOf(input.members);
+  return files;
 }
 
 const vec3 = (value: unknown): readonly [number, number, number] | null =>
@@ -70,7 +72,8 @@ export function parseTileSetResult(text: string): MeshTileSetRef {
   if (min === null || max === null) throw new Error('result.json bounds are not two finite xyz triples');
   if (typeof rootError !== 'number' || !Number.isFinite(rootError) || rootError < 0)
     throw new Error('result.json rootError is not a distance');
-  return { key, tiles: count('tiles'), levels: count('levels'), triangles: count('triangles'), bounds: { min, max }, rootError };
+  const ref = { key, tiles: count('tiles'), levels: count('levels'), triangles: count('triangles'), bounds: { min, max }, rootError };
+  return value['members'] === true ? { ...ref, memberChannel: true } : ref;
 }
 
 /** A port running `binary meshtiles` into the tile store `store`. */

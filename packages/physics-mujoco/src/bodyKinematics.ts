@@ -16,6 +16,8 @@ interface BodySlot {
 export interface BodyStateReader {
   /** Kinematics of the current state half a step ahead (the step midpoint); remembers the current velocities for the next call. */
   midpoint(timestep: number): Record<string, BodyKinematics>;
+  /** Pose and twist now, from a kinematics pass; leaves the midpoint memory alone. */
+  current(): Record<string, BodyKinematics>;
   /** Current velocities after a kinematics pass (also refreshes xpos / xquat for the sample). */
   sample(): Record<string, { linear: Vec3; angular: Vec3 }>;
 }
@@ -85,6 +87,13 @@ export function createBodyStateReader(
         }),
       );
     },
+    current: () =>
+      Object.fromEntries(
+        read().map(({ slot, position, orientation, linear, angular }) => [
+          slot.id,
+          { position, orientation, linearVelocity: linear, angularVelocity: angular },
+        ]),
+      ),
     sample: () => Object.fromEntries(read().map(({ slot, linear, angular }) => [slot.id, { linear, angular }])),
   };
 }

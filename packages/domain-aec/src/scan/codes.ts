@@ -31,6 +31,25 @@ export const SCAN_REMEDIATION: Readonly<Record<string, string>> = {
   SCN_REG_DEGENERATE: 'Use targets that span a plane (not collinear, not coincident).',
   SCN_REG_TARGET_NOT_FOUND: 'Move the seed onto the target (a sphere within 2 radii of the seed).',
   SCN_REG_NOT_CONVERGED: 'Give an initial transform (from targets) or a region with a larger overlap.',
+  SCN_REG_GLOBAL_NO_MATCH:
+    'The clouds share no distinctive geometry (featureless, too little overlap) or the sampling missed it: retry with more ransacIterations or another seed, crop both clouds to the shared area, register with targets, or give ICP an initial transform.',
+  SCN_REG_GLOBAL_TOO_FEW_POINTS:
+    'Global registration needs at least 100 points in both clouds (in the region): enlarge the region or attach denser scans.',
+  SCN_REG_GLOBAL_AMBIGUOUS:
+    'Two different alignments explain the clouds equally (a symmetric scene or repeated structure; heavy noise can also look like this): register with targets or give ICP an initial transform; never accept the coarse result.',
+  SCN_REG_BUNDLE_GRAPH:
+    'Give edges between two different, attached stations (each pair once, `initial` a rigid motion) and a fixed station that is one of them; see `llull describe compute_bundle_registration`.',
+  SCN_REG_BUNDLE_DISCONNECTED:
+    'Every station must be linked to the fixed station through the edges: add the missing overlapping pairs (a station in no edge cannot be placed). With edges "auto" the message names the groups (positions in `stations`), the kept pairs and the dropped pairs with their verdicts: raise ransacIterations / maxCandidatePairs, lower minOverlap, or add a station that overlaps both groups; to keep the kept pairs, register each as compute_registration (targets / global+icp), add the missing link the same way and run the bundle with explicit edges (auto and explicit edges cannot be mixed).',
+  SCN_REG_BUNDLE_EDGE_DROPPED:
+    'An automatically tested station pair was not used (ambiguous or inconsistent alignment): register that pair with compute_registration targets, or give it as an explicit edge with a checked `initial`.',
+  SCN_REG_BUNDLE_BRIDGE_UNVERIFIED:
+    'An automatically found edge on no cycle (a bridge: the only link of the stations behind it, listed in data.discovery.bridges) failed its check at the adjusted poses (overlap collapsed, point-to-plane RMS far above the other edges, or the adjustment moved it far from its discovered pose). The bundle cannot correct a bridge, so the stations behind it are unverified: register the pair with compute_registration targets and use it as an explicit edge, or add a station that overlaps both sides so the edge lies on a loop.',
+  SCN_REG_BUNDLE_LIMIT:
+    'A bundle takes 2 to 64 stations, 1 to 256 edges (automatic edges: 1 to 190 candidate pairs and at most 5 million RANSAC samples over all pairs) and at most 200000 points per station after the voxel downsample: split the project, drop weak edges, raise voxelSize, or crop a station above 5 million raw points (set_scan_crop).',
+  SCN_REG_BUNDLE_TOO_FEW_POINTS: 'A station keeps fewer than 30 points at this voxel: lower voxelSize or attach a denser scan.',
+  SCN_REG_BUNDLE_NO_OVERLAP:
+    'The named edge matches fewer than 30 point pairs at its initial transform: give it a better `initial` (compute_registration method global / targets, or global+icp) or drop the edge.',
   SCN_REG_NOT_RIGID: 'Pass the record from compute_registration unchanged.',
   SCN_REG_NOT_FOUND: 'List registrations with check_point_clouds or describe_point_cloud.',
   SCN_REG_SAME_CLOUD: 'Register two different clouds.',

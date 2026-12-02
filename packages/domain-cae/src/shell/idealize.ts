@@ -108,12 +108,13 @@ export function resolveShell(
 }
 
 /**
- * Plane-stress idealization: the faces near `sourceFacesNear` (in z = 0) with thickness `thickness`.
+ * Plane-stress / plane-strain idealization: the faces near `sourceFacesNear` (in z = 0) with thickness `thickness`.
  * @failure planeStressDomain refusals
  */
 export function resolvePlaneStress(
   doc: CadDocument,
   entityId: string,
+  state: 'plane_stress' | 'plane_strain',
   thickness: number,
   sourceFacesNear: readonly Vec3[],
   kernel: GeometryKernel | null,
@@ -121,7 +122,7 @@ export function resolvePlaneStress(
   const domain = planeStressDomain(doc, entityId, sourceFacesNear, thickness, kernel);
   if (isMidsurfaceRefusal(domain)) return domain;
   return {
-    idealization: { kind: 'plane_stress', thickness, sourceFacesNear },
-    note: `plane stress on ${domain.faces.map((face) => face.source).join(', ')}, t = ${text(thickness)}`,
+    idealization: { kind: state, thickness, sourceFacesNear },
+    note: `${state === 'plane_stress' ? 'plane stress' : 'plane strain'} on ${domain.faces.map((face) => face.source).join(', ')}, t = ${text(thickness)}`,
   };
 }

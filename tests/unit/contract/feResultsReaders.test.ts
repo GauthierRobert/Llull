@@ -26,6 +26,8 @@ const EXEMPT: Readonly<Record<string, string>> = {
     'process_report (PHY-16): lists stored displacement phases, probe readings and a beam curvature fit of an AM build; no stress verdict, margin or release decision',
   'contact/queries.ts':
     'contact_report / check_contact read contact pressures, areas, slip and penetration (PHY-06): read-outs and set-up checks, no stress allowable or margin verdict',
+  'contact/contactField.ts':
+    'contact_field paints CPRESS / CSLIP / status of the slave faces for the viewport overlay (PHY-06): a read-out, no stress allowable or margin verdict',
   'contact/jointSeries.ts':
     'bolt force (section stress integral) against the applied load for joint_stiffness_from_fe and joint_margins (PHY-06): a global force equilibrium quantity, not a local stress, so the through-thickness bending budget of TR-INT-07 does not apply; the joint margins are force ratios with stated factors, reviewRequired, FAIL / MARGINAL pending a human',
   'contact/pinInHole.ts':
@@ -78,6 +80,10 @@ const EXEMPT: Readonly<Record<string, string>> = {
     'readiness items of a thermo-mechanical chain (staleness, mapping, units); the stress verdict is compute_margins, which is gated',
   'thermomech/field.ts': 'maps the solved temperature field to the stress case (a provider of nodal temperatures); no verdict',
   'topology/checkQuery.ts': 'topology-optimization artifacts (fe_topology): density field checks, not a stress margin',
+  'topology/meshChecks.ts':
+    'check_topology items of a mesh study (mesh staleness, grading, set-up): reads the fe_mesh artifact, no stress verdict',
+  'topology/meshCreate.ts':
+    'create_topology_study / set_topology_regions on a mesh study: reads the fe_mesh artifact for its elements, no verdict',
   'topology/rebuildCompliance.ts': 'compares compliance of a rebuilt design to the topology result: a stiffness ratio, not a stress margin',
   'topology/rebuildQueries.ts': 'topology rebuild suggestions from the density field; no stress verdict',
   'topology/record.ts': 'records a topology artifact summary after re-hashing it; no verdict',

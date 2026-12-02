@@ -20,7 +20,7 @@ import { len3, scale3, sub3 } from '@lib/vec3';
 import { buildSimulationModel, type BuiltSimulation } from '../sim/simulationModel';
 import type { FlightController, FlightScenario } from './controlModel';
 import type { ControllerRuntime, Inertia3 } from './controller';
-import { combineBlocks, flightBlock, meanAxis, NOT_CONTROLLED, type FlightLoop } from './flightBlock';
+import { combineBlocks, flightBlock, meanAxis, NOT_CONTROLLED, startTiltDeg, type FlightLoop } from './flightBlock';
 import { compileFlight, withFlightLoads, type FlightRuntime } from './flightLoads';
 import { shortestArc } from './frames';
 import { assessMixer, effectiveness, type MixerRotor } from './mixer';
@@ -48,7 +48,8 @@ type FlightRefusalCode =
   | 'FLT_RUN_TOO_LONG'
   | 'FLT_DIVERGED'
   | 'FLT_MODEL_INVALID'
-  | 'FLT_NO_ENGINE';
+  | 'FLT_NO_ENGINE'
+  | 'FLT_NO_REFERENCE_ENGINE';
 
 export interface FlightRefusal {
   readonly code: FlightRefusalCode;
@@ -154,6 +155,9 @@ function compileController(
   return {
     controller,
     mixer: assessed.mixer,
+    mixerRotors: mixerRotors(own),
+    tiltAxes: own.map((rotor) => rotor.tiltAxis),
+    explicitMixer: controller.mixer !== null,
     thrustAxis,
     axisOffset: shortestArc([0, 0, 1], thrustAxis),
     massKg: vehicle.massKg,
@@ -317,7 +321,18 @@ export function runFlight(
   const ordered = controller?.rotorIds.flatMap((id) => rotors.filter((rotor) => rotor.rotor.id === id)) ?? [];
   const gravityLength = len3(gravity);
   const thrustAxis = runtime?.thrustAxis ?? meanAxis(rotors.filter((rotor) => rotor.rotor.bodyId === vehicle.id));
-  const control = runtime === null ? null : { runtime, rowOf, initialRpm: hoverRpm(runtime, ordered.length) };
+  const control =
+    runtime === null
+      ? null
+      : {
+          runtime,
+          rowOf,
+          initialRpm: hoverRpm(
+            runtime,
+            ordered.length,
+            ordered.map((rotor) => startTiltDeg(rotor, scenario)),
+          ),
+        };
   const wind = windSource(scenario.wind, scenario.durationS);
   const loop: FlightLoop = {
     scenario,
@@ -386,12 +401,13 @@ export function runFlight(
 }
 
 /** Rotor speeds of the first controller update at rest at the start pose (the run starts trimmed instead of spinning up). */
-function hoverRpm(runtime: ControllerRuntime, count: number): number[] {
+function hoverRpm(runtime: ControllerRuntime, count: number, tiltsDeg: readonly number[]): number[] {
   const out = controllerUpdate(
     runtime,
     { position: runtime.start, orientation: [1, 0, 0, 0], linearVelocity: [0, 0, 0], angularVelocity: [0, 0, 0] },
     { t: 0, position: [0, 0, 0], yawDeg: 0 },
     RESTING_MEMORY,
+    tiltsDeg,
   );
   return Array.from({ length: count }, (_, i) => out.rpm[i] ?? 0);
 }

@@ -17,6 +17,8 @@ class OpProgress : public Message_ProgressIndicator {
  public:
   OpProgress();
   bool broke() const;
+  // True once the deadline passed or the request was cancelled; safe to call from worker threads (check_pairs polls it between pairs).
+  bool expired() { return UserBreak() == Standard_True; }
   std::string stage();
   double fraction();
 

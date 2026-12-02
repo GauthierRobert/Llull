@@ -10,9 +10,8 @@
 
 import { withFullResolution } from '@core/geometry/entityTriangles';
 import { defaultMeshAssetStore } from '../meshAssets/store';
-import type { FeTopologyArtifact, TopologyConstraint, TopologyHistoryRow, TopologyStudy } from '@core/model/topology';
+import type { FeTopologyArtifact, TopologyStudy } from '@core/model/topology';
 import { FEA_SOLVE_TIMEOUT_S, type FeaHost, type FeaToolResult } from '@protocol/index';
-import { isRecord } from '@lib/isRecord';
 import {
   buildTopologyArtifact,
   buildTopologyJob,
@@ -20,104 +19,27 @@ import {
   type TopologySolveOutput,
   topologySummary,
   findStudy,
+  isMeshStudy,
 } from '@cae/index';
-import { feaFailure } from '../fea/feaCommon';
-import { f64Values, readOutput, withJobFolder, type JobRun } from './computeJob';
-import { nativeInstallHint } from './nativeBinary';
+import { readOutput, withJobFolder } from './computeJob';
 import type { NativeDeps } from './fatigueField';
-import { loadResume, saveResume, topologyJobFiles, type ResumeState, type TopologyDevice } from './topologyJobFiles';
+import { loadResume, saveResume, topologyJobFiles, type ResumeState, voxelResumeKey } from './topologyJobFiles';
+import {
+  DEFAULT_TOPOLOGY_TIMEOUT_S,
+  deadlineOf,
+  failure,
+  missingTool,
+  type Outputs,
+  parseResult,
+  progressLine,
+  resumeStateOf,
+  type TopologySolveOptions,
+  TOOL,
+  topCode,
+} from './topologySolveCommon';
+import { runTopologyMeshSolve } from './topologyMeshSolve';
 
-const TOOL = 'topology_solve';
-export const DEFAULT_TOPOLOGY_TIMEOUT_S = 1800;
-/** Share of `timeoutS` the job may run before it checkpoints itself, and the least margin kept for the final solve and the outputs. */
-const DEADLINE_SHARE = 0.9;
-const DEADLINE_MARGIN_S = 5;
-
-/**
- * The job's wall-clock budget for a hard timeout of `seconds`: about 90 % of it, at least `DEADLINE_MARGIN_S` short of it. Below the margin it
- * is 0: the job checkpoints after its first iteration, so even a tiny timeout keeps the margin for the final solve and the outputs.
- */
-export const deadlineOf = (seconds: number): number =>
-  Math.max(0, Math.min(Math.floor(seconds * DEADLINE_SHARE), seconds - DEADLINE_MARGIN_S));
-
-export interface TopologySolveOptions {
-  readonly timeoutS?: number;
-  /** Continue the last run of the study (finished or checkpointed: its design, warm start and optimiser state). */
-  readonly resumeFromLast?: boolean;
-  readonly device?: TopologyDevice;
-}
-
-const failure = (code: string, message: string, ids: readonly string[], extra: Record<string, unknown> = {}): FeaToolResult => ({
-  ...feaFailure(TOOL, code, message, ids),
-  data: { code, ...extra },
-});
-
-type Status = 'converged' | 'max_iterations' | 'checkpoint';
-
-interface ParsedResult extends Omit<TopologySolveOutput, 'status'> {
-  readonly status: Status;
-}
-
-const isConstraint = (value: unknown): value is TopologyConstraint =>
-  isRecord(value) &&
-  (value['name'] === 'volume' || value['name'] === 'compliance' || value['name'] === 'displacement') &&
-  (value['label'] === undefined || typeof value['label'] === 'string') &&
-  typeof value['value'] === 'number' &&
-  typeof value['limit'] === 'number' &&
-  typeof value['satisfied'] === 'boolean';
-
-/** The `result.json` fields the artifact needs, or an explanation. */
-function parseResult(text: string, version: string): ParsedResult | string {
-  let value: unknown;
-  try {
-    value = JSON.parse(text);
-  } catch {
-    return 'result.json is not JSON';
-  }
-  if (!isRecord(value)) return 'result.json is not an object';
-  const { compliance, perLoadCase, iterations, status, history, device, deterministic, optimizer, constraints, projection } = value;
-  if (
-    typeof compliance !== 'number' ||
-    !isRecord(perLoadCase) ||
-    typeof iterations !== 'number' ||
-    (status !== 'converged' && status !== 'max_iterations' && status !== 'checkpoint') ||
-    !Array.isArray(history) ||
-    (device !== 'cpu' && device !== 'gpu') ||
-    typeof deterministic !== 'boolean'
-  )
-    return 'result.json lacks compliance, perLoadCase, iterations, status, history, device or deterministic';
-  const beta = isRecord(projection) ? projection['beta'] : undefined;
-  const eta = isRecord(projection) ? projection['eta'] : undefined;
-  return {
-    compliance,
-    perLoadCase: perLoadCase as Record<string, number>,
-    iterations,
-    status,
-    history: history as TopologyHistoryRow[],
-    device,
-    deterministic,
-    version,
-    ...(optimizer === 'oc' || optimizer === 'mma' ? { optimizer } : {}),
-    ...(Array.isArray(constraints) && constraints.every(isConstraint) ? { constraints } : {}),
-    ...(typeof beta === 'number' && typeof eta === 'number' ? { projection: { beta, eta } } : {}),
-  };
-}
-
-/** Native failure -> the TOP_* code the agent sees (the job's own code is kept in `data.nativeCode`). */
-function topCode(run: JobRun): string {
-  if (run.code === 'NATIVE_TIMEOUT') return 'TOP_SOLVER_TIMEOUT';
-  if (run.code === 'NATIVE_TOOL_MISSING') return 'TOP_TOOL_MISSING';
-  return run.code === 'TOP_GRID_TOO_LARGE' ? 'TOP_GRID_TOO_LARGE' : 'TOP_SOLVER_FAILED';
-}
-
-function missingTool(studyId: string): FeaToolResult {
-  return failure(
-    'TOP_TOOL_MISSING',
-    `llull-compute is not installed: topology_solve has no TypeScript fallback. NATIVE_TOOL_MISSING: ${nativeInstallHint('llull-compute')}.`,
-    [studyId],
-    { nativeCode: 'NATIVE_TOOL_MISSING' },
-  );
-}
+export { DEFAULT_TOPOLOGY_TIMEOUT_S, deadlineOf, type TopologySolveOptions };
 
 interface Solved {
   readonly artifact: FeTopologyArtifact;
@@ -133,38 +55,6 @@ interface Checkpointed {
   readonly deadlineS: number;
   readonly elapsedMs: number;
   readonly state: ResumeState;
-}
-
-/** One progress line; a resumed run continues the numbering (`done` iterations were run before, the cap is the study's total). */
-const progressLine = (event: Readonly<Record<string, unknown>>, done: number): string => {
-  const number = (key: string): string => (typeof event[key] === 'number' ? Number(event[key]).toPrecision(6) : '?');
-  const count = (key: string): string => (typeof event[key] === 'number' ? String(Number(event[key]) + done) : '?');
-  return `${TOOL}: iteration ${count('it')}/${count('total')} compliance ${number('compliance')} volume ${number('volume')} change ${number('change')}`;
-};
-
-interface Outputs {
-  readonly field: Buffer;
-  readonly design: Buffer;
-  readonly result: Buffer;
-  readonly displacements?: Buffer;
-  readonly state?: Buffer;
-  readonly mma?: Buffer;
-}
-
-/** The resume state a run leaves behind (the native outputs plus the accumulated iteration count and history). */
-function resumeStateOf(outputs: Outputs, iterations: number, history: readonly TopologyHistoryRow[]): ResumeState {
-  const copy = new Uint8Array(outputs.design.length);
-  copy.set(outputs.design);
-  const displacements = outputs.displacements === undefined ? undefined : f64Values(outputs.displacements);
-  const mma = outputs.mma === undefined ? undefined : f64Values(outputs.mma);
-  return {
-    design: new Float64Array(copy.buffer),
-    ...(displacements === undefined ? {} : { displacements }),
-    ...(outputs.state === undefined ? {} : { state: outputs.state.toString('utf8') }),
-    ...(mma === undefined ? {} : { mma }),
-    iterations,
-    history,
-  };
 }
 
 /** The native run: job folder, `llull-compute topopt`, outputs read back (hash-checked). */
@@ -269,6 +159,7 @@ export async function runTopologySolve(
   const found = findStudy(doc, studyId);
   if (found === undefined) return failure('TOP_STUDY_NOT_FOUND', `no topology study '${studyId}': create_topology_study first`, [studyId]);
   const study: TopologyStudy = found.study;
+  if (isMeshStudy(study)) return runTopologyMeshSolve(study, options, host, deps);
   // The job reads triangles: hand it the stored meshes of asset-backed bodies, not their display level of detail (it refuses what it cannot get).
   const regionIds = [...study.keepIn, ...study.keepOut].flatMap((region) =>
     region.kind === 'entity' ? [region.entityId] : region.kind === 'box' ? [] : [region.target.entityId],
@@ -278,7 +169,7 @@ export async function runTopologySolve(
   const { job } = built;
 
   if (deps.runner.binary === null) return missingTool(studyId);
-  const resume = options.resumeFromLast === true ? loadResume(deps.store.directory, studyId, job) : null;
+  const resume = options.resumeFromLast === true ? loadResume(deps.store.directory, studyId, voxelResumeKey(job)) : null;
   const note =
     options.resumeFromLast === true && resume === null
       ? ' (resumeFromLast: no saved run of this study for these inputs, started from the uniform design)'

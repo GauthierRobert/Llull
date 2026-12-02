@@ -18,6 +18,7 @@ import { isRecord } from '@lib/isRecord';
 import { runExchangeTool } from '../exchangeResult';
 import { defaultMeshAssetStore } from '../meshAssets/store';
 import { defaultImageAssetStore } from '../imageAssets/store';
+import { photoToPng } from '../imageAssets/photoImport';
 import type { ExchangeOptions } from '../pythonExchange';
 import type { CommandOutcome } from '@protocol/restProtocol';
 
@@ -40,7 +41,7 @@ export function exchangeTool(name: string): ToolDefinition | undefined {
 /** `alias`: a second parameter name (kept in the params as provenance) that also names the file when the content parameter is absent. */
 interface FileTarget {
   readonly key: string;
-  readonly encoding: 'base64' | 'utf8' | 'meshFile' | 'imageFile';
+  readonly encoding: 'base64' | 'utf8' | 'meshFile' | 'imageFile' | 'photoFile';
   readonly alias?: string;
   /** Other content parameters of the tool: when one of them is given, the alias is only provenance and nothing is read. */
   readonly alternatives?: readonly string[];
@@ -54,6 +55,7 @@ const FILE_PARAMS: Readonly<Record<string, FileTarget>> = {
   import_iges: { key: 'igesBase64', encoding: 'base64' },
   import_mesh_file: { key: 'fileKey', encoding: 'meshFile' },
   import_texture: { key: 'fileKey', encoding: 'imageFile' },
+  compare_to_photo: { key: 'imageKey', encoding: 'photoFile' },
   import_gltf: { key: 'dataBase64', encoding: 'base64' },
   import_usd: { key: 'dataBase64', encoding: 'base64' },
   link_document: { key: 'fileKey', encoding: 'meshFile', alias: 'path', alternatives: ['text'] },
@@ -81,6 +83,7 @@ const FILE_PARAMS: Readonly<Record<string, FileTarget>> = {
 function readTarget(file: string, target: FileTarget): string {
   const bytes = fs.readFileSync(file);
   if (target.encoding === 'imageFile') return defaultImageAssetStore().writeImage(bytes);
+  if (target.encoding === 'photoFile') return defaultImageAssetStore().writeImage(photoToPng(bytes));
   return target.encoding === 'meshFile' ? defaultMeshAssetStore().putFile(bytes) : bytes.toString(target.encoding);
 }
 
@@ -94,7 +97,7 @@ export function takesFileParam(name: string): boolean {
  * same against a local doc, the desktop app or a remote server).
  * @failure unreadable file -> Error; `file` on a tool without content -> Error
  */
-export function withFileContent(name: string, params: unknown): unknown {
+function withMainFileContent(name: string, params: unknown): unknown {
   if (!isRecord(params)) return params;
   const target = FILE_PARAMS[name];
   const alias = target?.alias;
@@ -113,6 +116,21 @@ export function withFileContent(name: string, params: unknown): unknown {
   )
     return { ...params, [target.key]: readTarget(params[alias], target) };
   return params;
+}
+
+/** A second file parameter of a tool and the key of the image store it becomes: `compare_to_photo maskFile=PATH` -> `maskKey`. */
+const SECOND_FILE_PARAMS: Readonly<Record<string, { readonly param: string; readonly key: string }>> = {
+  compare_to_photo: { param: 'maskFile', key: 'maskKey' },
+};
+
+/** `withMainFileContent` plus the tool's second file parameter (a mask image), stored like the photo. */
+export function withFileContent(name: string, params: unknown): unknown {
+  const main = withMainFileContent(name, params);
+  const second = SECOND_FILE_PARAMS[name];
+  const file = second !== undefined && isRecord(main) ? main[second.param] : undefined;
+  if (second === undefined || !isRecord(main) || typeof file !== 'string') return main;
+  const { [second.param]: _file, ...rest } = main;
+  return { ...rest, [second.key]: readTarget(file, { key: second.key, encoding: 'photoFile' }) };
 }
 
 /**

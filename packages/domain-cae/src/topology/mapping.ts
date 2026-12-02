@@ -92,7 +92,7 @@ const scaleOf = (triangles: readonly Triangle[]): number =>
   Math.max(1e-12, maxOf(triangles.flatMap((t) => t.map((p) => maxOf(p.map(Math.abs))))));
 
 /** Triangles coplanar with `seed` that are connected to it through shared vertices. */
-function planarGroup(triangles: readonly Triangle[], seed: number): number[] {
+export function planarGroup(triangles: readonly Triangle[], seed: number): number[] {
   const seedNormal = normalOf(triangles[seed] as Triangle);
   const seedPoint = (triangles[seed] as Triangle)[0];
   const tolerance = 1e-7 * scaleOf(triangles);

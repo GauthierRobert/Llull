@@ -28,7 +28,9 @@ import { recordedGridStudy } from '../unit/aero/cfd/studyFixtures';
 import { docWith, sampleCatalogFile } from '../unit/aero/fasteners/fixtures';
 import type { SliceMutation } from './sliceMutations';
 import { bracket, RULE } from '../unit/aero/sheetmetal/helpers';
+import { durabilityRetardationDoc } from '../unit/cae/fracture/support';
 import { mbbModel } from '../unit/cae/topology/support';
+import { contextOf, meshStudyModel } from '../unit/cae/topology/meshSupport';
 import { blocks, must, pairParams } from '../unit/cae/contact/support';
 import { creepCube, holdFrd, solveCube } from '../unit/cae/creep/support';
 import { amBar } from '../unit/cae/process/support';
@@ -725,6 +727,28 @@ export const SLICE_SEEDS: Readonly<Record<string, PluginSliceSeed>> = {
       }),
     },
   },
+  // ENG-5: Willenborg retardation, a bending surface crack and a corner crack in the durability slice
+  'cae#durability': {
+    roots: ['analysis'],
+    build: durabilityRetardationDoc,
+    query: {
+      name: 'stress_intensity',
+      params: (doc) => ({ crackId: doc.analysis?.durability?.crackOrder[0] ?? 'missing', stress: { value: 100, unit: 'MPa' } }),
+    },
+    mutate: {
+      name: 'define_crack',
+      params: constant({
+        name: 'fuzz crack',
+        geometry: {
+          kind: 'corner_quarter_elliptical',
+          a: { value: 3, unit: 'mm' },
+          c: { value: 6, unit: 'mm' },
+          t: { value: 10, unit: 'mm' },
+          b: { value: 100, unit: 'mm' },
+        },
+      }),
+    },
+  },
   // 14 FLL-M1: an implicit body (with its material) analysed with mesh source implicit_field
   'cae#field-mesh': {
     roots: ['analysis', 'implicit'],
@@ -835,7 +859,16 @@ export const SLICE_SEEDS: Readonly<Record<string, PluginSliceSeed>> = {
   },
   topology: {
     roots: ['analysis'],
-    build: () => mbbModel().doc,
+    build: () => {
+      // one box keep-in and one entity keep-out: the regions of a file are part of the slice
+      const model = mbbModel();
+      const boss = must(model.doc, 'add_box', { size: [3, 3, 1], position: [30, 10, 0], anchor: 'min' });
+      return must(boss.doc, 'set_topology_regions', {
+        studyId: model.studyId,
+        keepIn: [{ kind: 'box', min: [0, 0, 0], max: [2, 2, 1] }],
+        keepOut: [{ kind: 'entity', entityId: boss.affected[0] ?? '' }],
+      }).doc;
+    },
     query: { name: 'check_topology', params: (doc) => ({ studyId: studyId(doc) }) },
     mutate: { name: 'set_topology_settings', params: (doc) => ({ studyId: studyId(doc), penal: 3 }) },
   },
@@ -854,6 +887,35 @@ export const SLICE_SEEDS: Readonly<Record<string, PluginSliceSeed>> = {
           ],
         },
       }).doc;
+    },
+    query: { name: 'check_topology', params: (doc) => ({ studyId: studyId(doc) }) },
+    mutate: { name: 'set_topology_settings', params: (doc) => ({ studyId: studyId(doc), penal: 3 }) },
+  },
+  // TOP-U U2: a mesh study (discretization mesh, no `voxel`) on a recorded 05 mesh
+  'topology#mesh': {
+    roots: ['analysis'],
+    build: () => {
+      const model = meshStudyModel();
+      const boss = must(model.doc, 'add_box', { size: [1, 2, 2], position: [3, 0, 0], anchor: 'min' }, contextOf(model.store));
+      const regions = must(
+        boss.doc,
+        'set_topology_regions',
+        {
+          studyId: model.studyId,
+          keepIn: [
+            { kind: 'box', min: [6, -1, -1], max: [9, 3, 3] },
+            { kind: 'target', target: { entityId: model.entityId, facesNear: [[0, 1, 1]] }, depthVoxels: 1 },
+          ],
+          keepOut: [{ kind: 'entity', entityId: boss.affected[0] ?? '' }],
+        },
+        contextOf(model.store),
+      );
+      return must(
+        regions.doc,
+        'set_topology_settings',
+        { studyId: model.studyId, solver: 'jacobi', amgPrecision: 'mixed' },
+        contextOf(model.store),
+      ).doc;
     },
     query: { name: 'check_topology', params: (doc) => ({ studyId: studyId(doc) }) },
     mutate: { name: 'set_topology_settings', params: (doc) => ({ studyId: studyId(doc), penal: 3 }) },
@@ -1004,6 +1066,28 @@ export const SLICE_SEEDS: Readonly<Record<string, PluginSliceSeed>> = {
             setpoints: [{ t: 0, pivotDeg: { wing: 3 } }],
             wind: { turbulence: { sigmaMps: [1, 1, 0.5], seed: 5 } },
           },
+        ],
+        [
+          'set_rotor_tilt',
+          {
+            rotor: 'r-static',
+            axis: [0, 1, 0],
+            minDeg: -30,
+            maxDeg: 100,
+            initialDeg: 5,
+            rateDegS: 90,
+            timeConstantS: 0.05,
+            channel: 6,
+            holdPowerW: 0.4,
+            energyPerDegJ: 0.01,
+            stallTorqueNm: 0.8,
+            noLoadRateDegS: 120,
+            thrustArmM: 0.01,
+          },
+        ],
+        [
+          'define_flight_scenario',
+          { body: 'frame', durationS: 1, id: 'tilting', setpoints: [{ t: 0 }, { t: 0.5, tiltDeg: { 'r-static': 60 } }] },
         ],
       ];
       return steps.reduce((doc, [name, params]) => execute(doc, name, params).document, quadDrone());
@@ -1194,7 +1278,17 @@ export const DYNAMICS_SEED: PluginSliceSeed = {
       },
       {
         name: 'add_transmission',
-        params: { kind: 'gear', driver: 'j', driven: 'j2', ratio: 2, efficiency: 0.95, efficiencyBack: 0.9, backlashDeg: 0.5, id: 'tg' },
+        params: {
+          kind: 'gear',
+          driver: 'j',
+          driven: 'j2',
+          ratio: 2,
+          efficiency: 0.95,
+          efficiencyBack: 0.9,
+          backlashDeg: 0.5,
+          backlashInertia: 'per_step',
+          id: 'tg',
+        },
       },
       { name: 'add_transmission', params: { kind: 'lead_screw', screw: 'j', nut: 'jn', leadMm: 5, meanDiameterMm: 10, mu: 0.1, id: 'ts' } },
       {
@@ -1209,7 +1303,7 @@ export const DYNAMICS_SEED: PluginSliceSeed = {
             viscousNmsPerRad: 0.001,
             source: { name: 'seed', grade: 'C' },
           },
-          limits: { min: -2, max: 2, stiffness: 10, restitution: 0.5 },
+          limits: { min: -2, max: 2, stiffness: 10, restitution: 0.5, inertia: 'per_step' },
           armatureKgM2: 1e-6,
         },
       },
@@ -1245,8 +1339,41 @@ export const DYNAMICS_SEED: PluginSliceSeed = {
           bulkModulusPa: 1.2e9,
           deadVolumeCm3: 300,
           valveProfile: 'vo',
+          leakageLpmPerMPa: 0.3,
+          reliefValve: { crackingPressurePa: 1.2e7, flowLpmPerMPa: 5 },
+          pistonSealLeakageLpmPerMPa: 0.2,
+          circuit: 'meter_out',
+          returnDeadVolumeCm3: 120,
+          inletCompressibility: true,
+          inletOrificeAreaMm2: 8,
+          supplyCheckValve: { crackingPressurePa: 1e5 },
+          pumpFlowLimitLpm: 30,
           source: { name: 'seed', grade: 'C' },
           id: 'hc',
+        },
+      },
+      {
+        name: 'add_hydraulic_cylinder',
+        params: {
+          joint: 'jn',
+          boreMm: 50,
+          rodDiameterMm: 22,
+          strokeMm: 200,
+          initialExtensionMm: 20,
+          extendsAlong: 'positive',
+          direction: 'extend',
+          supplyPressurePa: 1e7,
+          orificeAreaMm2: 2,
+          dischargeCoefficient: 0.62,
+          oilDensityKgM3: 850,
+          bulkModulusPa: 1.2e9,
+          deadVolumeCm3: 300,
+          valveProfile: 'vo',
+          pistonSealLeakageLpmPerMPa: 0.2,
+          supplyCheckValve: { crackingPressurePa: 2e5 },
+          pumpFlowLimitLpm: 20,
+          source: { name: 'seed', grade: 'C' },
+          id: 'hc2',
         },
       },
       {

@@ -156,6 +156,79 @@ describe('compute_margins criterion joint', () => {
   });
 });
 
+describe('compute_margins criterion joint: joint_slip row from the FE bolt force', () => {
+  const SLIP = { shearLoad: { value: 100, source: 'unit test shear' }, mu: 0.2, surface: 'uncoated_clean_metal' };
+  const withSlip = (extra: Record<string, unknown> = {}): Record<string, unknown> => ({
+    slip: SLIP,
+    factors: { ...FACTORS, slip: 1.5 },
+    ...extra,
+  });
+
+  it('MS = mu (N(Pf) - Pf) / (FS_slip Ps) - 1 with Pf = FS_slip P and N from the FE curve, reviewRequired, pure', () => {
+    const j = joint([5, 5, 5, 0, 0]);
+    const before = structuredClone(j.doc);
+    const result = margins(j, withSlip());
+    expect(result.error).toBeUndefined();
+    expect(j.doc).toEqual(before);
+    const data = result.data as Data;
+    const row = data.rows.find((entry) => entry.criterion === 'joint_slip');
+    // Pf = 150: N = 1000 + 0.2 x 150 = 1030, clamp = 880
+    expect(row).toMatchObject({
+      reviewRequired: true,
+      boltForce: expect.closeTo(1030, 9),
+      clampForce: expect.closeTo(880, 9),
+      factoredLoad: 150,
+    });
+    expect(row?.ms).toBeCloseTo((0.2 * 880) / (1.5 * 100) - 1, 12);
+    expect(row?.['pretensionModelled']).toMatchObject({ preloadMin: null, fePreload: expect.closeTo(1000, 6) });
+    expect(data.omitted).toEqual([]);
+    expect((data as unknown as { factors: { slip: number } }).factors.slip).toBe(1.5);
+    expect(result.summary).toContain('joint_slip MS');
+  });
+
+  it('slip.preloadMin reduces the clamp by the preload loss (FE 1000 - 900)', () => {
+    const j = joint([5, 5, 5, 0, 0]);
+    const row = (
+      margins(j, withSlip({ slip: { ...SLIP, preloadMin: { value: 900, source: 'bolted_joint_check' } } })).data as Data
+    ).rows.find((r) => r.criterion === 'joint_slip');
+    expect(row?.['clampForce']).toBeCloseTo(780, 9);
+  });
+
+  it('a clamp zone that is open at the factored load gives MS -1, a FAIL pending a human', () => {
+    const j = joint([5, 5, 5, 0, 0]);
+    const row = (margins(j, withSlip({ factors: { ...FACTORS, slip: 2.5 } })).data as Data).rows.find((r) => r.criterion === 'joint_slip');
+    expect(row).toMatchObject({ clampForce: 0, clampZoneOpen: true, ms: -1, status: 'FAIL', disposition: 'pending_human' });
+  });
+
+  it('evaluates N at the factored load (250 x 1.5 = 375: N = 1075, clamp 700); a factored load beyond the curve gives no row and a warning', () => {
+    const j = joint([5, 5, 5, 5, 5]);
+    const row = (margins(j, withSlip({ designLoad: { value: 250, source: 's' } })).data as Data).rows.find(
+      (r) => r.criterion === 'joint_slip',
+    );
+    expect(row?.ms).toBeCloseTo((0.2 * 700) / 150 - 1, 9);
+    const none = (margins(j, withSlip({ designLoad: { value: 300, source: 's' } })).data as Data).warnings.join(' ');
+    expect(none).toContain('outside the load range');
+  });
+
+  it.each([
+    ['no slip factor', { slip: SLIP }, 'CNT_FACTORS_UNSET'],
+    ['a shear load of 0', withSlip({ slip: { ...SLIP, shearLoad: { value: 0, source: 's' } } }), 'CNT_INPUT_INVALID'],
+    ['a friction of 0', withSlip({ slip: { ...SLIP, mu: 0 } }), 'CNT_INPUT_INVALID'],
+    ['mu above the cap without a test record', withSlip({ slip: { ...SLIP, mu: 0.3 } }), 'CNT_INPUT_INVALID'],
+    ['mu above the 0.1 cap of another surface', withSlip({ slip: { ...SLIP, mu: 0.15, surface: 'other' } }), 'CNT_INPUT_INVALID'],
+  ])('refuses %s with %s', (_label, extra, code) => {
+    const j = joint([5, 5, 5, 5, 5]);
+    const result = margins(j, extra);
+    expect(result.error?.code).toBe(code);
+    expect(result.document).toEqual(j.doc);
+  });
+
+  it('accepts a mu above the cap with a test record', () => {
+    const j = joint([5, 5, 5, 5, 5]);
+    expect(margins(j, withSlip({ slip: { ...SLIP, mu: 0.3, testRecord: 'test report T-1' } })).error).toBeUndefined();
+  });
+});
+
 describe('dispose_margin on a joint row (one signed human gate)', () => {
   const SIGNER = 'Dr. Reviewer';
   const JUSTIFICATION = 'joint tested to 1.4 x limit, report J-7';

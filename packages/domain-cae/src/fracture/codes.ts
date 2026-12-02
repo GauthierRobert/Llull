@@ -9,16 +9,16 @@ export interface Refusal {
 
 const REMEDIATION: Readonly<Record<string, string>> = {
   FRC_CRACK_INVALID:
-    'give lengths > 0 in a length unit with a < W/2 (centre), a < b (edge), a < t, 0.2 <= a/c <= 2 and c/b < 0.5 (surface)',
+    'give lengths > 0 in a length unit with a < W/2 (centre), a < b (edge), a < t, 0.2 <= a/c <= 2 and c/b < 0.5 (surface, corner)',
   FRC_CRACK_NOT_FOUND: 'define the crack with define_crack',
   FRC_CRACK_IN_USE: 'delete the crack-growth case that uses it first',
   FRC_CASE_NOT_FOUND: 'create the case with create_crack_growth_case',
   FRC_CASE_INVALID: 'check histories (stress kind), aInitial (> 0, < the K-solution limit) and the optional sizes',
   FRC_K_SOLUTION_OUT_OF_RANGE: 'the crack size is outside the validity of the K solution: use another geometry or an FE K',
   FRC_K_SOLUTION_UNCONFIRMED:
-    'surface-crack K (Newman-Raju) is indicative only until OQ-FRC-01 is closed by a human check against the paper',
+    'surface / corner-crack K (Newman-Raju; tension, bending H, corner) is indicative only until OQ-FRC-01 is closed by a human check against the paper',
   FRC_RETARDATION_INVALID:
-    'retardation needs { kind: wheeler, exponent > 0, source (non-empty), plasticZone }, a Fty on the material record, cycle_by_cycle sequence and a through crack',
+    'retardation needs { kind: wheeler, exponent > 0, source (non-empty), plasticZone } or { kind: willenborg, source, plasticZone, shutOffRatio? > 1 }, a Fty on the material record, cycle_by_cycle sequence and a through crack',
   FRC_SURFACE_INTERVAL_UNSUPPORTED:
     'a surface crack has no single detectable size: use compute_crack_growth from a given (aInitial, cInitial)',
   FRC_MODEL_MISSING:
@@ -31,7 +31,8 @@ const REMEDIATION: Readonly<Record<string, string>> = {
   FRC_ANALYSIS_NOT_FOUND: 'create the analysis with create_analysis, mesh and solve it (fea_mesh, fea_solve)',
   FRC_RESULTS_STALE: 'the analysis inputs changed after the solve: re-run fea_mesh and fea_solve',
   FRC_RESULTS_MISSING: 'solve the analysis on this machine (fea_solve) so the verified results and a DISP field exist',
-  FRC_MESH_UNSUPPORTED: 'the interaction integral needs a 2D mesh (CPS3, CPS4, CPS6, CPS8) with valid, non-inverted elements',
+  FRC_MESH_UNSUPPORTED:
+    'the interaction integral needs a 2D mesh (CPS3, CPS4, CPS6, CPS8 plane stress or CPE3, CPE4, CPE6, CPE8 plane strain, not mixed) with valid, non-inverted elements',
   FRC_TIP_NOT_FOUND: 'the crack tip must coincide with a mesh node: give its exact coordinates in document units',
   FRC_NO_CRACK_SEAM: 'mesh the crack with duplicated nodes on its two faces (no element across the crack line behind the tip)',
   FRC_MULTI_MATERIAL_DOMAIN: 'reduce rings so the integration domain lies in one material',

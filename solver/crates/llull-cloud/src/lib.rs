@@ -8,12 +8,16 @@
 //! does not depend on the thread count or the platform C library.
 
 pub mod asset;
+pub mod bundle;
+pub mod bundle_auto;
+pub mod bundle_op;
 pub mod cloud;
 pub mod compare;
 pub mod compare_op;
 pub mod distance;
 pub mod error;
 pub mod fit;
+pub mod global;
 #[cfg(feature = "gpu")]
 pub mod gpu;
 pub mod job;

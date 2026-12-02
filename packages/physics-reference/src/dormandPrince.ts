@@ -22,6 +22,8 @@ export interface IntegratorOptions {
   readonly rtol: number;
   readonly atol: number;
   readonly maxSubsteps: number;
+  /** The first `controlled` components of `y` carry the step-size error control; the rest (energy accumulators) are integrated with the same stage weights but never reject or shrink a step. Default: all. */
+  readonly controlled?: number;
   /** Called with every accepted state and its time (the loop projection, the friction latch); may modify it. */
   readonly afterStep?: (y: number[], t: number) => void;
   /**
@@ -63,7 +65,7 @@ function rkStep(f: Derivative, t: number, y: readonly number[], h: number, optio
   }
   const next = y.map((value, i) => value + h * solution.reduce((sum, a, j) => sum + a * at(elementAt(k, j), i), 0));
   let error = 0;
-  for (let i = 0; i < y.length; i++) {
+  for (let i = 0; i < (options.controlled ?? y.length); i++) {
     const estimate = h * E.reduce((sum, e, stage) => sum + e * at(elementAt(k, stage), i), 0);
     error = Math.max(error, Math.abs(estimate) / (options.atol + options.rtol * Math.max(Math.abs(at(y, i)), Math.abs(at(next, i)))));
   }

@@ -4,6 +4,7 @@
 import type { Vec3 } from '@core/model/types';
 import { isRecord } from '@lib/isRecord';
 import type { StatusTone } from '@ui/panels/PanelParts';
+import { parseMixerFallbackTicks, parseTiltRotors, type TiltRotorResult } from './tiltData';
 
 export type FlightVerdict = 'PASS' | 'MARGINAL' | 'FAIL';
 
@@ -44,6 +45,10 @@ export interface FlightRunView {
   readonly positionM: readonly Vec3[];
   readonly setpointM: readonly Vec3[];
   readonly tiltDeg: readonly number[];
+  /** Rotors with a tilt servo: angle, servo energy, hinge moment, stall time. */
+  readonly tiltRotors: readonly TiltRotorResult[];
+  /** Controller updates that flew the θ = 0 mixer (FLT_MIXER_TILT_FALLBACK); 0 when none. */
+  readonly mixerFallbackTicks: number;
   /** Absolute centre-of-mass path, document units (what the viewport draws). */
   readonly path: readonly Vec3[];
 }
@@ -113,6 +118,8 @@ export function parseFlightRun(data: unknown): FlightRunView | null {
     positionM: alignedTo(times, vec3List(series['positionM'])),
     setpointM: alignedTo(times, vec3List(series['setpointM'])),
     tiltDeg: numbers(series['tiltDeg']),
+    tiltRotors: parseTiltRotors(data),
+    mixerFallbackTicks: parseMixerFallbackTicks(data),
     path: alignedTo(times, vec3List(record(poses[vehicleId])['position'])),
   };
 }

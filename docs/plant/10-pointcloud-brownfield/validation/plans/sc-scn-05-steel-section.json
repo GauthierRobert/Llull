@@ -1,12 +1,12 @@
 {
   "id": "SC-SCN-05",
-  "status": "DRAFT - the commands exist (fit_steel_member data.extractions[0].extraction -> commit_asbuilt_extraction, tests/unit/scan/steelCommit.test.ts resolves the binding); the $fromStep plan binding is not in build_project yet",
+  "status": "RUNNABLE with a scan port - tests/golden/fromStepPlans.test.ts runs this plan through build_project with a scripted native answer (fit_steel_member needs the native llull-cloud sidecar; set assetKey to the key printed by llull scan import). The $fromStep binding is built (TR-SCN-03).",
   "validates": [
     "VC-SCN-23"
   ],
   "description": "Recognise an existing IPE 300 beam in a scan and create the as-built steel member",
   "prerequisites": [
-    "llull scan import validation/data/synthetic/stl-a.csv format=xyz sourceUnit=m --json"
+    "llull scan import validation/data/synthetic/stl-a.csv format=xyz sourceUnit=m --json (copy its assetKey into the attach_point_cloud step)"
   ],
   "actions": [
     {
@@ -25,6 +25,7 @@
     {
       "command": "attach_point_cloud",
       "params": {
+        "assetKey": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "sourceSha256": "5d4c32da98c6634a34426bf1400cdb3e8b0a12aee25abe231b07745958b16427",
         "name": "beam scan"
       },
@@ -109,5 +110,5 @@
       "contains": "$member"
     }
   ],
-  "planBinding": "{\"$fromStep\": alias, \"path\": ...} binds a value from an earlier query step's data (TR-SCN-03, a build_project extension; not in core yet)"
+  "planBinding": "{\"$fromStep\": alias, \"path\": \"a.b.0\"} binds a deep copy of the data of an earlier step that was bound with \"as\" (build_project, TR-SCN-03; refused PLAN_FROM_STEP_UNRESOLVED when the alias is unknown / later / without data or the path is missing)"
 }

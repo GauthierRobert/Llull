@@ -9,6 +9,7 @@ import { canonicalJson } from '../../lib/canonicalJson';
 import { isRecord } from '../../lib/isRecord';
 import { stepKeyOf } from '../../lib/id';
 import { stepKeysOf } from '../../model/mergedStepKeys';
+import { wrapAtPaths } from '../../lib/literalValue';
 import { currentContext } from '../context';
 import { defineCommand, z } from '../schema';
 import { kernelRefusal } from '../kernelRefusal';
@@ -20,7 +21,8 @@ const COMMAND = 'squash_steps';
 /** The plan actions a step contributes to the merged step (a recorded `build_project` contributes its own actions). */
 function actionsOf(step: FeatureStep): unknown[] {
   if (step.name === 'build_project' && isRecord(step.params) && Array.isArray(step.params['actions'])) return step.params['actions'];
-  return [{ command: step.name, params: step.params }];
+  // wrappers back at the bound paths (and around user data shaped like one): the plan resolves everything else
+  return [{ command: step.name, params: wrapAtPaths(step.params, new Set(step.literalPaths ?? [])) }];
 }
 
 /** The definition of `doc` without its history bookkeeping, as canonical text. */

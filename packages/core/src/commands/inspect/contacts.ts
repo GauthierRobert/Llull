@@ -3,7 +3,8 @@ import type { CommandResult } from '../types';
 import { defineCommand, z } from '../schema';
 import { codedRejection, report } from '../noop';
 import { MM_PER_UNIT, fromMm } from '../../model/units';
-import { entityBoundsInDoc } from '../../geometry/bounds';
+import { type BoundsReader, createBoundsReader } from '../../geometry/kernelBounds';
+import { withBoundsFallback } from '../boundsFallback';
 import { type ContactBody, type ContactPair, contactPairs } from '../../geometry/contacts';
 import { expandInstance } from '../../geometry/instanceExpansion';
 import { appendAll } from '../../lib/appendAll';
@@ -21,8 +22,8 @@ interface Skipped {
 }
 
 /** Solids of `entity`: itself, or for an instance its expanded children (ids `<instance>/<child>`, materials of the child), recursively. */
-function solidsOf(doc: CadDocument, entity: Entity, path: string, depth: number, skipped: Skipped[]): ContactBody[] {
-  if (entity.kind !== 'instance') return [{ id: `${path}${entity.id}`, entity, bounds: entityBoundsInDoc(doc, entity) }];
+function solidsOf(doc: CadDocument, entity: Entity, path: string, depth: number, skipped: Skipped[], reader: BoundsReader): ContactBody[] {
+  if (entity.kind !== 'instance') return [{ id: `${path}${entity.id}`, entity, bounds: reader.read(entity).bounds }];
   const component = Object.hasOwn(doc.components, entity.componentId) ? doc.components[entity.componentId] : undefined;
   if (component === undefined || depth >= MAX_NESTING) {
     skipped.push({
@@ -39,6 +40,7 @@ function solidsOf(doc: CadDocument, entity: Entity, path: string, depth: number,
       `${path}${entity.id}/`,
       depth + 1,
       skipped,
+      reader,
     ),
   );
 }
@@ -50,11 +52,12 @@ const countsOf = (pairs: readonly ContactPair[]): Record<string, number> =>
  * @affects nothing; read-only, document returned unchanged, affected: []
  * @invariant data = { pairs, nearMisses, skipped, tolerance: { value, unit, defaulted, source }, unit, counts }; pairs sorted by (a, b, kind) with a < b; gap / area / volume in document
  *   units; closed form for two unrotated boxes (exact), every other pair is an AABB `possible` contact flagged approximate; the broad phase uses ctx.spatialIndex
+ * @invariant kernel-optional: the broad-phase box of a kernel-backed solid is the kernel's tight box (createBoundsReader; a part the kernel does not answer for falls back to its mesh box, listed in data.boundsFallback), else the mesh / analytic box
  * @failure unknown id -> COR_ENTITY_NOT_FOUND; 2D / non-solid id -> COR_ENTITY_NOT_SOLID; tolerance <= 0, not finite or nearMissFactor < 1 -> COR_TOLERANCE_INVALID (all rejections, document unchanged)
  */
 export const findContacts = defineCommand({
   name: COMMAND,
-  annotations: { readOnly: true, idempotent: true, readsMeshTriangles: true },
+  annotations: { readOnly: true, idempotent: true, readsMeshTriangles: true, kernelOptional: true },
   description:
     'List which solids touch or interfere (read-only). A pair is reported when its separation is within `tolerance`: kind interference (overlap volume), ' +
     'face (contact area and the normal from a toward b), edge, vertex, or possible (non-box or rotated solids: bounding-box proximity only, approximate: true, ' +
@@ -88,6 +91,7 @@ export const findContacts = defineCommand({
       return fail('COR_TOLERANCE_INVALID', 'tolerance must be a finite length > 0', 'pass tolerance { value > 0, unit }');
     if (nearMissFactor !== undefined && !(Number.isFinite(nearMissFactor) && nearMissFactor >= 1))
       return fail('COR_TOLERANCE_INVALID', 'nearMissFactor must be a finite number >= 1', 'pass nearMissFactor >= 1 or omit it');
+    const reader = createBoundsReader(doc, ctx?.kernel);
     const selected = entityIds ?? doc.order;
     const bodies: ContactBody[] = [];
     const skipped: Skipped[] = [];
@@ -102,7 +106,7 @@ export const findContacts = defineCommand({
           return fail('COR_ENTITY_NOT_SOLID', `'${id}' (${entity.kind}) is not a 3D solid`, FIND_REMEDIATION, [id]);
         continue;
       }
-      appendAll(bodies, solidsOf(doc, entity, '', 0, skipped));
+      appendAll(bodies, solidsOf(doc, entity, '', 0, skipped, reader));
     }
     const tol = fromMm(doc, toleranceMm);
     const { pairs, nearMisses } = contactPairs(bodies, tol, tol * (nearMissFactor ?? 1), ctx?.spatialIndex);
@@ -133,6 +137,10 @@ export const findContacts = defineCommand({
       `${nearMisses.length} near miss(es); tolerance ${toleranceData.value} ${toleranceData.unit}${defaulted ? ' (defaulted)' : ''}; lengths in ${doc.units}` +
       `${listed.length > 0 ? `: ${listed.join('; ')}${pairs.length > MAX_LISTED ? '; …' : ''}` : ''}.` +
       skippedText;
-    return report(doc, summary, { pairs, nearMisses, skipped, tolerance: toleranceData, unit: doc.units, counts });
+    return withBoundsFallback(
+      report(doc, summary, { pairs, nearMisses, skipped, tolerance: toleranceData, unit: doc.units, counts }),
+      reader.fallbackIds(),
+      false,
+    );
   },
 });

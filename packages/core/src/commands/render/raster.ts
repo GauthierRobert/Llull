@@ -14,20 +14,15 @@ import { uint8ArrayToBase64 } from '../../lib/base64';
 import type { Camera, RenderLight } from './camera';
 import type { PixelStage, Polygon3D } from './types';
 import { prepareRasterScene } from './rasterScene';
+import { type Buffers, edgeKinds, value } from './rasterBuffers';
+import { presentationPixels } from './presentationPixels';
+import type { PresentationRequest } from './presentationRequest';
 import { overBackdrop, skyBackdrop } from './skyRaster';
 
 interface ScreenPoint {
   readonly x: number;
   readonly y: number;
   readonly z: number;
-}
-
-interface Buffers {
-  readonly width: number;
-  readonly height: number;
-  readonly depth: Float32Array;
-  /** Index of the face a pixel shows, -1 = empty. */
-  readonly face: Int32Array;
 }
 
 /** Depth as an affine function of the screen position (orthographic view of a planar face), or null for an edge-on face. */
@@ -110,35 +105,6 @@ function strokeSegment(buffers: Buffers, a: ScreenPoint, b: ScreenPoint, faceInd
   }
 }
 
-const value = (array: Float64Array, index: number): number => array[index] ?? 0;
-
-/** Darkens pixels on a crease, a depth jump or an entity boundary (and the silhouette against the background). */
-function outline(scene: RasterScene, buffers: Buffers): Uint8Array {
-  const { width, height, depth, face } = buffers;
-  const { faces, creaseCos, depthJump } = scene;
-  const linear = scene.projection === 'perspective' ? (z: number): number => -1 / z : (z: number): number => z;
-  const edge = new Uint8Array(width * height);
-  const isLine = (f: number): boolean => f >= 0 && (value(faces, f * 8 + 7) & 2) !== 0;
-  const differs = (a: number, b: number): boolean => {
-    const fa = face[a] ?? -1;
-    const fb = face[b] ?? -1;
-    if (isLine(fa) || isLine(fb)) return false;
-    if (fa < 0 || fb < 0) return fa !== fb;
-    if (fa === fb) return false;
-    if (value(faces, fa * 8 + 6) !== value(faces, fb * 8 + 6)) return true;
-    if (Math.abs(linear(depth[a] ?? 0) - linear(depth[b] ?? 0)) > depthJump) return true;
-    let cos = 0;
-    for (let k = 3; k < 6; k += 1) cos += value(faces, fa * 8 + k) * value(faces, fb * 8 + k);
-    return cos < creaseCos;
-  };
-  for (let y = 0; y < height; y += 1)
-    for (let x = 0; x < width; x += 1) {
-      const index = y * width + x;
-      if ((x + 1 < width && differs(index, index + 1)) || (y + 1 < height && differs(index, index + width))) edge[index] = 1;
-    }
-  return edge;
-}
-
 /** The reference per-pixel stage: RGBA of the logical image (the TypeScript renderer, deterministic, the hash path). @pure */
 export function rasterScenePixels(scene: RasterScene): Uint8Array {
   const { width, height, samples, faces, fills, loops, points, strokes } = scene;
@@ -163,7 +129,8 @@ export function rasterScenePixels(scene: RasterScene): Uint8Array {
     const at = (k: number): number => value(strokes, s * 9 + k);
     strokeSegment(buffers, { x: at(1), y: at(2), z: at(3) }, { x: at(4), y: at(5), z: at(6) }, at(0), at(7), at(8));
   }
-  const edges = outline(scene, buffers);
+  if (scene.look !== undefined) return presentationPixels(scene, scene.look, buffers);
+  const edges = edgeKinds(scene, buffers);
   const rgba = new Uint8Array(width * height * 4);
   for (let y = 0; y < height; y += 1)
     for (let x = 0; x < width; x += 1) {
@@ -174,7 +141,7 @@ export function rasterScenePixels(scene: RasterScene): Uint8Array {
           const sy = y * samples + dy;
           const index = sy * w + sx;
           const f = buffers.face[index] ?? -1;
-          const edge = edges[index] === 1;
+          const edge = edges[index] !== 0;
           if (f < 0 && !edge) continue;
           const hatch = f >= 0 && (value(faces, f * 8 + 7) & 1) !== 0;
           const shadeBy = (edge ? 0.35 : 1) * (hatch && (sx + sy) % (6 * samples) < samples ? 0.6 : 1);
@@ -228,9 +195,14 @@ export function rasterLayer(
   sceneRadius: number,
   pixels: PixelStage = rasterScenePixels,
   light?: RenderLight,
+  look?: PresentationRequest,
 ): string {
-  const scene = prepareRasterScene(polygons, cam, orthoHalf, width, height, sceneRadius, light);
+  const scene = prepareRasterScene(polygons, cam, orthoHalf, width, height, sceneRadius, light, look);
   if (scene === null) return '';
   const drawn = pixels(scene);
-  return rasterImageSvg(width, height, light?.sky === undefined ? drawn : overBackdrop(drawn, skyBackdrop(light.sky, cam, width, height)));
+  return rasterImageSvg(
+    width,
+    height,
+    look !== undefined || light?.sky === undefined ? drawn : overBackdrop(drawn, skyBackdrop(light.sky, cam, width, height)),
+  );
 }

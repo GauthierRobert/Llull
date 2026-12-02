@@ -219,6 +219,19 @@ describe('plane_stress', () => {
     );
   });
 
+  it('plane_strain takes the same face, stores its own kind and asks the mesher for CPE elements', () => {
+    const { doc, plateId, analysisId } = plateDocument();
+    const params = { analysisId, entityId: plateId, idealization: 'plane_strain', thickness: 2, sourceFacesNear: [[50, 25, 0]] };
+    const ok = execute(doc, 'set_part_idealization', params);
+    expect(ok.summary).toContain('plane strain on box face');
+    expect(caseIn(ok.document, analysisId).parts[plateId]).toEqual({ kind: 'plane_strain', thickness: 2, sourceFacesNear: [[50, 25, 0]] });
+    expect(partMidsurfaceGeometry(ok.document, analysisId, plateId, null)).toMatchObject({ element: 'plane_strain', thickness: 2 });
+    expect(code(execute(doc, 'set_part_idealization', { ...params, sourceFacesNear: [[50, 25, 2]] }))).toBe('FEA_PLANE_STRESS_NOT_XY');
+    expect(code(execute(doc, 'set_part_idealization', { analysisId, entityId: plateId, idealization: 'plane_strain' }))).toBe(
+      'FEA_PARAM_INVALID',
+    );
+  });
+
   it('reads other solids through the kernel face query', () => {
     const plate = plateDocument();
     const added = execute(plate.doc, 'add_cylinder', { radius: 5, height: 2 });

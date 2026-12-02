@@ -15,6 +15,9 @@ export const ISOLATED_SUITES: readonly string[] = [
   'tests/unit/historyWithoutRegistry.test.ts',
   'tests/unit/layoutStore.test.ts',
   'tests/unit/manifoldKernelLeaks.test.ts',
+  'tests/golden/fromStepPlans.test.ts',
+  'tests/unit/projectFromStep.test.ts',
+  'tests/unit/projectFromStepReaders.test.ts',
   'tests/unit/projectStepData.test.ts',
   'tests/unit/serverConfig.test.ts',
   'tests/unit/serverFiles.test.ts',
@@ -43,6 +46,7 @@ export const ISOLATED_SUITES: readonly string[] = [
  */
 export const DOM_ISOLATED_SUITES: readonly string[] = [
   'tests/component/AnalysisOnModel.test.tsx',
+  'tests/component/ContactOverlay.test.tsx',
   'tests/component/AnalysisPanel.test.tsx',
   'tests/component/AnalysisPanelQueries.test.tsx',
   'tests/component/AnalysisRest.test.tsx',
@@ -55,6 +59,7 @@ export const DOM_ISOLATED_SUITES: readonly string[] = [
   'tests/component/DataPanelLargeFile.test.tsx',
   'tests/component/FaceColoredPrimitive.test.tsx',
   'tests/component/FlightPanel.test.tsx',
+  'tests/component/FlightTilt.test.tsx',
   'tests/component/LinkedDocumentsFile.test.tsx',
   'tests/component/DrawInteractionTap.test.tsx',
   'tests/component/EmptyState.test.tsx',
@@ -70,6 +75,7 @@ export const DOM_ISOLATED_SUITES: readonly string[] = [
   'tests/component/FreeformEditing.test.tsx',
   'tests/component/LiveFx.test.tsx',
   'tests/component/ModelExport.test.tsx',
+  'tests/component/SaveImageDialog.test.tsx',
   'tests/component/NamedViews.test.tsx',
   'tests/component/CagePointerAxisLock.test.tsx',
   'tests/component/FacePointerAxisLock.test.tsx',

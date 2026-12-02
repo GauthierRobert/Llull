@@ -21,13 +21,17 @@ export interface FeKOptions {
   readonly grid?: Partial<GridOptions>;
   readonly withDisplacement?: boolean;
   /** Element type written on the mesh block (default CPS8: the grid's own type). */
-  readonly blockType?: 'C3D4';
+  readonly blockType?: 'C3D4' | 'CPS8' | 'CPE3' | 'CPE4' | 'CPE6' | 'CPE8';
+  /** plane_strain: CPE blocks and the plane-strain Westergaard field / thermal eigenstrain (default plane stress, CPS blocks). */
+  readonly state?: 'plane_strain';
   /** Entity the mesh block claims (default: the analysed box). */
   readonly blockEntity?: string;
   /** Analysis unit system (default N-mm-t-s): the mesh and displacements are scaled, the physical field is the same. */
   readonly unitSystem?: 'N-mm-t-s' | 'N-m-kg-s' | 'lbf-in-slinch-s';
   /** Elements right of x = 0.2 mm go to a second block of an entity without material. */
   readonly twoBlocks?: boolean;
+  /** twoBlocks: element type of the second block (default: the first block's). */
+  readonly secondBlockType?: 'CPS8' | 'CPE8';
   /** Extra z of the 2D nodes (a non-planar mesh). */
   readonly tiltZ?: number;
   /** A force load on the analysis before it is meshed (the load-in-domain warning). */
@@ -41,11 +45,19 @@ export interface FeKOptions {
   /** Give the first support a node set with one node at this distance from the tip. */
   readonly supportRadius?: number;
   /** Make the analysis thermo_static with this temperature field (absent = a static analysis). */
-  readonly thermal?: 'uniform' | 'reference' | 'expression' | 'unset';
+  readonly thermal?: 'uniform' | 'cooled' | 'reference' | 'expression' | 'unset';
   /** thermal only: the steel has no CTE model. */
   readonly noCte?: boolean;
   /** thermal only: three directional (orthotropic) CTE models instead of one isotropic. */
   readonly directionalCte?: boolean;
+  /** thermal only: directional CTE (1/K) along material directions 1, 2, 3 (implies directionalCte). */
+  readonly alphas?: readonly [number, number, number];
+  /** thermal only: material direction 1 at this angle (degrees) from +x, through set_material_orientation (default: document axes). */
+  readonly materialAngleDeg?: number;
+  /** thermal only: E of the default constitutive set falls from 200 to 180 GPa over 200..600 K (a tabulated *ELASTIC in the deck). */
+  readonly tabulatedE?: boolean;
+  /** thermal only: leave an elastic property model on direction 1 (an orthotropic stiffness). */
+  readonly directionalStiffness?: boolean;
   /** Analysis type (default static); nonlinear_static states nlgeom false (or true with `nlgeom`). */
   readonly analysisType?: 'modal' | 'nonlinear_static';
   readonly nlgeom?: boolean;
@@ -115,8 +127,8 @@ export function feK(options: FeKOptions = {}): FeK {
     doc = execute(doc, 'set_temperature_field', {
       analysisId: bar.analysisId,
       source:
-        options.thermal === 'uniform' || options.thermal === 'reference'
-          ? { kind: 'uniform', value: { value: options.thermal === 'uniform' ? 120 : 20, unit: 'degC' } }
+        options.thermal === 'uniform' || options.thermal === 'reference' || options.thermal === 'cooled'
+          ? { kind: 'uniform', value: { value: { uniform: 120, cooled: 5, reference: 20 }[options.thermal], unit: 'degC' } }
           : { kind: 'expression', expression: '20 + 100 * x', coordinatesUnit: 'mm', temperatureUnit: 'degC' },
       ...(options.noCteBasis === true
         ? {}
@@ -144,8 +156,17 @@ export function feK(options: FeKOptions = {}): FeK {
     doc = added.document;
     edgeId = added.affected[0];
   }
+  if (options.materialAngleDeg !== undefined) {
+    const psi = (options.materialAngleDeg * Math.PI) / 180;
+    doc = execute(doc, 'set_material_orientation', {
+      analysisId: bar.analysisId,
+      entityId: bar.boxId,
+      axis1: [Math.cos(psi), Math.sin(psi), 0],
+      axis2: [-Math.sin(psi), Math.cos(psi), 0],
+    }).document;
+  }
   if (options.ghostThickness === true) doc = withGhostThickness(doc, bar.analysisId, bar.boxId);
-  const material = { E: 210000, nu: 0.3, state: 'plane_stress' as const };
+  const material = { E: 210000, nu: 0.3, state: options.state ?? ('plane_stress' as const) };
   const sigma = 50;
   const mechanical: Disp = options.mechanical === false ? () => [0, 0] : westergaardDisplacement(sigma, 1, material);
   const grid = seamedGrid({
@@ -154,7 +175,7 @@ export function feK(options: FeKOptions = {}): FeK {
     half: 0.5,
     displacement: (x, y, side) => {
       const [ux, uy] = mechanical(x, y, side);
-      const [tx, ty] = options.freeExpansion === true ? freeExpansion(options.thermal, x, y) : [0, 0];
+      const [tx, ty] = options.freeExpansion === true ? freeExpansion(options, x, y) : [0, 0];
       return [ux + tx, uy + ty];
     },
     ...options.grid,
@@ -217,13 +238,29 @@ export function feK(options: FeKOptions = {}): FeK {
 }
 
 const ALPHA = 12e-6;
+/** In-plane thermal strain tensor [A11, A22, A12] per kelvin of the fixture CTE (material direction 1 at `materialAngleDeg`). */
+function expansionTensor(options: FeKOptions): readonly [number, number, number] {
+  const [a1, a2, a3] = options.alphas ?? [ALPHA, ALPHA, ALPHA];
+  const factor = options.cteVariable === true ? (options.thermal === 'cooled' ? COOLED_FACTOR : VARIABLE_UNIFORM_FACTOR) : 1;
+  const psi = ((options.materialAngleDeg ?? 0) * Math.PI) / 180;
+  const [c2, s2, cs] = [Math.cos(psi) ** 2, Math.sin(psi) ** 2, Math.sin(psi) * Math.cos(psi)];
+  // plane strain: the in-plane eigenstrain also carries nu alpha_3 on both normal components (E 210 GPa, nu 0.3)
+  const restrained = options.state === 'plane_strain' ? 0.3 * factor * a3 : 0;
+  return [factor * (a1 * c2 + a2 * s2) + restrained, factor * (a1 * s2 + a2 * c2) + restrained, factor * (a1 - a2) * cs];
+}
+/** Secant (about 20 degC, instantaneous basis) of the rising CTE at 120 degC over the constant 12e-6: 11.4e-6 / 12e-6. */
+const VARIABLE_UNIFORM_FACTOR = 11.4e-6 / ALPHA;
+/** Same at 5 degC (a cooling of 15 K): 10.25e-6 / 12e-6. */
+const COOLED_FACTOR = 10.25e-6 / ALPHA;
 /** Dof normal to the (axis-aligned) crack line of the grid: uy when the line is the x axis, else ux. */
 const normalDof = (options: FeKOptions): 'ux' | 'uy' => (Math.abs(Math.sin(options.grid?.angle ?? 0)) < 0.5 ? 'uy' : 'ux');
 const otherDof = (options: FeKOptions): 'ux' | 'uy' => (normalDof(options) === 'uy' ? 'ux' : 'uy');
-/** Free expansion of the temperature field: uniform alpha dT (x, y); linear gradient G x: alpha G (x^2 / 2 - y^2 / 2, x y) (compatible, stress-free). */
-function freeExpansion(kind: FeKOptions['thermal'], x: number, y: number): readonly [number, number] {
-  if (kind === 'uniform') return [ALPHA * 100 * x, ALPHA * 100 * y];
-  if (kind === 'expression') return [ALPHA * 100 * ((x * x) / 2 - (y * y) / 2), ALPHA * 100 * x * y];
+/** Free expansion of the temperature field: uniform dT = 100 K: A dT (x, y); linear gradient G = 100 K/mm: G (A11 x^2 / 2 - A22 y^2 / 2, A22 x y + A12 x^2) (compatible, stress-free). */
+function freeExpansion(options: FeKOptions, x: number, y: number): readonly [number, number] {
+  const [a11, a22, a12] = expansionTensor(options);
+  if (options.thermal === 'uniform') return [100 * (a11 * x + a12 * y), 100 * (a12 * x + a22 * y)];
+  if (options.thermal === 'cooled') return [-15 * (a11 * x + a12 * y), -15 * (a12 * x + a22 * y)];
+  if (options.thermal === 'expression') return [100 * ((a11 * x * x) / 2 - (a22 * y * y) / 2), 100 * (a22 * x * y + a12 * x * x)];
   return [0, 0];
 }
 
@@ -234,7 +271,8 @@ const sourced = { variables: [], validity: [], basis: 'typical', source: SOURCE 
 function withMaterialLaws(doc: CadDocument, options: FeKOptions): CadDocument {
   let next = doc;
   if (options.thermal !== undefined && options.noCte !== true)
-    for (const direction of options.directionalCte === true ? (['1', '2', '3'] as const) : [undefined])
+    for (const direction of options.directionalCte === true || options.alphas !== undefined ? (['1', '2', '3'] as const) : [undefined]) {
+      const directional = (options.alphas?.[Number(direction ?? '1') - 1] ?? ALPHA) / ALPHA;
       next = execute(next, 'define_property_model', {
         material: 'steel',
         model: {
@@ -248,11 +286,11 @@ function withMaterialLaws(doc: CadDocument, options: FeKOptions): CadDocument {
                   variable: 'T',
                   interpolation: 'linear',
                   points: [
-                    [273.15, 10e-6],
-                    [473.15, 14e-6],
+                    [273.15, 10e-6 * directional],
+                    [473.15, 14e-6 * directional],
                   ],
                 }
-              : { kind: 'constant', value: ALPHA },
+              : { kind: 'constant', value: options.alphas?.[Number(direction ?? '1') - 1] ?? ALPHA },
           ...(direction === undefined ? {} : { direction }),
           ...sourced,
           ...(options.cteUnverified === true ? { basis: 'unspecified' } : {}),
@@ -264,6 +302,47 @@ function withMaterialLaws(doc: CadDocument, options: FeKOptions): CadDocument {
             : {}),
         },
       }).document;
+    }
+  if (options.directionalStiffness === true && options.thermal !== undefined)
+    next = execute(next, 'define_property_model', {
+      material: 'steel',
+      model: { id: 'E1', property: 'E', unit: 'GPa', form: { kind: 'constant', value: 200 }, direction: '1', ...sourced },
+    }).document;
+  if (options.tabulatedE === true && options.thermal !== undefined) {
+    next = execute(next, 'define_property_model', {
+      material: 'steel',
+      model: {
+        id: 'Etab',
+        property: 'E',
+        unit: 'GPa',
+        form: {
+          kind: 'table1d',
+          variable: 'T',
+          interpolation: 'linear',
+          points: [
+            [200, 200],
+            [600, 180],
+          ],
+        },
+        ...sourced,
+        variables: [{ variable: 'T', unit: 'K' }],
+        validity: [{ variable: 'T', unit: 'K', data: [200, 600] }],
+      },
+    }).document;
+    next = execute(next, 'add_material_model', {
+      material: 'steel',
+      id: 'elasticT',
+      model: { kind: 'elastic_isotropic', E: { propertyModelId: 'Etab' }, nu: { value: 0.3, unit: '1' } },
+      validity: [{ variable: 'T', unit: 'K', data: [200, 600] }],
+      basis: 'A',
+      source: SOURCE,
+    }).document;
+    next = execute(next, 'define_constitutive_set', {
+      material: 'steel',
+      set: { id: 'tab', elastic: 'elasticT' },
+      makeDefault: true,
+    }).document;
+  }
   if (options.plastic === true) {
     const validity = [{ variable: 'T', unit: 'K', data: [293, 293] }];
     const add = (id: string, model: Record<string, unknown>, extra: unknown[] = []): void => {
@@ -353,14 +432,16 @@ function withGhostThickness(doc: CadDocument, analysisId: string, boxId: string)
 const centreX = (grid: PlaneModel, nodes: readonly number[]): number =>
   nodes.reduce((sum, id) => sum + (grid.coords.get(id)?.[0] ?? 0), 0) / nodes.length;
 
+const PLANE_STRAIN_TYPE = { CPS3: 'CPE3', CPS4: 'CPE4', CPS6: 'CPE6', CPS8: 'CPE8' } as const;
+
 function blocksOf(grid: PlaneModel, options: FeKOptions, boxId: string): FeMeshArtifact['blocks'] {
-  const type = options.blockType ?? 'CPS8';
+  const type = options.blockType ?? (options.state === 'plane_strain' ? PLANE_STRAIN_TYPE[options.grid?.type ?? 'CPS8'] : 'CPS8');
   const rows = grid.elements.map((element, index) => ({ row: [index + 1, ...element.nodes], x: centreX(grid, element.nodes) }));
   const entityId = options.blockEntity ?? boxId;
   if (options.twoBlocks !== true) return [{ type, entityId, elements: rows.map((entry) => entry.row) }];
   return [
     { type, entityId, elements: rows.filter((entry) => entry.x <= 0.2).map((entry) => entry.row) },
-    { type, entityId: 'ghost', elements: rows.filter((entry) => entry.x > 0.2).map((entry) => entry.row) },
+    { type: options.secondBlockType ?? type, entityId: 'ghost', elements: rows.filter((entry) => entry.x > 0.2).map((entry) => entry.row) },
   ];
 }
 

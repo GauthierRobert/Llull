@@ -16,8 +16,8 @@ import { isMidsurfaceRefusal, type MidsurfaceRefusal } from './types';
 
 export interface MidsurfaceGeometry {
   readonly kind: 'midsurface';
-  /** Element family the bridge writes: S* (shell) or CPS* (plane stress). */
-  readonly element: 'shell' | 'plane_stress';
+  /** Element family the bridge writes: S* (shell), CPS* (plane stress) or CPE* (plane strain). */
+  readonly element: 'shell' | 'plane_stress' | 'plane_strain';
   /** Section thickness, document units. */
   readonly thickness: number;
   readonly faces: readonly { readonly outer: readonly Vec3[]; readonly holes: readonly (readonly Vec3[])[]; readonly normal: Vec3 }[];
@@ -39,10 +39,10 @@ export function partMidsurfaceGeometry(
   kernel: GeometryKernel | null,
 ): MidsurfaceGeometry | MidsurfaceRefusal | null {
   const idealization = caseOf(doc, analysisId)?.parts[entityId];
-  if (idealization?.kind === 'plane_stress') {
+  if (idealization?.kind === 'plane_stress' || idealization?.kind === 'plane_strain') {
     const domain = planeStressDomain(doc, entityId, idealization.sourceFacesNear, idealization.thickness, kernel);
     if (isMidsurfaceRefusal(domain)) return domain;
-    return { kind: 'midsurface', element: 'plane_stress', thickness: idealization.thickness, faces: domain.faces, warnings: [] };
+    return { kind: 'midsurface', element: idealization.kind, thickness: idealization.thickness, faces: domain.faces, warnings: [] };
   }
   if (idealization?.kind !== 'shell') return null;
   const mid = midsurfaceOf(

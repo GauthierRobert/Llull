@@ -6,6 +6,7 @@
 
 import type { Quaternion, Vec3 } from '@core/model/vectors';
 import { dot3, len3, sub3, map3 } from '@lib/vec3';
+import { hasServoPower, hasServoTorque } from './rotorTilt';
 import { hingeSeries } from './hingeSeries';
 import { aeroMetrics, type AeroSurfaceMetrics } from './aeroMetrics';
 import { batteryMetrics, batteryWarnings, type BatteryMetrics } from './batteryMetrics';
@@ -43,6 +44,14 @@ interface RotorMetrics {
   readonly validatedRange: readonly [number, number];
   /** Share of the physics steps with J outside validatedRange. */
   readonly outsideFraction: number;
+  /** Tilt servo angle at the end of the run, deg; absent for a fixed rotor. */
+  readonly finalTiltDeg?: number;
+  /** Electrical energy the tilt servo drew over the run, J (holdPowerW · t + energyPerDegJ · degrees travelled); present only with a servo power model. */
+  readonly servoEnergyJ?: number;
+  /** Servo torque model (FLT-D55), present only with `stallTorqueNm`: largest |hinge moment| N·m, time the torque limit reduced the servo speed (stall or back-driven) s, mechanical work the servo did J. */
+  readonly peakHingeMomentNm?: number;
+  readonly servoStallTime?: number;
+  readonly servoMechanicalEnergyJ?: number;
 }
 
 export interface FlightMetrics {
@@ -81,6 +90,8 @@ export interface FlightMetrics {
     readonly thrustToWeight: number;
     /** 1 - weight / maxThrustN: share of the maximum thrust left at hover. */
     readonly thrustMargin: number;
+    /** Controller updates that flew the θ = 0 mixer because the tilt set left no thrust authority or no invertible mixer (FLT_MIXER_TILT_FALLBACK); present only when > 0. */
+    readonly mixerFallbackTicks?: number;
   } | null;
   readonly power: {
     readonly shaftEnergyJ: number;
@@ -191,7 +202,22 @@ export function flightMetrics(run: FlightRun): FlightMetrics {
       advanceRatio: { min: final(rotorSlot(i, ROTOR.minJ)), max: final(rotorSlot(i, ROTOR.maxJ)) },
       validatedRange: range,
       outsideFraction: outside / physicsSteps,
+      ...(rotor.rotor.tilt === undefined ? {} : { finalTiltDeg: final(rotorSlot(i, ROTOR.tilt)) }),
+      ...(rotor.rotor.tilt === undefined || !hasServoPower(rotor.rotor.tilt)
+        ? {}
+        : { servoEnergyJ: final(rotorSlot(i, ROTOR.servoEnergy)) }),
+      ...(rotor.rotor.tilt === undefined || !hasServoTorque(rotor.rotor.tilt)
+        ? {}
+        : {
+            peakHingeMomentNm: final(rotorSlot(i, ROTOR.peakHinge)),
+            servoStallTime: final(rotorSlot(i, ROTOR.saturatedSteps)) * loop.timestep,
+            servoMechanicalEnergyJ: final(rotorSlot(i, ROTOR.servoMechanicalEnergy)),
+          }),
     };
+    if (rotor.rotor.tilt !== undefined && hasServoTorque(rotor.rotor.tilt) && final(rotorSlot(i, ROTOR.saturatedSteps)) > 0)
+      warnings.push(
+        `FLT_TILT_SERVO_SATURATED: tilt servo of rotor '${rotor.rotor.id}' could not supply the hinge moment (peak ${final(rotorSlot(i, ROTOR.peakHinge)).toPrecision(3)} N·m against a stall torque of ${(rotor.rotor.tilt.stallTorqueNm ?? 0).toPrecision(3)} N·m) for ${(final(rotorSlot(i, ROTOR.saturatedSteps)) * loop.timestep).toPrecision(3)} s: it ran slower than commanded, stalled or was back-driven`,
+      );
     if (outside > 0)
       warnings.push(
         `FLT_OUTSIDE_VALIDATED_RANGE: rotor '${rotor.rotor.id}' ran at J ${final(rotorSlot(i, ROTOR.minJ)).toPrecision(3)} to ${final(rotorSlot(i, ROTOR.maxJ)).toPrecision(3)}, outside its validated range [${range.map((value) => value.toPrecision(3)).join(', ')}] for ${((100 * outside) / physicsSteps).toPrecision(3)} % of the steps`,
@@ -213,6 +239,10 @@ export function flightMetrics(run: FlightRun): FlightMetrics {
         `FLT_ESC_MAP_NO_FIXED_POINT: powertrain '${feed.powertrain.id}': the ESC map's throttle / terminal-voltage fixed point was not met to its residual on ${unsolved} step(s) (a map too steep in throttle for the float resolution); those steps used the nearest bisection point`,
       );
   });
+  if (final(SLOT.mixerFallbackTicks) > 0)
+    warnings.push(
+      `FLT_MIXER_TILT_FALLBACK: on ${final(SLOT.mixerFallbackTicks)} controller update(s) the tilt servos left no thrust authority along the vehicle axis (or an ill-conditioned mixer), so the θ = 0 mixer was flown: roll / pitch / yaw demands were mis-allocated there`,
+    );
   const aero = aeroMetrics(loop, final, physicsSteps, run.staleAero, { massKg: run.massKg, inertia: run.inertia });
   appendAll(warnings, aero.warnings);
   const runtime = loop.control?.runtime ?? null;
@@ -271,6 +301,7 @@ export function flightMetrics(run: FlightRun): FlightMetrics {
             maxThrustN,
             thrustToWeight: weight > 0 ? maxThrustN / weight : Infinity,
             thrustMargin: maxThrustN > 0 ? 1 - weight / maxThrustN : -Infinity,
+            ...(final(SLOT.mixerFallbackTicks) > 0 ? { mixerFallbackTicks: final(SLOT.mixerFallbackTicks) } : {}),
           },
     power: {
       shaftEnergyJ: final(SLOT.shaftEnergy),
@@ -348,6 +379,7 @@ export function flightSeries(run: FlightRun): Record<string, unknown> {
           rpm: ks.map((k) => round(samples.aux(rotorSlot(i, ROTOR.rpm), k))),
           thrustN: ks.map((k) => round(samples.aux(rotorSlot(i, ROTOR.thrust), k))),
           shaftPowerW: ks.map((k) => round(samples.aux(rotorSlot(i, ROTOR.power), k))),
+          ...(rotor.rotor.tilt === undefined ? {} : { tiltDeg: ks.map((k) => round(samples.aux(rotorSlot(i, ROTOR.tilt), k))) }),
         },
       ]),
     ),

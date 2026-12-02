@@ -8,11 +8,15 @@ import { executeRecorded } from '../history/record';
 import { type StepReport } from './types';
 import type { ResolveMemo } from '../resolveMemo';
 import { resolveExprInParam, recordableParams, STEP_PARAM_COMMANDS } from './resolve';
+import { type FromStepCache, type StepDataBindings, fromStepRefs, substituteFromStep } from './fromStep';
+import { literalPathsOf, unwrapLiterals } from '../../lib/literalValue';
 import { appendAll } from '../../lib/appendAll';
 
 export interface PlanRun {
   current: CadDocument;
   readonly bindings: Record<string, string[]>;
+  /** `data` of the steps that bound an alias with `as` (read by `$fromStep`; a rebound alias without data is removed). */
+  readonly stepData: StepDataBindings;
   readonly steps: StepReport[];
   readonly allAffected: string[];
   readonly onError: 'abort' | 'continue';
@@ -86,6 +90,20 @@ function rememberedStep(run: PlanRun, command: string, given: unknown, recorded:
   return run.memo.once(input, tag, execute, (result) => tag.length + createdMeshWeight(input, result));
 }
 
+export interface StepOutcome {
+  ok: boolean;
+  affected: string[];
+  /** The command's `data` (a successful step only), for `bindAlias`. */
+  data?: unknown;
+}
+
+/** Binds the alias `name` to a successful step: its ids (`$name`) and its `data` (`$fromStep`). */
+export function bindAlias(run: PlanRun, name: string, outcome: StepOutcome): void {
+  run.bindings[name] = outcome.affected;
+  if (outcome.data === undefined) delete run.stepData[name];
+  else run.stepData[name] = outcome.data;
+}
+
 /** Runs one command; `label` (loop bodies only) prefixes the step summaries. */
 export function execStep(
   run: PlanRun,
@@ -96,16 +114,17 @@ export function execStep(
   env: Record<string, number>,
   label?: string,
   path?: string,
-): { ok: boolean; affected: string[] } {
+): StepOutcome {
   const location = path ?? `step ${index}`;
   const report = (
     ok: boolean,
     summary: string,
     affected: string[],
     extra: Pick<StepReport, 'error' | 'data' | 'dataOmittedChars' | 'provenance'>,
-  ): { ok: boolean; affected: string[] } => {
+    answer?: unknown,
+  ): StepOutcome => {
     run.steps.push({ index, command, ok, summary, affected, ...extra, ...(path ? { path } : {}) });
-    return { ok, affected };
+    return { ok, affected, ...(ok && answer !== undefined ? { data: answer } : {}) };
   };
   if (!getCommand(command)) {
     const hints = suggestCommandNames(command);
@@ -119,11 +138,27 @@ export function execStep(
     return report(false, `Param error${label ? ` in ${label}` : ''}: ${resolved.error}`, [], {
       error: planError(PLAN_FIX.unresolvedParam, location),
     });
-  const recorded = recordableParams(params, resolved.value, run.current.parameters);
+  if (STEP_PARAM_COMMANDS.has(command) && fromStepRefs(params).length > 0)
+    return report(false, `Param error${label ? ` in ${label}` : ''}: $fromStep is not supported in the params of ${command}`, [], {
+      error: planError(PLAN_FIX.fromStepUnresolved, location, [], `$fromStep is not supported in the params of ${command}`),
+    });
+  const cache: FromStepCache = new Map();
+  const recorded = substituteFromStep(recordableParams(params, resolved.value, run.current.parameters), run.stepData, cache);
+  const bound = recorded.error === null ? substituteFromStep(resolved.value, run.stepData, cache) : recorded;
+  if (recorded.error !== null || bound.error !== null)
+    return report(false, `Param error${label ? ` in ${label}` : ''}: ${recorded.error ?? bound.error}`, [], {
+      error: planError(PLAN_FIX.fromStepUnresolved, location, [], recorded.error ?? bound.error ?? ''),
+    });
   const event = { ordinal: ++run.startedSteps, total: run.totalSteps, command, index };
   run.onStep?.({ phase: 'start', ...event });
-  const given = STEP_PARAM_COMMANDS.has(command) ? recorded : resolved.value;
-  const result = rememberedStep(run, command, given, recorded, () => executeRecorded(run.current, command, given, recorded));
+  // A recorded step keeps its params unwrapped (readers look keys up) and lists where the data subtrees are in `literalPaths`.
+  const metaStep = STEP_PARAM_COMMANDS.has(command);
+  const given = metaStep ? recorded.value : unwrapLiterals(bound.value);
+  const recordedParams = metaStep ? recorded.value : unwrapLiterals(recorded.value);
+  const literalPaths = metaStep ? [] : literalPathsOf(recorded.value);
+  const result = rememberedStep(run, command, given, [recordedParams, literalPaths], () =>
+    executeRecorded(run.current, command, given, recordedParams, literalPaths),
+  );
   // A graceful no-op (no change + nothing affected) is a soft failure for a plan step; a read-only
   // query that answered (mass_properties, inspect_topology, …) is a success that changes nothing.
   const answered = getCommand(command)?.annotations?.readOnly === true && result.data !== undefined;
@@ -132,10 +167,10 @@ export function execStep(
     ...(ok ? stepData(result.data, answered) : { error: result.error ?? planError(PLAN_FIX.noEffect, location) }),
     ...(result.provenance === undefined ? {} : { provenance: result.provenance }),
   };
-  report(ok, label ? `${label}: ${result.summary}` : result.summary, result.affected, extra);
+  const outcome = report(ok, label ? `${label}: ${result.summary}` : result.summary, result.affected, extra, result.data);
   run.onStep?.({ phase: 'end', ...event, ok, stepPosition: run.steps.length - 1 });
   if (!ok) return { ok, affected: [] };
   run.current = result.document;
   appendAll(run.allAffected, result.affected);
-  return { ok, affected: result.affected };
+  return outcome;
 }

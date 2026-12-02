@@ -263,6 +263,46 @@ export interface BooleanReport {
   readonly reason?: string;
 }
 
+/** One candidate pair of a `checkPairs` batch: indices into `shapes` and the volume of each part (document units cubed, the caller's `analyze` volumes). */
+export interface PairCheckQuery {
+  readonly a: number;
+  readonly b: number;
+  readonly volumeA: number;
+  readonly volumeB: number;
+}
+
+/** A batch of candidate pairs for `kernel.checkPairs` (ASC D7); lengths in document units, the two ratios are fractions of the smaller volume. */
+export interface PairCheckRequest {
+  readonly shapes: readonly ShapeHandle[];
+  readonly pairs: readonly PairCheckQuery[];
+  readonly tolerances: {
+    /** Distance at or below which two parts touch. */
+    readonly epsTouch: number;
+    /** Required clearance (0 = none). */
+    readonly clearance: number;
+    /** Overlap fraction of the smaller part from which a pair is containment. */
+    readonly containmentRatio: number;
+    /** Overlap volume below this fraction of the smaller part is not an overlap. */
+    readonly volumeRelative: number;
+  };
+  /** Worker threads of the native pool (1..64); absent = the native default (hardware threads, at most 8). The answers do not depend on it. */
+  readonly threads?: number;
+  /** Mesh proximity pre-filter on (default) or off; the answers do not depend on it. */
+  readonly proximity?: boolean;
+}
+
+/** The class of one pair of a `checkPairs` batch (the TypeScript `classifyPair` classes, plus `clear`: no relation within the tolerances). */
+export interface PairCheckResult {
+  /** `pending`: the deadline / cancel reached the pair before it finished (the other answers of the batch stand). */
+  readonly kind: 'clear' | 'touch' | 'clearance' | 'hard' | 'containment' | 'pending';
+  /** Absent on `clear`. Surface distance (0 when overlapping), overlap volume, penetration depth estimate (null when not finite) and the closest points. */
+  readonly distance?: number;
+  readonly volume?: number;
+  readonly penetration?: number | null;
+  readonly pointA?: Vec3;
+  readonly pointB?: Vec3;
+}
+
 /** How an exact `deform` node built, or why it was refused (01 DEF M2, `kernel.deformReport`). Lengths in document units. */
 export interface DeformReport {
   readonly ok: boolean;

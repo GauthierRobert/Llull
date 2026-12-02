@@ -10,6 +10,7 @@ import { add3, cross3, dot3, normalize3OrZero, scale3, sub3 } from '@lib/vec3';
 import type { BodyDrag, Rotor } from './model';
 import { rotate, rotateInverse } from './frames';
 import { pow } from '@lib/pow';
+import { tiltedAxis, unitTiltAxis } from './rotorTilt';
 
 /** |J| above which a static (J = 0) coefficient pair is outside its validated range (FLT_OUTSIDE_VALIDATED_RANGE). */
 export const STATIC_ADVANCE_RATIO_LIMIT = 0.05;
@@ -29,6 +30,8 @@ export interface RotorRuntime {
   readonly arm: Vec3;
   /** Unit thrust axis, fixed in the body. */
   readonly axis: Vec3;
+  /** Unit tilt axis, fixed in the body; null = a fixed rotor (the servo is `rotor.tilt`). */
+  readonly tiltAxis: Vec3 | null;
   readonly law:
     | { readonly kind: 'static'; readonly thrustCoefficient: number; readonly powerCoefficient: number }
     | { readonly kind: 'table'; readonly thrust: Curve; readonly power: Curve };
@@ -51,7 +54,13 @@ export function compileRotor(rotor: Rotor, centerOfMass: Vec3, metresPerUnit: nu
           ),
         }
       : { kind: 'static', thrustCoefficient: coefficients.thrustCoefficient, powerCoefficient: coefficients.powerCoefficient };
-  return { rotor, arm: sub3(scale3(rotor.hub, metresPerUnit), centerOfMass), axis: normalize3OrZero(rotor.axis), law };
+  return {
+    rotor,
+    arm: sub3(scale3(rotor.hub, metresPerUnit), centerOfMass),
+    axis: normalize3OrZero(rotor.axis),
+    tiltAxis: rotor.tilt === undefined ? null : unitTiltAxis(rotor.tilt),
+    law,
+  };
 }
 
 export interface RotorOutput {
@@ -101,16 +110,42 @@ export function validatedRange(runtime: RotorRuntime): readonly [number, number]
   return [first, last];
 }
 
+/** Tilt angle of a rotor with no servo run (simulate_motion): its initial angle, 0 for a fixed rotor, deg. */
+export const initialTiltDeg = (runtime: RotorRuntime): number => (runtime.rotor.tilt === undefined ? 0 : runtime.rotor.tilt.initialDeg);
+
+/**
+ * Share of the thrust a rotor puts along the unit direction `along` at servo angle `tiltDeg` against its modelled axis: (a(θ) · along) / (a(0) · along);
+ * 1 for a fixed rotor or θ = 0, 0 when the rotor has no component along `along` at 0 (the ratio is not defined).
+ */
+export function alongRatio(runtime: RotorRuntime, tiltDeg: number, along: Vec3): number {
+  if (runtime.tiltAxis === null || tiltDeg === 0) return 1;
+  const flat = dot3(runtime.axis, along);
+  return flat === 0 ? 0 : dot3(tiltedAxis(runtime.axis, runtime.tiltAxis, tiltDeg), along) / flat;
+}
+
+/** Thrust axis in the body at tilt angle `tiltDeg`: the modelled axis for a fixed rotor or angle 0 (bit-identical to a rotor with no servo). */
+function tiltedRuntimeAxis(runtime: RotorRuntime, tiltDeg: number): Vec3 {
+  return runtime.tiltAxis === null || tiltDeg === 0 ? runtime.axis : tiltedAxis(runtime.axis, runtime.tiltAxis, tiltDeg);
+}
+
 /**
  * Rotor wrench at body state `body`: V_axial = (v + ω × r) · a, J = V_axial / (n D); T = C_T ρ n² D⁴ along a at the hub;
  * Q = C_P ρ n² D⁵ / (2π), reaction -s·Q·a; gyroscopic -ω × (I_s · 2πn · s · a); s = +1 for 'ccw'. `rpm` is the rotor's own constant speed
- * unless a flight controller commands it; `body.linearVelocity` is relative to the air (`airRelative` under wind).
+ * unless a flight controller commands it; `body.linearVelocity` is relative to the air (`airRelative` under wind). `tiltDeg` turns a, the thrust
+ * and both torques with it, about the rotor's tilt axis (set_rotor_tilt; 0 = the modelled axis); `tiltRateDegS` adds the gyroscopic torque of the
+ * servo's own turning, -(θ̇ k) × H.
  */
-export function rotorOutput(runtime: RotorRuntime, body: BodyKinematics, rpm: number = runtime.rotor.rpm): RotorOutput {
+export function rotorOutput(
+  runtime: RotorRuntime,
+  body: BodyKinematics,
+  rpm: number = runtime.rotor.rpm,
+  tiltDeg: number = 0,
+  tiltRateDegS: number = 0,
+): RotorOutput {
   const { rotor } = runtime;
   const n = rpm / 60;
   const spin = rotor.spin === 'ccw' ? 1 : -1;
-  const axis = rotate(body.orientation, runtime.axis);
+  const axis = rotate(body.orientation, tiltedRuntimeAxis(runtime, tiltDeg));
   const arm = rotate(body.orientation, runtime.arm);
   const omega = body.angularVelocity;
   const axialVelocity = dot3(add3(body.linearVelocity, cross3(omega, arm)), axis);
@@ -121,7 +156,12 @@ export function rotorOutput(runtime: RotorRuntime, body: BodyKinematics, rpm: nu
   const torque = (cp * rho * n * n * pow(rotor.diameter, 5)) / (2 * Math.PI);
   const force = scale3(axis, thrust);
   const momentum = scale3(axis, rotor.spinInertiaKgM2 * 2 * Math.PI * n * spin);
-  const moment = sub3(add3(cross3(arm, force), scale3(axis, -spin * torque)), cross3(omega, momentum));
+  // the rotor frame also turns by the servo: its angular velocity relative to the body is θ̇ k (k the tilt axis in the world)
+  const turning =
+    tiltRateDegS === 0 || runtime.tiltAxis === null
+      ? omega
+      : add3(omega, scale3(rotate(body.orientation, runtime.tiltAxis), (tiltRateDegS * Math.PI) / 180));
+  const moment = sub3(add3(cross3(arm, force), scale3(axis, -spin * torque)), cross3(turning, momentum));
   return { thrust, torque, power: torque * 2 * Math.PI * n, axialVelocity, advanceRatio, outsideRange: outside, force, moment };
 }
 

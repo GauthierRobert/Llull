@@ -2,7 +2,8 @@
 
 import type { SectionBox } from '../../model/review';
 import { classifyAgainstSection, normalizeSectionPlanes, sectionBoxProblem } from '../../geometry/sectionBox';
-import { entityBoundsInDoc } from '../../geometry/bounds';
+import { createBoundsReader } from '../../geometry/kernelBounds';
+import { withBoundsFallback } from '../boundsFallback';
 import type { CommandResult } from '../types';
 import { defineCommand, vec3, z } from '../schema';
 import { changed, report } from '../noop';
@@ -123,32 +124,42 @@ export const deleteSectionBox = defineCommand({
   },
 });
 
-/** @affects nothing — read-only; data { inside, crossing, outside, counts, warnings } in document order */
+/**
+ * @affects nothing — read-only; data { inside, crossing, outside, counts, warnings } in document order
+ * @invariant kernel-optional: an entity is classified by the kernel's tight box when it has one (createBoundsReader, an instance by the merge of its children's), else the mesh / analytic box; a part the kernel does not answer for is listed in data.boundsFallback
+ * @failure unknown section box id -> VIS_SECTION_BOX_NOT_FOUND rejection, document unchanged
+ */
 export const sectionBoxReport = defineCommand({
   name: 'section_box_report',
   description:
     'Classify every entity against a section box (sb-<n>) by its world bounding box: `inside` (box contained), `crossing` (cut by the box, or touching it from outside) and ' +
     '`outside` (removed). A rotated box is tested in its own frame (conservative for rotated parts). data: { inside[], crossing[], outside[], counts, warnings[] } ' +
-    'in document order; warning VIS_SECTION_BOX_EMPTY when nothing is inside or crossing. Read-only. Error: VIS_SECTION_BOX_NOT_FOUND.',
-  annotations: { readOnly: true },
+    'in document order; warning VIS_SECTION_BOX_EMPTY when nothing is inside or crossing. Read-only. Error: VIS_SECTION_BOX_NOT_FOUND. ' +
+    "Bounds: uses the exact kernel's tight box of curved / kernel-backed solids when available, else the tessellated box (short by the chord error).",
+  annotations: { readOnly: true, kernelOptional: true },
   params: z.object({ id: z.string().describe('Section box id, e.g. "sb-1".') }),
-  run: (doc, { id }): CommandResult => {
+  run: (doc, { id }, ctx): CommandResult => {
     const box = reviewOf(doc).sectionBoxes[id];
     if (box === undefined) return reviewRejection(doc, 'section_box_report', 'VIS_SECTION_BOX_NOT_FOUND', `no section box '${id}'`, [id]);
+    const reader = createBoundsReader(doc, ctx?.kernel);
     const groups: Record<'inside' | 'crossing' | 'outside', string[]> = { inside: [], crossing: [], outside: [] };
     for (const entityId of doc.order) {
       const entity = doc.entities[entityId];
-      if (entity !== undefined) groups[classifyAgainstSection(box, entityBoundsInDoc(doc, entity))].push(entityId);
+      if (entity !== undefined) groups[classifyAgainstSection(box, reader.read(entity).bounds)].push(entityId);
     }
     const counts = { inside: groups.inside.length, crossing: groups.crossing.length, outside: groups.outside.length };
     const warnings =
       counts.inside + counts.crossing === 0
         ? [{ code: 'VIS_SECTION_BOX_EMPTY', message: `section box ${id} contains and cuts nothing`, remediation: 'enlarge the box' }]
         : [];
-    return report(
-      doc,
-      `Section box ${id}: ${counts.inside} inside, ${counts.crossing} crossing, ${counts.outside} outside${warnings.length > 0 ? ' (empty)' : ''}.`,
-      { id, ...groups, counts, warnings },
+    return withBoundsFallback(
+      report(
+        doc,
+        `Section box ${id}: ${counts.inside} inside, ${counts.crossing} crossing, ${counts.outside} outside${warnings.length > 0 ? ' (empty)' : ''}.`,
+        { id, ...groups, counts, warnings },
+      ),
+      reader.fallbackIds(),
+      false,
     );
   },
 });

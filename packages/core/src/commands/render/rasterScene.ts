@@ -14,10 +14,14 @@ import { appendAll } from '../../lib/appendAll';
 import { GROUND_DROP, fillBounds, groundPlane, planShadows } from './sunShadows';
 import { shadowPieces } from './shadowReceivers';
 import type { ShadowMap } from './shadowTypes';
+import { highlight, tint, unit } from './blinnPhong';
+import { presentationBase, studioColour, studioLights } from './presentationLook';
+import type { PresentationRequest } from './presentationRequest';
+import { contactShadowLoops, rasterLookOf } from './presentationScene';
 
 const SUPERSAMPLE = 2;
 /** Above this many output pixels the render is not supersampled (memory and time stay bounded at 2000 × 2000). */
-const SUPERSAMPLE_MAX_PIXELS = 1_200_000;
+export const SUPERSAMPLE_MAX_PIXELS = 1_200_000;
 
 /** Linear supersampling factor of a `width` × `height` render. */
 export const supersampleFor = (width: number, height: number): number => (width * height > SUPERSAMPLE_MAX_PIXELS ? 1 : SUPERSAMPLE);
@@ -27,40 +31,6 @@ const LIGHT: Vec3 = (() => {
   return [v[0] / length, v[1] / length, v[2] / length];
 })();
 const AMBIENT = 0.35;
-const SPECULAR_BASE = 0.04;
-const SPECULAR_METAL = 0.5;
-const SHININESS_MAX = 256;
-const unit = (x: number): number => (x > 0 ? Math.min(1, x) : 0);
-
-/** `base` to the integer power `exponent` (square and multiply: a fixed operation order, so the result is bit-stable). */
-function powInt(base: number, exponent: number): number {
-  let result = 1;
-  let square = base;
-  for (let e = exponent; e > 0; e = Math.floor(e / 2)) {
-    if (e % 2 === 1) result *= square;
-    square *= square;
-  }
-  return result;
-}
-
-/** Highlight tint of one channel: white for a dielectric (metalness 0), the albedo for a metal (metalness 1). */
-const tint = (metalness: number, albedo: number): number => 1 - metalness + (metalness * albedo) / 255;
-
-/**
- * Blinn-Phong highlight of a face for a material class (spec 5.6): k_s (n.h)^s with k_s = 0.04 + 0.5 * metalness and
- * s = round(2 / roughness^2 - 2) clamped to [1, 256]. Square root and basic arithmetic only, so the number is identical on every platform.
- */
-function highlight(facing: Vec3, toEye: Vec3, shading: SurfaceShading, toLight: Vec3): number {
-  const hx = toLight[0] + toEye[0];
-  const hy = toLight[1] + toEye[1];
-  const hz = toLight[2] + toEye[2];
-  const length = Math.sqrt(hx * hx + hy * hy + hz * hz);
-  if (!(length > 1e-12)) return 0;
-  const nh = Math.max(0, (facing[0] * hx + facing[1] * hy + facing[2] * hz) / length);
-  const roughness = unit(shading.roughness);
-  const shininess = Math.min(SHININESS_MAX, Math.max(1, Math.round(2 / (roughness * roughness) - 2)));
-  return (SPECULAR_BASE + SPECULAR_METAL * unit(shading.metalness)) * powInt(nh, shininess);
-}
 /** cos of the normal change that draws an outline (≈ 25°). */
 const CREASE_COS = Math.cos((25 * Math.PI) / 180);
 const FLAG_HATCH = 1;
@@ -182,8 +152,11 @@ export function prepareRasterScene(
   width: number,
   height: number,
   sceneRadius: number,
-  light?: RenderLight,
+  sunLight?: RenderLight,
+  look?: PresentationRequest,
 ): RasterScene | null {
+  const light = look === undefined ? sunLight : undefined;
+  const lights = look === undefined ? null : studioLights(cameraBasis(cam));
   const toLight: Vec3 = light === undefined ? LIGHT : (light.direction ?? [0, 0, 0]);
   const filled = polygons.filter((p) => !p.stroke);
   if (polygons.length === 0) return null;
@@ -212,7 +185,8 @@ export function prepareRasterScene(
     const ownerKey = polygon.owner ?? '';
     const owner = owners.get(ownerKey) ?? owners.size;
     owners.set(ownerKey, owner);
-    const [r, g, b] = rgbOf(polygon.color);
+    const own = rgbOf(polygon.color);
+    const [r, g, b] = look === undefined ? own : presentationBase(look, polygon.owner, own, rgbOf(look.accentColor));
     if (polygon.loops !== undefined) {
       const cap = [r * 0.55 + 255 * 0.45, g * 0.55 + 255 * 0.45, b * 0.55 + 255 * 0.45];
       addFill(
@@ -233,7 +207,10 @@ export function prepareRasterScene(
       sun.map === null || diffuse <= 0 ? [{ verts: polygon.verts, shadowed: false }] : shadowPieces(sun.map, polygon.verts, facing);
     for (const piece of pieces) {
       const lit = light?.direction === null || piece.shadowed ? 0 : 1;
-      const colour = faceColour([r, g, b], diffuse, piece.shadowed, polygon.shading, lit === 0 ? null : { facing, view, toLight });
+      const colour =
+        lights === null
+          ? faceColour([r, g, b], diffuse, piece.shadowed, polygon.shading, lit === 0 ? null : { facing, view, toLight })
+          : studioColour([r, g, b], facing, [-view[0], -view[1], -view[2]], lights, polygon.shading);
       addFill([projection.loop(piece.verts)], colour, facing, owner, 0);
     }
   }
@@ -249,6 +226,12 @@ export function prepareRasterScene(
       strokes.push(face, p[0], p[1], p[2], q[0], q[1], q[2], 0.75 * samples, segmentBias);
     }
   }
+  const shadowLoops = look?.contactShadow === true ? contactShadowLoops(filled, projection.loop) : [];
+  const shadowFirstLoop = loops.length / 2;
+  for (const loop of shadowLoops) {
+    loops.push(points.length / 3, loop.length);
+    for (const point of loop) points.push(point[0], point[1], 0);
+  }
   return {
     width,
     height,
@@ -261,5 +244,8 @@ export function prepareRasterScene(
     loops: Float64Array.from(loops),
     points: Float64Array.from(points),
     strokes: Float64Array.from(strokes),
+    ...(look === undefined
+      ? {}
+      : { look: rasterLookOf(look, { width: w, height: h, cam, orthoHalf, shadowFirstLoop, shadowLoopCount: shadowLoops.length }) }),
   };
 }

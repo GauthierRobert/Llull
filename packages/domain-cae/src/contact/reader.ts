@@ -44,21 +44,55 @@ export interface ContactRow {
 
 type Step = FeResultsArtifact['steps'][number];
 
-/** Tributary area of every slave corner node of `pair` (face area / 3 per corner). */
-export function slaveAreas(index: MeshIndex, mesh: FeMeshArtifact, pair: ContactPair): Map<number, number> {
-  const areas = new Map<number, number>();
+/** Corner nodes (first three) of every slave face of `pair` whose corners are all in the mesh, in face-set order. */
+export function slaveFaces(index: MeshIndex, mesh: FeMeshArtifact, pair: ContactPair): (readonly [number, number, number])[] {
+  const faces: [number, number, number][] = [];
   const key = pairTargetKey(pair.id, 'S');
   for (const [elementId, label] of Object.hasOwn(mesh.faceSets, key) ? (mesh.faceSets[key] ?? []) : []) {
     const element = index.elements.get(elementId);
     const nodes = element === undefined ? null : faceNodes(element, label);
-    if (nodes === null) continue;
-    const corners = nodes.slice(0, 3).map((node) => index.coordinates.get(node));
-    const [a, b, c] = corners;
+    const [a, b, c] = nodes === null ? [] : nodes.slice(0, 3);
+    if (a !== undefined && b !== undefined && c !== undefined && [a, b, c].every((node) => index.coordinates.has(node)))
+      faces.push([a, b, c]);
+  }
+  return faces;
+}
+
+/** Tributary area of every slave corner node of `pair` (face area / 3 per corner). */
+export function slaveAreas(index: MeshIndex, mesh: FeMeshArtifact, pair: ContactPair): Map<number, number> {
+  const areas = new Map<number, number>();
+  for (const face of slaveFaces(index, mesh, pair)) {
+    const [a, b, c] = [index.coordinates.get(face[0]), index.coordinates.get(face[1]), index.coordinates.get(face[2])];
     if (a === undefined || b === undefined || c === undefined) continue;
     const area = hypot3(cross3(sub3(b, a), sub3(c, a))) / 2;
-    for (const node of nodes.slice(0, 3)) areas.set(node, (areas.get(node) ?? 0) + area / 3);
+    for (const node of face) areas.set(node, (areas.get(node) ?? 0) + area / 3);
   }
   return areas;
+}
+
+export interface NodeContact {
+  /** open: CPRESS not > 0; sliding: |shear| >= 0.99 mu p; closed: pressed on a frictionless pair (it slides freely); sticking: pressed below the Coulomb limit. */
+  readonly state: 'open' | 'sticking' | 'sliding' | 'closed';
+  readonly pressure: number;
+  /** |CSLIP1, CSLIP2|. */
+  readonly slip: number;
+  /** |CSHEAR1, CSHEAR2|. */
+  readonly shear: number;
+  /** max(0, -COPEN). */
+  readonly penetration: number;
+}
+
+/** The one rule for a slave node: `values` are the six CONTACT components at the node (undefined: no entry), `columns` their positions. */
+export function nodeContactState(values: readonly number[] | undefined, columns: readonly number[], mu: number | undefined): NodeContact {
+  const at = (column: number | undefined): number => (values === undefined || column === undefined ? 0 : (values[column] ?? 0));
+  const [open, slip1, slip2, press, shear1, shear2] = columns;
+  const pressure = at(press);
+  const slip = Math.hypot(at(slip1), at(slip2));
+  const shear = Math.hypot(at(shear1), at(shear2));
+  const penetration = Math.max(0, -at(open));
+  if (!(pressure > 0)) return { state: 'open', pressure: 0, slip, shear, penetration };
+  const state = mu === undefined ? 'closed' : shear >= SLIDING_FRACTION * mu * pressure ? 'sliding' : 'sticking';
+  return { state, pressure, slip, shear, penetration };
 }
 
 function rowOf(
@@ -70,8 +104,6 @@ function rowOf(
   index: MeshIndex,
 ): ContactRow {
   const field = step.fields[BLOCK];
-  const [open, slip1, slip2, press, shear1, shear2] = columns;
-  const value = (values: readonly number[], column: number | undefined): number => (column === undefined ? 0 : (values[column] ?? 0));
   let totalArea = 0;
   let closedArea = 0;
   let slidingArea = 0;
@@ -84,22 +116,19 @@ function rowOf(
   let max: [number, number, number] | null = null;
   for (const [node, area] of areas) {
     totalArea += area;
-    const values = field?.values[String(node)];
-    if (values === undefined) continue;
-    const pressure = value(values, press);
-    maxPenetration = Math.max(maxPenetration, -value(values, open));
-    maxSlip = Math.max(maxSlip, Math.hypot(value(values, slip1), value(values, slip2)));
-    if (!(pressure > 0)) continue;
+    const contact = nodeContactState(field?.values[String(node)], columns, pair.friction?.mu);
+    maxPenetration = Math.max(maxPenetration, contact.penetration);
+    maxSlip = Math.max(maxSlip, contact.slip);
+    if (contact.state === 'open') continue;
+    const pressure = contact.pressure;
     closedArea += area;
     force += pressure * area;
     const at = index.coordinates.get(node) ?? [0, 0, 0];
     if (peak === null || pressure > peak.value) peak = { value: pressure, node, at };
     min = min === null ? [...at] : [Math.min(min[0], at[0]), Math.min(min[1], at[1]), Math.min(min[2], at[2])];
     max = max === null ? [...at] : [Math.max(max[0], at[0]), Math.max(max[1], at[1]), Math.max(max[2], at[2])];
-    const shear = Math.hypot(value(values, shear1), value(values, shear2));
-    shearForce += shear * area;
-    const mu = pair.friction?.mu;
-    if (mu !== undefined && shear >= SLIDING_FRACTION * mu * pressure) slidingArea += area;
+    shearForce += contact.shear * area;
+    if (contact.state === 'sliding') slidingArea += area;
   }
   return {
     pairId: pair.id,

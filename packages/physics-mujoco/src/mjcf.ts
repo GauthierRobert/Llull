@@ -1,12 +1,19 @@
 /**
  * Engine-neutral `SimulationModel` → MuJoCo MJCF XML. Every body frame sits at its centre of mass with world-aligned axes (so a child's
  * `pos` is the difference of centres of mass) and carries its full inertia tensor; joints are placed at their anchors in that frame. The
- * model has no geoms: no contacts, pure multibody dynamics. Loop-closing joints are `connect` equalities (a hinge outside the tree).
+ * model has no geoms (pure multibody dynamics) unless it has a `ground`: then one plane and a point geom at the centre of mass of every free body. Loop-closing joints are `connect` equalities (a hinge outside the tree).
  */
 
 import { sub3 } from '@lib/vec3';
 import { escapeXml } from '@lib/escapeXml';
-import type { SimulationBody, SimulationLoop, SimulationModel, SimulationSpring, TransmissionCoupling } from '@core/dynamics/physicsEngine';
+import type {
+  SimulationBody,
+  SimulationGround,
+  SimulationLoop,
+  SimulationModel,
+  SimulationSpring,
+  TransmissionCoupling,
+} from '@core/dynamics/physicsEngine';
 import type { Vec3 } from '@core/model/vectors';
 
 const ZERO: Vec3 = [0, 0, 0];
@@ -109,6 +116,52 @@ function loopXml(loop: SimulationLoop, centers: ReadonlyMap<string, Vec3>, model
  */
 const FRICTION_IMPEDANCE = '0.9999 0.9999 0.001';
 
+/** m: radius of the point geom of a free body on the ground; the plane sits this far below, so the centre of mass rests on `ground.point` and friction acts 1 µm off the centre of mass. */
+const POINT_RADIUS_M = 1e-6;
+
+/** Default contact time constant, s (MuJoCo's own default). */
+const GROUND_TIME_CONSTANT_S = 0.02;
+
+/**
+ * Friction rows of the contact: time constant of their reference, s. Their reference acceleration is -b v with b = 2 / (d T); with the normal's
+ * T of a few steps a sliding body hops (a convex-contact artefact: 0.3 / 3 / 9 mm at 1 / 3 / 5 m/s for T = 4 ms), with 0.1 s it hops below 0.05 mm at 5 m/s.
+ * Cost: below mu g / b = 0.5 m/s (mu 0.6) the slide decays exponentially instead of linearly (a 1 m/s stop is 9 % long, a 3 m/s one 1 %).
+ */
+const FRICTION_TIME_CONSTANT_S = 0.1;
+
+const pointName = (bodyId: string): string => `llull:point:${bodyId}`;
+const GROUND_NAME = 'llull:ground';
+
+/** The plane geom (collision masks off: the explicit pairs of `groundPairs` are the only contacts, so bodies never touch each other). */
+function groundXml(ground: SimulationGround, timestep: number): string {
+  const time = ground.timeConstantS ?? GROUND_TIME_CONSTANT_S;
+  if (!ground.point.every(Number.isFinite)) throw new Error('the ground plane needs a finite point');
+  if (!ground.normal.every(Number.isFinite) || Math.abs(Math.hypot(ground.normal[0], ground.normal[1], ground.normal[2]) - 1) > 1e-6)
+    throw new Error('the ground plane needs a unit normal');
+  if (!Number.isFinite(ground.friction) || ground.friction < 0)
+    throw new Error('the ground plane needs a finite friction coefficient >= 0');
+  if (!Number.isFinite(time) || time < 2 * timestep)
+    throw new Error(`the ground plane needs a finite timeConstantS of at least 2 timesteps (${2 * timestep} s), got ${time}`);
+  const lowered = ground.point.map((value, axis) => value - POINT_RADIUS_M * (ground.normal[axis] ?? 0));
+  return `<geom name="${GROUND_NAME}" type="plane" size="0 0 1" pos="${numbers(lowered)}" zaxis="${numbers(ground.normal)}" contype="0" conaffinity="0" mass="0"/>`;
+}
+
+const pointGeomXml = (bodyId: string): string =>
+  `<geom name="${escapeXml(pointName(bodyId))}" type="sphere" size="${POINT_RADIUS_M}" contype="0" conaffinity="0" mass="0"/>`;
+
+/** One explicit plane-point pair per free body, near-rigid (impedance 0.9999: static sag (1 - d) / d g / k, below a micrometre), friction rows with their own reference. */
+function groundPairs(model: SimulationModel, ground: SimulationGround): string {
+  const reference = `${ground.timeConstantS ?? GROUND_TIME_CONSTANT_S} 1`;
+  return model.bodies
+    .filter((body) => body.joint === null && !body.fixed)
+    .map(
+      (body) =>
+        `<pair geom1="${GROUND_NAME}" geom2="${escapeXml(pointName(body.id))}" condim="3" friction="${ground.friction} ${ground.friction} 0 0 0" ` +
+        `solref="${reference}" solreffriction="${FRICTION_TIME_CONSTANT_S} 1" solimp="${FRICTION_IMPEDANCE}"/>`,
+    )
+    .join('');
+}
+
 function bodyXml(
   body: SimulationBody,
   parentCenter: Vec3,
@@ -116,6 +169,7 @@ function bodyXml(
   timestep: number,
   sites: ReadonlyMap<string, string>,
   physics: JointAttributes,
+  ground: SimulationGround | undefined,
 ): string {
   const { joint } = body;
   const jointXml =
@@ -123,9 +177,9 @@ function bodyXml(
       ? `<joint name="${escapeXml(joint.id)}" type="${joint.kind === 'revolute' ? 'hinge' : 'slide'}" pos="${numbers(sub3(joint.anchor, body.centerOfMass))}" axis="${numbers(joint.axis)}" damping="${joint.damping}" frictionloss="${joint.friction}"${joint.armature !== undefined && joint.armature > 0 ? ` armature="${joint.armature}"` : ''}${joint.stiffness !== undefined && joint.stiffness > 0 ? ` stiffness="${joint.stiffness}" springref="${joint.springReference ?? 0}"` : ''}${physics.limit.get(joint.id) ?? ''}${joint.friction > 0 || physics.dynamicFriction.has(joint.id) ? ` solreffriction="${2 * timestep} 1" solimpfriction="${FRICTION_IMPEDANCE}"` : ''}/>`
       : body.fixed
         ? ''
-        : '<freejoint/>';
+        : `<freejoint/>${ground === undefined ? '' : pointGeomXml(body.id)}`;
   const children = (childrenOf.get(body.id) ?? [])
-    .map((child) => bodyXml(child, body.centerOfMass, childrenOf, timestep, sites, physics))
+    .map((child) => bodyXml(child, body.centerOfMass, childrenOf, timestep, sites, physics, ground))
     .join('');
   return (
     `<body name="${escapeXml(body.id)}" pos="${numbers(sub3(body.centerOfMass, parentCenter))}">` +
@@ -192,7 +246,7 @@ export function toMjcf(model: SimulationModel, timestep: number): string {
   const springs = model.springs ?? [];
   const sites = springSites(springs, centers);
   const roots = (childrenOf.get(null) ?? [])
-    .map((body) => bodyXml(body, ZERO, childrenOf, timestep, sites, jointAttributes(model)))
+    .map((body) => bodyXml(body, ZERO, childrenOf, timestep, sites, jointAttributes(model), model.ground))
     .join('');
   const tendons = springs
     .map(
@@ -221,8 +275,8 @@ export function toMjcf(model: SimulationModel, timestep: number): string {
   const jacobian = model.loops.length > 0 || needsDenseJacobian(model) ? ' jacobian="dense"' : '';
   return (
     '<mujoco model="llull"><compiler angle="radian" inertiafromgeom="false" balanceinertia="true"/>' +
-    `<option timestep="${timestep}" integrator="${integrator}"${jacobian} gravity="${numbers(model.gravity)}">${flags}</option>` +
-    `<worldbody>${sites.get('world') ?? ''}${roots}</worldbody>${equalities === '' && loops === '' ? '' : `<equality>${equalities}${loops}</equality>`}` +
+    `<option timestep="${timestep}" integrator="${integrator}"${jacobian} gravity="${numbers(model.gravity)}"${model.ground === undefined ? '' : ` cone="elliptic"`}>${flags}</option>` +
+    `<worldbody>${sites.get('world') ?? ''}${model.ground === undefined ? '' : groundXml(model.ground, timestep)}${roots}</worldbody>${model.ground === undefined ? '' : `<contact>${groundPairs(model, model.ground)}</contact>`}${equalities === '' && loops === '' ? '' : `<equality>${equalities}${loops}</equality>`}` +
     `${tendons === '' && backlash === '' ? '' : `<tendon>${tendons}${backlash}</tendon>`}${servos === '' ? '' : `<actuator>${servos}</actuator>`}</mujoco>`
   );
 }

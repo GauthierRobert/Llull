@@ -76,9 +76,9 @@ describe('compute_k_from_fe', () => {
 
   it('refuses what the thermal term cannot evaluate; accepts uniform-at-reference, no CTE and (now) a straining field', () => {
     expect(code(run({ thermal: 'unset' }))).toBe('FRC_THERMAL_IN_DOMAIN');
-    expect(code(run({ thermal: 'uniform', directionalCte: true }))).toBe('FRC_THERMAL_IN_DOMAIN');
+    expect(code(run({ thermal: 'uniform', directionalCte: true, freeExpansion: true }))).toBeUndefined();
     expect(code(run({ thermal: 'uniform', noCteBasis: true }))).toBe('FRC_THERMAL_IN_DOMAIN');
-    expect(code(run({ thermal: 'uniform', cteVariable: true }))).toBe('FRC_THERMAL_IN_DOMAIN');
+    expect(code(run({ thermal: 'uniform', cteVariable: true, freeExpansion: true }))).toBeUndefined();
     expect(data(run({ thermal: 'reference' }))).toMatchObject({ items: [], unverified: false, thermal: null });
     expect(data(run({ thermal: 'uniform', noCte: true }))).toMatchObject({ items: [], unverified: false, thermal: null });
     expect(code(run({ thermal: 'uniform', freeExpansion: true }))).toBeUndefined();

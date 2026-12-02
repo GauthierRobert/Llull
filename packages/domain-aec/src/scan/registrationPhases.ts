@@ -27,6 +27,7 @@ export interface Registration {
   readonly delta: Mat4 | null;
   readonly targetResult: Result | null;
   readonly icpResult: Result | null;
+  readonly globalResult?: Result | null;
   readonly provenance: Provenance;
 }
 
@@ -38,10 +39,16 @@ export interface TargetPair {
   readonly radius?: number | undefined;
 }
 
+/** The native global result with its metre fields suffixed `M` (the op speaks metres, the document may not). */
+function labelledGlobal(result: Result): Result {
+  const metres = new Set(['voxel', 'inlierBand', 'rms', 'fixedSpacing']);
+  return Object.fromEntries(Object.entries(result).map(([key, value]) => [metres.has(key) ? `${key}M` : key, value]));
+}
+
 export const isRefusal = (value: object): value is CommandResult => 'document' in value;
 
 /** The registration record of a document-frame correction `delta` (moving document → fixed document). */
-function recordOf(fixed: CloudReference, moving: CloudReference, delta: Mat4): Mat4 {
+export function recordOf(fixed: CloudReference, moving: CloudReference, delta: Mat4): Mat4 {
   const inverse = invertAffine(fixed.transform);
   return inverse === null ? delta : multiply(inverse, multiply(delta, moving.transform));
 }
@@ -70,6 +77,48 @@ export function targetStage(
   });
   if (!isSuccess(ran)) return ran;
   return { delta: ran.result['transform'] as Mat4, targetResult: ran.result, icpResult: null, provenance: provenanceOf(ran) };
+}
+
+export interface GlobalRequest {
+  readonly region: MetricRegion;
+  readonly voxelSize: number | undefined;
+  readonly seed: number;
+  readonly iterations: number;
+}
+
+/** Stage 0 (no targets): FPFH + RANSAC coarse alignment; an ambiguous (symmetric) answer is refused with the evidence in data. */
+export function globalStage(
+  doc: CadDocument,
+  port: PointCloudPort,
+  clouds: readonly CloudReference[],
+  request: GlobalRequest,
+): Registration | CommandResult {
+  const ran = runOp(doc, COMMAND, port, 'register_global', clouds, {
+    region: request.region,
+    seed: request.seed,
+    iterations: request.iterations,
+    ...(request.voxelSize !== undefined ? { voxelSize: toM(doc, request.voxelSize) } : {}),
+  });
+  if (!isSuccess(ran)) return ran;
+  const ids = clouds.map((cloud) => cloud.id);
+  if (ran.result['ambiguous'] === true)
+    return {
+      ...refuseScan(
+        doc,
+        COMMAND,
+        'SCN_REG_GLOBAL_AMBIGUOUS',
+        `${numberAt(ran.result, 'alternatives')} other distinct alignment(s) explain the clouds as well (a symmetric scene or a repeated structure, or heavy noise)`,
+        ids,
+      ),
+      data: { global: labelledGlobal(ran.result) },
+    };
+  return {
+    delta: ran.result['transform'] as Mat4,
+    targetResult: null,
+    icpResult: null,
+    globalResult: ran.result,
+    provenance: provenanceOf(ran),
+  };
 }
 
 export interface IcpRequest {
@@ -117,12 +166,14 @@ export function registrationReport(
 ): CommandResult {
   const { fixedId, movingId } = ids;
   const { targetResult, icpResult, provenance } = registered;
+  const globalResult = registered.globalResult ?? null;
   const transform = recordOf(fixed, moving, delta);
   const targetRms = targetResult === null ? null : numberAt(targetResult, 'rms');
-  const icpRms = icpResult === null ? null : numberAt(icpResult, 'rms');
-  const spacing = icpResult === null ? null : numberAt(icpResult, 'fixedSpacing');
-  const overlap = icpResult === null ? undefined : numberAt(icpResult, 'overlap');
-  const converged = icpResult === null ? true : icpResult['converged'] === true && (overlap ?? 1) >= MIN_OVERLAP;
+  const measured = icpResult ?? globalResult;
+  const icpRms = measured === null ? null : numberAt(measured, 'rms');
+  const spacing = measured === null ? null : numberAt(measured, 'fixedSpacing');
+  const overlap = measured === null ? undefined : numberAt(measured, 'overlap');
+  const converged = measured === null ? true : measured['converged'] === true && (overlap ?? 1) >= MIN_OVERLAP;
   const gates = {
     targetRmsM: { value: TARGET_RMS_GATE_M, source: 'TECHNICAL_SPEC §5.8 named default (AF-31)', defaulted: true },
     icpRmsSpacingFactor: { value: ICP_RMS_SPACING_FACTOR, source: 'TECHNICAL_SPEC §5.8 named default (AF-31)', defaulted: true },
@@ -130,6 +181,9 @@ export function registrationReport(
   const exceeded = [
     ...(targetRms !== null && targetRms > TARGET_RMS_GATE_M
       ? [`target RMS ${fromM(doc, targetRms).toPrecision(4)} ${doc.units} above 3 mm`]
+      : []),
+    ...(icpResult === null && globalResult !== null
+      ? ['coarse global alignment only (accuracy of the order of the voxel): refine with method global+icp']
       : []),
     ...(icpRms !== null && spacing !== null && icpRms > ICP_RMS_SPACING_FACTOR * spacing ? ['ICP RMS above 2 x the point spacing'] : []),
   ];
@@ -152,7 +206,7 @@ export function registrationReport(
     status: exceeded.length > 0 ? 'unverified' : 'computed',
     provenance: {
       method,
-      algorithmVersion: `${provenance.binary || 'llull-compute'}/register-1`,
+      algorithmVersion: `${provenance.binary || 'llull-compute'}/register-2`,
       device: provenance.device,
       deterministic: provenance.deterministic,
     },
@@ -166,6 +220,7 @@ export function registrationReport(
     gates,
     warnings: exceeded.map((message) => ({ code: 'SCN_REGISTRATION_UNVERIFIED', message })),
     ...(targetResult !== null ? { targets: targetResult['targets'] } : {}),
+    ...(globalResult !== null ? { global: labelledGlobal(globalResult) } : {}),
   };
   if (!converged)
     return {

@@ -17,6 +17,53 @@ const POSITIVE = [
   'deadVolumeCm3',
 ] as const;
 
+/** Problem of the inlet-compressibility fields of a meter_out cylinder and of the check valve / pump limit that need them there, or null. */
+function inletFieldsProblem(cylinder: Record<string, unknown>, circuit: unknown): string | null {
+  const [inlet, inletOrifice] = [cylinder['inletCompressibility'], cylinder['inletOrificeAreaMm2']];
+  if (inlet !== undefined && typeof inlet !== 'boolean') return 'inletCompressibility must be a boolean';
+  if (inletOrifice !== undefined && !isPositive(inletOrifice)) return 'inletOrificeAreaMm2 must be a finite number > 0';
+  if ((inlet === true || inletOrifice !== undefined) && circuit !== 'meter_out')
+    return `${inlet === true ? 'inletCompressibility' : 'inletOrificeAreaMm2'} needs circuit 'meter_out'`;
+  if (inletOrifice !== undefined && inlet !== true) return 'inletOrificeAreaMm2 needs inletCompressibility true';
+  if (
+    circuit === 'meter_out' &&
+    inlet !== true &&
+    (cylinder['supplyCheckValve'] !== undefined || cylinder['pumpFlowLimitLpm'] !== undefined)
+  )
+    return "on circuit 'meter_out' supplyCheckValve and pumpFlowLimitLpm need inletCompressibility true";
+  return null;
+}
+
+/** Problem of the optional fields (initial pressure, leakage, relief valve, circuit, return volume), or null. */
+const optionalProblem: Check = (cylinder) => {
+  const pressure = cylinder['initialPressurePa'];
+  if (pressure !== undefined && !(isFiniteNumber(pressure) && pressure >= 0)) return 'initialPressurePa must be a finite number >= 0';
+  const leakage = cylinder['leakageLpmPerMPa'];
+  if (leakage !== undefined && !(isFiniteNumber(leakage) && leakage >= 0)) return 'leakageLpmPerMPa must be a finite number >= 0';
+  const seal = cylinder['pistonSealLeakageLpmPerMPa'];
+  if (seal !== undefined && !(isFiniteNumber(seal) && seal >= 0)) return 'pistonSealLeakageLpmPerMPa must be a finite number >= 0';
+  const check = cylinder['supplyCheckValve'];
+  if (check !== undefined && !(isRecord(check) && isFiniteNumber(check['crackingPressurePa']) && check['crackingPressurePa'] >= 0))
+    return 'supplyCheckValve must be { crackingPressurePa >= 0 }';
+  const pump = cylinder['pumpFlowLimitLpm'];
+  if (pump !== undefined && !isPositive(pump)) return 'pumpFlowLimitLpm must be a finite number > 0';
+  const relief = cylinder['reliefValve'];
+  if (relief !== undefined && !(isRecord(relief) && isPositive(relief['crackingPressurePa']) && isPositive(relief['flowLpmPerMPa'])))
+    return 'reliefValve must be { crackingPressurePa > 0, flowLpmPerMPa > 0 }';
+  const [circuit, returnVolume] = [cylinder['circuit'], cylinder['returnDeadVolumeCm3']];
+  if (circuit !== undefined && !['meter_in', 'meter_out', 'regenerative'].includes(String(circuit)))
+    return "circuit must be 'meter_in', 'meter_out' or 'regenerative'";
+  if (circuit === 'regenerative' && cylinder['direction'] !== 'extend') return "circuit 'regenerative' needs direction 'extend'";
+  if (circuit === 'regenerative' && isFiniteNumber(seal) && seal > 0)
+    return "circuit 'regenerative' has no piston seal between two chambers";
+  const inletProblem = inletFieldsProblem(cylinder, circuit);
+  if (inletProblem !== null) return inletProblem;
+  if (returnVolume !== undefined && !isPositive(returnVolume)) return 'returnDeadVolumeCm3 must be a finite number > 0';
+  if (returnVolume === undefined && (circuit === 'meter_out' || circuit === 'regenerative'))
+    return `circuit '${circuit}' needs returnDeadVolumeCm3 (a finite number > 0)`;
+  return null;
+};
+
 /** Problem of a hydraulic cylinder record, or null. */
 export const hydraulicCylinderProblem: Check = (cylinder) => {
   if (typeof cylinder['joint'] !== 'string') return 'joint must be a joint id';
@@ -35,8 +82,8 @@ export const hydraulicCylinderProblem: Check = (cylinder) => {
   if (cylinder['extendsAlong'] !== 'positive' && cylinder['extendsAlong'] !== 'negative')
     return "extendsAlong must be 'positive' or 'negative'";
   if (cylinder['direction'] !== 'extend' && cylinder['direction'] !== 'retract') return "direction must be 'extend' or 'retract'";
-  const pressure = cylinder['initialPressurePa'];
-  if (pressure !== undefined && !(isFiniteNumber(pressure) && pressure >= 0)) return 'initialPressurePa must be a finite number >= 0';
+  const optional = optionalProblem(cylinder);
+  if (optional !== null) return optional;
   const valve = cylinder['valve'];
   if (!isRecord(valve)) return 'valve must be { profile } or { opening }';
   const [profile, opening] = [valve['profile'], valve['opening']];

@@ -12,6 +12,8 @@ export interface MeshTileBuildInput {
   readonly positions: Float32Array;
   readonly indices: Uint32Array;
   readonly colors: Uint32Array;
+  /** One member id per triangle (RV1 §5f): the tiles then carry a per-vertex member channel the viewport hides members by. Optional. */
+  readonly members?: Uint32Array;
   /** Leaf (and per-tile) triangle budget; default 65536. */
   readonly maxTrianglesPerTile?: number;
 }

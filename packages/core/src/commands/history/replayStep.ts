@@ -12,6 +12,11 @@ import type { ExecutionContext } from '../types';
 import type { CommandDefinition, CommandResult } from '../types';
 import { buildParamEnv, extendIdMap, remapIds, resolveStepParams } from './regenerate';
 
+/** The subtrees of a step's params that are data (`FeatureStep.literalPaths`), or undefined. */
+export function literalPathSet(step: FeatureStep): ReadonlySet<string> | undefined {
+  return step.literalPaths === undefined ? undefined : new Set(step.literalPaths);
+}
+
 /**
  * Params a recorded `step` receives when replayed on `doc`: `=expr` resolved against `doc.parameters` (failures pushed to `warnings` as
  * `<warningLabel> '<name>' param ...`), then ids remapped through `idMap`.
@@ -25,9 +30,10 @@ export function resolveStepForReplay(
 ): unknown {
   // A recorded plan (loop) resolves its own `=expr` per iteration, with its loop variables.
   if (step.name === 'build_project') return remapIds(step.params, idMap);
-  const { resolved, errors } = resolveStepParams(step.params, buildParamEnv(doc.parameters));
+  const literal = literalPathSet(step);
+  const { resolved, errors } = resolveStepParams(step.params, buildParamEnv(doc.parameters), literal);
   for (const e of errors) warnings?.push(`${warningLabel} '${step.name}' param '${e.path}': ${e.expression} — ${e.reason}`);
-  return remapIds(resolved, idMap);
+  return remapIds(resolved, idMap, literal);
 }
 
 /** Summary suffix listing the `warnings` collected by `resolveStepForReplay`; empty when none. */

@@ -4,16 +4,27 @@
  * adapter and implements the same port, so the same model run on both engines is a cross-check of the dynamics, not of the integrator alone.
  * Supported: revolute / prismatic tree joints, welded bodies, revolute and spherical loops, joint damping / stiffness / armature, point springs,
  * force laws (`loads`, evaluated continuously), speed servos (with gain scheduling), actuator blocks (held over each physics step), rigid
- * transmission couplings (q_b = ratio · q_a as hard rows), end stops (unilateral rows, MuJoCo's direct soft-limit law, events located by
+ * transmission couplings (q_b = ratio · q_a as hard rows; with backlash two one-sided gap-edge rows; a lossy one also a friction level on its input from the transmitted force), end stops (unilateral rows, MuJoCo's direct soft-limit law, events located by
  * bisection), constant dry joint friction (stick / slip, events located by bisection), loop forces and tree-joint reactions with their peaks.
- * Refused (ReferenceRefusal): free bodies, transmission efficiency and backlash, state-dependent friction levels (friction models).
+ * With `options.energy` it also books the energy the plugin's ledger reads (applied and actuator work, friction / transmission / stop heat: `energyBooks.ts`).
+ * Free 6-DOF root bodies (`freeBody.ts`): world linear + body angular velocity as MuJoCo, orientation chart re-centred after every accepted step.
+ * Refused (ReferenceRefusal): a free body under another body, load-dependent friction levels, a ground plane (`model.ground`).
  */
 
 import { elementAt } from '@lib/elementAt';
 import { maxOf } from '@lib/arrayExtrema';
-import { type PhysicsEngine, type SimulationModel, type SimulationOptions, type SimulationTrace } from '@core/dynamics/physicsEngine';
-import { compileLoops } from './constraints';
-import { modeKey } from './contacts';
+import {
+  createSteppedSession,
+  type PhysicsEngine,
+  type SimulationModel,
+  type SimulationState,
+  type SimulationOptions,
+  type SimulationTrace,
+  transmissionLossLevel,
+} from '@core/dynamics/physicsEngine';
+import { compileLoops, constraintCount } from './constraints';
+import { createEnergyBooks } from './energyBooks';
+import { type ContactSolution, modeKey } from './contacts';
 import {
   type Controls,
   type Environment,
@@ -27,14 +38,19 @@ import {
   springStates,
   stateOf,
 } from './dynamics';
+import { recentreFreeBodies } from './freeBody';
 import { MAX_SUBSTEPS, type RunBudget, integrate } from './dormandPrince';
 import { type Kin, kinematics } from './kinematics';
 import { type V3, ZERO3, at, add3, dot3, matMul, matVec, quaternionOf, transpose3 } from './linalg';
 import type { Reactions } from './reactions';
 import { createReactionTrace } from './reactionTrace';
+import type { Stop } from './elements';
+import { type StopInertiaStats, scheduledStops, stopsInReach } from './stopSchedule';
 import { compileTree } from './tree';
 
 export const REFERENCE_ENGINE_NAME = 'llull reference engine 1 (Dormand-Prince 5(4), rtol 1e-9)';
+/** s: duration of a session's generator (never reached; its only sample is the start state). */
+const SESSION_DURATION_S = 1e6;
 const RTOL = 1e-9;
 const ATOL = 1e-12;
 
@@ -91,7 +107,20 @@ function schedule(env: Environment, q: ArrayLike<number>, servos: ServoState[]):
   });
 }
 
-function runReference(model: SimulationModel, options: SimulationOptions): SimulationTrace {
+/** True when a per-step end stop is engaged in `contact`. */
+const engagesPerStep = (env: Environment, contact: ContactSolution): boolean =>
+  contact.mode.stops.some((on, i) => on && env.stops[i]?.perStep !== undefined);
+
+/**
+ * The whole run as a generator: it yields a reader of the current state after set-up and after every chunk of physics steps and returns the trace.
+ * `stepped` (a `PhysicsSession`) makes every chunk one physics step, so a caller can feed new inputs between steps; `simulate` with
+ * `sampleInterval` = `timestep` chunks the same way, which is why the two are bit-identical.
+ */
+function* runReference(
+  model: SimulationModel,
+  options: SimulationOptions,
+  stepped: boolean,
+): Generator<() => SimulationState, SimulationTrace, undefined> {
   const tree = compileTree(model);
   const env = createEnvironment(model, tree, compileLoops(model, tree));
   const n = tree.coordinates.length;
@@ -115,7 +144,10 @@ function runReference(model: SimulationModel, options: SimulationOptions): Simul
   const steps = Math.round(options.duration / options.timestep);
   const stride = Math.max(1, Math.round(options.sampleInterval / options.timestep));
   // a model with held actuator forces or scheduled servos advances one physics step at a time; otherwise a whole sample interval at once
-  const chunkSteps = block !== undefined || model.servos.length > 0 ? 1 : wantReactions ? reactionChunk(stride) : stride;
+  const levelled = env.frictions.some((axis) => axis.dynamicIndex >= 0 || axis.losses.length > 0);
+  const perStepStops = env.stops.some((stop) => stop.perStep !== undefined);
+  const chunkSteps =
+    stepped || block !== undefined || model.servos.length > 0 || levelled ? 1 : wantReactions ? reactionChunk(stride) : stride;
   const dt = options.timestep;
   const limits = (physicsSteps: number): Pick<RunBudget, 'maxEvents' | 'maxSubsteps'> => ({
     maxEvents: 64 * physicsSteps + 64,
@@ -125,8 +157,8 @@ function runReference(model: SimulationModel, options: SimulationOptions): Simul
 
   const trace: SimulationTrace = {
     times: [],
-    jointPosition: Object.fromEntries(tree.coordinates.map((c) => [c.jointId, [] as number[]])),
-    jointVelocity: Object.fromEntries(tree.coordinates.map((c) => [c.jointId, [] as number[]])),
+    jointPosition: Object.fromEntries(tree.coordinates.filter((c) => !c.virtual).map((c) => [c.jointId, [] as number[]])),
+    jointVelocity: Object.fromEntries(tree.coordinates.filter((c) => !c.virtual).map((c) => [c.jointId, [] as number[]])),
     bodyPosition: Object.fromEntries(tree.bodies.map((b) => [b.id, [] as V3[]])),
     bodyOrientation: Object.fromEntries(tree.bodies.map((b) => [b.id, [] as [number, number, number, number][]])),
     servoForce: Object.fromEntries(model.servos.map((s) => [s.id, [] as number[]])),
@@ -135,6 +167,9 @@ function runReference(model: SimulationModel, options: SimulationOptions): Simul
     env.bodyStateIndices.map((i) => [elementAt(tree.bodies, i).id, { linear: [], angular: [] }]),
   );
   const energy = { kinetic: [] as number[], potential: [] as number[] };
+  const books = options.energy === true ? createEnergyBooks(env) : null;
+  const booked = { applied: [] as number[], actuator: [] as number[], heat: (books?.layout ?? []).map(() => [] as number[]) };
+  let accumulators: number[] = new Array<number>(books?.size ?? 0).fill(0);
   const reactions = createReactionTrace(env, wantReactions);
   const hasContacts = env.stops.length > 0 || env.frictions.length > 0;
   const springTrace: Record<string, { length: number[]; velocity: number[]; force: number[] }> = Object.fromEntries(
@@ -145,10 +180,14 @@ function runReference(model: SimulationModel, options: SimulationOptions): Simul
   let potentialStart: number | null = null;
   let maxResidual = 0;
 
+  const frictionLevels = new Float64Array(env.frictions.map((axis) => axis.base));
+  let stopsNow: Stop[] | undefined;
   const controlsAt = (t0: number): ((t: number) => Controls) => {
     const setpoints = servos.map((s) => s.setpoint);
     const gains = servos.map((s) => ({ stiffness: s.stiffness, damping: s.damping }));
     return (t) => ({
+      frictionLevels,
+      ...(stopsNow === undefined ? {} : { stops: stopsNow }),
       jointForce: held.jointForce,
       bodyForce: held.bodyForce,
       bodyMoment: held.bodyMoment,
@@ -187,6 +226,9 @@ function runReference(model: SimulationModel, options: SimulationOptions): Simul
       potentialStart ??= potential;
       energy.kinetic.push(kinetic);
       energy.potential.push(potential - potentialStart);
+      booked.applied.push(at(accumulators, 0));
+      booked.actuator.push(at(accumulators, 1));
+      books?.heat(accumulators, q).forEach((joules, k) => booked.heat[k]?.push(joules));
       for (const state of springStates(env, kin)) {
         const series = springTrace[state.id];
         series?.length.push(state.length);
@@ -223,23 +265,103 @@ function runReference(model: SimulationModel, options: SimulationOptions): Simul
     }
   };
 
+  /** The force the loads, held actuators and servos put on a coordinate at the start of a step (what MuJoCo calls applied + actuator). */
+  const appliedAt = (t0: number, state: ReturnType<typeof stateOf>, coordinate: number): number => {
+    const controls = controlsAt(t0)(t0);
+    const servoLoad = servoForces(env, q, qd, controls).reduce(
+      (sum, force, j) => sum + (elementAt(env.servoCoordinates, j) === coordinate ? force : 0),
+      0,
+    );
+    const jointId = elementAt(tree.coordinates, coordinate).jointId;
+    return (model.loads(state).jointForces[jointId] ?? 0) + at(held.jointForce, coordinate) + servoLoad;
+  };
+
+  /**
+   * The friction level of every axis for the step starting at t0: constant friction + the joint-physics level at the start-of-step state
+   * (the mode read with the levels of the step before, as MuJoCo's written level) + the loss of every lossy transmission leaving the axis,
+   * scheduled from the force the coupling transmitted in the solve of the step before (its multiplier times the row coefficient `ratio`).
+   */
+  const setFrictionLevels = (t0: number): void => {
+    if (!levelled) return;
+    const physics = model.jointPhysics;
+    const state = stateOf(env, t0, q, qd, kinematics(tree, q, qd, zeros(n)));
+    const contact = accelerations(env, t0, q, qd, controlsAt(t0)(t0)).contact;
+    const mode = contact?.mode.friction ?? [];
+    const loopRows = constraintCount(env.loops);
+    const frictionJoints = physics?.frictionJoints ?? [];
+    const saturated = new Uint8Array(frictionJoints.length);
+    env.frictions.forEach((axis, i) => {
+      if (axis.dynamicIndex >= 0) saturated[axis.dynamicIndex] = at(frictionLevels, i) > 0 && at(mode, i) !== 0 ? 1 : 0;
+    });
+    const observed = { radialLoad: new Float64Array(saturated.length), bendingMoment: new Float64Array(saturated.length), saturated };
+    const levels = physics === undefined ? new Float64Array(0) : physics.frictionLevel(state, observed);
+    env.frictions.forEach((axis, i) => {
+      const extra = axis.dynamicIndex < 0 ? 0 : (levels[axis.dynamicIndex] ?? 0);
+      let lost = 0;
+      if (books !== null && axis.dynamicIndex >= 0) books.dynamicLevel[i] = Number.isFinite(extra) ? Math.max(0, extra) : 0;
+      for (const k of axis.losses) {
+        const loss = elementAt(env.losses, k);
+        // the force the coupling puts on its input: −Σ λ · row[a] over its rigid row, or over the two edge rows of a backlash
+        const torque =
+          loss.row >= 0
+            ? loss.ratio * (contact?.lambda[loopRows + loss.row] ?? 0)
+            : -loss.stops.reduce((sum, i) => sum + (contact?.stopForce[i] ?? 0) * at(elementAt(env.stops, i).row, loss.coordinate), 0);
+        const level = transmissionLossLevel(loss.efficiency, torque, at(qd, axis.coordinate), appliedAt(t0, state, axis.coordinate));
+        if (books !== null) books.lossLevel[k] = level;
+        lost += level;
+      }
+      if (books !== null && !Number.isFinite(lost)) for (const k of axis.losses) books.lossLevel[k] = 0;
+      frictionLevels[i] = axis.base + (Number.isFinite(extra) ? Math.max(0, extra) : 0) + (Number.isFinite(lost) ? lost : 0);
+    });
+  };
+
+  const stopStats: Record<string, StopInertiaStats> = {};
+  /** The stops of the step starting at t0 with `span` seconds: measured when one is in reach (the step is then one physics step), else undefined. */
+  const measureStops = (t0: number, span: number, force = false): Stop[] | undefined => {
+    if (!perStepStops) return undefined;
+    if (force) return scheduledStops(env, q, dt, stopStats);
+    const { qdd } = accelerations(env, t0, q, qd, controlsAt(t0)(t0));
+    return stopsInReach(env.stops, q, qd, qdd, span) ? scheduledStops(env, q, dt, stopStats) : undefined;
+  };
+  stopsNow = measureStops(0, dt);
   record(0, reactions.read(0, q, qd, controlsAt(0)(0)));
+  const readState = (time: number) => (): SimulationState => stateOf(env, time, q, qd, kinematics(tree, q, qd, zeros(n)));
+  yield readState(0);
   let previousVelocity = qd.slice();
   let trial = dt;
-  for (let step = 0; step < steps; step += chunkSteps) {
-    const count = Math.min(chunkSteps, steps - step);
+  /** Set when an unmeasured multi-step chunk engaged a per-step stop mid-chunk: the chunk is redone one measured step at a time. */
+  let redoSingly = false;
+  for (let step = 0; step < steps; ) {
+    // chunks stay on multiples of chunkSteps so the samples stay on the stride after one-step chunks near a stop
+    const single = redoSingly;
+    redoSingly = false;
+    const planned = single ? 1 : Math.min(chunkSteps - (step % chunkSteps), steps - step);
     const t0 = step * dt;
-    const span = count * dt;
     advanceActuators(t0, previousVelocity);
     previousVelocity = qd.slice();
     schedule(env, q, servos);
+    stopsNow = measureStops(t0, planned * dt, single);
+    const count = stopsNow === undefined ? planned : 1;
+    const span = count * dt;
+    setFrictionLevels(t0);
     const controls = controlsAt(t0);
-    const y = [...q, ...qd];
+    const y = [...q, ...qd, ...accumulators];
+    const watch = perStepStops && stopsNow === undefined && count > 1;
+    const pending: ContactSolution[] = [];
+    let engaged = false;
+    const before = {
+      events: budget.events,
+      substeps: budget.substeps,
+      residual: maxResidual,
+      trial,
+      charts: tree.bodies.map((b) => b.chart?.base),
+    };
     trial = integrate(
       (t, state) => {
         const position = state.slice(0, n);
-        const velocity = state.slice(n);
-        return [...velocity, ...accelerations(env, t, position, velocity, controls(t)).qdd];
+        const velocity = state.slice(n, 2 * n);
+        const evaluation = accelerations(env, t, position, velocity, controls(t));
+        return [...velocity, ...evaluation.qdd, ...(books === null ? [] : books.power(evaluation, velocity, held.jointForce))];
       },
       y,
       t0,
@@ -248,26 +370,32 @@ function runReference(model: SimulationModel, options: SimulationOptions): Simul
       {
         rtol: RTOL,
         atol: ATOL,
+        controlled: 2 * n,
         maxSubsteps: MAX_SUBSTEPS,
         budgets: [budget, { ...limits(count), events: 0, substeps: 0 }],
         ...(hasContacts
           ? {
               mode: (t: number, state: readonly number[]): string => {
-                const contact = accelerations(env, t, state.slice(0, n), state.slice(n), controls(t)).contact;
+                const contact = accelerations(env, t, state.slice(0, n), state.slice(n, 2 * n), controls(t)).contact;
                 return contact === null ? '' : modeKey(contact.mode);
               },
             }
           : {}),
         afterStep: (next, t) => {
+          recentreFreeBodies(tree, next);
           if (bilateralRows(env) === 0 && !hasContacts) return;
           const position = next.slice(0, n);
-          const velocity = next.slice(n);
+          const velocity = next.slice(n, 2 * n);
           if (env.loops.length > 0) maxResidual = Math.max(maxResidual, maxOf(loopResidual(env, position).map(Math.abs)));
           const stuck: number[] = [];
           if (hasContacts) {
             const contact = accelerations(env, t, position, velocity, controls(t)).contact;
             contact?.mode.friction.forEach((state, i) => state === 0 && stuck.push(elementAt(env.frictions, i).coordinate));
-            if (options.energy === true) reactions.stops(contact);
+            if (watch && contact !== null && engagesPerStep(env, contact)) engaged = true;
+            if (options.energy === true && contact !== null) {
+              if (watch) pending.push(contact);
+              else reactions.stops(contact);
+            }
           }
           project(env, position, velocity, stuck);
           position.forEach((value, i) => {
@@ -276,13 +404,29 @@ function runReference(model: SimulationModel, options: SimulationOptions): Simul
           velocity.forEach((value, i) => {
             next[n + i] = value;
           });
+          // the projection may move the free-body angles off the chart centre (loops, couplings, stuck friction): refolded here only with loops so loop-free models keep their bits; otherwise the next step's recentre folds them
+          if (env.loops.length > 0) recentreFreeBodies(tree, next);
         },
       },
     );
+    if (engaged) {
+      // the stop was entered inside an unmeasured chunk and ran on its start-pose values: discard the chunk and redo it measured, one step at a time
+      Object.assign(budget, { events: before.events, substeps: before.substeps });
+      maxResidual = before.residual;
+      trial = before.trial;
+      tree.bodies.forEach((b, i) => {
+        const base = before.charts[i];
+        if (b.chart !== undefined && base !== undefined) b.chart.base = base;
+      });
+      redoSingly = true;
+      continue;
+    }
+    pending.forEach((contact) => reactions.stops(contact));
     for (let i = 0; i < n; i++) {
       q[i] = at(y, i);
       qd[i] = at(y, n + i);
     }
+    accumulators = y.slice(2 * n);
     model.servos.forEach((servo, j) => {
       const state = elementAt(servos, j);
       const coordinate = elementAt(env.servoCoordinates, j);
@@ -298,18 +442,42 @@ function runReference(model: SimulationModel, options: SimulationOptions): Simul
     const tEnd = (step + count) * dt;
     const read = reactions.read(tEnd, q, qd, controls(tEnd));
     if (step + count >= steps || (step + count) % stride === 0) record(tEnd, read);
+    step += count;
+    yield readState(step * dt);
   }
   return {
     ...trace,
     ...(env.bodyStateIndices.length > 0 ? { bodyVelocity } : {}),
-    ...(options.energy === true ? { energy, ...((model.springs ?? []).length > 0 ? { springs: springTrace } : {}) } : {}),
+    ...(options.energy === true
+      ? {
+          energy: { ...energy, appliedWork: booked.applied },
+          ...(block === undefined ? {} : { actuatorWork: booked.actuator }),
+          ...(books?.layout == null ? {} : { heat: { layout: books.layout, joules: booked.heat } }),
+          ...((model.springs ?? []).length > 0 ? { springs: springTrace } : {}),
+        }
+      : {}),
     ...(block !== undefined ? { aux: auxTrace, ledger: ledgerTrace } : {}),
     ...(env.loops.length > 0 ? { loopResidual: maxResidual } : {}),
+    ...(perStepStops ? { stopInertia: stopStats } : {}),
     ...reactions.result(options.energy === true),
   };
 }
 
 /** The reference engine: install it as `ctx.physicsReference` (composition roots only). */
 export function createReferencePhysics(): PhysicsEngine {
-  return { name: REFERENCE_ENGINE_NAME, simulate: runReference };
+  return {
+    name: REFERENCE_ENGINE_NAME,
+    simulate: (model, options) => {
+      const run = runReference(model, options, false);
+      for (;;) {
+        const step = run.next();
+        if (step.done === true) return step.value;
+      }
+    },
+    session: (model, timestep) =>
+      createSteppedSession(model, timestep, (stepped) =>
+        // a session never ends and records nothing past the start state
+        runReference(stepped, { duration: SESSION_DURATION_S, timestep, sampleInterval: SESSION_DURATION_S }, true),
+      ),
+  };
 }

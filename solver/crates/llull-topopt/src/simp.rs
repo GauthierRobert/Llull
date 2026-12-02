@@ -239,7 +239,7 @@ const COLLAPSE_FACTOR_FAR: f64 = 10.0;
 
 /// Takes the last MMA step back when its design collapsed: the compliance violates the limit and jumped past `COLLAPSE_FACTOR` times
 /// the last accepted design's (a broken load path, not a gradual violation). Writes the previous design into `vars`; false = accept.
-fn collapse_backtrack(
+pub(crate) fn collapse_backtrack(
     mma: &mut Mma,
     free: &[usize],
     vars: &mut [f64],

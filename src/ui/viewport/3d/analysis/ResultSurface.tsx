@@ -7,12 +7,13 @@ import * as THREE from 'three';
 import { resultColor } from '@lib/isoBands';
 import type { SurfaceView } from '@ui/panels/analysis/surfaceData';
 import { useDisposable } from '../../useDisposable';
+import { contactStatusColor } from './contactPalette';
 
 /** One texel per band; nearest filtering keeps the band edges crisp. */
-function rampTexture(bands: number): THREE.DataTexture {
+function rampTexture(bands: number, categorical: boolean): THREE.DataTexture {
   const data = new Uint8Array(bands * 4);
   for (let band = 0; band < bands; band += 1) {
-    const color = new THREE.Color(resultColor((band + 0.5) / bands));
+    const color = new THREE.Color(categorical ? contactStatusColor(band) : resultColor((band + 0.5) / bands));
     data.set([Math.round(color.r * 255), Math.round(color.g * 255), Math.round(color.b * 255), 255], band * 4);
   }
   const texture = new THREE.DataTexture(data, bands, 1, THREE.RGBAFormat);
@@ -48,7 +49,8 @@ export function ResultSurface({ surface, partIds }: { surface: SurfaceView; part
   }, [partsKey]);
   const bands = surface.levels.length - 1;
   const geometry = useDisposable(() => surfaceGeometry(surface), [surface]);
-  const ramp = useDisposable(() => rampTexture(bands), [bands]);
+  const categorical = surface.categories !== null;
+  const ramp = useDisposable(() => rampTexture(bands, categorical), [bands, categorical]);
   const material = useDisposable(
     () =>
       new THREE.MeshLambertMaterial({

@@ -9,6 +9,7 @@ import type { Vec3 } from '@core/model/vectors';
 import type { FlightController, FlightScenario } from './controlModel';
 import type { AeroSurface } from './aeroModel';
 import type { FlightBattery, FlightPowertrain } from './powerModel';
+import type { RotorTilt } from './rotorTilt';
 
 /** [advance ratio J, C_T, C_P] with strictly increasing J. */
 type RotorTablePoint = readonly [advanceRatio: number, thrustCoefficient: number, powerCoefficient: number];
@@ -48,6 +49,8 @@ export interface Rotor {
   readonly spinInertiaKgM2: number;
   /** Blades of the rotor (a whole number >= 1), when known: the blade-passing order of check_rotor_resonance (14 FLL-M4b). Absent = not stated. */
   readonly bladeCount?: number;
+  /** Tilt servo (set_rotor_tilt, 13 FLT-M6): absent = a fixed rotor. */
+  readonly tilt?: RotorTilt;
 }
 
 /**
@@ -94,15 +97,30 @@ export function flightOf(doc: CadDocument): FlightModel {
   return doc.flight ?? { rotors: {}, bodyDrag: {} };
 }
 
-/** `scenario` without the pivot commands that name a surface not in `surfaces`. */
-function withoutPivots(scenario: FlightScenario, surfaces: Readonly<Record<string, unknown>>): FlightScenario {
-  if (scenario.setpoints.every((setpoint) => Object.keys(setpoint.pivotDeg ?? {}).every((id) => Object.hasOwn(surfaces, id))))
-    return scenario;
+/** `scenario` without the pivot commands that name a surface not in `surfaces` and the tilt commands that name a rotor not in `rotors`. */
+function withoutPivots(
+  scenario: FlightScenario,
+  surfaces: Readonly<Record<string, unknown>>,
+  rotors: Readonly<Record<string, Rotor>>,
+): FlightScenario {
+  const hasSurface = (id: string): boolean => Object.hasOwn(surfaces, id);
+  const hasTilt = (id: string): boolean => Object.hasOwn(rotors, id) && rotors[id]?.tilt !== undefined;
+  const kept = (commands: Readonly<Record<string, number>> | undefined, known: (id: string) => boolean): [string, number][] =>
+    Object.entries(commands ?? {}).filter(([id]) => known(id));
+  const clean = (setpoint: FlightScenario['setpoints'][number]): boolean =>
+    kept(setpoint.pivotDeg, hasSurface).length === Object.keys(setpoint.pivotDeg ?? {}).length &&
+    kept(setpoint.tiltDeg, hasTilt).length === Object.keys(setpoint.tiltDeg ?? {}).length;
+  if (scenario.setpoints.every(clean)) return scenario;
   return {
     ...scenario,
-    setpoints: scenario.setpoints.map(({ pivotDeg, ...rest }) => {
-      const kept = Object.entries(pivotDeg ?? {}).filter(([id]) => Object.hasOwn(surfaces, id));
-      return kept.length === 0 ? rest : { ...rest, pivotDeg: Object.fromEntries(kept) };
+    setpoints: scenario.setpoints.map(({ pivotDeg, tiltDeg, ...rest }) => {
+      const pivots = kept(pivotDeg, hasSurface);
+      const tilts = kept(tiltDeg, hasTilt);
+      return {
+        ...rest,
+        ...(pivots.length === 0 ? {} : { pivotDeg: Object.fromEntries(pivots) }),
+        ...(tilts.length === 0 ? {} : { tiltDeg: Object.fromEntries(tilts) }),
+      };
     }),
   };
 }
@@ -111,7 +129,7 @@ function withoutPivots(scenario: FlightScenario, surfaces: Readonly<Record<strin
  * `flight` without the records `delete_dynamics_item` removes with `id`: the rotor / controller / scenario of that id, every rotor / drag of a
  * body that is no longer in `bodies`, every controller that lost its body or one of its rotors, every scenario that lost its body or its
  * controller, the battery of that id with the powertrain that used it, every powertrain that lost its battery or one of its rotors, the aero
- * surface of that id or whose body is gone, and the pivot commands of a scenario that name a removed surface; null when nothing goes.
+ * surface of that id or whose body is gone, and the pivot / tilt commands of a scenario that name a removed surface / rotor; null when nothing goes.
  */
 export function flightWithout(flight: FlightModel, id: string, bodies: Readonly<Record<string, unknown>>): FlightModel | null {
   const gone = (bodyId: string): boolean => !Object.hasOwn(bodies, bodyId);
@@ -132,7 +150,7 @@ export function flightWithout(flight: FlightModel, id: string, bodies: Readonly<
         ([key, scenario]) =>
           key !== id && !gone(scenario.bodyId) && (scenario.controllerId === null || Object.hasOwn(controllers, scenario.controllerId)),
       )
-      .map(([key, scenario]) => [key, withoutPivots(scenario, aeroSurfaces)]),
+      .map(([key, scenario]) => [key, withoutPivots(scenario, aeroSurfaces, rotors)]),
   );
   const batteries = Object.fromEntries(Object.entries(flight.batteries ?? {}).filter(([key]) => key !== id));
   const powertrains = Object.fromEntries(

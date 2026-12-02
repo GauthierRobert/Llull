@@ -22,7 +22,9 @@ export { environmentPlugin } from './environment/plugin';
 export { topologyPlugin } from './topology/plugin';
 export { buildTopologyJob, type TopologyJob, type TopologyJobResult } from './topology/job';
 export { buildTopologyArtifact, type TopologySolveOutput, topologySummary } from './topology/artifact';
-export { findStudy } from './topology/model';
+export { findStudy, isMeshStudy, type MeshStudy } from './topology/model';
+export { buildTopologyMeshJob, type TopologyMeshJob, type TopologyMeshJobResult } from './topology/meshJob';
+export { buildTopologyMeshArtifact, topologyMeshSummary } from './topology/meshArtifact';
 
 // input hashing and mesh requests for the FEA host
 export { analysisInputHash } from './hash/inputHash';

@@ -315,7 +315,7 @@ describe('refusals', () => {
   const refuses = (m: SimulationModel, text: RegExp): void => expect(() => run(m, 0.01)).toThrow(text);
 
   it('names what it does not model', () => {
-    refuses(model([body('free', { joint: null })]), /free 6-DOF body/);
+    refuses(model([body('a'), body('free', { parentId: 'a', joint: null })]), /free body 'free' hangs from 'a'/);
     refuses(model([body('rod', { joint: joint('hinge', { friction: -1 }) })]), /negative or non-finite dry friction/);
     refuses({ ...pendulum(), transmissions: [{ id: 't', a: 'hinge', b: 'hinge', ratio: 1 }] }, /couples joint 'hinge' to itself/);
     refuses(
@@ -324,12 +324,12 @@ describe('refusals', () => {
         jointPhysics: {
           frictionJoints: ['hinge'],
           restLatch: [true],
-          needsLoad: false,
+          needsLoad: true,
           frictionLevel: () => new Float64Array(1),
           limits: [],
         },
       },
-      /state-dependent friction levels/,
+      /read the joint load/,
     );
     refuses(model([body('rod', { parentId: 'ghost' })]), /does not come before/);
     refuses(model([body('rod', { joint: joint('hinge', { axis: [0, 0, 0] }) })]), /zero axis/);

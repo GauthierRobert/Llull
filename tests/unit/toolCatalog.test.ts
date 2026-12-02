@@ -106,6 +106,10 @@ describe('searchTools ranking regression table', () => {
     for (const name of alsoTop) expect(top).toContain(name);
   });
 
+  it('keeps the piping hydraulics tool among the first six answers to "hydraulic" (the drive cylinder family add_ / size_ / set_hydraulic_valve ranks around it)', () => {
+    expect(ranked('hydraulic', 6)).toContain('pipe_hydraulics');
+  });
+
   it('keeps fillet_2d among the first six answers to "fillet" (the 3D blend family fillet_edge, probe_fillet, fillet_faces, fillet_full_round ranks around it)', () => {
     expect(ranked('fillet', 6)).toContain('fillet_2d');
   });

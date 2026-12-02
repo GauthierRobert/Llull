@@ -4,7 +4,16 @@ import { elementAt } from '@lib/elementAt';
 import type { BodyKinematics, SimulationModel, SimulationState } from '@core/dynamics/physicsEngine';
 import { type Loop, constraintCount, evaluateLoops, loopJacobian } from './constraints';
 import { type ContactSolution, solveContacts } from './contacts';
-import { type Coupling, type FrictionAxis, type Stop, compileCouplings, compileFrictions, compileStops } from './elements';
+import {
+  type Coupling,
+  type FrictionAxis,
+  type LossSource,
+  type Stop,
+  compileCouplings,
+  compileFrictions,
+  compileLosses,
+  compileStops,
+} from './elements';
 import { type BodyWrenches, generalizedForce, kinematics, type Kin, WORLD_KIN } from './kinematics';
 import {
   type V3,
@@ -31,6 +40,10 @@ export interface Controls {
   readonly bodyMoment: ReadonlyMap<number, V3>;
   /** Per servo: the set-point at this instant and the gains in force. */
   readonly servos: readonly { readonly setpoint: number; readonly stiffness: number; readonly damping: number }[];
+  /** Per friction axis of the environment: the level in force, N·m or N (the run's per-step levels; absent = each axis's constant friction). */
+  readonly frictionLevels?: ArrayLike<number>;
+  /** The end stops with the per-step inertia of the step applied (same order as `env.stops`; absent = `env.stops`). */
+  readonly stops?: readonly Stop[];
 }
 
 export interface Environment {
@@ -40,6 +53,8 @@ export interface Environment {
   /** Rigid transmission rows q_b = ratio · q_a. */
   readonly couplings: readonly Coupling[];
   readonly stops: readonly Stop[];
+  /** Lossy transmissions (friction levels on their input coordinates). */
+  readonly losses: readonly LossSource[];
   readonly frictions: readonly FrictionAxis[];
   /** Coordinate of each servo, in `model.servos` order. */
   readonly servoCoordinates: readonly number[];
@@ -61,13 +76,17 @@ export function createEnvironment(model: SimulationModel, tree: Tree, loops: rea
     if (found < 0) throw new ReferenceRefusal(`unknown joint '${joint}'`);
     return found;
   };
+  const couplings = compileCouplings(model, tree);
+  const stops = compileStops(model, tree);
+  const losses = compileLosses(model, tree, couplings, stops);
   return {
     model,
     tree,
     loops,
-    couplings: compileCouplings(model, tree),
-    stops: compileStops(model, tree),
-    frictions: compileFrictions(tree),
+    couplings,
+    stops,
+    losses,
+    frictions: compileFrictions(model, tree, losses),
     servoCoordinates: model.servos.map((servo) => coordinateOf(servo.joint)),
     springs: (model.springs ?? []).map((spring) => ({ spring, a: bodyIndex(spring.bodyA), b: bodyIndex(spring.bodyB) })),
     bodyStateIndices: (model.bodyStates ?? []).map(bodyIndex),
@@ -89,8 +108,8 @@ export function stateOf(env: Environment, time: number, q: ArrayLike<number>, qd
   }
   return {
     time,
-    jointPosition: Object.fromEntries(tree.coordinates.map((c, i) => [c.jointId, at(q, i)])),
-    jointVelocity: Object.fromEntries(tree.coordinates.map((c, i) => [c.jointId, at(qd, i)])),
+    jointPosition: Object.fromEntries(tree.coordinates.flatMap((c, i) => (c.virtual ? [] : [[c.jointId, at(q, i)]]))),
+    jointVelocity: Object.fromEntries(tree.coordinates.flatMap((c, i) => (c.virtual ? [] : [[c.jointId, at(qd, i)]]))),
     ...(env.bodyStateIndices.length > 0 ? { bodies } : {}),
   };
 }
@@ -286,6 +305,8 @@ export interface Evaluation {
   readonly wrenches: BodyWrenches;
   readonly free: number[];
   readonly target: number[];
+  /** Per coordinate, the force of the loads, held actuators and servos (before damping and joint springs), N·m or N: what the engine's applied work is made of. */
+  readonly drive: number[];
   /** Contact modes and forces; null when the model has no end stops or friction. */
   readonly contact: ContactSolution | null;
 }
@@ -311,29 +332,31 @@ export function accelerations(env: Environment, t: number, q: ArrayLike<number>,
     const coordinate = elementAt(env.servoCoordinates, s);
     servoLoad[coordinate] = at(servoLoad, coordinate) + value;
   });
-  const applied = tree.coordinates.map((c, i) => {
-    return (
-      (loads.jointForces[c.jointId] ?? 0) +
-      at(controls.jointForce, i) +
-      at(servoLoad, i) -
-      c.damping * at(qd, i) -
-      c.stiffness * (at(q, i) - c.springReference)
-    );
-  });
+  const drive = tree.coordinates.map((c, i) => (loads.jointForces[c.jointId] ?? 0) + at(controls.jointForce, i) + at(servoLoad, i));
+  const applied = tree.coordinates.map((c, i) => at(drive, i) - c.damping * at(qd, i) - c.stiffness * (at(q, i) - c.springReference));
   const free = applied.map((value, i) => value - at(bias, i));
   const gamma = env.loops.length > 0 ? evaluateLoops(tree, env.loops, kin).cdd : [];
   // G q̈ = −γ for the loops (γ = Ġ q̇), 0 for the transmission couplings
   const target = [...gamma.map((value) => -value), ...env.couplings.map(() => 0)];
   const factorOf = factorization(env, q);
   if (env.stops.length > 0 || env.frictions.length > 0) {
-    const contact = solveContacts(env, n, q, qd, free, target, factorOf);
-    return { qdd: contact.qdd, kin, wrenches, free, target, contact };
+    const contact = solveContacts(
+      { stops: controls.stops ?? env.stops, frictions: env.frictions },
+      n,
+      q,
+      qd,
+      free,
+      target,
+      factorOf,
+      controls.frictionLevels ?? env.frictions.map((axis) => axis.base),
+    );
+    return { qdd: contact.qdd, kin, wrenches, free, target, drive, contact };
   }
   const factor = factorOf();
   const qdd = factor.inverse(free);
-  if (target.length === 0) return { qdd, kin, wrenches, free, target, contact: null };
+  if (target.length === 0) return { qdd, kin, wrenches, free, target, drive, contact: null };
   const fix = factor.correction(target.map((value) => -value));
-  return { qdd: qdd.map((value, i) => value - at(fix, i)), kin, wrenches, free, target, contact: null };
+  return { qdd: qdd.map((value, i) => value - at(fix, i)), kin, wrenches, free, target, drive, contact: null };
 }
 
 /** Position residual of every loop equation at q. */

@@ -9,6 +9,7 @@
 
 use crate::exchange::{self, EXCHANGE_OPS};
 use crate::meshbrep::{self, MESH_BREP_CAPABILITIES, MESH_BREP_OPS};
+use crate::pairs::{self, PAIR_CAPABILITIES, PAIR_OPS};
 use crate::queries::{self, QUERY_CAPABILITIES, QUERY_OPS};
 use base64::Engine;
 use llull_kernel_occt::lru::Lru;
@@ -47,7 +48,7 @@ pub const OPS: [&str; 10] = [
 
 /// Every op the session answers (`info().ops`).
 pub fn native_ops() -> Vec<&'static str> {
-    OPS.iter().chain(QUERY_OPS.iter()).chain(EXCHANGE_OPS.iter()).chain(MESH_BREP_OPS.iter()).copied().collect()
+    OPS.iter().chain(QUERY_OPS.iter()).chain(EXCHANGE_OPS.iter()).chain(MESH_BREP_OPS.iter()).chain(PAIR_OPS.iter()).copied().collect()
 }
 
 /// Shapes kept alive by recipe (sub-recipes) and by host key (handles).
@@ -135,6 +136,7 @@ fn info() -> Value {
     .chain(QUERY_CAPABILITIES)
     .chain(exchange::capabilities())
     .chain(MESH_BREP_CAPABILITIES)
+    .chain(PAIR_CAPABILITIES)
     .collect();
     json!({
         "occtVersion": occt_version(),
@@ -261,6 +263,7 @@ impl Session {
             "blendReport" => self.blend_report(first),
             "deformReport" => self.deform_report(first),
             "booleanReport" => self.boolean_report(first),
+            "checkPairs" => pairs::dispatch(self, args),
             other => exchange::dispatch(self, other, args)
                 .or_else(|| meshbrep::dispatch(other, args))
                 .or_else(|| queries::dispatch(self, other, args))
@@ -368,7 +371,7 @@ impl Session {
 }
 
 /// `KRN_TIMEOUT stage=<s> fraction=<f>` (the facade's text) as the reply `KRN_TIMEOUT: stage=<s> fraction=<f>`.
-fn timeout_reply(error: &str) -> Reply {
+pub(crate) fn timeout_reply(error: &str) -> Reply {
     Reply::fail(TIMEOUT, error.trim_start_matches(TIMEOUT).trim())
 }
 

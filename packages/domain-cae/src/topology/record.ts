@@ -1,23 +1,78 @@
 /** record_topology_result: store the summary of a host-produced optimisation, validated against the artifact store (05 4.1), and derive the iso-surface. */
 
-import type { TopologyResultSummary, TopologyStudy } from '@core/model/topology';
-import type { CadDocument, Entity, MeshSolidEntity } from '@core/model/types';
+import type { FeArtifactPort } from '@core/model/analysis';
+import type { FeTopologyArtifact, FeTopologyMeshArtifact, TopologyResultSummary, TopologyStudy } from '@core/model/topology';
+import type { CadDocument, Entity, MeshData, MeshSolidEntity } from '@core/model/types';
+import { toMetres } from '@core/model/units';
 import { defineCommand, z } from '@core/commands/schema';
 import { changed } from '@core/commands/noop';
 import type { CommandResult } from '@core/commands/types';
 import { significantNumber } from '@lib/compactNumber';
 import { nextId } from '@lib/id';
-import { fetchArtifact } from '../shared/trust';
+import { analysisLengthMetres } from '../shared/defaults';
+import { caseOf } from '../shared/access';
+import { fetchArtifact, type Fetched } from '../shared/trust';
 import { verifyAndRecord } from '../shared/verifyRecord';
 import { decodeField, topologySummary } from './artifact';
+import { decodeMeshField, topologyMeshSummary } from './meshArtifact';
+import { isMeshRefusal, meshDomainOf } from './meshDomain';
+import { marchingMeshIso } from './meshIso';
 import { refuseTopology } from './codes';
 import { deriveTopologyMesh } from './derive';
 import { topologyInputHash, topologySettingsHash } from './hash';
-import { findStudy, withStudy } from './model';
+import { findStudy, isMeshStudy, withStudy } from './model';
 import { studyIdSchema } from './schemas';
 
 const TOPOLOGY_LAYER_ID = 'layer-topology';
 const TOPOLOGY_COLOR = '#7fa6c9';
+
+type AnyArtifact = FeTopologyArtifact | FeTopologyMeshArtifact;
+
+/** The artifact; of a mesh study also its mesh must be in the store (an artifact built on another mesh is left to the recompute to refuse). */
+function fetchTopology(port: FeArtifactPort | null | undefined, study: TopologyStudy, hash: string): Fetched<AnyArtifact> {
+  if (!isMeshStudy(study)) return fetchArtifact(port, hash, 'fe_topology');
+  const fetched = fetchArtifact(port, hash, 'fe_topology_mesh');
+  if ('code' in fetched || fetched.artifact.meshHash !== study.discretization.meshHash) return fetched;
+  const mesh = fetchArtifact(port, study.discretization.meshHash, 'fe_mesh');
+  return 'code' in mesh ? mesh : fetched;
+}
+
+/** The summary recomputed from `artifact`; an artifact of the other discretization is refused. */
+function recomputeSummary(
+  doc: CadDocument,
+  study: TopologyStudy,
+  artifact: AnyArtifact,
+  fieldHash: string,
+  port: FeArtifactPort | null | undefined,
+): TopologyResultSummary | string {
+  if (isMeshStudy(study) !== (artifact.kind === 'fe_topology_mesh')) return 'the artifact does not have the discretization of the study';
+  if (artifact.kind === 'fe_topology') return topologySummary(doc, study, artifact, fieldHash);
+  if (!isMeshStudy(study)) return 'the artifact does not have the discretization of the study';
+  if (artifact.meshHash !== study.discretization.meshHash)
+    return `the artifact was built on mesh ${artifact.meshHash.slice(0, 12)}, not the study's mesh`;
+  const mesh = fetchArtifact(port, artifact.meshHash, 'fe_mesh');
+  return 'code' in mesh ? mesh.message : topologyMeshSummary(doc, study, artifact, fieldHash, mesh.artifact);
+}
+
+/** The iso-surface of the recorded field (document units), or null when the field does not decode. */
+function derivedMesh(
+  doc: CadDocument,
+  study: TopologyStudy,
+  artifact: AnyArtifact,
+  port: FeArtifactPort | null | undefined,
+): MeshData | null {
+  const threshold = study.settings.threshold.value;
+  if (artifact.kind === 'fe_topology') {
+    const field = decodeField(artifact);
+    return field === null ? null : deriveTopologyMesh(artifact, field, threshold, study.manufacturing.symmetry);
+  }
+  const field = decodeMeshField(artifact);
+  const mesh = fetchArtifact(port, artifact.meshHash, 'fe_mesh');
+  const domain = 'code' in mesh ? null : meshDomainOf(mesh.artifact, study.designDomain);
+  const analysisCase = caseOf(doc, study.analysisId);
+  if (field === null || domain === null || isMeshRefusal(domain) || analysisCase === undefined) return null;
+  return marchingMeshIso(domain, field, threshold, toMetres(doc, 1) / analysisLengthMetres(analysisCase.unitSystem));
+}
 
 const hasTextHash = (summary: Record<string, unknown>): boolean => typeof summary['inputHash'] === 'string';
 
@@ -80,7 +135,7 @@ export const recordTopologyResult = defineCommand({
     const { study } = found;
     const ids = [studyId, fieldHash];
     const verified = verifyAndRecord({
-      fetched: fetchArtifact(ctx?.feaArtifacts, fieldHash, 'fe_topology'),
+      fetched: fetchTopology(ctx?.feaArtifacts, study, fieldHash),
       summary,
       keepable: summary !== undefined && summary.fieldHash === fieldHash && hasTextHash(summary),
       mismatchCode: 'TOP_SUMMARY_MISMATCH',
@@ -89,7 +144,7 @@ export const recordTopologyResult = defineCommand({
         artifact.inputHash === topologyInputHash(doc, study) && artifact.settingsHash === topologySettingsHash(study.settings)
           ? null
           : { code: 'TOP_RESULT_STALE', message: 'the artifact was built for other inputs or settings than the current study' },
-      recompute: (artifact) => topologySummary(doc, study, artifact, fieldHash),
+      recompute: (artifact) => recomputeSummary(doc, study, artifact, fieldHash, ctx?.feaArtifacts),
       fail: (code, message) => fail(code, message, ids),
     });
     if (verified.outcome === 'refused') return verified.result;
@@ -102,10 +157,8 @@ export const recordTopologyResult = defineCommand({
       );
     }
     const { artifact, expected } = verified;
-    const field = decodeField(artifact);
-    if (field === null) return fail('TOP_SUMMARY_MISMATCH', 'the density field of the artifact does not decode', ids);
-
-    const mesh = deriveTopologyMesh(artifact, field, study.settings.threshold.value, study.manufacturing.symmetry);
+    const mesh = derivedMesh(doc, study, artifact, ctx?.feaArtifacts);
+    if (mesh === null) return fail('TOP_SUMMARY_MISMATCH', 'the density field of the artifact does not decode', ids);
     const hasMesh = mesh.indices.length > 0;
     const entityId = study.derivedEntityId ?? (hasMesh ? nextId('tp') : undefined);
     const { derivedEntityId: previous, ...rest } = study;
@@ -139,7 +192,7 @@ export const recordTopologyResult = defineCommand({
     const unit = expected.complianceUnit;
     return changed(
       next,
-      `record_topology_result: ${studyId} solved — ${expected.iterations} iterations (${expected.status}), compliance ${significantNumber(expected.compliance, 6)} ${unit}, volume fraction ${significantNumber(expected.volumeFraction, 4)}, grey ${significantNumber(expected.grey, 3)}, solid volume ${significantNumber(expected.thresholdedVolume, 6)} ${expected.volumeUnit}${expected.massG === undefined ? '' : ` (${significantNumber(expected.massG, 6)} g)`} (${expected.solver.job} ${expected.solver.version}, ${expected.solver.device}${expected.solver.deterministic ? ', deterministic' : ''}); ${entity === null ? 'no voxel reaches the threshold: no iso-surface' : `iso-surface ${entityId} (${mesh.indices.length / 3} triangles, concept, read-only)`}${expected.unverified ? '; UNVERIFIED material inputs' : ''}.`,
+      `record_topology_result: ${studyId} solved — ${expected.iterations} iterations (${expected.status}), compliance ${significantNumber(expected.compliance, 6)} ${unit}, volume fraction ${significantNumber(expected.volumeFraction, 4)}, grey ${significantNumber(expected.grey, 3)}, solid volume ${significantNumber(expected.thresholdedVolume, 6)} ${expected.volumeUnit}${expected.massG === undefined ? '' : ` (${significantNumber(expected.massG, 6)} g)`} (${expected.solver.job} ${expected.solver.version}, ${expected.solver.device}${expected.solver.deterministic ? ', deterministic' : ''}); ${entity === null ? `no ${isMeshStudy(study) ? 'element' : 'voxel'} reaches the threshold: no iso-surface` : `iso-surface ${entityId} (${mesh.indices.length / 3} triangles, concept, read-only)`}${expected.unverified ? '; UNVERIFIED material inputs' : ''}.`,
       entity === null ? [studyId] : [studyId, entity.id],
     );
   },

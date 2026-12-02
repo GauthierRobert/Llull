@@ -134,6 +134,9 @@ export function keyOnlyHandle(handle: ShapeHandle): ShapeHandle {
   return toHandle({ key: bodyOf(handle).key });
 }
 
+/** The recipe key a handle stands for (the cache key of kernel proxies). */
+export const handleKey = (handle: ShapeHandle): string => bodyOf(handle).key;
+
 /** A full handle for `recipe` (proxies rebuild it locally from a key-only reply). */
 export function handleOf(recipe: ShapeRecipe): ShapeHandle {
   return toHandle({ key: recipeKey(recipe), recipe });
@@ -304,7 +307,8 @@ function toolLeaves(b: ShapeRecipe, limit: number): number {
   return leaves;
 }
 
-const BOUNDS_CAPACITY = 4096;
+/** Entries of the tight-box memo per kernel (also the host memo of `IsolatedKernel`: evaluated recipe keys and boxes). */
+export const BOUNDS_CAPACITY = 4096;
 
 /**
  * Wrap native ops as a recipe-evaluating `GeometryKernel` with an LRU of `capacity` native shapes. Failed recipes (null) are cached too, so

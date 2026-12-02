@@ -30,7 +30,8 @@ arxiv.org, osti.gov, pmc / europepmc with 403), **catalogue**. Grades **A / B / 
 
 ## Not found or not verified
 
-- Newman-Raju M3, g, f_φ, f_w expressions (TM-83200 not reachable).
+- Newman-Raju M3, g, f_φ, f_w expressions, the bending multiplier H and the corner-crack F (TM-83200 / TM-85793 not reachable; ntrs.nasa.gov refused by the egress proxy in ENG-5 round 2).
+- Willenborg, Engle & Wood, AFFDL-TR-71-1 (1971) and Gallagher & Hughes, AFFDL-TR-74-28 (1974): formulation from the implementer's knowledge; not retrieved.
 - NASGRO closure coefficient expressions, threshold and toughness sub-models (primary NASGRO manual not reached).
 - NAFEMS R0020 original values (paid); only the Ansys VM restatement.
 - Centre-crack secant accuracy statement and validity limit.
