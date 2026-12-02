@@ -19,7 +19,8 @@ const SLEEVE_WALL_MM = 3;
 const isSleeveBody = (id: string): boolean => id.startsWith('provision-') && id.endsWith('/sleeve');
 
 /** Ids of the sleeve bodies present in `doc`. */
-export const sleeveEntityIds = (doc: Pick<CadDocument, 'entities'>): Set<string> => new Set(Object.keys(doc.entities).filter(isSleeveBody));
+export const sleeveEntityIds = (doc: Pick<CadDocument, 'entities' | 'systems'>): Set<string> =>
+  doc.systems?.penetrations === undefined ? new Set() : new Set(Object.keys(doc.entities).filter(isSleeveBody));
 
 const rect = (width: number, height: number): Vec2[] => [
   [-width / 2, -height / 2],

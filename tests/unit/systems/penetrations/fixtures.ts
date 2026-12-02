@@ -75,7 +75,10 @@ export function beamWithWebPipe(profile = 'IPE400'): { doc: CadDocument; beam: s
 /** Request, approve and cut every crossing of `doc`. */
 export function cutAll(doc: CadDocument): CadDocument {
   const requested = apply(doc, 'request_provision', {});
-  const approved = apply(requested, 'set_provision_status', { provisionIds: requested.systems?.penetrations?.order as string[], status: 'approved' });
+  const approved = apply(requested, 'set_provision_status', {
+    provisionIds: requested.systems?.penetrations?.order as string[],
+    status: 'approved',
+  });
   return apply(approved, 'create_openings_from_provisions', {});
 }
 
@@ -90,7 +93,11 @@ export function penetrationsSeedDocument(): CadDocument {
     ],
     dn: 100,
   });
-  const sleeve = apply(piped, 'request_provision', { type: 'sleeve', requiredRatingMin: 60, host: slabbed.building?.elementOrder.find((id) => id.startsWith('slab')) as string });
+  const sleeve = apply(piped, 'request_provision', {
+    type: 'sleeve',
+    requiredRatingMin: 60,
+    host: slabbed.building?.elementOrder.find((id) => id.startsWith('slab')) as string,
+  });
   const beam = piped.building?.elementOrder.find((id) => piped.building?.elements[id]?.category === 'member') as string;
   const second = apply(sleeve, 'request_provision', { host: beam });
   const ids = (second.systems?.penetrations?.order ?? []).filter((id) => second.systems?.penetrations?.provisions[id]?.hostId === beam);

@@ -12,7 +12,8 @@ import { beamWithWebPipe, cutAll, penetrationsSeedDocument, pipeThroughSlab } fr
 
 const clashes = (doc: CadDocument): string[] =>
   (data<{ clashes: Array<{ a: string; b: string }> }>(doc, 'check_clashes', {}).clashes ?? []).map((clash) => `${clash.a}|${clash.b}`);
-const codes = (doc: CadDocument): string[] => data<{ findings: Array<{ code: string }> }>(doc, 'check_penetrations', {}).findings.map((finding) => finding.code);
+const codes = (doc: CadDocument): string[] =>
+  data<{ findings: Array<{ code: string }> }>(doc, 'check_penetrations', {}).findings.map((finding) => finding.code);
 const volumeOf = (doc: CadDocument, id: string): number => {
   let volume = 0;
   for (const entityId of doc.building?.elements[id]?.entityIds ?? []) {
@@ -21,8 +22,13 @@ const volumeOf = (doc: CadDocument, id: string): number => {
     const { positions, indices } = entity.mesh;
     const p = (i: number): number[] => [positions[i * 3] as number, positions[i * 3 + 1] as number, positions[i * 3 + 2] as number];
     for (let k = 0; k < indices.length; k += 3) {
-      const [a, b, c] = [p(indices[k] as number), p(indices[k + 1] as number), p(indices[k + 2] as number)] as [number[], number[], number[]];
-      volume += (a[0]! * (b[1]! * c[2]! - b[2]! * c[1]!) - a[1]! * (b[0]! * c[2]! - b[2]! * c[0]!) + a[2]! * (b[0]! * c[1]! - b[1]! * c[0]!)) / 6;
+      const [a, b, c] = [p(indices[k] as number), p(indices[k + 1] as number), p(indices[k + 2] as number)] as [
+        number[],
+        number[],
+        number[],
+      ];
+      volume +=
+        (a[0]! * (b[1]! * c[2]! - b[2]! * c[1]!) - a[1]! * (b[0]! * c[2]! - b[2]! * c[0]!) + a[2]! * (b[0]! * c[1]! - b[1]! * c[0]!)) / 6;
     }
   }
   return Math.abs(volume);
@@ -48,7 +54,11 @@ describe('a member hole exempts only while it exists', () => {
     expect(clashes(reprofiled)).toEqual(clashes(bare));
     const [id] = getPenetrations(reprofiled).order as [string];
     expect(getPenetrations(reprofiled).provisions[id]?.realized?.kind).not.toBe('member_opening');
-    expect(data<{ crossings: Array<{ status: string }> }>(reprofiled, 'find_penetrations', {}).crossings.every((crossing) => crossing.status !== 'opened')).toBe(true);
+    expect(
+      data<{ crossings: Array<{ status: string }> }>(reprofiled, 'find_penetrations', {}).crossings.every(
+        (crossing) => crossing.status !== 'opened',
+      ),
+    ).toBe(true);
   });
 
   it('the penetrations seed (a sleeve on a slab and a cut web hole) keeps its clash count under moving and re-profiling the beam', () => {
@@ -85,7 +95,9 @@ describe('hosts keep their mesh when a hole falls outside them', () => {
     expect(provision?.realized).toMatchObject({ kind: 'member_opening', hostId: pieces[1], hole: { alongMm: 1000 } });
     expect(volumeOf(split.document, pieces[0] as string)).toBeGreaterThan(0);
     expect(volumeOf(split.document, pieces[1] as string)).toBeGreaterThan(0);
-    expect(data<{ crossings: Array<{ status: string; hostId: string }> }>(split.document, 'find_penetrations', {}).crossings[0]).toMatchObject({ status: 'opened', hostId: pieces[1] });
+    expect(
+      data<{ crossings: Array<{ status: string; hostId: string }> }>(split.document, 'find_penetrations', {}).crossings[0],
+    ).toMatchObject({ status: 'opened', hostId: pieces[1] });
     const straddle = ok(holed, 'split_member', { memberId: beam, at: [3000] });
     expect(getPenetrations(straddle.document).provisions[id]?.realized).toBeUndefined();
   });
@@ -146,7 +158,7 @@ describe('the sleeve part and the piping graph', () => {
     const approved = apply(requested, 'set_provision_status', { provisionIds: getPenetrations(requested).order, status: 'approved' });
     const groups = (d: CadDocument): number => (data<{ components: unknown[] }>(d, 'piping_connectivity', {}).components ?? []).length;
     expect(groups(approved)).toBe(groups(doc));
-    const bodiless = (d: CadDocument): number => (data<{ piping: { bodiless: number } }>(d, 'export_ifc', {}).piping.bodiless);
+    const bodiless = (d: CadDocument): number => data<{ piping: { bodiless: number } }>(d, 'export_ifc', {}).piping.bodiless;
     expect(bodiless(approved)).toBe(bodiless(doc));
   });
 });
@@ -160,7 +172,11 @@ describe('fixed points and ordering', () => {
     expect(reconcileSteelConnections(holed, moved.document).document).toBe(moved.document);
     const { doc: frame } = pipeThroughSlab();
     const column = apply(frame, 'add_steel_member', { profile: 'IPE300', start: [3000, 3000, 0], end: [3000, 3000, 4000], role: 'column' });
-    const joined = apply(apply(column, 'add_steel_member', { profile: 'IPE300', start: [3170, 3000, 3800], end: [8000, 3000, 3800] }), 'connect_members', { type: 'flush' });
+    const joined = apply(
+      apply(column, 'add_steel_member', { profile: 'IPE300', start: [3170, 3000, 3800], end: [8000, 3000, 3800] }),
+      'connect_members',
+      { type: 'flush' },
+    );
     const shifted = execute(joined, 'move_building_element', { elementIds: [joined.building?.elementOrder[1] as string], delta: [300, 0] });
     expect(reconcileSteelConnections(joined, shifted.document).document).toBe(shifted.document);
     expect(reconcileProvisions(joined, shifted.document).document).toBe(shifted.document);
@@ -213,7 +229,11 @@ describe('purity of the M9 commands', () => {
     const approved = apply(requested, 'set_provision_status', { provisionIds: getPenetrations(requested).order, status: 'approved' });
     const column = apply(createEmptyDocument(), 'set_units', { units: 'mm' });
     const frame = apply(
-      apply(apply(column, 'add_steel_member', { profile: 'IPE300', start: [0, 0, 0], end: [0, 0, 4000], role: 'column' }), 'add_steel_member', { profile: 'IPE300', start: [170, 0, 3800], end: [5000, 0, 3800] }),
+      apply(
+        apply(column, 'add_steel_member', { profile: 'IPE300', start: [0, 0, 0], end: [0, 0, 4000], role: 'column' }),
+        'add_steel_member',
+        { profile: 'IPE300', start: [170, 0, 3800], end: [5000, 0, 3800] },
+      ),
       'add_steel_member',
       { profile: 'IPE200', start: [3000, 0, 0], end: [3000, 0, 3600], role: 'column' },
     );

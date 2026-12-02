@@ -105,7 +105,8 @@ export function evaluateMember(doc: CadDocument, member: SteelMemberElement, lev
   const holes = profile.shape === 'I' && profile.taper === undefined ? memberHolesFor(doc, member) : [];
   const mesh =
     holes.length > 0
-      ? (meshWithWebHoles(profile, holes, from, to, member.roll, fromMm(doc, 1)) ?? sweepMesh(profileOutline(profile).outer, profileOutline(profile).holes, from, to, member.roll, fromMm(doc, 1)))
+      ? (meshWithWebHoles(profile, holes, from, to, member.roll, fromMm(doc, 1)) ??
+        sweepMesh(profileOutline(profile).outer, profileOutline(profile).holes, from, to, member.roll, fromMm(doc, 1)))
       : profile.taper === undefined
         ? sweepMesh(profileOutline(profile).outer, profileOutline(profile).holes, from, to, member.roll, fromMm(doc, 1))
         : sweepTaperedMesh(profileOutline(profile.taper.start), profileOutline(profile.taper.end), from, to, member.roll, fromMm(doc, 1));

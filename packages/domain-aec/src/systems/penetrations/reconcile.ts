@@ -34,9 +34,15 @@ function realizationHolds(doc: CadDocument, provision: Provision): boolean {
   const { realized } = provision;
   if (realized === undefined || realized.kind === 'record') return true;
   if (realized.kind === 'member_opening')
-    return realized.hole !== undefined && memberHolesOf(doc, realized.hostId).some((hole) => JSON.stringify(hole) === JSON.stringify(realized.hole));
+    return (
+      realized.hole !== undefined &&
+      memberHolesOf(doc, realized.hostId).some((hole) => JSON.stringify(hole) === JSON.stringify(realized.hole))
+    );
   if (realized.kind === 'grating_opening')
-    return realized.outline !== undefined && gratingHolesOf(doc, realized.hostId).some((hole) => sameOutline(hole, realized.outline as readonly Vec2[]));
+    return (
+      realized.outline !== undefined &&
+      gratingHolesOf(doc, realized.hostId).some((hole) => sameOutline(hole, realized.outline as readonly Vec2[]))
+    );
   const elements = getBuilding(doc).elements;
   if (realized.kind === 'wall_opening') return realized.elementId !== undefined && Object.hasOwn(elements, realized.elementId);
   const slab = elements[realized.hostId];

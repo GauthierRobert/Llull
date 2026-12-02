@@ -202,7 +202,9 @@ export function taperedPieceDesignation(profile: SteelProfile, from: number, to:
   if (taper === undefined) return profile.name;
   const at = (fraction: number): number => taper.start.h + (taper.end.h - taper.start.h) * fraction;
   const [a, z] = [trim(at(from)), trim(at(to))];
-  return profile.family === 'CAN' ? `CONE${a}-${z}x${trim(taper.start.tw)}` : `WIT${a}-${z}x${trim(taper.start.b)}x${trim(taper.start.tw)}x${trim(taper.start.tf)}`;
+  return profile.family === 'CAN'
+    ? `CONE${a}-${z}x${trim(taper.start.tw)}`
+    : `WIT${a}-${z}x${trim(taper.start.b)}x${trim(taper.start.tw)}x${trim(taper.start.tf)}`;
 }
 
 /** Largest dimension of a built-up section, mm (a limit of the designation parser, not of fabrication). */

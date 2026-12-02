@@ -29,10 +29,13 @@ function reconcilePenetrations(
 ): { document: CadDocument; notes: readonly string[]; affected: readonly string[] } {
   const reconciled = reconcileProvisions(previous, next);
   const first =
-    allHostOpeningsKey(previous) === allHostOpeningsKey(reconciled.document)
+    reconciled.document.building === undefined || allHostOpeningsKey(previous) === allHostOpeningsKey(reconciled.document)
       ? reconciled
       : { ...reconciled, document: regenerateBuilding(reconciled.document, getBuilding(reconciled.document)) };
-  const quiet = first.document === next && sleeveEntityIds(next).size === 0 && next.systems?.penetrations === undefined;
+  const quiet =
+    first.document === next &&
+    next.systems?.penetrations === undefined &&
+    (previous.systems?.penetrations === undefined || sleeveEntityIds(next).size === 0);
   if (quiet) return { document: next, notes: [], affected: [] };
   if (previous.systems?.penetrations === first.document.systems?.penetrations && first.document === next) return first;
   const rebuilt = withSleeveEntities(first.document);

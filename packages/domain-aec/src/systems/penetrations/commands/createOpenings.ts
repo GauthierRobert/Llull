@@ -226,10 +226,14 @@ export const createOpeningsFromProvisions = defineCommand({
       member_opening: 'member web hole(s)',
       record: 'record(s) (no cut: hollow section)',
     };
-    const hosts = [...new Set([...realized.values()].filter((realization) => realization.kind !== 'record').map((realization) => realization.hostId))];
+    const hosts = [
+      ...new Set([...realized.values()].filter((realization) => realization.kind !== 'record').map((realization) => realization.hostId)),
+    ];
     return {
       document: withPenetrations(current, { ...base, provisions }),
-      summary: `Cut ${Object.entries(perKind).map(([kind, n]) => `${n} ${labels[kind]}`).join(', ')} for ${ids.join(', ')}${refused.length > 0 ? `; not cut: ${refused.join('; ')}` : ''}.`,
+      summary: `Cut ${Object.entries(perKind)
+        .map(([kind, n]) => `${n} ${labels[kind]}`)
+        .join(', ')} for ${ids.join(', ')}${refused.length > 0 ? `; not cut: ${refused.join('; ')}` : ''}.`,
       affected: [...ids, ...hosts],
       data: { realized: ids.map((id) => provisionRow(own(provisions, id) as Provision)), refused },
     };

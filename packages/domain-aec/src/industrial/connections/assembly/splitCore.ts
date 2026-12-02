@@ -63,7 +63,12 @@ export function splitMemberAt(
   const shorten = execute(
     current,
     'update_steel_member',
-    { memberId: member.id, end: points[1], ...(geo.profile.taper === undefined ? {} : { profile: designation(0) }), ...(member.role === 'beam' && member.endJoint !== undefined ? { endJoint: 'pinned' } : {}) },
+    {
+      memberId: member.id,
+      end: points[1],
+      ...(geo.profile.taper === undefined ? {} : { profile: designation(0) }),
+      ...(member.role === 'beam' && member.endJoint !== undefined ? { endJoint: 'pinned' } : {}),
+    },
     ctx,
   );
   if (shorten.rejected === true || shorten.affected.length === 0) return shorten.summary;
@@ -147,7 +152,15 @@ function rebaseMemberHoles(doc: CadDocument, memberId: string, pieces: readonly 
     updated[id] =
       piece < 0
         ? rest
-        : { ...provision, hostId: pieces[piece] as string, realized: { ...realized, hostId: pieces[piece] as string, hole: { ...realized.hole, alongMm: realized.hole.alongMm - (bounds[piece] as number) } } };
+        : {
+            ...provision,
+            hostId: pieces[piece] as string,
+            realized: {
+              ...realized,
+              hostId: pieces[piece] as string,
+              hole: { ...realized.hole, alongMm: realized.hole.alongMm - (bounds[piece] as number) },
+            },
+          };
   }
   return changed ? withPenetrations(doc, { ...slice, provisions: updated }) : doc;
 }

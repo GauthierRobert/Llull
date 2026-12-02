@@ -276,12 +276,19 @@ export function findCrossings(doc: CadDocument, spatialIndex?: SpatialIndexPort 
     const provision = matched.get(crossing.key);
     const open = alreadyOpen(host, crossing);
     const holeCut = provision?.realized?.kind === 'member_opening' || provision?.realized?.kind === 'grating_opening';
-    const status: CrossingStatus = open ? 'opened' : provision !== undefined && provision.status !== 'rejected' && !holeCut ? 'provided' : 'unopened';
+    const status: CrossingStatus = open
+      ? 'opened'
+      : provision !== undefined && provision.status !== 'rejected' && !holeCut
+        ? 'provided'
+        : 'unopened';
     // A grating panel or a member has no void until one is really cut: only a hole that exists NOW exempts a clash there, never an approval.
     const cuttable = host.kind === 'member' || host.kind === 'grating';
     const exempt =
       open ||
-      (!cuttable && provision !== undefined && (provision.status === 'approved' || provision.status === 'built') && covers(provision, crossing));
+      (!cuttable &&
+        provision !== undefined &&
+        (provision.status === 'approved' || provision.status === 'built') &&
+        covers(provision, crossing));
     return { ...crossing, status, exempt, ...(provision === undefined ? {} : { provisionId: provision.id }) };
   });
   const used = new Set([...matched.values()].map((provision) => provision.id));

@@ -34,13 +34,15 @@ export function memberHolesOf(doc: HostDoc, memberId: string): MemberHole[] {
 
 /** `memberHolesOf` for a member element as given (an evaluation reads the element being evaluated, not the stored one). */
 export function memberHolesFor(doc: HostDoc, member: SteelMemberElement): MemberHole[] {
+  if (doc.systems?.penetrations === undefined) return [];
   const memberId = member.id;
   const profile = member?.category === 'member' ? findProfile(member.profile) : undefined;
   if (profile === undefined || profile.shape !== 'I' || profile.taper !== undefined) return [];
   const length = toMm(doc, distance3(member.start, member.end));
   const web = profile.h / 2 - profile.tf;
   return provisionsOf(getPenetrations(doc)).flatMap((provision) => {
-    const hole = provision.realized?.kind === 'member_opening' && provision.realized.hostId === memberId ? provision.realized.hole : undefined;
+    const hole =
+      provision.realized?.kind === 'member_opening' && provision.realized.hostId === memberId ? provision.realized.hole : undefined;
     const fits =
       hole !== undefined &&
       hole.alongMm - hole.widthMm / 2 >= -1e-6 &&
@@ -58,9 +60,11 @@ export function gratingHolesOf(doc: HostDoc, gratingId: string): Vec2[][] {
 
 /** `gratingHolesOf` for a grating element as given. */
 export function gratingHolesFor(doc: HostDoc, grating: GratingElement): Vec2[][] {
+  if (doc.systems?.penetrations === undefined) return [];
   const gratingId = grating.id;
   return provisionsOf(getPenetrations(doc)).flatMap((provision) => {
-    const outline = provision.realized?.kind === 'grating_opening' && provision.realized.hostId === gratingId ? provision.realized.outline : undefined;
+    const outline =
+      provision.realized?.kind === 'grating_opening' && provision.realized.hostId === gratingId ? provision.realized.outline : undefined;
     const points = outline?.map((point): Vec2 => [point[0], point[1]]);
     return points !== undefined && points.every((point) => pointInPolygon(point, grating.boundary)) ? [points] : [];
   });
@@ -68,7 +72,8 @@ export function gratingHolesFor(doc: HostDoc, grating: GratingElement): Vec2[][]
 
 /** A stable text of the openings of a host (memo key of its evaluation; empty without openings). */
 export const hostOpeningsKey = (doc: HostDoc, host: SteelMemberElement | GratingElement): string => {
-  const holes = host.category === 'member' ? [JSON.stringify(memberHolesFor(doc, host)), '[]'] : ['[]', JSON.stringify(gratingHolesFor(doc, host))];
+  const holes =
+    host.category === 'member' ? [JSON.stringify(memberHolesFor(doc, host)), '[]'] : ['[]', JSON.stringify(gratingHolesFor(doc, host))];
   return holes[0] === '[]' && holes[1] === '[]' ? '' : holes.join('|');
 };
 

@@ -15,7 +15,8 @@ export function reconcileSteelConnections(
   next: CadDocument,
 ): { readonly document: CadDocument; readonly notes: readonly string[]; readonly affected: readonly string[] } {
   const slice = next.plant?.steelConnections;
-  if (slice === undefined && connectionEntityIds(next).size === 0) return { document: next, ...QUIET };
+  if (slice === undefined && (previous.plant?.steelConnections === undefined || connectionEntityIds(next).size === 0))
+    return { document: next, ...QUIET };
   if (previous.plant?.steelConnections === slice && getBuilding(previous).elements === getBuilding(next).elements)
     return { document: next, ...QUIET };
   let document = next;
