@@ -1,0 +1,167 @@
+/** export_analysis_model (S3P-M11, FR-S3P-19, TR-S3P-18, VC-S3P-36): the llull-sam-1 text, counts against the model, stable ids, releases, supports and self-weight. */
+import { describe, expect, it } from 'vitest';
+import { execute } from '@core/commands/registry';
+import { createEmptyDocument, type CadDocument } from '@core/model/types';
+import { collectSteelBars, selfWeightPerMetre } from '@aec/industrial/steelDesign/steelMemberBars';
+import { apply, data, expectRefusal, ok } from '../../../helpers/commandAssertions';
+
+interface Model {
+  format: string;
+  filename: string;
+  text: string;
+  sha256: string;
+  counts: Record<string, number>;
+  nodes: Array<{ id: string; point: number[] }>;
+  members: Array<{ id: string; nodes: string[]; section: string; material: string; releases: string; role: string }>;
+  supports: Array<{ node: string; member: string; dofs: string }>;
+  unconnected: Array<{ member: string; end: string; host: string }>;
+  warnings: string[];
+}
+
+const exported = (doc: CadDocument, params: Record<string, unknown> = {}): Model => data<Model>(doc, 'export_analysis_model', params);
+const ids = (doc: CadDocument, category: string): string[] =>
+  Object.values(doc.building?.elements ?? {})
+    .filter((element) => element.category === category)
+    .map((element) => element.id);
+
+/** A portal: two columns (one with a fixed base), a pinned beam into column A at z 4000 and a rigid beam between the column tops at z 6000. */
+function portal(): CadDocument {
+  let doc = apply(createEmptyDocument(), 'set_units', { units: 'mm' });
+  doc = apply(doc, 'add_steel_member', { profile: 'HEA200', start: [0, 0, 0], end: [0, 0, 6000], role: 'column' });
+  doc = apply(doc, 'add_steel_member', {
+    profile: 'HEA200',
+    start: [6000, 0, 0],
+    end: [6000, 0, 6000],
+    role: 'column',
+    baseFixity: 'fixed',
+  });
+  doc = apply(doc, 'add_steel_member', {
+    profile: 'IPE300',
+    start: [0, 0, 6000],
+    end: [6000, 0, 6000],
+    role: 'beam',
+    startJoint: 'rigid',
+    endJoint: 'rigid',
+  });
+  doc = apply(doc, 'add_steel_member', { profile: 'IPE200', start: [0, 0, 4000], end: [-3000, 0, 4000], role: 'beam' });
+  return apply(doc, 'add_steel_member', { profile: 'IPE100', start: [0, 0, 0], end: [6000, 0, 6000], role: 'brace' });
+}
+
+describe('export_analysis_model', () => {
+  it('has one member per steel member and one node per distinct end point (VC-S3P-36)', () => {
+    const doc = portal();
+    const model = exported(doc);
+    const members = ids(doc, 'member');
+    expect(model.members.map((member) => member.id)).toEqual(members);
+    const points = new Set(collectSteelBars(doc).flatMap((bar) => [bar.start, bar.end].map((point) => point.join(','))));
+    expect(model.nodes).toHaveLength(points.size);
+    expect(model.counts).toMatchObject({ nodes: points.size, members: members.length });
+    expect(model.format).toBe('llull-sam-1');
+    expect(model.text.startsWith('# llull-sam-1\nUNITS mm N\n')).toBe(true);
+    expect(model.text.split('\n').filter((line) => line.startsWith('NODE ')).length).toBe(points.size);
+    expect(model.text.split('\n').filter((line) => line.startsWith('MEMBER ')).length).toBe(members.length);
+  });
+
+  it('keeps every id across exports and across edits that do not touch the member, and a note change', () => {
+    const doc = portal();
+    const first = exported(doc);
+    expect(exported(doc)).toEqual(first);
+    const [column] = ids(doc, 'member');
+    const renamed = apply(doc, 'update_steel_member', { memberId: column, note: 'lift point' });
+    expect(exported(renamed).members.map((member) => member.id)).toEqual(first.members.map((member) => member.id));
+    expect(exported(renamed).nodes.map((node) => node.id)).toEqual(first.nodes.map((node) => node.id));
+    const extra = apply(doc, 'add_steel_member', { profile: 'IPE200', start: [20000, 0, 3000], end: [24000, 0, 3000], role: 'beam' });
+    const grown = exported(extra);
+    expect(grown.members.slice(0, first.members.length)).toEqual(first.members);
+    expect(grown.nodes.slice(0, first.nodes.length)).toEqual(first.nodes);
+    expect(grown.sha256).not.toBe(first.sha256);
+  });
+
+  it('writes the releases: columns FF, beam ends P unless rigid, braces PP', () => {
+    const doc = portal();
+    const model = exported(doc);
+    const byRole = (role: string): string[] => model.members.filter((member) => member.role === role).map((member) => member.releases);
+    expect(byRole('column')).toEqual(['FF', 'FF']);
+    expect(byRole('beam')).toEqual(['FF', 'PP']);
+    expect(byRole('brace')).toEqual(['PP']);
+    expect(model.members[0]).toMatchObject({ section: 'HEA200' });
+    expect(model.text).toContain(`MEMBER ${model.members[2]?.id} `);
+  });
+
+  it('supports each column base: pinned UX,UY,UZ, fixed all six; stacked columns have one support at the foot', () => {
+    const doc = portal();
+    const model = exported(doc);
+    expect(model.supports.map((support) => support.dofs)).toEqual(['UX,UY,UZ', 'UX,UY,UZ,RX,RY,RZ']);
+    const [first, second] = ids(doc, 'member');
+    expect(model.supports.map((support) => support.node)).toEqual([`${first}:start`, `${second}:start`]);
+    const stacked = apply(doc, 'add_steel_member', { profile: 'HEA200', start: [0, 0, 6000], end: [0, 0, 9000], role: 'column' });
+    expect(exported(stacked).supports).toHaveLength(2);
+  });
+
+  it('writes the self-weight with the fireproofing mass: catalogue kg/m x g in N/mm, negative downward', () => {
+    const doc = portal();
+    const [column, , beam] = ids(doc, 'member');
+    const plain = exported(doc);
+    const bar = collectSteelBars(doc).find((candidate) => candidate.id === beam);
+    const expected = -(bar?.profile === null || bar === undefined ? 0 : selfWeightPerMetre(bar.profile));
+    expect(plain.text).toContain(`LOAD G member ${beam} UDL GZ ${+expected.toFixed(6)}`);
+    expect(plain.counts).toMatchObject({ loadCases: 1, loads: 5 });
+    const protectedDoc = apply(doc, 'add_fireproofing', { memberIds: [column], type: 'box', thicknessMm: 50 });
+    const withFire = collectSteelBars(protectedDoc).find((candidate) => candidate.id === column);
+    expect(withFire?.fireproofingKgPerM).toBeGreaterThan(0);
+    const heavier = -selfWeightPerMetre(
+      withFire?.profile as NonNullable<typeof withFire>['profile'] & object,
+      withFire?.fireproofingKgPerM ?? 0,
+    );
+    expect(exported(protectedDoc).text).toContain(`LOAD G member ${column} UDL GZ ${+heavier.toFixed(6)}`);
+    expect(exported(protectedDoc).sha256).not.toBe(plain.sha256);
+    const none = exported(doc, { includeLoads: false });
+    expect(none.counts).toMatchObject({ loadCases: 0, loads: 0 });
+    expect(none.text).not.toContain('LOADCASE');
+  });
+
+  it('lists a member end on another member between its nodes as unconnected, instead of splitting it', () => {
+    const doc = portal();
+    const model = exported(doc);
+    const [column, , , beam] = ids(doc, 'member');
+    expect(model.unconnected).toEqual(expect.arrayContaining([{ member: beam, end: 'start', host: column }]));
+    expect(model.text).toContain(`# UNCONNECTED ${beam} start lies on ${column}`);
+    expect(model.warnings.some((warning) => warning.includes('member end'))).toBe(true);
+    expect(model.members).toHaveLength(ids(doc, 'member').length);
+  });
+
+  it('scopes to a level, tolerates unknown sections and empty documents, and refuses an unknown level', () => {
+    const doc = portal();
+    expect(exported(doc, { levelId: Object.keys(doc.building?.levels ?? {})[0] }).counts['members']).toBe(5);
+    const target = ids(doc, 'member')[2] as string;
+    const element = doc.building?.elements[target];
+    const odd: CadDocument = {
+      ...doc,
+      building: {
+        ...(doc.building as NonNullable<CadDocument['building']>),
+        elements: { ...doc.building?.elements, [target]: { ...element, profile: 'XYZ 1' } as never },
+      },
+    };
+    const warned = exported(odd);
+    expect(warned.warnings.some((warning) => warning.includes('"XYZ_1" is not in the steel catalogue'))).toBe(true);
+    expect(warned.counts['loads']).toBe(4);
+    expect(warned.text).toContain(' XYZ_1 ');
+    const empty = exported(createEmptyDocument());
+    expect(empty.counts).toMatchObject({ nodes: 0, members: 0, supports: 0, loads: 0 });
+    expect(empty.text).toBe('# llull-sam-1\nUNITS mm N\nLOADCASE G self-weight (catalogue mass + fireproofing)\n');
+    const refused = execute(doc, 'export_analysis_model', { levelId: 'nothing' });
+    expect(refused.summary).toContain('nothing');
+    expect(refused.document).toBe(doc);
+    expectRefusal(doc, 'export_analysis_model', { format: 'staad' }, 'CMD_INVALID_PARAMS');
+  });
+
+  it('is pure: the document is untouched and a second export is byte-identical', () => {
+    const doc = portal();
+    const before = JSON.stringify(doc);
+    const first = ok(doc, 'export_analysis_model', {});
+    expect(JSON.stringify(doc)).toBe(before);
+    expect(first.document).toBe(doc);
+    expect(first.affected).toEqual([]);
+    expect(ok(doc, 'export_analysis_model', {}).data).toEqual(first.data);
+  });
+});
