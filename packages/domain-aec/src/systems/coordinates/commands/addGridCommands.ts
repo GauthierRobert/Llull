@@ -5,7 +5,7 @@ import type { CommandResult } from '@core/commands/types';
 import { nextId } from '@lib/id';
 import { refuseCoordinates } from '../codes';
 import { systemInput } from '../inputFrame';
-import { getCoordinates, withCoordinates, type ElevationPlane, type RadialGrid } from '../model';
+import { MAX_RADIAL_LINES, getCoordinates, withCoordinates, type ElevationPlane, type RadialGrid } from '../model';
 
 const systemParam = z
   .string()
@@ -73,10 +73,14 @@ export const addRadialGrid = defineCommand({
     centre: vec2('Grid centre [x, y], mm (in `system` when given, else world).'),
     anglesDeg: z
       .array(z.number())
-      .max(720)
+      .max(MAX_RADIAL_LINES)
       .describe('Angles of the radial lines, degrees counter-clockwise from +X (distinct modulo 360).'),
-    radiiMm: z.array(z.number()).max(720).describe('Radii of the concentric circles, mm (> 0, distinct).'),
-    labels: z.array(z.string().min(1)).max(720).describe('One label per angle, in the same order (e.g. "A", "B"; distinct).').optional(),
+    radiiMm: z.array(z.number()).max(MAX_RADIAL_LINES).describe('Radii of the concentric circles, mm (> 0, distinct).'),
+    labels: z
+      .array(z.string().min(1))
+      .max(MAX_RADIAL_LINES)
+      .describe('One label per angle, in the same order (e.g. "A", "B"; distinct).')
+      .optional(),
     system: systemParam,
   }),
   run: (doc, { name, centre, anglesDeg, radiiMm, labels, system }): CommandResult => {

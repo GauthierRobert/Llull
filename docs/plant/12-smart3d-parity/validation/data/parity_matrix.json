@@ -2262,17 +2262,20 @@
         "B-GR"
       ],
       "grade": "A",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
+          "export_building_dxf",
+          "export_grid",
           "export_ifc",
-          "export_building_dxf"
+          "import_grid"
         ],
         "tests": [
-          "tests/unit/building"
+          "tests/unit/building",
+          "tests/unit/systems/coordinates/gridTable.test.ts"
         ]
       },
-      "gap": "grids go out in IFC / DXF only; no grid table round trip",
+      "gap": null,
       "priority": "COULD",
       "closes": {
         "fr": [

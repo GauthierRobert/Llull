@@ -2,7 +2,10 @@
 import { execute } from '@core/commands/registry';
 import { createEmptyDocument } from '@core/model/types';
 import { parseHvacSpec } from '@aec/systems/hvac/spec/specSchema';
-import { asText, repeated, type HostileReader } from './types';
+import { uint8ArrayToBase64 } from '@lib/base64';
+import { xlsxWrite } from '@lib/xlsxWrite';
+import { GRID_COLUMNS } from '@aec/systems/coordinates/grids/gridTable';
+import { asBytes, asText, repeated, type HostileReader } from './types';
 
 const HVAC_SPEC = {
   id: 'GALV',
@@ -60,5 +63,39 @@ export const SERVICES_READERS: readonly HostileReader[] = [
     build: catalogBuild,
     read: (input) => execute(createEmptyDocument(), 'import_support_catalog', { catalog: objectOf(asText(input)) }),
     accepts: (result) => (result as { summary: string }).summary.startsWith('Stored'),
+  },
+  {
+    name: 'coordinates: import_grid (grid table CSV, execute)',
+    covers: ['import_grid', 'domain-aec/src/systems/coordinates/grids/gridTable.ts:readGridTable'],
+    input: 'text',
+    build: (records) => repeated(`${GRID_COLUMNS.join(',')}\n`, (index) => `plane,P${index},,,,,,${index},\n`, '', Math.max(1, records)),
+    read: (input) => execute(createEmptyDocument(), 'import_grid', { csv: asText(input) }),
+    accepts: (result) => (result as { summary: string }).summary.startsWith('Imported'),
+  },
+  {
+    name: 'coordinates: import_grid (grid table XLSX, execute)',
+    covers: [],
+    input: 'bytes',
+    build: (records) =>
+      xlsxWrite([
+        {
+          name: 'Grids',
+          columns: GRID_COLUMNS.map((header) => ({ header })),
+          rows: Array.from({ length: Math.max(1, records) }, (_, index) => [
+            'plane',
+            `P${index}`,
+            null,
+            null,
+            null,
+            null,
+            null,
+            index,
+            null,
+          ]),
+        },
+      ]),
+    read: (input) => execute(createEmptyDocument(), 'import_grid', { xlsxBase64: uint8ArrayToBase64(asBytes(input)) }),
+    accepts: (result) => (result as { summary: string }).summary.startsWith('Imported'),
+    maxRecords: 1 << 14,
   },
 ];

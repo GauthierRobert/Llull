@@ -2,7 +2,7 @@
 
 import { z } from '@core/commands/schema';
 import { sliceSchemaErrors } from '@core/plugins/sliceSchema';
-import { MAP_FRAME } from './model';
+import { MAP_FRAME, MAX_RADIAL_LINES } from './model';
 import { orderErrors } from '../shared/orderErrors';
 import { own } from '../shared/own';
 
@@ -30,9 +30,9 @@ const sliceSchema = z.object({
       id: z.string(),
       name: z.string().min(1),
       centre: point2,
-      anglesDeg: z.array(finite),
-      radiiMm: z.array(finite.positive()),
-      labels: z.array(z.string()).optional(),
+      anglesDeg: z.array(finite).max(MAX_RADIAL_LINES),
+      radiiMm: z.array(finite.positive()).max(MAX_RADIAL_LINES),
+      labels: z.array(z.string()).max(MAX_RADIAL_LINES).optional(),
       system: z.string().optional(),
     }),
   ),

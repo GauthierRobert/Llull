@@ -5,6 +5,8 @@ import { defineAlignmentFrame } from './commands/defineAlignmentFrame';
 import { defineCoordinateSystem } from './commands/defineCoordinateSystem';
 import { defineMapConversion } from './commands/defineMapConversion';
 import { defineShipFrames } from './commands/defineShipFrames';
+import { exportGrid } from './commands/exportGrid';
+import { importGrid } from './commands/importGrid';
 import { gridPoint } from './commands/gridPoint';
 import { listCoordinateSystems } from './commands/listCoordinateSystems';
 import { setActiveCoordinateSystem } from './commands/setActiveCoordinateSystem';
@@ -20,5 +22,7 @@ export const coordinatesCatalog = commandCatalog(
   addElevationPlane,
   addRadialGrid,
   gridPoint,
+  exportGrid,
+  importGrid,
   listCoordinateSystems,
 );
