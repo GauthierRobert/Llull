@@ -2296,14 +2296,19 @@
       "llull": "partial",
       "evidence": {
         "commands": [
-          "measure_distance",
-          "convert_coordinates"
+          "add_pump",
+          "add_radial_grid",
+          "convert_coordinates",
+          "define_space",
+          "define_space_along_path",
+          "measure_distance"
         ],
         "tests": [
-          "tests/integration/store.test.ts"
+          "tests/integration/store.test.ts",
+          "tests/unit/systems/coordinates/relativeEntry.test.ts"
         ]
       },
-      "gap": "2D snapping and absolute CLI coordinates; no plant target-relative entry",
+      "gap": "relativeTo (object centre / port / grid point / previous) is accepted by equipment placement, spaces and radial grids; the routing commands (route_pipe, route_duct, route_containment) still take typed points only",
       "priority": "COULD",
       "closes": {
         "fr": [

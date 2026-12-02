@@ -4,6 +4,7 @@ import { defineCommand, vec2, z } from '@core/commands/schema';
 import type { CommandResult } from '@core/commands/types';
 import type { Vec2 } from '@core/model/vectors';
 import { frameNote, inputFrame } from '../../coordinates/inputFrame';
+import { RELATIVE_ENTRY_HINT, relativePointSchema, resolvePointList } from '../../coordinates/relativeEntry';
 import { refuseSpaces } from '../codes';
 import { MAX_PATH_POINTS, SPACE_KINDS, type Hazard } from '../model';
 import { hazardParam } from './defineSpace';
@@ -21,13 +22,15 @@ export const defineSpaceAlongPath = defineCommand({
   description:
     'Define a corridor space along a plan polyline: a swept box of the given width and height between zMin and zMax (mm), e.g. an escape route or a pipe-rack corridor. ' +
     'Each segment is a rectangle of that width, extended by half the width at both ends so bends are gap-free. Kinds, parent, hazard and frame as define_space ' +
+    RELATIVE_ENTRY_HINT +
+    ' (path points; previous = the point before). ' +
     '(points are read in the ACTIVE coordinate system when no frame is given; alignment frames are refused). space_contents and check_spaces test the corridor exactly (point containment, overlap, inside), not by its bounding box. Mm documents only. ' +
     'Returns data.space { id, name, kind, centre, min, max } (world extent of the corridor).',
   params: z.object({
     name: z.string().min(1).describe('Unique space name, e.g. "ESC-1".'),
     kind: z.enum(SPACE_KINDS).describe('Space kind (see define_space): escape / keep_out / maintenance stay free of other objects.'),
     polyline: z
-      .array(vec2('Path point [x, y], mm.'))
+      .array(z.union([vec2('Path point [x, y], mm.'), relativePointSchema]).describe('Path point [x, y] mm, or a relative point.'))
       .min(2)
       .max(MAX_PATH_POINTS)
       .describe('Centre line in plan, 2+ points, consecutive points distinct.'),
@@ -54,7 +57,9 @@ export const defineSpaceAlongPath = defineCommand({
         [],
         ['frame'],
       );
-    const world: Vec2[] = polyline.map((point) => {
+    const typed = resolvePointList(doc, frameRef, polyline, 2);
+    if ('error' in typed) return fail('SPC_RELATIVE_INVALID', typed.error, [], ['polyline']);
+    const world: Vec2[] = (typed.points as unknown as Vec2[]).map((point) => {
       const lifted = input.frame === null ? null : input.frame.toWorld([point[0], point[1], 0]);
       return lifted === null || lifted === undefined ? point : [lifted[0], lifted[1]];
     });

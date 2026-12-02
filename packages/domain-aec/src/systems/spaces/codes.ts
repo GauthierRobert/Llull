@@ -8,6 +8,8 @@ const REMEDIATION: Readonly<Record<string, string>> = {
     'Give a box with min < max on every axis, or a prism with a polygon of area > 0 (3+ non-self-crossing vertices) and zMax > zMin; sizes of an attached space must be > 0.',
   SPC_SHAPE_INVALID: 'Give exactly one of box { min, max } and prism { polygon, zMin, zMax }.',
   SPC_PARENT_UNKNOWN: 'Pass the id or name of an existing space (space_contents lists spaces by id), or omit parentId.',
+  SPC_RELATIVE_INVALID:
+    'A relative point needs relativeTo with exactly one of object (mark / element id), port (port id), gridPoint (a radial grid line x circle) or previous (an earlier point of the same list), and an offset of 2-3 finite numbers; alignment frames cannot carry offsets.',
   SPC_NAME_DUPLICATE: 'Space names are unique: choose another name.',
   SPC_HAZARD_MISSING:
     'A hazardous space needs hazard { zone 0|1|2, gasGroup IIA|IIB|IIC, tClass T1..T6 } (IEC 60079-10-1 classification); other kinds take no hazard.',

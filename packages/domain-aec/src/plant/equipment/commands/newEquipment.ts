@@ -13,7 +13,7 @@ import { PLANT_EQUIPMENT_SCHEMA, type EquipmentTemplate, type NozzleRecord } fro
 import { equipmentPorts } from '../geometry/ports';
 import { angleConventionParam, planRotationRadians, type AngleConvention } from './angles';
 import { withLegacyFields } from './legacySync';
-import { frameParam, placeAt, placementNote, type FramePlacement } from './frameInput';
+import { frameParam, locationInput, placeAt, placementNote, resolveLocation, type FramePlacement } from './frameInput';
 
 /** Placement params of every new equipment command. */
 export const placementShape = {
@@ -33,7 +33,8 @@ export const placementShape = {
 };
 
 /** `location` param of the new equipment commands; the description says what the point is. */
-export const locationParam = (what: string): ReturnType<typeof looseVec2> => looseVec2(`Plan position [x, y] of ${what} (document units).`);
+export const locationParam = (what: string): ReturnType<typeof looseVec2> =>
+  locationInput(`Plan position [x, y] of ${what} (document units).`);
 
 export interface Placement {
   readonly tag: string;
@@ -99,11 +100,13 @@ export function newEquipmentElement(
   const tag = placement.tag.trim();
   const issue = tagIssue(context.building, tag);
   if (issue !== null) return fail(issue.code, issue.message, issue.path, issue.ids);
-  if (!isVec2(placement.location)) return fail('EQP_PARAM_INVALID', 'location must be [x, y] with finite numbers', 'location');
+  const given = resolveLocation(doc, placement.frame, placement.location);
+  if ('error' in given) return fail('EQP_PARAM_INVALID', given.error, 'location');
+  if (!isVec2(given.location)) return fail('EQP_PARAM_INVALID', 'location must be [x, y] with finite numbers', 'location');
   const at = placeAt(
     doc,
     placement.frame,
-    toVec2(placement.location),
+    toVec2(given.location),
     planRotationRadians(placement.planRotationDeg ?? 0, placement.angleConvention ?? 'north_cw'),
   );
   if (typeof at === 'string') return fail('EQP_PARAM_INVALID', at, 'frame');

@@ -2,8 +2,28 @@
 
 import type { CadDocument } from '@core/model/types';
 import type { Vec2 } from '@core/model/vectors';
-import { z } from '@core/commands/schema';
+import { looseVec2, z } from '@core/commands/schema';
 import { inputFrame, toWorldPoint } from '../../../systems/coordinates/inputFrame';
+import { isRelativePoint, relativePointSchema, resolvePoint } from '../../../systems/coordinates/relativeEntry';
+
+/** `location` param of the equipment commands: `[x, y]` or a point relative to a target ({ relativeTo, offset }, S3P-CRD-06; mm, resolved by `resolveLocation`). */
+export const locationInput = (description: string): ReturnType<typeof looseVec2> =>
+  z
+    .union([z.array(z.number()), relativePointSchema])
+    .describe(
+      `${description} Or { relativeTo: { object | port | gridPoint }, offset [dx, dy] }: the anchor plus the offset (mm, along the axes of \`frame\`) in that frame.`,
+    ) as unknown as ReturnType<typeof looseVec2>;
+
+/** `location` as typed `[x, y]`: a relative point is resolved in the input frame (the one `placeAt` reads); anything else passes through for the caller's own validation. */
+export function resolveLocation(
+  doc: CadDocument,
+  frameRef: string | undefined,
+  location: unknown,
+): { readonly location: unknown } | { readonly error: string } {
+  if (!isRelativePoint(location)) return { location };
+  const resolved = resolvePoint(doc, frameRef, location, 2);
+  return 'error' in resolved ? resolved : { location: resolved.point };
+}
 
 export const frameParam = z
   .string()

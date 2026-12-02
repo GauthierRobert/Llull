@@ -1,6 +1,6 @@
 import type { CadDocument } from '@core/model/types';
 import type { BuildingModel, EquipmentElement } from '@aec/building/types';
-import { defineCommand, looseVec2, z } from '@core/commands/schema';
+import { defineCommand, z } from '@core/commands/schema';
 import { fromMm } from '@core/model/units';
 import type { CommandResult } from '@core/commands/types';
 import { commitBuilding } from '../../../building/evaluate/evaluateElements';
@@ -10,7 +10,7 @@ import { refuse } from '../model';
 import { PLANT_EQUIPMENT_SCHEMA, type PlantEquipmentData, type VesselTemplate } from '../plantData';
 import { equipmentPorts } from '../geometry/ports';
 import { vesselDatum } from '../geometry/vesselFrame';
-import { frameParam, placeAt, placementNote, type FramePlacement } from './frameInput';
+import { frameParam, locationInput, placeAt, placementNote, resolveLocation, type FramePlacement } from './frameInput';
 import { angleConventionParam, planRotationRadians } from './angles';
 import { withLegacyFields } from './legacySync';
 import {
@@ -30,7 +30,7 @@ export const vesselShape = {
     .min(1)
     .describe('Equipment tag, unique in the document, e.g. "V-101". It is the element mark and the first half of the port ids.'),
   name: z.string().optional().describe('Descriptive name, e.g. "HP separator". Default: the tag.'),
-  location: looseVec2('Plan position [x, y] of the vessel axis (document units).'),
+  location: locationInput('Plan position [x, y] of the vessel axis (document units).'),
   planRotationDeg: z
     .number()
     .optional()
@@ -85,7 +85,9 @@ export function createVessel(
     return fail('EQP_PARAM_INVALID', "tag must not be empty nor contain whitespace or ':' (the port id is <tag>:<mark>)", 'tag');
   const twin = elementsOf(building, 'equipment').find((element) => element.mark === tag);
   if (twin !== undefined) return fail('EQP_TAG_DUPLICATE', `tag '${tag}' is already used by ${twin.id}`, 'tag', [twin.id]);
-  if (!isVec2(params.location)) return fail('EQP_PARAM_INVALID', 'location must be [x, y] with finite numbers', 'location');
+  const given = resolveLocation(doc, params.frame, params.location);
+  if ('error' in given) return fail('EQP_PARAM_INVALID', given.error, 'location');
+  if (!isVec2(given.location)) return fail('EQP_PARAM_INVALID', 'location must be [x, y] with finite numbers', 'location');
   const built = buildVesselTemplate(params);
   if (isVesselIssue(built)) return fail(built.code, built.message, built.path);
   const design = designOf(params.design);
@@ -100,7 +102,7 @@ export function createVessel(
   const at = placeAt(
     doc,
     params.frame,
-    toVec2(params.location),
+    toVec2(given.location),
     planRotationRadians(params.planRotationDeg ?? 0, params.angleConvention ?? 'north_cw'),
   );
   if (typeof at === 'string') return fail('EQP_PARAM_INVALID', at, 'frame');
