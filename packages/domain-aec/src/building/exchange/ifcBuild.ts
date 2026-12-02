@@ -9,6 +9,7 @@ import { type HvacIfc, exportHvacProducts } from '../../systems/hvac/exchange/if
 import { plantIfcView } from '../../plant/data/view';
 import { type IfcOmitted, type IfcScope, omittedMessage, omittedOf, omittedTotal } from './ifcScope';
 import { exportLevels } from './ifcLevels';
+import { writeMapConversion } from './ifcMapConversion';
 import { type PlantContext } from './ifcElements';
 import {
   type ExportProxy,
@@ -103,6 +104,7 @@ export function buildIfc(
   const xAxis = writer.add('IFCDIRECTION((1.,0.,0.))');
   const worldAxes = writer.add(`IFCAXIS2PLACEMENT3D(${origin},${zAxis},${xAxis})`);
   const modelContext = writer.add(`IFCGEOMETRICREPRESENTATIONCONTEXT($,'Model',3,1.E-05,${worldAxes},$)`);
+  writeMapConversion(writer, doc, modelContext);
   const body = writer.add(`IFCGEOMETRICREPRESENTATIONSUBCONTEXT('Body','Model',*,*,*,*,${modelContext},$,.MODEL_VIEW.,$)`);
   const context: Context = { writer, guid: (seed) => globalIdFor(building.uid, seed), mm: (value) => value * factor, body, zAxis, xAxis };
   const units = [

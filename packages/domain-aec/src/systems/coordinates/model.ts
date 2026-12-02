@@ -32,6 +32,60 @@ export interface RadialGrid {
   readonly system?: string;
 }
 
+/** One row of a ship frame table: frames from `fromFrame` on are `spacingMm` apart (until the next row). */
+export interface ShipSpacing {
+  readonly fromFrame: number;
+  readonly spacingMm: number;
+}
+
+export interface ShipAxes {
+  /** Ship x increases toward the bow (world +X, `forward`) or the stern (`aft`). */
+  readonly x: 'forward' | 'aft';
+  /** Ship y increases to port (world +Y when x is forward, `port`) or starboard. */
+  readonly y: 'port' | 'starboard';
+  readonly z: 'up' | 'down';
+}
+
+/** Ship frame table (TR-SVC-13): frame n sits at ship x = position(n) from the aft perpendicular at `origin` (world mm); ship axes map to world through `axes` and `rotationDegCcw` about +Z. */
+export interface ShipFrames {
+  readonly id: string;
+  readonly name: string;
+  readonly origin: Vec3;
+  readonly rotationDegCcw: number;
+  readonly axes: ShipAxes;
+  readonly spacing: readonly ShipSpacing[];
+  /** Frame label prefix: frame 50 is `${prefix}50`. */
+  readonly prefix: string;
+}
+
+export type AlignmentSegment =
+  | { readonly kind: 'line'; readonly length: number }
+  | { readonly kind: 'arc'; readonly length: number; readonly radius: number; readonly turn: 'left' | 'right' };
+
+/** Station / offset frame (TR-SVC-13): own geometry (start, azimuth clockwise from +Y, segments, then a tangent straight) or a civil alignment by id. Station and offset in mm, offset positive to the right of travel. */
+export interface AlignmentFrame {
+  readonly id: string;
+  readonly name: string;
+  readonly start: Vec2;
+  readonly startStation: number;
+  readonly azimuthDeg: number;
+  readonly segments: readonly AlignmentSegment[];
+  /** Id of a civil alignment object: its geometry replaces start / azimuth / segments, and follows its edits. */
+  readonly civilAlignment?: string;
+}
+
+/** IfcMapConversion (TR-SVC-13): local mm -> map metres; E, N, H of the local origin in the map CRS, the local X axis as a unit vector in the map, `scale` the extra factor over the mm -> m unit change (grid / ground factor). */
+export interface MapConversion {
+  readonly eastings: number;
+  readonly northings: number;
+  readonly height: number;
+  readonly xAxisAbscissa: number;
+  readonly xAxisOrdinate: number;
+  readonly scale: number;
+  readonly epsg?: number;
+  readonly crsName?: string;
+}
+
 export interface CoordinatesSlice {
   readonly version: 1;
   readonly systems: Readonly<Record<string, CoordinateSystem>>;
@@ -40,6 +94,16 @@ export interface CoordinatesSlice {
   readonly planeOrder: readonly string[];
   readonly grids: Readonly<Record<string, RadialGrid>>;
   readonly gridOrder: readonly string[];
+  /** Ship frame tables (absent in older documents). */
+  readonly ships?: Readonly<Record<string, ShipFrames>>;
+  readonly shipOrder?: readonly string[];
+  /** Alignment frames (absent in older documents). */
+  readonly alignments?: Readonly<Record<string, AlignmentFrame>>;
+  readonly alignmentOrder?: readonly string[];
+  /** The explicit map conversion; the frame named "map". Without it the site CRS of the document (`set_site_crs`) is the map conversion. */
+  readonly map?: MapConversion;
+  /** Id of the active frame (a system, ship, alignment id, or "map"): the frame placement commands read coordinates in. Absent = world. */
+  readonly active?: string;
 }
 
 export const DEFAULT_AXIS_NAMES: readonly [string, string, string] = ['E', 'N', 'EL'];
@@ -74,3 +138,6 @@ export function findNamed<T extends { readonly id: string; readonly name: string
   }
   return undefined;
 }
+
+/** Reserved frame name / id of the map conversion. */
+export const MAP_FRAME = 'map';

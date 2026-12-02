@@ -412,7 +412,7 @@ domain-aec, the local check is the interference plugin's `DocumentExtension.reco
 | S3P-M3 | `electrical` (`electrical`), `systems/electrical/` + kernel `systems/shared/linearRoute.ts` | see [systems 02 ELC §10](../../systems/02-electrical/TECHNICAL_SPEC.md) | SC-S3P-02 (`scS3p02Raceway.test.ts`), VC-S3P-06..09 (`tests/unit/systems/electrical/`) |
 | S3P-M4 | `hvac` (`hvac`), `systems/hvac/` + `servicePorts` (`plant_equipment`), `systems/ports/` + `systems/shared/friction.ts` | see [systems 01 HVC §11](../../systems/01-hvac/TECHNICAL_SPEC.md); `add_equipment_port` | SC-S3P-01 (`scS3p01Hvac.test.ts`), VC-S3P-01..05 (`tests/unit/systems/hvac/`) |
 | S3P-M5 | `supports` (`supports`), `systems/supports/` | `import_support_catalog`, `define_support_assembly`, `place_supports`, `support_loads`, `check_supports`, `support_bom`, `export_support_drawing` | SC-S3P-03 (`scS3p03Supports.test.ts`), VC-S3P-10..14 (`tests/unit/systems/supports/`) |
-| S3P-M6 | `spaces` (`spaces`), `systems/spaces/`; `coordinates` (`coordinates`), `systems/coordinates/` | `define_space`, `attach_space`, `delete_space`, `space_contents`, `check_spaces`, `set_ex_rating`, `check_hazardous_areas`; `define_coordinate_system`, `coordinates_in_frame`, `list_coordinate_systems`, `add_elevation_plane`, `add_radial_grid`, `grid_point` | SC-S3P-06 (`scS3p06Spaces.test.ts`), VC-S3P-20, 22 (`tests/unit/systems/spaces/`, `tests/unit/systems/coordinates/`) |
+| S3P-M6 | `spaces` (`spaces`), `systems/spaces/`; `coordinates` (`coordinates`), `systems/coordinates/` | `define_space`, `attach_space`, `delete_space`, `space_contents`, `check_spaces`, `set_ex_rating`, `check_hazardous_areas`; `define_coordinate_system`, `define_ship_frames`, `define_alignment_frame`, `define_map_conversion`, `set_active_coordinate_system`, `coordinates_in_frame`, `list_coordinate_systems`, `add_elevation_plane`, `add_radial_grid`, `grid_point` | SC-S3P-06 (`scS3p06Spaces.test.ts`), VC-S3P-20, 22 (`tests/unit/systems/spaces/`, `tests/unit/systems/coordinates/`) |
 
 Decisions and deviations:
 
@@ -458,9 +458,8 @@ Decisions and deviations:
   spaces store host + offset only and are recomputed from the host (they follow moves); membership by centroid / overlap / inside over building-element
   boxes and every registered clash source (prisms test their bounding box, conservative). Attached maintenance / operation spaces join the interference
   check as the `maintenance` / `operational` aspect (`systems/interference/spaceHits.ts`). Coordinates: named local systems (origin, rotation about Z,
-  axis names), elevation planes and radial grids with `grid_point`; placement commands still take world coordinates (S3P-CRD-02 partial). Membership tests each solid box of an
+  axis names), ship / alignment / map frames (systems 03 §7), `set_active_coordinate_system` (read by `define_space`, `add_elevation_plane`, `add_radial_grid`, `coordinates_in_frame`; other placement commands still take world coordinates: S3P-CRD-02 partial), elevation planes and radial grids with `grid_point`. Membership tests each solid box of an
   object (an L-shaped run does not claim the inside corner of its extent); a hazardous zone attached to its source checks that source; attaching an existing
   box space keeps it where it stands (prisms refused). Plan SC-S3P-06's
-  last row corrected to the true box centre (z 600). Not built (SVC-M1 / M5): space purposes of the generic space model, rooms as space providers, ship /
-  alignment / map frames.
+  last row corrected to the true box centre (z 600). Not built (SVC-M1 / M5): space purposes of the generic space model, rooms as space providers.
 

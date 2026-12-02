@@ -60,7 +60,6 @@
       "set_design_basis"
     ],
     "docs/systems/01-hvac/validation/plans/sc-hvc-07-ship-accommodation.json": [
-      "define_ship_frames",
       "set_design_basis"
     ],
     "docs/systems/01-hvac/validation/plans/sc-hvc-08-gmp-cleanroom.json": [
@@ -78,7 +77,6 @@
       "set_design_basis"
     ],
     "docs/systems/02-electrical/validation/plans/sc-elc-04-tunnel-wall-ladders.json": [
-      "define_alignment_frame",
       "pulling_sheet",
       "set_design_basis"
     ],
@@ -108,15 +106,12 @@
       "set_design_basis"
     ],
     "docs/systems/03-services-coordination/validation/plans/sc-svc-04-ship-frames-compartments.json": [
-      "define_ship_frames",
       "set_design_basis"
     ],
     "docs/systems/03-services-coordination/validation/plans/sc-svc-05-tunnel-chainage.json": [
-      "define_alignment_frame",
       "set_design_basis"
     ],
     "docs/systems/03-services-coordination/validation/plans/sc-svc-06-plant-map-tags-workpacks.json": [
-      "define_map_conversion",
       "parse_tag",
       "set_design_basis"
     ],

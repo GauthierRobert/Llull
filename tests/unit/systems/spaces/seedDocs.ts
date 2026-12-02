@@ -28,11 +28,11 @@ export function spacesDoc(): CadDocument {
   return apply(doc, 'attach_space', { objectId: 'P-201', kind: 'maintenance', offset: [1500, 0, 0], size: [1000, 1000, 1200] });
 }
 
-/** A rotated system, an elevation plane and a radial grid in it. */
+/** A rotated system, an elevation plane and a radial grid in it, ship / alignment / map frames and an active system. */
 export function coordinatesDoc(): CadDocument {
   let doc = apply(createEmptyDocument(), 'define_coordinate_system', { name: 'PLANT', origin: [100000, 50000, 0], rotationDegCcw: 30 });
   doc = apply(doc, 'add_elevation_plane', { name: 'TOS', elevationMm: 6000, system: 'PLANT' });
-  return apply(doc, 'add_radial_grid', {
+  doc = apply(doc, 'add_radial_grid', {
     name: 'R1',
     centre: [0, 0],
     anglesDeg: [0, 90],
@@ -40,4 +40,26 @@ export function coordinatesDoc(): CadDocument {
     labels: ['A', 'B'],
     system: 'PLANT',
   });
+  doc = apply(doc, 'define_ship_frames', {
+    name: 'HULL',
+    spacingTable: [
+      { fromFrame: 0, spacingMm: 700 },
+      { fromFrame: 20, spacingMm: 600 },
+    ],
+  });
+  doc = apply(doc, 'define_alignment_frame', {
+    name: 'TUN',
+    startStation: 1000,
+    azimuthDeg: 60,
+    segments: [{ kind: 'arc', length: 500, radius: 800, turn: 'left' }],
+  });
+  doc = apply(doc, 'define_map_conversion', {
+    eastings: 500000,
+    northings: 5700000,
+    height: 100,
+    xAxisAbscissa: 0.8660254,
+    xAxisOrdinate: 0.5,
+    epsg: 32631,
+  });
+  return apply(doc, 'set_active_coordinate_system', { frame: 'PLANT' });
 }

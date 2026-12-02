@@ -11,7 +11,6 @@
   "units": "mm",
   "onError": "continue",
   "unbuilt": [
-    "define_ship_frames",
     "find_penetrations",
     "hvac_airflow_from_spaces",
     "hvac_fan_point",

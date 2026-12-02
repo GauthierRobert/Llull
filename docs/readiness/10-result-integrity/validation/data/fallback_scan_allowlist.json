@@ -620,6 +620,51 @@
       "file": "domain-aec/src/systems/supports/pipeData.ts",
       "match": "insulationMm: line.insulation?.thicknessMm ?? 0,",
       "reason": "a line without insulation has zero insulation thickness: model fact, not a default"
+    },
+    {
+      "file": "domain-aec/src/systems/coordinates/commands/coordinatesInFrame.ts",
+      "match": "inputs.push([x + (entry.offsetMm ?? 0), entry.y ?? 0, entry.z ?? 0]);",
+      "reason": "coordinates_in_frame frameOffsets: omitted offset / y / z mean 0 on the named frame, stated in the param description"
+    },
+    {
+      "file": "domain-aec/src/systems/coordinates/commands/defineAlignmentFrame.ts",
+      "match": "startStation: civilStart ?? startStation ?? 0,",
+      "reason": "frame definition default (identity placement: zero / unit), stated in the param description; a geometric convention, not an engineering input"
+    },
+    {
+      "file": "domain-aec/src/systems/coordinates/commands/defineAlignmentFrame.ts",
+      "match": "azimuthDeg: azimuthDeg ?? 0,",
+      "reason": "frame definition default (identity placement: zero / unit), stated in the param description; a geometric convention, not an engineering input"
+    },
+    {
+      "file": "domain-aec/src/systems/coordinates/commands/defineMapConversion.ts",
+      "match": "const [a, b] = [params.xAxisAbscissa ?? 1, params.xAxisOrdinate ?? 0];",
+      "reason": "define_map_conversion: omitted X axis vector means the unrotated frame (1, 0), stated in the param description"
+    },
+    {
+      "file": "domain-aec/src/systems/coordinates/commands/defineMapConversion.ts",
+      "match": "const scale = params.scale ?? 1;",
+      "reason": "define_map_conversion: omitted scale means no extra factor over mm -> m, stated in the param description"
+    },
+    {
+      "file": "domain-aec/src/systems/coordinates/commands/defineMapConversion.ts",
+      "match": "height: params.height ?? 0,",
+      "reason": "define_map_conversion: omitted height means 0 m, stated in the param description (eastings / northings are required)"
+    },
+    {
+      "file": "domain-aec/src/systems/coordinates/commands/defineShipFrames.ts",
+      "match": "(index > 0 && row.fromFrame <= (rows[index - 1]?.fromFrame ?? 0))",
+      "reason": "spacingTable ordering check: the previous row always exists for index > 0; the fallback only satisfies the index type"
+    },
+    {
+      "file": "domain-aec/src/systems/coordinates/commands/defineShipFrames.ts",
+      "match": "rotationDegCcw: rotationDegCcw ?? 0,",
+      "reason": "frame definition default (identity placement: zero / unit), stated in the param description; a geometric convention, not an engineering input"
+    },
+    {
+      "file": "domain-aec/src/systems/coordinates/validate.ts",
+      "match": "row.fromFrame > (rows[index - 1]?.fromFrame ?? 0)",
+      "reason": "ship spacing order check on load: the previous row always exists for index > 0; the fallback only satisfies the index type"
     }
   ]
 }

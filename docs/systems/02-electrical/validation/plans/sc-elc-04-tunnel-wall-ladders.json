@@ -11,7 +11,6 @@
   "onError": "continue",
   "unbuilt": [
     "cable_sizing_check",
-    "define_alignment_frame",
     "generate_working_spaces",
     "pulling_sheet",
     "set_design_basis"
