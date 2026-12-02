@@ -52,7 +52,7 @@ const PROPERTY_CATALOG: readonly PropertyCatalogEntry[] = [
   row(
     'Et',
     'Pa',
-    'tangent (hardening) modulus beyond yield of the linear isotropic hardening law sigma = Y + Et (eps - Y/E), 0 <= Et < E',
+    'tangent (hardening) modulus beyond yield of the linear isotropic hardening law sigma = Y + Et (eps - Y/E), 0 < Et < E (omit the property for Et = 0)',
     { ownerPack: 'PHY-16' },
   ),
   row('Fcy', 'Pa', 'compressive yield strength', { strength: true }),

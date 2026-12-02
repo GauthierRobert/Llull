@@ -36,7 +36,7 @@ export const springbackCalc = defineCommand({
   name: 'springback_calc',
   description:
     'Predicts the formed radius and angle of a sheet bend after the tool is removed, for a sheet in pure bending: elastic-perfectly plastic by default, or with opt-in linear isotropic hardening sigma = Y + E_t (eps - Y/E) when tangentModulus (unit + source) or material.tangentProperty is given ' +
-    '(then R_i/R_f = (1 - E_t/E)(4u^3 - 3u + 1), 0 <= E_t < E, no default; no thinning, no Bauschinger effect). Lengths in mm, the angle the tool bends through in degrees, E and yield each with a unit and a source (or a material record with an E model ' +
+    '(then R_i/R_f = (1 - r)(4u^3 - 3u + 1) with r = Etp/Ep, the effective tangent over the effective modulus: E_t/E uniaxial; plane strain Etp = Ep Hp/(Ep + Hp), Hp = 4H/3, H = E E_t/(E - E_t), Ep = E/(1 - nu^2); 0 <= E_t < E, no default; no thinning, no Bauschinger effect). Lengths in mm, the angle the tool bends through in degrees, E and yield each with a unit and a source (or a material record with an E model ' +
     'and the named yield property); there is no default for any material value. Returns data { regime, u = R_i Y/(E T), formedRadius (mm), formedAngleDeg, springbackDeg, ' +
     'closedFormRatio = R_i/R_f from (1 - r)(4u^3 - 3u + 1), elasticLimitRadius = E T/(2Y), inputs with sources, warnings, unverified, reviewRequired }. regime elastic (R_i >= E T/(2Y)) ' +
     'means the bend never yields and springs fully back: formed values are null and PRC_BEND_ELASTIC is reported. plane_strain uses E/(1 - nu^2) and 2Y/sqrt(3) and needs nu. ' +

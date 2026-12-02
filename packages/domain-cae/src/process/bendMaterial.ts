@@ -107,10 +107,10 @@ function explicitMpa(
     return { code: 'PRC_MATERIAL_INPUT_MISSING', message: `${path} has no source: say where the value comes from`, path };
   const converted = convertValue(quantity.value, quantity.unit, 'MPa');
   if (isUnitFailure(converted)) return { code: 'PRC_UNIT_INVALID', message: `${path}: ${converted.message}`, path };
-  if (!Number.isFinite(converted.value) || (allowZero ? converted.value < 0 : converted.value <= 0))
+  if (!Number.isFinite(converted.value) || (!allowZero && converted.value <= 0))
     return {
       code: 'PRC_MATERIAL_INPUT_MISSING',
-      message: `${path} must be a positive stress, got ${quantity.value} ${quantity.unit}`,
+      message: `${path} must be a finite positive stress, got ${quantity.value} ${quantity.unit}`,
       path,
     };
   return named(converted.value, 'MPa', quantity.source.trim());
@@ -170,6 +170,28 @@ function poisson(
 
 const TANGENT_PATH = 'material.tangentModulus';
 
+/** Relative disagreement above which a record's own j2 linear hardening law is reported against the tangent modulus used. */
+const LAW_MISMATCH = 0.01;
+
+/**
+ * Tangent modulus (MPa) of the record's j2 linear isotropic law with constant parameters (modulusKind tangent as stored, plastic H converted with E), or null.
+ * Only constant `Quantity` parameters are read; a property-model parameter or another law kind gives null (no comparison).
+ */
+function lawTangentOf(doc: CadDocument, recordId: string, E: number): number | null {
+  for (const model of doc.materials[recordId]?.materialModels ?? []) {
+    const law = model.model;
+    if (law.kind !== 'j2_plasticity' || law.isotropic.kind !== 'linear') continue;
+    const modulus = law.isotropic.modulus;
+    if (!('unit' in modulus)) continue;
+    const converted = convertValue(modulus.value, modulus.unit, 'MPa');
+    if (isUnitFailure(converted) || !Number.isFinite(converted.value)) continue;
+    if (law.isotropic.modulusKind === 'tangent') return converted.value;
+    const plastic = converted.value;
+    return (E * plastic) / (E + plastic);
+  }
+  return null;
+}
+
 /** E_t of the opt-in hardening law: explicit or the record property, in MPa with provenance; null when not asked, a failure outside 0 <= E_t < E. */
 function tangentOf(
   doc: CadDocument,
@@ -197,10 +219,18 @@ function tangentOf(
       message: `tangent modulus ${read.entry.value} MPa must satisfy 0 <= E_t < E (${E.value} MPa)`,
       path: TANGENT_PATH,
     };
+  const unverifiedReason = read.unverified
+    ? `${spec.record?.recordId ?? 'tangentModulus'} ${property ?? 'tangent modulus'} is unverified`
+    : null;
+  const lawValue = spec.record === undefined ? null : lawTangentOf(doc, spec.record.recordId, E.value);
+  const mismatch =
+    lawValue !== null && Math.abs(lawValue - read.entry.value) > LAW_MISMATCH * Math.max(lawValue, read.entry.value)
+      ? `tangent modulus ${read.entry.value} MPa differs from the j2 linear hardening law of '${spec.record?.recordId ?? ''}' (E_t ${lawValue} MPa): check which one the FE case uses`
+      : null;
   return {
     tangent: read.entry,
-    unverified: read.unverified,
-    reason: read.unverified ? `${spec.record?.recordId ?? 'tangentModulus'} ${property ?? 'tangent modulus'} is unverified` : null,
+    unverified: read.unverified || mismatch !== null,
+    reason: [unverifiedReason, mismatch].filter((text) => text !== null).join('; ') || null,
   };
 }
 
@@ -208,7 +238,7 @@ function tangentOf(
  * E, yield, the optional tangent modulus and (plane strain) nu in MPa / 1 with their provenance.
  * @invariant explicit values win over a record only when the record is not given; E and yield are both explicit or both read from the record
  * @invariant the tangent modulus is opt-in (no default); explicit tangentModulus or a record tangentProperty, never both
- * @failure a missing / unsourced / non-positive E or yield (or a negative / unsourced tangent) -> PRC_MATERIAL_INPUT_MISSING; unconvertible unit -> PRC_UNIT_INVALID; nu missing or out of range for plane strain -> PRC_POISSON_MISSING;
+ * @failure a missing / unsourced / non-positive E or yield (or an unsourced / non-finite tangent) -> PRC_MATERIAL_INPUT_MISSING; unconvertible unit -> PRC_UNIT_INVALID; nu missing or out of range for plane strain -> PRC_POISSON_MISSING;
  *   tangent modulus < 0, >= E, or given twice -> PRC_TANGENT_MODULUS_INVALID
  */
 export function resolveMaterial(
@@ -284,6 +314,12 @@ export type SheetMaterialParams = z.infer<typeof sheetMaterialSchema>;
 
 /** Material spec of a `sheetMaterialSchema` value: the explicit E + yield, or the record named by recordId + yieldProperty. */
 export function sheetMaterialSpec(material: SheetMaterialParams, nu: MaterialSpec['nu']): MaterialSpec | MaterialFailure {
+  if (material.tangentProperty !== undefined && material.recordId === undefined)
+    return {
+      code: 'PRC_TANGENT_MODULUS_INVALID',
+      message: 'tangentProperty reads a property of a material record: give recordId + yieldProperty too, or an explicit tangentModulus',
+      path: 'material.tangentProperty',
+    };
   if (material.recordId !== undefined) {
     if (material.yieldProperty === undefined)
       return { code: 'PRC_MATERIAL_INPUT_MISSING', message: 'recordId needs yieldProperty (e.g. Fty)', path: 'material.yieldProperty' };

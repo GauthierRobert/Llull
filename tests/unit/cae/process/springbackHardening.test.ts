@@ -161,7 +161,7 @@ describe('springback_calc with tangentModulus', () => {
 
   it('refuses E_t < 0, E_t >= E, a blank source, a bad unit and both sources, leaving the document unchanged', () => {
     const doc = createEmptyDocument();
-    expectRefusal(doc, 'springback_calc', calc({ tangentModulus: { ...ET, value: -1 } }), 'PRC_MATERIAL_INPUT_MISSING');
+    expectRefusal(doc, 'springback_calc', calc({ tangentModulus: { ...ET, value: -1 } }), 'PRC_TANGENT_MODULUS_INVALID');
     expectRefusal(doc, 'springback_calc', calc({ tangentModulus: { ...ET, value: 72, unit: 'GPa' } }), 'PRC_TANGENT_MODULUS_INVALID');
     expectRefusal(doc, 'springback_calc', calc({ tangentModulus: { ...ET, value: 80, unit: 'GPa' } }), 'PRC_TANGENT_MODULUS_INVALID');
     expectRefusal(
@@ -259,15 +259,6 @@ describe('springback_compensation and check_process with tangentModulus', () => 
     expect(epp.rows[0]?.['toolRadius']).toBeCloseTo(4.62653839002, 9);
   });
 
-  it('refuses E_t >= E and a tangentProperty without a record fields', () => {
-    expectRefusal(
-      createEmptyDocument(),
-      'springback_compensation',
-      { targets, material: { ...material, tangentModulus: { ...ET, value: 100, unit: 'GPa' } }, stressState: 'uniaxial' },
-      'PRC_TANGENT_MODULUS_INVALID',
-    );
-  });
-
   it('check_process rows use the hardening law (larger R_f than the EPP rows) and echo the tangent', () => {
     const built = bracket();
     const sheet = { thickness_mm: 1.6, E, yield: Y };
@@ -323,5 +314,110 @@ describe('fe_springback_report closedForm with tangentModulus', () => {
     const refused = ask({ tangentModulus: { value: 300, unit: 'GPa', source: SRC } });
     expect(refused.rejected).toBe(true);
     expect(refused.summary).toContain('PRC_TANGENT_MODULUS_INVALID');
+  });
+});
+
+describe('optional tangent modulus refusals, table-driven through the four commands', () => {
+  const built = bracket();
+  const strip = bentStrip({ formedRadius: 4, releasedRadius: 6 });
+  const sheet = { thickness_mm: 1.6, E, yield: Y };
+  const closedForm = {
+    thickness_mm: 1,
+    E: { value: 210, unit: 'GPa', source: SRC },
+    yield: { value: 250, unit: 'MPa', source: SRC },
+    stressState: 'uniaxial',
+  };
+  const targets = [{ formedRadius_mm: 4.8, formedAngle_deg: 90 }];
+  type Extra = Record<string, unknown>;
+  const commands: { name: string; doc: CadDocument; build: (extra: Extra) => unknown; prefix: string }[] = [
+    { name: 'springback_calc', doc: createEmptyDocument(), build: (extra) => calc(extra), prefix: 'inputs.' },
+    {
+      name: 'springback_compensation',
+      doc: createEmptyDocument(),
+      build: (extra) => ({ targets, material: { ...sheet, ...extra }, stressState: 'uniaxial' }),
+      prefix: 'material.',
+    },
+    {
+      name: 'check_process',
+      doc: built.doc,
+      build: (extra) => ({ id: built.part, material: { ...sheet, ...extra }, stressState: 'uniaxial' }),
+      prefix: 'material.',
+    },
+    {
+      name: 'fe_springback_report',
+      doc: strip.doc,
+      build: (extra) => ({
+        analysisId: strip.analysisId,
+        formStep: strip.formStep,
+        releaseStep: strip.releaseStep,
+        fibre: { from: [0, 0.5, 0], to: [2, 0.5, 0], tolerance: 1e-6 },
+        closedForm: { ...closedForm, ...extra },
+      }),
+      prefix: 'closedForm.',
+    },
+  ];
+  const cases: [string, Record<string, unknown>, string][] = [
+    ['negative', { tangentModulus: { value: -1, unit: 'MPa', source: SRC } }, 'PRC_TANGENT_MODULUS_INVALID'],
+    ['E_t >= E', { tangentModulus: { value: 1000, unit: 'GPa', source: SRC } }, 'PRC_TANGENT_MODULUS_INVALID'],
+    ['blank source', { tangentModulus: { value: 1, unit: 'GPa', source: '  ' } }, 'PRC_MATERIAL_INPUT_MISSING'],
+    ['bad unit', { tangentModulus: { value: 1, unit: 'mm', source: SRC } }, 'PRC_UNIT_INVALID'],
+  ];
+  for (const command of commands)
+    for (const [label, extra, code] of cases)
+      it(`${command.name}: tangentModulus ${label} -> ${code}, document unchanged`, () => {
+        const result = expectRefusal(command.doc, command.name, command.build(extra), code);
+        expect(result.document).toBe(command.doc);
+        expect(result.affected).toEqual([]);
+      });
+
+  for (const command of commands.filter((entry) => entry.prefix === 'material.'))
+    it(`${command.name}: tangentProperty without recordId is refused, not read as elastic-perfectly plastic`, () => {
+      expectRefusal(
+        command.doc,
+        command.name,
+        command.build({ tangentProperty: 'Et' }),
+        'PRC_TANGENT_MODULUS_INVALID',
+        'material.tangentProperty',
+      );
+    });
+});
+
+describe('record tangent against the record j2 linear law', () => {
+  const noEY = { thickness_mm: 1.6, insideRadius_mm: 4.8, angle_deg: 90, stressState: 'uniaxial' };
+  const material = { recordId: 'alloy', yieldProperty: 'Fty', tangentProperty: 'Et' };
+  const withLaw = (modulus: number, kind: 'tangent' | 'plastic'): CadDocument =>
+    apply(recordDoc(true), 'add_material_model', {
+      material: 'alloy',
+      id: 'j2',
+      model: {
+        kind: 'j2_plasticity',
+        isotropic: {
+          kind: 'linear',
+          yieldStress: { value: 300, unit: 'MPa' },
+          modulus: { value: modulus, unit: 'MPa' },
+          modulusKind: kind,
+        },
+        kinematic: { kind: 'none' },
+      },
+      basis: 'company',
+      source: { citation: 'synthetic test fixture' },
+      validity: [
+        { variable: 'T', unit: 'K', data: [293, 293] },
+        { variable: 'equivalentPlasticStrain', unit: '1', data: [0, 0.2] },
+      ],
+    });
+
+  it('flags a record whose j2 law has another E_t as unverified with the reason, and stays silent when they agree', () => {
+    const differs = data<{ unverified: boolean; unverifiedReasons: string[] }>(withLaw(3500, 'tangent'), 'springback_calc', {
+      inputs: { ...noEY, material },
+    });
+    expect(differs.unverified).toBe(true);
+    expect(differs.unverifiedReasons.join(' ')).toContain('differs from the j2 linear hardening law');
+    const same = data<{ unverified: boolean }>(withLaw(2000, 'tangent'), 'springback_calc', { inputs: { ...noEY, material } });
+    expect(same.unverified).toBe(false);
+    const plastic = (72000 * 2000) / 70000;
+    expect(
+      data<{ unverified: boolean }>(withLaw(plastic, 'plastic'), 'springback_calc', { inputs: { ...noEY, material } }).unverified,
+    ).toBe(false);
   });
 });

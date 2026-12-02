@@ -1,6 +1,6 @@
 /**
  * PRC-b: FE springback of the same plane-strain strip as feaSpringback.test.ts (end rotation to a mid-surface radius of 60 mm, release, real CalculiX 2.21) with LINEAR ISOTROPIC
- * HARDENING (j2_plasticity isotropic linear, modulusKind plastic with H = E E_t/(E - E_t), written as a *PLASTIC table), against the hardening closed form of TECHNICAL_SPEC §13.7,
+ * HARDENING (j2_plasticity isotropic linear, modulusKind tangent, written as a *PLASTIC table), against the hardening closed form of TECHNICAL_SPEC §13.7,
  * R_i/R_f = (1 - r)(4u^3 - 3u + 1) with the plane-strain E, Y and E_t of springback.ts. VC-PRC-11: 5 % on R_f. Material values are test inputs, not a material claim. Skipped without ccx.
  */
 
@@ -28,8 +28,6 @@ const NU = 0.33;
 const YIELD_MPA = 300;
 /** E_t = 2 GPa (2.9 % of E). A 3.5 GPa run did not converge in the release step (NLS_NOT_CONVERGED, TECHNICAL_SPEC §13.7). */
 const TANGENT_MPA = 2000;
-/** The CalculiX card writer refuses modulusKind tangent (it resolves the hardening without E): the same law is given as the plastic modulus H = E E_t/(E - E_t). */
-const PLASTIC_MODULUS_MPA = (E_GPA * 1000 * TANGENT_MPA) / (E_GPA * 1000 - TANGENT_MPA);
 const SOURCE = { citation: 'test input of the VC-PRC-11 hardening case (not a material claim)' };
 const THICKNESS = 2;
 const LENGTH = 40;
@@ -135,8 +133,8 @@ async function solveBend(rotations: number): Promise<Solved> {
       isotropic: {
         kind: 'linear',
         yieldStress: { value: YIELD_MPA, unit: 'MPa' },
-        modulus: { value: PLASTIC_MODULUS_MPA, unit: 'MPa' },
-        modulusKind: 'plastic',
+        modulus: { value: TANGENT_MPA, unit: 'MPa' },
+        modulusKind: 'tangent',
       },
       kinematic: { kind: 'none' },
     },

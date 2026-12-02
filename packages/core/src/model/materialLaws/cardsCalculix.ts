@@ -56,6 +56,19 @@ const envAt = (context: Context, temperature: number | null): ResolveEnv => ({
   trace: context.trace,
 });
 
+/** E of the isotropic elastic slot at a temperature (the hardening law of modulusKind tangent needs it), or null when the set has none. */
+function youngModulusAt(context: Context, temperature: number | null): number | null {
+  const elastic = context.request.slots.elastic;
+  if (elastic === undefined || elastic.model.kind !== 'elastic_isotropic') return null;
+  const value = resolveParameter(
+    elastic.model.E,
+    'stress',
+    { ...envAt(context, temperature), trace: newTrace() },
+    `models.${elastic.id}.E`,
+  );
+  return isLawFailure(value) ? null : value;
+}
+
 function elasticCards(model: MaterialModel, context: Context): string[] | LawFailure {
   const law = model.model as LawOf<'elastic_isotropic' | 'elastic_orthotropic' | 'elastic_transversely_isotropic' | 'elastic_anisotropic'>;
   const path = `models.${model.id}`;
@@ -122,7 +135,7 @@ function isotropicRows(
   const law = (model.model as LawOf<'j2_plasticity'>).isotropic;
   const path = `models.${model.id}.isotropic`;
   const env = envAt(context, temperature);
-  const resolved = resolveIsotropic(law, env, null, temperature, path);
+  const resolved = resolveIsotropic(law, env, youngModulusAt(context, temperature), temperature, path);
   if (isLawFailure(resolved)) return resolved;
   const limit = plasticStrainLimit(model);
   if (law.kind === 'perfect') return [[resolved.y0, 0]];
@@ -220,7 +233,13 @@ function plasticCards(model: MaterialModel, rate: MaterialModel | undefined, con
     const limit = plasticStrainLimit(model);
     const C = resolveParameter(kinematic.C, 'stress', envAt(context, temperature), `${path}.kinematic.C`);
     if (isLawFailure(C)) return C;
-    const yieldStress = resolveIsotropic(law.isotropic, envAt(context, temperature), null, temperature, `${path}.isotropic`);
+    const yieldStress = resolveIsotropic(
+      law.isotropic,
+      envAt(context, temperature),
+      youngModulusAt(context, temperature),
+      temperature,
+      `${path}.isotropic`,
+    );
     if (isLawFailure(yieldStress)) return yieldStress;
     if (limit === null)
       return failure(
