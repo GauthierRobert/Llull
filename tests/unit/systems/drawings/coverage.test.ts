@@ -126,7 +126,12 @@ describe('batch update', () => {
     expect(
       (execute(doc, 'update_drawings', { volumes: ['AREA-B'] }).data as { regenerated: Array<{ volume: string }> }).regenerated,
     ).toMatchObject([{ volume: 'AREA-B' }]);
-    expect((execute(doc, 'update_drawings', { viewStyles: ['nothing'] }).data as { regenerated: unknown[] }).regenerated).toEqual([]);
+    expect(execute(doc, 'update_drawings', { viewStyles: ['nothing'] })).toMatchObject({
+      rejected: true,
+      error: { code: 'DRW_STYLE_UNKNOWN' },
+    });
+    expect(execute(doc, 'update_drawings', { volumes: ['NOPE'] })).toMatchObject({ rejected: true, error: { code: 'DRW_VOLUME_UNKNOWN' } });
+    expect((execute(doc, 'update_drawings', { viewStyles: ['piping_plan'] }).data as { regenerated: unknown[] }).regenerated).toEqual([]);
     expect(
       (execute(doc, 'update_drawings', { volumes: ['AREA-A'], viewStyles: ['equip'] }).data as { regenerated: unknown[] }).regenerated,
     ).toHaveLength(1);

@@ -10,12 +10,10 @@ import { appendAll } from '@lib/appendAll';
 import { maxOf } from '@lib/arrayExtrema';
 import type { Extent } from '../spaces/volume';
 import { dimensionPrimitives, gridPrimitives, memberTexts, paperPoint, type DrawLabel, type ViewFrame } from './annotate';
-import type { Graphic, ViewSpec } from './model';
+import { viewLabel, type Graphic, type ViewSpec } from './model';
 import type { DrawPrimitive, Stroke } from './primitives';
 import { cutPart, fitScale, rectOf, type Rect } from './project';
-import type { Triangle } from '@core/geometry/triangles';
-import { buildOccluders, splitEdge, type Occluders } from './occlusion';
-import { outlineEdges, viewTriangles } from './outlines';
+import { traceView, type MemberLines } from './outlines';
 import type { DrawingRead, ViewRead } from './read';
 import type { Member } from './member';
 import { areaOf, cloudPrimitive, frameAndTitle, keyPlanPrimitives, label, line, rect, tablePrimitives, type Area } from './sheet';
@@ -40,9 +38,6 @@ export interface Rendered {
 
 const CAPTION = 7;
 const PANEL = 105;
-
-const viewName = (spec: ViewSpec): string =>
-  spec.view === 'plan' || spec.view === 'detail' ? spec.view : `${spec.view} ${spec.direction ?? 'south'}`;
 
 function strokeOf(graphic: Graphic): Stroke {
   return graphic.hidden === true ? 'hidden' : 'visible';
@@ -87,42 +82,49 @@ function centreline(
   return [line(layer, stroke, [a[0] - dir[0] * extend, a[1] - dir[1] * extend], [b[0] + dir[0] * extend, b[1] + dir[1] * extend], shade)];
 }
 
-/** What a view knows about the bodies in it: each shown member's triangles and the occluder index over all of them. */
-interface Tracing {
-  readonly triangles: ReadonlyMap<string, readonly Triangle[]>;
-  readonly occluders: Occluders;
+/** The traced lines of every member with bodies in a view (hidden pieces kept for rules that show them). */
+function tracingOf(doc: CadDocument, read: DrawingRead, view: ViewRead): Map<string, MemberLines> {
+  const members = view.seen
+    .filter(({ member }) => member.object.entityIds.length > 0)
+    .map(({ member }) => ({ id: member.object.id, entityIds: member.object.entityIds }));
+  const wantHidden = new Set(
+    view.seen.filter(({ member }) => member.rules[0]?.graphic.showHidden === true).map(({ member }) => member.object.id),
+  );
+  return traceView(doc, members, view.spec, read.window, view.rect, wantHidden);
 }
 
-function tracingOf(doc: CadDocument, read: DrawingRead, view: ViewRead): Tracing {
-  const triangles = new Map<string, readonly Triangle[]>();
-  for (const { member } of view.seen)
-    if (member.object.entityIds.length > 0)
-      triangles.set(member.object.id, viewTriangles(doc, member.object.entityIds, view.spec, read.window));
-  const owners = [...triangles.entries()].map(([owner, list]) => ({ owner, triangles: list }));
-  return { triangles, occluders: buildOccluders(owners, view.projection, view.rect) };
-}
-
-function bodyPrimitives(frame: ViewFrame, member: Member, parts: readonly Extent[], tracing: Tracing): DrawPrimitive[] {
+function bodyPrimitives(
+  frame: ViewFrame,
+  member: Member,
+  parts: readonly Extent[],
+  tracing: ReadonlyMap<string, MemberLines>,
+): DrawPrimitive[] {
   const graphic = member.rules[0]?.graphic ?? {};
   const stroke = strokeOf(graphic);
   const layer = layerOf(member.object.kind, graphic);
   const colour = graphic.colour ?? 'black';
   const single = isSingle(member, graphic);
   const out: DrawPrimitive[] = [];
-  const own = tracing.triangles.get(member.object.id);
-  const edges = !single && own !== undefined ? outlineEdges(own, frame.projection, frame.rect) : [];
-  const dashedLayer = `DRW-${member.object.kind.toUpperCase()}-HIDDEN`;
-  for (const edge of edges) {
-    const { visible, hidden } = splitEdge(edge, member.object.id, tracing.occluders);
-    for (const [from, to] of visible)
-      out.push(line(layer, stroke, paperPoint(frame, from[0], from[1]), paperPoint(frame, to[0], to[1]), colour));
-    if (graphic.showHidden === true)
-      for (const [from, to] of hidden)
-        out.push(line(dashedLayer, 'hidden', paperPoint(frame, from[0], from[1]), paperPoint(frame, to[0], to[1]), colour));
+  const traced = single ? undefined : tracing.get(member.object.id);
+  const segments = (list: readonly number[], onLayer: string, as: Stroke): void => {
+    for (let k = 0; k < list.length; k += 4)
+      out.push(
+        line(
+          onLayer,
+          as,
+          paperPoint(frame, list[k] as number, list[k + 1] as number),
+          paperPoint(frame, list[k + 2] as number, list[k + 3] as number),
+          colour,
+        ),
+      );
+  };
+  if (traced !== undefined) {
+    segments(traced.visible, layer, stroke);
+    segments(traced.hidden, `DRW-${member.object.kind.toUpperCase()}-HIDDEN`, 'hidden');
   }
   for (const part of parts) {
     if (single) appendAll(out, centreline(frame, part, layer, stroke, colour, 0));
-    else if (own === undefined || own.length === 0) {
+    else if (traced === undefined || traced.produced === 0) {
       const r = rectOf(frame.projection, part);
       const [a, b] = [paperPoint(frame, r.u0, r.v0), paperPoint(frame, r.u1, r.v1)];
       out.push({ t: 'poly', layer, stroke, colour, closed: true, points: [a, [b[0], a[1]], b, [a[0], b[1]]] });
@@ -227,7 +229,7 @@ export function renderDrawing(doc: CadDocument, read: DrawingRead): Rendered {
     const [paperW, paperH] = [(rectOfView.u1 - rectOfView.u0) / scale, (rectOfView.v1 - rectOfView.v0) / scale];
     if (paperW > room.width + 1e-6 || paperH > room.height + 1e-6) fits = false;
     const origin: Vec2 = [cell.x0 + 4 + (room.width - paperW) / 2, cell.y0 + CAPTION + 4 + (room.height - paperH) / 2];
-    const name = viewName(spec);
+    const name = viewLabel(spec);
     const frame: ViewFrame = { name, rect: rectOfView, scale, origin, projection, spec };
     const seen = view.seen;
     primitives.push(rect('DRW-VIEW', 'thin', origin[0], origin[1], origin[0] + paperW, origin[1] + paperH));
@@ -254,7 +256,7 @@ export function renderDrawing(doc: CadDocument, read: DrawingRead): Rendered {
         ],
         [
           ['SOURCE', read.sourceName],
-          ['VIEWS', record.views.map(viewName).join(', ')],
+          ['VIEWS', record.views.map(viewLabel).join(', ')],
           ['SCALE', record.views.length === 1 && record.views[0]?.view !== 'detail' ? `1:${common}` : `1:${common} (as noted)`],
         ],
         [

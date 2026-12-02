@@ -157,6 +157,13 @@ export const BUDGETS = {
     null,
     'refresh_drawings of 200 volume drawings over a pump / drum scene (content hashes only, no svg)',
   ),
+  'plant.drawings.create_heavy': budget(
+    'job',
+    30000,
+    152000,
+    'create_volume_drawings (plan + elevation, A0) of a 25-vessel field (about 2.5M display triangles) beside a piped, supported rack: outlines, hidden lines, SVG',
+  ),
+  'plant.drawings.export_heavy': budget('job', 30000, 147000, 'export_volume_drawing (svg) of that drawing: the same trace again'),
 } as const satisfies Record<string, Budget>;
 
 export type BudgetId = keyof typeof BUDGETS;

@@ -5,10 +5,8 @@
 
 import type { CadDocument } from '@core/model/types';
 import { sha256Hex } from '@lib/sha256';
-import { own } from '../shared/own';
-import { getSpaces } from '../spaces/model';
 import type { DrawLabel } from './annotate';
-import { type DrawingRecord, type ViewSpec } from './model';
+import { type DrawingRecord } from './model';
 import { svgOf, type DrawPrimitive } from './primitives';
 import { collectDrawing, isMissing, type DrawingCatalog, type DrawingRead, type Missing } from './read';
 import { renderDrawing, type Rendered } from './render';
@@ -40,17 +38,6 @@ export const stamp = (record: DrawingRecord, generated: Generated): DrawingRecor
   objects: generated.read.stamps,
 });
 
-/** Name of the source of a drawing: the volume name, or the object tag. */
-export function sourceName(doc: CadDocument, record: DrawingRecord): string {
-  return record.source.kind === 'volume'
-    ? (own(getSpaces(doc).spaces, record.source.spaceId)?.name ?? record.source.spaceId)
-    : record.source.objectTag;
-}
-
 /** The texts of labels and elevations of a drawing, in drawing order. */
 export const labelTexts = (labels: readonly DrawLabel[]): string[] =>
   labels.filter((entry) => entry.kind !== 'dimension').map((entry) => entry.text);
-
-/** Short name of a view (`plan`, `section south`). */
-export const viewLabel = (spec: ViewSpec): string =>
-  spec.view === 'plan' || spec.view === 'detail' ? spec.view : `${spec.view} ${spec.direction ?? 'south'}`;

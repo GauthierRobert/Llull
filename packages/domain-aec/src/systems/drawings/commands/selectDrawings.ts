@@ -2,6 +2,7 @@
 
 import type { CadDocument } from '@core/model/types';
 import { findSpace, getSpaces } from '../../spaces/model';
+import { resolveStyle } from '../styles';
 import { findDrawing, drawingsOf, getDrawings, type DrawingRecord } from '../model';
 
 /** The named drawings (ids or names, deduplicated, in the order given), all drawings when none are named, or the first unknown reference. */
@@ -20,18 +21,27 @@ export function selectDrawings(
   return { drawings };
 }
 
-/** Drawings made for one of `volumes` (space ids or names) and / or with one of `viewStyles`; both absent keeps all. Unknown volume names match nothing. */
+/** Drawings made for one of `volumes` (space ids or names) and / or with one of `viewStyles`; both absent keeps all. */
 export function filterDrawings(
   doc: CadDocument,
   records: readonly DrawingRecord[],
   volumes: readonly string[] | undefined,
   viewStyles: readonly string[] | undefined,
-): DrawingRecord[] {
+): { drawings: DrawingRecord[] } | { unknownVolume: string } | { unknownStyle: string } {
   const spaces = getSpaces(doc);
-  const ids = new Set((volumes ?? []).flatMap((reference) => findSpace(spaces, reference)?.id ?? []));
-  return records.filter(
-    (record) =>
-      (volumes === undefined || (record.source.kind === 'volume' && ids.has(record.source.spaceId))) &&
-      (viewStyles === undefined || viewStyles.includes(record.viewStyle)),
-  );
+  const ids = new Set<string>();
+  for (const reference of volumes ?? []) {
+    const space = findSpace(spaces, reference);
+    if (space === undefined) return { unknownVolume: reference };
+    ids.add(space.id);
+  }
+  const slice = getDrawings(doc);
+  for (const style of viewStyles ?? []) if (resolveStyle(slice, style) === undefined) return { unknownStyle: style };
+  return {
+    drawings: records.filter(
+      (record) =>
+        (volumes === undefined || (record.source.kind === 'volume' && ids.has(record.source.spaceId))) &&
+        (viewStyles === undefined || viewStyles.includes(record.viewStyle)),
+    ),
+  };
 }

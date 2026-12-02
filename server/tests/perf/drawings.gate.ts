@@ -5,6 +5,7 @@ import { deserializeDocument, serializeDocument } from '@core/commands/persisten
 import type { CadDocument } from '@core/model/types';
 import { apply } from '../../../tests/helpers/commandAssertions';
 import { styled } from '../../../tests/unit/systems/drawings/fixtures';
+import { vesselRack } from '../../../tests/unit/systems/drawings/vesselRack';
 import { expectWithinBudget, medianMs } from './harness';
 
 let doc: CadDocument;
@@ -34,4 +35,24 @@ describe('drawings performance budgets (PERF1)', () => {
     expectWithinBudget('plant.drawings.refresh200', cold);
     expectWithinBudget('plant.drawings.refresh200', await medianMs(() => execute(loaded, 'refresh_drawings', {}), 3));
   });
+
+  it('plant.drawings.create_heavy / export_heavy: 25 vessels and a piped rack, plan + elevation', () => {
+    const heavy = vesselRack(5);
+    const started = performance.now();
+    const made = execute(heavy, 'create_volume_drawings', {
+      volume: 'ALL',
+      viewStyle: 'heavy',
+      views: ['plan', { view: 'elevation', direction: 'south' }],
+      paper: 'A0',
+    });
+    const created = performance.now() - started;
+    expect(made.rejected, made.summary).toBeUndefined();
+    const id = made.affected[0] as string;
+    const exportStart = performance.now();
+    const out = execute(made.document, 'export_volume_drawing', { drawingId: id });
+    const exported = performance.now() - exportStart;
+    expect((out.data as { matchesRecord: boolean }).matchesRecord).toBe(true);
+    expectWithinBudget('plant.drawings.create_heavy', created);
+    expectWithinBudget('plant.drawings.export_heavy', exported);
+  }, 300_000);
 });

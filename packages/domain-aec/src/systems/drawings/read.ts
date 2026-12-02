@@ -85,6 +85,19 @@ export interface Missing {
   readonly code: 'DRW_SOURCE_MISSING' | 'DRW_STYLE_UNKNOWN';
 }
 
+/** The component an instance uses and every component those instances use in turn, by id: what an instance draws depends on all of them. */
+function componentClosure(doc: CadDocument, root: string): unknown[] {
+  const reached: string[] = [];
+  const pending = [root];
+  for (let id = pending.pop(); id !== undefined; id = pending.pop()) {
+    const component = own(doc.components, id);
+    if (component === undefined || reached.includes(id)) continue;
+    reached.push(id);
+    for (const child of Object.values(component.entities)) if (child.kind === 'instance') pending.push(child.componentId);
+  }
+  return reached.sort().map((id) => [id, own(doc.components, id)]);
+}
+
 const entityDigests = new WeakMap<object, string>();
 
 /** Digest of what shapes the drawn outlines of an object: the stored records of its entities (shape parameters, position, recipe), cached per entity record (an unchanged entity keeps its identity across commands). */
@@ -92,7 +105,7 @@ function shapeDigest(doc: CadDocument, entityIds: readonly string[]): string {
   const parts = entityIds.map((id) => {
     const entity = own(doc.entities, id);
     if (entity === undefined) return id;
-    if (entity.kind === 'instance') return sha256Hex(canonicalJson([entity, own(doc.components, entity.componentId) ?? null]));
+    if (entity.kind === 'instance') return sha256Hex(canonicalJson([entity, componentClosure(doc, entity.componentId)]));
     const known = entityDigests.get(entity);
     if (known !== undefined) return known;
     const made = sha256Hex(canonicalJson(entity));
@@ -277,10 +290,7 @@ export function collectDrawing(doc: CadDocument, record: DrawingRecord, catalog:
     };
   }
   const project = doc.building?.project.name.trim() || 'llull';
-  const sourceName =
-    record.source.kind === 'volume'
-      ? (own(getSpaces(doc).spaces, record.source.spaceId)?.name ?? record.source.spaceId)
-      : record.source.objectTag;
+  const sourceName = sourceNameOf(doc, record);
   const context = {
     v: 2,
     source: record.source.kind,
@@ -312,6 +322,13 @@ export function collectDrawing(doc: CadDocument, record: DrawingRecord, catalog:
     stamps,
     contentHash: sha256Hex(canonicalJson(context)),
   };
+}
+
+/** Name of the source of a drawing: the volume name, or the object tag. */
+export function sourceNameOf(doc: CadDocument, record: DrawingRecord): string {
+  return record.source.kind === 'volume'
+    ? (own(getSpaces(doc).spaces, record.source.spaceId)?.name ?? record.source.spaceId)
+    : record.source.objectTag;
 }
 
 export const isMissing = (value: object): value is Missing => 'missing' in value;

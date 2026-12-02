@@ -6,11 +6,14 @@ import type { Extent, Volume } from '../spaces/volume';
 import type { ViewSpec } from './model';
 import { cutPart, projectionOf, rectOf, type Projection, type Rect } from './project';
 
-/** World rectangle of a view (u, v) and its projection. */
+/** World rectangle of a view (u, v): the window's, or for a detail the detail window cut to the window (a detail never draws outside the volume). */
 export function viewRect(window: Extent, spec: ViewSpec, projection: Projection): Rect {
-  if (spec.view === 'detail' && spec.window !== undefined)
-    return { u0: spec.window.min[0], u1: spec.window.max[0], v0: spec.window.min[1], v1: spec.window.max[1] };
-  return rectOf(projection, window);
+  const whole = rectOf(projection, window);
+  if (spec.view === 'detail' && spec.window !== undefined) {
+    const [u0, v0] = [Math.max(spec.window.min[0], whole.u0), Math.max(spec.window.min[1], whole.v0)];
+    return { u0, v0, u1: Math.max(u0, Math.min(spec.window.max[0], whole.u1)), v1: Math.max(v0, Math.min(spec.window.max[1], whole.v1)) };
+  }
+  return whole;
 }
 
 /** The plan footprint of `part` touches the polygon (a corner inside, a vertex inside, or crossing edges). */

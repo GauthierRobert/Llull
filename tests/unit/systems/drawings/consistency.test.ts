@@ -87,7 +87,7 @@ function withBoss(doc: CadDocument): CadDocument {
     ...doc,
     entities: {
       ...doc.entities,
-      'equipment-1:boss': { ...body, id: 'equipment-1:boss', position: [100, 50, 300], size: [200, 150, 100] } as never,
+      'equipment-1:boss': { ...body, id: 'equipment-1:boss', position: [100, 50, 750], size: [200, 150, 100] } as never,
     },
     building: {
       ...doc.building!,

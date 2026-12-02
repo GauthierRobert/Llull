@@ -13,7 +13,7 @@ import { unitsRefusal } from './shared';
 /**
  * @affects systems.drawings.drawings[out-of-date ids] (regenerated: content hash, svg hash, objects, clouds, revision + 1); other drawings untouched (same record)
  * @invariant a drawing is regenerated only when its content hash differs; revision clouds are the old and new bounds of each added / removed / changed object grown by 200 mm, overlapping ones merged, and replace the clouds of the previous revision; a drawing whose source is gone is skipped, never deleted
- * @failure non-mm document -> DRW_UNITS_UNSUPPORTED; unknown drawing -> DRW_DRAWING_UNKNOWN; nothing out of date -> unchanged document, data.regenerated empty
+ * @failure non-mm document -> DRW_UNITS_UNSUPPORTED; unknown drawing -> DRW_DRAWING_UNKNOWN; unknown volumes / viewStyles filter -> DRW_VOLUME_UNKNOWN / DRW_STYLE_UNKNOWN; nothing out of date -> unchanged document, data.regenerated empty
  */
 export const updateDrawings = defineCommand({
   name: 'update_drawings',
@@ -40,7 +40,26 @@ export const updateDrawings = defineCommand({
         ['drawingIds'],
       );
     const catalog = buildCatalog(doc);
-    const targets = filterDrawings(doc, selected.drawings, volumes, viewStyles);
+    const filtered = filterDrawings(doc, selected.drawings, volumes, viewStyles);
+    if ('unknownVolume' in filtered)
+      return refuseDrawings(
+        doc,
+        'update_drawings',
+        'DRW_VOLUME_UNKNOWN',
+        `no space "${filtered.unknownVolume}"`,
+        [filtered.unknownVolume],
+        ['volumes'],
+      );
+    if ('unknownStyle' in filtered)
+      return refuseDrawings(
+        doc,
+        'update_drawings',
+        'DRW_STYLE_UNKNOWN',
+        `no view style "${filtered.unknownStyle}"`,
+        [filtered.unknownStyle],
+        ['viewStyles'],
+      );
+    const targets = filtered.drawings;
     const replaced: Record<string, DrawingRecord> = {};
     const regenerated: Record<string, unknown>[] = [];
     const skipped: Record<string, unknown>[] = [];

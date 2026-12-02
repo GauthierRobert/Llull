@@ -3,7 +3,7 @@
 import type { CadDocument } from '@core/model/types';
 import { changedObjects } from './commands/state';
 import { drawingsOf, getDrawings, type DrawingRecord } from './model';
-import { buildCatalog, isMissing, collectDrawing } from './read';
+import { buildCatalog, isMissing, collectDrawing, sourceNameOf } from './read';
 import { getBuilding } from '../../building/model';
 import { getPiping } from '../../plant/piping/model';
 import { getElectrical } from '../electrical/model';
@@ -12,7 +12,6 @@ import { own } from '../shared/own';
 import { getSpaces } from '../spaces/model';
 import { volumeOf } from '../spaces/volume';
 import { getSupports } from '../supports/model';
-import { sourceName } from './generate';
 
 export interface DrawingFinding {
   readonly code: 'SVC_DRAWING_OUT_OF_DATE' | 'DRW_STYLE_UNKNOWN';
@@ -35,7 +34,7 @@ export function drawingFindings(doc: CadDocument): DrawingFinding[] {
       found.push({
         code: 'SVC_DRAWING_OUT_OF_DATE',
         drawingId: record.id,
-        message: `drawing ${record.name} (${record.id}, source ${sourceName(doc, record)}) is out of date: ${changedObjects(record.objects, read.stamps).length} object(s) changed since revision ${record.revision}`,
+        message: `drawing ${record.name} (${record.id}, source ${sourceNameOf(doc, record)}) is out of date: ${changedObjects(record.objects, read.stamps).length} object(s) changed since revision ${record.revision}`,
       });
   }
   return found;

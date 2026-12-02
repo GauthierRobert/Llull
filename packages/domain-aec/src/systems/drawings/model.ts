@@ -143,3 +143,7 @@ export const drawingsOf = (slice: DrawingsSlice): DrawingRecord[] => ownValues(s
 export function findDrawing(slice: DrawingsSlice, reference: string): DrawingRecord | undefined {
   return own(slice.drawings, reference) ?? drawingsOf(slice).find((drawing) => drawing.name === reference);
 }
+
+/** Short name of a view (`plan`, `section south`): the caption on the sheet and the suffix of a drawing name. */
+export const viewLabel = (spec: ViewSpec): string =>
+  spec.view === 'plan' || spec.view === 'detail' ? spec.view : `${spec.view} ${spec.direction ?? 'south'}`;

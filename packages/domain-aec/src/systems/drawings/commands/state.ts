@@ -2,9 +2,8 @@
 
 import type { CadDocument } from '@core/model/types';
 import { maxOf, minOf } from '@lib/arrayExtrema';
-import { sourceName } from '../generate';
 import type { Cloud, DrawingRecord, ObjectStamp } from '../model';
-import { isMissing, collectDrawing, type DrawingCatalog, type DrawingRead, type Missing } from '../read';
+import { isMissing, collectDrawing, sourceNameOf, type DrawingCatalog, type DrawingRead, type Missing } from '../read';
 
 export type DrawingState =
   | { readonly state: 'current'; readonly read: DrawingRead }
@@ -30,7 +29,7 @@ export function stateOf(doc: CadDocument, record: DrawingRecord, catalog: Drawin
 }
 
 /** Name of the source, for result rows. */
-export const sourceOf = (doc: CadDocument, record: DrawingRecord): string => sourceName(doc, record);
+export const sourceOf = (doc: CadDocument, record: DrawingRecord): string => sourceNameOf(doc, record);
 
 const MARGIN_MM = 200;
 

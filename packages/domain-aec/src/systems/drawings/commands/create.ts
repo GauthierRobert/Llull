@@ -5,8 +5,17 @@ import type { PaperSize } from '@core/model/sheet';
 import type { CadDocument } from '@core/model/types';
 import { nextId } from '@lib/id';
 import { refuseDrawings } from '../codes';
-import { generate, stamp, viewLabel } from '../generate';
-import { getDrawings, withDrawings, type Border, type DrawingRecord, type DrawingSource, type Report, type ViewSpec } from '../model';
+import { generate, stamp } from '../generate';
+import {
+  getDrawings,
+  viewLabel,
+  withDrawings,
+  type Border,
+  type DrawingRecord,
+  type DrawingSource,
+  type Report,
+  type ViewSpec,
+} from '../model';
 import { buildCatalog, isMissing, type DrawingCatalog } from '../read';
 import { resolveStyle } from '../styles';
 import { drawingRow } from './shared';

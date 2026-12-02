@@ -3,9 +3,10 @@
 import type { CadDocument } from '@core/model/types';
 import type { z } from '@core/commands/schema';
 import type { CommandResult } from '@core/commands/types';
-import { sourceName, viewLabel, labelTexts, type Generated } from '../generate';
+import { labelTexts, type Generated } from '../generate';
+import { sourceNameOf } from '../read';
 import { refuseDrawings } from '../codes';
-import type { DrawingRecord, ViewSpec } from '../model';
+import { viewLabel, type DrawingRecord, type ViewSpec } from '../model';
 import { viewProblem } from '../views';
 import type { viewInputSchema } from '../schemas';
 
@@ -38,7 +39,7 @@ export function drawingRow(doc: CadDocument, record: DrawingRecord, generated: G
   return {
     id: record.id,
     name: record.name,
-    source: sourceName(doc, record),
+    source: sourceNameOf(doc, record),
     sourceKind: record.source.kind,
     viewStyle: record.viewStyle,
     views: record.views.map(viewLabel),
