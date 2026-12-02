@@ -22,7 +22,12 @@ import { getPenetrations, provisionsOf, withPenetrations, type Provision, type R
 import { provisionRow } from './rows';
 
 /** Cuts the wall of `crossing` with a rectangular opening (a window element with material "void") that holds the void; the element id, or why it was refused. */
-function cutWallOpening(doc: CadDocument, provision: Provision, crossing: Crossing, ctx: ExecutionContext | undefined): { document: CadDocument; elementId: string } | string {
+function cutWallOpening(
+  doc: CadDocument,
+  provision: Provision,
+  crossing: Crossing,
+  ctx: ExecutionContext | undefined,
+): { document: CadDocument; elementId: string } | string {
   const wall = getBuilding(doc).elements[provision.hostId];
   const level = wall?.category === 'wall' ? getBuilding(doc).levels[wall.levelId] : undefined;
   if (wall?.category !== 'wall' || level === undefined) return 'the wall is gone';
@@ -38,7 +43,14 @@ function cutWallOpening(doc: CadDocument, provision: Provision, crossing: Crossi
   const result = execute(
     doc,
     'add_window',
-    { wallId: wall.id, offset: (low + high) / 2, width: high - low, height: maxOf(zs) - minOf(zs), sillHeight: minOf(zs) - bottom, material: 'void' },
+    {
+      wallId: wall.id,
+      offset: (low + high) / 2,
+      width: high - low,
+      height: maxOf(zs) - minOf(zs),
+      sillHeight: minOf(zs) - bottom,
+      material: 'void',
+    },
     ctx,
   );
   const added = Object.keys(getBuilding(result.document).elements).filter((id) => !Object.hasOwn(getBuilding(doc).elements, id));
@@ -53,7 +65,8 @@ function memberRealization(doc: CadDocument, provision: Provision, crossing: Cro
   const box = member?.category === 'member' ? memberFullBox(doc, building, member) : null;
   if (box === null || profile === undefined) return 'the member is gone';
   if (profile.shape !== 'I' || profile.taper !== undefined) return { kind: 'record', hostId: provision.hostId };
-  if (Math.abs(dot3(crossing.axis, box.axes[0])) < 0.85) return 'the service does not cross the web: its axis is more than about 30 degrees off the web normal';
+  if (Math.abs(dot3(crossing.axis, box.axes[0])) < 0.85)
+    return 'the service does not cross the web: its axis is more than about 30 degrees off the web normal';
   const origin = sub3(box.center, scale3(box.axes[2], box.half[2]));
   const outline = [crossing.entry, crossing.exit].flatMap((end) =>
     sectionOutline(end, crossing.u, crossing.v, provision.shape, provision.sizeMm[0] / 2, provision.sizeMm[1] / 2, 0, true),
@@ -62,9 +75,12 @@ function memberRealization(doc: CadDocument, provision: Provision, crossing: Cro
   const acrosses = outline.map((point) => dot3(sub3(point, box.center), box.axes[1]));
   const [a0, a1, c0, c1] = [minOf(alongs), maxOf(alongs), minOf(acrosses), maxOf(acrosses)];
   const web = profile.h / 2 - profile.tf;
-  if (c0 < -web || c1 > web) return `the void (${(c1 - c0).toFixed(0)} mm deep) does not fit the web of ${profile.name} (clear depth ${(2 * web).toFixed(0)} mm)`;
+  if (c0 < -web || c1 > web)
+    return `the void (${(c1 - c0).toFixed(0)} mm deep) does not fit the web of ${profile.name} (clear depth ${(2 * web).toFixed(0)} mm)`;
   if (a0 < 0 || a1 > box.half[2] * 2) return 'the void runs past the end of the member';
-  const taken = memberHolesOf(doc, provision.hostId).find((hole) => a0 < hole.alongMm + hole.widthMm / 2 && a1 > hole.alongMm - hole.widthMm / 2);
+  const taken = memberHolesOf(doc, provision.hostId).find(
+    (hole) => a0 < hole.alongMm + hole.widthMm / 2 && a1 > hole.alongMm - hole.widthMm / 2,
+  );
   if (taken !== undefined) return 'the void overlaps another web hole of this member';
   return {
     kind: 'member_opening',
@@ -77,7 +93,17 @@ function memberRealization(doc: CadDocument, provision: Provision, crossing: Cro
 function gratingRealization(doc: CadDocument, provision: Provision, crossing: Crossing): Realization | string {
   const grating = getBuilding(doc).elements[provision.hostId];
   if (grating?.category !== 'grating') return 'the grating is gone';
-  const outline = planFootprint(crossing.entry, crossing.exit, crossing.u, crossing.v, provision.shape, provision.sizeMm[0] / 2, provision.sizeMm[1] / 2, 0, true);
+  const outline = planFootprint(
+    crossing.entry,
+    crossing.exit,
+    crossing.u,
+    crossing.v,
+    provision.shape,
+    provision.sizeMm[0] / 2,
+    provision.sizeMm[1] / 2,
+    0,
+    true,
+  );
   if (!outline.every((point) => pointInPolygon(point, grating.boundary))) return 'the opening is not inside the grating panel';
   const holes = gratingHolesOf(doc, provision.hostId);
   if (holes.some((hole) => hole.some((point) => pointInPolygon(point, outline)) || outline.some((point) => pointInPolygon(point, hole))))
@@ -140,7 +166,10 @@ export const createOpeningsFromProvisions = defineCommand({
         continue;
       }
       if (crossing.hostKind === 'member' || crossing.hostKind === 'grating') {
-        const cut = crossing.hostKind === 'member' ? memberRealization(current, provision, crossing) : gratingRealization(current, provision, crossing);
+        const cut =
+          crossing.hostKind === 'member'
+            ? memberRealization(current, provision, crossing)
+            : gratingRealization(current, provision, crossing);
         if (typeof cut === 'string') {
           refused.push(`${provision.id}: ${cut}`);
           continue;
@@ -156,7 +185,17 @@ export const createOpeningsFromProvisions = defineCommand({
         realized.set(provision.id, { kind: 'record', hostId: provision.hostId });
         continue;
       }
-      const outline = planFootprint(crossing.entry, crossing.exit, crossing.u, crossing.v, provision.shape, provision.sizeMm[0] / 2, provision.sizeMm[1] / 2, 0, true);
+      const outline = planFootprint(
+        crossing.entry,
+        crossing.exit,
+        crossing.u,
+        crossing.v,
+        provision.shape,
+        provision.sizeMm[0] / 2,
+        provision.sizeMm[1] / 2,
+        0,
+        true,
+      );
       const result = execute(current, 'add_slab_opening', { slabId: provision.hostId, boundary: outline }, ctx);
       if (result.rejected === true || result.affected.length === 0) {
         refused.push(`${provision.id}: ${result.summary}`);

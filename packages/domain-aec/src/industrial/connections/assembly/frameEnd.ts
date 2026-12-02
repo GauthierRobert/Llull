@@ -15,7 +15,14 @@ const supportBaseZ = (node: Node): number =>
  * - seated: only z changes, the member underside sits on the support top (+ gapMm), refused when the support top is above the end by more than `toleranceMm`;
  * - align: only z changes, the member top of steel meets the support top of steel (+ gapMm below it is not applied: aligned means equal).
  */
-export function connectedEnd(geo: MemberGeo, end: 'start' | 'end', node: Node, type: FrameType, gapMm: number, toleranceMm: number): Vec3 | string {
+export function connectedEnd(
+  geo: MemberGeo,
+  end: 'start' | 'end',
+  node: Node,
+  type: FrameType,
+  gapMm: number,
+  toleranceMm: number,
+): Vec3 | string {
   const point = endPoint(geo, end);
   if (type === 'axis_along') return node.axisPoint;
   const supportTop = supportBaseZ(node) + halfExtentAlong(node.support, [0, 0, 1]);

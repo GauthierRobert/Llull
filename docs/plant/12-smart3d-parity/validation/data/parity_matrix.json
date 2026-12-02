@@ -614,29 +614,25 @@
         "A-S46"
       ],
       "grade": "C",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
           "request_provision",
           "create_openings_from_provisions",
           "assign_firestop",
-          "remove_provision"
+          "remove_provision",
+          "piping_takeoff"
         ],
         "tests": [
           "tests/unit/systems/penetrations/penetrations.test.ts",
           "tests/unit/systems/penetrations/joins.test.ts",
           "tests/unit/systems/penetrations/lifecycle.test.ts",
+          "tests/unit/systems/penetrations/hostOpenings.test.ts",
           "tests/unit/plant/parity/scS3p05Structures.test.ts"
         ]
       },
-      "gap": "the sleeve is a derived hollow body (display, IfcPipeSegment SLEEVE) linked to its provision and the crossing, not a part inserted in the pipe run with its piping BOM",
-      "priority": "SHOULD",
-      "closes": {
-        "fr": [
-          "FR-S3P-18",
-          "FR-SVC-15"
-        ]
-      }
+      "gap": null,
+      "priority": "SHOULD"
     },
     {
       "id": "S3P-PIP-23",
@@ -1275,7 +1271,7 @@
         "B-ST10"
       ],
       "grade": "A",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
           "add_steel_member",
@@ -1285,13 +1281,8 @@
           "tests/unit/building/builtUpMembers.test.ts"
         ]
       },
-      "gap": "welded I / H (WI<h>x<b>x<tw>x<tf>) and can tubes (CAN<D>x<t>) of constant section are built-up sections of add_steel_member and the steel design; tapered webs and cones need a section that varies along the member and are not modelled",
-      "priority": "COULD",
-      "closes": {
-        "fr": [
-          "FR-S3P-48"
-        ]
-      }
+      "gap": null,
+      "priority": "COULD"
     },
     {
       "id": "S3P-STR-06",
@@ -1347,7 +1338,7 @@
         "B-ST13"
       ],
       "grade": "A",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
           "add_slab_opening",
@@ -1361,19 +1352,12 @@
           "tests/unit/systems/penetrations/penetrations.test.ts",
           "tests/unit/systems/penetrations/joins.test.ts",
           "tests/unit/systems/penetrations/lifecycle.test.ts",
+          "tests/unit/systems/penetrations/hostOpenings.test.ts",
           "tests/unit/plant/parity/scS3p05Structures.test.ts"
         ]
       },
-      "gap": "slab and wall openings cut the host geometry (a wall opening is a window-type element with material void); a grating or a member web only gets a realization record that the crossing check and the clash exemption honour, its mesh is not cut",
-      "priority": "SHOULD",
-      "closes": {
-        "fr": [
-          "FR-S3P-18",
-          "FR-SVC-14",
-          "FR-SVC-15",
-          "FR-SVC-16"
-        ]
-      }
+      "gap": null,
+      "priority": "SHOULD"
     },
     {
       "id": "S3P-STR-09",

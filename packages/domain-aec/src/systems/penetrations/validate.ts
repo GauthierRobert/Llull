@@ -29,7 +29,10 @@ const provisionSchema = z.object({
     .object({
       kind: z.enum(['slab_opening', 'wall_opening', 'grating_opening', 'member_opening', 'record']),
       hostId: z.string(),
-      outline: z.array(z.tuple([finite, finite])).min(3).optional(),
+      outline: z
+        .array(z.tuple([finite, finite]))
+        .min(3)
+        .optional(),
       elementId: z.string().optional(),
       hole: z
         .object({ alongMm: finite, acrossMm: finite, widthMm: finite.positive(), heightMm: finite.positive(), round: z.boolean() })

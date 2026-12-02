@@ -54,7 +54,12 @@ export const addFireproofing = defineCommand({
     zoneTopMm: z.number().finite().describe('Highest protected elevation, world z in mm (grade = 0); absent = the whole host.').optional(),
     condition: z.enum(FIREPROOFING_CONDITIONS).describe('"add" (default) new, "retain" existing protection that stays.').optional(),
     densityKgM3: z.number().finite().positive().max(20000).describe('Density, kg/m3. Default 2400.').optional(),
-    insideSkirt: z.boolean().describe('Vessel skirts only: also protect the INSIDE face of the skirt (API 2218 inside protection when the skirt openings exceed 610 mm). Default false.').optional(),
+    insideSkirt: z
+      .boolean()
+      .describe(
+        'Vessel skirts only: also protect the INSIDE face of the skirt (API 2218 inside protection when the skirt openings exceed 610 mm). Default false.',
+      )
+      .optional(),
   }),
   run: (doc, params): CommandResult => {
     const fail = (code: string, message: string, ids: readonly string[] = [], paths: readonly string[] = []): CommandResult =>
@@ -106,7 +111,10 @@ export const addFireproofing = defineCommand({
       if (existing !== undefined) reuse.set(hostId, existing.id);
       records.push(record);
     }
-    if (records.length === 0) return fail('FPR_ZONE_EMPTY', `zoneTopMm ${params.zoneTopMm} leaves nothing of the rule-selected members protected`, skipped, ['zoneTopMm']);
+    if (records.length === 0)
+      return fail('FPR_ZONE_EMPTY', `zoneTopMm ${params.zoneTopMm} leaves nothing of the rule-selected members protected`, skipped, [
+        'zoneTopMm',
+      ]);
     const next = {
       ...slice,
       records: { ...slice.records, ...Object.fromEntries(records.map((record) => [record.id, record])) },

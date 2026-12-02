@@ -52,7 +52,12 @@ export function loftMesh(
   placeStart: (point: Vec2) => Vec3,
   placeEnd: (point: Vec2) => Vec3,
 ): MeshData | null {
-  if (endOuter.length !== startOuter.length || endHoles.length !== startHoles.length || endHoles.some((hole, k) => hole.length !== (startHoles[k] as ReadonlyArray<Vec2>).length)) return null;
+  if (
+    endOuter.length !== startOuter.length ||
+    endHoles.length !== startHoles.length ||
+    endHoles.some((hole, k) => hole.length !== (startHoles[k] as ReadonlyArray<Vec2>).length)
+  )
+    return null;
   const { vertices, triangles, complete } = triangulatePolygon(startOuter, startHoles);
   if (!complete) return null;
   const count = vertices.length;
@@ -136,5 +141,12 @@ export function sweepTaperedMesh(
     (origin: Vec3) =>
     ([x, y]: Vec2): Vec3 =>
       add3(add3(origin, scale3(frame.u, x * factor)), scale3(frame.v, y * factor));
-  return loftMesh(toCounterClockwise(startOutline.outer), startOutline.holes, toCounterClockwise(endOutline.outer), endOutline.holes, place(start), place(end));
+  return loftMesh(
+    toCounterClockwise(startOutline.outer),
+    startOutline.holes,
+    toCounterClockwise(endOutline.outer),
+    endOutline.holes,
+    place(start),
+    place(end),
+  );
 }

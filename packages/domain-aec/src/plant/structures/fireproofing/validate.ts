@@ -31,7 +31,10 @@ export function fireproofingErrors(raw: unknown): string[] {
   const holder = new Map<string, string>();
   for (const record of Object.values(slice.records)) {
     const first = holder.get(record.hostId);
-    if (first !== undefined) errors.push(`plant.fireproofing.records.${record.id}.hostId: host ${record.hostId} already has record ${first} (one record per host)`);
+    if (first !== undefined)
+      errors.push(
+        `plant.fireproofing.records.${record.id}.hostId: host ${record.hostId} already has record ${first} (one record per host)`,
+      );
     else holder.set(record.hostId, record.id);
   }
   return errors;

@@ -128,7 +128,12 @@ export function exportIndustrial(
       const solid =
         profile.taper === undefined
           ? extrusion(context, steelProfileDef(context, profile), mm(frame.length))
-          : taperedExtrusion(context, steelProfileDef(context, profile.taper.start), steelProfileDef(context, profile.taper.end), mm(frame.length));
+          : taperedExtrusion(
+              context,
+              steelProfileDef(context, profile.taper.start),
+              steelProfileDef(context, profile.taper.end),
+              mm(frame.length),
+            );
       const { entity, type } = strut ? { entity: 'IFCMEMBER', type: '.STRUT.' } : MEMBER_CLASS[element.role];
       const ref = writer.add(
         `${entity}('${guid}',$,${ifcString(element.mark)},${ifcString(element.note ?? '')},${ifcString(profile.name)},${local},${shape(context, [solid])},${ifcString(element.id)},${type})`,

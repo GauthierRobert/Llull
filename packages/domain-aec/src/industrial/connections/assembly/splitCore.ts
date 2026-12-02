@@ -21,7 +21,12 @@ export interface SplitOutcome {
 }
 
 /** Splits `geo` at `cuts` (mm from its start, ascending, inside the member), or the reason a composed command refused. */
-export function splitMemberAt(doc: CadDocument, geo: MemberGeo, cuts: readonly number[], ctx: ExecutionContext | undefined): SplitOutcome | string {
+export function splitMemberAt(
+  doc: CadDocument,
+  geo: MemberGeo,
+  cuts: readonly number[],
+  ctx: ExecutionContext | undefined,
+): SplitOutcome | string {
   const { member } = geo;
   const points: Vec3[] = [member.start, ...cuts.map((distance) => lerp(member.start, member.end, distance / geo.length)), member.end];
   let current = doc;
@@ -49,7 +54,12 @@ export function splitMemberAt(doc: CadDocument, geo: MemberGeo, cuts: readonly n
     current = result.document;
     ids.push(id);
   }
-  const shorten = execute(current, 'update_steel_member', { memberId: member.id, end: points[1], ...(member.role === 'beam' && member.endJoint !== undefined ? { endJoint: 'pinned' } : {}) }, ctx);
+  const shorten = execute(
+    current,
+    'update_steel_member',
+    { memberId: member.id, end: points[1], ...(member.role === 'beam' && member.endJoint !== undefined ? { endJoint: 'pinned' } : {}) },
+    ctx,
+  );
   if (shorten.rejected === true || shorten.affected.length === 0) return shorten.summary;
   current = shorten.document;
   const fireproofed: string[] = [];

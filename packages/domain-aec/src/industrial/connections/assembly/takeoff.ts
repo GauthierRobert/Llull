@@ -10,7 +10,22 @@ export function addConnectionTakeoff(doc: CadDocument, takeoff: TakeoffAccumulat
   for (const { connection, derived } of derivedRows(doc)) {
     const detail = derived?.detail;
     if (detail === null || detail === undefined) continue;
-    takeoff.add('connection', connection.kind, `Steel connections, ${connection.kind}`, [['ea', 'count', 1], ['kg', 'plate / angle mass', detail.massKg]], 'steelConnection');
-    takeoff.add('connection', `bolt M${detail.boltDiameterMm}`, `Connection bolts M${detail.boltDiameterMm}`, [['ea', 'count', detail.boltCount]], 'steelConnection');
+    takeoff.add(
+      'connection',
+      connection.kind,
+      `Steel connections, ${connection.kind}`,
+      [
+        ['ea', 'count', 1],
+        ['kg', 'plate / angle mass', detail.massKg],
+      ],
+      'steelConnection',
+    );
+    takeoff.add(
+      'connection',
+      `bolt M${detail.boltDiameterMm}`,
+      `Connection bolts M${detail.boltDiameterMm}`,
+      [['ea', 'count', detail.boltCount]],
+      'steelConnection',
+    );
   }
 }

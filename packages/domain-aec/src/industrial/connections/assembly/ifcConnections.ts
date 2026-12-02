@@ -5,7 +5,16 @@
  */
 
 import type { CadDocument } from '@core/model/types';
-import { addPropertySet, extrusion, framePlacement, ifcReal, ifcString, rectangleProfile, shape, type Context } from '../../../building/exchange/ifcStep';
+import {
+  addPropertySet,
+  extrusion,
+  framePlacement,
+  ifcReal,
+  ifcString,
+  rectangleProfile,
+  shape,
+  type Context,
+} from '../../../building/exchange/ifcStep';
 import { scale3, sub3 } from '@lib/vec3';
 import { connectionBodies } from './bodies';
 import { deriveConnection } from './derive';
@@ -27,7 +36,13 @@ export function writeConnectionPlates(context: Context, doc: CadDocument, buildi
       const { box } = body;
       const origin = sub3(box.center, scale3(box.axes[2], box.half[2]));
       const profile = rectangleProfile(context, [0, 0], context.mm(2 * box.half[0]), context.mm(2 * box.half[1]));
-      const local = framePlacement(context, buildingPlacement, [context.mm(origin[0]), context.mm(origin[1]), context.mm(origin[2])], box.axes[2], box.axes[0]);
+      const local = framePlacement(
+        context,
+        buildingPlacement,
+        [context.mm(origin[0]), context.mm(origin[1]), context.mm(origin[2])],
+        box.axes[2],
+        box.axes[0],
+      );
       const solid = shape(context, [extrusion(context, profile, context.mm(2 * box.half[2]))]);
       const ref = writer.add(
         `IFCPLATE('${context.guid(`${connection.id}:${index}`)}',$,${ifcString(`${connection.kind} ${body.part}`)},$,${ifcString(body.part)},${local},${solid},${ifcString(connection.id)},.USERDEFINED.)`,
@@ -43,6 +58,9 @@ export function writeConnectionPlates(context: Context, doc: CadDocument, buildi
       plates.push(ref);
     });
   }
-  if (plates.length > 0) writer.add(`IFCRELCONTAINEDINSPATIALSTRUCTURE('${context.guid('rel:contains:connection-plates')}',$,$,$,(${plates.join(',')}),${buildingRef})`);
+  if (plates.length > 0)
+    writer.add(
+      `IFCRELCONTAINEDINSPATIALSTRUCTURE('${context.guid('rel:contains:connection-plates')}',$,$,$,(${plates.join(',')}),${buildingRef})`,
+    );
   return plates.length;
 }

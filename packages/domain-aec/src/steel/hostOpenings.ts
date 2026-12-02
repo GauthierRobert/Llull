@@ -19,7 +19,9 @@ export interface MemberHole {
 /** Web holes of member `memberId`, in provision order. */
 export function memberHolesOf(doc: Pick<CadDocument, 'systems'>, memberId: string): MemberHole[] {
   return provisionsOf(getPenetrations(doc)).flatMap((provision) =>
-    provision.realized?.kind === 'member_opening' && provision.realized.hostId === memberId && provision.realized.hole !== undefined ? [provision.realized.hole] : [],
+    provision.realized?.kind === 'member_opening' && provision.realized.hostId === memberId && provision.realized.hole !== undefined
+      ? [provision.realized.hole]
+      : [],
   );
 }
 
@@ -42,6 +44,8 @@ export const hostOpeningsKey = (doc: Pick<CadDocument, 'systems'>, hostId: strin
 export const allHostOpeningsKey = (doc: Pick<CadDocument, 'systems'>): string =>
   JSON.stringify(
     provisionsOf(getPenetrations(doc)).flatMap((provision) =>
-      provision.realized?.kind === 'member_opening' || provision.realized?.kind === 'grating_opening' ? [provision.id, provision.realized] : [],
+      provision.realized?.kind === 'member_opening' || provision.realized?.kind === 'grating_opening'
+        ? [provision.id, provision.realized]
+        : [],
     ),
   );

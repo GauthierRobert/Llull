@@ -90,7 +90,10 @@ describe('IFC, integrity and To Do List', () => {
     expect(proxy).toContain('.PROVISIONFORVOID.');
     expect(proxy).not.toContain('IFCOPENINGELEMENT');
     expect(proxy).not.toContain('IFCRELVOIDSELEMENT');
-    const sleeve = apply(requestedSleeve, 'set_provision_status', { provisionIds: getPenetrations(requestedSleeve).order, status: 'approved' });
+    const sleeve = apply(requestedSleeve, 'set_provision_status', {
+      provisionIds: getPenetrations(requestedSleeve).order,
+      status: 'approved',
+    });
     const ifc = data<{ ifc: string }>(sleeve, 'export_ifc', {}).ifc;
     expect(ifc).toContain('IFCOPENINGELEMENT');
     expect(ifc).toContain('IFCRELVOIDSELEMENT');
@@ -129,7 +132,11 @@ describe('IFC, integrity and To Do List', () => {
     expect(getPenetrations(moved).provisions[id]?.point).toEqual(before);
     const check = data<{ findings: Array<{ code: string; fixCommand: string }> }>(moved, 'check_penetrations', {});
     expect(check.findings.map((finding) => finding.code).sort()).toEqual(['SVC_PROVISION_STALE', 'SVC_UNOPENED_CROSSING']);
-    const fixed = apply(moved, check.findings.find((finding) => finding.code === 'SVC_PROVISION_STALE')?.fixCommand as string, { provisionIds: [id] });
-    expect(data<{ findings: Array<{ code: string }> }>(fixed, 'check_penetrations', {}).findings.map((finding) => finding.code)).toEqual(['SVC_UNOPENED_CROSSING']);
+    const fixed = apply(moved, check.findings.find((finding) => finding.code === 'SVC_PROVISION_STALE')?.fixCommand as string, {
+      provisionIds: [id],
+    });
+    expect(data<{ findings: Array<{ code: string }> }>(fixed, 'check_penetrations', {}).findings.map((finding) => finding.code)).toEqual([
+      'SVC_UNOPENED_CROSSING',
+    ]);
   });
 });

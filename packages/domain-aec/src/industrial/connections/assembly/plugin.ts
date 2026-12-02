@@ -23,7 +23,8 @@ const steelConnectionsDocument: DocumentExtension = {
   reconcile: reconcileSteelConnections,
   restore: (raw) => {
     const saved = rawSlice(raw);
-    if (saved === undefined || steelConnectionsErrors(saved).length > 0 || !isRecord(raw['entities']) || !Array.isArray(raw['order'])) return raw;
+    if (saved === undefined || steelConnectionsErrors(saved).length > 0 || !isRecord(raw['entities']) || !Array.isArray(raw['order']))
+      return raw;
     try {
       return withConnectionEntities(raw as unknown as CadDocument) as unknown as Record<string, unknown>;
     } catch {
@@ -32,7 +33,8 @@ const steelConnectionsDocument: DocumentExtension = {
   },
 };
 
-const sameEntity = (a: Entity | undefined, b: Entity | undefined): boolean => a === b || (a !== undefined && b !== undefined && JSON.stringify(a) === JSON.stringify(b));
+const sameEntity = (a: Entity | undefined, b: Entity | undefined): boolean =>
+  a === b || (a !== undefined && b !== undefined && JSON.stringify(a) === JSON.stringify(b));
 
 /** Connection bodies change only through re-derivation; a direct edit is refused. */
 const steelConnectionsGuard: DerivationGuard = {

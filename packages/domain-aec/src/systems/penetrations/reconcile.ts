@@ -25,12 +25,14 @@ function crossingInputsChanged(previous: CadDocument, next: CadDocument): boolea
 }
 
 const sameOutline = (a: readonly Vec2[], b: readonly Vec2[]): boolean =>
-  a.length === b.length && a.every((point, index) => Math.abs(point[0] - (b[index] as Vec2)[0]) < 1e-6 && Math.abs(point[1] - (b[index] as Vec2)[1]) < 1e-6);
+  a.length === b.length &&
+  a.every((point, index) => Math.abs(point[0] - (b[index] as Vec2)[0]) < 1e-6 && Math.abs(point[1] - (b[index] as Vec2)[1]) < 1e-6);
 
 /** Whether the opening a provision was cut as still exists in its host. */
 function realizationHolds(doc: CadDocument, provision: Provision): boolean {
   const { realized } = provision;
-  if (realized === undefined || realized.kind === 'record' || realized.kind === 'member_opening' || realized.kind === 'grating_opening') return true;
+  if (realized === undefined || realized.kind === 'record' || realized.kind === 'member_opening' || realized.kind === 'grating_opening')
+    return true;
   const elements = getBuilding(doc).elements;
   if (realized.kind === 'wall_opening') return realized.elementId !== undefined && Object.hasOwn(elements, realized.elementId);
   const slab = elements[realized.hostId];
@@ -63,7 +65,13 @@ export function reconcileProvisions(
     }
     provisions.push(provision);
   }
-  const found = findCrossings(withPenetrations(next, { ...slice, provisions: Object.fromEntries(provisions.map((p) => [p.id, p])), order: provisions.map((p) => p.id) }));
+  const found = findCrossings(
+    withPenetrations(next, {
+      ...slice,
+      provisions: Object.fromEntries(provisions.map((p) => [p.id, p])),
+      order: provisions.map((p) => p.id),
+    }),
+  );
   const matched = matchProvisions(found.crossings, provisions);
   const moved: string[] = [];
   const refreshed = new Map<string, Provision>();
@@ -84,7 +92,11 @@ export function reconcileProvisions(
     ...(dropped.length > 0 ? [`Dropped ${dropped.length} provision(s) of a deleted service or host (${dropped.join(', ')}).`] : []),
   ];
   return {
-    document: withPenetrations(next, { ...getPenetrations(next), provisions: Object.fromEntries(provisions.map((p) => [p.id, p])), order: provisions.map((p) => p.id) }),
+    document: withPenetrations(next, {
+      ...getPenetrations(next),
+      provisions: Object.fromEntries(provisions.map((p) => [p.id, p])),
+      order: provisions.map((p) => p.id),
+    }),
     notes,
     affected: [...moved, ...released, ...dropped],
   };

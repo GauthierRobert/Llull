@@ -143,7 +143,11 @@ function alreadyOpen(host: Host, crossing: Pick<Crossing, 'entry' | 'exit' | 'u'
     const alongs = outline.map((point) => dot3(sub3(point, [wall.start[0], wall.start[1], 0]), unit));
     const zs = outline.map((point) => point[2]);
     return holes.some(
-      (hole) => minOf(alongs) >= hole.along[0] - 1e-6 && maxOf(alongs) <= hole.along[1] + 1e-6 && minOf(zs) >= hole.z[0] - 1e-6 && maxOf(zs) <= hole.z[1] + 1e-6,
+      (hole) =>
+        minOf(alongs) >= hole.along[0] - 1e-6 &&
+        maxOf(alongs) <= hole.along[1] + 1e-6 &&
+        minOf(zs) >= hole.z[0] - 1e-6 &&
+        maxOf(zs) <= hole.z[1] + 1e-6,
     );
   }
   if (host.memberHoles !== undefined && host.box !== undefined && host.memberHoles.length > 0) {
@@ -152,7 +156,10 @@ function alreadyOpen(host: Host, crossing: Pick<Crossing, 'entry' | 'exit' | 'u'
     const outline = [crossing.entry, crossing.exit].flatMap((end) =>
       sectionOutline(end, crossing.u, crossing.v, crossing.shape, crossing.outerHalf[0], crossing.outerHalf[1], 0, false),
     );
-    const local = outline.map((point) => ({ along: dot3(sub3(point, origin), box.axes[2]), across: dot3(sub3(point, box.center), box.axes[1]) }));
+    const local = outline.map((point) => ({
+      along: dot3(sub3(point, origin), box.axes[2]),
+      across: dot3(sub3(point, box.center), box.axes[1]),
+    }));
     return host.memberHoles.some((hole) =>
       local.every((p) =>
         hole.round
@@ -217,7 +224,12 @@ type Matchable = Pick<Crossing, 'key' | 'sourceId' | 'hostId' | 'point' | 'outer
 export function matchProvisions(crossings: readonly Matchable[], provisions: readonly Provision[]): Map<string, Provision> {
   const pairs = crossings.flatMap((crossing) =>
     provisions
-      .filter((provision) => provision.sourceId === crossing.sourceId && provision.hostId === crossing.hostId && (!isFrozen(provision) || covers(provision, crossing)))
+      .filter(
+        (provision) =>
+          provision.sourceId === crossing.sourceId &&
+          provision.hostId === crossing.hostId &&
+          (!isFrozen(provision) || covers(provision, crossing)),
+      )
       .map((provision) => ({ crossing, provision, distance: hypot3(sub3(crossing.point, provision.point)) })),
   );
   pairs.sort((x, y) => x.distance - y.distance || (x.crossing.key < y.crossing.key ? -1 : x.crossing.key > y.crossing.key ? 1 : 0));
@@ -264,7 +276,8 @@ export function findCrossings(doc: CadDocument, spatialIndex?: SpatialIndexPort 
     const provision = matched.get(crossing.key);
     const open = alreadyOpen(host, crossing);
     const status: CrossingStatus = open ? 'opened' : provision !== undefined && provision.status !== 'rejected' ? 'provided' : 'unopened';
-    const exempt = open || (provision !== undefined && (provision.status === 'approved' || provision.status === 'built') && covers(provision, crossing));
+    const exempt =
+      open || (provision !== undefined && (provision.status === 'approved' || provision.status === 'built') && covers(provision, crossing));
     return { ...crossing, status, exempt, ...(provision === undefined ? {} : { provisionId: provision.id }) };
   });
   const used = new Set([...matched.values()].map((provision) => provision.id));

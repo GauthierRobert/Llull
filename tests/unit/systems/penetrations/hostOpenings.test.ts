@@ -13,7 +13,11 @@ function volumeOf(doc: CadDocument, elementId: string): number {
     const entity = doc.entities[id];
     if (entity?.kind !== 'mesh') continue;
     const { positions, indices } = entity.mesh;
-    const p = (i: number): [number, number, number] => [positions[i * 3] as number, positions[i * 3 + 1] as number, positions[i * 3 + 2] as number];
+    const p = (i: number): [number, number, number] => [
+      positions[i * 3] as number,
+      positions[i * 3 + 1] as number,
+      positions[i * 3 + 2] as number,
+    ];
     for (let k = 0; k < indices.length; k += 3) {
       const [a, b, c] = [p(indices[k] as number), p(indices[k + 1] as number), p(indices[k + 2] as number)];
       volume += (a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0])) / 6;
@@ -29,7 +33,16 @@ function beamWithPipe(axis: 'web' | 'vertical'): { doc: CadDocument; beam: strin
   doc = apply(doc, 'add_steel_member', { profile: 'IPE400', start: [0, 0, 3800], end: [6000, 0, 3800] });
   const beam = doc.building?.elementOrder[0] as string;
   doc = apply(doc, 'add_pipe_run', {
-    points: axis === 'web' ? [[3000, -1000, 3800], [3000, 1000, 3800]] : [[3000, 0, 3000], [3000, 0, 4600]],
+    points:
+      axis === 'web'
+        ? [
+            [3000, -1000, 3800],
+            [3000, 1000, 3800],
+          ]
+        : [
+            [3000, 0, 3000],
+            [3000, 0, 4600],
+          ],
     dn: 100,
   });
   return { doc, beam };
@@ -38,7 +51,8 @@ function beamWithPipe(axis: 'web' | 'vertical'): { doc: CadDocument; beam: strin
 const cut = (doc: CadDocument): CadDocument => {
   const requested = apply(doc, 'request_provision', {});
   const ids = getPenetrations(requested).order;
-  return ok(apply(requested, 'set_provision_status', { provisionIds: ids, status: 'approved' }), 'create_openings_from_provisions', {}).document;
+  return ok(apply(requested, 'set_provision_status', { provisionIds: ids, status: 'approved' }), 'create_openings_from_provisions', {})
+    .document;
 };
 
 describe('web holes in I-section members', () => {
@@ -76,7 +90,13 @@ describe('web holes in I-section members', () => {
     expectRefusal(approved, 'create_openings_from_provisions', {}, 'PEN_OPENING_REFUSED');
     let tube = apply(createEmptyDocument(), 'set_units', { units: 'mm' });
     tube = apply(tube, 'add_steel_member', { profile: 'RHS200x100x6', start: [0, 0, 3800], end: [6000, 0, 3800] });
-    tube = apply(tube, 'add_pipe_run', { points: [[3000, -1000, 3800], [3000, 1000, 3800]], dn: 50 });
+    tube = apply(tube, 'add_pipe_run', {
+      points: [
+        [3000, -1000, 3800],
+        [3000, 1000, 3800],
+      ],
+      dn: 50,
+    });
     const record = cut(tube);
     expect(getPenetrations(record).provisions[getPenetrations(record).order[0] as string]?.realized?.kind).toBe('record');
   });
@@ -84,14 +104,29 @@ describe('web holes in I-section members', () => {
   it('refuses a void deeper than the web and a second hole that overlaps the first', () => {
     let doc = apply(createEmptyDocument(), 'set_units', { units: 'mm' });
     doc = apply(doc, 'add_steel_member', { profile: 'IPE200', start: [0, 0, 3800], end: [6000, 0, 3800] });
-    doc = apply(doc, 'add_pipe_run', { points: [[3000, -1000, 3800], [3000, 1000, 3800]], dn: 150 });
+    doc = apply(doc, 'add_pipe_run', {
+      points: [
+        [3000, -1000, 3800],
+        [3000, 1000, 3800],
+      ],
+      dn: 150,
+    });
     const requested = apply(doc, 'request_provision', { clearanceMm: 25 });
     const approved = apply(requested, 'set_provision_status', { provisionIds: getPenetrations(requested).order, status: 'approved' });
     expectRefusal(approved, 'create_openings_from_provisions', {}, 'PEN_OPENING_REFUSED');
     const { doc: base } = beamWithPipe('web');
-    const second = apply(base, 'add_pipe_run', { points: [[3050, -1000, 3800], [3050, 1000, 3800]], dn: 50 });
+    const second = apply(base, 'add_pipe_run', {
+      points: [
+        [3050, -1000, 3800],
+        [3050, 1000, 3800],
+      ],
+      dn: 50,
+    });
     const requestedTwo = apply(second, 'request_provision', {});
-    const approvedTwo = apply(requestedTwo, 'set_provision_status', { provisionIds: getPenetrations(requestedTwo).order, status: 'approved' });
+    const approvedTwo = apply(requestedTwo, 'set_provision_status', {
+      provisionIds: getPenetrations(requestedTwo).order,
+      status: 'approved',
+    });
     const result = ok(approvedTwo, 'create_openings_from_provisions', {});
     expect(result.summary).toContain('overlaps another web hole');
   });
@@ -108,7 +143,16 @@ describe('openings in gratings', () => {
       grating.boundary.reduce((sum, point) => sum + point[1], 0) / grating.boundary.length,
     ];
     const top = (level?.elevation ?? 0) + grating.topOffset;
-    return { doc: apply(frame, 'add_pipe_run', { points: [[cx, cy, top - 500], [cx, cy, top + 500]], dn: 50 }), grating: grating.id };
+    return {
+      doc: apply(frame, 'add_pipe_run', {
+        points: [
+          [cx, cy, top - 500],
+          [cx, cy, top + 500],
+        ],
+        dn: 50,
+      }),
+      grating: grating.id,
+    };
   }
 
   it('cuts the panel mesh with the opening and opens the crossing; removing the provision restores the panel', () => {
@@ -117,7 +161,10 @@ describe('openings in gratings', () => {
     const holed = cut(doc);
     expect(volumeOf(holed, grating)).toBeLessThan(before);
     expect(getPenetrations(holed).provisions[getPenetrations(holed).order[0] as string]?.realized?.kind).toBe('grating_opening');
-    expect(data<{ crossings: Array<{ hostKind: string; status: string }> }>(holed, 'find_penetrations', { hostKinds: ['grating'] }).crossings[0]?.status).toBe('opened');
+    expect(
+      data<{ crossings: Array<{ hostKind: string; status: string }> }>(holed, 'find_penetrations', { hostKinds: ['grating'] }).crossings[0]
+        ?.status,
+    ).toBe('opened');
     const removed = apply(holed, 'remove_provision', { provisionIds: getPenetrations(holed).order });
     expect(volumeOf(removed, grating)).toBeCloseTo(before, 3);
   });

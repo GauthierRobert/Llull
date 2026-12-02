@@ -38,7 +38,12 @@ function profileOf(context: Context, provision: Provision, hollow: boolean): str
     ? writer.add(
         `IFCRECTANGLEHOLLOWPROFILEDEF(.AREA.,$,${position},${ifcReal(width + 2 * SLEEVE_WALL_MM)},${ifcReal(height + 2 * SLEEVE_WALL_MM)},${ifcReal(SLEEVE_WALL_MM)},$,$)`,
       )
-    : rectangleProfile(context, [0, 0], width + (provision.type === 'sleeve' ? 2 * SLEEVE_WALL_MM : 0), height + (provision.type === 'sleeve' ? 2 * SLEEVE_WALL_MM : 0));
+    : rectangleProfile(
+        context,
+        [0, 0],
+        width + (provision.type === 'sleeve' ? 2 * SLEEVE_WALL_MM : 0),
+        height + (provision.type === 'sleeve' ? 2 * SLEEVE_WALL_MM : 0),
+      );
 }
 
 /** Writes the openings and sleeves; returns how many products (openings + sleeves) were written. */
@@ -111,6 +116,8 @@ export function writePenetrations(
   }
   const contained = [...sleeves, ...proxies];
   if (contained.length > 0)
-    writer.add(`IFCRELCONTAINEDINSPATIALSTRUCTURE('${context.guid('rel:contains:sleeves')}',$,$,$,(${contained.join(',')}),${buildingRef})`);
+    writer.add(
+      `IFCRELCONTAINEDINSPATIALSTRUCTURE('${context.guid('rel:contains:sleeves')}',$,$,$,(${contained.join(',')}),${buildingRef})`,
+    );
   return count;
 }

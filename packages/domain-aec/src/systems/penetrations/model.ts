@@ -35,7 +35,13 @@ export interface Realization {
   /** Wall: the window-type element that cuts it. */
   readonly elementId?: string;
   /** Member web hole in the member frame (distance along the axis from its start, offset across the web from the axis, size along / across, round or rectangular), mm: it moves with the member. */
-  readonly hole?: { readonly alongMm: number; readonly acrossMm: number; readonly widthMm: number; readonly heightMm: number; readonly round: boolean };
+  readonly hole?: {
+    readonly alongMm: number;
+    readonly acrossMm: number;
+    readonly widthMm: number;
+    readonly heightMm: number;
+    readonly round: boolean;
+  };
 }
 
 export interface Provision {

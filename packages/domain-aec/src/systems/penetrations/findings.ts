@@ -36,12 +36,16 @@ export function findingsOf(report: CrossingReport, provisions: readonly Provisio
         fixCommand: 'request_provision',
       });
   const matched = matchProvisions(report.crossings, provisions);
-  const byProvision = new Map([...matched].map(([key, provision]) => [provision.id, report.crossings.find((crossing) => crossing.key === key) as Crossing]));
+  const byProvision = new Map(
+    [...matched].map(([key, provision]) => [provision.id, report.crossings.find((crossing) => crossing.key === key) as Crossing]),
+  );
   for (const provision of provisions) {
     const crossing = byProvision.get(provision.id);
     if (crossing === undefined) {
       if (provision.status === 'rejected') continue;
-      const moved = report.crossings.some((candidate) => candidate.sourceId === provision.sourceId && candidate.hostId === provision.hostId);
+      const moved = report.crossings.some(
+        (candidate) => candidate.sourceId === provision.sourceId && candidate.hostId === provision.hostId,
+      );
       found.push(
         moved
           ? {

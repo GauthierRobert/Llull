@@ -23,7 +23,10 @@ import { penetrationsErrors } from './validate';
 const rawSlice = (raw: Record<string, unknown>): unknown => (isRecord(raw['systems']) ? raw['systems']['penetrations'] : undefined);
 
 /** Provisions follow / drop with their crossing, then the sleeve bodies are rebuilt when anything they depend on changed. */
-function reconcilePenetrations(previous: CadDocument, next: CadDocument): { document: CadDocument; notes: readonly string[]; affected: readonly string[] } {
+function reconcilePenetrations(
+  previous: CadDocument,
+  next: CadDocument,
+): { document: CadDocument; notes: readonly string[]; affected: readonly string[] } {
   const reconciled = reconcileProvisions(previous, next);
   const first =
     allHostOpeningsKey(previous) === allHostOpeningsKey(reconciled.document)
@@ -37,7 +40,11 @@ function reconcilePenetrations(previous: CadDocument, next: CadDocument): { docu
   const changed = [...new Set([...sleeveEntityIds(first.document), ...sleeveEntityIds(rebuilt)])].filter(
     (id) => JSON.stringify(first.document.entities[id]) !== JSON.stringify(rebuilt.entities[id]),
   );
-  return { document: rebuilt, notes: [...first.notes, `sleeves: re-derived ${changed.length} sleeve body(ies).`], affected: [...first.affected, ...changed] };
+  return {
+    document: rebuilt,
+    notes: [...first.notes, `sleeves: re-derived ${changed.length} sleeve body(ies).`],
+    affected: [...first.affected, ...changed],
+  };
 }
 
 const penetrationsDocument: DocumentExtension = {
@@ -45,7 +52,8 @@ const penetrationsDocument: DocumentExtension = {
   derivedEntityIds: (doc) => sleeveEntityIds(doc),
   restore: (raw) => {
     const saved = rawSlice(raw);
-    if (saved === undefined || penetrationsErrors(saved).length > 0 || !isRecord(raw['entities']) || !Array.isArray(raw['order'])) return raw;
+    if (saved === undefined || penetrationsErrors(saved).length > 0 || !isRecord(raw['entities']) || !Array.isArray(raw['order']))
+      return raw;
     try {
       return withSleeveEntities(raw as unknown as CadDocument) as unknown as Record<string, unknown>;
     } catch {
@@ -55,7 +63,8 @@ const penetrationsDocument: DocumentExtension = {
   reconcile: reconcilePenetrations,
 };
 
-const sameEntity = (a: Entity | undefined, b: Entity | undefined): boolean => a === b || (a !== undefined && b !== undefined && JSON.stringify(a) === JSON.stringify(b));
+const sameEntity = (a: Entity | undefined, b: Entity | undefined): boolean =>
+  a === b || (a !== undefined && b !== undefined && JSON.stringify(a) === JSON.stringify(b));
 
 /** Sleeve bodies change only through re-derivation; a direct edit is refused. */
 const penetrationsGuard: DerivationGuard = {

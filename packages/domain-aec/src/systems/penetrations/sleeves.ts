@@ -59,7 +59,8 @@ function bodyOf(provision: Provision): MeshSolidEntity | null {
 export function withSleeveEntities(doc: CadDocument): CadDocument {
   const stale = sleeveEntityIds(doc);
   const bodies: Entity[] = provisionsOf(getPenetrations(doc)).flatMap((provision) => {
-    const body = provision.type === 'sleeve' && (provision.status === 'approved' || provision.status === 'built') ? bodyOf(provision) : null;
+    const body =
+      provision.type === 'sleeve' && (provision.status === 'approved' || provision.status === 'built') ? bodyOf(provision) : null;
     return body === null ? [] : [body];
   });
   const unchanged = bodies.length === stale.size && bodies.every((body) => JSON.stringify(doc.entities[body.id]) === JSON.stringify(body));
@@ -73,5 +74,12 @@ export function withSleeveEntities(doc: CadDocument): CadDocument {
     if (!stale.has(body.id)) order.push(body.id);
   }
   const { layers, layerOrder } = ensureLayerIds(doc.layers, doc.layerOrder, new Set(bodies.map((body) => body.layerId)), LAYER_COLORS);
-  return { ...doc, entities, order, layers, layerOrder, selection: doc.selection.filter((id) => entities[id] !== undefined || !stale.has(id)) };
+  return {
+    ...doc,
+    entities,
+    order,
+    layers,
+    layerOrder,
+    selection: doc.selection.filter((id) => entities[id] !== undefined || !stale.has(id)),
+  };
 }

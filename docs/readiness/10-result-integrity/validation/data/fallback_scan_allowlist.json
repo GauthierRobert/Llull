@@ -727,11 +727,6 @@
       "reason": "connection bodies: a plate size the derived detail of this kind does not carry is 0 (kinds read only their own fields); display / clash nominal geometry, never a check input"
     },
     {
-      "file": "domain-aec/src/industrial/connections/assembly/follow.ts",
-      "match": "const target = connectedEnd(geo, connection.end, nodeAgainst(geo, connection.end, support), connection.frameType ?? 'axis_along', connection.gapMm ?? 0, SEAT_TOLERANCE_MM);",
-      "reason": "frame connection re-evaluation: omitted frameType = axis_along and gap 0 are the stated defaults of connect_members"
-    },
-    {
       "file": "domain-aec/src/industrial/connections/assembly/rows.ts",
       "match": "bolts: rows.reduce((total, row) => total + (row.derived?.detail?.boltCount ?? 0), 0),",
       "reason": "steel connection listing / totals: a frame connection has no detail, 0 adds nothing to a sum; never used in a check"
@@ -753,12 +748,17 @@
     },
     {
       "file": "domain-aec/src/industrial/connections/assembly/splitMember.ts",
-      "match": "const cuts = cleanCuts(geo, [...(params.at ?? []), ...(params.atNodes === true ? nodeDistances(geos, geo, params.toleranceMm ?? 25) : [])]);",
+      "match": "const tolerance = params.toleranceMm ?? 25;",
       "reason": "split_member / split_members_at_nodes: omitted at = no distance cut, omitted toleranceMm = the 25 mm node tolerance stated in the param description"
     },
     {
+      "file": "domain-aec/src/industrial/connections/assembly/follow.ts",
+      "match": "connection.gapMm ?? 0,",
+      "reason": "frame connection re-evaluation: omitted frameType = axis_along and gap 0 are the stated defaults of connect_members"
+    },
+    {
       "file": "domain-aec/src/industrial/connections/assembly/splitMember.ts",
-      "match": "const tolerance = params.toleranceMm ?? 25;",
+      "match": "...(params.atNodes === true ? nodeDistances(geos, geo, params.toleranceMm ?? 25) : []),",
       "reason": "split_member / split_members_at_nodes: omitted at = no distance cut, omitted toleranceMm = the 25 mm node tolerance stated in the param description"
     }
   ]

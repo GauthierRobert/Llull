@@ -122,7 +122,12 @@ export const connectMembers = defineCommand({
       document,
       summary: `Connected ${records.length} member end(s) (${type}${type === 'gap' || type === 'seated' ? `, gap ${gapMm} mm` : ''}): ${moved} moved, ${records.length - moved} already in place${problems.length > 0 ? `; not connected: ${problems.join('; ')}` : ''}.`,
       affected: [...new Set([...records.map((record) => record.memberId), ...records.map((record) => record.id)])],
-      data: { connections: derivedRows(document, records).map((row) => connectionRow(row, movedBy.get(`${row.connection.memberId}:${row.connection.end}`))), problems },
+      data: {
+        connections: derivedRows(document, records).map((row) =>
+          connectionRow(row, movedBy.get(`${row.connection.memberId}:${row.connection.end}`)),
+        ),
+        problems,
+      },
     };
   },
 });

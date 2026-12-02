@@ -184,16 +184,19 @@ export function findProfile(name: unknown): SteelProfile | undefined {
 }
 
 /** Depth of the enclosing rectangle of a section: the larger end of a tapered one, mm (clash boxes, node tests). */
-export const envelopeDepth = (profile: SteelProfile): number => (profile.taper === undefined ? profile.h : Math.max(profile.taper.start.h, profile.taper.end.h));
+export const envelopeDepth = (profile: SteelProfile): number =>
+  profile.taper === undefined ? profile.h : Math.max(profile.taper.start.h, profile.taper.end.h);
 /** Width of the enclosing rectangle, mm. */
-export const envelopeWidth = (profile: SteelProfile): number => (profile.taper === undefined ? profile.b : Math.max(profile.taper.start.b, profile.taper.end.b));
+export const envelopeWidth = (profile: SteelProfile): number =>
+  profile.taper === undefined ? profile.b : Math.max(profile.taper.start.b, profile.taper.end.b);
 
 /** Largest dimension of a built-up section, mm (a limit of the designation parser, not of fabrication). */
 const BUILT_UP_MAX_MM = 3000;
 const BUILT_UP = /^(WI)(\d+(?:\.\d+)?)X(\d+(?:\.\d+)?)X(\d+(?:\.\d+)?)X(\d+(?:\.\d+)?)$|^(CAN)(\d+(?:\.\d+)?)X(\d+(?:\.\d+)?)$/;
 const builtUpCache = new Map<string, SteelProfile | null>();
 
-const TAPERED = /^(?:(WIT)(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)X(\d+(?:\.\d+)?)X(\d+(?:\.\d+)?)X(\d+(?:\.\d+)?)|(CONE)(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)X(\d+(?:\.\d+)?))$/;
+const TAPERED =
+  /^(?:(WIT)(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)X(\d+(?:\.\d+)?)X(\d+(?:\.\d+)?)X(\d+(?:\.\d+)?)|(CONE)(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)X(\d+(?:\.\d+)?))$/;
 
 /**
  * Tapered built-up sections (S3P-STR-05): `WIT<h1>-<h2>x<b>x<tw>x<tf>` = welded I whose depth varies linearly from h1 at the member start to h2 at its end (flange width, web and flange
@@ -210,14 +213,40 @@ function taperedProfile(name: string): SteelProfile | undefined {
     const [start, end] = [builtUpProfile(`WI${h1}x${b}x${tw}x${tf}`), builtUpProfile(`WI${h2}x${b}x${tw}x${tf}`)];
     if (start !== undefined && end !== undefined && h1 !== h2) {
       const area = (start.area + end.area) / 2;
-      profile = { name: `WIT${h1}-${h2}x${b}x${tw}x${tf}`, family: 'WI', shape: 'I', h: (h1 + h2) / 2, b, tw, tf, lip: 0, massPerMetre: area * STEEL_DENSITY_KG_PER_MM2_M, area, perimeter: (start.perimeter + end.perimeter) / 2, taper: { start, end } };
+      profile = {
+        name: `WIT${h1}-${h2}x${b}x${tw}x${tf}`,
+        family: 'WI',
+        shape: 'I',
+        h: (h1 + h2) / 2,
+        b,
+        tw,
+        tf,
+        lip: 0,
+        massPerMetre: area * STEEL_DENSITY_KG_PER_MM2_M,
+        area,
+        perimeter: (start.perimeter + end.perimeter) / 2,
+        taper: { start, end },
+      };
     }
   } else if (match !== null && match[7] === 'CONE') {
     const [d1, d2, t] = [match[8], match[9], match[10]].map(Number) as [number, number, number];
     const [start, end] = [builtUpProfile(`CAN${d1}x${t}`), builtUpProfile(`CAN${d2}x${t}`)];
     if (start !== undefined && end !== undefined && d1 !== d2) {
       const area = (start.area + end.area) / 2;
-      profile = { name: `CONE${d1}-${d2}x${t}`, family: 'CAN', shape: 'CHS', h: (d1 + d2) / 2, b: (d1 + d2) / 2, tw: t, tf: t, lip: 0, massPerMetre: area * STEEL_DENSITY_KG_PER_MM2_M, area, perimeter: (start.perimeter + end.perimeter) / 2, taper: { start, end } };
+      profile = {
+        name: `CONE${d1}-${d2}x${t}`,
+        family: 'CAN',
+        shape: 'CHS',
+        h: (d1 + d2) / 2,
+        b: (d1 + d2) / 2,
+        tw: t,
+        tf: t,
+        lip: 0,
+        massPerMetre: area * STEEL_DENSITY_KG_PER_MM2_M,
+        area,
+        perimeter: (start.perimeter + end.perimeter) / 2,
+        taper: { start, end },
+      };
     }
   }
   builtUpCache.set(key, profile);
@@ -239,13 +268,37 @@ function builtUpProfile(name: string): SteelProfile | undefined {
     const valid = [h, b, tw, tf].every((value) => value > 0 && value <= BUILT_UP_MAX_MM) && h > 2 * tf + 10 && tw < b && 2 * tf < h;
     if (valid) {
       const area = 2 * b * tf + (h - 2 * tf) * tw;
-      profile = { name: `WI${h}x${b}x${tw}x${tf}`, family: 'WI', shape: 'I', h, b, tw, tf, lip: 0, massPerMetre: area * STEEL_DENSITY_KG_PER_MM2_M, area, perimeter: 2 * h + 4 * b - 2 * tw };
+      profile = {
+        name: `WI${h}x${b}x${tw}x${tf}`,
+        family: 'WI',
+        shape: 'I',
+        h,
+        b,
+        tw,
+        tf,
+        lip: 0,
+        massPerMetre: area * STEEL_DENSITY_KG_PER_MM2_M,
+        area,
+        perimeter: 2 * h + 4 * b - 2 * tw,
+      };
     }
   } else if (match !== null && match[6] === 'CAN') {
     const [d, t] = [match[7], match[8]].map(Number) as [number, number];
     if (d > 0 && d <= BUILT_UP_MAX_MM && t > 0 && 2 * t < d) {
       const area = (Math.PI / 4) * (d * d - (d - 2 * t) * (d - 2 * t));
-      profile = { name: `CAN${d}x${t}`, family: 'CAN', shape: 'CHS', h: d, b: d, tw: t, tf: t, lip: 0, massPerMetre: area * STEEL_DENSITY_KG_PER_MM2_M, area, perimeter: Math.PI * d };
+      profile = {
+        name: `CAN${d}x${t}`,
+        family: 'CAN',
+        shape: 'CHS',
+        h: d,
+        b: d,
+        tw: t,
+        tf: t,
+        lip: 0,
+        massPerMetre: area * STEEL_DENSITY_KG_PER_MM2_M,
+        area,
+        perimeter: Math.PI * d,
+      };
     }
   }
   builtUpCache.set(key, profile);

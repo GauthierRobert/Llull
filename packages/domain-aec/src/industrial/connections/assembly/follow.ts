@@ -29,15 +29,29 @@ export function followFrameConnections(previous: CadDocument, next: CadDocument)
     const geo = geos.get(connection.memberId);
     const support = geos.get(connection.supportId);
     if (geo === undefined || support === undefined || geo.member.levelId !== support.member.levelId) continue;
-    const target = connectedEnd(geo, connection.end, nodeAgainst(geo, connection.end, support), connection.frameType ?? 'axis_along', connection.gapMm ?? 0, SEAT_TOLERANCE_MM);
+    const target = connectedEnd(
+      geo,
+      connection.end,
+      nodeAgainst(geo, connection.end, support),
+      connection.frameType ?? 'axis_along',
+      connection.gapMm ?? 0,
+      SEAT_TOLERANCE_MM,
+    );
     if (typeof target === 'string' || hypot3(sub3(target, endPoint(geo, connection.end))) < 1e-6) continue;
-    edits.set(connection.memberId, { ...edits.get(connection.memberId), [connection.end]: [target[0], target[1], target[2] - geo.elevation] });
+    edits.set(connection.memberId, {
+      ...edits.get(connection.memberId),
+      [connection.end]: [target[0], target[1], target[2] - geo.elevation],
+    });
   }
   if (edits.size === 0) return { document: next, moved: [] };
   let building = getBuilding(next);
   for (const [id, edit] of edits) {
     const member = building.elements[id] as SteelMemberElement;
-    building = withElement(building, { ...member, ...(edit.start === undefined ? {} : { start: edit.start }), ...(edit.end === undefined ? {} : { end: edit.end }) });
+    building = withElement(building, {
+      ...member,
+      ...(edit.start === undefined ? {} : { start: edit.start }),
+      ...(edit.end === undefined ? {} : { end: edit.end }),
+    });
   }
   return { document: regenerateBuilding(next, building), moved: [...edits.keys()] };
 }

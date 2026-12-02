@@ -14,7 +14,10 @@ export interface DerivedRow {
 /** Every connection of `doc` (or of `only`) with its current derivation (null when a member is gone). */
 export function derivedRows(doc: CadDocument, only?: readonly SteelConnection[]): DerivedRow[] {
   const geos = memberGeos(doc);
-  return (only ?? steelConnectionsOf(getSteelConnections(doc))).map((connection) => ({ connection, derived: deriveConnection(geos, connection) }));
+  return (only ?? steelConnectionsOf(getSteelConnections(doc))).map((connection) => ({
+    connection,
+    derived: deriveConnection(geos, connection),
+  }));
 }
 
 export function connectionRow({ connection, derived }: DerivedRow, movedByMm?: readonly number[]): Record<string, unknown> {
@@ -45,7 +48,11 @@ export interface ConnectionTotals {
 export function connectionTotals(rows: readonly DerivedRow[]): ConnectionTotals {
   const byKind: Record<string, number> = {};
   for (const { connection } of rows) byKind[connection.kind] = (byKind[connection.kind] ?? 0) + 1;
-  const sum = (pick: (row: DerivedRow) => number): number => round(rows.reduce((total, row) => total + pick(row), 0), 3);
+  const sum = (pick: (row: DerivedRow) => number): number =>
+    round(
+      rows.reduce((total, row) => total + pick(row), 0),
+      3,
+    );
   return {
     count: rows.length,
     byKind,

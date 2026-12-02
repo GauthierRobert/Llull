@@ -125,7 +125,9 @@ export const addAssemblyConnections = defineCommand({
     if (records.length === 0)
       return fail(
         'SCN_KIND_UNSUITABLE',
-        skipped.length > 0 ? skipped.map((entry) => `${entry.memberId} ${entry.end}: ${entry.reason}`).join('; ') : 'every node of the selection is a splice already made by its lower-id partner: select that member (or both) too',
+        skipped.length > 0
+          ? skipped.map((entry) => `${entry.memberId} ${entry.end}: ${entry.reason}`).join('; ')
+          : 'every node of the selection is a splice already made by its lower-id partner: select that member (or both) too',
         selected,
         ['kind'],
       );
@@ -138,7 +140,11 @@ export const addAssemblyConnections = defineCommand({
     const totals = connectionTotals(rows);
     return {
       document,
-      summary: `Detailed ${records.length} connection(s): ${Object.entries(totals.byKind).map(([kind, n]) => `${n} ${kind}`).join(', ')}; ${totals.bolts} bolts, ${totals.massKg.toFixed(1)} kg of plate / angle${totals.copeRemovedKg > 0 ? `, cope removes ${totals.copeRemovedKg.toFixed(2)} kg` : ''}${skipped.length > 0 ? `; skipped ${skipped.length} node(s): ${skipped.map((entry) => `${entry.memberId} ${entry.end}`).join(', ')}` : ''}.`,
+      summary: `Detailed ${records.length} connection(s): ${Object.entries(totals.byKind)
+        .map(([kind, n]) => `${n} ${kind}`)
+        .join(
+          ', ',
+        )}; ${totals.bolts} bolts, ${totals.massKg.toFixed(1)} kg of plate / angle${totals.copeRemovedKg > 0 ? `, cope removes ${totals.copeRemovedKg.toFixed(2)} kg` : ''}${skipped.length > 0 ? `; skipped ${skipped.length} node(s): ${skipped.map((entry) => `${entry.memberId} ${entry.end}`).join(', ')}` : ''}.`,
       affected: records.map((record) => record.id),
       data: { connections: rows.map((row) => connectionRow(row)), skipped, totals },
     };

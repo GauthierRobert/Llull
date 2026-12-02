@@ -75,7 +75,11 @@ function polylineBoxes(level: BuildingLevel, points: ReadonlyArray<Vec3>, halfWi
 }
 
 /** The enclosing oriented box of a steel member (the larger end section of a tapered one), or null without a level / section / axis. */
-export function memberFullBox(doc: CadDocument, building: BuildingModel, member: Extract<BuildingElement, { category: 'member' }>): OrientedBox | null {
+export function memberFullBox(
+  doc: CadDocument,
+  building: BuildingModel,
+  member: Extract<BuildingElement, { category: 'member' }>,
+): OrientedBox | null {
   const level = building.levels[member.levelId];
   const profile = findProfile(member.profile);
   if (!level || !profile) return null;
@@ -103,12 +107,14 @@ function webHoleBoxes(doc: CadDocument, full: OrientedBox, profile: SteelProfile
   const web = (profile.h / 2 - profile.tf) * f;
   const tw = profile.tw * f;
   const [bf, tf] = [profile.b * f, profile.tf * f];
-  const boxes: OrientedBox[] = [
-    piece(0, length, web, web + tf, bf / 2),
-    piece(0, length, -web - tf, -web, bf / 2),
-  ];
+  const boxes: OrientedBox[] = [piece(0, length, web, web + tf, bf / 2), piece(0, length, -web - tf, -web, bf / 2)];
   const spans = [...holes]
-    .map((hole) => ({ a: (hole.alongMm - hole.widthMm / 2) * f, b: (hole.alongMm + hole.widthMm / 2) * f, lo: (hole.acrossMm - hole.heightMm / 2) * f, hi: (hole.acrossMm + hole.heightMm / 2) * f }))
+    .map((hole) => ({
+      a: (hole.alongMm - hole.widthMm / 2) * f,
+      b: (hole.alongMm + hole.widthMm / 2) * f,
+      lo: (hole.acrossMm - hole.heightMm / 2) * f,
+      hi: (hole.acrossMm + hole.heightMm / 2) * f,
+    }))
     .sort((x, y) => x.a - y.a);
   let cursor = 0;
   for (const span of spans) {
@@ -129,7 +135,8 @@ export function elementBoxes(doc: CadDocument, building: BuildingModel, element:
       const full = memberFullBox(doc, building, element);
       const profile = findProfile(element.profile);
       const holes = memberHolesOf(doc, element.id);
-      if (full === null || profile === undefined || holes.length === 0 || profile.shape !== 'I' || profile.taper !== undefined) return full === null ? [] : [full];
+      if (full === null || profile === undefined || holes.length === 0 || profile.shape !== 'I' || profile.taper !== undefined)
+        return full === null ? [] : [full];
       return webHoleBoxes(doc, full, profile, holes);
     }
     case 'pipe':

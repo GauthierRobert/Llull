@@ -108,7 +108,15 @@ export function collectHosts(doc: CadDocument): Host[] {
       hosts.push(plateHost(element.id, 'grating', element.mark, element.boundary, top - depth, top, gratingHolesOf(doc, element.id)));
     } else if (element.category === 'member') {
       const box = memberFullBox(doc, building, element);
-      if (box !== null) hosts.push({ id: element.id, kind: 'member', mark: element.mark, box, memberHoles: memberHolesOf(doc, element.id), extent: boxExtent(box) });
+      if (box !== null)
+        hosts.push({
+          id: element.id,
+          kind: 'member',
+          mark: element.mark,
+          box,
+          memberHoles: memberHolesOf(doc, element.id),
+          extent: boxExtent(box),
+        });
     }
   }
   return hosts;

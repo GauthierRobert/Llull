@@ -221,7 +221,8 @@ function assemble(c: RunCtx, pipe: PipeInfo, dnStart: number, dnEnd: number): Ru
 function withSleeves(doc: CadDocument, run: PipeRun, derived: Derived): Derived {
   if (isFailure(derived) || doc.systems?.penetrations === undefined) return derived;
   const sleeves = provisionsOf(doc.systems.penetrations).filter(
-    (provision) => provision.type === 'sleeve' && provision.sourceId === run.id && (provision.status === 'approved' || provision.status === 'built'),
+    (provision) =>
+      provision.type === 'sleeve' && provision.sourceId === run.id && (provision.status === 'approved' || provision.status === 'built'),
   );
   if (sleeves.length === 0) return derived;
   const parts: RoutedPart[] = sleeves.map((provision, index) => ({
@@ -236,7 +237,9 @@ function withSleeves(doc: CadDocument, run: PipeRun, derived: Derived): Derived 
     componentId: provision.id,
     dims: {
       innerSizeMm: provision.sizeMm[0],
-      ...(provision.shape === 'round' ? { outsideDiameter: provision.sizeMm[0] + 6 } : { innerHeightMm: provision.sizeMm[1], outsideWidth: provision.sizeMm[0] + 6, outsideHeight: provision.sizeMm[1] + 6 }),
+      ...(provision.shape === 'round'
+        ? { outsideDiameter: provision.sizeMm[0] + 6 }
+        : { innerHeightMm: provision.sizeMm[1], outsideWidth: provision.sizeMm[0] + 6, outsideHeight: provision.sizeMm[1] + 6 }),
       wall: 3,
       length: provision.sleeveLengthMm,
     },

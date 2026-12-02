@@ -17,7 +17,8 @@ const PREFIX = 'steelcon-';
 const isConnectionBody = (id: string): boolean => id.startsWith(PREFIX) && id.endsWith('/body');
 
 /** Ids of the connection bodies present in `doc`. */
-export const connectionEntityIds = (doc: Pick<CadDocument, 'entities'>): Set<string> => new Set(Object.keys(doc.entities).filter(isConnectionBody));
+export const connectionEntityIds = (doc: Pick<CadDocument, 'entities'>): Set<string> =>
+  new Set(Object.keys(doc.entities).filter(isConnectionBody));
 
 /** The body entities the connections of `doc` derive now. */
 function bodiesOf(doc: CadDocument): MeshSolidEntity[] {
@@ -67,5 +68,12 @@ export function withConnectionEntities(doc: CadDocument): CadDocument {
     if (!stale.has(body.id)) order.push(body.id);
   }
   const { layers, layerOrder } = ensureLayerIds(doc.layers, doc.layerOrder, new Set(bodies.map((body) => body.layerId)), LAYER_COLORS);
-  return { ...doc, entities, order, layers, layerOrder, selection: doc.selection.filter((id) => entities[id] !== undefined || !stale.has(id)) };
+  return {
+    ...doc,
+    entities,
+    order,
+    layers,
+    layerOrder,
+    selection: doc.selection.filter((id) => entities[id] !== undefined || !stale.has(id)),
+  };
 }

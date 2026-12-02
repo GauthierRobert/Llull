@@ -34,7 +34,10 @@ export function connectionBodies(connection: SteelConnection, geo: MemberGeo, de
       const [leg, t, length] = [detail.angleLegMm ?? 0, detail.angleThicknessMm ?? 0, detail.lengthMm ?? 0];
       return ([-1, 1] as const).flatMap((side) => [
         { part: `angle-${side}-web`, box: box(at([e, -leg / 2], [u, side * (web / 2 + t / 2)]), u, v, e, [t / 2, length / 2, leg / 2]) },
-        { part: `angle-${side}-support`, box: box(at([e, t / 2], [u, side * (web / 2 + t + leg / 2 - t)]), u, v, e, [leg / 2, length / 2, t / 2]) },
+        {
+          part: `angle-${side}-support`,
+          box: box(at([e, t / 2], [u, side * (web / 2 + t + leg / 2 - t)]), u, v, e, [leg / 2, length / 2, t / 2]),
+        },
       ]);
     }
     case 'fin_plate': {
@@ -49,7 +52,10 @@ export function connectionBodies(connection: SteelConnection, geo: MemberGeo, de
       const length = detail.lengthMm ?? 0;
       const t = detail.plateThicknessMm ?? 0;
       return [
-        ...([-1, 1] as const).map((side) => ({ part: `flange-${side}`, box: box(at([v, side * (h / 2 + t / 2)]), u, v, e, [b / 2, t / 2, length / 2]) })),
+        ...([-1, 1] as const).map((side) => ({
+          part: `flange-${side}`,
+          box: box(at([v, side * (h / 2 + t / 2)]), u, v, e, [b / 2, t / 2, length / 2]),
+        })),
         ...([-1, 1] as const).map((side) => ({
           part: `web-${side}`,
           box: box(at([u, side * (web / 2 + t / 2)]), u, v, e, [t / 2, Math.max(1, h / 2 - tf - 10), 150]),
@@ -77,10 +83,17 @@ export function boxMesh(oriented: OrientedBox): { positions: number[]; indices: 
     corners.push(
       add3(
         oriented.center,
-        add3(add3(scale3(oriented.axes[0], sa * oriented.half[0]), scale3(oriented.axes[1], sb * oriented.half[1])), scale3(oriented.axes[2], sc * oriented.half[2])),
+        add3(
+          add3(scale3(oriented.axes[0], sa * oriented.half[0]), scale3(oriented.axes[1], sb * oriented.half[1])),
+          scale3(oriented.axes[2], sc * oriented.half[2]),
+        ),
       ),
     );
-  const handed = cross3(oriented.axes[0], oriented.axes[1])[0] * oriented.axes[2][0] + cross3(oriented.axes[0], oriented.axes[1])[1] * oriented.axes[2][1] + cross3(oriented.axes[0], oriented.axes[1])[2] * oriented.axes[2][2] >= 0;
+  const handed =
+    cross3(oriented.axes[0], oriented.axes[1])[0] * oriented.axes[2][0] +
+      cross3(oriented.axes[0], oriented.axes[1])[1] * oriented.axes[2][1] +
+      cross3(oriented.axes[0], oriented.axes[1])[2] * oriented.axes[2][2] >=
+    0;
   const quads = [
     [0, 3, 2, 1],
     [4, 5, 6, 7],

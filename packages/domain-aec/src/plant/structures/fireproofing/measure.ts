@@ -129,7 +129,10 @@ function memberMeasure(doc: CadDocument, member: SteelMemberElement, record: Fir
   const length = distance3(member.end, member.start);
   const fraction = zoneFraction(level.elevation + member.start[2], level.elevation + member.end[2], record.zoneTopMm);
   const { area, outer, fallback } = sectionProtection(profile, record.type, record.thicknessMm);
-  return finish(record, { hostKind: 'member', mark: member.mark, lengthMm: length }, length * fraction, area, outer, { fallback, insideSkirt: false });
+  return finish(record, { hostKind: 'member', mark: member.mark, lengthMm: length }, length * fraction, area, outer, {
+    fallback,
+    insideSkirt: false,
+  });
 }
 
 function supportMeasure(doc: CadDocument, equipment: EquipmentElement, record: FireproofingRecord): MeasureResult {
@@ -145,7 +148,8 @@ function supportMeasure(doc: CadDocument, equipment: EquipmentElement, record: F
     const { outer, inner } = skirtRadii(geometry, support.thickness);
     const fraction = zoneFraction(base, base + support.height, record.zoneTopMm);
     const inside = record.insideSkirt === true && inner > t;
-    const area = Math.PI * ((outer + t) * (outer + t) - outer * outer) + (inside ? Math.PI * (inner * inner - (inner - t) * (inner - t)) : 0);
+    const area =
+      Math.PI * ((outer + t) * (outer + t) - outer * outer) + (inside ? Math.PI * (inner * inner - (inner - t) * (inner - t)) : 0);
     return finish(
       record,
       { hostKind: 'skirt', mark: equipment.mark, lengthMm: support.height },

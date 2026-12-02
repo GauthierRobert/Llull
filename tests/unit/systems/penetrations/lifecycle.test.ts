@@ -8,12 +8,23 @@ import { mainDoc } from '../hvac/fixtures';
 import { pipeThroughSlab } from './fixtures';
 
 const clashes = (doc: CadDocument): string[] =>
-  (data<{ clashes: Array<{ a: string; b: string; kind: string }> }>(doc, 'check_clashes', {}).clashes ?? []).map((clash) => `${clash.a}|${clash.b}|${clash.kind}`);
+  (data<{ clashes: Array<{ a: string; b: string; kind: string }> }>(doc, 'check_clashes', {}).clashes ?? []).map(
+    (clash) => `${clash.a}|${clash.b}|${clash.kind}`,
+  );
 const findings = (doc: CadDocument): string[] =>
-  data<{ findings: Array<{ code: string }> }>(doc, 'check_penetrations', {}).findings.map((finding) => finding.code).sort();
+  data<{ findings: Array<{ code: string }> }>(doc, 'check_penetrations', {})
+    .findings.map((finding) => finding.code)
+    .sort();
 
 function ductThroughWall(): { doc: CadDocument; wallId: string } {
-  const doc = apply(mainDoc({ diameterMm: 400 }), 'draw_walls', { points: [[3500, -2000], [3500, 2000]], thickness: 200, height: 3000 });
+  const doc = apply(mainDoc({ diameterMm: 400 }), 'draw_walls', {
+    points: [
+      [3500, -2000],
+      [3500, 2000],
+    ],
+    thickness: 200,
+    height: 3000,
+  });
   return { doc, wallId: doc.building?.elementOrder.at(-1) as string };
 }
 
@@ -52,7 +63,14 @@ describe('clash exemption', () => {
       status: 'approved',
     });
     expect(clashes(approved)).toEqual([]);
-    const second = apply(approved, 'draw_walls', { points: [[3600, -2000], [3600, 2000]], thickness: 200, height: 3000 });
+    const second = apply(approved, 'draw_walls', {
+      points: [
+        [3600, -2000],
+        [3600, 2000],
+      ],
+      thickness: 200,
+      height: 3000,
+    });
     expect(clashes(second).length).toBeGreaterThan(0);
   });
 });
@@ -77,7 +95,9 @@ describe('fix commands clear their findings', () => {
     expect(findings(doc)).toEqual(['SVC_UNOPENED_CROSSING']);
     const requested = apply(doc, 'request_provision', { requiredRatingMin: 90 });
     expect(findings(requested)).toEqual(['SVC_FIRESTOP_RATING']);
-    expect(findings(apply(requested, 'assign_firestop', { provisionIds: getPenetrations(requested).order, product: 'P', ratingMin: 90 }))).toEqual([]);
+    expect(
+      findings(apply(requested, 'assign_firestop', { provisionIds: getPenetrations(requested).order, product: 'P', ratingMin: 90 })),
+    ).toEqual([]);
   });
 });
 
@@ -90,7 +110,15 @@ describe('realization is keyed by the cut outline, not an index', () => {
     });
     const cut = ok(approved, 'create_openings_from_provisions', {}).document;
     const id = getPenetrations(cut).order[0] as string;
-    const withOther = apply(cut, 'add_slab_opening', { slabId, boundary: [[600, 600], [800, 600], [800, 800], [600, 800]] });
+    const withOther = apply(cut, 'add_slab_opening', {
+      slabId,
+      boundary: [
+        [600, 600],
+        [800, 600],
+        [800, 800],
+        [600, 800],
+      ],
+    });
     const otherDeleted = apply(withOther, 'delete_slab_opening', { slabId, index: 1 });
     expect(getPenetrations(otherDeleted).provisions[id]?.realized?.kind).toBe('slab_opening');
     const reordered = apply(withOther, 'delete_slab_opening', { slabId, index: 0 });
@@ -112,12 +140,22 @@ describe('gratings, members and sleeve bodies', () => {
       grating.boundary.reduce((sum, point) => sum + point[1], 0) / grating.boundary.length,
     ];
     const top = (level?.elevation ?? 0) + grating.topOffset;
-    const doc = apply(frame, 'add_pipe_run', { points: [[cx, cy, top - 500], [cx, cy, top + 500]], dn: 50 });
+    const doc = apply(frame, 'add_pipe_run', {
+      points: [
+        [cx, cy, top - 500],
+        [cx, cy, top + 500],
+      ],
+      dn: 50,
+    });
     const found = data<{ crossings: Array<{ hostKind: string; status: string }> }>(doc, 'find_penetrations', { hostKinds: ['grating'] });
     expect(found.crossings).toHaveLength(1);
     const requested = apply(doc, 'request_provision', { host: grating.id });
     const ids = getPenetrations(requested).order;
-    const cut = ok(apply(requested, 'set_provision_status', { provisionIds: ids, status: 'approved' }), 'create_openings_from_provisions', {}).document;
+    const cut = ok(
+      apply(requested, 'set_provision_status', { provisionIds: ids, status: 'approved' }),
+      'create_openings_from_provisions',
+      {},
+    ).document;
     expect(getPenetrations(cut).provisions[ids[0] as string]?.realized?.kind).toBe('grating_opening');
   });
 
@@ -146,7 +184,14 @@ describe('gratings, members and sleeve bodies', () => {
 
   it('sleeves of a rectangular service are rectangular tubes (tray through a wall)', async () => {
     const { trayDoc } = await import('../electrical/fixtures');
-    const doc = apply(trayDoc(), 'draw_walls', { points: [[10000, -2000], [10000, 2000]], thickness: 200, height: 6000 });
+    const doc = apply(trayDoc(), 'draw_walls', {
+      points: [
+        [10000, -2000],
+        [10000, 2000],
+      ],
+      thickness: 200,
+      height: 6000,
+    });
     const requested = apply(doc, 'request_provision', { type: 'sleeve' });
     const approved = apply(requested, 'set_provision_status', { provisionIds: getPenetrations(requested).order, status: 'approved' });
     expect(Object.keys(approved.entities).filter((key) => key.endsWith('/sleeve'))).toHaveLength(1);

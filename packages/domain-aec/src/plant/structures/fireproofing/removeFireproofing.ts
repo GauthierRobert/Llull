@@ -34,7 +34,9 @@ export const removeFireproofing = defineCommand({
         unknown.length > 0 ? [(params.ids ?? []).some((id) => unknown.includes(id)) ? 'ids' : 'hostIds'] : ['ids'],
       );
     const doomed = new Set(
-      records.filter((record) => (params.ids ?? []).includes(record.id) || (params.hostIds ?? []).includes(record.hostId)).map((record) => record.id),
+      records
+        .filter((record) => (params.ids ?? []).includes(record.id) || (params.hostIds ?? []).includes(record.hostId))
+        .map((record) => record.id),
     );
     const next = withFireproofing(doc, {
       ...slice,

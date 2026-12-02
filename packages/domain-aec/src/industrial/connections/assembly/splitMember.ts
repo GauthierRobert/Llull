@@ -16,8 +16,12 @@ function nodeDistances(geos: ReadonlyMap<string, MemberGeo>, geo: MemberGeo, tol
     for (const point of [other.start, other.end]) {
       const hit = closestOnAxis(geo, point);
       const along = hit.t * geo.length;
-      const direction: Vec3 = hit.distance > 1e-9 ? [(point[0] - hit.point[0]) / hit.distance, (point[1] - hit.point[1]) / hit.distance, (point[2] - hit.point[2]) / hit.distance] : [0, 0, 1];
-      if (hit.distance - halfExtentAlong(geo, direction) <= tolerance && along > tolerance && along < geo.length - tolerance) found.push(along);
+      const direction: Vec3 =
+        hit.distance > 1e-9
+          ? [(point[0] - hit.point[0]) / hit.distance, (point[1] - hit.point[1]) / hit.distance, (point[2] - hit.point[2]) / hit.distance]
+          : [0, 0, 1];
+      if (hit.distance - halfExtentAlong(geo, direction) <= tolerance && along > tolerance && along < geo.length - tolerance)
+        found.push(along);
     }
   }
   return found;
@@ -32,7 +36,8 @@ const cleanCuts = (geo: MemberGeo, raw: readonly number[]): number[] =>
 
 const fireproofNote = (outcome: SplitOutcome): string =>
   outcome.fireproofed.length > 0 ? `; fireproofing carried to ${outcome.fireproofed.join(', ')}` : '';
-const repointNote = (outcome: SplitOutcome): string => (outcome.repointed.length > 0 ? `; connection records re-pointed: ${outcome.repointed.join(', ')}` : '');
+const repointNote = (outcome: SplitOutcome): string =>
+  outcome.repointed.length > 0 ? `; connection records re-pointed: ${outcome.repointed.join(', ')}` : '';
 
 /**
  * @affects building: the member keeps its id and the first piece, new members continue it (same section, role, roll, grade, note); its fireproofing record is repeated on the new pieces (those inside the zone); plant.steelConnections records at the old end move to the last piece and records supported by it point at the piece that contains their node
@@ -43,7 +48,7 @@ export const splitMember = defineCommand({
   name: 'split_member',
   description:
     'Split a steel member into collinear pieces: at `at` (distances in mm from its start, 0 < d < length) and / or, with atNodes, at every node where another member END touches its axis (within toleranceMm, default 25, not within that of its ends). ' +
-    'The original keeps its id and the first piece; each further piece is a new member with the same section, role, roll, grade and note. A beam\'s end joint and a column\'s base fixity stay with the end they belong to; the fireproofing of the original is repeated on the new pieces (inside its zone); connection records at the old end move to the last piece and records supported by the member point at the piece that holds their node. ' +
+    "The original keeps its id and the first piece; each further piece is a new member with the same section, role, roll, grade and note. A beam's end joint and a column's base fixity stay with the end they belong to; the fireproofing of the original is repeated on the new pieces (inside its zone); connection records at the old end move to the last piece and records supported by the member point at the piece that holds their node. " +
     'To split many members by rule use split_members_at_nodes. Mm documents only.',
   params: z.object({
     memberId: z.string().describe('Steel member id.'),
@@ -58,7 +63,10 @@ export const splitMember = defineCommand({
     const geos = memberGeos(doc);
     const geo = geos.get(params.memberId);
     if (geo === undefined) return fail('SCN_MEMBER_UNKNOWN', `no steel member ${params.memberId}`, [params.memberId], ['memberId']);
-    const cuts = cleanCuts(geo, [...(params.at ?? []), ...(params.atNodes === true ? nodeDistances(geos, geo, params.toleranceMm ?? 25) : [])]);
+    const cuts = cleanCuts(geo, [
+      ...(params.at ?? []),
+      ...(params.atNodes === true ? nodeDistances(geos, geo, params.toleranceMm ?? 25) : []),
+    ]);
     if (cuts.length === 0) return fail('SCN_SPLIT_INVALID', 'no split distance inside the member', [params.memberId], ['at']);
     const outcome = splitMemberAt(doc, geo, cuts, ctx);
     if (typeof outcome === 'string') return fail('SCN_MOVE_REFUSED', outcome, [params.memberId]);
@@ -111,7 +119,13 @@ export const splitMembersAtNodes = defineCommand({
       current = outcome.document;
       split.push({ memberId: id, pieces: outcome.pieces, cutsMm: outcome.cutsMm });
     }
-    if (split.length === 0) return fail('SCN_SPLIT_INVALID', refused.length > 0 ? refused.join('; ') : 'no selected member has another member ending on it', selected, ['memberIds']);
+    if (split.length === 0)
+      return fail(
+        'SCN_SPLIT_INVALID',
+        refused.length > 0 ? refused.join('; ') : 'no selected member has another member ending on it',
+        selected,
+        ['memberIds'],
+      );
     return {
       document: current,
       summary: `Split ${split.length} member(s) at nodes: ${split.map((entry) => `${entry.memberId} into ${entry.pieces.join(', ')}`).join('; ')}${refused.length > 0 ? `; refused: ${refused.join('; ')}` : ''}.`,

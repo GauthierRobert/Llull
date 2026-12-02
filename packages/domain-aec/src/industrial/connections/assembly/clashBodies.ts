@@ -16,7 +16,13 @@ export function connectionClashBodies(doc: CadDocument): readonly ExternalBody[]
     const derived = deriveConnection(geos, connection);
     if (geo === undefined || derived === null) return [];
     return connectionBodies(connection, geo, derived).map(
-      (body): ExternalBody => ({ id: `${connection.id}/${body.part}`, kind: 'solid', box: body.box, group: connection.id, connectedTo: [connection.memberId, connection.supportId] }),
+      (body): ExternalBody => ({
+        id: `${connection.id}/${body.part}`,
+        kind: 'solid',
+        box: body.box,
+        group: connection.id,
+        connectedTo: [connection.memberId, connection.supportId],
+      }),
     );
   });
 }

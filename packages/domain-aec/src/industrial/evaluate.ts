@@ -89,8 +89,11 @@ function meshWithWebHoles(
       [cx + hw, cy - hh],
     ];
   });
-  const web = prismMesh(outer, cut, ([x, y], side): Vec3 =>
-    add3(add3(add3(from, scale3(frame.v, x)), scale3(frame.d, y)), scale3(frame.u, (side === 0 ? -tw / 2 : tw / 2) * factor)),
+  const web = prismMesh(
+    outer,
+    cut,
+    ([x, y], side): Vec3 =>
+      add3(add3(add3(from, scale3(frame.v, x)), scale3(frame.d, y)), scale3(frame.u, (side === 0 ? -tw / 2 : tw / 2) * factor)),
   );
   return concatMeshes([flange(h / 2 - tf / 2), flange(-(h / 2 - tf / 2)), web]);
 }
@@ -104,8 +107,8 @@ export function evaluateMember(doc: CadDocument, member: SteelMemberElement, lev
     holes.length > 0
       ? meshWithWebHoles(profile, holes, from, to, member.roll, fromMm(doc, 1))
       : profile.taper === undefined
-      ? sweepMesh(profileOutline(profile).outer, profileOutline(profile).holes, from, to, member.roll, fromMm(doc, 1))
-      : sweepTaperedMesh(profileOutline(profile.taper.start), profileOutline(profile.taper.end), from, to, member.roll, fromMm(doc, 1));
+        ? sweepMesh(profileOutline(profile).outer, profileOutline(profile).holes, from, to, member.roll, fromMm(doc, 1))
+        : sweepTaperedMesh(profileOutline(profile.taper.start), profileOutline(profile.taper.end), from, to, member.roll, fromMm(doc, 1));
   if (!mesh) return [];
   return [
     meshEntity(

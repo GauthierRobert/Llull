@@ -25,7 +25,16 @@ describe('built-up section designations', () => {
     const can = findProfile('CAN600x12');
     expect(can).toMatchObject({ family: 'CAN', shape: 'CHS', h: 600, tw: 12 });
     expect(can?.area).toBeCloseTo((Math.PI / 4) * (600 * 600 - 576 * 576), 6);
-    for (const bad of ['WI800x300x10', 'WI20x300x10x20', 'WI800x300x400x20', 'WI0x300x10x20', 'WI9000x300x10x20', 'CAN600x300', 'CAN0x1', 'WI800x300x10x20x1'])
+    for (const bad of [
+      'WI800x300x10',
+      'WI20x300x10x20',
+      'WI800x300x400x20',
+      'WI0x300x10x20',
+      'WI9000x300x10x20',
+      'CAN600x300',
+      'CAN0x1',
+      'WI800x300x10x20x1',
+    ])
       expect(findProfile(bad), bad).toBeUndefined();
   });
 });
@@ -43,7 +52,10 @@ describe('built-up members in the model', () => {
     const element = made.building?.elements[beam];
     expect(element?.category === 'member' ? element.profile : '').toBe('WI800x300x10x20');
     const lines = data<{ lines: Array<{ key: string; quantity: number }> }>(made, 'quantity_takeoff', {}).lines;
-    expect(lines.find((line) => line.key.startsWith('member.WI800x300x10x20.kg'))?.quantity).toBeCloseTo(12 * (2 * 300 * 20 + 760 * 10) * 0.00785, 1);
+    expect(lines.find((line) => line.key.startsWith('member.WI800x300x10x20.kg'))?.quantity).toBeCloseTo(
+      12 * (2 * 300 * 20 + 760 * 10) * 0.00785,
+      1,
+    );
     const checked = check(made);
     expect(checked.members.length).toBeGreaterThanOrEqual(2);
     const row = rowOf(checked, element?.category === 'member' ? element.mark : '');
@@ -70,7 +82,11 @@ describe('tapered built-up sections (WIT / CONE)', () => {
       const [a, b, c] = [indices[k], indices[k + 1], indices[k + 2]].map((index) => (index as number) * 3) as [number, number, number];
       const p = (i: number): number[] => [positions[i] as number, positions[i + 1] as number, positions[i + 2] as number];
       const [pa, pb, pc] = [p(a), p(b), p(c)] as [number[], number[], number[]];
-      volume += (pa[0]! * (pb[1]! * pc[2]! - pb[2]! * pc[1]!) - pa[1]! * (pb[0]! * pc[2]! - pb[2]! * pc[0]!) + pa[2]! * (pb[0]! * pc[1]! - pb[1]! * pc[0]!)) / 6;
+      volume +=
+        (pa[0]! * (pb[1]! * pc[2]! - pb[2]! * pc[1]!) -
+          pa[1]! * (pb[0]! * pc[2]! - pb[2]! * pc[0]!) +
+          pa[2]! * (pb[0]! * pc[1]! - pb[1]! * pc[0]!)) /
+        6;
     }
     return Math.abs(volume);
   };
@@ -84,7 +100,15 @@ describe('tapered built-up sections (WIT / CONE)', () => {
     expect(findProfile('wit 600 - 900 x300x10x20')).toBe(tapered);
     const cone = findProfile('CONE600-300x12');
     expect(cone?.taper?.end.h).toBe(300);
-    for (const bad of ['WIT600-600x300x10x20', 'WIT600-30x300x10x20', 'WIT600-900x300x10', 'CONE600-600x12', 'CONE600-300x400', 'WIT600-900x300x10x20x1']) expect(findProfile(bad), bad).toBeUndefined();
+    for (const bad of [
+      'WIT600-600x300x10x20',
+      'WIT600-30x300x10x20',
+      'WIT600-900x300x10',
+      'CONE600-600x12',
+      'CONE600-300x400',
+      'WIT600-900x300x10x20x1',
+    ])
+      expect(findProfile(bad), bad).toBeUndefined();
   });
 
   it('lofts the member mesh between the end sections: the mesh volume equals mean area x length (the closed form)', () => {
@@ -99,7 +123,10 @@ describe('tapered built-up sections (WIT / CONE)', () => {
     const beam = doc.building?.elementOrder[0] as string;
     const column = doc.building?.elementOrder[1] as string;
     const beamMesh = entityOf(beam);
-    expect(meshVolume(beamMesh.positions, beamMesh.indices)).toBeCloseTo(((2 * 300 * 20 + 560 * 10 + (2 * 300 * 20 + 860 * 10)) / 2) * 8000, -2);
+    expect(meshVolume(beamMesh.positions, beamMesh.indices)).toBeCloseTo(
+      ((2 * 300 * 20 + 560 * 10 + (2 * 300 * 20 + 860 * 10)) / 2) * 8000,
+      -2,
+    );
     const coneMesh = entityOf(column);
     const area = (d: number): number => (Math.PI / 4) * (d * d - (d - 24) * (d - 24));
     expect(meshVolume(coneMesh.positions, coneMesh.indices)).toBeGreaterThan(((area(600) + area(300)) / 2) * 4000 * 0.97);
