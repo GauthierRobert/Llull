@@ -1318,6 +1318,7 @@ dependencies = [
  "llull-flow-core",
  "llull-flow-lbm",
  "llull-geomq",
+ "llull-hlr",
  "llull-media",
  "llull-meshcodec",
  "llull-meshops",
@@ -1400,6 +1401,16 @@ dependencies = [
  "pollster",
  "rayon",
  "wgpu",
+]
+
+[[package]]
+name = "llull-hlr"
+version = "0.1.0"
+dependencies = [
+ "llull-protocol",
+ "rayon",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

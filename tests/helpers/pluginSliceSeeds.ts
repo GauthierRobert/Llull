@@ -11,6 +11,7 @@ import { setSignaturePort } from '@core/commands/signaturePort';
 import type { ExecutionContext } from '@core/commands/types';
 import { scene as interferenceScene } from '../unit/systems/interference/fixtures';
 import { cableParams as electricalCableParams, portRunDoc as electricalPortRunDoc } from '../unit/systems/electrical/fixtures';
+import { drawingsDoc } from '../unit/systems/drawings/seedDocs';
 import { coordinatesDoc, spacesDoc } from '../unit/systems/spaces/seedDocs';
 import { fireproofingDoc, steelConnectionsDoc } from '../unit/plant/structures/seedDocs';
 import { penetrationsSeedDocument } from '../unit/systems/penetrations/fixtures';
@@ -760,6 +761,12 @@ export const SLICE_SEEDS: Readonly<Record<string, PluginSliceSeed>> = {
     build: steelConnectionsDoc,
     query: { name: 'steel_connection_takeoff', params: constant({}) },
     mutate: { name: 'add_assembly_connections', params: constant({ kind: 'fin_plate', toleranceMm: 400 }) },
+  },
+  drawings: {
+    roots: ['systems.drawings'],
+    build: drawingsDoc,
+    query: { name: 'refresh_drawings', params: constant({}) },
+    mutate: { name: 'define_label_rule', params: constant({ id: 'fuzz', template: '{tag} {name}' }) },
   },
   coordinates: {
     roots: ['systems.coordinates'],

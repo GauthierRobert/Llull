@@ -4,14 +4,6 @@
     "docs/plant/07-pipe-stress-flexibility/validation/plans/sc-pst-05-springs-nozzles-export.json": [
       "export_caesar_neutral"
     ],
-    "docs/plant/12-smart3d-parity/validation/plans/sc-s3p-09-volume-drawings.json": [
-      "add_key_plan",
-      "create_volume_drawings",
-      "define_label_rule",
-      "define_view_style",
-      "refresh_drawings",
-      "update_drawings"
-    ],
     "docs/plant/12-smart3d-parity/validation/plans/sc-s3p-10-mirror-copy.json": [
       "copy_objects_with_relationships",
       "mirror_objects"
@@ -97,9 +89,7 @@
       "set_design_basis"
     ],
     "docs/systems/03-services-coordination/validation/plans/sc-svc-08-volume-drawings-mirror.json": [
-      "create_volume_drawings",
       "mirror_objects",
-      "refresh_drawings",
       "set_design_basis"
     ]
   }

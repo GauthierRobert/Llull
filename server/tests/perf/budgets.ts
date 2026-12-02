@@ -150,6 +150,27 @@ export const BUDGETS = {
     'first check_s3d_export (all routes, L0-L3) of a 20 000-object plant just loaded: 5 000 members, 15 000 pipes in 2 000 lines',
   ),
   'plant.s3d.check': budget('responsive', 400, 400, 'check_s3d_export again on that document, same process'),
+  // Spec S3P TECHNICAL_SPEC 9: refresh_drawings on 200 drawings, content hash only.
+  'plant.drawings.refresh200': budget(
+    'job',
+    2000,
+    null,
+    'refresh_drawings of 200 volume drawings over a pump / drum scene (content hashes only, no svg)',
+  ),
+  'plant.drawings.create_heavy_ts': budget(
+    'job',
+    30000,
+    152000,
+    'create_volume_drawings (plan + elevation, A0) of a 25-vessel field (about 2.5M display triangles) beside a piped, supported rack, traced in TypeScript (no native binary)',
+  ),
+  'plant.drawings.export_heavy_ts': budget('job', 30000, 147000, 'export_volume_drawing (svg) of that drawing, traced in TypeScript'),
+  'plant.drawings.create_heavy': budget(
+    'job',
+    6000,
+    152000,
+    'the same create_volume_drawings with the native hidden-line tracer (llull-compute hlr): 2.8 s measured',
+  ),
+  'plant.drawings.export_heavy': budget('job', 6000, 147000, 'the same export_volume_drawing with the native tracer: 2.2 s measured'),
 } as const satisfies Record<string, Budget>;
 
 export type BudgetId = keyof typeof BUDGETS;
