@@ -19,6 +19,7 @@ import { hvacFanPoint, jetFanCount } from './commands/fan';
 import { hvacTakeoff } from './commands/takeoff';
 import { hvacDerivationGuard, hvacDocument } from './document';
 import { routeDuct } from './route/routeDuct';
+import { divideDuctRun, setDuctElbowRadius, splitDuctRun } from './route/splitCommands';
 import { approveHvacSpec, createHvacSpec, importHvacSpec } from './spec/specCommands';
 import { createHvacSystem } from './systemCommands';
 
@@ -31,6 +32,9 @@ export const hvacPlugin: CadPlugin = {
     approveHvacSpec,
     createHvacSystem,
     routeDuct,
+    splitDuctRun,
+    divideDuctRun,
+    setDuctElbowRadius,
     insertDuctComponent,
     addAirTerminal,
     sizeDucts,

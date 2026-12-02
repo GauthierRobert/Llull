@@ -1675,17 +1675,21 @@
         "B-HV7"
       ],
       "grade": "A",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
-          "route_duct"
+          "divide_duct_run",
+          "route_duct",
+          "set_duct_elbow_radius",
+          "split_duct_run"
         ],
         "tests": [
           "tests/unit/systems/hvac/commands.test.ts",
-          "tests/unit/systems/hvac/sizingPressure.test.ts"
+          "tests/unit/systems/hvac/sizingPressure.test.ts",
+          "tests/unit/systems/hvac/splitDivision.test.ts"
         ]
       },
-      "gap": "spec elbows at every turn, tee / take-off branches and in-line transitions; a routed run cannot be split afterwards (Insert Split / Division) and the elbow radius comes from the spec row only",
+      "gap": null,
       "priority": "MUST",
       "closes": {
         "fr": [

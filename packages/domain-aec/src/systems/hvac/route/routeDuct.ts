@@ -13,6 +13,7 @@ import { resolveServicePort } from '../../ports/model';
 import { refuse } from '../codes';
 import {
   DUCT_SHAPES,
+  ELBOW_RADIUS_FACTOR_MAX,
   SYSTEM_TYPES,
   getHvac,
   withHvac,
@@ -205,6 +206,14 @@ export const routeDuct = defineCommand({
       .string()
       .describe('Id of a lining row of the spec (spec.coverings): the free section shrinks by its thickness on every side.')
       .optional(),
+    elbowRadiusFactor: z
+      .number()
+      .positive()
+      .max(ELBOW_RADIUS_FACTOR_MAX)
+      .describe(
+        'Elbow centreline radius as a multiple of the duct dimension in the turn plane, for every turn of this run (overrides the spec row radiusFactor; the loss coefficient stays the spec row). Default: the spec row. Change later with set_duct_elbow_radius.',
+      )
+      .optional(),
   }),
   run: (doc, given): CommandResult => {
     const fail: Fail = (code, reason, ids = [], paths = []) => refuse(doc, 'route_duct', code, reason, ids, paths);
@@ -261,6 +270,7 @@ export const routeDuct = defineCommand({
       entityIds: [],
       ...(params.insulationId === undefined ? {} : { insulationId: params.insulationId }),
       ...(params.liningId === undefined ? {} : { liningId: params.liningId }),
+      ...(params.elbowRadiusFactor === undefined ? {} : { elbowRadiusFactor: params.elbowRadiusFactor }),
     };
     const geometry = ductGeometry(run, spec);
     if (!geometry.ok) return fail(geometry.code, geometry.reason, [], ['legs']);

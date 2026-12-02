@@ -19,6 +19,9 @@ const REMEDIATION: Readonly<Record<string, string>> = {
     'Give a start (port, point or run + atMm), legs with a direction (+X.. or a vector) and a length > 0 longer than the elbow tangents, a shape the spec lists, and a system.',
   HVC_COVERING_INVALID:
     'A run covering is a row of its spec: add { id, kind "insulation" | "lining", material, thicknessMm, source } to spec.coverings (import_hvac_spec replace: true) and pass its id; a lining must leave a free section (thickness x 2 < the smallest duct dimension).',
+  HVC_SPLIT_INVALID:
+    'Give atMm inside the run (0 < atMm < its length) on a straight stretch: not on a corner or within the tangents of an elbow; both halves must still derive.',
+  HVC_SPLIT_BLOCKED: 'Cut elsewhere: not inside a component, and not exactly where a branch run or terminal sits.',
   HVC_SPACE_DATA_MISSING:
     'Name existing spaces (define_space) or rooms (add_room) with a floor area and height, and give every input of the basis explicitly (the description lists them per basis); nothing is defaulted.',
   HVC_AIRFLOW_INVALID:
