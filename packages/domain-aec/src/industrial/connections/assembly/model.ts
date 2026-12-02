@@ -1,16 +1,14 @@
 /**
- * `doc.plant.steelConnections` (gap 12 S3P-M9, FR-S3P-48, S3P-STR-03 / 04): steel connections by rule as records at a member end - frame connections (end offsets) and assembly
- * connections (shear clip angles, fin plates, gussets, splices) with their cope / cutback and derived plate, angle and bolt quantities. The records carry detailing quantities, not solids:
- * quantities are re-derived from the rule table and the members' sections on every read. mm only.
+ * `doc.plant.steelConnections` (gap 12 S3P-M9, FR-S3P-48, S3P-STR-03 / 04): steel connections by rule as records at a member end - frame connections (end offsets, re-evaluated when the
+ * support moves) and assembly connections (shear clip angles, fin plates, gussets, splices) with their cope / cutback. Inputs are stored; quantities and bodies are derived on read. mm only.
  */
 
 import type { CadDocument } from '@core/model/types';
-import type { Vec3 } from '@core/model/vectors';
 import { ownValues } from '../../../systems/shared/own';
 
 export const CONNECTION_KINDS = ['frame', 'shear_clip', 'fin_plate', 'gusset', 'splice'] as const;
 export type ConnectionKind = (typeof CONNECTION_KINDS)[number];
-export const FRAME_TYPES = ['axis_along', 'flush', 'gap', 'seated'] as const;
+export const FRAME_TYPES = ['axis_along', 'flush', 'gap', 'seated', 'align'] as const;
 export type FrameType = (typeof FRAME_TYPES)[number];
 
 export interface CopeCut {
@@ -37,6 +35,10 @@ export interface ConnectionDetail {
   readonly copeRemovedKg: number;
 }
 
+/**
+ * A connection stores its INPUTS only (kind, member end, support, frame type, gap, bolt size, cope on / off): nodes, copes, plate / angle / bolt quantities and the bodies are
+ * re-derived from the members' current geometry and sections on every read (`derive.ts`), so a resized or moved member re-derives them (L8).
+ */
 export interface SteelConnection {
   readonly id: string;
   readonly kind: ConnectionKind;
@@ -45,16 +47,18 @@ export interface SteelConnection {
   readonly end: 'start' | 'end';
   /** The member it frames into (support); for a splice the member it continues. */
   readonly supportId: string;
-  /** Node: the member end in world mm when the connection was made. */
-  readonly nodeMm: Vec3;
   /** Frame connections only. */
   readonly frameType?: FrameType;
   readonly gapMm?: number;
-  /** Frame connections only: the member end moved by this vector (world mm) to reach the connected position. */
-  readonly movedByMm?: Vec3;
-  readonly cope?: CopeCut;
-  readonly detail?: ConnectionDetail;
+  /** Assembly connections only. */
+  readonly boltDiameterMm?: number;
+  /** Assembly shear clip / fin plate: cope a flush supported beam (default on). */
+  readonly cope?: boolean;
 }
+
+/** A member end has at most one frame connection and one assembly connection: the key of that slot. */
+export const connectionSlot = (connection: Pick<SteelConnection, 'kind' | 'memberId' | 'end'>): string =>
+  `${connection.kind === 'frame' ? 'frame' : 'assembly'}:${connection.memberId}:${connection.end}`;
 
 export interface SteelConnectionsSlice {
   readonly version: 1;

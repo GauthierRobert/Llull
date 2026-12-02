@@ -3,24 +3,9 @@
 import { z } from '@core/commands/schema';
 import { sliceSchemaErrors } from '@core/plugins/sliceSchema';
 import { orderErrors } from '../../../systems/shared/orderErrors';
-import { CONNECTION_KINDS, FRAME_TYPES } from './model';
+import { CONNECTION_KINDS, FRAME_TYPES, connectionSlot } from './model';
 
 const finite = z.number().finite();
-const point3 = z.tuple([finite, finite, finite]);
-
-const detailSchema = z.object({
-  plateThicknessMm: finite.positive().optional(),
-  plateWidthMm: finite.positive().optional(),
-  plateHeightMm: finite.positive().optional(),
-  angleLegMm: finite.positive().optional(),
-  angleThicknessMm: finite.positive().optional(),
-  lengthMm: finite.positive().optional(),
-  boltCount: z.number().int().min(0),
-  boltDiameterMm: finite.positive(),
-  weldLengthMm: finite.min(0),
-  massKg: finite.min(0),
-  copeRemovedKg: finite.min(0),
-});
 
 const connectionSchema = z.object({
   id: z.string(),
@@ -28,12 +13,10 @@ const connectionSchema = z.object({
   memberId: z.string(),
   end: z.enum(['start', 'end']),
   supportId: z.string(),
-  nodeMm: point3,
   frameType: z.enum(FRAME_TYPES).optional(),
   gapMm: finite.min(0).optional(),
-  movedByMm: point3.optional(),
-  cope: z.object({ depthMm: finite.positive(), lengthMm: finite.positive() }).optional(),
-  detail: detailSchema.optional(),
+  boltDiameterMm: finite.positive().optional(),
+  cope: z.boolean().optional(),
 });
 
 const sliceSchema = z.object({ version: z.literal(1), connections: z.record(z.string(), connectionSchema), order: z.array(z.string()) });
@@ -47,8 +30,14 @@ export function steelConnectionsErrors(raw: unknown): string[] {
   if (shape.length > 0) return shape;
   const slice = raw as Slice;
   const errors = orderErrors('plant.steelConnections', 'connection', slice.connections, slice.order);
-  for (const connection of Object.values(slice.connections))
+  const slots = new Map<string, string>();
+  for (const connection of Object.values(slice.connections)) {
     if ((connection.kind === 'frame') !== (connection.frameType !== undefined))
       errors.push(`plant.steelConnections.connections.${connection.id}.frameType: required exactly for kind frame`);
+    const slot = connectionSlot(connection);
+    const first = slots.get(slot);
+    if (first !== undefined) errors.push(`plant.steelConnections.connections.${connection.id}: slot ${slot} is already held by ${first}`);
+    else slots.set(slot, connection.id);
+  }
   return errors;
 }

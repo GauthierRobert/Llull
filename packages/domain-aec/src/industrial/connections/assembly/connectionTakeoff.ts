@@ -5,10 +5,10 @@ import type { CommandResult } from '@core/commands/types';
 import { report } from '@core/commands/noop';
 import { refuseConnections } from './codes';
 import { CONNECTION_KINDS, getSteelConnections, steelConnectionsOf } from './model';
-import { connectionRow, connectionTotals } from './rows';
+import { connectionRow, connectionTotals, derivedRows } from './rows';
 
 /**
- * @affects none; data = { connections, totals: { count, byKind, bolts, weldLengthMm, massKg, copeRemovedKg } }
+ * @affects none; data = { connections (derived from the members now), totals: { count, byKind, bolts, weldLengthMm, massKg, copeRemovedKg } }
  * @failure non-mm -> SCN_UNITS_UNSUPPORTED; unknown connection id -> SCN_CONNECTION_UNKNOWN
  */
 export const steelConnectionTakeoff = defineCommand({
@@ -41,7 +41,8 @@ export const steelConnectionTakeoff = defineCommand({
         (params.kinds === undefined || params.kinds.includes(connection.kind)) &&
         (params.memberIds === undefined || params.memberIds.includes(connection.memberId)),
     );
-    const totals = connectionTotals(wanted);
+    const rows = derivedRows(doc, wanted);
+    const totals = connectionTotals(rows);
     return report(
       doc,
       wanted.length === 0
@@ -49,7 +50,7 @@ export const steelConnectionTakeoff = defineCommand({
         : `Steel connections: ${wanted.length} (${Object.entries(totals.byKind)
             .map(([kind, n]) => `${n} ${kind}`)
             .join(', ')}), ${totals.bolts} bolts, ${totals.massKg.toFixed(1)} kg.`,
-      { connections: wanted.map(connectionRow), totals },
+      { connections: rows.map((row) => connectionRow(row)), totals },
     );
   },
 });

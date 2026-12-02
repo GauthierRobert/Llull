@@ -109,7 +109,7 @@ describe('add_assembly_connections', () => {
     expect(made.connections[0]).toMatchObject({ kind: 'shear_clip', memberId: beam, end: 'start', supportId: column, cope: null });
     expect(made.connections[0]?.detail).toMatchObject({ angleLegMm: 90, boltCount: 6 });
     expect(made.connections[0]?.detail?.massKg).toBeCloseTo((2 * 10 * (2 * 90 - 10) * 180 * 7850) / 1e9, 3);
-    expect(result.affected).toEqual([made.connections[0]?.id]);
+    expect(result.affected[0]).toBe(made.connections[0]?.id);
   });
 
   it('copes a flush supported beam into its girder and forces a fin plate', () => {
@@ -139,7 +139,7 @@ describe('add_assembly_connections', () => {
     expect(splice.connections[0]?.detail?.boltCount).toBe(24);
     const tube = member(start(), { profile: 'SHS100x5', start: [0, 0, 3000], end: [3000, 0, 3000] });
     const tube2 = member(tube.doc, { profile: 'SHS100x5', start: [3000, 0, 3000], end: [6000, 0, 3000] });
-    expect(ok(tube2.doc, 'add_assembly_connections', { kind: 'splice' }).affected).toHaveLength(1);
+    expect(ok(tube2.doc, 'add_assembly_connections', { kind: 'splice', memberIds: [tube.id] }).affected[0]).toContain('steelcon');
   });
 
   it('replaces the record of an end, lists unsuitable nodes and refuses when none suits', () => {

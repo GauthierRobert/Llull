@@ -91,3 +91,11 @@ export function findNode(
   }
   return best;
 }
+
+/** The node of the end of `geo` against a given `support` (no tolerance test): closest axis point and the surface gap. */
+export function nodeAgainst(geo: MemberGeo, end: 'start' | 'end', support: MemberGeo): Node {
+  const point = endPoint(geo, end);
+  const { point: axisPoint, distance } = closestOnAxis(support, point);
+  const direction: Vec3 = distance > 1e-9 ? scale3(sub3(point, axisPoint), 1 / distance) : [0, 0, 1];
+  return { support, axisPoint, gapMm: distance - halfExtentAlong(support, direction) };
+}

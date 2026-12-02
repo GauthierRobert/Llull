@@ -7,38 +7,16 @@ import type { CadDocument } from '@core/model/types';
 import type { Vec3 } from '@core/model/vectors';
 import { appendAll } from '@lib/appendAll';
 import { nextId } from '@lib/id';
-import { add3, dot3, hypot3, scale3, sub3 } from '@lib/vec3';
+import { hypot3, sub3 } from '@lib/vec3';
 import { refuseConnections } from './codes';
-import { FRAME_TYPES, getSteelConnections, steelConnectionsOf, withSteelConnections, type FrameType, type SteelConnection } from './model';
-import { endPoint, findNode, halfExtentAlong, memberGeos, type MemberGeo, type Node } from './nodes';
-import { connectionRow } from './rows';
-
-/** The end of `geo` after connecting to `node` with `type` and `gapMm`, or a reason it cannot. */
-function connectedEnd(
-  geo: MemberGeo,
-  end: 'start' | 'end',
-  node: Node,
-  type: FrameType,
-  gapMm: number,
-  toleranceMm: number,
-): Vec3 | string {
-  const point = endPoint(geo, end);
-  if (type === 'axis_along') return node.axisPoint;
-  if (type === 'seated') {
-    const baseZ = Math.abs(node.support.d[2]) > 0.9 ? Math.max(node.support.start[2], node.support.end[2]) : node.axisPoint[2];
-    const supportTop = baseZ + halfExtentAlong(node.support, [0, 0, 1]);
-    const memberHalf = halfExtentAlong(geo, [0, 0, 1]);
-    if (supportTop > point[2] + memberHalf + toleranceMm) return 'the support top is above the member end (nothing to sit on)';
-    return [point[0], point[1], supportTop + memberHalf + gapMm];
-  }
-  const outward = scale3(end === 'end' ? geo.d : scale3(geo.d, -1), 1);
-  const wanted = -(halfExtentAlong(node.support, outward) + gapMm);
-  return add3(point, scale3(outward, wanted - dot3(sub3(point, node.axisPoint), outward)));
-}
+import { FRAME_TYPES, connectionSlot, getSteelConnections, steelConnectionsOf, withSteelConnections, type SteelConnection } from './model';
+import { connectedEnd } from './frameEnd';
+import { endPoint, findNode, memberGeos, type MemberGeo } from './nodes';
+import { connectionRow, derivedRows } from './rows';
 
 /**
- * @affects building steel member ends (moved through update_steel_member, composed), plant.steelConnections.connections (one frame record per connected end; an end with a record gets it replaced, same id)
- * @invariant axis_along: the end goes to the support axis; flush / gap: the end moves ALONG ITS OWN AXIS to the support section face + gapMm (flush = gap 0); seated: only the end z changes so the member underside sits on the support top (+ gapMm); a member and its support share a level; ids are step-scoped (`steelcon-<step>.<k>`)
+ * @affects building steel member ends (moved through update_steel_member, composed), plant.steelConnections.connections (one frame record per connected end; an end with a frame record gets it replaced, same id; assembly records are separate)
+ * @invariant axis_along: the end goes to the support axis; align: z only, member top = support top; flush / gap: the end moves ALONG ITS OWN AXIS to the support section face + gapMm (flush = gap 0); seated: only the end z changes so the member underside sits on the support top (+ gapMm); a member and its support share a level; ids are step-scoped (`steelcon-<step>.<k>`)
  * @failure non-mm -> SCN_UNITS_UNSUPPORTED; unknown member -> SCN_MEMBER_UNKNOWN; no member end at a node -> SCN_NO_NODE; every move refused or unsuitable -> SCN_MOVE_REFUSED / SCN_SEAT_UNSUPPORTED (nothing applied)
  */
 export const connectMembers = defineCommand({
@@ -46,7 +24,7 @@ export const connectMembers = defineCommand({
   description:
     'Frame connections with end offsets and autoconnect by tolerance: every member end within toleranceMm of another member section (default 50 mm; memberIds default = every steel member, supportIds limits the supports) is moved to its connected position and recorded. ' +
     'type "axis_along" (default): the end goes to the support axis; "flush": the end meets the support section face (moving along the member\'s own axis); "gap": as flush but gapMm clear of the face; "seated": the member underside sits on the support top (+ gapMm), only the end z changes. ' +
-    'Moves go through update_steel_member (base plates, pipe supports and moment connections follow as there). A member end already at its connected position is only recorded. Records are replaced per member end. Mm documents only.',
+    'Moves go through update_steel_member (base plates, pipe supports and moment connections follow as there). A member end already at its connected position is only recorded. A frame record is replaced per member end and is RE-EVALUATED whenever its support moves or is resized (the end follows it; a member moved by itself is not pulled back; remove_steel_connection detaches). Mm documents only.',
   params: z.object({
     memberIds: z
       .array(z.string())
@@ -76,12 +54,13 @@ export const connectMembers = defineCommand({
     const [gapMm, tolerance] = [params.gapMm ?? 0, params.toleranceMm ?? 50];
     const only = params.supportIds === undefined ? undefined : new Set(params.supportIds);
     const slice = getSteelConnections(doc);
-    const existing = new Map(steelConnectionsOf(slice).map((connection) => [`${connection.memberId}:${connection.end}`, connection]));
+    const existing = new Map(steelConnectionsOf(slice).map((connection) => [connectionSlot(connection), connection]));
     let current: CadDocument = doc;
     const records: SteelConnection[] = [];
     const problems: string[] = [];
+    const movedBy = new Map<string, Vec3>();
     let nodes = 0;
-    for (const id of params.memberIds ?? [...geos.keys()]) {
+    for (const id of [...new Set(params.memberIds ?? [...geos.keys()])]) {
       const geo = geos.get(id) as MemberGeo;
       const moves: Partial<Record<'start' | 'end', Vec3>> = {};
       const pending: SteelConnection[] = [];
@@ -102,16 +81,15 @@ export const connectMembers = defineCommand({
         const moved = sub3(target, from);
         if (hypot3(moved) > 1e-6) moves[end] = [target[0], target[1], target[2] - geo.elevation];
         pending.push({
-          id: existing.get(`${id}:${end}`)?.id ?? nextId('steelcon'),
+          id: existing.get(connectionSlot({ kind: 'frame', memberId: id, end }))?.id ?? nextId('steelcon'),
           kind: 'frame',
           memberId: id,
           end,
           supportId: node.support.id,
-          nodeMm: target,
           frameType: type,
           gapMm,
-          movedByMm: moved,
         });
+        movedBy.set(`${id}:${end}`, moved);
       }
       if (pending.length === 0) continue;
       if (moves.start !== undefined || moves.end !== undefined) {
@@ -139,12 +117,12 @@ export const connectMembers = defineCommand({
       connections: { ...base.connections, ...Object.fromEntries(records.map((record) => [record.id, record])) },
       order: [...base.order, ...records.filter((record) => !base.order.includes(record.id)).map((record) => record.id)],
     });
-    const moved = records.filter((record) => record.movedByMm !== undefined && hypot3(record.movedByMm) > 1e-6).length;
+    const moved = records.filter((record) => hypot3(movedBy.get(`${record.memberId}:${record.end}`) ?? [0, 0, 0]) > 1e-6).length;
     return {
       document,
       summary: `Connected ${records.length} member end(s) (${type}${type === 'gap' || type === 'seated' ? `, gap ${gapMm} mm` : ''}): ${moved} moved, ${records.length - moved} already in place${problems.length > 0 ? `; not connected: ${problems.join('; ')}` : ''}.`,
       affected: [...new Set([...records.map((record) => record.memberId), ...records.map((record) => record.id)])],
-      data: { connections: records.map(connectionRow), problems },
+      data: { connections: derivedRows(document, records).map((row) => connectionRow(row, movedBy.get(`${row.connection.memberId}:${row.connection.end}`))), problems },
     };
   },
 });
