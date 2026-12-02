@@ -929,21 +929,27 @@
         "A-E7"
       ],
       "grade": "B",
-      "llull": "absent",
-      "evidence": {},
-      "gap": "only box / cylinder blocks for these types",
-      "priority": "SHOULD",
-      "closes": {
-        "fr": [
-          "FR-S3P-14"
-        ],
+      "llull": "partial",
+      "evidence": {
         "commands": [
           "add_air_cooler",
           "add_fired_heater",
           "add_compressor",
           "add_filter_vessel",
           "add_skid"
+        ],
+        "tests": [
+          "tests/unit/plant/equipment/templatesS3p.test.ts",
+          "tests/unit/plant/parity/scS3p04Equipment.test.ts"
         ]
+      },
+      "gap": "envelope templates (boxes and cylinders with free-location nozzles, one given vendor weight), not vendor sheets per type: no tube count / coil / casing model, a skid references its children (it does not move or re-elevate them), filter internals are not modelled",
+      "priority": "SHOULD",
+      "closes": {
+        "fr": [
+          "FR-S3P-14"
+        ],
+        "commands": []
       }
     },
     {
@@ -960,21 +966,22 @@
       "evidence": {
         "commands": [
           "add_equipment",
-          "add_nozzle"
+          "add_nozzle",
+          "add_equipment_from_shape",
+          "equipment_ports"
         ],
         "tests": [
-          "tests/unit/plant/equipment/nozzles.test.ts"
+          "tests/unit/plant/equipment/nozzles.test.ts",
+          "tests/unit/plant/equipment/templatesS3p.test.ts"
         ]
       },
-      "gap": "a free equipment is one box / cylinder; no composed shapes and no imported vendor body",
+      "gap": "an imported vendor body (mesh, STEP body or solid) becomes tagged equipment with piping nozzles and service ports, but its body is the bounding-box envelope of the shape (the source entity stays as the visual); no composed multi-shape equipment",
       "priority": "SHOULD",
       "closes": {
         "fr": [
           "FR-S3P-16"
         ],
-        "commands": [
-          "add_equipment_from_shape"
-        ]
+        "commands": []
       }
     },
     {
@@ -1012,17 +1019,22 @@
         "B-HV10"
       ],
       "grade": "A",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
           "add_equipment_port",
-          "route_duct"
+          "equipment_ports",
+          "route_duct",
+          "route_containment",
+          "add_equipment_foundation"
         ],
         "tests": [
-          "tests/unit/systems/hvac/commands.test.ts"
+          "tests/unit/systems/hvac/commands.test.ts",
+          "tests/unit/systems/electrical/containmentPorts.test.ts",
+          "tests/unit/plant/equipment/foundation.test.ts"
         ]
       },
-      "gap": "HVAC, cableway, conduit and foundation ports on equipment (follow the equipment); route_duct starts from HVAC ports, route_containment does not read cableway / conduit ports yet and no foundation uses its port (S3P-M8)",
+      "gap": null,
       "priority": "MUST",
       "closes": {
         "fr": [
@@ -1042,21 +1054,24 @@
         "B-ST15"
       ],
       "grade": "A",
-      "llull": "absent",
+      "llull": "partial",
       "evidence": {
         "commands": [
-          "add_footing"
+          "add_footing",
+          "add_equipment_foundation"
+        ],
+        "tests": [
+          "tests/unit/plant/equipment/foundation.test.ts",
+          "tests/unit/plant/parity/scS3p04Equipment.test.ts"
         ]
       },
-      "gap": "add_footing places a pad under a point; nothing reads the equipment footprint, weight or bolt pattern",
+      "gap": "block / pedestal / octagon foundation from the footprint, foundation-port bolt holes, grout, mass ratio and takeoff; no base plate or leg sizing, no anchor bolt design, and the vertical loads are reported (data.loads) but check_foundations reads portal-frame columns only",
       "priority": "MUST",
       "closes": {
         "fr": [
           "FR-S3P-15"
         ],
-        "commands": [
-          "add_equipment_foundation"
-        ]
+        "commands": []
       }
     },
     {

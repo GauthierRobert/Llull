@@ -1,6 +1,6 @@
 # Gap 12 S3P — Smart 3D capability parity: technical specification
 
-Gap id: **S3P** · Status: S3P-M1..M3 built 2026-12-01, S3P-M4..M6 built 2026-12-02 (§13), M7..M11 specification · Written 2026-11-30 · Companions:
+Gap id: **S3P** · Status: S3P-M1..M3 built 2026-12-01, S3P-M4..M6 and M8 built 2026-12-02 (§13), M7, M9..M11 specification · Written 2026-11-30 · Companions:
 [FUNCTIONAL_SPEC.md](FUNCTIONAL_SPEC.md) (`FR-S3P-nn`) · [GAP_ANALYSIS.md](GAP_ANALYSIS.md) · [PARITY_MATRIX.md](PARITY_MATRIX.md) ·
 [validation/README.md](validation/README.md) (`VC-S3P-nn`).
 
@@ -398,7 +398,7 @@ checked and committed by a TS command).
 [../09-plant-visualization-review/TECHNICAL_SPEC.md](../09-plant-visualization-review/TECHNICAL_SPEC.md) (BVH, review) ·
 [../11-smart3d-interop/TECHNICAL_SPEC.md](../11-smart3d-interop/TECHNICAL_SPEC.md) (file routes).
 
-## 13. As built (S3P-M1..M3, 2026-12-01; S3P-M4..M6, 2026-12-02)
+## 13. As built (S3P-M1..M3, 2026-12-01; S3P-M4..M6, M8, 2026-12-02)
 
 Parity score 54 % → 63 % after M1..M3 → 75 % after M4..M6 (PARITY_MATRIX.md; the FUNCTIONAL_SPEC KPI asked ≥ 74 % after the MUST items). Every command lives in a plugin of `packages/domain-aec/src/systems/` (slice `doc.systems`, one optional sub-record per
 area, SYS-2); **no core change**: SYS1 O1 was not needed for these milestones (the lock guard uses `CadPlugin.guards`, the To Do providers are a registry inside
@@ -413,6 +413,7 @@ domain-aec, the local check is the interference plugin's `DocumentExtension.reco
 | S3P-M4 | `hvac` (`hvac`), `systems/hvac/` + `servicePorts` (`plant_equipment`), `systems/ports/` + `systems/shared/friction.ts` | see [systems 01 HVC §11](../../systems/01-hvac/TECHNICAL_SPEC.md); `add_equipment_port` | SC-S3P-01 (`scS3p01Hvac.test.ts`), VC-S3P-01..05 (`tests/unit/systems/hvac/`) |
 | S3P-M5 | `supports` (`supports`), `systems/supports/` | `import_support_catalog`, `define_support_assembly`, `place_supports`, `support_loads`, `check_supports`, `support_bom`, `export_support_drawing` | SC-S3P-03 (`scS3p03Supports.test.ts`), VC-S3P-10..14 (`tests/unit/systems/supports/`) |
 | S3P-M6 | `spaces` (`spaces`), `systems/spaces/`; `coordinates` (`coordinates`), `systems/coordinates/` | `define_space`, `attach_space`, `delete_space`, `space_contents`, `check_spaces`, `set_ex_rating`, `check_hazardous_areas`; `define_coordinate_system`, `define_ship_frames`, `define_alignment_frame`, `define_map_conversion`, `set_active_coordinate_system`, `coordinates_in_frame`, `list_coordinate_systems`, `add_elevation_plane`, `add_radial_grid`, `grid_point` | SC-S3P-06 (`scS3p06Spaces.test.ts`), VC-S3P-20, 22 (`tests/unit/systems/spaces/`, `tests/unit/systems/coordinates/`) |
+| S3P-M8 | `equipmentFoundations` (`plant_equipment`), `systems/foundations/`; templates in `plant/equipment/templates/` (plugin `plant-equipment`); service ports `systems/ports/` | `add_air_cooler`, `add_fired_heater`, `add_compressor`, `add_filter_vessel`, `add_skid`, `add_equipment_from_shape`, `add_equipment_foundation`; `equipment_ports` lists service ports; `route_containment` `from.port` / `to.port` on cableway / conduit ports | SC-S3P-04 (`scS3p04Equipment.test.ts`), VC-S3P-15, 16 (`tests/unit/plant/equipment/foundation.test.ts`, `templatesS3p.test.ts`), `tests/unit/systems/electrical/containmentPorts.test.ts` |
 
 Decisions and deviations:
 
@@ -458,6 +459,26 @@ Decisions and deviations:
   instead of a member; `HSP_REFERENCE_UNKNOWN` / `HSP_REFERENCE_SIDE`) and `place_trapeze` (several pipes on one strut, rods or posts, simply supported beam
   statics; pipes, HVAC ducts and electrical trays on one strut, systems 03 §7). Not built: seismic bracing (SVC-M3). Plan SC-S3P-03 corrected to realise its description: CL 4200 on a 12 m +Y leg, three IPE300 beams with underside EL 5000 (axis 5150), so the
   4 m spacing gives three hangers (the +X leg points have no steel and are reported as skipped); `ruleSet` dropped (the plan names its template).
+- **Equipment templates and foundations (M8)**: one new template kind `assembly` (`AssemblyTemplate`, `plantData.ts`) carries the five envelope types — `air_cooler`, `fired_heater`,
+  `compressor`, `skid`, `imported` — as boxes and vertical cylinders in the equipment frame (origin = middle of the plan bounding box, floor z = 0) with free-location nozzles;
+  `size` / `shape` / `weight` are re-derived like any 03 EQP template (`assemblyLegacy`), so clash, floor loads, schedules, IFC (`Template = assembly`), `equipment_weights` /
+  `equipment_cog` (the given `weightKg` as one lump; without one `EQP_DESIGN_DATA_MISSING`), `check_equipment` (`checkAssembly`: missing weight warning, review always required),
+  `equipment_datasheet` and the load-time validator (`validateAssembly.ts`) work unchanged; `update_equipment_parameters` refuses an assembly (`EQP_NOT_PARAMETRIC`: recreate it or
+  `move_building_element`). `add_filter_vessel` is `add_vessel` with a `filterType` in the default name. `add_skid` references its children by tag (derived skid = smallest rectangle
+  covering the children + margin, in the world frame); it does not move or re-elevate them. `add_equipment_from_shape` takes the bounding box of an existing 3D entity as the read-only
+  envelope body (the source entity is not changed or hidden), piping ports as nozzles and the other disciplines as service ports; refusal `EQP_SHAPE_UNKNOWN`. Plan SC-S3P-04 corrected:
+  `add_air_cooler` / `add_compressor` need a `location` (E-201 at [0, 12000], K-301 at [12000, 0]); the plan's fan rings (3600) are wider than its 3000 bays and are reported in
+  `data.warnings` (`EQP_FAN_WIDER_THAN_BUNDLE`), not refused.
+  A foundation is a record keyed on the equipment element id (`doc.systems.foundations`, one per equipment; a second call replaces it) holding only inputs; plan, anchor bolts,
+  volumes, mass ratio and loads are re-derived from the current equipment and its foundation port (`size.ts`), the body (`efnd-<equipment id>/body`, `/grout`) is re-derived in
+  `reconcile` when foundations, building or ports change (deleting the equipment removes its foundation), is read-only (derivation guard), omitted from saved files, a clash body (connected to its equipment), an `IfcFooting`
+  (`Pset_llullFoundation`) and `quantity_takeoff` lines `equipmentFoundation.<type>.m3|kg|m2|ea`, `.grout.m3`, `.anchor-bolt.ea`. Closed forms: block = (footprint or bolt extent) + 2 edge,
+  pedestal = bolt pattern extent + 2 edge, octagon across flats = D + 2 edge (round) or the block diagonal; concrete 2400 kg/m3; mass ratio = concrete / machine weight (grout excluded) against
+  `minMassRatio` (project default 3) for rotating equipment (default true for pumps and compressors) -> warning `EQF_MASS_RATIO` in `data.findings`, `EQF_WEIGHT_UNKNOWN` without a
+  machine weight, `EQF_BEARING` against `soilBearingKpa`. `data.loads` reports the vertical loads for a foundation check; `check_foundations` itself still reads portal-frame columns only.
+  `equipment_ports` lists the service ports after the nozzles of each equipment (every row has `discipline`, `piping` for nozzles). `route_containment` starts (`from.port`) and ends
+  (`to.port`, `ELC_PORT_MISMATCH`) on the cableway ports (tray, ladder, basket, trunking) and conduit ports (conduit) of equipment; the run keeps `fromPortId` / `toPortId` (an end on a
+  port is not `ELC_OPEN_END`; extending the run drops the port it left). Not built: S3P-EQP-10 placement constraints (stays partial), base plate / leg sizing and anchor bolt design.
 - **Spaces and coordinates (M6)**: spaces are boxes or extruded polygons with kinds, a hierarchy and an optional hazard (zone, gas group, T-class); attached
   spaces store host + offset only and are recomputed from the host (they follow moves); membership by centroid / overlap / inside over building-element
   boxes and every registered clash source (prisms test their bounding box, conservative). Attached maintenance / operation spaces join the interference

@@ -1,6 +1,6 @@
 {
   "id": "SC-S3P-04",
-  "status": "UNBUILT - specification scenario (TECHNICAL_SPEC 4). Built steps run today; unbuilt steps are skipped by the scenario runner until their milestone. Run with build_project onError \"continue\".",
+  "status": "BUILT - gap 12 S3P-M8 (TECHNICAL_SPEC 4.4, 13). Run with build_project onError \"continue\"; asserted by tests/unit/plant/parity/scS3p04Equipment.test.ts.",
   "validates": [
     "VC-S3P-15",
     "VC-S3P-16"
@@ -8,16 +8,6 @@
   "description": "Block foundation under P-101 (1200 x 600 base, 150 edge, 600 high): 1500 x 900 x 600, 0.81 m3, 1944 kg, mass ratio 2.9908 < 3 (EQF_MASS_RATIO warning), anchors at (+-525, +-225). Air cooler E-201 (2 bays, inlet / outlet headers) and compressor K-301 with HVAC, cableway and foundation ports.",
   "units": "mm",
   "onError": "continue",
-  "unbuilt": [
-    "add_air_cooler",
-    "add_compressor",
-    "add_equipment_foundation"
-  ],
-  "unbuiltParams": {
-    "equipment_ports": [
-      "non-piping disciplines"
-    ]
-  },
   "actions": [
     {
       "command": "add_equipment",
@@ -51,6 +41,10 @@
       "command": "add_air_cooler",
       "params": {
         "tag": "E-201",
+        "location": [
+          0,
+          12000
+        ],
         "bays": 2,
         "tubeLengthMm": 9000,
         "bundleWidthMm": 3000,
@@ -67,6 +61,10 @@
       "command": "add_compressor",
       "params": {
         "tag": "K-301",
+        "location": [
+          12000,
+          0
+        ],
         "type": "centrifugal",
         "casing": {
           "lengthMm": 2500,

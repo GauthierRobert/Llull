@@ -4,11 +4,6 @@
     "docs/plant/07-pipe-stress-flexibility/validation/plans/sc-pst-05-springs-nozzles-export.json": [
       "export_caesar_neutral"
     ],
-    "docs/plant/12-smart3d-parity/validation/plans/sc-s3p-04-equipment-foundation.json": [
-      "add_air_cooler",
-      "add_compressor",
-      "add_equipment_foundation"
-    ],
     "docs/plant/12-smart3d-parity/validation/plans/sc-s3p-05-structure-fireproofing-penetrations.json": [
       "add_fireproofing",
       "find_penetrations",
