@@ -2,6 +2,7 @@
 
 import type { CadDocument } from '@core/model/types';
 import type { DocumentExtension } from '@core/plugins/plugin';
+import { appendAll } from '@lib/appendAll';
 import { isRecord } from '@lib/isRecord';
 import { commitBuilding } from '../../building/evaluate/evaluateElements';
 import { getBuilding, withElement } from '../../building/model';
@@ -62,7 +63,7 @@ function reconcile(previous: CadDocument, next: CadDocument): { document: CadDoc
       constraints: Object.fromEntries(Object.entries(current.constraints).filter(([id]) => !gone.has(id))),
       constraintOrder: current.constraintOrder.filter((id) => !gone.has(id)),
     });
-    affected.push(...released);
+    appendAll(affected, released);
   }
   return doc === next ? quiet : { document: doc, notes, affected };
 }

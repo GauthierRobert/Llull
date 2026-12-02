@@ -37,6 +37,37 @@ const portSchema = z.object({
   boltHoles: z.array(z.array(z.number())).optional().describe('Foundation port: anchor bolt holes [x, y] in the equipment frame.'),
 });
 
+type PortInput = z.infer<typeof portSchema>;
+
+/** The piping ports of `ports` as raw nozzles (mm) and their one rating, or the refusal with its param path. */
+function pipingPorts(
+  doc: Parameters<typeof toMm>[0],
+  ports: readonly PortInput[],
+): { piping: RawNozzle[]; ratings: Set<string> } | { error: string; code: string; path: string } {
+  const marks = ports.map((port) => port.mark);
+  const twin = marks.find((mark, index) => marks.indexOf(mark) !== index);
+  if (twin !== undefined) return { code: 'EQP_NOZZLE_MARK_DUPLICATE', error: `port mark ${twin} is used twice`, path: 'ports' };
+  const piping: RawNozzle[] = [];
+  for (const [index, port] of ports.entries()) {
+    if (port.discipline !== 'piping') continue;
+    if (port.size?.dn === undefined)
+      return { code: 'EQP_PARAM_INVALID', error: `piping port ${port.mark} needs size.dn`, path: `ports.${index}.size.dn` };
+    piping.push({
+      mark: port.mark,
+      service: 'imported',
+      dn: port.size.dn,
+      position: port.position.map((value) => toMm(doc, value)) as [number, number, number],
+      direction: port.direction as [number, number, number],
+    });
+  }
+  const ratings = new Set(
+    ports.flatMap((port) => (port.discipline === 'piping' && port.size?.rating !== undefined ? [port.size.rating] : [])),
+  );
+  return ratings.size > 1
+    ? { code: 'EQP_PARAM_INVALID', error: 'all piping ports of one shape share one rating', path: 'ports' }
+    : { piping, ratings };
+}
+
 /**
  * @affects creates 1 equipment element (plant template 'assembly', type imported) with one derived envelope box of the source shape, its piping nozzles and service ports (systems.ports)
  * @invariant the source entity is read, never changed; the equipment frame has its origin at the middle of the plan bounding box of the source at the level elevation with the world axes; the body is the welded surface of the shape (read-only; at most 20000 triangles, else the bounding-box envelope), the size / clash box is its bounding box; ports are stored in the frame and follow the equipment
@@ -84,25 +115,9 @@ export const addEquipmentFromShape = defineCommand({
     const centre: [number, number] = [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2];
     // a document without levels gets its default level (elevation 0) from the commit
     const elevation = level === undefined ? 0 : level.elevation;
-    const marks = (params.ports ?? []).map((port) => port.mark);
-    const twin = marks.find((mark, index) => marks.indexOf(mark) !== index);
-    if (twin !== undefined) return fail('EQP_NOZZLE_MARK_DUPLICATE', `port mark ${twin} is used twice`, 'ports');
-    const piping: RawNozzle[] = [];
-    for (const [index, port] of (params.ports ?? []).entries()) {
-      if (port.discipline !== 'piping') continue;
-      if (port.size?.dn === undefined) return fail('EQP_PARAM_INVALID', `piping port ${port.mark} needs size.dn`, `ports.${index}.size.dn`);
-      piping.push({
-        mark: port.mark,
-        service: 'imported',
-        dn: port.size.dn,
-        position: port.position.map((value) => toMm(doc, value)) as [number, number, number],
-        direction: port.direction as [number, number, number],
-      });
-    }
-    const ratings = new Set(
-      (params.ports ?? []).flatMap((port) => (port.discipline === 'piping' && port.size?.rating !== undefined ? [port.size.rating] : [])),
-    );
-    if (ratings.size > 1) return fail('EQP_PARAM_INVALID', 'all piping ports of one shape share one rating', 'ports');
+    const collected = pipingPorts(doc, params.ports ?? []);
+    if ('error' in collected) return fail(collected.code, collected.error, collected.path);
+    const { piping, ratings } = collected;
     const mesh = frameMesh(entityToTriangles(source, doc), (vertex) => [
       vertex[0] - centre[0],
       vertex[1] - centre[1],

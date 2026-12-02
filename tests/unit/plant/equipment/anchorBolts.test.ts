@@ -1,12 +1,13 @@
 /** S3P-EQP-06: check_anchor_bolts closed forms (ACI 318M-14 ch. 17 cast-in headed bolts, ISO 898-1 stress area) and base plate / leg sizing. */
 import { describe, expect, it } from 'vitest';
+import type { CommandResult } from '@core/commands/types';
 import { execute } from '@core/commands/registry';
 import { createEmptyDocument } from '@core/model/types';
 import { pow } from '@lib/pow';
 import { basePlateOf, stressAreaMm2 } from '@aec/systems/foundations/anchorMath';
 import { foundedPumpDoc, pumpDoc, step, at } from './s3pFixtures';
 
-const check = (doc: ReturnType<typeof pumpDoc>, params: Record<string, unknown>) =>
+const check = (doc: ReturnType<typeof pumpDoc>, params: Record<string, unknown>): CommandResult =>
   execute(doc, 'check_anchor_bolts', {
     equipment: 'P-101',
     embedmentMm: 200,

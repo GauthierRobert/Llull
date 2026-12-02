@@ -10,11 +10,7 @@ import { defaultContext } from '@core/commands/context';
 import { setSignaturePort } from '@core/commands/signaturePort';
 import type { ExecutionContext } from '@core/commands/types';
 import { scene as interferenceScene } from '../unit/systems/interference/fixtures';
-import {
-  cableParams as electricalCableParams,
-  portRunDoc as electricalPortRunDoc,
-  routedDoc as electricalRoutedDoc,
-} from '../unit/systems/electrical/fixtures';
+import { cableParams as electricalCableParams, portRunDoc as electricalPortRunDoc } from '../unit/systems/electrical/fixtures';
 import { coordinatesDoc, spacesDoc } from '../unit/systems/spaces/seedDocs';
 import { GALV_SPEC, ahuDoc, mainDoc as hvacMainDoc, onlyRun as hvacOnlyRun } from '../unit/systems/hvac/fixtures';
 import { assemblyDoc, foundedPumpDoc, placementDoc } from '../unit/plant/equipment/s3pFixtures';

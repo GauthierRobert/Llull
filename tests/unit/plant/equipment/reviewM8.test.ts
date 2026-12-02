@@ -27,7 +27,7 @@ const vessel = (doc: CadDocument, extra: Record<string, unknown> = {}): CadDocum
 describe('foundation sizing edge cases', () => {
   it('an octagon under round equipment covers the port bolt circle: flats = max(D, 2 r_bolt) + 2 edge', () => {
     let doc = vessel(createEmptyDocument());
-    const size = (doc.building?.elements['equipment-1'] as { size: number[] }).size;
+    const size = (doc.building?.elements['equipment-1'] as unknown as { size: number[] }).size;
     doc = step(doc, 'add_equipment_port', {
       equipment: 'V-1',
       mark: 'F1',
@@ -101,7 +101,7 @@ describe('foundation sizing edge cases', () => {
   it('grout of a round footprint is the circle (volume from the same outline) and never overhangs a small pedestal', () => {
     const doc = vessel(createEmptyDocument());
     const round = run(doc, 'add_equipment_foundation', { equipment: 'V-1', type: 'octagon', edgeMm: 100, heightMm: 400, groutMm: 50 });
-    const size = (doc.building?.elements['equipment-1'] as { size: number[] }).size[0] as number;
+    const size = (doc.building?.elements['equipment-1'] as unknown as { size: number[] }).size[0] as number;
     expect(Math.abs(Number(at(round.data, 'groutM3')) / (((Math.PI / 4) * size * size * 50) / 1e9) - 1)).toBeLessThan(0.005);
     const small = run(pumpDoc(), 'add_equipment_foundation', {
       equipment: 'P-101',
@@ -179,7 +179,7 @@ describe('derived sources, frames, heaters', () => {
     doc = apply(doc, 'set_active_coordinate_system', { frame: 'PLANT' });
     doc = apply(doc, 'add_pump', { ...pumpParams, frame: 'world' });
     const result = run(doc, 'add_skid', { tag: 'SK-1', children: [pumpParams.tag], location: [2000, 3000] });
-    const skid = Object.values(result.document.building?.elements ?? {}).at(-1) as { location: number[] };
+    const skid = Object.values(result.document.building?.elements ?? {}).at(-1) as unknown as { location: number[] };
     // frame PLANT turns 90 deg about (1000, 2000): [2000, 3000] -> [-2000, 4000]
     expect(skid.location[0]).toBeCloseTo(-2000, 6);
     expect(skid.location[1]).toBeCloseTo(4000, 6);

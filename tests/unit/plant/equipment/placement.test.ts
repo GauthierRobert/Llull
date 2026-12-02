@@ -1,5 +1,6 @@
 /** S3P-EQP-10: place_equipment_relative / release_placement_constraint; the equipment follows its reference (grid intersection, steel member, equipment, port). */
 import { describe, expect, it } from 'vitest';
+import type { CommandResult } from '@core/commands/types';
 import { execute } from '@core/commands/registry';
 import { createEmptyDocument, type CadDocument } from '@core/model/types';
 import { getPlacement } from '@aec/systems/placement/model';
@@ -7,7 +8,7 @@ import { placementErrors } from '@aec/systems/placement/validate';
 import { apply } from '../../../helpers/commandAssertions';
 import { PLAN_FOUNDATION, placementDoc, pumpDoc, step, at } from './s3pFixtures';
 
-const run = (doc: CadDocument, name: string, params: Record<string, unknown>) => execute(doc, name, params);
+const run = (doc: CadDocument, name: string, params: Record<string, unknown>): CommandResult => execute(doc, name, params);
 const location = (doc: CadDocument, tag: string): number[] => {
   const element = Object.values(doc.building?.elements ?? {}).find((candidate) => candidate.mark === tag);
   if (element?.category !== 'equipment') throw new Error(`no ${tag}`);
@@ -149,7 +150,8 @@ describe('place_equipment_relative', () => {
 
   it('refuses unknown equipment, no / several reference kinds, alongPortMm without a port, bad offsets; the document is unchanged', () => {
     const doc = placementDoc();
-    const attempt = (params: Record<string, unknown>) => run(doc, 'place_equipment_relative', { equipment: 'B-1', ...params });
+    const attempt = (params: Record<string, unknown>): CommandResult =>
+      run(doc, 'place_equipment_relative', { equipment: 'B-1', ...params });
     expect(attempt({ equipment: 'NOPE', reference: { equipment: 'A-1' } }).error?.code).toBe('EPC_EQUIPMENT_UNKNOWN');
     expect(attempt({ reference: {} }).error?.code).toBe('EPC_REFERENCE_INVALID');
     expect(attempt({ reference: { equipment: 'A-1', port: 'A-1:X' } }).error?.code).toBe('EPC_REFERENCE_INVALID');
