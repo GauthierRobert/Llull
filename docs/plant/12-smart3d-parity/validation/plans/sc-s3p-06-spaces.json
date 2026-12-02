@@ -1,18 +1,12 @@
 {
   "id": "SC-S3P-06",
-  "status": "UNBUILT - specification scenario (TECHNICAL_SPEC 4). Built steps run today; unbuilt steps are skipped by the scenario runner until their milestone. Run with build_project onError \"continue\".",
+  "status": "BUILT (S3P-M6, 2026-12-02): runs green in tests/unit/plant/parity/scS3p06Spaces.test.ts.",
   "validates": [
     "VC-S3P-20"
   ],
   "description": "Four equipment and an area 10 x 6 x 6 m: by centroid P-201 and V-201; by overlap also TK-201 (9800..10800 straddles x = 10000, centroid outside); fully inside only P-201 (V-201 is 7000 high). SK-201 sits in keep-out KO-1, V-201 (5250..6750) obstructs escape ESC-1 (5500..6500); a maintenance space attached to P-201 follows its 2000 mm move",
   "units": "mm",
   "onError": "continue",
-  "unbuilt": [
-    "attach_space",
-    "check_spaces",
-    "define_space",
-    "space_contents"
-  ],
   "actions": [
     {
       "command": "add_equipment",
@@ -246,9 +240,9 @@
       "value": [
         5500,
         2000,
-        0
+        600
       ],
-      "source": "P-201 at 2000 + 2000 = 4000, offset +1500"
+      "source": "P-201 at 2000 + 2000 = 4000, offset +1500 in plan; the 1200 high box sits on z = 0, centre z = 600"
     }
   ]
 }

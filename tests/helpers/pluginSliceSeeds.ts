@@ -11,6 +11,9 @@ import { setSignaturePort } from '@core/commands/signaturePort';
 import type { ExecutionContext } from '@core/commands/types';
 import { scene as interferenceScene } from '../unit/systems/interference/fixtures';
 import { cableParams as electricalCableParams, routedDoc as electricalRoutedDoc } from '../unit/systems/electrical/fixtures';
+import { coordinatesDoc, spacesDoc } from '../unit/systems/spaces/seedDocs';
+import { ahuDoc, mainDoc as hvacMainDoc, onlyRun as hvacOnlyRun } from '../unit/systems/hvac/fixtures';
+import { HANGERS, supportScene } from '../unit/systems/supports/fixtures';
 import { FEED_PUMP, runSteps } from '../unit/plant/pid/authoringFixtures';
 import { runPlan } from '../golden/runPlan';
 import { plans, type GoldenAction } from '../golden/plans';
@@ -636,6 +639,88 @@ export const SLICE_SEEDS: Readonly<Record<string, PluginSliceSeed>> = {
     build: electricalRoutedDoc,
     query: { name: 'check_electrical', params: constant({}) },
     mutate: { name: 'add_cable', params: constant(electricalCableParams('FUZZ-1', 12, 6)) },
+  },
+  spaces: {
+    roots: ['systems.spaces'],
+    build: spacesDoc,
+    query: { name: 'check_spaces', params: constant({}) },
+    mutate: {
+      name: 'define_space',
+      params: constant({ name: 'FUZZ-SPACE', kind: 'zone', box: { min: [0, 0, 0], max: [1000, 1000, 1000] } }),
+    },
+  },
+  coordinates: {
+    roots: ['systems.coordinates'],
+    build: coordinatesDoc,
+    query: { name: 'list_coordinate_systems', params: constant({}) },
+    mutate: { name: 'define_coordinate_system', params: constant({ name: 'FUZZ-SYSTEM', origin: [0, 0, 0], rotationDegCcw: 15 }) },
+  },
+  servicePorts: {
+    roots: ['systems.ports'],
+    build: ahuDoc,
+    query: {
+      name: 'route_duct',
+      params: constant({
+        systemId: 'Q',
+        specId: 'GALV-LP',
+        shape: 'round',
+        size: 'auto',
+        from: { portId: 'AHU-101:SA1' },
+        legs: [{ direction: '+X', length: 1000 }],
+      }),
+    },
+    mutate: {
+      name: 'add_equipment_port',
+      params: constant({
+        equipment: 'AHU-101',
+        mark: 'FZ1',
+        discipline: 'conduit',
+        location: { position: [0, 0, 0], direction: [0, 0, 1] },
+      }),
+    },
+  },
+  hvac: {
+    roots: ['systems.hvac'],
+    build: () => {
+      const doc = hvacMainDoc({ diameterMm: 400 });
+      const main = hvacOnlyRun(doc).id;
+      const ended = execute(doc, 'add_air_terminal', {
+        runId: main,
+        port: 'end',
+        type: 'diffuser',
+        designFlowM3s: 1,
+        pressureDropPa: 20,
+      }).document;
+      const branched = execute(ended, 'route_duct', {
+        systemId: 'SA-1',
+        specId: 'GALV-LP',
+        shape: 'round',
+        size: { diameterMm: 250 },
+        from: { run: main, atMm: 2000 },
+        legs: [{ direction: '-Y', length: 2000 }],
+      }).document;
+      const branch = branched.systems?.hvac?.runOrder[1] ?? main;
+      return execute(branched, 'add_air_terminal', { runId: branch, port: 'end', type: 'grille', designFlowM3s: 0.2, pressureDropPa: 10 })
+        .document;
+    },
+    query: { name: 'hvac_pressure_drop', params: constant({ systemId: 'SA-1' }) },
+    mutate: { name: 'size_ducts', params: constant({ systemId: 'SA-1', method: 'equal_friction', targetPaPerM: 1 }) },
+  },
+  supports: {
+    roots: ['systems.supports'],
+    build: () => execute(supportScene(), 'place_supports', HANGERS).document,
+    query: { name: 'check_supports', params: constant({}) },
+    mutate: {
+      name: 'define_support_assembly',
+      params: constant({
+        id: 'FUZZ',
+        slots: [
+          { role: 'pipe', componentType: 'pipe_clamp' },
+          { role: 'structure', componentType: 'beam_clamp' },
+        ],
+        restraint: 'rest',
+      }),
+    },
   },
   'piping-fabrication': {
     roots: ['plant.fabrication'],

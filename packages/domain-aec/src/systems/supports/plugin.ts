@@ -1,0 +1,45 @@
+/**
+ * Supports plugin (systems 03 SVC supports, gap 12 S3P-M5), toolset `supports`, slice `doc.systems.supports`: component catalogues with rated loads, assembly templates
+ * with selection rules, supports placed on pipe runs (steel, assembly and rod / leg re-derived), loads, capacity check, BOM and drawings.
+ */
+
+import { commandCatalog } from '@core/commands/schema';
+import type { CadPlugin } from '@core/plugins/plugin';
+import { registerClashSource } from '../../industrial/clash/clashSources';
+import { registerTodoProvider } from '../coordination/todoProviders';
+import { wrapCheck } from '../coordination/todo/wrapCheck';
+import { defineSupportAssembly, importSupportCatalog } from './catalogCommands';
+import { supportClashBodies } from './clashBodies';
+import { supportsDerivationGuard, supportsDocument } from './document';
+import { exportSupportDrawing } from './drawing';
+import { placeSupports } from './placeSupports';
+import { checkSupports, supportBom, supportLoads } from './queries';
+
+export const supportsPlugin: CadPlugin = {
+  name: 'supports',
+  toolset: 'supports',
+  commands: commandCatalog(
+    importSupportCatalog,
+    defineSupportAssembly,
+    placeSupports,
+    supportLoads,
+    checkSupports,
+    supportBom,
+    exportSupportDrawing,
+  ),
+  guards: [supportsDerivationGuard],
+  document: supportsDocument,
+  onInstall: () => {
+    registerClashSource(supportClashBodies);
+    registerTodoProvider(
+      wrapCheck({
+        name: 'check_supports',
+        discipline: 'supports',
+        command: 'check_supports',
+        params: {},
+        key: 'findings',
+        when: (doc) => doc.systems?.supports !== undefined && doc.systems.supports.supportOrder.length > 0,
+      }),
+    );
+  },
+};

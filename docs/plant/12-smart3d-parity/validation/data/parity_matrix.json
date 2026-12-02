@@ -665,13 +665,15 @@
       "llull": "partial",
       "evidence": {
         "commands": [
+          "place_supports",
           "add_pipe_support"
         ],
         "tests": [
-          "tests/unit/plant/piping/runSupports.test.ts"
+          "tests/unit/systems/supports/supports.test.ts",
+          "tests/unit/plant/parity/scS3p03Supports.test.ts"
         ]
       },
-      "gap": "four fixed types (shoe, hanger, guide, anchor); no support placed by reference without steel by design, no multi-route support",
+      "gap": "supports by spacing or at points, attached to the nearest or a named member; no support placed by reference without steel and no multi-route support",
       "priority": "MUST",
       "closes": {
         "fr": [
@@ -679,9 +681,7 @@
           "FR-SVC-09",
           "FR-SVC-10"
         ],
-        "commands": [
-          "place_supports"
-        ]
+        "commands": []
       }
     },
     {
@@ -696,21 +696,20 @@
         "A-H9"
       ],
       "grade": "A",
-      "llull": "absent",
-      "evidence": {},
-      "gap": "no component catalogue and no assembly template; a support is one symbolic body",
-      "priority": "MUST",
-      "closes": {
-        "fr": [
-          "FR-S3P-10",
-          "FR-SVC-08",
-          "FR-SVC-09"
-        ],
+      "llull": "full",
+      "evidence": {
         "commands": [
           "import_support_catalog",
-          "define_support_assembly"
+          "define_support_assembly",
+          "place_supports"
+        ],
+        "tests": [
+          "tests/unit/systems/supports/supports.test.ts",
+          "tests/unit/plant/parity/scS3p03Supports.test.ts"
         ]
-      }
+      },
+      "gap": null,
+      "priority": "MUST"
     },
     {
       "id": "S3P-HSP-03",
@@ -723,20 +722,18 @@
         "A-H5"
       ],
       "grade": "A",
-      "llull": "absent",
-      "evidence": {},
-      "gap": "no selection rule; type is chosen by the operator",
-      "priority": "MUST",
-      "closes": {
-        "fr": [
-          "FR-S3P-11",
-          "FR-SVC-09",
-          "FR-SVC-10"
-        ],
+      "llull": "full",
+      "evidence": {
         "commands": [
+          "define_support_assembly",
           "place_supports"
+        ],
+        "tests": [
+          "tests/unit/systems/supports/supports.test.ts"
         ]
-      }
+      },
+      "gap": null,
+      "priority": "MUST"
     },
     {
       "id": "S3P-HSP-04",
@@ -812,28 +809,20 @@
         "A-H14"
       ],
       "grade": "C",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
-          "check_pipe_supports",
-          "select_spring_hangers"
+          "support_loads",
+          "check_supports",
+          "check_pipe_supports"
         ],
         "tests": [
-          "tests/unit/plant/stress/m5bSprings.test.ts"
+          "tests/unit/systems/supports/queries.test.ts",
+          "tests/unit/plant/parity/scS3p03Supports.test.ts"
         ]
       },
-      "gap": "weight per support is checked for steel but no component capacity check and no use of recorded stress loads per support",
-      "priority": "MUST",
-      "closes": {
-        "fr": [
-          "FR-S3P-12",
-          "FR-SVC-11"
-        ],
-        "commands": [
-          "support_loads",
-          "check_supports"
-        ]
-      }
+      "gap": null,
+      "priority": "MUST"
     },
     {
       "id": "S3P-HSP-08",
@@ -867,19 +856,18 @@
         "C-D16"
       ],
       "grade": "A",
-      "llull": "absent",
-      "evidence": {},
-      "gap": "supports appear on the piping GA and isos only",
-      "priority": "SHOULD",
-      "closes": {
-        "fr": [
-          "FR-S3P-13",
-          "FR-SVC-13"
-        ],
+      "llull": "full",
+      "evidence": {
         "commands": [
           "export_support_drawing"
+        ],
+        "tests": [
+          "tests/unit/systems/supports/queries.test.ts",
+          "tests/unit/plant/parity/scS3p03Supports.test.ts"
         ]
-      }
+      },
+      "gap": null,
+      "priority": "SHOULD"
     },
     {
       "id": "S3P-HSP-10",
@@ -891,26 +879,18 @@
         "A-H13"
       ],
       "grade": "B",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
-          "piping_bom"
+          "support_bom"
         ],
         "tests": [
-          "tests/unit/plant/fabrication/supportsPcf.test.ts"
+          "tests/unit/systems/supports/queries.test.ts",
+          "tests/unit/plant/parity/scS3p03Supports.test.ts"
         ]
       },
-      "gap": "supports are counted as items, not broken into components",
-      "priority": "SHOULD",
-      "closes": {
-        "fr": [
-          "FR-S3P-13",
-          "FR-SVC-13"
-        ],
-        "commands": [
-          "support_bom"
-        ]
-      }
+      "gap": null,
+      "priority": "SHOULD"
     },
     {
       "id": "S3P-EQP-01",
@@ -1033,17 +1013,23 @@
         "B-HV10"
       ],
       "grade": "A",
-      "llull": "absent",
-      "evidence": {},
-      "gap": "only piping nozzles and manways",
+      "llull": "partial",
+      "evidence": {
+        "commands": [
+          "add_equipment_port",
+          "route_duct"
+        ],
+        "tests": [
+          "tests/unit/systems/hvac/commands.test.ts"
+        ]
+      },
+      "gap": "HVAC, cableway, conduit and foundation ports on equipment (follow the equipment); route_duct starts from HVAC ports, route_containment does not read cableway / conduit ports yet and no foundation uses its port (S3P-M8)",
       "priority": "MUST",
       "closes": {
         "fr": [
           "FR-S3P-16"
         ],
-        "commands": [
-          "add_equipment_port"
-        ]
+        "commands": []
       }
     },
     {
@@ -1602,19 +1588,26 @@
         "B-HV2"
       ],
       "grade": "A",
-      "llull": "absent",
-      "evidence": {},
-      "gap": "no HVAC discipline",
+      "llull": "partial",
+      "evidence": {
+        "commands": [
+          "import_hvac_spec",
+          "create_hvac_spec",
+          "approve_hvac_spec"
+        ],
+        "tests": [
+          "tests/unit/systems/hvac/commands.test.ts",
+          "tests/unit/systems/hvac/flow.test.ts"
+        ]
+      },
+      "gap": "specs carry shapes, size lists, gauges, roughness, fitting rows with loss coefficients and materials; no lining or insulation in the spec or on runs (HVC-M3)",
       "priority": "MUST",
       "closes": {
         "fr": [
           "FR-S3P-01",
           "FR-HVC-01"
         ],
-        "commands": [
-          "import_hvac_spec",
-          "create_hvac_spec"
-        ]
+        "commands": []
       }
     },
     {
@@ -1627,19 +1620,20 @@
         "B-HV8"
       ],
       "grade": "A",
-      "llull": "absent",
-      "evidence": {},
-      "gap": "no duct object",
-      "priority": "MUST",
-      "closes": {
-        "fr": [
-          "FR-S3P-02",
-          "FR-HVC-03"
-        ],
+      "llull": "full",
+      "evidence": {
         "commands": [
-          "route_duct"
+          "route_duct",
+          "add_equipment_port",
+          "create_hvac_system"
+        ],
+        "tests": [
+          "tests/unit/systems/hvac/commands.test.ts",
+          "tests/unit/plant/parity/scS3p01Hvac.test.ts"
         ]
-      }
+      },
+      "gap": null,
+      "priority": "MUST"
     },
     {
       "id": "S3P-HVA-03",
@@ -1651,18 +1645,24 @@
         "B-HV7"
       ],
       "grade": "A",
-      "llull": "absent",
-      "evidence": {},
-      "gap": "no duct fittings",
+      "llull": "partial",
+      "evidence": {
+        "commands": [
+          "route_duct"
+        ],
+        "tests": [
+          "tests/unit/systems/hvac/commands.test.ts",
+          "tests/unit/systems/hvac/sizingPressure.test.ts"
+        ]
+      },
+      "gap": "spec elbows at every turn, tee / take-off branches and in-line transitions; a routed run cannot be split afterwards (Insert Split / Division) and the elbow radius comes from the spec row only",
       "priority": "MUST",
       "closes": {
         "fr": [
           "FR-S3P-02",
           "FR-HVC-03"
         ],
-        "commands": [
-          "route_duct"
-        ]
+        "commands": []
       }
     },
     {
@@ -1675,20 +1675,19 @@
         "B-HV9"
       ],
       "grade": "A",
-      "llull": "absent",
-      "evidence": {},
-      "gap": "no HVAC components",
-      "priority": "MUST",
-      "closes": {
-        "fr": [
-          "FR-S3P-03",
-          "FR-HVC-04"
-        ],
+      "llull": "full",
+      "evidence": {
         "commands": [
           "insert_duct_component",
           "add_air_terminal"
+        ],
+        "tests": [
+          "tests/unit/systems/hvac/commands.test.ts",
+          "tests/unit/plant/parity/scS3p01Hvac.test.ts"
         ]
-      }
+      },
+      "gap": null,
+      "priority": "MUST"
     },
     {
       "id": "S3P-HVA-05",
@@ -1699,21 +1698,18 @@
         "B-HV4"
       ],
       "grade": "A",
-      "llull": "absent",
-      "evidence": {},
-      "gap": "no duct sizing of any kind (no flow calculator, no network sizing)",
-      "priority": "MUST",
-      "closes": {
-        "fr": [
-          "FR-S3P-04",
-          "FR-HVC-05",
-          "FR-HVC-06",
-          "FR-HVC-07"
-        ],
+      "llull": "full",
+      "evidence": {
         "commands": [
           "size_ducts"
+        ],
+        "tests": [
+          "tests/unit/systems/hvac/sizingPressure.test.ts",
+          "tests/unit/plant/parity/scS3p01Hvac.test.ts"
         ]
-      }
+      },
+      "gap": null,
+      "priority": "MUST"
     },
     {
       "id": "S3P-HVA-06",
@@ -1724,21 +1720,18 @@
         "B-HV4"
       ],
       "grade": "C",
-      "llull": "absent",
-      "evidence": {},
-      "gap": "no pressure drop; llull target goes beyond Smart 3D (critical path)",
-      "priority": "SHOULD",
-      "closes": {
-        "fr": [
-          "FR-S3P-04",
-          "FR-HVC-05",
-          "FR-HVC-06",
-          "FR-HVC-07"
-        ],
+      "llull": "full",
+      "evidence": {
         "commands": [
           "hvac_pressure_drop"
+        ],
+        "tests": [
+          "tests/unit/systems/hvac/sizingPressure.test.ts",
+          "tests/unit/plant/parity/scS3p01Hvac.test.ts"
         ]
-      }
+      },
+      "gap": null,
+      "priority": "SHOULD"
     },
     {
       "id": "S3P-HVA-07",
@@ -1749,22 +1742,21 @@
         "C-I1"
       ],
       "grade": "B",
-      "llull": "absent",
-      "evidence": {},
-      "gap": "no duct object to check or export",
-      "priority": "SHOULD",
-      "closes": {
-        "fr": [
-          "FR-S3P-05",
-          "FR-HVC-12",
-          "FR-HVC-13",
-          "FR-HVC-14"
-        ],
+      "llull": "full",
+      "evidence": {
         "commands": [
           "check_hvac",
-          "hvac_takeoff"
+          "hvac_takeoff",
+          "export_ifc",
+          "check_clashes"
+        ],
+        "tests": [
+          "tests/unit/systems/hvac/checkTakeoffIfc.test.ts",
+          "tests/unit/plant/parity/scS3p01Hvac.test.ts"
         ]
-      }
+      },
+      "gap": null,
+      "priority": "SHOULD"
     },
     {
       "id": "S3P-ELE-01",
@@ -1988,13 +1980,17 @@
         "B-SM2"
       ],
       "grade": "A",
-      "llull": "absent",
+      "llull": "partial",
       "evidence": {
         "commands": [
-          "set_section_box"
+          "define_space"
+        ],
+        "tests": [
+          "tests/unit/systems/spaces/defineSpace.test.ts",
+          "tests/unit/plant/parity/scS3p06Spaces.test.ts"
         ]
       },
-      "gap": "section boxes clip the view; they are not named spaces with a kind and membership",
+      "gap": "spaces as boxes (two points) or extruded polygons (four or more points), in a hierarchy; no space from a selection's bounds or along a path",
       "priority": "MUST",
       "closes": {
         "fr": [
@@ -2002,9 +1998,7 @@
           "FR-SVC-03",
           "FR-SVC-04"
         ],
-        "commands": [
-          "define_space"
-        ]
+        "commands": []
       }
     },
     {
@@ -2017,21 +2011,20 @@
         "B-SM3"
       ],
       "grade": "A",
-      "llull": "absent",
-      "evidence": {},
-      "gap": "no space kinds",
-      "priority": "MUST",
-      "closes": {
-        "fr": [
-          "FR-S3P-22",
-          "FR-SVC-03",
-          "FR-SVC-04"
-        ],
+      "llull": "full",
+      "evidence": {
         "commands": [
           "define_space",
           "space_contents"
+        ],
+        "tests": [
+          "tests/unit/systems/spaces/defineSpace.test.ts",
+          "tests/unit/systems/spaces/contentsAttach.test.ts",
+          "tests/unit/plant/parity/scS3p06Spaces.test.ts"
         ]
-      }
+      },
+      "gap": null,
+      "priority": "MUST"
     },
     {
       "id": "S3P-SPC-03",
@@ -2042,19 +2035,19 @@
         "B-SM3"
       ],
       "grade": "A",
-      "llull": "absent",
-      "evidence": {},
-      "gap": "no hazardous areas",
-      "priority": "COULD",
-      "closes": {
-        "fr": [
-          "FR-S3P-24",
-          "FR-SVC-06"
-        ],
+      "llull": "full",
+      "evidence": {
         "commands": [
+          "define_space",
+          "set_ex_rating",
           "check_hazardous_areas"
+        ],
+        "tests": [
+          "tests/unit/systems/spaces/checks.test.ts"
         ]
-      }
+      },
+      "gap": null,
+      "priority": "COULD"
     },
     {
       "id": "S3P-SPC-04",
@@ -2065,21 +2058,18 @@
         "B-SM4"
       ],
       "grade": "B",
-      "llull": "absent",
-      "evidence": {},
-      "gap": "no keep-out volume; only equipment clearance and bundle pull",
-      "priority": "SHOULD",
-      "closes": {
-        "fr": [
-          "FR-S3P-22",
-          "FR-S3P-23",
-          "FR-SVC-03",
-          "FR-SVC-04"
-        ],
+      "llull": "full",
+      "evidence": {
         "commands": [
           "check_spaces"
+        ],
+        "tests": [
+          "tests/unit/systems/spaces/checks.test.ts",
+          "tests/unit/plant/parity/scS3p06Spaces.test.ts"
         ]
-      }
+      },
+      "gap": null,
+      "priority": "SHOULD"
     },
     {
       "id": "S3P-SPC-05",
@@ -2090,27 +2080,21 @@
         "B-CM-IFC"
       ],
       "grade": "A",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
-          "add_equipment",
+          "attach_space",
+          "run_interference_check",
           "check_clashes"
         ],
         "tests": [
+          "tests/unit/systems/spaces/contentsAttach.test.ts",
+          "tests/unit/plant/parity/scS3p06Spaces.test.ts",
           "tests/unit/plant/equipment/bundlePull.test.ts"
         ]
       },
-      "gap": "a uniform plan clearance per equipment and the exchanger bundle pull; no per-part maintenance envelope (valve operators, pump pull-out)",
-      "priority": "SHOULD",
-      "closes": {
-        "fr": [
-          "FR-S3P-23",
-          "FR-SVC-04"
-        ],
-        "commands": [
-          "attach_space"
-        ]
-      }
+      "gap": null,
+      "priority": "SHOULD"
     },
     {
       "id": "S3P-SPC-06",
@@ -2166,19 +2150,25 @@
         "B-CM-PP"
       ],
       "grade": "A",
-      "llull": "absent",
-      "evidence": {},
-      "gap": "one world frame; civil CRS is for geodesy, not plant coordinates",
+      "llull": "partial",
+      "evidence": {
+        "commands": [
+          "define_coordinate_system",
+          "coordinates_in_frame",
+          "list_coordinate_systems"
+        ],
+        "tests": [
+          "tests/unit/systems/coordinates/coordinates.test.ts"
+        ]
+      },
+      "gap": "named local systems (origin, rotation, axis names) with conversion both ways; placement commands take world coordinates (convert with coordinates_in_frame toWorld) and there is no active system",
       "priority": "MUST",
       "closes": {
         "fr": [
           "FR-S3P-25",
           "FR-SVC-17"
         ],
-        "commands": [
-          "define_coordinate_system",
-          "coordinates_in_frame"
-        ]
+        "commands": []
       }
     },
     {
@@ -2190,27 +2180,18 @@
         "B-GR"
       ],
       "grade": "A",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
-          "add_level",
-          "update_level"
+          "add_elevation_plane",
+          "add_level"
         ],
         "tests": [
-          "tests/unit/building"
+          "tests/unit/systems/coordinates/coordinates.test.ts"
         ]
       },
-      "gap": "building levels act as elevations; no plant elevation plane independent of storeys",
-      "priority": "SHOULD",
-      "closes": {
-        "fr": [
-          "FR-S3P-26",
-          "FR-SVC-18"
-        ],
-        "commands": [
-          "add_elevation_plane"
-        ]
-      }
+      "gap": null,
+      "priority": "SHOULD"
     },
     {
       "id": "S3P-CRD-04",
@@ -2221,19 +2202,18 @@
         "B-GR"
       ],
       "grade": "A",
-      "llull": "absent",
-      "evidence": {},
-      "gap": "no radial grid",
-      "priority": "SHOULD",
-      "closes": {
-        "fr": [
-          "FR-S3P-26",
-          "FR-SVC-18"
-        ],
+      "llull": "full",
+      "evidence": {
         "commands": [
-          "add_radial_grid"
+          "add_radial_grid",
+          "grid_point"
+        ],
+        "tests": [
+          "tests/unit/systems/coordinates/coordinates.test.ts"
         ]
-      }
+      },
+      "gap": null,
+      "priority": "SHOULD"
     },
     {
       "id": "S3P-CRD-05",

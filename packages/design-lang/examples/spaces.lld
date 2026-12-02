@@ -1,0 +1,13 @@
+# Plant area spaces (S3P-M6 SC-S3P-06): membership by centroid / overlap / inside, a keep-out and an escape volume, a maintenance volume that follows its pump
+design spaces units=mm
+add_equipment pump name="Pump" mark="P-201" location=[2000,2000] size=[1000,600,800] weight=500
+add_equipment drum name="Drum" mark="V-201" location=[6000,2000] size=[1500,1500,7000] weight=2000 shape="vertical_vessel"
+add_equipment tank name="Tank" mark="TK-201" location=[10300,2000] size=[1000,1000,2000] weight=800
+add_equipment skid name="Skid" mark="SK-201" location=[15000,2000] size=[1000,1000,1000] weight=400
+define_space area name="AREA-200" kind="area" box={"min":[0,0,0],"max":[10000,6000,6000]}
+define_space ko name="KO-1" kind="keep_out" box={"min":[14000,1000,0],"max":[16000,3000,3000]}
+define_space esc name="ESC-1" kind="escape" box={"min":[5500,0,0],"max":[6500,6000,2200]}
+attach_space mnt objectId="P-201" kind="maintenance" offset=[1500,0,0] size=[1000,1000,1200]
+check space_contents spaceId="AREA-200" rule="centroid" path=objects.length expect == 2
+check space_contents spaceId="AREA-200" rule="overlap" path=objects.length expect == 3
+check check_spaces path=counts.byCode.SPC_ESCAPE_OBSTRUCTED expect == 1

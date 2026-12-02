@@ -10,24 +10,14 @@
   "units": "mm",
   "onError": "continue",
   "unbuilt": [
-    "add_air_terminal",
-    "check_hvac",
-    "create_hvac_system",
     "define_ship_frames",
-    "define_space",
     "find_penetrations",
     "hvac_airflow_from_spaces",
     "hvac_fan_point",
     "hvac_leakage",
-    "hvac_pressure_drop",
     "hvac_room_balance",
-    "hvac_takeoff",
-    "import_hvac_spec",
-    "insert_duct_component",
     "jet_fan_count",
-    "route_duct",
-    "set_design_basis",
-    "size_ducts"
+    "set_design_basis"
   ],
   "actions": [
     {

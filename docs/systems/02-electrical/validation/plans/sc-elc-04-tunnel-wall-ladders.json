@@ -12,7 +12,6 @@
   "unbuilt": [
     "cable_sizing_check",
     "define_alignment_frame",
-    "define_space",
     "generate_working_spaces",
     "pulling_sheet",
     "set_design_basis"

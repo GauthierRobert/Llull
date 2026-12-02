@@ -1,6 +1,6 @@
 # Building services and model coordination — one design for every context
 
-Status: specifications and validation packs written 2026-11-30 (no implementation). Decision: [SYS1](../decisions/SYS1-generic-building-services.md).
+Status: specifications and validation packs written 2026-11-30; built so far (as gap 12 S3P-M1..M6): electrical ELC-M1 (02 §10), HVAC HVC-M1 + parts of M2 / M3 (01 §11), supports, spaces and local frames of SVC (03 §7), coordination (S3P TECHNICAL_SPEC §13). Decision: [SYS1](../decisions/SYS1-generic-building-services.md).
 Origin: gap 12 S3P ([../plant/12-smart3d-parity/](../plant/12-smart3d-parity/)) found that llull lacks HVAC, electrical raceway,
 designed supports, spaces, coordinate frames and model-coordination features. The owner asked that everything generic be designed
 and researched for **every use case where it fits**, not for plants only. These packs replace the plant-only versions.
