@@ -3,6 +3,7 @@
 import { defineCommand, z } from '@core/commands/schema';
 import type { CommandResult } from '@core/commands/types';
 import { nextFreeId, nextId } from '@lib/id';
+import { proposeTag } from '../naming/rules';
 import { collectSteelBars } from '../../industrial/steelDesign/steelMemberBars';
 import { CARRIER_KINDS, kindOf } from './carriers';
 import { refuse } from './codes';
@@ -144,9 +145,10 @@ export const placeTrapeze = defineCommand({
       return fail('HSP_TRAPEZE_STRUT', `no catalogue row of strut type ${params.strut}`, ['strut']);
     const supports = getSupports(doc);
     const marks = new Set(Object.values(supports.trapezes).map((item) => item.mark));
+    const proposal = proposeTag(doc, 'trapeze');
     const trapeze: PlacedTrapeze = {
       id: nextId('htrp'),
-      mark: nextFreeId('TZ', (id) => marks.has(id), { pad: 4 }),
+      mark: proposal?.ok === true ? proposal.tag : nextFreeId('TZ', (id) => marks.has(id), { pad: 4 }),
       strut: params.strut,
       spanMm: params.spanMm,
       mounting: params.mounting ?? 'hung',
@@ -190,7 +192,7 @@ export const placeTrapeze = defineCommand({
     const stress = row['stressMpa'];
     return {
       document: next,
-      summary: `Placed trapeze ${trapeze.mark} (${trapeze.id}): ${trapeze.mounting} strut ${trapeze.strut}, span ${trapeze.spanMm} mm, ${serviceCounts(trapeze.services)}${trapeze.pointLoads.length === 0 ? '' : ` + ${trapeze.pointLoads.length} point load(s)`}, ${trapeze.mounting === 'hung' ? 'rods' : 'posts'} ${rods.map((rod) => `${rod.side} ${+rod.lengthMm.toFixed(3)} mm${typeof rod.diameter === 'string' ? ` ${rod.diameter}` : ''}`).join(', ')}${typeof stress === 'number' ? `; strut stress ${stress.toFixed(2)} MPa` : ''}${typeof row['utilisation'] === 'number' ? `, utilisation ${(row['utilisation'] as number).toFixed(4)} (${String(row['governing'])})` : ''}.`,
+      summary: `Placed trapeze ${trapeze.mark} (${trapeze.id}): ${trapeze.mounting} strut ${trapeze.strut}, span ${trapeze.spanMm} mm, ${serviceCounts(trapeze.services)}${trapeze.pointLoads.length === 0 ? '' : ` + ${trapeze.pointLoads.length} point load(s)`}, ${trapeze.mounting === 'hung' ? 'rods' : 'posts'} ${rods.map((rod) => `${rod.side} ${+rod.lengthMm.toFixed(3)} mm${typeof rod.diameter === 'string' ? ` ${rod.diameter}` : ''}`).join(', ')}${typeof stress === 'number' ? `; strut stress ${stress.toFixed(2)} MPa` : ''}${typeof row['utilisation'] === 'number' ? `, utilisation ${(row['utilisation'] as number).toFixed(4)} (${String(row['governing'])})` : ''}${proposal?.ok === false ? `; ${proposal.reason} (default mark used)` : ''}.`,
       affected: [trapeze.id, ...(next.entities[body] === undefined ? [] : [body])],
       data: { trapeze: row },
     };

@@ -5,6 +5,7 @@ import { defineCommand, z } from '@core/commands/schema';
 import type { CadDocument } from '@core/model/types';
 import type { CommandResult } from '@core/commands/types';
 import { nextFreeId, nextId } from '@lib/id';
+import { proposeTag } from '../naming/rules';
 import { collectSteelBars } from '../../industrial/steelDesign/steelMemberBars';
 import { refuse } from './codes';
 import { getSupports, withSupports, type PlacedSupport } from './model';
@@ -129,6 +130,7 @@ export const placeSupports = defineCommand({
     const resolved: ResolvedSupport[] = [];
     const skipped = [...picked.skipped];
     const marks = new Set(Object.values(supports.supports).map((support) => support.mark));
+    const namingNotes = new Set<string>();
     for (const candidate of picked.candidates) {
       const taken = Object.values(supports.supports).some(
         (support) => support.runId === candidate.runId && Math.abs(support.alongMm - candidate.alongMm) < SAME_POINT_MM,
@@ -137,7 +139,9 @@ export const placeSupports = defineCommand({
         skipped.push({ ...candidate, code: 'HSP_POSITION_INVALID', reason: 'a support is already there' });
         continue;
       }
-      const mark = nextFreeId('HS', (id) => marks.has(id), { pad: 4 });
+      const proposal = proposeTag(doc, 'support', {}, [...marks]);
+      if (proposal?.ok === false) namingNotes.add(proposal.reason);
+      const mark = proposal?.ok === true ? proposal.tag : nextFreeId('HS', (id) => marks.has(id), { pad: 4 });
       const support: PlacedSupport = {
         id: nextId('hsup'),
         mark,
@@ -174,7 +178,7 @@ export const placeSupports = defineCommand({
     );
     return {
       document: next,
-      summary: `Placed ${placed.length} support(s) on ${params.line} (${byRule ? 'by rule' : params.assemblyId}): ${resolved.map((item) => `${item.support.mark} ${item.assembly.id} on ${item.bearing.memberMark ?? item.bearing.label}, ${item.assembly.restraint === 'hanger' ? 'rod' : 'leg'} ${+item.connectorLengthMm.toFixed(3)} mm`).join('; ')}${skipped.length === 0 ? '' : `; skipped ${skipped.length} point(s)`}.`,
+      summary: `Placed ${placed.length} support(s) on ${params.line} (${byRule ? 'by rule' : params.assemblyId}): ${resolved.map((item) => `${item.support.mark} ${item.assembly.id} on ${item.bearing.memberMark ?? item.bearing.label}, ${item.assembly.restraint === 'hanger' ? 'rod' : 'leg'} ${+item.connectorLengthMm.toFixed(3)} mm`).join('; ')}${skipped.length === 0 ? '' : `; skipped ${skipped.length} point(s)`}${[...namingNotes].map((note) => `; ${note} (default marks used)`).join('')}.`,
       affected: [
         ...placed.map((support) => support.id),
         ...placed.map((support) => `${support.id}/body`).filter((id) => next.entities[id] !== undefined),

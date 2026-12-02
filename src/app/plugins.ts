@@ -29,6 +29,7 @@ import {
   fireproofingPlugin,
   penetrationsPlugin,
   steelConnectionsPlugin,
+  namingPlugin,
 } from '@aec/index';
 import {
   caePlugin,
@@ -82,6 +83,7 @@ export function installDefaultPlugins(): void {
   installPlugin(hvacPlugin);
   installPlugin(supportsPlugin);
   installPlugin(spacesPlugin);
+  installPlugin(namingPlugin);
   installPlugin(coordinatesPlugin);
   installPlugin(plantDisplayPlugin);
   installPlugin(caePlugin);

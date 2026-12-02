@@ -13,6 +13,7 @@ import type { SupportsSlice } from './supports/model';
 import type { PenetrationsSlice } from './penetrations/model';
 import type { FoundationsSlice } from './foundations/model';
 import type { PlacementSlice } from './placement/model';
+import type { NamingSlice } from './naming/model';
 
 export interface SystemsModel {
   /** Object status, approval and locks (plugin `coordination`, gap 12 S3P-M1, FR-S3P-30 / FR-SVC-23). */
@@ -37,6 +38,8 @@ export interface SystemsModel {
   readonly foundations?: FoundationsSlice;
   /** Placement constraints of equipment keyed on the equipment id (plugin `equipmentPlacement`, gap 12 S3P-EQP-10). */
   readonly placement?: PlacementSlice;
+  /** Tag grammars and the naming rule of each object class (plugin `naming`, gap 12 S3P-M10, FR-S3P-43 / FR-SVC-19). */
+  readonly naming?: NamingSlice;
 }
 
 declare module '@core/model/documentExtensions' {
