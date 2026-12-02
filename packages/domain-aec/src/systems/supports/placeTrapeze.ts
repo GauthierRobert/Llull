@@ -4,11 +4,11 @@ import { defineCommand, z } from '@core/commands/schema';
 import type { CommandResult } from '@core/commands/types';
 import { nextFreeId, nextId } from '@lib/id';
 import { collectSteelBars } from '../../industrial/steelDesign/steelMemberBars';
-import { CARRIER_KINDS } from './carriers';
+import { CARRIER_KINDS, kindOf } from './carriers';
 import { refuse } from './codes';
 import { withSupportEntities } from './entities';
 import { tributarySpans, type LoadOptions } from './loads';
-import { MAX_TRAPEZE_LOADS, MOUNTINGS, getSupports, withSupports, type PlacedTrapeze } from './model';
+import { MAX_TRAPEZE_LOADS, MOUNTINGS, getSupports, withSupports, type PlacedTrapeze, type TrapezeService } from './model';
 import { referenceSchema } from './reference';
 import { resolveTrapeze, catalogRows } from './resolveTrapeze';
 import { analyseTrapeze, trapezeRow } from './trapezeAnalysis';
@@ -22,6 +22,14 @@ const contentsSchema = z
  * @invariant strut axis, service stations, strut level, rod / post lengths and the chosen rods are re-derived from the runs, the strut row and the steel / reference whenever they change; the strut weight adds to the rod tensions only
  * @failure non-mm document -> HSP_UNITS_UNSUPPORTED; unknown run (of its kind), pipe or position -> HSP_LINE_UNKNOWN; unsized duct -> HSP_TRAPEZE_GEOMETRY; kgPerM on a non-tray -> HSP_POSITION_INVALID; no strut row -> HSP_TRAPEZE_STRUT; services not horizontal, parallel and apart -> HSP_TRAPEZE_GEOMETRY; a service or load outside the span -> HSP_TRAPEZE_SPAN; memberId with reference -> HSP_REFERENCE_INVALID; no steel -> HSP_NO_STEEL; reference unknown / wrong side -> HSP_REFERENCE_UNKNOWN / HSP_REFERENCE_SIDE
  */
+/** "2 pipes, 1 duct, 1 tray" (kinds with no service are left out). */
+function serviceCounts(services: ReadonlyArray<Pick<TrapezeService, 'kind'>>): string {
+  return CARRIER_KINDS.flatMap((kind) => {
+    const count = services.filter((service) => kindOf(service) === kind).length;
+    return count === 0 ? [] : [`${count} ${kind}${count === 1 ? '' : 's'}`];
+  }).join(', ');
+}
+
 export const placeTrapeze = defineCommand({
   name: 'place_trapeze',
   description:
@@ -182,7 +190,7 @@ export const placeTrapeze = defineCommand({
     const stress = row['stressMpa'];
     return {
       document: next,
-      summary: `Placed trapeze ${trapeze.mark} (${trapeze.id}): ${trapeze.mounting} strut ${trapeze.strut}, span ${trapeze.spanMm} mm, ${trapeze.services.length} pipe(s)${trapeze.pointLoads.length === 0 ? '' : ` + ${trapeze.pointLoads.length} point load(s)`}, ${trapeze.mounting === 'hung' ? 'rods' : 'posts'} ${rods.map((rod) => `${rod.side} ${+rod.lengthMm.toFixed(3)} mm${typeof rod.diameter === 'string' ? ` ${rod.diameter}` : ''}`).join(', ')}${typeof stress === 'number' ? `; strut stress ${stress.toFixed(2)} MPa` : ''}${typeof row['utilisation'] === 'number' ? `, utilisation ${(row['utilisation'] as number).toFixed(4)} (${String(row['governing'])})` : ''}.`,
+      summary: `Placed trapeze ${trapeze.mark} (${trapeze.id}): ${trapeze.mounting} strut ${trapeze.strut}, span ${trapeze.spanMm} mm, ${serviceCounts(trapeze.services)}${trapeze.pointLoads.length === 0 ? '' : ` + ${trapeze.pointLoads.length} point load(s)`}, ${trapeze.mounting === 'hung' ? 'rods' : 'posts'} ${rods.map((rod) => `${rod.side} ${+rod.lengthMm.toFixed(3)} mm${typeof rod.diameter === 'string' ? ` ${rod.diameter}` : ''}`).join(', ')}${typeof stress === 'number' ? `; strut stress ${stress.toFixed(2)} MPa` : ''}${typeof row['utilisation'] === 'number' ? `, utilisation ${(row['utilisation'] as number).toFixed(4)} (${String(row['governing'])})` : ''}.`,
       affected: [trapeze.id, ...(next.entities[body] === undefined ? [] : [body])],
       data: { trapeze: row },
     };
