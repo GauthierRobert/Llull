@@ -48,7 +48,7 @@ const REMEDIATION: Readonly<Record<string, string>> = {
   PRC_REPORT_PARAMS_INVALID:
     'curvature.probeIds: at least three distinct probes of this case that read one displacement component, with distinct positions along curvature.axis, all u_x / u_y / u_z; overhang bandsDeg 0..90 increasing and threshold { downskinDeg in (0, 90], source }',
   PRC_FE_SPRINGBACK_INPUT_INVALID:
-    'formStep and releaseStep: two step ids of the nonlinear_static case, the release after the form step and not a rotation step; fibre { from, to, tolerance } selecting at least 5 mesh nodes (tolerance > 0, from != to); planeNormal non-zero unless the form step is a rotation step',
+    'formStep and releaseStep: two step ids of the nonlinear_static case, the release after the form step, load control with every load-case multiplier 0 at its end, and no rotation / displacement drive between them; fibre { from, to, tolerance } selecting at least 5 mesh nodes (tolerance > 0, from != to); planeNormal non-zero unless the form step is a rotation step',
   PRC_FE_SPRINGBACK_FIT_FAILED:
     'the fibre nodes of the formed (or released) state lie on a straight line or do not fit a circle: check the fibre segment, the form step (angleDeg) and that the solve converged',
   PRC_FE_SPRINGBACK_FIT_RESIDUAL:
