@@ -9,15 +9,16 @@ import { flightLoadItems } from '@cae/flightLoads/checkItems';
 import { inertialUnsupported } from '@cae/flightLoads/inertialSupport';
 import { solvedRelief, SOLVED_RELIEF_TOLERANCE } from '@cae/flightLoads/solvedReactions';
 import { barDocument, barMesh } from './deckFixtures';
+import { BAR_PRINT } from './printFixtures';
 
 const MASS_T = 2 * 7.85e-9;
 const ACCEL_MM_S2 = 9810;
 const DENSITY_T_MM3 = 7.85e-9;
 const bar = barDocument({ supports: false });
 
-/** The bar under 1 g along x, balanced by an end mount (the pre-solve balance passes), on a 3-2-1 support. */
-function balancedCase(mountForce = MASS_T * ACCEL_MM_S2): CadDocument {
-  const supported = execute(bar.doc, 'set_free_body_support', {
+/** The bar under 1 g along x, balanced by an end mount (the pre-solve balance passes), on a 3-2-1 support (`printed`: a printed part of that density ratio). */
+function balancedCase(mountForce = MASS_T * ACCEL_MM_S2, from: CadDocument = bar.doc): CadDocument {
+  const supported = execute(from, 'set_free_body_support', {
     analysisId: bar.analysisId,
     entityId: bar.boxId,
     points: [
@@ -68,7 +69,7 @@ function fieldOf(analysis: AnalysisCase): Vec3 {
 function resultsOf(
   doc: CadDocument,
   reactions: readonly Vec3[],
-  extra: { readonly skipSet?: number; readonly steps?: number } = {},
+  extra: { readonly skipSet?: number; readonly steps?: number; readonly densityScale?: number } = {},
 ): FeResultsArtifact {
   const analysis = caseOf(doc);
   const field = fieldOf(analysis);
@@ -77,7 +78,8 @@ function resultsOf(
   const tables = analysis.constraintOrder.flatMap((id, index) => {
     if (index === extra.skipSet) return [];
     const external = field.map(
-      (component, axis) => DENSITY_T_MM3 * (share[index] ?? 0) * component + (index === 1 ? (mount[axis] ?? 0) / 4 : 0),
+      (component, axis) =>
+        DENSITY_T_MM3 * (extra.densityScale ?? 1) * (share[index] ?? 0) * component + (index === 1 ? (mount[axis] ?? 0) / 4 : 0),
     );
     const reaction = reactions[index] ?? [0, 0, 0];
     return [
@@ -149,6 +151,17 @@ describe('deck refusal of inertial loads outside a static analysis (FLL_INERTIAL
 });
 
 describe('post-solve reaction check (FLL_RELIEF_REACTION)', () => {
+  it('a printed part counts its printed density (density x densityRatio, as the deck writes it) in the body share at the support nodes', () => {
+    const printing = execute(bar.doc, 'set_print_idealization', { analysisId: bar.analysisId, entityId: bar.boxId, ...BAR_PRINT });
+    const ratio = (printing.data as { effective: { densityRatio: number } }).effective.densityRatio;
+    expect(ratio).toBeLessThan(0.9);
+    const doc = balancedCase(ratio * MASS_T * ACCEL_MM_S2, printing.document);
+    expect(Object.keys(caseOf(doc).printed ?? {})).toEqual([bar.boxId]);
+    expect(solvedItems(doc, resultsOf(doc, [], { densityScale: ratio }))).toEqual([]);
+    const solid = solvedItems(doc, resultsOf(doc, []));
+    expect(solid.map((entry) => [entry.code, entry.severity])).toEqual([['FLL_RELIEF_REACTION', 'error']]);
+  });
+
   it('passes when the printed RF is only the external load of the support nodes (a body force share and a mount share at node 2)', () => {
     const doc = balancedCase();
     expect(solvedItems(doc, resultsOf(doc, []))).toEqual([]);
@@ -177,7 +190,7 @@ describe('post-solve reaction check (FLL_RELIEF_REACTION)', () => {
       ]),
     );
     expect(flagged.map((entry) => [entry.code, entry.severity])).toEqual([['FLL_RELIEF_REACTION', 'error']]);
-    expect(flagged[0]?.message).toMatch(/net force 0\.00000154 \(1 % of the applied 0\.000154\)/);
+    expect(flagged[0]?.message).toMatch(/net force 0\.00000154 \(1 % of the gross load 0\.000154\)/);
     expect(solvedItems(doc, resultsOf(doc, [[0.0005 * applied, 0, 0]]))).toEqual([]);
     expect(SOLVED_RELIEF_TOLERANCE).toBe(1e-3);
   });
@@ -318,6 +331,19 @@ describe('post-solve reaction check (FLL_RELIEF_REACTION)', () => {
     const exact = solvedRelief(doc, caseOf(doc), mesh, results(true), applied, [1, 0.5, 0.5]);
     expect(exact?.cases[0]?.reactionForce).toBeLessThan(1e-20);
     expect(exact?.cases[0]?.balanced).toBe(true);
+    // a net load of zero (applied 0, a spin or alpha about the centre of mass) still has gross scales and a lumping allowance from the mesh
+    const zero = solvedRelief(
+      doc,
+      caseOf(doc),
+      mesh,
+      results(true),
+      new Map([['FLT_state', { appliedForce: 0, appliedMoment: 0 }]]),
+      [1, 0.5, 0.5],
+    );
+    expect(zero?.cases[0]?.appliedForce).toBeGreaterThan(0);
+    expect(zero?.cases[0]?.momentScale).toBeGreaterThan(0);
+    expect(zero?.cases[0]?.lumping).toBeGreaterThan(0);
+    expect(zero?.cases[0]?.balanced).toBe(true);
     const missed = solvedRelief(doc, caseOf(doc), mesh, results(false), applied, [1, 0.5, 0.5]);
     expect(missed?.cases[0]?.reactionForce).toBeGreaterThan(1e-9);
   });

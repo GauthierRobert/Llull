@@ -27,7 +27,7 @@ const item = (code: string, severity: FlightLoadItem['severity'], message: strin
 });
 
 const number = (value: number): number => Number(value.toPrecision(4));
-const percent = (part: number, whole: number): number => number((100 * part) / Math.max(whole, 1e-300));
+const percent = (part: number, whole: number): number => (whole > 0 ? number((100 * part) / whole) : 0);
 
 /** Mesh and results of a trusted solve (check_analysis state `solved`). */
 interface SolvedArtifacts {
@@ -51,7 +51,7 @@ function solvedReliefItems(doc: CadDocument, analysis: AnalysisCase, relief: Rel
         item(
           'FLL_RELIEF_REACTION',
           'error',
-          `load case '${entry.loadCase}': the solved 3-2-1 reactions are not near zero: net force ${number(entry.reactionForce)} (${percent(entry.reactionForce, entry.appliedForce)} % of the applied ${number(entry.appliedForce)}) and moment ${number(entry.reactionMoment)} (${percent(entry.reactionMoment, entry.momentScale)} % of ${number(entry.momentScale)}, the larger of the applied moment and the applied force x the support spread) about the centre of mass, above ${SOLVED_RELIEF_TOLERANCE * 100} % (printed RF minus the nodal loads of the support nodes)`,
+          `load case '${entry.loadCase}': the solved 3-2-1 reactions are not near zero: net force ${number(entry.reactionForce)} (${percent(entry.reactionForce, entry.appliedForce)} % of the gross load ${number(entry.appliedForce)}) and moment ${number(entry.reactionMoment)} (${percent(entry.reactionMoment, entry.momentScale)} % of ${number(entry.momentScale)}, the gross moment scale: the larger of the applied moment, the body-force moment and the force scale x the support spread) about the centre of mass, above ${SOLVED_RELIEF_TOLERANCE * 100} % of the gross load${entry.lumping > 0 ? ` plus the ${number(entry.lumping)} the centroid lumping of the rotation terms misses (FLL-D2)` : ''} (printed RF minus the nodal loads of the support nodes)`,
           [analysis.id],
         ),
       ),
