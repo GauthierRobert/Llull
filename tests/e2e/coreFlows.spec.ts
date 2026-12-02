@@ -1,8 +1,9 @@
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { expect, startApp, test } from './electronApp';
 import { captureDownloads, downloadText } from './buildingHelpers';
 
 /**
- * End-to-end: the everyday flow in the Lens shell, only through visible controls (offline/local mode):
+ * End-to-end: the everyday flow in the Lens shell, only through visible controls (desktop app):
  * draw a rectangle (2D) → extrude it → on-model dimensions → export → undo/redo → layers (create, hide, lock).
  * Set LLULL_SHOTS=<dir> to keep a screenshot after each step.
  */
@@ -28,15 +29,14 @@ async function runPaletteCommand(page: Page, search: string, option: string, fie
 
 test('core flow: draw, extrude, dimension, export, undo/redo, layers', async ({ page }) => {
   test.setTimeout(120_000);
+  await captureDownloads(page);
+  await startApp(page);
+  // Collected from here: the reload of `startApp` aborts the first load's downloads (the WASM kernel among them), which logs errors.
   const errors: string[] = [];
   page.on('console', (message) => {
-    // Offline mode: the optional live-sync endpoint refuses connections by design.
     if (message.type() === 'error' && !message.text().includes('Failed to load resource')) errors.push(message.text());
   });
   page.on('pageerror', (error) => errors.push(error.message));
-  await captureDownloads(page);
-  await page.addInitScript(() => window.localStorage.clear());
-  await page.goto('/');
   await shot(page, '00-start');
 
   // The dock always offers Undo and Redo (disabled while there is nothing to step through).
@@ -44,8 +44,8 @@ test('core flow: draw, extrude, dimension, export, undo/redo, layers', async ({ 
   await expect(button(page, 'Redo')).toBeDisabled();
 
   // (a) Draw a rectangle in 2D.
-  await button(page, 'Tools').click();
   await button(page, '2D').click();
+  await button(page, 'Sketch').click();
   await button(page, 'Rectangle').click();
   const canvas = page.locator('.viewport-2d-wrapper canvas');
   await expect(canvas).toBeVisible();
@@ -93,6 +93,7 @@ test('core flow: draw, extrude, dimension, export, undo/redo, layers', async ({ 
   await page.keyboard.press('Control+Shift+z');
   await expect(status(page)).toContainText('Entities2');
   await page.keyboard.press('Control+z');
+  await expect(status(page)).toContainText('Entities1'); // the backend answers the undo before Redo is enabled
   await page.keyboard.press('Control+y');
   await expect(status(page)).toContainText('Entities2');
 
@@ -102,7 +103,7 @@ test('core flow: draw, extrude, dimension, export, undo/redo, layers', async ({ 
   const layers = page.getByRole('complementary', { name: 'Layers' });
   await expect(layers).toBeVisible();
   await layers.getByLabel('New layer name').fill('Frozen');
-  await layers.getByRole('button', { name: 'Add layer' }).click();
+  await layers.getByRole('button', { name: 'Add layer', exact: true }).click();
   await expect(layers.getByRole('listitem', { name: 'Layer: Frozen' })).toBeVisible();
   await layers.getByRole('button', { name: 'Lock layer Frozen' }).click();
   await expect(layers.getByRole('button', { name: 'Unlock layer Frozen' })).toBeVisible();
@@ -112,13 +113,20 @@ test('core flow: draw, extrude, dimension, export, undo/redo, layers', async ({ 
 
   // A locked layer cannot be picked in the viewport; unlocking it restores selection.
   await layers.getByRole('button', { name: 'Lock layer Layer 0' }).click();
+  await expect(layers.getByRole('button', { name: 'Unlock layer Layer 0' })).toBeVisible(); // the window's document has the lock
+  // Esc clears the selection once the viewport has the keyboard (with focus in the panel it would close the panel first).
+  await page.locator('body').click({ position: { x: 5, y: 5 } });
   await page.keyboard.press('Escape');
+  await expect(status(page)).toContainText('SelectionNone');
   const solid = { x: box.width * 0.49, y: box.height * 0.5 };
   await page.mouse.click(solid.x, solid.y);
   await expect(status(page)).toContainText('SelectionNone');
   await layers.getByRole('button', { name: 'Unlock layer Layer 0' }).click();
-  await page.mouse.click(solid.x, solid.y);
-  await expect(status(page)).toContainText('Selection1 entity');
+  // The backend answers the unlock before its live event reaches the window: click until the window's document has it.
+  await expect(async () => {
+    await page.mouse.click(solid.x, solid.y);
+    await expect(status(page)).toContainText('Selection1 entity', { timeout: 2_000 });
+  }).toPass({ timeout: 20_000 });
 
   // `?` opens the shortcut sheet and lists undo/redo.
   await page.locator('body').click({ position: { x: 5, y: 5 } });

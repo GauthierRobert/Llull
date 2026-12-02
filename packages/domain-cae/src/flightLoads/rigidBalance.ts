@@ -13,6 +13,7 @@ import { isPrintedRefusal, printedProperties } from './print/properties';
 import { densityToAnalysis } from '../decks/units';
 import { analysisLengthMetres } from '../shared/defaults';
 import { powInt } from '@lib/powInt';
+import { add3, cross3, hypot3, scale3, sub3 } from '@lib/vec3';
 
 /** Relative reaction (residual wrench over the applied load) above which the case is not balanced (spec 14 FLL section 4). */
 export const RELIEF_TOLERANCE = 1e-4;
@@ -38,11 +39,6 @@ export interface ReliefAssessment {
   readonly centreOfMass: Vec3 | null;
 }
 
-const add = (a: Vec3, b: Vec3): Vec3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
-const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-const scale = (a: Vec3, k: number): Vec3 => [a[0] * k, a[1] * k, a[2] * k];
-const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const norm = (a: Vec3): number => Math.hypot(a[0], a[1], a[2]);
 const ZERO: Vec3 = [0, 0, 0];
 
 /** The inertia tensor [Ixx, Iyy, Izz, Ixy, Ixz, Iyz] (off-diagonals as stored, Ixy = -integral of xy dm) times `v`. */
@@ -59,7 +55,7 @@ function loadPoint(load: FeaLoad): Vec3 | null {
     (list) => list !== undefined && list.length > 0,
   );
   if (points === undefined) return null;
-  return scale(points.reduce<Vec3>(add, ZERO), 1 / points.length);
+  return scale3(points.reduce<Vec3>(add3, ZERO), 1 / points.length);
 }
 
 /** Mass properties of the analysed solids in analysis units (a printed part counts its printed density: solid density x (skin + (1 - skin) x infill density), FLL-D23) (mass; lengths scaled to the analysis length), or the reason there are none. */
@@ -87,7 +83,7 @@ function bodyMass(doc: CadDocument, analysis: AnalysisCase, length: number, ctx:
   if (combined === null) return 'the analysis has no mass';
   return {
     ...combined,
-    centerOfMass: scale(combined.centerOfMass, length),
+    centerOfMass: scale3(combined.centerOfMass, length),
     inertia: combined.inertia.map((value) => value * length * length) as unknown as MassProperties['inertia'],
   };
 }
@@ -123,7 +119,7 @@ function collect(analysis: AnalysisCase, loadCase: string, mass: MassProperties,
     const load = analysis.loads[id];
     if (load === undefined || load.loadCase !== loadCase) continue;
     const vector = load.vector ?? ZERO;
-    if (load.kind === 'gravity') sum.gravity = add(sum.gravity, vector);
+    if (load.kind === 'gravity') sum.gravity = add3(sum.gravity, vector);
     else if (load.kind === 'inertial') {
       if (inertialSeen) {
         reasons.push(`inertial load '${id}' (${load.name}) in '${loadCase}': more than one inertial load in a load case`);
@@ -131,13 +127,13 @@ function collect(analysis: AnalysisCase, loadCase: string, mass: MassProperties,
         continue;
       }
       inertialSeen = true;
-      sum.linear = add(sum.linear, vector);
-      sum.omega = add(sum.omega, load.angularVelocity ?? ZERO);
-      sum.alpha = add(sum.alpha, load.angularAccel ?? ZERO);
-      sum.origin = scale(load.referencePoint ?? ZERO, length);
+      sum.linear = add3(sum.linear, vector);
+      sum.omega = add3(sum.omega, load.angularVelocity ?? ZERO);
+      sum.alpha = add3(sum.alpha, load.angularAccel ?? ZERO);
+      sum.origin = scale3(load.referencePoint ?? ZERO, length);
     } else if (load.kind === 'moment') {
-      sum.moment = add(sum.moment, vector);
-      sum.momentScale += norm(vector);
+      sum.moment = add3(sum.moment, vector);
+      sum.momentScale += hypot3(vector);
     } else if (load.kind === 'force') {
       const point = loadPoint(load);
       if (load.distribution === 'per_node' || point === null) {
@@ -145,11 +141,11 @@ function collect(analysis: AnalysisCase, loadCase: string, mass: MassProperties,
         assessed = false;
         continue;
       }
-      const arm = cross(sub(scale(point, length), mass.centerOfMass), vector);
-      sum.force = add(sum.force, vector);
-      sum.moment = add(sum.moment, arm);
-      sum.forceScale += norm(vector);
-      sum.momentScale += norm(arm);
+      const arm = cross3(sub3(scale3(point, length), mass.centerOfMass), vector);
+      sum.force = add3(sum.force, vector);
+      sum.moment = add3(sum.moment, arm);
+      sum.forceScale += hypot3(vector);
+      sum.momentScale += hypot3(arm);
     } else {
       reasons.push(`pressure '${id}' (${load.name}) in '${loadCase}': the net force of a pressure is not assessed here`);
       assessed = false;
@@ -174,17 +170,17 @@ export function reliefAssessment(doc: CadDocument, analysis: AnalysisCase, ctx?:
   for (const loadCase of new Set(analysis.loadOrder.map((id) => analysis.loads[id]?.loadCase ?? ''))) {
     const wrench = collect(analysis, loadCase, mass, length, unassessed);
     if (wrench === null) continue;
-    const s = sub(mass.centerOfMass, wrench.origin);
-    const field = sub(sub(sub(wrench.gravity, wrench.linear), cross(wrench.alpha, s)), cross(wrench.omega, cross(wrench.omega, s)));
-    const bodyForce = scale(field, mass.mass);
-    const bodyMoment = scale(
-      add(applyInertia(mass.inertia, wrench.alpha), cross(wrench.omega, applyInertia(mass.inertia, wrench.omega))),
+    const s = sub3(mass.centerOfMass, wrench.origin);
+    const field = sub3(sub3(sub3(wrench.gravity, wrench.linear), cross3(wrench.alpha, s)), cross3(wrench.omega, cross3(wrench.omega, s)));
+    const bodyForce = scale3(field, mass.mass);
+    const bodyMoment = scale3(
+      add3(applyInertia(mass.inertia, wrench.alpha), cross3(wrench.omega, applyInertia(mass.inertia, wrench.omega))),
       -1,
     );
-    const residualForce = norm(add(wrench.force, bodyForce));
-    const residualMoment = norm(add(wrench.moment, bodyMoment));
-    const appliedForce = Math.max(wrench.forceScale, norm(bodyForce));
-    const appliedMoment = Math.max(wrench.momentScale, norm(bodyMoment));
+    const residualForce = hypot3(add3(wrench.force, bodyForce));
+    const residualMoment = hypot3(add3(wrench.moment, bodyMoment));
+    const appliedForce = Math.max(wrench.forceScale, hypot3(bodyForce));
+    const appliedMoment = Math.max(wrench.momentScale, hypot3(bodyMoment));
     const noise = FLOAT_FLOOR * (appliedForce + appliedMoment);
     const balanced = residualForce <= RELIEF_TOLERANCE * appliedForce + noise && residualMoment <= RELIEF_TOLERANCE * appliedMoment + noise;
     balances.push({ loadCase, residualForce, residualMoment, appliedForce, appliedMoment, balanced });
@@ -196,7 +192,7 @@ export function reliefAssessment(doc: CadDocument, analysis: AnalysisCase, ctx?:
 export function analysedCentre(doc: CadDocument, analysis: AnalysisCase, ctx?: MassContext): Vec3 | string {
   const length = toMetres(doc, 1) / analysisLengthMetres(analysis.unitSystem);
   const mass = bodyMass(doc, analysis, length, ctx ?? {});
-  return typeof mass === 'string' ? mass : scale(mass.centerOfMass, 1 / length);
+  return typeof mass === 'string' ? mass : scale3(mass.centerOfMass, 1 / length);
 }
 
 /** Total mass in kg of the analysed solids (material density x volume), or the reason it cannot be computed. */

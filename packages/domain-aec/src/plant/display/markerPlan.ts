@@ -11,6 +11,7 @@ import { getPiping } from '../piping/model';
 import { isFailure } from '../piping/deriveTypes';
 import { deriveRun } from '../piping/routeParts';
 import type { SourcePipe } from '../common/pipeCentrelines';
+import { dot3, hypot3, sub3 } from '@lib/vec3';
 
 /** A marker is "within" this distance of the component it serves (spec §5.7). */
 export const NEAR_MM = 600;
@@ -31,13 +32,10 @@ export interface Planned {
   readonly reason: MarkerReason;
 }
 
-const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const norm = (v: Vec3): number => Math.hypot(v[0], v[1], v[2]);
 const round3 = (n: number): number => Math.round(n * 1000) / 1000;
 
 export const lengthOf = (points: readonly Vec3[]): number =>
-  points.slice(1).reduce((sum, p, i) => sum + norm(sub(p, points[i] as Vec3)), 0);
+  points.slice(1).reduce((sum, p, i) => sum + hypot3(sub3(p, points[i] as Vec3)), 0);
 
 /** Arc length of the point of the polyline nearest to `p`. */
 export function arcAt(points: readonly Vec3[], p: Vec3): number {
@@ -45,10 +43,10 @@ export function arcAt(points: readonly Vec3[], p: Vec3): number {
   let before = 0;
   for (let i = 1; i < points.length; i++) {
     const a = points[i - 1] as Vec3;
-    const direction = sub(points[i] as Vec3, a);
-    const length = norm(direction);
-    const t = length === 0 ? 0 : Math.min(1, Math.max(0, dot(sub(p, a), direction) / (length * length)));
-    const distance = norm(sub(p, [a[0] + t * direction[0], a[1] + t * direction[1], a[2] + t * direction[2]]));
+    const direction = sub3(points[i] as Vec3, a);
+    const length = hypot3(direction);
+    const t = length === 0 ? 0 : Math.min(1, Math.max(0, dot3(sub3(p, a), direction) / (length * length)));
+    const distance = hypot3(sub3(p, [a[0] + t * direction[0], a[1] + t * direction[1], a[2] + t * direction[2]]));
     if (distance < best.distance) best = { distance, arc: before + t * length };
     before += length;
   }
@@ -60,8 +58,8 @@ export function pointAt(points: readonly Vec3[], atMm: number): { positionMm: Ve
   let before = 0;
   for (let i = 1; i < points.length; i++) {
     const a = points[i - 1] as Vec3;
-    const direction = sub(points[i] as Vec3, a);
-    const length = norm(direction);
+    const direction = sub3(points[i] as Vec3, a);
+    const length = hypot3(direction);
     if (atMm - before <= length || i === points.length - 1) {
       const t = length === 0 ? 0 : Math.min(1, Math.max(0, (atMm - before) / length));
       return {
@@ -78,10 +76,10 @@ function bendsOf(points: readonly Vec3[]): Requirement[] {
   const found: Requirement[] = [];
   let arc = 0;
   for (let i = 1; i < points.length - 1; i++) {
-    const before = sub(points[i] as Vec3, points[i - 1] as Vec3);
-    const after = sub(points[i + 1] as Vec3, points[i] as Vec3);
-    arc += norm(before);
-    const cosine = dot(before, after) / (norm(before) * norm(after));
+    const before = sub3(points[i] as Vec3, points[i - 1] as Vec3);
+    const after = sub3(points[i + 1] as Vec3, points[i] as Vec3);
+    arc += hypot3(before);
+    const cosine = dot3(before, after) / (hypot3(before) * hypot3(after));
     if (Math.acos(Math.min(1, Math.max(-1, cosine))) * (180 / Math.PI) > BEND_MIN_DEG) found.push({ atMm: arc, reason: 'bend' });
   }
   return found;

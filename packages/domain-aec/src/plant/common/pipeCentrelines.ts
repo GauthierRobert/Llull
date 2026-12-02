@@ -11,6 +11,7 @@ import { getPiping } from '../piping/model';
 import { isFailure } from '../piping/deriveTypes';
 import { deriveRun } from '../piping/routeParts';
 import { isReducer, isValve } from '../piping/runSizes';
+import { distance3 } from '@lib/vec3';
 
 export interface SourcePipe {
   readonly id: string;
@@ -32,15 +33,13 @@ export interface SourcePipe {
 
 const DUPLICATE_MM = 0.01;
 
-const distance = (a: Vec3, b: Vec3): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
-
 /** Remaps the vertex indices of `radii` after removal of duplicate points. */
 function dedupe(points: readonly Vec3[], radii: Readonly<Record<number, number>>): { points: Vec3[]; radii: Record<number, number> } {
   const kept: Vec3[] = [];
   const mapped: Record<number, number> = {};
   points.forEach((point, index) => {
     const last = kept[kept.length - 1];
-    if (last !== undefined && distance(last, point) < DUPLICATE_MM) return;
+    if (last !== undefined && distance3(last, point) < DUPLICATE_MM) return;
     if (Object.hasOwn(radii, index)) mapped[kept.length] = radii[index] as number;
     kept.push(point);
   });

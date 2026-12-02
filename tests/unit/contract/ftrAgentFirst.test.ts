@@ -106,7 +106,7 @@ describe('every numeric param of the manufacturing tools states its unit (TR-FTR
   });
   it.each(CORE_FTR_TOOLS)('%s: no numeric param without a unit word', (name) => {
     const tool = tools.find((candidate) => candidate.name === name);
-    const missing = Object.entries(tool?.input_schema.properties ?? {}).flatMap(([param, spec]) => numericParams(spec, param, ''));
+    const missing = Object.entries(tool?.inputSchema.properties ?? {}).flatMap(([param, spec]) => numericParams(spec, param, ''));
     expect(missing).toEqual([]);
   });
   it.each(CORE_FTR_TOOLS)('%s: the description names its refusal codes or its result shape (AF-02)', (name) => {

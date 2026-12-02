@@ -1,4 +1,4 @@
-/** One cable as an agent writes it (add_cable params, import_cable_list rows, CSV records) -> a `Cable` without id, or the refusal. */
+/** One cable as an agent writes it (import_cable_list rows, CSV records) -> a `Cable` without id, or the refusal. */
 
 import type { CadDocument } from '@core/model/types';
 import { isRecord } from '@lib/isRecord';

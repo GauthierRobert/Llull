@@ -12,6 +12,7 @@ import { bundleReport, type DiscoveryNote, wellFormed } from './bundleReport';
 import { refuseScan } from './codes';
 import { isSuccess, runOp } from './compute';
 import { fromM, toM } from './model';
+import { isFiniteNumber } from '@lib/isFiniteNumber';
 
 const COMMAND = 'compute_bundle_registration';
 
@@ -76,8 +77,7 @@ interface DiscoveryResult {
   readonly bridges: readonly BridgeResult[];
 }
 
-const isNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
-const nullableNumber = (value: unknown): boolean => value === null || isNumber(value);
+const nullableNumber = (value: unknown): boolean => value === null || isFiniteNumber(value);
 const isIndexPair = (value: unknown, stations: number): boolean =>
   Array.isArray(value) && value.length === 2 && value.every((v) => Number.isInteger(v) && v >= 0 && v < stations);
 
@@ -88,13 +88,13 @@ function isPair(value: unknown, stations: number): value is PairResult {
   return (
     isIndexPair([p['a'], p['b']], stations) &&
     typeof p['verdict'] === 'string' &&
-    isNumber(p['boundsOverlap']) &&
+    isFiniteNumber(p['boundsOverlap']) &&
     ['inlierRatio', 'overlap', 'coreOverlap', 'rms'].every((key) => nullableNumber(p[key])) &&
-    isNumber(p['alternatives']) &&
+    isFiniteNumber(p['alternatives']) &&
     (alternative === null ||
       (typeof alternative === 'object' &&
         alternative !== undefined &&
-        ['overlap', 'rotationDeg', 'translationM'].every((key) => isNumber((alternative as Record<string, unknown>)[key])))) &&
+        ['overlap', 'rotationDeg', 'translationM'].every((key) => isFiniteNumber((alternative as Record<string, unknown>)[key])))) &&
     (p['detail'] === null || typeof p['detail'] === 'string')
   );
 }
@@ -103,8 +103,8 @@ function isPair(value: unknown, stations: number): value is PairResult {
 function isBridge(value: unknown, stations: number, gauge: number, kept: ReadonlySet<string>): value is BridgeResult {
   if (typeof value !== 'object' || value === null) return false;
   const b = value as Record<string, unknown>;
-  const fraction = (key: string): boolean => isNumber(b[key]) && b[key] >= 0 && b[key] <= 1;
-  const positive = (key: string): boolean => isNumber(b[key]) && b[key] >= 0;
+  const fraction = (key: string): boolean => isFiniteNumber(b[key]) && b[key] >= 0 && b[key] <= 1;
+  const positive = (key: string): boolean => isFiniteNumber(b[key]) && b[key] >= 0;
   return (
     isIndexPair([b['a'], b['b']], stations) &&
     kept.has(`${String(b['a'])}-${String(b['b'])}`) &&
@@ -151,7 +151,7 @@ function isDiscovery(value: unknown, stations: number, gauge: number): value is 
       'loopToleranceFraction',
       'seed',
       'ransacIterations',
-    ].every((key) => isNumber(d[key])) &&
+    ].every((key) => isFiniteNumber(d[key])) &&
     typeof d['truncated'] === 'boolean'
   );
 }

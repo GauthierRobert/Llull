@@ -56,6 +56,16 @@ describe('SaveImageDialog', () => {
     expect(screen.getByRole('status').textContent).toBe('Rendered iso view. Saved llull-top-engineering-800x600.png.');
   });
 
+  it('a size field can be cleared and retyped (an empty field is not 0)', () => {
+    open();
+    const width = screen.getByLabelText('Width (px)') as HTMLInputElement;
+    fireEvent.change(width, { target: { value: '' } });
+    expect(width.value).toBe('');
+    fireEvent.change(width, { target: { value: '960' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(runQuery).toHaveBeenLastCalledWith('render_view', { look: 'presentation', view: 'iso', width: 960, height: 720 });
+  });
+
   it('falls back to the SVG when the picture has no single embedded PNG, and says so', () => {
     runQuery.mockReturnValue({ summary: 'Rendered.', data: { svg: '<svg><line/></svg>' } });
     open();

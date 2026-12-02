@@ -1,6 +1,7 @@
 /** Input reading of `creep_closed_form`: a number in the unit of the key suffix, or `{ value, unit }` converted to it. */
 
 import { convertValue, isUnitFailure } from '@lib/quantity';
+import { isRecord } from '@lib/isRecord';
 
 /** One input: key, canonical unit (null: dimensionless / a plain number only). */
 export interface InputSpec<K extends string = string> {
@@ -17,8 +18,6 @@ export interface InputProblem {
 }
 
 export const isInputProblem = (value: unknown): value is InputProblem => typeof value === 'object' && value !== null && 'code' in value;
-
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /**
  * The number of `spec.key` in `inputs`, in the spec unit.

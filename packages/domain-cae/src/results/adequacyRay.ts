@@ -5,6 +5,7 @@
  */
 
 import type { Vec3 } from '@core/model/vectors';
+import { cross3, dot3, sub3 } from '@lib/vec3';
 
 export type Corner = 0 | 1 | 2 | 3;
 export const CORNERS: readonly Corner[] = [0, 1, 2, 3];
@@ -14,10 +15,6 @@ const FACE_OF: Readonly<Record<Corner, readonly [Corner, Corner, Corner]>> = { 0
 const EXIT_COSINE = 1e-9;
 
 type Corners = readonly [Vec3, Vec3, Vec3, Vec3];
-
-const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 
 /** The four corner positions of tetrahedron `tet`. */
 function cornersOf(xyz: Float64Array, nodes: Int32Array, tet: number): Corners {
@@ -31,17 +28,17 @@ function cornersOf(xyz: Float64Array, nodes: Int32Array, tet: number): Corners {
 /** Absolute volume of a tetrahedron. */
 function volumeOf(corners: Corners): number {
   const [a, b, c, d] = corners;
-  return Math.abs(dot(sub(b, a), cross(sub(c, a), sub(d, a)))) / 6;
+  return Math.abs(dot3(sub3(b, a), cross3(sub3(c, a), sub3(d, a)))) / 6;
 }
 
 /** Unit outward normal of the face of a tetrahedron opposite `opposite`, and one of its vertices; null for a zero-area face. */
 function outwardFace(corners: Corners, opposite: Corner): { readonly normal: Vec3; readonly vertex: Vec3 } | null {
   const [a, b, c] = FACE_OF[opposite];
   const [pa, pb, pc] = [corners[a], corners[b], corners[c]];
-  const raw = cross(sub(pb, pa), sub(pc, pa));
+  const raw = cross3(sub3(pb, pa), sub3(pc, pa));
   const length = Math.hypot(raw[0], raw[1], raw[2]);
   if (!(length > 0) || !Number.isFinite(length)) return null;
-  const sign = dot(raw, sub(corners[opposite], pa)) > 0 ? -1 : 1;
+  const sign = dot3(raw, sub3(corners[opposite], pa)) > 0 ? -1 : 1;
   return { normal: [(sign * raw[0]) / length, (sign * raw[1]) / length, (sign * raw[2]) / length], vertex: pa };
 }
 
@@ -114,7 +111,7 @@ export function faceGeometry(
 ): { readonly area: number; readonly centroid: Vec3 } {
   const corners = cornersOf(xyz, nodes, tet);
   const [a, b, c] = FACE_OF[corner].map((vertex) => corners[vertex]) as [Vec3, Vec3, Vec3];
-  const raw = cross(sub(b, a), sub(c, a));
+  const raw = cross3(sub3(b, a), sub3(c, a));
   return {
     area: Math.hypot(raw[0], raw[1], raw[2]) / 2,
     centroid: [(a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3, (a[2] + b[2] + c[2]) / 3],
@@ -151,9 +148,9 @@ export function castRay(xyz: Float64Array, nodes: Int32Array, neighbours: Int32A
     for (const opposite of CORNERS) {
       const candidate = outwardFace(corners, opposite);
       if (candidate === null) continue;
-      const cosine = dot(direction, candidate.normal);
+      const cosine = dot3(direction, candidate.normal);
       if (cosine <= EXIT_COSINE) continue;
-      const at = dot(sub(candidate.vertex, origin), candidate.normal) / cosine;
+      const at = dot3(sub3(candidate.vertex, origin), candidate.normal) / cosine;
       if (at < exitAt) {
         exitAt = at;
         exitCorner = opposite;

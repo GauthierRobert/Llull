@@ -61,6 +61,20 @@ sits behind an unlabelled icon. Rationale and references: `docs/decisions/UX1-di
   shell need the native OCCT kernel) therefore refuse in the preview when that kernel is not installed in the
   renderer; the refusal is shown and the commit button does not dispatch a refused plan.
 
+## Feedback, Escape and the transform gizmo
+
+- **Refusals and failures are visible from every surface.** Each result is classified ok / refused / failed
+  (`src/ui/store/resultOutcome.ts`); `resultFeedbackStore` shows a refused or failed result from the toolbar, keys,
+  gizmo, 2D tools or panels in the result toast (top centre, clear of the command bar, "— not applied" / "— failed")
+  until dismissed or replaced by the next successful command. The status-bar summary keeps its warning / error tone.
+- **Escape closes only the innermost layer** (`useEscapeLayer`): an open menu, flyout, More panel, context menu, feature
+  drag session or gizmo drag takes Escape and marks it handled; only with nothing open does Escape clear the selection.
+- **Ctrl+A** selects the visible, unlocked entities only (hidden layers, viewport-hidden layers / entities and locked
+  layers are skipped), so Delete never removes geometry the user cannot see.
+- **Transform gizmo**: the part follows the gizmo live during a drag (`useGizmoLivePreview`); Escape mid-drag restores it
+  and commits nothing. Scale is uniform (`scale_entity`): the factor of the axis moved furthest applies to all three and is
+  what commits. A multi-selection shows no gizmo yet.
+
 ## 3D mouse (SC-A3, desktop app)
 
 - 3Dconnexion SpaceMouse over **WebHID** (vendor `0x256f`, or `0x046d` for older units, multi-axis controller

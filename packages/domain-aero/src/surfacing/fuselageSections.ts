@@ -10,11 +10,10 @@ import { conicWeight } from '@lib/nurbs/conic';
 import { evaluateCurve } from '@lib/nurbs/evaluate';
 import type { NurbsCurveData } from '@lib/nurbs/types';
 import { pow } from '@lib/pow';
+import { isFiniteNumber } from '@lib/isFiniteNumber';
 
 /** Largest allowed superellipse exponent (the arcs flatten into a rectangle as it grows; rho -> 1). */
 const MAX_EXPONENT = 50;
-
-const isNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
 
 interface RingSpec {
   readonly bl: number;
@@ -79,10 +78,10 @@ const badRho = (message: string): SectionResult => ({ code: 'SRF_CONIC_RHO_RANGE
  */
 export function sectionCurve(fs: number, section: FuselageSection): SectionResult {
   const bl = section.bl ?? 0;
-  if (!isNumber(bl)) return bad('bl must be a finite number');
+  if (!isFiniteNumber(bl)) return bad('bl must be a finite number');
   switch (section.type) {
     case 'point': {
-      if (!isNumber(section.wl)) return bad('a point station needs wl');
+      if (!isFiniteNumber(section.wl)) return bad('a point station needs wl');
       const apex: Vec3 = [fs, bl, section.wl];
       return {
         curve: {
@@ -95,7 +94,7 @@ export function sectionCurve(fs: number, section: FuselageSection): SectionResul
       };
     }
     case 'circle': {
-      if (!isNumber(section.wl) || !isNumber(section.radius) || !(section.radius > 0))
+      if (!isFiniteNumber(section.wl) || !isFiniteNumber(section.radius) || !(section.radius > 0))
         return bad('a circle station needs wl and radius > 0');
       const r = section.radius;
       return {
@@ -112,9 +111,9 @@ export function sectionCurve(fs: number, section: FuselageSection): SectionResul
     }
     case 'superellipse': {
       const { halfBreadth, halfHeight, exponent, wl } = section;
-      if (!isNumber(wl) || !isNumber(halfBreadth) || !isNumber(halfHeight) || !(halfBreadth > 0) || !(halfHeight > 0))
+      if (!isFiniteNumber(wl) || !isFiniteNumber(halfBreadth) || !isFiniteNumber(halfHeight) || !(halfBreadth > 0) || !(halfHeight > 0))
         return bad('a superellipse station needs wl, halfBreadth > 0 and halfHeight > 0');
-      if (!isNumber(exponent) || !(exponent > 1) || exponent > MAX_EXPONENT)
+      if (!isFiniteNumber(exponent) || !(exponent > 1) || exponent > MAX_EXPONENT)
         return bad(`exponent must be within (1, ${MAX_EXPONENT}] (2 = ellipse)`);
       const rho = pow(2, 1 - 1 / exponent) - 1;
       const curve = ring(fs, {
@@ -130,9 +129,9 @@ export function sectionCurve(fs: number, section: FuselageSection): SectionResul
     }
     case 'conic': {
       const { halfBreadth, wlMaxBreadth, upper, lower } = section;
-      if (!isNumber(halfBreadth) || !(halfBreadth > 0) || !isNumber(wlMaxBreadth) || upper === undefined || lower === undefined)
+      if (!isFiniteNumber(halfBreadth) || !(halfBreadth > 0) || !isFiniteNumber(wlMaxBreadth) || upper === undefined || lower === undefined)
         return bad('a conic station needs halfBreadth > 0, wlMaxBreadth, upper and lower { wlExtreme, rho }');
-      if (![upper.wlExtreme, upper.rho, lower.wlExtreme, lower.rho].every(isNumber))
+      if (![upper.wlExtreme, upper.rho, lower.wlExtreme, lower.rho].every(isFiniteNumber))
         return bad('upper and lower need finite wlExtreme and rho');
       if (!(upper.rho > 0 && upper.rho < 1 && lower.rho > 0 && lower.rho < 1))
         return badRho(`rho must lie in (0, 1) (got upper ${upper.rho}, lower ${lower.rho})`);

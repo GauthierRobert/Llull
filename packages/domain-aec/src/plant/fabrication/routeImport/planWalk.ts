@@ -7,20 +7,8 @@ import type { NetworkComponent, NetworkPoint } from '../model';
 import { bodyOf } from './inlineBody';
 import { eccentricStep, isShifted, storedCorner, ZERO } from './eccentric';
 import { flangeStep } from './planFlange';
-import {
-  addBranch,
-  arrive,
-  comp,
-  free,
-  midpoint,
-  otherEnd,
-  refuse,
-  take,
-  tappingRefusal,
-  type PlanState,
-  type Step,
-  type Walk,
-} from './planState';
+import { addBranch, arrive, comp, free, otherEnd, refuse, take, tappingRefusal, type PlanState, type Step, type Walk } from './planState';
+import { midpoint } from '../../../shared/vec3';
 import type { RouteRefusal } from './planTypes';
 
 /** The axis-parallel corner of an elbow whose centre is not given (the L through the first axis the end points differ on). */

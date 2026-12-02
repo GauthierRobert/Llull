@@ -1,7 +1,15 @@
 /**
  * Execution context — the injected dependencies of one `execute` call.
- * @invariant a command reads its kernel, id source and registry ONLY from its context (architecture L9, solid S5); no command touches a
- *   module-level singleton.
+ * @invariant `CommandDefinition.run` always receives a context (`execute` / `runCommand` pass it); a command reads its kernel, registry and
+ *   the other per-call ports (physics, geometry queries, mesh / field engines, libraries, image assets, time series, raster, path trace,
+ *   media, fonts, signature) from it (architecture L9).
+ * @invariant ids: commands mint through the ambient step-scoped source (`nextId`, `@lib/id`), which `runInContext` binds to `ctx.ids`; a
+ *   command reads `ctx.ids` directly only where it hands the source on. `execute` sets `ctx.ids` to `stepIdSource(step)` for a mutating step.
+ * @invariant load-time globals: code that runs without a context reads the installed port itself — restore / validation of a saved document
+ *   (`getMeshAssetPort()` in persistence guards and the implicit plugin's restore, `getFieldEngine()` there too) and plugin derivation
+ *   guards / afterLoad hooks (`execute` in the ambient context). Hosts install those globals once (`setMeshAssetPort`, `setImageAssetPort`,
+ *   `setFieldEngine`); `defaultContext()` snapshots the per-call ports, not `meshAssets`, which a host passes per call (the one command
+ *   fallback to the installed store: twin file sources, `twin/sourceBatch.ts`).
  * @invariant contexts nest: a command that calls `execute` (build_project, replay, recipes) runs the inner command in the caller's context
  *   unless it passes its own.
  */

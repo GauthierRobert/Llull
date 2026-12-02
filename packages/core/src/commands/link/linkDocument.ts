@@ -6,7 +6,6 @@ import type { DocumentLink } from '../../model/documentLink';
 import type { CommandResult } from '../types';
 import { defineCommand, vec3, z } from '../schema';
 import { changed } from '../noop';
-import { currentContext } from '../context';
 import { nextId } from '../../lib/id';
 import { ORIGIN } from '../../lib/vec3';
 import { withEntity } from '../entity/entityOps';
@@ -83,11 +82,10 @@ export const linkDocument = defineCommand({
       return refuseLink(doc, COMMAND, 'LINK_SOURCE_INVALID', 'the document holds no 3D entity (solid, mesh, instance or sheet) to link', {
         path: 'fileKey',
       });
-    const context = ctx ?? currentContext();
-    const triangles = snapshotTriangleCount(snapshot.components, mainId, context.meshAssets);
+    const triangles = snapshotTriangleCount(snapshot.components, mainId, ctx.meshAssets);
     const overLimit = linkLimitProblem(triangles);
     if (overLimit !== null) return refuseLink(doc, COMMAND, 'LINK_LIMIT', overLimit, { path: 'fileKey' });
-    const tiled = tileSnapshot(snapshot.components, mainId, triangles, context.meshTiles, context.meshAssets);
+    const tiled = tileSnapshot(snapshot.components, mainId, triangles, ctx.meshTiles, ctx.meshAssets);
     const unitScale = MM_PER_UNIT[source.document.units] / MM_PER_UNIT[doc.units];
     const base = params.scale ?? UNIT_SCALE;
     const scale: Vec3 = [base[0] * unitScale, base[1] * unitScale, base[2] * unitScale];

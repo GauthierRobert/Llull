@@ -3,7 +3,6 @@
 import type { CommandResult } from '../types';
 import { defineCommand, z } from '../schema';
 import { changed, noop } from '../noop';
-import { currentContext } from '../context';
 import { kernelStampOf } from '../persistence/kernelStamp';
 import { omittableMeshCount } from '../persistence/derivedMeshes';
 import { modelingToleranceOf } from '../../model/kernelSettings';
@@ -32,7 +31,7 @@ export const setMeshStorage = defineCommand({
   run: (doc, { mode }, ctx): CommandResult => {
     if ((doc.kernelSettings?.meshStorage ?? 'full') === mode)
       return noop(doc, `set_mesh_storage: mesh storage is already '${mode}'; no-op.`);
-    const kernel = doc.kernelSettings?.kernel ?? kernelStampOf((ctx ?? currentContext()).kernel)?.kernel ?? 'manifold';
+    const kernel = doc.kernelSettings?.kernel ?? kernelStampOf(ctx.kernel)?.kernel ?? 'manifold';
     const kernelSettings: DocumentKernelSettings = {
       ...doc.kernelSettings,
       kernel,

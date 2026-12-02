@@ -9,7 +9,7 @@ import { deserializeDocument, serializeDocument } from '@core/commands/persisten
 import { type CadDocument, createEmptyDocument } from '@core/model/types';
 import { EXIT_OK } from '../src/cli/main';
 import { runVault } from '../src/cli/vault';
-import { serverContext } from '../src/fea/context';
+import { serverContext } from '../src/serverContext';
 import { verifyAuditChain } from '../src/plm/auditChain';
 import { buildReleasePackage } from '../src/plm/releasePackage';
 import { acquireLock, readLock } from '../src/plm/vault/locks';

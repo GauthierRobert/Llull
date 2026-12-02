@@ -208,7 +208,7 @@ export const hollowMesh = defineCommand({
  */
 export function wrapMesh(
   doc: CadDocument,
-  ctx: ExecutionContext | undefined,
+  ctx: ExecutionContext,
   {
     id,
     tolerance: given,

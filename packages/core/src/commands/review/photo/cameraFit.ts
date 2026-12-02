@@ -9,6 +9,7 @@ import type { Vec3 } from '../../../model/types';
 import { levenbergMarquardt } from '../../../model/materialLaws/levenbergMarquardt';
 import { hypotOf } from '../../../lib/hypotOf';
 import { jacobiRotate, symmetricEigen } from '../../../lib/symmetricEigen';
+import { cross3, dot3 } from '../../../lib/vec3';
 
 export interface PointPair {
   readonly model: Vec3;
@@ -42,8 +43,6 @@ const centredAt = (points: readonly (readonly [number, number])[], k: number): r
 type Mat3 = readonly [Vec3, Vec3, Vec3];
 
 const invalid = (message: string): CameraFit => ({ code: 'PHOTO_CAMERA_INVALID', message });
-const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const unit = (a: Vec3): Vec3 => {
   const n = hypotOf(a);
   return [a[0] / n, a[1] / n, a[2] / n];
@@ -70,7 +69,7 @@ function rodrigues(w: Vec3): Mat3 {
 
 const multiply = (a: Mat3, b: Mat3): Mat3 => {
   const col = (j: number): Vec3 => [sample(b[0], j), sample(b[1], j), sample(b[2], j)];
-  const row = (r: Vec3): Vec3 => [dot(r, col(0)), dot(r, col(1)), dot(r, col(2))];
+  const row = (r: Vec3): Vec3 => [dot3(r, col(0)), dot3(r, col(1)), dot3(r, col(2))];
   return [row(a[0]), row(a[1]), row(a[2])];
 };
 
@@ -143,15 +142,15 @@ function dltStart(pairs: readonly PointPair[], centred: readonly (readonly [numb
     [p(1, 0), p(1, 1), p(1, 2)],
     [p(2, 0), p(2, 1), p(2, 2)],
   ];
-  const det = dot(m[0], cross(m[1], m[2]));
+  const det = dot3(m[0], cross3(m[1], m[2]));
   const lambda = Math.sign(det) * hypotOf(m[2]);
   if (!(Math.abs(lambda) > 0)) return null;
   const f = (hypotOf(m[0]) + hypotOf(m[1])) / (2 * Math.abs(lambda));
   const r3 = unit([m[2][0] / lambda, m[2][1] / lambda, m[2][2] / lambda]);
   const r1raw: Vec3 = [m[0][0] / (lambda * f), m[0][1] / (lambda * f), m[0][2] / (lambda * f)];
-  const along = dot(r1raw, r3);
+  const along = dot3(r1raw, r3);
   const r1 = unit([r1raw[0] - along * r3[0], r1raw[1] - along * r3[1], r1raw[2] - along * r3[2]]);
-  const r2 = cross(r3, r1);
+  const r2 = cross3(r3, r1);
   const t: Vec3 = [p(0, 3) / (lambda * f), p(1, 3) / (lambda * f), p(2, 3) / lambda];
   return [f, ...r1, ...r2, ...r3, ...t].every(Number.isFinite) ? { r: [r1, r2, r3], t, f } : null;
 }
@@ -166,7 +165,7 @@ function reprojection(
 ): number[] | null {
   const out: number[] = [];
   for (const [k, pair] of pairs.entries()) {
-    const [x, y, z] = [dot(r[0], pair.model) + t[0], dot(r[1], pair.model) + t[1], dot(r[2], pair.model) + t[2]];
+    const [x, y, z] = [dot3(r[0], pair.model) + t[0], dot3(r[1], pair.model) + t[1], dot3(r[2], pair.model) + t[2]];
     if (!(z > 1e-9)) return null;
     out.push((f * x) / z - centredAt(centred, k)[0], (f * y) / z - centredAt(centred, k)[1]);
   }

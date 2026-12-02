@@ -12,7 +12,7 @@ import { defineCommand, z } from '@core/commands/schema';
 import { noop, report } from '@core/commands/noop';
 import type { DynamicsModel } from '@core/model/dynamics';
 import { dynamicsOf } from './bodies';
-import { simulateMotion } from './simulate';
+import { execute } from '@core/commands/registry';
 import { motionClearanceCheck } from './checkMotionClearance';
 import { dynamicsCheck as runDynamicsCheck } from './checkDynamics';
 import { mechanismCheck, mobilityOf } from './prototypeMechanism';
@@ -183,7 +183,7 @@ function motionChecks(context: ExecutionContext, checked: CadDocument, input: Mo
   const dynamics = dynamicsOf(checked);
   // one simulate_motion run (poses + energy) feeds both motion checks (spec 5.7); check_dynamics still halves the timestep on its own
   const crank = crankAxis === undefined || dynamics.joints[crankAxis]?.kind !== 'revolute' ? {} : { crankAxis };
-  const sharedRun = simulateMotion.run(checked, { duration: durationS, detail: 'poses', energy: true, ...crank }, context);
+  const sharedRun = execute(checked, 'simulate_motion', { duration: durationS, detail: 'poses', energy: true, ...crank }, context);
   const motionResult = motionClearanceCheck(
     checked,
     { duration: durationS, maxSamples: CLEARANCE_MAX_SAMPLES, ...shared, ...crank },
@@ -260,7 +260,6 @@ export const checkPrototype = defineCommand({
   }),
   run: (doc, params, ctx): CommandResult => {
     if (ctx === undefined) return noop(doc, 'check_prototype needs an execution context (call it through execute)');
-    const context = ctx;
     const dispositions = doc.prototype?.dispositions ?? {};
     // the checks see the document without its dispositions: recording one must not make every disposition stale
     const checked = withoutDispositions(doc);
@@ -269,14 +268,14 @@ export const checkPrototype = defineCommand({
     const crankAxis = params.crankAxis ?? Object.values(dynamics.cylinders ?? {})[0]?.crank;
     const shared = params.clearanceMm === undefined ? {} : { clearanceMm: params.clearanceMm };
 
-    const assemblyRun = runSub(context, checked, 'check_assembly', {
+    const assemblyRun = runSub(ctx, checked, 'check_assembly', {
       ...shared,
       ...(params.process === undefined ? {} : { process: params.process }),
       ...(params.minWallMm === undefined ? {} : { minWallMm: params.minWallMm }),
     });
     const assembly = assemblyCheckOf(assemblyRun);
-    const mobility = mobilityOf(context, checked);
-    const mechanism = mechanismCheck(context, checked, mobility);
+    const mobility = mobilityOf(ctx, checked);
+    const mechanism = mechanismCheck(ctx, checked, mobility);
 
     const stop = stopOf(assembly, mobility, dynamics);
     const stopReason = stop.reason;
@@ -287,7 +286,7 @@ export const checkPrototype = defineCommand({
       motion = skippedCheck('motion_clearance', stop.code, stopReason, stop.fix);
       dynamicsCheck = skippedCheck('dynamics', stop.code, stopReason, stop.fix);
     } else {
-      ({ motion, dynamicsCheck, closestMm } = motionChecks(context, checked, { durationS, crankAxis, shared, fix: stop.fix }));
+      ({ motion, dynamicsCheck, closestMm } = motionChecks(ctx, checked, { durationS, crankAxis, shared, fix: stop.fix }));
     }
 
     const checks = [assembly, mechanism, motion, dynamicsCheck].map((check) => withDispositions(check, dispositions));

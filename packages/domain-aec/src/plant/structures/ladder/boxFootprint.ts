@@ -3,6 +3,7 @@
 import type { Vec2 } from '@core/model/types';
 import type { OrientedBox } from '../../../industrial/clash/clashBoxes';
 import { maxOf, minOf } from '@lib/arrayExtrema';
+import { orient2 } from '@lib/vec2';
 
 export interface BoxFootprint {
   readonly ring: ReadonlyArray<Vec2>;
@@ -10,15 +11,13 @@ export interface BoxFootprint {
   readonly zMax: number;
 }
 
-const turn = (o: Vec2, a: Vec2, b: Vec2): number => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
-
 /** Andrew's monotone chain; collinear and duplicate points are dropped. */
 function hull(points: ReadonlyArray<Vec2>): Vec2[] {
   const sorted = [...points].sort((p, q) => p[0] - q[0] || p[1] - q[1]);
   const half = (input: ReadonlyArray<Vec2>): Vec2[] => {
     const chain: Vec2[] = [];
     for (const point of input) {
-      while (chain.length >= 2 && turn(chain[chain.length - 2] as Vec2, chain[chain.length - 1] as Vec2, point) <= 0) chain.pop();
+      while (chain.length >= 2 && orient2(chain[chain.length - 2] as Vec2, chain[chain.length - 1] as Vec2, point) <= 0) chain.pop();
       chain.push(point);
     }
     chain.pop();

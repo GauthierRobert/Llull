@@ -1,7 +1,8 @@
 /** Compiled expression programs: same bits as evaluateExpression, exact forward-mode derivatives, compile errors. */
 
 import { describe, expect, it } from 'vitest';
-import { evaluateExpression } from '@lib/expression';
+import { BUILTIN_FUNCTIONS, evaluateExpression } from '@lib/expression';
+import { pow } from '@lib/pow';
 import {
   compileExpression,
   linearProgram,
@@ -89,5 +90,21 @@ describe('programGradient (forward-mode automatic differentiation)', () => {
     const program = compiled(expression);
     const { gradient } = programGradient(program, at);
     gradient.forEach((g, i) => expect(Math.abs(g - centralDifference(program, i))).toBeLessThan(1e-6));
+  });
+});
+
+describe('pow builtin (C1: bit-identical on every engine)', () => {
+  it('delegates to @lib/pow (fdlibm), never the engine Math.pow', () => {
+    expect(BUILTIN_FUNCTIONS.pow?.fn).not.toBe(Math.pow);
+    for (const [x, y] of [
+      [2, 0.5],
+      [1.1, 1.5],
+      [7.3, -2.25],
+      [0.3, 12.7],
+      [123.456, 0.333],
+    ] as const) {
+      expect(BUILTIN_FUNCTIONS.pow?.fn(x, y)).toBe(pow(x, y));
+      expect(evaluateExpression('pow(d, e)', { d: x, e: y })).toEqual({ ok: true, value: pow(x, y) });
+    }
   });
 });

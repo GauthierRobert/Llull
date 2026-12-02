@@ -8,6 +8,7 @@
 
 import type { CutPiece } from './cutList';
 import { maxOf } from '@lib/arrayExtrema';
+import { round6 } from '@lib/compactNumber';
 
 export interface NestedBar {
   readonly bar: string;
@@ -40,7 +41,6 @@ export interface Nesting {
   readonly wastePercent: number;
 }
 
-const round6 = (value: number): number => Math.round(value * 1e6) / 1e6;
 const percent = (waste: number, stock: number): number => (stock === 0 ? 0 : Math.round((waste / stock) * 1e6) / 1e4);
 
 /** The pieces no stock length can hold (cut + kerf longer than the longest bar). */

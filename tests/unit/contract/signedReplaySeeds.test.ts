@@ -70,7 +70,7 @@ const count = (text: string, marker: string): number => text.split(`"marker":"${
 
 const signedSteps = (): string[] =>
   toToolSchemas()
-    .filter((tool) => isRecord(tool.input_schema.properties) && 'confirmation' in tool.input_schema.properties)
+    .filter((tool) => isRecord(tool.inputSchema.properties) && 'confirmation' in tool.inputSchema.properties)
     .map((tool) => tool.name)
     .filter((name) => getCommand(name)?.annotations?.metaHistory !== true)
     .sort();

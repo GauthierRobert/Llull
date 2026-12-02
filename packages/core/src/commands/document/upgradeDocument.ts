@@ -17,7 +17,6 @@ import { layoutMismatches, orderUnpinned, sweepFaceMapping, type FaceMapping } f
 import { operandRecipe } from '../../geometry/operandRecipe';
 import { needsFittedFaces } from '../../geometry/sweepEval/realisation';
 import { appendAll } from '../../lib/appendAll';
-import { currentContext } from '../context';
 import { kernelRefusal } from '../kernelRefusal';
 import { defineCommand, z } from '../schema';
 import { commandError, noop } from '../noop';
@@ -317,6 +316,6 @@ export const upgradeDocument = defineCommand({
   run: (doc, _params, ctx): CommandResult => {
     if (doc.sweepFaceLayout === 'joined')
       return noop(doc, 'upgrade_document: already on the joined sweep face layout; nothing to upgrade.');
-    return upgrade(doc, ctx ?? currentContext());
+    return upgrade(doc, ctx);
   },
 });

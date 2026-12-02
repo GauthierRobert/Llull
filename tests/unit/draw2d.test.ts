@@ -61,6 +61,7 @@ describe('2D draw commands', () => {
     ['draw_arc', { center: [0, 0], radius: 0 }, 'draw_arc'],
     ['draw_arc', { center: [0, 0], radius: -1 }],
     ['draw_arc', { center: [0, 0], radius: 2, startAngle: 0, endAngle: Number.NaN }],
+    ['draw_arc', { center: [0, 0], radius: 2, startAngle: -1e20, endAngle: 0 }, 'within ±1000000 rad'],
     ['draw_rectangle', { width: 0, height: 5 }, 'draw_rectangle'],
     ['draw_rectangle', { width: 3, height: -2 }],
   ])('%s %j is a no-op', (name, p, summary) => expectNoOp(execute(empty, name, p), empty, summary));

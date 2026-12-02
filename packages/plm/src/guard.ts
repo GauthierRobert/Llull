@@ -4,7 +4,7 @@ import type { CadDocument } from '@core/model/types';
 import { type DerivationGuard, type GuardRefusal, WHOLE_DOCUMENT_REPLACEMENTS } from '@core/commands/derivation';
 import { commandError } from '@core/commands/noop';
 import type { Revision } from '@plm/types';
-import { getCommand } from '@core/commands/registry';
+import { execute } from '@core/commands/registry';
 import { remediationOf } from './refusal';
 
 /** Top-level keys outside the release scope: view state and the PLM record itself. */
@@ -12,7 +12,7 @@ const OUTSIDE_SCOPE = new Set(['selection', 'camera', 'plm']);
 
 /** The release-scope hash of `doc` (the registered document_content_hash query: derived entities and private values are outside it). */
 function hashOf(doc: CadDocument): string | null {
-  const data = getCommand('document_content_hash')?.run(doc, {}).data as { sha256?: string } | undefined;
+  const data = execute(doc, 'document_content_hash', {}).data as { sha256?: string } | undefined;
   return data?.sha256 ?? null;
 }
 

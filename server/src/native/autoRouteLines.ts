@@ -9,7 +9,7 @@
 
 import { nativeLinesForwardedKeys, type FeaHost, type FeaToolResult } from '@protocol/index';
 import { execute } from '@core/commands/registry';
-import { defaultContext } from '@core/commands/context';
+import { serverContext } from '../serverContext';
 import { branchStructureError } from '@aec/index';
 import type { CadDocument } from '@core/model/types';
 import { isRecord } from '@lib/isRecord';
@@ -36,7 +36,7 @@ function scratchHost(start: CadDocument): FeaHost {
   return {
     getDoc: () => doc,
     applyCommand: (name, params) => {
-      const result = execute(doc, name, params, defaultContext());
+      const result = execute(doc, name, params, serverContext());
       if (result.rejected !== true) doc = result.document;
       return { summary: result.summary, affected: result.affected, isError: result.rejected === true, data: result.data };
     },

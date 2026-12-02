@@ -10,7 +10,8 @@ import { getPlantData, type PlantObject } from '../model';
 import { convertUnit } from '../units';
 import { propertyReader } from './propertyColumns';
 import { isUnverified } from './scope';
-import { columnOf, round6, type ReportColumn, type ReportRow, type ReportTable } from './types';
+import { columnOf, type ReportColumn, type ReportRow, type ReportTable } from './types';
+import { round6 } from '@lib/compactNumber';
 
 export const EQUIPMENT_CLASS = 'Equipment';
 

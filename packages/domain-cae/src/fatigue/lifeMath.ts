@@ -22,13 +22,47 @@ type StressLifeModel = Extract<FatigueMaterialModel, { kind: 'sn_basquin' | 'sn_
 const outsideRange = (cycles: number, range: { readonly minCycles: number; readonly maxCycles: number } | undefined): boolean =>
   range !== undefined && (cycles > range.maxCycles || cycles < range.minCycles);
 
-function tableLife(model: Extract<StressLifeModel, { kind: 'sn_table' }>, amplitude: number): CurveLife | null {
-  const family = model.families[0];
+type TableModel = Extract<StressLifeModel, { kind: 'sn_table' }>;
+
+/** The points `[N, S]` of a table family, S in MPa and sorted by falling S, with the family's run-out (cycles). */
+interface TableCurve {
+  readonly points: ReadonlyArray<readonly [cycles: number, amplitudeMpa: number]>;
+  readonly runoutCycles: number | null;
+}
+
+const fullyReversed = (family: TableModel['families'][number]): boolean =>
+  family.stressRatio === -1 || (family.stressRatio === undefined && family.meanStress !== undefined && family.meanStress.value === 0);
+
+/**
+ * The family of a table to read a fully reversed equivalent amplitude on (R = -1, else the first), amplitudes converted to MPa.
+ * @failure fewer than 2 points, or an amplitude unit that is not a stress -> null
+ */
+export function tableCurve(model: TableModel): TableCurve | null {
+  const family = model.families.find(fullyReversed) ?? model.families[0];
   if (family === undefined || family.points.length < 2) return null;
-  const points = [...family.points].sort((a, b) => b[1] - a[1]);
+  const points: Array<readonly [number, number]> = [];
+  for (const [cycles, amplitude] of family.points) {
+    const converted = convertValue(amplitude, family.amplitudeUnit, 'MPa');
+    if (isUnitFailure(converted)) return null;
+    points.push([cycles, converted.value]);
+  }
+  points.sort((a, b) => b[1] - a[1]);
+  return { points, runoutCycles: family.runoutCycles ?? null };
+}
+
+/**
+ * Log-log interpolation on a table curve; above the table the first (highest-stress) segment is extended, below it the last one, and
+ * below the lowest point of a family with a run-out the life is infinite.
+ */
+function tableLife(curve: TableCurve, amplitude: number): CurveLife | null {
+  const { points } = curve;
+  if (points.length < 2) return null;
+  const highest = points[0]?.[1] ?? 0;
+  const lowest = points.at(-1)?.[1] ?? 0;
+  if (amplitude < lowest && curve.runoutCycles !== null) return { cycles: Number.POSITIVE_INFINITY, extrapolated: false };
   const log = (value: number): number => Math.log10(value);
   const x = log(amplitude);
-  let segment = points.length - 2;
+  let segment = amplitude > highest ? 0 : points.length - 2;
   for (let i = 0; i + 1 < points.length; i += 1) {
     if (amplitude <= (points[i]?.[1] ?? 0) && amplitude >= (points[i + 1]?.[1] ?? 0)) {
       segment = i;
@@ -39,8 +73,7 @@ function tableLife(model: Extract<StressLifeModel, { kind: 'sn_table' }>, amplit
   const [n1 = 1, s1 = 1] = points[segment + 1] ?? [];
   const slope = (log(n1) - log(n0)) / (log(s1) - log(s0));
   const cycles = pow(10, log(n0) + slope * (x - log(s0)));
-  const inside = amplitude <= (points[0]?.[1] ?? 0) && amplitude >= (points.at(-1)?.[1] ?? 0);
-  return { cycles, extrapolated: !inside };
+  return { cycles, extrapolated: amplitude > highest || amplitude < lowest };
 }
 
 /**
@@ -67,7 +100,8 @@ export function stressLife(model: StressLifeModel, amplitudeMpa: number): CurveL
     const cycles = model.nD * Math.exp(Math.log(amplitudeMpa / sD) * -exponent);
     return { cycles, extrapolated: outsideRange(cycles, model.conditions.testedLifeRange) };
   }
-  return tableLife(model, amplitudeMpa);
+  const curve = tableCurve(model);
+  return curve === null ? null : tableLife(curve, amplitudeMpa);
 }
 
 export type MeanModelName = 'none' | 'goodman' | 'gerber' | 'soderberg' | 'morrow' | 'swt' | 'walker';

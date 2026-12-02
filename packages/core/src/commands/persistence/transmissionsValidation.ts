@@ -1,13 +1,11 @@
 /** Load-time validation of the PHY-23 transmissions, joint physics and load schedules in `dynamics` (total: hostile records give a problem, never a throw). */
 
 import { isRecord } from '../../lib/isRecord';
-import { isFiniteNumber } from '../../lib/isFiniteNumber';
+import { isFiniteNumber, isPositiveNumber, isNonNegativeNumber } from '../../lib/isFiniteNumber';
 import { dampingRatioForRestitution } from '../../lib/stopRestitution';
 
 type Check = (record: Record<string, unknown>) => string | null;
 
-const isPositive = (value: unknown): value is number => isFiniteNumber(value) && value > 0;
-const isNonNegative = (value: unknown): value is number => isFiniteNumber(value) && value >= 0;
 const isEfficiency = (value: unknown): boolean => isFiniteNumber(value) && value > 0 && value <= 1;
 const optional = (value: unknown, check: (v: unknown) => boolean): boolean => value === undefined || check(value);
 const isString = (value: unknown): value is string => typeof value === 'string';
@@ -22,9 +20,9 @@ function sourceProblem(source: unknown): string | null {
 function commonProblem(record: Record<string, unknown>): string | null {
   if (!optional(record['efficiency'], isEfficiency) || !optional(record['efficiencyBack'], isEfficiency))
     return 'efficiency and efficiencyBack must be in (0, 1]';
-  if (!optional(record['meshStiffnessNmPerRad'], isPositive) || !optional(record['meshStiffnessNPerM'], isPositive))
+  if (!optional(record['meshStiffnessNmPerRad'], isPositiveNumber) || !optional(record['meshStiffnessNPerM'], isPositiveNumber))
     return 'mesh stiffness must be > 0';
-  if (!optional(record['meshDampingRatio'], isPositive)) return 'meshDampingRatio must be > 0';
+  if (!optional(record['meshDampingRatio'], isPositiveNumber)) return 'meshDampingRatio must be > 0';
   if (!optional(record['backlashInertia'], (v) => v === 'fixed' || v === 'per_step'))
     return "backlashInertia must be 'fixed' or 'per_step'";
   return record['source'] === undefined ? null : sourceProblem(record['source']);
@@ -43,26 +41,26 @@ export const transmissionProblem: Check = (t) => {
       const teeth = t['teeth'];
       if (teeth !== undefined && !(Array.isArray(teeth) && teeth.length === 2 && teeth.every((n) => Number.isInteger(n) && n > 0)))
         return 'teeth must be [driver, driven] positive integers';
-      return optional(t['backlashDeg'], isPositive) ? null : 'backlashDeg must be > 0';
+      return optional(t['backlashDeg'], isPositiveNumber) ? null : 'backlashDeg must be > 0';
     }
     case 'belt':
       if (!jointsOf(t, ['driver', 'driven'])) return 'driver and driven must be joint ids';
-      return isPositive(t['driverDiameterMm']) && isPositive(t['drivenDiameterMm']) ? null : 'pulley diameters must be > 0';
+      return isPositiveNumber(t['driverDiameterMm']) && isPositiveNumber(t['drivenDiameterMm']) ? null : 'pulley diameters must be > 0';
     case 'lead_screw':
       if (!jointsOf(t, ['screw', 'nut'])) return 'screw and nut must be joint ids';
-      if (!isPositive(t['leadMm']) || !isPositive(t['meanDiameterMm']) || !isNonNegative(t['mu']))
+      if (!isPositiveNumber(t['leadMm']) || !isPositiveNumber(t['meanDiameterMm']) || !isNonNegativeNumber(t['mu']))
         return 'leadMm, meanDiameterMm > 0 and mu >= 0';
       return optional(t['flankAngleDeg'], (v) => isFiniteNumber(v) && v >= 0 && v < 90) ? null : 'flankAngleDeg must be in [0, 90)';
     case 'ball_screw':
       if (!jointsOf(t, ['screw', 'nut'])) return 'screw and nut must be joint ids';
-      if (!isPositive(t['leadMm'])) return 'leadMm must be > 0';
+      if (!isPositiveNumber(t['leadMm'])) return 'leadMm must be > 0';
       return isEfficiency(t['efficiency']) && isEfficiency(t['efficiencyBack'])
         ? null
         : 'a ball screw needs efficiency and efficiencyBack in (0, 1]';
     case 'rack_pinion':
       if (!jointsOf(t, ['pinion', 'rack'])) return 'pinion and rack must be joint ids';
-      if (!isPositive(t['pitchRadiusMm'])) return 'pitchRadiusMm must be > 0';
-      return optional(t['backlashMm'], isPositive) ? null : 'backlashMm must be > 0';
+      if (!isPositiveNumber(t['pitchRadiusMm'])) return 'pitchRadiusMm must be > 0';
+      return optional(t['backlashMm'], isPositiveNumber) ? null : 'backlashMm must be > 0';
     default:
       return "kind must be 'gear', 'belt', 'lead_screw', 'ball_screw' or 'rack_pinion'";
   }
@@ -70,25 +68,30 @@ export const transmissionProblem: Check = (t) => {
 
 function frictionProblem(friction: unknown): string | null {
   if (!isRecord(friction)) return 'friction must be an object';
-  if (!optional(friction['viscous'], isNonNegative)) return 'viscous must be >= 0';
+  if (!optional(friction['viscous'], isNonNegativeNumber)) return 'viscous must be >= 0';
   const source = sourceProblem(friction['source']);
   if (source !== null) return source;
   const [kinetic, fixed, coulomb] = [friction['kinetic'], friction['static'], friction['coulomb']];
   switch (friction['model']) {
     case 'coulomb':
-      return isNonNegative(kinetic) ? null : 'coulomb needs kinetic >= 0';
+      return isNonNegativeNumber(kinetic) ? null : 'coulomb needs kinetic >= 0';
     case 'stiction':
-      return isNonNegative(kinetic) && isNonNegative(fixed) && fixed >= kinetic ? null : 'stiction needs static >= kinetic >= 0';
+      return isNonNegativeNumber(kinetic) && isNonNegativeNumber(fixed) && fixed >= kinetic
+        ? null
+        : 'stiction needs static >= kinetic >= 0';
     case 'stribeck':
-      return isNonNegative(coulomb) && isNonNegative(fixed) && fixed >= coulomb && isPositive(friction['stribeckVelocity'])
+      return isNonNegativeNumber(coulomb) &&
+        isNonNegativeNumber(fixed) &&
+        fixed >= coulomb &&
+        isPositiveNumber(friction['stribeckVelocity'])
         ? null
         : 'stribeck needs static >= coulomb >= 0 and stribeckVelocity > 0';
     case 'load_dependent':
-      return isNonNegative(friction['mu']) &&
-        isPositive(friction['pinRadiusMm']) &&
-        optional(friction['preloadN'], isNonNegative) &&
-        optional(friction['frictionArmMm'], isPositive) &&
-        optional(friction['base'], isNonNegative)
+      return isNonNegativeNumber(friction['mu']) &&
+        isPositiveNumber(friction['pinRadiusMm']) &&
+        optional(friction['preloadN'], isNonNegativeNumber) &&
+        optional(friction['frictionArmMm'], isPositiveNumber) &&
+        optional(friction['base'], isNonNegativeNumber)
         ? null
         : 'load_dependent needs mu >= 0, pinRadiusMm > 0, preloadN / base >= 0, frictionArmMm > 0';
     default:
@@ -102,7 +105,7 @@ export const jointPhysicsProblem: Check = (physics) => {
   if (limits !== undefined) {
     if (!isRecord(limits) || !isFiniteNumber(limits['min']) || !isFiniteNumber(limits['max']) || !(limits['min'] < limits['max']))
       return 'limits need finite min < max';
-    if (!isPositive(limits['stiffness']) || !optional(limits['dampingRatio'], isPositive))
+    if (!isPositiveNumber(limits['stiffness']) || !optional(limits['dampingRatio'], isPositiveNumber))
       return 'limits.stiffness and dampingRatio must be > 0';
     if (!optional(limits['inertia'], (v) => v === 'fixed' || v === 'per_step')) return "limits.inertia must be 'fixed' or 'per_step'";
     if (!optional(limits['restitution'], (v) => isFiniteNumber(v) && v > 0 && v <= 1 && dampingRatioForRestitution(v) !== null))
@@ -112,7 +115,7 @@ export const jointPhysicsProblem: Check = (physics) => {
     const problem = frictionProblem(friction);
     if (problem !== null) return problem;
   }
-  return optional(physics['armatureKgM2'], isNonNegative) ? null : 'armatureKgM2 must be >= 0';
+  return optional(physics['armatureKgM2'], isNonNegativeNumber) ? null : 'armatureKgM2 must be >= 0';
 };
 
 /** Problem of a load schedule record, or null. */

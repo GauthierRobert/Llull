@@ -13,6 +13,8 @@ import { parseCommandResponse } from '@protocol/restProtocol';
 import { requestJson, type FetchLike } from '@server/restClient';
 import { type FileStamp, stampOf, writeDocumentFile } from '@server/documentFile';
 import { acquireDocumentLock, type DocumentLock } from '@server/documentLock';
+import type { LockHolder } from '@server/plm/vault/locks';
+import type { VaultCheckInAnswer } from '@server/plm/vault/vaultRoutes';
 
 interface Snapshot {
   readonly stateHash: string;
@@ -44,6 +46,8 @@ export interface DocumentSession {
   currentDocument(): Promise<CadDocument>;
   /** Replace the live document with a serialized one (Vault check-out / check-in); the result counts as saved, with no file path. */
   loadDocument(json: string): Promise<void>;
+  /** The backend checks its live document in to the vault at `dir` (`POST /vault/check-in`: the plm commands run where the plugins are). */
+  vaultCheckIn(dir: string, holder: LockHolder): Promise<VaultCheckInAnswer>;
   hasUnsavedChanges(): Promise<boolean>;
 }
 
@@ -259,6 +263,18 @@ export function createDocumentSession(options: SessionOptions): DocumentSession 
       loadedStamp = null;
       savedHash = (await snapshot()).stateHash;
       await markRecoverySaved(savedHash, null);
+    },
+    async vaultCheckIn(dir, holder) {
+      const { ok, status, body } = await requestJson(`${options.url}/vault/check-in`, {
+        body: { dir, holder },
+        token: options.token,
+        fetchImpl: options.fetchImpl,
+      });
+      if (!ok || !isRecord(body) || typeof body['message'] !== 'string')
+        throw new Error(
+          `the backend did not check the document in (HTTP ${status}${isRecord(body) && typeof body['error'] === 'string' ? `: ${body['error']}` : ''})`,
+        );
+      return typeof body['json'] === 'string' ? { message: body['message'], json: body['json'] } : { message: body['message'] };
     },
     async hasUnsavedChanges() {
       // bounded: this gates File > New / Open and quitting, and a hung backend must reject (the caller words it), never wait forever

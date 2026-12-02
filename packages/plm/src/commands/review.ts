@@ -48,14 +48,7 @@ const nextIteration = (
 });
 
 /** The revision with a new iteration when the definition changed since the last checkpoint, else unchanged. */
-function checkpointed(
-  doc: CadDocument,
-  revision: Revision,
-  ctx: ExecutionContext | undefined,
-  at?: string,
-  by?: string,
-  comment?: string,
-): Revision {
+function checkpointed(doc: CadDocument, revision: Revision, ctx: ExecutionContext, at?: string, by?: string, comment?: string): Revision {
   const hash = scopeHash(doc, ctx);
   return revision.iterations.at(-1)?.contentHash === hash
     ? revision

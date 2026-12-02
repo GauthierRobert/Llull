@@ -6,6 +6,7 @@ import type { CadDocument } from '@core/model/types';
 import { isRecord } from '@lib/isRecord';
 import { analysisOf, caseOf, withCase } from '../shared/access';
 import { appendAll } from '@lib/appendAll';
+import { isVec3 } from '@lib/vec3';
 
 /** A study that optimises the 05 tetrahedral mesh `discretization.meshHash` (UNSTRUCTURED_SPEC). */
 export type MeshStudy = TopologyStudy & { readonly discretization: Extract<TopologyDiscretization, { readonly kind: 'mesh' }> };
@@ -67,9 +68,6 @@ const isNamed = (value: unknown): boolean =>
   isRecord(value) && typeof value['value'] === 'number' && Number.isFinite(value['value']) && typeof value['source'] === 'string';
 
 const SETTING_KEYS = ['penal', 'eminRatio', 'move', 'changeTol', 'maxIterations', 'threshold', 'greyLimit'];
-
-const isVec3 = (value: unknown): boolean =>
-  Array.isArray(value) && value.length === 3 && value.every((n) => typeof n === 'number' && Number.isFinite(n));
 
 /** A target: an entity id and non-empty lists of finite [x, y, z] points for the selectors it has (at least one selector). */
 const validTarget = (value: unknown): boolean => {

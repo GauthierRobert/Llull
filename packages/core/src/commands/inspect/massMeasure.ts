@@ -5,7 +5,6 @@ import type { CommandResult, ExecutionContext } from '../types';
 import { expandInstance } from '../../geometry/instanceExpansion';
 import { kgPerM3FromDocDensity, resolveDensity, type DensityFallback } from '../../geometry/resolveDensity';
 import { convertValue, isUnitFailure } from '../../lib/quantity';
-import { currentContext } from '../context';
 import { noop } from '../noop';
 import { childVolume, limitPatchEntity, solidVolume } from './solidVolume';
 
@@ -63,7 +62,7 @@ function instanceMass(
   instance: Entity & { kind: 'instance' },
   inheritedMaterialId: string | undefined,
   fallback: DensityFallback | undefined,
-  ctx: ExecutionContext | undefined,
+  ctx: ExecutionContext,
   rootId: string = instance.id,
 ): MassTotal | MassFailure {
   const component = doc.components[instance.componentId];
@@ -129,10 +128,10 @@ export interface Measured {
 }
 
 /** A composite part id or name is not an entity: laminate_mass answers it; otherwise the id is unknown. */
-export function missingEntityResult(doc: CadDocument, entityId: string, ctx: ExecutionContext | undefined): CommandResult {
+export function missingEntityResult(doc: CadDocument, entityId: string, ctx: ExecutionContext): CommandResult {
   const composites = doc.composites;
   const part = composites?.parts[entityId] ?? Object.values(composites?.parts ?? {}).find((candidate) => candidate.name === entityId);
-  const laminateMass = part === undefined ? undefined : (ctx ?? currentContext()).registry('laminate_mass');
+  const laminateMass = part === undefined ? undefined : ctx.registry('laminate_mass');
   if (part !== undefined && laminateMass !== undefined) {
     const delegated = laminateMass.run(doc, { part: part.id }, ctx);
     return {
@@ -150,7 +149,7 @@ export function measureTotal(
   entityId: string,
   requestedModel: 'level_mesh' | 'limit_patches' | undefined,
   fallback: DensityFallback | undefined,
-  ctx: ExecutionContext | undefined,
+  ctx: ExecutionContext,
   failed: (failure: MassFailure) => CommandResult,
 ): Measured | CommandResult {
   let total: MassTotal | MassFailure;

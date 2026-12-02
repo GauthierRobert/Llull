@@ -13,6 +13,8 @@ import { isRecord } from '@lib/isRecord';
 import { unitSystemFactors } from '../decks/units';
 import { caseOf, withCase } from '../shared/access';
 import { withinHistoryCap } from './defaults';
+import { isFiniteNumber } from '@lib/isFiniteNumber';
+import { isVec3 } from '@lib/vec3';
 
 /** The case and its spec when `analysisId` is an explicit case, else a code + message. */
 export function explicitCase(
@@ -38,9 +40,7 @@ export function supportedUnits(
   return energyUnit === null ? null : { length: lengthUnit, stress: stressUnit, energy: energyUnit, force: 'N' };
 }
 
-const finite = (value: unknown): boolean => typeof value === 'number' && Number.isFinite(value);
-const isNamed = (value: unknown): boolean => isRecord(value) && finite(value['value']) && typeof value['source'] === 'string';
-const isVec = (value: unknown): boolean => Array.isArray(value) && value.length === 3 && value.every(finite);
+const isNamed = (value: unknown): boolean => isRecord(value) && isFiniteNumber(value['value']) && typeof value['source'] === 'string';
 
 const onShellPart = (shells: unknown, target: Record<string, unknown>): boolean =>
   isRecord(shells) && Object.hasOwn(shells, String(target['entityId']));
@@ -55,7 +55,7 @@ const elementsValid = (entry: Record<string, unknown>, target: Record<string, un
       Array.isArray(points) &&
       points.length >= 1 &&
       points.length <= MAX_HISTORY_ELEMENTS &&
-      points.every((point) => Array.isArray(point) && point.length === 3 && point.every(finite))
+      points.every((point) => Array.isArray(point) && point.length === 3 && point.every(isFiniteNumber))
     );
   return (
     points === undefined &&
@@ -96,9 +96,9 @@ function historiesValid(spec: Record<string, unknown>): boolean {
     const target = entry['target'];
     const intervalOk =
       interval === undefined ||
-      (finite(interval) &&
+      (isFiniteNumber(interval) &&
         (interval as number) > 0 &&
-        finite(endTime) &&
+        isFiniteNumber(endTime) &&
         (interval as number) <= (endTime as number) &&
         withinHistoryCap(endTime as number, interval as number));
     return (
@@ -127,8 +127,8 @@ const timingMalformed = (spec: Spec): boolean => {
   const endTime = spec['endTimeS'];
   const history = spec['historyIntervalS'];
   return (
-    !finite(endTime) ||
-    !finite(history) ||
+    !isFiniteNumber(endTime) ||
+    !isFiniteNumber(history) ||
     !((endTime as number) > 0) ||
     !((history as number) > 0) ||
     (history as number) > (endTime as number) ||
@@ -151,7 +151,7 @@ const meshMalformed = (spec: Spec): boolean => {
   const mesh = spec['mesh'];
   return (
     !isRecord(mesh) ||
-    (mesh['kind'] !== 'fea_mesh' && !(mesh['kind'] === 'structured_hex' && finite(mesh['size']) && (mesh['size'] as number) > 0))
+    (mesh['kind'] !== 'fea_mesh' && !(mesh['kind'] === 'structured_hex' && isFiniteNumber(mesh['size']) && (mesh['size'] as number) > 0))
   );
 };
 
@@ -160,7 +160,7 @@ const massScalingMalformed = (spec: Spec): boolean => {
   return (
     !isRecord(scaling) ||
     (scaling['mode'] !== 'none' &&
-      !(scaling['mode'] === 'selective' && finite(scaling['targetTimeStepS']) && finite(scaling['maxAddedMassRatio'])))
+      !(scaling['mode'] === 'selective' && isFiniteNumber(scaling['targetTimeStepS']) && isFiniteNumber(scaling['maxAddedMassRatio'])))
   );
 };
 
@@ -168,7 +168,7 @@ const velocitiesMalformed = (spec: Spec): boolean => {
   const velocities = spec['initialVelocities'];
   return (
     !isRecord(velocities) ||
-    !Object.values(velocities).every((entry) => isRecord(entry) && typeof entry['entityId'] === 'string' && isVec(entry['velocity']))
+    !Object.values(velocities).every((entry) => isRecord(entry) && typeof entry['entityId'] === 'string' && isVec3(entry['velocity']))
   );
 };
 
@@ -180,7 +180,7 @@ const wallsMalformed = (spec: Spec): boolean => {
     !Array.isArray(order) ||
     order.some((id) => typeof id !== 'string' || !Object.hasOwn(walls, id)) ||
     !Object.values(walls).every(
-      (wall) => isRecord(wall) && typeof wall['name'] === 'string' && isVec(wall['point']) && isVec(wall['normal']),
+      (wall) => isRecord(wall) && typeof wall['name'] === 'string' && isVec3(wall['point']) && isVec3(wall['normal']),
     )
   );
 };
@@ -206,7 +206,10 @@ const contactsMalformed = (spec: Spec): boolean => {
 
 const shellsMalformed = (spec: Spec): boolean => {
   const shells = spec['shells'];
-  return shells !== undefined && (!isRecord(shells) || !Object.values(shells).every((entry) => isRecord(entry) && finite(entry['points'])));
+  return (
+    shells !== undefined &&
+    (!isRecord(shells) || !Object.values(shells).every((entry) => isRecord(entry) && isFiniteNumber(entry['points'])))
+  );
 };
 
 const SHELL_FLAGS = ['shellWarping', 'shellThicknessChange', 'shellRoundedEdges'] as const;
@@ -223,7 +226,7 @@ const failureMalformed = (spec: Spec): boolean => {
           isRecord(entry) &&
           Array.isArray(entry['D']) &&
           entry['D'].length === 5 &&
-          entry['D'].every(finite) &&
+          entry['D'].every(isFiniteNumber) &&
           typeof entry['source'] === 'string',
       ))
   );
@@ -246,7 +249,7 @@ const motionsMalformed = (spec: Spec): boolean => {
           ['x', 'y', 'z'].includes(String(entry['dof'])) &&
           ['velocity', 'displacement'].includes(String(entry['kind'])) &&
           Array.isArray(entry['curve']) &&
-          entry['curve'].every((point) => Array.isArray(point) && point.length === 2 && point.every(finite)),
+          entry['curve'].every((point) => Array.isArray(point) && point.length === 2 && point.every(isFiniteNumber)),
       ))
   );
 };
@@ -267,7 +270,7 @@ function specErrors(caseId: string, spec: unknown): string[] {
   if (namedSettingsMalformed(spec)) errors.push(`${where}: named settings are malformed`);
   if (meshMalformed(spec)) errors.push(`${where}.mesh is malformed`);
   if (massScalingMalformed(spec)) errors.push(`${where}.massScaling is malformed`);
-  if (spec['gravity'] !== undefined && !isVec(spec['gravity'])) errors.push(`${where}.gravity must be [x, y, z]`);
+  if (spec['gravity'] !== undefined && !isVec3(spec['gravity'])) errors.push(`${where}.gravity must be [x, y, z]`);
   if (velocitiesMalformed(spec)) errors.push(`${where}.initialVelocities is malformed`);
   if (wallsMalformed(spec)) errors.push(`${where}.rigidWalls / rigidWallOrder are malformed`);
   if (contactsMalformed(spec)) errors.push(`${where}.contacts / contactOrder are malformed`);

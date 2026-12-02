@@ -37,6 +37,8 @@ export { cfdSummary } from './cfd/summary';
 export { caseOf as cfdCaseOf } from './cfd/caseDoc';
 // Result queries on the recorded field (cfd_probe, cfd_slice, cfd_streamlines transports: job in, query.json + file out -> report)
 export { flowQueryInput, parseFlowQuery, trustedResult as trustedFlowResult, type FlowQueryOp } from './cfd/queryInput';
+// Their zod params: the host builds the cfd_probe / cfd_slice / cfd_streamlines / cfd_render tool schemas from them (one schema, never a copy)
+export { cfdProbeParams, cfdSliceParams, cfdStreamlinesParams } from './cfd/queryParams';
 export {
   parseSliceFile,
   parseStreamlinesFile,

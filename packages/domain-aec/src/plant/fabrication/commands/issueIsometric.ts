@@ -15,11 +15,9 @@ import { snapshotOf, withLatestSnapshot } from '../compareIssue';
 import { basisOf } from '../issues';
 import type { IssueApproval, IssuedIsometric } from '../model';
 import { getFabrication, withFabrication } from '../state';
+import { isRecordedConfirmation } from '@lib/withoutConfirmations';
 
 /** The recorded form of a confirmation (`withoutConfirmations`): exactly { verified: true }. */
-const isRecorded = (confirmation: unknown): boolean =>
-  isRecord(confirmation) && Object.keys(confirmation).length === 1 && confirmation['verified'] === true;
-
 /**
  * True for a REPLAYED recorded step whose line, revision and purpose have no issue-ledger entry at all: the replay seed dropped it (its step was
  * suppressed or deleted) or the line is gone, so nothing is re-applied (SIG-REPLAY). An entry for another content hash is still the gate's refusal.
@@ -30,7 +28,7 @@ function replayedWithoutIssue(
   params: { confirmation?: unknown; lineId: string; revision: string; purpose: string },
   lineId: string | undefined,
 ): boolean {
-  if (ctx?.replaying !== true || !isRecorded(params.confirmation)) return false;
+  if (ctx?.replaying !== true || !isRecordedConfirmation(params.confirmation)) return false;
   return (
     lineId === undefined ||
     !(getFabrication(doc).issueLedger ?? []).some(
@@ -91,7 +89,7 @@ export const issueIsometric = defineCommand({
       );
     const basis = basisOf(analysis);
     const recorded: IssueApproval | undefined =
-      ctx?.replaying === true && isRecorded(params.confirmation)
+      ctx?.replaying === true && isRecordedConfirmation(params.confirmation)
         ? fabrication.issueLedger?.find(
             (entry) =>
               entry.lineId === analysis.lineId &&

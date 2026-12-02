@@ -6,7 +6,6 @@
 import type { CadDocument, Entity, ShapeRecipe, TextEntity, Vec3 } from '../../model/types';
 import { nextId } from '../../lib/id';
 import { textProfiles, type ProfileChain } from '../../geometry/textProfiles';
-import { currentContext } from '../context';
 import { kernelUnavailable } from '../kernelRefusal';
 import { commitEntity } from '../entity/commitEntity';
 import { evaluateRecipe, kernelResultEntity } from '../kernelShape';
@@ -39,11 +38,11 @@ export interface TextExtrusionRequest {
 /**
  * @failure no kernel, unknown / unreadable font, text over the length limit, contours the union cannot repair, depth <= 0, a kernel that refuses the prisms -> coded no-op
  */
-export function extrudeText(doc: CadDocument, ctx: ExecutionContext | undefined, request: TextExtrusionRequest): CommandResult {
+export function extrudeText(doc: CadDocument, ctx: ExecutionContext, request: TextExtrusionRequest): CommandResult {
   const { text, depth } = request;
   const fail = (code: string, message: string): CommandResult => wrapRejection(doc, 'extrude_profile', code, message, [text.id], ['id']);
   if (!(depth > 0)) return noop(doc, `extrude_profile: depth must be a finite number > 0 (got ${String(depth)}); no-op.`);
-  const kernel = (ctx ?? currentContext()).kernel;
+  const kernel = ctx.kernel;
   if (kernel === null) return noop(doc, kernelUnavailable('extrude_profile'));
   const loaded = loadFont(doc, text.font as string);
   if (isFontFailure(loaded)) return fail(loaded.code, loaded.message);

@@ -6,6 +6,7 @@
 
 import { type UsdAttribute, type UsdLayer, type UsdPrim, type UsdValue } from './usdaParser';
 import { UsdError } from './usdaLexer';
+import { isRecord } from '../../../lib/isRecord';
 
 export interface StagePrim {
   /** Path of the prim in the layer (a prim expanded from a reference keeps its own path in the referenced subtree). */
@@ -21,9 +22,6 @@ export interface StagePrim {
 }
 
 const MAX_REFERENCE_DEPTH = 32;
-
-const isRecord = (value: unknown): value is Record<string, UsdValue> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /** Targets of a `references` / `payload` metadata value: `{ asset?, path? }` entries. */
 function targetsOf(value: UsdValue | undefined): Array<{ asset?: string; path?: string }> {

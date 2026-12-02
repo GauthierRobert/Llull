@@ -35,12 +35,7 @@ export interface KnurlPlan {
  * The face session and the closing tooth count of a knurl request.
  * @failure not a cylinder, pitch <= 0, a helix angle outside (0, 90) or with a straight pattern, hand without a diagonal geometry knurl, fewer than 3 or more than 2000 teeth -> coded rejection
  */
-export function planKnurl(
-  doc: CadDocument,
-  ctx: ExecutionContext | undefined,
-  command: string,
-  params: KnurlRequest,
-): KnurlPlan | CommandResult {
+export function planKnurl(doc: CadDocument, ctx: ExecutionContext, command: string, params: KnurlRequest): KnurlPlan | CommandResult {
   const session = openFace(doc, ctx, command, params.id, params.face);
   if (isRejection(session)) return session;
   const fail = (code: string, message: string, path: string): CommandResult =>

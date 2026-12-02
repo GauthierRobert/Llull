@@ -2,6 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CommandResult } from '@core/commands/types';
 import { createEmptyDocument } from '@core/model/types';
+import { defaultContext } from '@core/commands/context';
 
 const answers = vi.hoisted(() => ({ flat: undefined as unknown, check: undefined as unknown }));
 
@@ -76,7 +77,7 @@ describe('check_process relay', () => {
 
   it('a rejected check_sheet_metal becomes the warning PRC_RELAY_FAILED quoting its code, not silence', () => {
     answers.check = { ...unknown, error: { code: 'FTR_RULE_NOT_FOUND', ids: [], paths: [], remediation: 'x' } };
-    const result = checkProcess.run(doc, params, undefined) as CommandResult;
+    const result = checkProcess.run(doc, params, defaultContext()) as CommandResult;
     const findings = (result.data as { findings: { code: string; message: string; severity: string }[] }).findings;
     const relay = findings.find((f) => f.code === 'PRC_RELAY_FAILED');
     expect(relay).toMatchObject({ severity: 'warn' });

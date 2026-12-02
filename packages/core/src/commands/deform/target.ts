@@ -11,7 +11,6 @@ import { hasMeshLeaf, operandRecipe } from '../../geometry/operandRecipe';
 import { recipeOf } from '../../geometry/shapeRecipe';
 import { clamp } from '../../lib/clamp';
 import { cross3, dot3, normalize3 } from '../../lib/vec3';
-import { currentContext } from '../context';
 import type { CommandResult, ExecutionContext } from '../types';
 import { defRejection } from './codes';
 import { maxOf, minOf } from '../../lib/arrayExtrema';
@@ -62,13 +61,13 @@ function extentOfPositions(positions: ReadonlyArray<number>): { min: Vec3; max: 
  * @invariant the source mesh is the kernel's mesh at PREVIOUS_DISPLAY_TOLERANCE (0.1 document units, 0.5 rad) when the kernel honours explicit deflections, else its display mesh
  * @failure unknown id -> DEF_ENTITY_NOT_FOUND; 2D shape, curve, sheet, instance, image or an entity without triangles -> DEF_TARGET_UNSUPPORTED
  */
-export function loadTarget(doc: CadDocument, command: string, id: string, ctx: ExecutionContext | undefined): DeformTarget | CommandResult {
+export function loadTarget(doc: CadDocument, command: string, id: string, ctx: ExecutionContext): DeformTarget | CommandResult {
   const entity = doc.entities[id];
   if (entity === undefined) return defRejection(doc, command, 'DEF_ENTITY_NOT_FOUND', `entity '${id}' not found`, [id], ['params.id']);
   const unsupported = (why: string): CommandResult => defRejection(doc, command, 'DEF_TARGET_UNSUPPORTED', why, [id], ['params.id']);
   if (!is3D(entity) || entity.kind === 'instance' || entity.kind === 'image')
     return unsupported(`entity '${id}' (kind '${entity.kind}') is not a 3D solid or mesh`);
-  const kernel = (ctx ?? currentContext()).kernel;
+  const kernel = ctx.kernel;
   const source = kernel === null ? recipeOf(entity) : operandRecipe(kernel, entity);
   // a kernel would sew one face per stored triangle of a scan, anywhere in the recipe (superlinear: 327k triangles never finished)
   const faceted = hasMeshLeaf(source);

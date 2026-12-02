@@ -167,7 +167,7 @@ source, the range status, the uncertainty kind, `unverified` reasons, and what n
 ### 6.2 MCP (cloud)
 
 The `materials` toolset (08) gains `define_property_model`, `delete_property_model`, `evaluate_property`,
-`sample_property`, `fit_property_model`, `check_property_models`. Queries are read-only (MCP `readOnlyHint`).
+`sample_property`, `fit_property_model`, `check_property_models`. Queries are read-only (tool annotation `readOnly`).
 Private-library models are redacted for cloud clients exactly like 08 values (08 TR-MAT-32).
 
 ### 6.3 Desktop UI (review surface only)

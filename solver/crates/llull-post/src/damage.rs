@@ -167,7 +167,7 @@ mod tests {
         assert_eq!(stress_life_damage(&compressive, &swt).flags, FLAG_SWT_NONPOSITIVE);
         let soderberg = StressLifeSetup { mean: mean(MeanModel::Soderberg), ..setup.clone() };
         assert_eq!(stress_life_damage(&compressive, &soderberg).flags, FLAG_NO_LIFE);
-        let broken = StressLifeSetup { curve: StressLifeCurve::SnTable { points: vec![] }, ftu: None, ..setup };
+        let broken = StressLifeSetup { curve: StressLifeCurve::SnTable { points: vec![], runout_cycles: None }, ftu: None, ..setup };
         assert_eq!(stress_life_damage(&cycles, &broken).flags, FLAG_NO_LIFE);
     }
 

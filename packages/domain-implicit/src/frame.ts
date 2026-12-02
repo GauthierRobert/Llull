@@ -3,6 +3,7 @@
 import type { FieldBuilder } from '@core/geometry/field/build';
 import type { Vec3 } from '@core/model/types';
 import { applyEulerXYZ, isZeroRotation } from '@lib/eulerRotation';
+import { cross3 } from '@lib/vec3';
 
 export interface Frame {
   readonly x: number;
@@ -87,11 +88,10 @@ export function axisFrame(b: FieldBuilder, frame: Frame, origin: Vec3, axis: Vec
   const length = Math.hypot(axis[0], axis[1], axis[2]);
   const w: Vec3 = [axis[0] / length, axis[1] / length, axis[2] / length];
   const helper: Vec3 = Math.abs(w[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0];
-  const cross = (p: Vec3, q: Vec3): Vec3 => [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]];
-  const e1raw = cross(helper, w);
+  const e1raw = cross3(helper, w);
   const norm = Math.hypot(e1raw[0], e1raw[1], e1raw[2]);
   const e1: Vec3 = [e1raw[0] / norm, e1raw[1] / norm, e1raw[2] / norm];
-  const e2 = cross(w, e1);
+  const e2 = cross3(w, e1);
   const d = [b.shift(frame.x, -origin[0]), b.shift(frame.y, -origin[1]), b.shift(frame.z, -origin[2])] as const;
   const along = (e: Vec3): number => b.add(b.add(b.scale(d[0], e[0]), b.scale(d[1], e[1])), b.scale(d[2], e[2]));
   return { x: along(e1), y: along(e2), z: along(w), key: `${frame.key}>axis${origin.join(',')}|${axis.join(',')}` };

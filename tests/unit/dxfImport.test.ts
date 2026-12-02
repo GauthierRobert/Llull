@@ -247,6 +247,37 @@ describe('import_dxf', () => {
     expect(junk.document).toBe(doc);
     expect(junk.summary).toMatch(/not an ASCII DXF/);
   });
+  it('normalizes runaway ARC angles so readers stay O(1): start in [0, 2π), sweep in (0, 2π]', () => {
+    const arc = (start: number, end: number): Extract<Entity, { kind: 'arc' }> => {
+      const text = dxf(
+        [0, 'SECTION'],
+        [2, 'ENTITIES'],
+        [0, 'ARC'],
+        [8, '0'],
+        [10, 0],
+        [20, 0],
+        [40, 5],
+        [50, start],
+        [51, end],
+        [0, 'ENDSEC'],
+        [0, 'EOF'],
+      );
+      const result = execute(createEmptyDocument(), 'import_dxf', { text, sourceUnit: 'mm' });
+      const entity = result.document.entities[result.affected[0]!];
+      if (entity?.kind !== 'arc') throw new Error(result.summary);
+      return entity;
+    };
+    const runaway = arc(0, -1e20);
+    expect(runaway.startAngle).toBe(0);
+    expect(runaway.endAngle).toBeGreaterThan(0);
+    expect(runaway.endAngle).toBeLessThanOrEqual(2 * Math.PI);
+    const turns = arc(10 + 360 * 1e6, 40);
+    expect(turns.startAngle).toBeGreaterThanOrEqual(0);
+    expect(turns.startAngle).toBeLessThan(2 * Math.PI);
+    expect(turns.endAngle - turns.startAngle).toBeCloseTo(Math.PI / 6, 6);
+    const ordinary = arc(350, 10);
+    expect([ordinary.startAngle, ordinary.endAngle]).toEqual([(350 * Math.PI) / 180, (10 * Math.PI) / 180]);
+  });
   it('is pure', () => {
     const doc = createEmptyDocument();
     expectPure(doc, () => execute(doc, 'import_dxf', { text: drawing() }));

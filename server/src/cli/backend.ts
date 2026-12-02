@@ -11,7 +11,7 @@ import { runLocalExchange } from './exchange';
 import { requestCommandStream, requestJson, type FetchLike } from '../restClient';
 import { deferralCount } from '@core/geometry/mesh/engine';
 import type { PlanStepEvent } from '@core/commands/types';
-import { runHostCommand, runHostCommandResolved } from '../plm/hostRun';
+import { runHostCommand, runHostCommandResolved } from '../hostRun';
 import { formatJobProgress, formatStreamedProgress } from './progress';
 import { type FileStamp, readDocumentFile, SaveConflictError, stampOf, writeDocumentFile } from '../documentFile';
 import { acquireDocumentLock, DocumentLockedError } from '../documentLock';
@@ -203,6 +203,12 @@ export function createLocalBackend(docPath: string, options: LocalOptions): CliB
 }
 
 const REMOTE_TIMEOUT_MS = 120_000; // a server that never answers must not hang the CLI
+/**
+ * Longest silence of a `POST /exchange` stream before the CLI gives up. The server writes a heartbeat every 10 s, but a host tool that calls the
+ * exact kernel synchronously (STEP import / export: LLULL_OCC_EXCHANGE_TIMEOUT_MS, default 20 min) holds the backend's event loop for that
+ * long, so the window covers that deadline plus a margin. A tool's own `timeoutS` (cfd_solve, fea_solve) never ends the wait: only silence does.
+ */
+const EXCHANGE_IDLE_TIMEOUT_MS = 25 * 60_000;
 
 interface RemoteOptions {
   readonly token: string | undefined;
@@ -223,56 +229,76 @@ function reachFailure(error: unknown): string {
   return `${errorMessage(error)} (${code === undefined ? cause.message : `${code}: ${cause.message}`})`;
 }
 
+const CLOSED_CONNECTION =
+  'Closing the connection asked the server to cancel the call: a native job is stopped and nothing is applied unless it had already ' +
+  'committed (a tool that cannot be stopped, such as fea_solve, still finishes and records its result).';
+const CHECK_DOCUMENT = 'Check the document with `llull exec describe_scene --app` (or --server URL), or GET /live/snapshot.';
+
+/** Why the CLI stopped waiting: `--timeout` ran out, or the server sent nothing (no result, progress line or heartbeat) for `ms`. */
+function timedOutSummary(base: string, ms: number, explicit: boolean): string {
+  const waited = `Timed out after ${ms / 1000}s waiting for the llull server at ${base}`;
+  return explicit
+    ? `${waited} (--timeout). ${CLOSED_CONNECTION} Give a longer --timeout <seconds> for a long solve. ${CHECK_DOCUMENT}`
+    : `${waited}: no result, progress line or heartbeat came. ${CLOSED_CONNECTION} A server busy with one long synchronous call sends ` +
+        `nothing meanwhile: add --timeout <seconds> to wait longer. ${CHECK_DOCUMENT}`;
+}
+
 export function createRemoteBackend(serverUrl: string, options: RemoteOptions): CliBackend {
   const base = serverUrl.replace(/\/+$/, '');
   const timeoutMs = options.timeoutSeconds !== undefined ? options.timeoutSeconds * 1000 : REMOTE_TIMEOUT_MS;
-  const answer = async (send: () => Promise<{ readonly body: unknown; readonly status: number }>): Promise<CommandOutcome> => {
+  const answer = async (
+    send: () => Promise<{ readonly body: unknown; readonly status: number }>,
+    waitedMs: number = timeoutMs,
+  ): Promise<CommandOutcome> => {
     try {
       const reply = await send();
       return parseCommandResponse(reply.body, reply.status);
     } catch (error) {
       if (options.signal?.aborted === true)
         return {
-          summary:
-            'llull: cancelled (Ctrl-C). The server was asked to stop the command; nothing is applied if it had not committed yet. Check the document with `llull exec describe_scene --app` (or --server URL), or GET /live/snapshot.',
+          summary: `llull: cancelled (Ctrl-C). ${CLOSED_CONNECTION} ${CHECK_DOCUMENT}`,
           affected: [],
           isError: true,
           changed: false,
         };
       const summary =
         error instanceof Error && error.name === 'TimeoutError'
-          ? `Timed out after ${timeoutMs / 1000}s waiting for the llull server at ${base}${options.timeoutSeconds !== undefined ? ' (--timeout)' : ''}; the server may still be running the command.${options.timeoutSeconds === undefined ? ' A long solve needs a longer wait: add --timeout <seconds>.' : ''}`
+          ? timedOutSummary(base, waitedMs, options.timeoutSeconds !== undefined)
           : `Cannot reach the llull server at ${base}: ${reachFailure(error)} (start it with npm --prefix server run dev, or drop --server to work on a local file).`;
       return { summary, affected: [], isError: true, changed: false };
     }
   };
   const post = (route: string, body: unknown): Promise<CommandOutcome> =>
     answer(() => requestJson(`${base}${route}`, { body, token: options.token, timeoutMs, fetchImpl: options.fetchImpl }));
-  /** `POST /command` read as a stream: the server reports a native mesh job as it runs, and answers when the command is done. */
-  const postCommand = async (body: unknown): Promise<CommandOutcome> => {
+  /**
+   * `POST /command` or `/exchange` read as a stream: the server reports a native job as it runs (and heartbeats while it is silent), and
+   * answers when the call is done. `idleMs` = the longest silence; `--timeout` also bounds the whole call.
+   */
+  const postStream = async (route: '/command' | '/exchange', body: unknown, idleMs: number): Promise<CommandOutcome> => {
     const disarm = options.armInterrupt?.();
     try {
-      return await streamCommand(body);
+      return await answer(
+        () =>
+          requestCommandStream(`${base}${route}`, {
+            body,
+            token: options.token,
+            idleTimeoutMs: idleMs,
+            totalTimeoutMs: options.timeoutSeconds !== undefined ? timeoutMs : undefined,
+            signal: options.signal,
+            fetchImpl: options.fetchImpl,
+            onProgress: (event) => options.onJobProgress?.(formatStreamedProgress(event)),
+          }),
+        idleMs,
+      );
     } finally {
       disarm?.();
     }
   };
-  const streamCommand = (body: unknown): Promise<CommandOutcome> =>
-    answer(() =>
-      requestCommandStream(`${base}/command`, {
-        body,
-        token: options.token,
-        idleTimeoutMs: timeoutMs,
-        totalTimeoutMs: options.timeoutSeconds !== undefined ? timeoutMs : undefined,
-        signal: options.signal,
-        fetchImpl: options.fetchImpl,
-        onProgress: (event) => options.onJobProgress?.(formatStreamedProgress(event)),
-      }),
-    );
   return {
     target: base,
-    run: (name, params) => postCommand({ name, params, client: 'cli' }),
-    exchange: (name, params) => post('/exchange', { name, params, client: 'cli' }),
+    run: (name, params) => postStream('/command', { name, params, client: 'cli' }, timeoutMs),
+    exchange: (name, params) =>
+      postStream('/exchange', { name, params, client: 'cli' }, options.timeoutSeconds !== undefined ? timeoutMs : EXCHANGE_IDLE_TIMEOUT_MS),
     undo: () => post('/undo', {}),
     redo: () => post('/redo', {}),
   };

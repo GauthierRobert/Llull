@@ -35,6 +35,7 @@ export const ISOLATED_SUITES: readonly string[] = [
   'tests/unit/contract/staleEntities.test.ts',
   'tests/unit/contract/retiredCommands.test.ts',
   'tests/unit/contract/reviewFixes.test.ts',
+  'tests/unit/contract/readOnlyIdentity.test.ts',
   'tests/unit/physics/thermal/viewFactorReciprocity.test.ts',
 ];
 
@@ -72,6 +73,7 @@ export const DOM_ISOLATED_SUITES: readonly string[] = [
   'tests/component/ImplicitGpuHidesMesh.test.tsx',
   'tests/component/ImplicitGpuPreview.test.tsx',
   'tests/component/KeyframePlayerPublish.test.tsx',
+  'tests/component/GizmoLivePreview.test.tsx',
   'tests/component/FreeformEditing.test.tsx',
   'tests/component/LiveFx.test.tsx',
   'tests/component/ModelExport.test.tsx',

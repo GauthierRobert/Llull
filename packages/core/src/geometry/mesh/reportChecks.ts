@@ -7,8 +7,9 @@ import type { MeshAnalysis } from './analysis';
 import type { Fairing } from './holeRefine';
 import type { RepairChanges, RepairMode } from './repair';
 import type { SculptParams } from './sculpt';
+import { isRecord } from '../../lib/isRecord';
+import { isFiniteNumber } from '../../lib/isFiniteNumber';
 
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 const isCount = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 0;
 const isOneOf = (options: readonly string[], value: unknown): boolean => typeof value === 'string' && options.includes(value);
 
@@ -60,8 +61,6 @@ export function isFillReport(value: unknown, fairing: Fairing): boolean {
     skipped.every((hole) => isRecord(hole) && isLoop(hole['loop']) && isCount(hole['edges']) && isOneOf(HOLE_CODES, hole['code']))
   );
 }
-
-const isFiniteNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
 
 /**
  * True when `value` is the sculpt report of the op asked: whole counts, finite measures, a volume basis from the two the TypeScript engine names, a symmetry error only

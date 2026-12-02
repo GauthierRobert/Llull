@@ -16,9 +16,10 @@ import { bodyEntity, triangleBudget } from './bodyCommand';
 import { storeBodyMesh } from './bodyMesh';
 import { compileField } from './compile';
 import { type ImplicitBody, type ImplicitModel, entitySources, implicitOf, inputsOf } from './model';
-import { isVec3, nodeError } from './nodeValidation';
+import { nodeError } from './nodeValidation';
 import { readsEntity } from './rederive';
 import { realiseField } from './realise';
+import { isVec3 } from '@lib/vec3';
 
 /** Entity ids of the solid nodes a body's field depends on. */
 function sourcesOf(model: ReturnType<typeof implicitOf>, root: string): string[] {

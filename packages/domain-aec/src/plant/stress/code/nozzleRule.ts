@@ -9,11 +9,10 @@ import {
   FTLBF_TO_NM,
   LBF_TO_N,
   nemaCheck,
-  resultant,
-  scaled,
   type NozzleComponentCheck,
   type Vec3,
 } from './nozzleLimits';
+import { hypot3, scale3 } from '@lib/vec3';
 
 export const finite = z.number().refine(Number.isFinite, 'must be finite');
 export const vec3 = z.tuple([finite, finite, finite]);
@@ -98,8 +97,8 @@ export interface NozzleRuleError {
 export function evaluateNozzleRule(rule: NozzleRule, given: Vec3, givenMoment: Vec3, si: boolean): NozzleEvaluation | NozzleRuleError {
   const fail = (code: string, message: string, path: string): NozzleRuleError => ({ error: { code, message, path } });
   const params = rule;
-  const forceLbf = si ? scaled(given, 1 / LBF_TO_N) : given;
-  const momentFtLbf = si ? scaled(givenMoment, 1 / FTLBF_TO_NM) : givenMoment;
+  const forceLbf = si ? scale3(given, 1 / LBF_TO_N) : given;
+  const momentFtLbf = si ? scale3(givenMoment, 1 / FTLBF_TO_NM) : givenMoment;
   const warnings: { code: string; message: string }[] = [];
   let numbers: Record<string, unknown>;
   let ruleId: string;
@@ -157,13 +156,13 @@ export function evaluateNozzleRule(rule: NozzleRule, given: Vec3, givenMoment: V
         user.moments === undefined ? null : [user.moments.Mx, user.moments.My, user.moments.Mz],
       );
       if (user.resultantForce !== undefined)
-        components.push({ name: 'F', value: resultant(given), limit: user.resultantForce, ratio: resultant(given) / user.resultantForce });
+        components.push({ name: 'F', value: hypot3(given), limit: user.resultantForce, ratio: hypot3(given) / user.resultantForce });
       if (user.resultantMoment !== undefined)
         components.push({
           name: 'M',
-          value: resultant(givenMoment),
+          value: hypot3(givenMoment),
           limit: user.resultantMoment,
-          ratio: resultant(givenMoment) / user.resultantMoment,
+          ratio: hypot3(givenMoment) / user.resultantMoment,
         });
       if (components.length === 0) return fail('PST_NOZZLE_LIMIT_MISSING', 'userLimits states no limit', 'userLimits');
       ruleId = 'NOZZLE-USER';

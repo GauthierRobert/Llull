@@ -32,4 +32,14 @@ describe('positiveSweep', () => {
     expect(positiveSweep(1)).toBe(1);
     expect(positiveSweep(3 * Math.PI)).toBe(3 * Math.PI);
   });
+  it('returns at once for a huge or infinite negative sweep (no loop over whole turns), staying in (0, 2π]', () => {
+    for (const sweep of [-1e20, -1.745e18, -1e9, -Number.MAX_VALUE]) {
+      const result = positiveSweep(sweep);
+      expect(result).toBeGreaterThan(0);
+      expect(result).toBeLessThanOrEqual(TURN);
+    }
+    expect(positiveSweep(-Infinity)).toBe(TURN);
+    expect(positiveSweep(Number.NaN)).toBeNaN();
+    expect(positiveSweep(-1e-300)).toBe(TURN);
+  });
 });

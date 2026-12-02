@@ -1,7 +1,6 @@
 /** The finite element model of a stress model, rebuilt from the current document on every analysis (07 PST §5.1). */
 
 import type { CadDocument } from '@core/model/types';
-import type { Vec3 } from '@core/model/vectors';
 import { ruleSetOf, type RuleSet } from '../code/ruleSets';
 import type { SourceComponent } from './components';
 import type { JunctionFitting } from './junctions';
@@ -12,6 +11,7 @@ import { mapRestraints, type RestraintSet } from './restraints';
 import type { StressComponent, StressModel, StressRestraint } from './schema';
 import { arcOf, meanSection, pointAtArc, sectionAt, type SectionStep } from './sections';
 import { resolveSources, type SourcePipe, type Sources } from './sources';
+import { distance3 } from '@lib/vec3';
 
 export interface BuiltModel {
   readonly sources: Sources;
@@ -74,8 +74,6 @@ function fittingChoice(
   return { fitting: 'unreinforced_tee', padMm, origin: 'assumed' };
 }
 
-const distance = (a: Vec3, b: Vec3): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
-
 /** The components of the model as layout input: RTE valves / reducers and the declared ones, each with its stored data. */
 function layoutComponents(
   model: StressModel,
@@ -112,7 +110,7 @@ function layoutComponents(
     const pipe = sources.pipes.find((candidate) => candidate.id === target.pipeId);
     const first = pipe === undefined ? null : pointAtArc(pipe.points, Math.max(0, target.atMm - target.lengthMm / 2));
     const second = pipe === undefined ? null : pointAtArc(pipe.points, target.atMm + target.lengthMm / 2);
-    if (pipe === undefined || first === null || second === null || distance(first, second) < MIN_COMPONENT_MM)
+    if (pipe === undefined || first === null || second === null || distance3(first, second) < MIN_COMPONENT_MM)
       return failure(
         'PST_POINT_OFF_PIPE',
         `component ${entry.id}: no length of at least ${MIN_COMPONENT_MM} mm on pipe ${target.pipeId} at ${target.atMm} mm`,

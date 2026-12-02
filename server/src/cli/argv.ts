@@ -5,7 +5,10 @@ import { appendAll } from '@lib/appendAll';
 
 /** Flags that never take a value (`--json`, not `--json yes`). */
 const BOOLEAN_FLAGS: ReadonlySet<string> = new Set(
-  'json dry-run validate continue force force-overwrite help quiet progress app no-fit with-scans with-results'.split(' '),
+  (
+    'json dry-run validate continue force force-overwrite help quiet progress app no-fit with-scans with-results ' +
+    'apply attach no-ground quaternion sensor-noise minimise minimize'
+  ).split(' '),
 );
 
 export interface ParsedArgv {
@@ -69,6 +72,56 @@ const VALUE_FLAGS = [
 
 export function missingValueFlag(parsed: ParsedArgv): string | undefined {
   return VALUE_FLAGS.find((name) => parsed.flags[name] === true);
+}
+
+/** Value flags of one subcommand each (vault, keys / release / lotar / audit, fuzz, sitl, crashes, pack), read where that subcommand runs. */
+const SUBCOMMAND_VALUE_FLAGS = (
+  'to out dir vault store session user key name kind meaning revision export-confirmation organization-id organization-name fea-store ' +
+  'max-bytes max-entries kinds max-steps from count jobs report scenario body rotors max-rpm wind-ned engine integrator ground-contact ' +
+  'ground-z ground-friction rolling slope-deg downhill-deg downhill-bearing-deg step-us noise-seed home frames idle-s start-s port'
+).split(' ');
+
+/** Every flag some subcommand reads: anything else is a typo (`--dry-rn`) or a tool param given as a flag (`--units mm`), never ignored. */
+const KNOWN_FLAGS: ReadonlySet<string> = new Set([...BOOLEAN_FLAGS, ...VALUE_FLAGS, ...SUBCOMMAND_VALUE_FLAGS]);
+
+/** Edit distance (insert / delete / substitute), for the "did you mean" of an unknown flag. */
+function editDistance(a: string, b: string): number {
+  let previous = Array.from({ length: b.length + 1 }, (_, index) => index);
+  for (let i = 1; i <= a.length; i++) {
+    const current = [i];
+    for (let j = 1; j <= b.length; j++)
+      current[j] = Math.min((previous[j] ?? 0) + 1, (current[j - 1] ?? 0) + 1, (previous[j - 1] ?? 0) + (a[i - 1] === b[j - 1] ? 0 : 1));
+    previous = current;
+  }
+  return previous[b.length] ?? 0;
+}
+
+/** The known flag closest to `name` (at most 2 edits), or null. */
+function closestFlag(name: string): string | null {
+  let best: { name: string; distance: number } | null = null;
+  for (const known of [...KNOWN_FLAGS].sort()) {
+    const distance = editDistance(name, known);
+    if (distance <= 2 && (best === null || distance < best.distance)) best = { name: known, distance };
+  }
+  return best?.name ?? null;
+}
+
+/**
+ * The usage error for the flags no subcommand reads, or null when there are none. A flag named like a param of the tool being run
+ * (`toolParams`) is that param given the wrong way: the hint shows it as key=value.
+ */
+export function unknownFlagError(parsed: ParsedArgv, toolParams: readonly string[], extra: readonly string[] = []): string | null {
+  const unknown = Object.keys(parsed.flags).filter((name) => !KNOWN_FLAGS.has(name) && !extra.includes(name));
+  if (unknown.length === 0) return null;
+  const problems = unknown.map((name) => {
+    const value = parsed.flags[name];
+    if (toolParams.includes(name))
+      return `--${name} is not a flag: pass tool params as key=value (${name}=${typeof value === 'string' ? value : '...'}).`;
+    const near = closestFlag(name);
+    return `unknown flag --${name}${near === null ? '' : ` (did you mean --${near}?)`}.`;
+  });
+  const valid = [...KNOWN_FLAGS].sort().map((name) => `--${name}`);
+  return `${problems.join(' ')} Nothing was run. Valid flags: ${valid.join(' ')}.`;
 }
 
 /** A value flag as a string; `undefined` when absent or given without a value. */

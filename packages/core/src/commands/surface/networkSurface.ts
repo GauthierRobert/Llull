@@ -9,7 +9,6 @@ import { MAX_NETWORK_CURVES, sortNetwork } from '../../lib/nurbs/network';
 import type { NurbsSurfaceData } from '../../lib/nurbs/surfaceTypes';
 import { placedSurface } from '../../geometry/nurbsSurface';
 import { resolveSurfaceAnalysis } from '../../geometry/surfaceAnalysis/port';
-import { currentContext } from '../context';
 import { maxCurveDeviation, sizeOfCurves, worldCurves } from './curveInputs';
 import { refuseSrf } from './shared';
 import { commitSurface, isRefusal, sig, surfaceEntityOf, surfaceStyleFields } from './surfaceShared';
@@ -121,7 +120,7 @@ export const networkSurface = defineCommand({
         return refuseSrf(doc, 'network_surface', 'SRF_FILL_UNSUPPORTED', constrained, curveIds, ['params.edgeMatch']);
       patch = constrained;
     }
-    const engine = resolveSurfaceAnalysis((ctx ?? currentContext()).surfaceAnalysis);
+    const engine = resolveSurfaceAnalysis(ctx.surfaceAnalysis);
     const limits = { g0: 1e-4 * size, g1AngleRad: 0.01, g2Rel: 0.1, g2Abs: 1e-9, g3Rel: 0.1, g3Abs: 1e-6 / size ** 2 };
     const boundaries = checks.map((check) => {
       const joint = engine.continuity(

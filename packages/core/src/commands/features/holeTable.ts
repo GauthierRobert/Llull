@@ -11,7 +11,6 @@ import { worldToFrame } from '../../geometry/featureFrame';
 import { dot3, map3 } from '../../lib/vec3';
 import type { CommandResult } from '../types';
 import { defineCommand, vec2, z } from '../schema';
-import { currentContext } from '../context';
 import { operandRecipe } from '../../geometry/operandRecipe';
 import { report } from '../noop';
 import { machinedPart } from './machined';
@@ -107,7 +106,7 @@ export const holeTable = defineCommand({
         [id],
         ['id'],
       );
-    const kernel = (ctx ?? currentContext()).kernel;
+    const kernel = ctx.kernel;
     const authored = kernel === null ? authoredFeatures(recipeOf(entity)) : null;
     if (authored !== null && authored.holes.length + authored.pockets.length === 0)
       return refuse(

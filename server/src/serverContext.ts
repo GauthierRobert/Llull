@@ -6,20 +6,20 @@
 import { defaultContext } from '@core/commands/context';
 import type { ExecutionContext, PlanStepEvent } from '@core/commands/types';
 import type { HumanSignaturePort } from '@core/model/analysis';
-import { createLibraryProvider } from '../libraries/libraryStore';
-import { createSignaturePort } from '../plm/signaturePort';
-import { objectsOf } from '../plm/vault/location';
-import { benchmarkReportPortIfCorpus } from './benchmarkReportPort';
-import { defaultFeArtifactStore } from './artifactStore';
-import { defaultPointCloudPort } from '../scan/pointCloudPort';
-import { defaultMeshAssetStore } from '../meshAssets/store';
-import { defaultImageAssetStore } from '../imageAssets/store';
-import { cfdResultPort } from '../cfd/resultPort';
-import { currentScope } from '../native/deferredRun';
-import { exportFilePort } from '../exportFiles';
-import { hostVersion } from '../hostVersion';
-import { defaultFlowFilePort } from '../cfd/flowFilePort';
-import { createViewportCapturePort } from '../viewport/capturePort';
+import { createLibraryProvider } from './libraries/libraryStore';
+import { createSignaturePort } from './plm/signaturePort';
+import { objectsOf } from './plm/vault/location';
+import { benchmarkReportPortIfCorpus } from './fea/benchmarkReportPort';
+import { defaultFeArtifactStore } from './fea/artifactStore';
+import { defaultPointCloudPort } from './scan/pointCloudPort';
+import { defaultMeshAssetStore } from './meshAssets/store';
+import { defaultImageAssetStore } from './imageAssets/store';
+import { cfdResultPort } from './cfd/resultPort';
+import { currentScope } from './native/deferredRun';
+import { exportFilePort } from './exportFiles';
+import { hostVersion } from './hostVersion';
+import { defaultFlowFilePort } from './cfd/flowFilePort';
+import { createViewportCapturePort } from './viewport/capturePort';
 
 export function serverContext(
   onStep?: (event: PlanStepEvent) => void,

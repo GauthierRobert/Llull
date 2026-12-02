@@ -61,7 +61,7 @@ type SegregationClass = 'hv' | 'mv' | 'lv_power' | 'control' | 'instrumentation'
 | `import_containment_spec` / `approve_containment_spec` | spec JSON / reason                                                                 | spec id; `ELC_SPEC_INVALID`                                                                               |
 | `route_containment`                         | `specId`, `type`, `size`, `class` or `barriers + classes`, `from`, `legs` / `via`, `tiers?`  | run id; fittings; `ELC_NO_FITTING`                                                                        |
 | `convert_cable_tray`                        | `elementIds` or `all`, `specId`                                                              | legacy trays become runs (ids kept in a map); `ELC_CONVERT_NO_SIZE`                                       |
-| `import_cable_list` / `add_cable`           | file / rows / one cable                                                                      | cable ids; `ELC_CABLE_END_UNKNOWN`, `ELC_CABLE_DATA_MISSING`                                               |
+| `import_cable_list`                         | file / rows (one row = one cable)                                                            | cable ids; `ELC_CABLE_END_UNKNOWN`, `ELC_CABLE_DATA_MISSING`                                               |
 | `route_cables`                              | `cableIds?` / `all`, `via?`                                                                   | per cable: path, routed length; `ELC_UNROUTABLE` with the blocking rule                                   |
 | `cable_schedule` (ro)                       | `allowanceMm?`                                                                               | rows: tag, from, to, class, routed length, schedule length, via runs                                      |
 | `pulling_sheet` (ro)                        | `pullId` or `cableIds`, `direction both`                                                      | tension trace, SP per bend, jam ratio, max tension; `ELC_PULL_TENSION`, `ELC_SIDEWALL`, `ELC_JAM_RATIO`    |
@@ -113,7 +113,7 @@ value used.
 
 Built in `packages/domain-aec/src/systems/electrical/` (toolset `electrical`, slice `doc.systems.electrical`, mm documents only): `import_containment_spec`,
 `approve_containment_spec`, `route_containment` (bends from the spec radius by turn plane, `barriers` + `classes` partitions, `tiers`, start from a point or an
-equipment port), `convert_cable_tray`, `delete_containment_run`, `add_cable`, `import_cable_list` (rows or CSV), `route_cables`, `cable_schedule`,
+equipment port), `convert_cable_tray`, `delete_containment_run`, `import_cable_list` (typed rows or CSV; `add_cable` retired into a one-row import), `route_cables`, `cable_schedule`,
 `check_electrical`, `electrical_takeoff`; derived bodies per segment and bend (read-only, re-derived on load), `check_clashes` source, IFC export
 (`IfcCableCarrierSegment` / `IfcCableCarrierFitting` BEND / `IfcCableSegment`, one `IfcDistributionSystem` per class, `IfcRelConnectsElements` cable -> carrier).
 The linear-route kernel is `systems/shared/linearRoute.ts`; piping uses its vector core (compass, `epsilonFor`, `unitVector`, `angleBetweenDeg`, `legVector`, collinear merge).

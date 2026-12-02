@@ -45,6 +45,7 @@ import { createComputeRunner, readOutput, withJobFolder, type ComputeRunner, typ
 import type { ResolveMemo } from '@core/commands/resolveMemo';
 import { configureResultCache, currentScope, keptResult, type JobOutcome } from './deferredRun';
 import { nativeBinaryPath } from './nativeBinary';
+import { sha256Hex } from '../sha256';
 
 const DEFAULT_TIMEOUT_S = 600;
 const DEFAULT_HEARTBEAT_MS = 5000;
@@ -248,7 +249,7 @@ interface JobFile {
   readonly digest: string;
 }
 
-const jobFile = (name: string, data: Buffer | string): JobFile => ({ name, data, digest: createHash('sha256').update(data).digest('hex') });
+const jobFile = (name: string, data: Buffer | string): JobFile => ({ name, data, digest: sha256Hex(data) });
 
 function packMesh(mesh: MeshData, suffix = ''): readonly JobFile[] {
   const positions = Buffer.allocUnsafe(mesh.positions.length * 8);

@@ -14,7 +14,6 @@ import { localThickness } from '../../geometry/featureThickness';
 import { meshDiagonal } from '../../geometry/meshExtent';
 import type { CommandResult } from '../types';
 import { defineCommand, z } from '../schema';
-import { currentContext } from '../context';
 import { operandRecipe } from '../../geometry/operandRecipe';
 import { report } from '../noop';
 import { machinedPart } from './machined';
@@ -110,7 +109,7 @@ export const checkMachining = defineCommand({
         [id],
         ['id'],
       );
-    const kernel = (ctx ?? currentContext()).kernel;
+    const kernel = ctx.kernel;
     if (kernel === null)
       return refuse(
         doc,

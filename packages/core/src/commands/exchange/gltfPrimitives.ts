@@ -3,8 +3,9 @@
 import type { DracoMesh } from '../../geometry/meshCodec';
 import type { GltfReader } from './gltfReader';
 import { dracoKey } from './gltfCodec';
-import { GltfError, type Json, indexOf, isRecord, listAt, recordAt } from './gltfJson';
+import { GltfError, type Json, indexOf, listAt, recordAt } from './gltfJson';
 import type { MaterialSpec } from './importPlan';
+import { isRecord } from '../../lib/isRecord';
 
 /** A primitive read from the file, in the mesh's own frame. */
 export interface Primitive {

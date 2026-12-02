@@ -12,6 +12,7 @@ import { elementsOf, getBuilding } from '../../building/model';
 import { equipmentPorts } from '../equipment/geometry/ports';
 import { getPiping, runPoints } from './model';
 import { endDn, startDn } from './runSizes';
+import { sub3 } from '@lib/vec3';
 
 export interface ResolvedPort {
   /** The id as the agent passes it: `tie-3`, `P-101:N2`, `run-4:end`. */
@@ -24,7 +25,6 @@ export type PortResolution =
   | { readonly ok: true; readonly port: ResolvedPort }
   | { readonly ok: false; readonly message: string; readonly code?: 'RTE_CAP_INVALID' };
 
-const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const unit = (v: Vec3): Vec3 => {
   const length = Math.hypot(v[0], v[1], v[2]);
   return length > 0 ? [v[0] / length, v[1] / length, v[2] / length] : [0, 0, 0];
@@ -36,7 +36,7 @@ function runEndPort(piping: PipingModel, run: PipeRun, end: 'start' | 'end'): Po
   const points = runPoints(run);
   const [a, b] = end === 'end' ? [points.at(-2), points.at(-1)] : [points[1], points[0]];
   if (line === undefined || a === undefined || b === undefined) return null;
-  return { position: b, direction: unit(sub(b, a)), dn: end === 'end' ? endDn(run, line.dn) : startDn(run, line.dn), endType: 'BW' };
+  return { position: b, direction: unit(sub3(b, a)), dn: end === 'end' ? endDn(run, line.dn) : startDn(run, line.dn), endType: 'BW' };
 }
 
 /** The branch point `branchId` of header run `runId` as the port its branch run starts at: on the header centreline, facing along the branch. */
@@ -48,7 +48,7 @@ function branchPort(piping: PipingModel, runId: string, branchId: string): PortS
   const points = header === undefined ? [] : runPoints(header);
   const [from, to] = [points[point?.leg ?? -1], points[(point?.leg ?? -1) + 1]];
   if (point === undefined || branch === undefined || line === undefined || from === undefined || to === undefined) return null;
-  const along = unit(sub(to, from));
+  const along = unit(sub3(to, from));
   return {
     position: [from[0] + along[0] * point.distance, from[1] + along[1] * point.distance, from[2] + along[2] * point.distance],
     direction: branch.start.direction ?? [0, 0, 0],

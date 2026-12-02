@@ -30,7 +30,7 @@ function holdPolyline(entity: Entity | undefined): Vec3[] | null {
 
 interface HoldRequest {
   readonly doc: CadDocument;
-  readonly ctx: ExecutionContext | undefined;
+  readonly ctx: ExecutionContext;
   readonly id: string;
   readonly holdId: string;
   readonly onFaces: 'A' | 'B';

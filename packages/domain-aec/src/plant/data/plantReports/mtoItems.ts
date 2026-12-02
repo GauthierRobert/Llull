@@ -12,7 +12,7 @@ import { getPiping } from '../../piping/model';
 import { pathOf } from '../hierarchy';
 import { getPlantData, type PlantObject, type PlantValue } from '../model';
 import { membersByLine, polylinesOf, type LinePolyline } from './lineGeometry';
-import { round6 } from './types';
+import { round6 } from '@lib/compactNumber';
 
 export type MtoBasis = 'centreline' | 'cutLength' | 'catalogue';
 

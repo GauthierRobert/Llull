@@ -10,7 +10,7 @@ import {
 import { VIEW_DIRECTIONS } from '../../model/sheet';
 import { isRecord } from '../../lib/isRecord';
 import { isStringArray } from '../../lib/isStringArray';
-import { isFiniteNumber } from '../../lib/isFiniteNumber';
+import { isFiniteNumber, isPositiveNumber } from '../../lib/isFiniteNumber';
 import { isReservedKey } from '../../lib/reservedKey';
 import { appendAll } from '../../lib/appendAll';
 
@@ -20,7 +20,6 @@ const isSafeId = (value: unknown): boolean => typeof value === 'string' && SAFE_
 const isOneOf = (list: ReadonlyArray<string>, value: unknown): boolean => typeof value === 'string' && list.includes(value);
 const isVec = (value: unknown, length: number): boolean => Array.isArray(value) && value.length === length && value.every(isFiniteNumber);
 const isOptional = (value: unknown, check: (v: unknown) => boolean): boolean => value === undefined || check(value);
-const isPositive = (value: unknown): boolean => isFiniteNumber(value) && value > 0;
 
 function featureProblem(where: string, feature: unknown): string | null {
   if (!isRecord(feature)) return `${where}: feature must be an object`;
@@ -37,7 +36,7 @@ function featureProblem(where: string, feature: unknown): string | null {
     size !== undefined &&
     (!isRecord(size) ||
       !isOneOf(['cylinder', 'width', 'sphere'], size['kind']) ||
-      !isPositive(size['measured']) ||
+      !isPositiveNumber(size['measured']) ||
       !isOptional(size['internal'], (v) => typeof v === 'boolean'))
   )
     return `${where}: feature.ofSize needs kind cylinder|width|sphere and a positive measured (internal, when present, a boolean)`;
@@ -66,7 +65,7 @@ function geometricProblem(where: string, item: Record<string, unknown>): string 
     if (problem !== null) return problem;
   }
   const zone = item['zone'];
-  if (!isRecord(zone) || !isPositive(zone['value'])) return `${where}: zone.value must be a positive number`;
+  if (!isRecord(zone) || !isPositiveNumber(zone['value'])) return `${where}: zone.value must be a positive number`;
   for (const key of ['projectedLength', 'unequallyDisposed', 'maxValue'])
     if (!isOptional(zone[key], (v) => isFiniteNumber(v) && v >= 0)) return `${where}: zone.${key} must be a non-negative number`;
   if (!isOneOf(['MMC', 'LMC', 'RFS'], item['materialCondition'])) return `${where}: materialCondition must be MMC, LMC or RFS`;
@@ -98,7 +97,7 @@ function kindProblem(where: string, item: Record<string, unknown>): string | nul
         !Number.isInteger(item['targetNumber']) ||
         (item['targetNumber'] as number) < 1 ||
         !isOneOf(DATUM_TARGET_KINDS, item['targetKind']) ||
-        !isOptional(item['areaSize'], isPositive)
+        !isOptional(item['areaSize'], isPositiveNumber)
       )
         return `${where}: datum target needs a label ^[A-Z]{1,2}$, integer targetNumber >= 1, targetKind point|line|area and areaSize > 0 when present`;
       return featureProblem(where, item['feature']);
@@ -116,15 +115,15 @@ function kindProblem(where: string, item: Record<string, unknown>): string | nul
     case 'geometric_tolerance':
       return geometricProblem(where, item);
     case 'surface_texture':
-      if (typeof item['parameter'] !== 'string' || !isPositive(item['value']) || !isOneOf(['um', 'uin'], item['unit']))
+      if (typeof item['parameter'] !== 'string' || !isPositiveNumber(item['value']) || !isOneOf(['um', 'uin'], item['unit']))
         return `${where}: surface texture needs parameter, positive value and unit um|uin`;
       return featureProblem(where, item['feature']);
     case 'knurl':
       if (
         !isOneOf(['straight', 'diagonal', 'diamond'], item['pattern']) ||
-        !isPositive(item['pitch']) ||
-        !isPositive(item['requestedPitch']) ||
-        !isPositive(item['diameter']) ||
+        !isPositiveNumber(item['pitch']) ||
+        !isPositiveNumber(item['requestedPitch']) ||
+        !isPositiveNumber(item['diameter']) ||
         !Number.isInteger(item['teeth']) ||
         (item['teeth'] as number) < 3 ||
         !isOptional(item['helixAngleDeg'], isFiniteNumber)
@@ -185,7 +184,7 @@ function savedViewProblem(key: string, view: unknown, items: Record<string, unkn
     !isVec(camera['target'], 3) ||
     !isFiniteNumber(camera['azimuth']) ||
     !isFiniteNumber(camera['polar']) ||
-    !isPositive(camera['distance'])
+    !isPositiveNumber(camera['distance'])
   )
     return `${where}: camera needs target [x, y, z], azimuth, polar and distance > 0`;
   const ids = view['pmiIds'];

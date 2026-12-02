@@ -18,13 +18,12 @@ function runCommand(command: CommandDefinition<unknown>, params: Record<string, 
     usePaletteStore.getState().requestSigning({ command: command.name, params });
     return;
   }
-  const readOnly = command.annotations?.readOnly === true;
+  // the store toasts refusals from every surface; the palette closed on run, so it toasts its own result whatever the outcome
   useStore
     .getState()
     .dispatch(command.name, params, {
       selectAffected: true,
-      onResult: ({ summary, changed }) =>
-        usePaletteStore.getState().showResult({ commandName: command.name, summary, failed: !changed && !readOnly }),
+      onResult: ({ summary, outcome }) => usePaletteStore.getState().showResult({ commandName: command.name, summary, outcome }),
     });
 }
 

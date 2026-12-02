@@ -7,6 +7,7 @@ import type { LineAnalysis } from './analysis';
 import { isWeldJoint, nodeKey } from './joints';
 import type { NetworkComponent } from './model';
 import { distance3 } from '@lib/vec3';
+import { round6 } from '@lib/compactNumber';
 
 export interface Adjustment {
   readonly end: 'start' | 'end';
@@ -24,8 +25,6 @@ export interface CutPiece {
   readonly cutLengthMm: number;
   readonly adjustments: readonly Adjustment[];
 }
-
-const round6 = (value: number): number => Math.round(value * 1e6) / 1e6;
 
 export function cutPieces(analysis: LineAnalysis, gapMm: number, allowanceMm: number): CutPiece[] {
   const components = analysis.read.network.components;

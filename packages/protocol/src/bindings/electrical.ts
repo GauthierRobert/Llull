@@ -3,14 +3,13 @@
 
 
 export interface CommandMapElectrical {
-  add_cable: { tag: string; odMm?: number | undefined; bendFactor?: number | undefined; segregation?: "hv" | "mv" | "lv_power" | "control" | "instrumentation" | "intrinsically_safe" | "data" | "fibre" | "fire_safety" | "emergency" | undefined; kgPerM?: number | undefined; type?: string | undefined; from?: string | readonly number[] | { equipment?: string | undefined; point?: readonly number[] | undefined } | undefined; to?: string | readonly number[] | { equipment?: string | undefined; point?: readonly number[] | undefined } | undefined };
   approve_containment_spec: { specId: string; reason: string };
   cable_schedule: { allowanceMm: number };
   check_electrical: Record<string, never>;
   convert_cable_tray: { specId: string; elementIds?: readonly string[] | undefined; all?: boolean | undefined; segregation?: "hv" | "mv" | "lv_power" | "control" | "instrumentation" | "intrinsically_safe" | "data" | "fibre" | "fire_safety" | "emergency" | undefined; classBySystem?: { [key: string]: "hv" | "mv" | "lv_power" | "control" | "instrumentation" | "intrinsically_safe" | "data" | "fibre" | "fire_safety" | "emergency" } | undefined };
   delete_containment_run: { runId: string };
   electrical_takeoff: Record<string, never>;
-  import_cable_list: { rows?: readonly unknown[] | undefined; csv?: string | undefined };
+  import_cable_list: { rows?: readonly ({ tag: string; odMm?: number | undefined; bendFactor?: number | undefined; segregation?: "hv" | "mv" | "lv_power" | "control" | "instrumentation" | "intrinsically_safe" | "data" | "fibre" | "fire_safety" | "emergency" | undefined; kgPerM?: number | undefined; type?: string | undefined; from?: string | readonly number[] | { equipment?: string | undefined; point?: readonly number[] | undefined } | undefined; to?: string | readonly number[] | { equipment?: string | undefined; point?: readonly number[] | undefined } | undefined })[] | undefined; csv?: string | undefined };
   import_containment_spec: { spec: Record<string, unknown>; replace?: boolean | undefined };
   route_cables: { cableIds?: readonly string[] | undefined; all?: boolean | undefined };
   route_containment: { specId: string; type: "ladder" | "tray" | "basket" | "trunking" | "conduit"; widthMm?: number | undefined; size?: string | undefined; segregation?: "hv" | "mv" | "lv_power" | "control" | "instrumentation" | "intrinsically_safe" | "data" | "fibre" | "fire_safety" | "emergency" | undefined; barriers?: readonly number[] | undefined; classes?: readonly ("hv" | "mv" | "lv_power" | "control" | "instrumentation" | "intrinsically_safe" | "data" | "fibre" | "fire_safety" | "emergency")[] | undefined; from: { point?: readonly number[] | undefined; direction?: readonly number[] | undefined; run?: string | undefined; end?: "start" | "end" | undefined; at?: number | undefined; port?: string | undefined }; legs: readonly ({ direction: "+X" | "-X" | "+Y" | "-Y" | "+Z" | "-Z" | readonly number[]; length: number; widthMm?: number | undefined; size?: string | undefined })[]; tiers?: { count: number; pitchMm: number } | undefined };

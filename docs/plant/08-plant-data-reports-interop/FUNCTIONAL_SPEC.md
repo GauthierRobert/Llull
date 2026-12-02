@@ -131,8 +131,8 @@ The `--json` result of every query carries `data` (rows, counts, codes); the sum
 ### 6.2 MCP
 
 The same commands appear in a `plant` toolset (shared with the sibling plant gaps). `plant_report`, `plant_data_table`,
-`check_plant_data`, `ifc_summary` are `readOnlyHint`; `import_plant_data` in `apply` mode and `renumber_tags` are
-`destructiveHint`; `set_deliverable_status` to a gated state refuses agent callers.
+`check_plant_data`, `ifc_summary` are `readOnly`; `import_plant_data` in `apply` mode and `renumber_tags` are
+`destructive`; `set_deliverable_status` to a gated state refuses agent callers.
 
 ### 6.3 UI (review and approval)
 

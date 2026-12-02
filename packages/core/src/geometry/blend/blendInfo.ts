@@ -9,6 +9,7 @@ import type { GeometryKernel, ShapeTopology } from '../kernel';
 import type { BlendSection, FaceGraph } from '../kernelPorts';
 import type { ShapeHandle } from '../kernelTypes';
 import { blendSource } from './continuity';
+import { distance3 } from '../../lib/vec3';
 
 /** The blend faces of an edge fillet and where each meets its two support faces. */
 export interface BlendFaceContacts {
@@ -77,8 +78,6 @@ export function radiusAtT(samples: readonly RadiusSample[], t: number): number {
   return from.radius + ((to.radius - from.radius) * (t - from.t)) / (to.t - from.t);
 }
 
-const distance = (a: Vec3, b: Vec3): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
-
 /**
  * Whether the sections run along the source edge in the same direction as the edge (`true`), against it (`false`), or cannot be told (null):
  * the section mid points at t = 0.25 / 0.75 are compared with the edge points at the same / mirrored fractions.
@@ -91,8 +90,8 @@ export function sameDirection(sections: readonly BlendSection[], edgeAt: (t: num
     )?.mid;
   const [m1, m3, e1, e3] = [at(0.25), at(0.75), edgeAt(0.25), edgeAt(0.75)];
   if (m1 === undefined || m3 === undefined || e1 === null || e3 === null) return null;
-  const forward = distance(m1, e1) + distance(m3, e3);
-  const reverse = distance(m1, e3) + distance(m3, e1);
+  const forward = distance3(m1, e1) + distance3(m3, e3);
+  const reverse = distance3(m1, e3) + distance3(m3, e1);
   return Math.abs(forward - reverse) < 1e-9 ? null : forward < reverse;
 }
 
@@ -199,7 +198,7 @@ export function isolatedEdge(topology: ShapeTopology, edge: number): boolean {
     for (const other of topology.edges) {
       if (other.index === edge || other.seam || other.degenerate) continue;
       for (const otherStart of [true, false]) {
-        if (distance(point, otherStart ? other.start : other.end) > 1e-7 * Math.max(1, own.length)) continue;
+        if (distance3(point, otherStart ? other.start : other.end) > 1e-7 * Math.max(1, own.length)) continue;
         const otherTangent = tangent(other, otherStart);
         if (ownTangent === null || otherTangent === null) return false;
         const cross = Math.hypot(

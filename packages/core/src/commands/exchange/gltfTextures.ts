@@ -9,7 +9,8 @@ import { type ImageSource, type StoredTextures, storeImages } from './exchangeTe
 import type { CadDocument } from '../../model/types';
 import type { GltfBuffers } from './gltfContainer';
 import { nonNegative } from './gltfAccessors';
-import { type Json, indexOf, isRecord, listAt } from './gltfJson';
+import { type Json, indexOf, listAt } from './gltfJson';
+import { isRecord } from '../../lib/isRecord';
 
 /** Bytes of image `index`, or the reason it is not readable here. */
 function imageBytes(json: Json, buffers: GltfBuffers, index: number): Uint8Array | string {

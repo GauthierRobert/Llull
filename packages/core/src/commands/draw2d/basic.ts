@@ -2,6 +2,7 @@ import type { Vec2 } from '../../model/types';
 import type { CommandResult } from '../types';
 import { defineCommand, z, colorField, looseVec2 as vec2, looseVec3 as vec3 } from '../schema';
 import { nextId } from '../../lib/id';
+import { MAX_ARC_ANGLE } from '../../lib/angle';
 import { ORIGIN } from '../../lib/vec3';
 import { commitEntity } from '../entity/commitEntity';
 import { newEntity } from '../entity/newEntity';
@@ -83,8 +84,11 @@ export const drawArc = defineCommand({
     }
     if (startAngle === undefined || endAngle === undefined)
       return noop(doc, 'draw_arc: give both startAngle and endAngle (arc) or neither (circle).');
-    if (!Number.isFinite(startAngle) || !Number.isFinite(endAngle))
-      return noop(doc, 'draw_arc: startAngle and endAngle must be finite numbers.');
+    if (!(Math.abs(startAngle) <= MAX_ARC_ANGLE) || !(Math.abs(endAngle) <= MAX_ARC_ANGLE))
+      return noop(
+        doc,
+        `draw_arc: startAngle and endAngle must be finite numbers within ±${MAX_ARC_ANGLE} rad (got ${startAngle}, ${endAngle}).`,
+      );
     const tau = 2 * Math.PI;
     const span = endAngle - startAngle;
     const wrapped = Math.abs(span) > tau + 1e-9;

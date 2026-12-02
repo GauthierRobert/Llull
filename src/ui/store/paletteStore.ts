@@ -1,7 +1,8 @@
-// Command palette UI state: open, persisted recents (the empty-query list), last result toast.
+// Command palette UI state: open, persisted recents (the empty-query list), last result toast (palette runs + any refusal).
 
 import { create } from 'zustand';
 import { readStored, writeStored } from './persistence';
+import type { ResultOutcome } from './resultOutcome';
 
 const STORAGE_KEY = 'llull-palette-recent';
 const RECENT_LIMIT = 5;
@@ -16,8 +17,8 @@ export interface PaletteResult {
   id: number;
   commandName: string;
   summary: string;
-  /** Mutating command that changed nothing. */
-  failed: boolean;
+  /** Refused / failed results stay until dismissed or superseded; done ones time out. */
+  outcome: ResultOutcome;
 }
 
 /** A gated command the user filled in the palette form: signed in the app (SignActDialog) before it is dispatched. */

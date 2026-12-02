@@ -1,5 +1,5 @@
 /**
- * The flow transports of the `llull` CLI and the backend (12 CFD; schemas in `@protocol/cfdTools` and `@protocol/nativeTools`):
+ * The flow transports of the `llull` CLI and the backend (12 CFD; tools in `./cfdToolDefinitions.ts` and `@protocol/nativeTools` cfd_solve):
  *   cfd_solve        flow case -> llull-compute flow -> cfd_result bundle + field file -> record_cfd_results (`flowSolve.ts`)
  *   cfd_solve gridStudy   three solves at ratio 2 -> record_cfd_results (finest) + record_cfd_grid_study (`flowGridStudy.ts`)
  *   cfd_stop         kills the running solves of a case in this host; nothing is recorded (`flowSolve.ts`)
@@ -11,9 +11,9 @@
 import { getCommand } from '@core/commands/registry';
 import type { FeaHost } from '@protocol/index';
 import type { CommandOutcome } from '@protocol/restProtocol';
-import { isRecord } from '@lib/isRecord';
-import { nonEmptyString } from '@lib/nonEmptyString';
+import { cfdSolveTool } from '@protocol/nativeTools';
 import type { NativeDeps } from '../native/fatigueField';
+import { cfdRenderTool, cfdStopTool } from './cfdToolDefinitions';
 import { runCfdRender } from './flowRender';
 import { runCfdQuery } from './flowQuery';
 import { runCfdSurface } from './flowSurfaceQuery';
@@ -32,13 +32,11 @@ export const CFD_TOOL_NAMES: readonly string[] = [
 
 const QUERY_OPS = { cfd_probe: 'probe', cfd_slice: 'slice', cfd_streamlines: 'streamlines' } as const;
 
-const failure = (summary: string): CommandOutcome => ({ summary, affected: [], isError: true, changed: false });
-
 /**
  * `quantity` / `safetyFactor` belong to the study: refused (CFD_PARAM_INVALID, data.gridStudy) without gridStudy, or when `record_cfd_grid_study`
  * (the one source of their bounds) would refuse them, BEFORE any solve starts.
  */
-function gridStudyParamRefusal(caseId: string, args: Record<string, unknown>): CommandOutcome | null {
+function gridStudyParamRefusal(caseId: string, args: Readonly<Record<string, unknown>>): CommandOutcome | null {
   const given = ['quantity', 'safetyFactor'].filter((key) => args[key] !== undefined);
   if (given.length === 0) return null;
   const refuse = (message: string): CommandOutcome => ({
@@ -60,9 +58,36 @@ function gridStudyParamRefusal(caseId: string, args: Record<string, unknown>): C
   return refuse(`${issue?.path.join('.') ?? 'params'}: ${issue?.message ?? 'invalid'}`);
 }
 
+/** cfd_solve (or its grid study) with the params cfdSolveTool parsed. */
+async function solve(params: unknown, host: FeaHost, deps: NativeDeps, signal: AbortSignal | undefined): Promise<CommandOutcome> {
+  const checked = cfdSolveTool.parse(params);
+  if (!checked.ok) return { ...checked.outcome, changed: false };
+  const args = checked.params;
+  const refused = gridStudyParamRefusal(args.caseId, args);
+  if (refused !== null) return refused;
+  const { quantity, safetyFactor } = args;
+  const options: CfdSolveOptions = {
+    ...(args.timeoutS !== undefined ? { timeoutS: args.timeoutS } : {}),
+    ...(args.deviceMemoryBytes !== undefined ? { deviceMemoryBytes: args.deviceMemoryBytes } : {}),
+    ...(args.maxSteps !== undefined ? { maxSteps: args.maxSteps } : {}),
+    ...(args.latticeMach !== undefined ? { latticeMach: args.latticeMach } : {}),
+    ...(args.les !== undefined ? { les: args.les } : {}),
+    ...(args.gridStudy === true ? { gridStudy: true } : {}),
+    // quantity / safetyFactor come from record_cfd_grid_study's schema (checked by gridStudyParamRefusal above)
+    ...(quantity === 'cd' || quantity === 'cl' || quantity === 'cdAM2' ? { quantity } : {}),
+    ...(typeof safetyFactor === 'number' ? { safetyFactor } : {}),
+    ...(args.device !== undefined ? { device: args.device } : {}),
+    ...(signal !== undefined ? { signal } : {}),
+  };
+  const before = host.getDoc();
+  const result = await (options.gridStudy === true ? runCfdGridStudy : runCfdSolve)(args.caseId, options, host, deps);
+  return { ...result, changed: host.getDoc() !== before };
+}
+
 /**
- * Runs the flow transport `name`.
- * @failure missing caseId -> isError outcome; transport failures are outcomes (never throws)
+ * Runs the flow transport `name`. cfd_solve, cfd_stop and cfd_render parse with their tool; the queries and cfd_surface with the plugin's own
+ * zod objects in their runners (the same objects their tools are declared from).
+ * @failure invalid params -> CFD_PARAM_INVALID; transport failures are outcomes (never throws)
  */
 export async function runCfdTool(
   name: string,
@@ -71,32 +96,18 @@ export async function runCfdTool(
   deps: NativeDeps,
   signal?: AbortSignal,
 ): Promise<CommandOutcome> {
-  const args = isRecord(params) ? params : {};
-  const finite = (key: string): number | undefined => (typeof args[key] === 'number' && Number.isFinite(args[key]) ? args[key] : undefined);
   if (name === 'cfd_surface') return { ...runCfdSurface(params, host, deps), changed: false };
-  if (name === 'cfd_render') return { ...(await runCfdRender(params, host, deps, signal)), changed: false };
   if (name === 'cfd_probe' || name === 'cfd_slice' || name === 'cfd_streamlines')
     return { ...(await runCfdQuery(QUERY_OPS[name], params, host, deps, { signal })), changed: false };
-  const caseId = nonEmptyString(args['caseId']);
-  if (caseId === undefined) return failure(`${name}: caseId is required.`);
-  if (name === 'cfd_stop') return { ...runCfdStop(caseId), changed: false };
-  const refused = gridStudyParamRefusal(caseId, args);
-  if (refused !== null) return refused;
-  const device = args['device'];
-  const quantity = args['quantity'];
-  const options: CfdSolveOptions = {
-    ...(finite('timeoutS') !== undefined ? { timeoutS: finite('timeoutS') as number } : {}),
-    ...(finite('deviceMemoryBytes') !== undefined ? { deviceMemoryBytes: finite('deviceMemoryBytes') as number } : {}),
-    ...(finite('maxSteps') !== undefined ? { maxSteps: finite('maxSteps') as number } : {}),
-    ...(finite('latticeMach') !== undefined ? { latticeMach: finite('latticeMach') as number } : {}),
-    ...(typeof args['les'] === 'boolean' ? { les: args['les'] } : {}),
-    ...(args['gridStudy'] === true ? { gridStudy: true } : {}),
-    ...(quantity === 'cd' || quantity === 'cl' || quantity === 'cdAM2' ? { quantity } : {}),
-    ...(finite('safetyFactor') !== undefined ? { safetyFactor: finite('safetyFactor') as number } : {}),
-    ...(device === 'cpu' || device === 'gpu' || device === 'auto' ? { device } : {}),
-    ...(signal !== undefined ? { signal } : {}),
-  };
-  const before = host.getDoc();
-  const result = await (options.gridStudy === true ? runCfdGridStudy : runCfdSolve)(caseId, options, host, deps);
-  return { ...result, changed: host.getDoc() !== before };
+  if (name === 'cfd_render') {
+    const checked = cfdRenderTool.parse(params);
+    return checked.ok
+      ? { ...(await runCfdRender(checked.params, host, deps, signal)), changed: false }
+      : { ...checked.outcome, changed: false };
+  }
+  if (name === 'cfd_stop') {
+    const checked = cfdStopTool.parse(params);
+    return checked.ok ? { ...runCfdStop(checked.params.caseId), changed: false } : { ...checked.outcome, changed: false };
+  }
+  return solve(params, host, deps, signal);
 }

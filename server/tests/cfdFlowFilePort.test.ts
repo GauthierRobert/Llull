@@ -13,7 +13,7 @@ const cacheDir = vi.hoisted(() => {
 import { cfdFileStore } from '../src/cfd/fileStore';
 import { defaultFlowFilePort } from '../src/cfd/flowFilePort';
 import { defaultFeArtifactStore } from '../src/fea/artifactStore';
-import { serverContext } from '../src/fea/context';
+import { serverContext } from '../src/serverContext';
 
 afterAll(() => rmSync(cacheDir, { recursive: true, force: true }));
 

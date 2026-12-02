@@ -37,7 +37,7 @@ export function perspectiveCamera(position: Vec3, forward: Vec3, up: Vec3, fovDe
  */
 export function renderModel(
   source: CadDocument,
-  ctx: ExecutionContext | undefined,
+  ctx: ExecutionContext,
   view: { readonly viewpointId: string } | { readonly camera: ViewpointCamera },
   entityIds: readonly string[] | undefined,
   width: number,

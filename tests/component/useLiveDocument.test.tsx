@@ -4,6 +4,9 @@ import { useStore } from '@ui/store';
 import { useLiveDocument } from '@ui/hooks/useLiveDocument';
 import { useHostStatusStore } from '@ui/store/hostStatusStore';
 import { useRecoveryStore } from '@ui/store/recoveryStore';
+import { createEmptyDocument } from '@core/model/types';
+import { execute } from '@core/commands/registry';
+import { documentHash } from '@protocol/liveSync';
 
 class FakeEventSource {
   static instances: FakeEventSource[] = [];
@@ -156,6 +159,38 @@ describe('useLiveDocument', () => {
     act(() => void listener?.(gapEvent as MessageEvent));
     await settle();
     expect(useHostStatusStore.getState().outOfSync).toBe(false);
+  });
+  it('a snapshotOnly command is not re-run: the hook fetches the snapshot the host produced (review P2-7)', async () => {
+    vi.useRealTimers();
+    const empty = createEmptyDocument();
+    const boxed = execute(empty, 'add_box', { size: [1, 1, 1] }).document;
+    const hostDocument = execute(empty, 'add_sphere', { radius: 1 }).document;
+    const snapshot = { epoch: 'p27', seq: 1, stateHash: documentHash(hostDocument), document: hostDocument };
+    const fetchSpy = vi.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve(snapshot) }));
+    vi.stubGlobal('fetch', fetchSpy);
+    render(<Harness />);
+    const source = FakeEventSource.instances[0];
+    act(() =>
+      source?.listeners.get('snapshot')?.({
+        data: JSON.stringify({ epoch: 'p27', seq: 0, stateHash: documentHash(empty), document: empty }),
+      } as MessageEvent),
+    );
+    // The re-run would match this hash (and adopt the box) if the flag were ignored.
+    const command = {
+      epoch: 'p27',
+      seq: 1,
+      name: 'add_box',
+      params: { size: [1, 1, 1] },
+      stateHash: documentHash(boxed),
+      snapshotOnly: true,
+    };
+    act(() => source?.listeners.get('command')?.({ data: JSON.stringify(command) } as MessageEvent));
+    await act(async () => {
+      for (let i = 0; i < 8; i += 1) await Promise.resolve();
+    });
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(useStore.getState().liveSeq).toBe(1);
+    expect(useStore.getState().document.order).toEqual(hostDocument.order);
   });
   it('shows an autosave failure announced by the backend and clears it on the next stream', () => {
     render(<Harness />);

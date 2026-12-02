@@ -31,8 +31,9 @@ Binding text: `CLAUDE.md` § PRODUCT DIRECTIVE. Related: RS1 (native compute), K
          desktop + CLI. `parseKernelChoice` stayed until step 5.
    - Kept for step 5: the renderer still installs Manifold (WASM) in-process (`src/main.tsx`) — it runs the commands the
      renderer executes itself (local mode while the backend restarts, read-only queries, panel analyses) and re-runs live
-     events to check the state hash. The desktop backend defaults to the native OCC kernel (KI7), so replay of kernel commands falls back to a
-     snapshot fetch; moving those to the backend removes the renderer kernel.
+     events to check the state hash. The desktop backend defaults to the native OCC kernel (KI7), so it marks kernel commands
+     `snapshotOnly` on the live event and the renderer fetches the snapshot instead of re-running them (2026-12-02,
+     `@protocol/liveSnapshotOnly`); moving the remaining renderer runs to the backend removes the renderer kernel.
    - Items kept for step 6 (serverConfig, IndexedDB libraries, outbox, COOP/COEP, `node:module` stub, demo files): see step 6.
    - Follow-up done: the OCC kernel hint in `packages/core` command descriptions / summaries no longer mentions the browser.
 3. **Remove the cloud host** — done 2026-10-19. Removed: `Dockerfile`, `.dockerignore`, `docker-compose.yml`, the CI `image` job;

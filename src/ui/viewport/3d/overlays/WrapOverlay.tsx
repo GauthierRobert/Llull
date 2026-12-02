@@ -1,13 +1,14 @@
 // Review overlays of the wrap results of the selected solids (03 WRP, presentation only): the curves lying on faces and the edges coloured by convexity,
 // drawn from `wrap_overlay` (a read-only host query, re-run when the solid or the document changes).
 
-import React, { useEffect, useMemo } from 'react';
+import React, { useMemo } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import { is3D, type Entity } from '@core/model/types';
+import type { Entity } from '@core/model/types';
 import { useStore } from '@ui/store';
 import { useWrapOverlayStore } from '@ui/store/wrapOverlayStore';
 import { useHostQuery } from '@ui/panels/analysis/useHostQuery';
 import { Segments } from './Segments';
+import { SelectedSolidsOverlay, useOverlayStatusLines } from './SelectedSolidsOverlay';
 import { curveSegments, edgeSegments, parseWrapOverlay } from './wrapOverlayGeometry';
 
 /** Solids drawn at once. */
@@ -42,10 +43,7 @@ function WrapSolid({ entity }: { entity: Entity }): React.ReactElement | null {
         : (view?.notes ?? []).map((note) => `${entity.id}: ${note}`),
     [query, view, entity.id],
   );
-  useEffect(() => {
-    setStatus(entity.id, lines);
-    return () => setStatus(entity.id, []);
-  }, [entity.id, lines, setStatus]);
+  useOverlayStatusLines(setStatus, entity.id, lines);
   const parts = useMemo(
     () =>
       view === null
@@ -83,22 +81,5 @@ function WrapSolid({ entity }: { entity: Entity }): React.ReactElement | null {
 
 export function WrapOverlay(): React.ReactElement | null {
   const enabled = useWrapOverlayStore((s) => s.enabled);
-  const drawn = useStore(
-    useShallow((s) =>
-      s.document.selection
-        .flatMap((id) => {
-          const entity = s.document.entities[id];
-          return entity !== undefined && is3D(entity) && entity.kind !== 'instance' ? [entity] : [];
-        })
-        .slice(0, MAX_WRAP_OVERLAYS),
-    ),
-  );
-  if (!enabled) return null;
-  return (
-    <group name="wrap-overlay">
-      {drawn.map((entity) => (
-        <WrapSolid key={entity.id} entity={entity} />
-      ))}
-    </group>
-  );
+  return <SelectedSolidsOverlay enabled={enabled} limit={MAX_WRAP_OVERLAYS} name="wrap-overlay" Item={WrapSolid} />;
 }

@@ -10,8 +10,10 @@ import { buildAllTools } from '@protocol/discovery';
 import { toolsetOf } from '@protocol/toolsets';
 import { CONVENTIONS_GUIDE } from '@protocol/guide';
 import type { ToolDefinition } from '@protocol/tools';
-import { buildImageBlock } from '../../src/renderImage';
+import { isRecord } from '@lib/isRecord';
+import { rasterizeSvg } from '../../src/renderImage';
 import { callTool } from './cliHarness';
+import { cfdToolDefinitions } from '../../src/cfd/cfdToolDefinitions';
 
 /** One model turn. Default: the Anthropic Messages API; tests inject a stub. */
 export type SendTurn = (params: Anthropic.Beta.MessageCreateParamsStreaming) => Promise<Anthropic.Beta.BetaMessage>;
@@ -93,20 +95,19 @@ function toApiTools(tools: readonly ToolDefinition[]): Anthropic.Beta.BetaToolUn
 }
 
 /** CLI result text, plus a PNG of any `data.svg` (render_view, sheets): the vision loop of the agent. */
-async function toResultContent(
-  text: string,
-  data: unknown,
-): Promise<Array<Anthropic.Beta.BetaTextBlockParam | Anthropic.Beta.BetaImageBlockParam>> {
-  const image = await buildImageBlock(data);
+function toResultContent(text: string, data: unknown): Array<Anthropic.Beta.BetaTextBlockParam | Anthropic.Beta.BetaImageBlockParam> {
+  const svg = isRecord(data) && typeof data['svg'] === 'string' && data['svg'] !== '' ? data['svg'] : null;
+  const width = isRecord(data) && typeof data['width'] === 'number' ? data['width'] : undefined;
+  const image = svg === null ? null : rasterizeSvg(svg, width);
   const blocks: Array<Anthropic.Beta.BetaTextBlockParam | Anthropic.Beta.BetaImageBlockParam> = [
     { type: 'text', text: text === '' ? '(no content)' : text },
   ];
-  if (image !== null) blocks.push({ type: 'image', source: { type: 'base64', media_type: 'image/png', data: image.data } });
+  if (image !== null) blocks.push({ type: 'image', source: { type: 'base64', media_type: 'image/png', data: image } });
   return blocks;
 }
 
 export async function runAgent(brief: string, options: AgentOptions, send: SendTurn = sendToApi): Promise<AgentRun> {
-  const apiTools = toApiTools(buildAllTools());
+  const apiTools = toApiTools(buildAllTools(cfdToolDefinitions()));
   const system = `${SYSTEM}\n\nllull modeling conventions (\`llull guide\`):\n${CONVENTIONS_GUIDE}`;
   const started = Date.now();
   const run: AgentRun = {
@@ -162,7 +163,7 @@ export async function runAgent(brief: string, options: AgentOptions, send: SendT
       const results: Anthropic.Beta.BetaToolResultBlockParam[] = [];
       for (const toolUse of toolUses) {
         const outcome = await callTool(toolUse.name, (toolUse.input ?? {}) as Record<string, unknown>);
-        const content = await toResultContent(outcome.text, outcome.data);
+        const content = toResultContent(outcome.text, outcome.data);
         const isError = outcome.isError;
         run.toolCalls++;
         if (isError) run.toolErrors++;

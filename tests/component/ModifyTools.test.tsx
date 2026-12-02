@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { ModifyTools } from '../../src/ui/viewport/2d/ModifyTools';
 import type { ModifyToolKind } from '@ui/store';
+import { MODIFY_TOOL_SPECS } from '@ui/viewport/2d/modifyToolSpecs';
 import type { ModifyToolPhase } from '../../src/ui/viewport/2d/useModifyTool';
 
 // Helpers
@@ -38,19 +39,27 @@ describe('ModifyTools', () => {
   it('renders buttons for all 6 modify tools', () => {
     renderModifyTools();
     expect(screen.getByRole('button', { name: 'Offset' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Fillet' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Chamfer' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Fillet corner' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Chamfer corner' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Trim' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Extend' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Explode' })).toBeInTheDocument();
   });
-  it('each button has a title attribute with the tool label and keyboard hint', () => {
+  it('each button has a title with the tool label, its shortcut key and what it does', () => {
     renderModifyTools();
-    expect(screen.getByRole('button', { name: 'Offset' })).toHaveAttribute('title', 'Offset (O)');
-    expect(screen.getByRole('button', { name: 'Fillet' })).toHaveAttribute('title', 'Fillet (F)');
-    expect(screen.getByRole('button', { name: 'Trim' })).toHaveAttribute('title', 'Trim (T)');
-    expect(screen.getByRole('button', { name: 'Extend' })).toHaveAttribute('title', 'Extend (X)');
-    expect(screen.getByRole('button', { name: 'Explode' })).toHaveAttribute('title', 'Explode (E)');
+    expect(screen.getByRole('button', { name: 'Offset' })).toHaveAttribute('title', 'Offset (O): copy a shape at a distance from itself');
+    expect(screen.getByRole('button', { name: 'Fillet corner' })).toHaveAttribute(
+      'title',
+      'Fillet corner (F): round a corner of a polyline',
+    );
+    expect(screen.getByRole('button', { name: 'Trim' })).toHaveAttribute('title', 'Trim (T): cut a line back to another line');
+    expect(screen.getByRole('button', { name: 'Extend' })).toHaveAttribute('title', 'Extend (X): lengthen a line up to another line');
+    expect(screen.getByRole('button', { name: 'Explode' })).toHaveAttribute('title', 'Explode (E): split a polyline into separate lines');
+  });
+  it('the strip and the Modify flyout read the same tool table (same names)', () => {
+    renderModifyTools();
+    const stripNames = screen.getAllByRole('button').map((button) => button.getAttribute('aria-label'));
+    expect(stripNames).toEqual(MODIFY_TOOL_SPECS.map((spec) => spec.label));
   });
   it('active tool button has aria-pressed=true, others have aria-pressed=false', () => {
     renderModifyTools({ activeTool: 'trim', phase: 'pick-entity' });
@@ -72,7 +81,7 @@ describe('ModifyTools', () => {
   it('calls onToggleTool with the tool kind when a button is clicked', () => {
     const onToggleTool = vi.fn();
     renderModifyTools({ activeTool: 'none', onToggleTool });
-    fireEvent.click(screen.getByRole('button', { name: 'Fillet' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Fillet corner' }));
     expect(onToggleTool).toHaveBeenCalledWith('fillet');
   });
   it('calls onToggleTool with the tool kind when the active tool button is clicked (the hook toggles it off)', () => {

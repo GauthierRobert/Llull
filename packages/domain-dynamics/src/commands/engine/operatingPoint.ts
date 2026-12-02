@@ -10,7 +10,7 @@ import type { EngineData } from '../../sim/engineReport';
 import type { RealismData } from '../../sim/engine/engineRealism';
 import { RAD_PER_S_PER_RPM } from '../../sim/forceLaws';
 import type { ExecutionContext } from '@core/commands/types';
-import { simulateMotion } from '../simulate';
+import { execute } from '@core/commands/registry';
 
 /** Cycles run before the measured ones so the governor and the held-speed curves settle (named). */
 const SETTLE_CYCLES = 1;
@@ -96,8 +96,9 @@ export function runOperatingPoint(doc: CadDocument, options: PointOptions, ctx: 
     ...doc,
     dynamics: options.mode === 'governed' ? governed(dynamics, crank, options.rpm) : free(dynamics, crank, options.rpm),
   };
-  const result = simulateMotion.run(
+  const result = execute(
     scratch,
+    'simulate_motion',
     {
       duration,
       detail: options.mode === 'free' ? 'series' : 'summary',

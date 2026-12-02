@@ -2,18 +2,16 @@
 
 import { isRecord } from '@lib/isRecord';
 import { hypotOf } from '@lib/hypotOf';
+import { isFiniteNumber, isPositiveNumber } from '@lib/isFiniteNumber';
+import { isVec3 } from '@lib/vec3';
 
 const OPS = new Set(['primitive', 'solid', 'boolean', 'offset', 'shell', 'transform', 'tpms', 'struts', 'graph', 'voronoi', 'scalar']);
 const SHAPES = new Set(['sphere', 'box', 'cylinder', 'capsule', 'torus', 'cone', 'plane']);
 const TPMS_KINDS = new Set(['gyroid', 'schwarz_p', 'diamond', 'neovius', 'iwp', 'lidinoid', 'fischer_koch_s', 'split_p']);
 const STRUT_CELLS = new Set(['cubic', 'bcc', 'fcc', 'octet', 'kelvin', 'diamond', 'bccz', 'fccz', 'reentrant']);
 const SCALAR_KINDS = new Set(['coordinate', 'distance', 'ramp', 'mix', 'arith', 'noise', 'topology_density', 'fea_result']);
-const isFiniteNumber = (value: unknown): boolean => typeof value === 'number' && Number.isFinite(value);
 const isLaw = (value: unknown): boolean => typeof value === 'number' || typeof value === 'string';
-export const isVec3 = (value: unknown): boolean =>
-  Array.isArray(value) && value.length === 3 && value.every((c) => typeof c === 'number' && Number.isFinite(c));
 
-const isPositive = (value: unknown): boolean => typeof value === 'number' && Number.isFinite(value) && value > 0;
 const isWhole = (value: unknown): boolean => typeof value === 'number' && Number.isInteger(value) && value >= 1;
 
 /** Whether a stored cell map is well formed (kind, finite positive sizes, whole cell counts where the seam needs them, a non-zero axis). */
@@ -25,18 +23,18 @@ function validMap(map: unknown): boolean {
       return (
         isVec3(map['origin']) &&
         isVec3(map['axis']) &&
-        hypotOf(map['axis'] as number[]) > 0 &&
+        hypotOf(map['axis'] as readonly number[]) > 0 &&
         isWhole(map['cellsAround']) &&
-        isPositive(map['radialCellSize'])
+        isPositiveNumber(map['radialCellSize'])
       );
     case 'spherical':
-      return isVec3(map['origin']) && isWhole(map['cellsAround']) && isWhole(map['cellsPolar']) && isPositive(map['radialCellSize']);
+      return isVec3(map['origin']) && isWhole(map['cellsAround']) && isWhole(map['cellsPolar']) && isPositiveNumber(map['radialCellSize']);
     case 'surface_uv':
       return (
         typeof map['sheetId'] === 'string' &&
-        isPositive(map['cellsU']) &&
-        isPositive(map['cellsV']) &&
-        isPositive(map['depth']) &&
+        isPositiveNumber(map['cellsU']) &&
+        isPositiveNumber(map['cellsV']) &&
+        isPositiveNumber(map['depth']) &&
         isWhole(map['layers'])
       );
     default:

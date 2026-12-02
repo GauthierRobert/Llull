@@ -237,20 +237,26 @@ jobs:
       - run: npm run build
       - run: npm --prefix server run build
 
-  # The real app in Chromium (Vite dev server, offline mode): catches UI / export drift the unit
-  # suites cannot see.
+  # The real desktop app in Electron, with its local backend (tests/e2e/electronApp.ts, LC1): catches UI / export drift the unit
+  # suites cannot see. The mesh kernel (no native build here); xvfb gives Electron a display.
   e2e:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            server/package-lock.json
+            desktop/package-lock.json
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
-      - run: npm run test:e2e
+      - run: npm --prefix server ci
+      - run: npm --prefix desktop ci
+      - run: sudo apt-get update && sudo apt-get install -y xvfb
+      - run: xvfb-run -a npm run test:e2e
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

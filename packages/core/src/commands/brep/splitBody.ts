@@ -5,9 +5,8 @@
 
 // @invariant display-mesh: only bounds and the cut plane position are read (chord error at most max(0.1, 1e-3 x bounding-box diagonal) document units)
 import type { CadDocument, Entity, ShapeRecipe, Vec3 } from '../../model/types';
-import type { CommandResult } from '../types';
+import type { CommandResult, ExecutionContext } from '../types';
 import { defineCommand, vec3, z } from '../schema';
-import { currentContext } from '../context';
 import { kernelUnavailable } from '../kernelRefusal';
 import { changed, noop } from '../noop';
 import { nextId } from '../../lib/id';
@@ -51,16 +50,10 @@ export const splitBody = defineCommand({
       .object({ origin: vec3('A point [x, y, z] on the plane.'), normal: vec3('Plane normal [x, y, z] (any length > 0).') })
       .describe('The cutting plane.'),
   }),
-  run: (doc, { id, plane }, ctx): CommandResult => splitAlong(doc, id, plane.origin, plane.normal, ctx?.kernel ?? currentContext().kernel),
+  run: (doc, { id, plane }, ctx): CommandResult => splitAlong(doc, id, plane.origin, plane.normal, ctx.kernel),
 });
 
-function splitAlong(
-  doc: CadDocument,
-  id: string,
-  origin: Vec3,
-  normal: Vec3,
-  kernel: ReturnType<typeof currentContext>['kernel'],
-): CommandResult {
+function splitAlong(doc: CadDocument, id: string, origin: Vec3, normal: Vec3, kernel: ExecutionContext['kernel']): CommandResult {
   const fail = (why: string): CommandResult => noop(doc, `split_body: ${why}; document unchanged.`);
   const validation = validateSolidTarget(doc, 'split_body', id);
   if ('summary' in validation) return validation;

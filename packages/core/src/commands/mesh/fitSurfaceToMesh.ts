@@ -4,7 +4,7 @@ import { colorField, defineCommand, layerIdField, nameField, vec3, z } from '../
 import type { CommandResult } from '../types';
 import { DEFAULT_SURFACE_COLOR } from '../surface/surfaceShared';
 import { faceGroupsParam } from './faceGroupRegion';
-import { contextOf, isLoadFailure, loadSolidMesh, meshRejection } from './meshCommon';
+import { isLoadFailure, loadSolidMesh, meshRejection } from './meshCommon';
 import {
   DEFAULT_DEGREE,
   DEFAULT_SMOOTHING,
@@ -91,7 +91,7 @@ export const fitSurfaceToMesh = defineCommand({
   run: (doc, params, ctx): CommandResult => {
     const refused = controlPointsRefusal(doc, params);
     if (refused !== null) return refused;
-    const loaded = loadSolidMesh(doc, params.id, undefined, contextOf(ctx).meshAssets);
+    const loaded = loadSolidMesh(doc, params.id, undefined, ctx.meshAssets);
     if (isLoadFailure(loaded)) return meshRejection(doc, 'fit_surface_to_mesh', loaded.code, loaded.message, loaded.ids);
     return runFit(doc, ctx, loaded, params);
   },

@@ -1,11 +1,17 @@
-/** KI7: `executeTyped` runs the same path as `execute`; wrong names / params fail typecheck:tests (`@ts-expect-error`). */
+/** KI7: the typed call signature (`CommandCallArgs`, as `src/ui/store/typedDispatch.ts` uses it) rejects wrong names / params at typecheck:tests (`@ts-expect-error`). */
 
 import { describe, expect, it } from 'vitest';
-import { createEmptyDocument } from '@core/model/types';
+import { createEmptyDocument, type CadDocument } from '@core/model/types';
 import { execute } from '@core/commands/registry';
-import { executeTyped, type CommandParams } from '@protocol/typedCommands';
+import type { CommandResult } from '@core/commands/types';
+import type { CommandCallArgs, CommandName, CommandParams } from '@protocol/typedCommands';
 
-describe('executeTyped', () => {
+/** `execute` behind the typed signature: the same runtime path, names and params checked at compile time. */
+function executeTyped<K extends CommandName>(doc: CadDocument, name: K, ...[params]: CommandCallArgs<K>): CommandResult {
+  return execute(doc, name, params ?? {});
+}
+
+describe('typed command calls', () => {
   const doc = createEmptyDocument();
 
   it('equals execute for a well-typed call', () => {

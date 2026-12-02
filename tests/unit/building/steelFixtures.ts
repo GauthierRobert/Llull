@@ -3,6 +3,7 @@ import { createEmptyDocument, type CadDocument } from '@core/model/types';
 import type { SteelMemberElement } from '@aec/building/types';
 import { checkSteelMembers } from '@aec/industrial/steelDesign/steelMembersCheck';
 import type { MemberRow } from '@aec/industrial/steelDesign/steelMemberRows';
+import { defaultContext } from '@core/commands/context';
 
 /** Gravity used by the model, m/s². */
 export const G = 9.80665;
@@ -94,7 +95,7 @@ export interface CheckData {
 }
 
 export function check(doc: CadDocument, params: Record<string, unknown> = {}): CheckData {
-  return checkSteelMembers.run(doc, params).data as CheckData;
+  return checkSteelMembers.run(doc, params, defaultContext()).data as CheckData;
 }
 
 export function rowOf(data: CheckData, mark: string): MemberRow {

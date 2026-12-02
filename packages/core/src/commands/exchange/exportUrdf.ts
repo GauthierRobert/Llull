@@ -2,8 +2,7 @@
 
 // @invariant display-mesh: URDF visual meshes are a viewing artefact (chord error at most max(0.1, 1e-3 x bounding-box diagonal) document units); fabrication exports re-tessellate at chordTolerance
 import type { CadDocument, Vec3 } from '../../model/types';
-import type { CommandResult } from '../types';
-import { currentContext } from '../context';
+import type { CommandResult, ExecutionContext } from '../types';
 import { confirmExportControlled, defineCommand, z } from '../schema';
 import { exportRefusal, noop, report } from '../noop';
 import { bodyMassProperties } from '../../geometry/bodyMassProperties';
@@ -14,10 +13,10 @@ import { safeFileName } from '../../lib/safeFileName';
 import { toMetres } from '../../model/units';
 import { buildAsciiStl } from './exportStl';
 import { buildUrdfTree, WORLD, type UrdfBody, type UrdfJoint } from './urdfModel';
+import { sub3 } from '../../lib/vec3';
 
 const num = (value: number): string => String(Number(value.toPrecision(9)) + 0);
 const vec = (v: Vec3): string => v.map(num).join(' ');
-const minus = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 
 interface LinkFile {
   readonly name: string;
@@ -30,7 +29,7 @@ function linkXml(
   origin: Vec3,
   meshPath: string | null,
   warnings: string[],
-  kernel: ReturnType<typeof currentContext>['kernel'],
+  kernel: ExecutionContext['kernel'],
 ): string {
   const metres = toMetres(doc, 1);
   const lines = [`  <link name="${escapeXml(body.name)}">`];
@@ -38,7 +37,7 @@ function linkXml(
   if ('error' in mass) warnings.push(`link '${body.name}': no inertial (${mass.error}).`);
   else {
     const [ixx, iyy, izz, ixy, ixz, iyz] = mass.inertia;
-    const com = minus(mass.centerOfMass, [origin[0] * metres, origin[1] * metres, origin[2] * metres]);
+    const com = sub3(mass.centerOfMass, [origin[0] * metres, origin[1] * metres, origin[2] * metres]);
     lines.push(
       '    <inertial>',
       `      <origin xyz="${vec(com)}" rpy="0 0 0"/>`,
@@ -61,7 +60,7 @@ function linkXml(
 
 function jointXml(doc: CadDocument, joint: UrdfJoint, parentOrigin: Vec3, travel: number): string {
   const metres = toMetres(doc, 1);
-  const delta = minus(joint.anchor, parentOrigin);
+  const delta = sub3(joint.anchor, parentOrigin);
   const offset: Vec3 = [delta[0] * metres, delta[1] * metres, delta[2] * metres];
   const lines = [
     `  <joint name="${escapeXml(joint.id)}" type="${joint.type === 'revolute' ? 'continuous' : joint.type}">`,
@@ -123,7 +122,7 @@ export const exportUrdf = defineCommand({
     if (refused !== null) return refused;
     const tree = buildUrdfTree(doc, params.source ?? 'auto');
     if ('error' in tree) return noop(doc, `export_urdf: ${tree.error}.`);
-    const kernel = (ctx ?? currentContext()).kernel;
+    const kernel = ctx.kernel;
     const metres = toMetres(doc, 1);
     const robot = safeFileName(params.name, 'robot');
     const warnings: string[] = [];

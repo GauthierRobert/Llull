@@ -4,6 +4,7 @@ import { findCrs } from '../lib/crs/epsgTable';
 import type { SiteCrs } from '../lib/crs/modelFrame';
 import { parseIsoWithOffset, solarPosition, sunDirection } from '../lib/solarPosition';
 import type { Vec3 } from './vectors';
+import { isFiniteNumber } from '../lib/isFiniteNumber';
 
 export interface SiteContext {
   /** Degrees, north positive, [-90, 90]. */
@@ -26,14 +27,13 @@ const SCALE_MODES: readonly unknown[] = ['grid', 'ground'];
 function siteCrsProblem(crs: unknown): string | null {
   if (typeof crs !== 'object' || crs === null || Array.isArray(crs)) return 'siteContext.crs must be an object';
   const c = crs as Record<string, unknown>;
-  const finite = (value: unknown): boolean => typeof value === 'number' && Number.isFinite(value);
   if (typeof c['epsg'] !== 'number' || findCrs(c['epsg']) === undefined)
     return 'siteContext.crs.epsg must be the code of a bundled EPSG CRS (see list_crs)';
   const origin = c['originGrid'];
-  if (!Array.isArray(origin) || origin.length !== 2 || !origin.every(finite))
+  if (!Array.isArray(origin) || origin.length !== 2 || !origin.every(isFiniteNumber))
     return 'siteContext.crs.originGrid must be [easting, northing], finite numbers';
-  if (!finite(c['originHeight'])) return 'siteContext.crs.originHeight must be a finite number';
-  if (!finite(c['gridRotationDeg']) || Math.abs(c['gridRotationDeg'] as number) > 360)
+  if (!isFiniteNumber(c['originHeight'])) return 'siteContext.crs.originHeight must be a finite number';
+  if (!isFiniteNumber(c['gridRotationDeg']) || Math.abs(c['gridRotationDeg'] as number) > 360)
     return 'siteContext.crs.gridRotationDeg must be a finite number in [-360, 360]';
   if (!SCALE_MODES.includes(c['scaleMode'])) return "siteContext.crs.scaleMode must be 'grid' or 'ground'";
   if (c['originSource'] !== undefined && c['originSource'] !== 'site' && c['originSource'] !== 'explicit')

@@ -6,6 +6,7 @@
 import type { Vec3 } from './vectors';
 import { isFiniteNumber, isPositiveNumber } from '../lib/isFiniteNumber';
 import { isHexColor } from '../lib/isHexColor';
+import { isVec3 } from '../lib/vec3';
 
 export const KEYFRAME_PROPERTIES = [
   'position',
@@ -61,13 +62,11 @@ export interface KeyframeTrack {
   readonly keys: readonly Keyframe[];
 }
 
-const isVec3Value = (value: unknown): value is Vec3 => Array.isArray(value) && value.length === 3 && value.every(isFiniteNumber);
-
 /** What is wrong with `value` as a value of `property` (shape and range), or null. */
 export function keyframeValueProblem(property: KeyframeProperty, value: unknown): string | null {
   switch (keyframeValueKind(property)) {
     case 'vec3':
-      if (!isVec3Value(value)) return `${property} needs 3 finite numbers [x, y, z]`;
+      if (!isVec3(value)) return `${property} needs 3 finite numbers [x, y, z]`;
       return property === 'scale' && !value.every((c) => c > 0) ? 'scale needs every component > 0' : null;
     case 'colour':
       return isHexColor(value) ? null : `${property} needs a #rrggbb colour`;

@@ -1,10 +1,9 @@
-import { expect, test } from '@playwright/test';
+import { expect, startApp, test } from './electronApp';
 
-/** End-to-end: the empty-state "Civil site starter" builds the sample site (offline / local mode). */
+/** End-to-end: the empty-state "Civil site starter" builds the sample site (desktop app). */
 
 test('Civil site starter builds survey, terrain, pad, road and storm network', async ({ page }) => {
-  await page.addInitScript(() => window.localStorage.clear());
-  await page.goto('/');
+  await startApp(page);
   await page.getByRole('button', { name: /civil site starter/i }).click();
   const panel = page.getByTestId('civil-panel');
   await expect(panel).toBeVisible();

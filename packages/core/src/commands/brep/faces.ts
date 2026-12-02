@@ -6,7 +6,6 @@ import { type CadDocument, type Vec3, is3D } from '../../model/types';
 import type { FaceDetail, FaceGraph } from '../../geometry/kernelPorts';
 import type { CommandResult } from '../types';
 import { defineCommand, z } from '../schema';
-import { currentContext } from '../context';
 import { operandRecipe } from '../../geometry/operandRecipe';
 import { commandError, rejection, report } from '../noop';
 import { fixedNumber } from '../../lib/compactNumber';
@@ -107,7 +106,7 @@ export const inspectFaces = defineCommand({
         `entity '${entityId}' (kind '${entity.kind}') is not a 3D solid`,
         'Pass a 3D solid; explode instances first.',
       );
-    const kernel = (ctx ?? currentContext()).kernel;
+    const kernel = ctx.kernel;
     const port = kernel?.faceQuery;
     if (!kernel || !port)
       return refuse(

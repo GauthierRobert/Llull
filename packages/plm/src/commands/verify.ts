@@ -18,12 +18,7 @@ import { getCommand } from '@core/commands/registry';
 const WORKING = 'WORKING';
 
 /** The definition of `label` as parsed JSON: its snapshot, or the live definition for the current revision / 'WORKING'. */
-function definitionOf(
-  doc: CadDocument,
-  plm: PlmModel,
-  label: string,
-  ctx: ExecutionContext | undefined,
-): { json: unknown; source: string } | string {
+function definitionOf(doc: CadDocument, plm: PlmModel, label: string, ctx: ExecutionContext): { json: unknown; source: string } | string {
   const revision = plm.item.revisions[label];
   if (label !== WORKING && revision === undefined) return `${plm.item.partNumber} has no revision '${label}'`;
   const text = revision === undefined ? null : snapshotText(revision, ctx);

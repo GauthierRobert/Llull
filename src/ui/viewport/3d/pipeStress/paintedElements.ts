@@ -5,6 +5,7 @@
 import type { Vec3 } from '@core/model/types';
 import { segmentPose, type SegmentPose } from './segmentPose';
 import { elementRatios, ratioTone, type RatioTone, type StressRow, type StressView } from './stressView';
+import { scale3 } from '@lib/vec3';
 
 /** The painted tube is slightly fatter than the pipe so it reads over the pipe's own shading. */
 const RADIUS_FACTOR = 0.62;
@@ -17,8 +18,6 @@ export interface PaintedElement {
   readonly radius: number;
   readonly pose: SegmentPose;
 }
-
-const scaled = (v: Vec3, factor: number): Vec3 => [v[0] * factor, v[1] * factor, v[2] * factor];
 
 /**
  * Node positions in mm: the analysis positions, moved by `deformScale` times the node displacement of `caseName` when both are set
@@ -47,7 +46,7 @@ export function paintedElements(view: StressView, caseName: string | null, defor
   return view.geometry.elements.flatMap((element): PaintedElement[] => {
     const a = positions.get(element.nodeIds[0]);
     const b = positions.get(element.nodeIds[1]);
-    const pose = a === undefined || b === undefined ? null : segmentPose(scaled(a, 1 / mmPerUnit), scaled(b, 1 / mmPerUnit));
+    const pose = a === undefined || b === undefined ? null : segmentPose(scale3(a, 1 / mmPerUnit), scale3(b, 1 / mmPerUnit));
     if (pose === null) return [];
     const ratio = ratios.get(element.id);
     return [
@@ -78,5 +77,5 @@ export function stationPosition(view: StressView, row: StressRow, mmPerUnit: num
   const length = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
   const atEnd = row.node === element.nodeIds[1] || length === 0;
   const t = row.node === element.nodeIds[0] ? 0 : atEnd ? 1 : Math.min(1, Math.max(0, row.xMm / length));
-  return scaled([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t], 1 / mmPerUnit);
+  return scale3([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t], 1 / mmPerUnit);
 }

@@ -1,15 +1,15 @@
 /** Load-time validation of the PMSM, stepper and induction motor records of `dynamics.motors` (PHY-23 DRV-M4), same contract as `dcMotorProblem`. */
 
 import { isRecord } from '../../lib/isRecord';
-import { isFiniteNumber } from '../../lib/isFiniteNumber';
-import { isOptionalNonNegative, isOptionalPositive, isPositive, motorCommonProblem, thermalProblem } from './drivesValidation';
+import { isFiniteNumber, isPositiveNumber } from '../../lib/isFiniteNumber';
+import { isOptionalNonNegative, isOptionalPositive, motorCommonProblem, thermalProblem } from './drivesValidation';
 
 type Check = (record: Record<string, unknown>) => string | null;
 
 const isPositiveInteger = (value: unknown): boolean => typeof value === 'number' && Number.isInteger(value) && value >= 1;
 
 const requiredPositive = (sheet: Record<string, unknown>, keys: readonly string[]): string | null =>
-  keys.every((key) => isPositive(sheet[key])) ? null : `datasheet needs positive ${keys.join(', ')}`;
+  keys.every((key) => isPositiveNumber(sheet[key])) ? null : `datasheet needs positive ${keys.join(', ')}`;
 
 const optionalPositive = (sheet: Record<string, unknown>, keys: readonly string[]): string | null =>
   keys.every((key) => isOptionalPositive(sheet[key])) ? null : `${keys.join(', ')} must be positive numbers when given`;

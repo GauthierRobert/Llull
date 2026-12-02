@@ -1836,7 +1836,7 @@
       "evidence": {
         "commands": [
           "route_containment",
-          "add_cable",
+          "import_cable_list",
           "route_cables",
           "check_electrical"
         ],
@@ -1887,7 +1887,6 @@
       "evidence": {
         "commands": [
           "import_cable_list",
-          "add_cable",
           "route_cables"
         ],
         "tests": [
@@ -3507,7 +3506,6 @@
       "evidence": {
         "commands": [
           "import_cable_list",
-          "add_cable",
           "cable_schedule"
         ],
         "tests": [

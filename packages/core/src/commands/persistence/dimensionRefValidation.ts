@@ -3,11 +3,10 @@
 import { isRecord } from '../../lib/isRecord';
 import { isFiniteNumber } from '../../lib/isFiniteNumber';
 import { DIMENSION_ANCHOR_SHAPES, DIMENSION_REFERENCE_COUNTS, DIMENSION_FEATURES, MAX_DIMENSION_REF_INDEX } from '../../model/dimensionRef';
+import { isVec3 } from '../../lib/vec3';
 
 const FEATURES: ReadonlySet<unknown> = new Set(DIMENSION_FEATURES);
 const SHAPES: ReadonlySet<unknown> = new Set(DIMENSION_ANCHOR_SHAPES);
-
-const isPoint3 = (value: unknown): boolean => Array.isArray(value) && value.length === 3 && value.every(isFiniteNumber);
 
 function refProblem(ref: unknown, entityId: unknown, index: number): string | null {
   if (!isRecord(ref)) return `refs[${index}] must be an object`;
@@ -25,10 +24,10 @@ function anchorProblem(anchor: unknown, index: number, radial: boolean): string 
     return `anchors[${index}].shape must be ${radial ? 'circle' : 'point or segment'} for a ${radial ? 'radial / diameter' : 'linear / aligned / angular'} dimension`;
   const ok =
     anchor['shape'] === 'point'
-      ? isPoint3(anchor['at'])
+      ? isVec3(anchor['at'])
       : anchor['shape'] === 'segment'
-        ? isPoint3(anchor['from']) && isPoint3(anchor['to'])
-        : isPoint3(anchor['center']) && isFiniteNumber(anchor['radius']) && anchor['radius'] > 0;
+        ? isVec3(anchor['from']) && isVec3(anchor['to'])
+        : isVec3(anchor['center']) && isFiniteNumber(anchor['radius']) && anchor['radius'] > 0;
   return ok ? null : `anchors[${index}] has missing or non-finite coordinates (or a radius <= 0)`;
 }
 

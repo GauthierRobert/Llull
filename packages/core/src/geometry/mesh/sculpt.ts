@@ -6,6 +6,7 @@ import { EditMesh } from './editMesh';
 import { insideRegion, type SphereRegion } from './region';
 import { SurfaceIndex } from './surfaceIndex';
 import { taubinMu } from './smooth';
+import { cross3, dot3, sub3, scale3 } from '../../lib/vec3';
 
 export const SCULPT_BRUSHES = ['draw', 'inflate', 'grab', 'smooth', 'flatten', 'pinch', 'crease', 'layer'] as const;
 type SculptBrush = (typeof SCULPT_BRUSHES)[number];
@@ -68,9 +69,6 @@ const falloffOf = (kind: SculptFalloff, t: number): number => {
   }
 };
 
-const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const unit = (a: Vec3): Vec3 => {
   const length = Math.hypot(a[0], a[1], a[2]);
   return length > 0 ? [a[0] / length, a[1] / length, a[2] / length] : [0, 0, 0];
@@ -128,7 +126,7 @@ class Sculptor {
   /** Area-weighted (twice the area) normal of a face. */
   private faceVector(f: number): Vec3 {
     const [a, b, c] = this.corners(f);
-    return cross(sub(b, a), sub(c, a));
+    return cross3(sub3(b, a), sub3(c, a));
   }
 
   vertexNormal(v: number): Vec3 {
@@ -174,22 +172,21 @@ class Sculptor {
     const out = new Map<number, Vec3>();
     for (const [v, f] of [...inBrush].sort((a, b) => a[0] - b[0])) {
       const x = this.position[v] as Vec3;
-      const along = (n: Vec3, amount: number): Vec3 => [n[0] * amount, n[1] * amount, n[2] * amount];
       const normalAt = direction === 'normal' ? this.vertexNormal(v) : nBar;
-      const toCentre = sub(centre, x);
+      const toCentre = sub3(centre, x);
       const tangential = (): Vec3 => {
-        const k = dot(toCentre, nBar);
+        const k = dot3(toCentre, nBar);
         return [toCentre[0] - nBar[0] * k, toCentre[1] - nBar[1] * k, toCentre[2] - nBar[2] * k];
       };
       switch (brush) {
         case 'draw':
-          out.set(v, along(normalAt, strength * f));
+          out.set(v, scale3(normalAt, strength * f));
           break;
         case 'inflate':
-          out.set(v, along(this.vertexNormal(v), strength * f));
+          out.set(v, scale3(this.vertexNormal(v), strength * f));
           break;
         case 'grab':
-          out.set(v, along(fixed ?? [0, 0, 0], f));
+          out.set(v, scale3(fixed ?? [0, 0, 0], f));
           break;
         case 'smooth': {
           const step = (amount: number, base: Vec3): Vec3 => {
@@ -200,7 +197,7 @@ class Sculptor {
               const p = this.position[n] as Vec3;
               mean = [mean[0] + p[0], mean[1] + p[1], mean[2] + p[2]];
             }
-            return along(sub([mean[0] / ring.length, mean[1] / ring.length, mean[2] / ring.length], base), amount);
+            return scale3(sub3([mean[0] / ring.length, mean[1] / ring.length, mean[2] / ring.length], base), amount);
           };
           const lambda = Math.min(1, strength * f);
           const first = step(lambda, x);
@@ -213,16 +210,16 @@ class Sculptor {
           break;
         }
         case 'flatten':
-          out.set(v, along(nBar, -strength * f * dot(sub(x, planePoint), nBar)));
+          out.set(v, scale3(nBar, -strength * f * dot3(sub3(x, planePoint), nBar)));
           break;
         case 'pinch': {
           const t = tangential();
-          out.set(v, along(t, strength * f));
+          out.set(v, scale3(t, strength * f));
           break;
         }
         case 'crease': {
           const t = tangential();
-          const lift = along(nBar, -strength * f);
+          const lift = scale3(nBar, -strength * f);
           out.set(v, [lift[0] + (t[0] * strength * f) / 2, lift[1] + (t[1] * strength * f) / 2, lift[2] + (t[2] * strength * f) / 2]);
           break;
         }
@@ -231,8 +228,8 @@ class Sculptor {
           const base = layerBase[v] as Vec3;
           const target: Vec3 = [base[0] + nBar[0] * height, base[1] + nBar[1] * height, base[2] + nBar[2] * height];
           // No accumulation: a vertex never goes below the height an earlier stamp of the stroke gave it.
-          const already = dot(sub(x, base), nBar);
-          out.set(v, height > already ? sub(target, x) : [0, 0, 0]);
+          const already = dot3(sub3(x, base), nBar);
+          out.set(v, height > already ? sub3(target, x) : [0, 0, 0]);
           break;
         }
       }
@@ -254,12 +251,12 @@ export function heightFieldVolume(before: MeshData, after: ReadonlyArray<Vec3>):
     const p = ids.map(
       (i): Vec3 => [before.positions[i * 3] as number, before.positions[i * 3 + 1] as number, before.positions[i * 3 + 2] as number],
     );
-    const n = cross(sub(p[1] as Vec3, p[0] as Vec3), sub(p[2] as Vec3, p[0] as Vec3));
+    const n = cross3(sub3(p[1] as Vec3, p[0] as Vec3), sub3(p[2] as Vec3, p[0] as Vec3));
     const twiceArea = Math.hypot(n[0], n[1], n[2]);
     if (twiceArea === 0) continue;
     const nu = unit(n);
     let mean = 0;
-    for (let k = 0; k < 3; k++) mean += dot(sub(after[ids[k] as number] as Vec3, p[k] as Vec3), nu) / 3;
+    for (let k = 0; k < 3; k++) mean += dot3(sub3(after[ids[k] as number] as Vec3, p[k] as Vec3), nu) / 3;
     total += (twiceArea / 2) * mean;
   }
   return total;
@@ -271,7 +268,7 @@ export function signedVolume(positions: ReadonlyArray<Vec3>, indices: ReadonlyAr
     const a = positions[indices[f * 3] as number] as Vec3;
     const b = positions[indices[f * 3 + 1] as number] as Vec3;
     const c = positions[indices[f * 3 + 2] as number] as Vec3;
-    volume += dot(a, cross(b, c)) / 6;
+    volume += dot3(a, cross3(b, c)) / 6;
   }
   return volume;
 }

@@ -1,4 +1,5 @@
 import { maxOf } from '../../lib/arrayExtrema';
+import { orient2 } from '../../lib/vec2';
 /**
  * Watertight polygon triangulation for plane-cut caps: ear clipping on a polygon with holes (holes bridged to the outline) that keeps every
  * input vertex, including collinear ones, so the cap shares each section edge with the clipped mesh (no T-junctions).
@@ -18,7 +19,6 @@ export interface CapTriangulation {
   readonly complete: boolean;
 }
 
-const orient = (a: Point2, b: Point2, c: Point2): number => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
 const same = (a: Point2, b: Point2): boolean => a[0] === b[0] && a[1] === b[1];
 
 function signedArea(ring: ReadonlyArray<{ p: Point2 }>): number {
@@ -40,10 +40,10 @@ function inside(point: Point2, ring: ReadonlyArray<{ p: Point2 }>): boolean {
 /** True when segments ab and cd cross at a point interior to both, or one end touches the other segment's interior. */
 function cross(a: Point2, b: Point2, c: Point2, d: Point2, eps: number): boolean {
   if (same(a, c) || same(a, d) || same(b, c) || same(b, d)) return false;
-  const [o1, o2, o3, o4] = [orient(a, b, c), orient(a, b, d), orient(c, d, a), orient(c, d, b)];
+  const [o1, o2, o3, o4] = [orient2(a, b, c), orient2(a, b, d), orient2(c, d, a), orient2(c, d, b)];
   if (o1 * o2 < -eps * eps && o3 * o4 < -eps * eps) return true;
   const onSegment = (p: Point2, q: Point2, r: Point2): boolean =>
-    Math.abs(orient(p, q, r)) <= eps &&
+    Math.abs(orient2(p, q, r)) <= eps &&
     r[0] >= Math.min(p[0], q[0]) - 1e-15 &&
     r[0] <= Math.max(p[0], q[0]) + 1e-15 &&
     r[1] >= Math.min(p[1], q[1]) - 1e-15 &&
@@ -63,10 +63,12 @@ function clipRing(ringInput: RingVertex[], eps: number, out: Array<[number, numb
         RingVertex,
         RingVertex,
       ];
-      if (orient(prev.p, cur.p, next.p) <= eps) continue;
+      if (orient2(prev.p, cur.p, next.p) <= eps) continue;
       const blocked = ring.some((other) => {
         if (same(other.p, prev.p) || same(other.p, cur.p) || same(other.p, next.p)) return false;
-        return orient(prev.p, cur.p, other.p) >= -eps && orient(cur.p, next.p, other.p) >= -eps && orient(next.p, prev.p, other.p) >= -eps;
+        return (
+          orient2(prev.p, cur.p, other.p) >= -eps && orient2(cur.p, next.p, other.p) >= -eps && orient2(next.p, prev.p, other.p) >= -eps
+        );
       });
       if (blocked) continue;
       out.push([prev.id, cur.id, next.id]);
@@ -77,7 +79,7 @@ function clipRing(ringInput: RingVertex[], eps: number, out: Array<[number, numb
   }
   if (ring.length === 3) {
     const [a, b, c] = ring as [RingVertex, RingVertex, RingVertex];
-    if (orient(a.p, b.p, c.p) <= eps) return false;
+    if (orient2(a.p, b.p, c.p) <= eps) return false;
     out.push([a.id, b.id, c.id]);
   }
   return true;
@@ -117,7 +119,7 @@ export function triangulateCap(outer: ReadonlyArray<Point2>, holes: ReadonlyArra
         (o) =>
           !same(o.p, from) &&
           !same(o.p, v.p) &&
-          Math.abs(orient(from, v.p, o.p)) <= eps &&
+          Math.abs(orient2(from, v.p, o.p)) <= eps &&
           (o.p[0] - from[0]) * (o.p[0] - v.p[0]) + (o.p[1] - from[1]) * (o.p[1] - v.p[1]) < 0,
       );
       const mid: Point2 = [(from[0] + v.p[0]) / 2, (from[1] + v.p[1]) / 2];
@@ -134,6 +136,6 @@ export function triangulateCap(outer: ReadonlyArray<Point2>, holes: ReadonlyArra
   const ok = clipRing(ring, eps, triangles);
   const all = [...outer, ...holes.flat()];
   const target = Math.abs(signedArea(outline)) - holeRings.reduce((s, h) => s + Math.abs(signedArea(h)), 0);
-  const covered = triangles.reduce((s, [a, b, c]) => s + Math.abs(orient(all[a] as Point2, all[b] as Point2, all[c] as Point2)) / 2, 0);
+  const covered = triangles.reduce((s, [a, b, c]) => s + Math.abs(orient2(all[a] as Point2, all[b] as Point2, all[c] as Point2)) / 2, 0);
   return { triangles, complete: ok && target > 0 && Math.abs(covered - target) <= target * 1e-9 };
 }

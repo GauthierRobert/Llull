@@ -5,7 +5,6 @@
  */
 
 import type { CommandResult } from '../types';
-import { currentContext } from '../context';
 import { exportAssetRefusal } from '../mesh/meshCommon';
 import { exportRefusal, report } from '../noop';
 import { confirmExportControlled, defineCommand, z } from '../schema';
@@ -166,7 +165,7 @@ export const exportGltf = defineCommand({
     if (refused !== null) return refused;
     const chosen = exportSelection(doc, 'export_gltf', params.entityIds, params.useSelection, '3d', 'entityIds');
     if (selectionRefused(chosen)) return chosen;
-    const { meshAssets } = ctx ?? currentContext();
+    const { meshAssets } = ctx;
     const gpu = instancing === 'gpu';
     const expansion = expandInstanceArrays(
       doc,

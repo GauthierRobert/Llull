@@ -32,7 +32,7 @@
     "native:check": "node scripts/heavyLock.mjs native:check -- node scripts/nativeCheck.mjs",
     "check:css": "node scripts/checkCss.mjs",
     "format:check": "prettier --check --cache \"**/*.{ts,tsx,mts,mjs,cjs,js}\"",
-    "test:e2e": "playwright test",
+    "test:e2e": "vite build && npm --prefix server run --silent bundle && npm --prefix desktop run --silent build:main && playwright test",
     "perf": "npm --prefix server run perf",
     "quality:fetch": "node quality/fetchCorpus.mjs",
     "quality:step": "npm --prefix server run quality:step",

@@ -3,7 +3,6 @@
  */
 
 import type { CommandResult } from '../types';
-import { currentContext } from '../context';
 import { exportAssetRefusal } from '../mesh/meshCommon';
 import { codedRejection, exportRefusal, report } from '../noop';
 import { confirmExportControlled, defineCommand, z } from '../schema';
@@ -57,15 +56,14 @@ export const exportUsd = defineCommand({
       ),
   }),
   run: (doc, params, ctx): CommandResult => {
-    const context = ctx ?? currentContext();
     const { entityIds, format = 'usda' } = params;
     const refused = exportRefusal(doc, 'export_usd', 'usd', params.confirmExportControlled, ctx);
     if (refused !== null) return refused;
-    const collected = collectExportParts(doc, entityIds, context.meshAssets);
+    const collected = collectExportParts(doc, entityIds, ctx.meshAssets);
     const unreadable = exportAssetRefusal(doc, 'export_usd', collected.unreadable);
     if (unreadable !== null) return unreadable;
     const ids = entityIds !== undefined && entityIds.length > 0 ? entityIds.filter((id) => doc.entities[id] !== undefined) : doc.order;
-    const sceneDoc = withFullResolution(doc, ids, context.meshAssets);
+    const sceneDoc = withFullResolution(doc, ids, ctx.meshAssets);
     const wholeDocument = entityIds === undefined || entityIds.length === 0;
     const placed =
       ids.filter((id) => sceneDoc.entities[id]?.kind === 'instance').length +
@@ -80,7 +78,7 @@ export const exportUsd = defineCommand({
         [],
         ['entityIds'],
       );
-    const materials = new UsdMaterials(sceneDoc, context.imageAssets, MATERIALS_PATH);
+    const materials = new UsdMaterials(sceneDoc, ctx.imageAssets, MATERIALS_PATH);
     materials.packed = format === 'usdz';
     const { text, scene } = buildUsdLayer(sceneDoc, ids, wholeDocument, materials);
     const files = [...materials.textureFiles.values()].sort((a, b) => a.path.localeCompare(b.path));

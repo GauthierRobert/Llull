@@ -10,6 +10,7 @@
 
 import type { Quaternion, Vec3 } from '@core/model/vectors';
 import { quaternionFromBasis } from '../frames';
+import { multiplyQuaternion } from '@lib/quaternion';
 
 export interface NedFrame {
   readonly worldToNed: (v: Vec3) => Vec3;
@@ -19,13 +20,6 @@ export interface NedFrame {
 
 /** llull body (FLU) <-> FRD (an involution). */
 export const bodyToFrd = (v: Vec3): Vec3 => [v[0], -v[1], -v[2]];
-
-const multiply = (a: Quaternion, b: Quaternion): Quaternion => [
-  a[0] * b[0] - a[1] * b[1] - a[2] * b[2] - a[3] * b[3],
-  a[0] * b[1] + a[1] * b[0] + a[2] * b[3] - a[3] * b[2],
-  a[0] * b[2] - a[1] * b[3] + a[2] * b[0] + a[3] * b[1],
-  a[0] * b[3] + a[1] * b[2] - a[2] * b[1] + a[3] * b[0],
-];
 
 /** The world <-> NED map for a site whose true north is `northAngleDeg` counter-clockwise from +Y. */
 export function nedFrame(northAngleDeg: number): NedFrame {
@@ -39,7 +33,7 @@ export function nedFrame(northAngleDeg: number): NedFrame {
   return {
     worldToNed: (v) => [v[0] * north[0] + v[1] * north[1], v[0] * east[0] + v[1] * east[1], -v[2]],
     nedToWorld: (v) => [v[0] * north[0] + v[1] * east[0], v[0] * north[1] + v[1] * east[1], -v[2]],
-    quaternionToNed: (q) => multiply(multiply(worldRotation, q), [0, -1, 0, 0] as Quaternion),
+    quaternionToNed: (q) => multiplyQuaternion(multiplyQuaternion(worldRotation, q), [0, -1, 0, 0] as Quaternion),
   };
 }
 

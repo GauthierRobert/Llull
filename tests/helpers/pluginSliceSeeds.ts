@@ -635,7 +635,7 @@ export const SLICE_SEEDS: Readonly<Record<string, PluginSliceSeed>> = {
     roots: ['systems.electrical'],
     build: electricalRoutedDoc,
     query: { name: 'check_electrical', params: constant({}) },
-    mutate: { name: 'add_cable', params: constant(electricalCableParams('FUZZ-1', 12, 6)) },
+    mutate: { name: 'import_cable_list', params: constant({ rows: [electricalCableParams('FUZZ-1', 12, 6)] }) },
   },
   'piping-fabrication': {
     roots: ['plant.fabrication'],

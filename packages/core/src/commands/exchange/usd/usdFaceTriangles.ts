@@ -3,6 +3,7 @@
 import { triangulatePolygon } from '../../../lib/triangulate';
 import { maxOf } from '../../../lib/arrayExtrema';
 import { signedArea, type Point2 } from '../../../lib/polygon';
+import { cross3, dot3, sub3, hypot3 } from '../../../lib/vec3';
 
 /** Faces with more corners than this are fanned (ear clipping is O(n^2)). */
 const MAX_CLIPPED_CORNERS = 512;
@@ -18,11 +19,6 @@ export interface FaceTriangles {
 }
 
 type Vec = readonly [number, number, number];
-
-const cross = (a: Vec, b: Vec): Vec => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const dot = (a: Vec, b: Vec): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const minus = (a: Vec, b: Vec): Vec => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-const norm = (a: Vec): number => Math.hypot(a[0], a[1], a[2]);
 
 const fan = (n: number): Array<[number, number, number]> => Array.from({ length: n - 2 }, (_, i) => [0, i + 1, i + 2]);
 
@@ -69,16 +65,16 @@ export function triangulateFace(points: readonly number[], n: number): FaceTrian
     corners.reduce((sum, p) => sum + p[1], 0) / n,
     corners.reduce((sum, p) => sum + p[2], 0) / n,
   ];
-  const offsets = corners.map((p) => minus(p, centre));
+  const offsets = corners.map((p) => sub3(p, centre));
   const extent = maxOf(offsets.map((o) => Math.max(Math.abs(o[0]), Math.abs(o[1]), Math.abs(o[2]))));
   if (!(extent > 0) || !Number.isFinite(extent)) return { triangles: [], kind: 'degenerate' };
   const normal = newell((i) => offsets[i] as Vec, n);
-  const length = norm(normal);
+  const length = hypot3(normal);
   if (!(length > REL_EPS * extent * extent)) {
     // no net area: collinear / repeated points have nothing to cover, a symmetric self-intersecting loop (bow-tie) does
     const origin = offsets[0] as Vec;
-    const far = offsets.reduce((best, o) => (norm(minus(o, origin)) > norm(minus(best, origin)) ? o : best), origin);
-    const spread = maxOf(offsets.map((o) => norm(cross(minus(o, origin), minus(far, origin)))));
+    const far = offsets.reduce((best, o) => (hypot3(sub3(o, origin)) > hypot3(sub3(best, origin)) ? o : best), origin);
+    const spread = maxOf(offsets.map((o) => hypot3(cross3(sub3(o, origin), sub3(far, origin)))));
     return spread > REL_EPS * extent * extent ? { triangles: fan(n), kind: 'fan' } : { triangles: [], kind: 'degenerate' };
   }
   const unit: Vec = [normal[0] / length, normal[1] / length, normal[2] / length];
@@ -89,11 +85,11 @@ export function triangulateFace(points: readonly number[], n: number): FaceTrian
       : Math.abs(unit[1]) <= Math.abs(unit[2])
         ? [0, 1, 0]
         : [0, 0, 1];
-  const uRaw = cross(unit, axis);
-  const uLength = norm(uRaw);
+  const uRaw = cross3(unit, axis);
+  const uLength = hypot3(uRaw);
   const u: Vec = [uRaw[0] / uLength, uRaw[1] / uLength, uRaw[2] / uLength];
-  const v = cross(unit, u);
-  const flat: Point2[] = offsets.map((o) => [dot(o, u), dot(o, v)]);
+  const v = cross3(unit, u);
+  const flat: Point2[] = offsets.map((o) => [dot3(o, u), dot3(o, v)]);
   if (isConvex(flat, extent)) return { triangles: fan(n), kind: 'convex' };
   if (n > MAX_CLIPPED_CORNERS) return { triangles: fan(n), kind: 'fan-large' };
   // vertex i of `flat` is vertex i of the result only when the ring is counter-clockwise (the clipper reverses a clockwise one)

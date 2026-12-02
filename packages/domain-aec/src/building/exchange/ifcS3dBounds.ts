@@ -7,6 +7,7 @@
 
 import { stepReferences, type StepEntity, type StepFile, type StepValue } from '@lib/stepRead';
 import type { Box3 } from './ifcS3d';
+import { add3, cross3, dot3, scale3 } from '@lib/vec3';
 
 type V3 = readonly [number, number, number];
 interface Frame {
@@ -18,16 +19,12 @@ interface Frame {
 
 const IDENTITY: Frame = { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] };
 
-const add = (a: V3, b: V3): V3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
-const scale = (a: V3, k: number): V3 => [a[0] * k, a[1] * k, a[2] * k];
-const dot = (a: V3, b: V3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const unit = (a: V3): V3 => {
   const length = Math.hypot(a[0], a[1], a[2]);
-  return length === 0 ? a : scale(a, 1 / length);
+  return length === 0 ? a : scale3(a, 1 / length);
 };
 
-const apply = (frame: Frame, p: V3): V3 => add(frame.o, add(add(scale(frame.x, p[0]), scale(frame.y, p[1])), scale(frame.z, p[2])));
+const apply = (frame: Frame, p: V3): V3 => add3(frame.o, add3(add3(scale3(frame.x, p[0]), scale3(frame.y, p[1])), scale3(frame.z, p[2])));
 /** `outer` applied after `inner`. */
 const compose = (outer: Frame, inner: Frame): Frame => ({
   o: apply(outer, inner.o),
@@ -78,8 +75,8 @@ class Reader {
     if (entity === undefined || entity.type !== 'IFCAXIS2PLACEMENT3D') return IDENTITY;
     const z = this.direction(entity.args[1], [0, 0, 1]);
     const reference = this.direction(entity.args[2], [1, 0, 0]);
-    const x = unit(add(reference, scale(z, -dot(reference, z))));
-    return { o: this.point(entity.args[0]), x, y: cross(z, x), z };
+    const x = unit(add3(reference, scale3(z, -dot3(reference, z))));
+    return { o: this.point(entity.args[0]), x, y: cross3(z, x), z };
   }
 
   placement(ref: StepValue | undefined): Frame {
@@ -133,7 +130,7 @@ class Reader {
     if (entity.type === 'IFCEXTRUDEDAREASOLID') {
       const direction = this.direction(entity.args[2], [0, 0, 1]);
       const depth = Number(entity.args[3]);
-      return outline.flatMap(([x, y]) => [apply(position, [x, y, 0]), apply(position, add([x, y, 0], scale(direction, depth)))]);
+      return outline.flatMap(([x, y]) => [apply(position, [x, y, 0]), apply(position, add3([x, y, 0], scale3(direction, depth)))]);
     }
     if (entity.type !== 'IFCREVOLVEDAREASOLID') return [];
     const axis = this.entity(entity.args[2]);
@@ -144,12 +141,12 @@ class Reader {
     return outline.flatMap(([x, y]) =>
       Array.from({ length: steps + 1 }, (_, index) => {
         const theta = (angle * index) / steps;
-        const relative = add([x, y, 0], scale(origin, -1));
-        const rotated = add(
-          add(scale(relative, Math.cos(theta)), scale(cross(about, relative), Math.sin(theta))),
-          scale(about, dot(about, relative) * (1 - Math.cos(theta))),
+        const relative = add3([x, y, 0], scale3(origin, -1));
+        const rotated = add3(
+          add3(scale3(relative, Math.cos(theta)), scale3(cross3(about, relative), Math.sin(theta))),
+          scale3(about, dot3(about, relative) * (1 - Math.cos(theta))),
         );
-        return apply(position, add(rotated, origin));
+        return apply(position, add3(rotated, origin));
       }),
     );
   }

@@ -10,7 +10,8 @@ import { isProcessLine } from '../lines';
 import { getPlantData, type PlantObject, type PlantValue } from '../model';
 import { naturalCompare } from '../naturalSort';
 import { mtoItems, type MtoBasis } from './mtoItems';
-import { columnOf, round6, type ReportColumn, type ReportRow, type ReportTable } from './types';
+import { columnOf, type ReportColumn, type ReportRow, type ReportTable } from './types';
+import { round6 } from '@lib/compactNumber';
 
 export const MTO_DIMENSIONS = ['spec', 'itemType', 'nominalSize', 'line', 'hierarchy'] as const;
 export type MtoDimension = (typeof MTO_DIMENSIONS)[number];

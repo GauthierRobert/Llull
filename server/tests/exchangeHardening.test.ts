@@ -134,6 +134,7 @@ describe('exportStepFile', () => {
       expect(await exportStepFile(() => withBox, null, {})).toEqual({
         error: expect.stringMatching(/kernel not available/),
         unavailable: true,
+        reason: expect.objectContaining({ code: 'CMD_KERNEL_UNAVAILABLE' }),
       });
     } finally {
       setGeometryKernel(fakeStepKernel());

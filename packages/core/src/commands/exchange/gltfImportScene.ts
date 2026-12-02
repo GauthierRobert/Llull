@@ -7,7 +7,7 @@
 import { MAX_GLTF_DEPTH, MAX_GLTF_INSTANCES, MAX_GLTF_NODES, MAX_IMPORT_BODIES, MAX_IMPORT_TRIANGLES } from '../limits';
 import type { GltfAccessors } from './gltfAccessors';
 import { SUPPORTED_EXTENSION } from './gltfContainer';
-import { GltfError, type Json, indexOf, isRecord, listAt, numbersOf, recordAt } from './gltfJson';
+import { GltfError, type Json, indexOf, listAt, numbersOf, recordAt } from './gltfJson';
 import { IDENTITY, type Mat4, decompose, fromTrs, multiply } from './gltfMath';
 import { bakeBody } from './bakeBody';
 import { readMaterials } from './gltfMaterials';
@@ -15,6 +15,7 @@ import type { MaterialWarning, Placement, PlannedBody, PlannedComponent, Planned
 import { type Primitive, readMeshPrimitives } from './gltfPrimitives';
 import type { GltfReader } from './gltfReader';
 import { objectOfNode } from './gltfSceneObjects';
+import { isRecord } from '../../lib/isRecord';
 
 /** Colour of a primitive without a material colour. */
 const DEFAULT_COLOR = '#9aa5b1';

@@ -5,7 +5,6 @@ import { changed, report } from '@core/commands/noop';
 import type { CommandResult } from '@core/commands/types';
 import { humanGate } from '@core/model/humanGate';
 import { withDocumentUid } from '@core/model/documentUid';
-import { isRecord } from '@lib/isRecord';
 import { stepStamp } from '@lib/replaySurvivors';
 import { analyzeStressModel } from '../analysis';
 import { refuse } from '../codes';
@@ -13,6 +12,7 @@ import type { RecordedResults } from '../model/schema';
 import { edited, withModel } from '../model/store';
 import { SOLVER_VERSION } from '../solve/run';
 import { analysisRefusal, isRefusal, modelOr } from './common';
+import { isRecordedConfirmation } from '@lib/withoutConfirmations';
 
 /**
  * @affects plant.stress.models[modelId].recorded: the summary, support loads and hashes of the current analysis; a previous approval is dropped (it covered the previous results)
@@ -67,9 +67,6 @@ export const recordPipeStressResults = defineCommand({
 });
 
 /** The recorded form of a confirmation (`withoutConfirmations`): exactly { verified: true }. */
-const isRecordedMarker = (confirmation: unknown): boolean =>
-  isRecord(confirmation) && Object.keys(confirmation).length === 1 && confirmation['verified'] === true;
-
 const ISO_UTC = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/;
 
 /**
@@ -105,7 +102,7 @@ export const approvePipeStress = defineCommand({
   run: (doc, { modelId, confirmation, at }, ctx): CommandResult => {
     const model = modelOr(doc, 'approve_pipe_stress', modelId);
     if (isRefusal(model)) return model;
-    if (isRecordedMarker(confirmation)) {
+    if (isRecordedConfirmation(confirmation)) {
       if (ctx?.replaying !== true)
         return refuse(
           doc,

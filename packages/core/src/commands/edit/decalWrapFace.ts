@@ -9,7 +9,6 @@ import type { DecalSurface } from '../../model/decal';
 import { inverseEulerXYZ } from '../../lib/eulerRotation';
 import { sub3 } from '../../lib/vec3';
 import { operandRecipe } from '../../geometry/operandRecipe';
-import { currentContext } from '../context';
 import type { ExecutionContext } from '../types';
 
 export interface WrapFace {
@@ -23,10 +22,10 @@ export interface WrapFace {
 
 export function wrapFaceAt(
   entity: Entity,
-  ctx: ExecutionContext | undefined,
+  ctx: ExecutionContext,
   at: Vec3,
 ): WrapFace | { readonly code: string; readonly message: string } {
-  const kernel = (ctx ?? currentContext()).kernel;
+  const kernel = ctx.kernel;
   const query = kernel?.faceQuery;
   if (kernel === null || query === undefined)
     return { code: 'CMD_KERNEL_UNAVAILABLE', message: "mapping 'wrap' reads the face under the decal: it needs the exact (native) kernel" };
